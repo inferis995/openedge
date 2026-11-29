@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"math"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -352,8 +355,10 @@ func (c *Client) WriteValue(nodeID string, value interface{}, dataType string) e
 
 	// STRATEGY: Try multiple approaches to write the value, starting with most compatible
 
-	// Convert the incoming value to multiple possible representations
-	boolVal, isBool := toBool(value)
+	// Whether this is a boolean write is decided below, once the node's
+	// DataType is known: every JSON number arrives as float64, and treating
+	// any number as a boolean wrote 1 for a setpoint of 42 to an Int16 node.
+	var boolVal, isBool bool
 
 	// Build a list of variants to try, in order of preference
 	variantsToTry := []struct {
@@ -386,6 +391,7 @@ func (c *Client) WriteValue(nodeID string, value interface{}, dataType string) e
 	// Read the DataType attribute
 	opcuaType := c.readDataType(ctx, nid)
 	log.Printf("[OPC-UA WRITE] Server DataType attribute: %s", opcuaType)
+	boolVal, isBool = boolWrite(value, opcuaType, dataType)
 
 	// Read the DataType NodeID for servers that require explicit type specification
 	dataTypeNodeID := c.readDataTypeNodeID(ctx, nid)
@@ -757,12 +763,22 @@ func convertToVariant(value interface{}, dataType string) (*ua.Variant, error) {
 		}
 		return ua.NewVariant(b)
 	case "INT":
+		if f, ok := value.(float64); ok {
+			if err := wholeIn(f, math.MinInt16, math.MaxInt16, "INT"); err != nil {
+				return nil, err
+			}
+		}
 		n, ok := toInt16(value)
 		if !ok {
 			return nil, fmt.Errorf("cannot convert %v to int16", value)
 		}
 		return ua.NewVariant(n)
 	case "DINT":
+		if f, ok := value.(float64); ok {
+			if err := wholeIn(f, math.MinInt32, math.MaxInt32, "DINT"); err != nil {
+				return nil, err
+			}
+		}
 		n, ok := toInt32(value)
 		if !ok {
 			return nil, fmt.Errorf("cannot convert %v to int32", value)
@@ -816,6 +832,11 @@ func convertToVariantByOpcUaType(value interface{}, opcuaType string) (*ua.Varia
 			return float64(val), true
 		case uint8:
 			return float64(val), true
+		case string:
+			// "42" typed in a form or a CLI: a number, not a String variant
+			// the server rejects with BadTypeMismatch.
+			f, err := strconv.ParseFloat(strings.TrimSpace(val), 64)
+			return f, err == nil
 		default:
 			return 0, false
 		}
@@ -826,15 +847,17 @@ func convertToVariantByOpcUaType(value interface{}, opcuaType string) (*ua.Varia
 		if isActualBool {
 			return ua.NewVariant(value.(bool))
 		}
-		// Try to convert numeric to bool (0=false, non-zero=true)
-		if f, ok := toFloat64Val(value); ok {
-			return ua.NewVariant(f != 0)
+		if b, ok := boolFromValue(value); ok {
+			return ua.NewVariant(b)
 		}
-		return ua.NewVariant(value)
+		return nil, fmt.Errorf("cannot convert %v to Boolean", value)
 
 	case "SByte": // Signed 8-bit integer (-128 to 127)
 		// Try numeric conversion first (for JSON float64 values)
 		if f, ok := toFloat64Val(value); ok {
+			if err := wholeIn(f, math.MinInt8, math.MaxInt8, opcuaType); err != nil {
+				return nil, err
+			}
 			return ua.NewVariant(int8(f))
 		}
 		// Then try bool conversion
@@ -849,6 +872,9 @@ func convertToVariantByOpcUaType(value interface{}, opcuaType string) (*ua.Varia
 
 	case "Byte": // Unsigned 8-bit integer (0 to 255)
 		if f, ok := toFloat64Val(value); ok {
+			if err := wholeIn(f, 0, math.MaxUint8, opcuaType); err != nil {
+				return nil, err
+			}
 			return ua.NewVariant(uint8(f))
 		}
 		if isActualBool {
@@ -862,6 +888,9 @@ func convertToVariantByOpcUaType(value interface{}, opcuaType string) (*ua.Varia
 
 	case "Int16", "Int16[]":
 		if f, ok := toFloat64Val(value); ok {
+			if err := wholeIn(f, math.MinInt16, math.MaxInt16, opcuaType); err != nil {
+				return nil, err
+			}
 			return ua.NewVariant(int16(f))
 		}
 		if isActualBool {
@@ -875,6 +904,9 @@ func convertToVariantByOpcUaType(value interface{}, opcuaType string) (*ua.Varia
 
 	case "UInt16", "UInt16[]":
 		if f, ok := toFloat64Val(value); ok {
+			if err := wholeIn(f, 0, math.MaxUint16, opcuaType); err != nil {
+				return nil, err
+			}
 			return ua.NewVariant(uint16(f))
 		}
 		if isActualBool {
@@ -888,6 +920,9 @@ func convertToVariantByOpcUaType(value interface{}, opcuaType string) (*ua.Varia
 
 	case "Int32", "Int32[]", "Int":
 		if f, ok := toFloat64Val(value); ok {
+			if err := wholeIn(f, math.MinInt32, math.MaxInt32, opcuaType); err != nil {
+				return nil, err
+			}
 			return ua.NewVariant(int32(f))
 		}
 		if isActualBool {
@@ -901,6 +936,9 @@ func convertToVariantByOpcUaType(value interface{}, opcuaType string) (*ua.Varia
 
 	case "UInt32", "UInt32[]":
 		if f, ok := toFloat64Val(value); ok {
+			if err := wholeIn(f, 0, math.MaxUint32, opcuaType); err != nil {
+				return nil, err
+			}
 			return ua.NewVariant(uint32(f))
 		}
 		if isActualBool {
@@ -914,6 +952,9 @@ func convertToVariantByOpcUaType(value interface{}, opcuaType string) (*ua.Varia
 
 	case "Int64", "Int64[]":
 		if f, ok := toFloat64Val(value); ok {
+			if err := wholeIn(f, math.MinInt64, math.MaxInt64, opcuaType); err != nil {
+				return nil, err
+			}
 			return ua.NewVariant(int64(f))
 		}
 		if isActualBool {
@@ -927,6 +968,9 @@ func convertToVariantByOpcUaType(value interface{}, opcuaType string) (*ua.Varia
 
 	case "UInt64", "UInt64[]":
 		if f, ok := toFloat64Val(value); ok {
+			if err := wholeIn(f, 0, math.MaxUint64, opcuaType); err != nil {
+				return nil, err
+			}
 			return ua.NewVariant(uint64(f))
 		}
 		if isActualBool {
@@ -939,14 +983,18 @@ func convertToVariantByOpcUaType(value interface{}, opcuaType string) (*ua.Varia
 		return ua.NewVariant(value)
 
 	case "Float", "Float[]":
-		f, ok := toFloat32(value)
+		f64, ok := toFloat64Val(value)
+		if ok && (math.Abs(f64) > math.MaxFloat32) {
+			return nil, fmt.Errorf("%v is out of range for Float", value)
+		}
+		f := float32(f64)
 		if !ok {
 			return nil, fmt.Errorf("cannot convert %v to float32", value)
 		}
 		return ua.NewVariant(f)
 
 	case "Double", "Double[]":
-		f, ok := toFloat64(value)
+		f, ok := toFloat64Val(value)
 		if !ok {
 			return nil, fmt.Errorf("cannot convert %v to float64", value)
 		}
@@ -980,6 +1028,50 @@ func MapOpcUaDataTypeToTagDataType(opcuaType string) string {
 	default:
 		return "REAL" // safe default
 	}
+}
+
+// boolWrite decides whether a write is boolean and with which value: a Go
+// bool always is; a number or "true"/"1" only when the node is Boolean (or,
+// with its type unreadable, the tag is BOOL). A number for any other node is
+// a number.
+func boolWrite(value interface{}, opcuaType, tagType string) (bool, bool) {
+	if b, ok := value.(bool); ok {
+		return b, true
+	}
+	known := opcuaType != "" && opcuaType != "Unknown" && opcuaType != "Custom"
+	if opcuaType == "Boolean" || (!known && tagType == "BOOL") {
+		return boolFromValue(value)
+	}
+	return false, false
+}
+
+// boolFromValue reads a bool from a bool, a number (0 false, else true) or a
+// string such as "true", "0", "1".
+func boolFromValue(value interface{}) (bool, bool) {
+	switch v := value.(type) {
+	case bool:
+		return v, true
+	case float64:
+		return v != 0, true
+	case int:
+		return v != 0, true
+	case string:
+		b, err := strconv.ParseBool(strings.TrimSpace(v))
+		return b, err == nil
+	}
+	return false, false
+}
+
+// wholeIn refuses what an integer node cannot hold: a fraction (3.7 would be
+// written as 3) or a value outside its range (40000 to Int16 wraps to -25536).
+func wholeIn(f, lo, hi float64, typ string) error {
+	if math.IsNaN(f) || math.IsInf(f, 0) || f != math.Trunc(f) {
+		return fmt.Errorf("%v is not a whole number, as %s requires", f, typ)
+	}
+	if f < lo || f > hi {
+		return fmt.Errorf("%v is out of range for %s (%v..%v)", f, typ, lo, hi)
+	}
+	return nil
 }
 
 // Helper type conversion functions
