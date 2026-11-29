@@ -612,6 +612,12 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 	resources := driverResourceLimits[gateway.DriverType]
 
 	// 5. Create container config
+	// The driver's MQTT login and organization: the organization's own login
+	// when DRIVER_MQTT_CREDENTIALS=organization (see mqtt_credentials.go).
+	mqttUser, mqttPass, driverOrg := driverMQTTLogin(context.Background(), m.database,
+		getEnv("DRIVER_MQTT_CREDENTIALS", credsPlatform), gateway.ID,
+		getEnv("MQTT_USERNAME", ""), getEnv("MQTT_PASSWORD", ""), m.orgID)
+
 	env := []string{
 		fmt.Sprintf("GATEWAY_ID=%d", gateway.ID),
 		fmt.Sprintf("DB_HOST=%s", dbHost),
@@ -626,13 +632,13 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 		// broker as an anonymous client and was refused on every attempt — the
 		// container stayed up, the gateway showed as running, and no field
 		// value ever arrived.
-		fmt.Sprintf("MQTT_USERNAME=%s", getEnv("MQTT_USERNAME", "")),
-		fmt.Sprintf("MQTT_PASSWORD=%s", getEnv("MQTT_PASSWORD", "")),
+		fmt.Sprintf("MQTT_USERNAME=%s", mqttUser),
+		fmt.Sprintf("MQTT_PASSWORD=%s", mqttPass),
 		"SPARKPLUG_ENABLED=true",
 		// The organization, so a driver can publish its health on a topic that
 		// carries it. Without this the driver falls back to the old shape,
 		// which every tenant's broker credentials could read and write.
-		fmt.Sprintf("ORG_ID=%d", m.orgID),
+		fmt.Sprintf("ORG_ID=%d", driverOrg),
 		"TZ=" + getEnv("TZ", "Europe/Rome"),
 	}
 	// A driver's pool is small by default (db.ForDriver); a site that needs

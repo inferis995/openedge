@@ -125,7 +125,7 @@ jobs:
         env:
           OPENEDGE_TEST_DSN: postgres://test:test@127.0.0.1:5432/postgres?sslmode=disable
         # One package at a time: they share the database and wipe their tables.
-        run: go test -p 1 ./internal/...
+        run: go test -p 1 ./internal/... ./services/...
 
       - name: Write acceptance run
         env:

@@ -373,6 +373,11 @@ pubblicare nulla. `DRIVER_NETWORK=<nome>` la forza se serve.
 Modbus TCP · Siemens S7 · OPC-UA · MQTT · Redis · **LoRaWAN** — tutti buildati con `make start`.
 Il driver-manager li spawna via Docker socket quando crei un Gateway nella UI.
 
+**Login MQTT dei driver**: sul server centrale ogni driver entra nel broker con il login della sua
+organizzazione (`DRIVER_MQTT_CREDENTIALS=organization`, default nei compose), che può ricevere solo i
+comandi dei gateway di quell'organizzazione e non può inviarne. `platform` torna al login
+dell'amministratore. Gli edge usano sempre il loro login locale.
+
 **OPC UA sicuro** (`connection_config` del gateway, o UI → Gateway → Sicurezza):
 - `security_mode`: `None` · `Sign` · `SignAndEncrypt` · `Auto` (il più sicuro offerto dal server)
 - `security_policy`: `Basic256Sha256` (consigliato), `Aes128_Sha256_RsaOaep`, `Aes256_Sha256_RsaPss`, … o `Auto`
