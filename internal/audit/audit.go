@@ -11,9 +11,11 @@
 package audit
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"log"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
@@ -77,7 +79,9 @@ func LogSystem(db *sql.DB, source string, e Entry) {
 		details, _ = json.Marshal(e.Details)
 	}
 	go func() {
-		_, err := db.Exec(`
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_, err := db.ExecContext(ctx, `
 			INSERT INTO audit_logs (user_id, username, action, ip_address, user_agent, details, success)
 			VALUES (NULL, $1, $2, '0.0.0.0', $3, $4, $5)`,
 			source, e.Action, "openedge/"+source, details, e.Success,
