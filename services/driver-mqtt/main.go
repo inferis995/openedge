@@ -1454,6 +1454,14 @@ func (d *Driver) handleLegacyWriteCommand(topic string, payload []byte) {
 		Value:    value,
 		DataType: targetTag.DataType,
 	}
+	// The publisher's own time, so a command that sat in a queue expires
+	// like any other; one with no time is refused (internal/commands).
+	writeCmd.IssuedAt = commands.LegacyIssuedAt(payload)
+	if writeCmd.IssuedAt == 0 {
+		log.Printf("REFUSED legacy write for tag %d (%s): no timestamp", targetTag.ID, targetTag.Alias)
+		d.publishWriteResult(targetTag.ID, false, commands.MissingTimestamp, nil)
+		return
+	}
 
 	// Marshal and process through existing handler
 	cmdBytes, _ := json.Marshal(writeCmd)
@@ -1525,6 +1533,17 @@ func (d *Driver) handleSparkplugDCMD(topic string, payload []byte) {
 			Code:     targetTag.Code,
 			Value:    metric.Value,
 			DataType: targetTag.DataType,
+		}
+		// Sparkplug stamps every metric and payload: the command's time.
+		ts := metric.Timestamp
+		if ts == 0 {
+			ts = spPayload.Timestamp
+		}
+		writeCmd.IssuedAt = commands.Millis(ts)
+		if writeCmd.IssuedAt == 0 {
+			log.Printf("REFUSED DCMD write for tag %d (%s): no timestamp", targetTag.ID, targetTag.Alias)
+			d.publishWriteResult(targetTag.ID, false, commands.MissingTimestamp, nil)
+			continue
 		}
 
 		log.Printf("[DRIVER-MQTT] DCMD: Writing to tag %d (%s) = %v", targetTag.ID, targetTag.Alias, metric.Value)

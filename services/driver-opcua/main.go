@@ -1178,6 +1178,14 @@ func (d *Driver) handleLegacyWriteCommand(topic string, payload []byte) {
 		Value:    value,
 		DataType: targetTag.DataType,
 	}
+	// The publisher's own time, so a command that sat in a queue expires
+	// like any other; one with no time is refused (internal/commands).
+	writeCmd.IssuedAt = commands.LegacyIssuedAt(payload)
+	if writeCmd.IssuedAt == 0 {
+		log.Printf("REFUSED legacy write for tag %d (%s): no timestamp", targetTag.ID, targetTag.Alias)
+		d.publishWriteResult(targetTag.ID, false, commands.MissingTimestamp, nil)
+		return
+	}
 
 	// Marshal and process through existing handler
 	cmdBytes, _ := json.Marshal(writeCmd)
@@ -1205,6 +1213,8 @@ func (d *Driver) handleSparkplugDCMD(topic string, payload []byte) {
 		Timestamp int64
 	}
 
+	var payloadTS int64 // the payload's own timestamp, for metrics without one
+
 	// Check if Protobuf or JSON
 	if len(payload) > 0 && payload[0] != 0x7B && payload[0] != 0x5B {
 		// Protobuf - try to decode
@@ -1213,6 +1223,7 @@ func (d *Driver) handleSparkplugDCMD(topic string, payload []byte) {
 			log.Printf("[OPC-UA Driver] Failed to decode Sparkplug DCMD protobuf: %v", err)
 			return
 		}
+		payloadTS = int64(spPayload.Timestamp)
 		for _, m := range spPayload.Metrics {
 			metrics = append(metrics, struct {
 				Name      string
@@ -1243,6 +1254,7 @@ func (d *Driver) handleSparkplugDCMD(topic string, payload []byte) {
 			log.Printf("[OPC-UA Driver] Failed to parse Sparkplug DCMD payload: %v", err)
 			return
 		}
+		payloadTS = spPayload.Timestamp
 		for _, m := range spPayload.Metrics {
 			metrics = append(metrics, struct {
 				Name      string
@@ -1293,6 +1305,17 @@ func (d *Driver) handleSparkplugDCMD(topic string, payload []byte) {
 			Code:     targetTag.Code,
 			Value:    metric.Value,
 			DataType: targetTag.DataType,
+		}
+		// Sparkplug stamps every metric and payload: the command's time.
+		ts := metric.Timestamp
+		if ts == 0 {
+			ts = payloadTS
+		}
+		writeCmd.IssuedAt = commands.Millis(ts)
+		if writeCmd.IssuedAt == 0 {
+			log.Printf("REFUSED DCMD write for tag %d (%s): no timestamp", targetTag.ID, targetTag.Alias)
+			d.publishWriteResult(targetTag.ID, false, commands.MissingTimestamp, nil)
+			continue
 		}
 
 		log.Printf("[OPC-UA Driver] DCMD: Writing to tag %d (%s) = %v", targetTag.ID, targetTag.Alias, metric.Value)
