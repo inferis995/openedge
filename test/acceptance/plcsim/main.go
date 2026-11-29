@@ -211,8 +211,8 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := mb.Start(); err != nil {
-		log.Fatal(err)
+	if serr := mb.Start(); serr != nil {
+		log.Fatal(serr)
 	}
 
 	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", *s7Addr)
@@ -221,8 +221,8 @@ func main() {
 	}
 	go func() {
 		for {
-			c, err := ln.Accept()
-			if err != nil {
+			c, aerr := ln.Accept()
+			if aerr != nil {
 				return
 			}
 			go serveS7(c)

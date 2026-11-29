@@ -76,8 +76,10 @@ psql -h 127.0.0.1 -U "$PGUSER" -d postgres -qc "DROP DATABASE IF EXISTS $DB" -c 
 python3 -I test/acceptance/plain_schema.py migrations/*.sql > "$WORK/schema.sql"
 psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -q -f "$WORK/schema.sql" > "$WORK/schema.log" 2>&1
 redis-server --port 6379 --daemonize yes --save '' > /dev/null
-printf 'listener 1883 127.0.0.1\nallow_anonymous true\npersistence false\n' > "$WORK/mosquitto.conf"
-mosquitto -c "$WORK/mosquitto.conf" > "$WORK/mosquitto.log" 2>&1 &
+# No config file: Mosquitto 2 then listens on loopback only and takes
+# anonymous clients, which is all the run needs (and a distribution's
+# AppArmor profile may not let it read a file outside /etc/mosquitto).
+mosquitto -p 1883 > "$WORK/mosquitto.log" 2>&1 &
 MOSQ_PID=$!
 "$WORK/plcsim" > "$WORK/plcsim.log" 2>&1 &
 PIDS+=($!)
