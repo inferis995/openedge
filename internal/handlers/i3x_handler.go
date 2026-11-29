@@ -795,11 +795,11 @@ func (h *I3XHandler) WritePropertyValue(c *gin.Context) {
 	// of the product, so a caller writing back what it read must get the same
 	// conversion the synoptic does.
 	if err := gatewayAcceptsWrites(c.Request.Context(), h.db, gwID); err != nil {
-		status, code := http.StatusConflict, "NOT_WRITABLE"
+		status, errCode := http.StatusConflict, "NOT_WRITABLE"
 		if errors.Is(err, ErrScalingUnknown) {
-			status, code = http.StatusServiceUnavailable, "DB_ERROR"
+			status, errCode = http.StatusServiceUnavailable, "DB_ERROR"
 		}
-		c.JSON(status, gin.H{"code": code, "message": err.Error()})
+		c.JSON(status, gin.H{"code": errCode, "message": err.Error()})
 		return
 	}
 

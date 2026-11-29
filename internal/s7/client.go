@@ -771,8 +771,8 @@ func (c *Client) WriteTag(address string, dataType DataType, value interface{}) 
 	if err != nil {
 		return err
 	}
-	if err := checkWritable(area, bitOffset, size, dataType); err != nil {
-		return fmt.Errorf("%s: %w", address, err)
+	if werr := checkWritable(area, bitOffset, size, dataType); werr != nil {
+		return fmt.Errorf("%s: %w", address, werr)
 	}
 	// Type and range of the value: a plain cast wraps 40000 to -25536.
 	value, err = models.NormalizeWriteValue(value, string(dataType))
