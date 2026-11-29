@@ -426,7 +426,26 @@ func (h *RecipesHandler) Load(c *gin.Context) {
 
 	for _, v := range values {
 		// Engineering units in, raw out — see RecipeValue.deviceValue.
-		devVal, convErr := v.deviceValue()
+		if err := gatewayAcceptsWrites(c.Request.Context(), h.db, v.GatewayID); err != nil {
+			results = append(results, result{TagID: v.TagID, TagAlias: v.TagAlias, OK: false, Error: err.Error()})
+			continue
+		}
+		devStr, convErr := v.deviceValue()
+		var devVal interface{}
+		if convErr == nil {
+			// The same check as a single write: type and range of the raw
+			// value, a scaled integer rounded (see toDeviceValue). It also
+			// turns the stored text into a number or a bool: sent as "42",
+			// an OPC UA server got a String for an Int32 node.
+			var raw interface{} = devStr
+			if f, numeric := parseFloatOK(devStr); numeric {
+				raw = f
+				if v.Scaling.Enabled {
+					raw = roundScaledInteger(f, v.DataType)
+				}
+			}
+			devVal, convErr = models.NormalizeWriteValue(raw, v.DataType)
+		}
 		if convErr != nil {
 			results = append(results, result{TagID: v.TagID, TagAlias: v.TagAlias, OK: false,
 				Error: convErr.Error()})

@@ -717,6 +717,7 @@ func (d *Driver) handleWriteCommand(topic string, payload []byte) {
 	case d.writeQueue <- cmd:
 	default:
 		log.Printf("Write queue full, dropping write command for tag %d (%s)", cmd.TagID, cmd.Code)
+		d.publishWriteResult(cmd.TagID, false, "write queue full: command dropped", nil)
 	}
 }
 
@@ -727,9 +728,22 @@ func (d *Driver) writeWorker() {
 		case <-d.stopChan:
 			return
 		case cmd := <-d.writeQueue:
-			d.executeWrite(cmd)
+			d.safeExecuteWrite(cmd)
 		}
 	}
+}
+
+// safeExecuteWrite runs one write so that a panic in it fails that write,
+// not the driver: the worker has no other recovery, and a panic here stopped
+// polling for every tag of the gateway.
+func (d *Driver) safeExecuteWrite(cmd WriteCommand) {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("PANIC writing tag %d (%s): %v", cmd.TagID, cmd.Code, r)
+			d.publishWriteResult(cmd.TagID, false, fmt.Sprintf("internal error: %v", r), nil)
+		}
+	}()
+	d.executeWrite(cmd)
 }
 
 func (d *Driver) executeWrite(cmd WriteCommand) {
@@ -740,6 +754,7 @@ func (d *Driver) executeWrite(cmd WriteCommand) {
 
 	if client == nil || !client.IsConnected() {
 		log.Printf("Cannot write: S7 client not connected")
+		d.publishWriteResult(cmd.TagID, false, "PLC not connected", nil)
 		return
 	}
 

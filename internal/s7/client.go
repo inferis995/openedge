@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 )
 
 // DataType represents the supported S7 data types
@@ -769,6 +771,14 @@ func (c *Client) WriteTag(address string, dataType DataType, value interface{}) 
 	if err != nil {
 		return err
 	}
+	if werr := checkWritable(area, bitOffset, size, dataType); werr != nil {
+		return fmt.Errorf("%s: %w", address, werr)
+	}
+	// Type and range of the value: a plain cast wraps 40000 to -25536.
+	value, err = models.NormalizeWriteValue(value, string(dataType))
+	if err != nil {
+		return err
+	}
 
 	// Convert value to buffer
 	buffer, err := convertValueToBuffer(value, dataType, size)
@@ -785,6 +795,27 @@ func (c *Client) WriteTag(address string, dataType DataType, value interface{}) 
 		return fmt.Errorf("write error: %w", err)
 	}
 
+	return nil
+}
+
+// checkWritable refuses a write the PLC would not keep, or that would write
+// something other than what was asked:
+//   - inputs (I): the next scan overwrites the process image;
+//   - a bit number above 7: DBX0.9 was written as bit 1 of byte 1;
+//   - an address whose size does not fit the type: a DINT or REAL on a word
+//     (DBW, MW) or a byte panicked encoding 4 bytes into 2 and took the whole
+//     driver down; an INT on a DBD sent 4 bytes as one word.
+func checkWritable(area, bitOffset, size int, dataType DataType) error {
+	if area == areaPE {
+		return fmt.Errorf("inputs are read-only")
+	}
+	if bitOffset < 0 || bitOffset > 7 {
+		return fmt.Errorf("bit %d does not exist (0-7)", bitOffset)
+	}
+	need := map[DataType]int{DataTypeINT: 2, DataTypeDINT: 4, DataTypeREAL: 4}[dataType]
+	if need > 0 && size != need {
+		return fmt.Errorf("a %s needs a %d-byte address, this one is %d", dataType, need, size)
+	}
 	return nil
 }
 
@@ -934,6 +965,10 @@ func (c *Client) writeArea(area int, dbNumber int, start int, bitOffset int, dat
 
 // convertValueToBuffer converts Go value to byte buffer for S7
 func convertValueToBuffer(value interface{}, dataType DataType, size int) ([]byte, error) {
+	need := map[DataType]int{DataTypeINT: 2, DataTypeDINT: 4, DataTypeREAL: 4, DataTypeBOOL: 1}[dataType]
+	if size < need {
+		return nil, fmt.Errorf("%s needs %d bytes, the address has %d", dataType, need, size)
+	}
 	buffer := make([]byte, size)
 
 	switch dataType {

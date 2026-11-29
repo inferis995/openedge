@@ -685,19 +685,9 @@ func (s *HistorianService) setupCloudClient() {
 	log.Printf("[CLOUD SYNC] Subscribing to Cloud Command Topic: %s", cmdTopic)
 
 	_ = cloud.Subscribe(cmdTopic, func(topic string, payload []byte) {
-		// Topic received: {baseTopic}/cmd/{org}/{site}/{area}/{gateway}/{alias}
-		// We need to strip the baseTopic to get the local standard format "cmd/..."
-		localTopic := topic
-		if baseTopic != "" {
-			localTopic = strings.TrimPrefix(topic, baseTopic)
-		}
-
-		log.Printf("[CLOUD SYNC] Received command from cloud: %s -> Forwarding to local: %s", topic, localTopic)
-
-		// Forward exactly as received to the local Mosquitto broker
-		if s.mqttClient != nil && s.mqttClient.IsConnected() {
-			s.mqttClient.PublishWithQoS(localTopic, string(payload), 1, false)
-		}
+		// {baseTopic}cmd/... -> cmd/..., only for an organization that
+		// accepts writes from the cloud (cloud_commands.go).
+		s.forwardCloudCommand(baseTopic, topic, payload)
 	})
 }
 
@@ -758,16 +748,7 @@ func (s *HistorianService) maintainCloudConnection(host string, port int, userna
 
 			cmdTopic := fmt.Sprintf("%scmd/#", baseTopic)
 			_ = cloud.Subscribe(cmdTopic, func(topic string, payload []byte) {
-				localTopic := topic
-				if baseTopic != "" {
-					localTopic = strings.TrimPrefix(topic, baseTopic)
-				}
-
-				log.Printf("[CLOUD SYNC] Received command from cloud: %s -> Forwarding to local: %s", topic, localTopic)
-
-				if s.mqttClient != nil && s.mqttClient.IsConnected() {
-					s.mqttClient.PublishWithQoS(localTopic, string(payload), 1, false)
-				}
+				s.forwardCloudCommand(baseTopic, topic, payload)
 			})
 
 			return // Connected successfully, exit reconnection loop
