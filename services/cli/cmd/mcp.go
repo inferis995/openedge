@@ -768,7 +768,7 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 				"name":              propStr("Gateway name"),
 				"area_id":           propInt("Parent area ID"),
 				"driver_type":       propStr("MODBUS_TCP, S7, OPC_UA, MQTT or LORAWAN"),
-				"connection_config": propAny("Protocol settings as an object"),
+				"connection_config": propAny("Protocol settings as an object. OPC UA: endpoint, security_mode (None|Sign|SignAndEncrypt|Auto), security_policy (e.g. Basic256Sha256, or Auto), auth_mode (Anonymous|Username|Certificate), username, password"),
 				"scan_rate_ms":      propInt("Poll interval in milliseconds (default 1000)"),
 			}, []string{"name", "area_id", "driver_type", "connection_config"}),
 		},
@@ -850,6 +850,14 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 				"layout":              propAny("The complete widget array"),
 				"expected_updated_at": propStr("updated_at from get_synoptic, to detect a concurrent edit"),
 			}, []string{"synoptic_id", "name", "layout"}),
+		},
+		{
+			Name: "get_opcua_certificate",
+			Description: "The client certificate an OPC UA gateway presents to its server (thumbprint, application URI, PEM). " +
+				"With security Sign/SignAndEncrypt or certificate login the server must trust it: give it to the server's administrator.",
+			InputSchema: jsonSchemaRequired(map[string]interface{}{
+				"gateway_id": propInt("The OPC UA gateway ID"),
+			}, []string{"gateway_id"}),
 		},
 		{
 			Name:        "delete_synoptic",
@@ -1113,6 +1121,13 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 			return "", err
 		}
 		return s.toolGet(path + "?" + query.Encode())
+
+	case "get_opcua_certificate":
+		gwID := intArg(args, "gateway_id")
+		if gwID <= 0 {
+			return "", fmt.Errorf("gateway_id is required")
+		}
+		return s.toolGet(fmt.Sprintf("/api/gateways/%d/opcua-certificate", gwID))
 
 	case "get_tag_shadows":
 		path := "/api/tags/shadows"
