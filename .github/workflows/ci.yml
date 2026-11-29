@@ -87,6 +87,57 @@ jobs:
         # broken production template in seconds instead of ten minutes.
         run: go test -race ./internal/... ./services/... ./test/...
 
+  # ── Writes reach the PLCs ────────────────────────────────────────────────────
+  # The real core-api and the Modbus, S7 and OPC UA drivers, as processes,
+  # against Postgres, Redis and Mosquitto, with test/acceptance/plcsim in
+  # place of the PLCs: every way of writing (API, i3X, CLI, MCP, MQTT) is
+  # checked on the device, refusals and permissions included. The same job
+  # runs the tests that need a real Postgres (OPENEDGE_TEST_DSN), which no
+  # other job does.
+  write-acceptance:
+    name: Write Acceptance
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U test" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Install Redis and Mosquitto
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q redis-server mosquitto mosquitto-clients
+          # The packages start their own servers on the ports the run uses.
+          sudo systemctl stop redis-server mosquitto || true
+
+      - name: Tests against Postgres
+        env:
+          OPENEDGE_TEST_DSN: postgres://test:test@127.0.0.1:5432/postgres?sslmode=disable
+        # One package at a time: they share the database and wipe their tables.
+        run: go test -p 1 ./internal/...
+
+      - name: Write acceptance run
+        env:
+          PGUSER: test
+          PGPASSWORD: test
+          WORK: ${{ runner.temp }}/acceptance
+        run: test/acceptance/run.sh
+
+      - name: Logs on failure
+        if: failure()
+        run: tail -n 80 "${{ runner.temp }}"/acceptance/*.log || true
+
   # ── Go: known vulnerabilities ────────────────────────────────────────────────
   # Checks the dependency tree against the official Go vulnerability database.
   # This cannot be run from every development sandbox (some block vuln.go.dev),
