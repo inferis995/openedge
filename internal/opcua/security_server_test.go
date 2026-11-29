@@ -16,7 +16,8 @@ import (
 // SignAndEncrypt endpoints, anonymous and user logins, a writable variable.
 func startTestServer(t *testing.T) (endpoint string, setpoint *ua.NodeID) {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
+	var lc net.ListenConfig
+	l, err := lc.Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}

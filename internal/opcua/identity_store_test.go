@@ -32,8 +32,8 @@ func TestIdentityIsKeptPerGateway(t *testing.T) {
 			application_uri TEXT NOT NULL, cert_pem TEXT NOT NULL, key_pem TEXT NOT NULL,
 			thumbprint TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
 	} {
-		if _, err := db.ExecContext(ctx, q); err != nil {
-			t.Fatalf("%s: %v", q, err)
+		if _, qerr := db.ExecContext(ctx, q); qerr != nil {
+			t.Fatalf("%s: %v", q, qerr)
 		}
 	}
 	first, uri, err := LoadOrCreateIdentity(ctx, db, 1, []string{"plc.local"})

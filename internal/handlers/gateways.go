@@ -1146,8 +1146,8 @@ func (h *GatewaysHandler) OPCUACertificate(c *gin.Context) {
 	}
 	var driverType string
 	var raw []byte
-	if err := h.db.QueryRowContext(c.Request.Context(),
-		`SELECT driver_type, connection_config FROM gateways WHERE id = $1`, id).Scan(&driverType, &raw); err != nil {
+	if qerr := h.db.QueryRowContext(c.Request.Context(),
+		`SELECT driver_type, connection_config FROM gateways WHERE id = $1`, id).Scan(&driverType, &raw); qerr != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Gateway not found"})
 		return
 	}
