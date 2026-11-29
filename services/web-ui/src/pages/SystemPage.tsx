@@ -130,6 +130,7 @@ const SystemPage = () => {
     // means none: the topic names the organization, and anybody on the cloud
     // broker chooses the topic.
     const [cloudWriteOrgIds, setCloudWriteOrgIds] = useState<number[]>([]);
+    const [mqttWriteOrgIds, setMqttWriteOrgIds] = useState<number[]>([]);
     const { data: allOrgs = [] } = useQuery({ queryKey: ['organizations'], queryFn: organizationsApi.getAll });
 
     // Backup file list (la config automatic backup vive in BackupConfig
@@ -269,6 +270,7 @@ const SystemPage = () => {
             if (data.cloud_mqtt_password) setCloudMqttPassword(data.cloud_mqtt_password);
             if (data.cloud_mqtt_topic) setCloudMqttTopic(data.cloud_mqtt_topic);
             setCloudWriteOrgIds((data.cloud_write_org_ids ?? '').split(',').map(Number).filter((n) => n > 0));
+            setMqttWriteOrgIds((data.mqtt_write_org_ids ?? '').split(',').map(Number).filter((n) => n > 0));
 
             if (data.historian_retention_days !== undefined) {
                 const days = parseInt(data.historian_retention_days, 10);
@@ -351,6 +353,7 @@ const SystemPage = () => {
             update.cloud_mqtt_password = cloudMqttPassword;
             update.cloud_mqtt_topic = cloudMqttTopic;
             update.cloud_write_org_ids = cloudWriteOrgIds;
+            update.mqtt_write_org_ids = mqttWriteOrgIds;
 
             await systemApi.updateSettings(update);
             setMessage({ type: 'success', text: t('systemPage.settings_saved') });
@@ -884,6 +887,32 @@ const SystemPage = () => {
                                                 ? t('systemPage.cloud_write_none')
                                                 : t('systemPage.cloud_write_some', { count: cloudWriteOrgIds.length })}
                                             {' '}<code>{cloudMqttTopic.split('/').filter(Boolean)[0] || '…'}/sys/write/&#123;org_id&#125;/…</code>
+                                        </p>
+                                    </div>
+
+                                    <div className="space-y-2 pt-3 border-t">
+                                        <Label className="text-xs text-muted-foreground">{t('systemPage.mqtt_write_title')}</Label>
+                                        <p className="text-[10px] text-muted-foreground">{t('systemPage.mqtt_write_hint')}</p>
+                                        {allOrgs.length > 0 && (
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                {allOrgs.map((o) => (
+                                                    <label key={o.id} className="flex items-center gap-2 text-sm cursor-pointer">
+                                                        <Checkbox
+                                                            checked={mqttWriteOrgIds.includes(o.id)}
+                                                            onCheckedChange={(on) => setMqttWriteOrgIds((ids) =>
+                                                                on ? [...ids, o.id] : ids.filter((id) => id !== o.id))}
+                                                        />
+                                                        <span className="truncate">{o.name}</span>
+                                                        <span className="text-[10px] text-muted-foreground font-mono">#{o.id}</span>
+                                                    </label>
+                                                ))}
+                                            </div>
+                                        )}
+                                        <p className="text-[10px] text-muted-foreground">
+                                            {mqttWriteOrgIds.length === 0
+                                                ? t('systemPage.mqtt_write_none')
+                                                : t('systemPage.mqtt_write_some', { count: mqttWriteOrgIds.length })}
+                                            {' '}<code>sys/write/&#123;org_id&#125;/…</code>
                                         </p>
                                     </div>
 

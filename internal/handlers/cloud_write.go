@@ -71,12 +71,36 @@ func WriteTopicOrg(topic string) int {
 // read on every message, so a change applies without a restart; an error
 // reading it refuses the write.
 func CloudWriteAllowed(ctx context.Context, db *sql.DB, topic string) (int, bool) {
+	return writeTopicAllowed(ctx, db, CloudWriteOrgsSetting, topic)
+}
+
+// MQTTWriteOrgsSetting names the organizations whose PLCs may be written by
+// publishing on sys/write/{org_id}/... on the local broker.
+//
+// Every organization's MQTT login — the one in the edge installer ZIP, which
+// a user may download with no write permission — may publish there, and
+// core-api turned the message into a PLC write with no user, no permission
+// check and no audit row. It is an integration feature (a SCADA or a script
+// setting points over MQTT), so it stays, but only for the organizations the
+// platform administrator enables; the list is empty by default.
+const MQTTWriteOrgsSetting = "mqtt_write_org_ids"
+
+// MQTTWriteAllowed says whether a write published on the local broker may
+// proceed: its organization must be in MQTTWriteOrgsSetting.
+func MQTTWriteAllowed(ctx context.Context, db *sql.DB, topic string) (int, bool) {
+	return writeTopicAllowed(ctx, db, MQTTWriteOrgsSetting, topic)
+}
+
+// writeTopicAllowed: the topic's organization is in the setting's list. The
+// setting is read on every message, so a change applies without a restart;
+// an error reading it refuses the write.
+func writeTopicAllowed(ctx context.Context, db *sql.DB, setting, topic string) (int, bool) {
 	org := WriteTopicOrg(topic)
 	if org == 0 {
 		return 0, false
 	}
 	var raw string
-	err := db.QueryRowContext(ctx, `SELECT value FROM global_settings WHERE key = $1`, CloudWriteOrgsSetting).Scan(&raw)
+	err := db.QueryRowContext(ctx, `SELECT value FROM global_settings WHERE key = $1`, setting).Scan(&raw)
 	if err != nil {
 		return org, false
 	}

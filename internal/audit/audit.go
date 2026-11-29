@@ -11,9 +11,11 @@
 package audit
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"log"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
@@ -61,6 +63,31 @@ func Log(c *gin.Context, db *sql.DB, e Entry) {
 		)
 		if err != nil {
 			log.Printf("[AUDIT] insert failed (action=%s user=%s): %v", e.Action, uname, err)
+		}
+	}()
+}
+
+// LogSystem inserts an audit_logs row for an action no user took through the
+// API: a write from MQTT, say. source becomes the username ("mqtt:org-3"),
+// so the row says where it came from. Non-blocking, like Log.
+func LogSystem(db *sql.DB, source string, e Entry) {
+	if db == nil {
+		return
+	}
+	var details []byte
+	if len(e.Details) > 0 {
+		details, _ = json.Marshal(e.Details)
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_, err := db.ExecContext(ctx, `
+			INSERT INTO audit_logs (user_id, username, action, ip_address, user_agent, details, success)
+			VALUES (NULL, $1, $2, '0.0.0.0', $3, $4, $5)`,
+			source, e.Action, "openedge/"+source, details, e.Success,
+		)
+		if err != nil {
+			log.Printf("[AUDIT] insert failed (action=%s source=%s): %v", e.Action, source, err)
 		}
 	}()
 }
