@@ -1011,6 +1011,11 @@ func (h *GatewaysHandler) BrowseNodes(c *gin.Context) {
 	if req.NodeID == "" {
 		req.NodeID = "i=84"
 	}
+	// Another organization's gateway: its server and its credentials are not
+	// the caller's to use.
+	if !h.gatewayVisible(c, id) {
+		return
+	}
 
 	// Fetch gateway config
 	var driverType string
@@ -1044,15 +1049,25 @@ func (h *GatewaysHandler) BrowseNodes(c *gin.Context) {
 		return
 	}
 
-	// Create temporary OPC UA client for browsing
-	client := opcuaclient.NewClient(opcuaclient.Config{
-		Endpoint: endpoint,
-		Timeout:  10 * time.Second,
-	})
+	// A temporary client connected as the driver is: the same security, user
+	// and client certificate. Browse used to connect anonymously without
+	// security, so a secured server could be read by the driver and not here.
+	conn := opcuaclient.ConfigFromConnection(config)
+	if conn.NeedsIdentity() && conn.CertFile == "" {
+		identity, uri, idErr := opcuaclient.LoadOrCreateIdentity(c.Request.Context(), h.db, id,
+			[]string{opcuaclient.EndpointHost(endpoint), "localhost"})
+		if idErr != nil {
+			log.Printf("[GATEWAY] OPC UA client certificate for gateway %d: %v", id, idErr)
+			c.JSON(http.StatusOK, gin.H{"error": "OPC UA client certificate unavailable", "nodes": []interface{}{}})
+			return
+		}
+		conn.Identity, conn.ApplicationURI = identity, uri
+	}
+	client := opcuaclient.NewClient(conn)
 
 	if err := client.Connect(); err != nil {
 		log.Printf("[GATEWAY] OPC UA connect failed for %s: %v", endpoint, err)
-		c.JSON(http.StatusOK, gin.H{"error": "Failed to connect to OPC UA server", "nodes": []interface{}{}})
+		c.JSON(http.StatusOK, gin.H{"error": "Failed to connect to OPC UA server: " + err.Error(), "nodes": []interface{}{}})
 		return
 	}
 	defer client.Disconnect()
@@ -1091,4 +1106,73 @@ func (h *GatewaysHandler) checkAgentBelongs(c *gin.Context, agentID, orgID int) 
 		return http.StatusInternalServerError, "failed to verify the edge agent"
 	}
 	return 0, ""
+}
+
+// gatewayVisible reports whether the caller may act on gateway id: a global
+// admin with no organization selected on any, everyone else on their
+// organization's only. It answers the request itself when not.
+func (h *GatewaysHandler) gatewayVisible(c *gin.Context, id int) bool {
+	orgFilter := middleware.GetOrgFilterForQuery(c)
+	if orgFilter == nil {
+		return true
+	}
+	var org int
+	err := h.db.QueryRowContext(c.Request.Context(), `
+		SELECT s.org_id FROM gateways g
+		JOIN areas a ON a.id = g.area_id
+		JOIN sites s ON s.id = a.site_id
+		WHERE g.id = $1`, id).Scan(&org)
+	if err != nil || org != *orgFilter {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Gateway not found"})
+		return false
+	}
+	return true
+}
+
+// OPCUACertificate handles GET /api/gateways/{id}/opcua-certificate: the
+// client certificate the gateway presents to its OPC UA server, made if it
+// has none yet. The server's administrator imports it into the trust list
+// (most servers reject an unknown client certificate on a signed or
+// encrypted endpoint). ?format=der downloads it as a .der file, the format
+// most servers import; otherwise JSON with the PEM and the thumbprint.
+func (h *GatewaysHandler) OPCUACertificate(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid gateway ID"})
+		return
+	}
+	if !h.gatewayVisible(c, id) {
+		return
+	}
+	var driverType string
+	var raw []byte
+	if qerr := h.db.QueryRowContext(c.Request.Context(),
+		`SELECT driver_type, connection_config FROM gateways WHERE id = $1`, id).Scan(&driverType, &raw); qerr != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Gateway not found"})
+		return
+	}
+	if driverType != "OPC_UA" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Only OPC UA gateways have a client certificate"})
+		return
+	}
+	var cc map[string]interface{}
+	_ = json.Unmarshal(raw, &cc)
+	endpoint, _ := cc["endpoint"].(string)
+	identity, uri, err := opcuaclient.LoadOrCreateIdentity(c.Request.Context(), h.db, id,
+		[]string{opcuaclient.EndpointHost(endpoint), "localhost"})
+	if err != nil {
+		log.Printf("[GATEWAY] OPC UA client certificate for gateway %d: %v", id, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to read the client certificate"})
+		return
+	}
+	if c.Query("format") == "der" {
+		c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="openedge-gateway-%d.der"`, id))
+		c.Data(http.StatusOK, "application/pkix-cert", identity.CertDER)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"application_uri": uri,
+		"thumbprint":      identity.Thumbprint(),
+		"certificate_pem": string(identity.CertPEM()),
+	})
 }

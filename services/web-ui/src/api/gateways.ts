@@ -1,7 +1,28 @@
 import api from './client';
 import { Gateway, CreateGatewayDto, OpcUaNode } from '@/types';
 
+export interface OpcUaClientCertificate {
+    application_uri: string;
+    thumbprint: string;
+    certificate_pem: string;
+}
+
 export const gatewaysApi = {
+    /** The client certificate the gateway presents to its OPC UA server. */
+    opcuaCertificate: async (id: number): Promise<OpcUaClientCertificate> => {
+        const response = await api.get(`/gateways/${id}/opcua-certificate`);
+        return response.data;
+    },
+
+    /** The same certificate as a .der file, the format OPC UA servers import. */
+    opcuaCertificateDer: async (id: number): Promise<Blob> => {
+        const response = await api.get(`/gateways/${id}/opcua-certificate`, {
+            params: { format: 'der' },
+            responseType: 'blob',
+        });
+        return response.data;
+    },
+
     getAll: async (areaId?: number): Promise<Gateway[]> => {
         const response = await api.get('/gateways', { params: { area_id: areaId } });
         return response.data ?? [];

@@ -555,7 +555,9 @@ func (d *Driver) loadConfig() error {
 	// Create/update OPC UA client only when the connection settings actually
 	// changed (mirrors driver-modbus). Tag list changes alone must NOT force
 	// a disconnect/reconnect cycle.
-	if d.opcuaClient == nil || connectionConfigChanged(d.config, endpoint, authMode, username, password, certFile, keyFile) {
+	conn := opcuaclient.ConfigFromConnection(gateway.ConnectionConfig)
+	if d.opcuaClient == nil || connectionConfigChanged(d.config, endpoint, authMode, username, password, certFile, keyFile) ||
+		securityChanged(d.config, conn) {
 		wasConnected := d.opcuaClient != nil && d.opcuaClient.IsConnected()
 
 		if d.opcuaClient != nil {
@@ -563,15 +565,19 @@ func (d *Driver) loadConfig() error {
 			d.opcuaClient.Disconnect()
 		}
 
-		d.opcuaClient = opcuaclient.NewClient(opcuaclient.Config{
-			Endpoint: endpoint,
-			Timeout:  10 * time.Second,
-			AuthMode: authMode,
-			Username: username,
-			Password: password,
-			CertFile: certFile,
-			KeyFile:  keyFile,
-		})
+		// A signed or encrypted channel, or certificate login, needs the
+		// gateway's client certificate: made once and kept in the database,
+		// so the server trusts the same one across restarts.
+		if conn.NeedsIdentity() && conn.CertFile == "" {
+			id, uri, idErr := opcuaclient.LoadOrCreateIdentity(context.Background(), d.database, d.gatewayID,
+				[]string{opcuaclient.EndpointHost(endpoint), "localhost"})
+			if idErr != nil {
+				return fmt.Errorf("OPC UA client certificate: %w", idErr)
+			}
+			conn.Identity, conn.ApplicationURI = id, uri
+			log.Printf("[OPC-UA Driver] Client certificate %s (%s): the server must trust it", id.Thumbprint(), uri)
+		}
+		d.opcuaClient = opcuaclient.NewClient(conn)
 
 		// Reset connection state — poll loop will reconnect and re-send DBIRTH
 		d.wasConnected = wasConnected
@@ -621,6 +627,15 @@ func (d *Driver) loadConfig() error {
 // connectionConfigChanged compares the current connection settings against the
 // newly loaded ones to detect changes (mirrors driver-modbus). Returns false on
 // first load (no previous config) — client creation is handled separately.
+// securityChanged: the security mode or policy changed.
+func securityChanged(old *GatewayConfig, conn opcuaclient.Config) bool {
+	if old == nil {
+		return false
+	}
+	was := opcuaclient.ConfigFromConnection(old.Gateway.ConnectionConfig)
+	return was.SecurityMode != conn.SecurityMode || was.SecurityPolicy != conn.SecurityPolicy
+}
+
 func connectionConfigChanged(old *GatewayConfig, endpoint, authMode, username, password, certFile, keyFile string) bool {
 	if old == nil {
 		return false

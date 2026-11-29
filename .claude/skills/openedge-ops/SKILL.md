@@ -373,6 +373,18 @@ pubblicare nulla. `DRIVER_NETWORK=<nome>` la forza se serve.
 Modbus TCP · Siemens S7 · OPC-UA · MQTT · Redis · **LoRaWAN** — tutti buildati con `make start`.
 Il driver-manager li spawna via Docker socket quando crei un Gateway nella UI.
 
+**OPC UA sicuro** (`connection_config` del gateway, o UI → Gateway → Sicurezza):
+- `security_mode`: `None` · `Sign` · `SignAndEncrypt` · `Auto` (il più sicuro offerto dal server)
+- `security_policy`: `Basic256Sha256` (consigliato), `Aes128_Sha256_RsaOaep`, `Aes256_Sha256_RsaPss`, … o `Auto`
+- `auth_mode`: `Anonymous` · `Username` (+ `username`/`password`) · `Certificate`
+- Con Sign/SignAndEncrypt o `Certificate` il gateway usa un **certificato client** creato una volta e salvato nel DB
+  (`opcua_client_identities`). Il server deve fidarsene: scaricalo con
+  `GET /api/gateways/{id}/opcua-certificate?format=der` (UI: "Scarica certificato") e importalo nella trust list del
+  server, oppure accettalo dalla lista dei rifiutati dopo il primo tentativo. `cert_file`/`key_file` sostituiscono il
+  certificato generato.
+- Se il server non offre la combinazione scelta, il driver lo dice nei log con l'elenco degli endpoint disponibili
+  (non ripiega su None).
+
 ---
 
 ## Variabili d'ambiente chiave

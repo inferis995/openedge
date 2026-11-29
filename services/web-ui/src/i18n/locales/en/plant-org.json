@@ -158,7 +158,21 @@
     "devices": "Devices",
     "position": "Position on the map",
     "position_hint": "Paste the coordinates from Google Maps (e.g. 39.3592, 16.5142). Empty: the map shows it in its area, to confirm.",
-    "position_invalid": "Coordinates not recognised: write «latitude, longitude»."
+    "position_invalid": "Coordinates not recognised: write «latitude, longitude».",
+    "security_mode": "Connection security",
+    "security_mode_None": "None",
+    "security_mode_Sign": "Signed (Sign)",
+    "security_mode_SignAndEncrypt": "Signed and encrypted (SignAndEncrypt)",
+    "security_mode_Auto": "Automatic (the most secure offered)",
+    "security_policy": "Security policy",
+    "security_policy_auto": "Automatic (the most secure)",
+    "opcua_cert_hint": "With a signed or encrypted connection the server must trust this gateway's client certificate: download it and import it into the server's trusted certificates (or accept it from its rejected list after the first attempt).",
+    "opcua_cert_show": "Show certificate",
+    "opcua_cert_download": "Download certificate (.der)",
+    "opcua_cert_after_save": "The certificate is available once the gateway is saved.",
+    "opcua_cert_thumbprint": "Thumbprint (SHA-1)",
+    "opcua_cert_uri": "Application URI",
+    "opcua_cert_failed": "Could not read the client certificate"
   },
   "orgInfra": {
     "key_create_failed": "Failed to create API key",

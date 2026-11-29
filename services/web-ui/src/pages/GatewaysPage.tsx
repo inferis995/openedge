@@ -1,4 +1,5 @@
 import MqttDecoderSection from '@/components/gateways/MqttDecoderSection';
+import { OpcUaSecuritySection } from '@/components/gateways/OpcUaSecuritySection';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useGateways } from '@/hooks/useGateways';
 import { useAreas } from '@/hooks/useAreas';
@@ -51,6 +52,8 @@ interface ExtendedCreateGatewayDto extends Omit<CreateGatewayDto, 'connection_co
     edge_agent_id?: number;
     connection_config: Record<string, unknown>;
     auth_mode?: string;
+    security_mode?: string;
+    security_policy?: string;
     username?: string;
     password?: string;
     cert_file?: string;
@@ -157,6 +160,8 @@ const GatewaysPage = () => {
         enabled: true,
         zero_based: false, // Default to false (Standard Modbus)
         auth_mode: 'Anonymous', // Default OPC UA auth
+        security_mode: 'None',
+        security_policy: 'Auto',
         username: '',
         password: '',
         cert_file: '',
@@ -219,6 +224,8 @@ const GatewaysPage = () => {
         } else if (formData.driver_type === 'OPC_UA') {
             connection_config = {
                 endpoint: formData.endpoint,
+                security_mode: formData.security_mode || 'None',
+                security_policy: formData.security_policy || 'Auto',
                 auth_mode: formData.auth_mode,
                 username: formData.username,
                 password: formData.password,
@@ -314,6 +321,8 @@ const GatewaysPage = () => {
             enabled: true,
             zero_based: false, // Default to false (Standard Modbus)
             auth_mode: 'Anonymous',
+            security_mode: 'None',
+            security_policy: 'Auto',
             username: '',
             password: '',
             cert_file: '',
@@ -351,6 +360,7 @@ const GatewaysPage = () => {
         let modbus_transport = 'tcp', modbus_device = '', modbus_baud_rate = 9600;
         let modbus_parity = 'N', modbus_data_bits = 8, modbus_stop_bits = 1;
         let auth_mode = 'Anonymous', username = '', password = '', cert_file = '', key_file = '';
+        let security_mode = 'None', security_policy = 'Auto';
         let endpoint = '';
         let broker_host = '', broker_port = 1883, broker_tls = false;
         let broker_username = '', broker_password = '', broker_client_id = '';
@@ -378,6 +388,8 @@ const GatewaysPage = () => {
             } else if (gateway.driver_type === 'OPC_UA') {
                 endpoint = str(config.endpoint);
                 auth_mode = str(config.auth_mode, 'Anonymous');
+                security_mode = str(config.security_mode, 'None');
+                security_policy = str(config.security_policy, 'Auto');
                 username = str(config.username);
                 password = str(config.password);
                 cert_file = str(config.cert_file);
@@ -426,6 +438,8 @@ const GatewaysPage = () => {
             enabled: gateway.enabled,
             zero_based: gateway.zero_based !== undefined ? gateway.zero_based : false,
             auth_mode,
+            security_mode,
+            security_policy,
             username,
             password,
             cert_file,
@@ -997,6 +1011,14 @@ const GatewaysPage = () => {
                                                 onChange={(e) => handleInputChange('scan_rate_ms', parseInt(e.target.value))}
                                             />
                                         </div>
+
+                                        <OpcUaSecuritySection
+                                            gatewayId={updatingGatewayId}
+                                            mode={formData.security_mode || 'None'}
+                                            policy={formData.security_policy || 'Auto'}
+                                            authMode={formData.auth_mode || 'Anonymous'}
+                                            onChange={(field, val) => handleInputChange(field, val)}
+                                        />
 
                                         <div className="grid gap-2 border-t pt-4">
                                             <Label htmlFor="auth_mode">{t('gatewaysPage.auth_mode')}</Label>

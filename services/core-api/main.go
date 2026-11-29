@@ -589,6 +589,7 @@ func main() {
 			gateways.PUT("/:id", middleware.RequireRole(models.RoleAdmin), gatewaysHandler.Update)
 			gateways.POST("/:id/test", middleware.RequireRole(models.RoleAdmin), gatewaysHandler.TestConnection)
 			gateways.POST("/:id/browse", middleware.RequireRole(models.RoleAdmin), gatewaysHandler.BrowseNodes)
+			gateways.GET("/:id/opcua-certificate", middleware.RequireRole(models.RoleAdmin), gatewaysHandler.OPCUACertificate)
 			gateways.GET("/:id/alarms/count", alarmsHandler.GetGatewayAlarmCounts)
 			// LoRaWAN device management
 			lorawanHandler := handlers.NewLoRaWANHandler(database, mqttClient)
