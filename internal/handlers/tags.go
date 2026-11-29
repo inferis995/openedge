@@ -966,6 +966,15 @@ func (h *TagsHandler) Write(c *gin.Context) {
 	// turned a 50 bar setpoint into 50 raw, about 0.18 bar; with the scale
 	// running the other way it commands a value far larger than the one asked
 	// for, which is the case that hurts somebody.
+	if err := gatewayAcceptsWrites(c.Request.Context(), h.db, tag.GatewayID); err != nil {
+		status := http.StatusConflict
+		if errors.Is(err, ErrScalingUnknown) {
+			status = http.StatusServiceUnavailable
+		}
+		c.JSON(status, gin.H{"error": err.Error()})
+		return
+	}
+
 	deviceValue, scaleErr := toDeviceValue(c.Request.Context(), h.db, tag.ID, req.Value)
 	if scaleErr != nil {
 		// A value the range cannot express is the operator's to correct; an

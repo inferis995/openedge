@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 	"text/tabwriter"
+	"time"
 
 	"github.com/spf13/cobra"
 )
@@ -52,16 +53,18 @@ var (
 	tagsGatewayID  int
 	tagsFromTime   string
 	tagsToTime     string
-	tagsLimit      int
+	tagsInterval   string
+	tagsAgg        string
 	tagsShadowsGW  int
 )
 
 func init() {
 	tagsListCmd.Flags().IntVar(&tagsGatewayID, "gateway", 0, "Filter by gateway ID")
 
-	tagsHistoryCmd.Flags().StringVar(&tagsFromTime, "from", "", "Start time (RFC3339)")
-	tagsHistoryCmd.Flags().StringVar(&tagsToTime, "to", "", "End time (RFC3339)")
-	tagsHistoryCmd.Flags().IntVar(&tagsLimit, "limit", 100, "Max number of results")
+	tagsHistoryCmd.Flags().StringVar(&tagsFromTime, "from", "", "Start time, RFC3339 (default: 24 h before --to)")
+	tagsHistoryCmd.Flags().StringVar(&tagsToTime, "to", "", "End time, RFC3339 (default: now)")
+	tagsHistoryCmd.Flags().StringVar(&tagsInterval, "interval", "", "Bucket size: 1m, 5m, 1h or 1d (default: chosen from the period)")
+	tagsHistoryCmd.Flags().StringVar(&tagsAgg, "agg", "", "Aggregate per bucket: mean, min, max or last (default: mean)")
 
 	tagsShadowsCmd.Flags().IntVar(&tagsShadowsGW, "gateway", 0, "Filter by gateway ID")
 
@@ -191,8 +194,11 @@ func runTagsWrite(cmd *cobra.Command, args []string) {
 		"value": value,
 	}
 
+	// The plant write endpoint: gated on the write-tags permission, audited,
+	// and the same for a login and an OAuth token. (The i3X endpoint this used
+	// asks for a different flag, which OAuth tokens never carry.)
 	var result map[string]interface{}
-	if err := client.Put("/api/i3x/v1/properties/tag-"+tagID+"/value", body, &result); err != nil {
+	if err := client.Post("/api/tags/"+tagID+"/write", body, &result); err != nil {
 		PrintError("%v", err)
 	}
 
@@ -211,18 +217,20 @@ func runTagsWrite(cmd *cobra.Command, args []string) {
 func runTagsHistory(cmd *cobra.Command, args []string) {
 	client := GetClient()
 
-	// Use /api/history (Query) which returns time-series data points.
-	// /api/history/stats returns aggregate stats (min/max/avg), not individual points.
-	path := "/api/history?tag_id=" + args[0]
-	if tagsFromTime != "" {
-		path += "&from=" + tagsFromTime
+	// /api/history needs start and end (RFC3339): the same request as the
+	// MCP tool, the last 24 hours by default. It sent from/to, which the API
+	// does not read, and got 400 every time.
+	id, err := strconv.Atoi(args[0])
+	if err != nil {
+		PrintError("invalid tag id %q", args[0])
 	}
-	if tagsToTime != "" {
-		path += "&to=" + tagsToTime
+	reqArgs := map[string]interface{}{"tag_id": float64(id), "from": tagsFromTime, "to": tagsToTime,
+		"interval": tagsInterval, "agg": tagsAgg}
+	p, query, err := historyToolRequest(reqArgs, time.Now())
+	if err != nil {
+		PrintError("%v", err)
 	}
-	if tagsLimit > 0 {
-		path += "&limit=" + strconv.Itoa(tagsLimit)
-	}
+	path := p + "?" + query.Encode()
 
 	var resp HistoryResponse
 	if err := client.Get(path, &resp); err != nil {

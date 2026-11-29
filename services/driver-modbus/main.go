@@ -58,6 +58,12 @@ type GatewayConfig struct {
 }
 
 type Driver struct {
+	// writeMu runs one write at a time. A BOOL in a holding register is a
+	// read-modify-write of the whole word, and two of them at once (a recipe
+	// setting 40010.0 and 40010.1) lost one bit; it also keeps two writes to
+	// one tag in the order they came.
+	writeMu sync.Mutex
+
 	gatewayID int
 	// orgID is the plant this gateway belongs to. Carried so the health
 	// topic can be scoped by organization instead of being readable and
@@ -420,6 +426,19 @@ func (d *Driver) handleWriteCommand(topic string, payload []byte) {
 }
 
 func (d *Driver) executeWrite(cmd WriteCommand) {
+	d.writeMu.Lock()
+	defer d.writeMu.Unlock()
+
+	// Type and range of the value: a cast wraps 40000 to -25536, and a null
+	// switched a coil off.
+	value, verr := normalizeModbusValue(cmd.Value, cmd.DataType)
+	if verr != nil {
+		log.Printf("[DRIVER] Refused write for tag %d (%s): %v", cmd.TagID, cmd.Code, verr)
+		d.publishWriteResult(cmd.TagID, false, verr.Error(), nil)
+		return
+	}
+	cmd.Value = value
+
 	d.configMu.RLock()
 	zeroBased := d.config.Gateway.ZeroBased
 	d.configMu.RUnlock()
@@ -535,6 +554,20 @@ func (d *Driver) executeWrite(cmd WriteCommand) {
 	}
 }
 
+// normalizeModbusValue checks the value against the tag type: the shared
+// check for BOOL/INT/DINT/REAL, and 0..65535 whole for UINT, which only this
+// driver has.
+func normalizeModbusValue(value interface{}, dataType string) (interface{}, error) {
+	if strings.EqualFold(dataType, "UINT") {
+		f, ok := toFloat(value)
+		if !ok || f != math.Trunc(f) || f < 0 || f > math.MaxUint16 {
+			return nil, fmt.Errorf("%v is not a whole number in 0..65535, as UINT requires", value)
+		}
+		return f, nil
+	}
+	return models.NormalizeWriteValue(value, dataType)
+}
+
 // writeBool handles writing BOOL values to both Coils and Holding Registers (bit masking)
 func toBool(value interface{}) bool {
 	switch v := value.(type) {
@@ -583,6 +616,9 @@ func (d *Driver) writeBool(client *modbus.Client, addr modbus.Address, value int
 	if addr.Type == "holding" {
 		if addr.BitOffset == nil {
 			return fmt.Errorf("BOOL write to holding register requires bit offset (e.g., 40001.0)")
+		}
+		if *addr.BitOffset < 0 || *addr.BitOffset > 15 {
+			return fmt.Errorf("bit %d does not exist in a 16-bit register (0-15)", *addr.BitOffset)
 		}
 		// Read-Modify-Write: read current register, modify the specific bit, write back
 		currentVal, err := client.ReadHoldingRegister(addr.Offset)

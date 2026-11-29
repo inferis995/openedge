@@ -5,7 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
+	"strings"
 
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/scaling"
 )
 
@@ -28,15 +31,16 @@ import (
 // path: that cache lives in package main and refreshes on a timer, and a
 // setpoint written seconds after an engineer edits the range must use the new
 // range, not whichever one the cache last happened to see.
-func tagScalingConfig(ctx context.Context, db *sql.DB, tagID int) (scaling.Config, error) {
+func tagScalingConfig(ctx context.Context, db *sql.DB, tagID int) (scaling.Config, string, error) {
 	var cfg scaling.Config
+	var dataType string
 	err := db.QueryRowContext(ctx, `
 		SELECT scaling_enabled, scaling_raw_min, scaling_raw_max,
-		       scaling_eu_min, scaling_eu_max, scaling_clamp, invert
+		       scaling_eu_min, scaling_eu_max, scaling_clamp, invert, data_type
 		FROM tags WHERE id = $1`, tagID).
 		Scan(&cfg.Enabled, &cfg.RawMin, &cfg.RawMax,
-			&cfg.EuMin, &cfg.EuMax, &cfg.Clamp, &cfg.Invert)
-	return cfg, err
+			&cfg.EuMin, &cfg.EuMax, &cfg.Clamp, &cfg.Invert, &dataType)
+	return cfg, dataType, err
 }
 
 // ErrScalingUnknown reports that a tag's conversion could not be read, so
@@ -58,14 +62,36 @@ var ErrScalingUnknown = errors.New("cannot determine the tag's engineering-unit 
 // read the same tag row successfully, so a failure here is anomalous and worth
 // stopping for.
 func toDeviceValue(ctx context.Context, db *sql.DB, tagID int, value interface{}) (interface{}, error) {
-	cfg, err := tagScalingConfig(ctx, db, tagID)
+	cfg, dataType, err := tagScalingConfig(ctx, db, tagID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrScalingUnknown, err)
 	}
-	if !cfg.Enabled {
-		return value, nil
+	raw := value
+	if cfg.Enabled {
+		if raw, err = scaling.Reverse(value, cfg); err != nil {
+			return nil, err
+		}
+		raw = roundScaledInteger(raw, dataType)
 	}
-	return scaling.Reverse(value, cfg)
+	// The raw value the device gets, checked against the tag's type: the
+	// drivers' casts wrap and truncate where this refuses with a reason.
+	return models.NormalizeWriteValue(raw, dataType)
+}
+
+// roundScaledInteger rounds the raw value of a scaled integer tag: 50 bar on
+// a 0..27648 range is 13824.0 or 13824.3, and the register holds a whole
+// number either way. An unscaled integer tag is not rounded — a fraction
+// typed for it is the operator's to correct, and NormalizeWriteValue says so.
+func roundScaledInteger(raw interface{}, dataType string) interface{} {
+	f, ok := raw.(float64)
+	if !ok {
+		return raw
+	}
+	switch dataType {
+	case "INT", "DINT":
+		return math.Round(f)
+	}
+	return raw
 }
 
 // ToDeviceValue is toDeviceValue for callers outside this package: the write
@@ -74,4 +100,29 @@ func toDeviceValue(ctx context.Context, db *sql.DB, tagID int, value interface{}
 // on the one route to a PLC that had been left out.
 func ToDeviceValue(ctx context.Context, db *sql.DB, tagID int, value interface{}) (interface{}, error) {
 	return toDeviceValue(ctx, db, tagID, value)
+}
+
+// ErrDriverCannotWrite: the tag's gateway runs a driver that executes no
+// write command.
+var ErrDriverCannotWrite = errors.New("this gateway's driver does not write values")
+
+// gatewayAcceptsWrites refuses a write to a gateway whose driver would never
+// execute it, so the caller hears so instead of "Write command sent".
+func gatewayAcceptsWrites(ctx context.Context, db *sql.DB, gatewayID int) error {
+	var driverType string
+	if err := db.QueryRowContext(ctx, `SELECT driver_type FROM gateways WHERE id = $1`, gatewayID).Scan(&driverType); err != nil {
+		return fmt.Errorf("%w: %v", ErrScalingUnknown, err)
+	}
+	if !models.DriverWrites(driverType) {
+		if strings.EqualFold(driverType, "LORAWAN") {
+			return fmt.Errorf("%w (%s): send a downlink to the device instead", ErrDriverCannotWrite, driverType)
+		}
+		return fmt.Errorf("%w (%s)", ErrDriverCannotWrite, driverType)
+	}
+	return nil
+}
+
+// GatewayAcceptsWrites is gatewayAcceptsWrites for core-api's sys/write path.
+func GatewayAcceptsWrites(ctx context.Context, db *sql.DB, gatewayID int) error {
+	return gatewayAcceptsWrites(ctx, db, gatewayID)
 }

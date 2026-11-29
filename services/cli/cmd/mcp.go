@@ -1100,8 +1100,12 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		if !ok {
 			return "", fmt.Errorf("value is required")
 		}
+		// The plant write endpoint: the write-tags permission, the audit log,
+		// and the same rules for an OAuth token as for a login. The i3X
+		// endpoint wants the i3x_write flag instead, which OAuth tokens never
+		// carry, so an operator allowed to write could not from the agent.
 		body := map[string]interface{}{"value": value}
-		return s.toolPut(fmt.Sprintf("/api/i3x/v1/properties/tag-%d/value", tagID), body)
+		return s.toolPost(fmt.Sprintf("/api/tags/%d/write", tagID), body)
 
 	case "get_tag_history":
 		path, query, err := historyToolRequest(args, time.Now())

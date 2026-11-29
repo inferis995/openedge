@@ -441,6 +441,7 @@ func (d *Driver) executeWrite(cmd WriteCommand) {
 
 	if cfg == nil {
 		log.Printf("[OPC-UA Driver] Write failed: no config loaded")
+		d.publishWriteResult(cmd.TagID, false, "driver configuration not loaded yet", nil)
 		return
 	}
 
@@ -454,12 +455,20 @@ func (d *Driver) executeWrite(cmd WriteCommand) {
 	}
 
 	if targetTag == nil {
-		log.Printf("[OPC-UA Driver] Write failed: tag %d not found", cmd.TagID)
-		return
+		// A tag created since the last config load (every few minutes):
+		// core-api filled the node id and type from the database, as the
+		// S7 and Modbus drivers rely on.
+		if cmd.Code == "" {
+			log.Printf("[OPC-UA Driver] Write failed: tag %d not found", cmd.TagID)
+			d.publishWriteResult(cmd.TagID, false, "tag not found on this gateway", nil)
+			return
+		}
+		targetTag = &models.Tag{ID: cmd.TagID, Code: cmd.Code, DataType: cmd.DataType}
 	}
 
 	if client == nil || !client.IsConnected() {
 		log.Printf("[OPC-UA Driver] Cannot write: OPC UA client not connected")
+		d.publishWriteResult(cmd.TagID, false, "OPC UA server not connected", nil)
 		return
 	}
 
