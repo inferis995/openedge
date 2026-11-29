@@ -17,15 +17,23 @@ import (
 
 // Config holds the OPC UA client configuration
 type Config struct {
-	Endpoint       string // e.g. "opc.tcp://192.168.1.10:4840"
-	SecurityMode   string // "None" (future: "Sign", "SignAndEncrypt")
-	SecurityPolicy string // "None" (future: "Basic256Sha256")
+	Endpoint string // e.g. "opc.tcp://192.168.1.10:4840"
+	// SecurityMode: None, Sign, SignAndEncrypt or Auto (the most secure the
+	// server offers). SecurityPolicy: e.g. Basic256Sha256,
+	// Aes128_Sha256_RsaOaep; "" or Auto for the most secure with that mode.
+	SecurityMode   string
+	SecurityPolicy string
 	Timeout        time.Duration
 	AuthMode       string // "Anonymous", "Username", "Certificate"
 	Username       string
 	Password       string
-	CertFile       string
-	KeyFile        string
+	// CertFile/KeyFile: a client certificate the administrator supplies.
+	// Otherwise Identity, the one the driver keeps for its gateway, is used.
+	CertFile string
+	KeyFile  string
+	Identity *Identity
+	// ApplicationURI must match the URI in the certificate.
+	ApplicationURI string
 }
 
 // NodeInfo represents a browsed OPC UA node
@@ -82,69 +90,35 @@ func (c *Client) Connect() error {
 		c.client = nil
 	}
 
-	log.Printf("[OPC-UA] Connecting to %s (AuthMode: %s)...", c.config.Endpoint, c.config.AuthMode)
+	log.Printf("[OPC-UA] Connecting to %s (security %s/%s, auth %s)...", c.config.Endpoint,
+		orDefault(c.config.SecurityMode, ModeNone), orDefault(c.config.SecurityPolicy, "None"), orDefault(c.config.AuthMode, "Anonymous"))
 
-	// Start with basic options
-	opts := []opcua.Option{
-		opcua.RequestTimeout(c.config.Timeout),
+	if c.config.CertFile != "" && c.config.KeyFile != "" {
+		id, err := LoadIdentityFiles(c.config.CertFile, c.config.KeyFile)
+		if err != nil {
+			return err
+		}
+		c.config.Identity = id
 	}
 
-	// Determine security mode and policy from config (defaults to None for compatibility)
-	securityMode := ua.MessageSecurityModeNone
-	securityPolicy := "None"
-
-	if c.config.SecurityMode == "Sign" {
-		securityMode = ua.MessageSecurityModeSign
-	} else if c.config.SecurityMode == "SignAndEncrypt" {
-		securityMode = ua.MessageSecurityModeSignAndEncrypt
-	}
-
-	if c.config.SecurityPolicy != "" {
-		securityPolicy = c.config.SecurityPolicy
-	}
-
-	opts = append(opts, opcua.SecurityMode(securityMode))
-	opts = append(opts, opcua.SecurityPolicy(securityPolicy))
-	log.Printf("[OPC-UA] Security: Mode=%v, Policy=%s", securityMode, securityPolicy)
-
-	// Add authentication options
-	switch c.config.AuthMode {
-	case "Username":
-		opts = append(opts, opcua.AuthUsername(c.config.Username, c.config.Password))
-		log.Printf("[OPC-UA] Using Username authentication (user: %s)", c.config.Username)
-	case "Certificate":
-		opts = append(opts, opcua.CertificateFile(c.config.CertFile))
-		opts = append(opts, opcua.PrivateKeyFile(c.config.KeyFile))
-		log.Printf("[OPC-UA] Using Certificate authentication (cert: %s)", c.config.CertFile)
-	default:
-		// Default is Anonymous
-		opts = append(opts, opcua.AuthAnonymous())
-		log.Printf("[OPC-UA] Using Anonymous authentication")
-	}
-
-	// Try to discover server endpoints for better compatibility
 	ctx, cancel := context.WithTimeout(context.Background(), c.config.Timeout)
 	defer cancel()
 
-	log.Printf("[OPC-UA] Discovering server endpoints...")
+	// The endpoint decides the security: its policy, mode and server
+	// certificate, and the PolicyID the user token must carry.
 	endpoints, err := opcua.GetEndpoints(ctx, c.config.Endpoint)
 	if err != nil {
-		log.Printf("[OPC-UA] Warning: Endpoint discovery failed: %v (continuing with configured settings)", err)
-	} else {
-		// Find a compatible endpoint
-		for _, ep := range endpoints {
-			log.Printf("[OPC-UA] Discovered endpoint: %s, SecurityMode=%v, SecurityPolicy=%s",
-				ep.EndpointURL, ep.SecurityMode, ep.SecurityPolicyURI)
-
-			// If using default None/None, try to find the best matching endpoint
-			if securityMode == ua.MessageSecurityModeNone && securityPolicy == "None" {
-				// Look for a None/None endpoint
-				if ep.SecurityMode == ua.MessageSecurityModeNone {
-					log.Printf("[OPC-UA] Using discovered None/None endpoint")
-					break
-				}
-			}
-		}
+		return fmt.Errorf("reading the endpoints of %s: %w", c.config.Endpoint, err)
+	}
+	ep, err := chooseEndpoint(endpoints, c.config.SecurityMode, c.config.SecurityPolicy, c.config.AuthMode)
+	if err != nil {
+		return err
+	}
+	log.Printf("[OPC-UA] Using endpoint %s, %s, %s (level %d)", ep.EndpointURL, ep.SecurityMode,
+		strings.TrimPrefix(ep.SecurityPolicyURI, "http://opcfoundation.org/UA/SecurityPolicy#"), ep.SecurityLevel)
+	opts, err := sessionOptions(&c.config, ep)
+	if err != nil {
+		return err
 	}
 
 	client, err := opcua.NewClient(c.config.Endpoint, opts...)
@@ -535,8 +509,12 @@ func (c *Client) WriteValue(nodeID string, value interface{}, dataType string) e
 			i+1, len(variantsToTry), vt.name, vt.desc, vt.variant.Type())
 
 		// Create DataValue with the variant
+		// The mask says which fields are on the wire: without
+		// DataValueValue the encoder leaves the value out, and the server
+		// received a write with no value at all.
 		dataValue := &ua.DataValue{
-			Value: vt.variant,
+			EncodingMask: ua.DataValueValue,
+			Value:        vt.variant,
 		}
 
 		req := &ua.WriteRequest{

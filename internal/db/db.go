@@ -1446,6 +1446,19 @@ func runAutoMigrations(db *sql.DB) error {
 	// Migration: at most one open alarm_events row per (tag_id, definition_id).
 	ensureSingleOpenAlarmEvent(db)
 	ensureTagBands(db)
+	// The client certificate each OPC UA gateway presents to its server,
+	// kept here because drivers run without a volume (internal/opcua).
+	if _, err := db.ExecContext(context.Background(), `
+		CREATE TABLE IF NOT EXISTS opcua_client_identities (
+			gateway_id INTEGER PRIMARY KEY REFERENCES gateways(id) ON DELETE CASCADE,
+			application_uri TEXT NOT NULL,
+			cert_pem TEXT NOT NULL,
+			key_pem TEXT NOT NULL,
+			thumbprint TEXT NOT NULL,
+			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`); err != nil {
+		log.Printf("Warning: opcua_client_identities table: %v", err)
+	}
 	mctx, mcancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer mcancel()
 	if _, err := db.ExecContext(mctx, `ALTER TABLE oee_profiles ADD COLUMN IF NOT EXISTS availability_mode TEXT NOT NULL DEFAULT 'values'`); err != nil {

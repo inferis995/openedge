@@ -1044,15 +1044,25 @@ func (h *GatewaysHandler) BrowseNodes(c *gin.Context) {
 		return
 	}
 
-	// Create temporary OPC UA client for browsing
-	client := opcuaclient.NewClient(opcuaclient.Config{
-		Endpoint: endpoint,
-		Timeout:  10 * time.Second,
-	})
+	// A temporary client connected as the driver is: the same security, user
+	// and client certificate. Browse used to connect anonymously without
+	// security, so a secured server could be read by the driver and not here.
+	conn := opcuaclient.ConfigFromConnection(config)
+	if conn.NeedsIdentity() && conn.CertFile == "" {
+		identity, uri, idErr := opcuaclient.LoadOrCreateIdentity(c.Request.Context(), h.db, id,
+			[]string{opcuaclient.EndpointHost(endpoint), "localhost"})
+		if idErr != nil {
+			log.Printf("[GATEWAY] OPC UA client certificate for gateway %d: %v", id, idErr)
+			c.JSON(http.StatusOK, gin.H{"error": "OPC UA client certificate unavailable", "nodes": []interface{}{}})
+			return
+		}
+		conn.Identity, conn.ApplicationURI = identity, uri
+	}
+	client := opcuaclient.NewClient(conn)
 
 	if err := client.Connect(); err != nil {
 		log.Printf("[GATEWAY] OPC UA connect failed for %s: %v", endpoint, err)
-		c.JSON(http.StatusOK, gin.H{"error": "Failed to connect to OPC UA server", "nodes": []interface{}{}})
+		c.JSON(http.StatusOK, gin.H{"error": "Failed to connect to OPC UA server: " + err.Error(), "nodes": []interface{}{}})
 		return
 	}
 	defer client.Disconnect()
