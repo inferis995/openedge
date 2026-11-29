@@ -14,6 +14,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/i3x"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 
@@ -817,10 +818,17 @@ func (h *I3XHandler) WritePropertyValue(c *gin.Context) {
 
 	payload, _ := json.Marshal(cmd)
 	topic := fmt.Sprintf("cmd/write/%d", gwID)
+	details := map[string]interface{}{
+		"tag_id": tagID, "code": code, "data_type": dataType, "value": req.Value, "gateway_id": gwID, "via": "i3x",
+	}
 	if err := h.mqttClient.Publish(topic, string(payload)); err != nil {
+		details["error"] = err.Error()
+		audit.Log(c, h.db, audit.Entry{Action: "tag.write", Success: false, Details: details})
 		c.JSON(http.StatusInternalServerError, gin.H{"code": "PUBLISH_ERROR", "message": "Failed to send write command"})
 		return
 	}
+	// Who wrote what to the plant, as for every other write.
+	audit.Log(c, h.db, audit.Entry{Action: "tag.write", Success: true, Details: details})
 
 	c.JSON(http.StatusOK, gin.H{"message": "Write command sent"})
 }

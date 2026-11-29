@@ -1174,7 +1174,11 @@ func main() {
 
 			i3x.GET("/properties", i3xHandler.ListProperties)
 			i3x.GET("/properties/:id", i3xHandler.GetProperty)
-			i3x.PUT("/properties/:id/value", i3xHandler.WritePropertyValue)
+			// Commanding an output: the same write-tags permission as POST
+			// /tags/:id/write and recipe loads, on top of the i3X write flag.
+			i3x.PUT("/properties/:id/value",
+				middleware.RequirePermission(database, middleware.PermWriteTags),
+				i3xHandler.WritePropertyValue)
 
 			i3x.GET("/alarms", i3xHandler.ListAlarms)
 			i3x.GET("/alarms/history", i3xHandler.ListAlarmHistory)
