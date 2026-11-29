@@ -1,0 +1,280 @@
+// Command plcsim is three PLCs in one process for the write acceptance run
+// (test/acceptance/run.sh): a Modbus TCP server (simonvetter/modbus), an
+// OPC UA server (gopcua's own) with None and Basic256Sha256 endpoints, and an
+// S7 server speaking enough S7comm for reads and writes. GET /state on the
+// HTTP port returns what each holds, so the run can check that a value
+// written through the API actually reached the device.
+//
+// The Modbus and OPC UA servers are independent implementations of their
+// protocols; the S7 one is ours, so for S7 the run proves the path and the
+// byte encoding, not compatibility with a Siemens CPU.
+package main
+
+import (
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"flag"
+	"io"
+	"log"
+	"math"
+	"net"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/gopcua/opcua/server"
+	"github.com/gopcua/opcua/ua"
+	"github.com/simonvetter/modbus"
+
+	opcuaclient "github.com/ralph/industrial-edge-middleware/internal/opcua"
+)
+
+type memory struct {
+	mu       sync.Mutex
+	holding  [256]uint16
+	coils    [256]bool
+	db1      [256]byte
+	merker   [64]byte
+	outputs  [16]byte
+	opcNodes map[string]*server.Node
+}
+
+var mem = &memory{}
+
+// ---- Modbus ----------------------------------------------------------------
+
+type mbHandler struct{}
+
+func (mbHandler) HandleCoils(req *modbus.CoilsRequest) ([]bool, error) {
+	mem.mu.Lock()
+	defer mem.mu.Unlock()
+	if int(req.Addr)+int(req.Quantity) > len(mem.coils) {
+		return nil, modbus.ErrIllegalDataAddress
+	}
+	if req.IsWrite {
+		copy(mem.coils[req.Addr:], req.Args)
+		return nil, nil
+	}
+	out := make([]bool, req.Quantity)
+	copy(out, mem.coils[req.Addr:])
+	return out, nil
+}
+
+func (mbHandler) HandleDiscreteInputs(req *modbus.DiscreteInputsRequest) ([]bool, error) {
+	return make([]bool, req.Quantity), nil
+}
+
+func (mbHandler) HandleHoldingRegisters(req *modbus.HoldingRegistersRequest) ([]uint16, error) {
+	mem.mu.Lock()
+	defer mem.mu.Unlock()
+	if int(req.Addr)+int(req.Quantity) > len(mem.holding) {
+		return nil, modbus.ErrIllegalDataAddress
+	}
+	if req.IsWrite {
+		copy(mem.holding[req.Addr:], req.Args)
+		return nil, nil
+	}
+	out := make([]uint16, req.Quantity)
+	copy(out, mem.holding[req.Addr:])
+	return out, nil
+}
+
+func (mbHandler) HandleInputRegisters(req *modbus.InputRegistersRequest) ([]uint16, error) {
+	return make([]uint16, req.Quantity), nil
+}
+
+// ---- S7 --------------------------------------------------------------------
+
+func s7Area(area byte) []byte {
+	switch area {
+	case 0x84:
+		return mem.db1[:]
+	case 0x83:
+		return mem.merker[:]
+	case 0x82:
+		return mem.outputs[:]
+	}
+	return nil
+}
+
+func readFrame(c net.Conn) ([]byte, error) {
+	h := make([]byte, 4)
+	if _, err := io.ReadFull(c, h); err != nil {
+		return nil, err
+	}
+	n := int(binary.BigEndian.Uint16(h[2:]))
+	if n < 4 || n > 8192 {
+		return nil, io.ErrUnexpectedEOF
+	}
+	f := make([]byte, n)
+	copy(f, h)
+	_, err := io.ReadFull(c, f[4:])
+	return f, err
+}
+
+func ackData(fn byte, data []byte) []byte {
+	paramLen := 2
+	total := 19 + paramLen + len(data)
+	r := make([]byte, total)
+	r[0] = 0x03
+	binary.BigEndian.PutUint16(r[2:], uint16(total))
+	r[4], r[5], r[6] = 0x02, 0xF0, 0x80
+	r[7], r[8] = 0x32, 0x03
+	binary.BigEndian.PutUint16(r[13:], uint16(paramLen))
+	binary.BigEndian.PutUint16(r[15:], uint16(len(data)))
+	r[19], r[20] = fn, 0x01
+	copy(r[21:], data)
+	return r
+}
+
+func serveS7(c net.Conn) {
+	defer func() { _ = c.Close() }()
+	if _, err := readFrame(c); err != nil { // COTP connect request
+		return
+	}
+	_, _ = c.Write([]byte{0x03, 0x00, 0x00, 0x16, 0x11, 0xD0, 0x00, 0x01, 0x00, 0x00, 0x00,
+		0xC0, 0x01, 0x0A, 0xC1, 0x02, 0x01, 0x00, 0xC2, 0x02, 0x01, 0x02})
+	if _, err := readFrame(c); err != nil { // setup communication
+		return
+	}
+	setup := make([]byte, 27)
+	setup[0] = 0x03
+	binary.BigEndian.PutUint16(setup[2:], 27)
+	setup[4], setup[5], setup[6], setup[7], setup[8] = 0x02, 0xF0, 0x80, 0x32, 0x03
+	binary.BigEndian.PutUint16(setup[25:], 480)
+	_, _ = c.Write(setup)
+	for {
+		req, err := readFrame(c)
+		if err != nil || len(req) < 31 {
+			return
+		}
+		fn, transport, area := req[17], req[22], req[27]
+		bitAddr := int(req[28])<<16 | int(req[29])<<8 | int(req[30])
+		mem.mu.Lock()
+		buf := s7Area(area)
+		var resp []byte
+		switch fn {
+		case 0x04: // read var
+			n := map[byte]int{0x02: int(binary.BigEndian.Uint16(req[23:])), 0x04: 2, 0x06: 4, 0x08: 4}[transport]
+			switch {
+			case buf == nil:
+				resp = ackData(fn, []byte{0x0A, 0x00, 0x00, 0x00})
+			case transport == 0x01:
+				bit := byte(0)
+				if buf[bitAddr/8]&(1<<(bitAddr%8)) != 0 {
+					bit = 1
+				}
+				resp = ackData(fn, []byte{0xFF, 0x03, 0x00, 0x01, bit})
+			default:
+				off := bitAddr / 8
+				d := append([]byte{0xFF, 0x04, byte((n * 8) >> 8), byte(n * 8)}, buf[off:off+n]...)
+				resp = ackData(fn, d)
+			}
+		case 0x05: // write var
+			payload := req[35:]
+			switch {
+			case buf == nil:
+				resp = ackData(fn, []byte{0x0A})
+			case transport == 0x01:
+				if payload[0]&1 == 1 {
+					buf[bitAddr/8] |= 1 << (bitAddr % 8)
+				} else {
+					buf[bitAddr/8] &^= 1 << (bitAddr % 8)
+				}
+				resp = ackData(fn, []byte{0xFF})
+			default:
+				copy(buf[bitAddr/8:], payload)
+				resp = ackData(fn, []byte{0xFF})
+			}
+		}
+		mem.mu.Unlock()
+		if resp == nil {
+			return
+		}
+		if _, err := c.Write(resp); err != nil {
+			return
+		}
+	}
+}
+
+// ---- main ------------------------------------------------------------------
+
+func main() {
+	mbAddr := flag.String("modbus", "127.0.0.1:15020", "Modbus TCP listen address")
+	s7Addr := flag.String("s7", "127.0.0.1:11020", "S7 listen address")
+	opcPort := flag.Int("opcua-port", 14840, "OPC UA port")
+	httpAddr := flag.String("http", "127.0.0.1:18099", "state HTTP address")
+	flag.Parse()
+
+	mb, err := modbus.NewServer(&modbus.ServerConfiguration{URL: "tcp://" + *mbAddr, Timeout: time.Minute, MaxClients: 10}, mbHandler{})
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := mb.Start(); err != nil {
+		log.Fatal(err)
+	}
+
+	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", *s7Addr)
+	if err != nil {
+		log.Fatal(err)
+	}
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go serveS7(c)
+		}
+	}()
+
+	id, err := opcuaclient.GenerateIdentity("urn:openedge:plcsim", []string{"127.0.0.1", "localhost"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	srv := server.New(
+		server.EnableSecurity("None", ua.MessageSecurityModeNone),
+		server.EnableSecurity("Basic256Sha256", ua.MessageSecurityModeSignAndEncrypt),
+		server.EnableAuthMode(ua.UserTokenTypeAnonymous),
+		server.EnableAuthMode(ua.UserTokenTypeUserName),
+		server.EndPoint("127.0.0.1", *opcPort),
+		server.PrivateKey(id.Key), server.Certificate(id.CertDER),
+	)
+	ns := server.NewNodeNameSpace(srv, "plcsim")
+	mem.opcNodes = map[string]*server.Node{
+		"Setpoint": ns.AddNewVariableStringNode("Setpoint", int32(0)),
+		"Running":  ns.AddNewVariableStringNode("Running", false),
+		"Flow":     ns.AddNewVariableStringNode("Flow", float64(0)),
+	}
+	if err := srv.Start(context.Background()); err != nil {
+		log.Fatal(err)
+	}
+
+	http.HandleFunc("/state", func(w http.ResponseWriter, _ *http.Request) {
+		mem.mu.Lock()
+		state := map[string]interface{}{
+			"modbus_hr_0":        mem.holding[0],
+			"modbus_hr_10_bits":  mem.holding[10],
+			"modbus_dint_20":     int32(uint32(mem.holding[20])<<16 | uint32(mem.holding[21])),
+			"modbus_real_30":     math.Float32frombits(uint32(mem.holding[30])<<16 | uint32(mem.holding[31])),
+			"modbus_coil_0":      mem.coils[0],
+			"s7_db1_int_2":       int16(binary.BigEndian.Uint16(mem.db1[2:])),
+			"s7_db1_real_4":      math.Float32frombits(binary.BigEndian.Uint32(mem.db1[4:])),
+			"s7_db1_dint_8":      int32(binary.BigEndian.Uint32(mem.db1[8:])),
+			"s7_db1_bit_0_3":     mem.db1[0]&(1<<3) != 0,
+		}
+		mem.mu.Unlock()
+		opc := map[string]interface{}{}
+		for name, n := range mem.opcNodes {
+			opc[name] = n.Value().Value.Value()
+			opc[name+"_node"] = n.ID().String()
+		}
+		state["opcua"] = opc
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(state)
+	})
+	log.Printf("plcsim: modbus %s, s7 %s, opcua opc.tcp://127.0.0.1:%d, state http://%s/state", *mbAddr, *s7Addr, *opcPort, *httpAddr)
+	hs := &http.Server{Addr: *httpAddr, ReadHeaderTimeout: 5 * time.Second}
+	log.Fatal(hs.ListenAndServe())
+}

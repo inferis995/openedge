@@ -1,0 +1,217 @@
+#!/usr/bin/env bash
+#
+# Write acceptance: a value written through every way the product offers
+# (REST API, i3X, CLI, MCP, MQTT sys/write, legacy cmd/ topic) reaches a PLC,
+# and what must be refused is refused.
+#
+# The real core-api and the real Modbus, S7 and OPC UA drivers run as
+# processes against Postgres, Redis and Mosquitto; plcsim stands in for the
+# PLCs and reports what it holds, so each check reads the device, not a log.
+# OPC UA runs SignAndEncrypt/Basic256Sha256 with a username login.
+#
+# Needs: Go, a running Postgres reachable as $PGUSER/$PGPASSWORD on
+# 127.0.0.1:5432 with CREATEDB, redis-server, mosquitto, mosquitto_pub,
+# curl and python3. No Docker. Ports used: 1883 (MQTT), 6379 (Redis),
+# 18081 (core-api), 15020/11020/14840/18099 (plcsim).
+#
+#   PGUSER=test PGPASSWORD=test test/acceptance/run.sh
+#
+# Exit status: 0 when every check passes.
+set -uo pipefail
+
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+WORK=${WORK:-$(mktemp -d)}
+PGUSER=${PGUSER:-test}
+PGPASSWORD=${PGPASSWORD:-test}
+export PGPASSWORD
+DB=openedge_acceptance
+API=http://127.0.0.1:18081/api
+ADMIN_PASS='Acceptance-Pass-2026!'
+PASS=0
+FAIL=0
+PIDS=()
+
+cleanup() {
+	for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null; done
+	[ -n "${MOSQ_PID:-}" ] && kill "$MOSQ_PID" 2>/dev/null
+	redis-cli -p 6379 shutdown nosave >/dev/null 2>&1
+}
+trap cleanup EXIT
+
+check() { # check "description" expected actual
+	if [ "$2" == "$3" ]; then
+		printf '  PASS  %s\n' "$1"
+		PASS=$((PASS + 1))
+	else
+		printf '  FAIL  %s: expected %s, got %s\n' "$1" "$2" "$3"
+		FAIL=$((FAIL + 1))
+	fi
+}
+state() { curl -s http://127.0.0.1:18099/state | python3 -c "import sys,json; s=json.load(sys.stdin); print($1)"; }
+now_ms() { python3 -c 'import time; print(int(time.time()*1000))'; }
+api() { # api METHOD PATH [BODY] -> prints HTTP status
+	curl -s -o "$WORK/last.json" -w '%{http_code}' -X "$1" "$API$2" -H "Authorization: Bearer $TOKEN" \
+		-H 'Content-Type: application/json' -H 'X-Organization-ID: 2' ${3:+-d "$3"}
+}
+json() { python3 -c "import sys,json; print(json.load(open('$WORK/last.json'))$1)"; }
+write() { api POST "/tags/$1/write" "{\"value\":$2}"; }
+
+# A leftover run on these ports would answer instead of this one.
+for port in 1883 6379 18081 15020 11020 14840 18099; do
+	if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+		echo "port $port is already in use: stop the previous run first" >&2
+		exit 2
+	fi
+done
+
+echo "== build (in $WORK)"
+cd "$ROOT"
+for p in core-api driver-modbus driver-s7 driver-opcua cli; do
+	go build -o "$WORK/$p" "./services/$p" || exit 1
+done
+go build -o "$WORK/plcsim" ./test/acceptance/plcsim || exit 1
+
+echo "== infrastructure"
+psql -h 127.0.0.1 -U "$PGUSER" -d postgres -qc "DROP DATABASE IF EXISTS $DB" -c "CREATE DATABASE $DB" || exit 1
+python3 -I test/acceptance/plain_schema.py migrations/*.sql > "$WORK/schema.sql"
+psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -q -f "$WORK/schema.sql" > "$WORK/schema.log" 2>&1
+redis-server --port 6379 --daemonize yes --save '' > /dev/null
+printf 'listener 1883 127.0.0.1\nallow_anonymous true\npersistence false\n' > "$WORK/mosquitto.conf"
+mosquitto -c "$WORK/mosquitto.conf" > "$WORK/mosquitto.log" 2>&1 &
+MOSQ_PID=$!
+"$WORK/plcsim" > "$WORK/plcsim.log" 2>&1 &
+PIDS+=($!)
+
+COMMON=(DB_HOST=127.0.0.1 DB_USER="$PGUSER" DB_PASSWORD="$PGPASSWORD" DB_NAME=$DB MQTT_HOST=127.0.0.1)
+env "${COMMON[@]}" REDIS_HOST=127.0.0.1 JWT_SECRET=acceptance-secret-key-minimum-32-chars-ok \
+	OPENEDGE_INITIAL_ADMIN_PASSWORD="$ADMIN_PASS" PORT=18081 FORECAST_ENABLED=false \
+	API_RATE_LIMIT_PER_MINUTE=60000 API_RATE_LIMIT_BURST=5000 "$WORK/core-api" > "$WORK/core-api.log" 2>&1 &
+PIDS+=($!)
+for _ in $(seq 60); do curl -sf http://127.0.0.1:18081/health > /dev/null && break; sleep 1; done
+
+echo "== plant"
+TOKEN=$(curl -s -X POST "$API/auth/login" -H 'Content-Type: application/json' \
+	-d "{\"username\":\"admin\",\"password\":\"$ADMIN_PASS\"}" | python3 -c 'import sys,json; print(json.load(sys.stdin)["token"])')
+api POST /organizations '{"name":"Acceptance"}' > /dev/null
+api POST /sites '{"name":"Plant","org_id":2}' > /dev/null
+api POST /areas '{"name":"Line","site_id":1}' > /dev/null
+api POST /gateways '{"name":"MB","area_id":1,"driver_type":"MODBUS_TCP","scan_rate_ms":500,"enabled":true,"connection_config":{"transport":"tcp","ip_address":"127.0.0.1","port":15020,"slave_id":1}}' > /dev/null
+api POST /gateways '{"name":"S7","area_id":1,"driver_type":"S7","scan_rate_ms":500,"enabled":true,"connection_config":{"ip_address":"127.0.0.1","port":11020,"rack":0,"slot":2}}' > /dev/null
+api POST /gateways '{"name":"UA","area_id":1,"driver_type":"OPC_UA","scan_rate_ms":500,"enabled":true,"connection_config":{"endpoint":"opc.tcp://127.0.0.1:14840","security_mode":"SignAndEncrypt","security_policy":"Basic256Sha256","auth_mode":"Username","username":"operator","password":"secret"}}' > /dev/null
+api POST /gateways '{"name":"LORA","area_id":1,"driver_type":"LORAWAN","scan_rate_ms":500,"enabled":true,"connection_config":{"server_type":"ttn_v3","server_host":"127.0.0.1"}}' > /dev/null
+while IFS='|' read -r gw code alias dt; do
+	api POST /tags "{\"gateway_id\":$gw,\"code\":\"$code\",\"alias\":\"$alias\",\"data_type\":\"$dt\",\"historize\":true}" > /dev/null
+done <<'EOF'
+1|40001|mb_setpoint|INT
+1|40011.2|mb_bit|BOOL
+1|40021|mb_dint|DINT
+1|40031|mb_real|REAL
+1|00001|mb_coil|BOOL
+2|DB1.DBW2|s7_int|INT
+2|DB1.DBD4|s7_real|REAL
+2|DB1.DBD8|s7_dint|DINT
+2|DB1.DBX0.3|s7_bit|BOOL
+3|ns=1;s=Setpoint|ua_setpoint|DINT
+3|ns=1;s=Running|ua_running|BOOL
+3|ns=1;s=Flow|ua_flow|REAL
+4|lora1|lora_tag|REAL
+EOF
+
+i=0
+for d in modbus s7 opcua; do
+	i=$((i + 1))
+	env "${COMMON[@]}" GATEWAY_ID=$i ORG_ID=2 SPARKPLUG_ENABLED=true SPOOL_DIR="$WORK/spool-$i" \
+		"$WORK/driver-$d" > "$WORK/driver-$d.log" 2>&1 &
+	PIDS+=($!)
+done
+sleep 15
+check "OPC UA: SignAndEncrypt/Basic256Sha256 with a user" 1 \
+	"$(grep -ac 'SignAndEncrypt, Basic256Sha256' "$WORK/driver-opcua.log" | awk '{print ($1>0)}')"
+
+echo "== writes through the API reach the PLCs"
+for p in "1 1234" "2 true" "3 -70000" "4 3.25" "5 true" "6 -321" "7 12.5" "8 2000000" "9 true" "10 42" "11 true" "12 7.75"; do
+	set -- $p
+	[ "$(write "$1" "$2")" == 200 ] || echo "  (write $1 answered $(cat "$WORK/last.json"))"
+done
+sleep 4
+check "Modbus INT 40001" 1234 "$(state 's["modbus_hr_0"]')"
+check "Modbus BOOL 40011.2 (bit in register)" 4 "$(state 's["modbus_hr_10_bits"]')"
+check "Modbus DINT 40021" -70000 "$(state 's["modbus_dint_20"]')"
+check "Modbus REAL 40031" 3.25 "$(state 's["modbus_real_30"]')"
+check "Modbus coil 00001" True "$(state 's["modbus_coil_0"]')"
+check "S7 INT DB1.DBW2" -321 "$(state 's["s7_db1_int_2"]')"
+check "S7 REAL DB1.DBD4" 12.5 "$(state 's["s7_db1_real_4"]')"
+check "S7 DINT DB1.DBD8" 2000000 "$(state 's["s7_db1_dint_8"]')"
+check "S7 BOOL DB1.DBX0.3" True "$(state 's["s7_db1_bit_0_3"]')"
+check "OPC UA Int32 (encrypted)" 42 "$(state 's["opcua"]["Setpoint"]')"
+check "OPC UA Boolean" True "$(state 's["opcua"]["Running"]')"
+check "OPC UA Double" 7.75 "$(state 's["opcua"]["Flow"]')"
+
+echo "== switching off, scaling, refusals"
+write 5 false > /dev/null; write 9 false > /dev/null; write 11 false > /dev/null
+check "INT out of range refused" 400 "$(write 1 40000)"
+check "fraction for an INT refused" 400 "$(write 6 3.7)"
+check "2 for a BOOL refused" 400 "$(write 9 2)"
+check "LoRaWAN gateway: 409, not 'sent'" 409 "$(write 13 1)"
+api PUT /tags/1 '{"scaling_enabled":true,"scaling_raw_min":0,"scaling_raw_max":27648,"scaling_eu_min":0,"scaling_eu_max":100}' > /dev/null
+write 1 50 > /dev/null
+check "value out of the engineering range refused" 400 "$(write 1 500)"
+sleep 3
+check "coil switched off" False "$(state 's["modbus_coil_0"]')"
+check "S7 bit switched off" False "$(state 's["s7_db1_bit_0_3"]')"
+check "OPC UA Boolean switched off" False "$(state 's["opcua"]["Running"]')"
+check "50 bar on 0..27648 raw reaches the register as 13824" 13824 "$(state 's["modbus_hr_0"]')"
+
+echo "== permissions"
+api POST /users '{"username":"operatore","password":"Operatore-Pass-2026!","role":"user","org_id":2,"full_name":"Op"}' > /dev/null
+USER_TOKEN=$(curl -s -X POST "$API/auth/login" -H 'Content-Type: application/json' \
+	-d '{"username":"operatore","password":"Operatore-Pass-2026!"}' | python3 -c 'import sys,json; print(json.load(sys.stdin)["token"])')
+uwrite() { curl -s -o /dev/null -w '%{http_code}' -X "$1" "$API$2" -H "Authorization: Bearer $USER_TOKEN" -H 'Content-Type: application/json' -d '{"value":5}'; }
+check "user without the permission: API refused" 403 "$(uwrite POST /tags/10/write)"
+check "user without the permission: i3X refused" 403 "$(uwrite PUT /i3x/v1/properties/tag-10/value)"
+api PUT /users/2/permissions '{"can_write_tags":true}' > /dev/null
+check "user with the permission: API accepted" 200 "$(uwrite POST /tags/10/write)"
+
+echo "== CLI and MCP"
+export OPENEDGE_URL=http://127.0.0.1:18081 OPENEDGE_TOKEN=$TOKEN OPENEDGE_ORG_ID=2 HOME=$WORK
+"$WORK/cli" tags write 6 1111 > "$WORK/cli.log" 2>&1
+check "CLI out-of-range write refused" 1 "$("$WORK/cli" tags write 6 99999 2>&1 | grep -c 'out of range')"
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
+	'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"write_tag_value","arguments":{"tag_id":12,"value":19.5}}}' \
+	| timeout 20 "$WORK/cli" mcp > "$WORK/mcp.out" 2> "$WORK/mcp.log"
+sleep 3
+check "CLI write reaches S7" 1111 "$(state 's["s7_db1_int_2"]')"
+check "MCP write reaches OPC UA" 19.5 "$(state 's["opcua"]["Flow"]')"
+
+echo "== MQTT"
+mosquitto_pub -h 127.0.0.1 -t sys/write/2/plant/line/mb/mb_dint -m "{\"value\":555,\"timestamp\":$(now_ms)}"
+sleep 2
+check "sys/write refused while the organization is not enabled" -70000 "$(state 's["modbus_dint_20"]')"
+api PUT /system/settings '{"mqtt_write_org_ids":[2]}' > /dev/null
+mosquitto_pub -h 127.0.0.1 -t sys/write/2/plant/line/mb/mb_dint -m "{\"value\":555,\"timestamp\":$(now_ms)}"
+sleep 3
+check "sys/write accepted once enabled" 555 "$(state 's["modbus_dint_20"]')"
+mosquitto_pub -h 127.0.0.1 -t cmd/acceptance/plant/line/mb/mb_dint -m '{"value":777}'
+sleep 2
+check "legacy command without a timestamp refused" 555 "$(state 's["modbus_dint_20"]')"
+mosquitto_pub -h 127.0.0.1 -t cmd/acceptance/plant/line/mb/mb_dint -m "{\"value\":777,\"timestamp\":$(now_ms)}"
+sleep 2
+check "legacy command with a timestamp executed" 777 "$(state 's["modbus_dint_20"]')"
+AUDIT=$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM audit_logs WHERE action='tag.write' AND username='mqtt:org-2'")
+check "MQTT writes audited (refused and accepted)" 2 "$AUDIT"
+
+echo "== the PLCs restart"
+kill "${PIDS[0]}"
+sleep 8
+"$WORK/plcsim" > "$WORK/plcsim2.log" 2>&1 &
+PIDS[0]=$!
+sleep 25
+write 3 31337 > /dev/null; write 6 -5 > /dev/null; write 10 2024 > /dev/null
+sleep 4
+check "Modbus after reconnect" 31337 "$(state 's["modbus_dint_20"]')"
+check "S7 after reconnect" -5 "$(state 's["s7_db1_int_2"]')"
+check "OPC UA after reconnect" 2024 "$(state 's["opcua"]["Setpoint"]')"
+
+echo
+echo "== $PASS passed, $FAIL failed (logs in $WORK)"
+[ "$FAIL" -eq 0 ]
