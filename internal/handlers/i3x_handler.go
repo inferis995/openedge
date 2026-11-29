@@ -793,6 +793,15 @@ func (h *I3XHandler) WritePropertyValue(c *gin.Context) {
 	// The i3X API reports values through the same scaled read path as the rest
 	// of the product, so a caller writing back what it read must get the same
 	// conversion the synoptic does.
+	if err := gatewayAcceptsWrites(c.Request.Context(), h.db, gwID); err != nil {
+		status, code := http.StatusConflict, "NOT_WRITABLE"
+		if errors.Is(err, ErrScalingUnknown) {
+			status, code = http.StatusServiceUnavailable, "DB_ERROR"
+		}
+		c.JSON(status, gin.H{"code": code, "message": err.Error()})
+		return
+	}
+
 	deviceValue, scaleErr := toDeviceValue(c.Request.Context(), h.db, tagID, req.Value)
 	if scaleErr != nil {
 		if errors.Is(scaleErr, ErrScalingUnknown) {

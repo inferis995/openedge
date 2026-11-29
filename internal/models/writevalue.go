@@ -88,3 +88,15 @@ func number(value interface{}) (float64, bool) {
 	}
 	return 0, false
 }
+
+// DriverWrites reports whether a gateway's driver executes write commands.
+// LoRaWAN devices are commanded by downlink (POST .../downlink), and the
+// Redis driver only reads; a write to their tags reached no one, and the API
+// answered "sent".
+func DriverWrites(driverType string) bool {
+	switch strings.ToUpper(driverType) {
+	case "S7", "MODBUS_TCP", "MQTT", "OPC_UA":
+		return true
+	}
+	return false
+}

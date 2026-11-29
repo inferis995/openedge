@@ -1885,6 +1885,10 @@ func handleWriteCommand(topic string, payload []byte, db *sql.DB, mqttClient *mq
 	// expects, exactly as the web UI, recipes and i3X do. This path used to
 	// skip it, so "50" for a tag scaled 0..27648 → 0..100 reached the register
 	// as 50: the machine at 0.2% while every screen said 50%.
+	if err := handlers.GatewayAcceptsWrites(context.Background(), db, tag.GatewayID); err != nil {
+		log.Printf("[WRITE CMD] REJECTED tag %d: %v", tag.ID, err)
+		return
+	}
 	deviceValue, scaleErr := handlers.ToDeviceValue(context.Background(), db, tag.ID, value)
 	if scaleErr != nil {
 		log.Printf("[WRITE CMD] REJECTED tag %d: %v", tag.ID, scaleErr)

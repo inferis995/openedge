@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/scaling"
@@ -99,4 +100,29 @@ func roundScaledInteger(raw interface{}, dataType string) interface{} {
 // on the one route to a PLC that had been left out.
 func ToDeviceValue(ctx context.Context, db *sql.DB, tagID int, value interface{}) (interface{}, error) {
 	return toDeviceValue(ctx, db, tagID, value)
+}
+
+// ErrDriverCannotWrite: the tag's gateway runs a driver that executes no
+// write command.
+var ErrDriverCannotWrite = errors.New("this gateway's driver does not write values")
+
+// gatewayAcceptsWrites refuses a write to a gateway whose driver would never
+// execute it, so the caller hears so instead of "Write command sent".
+func gatewayAcceptsWrites(ctx context.Context, db *sql.DB, gatewayID int) error {
+	var driverType string
+	if err := db.QueryRowContext(ctx, `SELECT driver_type FROM gateways WHERE id = $1`, gatewayID).Scan(&driverType); err != nil {
+		return fmt.Errorf("%w: %v", ErrScalingUnknown, err)
+	}
+	if !models.DriverWrites(driverType) {
+		if strings.EqualFold(driverType, "LORAWAN") {
+			return fmt.Errorf("%w (%s): send a downlink to the device instead", ErrDriverCannotWrite, driverType)
+		}
+		return fmt.Errorf("%w (%s)", ErrDriverCannotWrite, driverType)
+	}
+	return nil
+}
+
+// GatewayAcceptsWrites is gatewayAcceptsWrites for core-api's sys/write path.
+func GatewayAcceptsWrites(ctx context.Context, db *sql.DB, gatewayID int) error {
+	return gatewayAcceptsWrites(ctx, db, gatewayID)
 }

@@ -35,3 +35,16 @@ func TestNormalizeWriteValue(t *testing.T) {
 		}
 	}
 }
+
+func TestDriverWrites(t *testing.T) {
+	for _, d := range []string{"S7", "MODBUS_TCP", "MQTT", "OPC_UA", "opc_ua"} {
+		if !DriverWrites(d) {
+			t.Errorf("%s should write", d)
+		}
+	}
+	for _, d := range []string{"LORAWAN", "REDIS", ""} {
+		if DriverWrites(d) {
+			t.Errorf("%s does not write", d)
+		}
+	}
+}
