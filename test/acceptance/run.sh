@@ -10,7 +10,7 @@
 # OPC UA runs SignAndEncrypt/Basic256Sha256 with a username login.
 #
 # Needs: Go, a running Postgres reachable as $PGUSER/$PGPASSWORD on
-# 127.0.0.1:5432 with CREATEDB, redis-server, mosquitto, mosquitto_pub,
+# 127.0.0.1:5432 with CREATEDB, redis-server, mosquitto (with the dynamic-security plugin), mosquitto_ctrl, mosquitto_pub,
 # curl and python3. No Docker. Ports used: 1883 (MQTT), 6379 (Redis),
 # 18081 (core-api), 15020/11020/14840/18099 (plcsim).
 #
@@ -76,16 +76,41 @@ psql -h 127.0.0.1 -U "$PGUSER" -d postgres -qc "DROP DATABASE IF EXISTS $DB" -c 
 python3 -I test/acceptance/plain_schema.py migrations/*.sql > "$WORK/schema.sql"
 psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -q -f "$WORK/schema.sql" > "$WORK/schema.log" 2>&1
 redis-server --port 6379 --daemonize yes --save '' > /dev/null
-# No config file: Mosquitto 2 then listens on loopback only and takes
-# anonymous clients, which is all the run needs (and a distribution's
-# AppArmor profile may not let it read a file outside /etc/mosquitto).
-mosquitto -p 1883 > "$WORK/mosquitto.log" 2>&1 &
+# The broker as in production: dynamic security, the platform role for the
+# services, receiving denied unless a role allows it (mosquitto/
+# docker-entrypoint.sh does the same). The drivers then log in with their
+# organization's account, as driver-manager starts them with
+# DRIVER_MQTT_CREDENTIALS=organization, so a topic that role does not grant
+# fails the run. A copy of the binary, because a distribution's AppArmor
+# profile may confine /usr/sbin/mosquitto to files under /etc/mosquitto.
+MQTT_ADMIN=core-api
+MQTT_ADMIN_PASS=acceptance-mqtt-admin
+PLUGIN=$(find /usr -name mosquitto_dynamic_security.so 2> /dev/null | head -1)
+cp "$(command -v mosquitto)" "$WORK/mosquitto-bin"
+mosquitto_ctrl dynsec init "$WORK/dynsec.json" "$MQTT_ADMIN" "$MQTT_ADMIN_PASS" > /dev/null
+{
+	echo "listener 1883 127.0.0.1"
+	echo "allow_anonymous false"
+	echo "plugin $PLUGIN"
+	echo "plugin_opt_config_file $WORK/dynsec.json"
+	[ "$(id -u)" = 0 ] && echo "user root"
+} > "$WORK/mosquitto.conf"
+"$WORK/mosquitto-bin" -c "$WORK/mosquitto.conf" > "$WORK/mosquitto.log" 2>&1 &
 MOSQ_PID=$!
+sleep 2
+ctrl() { mosquitto_ctrl -h 127.0.0.1 -p 1883 -u "$MQTT_ADMIN" -P "$MQTT_ADMIN_PASS" dynsec "$@" > /dev/null 2>&1; }
+ctrl createRole openedge-platform
+for acl in publishClientSend publishClientReceive subscribePattern unsubscribePattern; do
+	ctrl addRoleACL openedge-platform "$acl" '#' allow 1
+done
+ctrl addClientRole "$MQTT_ADMIN" openedge-platform 1
+ctrl setDefaultACLAccess publishClientReceive deny
+pub() { mosquitto_pub -h 127.0.0.1 -u "$MQTT_ADMIN" -P "$MQTT_ADMIN_PASS" "$@"; }
 "$WORK/plcsim" > "$WORK/plcsim.log" 2>&1 &
 PIDS+=($!)
 
 COMMON=(DB_HOST=127.0.0.1 DB_USER="$PGUSER" DB_PASSWORD="$PGPASSWORD" DB_NAME=$DB MQTT_HOST=127.0.0.1)
-env "${COMMON[@]}" REDIS_HOST=127.0.0.1 JWT_SECRET=acceptance-secret-key-minimum-32-chars-ok \
+env "${COMMON[@]}" MQTT_USERNAME="$MQTT_ADMIN" MQTT_PASSWORD="$MQTT_ADMIN_PASS" REDIS_HOST=127.0.0.1 JWT_SECRET=acceptance-secret-key-minimum-32-chars-ok \
 	OPENEDGE_INITIAL_ADMIN_PASSWORD="$ADMIN_PASS" PORT=18081 FORECAST_ENABLED=false \
 	API_RATE_LIMIT_PER_MINUTE=60000 API_RATE_LIMIT_BURST=5000 "$WORK/core-api" > "$WORK/core-api.log" 2>&1 &
 PIDS+=($!)
@@ -119,10 +144,16 @@ done <<'EOF'
 4|lora1|lora_tag|REAL
 EOF
 
+# The organization's MQTT login, which core-api made with the organization
+# (the same query as driver-manager's driverMQTTLogin).
+read -r ORG_MQTT_USER ORG_MQTT_PASS < <(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAF ' ' \
+	-c "SELECT username, password FROM org_mqtt_credentials WHERE org_id = 2")
+check "the organization has its own MQTT login" 1 "$([ -n "$ORG_MQTT_USER" ] && echo 1 || echo 0)"
 i=0
 for d in modbus s7 opcua; do
 	i=$((i + 1))
-	env "${COMMON[@]}" GATEWAY_ID=$i ORG_ID=2 SPARKPLUG_ENABLED=true SPOOL_DIR="$WORK/spool-$i" \
+	env "${COMMON[@]}" MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
+		GATEWAY_ID=$i ORG_ID=2 SPARKPLUG_ENABLED=true SPOOL_DIR="$WORK/spool-$i" \
 		"$WORK/driver-$d" > "$WORK/driver-$d.log" 2>&1 &
 	PIDS+=($!)
 done
@@ -148,6 +179,15 @@ check "S7 BOOL DB1.DBX0.3" True "$(state 's["s7_db1_bit_0_3"]')"
 check "OPC UA Int32 (encrypted)" 42 "$(state 's["opcua"]["Setpoint"]')"
 check "OPC UA Boolean" True "$(state 's["opcua"]["Running"]')"
 check "OPC UA Double" 7.75 "$(state 's["opcua"]["Flow"]')"
+
+# The other direction: the drivers' readings, published with their
+# organization's login, reach core-api (a publish the role does not grant is
+# dropped by the broker without an error).
+sleep 3
+current() { api GET "/tags/$1/current" > /dev/null; json '.get("v")'; }
+check "Modbus reading reaches core-api" -70000 "$(current 3)"
+check "S7 reading reaches core-api" -321 "$(current 6)"
+check "OPC UA reading reaches core-api" 42 "$(current 10)"
 
 echo "== switching off, scaling, refusals"
 write 5 false > /dev/null; write 9 false > /dev/null; write 11 false > /dev/null
@@ -186,21 +226,28 @@ check "CLI write reaches S7" 1111 "$(state 's["s7_db1_int_2"]')"
 check "MCP write reaches OPC UA" 19.5 "$(state 's["opcua"]["Flow"]')"
 
 echo "== MQTT"
-mosquitto_pub -h 127.0.0.1 -t sys/write/2/plant/line/mb/mb_dint -m "{\"value\":555,\"timestamp\":$(now_ms)}"
+pub -t sys/write/2/plant/line/mb/mb_dint -m "{\"value\":555,\"timestamp\":$(now_ms)}"
 sleep 2
 check "sys/write refused while the organization is not enabled" -70000 "$(state 's["modbus_dint_20"]')"
 api PUT /system/settings '{"mqtt_write_org_ids":[2]}' > /dev/null
-mosquitto_pub -h 127.0.0.1 -t sys/write/2/plant/line/mb/mb_dint -m "{\"value\":555,\"timestamp\":$(now_ms)}"
+pub -t sys/write/2/plant/line/mb/mb_dint -m "{\"value\":555,\"timestamp\":$(now_ms)}"
 sleep 3
 check "sys/write accepted once enabled" 555 "$(state 's["modbus_dint_20"]')"
-mosquitto_pub -h 127.0.0.1 -t cmd/acceptance/plant/line/mb/mb_dint -m '{"value":777}'
+pub -t cmd/acceptance/plant/line/mb/mb_dint -m '{"value":777}'
 sleep 2
 check "legacy command without a timestamp refused" 555 "$(state 's["modbus_dint_20"]')"
-mosquitto_pub -h 127.0.0.1 -t cmd/acceptance/plant/line/mb/mb_dint -m "{\"value\":777,\"timestamp\":$(now_ms)}"
+pub -t cmd/acceptance/plant/line/mb/mb_dint -m "{\"value\":777,\"timestamp\":$(now_ms)}"
 sleep 2
 check "legacy command with a timestamp executed" 777 "$(state 's["modbus_dint_20"]')"
 AUDIT=$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM audit_logs WHERE action='tag.write' AND username='mqtt:org-2'")
 check "MQTT writes audited (refused and accepted)" 2 "$AUDIT"
+
+# The point of the organization's login: a driver (or whoever holds its
+# password) may receive its gateways' commands, never send one.
+mosquitto_pub -h 127.0.0.1 -u "$ORG_MQTT_USER" -P "$ORG_MQTT_PASS" -t cmd/write/1 \
+	-m "{\"tag_id\":3,\"code\":\"40021\",\"value\":999,\"data_type\":\"DINT\",\"issued_at\":$(now_ms)}"
+sleep 2
+check "a driver's login cannot send a write command" 777 "$(state 's["modbus_dint_20"]')"
 
 echo "== the PLCs restart"
 kill "${PIDS[0]}"

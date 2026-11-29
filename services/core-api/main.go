@@ -411,6 +411,7 @@ func main() {
 	sitesHandler := handlers.NewSitesHandler(database, mqttClient, dynsecClient)
 	areasHandler := handlers.NewAreasHandler(database, mqttClient)
 	gatewaysHandler := handlers.NewGatewaysHandler(database, mqttClient, redisClient)
+	gatewaysHandler.SetDynsec(dynsecClient)
 	tagsHandler := handlers.NewTagsHandler(database, mqttClient, redisClient)
 	alarmsHandler := handlers.NewAlarmHandler(database, mqttClient)
 	realtimeHandler := handlers.NewRealtimeHandler(redisClient, allowedOrigins)

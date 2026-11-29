@@ -241,6 +241,10 @@ services:
       DB_NAME: ${POSTGRES_DB:-industrial_edge}
       MQTT_HOST: mosquitto
       MQTT_PORT: 1883
+      # Each driver logs in as its gateway's organization, whose broker role lets
+      # it receive only that organization's commands: not as the administrator.
+      # Set to platform to go back to the manager's own login.
+      DRIVER_MQTT_CREDENTIALS: ${DRIVER_MQTT_CREDENTIALS:-organization}
       MQTT_USERNAME: ${MQTT_ADMIN_USER:-core-api}
       MQTT_PASSWORD: ${MQTT_ADMIN_PASSWORD}
       CORE_API_URL: ${CORE_API_URL:-}

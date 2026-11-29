@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	opcuaclient "github.com/ralph/industrial-edge-middleware/internal/opcua"
 	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
@@ -31,6 +33,28 @@ type GatewaysHandler struct {
 	db          *sql.DB
 	mqttClient  MQTTClient
 	redisClient RedisClient
+	// dynsec, when set, refreshes the organization's MQTT roles as soon as a
+	// gateway is created or moved: the roles name each gateway, and a driver
+	// using its organization's login (DRIVER_MQTT_CREDENTIALS=organization)
+	// would otherwise miss its write commands until the reconciler's next pass.
+	dynsec *mqtt.DynsecClient
+}
+
+// SetDynsec lets the handler refresh the organization's MQTT roles.
+func (h *GatewaysHandler) SetDynsec(d *mqtt.DynsecClient) { h.dynsec = d }
+
+// refreshRolesForArea refreshes the MQTT roles of the organization an area
+// belongs to.
+func (h *GatewaysHandler) refreshRolesForArea(ctx context.Context, areaID int) {
+	if h.dynsec == nil {
+		return
+	}
+	var org int
+	if err := h.db.QueryRowContext(ctx, `SELECT s.org_id FROM areas a JOIN sites s ON s.id = a.site_id WHERE a.id = $1`,
+		areaID).Scan(&org); err != nil {
+		return
+	}
+	refreshOrgMQTTRoles(ctx, h.db, h.dynsec, org)
 }
 
 // NewGatewaysHandler creates a new gateways handler
@@ -276,6 +300,7 @@ func (h *GatewaysHandler) Create(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create gateway", "details": err.Error()})
 		return
 	}
+	h.refreshRolesForArea(c.Request.Context(), gateway.AreaID)
 
 	c.JSON(http.StatusCreated, gateway)
 }
@@ -810,6 +835,8 @@ func (h *GatewaysHandler) Update(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update gateway"})
 		return
 	}
+
+	h.refreshRolesForArea(c.Request.Context(), gateway.AreaID)
 
 	// Publish reload command to MQTT
 	if h.mqttClient != nil {

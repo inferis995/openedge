@@ -526,6 +526,9 @@ services:
       AGENT_VERSION: ${AGENT_VERSION:-edge}
       MQTT_USERNAME: ${EDGE_MQTT_USER:-edge}
       MQTT_PASSWORD: ${EDGE_MQTT_PASS}
+      # The box's broker knows only this login, not the organizations' on the
+      # server: the drivers it starts use it too.
+      DRIVER_MQTT_CREDENTIALS: platform
       LOG_FORMAT: ${LOG_FORMAT:-json}
       # Where the drivers this box starts come from. Without them the manager
       # asks for the names the server builds locally, which exist on no
