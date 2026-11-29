@@ -277,6 +277,9 @@ type UpdateSettingsRequest struct {
 	// Organizations that accept writes from the cloud broker; see
 	// CloudWriteOrgsSetting. Nil leaves the list as it is, [] empties it.
 	CloudWriteOrgIDs *[]int `json:"cloud_write_org_ids"`
+	// Organizations that accept writes published on sys/write/{org_id}/...
+	// on the local broker; see MQTTWriteOrgsSetting.
+	MQTTWriteOrgIDs *[]int `json:"mqtt_write_org_ids"`
 	// Notification channel config — flat key→value map of notif_* keys.
 	// Validated to only allow that prefix server-side. Lets the UI add
 	// new channels without bumping the API schema every time.
@@ -536,6 +539,12 @@ func (h *SystemHandler) UpdateSettings(c *gin.Context) {
 	if req.CloudWriteOrgIDs != nil {
 		if err := h.upsertSetting(CloudWriteOrgsSetting, FormatOrgIDList(*req.CloudWriteOrgIDs)); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update " + CloudWriteOrgsSetting})
+			return
+		}
+	}
+	if req.MQTTWriteOrgIDs != nil {
+		if err := h.upsertSetting(MQTTWriteOrgsSetting, FormatOrgIDList(*req.MQTTWriteOrgIDs)); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update " + MQTTWriteOrgsSetting})
 			return
 		}
 	}

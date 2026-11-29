@@ -167,7 +167,12 @@
     "republish_now": "Republish retained now",
     "republish_busy": "Publishing…",
     "republish_done": "Retained written: {published} published, {skipped} skipped, {failed} failed.",
-    "republish_fail": "Republish failed."
+    "republish_fail": "Republish failed.",
+    "mqtt_write_title": "Writes over MQTT (local broker)",
+    "mqtt_write_hint": "The organizations whose PLCs can be written by publishing on sys/write/{org_id}/… on the local broker (SCADA integrations or scripts). Any MQTT login of the organization can publish there, the edge installer ZIP's included: enable only those that use this integration. Every write is recorded in the audit log.",
+    "mqtt_write_none": "No organization enabled: writes over MQTT are refused. Topic:",
+    "mqtt_write_some_one": "1 organization accepts writes over MQTT. Topic:",
+    "mqtt_write_some_other": "{{count}} organizations accept writes over MQTT. Topic:"
   },
   "backup": {
     "sched_03": "Daily at 03:00 UTC (recommended)",

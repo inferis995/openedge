@@ -22,6 +22,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	_ "github.com/ralph/industrial-edge-middleware/docs"
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
+	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/auth"
 	"github.com/ralph/industrial-edge-middleware/internal/connectors"
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
@@ -253,7 +254,22 @@ func main() {
 
 		// Subscribe to write commands from external sources (cloud, mobile apps, etc.)
 		if err := mqttClient.Subscribe("sys/write/#", func(topic string, payload []byte) {
-			handleWriteCommand(topic, payload, database, mqttClient)
+			// Any login of the organization can publish here, the edge
+			// installer's included: only organizations the platform
+			// administrator enabled accept writes this way
+			// (handlers.MQTTWriteOrgsSetting, System > MQTT).
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			org, ok := handlers.MQTTWriteAllowed(ctx, database, topic)
+			cancel()
+			if !ok {
+				log.Printf("[WRITE CMD] REJECTED write on %q: organization %d does not accept writes over MQTT (System > MQTT)", topic, org)
+				audit.LogSystem(database, fmt.Sprintf("mqtt:org-%d", org), audit.Entry{
+					Action: "tag.write", Success: false,
+					Details: map[string]interface{}{"topic": topic, "error": "writes over MQTT not enabled for this organization"},
+				})
+				return
+			}
+			handleWriteCommand(topic, payload, database, mqttClient, "mqtt")
 		}); err != nil {
 			log.Printf("Warning: Failed to subscribe to write command topic: %v", err)
 		} else {
@@ -320,7 +336,7 @@ func main() {
 					log.Printf("[CLOUD MQTT] REJECTED write on %q: organization %d does not accept writes from the cloud broker (System > Cloud sync)", topic, org)
 					return
 				}
-				handleWriteCommand(cleanTopic, payload, database, mqttClient)
+				handleWriteCommand(cleanTopic, payload, database, mqttClient, "cloud")
 			}); err != nil {
 				log.Printf("[CLOUD MQTT] Failed to subscribe to cloud write topic: %v", err)
 			} else {
@@ -1772,7 +1788,7 @@ func handleSparkplugUpdate(topic string, payload []byte, redisClient *redis.Clie
 }
 
 // handleWriteCommand handles write commands from external sources (cloud, mobile apps, etc.)
-func handleWriteCommand(topic string, payload []byte, db *sql.DB, mqttClient *mqtt.Client) {
+func handleWriteCommand(topic string, payload []byte, db *sql.DB, mqttClient *mqtt.Client, via string) {
 	log.Printf("[WRITE CMD] Received write command on topic: %s", topic)
 	log.Printf("[WRITE CMD] Payload: %s", string(payload))
 
@@ -1920,10 +1936,19 @@ func handleWriteCommand(topic string, payload []byte, db *sql.DB, mqttClient *mq
 	// subscribed to: an external write to an S7, Modbus or MQTT gateway was
 	// logged here as sent and went nowhere.
 	driverTopic := fmt.Sprintf("cmd/write/%d", tag.GatewayID)
+	// Who wrote what, as for the API's writes: no user here, so the source.
+	source := fmt.Sprintf("%s:org-%d", via, orgID)
+	details := map[string]interface{}{
+		"tag_id": tag.ID, "code": tag.Code, "data_type": tag.DataType, "value": value,
+		"gateway_id": tag.GatewayID, "via": via, "topic": topic,
+	}
 	if err := mqttClient.Publish(driverTopic, string(cmdPayload)); err != nil {
 		log.Printf("[WRITE CMD] Failed to publish to driver: %v", err)
+		details["error"] = err.Error()
+		audit.LogSystem(db, source, audit.Entry{Action: "tag.write", Success: false, Details: details})
 		return
 	}
+	audit.LogSystem(db, source, audit.Entry{Action: "tag.write", Success: true, Details: details})
 
 	log.Printf("[WRITE CMD] Successfully sent write command to driver on topic: %s, payload: %s", driverTopic, string(cmdPayload))
 }

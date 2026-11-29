@@ -167,7 +167,12 @@
     "republish_now": "Ripubblica retained ora",
     "republish_busy": "Pubblicazione…",
     "republish_done": "Retained scritti: {published} pubblicati, {skipped} saltati, {failed} errori.",
-    "republish_fail": "Ripubblicazione fallita."
+    "republish_fail": "Ripubblicazione fallita.",
+    "mqtt_write_title": "Scritture via MQTT (broker locale)",
+    "mqtt_write_hint": "Le organizzazioni i cui PLC possono essere scritti pubblicando su sys/write/{org_id}/… sul broker locale (integrazioni SCADA o script). Qualsiasi credenziale MQTT dell'organizzazione può pubblicarvi, comprese quelle dello ZIP dell'edge: abilita solo chi usa davvero questa integrazione. Ogni scrittura finisce nel registro di audit.",
+    "mqtt_write_none": "Nessuna organizzazione abilitata: le scritture via MQTT vengono rifiutate. Topic:",
+    "mqtt_write_some_one": "1 organizzazione accetta scritture via MQTT. Topic:",
+    "mqtt_write_some_other": "{{count}} organizzazioni accettano scritture via MQTT. Topic:"
   },
   "backup": {
     "sched_03": "Ogni giorno alle 03:00 UTC (consigliato)",

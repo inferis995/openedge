@@ -65,6 +65,29 @@ func Log(c *gin.Context, db *sql.DB, e Entry) {
 	}()
 }
 
+// LogSystem inserts an audit_logs row for an action no user took through the
+// API: a write from MQTT, say. source becomes the username ("mqtt:org-3"),
+// so the row says where it came from. Non-blocking, like Log.
+func LogSystem(db *sql.DB, source string, e Entry) {
+	if db == nil {
+		return
+	}
+	var details []byte
+	if len(e.Details) > 0 {
+		details, _ = json.Marshal(e.Details)
+	}
+	go func() {
+		_, err := db.Exec(`
+			INSERT INTO audit_logs (user_id, username, action, ip_address, user_agent, details, success)
+			VALUES (NULL, $1, $2, '0.0.0.0', $3, $4, $5)`,
+			source, e.Action, "openedge/"+source, details, e.Success,
+		)
+		if err != nil {
+			log.Printf("[AUDIT] insert failed (action=%s source=%s): %v", e.Action, source, err)
+		}
+	}()
+}
+
 // actor extracts (user_id, username) from JWT claims stashed in the
 // context. Returns zero values when no auth is present (e.g. a service
 // account writing) — the audit row then records "system".
