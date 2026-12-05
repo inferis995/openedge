@@ -55,6 +55,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The fleet status (`GET /api/fleet/status`, `openedge fleet status`, MCP
+  `get_fleet_status`) answered 500 every time: it counted gateways through a
+  `gateways.org_id` column that does not exist. It counts them through the
+  organization's sites and areas.
+
 - Importing tags from LoRaWAN devices failed every time: the insert named
   columns the tags table does not have (`display_order`, `updated_at`) and an
   `ON CONFLICT (gateway_id, code)` with no unique constraint behind it.
