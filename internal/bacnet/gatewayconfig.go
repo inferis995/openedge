@@ -24,6 +24,18 @@ type GatewayConfig struct {
 	COV           bool
 	COVLifetime   time.Duration
 	DiscoverWait  time.Duration
+
+	// Commands: off unless writes_enabled; at WritePriority (8–16, default
+	// 10: below a building operator's manual priority 8).
+	WritesEnabled bool
+	WritePriority uint8
+	// Alarms: the devices' own alarms (event notifications sent to this
+	// gateway, and GetEventInformation every AlarmPoll) become OpenEdge
+	// alarms; on by default. AlarmAutoTags makes a tag for an object that
+	// raises an alarm and has none.
+	Alarms        bool
+	AlarmPoll     time.Duration
+	AlarmAutoTags bool
 }
 
 func num(m map[string]interface{}, key string) (float64, bool) {
@@ -93,8 +105,12 @@ func ParseGatewayConfig(m map[string]interface{}) (GatewayConfig, error) {
 		BBMDTTL:       10 * time.Minute,
 		COVLifetime:   5 * time.Minute,
 		DiscoverWait:  5 * time.Second,
+		WritePriority: 10,
+		Alarms:        true,
+		AlarmPoll:     30 * time.Second,
+		AlarmAutoTags: true,
 	}
-	for _, step := range []func(map[string]interface{}, *GatewayConfig) error{parseNetwork, parseDevices, parseTuning} {
+	for _, step := range []func(map[string]interface{}, *GatewayConfig) error{parseNetwork, parseDevices, parseTuning, parseCommandsAlarms} {
 		if err := step(m, &c); err != nil {
 			return c, err
 		}
@@ -207,6 +223,38 @@ func parseTuning(m map[string]interface{}, c *GatewayConfig) error {
 	}
 	if v, ok := num(m, "discovery_wait_s"); ok && v >= 1 && v <= 120 {
 		c.DiscoverWait = time.Duration(v) * time.Second
+	}
+	return nil
+}
+
+// optFlag reads a boolean that defaults to def when absent.
+func optFlag(m map[string]interface{}, key string, def bool) bool {
+	if _, ok := m[key]; !ok {
+		return def
+	}
+	return flag(m, key)
+}
+
+// parseCommandsAlarms reads the command priority and the alarm settings.
+func parseCommandsAlarms(m map[string]interface{}, c *GatewayConfig) error {
+	c.WritesEnabled = flag(m, "writes_enabled")
+	if v, ok := num(m, "write_priority"); ok {
+		if v < MinSupervisorPriority || v > MaxPriority || v != math.Trunc(v) {
+			return fmt.Errorf("write_priority %v: a supervisor commands at 8-16 (1-7 are life safety, critical equipment and minimum on/off)", v)
+		}
+		c.WritePriority = uint8(v)
+	}
+	c.Alarms = optFlag(m, "alarms_enabled", true)
+	c.AlarmAutoTags = optFlag(m, "alarm_auto_tags", true)
+	if v, ok := num(m, "alarm_poll_s"); ok {
+		switch {
+		case v == 0:
+			c.AlarmPoll = 0
+		case v >= 5 && v <= 3600:
+			c.AlarmPoll = time.Duration(v) * time.Second
+		default:
+			return fmt.Errorf("alarm_poll_s %v: 0 (notifications only) or 5-3600", v)
+		}
 	}
 	return nil
 }

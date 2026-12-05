@@ -6,6 +6,8 @@ export const defaultBacnetConfig = (): BacnetConfig => ({
   network_mode: 'host',
   local_port: 47808,
   cov_enabled: true,
+  alarms_enabled: true,
+  writes_enabled: false,
 });
 
 // The config to save: empty fields left out, lists as arrays.

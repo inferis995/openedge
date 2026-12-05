@@ -4,7 +4,6 @@
             "title": "Rete BACnet/IP dell'edificio",
             "hint_network": "Un gateway è una rete BACnet/IP: i dispositivi si trovano in broadcast, per indirizzo in altre sottoreti, o tramite un BBMD.",
             "hint_code": "Codice del tag: dispositivo/tipo:istanza, es.",
-            "hint_readonly": "Sola lettura: le scritture sui punti BACnet vengono rifiutate.",
             "network_mode": "Rete",
             "mode_host": "Rete dell'host (trova i dispositivi in broadcast)",
             "mode_bridge": "Rete del container (solo indirizzi e BBMD)",
@@ -20,7 +19,18 @@
             "static": "Indirizzi fissi dei dispositivi",
             "static_hint": "istanza=indirizzo, uno per riga; @rete:mac per un dispositivo dietro un router.",
             "cov": "Cambio di valore (COV)",
-            "cov_hint": "I dispositivi segnalano i cambiamenti appena avvengono; i punti che non lo supportano vengono letti a ciclo."
+            "cov_hint": "I dispositivi segnalano i cambiamenti appena avvengono; i punti che non lo supportano vengono letti a ciclo.",
+            "hint_commands": "Comandi spenti finché non li abiliti: solo uscite e valori, mai ingressi o antincendio.",
+            "alarms": "Allarmi dei dispositivi",
+            "alarms_hint": "Gli allarmi BACnet (notifiche e GetEventInformation) diventano allarmi OpenEdge; la conferma torna al dispositivo.",
+            "alarm_poll": "Lettura allarmi attivi (s, 0 = solo notifiche)",
+            "alarm_auto_tags": "Crea il tag per un oggetto in allarme senza tag",
+            "writes": "Comandi (scrittura)",
+            "writes_hint": "Scrive il present-value a una priorità BACnet; resta finché non viene rilasciato.",
+            "write_priority": "Priorità dei comandi",
+            "priority_manual": "{{p}} — operatore manuale",
+            "priority_lowest": "{{p}} — la più bassa",
+            "priority_n": "{{p}}"
         },
         "panel": {
             "title": "Rete BACnet — {{name}}",
@@ -41,7 +51,13 @@
             "col_name": "Nome",
             "col_description": "Descrizione",
             "col_unit": "Unità",
-            "col_type": "Tipo"
+            "col_type": "Tipo",
+            "alarms_title": "Allarmi BACnet aperti",
+            "no_alarms": "Nessun allarme aperto.",
+            "ack_device": "confermato nel dispositivo",
+            "ack_pending": "conferma da inviare",
+            "ack_error": "il dispositivo ha rifiutato la conferma: {{error}}",
+            "ack_not_required": "conferma non richiesta"
         }
     }
 }

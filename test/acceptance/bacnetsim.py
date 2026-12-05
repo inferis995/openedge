@@ -3,7 +3,12 @@
 An independent implementation of the protocol: the driver is checked against
 it, not against code of ours. It behaves as an air handling unit controller
 on a building network: analog, binary and multi-state points with names,
-descriptions and units, change-of-value subscriptions, segmented answers.
+descriptions and units, change-of-value subscriptions, segmented answers,
+commandable points with a priority array, and an input with an intrinsic
+high/low limit alarm that notifies --recipient (the driver's address)
+through notification class 1, lists itself in GetEventInformation and can be
+acknowledged (AcknowledgeAlarm). BACpypes3 sends the notifications; the two
+alarm services, which it does not serve, are answered here with its types.
 
     python bacnetsim.py --address 127.0.0.1:47808 --instance 1001 \
         --control 18098 [--extra 400]
@@ -12,16 +17,26 @@ descriptions and units, change-of-value subscriptions, segmented answers.
 one 1476-byte message: the client has to take a segmented answer.
 
 The control port takes  GET /set?type=analog-input&instance=1&value=21.5
-to change a present value, as the field would.
+to change a present value, as the field would, and GET /state for what the
+commandable points and the alarm hold.
 """
 
 import argparse
 import asyncio
+import json
 from urllib.parse import parse_qs, urlparse
 
+from bacpypes3.apdu import GetEventInformationACK, SimpleAckPDU
 from bacpypes3.app import Application
-from bacpypes3.local.analog import AnalogInputObject, AnalogValueObject
-from bacpypes3.local.binary import BinaryInputObject
+from bacpypes3.errors import ExecutionError
+from bacpypes3.local.analog import AnalogInputObject, AnalogInputObjectIR, AnalogValueObject, AnalogValueObjectCmd
+from bacpypes3.local.binary import BinaryInputObject, BinaryValueObjectCmd
+from bacpypes3.object import NotificationClassObject
+from bacpypes3.basetypes import (
+    DateTime, DaysOfWeek, Destination, DeviceAddress, EventState, EventTransitionBits,
+    GetEventInformationEventSummary, LimitEnable, NotifyType, Recipient, TimeStamp,
+)
+from bacpypes3.primitivedata import Date, Time, Unsigned
 from bacpypes3.local.multistate import MultiStateValueObject
 from bacpypes3.local.device import DeviceObject
 from bacpypes3.local.networkport import NetworkPortObject
@@ -29,7 +44,54 @@ from bacpypes3.basetypes import EngineeringUnits, StatusFlags
 from bacpypes3.primitivedata import ObjectIdentifier
 
 
-def build(instance, name, address, extra):
+class SimApp(Application):
+    """The two alarm services BACpypes3 does not serve."""
+
+    acks = []
+
+    def event_objects(self):
+        for obj in self.objectIdentifier.values():
+            state = getattr(obj, "eventState", None)
+            acked = getattr(obj, "ackedTransitions", None)
+            if state is None or acked is None or getattr(obj, "eventEnable", None) is None:
+                continue
+            if state != EventState.normal or not all(acked):
+                yield obj
+
+    async def do_GetEventInformationRequest(self, apdu):
+        summaries = []
+        for obj in self.event_objects():
+            nc = obj._notification_class_object
+            summaries.append(GetEventInformationEventSummary(
+                objectIdentifier=obj.objectIdentifier,
+                eventState=obj.eventState,
+                acknowledgedTransitions=obj.ackedTransitions,
+                eventTimestamps=obj.eventTimeStamps,
+                notifyType=obj.notifyType,
+                eventEnable=obj.eventEnable,
+                eventPriorities=nc.priority if nc else [0, 0, 0],
+            ))
+        await self.response(GetEventInformationACK(
+            listOfEventSummaries=summaries, moreEvents=False, context=apdu))
+
+    async def do_AcknowledgeAlarmRequest(self, apdu):
+        obj = self.get_object_id(apdu.eventObjectIdentifier)
+        if obj is None or getattr(obj, "ackedTransitions", None) is None:
+            raise ExecutionError(errorClass="object", errorCode="unknownObject")
+        state = apdu.eventStateAcknowledged
+        index = 2 if state == EventState.normal else (1 if state == EventState.fault else 0)
+        if apdu.timestamp != obj.eventTimeStamps[index]:
+            # The acknowledgement names another occurrence of the event.
+            raise ExecutionError(errorClass="services", errorCode="invalidTimeStamp")
+        acked = list(obj.ackedTransitions)
+        acked[index] = 1
+        obj.ackedTransitions = EventTransitionBits(acked)
+        self.acks.append({"object": str(apdu.eventObjectIdentifier), "state": str(state),
+                          "source": str(apdu.acknowledgmentSource)})
+        await self.response(SimpleAckPDU(context=apdu))
+
+
+def build(instance, name, address, extra, recipient=None):
     device = DeviceObject(
         objectIdentifier=("device", instance),
         objectName=name,
@@ -58,13 +120,46 @@ def build(instance, name, address, extra):
             statusFlags=flags,
             covIncrement=1.0,
         ),
-        AnalogValueObject(
+        # Commandable: a priority array, relinquish default 19.
+        AnalogValueObjectCmd(
             objectIdentifier=("analog-value", 1),
             objectName="AHU01'TSuSp",
             description="Supply air setpoint",
             presentValue=19.0,
+            relinquishDefault=19.0,
             units=EngineeringUnits.degreesCelsius,
             statusFlags=flags,
+            covIncrement=0.1,
+        ),
+        BinaryValueObjectCmd(
+            objectIdentifier=("binary-value", 1),
+            objectName="AHU01'FanSu'Cmd",
+            description="Supply fan command",
+            presentValue="inactive",
+            relinquishDefault="inactive",
+            statusFlags=flags,
+        ),
+        # Return air temperature with a high limit of 30 °C: an alarm.
+        AnalogInputObjectIR(
+            objectIdentifier=("analog-input", 3),
+            objectName="AHU01'TRa",
+            description="Return air temperature",
+            presentValue=22.0,
+            units=EngineeringUnits.degreesCelsius,
+            statusFlags=flags,
+            covIncrement=0.1,
+            eventState=EventState.normal,
+            timeDelay=0,
+            notificationClass=1,
+            highLimit=30.0,
+            lowLimit=5.0,
+            deadband=1.0,
+            limitEnable=LimitEnable([1, 1]),
+            eventEnable=EventTransitionBits([1, 1, 1]),
+            ackedTransitions=EventTransitionBits([1, 1, 1]),
+            notifyType=NotifyType.alarm,
+            eventTimeStamps=[TimeStamp(sequenceNumber=0)] * 3,
+            eventDetectionEnable=True,
         ),
         BinaryInputObject(
             objectIdentifier=("binary-input", 1),
@@ -93,7 +188,27 @@ def build(instance, name, address, extra):
                 statusFlags=flags,
             )
         )
-    app = Application.from_object_list([device, port] + objects)
+    all_day = dict(fromTime=Time((0, 0, 0, 0)), toTime=Time((23, 59, 59, 99)))
+    recipients = []
+    if recipient:
+        recipients.append(Destination(
+            validDays=DaysOfWeek([1] * 7),
+            recipient=Recipient(address=DeviceAddress(recipient)),
+            processIdentifier=Unsigned(7),
+            issueConfirmedNotifications=True,
+            transitions=EventTransitionBits([1, 1, 1]),
+            **all_day,
+        ))
+    objects.append(NotificationClassObject(
+        objectIdentifier=("notification-class", 1),
+        objectName="NC-HVAC",
+        notificationClass=1,
+        # Supervisory alarms (64–95), events lower.
+        priority=[80, 90, 200],
+        ackRequired=EventTransitionBits([1, 1, 0]),
+        recipientList=recipients,
+    ))
+    app = SimApp.from_object_list([device, port] + objects)
     return app
 
 
@@ -106,7 +221,25 @@ async def control(app, port):
         try:
             _, target, _ = line.split(" ", 2)
             url = urlparse(target)
-            if url.path == "/set":
+            if url.path == "/state":
+                def slots(obj):
+                    out = {}
+                    for i, pv in enumerate(obj.priorityArray):
+                        v = getattr(pv, pv._choice) if getattr(pv, "_choice", None) else None
+                        if v is not None and pv._choice != "null":
+                            out[str(i + 1)] = str(v)
+                    return out
+                av = app.get_object_id(ObjectIdentifier(("analog-value", 1)))
+                bv = app.get_object_id(ObjectIdentifier(("binary-value", 1)))
+                ai = app.get_object_id(ObjectIdentifier(("analog-input", 3)))
+                body = json.dumps({
+                    "av1": {"present_value": float(av.presentValue), "priority": slots(av)},
+                    "bv1": {"present_value": str(bv.presentValue), "priority": slots(bv)},
+                    "ai3": {"event_state": str(ai.eventState), "acked": list(ai.ackedTransitions)},
+                    "acks": SimApp.acks,
+                }) + "\n"
+                status = "200 OK"
+            elif url.path == "/set":
                 q = {k: v[0] for k, v in parse_qs(url.query).items()}
                 obj = app.get_object_id(ObjectIdentifier((q["type"], int(q["instance"]))))
                 value = q["value"]
@@ -135,8 +268,9 @@ async def main():
     p.add_argument("--name", default="AHU-01")
     p.add_argument("--control", type=int, default=0)
     p.add_argument("--extra", type=int, default=0)
+    p.add_argument("--recipient", default="", help="address alarms are notified to, e.g. 127.0.0.1:47809")
     args = p.parse_args()
-    app = build(args.instance, args.name, args.address, args.extra)
+    app = build(args.instance, args.name, args.address, args.extra, args.recipient)
     print(f"bacnetsim: device {args.instance} at {args.address}", flush=True)
     if args.control:
         await control(app, args.control)

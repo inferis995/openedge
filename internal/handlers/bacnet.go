@@ -468,3 +468,85 @@ func containsDevice(list []uint32, d uint32) bool {
 	}
 	return false
 }
+
+// forwardBACnetAck sends an operator's acknowledgement of a BACnet device's
+// alarm on to the device (driver-bacnet answers sys/bacnet/ack/{gateway}
+// with an AcknowledgeAlarm): the building's own operator station then shows
+// it acknowledged too. Other alarms are left alone.
+func forwardBACnetAck(ctx context.Context, db *sql.DB, mqtt MQTTClient, eventID int, user string) {
+	if mqtt == nil {
+		return
+	}
+	var gw int
+	err := db.QueryRowContext(ctx, `
+		SELECT gateway_id FROM bacnet_alarms
+		WHERE alarm_event_id = $1 AND ack_required AND NOT acked_in_device`, eventID).Scan(&gw)
+	if err != nil {
+		return
+	}
+	payload, _ := json.Marshal(map[string]interface{}{"alarm_event_id": eventID, "user": user})
+	if err := mqtt.PublishWithQoS(fmt.Sprintf("sys/bacnet/ack/%d", gw), string(payload), 1, false); err != nil {
+		log.Printf("[BACNET] forwarding the acknowledgement of alarm %d: %v", eventID, err)
+	}
+}
+
+// BACnetAlarm is a BACnet device's alarm as OpenEdge keeps it, with where
+// its acknowledgement stands in the device.
+type BACnetAlarm struct {
+	AlarmEventID   int        `json:"alarm_event_id"`
+	TagID          int        `json:"tag_id"`
+	Code           string     `json:"code"`
+	Device         int64      `json:"device_instance"`
+	EventState     string     `json:"event_state"`
+	Status         string     `json:"status"`
+	Severity       string     `json:"severity"`
+	Message        string     `json:"message"`
+	TriggerTime    time.Time  `json:"trigger_time"`
+	ClearTime      *time.Time `json:"clear_time"`
+	AckUser        *string    `json:"ack_user"`
+	AckRequired    bool       `json:"ack_required"`
+	AckedInDevice  bool       `json:"acked_in_device"`
+	DeviceAckAt    *time.Time `json:"device_ack_at"`
+	DeviceAckError *string    `json:"device_ack_error"`
+}
+
+// Alarms lists the gateway's BACnet alarms, open ones first; ?all=1 includes
+// the cleared ones of the last 7 days.
+// GET /api/gateways/:id/bacnet/alarms.
+func (h *BACnetHandler) Alarms(c *gin.Context) {
+	id, ok := h.bacnetGateway(c)
+	if !ok {
+		return
+	}
+	cond := "AND e.clear_time IS NULL"
+	if c.Query("all") == "1" {
+		cond = "AND (e.clear_time IS NULL OR e.trigger_time > now() - interval '7 days')"
+	}
+	rows, err := h.db.QueryContext(c.Request.Context(), `
+		SELECT b.alarm_event_id, e.tag_id, t.code, b.device_instance, b.event_state, e.status, e.severity,
+		       COALESCE(e.message, ''), e.trigger_time, e.clear_time, e.bg_ack_user,
+		       b.ack_required, b.acked_in_device, b.device_ack_at, b.device_ack_error
+		FROM bacnet_alarms b
+		JOIN alarm_events e ON e.id = b.alarm_event_id
+		JOIN tags t ON t.id = e.tag_id
+		WHERE b.gateway_id = $1 `+cond+`
+		ORDER BY (e.clear_time IS NULL) DESC, e.trigger_time DESC
+		LIMIT 1000`, id)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the alarms"})
+		return
+	}
+	defer func() { _ = rows.Close() }()
+	out := []BACnetAlarm{}
+	for rows.Next() {
+		var a BACnetAlarm
+		var state int64
+		if err := rows.Scan(&a.AlarmEventID, &a.TagID, &a.Code, &a.Device, &state, &a.Status, &a.Severity, &a.Message,
+			&a.TriggerTime, &a.ClearTime, &a.AckUser, &a.AckRequired, &a.AckedInDevice, &a.DeviceAckAt, &a.DeviceAckError); err != nil {
+			continue
+		}
+		a.EventState = bacnet.EventStateName(uint32(state))
+		out = append(out, a)
+	}
+	c.JSON(http.StatusOK, out)
+}

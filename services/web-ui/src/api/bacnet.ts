@@ -55,7 +55,28 @@ export interface BacnetImportResult {
   message: string;
 }
 
+export interface BacnetAlarm {
+  alarm_event_id: number;
+  tag_id: number;
+  code: string;
+  device_instance: number;
+  event_state: string;
+  status: string;
+  severity: string;
+  message: string;
+  trigger_time: string;
+  clear_time: string | null;
+  ack_user: string | null;
+  ack_required: boolean;
+  acked_in_device: boolean;
+  device_ack_at: string | null;
+  device_ack_error: string | null;
+}
+
 export const bacnetApi = {
+  alarms: (gatewayId: number) =>
+    apiClient.get<BacnetAlarm[]>(`/gateways/${gatewayId}/bacnet/alarms`).then(r => r.data),
+
   discover: (gatewayId: number, req: BacnetDiscoverRequest = {}) =>
     apiClient.post(`/gateways/${gatewayId}/bacnet/discover`, req).then(r => r.data),
 

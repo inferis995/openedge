@@ -40,6 +40,8 @@ const (
 	PropObjectType          = 79
 	PropOutOfService        = 81
 	PropPresentValue        = 85
+	PropPriorityArray       = 87
+	PropRelinquishDefault   = 104
 	PropReliability         = 103
 	PropSegmentation        = 107
 	PropStateText           = 110

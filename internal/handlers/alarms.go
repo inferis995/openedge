@@ -3,6 +3,7 @@ package handlers
 import (
 	"database/sql"
 	"fmt"
+	"github.com/golang-jwt/jwt/v5"
 	"log"
 	"math"
 	"net/http"
@@ -571,9 +572,13 @@ func (h *AlarmHandler) AcknowledgeAlarm(c *gin.Context) {
 		return
 	}
 
-	username := "System Admin" // Ideally from auth JWT in a real system
-	if u, exists := c.Get("username"); exists {
-		username = u.(string)
+	// Who acknowledged, from the session's claims. This read c.Get("username"),
+	// which nothing sets: every acknowledgement was recorded as "System
+	// Admin", whoever gave it.
+	username := sessionUsername(c)
+	if username == "" {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Cannot determine user from session"})
+		return
 	}
 
 	// Multi-tenant isolation: a non-global user may only acknowledge alarms
@@ -617,6 +622,7 @@ func (h *AlarmHandler) AcknowledgeAlarm(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Alarm not found or already acknowledged"})
 		return
 	}
+	forwardBACnetAck(c.Request.Context(), h.db, h.mqttClient, eventID, username)
 
 	c.JSON(http.StatusOK, gin.H{"message": "Alarm acknowledged successfully"})
 }
@@ -756,4 +762,18 @@ func validateAlarmDefinitions(alarms []models.AlarmDefinition) string {
 		}
 	}
 	return ""
+}
+
+// sessionUsername is the username in the request's JWT claims, or "".
+func sessionUsername(c *gin.Context) string {
+	raw, ok := c.Get(middleware.UserKey)
+	if !ok {
+		return ""
+	}
+	claims, ok := raw.(jwt.MapClaims)
+	if !ok {
+		return ""
+	}
+	u, _ := claims["username"].(string)
+	return u
 }
