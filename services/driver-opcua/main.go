@@ -479,7 +479,10 @@ func (d *Driver) executeWrite(cmd WriteCommand) {
 	}
 
 	log.Printf("[OPC-UA Driver] Write success: tag %d (%s) = %v", targetTag.ID, targetTag.Code, cmd.Value)
-	d.publishWriteResult(cmd.TagID, true, "ok", nil)
+	// What the server holds now, not what was commanded.
+	read, _, readErr := client.ReadValue(targetTag.Code)
+	ok, msg, readBack := commands.ReadBackResult(cmd.Value, read, readErr, targetTag.DataType)
+	d.publishWriteResult(cmd.TagID, ok, msg, readBack)
 }
 
 // loadConfig loads gateway and tag configuration from the database

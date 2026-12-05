@@ -100,3 +100,62 @@ func DriverWrites(driverType string) bool {
 	}
 	return false
 }
+
+// SameValue reports whether the value read back from a device after a write
+// is the one written: equal for BOOL and the integer types, within float32
+// precision for REAL. Either side may be a bool, a Go number of any width or
+// a numeric string, as the drivers read them.
+func SameValue(written, read interface{}, dataType string) bool {
+	if strings.EqualFold(dataType, "BOOL") {
+		w, ok1 := asBool(written)
+		r, ok2 := asBool(read)
+		return ok1 && ok2 && w == r
+	}
+	w, ok1 := anyNumber(written)
+	r, ok2 := anyNumber(read)
+	if !ok1 || !ok2 {
+		return false
+	}
+	if strings.EqualFold(dataType, "REAL") {
+		diff := math.Abs(w - r)
+		return diff < 1e-6 || diff <= math.Abs(w)*1e-6 || float32(w) == float32(r)
+	}
+	return math.Round(w) == math.Round(r)
+}
+
+func asBool(v interface{}) (bool, bool) {
+	if b, ok := v.(bool); ok {
+		return b, true
+	}
+	if f, ok := anyNumber(v); ok {
+		return f != 0, true
+	}
+	return false, false
+}
+
+// anyNumber reads every Go numeric type the drivers produce.
+func anyNumber(v interface{}) (float64, bool) {
+	switch n := v.(type) {
+	case int8:
+		return float64(n), true
+	case int16:
+		return float64(n), true
+	case int32:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	case uint8:
+		return float64(n), true
+	case uint16:
+		return float64(n), true
+	case uint32:
+		return float64(n), true
+	case uint64:
+		return float64(n), true
+	case uint:
+		return float64(n), true
+	case float32:
+		return float64(n), true
+	}
+	return number(v)
+}

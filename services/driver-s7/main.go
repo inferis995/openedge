@@ -769,7 +769,10 @@ func (d *Driver) executeWrite(cmd WriteCommand) {
 	}
 
 	log.Printf("Write successful to %s (Value: %v)", cmd.Code, cmd.Value)
-	d.publishWriteResult(cmd.TagID, true, "ok", nil)
+	// What the PLC holds now, not what was commanded.
+	rb := client.ReadTag(cmd.Code, dataType)
+	ok, msg, readBack := commands.ReadBackResult(cmd.Value, rb.Value, rb.Error, cmd.DataType)
+	d.publishWriteResult(cmd.TagID, ok, msg, readBack)
 
 	// OPTIMISTIC UPDATE & COOLDOWN
 	// 1. Update local cache immediately so we don't wait for next poll
