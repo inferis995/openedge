@@ -483,6 +483,10 @@ services:
       # install, and the broker rewrites nothing afterwards.
       - ./mosquitto/config:/mosquitto/config
       - mosquitto_data:/mosquitto/data
+    # On the box's loopback only, for drivers on the host network (BACnet,
+    # which must hear the building network's broadcasts).
+    ports:
+      - "127.0.0.1:11883:1883"
     restart: unless-stopped
 
   redis:
@@ -503,6 +507,9 @@ services:
       # driver-manager's own migrations take it the rest of the way on every
       # start, which is how the central server works too.
       - ./migrations:/docker-entrypoint-initdb.d:ro
+    # Loopback only, as for the broker above.
+    ports:
+      - "127.0.0.1:15432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${DB_USER:-edge_user}"]
       interval: 10s
@@ -538,6 +545,10 @@ services:
       # registry, and every driver fails to pull.
       DRIVER_IMAGE_REGISTRY: ${DRIVER_IMAGE_REGISTRY}
       DRIVER_IMAGE_TAG: ${DRIVER_IMAGE_TAG}
+      # Where a driver on the host network (BACnet) finds the two: the
+      # loopback ports published above.
+      HOST_NET_DB_PORT: "15432"
+      HOST_NET_MQTT_PORT: "11883"
       # Passed on to every driver it starts. Only in .env, it reached nothing:
       # .env feeds this file's substitutions, not the container, and the
       # manager fell back to Europe/Rome whatever the plant's timezone was.

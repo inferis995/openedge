@@ -152,7 +152,7 @@ func (h *LoRaWANHandler) ImportTags(c *gin.Context) {
 	// Fetch current max display_order for the gateway
 	var maxOrder int
 	_ = h.db.QueryRowContext(c.Request.Context(),
-		`SELECT COALESCE(MAX(display_order),0) FROM tags WHERE gateway_id=$1`, gwID).Scan(&maxOrder)
+		`SELECT COALESCE(MAX(sort_order),0) FROM tags WHERE gateway_id=$1`, gwID).Scan(&maxOrder)
 
 	created := 0
 	skipped := 0
@@ -170,6 +170,7 @@ func (h *LoRaWANHandler) ImportTags(c *gin.Context) {
 			if alias == "" {
 				alias = fmt.Sprintf("%s %s", dev.DeviceID, f.Name)
 			}
+			alias = truncateAlias(alias)
 			dt := strings.ToUpper(f.DataType)
 			if dt == "" {
 				dt = "REAL"
@@ -177,9 +178,8 @@ func (h *LoRaWANHandler) ImportTags(c *gin.Context) {
 			maxOrder++
 
 			_, err := h.db.ExecContext(c.Request.Context(), `
-				INSERT INTO tags (gateway_id, code, alias, data_type, historize, display_order, created_at, updated_at)
-				VALUES ($1, $2, $3, $4, $5, $6, now(), now())
-				ON CONFLICT (gateway_id, code) DO NOTHING
+				INSERT INTO tags (gateway_id, code, alias, data_type, historize, sort_order)
+				VALUES ($1, $2, $3, $4, $5, $6)
 			`, gwID, code, alias, dt, f.Historize, maxOrder)
 			if err != nil {
 				c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("create tag %s: %v", code, err)})
@@ -264,6 +264,16 @@ func (h *LoRaWANHandler) Downlink(c *gin.Context) {
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
+
+// truncateAlias fits a name into tags.alias (VARCHAR(100)) without cutting a
+// character in two.
+func truncateAlias(s string) string {
+	r := []rune(strings.TrimSpace(s))
+	if len(r) > 100 {
+		r = r[:100]
+	}
+	return string(r)
+}
 
 func (h *LoRaWANHandler) gatewayBelongsToOrg(gwID, orgID int) bool {
 	if orgID == 0 {

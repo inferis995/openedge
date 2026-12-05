@@ -1,0 +1,528 @@
+// driver-bacnet reads a BACnet/IP building network: the HVAC, power, lighting
+// and fire panels a building management system (Siemens Desigo, for one)
+// supervises. One gateway is one network; its tags name a property of an
+// object in a device ("1001/AI:3"). Reading only: a write to a BACnet gateway
+// is refused by core-api, so nothing here can command a plant.
+package main
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"log"
+	"os"
+	"os/signal"
+	"strconv"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/alarms"
+	"github.com/ralph/industrial-edge-middleware/internal/db"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
+	"github.com/ralph/industrial-edge-middleware/internal/naming"
+	"github.com/ralph/industrial-edge-middleware/internal/scaling"
+	"github.com/ralph/industrial-edge-middleware/internal/settings"
+	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
+	"github.com/ralph/industrial-edge-middleware/internal/topics"
+)
+
+const logPrefix = "[DRIVER-BACNET]"
+
+// GatewayConfig is the gateway as loaded from the database.
+type GatewayConfig struct {
+	Gateway models.Gateway
+	Tags    []models.Tag
+	BACnet  bacnetConfig
+	OrgName string
+	Site    string
+	Area    string
+	OrgID   int
+}
+
+// Driver runs one BACnet gateway.
+type Driver struct {
+	gatewayID int
+	orgID     int
+	database  *sql.DB
+	mqtt      *mqtt.Client
+
+	configMu sync.RWMutex
+	config   *GatewayConfig
+
+	net *network // the BACnet side: client, devices, points
+
+	stopChan   chan struct{}
+	reloadChan chan struct{}
+	discoverCh chan discoverRequest
+
+	prevMu   sync.Mutex
+	previous map[int]sample
+
+	connMu    sync.Mutex
+	connected bool
+
+	sparkplugMu     sync.RWMutex
+	sparkplugClient *sparkplug.SparkplugClient
+	dualPublisher   *sparkplug.DualPublisher
+
+	settingsManager *settings.Manager
+	alarmManager    *alarms.Manager
+}
+
+type sample struct {
+	value   interface{}
+	quality int
+}
+
+func main() {
+	log.Println(logPrefix, "starting")
+	if err := run(); err != nil {
+		log.Fatalf("%s %v", logPrefix, err)
+	}
+}
+
+// run starts the driver and blocks until it is told to stop.
+func run() error {
+	gatewayID, err := strconv.Atoi(getEnv("GATEWAY_ID", ""))
+	if err != nil {
+		return fmt.Errorf("GATEWAY_ID is required")
+	}
+	orgID := getEnvInt("ORG_ID", 0)
+
+	dbCfg := db.Config{
+		Host:     getEnv("DB_HOST", "postgres"),
+		Port:     getEnvInt("DB_PORT", 5432),
+		User:     getEnv("DB_USER", "postgres"),
+		Password: getEnv("DB_PASSWORD", "postgres"),
+		Database: getEnv("DB_NAME", "industrial_edge"),
+	}
+	var database *sql.DB
+	for attempt := 1; ; attempt++ {
+		database, err = db.Connect(db.ForDriver(&dbCfg))
+		if err == nil {
+			break
+		}
+		if attempt == 30 {
+			return fmt.Errorf("database: %w", err)
+		}
+		time.Sleep(2 * time.Second)
+	}
+	defer func() { _ = database.Close() }()
+
+	mqttClient := mqtt.NewClient(mqtt.Config{
+		Host:          getEnv("MQTT_HOST", "localhost"),
+		Port:          getEnvInt("MQTT_PORT", 1883),
+		ClientID:      fmt.Sprintf("driver-bacnet-%d", gatewayID),
+		Username:      getEnv("MQTT_USERNAME", ""),
+		Password:      getEnv("MQTT_PASSWORD", ""),
+		CleanSession:  true,
+		AutoReconnect: true,
+		KeepAlive:     30 * time.Second,
+		LWTTopic:      topics.Health(orgID, gatewayID),
+		LWTPayload:    "offline",
+		LWTRetained:   true,
+		// Store-and-forward, as every driver: a broker outage is a gap on
+		// disk, not in the history.
+		SpoolPath:     fmt.Sprintf("%s/driver-bacnet-%d.jsonl", getEnv("SPOOL_DIR", "/var/lib/openedge/spool"), gatewayID),
+		SpoolMaxBytes: int64(getEnvInt("SPOOL_MAX_BYTES", 64<<20)),
+	})
+	if err = mqttClient.Connect(); err != nil {
+		return fmt.Errorf("MQTT: %w", err)
+	}
+	defer mqttClient.Disconnect(1000)
+
+	d := &Driver{
+		gatewayID:       gatewayID,
+		orgID:           orgID,
+		database:        database,
+		mqtt:            mqttClient,
+		stopChan:        make(chan struct{}),
+		reloadChan:      make(chan struct{}, 1),
+		discoverCh:      make(chan discoverRequest, 1),
+		previous:        map[int]sample{},
+		settingsManager: settings.NewManager(database),
+	}
+	d.net = newNetwork(d)
+	if err = d.settingsManager.Load(); err != nil {
+		log.Printf("%s settings: %v", logPrefix, err)
+	}
+	if err = d.loadConfig(); err != nil {
+		return fmt.Errorf("configuration: %w", err)
+	}
+	if getEnv("SPARKPLUG_ENABLED", "true") == "true" {
+		d.initSparkplug()
+	}
+	if err = mqttClient.Subscribe(fmt.Sprintf("sys/command/reload/%d", gatewayID), d.handleReload); err != nil {
+		return fmt.Errorf("subscribe reload: %w", err)
+	}
+	if err = mqttClient.Subscribe(discoverTopic(gatewayID), d.handleDiscover); err != nil {
+		return fmt.Errorf("subscribe discovery: %w", err)
+	}
+
+	d.alarmManager = alarms.NewManager(database, mqttClient, gatewayID)
+	d.alarmManager.OnAlarmEvent = d.publishAlarmEvent
+	go d.alarmManager.StartTicker(context.Background())
+
+	go d.loop()
+
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	<-sig
+	log.Println(logPrefix, "shutting down")
+	d.publishDDEATH()
+	d.sparkplugMu.RLock()
+	if d.sparkplugClient != nil {
+		d.sparkplugClient.Disconnect()
+	}
+	d.sparkplugMu.RUnlock()
+	close(d.stopChan)
+	d.net.close()
+	return nil
+}
+
+// discoverTopic is where core-api asks this gateway to scan its network.
+func discoverTopic(gatewayID int) string { return fmt.Sprintf("sys/bacnet/discover/%d", gatewayID) }
+
+func (d *Driver) loadConfig() error {
+	var gw models.Gateway
+	var raw []byte
+	var orgID int
+	var orgName, siteName, areaName string
+	err := d.database.QueryRowContext(context.Background(), `
+		SELECT g.id, g.area_id, g.name, g.driver_type, g.connection_config, g.scan_rate_ms, g.enabled,
+		       o.id, o.name, s.name, a.name
+		FROM gateways g
+		JOIN areas a ON g.area_id = a.id
+		JOIN sites s ON a.site_id = s.id
+		JOIN organizations o ON s.org_id = o.id
+		WHERE g.id = $1`, d.gatewayID).Scan(
+		&gw.ID, &gw.AreaID, &gw.Name, &gw.DriverType, &raw, &gw.ScanRateMs, &gw.Enabled,
+		&orgID, &orgName, &siteName, &areaName)
+	if err != nil {
+		return fmt.Errorf("gateway %d: %w", d.gatewayID, err)
+	}
+	if err = json.Unmarshal(raw, &gw.ConnectionConfig); err != nil {
+		return fmt.Errorf("connection_config: %w", err)
+	}
+	bc, err := parseConfig(gw.ConnectionConfig)
+	if err != nil {
+		return fmt.Errorf("connection_config: %w", err)
+	}
+	rows, err := d.database.QueryContext(context.Background(),
+		`SELECT `+models.DriverTagColumns+` FROM tags WHERE gateway_id = $1 ORDER BY id`, d.gatewayID)
+	if err != nil {
+		return fmt.Errorf("tags: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var tags []models.Tag
+	for rows.Next() {
+		var t models.Tag
+		if err := models.ScanDriverTag(rows, &t); err != nil {
+			return fmt.Errorf("tag: %w", err)
+		}
+		tags = append(tags, t)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	cfg := &GatewayConfig{Gateway: gw, Tags: tags, BACnet: bc, OrgID: orgID,
+		OrgName: naming.Slug(orgName), Site: naming.Slug(siteName), Area: naming.Slug(areaName)}
+	d.configMu.Lock()
+	d.config = cfg
+	d.configMu.Unlock()
+	if err := d.net.configure(cfg); err != nil {
+		log.Printf("%s %v", logPrefix, err)
+		d.setConnected(false)
+	}
+	log.Printf("%s gateway %q: %d tags, local %s, COV %v", logPrefix, gw.Name, len(tags), bc.LocalAddr, bc.COV)
+	return nil
+}
+
+func (d *Driver) cfg() *GatewayConfig {
+	d.configMu.RLock()
+	defer d.configMu.RUnlock()
+	return d.config
+}
+
+func (d *Driver) loop() {
+	ticker := time.NewTicker(scanRate(d.cfg().Gateway.ScanRateMs))
+	defer ticker.Stop()
+	health := time.NewTicker(30 * time.Second)
+	defer health.Stop()
+	d.poll()
+	for {
+		select {
+		case <-d.stopChan:
+			return
+		case <-d.reloadChan:
+			if err := d.loadConfig(); err != nil {
+				log.Printf("%s reload: %v", logPrefix, err)
+				continue
+			}
+			if getEnv("SPARKPLUG_ENABLED", "true") == "true" {
+				d.initSparkplug()
+			}
+			ticker.Reset(scanRate(d.cfg().Gateway.ScanRateMs))
+			// New tags have a value now, not a scan period from now.
+			d.poll()
+		case req := <-d.discoverCh:
+			d.discover(req)
+		case <-health.C:
+			status := "online"
+			if !d.isConnected() {
+				status = "error"
+			}
+			_ = d.mqtt.PublishWithQoS(topics.Health(d.orgID, d.gatewayID), status, 1, true)
+		case <-ticker.C:
+			d.poll()
+		}
+	}
+}
+
+func (d *Driver) poll() {
+	cfg := d.cfg()
+	if cfg == nil || !cfg.Gateway.Enabled {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	d.net.poll(ctx)
+}
+
+func (d *Driver) handleReload(_ string, _ []byte) {
+	if d.alarmManager != nil {
+		d.alarmManager.LoadDefinitions()
+	}
+	select {
+	case d.reloadChan <- struct{}{}:
+	default:
+	}
+}
+
+func (d *Driver) handleDiscover(_ string, payload []byte) {
+	var req discoverRequest
+	_ = json.Unmarshal(payload, &req)
+	select {
+	case d.discoverCh <- req:
+	default:
+		log.Printf("%s a discovery is already queued", logPrefix)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Connection state and Sparkplug
+// ---------------------------------------------------------------------------
+
+func (d *Driver) isConnected() bool {
+	d.connMu.Lock()
+	defer d.connMu.Unlock()
+	return d.connected
+}
+
+// setConnected records whether any device answers; Sparkplug hears of the
+// change as DBIRTH / DDEATH.
+func (d *Driver) setConnected(up bool) {
+	d.connMu.Lock()
+	was := d.connected
+	d.connected = up
+	d.connMu.Unlock()
+	if up == was {
+		return
+	}
+	cfg := d.cfg()
+	d.sparkplugMu.RLock()
+	sp := d.sparkplugClient
+	d.sparkplugMu.RUnlock()
+	if sp == nil || !sp.IsConnected() || cfg == nil {
+		return
+	}
+	if !up {
+		_ = sp.PublishDDEATH(naming.Slug(cfg.Gateway.Name))
+		return
+	}
+	var tags []sparkplug.TagData
+	d.prevMu.Lock()
+	for i := range cfg.Tags {
+		t := &cfg.Tags[i]
+		tags = append(tags, sparkplug.TagData{TagID: t.ID, DeviceID: t.Alias, Value: d.previous[t.ID].value,
+			DataType: t.DataType, Timestamp: time.Now().UnixMilli(), Quality: 192, OrgID: cfg.OrgID})
+	}
+	d.prevMu.Unlock()
+	if err := sp.PublishDBIRTH(naming.Slug(cfg.Gateway.Name), tags); err != nil {
+		log.Printf("%s DBIRTH: %v", logPrefix, err)
+	}
+}
+
+func (d *Driver) initSparkplug() {
+	cfg := d.cfg()
+	if cfg == nil {
+		return
+	}
+	d.sparkplugMu.Lock()
+	defer d.sparkplugMu.Unlock()
+	group := sparkplug.BuildGroupID(cfg.OrgName, cfg.Site)
+	node := sparkplug.BuildEdgeNodeID(cfg.Area, cfg.Gateway.Name)
+	d.sparkplugClient = sparkplug.NewClient(sparkplug.Config{
+		MQTTHost:     getEnv("MQTT_HOST", "localhost"),
+		MQTTPort:     getEnvInt("MQTT_PORT", 1883),
+		MQTTClientID: fmt.Sprintf("sparkplug-bacnet-%d", d.gatewayID),
+		GroupID:      group,
+		EdgeNodeID:   node,
+		EnableLegacy: true,
+	}, d.mqtt)
+	// NBIRTH before any DBIRTH/DDATA.
+	d.sparkplugClient.SetConnected(true)
+	d.dualPublisher = sparkplug.NewDualPublisher(d.sparkplugClient, cfg.OrgName, cfg.Site, cfg.Area, cfg.Gateway.Name, cfg.OrgID)
+}
+
+func (d *Driver) publishDDEATH() {
+	cfg := d.cfg()
+	d.sparkplugMu.RLock()
+	sp := d.sparkplugClient
+	d.sparkplugMu.RUnlock()
+	if sp != nil && sp.IsConnected() && cfg != nil {
+		_ = sp.PublishDDEATH(naming.Slug(cfg.Gateway.Name))
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Publishing
+// ---------------------------------------------------------------------------
+
+// report publishes a tag's value when it changed (or its quality did), and
+// runs the tag's alarms on it. A bad reading with no value republishes the
+// last one with bad quality, so nothing downstream trusts it.
+func (d *Driver) report(tag *models.Tag, value interface{}, quality int, ts time.Time) {
+	d.prevMu.Lock()
+	prev, seen := d.previous[tag.ID]
+	if value == nil {
+		value = prev.value
+	}
+	publish := !seen || prev.quality != quality
+	if !publish {
+		if d.settingsManager != nil {
+			publish = d.settingsManager.ShouldPublish(tag.ID, value, prev.value, quality, prev.quality)
+		} else {
+			publish = prev.value != value
+		}
+	}
+	if publish {
+		d.previous[tag.ID] = sample{value: value, quality: quality}
+	}
+	d.prevMu.Unlock()
+
+	if d.alarmManager != nil && value != nil {
+		opcQuality := 192
+		if quality == qualityBad {
+			opcQuality = 0
+		}
+		d.alarmManager.EvaluateTag(tag.ID, tag.Alias, scaling.Apply(value, scaling.FromTag(tag)), opcQuality)
+	}
+	if publish {
+		d.publish(tag, value, quality, ts.UnixMilli())
+	}
+}
+
+func (d *Driver) publish(tag *models.Tag, value interface{}, quality int, ts int64) {
+	cfg := d.cfg()
+	if cfg == nil {
+		return
+	}
+	sc := scaling.FromTag(tag)
+	value = scaling.Apply(value, sc)
+	mode := models.PublishModeDual
+	if d.settingsManager != nil {
+		mode = d.settingsManager.Get().PublishMode
+	}
+	d.sparkplugMu.RLock()
+	dual, sp := d.dualPublisher, d.sparkplugClient
+	d.sparkplugMu.RUnlock()
+	switch {
+	case mode == models.PublishModeSparkplugOnly:
+		if sp != nil && sp.IsConnected() {
+			if err := sp.PublishSingleTag(naming.Slug(cfg.Gateway.Name), sparkplug.TagData{
+				TagID: tag.ID, DeviceID: tag.Alias, Value: value, DataType: tag.DataType,
+				Timestamp: ts, Quality: quality, OrgID: cfg.OrgID, EUScaled: sc.Enabled,
+			}); err != nil {
+				log.Printf("%s Sparkplug %s: %v", logPrefix, tag.Alias, err)
+			}
+		}
+	case mode == models.PublishModeLegacyOnly || dual == nil:
+		d.publishLegacy(cfg, tag, value, quality, ts, sc.Enabled)
+	default:
+		if err := dual.Publish(tag.ID, tag.Alias, value, tag.DataType, quality, ts, sc.Enabled, d.mqtt); err != nil {
+			log.Printf("%s publish %s: %v", logPrefix, tag.Alias, err)
+		}
+	}
+}
+
+func (d *Driver) publishLegacy(cfg *GatewayConfig, tag *models.Tag, value interface{}, quality int, ts int64, euScaled bool) {
+	topic := fmt.Sprintf("data/%s/%s/%s/%s/%s", cfg.OrgName, cfg.Site, cfg.Area, naming.Slug(cfg.Gateway.Name), naming.Slug(tag.Alias))
+	payload, _ := json.Marshal(models.TagPayload{TagID: tag.ID, OrgID: cfg.OrgID, Value: value,
+		Timestamp: ts, Quality: quality, EUScaled: euScaled})
+	_ = d.mqtt.PublishWithQoS(topic, string(payload), 1, false)
+}
+
+// AlarmEventPayload is the sys/alarms message core-api turns into
+// notifications; the same shape every driver sends.
+type AlarmEventPayload struct {
+	EventID        int     `json:"event_id"`
+	TagID          int     `json:"tag_id"`
+	DefinitionID   int     `json:"definition_id"`
+	Status         string  `json:"status"`
+	AlarmType      string  `json:"alarm_type"`
+	Severity       string  `json:"severity"`
+	Message        string  `json:"message"`
+	ValueAtTrigger float64 `json:"value_at_trigger"`
+	Threshold      float64 `json:"threshold"`
+	TagAlias       string  `json:"tag_alias"`
+	Timestamp      int64   `json:"timestamp"`
+}
+
+//nolint:gocritic // hugeParam: the signature is alarms.Manager's OnAlarmEvent
+func (d *Driver) publishAlarmEvent(eventID, tagID int, alias string, def models.AlarmDefinition, val float64, status string) {
+	cfg := d.cfg()
+	if cfg == nil {
+		return
+	}
+	var threshold float64
+	if def.Threshold != nil {
+		threshold = *def.Threshold
+	}
+	topic := fmt.Sprintf("sys/alarms/%d/%s/%s/%s/%s", cfg.OrgID, cfg.Site, cfg.Area, naming.Slug(cfg.Gateway.Name), naming.Slug(alias))
+	payload, err := json.Marshal(AlarmEventPayload{EventID: eventID, TagID: tagID, DefinitionID: def.ID,
+		Status: status, AlarmType: def.AlarmType, Severity: def.Severity, Message: def.Message,
+		ValueAtTrigger: val, Threshold: threshold, TagAlias: alias, Timestamp: time.Now().UnixMilli()})
+	if err != nil {
+		return
+	}
+	if err := d.mqtt.PublishWithQoS(topic, string(payload), 1, false); err != nil {
+		log.Printf("%s alarm %s: %v", logPrefix, alias, err)
+	}
+}
+
+// ---------------------------------------------------------------------------
+
+func scanRate(ms int) time.Duration {
+	if ms < 100 {
+		return time.Second
+	}
+	return time.Duration(ms) * time.Millisecond
+}
+
+func getEnv(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
+
+func getEnvInt(key string, def int) int {
+	if v, err := strconv.Atoi(os.Getenv(key)); err == nil {
+		return v
+	}
+	return def
+}

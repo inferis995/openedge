@@ -86,7 +86,7 @@ Each customer organization is fully isolated: siloed data, siloed MQTT credentia
 ### Key Features
 
 **Data & Control**
-- **Multi-Protocol Drivers** — Modbus TCP, Siemens S7, OPC UA, MQTT, Redis
+- **Multi-Protocol Drivers** — Modbus TCP, Siemens S7, OPC UA, MQTT, Redis, LoRaWAN, BACnet/IP (read only, network scan and point import)
 - **Real-Time Processing** — Sub-second latency with Redis caching and WebSocket push
 - **Time-Series Database** — TimescaleDB with automatic retention policies
 - **Write Commands** — Bidirectional PLC control via MQTT (i3X write permission)

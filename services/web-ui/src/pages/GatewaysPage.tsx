@@ -39,6 +39,9 @@ import { useNavigate } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { CreateGatewayDto, Gateway } from '@/types';
 import { LoRaWANDevicesPanel } from '@/components/lorawan/LoRaWANDevicesPanel';
+import { BacnetDiscoveryPanel } from '@/components/bacnet/BacnetDiscoveryPanel';
+import { BacnetConfigSection } from '@/components/gateways/BacnetConfigSection';
+import { BacnetConfig, bacnetConfigForForm, cleanBacnetConfig, defaultBacnetConfig } from '@/lib/bacnetConfig';
 import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -91,6 +94,8 @@ interface ExtendedCreateGatewayDto extends Omit<CreateGatewayDto, 'connection_co
     lora_username?: string;
     lora_password?: string;
     lora_application_id?: string;
+    // BACnet/IP: the connection_config itself (BacnetConfigSection).
+    bacnet_config?: BacnetConfig;
 }
 
 const GatewaysPage = () => {
@@ -122,6 +127,7 @@ const GatewaysPage = () => {
     const [searchInput, setSearchInput] = useState('');
     const searchQuery = useDeferredValue(searchInput);
     const [lorawanPanel, setLorawanPanel] = useState<{ id: number; name: string } | null>(null);
+    const [bacnetPanel, setBacnetPanel] = useState<{ id: number; name: string } | null>(null);
 
     const filteredGateways = useMemo(() => {
         if (!searchQuery.trim()) return gateways;
@@ -252,6 +258,8 @@ const GatewaysPage = () => {
             if (formData.alarms_on_history && (connection_config.decoder_script || connection_config.decoder_preset)) {
                 connection_config.alarms_on_history = true;
             }
+        } else if (formData.driver_type === 'BACNET_IP') {
+            connection_config = cleanBacnetConfig(formData.bacnet_config ?? defaultBacnetConfig());
         } else if (formData.driver_type === 'LORAWAN') {
             connection_config = {
                 server_type: formData.lora_server_type || 'ttn_v3',
@@ -269,7 +277,7 @@ const GatewaysPage = () => {
     const handleCreate = async () => {
         if (!formData.name || !selectedAreaForCreate) return;
         // IP is required for S7 and MODBUS_TCP only
-        const noIPDrivers = ['MQTT', 'OPC_UA', 'LORAWAN'];
+        const noIPDrivers = ['MQTT', 'OPC_UA', 'LORAWAN', 'BACNET_IP'];
         // A serial gateway has no address. Demanding one here is how the form
         // refuses to save a configuration that is perfectly valid.
         const isSerialModbus = formData.driver_type === 'MODBUS_TCP' && formData.modbus_transport === 'rtu';
@@ -418,6 +426,7 @@ const GatewaysPage = () => {
                 lora_application_id = str(config.application_id);
             }
         }
+        const bacnet_config = gateway.driver_type === 'BACNET_IP' ? bacnetConfigForForm(gateway.connection_config) : defaultBacnetConfig();
 
         setFormData({
             name: gateway.name,
@@ -425,6 +434,7 @@ const GatewaysPage = () => {
             // Chi lo interroga oggi. Senza, il selettore mostrava "server" anche
             // per un gateway assegnato a una scatola, e salvare lo spostava.
             edge_agent_id: gateway.edge_agent_id ?? 0,
+            bacnet_config,
             ip_address: ip_address,
             endpoint,
             rack,
@@ -570,6 +580,7 @@ const GatewaysPage = () => {
                                                 <SelectItem value="MQTT">{t('gatewaysPage.driver_mqtt')}</SelectItem>
                                                 <SelectItem value="OPC_UA">OPC UA</SelectItem>
                                                 <SelectItem value="LORAWAN">LoRaWAN (TTN / ChirpStack)</SelectItem>
+                                                <SelectItem value="BACNET_IP">BACnet/IP</SelectItem>
                                             </SelectContent>
                                         </Select>
                                     </div>
@@ -648,6 +659,7 @@ const GatewaysPage = () => {
                                 {/* A serial Modbus gateway has no address, so the field goes
                                     away rather than sitting there empty and required. */}
                                 {formData.driver_type !== 'MQTT' && formData.driver_type !== 'OPC_UA' && formData.driver_type !== 'LORAWAN'
+                                    && formData.driver_type !== 'BACNET_IP'
                                     && !(formData.driver_type === 'MODBUS_TCP' && formData.modbus_transport === 'rtu') && (
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                         <div className="grid gap-2">
@@ -910,6 +922,12 @@ const GatewaysPage = () => {
                                             }}
                                             onChange={(d) => setFormData(prev => ({ ...prev, ...d }))} />
                                     </div>
+                                )}
+
+                                {formData.driver_type === 'BACNET_IP' && (
+                                    <BacnetConfigSection
+                                        value={formData.bacnet_config ?? defaultBacnetConfig()}
+                                        onChange={(c) => setFormData(prev => ({ ...prev, bacnet_config: c }))} />
                                 )}
 
                                 {formData.driver_type === 'LORAWAN' && (
@@ -1211,7 +1229,9 @@ const GatewaysPage = () => {
                                                         ? (typeof gw.connection_config?.broker_host === 'string' && gw.connection_config.broker_host ? `${gw.connection_config.broker_host}:${Number(gw.connection_config.broker_port ?? 1883)}` : t('gatewaysPage.cfg_internal_broker'))
                                                         : gw.driver_type === 'LORAWAN'
                                                             ? `${String(gw.connection_config?.server_type ?? 'ttn_v3')} · ${String(gw.connection_config?.server_host ?? '—')}`
-                                                            : '—'
+                                                            : gw.driver_type === 'BACNET_IP'
+                                                                ? `UDP ${Number(gw.connection_config?.local_port ?? 47808)}${gw.connection_config?.bbmd_address ? ` · BBMD ${String(gw.connection_config.bbmd_address)}` : ''}${gw.connection_config?.cov_enabled ? ' · COV' : ''}`
+                                                                : '—'
                                         }
                                         {gw.driver_type !== 'MQTT' && gw.driver_type !== 'LORAWAN' && (
                                             <><br />{t('gatewaysPage.cfg_scan')} {gw.scan_rate_ms >= 1000 ? `${gw.scan_rate_ms / 1000}s` : `${gw.scan_rate_ms}ms`}</>
@@ -1261,6 +1281,20 @@ const GatewaysPage = () => {
                                                 >
                                                     <Settings2 size={16} />
                                                 </Button>
+                                                {gw.driver_type === 'BACNET_IP' && (
+                                                    <Button
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="h-8 text-xs"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setBacnetPanel({ id: gw.id, name: gw.name });
+                                                        }}
+                                                    >
+                                                        <Search size={12} />
+                                                        {t('gatewaysPage.devices')}
+                                                    </Button>
+                                                )}
                                                 {gw.driver_type === 'LORAWAN' && (
                                                     <Button
                                                         variant="outline"
@@ -1301,6 +1335,14 @@ const GatewaysPage = () => {
                 </Table>
             </div>
 
+            {bacnetPanel && (
+                <BacnetDiscoveryPanel
+                    gatewayId={bacnetPanel.id}
+                    gatewayName={bacnetPanel.name}
+                    open={true}
+                    onClose={() => setBacnetPanel(null)}
+                />
+            )}
             {lorawanPanel && (
                 <LoRaWANDevicesPanel
                     gatewayId={lorawanPanel.id}

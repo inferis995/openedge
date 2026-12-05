@@ -302,6 +302,11 @@ services:
       # it receive only that organization's commands: not as the administrator.
       # Set to platform to go back to the manager's own login.
       DRIVER_MQTT_CREDENTIALS: ${DRIVER_MQTT_CREDENTIALS:-organization}
+      # For drivers on the host network (BACnet): see .env.example.
+      HOST_NET_DB_HOST: ${HOST_NET_DB_HOST:-127.0.0.1}
+      HOST_NET_DB_PORT: ${HOST_NET_DB_PORT:-5432}
+      HOST_NET_MQTT_HOST: ${HOST_NET_MQTT_HOST:-127.0.0.1}
+      HOST_NET_MQTT_PORT: ${HOST_NET_MQTT_PORT:-18830}
       # Passed on to the drivers, which read secrets core-api stored encrypted
       # (an OPC UA gateway's client key).
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
@@ -673,6 +678,22 @@ services:
       # nello storico torna esattamente com'era.
       - driver-redis-spool:/var/lib/openedge/spool
 
+  driver-bacnet:
+    profiles: ["drivers"]
+    build:
+      context: .
+      dockerfile: services/driver-bacnet/Dockerfile
+    image: industrial-driver-bacnet:latest
+    mem_limit: ${DRIVER_MEM_LIMIT:-256m}
+    cpus: ${DRIVER_CPUS:-0.5}
+    pids_limit: 128
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - openedge-net
+    volumes:
+      - driver-bacnet-spool:/var/lib/openedge/spool
+
   driver-lorawan:
     profiles: ["drivers"]
     build:
@@ -738,6 +759,8 @@ volumes:
   driver-mqtt-spool:
     driver: local
   driver-redis-spool:
+    driver: local
+  driver-bacnet-spool:
     driver: local
   redisdata:
     driver: local

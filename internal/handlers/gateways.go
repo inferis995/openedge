@@ -208,14 +208,15 @@ func (h *GatewaysHandler) Create(c *gin.Context) {
 	}
 
 	// Validate driver_type
-	validDriverTypes := map[string]bool{"S7": true, "MODBUS_TCP": true, "MQTT": true, "OPC_UA": true, "LORAWAN": true}
+	validDriverTypes := map[string]bool{"S7": true, "MODBUS_TCP": true, "MQTT": true, "OPC_UA": true, "LORAWAN": true, "BACNET_IP": true}
 	if !validDriverTypes[req.DriverType] {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "driver_type must be 'S7', 'MODBUS_TCP', 'MQTT', 'OPC_UA', or 'LORAWAN'"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "driver_type must be 'S7', 'MODBUS_TCP', 'MQTT', 'OPC_UA', 'LORAWAN' or 'BACNET_IP'"})
 		return
 	}
 
 	// For non-MQTT/non-OPC_UA/non-LORAWAN drivers, connection_config with IP is required.
-	noIPDrivers := map[string]bool{"MQTT": true, "OPC_UA": true, "LORAWAN": true}
+	// A BACnet gateway is a network, found by broadcast: it needs no address.
+	noIPDrivers := map[string]bool{"MQTT": true, "OPC_UA": true, "LORAWAN": true, "BACNET_IP": true}
 	if !noIPDrivers[req.DriverType] && len(req.ConnectionConfig) == 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "connection_config is required for this driver type"})
 		return
@@ -226,6 +227,10 @@ func (h *GatewaysHandler) Create(c *gin.Context) {
 		req.ConnectionConfig = models.ConnectionConfig{}
 	}
 	if err := validateDecoderConfig(req.ConnectionConfig); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if err := validateDriverConfig(req.DriverType, req.ConnectionConfig); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
@@ -720,12 +725,22 @@ func (h *GatewaysHandler) Update(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": vErr.Error()})
 			return
 		}
+		driverType := ""
+		if req.DriverType != nil {
+			driverType = *req.DriverType
+		} else {
+			_ = h.db.QueryRowContext(c.Request.Context(), `SELECT driver_type FROM gateways WHERE id = $1`, id).Scan(&driverType)
+		}
+		if vErr := validateDriverConfig(driverType, *req.ConnectionConfig); vErr != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": vErr.Error()})
+			return
+		}
 	}
 
 	// Validate driver_type if provided
-	validDriverTypesUpdate := map[string]bool{"S7": true, "MODBUS_TCP": true, "MQTT": true, "OPC_UA": true, "LORAWAN": true}
+	validDriverTypesUpdate := map[string]bool{"S7": true, "MODBUS_TCP": true, "MQTT": true, "OPC_UA": true, "LORAWAN": true, "BACNET_IP": true}
 	if req.DriverType != nil && !validDriverTypesUpdate[*req.DriverType] {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "driver_type must be 'S7', 'MODBUS_TCP', 'MQTT', 'OPC_UA', or 'LORAWAN'"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "driver_type must be 'S7', 'MODBUS_TCP', 'MQTT', 'OPC_UA', 'LORAWAN' or 'BACNET_IP'"})
 		return
 	}
 

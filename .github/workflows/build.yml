@@ -115,6 +115,8 @@ jobs:
             path: services/driver-mqtt
           - service: driver-redis
             path: services/driver-redis
+          - service: driver-bacnet
+            path: services/driver-bacnet
           - service: engine-historian
             path: services/engine-historian
 

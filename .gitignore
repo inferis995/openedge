@@ -33,6 +33,7 @@ dist/
 /driver-redis
 /driver-s7
 /driver-lorawan
+/driver-bacnet
 
 # Node.js
 node_modules/

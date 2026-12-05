@@ -758,16 +758,17 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 		{
 			Name: "create_gateway",
 			Description: "Create a gateway (a field device connection). driver_type selects the protocol: " +
-				"MODBUS_TCP, S7, OPC_UA, MQTT or LORAWAN. connection_config carries the " +
+				"MODBUS_TCP, S7, OPC_UA, MQTT, LORAWAN or BACNET_IP. connection_config carries the " +
 				"protocol's settings, e.g. {\"ip\":\"192.168.1.10\",\"port\":502} for Modbus TCP, " +
 				"{\"ip\":\"192.168.1.20\",\"rack\":0,\"slot\":1} for S7, " +
 				"{\"broker_host\":\"…\",\"broker_port\":1883,\"broker_username\":\"…\",\"broker_password\":\"…\"," +
 				"\"decoder_preset\":\"mido\",\"stale_after_minutes\":420} for MQTT from an external broker " +
-				"with a payload decoder.",
+				"with a payload decoder, {\"cov_enabled\":true} for a BACnet/IP building network found by broadcast " +
+				"(add bbmd_address or discovery_targets for other subnets; then scan_bacnet_network).",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{
 				"name":              propStr("Gateway name"),
 				"area_id":           propInt("Parent area ID"),
-				"driver_type":       propStr("MODBUS_TCP, S7, OPC_UA, MQTT or LORAWAN"),
+				"driver_type":       propStr("MODBUS_TCP, S7, OPC_UA, MQTT, LORAWAN or BACNET_IP"),
 				"connection_config": propAny("Protocol settings as an object. OPC UA: endpoint, security_mode (None|Sign|SignAndEncrypt|Auto), security_policy (e.g. Basic256Sha256, or Auto), auth_mode (Anonymous|Username|Certificate), username, password"),
 				"scan_rate_ms":      propInt("Poll interval in milliseconds (default 1000)"),
 			}, []string{"name", "area_id", "driver_type", "connection_config"}),
@@ -777,7 +778,7 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 			Description: "Create a single tag on a gateway.",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{
 				"gateway_id":      propInt("Gateway ID"),
-				"code":            propStr("Device address, e.g. 40001 for Modbus or DB10.DBX0.0 for S7"),
+				"code":            propStr("Device address, e.g. 40001 for Modbus, DB10.DBX0.0 for S7, 1001/AI:3 for BACnet"),
 				"alias":           propStr("Human-readable name"),
 				"data_type":       propStr("INT, REAL, BOOL, DINT or STRING"),
 				"historize":       propBool("Record values to the historian (default false)"),
@@ -869,6 +870,7 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 	}
 
 	tools = append(tools, resourceTools()...)
+	tools = append(tools, bacnetTools()...)
 	for i := range tools {
 		tools[i].Annotations = annotateTool(tools[i].Name)
 		addOrgArg(&tools[i])
@@ -1072,6 +1074,9 @@ func (s *mcpServer) executeTool(name string, args map[string]interface{}) (strin
 
 func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, error) {
 	if out, ok, err := s.callResourceTool(name, args); ok {
+		return out, err
+	}
+	if out, ok, err := s.bacnetTool(name, args); ok {
 		return out, err
 	}
 	switch name {

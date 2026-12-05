@@ -28,7 +28,7 @@ export interface Gateway {
     id: number;
     area_id: number;
     name: string;
-    driver_type: 'S7' | 'MODBUS_TCP' | 'MQTT' | 'OPC_UA' | 'LORAWAN';
+    driver_type: 'S7' | 'MODBUS_TCP' | 'MQTT' | 'OPC_UA' | 'LORAWAN' | 'BACNET_IP';
     connection_config: Record<string, unknown>; // Nested config
     scan_rate_ms: number;
     enabled: boolean;
@@ -92,7 +92,7 @@ export interface CreateAreaDto {
 export interface CreateGatewayDto {
     area_id: number;
     name: string;
-    driver_type: 'S7' | 'MODBUS_TCP' | 'MQTT' | 'OPC_UA' | 'LORAWAN';
+    driver_type: 'S7' | 'MODBUS_TCP' | 'MQTT' | 'OPC_UA' | 'LORAWAN' | 'BACNET_IP';
     ip_address: string;
     rack?: number;
     slot?: number;
