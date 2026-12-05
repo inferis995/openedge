@@ -125,7 +125,7 @@ func annotateTool(name string) *mcpToolAnnotations {
 	case "list", "get", "check", "detect":
 		a.ReadOnlyHint = &t
 		a.IdempotentHint = &t
-	case "delete", "write", "fleet", "send":
+	case "delete", "write", "fleet", "send", "release":
 		f := false
 		a.DestructiveHint = &t
 		a.IdempotentHint = &f

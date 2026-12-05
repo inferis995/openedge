@@ -313,6 +313,9 @@
         "chip_alarm": "In alarm",
         "chip_configured": "With alarms",
         "configure": "Configure tag",
-        "code_bacnet_help": "Format: device/type:instance[/property], e.g. 1001/AI:3, 1001/BV:7, 1001/MSV:2/state-text[2]. The Devices button on the gateway finds the points and imports them."
+        "code_bacnet_help": "Format: device/type:instance[/property], e.g. 1001/AI:3, 1001/BV:7, 1001/MSV:2/state-text[2]. The Devices button on the gateway finds the points and imports them.",
+        "release": "Release",
+        "release_sent": "Command released: the point returns to the lower priority",
+        "bacnet_command_hint": "BACnet point: the value is a command at the gateway's priority and stays until you release it. A higher priority (e.g. the Desigo operator) prevails."
     }
 }

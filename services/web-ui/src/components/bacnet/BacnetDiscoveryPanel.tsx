@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { bacnetApi, BacnetDevice, BacnetObject } from '@/api/bacnet';
+import { bacnetApi, BacnetAlarm, BacnetDevice, BacnetObject } from '@/api/bacnet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -92,6 +92,8 @@ export function BacnetDiscoveryPanel({ gatewayId, gatewayName, open, onClose }: 
           <p className="text-sm text-muted-foreground py-6 text-center">{t('bacnet.panel.no_devices')}</p>
         )}
 
+        <AlarmsList gatewayId={gatewayId} open={open} />
+
         <div className="divide-y rounded-md border">
           {devices.map((d) => (
             <DeviceRow
@@ -109,6 +111,43 @@ export function BacnetDiscoveryPanel({ gatewayId, gatewayName, open, onClose }: 
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// The gateway's open BACnet alarms and where their acknowledgement stands in
+// the device (acknowledging is done on the Alarms page, as for every alarm).
+function AlarmsList({ gatewayId, open }: { gatewayId: number; open: boolean }) {
+  const { t } = useTranslation();
+  const { data: alarms = [] } = useQuery({
+    queryKey: ['bacnet-alarms', gatewayId],
+    queryFn: () => bacnetApi.alarms(gatewayId),
+    enabled: open,
+    refetchInterval: open ? 10000 : false,
+  });
+  const ackText = (a: BacnetAlarm) => {
+    if (!a.ack_required) return t('bacnet.panel.ack_not_required');
+    if (a.acked_in_device) return t('bacnet.panel.ack_device');
+    if (a.device_ack_error) return t('bacnet.panel.ack_error', { error: a.device_ack_error });
+    return t('bacnet.panel.ack_pending');
+  };
+  return (
+    <div className="rounded-md border p-3 space-y-2">
+      <div className="text-sm font-medium">{t('bacnet.panel.alarms_title')}</div>
+      {alarms.length === 0 ? (
+        <p className="text-xs text-muted-foreground">{t('bacnet.panel.no_alarms')}</p>
+      ) : (
+        <ul className="space-y-1 text-xs">
+          {alarms.map((a) => (
+            <li key={a.alarm_event_id} className="flex flex-wrap items-center gap-2">
+              <Badge variant={a.severity === 'critical' ? 'destructive' : 'outline'}>{a.event_state}</Badge>
+              <span className="font-mono">{a.code}</span>
+              <span className="flex-1 min-w-0 truncate">{a.message}</span>
+              <span className="text-muted-foreground">{ackText(a)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

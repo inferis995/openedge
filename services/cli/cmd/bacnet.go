@@ -156,6 +156,64 @@ var gatewaysBacnetDevicesCmd = &cobra.Command{
 	},
 }
 
+var bacnetAlarmsAll bool
+
+var gatewaysBacnetAlarmsCmd = &cobra.Command{
+	Use:   "alarms <gateway-id>",
+	Short: "The devices' own alarms: open ones (--all: the last 7 days), and their acknowledgement in the device",
+	Args:  cobra.ExactArgs(1),
+	Run: func(cmd *cobra.Command, args []string) {
+		path := "/api/gateways/" + args[0] + "/bacnet/alarms"
+		if bacnetAlarmsAll {
+			path += "?all=1"
+		}
+		raw, err := GetClient().RawGet(path)
+		if err != nil {
+			PrintError("%v", err)
+		}
+		if flagJSON {
+			fmt.Println(prettyJSON(raw))
+			return
+		}
+		var alarms []struct {
+			ID            int     `json:"alarm_event_id"`
+			Code          string  `json:"code"`
+			State         string  `json:"event_state"`
+			Status        string  `json:"status"`
+			Message       string  `json:"message"`
+			AckRequired   bool    `json:"ack_required"`
+			AckedInDevice bool    `json:"acked_in_device"`
+			AckError      *string `json:"device_ack_error"`
+		}
+		_ = json.Unmarshal(raw, &alarms)
+		for _, a := range alarms {
+			ack := "to acknowledge"
+			switch {
+			case !a.AckRequired:
+				ack = "no ack required"
+			case a.AckedInDevice:
+				ack = "acknowledged in the device"
+			case a.AckError != nil:
+				ack = "device refused the ack: " + *a.AckError
+			}
+			fmt.Printf("%-6d %-12s %-13s %-18s %s  [%s]\n", a.ID, a.Status, a.State, a.Code, a.Message, ack)
+		}
+		fmt.Printf("%d alarms (acknowledge with: openedge alarms ack <id>)\n", len(alarms))
+	},
+}
+
+var tagsReleaseCmd = &cobra.Command{
+	Use:   "release <tag-id>",
+	Short: "Give back the command OpenEdge holds on a BACnet point (its priority slot is emptied)",
+	Args:  cobra.ExactArgs(1),
+	Run: func(cmd *cobra.Command, args []string) {
+		if _, err := GetClient().RawPost("/api/tags/"+args[0]+"/release", map[string]interface{}{}); err != nil {
+			PrintError("%v", err)
+		}
+		PrintSuccess("Release sent for tag %s", args[0])
+	},
+}
+
 var gatewaysBacnetImportCmd = &cobra.Command{
 	Use:   "import <gateway-id>",
 	Short: "Create tags from BACnet points: whole devices (--device) or single points (--point 1001/AI:3)",
@@ -232,6 +290,24 @@ func bacnetTools() []mcpTool {
 			}, []string{"gateway_id"}),
 		},
 		{
+			Name: "list_bacnet_alarms",
+			Description: "The alarms a BACnet gateway's devices raised themselves (high/low limit, fault, off-normal), kept as " +
+				"OpenEdge alarms: open ones, or with all the last 7 days. Each says whether the device needs and has the " +
+				"acknowledgement; acknowledge_alarm on its alarm_event_id also acknowledges it in the device.",
+			InputSchema: jsonSchemaRequired(map[string]interface{}{
+				"gateway_id": propInt("The BACnet gateway ID"),
+				"all":        propBool("Include the cleared alarms of the last 7 days"),
+			}, []string{"gateway_id"}),
+		},
+		{
+			Name: "release_bacnet_command",
+			Description: "Give back the command OpenEdge holds on a BACnet point: its slot in the point's priority array is " +
+				"emptied and the point returns to a lower priority or its relinquish default. Same permission as write_tag_value.",
+			InputSchema: jsonSchemaRequired(map[string]interface{}{
+				"tag_id": propInt("The BACnet tag"),
+			}, []string{"tag_id"}),
+		},
+		{
 			Name: "import_bacnet_points",
 			Description: "Create tags from BACnet points found by a scan: every point of the listed devices, and/or single " +
 				"points by code (\"1001/AI:3\"). Each tag is named after the object, typed by its kind (analog REAL, binary BOOL, " +
@@ -275,6 +351,23 @@ func (s *mcpServer) bacnetTool(name string, args map[string]interface{}) (string
 			return out, true, err
 		}
 		out, err := s.toolGet(fmt.Sprintf("/api/gateways/%d/bacnet/devices", gw))
+		return out, true, err
+	case "list_bacnet_alarms":
+		if gw <= 0 {
+			return "", true, fmt.Errorf("gateway_id is required")
+		}
+		path := fmt.Sprintf("/api/gateways/%d/bacnet/alarms", gw)
+		if all, _ := args["all"].(bool); all {
+			path += "?all=1"
+		}
+		out, err := s.toolGet(path)
+		return out, true, err
+	case "release_bacnet_command":
+		tagID := intArg(args, "tag_id")
+		if tagID <= 0 {
+			return "", true, fmt.Errorf("tag_id is required")
+		}
+		out, err := s.toolPost(fmt.Sprintf("/api/tags/%d/release", tagID), map[string]interface{}{})
 		return out, true, err
 	case "import_bacnet_points":
 		if gw <= 0 {
@@ -339,6 +432,8 @@ func init() {
 	gatewaysBacnetImportCmd.Flags().IntSliceVar(&bacnetImportDevs, "device", nil, "Import every point of this device (repeatable)")
 	gatewaysBacnetImportCmd.Flags().StringSliceVar(&bacnetImportCodes, "point", nil, "Import this point, e.g. 1001/AI:3 (repeatable)")
 	gatewaysBacnetImportCmd.Flags().BoolVar(&bacnetNoHistorize, "no-historize", false, "Do not record the values")
-	gatewaysBacnetCmd.AddCommand(gatewaysBacnetScanCmd, gatewaysBacnetDevicesCmd, gatewaysBacnetImportCmd)
+	gatewaysBacnetAlarmsCmd.Flags().BoolVar(&bacnetAlarmsAll, "all", false, "Include the cleared alarms of the last 7 days")
+	gatewaysBacnetCmd.AddCommand(gatewaysBacnetScanCmd, gatewaysBacnetDevicesCmd, gatewaysBacnetImportCmd, gatewaysBacnetAlarmsCmd)
+	tagsCmd.AddCommand(tagsReleaseCmd)
 	gatewaysCmd.AddCommand(gatewaysBacnetCmd)
 }
