@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **Cloud sync sent its broker password encrypted.** core-api stores
+  `cloud_mqtt_password` encrypted; the historian read it as stored and
+  logged in with the ciphertext, and its container had no `ENCRYPTION_KEY`
+  to decrypt it. It now decrypts it, and the compose files give it the key.
+
 - **A live value was taken for whatever tag its payload named.** core-api
   stored a `data/` message under the payload's `tag_id` and sent it to the
   payload's `org_id` live channel; the broker only confines a login to its
@@ -24,6 +29,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of them. The Security Center's figures were empty for the same reason.
 
 ### Added
+
+- **Forwarding per organization** (`org_mqtt_forwards`): an organization's
+  administrator sends its tag values to brokers of somebody else's (a MES,
+  an energy platform, a customer), from the organization's settings, the
+  API (`/api/organizations/:id/mqtt-forwards`) or `openedge forwards`. Only
+  that organization's values, optionally only some sites (areas and
+  gateways through the API), as plain JSON
+  (`{"tag","tag_id","v","ts","q","unit"}`) on `{prefix}{site}/{area}/
+  {gateway}/{tag}`: the receiver learns nothing of BACnet, KNX or the PLCs.
+  Outbound only. TLS, login, connection test, status (connected, values
+  sent, last error), password stored encrypted. A forward may not point at
+  this server or at link-local addresses (cloud metadata);
+  `mqtt_forward_block_private=true` also refuses private networks on a
+  shared server. Sent by engine-historian; unlike the platform-wide cloud
+  sync, safe on a server several organizations share.
 
 - **Active/standby servers** (`OPENEDGE_HA_MODE`, docs/HIGH_AVAILABILITY.md):
   two servers, the standby's Postgres a streaming replica of the active's.

@@ -260,20 +260,23 @@ type UpdateSettingsRequest struct {
 	RBEDeadbandPercent    *float64 `json:"rbe_deadband_percent"`
 	StaleThresholdSeconds *int     `json:"stale_threshold_seconds"`
 	// Seconds a write command to a PLC stays executable; see internal/commands.
-	WriteCommandMaxAgeSeconds *int    `json:"write_command_max_age_seconds"`
-	MQTTBrokerMode            *string `json:"mqtt_broker_mode"`
-	MQTTExternalHost          *string `json:"mqtt_external_host"`
-	MQTTExternalPort          *int    `json:"mqtt_external_port"`
-	MQTTUsername              *string `json:"mqtt_username"`
-	MQTTPassword              *string `json:"mqtt_password"`
-	MQTTClientID              *string `json:"mqtt_client_id"`
-	DBRetentionDays           *int    `json:"db_retention_days"`
-	CloudSyncEnabled          *bool   `json:"cloud_sync_enabled"`
-	CloudMqttHost             *string `json:"cloud_mqtt_host"`
-	CloudMqttPort             *int    `json:"cloud_mqtt_port"`
-	CloudMqttUsername         *string `json:"cloud_mqtt_username"`
-	CloudMqttPassword         *string `json:"cloud_mqtt_password"`
-	CloudMqttTopic            *string `json:"cloud_mqtt_topic"`
+	WriteCommandMaxAgeSeconds *int `json:"write_command_max_age_seconds"`
+	// On a server organizations share, their forwards may not reach private
+	// networks (the LAN behind the server is nobody's).
+	MQTTForwardBlockPrivate *bool   `json:"mqtt_forward_block_private"`
+	MQTTBrokerMode          *string `json:"mqtt_broker_mode"`
+	MQTTExternalHost        *string `json:"mqtt_external_host"`
+	MQTTExternalPort        *int    `json:"mqtt_external_port"`
+	MQTTUsername            *string `json:"mqtt_username"`
+	MQTTPassword            *string `json:"mqtt_password"`
+	MQTTClientID            *string `json:"mqtt_client_id"`
+	DBRetentionDays         *int    `json:"db_retention_days"`
+	CloudSyncEnabled        *bool   `json:"cloud_sync_enabled"`
+	CloudMqttHost           *string `json:"cloud_mqtt_host"`
+	CloudMqttPort           *int    `json:"cloud_mqtt_port"`
+	CloudMqttUsername       *string `json:"cloud_mqtt_username"`
+	CloudMqttPassword       *string `json:"cloud_mqtt_password"`
+	CloudMqttTopic          *string `json:"cloud_mqtt_topic"`
 	// Organizations that accept writes from the cloud broker; see
 	// CloudWriteOrgsSetting. Nil leaves the list as it is, [] empties it.
 	CloudWriteOrgIDs *[]int `json:"cloud_write_org_ids"`
@@ -352,6 +355,13 @@ func (h *SystemHandler) UpdateSettings(c *gin.Context) {
 		}
 		if err := h.upsertSetting("write_command_max_age_seconds", strconv.Itoa(*v)); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update write_command_max_age_seconds"})
+			return
+		}
+	}
+
+	if req.MQTTForwardBlockPrivate != nil {
+		if err := h.upsertSetting("mqtt_forward_block_private", strconv.FormatBool(*req.MQTTForwardBlockPrivate)); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update mqtt_forward_block_private"})
 			return
 		}
 	}

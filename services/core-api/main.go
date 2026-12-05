@@ -1169,6 +1169,19 @@ func main() {
 			orgMQTT.DELETE("/:clientId", mqttClientsHandler.Delete)
 		}
 
+		// Forwards: the organization's tag values sent to brokers of its own
+		// (a MES, an energy platform), by engine-historian. Outbound only.
+		forwardsHandler := handlers.NewMQTTForwardsHandler(database, mqttClient)
+		orgForwards := api.Group("/organizations/:id/mqtt-forwards")
+		orgForwards.Use(middleware.RequireAuth, middleware.RequireRole(models.RoleAdmin), middleware.RequireOrgParam("id"))
+		{
+			orgForwards.GET("", forwardsHandler.List)
+			orgForwards.POST("", forwardsHandler.Create)
+			orgForwards.POST("/test", forwardsHandler.Test)
+			orgForwards.PUT("/:fid", forwardsHandler.Update)
+			orgForwards.DELETE("/:fid", forwardsHandler.Delete)
+		}
+
 		// User invites — org admins create one-time invite links for new members.
 		invitesHandler := handlers.NewInvitesHandler(database, redisClient)
 		orgInvites := api.Group("/organizations/:id/invites")

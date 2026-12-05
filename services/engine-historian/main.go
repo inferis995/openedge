@@ -18,6 +18,8 @@ import (
 
 	_ "github.com/lib/pq"
 
+	"github.com/ralph/industrial-edge-middleware/internal/crypto"
+	"github.com/ralph/industrial-edge-middleware/internal/forward"
 	"github.com/ralph/industrial-edge-middleware/internal/gatewayhealth"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/naming"
@@ -66,6 +68,8 @@ type HistorianService struct {
 	history *historyWriter
 	// shards handles values in parallel, one tag always on the same worker.
 	shards *shardPool
+	// forwards sends each organization's values to its own external brokers.
+	forwards *forward.Manager
 
 	// deviceTagMap tracks which tag IDs have been seen from each Sparkplug
 	// device.  Key = "groupID/edgeNodeID/deviceID", Value = set of tag IDs.
@@ -119,6 +123,10 @@ type TagInfo struct {
 	OrganizationID    int
 	Historize         bool
 	HistorizeDeadband float64
+	// Where the tag is, for the organization's forwards (internal/forward).
+	SiteID, AreaID, GatewayID int
+	Path                      string // site/area/gateway/alias, slugged
+	Alias, Unit               string
 }
 
 // GatewayInfo holds gateway hierarchy info
@@ -289,11 +297,27 @@ func main() {
 		tags:         newTagDirectory(database),
 		history:      newHistoryWriter(database),
 		shards:       newShardPool(8, 10000),
+		forwards:     forward.NewManager(database),
 	}
 	service.history.start()
 
 	// Initialize Cloud Sync Broker
 	service.setupCloudClient()
+
+	// Each organization's forwards to brokers of its own (MES, energy
+	// platforms): reloaded when core-api says they changed.
+	forwardReload := make(chan struct{}, 1)
+	forwardCtx, stopForwards := context.WithCancel(context.Background())
+	defer stopForwards()
+	go service.forwards.Run(forwardCtx, forwardReload)
+	if serr := mqttClient.Subscribe(forward.ReloadTopic, func(string, []byte) {
+		select {
+		case forwardReload <- struct{}{}:
+		default:
+		}
+	}); serr != nil {
+		log.Printf("[FORWARD] subscribe %s: %v", forward.ReloadTopic, serr)
+	}
 
 	// Subscribe to data topics
 	log.Printf("Subscribing to MQTT topic: %s", mqttTopicData)
@@ -577,6 +601,10 @@ func (s *HistorianService) handleDataMessage(topic string, payload []byte) {
 		return
 	}
 
+	// The organization's forwards (a MES, an energy platform) get it, if
+	// they take this tag.
+	s.forward(tagInfo, mqttPayload.V, mqttPayload.Ts, mqttPayload.Q)
+
 	// The live value of a data/ message is core-api's: it stores it and
 	// sends it to the screens (having checked the tag is the topic's). Done
 	// here too, every value was written to Redis twice and reached every
@@ -662,6 +690,11 @@ func (s *HistorianService) setupCloudClient() {
 	s.db.QueryRow("SELECT value FROM global_settings WHERE key = 'cloud_mqtt_port'").Scan(&portStr)
 	s.db.QueryRow("SELECT value FROM global_settings WHERE key = 'cloud_mqtt_username'").Scan(&username)
 	s.db.QueryRow("SELECT value FROM global_settings WHERE key = 'cloud_mqtt_password'").Scan(&password)
+	// core-api stores it encrypted (upsertSetting): sent as stored, the
+	// broker refused every login.
+	if plain, err := crypto.Decrypt(password); err == nil {
+		password = plain
+	}
 
 	port, err := strconv.Atoi(portStr)
 	if err != nil || port == 0 {
@@ -889,6 +922,7 @@ func (s *HistorianService) handleMetric(group, node, deviceKey string, metric *s
 
 	// Track this tag under its device for DEATH handling
 	s.trackDeviceTag(deviceKey, tagInfo.ID)
+	s.forward(tagInfo, metric.Value, sampleTimestamp(time.Now, metric.Timestamp, payloadTs), sparkplug.ConvertSparkplugToLegacyQuality(metric.Quality))
 
 	// Prefer the metric's own timestamp, then the payload's, then now.
 	timestamp := sampleTimestamp(time.Now, metric.Timestamp, payloadTs)
@@ -1411,4 +1445,13 @@ func getEnv(key, defaultValue string) string {
 		return value
 	}
 	return defaultValue
+}
+
+// forward hands a value to the forwards of the tag's organization.
+func (s *HistorianService) forward(t *TagInfo, v interface{}, ts int64, q int) {
+	if s.forwards == nil {
+		return
+	}
+	s.forwards.Send(&forward.Value{OrgID: t.OrganizationID, SiteID: t.SiteID, AreaID: t.AreaID, GatewayID: t.GatewayID,
+		TagID: t.ID, Path: t.Path, Alias: t.Alias, Unit: t.Unit, V: v, Ts: ts, Q: q})
 }

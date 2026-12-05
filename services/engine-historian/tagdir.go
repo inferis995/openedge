@@ -170,7 +170,8 @@ func (d *tagDirectory) load(gateways func(context.Context) ([]int, error)) (bySl
 		return bySlug, byLower, nil
 	}
 	rows, err := d.db.QueryContext(ctx, `
-		SELECT t.id, s.org_id, t.alias, t.historize, t.historize_deadband
+		SELECT t.id, s.org_id, t.alias, t.historize, t.historize_deadband, s.id, a.id, gw.id, s.name, a.name, gw.name,
+		       COALESCE(t.eu_unit, '')
 		FROM tags t JOIN gateways gw ON gw.id = t.gateway_id JOIN areas a ON a.id = gw.area_id
 		JOIN sites s ON s.id = a.site_id
 		WHERE t.gateway_id = ANY($1) ORDER BY t.id`, pq.Array(ids))
@@ -180,10 +181,13 @@ func (d *tagDirectory) load(gateways func(context.Context) ([]int, error)) (bySl
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var info TagInfo
-		var alias string
-		if err := rows.Scan(&info.ID, &info.OrganizationID, &alias, &info.Historize, &info.HistorizeDeadband); err != nil {
+		var alias, site, area, gw string
+		if err := rows.Scan(&info.ID, &info.OrganizationID, &alias, &info.Historize, &info.HistorizeDeadband,
+			&info.SiteID, &info.AreaID, &info.GatewayID, &site, &area, &gw, &info.Unit); err != nil {
 			return nil, nil, err
 		}
+		info.Alias = alias
+		info.Path = naming.Slug(site) + "/" + naming.Slug(area) + "/" + naming.Slug(gw) + "/" + naming.Slug(alias)
 		// The first by id wins, as the query it replaces did.
 		if k := naming.Slug(alias); bySlug[k] == (TagInfo{}) {
 			bySlug[k] = info

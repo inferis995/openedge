@@ -59,7 +59,7 @@ json() { python3 -c "import sys,json; print(json.load(open('$WORK/last.json'))$1
 write() { api POST "/tags/$1/write" "{\"value\":$2}"; }
 
 # A leftover run on these ports would answer instead of this one.
-for port in 1883 6379 18081 15020 11020 14840 18099 18097 18096 18095 10001; do
+for port in 1883 6379 18081 15020 11020 14840 18099 18097 18096 18095 10001 18883; do
 	if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
 		echo "port $port is already in use: stop the previous run first" >&2
 		exit 2
@@ -73,7 +73,7 @@ if ! "$BACNET_PY" -c 'import bacpypes3, xknx, meterbus' 2> /dev/null; then
 	echo "no bacpypes3, xknx and pyMeterBus in $BACNET_PY: set OPENEDGE_BACNET_PYTHON to a Python that has them" >&2
 	exit 2
 fi
-for p in core-api driver-modbus driver-s7 driver-opcua driver-bacnet driver-knx driver-mbus cli; do
+for p in core-api engine-historian driver-modbus driver-s7 driver-opcua driver-bacnet driver-knx driver-mbus cli; do
 	go build -o "$WORK/$p" "./services/$p" || exit 1
 done
 go build -o "$WORK/plcsim" ./test/acceptance/plcsim || exit 1
@@ -578,6 +578,52 @@ curl -s "http://127.0.0.1:18095/set?id=12345678&energy=123500&flow_temp=70.5" > 
 for _ in $(seq 30); do [ "$(current "$(mtid 5/0)")" == 123500 ] && break; sleep 1; done
 check "the next reading arrives on the scan" "123500 70.5" "$(current "$(mtid 5/0)") $(current "$(mtid 5/4)")"
 check "a meter is not commanded" 409 "$(write "$(mtid 5/0)" 1)"
+
+echo "== Forwarding: an organization's values to a broker of somebody else's"
+# A broker that is not ours (a MES's), with its own login, on this host's
+# network address: a forward may not point at loopback.
+EXT_IP=$(hostname -I | awk '{print $1}')
+mosquitto_passwd -b -c "$WORK/ext.passwd" mes mes-secret-2026 > /dev/null
+{
+	echo "listener 18883 $EXT_IP"
+	echo "allow_anonymous false"
+	echo "password_file $WORK/ext.passwd"
+	[ "$(id -u)" = 0 ] && echo "user root"
+} > "$WORK/ext.conf"
+"$WORK/mosquitto-bin" -c "$WORK/ext.conf" > "$WORK/ext-broker.log" 2>&1 &
+PIDS+=($!)
+# The historian sends the forwards (and from here on keeps the history).
+env "${COMMON[@]}" MQTT_USERNAME="$MQTT_ADMIN" MQTT_PASSWORD="$MQTT_ADMIN_PASS" REDIS_HOST=127.0.0.1 \
+	"$WORK/engine-historian" > "$WORK/historian.log" 2>&1 &
+PIDS+=($!)
+sleep 3
+check "a forward to this server itself is refused" 400 "$(api POST /organizations/2/mqtt-forwards \
+	'{"name":"x","host":"127.0.0.1","port":18883,"tls":false}')"
+FWD="{\"name\":\"MES fornitore\",\"host\":\"$EXT_IP\",\"port\":18883,\"tls\":false,\"username\":\"mes\",\"password\":\"mes-secret-2026\",\"topic_prefix\":\"mes\",\"site_ids\":[1]}"
+check "the broker is tried before saving" True "$(api POST /organizations/2/mqtt-forwards/test "$FWD" > /dev/null; json '["ok"]')"
+check "a forward for the organization, its site 1 only" 201 "$(api POST /organizations/2/mqtt-forwards "$FWD")"
+FID=$(json '["id"]')
+check "another organization's site is refused in the filter" 400 "$(api PUT "/organizations/2/mqtt-forwards/$FID" \
+	"{\"name\":\"x\",\"host\":\"$EXT_IP\",\"port\":18883,\"tls\":false,\"site_ids\":[$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT id FROM sites WHERE org_id = $RIVAL")]}")"
+sleep 4
+mosquitto_sub -h "$EXT_IP" -p 18883 -u mes -P mes-secret-2026 -t 'mes/#' -t '#' -v -W 15 > "$WORK/ext-received.txt" 2>/dev/null &
+SUBX=$!
+sleep 1
+pub -t data/acceptance/plant/line/mb/mb_setpoint -m "{\"tag_id\":1,\"org_id\":2,\"v\":4321,\"ts\":$(now_ms),\"q\":0}"
+pub -t data/rival/plant/line/gw/rival_tag -m "{\"tag_id\":$RTAG,\"org_id\":$RIVAL,\"v\":999,\"ts\":$(now_ms),\"q\":0}"
+for _ in $(seq 20); do grep -q '"v":4321' "$WORK/ext-received.txt" 2> /dev/null && break; sleep 0.5; done
+check "the organization's value reaches their broker, named without any field protocol" \
+	'mes/plant/line/mb/mb-setpoint {"tag":"mb_setpoint","tag_id":1,"v":4321' \
+	"$(grep -o '^mes/plant/line/mb/mb-setpoint {"tag":"mb_setpoint","tag_id":1,"v":4321' "$WORK/ext-received.txt" | head -1)"
+check "another organization's value does not" 0 "$(grep -c rival "$WORK/ext-received.txt")"
+for _ in $(seq 20); do
+	api GET /organizations/2/mqtt-forwards > /dev/null
+	[ "$(json '[0]["connected"]')" == True ] && [ "$(json '[0]["sent"]')" != 0 ] && break
+	sleep 1
+done
+check "the forward says it is connected and has sent" "True True" "$(json '[0]["connected"]') $(python3 -c "import json; print(json.load(open('$WORK/last.json'))[0]['sent'] > 0)")"
+check "the password is never shown back" "True None" "$(json '[0]["has_password"]') $(json '[0].get("password")')"
+kill "$SUBX" 2> /dev/null
 
 echo "== Equipment: the controller read as an air handling unit, its synoptic drawn"
 api POST /equipment/match "{\"gateway_id\":$BMS,\"prefix\":\"1001/\"}" > /dev/null
