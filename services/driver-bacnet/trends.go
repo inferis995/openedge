@@ -29,10 +29,10 @@ import (
 
 const (
 	trendSource       = "bacnet_trendlog"
-	trendPage         = 200       // records asked per ReadRange
-	trendMaxRecords   = 20000     // per log and recovery
-	trendListMaxAge   = time.Hour // the device's trend logs are listed again after this
-	trendMinHole      = 30 * time.Second
+	trendPage         = 200         // records asked per ReadRange
+	trendMaxRecords   = 20000       // per log and recovery
+	trendListMaxAge   = time.Hour   // the device's trend logs are listed again after this
+	trendMinHole      = time.Second // below this, no record can be missing
 	trendRecoveryTime = 10 * time.Minute
 )
 
@@ -211,7 +211,12 @@ func (t *trendSync) recoverLog(ctx context.Context, c *bacnet.Client, addr bacne
 		from = floor
 	}
 	rec.from = from
-	if until.Sub(from) < trendMinHole {
+	// A hole shorter than the log's interval holds no record: nothing to ask.
+	minHole := trendMinHole
+	if iv := time.Duration(tl.interval * float64(time.Second)); iv > minHole {
+		minHole = iv
+	}
+	if until.Sub(from) < minHole {
 		return rec
 	}
 	records, err := readLogSince(ctx, c, addr, tl.obj, from, until)
