@@ -1307,19 +1307,22 @@ func (d *Driver) executeWrite(cmd WriteCommand) {
 		return
 	}
 
-	// Build the write topic: convention is {source_topic}/set
-	// Many MQTT-enabled PLCs use this convention (e.g. Wago, Tasmota)
-	writeTopic := targetMapping.SourceTopic + "/set"
-
-	// If connection_config has a write_topic_suffix override, use that
+	// The topic: {source_topic}/set, or the gateway's write_topic_suffix.
+	suffix := ""
 	if cfg.Gateway.ConnectionConfig != nil {
-		if suffix, ok := cfg.Gateway.ConnectionConfig["write_topic_suffix"].(string); ok && suffix != "" {
-			writeTopic = targetMapping.SourceTopic + suffix
-		}
+		suffix, _ = cfg.Gateway.ConnectionConfig["write_topic_suffix"].(string)
 	}
-
-	// Format the write value
-	writePayload := formatWriteValue(cmd.Value, cmd.DataType)
+	writeTopic, err := writeTopicFor(targetMapping.SourceTopic, suffix)
+	if err != nil {
+		d.publishWriteResult(cmd.TagID, false, err.Error(), nil)
+		return
+	}
+	// The payload: the bare value, or nested at the tag's json_path.
+	payload, err := writePayload(cmd.Value, cmd.DataType, targetMapping.Tag.JsonPath)
+	if err != nil {
+		d.publishWriteResult(cmd.TagID, false, err.Error(), nil)
+		return
+	}
 
 	// Publish the write command on the broker the PLC actually listens to:
 	// the external source broker when one is configured, otherwise the
@@ -1336,14 +1339,15 @@ func (d *Driver) executeWrite(cmd WriteCommand) {
 		writeClient = d.mqttClient
 	}
 
-	if err := writeClient.PublishWithQoS(writeTopic, writePayload, 1, false); err != nil {
+	if err := writeClient.PublishWithQoS(writeTopic, payload, 1, false); err != nil {
 		log.Printf("[DRIVER-MQTT] Write failed to %s: %v", writeTopic, err)
 		d.publishWriteResult(cmd.TagID, false, fmt.Sprintf("Publish failed: %v", err), nil)
 		return
 	}
 
-	log.Printf("[DRIVER-MQTT] Write sent to %s: %s", writeTopic, writePayload)
-	d.publishWriteResult(cmd.TagID, true, "Write command sent to PLC topic", cmd.Value)
+	log.Printf("[DRIVER-MQTT] Write sent to %s: %s", writeTopic, payload)
+	// MQTT has no answer from the device: say what was done, not more.
+	d.publishWriteResult(cmd.TagID, true, fmt.Sprintf("published to %s (MQTT gives no confirmation from the device)", writeTopic), nil)
 }
 
 // formatWriteValue converts the value to a string suitable for MQTT publishing
