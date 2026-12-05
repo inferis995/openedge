@@ -529,6 +529,9 @@ services:
       # The box's broker knows only this login, not the organizations' on the
       # server: the drivers it starts use it too.
       DRIVER_MQTT_CREDENTIALS: platform
+      # A box encrypts nothing its drivers must read: they keep their OPC UA
+      # client keys in the box's own database, in PEM.
+      ENCRYPTION_KEY: ""
       LOG_FORMAT: ${LOG_FORMAT:-json}
       # Where the drivers this box starts come from. Without them the manager
       # asks for the names the server builds locally, which exist on no

@@ -5,9 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 )
 
 // The client certificate a gateway presents to its OPC UA server is kept in
@@ -38,7 +41,7 @@ func LoadOrCreateIdentity(ctx context.Context, db *sql.DB, gatewayID int, hosts 
 		INSERT INTO opcua_client_identities (gateway_id, application_uri, cert_pem, key_pem, thumbprint)
 		VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (gateway_id) DO NOTHING`,
-		gatewayID, uri, string(id.CertPEM()), string(id.KeyPEM()), id.Thumbprint()); err != nil {
+		gatewayID, uri, string(id.CertPEM()), sealKey(id.KeyPEM()), id.Thumbprint()); err != nil {
 		return nil, "", fmt.Errorf("storing the client certificate: %w", err)
 	}
 	return LoadIdentity(ctx, db, gatewayID)
@@ -54,11 +57,58 @@ func LoadIdentity(ctx context.Context, db *sql.DB, gatewayID int) (*Identity, st
 	if err != nil {
 		return nil, "", err
 	}
-	id, err := ParseIdentityPEM([]byte(certPEM), []byte(keyPEM))
+	plain, sealed, err := openKey(keyPEM)
 	if err != nil {
 		return nil, "", err
 	}
+	id, err := ParseIdentityPEM([]byte(certPEM), plain)
+	if err != nil {
+		return nil, "", err
+	}
+	// A key stored before ENCRYPTION_KEY was set is sealed now.
+	if !sealed && crypto.KeyConfigured() {
+		if _, uerr := db.ExecContext(ctx, `UPDATE opcua_client_identities SET key_pem = $2 WHERE gateway_id = $1`,
+			gatewayID, sealKey(plain)); uerr != nil {
+			log.Printf("[OPC-UA] gateway %d: could not encrypt the stored client key: %v", gatewayID, uerr)
+		}
+	}
 	return id, uri, nil
+}
+
+// The client key is kept encrypted with ENCRYPTION_KEY (AES-256-GCM,
+// internal/crypto) when one is configured, as "enc:" + ciphertext; without
+// one it stays in PEM, as the gateways' other connection secrets do.
+const sealedPrefix = "enc:"
+
+func sealKey(keyPEM []byte) string {
+	if !crypto.KeyConfigured() {
+		return string(keyPEM)
+	}
+	enc, err := crypto.Encrypt(string(keyPEM))
+	if err != nil {
+		log.Printf("[OPC-UA] could not encrypt the client key, storing it in PEM: %v", err)
+		return string(keyPEM)
+	}
+	return sealedPrefix + enc
+}
+
+// openKey reads a stored key: decrypted when sealed (and says so).
+func openKey(stored string) ([]byte, bool, error) {
+	if !strings.HasPrefix(stored, sealedPrefix) {
+		return []byte(stored), false, nil
+	}
+	ciphertext := strings.TrimPrefix(stored, sealedPrefix)
+	plain, err := crypto.Decrypt(ciphertext)
+	// Decrypt falls open, returning its input, for legacy plaintext settings;
+	// a value with the prefix was encrypted, so getting it back is a failure.
+	if err == nil && plain == ciphertext {
+		err = errors.New("wrong or missing key")
+	}
+	if err != nil {
+		return nil, true, fmt.Errorf("the OPC UA client key is encrypted and cannot be read "+
+			"(is this process given the same ENCRYPTION_KEY?): %w", err)
+	}
+	return []byte(plain), true, nil
 }
 
 // ConfigFromConnection reads an OPC UA gateway's connection_config: the same
