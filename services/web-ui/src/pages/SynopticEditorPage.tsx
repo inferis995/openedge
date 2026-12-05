@@ -10,9 +10,9 @@ import {
 import { synopticsApi, Synoptic, SynopticWidget } from '@/api/synoptics';
 import { tagsApi } from '@/api/tags';
 import { alarmsApi } from '@/api/alarms';
-import { i3xApi } from '@/api/i3x';
 import { TagWithHierarchy } from '@/types/trend';
-import { sanitizeImportedHtml, extractProps } from '@/components/synoptics/HtmlWidget';
+import { sanitizeImportedHtml, extractProps, valueLabel, type HtmlBinding, type HtmlCommand, type HtmlCommandResult } from '@/components/synoptics/HtmlWidget';
+import { confirmAction } from '@/lib/confirm';
 import { useRealtime } from '@/hooks/useRealtime';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { usePinnedSynoptics } from '@/hooks/usePinnedSynoptics';
@@ -302,6 +302,9 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
 
     // Fetch active alarms for tags on this canvas (view mode only)
     const [activeAlarmTagIds, setAlarmTagIds] = useState<Set<number>>(new Set());
+    // ACTIVE or ACKNOWLEDGED by tag, for html pages (an active alarm wins).
+    const [alarmStatesRaw, setAlarmStates] = useState<Map<number, string>>(new Map());
+    const alarmStates = useMemo(() => (mode === 'view' ? alarmStatesRaw : new Map<number, string>()), [mode, alarmStatesRaw]);
     // The editor shows no alarm styling: the set fetched by the viewer used to
     // stay when switching to the editor.
     const alarmTagIds = useMemo(() => (mode === 'view' ? activeAlarmTagIds : new Set<number>()), [mode, activeAlarmTagIds]);
@@ -318,8 +321,14 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
             try {
                 const data = await alarmsApi.getActiveAlarms();
                 const ids = new Set<number>();
-                for (const a of data) { if (a.tag_id != null) ids.add(a.tag_id); }
+                const states = new Map<number, string>();
+                for (const a of data) {
+                    if (a.tag_id == null) continue;
+                    ids.add(a.tag_id);
+                    if (states.get(a.tag_id) !== 'ACTIVE') states.set(a.tag_id, a.status);
+                }
                 setAlarmTagIds(ids);
+                setAlarmStates(states);
             } catch (err) {
                 // Surface the failure instead of hiding it — a silent catch here
                 // is what let the broken auth go unnoticed.
@@ -506,31 +515,63 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
         return rows;
     }, [widgets, tags]);
 
-    // onWrite: called by button widgets in view mode to write a value to a tag
-    // via the i3X interface (PUT /api/i3x/v1/properties/tag-{id}/value).
-    // Applies reverse EU scaling when the tag has scaling enabled.
+    // onWrite: called by button and setpoint widgets in view mode. The value is
+    // in engineering units, as the widget shows it, and goes to the same
+    // endpoint as every other write (POST /api/tags/{id}/write): the server
+    // converts it to the device's raw value, checks the write permission and
+    // audits it.
+    //
+    // This used to convert to raw here and send it through i3X, which converts
+    // again: 50 bar on a 0..27648 ↔ 0..100 tag left as 13824 "bar" and was
+    // refused as out of range. And i3X wants the i3x_write flag, not the write
+    // permission an operator is given.
     const onWrite = useCallback(async (tagId: number, value: number): Promise<void> => {
         if (mode !== 'view') return;
-        const tag = tags.find(t => t.id === tagId);
-        let rawValue = value;
-        // `invert` deliberately does NOT gate this. Server-side (internal/scaling)
-        // invert applies only to BOOL tags; numeric tags are always linearly
-        // scaled on read. Skipping the reverse map when invert happened to be set
-        // sent an engineering-unit number straight to the raw PLC register — e.g.
-        // a 0–27648 ↔ 0–100 tag received 50 counts (~0.2% of span) for a
-        // requested 50%, while the EU-scaled read-back looked consistent.
-        if (tag?.scaling_enabled) {
-            const euMin = tag.scaling_eu_min ?? 0;
-            const euMax = tag.scaling_eu_max ?? 100;
-            const rawMin = tag.scaling_raw_min ?? 0;
-            const rawMax = tag.scaling_raw_max ?? 100;
-            const euSpan = euMax - euMin;
-            if (euSpan !== 0) {
-                rawValue = (value - euMin) / euSpan * (rawMax - rawMin) + rawMin;
+        await tagsApi.writeTag(tagId, { value });
+    }, [mode]);
+
+    // Value labels by tag, for html pages (cwidget.text).
+    const valueLabelsByTag = useMemo(() => {
+        const m = new Map<number, Record<string, string> | undefined>();
+        for (const t of tags) if (t.value_labels) m.set(t.id, t.value_labels);
+        return m;
+    }, [tags]);
+
+    // A command from an html page (cwidget.write / release, or assigning a
+    // writable property): the operator confirms it in the platform's dialog,
+    // naming the tag and the value, before anything reaches the plant.
+    const onHtmlCommand = useCallback(async (binding: HtmlBinding, command: HtmlCommand): Promise<HtmlCommandResult> => {
+        if (mode !== 'view' || binding.tagId == null) return { ok: false, message: 'not in view mode' };
+        const tag = tags.find(t => t.id === binding.tagId);
+        const name = tag?.alias || tag?.code || `#${binding.tagId}`;
+        let value: number | boolean | string | undefined;
+        if (command.kind === 'write') {
+            const v = command.value;
+            if (tag?.data_type === 'BOOL') {
+                if (v === true || v === 1 || v === '1' || v === 'true') value = true;
+                else if (v === false || v === 0 || v === '0' || v === 'false') value = false;
+                else return { ok: false, message: `${String(v)} is not a true/false value` };
+            } else if (tag?.data_type === 'STRING') {
+                value = String(v);
+            } else {
+                value = typeof v === 'number' ? v : Number(v);
+                if (typeof value !== 'number' || !Number.isFinite(value)) return { ok: false, message: `${String(v)} is not a number` };
             }
         }
-        await i3xApi.writePropertyValue(`tag-${tagId}`, rawValue);
-    }, [mode, tags]);
+        const label = command.kind === 'write' ? (valueLabel(tag?.value_labels, value) ?? String(value)) : '';
+        const ok = await confirmAction(command.kind === 'write'
+            ? { title: tr('synopticEditor.html_cmd_write_title', { name }), description: tr('synopticEditor.html_cmd_write_desc', { value: label, unit: tag?.eu_unit ?? '' }), confirmLabel: tr('synopticEditor.html_cmd_confirm') }
+            : { title: tr('synopticEditor.html_cmd_release_title', { name }), description: tr('synopticEditor.html_cmd_release_desc'), confirmLabel: tr('synopticEditor.html_cmd_confirm') });
+        if (!ok) return { ok: false, message: 'cancelled by the operator' };
+        try {
+            if (command.kind === 'write') await tagsApi.writeTag(binding.tagId, { value: value as number | boolean | string });
+            else await tagsApi.releaseTag(binding.tagId);
+            return { ok: true, message: command.kind === 'write' ? 'sent' : 'release sent' };
+        } catch (err) {
+            const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error ?? String(err);
+            return { ok: false, message: msg };
+        }
+    }, [mode, tags, tr]);
 
     // ── Editing actions ────────────────────────────────────────────────────
     const addWidget = (type: SynopticWidget['type']) => {
@@ -1025,6 +1066,9 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                             (w.config?.tagBinding as number | null | undefined)
                                         )}
                                         inAlarm={alarmTagIds.has(w.tagId ?? -1)}
+                                        alarmStates={alarmStates}
+                                        valueLabels={valueLabelsByTag}
+                                        onHtmlCommand={isEdit ? undefined : onHtmlCommand}
                                         onWrite={w.tagId != null && w.config?.navigateSynopticId == null ? (v) => onWrite(w.tagId as number, v) : undefined}
                                         onNavigate={!isEdit && w.config?.navigateSynopticId != null
                                             ? () => navigate(`/synoptics/${w.config?.navigateSynopticId}`)
@@ -1296,6 +1340,19 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                                     />
                                                     {selected.config?.tsProp === b.prop && (
                                                         <span className="text-[10px] text-muted-foreground">⏱ {tr('synopticEditor.html_ts')}</span>
+                                                    )}
+                                                    {b.tagId != null && selected.config?.tsProp !== b.prop && (
+                                                        <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={(b as HtmlBinding).writable === true}
+                                                                onChange={e => patchConfig(selected.id, {
+                                                                    bindings: ((selected.config?.bindings as HtmlBinding[]) ?? [])
+                                                                        .map(x => x.prop === b.prop ? { ...x, writable: e.target.checked } : x),
+                                                                })}
+                                                            />
+                                                            {tr('synopticEditor.html_writable')}
+                                                        </label>
                                                     )}
                                                 </div>
                                             ))}

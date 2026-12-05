@@ -146,7 +146,13 @@
     "html_ts": "Timestamp automatico",
     "html_ts_hint": "Timestamp = ora dell’ultimo campione, senza tag.",
     "pin": "Pin in dashboard",
-    "unpin": "Togli dalla dashboard"
+    "unpin": "Togli dalla dashboard",
+    "html_writable": "Comandabile dalla pagina (con conferma dell'operatore)",
+    "html_cmd_write_title": "Inviare il comando a {{name}}?",
+    "html_cmd_write_desc": "Nuovo valore: {{value}} {{unit}}",
+    "html_cmd_release_title": "Rilasciare il comando su {{name}}?",
+    "html_cmd_release_desc": "Il punto torna alla priorità inferiore o al suo valore di riposo.",
+    "html_cmd_confirm": "Conferma"
   },
   "synopticsPage": {
     "loading": "Caricamento sinottici…",

@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"log"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/bacnet"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 )
 
 // discoverRequest is what core-api asks on sys/bacnet/discover/{gateway}.
@@ -28,6 +30,7 @@ type foundObject struct {
 	obj         bacnet.ObjectID
 	name, descr string
 	units       *uint32
+	states      map[string]string // value -> state text
 }
 
 // discover scans the network: who is there, what each device holds. The
@@ -158,8 +161,15 @@ func pointRequests(list []bacnet.ObjectID) []bacnet.ReadRequest {
 			continue
 		}
 		props := []bacnet.PropertyRef{{Property: bacnet.PropObjectName}, {Property: bacnet.PropDescription}}
-		if bacnet.DataTypeFor(o.Type) == "REAL" {
+		switch bacnet.DataTypeFor(o.Type) {
+		case "REAL":
 			props = append(props, bacnet.PropertyRef{Property: bacnet.PropUnits})
+		case "BOOL":
+			props = append(props, bacnet.PropertyRef{Property: bacnet.PropInactiveText}, bacnet.PropertyRef{Property: bacnet.PropActiveText})
+		case "DINT":
+			if isMultiState(o.Type) {
+				props = append(props, bacnet.PropertyRef{Property: bacnet.PropStateText})
+			}
 		}
 		reqs = append(reqs, bacnet.ReadRequest{Object: o, Properties: props})
 		if len(reqs) == maxObjectsPerDevice {
@@ -194,9 +204,47 @@ func describePoints(reqs []bacnet.ReadRequest, res []bacnet.PropertyResult) []*f
 				v := uint32(u)
 				f.units = &v
 			}
+		case bacnet.PropInactiveText, bacnet.PropActiveText:
+			if s := text(r.Value); s != "" {
+				if f.states == nil {
+					f.states = map[string]string{}
+				}
+				key := "0"
+				if r.Property == bacnet.PropActiveText {
+					key = "1"
+				}
+				f.states[key] = s
+			}
+		case bacnet.PropStateText:
+			f.states = stateTexts(r.Value)
 		}
 	}
 	return objs
+}
+
+func isMultiState(t uint16) bool {
+	return t == bacnet.ObjectMultiStateInput || t == bacnet.ObjectMultiStateOutput || t == bacnet.ObjectMultiStateValue
+}
+
+// stateTexts turns a state-text array into labels: state 1 is the first.
+func stateTexts(v interface{}) map[string]string {
+	var list []interface{}
+	switch x := v.(type) {
+	case []interface{}:
+		list = x
+	case string:
+		list = []interface{}{x}
+	}
+	out := map[string]string{}
+	for i, e := range list {
+		if s := text(e); s != "" {
+			out[strconv.Itoa(i+1)] = s
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // ---------------------------------------------------------------------------
@@ -258,8 +306,8 @@ func (d *Driver) saveObjects(ctx context.Context, dev bacnet.Device, name, vendo
 		return err
 	}
 	stmt, err := tx.PrepareContext(ctx, `
-		INSERT INTO bacnet_objects (gateway_id, device_instance, object_type, object_instance, name, description, units, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, now())`)
+		INSERT INTO bacnet_objects (gateway_id, device_instance, object_type, object_instance, name, description, units, state_texts, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())`)
 	if err != nil {
 		return err
 	}
@@ -270,7 +318,7 @@ func (d *Driver) saveObjects(ctx context.Context, dev bacnet.Device, name, vendo
 			units = int64(*o.units)
 		}
 		if _, err := stmt.ExecContext(ctx, d.gatewayID, int64(dev.Instance), int(o.obj.Type), int64(o.obj.Instance),
-			o.name, o.descr, units); err != nil {
+			o.name, o.descr, units, models.ValueLabels(o.states)); err != nil {
 			return err
 		}
 	}

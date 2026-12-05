@@ -212,6 +212,8 @@ type BACnetObject struct {
 	DataType    string `json:"data_type"`
 	Code        string `json:"code"`
 	Imported    bool   `json:"imported"`
+	// StateTexts name the point's values, as the device has them.
+	StateTexts models.ValueLabels `json:"state_texts,omitempty"`
 }
 
 // Objects lists a device's points; ?q= filters by name, description or code.
@@ -246,7 +248,7 @@ func (h *BACnetHandler) Objects(c *gin.Context) {
 func (h *BACnetHandler) catalog(ctx context.Context, gw int, dev uint32) ([]BACnetObject, error) {
 	existing := h.existingPoints(ctx, gw)
 	rows, err := h.db.QueryContext(ctx, `
-		SELECT object_type, object_instance, name, description, units
+		SELECT object_type, object_instance, name, description, units, state_texts
 		FROM bacnet_objects WHERE gateway_id = $1 AND device_instance = $2
 		ORDER BY object_type, object_instance`, gw, int64(dev))
 	if err != nil {
@@ -257,7 +259,7 @@ func (h *BACnetHandler) catalog(ctx context.Context, gw int, dev uint32) ([]BACn
 	for rows.Next() {
 		var o BACnetObject
 		var units sql.NullInt64
-		if err := rows.Scan(&o.ObjectType, &o.Instance, &o.Name, &o.Description, &units); err != nil {
+		if err := rows.Scan(&o.ObjectType, &o.Instance, &o.Name, &o.Description, &units, &o.StateTexts); err != nil {
 			return nil, err
 		}
 		t := uint16(o.ObjectType)
@@ -448,9 +450,9 @@ func (h *BACnetHandler) createTags(ctx context.Context, gw int, wanted []wantedP
 		}
 		order++
 		if _, err = h.db.ExecContext(ctx, `
-			INSERT INTO tags (gateway_id, code, alias, data_type, historize, sort_order, eu_unit)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-			gw, w.obj.Code, truncateAlias(alias), w.obj.DataType, historize, order, w.obj.UnitSymbol); err != nil {
+			INSERT INTO tags (gateway_id, code, alias, data_type, historize, sort_order, eu_unit, value_labels)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+			gw, w.obj.Code, truncateAlias(alias), w.obj.DataType, historize, order, w.obj.UnitSymbol, w.obj.StateTexts); err != nil {
 			log.Printf("[BACNET] import %s: %v", w.obj.Code, err)
 			return created, skipped, fmt.Errorf("failed to create tag %s", w.obj.Code)
 		}

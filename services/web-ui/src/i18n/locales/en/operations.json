@@ -146,7 +146,13 @@
     "html_ts": "Automatic timestamp",
     "html_ts_hint": "Timestamp = newest sample time, no tag needed.",
     "pin": "Pin to dashboard",
-    "unpin": "Unpin from dashboard"
+    "unpin": "Unpin from dashboard",
+    "html_writable": "Commandable from the page (operator confirms)",
+    "html_cmd_write_title": "Send the command to {{name}}?",
+    "html_cmd_write_desc": "New value: {{value}} {{unit}}",
+    "html_cmd_release_title": "Release the command on {{name}}?",
+    "html_cmd_release_desc": "The point returns to the lower priority or its default.",
+    "html_cmd_confirm": "Confirm"
   },
   "synopticsPage": {
     "loading": "Loading synoptics…",

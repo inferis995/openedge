@@ -69,6 +69,8 @@ export interface Tag {
     eu_unit?: string;
     eu_decimals?: number;
     invert?: boolean;
+    // Names of the tag's values (state texts), e.g. {"1": "Off", "2": "Comfort"}.
+    value_labels?: Record<string, string>;
     created_at?: string;
 }
 
