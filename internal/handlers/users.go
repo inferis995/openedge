@@ -387,12 +387,11 @@ func (h *UsersHandler) Delete(c *gin.Context) {
 		return
 	}
 
-	userIDClaim, exists := c.Get("user_id")
-	if exists {
-		if currentUserID, ok := userIDClaim.(float64); ok && int(currentUserID) == id {
-			c.JSON(http.StatusForbidden, gin.H{"error": "Cannot delete your own account"})
-			return
-		}
+	// From the session's claims: c.Get("user_id") is never set, and the
+	// check let an administrator delete their own account.
+	if currentUserID, ok := middleware.GetUserID(c); ok && currentUserID == id {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Cannot delete your own account"})
+		return
 	}
 
 	scope, ok := resolveTargetOrg(c)

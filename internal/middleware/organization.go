@@ -157,6 +157,23 @@ func GetUserID(c *gin.Context) (int, bool) {
 	return int(userIDFloat), true
 }
 
+// GetUsername retrieves the username from the request's JWT claims.
+//
+// Handlers used to read c.Get("username") and c.Get("user_id"), which
+// nothing sets: RequireAuth stores the claims under UserKey only.
+func GetUsername(c *gin.Context) (string, bool) {
+	claims, exists := c.Get(UserKey)
+	if !exists {
+		return "", false
+	}
+	mapClaims, ok := claims.(jwt.MapClaims)
+	if !ok {
+		return "", false
+	}
+	u, ok := mapClaims["username"].(string)
+	return u, ok && u != ""
+}
+
 // IsGlobalAdmin returns true only for admins with no org_id assigned.
 // An admin with an org_id is org-scoped and does NOT qualify as global admin.
 func IsGlobalAdmin(c *gin.Context) bool {

@@ -205,22 +205,20 @@ func (h *AuthHandler) ResetPassword(c *gin.Context) {
 }
 
 func (h *AuthHandler) Logout(c *gin.Context) {
-	// Get user info from context (set by auth middleware)
-	userID, exists := c.Get("user_id")
-	if !exists {
+	// From the session's claims. This read c.Get("user_id"), which nothing
+	// sets: every logout answered 401 and none was recorded.
+	uid, ok := middleware.GetUserID(c)
+	if !ok {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Not authenticated"})
 		return
 	}
-
-	username, _ := c.Get("username")
+	username, _ := middleware.GetUsername(c)
 
 	// Get IP address and user agent for audit logging
 	ipAddress := c.ClientIP()
 	userAgent := c.GetHeader("User-Agent")
 
-	// Log logout
-	uid := userID.(int)
-	h.service.Logout(uid, username.(string), ipAddress, userAgent)
+	h.service.Logout(uid, username, ipAddress, userAgent)
 
 	c.JSON(http.StatusOK, gin.H{"message": "Logged out successfully"})
 }
