@@ -106,6 +106,7 @@ updates:
       - /services/driver-lorawan
       - /services/driver-bacnet
       - /services/driver-knx
+      - /services/driver-mbus
     schedule:
       interval: weekly
       day: monday

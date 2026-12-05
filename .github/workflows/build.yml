@@ -119,6 +119,8 @@ jobs:
             path: services/driver-bacnet
           - service: driver-knx
             path: services/driver-knx
+          - service: driver-mbus
+            path: services/driver-mbus
           - service: engine-historian
             path: services/engine-historian
 

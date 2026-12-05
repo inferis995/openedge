@@ -944,6 +944,7 @@ const TagsPage = () => {
                                 <SelectItem value="LORAWAN">LoRaWAN</SelectItem>
                                 <SelectItem value="BACNET_IP">BACnet/IP</SelectItem>
                                 <SelectItem value="KNX_IP">KNX/IP</SelectItem>
+                                <SelectItem value="MBUS">M-Bus</SelectItem>
                             </SelectContent>
                         </Select>
                     </div>
@@ -1104,6 +1105,7 @@ const TagsPage = () => {
                                                                 selectedGatewayDriverType === 'LORAWAN' ? tr('tagsPage.code_lorawan_placeholder') :
                                                                 selectedGatewayDriverType === 'BACNET_IP' ? '1001/AI:3' :
                                                                 selectedGatewayDriverType === 'KNX_IP' ? '1/1/1:9.001' :
+                                                                selectedGatewayDriverType === 'MBUS' ? '5/0' :
                                                                 tr('tagsPage.code_placeholder')
                                                             }
                                                         />
@@ -1118,6 +1120,9 @@ const TagsPage = () => {
                                                         )}
                                                         {selectedGatewayDriverType === 'KNX_IP' && (
                                                             <p className="text-[10px] text-emerald-600">{tr('knx.code_help')}</p>
+                                                        )}
+                                                        {selectedGatewayDriverType === 'MBUS' && (
+                                                            <p className="text-[10px] text-amber-600">{tr('mbus.code_help')}</p>
                                                         )}
                                                         {selectedGatewayDriverType === 'LORAWAN' && (
                                                             <p className="text-[10px] text-violet-600">{tr('tagsPage.lorawan_help_format')} <code>device_id/field</code> — {tr('tagsPage.eg')} <code>sensor-01/temperature</code>. {tr('tagsPage.lorawan_help_special')} rssi, snr, f_port. {tr('tagsPage.lorawan_help_wildcard')} <code>*/temperature</code></p>

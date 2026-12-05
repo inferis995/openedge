@@ -710,6 +710,22 @@ services:
     volumes:
       - driver-knx-spool:/var/lib/openedge/spool
 
+  driver-mbus:
+    profiles: ["drivers"]
+    build:
+      context: .
+      dockerfile: services/driver-mbus/Dockerfile
+    image: industrial-driver-mbus:latest
+    mem_limit: ${DRIVER_MEM_LIMIT:-256m}
+    cpus: ${DRIVER_CPUS:-0.5}
+    pids_limit: 128
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - openedge-net
+    volumes:
+      - driver-mbus-spool:/var/lib/openedge/spool
+
   driver-lorawan:
     profiles: ["drivers"]
     build:
@@ -779,6 +795,8 @@ volumes:
   driver-bacnet-spool:
     driver: local
   driver-knx-spool:
+    driver: local
+  driver-mbus-spool:
     driver: local
   redisdata:
     driver: local

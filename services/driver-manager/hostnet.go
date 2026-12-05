@@ -36,3 +36,20 @@ func hostNetworkEndpoints() (dbHost, dbPort, mqttHost, mqttPort string) {
 	return getEnv("HOST_NET_DB_HOST", "127.0.0.1"), getEnv("HOST_NET_DB_PORT", "5432"),
 		getEnv("HOST_NET_MQTT_HOST", "127.0.0.1"), getEnv("HOST_NET_MQTT_PORT", "18830")
 }
+
+// serialDevice is the serial port a gateway's driver needs in its container
+// (an M-Bus level converter on USB, /dev/ttyUSB0), or "".
+func serialDevice(g *models.Gateway) string {
+	if g.DriverType != "MBUS" {
+		return ""
+	}
+	if t, _ := g.ConnectionConfig["transport"].(string); !strings.EqualFold(strings.TrimSpace(t), "serial") {
+		return ""
+	}
+	dev, _ := g.ConnectionConfig["device"].(string)
+	dev = strings.TrimSpace(dev)
+	if !strings.HasPrefix(dev, "/dev/") || strings.Contains(dev, "..") {
+		return ""
+	}
+	return dev
+}

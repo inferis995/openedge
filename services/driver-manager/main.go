@@ -69,6 +69,7 @@ var driverResourceLimits = map[string]ResourceLimits{
 	"LORAWAN":    {CPU: 250000000, Memory: 64 * 1024 * 1024},   // 0.25 CPU, 64MB — event-driven, low overhead
 	"BACNET_IP":  {CPU: 500000000, Memory: 128 * 1024 * 1024},  // 0.5 CPU, 128MB — a building network can hold tens of thousands of points
 	"KNX_IP":     {CPU: 250000000, Memory: 64 * 1024 * 1024},   // 0.25 CPU, 64MB — event-driven, a bus carries tens of telegrams a second
+	"MBUS":       {CPU: 250000000, Memory: 64 * 1024 * 1024},   // 0.25 CPU, 64MB — meters at 2400 baud
 }
 
 // GatewayState tracks the current state of a gateway container
@@ -536,6 +537,7 @@ var driverServices = map[string]string{
 	"LORAWAN":    "driver-lorawan",
 	"BACNET_IP":  "driver-bacnet",
 	"KNX_IP":     "driver-knx",
+	"MBUS":       "driver-mbus",
 }
 
 // imageNameForDriver returns the Docker image for a driver type, or "" if unknown.
@@ -597,6 +599,8 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 		containerNamePrefix = "driver-bacnet"
 	case "KNX_IP":
 		containerNamePrefix = "driver-knx"
+	case "MBUS":
+		containerNamePrefix = "driver-mbus"
 	default:
 		return fmt.Errorf("unsupported driver type: %s", gateway.DriverType)
 	}
@@ -692,6 +696,12 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 	if hostNet {
 		hostConfig.NetworkMode = "host"
 		hostConfig.ExtraHosts = nil
+	}
+	if dev := serialDevice(&gateway); dev != "" {
+		// The port, and the group that may open it (dialout, 20 on Debian
+		// and Alpine alike): the driver runs as a user, not root.
+		hostConfig.Devices = []container.DeviceMapping{{PathOnHost: dev, PathInContainer: dev, CgroupPermissions: "rwm"}}
+		hostConfig.GroupAdd = []string{"20"}
 	}
 
 	// 6. Adopt an already-running container instead of force-recreating it.
@@ -885,7 +895,8 @@ func (m *Manager) syncGateways() error {
 
 		// A container made on the other network cannot be kept: the setting
 		// that chose it changed.
-		if exists && state.Running && usesHostNetwork(&state.Gateway) != usesHostNetwork(&gateway) {
+		if exists && state.Running && (usesHostNetwork(&state.Gateway) != usesHostNetwork(&gateway) ||
+			serialDevice(&state.Gateway) != serialDevice(&gateway)) {
 			log.Printf("[DRIVER-MANAGER] Gateway %d changed network mode, recreating its container", gateway.ID)
 			if err := m.stopGatewayContainer(gateway.ID); err != nil {
 				log.Printf("[DRIVER-MANAGER] ERROR: stopping gateway %d: %v", gateway.ID, err)

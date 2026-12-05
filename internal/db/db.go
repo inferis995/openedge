@@ -849,14 +849,14 @@ func runAutoMigrations(db *sql.DB) error {
 
 	// NOTE: the admin bootstrap deliberately does NOT run here. See BootstrapAdmin.
 
-	// Migration: the valid driver types (LORAWAN, BACNET_IP, then KNX_IP).
+	// Migration: the valid driver types (LORAWAN, BACNET_IP, KNX_IP, then MBUS).
 	// The CHECK constraint must be dropped and re-created because PostgreSQL
 	// does not support ALTER CONSTRAINT … for CHECK constraints.
 	_, _ = db.ExecContext(context.Background(),
 		`ALTER TABLE gateways DROP CONSTRAINT IF EXISTS gateways_driver_type_check`)
 	if _, err := db.ExecContext(context.Background(),
 		`ALTER TABLE gateways ADD CONSTRAINT gateways_driver_type_check
-		 CHECK (driver_type IN ('S7','MODBUS_TCP','MQTT','OPC_UA','LORAWAN','BACNET_IP','KNX_IP'))`); err != nil {
+		 CHECK (driver_type IN ('S7','MODBUS_TCP','MQTT','OPC_UA','LORAWAN','BACNET_IP','KNX_IP','MBUS'))`); err != nil {
 		log.Printf("Warning: failed to update gateways_driver_type_check: %v", err)
 	}
 
@@ -986,6 +986,31 @@ func runAutoMigrations(db *sql.DB) error {
 			recovered        INT NOT NULL DEFAULT 0,
 			error            TEXT,
 			PRIMARY KEY (gateway_id, device_instance, object_instance)
+		)`,
+		// The M-Bus meters driver-mbus found (address is the tag code's
+		// meter part: the primary address, or the secondary one), with the
+		// records of their last answer.
+		`CREATE TABLE IF NOT EXISTS mbus_meters (
+			gateway_id      INT NOT NULL REFERENCES gateways(id) ON DELETE CASCADE,
+			address         TEXT NOT NULL,
+			primary_address INT,
+			secondary       TEXT NOT NULL DEFAULT '',
+			manufacturer    TEXT NOT NULL DEFAULT '',
+			version         INT,
+			medium          INT,
+			medium_name     TEXT NOT NULL DEFAULT '',
+			records         JSONB,
+			read_at         TIMESTAMPTZ,
+			error           TEXT,
+			PRIMARY KEY (gateway_id, address)
+		)`,
+		`CREATE TABLE IF NOT EXISTS mbus_discovery (
+			gateway_id  INT PRIMARY KEY REFERENCES gateways(id) ON DELETE CASCADE,
+			status      TEXT NOT NULL,
+			started_at  TIMESTAMPTZ,
+			finished_at TIMESTAMPTZ,
+			meters      INT NOT NULL DEFAULT 0,
+			error       TEXT
 		)`,
 		`CREATE TABLE IF NOT EXISTS bacnet_discovery (
 			gateway_id  INT PRIMARY KEY REFERENCES gateways(id) ON DELETE CASCADE,

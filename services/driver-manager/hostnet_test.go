@@ -33,3 +33,21 @@ func TestBACnetDriversRunOnTheHostNetwork(t *testing.T) {
 		t.Errorf("endpoints %s:%s %s:%s", h, p, mh, mp)
 	}
 }
+
+func TestSerialDevice(t *testing.T) {
+	for _, c := range []struct {
+		driver string
+		cfg    models.ConnectionConfig
+		want   string
+	}{
+		{"MBUS", models.ConnectionConfig{"transport": "serial", "device": "/dev/ttyUSB0"}, "/dev/ttyUSB0"},
+		{"MBUS", models.ConnectionConfig{"host": "10.0.0.9"}, ""},
+		{"MBUS", models.ConnectionConfig{"transport": "serial", "device": "/dev/../etc/passwd"}, ""},
+		{"MODBUS_TCP", models.ConnectionConfig{"transport": "serial", "device": "/dev/ttyUSB0"}, ""},
+	} {
+		g := models.Gateway{DriverType: c.driver, ConnectionConfig: c.cfg}
+		if got := serialDevice(&g); got != c.want {
+			t.Errorf("%s %v: %q, want %q", c.driver, c.cfg, got, c.want)
+		}
+	}
+}

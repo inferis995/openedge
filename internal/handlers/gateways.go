@@ -208,15 +208,15 @@ func (h *GatewaysHandler) Create(c *gin.Context) {
 	}
 
 	// Validate driver_type
-	validDriverTypes := map[string]bool{"S7": true, "MODBUS_TCP": true, "MQTT": true, "OPC_UA": true, "LORAWAN": true, "BACNET_IP": true, "KNX_IP": true}
+	validDriverTypes := map[string]bool{"S7": true, "MODBUS_TCP": true, "MQTT": true, "OPC_UA": true, "LORAWAN": true, "BACNET_IP": true, "KNX_IP": true, "MBUS": true}
 	if !validDriverTypes[req.DriverType] {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "driver_type must be 'S7', 'MODBUS_TCP', 'MQTT', 'OPC_UA', 'LORAWAN', 'BACNET_IP' or 'KNX_IP'"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "driver_type must be 'S7', 'MODBUS_TCP', 'MQTT', 'OPC_UA', 'LORAWAN', 'BACNET_IP', 'KNX_IP' or 'MBUS'"})
 		return
 	}
 
 	// For non-MQTT/non-OPC_UA/non-LORAWAN drivers, connection_config with IP is required.
 	// A BACnet gateway is a network, found by broadcast: it needs no address.
-	noIPDrivers := map[string]bool{"MQTT": true, "OPC_UA": true, "LORAWAN": true, "BACNET_IP": true, "KNX_IP": true}
+	noIPDrivers := map[string]bool{"MQTT": true, "OPC_UA": true, "LORAWAN": true, "BACNET_IP": true, "KNX_IP": true, "MBUS": true}
 	if !noIPDrivers[req.DriverType] && len(req.ConnectionConfig) == 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "connection_config is required for this driver type"})
 		return
@@ -738,9 +738,9 @@ func (h *GatewaysHandler) Update(c *gin.Context) {
 	}
 
 	// Validate driver_type if provided
-	validDriverTypesUpdate := map[string]bool{"S7": true, "MODBUS_TCP": true, "MQTT": true, "OPC_UA": true, "LORAWAN": true, "BACNET_IP": true, "KNX_IP": true}
+	validDriverTypesUpdate := map[string]bool{"S7": true, "MODBUS_TCP": true, "MQTT": true, "OPC_UA": true, "LORAWAN": true, "BACNET_IP": true, "KNX_IP": true, "MBUS": true}
 	if req.DriverType != nil && !validDriverTypesUpdate[*req.DriverType] {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "driver_type must be 'S7', 'MODBUS_TCP', 'MQTT', 'OPC_UA', 'LORAWAN', 'BACNET_IP' or 'KNX_IP'"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "driver_type must be 'S7', 'MODBUS_TCP', 'MQTT', 'OPC_UA', 'LORAWAN', 'BACNET_IP', 'KNX_IP' or 'MBUS'"})
 		return
 	}
 

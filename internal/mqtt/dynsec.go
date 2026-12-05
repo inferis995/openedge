@@ -448,13 +448,14 @@ func orgRoleACLs(s TenantScope) []map[string]interface{} {
 			fmt.Sprintf("sys/bacnet/discover/%d", id),
 			fmt.Sprintf("sys/bacnet/ack/%d", id),
 			fmt.Sprintf("sys/bacnet/schedule/%d", id),
+			fmt.Sprintf("sys/mbus/discover/%d", id),
 			fmt.Sprintf("cmd/write/%d", id),
 		)
 		a.sendReceive(fmt.Sprintf("cmd/write/result/%d", id))
 	}
 	// Broadcasts with no tenant data in them (a reload or restore notice).
 	a.receive("sys/command/reload", "sys/command/settings-reload", "sys/command/restore-complete")
-	a.subscribe("sys/command/#", "sys/lorawan/#", "sys/bacnet/#")
+	a.subscribe("sys/command/#", "sys/lorawan/#", "sys/bacnet/#", "sys/mbus/#")
 
 	// --- cmd/ legacy write-command topics, keyed by org name --------------------
 	// cmd/{org}/{site}/{area}/{gateway}/{alias}         core-api -> driver: receive
