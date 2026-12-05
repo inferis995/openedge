@@ -108,6 +108,18 @@ func TestCommandAndAlarmSettings(t *testing.T) {
 			t.Errorf("%v accepted", bad)
 		}
 	}
+	if !c.TrendRecovery || c.TrendRecoveryMax != 72*time.Hour {
+		t.Errorf("trend recovery defaults %v %v", c.TrendRecovery, c.TrendRecoveryMax)
+	}
+	c, err = parseConfig(map[string]interface{}{"trend_recovery": false, "trend_recovery_h": float64(24)})
+	if err != nil || c.TrendRecovery || c.TrendRecoveryMax != 24*time.Hour {
+		t.Errorf("trend recovery %v %v %v", c.TrendRecovery, c.TrendRecoveryMax, err)
+	}
+	for _, h := range []float64{0, 169} {
+		if _, err := parseConfig(map[string]interface{}{"trend_recovery_h": h}); err == nil {
+			t.Errorf("trend_recovery_h %v accepted", h)
+		}
+	}
 	for p, want := range map[uint32]string{0: "critical", 63: "critical", 64: "warning", 127: "warning", 128: "info", 255: "info"} {
 		if got := severityFor(p); got != want {
 			t.Errorf("priority %d: %s, want %s", p, got, want)

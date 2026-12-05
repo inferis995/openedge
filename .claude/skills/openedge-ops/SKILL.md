@@ -383,6 +383,11 @@ Comandi spenti finché `writes_enabled: true` nel gateway (priorità `write_prio
 mai ingressi né antincendio). Allarmi nativi attivi per default: per le notifiche push l'integratore
 Desigo aggiunge `IP_host:47808` del gateway alla recipient list della Notification Class; altrimenti
 bastano GetEventInformation ogni `alarm_poll_s` secondi.
+Recupero storico attivo per default (`trend_recovery`, finestra massima `trend_recovery_h`, default 72,
+1–168): quando un controllore torna raggiungibile (o il driver riparte) il driver legge con ReadRange i
+suoi Trend Log che registrano i punti dei tag e mette in `tag_history` (source `bacnet_trendlog`) i
+valori del buco, con il loro orario. Il fuso orario del controllore deve coincidere con quello del
+container (`TZ`). Esito: `openedge gateways bacnet trendlogs <gw>`.
 
 **Login MQTT dei driver**: sul server centrale ogni driver entra nel broker con il login della sua
 organizzazione (`DRIVER_MQTT_CREDENTIALS=organization`, default nei compose), che può ricevere solo i

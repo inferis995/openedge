@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { bacnetApi, BacnetAlarm, BacnetDevice, BacnetObject } from '@/api/bacnet';
+import { bacnetApi, BacnetAlarm, BacnetDevice, BacnetObject, BacnetTrendLog } from '@/api/bacnet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -95,6 +95,7 @@ export function BacnetDiscoveryPanel({ gatewayId, gatewayName, open, onClose }: 
         )}
 
         <AlarmsList gatewayId={gatewayId} open={open} />
+        <TrendLogsList gatewayId={gatewayId} open={open} />
 
         <div className="divide-y rounded-md border">
           {devices.map((d) => (
@@ -145,6 +146,46 @@ function AlarmsList({ gatewayId, open }: { gatewayId: number; open: boolean }) {
               <span className="font-mono">{a.code}</span>
               <span className="flex-1 min-w-0 truncate">{a.message}</span>
               <span className="text-muted-foreground">{ackText(a)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// The controllers' trend logs, the tag each fills and the last recovery of
+// a hole in the history.
+function TrendLogsList({ gatewayId, open }: { gatewayId: number; open: boolean }) {
+  const { t } = useTranslation();
+  const { data: logs = [] } = useQuery({
+    queryKey: ['bacnet-trendlogs', gatewayId],
+    queryFn: () => bacnetApi.trendLogs(gatewayId),
+    enabled: open,
+    refetchInterval: open ? 30000 : false,
+  });
+  const when = (s: string | null) => (s ? new Date(s).toLocaleString() : '—');
+  const recovery = (l: BacnetTrendLog) => {
+    if (l.error) return <span className="text-destructive">{l.error}</span>;
+    if (!l.recovered_at) return null;
+    if (l.recovered === 0) return t('bacnet.panel.trend_none');
+    return t('bacnet.panel.trend_recovered', { count: l.recovered, from: when(l.recovered_from), to: when(l.recovered_to) });
+  };
+  return (
+    <div className="rounded-md border p-3 space-y-2">
+      <div className="text-sm font-medium">{t('bacnet.panel.trend_title')}</div>
+      <p className="text-xs text-muted-foreground">{t('bacnet.panel.trend_hint')}</p>
+      {logs.length === 0 ? (
+        <p className="text-xs text-muted-foreground">{t('bacnet.panel.no_trends')}</p>
+      ) : (
+        <ul className="space-y-1 text-xs">
+          {logs.map((l) => (
+            <li key={`${l.device}-${l.instance}`} className="flex flex-wrap items-center gap-2">
+              <span className="font-mono">{l.device}/TL:{l.instance}</span>
+              <span>{l.name}</span>
+              <span className="font-mono text-muted-foreground">{l.logged}</span>
+              <Badge variant="outline">{l.tag_alias ? t('bacnet.panel.trend_tag', { tag: l.tag_alias }) : t('bacnet.panel.trend_no_tag')}</Badge>
+              <span className="text-muted-foreground">{recovery(l)}</span>
             </li>
           ))}
         </ul>

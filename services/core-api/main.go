@@ -622,6 +622,7 @@ func main() {
 			gateways.GET("/:id/bacnet/devices/:device/objects", bacnetHandler.Objects)
 			gateways.POST("/:id/bacnet/import", middleware.RequireRole(models.RoleAdmin), bacnetHandler.Import)
 			gateways.GET("/:id/bacnet/alarms", bacnetHandler.Alarms)
+			gateways.GET("/:id/bacnet/trendlogs", bacnetHandler.TrendLogs)
 			gateways.GET("/:id/bacnet/devices/:device/schedules", bacnetHandler.Schedules)
 			gateways.POST("/:id/bacnet/devices/:device/schedules/refresh", bacnetHandler.RefreshSchedules)
 			// Changing a schedule is a command: the write permission.

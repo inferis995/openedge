@@ -54,6 +54,7 @@ type Driver struct {
 
 	net    *network   // the BACnet side: client, devices, points
 	alarms *alarmSync // the devices' own alarms
+	trends *trendSync // the devices' trend logs, read back after an outage
 	// writeMu runs one command at a time.
 	writeMu sync.Mutex
 
@@ -150,6 +151,7 @@ func run() error {
 	}
 	d.net = newNetwork(d)
 	d.alarms = newAlarmSync(d)
+	d.trends = newTrendSync(d)
 	if err = d.settingsManager.Load(); err != nil {
 		log.Printf("%s settings: %v", logPrefix, err)
 	}

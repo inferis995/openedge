@@ -325,7 +325,8 @@ BMS=$(json '["id"]')
 # request has to reach it through the organization's role.
 env "${COMMON[@]}" MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
 	GATEWAY_ID="$BMS" ORG_ID=2 SPOOL_DIR="$WORK/spool-bms" "$WORK/driver-bacnet" > "$WORK/driver-bacnet.log" 2>&1 &
-PIDS+=($!)
+BMS_PID=$!
+PIDS+=($BMS_PID)
 sleep 4
 check "scan requested" 202 "$(api POST "/gateways/$BMS/bacnet/discover" '{}')"
 for _ in $(seq 60); do
@@ -422,6 +423,34 @@ done
 check "written, and read back from the controller" "written 08:00 19.5 admin" "$(python3 -c "
 import json; s=[x for x in json.load(open('$WORK/last.json')) if x['kind']=='schedule'][0]
 print(s.get('write_status'), s['doc']['weekly'][5][0]['time'], s['doc']['weekly'][5][0]['value'], s.get('written_by'))")"
+
+echo "== BACnet: an outage filled from the controller's trend log"
+# The simulator logs the supply temperature every second in trend-log:1, as
+# a Desigo PX logs its points. The driver stops, the temperature changes
+# twice while nobody reads it, the driver comes back: the two values are in
+# the history with the time the controller logged them.
+AI1=$(tid "1001/AI:1")
+th() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT $1 FROM tag_history WHERE tag_id = $AI1 AND source = 'bacnet_trendlog'"; }
+check "the log's records read on the first connection" t "$(th 'count(*) > 0')"
+kill "$BMS_PID"; wait "$BMS_PID" 2> /dev/null
+OUT_FROM=$(date +%s)
+curl -s "http://127.0.0.1:18097/set?type=analog-input&instance=1&value=30.5" > /dev/null
+sleep 3
+curl -s "http://127.0.0.1:18097/set?type=analog-input&instance=1&value=31.5" > /dev/null
+sleep 3
+env "${COMMON[@]}" MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
+	GATEWAY_ID="$BMS" ORG_ID=2 SPOOL_DIR="$WORK/spool-bms" "$WORK/driver-bacnet" >> "$WORK/driver-bacnet.log" 2>&1 &
+BMS_PID=$!
+PIDS+=($BMS_PID)
+for _ in $(seq 30); do [ "$(th "count(DISTINCT value) FILTER (WHERE value IN (30.5, 31.5))")" == 2 ] && break; sleep 1; done
+check "both values of the outage recovered" 2 "$(th "count(DISTINCT value) FILTER (WHERE value IN (30.5, 31.5))")"
+check "stamped when the controller logged them, during the outage" t \
+	"$(th "min(time) FILTER (WHERE value = 30.5) >= to_timestamp($OUT_FROM) - interval '1 second'")"
+check "nothing stored twice" t "$(th 'count(*) = count(DISTINCT time)')"
+api GET "/gateways/$BMS/bacnet/trendlogs" > /dev/null
+check "the trend log, what it records and the tag it fills" "AHU01'TSu'TL AI:1/present-value $AI1" \
+	"$(python3 -c "import json; l=json.load(open('$WORK/last.json'))[0]; print(l['name'], l['logged'], l['tag_id'])")"
+check "the last recovery counted" t "$(python3 -c "import json; print('t' if json.load(open('$WORK/last.json'))[0]['recovered'] > 0 else 'f')")"
 
 echo "== Equipment: the controller read as an air handling unit, its synoptic drawn"
 api POST /equipment/match "{\"gateway_id\":$BMS,\"prefix\":\"1001/\"}" > /dev/null

@@ -554,6 +554,53 @@ func (h *BACnetHandler) Alarms(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
+// BACnetTrendLog is a device's trend log: what it records, the tag it
+// fills after an outage, and the last recovery.
+type BACnetTrendLog struct {
+	Device        int64      `json:"device"`
+	Instance      int64      `json:"instance"`
+	Name          string     `json:"name"`
+	Logged        string     `json:"logged"`
+	TagID         *int64     `json:"tag_id"`
+	TagAlias      *string    `json:"tag_alias"`
+	LogIntervalS  *float64   `json:"log_interval_s"`
+	ReadAt        *time.Time `json:"read_at"`
+	RecoveredAt   *time.Time `json:"recovered_at"`
+	RecoveredFrom *time.Time `json:"recovered_from"`
+	RecoveredTo   *time.Time `json:"recovered_to"`
+	Recovered     int        `json:"recovered"`
+	Error         *string    `json:"error,omitempty"`
+}
+
+// TrendLogs lists the gateway's trend logs as the driver last found them.
+// GET /api/gateways/:id/bacnet/trendlogs.
+func (h *BACnetHandler) TrendLogs(c *gin.Context) {
+	id, ok := h.bacnetGateway(c)
+	if !ok {
+		return
+	}
+	rows, err := h.db.QueryContext(c.Request.Context(), `
+		SELECT l.device_instance, l.object_instance, l.name, l.logged, l.tag_id, t.alias, l.log_interval_s,
+			l.read_at, l.recovered_at, l.recovered_from, l.recovered_to, l.recovered, l.error
+		FROM bacnet_trendlogs l LEFT JOIN tags t ON t.id = l.tag_id
+		WHERE l.gateway_id = $1 ORDER BY l.device_instance, l.object_instance`, id)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the trend logs"})
+		return
+	}
+	defer func() { _ = rows.Close() }()
+	out := []BACnetTrendLog{}
+	for rows.Next() {
+		var l BACnetTrendLog
+		if err := rows.Scan(&l.Device, &l.Instance, &l.Name, &l.Logged, &l.TagID, &l.TagAlias, &l.LogIntervalS,
+			&l.ReadAt, &l.RecoveredAt, &l.RecoveredFrom, &l.RecoveredTo, &l.Recovered, &l.Error); err != nil {
+			continue
+		}
+		out = append(out, l)
+	}
+	c.JSON(http.StatusOK, out)
+}
+
 // BACnetSchedule is a device's schedule or calendar as last read.
 type BACnetSchedule struct {
 	Kind        string              `json:"kind"`

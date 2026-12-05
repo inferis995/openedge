@@ -36,6 +36,11 @@ type GatewayConfig struct {
 	Alarms        bool
 	AlarmPoll     time.Duration
 	AlarmAutoTags bool
+	// Trend recovery: when a device answers again (or the driver starts),
+	// the records its trend logs kept of the tags' points fill the hole in
+	// the history, back to TrendRecoveryMax at most. On by default.
+	TrendRecovery    bool
+	TrendRecoveryMax time.Duration
 }
 
 func num(m map[string]interface{}, key string) (float64, bool) {
@@ -98,17 +103,19 @@ func list(m map[string]interface{}, key string) []string {
 // ParseGatewayConfig reads a BACNET_IP gateway's connection_config.
 func ParseGatewayConfig(m map[string]interface{}) (GatewayConfig, error) {
 	c := GatewayConfig{
-		DefaultDevice: NoDevice,
-		Static:        map[uint32]Address{},
-		Timeout:       3 * time.Second,
-		Retries:       2,
-		BBMDTTL:       10 * time.Minute,
-		COVLifetime:   5 * time.Minute,
-		DiscoverWait:  5 * time.Second,
-		WritePriority: 10,
-		Alarms:        true,
-		AlarmPoll:     30 * time.Second,
-		AlarmAutoTags: true,
+		DefaultDevice:    NoDevice,
+		Static:           map[uint32]Address{},
+		Timeout:          3 * time.Second,
+		Retries:          2,
+		BBMDTTL:          10 * time.Minute,
+		COVLifetime:      5 * time.Minute,
+		DiscoverWait:     5 * time.Second,
+		WritePriority:    10,
+		Alarms:           true,
+		AlarmPoll:        30 * time.Second,
+		TrendRecovery:    true,
+		TrendRecoveryMax: 72 * time.Hour,
+		AlarmAutoTags:    true,
 	}
 	for _, step := range []func(map[string]interface{}, *GatewayConfig) error{parseNetwork, parseDevices, parseTuning, parseCommandsAlarms} {
 		if err := step(m, &c); err != nil {
@@ -255,6 +262,13 @@ func parseCommandsAlarms(m map[string]interface{}, c *GatewayConfig) error {
 		default:
 			return fmt.Errorf("alarm_poll_s %v: 0 (notifications only) or 5-3600", v)
 		}
+	}
+	c.TrendRecovery = optFlag(m, "trend_recovery", true)
+	if v, ok := num(m, "trend_recovery_h"); ok {
+		if v < 1 || v > 168 {
+			return fmt.Errorf("trend_recovery_h %v: 1-168 hours", v)
+		}
+		c.TrendRecoveryMax = time.Duration(v * float64(time.Hour))
 	}
 	return nil
 }
