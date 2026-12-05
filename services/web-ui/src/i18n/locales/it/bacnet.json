@@ -1,0 +1,47 @@
+{
+    "bacnet": {
+        "config": {
+            "title": "Rete BACnet/IP dell'edificio",
+            "hint_network": "Un gateway è una rete BACnet/IP: i dispositivi si trovano in broadcast, per indirizzo in altre sottoreti, o tramite un BBMD.",
+            "hint_code": "Codice del tag: dispositivo/tipo:istanza, es.",
+            "hint_readonly": "Sola lettura: le scritture sui punti BACnet vengono rifiutate.",
+            "network_mode": "Rete",
+            "mode_host": "Rete dell'host (trova i dispositivi in broadcast)",
+            "mode_bridge": "Rete del container (solo indirizzi e BBMD)",
+            "local_port": "Porta UDP locale",
+            "broadcast": "Indirizzo di broadcast",
+            "broadcast_placeholder": "automatico, es. 10.20.255.255",
+            "bbmd": "BBMD (dispositivo esterno)",
+            "default_device": "Istanza dispositivo predefinita",
+            "optional": "facoltativo",
+            "timeout_ms": "Timeout (ms)",
+            "targets": "Indirizzi da interrogare direttamente",
+            "targets_hint": "Uno per riga: dispositivi o router in altre sottoreti, interrogati oltre al broadcast.",
+            "static": "Indirizzi fissi dei dispositivi",
+            "static_hint": "istanza=indirizzo, uno per riga; @rete:mac per un dispositivo dietro un router.",
+            "cov": "Cambio di valore (COV)",
+            "cov_hint": "I dispositivi segnalano i cambiamenti appena avvengono; i punti che non lo supportano vengono letti a ciclo."
+        },
+        "panel": {
+            "title": "Rete BACnet — {{name}}",
+            "never_scanned": "La rete non è ancora stata scansionata.",
+            "scanning": "Scansione della rete in corso…",
+            "scan_done": "Trovati {{devices}} dispositivi e {{objects}} punti.",
+            "scan_error": "Scansione fallita: {{error}}",
+            "scan": "Scansiona rete",
+            "no_devices": "Nessun dispositivo. Avvia una scansione; il gateway deve essere abilitato.",
+            "device": "Dispositivo {{instance}}",
+            "points": "{{count}} punti",
+            "as_tags": "{{count}} come tag",
+            "filter": "Filtra per nome, descrizione, codice",
+            "import_selected": "Importa selezionati ({{count}})",
+            "import_all": "Importa tutto il dispositivo",
+            "imported": "Creati {{created}} tag, {{skipped}} esistevano già.",
+            "col_point": "Punto",
+            "col_name": "Nome",
+            "col_description": "Descrizione",
+            "col_unit": "Unità",
+            "col_type": "Tipo"
+        }
+    }
+}

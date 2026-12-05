@@ -312,6 +312,7 @@
         "chip_stale": "Non aggiornati",
         "chip_alarm": "In allarme",
         "chip_configured": "Con allarmi",
-        "configure": "Configura tag"
+        "configure": "Configura tag",
+        "code_bacnet_help": "Formato: dispositivo/tipo:istanza[/proprietà], es. 1001/AI:3, 1001/BV:7, 1001/MSV:2/state-text[2]. Il pulsante Dispositivi del gateway trova i punti e li importa."
     }
 }

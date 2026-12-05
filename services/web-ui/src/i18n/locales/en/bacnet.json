@@ -1,0 +1,47 @@
+{
+    "bacnet": {
+        "config": {
+            "title": "BACnet/IP building network",
+            "hint_network": "One gateway is one BACnet/IP network: devices are found by broadcast, or by address in other subnets, or through a BBMD.",
+            "hint_code": "Tag code: device/type:instance, e.g.",
+            "hint_readonly": "Read only: writes to BACnet points are refused.",
+            "network_mode": "Network",
+            "mode_host": "Host network (finds devices by broadcast)",
+            "mode_bridge": "Container network (addresses and BBMD only)",
+            "local_port": "Local UDP port",
+            "broadcast": "Broadcast address",
+            "broadcast_placeholder": "automatic, e.g. 10.20.255.255",
+            "bbmd": "BBMD (foreign device)",
+            "default_device": "Default device instance",
+            "optional": "optional",
+            "timeout_ms": "Timeout (ms)",
+            "targets": "Addresses to ask directly",
+            "targets_hint": "One per line: devices or routers in other subnets, asked besides the broadcast.",
+            "static": "Fixed device addresses",
+            "static_hint": "instance=address, one per line; @network:mac for a device behind a router.",
+            "cov": "Change of value (COV)",
+            "cov_hint": "Devices report changes as they happen; points that refuse are polled."
+        },
+        "panel": {
+            "title": "BACnet network — {{name}}",
+            "never_scanned": "The network has not been scanned yet.",
+            "scanning": "Scanning the network…",
+            "scan_done": "{{devices}} devices, {{objects}} points found.",
+            "scan_error": "Scan failed: {{error}}",
+            "scan": "Scan network",
+            "no_devices": "No devices. Start a scan; the gateway must be enabled.",
+            "device": "Device {{instance}}",
+            "points": "{{count}} points",
+            "as_tags": "{{count}} as tags",
+            "filter": "Filter by name, description, code",
+            "import_selected": "Import selected ({{count}})",
+            "import_all": "Import whole device",
+            "imported": "{{created}} tags created, {{skipped}} already existed.",
+            "col_point": "Point",
+            "col_name": "Name",
+            "col_description": "Description",
+            "col_unit": "Unit",
+            "col_type": "Type"
+        }
+    }
+}
