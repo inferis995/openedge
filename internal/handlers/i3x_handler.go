@@ -794,7 +794,7 @@ func (h *I3XHandler) WritePropertyValue(c *gin.Context) {
 	// The i3X API reports values through the same scaled read path as the rest
 	// of the product, so a caller writing back what it read must get the same
 	// conversion the synoptic does.
-	if err := gatewayAcceptsWrites(c.Request.Context(), h.db, gwID); err != nil {
+	if err := gatewayAcceptsWrites(c.Request.Context(), h.db, gwID, code); err != nil {
 		status, errCode := http.StatusConflict, "NOT_WRITABLE"
 		if errors.Is(err, ErrScalingUnknown) {
 			status, errCode = http.StatusServiceUnavailable, "DB_ERROR"
@@ -1321,6 +1321,7 @@ func (h *I3XHandler) AcknowledgeAlarm(c *gin.Context) {
 		c.JSON(http.StatusConflict, gin.H{"code": "NOT_ACTIVE", "message": "Alarm is not in Active state"})
 		return
 	}
+	forwardBACnetAck(c.Request.Context(), h.db, h.mqttClient, evtID, username)
 	c.JSON(http.StatusOK, gin.H{"message": "Alarm acknowledged"})
 }
 
