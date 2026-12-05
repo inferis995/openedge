@@ -4,11 +4,13 @@ An independent implementation of the protocol: the driver is checked against
 it, not against code of ours. It behaves as an air handling unit controller
 on a building network: analog, binary and multi-state points with names,
 descriptions and units, change-of-value subscriptions, segmented answers,
-commandable points with a priority array, and an input with an intrinsic
+commandable points with a priority array, a trend log of the supply air
+temperature (read back with ReadRange), and an input with an intrinsic
 high/low limit alarm that notifies --recipient (the driver's address)
 through notification class 1, lists itself in GetEventInformation and can be
 acknowledged (AcknowledgeAlarm). BACpypes3 sends the notifications; the two
-alarm services, which it does not serve, are answered here with its types.
+alarm services and ReadRange, which it does not serve, are answered here
+with its types.
 
     python bacnetsim.py --address 127.0.0.1:47808 --instance 1001 \
         --control 18098 [--extra 400]
@@ -26,17 +28,21 @@ import asyncio
 import json
 from urllib.parse import parse_qs, urlparse
 
-from bacpypes3.apdu import GetEventInformationACK, SimpleAckPDU
+import datetime
+
+from bacpypes3.apdu import GetEventInformationACK, ReadRangeACK, SimpleAckPDU
 from bacpypes3.app import Application
 from bacpypes3.errors import ExecutionError
 from bacpypes3.local.analog import AnalogInputObject, AnalogInputObjectIR, AnalogValueObject, AnalogValueObjectCmd
 from bacpypes3.local.binary import BinaryInputObject, BinaryValueObjectCmd
-from bacpypes3.object import CalendarObject, NotificationClassObject
+from bacpypes3.object import CalendarObject, NotificationClassObject, TrendLogObject
+from bacpypes3.constructeddata import ListOf
 from bacpypes3.local.schedule import ScheduleObject
 from bacpypes3.basetypes import (
     CalendarEntry, DailySchedule, DateRange, SpecialEvent, SpecialEventPeriod, TimeValue,
     DateTime, DaysOfWeek, Destination, DeviceAddress, EventState, EventTransitionBits,
     GetEventInformationEventSummary, LimitEnable, NotifyType, Recipient, TimeStamp,
+    DeviceObjectPropertyReference, LogRecord, LogRecordLogDatum, ResultFlags,
 )
 from bacpypes3.primitivedata import Date, Real, Null, Time, Unsigned
 from bacpypes3.local.multistate import MultiStateValueObject
@@ -46,10 +52,69 @@ from bacpypes3.basetypes import EngineeringUnits, StatusFlags
 from bacpypes3.primitivedata import ObjectIdentifier
 
 
+def bacnet_datetime(t):
+    return DateTime(date=Date((t.year - 1900, t.month, t.day, t.isoweekday())),
+                    time=Time((t.hour, t.minute, t.second, t.microsecond // 10000)))
+
+
+def py_datetime(dt):
+    y, mo, d, _ = dt.date
+    h, mi, s, hu = dt.time
+    return datetime.datetime(y + 1900, mo, d, h, mi, s, hu * 10000)
+
+
 class SimApp(Application):
-    """The two alarm services BACpypes3 does not serve."""
+    """The two alarm services and ReadRange, which BACpypes3 does not serve."""
 
     acks = []
+    # The trend log's buffer: (sequence number, local time, value), oldest
+    # first, as the controller would keep it.
+    trend = []
+    trend_seq = 0
+    trend_size = 2000
+
+    def log_value(self, value, at=None):
+        SimApp.trend_seq += 1
+        SimApp.trend.append((SimApp.trend_seq, at or datetime.datetime.now(), value))
+        del SimApp.trend[:-SimApp.trend_size]
+        tl = self.get_object_id(ObjectIdentifier(("trend-log", 1)))
+        tl.recordCount = len(SimApp.trend)
+        tl.totalRecordCount = SimApp.trend_seq
+
+    async def do_ReadRangeRequest(self, apdu):
+        obj = self.get_object_id(apdu.objectIdentifier)
+        if obj is None:
+            raise ExecutionError(errorClass="object", errorCode="unknownObject")
+        if not isinstance(obj, TrendLogObject) or str(apdu.propertyIdentifier) != "log-buffer":
+            raise ExecutionError(errorClass="services", errorCode="propertyIsNotAList")
+        buf, rng = SimApp.trend, apdu.range
+        if rng is None:
+            picked, more = list(buf), False
+        else:
+            if rng.byTime is not None:
+                ref, count = py_datetime(rng.byTime.referenceTime), rng.byTime.count
+                match = [r for r in buf if (r[1] > ref if count > 0 else r[1] < ref)]
+            elif rng.bySequenceNumber is not None:
+                ref, count = rng.bySequenceNumber.referenceSequenceNumber, rng.bySequenceNumber.count
+                match = [r for r in buf if (r[0] >= ref if count > 0 else r[0] <= ref)]
+            else:
+                ref, count = rng.byPosition.referenceIndex, rng.byPosition.count
+                match = buf[ref - 1:] if count > 0 else buf[:ref]
+            picked = match[:count] if count > 0 else match[count:]
+            more = len(match) > len(picked)
+        records = [LogRecord(timestamp=bacnet_datetime(at), logDatum=LogRecordLogDatum(realValue=v),
+                             statusFlags=StatusFlags([0, 0, 0, 0])) for _, at, v in picked]
+        flags = ResultFlags([
+            1 if picked and picked[0] is buf[0] else 0,
+            1 if picked and picked[-1] is buf[-1] else 0,
+            1 if more else 0,
+        ])
+        ack = ReadRangeACK(objectIdentifier=apdu.objectIdentifier, propertyIdentifier=apdu.propertyIdentifier,
+                           resultFlags=flags, itemCount=len(records), itemData=ListOf(LogRecord)(records),
+                           context=apdu)
+        if picked:
+            ack.firstSequenceNumber = picked[0][0]
+        await self.response(ack)
 
     def event_objects(self):
         for obj in self.objectIdentifier.values():
@@ -239,8 +304,33 @@ def build(instance, name, address, extra, recipient=None):
         ackRequired=EventTransitionBits([1, 1, 0]),
         recipientList=recipients,
     ))
+    # The supply air temperature, logged every second (log-interval is in
+    # hundredths), as a Desigo PX logs its points every few minutes.
+    objects.append(TrendLogObject(
+        objectIdentifier=("trend-log", 1),
+        objectName="AHU01'TSu'TL",
+        enable=True,
+        stopWhenFull=False,
+        bufferSize=SimApp.trend_size,
+        logBuffer=[],
+        recordCount=0,
+        totalRecordCount=0,
+        eventState=EventState.normal,
+        loggingType="polled",
+        logInterval=100,
+        logDeviceObjectProperty=DeviceObjectPropertyReference(
+            objectIdentifier=ObjectIdentifier(("analog-input", 1)), propertyIdentifier="presentValue"),
+        statusFlags=flags,
+    ))
     app = SimApp.from_object_list([device, port] + objects)
     return app
+
+
+async def trend_logger(app):
+    ai = app.get_object_id(ObjectIdentifier(("analog-input", 1)))
+    while True:
+        app.log_value(float(ai.presentValue))
+        await asyncio.sleep(1)
 
 
 async def control(app, port):
@@ -303,6 +393,7 @@ async def main():
     args = p.parse_args()
     app = build(args.instance, args.name, args.address, args.extra, args.recipient)
     print(f"bacnetsim: device {args.instance} at {args.address}", flush=True)
+    asyncio.get_running_loop().create_task(trend_logger(app))
     if args.control:
         await control(app, args.control)
     else:

@@ -118,7 +118,25 @@ export interface BacnetSchedule {
   written_by?: string;
 }
 
+export interface BacnetTrendLog {
+  device: number;
+  instance: number;
+  name: string;
+  logged: string;
+  tag_id: number | null;
+  tag_alias: string | null;
+  log_interval_s: number | null;
+  read_at: string | null;
+  recovered_at: string | null;
+  recovered_from: string | null;
+  recovered_to: string | null;
+  recovered: number;
+  error?: string;
+}
+
 export const bacnetApi = {
+  trendLogs: (gatewayId: number) =>
+    apiClient.get<BacnetTrendLog[]>(`/gateways/${gatewayId}/bacnet/trendlogs`).then(r => r.data),
   schedules: (gatewayId: number, device: number) =>
     apiClient.get<BacnetSchedule[]>(`/gateways/${gatewayId}/bacnet/devices/${device}/schedules`).then(r => r.data),
 

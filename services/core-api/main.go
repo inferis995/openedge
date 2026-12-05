@@ -626,6 +626,7 @@ func main() {
 			knxHandler := handlers.NewKNXHandler(database)
 			gateways.POST("/:id/knx/import", middleware.RequireRole(models.RoleAdmin), knxHandler.Import)
 			gateways.GET("/:id/knx/seen", knxHandler.Seen)
+			gateways.GET("/:id/bacnet/trendlogs", bacnetHandler.TrendLogs)
 			gateways.GET("/:id/bacnet/devices/:device/schedules", bacnetHandler.Schedules)
 			gateways.POST("/:id/bacnet/devices/:device/schedules/refresh", bacnetHandler.RefreshSchedules)
 			// Changing a schedule is a command: the write permission.
