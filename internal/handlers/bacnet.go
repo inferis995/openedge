@@ -15,6 +15,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/bacnet"
+	"github.com/ralph/industrial-edge-middleware/internal/knx"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 )
@@ -26,6 +27,11 @@ func validateDriverConfig(driverType string, cfg models.ConnectionConfig) error 
 	if strings.EqualFold(driverType, "BACNET_IP") {
 		if _, err := bacnet.ParseGatewayConfig(map[string]interface{}(cfg)); err != nil {
 			return fmt.Errorf("BACnet connection_config: %w", err)
+		}
+	}
+	if strings.EqualFold(driverType, "KNX_IP") {
+		if _, err := knx.ParseGatewayConfig(map[string]interface{}(cfg)); err != nil {
+			return fmt.Errorf("KNX connection_config: %w", err)
 		}
 	}
 	return nil

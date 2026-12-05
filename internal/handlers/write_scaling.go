@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/ralph/industrial-edge-middleware/internal/bacnet"
+	"github.com/ralph/industrial-edge-middleware/internal/knx"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/scaling"
 )
@@ -121,6 +122,9 @@ func gatewayAcceptsWrites(ctx context.Context, db *sql.DB, gatewayID int, code s
 	if strings.EqualFold(driverType, "BACNET_IP") {
 		return bacnetPointCommandable(raw, code)
 	}
+	if strings.EqualFold(driverType, "KNX_IP") {
+		return knxPointCommandable(raw, code)
+	}
 	if !models.DriverWrites(driverType) {
 		if strings.EqualFold(driverType, "LORAWAN") {
 			return fmt.Errorf("%w (%s): send a downlink to the device instead", ErrDriverCannotWrite, driverType)
@@ -156,6 +160,27 @@ func bacnetPointCommandable(rawConfig []byte, code string) error {
 	if !bacnet.IsCommandable(ref.Object.Type) {
 		return fmt.Errorf("%w (BACNET_IP): %s points are not commanded (only outputs and values; never inputs or life safety)",
 			ErrDriverCannotWrite, bacnet.ObjectTypeName(ref.Object.Type))
+	}
+	return nil
+}
+
+// knxPointCommandable: a KNX gateway commands only when its
+// connection_config says writes_enabled, and only a tag whose code names a
+// group address and a datapoint type the driver encodes.
+func knxPointCommandable(rawConfig []byte, code string) error {
+	var m map[string]interface{}
+	if err := json.Unmarshal(rawConfig, &m); err != nil {
+		return fmt.Errorf("%w: connection_config: %v", ErrScalingUnknown, err)
+	}
+	cfg, err := knx.ParseGatewayConfig(m)
+	if err != nil {
+		return fmt.Errorf("%w (KNX_IP): %v", ErrDriverCannotWrite, err)
+	}
+	if !cfg.WritesEnabled {
+		return fmt.Errorf("%w (KNX_IP): commands are off for this gateway (writes_enabled)", ErrDriverCannotWrite)
+	}
+	if _, err := knx.ParsePointRef(code); err != nil {
+		return fmt.Errorf("%w (KNX_IP): %v", ErrDriverCannotWrite, err)
 	}
 	return nil
 }

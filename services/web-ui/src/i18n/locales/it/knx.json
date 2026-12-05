@@ -1,0 +1,52 @@
+{
+    "knx": {
+        "config": {
+            "title": "Bus KNX tramite interfaccia o router KNX/IP",
+            "hint_bus": "Tunnelling verso un'interfaccia KNX/IP (porta 3671) o routing sul gruppo multicast di un router KNX/IP.",
+            "hint_code": "Codice tag = indirizzo di gruppo:tipo di punto dati, con >indirizzo di comando se diverso dallo stato, es.",
+            "hint_ets": "Gli indirizzi si importano dall'export ETS (Indirizzi di gruppo → Esporta) o dal monitor del bus.",
+            "mode": "Modalità",
+            "mode_tunnel": "Tunnelling (interfaccia KNX/IP)",
+            "mode_routing": "Routing (router KNX/IP, multicast)",
+            "gateway_ip": "Indirizzo IP dell'interfaccia",
+            "gateway_port": "Porta",
+            "individual_address": "Indirizzo fisico del driver",
+            "local_ip": "IP locale",
+            "optional": "facoltativo",
+            "telegrams_per_s": "Telegrammi al secondo (max)",
+            "route_back": "Risposta all'indirizzo di provenienza (NAT)",
+            "route_back_hint": "Per un driver dietro NAT: l'interfaccia risponde a chi ha scritto invece che all'indirizzo dichiarato.",
+            "read_on_start": "Leggi tutti i valori alla connessione",
+            "read_on_start_hint": "Invia una GroupValueRead per ogni tag quando il driver si collega; poi i valori arrivano dal bus.",
+            "monitor": "Monitor del bus",
+            "monitor_hint": "Registra gli indirizzi di gruppo che passano sul bus, per trovare quelli non presenti nell'export ETS.",
+            "writes": "Comandi abilitati",
+            "writes_hint": "Permette la scrittura (GroupValueWrite) dei tag dalla piattaforma. Disattivato per default."
+        },
+        "panel": {
+            "title": "KNX — {{name}}",
+            "ets_title": "Import dal progetto ETS",
+            "ets_hint": "In ETS: Indirizzi di gruppo → Esporta indirizzi di gruppo (CSV o XML). Ogni indirizzo con un tipo di punto dati diventa un tag con nome e unità.",
+            "ets_pick": "Scegli il file esportato da ETS",
+            "ets_found": "{{total}} indirizzi con tipo di punto dati, {{fresh}} nuovi; {{unsupported}} senza un tipo supportato.",
+            "ets_import": "Crea {{count}} tag",
+            "already": "già tag: {{tag}}",
+            "no_dpt": "tipo {{dpt}} non supportato o assente: si importa dal monitor scegliendo il tipo",
+            "imported": "{{created}} tag creati, {{skipped}} già presenti.",
+            "monitor_title": "Monitor del bus",
+            "monitor_hint": "Gli indirizzi di gruppo visti sul bus, con l'ultimo valore grezzo e chi l'ha inviato. Per uno senza tag, scegli il tipo di punto dati e crealo.",
+            "monitor_empty": "Nessun telegramma ancora (il monitor scrive ogni 10 secondi).",
+            "col_address": "Indirizzo",
+            "col_name": "Nome",
+            "col_dpt": "Tipo",
+            "col_path": "Gruppo",
+            "col_last": "Ultimo",
+            "col_source": "Mittente",
+            "col_count": "Telegrammi",
+            "col_tag": "Tag",
+            "make_tag": "Crea tag",
+            "button": "Indirizzi di gruppo"
+        },
+        "code_help": "Indirizzo di gruppo:tipo di punto dati, es. 1/1/1:9.001 (temperatura); con un indirizzo di comando diverso dallo stato: 1/2/1:1.001>1/2/0."
+    }
+}

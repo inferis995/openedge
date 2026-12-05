@@ -694,6 +694,22 @@ services:
     volumes:
       - driver-bacnet-spool:/var/lib/openedge/spool
 
+  driver-knx:
+    profiles: ["drivers"]
+    build:
+      context: .
+      dockerfile: services/driver-knx/Dockerfile
+    image: industrial-driver-knx:latest
+    mem_limit: ${DRIVER_MEM_LIMIT:-256m}
+    cpus: ${DRIVER_CPUS:-0.5}
+    pids_limit: 128
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - openedge-net
+    volumes:
+      - driver-knx-spool:/var/lib/openedge/spool
+
   driver-lorawan:
     profiles: ["drivers"]
     build:
@@ -761,6 +777,8 @@ volumes:
   driver-redis-spool:
     driver: local
   driver-bacnet-spool:
+    driver: local
+  driver-knx-spool:
     driver: local
   redisdata:
     driver: local

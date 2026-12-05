@@ -40,6 +40,9 @@ import { Badge } from '@/components/ui/badge';
 import { CreateGatewayDto, Gateway } from '@/types';
 import { LoRaWANDevicesPanel } from '@/components/lorawan/LoRaWANDevicesPanel';
 import { BacnetDiscoveryPanel } from '@/components/bacnet/BacnetDiscoveryPanel';
+import { KnxPanel } from '@/components/knx/KnxPanel';
+import { KnxConfigSection } from '@/components/gateways/KnxConfigSection';
+import { cleanKnxConfig, defaultKnxConfig, knxConfigForForm, KnxConfig } from '@/lib/knxConfig';
 import { BacnetConfigSection } from '@/components/gateways/BacnetConfigSection';
 import { BacnetConfig, bacnetConfigForForm, cleanBacnetConfig, defaultBacnetConfig } from '@/lib/bacnetConfig';
 import { confirmAction } from '@/lib/confirm';
@@ -96,6 +99,7 @@ interface ExtendedCreateGatewayDto extends Omit<CreateGatewayDto, 'connection_co
     lora_application_id?: string;
     // BACnet/IP: the connection_config itself (BacnetConfigSection).
     bacnet_config?: BacnetConfig;
+    knx_config?: KnxConfig;
 }
 
 const GatewaysPage = () => {
@@ -128,6 +132,7 @@ const GatewaysPage = () => {
     const searchQuery = useDeferredValue(searchInput);
     const [lorawanPanel, setLorawanPanel] = useState<{ id: number; name: string } | null>(null);
     const [bacnetPanel, setBacnetPanel] = useState<{ id: number; name: string } | null>(null);
+    const [knxPanel, setKnxPanel] = useState<{ id: number; name: string } | null>(null);
 
     const filteredGateways = useMemo(() => {
         if (!searchQuery.trim()) return gateways;
@@ -260,6 +265,8 @@ const GatewaysPage = () => {
             }
         } else if (formData.driver_type === 'BACNET_IP') {
             connection_config = cleanBacnetConfig(formData.bacnet_config ?? defaultBacnetConfig());
+        } else if (formData.driver_type === 'KNX_IP') {
+            connection_config = cleanKnxConfig(formData.knx_config ?? defaultKnxConfig());
         } else if (formData.driver_type === 'LORAWAN') {
             connection_config = {
                 server_type: formData.lora_server_type || 'ttn_v3',
@@ -277,7 +284,7 @@ const GatewaysPage = () => {
     const handleCreate = async () => {
         if (!formData.name || !selectedAreaForCreate) return;
         // IP is required for S7 and MODBUS_TCP only
-        const noIPDrivers = ['MQTT', 'OPC_UA', 'LORAWAN', 'BACNET_IP'];
+        const noIPDrivers = ['MQTT', 'OPC_UA', 'LORAWAN', 'BACNET_IP', 'KNX_IP'];
         // A serial gateway has no address. Demanding one here is how the form
         // refuses to save a configuration that is perfectly valid.
         const isSerialModbus = formData.driver_type === 'MODBUS_TCP' && formData.modbus_transport === 'rtu';
@@ -427,6 +434,7 @@ const GatewaysPage = () => {
             }
         }
         const bacnet_config = gateway.driver_type === 'BACNET_IP' ? bacnetConfigForForm(gateway.connection_config) : defaultBacnetConfig();
+        const knx_config = gateway.driver_type === 'KNX_IP' ? knxConfigForForm(gateway.connection_config) : defaultKnxConfig();
 
         setFormData({
             name: gateway.name,
@@ -435,6 +443,7 @@ const GatewaysPage = () => {
             // per un gateway assegnato a una scatola, e salvare lo spostava.
             edge_agent_id: gateway.edge_agent_id ?? 0,
             bacnet_config,
+            knx_config,
             ip_address: ip_address,
             endpoint,
             rack,
@@ -581,6 +590,7 @@ const GatewaysPage = () => {
                                                 <SelectItem value="OPC_UA">OPC UA</SelectItem>
                                                 <SelectItem value="LORAWAN">LoRaWAN (TTN / ChirpStack)</SelectItem>
                                                 <SelectItem value="BACNET_IP">BACnet/IP</SelectItem>
+                                                <SelectItem value="KNX_IP">KNX/IP</SelectItem>
                                             </SelectContent>
                                         </Select>
                                     </div>
@@ -659,7 +669,7 @@ const GatewaysPage = () => {
                                 {/* A serial Modbus gateway has no address, so the field goes
                                     away rather than sitting there empty and required. */}
                                 {formData.driver_type !== 'MQTT' && formData.driver_type !== 'OPC_UA' && formData.driver_type !== 'LORAWAN'
-                                    && formData.driver_type !== 'BACNET_IP'
+                                    && formData.driver_type !== 'BACNET_IP' && formData.driver_type !== 'KNX_IP'
                                     && !(formData.driver_type === 'MODBUS_TCP' && formData.modbus_transport === 'rtu') && (
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                         <div className="grid gap-2">
@@ -928,6 +938,12 @@ const GatewaysPage = () => {
                                     <BacnetConfigSection
                                         value={formData.bacnet_config ?? defaultBacnetConfig()}
                                         onChange={(c) => setFormData(prev => ({ ...prev, bacnet_config: c }))} />
+                                )}
+
+                                {formData.driver_type === 'KNX_IP' && (
+                                    <KnxConfigSection
+                                        value={formData.knx_config ?? defaultKnxConfig()}
+                                        onChange={(c) => setFormData(prev => ({ ...prev, knx_config: c }))} />
                                 )}
 
                                 {formData.driver_type === 'LORAWAN' && (
@@ -1231,9 +1247,11 @@ const GatewaysPage = () => {
                                                             ? `${String(gw.connection_config?.server_type ?? 'ttn_v3')} · ${String(gw.connection_config?.server_host ?? '—')}`
                                                             : gw.driver_type === 'BACNET_IP'
                                                                 ? `UDP ${Number(gw.connection_config?.local_port ?? 47808)}${gw.connection_config?.bbmd_address ? ` · BBMD ${String(gw.connection_config.bbmd_address)}` : ''}${gw.connection_config?.cov_enabled ? ' · COV' : ''}`
-                                                                : '—'
+                                                                : gw.driver_type === 'KNX_IP'
+                                                                    ? (gw.connection_config?.mode === 'routing' ? 'routing 224.0.23.12' : `tunnel ${String(gw.connection_config?.gateway_ip ?? '—')}:${Number(gw.connection_config?.gateway_port ?? 3671)}`)
+                                                                    : '—'
                                         }
-                                        {gw.driver_type !== 'MQTT' && gw.driver_type !== 'LORAWAN' && (
+                                        {gw.driver_type !== 'MQTT' && gw.driver_type !== 'LORAWAN' && gw.driver_type !== 'KNX_IP' && (
                                             <><br />{t('gatewaysPage.cfg_scan')} {gw.scan_rate_ms >= 1000 ? `${gw.scan_rate_ms / 1000}s` : `${gw.scan_rate_ms}ms`}</>
                                         )}
                                     </TableCell>
@@ -1295,6 +1313,20 @@ const GatewaysPage = () => {
                                                         {t('gatewaysPage.devices')}
                                                     </Button>
                                                 )}
+                                                {gw.driver_type === 'KNX_IP' && (
+                                                    <Button
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="h-8 text-xs"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setKnxPanel({ id: gw.id, name: gw.name });
+                                                        }}
+                                                    >
+                                                        <Search size={12} />
+                                                        {t('knx.panel.button')}
+                                                    </Button>
+                                                )}
                                                 {gw.driver_type === 'LORAWAN' && (
                                                     <Button
                                                         variant="outline"
@@ -1335,6 +1367,9 @@ const GatewaysPage = () => {
                 </Table>
             </div>
 
+            {knxPanel && (
+                <KnxPanel gatewayId={knxPanel.id} gatewayName={knxPanel.name} open onClose={() => setKnxPanel(null)} />
+            )}
             {bacnetPanel && (
                 <BacnetDiscoveryPanel
                     gatewayId={bacnetPanel.id}

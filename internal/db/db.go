@@ -849,14 +849,14 @@ func runAutoMigrations(db *sql.DB) error {
 
 	// NOTE: the admin bootstrap deliberately does NOT run here. See BootstrapAdmin.
 
-	// Migration: the valid driver types (LORAWAN, then BACNET_IP).
+	// Migration: the valid driver types (LORAWAN, BACNET_IP, then KNX_IP).
 	// The CHECK constraint must be dropped and re-created because PostgreSQL
 	// does not support ALTER CONSTRAINT … for CHECK constraints.
 	_, _ = db.ExecContext(context.Background(),
 		`ALTER TABLE gateways DROP CONSTRAINT IF EXISTS gateways_driver_type_check`)
 	if _, err := db.ExecContext(context.Background(),
 		`ALTER TABLE gateways ADD CONSTRAINT gateways_driver_type_check
-		 CHECK (driver_type IN ('S7','MODBUS_TCP','MQTT','OPC_UA','LORAWAN','BACNET_IP'))`); err != nil {
+		 CHECK (driver_type IN ('S7','MODBUS_TCP','MQTT','OPC_UA','LORAWAN','BACNET_IP','KNX_IP'))`); err != nil {
 		log.Printf("Warning: failed to update gateways_driver_type_check: %v", err)
 	}
 
@@ -954,6 +954,19 @@ func runAutoMigrations(db *sql.DB) error {
 			written_at      TIMESTAMPTZ,
 			written_by      TEXT,
 			PRIMARY KEY (gateway_id, device_instance, object_type, object_instance)
+		)`,
+		// The KNX bus monitor: every group address driver-knx saw, with the
+		// last telegram's bytes, who sent it and how often.
+		`CREATE TABLE IF NOT EXISTS knx_group_seen (
+			gateway_id   INT NOT NULL REFERENCES gateways(id) ON DELETE CASCADE,
+			address      TEXT NOT NULL,
+			last_raw     TEXT,
+			small        BOOLEAN NOT NULL DEFAULT false,
+			last_service TEXT,
+			last_source  TEXT,
+			telegrams    BIGINT NOT NULL DEFAULT 0,
+			last_seen    TIMESTAMPTZ,
+			PRIMARY KEY (gateway_id, address)
 		)`,
 		`CREATE TABLE IF NOT EXISTS bacnet_discovery (
 			gateway_id  INT PRIMARY KEY REFERENCES gateways(id) ON DELETE CASCADE,
