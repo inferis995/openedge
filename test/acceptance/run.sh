@@ -494,6 +494,8 @@ env "${COMMON[@]}" MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS"
 PIDS+=($!)
 for _ in $(seq 20); do [ "$(current "$(ktid 1/1/1)")" == 21.5 ] && break; sleep 0.5; done
 check "the room temperature read on connecting (GroupValueRead)" 21.5 "$(current "$(ktid 1/1/1)")"
+# The reads on connecting go out one by one: the power may come a moment later.
+for _ in $(seq 20); do [ "$(current "$(ktid 1/4/1)")" == 1234.5 ] && break; sleep 0.5; done
 check "the power read in its 4-byte type" 1234.5 "$(current "$(ktid 1/4/1)")"
 curl -s "http://127.0.0.1:18096/set?ga=1/1/1&value=23.5" > /dev/null
 for _ in $(seq 20); do [ "$(current "$(ktid 1/1/1)")" == 23.5 ] && break; sleep 0.5; done
