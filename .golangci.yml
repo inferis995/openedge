@@ -49,6 +49,8 @@ linters:
         - automatica
         - automatico
         - cancellato
+        - comando
+        - correnti
         - configurato
         - configurata
         - inventario

@@ -5,9 +5,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Building2, ChevronDown, ChevronRight, Download, RefreshCw, Search } from 'lucide-react';
+import { Building2, ChevronDown, ChevronRight, Download, LayoutTemplate, RefreshCw, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { EquipmentSynopticDialog } from './EquipmentSynopticDialog';
 
 interface Props {
   gatewayId: number;
@@ -172,6 +173,7 @@ function DeviceRow({ gatewayId, device, open, onToggle, onImportAll, importing, 
   const qc = useQueryClient();
   const [filter, setFilter] = useState('');
   const [selected, setSelected] = useState<Record<string, boolean>>({});
+  const [equipmentOpen, setEquipmentOpen] = useState(false);
 
   const { data: objects = [], isLoading } = useQuery({
     queryKey: ['bacnet-objects', gatewayId, device.device_instance],
@@ -230,9 +232,17 @@ function DeviceRow({ gatewayId, device, open, onToggle, onImportAll, importing, 
                 <Button size="sm" variant="outline" disabled={importing || device.object_count === 0} onClick={onImportAll}>
                   <Download size={14} /> {t('bacnet.panel.import_all')}
                 </Button>
+                <Button size="sm" variant="outline" disabled={device.imported === 0} title={device.imported === 0 ? t('bacnet.panel.synoptic_needs_tags') : undefined}
+                  onClick={() => setEquipmentOpen(true)}>
+                  <LayoutTemplate size={14} /> {t('bacnet.panel.create_synoptic')}
+                </Button>
               </>
             )}
           </div>
+          {equipmentOpen && (
+            <EquipmentSynopticDialog gatewayId={gatewayId} prefix={`${device.device_instance}/`}
+              defaultName={device.name || `Device ${device.device_instance}`} open onClose={() => setEquipmentOpen(false)} />
+          )}
           {isLoading ? (
             <p className="text-xs text-muted-foreground">{t('common.loading', { defaultValue: '…' })}</p>
           ) : (

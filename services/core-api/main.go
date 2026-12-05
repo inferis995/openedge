@@ -917,6 +917,17 @@ func main() {
 			synoptics.DELETE("/:id", middleware.RequireRole(models.RoleAdmin), synopticsHandler.Delete)
 		}
 
+		// Equipment templates: which tags of a unit play which role, and its
+		// synoptic drawn from that (internal/equipment).
+		equipmentHandler := handlers.NewEquipmentHandler(database)
+		equipmentGrp := api.Group("/equipment")
+		equipmentGrp.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, "synoptics"))
+		{
+			equipmentGrp.GET("/templates", equipmentHandler.Templates)
+			equipmentGrp.POST("/match", equipmentHandler.Match)
+			equipmentGrp.POST("/synoptic", middleware.RequireRole(models.RoleAdmin), equipmentHandler.Synoptic)
+		}
+
 		// Shifts (turni): definizione + assegnazione operatori + detection
 		// turno corrente. Le rotte di lettura sono accessibili a chiunque
 		// sia autenticato (utili sia per admin che per operatore), le

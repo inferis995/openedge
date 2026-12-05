@@ -57,7 +57,18 @@
             "ack_device": "acknowledged in the device",
             "ack_pending": "acknowledgement to send",
             "ack_error": "the device refused the acknowledgement: {{error}}",
-            "ack_not_required": "no acknowledgement required"
+            "ack_not_required": "no acknowledgement required",
+            "create_synoptic": "Create synoptic",
+            "synoptic_needs_tags": "Import the device's points first"
         }
+    },
+    "equipment": {
+        "title": "Equipment synoptic",
+        "reading": "Reading the points…",
+        "template": "Equipment type",
+        "name": "Synoptic name",
+        "hint": "Each role is proposed from the point's name, unit and kind: check and correct before creating.",
+        "none": "— none —",
+        "create": "Create synoptic ({{count}} points)"
     }
 }
