@@ -115,8 +115,13 @@ export const gatewaysApi = {
             payload.longitude = data.longitude;
         }
 
-        // Build connection_config based on driver type
-        if (data.driver_type === 'OPC_UA') {
+        // A connection_config built by the caller (GatewaysPage, the setup
+        // wizard) is sent as it is. Rebuilding it here from a few fields
+        // dropped the rest: editing an OPC UA gateway lost its security mode,
+        // policy and pinned server certificate.
+        if (data.connection_config) {
+            payload.connection_config = data.connection_config;
+        } else if (data.driver_type === 'OPC_UA') {
             payload.connection_config = {
                 endpoint: data.endpoint || '',
                 auth_mode: data.auth_mode || 'Anonymous',
