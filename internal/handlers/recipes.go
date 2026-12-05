@@ -38,6 +38,43 @@ type writeAck struct {
 
 type pendingAck struct {
 	ch chan *writeAck
+	// gatewayID is the gateway the write went to. An ack counts only when it
+	// arrives on that gateway's cmd/write/result/{gateway}: every edge login
+	// may publish on its own gateways' result topics, and matching on the tag
+	// id alone let one organization's box report another's recipe as done.
+	gatewayID int
+}
+
+// resultTopicGateway is the gateway of a cmd/write/result/{gateway} topic, or
+// 0 when the topic has another shape.
+func resultTopicGateway(topic string) int {
+	const prefix = "cmd/write/result/"
+	if !strings.HasPrefix(topic, prefix) {
+		return 0
+	}
+	id, err := strconv.Atoi(strings.TrimPrefix(topic, prefix))
+	if err != nil || id <= 0 {
+		return 0
+	}
+	return id
+}
+
+// takeAck hands an ack to the load waiting for it, if it came from the
+// gateway that load wrote to.
+func (h *RecipesHandler) takeAck(topic string, ack *writeAck) {
+	gw := resultTopicGateway(topic)
+	h.ackMu.Lock()
+	w, ok := h.ackWaiters[ack.TagID]
+	if ok && w.gatewayID != gw {
+		ok = false
+	}
+	if ok {
+		delete(h.ackWaiters, ack.TagID)
+	}
+	h.ackMu.Unlock()
+	if ok {
+		w.ch <- ack
+	}
 }
 
 // RecipesHandler owns the /api/recipes CRUD + load endpoints.
@@ -61,15 +98,7 @@ func NewRecipesHandler(db *sql.DB, m *mqtt.Client) *RecipesHandler {
 			if json.Unmarshal(payload, &ack) != nil {
 				return
 			}
-			h.ackMu.Lock()
-			w, ok := h.ackWaiters[ack.TagID]
-			if ok {
-				delete(h.ackWaiters, ack.TagID)
-			}
-			h.ackMu.Unlock()
-			if ok {
-				w.ch <- &ack
-			}
+			h.takeAck(topic, &ack)
 		})
 	}
 	return h
@@ -407,7 +436,7 @@ func (h *RecipesHandler) Load(c *gin.Context) {
 	ackCh := make(chan *writeAck, len(values))
 	h.ackMu.Lock()
 	for _, v := range values {
-		h.ackWaiters[v.TagID] = &pendingAck{ch: ackCh}
+		h.ackWaiters[v.TagID] = &pendingAck{ch: ackCh, gatewayID: v.GatewayID}
 	}
 	h.ackMu.Unlock()
 
