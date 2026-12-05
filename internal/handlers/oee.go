@@ -379,8 +379,8 @@ func (h *OEEHandler) History(c *gin.Context) {
 			continue
 		}
 		sum, planned := 0.0, 0
-		for _, p := range profiles {
-			cfg := p.config()
+		for i := range profiles {
+			cfg := profiles[i].config()
 			cfg.WindowMin = 24 * 60
 			snap := h.computeSnapshotAt(c.Request.Context(), end, &cfg)
 			if snap.Unplanned {

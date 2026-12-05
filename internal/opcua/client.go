@@ -122,7 +122,7 @@ func (c *Client) Connect() error {
 	}
 	log.Printf("[OPC-UA] Using endpoint %s, %s, %s (level %d)", ep.EndpointURL, ep.SecurityMode,
 		strings.TrimPrefix(ep.SecurityPolicyURI, "http://opcfoundation.org/UA/SecurityPolicy#"), ep.SecurityLevel)
-	if err := CheckServerCertificate(&c.config, ep); err != nil {
+	if err = CheckServerCertificate(&c.config, ep); err != nil {
 		return err
 	}
 	opts, err := sessionOptions(&c.config, ep)

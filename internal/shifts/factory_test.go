@@ -11,11 +11,11 @@ func factory() []Shift {
 	}
 }
 
-// The seeded shifts nobody changed are recognised; any change makes them a
+// The seeded shifts nobody changed are recognized; any change makes them a
 // plant's own.
 func TestFactoryDefault(t *testing.T) {
 	if !FactoryDefault(factory()) {
-		t.Fatal("the seeded shifts were not recognised")
+		t.Fatal("the seeded shifts were not recognized")
 	}
 	weekend := factory()
 	weekend[0].Weekdays = []int{1, 2, 3, 4, 5, 6}
