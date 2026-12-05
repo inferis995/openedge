@@ -1,6 +1,6 @@
 ---
 name: openedge
-description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 61 tool, l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, sola lettura. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
+description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 63 tool, l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
 version: 7.0.0
 tags: [industrial, iot, provisioning, alarms, historian, timeseries, scada, i3x, cesmii, monitoring, multi-tenant, saas, oee, webhooks, security, nis2, infrastructure, health, ota, fleet, lorawan, bacnet, bms, shadows, sso, oidc, rbac, cli, mcp, influxdb, slack, teams, pagerduty]
 ---
@@ -708,7 +708,21 @@ Il payload viene inoltrato via MQTT al driver LoRaWAN che lo trasmette al LNS (T
 Un gateway `BACNET_IP` è una rete BACnet/IP: il driver trova i dispositivi con Who-Is
 (broadcast, indirizzi diretti in `discovery_targets`, o tramite BBMD con `bbmd_address`),
 legge con ReadPropertyMultiple e, con `cov_enabled`, riceve i cambi di valore (COV).
-**Sola lettura**: una scrittura su un tag BACnet risponde 409.
+
+**Allarmi nativi** (`alarms_enabled`, default sì): le notifiche di evento dei dispositivi e
+GetEventInformation (ogni `alarm_poll_s`, default 30) diventano allarmi OpenEdge
+(`BACNET_HIGH_LIMIT`, `BACNET_FAULT`…; severità dalla priorità BACnet: 0–63 critical,
+64–127 warning, il resto info). La conferma data in OpenEdge (`POST /api/alarms/{id}/ack`,
+i3X, `acknowledge_alarm`) viene inviata al dispositivo con AcknowledgeAlarm; una conferma data in
+Desigo arriva in OpenEdge. Il rientro in normale chiude l'allarme. Perché il dispositivo invii le
+notifiche, l'integratore aggiunge l'indirizzo del gateway OpenEdge nella recipient list della
+Notification Class; senza, gli allarmi arrivano comunque dalla lettura periodica.
+
+**Comandi** (spenti finché `writes_enabled: true`): `write_tag_value` scrive il present-value a
+`write_priority` (8–16, default 10, sotto l'operatore manuale 8 di Desigo); il risultato legge
+l'array di priorità e dice se una priorità più alta tiene il punto. `release_bacnet_command`
+(`POST /api/tags/{id}/release`) libera lo slot. Solo uscite e valori (AO AV BO BV MSO MSV…): mai
+ingressi né antincendio (409).
 
 Codice tag: `dispositivo/tipo:istanza[/proprietà]`, es. `1001/AI:3`, `1001/BV:7`,
 `1001/MSV:2/state-text[2]`. Tipi brevi: AI AO AV BI BO BV MSI MSO MSV (o i nomi standard).
@@ -717,6 +731,8 @@ Codice tag: `dispositivo/tipo:istanza[/proprietà]`, es. `1001/AI:3`, `1001/BV:7
 POST /api/gateways/{gw_id}/bacnet/discover        {"low":1000,"high":1999,"targets":["10.20.1.15"]}  (admin, 202)
 GET  /api/gateways/{gw_id}/bacnet/devices         stato scansione + dispositivi trovati
 GET  /api/gateways/{gw_id}/bacnet/devices/{dev}/objects?q=AHU   punti del dispositivo
+GET  /api/gateways/{gw_id}/bacnet/alarms[?all=1]  allarmi dei dispositivi e stato della conferma nel dispositivo
+POST /api/tags/{tag_id}/release                  rilascia il comando (permesso di scrittura)
 POST /api/gateways/{gw_id}/bacnet/import          {"devices":[1001]} | {"points":[{"device":1001,"type":"AI","instance":3}]}  (admin)
 ```
 
@@ -919,6 +935,8 @@ openedge gateways lorawan 2        # lista dispositivi LoRaWAN
 openedge gateways bacnet scan 7 --wait            # scansiona la rete BACnet
 openedge gateways bacnet devices 7 [1001] [--filter AHU]
 openedge gateways bacnet import 7 --device 1001 [--point 1002/AI:3]
+openedge gateways bacnet alarms 7 [--all]
+openedge tags release 42                          # rilascia un comando BACnet
 
 # Tag
 openedge tags list [--gateway 2]
@@ -1007,7 +1025,7 @@ client remoto. Gli stessi 39 tool su entrambi i trasporti.
 }
 ```
 
-Dopo la configurazione, Claude Code vede 61 tool nativi OpenEdge e 5 prompt guidati
+Dopo la configurazione, Claude Code vede 63 tool nativi OpenEdge e 5 prompt guidati
 (`daily-digest`, `offline-triage`, `forecast-review`, `forecast-setup`, `commission-gateway`).
 
 I primi 31 **leggono** un impianto (18 su stato, allarmi e storico, 4 su OEE e perdite, 9 su previsioni, macchine, produzione e configurazione). I restanti lo **costruiscono**: gerarchia,
@@ -1035,6 +1053,8 @@ l'interfaccia.
 | `scan_bacnet_network` | POST /api/gateways/{id}/bacnet/discover |
 | `list_bacnet_devices` | GET /api/gateways/{id}/bacnet/devices[/{dev}/objects] |
 | `import_bacnet_points` | POST /api/gateways/{id}/bacnet/import |
+| `list_bacnet_alarms` | GET /api/gateways/{id}/bacnet/alarms |
+| `release_bacnet_command` | POST /api/tags/{id}/release |
 | `get_aiops_summary` | GET /api/aiops/summary |
 | `detect_anomalies` | GET /api/aiops/anomalies |
 | `get_alarm_digest` | GET /api/aiops/alarms/digest |
@@ -1214,6 +1234,8 @@ quello che l'utente ha approvato.
 "Lista i dispositivi LoRaWAN del gateway 4 e importa la temperatura come tag"
 "Invia un downlink al dispositivo eui-abc fport=2 payload=0102 sul gateway 4"
 "Scansiona la rete BACnet del gateway 7 e importa tutti i punti della UTA 1001"
+"Quali allarmi BACnet sono aperti sul gateway 7? Conferma quello della UTA 1001"
+"Porta il setpoint 1001/AV:1 a 21 °C, poi rilascia il comando"
 "Leggi il tag shadow del tag 42 — è live o historic?"
 "Qual è lo stato della fleet? Ci sono edge offline?"
 "Fai restart dell'edge dell'org 1"
