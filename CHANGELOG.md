@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **An organization's administrator saw every organization's gateways** on
+  the infrastructure page (`GET /api/infrastructure`), connection settings
+  and their passwords included: the handler read the caller's organization
+  from a context key nothing sets, and with no scope the query returned all
+  of them. The Security Center's figures were empty for the same reason.
+
 ### Added
 
 - **BACnet alarms**: the devices' own alarms (event notifications sent to
@@ -69,6 +77,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Logging out answered 401 and was never audited, and an administrator could
+  delete their own account: both read the user from context keys nothing
+  sets. They read the session's claims now (`middleware.GetUsername`).
 - Alarm webhooks (`alarm.active`, `alarm.cleared`) were never delivered: the
   organization was looked up in a `gateways.org_id` column that does not
   exist.
