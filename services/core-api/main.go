@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -24,6 +25,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/auth"
+	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/connectors"
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/db"
@@ -51,6 +53,14 @@ import (
 // can reach it without threading it through every signature.
 var notifDispatcher *notifications.Dispatcher
 var influxWriter *connectors.InfluxDBConnector
+
+// haHandler answers which server of an active/standby pair is active.
+var haHandler *handlers.HAHandler
+
+// owners checks that a live value is for the tag of its topic; rejectedLive
+// counts those that were not.
+var owners *tagOwners
+var rejectedLive atomic.Int64
 
 // scalingCache maps tag_id → scaling.Config for tags that have EU scaling
 // enabled. Loaded at startup and refreshed every 30 s so config changes
@@ -226,8 +236,12 @@ func main() {
 		}
 
 		// Subscribe to data updates
+		// One tag's values on one worker, tags in parallel; each value is
+		// checked to be the topic's own tag (tagOwners).
+		owners = newTagOwners(database)
+		liveShards := newRealtimeShards(8, 10000)
 		if err := mqttClient.Subscribe("data/#", func(topic string, payload []byte) {
-			handleDataUpdate(topic, payload, redisClient)
+			liveShards.run(topic, func() { handleDataUpdate(topic, payload, redisClient) })
 		}); err != nil {
 			slog.Error("CRITICAL: failed to subscribe to data topic — all tag writes will be lost", "error", err)
 		} else {
@@ -763,11 +777,14 @@ func main() {
 			alarms.DELETE("/history/:id", middleware.RequireRole(models.RoleAdmin), alarmsHandler.DeleteAlarmHistory)
 		}
 
+		haHandler = handlers.NewHAHandler(cluster.FromEnv(database))
 		// System endpoints
 		system := api.Group("/system")
 		system.Use(middleware.RequireAuth)
 		{
 			system.POST("/reload", middleware.RequireGlobalAdmin(), systemHandler.Reload)
+			// Active/standby: the pair's state and replication.
+			system.GET("/ha", middleware.RequireGlobalAdmin(), haHandler.Status)
 			// GET /system/settings used to be open to any authenticated user AND
 			// returned decrypted broker/cloud passwords — a credential leak.
 			//
@@ -1337,6 +1354,9 @@ func main() {
 	// Health check endpoints (unauthenticated — probed by Docker / load balancers)
 	router.GET("/health", healthH.Live)
 	router.GET("/ready", healthH.Ready)
+	// Active/standby: 200 on the active server, 503 on the standby, for
+	// keepalived and load balancers (docs/HIGH_AVAILABILITY.md).
+	router.GET("/health/ha", haHandler.Role)
 
 	// Start server with graceful shutdown
 	port := getEnv("PORT", "8080")
@@ -1504,6 +1524,19 @@ func handleDataUpdate(topic string, payload []byte, redisClient *redis.Client) {
 
 	if update.TagID == 0 {
 		return
+	}
+	// The tag must be the topic's, and the organization is the tag's, not
+	// what the payload says.
+	if owners != nil {
+		org, ok := owners.check(update.TagID, topic)
+		if !ok {
+			rejectedLive.Add(1)
+			return
+		}
+		update.OrgID = org
+		if fixed, err := json.Marshal(update); err == nil {
+			payload = fixed
+		}
 	}
 
 	// Engineering-unit conversion now happens in the driver, once, so that the
@@ -1732,15 +1765,14 @@ func handleAlarmEvent(topic string, payload []byte, db *sql.DB) {
 // handleSparkplugUpdate processes Sparkplug B updates from MQTT
 // Topic format: spBv1.0/{group_id}/{message_type}/{edge_node_id}/{device_id}
 func handleSparkplugUpdate(topic string, payload []byte, redisClient *redis.Client, db *sql.DB) {
-	log.Printf("[SPARKPLUG] Received topic: %s", topic)
+	// No log per message: in dual publish mode every value comes this way
+	// too, and the drivers' protobuf payloads are the historian's to read.
 	if redisClient == nil {
-		log.Printf("[SPARKPLUG] Redis client is nil, returning")
 		return
 	}
 
 	// Check if this is a Sparkplug B topic
 	if !sparkplug.IsSparkplugTopic(topic) {
-		log.Printf("[SPARKPLUG] Not a Sparkplug topic: %s", topic)
 		return
 	}
 
@@ -1751,12 +1783,8 @@ func handleSparkplugUpdate(topic string, payload []byte, redisClient *redis.Clie
 		return
 	}
 
-	log.Printf("[SPARKPLUG] Parsed topic - Group: %s, Type: %s, Node: %s, Device: %s",
-		topicInfo.GroupID, topicInfo.MessageType, topicInfo.EdgeNodeID, topicInfo.DeviceID)
-
 	// Only process DDATA (data) messages
 	if topicInfo.MessageType != sparkplug.MessageTypeDDATA {
-		log.Printf("[SPARKPLUG] Not a DDATA message (type=%s), skipping", topicInfo.MessageType)
 		return
 	}
 
@@ -1774,11 +1802,8 @@ func handleSparkplugUpdate(topic string, payload []byte, redisClient *redis.Clie
 	}
 
 	if err := json.Unmarshal(payload, &sparkplugPayload); err != nil {
-		log.Printf("[SPARKPLUG] Failed to parse JSON payload: %v", err)
 		return
 	}
-
-	log.Printf("[SPARKPLUG] Parsed payload with %d metrics", len(sparkplugPayload.Metrics))
 
 	// Process each metric
 	for _, metric := range sparkplugPayload.Metrics {
@@ -1794,17 +1819,11 @@ func handleSparkplugUpdate(topic string, payload []byte, redisClient *redis.Clie
 			timestamp = time.Now().UnixMilli()
 		}
 
-		log.Printf("[SPARKPLUG] Processing metric: %s (value: %v, quality: %d)",
-			metric.Name, metric.Value, metric.Quality)
-
 		// Try to find tag by alias
 		tagID, orgID := findTagBySparkplugPath(topicInfo, metric.Name, redisClient, db)
 		if tagID == 0 {
-			log.Printf("[SPARKPLUG] Tag not found for alias: %s", metric.Name)
 			continue
 		}
-
-		log.Printf("[SPARKPLUG] Found tag ID: %d, org ID: %d", tagID, orgID)
 
 		// Build the legacy payload format
 		legacyPayload := map[string]interface{}{
@@ -1827,7 +1846,6 @@ func handleSparkplugUpdate(topic string, payload []byte, redisClient *redis.Clie
 		// Broadcast real-time update via Redis Pub/Sub
 		channel := fmt.Sprintf("realtime_updates:%d", orgID)
 		redisClient.Publish(channel, string(payloadBytes))
-		log.Printf("[SPARKPLUG] Published realtime update for tag %d to channel %s", tagID, channel)
 	}
 }
 

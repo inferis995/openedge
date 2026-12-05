@@ -1,0 +1,32 @@
+# /etc/keepalived/keepalived.conf on both servers (docs/HIGH_AVAILABILITY.md).
+# The virtual address is what users, edge boxes and DNS use. state BACKUP
+# and nopreempt on both: a repaired server does not take the address back.
+vrrp_script openedge_alive {
+    # The server can serve (core-api up), whatever its role: the standby
+    # must be eligible to take over.
+    script "/usr/bin/curl -sf -o /dev/null http://127.0.0.1:8081/health"
+    interval 2
+    fall 3
+    rise 2
+}
+
+vrrp_instance OPENEDGE {
+    state BACKUP
+    nopreempt
+    interface eth0               # the LAN interface
+    virtual_router_id 51
+    priority 100                 # 90 on the other server
+    advert_int 1
+    authentication {
+        auth_type PASS
+        auth_pass change-me
+    }
+    virtual_ipaddress {
+        10.0.0.10/24             # the address users and edge boxes use
+    }
+    track_script {
+        openedge_alive
+    }
+    notify_master "/opt/openedge/deploy/ha/ha-notify.sh master"
+    notify_backup "/opt/openedge/deploy/ha/ha-notify.sh backup"
+}

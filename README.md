@@ -86,6 +86,7 @@ Each customer organization is fully isolated: siloed data, siloed MQTT credentia
 ### Key Features
 
 **Data & Control**
+- **Active/standby servers** — streaming replication, drivers only on the active server, failover by promoting the standby's database (docs/HIGH_AVAILABILITY.md)
 - **Multi-Protocol Drivers** — Modbus TCP, Siemens S7, OPC UA, MQTT, Redis, LoRaWAN, BACnet/IP (network scan and point import, native alarms acknowledged back to the device, commands at a BACnet priority, schedules, history recovered from trend logs), KNX/IP (tunnelling or routing, group addresses imported from the ETS project, bus monitor, commands), M-Bus (heat, water and electricity meters through a level converter: primary and secondary address scan, records with units)
 - **Real-Time Processing** — Sub-second latency with Redis caching and WebSocket push
 - **Time-Series Database** — TimescaleDB with automatic retention policies

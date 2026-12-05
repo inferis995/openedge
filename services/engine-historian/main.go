@@ -20,11 +20,10 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/gatewayhealth"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
+	"github.com/ralph/industrial-edge-middleware/internal/naming"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
 	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
-
-	"github.com/ralph/industrial-edge-middleware/internal/naming"
 )
 
 const (
@@ -60,6 +59,13 @@ type HistorianService struct {
 	db       *sql.DB
 	wg       sync.WaitGroup
 	shutdown chan struct{}
+
+	// tags finds a message's tag in memory; history writes tag_history in
+	// batches.
+	tags    *tagDirectory
+	history *historyWriter
+	// shards handles values in parallel, one tag always on the same worker.
+	shards *shardPool
 
 	// deviceTagMap tracks which tag IDs have been seen from each Sparkplug
 	// device.  Key = "groupID/edgeNodeID/deviceID", Value = set of tag IDs.
@@ -280,7 +286,11 @@ func main() {
 		db:           database,
 		shutdown:     make(chan struct{}),
 		deviceTagMap: make(map[string]map[int]bool),
+		tags:         newTagDirectory(database),
+		history:      newHistoryWriter(database),
+		shards:       newShardPool(8, 10000),
 	}
+	service.history.start()
 
 	// Initialize Cloud Sync Broker
 	service.setupCloudClient()
@@ -288,7 +298,7 @@ func main() {
 	// Subscribe to data topics
 	log.Printf("Subscribing to MQTT topic: %s", mqttTopicData)
 	err = retryWithBackoff("Subscribe to data topic", func() error {
-		return mqttClient.Subscribe(mqttTopicData, service.handleDataMessage)
+		return mqttClient.Subscribe(mqttTopicData, service.dispatchDataMessage)
 	})
 	if err != nil {
 		log.Printf("Warning: Failed to subscribe to data topic after retries: %v", err)
@@ -342,6 +352,19 @@ func main() {
 	// Graceful shutdown
 	close(service.shutdown)
 	mqttClient.Disconnect(1000)
+	// What is queued goes in before the database is left, within a limit: a
+	// stop must not hang on a database or Redis that no longer answers.
+	drained := make(chan struct{})
+	go func() {
+		service.shards.close()
+		service.history.close()
+		close(drained)
+	}()
+	select {
+	case <-drained:
+	case <-time.After(30 * time.Second):
+		log.Println("[HISTORIAN] stopping with values still queued (the database or Redis is not answering)")
+	}
 	redisClient.Disconnect()
 	service.wg.Wait()
 
@@ -497,6 +520,21 @@ func (s *HistorianService) handleAlarmMessage(topic string, payload []byte) {
 	}
 }
 
+// dispatchDataMessage hands a data/ message to its tag's worker. The key is
+// the one a Sparkplug metric of the same tag gets, so in dual publish mode
+// both copies of a value meet on one worker and the second is seen as
+// unchanged.
+func (s *HistorianService) dispatchDataMessage(topic string, payload []byte) {
+	dt, err := parseDataTopic(topic)
+	if err != nil {
+		log.Printf("[HISTORIAN] %v", err)
+		return
+	}
+	key := naming.Slug(dt.org) + "-" + naming.Slug(dt.site) + "/" + naming.Slug(dt.area) + "-" + naming.Slug(dt.gateway) +
+		"/" + naming.Slug(dt.alias)
+	s.shards.run(key, func() { s.handleDataMessage(topic, payload) })
+}
+
 func (s *HistorianService) handleDataMessage(topic string, payload []byte) {
 	select {
 	case <-s.shutdown:
@@ -539,11 +577,11 @@ func (s *HistorianService) handleDataMessage(topic string, payload []byte) {
 		return
 	}
 
-	// Store current value in Redis for real-time queries (always store, even
-	// if not historized) — unless it is older than the current one.
-	if s.storeRealtimeValue(tagInfo.ID, mqttPayload) {
-		s.broadcastRealtimeUpdate(tagInfo.OrganizationID, tagInfo.ID, mqttPayload)
-	}
+	// The live value of a data/ message is core-api's: it stores it and
+	// sends it to the screens (having checked the tag is the topic's). Done
+	// here too, every value was written to Redis twice and reached every
+	// open screen twice. Sparkplug metrics, which core-api does not decode,
+	// still get theirs here (handleMetric).
 
 	// Cloud Sync for Legacy Mode
 	// We forward the exact JSON payload if the cloud client is connected,
@@ -585,10 +623,8 @@ func (s *HistorianService) handleDataMessage(topic string, payload []byte) {
 	// Persist FIRST: the deadband baseline may only advance for a sample that
 	// actually reached the database, otherwise a transient DB outage silently
 	// suppresses the values that follow it.
-	if err := s.saveToPostgreSQL(tagInfo.ID, floatValue, ts, mqttPayload.Q, "mqtt"); err != nil {
-		return
-	}
-	s.storePreviousValueAt(tagInfo.ID, mqttPayload.V, mqttPayload.Q, ts)
+	v, q := mqttPayload.V, mqttPayload.Q
+	s.saveToPostgreSQL(tagInfo.ID, floatValue, ts, q, "mqtt", func() { s.storePreviousValueAt(tagInfo.ID, v, q, ts) })
 }
 
 // handleSystemSettingsReload triggered when the web-ui publishes to sys/command/settings-reload
@@ -810,64 +846,14 @@ func (s *HistorianService) handleSparkplugMessage(topic string, payload []byte) 
 	deviceKey := fmt.Sprintf("%s/%s/%s", topicInfo.GroupID, topicInfo.EdgeNodeID, topicInfo.DeviceID)
 
 	// Process each metric - look up tags by alias directly
-	for _, metric := range sparkplugPayload.Metrics {
+	for i := range sparkplugPayload.Metrics {
+		metric := sparkplugPayload.Metrics[i]
 		if metric.Name == "" {
 			continue
 		}
-
-		// Convert quality from Sparkplug to legacy format
-		legacyQuality := sparkplug.ConvertSparkplugToLegacyQuality(metric.Quality)
-
-		// Look up tag by alias directly (same approach as core-api)
-		tagInfo, err := s.getTagInfoByAlias(metric.Name, topicInfo.GroupID, topicInfo.EdgeNodeID)
-		if err != nil {
-			// Tag not found - skip silently (reduces log noise)
-			continue
-		}
-
-		// Track this tag under its device for DEATH handling
-		s.trackDeviceTag(deviceKey, tagInfo.ID)
-
-		// Prefer the metric's own timestamp, then the payload's, then now.
-		timestamp := sampleTimestamp(time.Now, metric.Timestamp, sparkplugPayload.Timestamp)
-
-		// Store in Redis for real-time queries
-		mqttPayload := MQTTPayload{
-			V:  metric.Value,
-			Ts: timestamp,
-			Q:  legacyQuality,
-		}
-		if s.storeRealtimeValue(tagInfo.ID, mqttPayload) {
-			s.broadcastRealtimeUpdate(tagInfo.OrganizationID, tagInfo.ID, mqttPayload)
-		}
-
-		// Skip only if historization is disabled. Bad/uncertain quality is NOT
-		// skipped here: it must flow through to saveToPostgreSQL so a NULL
-		// 'offline' gap is recorded — same behaviour as the legacy data/# path.
-		// (Previously this also skipped on quality != 0, so in dual/sparkplug
-		// mode comms failures left no gap in the history chart.)
-		if !tagInfo.Historize {
-			continue
-		}
-
-		// Calculate deadband AFTER Cloud Sync so the Cloud receives highly granular data and can decide locally.
-		if !s.shouldStoreValueAt(tagInfo, metric.Value, legacyQuality, timestamp) {
-			continue
-		}
-
-		floatValue, ok := historianFloat(metric.Value)
-		if !ok {
-			log.Printf("[HISTORIAN] tag %d: non-numeric Sparkplug metric %v (%T) — not historised",
-				tagInfo.ID, metric.Value, metric.Value)
-			continue
-		}
-
-		// Persist FIRST, then advance the deadband baseline — only for a sample
-		// that actually reached the database (see the legacy path).
-		if err := s.saveToPostgreSQL(tagInfo.ID, floatValue, timestamp, legacyQuality, "sparkplug_b"); err != nil {
-			continue
-		}
-		s.storePreviousValueAt(tagInfo.ID, metric.Value, legacyQuality, timestamp)
+		key := topicInfo.GroupID + "/" + topicInfo.EdgeNodeID + "/" + naming.Slug(metric.Name)
+		group, node, payloadTs := topicInfo.GroupID, topicInfo.EdgeNodeID, sparkplugPayload.Timestamp
+		s.shards.run(key, func() { s.handleMetric(group, node, deviceKey, &metric, payloadTs) })
 	}
 
 	// Cloud Sync: Forward the entire RAW Sparkplug B payload ONCE per message (not per metric)
@@ -888,103 +874,88 @@ func (s *HistorianService) handleSparkplugMessage(topic string, payload []byte) 
 	}
 }
 
-// saveToPostgreSQL saves a data point directly to PostgreSQL tag_history table
-// If quality > 0 (BAD), we insert a NULL value to guarantee a chart gap.
-// It returns an error so the caller can avoid advancing the deadband baseline
-// for a sample that was never persisted: doing so suppressed the following
-// samples as "unchanged" and made the hole in tag_history outlast the outage.
-func (s *HistorianService) saveToPostgreSQL(tagID int, value float64, timestampMs int64, quality int, source string) error {
-	ts := time.UnixMilli(timestampMs)
+// handleMetric stores one Sparkplug metric (on its tag's worker).
+func (s *HistorianService) handleMetric(group, node, deviceKey string, metric *sparkplug.Metric, payloadTs int64) {
 
-	// If quality is BAD (>0), we store an explicit NULL to create a gap in the chart
-	if quality > 0 {
-		_, err := s.db.Exec(`
-			INSERT INTO tag_history (time, tag_id, value, source)
-			VALUES ($1, $2, NULL, 'offline')
-		`, ts, tagID)
+	// Convert quality from Sparkplug to legacy format
+	legacyQuality := sparkplug.ConvertSparkplugToLegacyQuality(metric.Quality)
 
-		if err != nil {
-			log.Printf("[HISTORIAN] ERROR inserting gap marker to PostgreSQL: %v", err)
-			return err
-		}
-		return nil
-	}
-
-	// Insert standard good value into PostgreSQL
-	_, err := s.db.Exec(`
-		INSERT INTO tag_history (time, tag_id, value, source)
-		VALUES ($1, $2, $3, $4)
-	`, ts, tagID, value, source)
-
+	// Look up tag by alias directly (same approach as core-api)
+	tagInfo, err := s.getTagInfoByAlias(metric.Name, group, node)
 	if err != nil {
-		log.Printf("[HISTORIAN] ERROR inserting to PostgreSQL: %v", err)
-		return err
+		// Tag not found - skip silently (reduces log noise)
+		return
 	}
-	return nil
+
+	// Track this tag under its device for DEATH handling
+	s.trackDeviceTag(deviceKey, tagInfo.ID)
+
+	// Prefer the metric's own timestamp, then the payload's, then now.
+	timestamp := sampleTimestamp(time.Now, metric.Timestamp, payloadTs)
+
+	// Store in Redis for real-time queries
+	mqttPayload := MQTTPayload{
+		V:  metric.Value,
+		Ts: timestamp,
+		Q:  legacyQuality,
+	}
+	if s.storeRealtimeValue(tagInfo.ID, mqttPayload) {
+		s.broadcastRealtimeUpdate(tagInfo.OrganizationID, tagInfo.ID, mqttPayload)
+	}
+
+	// Skip only if historization is disabled. Bad/uncertain quality is NOT
+	// skipped here: it must flow through to saveToPostgreSQL so a NULL
+	// 'offline' gap is recorded — same behavior as the legacy data/# path.
+	// (Previously this also skipped on quality != 0, so in dual/sparkplug
+	// mode comms failures left no gap in the history chart.)
+	if !tagInfo.Historize {
+		return
+	}
+
+	// Calculate deadband AFTER Cloud Sync so the Cloud receives highly granular data and can decide locally.
+	if !s.shouldStoreValueAt(tagInfo, metric.Value, legacyQuality, timestamp) {
+		return
+	}
+
+	floatValue, ok := historianFloat(metric.Value)
+	if !ok {
+		log.Printf("[HISTORIAN] tag %d: non-numeric Sparkplug metric %v (%T) — not historised",
+			tagInfo.ID, metric.Value, metric.Value)
+		return
+	}
+
+	// Persist FIRST, then advance the deadband baseline — only for a sample
+	// that actually reached the database (see the legacy path).
+	id, v, q, ts := tagInfo.ID, metric.Value, legacyQuality, timestamp
+	s.saveToPostgreSQL(id, floatValue, ts, q, "sparkplug_b", func() { s.storePreviousValueAt(id, v, q, ts) })
 }
 
-// getTagInfo retrieves tag information from PostgreSQL, with Redis caching
-func (s *HistorianService) getTagInfo(org, site, area, gateway, alias string) (*TagInfo, error) {
-	// Trim whitespace from all parameters to handle cases with extra spaces
-	org = strings.TrimSpace(org)
-	site = strings.TrimSpace(site)
-	area = strings.TrimSpace(area)
-	gateway = strings.TrimSpace(gateway)
-	alias = strings.TrimSpace(alias)
-
-	// First try to get from Redis cache
-	cacheKey := fmt.Sprintf("tag_info:%s:%s:%s:%s:%s", org, site, area, gateway, alias)
-	cached, err := s.redisClient.Get(cacheKey)
-	if err == nil && cached != "" {
-		// Parse cached tag info
-		var tagInfo TagInfo
-		if err := json.Unmarshal([]byte(cached), &tagInfo); err == nil {
-			return &tagInfo, nil
+// saveToPostgreSQL queues a data point for tag_history (written in
+// batches by historyWriter). If quality is BAD (>0) the row is an explicit
+// NULL, a gap in the chart. saved runs once the row is committed, never for
+// a row that failed: advancing the deadband baseline for a sample that was
+// never persisted suppressed the following samples as "unchanged" and made
+// the hole in tag_history outlast the outage.
+func (s *HistorianService) saveToPostgreSQL(tagID int, value float64, timestampMs int64, quality int, source string, saved func()) {
+	row := historyRow{at: time.UnixMilli(timestampMs), tagID: tagID, source: source}
+	if quality > 0 {
+		row.source = "offline"
+	} else {
+		row.value = sql.NullFloat64{Float64: value, Valid: true}
+	}
+	row.done = func(err error) {
+		if err == nil && saved != nil {
+			saved()
 		}
 	}
+	s.history.add(row)
+}
 
-	// Not in cache, query from PostgreSQL
-	// The query checks both the exact name and the slugified version (hyphens vs spaces)
-	// This handles both "cella 1" (DB) vs "cella-1" (topic) AND "opc-ua1" (DB) vs "opc-ua1" (topic)
-	query := `
-		SELECT t.id, s.org_id, t.historize, t.historize_deadband
-		FROM tags t
-		JOIN gateways g ON t.gateway_id = g.id
-		JOIN areas a ON g.area_id = a.id
-		JOIN sites s ON a.site_id = s.id
-		JOIN organizations o ON s.org_id = o.id
-		-- Both sides are reduced to the same canonical slug, built from the
-		-- single definition in internal/naming so this expression cannot
-		-- handle one character fewer than the drivers do — the failure mode
-		-- being a tag that is never historised and never logs anything.
-		WHERE ` + naming.SQL("o.name") + ` = ` + naming.SQL("$1") + `
-		  AND ` + naming.SQL("s.name") + ` = ` + naming.SQL("$2") + `
-		  AND ` + naming.SQL("a.name") + ` = ` + naming.SQL("$3") + `
-		  AND ` + naming.SQL("g.name") + ` = ` + naming.SQL("$4") + `
-		  AND ` + naming.SQL("t.alias") + ` = ` + naming.SQL("$5") + `
-	`
-
-	var tagInfo TagInfo
-	err = s.db.QueryRow(query, org, site, area, gateway, alias).Scan(
-		&tagInfo.ID,
-		&tagInfo.OrganizationID,
-		&tagInfo.Historize,
-		&tagInfo.HistorizeDeadband,
-	)
-	if err != nil {
-		log.Printf("[HISTORIAN] Tag lookup failed: org=%q site=%q area=%q gateway=%q alias=%q: %v",
-			org, site, area, gateway, alias, err)
-		return nil, fmt.Errorf("failed to query tag info: %w", err)
-	}
-
-	log.Printf("[HISTORIAN] Found tag: ID=%d, historize=%v, deadband=%.2f",
-		tagInfo.ID, tagInfo.Historize, tagInfo.HistorizeDeadband)
-
-	// Cache in Redis for 1 minute (60 seconds)
-	tagInfoJSON, _ := json.Marshal(tagInfo)
-	s.redisClient.Set(cacheKey, string(tagInfoJSON), 60*time.Second)
-
-	return &tagInfo, nil
+// getTagInfo finds the tag of a data/ topic (tagDirectory: in memory, a
+// gateway's tags loaded at once).
+func (s *HistorianService) getTagInfo(org, site, area, gateway, alias string) (*TagInfo, error) {
+	return s.tags.byPath(strings.TrimSpace(org), strings.TrimSpace(site), strings.TrimSpace(area),
+		strings.TrimSpace(gateway), strings.TrimSpace(alias))
 }
 
 // getGatewayInfo retrieves gateway hierarchy info from PostgreSQL, with Redis caching
@@ -1041,50 +1012,7 @@ func (s *HistorianService) getGatewayInfo(gatewayID int) (*GatewayInfo, error) {
 // so the lookup is pinned to the exact gateway. The SQL expressions mirror
 // sparkplug.slugify (trim, lowercase, ' ' and '_' -> '-') — keep them in sync.
 func (s *HistorianService) getTagInfoByAlias(alias, groupID, edgeNodeID string) (*TagInfo, error) {
-	alias = strings.TrimSpace(alias)
-
-	// The cache key must carry the node identity too, otherwise it reintroduces
-	// the very collision the scoped query exists to prevent.
-	cacheKey := fmt.Sprintf("tag_by_alias:%s:%s:%s", groupID, edgeNodeID, alias)
-	cached, err := s.redisClient.Get(cacheKey)
-	if err == nil && cached != "" {
-		var tagInfo TagInfo
-		if err := json.Unmarshal([]byte(cached), &tagInfo); err == nil {
-			return &tagInfo, nil
-		}
-	}
-
-	slug := naming.SQL("%s")
-	query := fmt.Sprintf(`
-		SELECT t.id, s.org_id, t.historize, t.historize_deadband
-		FROM tags t
-		JOIN gateways g ON t.gateway_id = g.id
-		JOIN areas a ON g.area_id = a.id
-		JOIN sites s ON a.site_id = s.id
-		JOIN organizations o ON s.org_id = o.id
-		WHERE LOWER(t.alias) = LOWER($1)
-		  AND `+slug+` || '-' || `+slug+` = $2
-		  AND `+slug+` || '-' || `+slug+` = $3
-		ORDER BY t.id
-		LIMIT 1
-	`, "o.name", "s.name", "a.name", "g.name")
-
-	var tagInfo TagInfo
-	err = s.db.QueryRow(query, alias, groupID, edgeNodeID).Scan(
-		&tagInfo.ID,
-		&tagInfo.OrganizationID,
-		&tagInfo.Historize,
-		&tagInfo.HistorizeDeadband,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("tag not found: %s (group=%s node=%s)", alias, groupID, edgeNodeID)
-	}
-
-	// Cache for 1 minute
-	tagInfoJSON, _ := json.Marshal(tagInfo)
-	s.redisClient.Set(cacheKey, string(tagInfoJSON), 60*time.Second)
-
-	return &tagInfo, nil
+	return s.tags.byNode(alias, groupID, edgeNodeID)
 }
 
 // shouldStoreValue checks if the value should be stored based on quality and deadband filtering.

@@ -1,0 +1,301 @@
+// loadgen loads an OpenEdge stack the way a large plant would: N tags on
+// one gateway, their values published on MQTT (data/{org}/{site}/{area}/
+// {gateway}/{alias}, as every driver publishes them) at a given rate, and
+// measures what the platform keeps up with: rows reaching tag_history per
+// second, how far behind the history falls, and how long it takes to catch
+// up once publishing stops.
+//
+//	loadgen -dsn postgres://… -mqtt 127.0.0.1:1883 -tags 100000 -rate 2000 -duration 60s
+//
+// It creates (or reuses) the organization "Load", site "Site", area "Area",
+// gateway "gw" and tags t000001…; -cleanup removes the history it wrote.
+package main
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"log"
+	"math"
+	"os"
+	"sort"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	paho "github.com/eclipse/paho.mqtt.golang"
+	_ "github.com/lib/pq"
+)
+
+type result struct {
+	Tags          int     `json:"tags"`
+	Rate          int     `json:"rate_per_s"`
+	DurationS     float64 `json:"duration_s"`
+	Published     int64   `json:"published"`
+	PublishedPerS float64 `json:"published_per_s"`
+	Stored        int64   `json:"stored"`
+	StoredPerS    float64 `json:"stored_per_s_during"`
+	MaxLag        int64   `json:"max_backlog_rows"`
+	DrainS        float64 `json:"drain_s"`
+	Lost          int64   `json:"lost"`
+	LatencyP50Ms  float64 `json:"latency_p50_ms"`
+	LatencyP95Ms  float64 `json:"latency_p95_ms"`
+	LatencyP99Ms  float64 `json:"latency_p99_ms"`
+}
+
+func main() {
+	dsn := flag.String("dsn", "", "Postgres DSN of the stack's database")
+	broker := flag.String("mqtt", "127.0.0.1:1883", "MQTT broker host:port")
+	user := flag.String("mqtt-user", "", "MQTT username")
+	pass := flag.String("mqtt-pass", "", "MQTT password")
+	tags := flag.Int("tags", 50000, "number of tags")
+	rate := flag.Int("rate", 1000, "values published per second, across all tags")
+	duration := flag.Duration("duration", time.Minute, "how long to publish")
+	conns := flag.Int("conns", 4, "MQTT connections publishing in parallel")
+	drainMax := flag.Duration("drain", 5*time.Minute, "how long to wait for the history to catch up")
+	setup := flag.Bool("setup-only", false, "create the tags and exit")
+	flag.Parse()
+	if *dsn == "" {
+		log.Fatal("-dsn is required")
+	}
+	db, err := sql.Open("postgres", *dsn)
+	if err != nil {
+		log.Fatal(err)
+	}
+	ctx := context.Background()
+	org, gw, err := ensureTags(ctx, db, *tags)
+	if err != nil {
+		_ = db.Close()
+		log.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	log.Printf("org %d, gateway %d, %d tags ready", org, gw, *tags)
+	if *setup {
+		return
+	}
+	res := run(ctx, db, gw, org, *broker, *user, *pass, *tags, *rate, *conns, *duration, *drainMax)
+	out, _ := json.MarshalIndent(res, "", "  ")
+	fmt.Println(string(out))
+}
+
+// ensureTags creates the organization, site, area, gateway and n tags (in
+// bulk), or reuses them.
+func ensureTags(ctx context.Context, db *sql.DB, n int) (org, gw int, err error) {
+	if err = db.QueryRowContext(ctx, `SELECT id FROM organizations WHERE name = 'Load'`).Scan(&org); err == sql.ErrNoRows {
+		err = db.QueryRowContext(ctx, `INSERT INTO organizations (name) VALUES ('Load') RETURNING id`).Scan(&org)
+	}
+	if err != nil {
+		return 0, 0, fmt.Errorf("organization: %w", err)
+	}
+	var site, area int
+	if err = db.QueryRowContext(ctx, `SELECT id FROM sites WHERE org_id = $1 AND name = 'Site'`, org).Scan(&site); err == sql.ErrNoRows {
+		err = db.QueryRowContext(ctx, `INSERT INTO sites (org_id, name) VALUES ($1, 'Site') RETURNING id`, org).Scan(&site)
+	}
+	if err != nil {
+		return 0, 0, fmt.Errorf("site: %w", err)
+	}
+	if err = db.QueryRowContext(ctx, `SELECT id FROM areas WHERE site_id = $1 AND name = 'Area'`, site).Scan(&area); err == sql.ErrNoRows {
+		err = db.QueryRowContext(ctx, `INSERT INTO areas (site_id, name) VALUES ($1, 'Area') RETURNING id`, site).Scan(&area)
+	}
+	if err != nil {
+		return 0, 0, fmt.Errorf("area: %w", err)
+	}
+	if err = db.QueryRowContext(ctx, `SELECT id FROM gateways WHERE area_id = $1 AND name = 'gw'`, area).Scan(&gw); err == sql.ErrNoRows {
+		// An MQTT gateway, disabled: no driver runs for it; loadgen is its
+		// driver.
+		err = db.QueryRowContext(ctx, `INSERT INTO gateways (area_id, name, driver_type, connection_config, scan_rate_ms, enabled)
+			VALUES ($1, 'gw', 'MQTT', '{}', 1000, false) RETURNING id`, area).Scan(&gw)
+	}
+	if err != nil {
+		return 0, 0, fmt.Errorf("gateway: %w", err)
+	}
+	// The latency probe's tag, made with the others: the historian loads a
+	// gateway's tags once, and one made during the run would be seen late.
+	if _, err = db.ExecContext(ctx, `INSERT INTO tags (gateway_id, code, alias, data_type, historize, sort_order)
+		SELECT $1, 'probe', 'probe', 'REAL', true, 0 WHERE NOT EXISTS (SELECT 1 FROM tags WHERE gateway_id = $1 AND alias = 'probe')`, gw); err != nil {
+		return 0, 0, fmt.Errorf("probe tag: %w", err)
+	}
+	var have int
+	_ = db.QueryRowContext(ctx, `SELECT count(*) FROM tags WHERE gateway_id = $1 AND alias <> 'probe'`, gw).Scan(&have)
+	if have < n {
+		if _, err = db.ExecContext(ctx, `
+			INSERT INTO tags (gateway_id, code, alias, data_type, historize, sort_order)
+			SELECT $1, 'c' || lpad(i::text, 6, '0'), 't' || lpad(i::text, 6, '0'), 'REAL', true, i
+			FROM generate_series($2::int + 1, $3::int) AS i`, gw, have, n); err != nil {
+			return 0, 0, fmt.Errorf("tags: %w", err)
+		}
+	}
+	return org, gw, nil
+}
+
+func run(ctx context.Context, db *sql.DB, gw, org int, broker, user, pass string, nTags, rate, conns int,
+	duration, drainMax time.Duration) result {
+	ids := make([]int, nTags)
+	rows, err := db.QueryContext(ctx, `SELECT id FROM tags WHERE gateway_id = $1 AND alias <> 'probe' ORDER BY sort_order LIMIT $2`, gw, nTags)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for i := 0; rows.Next() && i < nTags; i++ {
+		_ = rows.Scan(&ids[i])
+	}
+	_ = rows.Close()
+
+	clients := make([]paho.Client, conns)
+	for i := range clients {
+		o := paho.NewClientOptions().AddBroker("tcp://" + broker).SetClientID(fmt.Sprintf("loadgen-%d-%d", os.Getpid(), i)).
+			SetUsername(user).SetPassword(pass).SetCleanSession(true).SetMaxReconnectInterval(time.Second)
+		c := paho.NewClient(o)
+		if t := c.Connect(); t.Wait() && t.Error() != nil {
+			log.Fatalf("MQTT: %v", t.Error())
+		}
+		clients[i] = c
+	}
+	var published int64
+	// Samples carry millisecond time stamps: count from the millisecond
+	// before, or those of the first one are missed.
+	start := time.Now().Truncate(time.Millisecond).Add(-time.Millisecond)
+	stop := time.Now().Add(duration)
+	perConn := float64(rate) / float64(conns)
+	var wg sync.WaitGroup
+	for ci, c := range clients {
+		wg.Add(1)
+		go func(ci int, c paho.Client) {
+			defer wg.Done()
+			// Each connection walks its share of the tags; values change on
+			// every publish so no deadband drops them.
+			interval := time.Duration(float64(time.Second) / perConn)
+			next := time.Now()
+			k := ci
+			for time.Now().Before(stop) {
+				id := ids[k%nTags]
+				alias := fmt.Sprintf("t%06d", k%nTags+1)
+				k += conns
+				// Each pass over the tags moves every value by 2% (wrapping
+				// every 50 passes): above any default deadband, so every
+				// value published is one the history must keep.
+				v := 100 + 2*float64((k/nTags)%50)
+				payload := fmt.Sprintf(`{"tag_id":%d,"org_id":%d,"v":%v,"ts":%d,"q":0}`, id, org, v, time.Now().UnixMilli())
+				// QoS 1, as the drivers publish values.
+				c.Publish("data/load/site/area/gw/"+alias, 1, false, payload)
+				atomic.AddInt64(&published, 1)
+				next = next.Add(interval)
+				if d := time.Until(next); d > 0 {
+					time.Sleep(d)
+				}
+			}
+		}(ci, c)
+	}
+	var probeID int
+	if err := db.QueryRowContext(ctx, `SELECT id FROM tags WHERE gateway_id = $1 AND alias = 'probe'`, gw).Scan(&probeID); err != nil {
+		log.Fatalf("probe tag: %v", err)
+	}
+	probeStop, probeOut := make(chan struct{}), make(chan []float64, 1)
+	go func() { probeOut <- probe(ctx, db, clients[0], org, probeID, probeStop) }()
+	// Sample the history's growth while publishing.
+	var maxLag int64
+	var storedDuring int64
+	sampleDone := make(chan struct{})
+	go func() {
+		t := time.NewTicker(time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-sampleDone:
+				return
+			case <-t.C:
+				var n int64
+				_ = db.QueryRowContext(ctx, `SELECT count(*) FROM tag_history WHERE time > $1 AND tag_id = ANY(SELECT id FROM tags WHERE gateway_id = $2 AND alias <> 'probe')`,
+					start, gw).Scan(&n)
+				lag := atomic.LoadInt64(&published) - n
+				if lag > maxLag {
+					maxLag = lag
+				}
+				storedDuring = n
+				log.Printf("published %d, stored %d, backlog %d", atomic.LoadInt64(&published), n, lag)
+			}
+		}
+	}()
+	wg.Wait()
+	elapsed := time.Since(start)
+	close(sampleDone)
+	stored, drain := waitDrain(ctx, db, gw, start, published, drainMax)
+	for _, c := range clients {
+		c.Disconnect(250)
+	}
+	close(probeStop)
+	lat := <-probeOut
+	res := result{Tags: nTags, Rate: rate, DurationS: elapsed.Seconds(), Published: published,
+		PublishedPerS: float64(published) / elapsed.Seconds(), Stored: stored,
+		StoredPerS: float64(storedDuring) / elapsed.Seconds(), MaxLag: maxLag, DrainS: drain.Seconds(),
+		Lost: published - stored}
+	if len(lat) > 0 {
+		res.LatencyP50Ms, res.LatencyP95Ms, res.LatencyP99Ms = pct(lat, 50), pct(lat, 95), pct(lat, 99)
+	}
+	return res
+}
+
+// waitDrain waits until everything published is stored, or nothing more
+// arrives for ten seconds (the rest is lost); it returns what was stored and
+// how long catching up took.
+func waitDrain(ctx context.Context, db *sql.DB, gw int, start time.Time, published int64, drainMax time.Duration) (int64, time.Duration) {
+	drainStart := time.Now()
+	var stored, last int64
+	lastProgress := time.Now()
+	for time.Since(drainStart) < drainMax {
+		_ = db.QueryRowContext(ctx, `SELECT count(*) FROM tag_history WHERE time > $1 AND tag_id = ANY(SELECT id FROM tags WHERE gateway_id = $2 AND alias <> 'probe')`,
+			start, gw).Scan(&stored)
+		if stored >= published {
+			lastProgress = time.Now()
+			break
+		}
+		if stored > last {
+			last, lastProgress = stored, time.Now()
+		} else if time.Since(lastProgress) > 10*time.Second {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	return stored, lastProgress.Sub(drainStart)
+}
+
+// probe measures publish-to-history latency: every two seconds a unique
+// value to a tag of its own, then the history polled until it is there.
+func probe(ctx context.Context, db *sql.DB, c paho.Client, org, tagID int, stop <-chan struct{}) []float64 {
+	var out []float64
+	seq := 0
+	t := time.NewTicker(2 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-stop:
+			sort.Float64s(out)
+			return out
+		case <-t.C:
+		}
+		seq++
+		sent := time.Now()
+		// Unique across runs: a value an earlier run left would be found at once.
+		v := float64(sent.UnixMilli()%1e9) + float64(seq)/1000
+		c.Publish("data/load/site/area/gw/probe", 1, false,
+			fmt.Sprintf(`{"tag_id":%d,"org_id":%d,"v":%v,"ts":%d,"q":0}`, tagID, org, v, sent.UnixMilli()))
+		for time.Since(sent) < 60*time.Second {
+			var n int
+			_ = db.QueryRowContext(ctx, `SELECT count(*) FROM tag_history WHERE tag_id = $1 AND value = $2`, tagID, v).Scan(&n)
+			if n > 0 {
+				out = append(out, float64(time.Since(sent).Microseconds())/1000)
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+}
+
+func pct(s []float64, p float64) float64 {
+	i := int(math.Ceil(p/100*float64(len(s)))) - 1
+	if i < 0 {
+		i = 0
+	}
+	return s[i]
+}

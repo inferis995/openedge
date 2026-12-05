@@ -145,9 +145,19 @@ jobs:
           WORK: ${{ runner.temp }}/acceptance
         run: test/acceptance/run.sh
 
+      # Active/standby with two real Postgres clusters: replication, a
+      # failover, and the old primary coming back (docs/HIGH_AVAILABILITY.md).
+      # As root: the clusters run as the postgres user.
+      - name: Active/standby failover
+        run: |
+          go build -o "$RUNNER_TEMP/ha-core-api" ./services/core-api
+          sudo env "PATH=$PATH" WORK="$RUNNER_TEMP/ha" CORE_API_BIN="$RUNNER_TEMP/ha-core-api" test/ha/run.sh
+
       - name: Logs on failure
         if: failure()
-        run: tail -n 80 "${{ runner.temp }}"/acceptance/*.log || true
+        run: |
+          tail -n 80 "${{ runner.temp }}"/acceptance/*.log || true
+          sudo tail -n 40 "${{ runner.temp }}"/ha/*.log /var/lib/postgresql/openedge-ha-test/*.log || true
 
   # ── Go: known vulnerabilities ────────────────────────────────────────────────
   # Checks the dependency tree against the official Go vulnerability database.

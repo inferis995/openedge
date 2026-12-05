@@ -1,0 +1,161 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"os"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	_ "github.com/lib/pq"
+)
+
+// testSchema makes the tables the directory and the writer use, in a schema
+// of their own, on OPENEDGE_TEST_DSN.
+func testSchema(t *testing.T) *sql.DB {
+	t.Helper()
+	dsn := os.Getenv("OPENEDGE_TEST_DSN")
+	if dsn == "" {
+		t.Skip("OPENEDGE_TEST_DSN not set")
+	}
+	admin, err := sql.Open("postgres", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema := fmt.Sprintf("hist_test_%d", time.Now().UnixNano())
+	if _, cerr := admin.ExecContext(context.Background(), `CREATE SCHEMA `+schema); cerr != nil {
+		t.Fatal(cerr)
+	}
+	t.Cleanup(func() {
+		_, _ = admin.ExecContext(context.Background(), `DROP SCHEMA `+schema+` CASCADE`)
+		admin.Close()
+	})
+	sep := "?"
+	if containsQ(dsn) {
+		sep = "&"
+	}
+	db, err := sql.Open("postgres", dsn+sep+"search_path="+schema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	for _, q := range []string{
+		`CREATE TABLE organizations (id SERIAL PRIMARY KEY, name TEXT)`,
+		`CREATE TABLE sites (id SERIAL PRIMARY KEY, org_id INT, name TEXT)`,
+		`CREATE TABLE areas (id SERIAL PRIMARY KEY, site_id INT, name TEXT)`,
+		`CREATE TABLE gateways (id SERIAL PRIMARY KEY, area_id INT, name TEXT)`,
+		`CREATE TABLE tags (id SERIAL PRIMARY KEY, gateway_id INT, alias TEXT, historize BOOL DEFAULT true, historize_deadband FLOAT8 DEFAULT 0)`,
+		`CREATE TABLE tag_history (time TIMESTAMPTZ, tag_id INT, value FLOAT8, source TEXT)`,
+		`INSERT INTO organizations (name) VALUES ('Acme Spa')`,
+		`INSERT INTO sites (org_id, name) VALUES (1, 'Plant 1')`,
+		`INSERT INTO areas (site_id, name) VALUES (1, 'Line A')`,
+		`INSERT INTO gateways (area_id, name) VALUES (1, 'BMS 01')`,
+		`INSERT INTO tags (gateway_id, alias) VALUES (1, 'Supply Temp'), (1, 'pump_on')`,
+	} {
+		if _, err := db.ExecContext(context.Background(), q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	return db
+}
+
+func containsQ(s string) bool {
+	for _, c := range s {
+		if c == '?' {
+			return true
+		}
+	}
+	return false
+}
+
+// The topic carries slugs; the directory finds the tag from them, by path or
+// by Sparkplug node, and finds a tag created after its load.
+func TestTagDirectory(t *testing.T) {
+	db := testSchema(t)
+	d := newTagDirectory(db)
+	d.missRetry = 0
+	info, err := d.byPath("acme-spa", "plant-1", "line-a", "bms-01", "supply-temp")
+	if err != nil || info.ID != 1 || info.OrganizationID != 1 || !info.Historize {
+		t.Fatalf("by path %+v %v", info, err)
+	}
+	info, err = d.byNode("PUMP_ON", "acme-spa-plant-1", "line-a-bms-01")
+	if err != nil || info.ID != 2 {
+		t.Fatalf("by node %+v %v", info, err)
+	}
+	if _, perr := d.byPath("acme-spa", "plant-1", "line-a", "bms-01", "nope"); perr == nil {
+		t.Error("an unknown alias found")
+	}
+	if _, ierr := db.ExecContext(context.Background(), `INSERT INTO tags (gateway_id, alias) VALUES (1, 'New Tag')`); ierr != nil {
+		t.Fatal(ierr)
+	}
+	if info, err = d.byPath("acme-spa", "plant-1", "line-a", "bms-01", "new-tag"); err != nil || info.ID != 3 {
+		t.Errorf("a tag created after the load %+v %v", info, err)
+	}
+	if _, err := d.byPath("other", "plant-1", "line-a", "bms-01", "supply-temp"); err == nil {
+		t.Error("another organization's path found the tag")
+	}
+}
+
+// Rows go in by batch; each caller hears its row is committed.
+func TestHistoryWriter(t *testing.T) {
+	db := testSchema(t)
+	w := newHistoryWriter(db)
+	w.maxBatch, w.maxDelay = 100, 20*time.Millisecond
+	w.start()
+	var saved int64
+	now := time.Now()
+	for i := 0; i < 250; i++ {
+		r := historyRow{at: now.Add(time.Duration(i) * time.Millisecond), tagID: 1, source: "mqtt",
+			value: sql.NullFloat64{Float64: float64(i), Valid: true}, done: func(err error) {
+				if err == nil {
+					atomic.AddInt64(&saved, 1)
+				}
+			}}
+		if i == 7 {
+			r.value, r.source = sql.NullFloat64{}, "offline"
+		}
+		w.add(r)
+	}
+	w.close()
+	var n, nulls int
+	_ = db.QueryRowContext(context.Background(), `SELECT count(*), count(*) FILTER (WHERE value IS NULL AND source = 'offline') FROM tag_history`).Scan(&n, &nulls)
+	if n != 250 || nulls != 1 || atomic.LoadInt64(&saved) != 250 {
+		t.Errorf("rows %d, gaps %d, saved %d", n, nulls, saved)
+	}
+}
+
+// A batch with one row the database refuses (a tag deleted on the way)
+// keeps the others.
+func TestHistoryWriterBadRow(t *testing.T) {
+	db := testSchema(t)
+	if _, err := db.ExecContext(context.Background(), `ALTER TABLE tag_history ADD CONSTRAINT fk FOREIGN KEY (tag_id) REFERENCES tags(id)`); err != nil {
+		t.Fatal(err)
+	}
+	w := newHistoryWriter(db)
+	w.maxBatch, w.maxDelay = 1000, 20*time.Millisecond
+	w.start()
+	var saved, failed int64
+	now := time.Now()
+	for i := 0; i < 100; i++ {
+		tag := 1
+		if i == 42 {
+			tag = 999 // no such tag
+		}
+		w.add(historyRow{at: now.Add(time.Duration(i) * time.Millisecond), tagID: tag, source: "mqtt",
+			value: sql.NullFloat64{Float64: 1, Valid: true}, done: func(err error) {
+				if err == nil {
+					atomic.AddInt64(&saved, 1)
+				} else {
+					atomic.AddInt64(&failed, 1)
+				}
+			}})
+	}
+	w.close()
+	var n int
+	_ = db.QueryRowContext(context.Background(), `SELECT count(*) FROM tag_history`).Scan(&n)
+	if n != 99 || saved != 99 || failed != 1 {
+		t.Errorf("stored %d, saved %d, failed %d", n, saved, failed)
+	}
+}

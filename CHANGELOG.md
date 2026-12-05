@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **A live value was taken for whatever tag its payload named.** core-api
+  stored a `data/` message under the payload's `tag_id` and sent it to the
+  payload's `org_id` live channel; the broker only confines a login to its
+  organization's topics. A login of one organization could publish another
+  organization's tag id on its own topic and change what the other's
+  screens showed. The tag must now be the topic's own (cached lookup), and
+  the organization is the tag's.
+
 - **An organization's administrator saw every organization's gateways** on
   the infrastructure page (`GET /api/infrastructure`), connection settings
   and their passwords included: the handler read the caller's organization
@@ -16,6 +24,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of them. The Security Center's figures were empty for the same reason.
 
 ### Added
+
+- **Active/standby servers** (`OPENEDGE_HA_MODE`, docs/HIGH_AVAILABILITY.md):
+  two servers, the standby's Postgres a streaming replica of the active's.
+  A server is active when its database is the primary: promoting the
+  standby's (keepalived's notify script does it with the virtual address)
+  makes it active. driver-manager runs drivers only on the active server and
+  stops them on the standby (also those Docker restarts at boot); core-api
+  answers `GET /health/ha` 200/503 for load balancers and
+  `GET /api/system/ha` (role, replication, lag); with
+  `OPENEDGE_HA_PEER_DSN` a server that comes back after a failover with its
+  database still a primary steps down (timeline check), so the plant is
+  never driven by two. Shared-database mode elects with an advisory lock.
+  `docker-compose.ha.yml`, `deploy/ha/` (replication setup, standby
+  rebuild, keepalived example), `openedge system ha`. Checked by
+  `test/ha/run.sh` with two real Postgres clusters: replication, failover,
+  and the old primary coming back.
+
+- **Load test** (`test/load/run.sh`, `test/load/loadgen`): a whole stack run
+  natively and the values of 50,000-100,000 tags published as drivers do;
+  it reports what reached the history, the backlog, the catch-up time, the
+  publish-to-history latency and each process's CPU and memory.
 
 - **M-Bus driver** (`driver-mbus`, driver type `MBUS`): the meters of a
   building's wired M-Bus (heat, water, gas, electricity) through a level
@@ -150,6 +179,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   notified; what is still active at the newest reading is, and so is the end
   of an alarm notified earlier. Off by default: only the newest reading is
   evaluated.
+
+### Changed
+
+- **The historian keeps up with large plants.** A tag was found with one
+  query per tag every minute that compared slugged names with no index, so
+  each lookup read the whole tags table: with 50,000 tags it stored about
+  11 values a second. Now a gateway's tags load in one query into memory,
+  values are written in batches (one INSERT per 200 ms or 5,000 rows), and
+  they are handled on eight workers, one tag always on the same one. core-api
+  handles live values the same way and no longer logs every Sparkplug
+  message.
 
 ### Fixed
 
@@ -905,6 +945,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   check now carries the text of the branch it is in.
 
 ### Changed
+
+- **The historian keeps up with large plants.** A tag was found with one
+  query per tag every minute that compared slugged names with no index, so
+  each lookup read the whole tags table: with 50,000 tags it stored about
+  11 values a second. Now a gateway's tags load in one query into memory,
+  values are written in batches (one INSERT per 200 ms or 5,000 rows), and
+  they are handled on eight workers, one tag always on the same one. core-api
+  handles live values the same way and no longer logs every Sparkplug
+  message.
 
 - **The product stopped claiming NIS2 compliance in the interface.** The Terms
   of Service already stated the platform does not provide or substitute NIS2

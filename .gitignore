@@ -124,3 +124,9 @@ release-*/openedge-*.zip
 *.tsbuildinfo
 .hermes/
 openedge-linux
+
+# Binaries a `go build ./services/<name>` leaves at the root.
+/driver-*
+/core-api
+/engine-historian
+/loadgen
