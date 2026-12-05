@@ -23,7 +23,9 @@ export type SynopticWidgetType =
     | 'image'       // static image background
     | 'clock'       // real-time clock display
     | 'setpoint'    // numeric setpoint input with write
-    | 'html';       // custom HTML page (imported widget) with tag-bound props
+    | 'html'        // custom HTML page (imported widget) with tag-bound props
+    // Building services (HvacSymbols.tsx)
+    | 'damper' | 'filter' | 'coil' | 'recovery' | 'humidifier' | 'chiller' | 'boiler' | 'duct';
 
 export interface SynopticWidget {
     id: string;
