@@ -44,7 +44,7 @@ func TestFleetStatusCountsGatewaysAgainstPostgres(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/fleet/status", http.NoBody)
+	c.Request = httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/fleet/status", http.NoBody)
 	NewFleetHandler(db, nil, nil).GetFleetStatus(c)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", w.Code, w.Body.String())
