@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"log"
 	"sync"
 	"time"
@@ -85,9 +86,56 @@ func (w *historyWriter) run() {
 	}
 }
 
-// write inserts a batch, retrying once after a pause (a database restart,
-// a failover), and tells each row's caller how it went.
+// write inserts a batch and tells each row's caller how it went.
+//
+// A batch refused for a row (a tag deleted while its values were on their
+// way: a foreign key) is split until the rows that can go in have gone in:
+// one bad row must not cost the other 4,999. A database that does not
+// answer (a restart, a failover) is tried again for about fifteen seconds,
+// while the queue holds what arrives.
 func (w *historyWriter) write(batch []historyRow) {
+	err := w.insertRetrying(batch)
+	if err != nil && isRowError(err) && len(batch) > 1 {
+		half := len(batch) / 2
+		w.write(batch[:half])
+		w.write(batch[half:])
+		return
+	}
+	if err != nil {
+		log.Printf("[HISTORIAN] ERROR writing %d rows to PostgreSQL: %v", len(batch), err)
+	}
+	for i := range batch {
+		if batch[i].done != nil {
+			batch[i].done(err)
+		}
+	}
+}
+
+// isRowError: the database refused the data (integrity, a bad value), not
+// the connection.
+func isRowError(err error) bool {
+	var pqErr *pq.Error
+	if errors.As(err, &pqErr) {
+		class := string(pqErr.Code)[:2]
+		return class == "23" || class == "22"
+	}
+	return false
+}
+
+func (w *historyWriter) insertRetrying(batch []historyRow) error {
+	var err error
+	for attempt, pause := 0, time.Second; attempt < 5; attempt, pause = attempt+1, pause*2 {
+		if err = w.insert(batch); err == nil || isRowError(err) {
+			return err
+		}
+		if attempt < 4 {
+			time.Sleep(pause)
+		}
+	}
+	return err
+}
+
+func (w *historyWriter) insert(batch []historyRow) error {
 	times := make([]time.Time, len(batch))
 	tags := make([]int64, len(batch))
 	values := make([]sql.NullFloat64, len(batch))
@@ -95,23 +143,11 @@ func (w *historyWriter) write(batch []historyRow) {
 	for i := range batch {
 		times[i], tags[i], values[i], sources[i] = batch[i].at, int64(batch[i].tagID), batch[i].value, batch[i].source
 	}
-	var err error
-	for attempt := 0; attempt < 2; attempt++ {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		_, err = w.db.ExecContext(ctx, `
-			INSERT INTO tag_history (time, tag_id, value, source)
-			SELECT * FROM unnest($1::timestamptz[], $2::int[], $3::float8[], $4::text[])`,
-			pq.Array(times), pq.Array(tags), pq.Array(values), pq.Array(sources))
-		cancel()
-		if err == nil {
-			break
-		}
-		log.Printf("[HISTORIAN] ERROR writing %d rows to PostgreSQL: %v", len(batch), err)
-		time.Sleep(time.Second)
-	}
-	for i := range batch {
-		if batch[i].done != nil {
-			batch[i].done(err)
-		}
-	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	_, err := w.db.ExecContext(ctx, `
+		INSERT INTO tag_history (time, tag_id, value, source)
+		SELECT * FROM unnest($1::timestamptz[], $2::int[], $3::float8[], $4::text[])`,
+		pq.Array(times), pq.Array(tags), pq.Array(values), pq.Array(sources))
+	return err
 }

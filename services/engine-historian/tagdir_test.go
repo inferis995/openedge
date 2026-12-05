@@ -125,3 +125,37 @@ func TestHistoryWriter(t *testing.T) {
 		t.Errorf("rows %d, gaps %d, saved %d", n, nulls, saved)
 	}
 }
+
+// A batch with one row the database refuses (a tag deleted on the way)
+// keeps the others.
+func TestHistoryWriterBadRow(t *testing.T) {
+	db := testSchema(t)
+	if _, err := db.ExecContext(context.Background(), `ALTER TABLE tag_history ADD CONSTRAINT fk FOREIGN KEY (tag_id) REFERENCES tags(id)`); err != nil {
+		t.Fatal(err)
+	}
+	w := newHistoryWriter(db)
+	w.maxBatch, w.maxDelay = 1000, 20*time.Millisecond
+	w.start()
+	var saved, failed int64
+	now := time.Now()
+	for i := 0; i < 100; i++ {
+		tag := 1
+		if i == 42 {
+			tag = 999 // no such tag
+		}
+		w.add(historyRow{at: now.Add(time.Duration(i) * time.Millisecond), tagID: tag, source: "mqtt",
+			value: sql.NullFloat64{Float64: 1, Valid: true}, done: func(err error) {
+				if err == nil {
+					atomic.AddInt64(&saved, 1)
+				} else {
+					atomic.AddInt64(&failed, 1)
+				}
+			}})
+	}
+	w.close()
+	var n int
+	_ = db.QueryRowContext(context.Background(), `SELECT count(*) FROM tag_history`).Scan(&n)
+	if n != 99 || saved != 99 || failed != 1 {
+		t.Errorf("stored %d, saved %d, failed %d", n, saved, failed)
+	}
+}

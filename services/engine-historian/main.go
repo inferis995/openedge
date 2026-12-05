@@ -352,9 +352,19 @@ func main() {
 	// Graceful shutdown
 	close(service.shutdown)
 	mqttClient.Disconnect(1000)
-	// What is queued goes in before the database is left.
-	service.shards.close()
-	service.history.close()
+	// What is queued goes in before the database is left, within a limit: a
+	// stop must not hang on a database or Redis that no longer answers.
+	drained := make(chan struct{})
+	go func() {
+		service.shards.close()
+		service.history.close()
+		close(drained)
+	}()
+	select {
+	case <-drained:
+	case <-time.After(30 * time.Second):
+		log.Println("[HISTORIAN] stopping with values still queued (the database or Redis is not answering)")
+	}
 	redisClient.Disconnect()
 	service.wg.Wait()
 
