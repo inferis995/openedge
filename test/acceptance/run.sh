@@ -274,7 +274,7 @@ check "a driver's login cannot send a write command" 777 "$(state 's["modbus_din
 # Another organization's tag id, published on one's own topic: the payload
 # names the tag, the topic is the organization's. The value must not reach
 # the other organization's screens.
-RIVAL=$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "INSERT INTO organizations (name) VALUES ('Rival') RETURNING id")
+RIVAL=$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qtAc "INSERT INTO organizations (name) VALUES ('Rival') RETURNING id" | head -1)
 RTAG=$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "
 	WITH s AS (INSERT INTO sites (org_id, name) VALUES ($RIVAL, 'Plant') RETURNING id),
 	a AS (INSERT INTO areas (site_id, name) SELECT id, 'Line' FROM s RETURNING id),
