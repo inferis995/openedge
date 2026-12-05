@@ -3,11 +3,13 @@ package handlers
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
 	"strings"
 
+	"github.com/ralph/industrial-edge-middleware/internal/bacnet"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/scaling"
 )
@@ -107,25 +109,58 @@ func ToDeviceValue(ctx context.Context, db *sql.DB, tagID int, value interface{}
 var ErrDriverCannotWrite = errors.New("this gateway's driver does not write values")
 
 // gatewayAcceptsWrites refuses a write to a gateway whose driver would never
-// execute it, so the caller hears so instead of "Write command sent".
-func gatewayAcceptsWrites(ctx context.Context, db *sql.DB, gatewayID int) error {
+// execute it, so the caller hears so instead of "Write command sent". code is
+// the tag's: on a BACnet gateway it decides whether the point may be
+// commanded at all.
+func gatewayAcceptsWrites(ctx context.Context, db *sql.DB, gatewayID int, code string) error {
 	var driverType string
-	if err := db.QueryRowContext(ctx, `SELECT driver_type FROM gateways WHERE id = $1`, gatewayID).Scan(&driverType); err != nil {
+	var raw []byte
+	if err := db.QueryRowContext(ctx, `SELECT driver_type, connection_config FROM gateways WHERE id = $1`, gatewayID).Scan(&driverType, &raw); err != nil {
 		return fmt.Errorf("%w: %v", ErrScalingUnknown, err)
+	}
+	if strings.EqualFold(driverType, "BACNET_IP") {
+		return bacnetPointCommandable(raw, code)
 	}
 	if !models.DriverWrites(driverType) {
 		if strings.EqualFold(driverType, "LORAWAN") {
 			return fmt.Errorf("%w (%s): send a downlink to the device instead", ErrDriverCannotWrite, driverType)
-		}
-		if strings.EqualFold(driverType, "BACNET_IP") {
-			return fmt.Errorf("%w (%s): BACnet gateways are read only", ErrDriverCannotWrite, driverType)
 		}
 		return fmt.Errorf("%w (%s)", ErrDriverCannotWrite, driverType)
 	}
 	return nil
 }
 
+// bacnetPointCommandable: a BACnet gateway commands only when its
+// connection_config says writes_enabled, and only the present value of an
+// output or a value object. Inputs are the field's; life-safety points (fire
+// zones and detectors) are never commanded from a supervisor.
+func bacnetPointCommandable(rawConfig []byte, code string) error {
+	var m map[string]interface{}
+	if err := json.Unmarshal(rawConfig, &m); err != nil {
+		return fmt.Errorf("%w: connection_config: %v", ErrScalingUnknown, err)
+	}
+	cfg, err := bacnet.ParseGatewayConfig(m)
+	if err != nil {
+		return fmt.Errorf("%w (BACNET_IP): %v", ErrDriverCannotWrite, err)
+	}
+	if !cfg.WritesEnabled {
+		return fmt.Errorf("%w (BACNET_IP): commands are off for this gateway (writes_enabled)", ErrDriverCannotWrite)
+	}
+	ref, err := bacnet.ParsePointRef(code)
+	if err != nil {
+		return fmt.Errorf("%w (BACNET_IP): %v", ErrDriverCannotWrite, err)
+	}
+	if ref.Property != bacnet.PropPresentValue || ref.Index != nil {
+		return fmt.Errorf("%w (BACNET_IP): only a present value is commanded, not %s", ErrDriverCannotWrite, bacnet.PropertyName(ref.Property))
+	}
+	if !bacnet.IsCommandable(ref.Object.Type) {
+		return fmt.Errorf("%w (BACNET_IP): %s points are not commanded (only outputs and values; never inputs or life safety)",
+			ErrDriverCannotWrite, bacnet.ObjectTypeName(ref.Object.Type))
+	}
+	return nil
+}
+
 // GatewayAcceptsWrites is gatewayAcceptsWrites for core-api's sys/write path.
-func GatewayAcceptsWrites(ctx context.Context, db *sql.DB, gatewayID int) error {
-	return gatewayAcceptsWrites(ctx, db, gatewayID)
+func GatewayAcceptsWrites(ctx context.Context, db *sql.DB, gatewayID int, code string) error {
+	return gatewayAcceptsWrites(ctx, db, gatewayID, code)
 }

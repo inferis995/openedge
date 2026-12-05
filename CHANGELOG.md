@@ -17,6 +17,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **BACnet alarms**: the devices' own alarms (event notifications sent to
+  the gateway, and GetEventInformation every `alarm_poll_s`) are OpenEdge
+  alarms — raised on leaving normal, cleared on return, severity from the
+  BACnet priority. Acknowledging one in OpenEdge (web, API, i3X, CLI, MCP)
+  sends AcknowledgeAlarm to the device; an acknowledgement given in the
+  building's own station shows in OpenEdge. `GET .../bacnet/alarms`,
+  `openedge gateways bacnet alarms`, MCP `list_bacnet_alarms`.
+- **BACnet commands** (off unless `writes_enabled`): a write is a
+  WriteProperty of the present value at `write_priority` (8–16, default 10),
+  read back with the priority array, so the result says when a higher
+  priority holds the point. `POST /api/tags/{id}/release` (web "Release",
+  `openedge tags release`, MCP `release_bacnet_command`) gives the slot back.
+  Only outputs and values: inputs and life-safety objects are refused (409).
+
 - **BACnet/IP driver** (`BACNET_IP` gateways), read only: one gateway is one
   building network. Devices are found by Who-Is (broadcast, directed to
   addresses in other subnets, or through a BBMD as a foreign device, and
@@ -66,6 +80,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Logging out answered 401 and was never audited, and an administrator could
   delete their own account: both read the user from context keys nothing
   sets. They read the session's claims now (`middleware.GetUsername`).
+- Alarm webhooks (`alarm.active`, `alarm.cleared`) were never delivered: the
+  organization was looked up in a `gateways.org_id` column that does not
+  exist.
+- Acknowledging an alarm on the Alarms page recorded "System Admin" as the
+  user, whoever acknowledged it.
 
 - Importing tags from LoRaWAN devices failed every time: the insert named
   columns the tags table does not have (`display_order`, `updated_at`) and an

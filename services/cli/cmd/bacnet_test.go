@@ -54,6 +54,19 @@ func TestBACnetTools(t *testing.T) {
 	if lastBody["devices"].([]interface{})[0] != float64(1002) {
 		t.Errorf("devices %v", lastBody["devices"])
 	}
+	calls = nil
+	if _, err := s.executeTool("release_bacnet_command", map[string]interface{}{"tag_id": float64(42)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.executeTool("list_bacnet_alarms", map[string]interface{}{"gateway_id": float64(4), "all": true}); err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 2 || calls[0] != "POST /api/tags/42/release" || calls[1] != "GET /api/gateways/4/bacnet/alarms?all=1" {
+		t.Errorf("calls %v", calls)
+	}
+	if a := annotateTool("release_bacnet_command"); a.DestructiveHint == nil || !*a.DestructiveHint {
+		t.Error("a release is not marked destructive")
+	}
 	// A point without its device, and nothing at all, are refused here.
 	for _, args := range []map[string]interface{}{
 		{"gateway_id": float64(4), "points": []interface{}{"AI:3"}},

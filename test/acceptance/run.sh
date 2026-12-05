@@ -315,7 +315,7 @@ echo "== BACnet: a building controller scanned, imported, read"
 # fits in a segmented answer. Scan rate one minute: a change seen within
 # seconds came by change of value (COV), not by polling.
 "$BACNET_PY" -I test/acceptance/bacnetsim.py --address 127.0.0.1:47808 --instance 1001 \
-	--control 18097 --extra 400 > "$WORK/bacnetsim.log" 2>&1 &
+	--control 18097 --extra 400 --recipient 127.0.0.1:47809 > "$WORK/bacnetsim.log" 2>&1 &
 PIDS+=($!)
 check "a bad BACnet configuration is refused when saved" 400 "$(api POST /gateways \
 	'{"name":"BAD","area_id":1,"driver_type":"BACNET_IP","enabled":false,"connection_config":{"local_port":99999}}')"
@@ -337,14 +337,14 @@ api GET "/gateways/$BMS/bacnet/devices" > /dev/null
 check "scan finished" done "$(json '["discovery"]["status"]')"
 check "the controller found" "1001 AHU-01 OpenEdge acceptance" \
 	"$(python3 -c "import json; d=json.load(open('$WORK/last.json'))['devices'][0]; print(d['device_instance'], d['name'], d['vendor_name'])")"
-check "all its points listed (segmented object list)" 405 "$(json '["discovery"]["objects"]')"
+check "all its points listed (segmented object list)" 407 "$(json '["discovery"]["objects"]')"
 api GET "/gateways/$BMS/bacnet/devices/1001/objects?q=TSu" > /dev/null
 check "a point with its name, unit and type" "1001/AI:1 AHU01'TSu °C REAL" \
 	"$(python3 -c "import json; o=json.load(open('$WORK/last.json'))[0]; print(o['code'], o['name'], o['unit_symbol'], o['data_type'])")"
 api POST "/gateways/$BMS/bacnet/import" '{"points":[{"device":1001,"type":"AI","instance":1},{"device":1001,"type":"BI","instance":1},{"device":1001,"type":"MSV","instance":1}]}' > /dev/null
 check "three points imported as tags" 3 "$(json '["created"]')"
 api POST "/gateways/$BMS/bacnet/import" '{"devices":[1001]}' > /dev/null
-check "the whole device imported, the three skipped" "402 3" "$(json '["created"]') $(json '["skipped"]')"
+check "the whole device imported, the three skipped" "404 3" "$(json '["created"]') $(json '["skipped"]')"
 tid() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT id FROM tags WHERE gateway_id = $BMS AND code = '$1'"; }
 check "the tag carries the unit" "°C" "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT eu_unit FROM tags WHERE id = $(tid "1001/AI:1")")"
 sleep 6
@@ -355,7 +355,41 @@ check "the 400th spare read too (batched reads)" 399 "$(current "$(tid "1001/AV:
 curl -s "http://127.0.0.1:18097/set?type=analog-input&instance=1&value=22.75" > /dev/null
 sleep 3
 check "a change arrives by COV, not by the one-minute poll" 22.75 "$(current "$(tid "1001/AI:1")")"
-check "BACnet tags are read only" 409 "$(write "$(tid "1001/AI:1")" 5)"
+
+echo "== BACnet: commands at a priority, released"
+bstate() { curl -s http://127.0.0.1:18097/state | python3 -c "import sys,json; s=json.load(sys.stdin); print($1)"; }
+check "commands are off until the gateway enables them" 409 "$(write "$(tid "1001/AV:1")" 23.5)"
+check "a priority above the supervisor's range is refused" 400 "$(api PUT "/gateways/$BMS" '{"connection_config":{"local_ip":"127.0.0.1","local_port":47809,"writes_enabled":true,"write_priority":3}}')"
+api PUT "/gateways/$BMS" '{"connection_config":{"local_ip":"127.0.0.1","local_port":47809,"discovery_targets":["127.0.0.1:47808"],"cov_enabled":true,"network_mode":"bridge","writes_enabled":true,"write_priority":10}}' > /dev/null
+sleep 3
+check "an input is never commanded" 409 "$(write "$(tid "1001/AI:1")" 5)"
+sub "cmd/write/result/$BMS"; sleep 1; write "$(tid "1001/AV:1")" 23.5 > /dev/null; wait "$SUB_PID"
+check "the command's result, read back from the priority array" "written at priority 10 and read back" "$(result '["message"]')"
+check "the device holds it at priority 10" "23.5 23.5" "$(bstate 's["av1"]["priority"].get("10"), s["av1"]["present_value"]')"
+sub "cmd/write/result/$BMS"; sleep 1; api POST "/tags/$(tid "1001/AV:1")/release" > /dev/null; wait "$SUB_PID"
+check "released: the device is back at its relinquish default" "{} 19.0" "$(bstate 's["av1"]["priority"], s["av1"]["present_value"]')"
+check "the release result says so" 1 "$(result '["message"]' | grep -c 'relinquish default')"
+write "$(tid "1001/BV:1")" true > /dev/null
+sleep 3
+check "a binary command" active "$(bstate 's["bv1"]["present_value"]')"
+check "commands audited by the driver" 2 "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM audit_logs WHERE username = 'driver-bacnet:$BMS' AND success AND action IN ('bacnet.command','bacnet.release') AND details->>'code' = '1001/AV:1'")"
+
+echo "== BACnet: the device's own alarm, acknowledged from OpenEdge"
+alarm() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT $1 FROM alarm_events WHERE tag_id = $(tid "1001/AI:3") ORDER BY id DESC LIMIT 1"; }
+curl -s "http://127.0.0.1:18097/set?type=analog-input&instance=3&value=35" > /dev/null
+for _ in $(seq 20); do [ "$(alarm status)" == ACTIVE ] && break; sleep 0.5; done
+check "the device's high-limit alarm is an OpenEdge alarm" "ACTIVE BACNET_HIGH_LIMIT warning" "$(alarm "status || ' ' || alarm_type || ' ' || severity")"
+AID=$(alarm id)
+api GET /alarms/active > /dev/null
+check "it is among the active alarms" 1 "$(python3 -c "import json; print(sum(1 for a in json.load(open('$WORK/last.json')) if a['id'] == $AID))")"
+check "acknowledged in OpenEdge" 200 "$(api POST "/alarms/$AID/ack")"
+sleep 3
+check "the acknowledgement reached the device" "1 OpenEdge: admin" "$(bstate 's["ai3"]["acked"][0], s["acks"][-1]["source"]')"
+api GET "/gateways/$BMS/bacnet/alarms" > /dev/null
+check "the gateway's alarm list says so" True "$(json '[0]["acked_in_device"]')"
+curl -s "http://127.0.0.1:18097/set?type=analog-input&instance=3&value=22" > /dev/null
+for _ in $(seq 20); do [ "$(alarm status)" == CLEARED ] && break; sleep 0.5; done
+check "back to normal, the alarm clears" CLEARED "$(alarm status)"
 
 echo
 echo "== $PASS passed, $FAIL failed (logs in $WORK)"

@@ -313,6 +313,9 @@
         "chip_alarm": "In allarme",
         "chip_configured": "Con allarmi",
         "configure": "Configura tag",
-        "code_bacnet_help": "Formato: dispositivo/tipo:istanza[/proprietà], es. 1001/AI:3, 1001/BV:7, 1001/MSV:2/state-text[2]. Il pulsante Dispositivi del gateway trova i punti e li importa."
+        "code_bacnet_help": "Formato: dispositivo/tipo:istanza[/proprietà], es. 1001/AI:3, 1001/BV:7, 1001/MSV:2/state-text[2]. Il pulsante Dispositivi del gateway trova i punti e li importa.",
+        "release": "Rilascia",
+        "release_sent": "Comando rilasciato: il punto torna alla priorità inferiore",
+        "bacnet_command_hint": "Punto BACnet: il valore è un comando alla priorità del gateway e resta finché non lo rilasci. Una priorità più alta (es. l'operatore di Desigo) prevale."
     }
 }

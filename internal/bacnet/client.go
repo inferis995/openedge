@@ -113,6 +113,8 @@ type Client struct {
 	covMu sync.RWMutex
 	onCOV func(COVNotification)
 
+	eventHooks
+
 	bbmdResult chan int
 	closed     chan struct{}
 	wg         sync.WaitGroup
@@ -351,10 +353,17 @@ func (c *Client) dispatch(p *packet) {
 			}
 		case serviceUnconfirmedCOVNotification:
 			c.deliverCOV(a.data)
+		case serviceUnconfirmedEventNotification:
+			c.deliverEvent(a.data, p.src)
 		}
 	case pduConfirmedRequest:
 		if a.service == serviceConfirmedCOVNotification && !a.segmented {
 			c.deliverCOV(a.data)
+			_ = c.send(p.src, false, []byte{pduSimpleACK << 4, a.invokeID, a.service})
+			return
+		}
+		if a.service == serviceConfirmedEventNotification && !a.segmented {
+			c.deliverEvent(a.data, p.src)
 			_ = c.send(p.src, false, []byte{pduSimpleACK << 4, a.invokeID, a.service})
 			return
 		}
