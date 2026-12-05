@@ -26,6 +26,7 @@ import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
 import { useTranslation } from 'react-i18next';
 import MqttClientsPanel from '@/components/MqttClientsPanel';
+import MqttForwardsPanel from '@/components/MqttForwardsPanel';
 
 const EMPTY_SSO: SSOProviderInput = {
     provider: 'google', client_id: '', client_secret: '',
@@ -558,6 +559,7 @@ export default function OrgSettingsSections({ org, section }: Props) {
                     {/* ── MQTT TAB ─────────────────────────────────────────── */}
                     {section === 'mqtt' && (<div className="space-y-4">
                         <MqttClientsPanel orgId={org.id} />
+                        <MqttForwardsPanel orgId={org.id} />
                     </div>)}
 
                     {/* ── SSO TAB ──────────────────────────────────────────── */}

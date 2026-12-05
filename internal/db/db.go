@@ -186,6 +186,38 @@ func runAutoMigrations(db *sql.DB) error {
 			log.Printf("Warning: failed to migrate mqtt_external_clients: %v", err)
 		}
 	}
+	// Per-organization forwarding of tag values to an external broker
+	// (engine-historian's forwards.go): only that organization's values, an
+	// optional site/area/gateway filter, outbound only. The status columns are
+	// the historian's.
+	if _, err := db.ExecContext(context.Background(), `
+		CREATE TABLE IF NOT EXISTS org_mqtt_forwards (
+			id            SERIAL PRIMARY KEY,
+			org_id        INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+			name          TEXT NOT NULL,
+			host          TEXT NOT NULL,
+			port          INT NOT NULL DEFAULT 8883,
+			tls           BOOL NOT NULL DEFAULT TRUE,
+			username      TEXT NOT NULL DEFAULT '',
+			password_enc  TEXT NOT NULL DEFAULT '',
+			client_id     TEXT NOT NULL DEFAULT '',
+			topic_prefix  TEXT NOT NULL DEFAULT '',
+			qos           INT NOT NULL DEFAULT 1,
+			site_ids      INT[],
+			area_ids      INT[],
+			gateway_ids   INT[],
+			enabled       BOOL NOT NULL DEFAULT TRUE,
+			created_by    TEXT NOT NULL DEFAULT '',
+			created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+			updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+			connected     BOOL NOT NULL DEFAULT FALSE,
+			last_error    TEXT,
+			sent          BIGINT NOT NULL DEFAULT 0,
+			last_sent_at  TIMESTAMPTZ,
+			status_at     TIMESTAMPTZ
+		)`); err != nil {
+		log.Printf("Warning: failed to create org_mqtt_forwards: %v", err)
+	}
 	if _, err := db.Exec(notifSeed); err != nil {
 		log.Printf("Warning: failed to seed notification settings: %v", err)
 	}

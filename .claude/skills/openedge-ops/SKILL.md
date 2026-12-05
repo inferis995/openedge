@@ -418,6 +418,12 @@ secondario a 8 cifre, per i contatori lasciati all'indirizzo 0). Scansione dal p
 normalizzate: kWh, MJ, m³, W, m³/h, °C, K, bar, h. Ciclo di scansione minimo 10 s; per i contatori a
 batteria 15 minuti o più. Sola lettura: nessun comando.
 
+**Inoltro MQTT per organizzazione**: Impostazioni organizzazione → MQTT → "Inoltro verso broker esterni" (o
+`openedge forwards create <org> "MES fornitore" --host broker.cliente.it --user u --password p --prefix aeroporto/bms --site 3`).
+Invia solo i valori di quell'organizzazione (eventualmente solo alcuni siti) al broker del destinatario, JSON
+`{"tag","tag_id","v","ts","q","unit"}` su `prefisso/sito/area/gateway/tag`; solo in uscita. Da preferire al Cloud Sync
+globale (che inoltra tutto il server) su server condivisi; sui SaaS impostare `mqtt_forward_block_private=true`.
+
 **Login MQTT dei driver**: sul server centrale ogni driver entra nel broker con il login della sua
 organizzazione (`DRIVER_MQTT_CREDENTIALS=organization`, default nei compose), che può ricevere solo i
 comandi dei gateway di quell'organizzazione e non può inviarne. `platform` torna al login

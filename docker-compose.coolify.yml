@@ -206,6 +206,9 @@ services:
       DB_PORT: 5432
       DB_USER: ${POSTGRES_USER:-industrial_user}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
+      # Decrypts the passwords of the brokers it forwards to (cloud sync,
+      # organizations' forwards), stored encrypted by core-api.
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
       DB_NAME: ${POSTGRES_DB:-industrial_edge}
       REDIS_HOST: redis
       REDIS_PORT: 6379
