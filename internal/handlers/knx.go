@@ -7,14 +7,12 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/knx"
-	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 )
 
 // KNXHandler serves a KNX gateway's group addresses:
@@ -34,26 +32,7 @@ type KNXHandler struct {
 func NewKNXHandler(db *sql.DB) *KNXHandler { return &KNXHandler{db: db} }
 
 func (h *KNXHandler) knxGateway(c *gin.Context) (int, bool) {
-	id, err := strconv.Atoi(c.Param("id"))
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid gateway id"})
-		return 0, false
-	}
-	var org int
-	var driverType string
-	err = h.db.QueryRowContext(c.Request.Context(), `
-		SELECT s.org_id, g.driver_type FROM gateways g
-		JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id
-		WHERE g.id = $1`, id).Scan(&org, &driverType)
-	if filter := middleware.GetOrgFilterForQuery(c); err != nil || (filter != nil && *filter != org) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Gateway not found"})
-		return 0, false
-	}
-	if driverType != "KNX_IP" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "not a KNX gateway (driver_type " + driverType + ")"})
-		return 0, false
-	}
-	return id, true
+	return gatewayOfDriver(c, h.db, "KNX_IP", "KNX")
 }
 
 // KNXImportPoint is one group address to make a tag of.
@@ -222,14 +201,10 @@ func (h *KNXHandler) createTags(ctx context.Context, gw int, wanted []knxWanted,
 			alias = alias + " " + ga
 		}
 		order++
-		var unit interface{}
-		if w.unit != "" {
-			unit = w.unit
-		}
 		if _, err = h.db.ExecContext(ctx, `
 			INSERT INTO tags (gateway_id, code, alias, data_type, historize, sort_order, eu_unit)
 			VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-			gw, w.code, truncateAlias(alias), w.dataType, historize, order, unit); err != nil {
+			gw, w.code, truncateAlias(alias), w.dataType, historize, order, w.unit); err != nil {
 			log.Printf("[KNX] import %s: %v", w.code, err)
 			return created, skipped, fmt.Errorf("failed to create tag %s", w.code)
 		}

@@ -1,6 +1,6 @@
 ---
 name: openedge
-description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 69 tool, l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
+description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 71 tool, l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
 version: 7.0.0
 tags: [industrial, iot, provisioning, alarms, historian, timeseries, scada, i3x, cesmii, monitoring, multi-tenant, saas, oee, webhooks, security, nis2, infrastructure, health, ota, fleet, lorawan, bacnet, bms, shadows, sso, oidc, rbac, cli, mcp, influxdb, slack, teams, pagerduty]
 ---
@@ -1025,7 +1025,7 @@ client remoto. Gli stessi 39 tool su entrambi i trasporti.
 }
 ```
 
-Dopo la configurazione, Claude Code vede 69 tool nativi OpenEdge e 5 prompt guidati
+Dopo la configurazione, Claude Code vede 71 tool nativi OpenEdge e 5 prompt guidati
 (`daily-digest`, `offline-triage`, `forecast-review`, `forecast-setup`, `commission-gateway`).
 
 I primi 31 **leggono** un impianto (18 su stato, allarmi e storico, 4 su OEE e perdite, 9 su previsioni, macchine, produzione e configurazione). I restanti lo **costruiscono**: gerarchia,
@@ -1055,6 +1055,8 @@ l'interfaccia.
 | `import_bacnet_points` | POST /api/gateways/{id}/bacnet/import |
 | `list_bacnet_alarms` | GET /api/gateways/{id}/bacnet/alarms |
 | `release_bacnet_command` | POST /api/tags/{id}/release |
+| `import_knx_group_addresses` | POST /api/gateways/{id}/knx/import (export ETS CSV/XML dal percorso del file, o punti {address, dpt, name, write_address}; preview) |
+| `list_knx_bus` | GET /api/gateways/{id}/knx/seen (monitor del bus: indirizzi visti, ultimo valore grezzo, mittente, tag) |
 | `list_bacnet_trendlogs` | GET /api/gateways/{id}/bacnet/trendlogs (trend log dei controllori, tag che riempiono, ultimo recupero dopo un'interruzione) |
 | `list_bacnet_schedules` | GET /api/gateways/{id}/bacnet/devices/{dev}/schedules (settimana, eccezioni, calendari; refresh rilegge dal controllore) |
 | `set_bacnet_schedule` | PUT .../schedules/{schedule\|calendar}/{instance} (comando: permesso di scrittura, writes_enabled, audit) |

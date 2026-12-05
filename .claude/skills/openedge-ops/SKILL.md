@@ -370,7 +370,7 @@ pubblicare nulla. `DRIVER_NETWORK=<nome>` la forza se serve.
 | `docker-compose.coolify.yml` | Coolify — standalone. Driver-manager con `--profile edge` |
 
 **Driver inclusi automaticamente** (nessun file extra necessario):
-Modbus TCP · Siemens S7 · OPC-UA · MQTT · Redis · **LoRaWAN** · **BACnet/IP** — tutti buildati con `make start`.
+Modbus TCP · Siemens S7 · OPC-UA · MQTT · Redis · **LoRaWAN** · **BACnet/IP** · **KNX/IP** — tutti buildati con `make start`.
 Il driver-manager li spawna via Docker socket quando crei un Gateway nella UI.
 
 **BACnet/IP**: il container del driver usa la rete dell'host (deve sentire i broadcast
@@ -388,6 +388,16 @@ Recupero storico attivo per default (`trend_recovery`, finestra massima `trend_r
 suoi Trend Log che registrano i punti dei tag e mette in `tag_history` (source `bacnet_trendlog`) i
 valori del buco, con il loro orario. Il fuso orario del controllore deve coincidere con quello del
 container (`TZ`). Esito: `openedge gateways bacnet trendlogs <gw>`.
+
+**KNX/IP**: tunnelling verso un'interfaccia KNX/IP (`gateway_ip`, porta 3671) o `"mode":"routing"` sul
+multicast 224.0.23.12 di un router KNX/IP (`individual_address` del driver, default 15.15.250). Il container
+usa la rete dell'host come BACnet (`"network_mode":"bridge"` per restare sulla rete Docker, con `route_back`
+se l'interfaccia è dietro NAT). Codice tag = `indirizzo:DPT`, es. `1/1/1:9.001`; con indirizzo di comando
+diverso dallo stato `1/2/1:1.001>1/2/0`. Indirizzi da ETS (Indirizzi di gruppo → Esporta, CSV o XML):
+UI → Gateway → "Indirizzi di gruppo", o `openedge gateways knx import <gw> export.xml`. Monitor del bus
+(`openedge gateways knx seen <gw>`) per gli indirizzi non presenti nell'export. Al massimo
+`telegrams_per_s` (default 20) telegrammi al secondo; comandi spenti finché `writes_enabled: true`.
+DPT supportati: 1, 5, 6, 7, 8, 9, 12, 13, 14, 17, 20.
 
 **Login MQTT dei driver**: sul server centrale ogni driver entra nel broker con il login della sua
 organizzazione (`DRIVER_MQTT_CREDENTIALS=organization`, default nei compose), che può ricevere solo i

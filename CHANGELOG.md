@@ -17,6 +17,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **KNX/IP driver** (`driver-knx`, driver type `KNX_IP`): a building's
+  KNX bus through a KNX/IP interface (tunnelling, with acknowledgements,
+  L_Data confirmations, heartbeat and reconnection) or a KNX/IP router
+  (multicast routing). A tag is a group address in a datapoint type
+  (`1/1/1:9.001`, or `1/2/1:1.001>1/2/0` when commands go to another
+  address than the status); DPT 1, 5, 6, 7, 8, 9, 12, 13, 14, 17 and 20.
+  Values come from the bus as devices send them, and are asked for on
+  connecting. Group addresses are imported from the ETS project export (CSV
+  or XML, UTF-8/UTF-16/Latin-1) with names, groups, types and units; a bus
+  monitor (`knx_group_seen`) lists the addresses seen on the bus for those
+  the export lacks. Commands (GroupValueWrite) are off unless
+  `writes_enabled`, confirmed by the bus and read back from the status
+  address, audited. Checked against xknx, an independent KNX stack.
+  UI (gateway form, "Group addresses" panel), `openedge gateways knx
+  import|seen`, MCP `import_knx_group_addresses`, `list_knx_bus`.
+
 - **History recovered from the controllers' trend logs**: when a BACnet
   device answers again after an outage (of the device, the network or the
   driver), the driver reads with ReadRange the Trend Log objects that record

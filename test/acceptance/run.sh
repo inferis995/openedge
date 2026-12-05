@@ -495,9 +495,9 @@ PIDS+=($!)
 for _ in $(seq 20); do [ "$(current "$(ktid 1/1/1)")" == 21.5 ] && break; sleep 0.5; done
 check "the room temperature read on connecting (GroupValueRead)" 21.5 "$(current "$(ktid 1/1/1)")"
 check "the power read in its 4-byte type" 1234.5 "$(current "$(ktid 1/4/1)")"
-curl -s "http://127.0.0.1:18096/set?ga=1/1/1&value=23.25" > /dev/null
-for _ in $(seq 20); do [ "$(current "$(ktid 1/1/1)")" == 23.25 ] && break; sleep 0.5; done
-check "a sensor's change arrives from the bus" 23.25 "$(current "$(ktid 1/1/1)")"
+curl -s "http://127.0.0.1:18096/set?ga=1/1/1&value=23.5" > /dev/null
+for _ in $(seq 20); do [ "$(current "$(ktid 1/1/1)")" == 23.5 ] && break; sleep 0.5; done
+check "a sensor's change arrives from the bus" 23.5 "$(current "$(ktid 1/1/1)")"
 check "KNX commands are off until the gateway enables them" 409 "$(write "$(ktid 1/1/2)" 22.5)"
 api PUT "/gateways/$KNXGW" '{"connection_config":{"gateway_ip":"127.0.0.1","gateway_port":13671,"writes_enabled":true}}' > /dev/null
 sleep 3

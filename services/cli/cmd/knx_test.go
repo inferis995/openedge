@@ -21,12 +21,12 @@ func TestKNXImportBody(t *testing.T) {
 	if len(points) != 2 || points[0]["write_address"] != "1/2/0" || points[0]["name"] != "Luce cucina" || points[1]["dpt"] != "9.001" {
 		t.Errorf("points %v", points)
 	}
-	if _, err := knxImportBody(nil, []string{"1/1/1"}, false, true); err == nil {
+	if _, perr := knxImportBody(nil, []string{"1/1/1"}, false, true); perr == nil {
 		t.Error("a point without a type accepted")
 	}
 	f := filepath.Join(t.TempDir(), "ga.csv")
-	if err := os.WriteFile(f, []byte("Address\n1/1/1\n"), 0o600); err != nil {
-		t.Fatal(err)
+	if werr := os.WriteFile(f, []byte("Address\n1/1/1\n"), 0o600); werr != nil {
+		t.Fatal(werr)
 	}
 	b, err = knxImportBody([]string{f}, nil, true, true)
 	if err != nil || b["ets_base64"] != "QWRkcmVzcwoxLzEvMQo=" || b["preview"] != true {

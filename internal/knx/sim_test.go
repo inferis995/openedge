@@ -21,7 +21,8 @@ import (
 func freePort(t *testing.T, network string) int {
 	t.Helper()
 	if network == "udp" {
-		c, err := net.ListenPacket("udp4", "127.0.0.1:0")
+		var lc net.ListenConfig
+		c, err := lc.ListenPacket(context.Background(), "udp4", "127.0.0.1:0")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -152,13 +153,19 @@ func TestTunnelAgainstXKNX(t *testing.T) {
 		t.Errorf("power %v %+v", v, tg)
 	}
 
-	// A write to the switch, and the status that follows it.
+	simWrites(ctx, t, s, c, wait)
+}
+
+// simWrites: a write to the switch, the status that follows it, and a
+// setpoint the bus then holds.
+func simWrites(ctx context.Context, t *testing.T, s *knxSim, c *Client, wait func(string) Telegram) {
+	t.Helper()
 	sw, _ := ParseGroupAddress("1/2/0")
 	p, _ := DPT{1, 1}.Encode(true)
 	if err := c.Send(ctx, Telegram{Dst: sw, APCI: APCIWrite, Payload: p}); err != nil {
 		t.Fatal(err)
 	}
-	tg = wait("1/2/1")
+	tg := wait("1/2/1")
 	if v, _ := (DPT{1, 1}).Decode(tg.Payload); v != true {
 		t.Errorf("light status %v", v)
 	}

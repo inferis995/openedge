@@ -66,6 +66,10 @@ linters:
       # "Mosquitto" is an Eclipse project name, not a misspelling of "Mosquito"
       - linters: [misspell]
         text: "[Mm]osquitto"
+      # "Tunnelling" is the KNX standard's own spelling (KNXnet/IP
+      # Tunnelling, TUNNELLING_REQUEST), kept so the code reads as the spec.
+      - linters: [misspell]
+        text: "(?i)tunnelling"
       # Test files: allow more lenient rules
       - path: "_test\\.go"
         linters: [dupl, errcheck, bodyclose]

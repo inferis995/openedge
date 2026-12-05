@@ -98,31 +98,37 @@ func ParseGatewayConfig(m map[string]interface{}) (GatewayConfig, error) {
 		c.LocalAddr = ip
 	}
 	c.RouteBack = cfgFlag(m, "route_back", false)
+	err := parseOptions(m, &c)
+	return c, err
+}
+
+// parseOptions reads the settings past the interface's address.
+func parseOptions(m map[string]interface{}, c *GatewayConfig) error {
 	c.Individual = 0xFFFA // 15.15.250
 	if s := cfgStr(m, "individual_address"); s != "" {
 		a, err := ParseIndividualAddress(s)
 		if err != nil {
-			return c, err
+			return err
 		}
 		c.Individual = a
 	}
 	if g := cfgStr(m, "multicast_group"); g != "" {
 		ip := net.ParseIP(g)
 		if ip == nil || !ip.IsMulticast() {
-			return c, fmt.Errorf("multicast_group %q is not a multicast address", g)
+			return fmt.Errorf("multicast_group %q is not a multicast address", g)
 		}
 		c.Multicast = net.JoinHostPort(g, "3671")
 	}
 	if v, ok := cfgNum(m, "telegrams_per_s"); ok {
 		if v < 1 || v > 100 {
-			return c, fmt.Errorf("telegrams_per_s %v: 1-100", v)
+			return fmt.Errorf("telegrams_per_s %v: 1-100", v)
 		}
 		c.TelegramsPerS = v
 	}
 	c.ReadOnStart = cfgFlag(m, "read_on_start", true)
 	c.WritesEnabled = cfgFlag(m, "writes_enabled", false)
 	c.Monitor = cfgFlag(m, "monitor", true)
-	return c, nil
+	return nil
 }
 
 // ClientConfig is the client's configuration for these settings.
