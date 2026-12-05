@@ -741,7 +741,7 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 			InputSchema: jsonSchemaRequired(map[string]interface{}{
 				"name":        propStr("Page name"),
 				"html_source": propStr("Full HTML source of the widget page"),
-				"bindings": propAny("Array of {prop, tag_id}; tag_id null leaves the prop unbound"),
+				"bindings": propAny("Array of {prop, tag_id, writable}; tag_id null leaves the prop unbound; writable lets the page command the tag (cwidget.write / assignment), each command confirmed by the operator"),
 				"ts_prop":     propStr("Prop fed with the newest sample time (optional)"),
 				"width":       propInt("Canvas width (optional, default 1280)"),
 				"height":      propInt("Canvas height (optional, default 720)"),
@@ -1396,11 +1396,9 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		if height <= 0 {
 			height = 720
 		}
-		var bindings interface{}
-		if b, ok := args["bindings"]; ok && b != nil {
-			bindings = b
-		} else {
-			bindings = []interface{}{}
+		bindings, err := htmlBindings(args["bindings"])
+		if err != nil {
+			return "", err
 		}
 		return s.toolPost("/api/synoptics", map[string]interface{}{
 			"name":             name,

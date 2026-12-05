@@ -30,5 +30,8 @@ type Tag struct {
 	EuDecimals     int     `json:"eu_decimals" db:"eu_decimals"`
 	Invert         bool    `json:"invert" db:"invert"`
 
+	// ValueLabels name the tag's values (state texts); see ValueLabels.
+	ValueLabels ValueLabels `json:"value_labels,omitempty" db:"value_labels"`
+
 	CreatedAt time.Time `json:"created_at" db:"created_at"`
 }

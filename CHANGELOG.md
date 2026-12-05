@@ -17,6 +17,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **HTML widgets command and show state.** A page's property marked
+  *commandable* writes its tag through `cwidget.write(prop, v)`,
+  `cwidget.release(prop)` or an AVEVA-style assignment, after the operator
+  confirms in the platform's dialog, with the permission, checks and audit of
+  every write. Each property also carries its quality, alarm state (active /
+  acknowledged) and value name (`cwidget.quality/alarm/text/timestamp`).
+- **Value labels** (`value_labels` on tags): names for a tag's values. A
+  BACnet scan reads the state texts of multi-state and binary points and the
+  import copies them; `PUT /api/tags/{id}` sets them.
+
 - **BACnet alarms**: the devices' own alarms (event notifications sent to
   the gateway, and GetEventInformation every `alarm_poll_s`) are OpenEdge
   alarms — raised on leaving normal, cleared on return, severity from the
@@ -76,6 +86,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   evaluated.
 
 ### Fixed
+
+- A setpoint or button on a synoptic wrote a scaled tag wrongly: the page
+  converted the value to raw counts and the server converted it again (50 bar
+  on a 0..27648 ↔ 0..100 tag was refused as out of range). It also went
+  through i3X, which wants the i3X permission instead of the write one.
+  Synoptic writes now go to `POST /api/tags/{id}/write` in engineering units.
+- An HTML widget imported through MCP (`import_html_widget`) had every
+  property unbound: the bindings were stored as `tag_id`, and the page reads
+  `tagId`.
 
 - The fleet status (`GET /api/fleet/status`, `openedge fleet status`, MCP
   `get_fleet_status`) answered 500 every time: it counted gateways through a

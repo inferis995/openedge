@@ -4,25 +4,73 @@ import type { LiveValue } from './SynopticWidget';
 export interface HtmlBinding {
     prop: string;
     tagId: number | null;
+    /** The page may command this tag: an assignment (cwidget.x = v) or
+     *  cwidget.write('x', v) becomes a write, after the operator confirms. */
+    writable?: boolean;
+}
+
+/** What the page can ask the platform to do with a bound tag. */
+export type HtmlCommand = { kind: 'write'; value: unknown } | { kind: 'release' };
+
+export interface HtmlCommandResult {
+    ok: boolean;
+    message: string;
+}
+
+/** Per-property state passed with the value. */
+export interface HtmlPropMeta {
+    /** good, uncertain or bad (fault, out of service, no communication). */
+    q: 'good' | 'uncertain' | 'bad' | null;
+    /** The tag's alarm: active, acknowledged, or none. */
+    alarm: 'active' | 'acknowledged' | null;
+    /** The value's name (a state text: "Comfort", "Running"), if it has one. */
+    text: string | null;
+    /** Unix seconds of the sample. */
+    ts: number | null;
 }
 
 // The bridge injected into every imported page. It speaks the AVEVA custom-
-// widget dialect (`cwidget.on(prop, cb)` + `cwidget[prop]` reads) so pages
-// authored for AVEVA run unchanged: the AVEVA <script src> tags are stripped
-// on import and this shim takes their place, fed by postMessage from React.
+// widget dialect (`cwidget.on(prop, cb)` + `cwidget[prop]` reads, assignment
+// to write) so pages authored for AVEVA run unchanged: the AVEVA <script src>
+// tags are stripped on import and this shim takes their place, fed by
+// postMessage from React. Beyond AVEVA it offers each property's quality,
+// alarm state and state text, and explicit write/release returning a promise.
+//
+// An assignment or a write reaches the plant only for a property the
+// designer marked writable, and only after the operator confirms it in the
+// platform's own dialog; the page itself cannot bypass either.
 const BRIDGE_JS = `
 (function () {
   var listeners = {};
   var store = {};
+  var meta = {};
+  var writable = {};
+  var pending = {};
+  var seq = 0;
   function fire(name) {
     var cbs = listeners[name] || [];
     for (var i = 0; i < cbs.length; i++) { try { cbs[i](name); } catch (e) {} }
   }
+  function command(kind, prop, value) {
+    return new Promise(function (resolve) {
+      var id = ++seq;
+      pending[id] = resolve;
+      window.parent.postMessage({ type: 'oe-command', id: id, kind: kind, prop: String(prop), value: value }, '*');
+    });
+  }
+  function m(prop) { return meta[prop] || {}; }
   var cw = {
     on: function (name, cb) { (listeners[name] = listeners[name] || []).push(cb); },
     off: function (name, cb) {
       listeners[name] = (listeners[name] || []).filter(function (f) { return f !== cb; });
     },
+    write: function (prop, value) { return command('write', prop, value); },
+    release: function (prop) { return command('release', prop); },
+    quality: function (prop) { return m(prop).q || null; },
+    alarm: function (prop) { return m(prop).alarm || null; },
+    text: function (prop) { return m(prop).text || null; },
+    timestamp: function (prop) { return m(prop).ts || null; },
+    writable: function (prop) { return !!writable[prop]; },
   };
   window.cwidget = new Proxy(cw, {
     get: function (t, k) {
@@ -30,8 +78,12 @@ const BRIDGE_JS = `
       return store[k];
     },
     set: function (t, k, v) {
-      // Writes from the page stay local in v1 (monitors are read-only);
-      // the day a page needs writes this is the single hook to wire through.
+      if (writable[k]) {
+        // AVEVA semantics: assigning a bound property writes the tag. The
+        // value shown changes when the plant reports it, not before.
+        command('write', k, v);
+        return true;
+      }
       store[k] = v;
       fire(k);
       return true;
@@ -39,11 +91,27 @@ const BRIDGE_JS = `
   });
   window.addEventListener('message', function (e) {
     var d = e.data;
-    if (!d || d.type !== 'oe-values') return;
-    var vals = d.values || {};
-    for (var k in vals) {
-      if (store[k] !== vals[k]) { store[k] = vals[k]; fire(k); }
+    if (!d) return;
+    if (d.type === 'oe-command-result') {
+      var r = pending[d.id];
+      delete pending[d.id];
+      if (r) r({ ok: !!d.ok, message: String(d.message || '') });
+      return;
     }
+    if (d.type !== 'oe-values') return;
+    writable = d.writable || {};
+    var vals = d.values || {};
+    var metas = d.meta || {};
+    var fired = {};
+    for (var p in metas) {
+      if (JSON.stringify(meta[p] || null) !== JSON.stringify(metas[p])) fired[p] = true;
+      meta[p] = metas[p];
+    }
+    for (var k in vals) {
+      if (store[k] !== vals[k]) fired[k] = true;
+      store[k] = vals[k];
+    }
+    for (var f in fired) fire(f);
   });
   window.parent.postMessage({ type: 'oe-ready' }, '*');
 })();
@@ -83,17 +151,70 @@ export function buildSrcDoc(source: string): string {
     return `${source}\n${bridge}`;
 }
 
+/** The name of a value from a tag's value labels: true/false read as 1/0. */
+export function valueLabel(labels: Record<string, string> | null | undefined, value: unknown): string | null {
+    if (!labels || value === null || value === undefined) return null;
+    const key = typeof value === 'boolean' ? (value ? '1' : '0') : String(value);
+    return labels[key] ?? null;
+}
+
+function qualityName(q: number | undefined): HtmlPropMeta['q'] {
+    if (q === undefined || q === null) return null;
+    if (q >= 2) return 'bad';
+    return q === 1 ? 'uncertain' : 'good';
+}
+
+/** The values and per-property states a page receives. */
+export function bridgePayload(
+    bindings: HtmlBinding[],
+    tsProp: string | undefined,
+    liveMap: Map<number, LiveValue> | undefined,
+    alarms: Map<number, string> | undefined,
+    labels: Map<number, Record<string, string> | undefined> | undefined,
+): { values: Record<string, unknown>; meta: Record<string, HtmlPropMeta>; writable: Record<string, boolean> } {
+    const values: Record<string, unknown> = {};
+    const meta: Record<string, HtmlPropMeta> = {};
+    const writable: Record<string, boolean> = {};
+    let newest = 0;
+    for (const b of bindings) {
+        if (b.tagId == null) continue;
+        if (b.writable) writable[b.prop] = true;
+        const lv = liveMap?.get(b.tagId);
+        if (lv?.value !== undefined && lv?.value !== null) values[b.prop] = lv.value;
+        if (lv?.timestamp && lv.timestamp > newest) newest = lv.timestamp;
+        const st = alarms?.get(b.tagId);
+        meta[b.prop] = {
+            q: qualityName(lv?.quality),
+            alarm: st === 'ACTIVE' ? 'active' : st === 'ACKNOWLEDGED' ? 'acknowledged' : null,
+            text: valueLabel(labels?.get(b.tagId), lv?.value),
+            ts: lv?.timestamp ? Math.floor(lv.timestamp / 1000) : null,
+        };
+    }
+    if (tsProp && newest > 0) values[tsProp] = Math.floor(newest / 1000);
+    return { values, meta, writable };
+}
+
 export default function HtmlWidget({
     htmlSource,
     bindings,
     tsProp,
     liveMap,
+    alarms,
+    labels,
+    onCommand,
     title,
 }: {
     htmlSource?: string;
     bindings?: HtmlBinding[];
     tsProp?: string;
     liveMap?: Map<number, LiveValue>;
+    /** Active alarms by tag: ACTIVE or ACKNOWLEDGED. */
+    alarms?: Map<number, string>;
+    /** Value labels by tag. */
+    labels?: Map<number, Record<string, string> | undefined>;
+    /** Carries out a page's command (after the operator confirms). Absent
+     *  in the editor and in previews: commands are then refused. */
+    onCommand?: (binding: HtmlBinding, command: HtmlCommand) => Promise<HtmlCommandResult>;
     title?: string;
 }) {
     const frameRef = useRef<HTMLIFrameElement>(null);
@@ -103,34 +224,45 @@ export default function HtmlWidget({
         [htmlSource],
     );
 
-    // Newest sample time across the bound tags (unix seconds, like AVEVA ts).
-    const values = useMemo(() => {
-        const vals: Record<string, unknown> = {};
-        let newest = 0;
-        for (const b of bindings ?? []) {
-            if (b.tagId == null) continue;
-            const lv = liveMap?.get(b.tagId);
-            if (lv?.value !== undefined && lv?.value !== null) vals[b.prop] = lv.value;
-            if (lv?.timestamp && lv.timestamp > newest) newest = lv.timestamp;
-        }
-        if (tsProp && newest > 0) vals[tsProp] = Math.floor(newest / 1000);
-        return vals;
-    }, [bindings, tsProp, liveMap]);
+    const payload = useMemo(
+        () => bridgePayload(bindings ?? [], tsProp, liveMap, alarms, labels),
+        [bindings, tsProp, liveMap, alarms, labels],
+    );
 
-    const valuesRef = useRef(values);
-    useEffect(() => { valuesRef.current = values; });
+    const payloadRef = useRef(payload);
+    useEffect(() => { payloadRef.current = payload; });
+    const post = (msg: unknown) => frameRef.current?.contentWindow?.postMessage(msg, '*');
 
     useEffect(() => {
-        frameRef.current?.contentWindow?.postMessage({ type: 'oe-values', values }, '*');
-    }, [values, srcDoc]);
+        post({ type: 'oe-values', ...payload });
+    }, [payload, srcDoc]);
 
     // The frame drops messages posted before it finishes loading (and the
     // bridge announces itself with oe-ready): resend on both, so values
-    // already held are never lost on first open.
+    // already held are never lost on first open. Commands from the page are
+    // taken only from this widget's own frame, and only for a bound property.
+    const commandRef = useRef(onCommand);
+    useEffect(() => { commandRef.current = onCommand; });
+    const bindingsRef = useRef(bindings);
+    useEffect(() => { bindingsRef.current = bindings; });
     useEffect(() => {
         const onMsg = (e: MessageEvent) => {
-            if (e.data?.type !== 'oe-ready') return;
-            frameRef.current?.contentWindow?.postMessage({ type: 'oe-values', values: valuesRef.current }, '*');
+            if (e.source !== frameRef.current?.contentWindow) return;
+            if (e.data?.type === 'oe-ready') {
+                post({ type: 'oe-values', ...payloadRef.current });
+                return;
+            }
+            if (e.data?.type !== 'oe-command') return;
+            const { id, kind, prop, value } = e.data as { id: number; kind: string; prop: string; value: unknown };
+            const reply = (r: HtmlCommandResult) => post({ type: 'oe-command-result', id, ...r });
+            const binding = (bindingsRef.current ?? []).find(b => b.prop === prop);
+            const run = commandRef.current;
+            if (!run) return reply({ ok: false, message: 'commands are not available here' });
+            if (!binding || binding.tagId == null) return reply({ ok: false, message: `property ${prop} is not bound to a tag` });
+            if (!binding.writable) return reply({ ok: false, message: `property ${prop} is not writable` });
+            if (kind !== 'write' && kind !== 'release') return reply({ ok: false, message: `unknown command ${kind}` });
+            const cmd: HtmlCommand = kind === 'write' ? { kind: 'write', value } : { kind: 'release' };
+            run(binding, cmd).then(reply, (err: unknown) => reply({ ok: false, message: String(err) }));
         };
         window.addEventListener('message', onMsg);
         return () => window.removeEventListener('message', onMsg);
@@ -151,9 +283,7 @@ export default function HtmlWidget({
             className="w-full h-full rounded-md border-0 bg-white"
             sandbox="allow-scripts"
             srcDoc={srcDoc}
-            onLoad={() => {
-                frameRef.current?.contentWindow?.postMessage({ type: 'oe-values', values: valuesRef.current }, '*');
-            }}
+            onLoad={() => post({ type: 'oe-values', ...payloadRef.current })}
         />
     );
 }

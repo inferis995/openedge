@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useId } from 'react';
 import { SynopticWidget } from '@/api/synoptics';
 import { cn } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
-import HtmlWidget from './HtmlWidget';
+import HtmlWidget, { type HtmlBinding, type HtmlCommand, type HtmlCommandResult } from './HtmlWidget';
 
 export interface LiveValue {
     value: unknown;
@@ -721,6 +721,11 @@ interface WidgetProps {
     inAlarm?: boolean;
     liveSecondary?: LiveValue;
     onNavigate?: () => void;
+    /** html widgets: alarm state (ACTIVE / ACKNOWLEDGED) and value labels by
+     *  tag, and how to carry out the page's commands. */
+    alarmStates?: Map<number, string>;
+    valueLabels?: Map<number, Record<string, string> | undefined>;
+    onHtmlCommand?: (binding: HtmlBinding, command: HtmlCommand) => Promise<HtmlCommandResult>;
     /**
      * Drawing the widget for the editor or the palette, with sample values.
      * Omitted, it is inferred from the absence of a live value — which is why
@@ -759,7 +764,7 @@ export function SynopticWidgetView(props: WidgetProps) {
     );
 }
 
-function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, onNavigate, preview }: WidgetProps & { preview: boolean }) {
+function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, onNavigate, preview, alarmStates, valueLabels, onHtmlCommand }: WidgetProps & { preview: boolean }) {
     const { t, i18n } = useTranslation();
     const cfg = widget.config || {};
     const n = num(live?.value);
@@ -1023,13 +1028,16 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
         case 'image':
             return <ImageWidget cfg={cfg} />;
         case 'html': {
-            const bindings = (cfg.bindings as Array<{ prop: string; tagId: number | null }> | undefined) ?? [];
+            const bindings = (cfg.bindings as HtmlBinding[] | undefined) ?? [];
             return (
                 <HtmlWidget
                     htmlSource={cfg.htmlSource as string | undefined}
                     bindings={bindings}
                     tsProp={cfg.tsProp as string | undefined}
                     liveMap={preview ? undefined : liveMap}
+                    alarms={preview ? undefined : alarmStates}
+                    labels={valueLabels}
+                    onCommand={preview ? undefined : onHtmlCommand}
                     title={widget.label || undefined}
                 />
             );

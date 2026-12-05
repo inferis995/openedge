@@ -935,6 +935,9 @@ func runAutoMigrations(db *sql.DB) error {
 			created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_bacnet_alarms_gw ON bacnet_alarms(gateway_id, device_instance)`,
+		// The state texts a scan reads (multi-state state-text, binary
+		// inactive/active-text), copied to the tag on import.
+		`ALTER TABLE bacnet_objects ADD COLUMN IF NOT EXISTS state_texts JSONB`,
 		`CREATE TABLE IF NOT EXISTS bacnet_discovery (
 			gateway_id  INT PRIMARY KEY REFERENCES gateways(id) ON DELETE CASCADE,
 			status      TEXT NOT NULL,
@@ -1211,6 +1214,8 @@ func runAutoMigrations(db *sql.DB) error {
 		`ALTER TABLE tags ADD COLUMN IF NOT EXISTS eu_unit         TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE tags ADD COLUMN IF NOT EXISTS eu_decimals     INT  NOT NULL DEFAULT 2`,
 		`ALTER TABLE tags ADD COLUMN IF NOT EXISTS invert          BOOLEAN NOT NULL DEFAULT false`,
+		// Names of a tag's values (state texts), see models.ValueLabels.
+		`ALTER TABLE tags ADD COLUMN IF NOT EXISTS value_labels    JSONB`,
 	}
 	for _, stmt := range scalingCols {
 		if _, err := db.ExecContext(context.Background(), stmt); err != nil {

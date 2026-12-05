@@ -18,6 +18,7 @@ var (
 	synHTMLName        string
 	synHTMLFile        string
 	synHTMLBinds       []string
+	synHTMLWritable    []string
 	synHTMLTsProp      string
 	synHTMLWidth       int
 	synHTMLHeight      int
@@ -52,11 +53,11 @@ func synopticsImportHTMLRun(cmd *cobra.Command, args []string) error {
 	}
 	source := avevaScriptRe.ReplaceAllString(string(raw), "")
 
-	type binding struct {
-		Prop  string `json:"prop"`
-		TagID *int   `json:"tagId"`
+	writable := map[string]bool{}
+	for _, p := range synHTMLWritable {
+		writable[strings.TrimSpace(p)] = true
 	}
-	var bindings []binding
+	var bindings []htmlBinding
 	for _, b := range synHTMLBinds {
 		prop, idStr, ok := strings.Cut(b, "=")
 		if !ok || prop == "" {
@@ -67,10 +68,11 @@ func synopticsImportHTMLRun(cmd *cobra.Command, args []string) error {
 			return fmt.Errorf("bad --bind %q: tag id must be a number", b)
 		}
 		idCopy := id
-		bindings = append(bindings, binding{Prop: strings.TrimSpace(prop), TagID: &idCopy})
+		p := strings.TrimSpace(prop)
+		bindings = append(bindings, htmlBinding{Prop: p, TagID: &idCopy, Writable: writable[p]})
 	}
 	if bindings == nil {
-		bindings = []binding{}
+		bindings = []htmlBinding{}
 	}
 
 	widgetID := "html-" + strings.ToLower(strings.ReplaceAll(synHTMLName, " ", "-"))
@@ -140,6 +142,7 @@ func init() {
 	synopticsImportHTMLCmd.Flags().StringVar(&synHTMLName, "name", "", "Page name (required)")
 	synopticsImportHTMLCmd.Flags().StringVar(&synHTMLFile, "file", "", "HTML file to import (required)")
 	synopticsImportHTMLCmd.Flags().StringArrayVar(&synHTMLBinds, "bind", nil, "prop=tagId binding (repeatable)")
+	synopticsImportHTMLCmd.Flags().StringArrayVar(&synHTMLWritable, "writable", nil, "a bound prop the page may command, with the operator's confirmation (repeatable)")
 	synopticsImportHTMLCmd.Flags().StringVar(&synHTMLTsProp, "ts-prop", "", "Prop fed with the newest sample time")
 	synopticsImportHTMLCmd.Flags().IntVar(&synHTMLWidth, "width", 1280, "Canvas width")
 	synopticsImportHTMLCmd.Flags().IntVar(&synHTMLHeight, "height", 720, "Canvas height")
@@ -150,4 +153,48 @@ func init() {
 	_ = synopticsImportHTMLCmd.MarkFlagRequired("file")
 	synopticsCmd.AddCommand(synopticsListCmd)
 	synopticsCmd.AddCommand(synopticsImportHTMLCmd)
+}
+
+// htmlBinding is a page property bound to a tag, as the synoptic stores it.
+type htmlBinding struct {
+	Prop     string `json:"prop"`
+	TagID    *int   `json:"tagId"`
+	Writable bool   `json:"writable,omitempty"`
+}
+
+// htmlBindings reads the MCP bindings argument ([{prop, tag_id, writable}])
+// into the shape the synoptic stores ({prop, tagId, writable}). The argument
+// used to be stored as given, under tag_id, which the page does not read:
+// a page imported by an agent showed no value at all.
+func htmlBindings(raw interface{}) ([]htmlBinding, error) {
+	out := []htmlBinding{}
+	list, ok := raw.([]interface{})
+	if raw == nil {
+		return out, nil
+	}
+	if !ok {
+		return nil, fmt.Errorf("bindings must be an array of {prop, tag_id}")
+	}
+	for _, e := range list {
+		m, ok := e.(map[string]interface{})
+		if !ok {
+			return nil, fmt.Errorf("bindings must be an array of {prop, tag_id}")
+		}
+		prop, _ := m["prop"].(string)
+		if strings.TrimSpace(prop) == "" {
+			return nil, fmt.Errorf("a binding has no prop")
+		}
+		b := htmlBinding{Prop: strings.TrimSpace(prop)}
+		id, has := m["tag_id"]
+		if !has {
+			id = m["tagId"]
+		}
+		if f, ok := id.(float64); ok {
+			n := int(f)
+			b.TagID = &n
+		}
+		b.Writable, _ = m["writable"].(bool)
+		out = append(out, b)
+	}
+	return out, nil
 }

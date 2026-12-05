@@ -84,6 +84,9 @@ type UpdateTagRequest struct {
 	EuUnit         *string  `json:"eu_unit"`
 	EuDecimals     *int     `json:"eu_decimals"`
 	Invert         *bool    `json:"invert"`
+
+	// ValueLabels replaces the tag's value names; {} clears them.
+	ValueLabels *models.ValueLabels `json:"value_labels"`
 }
 
 // validateDataType checks if the data_type is valid
@@ -210,7 +213,7 @@ func (h *TagsHandler) Create(c *gin.Context) {
 		         $8, $9, $10, $11, $12, $13, $14, $15, $16)
 		 RETURNING id, gateway_id, code, alias, data_type, historize, historize_deadband, sort_order, json_path,
 		           scaling_enabled, scaling_raw_min, scaling_raw_max, scaling_eu_min, scaling_eu_max,
-		           scaling_clamp, eu_unit, eu_decimals, invert, created_at`,
+		           scaling_clamp, eu_unit, eu_decimals, invert, created_at, value_labels`,
 		req.GatewayID, req.Code, req.Alias, req.DataType, historize, historizeDeadband, req.JsonPath,
 		scalingEnabled, scalingRawMin, scalingRawMax, scalingEuMin, scalingEuMax,
 		scalingClamp, euUnit, euDecimals, invert,
@@ -218,7 +221,7 @@ func (h *TagsHandler) Create(c *gin.Context) {
 		&tag.ID, &tag.GatewayID, &tag.Code, &tag.Alias, &tag.DataType,
 		&tag.Historize, &tag.HistorizeDeadband, &tag.SortOrder, &tag.JsonPath,
 		&tag.ScalingEnabled, &tag.ScalingRawMin, &tag.ScalingRawMax, &tag.ScalingEuMin, &tag.ScalingEuMax,
-		&tag.ScalingClamp, &tag.EuUnit, &tag.EuDecimals, &tag.Invert, &tag.CreatedAt,
+		&tag.ScalingClamp, &tag.EuUnit, &tag.EuDecimals, &tag.Invert, &tag.CreatedAt, &tag.ValueLabels,
 	)
 
 	if err != nil {
@@ -317,7 +320,7 @@ func (h *TagsHandler) List(c *gin.Context) {
 		rows, err = h.db.Query(
 			`SELECT id, gateway_id, code, alias, data_type, historize, historize_deadband, sort_order, json_path,
 			        scaling_enabled, scaling_raw_min, scaling_raw_max, scaling_eu_min, scaling_eu_max,
-			        scaling_clamp, eu_unit, eu_decimals, invert, created_at
+			        scaling_clamp, eu_unit, eu_decimals, invert, created_at, value_labels
 			 FROM tags WHERE gateway_id = $1 ORDER BY sort_order ASC, id ASC`,
 			gatewayID,
 		)
@@ -343,7 +346,7 @@ func (h *TagsHandler) List(c *gin.Context) {
 		rows, err = h.db.Query(
 			`SELECT t.id, t.gateway_id, t.code, t.alias, t.data_type, t.historize, t.historize_deadband, t.sort_order, t.json_path,
 			        t.scaling_enabled, t.scaling_raw_min, t.scaling_raw_max, t.scaling_eu_min, t.scaling_eu_max,
-			        t.scaling_clamp, t.eu_unit, t.eu_decimals, t.invert, t.created_at
+			        t.scaling_clamp, t.eu_unit, t.eu_decimals, t.invert, t.created_at, t.value_labels
 			 FROM tags t
 			 JOIN gateways g ON t.gateway_id = g.id
 			 WHERE g.area_id = $1
@@ -359,7 +362,7 @@ func (h *TagsHandler) List(c *gin.Context) {
 			rows, err = h.db.Query(
 				`SELECT t.id, t.gateway_id, t.code, t.alias, t.data_type, t.historize, t.historize_deadband, t.sort_order, t.json_path,
 				        t.scaling_enabled, t.scaling_raw_min, t.scaling_raw_max, t.scaling_eu_min, t.scaling_eu_max,
-				        t.scaling_clamp, t.eu_unit, t.eu_decimals, t.invert, t.created_at
+				        t.scaling_clamp, t.eu_unit, t.eu_decimals, t.invert, t.created_at, t.value_labels
 				 FROM tags t
 				 ORDER BY t.sort_order ASC, t.id ASC`,
 			)
@@ -368,7 +371,7 @@ func (h *TagsHandler) List(c *gin.Context) {
 			rows, err = h.db.Query(
 				`SELECT t.id, t.gateway_id, t.code, t.alias, t.data_type, t.historize, t.historize_deadband, t.sort_order, t.json_path,
 				        t.scaling_enabled, t.scaling_raw_min, t.scaling_raw_max, t.scaling_eu_min, t.scaling_eu_max,
-				        t.scaling_clamp, t.eu_unit, t.eu_decimals, t.invert, t.created_at
+				        t.scaling_clamp, t.eu_unit, t.eu_decimals, t.invert, t.created_at, t.value_labels
 				 FROM tags t
 				 JOIN gateways g ON t.gateway_id = g.id
 				 JOIN areas a ON g.area_id = a.id
@@ -394,7 +397,7 @@ func (h *TagsHandler) List(c *gin.Context) {
 			&tag.ID, &tag.GatewayID, &tag.Code, &tag.Alias, &tag.DataType,
 			&tag.Historize, &tag.HistorizeDeadband, &tag.SortOrder, &tag.JsonPath,
 			&tag.ScalingEnabled, &tag.ScalingRawMin, &tag.ScalingRawMax, &tag.ScalingEuMin, &tag.ScalingEuMax,
-			&tag.ScalingClamp, &tag.EuUnit, &tag.EuDecimals, &tag.Invert, &tag.CreatedAt,
+			&tag.ScalingClamp, &tag.EuUnit, &tag.EuDecimals, &tag.Invert, &tag.CreatedAt, &tag.ValueLabels,
 		); err != nil {
 			log.Printf("[API] Scan error: %v", err)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to scan tag"})
@@ -443,14 +446,14 @@ func (h *TagsHandler) Get(c *gin.Context) {
 	err := h.db.QueryRow(
 		`SELECT id, gateway_id, code, alias, data_type, historize, historize_deadband, sort_order, json_path,
 		        scaling_enabled, scaling_raw_min, scaling_raw_max, scaling_eu_min, scaling_eu_max,
-		        scaling_clamp, eu_unit, eu_decimals, invert, created_at
+		        scaling_clamp, eu_unit, eu_decimals, invert, created_at, value_labels
 		 FROM tags WHERE id = $1`,
 		id,
 	).Scan(
 		&tag.ID, &tag.GatewayID, &tag.Code, &tag.Alias, &tag.DataType,
 		&tag.Historize, &tag.HistorizeDeadband, &tag.SortOrder, &tag.JsonPath,
 		&tag.ScalingEnabled, &tag.ScalingRawMin, &tag.ScalingRawMax, &tag.ScalingEuMin, &tag.ScalingEuMax,
-		&tag.ScalingClamp, &tag.EuUnit, &tag.EuDecimals, &tag.Invert, &tag.CreatedAt,
+		&tag.ScalingClamp, &tag.EuUnit, &tag.EuDecimals, &tag.Invert, &tag.CreatedAt, &tag.ValueLabels,
 	)
 
 	if err != nil {
@@ -746,6 +749,15 @@ func (h *TagsHandler) Update(c *gin.Context) {
 		args = append(args, *req.Invert)
 		argPos++
 	}
+	if req.ValueLabels != nil {
+		if verr := req.ValueLabels.Validate(); verr != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": verr.Error()})
+			return
+		}
+		updates = append(updates, "value_labels = $"+strconv.Itoa(argPos))
+		args = append(args, *req.ValueLabels)
+		argPos++
+	}
 
 	if len(updates) == 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "No fields to update"})
@@ -761,14 +773,14 @@ func (h *TagsHandler) Update(c *gin.Context) {
 	query += ` WHERE id = $` + strconv.Itoa(argPos) +
 		` RETURNING id, gateway_id, code, alias, data_type, historize, historize_deadband, sort_order, json_path,
 		            scaling_enabled, scaling_raw_min, scaling_raw_max, scaling_eu_min, scaling_eu_max,
-		            scaling_clamp, eu_unit, eu_decimals, invert, created_at`
+		            scaling_clamp, eu_unit, eu_decimals, invert, created_at, value_labels`
 
 	var tag models.Tag
 	err = h.db.QueryRow(query, args...).Scan(
 		&tag.ID, &tag.GatewayID, &tag.Code, &tag.Alias, &tag.DataType,
 		&tag.Historize, &tag.HistorizeDeadband, &tag.SortOrder, &tag.JsonPath,
 		&tag.ScalingEnabled, &tag.ScalingRawMin, &tag.ScalingRawMax, &tag.ScalingEuMin, &tag.ScalingEuMax,
-		&tag.ScalingClamp, &tag.EuUnit, &tag.EuDecimals, &tag.Invert, &tag.CreatedAt,
+		&tag.ScalingClamp, &tag.EuUnit, &tag.EuDecimals, &tag.Invert, &tag.CreatedAt, &tag.ValueLabels,
 	)
 
 	if err != nil {
@@ -1054,6 +1066,8 @@ type TagWithHierarchy struct {
 	EuUnit         string  `json:"eu_unit"`
 	EuDecimals     int     `json:"eu_decimals"`
 	Invert         bool    `json:"invert"`
+	// ValueLabels name the tag's values (state texts).
+	ValueLabels models.ValueLabels `json:"value_labels,omitempty"`
 }
 
 // ListWithHierarchy handles GET /api/tags/with-hierarchy
@@ -1073,7 +1087,7 @@ func (h *TagsHandler) ListWithHierarchy(c *gin.Context) {
 			a.id as area_id, a.name as area_name,
 			s.id as site_id, s.name as site_name,
 			o.id as org_id, o.name as org_name,
-			t.scaling_enabled, t.scaling_raw_min, t.scaling_raw_max, t.scaling_eu_min, t.scaling_eu_max, t.scaling_clamp, t.eu_unit, t.eu_decimals, t.invert
+			t.scaling_enabled, t.scaling_raw_min, t.scaling_raw_max, t.scaling_eu_min, t.scaling_eu_max, t.scaling_clamp, t.eu_unit, t.eu_decimals, t.invert, t.value_labels
 		FROM tags t
 		JOIN gateways g ON t.gateway_id = g.id
 		JOIN areas a ON g.area_id = a.id
@@ -1103,7 +1117,7 @@ func (h *TagsHandler) ListWithHierarchy(c *gin.Context) {
 			&areaID, &areaName,
 			&siteID, &siteName,
 			&orgIDVal, &orgName,
-			&tag.ScalingEnabled, &tag.ScalingRawMin, &tag.ScalingRawMax, &tag.ScalingEuMin, &tag.ScalingEuMax, &tag.ScalingClamp, &tag.EuUnit, &tag.EuDecimals, &tag.Invert,
+			&tag.ScalingEnabled, &tag.ScalingRawMin, &tag.ScalingRawMax, &tag.ScalingEuMin, &tag.ScalingEuMax, &tag.ScalingClamp, &tag.EuUnit, &tag.EuDecimals, &tag.Invert, &tag.ValueLabels,
 		)
 		if err != nil {
 			log.Printf("[API] Scan error in ListWithHierarchy: %v", err)

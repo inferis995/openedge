@@ -346,6 +346,8 @@ check "three points imported as tags" 3 "$(json '["created"]')"
 api POST "/gateways/$BMS/bacnet/import" '{"devices":[1001]}' > /dev/null
 check "the whole device imported, the three skipped" "404 3" "$(json '["created"]') $(json '["skipped"]')"
 tid() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT id FROM tags WHERE gateway_id = $BMS AND code = '$1'"; }
+check "a multi-state point brings its state texts" '{"1": "Off", "2": "Comfort", "3": "Economy"}' \
+	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT value_labels FROM tags WHERE id = $(tid "1001/MSV:1")")"
 check "the tag carries the unit" "°C" "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT eu_unit FROM tags WHERE id = $(tid "1001/AI:1")")"
 sleep 6
 check "analog value read" 18.5 "$(current "$(tid "1001/AI:1")")"

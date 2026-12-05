@@ -1118,7 +1118,7 @@ Orari e tag si chiedono all'utente, non si inventano.
 | `create_tag` | POST /api/tags |
 | `delete_tag` | DELETE /api/tags/{id} |
 | `set_tag_alarms` | PUT /api/tags/{id}/alarms |
-| `import_html_widget` | POST /api/synoptics (pagina widget HTML con binding) |
+| `import_html_widget` | POST /api/synoptics (pagina widget HTML; binding `{prop, tag_id, writable}`: `writable` rende la proprietà comandabile con `cwidget.write`, sempre con conferma dell'operatore; API della pagina in docs/HTML_WIDGETS.md) |
 
 **Sinottici** — pagine SCADA:
 
