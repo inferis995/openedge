@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 )
 
 // parseGatewayConnConfig extracts host/port from the JSONB connection_config field
@@ -101,14 +100,13 @@ type InfrastructureResponse struct {
 }
 
 func (h *InfrastructureHandler) List(c *gin.Context) {
-	isGlobal := middleware.IsGlobalAdmin(c)
-	orgID, _ := c.Get("org_id")
-
-	var orgIDPtr *int
-	if !isGlobal {
-		if oid, ok := orgID.(int); ok {
-			orgIDPtr = &oid
-		}
+	// The caller's organization from the JWT (resolveTargetOrg). This read
+	// c.Get("org_id"), which nothing sets: an organization's administrator
+	// got no scope, and the query below returned every organization's
+	// gateways, connection settings and their passwords included.
+	orgIDPtr, ok := resolveTargetOrg(c)
+	if !ok {
+		return
 	}
 
 	query := `

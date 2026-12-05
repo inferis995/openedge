@@ -145,14 +145,13 @@ type SecurityCheck struct {
 }
 
 func (h *SecurityHandler) Overview(c *gin.Context) {
+	// The caller's organization from the JWT (resolveTargetOrg). This read
+	// c.Get("org_id"), which nothing sets: an organization's user got no
+	// scope and every figure here was zero.
 	isGlobal := middleware.IsGlobalAdmin(c)
-	orgID, _ := c.Get("org_id")
-
-	var orgIDVal *int
-	if !isGlobal {
-		if oid, ok := orgID.(int); ok {
-			orgIDVal = &oid
-		}
+	orgIDVal, ok := resolveTargetOrg(c)
+	if !ok {
+		return
 	}
 
 	breakdown := ScoreBreakdown{
@@ -289,14 +288,13 @@ type SecurityEventRow struct {
 }
 
 func (h *SecurityHandler) Events(c *gin.Context) {
+	// The caller's organization from the JWT (resolveTargetOrg). This read
+	// c.Get("org_id"), which nothing sets: an organization's user got no
+	// scope and every figure here was zero.
 	isGlobal := middleware.IsGlobalAdmin(c)
-	orgID, _ := c.Get("org_id")
-
-	var orgIDVal *int
-	if !isGlobal {
-		if oid, ok := orgID.(int); ok {
-			orgIDVal = &oid
-		}
+	orgIDVal, ok := resolveTargetOrg(c)
+	if !ok {
+		return
 	}
 
 	limitStr := c.DefaultQuery("limit", "50")
@@ -450,13 +448,13 @@ func complianceChecks(backupPassed, mqttPassed, mfaPassed bool, mfaDetail string
 
 func (h *SecurityHandler) Compliance(c *gin.Context) {
 	// Check MFA
+	// The caller's organization from the JWT (resolveTargetOrg). This read
+	// c.Get("org_id"), which nothing sets: an organization's user got no
+	// scope and every figure here was zero.
 	isGlobal := middleware.IsGlobalAdmin(c)
-	orgID, _ := c.Get("org_id")
-	var orgIDVal *int
-	if !isGlobal {
-		if oid, ok := orgID.(int); ok {
-			orgIDVal = &oid
-		}
+	orgIDVal, ok := resolveTargetOrg(c)
+	if !ok {
+		return
 	}
 
 	mfaPassed := false

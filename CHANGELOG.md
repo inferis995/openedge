@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **An organization's administrator saw every organization's gateways** on
+  the infrastructure page (`GET /api/infrastructure`), connection settings
+  and their passwords included: the handler read the caller's organization
+  from a context key nothing sets, and with no scope the query returned all
+  of them. The Security Center's figures were empty for the same reason.
+
 ### Added
 
 - **BACnet/IP driver** (`BACNET_IP` gateways), read only: one gateway is one
@@ -54,6 +62,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   evaluated.
 
 ### Fixed
+
+- Logging out answered 401 and was never audited, and an administrator could
+  delete their own account: both read the user from context keys nothing
+  sets. They read the session's claims now (`middleware.GetUsername`).
 
 - Importing tags from LoRaWAN devices failed every time: the insert named
   columns the tags table does not have (`display_order`, `updated_at`) and an
