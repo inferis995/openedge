@@ -117,6 +117,8 @@ jobs:
             path: services/driver-redis
           - service: driver-bacnet
             path: services/driver-bacnet
+          - service: driver-knx
+            path: services/driver-knx
           - service: engine-historian
             path: services/engine-historian
 

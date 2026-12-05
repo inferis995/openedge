@@ -1,0 +1,52 @@
+{
+    "knx": {
+        "config": {
+            "title": "KNX bus through a KNX/IP interface or router",
+            "hint_bus": "Tunnelling to a KNX/IP interface (port 3671), or routing on a KNX/IP router's multicast group.",
+            "hint_code": "Tag code = group address:datapoint type, with >command address when it differs from the status, e.g.",
+            "hint_ets": "Addresses are imported from the ETS export (Group Addresses → Export) or from the bus monitor.",
+            "mode": "Mode",
+            "mode_tunnel": "Tunnelling (KNX/IP interface)",
+            "mode_routing": "Routing (KNX/IP router, multicast)",
+            "gateway_ip": "Interface IP address",
+            "gateway_port": "Port",
+            "individual_address": "Driver's individual address",
+            "local_ip": "Local IP",
+            "optional": "optional",
+            "telegrams_per_s": "Telegrams per second (max)",
+            "route_back": "Answer to the sender's address (NAT)",
+            "route_back_hint": "For a driver behind NAT: the interface answers where the request came from, not the declared address.",
+            "read_on_start": "Read every value on connecting",
+            "read_on_start_hint": "Sends a GroupValueRead for each tag when the driver connects; then values come from the bus.",
+            "monitor": "Bus monitor",
+            "monitor_hint": "Records the group addresses travelling on the bus, to find those missing from the ETS export.",
+            "writes": "Commands enabled",
+            "writes_hint": "Allows writing (GroupValueWrite) tags from the platform. Off by default."
+        },
+        "panel": {
+            "title": "KNX — {{name}}",
+            "ets_title": "Import from the ETS project",
+            "ets_hint": "In ETS: Group Addresses → Export group addresses (CSV or XML). Every address with a datapoint type becomes a tag with name and unit.",
+            "ets_pick": "Choose the file exported from ETS",
+            "ets_found": "{{total}} addresses with a datapoint type, {{fresh}} new; {{unsupported}} without a supported type.",
+            "ets_import": "Create {{count}} tags",
+            "already": "already a tag: {{tag}}",
+            "no_dpt": "type {{dpt}} unsupported or missing: import it from the monitor, picking the type",
+            "imported": "{{created}} tags created, {{skipped}} already there.",
+            "monitor_title": "Bus monitor",
+            "monitor_hint": "Group addresses seen on the bus, with the last raw value and who sent it. For one without a tag, pick the datapoint type and create it.",
+            "monitor_empty": "No telegram yet (the monitor writes every 10 seconds).",
+            "col_address": "Address",
+            "col_name": "Name",
+            "col_dpt": "Type",
+            "col_path": "Group",
+            "col_last": "Last",
+            "col_source": "Sender",
+            "col_count": "Telegrams",
+            "col_tag": "Tag",
+            "make_tag": "Create tag",
+            "button": "Group addresses"
+        },
+        "code_help": "Group address:datapoint type, e.g. 1/1/1:9.001 (temperature); with a command address other than the status: 1/2/1:1.001>1/2/0."
+    }
+}

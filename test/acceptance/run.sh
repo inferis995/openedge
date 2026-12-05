@@ -59,7 +59,7 @@ json() { python3 -c "import sys,json; print(json.load(open('$WORK/last.json'))$1
 write() { api POST "/tags/$1/write" "{\"value\":$2}"; }
 
 # A leftover run on these ports would answer instead of this one.
-for port in 1883 6379 18081 15020 11020 14840 18099 18097; do
+for port in 1883 6379 18081 15020 11020 14840 18099 18097 18096; do
 	if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
 		echo "port $port is already in use: stop the previous run first" >&2
 		exit 2
@@ -69,11 +69,11 @@ done
 echo "== build (in $WORK)"
 cd "$ROOT"
 BACNET_PY=${OPENEDGE_BACNET_PYTHON:-python3}
-if ! "$BACNET_PY" -c 'import bacpypes3' 2> /dev/null; then
-	echo "no bacpypes3 in $BACNET_PY: set OPENEDGE_BACNET_PYTHON to a Python that has it" >&2
+if ! "$BACNET_PY" -c 'import bacpypes3, xknx' 2> /dev/null; then
+	echo "no bacpypes3 and xknx in $BACNET_PY: set OPENEDGE_BACNET_PYTHON to a Python that has them" >&2
 	exit 2
 fi
-for p in core-api driver-modbus driver-s7 driver-opcua driver-bacnet cli; do
+for p in core-api driver-modbus driver-s7 driver-opcua driver-bacnet driver-knx cli; do
 	go build -o "$WORK/$p" "./services/$p" || exit 1
 done
 go build -o "$WORK/plcsim" ./test/acceptance/plcsim || exit 1
@@ -451,6 +451,76 @@ api GET "/gateways/$BMS/bacnet/trendlogs" > /dev/null
 check "the trend log, what it records and the tag it fills" "AHU01'TSu'TL AI:1/present-value $AI1" \
 	"$(python3 -c "import json; l=json.load(open('$WORK/last.json'))[0]; print(l['name'], l['logged'], l['tag_id'])")"
 check "the last recovery counted" t "$(python3 -c "import json; print('t' if json.load(open('$WORK/last.json'))[0]['recovered'] > 0 else 'f')")"
+
+echo "== KNX: a room bus through a KNX/IP interface, imported from ETS, read and commanded"
+# xknx (an independent KNX stack) plays the interface and the room devices.
+"$BACNET_PY" -I test/acceptance/knxsim.py --address 127.0.0.1:13671 --control 18096 > "$WORK/knxsim.log" 2>&1 &
+PIDS+=($!)
+kstate() { curl -s http://127.0.0.1:18096/state | python3 -c "import sys,json; s=json.load(sys.stdin); print($1)"; }
+check "a tunnel without the interface's address is refused" 400 "$(api POST /gateways \
+	'{"name":"KBAD","area_id":1,"driver_type":"KNX_IP","enabled":false,"connection_config":{"mode":"tunnel"}}')"
+api POST /gateways '{"name":"KNX","area_id":1,"driver_type":"KNX_IP","enabled":true,"connection_config":{"gateway_ip":"127.0.0.1","gateway_port":13671}}' > /dev/null
+KNXGW=$(json '["id"]')
+# The driver runs before anything is imported, as in a plant: the import has
+# to tell it about the new tags.
+env "${COMMON[@]}" MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
+	GATEWAY_ID="$KNXGW" ORG_ID=2 SPOOL_DIR="$WORK/spool-knx" "$WORK/driver-knx" > "$WORK/driver-knx.log" 2>&1 &
+PIDS+=($!)
+cat > "$WORK/ets.xml" << 'ETS'
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<GroupAddress-Export xmlns="http://knx.org/xml/ga-export/01">
+  <GroupRange Name="Piano terra" RangeStart="2048" RangeEnd="4095">
+    <GroupRange Name="Clima" RangeStart="2304" RangeEnd="2559">
+      <GroupAddress Name="Temperatura soggiorno" Address="1/1/1" DPTs="DPST-9-1" />
+      <GroupAddress Name="Setpoint soggiorno" Address="1/1/2" DPTs="DPST-9-1" />
+    </GroupRange>
+    <GroupRange Name="Luci" RangeStart="2560" RangeEnd="2815">
+      <GroupAddress Name="Luce cucina stato" Address="1/2/1" DPTs="DPST-1-1" />
+      <GroupAddress Name="Testo display" Address="1/2/9" DPTs="DPST-16-0" />
+    </GroupRange>
+  </GroupRange>
+</GroupAddress-Export>
+ETS
+ETS64=$(base64 -w0 "$WORK/ets.xml")
+api POST "/gateways/$KNXGW/knx/import" "{\"ets_base64\":\"$ETS64\",\"preview\":true}" > /dev/null
+check "the ETS export read: three addresses, the text one without a supported type" "3 1 Piano terra / Clima" \
+	"$(python3 -c "import json; d=json.load(open('$WORK/last.json')); print(len(d['addresses']), len(d['unsupported']), d['addresses'][0]['path'])")"
+api POST "/gateways/$KNXGW/knx/import" "{\"ets_base64\":\"$ETS64\"}" > /dev/null
+check "three tags from the ETS export" 3 "$(json '["created"]')"
+ktid() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT id FROM tags WHERE gateway_id = $KNXGW AND code LIKE '$1%'"; }
+check "the tag carries the unit of its type" "1/1/1:9.001 °C REAL" \
+	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT code || ' ' || eu_unit || ' ' || data_type FROM tags WHERE id = $(ktid 1/1/1)")"
+# The light's status is commanded on 1/2/0, as KNX actuators have it.
+psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qc "UPDATE tags SET code = '1/2/1:1.001>1/2/0' WHERE id = $(ktid 1/2/1)"
+api POST "/gateways/$KNXGW/knx/import" '{"points":[{"address":"1/4/1","dpt":"14.056","name":"Potenza"}]}' > /dev/null
+check "an address added by hand" 1 "$(json '["created"]')"
+for _ in $(seq 20); do [ "$(current "$(ktid 1/1/1)")" == 21.5 ] && break; sleep 0.5; done
+check "the room temperature read on connecting (GroupValueRead)" 21.5 "$(current "$(ktid 1/1/1)")"
+# The reads on connecting go out one by one: the power may come a moment later.
+for _ in $(seq 20); do [ "$(current "$(ktid 1/4/1)")" == 1234.5 ] && break; sleep 0.5; done
+check "the power read in its 4-byte type" 1234.5 "$(current "$(ktid 1/4/1)")"
+curl -s "http://127.0.0.1:18096/set?ga=1/1/1&value=23.5" > /dev/null
+for _ in $(seq 20); do [ "$(current "$(ktid 1/1/1)")" == 23.5 ] && break; sleep 0.5; done
+check "a sensor's change arrives from the bus" 23.5 "$(current "$(ktid 1/1/1)")"
+check "KNX commands are off until the gateway enables them" 409 "$(write "$(ktid 1/1/2)" 22.5)"
+api PUT "/gateways/$KNXGW" '{"connection_config":{"gateway_ip":"127.0.0.1","gateway_port":13671,"writes_enabled":true}}' > /dev/null
+sleep 3
+sub "cmd/write/result/$KNXGW"; sleep 1; write "$(ktid 1/2/1)" true > /dev/null; wait "$SUB_PID"
+check "the light switched on 1/2/0 and confirmed by its status 1/2/1" "True written to 1/2/0 and confirmed by 1/2/1" \
+	"$(result '["success"]') $(result '["message"]')"
+check "the actuator holds it" True "$(kstate 's["values"]["1/2/0"]')"
+sub "cmd/write/result/$KNXGW"; sleep 1; write "$(ktid 1/1/2)" 22.5 > /dev/null; wait "$SUB_PID"
+check "the setpoint written and read back" "True written to 1/1/2 and read back" "$(result '["success"]') $(result '["message"]')"
+check "the thermostat holds 22.5" 22.5 "$(kstate 's["values"]["1/1/2"]')"
+check "commands audited by the driver" 2 "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM audit_logs WHERE username = 'driver-knx:$KNXGW' AND success")"
+curl -s "http://127.0.0.1:18096/set?ga=1/3/1&value=60" > /dev/null
+for _ in $(seq 30); do
+	api GET "/gateways/$KNXGW/knx/seen" > /dev/null
+	[ "$(python3 -c "import json; print(any(s['address']=='1/3/1' for s in json.load(open('$WORK/last.json'))))")" == True ] && break
+	sleep 1
+done
+check "the bus monitor saw the blind, which has no tag, with its byte" "1/3/1 99 write 1.1.10" \
+	"$(python3 -c "import json; s=[x for x in json.load(open('$WORK/last.json')) if x['address']=='1/3/1'][0]; print(s['address'], s['last_raw'], s['last_service'], s['last_source'])")"
 
 echo "== Equipment: the controller read as an air handling unit, its synoptic drawn"
 api POST /equipment/match "{\"gateway_id\":$BMS,\"prefix\":\"1001/\"}" > /dev/null

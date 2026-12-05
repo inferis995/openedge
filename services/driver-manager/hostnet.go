@@ -17,9 +17,13 @@ import (
 // the manager's network: enough when every device is reached by address or
 // through a BBMD (foreign device registration), and nothing is broadcast.
 
+// A KNX gateway shares the host's network for the same reason: routing is
+// multicast on the building network, and a tunnel's interface answers the
+// address the driver sends from, which on the bridge is the container's.
+//
 // usesHostNetwork reports whether a gateway's driver runs on the host network.
 func usesHostNetwork(g *models.Gateway) bool {
-	if g.DriverType != "BACNET_IP" {
+	if g.DriverType != "BACNET_IP" && g.DriverType != "KNX_IP" {
 		return false
 	}
 	mode, _ := g.ConnectionConfig["network_mode"].(string)

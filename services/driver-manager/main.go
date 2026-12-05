@@ -68,6 +68,7 @@ var driverResourceLimits = map[string]ResourceLimits{
 	"OPC_UA":     {CPU: 1000000000, Memory: 256 * 1024 * 1024}, // 1.0 CPU, 256MB
 	"LORAWAN":    {CPU: 250000000, Memory: 64 * 1024 * 1024},   // 0.25 CPU, 64MB — event-driven, low overhead
 	"BACNET_IP":  {CPU: 500000000, Memory: 128 * 1024 * 1024},  // 0.5 CPU, 128MB — a building network can hold tens of thousands of points
+	"KNX_IP":     {CPU: 250000000, Memory: 64 * 1024 * 1024},   // 0.25 CPU, 64MB — event-driven, a bus carries tens of telegrams a second
 }
 
 // GatewayState tracks the current state of a gateway container
@@ -534,6 +535,7 @@ var driverServices = map[string]string{
 	"OPC_UA":     "driver-opcua",
 	"LORAWAN":    "driver-lorawan",
 	"BACNET_IP":  "driver-bacnet",
+	"KNX_IP":     "driver-knx",
 }
 
 // imageNameForDriver returns the Docker image for a driver type, or "" if unknown.
@@ -593,6 +595,8 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 		containerNamePrefix = "driver-lorawan"
 	case "BACNET_IP":
 		containerNamePrefix = "driver-bacnet"
+	case "KNX_IP":
+		containerNamePrefix = "driver-knx"
 	default:
 		return fmt.Errorf("unsupported driver type: %s", gateway.DriverType)
 	}

@@ -15,6 +15,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/bacnet"
+	"github.com/ralph/industrial-edge-middleware/internal/knx"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 )
@@ -26,6 +27,11 @@ func validateDriverConfig(driverType string, cfg models.ConnectionConfig) error 
 	if strings.EqualFold(driverType, "BACNET_IP") {
 		if _, err := bacnet.ParseGatewayConfig(map[string]interface{}(cfg)); err != nil {
 			return fmt.Errorf("BACnet connection_config: %w", err)
+		}
+	}
+	if strings.EqualFold(driverType, "KNX_IP") {
+		if _, err := knx.ParseGatewayConfig(map[string]interface{}(cfg)); err != nil {
+			return fmt.Errorf("KNX connection_config: %w", err)
 		}
 	}
 	return nil
@@ -53,24 +59,30 @@ func NewBACnetHandler(db *sql.DB, mqtt MQTTClient) *BACnetHandler {
 // bacnetGateway answers with an error and returns false unless :id is a
 // BACnet gateway the caller may see.
 func (h *BACnetHandler) bacnetGateway(c *gin.Context) (int, bool) {
+	return gatewayOfDriver(c, h.db, "BACNET_IP", "BACnet")
+}
+
+// gatewayOfDriver answers with an error and returns false unless :id is a
+// gateway of driverType the caller may see.
+func gatewayOfDriver(c *gin.Context, db *sql.DB, driverType, label string) (int, bool) {
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid gateway id"})
 		return 0, false
 	}
 	var org int
-	var driverType string
-	err = h.db.QueryRowContext(c.Request.Context(), `
+	var got string
+	err = db.QueryRowContext(c.Request.Context(), `
 		SELECT s.org_id, g.driver_type FROM gateways g
 		JOIN areas a ON a.id = g.area_id
 		JOIN sites s ON s.id = a.site_id
-		WHERE g.id = $1`, id).Scan(&org, &driverType)
+		WHERE g.id = $1`, id).Scan(&org, &got)
 	if filter := middleware.GetOrgFilterForQuery(c); err != nil || (filter != nil && *filter != org) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Gateway not found"})
 		return 0, false
 	}
-	if driverType != "BACNET_IP" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "not a BACnet gateway (driver_type " + driverType + ")"})
+	if got != driverType {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "not a " + label + " gateway (driver_type " + got + ")"})
 		return 0, false
 	}
 	return id, true

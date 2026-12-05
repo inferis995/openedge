@@ -15,6 +15,8 @@ func TestBACnetDriversRunOnTheHostNetwork(t *testing.T) {
 		{"BACNET_IP", nil, true},
 		{"BACNET_IP", "host", true},
 		{"BACNET_IP", " Bridge ", false},
+		{"KNX_IP", nil, true},
+		{"KNX_IP", "bridge", false},
 		{"MODBUS_TCP", "host", false},
 		{"OPC_UA", nil, false},
 	} {

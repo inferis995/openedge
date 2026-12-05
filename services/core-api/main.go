@@ -622,6 +622,10 @@ func main() {
 			gateways.GET("/:id/bacnet/devices/:device/objects", bacnetHandler.Objects)
 			gateways.POST("/:id/bacnet/import", middleware.RequireRole(models.RoleAdmin), bacnetHandler.Import)
 			gateways.GET("/:id/bacnet/alarms", bacnetHandler.Alarms)
+			// KNX: group addresses from the ETS project, and the bus monitor.
+			knxHandler := handlers.NewKNXHandler(database, mqttClient)
+			gateways.POST("/:id/knx/import", middleware.RequireRole(models.RoleAdmin), knxHandler.Import)
+			gateways.GET("/:id/knx/seen", knxHandler.Seen)
 			gateways.GET("/:id/bacnet/trendlogs", bacnetHandler.TrendLogs)
 			gateways.GET("/:id/bacnet/devices/:device/schedules", bacnetHandler.Schedules)
 			gateways.POST("/:id/bacnet/devices/:device/schedules/refresh", bacnetHandler.RefreshSchedules)

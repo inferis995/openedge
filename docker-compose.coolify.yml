@@ -338,6 +338,15 @@ services:
     deploy:
       replicas: 0
 
+  driver-knx:
+    profiles: ["edge"]
+    build:
+      context: .
+      dockerfile: services/driver-knx/Dockerfile
+    image: industrial-driver-knx:latest
+    deploy:
+      replicas: 0
+
   # ── Forecaster — optional, profile: forecast ────────────────────────────────
   # Timestral on CPU for tag forecasts (docs/FORECASTING.md, "Installare il
   # modello"). Enable the "forecast" profile in Coolify, and set
