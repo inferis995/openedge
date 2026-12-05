@@ -278,7 +278,8 @@
     "n_active_one": "{{count}} active alarm",
     "n_active_other": "{{count}} active alarms",
     "pinned": "Pinned synoptics",
-    "tv_mode": "TV mode"
+    "tv_mode": "TV mode",
+    "off_shift": "Off shift: no planned time, no OEE to compute."
   },
   "alarmsPage": {
     "load_failed": "Could not load alarms",

@@ -106,7 +106,8 @@ done
 ctrl addClientRole "$MQTT_ADMIN" openedge-platform 1
 ctrl setDefaultACLAccess publishClientReceive deny
 pub() { mosquitto_pub -h 127.0.0.1 -u "$MQTT_ADMIN" -P "$MQTT_ADMIN_PASS" "$@"; }
-"$WORK/plcsim" > "$WORK/plcsim.log" 2>&1 &
+mkdir -p "$WORK/plc-certs"
+"$WORK/plcsim" -cert-dir "$WORK/plc-certs" > "$WORK/plcsim.log" 2>&1 &
 PIDS+=($!)
 
 COMMON=(DB_HOST=127.0.0.1 DB_USER="$PGUSER" DB_PASSWORD="$PGPASSWORD" DB_NAME=$DB MQTT_HOST=127.0.0.1)
@@ -189,6 +190,20 @@ check "Modbus reading reaches core-api" -70000 "$(current 3)"
 check "S7 reading reaches core-api" -321 "$(current 6)"
 check "OPC UA reading reaches core-api" 42 "$(current 10)"
 
+# The result a driver publishes is what the device holds after the write.
+sub() {
+	timeout 10 mosquitto_sub -h 127.0.0.1 -u "$MQTT_ADMIN" -P "$MQTT_ADMIN_PASS" -C 1 -t "$1" > "$WORK/result.json" 2> /dev/null &
+	SUB_PID=$!
+}
+result() { python3 -c "import json; print(json.load(open('$WORK/result.json'))$1)"; }
+sub cmd/write/result/2; sleep 1; write 7 21.5 > /dev/null; wait "$SUB_PID"
+check "S7 result: read back from the PLC" "written and read back" "$(result '["message"]')"
+check "S7 result carries the PLC's value" 21.5 "$(result '["read_back"]')"
+sub cmd/write/result/3; sleep 1; write 12 8.25 > /dev/null; wait "$SUB_PID"
+check "OPC UA result: read back from the server" "written and read back" "$(result '["message"]')"
+sub cmd/write/result/1; sleep 1; write 4 6.5 > /dev/null; wait "$SUB_PID"
+check "Modbus result: read back from the device" "written and read back" "$(result '["message"]')"
+
 echo "== switching off, scaling, refusals"
 write 5 false > /dev/null; write 9 false > /dev/null; write 11 false > /dev/null
 check "INT out of range refused" 400 "$(write 1 40000)"
@@ -252,7 +267,7 @@ check "a driver's login cannot send a write command" 777 "$(state 's["modbus_din
 echo "== the PLCs restart"
 kill "${PIDS[0]}"
 sleep 8
-"$WORK/plcsim" > "$WORK/plcsim2.log" 2>&1 &
+"$WORK/plcsim" -cert-dir "$WORK/plc-certs" > "$WORK/plcsim2.log" 2>&1 &
 PIDS[0]=$!
 sleep 25
 write 3 31337 > /dev/null; write 6 -5 > /dev/null; write 10 2024 > /dev/null
@@ -260,6 +275,25 @@ sleep 4
 check "Modbus after reconnect" 31337 "$(state 's["modbus_dint_20"]')"
 check "S7 after reconnect" -5 "$(state 's["s7_db1_int_2"]')"
 check "OPC UA after reconnect" 2024 "$(state 's["opcua"]["Setpoint"]')"
+
+echo "== the OPC UA server's certificate changes"
+# Another certificate at the same address: refused until an administrator
+# resets the trust, then accepted.
+kill "${PIDS[0]}"
+rm -rf "$WORK/plc-certs"/*
+sleep 8
+"$WORK/plcsim" -cert-dir "$WORK/plc-certs" > "$WORK/plcsim3.log" 2>&1 &
+PIDS[0]=$!
+sleep 25
+write 10 555 > /dev/null
+sleep 4
+check "a server with another certificate is refused" 0 "$(state 's["opcua"]["Setpoint"]')"
+check "the refusal names the certificate" 1 "$(grep -ac 'not trusted' "$WORK/driver-opcua.log" | awk '{print ($1>0)}')"
+check "an administrator resets the trust" 204 "$(api DELETE /gateways/3/opcua-server-trust)"
+sleep 25
+write 10 556 > /dev/null
+sleep 4
+check "after the reset the new server is trusted" 556 "$(state 's["opcua"]["Setpoint"]')"
 
 echo
 echo "== $PASS passed, $FAIL failed (logs in $WORK)"

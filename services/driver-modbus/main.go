@@ -523,7 +523,11 @@ func (d *Driver) executeWrite(cmd WriteCommand) {
 	}
 
 	log.Printf("[DRIVER] Write successful to %s (Value: %v)", cmd.Code, cmd.Value)
-	d.publishWriteResult(cmd.TagID, true, "write OK", cmd.Value)
+	// What the device holds now, not what was commanded (the read-back used
+	// to be the commanded value itself).
+	read, readErr := d.readBackValue(addr, cmd.DataType)
+	ok, msg, readBack := commands.ReadBackResult(cmd.Value, read, readErr, cmd.DataType)
+	d.publishWriteResult(cmd.TagID, ok, msg, readBack)
 
 	d.updateState(cmd.TagID, cmd.Value, 0)
 
@@ -716,47 +720,6 @@ func (d *Driver) readBackValue(addr modbus.Address, dataType string) (interface{
 	}
 }
 
-// verifyReadBack compares the written value with the read-back value
-func (d *Driver) verifyReadBack(written, readBack interface{}, dataType string) bool {
-	switch dataType {
-	case "BOOL":
-		// Compare booleans
-		wBool := false
-		if v, ok := written.(bool); ok {
-			wBool = v
-		} else if v, ok := written.(float64); ok {
-			wBool = v != 0
-		}
-		rBool, ok := readBack.(bool)
-		if !ok {
-			return false
-		}
-		return wBool == rBool
-
-	case "INT", "UINT", "DINT":
-		// Compare as integers (within tolerance of 0)
-		wFloat, ok1 := written.(float64)
-		rFloat, ok2 := readBack.(float64)
-		if !ok1 || !ok2 {
-			return false
-		}
-		return int64(wFloat) == int64(rFloat)
-
-	case "REAL":
-		// Compare as float32 (with small epsilon for floating point precision)
-		wFloat, ok1 := written.(float64)
-		rFloat, ok2 := readBack.(float64)
-		if !ok1 || !ok2 {
-			return false
-		}
-		// Compare at float32 precision
-		diff := math.Abs(wFloat - rFloat)
-		return diff < 0.01 || (wFloat != 0 && diff/math.Abs(wFloat) < 0.001)
-
-	default:
-		return false
-	}
-}
 
 // handleLegacyWriteCommand handles write commands in legacy MQTT format
 // Topic format: cmd/{org}/{site}/{area}/{gateway}/{alias}

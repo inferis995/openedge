@@ -1,6 +1,8 @@
 package commands
 
-import "encoding/json"
+import (
+	"encoding/json"
+)
 
 // Commands that reach a driver without passing through core-api — the legacy
 // cmd/{org}/{site}/{area}/{gateway}/{tag} topic and Sparkplug DCMD — were

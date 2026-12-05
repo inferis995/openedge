@@ -125,3 +125,65 @@ func TestIdentityRoundTrip(t *testing.T) {
 		t.Errorf("thumbprint %s vs %s", back.Thumbprint(), id.Thumbprint())
 	}
 }
+
+// A secured channel goes only to the server whose certificate the gateway
+// trusts: a pinned thumbprint must match, and a trust-on-first-use gateway
+// refuses a server whose certificate changed.
+func TestServerCertificateIsChecked(t *testing.T) {
+	endpoint, _ := startTestServer(t)
+	identity := clientIdentity(t)
+	secured := func() Config {
+		return Config{Endpoint: endpoint, SecurityMode: ModeSignAndEncrypt, SecurityPolicy: "Basic256Sha256",
+			Identity: identity, ApplicationURI: ApplicationURI("gateway-1"), Timeout: 10 * time.Second}
+	}
+
+	cfg := secured()
+	cfg.ServerThumbprint = "00:11:22"
+	if err := NewClient(cfg).Connect(); err == nil || !strings.Contains(err.Error(), "not trusted") {
+		t.Fatalf("a wrong pinned thumbprint was accepted: %v", err)
+	}
+
+	var seen []string
+	trusted := ""
+	tofu := func(thumb string) error {
+		seen = append(seen, thumb)
+		if trusted == "" {
+			trusted = thumb
+		}
+		if thumb != trusted {
+			return ErrServerCertificate
+		}
+		return nil
+	}
+	cfg = secured()
+	cfg.TrustServer = tofu
+	c := NewClient(cfg)
+	if err := c.Connect(); err != nil {
+		t.Fatalf("first connection: %v", err)
+	}
+	c.Disconnect()
+	cfg = secured()
+	cfg.ServerThumbprint = trusted // pinning the one seen works too
+	c = NewClient(cfg)
+	if err := c.Connect(); err != nil {
+		t.Fatalf("pinned to the right thumbprint: %v", err)
+	}
+	c.Disconnect()
+
+	// A different server (new certificate) at the same address.
+	other, _ := startTestServer(t)
+	cfg = secured()
+	cfg.Endpoint = other
+	cfg.TrustServer = tofu
+	if err := NewClient(cfg).Connect(); err == nil {
+		t.Fatal("a server with another certificate was trusted")
+	}
+	if len(seen) != 2 || seen[0] == seen[1] {
+		t.Errorf("thumbprints seen: %v", seen)
+	}
+
+	// None/None has nothing to check.
+	if err := CheckServerCertificate(&Config{ServerThumbprint: "x"}, &ua.EndpointDescription{SecurityMode: ua.MessageSecurityModeNone}); err != nil {
+		t.Errorf("None/None: %v", err)
+	}
+}

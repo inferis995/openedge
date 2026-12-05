@@ -302,6 +302,9 @@ services:
       # it receive only that organization's commands: not as the administrator.
       # Set to platform to go back to the manager's own login.
       DRIVER_MQTT_CREDENTIALS: ${DRIVER_MQTT_CREDENTIALS:-organization}
+      # Passed on to the drivers, which read secrets core-api stored encrypted
+      # (an OPC UA gateway's client key).
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
       MQTT_USERNAME: ${MQTT_ADMIN_USER:-core-api}
       MQTT_PASSWORD: ${MQTT_ADMIN_PASSWORD:-}
       # Remote edge (cloud-hosted): set CORE_API_URL + CORE_API_TOKEN
