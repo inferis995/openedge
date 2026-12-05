@@ -104,6 +104,7 @@ updates:
       - /services/driver-mqtt
       - /services/driver-redis
       - /services/driver-lorawan
+      - /services/driver-bacnet
     schedule:
       interval: weekly
       day: monday

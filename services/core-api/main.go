@@ -614,6 +614,13 @@ func main() {
 			gateways.GET("/:id/lorawan/devices", lorawanHandler.ListDevices)
 			gateways.POST("/:id/lorawan/devices/import", middleware.RequireRole(models.RoleAdmin), lorawanHandler.ImportTags)
 			gateways.POST("/:id/lorawan/downlink", middleware.RequireRole(models.RoleAdmin), lorawanHandler.Downlink)
+
+			// BACnet network catalog: scan, browse, import tags.
+			bacnetHandler := handlers.NewBACnetHandler(database, mqttClient)
+			gateways.POST("/:id/bacnet/discover", middleware.RequireRole(models.RoleAdmin), bacnetHandler.Discover)
+			gateways.GET("/:id/bacnet/devices", bacnetHandler.Devices)
+			gateways.GET("/:id/bacnet/devices/:device/objects", bacnetHandler.Objects)
+			gateways.POST("/:id/bacnet/import", middleware.RequireRole(models.RoleAdmin), bacnetHandler.Import)
 		}
 
 		// Inventory — the list of what is actually installed, which is the

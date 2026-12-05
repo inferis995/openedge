@@ -117,6 +117,9 @@ func gatewayAcceptsWrites(ctx context.Context, db *sql.DB, gatewayID int) error 
 		if strings.EqualFold(driverType, "LORAWAN") {
 			return fmt.Errorf("%w (%s): send a downlink to the device instead", ErrDriverCannotWrite, driverType)
 		}
+		if strings.EqualFold(driverType, "BACNET_IP") {
+			return fmt.Errorf("%w (%s): BACnet gateways are read only", ErrDriverCannotWrite, driverType)
+		}
 		return fmt.Errorf("%w (%s)", ErrDriverCannotWrite, driverType)
 	}
 	return nil

@@ -22,6 +22,7 @@ func TestImageNameForDriver(t *testing.T) {
 		{"MQTT", "industrial-driver-mqtt:latest"},
 		{"OPC_UA", "industrial-driver-opcua:latest"},
 		{"LORAWAN", "industrial-driver-lorawan:latest"},
+		{"BACNET_IP", "industrial-driver-bacnet:latest"},
 		{"REDIS", "industrial-driver-redis:latest"},
 		{"UNKNOWN", ""},
 	}

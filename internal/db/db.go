@@ -849,14 +849,14 @@ func runAutoMigrations(db *sql.DB) error {
 
 	// NOTE: the admin bootstrap deliberately does NOT run here. See BootstrapAdmin.
 
-	// Migration: add LORAWAN as a valid driver_type.
+	// Migration: the valid driver types (LORAWAN, then BACNET_IP).
 	// The CHECK constraint must be dropped and re-created because PostgreSQL
 	// does not support ALTER CONSTRAINT … for CHECK constraints.
 	_, _ = db.ExecContext(context.Background(),
 		`ALTER TABLE gateways DROP CONSTRAINT IF EXISTS gateways_driver_type_check`)
 	if _, err := db.ExecContext(context.Background(),
 		`ALTER TABLE gateways ADD CONSTRAINT gateways_driver_type_check
-		 CHECK (driver_type IN ('S7','MODBUS_TCP','MQTT','OPC_UA','LORAWAN'))`); err != nil {
+		 CHECK (driver_type IN ('S7','MODBUS_TCP','MQTT','OPC_UA','LORAWAN','BACNET_IP'))`); err != nil {
 		log.Printf("Warning: failed to update gateways_driver_type_check: %v", err)
 	}
 
@@ -884,6 +884,52 @@ func runAutoMigrations(db *sql.DB) error {
 	if _, err := db.ExecContext(context.Background(),
 		`CREATE INDEX IF NOT EXISTS idx_lorawan_devices_gw ON lorawan_devices(gateway_id)`); err != nil {
 		log.Printf("Warning: lorawan_devices index: %v", err)
+	}
+
+	// Migration: the BACnet catalog. driver-bacnet fills it when asked to
+	// scan its network (Who-Is, then each device's object list); core-api
+	// shows it and creates tags from it. bacnet_devices also remembers where
+	// each device answered, so a restarted driver does not have to ask.
+	for _, q := range []string{
+		`CREATE TABLE IF NOT EXISTS bacnet_devices (
+			gateway_id      INT NOT NULL REFERENCES gateways(id) ON DELETE CASCADE,
+			device_instance BIGINT NOT NULL,
+			address         TEXT NOT NULL,
+			name            TEXT NOT NULL DEFAULT '',
+			vendor_name     TEXT NOT NULL DEFAULT '',
+			model_name      TEXT NOT NULL DEFAULT '',
+			vendor_id       BIGINT,
+			max_apdu        BIGINT,
+			segmentation    BIGINT,
+			object_count    INT NOT NULL DEFAULT 0,
+			error           TEXT,
+			last_seen       TIMESTAMPTZ NOT NULL DEFAULT now(),
+			PRIMARY KEY (gateway_id, device_instance)
+		)`,
+		`CREATE TABLE IF NOT EXISTS bacnet_objects (
+			gateway_id      INT NOT NULL REFERENCES gateways(id) ON DELETE CASCADE,
+			device_instance BIGINT NOT NULL,
+			object_type     INT NOT NULL,
+			object_instance BIGINT NOT NULL,
+			name            TEXT NOT NULL DEFAULT '',
+			description     TEXT NOT NULL DEFAULT '',
+			units           BIGINT,
+			updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+			PRIMARY KEY (gateway_id, device_instance, object_type, object_instance)
+		)`,
+		`CREATE TABLE IF NOT EXISTS bacnet_discovery (
+			gateway_id  INT PRIMARY KEY REFERENCES gateways(id) ON DELETE CASCADE,
+			status      TEXT NOT NULL,
+			started_at  TIMESTAMPTZ,
+			finished_at TIMESTAMPTZ,
+			devices     INT NOT NULL DEFAULT 0,
+			objects     INT NOT NULL DEFAULT 0,
+			error       TEXT
+		)`,
+	} {
+		if _, err := db.ExecContext(context.Background(), q); err != nil {
+			log.Printf("Warning: BACnet catalog: %v", err)
+		}
 	}
 
 	// Migration: backup catalog and audit tables.

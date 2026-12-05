@@ -67,6 +67,7 @@ var driverResourceLimits = map[string]ResourceLimits{
 	"MQTT":       {CPU: 250000000, Memory: 64 * 1024 * 1024},   // 0.25 CPU, 64MB
 	"OPC_UA":     {CPU: 1000000000, Memory: 256 * 1024 * 1024}, // 1.0 CPU, 256MB
 	"LORAWAN":    {CPU: 250000000, Memory: 64 * 1024 * 1024},   // 0.25 CPU, 64MB — event-driven, low overhead
+	"BACNET_IP":  {CPU: 500000000, Memory: 128 * 1024 * 1024},  // 0.5 CPU, 128MB — a building network can hold tens of thousands of points
 }
 
 // GatewayState tracks the current state of a gateway container
@@ -532,6 +533,7 @@ var driverServices = map[string]string{
 	"MQTT":       "driver-mqtt",
 	"OPC_UA":     "driver-opcua",
 	"LORAWAN":    "driver-lorawan",
+	"BACNET_IP":  "driver-bacnet",
 }
 
 // imageNameForDriver returns the Docker image for a driver type, or "" if unknown.
@@ -589,6 +591,8 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 		containerNamePrefix = "driver-opcua"
 	case "LORAWAN":
 		containerNamePrefix = "driver-lorawan"
+	case "BACNET_IP":
+		containerNamePrefix = "driver-bacnet"
 	default:
 		return fmt.Errorf("unsupported driver type: %s", gateway.DriverType)
 	}
@@ -607,6 +611,14 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 	// recreate the 88 drivers crash-looped forever on the stale IP.
 	dbHost := getEnv("DB_HOST", "postgres")
 	mqttHost := getEnv("MQTT_HOST", "mosquitto")
+	dbPort, mqttPort := getEnv("DB_PORT", "5432"), getEnv("MQTT_PORT", "1883")
+	hostNet := usesHostNetwork(&gateway)
+	networkID := m.networkID
+	if hostNet {
+		// See hostnet.go: Docker's names do not resolve from the host network.
+		dbHost, dbPort, mqttHost, mqttPort = hostNetworkEndpoints()
+		networkID = "host"
+	}
 
 	// 4. Resolve resource limits for this driver type
 	resources := driverResourceLimits[gateway.DriverType]
@@ -621,12 +633,12 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 	env := []string{
 		fmt.Sprintf("GATEWAY_ID=%d", gateway.ID),
 		fmt.Sprintf("DB_HOST=%s", dbHost),
-		fmt.Sprintf("DB_PORT=%s", getEnv("DB_PORT", "5432")),
+		fmt.Sprintf("DB_PORT=%s", dbPort),
 		fmt.Sprintf("DB_USER=%s", getEnv("DB_USER", "industrial_user")),
 		fmt.Sprintf("DB_PASSWORD=%s", getEnv("DB_PASSWORD", "industrial_pass")),
 		fmt.Sprintf("DB_NAME=%s", getEnv("DB_NAME", "industrial_edge")),
 		fmt.Sprintf("MQTT_HOST=%s", mqttHost),
-		fmt.Sprintf("MQTT_PORT=%s", getEnv("MQTT_PORT", "1883")),
+		fmt.Sprintf("MQTT_PORT=%s", mqttPort),
 		// The broker requires authentication. The database credentials above
 		// were forwarded and these were not, so a spawned driver reached the
 		// broker as an anonymous client and was refused on every attempt — the
@@ -673,6 +685,10 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 		NetworkMode: container.NetworkMode(m.networkID),
 		ExtraHosts:  []string{"host.docker.internal:host-gateway"},
 	}
+	if hostNet {
+		hostConfig.NetworkMode = "host"
+		hostConfig.ExtraHosts = nil
+	}
 
 	// 6. Adopt an already-running container instead of force-recreating it.
 	// After a driver-manager restart the state map is empty; without this
@@ -685,7 +701,7 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 	if inspect, err := m.dockerClient.ContainerInspect(adoptCtx, containerName); err == nil {
 		// Kept only if it is what this manager would create now (image,
 		// network, environment): see adoptMismatch.
-		why := adoptMismatch(&inspect, imageName, m.networkID, env)
+		why := adoptMismatch(&inspect, imageName, networkID, env)
 		if why == "" {
 			m.gatewayStates[gateway.ID] = &GatewayState{
 				Gateway:     gateway,
@@ -786,6 +802,9 @@ func (m *Manager) syncGateways() error {
 		if err != nil {
 			return fmt.Errorf("failed to scan gateway: %w", err)
 		}
+		// Read for the few settings that decide how the container is made
+		// (usesHostNetwork); the driver reads the rest itself.
+		_ = json.Unmarshal(connConfigBytes, &g.ConnectionConfig)
 		if agent.Valid {
 			a := int(agent.Int64)
 			g.EdgeAgentID = &a
@@ -859,6 +878,17 @@ func (m *Manager) syncGateways() error {
 		processedIDs[gateway.ID] = true
 
 		state, exists := m.gatewayStates[gateway.ID]
+
+		// A container made on the other network cannot be kept: the setting
+		// that chose it changed.
+		if exists && state.Running && usesHostNetwork(&state.Gateway) != usesHostNetwork(&gateway) {
+			log.Printf("[DRIVER-MANAGER] Gateway %d changed network mode, recreating its container", gateway.ID)
+			if err := m.stopGatewayContainer(gateway.ID); err != nil {
+				log.Printf("[DRIVER-MANAGER] ERROR: stopping gateway %d: %v", gateway.ID, err)
+				continue
+			}
+			state, exists = m.gatewayStates[gateway.ID]
+		}
 
 		// If we think the container is running, verify it's actually running
 		if exists && state.Running {

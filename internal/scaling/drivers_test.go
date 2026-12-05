@@ -82,6 +82,7 @@ var publishEntryPoints = map[string][]string{
 	"driver-mqtt":    {"publishDual"},
 	"driver-redis":   {"publishDual"},
 	"driver-lorawan": {"publishFields"},
+	"driver-bacnet":  {"publish"},
 }
 
 // functionBody returns the source of one method of *Driver.
