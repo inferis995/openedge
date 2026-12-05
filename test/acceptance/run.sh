@@ -118,7 +118,7 @@ mkdir -p "$WORK/plc-certs"
 PIDS+=($!)
 
 COMMON=(DB_HOST=127.0.0.1 DB_USER="$PGUSER" DB_PASSWORD="$PGPASSWORD" DB_NAME=$DB MQTT_HOST=127.0.0.1)
-env "${COMMON[@]}" MQTT_USERNAME="$MQTT_ADMIN" MQTT_PASSWORD="$MQTT_ADMIN_PASS" REDIS_HOST=127.0.0.1 JWT_SECRET=acceptance-secret-key-minimum-32-chars-ok \
+env "${COMMON[@]}" MQTT_USERNAME="$MQTT_ADMIN" MQTT_PASSWORD="$MQTT_ADMIN_PASS" REDIS_HOST=127.0.0.1 JWT_SECRET=acceptance-secret-key-minimum-32-chars-ok ENCRYPTION_KEY=acceptance-encryption-key-32byte \
 	OPENEDGE_INITIAL_ADMIN_PASSWORD="$ADMIN_PASS" PORT=18081 FORECAST_ENABLED=false \
 	API_RATE_LIMIT_PER_MINUTE=60000 API_RATE_LIMIT_BURST=5000 "$WORK/core-api" > "$WORK/core-api.log" 2>&1 &
 PIDS+=($!)
@@ -593,7 +593,7 @@ mosquitto_passwd -b -c "$WORK/ext.passwd" mes mes-secret-2026 > /dev/null
 "$WORK/mosquitto-bin" -c "$WORK/ext.conf" > "$WORK/ext-broker.log" 2>&1 &
 PIDS+=($!)
 # The historian sends the forwards (and from here on keeps the history).
-env "${COMMON[@]}" MQTT_USERNAME="$MQTT_ADMIN" MQTT_PASSWORD="$MQTT_ADMIN_PASS" REDIS_HOST=127.0.0.1 \
+env "${COMMON[@]}" MQTT_USERNAME="$MQTT_ADMIN" MQTT_PASSWORD="$MQTT_ADMIN_PASS" REDIS_HOST=127.0.0.1 ENCRYPTION_KEY=acceptance-encryption-key-32byte \
 	"$WORK/engine-historian" > "$WORK/historian.log" 2>&1 &
 PIDS+=($!)
 sleep 3

@@ -249,7 +249,7 @@ func (h *MQTTForwardsHandler) Create(c *gin.Context) {
 	}
 	enc, err := encryptForwardPassword(r.Password)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 		return
 	}
 	enabled := r.Enabled == nil || *r.Enabled
@@ -293,7 +293,7 @@ func (h *MQTTForwardsHandler) Update(c *gin.Context) {
 	enc := ""
 	if r.Password != "" {
 		if enc, err = encryptForwardPassword(r.Password); err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 			return
 		}
 	}
@@ -385,7 +385,8 @@ func encryptForwardPassword(p string) (string, error) {
 	}
 	enc, err := crypto.Encrypt(p)
 	if err != nil {
-		return "", fmt.Errorf("the password cannot be stored: %v", err)
+		// Never stored in the clear: the server needs its key first.
+		return "", fmt.Errorf("the password cannot be stored encrypted: set ENCRYPTION_KEY (32 characters) on the server (%v)", err)
 	}
 	return enc, nil
 }
