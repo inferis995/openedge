@@ -577,6 +577,8 @@ func (d *Driver) loadConfig() error {
 			conn.Identity, conn.ApplicationURI = id, uri
 			log.Printf("[OPC-UA Driver] Client certificate %s (%s): the server must trust it", id.Thumbprint(), uri)
 		}
+		// The server's certificate: the pinned one, or the first one seen.
+		conn.TrustServer = opcuaclient.TrustOnFirstUse(d.database, d.gatewayID)
 		d.opcuaClient = opcuaclient.NewClient(conn)
 
 		// Reset connection state — poll loop will reconnect and re-send DBIRTH

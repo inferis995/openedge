@@ -55,3 +55,48 @@ func TestIdentityIsKeptPerGateway(t *testing.T) {
 		t.Error("two gateways share a certificate")
 	}
 }
+
+// Trust on first use against Postgres: the first certificate is kept, a
+// different one refused, and a reset lets the next one in.
+func TestTrustOnFirstUseAgainstPostgres(t *testing.T) {
+	dsn := os.Getenv("OPENEDGE_TEST_DSN")
+	if dsn == "" {
+		t.Skip("OPENEDGE_TEST_DSN not set")
+	}
+	db, err := sql.Open("postgres", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	for _, q := range []string{
+		`DROP TABLE IF EXISTS opcua_server_trust, gateways CASCADE`,
+		`CREATE TABLE gateways (id SERIAL PRIMARY KEY)`,
+		`INSERT INTO gateways DEFAULT VALUES`,
+		`CREATE TABLE opcua_server_trust (gateway_id INTEGER PRIMARY KEY REFERENCES gateways(id) ON DELETE CASCADE,
+			thumbprint TEXT NOT NULL, trusted_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
+	} {
+		if _, qerr := db.ExecContext(ctx, q); qerr != nil {
+			t.Fatalf("%s: %v", q, qerr)
+		}
+	}
+	trust := TrustOnFirstUse(db, 1)
+	if err := trust("AAAA"); err != nil {
+		t.Fatalf("first: %v", err)
+	}
+	if err := trust("AAAA"); err != nil {
+		t.Fatalf("same again: %v", err)
+	}
+	if err := trust("BBBB"); err == nil {
+		t.Fatal("a changed certificate was trusted")
+	}
+	if thumb, _, _ := TrustedServer(ctx, db, 1); thumb != "AAAA" {
+		t.Errorf("trusted %q", thumb)
+	}
+	if err := ResetServerTrust(ctx, db, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := trust("BBBB"); err != nil {
+		t.Fatalf("after reset: %v", err)
+	}
+}

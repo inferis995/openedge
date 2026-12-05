@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
@@ -1090,6 +1091,7 @@ func (h *GatewaysHandler) BrowseNodes(c *gin.Context) {
 		}
 		conn.Identity, conn.ApplicationURI = identity, uri
 	}
+	conn.TrustServer = opcuaclient.TrustOnFirstUse(h.db, id)
 	client := opcuaclient.NewClient(conn)
 
 	if err := client.Connect(); err != nil {
@@ -1197,9 +1199,44 @@ func (h *GatewaysHandler) OPCUACertificate(c *gin.Context) {
 		c.Data(http.StatusOK, "application/pkix-cert", identity.CertDER)
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{
+	resp := gin.H{
 		"application_uri": uri,
 		"thumbprint":      identity.Thumbprint(),
 		"certificate_pem": string(identity.CertPEM()),
-	})
+	}
+	// The server certificate the gateway trusts, pinned or first seen.
+	if pinned, _ := cc["server_thumbprint"].(string); strings.TrimSpace(pinned) != "" {
+		resp["server_thumbprint"] = strings.TrimSpace(pinned)
+		resp["server_pinned"] = true
+	} else if thumb, since, terr := opcuaclient.TrustedServer(c.Request.Context(), h.db, id); terr == nil && thumb != "" {
+		resp["server_thumbprint"] = thumb
+		resp["server_trusted_at"] = since
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+// ResetOPCUAServerTrust handles DELETE /api/gateways/{id}/opcua-server-trust:
+// forget the server certificate the gateway trusted on first use, so the next
+// connection trusts the one the server presents then — what a renewed server
+// certificate needs. A certificate pinned in the gateway's settings is not
+// affected.
+func (h *GatewaysHandler) ResetOPCUAServerTrust(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid gateway ID"})
+		return
+	}
+	if !h.gatewayVisible(c, id) {
+		return
+	}
+	if err := opcuaclient.ResetServerTrust(c.Request.Context(), h.db, id); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to reset the server trust"})
+		return
+	}
+	audit.Log(c, h.db, audit.Entry{Action: "gateway.opcua_server_trust_reset", Success: true,
+		Details: map[string]interface{}{"gateway_id": id}})
+	if h.mqttClient != nil {
+		_ = h.mqttClient.Publish(fmt.Sprintf("sys/command/reload/%d", id), "reload")
+	}
+	c.Status(http.StatusNoContent)
 }

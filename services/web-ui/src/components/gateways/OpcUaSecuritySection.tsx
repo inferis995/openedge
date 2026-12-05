@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Download, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { confirmAction } from '@/lib/confirm';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { gatewaysApi, type OpcUaClientCertificate } from '@/api/gateways';
 import { showApiError } from '@/lib/api-error-handler';
@@ -16,14 +18,16 @@ interface Props {
     mode: string;
     policy: string;
     authMode: string;
-    onChange: (field: 'security_mode' | 'security_policy', value: string) => void;
+    /** A server certificate thumbprint to require; empty trusts the first one seen. */
+    serverThumbprint: string;
+    onChange: (field: 'security_mode' | 'security_policy' | 'server_thumbprint', value: string) => void;
 }
 
 /**
  * How the driver secures its connection to the OPC UA server, and the client
  * certificate the server must trust for a signed or encrypted channel.
  */
-export function OpcUaSecuritySection({ gatewayId, mode, policy, authMode, onChange }: Props) {
+export function OpcUaSecuritySection({ gatewayId, mode, policy, authMode, serverThumbprint, onChange }: Props) {
     const { t } = useTranslation();
     const [cert, setCert] = useState<OpcUaClientCertificate | null>(null);
     const [busy, setBusy] = useState(false);
@@ -38,6 +42,16 @@ export function OpcUaSecuritySection({ gatewayId, mode, policy, authMode, onChan
             showApiError(e, t('gatewaysPage.opcua_cert_failed'));
         } finally {
             setBusy(false);
+        }
+    };
+    const resetTrust = async () => {
+        if (!gatewayId) return;
+        if (!(await confirmAction({ title: t('gatewaysPage.opcua_server_reset'), description: t('gatewaysPage.opcua_server_reset_confirm') }))) return;
+        try {
+            await gatewaysApi.resetOpcuaServerTrust(gatewayId);
+            setCert(await gatewaysApi.opcuaCertificate(gatewayId));
+        } catch (e) {
+            showApiError(e, t('gatewaysPage.opcua_cert_failed'));
         }
     };
     const download = async () => {
@@ -81,6 +95,18 @@ export function OpcUaSecuritySection({ gatewayId, mode, policy, authMode, onChan
                     </div>
                 )}
             </div>
+            {mode && mode !== 'None' && (
+                <div className="grid gap-2">
+                    <Label htmlFor="server_thumbprint">{t('gatewaysPage.opcua_server_thumbprint')}</Label>
+                    <Input
+                        id="server_thumbprint"
+                        value={serverThumbprint}
+                        onChange={(e) => onChange('server_thumbprint', e.target.value)}
+                        placeholder={t('gatewaysPage.opcua_server_thumbprint_placeholder')}
+                        className="font-mono"
+                    />
+                </div>
+            )}
             {secured && (
                 <div className="grid gap-2 rounded-md border bg-muted/50 p-3 text-sm">
                     <div className="flex items-start gap-2">
@@ -105,6 +131,18 @@ export function OpcUaSecuritySection({ gatewayId, mode, policy, authMode, onChan
                             <dd className="break-all font-mono">{cert.thumbprint}</dd>
                             <dt className="text-muted-foreground">{t('gatewaysPage.opcua_cert_uri')}</dt>
                             <dd className="break-all font-mono">{cert.application_uri}</dd>
+                            <dt className="pt-1 text-muted-foreground">{t('gatewaysPage.opcua_server_trusted')}</dt>
+                            <dd className="break-all font-mono">
+                                {cert.server_thumbprint ?? t('gatewaysPage.opcua_server_none')}
+                                {cert.server_pinned && <span className="ml-1 font-sans text-muted-foreground">({t('gatewaysPage.opcua_server_pinned')})</span>}
+                            </dd>
+                            {cert.server_thumbprint && !cert.server_pinned && (
+                                <dd>
+                                    <Button type="button" variant="outline" size="sm" onClick={resetTrust}>
+                                        {t('gatewaysPage.opcua_server_reset')}
+                                    </Button>
+                                </dd>
+                            )}
                         </dl>
                     )}
                 </div>

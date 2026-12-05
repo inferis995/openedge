@@ -172,7 +172,14 @@
     "opcua_cert_after_save": "The certificate is available once the gateway is saved.",
     "opcua_cert_thumbprint": "Thumbprint (SHA-1)",
     "opcua_cert_uri": "Application URI",
-    "opcua_cert_failed": "Could not read the client certificate"
+    "opcua_cert_failed": "Could not read the client certificate",
+    "opcua_server_thumbprint": "Server certificate thumbprint (optional)",
+    "opcua_server_thumbprint_placeholder": "Empty: trust the first certificate seen",
+    "opcua_server_trusted": "Trusted server certificate",
+    "opcua_server_none": "none yet (at the first connection)",
+    "opcua_server_pinned": "set by hand",
+    "opcua_server_reset": "Reset trust",
+    "opcua_server_reset_confirm": "The gateway will trust the certificate the server presents at the next connection. Do it only if the server's certificate was renewed. Continue?"
   },
   "orgInfra": {
     "key_create_failed": "Failed to create API key",

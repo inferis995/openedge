@@ -9,6 +9,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/hex"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"math/big"
 	"net"
@@ -259,4 +260,52 @@ func sessionOptions(cfg *Config, ep *ua.EndpointDescription) ([]opcua.Option, er
 	// After the user: it fills in the token's PolicyID from the endpoint.
 	opts = append(opts, opcua.SecurityFromEndpoint(ep, t))
 	return opts, nil
+}
+
+// ErrServerCertificate: the server presented a certificate other than the
+// one this gateway trusts.
+var ErrServerCertificate = errors.New("OPC UA server certificate not trusted")
+
+// CertThumbprint is a DER certificate's SHA-1 thumbprint in upper-case hex.
+func CertThumbprint(der []byte) string {
+	if len(der) == 0 {
+		return ""
+	}
+	sum := sha1.Sum(der) //nolint:gosec // the OPC UA thumbprint is defined as SHA-1
+	return strings.ToUpper(hex.EncodeToString(sum[:]))
+}
+
+// normalizeThumbprint drops separators and case: "ab:cd ef" is "ABCDEF".
+func normalizeThumbprint(s string) string {
+	return strings.ToUpper(strings.NewReplacer(":", "", " ", "", "-", "").Replace(strings.TrimSpace(s)))
+}
+
+// CheckServerCertificate refuses a signed or encrypted channel to a server
+// whose certificate is not the trusted one.
+//
+// The endpoint list — server certificate included — comes from an
+// unauthenticated GetEndpoints call, and the channel is then secured with
+// whatever certificate it named: a machine answering in the server's place
+// with its own certificate would get an encrypted session and the
+// gateway's password. A pinned thumbprint (ServerThumbprint), or the one
+// trusted on first use (TrustServer), closes that. None/None has nothing to
+// pin.
+func CheckServerCertificate(cfg *Config, ep *ua.EndpointDescription) error {
+	if ep.SecurityMode == ua.MessageSecurityModeNone {
+		return nil
+	}
+	got := CertThumbprint(ep.ServerCertificate)
+	if got == "" {
+		return fmt.Errorf("%w: the endpoint carries no certificate", ErrServerCertificate)
+	}
+	if want := normalizeThumbprint(cfg.ServerThumbprint); want != "" {
+		if want != got {
+			return fmt.Errorf("%w: it is %s, the gateway expects %s", ErrServerCertificate, got, want)
+		}
+		return nil
+	}
+	if cfg.TrustServer != nil {
+		return cfg.TrustServer(got)
+	}
+	return nil
 }

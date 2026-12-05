@@ -69,15 +69,16 @@ func ConfigFromConnection(cc map[string]interface{}) Config {
 		return strings.TrimSpace(v)
 	}
 	cfg := Config{
-		Endpoint:       str("endpoint"),
-		SecurityMode:   str("security_mode"),
-		SecurityPolicy: str("security_policy"),
-		AuthMode:       str("auth_mode"),
-		Username:       str("username"),
-		Password:       str("password"),
-		CertFile:       str("cert_file"),
-		KeyFile:        str("key_file"),
-		Timeout:        10 * time.Second,
+		ServerThumbprint: str("server_thumbprint"),
+		Endpoint:         str("endpoint"),
+		SecurityMode:     str("security_mode"),
+		SecurityPolicy:   str("security_policy"),
+		AuthMode:         str("auth_mode"),
+		Username:         str("username"),
+		Password:         str("password"),
+		CertFile:         str("cert_file"),
+		KeyFile:          str("key_file"),
+		Timeout:          10 * time.Second,
 	}
 	if cfg.AuthMode == "" {
 		cfg.AuthMode = "Anonymous"
@@ -101,4 +102,50 @@ func EndpointHost(endpoint string) string {
 		h = h[:i]
 	}
 	return h
+}
+
+// TrustOnFirstUse is a TrustServer for a gateway: the first server
+// certificate it sees is stored (opcua_server_trust) and trusted; a
+// different one later is refused until an administrator resets the trust
+// (ResetServerTrust), which is what a renewed server certificate needs.
+func TrustOnFirstUse(db *sql.DB, gatewayID int) func(thumbprint string) error {
+	return func(thumbprint string) error {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := db.ExecContext(ctx, `
+			INSERT INTO opcua_server_trust (gateway_id, thumbprint) VALUES ($1, $2)
+			ON CONFLICT (gateway_id) DO NOTHING`, gatewayID, thumbprint); err != nil {
+			return fmt.Errorf("storing the server certificate: %w", err)
+		}
+		var trusted string
+		if err := db.QueryRowContext(ctx, `SELECT thumbprint FROM opcua_server_trust WHERE gateway_id = $1`,
+			gatewayID).Scan(&trusted); err != nil {
+			return fmt.Errorf("reading the trusted server certificate: %w", err)
+		}
+		if trusted != thumbprint {
+			return fmt.Errorf("%w: it is now %s, the gateway trusted %s — if the server's certificate was "+
+				"renewed, reset the trust (gateway > OPC UA security, or openedge gateways opcua-trust-reset)",
+				ErrServerCertificate, thumbprint, trusted)
+		}
+		return nil
+	}
+}
+
+// TrustedServer is the server certificate a gateway trusts, "" when none yet.
+func TrustedServer(ctx context.Context, db *sql.DB, gatewayID int) (string, time.Time, error) {
+	var thumb string
+	var since time.Time
+	err := db.QueryRowContext(ctx, `SELECT thumbprint, trusted_at FROM opcua_server_trust WHERE gateway_id = $1`,
+		gatewayID).Scan(&thumb, &since)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", time.Time{}, nil
+	}
+	return thumb, since, err
+}
+
+// ResetServerTrust forgets a gateway's trusted server certificate: the next
+// connection trusts the one the server then presents.
+func ResetServerTrust(ctx context.Context, db *sql.DB, gatewayID int) error {
+	_, err := db.ExecContext(ctx, `DELETE FROM opcua_server_trust WHERE gateway_id = $1`, gatewayID)
+	return err
 }

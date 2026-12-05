@@ -1459,6 +1459,17 @@ func runAutoMigrations(db *sql.DB) error {
 		)`); err != nil {
 		log.Printf("Warning: opcua_client_identities table: %v", err)
 	}
+	// The OPC UA server certificate each gateway trusts (internal/opcua,
+	// TrustOnFirstUse): stored on the first secured connection, a different
+	// one refused until an administrator resets it.
+	if _, err := db.ExecContext(context.Background(), `
+		CREATE TABLE IF NOT EXISTS opcua_server_trust (
+			gateway_id INTEGER PRIMARY KEY REFERENCES gateways(id) ON DELETE CASCADE,
+			thumbprint TEXT NOT NULL,
+			trusted_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`); err != nil {
+		log.Printf("Warning: opcua_server_trust table: %v", err)
+	}
 	mctx, mcancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer mcancel()
 	if _, err := db.ExecContext(mctx, `ALTER TABLE oee_profiles ADD COLUMN IF NOT EXISTS availability_mode TEXT NOT NULL DEFAULT 'values'`); err != nil {

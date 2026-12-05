@@ -34,6 +34,12 @@ type Config struct {
 	Identity *Identity
 	// ApplicationURI must match the URI in the certificate.
 	ApplicationURI string
+	// The server's certificate, for a signed or encrypted channel:
+	// ServerThumbprint pins it (SHA-1, as servers show it); otherwise
+	// TrustServer, when set, decides (the driver trusts the first one it
+	// sees and refuses a different one later). See CheckServerCertificate.
+	ServerThumbprint string
+	TrustServer      func(thumbprint string) error
 }
 
 // NodeInfo represents a browsed OPC UA node
@@ -116,6 +122,9 @@ func (c *Client) Connect() error {
 	}
 	log.Printf("[OPC-UA] Using endpoint %s, %s, %s (level %d)", ep.EndpointURL, ep.SecurityMode,
 		strings.TrimPrefix(ep.SecurityPolicyURI, "http://opcfoundation.org/UA/SecurityPolicy#"), ep.SecurityLevel)
+	if err := CheckServerCertificate(&c.config, ep); err != nil {
+		return err
+	}
 	opts, err := sessionOptions(&c.config, ep)
 	if err != nil {
 		return err
