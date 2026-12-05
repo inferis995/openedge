@@ -379,7 +379,10 @@ sulle porte pubblicate in loopback (`HOST_NET_DB_*`, `HOST_NET_MQTT_*`, default
 127.0.0.1:5432 e :18830; sugli edge 15432 e 11883). Con `"network_mode":"bridge"` resta sulla
 rete Docker: in quel caso servono `discovery_targets` o un `bbmd_address`. Un solo gateway
 BACnet per host sulla porta 47808 (un secondo usa `local_port` diverso e BBMD/indirizzi diretti).
-Sola lettura per scelta: le scritture verso BACnet sono rifiutate.
+Comandi spenti finché `writes_enabled: true` nel gateway (priorità `write_priority` 8–16, default 10;
+mai ingressi né antincendio). Allarmi nativi attivi per default: per le notifiche push l'integratore
+Desigo aggiunge `IP_host:47808` del gateway alla recipient list della Notification Class; altrimenti
+bastano GetEventInformation ogni `alarm_poll_s` secondi.
 
 **Login MQTT dei driver**: sul server centrale ogni driver entra nel broker con il login della sua
 organizzazione (`DRIVER_MQTT_CREDENTIALS=organization`, default nei compose), che può ricevere solo i

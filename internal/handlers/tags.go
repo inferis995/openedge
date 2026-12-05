@@ -966,7 +966,7 @@ func (h *TagsHandler) Write(c *gin.Context) {
 	// turned a 50 bar setpoint into 50 raw, about 0.18 bar; with the scale
 	// running the other way it commands a value far larger than the one asked
 	// for, which is the case that hurts somebody.
-	if err := gatewayAcceptsWrites(c.Request.Context(), h.db, tag.GatewayID); err != nil {
+	if err := gatewayAcceptsWrites(c.Request.Context(), h.db, tag.GatewayID, tag.Code); err != nil {
 		status := http.StatusConflict
 		if errors.Is(err, ErrScalingUnknown) {
 			status = http.StatusServiceUnavailable
@@ -1616,4 +1616,54 @@ func (h *TagsHandler) GetShadowBatch(c *gin.Context) {
 		}
 	}
 	c.JSON(http.StatusOK, results)
+}
+
+// Release handles POST /api/tags/{id}/release: on a BACnet point, gives back
+// the command this platform holds at its priority, so the point returns to a
+// lower priority or its relinquish default. The same permission, checks and
+// audit as a write.
+func (h *TagsHandler) Release(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid tag ID"})
+		return
+	}
+	var tag models.Tag
+	var driverType string
+	var orgID int
+	err = h.db.QueryRowContext(c.Request.Context(), `
+		SELECT t.id, t.gateway_id, t.code, t.data_type, g.driver_type, s.org_id
+		FROM tags t JOIN gateways g ON g.id = t.gateway_id
+		JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id
+		WHERE t.id = $1`, id).Scan(&tag.ID, &tag.GatewayID, &tag.Code, &tag.DataType, &driverType, &orgID)
+	if filter := middleware.GetOrgFilterForQuery(c); err != nil || (filter != nil && *filter != orgID) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Tag not found"})
+		return
+	}
+	if driverType != "BACNET_IP" {
+		c.JSON(http.StatusConflict, gin.H{"error": "only a BACnet point holds a command to release"})
+		return
+	}
+	if gerr := gatewayAcceptsWrites(c.Request.Context(), h.db, tag.GatewayID, tag.Code); gerr != nil {
+		c.JSON(http.StatusConflict, gin.H{"error": gerr.Error()})
+		return
+	}
+	if h.mqttClient == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "MQTT client not available"})
+		return
+	}
+	cmd := models.NewWriteCommand(tag.ID, tag.Code, nil, tag.DataType)
+	cmd.Release = true
+	payload, _ := json.Marshal(cmd)
+	err = h.mqttClient.Publish(fmt.Sprintf("cmd/write/%d", tag.GatewayID), string(payload))
+	audit.Log(c, h.db, audit.Entry{
+		Action:  "tag.release",
+		Success: err == nil,
+		Details: map[string]interface{}{"tag_id": tag.ID, "code": tag.Code, "gateway_id": tag.GatewayID},
+	})
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to publish the release"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "Release sent"})
 }

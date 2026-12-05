@@ -621,6 +621,7 @@ func main() {
 			gateways.GET("/:id/bacnet/devices", bacnetHandler.Devices)
 			gateways.GET("/:id/bacnet/devices/:device/objects", bacnetHandler.Objects)
 			gateways.POST("/:id/bacnet/import", middleware.RequireRole(models.RoleAdmin), bacnetHandler.Import)
+			gateways.GET("/:id/bacnet/alarms", bacnetHandler.Alarms)
 		}
 
 		// Inventory — the list of what is actually installed, which is the
@@ -723,6 +724,10 @@ func main() {
 			tags.POST("/:id/write",
 				middleware.RequirePermission(database, middleware.PermWriteTags),
 				tagsHandler.Write)
+			// Giving back a BACnet command: a write, as far as permission goes.
+			tags.POST("/:id/release",
+				middleware.RequirePermission(database, middleware.PermWriteTags),
+				tagsHandler.Release)
 		}
 
 		// Alarms endpoints (Global logic for viewing and acknowledging)
@@ -1670,7 +1675,11 @@ func handleAlarmEvent(topic string, payload []byte, db *sql.DB) {
 	go func() {
 		var orgID int
 		if err := db.QueryRow(
-			`SELECT g.org_id FROM tags t JOIN gateways g ON t.gateway_id = g.id WHERE t.id = $1`,
+			// Gateways have no org_id: the organization is the site's. This
+			// asked for g.org_id, failed on every alarm, and no alarm webhook
+			// was ever delivered.
+			`SELECT s.org_id FROM tags t JOIN gateways g ON t.gateway_id = g.id
+			 JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id WHERE t.id = $1`,
 			event.TagID,
 		).Scan(&orgID); err != nil {
 			log.Printf("[ALARM] webhook: could not resolve org for tag %d: %v", event.TagID, err)
@@ -1915,8 +1924,8 @@ func handleWriteCommand(topic string, payload []byte, db *sql.DB, mqttClient *mq
 	// expects, exactly as the web UI, recipes and i3X do. This path used to
 	// skip it, so "50" for a tag scaled 0..27648 → 0..100 reached the register
 	// as 50: the machine at 0.2% while every screen said 50%.
-	if err := handlers.GatewayAcceptsWrites(context.Background(), db, tag.GatewayID); err != nil {
-		log.Printf("[WRITE CMD] REJECTED tag %d: %v", tag.ID, err)
+	if gerr := handlers.GatewayAcceptsWrites(context.Background(), db, tag.GatewayID, tag.Code); gerr != nil {
+		log.Printf("[WRITE CMD] REJECTED tag %d: %v", tag.ID, gerr)
 		return
 	}
 	deviceValue, scaleErr := handlers.ToDeviceValue(context.Background(), db, tag.ID, value)

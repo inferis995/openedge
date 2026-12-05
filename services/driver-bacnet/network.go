@@ -108,6 +108,13 @@ func (n *network) configure(cfg *GatewayConfig) error {
 			n.devices[inst] = &deviceState{dev: bacnet.Device{Instance: inst}, rpm: true}
 		}
 	}
+	// Every device this gateway has found, not only those with tags: their
+	// alarms are watched too.
+	for inst, dev := range known {
+		if _, ok := n.devices[inst]; !ok {
+			n.devices[inst] = &deviceState{dev: dev, known: true, rpm: true}
+		}
+	}
 	for inst, st := range n.devices {
 		if a, ok := cfg.BACnet.Static[inst]; ok {
 			st.dev.Addr, st.known, st.static = a, true, true
@@ -162,6 +169,9 @@ func (n *network) ensureClient() error {
 		return err
 	}
 	c.OnCOV(n.onCOV)
+	if n.d.alarms != nil {
+		c.OnEvent(n.d.alarms.onNotification)
+	}
 	n.client, n.clientKey, n.clientErr = c, clientKey(&n.cfg), nil
 	log.Printf("%s listening on %s", logPrefix, c.LocalAddr())
 	return nil
@@ -532,4 +542,18 @@ func (n *network) onCOV(note bacnet.COVNotification) {
 		n.mu.Unlock()
 		n.d.report(p.tag, v, q, ts)
 	}
+}
+
+// deviceInstances are the devices this gateway reads or has found.
+func (n *network) deviceInstances() []uint32 {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	out := make([]uint32, 0, len(n.devices))
+	for inst, st := range n.devices {
+		if st.known || len(n.byDevice[inst]) > 0 {
+			out = append(out, inst)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
 }

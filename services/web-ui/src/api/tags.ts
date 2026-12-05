@@ -72,6 +72,12 @@ export const tagsApi = {
         return response.data;
     },
 
+    // BACnet: give back the command this platform holds at its priority.
+    releaseTag: async (id: number): Promise<{ message: string }> => {
+        const response = await api.post(`/tags/${id}/release`);
+        return response.data;
+    },
+
     getTagAlarms: async (tagId: number): Promise<TagAlarmRule[]> => {
         const response = await api.get(`/tags/${tagId}/alarms`);
         return response.data ?? [];

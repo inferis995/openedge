@@ -4,7 +4,6 @@
             "title": "BACnet/IP building network",
             "hint_network": "One gateway is one BACnet/IP network: devices are found by broadcast, or by address in other subnets, or through a BBMD.",
             "hint_code": "Tag code: device/type:instance, e.g.",
-            "hint_readonly": "Read only: writes to BACnet points are refused.",
             "network_mode": "Network",
             "mode_host": "Host network (finds devices by broadcast)",
             "mode_bridge": "Container network (addresses and BBMD only)",
@@ -20,7 +19,18 @@
             "static": "Fixed device addresses",
             "static_hint": "instance=address, one per line; @network:mac for a device behind a router.",
             "cov": "Change of value (COV)",
-            "cov_hint": "Devices report changes as they happen; points that refuse are polled."
+            "cov_hint": "Devices report changes as they happen; points that refuse are polled.",
+            "hint_commands": "Commands are off until you enable them: outputs and values only, never inputs or fire.",
+            "alarms": "Device alarms",
+            "alarms_hint": "BACnet alarms (notifications and GetEventInformation) become OpenEdge alarms; acknowledgements go back to the device.",
+            "alarm_poll": "Active alarm poll (s, 0 = notifications only)",
+            "alarm_auto_tags": "Make a tag for an alarming object that has none",
+            "writes": "Commands (writes)",
+            "writes_hint": "Writes the present value at a BACnet priority; it stays until released.",
+            "write_priority": "Command priority",
+            "priority_manual": "{{p}} — manual operator",
+            "priority_lowest": "{{p}} — lowest",
+            "priority_n": "{{p}}"
         },
         "panel": {
             "title": "BACnet network — {{name}}",
@@ -41,7 +51,13 @@
             "col_name": "Name",
             "col_description": "Description",
             "col_unit": "Unit",
-            "col_type": "Type"
+            "col_type": "Type",
+            "alarms_title": "Open BACnet alarms",
+            "no_alarms": "No open alarms.",
+            "ack_device": "acknowledged in the device",
+            "ack_pending": "acknowledgement to send",
+            "ack_error": "the device refused the acknowledgement: {{error}}",
+            "ack_not_required": "no acknowledgement required"
         }
     }
 }

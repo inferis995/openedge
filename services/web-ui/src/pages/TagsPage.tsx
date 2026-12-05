@@ -122,7 +122,7 @@ const TagsPage = () => {
     );
 
     const [isOpen, setIsOpen] = useState(false);
-    const [writeDialogTag, setWriteDialogTag] = useState<{ id: number; alias: string; dataType: string; currentValue: unknown } | null>(null);
+    const [writeDialogTag, setWriteDialogTag] = useState<{ id: number; alias: string; dataType: string; currentValue: unknown; bacnet?: boolean } | null>(null);
     // Tag whose history the operator opened with the clock button (shared chart).
     const [historyTag, setHistoryTag] = useState<{ id: number; alias: string } | null>(null);
     const [writeValue, setWriteValue] = useState<string>('');
@@ -429,7 +429,23 @@ const TagsPage = () => {
         setWriteValue(t.data_type === 'BOOL'
             ? (cv?.value === true ? 'false' : 'true')
             : (cv?.value != null ? String(cv.value) : '0'));
-        setWriteDialogTag({ id: t.id, alias: t.alias || '', dataType: t.data_type, currentValue: cv?.value });
+        const bacnet = gateways.find(g => g.id === t.gateway_id)?.driver_type === 'BACNET_IP';
+        setWriteDialogTag({ id: t.id, alias: t.alias || '', dataType: t.data_type, currentValue: cv?.value, bacnet });
+    };
+
+    // A BACnet command stays in the point's priority array until released.
+    const handleTagRelease = async () => {
+        if (!writeDialogTag) return;
+        setWriteLoading(true);
+        try {
+            await tagsApi.releaseTag(writeDialogTag.id);
+            toast.success(i18n.t('tagsPage.release_sent'));
+            setWriteDialogTag(null);
+        } catch (err) {
+            showApiError(err, i18n.t('tags.write_failed'));
+        } finally {
+            setWriteLoading(false);
+        }
     };
 
     const absoluteTime = (ms: number) =>
@@ -1755,8 +1771,16 @@ const TagsPage = () => {
                             />
                         )}
                     </div>
+                    {writeDialogTag?.bacnet && (
+                        <p className="text-xs text-muted-foreground">{tr('tagsPage.bacnet_command_hint')}</p>
+                    )}
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setWriteDialogTag(null)}>{tr('common.cancel')}</Button>
+                        {writeDialogTag?.bacnet && (
+                            <Button variant="outline" onClick={handleTagRelease} disabled={writeLoading}>
+                                {tr('tagsPage.release')}
+                            </Button>
+                        )}
                         <Button onClick={handleTagWrite} disabled={writeLoading}>
                             {writeLoading ? tr('tagsPage.writing') : tr('tagsPage.write')}
                         </Button>

@@ -92,3 +92,25 @@ func TestTagValueAndQuality(t *testing.T) {
 		t.Error("no flags")
 	}
 }
+
+func TestCommandAndAlarmSettings(t *testing.T) {
+	c, err := parseConfig(map[string]interface{}{})
+	if err != nil || c.WritesEnabled || c.WritePriority != 10 || !c.Alarms || c.AlarmPoll != 30*time.Second || !c.AlarmAutoTags {
+		t.Errorf("defaults %+v %v", c, err)
+	}
+	c, err = parseConfig(map[string]interface{}{"writes_enabled": true, "write_priority": float64(14),
+		"alarms_enabled": false, "alarm_poll_s": float64(0), "alarm_auto_tags": false})
+	if err != nil || !c.WritesEnabled || c.WritePriority != 14 || c.Alarms || c.AlarmPoll != 0 || c.AlarmAutoTags {
+		t.Errorf("set %+v %v", c, err)
+	}
+	for _, bad := range []map[string]interface{}{{"write_priority": float64(7)}, {"write_priority": float64(17)}, {"alarm_poll_s": float64(2)}} {
+		if _, err := parseConfig(bad); err == nil {
+			t.Errorf("%v accepted", bad)
+		}
+	}
+	for p, want := range map[uint32]string{0: "critical", 63: "critical", 64: "warning", 127: "warning", 128: "info", 255: "info"} {
+		if got := severityFor(p); got != want {
+			t.Errorf("priority %d: %s, want %s", p, got, want)
+		}
+	}
+}

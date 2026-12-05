@@ -24,7 +24,7 @@ export function BacnetConfigSection({ value, onChange }: Props) {
         <ul className="list-disc list-inside space-y-0.5">
           <li>{t('bacnet.config.hint_network')}</li>
           <li>{t('bacnet.config.hint_code')} <code>1001/AI:3</code>, <code>1001/BV:7</code></li>
-          <li>{t('bacnet.config.hint_readonly')}</li>
+          <li>{t('bacnet.config.hint_commands')}</li>
         </ul>
       </div>
 
@@ -81,6 +81,50 @@ export function BacnetConfigSection({ value, onChange }: Props) {
           value={str('device_addresses')} placeholder={'1001=10.20.0.15\n2002=10.20.0.1@5:0a'}
           onChange={(e) => set('device_addresses', e.target.value)} />
         <p className="text-[11px] text-muted-foreground">{t('bacnet.config.static_hint')}</p>
+      </div>
+      <div className="rounded-md border p-3 space-y-3">
+        <div className="flex items-center justify-between">
+          <div>
+            <Label>{t('bacnet.config.alarms')}</Label>
+            <p className="text-[11px] text-muted-foreground">{t('bacnet.config.alarms_hint')}</p>
+          </div>
+          <Switch checked={value.alarms_enabled !== false} onCheckedChange={(v) => set('alarms_enabled', v)} />
+        </div>
+        {value.alarms_enabled !== false && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid gap-2">
+              <Label htmlFor="bacnet-alarm-poll">{t('bacnet.config.alarm_poll')}</Label>
+              <Input id="bacnet-alarm-poll" type="number" value={str('alarm_poll_s')} placeholder="30"
+                onChange={(e) => num('alarm_poll_s', e.target.value)} />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <Label>{t('bacnet.config.alarm_auto_tags')}</Label>
+              <Switch checked={value.alarm_auto_tags !== false} onCheckedChange={(v) => set('alarm_auto_tags', v)} />
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="rounded-md border p-3 space-y-3">
+        <div className="flex items-center justify-between">
+          <div>
+            <Label>{t('bacnet.config.writes')}</Label>
+            <p className="text-[11px] text-muted-foreground">{t('bacnet.config.writes_hint')}</p>
+          </div>
+          <Switch checked={value.writes_enabled === true} onCheckedChange={(v) => set('writes_enabled', v)} />
+        </div>
+        {value.writes_enabled === true && (
+          <div className="grid gap-2 sm:max-w-xs">
+            <Label>{t('bacnet.config.write_priority')}</Label>
+            <Select value={str('write_priority') || '10'} onValueChange={(v) => set('write_priority', Number(v))}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {[8, 9, 10, 11, 12, 13, 14, 15, 16].map((p) => (
+                  <SelectItem key={p} value={String(p)}>{t(`bacnet.config.priority_${p === 8 ? 'manual' : p === 16 ? 'lowest' : 'n'}`, { p })}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
       </div>
       <div className="flex items-center justify-between rounded-md border p-3">
         <div>

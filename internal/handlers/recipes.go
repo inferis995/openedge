@@ -455,7 +455,7 @@ func (h *RecipesHandler) Load(c *gin.Context) {
 
 	for _, v := range values {
 		// Engineering units in, raw out — see RecipeValue.deviceValue.
-		if err := gatewayAcceptsWrites(c.Request.Context(), h.db, v.GatewayID); err != nil {
+		if err := gatewayAcceptsWrites(c.Request.Context(), h.db, v.GatewayID, v.TagCode); err != nil {
 			results = append(results, result{TagID: v.TagID, TagAlias: v.TagAlias, OK: false, Error: err.Error()})
 			continue
 		}

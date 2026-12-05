@@ -60,7 +60,7 @@ func (s *sim) set(t *testing.T, typ string, inst int, value string) {
 	}
 }
 
-func startSim(t *testing.T, instance, extra int) *sim {
+func startSim(t *testing.T, instance, extra int, flags ...string) *sim {
 	t.Helper()
 	py := os.Getenv("OPENEDGE_BACNET_PYTHON")
 	if py == "" {
@@ -71,6 +71,7 @@ func startSim(t *testing.T, instance, extra int) *sim {
 	port, control := freePort(t, "udp"), freePort(t, "tcp")
 	cmd := exec.CommandContext(context.Background(), py, "-I", script, "--address", fmt.Sprintf("127.0.0.1:%d", port),
 		"--instance", fmt.Sprint(instance), "--control", fmt.Sprint(control), "--extra", fmt.Sprint(extra))
+	cmd.Args = append(cmd.Args, flags...)
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -132,8 +133,8 @@ func simObjectList(t *testing.T, c *Client, s *sim, dev Device) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// device, network port, 5 points, 400 spares
-	if len(list) != 407 {
+	// device, network port, notification class, 7 points, 400 spares
+	if len(list) != 410 {
 		t.Errorf("%d objects", len(list))
 	}
 }
