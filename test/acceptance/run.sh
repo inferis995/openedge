@@ -461,6 +461,11 @@ check "a tunnel without the interface's address is refused" 400 "$(api POST /gat
 	'{"name":"KBAD","area_id":1,"driver_type":"KNX_IP","enabled":false,"connection_config":{"mode":"tunnel"}}')"
 api POST /gateways '{"name":"KNX","area_id":1,"driver_type":"KNX_IP","enabled":true,"connection_config":{"gateway_ip":"127.0.0.1","gateway_port":13671}}' > /dev/null
 KNXGW=$(json '["id"]')
+# The driver runs before anything is imported, as in a plant: the import has
+# to tell it about the new tags.
+env "${COMMON[@]}" MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
+	GATEWAY_ID="$KNXGW" ORG_ID=2 SPOOL_DIR="$WORK/spool-knx" "$WORK/driver-knx" > "$WORK/driver-knx.log" 2>&1 &
+PIDS+=($!)
 cat > "$WORK/ets.xml" << 'ETS'
 <?xml version="1.0" encoding="utf-8" standalone="yes"?>
 <GroupAddress-Export xmlns="http://knx.org/xml/ga-export/01">
@@ -489,11 +494,10 @@ check "the tag carries the unit of its type" "1/1/1:9.001 °C REAL" \
 psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qc "UPDATE tags SET code = '1/2/1:1.001>1/2/0' WHERE id = $(ktid 1/2/1)"
 api POST "/gateways/$KNXGW/knx/import" '{"points":[{"address":"1/4/1","dpt":"14.056","name":"Potenza"}]}' > /dev/null
 check "an address added by hand" 1 "$(json '["created"]')"
-env "${COMMON[@]}" MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
-	GATEWAY_ID="$KNXGW" ORG_ID=2 SPOOL_DIR="$WORK/spool-knx" "$WORK/driver-knx" > "$WORK/driver-knx.log" 2>&1 &
-PIDS+=($!)
 for _ in $(seq 20); do [ "$(current "$(ktid 1/1/1)")" == 21.5 ] && break; sleep 0.5; done
 check "the room temperature read on connecting (GroupValueRead)" 21.5 "$(current "$(ktid 1/1/1)")"
+# The reads on connecting go out one by one: the power may come a moment later.
+for _ in $(seq 20); do [ "$(current "$(ktid 1/4/1)")" == 1234.5 ] && break; sleep 0.5; done
 check "the power read in its 4-byte type" 1234.5 "$(current "$(ktid 1/4/1)")"
 curl -s "http://127.0.0.1:18096/set?ga=1/1/1&value=23.5" > /dev/null
 for _ in $(seq 20); do [ "$(current "$(ktid 1/1/1)")" == 23.5 ] && break; sleep 0.5; done

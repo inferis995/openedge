@@ -25,11 +25,12 @@ import (
 // "Export group addresses" file brings that in; the bus monitor shows what
 // actually travels, for addresses the export does not have.
 type KNXHandler struct {
-	db *sql.DB
+	db   *sql.DB
+	mqtt MQTTClient
 }
 
 // NewKNXHandler builds the handler.
-func NewKNXHandler(db *sql.DB) *KNXHandler { return &KNXHandler{db: db} }
+func NewKNXHandler(db *sql.DB, mqtt MQTTClient) *KNXHandler { return &KNXHandler{db: db, mqtt: mqtt} }
 
 func (h *KNXHandler) knxGateway(c *gin.Context) (int, bool) {
 	return gatewayOfDriver(c, h.db, "KNX_IP", "KNX")
@@ -136,6 +137,11 @@ func (h *KNXHandler) Import(c *gin.Context) {
 		return
 	}
 	res.Addresses = nil // the caller has them
+	// The driver reads its tags when told to: without this the new ones
+	// stay unread until it restarts.
+	if created > 0 && h.mqtt != nil {
+		_ = h.mqtt.Publish(fmt.Sprintf("sys/command/reload/%d", gw), "reload")
+	}
 	c.JSON(http.StatusOK, res)
 }
 
