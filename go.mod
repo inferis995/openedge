@@ -22,13 +22,13 @@ require (
 	github.com/eclipse/paho.mqtt.golang v1.5.2
 	github.com/gin-contrib/cors v1.7.11
 	github.com/gin-gonic/gin v1.12.0
-	github.com/golang-jwt/jwt/v5 v5.3.1
-	github.com/gopcua/opcua v0.9.3
+	github.com/golang-jwt/jwt/v5 v5.4.0
+	github.com/gopcua/opcua v0.9.4
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4
 	github.com/lib/pq v1.12.3
 	github.com/pquerna/otp v1.5.0
 	github.com/prometheus/client_golang v1.25.0
-	github.com/redis/go-redis/v9 v9.24.0
+	github.com/redis/go-redis/v9 v9.24.1
 	github.com/simonvetter/modbus v1.6.4
 	github.com/spf13/cobra v1.10.2
 	github.com/swaggo/files v1.0.1
