@@ -104,8 +104,19 @@ its own database, which makes it the active server.
 
 ## Load
 
-`test/load/run.sh` runs a whole stack natively and publishes the values of
-50,000–100,000 tags. See the numbers it prints for your hardware; on the
-reference machine (results in the PR introducing this document) the
-history keeps up with 100,000 tags well past the rate of a large building
-(a change a minute per point is about 1,700 values a second).
+`test/load/run.sh` runs a whole stack natively (Postgres, Redis, Mosquitto,
+core-api, engine-historian) and publishes the values of tens of thousands of
+tags as drivers do. Measured on one 4-vCPU, 16 GB machine running the whole
+stack *and* the load generator:
+
+| Tags | Values/s | Stored | Backlog peak | Caught up after | Latency p50 / p95 |
+|---:|---:|---:|---:|---:|---:|
+| 50,000 | 1,000 | 60,000 / 60,000 | 292 | 0.3 s | 127 / 258 ms |
+| 100,000 | 2,000 | 120,000 / 120,000 | 844 | 0.3 s | 215 / 381 ms |
+| 100,000 | 3,000 | 179,992 / 179,992 | 4,723 | 1.2 s | 354 / 1,307 ms |
+| 100,000 | 5,000 | 299,998 / 299,998 | 102,163 | 15.5 s | (behind while publishing) |
+
+Nothing lost at any rate; the sustained capacity of that machine is about
+4,000 values a second. A building of 100,000 points changing once a minute
+each is about 1,700. Before the changes that came with this document, the
+same machine stored about 11 values a second with 50,000 tags.

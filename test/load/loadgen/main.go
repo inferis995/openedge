@@ -275,8 +275,9 @@ func probe(ctx context.Context, db *sql.DB, c paho.Client, org, tagID int, stop 
 		case <-t.C:
 		}
 		seq++
-		v := 1e6 + float64(seq)
 		sent := time.Now()
+		// Unique across runs: a value an earlier run left would be found at once.
+		v := float64(sent.UnixMilli()%1e9) + float64(seq)/1000
 		c.Publish("data/load/site/area/gw/probe", 1, false,
 			fmt.Sprintf(`{"tag_id":%d,"org_id":%d,"v":%v,"ts":%d,"q":0}`, tagID, org, v, sent.UnixMilli()))
 		for time.Since(sent) < 60*time.Second {
