@@ -104,6 +104,9 @@ export type OEESource = 'tag' | 'fallback' | 'none' | 'rollup';
 // da tag configurati; "fallback" = euristica out-of-the-box).
 export interface OEESnapshot {
     oee: number;
+    /** Planned production time in the window, and none of it: off shift. */
+    planned_minutes?: number;
+    unplanned?: boolean;
     availability: number;
     performance: number;
     quality: number;
@@ -123,6 +126,8 @@ export interface OEESnapshot {
 export interface OEEHistoryPoint {
     bucket: string;
     oee: number;
+    /** No shift that day: no OEE (oee is 0 and means nothing). */
+    unplanned?: boolean;
 }
 
 // Risultato di "lo provi prima di salvare" per il wizard OEE.

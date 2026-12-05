@@ -278,7 +278,8 @@
     "n_active_one": "{{count}} allarme attivo",
     "n_active_other": "{{count}} allarmi attivi",
     "pinned": "Sinottici pinnati",
-    "tv_mode": "Modalità TV"
+    "tv_mode": "Modalità TV",
+    "off_shift": "Fuori turno: nessun tempo pianificato, nessun OEE da calcolare."
   },
   "alarmsPage": {
     "load_failed": "Impossibile caricare gli allarmi",

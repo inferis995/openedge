@@ -531,18 +531,25 @@ const OEEHistorySpark = ({ data }: { data: OEEHistoryPoint[] }) => {
     if (!data.length) return null;
     const max = 100;
     const w = 280, h = 48, step = w / (data.length - 1 || 1);
-    const points = data.map((d, i) => {
-        const x = i * step;
+    // A day with no shift has no OEE: the line breaks there instead of
+    // dropping to 0.
+    const segments: string[][] = [[]];
+    data.forEach((d, i) => {
+        if (d.unplanned) {
+            if (segments[segments.length - 1].length) segments.push([]);
+            return;
+        }
         const y = h - (d.oee / max) * (h - 4) - 2;
-        return `${x},${y}`;
-    }).join(' ');
+        segments[segments.length - 1].push(`${i * step},${y}`);
+    });
     return (
         <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-12">
             {/* Riferimento 85% (world-class) */}
             <line x1="0" y1={h - 0.85 * (h - 4) - 2} x2={w} y2={h - 0.85 * (h - 4) - 2}
                   stroke="currentColor" strokeWidth="0.5" strokeDasharray="2,2" className="text-emerald-500/40" />
-            <polyline fill="none" stroke="currentColor" strokeWidth="1.5" points={points} className="text-primary" />
-            <polyline fill="currentColor" opacity="0.1" points={`0,${h} ${points} ${w},${h}`} className="text-primary" />
+            {segments.filter((seg) => seg.length).map((seg, k) => (
+                <polyline key={k} fill="none" stroke="currentColor" strokeWidth="1.5" points={seg.join(' ')} className="text-primary" />
+            ))}
         </svg>
     );
 };
@@ -726,10 +733,14 @@ const OEECard = ({
                                     <span className="text-[10px] text-muted-foreground">{subtitle}</span>
                                 )}
                             </div>
-                            <div className="flex items-baseline gap-1 mt-1">
-                                <span className={`text-5xl font-bold tracking-tight ${band.tone}`}>{o.oee.toFixed(1)}</span>
-                                <span className="text-2xl font-semibold text-muted-foreground">%</span>
-                            </div>
+                            {o.unplanned ? (
+                                <p className="mt-2 text-sm text-muted-foreground">{t('dashboardPage.off_shift')}</p>
+                            ) : (
+                                <div className="flex items-baseline gap-1 mt-1">
+                                    <span className={`text-5xl font-bold tracking-tight ${band.tone}`}>{o.oee.toFixed(1)}</span>
+                                    <span className="text-2xl font-semibold text-muted-foreground">%</span>
+                                </div>
+                            )}
                             {o.target !== undefined && (
                                 <p className={`text-xs mt-1 ${targetMet ? 'text-emerald-500' : 'text-red-500'}`}>
                                     {t('dashboardPage.target', { value: `≥ ${o.target}%` })}  {targetMet ? '✓' : '✗'}
