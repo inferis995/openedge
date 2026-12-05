@@ -67,6 +67,21 @@ func TestBACnetTools(t *testing.T) {
 	if a := annotateTool("release_bacnet_command"); a.DestructiveHint == nil || !*a.DestructiveHint {
 		t.Error("a release is not marked destructive")
 	}
+	calls = nil
+	if _, err := s.executeTool("list_bacnet_schedules", map[string]interface{}{"gateway_id": float64(4), "device": float64(1001), "refresh": true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.executeTool("set_bacnet_schedule", map[string]interface{}{"gateway_id": float64(4), "device": float64(1001),
+		"kind": "calendar", "instance": float64(1), "doc": map[string]interface{}{"dates": []interface{}{map[string]interface{}{"date": "2026-12-08"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 3 || calls[0] != "POST /api/gateways/4/bacnet/devices/1001/schedules/refresh" ||
+		calls[2] != "PUT /api/gateways/4/bacnet/devices/1001/schedules/calendar/1" {
+		t.Errorf("calls %v", calls)
+	}
+	if _, err := s.executeTool("set_bacnet_schedule", map[string]interface{}{"gateway_id": float64(4), "kind": "weekly", "doc": map[string]interface{}{}}); err == nil {
+		t.Error("a bad kind accepted")
+	}
 	// A point without its device, and nothing at all, are refused here.
 	for _, args := range []map[string]interface{}{
 		{"gateway_id": float64(4), "points": []interface{}{"AI:3"}},

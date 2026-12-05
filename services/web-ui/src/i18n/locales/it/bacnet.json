@@ -59,7 +59,37 @@
             "ack_error": "il dispositivo ha rifiutato la conferma: {{error}}",
             "ack_not_required": "conferma non richiesta",
             "create_synoptic": "Crea sinottico",
-            "synoptic_needs_tags": "Importa prima i punti del dispositivo"
+            "synoptic_needs_tags": "Importa prima i punti del dispositivo",
+            "schedules": "Programmi orari"
+        },
+        "schedules": {
+            "title": "Programmi orari — {{name}}",
+            "hint": "Settimana, eccezioni e calendari del controllore. Modificarli è un comando: serve il permesso di scrittura e i comandi attivi sul gateway.",
+            "read": "Rileggi dal controllore",
+            "refreshing": "Lettura in corso…",
+            "sent": "Modifica inviata: il driver la scrive e la rilegge dal controllore.",
+            "none": "Nessun programma orario letto. Premi \"Rileggi dal controllore\".",
+            "write_failed": "Il controllore ha rifiutato la modifica: {{error}}",
+            "written": "Scritto e riletto (da {{user}})",
+            "kind_schedule": "Programma",
+            "kind_calendar": "Calendario",
+            "now": "ora {{value}}, a riposo {{def}}",
+            "save": "Scrivi sul controllore",
+            "exceptions": "Eccezioni",
+            "calendar_ref": "Giorni del calendario {{n}}",
+            "pattern": "Ricorrenza",
+            "add_exception": "Eccezione",
+            "add_date": "Data",
+            "release": "rilascio",
+            "value_ph": "valore",
+            "add": "Aggiungi",
+            "day_mon": "Lunedì",
+            "day_tue": "Martedì",
+            "day_wed": "Mercoledì",
+            "day_thu": "Giovedì",
+            "day_fri": "Venerdì",
+            "day_sat": "Sabato",
+            "day_sun": "Domenica"
         }
     },
     "equipment": {

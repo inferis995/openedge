@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/bacnet"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
@@ -551,4 +552,168 @@ func (h *BACnetHandler) Alarms(c *gin.Context) {
 		out = append(out, a)
 	}
 	c.JSON(http.StatusOK, out)
+}
+
+// BACnetSchedule is a device's schedule or calendar as last read.
+type BACnetSchedule struct {
+	Kind        string              `json:"kind"`
+	Instance    int64               `json:"instance"`
+	Name        string              `json:"name"`
+	Doc         *bacnet.ScheduleDoc `json:"doc"`
+	ReadAt      *time.Time          `json:"read_at"`
+	Error       *string             `json:"error,omitempty"`
+	WriteStatus *string             `json:"write_status,omitempty"`
+	WriteError  *string             `json:"write_error,omitempty"`
+	WrittenAt   *time.Time          `json:"written_at,omitempty"`
+	WrittenBy   *string             `json:"written_by,omitempty"`
+}
+
+func (h *BACnetHandler) deviceParam(c *gin.Context) (uint32, bool) {
+	dev, err := strconv.ParseUint(c.Param("device"), 10, 32)
+	if err != nil || dev >= bacnet.MaxInstance {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid device instance"})
+		return 0, false
+	}
+	return uint32(dev), true
+}
+
+// Schedules lists a device's schedules and calendars, as last read.
+// GET /api/gateways/:id/bacnet/devices/:device/schedules.
+func (h *BACnetHandler) Schedules(c *gin.Context) {
+	id, ok := h.bacnetGateway(c)
+	if !ok {
+		return
+	}
+	dev, ok := h.deviceParam(c)
+	if !ok {
+		return
+	}
+	rows, err := h.db.QueryContext(c.Request.Context(), `
+		SELECT object_type, object_instance, name, doc, read_at, error, write_status, write_error, written_at, written_by
+		FROM bacnet_schedules WHERE gateway_id = $1 AND device_instance = $2
+		ORDER BY object_type DESC, object_instance`, id, int64(dev))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the schedules"})
+		return
+	}
+	defer func() { _ = rows.Close() }()
+	out := []BACnetSchedule{}
+	for rows.Next() {
+		var s BACnetSchedule
+		var typ int
+		var raw []byte
+		if err := rows.Scan(&typ, &s.Instance, &s.Name, &raw, &s.ReadAt, &s.Error, &s.WriteStatus, &s.WriteError, &s.WrittenAt, &s.WrittenBy); err != nil {
+			continue
+		}
+		s.Kind = "schedule"
+		if typ == bacnet.ObjectCalendar {
+			s.Kind = "calendar"
+		}
+		if len(raw) > 0 {
+			var doc bacnet.ScheduleDoc
+			if json.Unmarshal(raw, &doc) == nil {
+				s.Doc = &doc
+			}
+		}
+		out = append(out, s)
+	}
+	c.JSON(http.StatusOK, out)
+}
+
+// RefreshSchedules asks the driver to read a device's schedules and
+// calendars again.
+// POST /api/gateways/:id/bacnet/devices/:device/schedules/refresh.
+func (h *BACnetHandler) RefreshSchedules(c *gin.Context) {
+	id, ok := h.bacnetGateway(c)
+	if !ok {
+		return
+	}
+	dev, ok := h.deviceParam(c)
+	if !ok {
+		return
+	}
+	if h.mqtt == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "MQTT is not connected"})
+		return
+	}
+	payload, _ := json.Marshal(map[string]interface{}{"op": "refresh", "device": dev})
+	if err := h.mqtt.PublishWithQoS(fmt.Sprintf("sys/bacnet/schedule/%d", id), string(payload), 1, false); err != nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusAccepted, gin.H{"status": "requested"})
+}
+
+// WriteSchedule asks the driver to change a schedule (weekly and
+// exceptions) or a calendar (dates). Changing what a building does at what
+// time is a command: the write permission, a gateway with writes_enabled,
+// and an audit entry, as for any write.
+// PUT /api/gateways/:id/bacnet/devices/:device/schedules/:kind/:instance.
+func (h *BACnetHandler) WriteSchedule(c *gin.Context) {
+	id, ok := h.bacnetGateway(c)
+	if !ok {
+		return
+	}
+	dev, ok := h.deviceParam(c)
+	if !ok {
+		return
+	}
+	kind := c.Param("kind")
+	if kind != "schedule" && kind != "calendar" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "kind must be schedule or calendar"})
+		return
+	}
+	inst, err := strconv.ParseUint(c.Param("instance"), 10, 32)
+	if err != nil || inst >= bacnet.MaxInstance {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid instance"})
+		return
+	}
+	var raw []byte
+	if qerr := h.db.QueryRowContext(c.Request.Context(), `SELECT connection_config FROM gateways WHERE id = $1`, id).Scan(&raw); qerr != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the gateway"})
+		return
+	}
+	var m map[string]interface{}
+	_ = json.Unmarshal(raw, &m)
+	if cfg, cerr := bacnet.ParseGatewayConfig(m); cerr != nil || !cfg.WritesEnabled {
+		c.JSON(http.StatusConflict, gin.H{"error": "commands are off for this gateway (writes_enabled)"})
+		return
+	}
+	var doc bacnet.ScheduleDoc
+	if berr := c.ShouldBindJSON(&doc); berr != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": berr.Error()})
+		return
+	}
+	// Checked here so a mistake is answered now; the driver converts the
+	// values to the type the device has.
+	if kind == "calendar" {
+		if _, derr := bacnet.DatesOf(&doc); derr != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": derr.Error()})
+			return
+		}
+	} else {
+		vt := doc.ValueType
+		if vt == "" {
+			vt = "real"
+		}
+		if _, _, serr := bacnet.ScheduleOf(&doc, vt); serr != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": serr.Error()})
+			return
+		}
+	}
+	user, _ := middleware.GetUsername(c)
+	payload, _ := json.Marshal(map[string]interface{}{"op": "write", "device": dev, "kind": kind, "instance": inst, "doc": doc, "user": user})
+	if h.mqtt == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "MQTT is not connected"})
+		return
+	}
+	err = h.mqtt.PublishWithQoS(fmt.Sprintf("sys/bacnet/schedule/%d", id), string(payload), 1, false)
+	audit.Log(c, h.db, audit.Entry{Action: "bacnet.schedule.write", Success: err == nil,
+		Details: map[string]interface{}{"gateway_id": id, "device": dev, "kind": kind, "instance": inst}})
+	if err != nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusAccepted, gin.H{"status": "requested",
+		"message": "the driver writes it and reads it back; GET .../schedules shows the result"})
 }

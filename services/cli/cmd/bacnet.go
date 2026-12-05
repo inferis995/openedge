@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -202,6 +203,54 @@ var gatewaysBacnetAlarmsCmd = &cobra.Command{
 	},
 }
 
+var (
+	bacnetSchedRefresh bool
+	bacnetSchedFile    string
+)
+
+var gatewaysBacnetSchedulesCmd = &cobra.Command{
+	Use:   "schedules <gateway-id> <device-instance>",
+	Short: "A device's schedules and calendars (--refresh reads them from the controller first)",
+	Args:  cobra.ExactArgs(2),
+	Run: func(cmd *cobra.Command, args []string) {
+		client := GetClient()
+		base := "/api/gateways/" + args[0] + "/bacnet/devices/" + args[1] + "/schedules"
+		if bacnetSchedRefresh {
+			if _, err := client.RawPost(base+"/refresh", map[string]interface{}{}); err != nil {
+				PrintError("%v", err)
+			}
+			time.Sleep(5 * time.Second)
+		}
+		raw, err := client.RawGet(base)
+		if err != nil {
+			PrintError("%v", err)
+		}
+		fmt.Println(prettyJSON(raw))
+	},
+}
+
+var gatewaysBacnetScheduleSetCmd = &cobra.Command{
+	Use:   "schedule-set <gateway-id> <device-instance> <schedule|calendar> <instance> --file doc.json",
+	Short: "Write a schedule (weekly, exceptions) or a calendar (dates) from a JSON document, as schedules prints it",
+	Args:  cobra.ExactArgs(4),
+	Run: func(cmd *cobra.Command, args []string) {
+		raw, err := os.ReadFile(bacnetSchedFile) //nolint:gosec // a file the user names
+		if err != nil {
+			PrintError("%v", err)
+		}
+		var doc map[string]interface{}
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			PrintError("%s: %v", bacnetSchedFile, err)
+		}
+		path := "/api/gateways/" + args[0] + "/bacnet/devices/" + args[1] + "/schedules/" + args[2] + "/" + args[3]
+		var out map[string]interface{}
+		if err := GetClient().Put(path, doc, &out); err != nil {
+			PrintError("%v", err)
+		}
+		PrintSuccess("Sent: the driver writes it and reads it back (openedge gateways bacnet schedules %s %s)", args[0], args[1])
+	},
+}
+
 var tagsReleaseCmd = &cobra.Command{
 	Use:   "release <tag-id>",
 	Short: "Give back the command OpenEdge holds on a BACnet point (its priority slot is emptied)",
@@ -290,6 +339,31 @@ func bacnetTools() []mcpTool {
 			}, []string{"gateway_id"}),
 		},
 		{
+			Name: "list_bacnet_schedules",
+			Description: "A BACnet device's schedules and calendars: the week (times and values per day, Monday first, null " +
+				"= release), the exceptions (a date, a range or a calendar's days, with values and priority) and the " +
+				"calendars' dates. refresh reads them from the controller first (wait a few seconds, then list again).",
+			InputSchema: jsonSchemaRequired(map[string]interface{}{
+				"gateway_id": propInt("The BACnet gateway ID"),
+				"device":     propInt("The device instance"),
+				"refresh":    propBool("Read them from the controller now"),
+			}, []string{"gateway_id", "device"}),
+		},
+		{
+			Name: "set_bacnet_schedule",
+			Description: "Change a schedule (send the whole doc as list_bacnet_schedules gives it, with weekly and exceptions " +
+				"edited) or a calendar (dates). It is a command: the write permission, commands enabled on the gateway, " +
+				"audited; the driver writes it, reads it back, and list_bacnet_schedules then shows write_status. Times " +
+				"\"HH:MM\" in order, dates \"YYYY-MM-DD\" (* for any), values in the schedule's value_type.",
+			InputSchema: jsonSchemaRequired(map[string]interface{}{
+				"gateway_id": propInt("The BACnet gateway ID"),
+				"device":     propInt("The device instance"),
+				"kind":       propStr("schedule or calendar"),
+				"instance":   propInt("The schedule's or calendar's instance"),
+				"doc":        propAny("The document: {weekly, exceptions} for a schedule, {dates} for a calendar"),
+			}, []string{"gateway_id", "device", "kind", "instance", "doc"}),
+		},
+		{
 			Name: "list_bacnet_alarms",
 			Description: "The alarms a BACnet gateway's devices raised themselves (high/low limit, fault, off-normal), kept as " +
 				"OpenEdge alarms: open ones, or with all the last 7 days. Each says whether the device needs and has the " +
@@ -352,6 +426,32 @@ func (s *mcpServer) bacnetTool(name string, args map[string]interface{}) (string
 		}
 		out, err := s.toolGet(fmt.Sprintf("/api/gateways/%d/bacnet/devices", gw))
 		return out, true, err
+	case "list_bacnet_schedules":
+		dev := intArg(args, "device")
+		if gw <= 0 || dev < 0 {
+			return "", true, fmt.Errorf("gateway_id and device are required")
+		}
+		base := fmt.Sprintf("/api/gateways/%d/bacnet/devices/%d/schedules", gw, dev)
+		if refresh, _ := args["refresh"].(bool); refresh {
+			if _, err := s.toolPost(base+"/refresh", map[string]interface{}{}); err != nil {
+				return "", true, err
+			}
+		}
+		out, err := s.toolGet(base)
+		return out, true, err
+	case "set_bacnet_schedule":
+		kind := strArg(args, "kind")
+		doc, ok := args["doc"].(map[string]interface{})
+		if gw <= 0 || (kind != "schedule" && kind != "calendar") || !ok {
+			return "", true, fmt.Errorf("gateway_id, kind (schedule|calendar) and doc are required")
+		}
+		var out map[string]interface{}
+		if err := s.client.Put(fmt.Sprintf("/api/gateways/%d/bacnet/devices/%d/schedules/%s/%d",
+			gw, intArg(args, "device"), kind, intArg(args, "instance")), doc, &out); err != nil {
+			return "", true, err
+		}
+		b, _ := json.Marshal(out)
+		return string(b), true, nil
 	case "list_bacnet_alarms":
 		if gw <= 0 {
 			return "", true, fmt.Errorf("gateway_id is required")
@@ -433,7 +533,10 @@ func init() {
 	gatewaysBacnetImportCmd.Flags().StringSliceVar(&bacnetImportCodes, "point", nil, "Import this point, e.g. 1001/AI:3 (repeatable)")
 	gatewaysBacnetImportCmd.Flags().BoolVar(&bacnetNoHistorize, "no-historize", false, "Do not record the values")
 	gatewaysBacnetAlarmsCmd.Flags().BoolVar(&bacnetAlarmsAll, "all", false, "Include the cleared alarms of the last 7 days")
-	gatewaysBacnetCmd.AddCommand(gatewaysBacnetScanCmd, gatewaysBacnetDevicesCmd, gatewaysBacnetImportCmd, gatewaysBacnetAlarmsCmd)
+	gatewaysBacnetSchedulesCmd.Flags().BoolVar(&bacnetSchedRefresh, "refresh", false, "Read them from the controller first")
+	gatewaysBacnetScheduleSetCmd.Flags().StringVar(&bacnetSchedFile, "file", "", "The JSON document")
+	gatewaysBacnetCmd.AddCommand(gatewaysBacnetScanCmd, gatewaysBacnetDevicesCmd, gatewaysBacnetImportCmd, gatewaysBacnetAlarmsCmd,
+		gatewaysBacnetSchedulesCmd, gatewaysBacnetScheduleSetCmd)
 	tagsCmd.AddCommand(tagsReleaseCmd)
 	gatewaysCmd.AddCommand(gatewaysBacnetCmd)
 }

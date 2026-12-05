@@ -938,6 +938,23 @@ func runAutoMigrations(db *sql.DB) error {
 		// The state texts a scan reads (multi-state state-text, binary
 		// inactive/active-text), copied to the tag on import.
 		`ALTER TABLE bacnet_objects ADD COLUMN IF NOT EXISTS state_texts JSONB`,
+		// The devices' schedules and calendars, as last read (doc is
+		// bacnet.ScheduleDoc), and how the last change asked went.
+		`CREATE TABLE IF NOT EXISTS bacnet_schedules (
+			gateway_id      INT NOT NULL REFERENCES gateways(id) ON DELETE CASCADE,
+			device_instance BIGINT NOT NULL,
+			object_type     INT NOT NULL,
+			object_instance BIGINT NOT NULL,
+			name            TEXT NOT NULL DEFAULT '',
+			doc             JSONB,
+			read_at         TIMESTAMPTZ,
+			error           TEXT,
+			write_status    TEXT,
+			write_error     TEXT,
+			written_at      TIMESTAMPTZ,
+			written_by      TEXT,
+			PRIMARY KEY (gateway_id, device_instance, object_type, object_instance)
+		)`,
 		`CREATE TABLE IF NOT EXISTS bacnet_discovery (
 			gateway_id  INT PRIMARY KEY REFERENCES gateways(id) ON DELETE CASCADE,
 			status      TEXT NOT NULL,

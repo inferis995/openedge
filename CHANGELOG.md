@@ -17,6 +17,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **BACnet schedules and calendars**: a device's Schedule objects (week,
+  exceptions by date, range or calendar, default) and Calendar objects
+  (dates) are read on request and shown readable ("07:00" → 21.5,
+  "2026-12-25", "*-12-25" every year). Changing one is a command: the write
+  permission, `writes_enabled` on the gateway, an audit entry; the driver
+  writes it in the value type the controller has and reads it back. In the
+  BACnet panel ("Schedules", with a week and exceptions editor),
+  `openedge gateways bacnet schedules|schedule-set`, MCP
+  `list_bacnet_schedules`, `set_bacnet_schedule`.
+
 - **Equipment templates** (`internal/equipment`): air handling unit, chiller,
   pump, electrical panel, fire zone (read only) and generator/UPS, each a set
   of roles. `POST /api/equipment/match` reads a unit's tags (by code or name

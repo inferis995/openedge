@@ -73,7 +73,61 @@ export interface BacnetAlarm {
   device_ack_error: string | null;
 }
 
+export interface ScheduleTimeValue {
+  time: string;
+  value: number | boolean | null;
+}
+
+export interface ScheduleDateEntry {
+  date?: string;
+  from?: string;
+  to?: string;
+  month?: number;
+  week?: number;
+  weekday?: number;
+}
+
+export interface ScheduleException extends ScheduleDateEntry {
+  calendar?: number;
+  values: ScheduleTimeValue[];
+  priority: number;
+}
+
+export interface ScheduleDoc {
+  kind: 'schedule' | 'calendar';
+  instance: number;
+  name: string;
+  value_type?: string;
+  present_value?: unknown;
+  default?: unknown;
+  weekly?: ScheduleTimeValue[][];
+  exceptions?: ScheduleException[];
+  dates?: ScheduleDateEntry[];
+}
+
+export interface BacnetSchedule {
+  kind: 'schedule' | 'calendar';
+  instance: number;
+  name: string;
+  doc: ScheduleDoc | null;
+  read_at: string | null;
+  error?: string;
+  write_status?: string;
+  write_error?: string;
+  written_at?: string;
+  written_by?: string;
+}
+
 export const bacnetApi = {
+  schedules: (gatewayId: number, device: number) =>
+    apiClient.get<BacnetSchedule[]>(`/gateways/${gatewayId}/bacnet/devices/${device}/schedules`).then(r => r.data),
+
+  refreshSchedules: (gatewayId: number, device: number) =>
+    apiClient.post(`/gateways/${gatewayId}/bacnet/devices/${device}/schedules/refresh`).then(r => r.data),
+
+  writeSchedule: (gatewayId: number, device: number, doc: ScheduleDoc) =>
+    apiClient.put(`/gateways/${gatewayId}/bacnet/devices/${device}/schedules/${doc.kind}/${doc.instance}`, doc).then(r => r.data),
+
   alarms: (gatewayId: number) =>
     apiClient.get<BacnetAlarm[]>(`/gateways/${gatewayId}/bacnet/alarms`).then(r => r.data),
 

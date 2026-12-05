@@ -173,6 +173,9 @@ func run() error {
 	if err = mqttClient.Subscribe(fmt.Sprintf("sys/bacnet/ack/%d", gatewayID), d.alarms.onAckRequest); err != nil {
 		return fmt.Errorf("subscribe acknowledgements: %w", err)
 	}
+	if err = mqttClient.Subscribe(scheduleTopic(gatewayID), d.handleScheduleRequest); err != nil {
+		return fmt.Errorf("subscribe schedules: %w", err)
+	}
 	go d.alarms.run(d.stopChan)
 
 	d.alarmManager = alarms.NewManager(database, mqttClient, gatewayID)
