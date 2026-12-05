@@ -77,6 +77,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The fleet status (`GET /api/fleet/status`, `openedge fleet status`, MCP
+  `get_fleet_status`) answered 500 every time: it counted gateways through a
+  `gateways.org_id` column that does not exist. It counts them through the
+  organization's sites and areas.
 - Logging out answered 401 and was never audited, and an administrator could
   delete their own account: both read the user from context keys nothing
   sets. They read the session's claims now (`middleware.GetUsername`).

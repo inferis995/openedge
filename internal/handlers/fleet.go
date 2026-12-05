@@ -32,16 +32,23 @@ type EdgeFleetStatus struct {
 	GwCount  int     `json:"gateway_count"`
 }
 
+// fleetGatewayCountsSQL is every organization with its number of gateways.
+// Gateways have no org_id: they belong to an area of a site of the
+// organization. The query joined on gateways.org_id, which does not exist,
+// so it failed and the fleet status answered 500 every time.
+const fleetGatewayCountsSQL = `
+	SELECT o.id, o.name, COUNT(g.id) AS gw_count
+	FROM organizations o
+	LEFT JOIN sites s ON s.org_id = o.id
+	LEFT JOIN areas a ON a.site_id = s.id
+	LEFT JOIN gateways g ON g.area_id = a.id
+	GROUP BY o.id, o.name
+	ORDER BY o.name`
+
 // GetFleetStatus handles GET /api/fleet/status (global admin only).
 // Returns the online/offline status of every org's edge agent.
 func (h *FleetHandler) GetFleetStatus(c *gin.Context) {
-	rows, err := h.db.QueryContext(c.Request.Context(), `
-		SELECT o.id, o.name, COUNT(g.id) as gw_count
-		FROM organizations o
-		LEFT JOIN gateways g ON g.org_id = o.id
-		GROUP BY o.id, o.name
-		ORDER BY o.name
-	`)
+	rows, err := h.db.QueryContext(c.Request.Context(), fleetGatewayCountsSQL)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "db error"})
 		return
