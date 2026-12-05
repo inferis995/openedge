@@ -92,6 +92,12 @@ type OEESnapshot struct {
 
 	WindowMinutes int      `json:"window_minutes"`
 	Target        *float64 `json:"target,omitempty"`
+	// PlannedMinutes is the planned production time in the window: the
+	// window itself, or what the shifts and maintenance leave of it when the
+	// profile respects them. Unplanned: none — a day with no shift. Such a
+	// window is not part of the OEE: it is left out of every average.
+	PlannedMinutes float64 `json:"planned_minutes"`
+	Unplanned      bool    `json:"unplanned,omitempty"`
 
 	CriticalDowntimeMin float64 `json:"critical_downtime_min"`
 	PiecesProduced      float64 `json:"pieces_produced,omitempty"`
@@ -159,11 +165,21 @@ func (h *OEEHandler) overviewFor(ctx context.Context, org *int) OEEOverview {
 			Enabled:     p.Enabled,
 			Snapshot:    snap,
 		})
+		if snap.Unplanned {
+			continue
+		}
 		rollupSum.a += snap.Availability
 		rollupSum.p += snap.Performance
 		rollupSum.q += snap.Quality
 		rollupSum.oee += snap.OEE
 		count++
+	}
+	if count == 0 {
+		// Every line off shift: nothing planned, no OEE to average.
+		out.Rollup = &OEESnapshot{
+			AvailabilitySource: "rollup", PerformanceSource: "rollup", QualitySource: "rollup",
+			WindowMinutes: profiles[0].WindowMinutes, Unplanned: true,
+		}
 	}
 	if count > 0 {
 		// Rollup = media aritmetica delle 4 metriche tra tutti i profili
@@ -332,6 +348,8 @@ func (h *OEEHandler) TestTag(c *gin.Context) {
 type OEEHistoryPoint struct {
 	Bucket time.Time `json:"bucket"`
 	OEE    float64   `json:"oee"`
+	// Unplanned: no shift that day, so no OEE (oee is 0 and means nothing).
+	Unplanned bool `json:"unplanned,omitempty"`
 }
 
 // History GET /api/oee/history — trend OEE ultimi 7 giorni. In modalità
@@ -356,16 +374,26 @@ func (h *OEEHandler) History(c *gin.Context) {
 			}
 			cfg := h.legacyConfig()
 			cfg.WindowMin = 24 * 60
-			oeeVal = h.computeSnapshotAt(c.Request.Context(), end, &cfg).OEE
-		} else {
-			sum := 0.0
-			for _, p := range profiles {
-				cfg := p.config()
-				cfg.WindowMin = 24 * 60
-				sum += h.computeSnapshotAt(c.Request.Context(), end, &cfg).OEE
-			}
-			oeeVal = sum / float64(len(profiles))
+			snap := h.computeSnapshotAt(c.Request.Context(), end, &cfg)
+			out = append(out, OEEHistoryPoint{Bucket: d, OEE: snap.OEE, Unplanned: snap.Unplanned})
+			continue
 		}
+		sum, planned := 0.0, 0
+		for _, p := range profiles {
+			cfg := p.config()
+			cfg.WindowMin = 24 * 60
+			snap := h.computeSnapshotAt(c.Request.Context(), end, &cfg)
+			if snap.Unplanned {
+				continue
+			}
+			sum += snap.OEE
+			planned++
+		}
+		if planned == 0 {
+			out = append(out, OEEHistoryPoint{Bucket: d, Unplanned: true})
+			continue
+		}
+		oeeVal = sum / float64(planned)
 		out = append(out, OEEHistoryPoint{Bucket: d, OEE: oeeVal})
 	}
 	c.JSON(http.StatusOK, out)
@@ -396,7 +424,12 @@ func (h *OEEHandler) ProfileHistory(c *gin.Context) {
 		}
 		cfg := p.config()
 		cfg.WindowMin = 24 * 60
-		out = append(out, OEEHistoryPoint{Bucket: d, OEE: h.computeSnapshotAt(c.Request.Context(), end, &cfg).OEE})
+		snap := h.computeSnapshotAt(c.Request.Context(), end, &cfg)
+		if snap.Unplanned {
+			out = append(out, OEEHistoryPoint{Bucket: d, Unplanned: true})
+			continue
+		}
+		out = append(out, OEEHistoryPoint{Bucket: d, OEE: snap.OEE})
 	}
 	c.JSON(http.StatusOK, out)
 }
@@ -407,6 +440,11 @@ func (h *OEEHandler) ProfileHistory(c *gin.Context) {
 func (h *OEEHandler) computeSnapshotAt(ctx context.Context, end time.Time, cfg *oeeConfig) OEESnapshot {
 	out := OEESnapshot{WindowMinutes: cfg.WindowMin}
 	start := end.Add(-time.Duration(cfg.WindowMin) * time.Minute)
+	out.PlannedMinutes = float64(cfg.WindowMin)
+	if cfg.RespectShifts || cfg.RespectMaintenance {
+		out.PlannedMinutes = finiteOr(h.computePPT(start, end, *cfg), 0)
+	}
+	out.Unplanned = out.PlannedMinutes <= 0
 
 	out.Availability, out.AvailabilitySource, out.CriticalDowntimeMin =
 		h.computeAvailability(ctx, start, end, cfg)
@@ -479,7 +517,9 @@ func (h *OEEHandler) computeAvailabilityFromAlarms(ctx context.Context, start, e
 		pptMin = h.computePPT(start, end, *cfg)
 	}
 	if pptMin <= 0 {
-		pptMin = float64(cfg.WindowMin)
+		// Nothing planned (no shift, all maintenance): no downtime either.
+		// The window is marked unplanned and left out of the OEE.
+		return 100, "alarms", 0
 	}
 	if downMin > pptMin {
 		downMin = pptMin
@@ -1224,8 +1264,10 @@ func (h *OEEHandler) computePPT(start, end time.Time, cfg oeeConfig) float64 {
 		totalMin = shifts.PlannedMinutes(list, start, end)
 		// Se non esiste nessun turno attivo, fallback a wall clock —
 		// altrimenti installazioni senza turni vedrebbero PPT=0 e
-		// Availability sempre 100% (sbagliato).
-		if err != nil || len(list) == 0 {
+		// Availability sempre 100% (sbagliato). The factory-default shifts
+		// count as none: nobody chose them, and they would make every
+		// weekend unplanned (shifts.FactoryDefault).
+		if err != nil || len(list) == 0 || shifts.FactoryDefault(list) {
 			totalMin = windowMin
 		}
 	} else {
@@ -1366,7 +1408,7 @@ func (h *OEEHandler) Hierarchy(c *gin.Context) {
 			ID:       areaID,
 			Name:     ainfo.name,
 		}
-		var sum struct{ a, p, q, oee float64 }
+		snaps := make([]OEESnapshot, 0, len(plist))
 		for _, pn := range plist {
 			areaNode.Children = append(areaNode.Children, OEEHierarchyNode{
 				NodeType: "profile",
@@ -1374,20 +1416,10 @@ func (h *OEEHandler) Hierarchy(c *gin.Context) {
 				Name:     pn.profile.Name,
 				Snapshot: pn.snap,
 			})
-			sum.a += pn.snap.Availability
-			sum.p += pn.snap.Performance
-			sum.q += pn.snap.Quality
-			sum.oee += pn.snap.OEE
+			snaps = append(snaps, pn.snap)
 		}
-		n := float64(len(plist))
-		if n > 0 {
-			areaNode.Snapshot = OEESnapshot{
-				OEE:                sum.oee / n,
-				Availability:       sum.a / n,
-				Performance:        sum.p / n,
-				Quality:            sum.q / n,
-				AvailabilitySource: "rollup", PerformanceSource: "rollup", QualitySource: "rollup",
-			}
+		if len(snaps) > 0 {
+			areaNode.Snapshot = treeRollup(snaps)
 		}
 		siteAreas[ainfo.siteID] = append(siteAreas[ainfo.siteID], areaNode)
 	}
@@ -1408,22 +1440,12 @@ func (h *OEEHandler) Hierarchy(c *gin.Context) {
 			Name:     sinfo.name,
 			Children: areasForSite,
 		}
-		var sum struct{ a, p, q, oee float64 }
+		snaps := make([]OEESnapshot, 0, len(areasForSite))
 		for _, an := range areasForSite {
-			sum.a += an.Snapshot.Availability
-			sum.p += an.Snapshot.Performance
-			sum.q += an.Snapshot.Quality
-			sum.oee += an.Snapshot.OEE
+			snaps = append(snaps, an.Snapshot)
 		}
-		n := float64(len(areasForSite))
-		if n > 0 {
-			siteNode.Snapshot = OEESnapshot{
-				OEE:                sum.oee / n,
-				Availability:       sum.a / n,
-				Performance:        sum.p / n,
-				Quality:            sum.q / n,
-				AvailabilitySource: "rollup", PerformanceSource: "rollup", QualitySource: "rollup",
-			}
+		if len(snaps) > 0 {
+			siteNode.Snapshot = treeRollup(snaps)
 		}
 		siteNodes = append(siteNodes, siteNode)
 	}
@@ -1436,7 +1458,7 @@ func (h *OEEHandler) Hierarchy(c *gin.Context) {
 			ID:       0,
 			Name:     "Senza area",
 		}
-		var sum struct{ a, p, q, oee float64 }
+		snaps := make([]OEESnapshot, 0, len(unassigned))
 		for _, pn := range unassigned {
 			node.Children = append(node.Children, OEEHierarchyNode{
 				NodeType: "profile",
@@ -1444,19 +1466,9 @@ func (h *OEEHandler) Hierarchy(c *gin.Context) {
 				Name:     pn.profile.Name,
 				Snapshot: pn.snap,
 			})
-			sum.a += pn.snap.Availability
-			sum.p += pn.snap.Performance
-			sum.q += pn.snap.Quality
-			sum.oee += pn.snap.OEE
+			snaps = append(snaps, pn.snap)
 		}
-		n := float64(len(unassigned))
-		node.Snapshot = OEESnapshot{
-			OEE:                sum.oee / n,
-			Availability:       sum.a / n,
-			Performance:        sum.p / n,
-			Quality:            sum.q / n,
-			AvailabilitySource: "rollup", PerformanceSource: "rollup", QualitySource: "rollup",
-		}
+		node.Snapshot = treeRollup(snaps)
 		unassignedNode = &node
 	}
 
@@ -1464,4 +1476,12 @@ func (h *OEEHandler) Hierarchy(c *gin.Context) {
 		"sites":      siteNodes,
 		"unassigned": unassignedNode,
 	})
+}
+
+// treeRollup is a site's or an area's OEE: the mean of its children that were
+// planned (averageSnapshots), marked unplanned when none was.
+func treeRollup(snaps []OEESnapshot) OEESnapshot {
+	out := averageSnapshots(snaps, 0)
+	out.AvailabilitySource, out.PerformanceSource, out.QualitySource = "rollup", "rollup", "rollup"
+	return out
 }
