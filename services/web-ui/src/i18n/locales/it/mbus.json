@@ -1,0 +1,41 @@
+{
+    "mbus": {
+        "code_help": "Contatore/record: indirizzo primario e indice del record, es. 5/0 (energia del contatore 5), o indirizzo secondario a 8 cifre, es. 12345678/0.",
+        "config": {
+            "title": "Contatori M-Bus tramite convertitore di livello",
+            "hint_bus": "Convertitore M-Bus seriale-su-TCP (porta 10001 di solito) o porta seriale del box (USB).",
+            "hint_code": "Codice tag = contatore/record, es.",
+            "hint_scan": "I contatori si trovano con la scansione (indirizzi primari e ricerca per indirizzo secondario) e si importano dal pannello Contatori.",
+            "transport": "Collegamento",
+            "transport_tcp": "Convertitore seriale-su-TCP",
+            "transport_serial": "Porta seriale del box",
+            "host": "Indirizzo del convertitore",
+            "port": "Porta",
+            "device": "Porta seriale",
+            "baud": "Velocità (baud)",
+            "timeout_ms": "Attesa risposta (ms)",
+            "scan_rate_hint": "Ogni contatore viene letto una volta per ciclo di scansione (minimo 10 s): i contatori a batteria contano le letture, conviene 15 minuti o più."
+        },
+        "panel": {
+            "title": "M-Bus — {{name}}",
+            "never_scanned": "Bus mai scansionato.",
+            "scanning": "Scansione in corso…",
+            "scan_done": "{{meters}} contatori trovati.",
+            "scan_error": "Scansione fallita: {{error}}",
+            "scan": "Scansiona il bus",
+            "scan_hint": "Interroga gli indirizzi primari 0-250 e poi la ricerca per indirizzo secondario (per i contatori lasciati all'indirizzo 0). Può richiedere alcuni minuti.",
+            "no_meters": "Nessun contatore ancora: avvia una scansione.",
+            "primary": "primario {{p}}",
+            "secondary_only": "solo secondario",
+            "records": "{{n}} record, {{tags}} tag",
+            "import_meter": "Importa valori attuali",
+            "col_code": "Codice",
+            "col_record": "Grandezza",
+            "col_value": "Valore",
+            "is_tag": "tag",
+            "make_tag": "Crea tag",
+            "imported": "{{created}} tag creati, {{skipped}} già presenti.",
+            "button": "Contatori"
+        }
+    }
+}

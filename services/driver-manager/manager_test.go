@@ -24,6 +24,7 @@ func TestImageNameForDriver(t *testing.T) {
 		{"LORAWAN", "industrial-driver-lorawan:latest"},
 		{"BACNET_IP", "industrial-driver-bacnet:latest"},
 		{"KNX_IP", "industrial-driver-knx:latest"},
+		{"MBUS", "industrial-driver-mbus:latest"},
 		{"REDIS", "industrial-driver-redis:latest"},
 		{"UNKNOWN", ""},
 	}

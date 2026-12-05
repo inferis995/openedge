@@ -370,7 +370,7 @@ pubblicare nulla. `DRIVER_NETWORK=<nome>` la forza se serve.
 | `docker-compose.coolify.yml` | Coolify — standalone. Driver-manager con `--profile edge` |
 
 **Driver inclusi automaticamente** (nessun file extra necessario):
-Modbus TCP · Siemens S7 · OPC-UA · MQTT · Redis · **LoRaWAN** · **BACnet/IP** · **KNX/IP** — tutti buildati con `make start`.
+Modbus TCP · Siemens S7 · OPC-UA · MQTT · Redis · **LoRaWAN** · **BACnet/IP** · **KNX/IP** · **M-Bus** — tutti buildati con `make start`.
 Il driver-manager li spawna via Docker socket quando crei un Gateway nella UI.
 
 **BACnet/IP**: il container del driver usa la rete dell'host (deve sentire i broadcast
@@ -409,6 +409,14 @@ e `ha-notify.sh` (promuove il database di chi prende l'IP virtuale). Bilanciator
 
 **Prova di carico**: `PGUSER=… PGPASSWORD=… test/load/run.sh 100000:2000:60` (tag:valori al secondo:secondi)
 avvia uno stack nativo e misura storico, ritardo, latenza e CPU.
+**M-Bus**: contatori di calore, acqua, gas ed energia su bus M-Bus cablato, tramite convertitore di livello
+seriale-su-TCP (`host`, `port` 10001) o porta seriale del box (`"transport":"serial"`, `device`
+`/dev/ttyUSB0`: il driver-manager la passa al container). `baud` 2400 di default, `timeout_ms` 1000.
+Codice tag = `contatore/record`: `5/0` (indirizzo primario 5, record 0) o `12345678/0` (indirizzo
+secondario a 8 cifre, per i contatori lasciati all'indirizzo 0). Scansione dal pannello "Contatori" o
+`openedge gateways mbus scan <gw> --wait`, poi `openedge gateways mbus import <gw> --meter 5`. Unità
+normalizzate: kWh, MJ, m³, W, m³/h, °C, K, bar, h. Ciclo di scansione minimo 10 s; per i contatori a
+batteria 15 minuti o più. Sola lettura: nessun comando.
 
 **Login MQTT dei driver**: sul server centrale ogni driver entra nel broker con il login della sua
 organizzazione (`DRIVER_MQTT_CREDENTIALS=organization`, default nei compose), che può ricevere solo i

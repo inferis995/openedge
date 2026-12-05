@@ -46,6 +46,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it reports what reached the history, the backlog, the catch-up time, the
   publish-to-history latency and each process's CPU and memory.
 
+- **M-Bus driver** (`driver-mbus`, driver type `MBUS`): the meters of a
+  building's wired M-Bus (heat, water, gas, electricity) through a level
+  converter, serial-over-TCP or the box's serial port (driver-manager maps
+  the device into the container). The bus is scanned for meters by primary
+  address and by the secondary address search (masks narrowed on
+  collisions, for meters left at address 0); each meter's answer (every
+  telegram of a multi-telegram one) is decoded: identity, and records with
+  quantity, function, storage, tariff, value and unit (kWh, MJ, m³, W,
+  m³/h, °C, K, bar, V, A, h; BCD, integers, reals, dates). A tag is a
+  record: `5/0`, or `12345678/0` by secondary address. Read only. Checked
+  against pyMeterBus, an independent implementation. UI (gateway form,
+  "Meters" panel), `openedge gateways mbus scan|meters|import`, MCP
+  `scan_mbus_network`, `list_mbus_meters`, `import_mbus_points`.
+
 - **KNX/IP driver** (`driver-knx`, driver type `KNX_IP`): a building's
   KNX bus through a KNX/IP interface (tunnelling, with acknowledgements,
   L_Data confirmations, heartbeat and reconnection) or a KNX/IP router

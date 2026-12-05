@@ -122,13 +122,14 @@ jobs:
           # The packages start their own servers on the ports the run uses.
           sudo systemctl stop redis-server mosquitto || true
 
-      # Independent BACnet and KNX stacks for test/acceptance/bacnetsim.py
-      # and knxsim.py: the drivers and internal/bacnet, internal/knx are
-      # checked against them, not against devices written by us.
-      - name: Install BACpypes3 and xknx
+      # Independent BACnet, KNX and M-Bus stacks for test/acceptance/
+      # bacnetsim.py, knxsim.py and mbussim.py: the drivers and
+      # internal/bacnet, internal/knx, internal/mbus are checked against
+      # them, not against devices written by us.
+      - name: Install BACpypes3, xknx and pyMeterBus
         run: |
           python3 -m venv "$RUNNER_TEMP/bacnet"
-          "$RUNNER_TEMP/bacnet/bin/pip" install -q bacpypes3==0.1.1 xknx==4.1.1
+          "$RUNNER_TEMP/bacnet/bin/pip" install -q bacpypes3==0.1.1 xknx==4.1.1 pyMeterBus==0.8.5
           echo "OPENEDGE_BACNET_PYTHON=$RUNNER_TEMP/bacnet/bin/python" >> "$GITHUB_ENV"
 
       - name: Tests against Postgres

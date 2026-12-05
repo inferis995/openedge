@@ -636,8 +636,13 @@ func main() {
 			gateways.GET("/:id/bacnet/devices/:device/objects", bacnetHandler.Objects)
 			gateways.POST("/:id/bacnet/import", middleware.RequireRole(models.RoleAdmin), bacnetHandler.Import)
 			gateways.GET("/:id/bacnet/alarms", bacnetHandler.Alarms)
+			// M-Bus: scan the bus, the meters and their records, import tags.
+			mbusHandler := handlers.NewMBusHandler(database, mqttClient)
+			gateways.POST("/:id/mbus/discover", middleware.RequireRole(models.RoleAdmin), mbusHandler.Discover)
+			gateways.GET("/:id/mbus/meters", mbusHandler.Meters)
+			gateways.POST("/:id/mbus/import", middleware.RequireRole(models.RoleAdmin), mbusHandler.Import)
 			// KNX: group addresses from the ETS project, and the bus monitor.
-			knxHandler := handlers.NewKNXHandler(database)
+			knxHandler := handlers.NewKNXHandler(database, mqttClient)
 			gateways.POST("/:id/knx/import", middleware.RequireRole(models.RoleAdmin), knxHandler.Import)
 			gateways.GET("/:id/knx/seen", knxHandler.Seen)
 			gateways.GET("/:id/bacnet/trendlogs", bacnetHandler.TrendLogs)
