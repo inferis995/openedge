@@ -129,6 +129,9 @@ func gatewayAcceptsWrites(ctx context.Context, db *sql.DB, gatewayID int, code s
 		if strings.EqualFold(driverType, "LORAWAN") {
 			return fmt.Errorf("%w (%s): send a downlink to the device instead", ErrDriverCannotWrite, driverType)
 		}
+		if strings.EqualFold(driverType, "MBUS") {
+			return fmt.Errorf("%w (%s): meters are read, not commanded", ErrDriverCannotWrite, driverType)
+		}
 		return fmt.Errorf("%w (%s)", ErrDriverCannotWrite, driverType)
 	}
 	return nil

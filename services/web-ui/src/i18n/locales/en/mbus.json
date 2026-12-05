@@ -1,0 +1,41 @@
+{
+    "mbus": {
+        "code_help": "Meter/record: primary address and record index, e.g. 5/0 (meter 5's energy), or an eight-digit secondary address, e.g. 12345678/0.",
+        "config": {
+            "title": "M-Bus meters through a level converter",
+            "hint_bus": "A serial-over-TCP M-Bus converter (usually port 10001) or the box's serial port (USB).",
+            "hint_code": "Tag code = meter/record, e.g.",
+            "hint_scan": "Meters are found by a scan (primary addresses and the secondary address search) and imported from the Meters panel.",
+            "transport": "Connection",
+            "transport_tcp": "Serial-over-TCP converter",
+            "transport_serial": "The box's serial port",
+            "host": "Converter address",
+            "port": "Port",
+            "device": "Serial port",
+            "baud": "Speed (baud)",
+            "timeout_ms": "Answer wait (ms)",
+            "scan_rate_hint": "Each meter is read once per scan cycle (10 s at least): battery meters count their readouts, 15 minutes or more is wise."
+        },
+        "panel": {
+            "title": "M-Bus — {{name}}",
+            "never_scanned": "The bus was never scanned.",
+            "scanning": "Scanning…",
+            "scan_done": "{{meters}} meters found.",
+            "scan_error": "Scan failed: {{error}}",
+            "scan": "Scan the bus",
+            "scan_hint": "Asks primary addresses 0-250, then the secondary address search (for meters left at address 0). It can take a few minutes.",
+            "no_meters": "No meter yet: start a scan.",
+            "primary": "primary {{p}}",
+            "secondary_only": "secondary only",
+            "records": "{{n}} records, {{tags}} tags",
+            "import_meter": "Import current values",
+            "col_code": "Code",
+            "col_record": "Quantity",
+            "col_value": "Value",
+            "is_tag": "tag",
+            "make_tag": "Create tag",
+            "imported": "{{created}} tags created, {{skipped}} already there.",
+            "button": "Meters"
+        }
+    }
+}

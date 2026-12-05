@@ -59,7 +59,7 @@ json() { python3 -c "import sys,json; print(json.load(open('$WORK/last.json'))$1
 write() { api POST "/tags/$1/write" "{\"value\":$2}"; }
 
 # A leftover run on these ports would answer instead of this one.
-for port in 1883 6379 18081 15020 11020 14840 18099 18097 18096; do
+for port in 1883 6379 18081 15020 11020 14840 18099 18097 18096 18095 10001; do
 	if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
 		echo "port $port is already in use: stop the previous run first" >&2
 		exit 2
@@ -69,11 +69,11 @@ done
 echo "== build (in $WORK)"
 cd "$ROOT"
 BACNET_PY=${OPENEDGE_BACNET_PYTHON:-python3}
-if ! "$BACNET_PY" -c 'import bacpypes3, xknx' 2> /dev/null; then
-	echo "no bacpypes3 and xknx in $BACNET_PY: set OPENEDGE_BACNET_PYTHON to a Python that has them" >&2
+if ! "$BACNET_PY" -c 'import bacpypes3, xknx, meterbus' 2> /dev/null; then
+	echo "no bacpypes3, xknx and pyMeterBus in $BACNET_PY: set OPENEDGE_BACNET_PYTHON to a Python that has them" >&2
 	exit 2
 fi
-for p in core-api driver-modbus driver-s7 driver-opcua driver-bacnet driver-knx cli; do
+for p in core-api driver-modbus driver-s7 driver-opcua driver-bacnet driver-knx driver-mbus cli; do
 	go build -o "$WORK/$p" "./services/$p" || exit 1
 done
 go build -o "$WORK/plcsim" ./test/acceptance/plcsim || exit 1
@@ -521,6 +521,47 @@ for _ in $(seq 30); do
 done
 check "the bus monitor saw the blind, which has no tag, with its byte" "1/3/1 99 write 1.1.10" \
 	"$(python3 -c "import json; s=[x for x in json.load(open('$WORK/last.json')) if x['address']=='1/3/1'][0]; print(s['address'], s['last_raw'], s['last_service'], s['last_source'])")"
+
+echo "== M-Bus: the meters of a building found, imported and read"
+# pyMeterBus (an independent M-Bus implementation) reads the driver's
+# requests; on the bus a heat meter (primary 5), a water meter answering in
+# two telegrams (primary 6) and two electricity meters left at address 0,
+# reachable only by secondary address.
+"$BACNET_PY" -I test/acceptance/mbussim.py --address 127.0.0.1:10001 --control 18095 > "$WORK/mbussim.log" 2>&1 &
+PIDS+=($!)
+check "an M-Bus gateway without its converter is refused" 400 "$(api POST /gateways \
+	'{"name":"MBAD","area_id":1,"driver_type":"MBUS","enabled":false,"connection_config":{"transport":"tcp"}}')"
+api POST /gateways '{"name":"Contatori","area_id":1,"driver_type":"MBUS","scan_rate_ms":10000,"enabled":true,"connection_config":{"host":"127.0.0.1","port":10001,"baud":9600,"timeout_ms":200}}' > /dev/null
+MBGW=$(json '["id"]')
+env "${COMMON[@]}" MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
+	GATEWAY_ID="$MBGW" ORG_ID=2 SPOOL_DIR="$WORK/spool-mbus" "$WORK/driver-mbus" > "$WORK/driver-mbus.log" 2>&1 &
+PIDS+=($!)
+sleep 2
+check "scan requested" 202 "$(api POST "/gateways/$MBGW/mbus/discover" '{"mode":"both","low":0,"high":10}')"
+for _ in $(seq 90); do
+	api GET "/gateways/$MBGW/mbus/meters" > /dev/null
+	[ "$(python3 -c "import json; print((json.load(open('$WORK/last.json')).get('discovery') or {}).get('status',''))")" == done ] && break
+	sleep 1
+done
+check "four meters found: two by primary address, two by secondary only" "5 6 33000001 33000002" \
+	"$(python3 -c "import json; print(' '.join(m['address'] for m in json.load(open('$WORK/last.json'))['meters']))")"
+check "the heat meter's energy, in kWh" "KAM heat (outlet) Energy 123456 kWh" \
+	"$(python3 -c "import json; m=[x for x in json.load(open('$WORK/last.json'))['meters'] if x['address']=='5'][0]; r=m['records'][0]; print(m['manufacturer'], m['medium_name'], r['description'], int(r['value']), r['unit'])")"
+check "the water meter's two telegrams read as one" 3 \
+	"$(python3 -c "import json; print(len([x for x in json.load(open('$WORK/last.json'))['meters'] if x['address']=='6'][0]['records']))")"
+api POST "/gateways/$MBGW/mbus/import" '{"meters":["5"],"points":[{"address":"33000001","record":1,"name":"Tensione quadro"},{"address":"6","record":2}]}' > /dev/null
+check "the heat meter's six current values and two records made tags" 8 "$(json '["created"]')"
+mtid() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT id FROM tags WHERE gateway_id = $MBGW AND code = '$1'"; }
+check "a tag named and with its unit" "Heat (outlet) 12345678 Flow temperature °C" \
+	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT alias || ' ' || eu_unit FROM tags WHERE id = $(mtid 5/4)")"
+for _ in $(seq 30); do [ "$(current "$(mtid 5/0)")" == 123456 ] && break; sleep 1; done
+check "the heat meter's energy read" 123456 "$(current "$(mtid 5/0)")"
+check "an electricity meter read by its secondary address" 230.1 "$(current "$(mtid 33000001/1)")"
+check "last month's volume from the water meter's second telegram" 300.25 "$(current "$(mtid 6/2)")"
+curl -s "http://127.0.0.1:18095/set?id=12345678&energy=123500&flow_temp=70.5" > /dev/null
+for _ in $(seq 30); do [ "$(current "$(mtid 5/0)")" == 123500 ] && break; sleep 1; done
+check "the next reading arrives on the scan" "123500 70.5" "$(current "$(mtid 5/0)") $(current "$(mtid 5/4)")"
+check "a meter is not commanded" 409 "$(write "$(mtid 5/0)" 1)"
 
 echo "== Equipment: the controller read as an air handling unit, its synoptic drawn"
 api POST /equipment/match "{\"gateway_id\":$BMS,\"prefix\":\"1001/\"}" > /dev/null
