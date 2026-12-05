@@ -52,7 +52,10 @@ type Driver struct {
 	configMu sync.RWMutex
 	config   *GatewayConfig
 
-	net *network // the BACnet side: client, devices, points
+	net    *network   // the BACnet side: client, devices, points
+	alarms *alarmSync // the devices' own alarms
+	// writeMu runs one command at a time.
+	writeMu sync.Mutex
 
 	stopChan   chan struct{}
 	reloadChan chan struct{}
@@ -146,6 +149,7 @@ func run() error {
 		settingsManager: settings.NewManager(database),
 	}
 	d.net = newNetwork(d)
+	d.alarms = newAlarmSync(d)
 	if err = d.settingsManager.Load(); err != nil {
 		log.Printf("%s settings: %v", logPrefix, err)
 	}
@@ -161,6 +165,15 @@ func run() error {
 	if err = mqttClient.Subscribe(discoverTopic(gatewayID), d.handleDiscover); err != nil {
 		return fmt.Errorf("subscribe discovery: %w", err)
 	}
+	// Commands core-api has let through (cmd/write/{gateway} only: the
+	// legacy and Sparkplug command topics are not taken by this driver).
+	if err = mqttClient.Subscribe(fmt.Sprintf("cmd/write/%d", gatewayID), d.handleWriteCommand); err != nil {
+		return fmt.Errorf("subscribe commands: %w", err)
+	}
+	if err = mqttClient.Subscribe(fmt.Sprintf("sys/bacnet/ack/%d", gatewayID), d.alarms.onAckRequest); err != nil {
+		return fmt.Errorf("subscribe acknowledgements: %w", err)
+	}
+	go d.alarms.run(d.stopChan)
 
 	d.alarmManager = alarms.NewManager(database, mqttClient, gatewayID)
 	d.alarmManager.OnAlarmEvent = d.publishAlarmEvent
