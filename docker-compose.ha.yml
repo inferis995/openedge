@@ -1,0 +1,31 @@
+# Active/standby overlay (docs/HIGH_AVAILABILITY.md): the same on both
+# servers, with OPENEDGE_HA_MODE=replica, OPENEDGE_NODE_NAME, HA_PEER_IP and
+# HA_REPLICATION_PASSWORD in .env.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.ha.yml up -d
+services:
+  postgres:
+    # Streaming replication: the primary sends its WAL to the peer, a replica
+    # answers reads while it replays it.
+    command: >
+      postgres -c config_file=/etc/postgresql/postgresql.conf
+      -c max_connections=${POSTGRES_MAX_CONNECTIONS:-300}
+      -c wal_level=replica -c max_wal_senders=10 -c max_replication_slots=10
+      -c hot_standby=on -c wal_keep_size=2GB -c wal_log_hints=on
+    environment:
+      HA_PEER_IP: ${HA_PEER_IP:?HA_PEER_IP is required in .env (the other server)}
+      HA_REPLICATION_PASSWORD: ${HA_REPLICATION_PASSWORD:?HA_REPLICATION_PASSWORD is required in .env}
+    volumes:
+      - ./deploy/ha:/ha:ro
+
+  core-api:
+    environment:
+      OPENEDGE_HA_MODE: ${OPENEDGE_HA_MODE:-replica}
+      OPENEDGE_NODE_NAME: ${OPENEDGE_NODE_NAME:?OPENEDGE_NODE_NAME is required in .env}
+      OPENEDGE_HA_PEER_DSN: ${OPENEDGE_HA_PEER_DSN:-}
+
+  driver-manager:
+    environment:
+      OPENEDGE_HA_MODE: ${OPENEDGE_HA_MODE:-replica}
+      OPENEDGE_NODE_NAME: ${OPENEDGE_NODE_NAME:?OPENEDGE_NODE_NAME is required in .env}
+      OPENEDGE_HA_PEER_DSN: ${OPENEDGE_HA_PEER_DSN:-}

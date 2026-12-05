@@ -399,6 +399,17 @@ UI → Gateway → "Indirizzi di gruppo", o `openedge gateways knx import <gw> e
 `telegrams_per_s` (default 20) telegrammi al secondo; comandi spenti finché `writes_enabled: true`.
 DPT supportati: 1, 5, 6, 7, 8, 9, 12, 13, 14, 17, 20.
 
+**Alta disponibilità (attivo/standby)**: due server, il Postgres dello standby replica in streaming
+quello dell'attivo (`docker-compose.ha.yml`, `OPENEDGE_HA_MODE=replica`, `OPENEDGE_NODE_NAME`,
+`HA_PEER_IP`, `HA_REPLICATION_PASSWORD`, `OPENEDGE_HA_PEER_DSN`). Attivo = il server il cui database è il
+primario: i driver girano solo lì. `deploy/ha/primary-init.sh` sul primario, `deploy/ha/standby-init.sh` sullo
+standby (anche per far rientrare un server dopo un failover), keepalived con `deploy/ha/keepalived.conf.example`
+e `ha-notify.sh` (promuove il database di chi prende l'IP virtuale). Bilanciatore: health check su
+`/health/ha` (200 attivo, 503 standby). Stato: `openedge system ha`. Guida: docs/HIGH_AVAILABILITY.md.
+
+**Prova di carico**: `PGUSER=… PGPASSWORD=… test/load/run.sh 100000:2000:60` (tag:valori al secondo:secondi)
+avvia uno stack nativo e misura storico, ritardo, latenza e CPU.
+
 **Login MQTT dei driver**: sul server centrale ogni driver entra nel broker con il login della sua
 organizzazione (`DRIVER_MQTT_CREDENTIALS=organization`, default nei compose), che può ricevere solo i
 comandi dei gateway di quell'organizzazione e non può inviarne. `platform` torna al login

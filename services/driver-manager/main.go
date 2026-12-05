@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -20,10 +21,12 @@ import (
 	"time"
 
 	"github.com/docker/docker/api/types/container"
+	"github.com/docker/docker/api/types/filters"
 	"github.com/docker/docker/api/types/image"
 	"github.com/docker/docker/api/types/network"
 	"github.com/docker/docker/client"
 	mqtt "github.com/eclipse/paho.mqtt.golang"
+	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/db"
 	"github.com/ralph/industrial-edge-middleware/internal/edgesync"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
@@ -126,6 +129,11 @@ type Manager struct {
 	// the server polls itself — see edgesync.ServerGateways.
 	onBox bool
 
+	// node is this server in an active/standby pair (OPENEDGE_HA_MODE):
+	// drivers run only on the active one. role is the last one seen.
+	node *cluster.Node
+	role string
+
 	// Per-image pull cooldown: a registry that keeps failing must not cost
 	// every sync cycle 15 minutes of serial retries, starving the other
 	// gateways. Guarded by pullMu (pre-pull runs outside m.mu).
@@ -201,6 +209,7 @@ func main() {
 		mqttClient:    mqttClient,
 		orgID:         getEnvInt("ORG_ID", 0),
 		onBox:         getEnv("CORE_API_URL", "") != "",
+		node:          cluster.FromEnv(database),
 	}
 
 	// Get or create Docker network
@@ -762,8 +771,82 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 	return nil
 }
 
+// activeForDrivers reports whether this server runs the drivers: always,
+// unless it is the standby of an active/standby pair. Becoming the standby
+// stops the drivers it ran; becoming active again starts them on this sync.
+func (m *Manager) activeForDrivers() bool {
+	if m.node == nil || !m.node.Enabled() {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(m.ctx, 10*time.Second)
+	defer cancel()
+	role, err := m.node.Role(ctx)
+	if role != m.role {
+		log.Printf("[DRIVER-MANAGER] HA %s: this server (%s) is %s%s", m.node.Mode, m.node.Name, role, errSuffix(err))
+	}
+	m.role = role
+	if role == cluster.Active {
+		return true
+	}
+	m.mu.RLock()
+	running := 0
+	for _, st := range m.gatewayStates {
+		if st.Running {
+			running++
+		}
+	}
+	m.mu.RUnlock()
+	if running > 0 {
+		log.Printf("[DRIVER-MANAGER] standby: stopping %d drivers (the active server runs them)", running)
+		m.stopAllContainers()
+		m.mu.Lock()
+		m.gatewayStates = make(map[int]*GatewayState)
+		m.mu.Unlock()
+	}
+	// Docker restarts "always" containers when this host boots, whatever
+	// the manager thinks: those are stopped too, found by name.
+	m.stopStrayDrivers()
+	return false
+}
+
+// strayDriverName is a driver container's name: driver-<kind>-<gateway id>.
+var strayDriverName = regexp.MustCompile(`^/?driver-[a-z0-9]+-[0-9]+$`)
+
+func (m *Manager) stopStrayDrivers() {
+	if m.dockerClient == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(m.ctx, 30*time.Second)
+	defer cancel()
+	list, err := m.dockerClient.ContainerList(ctx, container.ListOptions{Filters: filters.NewArgs(filters.Arg("name", "driver-"))})
+	if err != nil {
+		log.Printf("[DRIVER-MANAGER] standby: listing containers: %v", err)
+		return
+	}
+	for i := range list {
+		c := &list[i]
+		for _, name := range c.Names {
+			if strayDriverName.MatchString(name) && c.State == "running" {
+				log.Printf("[DRIVER-MANAGER] standby: stopping %s", name)
+				timeout := int(containerStopTimeout.Seconds())
+				_ = m.dockerClient.ContainerStop(ctx, c.ID, container.StopOptions{Timeout: &timeout})
+			}
+		}
+	}
+}
+
+func errSuffix(err error) string {
+	if err != nil {
+		return " (" + err.Error() + ")"
+	}
+	return ""
+}
+
 // syncGateways synchronizes container states with database gateway states
 func (m *Manager) syncGateways() error {
+	if !m.activeForDrivers() {
+		return nil
+	}
 	// Load all gateways from database
 	// The organization and the assigned box come along because, on the server,
 	// they decide whether this driver-manager polls the gateway at all. LEFT

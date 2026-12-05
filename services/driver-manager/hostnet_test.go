@@ -33,3 +33,12 @@ func TestBACnetDriversRunOnTheHostNetwork(t *testing.T) {
 		t.Errorf("endpoints %s:%s %s:%s", h, p, mh, mp)
 	}
 }
+
+func TestStrayDriverName(t *testing.T) {
+	for name, want := range map[string]bool{"/driver-bacnet-12": true, "driver-knx-3": true, "/driver-manager": false,
+		"/driver-bacnet-12-old": false, "/openedge-core-api-1": false} {
+		if strayDriverName.MatchString(name) != want {
+			t.Errorf("%s: %v", name, !want)
+		}
+	}
+}

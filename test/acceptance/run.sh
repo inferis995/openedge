@@ -271,6 +271,22 @@ mosquitto_pub -h 127.0.0.1 -u "$ORG_MQTT_USER" -P "$ORG_MQTT_PASS" -t cmd/write/
 sleep 2
 check "a driver's login cannot send a write command" 777 "$(state 's["modbus_dint_20"]')"
 
+# Another organization's tag id, published on one's own topic: the payload
+# names the tag, the topic is the organization's. The value must not reach
+# the other organization's screens.
+RIVAL=$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "INSERT INTO organizations (name) VALUES ('Rival') RETURNING id")
+RTAG=$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "
+	WITH s AS (INSERT INTO sites (org_id, name) VALUES ($RIVAL, 'Plant') RETURNING id),
+	a AS (INSERT INTO areas (site_id, name) SELECT id, 'Line' FROM s RETURNING id),
+	g AS (INSERT INTO gateways (area_id, name, driver_type, connection_config, scan_rate_ms, enabled)
+		SELECT id, 'gw', 'MQTT', '{}', 1000, false FROM a RETURNING id)
+	INSERT INTO tags (gateway_id, code, alias, data_type) SELECT id, 'x', 'rival_tag', 'REAL' FROM g RETURNING id" | head -1)
+mosquitto_pub -h 127.0.0.1 -u "$ORG_MQTT_USER" -P "$ORG_MQTT_PASS" -q 1 -t data/acceptance/plant/line/mb/mb_dint \
+	-m "{\"tag_id\":$RTAG,\"org_id\":$RIVAL,\"v\":424242,\"ts\":$(now_ms),\"q\":0}"
+sleep 2
+check "another organization's tag id on one's own topic does not reach that tag" 0 \
+	"$(redis-cli -p 6379 exists "realtime:$RTAG")"
+
 echo "== the PLCs restart"
 kill "${PIDS[0]}"
 sleep 8

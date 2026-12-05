@@ -1,0 +1,111 @@
+# High availability: an active/standby pair
+
+Two OpenEdge servers, one **active** and one **standby**. The active server
+runs the drivers, takes the users and the edge boxes, and writes the
+database. The standby has a live copy of the database (Postgres streaming
+replication) and takes over when the active server fails.
+
+What this gives, and what it does not:
+
+- **Survives** the loss of one server (hardware, OS, power, network): the
+  standby becomes active in seconds with every committed write, and the
+  drivers start there. Edge boxes buffer to disk (store-and-forward) while
+  no server answers, and send the backlog once one does.
+- **Does not** give two active servers. Only one drives the plant: two
+  servers polling the same PLCs would double every command.
+- **Does not** decide on its own when the network between the two servers
+  breaks but both still run. Keepalived (or your load balancer) decides who
+  holds the virtual address; the timeline check below stops the server that
+  lost from driving the plant once it can see the other.
+
+Checked by `test/ha/run.sh`: two Postgres clusters with streaming
+replication, core-api on each, the primary killed, the replica promoted, the
+old server brought back with its database still a primary.
+
+## How the roles work
+
+Each server sets `OPENEDGE_HA_MODE=replica`. A server is **active when its
+own database is a primary**, and a standby while its database is a replica
+in recovery. There is nothing else to tell: promoting the standby's
+database (`pg_promote()`) makes that server active.
+
+- `driver-manager` asks before every sync. On the standby it runs no driver,
+  and stops any it finds running, including those Docker restarts at boot.
+  On becoming active it starts them.
+- `core-api` answers `GET /health/ha` with `200 {"role":"active"}` on the
+  active server and `503 {"role":"standby"}` on the standby: point your load
+  balancer's health check there so traffic only reaches the active one.
+  `GET /api/system/ha` (global admin) shows the mode, the role, the
+  replication state and its lag. `openedge system ha` prints it.
+- The standby's core-api runs against its read-only database: dashboards
+  can be read there, nothing can be changed.
+
+**After a failover**, the old active server must come back as a standby
+(rebuilt from the new primary, below). If it comes back with its database
+still a primary (nobody demoted it), set `OPENEDGE_HA_PEER_DSN` on both
+servers to the other's database: a server whose database is a primary but
+was promoted *before* the other's (a lower timeline) declares itself
+standby, so the plant is never driven twice.
+
+`OPENEDGE_HA_MODE=shared` is for both servers on one database (a managed or
+clustered Postgres behind one address): the active server is the one
+holding a Postgres advisory lock; when it dies its session ends and the
+standby takes the lock.
+
+## Setup (replica mode, Docker)
+
+On both servers, besides the usual `.env`:
+
+```env
+OPENEDGE_HA_MODE=replica
+OPENEDGE_NODE_NAME=server-a           # server-b on the other
+HA_PEER_IP=10.0.0.12                  # the other server
+HA_REPLICATION_PASSWORD=<long random>
+OPENEDGE_HA_PEER_DSN=postgres://industrial_user:<password>@10.0.0.12:5432/industrial_edge?sslmode=disable
+POSTGRES_BIND=0.0.0.0                 # the peer must reach Postgres: firewall it to the peer only
+```
+
+Start with the overlay on both:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.ha.yml up -d
+```
+
+On the **primary** (first time only) create the replication login:
+
+```bash
+deploy/ha/primary-init.sh
+```
+
+On the **standby**, turn its database into a replica of the primary (this
+empties the standby's database volume):
+
+```bash
+deploy/ha/standby-init.sh
+```
+
+Then install keepalived on both hosts with `deploy/ha/keepalived.conf.example`
+(the virtual address users and edge boxes use) and
+`deploy/ha/ha-notify.sh`: when a server takes the virtual address it promotes
+its own database, which makes it the active server.
+
+## Failover and return
+
+1. The active server fails. Keepalived on the standby takes the virtual
+   address and runs `ha-notify.sh master`, which promotes the standby's
+   database.
+2. Within one driver-manager sync (a few seconds) the drivers start on the
+   new active server; edge boxes reconnect to the virtual address and send
+   what they buffered.
+3. When the failed server is repaired, rebuild it as the new standby:
+   `deploy/ha/standby-init.sh` on it (its old data is discarded and copied
+   again from the new primary). Keepalived is configured `nopreempt`: it
+   does not take the address back.
+
+## Load
+
+`test/load/run.sh` runs a whole stack natively and publishes the values of
+50,000–100,000 tags. See the numbers it prints for your hardware; on the
+reference machine (results in the PR introducing this document) the
+history keeps up with 100,000 tags well past the rate of a large building
+(a change a minute per point is about 1,700 values a second).

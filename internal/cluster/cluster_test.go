@@ -1,0 +1,91 @@
+package cluster
+
+import (
+	"context"
+	"database/sql"
+	"os"
+	"testing"
+	"time"
+
+	_ "github.com/lib/pq"
+)
+
+func testDB(t *testing.T) *sql.DB {
+	t.Helper()
+	dsn := os.Getenv("OPENEDGE_TEST_DSN")
+	if dsn == "" {
+		t.Skip("OPENEDGE_TEST_DSN not set")
+	}
+	db, err := sql.Open("postgres", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	return db
+}
+
+func TestSingle(t *testing.T) {
+	n := &Node{}
+	if r, err := n.Role(context.Background()); r != Single || err != nil || n.Enabled() {
+		t.Errorf("%s %v", r, err)
+	}
+}
+
+// Two servers on one database: one holds the lock and is active; when it
+// lets go (or dies: its session ends), the other takes over.
+func TestSharedElection(t *testing.T) {
+	db1, db2 := testDB(t), testDB(t)
+	ctx := context.Background()
+	a := &Node{DB: db1, Mode: "shared", Name: "a"}
+	b := &Node{DB: db2, Mode: "shared", Name: "b"}
+	defer a.Release()
+	defer b.Release()
+	if r, err := a.Role(ctx); r != Active || err != nil {
+		t.Fatalf("a: %s %v", r, err)
+	}
+	if r, err := b.Role(ctx); r != Standby || err != nil {
+		t.Fatalf("b: %s %v", r, err)
+	}
+	if r, _ := a.Role(ctx); r != Active {
+		t.Fatalf("a lost the lock it holds: %s", r)
+	}
+	// a's server dies: its session ends (as when its host goes down and
+	// the connection drops).
+	var pid int
+	a.mu.Lock()
+	_ = a.lock.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&pid)
+	a.mu.Unlock()
+	if _, err := db2.ExecContext(ctx, `SELECT pg_terminate_backend($1)`, pid); err != nil {
+		t.Fatal(err)
+	}
+	// The backend takes a moment to exit; b asks again, as it does every
+	// few seconds.
+	var r string
+	for i := 0; i < 40; i++ {
+		if r, _ = b.Role(ctx); r == Active {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if r != Active {
+		t.Fatalf("b did not take over: %s", r)
+	}
+	if r, _ := a.Role(ctx); r != Standby {
+		t.Errorf("a back: %s, want standby while b holds it", r)
+	}
+	// A clean switchover: b lets go, a takes it.
+	b.Release()
+	if r, _ := a.Role(ctx); r != Active {
+		t.Errorf("after b's release a is %s", r)
+	}
+}
+
+// On a primary database the server is active; Status says so.
+func TestReplicaOnPrimary(t *testing.T) {
+	db := testDB(t)
+	n := &Node{DB: db, Mode: "replica", Name: "p"}
+	st := n.Status(context.Background())
+	if st.Role != Active || st.InRecovery || st.Error != "" {
+		t.Errorf("%+v", st)
+	}
+}
