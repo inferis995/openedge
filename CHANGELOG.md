@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **BACnet/IP driver** (`BACNET_IP` gateways), read only: one gateway is one
+  building network. Devices are found by Who-Is (broadcast, directed to
+  addresses in other subnets, or through a BBMD as a foreign device, and
+  behind BACnet routers), read with ReadPropertyMultiple in batches that fit
+  each device (segmented answers, ReadProperty for devices without RPM), and
+  optionally by change of value (COV, renewed, with a safety poll). Status
+  flags set the quality (fault bad, out of service or overridden uncertain).
+  Tag code: `device/type:instance[/property]`, e.g. `1001/AI:3`.
+- **BACnet network scan and point import**: the driver lists every device and
+  its points (name, description, unit) in a catalog; the gateway's
+  Devices panel, `openedge gateways bacnet scan|devices|import` and the MCP
+  tools `scan_bacnet_network`, `list_bacnet_devices`, `import_bacnet_points`
+  turn them into tags named after the objects, typed by kind, with units.
+  Writes to BACnet tags are refused (409).
+- A BACnet gateway's driver runs on the host network by default, to hear the
+  building network's broadcasts (`network_mode: bridge` opts out); it reaches
+  the database and broker through the loopback ports (`HOST_NET_*`). Edge
+  installers publish those on 127.0.0.1:15432 and :11883.
+
 - **Payload decoders for MQTT gateways.** A device that does not send JSON —
   binary, base64 or hex frames, several readings in one message — is read
   through a decoder: a JavaScript `decode(msg)` function, or a preset that
@@ -35,6 +54,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   evaluated.
 
 ### Fixed
+
+- Importing tags from LoRaWAN devices failed every time: the insert named
+  columns the tags table does not have (`display_order`, `updated_at`) and an
+  `ON CONFLICT (gateway_id, code)` with no unique constraint behind it.
+- Editing an OPC UA gateway in the web UI saved it without its security
+  mode, policy and pinned server certificate: the API client rebuilt the
+  connection settings from a few fields instead of sending the form's.
 
 - **Tags page counts said the wrong thing.** "N with alarms" counted tags
   with an alarm *configured*, and "good quality" lumped values marked stale

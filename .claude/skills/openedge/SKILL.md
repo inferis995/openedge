@@ -1,8 +1,8 @@
 ---
 name: openedge
-description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 58 tool, l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
+description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 61 tool, l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, sola lettura. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
 version: 7.0.0
-tags: [industrial, iot, provisioning, alarms, historian, timeseries, scada, i3x, cesmii, monitoring, multi-tenant, saas, oee, webhooks, security, nis2, infrastructure, health, ota, fleet, lorawan, shadows, sso, oidc, rbac, cli, mcp, influxdb, slack, teams, pagerduty]
+tags: [industrial, iot, provisioning, alarms, historian, timeseries, scada, i3x, cesmii, monitoring, multi-tenant, saas, oee, webhooks, security, nis2, infrastructure, health, ota, fleet, lorawan, bacnet, bms, shadows, sso, oidc, rbac, cli, mcp, influxdb, slack, teams, pagerduty]
 ---
 
 # OpenEdge — Skill di monitoraggio e controllo
@@ -703,6 +703,29 @@ Il payload viene inoltrato via MQTT al driver LoRaWAN che lo trasmette al LNS (T
 
 ---
 
+## 15b. BACnet/IP (edifici: HVAC, quadri, antincendio via gateway)
+
+Un gateway `BACNET_IP` è una rete BACnet/IP: il driver trova i dispositivi con Who-Is
+(broadcast, indirizzi diretti in `discovery_targets`, o tramite BBMD con `bbmd_address`),
+legge con ReadPropertyMultiple e, con `cov_enabled`, riceve i cambi di valore (COV).
+**Sola lettura**: una scrittura su un tag BACnet risponde 409.
+
+Codice tag: `dispositivo/tipo:istanza[/proprietà]`, es. `1001/AI:3`, `1001/BV:7`,
+`1001/MSV:2/state-text[2]`. Tipi brevi: AI AO AV BI BO BV MSI MSO MSV (o i nomi standard).
+
+```
+POST /api/gateways/{gw_id}/bacnet/discover        {"low":1000,"high":1999,"targets":["10.20.1.15"]}  (admin, 202)
+GET  /api/gateways/{gw_id}/bacnet/devices         stato scansione + dispositivi trovati
+GET  /api/gateways/{gw_id}/bacnet/devices/{dev}/objects?q=AHU   punti del dispositivo
+POST /api/gateways/{gw_id}/bacnet/import          {"devices":[1001]} | {"points":[{"device":1001,"type":"AI","instance":3}]}  (admin)
+```
+
+L'import crea un tag per punto (alias = nome oggetto, tipo da categoria: analogico REAL,
+binario BOOL, multistato DINT; unità da `units`), saltando quelli già presenti.
+Qualità: `fault` → BAD, `out-of-service`/`overridden` → UNCERTAIN.
+
+---
+
 ## 16. Tag Shadows (Digital Twin)
 
 Il shadow è l'ultimo valore noto di un tag — disponibile anche quando l'edge è offline.
@@ -893,6 +916,9 @@ openedge gateways list [--org 1]
 openedge gateways get 2
 openedge gateways test 2           # testa la connessione
 openedge gateways lorawan 2        # lista dispositivi LoRaWAN
+openedge gateways bacnet scan 7 --wait            # scansiona la rete BACnet
+openedge gateways bacnet devices 7 [1001] [--filter AHU]
+openedge gateways bacnet import 7 --device 1001 [--point 1002/AI:3]
 
 # Tag
 openedge tags list [--gateway 2]
@@ -981,7 +1007,7 @@ client remoto. Gli stessi 39 tool su entrambi i trasporti.
 }
 ```
 
-Dopo la configurazione, Claude Code vede 58 tool nativi OpenEdge e 5 prompt guidati
+Dopo la configurazione, Claude Code vede 61 tool nativi OpenEdge e 5 prompt guidati
 (`daily-digest`, `offline-triage`, `forecast-review`, `forecast-setup`, `commission-gateway`).
 
 I primi 31 **leggono** un impianto (18 su stato, allarmi e storico, 4 su OEE e perdite, 9 su previsioni, macchine, produzione e configurazione). I restanti lo **costruiscono**: gerarchia,
@@ -1006,6 +1032,9 @@ l'interfaccia.
 | `list_lorawan_devices` | GET /api/gateways/{id}/lorawan/devices |
 | `import_lorawan_tags` | POST /api/gateways/{id}/lorawan/devices/import |
 | `send_lorawan_downlink` | POST /api/gateways/{id}/lorawan/downlink |
+| `scan_bacnet_network` | POST /api/gateways/{id}/bacnet/discover |
+| `list_bacnet_devices` | GET /api/gateways/{id}/bacnet/devices[/{dev}/objects] |
+| `import_bacnet_points` | POST /api/gateways/{id}/bacnet/import |
 | `get_aiops_summary` | GET /api/aiops/summary |
 | `detect_anomalies` | GET /api/aiops/anomalies |
 | `get_alarm_digest` | GET /api/aiops/alarms/digest |
@@ -1184,6 +1213,7 @@ quello che l'utente ha approvato.
 "Scrivi valore 1 sul tag Pompa_On (tag-43) del gateway PLC-Serbatoio1"
 "Lista i dispositivi LoRaWAN del gateway 4 e importa la temperatura come tag"
 "Invia un downlink al dispositivo eui-abc fport=2 payload=0102 sul gateway 4"
+"Scansiona la rete BACnet del gateway 7 e importa tutti i punti della UTA 1001"
 "Leggi il tag shadow del tag 42 — è live o historic?"
 "Qual è lo stato della fleet? Ci sono edge offline?"
 "Fai restart dell'edge dell'org 1"

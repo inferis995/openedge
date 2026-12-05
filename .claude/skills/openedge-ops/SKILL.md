@@ -1,6 +1,6 @@
 ---
 name: openedge-ops
-description: OpenEdge Operations — installa, configura e gestisce OpenEdge in produzione. Chiede sempre all'utente cosa vuole fare prima di agire. Supporta self-hosted/on-prem (Linux+Windows), on-prem multi-tenant dietro VPN Tailscale, VPS con Traefik, Coolify, edge profile. Commissioning da CLI (org, siti, aree, gateway, import tag da foglio, decoder MQTT, utenti). Data logger MQTT con payload binari (preset MiDo, storico nel pacchetto). Include driver industriali (Modbus/S7/OPC-UA/MQTT/LoRaWAN), multi-tenant, backup, monitoring professionale (Prometheus+Grafana+AlertManager+Loki+4 exporter), OTA updates, security, MFA TOTP con recovery codes e mfa_required per org. Previsioni dei tag e salute delle macchine (motore statistico sempre attivo, Timestral su CPU opzionale con profilo compose forecast). ACL MQTT isolate per tenant.
+description: OpenEdge Operations — installa, configura e gestisce OpenEdge in produzione. Chiede sempre all'utente cosa vuole fare prima di agire. Supporta self-hosted/on-prem (Linux+Windows), on-prem multi-tenant dietro VPN Tailscale, VPS con Traefik, Coolify, edge profile. Commissioning da CLI (org, siti, aree, gateway, import tag da foglio, decoder MQTT, utenti). Data logger MQTT con payload binari (preset MiDo, storico nel pacchetto). Include driver industriali (Modbus/S7/OPC-UA/MQTT/LoRaWAN/BACnet-IP), multi-tenant, backup, monitoring professionale (Prometheus+Grafana+AlertManager+Loki+4 exporter), OTA updates, security, MFA TOTP con recovery codes e mfa_required per org. Previsioni dei tag e salute delle macchine (motore statistico sempre attivo, Timestral su CPU opzionale con profilo compose forecast). ACL MQTT isolate per tenant.
 version: 9.0.0
 tags: [industrial, iot, commissioning, tailscale, vpn, mqtt-decoder, mido, data-logger, tag-import, devops, docker, deploy, coolify, traefik, vps, on-prem, self-hosted, multi-tenant, install, troubleshoot, mqtt, webhooks, backup, monitoring, health-checks, ota-updates, security, lorawan, mfa, totp, 2fa, recovery-codes]
 requires: [docker, curl, git]
@@ -370,8 +370,16 @@ pubblicare nulla. `DRIVER_NETWORK=<nome>` la forza se serve.
 | `docker-compose.coolify.yml` | Coolify — standalone. Driver-manager con `--profile edge` |
 
 **Driver inclusi automaticamente** (nessun file extra necessario):
-Modbus TCP · Siemens S7 · OPC-UA · MQTT · Redis · **LoRaWAN** — tutti buildati con `make start`.
+Modbus TCP · Siemens S7 · OPC-UA · MQTT · Redis · **LoRaWAN** · **BACnet/IP** — tutti buildati con `make start`.
 Il driver-manager li spawna via Docker socket quando crei un Gateway nella UI.
+
+**BACnet/IP**: il container del driver usa la rete dell'host (deve sentire i broadcast
+Who-Is/I-Am sulla porta UDP 47808 della LAN dell'edificio) e raggiunge Postgres e il broker
+sulle porte pubblicate in loopback (`HOST_NET_DB_*`, `HOST_NET_MQTT_*`, default
+127.0.0.1:5432 e :18830; sugli edge 15432 e 11883). Con `"network_mode":"bridge"` resta sulla
+rete Docker: in quel caso servono `discovery_targets` o un `bbmd_address`. Un solo gateway
+BACnet per host sulla porta 47808 (un secondo usa `local_port` diverso e BBMD/indirizzi diretti).
+Sola lettura per scelta: le scritture verso BACnet sono rifiutate.
 
 **Login MQTT dei driver**: sul server centrale ogni driver entra nel broker con il login della sua
 organizzazione (`DRIVER_MQTT_CREDENTIALS=organization`, default nei compose), che può ricevere solo i

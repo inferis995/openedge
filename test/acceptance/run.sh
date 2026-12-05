@@ -11,8 +11,10 @@
 #
 # Needs: Go, a running Postgres reachable as $PGUSER/$PGPASSWORD on
 # 127.0.0.1:5432 with CREATEDB, redis-server, mosquitto (with the dynamic-security plugin), mosquitto_ctrl, mosquitto_pub,
-# curl and python3. No Docker. Ports used: 1883 (MQTT), 6379 (Redis),
-# 18081 (core-api), 15020/11020/14840/18099 (plcsim).
+# curl and python3, and a Python with bacpypes3 as $OPENEDGE_BACNET_PYTHON
+# (pip install bacpypes3) for the BACnet device. No Docker. Ports used: 1883
+# (MQTT), 6379 (Redis), 18081 (core-api), 15020/11020/14840/18099 (plcsim),
+# UDP 47808/47809 and 18097 (BACnet device and driver).
 #
 #   PGUSER=test PGPASSWORD=test test/acceptance/run.sh
 #
@@ -57,7 +59,7 @@ json() { python3 -c "import sys,json; print(json.load(open('$WORK/last.json'))$1
 write() { api POST "/tags/$1/write" "{\"value\":$2}"; }
 
 # A leftover run on these ports would answer instead of this one.
-for port in 1883 6379 18081 15020 11020 14840 18099; do
+for port in 1883 6379 18081 15020 11020 14840 18099 18097; do
 	if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
 		echo "port $port is already in use: stop the previous run first" >&2
 		exit 2
@@ -66,7 +68,12 @@ done
 
 echo "== build (in $WORK)"
 cd "$ROOT"
-for p in core-api driver-modbus driver-s7 driver-opcua cli; do
+BACNET_PY=${OPENEDGE_BACNET_PYTHON:-python3}
+if ! "$BACNET_PY" -c 'import bacpypes3' 2> /dev/null; then
+	echo "no bacpypes3 in $BACNET_PY: set OPENEDGE_BACNET_PYTHON to a Python that has it" >&2
+	exit 2
+fi
+for p in core-api driver-modbus driver-s7 driver-opcua driver-bacnet cli; do
 	go build -o "$WORK/$p" "./services/$p" || exit 1
 done
 go build -o "$WORK/plcsim" ./test/acceptance/plcsim || exit 1
@@ -294,6 +301,61 @@ sleep 25
 write 10 556 > /dev/null
 sleep 4
 check "after the reset the new server is trusted" 556 "$(state 's["opcua"]["Setpoint"]')"
+
+echo "== LoRaWAN: tags from a discovered device"
+psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qc "INSERT INTO lorawan_devices (gateway_id, device_id, dev_eui, available_fields)
+	VALUES (4, 'node-1', 'A84041000181C001', '{\"temperature\": \"21.5\"}')"
+api POST /gateways/4/lorawan/devices/import \
+	'{"devices":[{"device_id":"node-1","fields":[{"name":"temperature","data_type":"REAL","historize":true}]}]}' > /dev/null
+check "LoRaWAN import creates the tag" 1 "$(json '.get("created")')"
+
+echo "== BACnet: a building controller scanned, imported, read"
+# An independent BACnet stack (BACpypes3) as an air handling unit controller:
+# five points with names and units, and 400 more so its object list only
+# fits in a segmented answer. Scan rate one minute: a change seen within
+# seconds came by change of value (COV), not by polling.
+"$BACNET_PY" -I test/acceptance/bacnetsim.py --address 127.0.0.1:47808 --instance 1001 \
+	--control 18097 --extra 400 > "$WORK/bacnetsim.log" 2>&1 &
+PIDS+=($!)
+check "a bad BACnet configuration is refused when saved" 400 "$(api POST /gateways \
+	'{"name":"BAD","area_id":1,"driver_type":"BACNET_IP","enabled":false,"connection_config":{"local_port":99999}}')"
+api POST /gateways '{"name":"BMS","area_id":1,"driver_type":"BACNET_IP","scan_rate_ms":60000,"enabled":true,"connection_config":{"local_ip":"127.0.0.1","local_port":47809,"discovery_targets":["127.0.0.1:47808"],"cov_enabled":true,"network_mode":"bridge"}}' > /dev/null
+BMS=$(json '["id"]')
+# With the organization's MQTT login, like every other driver here: the scan
+# request has to reach it through the organization's role.
+env "${COMMON[@]}" MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
+	GATEWAY_ID="$BMS" ORG_ID=2 SPOOL_DIR="$WORK/spool-bms" "$WORK/driver-bacnet" > "$WORK/driver-bacnet.log" 2>&1 &
+PIDS+=($!)
+sleep 4
+check "scan requested" 202 "$(api POST "/gateways/$BMS/bacnet/discover" '{}')"
+for _ in $(seq 60); do
+	api GET "/gateways/$BMS/bacnet/devices" > /dev/null
+	[ "$(python3 -c "import json; d=json.load(open('$WORK/last.json')); print((d.get('discovery') or {}).get('status', ''))")" == done ] && break
+	sleep 1
+done
+api GET "/gateways/$BMS/bacnet/devices" > /dev/null
+check "scan finished" done "$(json '["discovery"]["status"]')"
+check "the controller found" "1001 AHU-01 OpenEdge acceptance" \
+	"$(python3 -c "import json; d=json.load(open('$WORK/last.json'))['devices'][0]; print(d['device_instance'], d['name'], d['vendor_name'])")"
+check "all its points listed (segmented object list)" 405 "$(json '["discovery"]["objects"]')"
+api GET "/gateways/$BMS/bacnet/devices/1001/objects?q=TSu" > /dev/null
+check "a point with its name, unit and type" "1001/AI:1 AHU01'TSu °C REAL" \
+	"$(python3 -c "import json; o=json.load(open('$WORK/last.json'))[0]; print(o['code'], o['name'], o['unit_symbol'], o['data_type'])")"
+api POST "/gateways/$BMS/bacnet/import" '{"points":[{"device":1001,"type":"AI","instance":1},{"device":1001,"type":"BI","instance":1},{"device":1001,"type":"MSV","instance":1}]}' > /dev/null
+check "three points imported as tags" 3 "$(json '["created"]')"
+api POST "/gateways/$BMS/bacnet/import" '{"devices":[1001]}' > /dev/null
+check "the whole device imported, the three skipped" "402 3" "$(json '["created"]') $(json '["skipped"]')"
+tid() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT id FROM tags WHERE gateway_id = $BMS AND code = '$1'"; }
+check "the tag carries the unit" "°C" "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT eu_unit FROM tags WHERE id = $(tid "1001/AI:1")")"
+sleep 6
+check "analog value read" 18.5 "$(current "$(tid "1001/AI:1")")"
+check "binary value read" True "$(current "$(tid "1001/BI:1")")"
+check "multi-state value read" 2 "$(current "$(tid "1001/MSV:1")")"
+check "the 400th spare read too (batched reads)" 399 "$(current "$(tid "1001/AV:499")")"
+curl -s "http://127.0.0.1:18097/set?type=analog-input&instance=1&value=22.75" > /dev/null
+sleep 3
+check "a change arrives by COV, not by the one-minute poll" 22.75 "$(current "$(tid "1001/AI:1")")"
+check "BACnet tags are read only" 409 "$(write "$(tid "1001/AI:1")" 5)"
 
 echo
 echo "== $PASS passed, $FAIL failed (logs in $WORK)"
