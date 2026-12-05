@@ -59,7 +59,37 @@
             "ack_error": "the device refused the acknowledgement: {{error}}",
             "ack_not_required": "no acknowledgement required",
             "create_synoptic": "Create synoptic",
-            "synoptic_needs_tags": "Import the device's points first"
+            "synoptic_needs_tags": "Import the device's points first",
+            "schedules": "Schedules"
+        },
+        "schedules": {
+            "title": "Schedules — {{name}}",
+            "hint": "The controller's week, exceptions and calendars. Changing them is a command: it needs the write permission and commands enabled on the gateway.",
+            "read": "Read from the controller",
+            "refreshing": "Reading…",
+            "sent": "Change sent: the driver writes it and reads it back from the controller.",
+            "none": "No schedule read yet. Press \"Read from the controller\".",
+            "write_failed": "The controller refused the change: {{error}}",
+            "written": "Written and read back (by {{user}})",
+            "kind_schedule": "Schedule",
+            "kind_calendar": "Calendar",
+            "now": "now {{value}}, default {{def}}",
+            "save": "Write to the controller",
+            "exceptions": "Exceptions",
+            "calendar_ref": "Days of calendar {{n}}",
+            "pattern": "Pattern",
+            "add_exception": "Exception",
+            "add_date": "Date",
+            "release": "release",
+            "value_ph": "value",
+            "add": "Add",
+            "day_mon": "Monday",
+            "day_tue": "Tuesday",
+            "day_wed": "Wednesday",
+            "day_thu": "Thursday",
+            "day_fri": "Friday",
+            "day_sat": "Saturday",
+            "day_sun": "Sunday"
         }
     },
     "equipment": {

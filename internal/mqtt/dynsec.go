@@ -447,6 +447,7 @@ func orgRoleACLs(s TenantScope) []map[string]interface{} {
 			fmt.Sprintf("sys/lorawan/down/%d", id),
 			fmt.Sprintf("sys/bacnet/discover/%d", id),
 			fmt.Sprintf("sys/bacnet/ack/%d", id),
+			fmt.Sprintf("sys/bacnet/schedule/%d", id),
 			fmt.Sprintf("cmd/write/%d", id),
 		)
 		a.sendReceive(fmt.Sprintf("cmd/write/result/%d", id))

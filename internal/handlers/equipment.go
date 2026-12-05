@@ -185,4 +185,3 @@ func (h *EquipmentHandler) Synoptic(c *gin.Context) {
 	}
 	c.JSON(http.StatusCreated, gin.H{"id": id, "widgets": len(bound) + len(t.Static)})
 }
-

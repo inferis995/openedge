@@ -31,12 +31,14 @@ from bacpypes3.app import Application
 from bacpypes3.errors import ExecutionError
 from bacpypes3.local.analog import AnalogInputObject, AnalogInputObjectIR, AnalogValueObject, AnalogValueObjectCmd
 from bacpypes3.local.binary import BinaryInputObject, BinaryValueObjectCmd
-from bacpypes3.object import NotificationClassObject
+from bacpypes3.object import CalendarObject, NotificationClassObject
+from bacpypes3.local.schedule import ScheduleObject
 from bacpypes3.basetypes import (
+    CalendarEntry, DailySchedule, DateRange, SpecialEvent, SpecialEventPeriod, TimeValue,
     DateTime, DaysOfWeek, Destination, DeviceAddress, EventState, EventTransitionBits,
     GetEventInformationEventSummary, LimitEnable, NotifyType, Recipient, TimeStamp,
 )
-from bacpypes3.primitivedata import Date, Time, Unsigned
+from bacpypes3.primitivedata import Date, Real, Null, Time, Unsigned
 from bacpypes3.local.multistate import MultiStateValueObject
 from bacpypes3.local.device import DeviceObject
 from bacpypes3.local.networkport import NetworkPortObject
@@ -199,6 +201,35 @@ def build(instance, name, address, extra, recipient=None):
             transitions=EventTransitionBits([1, 1, 1]),
             **all_day,
         ))
+    # The unit's occupancy schedule: comfort 21 °C on working days 07:00-18:00,
+    # 15 °C otherwise; Christmas and the holidays of calendar 1 are off.
+    work = DailySchedule(daySchedule=[TimeValue(time=Time((7, 0, 0, 0)), value=Real(21.0)),
+                                      TimeValue(time=Time((18, 0, 0, 0)), value=Null(()))])
+    off = DailySchedule(daySchedule=[])
+    objects.append(CalendarObject(
+        objectIdentifier=("calendar", 1),
+        objectName="Festivita",
+        presentValue=False,
+        dateList=[CalendarEntry(date=Date((126, 12, 25, 255))),
+                  CalendarEntry(dateRange=DateRange(startDate=Date((126, 8, 10, 255)), endDate=Date((126, 8, 20, 255))))],
+    ))
+    objects.append(ScheduleObject(
+        objectIdentifier=("schedule", 1),
+        objectName="AHU01'Sched",
+        presentValue=Real(15.0),
+        scheduleDefault=Real(15.0),
+        weeklySchedule=[work, work, work, work, work, off, off],
+        exceptionSchedule=[
+            SpecialEvent(period=SpecialEventPeriod(calendarReference=ObjectIdentifier(("calendar", 1))),
+                         listOfTimeValues=[], eventPriority=10),
+        ],
+        listOfObjectPropertyReferences=[],
+        priorityForWriting=16,
+        effectivePeriod=DateRange(startDate=Date((255, 255, 255, 255)), endDate=Date((255, 255, 255, 255))),
+        statusFlags=flags,
+        reliability="noFaultDetected",
+        outOfService=False,
+    ))
     objects.append(NotificationClassObject(
         objectIdentifier=("notification-class", 1),
         objectName="NC-HVAC",

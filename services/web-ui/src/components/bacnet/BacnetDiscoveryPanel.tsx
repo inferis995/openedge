@@ -5,10 +5,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Building2, ChevronDown, ChevronRight, Download, LayoutTemplate, RefreshCw, Search } from 'lucide-react';
+import { Building2, CalendarDays, ChevronDown, ChevronRight, Download, LayoutTemplate, RefreshCw, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { EquipmentSynopticDialog } from './EquipmentSynopticDialog';
+import { BacnetSchedulesDialog } from './BacnetSchedulesDialog';
 
 interface Props {
   gatewayId: number;
@@ -174,6 +175,7 @@ function DeviceRow({ gatewayId, device, open, onToggle, onImportAll, importing, 
   const [filter, setFilter] = useState('');
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [equipmentOpen, setEquipmentOpen] = useState(false);
+  const [schedulesOpen, setSchedulesOpen] = useState(false);
 
   const { data: objects = [], isLoading } = useQuery({
     queryKey: ['bacnet-objects', gatewayId, device.device_instance],
@@ -232,6 +234,9 @@ function DeviceRow({ gatewayId, device, open, onToggle, onImportAll, importing, 
                 <Button size="sm" variant="outline" disabled={importing || device.object_count === 0} onClick={onImportAll}>
                   <Download size={14} /> {t('bacnet.panel.import_all')}
                 </Button>
+                <Button size="sm" variant="outline" onClick={() => setSchedulesOpen(true)}>
+                  <CalendarDays size={14} /> {t('bacnet.panel.schedules')}
+                </Button>
                 <Button size="sm" variant="outline" disabled={device.imported === 0} title={device.imported === 0 ? t('bacnet.panel.synoptic_needs_tags') : undefined}
                   onClick={() => setEquipmentOpen(true)}>
                   <LayoutTemplate size={14} /> {t('bacnet.panel.create_synoptic')}
@@ -239,6 +244,10 @@ function DeviceRow({ gatewayId, device, open, onToggle, onImportAll, importing, 
               </>
             )}
           </div>
+          {schedulesOpen && (
+            <BacnetSchedulesDialog gatewayId={gatewayId} device={device.device_instance}
+              deviceName={device.name || `Device ${device.device_instance}`} open onClose={() => setSchedulesOpen(false)} />
+          )}
           {equipmentOpen && (
             <EquipmentSynopticDialog gatewayId={gatewayId} prefix={`${device.device_instance}/`}
               defaultName={device.name || `Device ${device.device_instance}`} open onClose={() => setEquipmentOpen(false)} />

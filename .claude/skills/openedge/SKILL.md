@@ -1,6 +1,6 @@
 ---
 name: openedge
-description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 66 tool, l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
+description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 68 tool, l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
 version: 7.0.0
 tags: [industrial, iot, provisioning, alarms, historian, timeseries, scada, i3x, cesmii, monitoring, multi-tenant, saas, oee, webhooks, security, nis2, infrastructure, health, ota, fleet, lorawan, bacnet, bms, shadows, sso, oidc, rbac, cli, mcp, influxdb, slack, teams, pagerduty]
 ---
@@ -1025,7 +1025,7 @@ client remoto. Gli stessi 39 tool su entrambi i trasporti.
 }
 ```
 
-Dopo la configurazione, Claude Code vede 66 tool nativi OpenEdge e 5 prompt guidati
+Dopo la configurazione, Claude Code vede 68 tool nativi OpenEdge e 5 prompt guidati
 (`daily-digest`, `offline-triage`, `forecast-review`, `forecast-setup`, `commission-gateway`).
 
 I primi 31 **leggono** un impianto (18 su stato, allarmi e storico, 4 su OEE e perdite, 9 su previsioni, macchine, produzione e configurazione). I restanti lo **costruiscono**: gerarchia,
@@ -1055,6 +1055,8 @@ l'interfaccia.
 | `import_bacnet_points` | POST /api/gateways/{id}/bacnet/import |
 | `list_bacnet_alarms` | GET /api/gateways/{id}/bacnet/alarms |
 | `release_bacnet_command` | POST /api/tags/{id}/release |
+| `list_bacnet_schedules` | GET /api/gateways/{id}/bacnet/devices/{dev}/schedules (settimana, eccezioni, calendari; refresh rilegge dal controllore) |
+| `set_bacnet_schedule` | PUT .../schedules/{schedule\|calendar}/{instance} (comando: permesso di scrittura, writes_enabled, audit) |
 | `list_equipment_templates` | GET /api/equipment/templates (UTA, chiller, pompa, quadro, zona antincendio, gruppo elettrogeno) |
 | `match_equipment` | POST /api/equipment/match (quale tag fa quale ruolo, dai nomi Desigo/IT/EN, unità e tipo) |
 | `create_equipment_synoptic` | POST /api/equipment/synoptic (sinottico dell'impianto con simboli da edificio) |
@@ -1239,6 +1241,8 @@ quello che l'utente ha approvato.
 "Scansiona la rete BACnet del gateway 7 e importa tutti i punti della UTA 1001"
 "Quali allarmi BACnet sono aperti sul gateway 7? Conferma quello della UTA 1001"
 "Porta il setpoint 1001/AV:1 a 21 °C, poi rilascia il comando"
+"Metti la UTA 1001 in comfort il sabato dalle 8 alle 12" (list_bacnet_schedules, poi set_bacnet_schedule)
+"Aggiungi l'8 dicembre al calendario festività del dispositivo 1001"
 "Crea i sinottici di tutte le UTA del gateway 7" (match_equipment per ogni dispositivo, poi create_equipment_synoptic)
 "Leggi il tag shadow del tag 42 — è live o historic?"
 "Qual è lo stato della fleet? Ci sono edge offline?"

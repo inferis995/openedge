@@ -393,6 +393,36 @@ curl -s "http://127.0.0.1:18097/set?type=analog-input&instance=3&value=22" > /de
 for _ in $(seq 20); do [ "$(alarm status)" == CLEARED ] && break; sleep 0.5; done
 check "back to normal, the alarm clears" CLEARED "$(alarm status)"
 
+echo "== BACnet: the controller's schedule and calendar, read and changed"
+check "schedules read on request" 202 "$(api POST "/gateways/$BMS/bacnet/devices/1001/schedules/refresh")"
+for _ in $(seq 30); do
+	api GET "/gateways/$BMS/bacnet/devices/1001/schedules" > /dev/null
+	[ "$(python3 -c "import json; print(len(json.load(open('$WORK/last.json'))))")" == 2 ] && break
+	sleep 1
+done
+sched() { python3 -c "import json; print([x for x in json.load(open('$WORK/last.json')) if x['kind']=='$1'][0]$2)"; }
+check "the schedule's Monday" "07:00 21 18:00 None" "$(python3 -c "
+import json; s=[x for x in json.load(open('$WORK/last.json')) if x['kind']=='schedule'][0]['doc']
+m=s['weekly'][0]; print(m[0]['time'], m[0]['value'], m[1]['time'], m[1]['value'])")"
+check "the calendar's dates" "2026-12-25 2026-08-10" "$(python3 -c "
+import json; c=[x for x in json.load(open('$WORK/last.json')) if x['kind']=='calendar'][0]['doc']
+print(c['dates'][0]['date'], c['dates'][1]['from'])")"
+DOC=$(python3 -c "
+import json; s=[x for x in json.load(open('$WORK/last.json')) if x['kind']=='schedule'][0]['doc']
+s['weekly'][5]=[{'time':'08:00','value':19.5},{'time':'12:00','value':None}]
+print(json.dumps(s))")
+BAD=$(DOC="$DOC" python3 -c "import json, os; d=json.loads(os.environ['DOC']); d['weekly'][5].reverse(); print(json.dumps(d))")
+check "a schedule out of order is refused" 400 "$(api PUT "/gateways/$BMS/bacnet/devices/1001/schedules/schedule/1" "$BAD")"
+check "the Saturday change is sent" 202 "$(api PUT "/gateways/$BMS/bacnet/devices/1001/schedules/schedule/1" "$DOC")"
+for _ in $(seq 30); do
+	api GET "/gateways/$BMS/bacnet/devices/1001/schedules" > /dev/null
+	[ "$(sched schedule ".get('write_status')")" == written ] && break
+	sleep 1
+done
+check "written, and read back from the controller" "written 08:00 19.5 admin" "$(python3 -c "
+import json; s=[x for x in json.load(open('$WORK/last.json')) if x['kind']=='schedule'][0]
+print(s.get('write_status'), s['doc']['weekly'][5][0]['time'], s['doc']['weekly'][5][0]['value'], s.get('written_by'))")"
+
 echo "== Equipment: the controller read as an air handling unit, its synoptic drawn"
 api POST /equipment/match "{\"gateway_id\":$BMS,\"prefix\":\"1001/\"}" > /dev/null
 check "recognized as an air handling unit" ahu "$(json '["matches"][0]["template"]')"
