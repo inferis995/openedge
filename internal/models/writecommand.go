@@ -23,6 +23,11 @@ type WriteCommand struct {
 	// RecipeRunID ties the write to a recipe load, so its result can be
 	// recorded against the run.
 	RecipeRunID int64 `json:"recipe_run_id,omitempty"`
+
+	// Release, on a BACnet point, relinquishes the command this platform
+	// holds at its priority instead of writing Value: the point falls back
+	// to a lower priority, or to its relinquish default.
+	Release bool `json:"release,omitempty"`
 }
 
 // NewWriteCommand builds a command stamped with the current time. Publishers

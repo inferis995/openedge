@@ -84,6 +84,7 @@ var betaTopics = []string{
 	"sys/command/settings-reload/80",
 	"sys/lorawan/down/80",
 	"sys/bacnet/discover/80",
+	"sys/bacnet/ack/80",
 	"cmd/write/80",
 	"cmd/write/result/80",
 	"cmd/Beta/North/Area/GW/temp",
@@ -192,7 +193,7 @@ func TestATenantStillReachesItsOwnTopics(t *testing.T) {
 		}
 	}
 	for _, topic := range []string{
-		"sys/command/reload/70", "cmd/write/71", "sys/lorawan/down/70", "sys/bacnet/discover/70", "sys/update/7", "sys/restart/7/box-1",
+		"sys/command/reload/70", "cmd/write/71", "sys/lorawan/down/70", "sys/bacnet/discover/70", "sys/bacnet/ack/70", "sys/update/7", "sys/restart/7/box-1",
 		"spBv1.0/acme-corp-plant-a/DCMD/area-gw/dev", "sys/command/settings-reload",
 	} {
 		if !receives(edge, topic) {
@@ -208,7 +209,7 @@ func TestNoRoleCanIssueACommand(t *testing.T) {
 		for _, topic := range []string{
 			"spBv1.0/acme-corp-plant-a/DCMD/area-gw/dev", "spBv1.0/acme-corp-plant-a/NCMD/area-gw",
 			"cmd/write/70", "sys/command/write/70", "sys/command/reload/70", "cmd/acme-corp/plant-a/area/gw/t",
-			"sys/update/7", "sys/restart/7", "sys/bacnet/discover/70",
+			"sys/update/7", "sys/restart/7", "sys/bacnet/discover/70", "sys/bacnet/ack/70",
 		} {
 			if sends(acls, topic) {
 				t.Errorf("%s role of org 7 may publish the command %q", name, topic)

@@ -917,6 +917,24 @@ func runAutoMigrations(db *sql.DB) error {
 			updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
 			PRIMARY KEY (gateway_id, device_instance, object_type, object_instance)
 		)`,
+		// A BACnet device's alarm, kept as an alarm_events row: what the
+		// device needs to have it acknowledged (its event state and the
+		// time stamp it gave the transition), and how that went.
+		`CREATE TABLE IF NOT EXISTS bacnet_alarms (
+			alarm_event_id   INT PRIMARY KEY,
+			gateway_id       INT NOT NULL REFERENCES gateways(id) ON DELETE CASCADE,
+			device_instance  BIGINT NOT NULL,
+			object_type      INT NOT NULL,
+			object_instance  BIGINT NOT NULL,
+			event_state      INT NOT NULL,
+			event_stamp      BYTEA NOT NULL DEFAULT '',
+			ack_required     BOOLEAN NOT NULL DEFAULT true,
+			acked_in_device  BOOLEAN NOT NULL DEFAULT false,
+			device_ack_at    TIMESTAMPTZ,
+			device_ack_error TEXT,
+			created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_bacnet_alarms_gw ON bacnet_alarms(gateway_id, device_instance)`,
 		`CREATE TABLE IF NOT EXISTS bacnet_discovery (
 			gateway_id  INT PRIMARY KEY REFERENCES gateways(id) ON DELETE CASCADE,
 			status      TEXT NOT NULL,
