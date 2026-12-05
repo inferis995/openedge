@@ -5,6 +5,10 @@ export interface OpcUaClientCertificate {
     application_uri: string;
     thumbprint: string;
     certificate_pem: string;
+    /** The server certificate the gateway trusts: pinned, or the first one seen. */
+    server_thumbprint?: string;
+    server_pinned?: boolean;
+    server_trusted_at?: string;
 }
 
 export const gatewaysApi = {
@@ -12,6 +16,11 @@ export const gatewaysApi = {
     opcuaCertificate: async (id: number): Promise<OpcUaClientCertificate> => {
         const response = await api.get(`/gateways/${id}/opcua-certificate`);
         return response.data;
+    },
+
+    /** Forget the server certificate trusted on first use (after the server's was renewed). */
+    resetOpcuaServerTrust: async (id: number): Promise<void> => {
+        await api.delete(`/gateways/${id}/opcua-server-trust`);
     },
 
     /** The same certificate as a .der file, the format OPC UA servers import. */

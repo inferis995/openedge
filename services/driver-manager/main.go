@@ -635,6 +635,9 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 		fmt.Sprintf("MQTT_USERNAME=%s", mqttUser),
 		fmt.Sprintf("MQTT_PASSWORD=%s", mqttPass),
 		"SPARKPLUG_ENABLED=true",
+		// To read secrets core-api stores encrypted, such as an OPC UA
+		// gateway's client key (internal/opcua). Empty where none is set.
+		fmt.Sprintf("ENCRYPTION_KEY=%s", getEnv("ENCRYPTION_KEY", "")),
 		// The organization, so a driver can publish its health on a topic that
 		// carries it. Without this the driver falls back to the old shape,
 		// which every tenant's broker credentials could read and write.

@@ -389,6 +389,9 @@ dell'amministratore. Gli edge usano sempre il loro login locale.
   certificato generato.
 - Se il server non offre la combinazione scelta, il driver lo dice nei log con l'elenco degli endpoint disponibili
   (non ripiega su None).
+- **Certificato del server**: alla prima connessione firmata/cifrata il gateway memorizza l'impronta del certificato
+  del server e rifiuta un certificato diverso in seguito. Dopo un rinnovo voluto: UI "Azzera la fiducia" o
+  `openedge gateways opcua-trust-reset <id>`. In alternativa `server_thumbprint` nel `connection_config` la fissa.
 
 ---
 

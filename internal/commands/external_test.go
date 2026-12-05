@@ -1,6 +1,9 @@
 package commands
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 func TestLegacyIssuedAt(t *testing.T) {
 	cases := map[string]int64{
@@ -20,3 +23,17 @@ func TestLegacyIssuedAt(t *testing.T) {
 		t.Error("Millis of nothing")
 	}
 }
+
+func TestReadBackResult(t *testing.T) {
+	if ok, msg, rb := ReadBackResult(42.0, int16(42), nil, "INT"); !ok || rb != int16(42) || msg != "written and read back" {
+		t.Errorf("same: %v %q %v", ok, msg, rb)
+	}
+	if ok, _, rb := ReadBackResult(42.0, int16(40), nil, "INT"); ok || rb != int16(40) {
+		t.Errorf("clamped by the PLC: %v %v", ok, rb)
+	}
+	if ok, _, rb := ReadBackResult(true, nil, errTest, "BOOL"); !ok || rb != nil {
+		t.Errorf("unreadable: %v %v", ok, rb)
+	}
+}
+
+var errTest = fmt.Errorf("timeout")

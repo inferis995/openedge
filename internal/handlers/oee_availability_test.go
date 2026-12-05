@@ -117,3 +117,63 @@ func TestValuesAvailabilityThirtyMinuteReporterAgainstPostgres(t *testing.T) {
 		t.Errorf("overdue tag: availability %.1f, want between 0 and 100", a)
 	}
 }
+
+// A line off shift has no OEE: it is left out of a rollup, and a rollup of
+// lines all off shift is itself unplanned.
+func TestRollupLeavesUnplannedOut(t *testing.T) {
+	snaps := []OEESnapshot{
+		{OEE: 80, Availability: 80, Performance: 100, Quality: 100, PlannedMinutes: 60},
+		{OEE: 0, Unplanned: true},
+	}
+	r := averageSnapshots(snaps, 60)
+	if r.Unplanned || r.OEE != 80 || r.PlannedMinutes != 60 {
+		t.Errorf("rollup %+v", r)
+	}
+	if r := treeRollup([]OEESnapshot{{Unplanned: true}, {Unplanned: true}}); !r.Unplanned || r.AvailabilitySource != "rollup" {
+		t.Errorf("all off shift: %+v", r)
+	}
+}
+
+// Against Postgres: a Saturday is unplanned for a plant whose own shifts run
+// Monday to Friday, and planned in full for one still on the factory shifts.
+func TestSaturdayPlannedOnlyByChosenShiftsAgainstPostgres(t *testing.T) {
+	dsn := os.Getenv("OPENEDGE_TEST_DSN")
+	if dsn == "" {
+		t.Skip("OPENEDGE_TEST_DSN not set")
+	}
+	db, err := sql.Open("postgres", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	ctx := context.Background()
+	for _, q := range []string{
+		`DROP TABLE IF EXISTS shifts, maintenance_windows CASCADE`,
+		`CREATE TABLE shifts (id SERIAL PRIMARY KEY, name TEXT, start_time TIME, end_time TIME,
+			weekdays INT[], active BOOLEAN DEFAULT true, org_id INT)`,
+		`CREATE TABLE maintenance_windows (id SERIAL PRIMARY KEY, start_at TIMESTAMPTZ, end_at TIMESTAMPTZ, org_id INT)`,
+		`INSERT INTO shifts (name, start_time, end_time, weekdays) VALUES
+			('Mattina','06:00','14:00','{1,2,3,4,5}'), ('Pomeriggio','14:00','22:00','{1,2,3,4,5}'),
+			('Notte','22:00','06:00','{1,2,3,4,5}')`,
+		`INSERT INTO shifts (name, start_time, end_time, weekdays, org_id) VALUES ('Giorno','08:00','17:00','{1,2,3,4,5}', 9)`,
+	} {
+		if _, qerr := db.ExecContext(ctx, q); qerr != nil {
+			t.Fatalf("%s: %v", q, qerr)
+		}
+	}
+	h := &OEEHandler{db: db}
+	saturdayEnd := time.Date(2026, 11, 14, 23, 0, 0, 0, time.Local) // a Saturday
+	for _, c := range []struct {
+		org       int
+		unplanned bool
+	}{{9, true}, {5, false}} {
+		cfg := oeeConfig{OrgID: c.org, WindowMin: 60, RespectShifts: true, AvailabilityMode: "alarms"}
+		snap := h.computeSnapshotAt(ctx, saturdayEnd, &cfg)
+		if snap.Unplanned != c.unplanned {
+			t.Errorf("org %d: unplanned %v, want %v (planned %.0f min)", c.org, snap.Unplanned, c.unplanned, snap.PlannedMinutes)
+		}
+		if !c.unplanned && snap.PlannedMinutes != 60 {
+			t.Errorf("org %d on the factory shifts: planned %.0f, want the whole hour", c.org, snap.PlannedMinutes)
+		}
+	}
+}

@@ -54,6 +54,7 @@ interface ExtendedCreateGatewayDto extends Omit<CreateGatewayDto, 'connection_co
     auth_mode?: string;
     security_mode?: string;
     security_policy?: string;
+    server_thumbprint?: string;
     username?: string;
     password?: string;
     cert_file?: string;
@@ -226,6 +227,7 @@ const GatewaysPage = () => {
                 endpoint: formData.endpoint,
                 security_mode: formData.security_mode || 'None',
                 security_policy: formData.security_policy || 'Auto',
+                server_thumbprint: formData.server_thumbprint || '',
                 auth_mode: formData.auth_mode,
                 username: formData.username,
                 password: formData.password,
@@ -360,7 +362,7 @@ const GatewaysPage = () => {
         let modbus_transport = 'tcp', modbus_device = '', modbus_baud_rate = 9600;
         let modbus_parity = 'N', modbus_data_bits = 8, modbus_stop_bits = 1;
         let auth_mode = 'Anonymous', username = '', password = '', cert_file = '', key_file = '';
-        let security_mode = 'None', security_policy = 'Auto';
+        let security_mode = 'None', security_policy = 'Auto', server_thumbprint = '';
         let endpoint = '';
         let broker_host = '', broker_port = 1883, broker_tls = false;
         let broker_username = '', broker_password = '', broker_client_id = '';
@@ -390,6 +392,7 @@ const GatewaysPage = () => {
                 auth_mode = str(config.auth_mode, 'Anonymous');
                 security_mode = str(config.security_mode, 'None');
                 security_policy = str(config.security_policy, 'Auto');
+                server_thumbprint = str(config.server_thumbprint);
                 username = str(config.username);
                 password = str(config.password);
                 cert_file = str(config.cert_file);
@@ -440,6 +443,7 @@ const GatewaysPage = () => {
             auth_mode,
             security_mode,
             security_policy,
+            server_thumbprint,
             username,
             password,
             cert_file,
@@ -1017,6 +1021,7 @@ const GatewaysPage = () => {
                                             mode={formData.security_mode || 'None'}
                                             policy={formData.security_policy || 'Auto'}
                                             authMode={formData.auth_mode || 'Anonymous'}
+                                            serverThumbprint={formData.server_thumbprint || ''}
                                             onChange={(field, val) => handleInputChange(field, val)}
                                         />
 

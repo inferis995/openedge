@@ -479,7 +479,10 @@ func (d *Driver) executeWrite(cmd WriteCommand) {
 	}
 
 	log.Printf("[OPC-UA Driver] Write success: tag %d (%s) = %v", targetTag.ID, targetTag.Code, cmd.Value)
-	d.publishWriteResult(cmd.TagID, true, "ok", nil)
+	// What the server holds now, not what was commanded.
+	read, _, readErr := client.ReadValue(targetTag.Code)
+	ok, msg, readBack := commands.ReadBackResult(cmd.Value, read, readErr, targetTag.DataType)
+	d.publishWriteResult(cmd.TagID, ok, msg, readBack)
 }
 
 // loadConfig loads gateway and tag configuration from the database
@@ -577,6 +580,8 @@ func (d *Driver) loadConfig() error {
 			conn.Identity, conn.ApplicationURI = id, uri
 			log.Printf("[OPC-UA Driver] Client certificate %s (%s): the server must trust it", id.Thumbprint(), uri)
 		}
+		// The server's certificate: the pinned one, or the first one seen.
+		conn.TrustServer = opcuaclient.TrustOnFirstUse(d.database, d.gatewayID)
 		d.opcuaClient = opcuaclient.NewClient(conn)
 
 		// Reset connection state — poll loop will reconnect and re-send DBIRTH

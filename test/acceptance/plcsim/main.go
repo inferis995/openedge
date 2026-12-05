@@ -20,6 +20,8 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -205,6 +207,7 @@ func main() {
 	s7Addr := flag.String("s7", "127.0.0.1:11020", "S7 listen address")
 	opcPort := flag.Int("opcua-port", 14840, "OPC UA port")
 	httpAddr := flag.String("http", "127.0.0.1:18099", "state HTTP address")
+	certDir := flag.String("cert-dir", "", "keep the OPC UA server certificate here across restarts, as a real server does (empty: a new one each start)")
 	flag.Parse()
 
 	mb, err := modbus.NewServer(&modbus.ServerConfiguration{URL: "tcp://" + *mbAddr, Timeout: time.Minute, MaxClients: 10}, mbHandler{})
@@ -229,7 +232,7 @@ func main() {
 		}
 	}()
 
-	id, err := opcuaclient.GenerateIdentity("urn:openedge:plcsim", []string{"127.0.0.1", "localhost"})
+	id, err := serverIdentity(*certDir)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -277,4 +280,24 @@ func main() {
 	log.Printf("plcsim: modbus %s, s7 %s, opcua opc.tcp://127.0.0.1:%d, state http://%s/state", *mbAddr, *s7Addr, *opcPort, *httpAddr)
 	hs := &http.Server{Addr: *httpAddr, ReadHeaderTimeout: 5 * time.Second}
 	log.Fatal(hs.ListenAndServe())
+}
+
+// serverIdentity is the OPC UA server's certificate: kept in dir when one is
+// given, so a restart presents the same one.
+func serverIdentity(dir string) (*opcuaclient.Identity, error) {
+	if dir != "" {
+		certPEM, cerr := os.ReadFile(filepath.Join(dir, "server.crt"))
+		keyPEM, kerr := os.ReadFile(filepath.Join(dir, "server.key"))
+		if cerr == nil && kerr == nil {
+			return opcuaclient.ParseIdentityPEM(certPEM, keyPEM)
+		}
+	}
+	id, err := opcuaclient.GenerateIdentity("urn:openedge:plcsim", []string{"127.0.0.1", "localhost"})
+	if err != nil || dir == "" {
+		return id, err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "server.crt"), id.CertPEM(), 0o600); err != nil {
+		return nil, err
+	}
+	return id, os.WriteFile(filepath.Join(dir, "server.key"), id.KeyPEM(), 0o600)
 }

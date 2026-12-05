@@ -48,3 +48,30 @@ func TestDriverWrites(t *testing.T) {
 		}
 	}
 }
+
+func TestSameValue(t *testing.T) {
+	same := []struct {
+		w, r interface{}
+		typ  string
+	}{
+		{true, true, "BOOL"}, {1.0, true, "BOOL"}, {false, uint16(0), "BOOL"},
+		{42.0, int16(42), "INT"}, {-70000.0, int32(-70000), "DINT"},
+		{3.25, float32(3.25), "REAL"}, {0.1, float32(0.1), "REAL"}, {7.75, 7.75, "REAL"},
+	}
+	for _, c := range same {
+		if !SameValue(c.w, c.r, c.typ) {
+			t.Errorf("%v vs %v (%s) differ", c.w, c.r, c.typ)
+		}
+	}
+	diff := []struct {
+		w, r interface{}
+		typ  string
+	}{
+		{true, false, "BOOL"}, {42.0, int16(41), "INT"}, {3.25, float32(3.5), "REAL"}, {1.0, nil, "INT"},
+	}
+	for _, c := range diff {
+		if SameValue(c.w, c.r, c.typ) {
+			t.Errorf("%v vs %v (%s) equal", c.w, c.r, c.typ)
+		}
+	}
+}

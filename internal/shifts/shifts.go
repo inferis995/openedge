@@ -31,6 +31,37 @@ type Shift struct {
 	EndMin   int
 	Weekdays []int // 0 = Sunday … 6 = Saturday, of the day the shift STARTS
 	Wraps    bool  // ends the next day (22:00–06:00)
+	// Platform: the shift belongs to no organization.
+	Platform bool
+}
+
+// FactoryDefault reports whether list is the three shifts every installation
+// is seeded with (Mattina 06–14, Pomeriggio 14–22, Notte 22–06, Monday to
+// Friday) and nobody changed: shifts no one chose. They name the hours of a
+// plant that never said when it works, so they must not decide what time was
+// planned — a water network running 24/7 would lose its weekends.
+func FactoryDefault(list []Shift) bool {
+	if len(list) != 3 {
+		return false
+	}
+	want := map[string][2]int{"Mattina": {360, 840}, "Pomeriggio": {840, 1320}, "Notte": {1320, 360}}
+	for i := range list {
+		sh := &list[i]
+		w, ok := want[sh.Name]
+		if !ok || !sh.Platform || sh.StartMin != w[0] || sh.EndMin != w[1] {
+			return false
+		}
+		if len(sh.Weekdays) != 5 {
+			return false
+		}
+		for j, d := range sh.Weekdays {
+			if d != j+1 {
+				return false
+			}
+		}
+		delete(want, sh.Name)
+	}
+	return true
 }
 
 // Scope says whose shifts to read. A shift with no organization is the
@@ -42,7 +73,7 @@ type Scope struct {
 
 // Load reads the active shifts visible in scope.
 func Load(ctx context.Context, db *sql.DB, s Scope) ([]Shift, error) {
-	q := `SELECT id, name, start_time::text, end_time::text, weekdays FROM shifts WHERE active = true`
+	q := `SELECT id, name, start_time::text, end_time::text, weekdays, org_id IS NULL FROM shifts WHERE active = true`
 	var args []interface{}
 	if !s.All {
 		// The organization's own shifts; the platform's only while it has
@@ -62,7 +93,7 @@ func Load(ctx context.Context, db *sql.DB, s Scope) ([]Shift, error) {
 		var sh Shift
 		var start, end string
 		var wd pq.Int64Array
-		if err := rows.Scan(&sh.ID, &sh.Name, &start, &end, &wd); err != nil {
+		if err := rows.Scan(&sh.ID, &sh.Name, &start, &end, &wd, &sh.Platform); err != nil {
 			return nil, err
 		}
 		sh.StartMin, sh.EndMin = Minutes(start), Minutes(end)
