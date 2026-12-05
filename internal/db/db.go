@@ -955,6 +955,25 @@ func runAutoMigrations(db *sql.DB) error {
 			written_by      TEXT,
 			PRIMARY KEY (gateway_id, device_instance, object_type, object_instance)
 		)`,
+		// The devices' trend logs, what each records and which tag it fills
+		// after an outage, with the last recovery.
+		`CREATE TABLE IF NOT EXISTS bacnet_trendlogs (
+			gateway_id       INT NOT NULL REFERENCES gateways(id) ON DELETE CASCADE,
+			device_instance  BIGINT NOT NULL,
+			object_instance  BIGINT NOT NULL,
+			name             TEXT NOT NULL DEFAULT '',
+			logged           TEXT NOT NULL DEFAULT '',
+			tag_id           INT REFERENCES tags(id) ON DELETE SET NULL,
+			record_count     BIGINT,
+			log_interval_s   DOUBLE PRECISION,
+			read_at          TIMESTAMPTZ,
+			recovered_at     TIMESTAMPTZ,
+			recovered_from   TIMESTAMPTZ,
+			recovered_to     TIMESTAMPTZ,
+			recovered        INT NOT NULL DEFAULT 0,
+			error            TEXT,
+			PRIMARY KEY (gateway_id, device_instance, object_instance)
+		)`,
 		`CREATE TABLE IF NOT EXISTS bacnet_discovery (
 			gateway_id  INT PRIMARY KEY REFERENCES gateways(id) ON DELETE CASCADE,
 			status      TEXT NOT NULL,

@@ -17,6 +17,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **History recovered from the controllers' trend logs**: when a BACnet
+  device answers again after an outage (of the device, the network or the
+  driver), the driver reads with ReadRange the Trend Log objects that record
+  its tags' points and stores the values of the hole in `tag_history` with
+  their own time stamps (source `bacnet_trendlog`): from the last value
+  stored to the moment the device answered, nothing twice. On by default
+  (`trend_recovery`, at most `trend_recovery_h` hours back, default 72).
+  `GET /api/gateways/:id/bacnet/trendlogs`, `openedge gateways bacnet
+  trendlogs`, MCP `list_bacnet_trendlogs`.
+
 - **BACnet schedules and calendars**: a device's Schedule objects (week,
   exceptions by date, range or calendar, default) and Calendar objects
   (dates) are read on request and shown readable ("07:00" → 21.5,

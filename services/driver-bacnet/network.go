@@ -41,6 +41,7 @@ type deviceState struct {
 	static      bool // the address is configured, not discovered
 	rpm         bool // ReadPropertyMultiple works
 	failures    int
+	up          bool // answered the last poll
 	nextResolve time.Time
 	lastErr     string
 }
@@ -327,9 +328,13 @@ func (n *network) pollDevice(ctx context.Context, inst uint32) bool {
 	if c == nil {
 		return false
 	}
+	// The moment the device is asked: what it answers is stamped from here
+	// on, what its trend logs kept before here can fill a hole.
+	asked := time.Now()
 	points, due := n.duePoints(inst, &cfg)
 	st, err := n.resolve(ctx, c, inst)
 	if err != nil {
+		n.markDown(inst)
 		n.fail(points, err)
 		return false
 	}
@@ -355,15 +360,30 @@ func (n *network) pollDevice(ctx context.Context, inst uint32) bool {
 			st.known = false
 			st.nextResolve = time.Now().Add(backoff(st.failures))
 		}
+		st.up = false
 		n.mu.Unlock()
 		n.fail(due, err)
 		return false
 	}
 	n.mu.Lock()
 	st.failures = 0
+	back := !st.up
+	st.up = true
 	n.mu.Unlock()
 	n.reportResults(due, results, err)
+	if back {
+		n.d.trends.deviceBack(inst, asked)
+	}
 	return true
+}
+
+// markDown records that the device did not answer.
+func (n *network) markDown(inst uint32) {
+	n.mu.Lock()
+	if st := n.devices[inst]; st != nil {
+		st.up = false
+	}
+	n.mu.Unlock()
 }
 
 // duePoints are a device's points, and those of them to read now: a point

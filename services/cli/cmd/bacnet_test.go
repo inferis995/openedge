@@ -79,6 +79,13 @@ func TestBACnetTools(t *testing.T) {
 		calls[2] != "PUT /api/gateways/4/bacnet/devices/1001/schedules/calendar/1" {
 		t.Errorf("calls %v", calls)
 	}
+	calls = nil
+	if _, err := s.executeTool("list_bacnet_trendlogs", map[string]interface{}{"gateway_id": float64(4)}); err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 1 || calls[0] != "GET /api/gateways/4/bacnet/trendlogs" {
+		t.Errorf("calls %v", calls)
+	}
 	if _, err := s.executeTool("set_bacnet_schedule", map[string]interface{}{"gateway_id": float64(4), "kind": "weekly", "doc": map[string]interface{}{}}); err == nil {
 		t.Error("a bad kind accepted")
 	}

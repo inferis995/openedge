@@ -133,8 +133,8 @@ func simObjectList(t *testing.T, c *Client, s *sim, dev Device) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// device, network port, notification class, schedule, calendar, 7 points, 400 spares
-	if len(list) != 412 {
+	// device, network port, notification class, schedule, calendar, trend log, 7 points, 400 spares
+	if len(list) != 413 {
 		t.Errorf("%d objects", len(list))
 	}
 }

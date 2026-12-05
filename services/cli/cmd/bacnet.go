@@ -229,6 +229,19 @@ var gatewaysBacnetSchedulesCmd = &cobra.Command{
 	},
 }
 
+var gatewaysBacnetTrendLogsCmd = &cobra.Command{
+	Use:   "trendlogs <gateway-id>",
+	Short: "The devices' trend logs, the tag each fills after an outage, and the last recovery",
+	Args:  cobra.ExactArgs(1),
+	Run: func(cmd *cobra.Command, args []string) {
+		raw, err := GetClient().RawGet("/api/gateways/" + args[0] + "/bacnet/trendlogs")
+		if err != nil {
+			PrintError("%v", err)
+		}
+		fmt.Println(prettyJSON(raw))
+	},
+}
+
 var gatewaysBacnetScheduleSetCmd = &cobra.Command{
 	Use:   "schedule-set <gateway-id> <device-instance> <schedule|calendar> <instance> --file doc.json",
 	Short: "Write a schedule (weekly, exceptions) or a calendar (dates) from a JSON document, as schedules prints it",
@@ -339,6 +352,16 @@ func bacnetTools() []mcpTool {
 			}, []string{"gateway_id"}),
 		},
 		{
+			Name: "list_bacnet_trendlogs",
+			Description: "A BACnet gateway's trend logs (the history each controller keeps of its points): what each " +
+				"records, the tag it fills, and the last recovery. When a device answers again after an outage, the " +
+				"driver reads the records of the hole back from these logs into the history (source bacnet_trendlog): " +
+				"recovered_from/recovered_to is the hole, recovered how many values went in.",
+			InputSchema: jsonSchemaRequired(map[string]interface{}{
+				"gateway_id": propInt("The BACnet gateway ID"),
+			}, []string{"gateway_id"}),
+		},
+		{
 			Name: "list_bacnet_schedules",
 			Description: "A BACnet device's schedules and calendars: the week (times and values per day, Monday first, null " +
 				"= release), the exceptions (a date, a range or a calendar's days, with values and priority) and the " +
@@ -425,6 +448,12 @@ func (s *mcpServer) bacnetTool(name string, args map[string]interface{}) (string
 			return out, true, err
 		}
 		out, err := s.toolGet(fmt.Sprintf("/api/gateways/%d/bacnet/devices", gw))
+		return out, true, err
+	case "list_bacnet_trendlogs":
+		if gw <= 0 {
+			return "", true, fmt.Errorf("gateway_id is required")
+		}
+		out, err := s.toolGet(fmt.Sprintf("/api/gateways/%d/bacnet/trendlogs", gw))
 		return out, true, err
 	case "list_bacnet_schedules":
 		dev := intArg(args, "device")
@@ -536,7 +565,7 @@ func init() {
 	gatewaysBacnetSchedulesCmd.Flags().BoolVar(&bacnetSchedRefresh, "refresh", false, "Read them from the controller first")
 	gatewaysBacnetScheduleSetCmd.Flags().StringVar(&bacnetSchedFile, "file", "", "The JSON document")
 	gatewaysBacnetCmd.AddCommand(gatewaysBacnetScanCmd, gatewaysBacnetDevicesCmd, gatewaysBacnetImportCmd, gatewaysBacnetAlarmsCmd,
-		gatewaysBacnetSchedulesCmd, gatewaysBacnetScheduleSetCmd)
+		gatewaysBacnetSchedulesCmd, gatewaysBacnetScheduleSetCmd, gatewaysBacnetTrendLogsCmd)
 	tagsCmd.AddCommand(tagsReleaseCmd)
 	gatewaysCmd.AddCommand(gatewaysBacnetCmd)
 }
