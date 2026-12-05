@@ -567,11 +567,11 @@ func (s *HistorianService) handleDataMessage(topic string, payload []byte) {
 		return
 	}
 
-	// Store current value in Redis for real-time queries (always store, even
-	// if not historized) — unless it is older than the current one.
-	if s.storeRealtimeValue(tagInfo.ID, mqttPayload) {
-		s.broadcastRealtimeUpdate(tagInfo.OrganizationID, tagInfo.ID, mqttPayload)
-	}
+	// The live value of a data/ message is core-api's: it stores it and
+	// sends it to the screens (having checked the tag is the topic's). Done
+	// here too, every value was written to Redis twice and reached every
+	// open screen twice. Sparkplug metrics, which core-api does not decode,
+	// still get theirs here (handleMetric).
 
 	// Cloud Sync for Legacy Mode
 	// We forward the exact JSON payload if the cloud client is connected,
