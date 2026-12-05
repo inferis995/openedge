@@ -57,7 +57,18 @@
             "ack_device": "confermato nel dispositivo",
             "ack_pending": "conferma da inviare",
             "ack_error": "il dispositivo ha rifiutato la conferma: {{error}}",
-            "ack_not_required": "conferma non richiesta"
+            "ack_not_required": "conferma non richiesta",
+            "create_synoptic": "Crea sinottico",
+            "synoptic_needs_tags": "Importa prima i punti del dispositivo"
         }
+    },
+    "equipment": {
+        "title": "Sinottico dell'impianto",
+        "reading": "Lettura dei punti…",
+        "template": "Tipo di impianto",
+        "name": "Nome del sinottico",
+        "hint": "Ogni ruolo è proposto dal nome del punto, dall'unità e dal tipo: controlla e correggi prima di creare.",
+        "none": "— nessuno —",
+        "create": "Crea sinottico ({{count}} punti)"
     }
 }

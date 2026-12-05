@@ -530,6 +530,18 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
         await tagsApi.writeTag(tagId, { value });
     }, [mode]);
 
+    // BACnet tags: their commands stay in the point's priority array until
+    // released, so their setpoints offer Release.
+    const bacnetTagIds = useMemo(() => new Set(tags.filter(t => t.driver_type === 'BACNET_IP').map(t => t.id)), [tags]);
+    const onRelease = useCallback(async (tagId: number): Promise<void> => {
+        if (mode !== 'view') return;
+        const tag = tags.find(t => t.id === tagId);
+        const name = tag?.alias || tag?.code || `#${tagId}`;
+        const ok = await confirmAction({ title: tr('synopticEditor.html_cmd_release_title', { name }), description: tr('synopticEditor.html_cmd_release_desc'), confirmLabel: tr('synopticEditor.html_cmd_confirm') });
+        if (!ok) throw new Error(tr('common.cancel'));
+        await tagsApi.releaseTag(tagId);
+    }, [mode, tags, tr]);
+
     // Value labels by tag, for html pages (cwidget.text).
     const valueLabelsByTag = useMemo(() => {
         const m = new Map<number, Record<string, string> | undefined>();
@@ -1069,6 +1081,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                         alarmStates={alarmStates}
                                         valueLabels={valueLabelsByTag}
                                         onHtmlCommand={isEdit ? undefined : onHtmlCommand}
+                                        onRelease={!isEdit && w.type === 'setpoint' && w.tagId != null && bacnetTagIds.has(w.tagId) ? () => onRelease(w.tagId as number) : undefined}
                                         onWrite={w.tagId != null && w.config?.navigateSynopticId == null ? (v) => onWrite(w.tagId as number, v) : undefined}
                                         onNavigate={!isEdit && w.config?.navigateSynopticId != null
                                             ? () => navigate(`/synoptics/${w.config?.navigateSynopticId}`)
@@ -1674,6 +1687,51 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                         <div className="flex items-center gap-2">
                                             <input type="checkbox" id="show-pos" checked={!!selected.config?.showPosition} onChange={e => patchConfig(selected.id, { showPosition: e.target.checked })} />
                                             <Label htmlFor="show-pos" className="text-xs cursor-pointer">{tr('synopticEditor.show_position')}</Label>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* ── Building services extras ── */}
+                                {(selected.type === 'damper' || selected.type === 'coil') && (
+                                    <div className="space-y-2 pt-1 border-t">
+                                        {selected.type === 'coil' && (
+                                            <div className="grid gap-1">
+                                                <Label className="text-xs">{tr('synopticEditor.coil_type')}</Label>
+                                                <Select value={String(selected.config?.coilType ?? 'heating')} onValueChange={v => patchConfig(selected.id, { coilType: v })}>
+                                                    <SelectTrigger className="h-10 sm:h-8 text-xs"><SelectValue /></SelectTrigger>
+                                                    <SelectContent>
+                                                        <SelectItem value="heating">{tr('synopticEditor.coil_heating')}</SelectItem>
+                                                        <SelectItem value="cooling">{tr('synopticEditor.coil_cooling')}</SelectItem>
+                                                    </SelectContent>
+                                                </Select>
+                                            </div>
+                                        )}
+                                        <div className="grid gap-1">
+                                            <Label className="text-xs">{tr('synopticEditor.position_tag')}</Label>
+                                            <TagCombobox tags={tags} value={selected.config?.tagPosition != null ? String(selected.config.tagPosition) : 'none'} onChange={v => patchConfig(selected.id, { tagPosition: v === 'none' ? undefined : Number(v) })} />
+                                            <span className="text-[10px] text-muted-foreground">{tr('synopticEditor.position_hint')}</span>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <input type="checkbox" id="show-pos-hvac" checked={!!selected.config?.showPosition} onChange={e => patchConfig(selected.id, { showPosition: e.target.checked })} />
+                                            <Label htmlFor="show-pos-hvac" className="text-xs cursor-pointer">{tr('synopticEditor.show_position')}</Label>
+                                        </div>
+                                    </div>
+                                )}
+                                {selected.type === 'duct' && (
+                                    <div className="space-y-2 pt-1 border-t">
+                                        <div className="grid gap-1">
+                                            <Label className="text-xs">{tr('synopticEditor.duct_type')}</Label>
+                                            <Select value={String(selected.config?.ductType ?? 'supply')} onValueChange={v => patchConfig(selected.id, { ductType: v })}>
+                                                <SelectTrigger className="h-10 sm:h-8 text-xs"><SelectValue /></SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectItem value="supply">{tr('synopticEditor.duct_supply')}</SelectItem>
+                                                    <SelectItem value="extract">{tr('synopticEditor.duct_extract')}</SelectItem>
+                                                </SelectContent>
+                                            </Select>
+                                        </div>
+                                        <div className="grid gap-1">
+                                            <Label className="text-xs">{tr('synopticEditor.flow_tag')}</Label>
+                                            <TagCombobox tags={tags} value={selected.config?.tagFlow != null ? String(selected.config.tagFlow) : 'none'} onChange={v => patchConfig(selected.id, { tagFlow: v === 'none' ? undefined : Number(v) })} />
                                         </div>
                                     </div>
                                 )}

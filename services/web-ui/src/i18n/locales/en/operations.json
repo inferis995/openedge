@@ -152,7 +152,14 @@
     "html_cmd_write_desc": "New value: {{value}} {{unit}}",
     "html_cmd_release_title": "Release the command on {{name}}?",
     "html_cmd_release_desc": "The point returns to the lower priority or its default.",
-    "html_cmd_confirm": "Confirm"
+    "html_cmd_confirm": "Confirm",
+    "coil_type": "Coil type",
+    "coil_heating": "Heating",
+    "coil_cooling": "Cooling",
+    "position_hint": "Without a position tag: a numeric tag is the position in %, a true/false one open/closed.",
+    "duct_type": "Duct type",
+    "duct_supply": "Supply",
+    "duct_extract": "Extract"
   },
   "synopticsPage": {
     "loading": "Loading synoptics…",
@@ -210,7 +217,16 @@
     "type_silo": "Silo",
     "state_unknown": "Tag state unknown: command disabled until a valid value arrives.",
     "out_of_range": "Out of range ({{min}} … {{max}})",
-    "type_html": "HTML page"
+    "type_html": "HTML page",
+    "type_damper": "Damper",
+    "type_filter": "Filter",
+    "type_coil": "Coil",
+    "type_recovery": "Heat recovery",
+    "type_humidifier": "Humidifier",
+    "type_chiller": "Chiller",
+    "type_boiler": "Boiler",
+    "type_duct": "Air duct",
+    "release": "Release command"
   },
   "dashboardPage": {
     "dur_dh": "{{d}}d {{h}}h",

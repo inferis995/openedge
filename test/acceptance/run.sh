@@ -393,6 +393,18 @@ curl -s "http://127.0.0.1:18097/set?type=analog-input&instance=3&value=22" > /de
 for _ in $(seq 20); do [ "$(alarm status)" == CLEARED ] && break; sleep 0.5; done
 check "back to normal, the alarm clears" CLEARED "$(alarm status)"
 
+echo "== Equipment: the controller read as an air handling unit, its synoptic drawn"
+api POST /equipment/match "{\"gateway_id\":$BMS,\"prefix\":\"1001/\"}" > /dev/null
+check "recognized as an air handling unit" ahu "$(json '["matches"][0]["template"]')"
+ROLES=$(python3 -c "import json; m=json.load(open('$WORK/last.json'))['matches'][0]; print(json.dumps({a['role']: a['tag_id'] for a in m['assigned']}))")
+check "supply temperature, setpoint and fan in their roles" "$(tid "1001/AI:1") $(tid "1001/AV:1") $(tid "1001/BI:1")" \
+	"$(python3 -c "import json; r=json.loads('$ROLES'); print(r.get('supply_temp'), r.get('supply_temp_sp'), r.get('supply_fan'))")"
+check "its synoptic is created" 201 "$(api POST /equipment/synoptic "{\"gateway_id\":$BMS,\"template\":\"ahu\",\"roles\":$ROLES,\"name\":\"UTA 01\"}")"
+SYN=$(json '["id"]')
+api GET "/synoptics/$SYN" > /dev/null
+check "with the supply fan bound on the page" "$(tid "1001/BI:1")" \
+	"$(python3 -c "import json; d=json.load(open('$WORK/last.json')); print(next(w['tagId'] for w in d['layout'] if w['type']=='fan'))")"
+
 echo
 echo "== $PASS passed, $FAIL failed (logs in $WORK)"
 [ "$FAIL" -eq 0 ]

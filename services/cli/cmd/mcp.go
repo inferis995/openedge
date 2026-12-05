@@ -825,8 +825,13 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 		{
 			Name: "create_synoptic",
 			Description: "Create a SCADA mimic page. layout is an array of widgets, each with " +
-				"{id, type, x, y, w, h, tagId, config}. Widget types include label, value, gauge, " +
-				"bargraph, indicator, button, setpoint, motor, valve, image and shapes.",
+				"{id, type, x, y, w, h, tagId, config}. Widget types: label, value, gauge, bargraph, " +
+				"indicator, button, setpoint, tank, silo, pump, valve, motor, fan, compressor, heater, " +
+				"mixer, conveyor, pipe, image, clock, html; for buildings damper, filter, coil " +
+				"(config.coilType heating|cooling), recovery, humidifier, chiller, boiler and duct " +
+				"(config.ductType supply|extract, config.tagFlow). damper and coil take a position: " +
+				"config.tagPosition, or a numeric main tag in %. A value widget shows a tag's state " +
+				"text (value_labels) instead of the number; a setpoint on a BACnet tag offers Release.",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{
 				"name":             propStr("Page name"),
 				"description":      propStr("What this page shows"),
@@ -871,6 +876,7 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 
 	tools = append(tools, resourceTools()...)
 	tools = append(tools, bacnetTools()...)
+	tools = append(tools, equipmentTools()...)
 	for i := range tools {
 		tools[i].Annotations = annotateTool(tools[i].Name)
 		addOrgArg(&tools[i])
@@ -1077,6 +1083,9 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		return out, err
 	}
 	if out, ok, err := s.bacnetTool(name, args); ok {
+		return out, err
+	}
+	if out, ok, err := s.equipmentTool(name, args); ok {
 		return out, err
 	}
 	switch name {

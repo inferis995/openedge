@@ -789,8 +789,9 @@ read its comment for what that check does and does not prove.
 
 The same binary speaks [Model Context Protocol](https://modelcontextprotocol.io),
 so Claude Code — or any MCP client — can read plant data and act on it.
-**Fifty-eight tools**, covering tags, alarms, gateways, sites, areas, synoptics, UDT
-types and instances, fleet, LoRaWAN, OEE and losses, forecasts and machines, shifts and
+**Sixty-six tools**, covering tags, alarms, gateways, sites, areas, synoptics and HTML
+widgets, equipment templates (a unit's synoptic drawn from its points), fleet, LoRaWAN,
+BACnet (scan, import, alarms, commands), OEE and losses, forecasts and machines, shifts and
 maintenance, and the AI-Ops endpoints.
 
 **Local — stdio.** The client starts the process and talks over its standard

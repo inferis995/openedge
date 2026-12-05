@@ -27,6 +27,7 @@ export interface TagWithHierarchy {
     historize: boolean;
     // Hierarchy info
     gateway_name?: string;
+    driver_type?: string;
     area_id?: number;
     area_name?: string;
     site_id?: number;

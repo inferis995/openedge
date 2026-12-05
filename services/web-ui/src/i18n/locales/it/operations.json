@@ -152,7 +152,14 @@
     "html_cmd_write_desc": "Nuovo valore: {{value}} {{unit}}",
     "html_cmd_release_title": "Rilasciare il comando su {{name}}?",
     "html_cmd_release_desc": "Il punto torna alla priorità inferiore o al suo valore di riposo.",
-    "html_cmd_confirm": "Conferma"
+    "html_cmd_confirm": "Conferma",
+    "coil_type": "Tipo batteria",
+    "coil_heating": "Calda",
+    "coil_cooling": "Fredda",
+    "position_hint": "Senza tag di posizione: un tag numerico è la posizione in %, uno vero/falso è aperto/chiuso.",
+    "duct_type": "Tipo canale",
+    "duct_supply": "Mandata",
+    "duct_extract": "Ripresa"
   },
   "synopticsPage": {
     "loading": "Caricamento sinottici…",
@@ -210,7 +217,16 @@
     "type_silo": "Silo",
     "state_unknown": "Stato del tag sconosciuto: comando disattivato finché non arriva un valore valido.",
     "out_of_range": "Fuori intervallo ({{min}} … {{max}})",
-    "type_html": "Pagina HTML"
+    "type_html": "Pagina HTML",
+    "type_damper": "Serranda",
+    "type_filter": "Filtro",
+    "type_coil": "Batteria",
+    "type_recovery": "Recuperatore",
+    "type_humidifier": "Umidificatore",
+    "type_chiller": "Gruppo frigo",
+    "type_boiler": "Caldaia",
+    "type_duct": "Canale aria",
+    "release": "Rilascia comando"
   },
   "dashboardPage": {
     "dur_dh": "{{d}}g {{h}}h",

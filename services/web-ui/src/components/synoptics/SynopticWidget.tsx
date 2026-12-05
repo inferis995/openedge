@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, useId } from 'react';
 import { SynopticWidget } from '@/api/synoptics';
 import { cn } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
-import HtmlWidget, { type HtmlBinding, type HtmlCommand, type HtmlCommandResult } from './HtmlWidget';
+import HtmlWidget, { type HtmlBinding, type HtmlCommand, type HtmlCommandResult, valueLabel } from './HtmlWidget';
+import { BoilerSymbol, ChillerSymbol, CoilSymbol, DamperSymbol, DuctSymbol, FilterSymbol, HumidifierSymbol, RecoverySymbol } from './HvacSymbols';
 
 export interface LiveValue {
     value: unknown;
@@ -595,8 +596,10 @@ function ClockWidget({ widget }: { widget: SynopticWidget }) {
     );
 }
 
-function SetpointWidget({ widget, live, preview, onWrite }: {
+function SetpointWidget({ widget, live, preview, onWrite, onRelease }: {
     widget: SynopticWidget; live?: LiveValue; preview: boolean; onWrite?: (v: number) => Promise<void>;
+    /** BACnet: give the command back (the point returns to a lower priority). */
+    onRelease?: () => Promise<void>;
 }) {
     const { t } = useTranslation();
     const cfg = widget.config ?? {};
@@ -688,6 +691,20 @@ function SetpointWidget({ widget, live, preview, onWrite }: {
                     {feedback === 'ok' ? '✓' : feedback === 'err' ? '✗' : sending ? '…' : '↵'}
                 </button>
             </div>
+            {onRelease && !isPreview && (
+                <button type="button" disabled={sending}
+                    onClick={() => {
+                        setSending(true);
+                        onRelease().then(() => setFeedback('ok'), (e: unknown) => {
+                            const ax = e as { response?: { data?: { error?: string } }; message?: string };
+                            setErrMsg(ax.response?.data?.error ?? ax.message ?? null);
+                            setFeedback('err');
+                        }).finally(() => { setSending(false); setTimeout(() => setFeedback(null), 1500); });
+                    }}
+                    className="text-[9px] text-slate-400 hover:text-slate-200 underline disabled:opacity-40">
+                    {t('synopticWidget.release')}
+                </button>
+            )}
         </div>
     );
 }
@@ -726,6 +743,9 @@ interface WidgetProps {
     alarmStates?: Map<number, string>;
     valueLabels?: Map<number, Record<string, string> | undefined>;
     onHtmlCommand?: (binding: HtmlBinding, command: HtmlCommand) => Promise<HtmlCommandResult>;
+    /** Gives back a BACnet command on the widget's tag; offered by setpoint
+     *  and button widgets when set. */
+    onRelease?: () => Promise<void>;
     /**
      * Drawing the widget for the editor or the palette, with sample values.
      * Omitted, it is inferred from the absence of a live value — which is why
@@ -764,7 +784,7 @@ export function SynopticWidgetView(props: WidgetProps) {
     );
 }
 
-function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, onNavigate, preview, alarmStates, valueLabels, onHtmlCommand }: WidgetProps & { preview: boolean }) {
+function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, onNavigate, preview, alarmStates, valueLabels, onHtmlCommand, onRelease }: WidgetProps & { preview: boolean }) {
     const { t, i18n } = useTranslation();
     const cfg = widget.config || {};
     const n = num(live?.value);
@@ -782,7 +802,10 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
             const color = resolveNumericColor(n, cfg, alarm);
             const decimals = dp(cfg.decimals);
             const noDataText = (cfg.noDataText as string | undefined) ?? '—';
-            const txt = n === null ? (preview ? '123.4' : noDataText) : n.toFixed(decimals);
+            // A multi-state or binary point shows its state's name ("Comfort")
+            // where the tag has one, not the number.
+            const stateText = widget.tagId != null ? valueLabel(valueLabels?.get(widget.tagId), live?.value) : null;
+            const txt = stateText ?? (n === null ? (preview ? '123.4' : noDataText) : n.toFixed(decimals));
             const prefix = cfg.prefix as string | undefined;
             const n2 = num(liveSecondary?.value);
             const bgColor = (cfg.bgColor as string | undefined) ?? undefined;
@@ -943,6 +966,62 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
                 </div>
             );
         }
+        case 'damper':
+        case 'coil': {
+            // The position: a separate tag, or the main one when it is a
+            // number (a valve or damper output in %); a true/false tag is
+            // open or closed.
+            const raw = live?.value;
+            const position = cfg.tagPosition != null ? num(liveSecondary?.value)
+                : typeof raw === 'number' ? raw : null;
+            const on = preview ? true : !badQuality && (position !== null ? position > 0 : isOn(n, cfg));
+            const color = resolveBinaryColor(on, cfg, alarm);
+            const pos = preview ? 60 : position;
+            return (
+                <div className={cn('w-full h-full flex flex-col', blinkClass)}>
+                    <div className="flex-1 min-h-0">
+                        {widget.type === 'damper'
+                            ? <DamperSymbol open={on} color={color} positionPct={pos} />
+                            : <CoilSymbol on={on} coilType={cfg.coilType as string | undefined} positionPct={pos} />}
+                    </div>
+                    {(widget.label || (cfg.showPosition && pos !== null)) && (
+                        <span className="text-[9px] text-center truncate text-slate-300">
+                            {widget.label}{widget.label && cfg.showPosition && pos !== null ? ' · ' : ''}{cfg.showPosition && pos !== null ? `${pos.toFixed(0)}%` : ''}
+                        </span>
+                    )}
+                </div>
+            );
+        }
+        case 'filter':
+        case 'recovery':
+        case 'humidifier':
+        case 'chiller':
+        case 'boiler': {
+            const on = preview ? widget.type !== 'filter' : !badQuality && isOn(n, cfg);
+            const color = resolveBinaryColor(on, cfg, alarm);
+            const Sym = { filter: FilterSymbol, recovery: RecoverySymbol, humidifier: HumidifierSymbol, chiller: ChillerSymbol, boiler: BoilerSymbol }[widget.type];
+            const state = widget.tagId != null ? valueLabel(valueLabels?.get(widget.tagId), live?.value) : null;
+            return (
+                <div className={cn('w-full h-full flex flex-col', blinkClass)}>
+                    <div className="flex-1 min-h-0"><Sym on={on} color={color} /></div>
+                    {(cfg.showStatus || widget.label) && (
+                        <span className="text-[9px] text-center truncate" style={{ color: cfg.showStatus ? color : '#cbd5e1' }}>
+                            {widget.label}{widget.label && cfg.showStatus ? ' · ' : ''}{cfg.showStatus ? (state ?? (on ? 'ON' : 'OFF')) : ''}
+                        </span>
+                    )}
+                </div>
+            );
+        }
+        case 'duct': {
+            const flowTag = cfg.tagFlow != null ? liveSecondary : live;
+            const flowOn = preview || (flowTag !== undefined && flowTag.quality < 2 && isOn(num(flowTag.value), cfg));
+            const color = (cfg.colorOn as string | undefined) ?? '#38bdf8';
+            return (
+                <div className="w-full h-full">
+                    <DuctSymbol flowOn={flowOn} color={color} supply={cfg.ductType !== 'extract'} />
+                </div>
+            );
+        }
         case 'silo': {
             const min = cfg.min ?? 0, max = cfg.max ?? 100;
             const color = resolveNumericColor(n, cfg, alarm);
@@ -1024,7 +1103,7 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
         case 'clock':
             return <ClockWidget widget={widget} />;
         case 'setpoint':
-            return <SetpointWidget widget={widget} live={live} preview={preview} onWrite={onWrite} />;
+            return <SetpointWidget widget={widget} live={live} preview={preview} onWrite={onWrite} onRelease={onRelease} />;
         case 'image':
             return <ImageWidget cfg={cfg} />;
         case 'html': {

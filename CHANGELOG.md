@@ -17,6 +17,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Equipment templates** (`internal/equipment`): air handling unit, chiller,
+  pump, electrical panel, fire zone (read only) and generator/UPS, each a set
+  of roles. `POST /api/equipment/match` reads a unit's tags (by code or name
+  prefix: `1001/` for a BACnet device) and proposes which plays which role,
+  from Desigo abbreviations (TSu, TRa, FanSu, Flt…), Italian and English
+  names, units and kinds; `POST /api/equipment/synoptic` draws the unit's
+  synoptic from the confirmed roles. In the BACnet panel ("Create synoptic"),
+  `openedge equipment templates|match|synoptic`, MCP `list_equipment_templates`,
+  `match_equipment`, `create_equipment_synoptic`.
+
+- **Building services symbols for synoptics**: damper and coil (position from
+  a tag in %, or open/closed), filter (red when clogged), heat recovery wheel,
+  humidifier, chiller, boiler and air duct (supply/extract, moving air). A
+  value widget shows a tag's state text instead of the number; a setpoint on
+  a BACnet point offers Release.
+
 - **HTML widgets command and show state.** A page's property marked
   *commandable* writes its tag through `cwidget.write(prop, v)`,
   `cwidget.release(prop)` or an AVEVA-style assignment, after the operator
