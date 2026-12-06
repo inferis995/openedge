@@ -1058,7 +1058,11 @@ check "a large report goes out as two links, nothing attached" "2 0" "$(mail mai
 LINK=$(mail mail2.json "m['links'][0]")
 check "the signed link downloads the report without signing in" 200 "$(curl -s -o "$WORK/link.bin" -w '%{http_code}' "$LINK")"
 check "it is the report" True "$(python3 -c "d=open('$WORK/link.bin','rb').read(); print(d[:5] == b'%PDF-' or d[:2] == b'PK')")"
-check "a link with a changed signature is refused" 410 "$(curl -s -o /dev/null -w '%{http_code}' "${LINK%?}A")"
+# The last character of the signature changed: to A, or to B when it was A
+# (one link in 64 ends in A, and "changing" it to A left it valid).
+BAD_LINK="${LINK%?}A"
+[ "$BAD_LINK" == "$LINK" ] && BAD_LINK="${LINK%?}B"
+check "a link with a changed signature is refused" 410 "$(curl -s -o /dev/null -w '%{http_code}' "$BAD_LINK")"
 api POST "/reports/archive/$RARC/link" '{"format":"pdf","ttl_seconds":3}' > /dev/null
 SHORT=$(json '["path"]')
 check "a short link works" 200 "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:18081$SHORT")"
