@@ -134,6 +134,8 @@ func TestAnyFunctionBuildingTheWirePayloadKnowsAboutTheConversion(t *testing.T) 
 	}
 }
 
+var publishWithFlag = regexp.MustCompile(`\.Publish\([^\n]*sc\.Enabled\)`)
+
 var publishDualBody = regexp.MustCompile(`(?s)func \(d \*Driver\) publishDual\(.*?\n\}\n`)
 
 // Once, not twice. Converting an already-converted value is the failure this
@@ -160,7 +162,9 @@ func TestADriverThatConvertsAlsoSetsTheFlag(t *testing.T) {
 		if !strings.Contains(src, "scaling.Apply(") {
 			continue
 		}
-		if !strings.Contains(src, "EUScaled") {
+		// sparkplug.Publisher sets the flag from its euScaled argument: a
+		// driver publishing through it passes the conversion's Enabled.
+		if !strings.Contains(src, "EUScaled") && !publishWithFlag.MatchString(src) {
 			t.Errorf("%s converts to engineering units but never sets EUScaled on "+
 				"what it publishes; core-api will convert it again", name)
 		}
