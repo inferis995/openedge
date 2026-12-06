@@ -98,6 +98,30 @@ func TestDirectoryChecksTheTopicIsTheTags(t *testing.T) {
 	}
 }
 
+// A tag created just after the organization was loaded is found at once,
+// however recent the load: its first values must not be refused (a value
+// that rarely changes would not come again). A tag id that does not exist
+// is refused without a reload.
+func TestANewTagIsFoundAtOnce(t *testing.T) {
+	db := testDB(t)
+	d := NewDirectory(db)
+	d.MissRetry = time.Hour // the general retry never fires here
+	if _, ok := d.Check(1, "uns/1/plant/line/_unassigned/gw-1/supply-temp"); !ok {
+		t.Fatal("own tag refused")
+	}
+	var id int
+	if err := db.QueryRowContext(context.Background(),
+		`INSERT INTO tags (gateway_id, alias) VALUES (1, 'Spare 400') RETURNING id`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := d.Check(id, "uns/1/plant/line/_unassigned/gw-1/spare-400"); !ok {
+		t.Error("a tag created after the load was refused until the next reload")
+	}
+	if _, ok := d.Check(2, "uns/1/plant/line/_unassigned/gw-1/supply-temp"); ok {
+		t.Error("another organization's tag id accepted")
+	}
+}
+
 // A machine's tag keeps its topic when it moves to another gateway, even one
 // in another area; a tag of no machine follows its gateway.
 func TestAMachinesTagStaysPutAcrossGateways(t *testing.T) {

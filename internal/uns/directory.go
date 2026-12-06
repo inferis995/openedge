@@ -66,7 +66,7 @@ func (d *Directory) ByTopic(topic string) (*Tag, bool) {
 	_, ok = d.lookupWith(org, func(o *orgTags) *Tag {
 		found = o.byTopic[topic]
 		return found
-	}, func(*Tag) bool { return true })
+	}, func(*Tag) bool { return true }, nil)
 	return found, ok && found != nil
 }
 
@@ -87,10 +87,34 @@ func (d *Directory) Invalidate(orgID int) {
 }
 
 func (d *Directory) lookup(org, tagID int, good func(*Tag) bool) (*Tag, bool) {
-	return d.lookupWith(org, func(o *orgTags) *Tag { return o.byID[tagID] }, good)
+	return d.lookupWith(org, func(o *orgTags) *Tag { return o.byID[tagID] }, good,
+		func() bool { return d.exists(org, tagID) })
 }
 
-func (d *Directory) lookupWith(org int, find func(*orgTags) *Tag, good func(*Tag) bool) (*Tag, bool) {
+// exists says whether a tag of the organization has this id in the
+// database: one indexed query, what a value naming a tag the map does not
+// have costs before it is refused.
+func (d *Directory) exists(org, tagID int) bool {
+	if d.DB == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var one int
+	err := d.DB.QueryRowContext(ctx, `
+		SELECT 1 FROM tags t JOIN gateways g ON g.id = t.gateway_id JOIN areas a ON a.id = g.area_id
+		JOIN sites s ON s.id = a.site_id WHERE t.id = $1 AND s.org_id = $2`, tagID, org).Scan(&one)
+	return err == nil
+}
+
+// lookupWith finds a tag in the organization's map, reloading it when the
+// tag is not there or not as asked: at most every MissRetry in general, and
+// at once when known says the tag exists in the database. A tag just created
+// (400 of them, imported from a controller) must not have its first values
+// refused for the seconds after the last load — a value that changes rarely
+// would not come again. A value for a tag that does not exist costs one
+// indexed query, never a reload.
+func (d *Directory) lookupWith(org int, find func(*orgTags) *Tag, good func(*Tag) bool, known func() bool) (*Tag, bool) {
 	d.mu.Lock()
 	if d.orgs == nil {
 		d.orgs = map[int]*orgTags{}
@@ -120,6 +144,10 @@ func (d *Directory) lookupWith(org int, find func(*orgTags) *Tag, good func(*Tag
 	}
 	t := find(o)
 	if (t == nil || !good(t)) && now.Sub(o.loaded) > d.MissRetry && !o.refreshing {
+		d.loadLocked(o, org)
+		t = find(o)
+	}
+	if t == nil && known != nil && known() {
 		d.loadLocked(o, org)
 		t = find(o)
 	}
