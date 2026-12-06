@@ -132,14 +132,16 @@
       "releases": "Versions and updates",
       "users": "People, roles and invitations",
       "setup": "From an empty plant to the first values from a PLC, step by step",
-      "forecasts": "Where tags are going: forecasts and reliability"
+      "forecasts": "Where tags are going: forecasts and reliability",
+      "uns": "The plant as one MQTT tree: machines, measures, live values, topics"
     },
     "mqtt_reconnecting": "Live data connection lost: reconnecting…",
     "setup": "Getting started",
     "all_orgs": "All organizations",
     "select_org": "Select organization",
     "mqtt_failed": "Could not connect to live data: reload the page.",
-    "forecasts": "Forecasts"
+    "forecasts": "Forecasts",
+    "uns": "Unified Namespace"
   },
   "system": {
     "title": "Settings",

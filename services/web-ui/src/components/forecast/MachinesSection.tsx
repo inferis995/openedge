@@ -12,6 +12,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { assetsApi, type Asset, type AssetInput, type ForecastOverviewTag } from '@/api/forecast';
+import { areasApi } from '@/api/areas';
+import { sitesApi } from '@/api/sites';
+import { equipmentApi } from '@/api/equipment';
 import { ForecastRiskList } from '@/components/forecast/ForecastRisks';
 import { FORECAST_STATUS_VARIANT, HEALTH_TONE } from '@/lib/forecastUi';
 import { showApiError } from '@/lib/api-error-handler';
@@ -109,6 +112,7 @@ export function MachinesSection({ tags }: { tags: ForecastOverviewTag[] }) {
                 {editing && (
                     <DialogContent className="max-w-2xl">
                         <MachineForm key={editing === 'new' ? 'new' : editing.id} asset={editing === 'new' ? null : editing} tags={tags}
+                            lines={[...new Set((assets ?? []).map(a => a.line ?? '').filter(Boolean))].sort()}
                             onDone={async () => { setEditing(null); await refresh(); }} />
                     </DialogContent>
                 )}
@@ -215,8 +219,33 @@ function MachineDetail({ asset }: { asset: Asset }) {
     );
 }
 
-function MachineForm({ asset, tags, onDone }: { asset: Asset | null; tags: ForecastOverviewTag[]; onDone: () => Promise<void> }) {
-    const { t } = useTranslation();
+// Equipment types offered when the organization has no equipment templates
+// (the Edifici/BMS pack off): the usual words. Any other can be typed.
+const COMMON_TYPES = ['press', 'robot', 'cnc', 'conveyor', 'pump', 'compressor', 'oven', 'packaging', 'ahu', 'boiler', 'chiller', 'meter'];
+
+function MachineForm({ asset, tags, lines, onDone }: {
+    asset: Asset | null; tags: ForecastOverviewTag[]; lines: string[]; onDone: () => Promise<void>;
+}) {
+    const { t, i18n } = useTranslation();
+    // Where the machine is in the plant: an area of the organization, or
+    // (for a new machine) the area of its first tag, which the namespace
+    // sync pins the first time it sees it.
+    const [areaId, setAreaId] = useState<string>(asset?.area_id ? String(asset.area_id) : NONE);
+    const { data: areas } = useQuery({ queryKey: ['areas', 'all'], queryFn: () => areasApi.getAll() });
+    const { data: sites } = useQuery({ queryKey: ['sites', 'all'], queryFn: () => sitesApi.getAll() });
+    const { data: templates } = useQuery({
+        queryKey: ['equipment-templates'],
+        // Off for an organization without the equipment module (403): the
+        // common words are offered instead.
+        queryFn: () => equipmentApi.templates().catch(() => []),
+        staleTime: 5 * 60_000,
+    });
+    const siteName = (id: number) => sites?.find(s => s.id === id)?.name ?? '';
+    const typeOptions = useMemo(() => {
+        const fromTemplates = (templates ?? []).map(tp => ({ value: tp.id, label: i18n.language.startsWith('it') ? tp.name : tp.name_en }));
+        const seen = new Set(fromTemplates.map(o => o.value));
+        return [...fromTemplates, ...COMMON_TYPES.filter(v => !seen.has(v)).map(v => ({ value: v, label: v }))];
+    }, [templates, i18n.language]);
     const [name, setName] = useState(asset?.name ?? '');
     const [description, setDescription] = useState(asset?.description ?? '');
     const [line, setLine] = useState(asset?.line ?? '');
@@ -239,6 +268,7 @@ function MachineForm({ asset, tags, onDone }: { asset: Asset | null; tags: Forec
             name: name.trim(), description: description.trim(),
             state_tag_id: stateTag === NONE ? null : Number(stateTag), tag_ids: [...members],
             line: line.trim(), equipment_type: equipmentType.trim(),
+            ...(areaId !== NONE ? { area_id: Number(areaId) } : {}),
         };
         setBusy(true);
         try {
@@ -275,16 +305,37 @@ function MachineForm({ asset, tags, onDone }: { asset: Asset | null; tags: Forec
                     <Label htmlFor="m-desc">{t('forecast.machine_description')}</Label>
                     <Input id="m-desc" value={description} onChange={e => setDescription(e.target.value)} />
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-4 sm:grid-cols-3">
+                    <div className="grid gap-1.5">
+                        <Label htmlFor="m-area">{t('forecast.machine_area')}</Label>
+                        <Select value={areaId} onValueChange={setAreaId}>
+                            <SelectTrigger id="m-area"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                                {!asset?.area_id && <SelectItem value={NONE}>{t('forecast.machine_area_auto')}</SelectItem>}
+                                {(areas ?? []).map(a => (
+                                    <SelectItem key={a.id} value={String(a.id)}>
+                                        {siteName(a.site_id) ? `${siteName(a.site_id)} / ${a.name}` : a.name}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
                     <div className="grid gap-1.5">
                         <Label htmlFor="m-line">{t('forecast.machine_line')}</Label>
-                        <Input id="m-line" value={line} onChange={e => setLine(e.target.value)} maxLength={120} placeholder={t('forecast.machine_line_hint')} />
+                        <Input id="m-line" list="m-line-options" value={line} onChange={e => setLine(e.target.value)} maxLength={120} placeholder={t('forecast.machine_line_hint')} />
+                        <datalist id="m-line-options">
+                            {lines.map(l => <option key={l} value={l} />)}
+                        </datalist>
                     </div>
                     <div className="grid gap-1.5">
                         <Label htmlFor="m-type">{t('forecast.machine_type')}</Label>
-                        <Input id="m-type" value={equipmentType} onChange={e => setEquipmentType(e.target.value)} maxLength={120} placeholder={t('forecast.machine_type_hint')} />
+                        <Input id="m-type" list="m-type-options" value={equipmentType} onChange={e => setEquipmentType(e.target.value)} maxLength={120} placeholder={t('forecast.machine_type_hint')} />
+                        <datalist id="m-type-options">
+                            {typeOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                        </datalist>
                     </div>
                 </div>
+                <p className="text-xs text-muted-foreground">{t('forecast.machine_place_hint')}</p>
                 <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
                         <Label>{t('forecast.machine_tags', { count: members.size })}</Label>
