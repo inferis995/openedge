@@ -108,13 +108,27 @@ type TagData struct {
 
 // Metric represents a single Sparkplug B metric
 type Metric struct {
-	Name         string         `json:"name"`
+	Name string `json:"name"`
+	// Alias is the metric's number (OpenEdge: the tag id), declared with the
+	// name in a birth and used alone in the data messages after it. 0: none.
+	Alias        uint64         `json:"alias,omitempty"`
 	DataType     MetricDataType `json:"data_type"`
 	Timestamp    int64          `json:"timestamp"`
 	Quality      int32          `json:"quality"`
 	Value        interface{}    `json:"value"`
 	IsHistorical bool           `json:"is_historical"`
 	IsNull       bool           `json:"is_null"`
+	// Properties follow the quality in the metric's PropertySet (engUnit,
+	// engLow, engHigh, …).
+	Properties []Property `json:"properties,omitempty"`
+}
+
+// Property is one entry of a metric's PropertySet. Value is a string, a
+// bool, an int64 or a float32/float64, as Type says.
+type Property struct {
+	Key   string         `json:"key"`
+	Type  MetricDataType `json:"type"`
+	Value interface{}    `json:"value"`
 }
 
 // Payload represents a complete Sparkplug B payload
@@ -123,6 +137,8 @@ type Payload struct {
 	Seq       uint64   `json:"seq"`
 	UUID      string   `json:"uuid"`
 	Metrics   []Metric `json:"metrics"`
+	// NoSeq leaves the sequence number out: an NDEATH has none.
+	NoSeq bool `json:"-"`
 }
 
 // TopicInfo contains parsed Sparkplug B topic information

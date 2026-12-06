@@ -23,7 +23,6 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/settings"
 	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
-	"github.com/ralph/industrial-edge-middleware/internal/uns"
 
 	"github.com/ralph/industrial-edge-middleware/internal/naming"
 
@@ -110,10 +109,9 @@ type Driver struct {
 	wasConnected bool
 	connectionMu sync.RWMutex
 
-	// Sparkplug B support
-	sparkplugClient *sparkplug.SparkplugClient
-	dualPublisher   *sparkplug.DualPublisher
-	sparkplugMu     sync.RWMutex
+	// pub publishes every value: its namespace topic and, with Sparkplug B
+	// on (the default), this gateway's edge node.
+	pub *sparkplug.Publisher
 
 	// Settings manager for publish mode and RBE
 	settingsManager *settings.Manager
@@ -225,10 +223,7 @@ func main() {
 		wasConnected:      false,
 	}
 
-	// Initialize Sparkplug B client (optional - for dual publishing)
-	if getEnv("SPARKPLUG_ENABLED", "false") == "true" {
-		log.Println("[OPC-UA Driver] Sparkplug B dual publishing enabled")
-	}
+	driver.pub = sparkplug.NewPublisher(mqttClient, sparkplug.Setup{MQTT: mqttCfg, Mode: driver.getPublishMode})
 
 	// Initialize settings manager
 	if err := driver.settingsManager.Load(); err != nil {
@@ -308,10 +303,8 @@ func main() {
 
 	log.Println("[OPC-UA Driver] Shutting down...")
 
-	// Publish DDEATH before shutting down, then NDEATH for the node itself
-	// (the device dies first, then the node that hosted it).
-	driver.publishDDEATH()
-	driver.publishSparkplugNodeDeath()
+	// Announce the edge node's death to Sparkplug hosts before we go.
+	driver.pub.Close()
 
 	close(driver.stopChan)
 	driver.wg.Wait()
@@ -594,7 +587,7 @@ func (d *Driver) loadConfig() error {
 		d.isConnected = false
 	}
 
-	unsTopics, unsErr := uns.GatewayTopics(context.Background(), d.database, d.gatewayID)
+	unsTopics, unsErr := d.pub.Load(context.Background(), d.database, d.gatewayID)
 	if unsErr != nil {
 		// Keep the previous configuration rather than publish nowhere.
 		return fmt.Errorf("placing the tags in the namespace: %w", unsErr)
@@ -615,25 +608,11 @@ func (d *Driver) loadConfig() error {
 		KeyFile:  keyFile,
 	}
 
-	// Initialize or update Sparkplug B client
-	if getEnv("SPARKPLUG_ENABLED", "false") == "true" {
-		d.initSparkplugClientLocked(slugify(orgName), slugify(siteName), slugify(areaName), slugify(gateway.Name), orgID)
-	}
-
 	// Subscribe to legacy format write commands: cmd/{org}/{site}/{area}/{gateway}/+
 	legacyWriteTopic := fmt.Sprintf("cmd/%s/%s/%s/%s/+",
 		slugify(orgName), slugify(siteName), slugify(areaName), slugify(gateway.Name))
 	d.mqttClient.Subscribe(legacyWriteTopic, d.handleLegacyWriteCommand)
 	log.Printf("[OPC-UA Driver] Subscribed to legacy write topic: %s", legacyWriteTopic)
-
-	// Subscribe to Sparkplug B DCMD (Device Command) if enabled
-	if getEnv("SPARKPLUG_ENABLED", "false") == "true" {
-		groupID := sparkplug.BuildGroupID(slugify(orgName), slugify(siteName))
-		edgeNodeID := sparkplug.BuildEdgeNodeID(slugify(areaName), slugify(gateway.Name))
-		dcmdTopic := fmt.Sprintf("spBv1.0/%s/DCMD/%s/+", groupID, edgeNodeID)
-		d.mqttClient.Subscribe(dcmdTopic, d.handleSparkplugDCMD)
-		log.Printf("[OPC-UA Driver] Subscribed to Sparkplug B DCMD topic: %s", dcmdTopic)
-	}
 
 	log.Printf("[OPC-UA Driver] Config loaded: gateway=%s, endpoint=%s, auth=%s, tags=%d",
 		gateway.Name, endpoint, authMode, len(tags))
@@ -664,43 +643,6 @@ func connectionConfigChanged(old *GatewayConfig, endpoint, authMode, username, p
 		old.Password != password ||
 		old.CertFile != certFile ||
 		old.KeyFile != keyFile
-}
-
-// initSparkplugClientLocked initializes Sparkplug client while holding configMu lock
-func (d *Driver) initSparkplugClientLocked(orgName, siteName, areaName, gatewayName string, orgID int) {
-	d.sparkplugMu.Lock()
-	defer d.sparkplugMu.Unlock()
-
-	// Build Sparkplug B identifiers
-	groupID := sparkplug.BuildGroupID(orgName, siteName)
-	edgeNodeID := sparkplug.BuildEdgeNodeID(areaName, gatewayName)
-
-	config := sparkplug.Config{
-		MQTTHost:     getEnv("MQTT_HOST", "mosquitto"),
-		MQTTPort:     getEnvInt("MQTT_PORT", 1883),
-		MQTTClientID: fmt.Sprintf("sparkplug-opcua-%d", d.gatewayID),
-		GroupID:      groupID,
-		EdgeNodeID:   edgeNodeID,
-		EnableLegacy: true,
-	}
-
-	// Create sparkplug client with the internal mqtt wrapper.
-	// SetConnected(true) publishes the NBIRTH announcing this edge node.
-	// It must happen before any DBIRTH/DDATA, or a Sparkplug host discards
-	// everything this gateway sends and loops asking for a rebirth.
-	d.sparkplugClient = sparkplug.NewClient(config, d.mqttClient)
-	d.sparkplugClient.SetConnected(true)
-
-	d.dualPublisher = sparkplug.NewDualPublisher(
-		d.sparkplugClient,
-		orgName,
-		siteName,
-		areaName,
-		gatewayName,
-		orgID,
-	)
-
-	log.Printf("[OPC-UA Driver] Sparkplug B client initialized: group=%s, node=%s", groupID, edgeNodeID)
 }
 
 func (d *Driver) publishWriteResult(tagID int, success bool, message string, readBack interface{}) {
@@ -752,73 +694,7 @@ func (d *Driver) publishTagValue(tag models.Tag, value interface{}, quality int)
 	sc := scaling.FromTag(&tag)
 	value = scaling.Apply(value, sc)
 
-	publishMode := d.getPublishMode()
-
-	d.sparkplugMu.RLock()
-	sparkplugClient := d.sparkplugClient
-	d.sparkplugMu.RUnlock()
-
-	switch publishMode {
-	case models.PublishModeLegacyOnly:
-		// Only legacy format
-		d.publishLegacy(tag.ID, cfg.OrgID, alias, value, timestamp, quality, sc.Enabled, cfg)
-
-	case models.PublishModeSparkplugOnly:
-		// Only Sparkplug B format (Protobuf)
-		if sparkplugClient != nil && sparkplugClient.IsConnected() {
-			tagData := sparkplug.TagData{
-				TagID:     tag.ID,
-				DeviceID:  alias,
-				Value:     value,
-				DataType:  tag.DataType,
-				Timestamp: timestamp,
-				Quality:   quality,
-				OrgID:     cfg.OrgID,
-				EUScaled:  sc.Enabled,
-			}
-			// DDATA goes to the GATEWAY device — the same device announced by
-			// PublishDBIRTH(slugify(cfg.Gateway.Name), …) in
-			// handleConnectionStateChange. The alias is the metric name.
-			if err := sparkplugClient.PublishSingleTag(slugify(cfg.Gateway.Name), tagData); err != nil {
-				log.Printf("[OPC-UA Driver] Sparkplug publish error for %s: %v", alias, err)
-			}
-		} else {
-			log.Printf("[OPC-UA Driver] Sparkplug client not available, skipping publish for %s", alias)
-		}
-
-	default: // PublishModeDual
-		// Both formats - publish legacy first, then Sparkplug B
-		d.publishLegacy(tag.ID, cfg.OrgID, alias, value, timestamp, quality, sc.Enabled, cfg)
-
-		// Publish Sparkplug B format (addressed to the gateway device — see above)
-		if sparkplugClient != nil && sparkplugClient.IsConnected() {
-			tagData := sparkplug.TagData{
-				TagID:     tag.ID,
-				DeviceID:  alias,
-				Value:     value,
-				DataType:  tag.DataType,
-				Timestamp: timestamp,
-				Quality:   quality,
-				OrgID:     cfg.OrgID,
-				EUScaled:  sc.Enabled,
-			}
-			if err := sparkplugClient.PublishSingleTag(slugify(cfg.Gateway.Name), tagData); err != nil {
-				log.Printf("[OPC-UA Driver] Sparkplug publish error for %s: %v", alias, err)
-			}
-		}
-	}
-}
-
-// publishLegacy publishes a tag value on its Unified Namespace topic only.
-func (d *Driver) publishLegacy(tagID int, orgID int, alias string, value interface{}, timestamp int64, quality int, euScaled bool, cfg *GatewayConfig) {
-	if err := uns.PublishValue(d.mqttClient, cfg.Topics[tagID], models.TagPayload{
-		TagID:     tagID,
-		OrgID:     orgID,
-		Value:     value,
-		Timestamp: timestamp,
-		Quality:   quality,
-		EUScaled:  euScaled,
-	}); err != nil {
+	if err := d.pub.Publish(tag.ID, value, quality, timestamp, sc.Enabled); err != nil {
 		log.Printf("[OPC-UA Driver] Publish error for %s: %v", alias, err)
 	}
 }
@@ -898,94 +774,12 @@ func (d *Driver) setConnectionState(connected bool) {
 	d.handleConnectionStateChange(connected, wasConnected)
 }
 
-// handleConnectionStateChange sends DBIRTH/DDEATH based on connection state changes
+// handleConnectionStateChange: the edge node's devices die (DDEATH) and are
+// born again (DBIRTH) with the link to the server.
 func (d *Driver) handleConnectionStateChange(connected, wasConnected bool) {
-	publishMode := d.getPublishMode()
-
-	// Only send death/birth if using Sparkplug (sparkplug_only or dual)
-	if publishMode == models.PublishModeLegacyOnly {
-		return
+	if connected != wasConnected {
+		d.pub.SetOnline(connected)
 	}
-
-	d.sparkplugMu.RLock()
-	spClient := d.sparkplugClient
-	cfg := d.config
-	d.sparkplugMu.RUnlock()
-
-	if spClient == nil || !spClient.IsConnected() || cfg == nil {
-		return
-	}
-
-	if connected && !wasConnected {
-		// Coming online - send DBIRTH with all current tag values
-		log.Printf("[OPC-UA Driver] Sending DBIRTH (device coming online)")
-		var tagsData []sparkplug.TagData
-		for _, t := range cfg.Tags {
-			d.previousMu.RLock()
-			val := d.previousValues[t.ID]
-			d.previousMu.RUnlock()
-			tagsData = append(tagsData, sparkplug.TagData{
-				TagID:     t.ID,
-				DeviceID:  t.Alias,
-				Value:     val,
-				DataType:  t.DataType,
-				Timestamp: time.Now().UnixMilli(),
-				Quality:   192, // GOOD
-				OrgID:     cfg.OrgID,
-			})
-		}
-		if err := spClient.PublishDBIRTH(slugify(cfg.Gateway.Name), tagsData); err != nil {
-			log.Printf("[OPC-UA Driver] Failed to publish DBIRTH: %v", err)
-		}
-	} else if !connected && wasConnected {
-		// Going offline - send DDEATH
-		log.Printf("[OPC-UA Driver] Sending DDEATH (device going offline)")
-		if err := spClient.PublishDDEATH(slugify(cfg.Gateway.Name)); err != nil {
-			log.Printf("[OPC-UA Driver] Failed to publish DDEATH: %v", err)
-		}
-	}
-}
-
-// publishDDEATH sends DDEATH on shutdown
-func (d *Driver) publishDDEATH() {
-	publishMode := d.getPublishMode()
-
-	// Only send death if using Sparkplug
-	if publishMode == models.PublishModeLegacyOnly {
-		return
-	}
-
-	d.sparkplugMu.RLock()
-	spClient := d.sparkplugClient
-	cfg := d.config
-	d.sparkplugMu.RUnlock()
-
-	if spClient == nil || !spClient.IsConnected() || cfg == nil {
-		return
-	}
-
-	log.Printf("[OPC-UA Driver] Sending DDEATH (shutdown)")
-	if err := spClient.PublishDDEATH(slugify(cfg.Gateway.Name)); err != nil {
-		log.Printf("[OPC-UA Driver] Failed to publish DDEATH: %v", err)
-	}
-}
-
-// publishSparkplugNodeDeath publishes NDEATH on a graceful shutdown.
-//
-// It cannot ride on the MQTT Last Will: MQTT allows exactly one Will per
-// connection and this driver's single mqtt.Client already wills
-// sys/health/{gateway_id}="offline", which core-api and the OpenEdge UI depend
-// on for gateway status. So the death is announced explicitly here; without it
-// a host keeps this node's metrics marked live forever after a clean stop.
-func (d *Driver) publishSparkplugNodeDeath() {
-	d.sparkplugMu.RLock()
-	spClient := d.sparkplugClient
-	d.sparkplugMu.RUnlock()
-
-	if spClient == nil {
-		return
-	}
-	spClient.Disconnect() // sends NDEATH
 }
 
 // pollLoop reads OPC UA node values at the configured scan rate
@@ -1204,139 +998,6 @@ func (d *Driver) handleLegacyWriteCommand(topic string, payload []byte) {
 	// Marshal and process through existing handler
 	cmdBytes, _ := json.Marshal(writeCmd)
 	d.handleWriteCommand("", cmdBytes)
-}
-
-// handleSparkplugDCMD handles Sparkplug B Device Commands
-// Topic format: spBv1.0/{group}/DCMD/{node}/{device}
-// Payload: Sparkplug B payload with metrics
-func (d *Driver) handleSparkplugDCMD(topic string, payload []byte) {
-	log.Printf("[OPC-UA Driver] Received Sparkplug B DCMD: %s", topic)
-
-	// Parse Sparkplug B topic
-	_, err := sparkplug.ParseTopic(topic)
-	if err != nil {
-		log.Printf("[OPC-UA Driver] Invalid Sparkplug DCMD topic: %v", err)
-		return
-	}
-
-	// Try Protobuf first, then JSON
-	var metrics []struct {
-		Name      string
-		Value     interface{}
-		DataType  int
-		Timestamp int64
-	}
-
-	var payloadTS int64 // the payload's own timestamp, for metrics without one
-
-	// Check if Protobuf or JSON
-	if len(payload) > 0 && payload[0] != 0x7B && payload[0] != 0x5B {
-		// Protobuf - try to decode
-		spPayload, err := sparkplug.DecodePayloadProtobuf(payload)
-		if err != nil {
-			log.Printf("[OPC-UA Driver] Failed to decode Sparkplug DCMD protobuf: %v", err)
-			return
-		}
-		payloadTS = int64(spPayload.Timestamp)
-		for _, m := range spPayload.Metrics {
-			metrics = append(metrics, struct {
-				Name      string
-				Value     interface{}
-				DataType  int
-				Timestamp int64
-			}{
-				Name:      m.Name,
-				Value:     m.Value,
-				DataType:  int(m.DataType),
-				Timestamp: m.Timestamp,
-			})
-		}
-	} else {
-		// JSON format
-		var spPayload struct {
-			Timestamp int64 `json:"timestamp"`
-			Seq       int   `json:"seq"`
-			Metrics   []struct {
-				Name      string      `json:"name"`
-				DataType  int         `json:"dataType"`
-				Value     interface{} `json:"value"`
-				Timestamp int64       `json:"timestamp"`
-			} `json:"metrics"`
-		}
-
-		if err := json.Unmarshal(payload, &spPayload); err != nil {
-			log.Printf("[OPC-UA Driver] Failed to parse Sparkplug DCMD payload: %v", err)
-			return
-		}
-		payloadTS = spPayload.Timestamp
-		for _, m := range spPayload.Metrics {
-			metrics = append(metrics, struct {
-				Name      string
-				Value     interface{}
-				DataType  int
-				Timestamp int64
-			}{
-				Name:      m.Name,
-				Value:     m.Value,
-				DataType:  m.DataType,
-				Timestamp: m.Timestamp,
-			})
-		}
-	}
-
-	// Find config
-	d.configMu.RLock()
-	cfg := d.config
-	d.configMu.RUnlock()
-
-	if cfg == nil {
-		log.Printf("[OPC-UA Driver] No config loaded, cannot process DCMD")
-		return
-	}
-
-	// Process each metric
-	for _, metric := range metrics {
-		// Find tag by alias (metric name)
-		var targetTag *models.Tag
-		for i := range cfg.Tags {
-			alias := cfg.Tags[i].Alias
-			// Match with underscores (Sparkplug format) or original alias
-			if strings.EqualFold(alias, metric.Name) ||
-				strings.EqualFold(strings.ReplaceAll(alias, "-", "_"), metric.Name) {
-				targetTag = &cfg.Tags[i]
-				break
-			}
-		}
-
-		if targetTag == nil {
-			log.Printf("[OPC-UA Driver] DCMD: Tag '%s' not found", metric.Name)
-			continue
-		}
-
-		// Create WriteCommand and process
-		writeCmd := WriteCommand{
-			TagID:    targetTag.ID,
-			Code:     targetTag.Code,
-			Value:    metric.Value,
-			DataType: targetTag.DataType,
-		}
-		// Sparkplug stamps every metric and payload: the command's time.
-		ts := metric.Timestamp
-		if ts == 0 {
-			ts = payloadTS
-		}
-		writeCmd.IssuedAt = commands.Millis(ts)
-		if writeCmd.IssuedAt == 0 {
-			log.Printf("REFUSED DCMD write for tag %d (%s): no timestamp", targetTag.ID, targetTag.Alias)
-			d.publishWriteResult(targetTag.ID, false, commands.MissingTimestamp, nil)
-			continue
-		}
-
-		log.Printf("[OPC-UA Driver] DCMD: Writing to tag %d (%s) = %v", targetTag.ID, targetTag.Alias, metric.Value)
-
-		cmdBytes, _ := json.Marshal(writeCmd)
-		d.handleWriteCommand("", cmdBytes)
-	}
 }
 
 // healthLoop publishes health status periodically

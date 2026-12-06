@@ -30,15 +30,15 @@ const (
 // Metric Field Numbers (from official sparkplug_b.proto)
 // ============================================================================
 const (
-	metricNameField         protowire.Number = 1  // string - Metric name
-	metricAliasField        protowire.Number = 2  // uint64 - Metric alias
-	metricTimestampField    protowire.Number = 3  // uint64 - Timestamp
-	metricDataTypeField     protowire.Number = 4  // uint32 - DataType enum
-	metricIsHistoricalField protowire.Number = 5  // bool - Is historical data
-	metricIsTransientField  protowire.Number = 6  // bool - Is transient (don't store)
-	metricIsNullField       protowire.Number = 7  // bool - Is null value
-	metricMetaDataField     protowire.Number = 8  // MetaData message
-	metricPropertiesField   protowire.Number = 9  // PropertySet message
+	metricNameField         protowire.Number = 1 // string - Metric name
+	metricAliasField        protowire.Number = 2 // uint64 - Metric alias
+	metricTimestampField    protowire.Number = 3 // uint64 - Timestamp
+	metricDataTypeField     protowire.Number = 4 // uint32 - DataType enum
+	metricIsHistoricalField protowire.Number = 5 // bool - Is historical data
+	metricIsTransientField  protowire.Number = 6 // bool - Is transient (don't store)
+	metricIsNullField       protowire.Number = 7 // bool - Is null value
+	metricMetaDataField     protowire.Number = 8 // MetaData message
+	metricPropertiesField   protowire.Number = 9 // PropertySet message
 
 	// Value fields (oneof)
 	metricIntValueField     protowire.Number = 10 // int32
@@ -62,14 +62,14 @@ const (
 
 // PropertyValue fields
 const (
-	propertyValueTypeField     protowire.Number = 1 // uint32
-	propertyValueIsNullField   protowire.Number = 2 // bool
-	propertyValueIntField      protowire.Number = 3 // uint32
-	propertyValueLongField     protowire.Number = 4 // uint64
-	propertyValueFloatField    protowire.Number = 5 // float32
-	propertyValueDoubleField   protowire.Number = 6 // float64
-	propertyValueBooleanField  protowire.Number = 7 // bool
-	propertyValueStringField   protowire.Number = 8 // string
+	propertyValueTypeField    protowire.Number = 1 // uint32
+	propertyValueIsNullField  protowire.Number = 2 // bool
+	propertyValueIntField     protowire.Number = 3 // uint32
+	propertyValueLongField    protowire.Number = 4 // uint64
+	propertyValueFloatField   protowire.Number = 5 // float32
+	propertyValueDoubleField  protowire.Number = 6 // float64
+	propertyValueBooleanField protowire.Number = 7 // bool
+	propertyValueStringField  protowire.Number = 8 // string
 )
 
 // EncodePayload encodes a Sparkplug B payload to Protobuf binary format
@@ -98,8 +98,10 @@ func EncodePayload(payload *Payload) ([]byte, error) {
 	}
 
 	// Encode sequence number (field 3, varint)
-	data = protowire.AppendTag(data, payloadSeqField, protowire.VarintType)
-	data = protowire.AppendVarint(data, uint64(payload.Seq))
+	if !payload.NoSeq {
+		data = protowire.AppendTag(data, payloadSeqField, protowire.VarintType)
+		data = protowire.AppendVarint(data, uint64(payload.Seq))
+	}
 
 	// Encode UUID if present (field 4, string)
 	if payload.UUID != "" {
@@ -126,8 +128,13 @@ func encodeMetric(metric *Metric) ([]byte, error) {
 		data = protowire.AppendString(data, metric.Name)
 	}
 
-	// Encode alias (field 2, uint64) - optional, skip if 0
-	// Note: alias is used for bandwidth optimization after DBIRTH
+	// Alias (field 2): declared beside the name in the births, alone in the
+	// data messages that follow. 0 means none: OpenEdge's aliases are tag
+	// ids, never 0.
+	if metric.Alias > 0 {
+		data = protowire.AppendTag(data, metricAliasField, protowire.VarintType)
+		data = protowire.AppendVarint(data, metric.Alias)
+	}
 
 	// Encode timestamp (field 3, uint64)
 	if metric.Timestamp > 0 {
@@ -156,7 +163,7 @@ func encodeMetric(metric *Metric) ([]byte, error) {
 	// Always emitted, including for quality 0 (BAD): skipping it made an
 	// explicit BAD indistinguishable from "no quality stated", which the
 	// decoder must read as GOOD per the spec.
-	propertiesData := encodeQualityProperty(metric.Quality)
+	propertiesData := encodeProperties(metric.Quality, metric.Properties)
 	data = protowire.AppendTag(data, metricPropertiesField, protowire.BytesType)
 	data = protowire.AppendBytes(data, propertiesData)
 
@@ -168,20 +175,23 @@ func encodeMetric(metric *Metric) ([]byte, error) {
 	return data, nil
 }
 
-// encodeQualityProperty creates a PropertySet with the quality value
-// In Sparkplug B, quality is stored as a property with key "quality"
-func encodeQualityProperty(quality int32) []byte {
+// encodeProperties is a metric's PropertySet: the quality first, then the
+// others (engineering unit, range, …). The keys are all written before the
+// values: the schema's two repeated fields are read as pairs, by position.
+func encodeProperties(quality int32, extra []Property) []byte {
 	var data []byte
-
-	// Keys (field 1)
 	data = protowire.AppendTag(data, propertySetKeysField, protowire.BytesType)
 	data = protowire.AppendString(data, "quality")
-
-	// PropertyValue for quality (field 2)
-	propValue := encodePropertyValue(uint32(DataTypeInt32), int32(quality))
+	for _, p := range extra {
+		data = protowire.AppendTag(data, propertySetKeysField, protowire.BytesType)
+		data = protowire.AppendString(data, p.Key)
+	}
 	data = protowire.AppendTag(data, propertySetValuesField, protowire.BytesType)
-	data = protowire.AppendBytes(data, propValue)
-
+	data = protowire.AppendBytes(data, encodePropertyValue(uint32(DataTypeInt32), quality))
+	for _, p := range extra {
+		data = protowire.AppendTag(data, propertySetValuesField, protowire.BytesType)
+		data = protowire.AppendBytes(data, encodePropertyValue(uint32(p.Type), p.Value))
+	}
 	return data
 }
 
@@ -435,12 +445,12 @@ func decodeMetric(data []byte) (*Metric, error) {
 			metric.Name = v
 
 		case metricAliasField:
-			_, n := protowire.ConsumeVarint(data[offset:])
+			v, n := protowire.ConsumeVarint(data[offset:])
 			if n < 0 {
 				return nil, fmt.Errorf("failed to read alias")
 			}
 			offset += n
-			// alias stored but not used in our Metric struct
+			metric.Alias = v
 
 		case metricTimestampField:
 			v, n := protowire.ConsumeVarint(data[offset:])
@@ -502,6 +512,7 @@ func decodeMetric(data []byte) (*Metric, error) {
 			if quality, found := decodeQualityFromProperties(propsData); found {
 				metric.Quality = quality
 			}
+			metric.Properties = decodeProperties(propsData)
 
 		case metricIntValueField:
 			v, n := protowire.ConsumeVarint(data[offset:])
@@ -685,7 +696,7 @@ func decodePropertyValue(data []byte) int32 {
 }
 
 // CreateProtoPayload creates a Protobuf-encoded Sparkplug B payload from tag data.
-// seq comes from the publishing edge node's own counter (SparkplugClient).
+// seq comes from the publishing edge node's own counter (EdgeNode).
 func CreateProtoPayload(tags []TagData, seq uint64) ([]byte, error) {
 	payload := CreatePayload(tags, seq)
 	return EncodePayload(payload)
@@ -965,4 +976,111 @@ func toBytesValue(v interface{}) ([]byte, bool) {
 	default:
 		return nil, false
 	}
+}
+
+// decodeProperties reads a PropertySet's keys and values, the quality
+// excluded (it has its own field). A value is a string, an int64, a float32
+// or float64 or a bool, by its wire field.
+func decodeProperties(data []byte) []Property {
+	var keys []string
+	var vals []Property
+	for off := 0; off < len(data); {
+		tag, n := protowire.ConsumeVarint(data[off:])
+		if n < 0 {
+			return nil
+		}
+		off += n
+		num, typ := protowire.DecodeTag(tag)
+		switch {
+		case num == propertySetKeysField && typ == protowire.BytesType:
+			v, n := protowire.ConsumeString(data[off:])
+			if n < 0 {
+				return nil
+			}
+			off += n
+			keys = append(keys, v)
+		case num == propertySetValuesField && typ == protowire.BytesType:
+			v, n := protowire.ConsumeBytes(data[off:])
+			if n < 0 {
+				return nil
+			}
+			off += n
+			vals = append(vals, decodeProperty(v))
+		default:
+			n := protowire.ConsumeFieldValue(num, typ, data[off:])
+			if n < 0 {
+				return nil
+			}
+			off += n
+		}
+	}
+	var out []Property
+	for i, k := range keys {
+		if i >= len(vals) || k == "quality" {
+			continue
+		}
+		p := vals[i]
+		p.Key = k
+		out = append(out, p)
+	}
+	return out
+}
+
+func decodeProperty(data []byte) Property {
+	var p Property
+	for off := 0; off < len(data); {
+		tag, n := protowire.ConsumeVarint(data[off:])
+		if n < 0 {
+			return p
+		}
+		off += n
+		num, typ := protowire.DecodeTag(tag)
+		switch {
+		case typ == protowire.VarintType && (num == propertyValueTypeField || num == propertyValueIntField ||
+			num == propertyValueLongField || num == propertyValueBooleanField):
+			v, n := protowire.ConsumeVarint(data[off:])
+			if n < 0 {
+				return p
+			}
+			off += n
+			switch num {
+			case propertyValueTypeField:
+				p.Type = MetricDataType(v)
+			case propertyValueIntField:
+				p.Value = int64(int32(v))
+			case propertyValueLongField:
+				p.Value = int64(v)
+			default:
+				p.Value = v != 0
+			}
+		case num == propertyValueFloatField && typ == protowire.Fixed32Type:
+			v, n := protowire.ConsumeFixed32(data[off:])
+			if n < 0 {
+				return p
+			}
+			off += n
+			p.Value = math.Float32frombits(v)
+		case num == propertyValueDoubleField && typ == protowire.Fixed64Type:
+			v, n := protowire.ConsumeFixed64(data[off:])
+			if n < 0 {
+				return p
+			}
+			off += n
+			p.Value = math.Float64frombits(v)
+		case num == propertyValueStringField && typ == protowire.BytesType:
+			v, n := protowire.ConsumeString(data[off:])
+			if n < 0 {
+				return p
+			}
+			off += n
+			p.Value = v
+		default:
+			n := protowire.ConsumeFieldValue(num, typ, data[off:])
+			if n < 0 {
+				return p
+			}
+			off += n
+		}
+	}
+	return p
 }

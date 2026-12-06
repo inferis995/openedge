@@ -31,7 +31,6 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/settings"
 	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
-	"github.com/ralph/industrial-edge-middleware/internal/uns"
 )
 
 const logPrefix = "[DRIVER-MBUS]"
@@ -91,9 +90,9 @@ type Driver struct {
 	connMu    sync.Mutex
 	connected bool
 
-	sparkplugMu     sync.RWMutex
-	sparkplugClient *sparkplug.SparkplugClient
-	dualPublisher   *sparkplug.DualPublisher
+	// pub publishes every value: its namespace topic and, with Sparkplug B
+	// on (the default), this gateway's edge node.
+	pub *sparkplug.Publisher
 
 	settingsManager *settings.Manager
 	alarmManager    *alarms.Manager
@@ -137,7 +136,7 @@ func run() error {
 	}
 	defer func() { _ = database.Close() }()
 
-	mqttClient := mqtt.NewClient(mqtt.Config{
+	mqttCfg := mqtt.Config{
 		Host:          getEnv("MQTT_HOST", "localhost"),
 		Port:          getEnvInt("MQTT_PORT", 1883),
 		ClientID:      fmt.Sprintf("driver-mbus-%d", gatewayID),
@@ -151,7 +150,8 @@ func run() error {
 		LWTRetained:   true,
 		SpoolPath:     fmt.Sprintf("%s/driver-mbus-%d.jsonl", getEnv("SPOOL_DIR", "/var/lib/openedge/spool"), gatewayID),
 		SpoolMaxBytes: int64(getEnvInt("SPOOL_MAX_BYTES", 64<<20)),
-	})
+	}
+	mqttClient := mqtt.NewClient(mqttCfg)
 	if err = mqttClient.Connect(); err != nil {
 		return fmt.Errorf("MQTT: %w", err)
 	}
@@ -168,14 +168,12 @@ func run() error {
 		previous:        map[int]sample{},
 		settingsManager: settings.NewManager(database),
 	}
+	d.pub = sparkplug.NewPublisher(mqttClient, sparkplug.Setup{MQTT: mqttCfg, Mode: d.publishMode})
 	if err = d.settingsManager.Load(); err != nil {
 		log.Printf("%s settings: %v", logPrefix, err)
 	}
 	if err = d.loadConfig(); err != nil {
 		return fmt.Errorf("configuration: %w", err)
-	}
-	if getEnv("SPARKPLUG_ENABLED", "true") == "true" {
-		d.initSparkplug()
 	}
 	if err = mqttClient.Subscribe(fmt.Sprintf("sys/command/reload/%d", gatewayID), d.handleReload); err != nil {
 		return fmt.Errorf("subscribe reload: %w", err)
@@ -192,7 +190,8 @@ func run() error {
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
 	<-sig
 	log.Println(logPrefix, "shutting down")
-	d.publishDDEATH()
+	// Announce the edge node's death to Sparkplug hosts before we go.
+	d.pub.Close()
 	close(d.stopChan)
 	d.busMu.Lock()
 	if d.client != nil {
@@ -246,7 +245,7 @@ func (d *Driver) loadConfig() error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	unsTopics, unsErr := uns.GatewayTopics(context.Background(), d.database, d.gatewayID)
+	unsTopics, unsErr := d.pub.Load(context.Background(), d.database, d.gatewayID)
 	if unsErr != nil {
 		// Keep the previous configuration rather than publish nowhere.
 		return fmt.Errorf("placing the tags in the namespace: %w", unsErr)
@@ -308,9 +307,6 @@ func (d *Driver) loop() {
 			if err := d.loadConfig(); err != nil {
 				log.Printf("%s reload: %v", logPrefix, err)
 				continue
-			}
-			if getEnv("SPARKPLUG_ENABLED", "true") == "true" {
-				d.initSparkplug()
 			}
 			ticker.Reset(scanRate(d.cfg().Gateway.ScanRateMs))
 			d.poll()
@@ -434,59 +430,8 @@ func (d *Driver) setConnected(up bool) {
 		status = "error"
 	}
 	_ = d.mqtt.PublishWithQoS(topics.Health(d.orgID, d.gatewayID), status, 1, true)
-	cfg := d.cfg()
-	d.sparkplugMu.RLock()
-	sp := d.sparkplugClient
-	d.sparkplugMu.RUnlock()
-	if sp == nil || !sp.IsConnected() || cfg == nil {
-		return
-	}
-	if !up {
-		_ = sp.PublishDDEATH(naming.Slug(cfg.Gateway.Name))
-		return
-	}
-	var tags []sparkplug.TagData
-	d.prevMu.Lock()
-	for i := range cfg.Tags {
-		t := &cfg.Tags[i]
-		tags = append(tags, sparkplug.TagData{TagID: t.ID, DeviceID: t.Alias, Value: d.previous[t.ID].value,
-			DataType: t.DataType, Timestamp: time.Now().UnixMilli(), Quality: 192, OrgID: cfg.OrgID})
-	}
-	d.prevMu.Unlock()
-	if err := sp.PublishDBIRTH(naming.Slug(cfg.Gateway.Name), tags); err != nil {
-		log.Printf("%s DBIRTH: %v", logPrefix, err)
-	}
-}
-
-func (d *Driver) initSparkplug() {
-	cfg := d.cfg()
-	if cfg == nil {
-		return
-	}
-	d.sparkplugMu.Lock()
-	defer d.sparkplugMu.Unlock()
-	group := sparkplug.BuildGroupID(cfg.OrgName, cfg.Site)
-	node := sparkplug.BuildEdgeNodeID(cfg.Area, cfg.Gateway.Name)
-	d.sparkplugClient = sparkplug.NewClient(sparkplug.Config{
-		MQTTHost:     getEnv("MQTT_HOST", "localhost"),
-		MQTTPort:     getEnvInt("MQTT_PORT", 1883),
-		MQTTClientID: fmt.Sprintf("sparkplug-mbus-%d", d.gatewayID),
-		GroupID:      group,
-		EdgeNodeID:   node,
-		EnableLegacy: true,
-	}, d.mqtt)
-	d.sparkplugClient.SetConnected(true)
-	d.dualPublisher = sparkplug.NewDualPublisher(d.sparkplugClient, cfg.OrgName, cfg.Site, cfg.Area, cfg.Gateway.Name, cfg.OrgID)
-}
-
-func (d *Driver) publishDDEATH() {
-	cfg := d.cfg()
-	d.sparkplugMu.RLock()
-	sp := d.sparkplugClient
-	d.sparkplugMu.RUnlock()
-	if sp != nil && sp.IsConnected() && cfg != nil {
-		_ = sp.PublishDDEATH(naming.Slug(cfg.Gateway.Name))
-	}
+	// The edge node's devices die (DDEATH) and are born again (DBIRTH).
+	d.pub.SetOnline(up)
 }
 
 // report publishes a tag's value when it changed (or its quality did), and
@@ -522,39 +467,18 @@ func (d *Driver) report(tag *models.Tag, value interface{}, quality int, ts time
 }
 
 func (d *Driver) publish(tag *models.Tag, value interface{}, quality int, ts int64) {
-	cfg := d.cfg()
-	if cfg == nil {
-		return
-	}
 	sc := scaling.FromTag(tag)
-	value = scaling.Apply(value, sc)
-	mode := models.PublishModeDual
-	if d.settingsManager != nil {
-		mode = d.settingsManager.Get().PublishMode
+	if err := d.pub.Publish(tag.ID, scaling.Apply(value, sc), quality, ts, sc.Enabled); err != nil {
+		log.Printf("%s publish %s: %v", logPrefix, tag.Alias, err)
 	}
-	d.sparkplugMu.RLock()
-	dual, sp := d.dualPublisher, d.sparkplugClient
-	d.sparkplugMu.RUnlock()
-	switch {
-	case mode == models.PublishModeSparkplugOnly:
-		if sp != nil && sp.IsConnected() {
-			if err := sp.PublishSingleTag(naming.Slug(cfg.Gateway.Name), sparkplug.TagData{
-				TagID: tag.ID, DeviceID: tag.Alias, Value: value, DataType: tag.DataType,
-				Timestamp: ts, Quality: quality, OrgID: cfg.OrgID, EUScaled: sc.Enabled,
-			}); err != nil {
-				log.Printf("%s Sparkplug %s: %v", logPrefix, tag.Alias, err)
-			}
-		}
-	case mode == models.PublishModeLegacyOnly || dual == nil:
-		if err := uns.PublishValue(d.mqtt, cfg.Topics[tag.ID], models.TagPayload{TagID: tag.ID, OrgID: cfg.OrgID, Value: value,
-			Timestamp: ts, Quality: quality, EUScaled: sc.Enabled}); err != nil {
-			log.Printf("%s publish %s: %v", logPrefix, tag.Alias, err)
-		}
-	default:
-		if err := dual.Publish(tag.ID, tag.Alias, cfg.Topics[tag.ID], value, tag.DataType, quality, ts, sc.Enabled, d.mqtt); err != nil {
-			log.Printf("%s publish %s: %v", logPrefix, tag.Alias, err)
-		}
+}
+
+// publishMode is the platform's publish mode (System → MQTT).
+func (d *Driver) publishMode() models.PublishMode {
+	if d.settingsManager == nil {
+		return models.PublishModeDual
 	}
+	return d.settingsManager.Get().PublishMode
 }
 
 // AlarmEventPayload is the sys/alarms message core-api turns into

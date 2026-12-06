@@ -5,10 +5,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log"
 	"strings"
 	"sync"
 	"time"
-	"log"
 
 	"github.com/ralph/industrial-edge-middleware/internal/logging"
 	"github.com/ralph/industrial-edge-middleware/internal/naming"
@@ -93,29 +93,29 @@ func NewDynsecClient(c *Client) *DynsecClient {
 
 // onResponse delivers a broker control reply to the waiting exchange, if any.
 func (d *DynsecClient) onResponse(_ string, payload []byte) {
-		var resp dynsecResponse
-		if err := json.Unmarshal(payload, &resp); err != nil {
-			logging.Debugf("[MQTT] dynsec reply not decoded (%v): %s", err, string(payload))
+	var resp dynsecResponse
+	if err := json.Unmarshal(payload, &resp); err != nil {
+		logging.Debugf("[MQTT] dynsec reply not decoded (%v): %s", err, string(payload))
+		return
+	}
+	d.mu.Lock()
+	ch, want := d.responseCh, d.correlationID
+	d.mu.Unlock()
+	if ch == nil {
+		return
+	}
+	// Every response in a batch carries the correlationData of the command
+	// it answers. A reply for an exchange that already gave up must be
+	// dropped, not delivered to whoever is waiting now.
+	for _, r := range resp.Responses {
+		if r.CorrelationData != "" && r.CorrelationData != want {
 			return
 		}
-		d.mu.Lock()
-		ch, want := d.responseCh, d.correlationID
-		d.mu.Unlock()
-		if ch == nil {
-			return
-		}
-		// Every response in a batch carries the correlationData of the command
-		// it answers. A reply for an exchange that already gave up must be
-		// dropped, not delivered to whoever is waiting now.
-		for _, r := range resp.Responses {
-			if r.CorrelationData != "" && r.CorrelationData != want {
-				return
-			}
-		}
-		select {
-		case ch <- resp:
-		default:
-		}
+	}
+	select {
+	case ch <- resp:
+	default:
+	}
 }
 
 // ensureSubscribed (re)subscribes the control response topic. The subscription
@@ -802,8 +802,8 @@ func (d *DynsecClient) SetClientEnabled(username string, enabled bool) error {
 // BrokerClient is one identity the broker knows about, for the maintenance
 // panel: what exists, not what we think exists.
 type BrokerClient struct {
-	Username string `json:"username"`
-	Disabled bool   `json:"disabled"`
+	Username string   `json:"username"`
+	Disabled bool     `json:"disabled"`
 	Roles    []string `json:"roles"`
 }
 
