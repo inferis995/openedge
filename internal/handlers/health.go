@@ -13,6 +13,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/edgesync"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	internalredis "github.com/ralph/industrial-edge-middleware/internal/redis"
+	"github.com/ralph/industrial-edge-middleware/internal/version"
 )
 
 var processStart = time.Now()
@@ -105,6 +106,7 @@ func (h *HealthHandler) Detailed(c *gin.Context) {
 		"memory":         memInfo,
 		"goroutines":     runtime.NumGoroutine(),
 		"uptime_seconds": int64(time.Since(processStart).Seconds()),
+		"version":        version.Get(),
 	})
 }
 

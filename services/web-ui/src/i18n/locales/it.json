@@ -145,6 +145,8 @@
     "title": "Impostazioni",
     "subtitle": "Connessioni, avvisi, dati e obiettivi della piattaforma",
     "status_ok": "Sistema operativo",
+    "version_ui": "Interfaccia",
+    "version_server": "Server",
     "tab_mqtt": "MQTT",
     "tab_notifications": "Notifiche",
     "tab_backup": "Backup",

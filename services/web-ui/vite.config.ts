@@ -9,8 +9,18 @@ const VENDOR_CHUNKS: Record<string, string[]> = {
 }
 
 // https://vite.dev/config/
+// The release this bundle belongs to (docs/RELEASES.md). The web-ui
+// Dockerfile sets these from build.yml's build arguments; a local build says
+// "dev". Shown on the Settings page next to the server's version.
+const UI_VERSION = (process.env.OPENEDGE_UI_VERSION || 'dev').replace(/^v/, '')
+const UI_COMMIT = process.env.OPENEDGE_UI_COMMIT || ''
+
 export default defineConfig({
     plugins: [react()],
+    define: {
+        __OPENEDGE_VERSION__: JSON.stringify(UI_VERSION),
+        __OPENEDGE_COMMIT__: JSON.stringify(UI_COMMIT),
+    },
     resolve: {
         alias: {
             "@": path.resolve(__dirname, "./src"),
