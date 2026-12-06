@@ -69,6 +69,25 @@ How this file is kept (docs/RELEASES.md):
 
 ### Added
 
+- **Scheduled reports** (core, `internal/reports`, `docs/REPORTS.md`,
+  Report → Report programmati). Per-organization templates (JSON: tables of
+  tags × aggregates, line/bar charts, KPI tiles, alarm summary, text; header
+  with organization, site and logo) rendered server-side to PDF (pure Go,
+  vector charts) and Excel (real numbers, native charts) over a day, week,
+  month or chosen dates in the organization's or site's time zone, also by
+  time band: configurable calendars of bands and holidays, with the Italian
+  ARERA F1/F2/F3 as a preset. Aggregates include a counter's growth
+  (`delta`, energy meters) and a rate's integral (kW → kWh); they read the
+  historian's hourly aggregates. Cron schedules per report, a job queue in
+  Postgres with retries and backoff that runs each job on one server only
+  (`FOR UPDATE SKIP LOCKED`, standby servers idle), an archive with
+  retention, delivery by email to users and other addresses, with a signed
+  expiring download link instead of attachments above a size threshold.
+  New permission `can_manage_reports` for editing and running; everyone in
+  the organization reads and downloads. CLI `openedge reports …` and eight
+  MCP tools (`list_report_templates`, `save_report_template`,
+  `save_report_schedule`, `run_report`, `list_report_archive`,
+  `get_report_link`, …). Links in emails need `OPENEDGE_PUBLIC_URL`.
 - **Sparkplug B on every driver, on by default** (Modbus, S7, OPC UA, MQTT,
   Redis, BACnet, KNX, M-Bus, LoRaWAN): each gateway is an edge node,
   `spBv1.0/org-{org}/…/{gateway}_{id}/{machine}`, its machines are devices
@@ -432,6 +451,15 @@ How this file is kept (docs/RELEASES.md):
   were stamped with its arrival.
 - Two tags reading different fields of the same JSON message on one MQTT
   topic: only the first was ever updated.
+
+### Dependencies
+
+- Added `github.com/signintech/gopdf` v0.38.7 (MIT, pure Go; with
+  `phpdave11/gofpdi`) for the PDF reports. `golang.org/x/image` (BSD,
+  already indirect through excelize) is now direct — the Go fonts embedded in
+  the PDFs, the WebP decoder for organization logos — and goes from v0.44.0
+  to v0.45.0, which fixes GO-2026-6222 (excessive memory in the VP8L/WebP
+  decoder, which the logo path would otherwise reach).
 
 ## [3.5.0] - 2026-10-06
 

@@ -152,7 +152,7 @@ var Catalog = []Module{
 		APIPrefixes: []string{"/api/synoptics"}},
 	{Key: "reports", Pack: PackCore, Core: true,
 		Name:        Name{It: "Report", En: "Reports"},
-		Description: Name{It: "Esportazioni CSV e report di servizio mensile.", En: "CSV exports and the monthly service report."},
+		Description: Name{It: "Esportazioni CSV, report di servizio mensile, report PDF/Excel programmati e inviati per email.", En: "CSV exports, the monthly service report, scheduled PDF/Excel reports sent by email."},
 		NavPaths:    []string{"/reports"},
 		APIPrefixes: []string{"/api/reports"}},
 	{Key: "mqtt", Pack: PackCore, Core: true,

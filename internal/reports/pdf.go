@@ -1,0 +1,613 @@
+package reports
+
+import (
+	"bytes"
+	"fmt"
+	"math"
+	"strings"
+
+	"github.com/signintech/gopdf"
+	"golang.org/x/image/font/gofont/gobold"
+	"golang.org/x/image/font/gofont/goregular"
+)
+
+// The PDF is drawn with signintech/gopdf (MIT, pure Go, no CGO and no
+// headless browser in the container) using the Go fonts, which ship inside
+// golang.org/x/image under a BSD license and cover every Latin accent. The
+// charts are vector drawings made of lines and rectangles: they scale when
+// printed and add almost nothing to the file.
+
+const (
+	pdfMargin   = 40.0
+	pdfFooter   = 24.0
+	fontRegular = "go"
+	fontBold    = "go-bold"
+)
+
+// Palette for chart series: distinct in hue and in lightness, so a
+// printout in grey still tells them apart.
+var palette = [][3]uint8{
+	{37, 99, 235}, {234, 88, 12}, {22, 163, 74}, {147, 51, 234}, {220, 38, 38},
+	{8, 145, 178}, {202, 138, 4}, {219, 39, 119}, {71, 85, 105}, {101, 163, 13},
+	{124, 58, 237}, {190, 18, 60},
+}
+
+type pdfWriter struct {
+	pdf  *gopdf.GoPdf
+	doc  *Document
+	w, h float64 // page size
+	y    float64
+}
+
+// RenderPDF draws the document as a PDF.
+func RenderPDF(doc *Document) ([]byte, error) {
+	pdf := &gopdf.GoPdf{}
+	size := *gopdf.PageSizeA4
+	if doc.Landscape {
+		size = gopdf.Rect{W: size.H, H: size.W}
+	}
+	pdf.Start(gopdf.Config{PageSize: size})
+	pdf.SetInfo(gopdf.PdfInfo{Title: doc.Title, Author: doc.Organization, Creator: "OpenEdge", Producer: "OpenEdge", CreationDate: doc.GeneratedAt})
+	if err := pdf.AddTTFFontData(fontRegular, goregular.TTF); err != nil {
+		return nil, fmt.Errorf("pdf font: %w", err)
+	}
+	if err := pdf.AddTTFFontData(fontBold, gobold.TTF); err != nil {
+		return nil, fmt.Errorf("pdf font: %w", err)
+	}
+	p := &pdfWriter{pdf: pdf, doc: doc, w: size.W, h: size.H}
+	pdf.AddPage()
+	p.y = pdfMargin
+	if err := p.header(); err != nil {
+		return nil, err
+	}
+	for i := range doc.Blocks {
+		if err := p.block(&doc.Blocks[i]); err != nil {
+			return nil, err
+		}
+	}
+	p.footers()
+	var buf bytes.Buffer
+	if _, err := pdf.WriteTo(&buf); err != nil {
+		return nil, fmt.Errorf("pdf: %w", err)
+	}
+	return buf.Bytes(), nil
+}
+
+func (p *pdfWriter) font(bold bool, size float64) {
+	name := fontRegular
+	if bold {
+		name = fontBold
+	}
+	_ = p.pdf.SetFont(name, "", size)
+}
+
+func (p *pdfWriter) color(c [3]uint8) { p.pdf.SetTextColor(c[0], c[1], c[2]) }
+
+var (
+	ink   = [3]uint8{24, 24, 27}
+	muted = [3]uint8{113, 113, 122}
+	rule  = [3]uint8{228, 228, 231}
+)
+
+func (p *pdfWriter) contentWidth() float64 { return p.w - 2*pdfMargin }
+
+// ensure starts a new page when h points do not fit on this one.
+func (p *pdfWriter) ensure(h float64) {
+	if p.y+h > p.h-pdfMargin-pdfFooter {
+		p.pdf.AddPage()
+		p.y = pdfMargin
+	}
+}
+
+// text writes one line at (x, y), cut with an ellipsis to fit width.
+func (p *pdfWriter) text(x, y, width float64, s string, align int) {
+	s = p.fit(s, width)
+	p.pdf.SetXY(x, y)
+	_ = p.pdf.CellWithOption(&gopdf.Rect{W: width, H: 12}, s, gopdf.CellOption{Align: align | gopdf.Top})
+}
+
+func (p *pdfWriter) fit(s string, width float64) string {
+	if width <= 0 {
+		return ""
+	}
+	if w, err := p.pdf.MeasureTextWidth(s); err == nil && w <= width {
+		return s
+	}
+	r := []rune(s)
+	for len(r) > 0 {
+		r = r[:len(r)-1]
+		cand := string(r) + "…"
+		if w, err := p.pdf.MeasureTextWidth(cand); err == nil && w <= width {
+			return cand
+		}
+	}
+	return ""
+}
+
+func (p *pdfWriter) header() error {
+	top := p.y
+	logoW := 0.0
+	if p.doc.Logo != nil {
+		b := p.doc.Logo.Bounds()
+		if b.Dx() > 0 && b.Dy() > 0 {
+			h := 44.0
+			w := h * float64(b.Dx()) / float64(b.Dy())
+			if w > 140 {
+				w = 140
+				h = w * float64(b.Dy()) / float64(b.Dx())
+			}
+			if err := p.pdf.ImageFrom(p.doc.Logo, p.w-pdfMargin-w, top, &gopdf.Rect{W: w, H: h}); err == nil {
+				logoW = w + 12
+			}
+		}
+	}
+	width := p.contentWidth() - logoW
+	p.font(true, 18)
+	p.color(ink)
+	p.text(pdfMargin, top, width, p.doc.Title, gopdf.Left)
+	p.y = top + 24
+	p.font(false, 10)
+	p.color(muted)
+	var line []string
+	if p.doc.Organization != "" {
+		line = append(line, p.doc.Organization)
+	}
+	if p.doc.Site != "" {
+		line = append(line, p.doc.Site)
+	}
+	if len(line) > 0 {
+		p.text(pdfMargin, p.y, width, strings.Join(line, " · "), gopdf.Left)
+		p.y += 14
+	}
+	if p.doc.Subtitle != "" {
+		p.text(pdfMargin, p.y, width, p.doc.Subtitle, gopdf.Left)
+		p.y += 14
+	}
+	p.font(true, 11)
+	p.color(ink)
+	p.text(pdfMargin, p.y, width, p.doc.word("Periodo: ", "Period: ")+p.doc.Period, gopdf.Left)
+	p.y += 15
+	p.font(false, 8)
+	p.color(muted)
+	p.text(pdfMargin, p.y, width, fmt.Sprintf("%s %s – %s (%s) · %s %s",
+		p.doc.word("Dal", "From"), p.doc.From.Format("02/01/2006 15:04"), p.doc.To.Format("02/01/2006 15:04"), p.doc.Zone,
+		p.doc.word("generato il", "generated"), p.doc.GeneratedAt.Format("02/01/2006 15:04")), gopdf.Left)
+	p.y += 14
+	if p.y < top+50 {
+		p.y = top + 50
+	}
+	p.pdf.SetStrokeColor(rule[0], rule[1], rule[2])
+	p.pdf.SetLineWidth(1)
+	p.pdf.Line(pdfMargin, p.y, p.w-pdfMargin, p.y)
+	p.y += 12
+	return nil
+}
+
+func (p *pdfWriter) sectionTitle(title string) {
+	if title == "" {
+		return
+	}
+	p.ensure(40)
+	p.y += 6
+	p.font(true, 12)
+	p.color(ink)
+	p.text(pdfMargin, p.y, p.contentWidth(), title, gopdf.Left)
+	p.y += 18
+}
+
+func (p *pdfWriter) block(b *Block) error {
+	switch b.Type {
+	case SectionText:
+		p.sectionTitle(b.Title)
+		p.font(false, 10)
+		p.color(ink)
+		for _, para := range strings.Split(b.Text, "\n") {
+			lines, err := p.pdf.SplitTextWithWordWrap(para, p.contentWidth())
+			if err != nil || len(lines) == 0 {
+				lines = []string{para}
+			}
+			for _, l := range lines {
+				p.ensure(14)
+				p.text(pdfMargin, p.y, p.contentWidth(), l, gopdf.Left)
+				p.y += 13
+			}
+		}
+		p.y += 6
+	case SectionTable, SectionAlarms:
+		p.sectionTitle(b.Title)
+		for i := range b.Tables {
+			p.table(&b.Tables[i])
+		}
+	case SectionChart:
+		p.ensure(250) // keep the title with its chart
+		p.sectionTitle(b.Title)
+		if b.Chart != nil {
+			p.chart(b.Chart)
+		}
+	case SectionKPI:
+		p.ensure(90)
+		p.sectionTitle(b.Title)
+		p.tiles(b.Tiles)
+	}
+	return nil
+}
+
+// columnWidths shares the width among the columns: the first one holds
+// names and gets what the numbers leave; in a text table (the alarm list)
+// each column gets a share by the length of what it holds, so a message is
+// not cut to make room for a short date.
+func columnWidths(cw float64, t *Table) []float64 {
+	n := len(t.Columns)
+	widths := make([]float64, n)
+	if t.Text {
+		weights := make([]float64, n)
+		total := 0.0
+		for i, c := range t.Columns {
+			w := len([]rune(c))
+			for _, r := range t.Rows {
+				if i < len(r) {
+					w = max(w, len([]rune(r[i].Text)))
+				}
+			}
+			weights[i] = float64(min(max(w, 6), 60))
+			total += weights[i]
+		}
+		for i := range widths {
+			widths[i] = cw * weights[i] / total
+		}
+		return widths
+	}
+	if n == 1 {
+		widths[0] = cw
+		return widths
+	}
+	first := math.Min(math.Max(cw*0.28, cw-float64(n-1)*62), cw*0.45)
+	for i := range widths {
+		widths[i] = (cw - first) / float64(n-1)
+	}
+	widths[0] = first
+	return widths
+}
+
+// numericColumns says which columns hold numbers (aligned right).
+func numericColumns(t *Table) []bool {
+	numeric := make([]bool, len(t.Columns))
+	if t.Text {
+		return numeric
+	}
+	for _, r := range t.Rows {
+		for i, c := range r {
+			if i < len(numeric) && c.Num != nil {
+				numeric[i] = true
+			}
+		}
+	}
+	return numeric
+}
+
+func (p *pdfWriter) row(cells []string, widths []float64, numeric []bool, rowH float64) {
+	x := pdfMargin
+	for i, c := range cells {
+		if i >= len(widths) {
+			break
+		}
+		align := gopdf.Left
+		if numeric[i] {
+			align = gopdf.Right
+		}
+		p.text(x+2, p.y+2, widths[i]-4, c, align)
+		x += widths[i]
+	}
+	p.y += rowH
+}
+
+func (p *pdfWriter) table(t *Table) {
+	if len(t.Columns) == 0 {
+		return
+	}
+	if t.Caption != "" {
+		p.ensure(36)
+		p.font(true, 9)
+		p.color(muted)
+		p.text(pdfMargin, p.y, p.contentWidth(), t.Caption, gopdf.Left)
+		p.y += 13
+	}
+	cw := p.contentWidth()
+	size := 9.0
+	if len(t.Columns) > 8 {
+		size = 7
+	}
+	widths := columnWidths(cw, t)
+	numeric := numericColumns(t)
+	rowH := size + 6
+	drawHeader := func() {
+		p.font(true, size)
+		p.color(muted)
+		p.row(t.Columns, widths, numeric, rowH)
+		p.pdf.SetStrokeColor(rule[0], rule[1], rule[2])
+		p.pdf.Line(pdfMargin, p.y-1, pdfMargin+cw, p.y-1)
+	}
+	p.ensure(rowH * 2)
+	drawHeader()
+	for _, r := range t.Rows {
+		if p.y+rowH > p.h-pdfMargin-pdfFooter {
+			p.pdf.AddPage()
+			p.y = pdfMargin
+			drawHeader()
+		}
+		p.font(false, size)
+		p.color(ink)
+		cells := make([]string, len(r))
+		for i, c := range r {
+			cells[i] = c.Text
+		}
+		p.row(cells, widths, numeric, rowH)
+		p.pdf.SetStrokeColor(244, 244, 245)
+		p.pdf.Line(pdfMargin, p.y-1, pdfMargin+cw, p.y-1)
+	}
+	p.y += 10
+}
+
+func (p *pdfWriter) tiles(tiles []TileValue) {
+	if len(tiles) == 0 {
+		return
+	}
+	cols := 4
+	if p.doc.Landscape {
+		cols = 5
+	}
+	gap := 8.0
+	tw := (p.contentWidth() - gap*float64(cols-1)) / float64(cols)
+	th := 52.0
+	for i := range tiles {
+		t := &tiles[i]
+		c := i % cols
+		if c == 0 {
+			if i > 0 {
+				p.y += th + gap
+			}
+			p.ensure(th + 4)
+		}
+		x := pdfMargin + float64(c)*(tw+gap)
+		p.pdf.SetStrokeColor(rule[0], rule[1], rule[2])
+		p.pdf.SetLineWidth(1)
+		_ = p.pdf.Rectangle(x, p.y, x+tw, p.y+th, "D", 4, 6)
+		label := t.Label
+		if t.Band != "" {
+			label += " (" + t.Band + ")"
+		}
+		p.font(false, 8)
+		p.color(muted)
+		p.text(x+8, p.y+7, tw-16, strings.ToUpper(label), gopdf.Left)
+		p.font(true, 16)
+		p.color(ink)
+		v := t.Value
+		if t.Unit != "" && t.Num != nil {
+			v += " " + t.Unit
+		}
+		p.text(x+8, p.y+24, tw-16, v, gopdf.Left)
+	}
+	p.y += th + 14
+}
+
+// chartRange is the span of the values (a stacked bar adds them up); ok is
+// false when there is none.
+func chartRange(c *Chart) (lo, hi float64, ok bool) {
+	lo, hi = math.Inf(1), math.Inf(-1)
+	for i := range c.Labels {
+		pos, neg := 0.0, 0.0
+		for _, s := range c.Series {
+			if i >= len(s.Values) || s.Values[i] == nil {
+				continue
+			}
+			v := *s.Values[i]
+			switch {
+			case c.Stacked && v >= 0:
+				pos += v
+			case c.Stacked:
+				neg += v
+			default:
+				lo, hi = math.Min(lo, v), math.Max(hi, v)
+			}
+		}
+		if c.Stacked {
+			lo, hi = math.Min(lo, neg), math.Max(hi, pos)
+		}
+	}
+	if math.IsInf(lo, 0) {
+		return 0, 0, false
+	}
+	if c.Kind == "bar" {
+		lo, hi = math.Min(lo, 0), math.Max(hi, 0)
+	}
+	return lo, hi, true
+}
+
+// plot is a chart's drawing area and value scale.
+type plot struct {
+	left, right, top, bottom float64
+	lo, hi, step             float64
+	slot                     float64 // width of one point
+}
+
+func (pl *plot) y(v float64) float64 {
+	return pl.bottom - (v-pl.lo)/(pl.hi-pl.lo)*(pl.bottom-pl.top)
+}
+
+func (p *pdfWriter) chart(c *Chart) {
+	height := 190.0
+	p.ensure(height + 30 + float64((len(c.Series)+3)/4)*12)
+	minV, maxV, ok := chartRange(c)
+	if !ok {
+		p.font(false, 9)
+		p.color(muted)
+		p.text(pdfMargin, p.y, p.contentWidth(), p.doc.word("Nessun dato nel periodo.", "No data in the period."), gopdf.Left)
+		p.y += 20
+		return
+	}
+	pl := &plot{left: pdfMargin + 46, right: p.w - pdfMargin, top: p.y + 14}
+	pl.bottom = pl.top + height - 26
+	pl.lo, pl.hi, pl.step = niceScale(minV, maxV, 5)
+	pl.slot = (pl.right - pl.left) / float64(max(len(c.Labels), 1))
+	p.axes(c, pl)
+	if c.Kind == "bar" {
+		p.bars(c, pl)
+	} else {
+		p.lines(c, pl)
+	}
+	p.pdf.SetLineWidth(0.8)
+	p.pdf.SetStrokeColor(161, 161, 170)
+	p.pdf.Line(pl.left, pl.bottom, pl.right, pl.bottom)
+	p.y = pl.bottom + 20
+	p.legend(c)
+}
+
+// axes draws the grid, the value labels, the unit and at most a dozen point
+// labels.
+func (p *pdfWriter) axes(c *Chart, pl *plot) {
+	p.pdf.SetLineWidth(0.5)
+	p.font(false, 7)
+	p.color(muted)
+	dec := 0
+	if pl.step < 1 {
+		dec = int(math.Ceil(-math.Log10(pl.step)))
+	}
+	for v := pl.lo; v <= pl.hi+pl.step/2; v += pl.step {
+		y := pl.y(v)
+		p.pdf.SetStrokeColor(rule[0], rule[1], rule[2])
+		p.pdf.Line(pl.left, y, pl.right, y)
+		p.text(pdfMargin, y-4, 42, FormatNumber(v, dec, p.doc.Language), gopdf.Right)
+	}
+	if c.Unit != "" {
+		p.text(pdfMargin, pl.top-14, 60, c.Unit, gopdf.Left)
+	}
+	every := max(int(math.Ceil(float64(len(c.Labels))/12)), 1)
+	for i, l := range c.Labels {
+		if i%every == 0 {
+			p.text(pl.left+pl.slot*float64(i), pl.bottom+4, pl.slot*float64(every), l, gopdf.Left)
+		}
+	}
+}
+
+func (p *pdfWriter) bars(c *Chart, pl *plot) {
+	groupW := pl.slot * 0.8
+	barW := groupW / float64(len(c.Series))
+	if c.Stacked {
+		barW = groupW
+	}
+	for i := range c.Labels {
+		pos, neg := 0.0, 0.0
+		for si, s := range c.Series {
+			if i >= len(s.Values) || s.Values[i] == nil {
+				continue
+			}
+			v := *s.Values[i]
+			col := palette[si%len(palette)]
+			p.pdf.SetFillColor(col[0], col[1], col[2])
+			x := pl.left + pl.slot*float64(i) + pl.slot*0.1
+			var y0, y1 float64
+			switch {
+			case c.Stacked && v >= 0:
+				y0, y1 = pl.y(pos), pl.y(pos+v)
+				pos += v
+			case c.Stacked:
+				y0, y1 = pl.y(neg), pl.y(neg+v)
+				neg += v
+			default:
+				x += barW * float64(si)
+				y0, y1 = pl.y(0), pl.y(v)
+			}
+			if y1 > y0 {
+				y0, y1 = y1, y0
+			}
+			y1 = math.Min(y1, y0-0.3) // a zero is a hairline, not nothing
+			p.pdf.RectFromUpperLeftWithStyle(x, y1, math.Max(barW-0.6, 0.4), y0-y1, "F")
+		}
+	}
+}
+
+func (p *pdfWriter) lines(c *Chart, pl *plot) {
+	p.pdf.SetLineWidth(1.2)
+	for si, s := range c.Series {
+		col := palette[si%len(palette)]
+		p.pdf.SetStrokeColor(col[0], col[1], col[2])
+		p.pdf.SetFillColor(col[0], col[1], col[2])
+		var px, py float64
+		have := false
+		for i := 0; i < len(c.Labels) && i < len(s.Values); i++ {
+			if s.Values[i] == nil {
+				have = false // a gap in the data is a gap in the line
+				continue
+			}
+			x := pl.left + pl.slot*float64(i) + pl.slot/2
+			y := pl.y(*s.Values[i])
+			isolated := i+1 >= len(s.Values) || s.Values[i+1] == nil
+			switch {
+			case have:
+				p.pdf.Line(px, py, x, y)
+			case isolated:
+				// A reading alone between gaps is a dot.
+				p.pdf.RectFromUpperLeftWithStyle(x-1.2, y-1.2, 2.4, 2.4, "F")
+			}
+			px, py, have = x, y, true
+		}
+	}
+}
+
+func (p *pdfWriter) legend(c *Chart) {
+	p.font(false, 8)
+	colW := p.contentWidth() / 4
+	for si, s := range c.Series {
+		if si%4 == 0 && si > 0 {
+			p.y += 12
+		}
+		x := pdfMargin + colW*float64(si%4)
+		col := palette[si%len(palette)]
+		p.pdf.SetFillColor(col[0], col[1], col[2])
+		p.pdf.RectFromUpperLeftWithStyle(x, p.y+2, 8, 8, "F")
+		p.color(ink)
+		p.text(x+12, p.y, colW-14, s.Name, gopdf.Left)
+	}
+	p.y += 22
+}
+
+// niceScale picks axis bounds and a round step (1, 2, 2.5 or 5 × 10ⁿ) that
+// contain [lo, hi] in about n steps.
+func niceScale(lo, hi float64, n int) (float64, float64, float64) {
+	if hi == lo {
+		if hi == 0 {
+			return 0, 1, 0.2
+		}
+		d := math.Abs(hi) * 0.1
+		lo, hi = lo-d, hi+d
+	}
+	raw := (hi - lo) / float64(n)
+	mag := math.Pow(10, math.Floor(math.Log10(raw)))
+	step := mag
+	for _, m := range []float64{1, 2, 2.5, 5, 10} {
+		if m*mag >= raw {
+			step = m * mag
+			break
+		}
+	}
+	return math.Floor(lo/step) * step, math.Ceil(hi/step) * step, step
+}
+
+// footers writes "page n of N" on every page once the page count is known.
+func (p *pdfWriter) footers() {
+	total := p.pdf.GetNumberOfPages()
+	for i := 1; i <= total; i++ {
+		if err := p.pdf.SetPage(i); err != nil {
+			continue
+		}
+		p.font(false, 7)
+		p.color(muted)
+		y := p.h - pdfMargin + 6
+		left := "OpenEdge · " + p.doc.Title
+		if p.doc.Organization != "" {
+			left += " · " + p.doc.Organization
+		}
+		p.text(pdfMargin, y, p.contentWidth()*0.7, left, gopdf.Left)
+		p.text(pdfMargin, y, p.contentWidth(), fmt.Sprintf(p.doc.word("Pagina %d di %d", "Page %d of %d"), i, total), gopdf.Right)
+	}
+}

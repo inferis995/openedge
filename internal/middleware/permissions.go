@@ -18,6 +18,7 @@ const (
 	PermViewAudit         = "can_view_audit"
 	PermDownloadInstaller = "can_download_installer"
 	PermExportConfig      = "can_export_config"
+	PermManageReports     = "can_manage_reports"
 )
 
 // RequirePermission returns a middleware that checks a granular permission.

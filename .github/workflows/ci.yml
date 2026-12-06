@@ -125,11 +125,12 @@ jobs:
       # Independent BACnet, KNX and M-Bus stacks for test/acceptance/
       # bacnetsim.py, knxsim.py and mbussim.py, and a Sparkplug B host
       # (pysparkplug, Tahu's schema) for sparkplug_host.py: the drivers are
-      # checked against them, not against implementations written by us.
-      - name: Install BACpypes3, xknx, pyMeterBus and pysparkplug
+      # checked against them, not against implementations written by us. pypdf reads
+      # the scheduled reports' PDFs (test/acceptance/reportmail.py).
+      - name: Install BACpypes3, xknx, pyMeterBus, pysparkplug and pypdf
         run: |
           python3 -m venv "$RUNNER_TEMP/bacnet"
-          "$RUNNER_TEMP/bacnet/bin/pip" install -q bacpypes3==0.1.1 xknx==4.1.1 pyMeterBus==0.8.5 pysparkplug==0.6.1
+          "$RUNNER_TEMP/bacnet/bin/pip" install -q bacpypes3==0.1.1 xknx==4.1.1 pyMeterBus==0.8.5 pysparkplug==0.6.1 pypdf==7.3.0
           echo "OPENEDGE_BACNET_PYTHON=$RUNNER_TEMP/bacnet/bin/python" >> "$GITHUB_ENV"
 
       - name: Tests against Postgres

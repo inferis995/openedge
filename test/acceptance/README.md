@@ -23,6 +23,14 @@ compatibility with a Siemens CPU — that still needs a real one.
 PGUSER=test PGPASSWORD=test test/acceptance/run.sh
 ```
 
+It also checks the scheduled reports (`docs/REPORTS.md`): `smtpsink.py` is a
+test SMTP server that keeps each message, `reportmail.py` reads one back (the
+Excel cells, the PDF's text with pypdf, the download links), and the run
+checks that a daily report scheduled for the next minute arrives with numbers
+equal to the day's history, that signed links work and expire, and that
+another organization sees none of it. pypdf goes in the same Python as
+bacpypes3 (`OPENEDGE_BACNET_PYTHON`).
+
 CI runs it in the `Write Acceptance` job. TimescaleDB is not needed:
 `plain_schema.py` drops the historian's hypertables and aggregates from the
 base schema.
