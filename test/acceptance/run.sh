@@ -7,7 +7,12 @@
 # client, metadata, topics that stay put when a tag changes gateway, tenant
 # isolation and nothing left on the old data/ topics; Sparkplug B on the
 # drivers, read and commanded by an independent host (births, data, deaths,
-# DCMD for Modbus and BACnet); machine state, shift and the explorer.
+# DCMD for Modbus and BACnet); machine state, shift and the explorer. And
+# the calculated tags and rules: a value turned into a calculated one on its
+# topic and in history within a second, a chain, a cycle refused, a rule
+# with a duration raising an alarm, writing, notifying and calling a
+# webhook, then clearing, and another organization unable to read ours
+# through an expression.
 #
 # The real core-api and the real Modbus, S7 and OPC UA drivers run as
 # processes against Postgres, Redis and Mosquitto; plcsim stands in for the
@@ -21,7 +26,8 @@
 # pymeterbus pysparkplug) for the BACnet, KNX and M-Bus devices and the
 # Sparkplug B host. No Docker. Ports used: 1883
 # (MQTT), 6379 (Redis), 18081 (core-api), 15020/11020/14840/18099 (plcsim),
-# UDP 47808/47809 and 18097 (BACnet device and driver).
+# UDP 47808/47809 and 18097 (BACnet device and driver), 18093 (the web
+# server the rules' webhook and Slack notification post to).
 #
 #   PGUSER=test PGPASSWORD=test test/acceptance/run.sh
 #
@@ -66,7 +72,7 @@ json() { python3 -c "import sys,json; print(json.load(open('$WORK/last.json'))$1
 write() { api POST "/tags/$1/write" "{\"value\":$2}"; }
 
 # A leftover run on these ports would answer instead of this one.
-for port in 1883 6379 18081 15020 11020 14840 18099 18097 18096 18095 10001 18883 18025; do
+for port in 1883 6379 18081 15020 11020 14840 18099 18097 18096 18095 10001 18883 18093 18025; do
 	if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
 		echo "port $port is already in use: stop the previous run first" >&2
 		exit 2
@@ -89,6 +95,10 @@ echo "== infrastructure"
 psql -h 127.0.0.1 -U "$PGUSER" -d postgres -qc "DROP DATABASE IF EXISTS $DB" -c "CREATE DATABASE $DB" || exit 1
 python3 -I test/acceptance/plain_schema.py migrations/*.sql > "$WORK/schema.sql"
 psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -q -f "$WORK/schema.sql" > "$WORK/schema.log" 2>&1
+# Slack notifications go to the local web server of the rules' section.
+psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qc "INSERT INTO global_settings (key, value) VALUES
+	('notif_slack_enabled', 'true'), ('notif_slack_webhook_url', 'http://127.0.0.1:18093/slack')
+	ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value"
 redis-server --port 6379 --daemonize yes --save '' > /dev/null
 # The broker as in production: dynamic security, the platform role for the
 # services, receiving denied unless a role allows it (mosquitto/
@@ -821,6 +831,144 @@ wait "$ALARM_SUB"
 check "an alarm transition is published under its machine (…/_events/alarm)" "ACTIVE NORMAL 6" \
 	"$(python3 -c "import json; d=json.load(open('$WORK/uns-alarm.txt')); print(d['status'], d['previous'], d['tag_id'])" 2> /dev/null)"
 
+echo "== Calculated tags and rules"
+# A web server of somebody else's: the organization's webhook and the Slack
+# channel (set up with the infrastructure) both post here.
+cat > "$WORK/hooks.py" << 'PY'
+import http.server, sys
+out = sys.argv[1]
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get('Content-Length', 0))).decode('utf-8', 'replace')
+        with open(out, 'a') as f:
+            f.write(self.path + ' ' + body.replace('\n', ' ') + '\n')
+        self.send_response(200)
+        self.end_headers()
+    def log_message(self, *a):
+        pass
+http.server.HTTPServer(('127.0.0.1', 18093), H).serve_forever()
+PY
+python3 -I "$WORK/hooks.py" "$WORK/hooks.txt" &
+PIDS+=($!)
+# The simulator: the LoRaWAN tag (no driver polls it here), published as a
+# device would, on its own namespace topic.
+LORA_TOPIC=$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT topic FROM uns_retained WHERE tag_id = 13 AND kind = 'value'")
+[ -z "$LORA_TOPIC" ] && LORA_TOPIC=uns/2/plant/line/_unassigned/lora/lora-tag
+lora() { pub -q 1 -r -t "$LORA_TOPIC" -m "{\"tag_id\":13,\"org_id\":2,\"v\":$1,\"ts\":$(now_ms),\"q\":0}"; }
+lora 1
+check "a calculated tag is created in an area" 201 \
+	"$(api POST /calculated-tags '{"alias":"lora_doppio","area_id":1,"unit":"kW","expression":"lora_tag * 2"}')"
+C1=$(json '["tag_id"]')
+check "it reads the tag it names, of its own organization" "[13]" "$(json '["inputs"]' | python3 -c 'import sys,ast; print([i["id"] for i in ast.literal_eval(sys.stdin.read())])')"
+api POST /calculated-tags "{\"alias\":\"lora_piu_uno\",\"area_id\":1,\"expression\":\"t$C1 + 1\"}" > /dev/null
+C2=$(json '["tag_id"]')
+check "a three-level chain" 201 "$(api POST /calculated-tags "{\"alias\":\"lora_per_dieci\",\"area_id\":1,\"expression\":\"tag(\\\"lora_piu_uno\\\") * 10\"}")"
+C3=$(json '["tag_id"]')
+CALC_NODE=uns/2/plant/line/_unassigned/calculated
+sleep 3
+# A value from the simulator: the calculated tag on its topic within a second.
+timeout 10 mosquitto_sub -h 127.0.0.1 -u "$MQTT_ADMIN" -P "$MQTT_ADMIN_PASS" -R -C 1 -W 8 -t "$CALC_NODE/lora-doppio" > "$WORK/calc1.txt" 2> /dev/null &
+SUB1=$!
+timeout 10 mosquitto_sub -h 127.0.0.1 -u "$MQTT_ADMIN" -P "$MQTT_ADMIN_PASS" -R -C 1 -W 8 -t "$CALC_NODE/lora-per-dieci" > "$WORK/calc3.txt" 2> /dev/null &
+SUB3=$!
+# Sparkplug B (docs/adr/0002): the area's gateway of calculated tags is an
+# edge node of its own, as every driver's gateway is.
+timeout 10 mosquitto_sub -h 127.0.0.1 -u "$MQTT_ADMIN" -P "$MQTT_ADMIN_PASS" -t 'spBv1.0/org-2/DDATA/#' -W 6 -F '%t' > "$WORK/calc-spb.txt" 2> /dev/null &
+SUBS=$!
+sleep 1
+T0=$(now_ms)
+lora 21.5
+wait "$SUB1"
+T1=$(now_ms)
+wait "$SUB3"
+wait "$SUBS"
+check "and as a Sparkplug B metric of the calculated gateway's edge node" 1 \
+	"$(grep -c '^spBv1.0/org-2/DDATA/calculated_[0-9]*/calculated$' "$WORK/calc-spb.txt" | awk '{print ($1>0)}')"
+check "the calculated value is on its own topic (tag id, value, good quality)" "$C1 43.0 0" \
+	"$(python3 -c "import json; d=json.load(open('$WORK/calc1.txt')); print(d['tag_id'], float(d['v']), d['q'])" 2> /dev/null)"
+check "within a second of the simulator's value" 1 "$([ $((T1 - T0)) -lt 1000 ] && echo 1 || echo "0 ($((T1 - T0)) ms)")"
+check "the chain settles: (21.5 × 2 + 1) × 10" 440 \
+	"$(python3 -c "import json; print(round(json.load(open('$WORK/calc3.txt'))['v'], 6))" 2> /dev/null | sed 's/\.0$//')"
+for _ in $(seq 20); do
+	[ "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM tag_history WHERE tag_id = $C3 AND value = 440")" != 0 ] && break
+	sleep 0.25
+done
+check "and stored in history like a driver's value" "43 440" \
+	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT (SELECT value FROM tag_history WHERE tag_id = $C1 ORDER BY time DESC LIMIT 1), (SELECT value FROM tag_history WHERE tag_id = $C3 ORDER BY time DESC LIMIT 1)" | tr '|' ' ')"
+check "core-api shows it like any tag" 440 "$(api GET "/tags/$C3/current" > /dev/null; json '["v"]' | sed 's/\.0$//')"
+check "a cycle is refused with a clear 400" "400 dependency_cycle" \
+	"$(api PUT "/calculated-tags/$C1" "{\"expression\":\"t$C3 / 10\"}") $(json '["code"]')"
+grep -q "→" "$WORK/last.json" && echo "        ($(json '["error"]'))"
+check "an expression that does not compile is refused, with where" "400 invalid_expression" \
+	"$(api POST /calculated-tags/test '{"expression":"lora_tag *"}') $(json '["code"]')"
+check "the test evaluates now without saving (a window over the history)" "200 21.5" \
+	"$(api POST /calculated-tags/test '{"expression":"max(lora_tag, \"1m\")"}') $(json '["value"]')"
+check "a calculated tag is not written" 409 "$(write "$C1" 5)"
+check "one read by another cannot be deleted" "409 in_use" "$(api DELETE "/calculated-tags/$C2") $(json '["code"]')"
+check "the dependency view" "t13 t$C1 t$C2 t$C3" \
+	"$(api GET "/calculated-tags/dependencies?tag_id=$C2" > /dev/null; python3 -c "import json; d=json.load(open('$WORK/last.json')); print(' '.join(sorted(n['id'] for n in d['nodes'])))")"
+sleep 6
+check "the list shows the last value and no error" "43.0 " \
+	"$(api GET /calculated-tags > /dev/null; python3 -c "import json; d=[c for c in json.load(open('$WORK/last.json')) if c['tag_id']==$C1][0]['status']; print(float(d['last_value']), d['last_error'])")"
+
+# Tenants: the rival cannot read our tags through an expression.
+RAREA=$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT a.id FROM areas a JOIN sites s ON s.id = a.site_id WHERE s.org_id = $RIVAL LIMIT 1")
+check "another organization cannot name our tag by id" "400 invalid_expression" \
+	"$(rapi POST /calculated-tags "{\"alias\":\"furto\",\"area_id\":$RAREA,\"expression\":\"t13 * 2\"}") $(json '["code"]')"
+check "nor by alias" "400 invalid_expression" \
+	"$(rapi POST /calculated-tags "{\"alias\":\"furto\",\"area_id\":$RAREA,\"expression\":\"lora_tag * 2\"}") $(json '["code"]')"
+check "nor peek at its value with a test" 400 "$(rapi POST /calculated-tags/test '{"expression":"t13"}')"
+check "nor build a rule on it" 400 "$(rapi POST /rules '{"name":"x","condition":"t13 > 1"}')"
+check "nor put a calculated tag in our area" 400 "$(rapi POST /calculated-tags "{\"alias\":\"x\",\"area_id\":1,\"expression\":\"t$RTAG\"}")"
+check "and sees none of ours" "200 0" "$(rapi GET /calculated-tags) $(python3 -c "import json; print(len(json.load(open('$WORK/last.json'))))")"
+check "while its own works" 201 "$(rapi POST /calculated-tags "{\"alias\":\"rival_calc\",\"area_id\":$RAREA,\"expression\":\"rival_tag + 1\"}")"
+
+# A rule: lora_tag above 50 for 2 seconds; clears below 40.
+api POST /organizations/2/webhooks '{"url":"http://127.0.0.1:18093/hook","events":["rule.active","rule.cleared"]}' > /dev/null
+RULE_BODY='{"name":"LoRa alto","condition":"lora_tag > 50","clear_condition":"lora_tag < 40","for_ms":2000,"severity":"critical",
+	"actions":[{"type":"alarm","tag_id":13,"message":"LoRa sopra 50"},{"type":"write","tag_id":6,"value":777},
+	{"type":"write","tag_id":6,"value":-1,"when":"cleared"},{"type":"notify","channels":["slack"]},{"type":"webhook","when":"both"}]}'
+check "a rule that writes a calculated tag is refused" 400 \
+	"$(api POST /rules "{\"name\":\"x\",\"condition\":\"lora_tag > 1\",\"actions\":[{\"type\":\"write\",\"tag_id\":$C1,\"value\":1}]}")"
+check "a rule is created" 201 "$(api POST /rules "$RULE_BODY")"
+RID=$(json '["id"]')
+sleep 2
+rstate() { api GET "/rules/$RID" > /dev/null; json '["state"]["state"]'; }
+open_rule_alarms() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM alarm_events WHERE tag_id = 13 AND alarm_type = 'rule' AND $1"; }
+S7_BEFORE=$(state 's["s7_db1_int_2"]')
+lora 60
+sleep 1
+check "true for less than its duration: pending, nothing done yet" "pending 0 $S7_BEFORE" \
+	"$(rstate) $(open_rule_alarms "status = 'ACTIVE'") $(state 's["s7_db1_int_2"]')"
+for _ in $(seq 20); do [ "$(rstate)" == active ] && break; sleep 0.25; done
+check "held for 2 s: active" active "$(rstate)"
+for _ in $(seq 20); do [ "$(state 's["s7_db1_int_2"]')" == 777 ] && break; sleep 0.25; done
+check "its alarm is open" 1 "$(open_rule_alarms "status = 'ACTIVE' AND clear_time IS NULL")"
+check "its write reached the PLC (the audited write path)" "777 1" \
+	"$(state 's["s7_db1_int_2"]') $(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM audit_logs WHERE action = 'tag.write' AND username = 'rule:org-2' AND success")"
+for _ in $(seq 20); do grep -q 'rule.active' "$WORK/hooks.txt" 2> /dev/null && grep -q 'LoRa alto' <(grep '^/slack' "$WORK/hooks.txt") && break; sleep 0.25; done
+check "its webhook was called" 1 "$(grep -c '^/hook .*"event":"rule.active"' "$WORK/hooks.txt")"
+check "its notification went out (Slack)" 1 "$([ "$(grep '^/slack' "$WORK/hooks.txt" | grep -c 'LoRa alto')" -ge 1 ] && echo 1 || echo 0)"
+lora 45
+sleep 1
+check "within the hysteresis it stays active" active "$(rstate)"
+lora 30
+for _ in $(seq 20); do [ "$(rstate)" == cleared ] && break; sleep 0.25; done
+check "below the clear condition: cleared" cleared "$(rstate)"
+for _ in $(seq 20); do [ "$(open_rule_alarms "status = 'CLEARED'")" == 1 ] && [ "$(state 's["s7_db1_int_2"]')" == -1 ] && break; sleep 0.25; done
+check "its alarm cleared, its clearing write done" "1 0 -1" \
+	"$(open_rule_alarms "status = 'CLEARED'") $(open_rule_alarms "clear_time IS NULL") $(state 's["s7_db1_int_2"]')"
+check "the webhook told of the clearing" 1 "$(grep -c '^/hook .*"event":"rule.cleared"' "$WORK/hooks.txt")"
+check "every transition recorded with what its actions did" "pending active cleared" \
+	"$(api GET "/rules/$RID/events" > /dev/null; python3 -c "
+import json; ev = json.load(open('$WORK/last.json'))[::-1]
+print(' '.join(e['to'] for e in ev if all(o['ok'] for o in (e['outcome'] or []))))")"
+check "CLI: calc list" 1 "$(OPENEDGE_TOKEN=$TOKEN OPENEDGE_ORG_ID=2 "$WORK/cli" calc list 2>&1 | grep -c lora_per_dieci)"
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
+	'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"test_expression","arguments":{"expression":"lora_tag + 0.5"}}}' \
+	| OPENEDGE_TOKEN=$TOKEN OPENEDGE_ORG_ID=2 timeout 20 "$WORK/cli" mcp > "$WORK/mcp-calc.out" 2> /dev/null
+check "MCP: test_expression" 1 "$(grep -c '30.5' "$WORK/mcp-calc.out")"
+
 kill "$DATA_SUB" 2> /dev/null; wait "$DATA_SUB" 2> /dev/null
 check "nothing was published on the old data/ tree" 0 "$(wc -l < "$WORK/data-tree.txt" | tr -d ' ')"
 check "nothing in the code publishes or subscribes data/ any more" 0 \
@@ -910,7 +1058,11 @@ check "a large report goes out as two links, nothing attached" "2 0" "$(mail mai
 LINK=$(mail mail2.json "m['links'][0]")
 check "the signed link downloads the report without signing in" 200 "$(curl -s -o "$WORK/link.bin" -w '%{http_code}' "$LINK")"
 check "it is the report" True "$(python3 -c "d=open('$WORK/link.bin','rb').read(); print(d[:5] == b'%PDF-' or d[:2] == b'PK')")"
-check "a link with a changed signature is refused" 410 "$(curl -s -o /dev/null -w '%{http_code}' "${LINK%?}A")"
+# The last character of the signature changed: to A, or to B when it was A
+# (one link in 64 ends in A, and "changing" it to A left it valid).
+BAD_LINK="${LINK%?}A"
+[ "$BAD_LINK" == "$LINK" ] && BAD_LINK="${LINK%?}B"
+check "a link with a changed signature is refused" 410 "$(curl -s -o /dev/null -w '%{http_code}' "$BAD_LINK")"
 api POST "/reports/archive/$RARC/link" '{"format":"pdf","ttl_seconds":3}' > /dev/null
 SHORT=$(json '["path"]')
 check "a short link works" 200 "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:18081$SHORT")"

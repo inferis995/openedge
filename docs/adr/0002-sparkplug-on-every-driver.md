@@ -136,6 +136,12 @@ by alias = tag id, scoped to the gateway of the edge node and the organization
 of the group. Edge nodes that are not OpenEdge's (another group shape) are
 read by metric name as before.
 
+### Calculated tags
+
+A gateway of calculated tags (driver type `CALCULATED`, docs/CALCULATED_TAGS.md)
+has no driver: engine-historian, which computes its values, runs its edge node
+with the same `sparkplug.Publisher`, on the active server only.
+
 ## Consequences
 
 - A Sparkplug host sees every plant of an organization with no configuration:

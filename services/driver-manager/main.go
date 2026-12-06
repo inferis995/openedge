@@ -551,6 +551,10 @@ var driverServices = map[string]string{
 	"MBUS":       "driver-mbus",
 }
 
+// calculatedDriverType is internal/calc.DriverType: a gateway of calculated
+// tags, which no container polls.
+const calculatedDriverType = "CALCULATED"
+
 // imageNameForDriver returns the Docker image for a driver type, or "" if unknown.
 //
 // Two places run this, and they find their images in different ways.
@@ -902,6 +906,12 @@ func (m *Manager) syncGateways() error {
 		)
 		if err != nil {
 			return fmt.Errorf("failed to scan gateway: %w", err)
+		}
+		// The gateways of calculated tags have no driver: engine-historian
+		// evaluates them (internal/calc). Left out here they are never started,
+		// never reported in error, and stopped if an older version started one.
+		if g.DriverType == calculatedDriverType {
+			continue
 		}
 		// Read for the few settings that decide how the container is made
 		// (usesHostNetwork); the driver reads the rest itself.

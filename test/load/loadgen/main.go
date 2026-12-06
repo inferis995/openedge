@@ -10,6 +10,12 @@
 //
 // It creates (or reuses) the organization "Load", site "Site", area "Area",
 // gateway "gw" and tags t000001…; -cleanup removes the history it wrote.
+//
+// With -calc N it also makes N calculated tags (internal/calc) reading the
+// first N tags — one in ten an integral over 15 minutes evaluated every
+// minute, one in four an average over 5 minutes, the rest a linear
+// expression, all on change — and reports what the engine produced, so the
+// cost of the calculated tags on the ingestion can be measured.
 package main
 
 import (
@@ -39,6 +45,9 @@ func node(org int) topics.Node {
 
 type result struct {
 	Tags          int     `json:"tags"`
+	CalcTags      int     `json:"calc_tags"`
+	CalcStored    int64   `json:"calc_stored"`
+	CalcEvals     int64   `json:"calc_evaluations"`
 	Rate          int     `json:"rate_per_s"`
 	DurationS     float64 `json:"duration_s"`
 	Published     int64   `json:"published"`
@@ -64,6 +73,7 @@ func main() {
 	conns := flag.Int("conns", 4, "MQTT connections publishing in parallel")
 	drainMax := flag.Duration("drain", 5*time.Minute, "how long to wait for the history to catch up")
 	setup := flag.Bool("setup-only", false, "create the tags and exit")
+	calcN := flag.Int("calc", 0, "calculated tags reading the first N tags")
 	syncOnly := flag.Bool("sync", false, "time the first namespace sync of the tags (see sync.go) and exit")
 	unbatched := flag.Bool("unbatched", false, "with -sync: publish one message at a time, as before batching")
 	flag.Parse()
@@ -80,8 +90,13 @@ func main() {
 		_ = db.Close()
 		log.Fatal(err)
 	}
-	defer func() { _ = db.Close() }()
 	log.Printf("org %d, gateway %d, %d tags ready", org, gw, *tags)
+	calcGW, err := ensureCalc(ctx, db, gw, *calcN, *broker, *user, *pass)
+	if err != nil {
+		_ = db.Close()
+		log.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
 	if *setup {
 		return
 	}
@@ -90,6 +105,14 @@ func main() {
 		return
 	}
 	res := run(ctx, db, gw, org, *broker, *user, *pass, *tags, *rate, *conns, *duration, *drainMax)
+	res.CalcTags = *calcN
+	if calcGW > 0 {
+		_ = db.QueryRowContext(ctx, `SELECT count(*) FROM tag_history h JOIN tags t ON t.id = h.tag_id
+			WHERE t.gateway_id = $1 AND h.time > now() - $2::interval`, calcGW,
+			fmt.Sprintf("%d seconds", int((*duration+*drainMax).Seconds()))).Scan(&res.CalcStored)
+		_ = db.QueryRowContext(ctx, `SELECT COALESCE(sum(evaluations), 0) FROM calc_status s JOIN tags t ON t.id = s.tag_id
+			WHERE t.gateway_id = $1`, calcGW).Scan(&res.CalcEvals)
+	}
 	out, _ := json.MarshalIndent(res, "", "  ")
 	fmt.Println(string(out))
 }
@@ -142,6 +165,72 @@ func ensureTags(ctx context.Context, db *sql.DB, n int) (org, gw int, err error)
 		}
 	}
 	return org, gw, nil
+}
+
+// ensureCalc makes (or keeps, or removes) the calculated tags: exactly n of
+// them, on the area's gateway of calculated tags, reading the first n tags.
+// The engine is asked to reload. It answers the calculated gateway (0 for
+// none).
+func ensureCalc(ctx context.Context, db *sql.DB, gw, n int, broker, user, pass string) (int, error) {
+	var area, org int
+	if err := db.QueryRowContext(ctx, `SELECT g.area_id, s.org_id FROM gateways g JOIN areas a ON a.id = g.area_id
+		JOIN sites s ON s.id = a.site_id WHERE g.id = $1`, gw).Scan(&area, &org); err != nil {
+		return 0, err
+	}
+	var cgw int
+	err := db.QueryRowContext(ctx, `SELECT id FROM gateways WHERE area_id = $1 AND driver_type = 'CALCULATED'`, area).Scan(&cgw)
+	if err == sql.ErrNoRows {
+		if n == 0 {
+			return 0, nil
+		}
+		err = db.QueryRowContext(ctx, `INSERT INTO gateways (area_id, name, driver_type, connection_config, scan_rate_ms, enabled)
+			VALUES ($1, 'calculated', 'CALCULATED', '{}', 1000, true) RETURNING id`, area).Scan(&cgw)
+	}
+	if err != nil {
+		return 0, fmt.Errorf("calculated gateway: %w", err)
+	}
+	var have int
+	_ = db.QueryRowContext(ctx, `SELECT count(*) FROM tags WHERE gateway_id = $1`, cgw).Scan(&have)
+	if have != n {
+		if _, err := db.ExecContext(ctx, `DELETE FROM tags WHERE gateway_id = $1`, cgw); err != nil {
+			return 0, err
+		}
+		if n > 0 {
+			if _, err := db.ExecContext(ctx, `
+				WITH src AS (
+					SELECT id, row_number() OVER (ORDER BY sort_order) AS i FROM tags
+					WHERE gateway_id = $1 AND alias <> 'probe' ORDER BY sort_order LIMIT $3),
+				made AS (
+					INSERT INTO tags (gateway_id, code, alias, data_type, historize, eu_decimals, sort_order)
+					SELECT $2, 'calc', 'calc_' || lpad(src.i::text, 6, '0'), 'REAL', true, 2, src.i FROM src
+					RETURNING id, sort_order)
+				INSERT INTO calculated_tags (tag_id, org_id, expression, inputs, bindings, trigger, period_ms)
+				SELECT made.id, $4,
+					CASE WHEN src.i % 10 = 0 THEN 'integral(t' || src.id || ', "15m")'
+					     WHEN src.i % 4 = 0 THEN 'avg(t' || src.id || ', "5m")'
+					     ELSE 't' || src.id || ' * 2 + 1' END,
+					ARRAY[src.id], jsonb_build_object('t' || src.id, src.id),
+					CASE WHEN src.i % 10 = 0 THEN 'periodic' ELSE 'on_change' END,
+					CASE WHEN src.i % 10 = 0 THEN 60000 ELSE 0 END
+				FROM made JOIN src ON src.i = made.sort_order`, gw, cgw, n, org); err != nil {
+				return 0, fmt.Errorf("calculated tags: %w", err)
+			}
+		}
+	}
+	if n == 0 {
+		_, _ = db.ExecContext(ctx, `DELETE FROM gateways WHERE id = $1`, cgw)
+		cgw = 0
+	}
+	// The engine reloads every minute anyway; ask now.
+	o := paho.NewClientOptions().AddBroker("tcp://" + broker).SetClientID(fmt.Sprintf("loadgen-calc-%d", os.Getpid())).
+		SetUsername(user).SetPassword(pass)
+	c := paho.NewClient(o)
+	if t := c.Connect(); t.Wait() && t.Error() == nil {
+		c.Publish("sys/command/calc-reload", 1, false, "reload").Wait()
+		c.Disconnect(250)
+	}
+	log.Printf("%d calculated tags ready", n)
+	return cgw, nil
 }
 
 func run(ctx context.Context, db *sql.DB, gw, org int, broker, user, pass string, nTags, rate, conns int,

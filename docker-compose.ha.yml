@@ -29,3 +29,11 @@ services:
       OPENEDGE_HA_MODE: ${OPENEDGE_HA_MODE:-replica}
       OPENEDGE_NODE_NAME: ${OPENEDGE_NODE_NAME:?OPENEDGE_NODE_NAME is required in .env}
       OPENEDGE_HA_PEER_DSN: ${OPENEDGE_HA_PEER_DSN:-}
+
+  # The calculated tags and rules are evaluated on the active server only
+  # (docs/CALCULATED_TAGS.md): the historian follows the role.
+  engine-historian:
+    environment:
+      OPENEDGE_HA_MODE: ${OPENEDGE_HA_MODE:-replica}
+      OPENEDGE_NODE_NAME: ${OPENEDGE_NODE_NAME:?OPENEDGE_NODE_NAME is required in .env}
+      OPENEDGE_HA_PEER_DSN: ${OPENEDGE_HA_PEER_DSN:-}

@@ -39,6 +39,10 @@ database (`pg_promote()`) makes that server active.
   replication state and its lag. `openedge system ha` prints it.
 - The standby's core-api runs against its read-only database: dashboards
   can be read there, nothing can be changed.
+- `engine-historian` evaluates the calculated tags and the rules
+  (docs/CALCULATED_TAGS.md) on the active server only. The standby keeps
+  their latest input values warm; on becoming active it reads where each
+  rule stood from the database, so an active rule clears its alarm there.
 
 **After a failover**, the old active server must come back as a standby
 (rebuilt from the new primary, below). If it comes back with its database
@@ -131,3 +135,8 @@ Postgres), the same runs gave: 3,000/s backlog 9,784 and p50 1,395 ms;
 4,000/s backlog 56,827, caught up after 7.8 s, p50 3,412 ms; 5,000/s backlog
 111,302, caught up after 19.5 s — with Postgres at 70–90 % of a core against
 5–9 % now, the values being resolved by tag id in memory.
+
+With 10,000 calculated tags reading the first tags (docs/CALCULATED_TAGS.md,
+`100000:4000:60:10000`), nothing is lost at 4,000/s either; their own values
+(about 300 a second here) are ingested on top, which raises the backlog and
+the latency at this machine's limit (measurements there).

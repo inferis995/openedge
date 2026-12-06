@@ -261,6 +261,8 @@ func main() {
 		// The retained part of the namespace (metadata, cleared topics)
 		// follows the configuration.
 		startUNSSync(database, mqttClient, redisClient)
+		// The rules' actions (engine-historian judges, core-api acts).
+		startRuleActions(database, mqttClient)
 		handlersHook(database)
 
 		// Subscribe to Alarm updates
@@ -791,6 +793,38 @@ func main() {
 			tags.POST("/:id/release",
 				middleware.RequirePermission(database, middleware.PermWriteTags),
 				tagsHandler.Release)
+		}
+
+		// Calculated tags and rules (internal/calc, docs/CALCULATED_TAGS.md):
+		// core. Any member of the organization reads them and tries an
+		// expression; administrators change them (a rule's actions write to
+		// the plant).
+		var currentValues handlers.CurrentValues
+		if redisClient != nil {
+			currentValues = handlers.RedisCurrentValues(redisClient.Get)
+		}
+		calcHandler := handlers.NewCalcHandler(database, mqttClient, currentValues)
+		calcTags := api.Group("/calculated-tags")
+		calcTags.Use(middleware.RequireAuth, middleware.OrganizationContext())
+		{
+			calcTags.GET("", calcHandler.ListCalculated)
+			calcTags.GET("/dependencies", calcHandler.Dependencies)
+			calcTags.POST("/test", calcHandler.TestCalculated)
+			calcTags.GET("/:id", calcHandler.GetCalculated)
+			calcTags.POST("", middleware.RequireRole(models.RoleAdmin), calcHandler.CreateCalculated)
+			calcTags.PUT("/:id", middleware.RequireRole(models.RoleAdmin), calcHandler.UpdateCalculated)
+			calcTags.DELETE("/:id", middleware.RequireRole(models.RoleAdmin), calcHandler.DeleteCalculated)
+		}
+		rules := api.Group("/rules")
+		rules.Use(middleware.RequireAuth, middleware.OrganizationContext())
+		{
+			rules.GET("", calcHandler.ListRules)
+			rules.POST("/test", calcHandler.TestRule)
+			rules.GET("/:id", calcHandler.GetRule)
+			rules.GET("/:id/events", calcHandler.RuleEvents)
+			rules.POST("", middleware.RequireRole(models.RoleAdmin), calcHandler.CreateRule)
+			rules.PUT("/:id", middleware.RequireRole(models.RoleAdmin), calcHandler.UpdateRule)
+			rules.DELETE("/:id", middleware.RequireRole(models.RoleAdmin), calcHandler.DeleteRule)
 		}
 
 		// Alarms endpoints (Global logic for viewing and acknowledging)
@@ -2012,7 +2046,7 @@ func handleWriteCommand(topic string, payload []byte, db *sql.DB, mqttClient *mq
 	if issuedAt <= 0 {
 		issuedAt = writeRequest.TS
 	}
-	sendWrite(db, mqttClient, writeTarget{ID: tag.ID, GatewayID: tag.GatewayID, Code: tag.Code, DataType: tag.DataType},
+	_ = sendWrite(db, mqttClient, writeTarget{ID: tag.ID, GatewayID: tag.GatewayID, Code: tag.Code, DataType: tag.DataType},
 		value, issuedAt, via, orgID, topic)
 }
 
@@ -2029,19 +2063,19 @@ type writeTarget struct {
 // cmd/write/{gateway}, auditing it. issuedAt (ms, 0 for none) is when the
 // caller issued it, so a write that sat in a queue upstream expires like any
 // other.
-func sendWrite(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, value interface{}, issuedAt int64, via string, orgID int, topic string) {
+func sendWrite(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, value interface{}, issuedAt int64, via string, orgID int, topic string) error {
 	// Convert the engineering-unit value the caller sent into what the device
 	// expects, exactly as the web UI, recipes and i3X do. This path used to
 	// skip it, so "50" for a tag scaled 0..27648 → 0..100 reached the register
 	// as 50: the machine at 0.2% while every screen said 50%.
 	if gerr := handlers.GatewayAcceptsWrites(context.Background(), db, tag.GatewayID, tag.Code); gerr != nil {
 		log.Printf("[WRITE CMD] REJECTED tag %d: %v", tag.ID, gerr)
-		return
+		return gerr
 	}
 	deviceValue, scaleErr := handlers.ToDeviceValue(context.Background(), db, tag.ID, value)
 	if scaleErr != nil {
 		log.Printf("[WRITE CMD] REJECTED tag %d: %v", tag.ID, scaleErr)
-		return
+		return scaleErr
 	}
 
 	// The command keeps the moment the caller issued it, when the caller said
@@ -2054,7 +2088,7 @@ func sendWrite(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, value inter
 	cmdPayload, err := json.Marshal(cmd)
 	if err != nil {
 		log.Printf("[WRITE CMD] Failed to marshal command: %v", err)
-		return
+		return err
 	}
 
 	// cmd/write/{gateway} is the topic every driver listens on. This used to
@@ -2072,11 +2106,12 @@ func sendWrite(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, value inter
 		log.Printf("[WRITE CMD] Failed to publish to driver: %v", err)
 		details["error"] = err.Error()
 		audit.LogSystem(db, source, audit.Entry{Action: "tag.write", Success: false, Details: details})
-		return
+		return err
 	}
 	audit.LogSystem(db, source, audit.Entry{Action: "tag.write", Success: true, Details: details})
 
 	log.Printf("[WRITE CMD] Successfully sent write command to driver on topic: %s, payload: %s", driverTopic, string(cmdPayload))
+	return nil
 }
 
 // startBackupScheduler runs a background goroutine that checks for scheduled backups
