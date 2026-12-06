@@ -20,6 +20,7 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { useOrgLogo } from '@/hooks/useOrgLogo';
 import { usePageGate } from '@/hooks/useOrgModules';
 import { useThemeStore } from '@/stores/useThemeStore';
+import { signOut } from '@/lib/signOut';
 
 const FOLDED_KEY = 'openedge.nav.folded';
 
@@ -44,7 +45,7 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
         onMobileClose?.();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [location.pathname]);
-    const { user, logout, isAdmin, isGlobalAdmin, isOrgScoped } = useAuthStore();
+    const { user, isAdmin, isGlobalAdmin, isOrgScoped } = useAuthStore();
     const { data: orgLogo } = useOrgLogo(user?.org_id);
     const pageGate = usePageGate(user?.org_id);
     const { theme, toggleTheme } = useThemeStore();
@@ -256,8 +257,8 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
                         aria-label={t('nav.logout')}
                         className="h-10 w-10 shrink-0 text-destructive hover:text-destructive/80 hover:bg-destructive/10 clip-chamfer-sm"
                         onClick={() => {
-                            logout();
-                            navigate('/login');
+                            // Stops this device's notifications first when the user chose so.
+                            void signOut().then(() => navigate('/login'));
                         }}
                     >
                         <LogOut size={18} />

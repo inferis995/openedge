@@ -22,7 +22,11 @@
 [![Docker](https://img.shields.io/badge/Docker-Multi--arch-2496ED?style=flat&logo=docker)](https://www.docker.com/)
 [![CESMII i3X](https://img.shields.io/badge/CESMII-i3X%20v1-orange?style=flat)](https://www.cesmii.org/)
 
-⚡ **High-Performance** • 🏭 **Industrial-Grade** • 🔒 **Secure** • 🌐 **Multi-Tenant SaaS**
+⚡ **High-Performance** • 🏭 **Industrial-Grade** • 🔒 **Secure** • 🌐 **Mobile**
+- **Installable app (PWA)** — the web UI on the phone's home screen, no app store: a mobile home with alarms to acknowledge, favorite values live, favorite machines and gateway status; acknowledgement with a comment; works offline for the app shell ([docs/MOBILE.md](docs/MOBILE.md))
+- **Push notifications of alarms** — Web Push per user and per device, with the user's lowest severity and quiet hours, scoped to the organization; a tap opens the alarm (HTTPS; iOS 16.4+ from the home screen)
+
+**Multi-Tenant SaaS**
 
 **[🌐 Visit the Landing Page →](https://openedge-landing.vercel.app)**
 
@@ -717,6 +721,9 @@ GET  /api/audit/actions                  # List of action types
 GET  /api/reports/history.csv            # Historical data export
 GET  /api/reports/alarms.csv             # Alarms export
 GET  /api/reports/templates              # Scheduled reports: templates, schedules, archive (docs/REPORTS.md)
+GET  /api/push/config                    # Web Push: server key; /api/push/subscriptions, /preferences, /test (docs/MOBILE.md)
+GET  /api/favorites                      # The caller's favorite tags and machines (mobile home)
+GET  /api/alarms/:id                     # One alarm with tag, gateway, area, site; POST /api/alarms/:id/ack takes {"comment"}
 POST /api/reports/schedules/:id/run      # Generate and send now
 ```
 

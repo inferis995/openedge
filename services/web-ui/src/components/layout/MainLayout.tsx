@@ -3,6 +3,7 @@ import Sidebar from './Sidebar';
 import Header from './Header';
 import UpdateNotificationBanner from './UpdateNotificationBanner';
 import QuickSearch from './QuickSearch';
+import BottomNav from './BottomNav';
 import ConfirmHost from '@/components/ConfirmHost';
 import { Toaster } from 'sonner';
 
@@ -29,12 +30,15 @@ const MainLayout = ({ children }: MainLayoutProps) => {
             <div className="flex-1 flex flex-col overflow-hidden min-w-0">
                 <Header onMenuClick={() => setNavOpen(true)} />
                 <UpdateNotificationBanner />
-                <main className="flex-1 overflow-auto p-4 md:p-6">
+                {/* On a phone the bottom bar covers the last 56px (and the
+                    home indicator): the page scrolls clear of it. */}
+                <main className="flex-1 overflow-auto p-4 pb-[calc(5rem+env(safe-area-inset-bottom))] scroll-pb-[calc(5rem+env(safe-area-inset-bottom))] md:p-6 md:scroll-pb-0">
                     <div className="mx-auto max-w-7xl animate-in fade-in duration-500">
                         {children}
                     </div>
                 </main>
             </div>
+            <BottomNav onMenuClick={() => setNavOpen(true)} />
             <Toaster position="top-right" richColors closeButton />
             <QuickSearch />
             <ConfirmHost />

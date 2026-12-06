@@ -584,6 +584,12 @@ func (h *AlarmHandler) AcknowledgeAlarm(c *gin.Context) {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Cannot determine user from session"})
 		return
 	}
+	// An optional comment: what the operator found or did (the mobile app's
+	// acknowledge form). The body may be absent, as it always was.
+	comment, ok := ackComment(c)
+	if !ok {
+		return
+	}
 
 	// Multi-tenant isolation: a non-global user may only acknowledge alarms
 	// whose tag belongs to their own organization.
@@ -593,9 +599,9 @@ func (h *AlarmHandler) AcknowledgeAlarm(c *gin.Context) {
 	if middleware.IsGlobalAdmin(c) {
 		result, err = h.db.Exec(`
 			UPDATE alarm_events
-			SET status = 'ACKNOWLEDGED', bg_ack_user = $1, ack_time = $2
+			SET status = 'ACKNOWLEDGED', bg_ack_user = $1, ack_time = $2, ack_comment = $4
 			WHERE id = $3 AND ack_time IS NULL AND clear_time IS NULL
-		`, username, time.Now(), eventID)
+		`, username, time.Now(), eventID, comment)
 	} else {
 		orgFilter := middleware.GetOrgFilterForQuery(c)
 		if orgFilter == nil || *orgFilter == -1 {
@@ -604,7 +610,7 @@ func (h *AlarmHandler) AcknowledgeAlarm(c *gin.Context) {
 		}
 		result, err = h.db.Exec(`
 			UPDATE alarm_events
-			SET status = 'ACKNOWLEDGED', bg_ack_user = $1, ack_time = $2
+			SET status = 'ACKNOWLEDGED', bg_ack_user = $1, ack_time = $2, ack_comment = $5
 			WHERE id = $3 AND ack_time IS NULL AND clear_time IS NULL
 			  AND tag_id IN (
 				SELECT t.id FROM tags t
@@ -613,7 +619,7 @@ func (h *AlarmHandler) AcknowledgeAlarm(c *gin.Context) {
 				JOIN sites s ON a.site_id = s.id
 				WHERE s.org_id = $4
 			)
-		`, username, time.Now(), eventID, *orgFilter)
+		`, username, time.Now(), eventID, *orgFilter, comment)
 	}
 
 	if err != nil {

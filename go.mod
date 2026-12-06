@@ -17,9 +17,11 @@ go 1.26.10
 toolchain go1.27.4
 
 require (
+	github.com/SherClockHolmes/webpush-go v1.4.0
 	github.com/docker/docker v28.5.2+incompatible
 	github.com/dop251/goja v0.0.0-20260917113740-793a2a65c13b
 	github.com/eclipse/paho.mqtt.golang v1.5.2
+	github.com/expr-lang/expr v1.18.1
 	github.com/gin-contrib/cors v1.7.11
 	github.com/gin-gonic/gin v1.12.0
 	github.com/golang-jwt/jwt/v5 v5.3.1
@@ -48,8 +50,6 @@ require (
 // github.com/eclipse/sparkplugb v0.5.0
 // Note: Current implementation uses JSON encoding for Sparkplug B payloads
 )
-
-require github.com/expr-lang/expr v1.18.1 // indirect
 
 require (
 	cloud.google.com/go/compute/metadata v0.9.0 // indirect

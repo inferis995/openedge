@@ -1655,6 +1655,7 @@ func runAutoMigrations(db *sql.DB) error {
 	migrateUNS(mctx, db)
 	migrateCalc(mctx, db)
 	MigrateReports(mctx, db)
+	MigrateMobile(mctx, db)
 
 	log.Println("[DB] Auto-migrations completed successfully")
 	return nil
