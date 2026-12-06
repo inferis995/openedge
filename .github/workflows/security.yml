@@ -54,7 +54,7 @@ jobs:
           cache: true
 
       - name: Install govulncheck
-        run: go install golang.org/x/vuln/cmd/govulncheck@latest
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
 
       - name: Run govulncheck
         run: ./scripts/govulncheck-gate.sh
@@ -117,7 +117,7 @@ jobs:
           # Services are derived from the Dockerfiles that exist, so a new one
           # is scanned the day it is added rather than the day somebody
           # remembers to list it here.
-          services=$(ls -d services/*/Dockerfile | cut -d/ -f2 | sort -u | jq -R . | jq -sc .)
+          services=$(printf '%s\n' services/*/Dockerfile | cut -d/ -f2 | sort -u | jq -R . | jq -sc .)
 
           strip() { sed -E 's/^FROM (--platform=[^ ]+ )?//; s/ +[Aa][Ss] .*//'; }
           builder=$(grep -rhE '^FROM .+ [Aa][Ss] ' services/*/Dockerfile \

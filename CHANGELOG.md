@@ -5,6 +5,20 @@ All notable changes to OpenEdge will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+How this file is kept (docs/RELEASES.md):
+
+- Every change that a customer, an operator or an integrator could notice adds
+  an entry under **`## [Unreleased]`**, in the pull request that makes it,
+  under one of `Security`, `Added`, `Changed`, `Changed (action may be
+  needed)`, `Deprecated`, `Removed`, `Fixed`, `Dependencies`.
+- Cutting a release renames `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`
+  (`- LTS` appended for a long-term-support release) and opens a new, empty
+  `## [Unreleased]` above it. The release workflow publishes that section as
+  the GitHub release notes.
+- A security fix names the advisory (GHSA / CVE) once it is public.
+- Releases from v3.6.0 to v3.20.1 were tagged without a section of their own;
+  their changes are in the sections around them and in the git history.
+
 ## [Unreleased]
 
 ### Security
@@ -28,7 +42,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from a context key nothing sets, and with no scope the query returned all
   of them. The Security Center's figures were empty for the same reason.
 
+- **Release supply chain** (preparation for the EU Cyber Resilience Act).
+  Every release image is signed keylessly with cosign by the release
+  workflow and carries a CycloneDX SBOM attestation and SLSA build
+  provenance; the GitHub release ships SBOMs for the Go modules, the npm
+  packages and every image, with a signed checksum file. `SECURITY.md`
+  states the supported versions, how to report a vulnerability, the response
+  times and the CRA reporting procedure. Pull requests now fail on a
+  CRITICAL vulnerability with a fix available in the lockfiles or in the
+  core-api and web-ui images (Trivy); lower severities are reported.
+  govulncheck is pinned instead of installed at `@latest`.
+- **Signature verification on edge boxes**, opt-in:
+  `OPENEDGE_VERIFY_SIGNATURES=true` makes driver-manager refuse a driver or
+  OTA image that the release workflow did not sign (cosign, by digest). Off
+  by default: locally built images are unsigned, and verification needs the
+  public Sigstore services. The driver-manager image now includes cosign.
+
 ### Added
+
+- **Versions you can see.** SemVer from `vX.Y.Z` tags is linked into every
+  binary and the web UI at build time: `core-api --version`,
+  `openedge version` (CLI and server), `GET /api/system/version`, the
+  `version` field of `/api/health/detailed`, the Settings page header, and a
+  start-up log line in every service. driver-manager reports its own build
+  version when the installer left `AGENT_VERSION` at a placeholder.
+- **Release channels** as image tags: `:X.Y.Z`, `:X.Y`, `:stable`/`:latest`
+  (the newest release), `:lts`/`:X.Y-lts` (releases marked LTS, security
+  fixes for 12 months). See docs/RELEASES.md.
+- **Upgrade test in CI** (`test/upgrade/run.sh`, `make upgrade-test`): the
+  previous release installs and fills a database through its own API, this
+  version starts on it, and the test checks that logins, organizations,
+  tags, history and module settings read back, that no table lost rows or
+  columns, that a restart changes nothing, and that the upgraded schema has
+  every column a fresh install has.
 
 - **Forwarding per organization** (`org_mqtt_forwards`): an organization's
   administrator sends its tag values to brokers of somebody else's (a MES,

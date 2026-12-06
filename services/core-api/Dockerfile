@@ -10,8 +10,13 @@ COPY go.mod go.sum* ./
 RUN go mod download
 
 COPY . .
+# The release this binary is (docs/RELEASES.md): set by build.yml,
+# "dev" for a local build.
+ARG VERSION=dev
+ARG COMMIT=
+ARG BUILD_DATE=
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
-    go build -a -installsuffix cgo -o core-api ./services/core-api
+    go build -ldflags="-X github.com/ralph/industrial-edge-middleware/internal/version.Version=${VERSION} -X github.com/ralph/industrial-edge-middleware/internal/version.Commit=${COMMIT} -X github.com/ralph/industrial-edge-middleware/internal/version.Date=${BUILD_DATE}" -a -installsuffix cgo -o core-api ./services/core-api
 
 # Runtime stage
 # Deliberately held at 3.22 while the other images move to 3.24.

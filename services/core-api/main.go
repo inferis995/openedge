@@ -43,6 +43,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
 	"github.com/ralph/industrial-edge-middleware/internal/telemetry"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
+	"github.com/ralph/industrial-edge-middleware/internal/version"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
 )
@@ -106,6 +107,13 @@ func loadScalingCache(database *sql.DB) {
 }
 
 func main() {
+	// `core-api --version`: the release this binary was built from
+	// (docs/RELEASES.md), without connecting to anything.
+	if len(os.Args) > 1 && (os.Args[1] == "--version" || os.Args[1] == "version") {
+		fmt.Println(version.String())
+		return
+	}
+
 	// Structured logging — LOG_FORMAT=json for production (machine-parseable),
 	// default is text (human-readable for local dev).
 	if os.Getenv("LOG_FORMAT") == "json" {
@@ -805,6 +813,8 @@ func main() {
 			system.GET("/mqtt/external-clients/:id/password", middleware.RequireGlobalAdmin(), mqttClientsHandler.RevealGlobal)
 			system.GET("/mqtt/broker-clients", middleware.RequireGlobalAdmin(), mqttClientsHandler.BrokerList)
 			system.GET("/metrics", systemHandler.GetMetrics)
+			// The release this server runs (docs/RELEASES.md); any logged-in user.
+			system.GET("/version", handlers.SystemVersion)
 			// Fire a synthetic alarm to every configured notification channel.
 			// Operator-facing "is my SMTP / Telegram setup actually working?"
 			// button — returns per-channel success/error.

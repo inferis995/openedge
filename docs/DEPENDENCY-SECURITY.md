@@ -12,6 +12,13 @@ underneath it ages.
 | Container userland (Alpine, nginx) | `FROM` lines in Dockerfiles | Trivy |
 | GitHub Actions | `.github/workflows/*` | Dependabot |
 
+On every pull request, CI also runs Trivy on the lockfiles (Python included)
+and on the core-api and web-ui images: a CRITICAL with a fix available fails
+the pull request, everything from MEDIUM up is printed for the reviewer
+(job "Vulnerability Scan"). Each release publishes CycloneDX SBOMs of all four
+layers, so a customer can run the same check against what they installed
+(docs/RELEASES.md).
+
 The container layer is the one that surprises people: an OpenSSL CVE in the
 runtime image appears in no manifest at all, so a project can be green on both
 `go.sum` and `package-lock.json` and still ship a vulnerable userland.

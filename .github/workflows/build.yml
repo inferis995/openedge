@@ -1,4 +1,28 @@
-name: Build & Push Docker Images
+name: Release
+
+# A vX.Y.Z tag is a release (docs/RELEASES.md). This workflow turns it into:
+#
+#   * every image, multi-arch, tagged by version and by channel:
+#       :X.Y.Z  :X.Y  :sha-<commit>          always
+#       :stable :latest                      the highest release (not a backport)
+#       :lts    :X.Y-lts                     a tag marked "Channel: lts"
+#   * the version linked into every binary and the web UI
+#   * a CycloneDX SBOM for the Go modules, the npm packages and each image
+#   * a keyless cosign signature on each image (GitHub OIDC), plus attestations:
+#     the image SBOM (cosign) and SLSA build provenance (GitHub)
+#   * a GitHub release with the SBOMs, a signed checksum file and the
+#     CHANGELOG section for the version
+#
+# Nothing here builds from a branch: CI publishes master images separately
+# (ci.yml, docker-build), and those are neither signed nor on a channel.
+#
+# Third-party actions that receive a token or an OIDC identity are pinned to a
+# commit, not a tag: a tag can be moved to new code by whoever controls that
+# repository, a commit cannot. Dependabot rewrites both the SHA and the comment.
+#
+# The file keeps its name: internal/handlers/edge_images_test.go reads the
+# image list below, and the signature identity edge boxes verify against
+# (services/driver-manager/signature.go) names this file at a tag.
 
 on:
   push:
@@ -7,21 +31,109 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Image tag override (default: git tag)"
-        required: false
+        description: "Existing release tag to (re)build, e.g. v3.21.0"
+        required: true
         default: ""
+
+permissions:
+  contents: read
 
 env:
   REGISTRY: ghcr.io
   IMAGE_PREFIX: ${{ github.repository_owner }}/openedge
+  COSIGN_RELEASE: v3.1.6
+  SYFT_VERSION: v1.57.2
+  GO_VERSION: "1.27.4"
+  NODE_VERSION: "22"
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
+  # ── Version and channels ────────────────────────────────────────────────────
+  meta:
+    name: Version and channels
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      version: ${{ steps.v.outputs.version }}
+      minor: ${{ steps.v.outputs.minor }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+      stable: ${{ steps.v.outputs.stable }}
+      lts: ${{ steps.v.outputs.lts }}
+      commit: ${{ steps.v.outputs.commit }}
+      date: ${{ steps.v.outputs.date }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Resolve version and channels
+        id: v
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          set -euo pipefail
+          tag="${INPUT_TAG:-$GITHUB_REF_NAME}"
+          # checkout fetches tags as lightweight refs; the annotation (where
+          # "Channel: lts" lives) needs the tag objects themselves.
+          git fetch --force --tags origin
+          if ! [[ "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'$tag' is not a release tag (vX.Y.Z or vX.Y.Z-rc.N)"
+            exit 1
+          fi
+          version="${tag#v}"
+          minor="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+          prerelease=false; [ -n "${BASH_REMATCH[4]}" ] && prerelease=true
+
+          is_lts() { # the tag's own message carries a "Channel: lts" line
+            [ "$(git cat-file -t "$1" 2>/dev/null)" = tag ] &&
+              git tag -l --format='%(contents)' "$1" | grep -qiE '^channel:[[:space:]]*lts[[:space:]]*$'
+          }
+          releases() { git tag -l 'v[0-9]*.[0-9]*.[0-9]*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V; }
+
+          # :stable and :latest only move forward: a patch on an older line
+          # (a backport to an LTS) must not pull them back.
+          stable=false
+          if [ "$prerelease" = false ] && [ "$(releases | tail -1)" = "$tag" ]; then stable=true; fi
+
+          # :lts likewise: the newest tag marked LTS, so a fix on an older LTS
+          # line does not take :lts away from the current one.
+          lts=false
+          if [ "$prerelease" = false ] && is_lts "$tag"; then
+            newest=""
+            for t in $(releases); do is_lts "$t" && newest="$t"; done
+            [ "$newest" = "$tag" ] && lts=true
+            echo "LTS line $minor (newest LTS tag: $newest)"
+          fi
+
+          {
+            echo "tag=$tag"
+            echo "version=$version"
+            echo "minor=$minor"
+            echo "prerelease=$prerelease"
+            echo "stable=$stable"
+            echo "lts=$lts"
+            echo "commit=$(git rev-parse --short=12 HEAD)"
+            echo "date=$(git log -1 --format=%cI HEAD)"
+          } | tee -a "$GITHUB_OUTPUT"
+
+          if ! grep -q "^## \[$version\]" CHANGELOG.md; then
+            echo "::warning::CHANGELOG.md has no '## [$version]' section: the release notes will be empty (docs/RELEASES.md, 'Cutting a release')"
+          fi
+
+  # ── Server images ───────────────────────────────────────────────────────────
   build:
     name: Build ${{ matrix.service }}
+    needs: meta
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+      id-token: write      # keyless signing, provenance
+      attestations: write  # GitHub build provenance
     strategy:
       fail-fast: false
       matrix:
@@ -34,6 +146,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
 
       - name: Set up QEMU (for ARM emulation)
         uses: docker/setup-qemu-action@v4
@@ -48,27 +162,24 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Determine image tag
-        id: tag
-        run: |
-          if [ -n "${{ github.event.inputs.tag }}" ]; then
-            echo "tag=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Docker metadata
         id: meta
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-${{ matrix.service }}
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ needs.meta.outputs.version }}
+            type=raw,value=${{ needs.meta.outputs.minor }},enable=${{ needs.meta.outputs.prerelease == 'false' }}
+            type=raw,value=stable,enable=${{ needs.meta.outputs.stable == 'true' }}
+            type=raw,value=latest,enable=${{ needs.meta.outputs.stable == 'true' }}
+            type=raw,value=lts,enable=${{ needs.meta.outputs.lts == 'true' }}
+            type=raw,value=${{ needs.meta.outputs.minor }}-lts,enable=${{ needs.meta.outputs.lts == 'true' }}
             type=sha,prefix=sha-
+          labels: |
+            org.opencontainers.image.version=${{ needs.meta.outputs.version }}
 
       - name: Build and push (${{ matrix.service }})
+        id: push
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -77,20 +188,36 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          # Baked into core-api so the edge installer it serves pins a box to
-          # this release instead of to whatever "latest" becomes later.
+          # Linked into the binaries (internal/version) and the UI bundle.
+          # core-api also bakes VERSION in as OPENEDGE_VERSION, so the edge
+          # installer it serves pins a box to this release instead of to
+          # whatever "latest" becomes later.
           build-args: |
-            VERSION=${{ steps.meta.outputs.version }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+            VERSION=${{ needs.meta.outputs.version }}
+            COMMIT=${{ needs.meta.outputs.commit }}
+            BUILD_DATE=${{ needs.meta.outputs.date }}
+          cache-from: type=gha,scope=release-${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=release-${{ matrix.service }}
 
-  # Build edge-specific services (driver-manager etc.) for ARM too
+      - name: Supply chain (${{ matrix.service }})
+        uses: ./.github/actions/sign-and-attest
+        with:
+          image: ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-${{ matrix.service }}
+          digest: ${{ steps.push.outputs.digest }}
+          service: ${{ matrix.service }}
+          cosign-release: ${{ env.COSIGN_RELEASE }}
+          syft-version: ${{ env.SYFT_VERSION }}
+
+  # ── Edge images: everything a box can be asked to run ───────────────────────
   build-edge:
     name: Build edge service ${{ matrix.service }}
+    needs: meta
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
     strategy:
       fail-fast: false
       matrix:
@@ -127,26 +254,21 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
 
-      - name: Check if Dockerfile exists
-        id: check
-        run: |
-          if [ -f "${{ matrix.path }}/Dockerfile" ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
+      # A release must not silently skip an image: edge_images_test.go checks
+      # every Dockerfile named here exists, and this fails if one went away.
+      - name: Check the Dockerfile exists
+        run: test -f "${{ matrix.path }}/Dockerfile"
 
       - name: Set up QEMU
-        if: steps.check.outputs.exists == 'true'
         uses: docker/setup-qemu-action@v4
 
       - name: Set up Buildx
-        if: steps.check.outputs.exists == 'true'
         uses: docker/setup-buildx-action@v4
 
       - name: Log in to GHCR
-        if: steps.check.outputs.exists == 'true'
         uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
@@ -154,19 +276,23 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Docker metadata
-        if: steps.check.outputs.exists == 'true'
         id: meta
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-${{ matrix.service }}
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ needs.meta.outputs.version }}
+            type=raw,value=${{ needs.meta.outputs.minor }},enable=${{ needs.meta.outputs.prerelease == 'false' }}
+            type=raw,value=stable,enable=${{ needs.meta.outputs.stable == 'true' }}
+            type=raw,value=latest,enable=${{ needs.meta.outputs.stable == 'true' }}
+            type=raw,value=lts,enable=${{ needs.meta.outputs.lts == 'true' }}
+            type=raw,value=${{ needs.meta.outputs.minor }}-lts,enable=${{ needs.meta.outputs.lts == 'true' }}
             type=sha,prefix=sha-
+          labels: |
+            org.opencontainers.image.version=${{ needs.meta.outputs.version }}
 
       - name: Build and push (${{ matrix.service }})
-        if: steps.check.outputs.exists == 'true'
+        id: push
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -175,5 +301,147 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          build-args: |
+            VERSION=${{ needs.meta.outputs.version }}
+            COMMIT=${{ needs.meta.outputs.commit }}
+            BUILD_DATE=${{ needs.meta.outputs.date }}
+          cache-from: type=gha,scope=release-${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=release-${{ matrix.service }}
+
+      - name: Supply chain (${{ matrix.service }})
+        uses: ./.github/actions/sign-and-attest
+        with:
+          image: ${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}-${{ matrix.service }}
+          digest: ${{ steps.push.outputs.digest }}
+          service: ${{ matrix.service }}
+          cosign-release: ${{ env.COSIGN_RELEASE }}
+          syft-version: ${{ env.SYFT_VERSION }}
+
+  # ── SBOMs of the source dependencies ────────────────────────────────────────
+  # The image SBOMs list what is IN each image; these list what the code
+  # declares, in the form a customer's dependency-track or a CRA technical
+  # file expects: every Go module, every npm package that reaches the browser.
+  source-sbom:
+    name: Source SBOMs
+    needs: meta
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: services/web-ui/package-lock.json
+
+      - name: Go modules (CycloneDX)
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          go install github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@v1.12.0
+          mkdir -p sbom
+          cyclonedx-gomod mod -licenses -type application -json \
+            -output "sbom/openedge-${VERSION}-go-modules.cdx.json" .
+
+      - name: npm packages shipped to the browser (CycloneDX)
+        working-directory: services/web-ui
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          npm ci --ignore-scripts
+          npx --yes @cyclonedx/cyclonedx-npm@7.0.1 --omit dev \
+            --output-format JSON --output-file "../../sbom/openedge-${VERSION}-web-ui-npm.cdx.json"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sbom-source
+          path: sbom/
+          if-no-files-found: error
+
+  # ── The GitHub release ──────────────────────────────────────────────────────
+  release:
+    name: GitHub release
+    needs: [meta, build, build-edge, source-sbom]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # create the release
+      id-token: write   # sign the checksum file
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
+
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: sbom-*
+          path: dist
+          merge-multiple: true
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: ${{ env.COSIGN_RELEASE }}
+
+      - name: Checksums, signed
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          ls -l
+          sha256sum -- *.json > SHA256SUMS
+          # Keyless: the certificate names this workflow at this tag. Verify
+          # with the command in docs/RELEASES.md.
+          cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
+
+      - name: Release notes
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          # The CHANGELOG section for this version, without its heading.
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "See CHANGELOG.md." > notes.md
+          cat >> notes.md <<EOF
+
+          ---
+
+          ### Verify this release
+
+          Images are signed keylessly by this repository's release workflow. See
+          [docs/RELEASES.md](https://github.com/${REPO}/blob/v${VERSION}/docs/RELEASES.md#verifying-a-release).
+
+          \`\`\`bash
+          cosign verify ghcr.io/${OWNER}/openedge-core-api:${VERSION} \\
+            --certificate-identity-regexp '^https://github\\.com/${REPO}/\\.github/workflows/build\\.yml@refs/tags/v' \\
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          \`\`\`
+
+          SBOMs (CycloneDX): one per image, one for the Go modules, one for the
+          npm packages. \`SHA256SUMS\` lists them; \`SHA256SUMS.sigstore.json\`
+          is its signature.
+          EOF
+
+      - name: Publish
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        with:
+          tag_name: ${{ needs.meta.outputs.tag }}
+          name: OpenEdge ${{ needs.meta.outputs.version }}${{ needs.meta.outputs.lts == 'true' && ' (LTS)' || '' }}
+          body_path: notes.md
+          prerelease: ${{ needs.meta.outputs.prerelease == 'true' }}
+          make_latest: ${{ needs.meta.outputs.stable == 'true' && 'true' || 'false' }}
+          fail_on_unmatched_files: true
+          files: |
+            dist/*.cdx.json
+            dist/SHA256SUMS
+            dist/SHA256SUMS.sigstore.json

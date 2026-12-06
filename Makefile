@@ -1,5 +1,15 @@
 .PHONY: forecast-up forecast-down forecast-status forecast-logs forecast-import-model
-.PHONY: build up start down restart logs clean help setup-env install-service uninstall-service onprem-tls onprem-tls-down backup-now backup-to-usb restore export-root-ca update update-check kiosk-linux lint lint-go lint-frontend test test-go test-frontend test-coverage swagger hooks-install vps-up vps-up-edge vps-down vps-logs vps-status coolify-build coolify-up coolify-down monitoring-up monitoring-down monitoring-logs build-cli install-cli
+.PHONY: build up start down restart logs clean help setup-env install-service uninstall-service onprem-tls onprem-tls-down backup-now backup-to-usb restore export-root-ca update update-check kiosk-linux lint lint-go lint-frontend test test-go test-frontend test-coverage swagger hooks-install version upgrade-test vps-up vps-up-edge vps-down vps-logs vps-status coolify-build coolify-up coolify-down monitoring-up monitoring-down monitoring-logs build-cli install-cli
+
+# ── Version (docs/RELEASES.md) ───────────────────────────────────────────────
+# SemVer from the nearest vX.Y.Z tag; an untagged commit reads 3.20.1-315-gabc1234.
+# Linked into every Go binary as internal/version and shown by
+# `core-api --version`, `openedge version` and GET /api/system/version.
+VERSION    ?= $(shell git describe --tags --match 'v[0-9]*.[0-9]*.[0-9]*' --dirty --always 2>/dev/null | sed 's/^v//')
+COMMIT     ?= $(shell git rev-parse --short=12 HEAD 2>/dev/null)
+BUILD_DATE ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
+VERSION_PKG = github.com/ralph/industrial-edge-middleware/internal/version
+GO_LDFLAGS  = -s -w -X $(VERSION_PKG).Version=$(VERSION) -X $(VERSION_PKG).Commit=$(COMMIT) -X $(VERSION_PKG).Date=$(BUILD_DATE)
 
 COMPOSE         = docker compose
 COMPOSE_TLS     = docker compose --profile tls
@@ -347,7 +357,7 @@ test-coverage:
 ## Build the OpenEdge CLI binary → bin/openedge
 build-cli:
 	@mkdir -p bin
-	go build -ldflags="-s -w" -o bin/openedge ./services/cli/
+	go build -ldflags="$(GO_LDFLAGS)" -o bin/openedge ./services/cli/
 	@echo "[cli] Built → bin/openedge"
 
 ## Install the OpenEdge CLI to /usr/local/bin (requires sudo)
@@ -355,6 +365,14 @@ install-cli: build-cli
 	sudo cp bin/openedge /usr/local/bin/openedge
 	@echo "[cli] Installed → /usr/local/bin/openedge"
 	@echo "      Run: openedge login --url https://your-openedge.com"
+
+## Print the version a build from this checkout carries (docs/RELEASES.md)
+version:
+	@echo "$(VERSION) ($(COMMIT))"
+
+## Upgrade test: the previous release migrated to this checkout (test/upgrade/run.sh, needs root + Postgres)
+upgrade-test:
+	sudo env "PATH=$$PATH" test/upgrade/run.sh
 
 ## Regenerate Swagger/OpenAPI docs
 swagger:
@@ -403,6 +421,8 @@ help:
 	@echo "  ── CLI ─────────────────────────────────────────────────────"
 	@echo "  make build-cli       Build openedge CLI → bin/openedge"
 	@echo "  make install-cli     Install openedge CLI → /usr/local/bin/openedge"
+	@echo "  make version         Version a build from this checkout carries"
+	@echo "  make upgrade-test    Previous release → this checkout, data intact (root)"
 	@echo ""
 	@echo "  ── Quality ─────────────────────────────────────────────────"
 	@echo "  make lint            Run all linters"

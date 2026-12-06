@@ -1,0 +1,70 @@
+name: Sign and attest an image
+description: >
+  Keyless cosign signature, CycloneDX SBOM (syft) attached as a cosign
+  attestation and uploaded as a workflow artifact, and GitHub SLSA build
+  provenance, for one image already pushed by digest. Used by build.yml for
+  every image of a release; docs/RELEASES.md has the matching verification
+  commands. The calling job needs id-token: write, attestations: write and
+  packages: write, and must be logged in to the registry.
+
+inputs:
+  image:
+    description: Image name without tag, e.g. ghcr.io/owner/openedge-core-api
+    required: true
+  digest:
+    description: The pushed manifest digest (sha256:...)
+    required: true
+  service:
+    description: Short name used in file and artifact names
+    required: true
+  cosign-release:
+    description: cosign version to install
+    required: true
+  syft-version:
+    description: syft version the SBOM action runs
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      with:
+        cosign-release: ${{ inputs.cosign-release }}
+
+    # By digest, never by tag: a tag can be moved after signing, a digest is
+    # the content.
+    - name: Sign
+      shell: bash
+      env:
+        REF: ${{ inputs.image }}@${{ inputs.digest }}
+      run: cosign sign --yes "$REF"
+
+    - name: SBOM (CycloneDX)
+      uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+      with:
+        image: ${{ inputs.image }}@${{ inputs.digest }}
+        format: cyclonedx-json
+        output-file: sbom-image-${{ inputs.service }}.cdx.json
+        syft-version: ${{ inputs.syft-version }}
+        upload-artifact: false
+        upload-release-assets: false
+
+    - name: Attach the SBOM to the image as a signed attestation
+      shell: bash
+      env:
+        REF: ${{ inputs.image }}@${{ inputs.digest }}
+        SBOM: sbom-image-${{ inputs.service }}.cdx.json
+      run: cosign attest --yes --type cyclonedx --predicate "$SBOM" "$REF"
+
+    - name: Build provenance (SLSA, GitHub attestation)
+      uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      with:
+        subject-name: ${{ inputs.image }}
+        subject-digest: ${{ inputs.digest }}
+        push-to-registry: true
+
+    - uses: actions/upload-artifact@v7
+      with:
+        name: sbom-image-${{ inputs.service }}
+        path: sbom-image-${{ inputs.service }}.cdx.json
+        if-no-files-found: error
