@@ -665,7 +665,9 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 		// value ever arrived.
 		fmt.Sprintf("MQTT_USERNAME=%s", mqttUser),
 		fmt.Sprintf("MQTT_PASSWORD=%s", mqttPass),
-		"SPARKPLUG_ENABLED=true",
+		// Sparkplug B on every driver unless the platform turns it off
+		// (internal/sparkplug, docs/adr/0002-sparkplug-on-every-driver.md).
+		"SPARKPLUG_ENABLED=" + getEnv("SPARKPLUG_ENABLED", "true"),
 		// To read secrets core-api stores encrypted, such as an OPC UA
 		// gateway's client key (internal/opcua). Empty where none is set.
 		fmt.Sprintf("ENCRYPTION_KEY=%s", getEnv("ENCRYPTION_KEY", "")),

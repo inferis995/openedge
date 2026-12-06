@@ -174,7 +174,7 @@ func main() {
 		log.Printf("[DRIVER-REDIS] Warning: Failed to load settings: %v", err)
 	}
 
-	driver.pub = sparkplug.NewPublisher(mqttClient, sparkplug.Setup{MQTT: mqttCfg, Mode: driver.publishMode})
+	driver.pub = sparkplug.NewPublisher(mqttClient, &sparkplug.Setup{MQTT: mqttCfg, Mode: driver.publishMode})
 
 	if err := driver.loadConfig(); err != nil {
 		log.Fatalf("Failed to load gateway configuration: %v", err)

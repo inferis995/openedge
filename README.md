@@ -91,7 +91,7 @@ Each customer organization is fully isolated: siloed data, siloed MQTT credentia
 - **Real-Time Processing** — Sub-second latency with Redis caching and WebSocket push
 - **Time-Series Database** — TimescaleDB with automatic retention policies
 - **Write Commands** — Bidirectional PLC control via MQTT (i3X write permission)
-- **Sparkplug B** — Dual format support (plain MQTT + Sparkplug B)
+- **Sparkplug B on every driver** — each gateway an edge node (`spBv1.0/org-{org}/…`), machines as devices, measures as aliased metrics with units; births, report by exception, deaths (will), rebirth, DCMD writes checked and audited like every write ([docs/adr/0002-sparkplug-on-every-driver.md](docs/adr/0002-sparkplug-on-every-driver.md))
 
 **Alarms & Analytics**
 - **Advanced Alarm System** — Configurable thresholds, delays, hysteresis, per-tag ACK
@@ -271,7 +271,7 @@ Internet
 
 **Multi-tenant isolation**: each organization has its own MQTT user (`org-{id}`), its own Unified Namespace tree (`uns/{org_id}/#`, the only one its logins can read), and JWT org_id claim. Data is always filtered server-side by org_id — no cross-tenant leakage is possible.
 
-**Unified Namespace**: every value lives on one MQTT tree, `uns/{org_id}/{site}/{area}/{line}/{machine}/{measure}`, retained (a client that connects reads the whole plant's current state at once), with `…/_meta` (unit, limits, type), `…/{machine}/_meta`, `…/{machine}/_events/alarm` and `…/{measure}/_set` for logins allowed to write. Tags bound to a machine keep their topic when the PLC moves to another gateway. See [docs/adr/0001-unified-namespace.md](docs/adr/0001-unified-namespace.md).
+**Unified Namespace**: every value lives on one MQTT tree, `uns/{org_id}/{site}/{area}/{line}/{machine}/{measure}`, retained (a client that connects reads the whole plant's current state at once), with `…/_meta` (unit, limits, type), `…/{machine}/_meta`, `…/{machine}/_events/alarm` and `…/{measure}/_set` for logins allowed to write. Tags bound to a machine keep their topic when the PLC moves to another gateway. A machine publishes its state (`…/_state`), its OEE (`…/_oee`, OEE module) and its recipe loads; an area its shift (`…/{area}/_state`). The **Unified Namespace** page of the web UI browses the tree with live values (`openedge uns tree`, MCP `browse_uns`). See [docs/adr/0001-unified-namespace.md](docs/adr/0001-unified-namespace.md).
 
 ---
 

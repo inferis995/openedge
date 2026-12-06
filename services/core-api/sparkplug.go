@@ -101,15 +101,17 @@ func gatewayTags(all []uns.Tag, gatewayID int) []uns.Tag {
 // or by its name within the device of the topic. Either way it must be a
 // measure of that device of that edge node, as its births declared it.
 func commandTarget(tags []uns.Tag, device string, m *sparkplug.Metric) (*uns.Tag, string) {
-	for _, d := range sparkplug.Devices(tags) {
+	devices := sparkplug.Devices(tags)
+	for i := range devices {
+		d := &devices[i]
 		if d.ID != device {
 			continue
 		}
 		for _, def := range d.Metrics {
 			if (m.Alias > 0 && uint64(def.TagID) == m.Alias) || (m.Alias == 0 && m.Name != "" && def.Name == m.Name) {
-				for i := range tags {
-					if tags[i].ID == def.TagID {
-						return &tags[i], ""
+				for j := range tags {
+					if tags[j].ID == def.TagID {
+						return &tags[j], ""
 					}
 				}
 			}

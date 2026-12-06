@@ -195,6 +195,14 @@ func TestBirthsDeclareEveryMeasureWithAliasTypeAndUnit(t *testing.T) {
 	if nb.Seq != 0 || metric(nb, "bdSeq") == nil || metric(nb, MetricRebirth) == nil {
 		t.Fatalf("NBIRTH: %+v", nb)
 	}
+}
+
+func TestADeviceBirthDeclaresUnitsRangesAndTopics(t *testing.T) {
+	_, b := start(t)
+	msgs := b.conn(t, 0).messages()
+	if len(msgs) != 3 {
+		t.Fatalf("%d messages", len(msgs))
+	}
 	// Devices: the press first (machine id 5 after the gateway's own, 0).
 	if msgs[1].topic != "spBv1.0/org-3/DBIRTH/plc-linea-1_7/plc-linea-1" ||
 		msgs[2].topic != "spBv1.0/org-3/DBIRTH/plc-linea-1_7/pressa-1" {
@@ -357,7 +365,7 @@ func TestThePublisherFollowsThePublishMode(t *testing.T) {
 	b := &fakeBroker{}
 	ns := &fakeConn{subs: map[string]mqtt.RetainedHandler{}}
 	mode := models.PublishModeDual
-	p := NewPublisher(ns, Setup{Dial: b.dial, Mode: func() models.PublishMode { return mode }})
+	p := NewPublisher(ns, &Setup{Dial: b.dial, Mode: func() models.PublishMode { return mode }})
 	p.Define(Gateway{OrgID: 3, ID: 7, Name: "PLC Linea 1", Protocol: "MODBUS_TCP"}, plant())
 	defer p.Close()
 	c := b.conn(t, 0)

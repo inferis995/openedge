@@ -26,7 +26,9 @@ type ProfileNow struct {
 func (h *OEEHandler) SnapshotsNow(ctx context.Context, now time.Time) []ProfileNow {
 	off := modules.OrgsWithout(ctx, h.db, modules.OEE)
 	var out []ProfileNow
-	for _, p := range h.loadEnabledProfiles() {
+	profiles := h.loadEnabledProfiles()
+	for i := range profiles {
+		p := &profiles[i]
 		if off[p.OrgID] || p.OrgID <= 0 {
 			continue
 		}

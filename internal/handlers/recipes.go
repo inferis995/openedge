@@ -370,7 +370,7 @@ type RecipeLoaded struct {
 
 // OnRecipeRun is told of every recipe load: core-api publishes it on the
 // Unified Namespace as an event of the machines it wrote to.
-var OnRecipeRun func(RecipeLoaded)
+var OnRecipeRun func(*RecipeLoaded)
 
 // Load executes the recipe: re-validates every tag belongs to the
 // caller's org, publishes one MQTT write per (tag, value), then
@@ -568,7 +568,7 @@ done:
 				tagIDs = append(tagIDs, results[i].TagID)
 			}
 		}
-		OnRecipeRun(RecipeLoaded{OrgID: orgID, RecipeID: id, RunID: int(runID), By: actorName, Status: status, TagIDs: tagIDs})
+		OnRecipeRun(&RecipeLoaded{OrgID: orgID, RecipeID: id, RunID: int(runID), By: actorName, Status: status, TagIDs: tagIDs})
 	}
 
 	c.JSON(http.StatusOK, gin.H{

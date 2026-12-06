@@ -1043,16 +1043,7 @@ func decodeProperty(data []byte) Property {
 				return p
 			}
 			off += n
-			switch num {
-			case propertyValueTypeField:
-				p.Type = MetricDataType(v)
-			case propertyValueIntField:
-				p.Value = int64(int32(v))
-			case propertyValueLongField:
-				p.Value = int64(v)
-			default:
-				p.Value = v != 0
-			}
+			p.setVarint(num, v)
 		case num == propertyValueFloatField && typ == protowire.Fixed32Type:
 			v, n := protowire.ConsumeFixed32(data[off:])
 			if n < 0 {
@@ -1083,4 +1074,18 @@ func decodeProperty(data []byte) Property {
 		}
 	}
 	return p
+}
+
+// setVarint stores a property's varint field: its type, or its value.
+func (p *Property) setVarint(num protowire.Number, v uint64) {
+	switch num {
+	case propertyValueTypeField:
+		p.Type = MetricDataType(v)
+	case propertyValueIntField:
+		p.Value = int64(int32(v))
+	case propertyValueLongField:
+		p.Value = int64(v)
+	default:
+		p.Value = v != 0
+	}
 }

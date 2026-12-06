@@ -241,7 +241,7 @@ func main() {
 	}
 	log.Printf("Subscribed to settings reload topic: %s", settingsReloadTopic)
 
-	driver.pub = sparkplug.NewPublisher(mqttClient, sparkplug.Setup{MQTT: mqttCfg, Mode: driver.publishMode})
+	driver.pub = sparkplug.NewPublisher(mqttClient, &sparkplug.Setup{MQTT: mqttCfg, Mode: driver.publishMode})
 
 	// Load initial configuration
 	if err := driver.loadConfig(); err != nil {

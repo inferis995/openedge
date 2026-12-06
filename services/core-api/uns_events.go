@@ -149,57 +149,30 @@ func (m *machineEvents) run(ctx context.Context) {
 	}
 }
 
+// assetRow is one machine as refresh reads it.
+type assetRow struct {
+	id, org, tag            int
+	name, state, reason, by string
+	at                      sql.NullTime
+}
+
 // refresh reloads the machines, their state tags and the states set through
 // the API, places each machine in the tree, and publishes what changed.
 func (m *machineEvents) refresh(ctx context.Context) {
-	rows, err := m.db.QueryContext(ctx, `
-		SELECT a.id, a.org_id, a.name, COALESCE(a.state_tag_id, 0),
-		       COALESCE(s.state, ''), COALESCE(s.reason, ''), COALESCE(s.set_by, ''), s.updated_at
-		FROM assets a LEFT JOIN uns_machine_states s ON s.asset_id = a.id AND s.org_id = a.org_id
-		ORDER BY a.id`)
+	list, err := m.readAssets(ctx)
 	if err != nil {
 		log.Printf("[UNS] machine states: %v", err)
 		return
 	}
-	type row struct {
-		id, org, tag             int
-		name, state, reason, by string
-		at                      sql.NullTime
-	}
-	var list []row
-	for rows.Next() {
-		var r row
-		if err := rows.Scan(&r.id, &r.org, &r.name, &r.tag, &r.state, &r.reason, &r.by, &r.at); err == nil {
-			list = append(list, r)
-		}
-	}
-	_ = rows.Close()
-
-	nodes := map[int]map[int]topics.Node{} // org → asset → node
-	if owners != nil {
-		for _, r := range list {
-			if _, ok := nodes[r.org]; ok {
-				continue
-			}
-			byAsset := map[int]topics.Node{}
-			for _, t := range owners.Org(r.org) {
-				if t.AssetID > 0 {
-					if _, seen := byAsset[t.AssetID]; !seen {
-						byAsset[t.AssetID] = t.Node
-					}
-				}
-			}
-			nodes[r.org] = byAsset
-		}
-	}
-
+	nodes := machineNodes(list)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	old := m.assets
 	m.assets = map[int]*assetState{}
 	m.stateTags = map[int][]int{}
 	m.orgsWith = map[int]bool{}
-	for _, r := range list {
+	for i := range list {
+		r := &list[i]
 		a := &assetState{orgID: r.org, stateTag: r.tag, name: r.name}
 		if o, ok := old[r.id]; ok {
 			a.cur, a.published = o.cur, o.published
@@ -209,29 +182,81 @@ func (m *machineEvents) refresh(ctx context.Context) {
 			a.node = &n
 		}
 		a.cur.AssetID, a.cur.Machine = r.id, r.name
-		switch {
-		case r.tag > 0:
-			m.stateTags[r.tag] = append(m.stateTags[r.tag], r.id)
-			m.orgsWith[r.org] = true
-			if a.cur.Source != "state_tag" || a.cur.TagID != r.tag {
-				v, q, ts := m.lastValue(r.tag)
-				m.applyTag(a, r.tag, v, q, ts)
-			}
-		case r.state != "":
-			at := time.Now().UnixMilli()
-			if r.at.Valid {
-				at = r.at.Time.UnixMilli()
-			}
-			if a.cur.Source != "api" || a.cur.State != r.state || a.cur.Reason != r.reason {
-				a.cur = MachineState{AssetID: r.id, Machine: r.name, State: r.state, Since: at, Source: "api",
-					Reason: r.reason, By: r.by}
-			}
-		default:
-			a.cur = MachineState{AssetID: r.id, Machine: r.name, State: "unknown", Source: "none"}
-		}
+		m.applyRow(a, r)
 		m.assets[r.id] = a
 		m.publishLocked(a)
 	}
+}
+
+// applyRow sets a machine's state from its row: its state tag's value, the
+// state the API set, or none.
+func (m *machineEvents) applyRow(a *assetState, r *assetRow) {
+	switch {
+	case r.tag > 0:
+		m.stateTags[r.tag] = append(m.stateTags[r.tag], r.id)
+		m.orgsWith[r.org] = true
+		if a.cur.Source != "state_tag" || a.cur.TagID != r.tag {
+			v, q, ts := m.lastValue(r.tag)
+			m.applyTag(a, r.tag, v, q, ts)
+		}
+	case r.state != "":
+		at := time.Now().UnixMilli()
+		if r.at.Valid {
+			at = r.at.Time.UnixMilli()
+		}
+		if a.cur.Source != "api" || a.cur.State != r.state || a.cur.Reason != r.reason {
+			a.cur = MachineState{AssetID: r.id, Machine: r.name, State: r.state, Since: at, Source: "api",
+				Reason: r.reason, By: r.by}
+		}
+	default:
+		a.cur = MachineState{AssetID: r.id, Machine: r.name, State: "unknown", Source: "none"}
+	}
+}
+
+// machineNodes places each machine: the node of its first tag, by
+// organization and machine id.
+func machineNodes(list []assetRow) map[int]map[int]topics.Node {
+	nodes := map[int]map[int]topics.Node{}
+	if owners == nil {
+		return nodes
+	}
+	for i := range list {
+		org := list[i].org
+		if _, ok := nodes[org]; ok {
+			continue
+		}
+		byAsset := map[int]topics.Node{}
+		placed := owners.Org(org)
+		for j := range placed {
+			t := &placed[j]
+			if _, seen := byAsset[t.AssetID]; t.AssetID > 0 && !seen {
+				byAsset[t.AssetID] = t.Node
+			}
+		}
+		nodes[org] = byAsset
+	}
+	return nodes
+}
+
+// readAssets reads every machine with its state tag and API state.
+func (m *machineEvents) readAssets(ctx context.Context) ([]assetRow, error) {
+	rows, err := m.db.QueryContext(ctx, `
+		SELECT a.id, a.org_id, a.name, COALESCE(a.state_tag_id, 0),
+		       COALESCE(s.state, ''), COALESCE(s.reason, ''), COALESCE(s.set_by, ''), s.updated_at
+		FROM assets a LEFT JOIN uns_machine_states s ON s.asset_id = a.id AND s.org_id = a.org_id
+		ORDER BY a.id`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var list []assetRow
+	for rows.Next() {
+		var r assetRow
+		if err := rows.Scan(&r.id, &r.org, &r.name, &r.tag, &r.state, &r.reason, &r.by, &r.at); err == nil {
+			list = append(list, r)
+		}
+	}
+	return list, rows.Err()
 }
 
 // lastValue is a tag's current value from core-api's Redis.
@@ -376,7 +401,9 @@ func (m *machineEvents) publishShifts(ctx context.Context) {
 			cur = &ShiftInfo{ID: sh.ID, Name: sh.Name, Start: start.UnixMilli(), End: end.UnixMilli()}
 		}
 		seen := map[string]bool{}
-		for _, t := range owners.Org(org) {
+		placed := owners.Org(org)
+		for i := range placed {
+			t := &placed[i]
 			topic := topics.AreaState(org, t.Node.Site, t.Node.Area)
 			if seen[topic] {
 				continue
@@ -437,7 +464,9 @@ func (m *machineEvents) publishOEE(ctx context.Context) {
 	byTopic := map[string][]OEEPayload{}
 	var order []string
 	now := time.Now()
-	for _, p := range m.oee.SnapshotsNow(ctx, now) {
+	snaps := m.oee.SnapshotsNow(ctx, now)
+	for i := range snaps {
+		p := &snaps[i]
 		var node *topics.Node
 		for _, id := range p.TagIDs {
 			if t, ok := owners.Tag(p.OrgID, id); ok {
@@ -476,7 +505,7 @@ func (m *machineEvents) publishOEE(ctx context.Context) {
 }
 
 // recipeLoaded publishes a recipe load on every machine it wrote to.
-func (m *machineEvents) recipeLoaded(r handlers.RecipeLoaded) {
+func (m *machineEvents) recipeLoaded(r *handlers.RecipeLoaded) {
 	if owners == nil || m.pub == nil {
 		return
 	}
@@ -522,7 +551,7 @@ type machineStateRequest struct {
 	Reason string `json:"reason"`
 }
 
-// getMachineState GET /api/uns/machines/:id/state
+// getMachineState answers GET /api/uns/machines/:id/state.
 func getMachineState(db *sql.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		org, id, ok := machineOfRequest(c, db)

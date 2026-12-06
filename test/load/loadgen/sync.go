@@ -44,6 +44,9 @@ func (o oneByOne) PublishWithQoS(topic string, payload interface{}, qos byte, re
 func (o oneByOne) IsConnected() bool { return o.c.IsConnected() }
 
 func runSync(ctx context.Context, db *sql.DB, org, nTags int, broker, user, pass string, batched bool) syncResult {
+	if _, err := db.ExecContext(ctx, `DELETE FROM uns_retained WHERE org_id = $1`, org); err != nil {
+		log.Fatalf("uns_retained: %v", err)
+	}
 	host, portS, _ := strings.Cut(broker, ":")
 	port, _ := strconv.Atoi(portS)
 	c := mqtt.NewClient(mqtt.Config{Host: host, Port: port, Username: user, Password: pass, CleanSession: true,
@@ -51,10 +54,17 @@ func runSync(ctx context.Context, db *sql.DB, org, nTags int, broker, user, pass
 	if err := c.Connect(); err != nil {
 		log.Fatalf("MQTT: %v", err)
 	}
-	defer c.Disconnect(250)
-	if _, err := db.ExecContext(ctx, `DELETE FROM uns_retained WHERE org_id = $1`, org); err != nil {
-		log.Fatalf("uns_retained: %v", err)
+	r, err := timeSync(ctx, db, c, org, batched)
+	c.Disconnect(250)
+	if err != nil {
+		log.Fatalf("sync: %v", err)
 	}
+	r.Tags = nTags
+	return r
+}
+
+// timeSync runs two passes: the first, timed, then one with nothing to do.
+func timeSync(ctx context.Context, db *sql.DB, c *mqtt.Client, org int, batched bool) (syncResult, error) {
 	s := &uns.Syncer{DB: db, MQTT: c}
 	if !batched {
 		s.MQTT = oneByOne{c}
@@ -62,15 +72,15 @@ func runSync(ctx context.Context, db *sql.DB, org, nTags int, broker, user, pass
 	t0 := time.Now()
 	res, err := s.SyncOrg(ctx, org)
 	if err != nil {
-		log.Fatalf("sync: %v", err)
+		return syncResult{}, err
 	}
 	took := time.Since(t0).Seconds()
 	t1 := time.Now()
 	if _, err := s.SyncOrg(ctx, org); err != nil {
-		log.Fatalf("second sync: %v", err)
+		return syncResult{}, err
 	}
-	return syncResult{Tags: nTags, Batched: batched, Published: res.Published, Seconds: took,
-		PerSecond: float64(res.Published) / took, SecondPass: time.Since(t1).Seconds()}
+	return syncResult{Batched: batched, Published: res.Published, Seconds: took,
+		PerSecond: float64(res.Published) / took, SecondPass: time.Since(t1).Seconds()}, nil
 }
 
 func printSync(r syncResult) {

@@ -198,7 +198,7 @@ func run() error {
 	}()
 
 	d := &Driver{gatewayID: gatewayID, db: db, stopChan: make(chan struct{})}
-	d.pub = sparkplug.NewPublisher(sysPublisher{d}, sparkplug.Setup{MQTT: mqtt.Config{
+	d.pub = sparkplug.NewPublisher(sysPublisher{d}, &sparkplug.Setup{MQTT: mqtt.Config{
 		Host:     getEnv("MQTT_HOST", "mosquitto"),
 		Port:     getEnvInt("MQTT_PORT", 1883),
 		ClientID: fmt.Sprintf("driver-lorawan-%d", gatewayID),

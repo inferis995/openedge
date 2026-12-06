@@ -109,7 +109,9 @@ func (s *HistorianService) publishMode() models.PublishMode {
 		return s.mode
 	}
 	var v string
-	if err := s.db.QueryRow(`SELECT value FROM global_settings WHERE key = 'publish_mode'`).Scan(&v); err == nil {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := s.db.QueryRowContext(ctx, `SELECT value FROM global_settings WHERE key = 'publish_mode'`).Scan(&v); err == nil {
 		if m := models.PublishMode(v); m.IsValid() {
 			s.mode = m
 		}

@@ -154,7 +154,7 @@ func run() error {
 		previous:        map[int]sample{},
 		settingsManager: settings.NewManager(database),
 	}
-	d.pub = sparkplug.NewPublisher(mqttClient, sparkplug.Setup{MQTT: mqttCfg, Mode: d.publishMode})
+	d.pub = sparkplug.NewPublisher(mqttClient, &sparkplug.Setup{MQTT: mqttCfg, Mode: d.publishMode})
 	d.net = newNetwork(d)
 	d.alarms = newAlarmSync(d)
 	d.trends = newTrendSync(d)

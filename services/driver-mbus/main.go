@@ -168,7 +168,7 @@ func run() error {
 		previous:        map[int]sample{},
 		settingsManager: settings.NewManager(database),
 	}
-	d.pub = sparkplug.NewPublisher(mqttClient, sparkplug.Setup{MQTT: mqttCfg, Mode: d.publishMode})
+	d.pub = sparkplug.NewPublisher(mqttClient, &sparkplug.Setup{MQTT: mqttCfg, Mode: d.publishMode})
 	if err = d.settingsManager.Load(); err != nil {
 		log.Printf("%s settings: %v", logPrefix, err)
 	}

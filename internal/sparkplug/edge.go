@@ -41,9 +41,9 @@ type Dialer func(will Will, lost func(error)) (Conn, error)
 // and the edge node's must be its NDEATH. And every connection of an edge
 // node needs a new will (a new bdSeq), which paho cannot change on a client
 // it reconnects by itself: the edge node reconnects with a new client.
-func MQTTDialer(base mqtt.Config) Dialer {
+func MQTTDialer(base *mqtt.Config) Dialer {
 	return func(will Will, lost func(error)) (Conn, error) {
-		cfg := base
+		cfg := *base
 		cfg.ClientID = base.ClientID + "-spb"
 		cfg.LWTTopic, cfg.LWTPayload, cfg.LWTQoS, cfg.LWTRetained = will.Topic, string(will.Payload), 1, false
 		cfg.Manual, cfg.OnLost = true, lost
@@ -175,7 +175,8 @@ func (e *EdgeNode) Reload(tags []uns.Tag) {
 func (e *EdgeNode) define(tags []uns.Tag) bool {
 	defs := Devices(tags)
 	h := sha256.New()
-	for _, d := range defs {
+	for i := range defs {
+		d := &defs[i]
 		_, _ = fmt.Fprintf(h, "%s|%s|%s|%s|%s\n", d.ID, d.Node.String(), d.Name, d.Type, d.Description)
 		for _, m := range d.Metrics {
 			_, _ = fmt.Fprintf(h, " %d|%s|%d|%s|%s|%v|%v\n", m.TagID, m.Name, m.DataType, m.Unit, m.Label, fptr(m.EngLow), fptr(m.EngHigh))

@@ -99,7 +99,7 @@ func splitPath(p string) []string {
 	return strings.Split(p, "/")
 }
 
-// getUNSTree GET /api/uns/tree
+// getUNSTree answers GET /api/uns/tree.
 func getUNSTree(rc *redis.Client) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		org, ok := unsOrg(c)
@@ -238,7 +238,7 @@ type unsDetails struct {
 	Alarms []unsAlarm        `json:"alarms"`
 }
 
-// getUNSNode GET /api/uns/node
+// getUNSNode answers GET /api/uns/node.
 func getUNSNode(db *sql.DB, rc *redis.Client) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		org, ok := unsOrg(c)

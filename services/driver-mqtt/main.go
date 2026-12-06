@@ -226,7 +226,7 @@ func main() {
 		connectionLost:  make(map[int]bool),
 	}
 
-	driver.pub = sparkplug.NewPublisher(mqttClient, sparkplug.Setup{MQTT: mqttCfg})
+	driver.pub = sparkplug.NewPublisher(mqttClient, &sparkplug.Setup{MQTT: mqttCfg})
 
 	// Load initial configuration
 	if err := driver.loadConfig(); err != nil {

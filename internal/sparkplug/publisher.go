@@ -61,10 +61,11 @@ type Gateway struct {
 
 // NewPublisher builds a driver's publisher on its MQTT client. The edge node
 // starts with the first Load.
-func NewPublisher(client uns.Publisher, setup Setup) *Publisher {
+func NewPublisher(client uns.Publisher, setup *Setup) *Publisher {
 	p := &Publisher{mqtt: client, topics: map[int]string{}, mode: setup.Mode, dial: setup.Dial}
 	if p.dial == nil {
-		p.dial = MQTTDialer(setup.MQTT)
+		base := setup.MQTT
+		p.dial = MQTTDialer(&base)
 	}
 	return p
 }

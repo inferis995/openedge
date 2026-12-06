@@ -223,7 +223,7 @@ func main() {
 		wasConnected:      false,
 	}
 
-	driver.pub = sparkplug.NewPublisher(mqttClient, sparkplug.Setup{MQTT: mqttCfg, Mode: driver.getPublishMode})
+	driver.pub = sparkplug.NewPublisher(mqttClient, &sparkplug.Setup{MQTT: mqttCfg, Mode: driver.getPublishMode})
 
 	// Initialize settings manager
 	if err := driver.settingsManager.Load(); err != nil {
