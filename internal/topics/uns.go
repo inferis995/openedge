@@ -18,6 +18,7 @@ import (
 //	uns/{org}/{site}/{area}/{line}/{machine}/_state               machine state
 //	uns/{org}/{site}/{area}/{line}/{machine}/_oee                 machine OEE
 //	uns/{org}/{site}/{area}/_events/{kind}                        area events
+//	uns/{org}/{site}/{area}/_state                                area state: the shift (retained)
 //
 // {org} is the organization's numeric id: it never changes and is never
 // reused, so a rename cannot move a tenant's tree, and a new organization can
@@ -159,6 +160,11 @@ func AreaEvent(orgID int, site, area, kind string) string {
 	return OrgPrefix(orgID) + Segment(site) + "/" + Segment(area) + "/" + LeafEvents + "/" + Segment(kind)
 }
 
+// AreaState is an area's state (the shift running in it), retained.
+func AreaState(orgID int, site, area string) string {
+	return OrgPrefix(orgID) + Segment(site) + "/" + Segment(area) + "/" + LeafState
+}
+
 // OrgPrefix is "uns/{org}/", the root of one organization's tree.
 func OrgPrefix(orgID int) string { return UNSRoot + "/" + strconv.Itoa(orgID) + "/" }
 
@@ -181,12 +187,13 @@ const (
 	KindState
 	KindOEE
 	KindAreaEvent
+	KindAreaState
 )
 
 // Address is a parsed UNS topic.
 type Address struct {
 	Kind    Kind
-	Node    Node   // for KindAreaEvent only OrgID, Site and Area
+	Node    Node   // for KindAreaEvent and KindAreaState only OrgID, Site and Area
 	Measure string // value, measure meta, set
 	Event   string // event kinds
 }
@@ -210,6 +217,8 @@ func (a *Address) Topic() string {
 		return a.Node.OEE()
 	case KindAreaEvent:
 		return OrgPrefix(a.Node.OrgID) + a.Node.Site + "/" + a.Node.Area + "/" + LeafEvents + "/" + a.Event
+	case KindAreaState:
+		return OrgPrefix(a.Node.OrgID) + a.Node.Site + "/" + a.Node.Area + "/" + LeafState
 	}
 	return ""
 }
@@ -263,11 +272,17 @@ func line(s string) bool { return s == LineUnassigned || s == LineDefault || nam
 // where a reserved level belongs, a level count of no known shape.
 func ParseUNS(topic string) (Address, bool) {
 	p := strings.Split(topic, "/")
-	if len(p) < 6 || p[0] != UNSRoot {
+	if len(p) < 5 || p[0] != UNSRoot {
 		return Address{}, false
 	}
 	org, ok := parseOrg(p[1])
 	if !ok || !name(p[2]) || !name(p[3]) {
+		return Address{}, false
+	}
+	if len(p) == 5 {
+		if p[4] == LeafState {
+			return Address{Kind: KindAreaState, Node: Node{OrgID: org, Site: p[2], Area: p[3]}}, true
+		}
 		return Address{}, false
 	}
 	if len(p) == 6 {

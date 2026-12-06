@@ -12,6 +12,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
+	"github.com/ralph/industrial-edge-middleware/internal/topics"
 )
 
 // Client is what the Syncer publishes with.
@@ -388,8 +389,15 @@ func (p *pass) want(ctx context.Context) error {
 	}
 	machines := Machines(tags)
 	for i := range machines {
+		n := machines[i].Node
 		doc, digest := encode(machines[i].Meta)
-		p.wanted[machines[i].Node.Meta()] = want{kind: "machine", doc: doc, digest: digest}
+		p.wanted[n.Meta()] = want{kind: "machine", doc: doc, digest: digest}
+		// What core-api publishes retained about the machine and its area
+		// (its state, its OEE, the shift): not published here, but recorded,
+		// so that a machine or an area renamed or gone has them cleared.
+		p.wanted[n.State()] = want{kind: "state"}
+		p.wanted[n.OEE()] = want{kind: "oee"}
+		p.wanted[topics.AreaState(n.OrgID, n.Site, n.Area)] = want{kind: "area"}
 	}
 	return nil
 }

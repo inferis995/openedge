@@ -994,6 +994,17 @@ func main() {
 			equipmentGrp.POST("/synoptic", middleware.RequireRole(models.RoleAdmin), equipmentHandler.Synoptic)
 		}
 
+		// The Unified Namespace explorer and the machines' state (core):
+		// docs/adr/0001-unified-namespace.md, services/core-api/uns_explorer.go.
+		unsGrp := api.Group("/uns")
+		unsGrp.Use(middleware.RequireAuth, middleware.OrganizationContext())
+		{
+			unsGrp.GET("/tree", getUNSTree(redisClient))
+			unsGrp.GET("/node", getUNSNode(database, redisClient))
+			unsGrp.GET("/machines/:id/state", getMachineState(database))
+			unsGrp.PUT("/machines/:id/state", middleware.RequireRole(models.RoleAdmin), putMachineState(database))
+		}
+
 		// Shifts (turni): definizione + assegnazione operatori + detection
 		// turno corrente. Le rotte di lettura sono accessibili a chiunque
 		// sia autenticato (utili sia per admin che per operatore), le
@@ -1101,6 +1112,11 @@ func main() {
 		// mezzanotte UTC aggrega in snapshot giornaliero. Ogni 5 minuti
 		// valuta le alert rules. Goroutine dedicata, niente cron lib.
 		go runOEECronWorker(database, oeeHandler, notifDispatcher)
+
+		// The machines' state, OEE and shift on the namespace (_state, _oee).
+		if unsClient != nil {
+			startMachineEvents(database, unsClient, redisClient, oeeHandler)
+		}
 
 		// Dashboard overview — un singolo endpoint che aggrega tutto
 		// quello che la pagina dashboard mostra (system / alarms / gateways
