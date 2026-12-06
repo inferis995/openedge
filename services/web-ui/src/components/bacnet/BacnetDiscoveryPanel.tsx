@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Building2, CalendarDays, ChevronDown, ChevronRight, Download, LayoutTemplate, RefreshCw, Search } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { useOrgModules } from '@/hooks/useOrgModules';
 import { EquipmentSynopticDialog } from './EquipmentSynopticDialog';
 import { BacnetSchedulesDialog } from './BacnetSchedulesDialog';
 
@@ -217,6 +218,11 @@ function DeviceRow({ gatewayId, device, open, onToggle, onImportAll, importing, 
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [equipmentOpen, setEquipmentOpen] = useState(false);
   const [schedulesOpen, setSchedulesOpen] = useState(false);
+  // Schedules and equipment templates are the Edifici/BMS pack's modules:
+  // switched off for the organization, their buttons are not offered.
+  const { user } = useAuthStore();
+  const orgModules = useOrgModules(user?.org_id);
+  const moduleOn = (key: string) => !orgModules || orgModules.has(key);
 
   const { data: objects = [], isLoading } = useQuery({
     queryKey: ['bacnet-objects', gatewayId, device.device_instance],
@@ -275,13 +281,17 @@ function DeviceRow({ gatewayId, device, open, onToggle, onImportAll, importing, 
                 <Button size="sm" variant="outline" disabled={importing || device.object_count === 0} onClick={onImportAll}>
                   <Download size={14} /> {t('bacnet.panel.import_all')}
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => setSchedulesOpen(true)}>
-                  <CalendarDays size={14} /> {t('bacnet.panel.schedules')}
-                </Button>
-                <Button size="sm" variant="outline" disabled={device.imported === 0} title={device.imported === 0 ? t('bacnet.panel.synoptic_needs_tags') : undefined}
-                  onClick={() => setEquipmentOpen(true)}>
-                  <LayoutTemplate size={14} /> {t('bacnet.panel.create_synoptic')}
-                </Button>
+                {moduleOn('schedules') && (
+                  <Button size="sm" variant="outline" onClick={() => setSchedulesOpen(true)}>
+                    <CalendarDays size={14} /> {t('bacnet.panel.schedules')}
+                  </Button>
+                )}
+                {moduleOn('equipment') && (
+                  <Button size="sm" variant="outline" disabled={device.imported === 0} title={device.imported === 0 ? t('bacnet.panel.synoptic_needs_tags') : undefined}
+                    onClick={() => setEquipmentOpen(true)}>
+                    <LayoutTemplate size={14} /> {t('bacnet.panel.create_synoptic')}
+                  </Button>
+                )}
               </>
             )}
           </div>

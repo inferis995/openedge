@@ -4,16 +4,65 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/lib/pq"
 
+	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 )
 
-// Which pages an organization may use. GET answers the full key list with
-// the effective state (no row = enabled); PUT replaces the disabled set.
-// Who may change it follows the logo rule: a global admin on any
-// organization, an org admin on their own only. Everyone in the organization
-// may read it — the menu needs it to know what to show.
+// Which modules an organization uses (internal/modules, docs/MODULES.md).
+//
+// GET answers every module of the catalog with its effective state: core
+// modules always on, a vertical one on unless switched off (no row =
+// enabled). Everyone in the organization may read it — the menu needs it.
+//
+// PUT changes the vertical modules. Only a global administrator may: the
+// packs are what the platform operator offers each organization. Switching
+// off keeps the module's data; switching back on shows it again.
+
+// moduleState is one module in the GET/PUT answer.
+type moduleState struct {
+	Key     string `json:"key"`
+	Pack    string `json:"pack"`
+	Core    bool   `json:"core"`
+	Enabled bool   `json:"enabled"`
+}
+
+func moduleStates(disabled []string) []moduleState {
+	off := map[string]bool{}
+	for _, k := range disabled {
+		off[k] = true
+	}
+	out := make([]moduleState, 0, len(modules.Catalog))
+	for i := range modules.Catalog {
+		m := &modules.Catalog[i]
+		out = append(out, moduleState{Key: m.Key, Pack: m.Pack, Core: m.Core, Enabled: m.Core || !off[m.Key]})
+	}
+	return out
+}
+
+// GetModuleCatalog handles GET /api/modules/catalog: the packs and modules
+// the platform is made of, for the menu filter and the Modules page.
+func GetModuleCatalog(c *gin.Context) {
+	list := make([]modules.Module, len(modules.Catalog))
+	for i := range modules.Catalog {
+		m := modules.Catalog[i]
+		// Lists, never null, so the UI iterates them without checks.
+		m.Requires = nonNil(m.Requires)
+		m.NavPaths = nonNil(m.NavPaths)
+		m.APIPrefixes = nonNil(m.APIPrefixes)
+		list[i] = m
+	}
+	c.JSON(http.StatusOK, gin.H{"packs": modules.Packs, "modules": list})
+}
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
 
 // GetModules handles GET /api/organizations/:id/modules.
 func (h *OrganizationsHandler) GetModules(c *gin.Context) {
@@ -21,74 +70,104 @@ func (h *OrganizationsHandler) GetModules(c *gin.Context) {
 	if !ok {
 		return
 	}
-	disabled := map[string]bool{}
-	rows, err := h.db.QueryContext(c.Request.Context(),
-		`SELECT module_key FROM organization_modules WHERE org_id = $1 AND enabled = false`, id)
+	disabled, err := modules.Disabled(c.Request.Context(), h.db, id)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read modules"})
 		return
 	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var key string
-		if err := rows.Scan(&key); err != nil {
-			continue
-		}
-		disabled[key] = true
-	}
-	out := make([]gin.H, 0, len(modules.All))
-	for _, key := range modules.All {
-		out = append(out, gin.H{"key": key, "enabled": !disabled[key]})
-	}
-	c.JSON(http.StatusOK, gin.H{"modules": out})
+	c.JSON(http.StatusOK, gin.H{"modules": moduleStates(disabled), "disabled": disabled})
 }
 
-// SetModules handles PUT /api/organizations/:id/modules.
-// Body: {"disabled": ["oee", "recipes", ...]}. Unknown keys are rejected;
-// omitted keys stay enabled.
+// moduleChange is the PUT body. Three ways to say it, combinable:
+//
+//	{"disabled": ["oee", "recipes"]}   the whole set of modules off
+//	{"enable":  ["oee"]}               switch on, with what it requires
+//	{"disable": ["shifts"]}            switch off, with what requires it
+//
+// Without "disabled" the change applies to the current set. The result is
+// always consistent with the dependencies (modules.Resolve).
+type moduleChange struct {
+	Disabled *[]string `json:"disabled"`
+	Enable   []string  `json:"enable"`
+	Disable  []string  `json:"disable"`
+}
+
+// validateModuleChange refuses a key that is not a vertical module: a typo
+// must not be written, and the core cannot be switched off.
+func validateModuleChange(req *moduleChange) (string, bool) {
+	var all []string
+	if req.Disabled != nil {
+		all = append(all, *req.Disabled...)
+	}
+	all = append(all, req.Enable...)
+	all = append(all, req.Disable...)
+	for _, k := range all {
+		if modules.IsCore(k) {
+			return "module " + k + " is part of the core and is always on", false
+		}
+		if !modules.Valid(k) {
+			return "unknown module: " + k, false
+		}
+	}
+	return "", true
+}
+
+// SetModules handles PUT /api/organizations/:id/modules (global admin).
 func (h *OrganizationsHandler) SetModules(c *gin.Context) {
+	if !middleware.IsGlobalAdmin(c) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "only a global administrator changes an organization's modules"})
+		return
+	}
 	id, ok := orgLogoTarget(c)
 	if !ok {
 		return
 	}
-	if !middleware.IsGlobalAdmin(c) {
-		if own, ok := middleware.GetOrganizationID(c); !ok || own != id {
-			c.JSON(http.StatusForbidden, gin.H{"error": "Access denied"})
-			return
-		}
-		// Note: the route additionally requires the admin role, same as the
-		// logo endpoints — changing one's own pages is an admin act.
-	}
-	var req struct {
-		Disabled []string `json:"disabled"`
-	}
+	var req moduleChange
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "body must be {\"disabled\": [...]}"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": `body must be {"disabled": [...]} and/or {"enable": [...], "disable": [...]}`})
 		return
 	}
-	known := map[string]bool{}
-	for _, k := range modules.All {
-		known[k] = true
+	if msg, ok := validateModuleChange(&req); !ok {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+		return
 	}
-	for _, k := range req.Disabled {
-		if !known[k] {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "unknown module: " + k})
-			return
-		}
+	ctx := c.Request.Context()
+	var exists bool
+	if err := h.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM organizations WHERE id = $1)`, id).Scan(&exists); err != nil || !exists {
+		c.JSON(http.StatusNotFound, gin.H{"error": "organization not found"})
+		return
 	}
-	tx, err := h.db.BeginTx(c.Request.Context(), nil)
+
+	tx, err := h.db.BeginTx(ctx, nil)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save modules"})
 		return
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(c.Request.Context(),
-		`DELETE FROM organization_modules WHERE org_id = $1`, id); err != nil {
+
+	var base []string
+	if req.Disabled != nil {
+		base = *req.Disabled
+	} else {
+		cur, err := modules.Disabled(ctx, tx, id)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read modules"})
+			return
+		}
+		base = cur
+	}
+	disabled := modules.Resolve(base, req.Enable, req.Disable)
+
+	// Rows for vertical modules only: rows a former version stored for keys
+	// that are now core are left alone and ignored, as everywhere else.
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM organization_modules WHERE org_id = $1 AND module_key = ANY($2)`,
+		id, pq.Array(modules.Vertical())); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save modules"})
 		return
 	}
-	for _, k := range req.Disabled {
-		if _, err := tx.ExecContext(c.Request.Context(),
+	for _, k := range disabled {
+		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO organization_modules (org_id, module_key, enabled) VALUES ($1, $2, false)`,
 			id, k); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save modules"})
@@ -99,5 +178,7 @@ func (h *OrganizationsHandler) SetModules(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save modules"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"disabled": req.Disabled})
+	audit.Log(c, h.db, audit.Entry{Action: "organization.modules", Success: true,
+		Details: map[string]interface{}{"org_id": id, "disabled": disabled}})
+	c.JSON(http.StatusOK, gin.H{"modules": moduleStates(disabled), "disabled": disabled})
 }

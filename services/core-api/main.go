@@ -35,6 +35,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/notifications"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
@@ -563,6 +564,10 @@ func main() {
 		api.GET("/mqtt/ui-credentials",
 			middleware.RequireAuth, middleware.OrganizationContext(), mqttUICreds.Get)
 
+		// The module catalog: core and vertical packs, from which the web UI
+		// builds its menu filter and the Modules page.
+		api.GET("/modules/catalog", middleware.RequireAuth, handlers.GetModuleCatalog)
+
 		// Organizations endpoints
 		orgs := api.Group("/organizations")
 		orgs.Use(middleware.RequireAuth, middleware.OrganizationContext())
@@ -579,9 +584,10 @@ func main() {
 			orgs.GET("/:id/logo", orgsHandler.GetLogo)
 			orgs.PUT("/:id/logo", middleware.RequireRole(models.RoleAdmin), orgsHandler.SetLogo)
 			orgs.DELETE("/:id/logo", middleware.RequireRole(models.RoleAdmin), orgsHandler.DeleteLogo)
-			// Page visibility: everyone in the org reads, admins change.
+			// Modules (internal/modules): everyone in the org reads, only a
+			// global admin changes — the packs are the platform's offer.
 			orgs.GET("/:id/modules", orgsHandler.GetModules)
-			orgs.PUT("/:id/modules", middleware.RequireRole(models.RoleAdmin), orgsHandler.SetModules)
+			orgs.PUT("/:id/modules", middleware.RequireGlobalAdmin(), orgsHandler.SetModules)
 			orgs.DELETE("/:id", middleware.RequireRole(models.RoleAdmin), orgsHandler.Delete)
 		}
 
@@ -654,10 +660,13 @@ func main() {
 			gateways.POST("/:id/knx/import", middleware.RequireRole(models.RoleAdmin), knxHandler.Import)
 			gateways.GET("/:id/knx/seen", knxHandler.Seen)
 			gateways.GET("/:id/bacnet/trendlogs", bacnetHandler.TrendLogs)
-			gateways.GET("/:id/bacnet/devices/:device/schedules", bacnetHandler.Schedules)
-			gateways.POST("/:id/bacnet/devices/:device/schedules/refresh", bacnetHandler.RefreshSchedules)
+			// Schedules and calendars: the Edifici/BMS pack's "schedules"
+			// module, inside the gateway's (core) BACnet routes.
+			schedulesOn := middleware.RequireModule(database, modules.Schedules)
+			gateways.GET("/:id/bacnet/devices/:device/schedules", schedulesOn, bacnetHandler.Schedules)
+			gateways.POST("/:id/bacnet/devices/:device/schedules/refresh", schedulesOn, bacnetHandler.RefreshSchedules)
 			// Changing a schedule is a command: the write permission.
-			gateways.PUT("/:id/bacnet/devices/:device/schedules/:kind/:instance",
+			gateways.PUT("/:id/bacnet/devices/:device/schedules/:kind/:instance", schedulesOn,
 				middleware.RequirePermission(database, middleware.PermWriteTags), bacnetHandler.WriteSchedule)
 		}
 
@@ -687,7 +696,7 @@ func main() {
 		}
 		forecastHandler := handlers.NewForecastHandler(database, forecastRunner)
 		forecastGroup := api.Group("/forecast")
-		forecastGroup.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, "forecast"))
+		forecastGroup.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.Forecast))
 		{
 			forecastGroup.GET("/overview", forecastHandler.Overview)
 			// Machines: tags grouped per machine, with a health from their forecasts.
@@ -731,8 +740,10 @@ func main() {
 			tags.PUT("/:id/alarms", middleware.RequireRole(models.RoleAdmin), alarmsHandler.SaveTagAlarmConfig)
 
 			// The tag's latest forecast, and one made now.
-			tags.GET("/:id/forecast", forecastHandler.GetTagForecast)
-			tags.POST("/:id/forecast/refresh", middleware.RequireRole(models.RoleAdmin), forecastHandler.RefreshTagForecast)
+			// The forecast module's, inside the (core) tag routes.
+			forecastOn := middleware.RequireModule(database, modules.Forecast)
+			tags.GET("/:id/forecast", forecastOn, forecastHandler.GetTagForecast)
+			tags.POST("/:id/forecast/refresh", forecastOn, middleware.RequireRole(models.RoleAdmin), forecastHandler.RefreshTagForecast)
 
 			tags.POST("", middleware.RequireRole(models.RoleAdmin), tagsHandler.Create)
 			tags.GET("", tagsHandler.List)
@@ -894,7 +905,7 @@ func main() {
 		// org-wide audit log. Standard ranges + optional tag filter.
 		reportsHandler := handlers.NewReportsHandler(database)
 		reports := api.Group("/reports")
-		reports.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, "reports"))
+		reports.Use(middleware.RequireAuth, middleware.OrganizationContext())
 		{
 			reports.GET("/history.csv", reportsHandler.HistoryCSV)
 			reports.GET("/alarms.csv", reportsHandler.AlarmsCSV)
@@ -915,7 +926,7 @@ func main() {
 		// in one shot to the PLCs. Scoped to the caller's organization.
 		recipesHandler := handlers.NewRecipesHandler(database, mqttClient)
 		recipes := api.Group("/recipes")
-		recipes.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, "recipes"))
+		recipes.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.Recipes))
 		{
 			recipes.GET("", recipesHandler.List)
 			recipes.POST("", middleware.RequirePermission(database, middleware.PermManageRecipes), recipesHandler.Create)
@@ -941,7 +952,7 @@ func main() {
 		// Named trend views: any member saves and opens; author or admin changes.
 		trendViewsHandler := handlers.NewTrendViewsHandler(database)
 		trendViews := api.Group("/trend-views")
-		trendViews.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, "trend"))
+		trendViews.Use(middleware.RequireAuth, middleware.OrganizationContext())
 		{
 			trendViews.GET("", trendViewsHandler.List)
 			trendViews.POST("", trendViewsHandler.Save)
@@ -950,7 +961,7 @@ func main() {
 
 		synopticsHandler := handlers.NewSynopticsHandler(database)
 		synoptics := api.Group("/synoptics")
-		synoptics.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, "synoptics"))
+		synoptics.Use(middleware.RequireAuth, middleware.OrganizationContext())
 		{
 			synoptics.GET("", synopticsHandler.List)
 			synoptics.GET("/:id", synopticsHandler.Get)
@@ -960,10 +971,12 @@ func main() {
 		}
 
 		// Equipment templates: which tags of a unit play which role, and its
-		// synoptic drawn from that (internal/equipment).
+		// synoptic drawn from that (internal/equipment). The Edifici/BMS
+		// pack's "equipment" module: the synoptic it draws is an ordinary one
+		// and stays readable with the module off.
 		equipmentHandler := handlers.NewEquipmentHandler(database)
 		equipmentGrp := api.Group("/equipment")
-		equipmentGrp.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, "synoptics"))
+		equipmentGrp.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.Equipment))
 		{
 			equipmentGrp.GET("/templates", equipmentHandler.Templates)
 			equipmentGrp.POST("/match", equipmentHandler.Match)
@@ -976,7 +989,7 @@ func main() {
 		// scritture sono ristrette a admin.
 		shiftsHandler := handlers.NewShiftsHandler(database)
 		shifts := api.Group("/shifts")
-		shifts.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, "shifts"))
+		shifts.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.Shifts))
 		{
 			shifts.GET("", shiftsHandler.List)
 			shifts.GET("/current", shiftsHandler.Current)
@@ -993,7 +1006,7 @@ func main() {
 		// dashboard di chiunque), scritture admin-only.
 		customKPIsHandler := handlers.NewCustomKPIsHandler(database)
 		customKPIs := api.Group("/custom-kpis")
-		customKPIs.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, "kpis"))
+		customKPIs.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.KPIs))
 		{
 			customKPIs.GET("", customKPIsHandler.List)
 			customKPIs.POST("", middleware.RequireRole(models.RoleAdmin), customKPIsHandler.Create)
@@ -1007,7 +1020,7 @@ func main() {
 		// una finestra è attiva il notifier silenzia email/Telegram.
 		maintenanceHandler := handlers.NewMaintenanceHandler(database)
 		maintenance := api.Group("/maintenance")
-		maintenance.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, "maintenance"))
+		maintenance.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.Maintenance))
 		{
 			maintenance.GET("", maintenanceHandler.List)
 			maintenance.POST("", middleware.RequireRole(models.RoleAdmin), maintenanceHandler.Create)
@@ -1021,7 +1034,7 @@ func main() {
 		// "vero" quando admin configura i tag di produzione via System.
 		oeeHandler := handlers.NewOEEHandler(database)
 		oeeGrp := api.Group("/oee")
-		oeeGrp.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, "oee"))
+		oeeGrp.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.OEE))
 		{
 			oeeGrp.GET("", oeeHandler.Snapshot)
 			oeeGrp.GET("/history", oeeHandler.History)
@@ -1262,7 +1275,7 @@ func main() {
 		// a vendor-neutral REST interface compatible with CESMII i3X v1 spec.
 		i3xHandler := handlers.NewI3XHandler(database, mqttClient, redisClient)
 		i3x := api.Group("/i3x/v1")
-		i3x.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, "i3x"))
+		i3x.Use(middleware.RequireAuth, middleware.OrganizationContext())
 		{
 			i3x.GET("/equipment", i3xHandler.ListEquipment)
 			i3x.GET("/equipment/:id", i3xHandler.GetEquipment)

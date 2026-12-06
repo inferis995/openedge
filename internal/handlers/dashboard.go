@@ -18,6 +18,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/shifts"
 )
 
@@ -184,11 +185,21 @@ func (h *DashboardHandler) Overview(c *gin.Context) {
 	// nella stessa lista perché l'UI li renderizza uguale. Custom KPIs
 	// vengono dopo i system KPIs così l'ordine è prevedibile.
 	resp.KPI = h.applyTargets(h.kpis(sc))
-	resp.KPI = append(resp.KPI, EvaluateAllFor(h.db, sc)...)
-	resp.Shift = h.currentShift(c.Request.Context(), sc)
-	resp.Maintenance = h.currentMaintenance(sc)
-	if h.OEE != nil {
-		o := h.OEE.overviewFor(c.Request.Context(), sc.orgPtr())
+	// The blocks of vertical modules only for an organization that uses
+	// them (internal/modules): the dashboard is core, their data is not.
+	ctx := c.Request.Context()
+	on := func(key string) bool { return sc.all || modules.Enabled(ctx, h.db, sc.org, key) }
+	if on(modules.KPIs) {
+		resp.KPI = append(resp.KPI, EvaluateAllFor(h.db, sc)...)
+	}
+	if on(modules.Shifts) {
+		resp.Shift = h.currentShift(ctx, sc)
+	}
+	if on(modules.Maintenance) {
+		resp.Maintenance = h.currentMaintenance(sc)
+	}
+	if h.OEE != nil && on(modules.OEE) {
+		o := h.OEE.overviewFor(ctx, sc.orgPtr())
 		resp.OEE = &o
 	}
 	c.JSON(http.StatusOK, resp)

@@ -1,0 +1,128 @@
+# Modules and packs
+
+OpenEdge is one application. It has a **core**, always on, and **vertical
+packs** of modules that a global administrator switches on or off for each
+organization. There are no licences, prices, expiry dates or limits: every
+module is free, and every module is on for a new organization.
+
+The single source of truth is the catalog in
+[`internal/modules/modules.go`](../internal/modules/modules.go). Everything
+else reads it: the API gate, the background jobs, the web UI menu and Modules
+page, the CLI, the MCP server and the route test.
+
+## The core (always on)
+
+| Key | What |
+|---|---|
+| `platform` | organizations, system settings, dashboard, diagnostics, security, audit, health |
+| `edge` | edge boxes with store-and-forward, installer, OTA updates, fleet |
+| `plant` | sites, areas, gateways, tags, map, inventory |
+| `drivers` | Modbus, S7, OPC UA, MQTT, LoRaWAN, BACnet, KNX, M-Bus and future drivers |
+| `alarms` | alarms, acknowledgements, notifications |
+| `historian` | tag history, events, exports |
+| `trend` | charts and saved trend views |
+| `synoptics` | SCADA mimic pages |
+| `reports` | CSV exports and the service report |
+| `mqtt` | per-organization MQTT logins and forwarding to external brokers |
+| `i3x` | the CESMII i3X API |
+| `integrations` | InfluxDB, connected apps (OAuth/MCP), API keys, webhooks |
+| `users` | users, permissions, invites, SSO, MFA |
+
+Core modules are never gated. High availability is platform configuration
+(`docs/HIGH_AVAILABILITY.md`), not a module.
+
+## The vertical packs
+
+| Pack | Module | Requires | API | Pages |
+|---|---|---|---|---|
+| Produzione (`production`) | `oee` | `shifts` | `/api/oee` | `/oee-profiles` |
+| | `shifts` | | `/api/shifts` | `/shifts` |
+| | `recipes` | | `/api/recipes` | `/recipes` |
+| | `maintenance` | | `/api/maintenance` | `/maintenance` |
+| | `kpis` | | `/api/custom-kpis` | `/kpis` |
+| Edifici/BMS (`buildings`) | `equipment` | | `/api/equipment` | buttons in the BACnet panel |
+| | `schedules` | | `/api/gateways/:id/bacnet/devices/:device/schedules` | button in the BACnet panel |
+| Analisi avanzata (`analytics`) | `forecast` | | `/api/forecast`, `/api/tags/:id/forecast` | `/forecasts` |
+
+`oee` requires `shifts`: hourly OEE rows are stamped with the shift, the
+by-shift view and `respect_shifts` read them. Other links are optional and
+are not dependencies (OEE leaves maintenance windows out only when the
+profile asks; forecasts use shifts and maintenance as a calendar when they
+are there).
+
+## What "off" means
+
+- **API**: every route of the module answers `403` with
+  `{"error": "...", "code": "module_disabled", "module": "<key>"}`
+  (`middleware.RequireModule`). Global administrators are never gated: the
+  setting describes what an organization's own users may use.
+- **Background jobs**: the jobs of a vertical module skip the organizations
+  that switched it off (`modules.OrgsWithout`): forecasts are not computed,
+  OEE snapshots, losses and alert rules are not evaluated, maintenance
+  windows silence no notification, a switched-off `shifts` or `maintenance`
+  does not shape forecasts or planned time. Core jobs always run.
+- **Dashboard**: the OEE, shift, maintenance and custom-KPI blocks are left
+  out for an organization without those modules.
+- **Web UI**: the module's pages leave the menu, the quick search and the
+  breadcrumb, a typed URL goes back to the dashboard, and its buttons
+  (equipment synoptic, BACnet schedules) are not offered.
+- **CLI and MCP**: a command or tool of a switched-off module fails with
+  *module "x" is switched off for this organization*, never with empty data.
+- **Data is kept.** Switching a module off deletes nothing; switching it back
+  on shows everything again.
+
+## Storage
+
+`organization_modules (org_id, module_key, enabled)`: no row means enabled.
+Only vertical modules are written. Rows that older versions stored for keys
+that are now core (`trend`, `synoptics`, `reports`, `i3x`, `map`, …) are
+ignored everywhere.
+
+## API
+
+| Method | Path | Who | What |
+|---|---|---|---|
+| GET | `/api/modules/catalog` | any signed-in user | packs and modules: names (it/en), pack, core, requires, pages, API prefixes |
+| GET | `/api/organizations/:id/modules` | the organization's users, global admin | every module with `enabled` |
+| PUT | `/api/organizations/:id/modules` | global admin | change the vertical modules |
+
+The PUT body takes either or both forms:
+
+```json
+{"disabled": ["recipes", "equipment"]}
+{"enable": ["oee"], "disable": ["schedules"]}
+```
+
+`disabled` replaces the whole set; `enable`/`disable` change the current
+one. Enabling a module enables what it requires; disabling a module disables
+what requires it. A core key answers `400`. The answer is the resulting
+state, as GET gives it.
+
+## CLI and MCP
+
+```bash
+openedge modules catalog
+openedge orgs modules 3                              # state
+openedge orgs modules 3 --disable buildings --apply  # a pack key or module keys
+openedge orgs modules 3 --enable oee --apply         # shifts comes with it
+```
+
+MCP tools: `list_module_catalog`, `get_org_modules`, `set_org_modules`
+(`enable`/`disable` take module or pack keys).
+
+## Adding a module or a pack
+
+1. Add the pack to `Packs` and the module to `Catalog` in
+   `internal/modules/modules.go`: key, names and descriptions in Italian and
+   English, pack, `Requires`, `NavPaths`, `APIPrefixes`. A constant for the
+   key if code gates on it.
+2. Mount `middleware.RequireModule(database, modules.YourKey)` on its routes
+   in `services/core-api/main.go`, on the group or on single routes inside a
+   core group.
+3. Make its background jobs skip `modules.OrgsWithout(ctx, db, key)`.
+4. Hide its buttons with `useOrgModules(orgId)?.has(key)` where they live in a
+   core page; pages listed in `NavPaths` are filtered by the menu already.
+
+`TestEveryRouteBelongsToAModule` (services/core-api) fails when a route is
+owned by no module, when a vertical module's route is not gated by it, when a
+core route is gated, or when a catalog prefix matches no route.

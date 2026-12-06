@@ -60,6 +60,28 @@ How this file is kept (docs/RELEASES.md):
 
 ### Added
 
+- **Module catalog: one core, vertical packs** (`internal/modules`,
+  `docs/MODULES.md`). The core is always on and can no longer be switched
+  off: edge, every driver, plant, alarms, history, trend, synoptics,
+  reports, MQTT, i3X, integrations, users. Trend, synoptics, reports and i3X
+  were gateable and are core now (stored rows for them are ignored). The
+  vertical packs — Produzione (oee, shifts, recipes, maintenance, kpis),
+  Edifici/BMS (equipment, schedules: new keys) and Analisi avanzata
+  (forecast) — are switched per organization by a global administrator, on
+  a new Modules section with one switch per pack and per module;
+  dependencies follow (`oee` requires `shifts`). All modules are free and on
+  by default; switching one off keeps its data. `GET /api/modules/catalog`
+  feeds the menu filter and the settings page; `PUT
+  /api/organizations/:id/modules` takes `enable`/`disable` and is global
+  admin only. Equipment templates are no longer gated by `synoptics`; BACnet
+  schedules and tag forecasts are gated by their own modules. Background
+  jobs (forecasts, OEE snapshots, losses and alert rules, maintenance
+  silencing) skip organizations with the module off; the dashboard leaves
+  out their blocks. CLI `openedge modules catalog`, `openedge orgs modules
+  --enable/--disable` with pack keys; MCP `list_module_catalog`,
+  `get_org_modules`, `set_org_modules`; a switched-off module's command or
+  tool says so instead of answering with nothing. A test walks every API
+  route and fails when one belongs to no module or is gated wrongly.
 - **Versions you can see.** SemVer from `vX.Y.Z` tags is linked into every
   binary and the web UI at build time: `core-api --version`,
   `openedge version` (CLI and server), `GET /api/system/version`, the

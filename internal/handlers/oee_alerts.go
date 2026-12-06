@@ -25,6 +25,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/notifications"
 )
 
@@ -324,8 +325,13 @@ func EvaluateAlertRules(db *sql.DB, dispatcher *notifications.Dispatcher, now ti
 		}
 	}
 	rows.Close()
+	// Rules of organizations that switched OEE off are not evaluated.
+	off := modules.OrgsWithout(ctx, db, modules.OEE)
 
 	for _, r := range rules {
+		if r.orgID != nil && off[*r.orgID] {
+			continue
+		}
 		nHours := (r.sustainedMin + 59) / 60 // ceil
 		if nHours < 1 {
 			nHours = 1

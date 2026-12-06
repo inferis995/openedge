@@ -1,0 +1,146 @@
+package modules
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestCatalogIsConsistent(t *testing.T) {
+	packs := map[string]bool{}
+	for _, p := range Packs {
+		if packs[p.Key] {
+			t.Errorf("pack %q listed twice", p.Key)
+		}
+		packs[p.Key] = true
+		if p.Name.It == "" || p.Name.En == "" {
+			t.Errorf("pack %q needs a name in both languages", p.Key)
+		}
+	}
+	seen := map[string]bool{}
+	navOwner := map[string]string{}
+	for i := range Catalog {
+		m := &Catalog[i]
+		if m.Key == "" || seen[m.Key] {
+			t.Errorf("module key %q empty or repeated", m.Key)
+		}
+		seen[m.Key] = true
+		if m.Name.It == "" || m.Name.En == "" || m.Description.It == "" || m.Description.En == "" {
+			t.Errorf("module %q needs a name and a description in both languages", m.Key)
+		}
+		if !packs[m.Pack] {
+			t.Errorf("module %q in unknown pack %q", m.Key, m.Pack)
+		}
+		if m.Core != (m.Pack == PackCore) {
+			t.Errorf("module %q: core modules, and only they, are in the core pack", m.Key)
+		}
+		for _, p := range m.NavPaths {
+			if o, dup := navOwner[p]; dup {
+				t.Errorf("page %s claimed by %q and %q", p, o, m.Key)
+			}
+			navOwner[p] = m.Key
+		}
+	}
+}
+
+func TestDependenciesAreBetweenVerticalModules(t *testing.T) {
+	for i := range Catalog {
+		m := &Catalog[i]
+		for _, r := range m.Requires {
+			dep, ok := byKey[r]
+			if !ok {
+				t.Errorf("module %q requires unknown %q", m.Key, r)
+				continue
+			}
+			if dep.Core || m.Core {
+				t.Errorf("module %q requires %q: dependencies are between vertical modules only (the core is always on)", m.Key, r)
+			}
+		}
+		for _, d := range Dependencies(m.Key) {
+			if d == m.Key {
+				t.Errorf("module %q depends on itself", m.Key)
+			}
+		}
+	}
+}
+
+// What the product owner decided is core stays core.
+func TestCoreAndPacks(t *testing.T) {
+	for _, k := range []string{"trend", "synoptics", "reports", "i3x", "alarms", "historian", "drivers", "edge", "plant", "mqtt", "users", "integrations", "platform"} {
+		if !IsCore(k) || Gateable(k) {
+			t.Errorf("%q must be core and not gateable", k)
+		}
+	}
+	for _, k := range []string{"dashboard", "map", "tags", "connected-apps"} {
+		if !IsCore(k) {
+			t.Errorf("legacy page key %q must count as core", k)
+		}
+	}
+	want := map[string][]string{
+		PackProduction: {OEE, Shifts, Recipes, Maintenance, KPIs},
+		PackBuildings:  {Equipment, Schedules},
+		PackAnalytics:  {Forecast},
+	}
+	for pack, keys := range want {
+		if got := PackModules(pack); !reflect.DeepEqual(got, keys) {
+			t.Errorf("pack %s = %v, want %v", pack, got, keys)
+		}
+	}
+	if Valid("ha") || Valid("license") {
+		t.Error("HA and licenses are not modules")
+	}
+	if got := Dependencies(OEE); !reflect.DeepEqual(got, []string{Shifts}) {
+		t.Errorf("oee requires %v, want [shifts]", got)
+	}
+	if got := Dependents(Shifts); !reflect.DeepEqual(got, []string{OEE}) {
+		t.Errorf("shifts needed by %v, want [oee]", got)
+	}
+}
+
+func TestResolve(t *testing.T) {
+	cases := []struct {
+		name                      string
+		disabled, enable, disable []string
+		want                      []string
+	}{
+		{"nothing off", nil, nil, nil, []string{}},
+		{"core keys never stored", []string{"trend", "synoptics", "map"}, nil, nil, []string{}},
+		{"switching off shifts takes oee with it", nil, nil, []string{Shifts}, []string{OEE, Shifts}},
+		{"a stored set missing a dependent is completed", []string{Shifts}, nil, nil, []string{OEE, Shifts}},
+		{"switching on oee brings shifts back", []string{OEE, Shifts, Recipes}, []string{OEE}, nil, []string{Recipes}},
+		{"switching on shifts leaves oee off", []string{OEE, Shifts}, []string{Shifts}, nil, []string{OEE}},
+		{"a whole pack off", nil, nil, []string{Equipment, Schedules}, []string{Equipment, Schedules}},
+		{"unknown keys dropped", []string{"nope"}, []string{"nope"}, []string{"nope"}, []string{}},
+	}
+	for _, c := range cases {
+		if got := Resolve(c.disabled, c.enable, c.disable); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestOwnerOfRoute(t *testing.T) {
+	cases := map[string]string{
+		"/api/oee/profiles/:id":                                      OEE,
+		"/api/custom-kpis":                                           KPIs,
+		"/api/equipment/templates":                                   Equipment,
+		"/api/gateways/:id/bacnet/devices/:device/schedules":         Schedules,
+		"/api/gateways/:id/bacnet/devices/:device/schedules/refresh": Schedules,
+		"/api/gateways/:id/bacnet/devices/:device/objects":           "drivers",
+		"/api/gateways/:id/bacnet/devices":                           "drivers",
+		"/api/gateways/:id":                                          "plant",
+		"/api/tags/:id/forecast/refresh":                             Forecast,
+		"/api/tags/:id/current":                                      "plant",
+		"/api/tags/:id/alarms":                                       "alarms",
+		"/api/synoptics/:id":                                         "synoptics",
+		"/api/trend-views":                                           "trend",
+		"/api/i3x/v1/properties":                                     "i3x",
+		"/api/organizations/:id/mqtt-forwards/:fid":                  "mqtt",
+		"/api/organizations/:id/modules":                             "platform",
+		"/api/nothing-here":                                          "",
+	}
+	for path, want := range cases {
+		if got := OwnerOfRoute(path); got != want {
+			t.Errorf("%s: owner %q, want %q", path, got, want)
+		}
+	}
+}

@@ -629,6 +629,28 @@ nascoste dal menu. L'accesso per **area/sito** di un utente (`site_ids`,
 dashboard: non presentarlo come separazione dei dati. La separazione garantita
 è tra organizzazioni.
 
+### Moduli e pacchetti (solo global admin)
+
+OpenEdge ha un **core sempre attivo** (edge, tutti i driver, impianto, allarmi,
+storico, trend, sinottici, report, MQTT, i3X, integrazioni, utenti) e
+**pacchetti verticali** da accendere o spegnere per organizzazione:
+Produzione (`oee`, `shifts`, `recipes`, `maintenance`, `kpis`), Edifici/BMS
+(`equipment`, `schedules`), Analisi avanzata (`forecast`). Niente licenze:
+tutto gratuito e tutto acceso per una nuova organizzazione. Spegnere conserva
+i dati; `oee` richiede `shifts` (accenderlo accende i turni, spegnere i turni
+spegne l'OEE). Dettagli: `docs/MODULES.md`.
+
+```bash
+openedge modules catalog
+openedge orgs modules 3                              # stato
+openedge orgs modules 3 --disable buildings --apply  # chiave di pacchetto o di modulo
+openedge orgs modules 3 --enable oee --apply
+```
+
+Da interfaccia: Organizzazioni → Impostazioni → Moduli. Un org admin vede lo
+stato ma non lo cambia; le API di un modulo spento rispondono 403
+`module_disabled` agli utenti dell'organizzazione.
+
 ### Lista / aggiorna / elimina
 
 ```bash
@@ -940,7 +962,8 @@ con `TIMESTRAL_MODEL=/models/Timestral-28M` e `HF_HUB_OFFLINE=1`.
 - Per tag core-api tiene il motore che ha fatto meglio sullo storico: con
   Timestral acceso il motore statistico resta come confronto e riserva.
 - Spegnere tutto: `FORECAST_ENABLED=false` su core-api. Per una sola
-  organizzazione: Organizzazioni → Impostazioni → Pagine visibili → Previsioni.
+  organizzazione (global admin): Organizzazioni → Impostazioni → Moduli →
+  Analisi avanzata → Previsioni, oppure `openedge orgs modules <id> --disable forecast --apply`.
 - Impostazioni per livello (orizzonte, tipo di segnale): pagina Analisi →
   Previsioni → Impostazioni, oppure CLI `openedge forecast settings`.
 - Macchine: Previsioni → Macchine → *Crea dai gateway* (o

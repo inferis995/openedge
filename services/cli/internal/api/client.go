@@ -62,7 +62,37 @@ type StatusError struct {
 }
 
 func (e *StatusError) Error() string {
+	if mod, ok := ModuleDisabled(e); ok {
+		return fmt.Sprintf("module %q is switched off for this organization: its commands and tools are unavailable "+
+			"until a global administrator switches it on (openedge orgs modules <org-id> --enable %s, or the MCP tool set_org_modules)",
+			mod, mod)
+	}
 	return fmt.Sprintf("API error %d: %s", e.Code, e.Body)
+}
+
+// ModuleDisabled reports whether err is the core API refusing a vertical
+// module the organization switched off (403 with code "module_disabled"),
+// and which module. A body already reduced to its "error" text (Request)
+// is recognized by that text.
+func ModuleDisabled(err error) (string, bool) {
+	var se *StatusError
+	if !errors.As(err, &se) || se.Code != http.StatusForbidden {
+		return "", false
+	}
+	var body struct {
+		Code   string `json:"code"`
+		Module string `json:"module"`
+	}
+	if json.Unmarshal([]byte(se.Body), &body) == nil && body.Code == "module_disabled" && body.Module != "" {
+		return body.Module, true
+	}
+	const pfx = "module '"
+	if strings.HasPrefix(se.Body, pfx) {
+		if end := strings.Index(se.Body[len(pfx):], "'"); end > 0 && strings.Contains(se.Body, "is disabled for this organization") {
+			return se.Body[len(pfx) : len(pfx)+end], true
+		}
+	}
+	return "", false
 }
 
 // Unauthorized reports whether err came back as 401.

@@ -1,0 +1,22 @@
+{
+  "modulesPage": {
+    "loading": "Loading modules…",
+    "load_failed": "Could not read the organization's modules.",
+    "core": "Core",
+    "always_on": "Always on",
+    "locked": "Locked: part of the core",
+    "core_desc": "The core is always on and cannot be switched off: edge with store-and-forward, every driver, plant, alarms, history, trend, synoptics, reports, MQTT, i3X, integrations and users.",
+    "pack_count": "{{on}} of {{total}} on",
+    "pack_switch": "The whole {{pack}} pack",
+    "requires": "Requires: {{modules}}",
+    "saved": "Modules updated",
+    "failed": "Could not save the modules",
+    "enabled_with": "Also switched on, because they are required: {{modules}}",
+    "confirm_title": "Also switch off the modules that depend on it?",
+    "confirm_desc": "{{dependents}} does not work without {{modules}}: it will be switched off too. The data stays: switching the modules back on shows it again.",
+    "confirm_ok": "Switch off",
+    "confirm_cancel": "Cancel",
+    "keeps_data": "Switching a module off keeps its data: switching it back on shows it again. Every module is free and on for new organizations.",
+    "read_only": "Only a global administrator can switch an organization's modules on or off."
+  }
+}

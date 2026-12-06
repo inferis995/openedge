@@ -637,6 +637,68 @@ api GET "/synoptics/$SYN" > /dev/null
 check "with the supply fan bound on the page" "$(tid "1001/BI:1")" \
 	"$(python3 -c "import json; d=json.load(open('$WORK/last.json')); print(next(w['tagId'] for w in d['layout'] if w['type']=='fan'))")"
 
+echo "== Modules: the Edifici/BMS pack on for one organization, off for another"
+# The acceptance organization keeps every module (no row = on); the rival
+# switches the buildings pack off. Global admins are never gated, so each
+# organization is read with one of its own users.
+RBMS=$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qtAc "
+	INSERT INTO gateways (area_id, name, driver_type, connection_config, scan_rate_ms, enabled)
+	SELECT a.id, 'bms', 'BACNET_IP', '{}', 60000, false FROM areas a JOIN sites s ON s.id = a.site_id
+	WHERE s.org_id = $RIVAL LIMIT 1 RETURNING id" | head -1)
+RPOINT=$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qtAc "INSERT INTO tags (gateway_id, code, alias, data_type)
+	VALUES ($RBMS, '2001/AI:1', 'rival_supply_temp', 'REAL') RETURNING id" | head -1)
+psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qc "INSERT INTO bacnet_schedules (gateway_id, device_instance, object_type, object_instance, name, doc, read_at)
+	VALUES ($RBMS, 2001, 17, 1, 'Rival schedule', '{\"kind\":\"schedule\",\"instance\":1}', now())"
+api POST /users "{\"username\":\"rivale\",\"password\":\"Rivale-Pass-2026!\",\"role\":\"admin\",\"org_id\":$RIVAL,\"full_name\":\"Rival admin\"}" > /dev/null
+RTOKEN=$(curl -s -X POST "$API/auth/login" -H 'Content-Type: application/json' \
+	-d '{"username":"rivale","password":"Rivale-Pass-2026!"}' | python3 -c 'import sys,json; print(json.load(sys.stdin)["token"])')
+rapi() { # as the rival's own administrator
+	curl -s -o "$WORK/last.json" -w '%{http_code}' -X "$1" "$API$2" -H "Authorization: Bearer $RTOKEN" \
+		-H 'Content-Type: application/json' -H "X-Organization-ID: $RIVAL" ${3:+-d "$3"}
+}
+aapi() { # as the acceptance organization's operator
+	curl -s -o "$WORK/last.json" -w '%{http_code}' -X "$1" "$API$2" -H "Authorization: Bearer $USER_TOKEN" \
+		-H 'Content-Type: application/json' -H 'X-Organization-ID: 2' ${3:+-d "$3"}
+}
+mod_state() { python3 -c "import json; m={x['key']: x['enabled'] for x in json.load(open('$WORK/last.json'))['modules']}; print(' '.join(str(m[k]) for k in '$1'.split()))"; }
+check "the catalog, for any signed-in user" "200 buildings equipment schedules" \
+	"$(rapi GET /modules/catalog) $(python3 -c "import json; d=json.load(open('$WORK/last.json')); print('buildings', ' '.join(m['key'] for m in d['modules'] if m['pack']=='buildings'))")"
+check "a new organization has every module on" "True True True" "$(rapi GET "/organizations/$RIVAL/modules" > /dev/null; mod_state 'equipment schedules oee')"
+check "an organization's admin cannot switch its modules" 403 "$(rapi PUT "/organizations/$RIVAL/modules" '{"disable":["equipment"]}')"
+check "the core cannot be switched off" 400 "$(api PUT "/organizations/$RIVAL/modules" '{"disable":["trend"]}')"
+check "the global admin switches the buildings pack off for the rival" "200 ['equipment', 'schedules']" \
+	"$(api PUT "/organizations/$RIVAL/modules" '{"disable":["equipment","schedules"]}') $(json '["disabled"]')"
+check "the rival's modules say so, its core stays on" "False False True True True" \
+	"$(rapi GET "/organizations/$RIVAL/modules" > /dev/null; mod_state 'equipment schedules trend synoptics i3x')"
+check "rival: equipment templates refused as a disabled module" "403 module_disabled" "$(rapi GET /equipment/templates) $(json '["code"]')"
+check "rival: equipment match refused" 403 "$(rapi POST /equipment/match "{\"gateway_id\":$RBMS,\"prefix\":\"2001/\"}")"
+check "rival: BACnet schedules refused" 403 "$(rapi GET "/gateways/$RBMS/bacnet/devices/2001/schedules")"
+check "rival: schedule refresh refused" 403 "$(rapi POST "/gateways/$RBMS/bacnet/devices/2001/schedules/refresh")"
+check "rival: its BACnet points still listed" 200 "$(rapi GET "/gateways/$RBMS/bacnet/devices")"
+check "rival: its BACnet tag still read" "200 rival_supply_temp" "$(rapi GET "/tags/$RPOINT") $(json '["alias"]')"
+check "rival: history (trend) still answers" 200 "$(rapi GET "/history?tag_id=$RPOINT&start=$(date -u -d '-1 hour' +%Y-%m-%dT%H:%M:%SZ)&end=$(date -u +%Y-%m-%dT%H:%M:%SZ)")"
+check "rival: trend views still answer" 200 "$(rapi GET /trend-views)"
+check "rival: synoptics still answer" 200 "$(rapi GET /synoptics)"
+check "rival: i3X still answers" 200 "$(rapi GET /i3x/v1/equipment)"
+check "rival: alarms and dashboard still answer" "200 200" "$(rapi GET /alarms/active) $(rapi GET /dashboard/overview)"
+check "acceptance org: equipment templates on" 200 "$(aapi GET /equipment/templates)"
+check "acceptance org: BACnet schedules on" "200 2" "$(aapi GET "/gateways/$BMS/bacnet/devices/1001/schedules") $(python3 -c "import json; print(len(json.load(open('$WORK/last.json'))))")"
+check "acceptance org: the modules API shows the pack on" "True True" "$(aapi GET /organizations/2/modules > /dev/null; mod_state 'equipment schedules')"
+OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL "$WORK/cli" equipment templates > "$WORK/cli-mod.log" 2>&1
+check "CLI: a disabled module's command says it is switched off" 1 "$(grep -c 'is switched off for this organization' "$WORK/cli-mod.log")"
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
+	'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_equipment_templates","arguments":{}}}' \
+	| OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL timeout 20 "$WORK/cli" mcp > "$WORK/mcp-mod.out" 2> "$WORK/mcp-mod.log"
+check "MCP: a disabled module's tool says it is switched off" 1 "$(grep -c 'is switched off for this organization' "$WORK/mcp-mod.out")"
+check "switching shifts off takes OEE with it" "['oee', 'shifts', 'equipment', 'schedules']" \
+	"$(api PUT "/organizations/$RIVAL/modules" '{"disable":["shifts"]}' > /dev/null; json '["disabled"]')"
+check "rival: OEE refused with it" 403 "$(rapi GET /oee/profiles)"
+check "switching OEE on brings shifts back" "['equipment', 'schedules']" \
+	"$(api PUT "/organizations/$RIVAL/modules" '{"enable":["oee"]}' > /dev/null; json '["disabled"]')"
+api PUT "/organizations/$RIVAL/modules" '{"enable":["equipment","schedules"]}' > /dev/null
+check "switched back on, the rival's schedule is there again" "200 Rival schedule" \
+	"$(rapi GET "/gateways/$RBMS/bacnet/devices/2001/schedules") $(json '[0]["name"]')"
+
 echo
 echo "== $PASS passed, $FAIL failed (logs in $WORK)"
 [ "$FAIL" -eq 0 ]

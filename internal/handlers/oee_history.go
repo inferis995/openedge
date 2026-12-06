@@ -28,6 +28,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/shifts"
 )
 
@@ -354,6 +355,9 @@ func RecordHourlySnapshot(db *sql.DB, oee *OEEHandler, now time.Time) error {
 	midpoint := bucketStart.Add(30 * time.Minute)
 
 	profiles := oee.loadEnabledProfiles()
+	// Organizations that switched the OEE module off get no snapshot: their
+	// stored history stays as it is, and grows again when it is back on.
+	off := modules.OrgsWithout(ctx, db, modules.OEE)
 
 	// Modalità legacy (0 profili): scriviamo comunque il rollup per non
 	// avere buchi nello storico. It is computed from the platform's settings:
@@ -361,6 +365,9 @@ func RecordHourlySnapshot(db *sql.DB, oee *OEEHandler, now time.Time) error {
 	// with the existing rows), otherwise the platform's.
 	if len(profiles) == 0 {
 		org := soleOrganization(ctx, db)
+		if org != nil && off[*org] {
+			return nil
+		}
 		cfg := oee.legacyConfig()
 		cfg.WindowMin = 60
 		snap := oee.computeSnapshotAt(ctx, bucketEnd, &cfg)
@@ -372,6 +379,9 @@ func RecordHourlySnapshot(db *sql.DB, oee *OEEHandler, now time.Time) error {
 
 	for _, group := range profilesByOrg(profiles) {
 		org := group.orgID
+		if off[org] {
+			continue
+		}
 		shiftID := findActiveShiftAt(ctx, db, &org, midpoint)
 		snaps := make([]OEESnapshot, 0, len(group.profiles))
 		for i := range group.profiles {
@@ -411,6 +421,7 @@ func RecordDailySnapshot(db *sql.DB, oee *OEEHandler, now time.Time) error {
 	ctx := context.Background()
 	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC).Add(-24 * time.Hour)
 	dayEnd := dayStart.Add(24 * time.Hour)
+	off := modules.OrgsWithout(ctx, db, modules.OEE)
 
 	rows, err := db.QueryContext(ctx, `
 		SELECT
@@ -444,6 +455,9 @@ func RecordDailySnapshot(db *sql.DB, oee *OEEHandler, now time.Time) error {
 			continue
 		}
 		s.WindowMinutes = 24 * 60
+		if org.Valid && off[int(org.Int64)] {
+			continue
+		}
 		days = append(days, dayRow{profileID: nullIntPtr(pid), orgID: nullIntPtr(org), snap: s})
 	}
 	_ = rows.Close()
