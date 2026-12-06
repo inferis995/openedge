@@ -303,16 +303,17 @@ func (h *FleetHandler) GetUserPermissions(c *gin.Context) {
 		CanViewAudit         bool `json:"can_view_audit"`
 		CanDownloadInstaller bool `json:"can_download_installer"`
 		CanExportConfig      bool `json:"can_export_config"`
+		CanManageReports     bool `json:"can_manage_reports"`
 	}
 	p.UserID = userID
 
 	// No row → return defaults (all false). Log real DB errors for diagnosis.
 	if err := h.db.QueryRowContext(c.Request.Context(), `
 		SELECT can_write_tags, can_ack_alarms, can_export_data, can_export_config, can_manage_recipes,
-		       can_manage_shifts, can_view_audit, can_download_installer
+		       can_manage_shifts, can_view_audit, can_download_installer, can_manage_reports
 		FROM role_permissions WHERE user_id = $1
 	`, userID).Scan(&p.CanWriteTags, &p.CanAckAlarms, &p.CanExportData, &p.CanExportConfig, &p.CanManageRecipes,
-		&p.CanManageShifts, &p.CanViewAudit, &p.CanDownloadInstaller); err != nil && err != sql.ErrNoRows {
+		&p.CanManageShifts, &p.CanViewAudit, &p.CanDownloadInstaller, &p.CanManageReports); err != nil && err != sql.ErrNoRows {
 		log.Printf("[fleet] GetUserPermissions DB error for user %d: %v", userID, err)
 	}
 
@@ -336,6 +337,7 @@ func (h *FleetHandler) UpdateUserPermissions(c *gin.Context) {
 		CanViewAudit         bool `json:"can_view_audit"`
 		CanDownloadInstaller bool `json:"can_download_installer"`
 		CanExportConfig      bool `json:"can_export_config"`
+		CanManageReports     bool `json:"can_manage_reports"`
 	}
 	if bindErr := c.ShouldBindJSON(&req); bindErr != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": bindErr.Error()})
@@ -345,8 +347,8 @@ func (h *FleetHandler) UpdateUserPermissions(c *gin.Context) {
 	_, err = h.db.ExecContext(c.Request.Context(), `
 		INSERT INTO role_permissions
 			(user_id, can_write_tags, can_ack_alarms, can_export_data, can_export_config, can_manage_recipes,
-			 can_manage_shifts, can_view_audit, can_download_installer, updated_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW())
+			 can_manage_shifts, can_view_audit, can_download_installer, can_manage_reports, updated_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NOW())
 		ON CONFLICT (user_id) DO UPDATE SET
 			can_write_tags = EXCLUDED.can_write_tags,
 			can_ack_alarms = EXCLUDED.can_ack_alarms,
@@ -356,9 +358,10 @@ func (h *FleetHandler) UpdateUserPermissions(c *gin.Context) {
 			can_manage_shifts = EXCLUDED.can_manage_shifts,
 			can_view_audit = EXCLUDED.can_view_audit,
 			can_download_installer = EXCLUDED.can_download_installer,
+			can_manage_reports = EXCLUDED.can_manage_reports,
 			updated_at = NOW()
 	`, userID, req.CanWriteTags, req.CanAckAlarms, req.CanExportData, req.CanExportConfig, req.CanManageRecipes,
-		req.CanManageShifts, req.CanViewAudit, req.CanDownloadInstaller)
+		req.CanManageShifts, req.CanViewAudit, req.CanDownloadInstaller, req.CanManageReports)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "db error"})
 		return

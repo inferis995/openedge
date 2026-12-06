@@ -22,7 +22,7 @@ page, the CLI, the MCP server and the route test.
 | `historian` | tag history, events, exports |
 | `trend` | charts and saved trend views |
 | `synoptics` | SCADA mimic pages |
-| `reports` | CSV exports and the service report |
+| `reports` | CSV exports, the service report, scheduled PDF/Excel reports ([REPORTS.md](REPORTS.md)) |
 | `mqtt` | per-organization MQTT logins and forwarding to external brokers |
 | `i3x` | the CESMII i3X API |
 | `integrations` | InfluxDB, connected apps (OAuth/MCP), API keys, webhooks |

@@ -852,6 +852,13 @@ curl -X PUT https://app.tuazienda.com/api/system/settings \
   }'
 ```
 
+Lo stesso relay invia i **report programmati** (`docs/REPORTS.md`): per i
+report grandi l'email porta un link firmato invece degli allegati, e il link
+usa `OPENEDGE_PUBLIC_URL` (senza, i file vanno sempre in allegato). Fuso
+orario dei report, conservazione in archivio e soglia del link si impostano per
+organizzazione da Report → Report programmati → Impostazioni
+(`PUT /api/reports/settings`).
+
 ---
 
 ## Notifiche (Slack / Teams / PagerDuty)

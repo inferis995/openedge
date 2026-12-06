@@ -62,7 +62,7 @@ json() { python3 -c "import sys,json; print(json.load(open('$WORK/last.json'))$1
 write() { api POST "/tags/$1/write" "{\"value\":$2}"; }
 
 # A leftover run on these ports would answer instead of this one.
-for port in 1883 6379 18081 15020 11020 14840 18099 18097 18096 18095 10001 18883; do
+for port in 1883 6379 18081 15020 11020 14840 18099 18097 18096 18095 10001 18883 18025; do
 	if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
 		echo "port $port is already in use: stop the previous run first" >&2
 		exit 2
@@ -72,8 +72,8 @@ done
 echo "== build (in $WORK)"
 cd "$ROOT"
 BACNET_PY=${OPENEDGE_BACNET_PYTHON:-python3}
-if ! "$BACNET_PY" -c 'import bacpypes3, xknx, meterbus' 2> /dev/null; then
-	echo "no bacpypes3, xknx and pyMeterBus in $BACNET_PY: set OPENEDGE_BACNET_PYTHON to a Python that has them" >&2
+if ! "$BACNET_PY" -c 'import bacpypes3, xknx, meterbus, pypdf' 2> /dev/null; then
+	echo "no bacpypes3, xknx, pyMeterBus and pypdf in $BACNET_PY: set OPENEDGE_BACNET_PYTHON to a Python that has them" >&2
 	exit 2
 fi
 for p in core-api engine-historian driver-modbus driver-s7 driver-opcua driver-bacnet driver-knx driver-mbus cli; do
@@ -122,7 +122,7 @@ PIDS+=($!)
 
 COMMON=(DB_HOST=127.0.0.1 DB_USER="$PGUSER" DB_PASSWORD="$PGPASSWORD" DB_NAME=$DB MQTT_HOST=127.0.0.1)
 env "${COMMON[@]}" MQTT_USERNAME="$MQTT_ADMIN" MQTT_PASSWORD="$MQTT_ADMIN_PASS" REDIS_HOST=127.0.0.1 JWT_SECRET=acceptance-secret-key-minimum-32-chars-ok ENCRYPTION_KEY=acceptance-encryption-key-32byte \
-	OPENEDGE_INITIAL_ADMIN_PASSWORD="$ADMIN_PASS" PORT=18081 FORECAST_ENABLED=false \
+	OPENEDGE_INITIAL_ADMIN_PASSWORD="$ADMIN_PASS" PORT=18081 FORECAST_ENABLED=false OPENEDGE_PUBLIC_URL=http://127.0.0.1:18081 \
 	API_RATE_LIMIT_PER_MINUTE=60000 API_RATE_LIMIT_BURST=5000 "$WORK/core-api" > "$WORK/core-api.log" 2>&1 &
 PIDS+=($!)
 for _ in $(seq 60); do curl -sf http://127.0.0.1:18081/health > /dev/null && break; sleep 1; done
@@ -821,6 +821,109 @@ kill "$DATA_SUB" 2> /dev/null; wait "$DATA_SUB" 2> /dev/null
 check "nothing was published on the old data/ tree" 0 "$(wc -l < "$WORK/data-tree.txt" | tr -d ' ')"
 check "nothing in the code publishes or subscribes data/ any more" 0 \
 	"$(grep -rnE '"data/|data/#|data/%s' --include=*.go services internal test/load | grep -v '_test.go' | wc -l | tr -d ' ')"
+
+echo "== Scheduled reports: a daily report by email, the archive, signed links, tenants"
+# A test SMTP relay that keeps every message, and the platform's email
+# settings pointed at it (no STARTTLS, no login).
+python3 -I test/acceptance/smtpsink.py 18025 "$WORK/mail" > "$WORK/smtp.log" 2>&1 &
+PIDS+=($!)
+psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qc "INSERT INTO global_settings (key, value) VALUES
+	('notif_email_enabled', 'true'), ('notif_email_smtp_host', '127.0.0.1'), ('notif_email_smtp_port', '18025'),
+	('notif_email_use_tls', 'false'), ('notif_email_from', 'openedge@acceptance.test')
+	ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value"
+psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qc "UPDATE users SET email = 'operatore@acceptance.test' WHERE username = 'operatore'"
+# Yesterday in Rome, one reading every hour on a tag nothing else writes, a
+# reading the day before (the counter's start) and one today (outside the
+# period), and an alarm.
+RTZ=Europe/Rome
+YDAY=$(python3 -c "import datetime, zoneinfo; print(datetime.datetime.now(zoneinfo.ZoneInfo('$RTZ')).date() - datetime.timedelta(days=1))")
+psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qc "
+	INSERT INTO tag_history (time, tag_id, value, source)
+	SELECT (TIMESTAMP '$YDAY 00:30' + make_interval(hours => h)) AT TIME ZONE '$RTZ', 13, 1000 + 10 * h + (h % 3) * 0.25, 'acceptance'
+	FROM generate_series(0, 23) h;
+	INSERT INTO tag_history (time, tag_id, value, source) VALUES
+		((TIMESTAMP '$YDAY 00:00' - INTERVAL '1 hour') AT TIME ZONE '$RTZ', 13, 990, 'acceptance'),
+		((TIMESTAMP '$YDAY 00:10' + INTERVAL '1 day') AT TIME ZONE '$RTZ', 13, 99999, 'acceptance');
+	INSERT INTO alarm_events (tag_id, status, alarm_type, severity, message, value_at_trigger, trigger_time)
+	VALUES (13, 'ACTIVE', 'HIGH', 'critical', 'Soglia superata (prova)', 1100, (TIMESTAMP '$YDAY 10:05') AT TIME ZONE '$RTZ')"
+# What the report must say, straight from the history.
+read -r EXP_AVG EXP_MIN EXP_MAX EXP_LAST EXP_DELTA < <(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAF ' ' -c "
+	WITH d AS (SELECT time, value FROM tag_history WHERE tag_id = 13
+		AND time >= TIMESTAMP '$YDAY' AT TIME ZONE '$RTZ' AND time < (TIMESTAMP '$YDAY' + INTERVAL '1 day') AT TIME ZONE '$RTZ')
+	SELECT avg(value), min(value), max(value), (array_agg(value ORDER BY time DESC))[1],
+		(array_agg(value ORDER BY time DESC))[1] - (SELECT value FROM tag_history WHERE tag_id = 13
+			AND time < TIMESTAMP '$YDAY' AT TIME ZONE '$RTZ' ORDER BY time DESC LIMIT 1) FROM d")
+check "reports settings: the organization's time zone" 200 \
+	"$(api PUT /reports/settings "{\"timezone\":\"$RTZ\",\"retention_days\":30,\"link_threshold_kb\":5120,\"link_ttl_hours\":24}")"
+TPL='{"name":"Giornaliero","definition":{"title":"Report giornaliero","header":{"show_organization":true,"site_id":1},
+	"sections":[{"type":"table","title":"Misure","tags":[13],"aggregates":["avg","min","max","last"]},
+	{"type":"kpi","title":"Contatore","tiles":[{"label":"Consumo","tag_id":13,"aggregate":"delta","unit":"kWh"}]},
+	{"type":"chart","title":"Andamento","tags":[13],"chart":"line","interval":"hour"},
+	{"type":"alarms","title":"Allarmi","list":true}]}}'
+check "the operator without the permission cannot create a template" 403 "$(aapi POST /reports/templates "$TPL")"
+check "an administrator creates the template" 201 "$(api POST /reports/templates "$TPL")"
+RTPL=$(json '["id"]')
+check "a template naming another organization's tag is refused" 400 \
+	"$(api POST /reports/templates "{\"name\":\"x\",\"definition\":{\"title\":\"x\",\"sections\":[{\"type\":\"table\",\"tags\":[$RTAG]}]}}")"
+# Daily, at the next minute in Rome: the schedule's first run is now.
+CRON=$(python3 -c "import datetime, zoneinfo; t = datetime.datetime.now(zoneinfo.ZoneInfo('$RTZ')) + datetime.timedelta(minutes=1); print(t.minute, t.hour, '* * *')")
+check "a daily schedule for yesterday, to a user and an outside address" 201 "$(api POST /reports/schedules \
+	"{\"template_id\":$RTPL,\"name\":\"Ogni giorno\",\"cron\":\"$CRON\",\"period\":{\"kind\":\"day\",\"offset\":-1},\"formats\":[\"pdf\",\"xlsx\"],
+	\"recipients\":{\"user_ids\":[2],\"emails\":[\"direzione@cliente.test\"]}}")"
+RSCH=$(json '["id"]')
+for _ in $(seq 100); do [ -f "$WORK/mail/001.eml" ] && break; sleep 1; done
+"$BACNET_PY" -I test/acceptance/reportmail.py "$WORK/mail/001.eml" > "$WORK/mail1.json" 2> "$WORK/mail1.err"
+mail() { python3 -c "import json; m=json.load(open('$WORK/$1')); print($2)"; }
+check "the scheduled report arrives, to both recipients" "direzione@cliente.test operatore@acceptance.test" \
+	"$(mail mail1.json "' '.join(sorted(m['envelope_to']))")"
+check "with a PDF and an Excel attached" "application/pdf application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" \
+	"$(mail mail1.json "' '.join(a['type'] for a in m['attachments'])")"
+check "the Excel numbers are the day's history (avg, min, max, last)" "True" \
+	"$(mail mail1.json "all(abs(a - b) < 1e-6 for a, b in zip(next(r for r in m['xlsx_rows'] if r and r[0] == 'lora_tag')[2:6], [$EXP_AVG, $EXP_MIN, $EXP_MAX, $EXP_LAST]))")"
+check "the counter's growth over the day (from the reading before it)" "True" \
+	"$(mail mail1.json "abs(next(r for r in m['xlsx_rows'] if r and r[0] == 'Consumo')[1] - $EXP_DELTA) < 1e-6")"
+itnum() { python3 -c "print(f'{$1:,.2f}'.replace(',', '_').replace('.', ',').replace('_', '.'))"; }
+check "the PDF says the same, in Italian figures" "True" \
+	"$(mail mail1.json "all(x in next(l for l in m['pdf_text'].splitlines() if l.startswith('lora_tag')) for x in '$(itnum "$EXP_AVG") $(itnum "$EXP_MIN") $(itnum "$EXP_MAX") $(itnum "$EXP_LAST")'.split())")"
+check "and lists yesterday's alarm, not today's reading" "True False" \
+	"$(mail mail1.json "'Soglia superata (prova)' in m['pdf_text'], '99.999' in m['pdf_text']")"
+for _ in $(seq 20); do api GET "/reports/schedules/$RSCH" > /dev/null; [ "$(json '["last_status"]')" == ok ] && break; sleep 1; done
+check "the schedule ran and moves to tomorrow" "ok True" \
+	"$(json '["last_status"]') $(python3 -c "import json, datetime; d=json.load(open('$WORK/last.json')); print(datetime.datetime.fromisoformat(d['next_run_at']) - datetime.datetime.now(datetime.timezone.utc) > datetime.timedelta(hours=23))")"
+api GET /reports/archive > /dev/null
+RARC=$(json '[0]["id"]')
+check "the report is in the archive, sent" "sent attachments pdf,xlsx" \
+	"$(json '[0]["delivery_status"]') $(json '[0]["delivery"]["mode"]') $(python3 -c "import json; print(','.join(f['format'] for f in json.load(open('$WORK/last.json'))[0]['files']))")"
+check "the operator reads the archive and downloads the file" "200 200" \
+	"$(aapi GET /reports/archive) $(curl -s -o "$WORK/arch.pdf" -w '%{http_code}' "$API/reports/archive/$RARC/files/pdf" -H "Authorization: Bearer $USER_TOKEN")"
+check "the archived file is the one that was sent" "%PDF-" "$(head -c 5 "$WORK/arch.pdf")"
+# Above the size threshold the email carries signed links instead.
+api PUT /reports/settings "{\"timezone\":\"$RTZ\",\"retention_days\":30,\"link_threshold_kb\":0,\"link_ttl_hours\":24}" > /dev/null
+check "run now" 202 "$(api POST "/reports/schedules/$RSCH/run")"
+for _ in $(seq 60); do [ -f "$WORK/mail/002.eml" ] && break; sleep 1; done
+"$BACNET_PY" -I test/acceptance/reportmail.py "$WORK/mail/002.eml" > "$WORK/mail2.json" 2> "$WORK/mail2.err"
+check "a large report goes out as two links, nothing attached" "2 0" "$(mail mail2.json "len(m['links']), len(m['attachments'])")"
+LINK=$(mail mail2.json "m['links'][0]")
+check "the signed link downloads the report without signing in" 200 "$(curl -s -o "$WORK/link.bin" -w '%{http_code}' "$LINK")"
+check "it is the report" True "$(python3 -c "d=open('$WORK/link.bin','rb').read(); print(d[:5] == b'%PDF-' or d[:2] == b'PK')")"
+check "a link with a changed signature is refused" 410 "$(curl -s -o /dev/null -w '%{http_code}' "${LINK%?}A")"
+api POST "/reports/archive/$RARC/link" '{"format":"pdf","ttl_seconds":3}' > /dev/null
+SHORT=$(json '["path"]')
+check "a short link works" 200 "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:18081$SHORT")"
+sleep 4
+check "and expires" 410 "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:18081$SHORT")"
+# Another organization's administrator sees none of it.
+check "org B: the archive is empty" "200 0" "$(rapi GET /reports/archive) $(python3 -c "import json; print(len(json.load(open('$WORK/last.json'))))")"
+check "org B: org A's report is not found" 404 "$(rapi GET "/reports/archive/$RARC")"
+check "org B: nor its file" 404 "$(rapi GET "/reports/archive/$RARC/files/pdf")"
+check "org B: nor a link to it" 404 "$(rapi POST "/reports/archive/$RARC/link" '{"format":"pdf"}')"
+check "org B: org A's template, schedule and report cannot be touched" "404 404 404" \
+	"$(rapi GET "/reports/templates/$RTPL") $(rapi POST "/reports/schedules/$RSCH/run") $(rapi DELETE "/reports/archive/$RARC")"
+check "org B: org A's tag cannot go in its template" 400 \
+	"$(rapi POST /reports/templates '{"name":"spia","definition":{"title":"x","sections":[{"type":"table","tags":[13]}]}}')"
+check "org B: asking for org A by header is refused" 403 \
+	"$(curl -s -o /dev/null -w '%{http_code}' "$API/reports/archive" -H "Authorization: Bearer $RTOKEN" -H 'X-Organization-ID: 2')"
+api PUT "/reports/schedules/$RSCH" "{\"template_id\":$RTPL,\"name\":\"Ogni giorno\",\"cron\":\"$CRON\",\"period\":{\"kind\":\"day\",\"offset\":-1},\"enabled\":false}" > /dev/null
 
 echo
 echo "== $PASS passed, $FAIL failed (logs in $WORK)"

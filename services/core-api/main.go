@@ -39,6 +39,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/notifications"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
+	"github.com/ralph/industrial-edge-middleware/internal/reports"
 	"github.com/ralph/industrial-edge-middleware/internal/scaling"
 	"github.com/ralph/industrial-edge-middleware/internal/settings"
 	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
@@ -480,6 +481,9 @@ func main() {
 		return v, err
 	}
 	authService := auth.NewService(database)
+	// Report download links are signed with a key derived from the JWT
+	// secret (internal/reports/link.go).
+	reportLinkKey := reports.LinkKey(auth.SecretKey)
 	authHandler := handlers.NewAuthHandler(authService, database)
 
 	// Alarm notification fan-out (email, Telegram, ...). Loads its own
@@ -806,7 +810,11 @@ func main() {
 			alarms.DELETE("/history/:id", middleware.RequireRole(models.RoleAdmin), alarmsHandler.DeleteAlarmHistory)
 		}
 
-		haHandler = handlers.NewHAHandler(cluster.FromEnv(database))
+		// One Node for the process: in shared mode it holds the advisory lock
+		// that makes this server the active one, and a second Node would
+		// compete with the first for it.
+		haNode := cluster.FromEnv(database)
+		haHandler = handlers.NewHAHandler(haNode)
 		// System endpoints
 		system := api.Group("/system")
 		system.Use(middleware.RequireAuth)
@@ -914,6 +922,20 @@ func main() {
 		// CSV reports — operator-facing exports for history, alarms and the
 		// org-wide audit log. Standard ranges + optional tag filter.
 		reportsHandler := handlers.NewReportsHandler(database)
+		reportService := &reports.Service{
+			DB:        database,
+			Store:     &reports.Store{DB: database},
+			Node:      haNode,
+			NodeName:  haNode.Name,
+			LinkKey:   reportLinkKey,
+			PublicURL: os.Getenv("OPENEDGE_PUBLIC_URL"),
+			Mail: func(ctx context.Context, to []string, subject, body string, atts []notifications.Attachment) error {
+				return notifications.SendMail(ctx, database, to, subject, body, atts)
+			},
+			MailConfigured: func() bool { return notifications.SMTPConfigured(database) },
+		}
+		go reportService.Start(context.Background())
+		scheduledReports := handlers.NewScheduledReportsHandler(reportService)
 		reports := api.Group("/reports")
 		reports.Use(middleware.RequireAuth, middleware.OrganizationContext())
 		{
@@ -930,7 +952,47 @@ func main() {
 			serviceReport := handlers.NewServiceReportHandler(database)
 			reports.GET("/service-report", serviceReport.GetServiceReport)
 			reports.GET("/service-report.html", serviceReport.DownloadServiceReport)
+
+			// Scheduled reports (internal/reports, docs/REPORTS.md): templates
+			// rendered to PDF and Excel over a period, optionally by time band,
+			// queued, archived and emailed. Everyone in the organization reads
+			// and downloads; editing and running take can_manage_reports
+			// (admins have it).
+			manage := middleware.RequirePermission(database, middleware.PermManageReports)
+			reports.GET("/meta", scheduledReports.Meta)
+			reports.GET("/settings", scheduledReports.GetSettings)
+			reports.GET("/recipients", manage, scheduledReports.Recipients)
+			reports.PUT("/settings", manage, scheduledReports.PutSettings)
+			reports.GET("/calendars", scheduledReports.ListCalendars)
+			reports.POST("/calendars", manage, scheduledReports.CreateCalendar)
+			reports.GET("/calendars/:id", scheduledReports.GetCalendar)
+			reports.PUT("/calendars/:id", manage, scheduledReports.UpdateCalendar)
+			reports.DELETE("/calendars/:id", manage, scheduledReports.DeleteCalendar)
+			reports.GET("/templates", scheduledReports.ListTemplates)
+			reports.POST("/templates", manage, scheduledReports.CreateTemplate)
+			reports.GET("/templates/:id", scheduledReports.GetTemplate)
+			reports.PUT("/templates/:id", manage, scheduledReports.UpdateTemplate)
+			reports.DELETE("/templates/:id", manage, scheduledReports.DeleteTemplate)
+			reports.POST("/templates/:id/preview", scheduledReports.PreviewTemplate)
+			reports.POST("/templates/:id/run", manage, scheduledReports.RunTemplate)
+			reports.POST("/preview", manage, scheduledReports.Preview)
+			reports.GET("/schedules", scheduledReports.ListSchedules)
+			reports.POST("/schedules", manage, scheduledReports.CreateSchedule)
+			reports.GET("/schedules/:id", scheduledReports.GetSchedule)
+			reports.PUT("/schedules/:id", manage, scheduledReports.UpdateSchedule)
+			reports.DELETE("/schedules/:id", manage, scheduledReports.DeleteSchedule)
+			reports.POST("/schedules/:id/run", manage, scheduledReports.RunSchedule)
+			reports.GET("/jobs", scheduledReports.ListJobs)
+			reports.GET("/jobs/:id", scheduledReports.GetJob)
+			reports.GET("/archive", scheduledReports.ListArchive)
+			reports.GET("/archive/:id", scheduledReports.GetArchive)
+			reports.GET("/archive/:id/files/:format", scheduledReports.DownloadArchive)
+			reports.POST("/archive/:id/link", scheduledReports.ArchiveLink)
+			reports.DELETE("/archive/:id", manage, scheduledReports.DeleteArchive)
 		}
+		// The signed link in a report email: no session, the token is the
+		// authorization (it names one file and expires).
+		api.GET("/reports/download/:token", scheduledReports.Download)
 
 		// Recipe management — operator loads a named set of (tag, value) pairs
 		// in one shot to the PLCs. Scoped to the caller's organization.

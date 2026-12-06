@@ -222,6 +222,7 @@ const UsersPage = () => {
         can_manage_shifts: false,
         can_view_audit: false,
         can_download_installer: false,
+        can_manage_reports: false,
     });
     const [permsSaving, setPermsSaving] = useState(false);
 
@@ -242,6 +243,7 @@ const UsersPage = () => {
                     can_manage_shifts: data.can_manage_shifts ?? false,
                     can_view_audit: data.can_view_audit ?? false,
                     can_download_installer: data.can_download_installer ?? false,
+                    can_manage_reports: (data as Record<string, boolean>).can_manage_reports ?? false,
                 });
             }
         } catch { /* use defaults */ }
@@ -658,6 +660,7 @@ const UsersPage = () => {
                             ['can_manage_shifts', 'usersPage.perm.can_manage_shifts'],
                             ['can_view_audit', 'usersPage.perm.can_view_audit'],
                             ['can_download_installer', 'usersPage.perm.can_download_installer'],
+                            ['can_manage_reports', 'usersPage.perm.can_manage_reports'],
                         ] as [keyof typeof perms, string][]).map(([key, label]) => (
                             <label key={key} className="flex items-center justify-between cursor-pointer select-none">
                                 <span className="text-sm">{t(label)}</span>
