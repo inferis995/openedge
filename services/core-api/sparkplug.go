@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
+	"strconv"
 
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
@@ -83,8 +84,29 @@ func handleSparkplugCommand(topic string, payload []byte, retained bool, db *sql
 			ts = p.Timestamp
 		}
 		sendWrite(db, mqttClient, writeTarget{ID: t.ID, GatewayID: t.GatewayID, Code: t.Code, DataType: t.DataType},
-			m.Value, ts, sparkplugSource, t.OrgID, topic)
+			commandValue(m.Value), ts, sparkplugSource, t.OrgID, topic)
 	}
+}
+
+// commandValue is a metric's value as the write path reads values (they
+// come from JSON elsewhere): a number as float64, a boolean or a string as
+// they are. A Float is read through its shortest decimal form, so 21.5
+// stays 21.5 and 0.1 does not become 0.10000000149.
+func commandValue(v interface{}) interface{} {
+	switch x := v.(type) {
+	case int32:
+		return float64(x)
+	case int64:
+		return float64(x)
+	case uint32:
+		return float64(x)
+	case uint64:
+		return float64(x)
+	case float32:
+		f, _ := strconv.ParseFloat(strconv.FormatFloat(float64(x), 'g', -1, 32), 64)
+		return f
+	}
+	return v
 }
 
 func gatewayTags(all []uns.Tag, gatewayID int) []uns.Tag {

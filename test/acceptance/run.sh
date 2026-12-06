@@ -856,23 +856,25 @@ check "a rebirth request (NCMD) is answered by NBIRTH, seq 0, with bdSeq and Nod
 	"$(spb "(lambda b: (True, b['seq'], any(x['name']=='bdSeq' for x in b['metrics']), any(x['name']=='Node Control/Rebirth' for x in b['metrics'])))([m for m in L if m['type']=='NBIRTH' and m['node']=='$MB_NODE'][-1])" | tr -d '(),')"
 check "the gateway's device is born with every measure, aliased by its tag id" "1 2 4 5" \
 	"$(spb "' '.join(str(x['alias']) for x in sorted([m for m in L if m['type']=='DBIRTH' and m['node']=='$MB_NODE' and m['device']=='mb'][-1]['metrics'], key=lambda x: x['alias'] or 0) if x['alias'] and x['alias'] < 2**40)")"
-check "types and properties from the tag (INT, BOOL, REAL; tagId, unsTopic)" "INT32 BOOLEAN DOUBLE 1 uns/2/plant/line/_unassigned/mb/mb-setpoint" \
-	"$(spb "(lambda d: ' '.join([d['mb-setpoint']['datatype'], d['mb-bit']['datatype'], d['mb-real']['datatype'], str(d['mb-setpoint']['properties']['tagId']), d['mb-setpoint']['properties']['unsTopic']]))({x['name']: x for x in [m for m in L if m['type']=='DBIRTH' and m['device']=='mb'][-1]['metrics']})")"
-write 1 1357 > /dev/null
-spbwait "any(m['type']=='DDATA' and m['node']=='$MB_NODE' and any(x['alias']==1 and x['value']==1357 for x in m['metrics']) for m in L)"
-check "a change is reported by exception (DDATA), by alias, resolved from the birth" "mb-setpoint 1357" \
-	"$(spb "[(x['name'], x['value']) for m in L if m['type']=='DDATA' and m['node']=='$MB_NODE' for x in m['metrics'] if x['alias']==1][-1]" | tr -d "(),'")"
+# Tag 1 is scaled (0..27648 raw, 0..100 engineering): a double, with its range.
+check "types and properties from the tag (scaled INT, BOOL, REAL; tagId, range, unsTopic)" "DOUBLE BOOLEAN DOUBLE 1 0.0 100.0 uns/2/plant/line/_unassigned/mb/mb-setpoint" \
+	"$(spb "(lambda d: ' '.join([d['mb-setpoint']['datatype'], d['mb-bit']['datatype'], d['mb-real']['datatype'], str(d['mb-setpoint']['properties']['tagId']), str(d['mb-setpoint']['properties']['engLow']), str(d['mb-setpoint']['properties']['engHigh']), d['mb-setpoint']['properties']['unsTopic']]))({x['name']: x for x in [m for m in L if m['type']=='DBIRTH' and m['device']=='mb'][-1]['metrics']})")"
+write 1 25 > /dev/null
+spbwait "any(m['type']=='DDATA' and m['node']=='$MB_NODE' and any(x['alias']==1 and x['value']==25 for x in m['metrics']) for m in L)"
+check "a change is reported by exception (DDATA), by alias, resolved from the birth" "mb-setpoint 25.0" \
+	"$(spb "' '.join(str(v) for v in [(x['name'], x['value']) for m in L if m['type']=='DDATA' and m['node']=='$MB_NODE' for x in m['metrics'] if x['alias']==1][-1])")"
 check "the node's sequence numbers run unbroken" True "$(spb "all(m['seq_ok'] for m in L if m['node']=='$MB_NODE')")"
-host dcmd --user "$SP_USER" --password "$SP_PASS" --node "$MB_NODE" --device mb --name mb-setpoint --type INT32 --value 2468
+host dcmd --user "$SP_USER" --password "$SP_PASS" --node "$MB_NODE" --device mb --name mb-setpoint --type DOUBLE --value 75
 sleep 3
-check "Modbus: a DCMD by metric name reaches the PLC" 2468 "$(state 's["modbus_hr_0"]')"
+check "Modbus: a DCMD by metric name reaches the PLC, in engineering units (75 of 0..100 = 20736)" 20736 "$(state 's["modbus_hr_0"]')"
 check "carried out on the write path, audited as sparkplug:org-2" 1 \
 	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM audit_logs WHERE action = 'tag.write' AND username = 'sparkplug:org-2' AND success")"
-host dcmd --user "$RD_USER" --password "$RD_PASS" --node "$MB_NODE" --device mb --name mb-setpoint --type INT32 --value 1111
-host dcmd --user "$RW_USER" --password "$RW_PASS" --node "$MB_NODE" --device mb --name mb-setpoint --type INT32 --value 2222
-host dcmd --user "$ORG_MQTT_USER" --password "$ORG_MQTT_PASS" --node "$MB_NODE" --device mb --name mb-setpoint --type INT32 --value 3333
+host dcmd --user "$RD_USER" --password "$RD_PASS" --node "$MB_NODE" --device mb --name mb-setpoint --type DOUBLE --value 10
+host dcmd --user "$RW_USER" --password "$RW_PASS" --node "$MB_NODE" --device mb --name mb-setpoint --type DOUBLE --value 20
+host dcmd --user "$ORG_MQTT_USER" --password "$ORG_MQTT_PASS" --node "$MB_NODE" --device mb --name mb-setpoint --type DOUBLE --value 30
+host dcmd --user "$SP_USER" --password "$SP_PASS" --node "$MB_NODE" --device mb --name mb-setpoint --type DOUBLE --value 500
 sleep 3
-check "a read-only login, another organization's writer and the edge's login cannot command" 2468 "$(state 's["modbus_hr_0"]')"
+check "a read-only login, another organization's writer and the edge's login cannot command; out of range is refused" 20736 "$(state 's["modbus_hr_0"]')"
 timeout 8 mosquitto_sub -h 127.0.0.1 -u "$RW_USER" -P "$RW_PASS" -t 'spBv1.0/#' -v -W 6 > "$WORK/spb-rival.txt" 2> /dev/null &
 RSUB=$!
 sleep 1
