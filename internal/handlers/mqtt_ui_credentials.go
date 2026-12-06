@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
+	"github.com/ralph/industrial-edge-middleware/internal/topics"
 )
 
 // The credentials the browser opens its MQTT connection with.
@@ -44,6 +45,9 @@ type mqttUICredentials struct {
 	// The path the UI connects to, so the frontend does not hard-code the proxy
 	// layout in two places.
 	Path string `json:"path"`
+	// UNSFilter is the organization's Unified Namespace, uns/{org}/#: the one
+	// filter this login may subscribe to there.
+	UNSFilter string `json:"uns_filter"`
 }
 
 // Get handles GET /api/mqtt/ui-credentials.
@@ -83,7 +87,7 @@ func (h *MQTTUICredentialsHandler) Get(c *gin.Context) {
 	}
 	if username.Valid && username.String != "" && password.Valid && password.String != "" {
 		c.JSON(http.StatusOK, mqttUICredentials{
-			Username: username.String, Password: password.String, Path: "/mqtt",
+			Username: username.String, Password: password.String, Path: "/mqtt", UNSFilter: topics.OrgFilter(orgID),
 		})
 		return
 	}
@@ -133,6 +137,6 @@ func (h *MQTTUICredentialsHandler) Get(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, mqttUICredentials{
-		Username: newUsername, Password: newPassword, Path: "/mqtt",
+		Username: newUsername, Password: newPassword, Path: "/mqtt", UNSFilter: topics.OrgFilter(orgID),
 	})
 }

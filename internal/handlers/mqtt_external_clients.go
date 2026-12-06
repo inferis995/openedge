@@ -16,6 +16,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
@@ -45,6 +46,10 @@ type MQTTExternalClient struct {
 	Description string    `json:"description"`
 	CreatedAt   time.Time `json:"created_at"`
 	Enabled     bool      `json:"enabled"`
+	// CanWrite: the login may request writes on the Unified Namespace
+	// (uns/{org}/…/{measure}/_set). Read-only unless an administrator says
+	// otherwise.
+	CanWrite bool `json:"can_write"`
 	// OnBroker is false when the broker no longer knows this identity
 	// (deleted out-of-band): the registry row is then stale, not authoritative.
 	OnBroker bool `json:"on_broker"`
@@ -66,7 +71,7 @@ func (h *MQTTExternalClientsHandler) List(c *gin.Context) {
 		return
 	}
 	rows, err := h.db.QueryContext(c.Request.Context(), `
-		SELECT id, username, description, created_at, COALESCE(enabled, TRUE) FROM mqtt_external_clients
+		SELECT id, username, description, created_at, COALESCE(enabled, TRUE), COALESCE(can_write, FALSE) FROM mqtt_external_clients
 		WHERE org_id = $1 ORDER BY created_at`, orgID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list MQTT logins"})
@@ -84,7 +89,7 @@ func (h *MQTTExternalClientsHandler) List(c *gin.Context) {
 	out := []MQTTExternalClient{}
 	for rows.Next() {
 		var m MQTTExternalClient
-		if err := rows.Scan(&m.ID, &m.Username, &m.Description, &m.CreatedAt, &m.Enabled); err != nil {
+		if err := rows.Scan(&m.ID, &m.Username, &m.Description, &m.CreatedAt, &m.Enabled, &m.CanWrite); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to list MQTT logins"})
 			return
 		}
@@ -201,6 +206,57 @@ func (h *MQTTExternalClientsHandler) SetEnabled(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"id": id, "enabled": req.Enabled})
 }
 
+// SetWrite handles POST /api/organizations/:id/mqtt-clients/:clientId/write
+// {"can_write": bool}: the login may (or may no longer) request writes on the
+// organization's Unified Namespace. The broker decides who may publish a
+// write request; core-api still checks and audits every one it carries out.
+func (h *MQTTExternalClientsHandler) SetWrite(c *gin.Context) {
+	orgID, ok := h.org(c)
+	if !ok {
+		return
+	}
+	id, err := strconv.Atoi(c.Param("clientId"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid login id"})
+		return
+	}
+	var req struct {
+		CanWrite *bool `json:"can_write"`
+	}
+	if bindErr := c.ShouldBindJSON(&req); bindErr != nil || req.CanWrite == nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "can_write is required"})
+		return
+	}
+	ctx := c.Request.Context()
+	var username string
+	err = h.db.QueryRowContext(ctx,
+		`SELECT username FROM mqtt_external_clients WHERE id = $1 AND org_id = $2`, id, orgID).Scan(&username)
+	if errors.Is(err, sql.ErrNoRows) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "login not found"})
+		return
+	}
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the login"})
+		return
+	}
+	if h.dynsec == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "the broker's dynamic security is not available"})
+		return
+	}
+	if err := h.dynsec.SetExternalWriter(orgID, username, *req.CanWrite); err != nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "the broker did not accept the change"})
+		return
+	}
+	if _, err := h.db.ExecContext(ctx,
+		`UPDATE mqtt_external_clients SET can_write = $1 WHERE id = $2 AND org_id = $3`, *req.CanWrite, id, orgID); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "the broker changed it but the registry write failed"})
+		return
+	}
+	audit.Log(c, h.db, audit.Entry{Action: "mqtt.client.write", Success: true,
+		Details: map[string]interface{}{"org_id": orgID, "mqtt_username": username, "can_write": *req.CanWrite}})
+	c.JSON(http.StatusOK, gin.H{"id": id, "can_write": *req.CanWrite})
+}
+
 // externalUsername is org-{id}-ext-{what it is for}-{random}: recognizable in
 // the broker's own logs, and unique without asking the broker first.
 func externalUsername(orgID int, description string) string {
@@ -237,6 +293,8 @@ func (h *MQTTExternalClientsHandler) Create(c *gin.Context) {
 		Description string `json:"description" binding:"required,max=100"`
 		// Optional operator-chosen secret (12+ chars); empty = generated.
 		Password string `json:"password"`
+		// CanWrite gives the login the write grant of the namespace.
+		CanWrite bool `json:"can_write"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "description required (what this login is for, max 100 characters)"})
@@ -275,16 +333,23 @@ func (h *MQTTExternalClientsHandler) Create(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "the broker did not accept the new login"})
 		return
 	}
+	if req.CanWrite {
+		if err := h.dynsec.SetExternalWriter(orgID, username, true); err != nil {
+			_ = h.dynsec.DeleteExternalReader(username)
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "the broker did not accept the write grant"})
+			return
+		}
+	}
 	var createdBy interface{}
 	if uid, ok := middleware.GetUserID(c); ok {
 		createdBy = uid
 	}
 	var m MQTTExternalClient
 	if err := h.db.QueryRowContext(ctx, `
-		INSERT INTO mqtt_external_clients (org_id, username, description, created_by)
-		VALUES ($1, $2, $3, $4) RETURNING id, username, description, created_at`,
-		orgID, username, strings.TrimSpace(req.Description), createdBy,
-	).Scan(&m.ID, &m.Username, &m.Description, &m.CreatedAt); err != nil {
+		INSERT INTO mqtt_external_clients (org_id, username, description, created_by, can_write)
+		VALUES ($1, $2, $3, $4, $5) RETURNING id, username, description, created_at, can_write`,
+		orgID, username, strings.TrimSpace(req.Description), createdBy, req.CanWrite,
+	).Scan(&m.ID, &m.Username, &m.Description, &m.CreatedAt, &m.CanWrite); err != nil {
 		// Do not leave a login on the broker that nothing here lists.
 		_ = h.dynsec.DeleteExternalReader(username)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save the login"})
@@ -313,6 +378,7 @@ func (h *MQTTExternalClientsHandler) Create(c *gin.Context) {
 	port := mqttPublicPort()
 	c.JSON(http.StatusCreated, gin.H{
 		"id": m.ID, "username": m.Username, "description": m.Description, "created_at": m.CreatedAt,
+		"can_write":   m.CanWrite,
 		"password":    password,
 		"broker_host": host,
 		"broker_port": port,

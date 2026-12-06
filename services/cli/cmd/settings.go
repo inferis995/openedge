@@ -30,16 +30,16 @@ func init() {
 	rootCmd.AddCommand(settingsCmd)
 }
 
-// Retain last values: drivers publish legacy tag data retained, so a late
+// Retain last values: the Unified Namespace is always retained now, so a late
 // subscriber (external app, monitor "Ultimi valori" tab) immediately reads
-// the freshest known value. Every payload carries its timestamp.
+// the freshest known value. The setting is kept only so old scripts work.
 var settingsRetainCmd = &cobra.Command{
 	Use:   "retain [on|off]",
 	Short: "Show or set retained publishing of the last known values",
-	Long: `With retain ON (default), drivers publish legacy data topics with the
-retained flag: one message per tag is always kept by the broker and handed
-to any late subscriber. Same topics, same payloads — only the flag changes.
-The broker persists retained messages across restarts (5-min autosave).`,
+	Long: `Values on the Unified Namespace (uns/{org}/{site}/{area}/{line}/{machine}/{measure})
+are always published retained: one message per tag is kept by the broker and
+handed to any late subscriber, and cleared when the tag is deleted or moves.
+This setting no longer changes it; it is kept so existing scripts keep working.`,
 	Args: cobra.MaximumNArgs(1),
 	Run:  runSettingsRetain,
 }
@@ -71,9 +71,9 @@ func runSettingsRetain(cmd *cobra.Command, args []string) {
 		PrintError("%v", err)
 	}
 	if on {
-		PrintSuccess("retain ON: drivers publish legacy data retained")
+		PrintSuccess("saved (the Unified Namespace is always retained)")
 	} else {
-		PrintSuccess("retain OFF: legacy data goes out live-only")
+		PrintSuccess("saved — note: the Unified Namespace is always retained, this no longer turns it off")
 	}
 }
 

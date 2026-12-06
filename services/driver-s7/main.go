@@ -22,6 +22,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/settings"
 	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
+	"github.com/ralph/industrial-edge-middleware/internal/uns"
 
 	"github.com/ralph/industrial-edge-middleware/internal/naming"
 
@@ -37,6 +38,10 @@ type GatewayConfig struct {
 	OrgName string
 	Site    string
 	Area    string
+	// Topics is where each tag is published, by tag id: its place in the
+	// Unified Namespace (internal/uns), which depends on the machine the tag
+	// belongs to and not only on this gateway.
+	Topics map[int]string
 }
 
 // TagPayload represents the MQTT message payload for tag values
@@ -221,7 +226,7 @@ func main() {
 		// handleAlarmEvent and therefore to the notification dispatcher.
 		//
 		// The previous publishDual(tagID, alias+"_Alarm", status == "ACTIVE", ...)
-		// was dropped on purpose: publishDual emits a data/ payload keyed by
+		// was dropped on purpose: publishDual emits a value payload keyed by
 		// tag_id, so core-api's handleDataUpdate overwrote realtime:{tagID} and
 		// tag_shadow:{tagID} with true/false — the measured value was replaced
 		// by the alarm boolean on the HMI until the next poll. The alarm state
@@ -377,7 +382,14 @@ func (d *Driver) loadConfig() error {
 		tags = append(tags, tag)
 	}
 
+	unsTopics, unsErr := uns.GatewayTopics(context.Background(), d.database, d.gatewayID)
+	if unsErr != nil {
+		// Keep the previous configuration rather than publish nowhere.
+		return fmt.Errorf("placing the tags in the namespace: %w", unsErr)
+	}
+
 	d.config = &GatewayConfig{
+		Topics:  unsTopics,
 		Gateway: gateway,
 		Tags:    tags,
 		OrgID:   orgID,
@@ -407,7 +419,6 @@ func (d *Driver) loadConfig() error {
 	}
 
 	log.Printf("Loaded gateway config: %s (ID: %d) with %d tags", gateway.Name, gateway.ID, len(tags))
-	log.Printf("Topic prefix: data/%s/%s/%s/%s", d.config.OrgName, d.config.Site, d.config.Area, slugify(gateway.Name))
 
 	return nil
 }
@@ -501,12 +512,12 @@ func (d *Driver) publishDual(tagID int, alias string, value interface{}, dataTyp
 
 	// Legacy publish func
 	publishLegacy := func() {
-		topic := fmt.Sprintf("data/%s/%s/%s/%s/%s", cfg.OrgName, cfg.Site, cfg.Area, slugify(cfg.Gateway.Name), slugify(alias))
-		payload, _ := json.Marshal(models.TagPayload{
+		if err := uns.PublishValue(d.mqttClient, cfg.Topics[tagID], models.TagPayload{
 			TagID: tagID, OrgID: cfg.OrgID, Value: value,
 			Timestamp: timestamp, Quality: quality, EUScaled: sc.Enabled,
-		})
-		d.mqttClient.PublishWithQoS(topic, string(payload), 1, false)
+		}); err != nil {
+			log.Printf("[DRIVER-S7] Publish error for %s: %v", alias, err)
+		}
 	}
 
 	switch publishMode {
@@ -539,7 +550,7 @@ func (d *Driver) publishDual(tagID int, alias string, value interface{}, dataTyp
 
 	default: // PublishModeDual
 		if dualPublisher != nil {
-			if err := dualPublisher.Publish(tagID, alias, value, dataType, quality, timestamp, sc.Enabled, d.mqttClient); err != nil {
+			if err := dualPublisher.Publish(tagID, alias, cfg.Topics[tagID], value, dataType, quality, timestamp, sc.Enabled, d.mqttClient); err != nil {
 				log.Printf("[DRIVER-S7] Dual publish error for %s: %v", alias, err)
 			}
 		} else {
@@ -569,7 +580,7 @@ type AlarmEventPayload struct {
 
 // publishAlarmEvent publishes an alarm state change on
 // sys/alarms/{org_id}/{site}/{area}/{gateway}/{tag_alias}, using the same
-// slugified path components as the data/ topics (see publishDual).
+// slugified path components as the cmd/ topics.
 // Always legacy JSON, never Sparkplug: core-api only subscribes to sys/alarms.
 func (d *Driver) publishAlarmEvent(eventID int, tagID int, alias string, def models.AlarmDefinition, val float64, status string) {
 	d.configMu.RLock()
@@ -787,12 +798,6 @@ func (d *Driver) executeWrite(cmd WriteCommand) {
 
 	// 3. Publish the new value back to MQTT immediately (feedback)
 	if config != nil {
-		topicPrefix := fmt.Sprintf("data/%s/%s/%s/%s",
-			config.OrgName,
-			config.Site,
-			config.Area,
-			slugify(config.Gateway.Name),
-		)
 
 		// Find tag alias for topic
 		var tagAlias string
@@ -807,7 +812,7 @@ func (d *Driver) executeWrite(cmd WriteCommand) {
 			// Publish success feedback
 			tag := models.Tag{Alias: tagAlias, ID: cmd.TagID} // Minimal tag struct for publish
 			// Use 0 for "Good" quality on successful write
-			d.publishTagValue(topicPrefix, tag, cmd.Value, time.Now().UnixMilli(), 0, config.OrgID)
+			d.publishTagValue(&tag, cmd.Value, time.Now().UnixMilli(), 0, config.OrgID)
 		}
 	}
 }
@@ -1117,14 +1122,6 @@ func (d *Driver) poll() {
 		return
 	}
 
-	// Build topic prefix: data/{org}/{site}/{area}/{gateway}
-	topicPrefix := fmt.Sprintf("data/%s/%s/%s/%s",
-		config.OrgName,
-		config.Site,
-		config.Area,
-		slugify(config.Gateway.Name),
-	)
-
 	timestamp := time.Now().UnixMilli()
 
 	// Ensure S7 connection is established (single attempt per tick, so the
@@ -1145,7 +1142,7 @@ func (d *Driver) poll() {
 					val = 0
 				}
 				if d.shouldPublish(tag.ID, val, 2) {
-					d.publishTagValue(topicPrefix, tag, val, timestamp, 2, config.OrgID)
+					d.publishTagValue(&tag, val, timestamp, 2, config.OrgID)
 					d.updatePreviousValue(tag.ID, val)
 					d.updateQuality(tag.ID, 2)
 				}
@@ -1176,7 +1173,7 @@ func (d *Driver) poll() {
 				val = 0
 			}
 			if d.shouldPublish(tag.ID, val, 2) {
-				d.publishTagValue(topicPrefix, tag, val, timestamp, 2, config.OrgID)
+				d.publishTagValue(&tag, val, timestamp, 2, config.OrgID)
 				d.updatePreviousValue(tag.ID, val)
 				d.updateQuality(tag.ID, 2)
 			}
@@ -1233,13 +1230,13 @@ func (d *Driver) poll() {
 		if d.shouldPublish(tag.ID, result.Value, result.Quality) {
 			d.updatePreviousValue(tag.ID, result.Value)
 			d.updateQuality(tag.ID, result.Quality)
-			d.publishTagValue(topicPrefix, tag, result.Value, timestamp, result.Quality, config.OrgID)
+			d.publishTagValue(&tag, result.Value, timestamp, result.Quality, config.OrgID)
 		}
 	}
 }
 
 // publishTagValue publishes a tag value to MQTT (with Sparkplug B dual support)
-func (d *Driver) publishTagValue(topicPrefix string, tag models.Tag, value interface{}, timestamp int64, quality int, orgID int) {
+func (d *Driver) publishTagValue(tag *models.Tag, value interface{}, timestamp int64, quality int, orgID int) {
 	d.publishDual(tag.ID, tag.Alias, value, tag.DataType, quality, timestamp)
 }
 

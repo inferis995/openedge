@@ -14,6 +14,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/edgesync"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/uns"
 )
 
 // EdgeConfigHandler serves the configuration pull endpoint used by edge managers.
@@ -85,6 +86,16 @@ func (h *EdgeConfigHandler) Get(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load edge configuration"})
 		return
 	}
+
+	// Where each tag lives in the Unified Namespace. The box does not mirror
+	// the machines that decide it, so it publishes on these.
+	topicsByTag, err := uns.OrgTopics(c.Request.Context(), h.db, orgID)
+	if err != nil {
+		log.Printf("[EDGE-CONFIG] namespace topics for org %d: %v", orgID, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to load edge configuration"})
+		return
+	}
+	cfg.UNSTopics = topicsByTag
 
 	// Narrow it to the box that is asking: only the gateways it is
 	// responsible for, never one the server or another box polls.

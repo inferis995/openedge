@@ -18,7 +18,7 @@ import "github.com/ralph/industrial-edge-middleware/internal/models"
 // Config is everything a box needs to do its job.
 //
 // Identifiers are the CENTRAL ones and are preserved on the way down. They are
-// not cosmetic: the MQTT topics carry them — data/{tag_id}, sys/health/{gateway_id} —
+// not cosmetic: the MQTT topics carry them — tag_id in every value, sys/health/{gateway_id} —
 // and the central platform resolves them against its own database. A box that
 // renumbered locally would publish data nobody could attribute.
 type Config struct {
@@ -43,6 +43,12 @@ type Config struct {
 	// Unassigned is how many gateways of this organization no box is
 	// responsible for: the server's, if it polls, and nobody's if it does not.
 	Unassigned int `json:"unassigned_gateways"`
+
+	// UNSTopics is the Unified Namespace topic of each tag, by tag id, as the
+	// platform computed it. A tag's topic depends on the machine it belongs
+	// to, which the box does not mirror; the box publishes where the platform
+	// says, so the same tag has the same topic whichever side polls it.
+	UNSTopics map[int]string `json:"uns_topics,omitempty"`
 
 	// WriteCommandMaxAgeSeconds is the command validity configured on the
 	// platform. The box's drivers read it from the box's own database, so it

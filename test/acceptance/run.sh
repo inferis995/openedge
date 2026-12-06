@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 #
 # Write acceptance: a value written through every way the product offers
-# (REST API, i3X, CLI, MCP, MQTT sys/write, legacy cmd/ topic) reaches a PLC,
-# and what must be refused is refused.
+# (REST API, i3X, CLI, MCP, MQTT sys/write, the Unified Namespace's _set,
+# legacy cmd/ topic) reaches a PLC, and what must be refused is refused.
+# Also the Unified Namespace itself (uns/{org}/…): retained state for a cold
+# client, metadata, topics that stay put when a tag changes gateway, tenant
+# isolation and nothing left on the old data/ topics.
 #
 # The real core-api and the real Modbus, S7 and OPC UA drivers run as
 # processes against Postgres, Redis and Mosquitto; plcsim stands in for the
@@ -281,7 +284,7 @@ RTAG=$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "
 	g AS (INSERT INTO gateways (area_id, name, driver_type, connection_config, scan_rate_ms, enabled)
 		SELECT id, 'gw', 'MQTT', '{}', 1000, false FROM a RETURNING id)
 	INSERT INTO tags (gateway_id, code, alias, data_type) SELECT id, 'x', 'rival_tag', 'REAL' FROM g RETURNING id" | head -1)
-mosquitto_pub -h 127.0.0.1 -u "$ORG_MQTT_USER" -P "$ORG_MQTT_PASS" -q 1 -t data/acceptance/plant/line/mb/mb_dint \
+mosquitto_pub -h 127.0.0.1 -u "$ORG_MQTT_USER" -P "$ORG_MQTT_PASS" -q 1 -t uns/2/plant/line/_unassigned/mb/mb-dint \
 	-m "{\"tag_id\":$RTAG,\"org_id\":$RIVAL,\"v\":424242,\"ts\":$(now_ms),\"q\":0}"
 sleep 2
 check "another organization's tag id on one's own topic does not reach that tag" 0 \
@@ -609,12 +612,12 @@ sleep 4
 mosquitto_sub -h "$EXT_IP" -p 18883 -u mes -P mes-secret-2026 -t 'mes/#' -t '#' -v -W 15 > "$WORK/ext-received.txt" 2>/dev/null &
 SUBX=$!
 sleep 1
-pub -t data/acceptance/plant/line/mb/mb_setpoint -m "{\"tag_id\":1,\"org_id\":2,\"v\":4321,\"ts\":$(now_ms),\"q\":0}"
-pub -t data/rival/plant/line/gw/rival_tag -m "{\"tag_id\":$RTAG,\"org_id\":$RIVAL,\"v\":999,\"ts\":$(now_ms),\"q\":0}"
+pub -t uns/2/plant/line/_unassigned/mb/mb-setpoint -m "{\"tag_id\":1,\"org_id\":2,\"v\":4321,\"ts\":$(now_ms),\"q\":0}"
+pub -t "uns/$RIVAL/plant/line/_unassigned/gw/rival-tag" -m "{\"tag_id\":$RTAG,\"org_id\":$RIVAL,\"v\":999,\"ts\":$(now_ms),\"q\":0}"
 for _ in $(seq 20); do grep -q '"v":4321' "$WORK/ext-received.txt" 2> /dev/null && break; sleep 0.5; done
 check "the organization's value reaches their broker, named without any field protocol" \
-	'mes/plant/line/mb/mb-setpoint {"tag":"mb_setpoint","tag_id":1,"v":4321' \
-	"$(grep -o '^mes/plant/line/mb/mb-setpoint {"tag":"mb_setpoint","tag_id":1,"v":4321' "$WORK/ext-received.txt" | head -1)"
+	'mes/plant/line/_unassigned/mb/mb-setpoint {"tag":"mb_setpoint","tag_id":1,"v":4321' \
+	"$(grep -o '^mes/plant/line/_unassigned/mb/mb-setpoint {"tag":"mb_setpoint","tag_id":1,"v":4321' "$WORK/ext-received.txt" | head -1)"
 check "another organization's value does not" 0 "$(grep -c rival "$WORK/ext-received.txt")"
 for _ in $(seq 20); do
 	api GET /organizations/2/mqtt-forwards > /dev/null
@@ -698,6 +701,126 @@ check "switching OEE on brings shifts back" "['equipment', 'schedules']" \
 api PUT "/organizations/$RIVAL/modules" '{"enable":["equipment","schedules"]}' > /dev/null
 check "switched back on, the rival's schedule is there again" "200 Rival schedule" \
 	"$(rapi GET "/gateways/$RBMS/bacnet/devices/2001/schedules") $(json '[0]["name"]')"
+echo "== Unified Namespace: uns/{org}/{site}/{area}/{line}/{machine}/{measure}"
+# Nothing may be on the old tree: listen to it for the whole section.
+timeout 60 mosquitto_sub -h 127.0.0.1 -u "$MQTT_ADMIN" -P "$MQTT_ADMIN_PASS" -t 'data/#' -v > "$WORK/data-tree.txt" 2> /dev/null &
+DATA_SUB=$!
+# An external system's login, read-only, and one allowed to request writes.
+mqtt_login() { # mqtt_login ORG BODY -> "username password"
+	curl -s -X POST "$API/organizations/$1/mqtt-clients" -H "Authorization: Bearer $TOKEN" \
+		-H 'Content-Type: application/json' -H "X-Organization-ID: $1" -d "$2" |
+		python3 -c 'import sys,json; d=json.load(sys.stdin); print(d["username"], d["password"])'
+}
+read -r RD_USER RD_PASS < <(mqtt_login 2 '{"description":"SCADA lettura"}')
+read -r WR_USER WR_PASS < <(mqtt_login 2 '{"description":"MES scrittura","can_write":true}')
+read -r RV_USER RV_PASS < <(mqtt_login "$RIVAL" '{"description":"Rival SCADA"}')
+check "three external logins made" 3 "$(for u in "$RD_USER" "$WR_USER" "$RV_USER"; do [ -n "$u" ] && echo x; done | wc -l | tr -d ' ')"
+cold() { # cold USER PASS FILTER: what a client that just connected receives in 4 seconds
+	timeout 8 mosquitto_sub -h 127.0.0.1 -u "$1" -P "$2" -t "$3" -v -W 4 2> /dev/null
+}
+cold "$RD_USER" "$RD_PASS" 'uns/2/#' > "$WORK/uns-cold.txt"
+n=0
+for t in mb/mb-setpoint mb/mb-bit mb/mb-dint mb/mb-real mb/mb-coil s7/s7-int s7/s7-real s7/s7-dint s7/s7-bit \
+	ua/ua-setpoint ua/ua-running ua/ua-flow; do
+	grep -q "^uns/2/plant/line/_unassigned/$t {\"tag_id\"" "$WORK/uns-cold.txt" && n=$((n + 1))
+done
+check "a cold client receives the retained value of every polled measure at once" 12 "$n"
+check "the value payload is the platform's (tag_id, org_id, v, ts, q)" 1 \
+	"$(grep '^uns/2/plant/line/_unassigned/s7/s7-int {' "$WORK/uns-cold.txt" | head -1 | cut -d' ' -f2- |
+		python3 -c 'import sys,json; d=json.load(sys.stdin); print(int(d["tag_id"]==6 and d["org_id"]==2 and "v" in d and d["ts"]>0 and "q" in d))')"
+check "a measure's metadata is retained beside it (unit, type, protocol, tag id)" "1 INT MODBUS_TCP" \
+	"$(grep '^uns/2/plant/line/_unassigned/mb/mb-setpoint/_meta ' "$WORK/uns-cold.txt" | head -1 | cut -d' ' -f2- |
+		python3 -c 'import sys,json; d=json.load(sys.stdin); print(d["tag_id"], d["data_type"], d["protocol"])')"
+check "a machine's metadata lists its points" "gateway 5" \
+	"$(grep '^uns/2/plant/line/_unassigned/mb/_meta ' "$WORK/uns-cold.txt" | head -1 | cut -d' ' -f2- |
+		python3 -c 'import sys,json; d=json.load(sys.stdin); print(d["type"], len(d["points"]))')"
+
+# A machine with a line: its tags move under it, the old topics are cleared.
+api POST /forecast/assets '{"name":"Pressa 1","description":"Pressa idraulica","line":"Linea A","equipment_type":"press","state_tag_id":null,"tag_ids":[3]}' > /dev/null
+ASSET=$(json '["id"]')
+MACHINE=uns/2/plant/line/linea-a/pressa-1
+for _ in $(seq 20); do
+	[ "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT topic FROM uns_retained WHERE tag_id = 3 AND kind = 'value'")" == "$MACHINE/mb-dint" ] && break
+	sleep 0.5
+done
+check "a tag bound to a machine lives under the machine and its line" "$MACHINE/mb-dint" \
+	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT topic FROM uns_retained WHERE tag_id = 3 AND kind = 'value'")"
+sleep 2
+cold "$RD_USER" "$RD_PASS" 'uns/2/#' > "$WORK/uns-machine.txt"
+check "its value is there at once, retained" 1 "$(grep -c "^$MACHINE/mb-dint {\"tag_id\":3" "$WORK/uns-machine.txt")"
+check "the machine's metadata says what it is" "press Pressa 1 1" \
+	"$(grep "^$MACHINE/_meta " "$WORK/uns-machine.txt" | head -1 | cut -d' ' -f2- |
+		python3 -c 'import sys,json; d=json.load(sys.stdin); print(d["type"], d["name"], len(d["points"]))')"
+check "the old topic of the moved tag is cleared" 0 "$(grep -c '^uns/2/plant/line/_unassigned/mb/mb-dint ' "$WORK/uns-machine.txt")"
+
+# The PLC goes to another gateway: the machine's tag keeps its topic.
+psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qc "UPDATE tags SET gateway_id = 2 WHERE id = 3"
+api PUT /tags/3 '{"historize":true}' > /dev/null
+for _ in $(seq 20); do
+	cold "$RD_USER" "$RD_PASS" "$MACHINE/mb-dint/_meta" > "$WORK/uns-moved.txt"
+	grep -q '"protocol":"S7"' "$WORK/uns-moved.txt" && break
+	sleep 0.5
+done
+check "moved to another gateway (the metadata says S7 now), the topic is the same" "S7 $MACHINE/mb-dint" \
+	"$(cut -d' ' -f2- "$WORK/uns-moved.txt" | tail -1 | python3 -c 'import sys,json; d=json.load(sys.stdin); print(d["protocol"], d["topic"])')"
+check "and nothing was cleared or moved for it" "$MACHINE/mb-dint" \
+	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT topic FROM uns_retained WHERE tag_id = 3 AND kind = 'value'")"
+
+# A tag deleted: its retained value and metadata are cleared.
+api POST /tags '{"gateway_id":2,"code":"DB1.DBW20","alias":"da_cancellare","data_type":"INT","historize":false}' > /dev/null
+DEL=$(json '["id"]')
+for _ in $(seq 20); do [ -n "$(cold "$RD_USER" "$RD_PASS" 'uns/2/plant/line/_unassigned/s7/da-cancellare/_meta')" ] && break; sleep 0.5; done
+check "a new tag's metadata appears" 1 "$(cold "$RD_USER" "$RD_PASS" 'uns/2/plant/line/_unassigned/s7/da-cancellare/_meta' | grep -c "\"tag_id\":$DEL")"
+api DELETE "/tags/$DEL" > /dev/null
+sleep 3
+check "deleted, its topics are cleared" 0 "$(cold "$RD_USER" "$RD_PASS" 'uns/2/plant/line/_unassigned/s7/da-cancellare/#' | wc -l | tr -d ' ')"
+
+# Tenants: the rival's login reads its own tree, and nothing of ours.
+check "another organization's login receives nothing of this one" 0 \
+	"$(cold "$RV_USER" "$RV_PASS" 'uns/2/#' | wc -l | tr -d ' ')"
+check "not even through a wider filter" 0 "$(cold "$RV_USER" "$RV_PASS" '#' | grep -c '^uns/2/')"
+check "while it reads its own tree (its tag's metadata)" 1 \
+	"$(cold "$RV_USER" "$RV_PASS" "uns/$RIVAL/#" | grep -c "/rival-tag/_meta {\"tag_id\":$RTAG")"
+
+# Writes: …/{measure}/_set, only for a login allowed to write.
+SET=uns/2/plant/line/_unassigned/s7/s7-int/_set
+mosquitto_pub -h 127.0.0.1 -u "$WR_USER" -P "$WR_PASS" -q 1 -t "$SET" -m "{\"value\":4242,\"ts\":$(now_ms)}"
+sleep 3
+check "_set writes the value to the PLC (through the driver)" 4242 "$(state 's["s7_db1_int_2"]')"
+mosquitto_pub -h 127.0.0.1 -u "$RD_USER" -P "$RD_PASS" -q 1 -t "$SET" -m "{\"value\":1,\"ts\":$(now_ms)}"
+mosquitto_pub -h 127.0.0.1 -u "$ORG_MQTT_USER" -P "$ORG_MQTT_PASS" -q 1 -t "$SET" -m "{\"value\":2,\"ts\":$(now_ms)}"
+mosquitto_pub -h 127.0.0.1 -u "$RV_USER" -P "$RV_PASS" -q 1 -t "$SET" -m "{\"value\":3,\"ts\":$(now_ms)}"
+sleep 3
+check "a read-only login, the edge's and another organization's cannot write" 4242 "$(state 's["s7_db1_int_2"]')"
+mosquitto_pub -h 127.0.0.1 -u "$WR_USER" -P "$WR_PASS" -q 1 -r -t "$SET" -m "{\"value\":5,\"ts\":$(now_ms)}"
+sleep 3
+# Published with the retained flag it is carried out once, as it arrives, and
+# removed from the broker: nothing is left to replay at the next restart.
+check "a write request published retained is carried out once" 5 "$(state 's["s7_db1_int_2"]')"
+check "and removed from the broker, so it never replays" 0 "$(cold "$WR_USER" "$WR_PASS" "$SET" | wc -l | tr -d ' ')"
+check "UNS writes audited (the two carried out, none refused)" "2 0" \
+	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FILTER (WHERE success), count(*) FILTER (WHERE NOT success) FROM audit_logs WHERE action = 'tag.write' AND username = 'uns:org-2'" | tr '|' ' ')"
+api POST "/organizations/2/mqtt-clients/$(api GET /organizations/2/mqtt-clients > /dev/null; python3 -c "import json; print([c['id'] for c in json.load(open('$WORK/last.json')) if c['username']=='$WR_USER'][0])")/write" '{"can_write":false}' > /dev/null
+sleep 1
+mosquitto_pub -h 127.0.0.1 -u "$WR_USER" -P "$WR_PASS" -q 1 -t "$SET" -m "{\"value\":6,\"ts\":$(now_ms)}"
+sleep 3
+check "the write grant withdrawn, the same login no longer writes" 5 "$(state 's["s7_db1_int_2"]')"
+
+# Alarm transitions are events under the machine.
+timeout 20 mosquitto_sub -h 127.0.0.1 -u "$RD_USER" -P "$RD_PASS" -t 'uns/2/+/+/+/+/_events/alarm' -C 1 -W 15 > "$WORK/uns-alarm.txt" 2> /dev/null &
+ALARM_SUB=$!
+sleep 1
+api PUT /tags/6/alarms '[{"alarm_type":"high","threshold":5000,"severity":"warning","message":"troppo alto","enabled":true}]' > /dev/null
+sleep 3
+write 6 6000 > /dev/null
+wait "$ALARM_SUB"
+check "an alarm transition is published under its machine (…/_events/alarm)" "ACTIVE NORMAL 6" \
+	"$(python3 -c "import json; d=json.load(open('$WORK/uns-alarm.txt')); print(d['status'], d['previous'], d['tag_id'])" 2> /dev/null)"
+
+kill "$DATA_SUB" 2> /dev/null; wait "$DATA_SUB" 2> /dev/null
+check "nothing was published on the old data/ tree" 0 "$(wc -l < "$WORK/data-tree.txt" | tr -d ' ')"
+check "nothing in the code publishes or subscribes data/ any more" 0 \
+	"$(grep -rnE '"data/|data/#|data/%s' --include=*.go services internal test/load | grep -v '_test.go' | wc -l | tr -d ' ')"
 
 echo
 echo "== $PASS passed, $FAIL failed (logs in $WORK)"

@@ -25,6 +25,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/settings"
 	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
+	"github.com/ralph/industrial-edge-middleware/internal/uns"
 
 	"github.com/ralph/industrial-edge-middleware/internal/naming"
 
@@ -55,6 +56,10 @@ type GatewayConfig struct {
 	OrgID   int
 	Site    string
 	Area    string
+	// Topics is where each tag is published, by tag id: its place in the
+	// Unified Namespace (internal/uns), which depends on the machine the tag
+	// belongs to and not only on this gateway.
+	Topics map[int]string
 }
 
 type Driver struct {
@@ -229,7 +234,7 @@ func main() {
 		// handleAlarmEvent and therefore to the notification dispatcher.
 		//
 		// The previous publishDual(tagID, alias+"_Alarm", status == "ACTIVE", ...)
-		// was dropped on purpose: publishDual emits a data/ payload keyed by
+		// was dropped on purpose: publishDual emits a value payload keyed by
 		// tag_id, so core-api's handleDataUpdate overwrote realtime:{tagID} and
 		// tag_shadow:{tagID} with true/false — a tag reading 95.2 °C showed
 		// "true" on the HMI, in the WebSocket feed and in InfluxDB until the
@@ -720,7 +725,6 @@ func (d *Driver) readBackValue(addr modbus.Address, dataType string) (interface{
 	}
 }
 
-
 // handleLegacyWriteCommand handles write commands in legacy MQTT format
 // Topic format: cmd/{org}/{site}/{area}/{gateway}/{alias}
 // Payload: {"value": <value>} or just <value>
@@ -1017,7 +1021,14 @@ func (d *Driver) loadConfig() error {
 	d.parseFailures = nil
 	d.parseFailMu.Unlock()
 
+	unsTopics, unsErr := uns.GatewayTopics(context.Background(), d.database, d.gatewayID)
+	if unsErr != nil {
+		// Keep the previous configuration rather than publish nowhere.
+		return unsErr
+	}
+
 	d.config = &GatewayConfig{
+		Topics:  unsTopics,
 		Gateway: gateway,
 		Tags:    tags,
 		Blocks:  blocks,
@@ -1276,7 +1287,7 @@ func (d *Driver) publishDual(tagID int, alias string, value interface{}, dataTyp
 	default: // PublishModeDual
 		// Both formats - use dual publisher if available
 		if dualPublisher != nil {
-			if err := dualPublisher.Publish(tagID, alias, value, dataType, quality, timestamp, sc.Enabled, d.mqttClient); err != nil {
+			if err := dualPublisher.Publish(tagID, alias, cfg.Topics[tagID], value, dataType, quality, timestamp, sc.Enabled, d.mqttClient); err != nil {
 				log.Printf("[DRIVER] Dual publish error for %s: %v", alias, err)
 			}
 		} else {
@@ -1286,14 +1297,14 @@ func (d *Driver) publishDual(tagID int, alias string, value interface{}, dataTyp
 	}
 }
 
-// publishLegacy publishes a tag value in legacy format only
+// publishLegacy publishes a tag value on its Unified Namespace topic only.
 func (d *Driver) publishLegacy(tagID int, alias string, value interface{}, timestamp int64, quality int, euScaled bool, cfg *GatewayConfig) {
-	topic := fmt.Sprintf("data/%s/%s/%s/%s/%s", cfg.OrgName, cfg.Site, cfg.Area, slugify(cfg.Gateway.Name), slugify(alias))
-	payload, _ := json.Marshal(models.TagPayload{
+	if err := uns.PublishValue(d.mqttClient, cfg.Topics[tagID], models.TagPayload{
 		TagID: tagID, OrgID: cfg.OrgID, Value: value,
 		Timestamp: timestamp, Quality: quality, EUScaled: euScaled,
-	})
-	d.mqttClient.PublishWithQoS(topic, string(payload), 1, false)
+	}); err != nil {
+		log.Printf("[DRIVER] Publish error for %s: %v", alias, err)
+	}
 }
 
 // AlarmEventPayload is the sys/alarms message consumed by core-api
@@ -1317,7 +1328,7 @@ type AlarmEventPayload struct {
 
 // publishAlarmEvent publishes an alarm state change on
 // sys/alarms/{org_id}/{site}/{area}/{gateway}/{tag_alias}, using the same
-// slugified path components as the data/ topics (see publishLegacy).
+// slugified path components as the cmd/ topics.
 // Always legacy JSON, never Sparkplug: core-api only subscribes to sys/alarms.
 func (d *Driver) publishAlarmEvent(eventID int, tagID int, alias string, def models.AlarmDefinition, val float64, status string) {
 	d.configMu.RLock()
@@ -1504,7 +1515,6 @@ func (d *Driver) poll() {
 		return
 	}
 
-	prefix := fmt.Sprintf("data/%s/%s/%s/%s", cfg.OrgName, cfg.Site, cfg.Area, slugify(cfg.Gateway.Name))
 	ts := time.Now().UnixMilli()
 
 	client := d.getModbusClient()
@@ -1519,7 +1529,7 @@ func (d *Driver) poll() {
 			log.Printf("[DRIVER] Connection failed: %v", err)
 			d.setConnectionState(false)
 			// Connection failed, so all tags are BAD
-			d.publishBadQualityForBlocks(cfg.Blocks, prefix, ts)
+			d.publishBadQualityForBlocks(cfg.Blocks, ts)
 			return
 		}
 		d.modbusMu.Lock()
@@ -1531,11 +1541,11 @@ func (d *Driver) poll() {
 	}
 
 	for _, b := range cfg.Blocks {
-		d.readBlock(client, b, prefix, ts)
+		d.readBlock(client, b, ts)
 	}
 }
 
-func (d *Driver) publishBadQualityForBlocks(blocks []Block, prefix string, ts int64) {
+func (d *Driver) publishBadQualityForBlocks(blocks []Block, ts int64) {
 	for _, b := range blocks {
 		for _, tib := range b.Tags {
 			// Get last known value or default
@@ -1558,7 +1568,7 @@ func (d *Driver) publishBadQualityForBlocks(blocks []Block, prefix string, ts in
 	}
 }
 
-func (d *Driver) readBlock(client *modbus.Client, b Block, prefix string, ts int64) {
+func (d *Driver) readBlock(client *modbus.Client, b Block, ts int64) {
 	var data []byte
 	var err error
 
@@ -1579,7 +1589,7 @@ func (d *Driver) readBlock(client *modbus.Client, b Block, prefix string, ts int
 			// from gap-fill reading unmapped registers): the TCP session is still
 			// healthy, so keep the connection and only mark this block's tags BAD.
 			log.Printf("[DRIVER] Modbus exception (type=%s, addr=%d): %v - keeping connection", b.DataType, b.StartAddress, err)
-			d.publishBadQualityForBlocks([]Block{b}, prefix, ts)
+			d.publishBadQualityForBlocks([]Block{b}, ts)
 			return
 		}
 
@@ -1590,7 +1600,7 @@ func (d *Driver) readBlock(client *modbus.Client, b Block, prefix string, ts int
 		d.setConnectionState(false)
 
 		// Publish BAD quality for all tags in this block (RBE-routed)
-		d.publishBadQualityForBlocks([]Block{b}, prefix, ts)
+		d.publishBadQualityForBlocks([]Block{b}, ts)
 		return
 	}
 

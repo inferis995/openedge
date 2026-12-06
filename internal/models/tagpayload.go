@@ -1,7 +1,7 @@
 package models
 
-// TagPayload is the JSON body of every data/{org}/{site}/{area}/{gateway}/{alias}
-// message. It is the contract between the drivers that publish and the three
+// TagPayload is the JSON body of every value on the Unified Namespace,
+// uns/{org}/{site}/{area}/{line}/{machine}/{measure} (internal/topics). It is the contract between the drivers that publish and the three
 // services that consume — core-api, engine-historian and the cloud bridge —
 // and it was previously declared eight times, once in each of them.
 //

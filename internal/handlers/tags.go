@@ -9,7 +9,6 @@ import (
 	"log"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -545,36 +544,9 @@ func (h *TagsHandler) Delete(c *gin.Context) {
 		return
 	}
 
-	// 0. MQTT Retained Message Cleanup (Must be done BEFORE deletion to get topic names)
-	if h.mqttClient != nil {
-		var org, site, area, gateway, tagAlias string
-		err := h.db.QueryRow(`
-			SELECT 
-				o.name, s.name, a.name, g.name, t.alias
-			FROM tags t
-			JOIN gateways g ON t.gateway_id = g.id
-			JOIN areas a ON g.area_id = a.id
-			JOIN sites s ON a.site_id = s.id
-			JOIN organizations o ON s.org_id = o.id
-			WHERE t.id = $1`, id).Scan(&org, &site, &area, &gateway, &tagAlias)
-
-		if err == nil {
-			// Helper to create slug (simple version matching typical driver logic)
-			slug := func(s string) string {
-				return strings.ToLower(strings.ReplaceAll(s, " ", "-"))
-			}
-
-			// 1. Try Raw Format (just in case)
-			topic1 := fmt.Sprintf("data/%s/%s/%s/%s/%s", org, site, area, gateway, tagAlias)
-			h.mqttClient.PublishWithQoS(topic1, "", 1, true)
-
-			// 2. Try Slugified Format (Standard)
-			topic2 := fmt.Sprintf("data/%s/%s/%s/%s/%s", slug(org), slug(site), slug(area), slug(gateway), slug(tagAlias))
-			if topic2 != topic1 {
-				h.mqttClient.PublishWithQoS(topic2, "", 1, true)
-			}
-		}
-	}
+	// The tag's retained topics on the Unified Namespace (value, metadata)
+	// are cleared by core-api's namespace sync, which runs after every change
+	// and knows every topic it published (internal/uns).
 
 	// Delete Tag
 	_, err = h.db.Exec("DELETE FROM tags WHERE id = $1", id)

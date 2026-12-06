@@ -28,6 +28,12 @@ internal/
 - Global admin check: `middleware.IsGlobalAdmin(c)` → role=admin AND org_id IS NULL
 - `middleware.GetOrganizationID(c)` returns org_id from JWT (not from header — prevents spoofing)
 
+### MQTT: the Unified Namespace
+- Values: `uns/{org_id}/{site}/{area}/{line}/{machine}/{measure}`, retained; `…/_meta`, `…/_set`, `…/{machine}/_events/alarm`
+- Topics are built and parsed ONLY in `internal/topics` (`uns.go`); which topic a tag gets is `internal/uns` (`GatewayTopics`, `ResolveOrg`)
+- core-api's `uns.Syncer` publishes metadata and clears stale retained topics; see `docs/adr/0001-unified-namespace.md`
+- `sys/…` and `cmd/…` topics are unchanged; there is no `data/…` any more
+
 ### Authentication
 - `POST /api/auth/login` → JWT 24h
 - Account lockout: 5 failures → 30-min lock (`users.locked_until`)

@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"log"
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/edgesync"
+	"github.com/ralph/industrial-edge-middleware/internal/uns"
 )
 
 // configSyncInterval is how often the box asks the central platform what it is
@@ -27,7 +29,11 @@ const configSyncInterval = time.Minute
 // That is the property worth protecting. A plant does not stop being monitored
 // because a 4G modem is sulking; it stops being RECONFIGURED, which is a very
 // different thing and one nobody notices at three in the morning.
-func runConfigSync(ctx context.Context, database *sql.DB, baseURL, apiKey string) {
+//
+// pub is the box's own broker (raw payloads): the namespace topics a new configuration
+// moved are cleared there, and the gateways concerned told to reload (nil:
+// neither).
+func runConfigSync(ctx context.Context, database *sql.DB, baseURL, apiKey string, pub uns.Publisher) {
 	if baseURL == "" || apiKey == "" {
 		log.Printf("[CONFIG-SYNC] no central platform configured (CORE_API_URL / CORE_API_TOKEN): " +
 			"this box will run on whatever configuration is already in its database")
@@ -38,7 +44,7 @@ func runConfigSync(ctx context.Context, database *sql.DB, baseURL, apiKey string
 
 	// Once immediately: a box that has just been switched on has an empty
 	// database and nothing to poll until this lands.
-	syncOnce(ctx, database, baseURL, apiKey)
+	syncOnce(ctx, database, baseURL, apiKey, pub)
 
 	ticker := time.NewTicker(configSyncInterval)
 	defer ticker.Stop()
@@ -47,7 +53,7 @@ func runConfigSync(ctx context.Context, database *sql.DB, baseURL, apiKey string
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			syncOnce(ctx, database, baseURL, apiKey)
+			syncOnce(ctx, database, baseURL, apiKey, pub)
 		}
 	}
 }
@@ -57,7 +63,7 @@ func runConfigSync(ctx context.Context, database *sql.DB, baseURL, apiKey string
 // identical lines over the one that says what actually happened.
 var lastSyncFailed bool
 
-func syncOnce(ctx context.Context, database *sql.DB, baseURL, apiKey string) {
+func syncOnce(ctx context.Context, database *sql.DB, baseURL, apiKey string, pub uns.Publisher) {
 	cfg, err := edgesync.Fetch(ctx, baseURL, apiKey)
 	if err != nil {
 		if !lastSyncFailed {
@@ -72,13 +78,16 @@ func syncOnce(ctx context.Context, database *sql.DB, baseURL, apiKey string) {
 		lastSyncFailed = false
 	}
 
-	if err := edgesync.Apply(ctx, database, cfg); err != nil {
+	changes, err := edgesync.ApplyAndReport(ctx, database, cfg)
+	if err != nil {
 		// Apply is one transaction, so a failure leaves the previous
 		// configuration intact rather than half of the new one.
 		log.Printf("[CONFIG-SYNC] the configuration could not be applied, the previous one is "+
 			"still in force: %v", err)
 		return
 	}
+
+	applyNamespaceChanges(pub, changes)
 
 	// The platform is the only thing that knows which box this is: the identity
 	// lives in the key, and only the other end can map one to the other.
@@ -91,5 +100,28 @@ func syncOnce(ctx context.Context, database *sql.DB, baseURL, apiKey string) {
 	if cfg.Unassigned > 0 {
 		log.Printf("[CONFIG-SYNC] %d gateway(s) of this plant are assigned to no box and are "+
 			"being polled by nobody", cfg.Unassigned)
+	}
+}
+
+// applyNamespaceChanges clears, on the box's broker, the Unified Namespace
+// topics no tag publishes on any more — the bridge would otherwise hand
+// their last retained value back to the platform on every reconnection —
+// and asks the drivers whose topics changed to reload.
+func applyNamespaceChanges(pub uns.Publisher, ch edgesync.Changes) {
+	if pub == nil {
+		return
+	}
+	for _, t := range ch.StaleTopics {
+		if err := uns.Clear(pub, t); err != nil {
+			log.Printf("[CONFIG-SYNC] clearing %s: %v", t, err)
+		}
+	}
+	for _, gw := range ch.Gateways {
+		if err := pub.PublishWithQoS(fmt.Sprintf("sys/command/reload/%d", gw), "reload", 1, false); err != nil {
+			log.Printf("[CONFIG-SYNC] asking gateway %d to reload: %v", gw, err)
+		}
+	}
+	if len(ch.StaleTopics) > 0 || len(ch.Gateways) > 0 {
+		log.Printf("[CONFIG-SYNC] namespace: %d topics cleared, %d gateways reloaded", len(ch.StaleTopics), len(ch.Gateways))
 	}
 }

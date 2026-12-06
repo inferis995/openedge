@@ -22,6 +22,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
+	"github.com/ralph/industrial-edge-middleware/internal/uns"
 
 	"github.com/ralph/industrial-edge-middleware/internal/naming"
 
@@ -33,7 +34,7 @@ import (
 type TagMapping struct {
 	Tag          models.Tag
 	SourceTopic  string // The PLC's MQTT topic (from tag.Code)
-	PublishTopic string // The system topic: data/{org}/{site}/{area}/{gw}/{alias}
+	PublishTopic string // The tag's Unified Namespace topic (internal/uns)
 	OrgID        int
 }
 
@@ -46,6 +47,10 @@ type GatewayConfig struct {
 	OrgID       int
 	Site        string
 	Area        string
+	// Topics is where each tag is published, by tag id: its place in the
+	// Unified Namespace (internal/uns), which depends on the machine the tag
+	// belongs to and not only on this gateway.
+	Topics map[int]string
 }
 
 // sourceMessage is an inbound PLC message queued for asynchronous processing.
@@ -65,11 +70,6 @@ type Driver struct {
 	// topic can be scoped by organization instead of being readable and
 	// writable by every tenant.
 	orgID        int
-	// retainLegacy mirrors global_settings.retain_last_values, read on
-	// every config (re)load: legacy data topics go out retained so late
-	// subscribers immediately see the freshest known value.
-	retainLegacy  bool
-	retainMu      sync.RWMutex
 	database     *sql.DB
 	mqttClient   *mqtt.Client // Internal broker (system) — used to publish bridged data
 	sourceClient *mqtt.Client // Optional EXTERNAL broker — used to subscribe to PLC topics.
@@ -259,7 +259,7 @@ func main() {
 		// handleAlarmEvent and therefore to the notification dispatcher.
 		//
 		// The previous publishDual(tagID, alias+"_Alarm", status == "ACTIVE", ...)
-		// was dropped on purpose: publishDual emits a data/ payload keyed by
+		// was dropped on purpose: publishDual emits a value payload keyed by
 		// tag_id, so core-api's handleDataUpdate overwrote realtime:{tagID} and
 		// tag_shadow:{tagID} with true/false — the measured value was replaced
 		// by the alarm boolean on the HMI until the next poll. The alarm state
@@ -380,9 +380,11 @@ func (d *Driver) loadConfig() error {
 		return fmt.Errorf("failed to iterate tags: %w", err)
 	}
 
-	// Build topic prefix: data/{org}/{site}/{area}/{gateway}
-	prefix := fmt.Sprintf("data/%s/%s/%s/%s",
-		slugify(orgName), slugify(siteName), slugify(areaName), slugify(gateway.Name))
+	unsTopics, unsErr := uns.GatewayTopics(context.Background(), d.database, d.gatewayID)
+	if unsErr != nil {
+		// Keep the previous configuration rather than publish nowhere.
+		return fmt.Errorf("placing the tags in the namespace: %w", unsErr)
+	}
 
 	// Create tag mappings: source topic → system publish topic
 	var mappings []TagMapping
@@ -393,7 +395,7 @@ func (d *Driver) loadConfig() error {
 			continue
 		}
 
-		publishTopic := fmt.Sprintf("%s/%s", prefix, slugify(tag.Alias))
+		publishTopic := unsTopics[tag.ID]
 
 		mappings = append(mappings, TagMapping{
 			Tag:          tag,
@@ -434,6 +436,7 @@ func (d *Driver) loadConfig() error {
 	d.mappingMu.Unlock()
 
 	d.config = &GatewayConfig{
+		Topics:      unsTopics,
 		Gateway:     gateway,
 		Tags:        tags,
 		TagMappings: mappings,
@@ -493,10 +496,6 @@ func (d *Driver) initSparkplugClientLocked(orgName, siteName, areaName, gatewayN
 		d.sparkplugClient.SetConnected(true)
 	}
 
-	// The retain toggle is global, not per gateway: refresh it with the
-	// config so flipping it in System needs no driver restart.
-	d.refreshRetainSetting()
-
 	// Create or update dual publisher
 	d.dualPublisher = sparkplug.NewDualPublisher(
 		d.sparkplugClient,
@@ -507,37 +506,7 @@ func (d *Driver) initSparkplugClientLocked(orgName, siteName, areaName, gatewayN
 		orgID,
 	)
 
-	d.dualPublisher.SetRetainLegacy(d.getRetainLegacy())
-
 	log.Printf("[DRIVER-MQTT] Sparkplug B client initialized: group=%s, node=%s", groupID, edgeNodeID)
-}
-
-// refreshRetainSetting reloads global_settings.retain_last_values (default
-// true: a late subscriber must see the freshest known value). Missing key
-// or DB hiccup keeps the previous value — never silently flip to false.
-func (d *Driver) refreshRetainSetting() {
-	var v string
-	if err := d.database.QueryRow(`SELECT value FROM global_settings WHERE key = 'retain_last_values'`).Scan(&v); err != nil {
-		return
-	}
-	retain := true
-	if v != "" {
-		if b, err := strconv.ParseBool(v); err == nil {
-			retain = b
-		}
-	}
-	d.retainMu.Lock()
-	d.retainLegacy = retain
-	d.retainMu.Unlock()
-	if d.dualPublisher != nil {
-		d.dualPublisher.SetRetainLegacy(retain)
-	}
-}
-
-func (d *Driver) getRetainLegacy() bool {
-	d.retainMu.RLock()
-	defer d.retainMu.RUnlock()
-	return d.retainLegacy
 }
 
 // scalingFor returns the engineering-unit conversion configured for a tag.
@@ -562,6 +531,16 @@ func (d *Driver) scalingFor(tagID int) scaling.Config {
 	return scaling.Config{}
 }
 
+// topicOf is the tag's Unified Namespace topic.
+func (d *Driver) topicOf(tagID int) string {
+	d.configMu.RLock()
+	defer d.configMu.RUnlock()
+	if d.config == nil {
+		return ""
+	}
+	return d.config.Topics[tagID]
+}
+
 // publishDual publishes a tag value in both legacy and Sparkplug B formats
 func (d *Driver) publishDual(tagID int, alias string, value interface{}, dataType string, quality int, timestamp int64) {
 	// Engineering-unit conversion happens here, once, on the way out — so every
@@ -576,7 +555,7 @@ func (d *Driver) publishDual(tagID int, alias string, value interface{}, dataTyp
 
 	if dualPublisher != nil {
 		// Use dual publisher
-		if err := dualPublisher.Publish(tagID, alias, value, dataType, quality, timestamp, sc.Enabled, d.mqttClient); err != nil {
+		if err := dualPublisher.Publish(tagID, alias, d.topicOf(tagID), value, dataType, quality, timestamp, sc.Enabled, d.mqttClient); err != nil {
 			log.Printf("[DRIVER-MQTT] Dual publish error for %s: %v", alias, err)
 		}
 	} else {
@@ -586,13 +565,11 @@ func (d *Driver) publishDual(tagID int, alias string, value interface{}, dataTyp
 		d.configMu.RUnlock()
 
 		if cfg != nil {
-			topic := fmt.Sprintf("data/%s/%s/%s/%s/%s", cfg.OrgName, cfg.Site, cfg.Area, slugify(cfg.Gateway.Name), slugify(alias))
-			payload, _ := json.Marshal(models.TagPayload{
+			if err := uns.PublishValue(d.mqttClient, cfg.Topics[tagID], models.TagPayload{
 				TagID: tagID, OrgID: cfg.OrgID, Value: value,
 				Timestamp: timestamp, Quality: quality, EUScaled: sc.Enabled,
-			})
-			if err := d.mqttClient.PublishWithQoS(topic, string(payload), 1, d.getRetainLegacy()); err != nil {
-				log.Printf("[DRIVER-MQTT] Publish error for %s on %s: %v", alias, topic, err)
+			}); err != nil {
+				log.Printf("[DRIVER-MQTT] Publish error for %s: %v", alias, err)
 			}
 		}
 	}
@@ -619,7 +596,7 @@ type AlarmEventPayload struct {
 
 // publishAlarmEvent publishes an alarm state change on
 // sys/alarms/{org_id}/{site}/{area}/{gateway}/{tag_alias}, using the same
-// slugified path components as the data/ topics (see publishDual).
+// slugified path components as the cmd/ topics.
 // Always legacy JSON, never Sparkplug: core-api only subscribes to sys/alarms.
 func (d *Driver) publishAlarmEvent(eventID int, tagID int, alias string, def models.AlarmDefinition, val float64, status string) {
 	d.configMu.RLock()

@@ -1652,8 +1652,54 @@ func runAutoMigrations(db *sql.DB) error {
 		log.Printf("[DB] oee_profiles.availability_mode: %v", err)
 	}
 
+	migrateUNS(mctx, db)
+
 	log.Println("[DB] Auto-migrations completed successfully")
 	return nil
+}
+
+// migrateUNS adds what the Unified Namespace (internal/uns, docs/adr/
+// 0001-unified-namespace.md) needs. Idempotent.
+//
+//   - assets.area_id / line / equipment_type: where a machine is in the plant
+//     and what it is. A machine's tags are published under the machine's own
+//     area and line, not under their gateway's, so that moving a PLC to
+//     another gateway does not move its topics. area_id is pinned from the
+//     machine's tags the first time core-api sees it without one.
+//   - uns_retained: every retained topic core-api knows of (values, metadata),
+//     so that the topics of a tag deleted, renamed or moved can be cleared.
+//     No foreign key on purpose: the row must outlive the tag it names.
+//   - uns_topic_pins: the topics the central platform computed, mirrored on a
+//     box (internal/edgesync); empty on the platform itself.
+//   - mqtt_external_clients.can_write: the write grant of an external login.
+func migrateUNS(ctx context.Context, db *sql.DB) {
+	for _, q := range []string{
+		`ALTER TABLE assets ADD COLUMN IF NOT EXISTS area_id INT REFERENCES areas(id) ON DELETE SET NULL`,
+		`ALTER TABLE assets ADD COLUMN IF NOT EXISTS line TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE assets ADD COLUMN IF NOT EXISTS equipment_type TEXT NOT NULL DEFAULT ''`,
+		// can_write: the external login may request writes on the namespace
+		// (uns/{org}/…/{measure}/_set). Off unless an administrator says so.
+		// Here, after the table is created, not with the older ALTERs.
+		`ALTER TABLE mqtt_external_clients ADD COLUMN IF NOT EXISTS can_write BOOL NOT NULL DEFAULT FALSE`,
+		`CREATE TABLE IF NOT EXISTS uns_retained (
+			topic      TEXT PRIMARY KEY,
+			org_id     INT NOT NULL,
+			kind       TEXT NOT NULL,
+			tag_id     INT,
+			gateway_id INT,
+			digest     TEXT NOT NULL DEFAULT '',
+			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_uns_retained_org ON uns_retained (org_id)`,
+		`CREATE TABLE IF NOT EXISTS uns_topic_pins (
+			tag_id INT PRIMARY KEY REFERENCES tags(id) ON DELETE CASCADE,
+			topic  TEXT NOT NULL
+		)`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			log.Printf("Warning: Unified Namespace migration: %v", err)
+		}
+	}
 }
 
 // ensureSingleOpenAlarmEvent enforces "at most one open alarm_events row per

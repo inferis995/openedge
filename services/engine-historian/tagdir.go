@@ -37,26 +37,13 @@ type gatewayTags struct {
 	mu         sync.Mutex
 	loaded     time.Time
 	refreshing bool
-	bySlug     map[string]TagInfo // naming.Slug(alias): the legacy data/ topics
+	bySlug     map[string]TagInfo // naming.Slug(alias)
 	byLower    map[string]TagInfo // strings.ToLower(alias): Sparkplug metric names
 	err        error
 }
 
 func newTagDirectory(db *sql.DB) *tagDirectory {
 	return &tagDirectory{db: db, ttl: time.Minute, missRetry: 2 * time.Second, byKey: map[string]*gatewayTags{}}
-}
-
-// byPath finds a tag from a data/{org}/{site}/{area}/{gateway}/{alias} topic.
-func (d *tagDirectory) byPath(org, site, area, gateway, alias string) (*TagInfo, error) {
-	key := "p\x00" + naming.Slug(org) + "\x00" + naming.Slug(site) + "\x00" + naming.Slug(area) + "\x00" + naming.Slug(gateway)
-	return d.lookup(key, naming.Slug(alias), false, func(ctx context.Context) ([]int, error) {
-		return d.gatewayIDs(ctx, `
-			SELECT g.id FROM gateways g JOIN areas a ON g.area_id = a.id JOIN sites s ON a.site_id = s.id
-			JOIN organizations o ON s.org_id = o.id
-			WHERE `+naming.SQL("o.name")+` = $1 AND `+naming.SQL("s.name")+` = $2
-			  AND `+naming.SQL("a.name")+` = $3 AND `+naming.SQL("g.name")+` = $4 ORDER BY g.id`,
-			naming.Slug(org), naming.Slug(site), naming.Slug(area), naming.Slug(gateway))
-	})
 }
 
 // byNode finds a tag from a Sparkplug metric: the group is the slugged
@@ -170,7 +157,7 @@ func (d *tagDirectory) load(gateways func(context.Context) ([]int, error)) (bySl
 		return bySlug, byLower, nil
 	}
 	rows, err := d.db.QueryContext(ctx, `
-		SELECT t.id, s.org_id, t.alias, t.historize, t.historize_deadband, s.id, a.id, gw.id, s.name, a.name, gw.name,
+		SELECT t.id, s.org_id, t.alias, t.historize, t.historize_deadband, s.id, a.id, gw.id,
 		       COALESCE(t.eu_unit, '')
 		FROM tags t JOIN gateways gw ON gw.id = t.gateway_id JOIN areas a ON a.id = gw.area_id
 		JOIN sites s ON s.id = a.site_id
@@ -181,13 +168,12 @@ func (d *tagDirectory) load(gateways func(context.Context) ([]int, error)) (bySl
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var info TagInfo
-		var alias, site, area, gw string
+		var alias string
 		if err := rows.Scan(&info.ID, &info.OrganizationID, &alias, &info.Historize, &info.HistorizeDeadband,
-			&info.SiteID, &info.AreaID, &info.GatewayID, &site, &area, &gw, &info.Unit); err != nil {
+			&info.SiteID, &info.AreaID, &info.GatewayID, &info.Unit); err != nil {
 			return nil, nil, err
 		}
 		info.Alias = alias
-		info.Path = naming.Slug(site) + "/" + naming.Slug(area) + "/" + naming.Slug(gw) + "/" + naming.Slug(alias)
 		// The first by id wins, as the query it replaces did.
 		if k := naming.Slug(alias); bySlug[k] == (TagInfo{}) {
 			bySlug[k] = info

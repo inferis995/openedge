@@ -10,6 +10,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 
 	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/uns"
 )
 
 // UseProtobuf controls whether to use Protobuf (true) or JSON (false) encoding
@@ -319,48 +320,6 @@ func (c *SparkplugClient) PublishDDEATH(deviceID string) error {
 	return nil
 }
 
-// PublishDual publishes in both Sparkplug B and legacy formats for backward compatibility
-func (c *SparkplugClient) PublishDual(tag TagData, org, site, area, gateway string) error {
-	// Check if MQTT client is available
-	if c.mqttClient == nil {
-		return fmt.Errorf("mqtt client not initialized")
-	}
-
-	// 1. Always publish legacy format
-	legacyTopic := BuildLegacyTopic(org, site, area, gateway, tag.DeviceID)
-	legacyPayload := models.TagPayload{
-		TagID:     tag.TagID,
-		OrgID:     tag.OrgID,
-		Value:     tag.Value,
-		Timestamp: tag.Timestamp,
-		Quality:   tag.Quality,
-		EUScaled:  tag.EUScaled,
-	}
-
-	legacyBytes, err := json.Marshal(legacyPayload)
-	if err != nil {
-		return fmt.Errorf("failed to marshal legacy payload: %w", err)
-	}
-
-	if err := c.mqttClient.PublishWithQoS(legacyTopic, string(legacyBytes), 1, false); err != nil {
-		log.Printf("[SPARKPLUG] Warning: failed to publish legacy topic: %v", err)
-	}
-
-	// 2. Publish Sparkplug B format if connected.
-	// IsConnected() takes the lock: reading c.connected bare from here (this
-	// method holds none) raced with SetConnected/Disconnect.
-	// The DDATA is addressed to the GATEWAY device, which is what DBIRTH
-	// announces — not to the tag alias, which no DBIRTH ever declared.
-	if c.IsConnected() {
-		if err := c.PublishSingleTag(gateway, tag); err != nil {
-			log.Printf("[SPARKPLUG] Warning: failed to publish Sparkplug B: %v", err)
-			// Don't return error - legacy was successful
-		}
-	}
-
-	return nil
-}
-
 // sendNBIRTH sends node birth message.
 // The caller MUST hold c.mu (write lock) — see ensureNodeBirthLocked.
 func (c *SparkplugClient) sendNBIRTH() error {
@@ -552,7 +511,8 @@ func (c *SparkplugClient) GetConfig() Config {
 	return c.config
 }
 
-// DualPublisher handles dual publishing (legacy + Sparkplug B)
+// DualPublisher publishes a value on the Unified Namespace and, when
+// Sparkplug B is on, as a Sparkplug metric too.
 type DualPublisher struct {
 	sparkplugClient *SparkplugClient
 	enabled         bool
@@ -561,25 +521,6 @@ type DualPublisher struct {
 	areaName        string
 	gatewayName     string
 	orgID           int
-	// retainLegacy publishes the legacy topic with the retained flag, so a
-	// late subscriber immediately reads the freshest known value. Guarded
-	// by mu: Publish runs on the hot path while the toggle arrives from
-	// the settings reload on another goroutine.
-	mu           sync.RWMutex
-	retainLegacy bool
-}
-
-// SetRetainLegacy flips retained publishing of the legacy topic at runtime.
-func (dp *DualPublisher) SetRetainLegacy(retain bool) {
-	dp.mu.Lock()
-	defer dp.mu.Unlock()
-	dp.retainLegacy = retain
-}
-
-func (dp *DualPublisher) getRetainLegacy() bool {
-	dp.mu.RLock()
-	defer dp.mu.RUnlock()
-	return dp.retainLegacy
 }
 
 // NewDualPublisher creates a new dual publisher
@@ -595,30 +536,28 @@ func NewDualPublisher(sparkplugClient *SparkplugClient, orgName, siteName, areaN
 	}
 }
 
-// Publish publishes a tag value in both formats
+// Publish publishes a tag value on its Unified Namespace topic (retained)
+// and, when Sparkplug B is on, as a metric of the gateway device.
+//
+// topic is the tag's UNS topic (internal/uns.GatewayTopics): the driver
+// knows it, this function cannot work it out — it depends on the machine the
+// tag belongs to, not on the gateway.
+//
 // euScaled must say whether value has already been converted to engineering
 // units. It is a parameter rather than something looked up here because this
 // function has no access to the tag row, and a wrong answer is silent: the
 // value is plausible either way and only the units are wrong.
-func (dp *DualPublisher) Publish(tagID int, alias string, value interface{}, dataType string, quality int, timestamp int64, euScaled bool, mqttClient *mqtt.Client) error {
-	// 1. Always publish legacy format
-	legacyTopic := BuildLegacyTopic(dp.orgName, dp.siteName, dp.areaName, dp.gatewayName, alias)
-	legacyPayload := models.TagPayload{
+func (dp *DualPublisher) Publish(tagID int, alias, topic string, value interface{}, dataType string, quality int, timestamp int64, euScaled bool, mqttClient *mqtt.Client) error {
+	// 1. Always the Unified Namespace
+	if err := uns.PublishValue(mqttClient, topic, models.TagPayload{
 		TagID:     tagID,
 		OrgID:     dp.orgID,
 		Value:     value,
 		Timestamp: timestamp,
 		Quality:   quality,
 		EUScaled:  euScaled,
-	}
-
-	legacyBytes, err := json.Marshal(legacyPayload)
-	if err != nil {
-		return fmt.Errorf("failed to marshal legacy payload: %w", err)
-	}
-
-	if err := mqttClient.PublishWithQoS(legacyTopic, string(legacyBytes), 1, dp.getRetainLegacy()); err != nil {
-		return fmt.Errorf("failed to publish legacy: %w", err)
+	}); err != nil {
+		return fmt.Errorf("failed to publish on the namespace: %w", err)
 	}
 
 	// 2. Publish Sparkplug B format if available
@@ -639,7 +578,7 @@ func (dp *DualPublisher) Publish(tagID int, alias string, value interface{}, dat
 		// metric name inside the payload (CreatePayload uses TagData.DeviceID),
 		// which is what engine-historian and core-api resolve tags by.
 		if err := dp.sparkplugClient.PublishSingleTag(dp.gatewayName, tagData); err != nil {
-			// Log but don't fail - legacy was successful
+			// Log but don't fail - the namespace has the value
 			log.Printf("[SPARKPLUG] Warning: failed to publish Sparkplug B for %s: %v", alias, err)
 		}
 	}

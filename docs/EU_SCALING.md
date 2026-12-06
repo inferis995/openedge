@@ -4,7 +4,7 @@
 
 La conversione avviene **nel driver, una volta sola, sul valore in uscita**.
 Da quel punto in poi tutto il prodotto parla unità ingegneristiche: il topic
-`data/#`, l'historian, gli allarmi, InfluxDB, il WebSocket, la sincronizzazione
+`uns/#` (Unified Namespace), l'historian, gli allarmi, InfluxDB, il WebSocket, la sincronizzazione
 cloud.
 
 ```

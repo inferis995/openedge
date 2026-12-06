@@ -6,6 +6,8 @@ export interface MqttExternalClient {
     description: string;
     created_at: string;
     enabled: boolean;
+    /** May request writes on the Unified Namespace (uns/{org}/…/_set). */
+    can_write?: boolean;
     on_broker: boolean;
 }
 
@@ -47,6 +49,10 @@ export const mqttClientsApi = {
     },
     setEnabled: async (orgId: number, id: number, enabled: boolean): Promise<void> => {
         await api.post(`/organizations/${orgId}/mqtt-clients/${id}/enabled`, { enabled });
+    },
+    /** Grant or withdraw the right to request writes on …/_set. */
+    setWrite: async (orgId: number, id: number, canWrite: boolean): Promise<void> => {
+        await api.post(`/organizations/${orgId}/mqtt-clients/${id}/write`, { can_write: canWrite });
     },
 };
 

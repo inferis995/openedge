@@ -1,0 +1,226 @@
+# ADR 0001 — The Unified Namespace
+
+- Status: accepted (part 1)
+- Date: 2026-12
+- Replaces: the `data/{org}/{site}/{area}/{gateway}/{alias}` topics
+
+## Context
+
+Every driver published its values on `data/{orgName}/{site}/{area}/{gateway}/{alias}`,
+QoS 1, not retained, with the topic spelled out by `fmt.Sprintf` in a dozen
+places. The tree described where a value was *read* (which gateway), not what
+it *is* (which machine), so moving a PLC to another gateway changed every
+topic of its machine. A client that connected later saw nothing until each
+value changed. Nothing said what a value meant (unit, limits, type) without
+asking the REST API, and there was no way to write through MQTT that a broker
+grant could scope per login.
+
+No external system was connected to `data/…` yet, so the tree is replaced,
+not doubled: nothing publishes or subscribes `data/` any more.
+
+## Decision
+
+### One tree, built and read in one place
+
+```
+uns/{org}/{site}/{area}/{line}/{machine}/{measure}            value (retained)
+uns/{org}/{site}/{area}/{line}/{machine}/{measure}/_meta      measure metadata (retained)
+uns/{org}/{site}/{area}/{line}/{machine}/{measure}/_set       write request
+uns/{org}/{site}/{area}/{line}/{machine}/_meta                machine metadata (retained)
+uns/{org}/{site}/{area}/{line}/{machine}/_events/{kind}       machine events (alarm, …)
+uns/{org}/{site}/{area}/{line}/{machine}/_state               machine state (reserved)
+uns/{org}/{site}/{area}/{line}/{machine}/_oee                 machine OEE (reserved)
+uns/{org}/{site}/{area}/_events/{kind}                        area events
+```
+
+`internal/topics` (`uns.go`) is the only code that builds or parses these
+topics (`Node.Measure`, `Node.Meta`, `Node.Event`, `ParseUNS`, …).
+`internal/uns` decides which topic each tag gets, from the database. Every
+service uses them: the drivers, core-api, engine-historian, the forwards, the
+edge sync, the load generator.
+
+### `{org}` is the organization's numeric id
+
+Not its name or slug:
+
+- **Renaming an organization moves nothing and breaks nothing.** The broker
+  grants (`uns/{id}/#`) and every topic stay as they are.
+- **Nothing leaks to a successor.** Ids are never reused (`SERIAL`), so a new
+  organization that takes a deleted one's name cannot inherit its retained
+  messages or its grants. With a slug it would have: the broker keeps a
+  retained message until someone clears it.
+- **The grant is exact and cheap.** `uns/{id}/#` covers exactly one tenant; no
+  name variant, no uniqueness check between slugs.
+
+The same choice `sys/health/{org_id}/…` and `sys/alarms/{org_id}/…` already made.
+Every other level is a name: the tree is meant to be read by people and by
+the systems they connect.
+
+### Names become levels with `topics.Segment`
+
+`naming.Slug` (trimmed, lower case, spaces, `_` and `/` turned into `-`), then
+made MQTT-safe: `+` and `#` become `-`, control characters (NUL included) are
+dropped, a leading `$` becomes `-`, an empty name becomes `unnamed`.
+
+**A level starting with `_` is the platform's.** `Segment` never produces a
+`_` anywhere (the slug turns it into `-`), so the reserved levels
+(`_meta`, `_set`, `_events`, `_state`, `_oee`, `_unassigned`, `_default`) can
+never collide with a site, an area, a line, a machine or a measure, whatever
+people name them, and `ParseUNS` tells them apart by that alone.
+
+### `{line}` and `{machine}`
+
+- **A tag bound to a machine** (an asset, `assets`/`asset_tags`, the
+  "Machines" page) lives under the machine:
+  `{machine's site}/{machine's area}/{machine's line}/{machine}/{measure}`.
+  The gateway plays no part, so **moving a PLC or a tag to another gateway does
+  not change the topic of a machine's tags** (proved by the acceptance run).
+  - `assets` gets three optional columns: `area_id`, `line`, `equipment_type`.
+    The line is a property of the machine (not of the area): minimal, and a
+    line is in practice the machines on it.
+  - A machine with no line goes under `_default`.
+  - A machine with no area yet is **placed once**: the namespace sync pins
+    `assets.area_id` to its first tag's area the first time it sees it. From
+    then on it stays there whatever happens to the gateways.
+  - A tag in several machines belongs, for the namespace, to the one with the
+    lowest id (one has to win, and always the same).
+- **A tag of no machine** lives under its gateway, as a placeholder machine on
+  a placeholder line: `{site}/{area}/_unassigned/{gateway}/{measure}`. Its
+  topic follows the gateway; binding it to a machine moves it (old topics are
+  cleared, see below).
+- **Two tags of one machine whose names reduce to the same level** would share
+  a topic and overwrite each other's retained value. The first by id keeps the
+  name, the others get `_{tag id}` after it (`pressure_42`): `_` cannot occur
+  in a name, so this cannot collide either.
+
+Renaming a site, an area, a line, a machine or a tag does change topics — they
+are names, by design. The sync clears the old ones.
+
+### Retained state
+
+Every value is published **retained**, QoS 1 (`uns.PublishValue`): a client
+that connects reads the current value of every measure at once. The payload is
+the platform's `models.TagPayload` as before (`tag_id`, `org_id`, `v`, `ts`,
+`q`, `eu`), so the historian's and core-api's logic is unchanged; the unit and
+the rest are in `_meta`.
+
+A retained message stays on the broker until it is cleared, so the topics
+that no longer name anything must be cleared (an empty retained payload):
+
+- core-api's **namespace sync** (`uns.Syncer`) records every retained topic it
+  knows in `uns_retained` (no foreign key: the row must outlive its tag);
+- a pass computes what the configuration calls for, clears what is recorded
+  but no longer called for, and publishes the metadata that changed (digests,
+  so a pass that changes nothing publishes nothing);
+- a tag that moved gets its last value (from Redis) republished on the new
+  topic at once, its gateway is asked to reload, and the old topic is cleared
+  **twice** (again 10 s later, in case the driver published once more before
+  reloading);
+- a pass runs at start-up, every 5 minutes, and half a second after any
+  successful change through the API to tags, gateways, machines, sites, areas,
+  organizations or alarm rules (a gin middleware; writes to machines are left
+  out). The organizations that no longer exist are cleared entirely;
+- passes over one organization are serialized across servers by a Postgres
+  advisory lock, and skipped on a standby (read-only database) or without a
+  broker.
+
+### Metadata
+
+Published retained by core-api (the sync), never by an edge:
+
+- `…/{measure}/_meta`: `tag_id`, name, unit, data type, decimals, `min`/`max`
+  (the engineering range when the tag is scaled), `limits` (its alarm rules),
+  `protocol` (the gateway's driver type), `address`, `historized`, `machine`,
+  `topic`;
+- `…/{machine}/_meta`: name, description, `type` (the equipment type, or
+  `gateway` for the placeholder machine), asset or gateway id, and its
+  `points` (measure, tag id, name, unit, data type).
+
+### Events
+
+`uns.PublishEvent` publishes events **not retained** (an event is news; the
+state is in the values, the history in the platform). Alarm transitions are
+published now under the alarm's machine, `…/{machine}/_events/alarm`:
+`{event_id, tag_id, measure, status, previous, alarm_type, severity, message,
+value, threshold, by, ts}` — `ACTIVE` (from `NORMAL`), `CLEARED`,
+`ACKNOWLEDGED` (by whom). `Node.State()`, `Node.OEE()` and
+`topics.AreaEvent()` are there for the OEE, machine-state and order events of
+part 2.
+
+### Writes: `…/{measure}/_set`
+
+core-api subscribes to the tree and carries out a write request after the
+same checks as every other write path (the tag on that topic, its gateway
+accepts writes, the value fits the tag and its engineering range), audits it
+as `uns:org-{id}` and hands it to the driver on `cmd/write/{gateway}`. The
+payload is `{"value": x, "ts": ms}` (also `v`, `timestamp`) or the bare value.
+
+Who may publish one is **the broker's** decision:
+
+- an external login gets the write grant only when an administrator says so
+  (`can_write` on `mqtt_external_clients`, `POST
+  /api/organizations/{id}/mqtt-clients/{clientId}/write`, the pen button in
+  Organizations → Infrastructure → MQTT): a separate dynsec role,
+  `org-{id}-writer-role`, that sends only `uns/{id}/+/+/+/+/+/_set`;
+- a write request is **never left retained**: core-api clears the `_set`
+  topic as soon as it receives a request. One published with the retained
+  flag arrives as a live message (MQTT clears the flag on delivery to an
+  existing subscriber), is carried out once and removed; one replayed by the
+  broker on (re)subscription (retained flag set) is refused, audited, and
+  removed. A setpoint is never re-sent at a restart.
+
+### Broker grants
+
+- **Read-only logins** (the web UI, external systems): subscribe and receive
+  `uns/{org}/#` only — subscribing to another organization's tree, or to
+  `uns/#`, is refused outright — except the write requests, which a reader has
+  no business seeing.
+- **Write grant**: as above.
+- **The edge/driver login** of an organization: publishes values only, i.e.
+  topics at the depth of a value (`uns/{org}/+/+/+/+/+`), minus what a
+  machine says about itself (`_meta`, `_state`, `_oee`); never metadata, events
+  or write requests.
+- **The platform's services** keep their own account (unchanged).
+- core-api and the historian accept a value only on **its tag's own topic**
+  (`uns.Directory.Check`): an organization's login publishing another
+  organization's tag id under its own tree reaches nothing.
+
+### Boxes (edge sync)
+
+A box does not mirror the machines, so it cannot compute the topics. The
+configuration it downloads carries each tag's topic (`uns_topics`), stored in
+`uns_topic_pins` and used by the box's drivers as is. When a pin changes the
+box clears the old topic on its own broker (or the bridge would hand the stale
+retained value back to the platform on every reconnection) and asks the
+gateway's driver to reload. The bridge carries `uns/# out`.
+
+### Forwards
+
+A forward to an external broker carries the namespace tree under its own
+prefix: `{prefix}{site}/{area}/{line}/{machine}/{measure}`
+(`topics.Relative`), with the site/area/gateway filter as before.
+
+### Unchanged
+
+`sys/…` topics, `cmd/…` write commands and Sparkplug B are as they were.
+
+## Consequences
+
+- One function per shape; a topic cannot drift between a publisher and a
+  consumer.
+- A cold client gets the plant's state at once; a SCADA can be configured from
+  `_meta` alone.
+- The broker holds one retained message per measure and two per tag with
+  metadata: about 200 bytes each, 40 MB for 100,000 tags. The load test was
+  run with retained values on (docs/HIGH_AVAILABILITY.md).
+- Retained clearing depends on core-api's sync; a topic published by
+  something the sync never recorded is not cleared.
+- Renaming a site, an area or a machine changes topics; consumers that
+  subscribe by name see the new tree, those that subscribe `uns/{org}/#` see
+  everything regardless.
+
+## Part 2 (not in this change)
+
+- Sparkplug B on every driver by default.
+- A UNS explorer page in the web UI.
+- OEE, machine-state and order events on `_oee`, `_state`, `_events/…`.

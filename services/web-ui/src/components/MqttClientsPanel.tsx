@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Eye, KeyRound, Pause, Play, Plus, RotateCw, Trash2 } from 'lucide-react';
+import { Copy, Eye, KeyRound, Pause, PenLine, Play, Plus, RotateCw, Trash2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -76,6 +76,12 @@ export default function MqttClientsPanel({ orgId }: { orgId: number }) {
         onError: (e) => showApiError(e),
     });
 
+    const writeGrant = useMutation({
+        mutationFn: ({ id, canWrite }: { id: number; canWrite: boolean }) => mqttClientsApi.setWrite(orgId, id, canWrite),
+        onSuccess: () => void qc.invalidateQueries({ queryKey: ['mqtt-clients', orgId] }),
+        onError: (e) => showApiError(e),
+    });
+
     const remove = useMutation({
         mutationFn: (id: number) => mqttClientsApi.remove(orgId, id),
         onSuccess: () => void qc.invalidateQueries({ queryKey: ['mqtt-clients', orgId] }),
@@ -127,7 +133,7 @@ export default function MqttClientsPanel({ orgId }: { orgId: number }) {
                         ...(fresh.broker ? [[t('mqttClients.broker'), fresh.broker]] : []),
                         [t('mqttClients.username'), fresh.username],
                         [t('mqttClients.password'), fresh.password],
-                        [t('mqttClients.topics'), 'data/#   ·   spBv1.0/#'],
+                        [t('mqttClients.topics'), 'uns/{org}/#   ·   spBv1.0/#'],
                     ].map(([label, value]) => (
                         <div key={label} className="flex items-center gap-2">
                             <span className="w-28 shrink-0 text-xs text-muted-foreground">{label}</span>
@@ -164,6 +170,11 @@ export default function MqttClientsPanel({ orgId }: { orgId: number }) {
                                     <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium ${!c.on_broker ? 'bg-red-500/10 text-red-600' : c.enabled ? 'bg-green-500/10 text-green-600' : 'bg-slate-500/10 text-slate-500'}`}>
                                         {!c.on_broker ? t('mqttClients.stale') : c.enabled ? t('mqttClients.active') : t('mqttClients.disabled')}
                                     </span>
+                                    {c.can_write && (
+                                        <span className="ml-1 inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium bg-amber-500/10 text-amber-600">
+                                            {t('mqttClients.can_write')}
+                                        </span>
+                                    )}
                                 </TableCell>
                                 <TableCell>
                                     <div className="flex items-center gap-1">
@@ -204,6 +215,23 @@ export default function MqttClientsPanel({ orgId }: { orgId: number }) {
                                         onClick={() => toggle.mutate({ id: c.id, enabled: !c.enabled })}
                                     >
                                         {c.enabled ? <Pause size={14} /> : <Play size={14} />}
+                                    </Button>
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        className={`h-8 w-8 ${c.can_write ? 'text-amber-600' : ''}`}
+                                        aria-label={c.can_write ? t('mqttClients.revoke_write') : t('mqttClients.grant_write')}
+                                        title={c.can_write ? t('mqttClients.revoke_write') : t('mqttClients.grant_write')}
+                                        disabled={writeGrant.isPending}
+                                        onClick={async () => {
+                                            if (c.can_write || await confirmAction({
+                                                title: t('mqttClients.grant_write'),
+                                                description: t('mqttClients.grant_write_desc'),
+                                                confirmLabel: t('mqttClients.grant_write'),
+                                            })) writeGrant.mutate({ id: c.id, canWrite: !c.can_write });
+                                        }}
+                                    >
+                                        <PenLine size={14} />
                                     </Button>
                                     <Button
                                         variant="ghost"

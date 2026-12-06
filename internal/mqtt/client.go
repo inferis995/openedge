@@ -24,7 +24,7 @@ func topicPrefix(topic string) string {
 		seg = topic[:i]
 	}
 	switch seg {
-	case "data", "sys", "spBv1.0":
+	case "uns", "sys", "spBv1.0":
 		return seg
 	default:
 		return "other"
@@ -63,11 +63,16 @@ type Config struct {
 // MessageHandler is a function that handles incoming MQTT messages
 type MessageHandler func(topic string, payload []byte)
 
+// RetainedHandler is a MessageHandler that is also told whether the message
+// is a retained one the broker replayed on subscribing, rather than one
+// published just now. A write request must never be replayed.
+type RetainedHandler func(topic string, payload []byte, retained bool)
+
 // Client represents an MQTT client
 type Client struct {
 	config           Config
 	client           mqtt.Client
-	handlers         map[string]MessageHandler // map of topic to handler
+	handlers         map[string]RetainedHandler // map of topic to handler
 	handlersMu       sync.RWMutex
 	subscribedTopics map[string]bool
 	subscribeMu      sync.Mutex
@@ -134,7 +139,7 @@ func NewClient(config Config) *Client {
 
 	c := &Client{
 		config:           config,
-		handlers:         make(map[string]MessageHandler),
+		handlers:         make(map[string]RetainedHandler),
 		subscribedTopics: make(map[string]bool),
 	}
 
@@ -189,14 +194,14 @@ func (c *Client) handleIncomingMessage(client mqtt.Client, msg mqtt.Message) {
 
 	// First, try exact match
 	if handler, ok := c.handlers[topic]; ok {
-		handler(topic, payload)
+		handler(topic, payload, msg.Retained())
 		return
 	}
 
 	// Then, try wildcard match
 	for registeredTopic, handler := range c.handlers {
 		if c.topicMatch(registeredTopic, topic) {
-			handler(topic, payload)
+			handler(topic, payload, msg.Retained())
 			return
 		}
 	}
@@ -275,6 +280,12 @@ func (c *Client) IsConnected() bool {
 
 // Subscribe subscribes to a topic with a message handler
 func (c *Client) Subscribe(topic string, handler MessageHandler) error {
+	return c.SubscribeRetained(topic, func(t string, p []byte, _ bool) { handler(t, p) })
+}
+
+// SubscribeRetained subscribes to a topic with a handler that is told
+// whether each message is a retained replay.
+func (c *Client) SubscribeRetained(topic string, handler RetainedHandler) error {
 	c.handlersMu.Lock()
 	c.handlers[topic] = handler
 	c.handlersMu.Unlock()

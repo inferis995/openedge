@@ -219,6 +219,8 @@ function MachineForm({ asset, tags, onDone }: { asset: Asset | null; tags: Forec
     const { t } = useTranslation();
     const [name, setName] = useState(asset?.name ?? '');
     const [description, setDescription] = useState(asset?.description ?? '');
+    const [line, setLine] = useState(asset?.line ?? '');
+    const [equipmentType, setEquipmentType] = useState(asset?.equipment_type ?? '');
     const [stateTag, setStateTag] = useState<string>(asset?.state_tag_id ? String(asset.state_tag_id) : NONE);
     const [members, setMembers] = useState<Set<number>>(() => new Set(asset?.members.map(m => m.tag_id) ?? []));
     const [query, setQuery] = useState('');
@@ -236,6 +238,7 @@ function MachineForm({ asset, tags, onDone }: { asset: Asset | null; tags: Forec
         const input: AssetInput = {
             name: name.trim(), description: description.trim(),
             state_tag_id: stateTag === NONE ? null : Number(stateTag), tag_ids: [...members],
+            line: line.trim(), equipment_type: equipmentType.trim(),
         };
         setBusy(true);
         try {
@@ -271,6 +274,16 @@ function MachineForm({ asset, tags, onDone }: { asset: Asset | null; tags: Forec
                 <div className="grid gap-1.5">
                     <Label htmlFor="m-desc">{t('forecast.machine_description')}</Label>
                     <Input id="m-desc" value={description} onChange={e => setDescription(e.target.value)} />
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="grid gap-1.5">
+                        <Label htmlFor="m-line">{t('forecast.machine_line')}</Label>
+                        <Input id="m-line" value={line} onChange={e => setLine(e.target.value)} maxLength={120} placeholder={t('forecast.machine_line_hint')} />
+                    </div>
+                    <div className="grid gap-1.5">
+                        <Label htmlFor="m-type">{t('forecast.machine_type')}</Label>
+                        <Input id="m-type" value={equipmentType} onChange={e => setEquipmentType(e.target.value)} maxLength={120} placeholder={t('forecast.machine_type_hint')} />
+                    </div>
                 </div>
                 <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">

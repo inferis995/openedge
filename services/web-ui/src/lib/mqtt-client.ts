@@ -110,11 +110,20 @@ class MQTTClientService {
  * missed in the fourth, and the missed one here means an unauthenticated socket
  * to the broker. Signing in happens once, here.
  */
+// The organization's Unified Namespace filter, known once connected.
+let unsFilter = '';
+
+/** The filter of the signed-in organization's Unified Namespace (uns/{org}/#). */
+export function currentUnsFilter(): string {
+    return unsFilter;
+}
+
 export async function connectAuthenticatedMqtt(
     clientIdPrefix: string,
     options: { reconnectPeriod?: number } = {},
 ): Promise<MqttClient> {
     const creds = await mqttCredentialsApi.get();
+    unsFilter = creds.uns_filter || '';
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const wsUrl = `${protocol}//${window.location.host}${creds.path}`;
 

@@ -387,7 +387,8 @@ notifications false
 try_private false
 
 # Out: what the plant produces.
-topic data/# out 1
+# The Unified Namespace: every value the plant produces, retained flag and all.
+topic uns/# out 1
 topic sys/alarms/# out 1
 topic sys/health/# out 1
 topic spBv1.0/# out 1

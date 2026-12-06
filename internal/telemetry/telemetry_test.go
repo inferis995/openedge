@@ -26,8 +26,8 @@ func TestMQTTConnected_SetAndGet(t *testing.T) {
 }
 
 func TestMQTTMessagesReceived_Increment(t *testing.T) {
-	telemetry.MQTTMessagesReceived.WithLabelValues("data").Add(1)
-	if got := testutil.ToFloat64(telemetry.MQTTMessagesReceived.WithLabelValues("data")); got < 1 {
+	telemetry.MQTTMessagesReceived.WithLabelValues("uns").Add(1)
+	if got := testutil.ToFloat64(telemetry.MQTTMessagesReceived.WithLabelValues("uns")); got < 1 {
 		t.Errorf("MQTTMessagesReceived counter = %v, want >= 1", got)
 	}
 }

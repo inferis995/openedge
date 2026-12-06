@@ -211,6 +211,11 @@ export interface Asset {
     description: string;
     state_tag_id: number | null;
     state_alias?: string;
+    /** Where the machine is and what it is: they place its tags in the
+     *  Unified Namespace, uns/{org}/{site}/{area}/{line}/{machine}/… */
+    area_id?: number | null;
+    line?: string;
+    equipment_type?: string;
     members: AssetMember[];
     health: AssetHealth;
     updated_at: string;
@@ -221,6 +226,8 @@ export interface AssetInput {
     description: string;
     state_tag_id: number | null;
     tag_ids: number[];
+    line?: string;
+    equipment_type?: string;
 }
 
 /** Machines: tags grouped per machine, with a health from their forecasts. */

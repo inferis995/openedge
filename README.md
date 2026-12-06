@@ -269,7 +269,9 @@ Internet
                          └───────────────────────────────────┘
 ```
 
-**Multi-tenant isolation**: each organization has its own MQTT user (`org-{id}`), ACL topic prefix (`data/{orgName}/#`), and JWT org_id claim. Data is always filtered server-side by org_id — no cross-tenant leakage is possible.
+**Multi-tenant isolation**: each organization has its own MQTT user (`org-{id}`), its own Unified Namespace tree (`uns/{org_id}/#`, the only one its logins can read), and JWT org_id claim. Data is always filtered server-side by org_id — no cross-tenant leakage is possible.
+
+**Unified Namespace**: every value lives on one MQTT tree, `uns/{org_id}/{site}/{area}/{line}/{machine}/{measure}`, retained (a client that connects reads the whole plant's current state at once), with `…/_meta` (unit, limits, type), `…/{machine}/_meta`, `…/{machine}/_events/alarm` and `…/{measure}/_set` for logins allowed to write. Tags bound to a machine keep their topic when the PLC moves to another gateway. See [docs/adr/0001-unified-namespace.md](docs/adr/0001-unified-namespace.md).
 
 ---
 
@@ -490,7 +492,7 @@ Global admin creates org in UI
          │
          ▼
 System auto-provisions:
-  • Mosquitto DynSec user (org-{id}) with ACL for data/{orgName}/#
+  • Mosquitto DynSec user (org-{id}) with ACL for uns/{org_id}/#
   • Org MQTT credentials stored in DB
          │
          ▼

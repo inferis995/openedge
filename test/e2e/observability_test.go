@@ -169,7 +169,7 @@ func TestPublishedValueIsCounted(t *testing.T) {
 	admin, _ := adminSession(t)
 	fx := newFixture(t, admin)
 
-	before := sumMetric(scrapeMetrics(t), `openedge_mqtt_messages_received_total{prefix="data"`)
+	before := sumMetric(scrapeMetrics(t), `openedge_mqtt_messages_received_total{prefix="uns"`)
 
 	pub := mqttConnect(t, "e2e-metrics-publisher-"+uniqueSuffix())
 	publish(t, pub, fx.dataTopic, map[string]interface{}{
@@ -182,12 +182,12 @@ func TestPublishedValueIsCounted(t *testing.T) {
 	// has delivered — poll briefly rather than sleeping a fixed amount.
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
-		if sumMetric(scrapeMetrics(t), `openedge_mqtt_messages_received_total{prefix="data"`) > before {
+		if sumMetric(scrapeMetrics(t), `openedge_mqtt_messages_received_total{prefix="uns"`) > before {
 			return
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
-	t.Fatal("published a value on the data topic but openedge_mqtt_messages_received_total " +
+	t.Fatal("published a value on the namespace but openedge_mqtt_messages_received_total " +
 		"did not move — the dashboards would show a healthy plant as silent")
 }
 

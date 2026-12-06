@@ -20,6 +20,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/settings"
 	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
+	"github.com/ralph/industrial-edge-middleware/internal/uns"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/ralph/industrial-edge-middleware/internal/naming"
@@ -40,6 +41,10 @@ type GatewayConfig struct {
 	Site    string
 	Area    string
 	OrgID   int
+	// Topics is where each tag is published, by tag id: its place in the
+	// Unified Namespace (internal/uns), which depends on the machine the tag
+	// belongs to and not only on this gateway.
+	Topics map[int]string
 }
 
 // Driver manages the Redis driver lifecycle
@@ -194,7 +199,7 @@ func main() {
 		// handleAlarmEvent and therefore to the notification dispatcher.
 		//
 		// The previous publishDual(tagID, alias+"_Alarm", status == "ACTIVE", ...)
-		// was dropped on purpose: publishDual emits a data/ payload keyed by
+		// was dropped on purpose: publishDual emits a value payload keyed by
 		// tag_id, so core-api's handleDataUpdate overwrote realtime:{tagID} and
 		// tag_shadow:{tagID} with true/false — the measured value was replaced
 		// by the alarm boolean on the HMI until the next poll. The alarm state
@@ -292,7 +297,14 @@ func (d *Driver) loadConfig() error {
 		tags = append(tags, tag)
 	}
 
+	unsTopics, unsErr := uns.GatewayTopics(context.Background(), d.database, d.gatewayID)
+	if unsErr != nil {
+		// Keep the previous configuration rather than publish nowhere.
+		return fmt.Errorf("placing the tags in the namespace: %w", unsErr)
+	}
+
 	d.config = &GatewayConfig{
+		Topics:  unsTopics,
 		Gateway: gateway,
 		Tags:    tags,
 		OrgName: slugify(orgName),
@@ -781,7 +793,7 @@ func (d *Driver) publishDual(tagID int, alias string, value interface{}, dataTyp
 
 	default: // PublishModeDual
 		if dualPublisher != nil {
-			if err := dualPublisher.Publish(tagID, alias, value, dataType, quality, timestamp, sc.Enabled, d.mqttClient); err != nil {
+			if err := dualPublisher.Publish(tagID, alias, cfg.Topics[tagID], value, dataType, quality, timestamp, sc.Enabled, d.mqttClient); err != nil {
 				log.Printf("[DRIVER-REDIS] Dual publish error for %s: %v", alias, err)
 			}
 		} else {
@@ -791,12 +803,12 @@ func (d *Driver) publishDual(tagID int, alias string, value interface{}, dataTyp
 }
 
 func (d *Driver) publishLegacy(tagID int, alias string, value interface{}, timestamp int64, quality int, euScaled bool, cfg *GatewayConfig) {
-	topic := fmt.Sprintf("data/%s/%s/%s/%s/%s", cfg.OrgName, cfg.Site, cfg.Area, slugify(cfg.Gateway.Name), slugify(alias))
-	payload, _ := json.Marshal(models.TagPayload{
+	if err := uns.PublishValue(d.mqttClient, cfg.Topics[tagID], models.TagPayload{
 		TagID: tagID, OrgID: cfg.OrgID, Value: value,
 		Timestamp: timestamp, Quality: quality, EUScaled: euScaled,
-	})
-	d.mqttClient.PublishWithQoS(topic, string(payload), 1, false)
+	}); err != nil {
+		log.Printf("[DRIVER-REDIS] Publish error for %s: %v", alias, err)
+	}
 }
 
 // AlarmEventPayload is the sys/alarms message consumed by core-api
@@ -820,7 +832,7 @@ type AlarmEventPayload struct {
 
 // publishAlarmEvent publishes an alarm state change on
 // sys/alarms/{org_id}/{site}/{area}/{gateway}/{tag_alias}, using the same
-// slugified path components as the data/ topics (see publishLegacy).
+// slugified path components as the cmd/ topics.
 // Always legacy JSON, never Sparkplug: core-api only subscribes to sys/alarms.
 func (d *Driver) publishAlarmEvent(eventID int, tagID int, alias string, def models.AlarmDefinition, val float64, status string) {
 	d.configMu.RLock()

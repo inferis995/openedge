@@ -70,31 +70,28 @@ func containsQ(s string) bool {
 	return false
 }
 
-// The topic carries slugs; the directory finds the tag from them, by path or
-// by Sparkplug node, and finds a tag created after its load.
+// A Sparkplug metric names its tag by alias under its node; the directory
+// finds it, and finds a tag created after its load. (Values on the Unified
+// Namespace are found by internal/uns.Directory.)
 func TestTagDirectory(t *testing.T) {
 	db := testSchema(t)
 	d := newTagDirectory(db)
 	d.missRetry = 0
-	info, err := d.byPath("acme-spa", "plant-1", "line-a", "bms-01", "supply-temp")
-	if err != nil || info.ID != 1 || info.OrganizationID != 1 || !info.Historize {
-		t.Fatalf("by path %+v %v", info, err)
-	}
-	info, err = d.byNode("PUMP_ON", "acme-spa-plant-1", "line-a-bms-01")
-	if err != nil || info.ID != 2 {
+	info, err := d.byNode("PUMP_ON", "acme-spa-plant-1", "line-a-bms-01")
+	if err != nil || info.ID != 2 || info.OrganizationID != 1 {
 		t.Fatalf("by node %+v %v", info, err)
 	}
-	if _, perr := d.byPath("acme-spa", "plant-1", "line-a", "bms-01", "nope"); perr == nil {
+	if _, perr := d.byNode("nope", "acme-spa-plant-1", "line-a-bms-01"); perr == nil {
 		t.Error("an unknown alias found")
 	}
 	if _, ierr := db.ExecContext(context.Background(), `INSERT INTO tags (gateway_id, alias) VALUES (1, 'New Tag')`); ierr != nil {
 		t.Fatal(ierr)
 	}
-	if info, err = d.byPath("acme-spa", "plant-1", "line-a", "bms-01", "new-tag"); err != nil || info.ID != 3 {
+	if info, err = d.byNode("new tag", "acme-spa-plant-1", "line-a-bms-01"); err != nil || info.ID != 3 {
 		t.Errorf("a tag created after the load %+v %v", info, err)
 	}
-	if _, err := d.byPath("other", "plant-1", "line-a", "bms-01", "supply-temp"); err == nil {
-		t.Error("another organization's path found the tag")
+	if _, err := d.byNode("PUMP_ON", "other-plant-1", "line-a-bms-01"); err == nil {
+		t.Error("another organization's node found the tag")
 	}
 }
 
