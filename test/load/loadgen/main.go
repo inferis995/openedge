@@ -64,6 +64,8 @@ func main() {
 	conns := flag.Int("conns", 4, "MQTT connections publishing in parallel")
 	drainMax := flag.Duration("drain", 5*time.Minute, "how long to wait for the history to catch up")
 	setup := flag.Bool("setup-only", false, "create the tags and exit")
+	syncOnly := flag.Bool("sync", false, "time the first namespace sync of the tags (see sync.go) and exit")
+	unbatched := flag.Bool("unbatched", false, "with -sync: publish one message at a time, as before batching")
 	flag.Parse()
 	if *dsn == "" {
 		log.Fatal("-dsn is required")
@@ -81,6 +83,10 @@ func main() {
 	defer func() { _ = db.Close() }()
 	log.Printf("org %d, gateway %d, %d tags ready", org, gw, *tags)
 	if *setup {
+		return
+	}
+	if *syncOnly {
+		printSync(runSync(ctx, db, org, *tags, *broker, *user, *pass, !*unbatched))
 		return
 	}
 	res := run(ctx, db, gw, org, *broker, *user, *pass, *tags, *rate, *conns, *duration, *drainMax)
