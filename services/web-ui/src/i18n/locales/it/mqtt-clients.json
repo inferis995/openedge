@@ -35,7 +35,11 @@
     "rotate_title": "Cambia password — {name}",
     "rotate_desc": "Vale subito sul broker: aggiorna anche il sistema esterno.",
     "rotate_generate": "Genera una nuova password",
-    "rotate_custom": "Imposta la mia password"
+    "rotate_custom": "Imposta la mia password",
+    "can_write": "Scritture",
+    "grant_write": "Consenti le richieste di scrittura",
+    "revoke_write": "Revoca le richieste di scrittura",
+    "grant_write_desc": "Questa utenza potrà chiedere scritture sulle macchine di questa organizzazione pubblicando su uns/{org}/…/{misura}/_set. Ogni richiesta è verificata e registrata nel registro di audit."
   },
   "mqttMaintenance": {
     "registry_title": "Login MQTT esterni — tutte le organizzazioni",

@@ -98,34 +98,6 @@ func BuildEdgeNodeID(areaName, gatewayName string) string {
 	return fmt.Sprintf("%s-%s", slugify(areaName), slugify(gatewayName))
 }
 
-// BuildLegacyTopic constructs a legacy topic for backward compatibility
-// Format: data/{org}/{site}/{area}/{gateway}/{alias}
-func BuildLegacyTopic(org, site, area, gateway, alias string) string {
-	return fmt.Sprintf("data/%s/%s/%s/%s/%s",
-		slugify(org),
-		slugify(site),
-		slugify(area),
-		slugify(gateway),
-		slugify(alias),
-	)
-}
-
-// ExtractLegacyTopicInfo parses a legacy topic and returns its components
-func ExtractLegacyTopicInfo(topic string) (org, site, area, gateway, alias string, err error) {
-	parts := strings.Split(topic, "/")
-	if len(parts) < 6 || parts[0] != "data" {
-		err = fmt.Errorf("invalid legacy topic format: %s", topic)
-		return
-	}
-
-	org = parts[1]
-	site = parts[2]
-	area = parts[3]
-	gateway = parts[4]
-	alias = parts[5]
-	return
-}
-
 // slugify reduces a name to the canonical topic form. The reduction itself
 // lives in internal/naming so the drivers, the ACL builder and the
 // historian's SQL cannot drift apart; see the package comment there.

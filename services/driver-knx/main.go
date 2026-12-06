@@ -29,6 +29,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/settings"
 	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
+	"github.com/ralph/industrial-edge-middleware/internal/uns"
 )
 
 const logPrefix = "[DRIVER-KNX]"
@@ -48,6 +49,10 @@ type GatewayConfig struct {
 	Site    string
 	Area    string
 	OrgID   int
+	// Topics is where each tag is published, by tag id: its place in the
+	// Unified Namespace (internal/uns), which depends on the machine the tag
+	// belongs to and not only on this gateway.
+	Topics map[int]string
 }
 
 type point struct {
@@ -242,7 +247,12 @@ func (d *Driver) loadConfig() error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	cfg := &GatewayConfig{Gateway: gw, Tags: tags, KNX: kc, OrgID: orgID,
+	unsTopics, unsErr := uns.GatewayTopics(context.Background(), d.database, d.gatewayID)
+	if unsErr != nil {
+		// Keep the previous configuration rather than publish nowhere.
+		return fmt.Errorf("placing the tags in the namespace: %w", unsErr)
+	}
+	cfg := &GatewayConfig{Topics: unsTopics, Gateway: gw, Tags: tags, KNX: kc, OrgID: orgID,
 		OrgName: naming.Slug(orgName), Site: naming.Slug(siteName), Area: naming.Slug(areaName)}
 	byGA := map[knx.GroupAddress][]point{}
 	for i := range cfg.Tags {
@@ -563,12 +573,12 @@ func (d *Driver) publish(tag *models.Tag, value interface{}, quality int, ts int
 			}
 		}
 	case mode == models.PublishModeLegacyOnly || dual == nil:
-		topic := fmt.Sprintf("data/%s/%s/%s/%s/%s", cfg.OrgName, cfg.Site, cfg.Area, naming.Slug(cfg.Gateway.Name), naming.Slug(tag.Alias))
-		payload, _ := json.Marshal(models.TagPayload{TagID: tag.ID, OrgID: cfg.OrgID, Value: value,
-			Timestamp: ts, Quality: quality, EUScaled: sc.Enabled})
-		_ = d.mqtt.PublishWithQoS(topic, string(payload), 1, false)
+		if err := uns.PublishValue(d.mqtt, cfg.Topics[tag.ID], models.TagPayload{TagID: tag.ID, OrgID: cfg.OrgID, Value: value,
+			Timestamp: ts, Quality: quality, EUScaled: sc.Enabled}); err != nil {
+			log.Printf("%s publish %s: %v", logPrefix, tag.Alias, err)
+		}
 	default:
-		if err := dual.Publish(tag.ID, tag.Alias, value, tag.DataType, quality, ts, sc.Enabled, d.mqtt); err != nil {
+		if err := dual.Publish(tag.ID, tag.Alias, cfg.Topics[tag.ID], value, tag.DataType, quality, ts, sc.Enabled, d.mqtt); err != nil {
 			log.Printf("%s publish %s: %v", logPrefix, tag.Alias, err)
 		}
 	}

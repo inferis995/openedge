@@ -7,60 +7,6 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// Topic parsing
-// ---------------------------------------------------------------------------
-
-func TestAWellFormedDataTopicIsSplitIntoItsFiveNames(t *testing.T) {
-	dt, err := parseDataTopic("data/acme/stabilimento/reparto-1/plc-1/temperatura")
-	if err != nil {
-		t.Fatalf("a valid topic was rejected: %v", err)
-	}
-	if dt.org != "acme" || dt.site != "stabilimento" || dt.area != "reparto-1" ||
-		dt.gateway != "plc-1" || dt.alias != "temperatura" {
-		t.Fatalf("topic split wrongly: %+v", dt)
-	}
-}
-
-// The defect this function exists for. A site called "Linea 1/2" used to
-// publish on a seven-level topic; the old parser read the first five levels
-// and threw the sixth away, so it looked up site "linea-1" and area "2".
-// That hierarchy does not exist, the lookup failed on every sample, and
-// nothing anywhere said so.
-func TestATopicWithAnExtraLevelIsRejectedRatherThanTruncated(t *testing.T) {
-	dt, err := parseDataTopic("data/acme/linea-1/2/reparto/plc-1/temperatura")
-	if err == nil {
-		t.Fatalf("a seven-level topic was accepted and silently truncated to %+v", dt)
-	}
-}
-
-func TestATopicWithTooFewLevelsIsRejected(t *testing.T) {
-	if _, err := parseDataTopic("data/acme/stabilimento/reparto-1/plc-1"); err == nil {
-		t.Fatal("a five-level topic was accepted; the alias would be empty")
-	}
-}
-
-func TestATopicThatIsNotDataIsRejected(t *testing.T) {
-	for _, topic := range []string{
-		"sys/health/1/2",
-		"spBv1.0/acme-site/DDATA/area-gw/plc-1",
-		"database/acme/s/a/g/tag", // shares a prefix but is not the "data" level
-		"",
-	} {
-		if _, err := parseDataTopic(topic); err == nil {
-			t.Errorf("%q was accepted as a data topic", topic)
-		}
-	}
-}
-
-// An empty level means a name was blank upstream. Accepting it would look up
-// the empty string, which matches nothing, once per message forever.
-func TestATopicWithAnEmptyLevelIsRejected(t *testing.T) {
-	if _, err := parseDataTopic("data/acme//reparto-1/plc-1/temperatura"); err == nil {
-		t.Fatal("a topic with an empty site was accepted")
-	}
-}
-
-// ---------------------------------------------------------------------------
 // Value conversion
 // ---------------------------------------------------------------------------
 

@@ -12,6 +12,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/logging"
 	"github.com/ralph/industrial-edge-middleware/internal/naming"
+	"github.com/ralph/industrial-edge-middleware/internal/topics"
 )
 
 // DynsecClient manages MQTT broker Dynamic Security plugin users via the control API.
@@ -246,15 +247,40 @@ func (a *aclSet) add(aclType, topic string) {
 // the first one that matches decides; only when none matches does the broker's
 // default apply.
 const (
+	// carvePriority is for the few denials cut out of a wider grant (the
+	// write requests of the Unified Namespace out of an organization's tree).
+	carvePriority = 20
 	grantPriority = 10
 	denyPriority  = 0
 )
+
+// deny refuses an ACL type on a filter, ahead of any grant.
+func (a *aclSet) deny(aclType string, filters ...string) {
+	for _, t := range filters {
+		key := "deny/" + aclType + "/" + t
+		if a.seen[key] {
+			continue
+		}
+		a.seen[key] = true
+		a.entries = append(a.entries, map[string]interface{}{
+			"acltype": aclType, "topic": t, "priority": carvePriority, "allow": false,
+		})
+	}
+}
+
+// unsMachineLeaves are the topics of an organization's tree at the depth of a
+// value that are not values: what a machine says about itself, which only
+// the platform publishes.
+func unsMachineLeaves(orgID int) []string {
+	p := topics.OrgPrefix(orgID) + "+/+/+/+/"
+	return []string{p + topics.LeafMeta, p + topics.LeafState, p + topics.LeafOEE}
+}
 
 // denyEverythingElse closes the role: anything not granted above is refused
 // by the role itself, whatever the broker's default says.
 //
 // Confinement used to rest on that default. The roles subscribe wide (the
-// services use literal filters like "data/#") and grant receive only on the
+// services use literal filters like "spBv1.0/#") and grant receive only on the
 // tenant's own topics, which isolates tenants only if receiving is denied by
 // default — and the dynamic-security plugin ships with it ALLOWED. The bundled
 // broker's entrypoint flips it, but an external broker, a restored
@@ -325,12 +351,9 @@ func TopicSafe(name string) bool {
 }
 
 // nameVariants returns the distinct spellings of the org name that appear in
-// topics at runtime, those safe to grant. Both occur: the drivers interpolate
-// the configured org name verbatim (services/driver-*/main.go,
-// `data/%s/%s/...` with cfg.OrgName), while internal/sparkplug.BuildLegacyTopic
-// slugifies every level. internal/handlers (tags.go, gateways.go) subscribes
-// to *both* spellings for exactly this reason, so the ACL must grant both or
-// half the legacy tag traffic is silently dropped.
+// the cmd/ topics at runtime, those safe to grant: the name as configured and
+// its slug. (The Unified Namespace is keyed by the organization's id and needs
+// neither.)
 func (s TenantScope) nameVariants() []string {
 	var out []string
 	for _, n := range []string{s.OrgName, slugifyTopic(s.OrgName)} {
@@ -385,12 +408,16 @@ func orgRoleACLs(s TenantScope) []map[string]interface{} {
 	a := newACLSet()
 	org := fmt.Sprintf("%d", s.OrgID)
 
-	// --- Legacy tag data: data/{org}/{site}/{area}/{gateway}/{alias} ------------
-	for _, n := range s.nameVariants() {
-		a.sendReceive("data/" + n + "/#")
-	}
-	// core-api subscribes with the literal filter "data/#".
-	a.subscribe("data/#")
+	// --- Unified Namespace: uns/{org_id}/... ----------------------------------
+	// A driver (or a box) publishes values: topics at the depth of a value,
+	// uns/{org}/{site}/{area}/{line}/{machine}/{measure}, and only there.
+	// Metadata, events and what a machine says about itself are the
+	// platform's; a write request (…/_set) is never an edge's to make — the
+	// write grant is a separate role an administrator gives a login.
+	a.deny("publishClientSend", unsMachineLeaves(s.OrgID)...)
+	a.send(topics.OrgPrefix(s.OrgID) + "+/+/+/+/+")
+	a.receive(topics.OrgFilter(s.OrgID))
+	a.subscribe(topics.OrgFilter(s.OrgID))
 
 	// --- Sparkplug B -----------------------------------------------------------
 	// spBv1.0/{group}/{msgtype}/{edge_node}[/{device}]; a "{ns}/{group}/{msgtype}/#"
@@ -562,20 +589,21 @@ func newCorrID() string {
 // including a read-only user, publish values indistinguishable from a PLC's. So
 // the UI gets its own role, and the only thing it can do is watch.
 //
-// Delivery is the boundary, not the subscription. The UI subscribes with the
-// literal filters "spBv1.0/#" and "data/#" (useSparkplugListener,
-// MqttMonitorPage), and Mosquitto still evaluates publishClientReceive for every
-// message it is about to deliver — so the wide subscribePattern below grants
-// nothing on its own, exactly as in orgRoleACLs.
+// The Unified Namespace is granted exactly: subscribing to uns/{org}/# is
+// allowed, to anything wider or to another organization's tree refused
+// outright. Sparkplug keeps a wide subscribePattern ("spBv1.0/#", what the
+// UI's listener asks for) gated by publishClientReceive, which Mosquitto
+// evaluates for every message it is about to deliver.
 func uiViewerACLs(s TenantScope) []map[string]interface{} {
 	a := newACLSet()
 	org := fmt.Sprintf("%d", s.OrgID)
 
-	// Legacy tag data, this org only. Both spellings — see nameVariants.
-	for _, n := range s.nameVariants() {
-		a.receive("data/" + n + "/#")
-	}
-	a.subscribe("data/#")
+	// The organization's tree: values, metadata, events. Not the write
+	// requests: reading them discloses what somebody is about to do to a
+	// machine, and a reader has no business with them.
+	a.deny("publishClientReceive", topics.OrgSetFilter(s.OrgID))
+	a.receive(topics.OrgFilter(s.OrgID))
+	a.subscribe(topics.OrgFilter(s.OrgID))
 
 	// Sparkplug: edge-originated message types of this organization's groups
 	// only. A viewer has no business seeing NCMD/DCMD — those carry setpoint
@@ -687,6 +715,53 @@ func (d *DynsecClient) CreateExternalReader(scope TenantScope, username, passwor
 			"roles":    []map[string]interface{}{{"rolename": roleName}},
 		},
 		{"command": "setClientPassword", "username": username, "password": password},
+	}, newCorrID())
+}
+
+// uiWriterACLs is the write grant of the Unified Namespace: publishing write
+// requests (uns/{org}/…/{measure}/_set) of this organization, and nothing
+// else. It is a role of its own, added to an external login next to the
+// read-only one only when an administrator says the login may write; core-api
+// still checks every request (the tag, its gateway, the value) and audits it.
+//
+// No closing deny here: this role only adds a grant. It is attached with a
+// higher priority than the read-only role, whose closing deny would otherwise
+// decide first.
+func uiWriterACLs(orgID int) []map[string]interface{} {
+	a := newACLSet()
+	a.send(topics.OrgSetFilter(orgID))
+	return a.entries
+}
+
+// writerRolePriority puts the write grant ahead of the read-only role's
+// closing deny: Mosquitto checks a client's roles from the highest priority.
+const writerRolePriority = 10
+
+// OrgWriterRole is the name of an organization's UNS write role.
+func OrgWriterRole(orgID int) string { return fmt.Sprintf("org-%d-writer-role", orgID) }
+
+// SetExternalWriter gives an external login the right to request writes on
+// the organization's Unified Namespace, or takes it away.
+func (d *DynsecClient) SetExternalWriter(orgID int, username string, canWrite bool) error {
+	d.cmdMu.Lock()
+	defer d.cmdMu.Unlock()
+	role := OrgWriterRole(orgID)
+	acls := uiWriterACLs(orgID)
+	if !canWrite {
+		err := d.send([]map[string]interface{}{
+			{"command": "removeClientRole", "username": username, "rolename": role},
+		}, newCorrID())
+		// A login that never had the role, or a role never created: the
+		// state asked for already holds.
+		if err != nil && strings.Contains(strings.ToLower(err.Error()), "not") {
+			return nil
+		}
+		return err
+	}
+	return d.send([]map[string]interface{}{
+		{"command": "createRole", "rolename": role, "acls": acls},
+		{"command": "modifyRole", "rolename": role, "acls": acls},
+		{"command": "addClientRole", "username": username, "rolename": role, "priority": writerRolePriority},
 	}, newCorrID())
 }
 

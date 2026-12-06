@@ -992,19 +992,13 @@ const SystemPage = () => {
                                             })}
                                         </RadioGroup>
 
-                                        {/* Retain last values: drivers publish legacy data retained,
-                                            so late subscribers immediately read the freshest known value. */}
+                                        {/* The Unified Namespace is always retained: late subscribers
+                                            immediately read the freshest known value. No switch any more. */}
                                         <div className="flex items-start gap-3 p-3.5 clip-chamfer border border-border bg-card mt-2">
-                                            <Switch
-                                                checked={retainLastValues}
-                                                onCheckedChange={setRetainLastValues}
-                                                id="retain-last-values"
-                                                className="mt-0.5 shrink-0"
-                                            />
                                             <div className="flex-1 min-w-0">
-                                                <Label htmlFor="retain-last-values" className="text-sm font-medium cursor-pointer">
+                                                <p className="text-sm font-medium">
                                                     {t('systemPage.retain_title')}
-                                                </Label>
+                                                </p>
                                                 <p className="text-xs text-muted-foreground mt-1">{t('systemPage.retain_desc')}</p>
                                                 <div className="mt-2 flex items-center gap-2 flex-wrap">
                                                     <Button

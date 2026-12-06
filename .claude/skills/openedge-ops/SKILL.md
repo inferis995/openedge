@@ -595,7 +595,7 @@ organizzazione, non nuove organizzazioni.
 
 Al momento della creazione il sistema crea automaticamente:
 - Utente MQTT dedicato (`org-{id}`) in Mosquitto DynSec
-- ACL sul topic `data/{org-slug}/#`
+- ACL sul proprio Unified Namespace `uns/{org_id}/#` (lettura; scrittura solo su `…/_set` per le utenze esterne abilitate)
 - Credenziali MQTT salvate in `org_mqtt_credentials`
 
 ### Invita org admin

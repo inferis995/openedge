@@ -130,7 +130,7 @@ func TestTheBrokerForwardsToTheCentralPlatform(t *testing.T) {
 	if !ok {
 		t.Fatal("the package contains no bridge configuration: data would never leave the box")
 	}
-	// Directives only. A commented-out "topic data/# out" still contains the
+	// Directives only. A commented-out "topic uns/# out" still contains the
 	// text, and asserting on the raw file let a bridge that forwards nothing
 	// pass — the third time in this file that a comment looked like a setting.
 	bridge := uncommented(raw)
@@ -139,7 +139,7 @@ func TestTheBrokerForwardsToTheCentralPlatform(t *testing.T) {
 		"connection openedge-central",
 		"address openedge.example.com:8883",
 		"remote_username org-7",
-		"topic data/# out",
+		"topic uns/# out",
 		"topic sys/alarms/# out",
 		"topic sys/health/# out",
 		"topic sys/write/# in",

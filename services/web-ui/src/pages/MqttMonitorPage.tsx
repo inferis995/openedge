@@ -29,7 +29,7 @@ import {
     Zap
 } from 'lucide-react';
 import { type MqttClient } from 'mqtt';
-import { connectAuthenticatedMqtt } from '@/lib/mqtt-client';
+import { connectAuthenticatedMqtt, currentUnsFilter } from '@/lib/mqtt-client';
 import { decodeSparkplugB, isProtobufData, convertSparkplugQuality } from '@/utils/sparkplugDecoder';
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
@@ -152,14 +152,17 @@ const MqttMonitorPage = () => {
                 setIsConnected(true);
                 console.warn('[MQTT Monitor] Connected to MQTT broker');
 
-                // Subscribe to legacy data topics
-                client.subscribe('data/#', { qos: 0 }, (err) => {
-                    if (err) {
-                        console.error('[MQTT Monitor] Subscribe error (data/#):', err);
-                    } else {
-                        console.warn('[MQTT Monitor] Subscribed to data/# (Legacy)');
-                    }
-                });
+                // The organization's Unified Namespace: uns/{org}/#
+                const filter = currentUnsFilter();
+                if (filter) {
+                    client.subscribe(filter, { qos: 0 }, (err) => {
+                        if (err) {
+                            console.error(`[MQTT Monitor] Subscribe error (${filter}):`, err);
+                        } else {
+                            console.warn(`[MQTT Monitor] Subscribed to ${filter} (UNS)`);
+                        }
+                    });
+                }
 
                 // Subscribe to Sparkplug B topics
                 client.subscribe('spBv1.0/#', { qos: 0 }, (err) => {
@@ -289,7 +292,10 @@ const MqttMonitorPage = () => {
                         }
                     }
 
-                    // Legacy format (JSON)
+                    // Unified Namespace (JSON). Metadata, events and an empty
+                    // retained message (a topic cleared) are not values.
+                    const leaf = topic.split('/').pop() || '';
+                    if (payload.length === 0 || leaf.startsWith('_') || topic.includes('/_events/')) return;
                     const message = payload.toString();
                     let data: { tag_id?: number; v?: unknown; value?: unknown; ts?: number; timestamp?: number; q?: number; quality?: number };
 
@@ -535,7 +541,7 @@ const MqttMonitorPage = () => {
                                 </SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value="all">{t('mqttMonitor.all')}</SelectItem>
-                                    <SelectItem value="legacy">Legacy (data/#)</SelectItem>
+                                    <SelectItem value="legacy">UNS (uns/#)</SelectItem>
                                     <SelectItem value="sparkplug">Sparkplug B</SelectItem>
                                 </SelectContent>
                             </Select>

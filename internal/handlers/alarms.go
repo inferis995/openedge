@@ -565,6 +565,10 @@ func (h *AlarmHandler) GetAlarmHistory(c *gin.Context) {
 // @Success 200 {object} map[string]string
 // @Failure 500 {object} map[string]string
 // @Router /api/alarms/{id}/ack [post]
+// OnAlarmAcknowledged is told of every acknowledgement given here: core-api
+// publishes it on the Unified Namespace as an alarm state transition.
+var OnAlarmAcknowledged func(eventID int, by string)
+
 func (h *AlarmHandler) AcknowledgeAlarm(c *gin.Context) {
 	eventID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
@@ -623,6 +627,9 @@ func (h *AlarmHandler) AcknowledgeAlarm(c *gin.Context) {
 		return
 	}
 	forwardBACnetAck(c.Request.Context(), h.db, h.mqttClient, eventID, username)
+	if OnAlarmAcknowledged != nil {
+		OnAlarmAcknowledged(eventID, username)
+	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Alarm acknowledged successfully"})
 }

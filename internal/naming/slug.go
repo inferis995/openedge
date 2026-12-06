@@ -19,7 +19,7 @@ import (
 // so the two cannot disagree.
 //
 // '/' is here because it is a topic separator: a site named "Linea 1/2" would
-// otherwise produce data/org/linea-1/2/area/... — one level too many, parsed
+// otherwise produce uns/7/linea-1/2/area/... — one level too many, parsed
 // as a different site with the wrong area, matching nothing forever.
 var replacements = []struct{ from, to string }{
 	{" ", "-"},

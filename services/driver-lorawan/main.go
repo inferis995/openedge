@@ -2,7 +2,7 @@
 //
 // Connects to a LoRaWAN Network Server (The Things Network v3 or ChirpStack)
 // via their MQTT integration and bridges device uplinks into the OpenEdge
-// standard data/# topic hierarchy.
+// Unified Namespace (uns/…, internal/uns).
 //
 // connection_config JSON:
 //
@@ -52,6 +52,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/naming"
 
 	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/uns"
 
 	"github.com/ralph/industrial-edge-middleware/internal/scaling"
 )
@@ -135,11 +136,11 @@ type Driver struct {
 	gateway   GatewayRow
 	cfg       ConnectionConfig
 	tags      []models.Tag
-	tagsMu    sync.RWMutex // guards tags (reload goroutine vs paho handlers)
+	topics    map[int]string // each tag's Unified Namespace topic (internal/uns)
+	tagsMu    sync.RWMutex   // guards tags and topics (reload goroutine vs paho handlers)
 	db        *sql.DB
 	lnsClient paho.Client // subscribes to LNS MQTT
 	sysClient paho.Client // publishes to OpenEdge internal MQTT
-	pubPrefix string      // data/{org}/{site}/{area}/{gateway}
 	stopChan  chan struct{}
 }
 
@@ -181,7 +182,7 @@ func run() error {
 		return fmt.Errorf("load config: %w", err)
 	}
 
-	// Internal OpenEdge MQTT (for publishing data/# and listening for downlink commands).
+	// Internal OpenEdge MQTT (for publishing on the namespace and listening for downlink commands).
 	// Subscriptions are (re)established by the OnConnect handler so they survive
 	// auto-reconnects (broker drops them on a clean-session reconnect).
 	d.sysClient, err = connectMQTT(
@@ -281,10 +282,6 @@ func (d *Driver) loadConfig(db *sql.DB) error {
 	if d.cfg.ServerType == "" {
 		d.cfg.ServerType = "ttn_v3"
 	}
-	d.pubPrefix = fmt.Sprintf("data/%s/%s/%s/%s",
-		slugify(d.gateway.OrgName), slugify(d.gateway.SiteName),
-		slugify(d.gateway.AreaName), slugify(d.gateway.Name))
-
 	return d.loadTags(db)
 }
 
@@ -309,8 +306,13 @@ func (d *Driver) loadTags(db *sql.DB) error {
 		// Abort the swap — keep the previous (complete) tag list.
 		return fmt.Errorf("tags iteration: %w", err)
 	}
+	unsTopics, err := uns.GatewayTopics(context.Background(), db, d.gatewayID)
+	if err != nil {
+		return fmt.Errorf("placing the tags in the namespace: %w", err)
+	}
 	d.tagsMu.Lock()
 	d.tags = tags
+	d.topics = unsTopics
 	d.tagsMu.Unlock()
 	return nil
 }
@@ -508,10 +510,10 @@ func (d *Driver) upsertDevice(deviceID, devEUI string, rssi, snr float64, fPort 
 // ─── Tag matching & publishing ────────────────────────────────────────────────
 
 // publishFields matches the received device fields against the tag list and
-// publishes each matched value to OpenEdge data/# MQTT.
+// publishes each matched value on its Unified Namespace topic, retained.
 func (d *Driver) publishFields(deviceID string, fields map[string]interface{}, tsMs int64) {
 	d.tagsMu.RLock()
-	tags := d.tags
+	tags, unsTopics := d.tags, d.topics
 	d.tagsMu.RUnlock()
 	for _, tag := range tags {
 		// Tag code format: "device_id/field" — e.g. "sensor-01/temperature"
@@ -532,12 +534,15 @@ func (d *Driver) publishFields(deviceID string, fields map[string]interface{}, t
 		// driver, with the flag saying it has already happened.
 		sc := scaling.FromTag(&tag)
 		value := scaling.Apply(coerceValue(rawVal, tag.DataType), sc)
-		topic := fmt.Sprintf("%s/%s", d.pubPrefix, slugify(tag.Alias))
+		topic := unsTopics[tag.ID]
+		if topic == "" {
+			continue
+		}
 		payload, _ := json.Marshal(models.TagPayload{
 			TagID: tag.ID, OrgID: d.gateway.OrgID,
 			Value: value, Timestamp: tsMs, Quality: 0, EUScaled: sc.Enabled,
 		})
-		tok := d.sysClient.Publish(topic, 1, false, payload)
+		tok := d.sysClient.Publish(topic, uns.ValueQoS, true, payload)
 		if !tok.WaitTimeout(10 * time.Second) {
 			log.Printf("Publish timeout (tag %d)", tag.ID)
 		} else if tok.Error() != nil {

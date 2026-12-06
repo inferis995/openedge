@@ -564,23 +564,9 @@ func (h *GatewaysHandler) Delete(c *gin.Context) {
 					areaName = area
 				}
 
-				// Helper to create slug (simple version matching typical driver logic)
-				slug := func(s string) string {
-					return strings.ToLower(strings.ReplaceAll(s, " ", "-"))
-				}
-
-				// Publish empty retained message to clear it
-				if h.mqttClient != nil {
-					// 1. Try Raw Format
-					topic1 := fmt.Sprintf("data/%s/%s/%s/%s/%s", org, site, area, gateway, tagAlias)
-					h.mqttClient.PublishWithQoS(topic1, "", 1, true)
-
-					// 2. Try Slugified Format (Standard)
-					topic2 := fmt.Sprintf("data/%s/%s/%s/%s/%s", slug(org), slug(site), slug(area), slug(gateway), slug(tagAlias))
-					if topic2 != topic1 { // Only publish if the slugified topic is different
-						h.mqttClient.PublishWithQoS(topic2, "", 1, true)
-					}
-				}
+				// The tags' retained namespace topics are cleared by core-api's
+				// namespace sync after the delete (internal/uns).
+				_ = tagAlias
 			}
 		}
 	}

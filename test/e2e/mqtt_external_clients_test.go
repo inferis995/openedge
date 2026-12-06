@@ -12,6 +12,8 @@ import (
 	"time"
 
 	paho "github.com/eclipse/paho.mqtt.golang"
+
+	"github.com/ralph/industrial-edge-middleware/internal/topics"
 )
 
 // An organization gives a SCADA or a Node-RED flow its own MQTT login: it
@@ -54,13 +56,13 @@ func TestAnExternalSystemGetsARevocableReadOnlyMQTTLogin(t *testing.T) {
 		t.Fatalf("the new login cannot connect: %v", err)
 	}
 	got := make(chan string, 10)
-	if tok := ext.Subscribe("data/#", 1, func(_ paho.Client, m paho.Message) { got <- m.Topic() }); !tok.WaitTimeout(10*time.Second) || tok.Error() != nil {
+	if tok := ext.Subscribe(topics.OrgFilter(mine.ID), 1, func(_ paho.Client, m paho.Message) { got <- m.Topic() }); !tok.WaitTimeout(10*time.Second) || tok.Error() != nil {
 		t.Fatalf("subscribing: %v", tok.Error())
 	}
 
 	platform := mqttConnect(t, "e2e-ext-pub-"+suffix)
-	mineTopic := fmt.Sprintf("data/%s/site/area/gw/tag", strings.ToLower(mine.Name))
-	otherTopic := fmt.Sprintf("data/%s/site/area/gw/tag", strings.ToLower(other.Name))
+	mineTopic := topics.Placement{OrgID: mine.ID, Site: "site", Area: "area", Gateway: "gw"}.Node().Measure("tag")
+	otherTopic := topics.Placement{OrgID: other.ID, Site: "site", Area: "area", Gateway: "gw"}.Node().Measure("tag")
 	publish(t, platform, otherTopic, map[string]interface{}{"v": 1})
 	publish(t, platform, mineTopic, map[string]interface{}{"v": 2})
 

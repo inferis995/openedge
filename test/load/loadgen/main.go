@@ -1,6 +1,7 @@
 // loadgen loads an OpenEdge stack the way a large plant would: N tags on
-// one gateway, their values published on MQTT (data/{org}/{site}/{area}/
-// {gateway}/{alias}, as every driver publishes them) at a given rate, and
+// one gateway, their values published on the Unified Namespace
+// (uns/{org}/{site}/{area}/_unassigned/{gateway}/{tag}, retained, as every
+// driver publishes them) at a given rate, and
 // measures what the platform keeps up with: rows reaching tag_history per
 // second, how far behind the history falls, and how long it takes to catch
 // up once publishing stops.
@@ -27,7 +28,14 @@ import (
 
 	paho "github.com/eclipse/paho.mqtt.golang"
 	_ "github.com/lib/pq"
+
+	"github.com/ralph/industrial-edge-middleware/internal/topics"
 )
+
+// node is where the load gateway's tags live in the namespace.
+func node(org int) topics.Node {
+	return topics.Placement{OrgID: org, Site: "Site", Area: "Area", Gateway: "gw"}.Node()
+}
 
 type result struct {
 	Tags          int     `json:"tags"`
@@ -178,7 +186,7 @@ func run(ctx context.Context, db *sql.DB, gw, org int, broker, user, pass string
 				v := 100 + 2*float64((k/nTags)%50)
 				payload := fmt.Sprintf(`{"tag_id":%d,"org_id":%d,"v":%v,"ts":%d,"q":0}`, id, org, v, time.Now().UnixMilli())
 				// QoS 1, as the drivers publish values.
-				c.Publish("data/load/site/area/gw/"+alias, 1, false, payload)
+				c.Publish(node(org).Measure(topics.Segment(alias)), 1, true, payload)
 				atomic.AddInt64(&published, 1)
 				next = next.Add(interval)
 				if d := time.Until(next); d > 0 {
@@ -278,7 +286,7 @@ func probe(ctx context.Context, db *sql.DB, c paho.Client, org, tagID int, stop 
 		sent := time.Now()
 		// Unique across runs: a value an earlier run left would be found at once.
 		v := float64(sent.UnixMilli()%1e9) + float64(seq)/1000
-		c.Publish("data/load/site/area/gw/probe", 1, false,
+		c.Publish(node(org).Measure("probe"), 1, true,
 			fmt.Sprintf(`{"tag_id":%d,"org_id":%d,"v":%v,"ts":%d,"q":0}`, tagID, org, v, sent.UnixMilli()))
 		for time.Since(sent) < 60*time.Second {
 			var n int

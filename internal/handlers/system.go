@@ -14,7 +14,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/settings"
-	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
+	"github.com/ralph/industrial-edge-middleware/internal/uns"
 	"strconv"
 )
 
@@ -614,9 +614,9 @@ func (h *SystemHandler) GetMetrics(c *gin.Context) {
 
 // RepublishRetained handles POST /api/system/mqtt/republish-retained.
 // One-shot backfill, not a new path: it publishes each tag's last known
-// value (the same tag_shadow the UI reads) as a RETAINED legacy message on
-// the tag's native topic, with the native payload shape. After this call the
-// broker holds one retained message per tag and the drivers' native retained
+// value (the last real sample in history) as a RETAINED message on the tag's
+// Unified Namespace topic, with the platform's payload. After this call the
+// broker holds one retained message per tag and the drivers' retained
 // publishes keep it fresh on every device window. Admin-only, explicit.
 func (h *SystemHandler) RepublishRetained(c *gin.Context) {
 	var req struct {
@@ -650,6 +650,7 @@ func (h *SystemHandler) RepublishRetained(c *gin.Context) {
 
 	published, skipped, failed := 0, 0, 0
 	var firstErrs []string
+	orgTopics := map[int]map[int]string{}
 	for rows.Next() {
 		var tagID, orgID, gwID int
 		var alias, orgName, siteName, areaName, gwName string
@@ -690,7 +691,19 @@ func (h *SystemHandler) RepublishRetained(c *gin.Context) {
 			skipped++
 			continue
 		}
-		topic := sparkplug.BuildLegacyTopic(orgName, siteName, areaName, gwName, alias)
+		byTag, ok := orgTopics[orgID]
+		if !ok {
+			byTag, err = uns.OrgTopics(c.Request.Context(), h.db, orgID)
+			if err != nil {
+				byTag = map[int]string{}
+			}
+			orgTopics[orgID] = byTag
+		}
+		topic := byTag[tagID]
+		if topic == "" {
+			skipped++
+			continue
+		}
 		if err := h.mqttClient.PublishWithQoS(topic, string(payloadBytes), 1, true); err != nil {
 			failed++
 			if len(firstErrs) < 5 {

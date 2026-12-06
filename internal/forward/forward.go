@@ -109,7 +109,9 @@ func TestConnect(t *Target, timeout time.Duration) error {
 // Value is one tag value, with what a forward needs to decide and to name it.
 type Value struct {
 	OrgID, SiteID, AreaID, GatewayID, TagID int
-	// Path is site/area/gateway/tag, slugged: the topic under the prefix.
+	// Path is the value's place in the Unified Namespace below its
+	// organization — site/area/line/machine/measure (topics.Relative) — and
+	// the topic under the prefix: a forward carries the namespace tree.
 	Path  string
 	Alias string
 	Unit  string

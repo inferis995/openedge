@@ -11,40 +11,8 @@ import (
 // This file holds the parts of the broker-to-database path that are pure
 // decisions rather than I/O, so they can be exercised without a broker, a
 // Redis and a Postgres. They were previously inline in handleDataMessage and
-// handleSparkplugMessage — in two copies that had already diverged.
-
-// dataTopicLevels is the exact shape every driver publishes on:
-// data/{org}/{site}/{area}/{gateway}/{alias}. Each level is a naming.Slug, so
-// none of them can contain a '/' and the count is fixed.
-const dataTopicLevels = 6
-
-type dataTopic struct {
-	org, site, area, gateway, alias string
-}
-
-// parseDataTopic splits a legacy data topic into its five names.
-//
-// It rejects a topic with more levels than the contract instead of reading the
-// first five and discarding the rest. That truncation is how a '/' inside a
-// name used to disappear: the extra level shifted everything down, the lookup
-// searched for a hierarchy that does not exist, and the tag was never
-// historised — with the topic looking perfectly well-formed in a broker trace.
-func parseDataTopic(topic string) (dataTopic, error) {
-	parts := strings.Split(topic, "/")
-	if len(parts) == 0 || parts[0] != "data" {
-		return dataTopic{}, fmt.Errorf("not a data topic: %q", topic)
-	}
-	if len(parts) != dataTopicLevels {
-		return dataTopic{}, fmt.Errorf("data topic has %d levels, want %d: %q — a "+
-			"name containing '/' would produce this", len(parts), dataTopicLevels, topic)
-	}
-	for i, p := range parts {
-		if p == "" {
-			return dataTopic{}, fmt.Errorf("data topic level %d is empty: %q", i, topic)
-		}
-	}
-	return dataTopic{org: parts[1], site: parts[2], area: parts[3], gateway: parts[4], alias: parts[5]}, nil
-}
+// handleSparkplugMessage — in two copies that had already diverged. (Reading
+// the topic is internal/topics' job: ParseUNS.)
 
 // historianFloat converts a value of any shape a driver may publish into the
 // float64 column tag_history stores.

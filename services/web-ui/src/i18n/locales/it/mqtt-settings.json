@@ -15,12 +15,15 @@
         "guide_broker_internal": "broker interno (Mosquitto)",
         "guide_broker_external": "il tuo broker esterno",
         "guide_values": "Valori dei tag",
-        "seg_org": "organizzazione",
+        "seg_org": "id organizzazione",
+        "seg_line": "linea",
+        "seg_machine": "macchina",
         "seg_site": "sito",
         "seg_area": "area",
         "seg_gateway": "gateway",
         "seg_tag": "tag",
         "guide_values_names": "I nomi sono in minuscolo, con spazi, «_» e «/» trasformati in «-».",
+        "guide_values_uns": "Lo Unified Namespace: i valori sono retained (un client che si collega legge subito tutti i valori attuali). Un tag di una macchina sta sotto la macchina e la sua linea; un tag di nessuna macchina sotto {area}/_unassigned/{gateway}. Accanto a ogni valore: …/_meta (unità, limiti, tipo) e …/_set per chiedere una scrittura, per le utenze abilitate a scrivere. Le macchine pubblicano …/_meta e …/_events/alarm.",
         "guide_example": "Esempio:",
         "guide_payload": "Contenuto del messaggio",
         "guide_payload_desc": "v = valore (già in unità ingegneristiche se il tag è scalato), ts = millisecondi dal 1970 (UTC), q = qualità (0 = buona).",
@@ -29,7 +32,7 @@
         "guide_health": "Stato dei gateway",
         "guide_health_desc": "«online», «offline» o «error», mantenuto (retained) dal broker.",
         "guide_access": "Accesso",
-        "guide_access_desc": "Il broker richiede utente e password, e ogni organizzazione riceve solo i dati dei propri tag. Le credenziali per un sistema esterno (sola lettura) si creano in Organizzazioni → Infrastruttura → MQTT.",
+        "guide_access_desc": "Il broker richiede utente e password, e ogni organizzazione riceve solo i dati dei propri tag. Le credenziali per un sistema esterno (sola lettura, o abilitate a chiedere scritture su …/_set) si creano in Organizzazioni → Infrastruttura → MQTT.",
         "guide_monitor": "Guarda i messaggi dal vivo nel Monitor MQTT"
     }
 }

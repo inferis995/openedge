@@ -10,6 +10,8 @@ import (
 	"time"
 
 	paho "github.com/eclipse/paho.mqtt.golang"
+
+	"github.com/ralph/industrial-edge-middleware/internal/topics"
 )
 
 // One tenant's broker login receives nothing of another tenant's, on the
@@ -41,7 +43,7 @@ func TestOneTenantsLoginReceivesNothingOfAnothers(t *testing.T) {
 		t.Fatalf("connect with org A's UI login: %v", tok.Error())
 	}
 	defer ui.Disconnect(100)
-	for _, f := range []string{"data/#", "spBv1.0/#", "sys/alarms/#"} {
+	for _, f := range []string{topics.OrgFilter(a.org.ID), "spBv1.0/#", "sys/alarms/#"} {
 		sub := ui.Subscribe(f, 0, func(_ paho.Client, m paho.Message) { got <- m.Topic() })
 		if !sub.WaitTimeout(10*time.Second) || sub.Error() != nil {
 			t.Fatalf("org A's UI login cannot subscribe to %s: %v", f, sub.Error())
@@ -61,7 +63,7 @@ func TestOneTenantsLoginReceivesNothingOfAnothers(t *testing.T) {
 			t.Fatalf("publish on %s: %v", topic, tok.Error())
 		}
 	}
-	// The control, on A's own legacy topic.
+	// The control, on A's own namespace topic.
 	if tok := pub.Publish(a.dataTopic, 1, false, `{"value":1}`); !tok.WaitTimeout(10*time.Second) || tok.Error() != nil {
 		t.Fatalf("publish on %s: %v", a.dataTopic, tok.Error())
 	}

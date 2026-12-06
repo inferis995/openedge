@@ -15,6 +15,9 @@ export interface MqttUICredentials {
     password: string;
     /** Path the nginx proxy exposes the broker on. */
     path: string;
+    /** The organization's Unified Namespace, uns/{org}/#: the one filter
+     *  this login may subscribe to there. */
+    uns_filter?: string;
 }
 
 export const mqttCredentialsApi = {

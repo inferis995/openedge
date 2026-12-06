@@ -127,6 +127,15 @@ func (c *Config) FilterTree(agentID int, boxes []Box) {
 		}
 	}
 	c.Tags = tags
+	if c.UNSTopics != nil {
+		pins := make(map[int]string, len(tags))
+		for id := range keptTag {
+			if t, ok := c.UNSTopics[id]; ok {
+				pins[id] = t
+			}
+		}
+		c.UNSTopics = pins
+	}
 
 	alarms := make([]models.AlarmDefinition, 0, len(c.Alarms))
 	for i := range c.Alarms {

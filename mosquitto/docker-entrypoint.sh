@@ -34,7 +34,7 @@ fi
 # granting receive on its own topics and relying on everything else being
 # denied — so with the stock default the grants narrowed nothing: any
 # organization's edge login, and the read-only login every browser gets,
-# received every other organization's data as soon as it subscribed to data/#.
+# received every other organization's data as soon as it subscribed to a wide filter.
 # The platform role grants receive on '#' explicitly, so the services are
 # unaffected. Checked on every start, so an installation that booted with the
 # stock default is corrected on its next restart.

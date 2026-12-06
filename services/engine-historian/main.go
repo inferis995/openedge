@@ -26,10 +26,11 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
 	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
+	"github.com/ralph/industrial-edge-middleware/internal/uns"
 )
 
 const (
-	mqttTopicData      = "data/#"
+	mqttTopicData      = topics.UNSFilter
 	mqttTopicSparkplug = "spBv1.0/#" // Sparkplug B topic
 	// A multi-level wildcard, not a single-level one. The health topic now
 	// carries the organization — sys/health/{org}/{gateway} — and "+" matches
@@ -64,7 +65,10 @@ type HistorianService struct {
 
 	// tags finds a message's tag in memory; history writes tag_history in
 	// batches.
-	tags    *tagDirectory
+	tags *tagDirectory
+	// uns finds the tag of a value published on the Unified Namespace, and
+	// checks the value arrived on that tag's own topic.
+	uns     *uns.Directory
 	history *historyWriter
 	// shards handles values in parallel, one tag always on the same worker.
 	shards *shardPool
@@ -295,6 +299,7 @@ func main() {
 		shutdown:     make(chan struct{}),
 		deviceTagMap: make(map[string]map[int]bool),
 		tags:         newTagDirectory(database),
+		uns:          uns.NewDirectory(database),
 		history:      newHistoryWriter(database),
 		shards:       newShardPool(8, 10000),
 		forwards:     forward.NewManager(database),
@@ -544,68 +549,61 @@ func (s *HistorianService) handleAlarmMessage(topic string, payload []byte) {
 	}
 }
 
-// dispatchDataMessage hands a data/ message to its tag's worker. The key is
-// the one a Sparkplug metric of the same tag gets, so in dual publish mode
-// both copies of a value meet on one worker and the second is seen as
-// unchanged.
+// dispatchDataMessage hands a value from the Unified Namespace to its tag's
+// worker. The key is the one a Sparkplug metric of the same tag gets, so in
+// dual publish mode both copies of a value meet on one worker and the second
+// is seen as unchanged.
+//
+// Only values are history: metadata, events and write requests share the
+// tree and are not looked at here, nor is the empty retained message that
+// clears a topic.
 func (s *HistorianService) dispatchDataMessage(topic string, payload []byte) {
-	dt, err := parseDataTopic(topic)
-	if err != nil {
-		log.Printf("[HISTORIAN] %v", err)
+	a, ok := topics.ParseUNS(topic)
+	if !ok || a.Kind != topics.KindValue || len(payload) == 0 {
 		return
 	}
-	key := naming.Slug(dt.org) + "-" + naming.Slug(dt.site) + "/" + naming.Slug(dt.area) + "-" + naming.Slug(dt.gateway) +
-		"/" + naming.Slug(dt.alias)
-	s.shards.run(key, func() { s.handleDataMessage(topic, payload) })
+	var p unsPayload
+	if err := json.Unmarshal(payload, &p); err != nil {
+		log.Printf("[HISTORIAN] Failed to parse the payload on %s: %v", topic, err)
+		return
+	}
+	// The topic must be the tag's own: the payload names the tag, the broker
+	// only confines a login to its organization's tree.
+	t, ok := s.uns.Check(p.TagID, topic)
+	if !ok {
+		log.Printf("[HISTORIAN] %s: tag %d does not live on this topic — ignored", topic, p.TagID)
+		return
+	}
+	key := naming.Slug(t.OrgName) + "-" + naming.Slug(t.SiteName) + "/" + naming.Slug(t.AreaName) + "-" +
+		naming.Slug(t.GatewayName) + "/" + naming.Slug(t.Alias)
+	info := tagInfoOf(t)
+	s.shards.run(key, func() { s.handleDataMessage(topic, payload, info, p.MQTTPayload) })
 }
 
-func (s *HistorianService) handleDataMessage(topic string, payload []byte) {
+// unsPayload is the part of a value's payload the historian reads.
+type unsPayload struct {
+	TagID int `json:"tag_id"`
+	MQTTPayload
+}
+
+// tagInfoOf is what the historian keeps of a placed tag.
+func tagInfoOf(t *uns.Tag) *TagInfo {
+	return &TagInfo{ID: t.ID, OrganizationID: t.OrgID, Historize: t.Historize, HistorizeDeadband: t.Deadband,
+		SiteID: t.SiteID, AreaID: t.AreaID, GatewayID: t.GatewayID, Path: t.Path(), Alias: t.Alias, Unit: t.Unit}
+}
+
+func (s *HistorianService) handleDataMessage(topic string, payload []byte, tagInfo *TagInfo, mqttPayload MQTTPayload) {
 	select {
 	case <-s.shutdown:
 		return
 	default:
 	}
 
-	// Parse topic structure: data/{org}/{site}/{area}/{gateway}/{alias}
-	dt, err := parseDataTopic(topic)
-	if err != nil {
-		log.Printf("[HISTORIAN] %v", err)
-		return
-	}
-	org, site, area, gateway, alias := dt.org, dt.site, dt.area, dt.gateway, dt.alias
-
-	// Note: We DON'T unslugify org/site/area/gateway because:
-	// 1. The SQL query uses LOWER() for case-insensitive matching
-	// 2. Names like "opc-ua1" should keep their hyphens (not become "opc ua1")
-	// 3. The slugify function only replaces spaces with hyphens, so names without spaces stay the same
-
-	// The alias arrives already slugified in the topic (sparkplug.slugify:
-	// lowercase, ' ' and '_' -> '-'). It used to be converted back to
-	// underscores here while every comparison in getTagInfo produced the
-	// HYPHENATED form, so a DB alias containing a hyphen or a space could
-	// never match: those tags were silently never historised, and one failed
-	// query ran per message forever. Both sides are now reduced to the same
-	// canonical slug in SQL, so no pre-mangling is needed.
-
-	// Parse JSON payload: {"v": value, "ts": timestamp_ms, "q": quality}
-	var mqttPayload MQTTPayload
-	if err := json.Unmarshal(payload, &mqttPayload); err != nil {
-		log.Printf("[HISTORIAN] Failed to parse MQTT payload from %s: %v", topic, err)
-		return
-	}
-
-	// Get tag info (includes deadband configuration)
-	tagInfo, err := s.getTagInfo(org, site, area, gateway, alias)
-	if err != nil {
-		log.Printf("[HISTORIAN] Tag lookup failed for alias '%s' in %s/%s/%s/%s: %v", alias, org, site, area, gateway, err)
-		return
-	}
-
 	// The organization's forwards (a MES, an energy platform) get it, if
 	// they take this tag.
 	s.forward(tagInfo, mqttPayload.V, mqttPayload.Ts, mqttPayload.Q)
 
-	// The live value of a data/ message is core-api's: it stores it and
+	// The live value of a namespace value is core-api's: it stores it and
 	// sends it to the screens (having checked the tag is the topic's). Done
 	// here too, every value was written to Redis twice and reached every
 	// open screen twice. Sparkplug metrics, which core-api does not decode,
@@ -623,9 +621,8 @@ func (s *HistorianService) handleDataMessage(topic string, payload []byte) {
 			baseTopic += "/"
 		}
 
-		// Map `data/org/site/area/gateway/tag` to `baseTopic + legacy/org/site/area/gateway/tag`
-		cloudTopic := fmt.Sprintf("%slegacy/%s/%s/%s/%s/%s", baseTopic, org, site, area, gateway, alias)
-		_ = cloud.Publish(cloudTopic, string(payload))
+		// The namespace topic as it is, under the cloud prefix.
+		_ = cloud.Publish(baseTopic+topic, string(payload))
 	}
 
 	// Skip if historize is disabled
@@ -662,7 +659,7 @@ func (s *HistorianService) handleSystemSettingsReload(topic string, payload []by
 	// Run off the MQTT dispatch goroutine. setupCloudClient retries a broker
 	// connection with backoff for up to ~15 minutes; paho dispatches messages in
 	// order on a single goroutine, so doing this inline froze ALL ingestion
-	// (data/#, spBv1.0/#, sys/health/+) for that whole period — long enough for
+	// (uns/#, spBv1.0/#, sys/health/+) for that whole period — long enough for
 	// the broker to drop the client on a missed keepalive and lose every value
 	// published meanwhile.
 	go s.setupCloudClient()
@@ -939,7 +936,7 @@ func (s *HistorianService) handleMetric(group, node, deviceKey string, metric *s
 
 	// Skip only if historization is disabled. Bad/uncertain quality is NOT
 	// skipped here: it must flow through to saveToPostgreSQL so a NULL
-	// 'offline' gap is recorded — same behavior as the legacy data/# path.
+	// 'offline' gap is recorded — same behavior as the namespace path.
 	// (Previously this also skipped on quality != 0, so in dual/sparkplug
 	// mode comms failures left no gap in the history chart.)
 	if !tagInfo.Historize {
@@ -983,13 +980,6 @@ func (s *HistorianService) saveToPostgreSQL(tagID int, value float64, timestampM
 		}
 	}
 	s.history.add(row)
-}
-
-// getTagInfo finds the tag of a data/ topic (tagDirectory: in memory, a
-// gateway's tags loaded at once).
-func (s *HistorianService) getTagInfo(org, site, area, gateway, alias string) (*TagInfo, error) {
-	return s.tags.byPath(strings.TrimSpace(org), strings.TrimSpace(site), strings.TrimSpace(area),
-		strings.TrimSpace(gateway), strings.TrimSpace(alias))
 }
 
 // getGatewayInfo retrieves gateway hierarchy info from PostgreSQL, with Redis caching
@@ -1452,6 +1442,15 @@ func (s *HistorianService) forward(t *TagInfo, v interface{}, ts int64, q int) {
 	if s.forwards == nil {
 		return
 	}
+	// The forward names the value by its place in the namespace, whichever
+	// way it arrived (a Sparkplug metric knows only its gateway).
+	path := t.Path
+	if u, ok := s.uns.Tag(t.OrganizationID, t.ID); ok {
+		path = u.Path()
+	}
+	if path == "" {
+		return
+	}
 	s.forwards.Send(&forward.Value{OrgID: t.OrganizationID, SiteID: t.SiteID, AreaID: t.AreaID, GatewayID: t.GatewayID,
-		TagID: t.ID, Path: t.Path, Alias: t.Alias, Unit: t.Unit, V: v, Ts: ts, Q: q})
+		TagID: t.ID, Path: path, Alias: t.Alias, Unit: t.Unit, V: v, Ts: ts, Q: q})
 }

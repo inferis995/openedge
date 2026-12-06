@@ -11,6 +11,8 @@ import (
 	"time"
 
 	paho "github.com/eclipse/paho.mqtt.golang"
+
+	"github.com/ralph/industrial-edge-middleware/internal/topics"
 )
 
 // These tests follow a value across every process in the stack: driver topic ->
@@ -91,7 +93,7 @@ type fixture struct {
 	siteName string
 	tagID    int
 	tagAlias string
-	// dataTopic is the legacy topic a driver publishes this tag on.
+	// dataTopic is the Unified Namespace topic a driver publishes this tag on.
 	dataTopic string
 }
 
@@ -149,9 +151,8 @@ func newFixture(t *testing.T, admin *apiClient) fixture {
 	return fixture{
 		org: org, siteID: siteID, areaID: areaID, gwID: gwID, siteName: "site-" + suffix,
 		tagID: tagID, tagAlias: alias,
-		dataTopic: fmt.Sprintf("data/%s/%s/%s/%s/%s",
-			slug("e2e-flow-"+suffix), slug("site-"+suffix),
-			slug("area-"+suffix), slug("gw-"+suffix), slug(alias)),
+		dataTopic: topics.Placement{OrgID: org.ID, Site: "site-" + suffix, Area: "area-" + suffix,
+			Gateway: "gw-" + suffix}.Node().Measure(topics.Segment(alias)),
 	}
 }
 

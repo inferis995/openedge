@@ -44,6 +44,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
 	"github.com/ralph/industrial-edge-middleware/internal/telemetry"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
+	"github.com/ralph/industrial-edge-middleware/internal/uns"
 	"github.com/ralph/industrial-edge-middleware/internal/version"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
@@ -59,9 +60,9 @@ var influxWriter *connectors.InfluxDBConnector
 // haHandler answers which server of an active/standby pair is active.
 var haHandler *handlers.HAHandler
 
-// owners checks that a live value is for the tag of its topic; rejectedLive
-// counts those that were not.
-var owners *tagOwners
+// owners checks that a live value is for the tag of its topic (its place in
+// the Unified Namespace); rejectedLive counts those that were not.
+var owners *uns.Directory
 var rejectedLive atomic.Int64
 
 // scalingCache maps tag_id → scaling.Config for tags that have EU scaling
@@ -244,18 +245,23 @@ func main() {
 			log.Println("Subscribed to gateway health status updates")
 		}
 
-		// Subscribe to data updates
-		// One tag's values on one worker, tags in parallel; each value is
-		// checked to be the topic's own tag (tagOwners).
-		owners = newTagOwners(database)
+		// The Unified Namespace: values (one tag's on one worker, tags in
+		// parallel, each checked to be the topic's own tag), and the write
+		// requests of the logins an administrator allowed to write.
+		owners = uns.NewDirectory(database)
 		liveShards := newRealtimeShards(8, 10000)
-		if err := mqttClient.Subscribe("data/#", func(topic string, payload []byte) {
-			liveShards.run(topic, func() { handleDataUpdate(topic, payload, redisClient) })
+		if err := mqttClient.SubscribeRetained(topics.UNSFilter, func(topic string, payload []byte, retained bool) {
+			handleUNSMessage(topic, payload, retained, liveShards, redisClient, database, mqttClient)
 		}); err != nil {
-			slog.Error("CRITICAL: failed to subscribe to data topic — all tag writes will be lost", "error", err)
+			slog.Error("CRITICAL: failed to subscribe to the namespace — all tag values will be lost", "error", err)
 		} else {
-			log.Println("Subscribed to data updates")
+			log.Println("Subscribed to the Unified Namespace")
 		}
+
+		// The retained part of the namespace (metadata, cleared topics)
+		// follows the configuration.
+		startUNSSync(database, mqttClient, redisClient)
+		handlersHook(database)
 
 		// Subscribe to Alarm updates
 		if err := mqttClient.Subscribe("sys/alarms/#", func(topic string, payload []byte) {
@@ -383,6 +389,10 @@ func main() {
 	// Request metrics — registered first so the observed latency includes every
 	// other middleware, which is what a client actually waits for.
 	router.Use(middleware.Metrics())
+
+	// A change to the plant's configuration asks the Unified Namespace sync
+	// for a pass: metadata republished, topics of what moved or went cleared.
+	router.Use(unsResyncOnChange())
 
 	// Security headers — applied to every response.
 	// No HSTS here: core-api speaks plain HTTP behind the proxy, and HSTS is
@@ -1189,6 +1199,7 @@ func main() {
 			orgMQTT.POST("", mqttClientsHandler.Create)
 			orgMQTT.POST("/:clientId/rotate", mqttClientsHandler.Rotate)
 			orgMQTT.POST("/:clientId/enabled", mqttClientsHandler.SetEnabled)
+			orgMQTT.POST("/:clientId/write", mqttClientsHandler.SetWrite)
 			orgMQTT.DELETE("/:clientId", mqttClientsHandler.Delete)
 		}
 
@@ -1564,12 +1575,12 @@ func handleDataUpdate(topic string, payload []byte, redisClient *redis.Client) {
 	// The tag must be the topic's, and the organization is the tag's, not
 	// what the payload says.
 	if owners != nil {
-		org, ok := owners.check(update.TagID, topic)
+		t, ok := owners.Check(update.TagID, topic)
 		if !ok {
 			rejectedLive.Add(1)
 			return
 		}
-		update.OrgID = org
+		update.OrgID = t.OrgID
 		if fixed, err := json.Marshal(update); err == nil {
 			payload = fixed
 		}
@@ -1577,7 +1588,7 @@ func handleDataUpdate(topic string, payload []byte, redisClient *redis.Client) {
 
 	// Engineering-unit conversion now happens in the driver, once, so that the
 	// historian and the alarm engine see the same units as this cache does.
-	// (They did not: the historian subscribes to data/# itself and stored the
+	// (They did not: the historian subscribes to the values itself and stored the
 	// raw value, so a scaled tag's trend and its gauge disagreed, and alarm
 	// thresholds typed in engineering units were compared against raw counts.)
 	//
@@ -1780,6 +1791,11 @@ func handleAlarmEvent(topic string, payload []byte, db *sql.DB) {
 			log.Printf("[ALARM] webhook: could not resolve org for tag %d: %v", event.TagID, err)
 			return
 		}
+		publishAlarmTransition(orgID, &uns.AlarmEvent{
+			EventID: insertedID, TagID: event.TagID, Status: event.Status, Previous: previousAlarmState(event.Status),
+			AlarmType: event.AlarmType, Severity: event.Severity, Message: event.Message,
+			Value: floatPtr(event.ValueAtTrigger), Threshold: floatPtr(event.Threshold), Ts: eventTime.UnixMilli(),
+		})
 		whEvent := "alarm.active"
 		if event.Status == "CLEARED" {
 			whEvent = "alarm.cleared"
@@ -2000,6 +2016,28 @@ func handleWriteCommand(topic string, payload []byte, db *sql.DB, mqttClient *mq
 	log.Printf("[WRITE CMD] Found tag - ID: %d, Gateway: %d, Code: %s, Type: %s",
 		tag.ID, tag.GatewayID, tag.Code, tag.DataType)
 
+	issuedAt := writeRequest.Timestamp
+	if issuedAt <= 0 {
+		issuedAt = writeRequest.TS
+	}
+	sendWrite(db, mqttClient, writeTarget{ID: tag.ID, GatewayID: tag.GatewayID, Code: tag.Code, DataType: tag.DataType},
+		value, issuedAt, via, orgID, topic)
+}
+
+// writeTarget is the tag a write goes to.
+type writeTarget struct {
+	ID        int
+	GatewayID int
+	Code      string
+	DataType  string
+}
+
+// sendWrite checks a write the way every other path does (the gateway takes
+// writes, the value fits the tag) and hands it to the tag's driver on
+// cmd/write/{gateway}, auditing it. issuedAt (ms, 0 for none) is when the
+// caller issued it, so a write that sat in a queue upstream expires like any
+// other.
+func sendWrite(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, value interface{}, issuedAt int64, via string, orgID int, topic string) {
 	// Convert the engineering-unit value the caller sent into what the device
 	// expects, exactly as the web UI, recipes and i3X do. This path used to
 	// skip it, so "50" for a tag scaled 0..27648 → 0..100 reached the register
@@ -2017,10 +2055,8 @@ func handleWriteCommand(topic string, payload []byte, db *sql.DB, mqttClient *mq
 	// The command keeps the moment the caller issued it, when the caller said
 	// so, so a write that sat in a queue upstream expires like any other.
 	cmd := models.NewWriteCommand(tag.ID, tag.Code, deviceValue, tag.DataType)
-	if ts := writeRequest.Timestamp; ts > 0 {
-		cmd.IssuedAt = normalizeMillis(ts)
-	} else if ts := writeRequest.TS; ts > 0 {
-		cmd.IssuedAt = normalizeMillis(ts)
+	if issuedAt > 0 {
+		cmd.IssuedAt = normalizeMillis(issuedAt)
 	}
 
 	cmdPayload, err := json.Marshal(cmd)

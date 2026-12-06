@@ -49,10 +49,11 @@ export default function MqttConnectGuide({ brokerMode, externalHost, externalPor
                     </span>
                 </Row>
                 <Row label={t('mqttSettings.guide_values')}>
-                    <code className="font-mono text-xs break-all">data/&#123;{t('mqttSettings.seg_org')}&#125;/&#123;{t('mqttSettings.seg_site')}&#125;/&#123;{t('mqttSettings.seg_area')}&#125;/&#123;{t('mqttSettings.seg_gateway')}&#125;/&#123;{t('mqttSettings.seg_tag')}&#125;</code>
+                    <code className="font-mono text-xs break-all">uns/&#123;{t('mqttSettings.seg_org')}&#125;/&#123;{t('mqttSettings.seg_site')}&#125;/&#123;{t('mqttSettings.seg_area')}&#125;/&#123;{t('mqttSettings.seg_line')}&#125;/&#123;{t('mqttSettings.seg_machine')}&#125;/&#123;{t('mqttSettings.seg_tag')}&#125;</code>
+                    <p className="text-xs text-muted-foreground mt-1">{t('mqttSettings.guide_values_uns')}</p>
                     <p className="text-xs text-muted-foreground mt-1">{t('mqttSettings.guide_values_names')}</p>
                     <p className="text-xs text-muted-foreground mt-1">
-                        {t('mqttSettings.guide_example')} <code className="font-mono">data/acme/stabilimento-milano/linea-1/plc-forno/temperatura-zona-1</code>
+                        {t('mqttSettings.guide_example')} <code className="font-mono">uns/1/stabilimento-milano/reparto-forni/linea-1/forno-2/temperatura-zona-1</code>
                     </p>
                 </Row>
                 <Row label={t('mqttSettings.guide_payload')}>

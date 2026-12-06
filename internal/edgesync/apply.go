@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"sort"
 	"strconv"
 )
 
@@ -19,47 +20,154 @@ import (
 // stop being published, or the box goes on sending data about equipment that
 // officially does not exist.
 func Apply(ctx context.Context, db *sql.DB, cfg *Config) error {
+	_, err := ApplyAndReport(ctx, db, cfg)
+	return err
+}
+
+// Changes is what applying a configuration changed in the box's namespace:
+// the topics no tag publishes on any more (to clear, or the box's broker
+// keeps their last retained value and hands it over the bridge again on every
+// reconnection) and the gateways whose drivers must reload to publish on
+// their new topics.
+type Changes struct {
+	StaleTopics []string
+	Gateways    []int
+}
+
+// ApplyAndReport is Apply, saying what changed in the namespace.
+func ApplyAndReport(ctx context.Context, db *sql.DB, cfg *Config) (Changes, error) {
+	var ch Changes
 	if cfg == nil {
-		return fmt.Errorf("no configuration to apply")
+		return ch, fmt.Errorf("no configuration to apply")
 	}
 	if cfg.OrgID <= 0 {
 		// A configuration with no organization would delete every site on the
 		// box, because the delete below is scoped by it.
-		return fmt.Errorf("the configuration names no organization")
+		return ch, fmt.Errorf("the configuration names no organization")
 	}
 
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("opening the transaction: %w", err)
+		return ch, fmt.Errorf("opening the transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }() // no-op once committed
 
+	// The topics in force before, to tell what changed.
+	before, err := currentPins(ctx, tx, cfg.OrgID)
+	if err != nil {
+		return ch, err
+	}
 	if err := applyOrg(ctx, tx, cfg); err != nil {
-		return err
+		return ch, err
 	}
 	if err := applyHierarchy(ctx, tx, cfg); err != nil {
-		return err
+		return ch, err
 	}
 	if err := applyGateways(ctx, tx, cfg); err != nil {
-		return err
+		return ch, err
 	}
 	if err := applyTags(ctx, tx, cfg); err != nil {
-		return err
+		return ch, err
+	}
+	if err := applyPins(ctx, tx, cfg); err != nil {
+		return ch, err
 	}
 	if err := applyAlarms(ctx, tx, cfg); err != nil {
-		return err
+		return ch, err
 	}
 	if err := applySettings(ctx, tx, cfg); err != nil {
-		return err
+		return ch, err
 	}
 	if err := pruneSequences(ctx, tx); err != nil {
-		return err
+		return ch, err
 	}
 
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("committing the configuration: %w", err)
+		return ch, fmt.Errorf("committing the configuration: %w", err)
+	}
+	ch = pinChanges(before, cfg)
+	return ch, nil
+}
+
+type pin struct {
+	topic   string
+	gateway int
+}
+
+// currentPins reads the namespace topics the box's tags have now.
+func currentPins(ctx context.Context, tx *sql.Tx, orgID int) (map[int]pin, error) {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT p.tag_id, p.topic, t.gateway_id FROM uns_topic_pins p
+		JOIN tags t ON t.id = p.tag_id JOIN gateways g ON g.id = t.gateway_id
+		JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id
+		WHERE s.org_id = $1`, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("reading the namespace topics: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[int]pin{}
+	for rows.Next() {
+		var id int
+		var p pin
+		if err := rows.Scan(&id, &p.topic, &p.gateway); err != nil {
+			return nil, err
+		}
+		out[id] = p
+	}
+	return out, rows.Err()
+}
+
+// applyPins writes the namespace topics the platform computed. Tags removed
+// took theirs with them (ON DELETE CASCADE).
+func applyPins(ctx context.Context, tx *sql.Tx, cfg *Config) error {
+	for i := range cfg.Tags {
+		id := cfg.Tags[i].ID
+		topic, ok := cfg.UNSTopics[id]
+		if !ok || topic == "" {
+			// A platform that sends none: the box works the topic out itself.
+			if _, err := tx.ExecContext(ctx, `DELETE FROM uns_topic_pins WHERE tag_id = $1`, id); err != nil {
+				return fmt.Errorf("writing the namespace topic of tag %d: %w", id, err)
+			}
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO uns_topic_pins (tag_id, topic) VALUES ($1, $2)
+			ON CONFLICT (tag_id) DO UPDATE SET topic = EXCLUDED.topic`, id, topic); err != nil {
+			return fmt.Errorf("writing the namespace topic of tag %d: %w", id, err)
+		}
 	}
 	return nil
+}
+
+// pinChanges compares the topics before with the configuration applied.
+func pinChanges(before map[int]pin, cfg *Config) Changes {
+	var ch Changes
+	gws := map[int]bool{}
+	now := make(map[int]bool, len(cfg.Tags))
+	for i := range cfg.Tags {
+		t := &cfg.Tags[i]
+		now[t.ID] = true
+		old, had := before[t.ID]
+		topic := cfg.UNSTopics[t.ID]
+		if had && old.topic != topic {
+			ch.StaleTopics = append(ch.StaleTopics, old.topic)
+			gws[t.GatewayID] = true
+		}
+		if !had && topic != "" {
+			gws[t.GatewayID] = true
+		}
+	}
+	for id, old := range before {
+		if !now[id] {
+			ch.StaleTopics = append(ch.StaleTopics, old.topic)
+		}
+	}
+	for gw := range gws {
+		ch.Gateways = append(ch.Gateways, gw)
+	}
+	sort.Strings(ch.StaleTopics)
+	sort.Ints(ch.Gateways)
+	return ch
 }
 
 func applyOrg(ctx context.Context, tx *sql.Tx, cfg *Config) error {

@@ -32,14 +32,19 @@ type AssetMember struct {
 
 // Asset is one machine with its health.
 type Asset struct {
-	ID          int             `json:"id"`
-	Name        string          `json:"name"`
-	Description string          `json:"description"`
-	StateTagID  *int            `json:"state_tag_id"`
-	StateAlias  string          `json:"state_alias,omitempty"`
-	Members     []AssetMember   `json:"members"`
-	Health      forecast.Health `json:"health"`
-	UpdatedAt   time.Time       `json:"updated_at"`
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	StateTagID  *int   `json:"state_tag_id"`
+	StateAlias  string `json:"state_alias,omitempty"`
+	// Where the machine is in the plant, and what it is: they place its tags
+	// in the Unified Namespace (uns/{org}/{site}/{area}/{line}/{machine}/…).
+	AreaID        *int            `json:"area_id"`
+	Line          string          `json:"line"`
+	EquipmentType string          `json:"equipment_type"`
+	Members       []AssetMember   `json:"members"`
+	Health        forecast.Health `json:"health"`
+	UpdatedAt     time.Time       `json:"updated_at"`
 }
 
 // AssetInput is the body of create and update.
@@ -48,6 +53,11 @@ type AssetInput struct {
 	Description string `json:"description"`
 	StateTagID  *int   `json:"state_tag_id"`
 	TagIDs      []int  `json:"tag_ids"`
+	// Optional; left out, an update keeps what the machine has. A machine
+	// with no area is placed in its first tag's area by the namespace sync.
+	AreaID        *int    `json:"area_id"`
+	Line          *string `json:"line"`
+	EquipmentType *string `json:"equipment_type"`
 }
 
 func orgFromContext(c *gin.Context) (int, bool) {
@@ -66,7 +76,8 @@ func orgFromContext(c *gin.Context) (int, bool) {
 // loadAssets reads the organization's assets (one when id > 0) with members
 // and health.
 func (h *ForecastHandler) loadAssets(ctx context.Context, org, id int) ([]Asset, error) {
-	q := `SELECT a.id, a.name, a.description, a.state_tag_id, COALESCE(st.alias, ''), a.updated_at
+	q := `SELECT a.id, a.name, a.description, a.state_tag_id, COALESCE(st.alias, ''), a.updated_at,
+		       a.area_id, COALESCE(a.line, ''), COALESCE(a.equipment_type, '')
 		FROM assets a LEFT JOIN tags st ON st.id = a.state_tag_id
 		WHERE a.org_id = $1`
 	args := []any{org}
@@ -82,14 +93,19 @@ func (h *ForecastHandler) loadAssets(ctx context.Context, org, id int) ([]Asset,
 	index := map[int]int{}
 	for rows.Next() {
 		var a Asset
-		var st sql.NullInt64
-		if err = rows.Scan(&a.ID, &a.Name, &a.Description, &st, &a.StateAlias, &a.UpdatedAt); err != nil {
+		var st, area sql.NullInt64
+		if err = rows.Scan(&a.ID, &a.Name, &a.Description, &st, &a.StateAlias, &a.UpdatedAt,
+			&area, &a.Line, &a.EquipmentType); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
 		if st.Valid {
 			v := int(st.Int64)
 			a.StateTagID = &v
+		}
+		if area.Valid {
+			v := int(area.Int64)
+			a.AreaID = &v
 		}
 		a.Members = []AssetMember{}
 		index[a.ID] = len(out)
@@ -190,6 +206,25 @@ func (h *ForecastHandler) checkAssetInput(ctx context.Context, org int, in *Asse
 	if in.Name == "" || len(in.Name) > 120 {
 		return errBadAsset
 	}
+	for _, f := range []*string{in.Line, in.EquipmentType} {
+		if f != nil {
+			*f = strings.TrimSpace(*f)
+			if len(*f) > 120 {
+				return errBadAsset
+			}
+		}
+	}
+	if in.AreaID != nil {
+		// The machine's area must be the organization's.
+		var n int
+		if err := h.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM areas a JOIN sites s ON s.id = a.site_id
+			WHERE a.id = $1 AND s.org_id = $2`, *in.AreaID, org).Scan(&n); err != nil {
+			return err
+		}
+		if n != 1 {
+			return errBadAsset
+		}
+	}
 	ids := append([]int(nil), in.TagIDs...)
 	if in.StateTagID != nil {
 		ids = append(ids, *in.StateTagID)
@@ -228,7 +263,7 @@ func (h *ForecastHandler) saveAsset(c *gin.Context, id int) {
 	ctx := c.Request.Context()
 	if err := h.checkAssetInput(ctx, org, &in); err != nil {
 		if errors.Is(err, errBadAsset) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "a machine needs a name (up to 120 characters) and tags of this organization"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "a machine needs a name (up to 120 characters), and tags and an area of this organization"})
 			return
 		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to check the tags"})
@@ -241,12 +276,16 @@ func (h *ForecastHandler) saveAsset(c *gin.Context, id int) {
 	}
 	defer func() { _ = tx.Rollback() }()
 	if id == 0 {
-		err = tx.QueryRowContext(ctx, `INSERT INTO assets (org_id, name, description, state_tag_id)
-			VALUES ($1, $2, $3, $4) RETURNING id`, org, in.Name, in.Description, in.StateTagID).Scan(&id)
+		err = tx.QueryRowContext(ctx, `INSERT INTO assets (org_id, name, description, state_tag_id, area_id, line, equipment_type)
+			VALUES ($1, $2, $3, $4, $5, COALESCE($6, ''), COALESCE($7, '')) RETURNING id`,
+			org, in.Name, in.Description, in.StateTagID, in.AreaID, in.Line, in.EquipmentType).Scan(&id)
 	} else {
 		var res sql.Result
-		res, err = tx.ExecContext(ctx, `UPDATE assets SET name = $1, description = $2, state_tag_id = $3, updated_at = NOW()
-			WHERE id = $4 AND org_id = $5`, in.Name, in.Description, in.StateTagID, id, org)
+		res, err = tx.ExecContext(ctx, `UPDATE assets SET name = $1, description = $2, state_tag_id = $3,
+				area_id = COALESCE($6, area_id), line = COALESCE($7, line),
+				equipment_type = COALESCE($8, equipment_type), updated_at = NOW()
+			WHERE id = $4 AND org_id = $5`, in.Name, in.Description, in.StateTagID, id, org,
+			in.AreaID, in.Line, in.EquipmentType)
 		if err == nil {
 			if n, _ := res.RowsAffected(); n == 0 {
 				c.JSON(http.StatusNotFound, gin.H{"error": "machine not found"})

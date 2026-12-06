@@ -22,7 +22,7 @@ import (
 //   - a name must be usable as one topic level: no "+" or "#" (a wildcard
 //     would cover every tenant), no NUL, not starting with "$";
 //   - two organizations must not reduce to the same topic form: "Acme Corp"
-//     and "acme-corp" both publish under data/acme-corp/, and the Sparkplug
+//     and "acme-corp" would share the cmd/acme-corp/ topics, and the Sparkplug
 //     group of org "a-b" site "c" is the group of org "a" site "b-c". Whoever
 //     came second would read the first one's data with its own credentials.
 var errTopicName = errors.New("topic name")

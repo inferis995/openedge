@@ -111,12 +111,23 @@ stack *and* the load generator:
 
 | Tags | Values/s | Stored | Backlog peak | Caught up after | Latency p50 / p95 |
 |---:|---:|---:|---:|---:|---:|
-| 50,000 | 1,000 | 60,000 / 60,000 | 292 | 0.3 s | 127 / 258 ms |
-| 100,000 | 2,000 | 120,000 / 120,000 | 844 | 0.3 s | 215 / 381 ms |
-| 100,000 | 3,000 | 179,992 / 179,992 | 4,723 | 1.2 s | 354 / 1,307 ms |
-| 100,000 | 5,000 | 299,998 / 299,998 | 102,163 | 15.5 s | (behind while publishing) |
+| 50,000 | 1,000 | 60,000 / 60,000 | 284 | 0.2 s | 146 / 258 ms |
+| 100,000 | 2,000 | 120,000 / 120,000 | 868 | 0.3 s | 202 / 347 ms |
+| 100,000 | 3,000 | 179,998 / 179,998 | 1,676 | 0.3 s | 221 / 410 ms |
+| 100,000 | 4,000 | 239,984 / 239,984 | 5,569 | 0.9 s | 524 / 1,271 ms |
+| 100,000 | 5,000 | 300,000 / 300,000 | 64,914 | 6.7 s | (behind while publishing) |
 
-Nothing lost at any rate; the sustained capacity of that machine is about
-4,000 values a second. A building of 100,000 points changing once a minute
+Nothing lost at any rate; the sustained capacity of that machine is a little
+over 4,000 values a second. A building of 100,000 points changing once a minute
 each is about 1,700. Before the changes that came with this document, the
 same machine stored about 11 values a second with 50,000 tags.
+
+The values are published as the drivers publish them: on the Unified
+Namespace (`uns/{org}/…`, docs/adr/0001-unified-namespace.md), **retained**.
+The 5,000/s run also carried core-api's namespace sync publishing the
+metadata of the 100,000 tags. On the same machine, before the namespace
+(`data/…`, not retained, the historian resolving each value by its path in
+Postgres), the same runs gave: 3,000/s backlog 9,784 and p50 1,395 ms;
+4,000/s backlog 56,827, caught up after 7.8 s, p50 3,412 ms; 5,000/s backlog
+111,302, caught up after 19.5 s — with Postgres at 70–90 % of a core against
+5–9 % now, the values being resolved by tag id in memory.
