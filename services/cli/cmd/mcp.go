@@ -478,9 +478,10 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 		},
 		{
 			Name:        "acknowledge_alarm",
-			Description: "Acknowledge an alarm by ID",
+			Description: "Acknowledge an alarm by ID (a comment is required where the organization or the alarm asks for one)",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{
 				"alarm_id": propInt("The alarm ID to acknowledge"),
+				"comment":  propStr("Why / what was done (optional unless required)"),
 			}, []string{"alarm_id"}),
 		},
 		{
@@ -887,6 +888,7 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 	tools = append(tools, moduleTools()...)
 	tools = append(tools, calcTools()...)
 	tools = append(tools, reportTools()...)
+	tools = append(tools, alarmWorkflowTools()...)
 	for i := range tools {
 		tools[i].Annotations = annotateTool(tools[i].Name)
 		addOrgArg(&tools[i])
@@ -1116,6 +1118,9 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 	if out, ok, err := s.reportTool(name, args); ok {
 		return out, err
 	}
+	if out, ok, err := s.alarmWorkflowTool(name, args); ok {
+		return out, err
+	}
 	switch name {
 	case "list_organizations":
 		return s.toolGet("/api/organizations")
@@ -1190,7 +1195,11 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		if alarmID == 0 {
 			return "", fmt.Errorf("alarm_id is required")
 		}
-		return s.toolPost(fmt.Sprintf("/api/alarms/%d/ack", alarmID), nil)
+		var body interface{}
+		if c := strArg(args, "comment"); c != "" {
+			body = map[string]interface{}{"comment": c}
+		}
+		return s.toolPost(fmt.Sprintf("/api/alarms/%d/ack", alarmID), body)
 
 	case "get_fleet_status":
 		return s.toolGet("/api/fleet/status")

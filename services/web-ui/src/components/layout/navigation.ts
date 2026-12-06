@@ -6,10 +6,10 @@
 // spelled a page by capitalising its URL ("Oee-profiles").
 import type { LucideIcon } from 'lucide-react';
 import {
-    Activity, Bell, Building2, Calculator, ChefHat, ClipboardList, Clock, Cpu, Factory,
+    Activity, BarChart3, Bell, Building2, Calculator, ChefHat, ClipboardList, Clock, Cpu, Factory,
     FileText, FolderTree, Gauge, History, LayoutDashboard, LayoutTemplate, Lock, Map, MapPin,
     Network, PackageOpen, Plug, Radio, Rocket, Server, Settings, Shield, Tags, Target,
-    TrendingUp, Users, Wrench, Workflow, Sparkles,
+    TrendingUp, Users, Wrench, Workflow, Sparkles, Siren,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -91,6 +91,7 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
             items: [
                 { key: 'nav.synoptics', path: '/synoptics', icon: LayoutTemplate, hint: 'nav.hint.synoptics' },
                 { key: 'nav.alarms', path: '/alarms', icon: Bell, hint: 'nav.hint.alarms' },
+                { key: 'nav.alarm_escalation', path: '/alarm-escalation', icon: Siren, hint: 'nav.hint.alarm_escalation' },
                 { key: 'nav.rules', path: '/rules', icon: Workflow, hint: 'nav.hint.rules' },
                 { key: 'nav.recipes', path: '/recipes', icon: ChefHat, hint: 'nav.hint.recipes' },
                 { key: 'nav.shifts', path: '/shifts', icon: Clock, hint: 'nav.hint.shifts' },
@@ -105,6 +106,7 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
                 { key: 'nav.historian', path: '/history', icon: History, hint: 'nav.hint.historian' },
                 { key: 'nav.reports', path: '/reports', icon: FileText, hint: 'nav.hint.reports' },
                 { key: 'nav.kpis', path: '/kpis', icon: Target, hint: 'nav.hint.kpis' },
+                { key: 'nav.alarm_kpis', path: '/alarm-kpis', icon: BarChart3, hint: 'nav.hint.alarm_kpis' },
                 { key: 'nav.oee_profiles', path: '/oee-profiles', icon: Gauge, hint: 'nav.hint.oee_profiles' },
             ],
         },

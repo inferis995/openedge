@@ -22,6 +22,8 @@ import TrendPage from '@/pages/TrendPage';
 import HistoryPage from '@/pages/HistoryPage';
 import MqttMonitorPage from '@/pages/MqttMonitorPage';
 import AlarmsPage from '@/pages/AlarmsPage';
+import AlarmKpiPage from '@/pages/AlarmKpiPage';
+import AlarmEscalationPage from '@/pages/AlarmEscalationPage';
 import UsersPage from '@/pages/UsersPage';
 import RecipesPage from '@/pages/RecipesPage';
 import DiagnosticsPage from '@/pages/DiagnosticsPage';
@@ -175,6 +177,8 @@ function App() {
                     <Route path="/forecasts" element={<ForecastsPage />} />
                     <Route path="/history" element={<HistoryPage />} />
                     <Route path="/alarms" element={<AlarmsPage />} />
+                    <Route path="/alarm-kpis" element={<AlarmKpiPage />} />
+                    <Route path="/alarm-escalation" element={<AlarmEscalationPage />} />
                     <Route path="/recipes" element={<RecipesPage />} />
                     <Route path="/reports" element={<ReportsPage />} />
                     <Route path="/shifts" element={<ShiftsPage />} />
