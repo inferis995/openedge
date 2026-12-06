@@ -37,6 +37,7 @@ import { startLoad } from '@/lib/startLoad';
 import { useQuery } from '@tanstack/react-query';
 import { organizationsApi } from '@/api/organizations';
 import { Checkbox } from '@/components/ui/checkbox';
+import { UI_VERSION, UI_COMMIT, formatVersion } from '@/lib/version';
 
 const PUBLISH_MODES = [
     {
@@ -132,6 +133,9 @@ const SystemPage = () => {
     const [cloudWriteOrgIds, setCloudWriteOrgIds] = useState<number[]>([]);
     const [mqttWriteOrgIds, setMqttWriteOrgIds] = useState<number[]>([]);
     const { data: allOrgs = [] } = useQuery({ queryKey: ['organizations'], queryFn: organizationsApi.getAll });
+    // The release the server runs, beside the UI's own (docs/RELEASES.md): a
+    // browser holding an old bundle after an update shows the two differ.
+    const { data: serverVersion } = useQuery({ queryKey: ['system-version'], queryFn: healthApi.version, staleTime: 5 * 60_000 });
 
     // Backup file list (la config automatic backup vive in BackupConfig
     // component che persiste via flat-passthrough nei backup_* settings).
@@ -501,6 +505,11 @@ const SystemPage = () => {
                 <div>
                     <h1 className="text-2xl font-semibold tracking-tight">{t('system.title')}</h1>
                     <p className="text-sm text-muted-foreground">{t('system.subtitle')}</p>
+                    <p className="text-xs text-muted-foreground" data-testid="system-version">
+                        {t('system.version_ui')} {formatVersion(UI_VERSION, UI_COMMIT)}
+                        {' · '}
+                        {t('system.version_server')} {serverVersion ? formatVersion(serverVersion.version, serverVersion.commit) : '…'}
+                    </p>
                 </div>
                 <div className="flex h-8 w-fit items-center gap-2 rounded-full border bg-card px-3 text-xs text-muted-foreground">
                     <span className="size-2 rounded-full bg-emerald-500" />

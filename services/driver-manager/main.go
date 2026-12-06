@@ -235,7 +235,7 @@ func main() {
 	go runUpdatePoller(
 		ctx,
 		getEnv("ORG_ID", "0"),
-		getEnv("AGENT_VERSION", "unknown"),
+		agentVersion(),
 		getEnv("CORE_API_URL", ""),
 		getEnv("CORE_API_TOKEN", ""),
 	)
@@ -254,14 +254,14 @@ func main() {
 	// Heartbeat to core API (sends org status every 30s)
 	apiURL := getEnv("CORE_API_URL", "")
 	apiToken := getEnv("CORE_API_TOKEN", "")
-	agentVersion := getEnv("AGENT_VERSION", "unknown")
+	agentVer := agentVersion()
 	orgIDStr := getEnv("ORG_ID", "0")
 	orgIDInt := 0
 	if v, err := strconv.Atoi(orgIDStr); err == nil {
 		orgIDInt = v
 	}
 	if apiURL != "" && apiToken != "" && orgIDInt > 0 {
-		go runHeartbeat(orgIDInt, apiURL, apiToken, agentVersion)
+		go runHeartbeat(orgIDInt, apiURL, apiToken, agentVer)
 	}
 
 	// MQTT watchdog — reconnects if broker drops
@@ -423,7 +423,7 @@ func (m *Manager) pullImageWithRetry(imageName string) error {
 	_, _, err := m.dockerClient.ImageInspectWithRaw(m.ctx, imageName)
 	if err == nil {
 		log.Printf("[DRIVER-MANAGER] Image %s exists locally", imageName)
-		return nil
+		return m.verifyLocalImage(m.ctx, imageName)
 	}
 
 	log.Printf("[DRIVER-MANAGER] Image %s not found locally, starting pull...", imageName)
@@ -496,7 +496,9 @@ func (m *Manager) pullImageWithRetry(imageName string) error {
 		}
 
 		log.Printf("[DRIVER-MANAGER] Successfully pulled image %s", imageName)
-		return nil
+		// OPENEDGE_VERIFY_SIGNATURES=true: nothing runs that the release
+		// workflow did not sign (signature.go).
+		return m.verifyLocalImage(m.ctx, imageName)
 	}
 
 	return fmt.Errorf("%s: failed to pull image after %d attempts", ErrCodeImagePull, maxPullRetries)
@@ -1254,6 +1256,14 @@ func (m *Manager) handleOTAUpdate(_ mqtt.Client, msg mqtt.Message) {
 	io.Copy(io.Discard, reader)
 	reader.Close()
 	log.Printf("[OTA] Pulled image %s", payload.Image)
+
+	// With OPENEDGE_VERIFY_SIGNATURES=true an OTA image must carry the
+	// release workflow's signature: the prefix check above only says where
+	// an image comes from, not who built it (signature.go).
+	if err := m.verifyLocalImage(pullCtx, payload.Image); err != nil {
+		log.Printf("[OTA] REJECTED update: %v", err)
+		return
+	}
 
 	// Restart only gateways that are actually running and still enabled —
 	// stale/disabled entries must not be resurrected by an OTA command.

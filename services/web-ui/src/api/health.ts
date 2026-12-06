@@ -1,4 +1,5 @@
 import api from './client';
+import type { ServerVersion } from '@/lib/version';
 
 export interface SystemHealth {
   db: { ok: boolean; latency_ms: number; open_connections: number; in_use: number };
@@ -22,4 +23,7 @@ export const healthApi = {
     api.get('/health/detailed').then(r => r.data),
   dbStats: (): Promise<DBStatsResponse> =>
     api.get('/db/stats').then(r => r.data),
+  /** The release the server runs (docs/RELEASES.md). */
+  version: (): Promise<ServerVersion> =>
+    api.get('/system/version').then(r => r.data),
 };

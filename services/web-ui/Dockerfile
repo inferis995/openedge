@@ -7,6 +7,11 @@ COPY services/web-ui/package*.json ./
 RUN npm ci --prefer-offline
 
 COPY services/web-ui/. .
+# The release the UI is (docs/RELEASES.md): set by build.yml, "dev" for a
+# local build. vite.config.ts bakes it into the bundle.
+ARG VERSION=dev
+ARG COMMIT=
+ENV OPENEDGE_UI_VERSION=${VERSION} OPENEDGE_UI_COMMIT=${COMMIT}
 RUN npm run build
 
 # Production stage — rootless nginx

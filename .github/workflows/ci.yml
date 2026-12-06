@@ -174,14 +174,162 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           cache: true
 
+      # Pinned: a security gate that installs whatever "latest" is today runs
+      # code nobody reviewed, with this job's token.
       - name: Install govulncheck
-        run: go install golang.org/x/vuln/cmd/govulncheck@latest
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
 
       - name: Run govulncheck
         # Gated by a script with an explicit, documented allowlist: a handful of
         # Moby DAEMON advisories have no fixed version in any release, and this
         # project only uses the client half. Every other finding still fails.
         run: ./scripts/govulncheck-gate.sh
+
+  # ── Known vulnerabilities: lockfiles and the images we ship ─────────────────
+  # govulncheck and the npm audit gate (frontend-lint) judge Go and npm by
+  # their own rules. This covers what they do not: the Python requirements
+  # (forecaster), and the userland of the two images every installation runs.
+  # The policy SECURITY.md states: a CRITICAL with a fix available fails the
+  # pull request; everything else is reported, here, for the reviewer. The
+  # nightly Security workflow holds the runtime images to HIGH.
+  vuln-scan:
+    name: Vulnerability Scan (filesystem + images)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Pinned to a commit like in security.yml: the action had a
+      # supply-chain incident, and a tag can be moved.
+      - name: Report (filesystem, MEDIUM and above)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: MEDIUM,HIGH,CRITICAL
+          exit-code: "0"
+          format: table
+
+      - name: Fail on CRITICAL (filesystem)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          exit-code: "1"
+          format: table
+
+      - name: Build core-api and web-ui
+        run: |
+          docker build -f services/core-api/Dockerfile -t openedge-scan/core-api:pr .
+          docker build -f services/web-ui/Dockerfile -t openedge-scan/web-ui:pr .
+
+      - name: Report (core-api image)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: openedge-scan/core-api:pr
+          scanners: vuln
+          severity: MEDIUM,HIGH,CRITICAL
+          exit-code: "0"
+          format: table
+
+      - name: Fail on CRITICAL (core-api image)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: openedge-scan/core-api:pr
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          exit-code: "1"
+          format: table
+
+      - name: Report (web-ui image)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: openedge-scan/web-ui:pr
+          scanners: vuln
+          severity: MEDIUM,HIGH,CRITICAL
+          exit-code: "0"
+          format: table
+
+      - name: Fail on CRITICAL (web-ui image)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: openedge-scan/web-ui:pr
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          exit-code: "1"
+          format: table
+
+  # ── Upgrade from the previous release ───────────────────────────────────────
+  # A customer's database was written by the release before this one. Every
+  # other job starts from an empty one, so a migration that loses rows, drops
+  # a column, or exists only in migrations/*.sql (which never reaches an
+  # existing database) passes all of them. test/upgrade/run.sh installs the
+  # previous release, fills it through its API, then starts this checkout on
+  # the same database and checks that everything is still there.
+  upgrade:
+    name: Upgrade N-1 → N
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The previous release is a tag; tags come with the full history.
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Install Redis
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q redis-server
+          sudo systemctl stop redis-server || true
+
+      # As the runner user, so the Go caches stay the runner's.
+      - name: Build the previous release and this checkout
+        env:
+          WORK: ${{ runner.temp }}/upgrade
+          UPGRADE_BUILD_ONLY: "1"
+        run: test/upgrade/run.sh
+
+      # As root: the Postgres cluster runs as the postgres user.
+      - name: Upgrade and verify
+        run: sudo env "PATH=$PATH" WORK="$RUNNER_TEMP/upgrade" test/upgrade/run.sh
+
+      - name: Logs on failure
+        if: failure()
+        run: |
+          sudo tail -n 60 "${{ runner.temp }}"/upgrade/*.log || true
+          sudo tail -n 40 /var/lib/postgresql/openedge-upgrade-test/postgres.log || true
+
+  # ── Workflows ───────────────────────────────────────────────────────────────
+  # The release workflow runs only on a tag, so a mistake in it would surface
+  # on release day. actionlint checks every workflow (and the shell inside)
+  # on every push instead.
+  actionlint:
+    name: Workflow Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+
+      - name: actionlint
+        run: |
+          sudo apt-get install -y -q shellcheck
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -color
 
   # ── Frontend: lint + type-check ──────────────────────────────────────────────
   frontend-lint:

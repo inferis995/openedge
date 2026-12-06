@@ -11,7 +11,12 @@ RUN go mod download
 COPY . .
 
 # Build the driver-manager
-RUN CGO_ENABLED=0 GOOS=linux go build -o driver-manager ./services/driver-manager/
+# The release this binary is (docs/RELEASES.md): set by build.yml,
+# "dev" for a local build.
+ARG VERSION=dev
+ARG COMMIT=
+ARG BUILD_DATE=
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-X github.com/ralph/industrial-edge-middleware/internal/version.Version=${VERSION} -X github.com/ralph/industrial-edge-middleware/internal/version.Commit=${COMMIT} -X github.com/ralph/industrial-edge-middleware/internal/version.Date=${BUILD_DATE}" -o driver-manager ./services/driver-manager/
 
 # Runtime stage
 FROM alpine:3.24
@@ -31,7 +36,10 @@ RUN apk upgrade --no-cache
 # su-exec drops privileges without a setuid binary, so it still works under
 # `security_opt: [no-new-privileges:true]` (that flag blocks *gaining* privileges
 # via execve; a root process dropping to another uid is unaffected).
-RUN apk --no-cache add ca-certificates docker wget su-exec && \
+#
+# cosign verifies the release signature of every image driver-manager runs
+# when OPENEDGE_VERIFY_SIGNATURES=true (signature.go, docs/RELEASES.md).
+RUN apk --no-cache add ca-certificates docker wget su-exec cosign && \
     addgroup -S openedge && adduser -S -G openedge openedge
 
 WORKDIR /app

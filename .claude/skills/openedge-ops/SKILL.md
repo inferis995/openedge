@@ -1,8 +1,8 @@
 ---
 name: openedge-ops
 description: OpenEdge Operations — installa, configura e gestisce OpenEdge in produzione. Chiede sempre all'utente cosa vuole fare prima di agire. Supporta self-hosted/on-prem (Linux+Windows), on-prem multi-tenant dietro VPN Tailscale, VPS con Traefik, Coolify, edge profile. Commissioning da CLI (org, siti, aree, gateway, import tag da foglio, decoder MQTT, utenti). Data logger MQTT con payload binari (preset MiDo, storico nel pacchetto). Include driver industriali (Modbus/S7/OPC-UA/MQTT/LoRaWAN/BACnet-IP), multi-tenant, backup, monitoring professionale (Prometheus+Grafana+AlertManager+Loki+4 exporter), OTA updates, security, MFA TOTP con recovery codes e mfa_required per org. Previsioni dei tag e salute delle macchine (motore statistico sempre attivo, Timestral su CPU opzionale con profilo compose forecast). ACL MQTT isolate per tenant.
-version: 9.0.0
-tags: [industrial, iot, commissioning, tailscale, vpn, mqtt-decoder, mido, data-logger, tag-import, devops, docker, deploy, coolify, traefik, vps, on-prem, self-hosted, multi-tenant, install, troubleshoot, mqtt, webhooks, backup, monitoring, health-checks, ota-updates, security, lorawan, mfa, totp, 2fa, recovery-codes]
+version: 9.1.0
+tags: [industrial, iot, commissioning, tailscale, vpn, mqtt-decoder, mido, data-logger, tag-import, devops, docker, deploy, coolify, traefik, vps, on-prem, self-hosted, multi-tenant, install, troubleshoot, mqtt, webhooks, backup, monitoring, health-checks, ota-updates, security, lorawan, mfa, totp, 2fa, recovery-codes, releases, sbom, cosign, cra, upgrade]
 requires: [docker, curl, git]
 ---
 
@@ -733,6 +733,81 @@ ZIP contiene: `docker-compose.yml`, `.env` pre-compilato con credenziali MQTT or
 
 ---
 
+## Release, aggiornamenti e verifica
+
+Riferimenti: `docs/RELEASES.md` (versioni, canali, come si fa una release,
+verifica) e `SECURITY.md` (versioni supportate, segnalazioni, CRA).
+
+### Che versione gira?
+
+```bash
+openedge version                       # CLI + server a cui sei loggato
+curl -s -H "Authorization: Bearer $TOKEN" https://app.tuazienda.com/api/system/version
+docker compose exec core-api ./core-api --version
+docker compose logs core-api | grep '\[openedge\]'   # prima riga di ogni servizio
+```
+
+UI: Impostazioni → sotto il titolo, "Interfaccia x · Server y" (se differiscono,
+il browser ha un bundle vecchio: ricarica).
+
+### Quale tag di immagine usare (chiedi all'utente)
+
+| Tag | Per chi |
+|---|---|
+| `:X.Y.Z` | produzione con versione bloccata (consigliato) |
+| `:stable` / `:latest` | cloud, chi aggiorna ogni mese |
+| `:lts` / `:X.Y-lts` | on-prem che aggiorna di rado: solo fix di sicurezza per 12 mesi |
+
+Mai `:sha-…` o immagini del master in produzione: non sono firmate né su un canale.
+
+### Aggiornare
+
+- **On-prem**: `make update-check` (cosa cambierebbe) → `make update`
+  (snapshot pg_dump, pull, riavvio, health check). Ripristino:
+  `make restore BACKUP=./backups/openedge-pre-update-<ts>.dump`.
+- **Box edge**: OTA (sezione sotto). Un box è legato alla versione del server
+  che ha generato il suo installer (`DRIVER_IMAGE_TAG`).
+- Prima di un salto di più versioni: leggere in CHANGELOG le sezioni
+  `Changed (action may be needed)` di ogni versione intermedia.
+
+### Verificare firma e SBOM prima di installare
+
+```bash
+IDENTITY='^https://github\.com/inferis995/openedge/\.github/workflows/build\.yml@refs/tags/v'
+ISSUER=https://token.actions.githubusercontent.com
+cosign verify ghcr.io/inferis995/openedge-core-api:3.21.0 \
+  --certificate-identity-regexp "$IDENTITY" --certificate-oidc-issuer "$ISSUER"
+gh attestation verify oci://ghcr.io/inferis995/openedge-core-api:3.21.0 --repo inferis995/openedge
+```
+
+Gli SBOM CycloneDX (Go, npm, una per immagine) sono allegati alla release
+GitHub con `SHA256SUMS` firmato; per un cliente che deve tracciare i componenti
+(CRA, NIS2) sono quelli da consegnare.
+
+Box edge con internet: `OPENEDGE_VERIFY_SIGNATURES=true` nel `.env` → driver e
+OTA non firmati vengono rifiutati. NON attivarlo su un server con immagini
+costruite in locale (`make start`): non sono firmate e verrebbero tutte
+rifiutate; né su un box senza accesso a internet (cosign deve raggiungere
+Sigstore).
+
+### Vulnerabilità
+
+Mai in una issue pubblica: GitHub → Security → Report a vulnerability
+(`SECURITY.md`). Se una vulnerabilità è **sfruttata attivamente**, il CRA
+impone early warning entro 24 h e notifica entro 72 h a CSIRT/ENISA: avvisa
+subito il maintainer, la procedura è in `SECURITY.md`.
+
+### Fare una release (maintainer)
+
+1. CHANGELOG: `## [Unreleased]` → `## [X.Y.Z] - AAAA-MM-GG`, nuovo
+   `## [Unreleased]` vuoto sopra (PR).
+2. CI verde sul commit, incluso "Upgrade N-1 → N".
+3. `git tag -a vX.Y.Z -m "OpenEdge X.Y.Z"` (LTS: aggiungere `-m "Channel: lts"`)
+   e `git push origin vX.Y.Z`. Il workflow Release fa immagini, firme, SBOM e
+   release GitHub. Non spostare né cancellare tag pubblicati.
+
+---
+
 ## OTA Edge Updates
 
 ```
@@ -744,7 +819,13 @@ Org admin → banner dashboard "Aggiornamento disponibile" → "Rivedi & Approva
 
 Edge agent (driver-manager) → ogni 5 min controlla /api/edge/update-check
   Se approved=true: scarica → verifica SHA256 → applica → health check
-  Se health check fallisce: rollback automatico → riporta rolled_back
+  Se applicazione o health check falliscono: riporta apply_failed (NESSUN
+  rollback automatico: il box resta sulla versione precedente o va ripristinato
+  a mano dal backup)
+
+Con OPENEDGE_VERIFY_SIGNATURES=true nel .env del box, un'immagine OTA (o di un
+driver) senza la firma cosign del workflow di release viene rifiutata
+(ERR_DRIVER_IMAGE_SIGNATURE). Vedi "Release, aggiornamenti e verifica".
 
 Stato flotta: UI → Releases → Fleet Status
 ```
