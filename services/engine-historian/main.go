@@ -21,6 +21,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/forward"
 	"github.com/ralph/industrial-edge-middleware/internal/gatewayhealth"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/naming"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
@@ -85,6 +86,35 @@ type HistorianService struct {
 	// dispatch goroutine (see handleSystemSettingsReload), so the pointer is
 	// written concurrently with the forwarding path reading it.
 	cloudMu sync.RWMutex
+
+	// The platform's publish mode, read at most every publishModeTTL: it
+	// says whether the drivers' Sparkplug metrics are the values to store.
+	modeMu sync.Mutex
+	mode   models.PublishMode
+	modeAt time.Time
+}
+
+// publishModeTTL is how long the publish mode read from the settings holds.
+const publishModeTTL = 30 * time.Second
+
+// publishMode is the platform's publish mode (dual when it cannot be read).
+func (s *HistorianService) publishMode() models.PublishMode {
+	s.modeMu.Lock()
+	defer s.modeMu.Unlock()
+	if !s.modeAt.IsZero() && time.Since(s.modeAt) < publishModeTTL {
+		return s.mode
+	}
+	s.mode, s.modeAt = models.PublishModeDual, time.Now()
+	if s.db == nil {
+		return s.mode
+	}
+	var v string
+	if err := s.db.QueryRow(`SELECT value FROM global_settings WHERE key = 'publish_mode'`).Scan(&v); err == nil {
+		if m := models.PublishMode(v); m.IsValid() {
+			s.mode = m
+		}
+	}
+	return s.mode
 }
 
 // getCloudClient returns the current cloud forwarder, or nil when disabled.
@@ -663,6 +693,9 @@ func (s *HistorianService) handleSystemSettingsReload(topic string, payload []by
 	// the broker to drop the client on a missed keepalive and lose every value
 	// published meanwhile.
 	go s.setupCloudClient()
+	s.modeMu.Lock()
+	s.modeAt = time.Time{}
+	s.modeMu.Unlock()
 }
 
 // setupCloudClient reads global settings and configures the external MQTT forwarder
@@ -865,6 +898,15 @@ func (s *HistorianService) handleSparkplugMessage(topic string, payload []byte) 
 		return
 	}
 
+	// An OpenEdge driver's edge node (group org-{id}, node {gateway}_{id}):
+	// its metrics are aliased by tag id, and the same values come on the
+	// namespace unless the platform publishes Sparkplug only — then these
+	// are the ones to store, otherwise they would be stored twice.
+	orgID, isOrg := sparkplug.ParseGroupID(topicInfo.GroupID)
+	gatewayID, isGateway := sparkplug.ParseEdgeNodeID(topicInfo.EdgeNodeID)
+	openedge := isOrg && isGateway
+	ingest := !openedge || s.publishMode() == models.PublishModeSparkplugOnly
+
 	// Decode Protobuf payload (Sparkplug B official format)
 	sparkplugPayload, err := sparkplug.DecodePayloadProtobuf(payload)
 	if err != nil {
@@ -877,13 +919,30 @@ func (s *HistorianService) handleSparkplugMessage(topic string, payload []byte) 
 
 	// Process each metric - look up tags by alias directly
 	for i := range sparkplugPayload.Metrics {
+		if !ingest {
+			break
+		}
 		metric := sparkplugPayload.Metrics[i]
+		group, node, payloadTs := topicInfo.GroupID, topicInfo.EdgeNodeID, sparkplugPayload.Timestamp
+		if openedge {
+			if metric.Alias == 0 || metric.Alias > uint64(math.MaxInt32) {
+				continue
+			}
+			tagID := int(metric.Alias)
+			s.shards.run(fmt.Sprintf("tag/%d", tagID), func() {
+				s.handleMetric(func() (*TagInfo, error) { return s.tags.byGateway(orgID, gatewayID, tagID) },
+					deviceKey, &metric, payloadTs)
+			})
+			continue
+		}
 		if metric.Name == "" {
 			continue
 		}
 		key := topicInfo.GroupID + "/" + topicInfo.EdgeNodeID + "/" + naming.Slug(metric.Name)
-		group, node, payloadTs := topicInfo.GroupID, topicInfo.EdgeNodeID, sparkplugPayload.Timestamp
-		s.shards.run(key, func() { s.handleMetric(group, node, deviceKey, &metric, payloadTs) })
+		s.shards.run(key, func() {
+			s.handleMetric(func() (*TagInfo, error) { return s.getTagInfoByAlias(metric.Name, group, node) },
+				deviceKey, &metric, payloadTs)
+		})
 	}
 
 	// Cloud Sync: Forward the entire RAW Sparkplug B payload ONCE per message (not per metric)
@@ -905,13 +964,13 @@ func (s *HistorianService) handleSparkplugMessage(topic string, payload []byte) 
 }
 
 // handleMetric stores one Sparkplug metric (on its tag's worker).
-func (s *HistorianService) handleMetric(group, node, deviceKey string, metric *sparkplug.Metric, payloadTs int64) {
+func (s *HistorianService) handleMetric(resolve func() (*TagInfo, error), deviceKey string, metric *sparkplug.Metric, payloadTs int64) {
 
 	// Convert quality from Sparkplug to legacy format
 	legacyQuality := sparkplug.ConvertSparkplugToLegacyQuality(metric.Quality)
 
-	// Look up tag by alias directly (same approach as core-api)
-	tagInfo, err := s.getTagInfoByAlias(metric.Name, group, node)
+	// The metric's tag, in the publishing edge node's scope.
+	tagInfo, err := resolve()
 	if err != nil {
 		// Tag not found - skip silently (reduces log noise)
 		return

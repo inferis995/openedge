@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/naming"
@@ -22,9 +21,11 @@ import (
 //   - a name must be usable as one topic level: no "+" or "#" (a wildcard
 //     would cover every tenant), no NUL, not starting with "$";
 //   - two organizations must not reduce to the same topic form: "Acme Corp"
-//     and "acme-corp" would share the cmd/acme-corp/ topics, and the Sparkplug
-//     group of org "a-b" site "c" is the group of org "a" site "b-c". Whoever
-//     came second would read the first one's data with its own credentials.
+//     and "acme-corp" would share the cmd/acme-corp/ topics. Whoever came
+//     second would read the first one's commands with its own credentials.
+//
+// The Unified Namespace (uns/{org id}) and Sparkplug (group org-{org id}) are
+// keyed by the organization's id and need neither rule.
 var errTopicName = errors.New("topic name")
 
 func topicNameError(format string, args ...any) error {
@@ -62,22 +63,7 @@ func checkTopicNames(ctx context.Context, db *sql.DB, orgID int, orgName string,
 	if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	scope := mqtt.TenantScope{OrgName: orgName, SiteNames: siteNames}
-	groups := scope.SparkplugGroups()
-	if len(groups) == 0 {
-		return nil
-	}
-	err = db.QueryRowContext(ctx, `
-		SELECT o.name FROM sites s JOIN organizations o ON o.id = s.org_id
-		WHERE o.id <> $1 AND `+naming.SQL("o.name")+` || '-' || `+naming.SQL("s.name")+` = ANY($2)
-		LIMIT 1`, orgID, pq.Array(groups)).Scan(&other)
-	if err == nil {
-		return topicNameError("a site of organization %q already uses the same Sparkplug group; choose a different name", other)
-	}
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
-	return err
+	return nil
 }
 
 // checkSiteTopicName checks the organization's sites as they would be with

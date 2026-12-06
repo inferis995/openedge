@@ -3,6 +3,7 @@ package uns
 import (
 	"context"
 	"database/sql"
+	"sort"
 	"sync"
 	"time"
 
@@ -73,6 +74,22 @@ func (d *Directory) ByTopic(topic string) (*Tag, bool) {
 // Tag returns a tag of an organization by id.
 func (d *Directory) Tag(orgID, tagID int) (*Tag, bool) {
 	return d.lookup(orgID, tagID, func(*Tag) bool { return true })
+}
+
+// Org returns every tag of an organization, placed, by id (a copy): what the
+// namespace explorer browses and a Sparkplug command is resolved against.
+// Loaded the first time, then refreshed in the background like the lookups.
+func (d *Directory) Org(orgID int) []Tag {
+	var out []Tag
+	d.lookupWith(orgID, func(o *orgTags) *Tag {
+		out = make([]Tag, 0, len(o.byID))
+		for _, t := range o.byID {
+			out = append(out, *t)
+		}
+		return &Tag{}
+	}, func(*Tag) bool { return true }, nil)
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
 }
 
 // Invalidate makes the next lookup of the organization (all, for 0) reload.
