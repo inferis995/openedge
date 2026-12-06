@@ -1,6 +1,6 @@
 # ADR 0001 — The Unified Namespace
 
-- Status: accepted (part 1)
+- Status: accepted (part 1; part 2 below and in [0002](0002-sparkplug-on-every-driver.md))
 - Date: 2026-12
 - Replaces: the `data/{org}/{site}/{area}/{gateway}/{alias}` topics
 
@@ -28,9 +28,10 @@ uns/{org}/{site}/{area}/{line}/{machine}/{measure}/_meta      measure metadata (
 uns/{org}/{site}/{area}/{line}/{machine}/{measure}/_set       write request
 uns/{org}/{site}/{area}/{line}/{machine}/_meta                machine metadata (retained)
 uns/{org}/{site}/{area}/{line}/{machine}/_events/{kind}       machine events (alarm, …)
-uns/{org}/{site}/{area}/{line}/{machine}/_state               machine state (reserved)
-uns/{org}/{site}/{area}/{line}/{machine}/_oee                 machine OEE (reserved)
-uns/{org}/{site}/{area}/_events/{kind}                        area events
+uns/{org}/{site}/{area}/{line}/{machine}/_state               machine state (retained)
+uns/{org}/{site}/{area}/{line}/{machine}/_oee                 machine OEE (retained, module oee)
+uns/{org}/{site}/{area}/_events/{kind}                        area events (shift, …)
+uns/{org}/{site}/{area}/_state                                area state: the shift (retained)
 ```
 
 `internal/topics` (`uns.go`) is the only code that builds or parses these
@@ -143,9 +144,8 @@ state is in the values, the history in the platform). Alarm transitions are
 published now under the alarm's machine, `…/{machine}/_events/alarm`:
 `{event_id, tag_id, measure, status, previous, alarm_type, severity, message,
 value, threshold, by, ts}` — `ACTIVE` (from `NORMAL`), `CLEARED`,
-`ACKNOWLEDGED` (by whom). `Node.State()`, `Node.OEE()` and
-`topics.AreaEvent()` are there for the OEE, machine-state and order events of
-part 2.
+`ACKNOWLEDGED` (by whom). Part 2 adds the machine's state, its OEE, the
+shift and the recipes (below).
 
 ### Writes: `…/{measure}/_set`
 
@@ -202,7 +202,8 @@ prefix: `{prefix}{site}/{area}/{line}/{machine}/{measure}`
 
 ### Unchanged
 
-`sys/…` topics, `cmd/…` write commands and Sparkplug B are as they were.
+`sys/…` topics and `cmd/…` write commands are as they were. Sparkplug B
+follows the namespace since part 2: [0002](0002-sparkplug-on-every-driver.md).
 
 ## Consequences
 
@@ -219,8 +220,69 @@ prefix: `{prefix}{site}/{area}/{line}/{machine}/{measure}`
   subscribe by name see the new tree, those that subscribe `uns/{org}/#` see
   everything regardless.
 
-## Part 2 (not in this change)
+## Part 2
 
-- Sparkplug B on every driver by default.
-- A UNS explorer page in the web UI.
-- OEE, machine-state and order events on `_oee`, `_state`, `_events/…`.
+### Sparkplug B on every driver
+
+[ADR 0002](0002-sparkplug-on-every-driver.md): group `org-{org}`, edge node
+`{gateway}_{id}`, device = the machine level, metric = the measure level with
+the tag id as alias.
+
+### Machines and areas
+
+Published by core-api (`services/core-api/uns_events.go`), recorded by the
+sync like the metadata so that a machine or an area renamed or gone has them
+cleared:
+
+- `…/{machine}/_state`, retained: `{asset_id, machine, state, since, source,
+  tag_id, value, reason, by, shift, ts}`. From the machine's **state tag**
+  (`assets.state_tag_id`: `running` when true, `stopped` when false,
+  `unknown` with a bad quality), or, for a machine without one, from the
+  **API**: `PUT /api/uns/machines/{id}/state {"state": "setup", "reason":
+  "…"}` (administrators; a word of 2–32 letters, kept in
+  `uns_machine_states`, audited as `machine.state`). A machine with a state
+  tag answers 409: its tag decides. Each change is also an event,
+  `…/{machine}/_events/state`.
+- `…/{machine}/_oee`, retained, every minute: the OEE of each enabled
+  profile, under the machine of its first tag (produced, run time, good),
+  over the profile's window: `oee`, `availability`, `performance`,
+  `quality`, the planned minutes, the pieces, the target; a machine with
+  several profiles carries the others in `others`. **Only for organizations
+  with the `oee` module on** — it is a vertical module.
+- `…/{site}/{area}/_state`, retained: the shift the area is in (`{shift:
+  {id, name, start, end} | null, ts}`, from the organization's shifts), and
+  `…/{site}/{area}/_events/shift` when it changes. The machines' `_state`
+  carries the shift too.
+- `…/{machine}/_events/recipe`: a recipe loaded on the machine's tags
+  (`recipe_id`, `recipe`, `run_id`, `status`, `by`, `tag_ids`) — the
+  production context the platform has. There is no work-order table to
+  publish from.
+
+### The explorer
+
+`GET /api/uns/tree?path=site/area/line/machine` lists one level of the tree
+(measures with their current value from Redis), `?q=` searches the measures,
+`GET /api/uns/node?path=…` gives a machine's or a measure's details
+(metadata, state, topics, alarms). The web UI's page *Unified Namespace*
+(core, menu Impianto/Plant) browses it lazily with live values from the
+realtime WebSocket; `openedge uns tree|node` and the MCP tool `browse_uns`
+read the same API. The machines' area, line and equipment type are chosen in
+the machine form (Previsioni → Macchine).
+
+### A faster first sync
+
+The first pass publishes every measure's `_meta` and every machine's: 100,000
+documents for 100,000 tags. They went out one at a time, each waiting for its
+PUBACK. They now go out in batches (`mqtt.Client.PublishBatch`, up to 1,000 in
+flight); clears too. Measured with `test/load/loadgen -tags 100000 -sync`
+(local Postgres and Mosquitto, one core-api pass, `uns_retained` empty), two
+runs each:
+
+| | whole pass | publishing | per second |
+|-|-----------:|-----------:|-----------:|
+| one at a time | 18.7 s, 18.8 s | 15.8 s, 10.5 s | 5,300 |
+| batched       |  9.7 s,  9.8 s |  5.9 s,  5.8 s | 10,200 |
+
+The rest of the pass is the database: reading and placing the tags (1.7 s)
+and recording the 200,000 topics it knows of (1.8 s). A second pass with nothing to do
+takes 1.9 s.

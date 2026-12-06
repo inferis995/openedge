@@ -50,7 +50,7 @@ func TestOneTenantsLoginReceivesNothingOfAnothers(t *testing.T) {
 		}
 	}
 
-	bGroup := slug(b.org.Name) + "-" + slug(b.siteName)
+	bGroup := fmt.Sprintf("org-%d", b.org.ID)
 	others := []string{
 		b.dataTopic,
 		fmt.Sprintf("spBv1.0/%s/DDATA/node/dev", bGroup),

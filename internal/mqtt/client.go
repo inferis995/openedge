@@ -50,6 +50,17 @@ type Config struct {
 	LWTTopic      string
 	LWTPayload    string
 	LWTRetained   bool
+	// LWTQoS is the will's QoS (0 unless set). Sparkplug's NDEATH asks for 1.
+	LWTQoS byte
+
+	// Manual turns off the automatic reconnection (and the retries of the
+	// first connection): the owner reconnects with a new client when
+	// OnLost tells it the connection dropped. Sparkplug B needs it: every
+	// connection of an edge node carries a will with a new bdSeq, and paho
+	// reconnects with the will it was built with.
+	Manual bool
+	// OnLost, when set, is called when an established connection drops.
+	OnLost func(error)
 
 	// SpoolPath turns on store-and-forward: when set, messages that fail to
 	// go out are written there and resent on reconnect. Empty keeps the old
@@ -100,12 +111,12 @@ func NewClient(config Config) *Client {
 	if !autoReconnect {
 		autoReconnect = true
 	}
-	opts.SetAutoReconnect(autoReconnect)
+	opts.SetAutoReconnect(autoReconnect && !config.Manual)
 	opts.SetMaxReconnectInterval(10 * time.Second)
 	// AutoReconnect only re-establishes a PREVIOUSLY successful connection.
 	// ConnectRetry covers the cold-boot race (broker not up yet): the client
 	// keeps dialing in the background even when the first Connect() fails.
-	opts.SetConnectRetry(true)
+	opts.SetConnectRetry(!config.Manual)
 	opts.SetConnectRetryInterval(5 * time.Second)
 
 	// Set KeepAlive if specified
@@ -134,7 +145,8 @@ func NewClient(config Config) *Client {
 		if lwtPayload == "" {
 			lwtPayload = "offline"
 		}
-		opts.SetWill(config.LWTTopic, lwtPayload, 0, config.LWTRetained)
+		// Binary: a Sparkplug NDEATH is a protobuf payload.
+		opts.SetBinaryWill(config.LWTTopic, []byte(lwtPayload), config.LWTQoS, config.LWTRetained)
 	}
 
 	c := &Client{
@@ -473,4 +485,67 @@ func (c *Client) onConnect(client mqtt.Client) {
 func (c *Client) onConnectionLost(client mqtt.Client, err error) {
 	log.Printf("[MQTT] Connection lost: %v", err)
 	telemetry.MQTTConnected.Set(0)
+	if c.config.OnLost != nil {
+		c.config.OnLost(err)
+	}
+}
+
+// Message is one message of a PublishBatch.
+type Message struct {
+	Topic    string
+	Payload  []byte
+	QoS      byte
+	Retained bool
+}
+
+// batchWindow is how many publishes of a batch may wait for their
+// acknowledgement at once.
+const batchWindow = 1000
+
+// PublishBatch publishes messages without waiting for each one's
+// acknowledgement before sending the next: up to batchWindow are in flight,
+// the oldest is waited for when the window is full. With QoS 1 a publish
+// that waits for its PUBACK before the next one goes out is bounded by the
+// round trip, not by the broker: 100,000 retained metadata documents took
+// tens of seconds that way.
+//
+// It returns how many were acknowledged, and the first error. No spool and
+// no per-message log line: it is for bulk state (the namespace's metadata),
+// which the next pass publishes again if it did not get through.
+func (c *Client) PublishBatch(msgs []Message) (int, error) {
+	if c.client == nil || !c.client.IsConnected() {
+		return 0, fmt.Errorf("not connected to the broker")
+	}
+	var (
+		ok       int
+		firstErr error
+		window   = make([]mqtt.Token, 0, batchWindow)
+	)
+	wait := func(t mqtt.Token) {
+		if !t.WaitTimeout(opTimeout) {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("publish timeout")
+			}
+			return
+		}
+		if err := t.Error(); err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			return
+		}
+		ok++
+	}
+	for i := range msgs {
+		m := &msgs[i]
+		if len(window) == batchWindow {
+			wait(window[0])
+			window = window[1:]
+		}
+		window = append(window, c.client.Publish(m.Topic, m.QoS, m.Retained, m.Payload))
+	}
+	for _, t := range window {
+		wait(t)
+	}
+	return ok, firstErr
 }

@@ -360,6 +360,18 @@ func (h *RecipesHandler) Delete(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+// RecipeLoaded is one load of a recipe, as OnRecipeRun hears of it.
+type RecipeLoaded struct {
+	OrgID, RecipeID, RunID int
+	By, Status             string
+	// TagIDs are the tags the load wrote.
+	TagIDs []int
+}
+
+// OnRecipeRun is told of every recipe load: core-api publishes it on the
+// Unified Namespace as an event of the machines it wrote to.
+var OnRecipeRun func(*RecipeLoaded)
+
 // Load executes the recipe: re-validates every tag belongs to the
 // caller's org, publishes one MQTT write per (tag, value), then
 // waits for driver ACKs via the permanent subscription on
@@ -548,6 +560,16 @@ done:
 			"failed":    failures,
 		},
 	})
+
+	if OnRecipeRun != nil {
+		tagIDs := make([]int, 0, len(results))
+		for i := range results {
+			if results[i].OK {
+				tagIDs = append(tagIDs, results[i].TagID)
+			}
+		}
+		OnRecipeRun(&RecipeLoaded{OrgID: orgID, RecipeID: id, RunID: int(runID), By: actorName, Status: status, TagIDs: tagIDs})
+	}
 
 	c.JSON(http.StatusOK, gin.H{
 		"run_id":  runID,

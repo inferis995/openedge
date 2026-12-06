@@ -75,6 +75,8 @@ func TestBuildParseRoundTrip(t *testing.T) {
 		{loose.Measure("t"), topics.Address{Kind: topics.KindValue, Node: loose, Measure: "t"}},
 		{topics.AreaEvent(5, "Plant A", "Hall 1", "alarm"),
 			topics.Address{Kind: topics.KindAreaEvent, Node: topics.Node{OrgID: 5, Site: "plant-a", Area: "hall-1"}, Event: "alarm"}},
+		{topics.AreaState(5, "Plant A", "Hall 1"),
+			topics.Address{Kind: topics.KindAreaState, Node: topics.Node{OrgID: 5, Site: "plant-a", Area: "hall-1"}}},
 	}
 	for _, c := range cases {
 		got, ok := topics.ParseUNS(c.topic)
@@ -113,6 +115,8 @@ func TestParseRefusesWhatWasNotBuilt(t *testing.T) {
 		"uns/7/s/a/l/m/t_0",         // id zero
 		"uns/7/s/a/l/m/t_1_2",
 		"uns/7/s/a/_events",
+		"uns/7/s/a/_meta",
+		"uns/7/s/_state",
 		"uns/7/s/a/_meta/x",
 		"uns/7/s/a/l/m/_events/_x",
 	} {

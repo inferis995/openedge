@@ -42,7 +42,6 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 	"github.com/ralph/industrial-edge-middleware/internal/scaling"
 	"github.com/ralph/industrial-edge-middleware/internal/settings"
-	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
 	"github.com/ralph/industrial-edge-middleware/internal/telemetry"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
 	"github.com/ralph/industrial-edge-middleware/internal/uns"
@@ -273,13 +272,15 @@ func main() {
 			log.Println("Subscribed to alarm events")
 		}
 
-		// Subscribe to Sparkplug B topics (dual format support)
-		if err := mqttClient.Subscribe("spBv1.0/#", func(topic string, payload []byte) {
-			handleSparkplugUpdate(topic, payload, redisClient, database)
+		// Sparkplug B commands (DCMD) of every organization: carried out on the
+		// same path as the namespace's _set (the values themselves are the
+		// historian's to read).
+		if err := mqttClient.SubscribeRetained(sparkplugCommandFilter, func(topic string, payload []byte, retained bool) {
+			handleSparkplugCommand(topic, payload, retained, database, mqttClient)
 		}); err != nil {
-			slog.Error("CRITICAL: failed to subscribe to Sparkplug topic — Sparkplug B data ignored", "error", err)
+			slog.Error("CRITICAL: failed to subscribe to Sparkplug commands — DCMD writes ignored", "error", err)
 		} else {
-			log.Println("Subscribed to Sparkplug B updates")
+			log.Println("Subscribed to Sparkplug B commands")
 		}
 
 		// Subscribe to write commands from external sources (cloud, mobile apps, etc.)
@@ -1055,6 +1056,17 @@ func main() {
 			equipmentGrp.POST("/synoptic", middleware.RequireRole(models.RoleAdmin), equipmentHandler.Synoptic)
 		}
 
+		// The Unified Namespace explorer and the machines' state (core):
+		// docs/adr/0001-unified-namespace.md, services/core-api/uns_explorer.go.
+		unsGrp := api.Group("/uns")
+		unsGrp.Use(middleware.RequireAuth, middleware.OrganizationContext())
+		{
+			unsGrp.GET("/tree", getUNSTree(redisClient))
+			unsGrp.GET("/node", getUNSNode(database, redisClient))
+			unsGrp.GET("/machines/:id/state", getMachineState(database))
+			unsGrp.PUT("/machines/:id/state", middleware.RequireRole(models.RoleAdmin), putMachineState(database))
+		}
+
 		// Shifts (turni): definizione + assegnazione operatori + detection
 		// turno corrente. Le rotte di lettura sono accessibili a chiunque
 		// sia autenticato (utili sia per admin che per operatore), le
@@ -1162,6 +1174,11 @@ func main() {
 		// mezzanotte UTC aggrega in snapshot giornaliero. Ogni 5 minuti
 		// valuta le alert rules. Goroutine dedicata, niente cron lib.
 		go runOEECronWorker(database, oeeHandler, notifDispatcher)
+
+		// The machines' state, OEE and shift on the namespace (_state, _oee).
+		if unsClient != nil {
+			startMachineEvents(database, unsClient, redisClient, oeeHandler)
+		}
 
 		// Dashboard overview — un singolo endpoint che aggrega tutto
 		// quello che la pagina dashboard mostra (system / alarms / gateways
@@ -1876,93 +1893,6 @@ func handleAlarmEvent(topic string, payload []byte, db *sql.DB) {
 	}()
 }
 
-// handleSparkplugUpdate processes Sparkplug B updates from MQTT
-// Topic format: spBv1.0/{group_id}/{message_type}/{edge_node_id}/{device_id}
-func handleSparkplugUpdate(topic string, payload []byte, redisClient *redis.Client, db *sql.DB) {
-	// No log per message: in dual publish mode every value comes this way
-	// too, and the drivers' protobuf payloads are the historian's to read.
-	if redisClient == nil {
-		return
-	}
-
-	// Check if this is a Sparkplug B topic
-	if !sparkplug.IsSparkplugTopic(topic) {
-		return
-	}
-
-	// Parse Sparkplug B topic
-	topicInfo, err := sparkplug.ParseTopic(topic)
-	if err != nil {
-		log.Printf("[SPARKPLUG] Failed to parse topic: %v", err)
-		return
-	}
-
-	// Only process DDATA (data) messages
-	if topicInfo.MessageType != sparkplug.MessageTypeDDATA {
-		return
-	}
-
-	// Try to parse as JSON payload (simplified Sparkplug B format)
-	var sparkplugPayload struct {
-		Timestamp int64 `json:"Timestamp"`
-		Seq       int   `json:"Seq"`
-		Metrics   []struct {
-			Name      string      `json:"Name"`
-			DataType  int         `json:"DataType"`
-			Value     interface{} `json:"Value"`
-			Timestamp int64       `json:"Timestamp"`
-			Quality   int         `json:"Quality"`
-		} `json:"Metrics"`
-	}
-
-	if err := json.Unmarshal(payload, &sparkplugPayload); err != nil {
-		return
-	}
-
-	// Process each metric
-	for _, metric := range sparkplugPayload.Metrics {
-		// Convert quality from Sparkplug to legacy format
-		legacyQuality := sparkplug.ConvertSparkplugToLegacyQuality(int32(metric.Quality))
-
-		// Use metric timestamp or payload timestamp
-		timestamp := metric.Timestamp
-		if timestamp == 0 {
-			timestamp = sparkplugPayload.Timestamp
-		}
-		if timestamp == 0 {
-			timestamp = time.Now().UnixMilli()
-		}
-
-		// Try to find tag by alias
-		tagID, orgID := findTagBySparkplugPath(topicInfo, metric.Name, redisClient, db)
-		if tagID == 0 {
-			continue
-		}
-
-		// Build the legacy payload format
-		legacyPayload := map[string]interface{}{
-			"tag_id": tagID,
-			"org_id": orgID,
-			"v":      metric.Value,
-			"ts":     timestamp,
-			"q":      legacyQuality,
-		}
-		payloadBytes, _ := json.Marshal(legacyPayload)
-
-		// Store current value in Redis for real-time queries — unless a newer
-		// one is already there (see olderThanStored).
-		realtimeKey := fmt.Sprintf("realtime:%d", tagID)
-		if olderThanStored(redisClient, realtimeKey, timestamp) {
-			continue
-		}
-		redisClient.Set(realtimeKey, string(payloadBytes), 0)
-
-		// Broadcast real-time update via Redis Pub/Sub
-		channel := fmt.Sprintf("realtime_updates:%d", orgID)
-		redisClient.Publish(channel, string(payloadBytes))
-	}
-}
-
 // handleWriteCommand handles write commands from external sources (cloud, mobile apps, etc.)
 func handleWriteCommand(topic string, payload []byte, db *sql.DB, mqttClient *mqtt.Client, via string) {
 	log.Printf("[WRITE CMD] Received write command on topic: %s", topic)
@@ -2147,80 +2077,6 @@ func sendWrite(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, value inter
 	audit.LogSystem(db, source, audit.Entry{Action: "tag.write", Success: true, Details: details})
 
 	log.Printf("[WRITE CMD] Successfully sent write command to driver on topic: %s, payload: %s", driverTopic, string(cmdPayload))
-}
-
-// findTagBySparkplugPath attempts to find a tag ID from Sparkplug path
-// Returns (tagID, orgID) or (0, 0) if not found
-func findTagBySparkplugPath(topicInfo *sparkplug.TopicInfo, metricName string, redisClient *redis.Client, db *sql.DB) (int, int) {
-	// Use metric name as tag alias (it's the unslugified version)
-	alias := metricName
-	if alias == "" {
-		// Fallback to device_id, unslugify it
-		alias = strings.ReplaceAll(topicInfo.DeviceID, "-", " ")
-	}
-
-	// Try to get from cache first using just the alias
-	cacheKey := fmt.Sprintf("tag_by_alias:%s", alias)
-	cached, err := redisClient.Get(cacheKey)
-	if err == nil && cached != "" {
-		var tagInfo struct {
-			ID             int `json:"ID"`
-			OrganizationID int `json:"OrganizationID"`
-		}
-		if err := json.Unmarshal([]byte(cached), &tagInfo); err == nil {
-			return tagInfo.ID, tagInfo.OrganizationID
-		}
-	}
-
-	// Also try the slugified version as cache key
-	slugAlias := strings.ReplaceAll(strings.ToLower(alias), " ", "-")
-	cacheKeySlug := fmt.Sprintf("tag_by_alias:%s", slugAlias)
-	cached, err = redisClient.Get(cacheKeySlug)
-	if err == nil && cached != "" {
-		var tagInfo struct {
-			ID             int `json:"ID"`
-			OrganizationID int `json:"OrganizationID"`
-		}
-		if err := json.Unmarshal([]byte(cached), &tagInfo); err == nil {
-			return tagInfo.ID, tagInfo.OrganizationID
-		}
-	}
-
-	// Not found in cache - query database
-	if db != nil {
-		var tagID, orgID int
-		query := `
-			SELECT t.id, o.id
-			FROM tags t
-			JOIN gateways g ON t.gateway_id = g.id
-			JOIN areas a ON g.area_id = a.id
-			JOIN sites s ON a.site_id = s.id
-			JOIN organizations o ON s.org_id = o.id
-			WHERE LOWER(t.alias) = LOWER($1)
-		`
-		err := db.QueryRow(query, alias).Scan(&tagID, &orgID)
-		if err == nil {
-			// Cache the result for future lookups
-			tagInfo := struct {
-				ID             int `json:"ID"`
-				OrganizationID int `json:"OrganizationID"`
-			}{
-				ID:             tagID,
-				OrganizationID: orgID,
-			}
-			if cachedBytes, err := json.Marshal(tagInfo); err == nil {
-				redisClient.Set(cacheKey, string(cachedBytes), 5*time.Minute)
-			}
-			return tagID, orgID
-		}
-		// Also try with slugified alias
-		err = db.QueryRow(query, slugAlias).Scan(&tagID, &orgID)
-		if err == nil {
-			return tagID, orgID
-		}
-	}
-
-	return 0, 0
 }
 
 // startBackupScheduler runs a background goroutine that checks for scheduled backups

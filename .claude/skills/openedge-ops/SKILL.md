@@ -994,6 +994,25 @@ gateway (log `mqtt roles: rebuilt`). Nomi di organizzazioni o siti con `+`/`#`,
 o che finirebbero sugli stessi topic di un'altra organizzazione, sono rifiutati
 (409).
 
+Unified Namespace e Sparkplug B sono indicizzati dall'id dell'organizzazione:
+`uns/{org_id}/#` e il gruppo Sparkplug `org-{org_id}` (`spBv1.0/org-{org_id}/#`).
+Un login esterno di sola lettura riceve entrambi; con il permesso di scrittura
+(Organizzazioni → Infrastruttura → MQTT, la penna) può anche pubblicare i `_set`
+del namespace e i DCMD/NCMD Sparkplug della sua organizzazione — mai di un'altra.
+
+## Sparkplug B sui driver
+
+Ogni driver è un edge node Sparkplug B, attivo di default: gruppo `org-{org_id}`,
+edge node `{gateway}_{gateway_id}`, device = la macchina dello Unified Namespace.
+Ha una sua connessione MQTT (client id del driver + `-spb`, stesso login) con
+l'NDEATH come will. Per spegnerlo su un driver: `SPARKPLUG_ENABLED=false`
+nell'ambiente di driver-manager (lo passa ai driver). La modalità di pubblicazione
+(Sistema → MQTT) decide cosa esce: `dual` (namespace + Sparkplug, default),
+`legacy_only` (solo namespace), `sparkplug_only` (solo Sparkplug: lo storico allora
+legge le metriche Sparkplug). Un host (Ignition, Tahu) che si collega dopo chiede
+le nascite con NCMD `Node Control/Rebirth`. Dettagli:
+docs/adr/0002-sparkplug-on-every-driver.md.
+
 ---
 
 ## Troubleshooting

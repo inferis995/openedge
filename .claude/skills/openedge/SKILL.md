@@ -1,6 +1,6 @@
 ---
 name: openedge
-description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 85 tool, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
+description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 86 tool, Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
 version: 7.0.0
 tags: [industrial, iot, provisioning, alarms, historian, timeseries, scada, i3x, cesmii, monitoring, multi-tenant, saas, oee, webhooks, security, nis2, infrastructure, health, ota, fleet, lorawan, bacnet, bms, shadows, sso, oidc, rbac, cli, mcp, influxdb, slack, teams, pagerduty]
 ---
@@ -221,6 +221,30 @@ Ogni messaggio:
   "org_id": 1
 }
 ```
+
+### Unified Namespace e Sparkplug B
+
+Ogni valore vive su un albero MQTT, `uns/{org_id}/{sito}/{area}/{linea}/{macchina}/{misura}`,
+trattenuto, con `…/_meta` (unità, limiti, tipo, id del tag). La macchina pubblica
+`…/{macchina}/_state` (dal tag di stato o via API), `…/_oee` (solo con il modulo OEE),
+`…/_events/alarm|state|recipe`; l'area `…/{sito}/{area}/_state` con il turno in corso.
+
+Esplorare (stessa API della pagina *Unified Namespace* della web UI):
+```
+GET /api/uns/tree                              → i siti
+GET /api/uns/tree?path=sito/area/linea/macchina → le misure, con valore, unità, tag_id
+GET /api/uns/tree?q=pressione                  → ricerca per percorso, nome, macchina
+GET /api/uns/node?path=sito/area/linea/macchina[/misura] → metadati, stato, topic, allarmi
+PUT /api/uns/machines/{asset_id}/state {"state":"setup","reason":"cambio stampo"}  (admin, macchina senza tag di stato)
+```
+CLI: `openedge uns tree [percorso] [--search q]`, `openedge uns node <percorso>`. MCP: `browse_uns`
+(`path`, `search`, `details`).
+
+Sparkplug B (ogni driver, attivo di default): gruppo `org-{org_id}`, edge node
+`{gateway}_{gateway_id}`, device = la macchina, metrica = la misura con alias = id del tag.
+Le nascite non sono trattenute: un host le chiede con NCMD `Node Control/Rebirth`. Un DCMD
+(serve un login esterno con permesso di scrittura) passa per gli stessi controlli e audit di
+una scrittura API (`sparkplug:org-{id}`). Dettagli: docs/adr/0002-sparkplug-on-every-driver.md.
 
 ---
 
@@ -1052,7 +1076,7 @@ openedge diagnostics
 
 Il comando `openedge mcp` avvia un server MCP (Model Context Protocol) — su
 stdio per un agente locale (Claude Code, Cursor), o su HTTP con `--http` per un
-client remoto. Gli stessi 85 tool su entrambi i trasporti.
+client remoto. Gli stessi 86 tool su entrambi i trasporti.
 
 ### Configurazione in Claude Code
 
@@ -1073,7 +1097,7 @@ client remoto. Gli stessi 85 tool su entrambi i trasporti.
 }
 ```
 
-Dopo la configurazione, Claude Code vede 85 tool nativi OpenEdge e 5 prompt guidati
+Dopo la configurazione, Claude Code vede 86 tool nativi OpenEdge e 5 prompt guidati
 (`daily-digest`, `offline-triage`, `forecast-review`, `forecast-setup`, `commission-gateway`).
 
 I primi 31 **leggono** un impianto (18 su stato, allarmi e storico, 4 su OEE e perdite, 9 su previsioni, macchine, produzione e configurazione). I restanti lo **costruiscono**: gerarchia,
