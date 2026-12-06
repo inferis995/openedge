@@ -102,6 +102,7 @@ func TestRequirePermission_ConstNames(t *testing.T) {
 		middleware.PermViewAudit,
 		middleware.PermDownloadInstaller,
 		middleware.PermExportConfig,
+		middleware.PermManageReports,
 	}
 	seen := map[string]bool{}
 	for _, p := range perms {

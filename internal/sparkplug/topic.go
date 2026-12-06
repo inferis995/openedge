@@ -3,56 +3,10 @@ package sparkplug
 import (
 	"fmt"
 	"strings"
-
-	"github.com/ralph/industrial-edge-middleware/internal/naming"
 )
 
-// BuildTopic constructs a Sparkplug B topic from components
-// Format: spBv1.0/{group_id}/{message_type}/{edge_node_id}/{device_id}
-func BuildTopic(groupID, messageType, edgeNodeID, deviceID string) string {
-	return fmt.Sprintf("%s/%s/%s/%s/%s",
-		Namespace,
-		slugify(groupID),
-		messageType,
-		slugify(edgeNodeID),
-		slugify(deviceID),
-	)
-}
-
-// BuildDDATATopic constructs a DDATA (data) topic for publishing tag values
-func BuildDDATATopic(groupID, edgeNodeID, deviceID string) string {
-	return BuildTopic(groupID, MessageTypeDDATA, edgeNodeID, deviceID)
-}
-
-// BuildDBIRTHTopic constructs a DBIRTH (device birth) topic
-func BuildDBIRTHTopic(groupID, edgeNodeID, deviceID string) string {
-	return BuildTopic(groupID, MessageTypeDBIRTH, edgeNodeID, deviceID)
-}
-
-// BuildDDEATHTopic constructs a DDEATH (device death) topic
-func BuildDDEATHTopic(groupID, edgeNodeID, deviceID string) string {
-	return BuildTopic(groupID, MessageTypeDDEATH, edgeNodeID, deviceID)
-}
-
-// BuildNBIRTHTopic constructs a NBIRTH (node birth) topic
-func BuildNBIRTHTopic(groupID, edgeNodeID string) string {
-	return fmt.Sprintf("%s/%s/%s/%s",
-		Namespace,
-		slugify(groupID),
-		MessageTypeNBIRTH,
-		slugify(edgeNodeID),
-	)
-}
-
-// BuildNDEATHTopic constructs a NDEATH (node death) topic
-func BuildNDEATHTopic(groupID, edgeNodeID string) string {
-	return fmt.Sprintf("%s/%s/%s/%s",
-		Namespace,
-		slugify(groupID),
-		MessageTypeNDEATH,
-		slugify(edgeNodeID),
-	)
-}
+// Topics are built by Topic (identity.go) from levels that are valid as
+// they are: GroupID, EdgeNodeID and the device ids of Devices.
 
 // ParseTopic parses a Sparkplug B topic and returns its components.
 // Supports both node-level (4 parts: NBIRTH, NDEATH, NDATA, NCMD)
@@ -84,23 +38,4 @@ func ParseTopic(topic string) (*TopicInfo, error) {
 // IsSparkplugTopic checks if a topic is a Sparkplug B topic
 func IsSparkplugTopic(topic string) bool {
 	return strings.HasPrefix(topic, Namespace+"/")
-}
-
-// BuildGroupID creates a group ID from organization and site names
-// Format: {org}-{site} (e.g., "acme-corp-factory1")
-func BuildGroupID(orgName, siteName string) string {
-	return fmt.Sprintf("%s-%s", slugify(orgName), slugify(siteName))
-}
-
-// BuildEdgeNodeID creates an edge node ID from area and gateway names
-// Format: {area}-{gateway} (e.g., "production-plc01")
-func BuildEdgeNodeID(areaName, gatewayName string) string {
-	return fmt.Sprintf("%s-%s", slugify(areaName), slugify(gatewayName))
-}
-
-// slugify reduces a name to the canonical topic form. The reduction itself
-// lives in internal/naming so the drivers, the ACL builder and the
-// historian's SQL cannot drift apart; see the package comment there.
-func slugify(s string) string {
-	return naming.Slug(s)
 }

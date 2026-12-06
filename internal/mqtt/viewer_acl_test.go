@@ -72,10 +72,10 @@ var betaTopics = []string{
 	"uns/8/north/area/line-1/press/temp/_set",
 	"uns/8/north/area/line-1/press/_meta",
 	"uns/8/north/area/line-1/press/_events/alarm",
-	"spBv1.0/beta-north/DDATA/area-gw/dev",
-	"spBv1.0/beta-north/NBIRTH/area-gw",
-	"spBv1.0/beta-north/DCMD/area-gw/dev",
-	"spBv1.0/DDATA/beta-north/area-gw/dev",
+	"spBv1.0/org-8/DDATA/area-gw/dev",
+	"spBv1.0/org-8/NBIRTH/area-gw",
+	"spBv1.0/org-8/DCMD/area-gw/dev",
+	"spBv1.0/DDATA/org-8/area-gw/dev",
 	"sys/alarms/8/north/area/gw/temp",
 	"sys/write/8/north/area/gw/temp",
 	"sys/edge/8/ping",
@@ -127,9 +127,9 @@ func TestTheNeighborsTopicsAreRealTopics(t *testing.T) {
 	}
 }
 
-// Same with an organization that has no site yet: it has no Sparkplug group
-// either, and must not get a group-level wildcard in its place.
-func TestAnOrganizationWithoutSitesGetsNoSparkplugWildcard(t *testing.T) {
+// An organization with no site yet has its Sparkplug group all the same (it
+// is its id), and every Sparkplug grant names it: never a group wildcard.
+func TestEverySparkplugGrantNamesTheOrganizationsGroup(t *testing.T) {
 	bare := TenantScope{OrgID: 7, OrgName: "Acme Corp"}
 	for name, acls := range roles(bare) {
 		for _, topic := range betaTopics {
@@ -139,9 +139,53 @@ func TestAnOrganizationWithoutSitesGetsNoSparkplugWildcard(t *testing.T) {
 		}
 		for _, a := range acls {
 			topic := a["topic"].(string)
-			if a["allow"] == true && strings.HasPrefix(topic, sparkplugNamespace+"/") && a["acltype"] != "subscribePattern" {
-				t.Errorf("%s role grants %s on %q with no site to scope it", name, a["acltype"], topic)
+			if a["allow"] != true || !strings.HasPrefix(topic, sparkplugNamespace+"/") || a["acltype"] == "subscribePattern" {
+				continue
 			}
+			p := strings.Split(topic, "/")
+			if p[1] != "org-7" && p[2] != "org-7" {
+				t.Errorf("%s role grants %s on %q, not scoped to its group", name, a["acltype"], topic)
+			}
+		}
+	}
+	if !receives(uiViewerACLs(bare), "spBv1.0/org-7/NBIRTH/plc_70") {
+		t.Error("an organization with no sites does not see its own edge nodes")
+	}
+}
+
+// The group is the organization's id, not its name: two organizations whose
+// names once made the same group ("acme" + site "a-b", "acme-a" + site "b")
+// have nothing in common now, and a renamed organization keeps its grant.
+func TestTheGroupIsTheOrganizationsIDNotItsName(t *testing.T) {
+	one := TenantScope{OrgID: 1, OrgName: "acme", SiteNames: []string{"a-b"}}
+	two := TenantScope{OrgID: 2, OrgName: "acme-a", SiteNames: []string{"b"}}
+	if one.SparkplugGroup() == two.SparkplugGroup() {
+		t.Fatal("two organizations share a group")
+	}
+	if receives(uiViewerACLs(one), "spBv1.0/org-2/DDATA/n_1/d") || receives(orgRoleACLs(one), "spBv1.0/org-2/DDATA/n_1/d") {
+		t.Error("an organization reads another's Sparkplug data")
+	}
+	renamed := one
+	renamed.OrgName = "Acme Renamed"
+	if renamed.SparkplugGroup() != one.SparkplugGroup() {
+		t.Error("a rename moved the group")
+	}
+}
+
+// A Sparkplug host with the write grant sends commands (DCMD, NCMD) to its
+// own organization's edge nodes and nobody else's; the read-only and edge
+// roles send none (TestNoRoleCanIssueACommand).
+func TestTheWriteGrantCommandsOnlyItsOwnEdgeNodes(t *testing.T) {
+	w := uiWriterACLs(7)
+	for _, topic := range []string{"spBv1.0/org-7/DCMD/plc_70/press", "spBv1.0/org-7/NCMD/plc_70"} {
+		if !sends(w, topic) {
+			t.Errorf("the write grant cannot send %q", topic)
+		}
+	}
+	for _, topic := range []string{"spBv1.0/org-8/DCMD/plc_80/press", "spBv1.0/org-8/NCMD/plc_80",
+		"spBv1.0/org-7/DDATA/plc_70/press", "spBv1.0/org-7/NBIRTH/plc_70", "spBv1.0/STATE/host"} {
+		if sends(w, topic) {
+			t.Errorf("the write grant may send %q", topic)
 		}
 	}
 }
@@ -180,7 +224,7 @@ func TestATenantStillReachesItsOwnTopics(t *testing.T) {
 		"uns/7/plant-a/area/line-1/press/temp/_meta",
 		"uns/7/plant-a/area/line-1/press/_meta",
 		"uns/7/plant-a/area/line-1/press/_events/alarm",
-		"spBv1.0/acme-corp-plant-a/DDATA/area-gw/dev",
+		"spBv1.0/org-7/DDATA/area-gw/dev",
 		"sys/alarms/7/plant-a/area/gw/temp",
 	} {
 		if !receives(edge, topic) || !receives(viewer, topic) {
@@ -190,8 +234,8 @@ func TestATenantStillReachesItsOwnTopics(t *testing.T) {
 	for _, topic := range []string{
 		"uns/7/plant-a/area/_unassigned/gw/temp",
 		"uns/7/plant-a/area/line-1/press/temp",
-		"spBv1.0/acme-corp-plant-a/DDATA/area-gw/dev",
-		"spBv1.0/DDATA/acme-corp-plant-a/area-gw/dev",
+		"spBv1.0/org-7/DDATA/area-gw/dev",
+		"spBv1.0/DDATA/org-7/area-gw/dev",
 		"sys/health/70",
 		"sys/health/7/71",
 		"cmd/write/result/71",
@@ -203,7 +247,7 @@ func TestATenantStillReachesItsOwnTopics(t *testing.T) {
 	}
 	for _, topic := range []string{
 		"sys/command/reload/70", "cmd/write/71", "sys/lorawan/down/70", "sys/bacnet/discover/70", "sys/bacnet/ack/70", "sys/bacnet/schedule/70", "sys/update/7", "sys/restart/7/box-1",
-		"spBv1.0/acme-corp-plant-a/DCMD/area-gw/dev", "sys/command/settings-reload",
+		"spBv1.0/org-7/DCMD/area-gw/dev", "sys/command/settings-reload",
 	} {
 		if !receives(edge, topic) {
 			t.Errorf("the edge of org 7 does not receive the command %q addressed to it", topic)
@@ -216,7 +260,7 @@ func TestATenantStillReachesItsOwnTopics(t *testing.T) {
 func TestNoRoleCanIssueACommand(t *testing.T) {
 	for name, acls := range roles(acme) {
 		for _, topic := range []string{
-			"spBv1.0/acme-corp-plant-a/DCMD/area-gw/dev", "spBv1.0/acme-corp-plant-a/NCMD/area-gw",
+			"spBv1.0/org-7/DCMD/area-gw/dev", "spBv1.0/org-7/NCMD/area-gw",
 			"cmd/write/70", "sys/command/write/70", "sys/command/reload/70", "cmd/acme-corp/plant-a/area/gw/t",
 			"sys/update/7", "sys/restart/7", "sys/bacnet/discover/70", "sys/bacnet/ack/70", "sys/bacnet/schedule/70",
 		} {
@@ -260,13 +304,13 @@ func TestUnsafeNamesAreNeverGranted(t *testing.T) {
 	}
 }
 
-// The pinned groups name this organization's sites, so "no wildcard" cannot be
+// The group is pinned to this organization, so "no wildcard" cannot be
 // satisfied by granting nothing.
-func TestPinnedSitesNameTheOrganizationsOwnGroups(t *testing.T) {
-	if got := acme.SparkplugGroups(); len(got) != 1 || got[0] != "acme-corp-plant-a" {
-		t.Fatalf("groups %v, want [acme-corp-plant-a]", got)
+func TestTheGroupIsTheOrganizationsOwn(t *testing.T) {
+	if got := acme.SparkplugGroup(); got != "org-7" {
+		t.Fatalf("group %v, want org-7", got)
 	}
-	if !receives(uiViewerACLs(acme), "spBv1.0/acme-corp-plant-a/DDATA/area-gw/dev") {
+	if !receives(uiViewerACLs(acme), "spBv1.0/org-7/DDATA/area-gw/dev") {
 		t.Fatal("the viewer sees none of its own Sparkplug traffic")
 	}
 }

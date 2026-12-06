@@ -19,13 +19,13 @@ type ProtoPayload struct {
 
 // ProtoMetric represents a single metric in a Sparkplug B payload
 type ProtoMetric struct {
-	Name         string  // metric name/alias
-	Alias        uint64  // numeric alias
-	Timestamp    uint64  // milliseconds since epoch
-	DataType     uint32  // data type (see DataType constants)
-	IsHistorical bool    // is this a historical value
-	IsNull       bool    // is the value null
-	Quality      uint32  // quality value
+	Name         string // metric name/alias
+	Alias        uint64 // numeric alias
+	Timestamp    uint64 // milliseconds since epoch
+	DataType     uint32 // data type (see DataType constants)
+	IsHistorical bool   // is this a historical value
+	IsNull       bool   // is the value null
+	Quality      uint32 // quality value
 
 	// Value fields - only one should be set based on DataType
 	IntValue     int32

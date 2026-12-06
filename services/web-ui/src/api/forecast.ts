@@ -226,6 +226,9 @@ export interface AssetInput {
     description: string;
     state_tag_id: number | null;
     tag_ids: number[];
+    /** Left out, a new machine goes to its first tag's area, and an edit
+     *  keeps the area it has. */
+    area_id?: number | null;
     line?: string;
     equipment_type?: string;
 }

@@ -14,10 +14,10 @@ import (
 // For production use, integrate: github.com/eclipse/sparkplugb
 
 // The sequence counter that used to live here — a package-level `seqNum` shared
-// by every SparkplugClient built in one process — is gone. Sequence numbers are
+// by every edge node built in one process — is gone. Sequence numbers are
 // per edge node by definition, so a second gateway in the same driver process
 // stole numbers from the first and both streams looked full of gaps to a host.
-// The counter now belongs to SparkplugClient (see client.go: nextSeq), and the
+// The counter now belongs to the edge node (edge.go: EdgeNode.seq), and the
 // seq to stamp is passed in by the caller that owns it.
 
 // CreatePayload creates a Sparkplug B payload from tag data.
@@ -28,7 +28,7 @@ func CreatePayload(tags []TagData, seq uint64) *Payload {
 	for _, tag := range tags {
 		metric := Metric{
 			// TagData.DeviceID holds the tag ALIAS: it is the metric name, not
-			// the Sparkplug device — the device is the gateway (see client.go).
+			// the Sparkplug device.
 			Name:      tag.DeviceID,
 			DataType:  mapDataType(tag.DataType),
 			Timestamp: tag.Timestamp,

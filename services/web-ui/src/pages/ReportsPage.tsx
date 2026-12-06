@@ -12,6 +12,8 @@ import { Label } from '@/components/ui/label';
 import { securityApi } from '@/api/security';
 import { infrastructureApi } from '@/api/infrastructure';
 import { useTranslation } from 'react-i18next';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import ScheduledReportsPanel from '@/components/reports/ScheduledReportsPanel';
 
 // Default ISO-8601 helpers used by the date inputs. We work in the
 // operator's LOCAL timezone in the UI; the API converts back to UTC.
@@ -133,6 +135,16 @@ const ReportsPage = () => {
                     {tr('reportsPage.subtitle')}
                 </p>
             </div>
+
+            <Tabs defaultValue="exports">
+            <TabsList>
+                <TabsTrigger value="exports">{tr('scheduledReports.tabs.exports')}</TabsTrigger>
+                <TabsTrigger value="scheduled">{tr('scheduledReports.tabs.scheduled')}</TabsTrigger>
+            </TabsList>
+            <TabsContent value="scheduled" className="pt-3">
+                <ScheduledReportsPanel />
+            </TabsContent>
+            <TabsContent value="exports" className="space-y-6 pt-3">
 
             <div className="rounded-md border bg-card p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="grid gap-1">
@@ -399,6 +411,8 @@ const ReportsPage = () => {
                     ))}
                 </div>
             </div>
+            </TabsContent>
+            </Tabs>
         </div>
     );
 };

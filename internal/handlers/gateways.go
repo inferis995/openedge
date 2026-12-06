@@ -20,7 +20,6 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	opcuaclient "github.com/ralph/industrial-edge-middleware/internal/opcua"
-	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
 )
 
@@ -533,76 +532,10 @@ func (h *GatewaysHandler) Delete(c *gin.Context) {
 		return
 	}
 
-	// 0. MQTT Retained Message Cleanup
-	// Fetch all tags to clear their retained messages from broker
-	// We need org, site, area, gateway, tag_alias to build the topic
-	// Also fetch Sparkplug B group/node IDs for DDEATH messages
-	var gatewayName, orgName, siteName, areaName string
-	rows, err := h.db.Query(`
-		SELECT
-			o.name as org,
-			s.name as site,
-			a.name as area,
-			g.name as gateway,
-			t.alias
-		FROM tags t
-		JOIN gateways g ON t.gateway_id = g.id
-		JOIN areas a ON g.area_id = a.id
-		JOIN sites s ON a.site_id = s.id
-		JOIN organizations o ON s.org_id = o.id
-		WHERE g.id = $1`, id)
-
-	if err == nil {
-		defer rows.Close()
-		for rows.Next() {
-			var org, site, area, gateway, tagAlias string
-			if err := rows.Scan(&org, &site, &area, &gateway, &tagAlias); err == nil {
-				// Store first row values for Sparkplug B DDEATH
-				if gatewayName == "" {
-					gatewayName = gateway
-					orgName = org
-					siteName = site
-					areaName = area
-				}
-
-				// The tags' retained namespace topics are cleared by core-api's
-				// namespace sync after the delete (internal/uns).
-				_ = tagAlias
-			}
-		}
-	}
-
-	// 0.5. Sparkplug B Cleanup - Send DDEATH and clear retained messages
-	if h.mqttClient != nil && gatewayName != "" {
-		// Build Sparkplug B topic components
-		groupID := sparkplug.BuildGroupID(orgName, siteName)
-		edgeNodeID := sparkplug.BuildEdgeNodeID(areaName, gatewayName)
-
-		// Send DDEATH message for the device (gateway acts as device)
-		ddeathTopic := sparkplug.BuildDDEATHTopic(groupID, edgeNodeID, gatewayName)
-		ddeathPayload := &sparkplug.Payload{
-			Timestamp: time.Now().UnixMilli(),
-			Seq:       0,
-			Metrics:   []sparkplug.Metric{},
-		}
-
-		// Encode DDEATH payload as JSON (Protobuf requires generated code)
-		ddeathBytes, _ := json.Marshal(ddeathPayload)
-
-		// Publish DDEATH (not retained - just notify, then clear)
-		h.mqttClient.PublishWithQoS(ddeathTopic, string(ddeathBytes), 0, false)
-		log.Printf("[GATEWAY] Sent DDEATH for gateway %s to topic %s", gatewayName, ddeathTopic)
-
-		// Clear all retained messages for this device (DBIRTH, DDATA, DDEATH)
-		dbirthTopic := sparkplug.BuildDBIRTHTopic(groupID, edgeNodeID, gatewayName)
-		h.mqttClient.PublishWithQoS(dbirthTopic, "", 0, true)
-
-		ddataTopic := sparkplug.BuildDDATATopic(groupID, edgeNodeID, gatewayName)
-		h.mqttClient.PublishWithQoS(ddataTopic, "", 0, true)
-
-		// Clear DDEATH retained message as well so it doesn't reappear on reconnect
-		h.mqttClient.PublishWithQoS(ddeathTopic, "", 0, true)
-	}
+	// Nothing to clear on the broker by hand: the namespace sync clears the
+	// tags' retained topics after the delete (internal/uns), and the
+	// gateway's Sparkplug edge node announces its own death (NDEATH) when
+	// driver-manager stops its driver; its births are never retained.
 
 	// Manual Cascade Delete Transaction
 	tx, err := h.db.Begin()

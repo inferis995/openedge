@@ -18,6 +18,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/naming"
+	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
 	"github.com/ralph/industrial-edge-middleware/internal/uns"
 )
@@ -30,8 +31,9 @@ import (
 // as a driver would — and comes back here to be stored like any value.
 //
 // The gateways that hold calculated tags (driver type CALCULATED) have no
-// driver: their link state and their tags' alarm rules are this service's.
-// Only the active server of a pair does any of it.
+// driver: their link state, their tags' alarm rules and their Sparkplug B
+// edge node (docs/adr/0002-sparkplug-on-every-driver.md) are this
+// service's. Only the active server of a pair does any of it.
 
 // calcPublishers is how many goroutines publish the engine's values, so a
 // slow broker round trip does not hold up the evaluation.
@@ -48,17 +50,33 @@ type calcService struct {
 	alarmMu  sync.Mutex
 	alarms   map[int]*alarms.Manager // per CALCULATED gateway
 	alarmCtx context.Context
+
+	// The Sparkplug side, as every driver has it: one sparkplug.Publisher
+	// (and so one edge node, with its own MQTT session and NDEATH) per
+	// CALCULATED gateway, while this server evaluates.
+	mqttCfg mqtt.Config
+	edgeMu  sync.Mutex
+	edges   map[int]*sparkplug.Publisher
+	syncing atomic.Bool
 }
 
+// calcPub is one message for the publishers. A value (tagID > 0) goes out
+// through its gateway's sparkplug.Publisher when there is one — the
+// namespace and Sparkplug, as the publish mode says — and on its topic
+// otherwise.
 type calcPub struct {
 	topic   string
 	payload []byte
 	retain  bool
+
+	tagID, gatewayID int
+	smp              calc.Sample
 }
 
 // startCalc starts the engine and what goes with it.
-func (s *HistorianService) startCalc(ctx context.Context, mq *mqtt.Client) *calcService {
-	cs := &calcService{s: s, mq: mq, pub: make(chan calcPub, 20000), alarms: map[int]*alarms.Manager{}, alarmCtx: ctx}
+func (s *HistorianService) startCalc(ctx context.Context, mq *mqtt.Client, cfg *mqtt.Config) *calcService {
+	cs := &calcService{s: s, mq: mq, pub: make(chan calcPub, 20000), alarms: map[int]*alarms.Manager{}, alarmCtx: ctx,
+		mqttCfg: *cfg, edges: map[int]*sparkplug.Publisher{}}
 	for i := 0; i < calcPublishers; i++ {
 		go cs.publisher()
 	}
@@ -77,10 +95,14 @@ func (s *HistorianService) startCalc(ctx context.Context, mq *mqtt.Client) *calc
 			active := role == cluster.Active || role == cluster.Single
 			log.Printf("[CALC] this server is %s: calculated tags and rules %s", role, map[bool]string{true: "evaluated here", false: "left to the active server"}[active])
 			cs.engine.SetActive(active)
+			go cs.syncEdges(ctx)
 		})
 	}
 
-	if err := mq.Subscribe(calc.ReloadTopic, func(string, []byte) { cs.engine.Reload() }); err != nil {
+	if err := mq.Subscribe(calc.ReloadTopic, func(string, []byte) {
+		cs.engine.Reload()
+		go cs.syncEdges(ctx)
+	}); err != nil {
 		log.Printf("[CALC] subscribe %s: %v", calc.ReloadTopic, err)
 	}
 	// An alarm rule of a calculated tag changed (core-api asks the gateway's
@@ -103,6 +125,7 @@ func (cs *calcService) observe(tagID int, v interface{}, ts int64, q int) {
 func (cs *calcService) stop() {
 	if cs != nil {
 		cs.engine.Stop()
+		cs.closeEdges(nil)
 	}
 }
 
@@ -118,7 +141,7 @@ func (cs *calcService) PublishValue(orgID, tagID int, smp calc.Sample) error {
 	if err != nil {
 		return err
 	}
-	if !cs.enqueue(calcPub{topic: t.Topic, payload: b, retain: true}) {
+	if !cs.enqueue(&calcPub{topic: t.Topic, payload: b, retain: true, tagID: tagID, gatewayID: t.GatewayID, smp: smp}) {
 		return fmt.Errorf("the broker is not keeping up: value dropped")
 	}
 	cs.evaluateAlarms(t, smp)
@@ -129,16 +152,16 @@ func (cs *calcService) PublishValue(orgID, tagID int, smp calc.Sample) error {
 // when they are behind. The wait is bounded because the MQTT client that
 // publishes is the one that delivers the values: blocked for good, the
 // historian would stop reading the broker it is waiting on.
-func (cs *calcService) enqueue(p calcPub) bool {
+func (cs *calcService) enqueue(p *calcPub) bool {
 	select {
-	case cs.pub <- p:
+	case cs.pub <- *p:
 		return true
 	default:
 	}
 	t := time.NewTimer(2 * time.Second)
 	defer t.Stop()
 	select {
-	case cs.pub <- p:
+	case cs.pub <- *p:
 		return true
 	case <-t.C:
 		if cs.dropped.Add(1)%1000 == 1 {
@@ -153,12 +176,20 @@ func (cs *calcService) enqueue(p calcPub) bool {
 func (cs *calcService) RuleEvent(ev *calc.RuleEvent) {
 	b, _ := json.Marshal(calc.RuleEventMessage{EventID: ev.EventID, RuleID: ev.RuleID})
 	// Dropped, core-api's sweep still finds the transition in rule_events.
-	cs.enqueue(calcPub{topic: calc.RuleEventTopic(ev.OrgID), payload: b})
+	cs.enqueue(&calcPub{topic: calc.RuleEventTopic(ev.OrgID), payload: b})
 }
 
 func (cs *calcService) publisher() {
 	for p := range cs.pub {
-		if err := cs.mq.PublishQuiet(p.topic, p.payload, uns.ValueQoS, p.retain); err != nil {
+		var err error
+		if sp := cs.edge(p.gatewayID); sp != nil && p.tagID > 0 && sp.Topic(p.tagID) != "" {
+			err = sp.Publish(p.tagID, p.smp.V, p.smp.Q, p.smp.Ts, true)
+		} else {
+			// No edge node (Sparkplug off, standby, or a tag newer than the
+			// node's last birth: the next sync re-births it).
+			err = cs.mq.PublishQuiet(p.topic, p.payload, uns.ValueQoS, p.retain)
+		}
+		if err != nil {
 			if cs.failed.Add(1)%1000 == 1 {
 				log.Printf("[CALC] publishing on %s: %v", p.topic, err)
 			}
@@ -215,13 +246,14 @@ func (cs *calcService) heartbeat(ctx context.Context) {
 	t := time.NewTicker(30 * time.Second)
 	defer t.Stop()
 	for {
+		cs.syncEdges(ctx)
 		if cs.engine.Active() {
 			qctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 			gws, err := calcGateways(qctx, cs.s.db)
 			cancel()
 			if err == nil {
 				for gw, org := range gws {
-					cs.enqueue(calcPub{topic: topics.Health(org, gw), payload: []byte(gatewayhealth.StatusOnline), retain: true})
+					cs.enqueue(&calcPub{topic: topics.Health(org, gw), payload: []byte(gatewayhealth.StatusOnline), retain: true})
 				}
 			}
 		}
@@ -230,6 +262,81 @@ func (cs *calcService) heartbeat(ctx context.Context) {
 			return
 		case <-t.C:
 		}
+	}
+}
+
+// ---- Sparkplug B ----------------------------------------------------------------
+
+// quietPublisher is the historian's client as a uns.Publisher, without a log
+// line per value.
+type quietPublisher struct{ c *mqtt.Client }
+
+func (q quietPublisher) PublishWithQoS(topic string, payload interface{}, qos byte, retained bool) error {
+	return q.c.PublishQuiet(topic, payload, qos, retained)
+}
+
+func (cs *calcService) edge(gatewayID int) *sparkplug.Publisher {
+	if gatewayID <= 0 {
+		return nil
+	}
+	cs.edgeMu.Lock()
+	defer cs.edgeMu.Unlock()
+	return cs.edges[gatewayID]
+}
+
+// syncEdges gives every gateway of calculated tags its edge node while this
+// server evaluates them (and none on a standby, or with Sparkplug off): a
+// node is started the first time, re-born when its tags changed (Load), and
+// killed (NDEATH) when its gateway is gone or this server stops evaluating.
+func (cs *calcService) syncEdges(ctx context.Context) {
+	if !cs.syncing.CompareAndSwap(false, true) {
+		return
+	}
+	defer cs.syncing.Store(false)
+	if !cs.engine.Active() || !sparkplug.Enabled() {
+		cs.closeEdges(nil)
+		return
+	}
+	qctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	gws, err := calcGateways(qctx, cs.s.db)
+	if err != nil {
+		log.Printf("[CALC] Sparkplug: reading the gateways of calculated tags: %v", err)
+		return
+	}
+	cs.closeEdges(gws)
+	for gw := range gws {
+		sp := cs.edge(gw)
+		if sp == nil {
+			cfg := cs.mqttCfg
+			// One session per edge node: the client id names the gateway
+			// (the dialer adds "-spb").
+			cfg.ClientID = fmt.Sprintf("%s-calc-%d", cs.mqttCfg.ClientID, gw)
+			sp = sparkplug.NewPublisher(quietPublisher{cs.mq}, &sparkplug.Setup{MQTT: cfg, Mode: cs.s.publishMode})
+		}
+		if _, err := sp.Load(qctx, cs.s.db, gw); err != nil {
+			log.Printf("[CALC] Sparkplug: gateway %d: %v", gw, err)
+			continue
+		}
+		cs.edgeMu.Lock()
+		cs.edges[gw] = sp
+		cs.edgeMu.Unlock()
+	}
+}
+
+// closeEdges kills the edge nodes of the gateways not in keep (all, for nil).
+func (cs *calcService) closeEdges(keep map[int]int) {
+	cs.edgeMu.Lock()
+	var gone []*sparkplug.Publisher
+	for gw, sp := range cs.edges {
+		if _, ok := keep[gw]; !ok {
+			gone = append(gone, sp)
+			delete(cs.edges, gw)
+		}
+	}
+	cs.edgeMu.Unlock()
+	for _, sp := range gone {
+		sp.Close()
 	}
 }
 

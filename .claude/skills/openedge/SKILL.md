@@ -1,6 +1,6 @@
 ---
 name: openedge
-description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 89 tool, tag calcolati e regole, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
+description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 98 tool, tag calcolati e regole, Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
 version: 7.0.0
 tags: [industrial, iot, provisioning, alarms, historian, timeseries, scada, i3x, cesmii, monitoring, multi-tenant, saas, oee, webhooks, security, nis2, infrastructure, health, ota, fleet, lorawan, bacnet, bms, shadows, sso, oidc, rbac, cli, mcp, influxdb, slack, teams, pagerduty]
 ---
@@ -222,6 +222,30 @@ Ogni messaggio:
 }
 ```
 
+### Unified Namespace e Sparkplug B
+
+Ogni valore vive su un albero MQTT, `uns/{org_id}/{sito}/{area}/{linea}/{macchina}/{misura}`,
+trattenuto, con `…/_meta` (unità, limiti, tipo, id del tag). La macchina pubblica
+`…/{macchina}/_state` (dal tag di stato o via API), `…/_oee` (solo con il modulo OEE),
+`…/_events/alarm|state|recipe`; l'area `…/{sito}/{area}/_state` con il turno in corso.
+
+Esplorare (stessa API della pagina *Unified Namespace* della web UI):
+```
+GET /api/uns/tree                              → i siti
+GET /api/uns/tree?path=sito/area/linea/macchina → le misure, con valore, unità, tag_id
+GET /api/uns/tree?q=pressione                  → ricerca per percorso, nome, macchina
+GET /api/uns/node?path=sito/area/linea/macchina[/misura] → metadati, stato, topic, allarmi
+PUT /api/uns/machines/{asset_id}/state {"state":"setup","reason":"cambio stampo"}  (admin, macchina senza tag di stato)
+```
+CLI: `openedge uns tree [percorso] [--search q]`, `openedge uns node <percorso>`. MCP: `browse_uns`
+(`path`, `search`, `details`).
+
+Sparkplug B (ogni driver, attivo di default): gruppo `org-{org_id}`, edge node
+`{gateway}_{gateway_id}`, device = la macchina, metrica = la misura con alias = id del tag.
+Le nascite non sono trattenute: un host le chiede con NCMD `Node Control/Rebirth`. Un DCMD
+(serve un login esterno con permesso di scrittura) passa per gli stessi controlli e audit di
+una scrittura API (`sparkplug:org-{id}`). Dettagli: docs/adr/0002-sparkplug-on-every-driver.md.
+
 ---
 
 ## 5. Storico (Historian)
@@ -251,6 +275,35 @@ Risposta:
 GET /api/reports/history.csv?gateway_id=2&from=...&to=...
 GET /api/reports/alarms.csv?from=...&to=...
 ```
+
+### Report programmati (PDF + Excel per email)
+
+Modelli per organizzazione (sezioni `table`, `chart`, `kpi`, `alarms`, `text`)
+generati su un periodo (`day`/`week`/`month`/`custom`, `offset` -1 = quello
+appena concluso) nel fuso dell'organizzazione o del sito, anche per fascia
+oraria (`"calendar": "it-arera-f123"` = F1/F2/F3, o un calendario
+dell'organizzazione `calendar:<id>`). Aggregati: `avg min max last sum count
+delta integral` — `delta` è il consumo di un contatore (kWh, pezzi),
+`integral` l'integrale orario di una potenza (kW → kWh). Programmazioni cron
+(5 campi, nel fuso della programmazione), archivio, invio per email (allegati,
+o link firmato che scade sopra la soglia). Editing e "genera ora" richiedono
+`can_manage_reports` (gli admin ce l'hanno). Dettagli: `docs/REPORTS.md`.
+
+```
+GET  /api/reports/meta                          # sezioni, aggregati, calendari e modelli di esempio
+GET  /api/reports/templates                     # POST {name, description, definition} per crearne uno
+POST /api/reports/templates/{id}/preview        # {"period":{"kind":"day","offset":-1},"format":"pdf"} → file
+POST /api/reports/schedules                     # {"template_id":3,"name":"Mensile","cron":"0 7 1 * *","period":{"kind":"month","offset":-1},"recipients":{"user_ids":[4],"emails":["a@b.it"]}}
+POST /api/reports/schedules/{id}/run            # genera ora (archivio + email)
+GET  /api/reports/archive                       # report generati; /archive/{id}/files/pdf per scaricare
+POST /api/reports/archive/{id}/link             # {"format":"pdf","ttl_hours":48} → link firmato
+```
+
+Tool MCP: `list_report_templates`, `get_report_template`, `save_report_template`,
+`list_report_schedules`, `save_report_schedule`, `run_report`,
+`list_report_archive`, `get_report_link`. CLI: `openedge reports …`
+(`templates`, `template-save -f`, `preview`, `schedules`, `schedule-save -f`,
+`run`, `archive`, `download`, `link`, `presets`).
 
 ---
 
@@ -1023,7 +1076,7 @@ openedge diagnostics
 
 Il comando `openedge mcp` avvia un server MCP (Model Context Protocol) — su
 stdio per un agente locale (Claude Code, Cursor), o su HTTP con `--http` per un
-client remoto. Gli stessi 39 tool su entrambi i trasporti.
+client remoto. Gli stessi 98 tool su entrambi i trasporti.
 
 ### Configurazione in Claude Code
 
@@ -1044,7 +1097,7 @@ client remoto. Gli stessi 39 tool su entrambi i trasporti.
 }
 ```
 
-Dopo la configurazione, Claude Code vede 89 tool nativi OpenEdge e 5 prompt guidati
+Dopo la configurazione, Claude Code vede 98 tool nativi OpenEdge e 5 prompt guidati
 (`daily-digest`, `offline-triage`, `forecast-review`, `forecast-setup`, `commission-gateway`).
 
 I primi 31 **leggono** un impianto (18 su stato, allarmi e storico, 4 su OEE e perdite, 9 su previsioni, macchine, produzione e configurazione). I restanti lo **costruiscono**: gerarchia,

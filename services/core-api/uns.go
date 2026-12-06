@@ -44,7 +44,10 @@ func handleUNSMessage(topic string, payload []byte, retained bool, shards *realt
 	}
 	switch a.Kind {
 	case topics.KindValue:
-		shards.run(topic, func() { handleDataUpdate(topic, payload, redisClient) })
+		shards.run(topic, func() {
+			handleDataUpdate(topic, payload, redisClient)
+			machineEventsNow().onValue(topic, payload)
+		})
 	case topics.KindSet:
 		handleUNSSet(&a, topic, payload, retained, db, mqttClient)
 	}

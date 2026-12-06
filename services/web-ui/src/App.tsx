@@ -8,6 +8,7 @@ import RequireAdmin from '@/components/RequireAdmin';
 import OrganizationsPage from '@/pages/OrganizationsPage';
 import OrgSettingsPage from '@/pages/OrgSettingsPage';
 import ForecastsPage from '@/pages/ForecastsPage';
+import UNSExplorerPage from '@/pages/UNSExplorerPage';
 import DashboardPage from '@/pages/DashboardPage';
 import SetupWizardPage from '@/pages/SetupWizardPage';
 import SitesPage from '@/pages/SitesPage';
@@ -168,6 +169,7 @@ function App() {
                     <Route path="/tags" element={<TagsPage />} />
                     <Route path="/calculated-tags" element={<CalculatedTagsPage />} />
                     <Route path="/rules" element={<RulesPage />} />
+                    <Route path="/uns" element={<UNSExplorerPage />} />
                     <Route path="/system" element={<SystemPage />} />
                     <Route path="/trend" element={<TrendPage />} />
                     <Route path="/forecasts" element={<ForecastsPage />} />

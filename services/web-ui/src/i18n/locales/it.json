@@ -136,14 +136,16 @@
       "releases": "Versioni e aggiornamenti",
       "users": "Persone, ruoli e inviti",
       "setup": "Dall'impianto vuoto ai primi valori dal PLC, passo per passo",
-      "forecasts": "Dove vanno i tag: previsioni e affidabilità"
+      "forecasts": "Dove vanno i tag: previsioni e affidabilità",
+      "uns": "L'impianto come un albero MQTT: macchine, misure, valori dal vivo, topic"
     },
     "mqtt_reconnecting": "Connessione ai dati in tempo reale persa: riconnessione in corso…",
     "setup": "Primi passi",
     "all_orgs": "Tutte le organizzazioni",
     "select_org": "Scegli organizzazione",
     "mqtt_failed": "Connessione ai dati in tempo reale non riuscita: ricarica la pagina.",
-    "forecasts": "Previsioni"
+    "forecasts": "Previsioni",
+    "uns": "Unified Namespace"
   },
   "system": {
     "title": "Impostazioni",

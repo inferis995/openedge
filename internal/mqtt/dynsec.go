@@ -5,10 +5,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log"
 	"strings"
 	"sync"
 	"time"
-	"log"
 
 	"github.com/ralph/industrial-edge-middleware/internal/logging"
 	"github.com/ralph/industrial-edge-middleware/internal/naming"
@@ -93,29 +93,29 @@ func NewDynsecClient(c *Client) *DynsecClient {
 
 // onResponse delivers a broker control reply to the waiting exchange, if any.
 func (d *DynsecClient) onResponse(_ string, payload []byte) {
-		var resp dynsecResponse
-		if err := json.Unmarshal(payload, &resp); err != nil {
-			logging.Debugf("[MQTT] dynsec reply not decoded (%v): %s", err, string(payload))
+	var resp dynsecResponse
+	if err := json.Unmarshal(payload, &resp); err != nil {
+		logging.Debugf("[MQTT] dynsec reply not decoded (%v): %s", err, string(payload))
+		return
+	}
+	d.mu.Lock()
+	ch, want := d.responseCh, d.correlationID
+	d.mu.Unlock()
+	if ch == nil {
+		return
+	}
+	// Every response in a batch carries the correlationData of the command
+	// it answers. A reply for an exchange that already gave up must be
+	// dropped, not delivered to whoever is waiting now.
+	for _, r := range resp.Responses {
+		if r.CorrelationData != "" && r.CorrelationData != want {
 			return
 		}
-		d.mu.Lock()
-		ch, want := d.responseCh, d.correlationID
-		d.mu.Unlock()
-		if ch == nil {
-			return
-		}
-		// Every response in a batch carries the correlationData of the command
-		// it answers. A reply for an exchange that already gave up must be
-		// dropped, not delivered to whoever is waiting now.
-		for _, r := range resp.Responses {
-			if r.CorrelationData != "" && r.CorrelationData != want {
-				return
-			}
-		}
-		select {
-		case ch <- resp:
-		default:
-		}
+	}
+	select {
+	case ch <- resp:
+	default:
+	}
 }
 
 // ensureSubscribed (re)subscribes the control response topic. The subscription
@@ -364,28 +364,16 @@ func (s TenantScope) nameVariants() []string {
 	return out
 }
 
-// SparkplugGroups are the organization's Sparkplug group ids, one per site:
-// "{org-slug}-{site-slug}" (internal/sparkplug BuildGroupID).
+// SparkplugGroup is the organization's Sparkplug group: org-{id}
+// (internal/sparkplug GroupID, duplicated here for the reason
+// sparkplugNamespace is). One group per organization, keyed by its id as
+// uns/{org} is: the grant spBv1.0/org-{id}/… is exact, needs no site, cannot
+// be another organization's whatever the names, and survives a rename.
 //
-// Org and site share ONE topic level, and MQTT wildcards only match whole
-// levels ("+" cannot prefix-match "acme-*"), so the org's Sparkplug namespace
-// can only be granted by naming each of its sites. With no sites there is no
-// group, and nothing Sparkplug is granted.
-func (s TenantScope) SparkplugGroups() []string {
-	org := slugifyTopic(s.OrgName)
-	out := make([]string, 0, len(s.SiteNames))
-	seen := map[string]bool{}
-	for _, site := range s.SiteNames {
-		site = slugifyTopic(site)
-		g := org + "-" + site
-		if site == "" || !TopicSafe(org) || !TopicSafe(g) || seen[g] {
-			continue
-		}
-		seen[g] = true
-		out = append(out, g)
-	}
-	return out
-}
+// The group used to be "{org-slug}-{site-slug}": org and site in one level,
+// grantable only site by site, and producible by two organizations ("acme"
+// with site "a-b", "acme-a" with site "b").
+func (s TenantScope) SparkplugGroup() string { return fmt.Sprintf("org-%d", s.OrgID) }
 
 // orgRoleACLs builds the complete ACL set for an organization's Mosquitto role.
 //
@@ -422,7 +410,10 @@ func orgRoleACLs(s TenantScope) []map[string]interface{} {
 	// --- Sparkplug B -----------------------------------------------------------
 	// spBv1.0/{group}/{msgtype}/{edge_node}[/{device}]; a "{ns}/{group}/{msgtype}/#"
 	// filter also covers the node-level topics ("#" matches zero levels).
-	for _, g := range s.SparkplugGroups() {
+	// The drivers of a box are this organization's edge nodes: births, data,
+	// deaths (their will included) on its group, and the commands addressed
+	// to it — NCMD's rebirth — received, never sent.
+	if g := s.SparkplugGroup(); s.OrgID > 0 {
 		for _, mt := range sparkplugEdgeOriginated {
 			a.sendReceive(fmt.Sprintf("%s/%s/%s/#", sparkplugNamespace, g, mt))
 			// engine-historian's cloud forwarder re-emits with msgtype and group
@@ -605,11 +596,11 @@ func uiViewerACLs(s TenantScope) []map[string]interface{} {
 	a.receive(topics.OrgFilter(s.OrgID))
 	a.subscribe(topics.OrgFilter(s.OrgID))
 
-	// Sparkplug: edge-originated message types of this organization's groups
+	// Sparkplug: edge-originated message types of this organization's group
 	// only. A viewer has no business seeing NCMD/DCMD — those carry setpoint
 	// writes, and reading them discloses what an operator is about to do to a
-	// machine. No sites, no groups, nothing granted.
-	for _, g := range s.SparkplugGroups() {
+	// machine.
+	if g := s.SparkplugGroup(); s.OrgID > 0 {
 		for _, mt := range sparkplugEdgeOriginated {
 			a.receive(fmt.Sprintf("%s/%s/%s/#", sparkplugNamespace, g, mt))
 			// engine-historian re-emits with group and msgtype swapped.
@@ -719,8 +710,8 @@ func (d *DynsecClient) CreateExternalReader(scope TenantScope, username, passwor
 }
 
 // uiWriterACLs is the write grant of the Unified Namespace: publishing write
-// requests (uns/{org}/…/{measure}/_set) of this organization, and nothing
-// else. It is a role of its own, added to an external login next to the
+// requests (uns/{org}/…/{measure}/_set, and Sparkplug's DCMD/NCMD) of this
+// organization, and nothing else. It is a role of its own, added to an external login next to the
 // read-only one only when an administrator says the login may write; core-api
 // still checks every request (the tag, its gateway, the value) and audits it.
 //
@@ -730,6 +721,13 @@ func (d *DynsecClient) CreateExternalReader(scope TenantScope, username, passwor
 func uiWriterACLs(orgID int) []map[string]interface{} {
 	a := newACLSet()
 	a.send(topics.OrgSetFilter(orgID))
+	// The same grant for a Sparkplug host: commands to this organization's
+	// edge nodes only — DCMD (a write, checked and audited by core-api like
+	// a _set) and NCMD (a rebirth request).
+	group := TenantScope{OrgID: orgID}.SparkplugGroup()
+	for _, mt := range sparkplugCommands {
+		a.send(fmt.Sprintf("%s/%s/%s/#", sparkplugNamespace, group, mt))
+	}
 	return a.entries
 }
 
@@ -802,8 +800,8 @@ func (d *DynsecClient) SetClientEnabled(username string, enabled bool) error {
 // BrokerClient is one identity the broker knows about, for the maintenance
 // panel: what exists, not what we think exists.
 type BrokerClient struct {
-	Username string `json:"username"`
-	Disabled bool   `json:"disabled"`
+	Username string   `json:"username"`
+	Disabled bool     `json:"disabled"`
 	Roles    []string `json:"roles"`
 }
 

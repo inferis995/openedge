@@ -95,6 +95,24 @@ func TestTagDirectory(t *testing.T) {
 	}
 }
 
+// An OpenEdge edge node's metric names its tag by id (its alias), under the
+// gateway of the edge node, in the organization of the group: another
+// organization naming the same gateway and tag finds nothing.
+func TestTagDirectoryByGateway(t *testing.T) {
+	db := testSchema(t)
+	d := newTagDirectory(db)
+	d.missRetry = 0
+	if info, err := d.byGateway(1, 1, 2); err != nil || info.ID != 2 || info.OrganizationID != 1 {
+		t.Fatalf("by gateway %+v %v", info, err)
+	}
+	if _, err := d.byGateway(2, 1, 2); err == nil {
+		t.Error("another organization's group found the tag")
+	}
+	if _, err := d.byGateway(1, 1, 99); err == nil {
+		t.Error("an unknown tag id found")
+	}
+}
+
 // Rows go in by batch; each caller hears its row is committed.
 func TestHistoryWriter(t *testing.T) {
 	db := testSchema(t)

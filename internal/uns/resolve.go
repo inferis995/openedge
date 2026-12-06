@@ -164,6 +164,25 @@ func Place(tags []Tag) {
 // GatewayTopics is the value topic of every tag of one gateway, by tag id:
 // what a driver publishes on.
 func GatewayTopics(ctx context.Context, db *sql.DB, gatewayID int) (map[int]string, error) {
+	tags, err := GatewayTags(ctx, db, gatewayID)
+	if err != nil {
+		return nil, err
+	}
+	return Topics(tags), nil
+}
+
+// Topics is the value topic of each tag, by tag id.
+func Topics(tags []Tag) map[int]string {
+	out := make(map[int]string, len(tags))
+	for i := range tags {
+		out[tags[i].ID] = tags[i].Topic
+	}
+	return out
+}
+
+// GatewayTags is every tag of one gateway, placed: its topics, and what its
+// Sparkplug births say about each measure.
+func GatewayTags(ctx context.Context, db *sql.DB, gatewayID int) ([]Tag, error) {
 	var org int
 	err := db.QueryRowContext(ctx, `
 		SELECT s.org_id FROM gateways g JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id
@@ -175,14 +194,33 @@ func GatewayTopics(ctx context.Context, db *sql.DB, gatewayID int) (map[int]stri
 	if err != nil {
 		return nil, err
 	}
-	out := map[int]string{}
+	out := make([]Tag, 0, 64)
 	for i := range tags {
 		if tags[i].GatewayID == gatewayID {
-			out[tags[i].ID] = tags[i].Topic
+			out = append(out, tags[i])
 		}
 	}
 	return out, nil
 }
+
+// MachineName is the name of the tag's machine (its gateway's, for a tag of
+// no machine).
+func (t *Tag) MachineName() string { return t.machineName }
+
+// MachineType is the machine's equipment type: "gateway" for the
+// placeholder machine of the tags of no machine, "machine" when none is set.
+func (t *Tag) MachineType() string {
+	switch {
+	case t.AssetID == 0:
+		return "gateway"
+	case t.machineType == "":
+		return "machine"
+	}
+	return t.machineType
+}
+
+// MachineDescription is the machine's description.
+func (t *Tag) MachineDescription() string { return t.machineDescription }
 
 // OrgTopics is the value topic of every tag of an organization, by tag id.
 func OrgTopics(ctx context.Context, db *sql.DB, orgID int) (map[int]string, error) {

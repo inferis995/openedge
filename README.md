@@ -91,7 +91,7 @@ Each customer organization is fully isolated: siloed data, siloed MQTT credentia
 - **Real-Time Processing** — Sub-second latency with Redis caching and WebSocket push
 - **Time-Series Database** — TimescaleDB with automatic retention policies
 - **Write Commands** — Bidirectional PLC control via MQTT (i3X write permission)
-- **Sparkplug B** — Dual format support (plain MQTT + Sparkplug B)
+- **Sparkplug B on every driver** — each gateway an edge node (`spBv1.0/org-{org}/…`), machines as devices, measures as aliased metrics with units; births, report by exception, deaths (will), rebirth, DCMD writes checked and audited like every write ([docs/adr/0002-sparkplug-on-every-driver.md](docs/adr/0002-sparkplug-on-every-driver.md))
 
 **Alarms & Analytics**
 - **Advanced Alarm System** — Configurable thresholds, delays, hysteresis, per-tag ACK
@@ -99,6 +99,7 @@ Each customer organization is fully isolated: siloed data, siloed MQTT credentia
 - **AI-Ops Endpoints** — Z-score anomaly detection, alarm digest, org snapshot
 - **Custom KPIs** — Operator-defined metrics with window aggregation
 - **CSV Reports** — History, alarms, audit log exports
+- **Scheduled reports** — PDF and Excel from per-organization templates (tables, charts, KPIs, alarms), by day/week/month and by tariff band (F1/F2/F3), archived and emailed on a cron ([docs/REPORTS.md](docs/REPORTS.md))
 
 **Multi-Tenant SaaS**
 - **Organization Isolation** — Data, MQTT, users all scoped per org
@@ -271,7 +272,7 @@ Internet
 
 **Multi-tenant isolation**: each organization has its own MQTT user (`org-{id}`), its own Unified Namespace tree (`uns/{org_id}/#`, the only one its logins can read), and JWT org_id claim. Data is always filtered server-side by org_id — no cross-tenant leakage is possible.
 
-**Unified Namespace**: every value lives on one MQTT tree, `uns/{org_id}/{site}/{area}/{line}/{machine}/{measure}`, retained (a client that connects reads the whole plant's current state at once), with `…/_meta` (unit, limits, type), `…/{machine}/_meta`, `…/{machine}/_events/alarm` and `…/{measure}/_set` for logins allowed to write. Tags bound to a machine keep their topic when the PLC moves to another gateway. See [docs/adr/0001-unified-namespace.md](docs/adr/0001-unified-namespace.md).
+**Unified Namespace**: every value lives on one MQTT tree, `uns/{org_id}/{site}/{area}/{line}/{machine}/{measure}`, retained (a client that connects reads the whole plant's current state at once), with `…/_meta` (unit, limits, type), `…/{machine}/_meta`, `…/{machine}/_events/alarm` and `…/{measure}/_set` for logins allowed to write. Tags bound to a machine keep their topic when the PLC moves to another gateway. A machine publishes its state (`…/_state`), its OEE (`…/_oee`, OEE module) and its recipe loads; an area its shift (`…/{area}/_state`). The **Unified Namespace** page of the web UI browses the tree with live values (`openedge uns tree`, MCP `browse_uns`). See [docs/adr/0001-unified-namespace.md](docs/adr/0001-unified-namespace.md).
 
 ---
 
@@ -715,6 +716,8 @@ GET  /api/audit/actions                  # List of action types
 # Reports
 GET  /api/reports/history.csv            # Historical data export
 GET  /api/reports/alarms.csv             # Alarms export
+GET  /api/reports/templates              # Scheduled reports: templates, schedules, archive (docs/REPORTS.md)
+POST /api/reports/schedules/:id/run      # Generate and send now
 ```
 
 ### Tag Import Format
@@ -792,10 +795,10 @@ read its comment for what that check does and does not prove.
 
 The same binary speaks [Model Context Protocol](https://modelcontextprotocol.io),
 so Claude Code — or any MCP client — can read plant data and act on it.
-**Seventy-four tools**, covering tags, alarms, gateways, sites, areas, synoptics and HTML
+**Ninety-eight tools**, covering tags, alarms, gateways, sites, areas, synoptics and HTML
 widgets, equipment templates (a unit's synoptic drawn from its points), fleet, LoRaWAN,
 BACnet (scan, import, alarms, commands, schedules and calendars, trend logs), KNX (ETS import, bus monitor), M-Bus (meter scan and import), OEE and losses, forecasts and machines, shifts and
-maintenance, and the AI-Ops endpoints.
+maintenance, scheduled reports, calculated tags and rules, the module catalog, and the AI-Ops endpoints.
 
 **Local — stdio.** The client starts the process and talks over its standard
 input and output. In Claude Code:

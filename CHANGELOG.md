@@ -23,6 +23,15 @@ How this file is kept (docs/RELEASES.md):
 
 ### Security
 
+- **One organization could read another's Sparkplug B traffic, and a DCMD
+  skipped every write check.** The Sparkplug group was `{org slug}-{site
+  slug}`, which two organizations could share (`acme` + site `a-b`, `acme-a`
+  + site `b`), and the drivers carried out a DCMD themselves, parsed as JSON,
+  without the gateway's write setting, the range check, the engineering-unit
+  conversion or the audit. The group is now `org-{org id}`, granted exactly,
+  and a DCMD goes through core-api like a namespace `_set`
+  (docs/adr/0002-sparkplug-on-every-driver.md).
+
 - **Cloud sync sent its broker password encrypted.** core-api stores
   `cloud_mqtt_password` encrypted; the historian read it as stored and
   logged in with the ciphertext, and its container had no `ENCRYPTION_KEY`
@@ -70,7 +79,8 @@ How this file is kept (docs/RELEASES.md):
   trend, synoptics, forwards, i3X and alarm rules. engine-historian evaluates
   it when an input changes (or every period), sharded by connected
   component, chains in topological order, bad input → bad output, only on
-  the active server of a pair, and publishes it retained on its own topic.
+  the active server of a pair, and publishes it retained on its own topic
+  and as a Sparkplug B metric of the gateway's edge node (ADR 0002).
   A dependency cycle is refused when saved (`400 dependency_cycle`); a tag of
   another organization cannot be named. Rules: a condition with a duration
   (`for`), a clear condition (hysteresis), a throttle and actions — open and
@@ -80,8 +90,52 @@ How this file is kept (docs/RELEASES.md):
   what its actions did. API `/api/calculated-tags` (with `/test` and
   `/dependencies`) and `/api/rules`; pages **Tag calcolati** and **Regole**
   with an expression editor, tag picker and live preview; `openedge calc` and
-  `openedge rules`; 12 new MCP tools (89 in all). Acceptance and a load run
+  `openedge rules`; 12 new MCP tools (98 in all with the other changes of this release). Acceptance and a load run
   with 10,000 calculated tags (docs/CALCULATED_TAGS.md).
+- **Scheduled reports** (core, `internal/reports`, `docs/REPORTS.md`,
+  Report → Report programmati). Per-organization templates (JSON: tables of
+  tags × aggregates, line/bar charts, KPI tiles, alarm summary, text; header
+  with organization, site and logo) rendered server-side to PDF (pure Go,
+  vector charts) and Excel (real numbers, native charts) over a day, week,
+  month or chosen dates in the organization's or site's time zone, also by
+  time band: configurable calendars of bands and holidays, with the Italian
+  ARERA F1/F2/F3 as a preset. Aggregates include a counter's growth
+  (`delta`, energy meters) and a rate's integral (kW → kWh); they read the
+  historian's hourly aggregates. Cron schedules per report, a job queue in
+  Postgres with retries and backoff that runs each job on one server only
+  (`FOR UPDATE SKIP LOCKED`, standby servers idle), an archive with
+  retention, delivery by email to users and other addresses, with a signed
+  expiring download link instead of attachments above a size threshold.
+  New permission `can_manage_reports` for editing and running; everyone in
+  the organization reads and downloads. CLI `openedge reports …` and eight
+  MCP tools (`list_report_templates`, `save_report_template`,
+  `save_report_schedule`, `run_report`, `list_report_archive`,
+  `get_report_link`, …). Links in emails need `OPENEDGE_PUBLIC_URL`.
+- **Sparkplug B on every driver, on by default** (Modbus, S7, OPC UA, MQTT,
+  Redis, BACnet, KNX, M-Bus, LoRaWAN): each gateway is an edge node,
+  `spBv1.0/org-{org}/…/{gateway}_{id}/{machine}`, its machines are devices
+  and its measures metrics aliased by tag id, born with unit, range and type
+  (NBIRTH/DBIRTH), reported by exception, dead with its PLC (DDEATH) and with
+  its driver (NDEATH, as the will of its own MQTT session, and on a stop),
+  born again on `Node Control/Rebirth`. A host with the write grant writes
+  with DCMD, checked and audited like every write. `SPARKPLUG_ENABLED=false`
+  turns it off for a driver; the publish mode still applies. Tested against
+  an independent host (Eclipse Tahu's schema, pysparkplug) in the acceptance
+  run.
+- **Unified Namespace explorer** (web UI *Unified Namespace*, core): the
+  organization's tree site → area → line → machine → measure, opened level by
+  level, with live values, metadata (unit, description, limits, type, tag
+  id), last update, alarms, the machine's state and every topic with a copy
+  button; search. `GET /api/uns/tree`, `GET /api/uns/node`;
+  `openedge uns tree|node`; MCP `browse_uns`.
+- **Machine state, OEE and shift on the namespace**: `…/{machine}/_state`
+  (from its state tag, or `PUT /api/uns/machines/{id}/state` for a machine
+  without one), `…/{machine}/_oee` (organizations with the OEE module),
+  `…/{site}/{area}/_state` with the running shift, and the events
+  `_events/state`, `_events/shift`, `_events/recipe`.
+- The machine form chooses the machine's **area** (or the area of its first
+  tag), with the line and the equipment type suggested from the existing
+  ones and the equipment templates.
 
 - **Module catalog: one core, vertical packs** (`internal/modules`,
   `docs/MODULES.md`). The core is always on and can no longer be switched
@@ -291,8 +345,25 @@ How this file is kept (docs/RELEASES.md):
   of an alarm notified earlier. Off by default: only the newest reading is
   evaluated.
 
+### Changed (action may be needed)
+
+- **Sparkplug B identities changed**: group `org-{org id}` (was
+  `{org}-{site}`), edge node `{gateway}_{gateway id}` (was
+  `{area}-{gateway}`), device = the machine (was the gateway), metric = the
+  namespace measure with the tag id as alias. Births are no longer retained:
+  a host asks for them with `NCMD Node Control/Rebirth` (Ignition and Tahu
+  hosts do). A host that writes needs an external login with the write
+  grant. The historian stores the drivers' Sparkplug values only with
+  `publish_mode = sparkplug_only` (otherwise the namespace carries the same
+  values). The acceptance run needs `pysparkplug` in
+  `$OPENEDGE_BACNET_PYTHON`.
+
 ### Changed
 
+- **The first namespace sync of a large plant takes half the time**: the
+  metadata and the clears are published in batches instead of one PUBACK at
+  a time — 100,000 tags from 18.7 s to 9.7 s (`loadgen -sync`,
+  docs/adr/0001-unified-namespace.md).
 - **The historian keeps up with large plants.** A tag was found with one
   query per tag every minute that compared slugged names with no index, so
   each lookup read the whole tags table: with 50,000 tags it stored about
@@ -406,6 +477,12 @@ How this file is kept (docs/RELEASES.md):
 
 ### Dependencies
 
+- Added `github.com/signintech/gopdf` v0.38.7 (MIT, pure Go; with
+  `phpdave11/gofpdi`) for the PDF reports. `golang.org/x/image` (BSD,
+  already indirect through excelize) is now direct — the Go fonts embedded in
+  the PDFs, the WebP decoder for organization logos — and goes from v0.44.0
+  to v0.45.0, which fixes GO-2026-6222 (excessive memory in the VP8L/WebP
+  decoder, which the logo path would otherwise reach).
 - `github.com/expr-lang/expr` v1.18.1 (MIT), the expression language of the
   calculated tags and rules: no dependencies of its own.
 

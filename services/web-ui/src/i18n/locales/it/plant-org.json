@@ -502,7 +502,8 @@
       "can_manage_shifts": "Gestire turni e assegnazioni",
       "can_view_audit": "Vedere il log di audit",
       "can_download_installer": "Scaricare l'installer edge (contiene le credenziali dei gateway)",
-      "can_export_config": "Esportare configurazione tag (import/export fogli tag)"
+      "can_export_config": "Esportare configurazione tag (import/export fogli tag)",
+      "can_manage_reports": "Gestire i report programmati (modelli, programmazioni, destinatari)"
     },
     "saving": "Salvataggio…",
     "save_permissions": "Salva i permessi",

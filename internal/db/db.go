@@ -1654,6 +1654,7 @@ func runAutoMigrations(db *sql.DB) error {
 
 	migrateUNS(mctx, db)
 	migrateCalc(mctx, db)
+	MigrateReports(mctx, db)
 
 	log.Println("[DB] Auto-migrations completed successfully")
 	return nil
@@ -1695,6 +1696,17 @@ func migrateUNS(ctx context.Context, db *sql.DB) {
 		`CREATE TABLE IF NOT EXISTS uns_topic_pins (
 			tag_id INT PRIMARY KEY REFERENCES tags(id) ON DELETE CASCADE,
 			topic  TEXT NOT NULL
+		)`,
+		// The state of a machine with no state tag, as the API set it
+		// (PUT /api/uns/machines/{id}/state): published retained on
+		// …/{machine}/_state.
+		`CREATE TABLE IF NOT EXISTS uns_machine_states (
+			asset_id   INT PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE,
+			org_id     INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+			state      TEXT NOT NULL,
+			reason     TEXT NOT NULL DEFAULT '',
+			set_by     TEXT NOT NULL DEFAULT '',
+			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 		)`,
 	} {
 		if _, err := db.ExecContext(ctx, q); err != nil {

@@ -64,6 +64,16 @@ driver ──uns/{org}/…/{measure}──▶ engine-historian ──▶ tag_his
 - **Status.** The last value, quality, evaluation time and error of each
   calculated tag (`calc_status`) and rule (`rule_state`) are written every
   five seconds, in two statements whatever their number.
+- **Sparkplug B** (docs/adr/0002-sparkplug-on-every-driver.md): the area's
+  gateway of calculated tags is an edge node like every driver's gateway,
+  `spBv1.0/org-{org}/…/calculated_{gateway id}/{machine}`, run by the
+  historian on the active server — its own MQTT session with its NDEATH as
+  will, births with unit and type, DDATA by exception, re-birth when tags
+  are added or changed, NDEATH when the server stops evaluating (standby,
+  stop) or `SPARKPLUG_ENABLED=false`. Values go out through the same
+  `sparkplug.Publisher` as a driver's, so the platform's publish mode applies
+  (`sparkplug_only`: no namespace value, the historian stores the metric). A
+  DCMD to a calculated tag is refused like any write to it.
 - The gateways of calculated tags say `online` every 30 s while a server
   evaluates them (`sys/health/{org}/{gateway}`), and their tags' alarm rules
   are judged by the historian with `internal/alarms`, as a driver judges its
