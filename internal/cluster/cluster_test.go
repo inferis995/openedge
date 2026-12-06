@@ -89,3 +89,42 @@ func TestReplicaOnPrimary(t *testing.T) {
 		t.Errorf("%+v", st)
 	}
 }
+
+// A process that follows its server's role (engine-historian) sees it from
+// the lock its driver-manager holds, without taking anything: neither server
+// changes role because of it.
+func TestObserveShared(t *testing.T) {
+	db1, db2, db3 := testDB(t), testDB(t), testDB(t)
+	ctx := context.Background()
+	a := &Node{DB: db1, Mode: "shared", Name: "obs-a"}
+	b := &Node{DB: db2, Mode: "shared", Name: "obs-b"}
+	defer a.Release()
+	defer b.Release()
+	oa := &Node{DB: db3, Mode: "shared", Name: "obs-a"}
+	ob := &Node{DB: db3, Mode: "shared", Name: "obs-b"}
+	if r, err := ob.Observe(ctx); r != Standby || err != nil {
+		t.Fatalf("nothing held: %s %v", r, err)
+	}
+	if r, _ := a.Role(ctx); r != Active {
+		t.Fatalf("a: %s", r)
+	}
+	if r, _ := oa.Observe(ctx); r != Active {
+		t.Fatalf("a's observer: %s", r)
+	}
+	if r, _ := ob.Observe(ctx); r != Standby {
+		t.Fatalf("b's observer: %s", r)
+	}
+	if r, _ := b.Role(ctx); r != Standby {
+		t.Fatalf("observing took the lock away from a: b is %s", r)
+	}
+	a.Release()
+	if r, _ := b.Role(ctx); r != Active {
+		t.Fatalf("b after a let go: %s", r)
+	}
+	if r, _ := ob.Observe(ctx); r != Active {
+		t.Fatalf("b's observer after the switchover: %s", r)
+	}
+	if r, _ := (&Node{}).Observe(ctx); r != Single {
+		t.Fatalf("single: %s", r)
+	}
+}

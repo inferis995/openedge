@@ -98,7 +98,7 @@ func handleUNSSet(a *topics.Address, topic string, payload []byte, retained bool
 		})
 		return
 	}
-	sendWrite(db, mqttClient, writeTarget{ID: t.ID, GatewayID: t.GatewayID, Code: t.Code, DataType: t.DataType},
+	_ = sendWrite(db, mqttClient, writeTarget{ID: t.ID, GatewayID: t.GatewayID, Code: t.Code, DataType: t.DataType},
 		value, issuedAt, "uns", t.OrgID, topic)
 }
 
@@ -194,6 +194,7 @@ func unsRelevant(path string) bool {
 	for _, p := range []string{
 		"/api/tags", "/api/gateways", "/api/sites", "/api/areas", "/api/organizations",
 		"/api/forecast/assets", "/api/alarms", "/api/equipment", "/api/system/restore", "/api/inventory",
+		"/api/calculated-tags",
 	} {
 		if path == p || strings.HasPrefix(path, p+"/") {
 			return true

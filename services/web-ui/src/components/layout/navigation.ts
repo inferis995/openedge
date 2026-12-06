@@ -6,10 +6,10 @@
 // spelled a page by capitalising its URL ("Oee-profiles").
 import type { LucideIcon } from 'lucide-react';
 import {
-    Activity, Bell, Building2, ChefHat, ClipboardList, Clock, Cpu, Factory,
+    Activity, Bell, Building2, Calculator, ChefHat, ClipboardList, Clock, Cpu, Factory,
     FileText, Gauge, History, LayoutDashboard, LayoutTemplate, Lock, Map, MapPin,
     Network, PackageOpen, Plug, Radio, Rocket, Server, Settings, Shield, Tags, Target,
-    TrendingUp, Users, Wrench, Sparkles,
+    TrendingUp, Users, Wrench, Workflow, Sparkles,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -81,6 +81,7 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
                 { key: 'nav.gateways', path: '/gateways', icon: Cpu, hint: 'nav.hint.gateways' },
                 { key: 'nav.map', path: '/map', icon: Map, hint: 'nav.hint.map' },
                 { key: 'nav.tags', path: '/tags', icon: Tags, hint: 'nav.hint.tags' },
+                { key: 'nav.calculated_tags', path: '/calculated-tags', icon: Calculator, hint: 'nav.hint.calculated_tags' },
                 { key: 'nav.inventory', path: '/inventory', icon: ClipboardList, hint: 'nav.hint.inventory' },
             ],
         },
@@ -89,6 +90,7 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
             items: [
                 { key: 'nav.synoptics', path: '/synoptics', icon: LayoutTemplate, hint: 'nav.hint.synoptics' },
                 { key: 'nav.alarms', path: '/alarms', icon: Bell, hint: 'nav.hint.alarms' },
+                { key: 'nav.rules', path: '/rules', icon: Workflow, hint: 'nav.hint.rules' },
                 { key: 'nav.recipes', path: '/recipes', icon: ChefHat, hint: 'nav.hint.recipes' },
                 { key: 'nav.shifts', path: '/shifts', icon: Clock, hint: 'nav.hint.shifts' },
                 { key: 'nav.maintenance', path: '/maintenance', icon: Wrench, hint: 'nav.hint.maintenance' },

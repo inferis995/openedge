@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -200,6 +201,28 @@ func DeliverWebhookEvent(db *sql.DB, orgID int, event string, payload interface{
 	for _, h := range hooks {
 		go deliverWithRetry(db, h.id, h.url, h.secret, body)
 	}
+}
+
+// DeliverWebhookTo sends an event to one webhook of the organization (a
+// rule's action names it), whatever events it subscribes to. It answers
+// false when the organization has no such enabled webhook.
+func DeliverWebhookTo(db *sql.DB, orgID, webhookID int, event string, payload interface{}) bool {
+	var url, secret string
+	if err := db.QueryRowContext(context.Background(), `SELECT url, secret FROM webhooks WHERE id = $1 AND org_id = $2 AND enabled = true`,
+		webhookID, orgID).Scan(&url, &secret); err != nil {
+		return false
+	}
+	body, err := json.Marshal(map[string]interface{}{
+		"event":        event,
+		"org_id":       orgID,
+		"payload":      payload,
+		"delivered_at": time.Now().UTC().Format(time.RFC3339),
+	})
+	if err != nil {
+		return false
+	}
+	go deliverWithRetry(db, webhookID, url, secret, body)
+	return true
 }
 
 func deliverWithRetry(db *sql.DB, webhookID int, url, secret string, body []byte) {

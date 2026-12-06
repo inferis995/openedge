@@ -346,6 +346,13 @@ func (c *Client) Publish(topic string, payload interface{}) error {
 	return c.PublishWithQoS(topic, payload, 0, false)
 }
 
+// PublishQuiet is PublishWithQoS without the log line: for a publisher that
+// sends thousands of values a second (the calculated tags) and keeps its own
+// counters.
+func (c *Client) PublishQuiet(topic string, payload interface{}, qos byte, retained bool) error {
+	return c.publish(topic, payload, qos, retained, false)
+}
+
 // PublishWithQoS publishes a message to a topic with specified QoS and retain flag.
 //
 // With store-and-forward on, a publish that fails — broker down, timeout,
@@ -357,9 +364,15 @@ func (c *Client) Publish(topic string, payload interface{}) error {
 //
 // With no spool the behavior is the old one, error included.
 func (c *Client) PublishWithQoS(topic string, payload interface{}, qos byte, retained bool) error {
+	return c.publish(topic, payload, qos, retained, true)
+}
+
+func (c *Client) publish(topic string, payload interface{}, qos byte, retained, logIt bool) error {
 	err := c.publishNow(topic, payload, qos, retained)
 	if err == nil {
-		log.Printf("[MQTT] Published to topic %s (QoS=%d, retained=%t): %v", topic, qos, retained, payload)
+		if logIt {
+			log.Printf("[MQTT] Published to topic %s (QoS=%d, retained=%t): %v", topic, qos, retained, payload)
+		}
 		return nil
 	}
 	if c.spool == nil {

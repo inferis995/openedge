@@ -1,6 +1,7 @@
 import api from './client';
 
-export type WebhookEvent = 'alarm.active' | 'alarm.cleared' | 'tag.write' | 'edge.online' | 'edge.offline';
+export type WebhookEvent = 'alarm.active' | 'alarm.cleared' | 'tag.write' | 'edge.online' | 'edge.offline'
+    | 'rule.active' | 'rule.cleared';
 
 export interface Webhook {
     id: number;
@@ -37,4 +38,6 @@ export const WEBHOOK_EVENTS: { value: WebhookEvent; label: string }[] = [
     { value: 'tag.write', label: 'Tag write command' },
     { value: 'edge.online', label: 'Edge came online' },
     { value: 'edge.offline', label: 'Edge went offline' },
+    { value: 'rule.active', label: 'Rule activated' },
+    { value: 'rule.cleared', label: 'Rule cleared' },
 ];

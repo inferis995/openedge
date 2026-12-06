@@ -74,6 +74,8 @@ type HistorianService struct {
 	shards *shardPool
 	// forwards sends each organization's values to its own external brokers.
 	forwards *forward.Manager
+	// calc evaluates the calculated tags and the rules (calc.go).
+	calc *calcService
 
 	// deviceTagMap tracks which tag IDs have been seen from each Sparkplug
 	// device.  Key = "groupID/edgeNodeID/deviceID", Value = set of tag IDs.
@@ -306,6 +308,12 @@ func main() {
 	}
 	service.history.start()
 
+	// Calculated tags and rules: before the namespace subscription, so the
+	// first values reach them.
+	calcCtx, stopCalc := context.WithCancel(context.Background())
+	defer stopCalc()
+	service.calc = service.startCalc(calcCtx, mqttClient)
+
 	// Initialize Cloud Sync Broker
 	service.setupCloudClient()
 
@@ -386,6 +394,7 @@ func main() {
 	drained := make(chan struct{})
 	go func() {
 		service.shards.close()
+		service.calc.stop()
 		service.history.close()
 		close(drained)
 	}()
@@ -577,6 +586,7 @@ func (s *HistorianService) dispatchDataMessage(topic string, payload []byte) {
 	key := naming.Slug(t.OrgName) + "-" + naming.Slug(t.SiteName) + "/" + naming.Slug(t.AreaName) + "-" +
 		naming.Slug(t.GatewayName) + "/" + naming.Slug(t.Alias)
 	info := tagInfoOf(t)
+	s.calc.observe(t.ID, p.V, p.Ts, p.Q)
 	s.shards.run(key, func() { s.handleDataMessage(topic, payload, info, p.MQTTPayload) })
 }
 
@@ -919,6 +929,7 @@ func (s *HistorianService) handleMetric(group, node, deviceKey string, metric *s
 
 	// Track this tag under its device for DEATH handling
 	s.trackDeviceTag(deviceKey, tagInfo.ID)
+	s.calc.observe(tagInfo.ID, metric.Value, sampleTimestamp(time.Now, metric.Timestamp, payloadTs), legacyQuality)
 	s.forward(tagInfo, metric.Value, sampleTimestamp(time.Now, metric.Timestamp, payloadTs), sparkplug.ConvertSparkplugToLegacyQuality(metric.Quality))
 
 	// Prefer the metric's own timestamp, then the payload's, then now.

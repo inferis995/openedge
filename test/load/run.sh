@@ -8,9 +8,11 @@
 #
 #	PGUSER=test PGPASSWORD=test test/load/run.sh [scenario ...]
 #
-# A scenario is tags:rate:seconds (default: 50000:1000:60 100000:2000:60
-# 100000:5000:60 100000:10000:60). Ports 6380, 1884 and 18082, so it can
-# run beside the acceptance suite.
+# A scenario is tags:rate:seconds[:calc] (default: 50000:1000:60 100000:2000:60
+# 100000:5000:60 100000:10000:60). calc is the number of calculated tags
+# (internal/calc) reading the first tags, made before the run (default 0:
+# none, and those of an earlier scenario removed). Ports 6380, 1884 and
+# 18082, so it can run beside the acceptance suite.
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -71,15 +73,18 @@ rss_mb() { awk '/VmRSS/ {printf "%d", $2/1024}' "/proc/$1/status" 2> /dev/null |
 
 echo "== scenarios"
 for sc in "${SCENARIOS[@]}"; do
-	IFS=: read -r tags rate secs <<< "$sc"
-	"$WORK/loadgen" -dsn "$DSN" -mqtt 127.0.0.1:1884 -tags "$tags" -setup-only > /dev/null 2>&1
+	IFS=: read -r tags rate secs calc <<< "$sc"
+	calc=${calc:-0}
+	"$WORK/loadgen" -dsn "$DSN" -mqtt 127.0.0.1:1884 -tags "$tags" -calc "$calc" -setup-only > /dev/null 2>&1
+	# The engine reloads the definitions and warms the windows up.
+	[ "$calc" != 0 ] && sleep 10
 	# A restart of the services would hide a leak: they keep running across
 	# scenarios. They hear about the new tags as they would in production
 	# (core-api and the historian cache tag lookups).
 	c0=$(cpu_ms $CORE) h0=$(cpu_ms $HIST) m0=$(cpu_ms $MOSQ)
 	pg_snap > "$WORK/pg0"
 	t0=$(date +%s%N)
-	"$WORK/loadgen" -dsn "$DSN" -mqtt 127.0.0.1:1884 -tags "$tags" -rate "$rate" -duration "${secs}s" -drain 3m \
+	"$WORK/loadgen" -dsn "$DSN" -mqtt 127.0.0.1:1884 -tags "$tags" -calc "$calc" -rate "$rate" -duration "${secs}s" -drain 3m \
 		> "$WORK/result-$sc.json" 2> "$WORK/loadgen-$sc.log"
 	t1=$(date +%s%N)
 	wall=$(( (t1 - t0) / 1000000 ))
@@ -97,6 +102,9 @@ print(f"  {r['tags']:>6} tags {r['rate_per_s']:>5}/s for {r['duration_s']:.0f}s:
       f"p99 {r['latency_p99_ms']:.0f} ms")
 print(f"         CPU (of one core) core-api {cpu(core)}, historian {cpu(hist)}, mosquitto {cpu(mosq)}, "
       f"postgres {cpu(pg)}; RSS core-api {core_mb:.0f} MB, historian {hist_mb:.0f} MB")
+if r.get('calc_tags'):
+    print(f"         {r['calc_tags']} calculated tags: {r['calc_evaluations']} evaluations, "
+          f"{r['calc_stored']} calculated values stored")
 PY
 done
 echo "(results and logs in $WORK)"

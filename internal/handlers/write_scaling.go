@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/ralph/industrial-edge-middleware/internal/bacnet"
+	"github.com/ralph/industrial-edge-middleware/internal/calc"
 	"github.com/ralph/industrial-edge-middleware/internal/knx"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/scaling"
@@ -131,6 +132,9 @@ func gatewayAcceptsWrites(ctx context.Context, db *sql.DB, gatewayID int, code s
 		}
 		if strings.EqualFold(driverType, "MBUS") {
 			return fmt.Errorf("%w (%s): meters are read, not commanded", ErrDriverCannotWrite, driverType)
+		}
+		if strings.EqualFold(driverType, calc.DriverType) {
+			return fmt.Errorf("%w (%s): a calculated tag is computed from its expression, not written", ErrDriverCannotWrite, driverType)
 		}
 		return fmt.Errorf("%w (%s)", ErrDriverCannotWrite, driverType)
 	}

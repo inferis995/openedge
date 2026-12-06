@@ -60,6 +60,29 @@ How this file is kept (docs/RELEASES.md):
 
 ### Added
 
+- **Calculated tags and rules** (`internal/calc`, `docs/CALCULATED_TAGS.md`),
+  in the core. A calculated tag is an expression over the organization's
+  other tags — math, conditionals, `avg/min/max/delta(tag, "15m")`,
+  `integral(power, "15m")` (kW → kWh), `counter_delta(counter, "1h")` across
+  rollovers and resets — in a sandboxed language (expr, MIT: no builtins but
+  the listed ones, no loops, a memory budget). It is an ordinary tag on the
+  area's new `CALCULATED` gateway, so it has its namespace topic, history,
+  trend, synoptics, forwards, i3X and alarm rules. engine-historian evaluates
+  it when an input changes (or every period), sharded by connected
+  component, chains in topological order, bad input → bad output, only on
+  the active server of a pair, and publishes it retained on its own topic.
+  A dependency cycle is refused when saved (`400 dependency_cycle`); a tag of
+  another organization cannot be named. Rules: a condition with a duration
+  (`for`), a clear condition (hysteresis), a throttle and actions — open and
+  clear an alarm, write a tag through the audited write path (`rule:org-N`),
+  notify (per channel), call a webhook (`rule.active` / `rule.cleared`);
+  state inactive → pending → active → cleared, every transition recorded with
+  what its actions did. API `/api/calculated-tags` (with `/test` and
+  `/dependencies`) and `/api/rules`; pages **Tag calcolati** and **Regole**
+  with an expression editor, tag picker and live preview; `openedge calc` and
+  `openedge rules`; 12 new MCP tools (89 in all). Acceptance and a load run
+  with 10,000 calculated tags (docs/CALCULATED_TAGS.md).
+
 - **Module catalog: one core, vertical packs** (`internal/modules`,
   `docs/MODULES.md`). The core is always on and can no longer be switched
   off: edge, every driver, plant, alarms, history, trend, synoptics,
@@ -380,6 +403,11 @@ How this file is kept (docs/RELEASES.md):
   were stamped with its arrival.
 - Two tags reading different fields of the same JSON message on one MQTT
   topic: only the first was ever updated.
+
+### Dependencies
+
+- `github.com/expr-lang/expr` v1.18.1 (MIT), the expression language of the
+  calculated tags and rules: no dependencies of its own.
 
 ## [3.5.0] - 2026-10-06
 

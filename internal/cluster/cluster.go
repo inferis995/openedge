@@ -153,8 +153,37 @@ func (n *Node) sharedRole(ctx context.Context) (string, error) {
 		_ = conn.Close()
 		return Standby, nil
 	}
+	// The session says whose lock it is, for the processes of this server
+	// that only observe the role (Observe).
+	_, _ = conn.ExecContext(ctx, `SELECT set_config('application_name', $1, false)`, holderName(n.Name))
 	n.lock = conn
 	return Active, nil
+}
+
+// holderName is the application_name of the session holding the lock for
+// the server named name.
+func holderName(name string) string { return "openedge-active:" + name }
+
+// Observe says what this server is, taking nothing: in shared mode it reads
+// whether the lock is held by this server's session (OPENEDGE_NODE_NAME)
+// instead of trying to take it. For a process that must follow the role of
+// its server — not compete with driver-manager for it: a second process
+// taking the lock would make its own server's driver-manager a standby.
+func (n *Node) Observe(ctx context.Context) (string, error) {
+	if n.Mode != "shared" {
+		return n.Role(ctx)
+	}
+	var held bool
+	err := n.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+		WHERE l.locktype = 'advisory' AND l.granted AND ((l.classid::bigint << 32) | l.objid::bigint) = $1
+		AND a.application_name = $2)`, lockKey, holderName(n.Name)).Scan(&held)
+	if err != nil {
+		return Standby, err
+	}
+	if held {
+		return Active, nil
+	}
+	return Standby, nil
 }
 
 // Release gives the lock up (shared mode), for a clean switchover.
@@ -230,12 +259,22 @@ func (n *Node) Status(ctx context.Context) Status {
 // Watch calls onChange whenever the role changes, checking every interval,
 // until ctx ends. The first role is reported too.
 func (n *Node) Watch(ctx context.Context, interval time.Duration, onChange func(role string, err error)) {
+	n.watch(ctx, interval, n.Role, onChange)
+}
+
+// WatchObserved is Watch with Observe: it follows the role, taking nothing.
+func (n *Node) WatchObserved(ctx context.Context, interval time.Duration, onChange func(role string, err error)) {
+	n.watch(ctx, interval, n.Observe, onChange)
+}
+
+func (n *Node) watch(ctx context.Context, interval time.Duration, roleOf func(context.Context) (string, error),
+	onChange func(role string, err error)) {
 	last := ""
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
 		cctx, cancel := context.WithTimeout(ctx, interval)
-		role, err := n.Role(cctx)
+		role, err := roleOf(cctx)
 		cancel()
 		if role != last {
 			onChange(role, err)

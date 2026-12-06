@@ -28,6 +28,8 @@ import ReportsPage from '@/pages/ReportsPage';
 import ShiftsPage from '@/pages/ShiftsPage';
 import MaintenancePage from '@/pages/MaintenancePage';
 import CustomKPIsPage from '@/pages/CustomKPIsPage';
+import CalculatedTagsPage from '@/pages/CalculatedTagsPage';
+import RulesPage from '@/pages/RulesPage';
 import OEEProfilesPage from '@/pages/OEEProfilesPage';
 import OEEKioskPage from '@/pages/OEEKioskPage';
 import TvSynopticsPage from '@/pages/TvSynopticsPage';
@@ -164,6 +166,8 @@ function App() {
                     <Route path="/map" element={<MapPage />} />
                     <Route path="/inventory" element={<InventoryPage />} />
                     <Route path="/tags" element={<TagsPage />} />
+                    <Route path="/calculated-tags" element={<CalculatedTagsPage />} />
+                    <Route path="/rules" element={<RulesPage />} />
                     <Route path="/system" element={<SystemPage />} />
                     <Route path="/trend" element={<TrendPage />} />
                     <Route path="/forecasts" element={<ForecastsPage />} />

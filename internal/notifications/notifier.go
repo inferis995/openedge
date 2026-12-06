@@ -36,6 +36,22 @@ type Event struct {
 	Description  string    // free-text from the alarm definition
 	OccurredAt   time.Time // when the event happened (UTC)
 	OrgID        int       // for multi-tenant scope filtering (0 = on-prem)
+	// Channels, when set, limits the event to these channels (by Name):
+	// a rule's notification that asks for Telegram only.
+	Channels []string
+}
+
+// wants says whether the event goes to channel name.
+func (e *Event) wants(name string) bool {
+	if len(e.Channels) == 0 {
+		return true
+	}
+	for _, c := range e.Channels {
+		if strings.EqualFold(c, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // Channel is anything that can deliver a notification. Implementations
@@ -122,7 +138,7 @@ func (d *Dispatcher) Dispatch(e Event) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		for _, ch := range channels {
-			if !ch.Enabled() {
+			if !ch.Enabled() || !e.wants(ch.Name()) {
 				continue
 			}
 			if err := ch.Send(ctx, &e); err != nil {

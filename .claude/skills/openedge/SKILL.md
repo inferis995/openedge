@@ -1,6 +1,6 @@
 ---
 name: openedge
-description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 77 tool, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
+description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 89 tool, tag calcolati e regole, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
 version: 7.0.0
 tags: [industrial, iot, provisioning, alarms, historian, timeseries, scada, i3x, cesmii, monitoring, multi-tenant, saas, oee, webhooks, security, nis2, infrastructure, health, ota, fleet, lorawan, bacnet, bms, shadows, sso, oidc, rbac, cli, mcp, influxdb, slack, teams, pagerduty]
 ---
@@ -1044,7 +1044,7 @@ client remoto. Gli stessi 39 tool su entrambi i trasporti.
 }
 ```
 
-Dopo la configurazione, Claude Code vede 77 tool nativi OpenEdge e 5 prompt guidati
+Dopo la configurazione, Claude Code vede 89 tool nativi OpenEdge e 5 prompt guidati
 (`daily-digest`, `offline-triage`, `forecast-review`, `forecast-setup`, `commission-gateway`).
 
 I primi 31 **leggono** un impianto (18 su stato, allarmi e storico, 4 su OEE e perdite, 9 su previsioni, macchine, produzione e configurazione). I restanti lo **costruiscono**: gerarchia,
@@ -1089,6 +1089,27 @@ l'interfaccia.
 | `detect_anomalies` | GET /api/aiops/anomalies |
 | `get_alarm_digest` | GET /api/aiops/alarms/digest |
 | `check_health` | GET /health + /ready |
+
+**Tag calcolati e regole** (docs/CALCULATED_TAGS.md) — un tag calcolato è
+un'espressione sui tag dell'organizzazione (per alias, `t42` o
+`tag("Nome con spazi")`; finestre `integral(potenza, "15m")` in valore·ore,
+`avg/min/max/delta(tag, "1h")`, `counter_delta(contatore, "1h"[, max])`;
+`good(tag)`, `quality(tag)`, `age(tag)`), pubblicato sul suo topic UNS e
+storicizzato come ogni tag. Una regola è una condizione con durata (`for_ms`),
+isteresi (`clear_condition`) e azioni (`alarm`, `write`, `notify`, `webhook`).
+Provare sempre l'espressione con `test_expression` / `test_rule` prima di
+salvarla; un ciclo di dipendenze è rifiutato (400 `dependency_cycle`).
+
+| Tool MCP | Equivalente REST |
+|----------|-----------------|
+| `list_calculated_tags` | GET /api/calculated-tags |
+| `create_calculated_tag` / `update_calculated_tag` / `delete_calculated_tag` | POST / PUT / DELETE /api/calculated-tags |
+| `test_expression` | POST /api/calculated-tags/test |
+| `get_calculated_dependencies` | GET /api/calculated-tags/dependencies |
+| `list_rules` | GET /api/rules |
+| `create_rule` / `update_rule` / `delete_rule` | POST / PUT / DELETE /api/rules |
+| `test_rule` | POST /api/rules/test |
+| `get_rule_events` | GET /api/rules/{id}/events |
 
 **Previsioni** — dove vanno i tag:
 

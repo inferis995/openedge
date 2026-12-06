@@ -15,6 +15,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
+	"github.com/ralph/industrial-edge-middleware/internal/calc"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
@@ -725,6 +726,19 @@ func (h *GatewaysHandler) Update(c *gin.Context) {
 
 	// Validate driver_type if provided
 	validDriverTypesUpdate := map[string]bool{"S7": true, "MODBUS_TCP": true, "MQTT": true, "OPC_UA": true, "LORAWAN": true, "BACNET_IP": true, "KNX_IP": true, "MBUS": true}
+	// A gateway of calculated tags (internal/calc) keeps its type, and no
+	// gateway becomes one: the API of the calculated tags makes them.
+	if req.DriverType != nil {
+		var current string
+		_ = h.db.QueryRowContext(c.Request.Context(), `SELECT driver_type FROM gateways WHERE id = $1`, id).Scan(&current)
+		if current == calc.DriverType || *req.DriverType == calc.DriverType {
+			if *req.DriverType != current {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "a gateway of calculated tags keeps its type, and no gateway becomes one"})
+				return
+			}
+			req.DriverType = nil
+		}
+	}
 	if req.DriverType != nil && !validDriverTypesUpdate[*req.DriverType] {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "driver_type must be 'S7', 'MODBUS_TCP', 'MQTT', 'OPC_UA', 'LORAWAN', 'BACNET_IP', 'KNX_IP' or 'MBUS'"})
 		return

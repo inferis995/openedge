@@ -19,6 +19,7 @@ page, the CLI, the MCP server and the route test.
 | `plant` | sites, areas, gateways, tags, map, inventory |
 | `drivers` | Modbus, S7, OPC UA, MQTT, LoRaWAN, BACnet, KNX, M-Bus and future drivers |
 | `alarms` | alarms, acknowledgements, notifications |
+| `automation` | calculated tags and rules (`docs/CALCULATED_TAGS.md`) |
 | `historian` | tag history, events, exports |
 | `trend` | charts and saved trend views |
 | `synoptics` | SCADA mimic pages |

@@ -122,7 +122,7 @@ func annotateTool(name string) *mcpToolAnnotations {
 		verb = name[:j]
 	}
 	switch verb {
-	case "list", "get", "check", "detect":
+	case "list", "get", "check", "detect", "test":
 		a.ReadOnlyHint = &t
 		a.IdempotentHint = &t
 	case "delete", "write", "fleet", "send", "release":
@@ -884,6 +884,7 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 	tools = append(tools, mbusTools()...)
 	tools = append(tools, equipmentTools()...)
 	tools = append(tools, moduleTools()...)
+	tools = append(tools, calcTools()...)
 	for i := range tools {
 		tools[i].Annotations = annotateTool(tools[i].Name)
 		addOrgArg(&tools[i])
@@ -1102,6 +1103,9 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		return out, err
 	}
 	if out, ok, err := s.moduleTool(name, args); ok {
+		return out, err
+	}
+	if out, ok, err := s.calcTool(name, args); ok {
 		return out, err
 	}
 	switch name {

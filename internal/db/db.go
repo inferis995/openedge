@@ -888,7 +888,7 @@ func runAutoMigrations(db *sql.DB) error {
 		`ALTER TABLE gateways DROP CONSTRAINT IF EXISTS gateways_driver_type_check`)
 	if _, err := db.ExecContext(context.Background(),
 		`ALTER TABLE gateways ADD CONSTRAINT gateways_driver_type_check
-		 CHECK (driver_type IN ('S7','MODBUS_TCP','MQTT','OPC_UA','LORAWAN','BACNET_IP','KNX_IP','MBUS'))`); err != nil {
+		 CHECK (driver_type IN ('S7','MODBUS_TCP','MQTT','OPC_UA','LORAWAN','BACNET_IP','KNX_IP','MBUS','CALCULATED'))`); err != nil {
 		log.Printf("Warning: failed to update gateways_driver_type_check: %v", err)
 	}
 
@@ -1653,6 +1653,7 @@ func runAutoMigrations(db *sql.DB) error {
 	}
 
 	migrateUNS(mctx, db)
+	migrateCalc(mctx, db)
 
 	log.Println("[DB] Auto-migrations completed successfully")
 	return nil
@@ -1698,6 +1699,103 @@ func migrateUNS(ctx context.Context, db *sql.DB) {
 	} {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			log.Printf("Warning: Unified Namespace migration: %v", err)
+		}
+	}
+}
+
+// migrateCalc adds the calculated tags and the rules (internal/calc,
+// docs/CALCULATED_TAGS.md). Idempotent.
+//
+//   - gateways of driver_type CALCULATED (the constraint above): one per area
+//     that has calculated tags, made by the API, polled by no driver. A
+//     calculated tag is an ordinary row of tags on it, so its topic, history,
+//     trend, synoptics, forwards and i3X are those of any tag.
+//   - calculated_tags: the expression of such a tag. inputs are the tags it
+//     reads (for the dependency view and the cycle check), bindings how each
+//     name of the expression was resolved when it was saved.
+//   - calc_status: what the evaluator last did with it (written in batches).
+//   - automation_rules, rule_state, rule_events: rules (condition, timing,
+//     actions), where each stands, and every transition with what its
+//     actions did. rule_events is also the queue from the evaluator
+//     (engine-historian) to core-api, which carries out the actions.
+func migrateCalc(ctx context.Context, db *sql.DB) {
+	for _, q := range []string{
+		`CREATE TABLE IF NOT EXISTS calculated_tags (
+			tag_id      INT PRIMARY KEY REFERENCES tags(id) ON DELETE CASCADE,
+			org_id      INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+			expression  TEXT NOT NULL,
+			inputs      INT[] NOT NULL DEFAULT '{}',
+			bindings    JSONB NOT NULL DEFAULT '{}',
+			trigger     TEXT NOT NULL DEFAULT 'on_change' CHECK (trigger IN ('on_change','periodic')),
+			period_ms   INT NOT NULL DEFAULT 0 CHECK (period_ms >= 0),
+			enabled     BOOLEAN NOT NULL DEFAULT TRUE,
+			description TEXT NOT NULL DEFAULT '',
+			created_by  INT REFERENCES users(id) ON DELETE SET NULL,
+			created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_calculated_tags_org ON calculated_tags (org_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_calculated_tags_inputs ON calculated_tags USING GIN (inputs)`,
+		`CREATE TABLE IF NOT EXISTS calc_status (
+			tag_id       INT PRIMARY KEY REFERENCES tags(id) ON DELETE CASCADE,
+			last_value   DOUBLE PRECISION,
+			last_quality INT,
+			last_eval_at TIMESTAMPTZ,
+			last_error   TEXT NOT NULL DEFAULT '',
+			evaluations  BIGINT NOT NULL DEFAULT 0,
+			updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`,
+		`CREATE TABLE IF NOT EXISTS automation_rules (
+			id              SERIAL PRIMARY KEY,
+			org_id          INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+			name            TEXT NOT NULL,
+			description     TEXT NOT NULL DEFAULT '',
+			condition       TEXT NOT NULL,
+			clear_condition TEXT NOT NULL DEFAULT '',
+			inputs          INT[] NOT NULL DEFAULT '{}',
+			bindings        JSONB NOT NULL DEFAULT '{}',
+			for_ms          INT NOT NULL DEFAULT 0 CHECK (for_ms >= 0),
+			clear_for_ms    INT NOT NULL DEFAULT 0 CHECK (clear_for_ms >= 0),
+			throttle_ms     INT NOT NULL DEFAULT 0 CHECK (throttle_ms >= 0),
+			severity        TEXT NOT NULL DEFAULT 'warning',
+			actions         JSONB NOT NULL DEFAULT '[]',
+			enabled         BOOLEAN NOT NULL DEFAULT TRUE,
+			template        TEXT NOT NULL DEFAULT '',
+			created_by      INT REFERENCES users(id) ON DELETE SET NULL,
+			created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_automation_rules_org ON automation_rules (org_id)`,
+		`CREATE TABLE IF NOT EXISTS rule_state (
+			rule_id        INT PRIMARY KEY REFERENCES automation_rules(id) ON DELETE CASCADE,
+			state          TEXT NOT NULL DEFAULT 'inactive',
+			since          TIMESTAMPTZ,
+			last_fired_at  TIMESTAMPTZ,
+			active_fired   BOOLEAN NOT NULL DEFAULT FALSE,
+			last_value     DOUBLE PRECISION,
+			last_eval_at   TIMESTAMPTZ,
+			last_error     TEXT NOT NULL DEFAULT '',
+			alarm_event_id INT,
+			updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`,
+		`CREATE TABLE IF NOT EXISTS rule_events (
+			id         BIGSERIAL PRIMARY KEY,
+			rule_id    INT NOT NULL REFERENCES automation_rules(id) ON DELETE CASCADE,
+			org_id     INT NOT NULL,
+			from_state TEXT NOT NULL,
+			to_state   TEXT NOT NULL,
+			fired      BOOLEAN NOT NULL DEFAULT FALSE,
+			value      DOUBLE PRECISION,
+			at         TIMESTAMPTZ NOT NULL,
+			handled_at TIMESTAMPTZ,
+			outcome    JSONB,
+			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_rule_events_rule ON rule_events (rule_id, id DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_rule_events_pending ON rule_events (id) WHERE handled_at IS NULL`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			log.Printf("Warning: calculated tags migration: %v", err)
 		}
 	}
 }
