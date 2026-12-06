@@ -7,7 +7,7 @@
 import type { LucideIcon } from 'lucide-react';
 import {
     Activity, Bell, Building2, ChefHat, ClipboardList, Clock, Cpu, Factory,
-    FileText, Gauge, History, LayoutDashboard, LayoutTemplate, Lock, Map, MapPin,
+    FileText, FolderTree, Gauge, History, LayoutDashboard, LayoutTemplate, Lock, Map, MapPin,
     Network, PackageOpen, Plug, Radio, Rocket, Server, Settings, Shield, Tags, Target,
     TrendingUp, Users, Wrench, Sparkles,
 } from 'lucide-react';
@@ -81,6 +81,7 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
                 { key: 'nav.gateways', path: '/gateways', icon: Cpu, hint: 'nav.hint.gateways' },
                 { key: 'nav.map', path: '/map', icon: Map, hint: 'nav.hint.map' },
                 { key: 'nav.tags', path: '/tags', icon: Tags, hint: 'nav.hint.tags' },
+                { key: 'nav.uns', path: '/uns', icon: FolderTree, hint: 'nav.hint.uns' },
                 { key: 'nav.inventory', path: '/inventory', icon: ClipboardList, hint: 'nav.hint.inventory' },
             ],
         },

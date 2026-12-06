@@ -106,6 +106,8 @@ func TestTheInstallerSetsEveryVariableTheAgentReads(t *testing.T) {
 		"DRIVER_NETWORK": true,
 		// Unset, each driver keeps db.ForDriver's small pool.
 		"DRIVER_DB_MAX_OPEN_CONNS": true,
+		// Unset, Sparkplug B is on (internal/sparkplug.Enabled).
+		"SPARKPLUG_ENABLED": true,
 	}
 
 	for name := range wanted {

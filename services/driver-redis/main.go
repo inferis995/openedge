@@ -20,7 +20,6 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/settings"
 	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
-	"github.com/ralph/industrial-edge-middleware/internal/uns"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/ralph/industrial-edge-middleware/internal/naming"
@@ -76,10 +75,9 @@ type Driver struct {
 	pollFailures int
 	badPublished bool // BAD quality already published for this outage
 
-	// Sparkplug B support
-	sparkplugClient *sparkplug.SparkplugClient
-	dualPublisher   *sparkplug.DualPublisher
-	sparkplugMu     sync.RWMutex
+	// pub publishes every value: its namespace topic and, with Sparkplug B
+	// on (the default), this gateway's edge node.
+	pub *sparkplug.Publisher
 
 	// Settings manager for publish mode and RBE
 	settingsManager *settings.Manager
@@ -176,13 +174,10 @@ func main() {
 		log.Printf("[DRIVER-REDIS] Warning: Failed to load settings: %v", err)
 	}
 
+	driver.pub = sparkplug.NewPublisher(mqttClient, &sparkplug.Setup{MQTT: mqttCfg, Mode: driver.publishMode})
+
 	if err := driver.loadConfig(); err != nil {
 		log.Fatalf("Failed to load gateway configuration: %v", err)
-	}
-
-	// Initialize Sparkplug B client if enabled
-	if getEnv("SPARKPLUG_ENABLED", "true") == "true" {
-		driver.initSparkplugClient()
 	}
 
 	// Subscribe to reload command
@@ -217,10 +212,8 @@ func main() {
 
 	log.Println("[DRIVER-REDIS] Shutting down...")
 
-	// Publish DDEATH before shutting down, then NDEATH for the node itself
-	// (the device dies first, then the node that hosted it).
-	driver.publishDDEATH()
-	driver.publishSparkplugNodeDeath()
+	// Announce the edge node's death to Sparkplug hosts before we go.
+	driver.pub.Close()
 
 	close(driver.stopChan)
 
@@ -297,7 +290,7 @@ func (d *Driver) loadConfig() error {
 		tags = append(tags, tag)
 	}
 
-	unsTopics, unsErr := uns.GatewayTopics(context.Background(), d.database, d.gatewayID)
+	unsTopics, unsErr := d.pub.Load(context.Background(), d.database, d.gatewayID)
 	if unsErr != nil {
 		// Keep the previous configuration rather than publish nowhere.
 		return fmt.Errorf("placing the tags in the namespace: %w", unsErr)
@@ -326,50 +319,6 @@ func (d *Driver) loadConfig() error {
 
 	log.Printf("[DRIVER-REDIS] Loaded config: %d tags", len(tags))
 	return nil
-}
-
-func (d *Driver) initSparkplugClient() {
-	d.configMu.RLock()
-	cfg := d.config
-	d.configMu.RUnlock()
-
-	if cfg == nil {
-		return
-	}
-
-	d.sparkplugMu.Lock()
-	defer d.sparkplugMu.Unlock()
-
-	// Build Sparkplug B identifiers
-	groupID := sparkplug.BuildGroupID(cfg.OrgName, cfg.Site)
-	edgeNodeID := sparkplug.BuildEdgeNodeID(cfg.Area, cfg.Gateway.Name)
-
-	config := sparkplug.Config{
-		MQTTHost:     getEnv("MQTT_HOST", "localhost"),
-		MQTTPort:     getEnvInt("MQTT_PORT", 1883),
-		MQTTClientID: fmt.Sprintf("sparkplug-redis-%d", d.gatewayID),
-		GroupID:      groupID,
-		EdgeNodeID:   edgeNodeID,
-		EnableLegacy: true,
-	}
-
-	// SetConnected(true) publishes the NBIRTH announcing this edge node.
-	// It must happen before any DBIRTH/DDATA, or a Sparkplug host discards
-	// everything this gateway sends and loops asking for a rebirth.
-	d.sparkplugClient = sparkplug.NewClient(config, d.mqttClient)
-	d.sparkplugClient.SetConnected(true)
-
-	// Create dual publisher
-	d.dualPublisher = sparkplug.NewDualPublisher(
-		d.sparkplugClient,
-		cfg.OrgName,
-		cfg.Site,
-		cfg.Area,
-		cfg.Gateway.Name,
-		cfg.OrgID,
-	)
-
-	log.Printf("[DRIVER-REDIS] Sparkplug B client initialized: group=%s, node=%s", groupID, edgeNodeID)
 }
 
 func (d *Driver) connectRedis(config map[string]interface{}) error {
@@ -425,75 +374,12 @@ func (d *Driver) setConnectionState(connected bool) {
 	d.handleConnectionStateChange(connected, wasConnected)
 }
 
+// handleConnectionStateChange: the edge node's devices die (DDEATH) and are
+// born again (DBIRTH) with the link to Redis.
 func (d *Driver) handleConnectionStateChange(connected, wasConnected bool) {
-	d.sparkplugMu.RLock()
-	spClient := d.sparkplugClient
-	cfg := d.config
-	d.sparkplugMu.RUnlock()
-
-	if spClient == nil || !spClient.IsConnected() || cfg == nil {
-		return
+	if connected != wasConnected {
+		d.pub.SetOnline(connected)
 	}
-
-	if connected && !wasConnected {
-		// Coming online - send DBIRTH with all current tag values
-		log.Printf("[DRIVER-REDIS] Sending DBIRTH (device coming online)")
-		var tagsData []sparkplug.TagData
-		for _, t := range cfg.Tags {
-			tagsData = append(tagsData, sparkplug.TagData{
-				TagID:     t.ID,
-				DeviceID:  t.Alias,
-				Value:     d.previousValues[t.ID],
-				DataType:  t.DataType,
-				Timestamp: time.Now().UnixMilli(),
-				Quality:   192, // GOOD
-				OrgID:     cfg.OrgID,
-			})
-		}
-		if err := spClient.PublishDBIRTH(slugify(cfg.Gateway.Name), tagsData); err != nil {
-			log.Printf("[DRIVER-REDIS] Failed to publish DBIRTH: %v", err)
-		}
-	} else if !connected && wasConnected {
-		// Going offline - send DDEATH
-		log.Printf("[DRIVER-REDIS] Sending DDEATH (device going offline)")
-		if err := spClient.PublishDDEATH(slugify(cfg.Gateway.Name)); err != nil {
-			log.Printf("[DRIVER-REDIS] Failed to publish DDEATH: %v", err)
-		}
-	}
-}
-
-func (d *Driver) publishDDEATH() {
-	d.sparkplugMu.RLock()
-	spClient := d.sparkplugClient
-	cfg := d.config
-	d.sparkplugMu.RUnlock()
-
-	if spClient == nil || !spClient.IsConnected() || cfg == nil {
-		return
-	}
-
-	log.Printf("[DRIVER-REDIS] Sending DDEATH (shutdown)")
-	if err := spClient.PublishDDEATH(slugify(cfg.Gateway.Name)); err != nil {
-		log.Printf("[DRIVER-REDIS] Failed to publish DDEATH: %v", err)
-	}
-}
-
-// publishSparkplugNodeDeath publishes NDEATH on a graceful shutdown.
-//
-// It cannot ride on the MQTT Last Will: MQTT allows exactly one Will per
-// connection and this driver's single mqtt.Client already wills
-// sys/health/{gateway_id}="offline", which core-api and the OpenEdge UI depend
-// on for gateway status. So the death is announced explicitly here; without it
-// a host keeps this node's metrics marked live forever after a clean stop.
-func (d *Driver) publishSparkplugNodeDeath() {
-	d.sparkplugMu.RLock()
-	spClient := d.sparkplugClient
-	d.sparkplugMu.RUnlock()
-
-	if spClient == nil {
-		return
-	}
-	spClient.Disconnect() // sends NDEATH
 }
 
 func (d *Driver) run() {
@@ -518,9 +404,6 @@ func (d *Driver) run() {
 			return
 		case <-d.reloadChan:
 			d.loadConfig()
-			if getEnv("SPARKPLUG_ENABLED", "true") == "true" {
-				d.initSparkplugClient()
-			}
 			d.configMu.RLock()
 			ticker.Reset(scanRateDuration(d.config.Gateway.ScanRateMs))
 			d.configMu.RUnlock()
@@ -742,73 +625,25 @@ func (d *Driver) scalingFor(tagID int) scaling.Config {
 	return scaling.Config{}
 }
 
+// publishDual publishes a tag value: on its namespace topic and as a
+// Sparkplug metric, as the publish mode says (sparkplug.Publisher).
 func (d *Driver) publishDual(tagID int, alias string, value interface{}, dataType string, quality int, timestamp int64) {
-	d.configMu.RLock()
-	cfg := d.config
-	d.configMu.RUnlock()
-
-	if cfg == nil {
-		return
-	}
-
 	// Engineering-unit conversion happens here, once, on the way out — so every
 	// consumer (core-api, the historian, the cloud bridge) receives the same
 	// number in the same units, and the flag on the payload says so.
 	sc := d.scalingFor(tagID)
 	value = scaling.Apply(value, sc)
-
-	publishMode := models.PublishModeDual
-	if d.settingsManager != nil {
-		publishMode = d.settingsManager.Get().PublishMode
-	}
-
-	d.sparkplugMu.RLock()
-	dualPublisher := d.dualPublisher
-	sparkplugClient := d.sparkplugClient
-	d.sparkplugMu.RUnlock()
-
-	switch publishMode {
-	case models.PublishModeLegacyOnly:
-		d.publishLegacy(tagID, alias, value, timestamp, quality, sc.Enabled, cfg)
-
-	case models.PublishModeSparkplugOnly:
-		if sparkplugClient != nil && sparkplugClient.IsConnected() {
-			tagData := sparkplug.TagData{
-				TagID:     tagID,
-				DeviceID:  alias,
-				Value:     value,
-				DataType:  dataType,
-				Timestamp: timestamp,
-				Quality:   quality,
-				OrgID:     cfg.OrgID,
-				EUScaled:  sc.Enabled,
-			}
-			// DDATA goes to the GATEWAY device — the same device announced by
-			// PublishDBIRTH(slugify(cfg.Gateway.Name), …) in
-			// handleConnectionStateChange. The alias is the metric name.
-			if err := sparkplugClient.PublishSingleTag(slugify(cfg.Gateway.Name), tagData); err != nil {
-				log.Printf("[DRIVER-REDIS] Sparkplug publish error for %s: %v", alias, err)
-			}
-		}
-
-	default: // PublishModeDual
-		if dualPublisher != nil {
-			if err := dualPublisher.Publish(tagID, alias, cfg.Topics[tagID], value, dataType, quality, timestamp, sc.Enabled, d.mqttClient); err != nil {
-				log.Printf("[DRIVER-REDIS] Dual publish error for %s: %v", alias, err)
-			}
-		} else {
-			d.publishLegacy(tagID, alias, value, timestamp, quality, sc.Enabled, cfg)
-		}
+	if err := d.pub.Publish(tagID, value, quality, timestamp, sc.Enabled); err != nil {
+		log.Printf("[DRIVER-REDIS] Publish error for %s: %v", alias, err)
 	}
 }
 
-func (d *Driver) publishLegacy(tagID int, alias string, value interface{}, timestamp int64, quality int, euScaled bool, cfg *GatewayConfig) {
-	if err := uns.PublishValue(d.mqttClient, cfg.Topics[tagID], models.TagPayload{
-		TagID: tagID, OrgID: cfg.OrgID, Value: value,
-		Timestamp: timestamp, Quality: quality, EUScaled: euScaled,
-	}); err != nil {
-		log.Printf("[DRIVER-REDIS] Publish error for %s: %v", alias, err)
+// publishMode is the platform's publish mode (System → MQTT).
+func (d *Driver) publishMode() models.PublishMode {
+	if d.settingsManager == nil {
+		return models.PublishModeDual
 	}
+	return d.settingsManager.Get().PublishMode
 }
 
 // AlarmEventPayload is the sys/alarms message consumed by core-api

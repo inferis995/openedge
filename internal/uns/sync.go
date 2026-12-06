@@ -10,6 +10,9 @@ import (
 	"time"
 
 	"github.com/lib/pq"
+
+	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
+	"github.com/ralph/industrial-edge-middleware/internal/topics"
 )
 
 // Client is what the Syncer publishes with.
@@ -17,6 +20,48 @@ type Client interface {
 	Publisher
 	IsConnected() bool
 }
+
+// BatchPublisher publishes many messages without waiting for each one's
+// acknowledgement in turn (internal/mqtt's Client). A Syncer whose client
+// is one publishes its metadata and clears this way.
+type BatchPublisher interface {
+	PublishBatch(msgs []mqtt.Message) (int, error)
+}
+
+// publishAll publishes msgs, in one batch when the client can, one by one
+// otherwise; it returns which ones went out.
+func (s *Syncer) publishAll(msgs []mqtt.Message) []bool {
+	ok := make([]bool, len(msgs))
+	if b, can := s.MQTT.(BatchPublisher); can {
+		for start := 0; start < len(msgs); start += batchSize {
+			end := min(start+batchSize, len(msgs))
+			n, err := b.PublishBatch(msgs[start:end])
+			if err != nil {
+				// Which ones failed is not known: none counts, the next
+				// pass publishes them again.
+				log.Printf("[UNS] publishing %d topics: %d acknowledged, %v", end-start, n, err)
+				continue
+			}
+			for i := start; i < end; i++ {
+				ok[i] = true
+			}
+		}
+		return ok
+	}
+	for i := range msgs {
+		m := &msgs[i]
+		if err := s.MQTT.PublishWithQoS(m.Topic, string(m.Payload), m.QoS, m.Retained); err != nil {
+			log.Printf("[UNS] publishing %s: %v", m.Topic, err)
+			continue
+		}
+		ok[i] = true
+	}
+	return ok
+}
+
+// batchSize is how many messages one PublishBatch carries: a failure costs
+// at most this many again at the next pass.
+const batchSize = 5000
 
 // Syncer keeps the retained part of the namespace true to the configuration.
 // core-api runs one.
@@ -344,8 +389,15 @@ func (p *pass) want(ctx context.Context) error {
 	}
 	machines := Machines(tags)
 	for i := range machines {
+		n := machines[i].Node
 		doc, digest := encode(machines[i].Meta)
-		p.wanted[machines[i].Node.Meta()] = want{kind: "machine", doc: doc, digest: digest}
+		p.wanted[n.Meta()] = want{kind: "machine", doc: doc, digest: digest}
+		// What core-api publishes retained about the machine and its area
+		// (its state, its OEE, the shift): not published here, but recorded,
+		// so that a machine or an area renamed or gone has them cleared.
+		p.wanted[n.State()] = want{kind: "state"}
+		p.wanted[n.OEE()] = want{kind: "oee"}
+		p.wanted[topics.AreaState(n.OrgID, n.Site, n.Area)] = want{kind: "area"}
 	}
 	return nil
 }
@@ -395,21 +447,42 @@ func (p *pass) findStale() {
 }
 
 // publish publishes the metadata that changed and lists what to record.
+// One batch: with QoS 1 a publish that waits for its acknowledgement before
+// the next goes out is bounded by the round trip, and the first pass of a
+// plant of 100,000 tags publishes 100,000 documents
+// (docs/adr/0002-sparkplug-on-every-driver.md has the numbers).
 func (p *pass) publish() {
-	for topic, w := range p.wanted {
+	topics := make([]string, 0, len(p.wanted))
+	for topic := range p.wanted {
+		topics = append(topics, topic)
+	}
+	sort.Strings(topics)
+	var msgs []mqtt.Message
+	var sent []string
+	var keep []string
+	for _, topic := range topics {
+		w := p.wanted[topic]
 		h, ok := p.had[topic]
 		if ok && h.digest == w.digest && h.tagID == w.tagID && h.gateway == w.gateway {
 			continue
 		}
 		if w.doc != nil && (!ok || h.digest != w.digest) {
-			if err := PublishRetained(p.s.MQTT, topic, w.doc); err != nil {
-				// Not recorded: the next pass tries again.
-				log.Printf("[UNS] publishing %s: %v", topic, err)
-				continue
-			}
-			p.res.Published++
+			msgs = append(msgs, mqtt.Message{Topic: topic, Payload: w.doc, QoS: ValueQoS, Retained: true})
+			sent = append(sent, topic)
+			continue
 		}
-		u := &p.upserts
+		keep = append(keep, topic)
+	}
+	for i, ok := range p.s.publishAll(msgs) {
+		if ok {
+			// Not recorded when it failed: the next pass tries again.
+			p.res.Published++
+			keep = append(keep, sent[i])
+		}
+	}
+	u := &p.upserts
+	for _, topic := range keep {
+		w := p.wanted[topic]
 		u.topic, u.kind, u.digest = append(u.topic, topic), append(u.kind, w.kind), append(u.digest, w.digest)
 		u.tag = append(u.tag, sql.NullInt64{Int64: int64(w.tagID), Valid: w.tagID > 0})
 		u.gateway = append(u.gateway, sql.NullInt64{Int64: int64(w.gateway), Valid: w.gateway > 0})
@@ -471,11 +544,11 @@ func (p *pass) reloadGateways() {
 }
 
 func (s *Syncer) clear(topics []string) {
-	for _, t := range topics {
-		if err := Clear(s.MQTT, t); err != nil {
-			log.Printf("[UNS] clearing %s: %v", t, err)
-		}
+	msgs := make([]mqtt.Message, len(topics))
+	for i, t := range topics {
+		msgs[i] = mqtt.Message{Topic: t, QoS: ValueQoS, Retained: true}
 	}
+	s.publishAll(msgs)
 }
 
 // reclearLater clears the topics again a little later, unless a pass made

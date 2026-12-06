@@ -52,7 +52,8 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/naming"
 
 	"github.com/ralph/industrial-edge-middleware/internal/models"
-	"github.com/ralph/industrial-edge-middleware/internal/uns"
+	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
+	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
 
 	"github.com/ralph/industrial-edge-middleware/internal/scaling"
 )
@@ -142,6 +143,25 @@ type Driver struct {
 	lnsClient paho.Client // subscribes to LNS MQTT
 	sysClient paho.Client // publishes to OpenEdge internal MQTT
 	stopChan  chan struct{}
+	// pub publishes every value: its namespace topic and, with Sparkplug B
+	// on (the default), this gateway's edge node.
+	pub *sparkplug.Publisher
+}
+
+// sysPublisher publishes with the driver's internal MQTT client, once it
+// is connected (the namespace's publisher interface).
+type sysPublisher struct{ d *Driver }
+
+func (p sysPublisher) PublishWithQoS(topic string, payload interface{}, qos byte, retained bool) error {
+	c := p.d.sysClient
+	if c == nil {
+		return fmt.Errorf("not connected to the broker")
+	}
+	tok := c.Publish(topic, qos, retained, payload)
+	if !tok.WaitTimeout(10 * time.Second) {
+		return fmt.Errorf("publish timeout on %s", topic)
+	}
+	return tok.Error()
 }
 
 func main() {
@@ -178,6 +198,13 @@ func run() error {
 	}()
 
 	d := &Driver{gatewayID: gatewayID, db: db, stopChan: make(chan struct{})}
+	d.pub = sparkplug.NewPublisher(sysPublisher{d}, &sparkplug.Setup{MQTT: mqtt.Config{
+		Host:     getEnv("MQTT_HOST", "mosquitto"),
+		Port:     getEnvInt("MQTT_PORT", 1883),
+		ClientID: fmt.Sprintf("driver-lorawan-%d", gatewayID),
+		Username: os.Getenv("MQTT_USERNAME"),
+		Password: os.Getenv("MQTT_PASSWORD"),
+	}})
 	if err = d.loadConfig(db); err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
@@ -244,6 +271,8 @@ func run() error {
 	signal.Notify(sig, syscall.SIGTERM, syscall.SIGINT)
 	<-sig
 	close(d.stopChan)
+	// Announce the edge node's death to Sparkplug hosts before we go.
+	d.pub.Close()
 	d.publishHealth("offline")
 	log.Printf("Shutting down gateway %d", gatewayID)
 	return nil
@@ -306,7 +335,7 @@ func (d *Driver) loadTags(db *sql.DB) error {
 		// Abort the swap — keep the previous (complete) tag list.
 		return fmt.Errorf("tags iteration: %w", err)
 	}
-	unsTopics, err := uns.GatewayTopics(context.Background(), db, d.gatewayID)
+	unsTopics, err := d.pub.Load(context.Background(), db, d.gatewayID)
 	if err != nil {
 		return fmt.Errorf("placing the tags in the namespace: %w", err)
 	}
@@ -534,19 +563,11 @@ func (d *Driver) publishFields(deviceID string, fields map[string]interface{}, t
 		// driver, with the flag saying it has already happened.
 		sc := scaling.FromTag(&tag)
 		value := scaling.Apply(coerceValue(rawVal, tag.DataType), sc)
-		topic := unsTopics[tag.ID]
-		if topic == "" {
+		if unsTopics[tag.ID] == "" {
 			continue
 		}
-		payload, _ := json.Marshal(models.TagPayload{
-			TagID: tag.ID, OrgID: d.gateway.OrgID,
-			Value: value, Timestamp: tsMs, Quality: 0, EUScaled: sc.Enabled,
-		})
-		tok := d.sysClient.Publish(topic, uns.ValueQoS, true, payload)
-		if !tok.WaitTimeout(10 * time.Second) {
-			log.Printf("Publish timeout (tag %d)", tag.ID)
-		} else if tok.Error() != nil {
-			log.Printf("Publish error (tag %d): %v", tag.ID, tok.Error())
+		if err := d.pub.Publish(tag.ID, value, 0, tsMs, sc.Enabled); err != nil {
+			log.Printf("Publish error (tag %d): %v", tag.ID, err)
 		} else {
 			log.Printf("tag %d [%s] = %v", tag.ID, tag.Alias, value)
 		}

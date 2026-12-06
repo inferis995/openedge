@@ -55,7 +55,9 @@ func TestTwoOrganizationsCannotShareTopics(t *testing.T) {
 		{"same slug, other spelling", 0, "ACME_CORP", nil, true},
 		{"a new, distinct organization", 0, "Beta", nil, false},
 		{"the organization keeping its own name", 1, "Acme Corp", []string{"Plant A"}, false},
-		{"a site whose group is another organization's", 0, "a", []string{"b-c"}, true},
+		// The Sparkplug group is org-{id} now: "a" + site "b-c" and "a-b" +
+		// site "c" no longer share anything.
+		{"a site whose old Sparkplug group was another organization's", 0, "a", []string{"b-c"}, false},
 		{"a site of its own", 0, "a", []string{"b"}, false},
 	} {
 		err := checkTopicNames(ctx, db, tc.org, tc.oname, tc.sites)

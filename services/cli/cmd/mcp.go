@@ -883,6 +883,7 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 	tools = append(tools, knxTools()...)
 	tools = append(tools, mbusTools()...)
 	tools = append(tools, equipmentTools()...)
+	tools = append(tools, unsTools()...)
 	tools = append(tools, moduleTools()...)
 	for i := range tools {
 		tools[i].Annotations = annotateTool(tools[i].Name)
@@ -1099,6 +1100,9 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		return out, err
 	}
 	if out, ok, err := s.equipmentTool(name, args); ok {
+		return out, err
+	}
+	if out, ok, err := s.unsTool(name, args); ok {
 		return out, err
 	}
 	if out, ok, err := s.moduleTool(name, args); ok {

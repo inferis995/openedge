@@ -302,6 +302,8 @@ services:
       # it receive only that organization's commands: not as the administrator.
       # Set to platform to go back to the manager's own login.
       DRIVER_MQTT_CREDENTIALS: ${DRIVER_MQTT_CREDENTIALS:-organization}
+      # Every driver is a Sparkplug B edge node: false turns it off (.env.example).
+      SPARKPLUG_ENABLED: ${SPARKPLUG_ENABLED:-true}
       # For drivers on the host network (BACnet): see .env.example.
       HOST_NET_DB_HOST: ${HOST_NET_DB_HOST:-127.0.0.1}
       HOST_NET_DB_PORT: ${HOST_NET_DB_PORT:-5432}
