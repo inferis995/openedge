@@ -3,6 +3,7 @@ package reports
 import (
 	"bytes"
 	"context"
+	"github.com/ralph/industrial-edge-middleware/internal/alarms"
 	"math"
 	"strings"
 	"testing"
@@ -108,6 +109,13 @@ func (f *fakeSource) Alarms(context.Context, time.Time, time.Time, []string, int
 	return f.alarms, nil
 }
 
+func (f *fakeSource) AlarmKPI(context.Context, time.Time, time.Time) (*alarms.KPIReport, error) {
+	mtta := 120.0
+	return &alarms.KPIReport{Total: 20, AvgPer10Min: 3.33, MaxPer10Min: 19, PercentTimeInFlood: 16.67, MTTAS: &mtta,
+		Top:        []alarms.KPIPoint{{Tag: "temperatura", Message: "Troppo caldo", Count: 15, Percent: 75}},
+		Chattering: []alarms.KPIPoint{{Tag: "pressione", Message: "Oscilla", Count: 4, MaxInWindow: 4}}}, nil
+}
+
 func sampleDoc(t *testing.T) (*Document, *fakeSource) {
 	t.Helper()
 	loc := rome(t)
@@ -147,6 +155,7 @@ func sampleDoc(t *testing.T) (*Document, *fakeSource) {
 			{Type: SectionChart, Title: "Andamento", Tags: []int{2}, Chart: "line", Interval: "hour"},
 			{Type: SectionChart, Title: "Energia oraria", Tags: []int{1}, Chart: "bar", Aggregate: AggDelta, Interval: "hour"},
 			{Type: SectionAlarms, Title: "Allarmi", List: true},
+			{Type: SectionAlarmKPI, Title: "Prestazioni del sistema allarmi"},
 		},
 	}
 	def.Normalize()
@@ -197,6 +206,10 @@ func TestBuildNumbers(t *testing.T) {
 	}
 	if alarms := doc.Blocks[6].Tables; len(alarms) != 3 || alarms[0].Rows[0][1].Text != "3" {
 		t.Errorf("alarm tables %+v", alarms)
+	}
+	if k := doc.Blocks[7]; len(k.Tiles) != 12 || k.Tiles[0].Value != "20" || k.Tiles[3].Value != "16,7" || k.Tiles[5].Value != "2,0" ||
+		len(k.Tables) != 2 || k.Tables[0].Rows[0][2].Text != "15" || k.Tables[1].Rows[0][3].Text != "4" {
+		t.Errorf("alarm_kpi block %+v", k)
 	}
 }
 

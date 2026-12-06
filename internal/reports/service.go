@@ -29,7 +29,7 @@ import (
 // (cluster.Node). A standby server's database is read-only or not its own:
 // it queues and generates nothing.
 type RoleSource interface {
-	Role(ctx context.Context) (string, error)
+	Observe(ctx context.Context) (string, error)
 }
 
 // MailFunc sends an email with attachments (notifications.SendMail).
@@ -297,7 +297,9 @@ func (s *Service) active(ctx context.Context) bool {
 	if s.Node == nil {
 		return true
 	}
-	role, err := s.Node.Role(ctx)
+	// Observed, never taken: the scheduler runs in core-api, which must
+	// not compete with driver-manager for shared mode's lock.
+	role, err := s.Node.Observe(ctx)
 	return err == nil && role != "standby"
 }
 

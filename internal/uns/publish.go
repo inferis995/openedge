@@ -69,4 +69,18 @@ type AlarmEvent struct {
 	Threshold *float64 `json:"threshold,omitempty"`
 	By        string   `json:"by,omitempty"`
 	Ts        int64    `json:"ts"`
+
+	// The alarm workflow (ISA-18.2, docs/ALARMS.md), added to the fields
+	// above: status keeps its old values for whoever reads them.
+	// State and PreviousState: NORM, UNACK, ACKED, RTNUN, SHLVD, DSUPR, OOSRV.
+	State         string `json:"state,omitempty"`
+	PreviousState string `json:"previous_state,omitempty"`
+	// Transition: raise, clear, ack, close, shelve, unshelve, suppress,
+	// unsuppress, out_of_service, return_to_service, escalate.
+	Transition      string `json:"transition,omitempty"`
+	Priority        int    `json:"priority,omitempty"`
+	Comment         string `json:"comment,omitempty"`
+	Until           int64  `json:"until,omitempty"` // a shelf's end, ms
+	EscalationLevel int    `json:"escalation_level,omitempty"`
+	DefinitionID    int    `json:"definition_id,omitempty"`
 }

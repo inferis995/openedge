@@ -23,6 +23,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	_ "github.com/ralph/industrial-edge-middleware/docs"
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
+	"github.com/ralph/industrial-edge-middleware/internal/alarms/workflow"
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/auth"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
@@ -827,6 +828,17 @@ func main() {
 			rules.DELETE("/:id", middleware.RequireRole(models.RoleAdmin), calcHandler.DeleteRule)
 		}
 
+		// One Node for the process: in shared mode it holds the advisory lock
+		// that makes this server the active one, and a second Node would
+		// compete with the first for it.
+		haNode := cluster.FromEnv(database)
+		haHandler = handlers.NewHAHandler(haNode)
+		// The alarm workflow: console, acknowledgements, shelving,
+		// escalations, on-call (docs/ALARMS.md). Its worker runs on the
+		// active server.
+		startAlarmWorkflow(database, redisClient, haNode)
+		alarmFlowHandler := handlers.NewAlarmWorkflowHandler(database, alarmFlow, mqttClient)
+
 		// Alarms endpoints (Global logic for viewing and acknowledging)
 		alarms := api.Group("/alarms")
 		alarms.Use(middleware.RequireAuth, middleware.OrganizationContext())
@@ -843,13 +855,40 @@ func main() {
 				alarmsHandler.AcknowledgeAlarm)
 			alarms.DELETE("/history/all", middleware.RequireRole(models.RoleAdmin), alarmsHandler.DeleteAllAlarmHistory)
 			alarms.DELETE("/history/:id", middleware.RequireRole(models.RoleAdmin), alarmsHandler.DeleteAlarmHistory)
+
+			// The alarm workflow (ISA-18.2): the console, bulk
+			// acknowledgement with a comment, notes, shelving (operators with
+			// the ack permission), out of service and closing (administrators),
+			// the KPIs, the master alarm database, escalation and on-call.
+			alarms.GET("/console", alarmFlowHandler.Console)
+			alarms.GET("/kpi", alarmFlowHandler.KPI)
+			alarms.GET("/shelved", alarmFlowHandler.Shelved)
+			alarms.GET("/definitions", alarmFlowHandler.Definitions)
+			alarms.GET("/settings", alarmFlowHandler.GetSettings)
+			alarms.PUT("/settings", middleware.RequireRole(models.RoleAdmin), alarmFlowHandler.PutSettings)
+			alarms.POST("/ack", middleware.RequirePermission(database, middleware.PermAckAlarms), alarmFlowHandler.AckMany)
+			alarms.GET("/events/:id", alarmFlowHandler.Get)
+			alarms.POST("/events/:id/notes", middleware.RequirePermission(database, middleware.PermAckAlarms), alarmFlowHandler.Note)
+			alarms.POST("/events/:id/close", middleware.RequireRole(models.RoleAdmin), alarmFlowHandler.Close)
+			alarms.POST("/shelve", middleware.RequirePermission(database, middleware.PermAckAlarms), alarmFlowHandler.Shelve)
+			alarms.POST("/unshelve", middleware.RequirePermission(database, middleware.PermAckAlarms), alarmFlowHandler.Unshelve)
+			alarms.POST("/out-of-service", middleware.RequireRole(models.RoleAdmin), alarmFlowHandler.OutOfService)
+			alarms.POST("/return-to-service", middleware.RequireRole(models.RoleAdmin), alarmFlowHandler.ReturnToService)
+			alarms.GET("/escalation-policies", alarmFlowHandler.ListPolicies)
+			alarms.GET("/escalation-policies/:id", alarmFlowHandler.GetPolicy)
+			alarms.POST("/escalation-policies", middleware.RequireRole(models.RoleAdmin), alarmFlowHandler.SavePolicy)
+			alarms.PUT("/escalation-policies/:id", middleware.RequireRole(models.RoleAdmin), alarmFlowHandler.SavePolicy)
+			alarms.DELETE("/escalation-policies/:id", middleware.RequireRole(models.RoleAdmin), alarmFlowHandler.DeletePolicy)
+			alarms.GET("/oncall/now", alarmFlowHandler.OnCallNow)
+			alarms.GET("/oncall/schedules", alarmFlowHandler.ListSchedules)
+			alarms.GET("/oncall/schedules/:id", alarmFlowHandler.GetSchedule)
+			alarms.POST("/oncall/schedules", middleware.RequireRole(models.RoleAdmin), alarmFlowHandler.SaveSchedule)
+			alarms.PUT("/oncall/schedules/:id", middleware.RequireRole(models.RoleAdmin), alarmFlowHandler.SaveSchedule)
+			alarms.DELETE("/oncall/schedules/:id", middleware.RequireRole(models.RoleAdmin), alarmFlowHandler.DeleteSchedule)
+			alarms.POST("/oncall/schedules/:id/overrides", middleware.RequireRole(models.RoleAdmin), alarmFlowHandler.AddOverride)
+			alarms.DELETE("/oncall/schedules/:id/overrides/:oid", middleware.RequireRole(models.RoleAdmin), alarmFlowHandler.DeleteOverride)
 		}
 
-		// One Node for the process: in shared mode it holds the advisory lock
-		// that makes this server the active one, and a second Node would
-		// compete with the first for it.
-		haNode := cluster.FromEnv(database)
-		haHandler = handlers.NewHAHandler(haNode)
 		// System endpoints
 		system := api.Group("/system")
 		system.Use(middleware.RequireAuth)
@@ -1849,25 +1888,47 @@ func handleAlarmEvent(topic string, payload []byte, db *sql.DB) {
 				log.Printf("[ALARM] Failed to insert trigger event: %v", err)
 			}
 		} else if event.Status == "CLEARED" {
-			_, err := db.Exec(`
+			err := db.QueryRow(`
 				UPDATE alarm_events
 				SET status = 'CLEARED', clear_time = $1
 				WHERE definition_id = $2
 				  AND tag_id = $3
 				  AND clear_time IS NULL
-			`, eventTime, event.DefinitionID, event.TagID)
-			if err != nil {
+				RETURNING id
+			`, eventTime, event.DefinitionID, event.TagID).Scan(&insertedID)
+			if err != nil && err != sql.ErrNoRows {
 				log.Printf("[ALARM] Failed to update clear event: %v", err)
 			}
 		}
 	}
+
+	// The alarm workflow (ISA-18.2): is the alarm's point shelved, out of
+	// service or suppressed by design? Then nobody is notified of it now;
+	// otherwise its escalation starts. A clear stops the escalation.
+	flow := workflow.Raised{Annunciated: true}
+	if alarmFlow != nil && insertedID > 0 {
+		fctx, fcancel := context.WithTimeout(context.Background(), 10*time.Second)
+		var ferr error
+		switch event.Status {
+		case "ACTIVE":
+			flow, ferr = alarmFlow.OnRaised(fctx, insertedID)
+		case "CLEARED":
+			flow, ferr = alarmFlow.OnCleared(fctx, insertedID)
+		}
+		fcancel()
+		if ferr != nil {
+			log.Printf("[ALARM] workflow of alarm %d: %v", insertedID, ferr)
+			flow = workflow.Raised{Annunciated: true}
+		}
+	}
+	announced := flow.Hidden == "" && flow.Annunciated
 
 	// Fan-out to email / Telegram / ... — non-blocking; the dispatcher
 	// runs the actual send in a goroutine and applies its own rate-
 	// limiting + severity filter. Tag alias falls back to a synthetic
 	// "tag #<id>" so the notification is still readable when the driver
 	// didn't include the alias.
-	if notifDispatcher != nil {
+	if notifDispatcher != nil && announced {
 		alias := event.TagAlias
 		if alias == "" {
 			alias = fmt.Sprintf("tag #%d", event.TagID)
@@ -1904,11 +1965,19 @@ func handleAlarmEvent(topic string, payload []byte, db *sql.DB) {
 			log.Printf("[ALARM] webhook: could not resolve org for tag %d: %v", event.TagID, err)
 			return
 		}
-		publishAlarmTransition(orgID, &uns.AlarmEvent{
+		transition := alarms.ActRaise
+		if event.Status == "CLEARED" {
+			transition = alarms.ActClear
+		}
+		ev := &uns.AlarmEvent{
 			EventID: insertedID, TagID: event.TagID, Status: event.Status, Previous: previousAlarmState(event.Status),
 			AlarmType: event.AlarmType, Severity: event.Severity, Message: event.Message,
 			Value: floatPtr(event.ValueAtTrigger), Threshold: floatPtr(event.Threshold), Ts: eventTime.UnixMilli(),
-		})
+			State: flow.State, PreviousState: flow.Previous, Transition: transition, Priority: flow.Priority,
+			DefinitionID: event.DefinitionID,
+		}
+		publishAlarmTransition(orgID, ev)
+		publishAlarmRealtime(orgID, ev)
 		whEvent := "alarm.active"
 		if event.Status == "CLEARED" {
 			whEvent = "alarm.cleared"
