@@ -883,6 +883,7 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 	tools = append(tools, knxTools()...)
 	tools = append(tools, mbusTools()...)
 	tools = append(tools, equipmentTools()...)
+	tools = append(tools, moduleTools()...)
 	for i := range tools {
 		tools[i].Annotations = annotateTool(tools[i].Name)
 		addOrgArg(&tools[i])
@@ -1052,7 +1053,7 @@ const orgArgHelp = "Organization to act on, sent as X-Organization-ID (optional:
 	"answer for every organization and others refuse."
 
 // Tools that are not about one organization.
-var orgFreeTools = map[string]bool{"list_organizations": true, "check_health": true, "get_fleet_status": true}
+var orgFreeTools = map[string]bool{"list_organizations": true, "check_health": true, "get_fleet_status": true, "list_module_catalog": true}
 
 // addOrgArg gives an organization-scoped tool its optional org_id.
 func addOrgArg(t *mcpTool) {
@@ -1098,6 +1099,9 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		return out, err
 	}
 	if out, ok, err := s.equipmentTool(name, args); ok {
+		return out, err
+	}
+	if out, ok, err := s.moduleTool(name, args); ok {
 		return out, err
 	}
 	switch name {

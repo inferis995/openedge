@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/lib/pq"
+
+	"github.com/ralph/industrial-edge-middleware/internal/modules"
 )
 
 // RiskNotice is a predicted alarm worth telling the operator about: a rule
@@ -190,8 +192,12 @@ func MaskStopped(s *Series, state Series) int {
 }
 
 // calendars reads each organization's shifts (its own and the platform's)
-// and its maintenance windows around now.
+// and its maintenance windows around now. An organization that switched the
+// shifts or the maintenance module off has none: what a module keeps while
+// it is off does not steer anything.
 func (r *Runner) calendars(ctx context.Context, orgs []int, now time.Time) map[int]*Calendar {
+	noShifts := modules.OrgsWithout(ctx, r.DB, modules.Shifts)
+	noMaint := modules.OrgsWithout(ctx, r.DB, modules.Maintenance)
 	out := map[int]*Calendar{}
 	for _, o := range orgs {
 		out[o] = &Calendar{Loc: time.Local}
@@ -205,7 +211,7 @@ func (r *Runner) calendars(ctx context.Context, orgs []int, now time.Time) map[i
 			var org int
 			var name, st, et string
 			var days pq.Int64Array
-			if rows.Scan(&org, &name, &st, &et, &days) != nil || out[org] == nil {
+			if rows.Scan(&org, &name, &st, &et, &days) != nil || out[org] == nil || noShifts[org] {
 				continue
 			}
 			w := ShiftWindow{Name: name, Start: clock(st), End: clock(et), Weekdays: map[time.Weekday]bool{}}
@@ -224,7 +230,7 @@ func (r *Runner) calendars(ctx context.Context, orgs []int, now time.Time) map[i
 		for rows.Next() {
 			var org int
 			var a, b time.Time
-			if rows.Scan(&org, &a, &b) == nil && out[org] != nil {
+			if rows.Scan(&org, &a, &b) == nil && out[org] != nil && !noMaint[org] {
 				out[org].Maintenance = append(out[org].Maintenance, [2]time.Time{a, b})
 			}
 		}

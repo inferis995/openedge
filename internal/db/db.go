@@ -1557,10 +1557,11 @@ func runAutoMigrations(db *sql.DB) error {
 		log.Printf("Warning: org logo migration: %v", err)
 	}
 
-	// Which pages an organization may use. No row for (org_id, module_key)
-	// means enabled; a row with enabled=false hides the page in the menu
-	// and blocks its API group. Like the logo, a Go migration so existing
-	// databases get it at startup without a manual step.
+	// Which vertical modules an organization uses (internal/modules,
+	// docs/MODULES.md). No row for (org_id, module_key) means enabled; a row
+	// with enabled=false hides the module's pages and blocks its API. Rows
+	// for keys that are now core are ignored. Like the logo, a Go migration
+	// so existing databases get it at startup without a manual step.
 	if _, err := db.ExecContext(context.Background(), `CREATE TABLE IF NOT EXISTS organization_modules (
 		org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
 		module_key TEXT NOT NULL,

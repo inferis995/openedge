@@ -12,9 +12,9 @@
     "group_integrations": "Integrations",
     "general": "General",
     "desc_general": "Name, color and logo the organization's users see.",
-    "modules": "Visible pages",
-    "desc_modules": "Which pages the organization's users find in the menu.",
-    "modules_card": "Untick the pages this organization does not use: they disappear from its users' menu.",
+    "modules": "Modules",
+    "desc_modules": "The always-on core and the vertical packs the organization uses.",
+    "modules_card": "The core is always on; the modules of the vertical packs are switched on and off for this organization.",
     "security": "Security",
     "desc_security": "Sign-in rules that apply to every user of the organization.",
     "mfa_title": "Two-step verification",
@@ -37,6 +37,6 @@
     "save_changes": "Save changes",
     "unsaved": "Unsaved changes",
     "saved_instantly": "Changes are saved straight away.",
-    "modules_card_title": "Pages in the menu"
+    "modules_card_title": "Modules and packs"
   }
 }

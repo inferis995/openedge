@@ -32,6 +32,7 @@
 package handlers
 
 import (
+	"context"
 	"database/sql"
 	"net/http"
 	"strconv"
@@ -41,6 +42,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/modules"
 )
 
 // LossesHandler espone le query del loss tree, Pareto, MTBF/MTTR.
@@ -416,11 +418,13 @@ func loadEnabledProfilesForLosses(db *sql.DB) ([]profileLite, error) {
 		return nil, err
 	}
 	defer rows.Close()
+	// Profiles of organizations that switched OEE off collect no losses.
+	off := modules.OrgsWithout(context.Background(), db, modules.OEE)
 	var out []profileLite
 	for rows.Next() {
 		var id, orgID int
 		var rtGw, ptGw, gtGw sql.NullInt64
-		if err := rows.Scan(&id, &orgID, &rtGw, &ptGw, &gtGw); err != nil {
+		if err := rows.Scan(&id, &orgID, &rtGw, &ptGw, &gtGw); err != nil || off[orgID] {
 			continue
 		}
 		gws := map[int]bool{}

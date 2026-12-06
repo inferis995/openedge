@@ -1,48 +1,435 @@
+// Package modules is the one catalog of what OpenEdge is made of.
+//
+// OpenEdge is one application. Its CORE is always active and cannot be
+// switched off: the edge with store-and-forward, every driver, the plant
+// model (sites, areas, gateways, tags), alarms, history, trend, synoptics,
+// reports, MQTT forwarding and per-tenant MQTT logins, i3X, InfluxDB, users
+// with SSO and MFA, and the platform's own administration.
+//
+// On top of it sit vertical PACKS: groups of modules a global administrator
+// enables per organization. There are no licenses, prices, expiries or
+// limits — every module is free and on by default; an organization only
+// switches off what it does not use. No row in organization_modules means
+// enabled, and switching a module off keeps its data: switching it back on
+// shows it again.
+//
+// Everything else reads this catalog: the RequireModule middleware, the
+// background jobs of vertical modules, GET /api/modules/catalog (from which
+// the web UI builds its menu filter and the Modules page), the CLI and the
+// MCP server, and the route test in services/core-api that fails when an API
+// route belongs to no module. A new pack (Energia, Utility, Compliance…) is a
+// set of entries below, nothing more.
 package modules
 
-// Module keys an organization may enable or disable. They match the frontend
-// navigation items one to one: hiding a page in the menu and blocking its
-// dedicated API routes are the same list.
-//
-// Only page-owned route groups are gated. Shared data routes (/tags,
-// /history, /gateways, /alarms, /dashboard/overview) stay open on purpose:
-// the Trend page reads history, the dashboard reads gateways, and closing
-// those would break the pages that remain. What a disabled module loses is
-// its own pages and their private APIs — never another page's data.
-var groupModules = map[string]string{
-	"/synoptics":   "synoptics",
-	"/recipes":     "recipes",
-	"/shifts":      "shifts",
-	"/maintenance": "maintenance",
-	"/custom-kpis": "kpis",
-	"/oee":         "oee",
-	"/i3x/v1":      "i3x",
-	"/reports":     "reports",
-	"/trend-views": "trend",
-	"/forecast":    "forecast",
+import (
+	"sort"
+	"strings"
+)
+
+// Name is a label in the two languages the product ships.
+type Name struct {
+	It string `json:"it"`
+	En string `json:"en"`
 }
 
-// All lists every module key the organizations UI offers, in menu order.
-var All = []string{
-	"dashboard", "setup",
-	"sites", "areas", "gateways", "map", "tags", "inventory",
-	"synoptics", "alarms", "recipes", "shifts", "maintenance",
-	"trend", "forecast", "historian", "reports", "kpis", "oee",
-	"i3x", "connected-apps", "users",
+// Pack groups modules on the Modules page. Core is the pack of the core.
+type Pack struct {
+	Key         string `json:"key"`
+	Name        Name   `json:"name"`
+	Description Name   `json:"description"`
+	Core        bool   `json:"core"`
 }
 
-// Valid reports whether key is a known module.
+// Module is one entry of the catalog.
+type Module struct {
+	Key         string `json:"key"`
+	Name        Name   `json:"name"`
+	Description Name   `json:"description"`
+	Pack        string `json:"pack"`
+	// Core modules are always on: never gated, never stored as off.
+	Core bool `json:"core"`
+	// Requires lists the modules this one cannot work without. Enabling it
+	// enables them; disabling one of them disables this one too.
+	Requires []string `json:"requires"`
+	// NavPaths are the web UI pages the module owns (menu entries and their
+	// detail pages). A module may have none: its UI lives inside a core page.
+	NavPaths []string `json:"nav_paths"`
+	// APIPrefixes are the API routes the module owns, as registered on the
+	// router ("/api/oee", "/api/gateways/:id/bacnet/devices/:device/schedules").
+	// A route belongs to the module with the longest matching prefix.
+	APIPrefixes []string `json:"api_prefixes"`
+}
+
+// Pack keys.
+const (
+	PackCore       = "core"
+	PackProduction = "production"
+	PackBuildings  = "buildings"
+	PackAnalytics  = "analytics"
+)
+
+// Vertical module keys, used where code gates on them.
+const (
+	OEE         = "oee"
+	Shifts      = "shifts"
+	Recipes     = "recipes"
+	Maintenance = "maintenance"
+	KPIs        = "kpis"
+	Equipment   = "equipment"
+	Schedules   = "schedules"
+	Forecast    = "forecast"
+)
+
+// Packs in display order: the core first.
+var Packs = []Pack{
+	{Key: PackCore, Core: true,
+		Name:        Name{It: "Core", En: "Core"},
+		Description: Name{It: "Sempre attivo: edge, driver, impianto, allarmi, storico, trend, sinottici, report, integrazioni, utenti.", En: "Always on: edge, drivers, plant, alarms, history, trend, synoptics, reports, integrations, users."}},
+	{Key: PackProduction,
+		Name:        Name{It: "Produzione", En: "Production"},
+		Description: Name{It: "OEE, turni, ricette, manutenzione programmata e KPI di produzione.", En: "OEE, shifts, recipes, planned maintenance and production KPIs."}},
+	{Key: PackBuildings,
+		Name:        Name{It: "Edifici/BMS", En: "Buildings/BMS"},
+		Description: Name{It: "Modelli di apparecchiatura e programmi orari BACnet per gli impianti degli edifici.", En: "Equipment templates and BACnet schedules for building services."}},
+	{Key: PackAnalytics,
+		Name:        Name{It: "Analisi avanzata", En: "Advanced analytics"},
+		Description: Name{It: "Previsioni dei tag e salute delle macchine.", En: "Tag forecasts and machine health."}},
+}
+
+// Catalog lists every module: the core first, then the packs, in menu order.
+var Catalog = []Module{
+	// ---- Core: always on --------------------------------------------------
+	{Key: "platform", Pack: PackCore, Core: true,
+		Name:        Name{It: "Piattaforma", En: "Platform"},
+		Description: Name{It: "Organizzazioni, impostazioni di sistema, diagnostica, sicurezza, audit, salute.", En: "Organizations, system settings, diagnostics, security, audit, health."},
+		NavPaths: []string{"/", "/setup", "/organizations", "/system", "/infrastructure", "/mqtt-monitor",
+			"/diagnostics", "/security", "/audit"},
+		APIPrefixes: []string{"/api/organizations", "/api/system", "/api/config", "/api/security",
+			"/api/infrastructure", "/api/audit", "/api/aiops", "/api/dashboard", "/api/health", "/api/db",
+			"/api/modules", "/health", "/ready", "/metrics", "/swagger"}},
+	{Key: "edge", Pack: PackCore, Core: true,
+		Name:        Name{It: "Edge e store-and-forward", En: "Edge and store-and-forward"},
+		Description: Name{It: "Scatole edge, installer, aggiornamenti OTA, flotta, bufferizzazione senza rete.", En: "Edge boxes, installer, OTA updates, fleet, buffering while offline."},
+		NavPaths:    []string{"/fleet", "/releases"},
+		APIPrefixes: []string{"/api/edge", "/api/fleet", "/api/releases",
+			"/api/organizations/:id/edge-installer", "/api/organizations/:id/edge-agents",
+			"/api/organizations/:id/edge-status", "/api/organizations/:id/edge-restart",
+			"/api/organizations/:id/edge-update", "/api/organizations/:id/update",
+			"/api/organizations/:id/approve-update"}},
+	{Key: "plant", Pack: PackCore, Core: true,
+		Name:        Name{It: "Impianto", En: "Plant"},
+		Description: Name{It: "Siti, aree, gateway, tag, mappa e inventario.", En: "Sites, areas, gateways, tags, map and inventory."},
+		NavPaths:    []string{"/sites", "/areas", "/gateways", "/map", "/tags", "/inventory"},
+		APIPrefixes: []string{"/api/sites", "/api/areas", "/api/gateways", "/api/tags", "/api/inventory",
+			"/api/ws", "/api/mqtt"}},
+	{Key: "drivers", Pack: PackCore, Core: true,
+		Name: Name{It: "Driver", En: "Drivers"},
+		Description: Name{It: "Modbus, S7, OPC UA, MQTT, LoRaWAN, BACnet, KNX, M-Bus e i prossimi.",
+			En: "Modbus, S7, OPC UA, MQTT, LoRaWAN, BACnet, KNX, M-Bus and those to come."},
+		APIPrefixes: []string{"/api/decoders", "/api/gateways/:id/test", "/api/gateways/:id/browse",
+			"/api/gateways/:id/opcua-certificate", "/api/gateways/:id/opcua-server-trust",
+			"/api/gateways/:id/lorawan", "/api/gateways/:id/bacnet", "/api/gateways/:id/knx",
+			"/api/gateways/:id/mbus"}},
+	{Key: "alarms", Pack: PackCore, Core: true,
+		Name:        Name{It: "Allarmi", En: "Alarms"},
+		Description: Name{It: "Allarmi, conferme e notifiche (email, Telegram, Slack, Teams, PagerDuty).", En: "Alarms, acknowledgements and notifications (email, Telegram, Slack, Teams, PagerDuty)."},
+		NavPaths:    []string{"/alarms"},
+		APIPrefixes: []string{"/api/alarms", "/api/tags/:id/alarms", "/api/gateways/:id/alarms"}},
+	{Key: "historian", Pack: PackCore, Core: true,
+		Name:        Name{It: "Storico", En: "History"},
+		Description: Name{It: "Storico dei tag, eventi, esportazioni.", En: "Tag history, events, exports."},
+		NavPaths:    []string{"/history"},
+		APIPrefixes: []string{"/api/history"}},
+	{Key: "trend", Pack: PackCore, Core: true,
+		Name:        Name{It: "Trend", En: "Trend"},
+		Description: Name{It: "Grafici dei tag e viste salvate.", En: "Tag charts and saved views."},
+		NavPaths:    []string{"/trend"},
+		APIPrefixes: []string{"/api/trend-views"}},
+	{Key: "synoptics", Pack: PackCore, Core: true,
+		Name:        Name{It: "Sinottici", En: "Synoptics"},
+		Description: Name{It: "Pagine SCADA disegnate sull'impianto.", En: "SCADA mimic pages drawn on the plant."},
+		NavPaths:    []string{"/synoptics"},
+		APIPrefixes: []string{"/api/synoptics"}},
+	{Key: "reports", Pack: PackCore, Core: true,
+		Name:        Name{It: "Report", En: "Reports"},
+		Description: Name{It: "Esportazioni CSV e report di servizio mensile.", En: "CSV exports and the monthly service report."},
+		NavPaths:    []string{"/reports"},
+		APIPrefixes: []string{"/api/reports"}},
+	{Key: "mqtt", Pack: PackCore, Core: true,
+		Name:        Name{It: "MQTT per organizzazione", En: "Per-organization MQTT"},
+		Description: Name{It: "Login MQTT per i sistemi esterni e inoltro verso broker esterni.", En: "MQTT logins for external systems and forwarding to external brokers."},
+		APIPrefixes: []string{"/api/organizations/:id/mqtt-clients", "/api/organizations/:id/mqtt-forwards"}},
+	{Key: "i3x", Pack: PackCore, Core: true,
+		Name:        Name{It: "i3X", En: "i3X"},
+		Description: Name{It: "API CESMII i3X per leggere e scrivere i dati industriali.", En: "CESMII i3X API to read and write industrial data."},
+		NavPaths:    []string{"/i3x"},
+		APIPrefixes: []string{"/api/i3x"}},
+	{Key: "integrations", Pack: PackCore, Core: true,
+		Name:        Name{It: "Integrazioni", En: "Integrations"},
+		Description: Name{It: "InfluxDB, app collegate (OAuth/MCP), chiavi API, webhook.", En: "InfluxDB, connected apps (OAuth/MCP), API keys, webhooks."},
+		NavPaths:    []string{"/connected-apps"},
+		APIPrefixes: []string{"/oauth", "/.well-known", "/api/oauth",
+			"/api/organizations/:id/api-keys", "/api/organizations/:id/webhooks"}},
+	{Key: "users", Pack: PackCore, Core: true,
+		Name:        Name{It: "Utenti e accessi", En: "Users and access"},
+		Description: Name{It: "Utenti, permessi, inviti, SSO e MFA.", En: "Users, permissions, invites, SSO and MFA."},
+		NavPaths:    []string{"/users"},
+		APIPrefixes: []string{"/api/auth", "/api/users", "/api/organizations/:id/invites",
+			"/api/organizations/:id/sso-providers"}},
+
+	// ---- Produzione --------------------------------------------------------
+	{Key: OEE, Pack: PackProduction, Requires: []string{Shifts},
+		Name:        Name{It: "OEE", En: "OEE"},
+		Description: Name{It: "Profili OEE, storico per turno, perdite, MTBF/MTTR, regole di allerta.", En: "OEE profiles, history by shift, losses, MTBF/MTTR, alert rules."},
+		NavPaths:    []string{"/oee-profiles"},
+		APIPrefixes: []string{"/api/oee"}},
+	{Key: Shifts, Pack: PackProduction,
+		Name:        Name{It: "Turni", En: "Shifts"},
+		Description: Name{It: "Turni di lavoro e assegnazione degli operatori.", En: "Work shifts and operator assignments."},
+		NavPaths:    []string{"/shifts"},
+		APIPrefixes: []string{"/api/shifts"}},
+	{Key: Recipes, Pack: PackProduction,
+		Name:        Name{It: "Ricette", En: "Recipes"},
+		Description: Name{It: "Insiemi di setpoint caricati sui PLC in un colpo.", En: "Sets of setpoints loaded to the PLCs in one go."},
+		NavPaths:    []string{"/recipes"},
+		APIPrefixes: []string{"/api/recipes"}},
+	{Key: Maintenance, Pack: PackProduction,
+		Name:        Name{It: "Manutenzione programmata", En: "Planned maintenance"},
+		Description: Name{It: "Finestre di manutenzione: le notifiche tacciono, l'OEE le esclude.", En: "Maintenance windows: notifications stay quiet, OEE leaves them out."},
+		NavPaths:    []string{"/maintenance"},
+		APIPrefixes: []string{"/api/maintenance"}},
+	{Key: KPIs, Pack: PackProduction,
+		Name:        Name{It: "KPI di produzione", En: "Production KPIs"},
+		Description: Name{It: "Metriche di produzione definite dall'operatore.", En: "Production metrics defined by the operator."},
+		NavPaths:    []string{"/kpis"},
+		APIPrefixes: []string{"/api/custom-kpis"}},
+
+	// ---- Edifici/BMS -------------------------------------------------------
+	{Key: Equipment, Pack: PackBuildings,
+		Name:        Name{It: "Modelli di apparecchiatura", En: "Equipment templates"},
+		Description: Name{It: "Riconosce UTA, caldaie e altre unità dai punti BACnet e ne disegna il sinottico.", En: "Recognizes air handling units, boilers and other units from BACnet points and draws their synoptic."},
+		APIPrefixes: []string{"/api/equipment"}},
+	{Key: Schedules, Pack: PackBuildings,
+		Name:        Name{It: "Programmi orari BACnet", En: "BACnet schedules"},
+		Description: Name{It: "Programmi orari e calendari dei controllori, letti e modificati.", En: "Controllers' schedules and calendars, read and changed."},
+		APIPrefixes: []string{"/api/gateways/:id/bacnet/devices/:device/schedules"}},
+
+	// ---- Analisi avanzata --------------------------------------------------
+	{Key: Forecast, Pack: PackAnalytics,
+		Name:        Name{It: "Previsioni", En: "Forecasts"},
+		Description: Name{It: "Previsioni dei tag, allarmi previsti e salute delle macchine.", En: "Tag forecasts, predicted alarms and machine health."},
+		NavPaths:    []string{"/forecasts"},
+		APIPrefixes: []string{"/api/forecast", "/api/tags/:id/forecast"}},
+}
+
+// legacyCore are keys the organizations UI offered before the catalog, one
+// per menu page, that are now part of the core. Rows stored with them are
+// ignored and writing them is refused as "core", not as unknown.
+var legacyCore = map[string]bool{
+	"dashboard": true, "setup": true, "sites": true, "areas": true, "gateways": true,
+	"map": true, "tags": true, "inventory": true, "connected-apps": true,
+}
+
+var byKey = func() map[string]*Module {
+	m := make(map[string]*Module, len(Catalog))
+	for i := range Catalog {
+		m[Catalog[i].Key] = &Catalog[i]
+	}
+	return m
+}()
+
+// Get returns the module with this key.
+func Get(key string) (Module, bool) {
+	m, ok := byKey[key]
+	if !ok {
+		return Module{}, false
+	}
+	return *m, true
+}
+
+// Valid reports whether key is a module of the catalog.
 func Valid(key string) bool {
-	for _, m := range All {
-		if m == key {
-			return true
+	_, ok := byKey[key]
+	return ok
+}
+
+// IsCore reports whether key is always on: a core module, or a page key of
+// the pre-catalog list that the core now covers.
+func IsCore(key string) bool {
+	if m, ok := byKey[key]; ok {
+		return m.Core
+	}
+	return legacyCore[key]
+}
+
+// Gateable reports whether an organization may switch key off.
+func Gateable(key string) bool {
+	m, ok := byKey[key]
+	return ok && !m.Core
+}
+
+// Vertical lists the keys of the modules that can be switched off, in
+// catalog order.
+func Vertical() []string {
+	var out []string
+	for i := range Catalog {
+		if !Catalog[i].Core {
+			out = append(out, Catalog[i].Key)
 		}
 	}
-	return false
+	return out
 }
 
-// ModuleForGroup returns the module key owning an API group path,
-// or "" when the group is shared platform surface that stays open.
-func ModuleForGroup(group string) string {
-	return groupModules[group]
+// PackModules lists the keys of a pack's modules, in catalog order.
+func PackModules(pack string) []string {
+	var out []string
+	for i := range Catalog {
+		if Catalog[i].Pack == pack {
+			out = append(out, Catalog[i].Key)
+		}
+	}
+	return out
+}
+
+// Dependencies returns every module key needs, directly or through others.
+func Dependencies(key string) []string {
+	seen := map[string]bool{}
+	var walk func(string)
+	walk = func(k string) {
+		m, ok := byKey[k]
+		if !ok {
+			return
+		}
+		for _, r := range m.Requires {
+			if !seen[r] {
+				seen[r] = true
+				walk(r)
+			}
+		}
+	}
+	walk(key)
+	return sortedKeys(seen)
+}
+
+// Dependents returns every module that needs key, directly or through others.
+func Dependents(key string) []string {
+	seen := map[string]bool{}
+	var walk func(string)
+	walk = func(k string) {
+		for i := range Catalog {
+			m := &Catalog[i]
+			for _, r := range m.Requires {
+				if r == k && !seen[m.Key] {
+					seen[m.Key] = true
+					walk(m.Key)
+				}
+			}
+		}
+	}
+	walk(key)
+	return sortedKeys(seen)
+}
+
+// Resolve applies a change to a set of disabled modules and returns the
+// resulting set, consistent with the dependencies, in catalog order.
+//
+// Enabling a module enables what it requires; disabling a module disables
+// what requires it. A module left on whose requirement is off is switched
+// off too, so whatever the input the result never has a module running
+// without what it needs. Core modules are never in the result.
+func Resolve(disabled, enable, disable []string) []string {
+	off := map[string]bool{}
+	for _, k := range disabled {
+		if Gateable(k) {
+			off[k] = true
+		}
+	}
+	for _, k := range enable {
+		if !Gateable(k) {
+			continue
+		}
+		delete(off, k)
+		for _, d := range Dependencies(k) {
+			delete(off, d)
+		}
+	}
+	for _, k := range disable {
+		if !Gateable(k) {
+			continue
+		}
+		off[k] = true
+	}
+	// Close downwards: whoever needs a module that is off goes off.
+	for k := range off {
+		for _, d := range Dependents(k) {
+			off[d] = true
+		}
+	}
+	out := []string{}
+	for i := range Catalog {
+		if off[Catalog[i].Key] {
+			out = append(out, Catalog[i].Key)
+		}
+	}
+	return out
+}
+
+// OwnerOfRoute returns the module owning an API route path as registered on
+// the router (with its :params), or "" when no module claims it. The longest
+// matching prefix wins, so /api/gateways/:id/bacnet/devices/:device/schedules
+// belongs to schedules while the rest of /api/gateways/:id/bacnet belongs to
+// the drivers.
+func OwnerOfRoute(path string) string {
+	best, bestLen := "", -1
+	for i := range Catalog {
+		m := &Catalog[i]
+		for _, p := range m.APIPrefixes {
+			if n, ok := matchPrefix(p, path); ok && n > bestLen {
+				best, bestLen = m.Key, n
+			}
+		}
+	}
+	return best
+}
+
+// matchPrefix reports whether prefix covers path segment by segment, a
+// :param or *wildcard in either matching any segment, and how many
+// segments it covered.
+func matchPrefix(prefix, path string) (int, bool) {
+	ps := splitPath(prefix)
+	xs := splitPath(path)
+	if len(ps) > len(xs) {
+		return 0, false
+	}
+	for i, p := range ps {
+		x := xs[i]
+		if isParam(p) || isParam(x) {
+			continue
+		}
+		if p != x {
+			return 0, false
+		}
+	}
+	return len(ps), true
+}
+
+func isParam(s string) bool { return strings.HasPrefix(s, ":") || strings.HasPrefix(s, "*") }
+
+func splitPath(p string) []string {
+	var out []string
+	for _, s := range strings.Split(p, "/") {
+		if s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func sortedKeys(m map[string]bool) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }

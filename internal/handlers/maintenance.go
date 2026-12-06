@@ -21,6 +21,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/modules"
 )
 
 type MaintenanceHandler struct {
@@ -184,8 +185,14 @@ func (h *MaintenanceHandler) Delete(c *gin.Context) {
 // orgID is the alarm's organization: its own windows and the platform's
 // count, another organization's do not. 0 (an event with no organization,
 // on-prem) is silenced by any window, as before.
+//
+// An organization that switched the maintenance module off is never in
+// maintenance: its windows are kept, but silence nothing until it is back on.
 func IsInMaintenance(db *sql.DB, orgID int) bool {
 	if db == nil {
+		return false
+	}
+	if orgID > 0 && !modules.Enabled(context.Background(), db, orgID, modules.Maintenance) {
 		return false
 	}
 	var n int

@@ -1,6 +1,5 @@
 import { Routes, Route, Outlet, Navigate, useLocation } from 'react-router-dom';
-import { moduleForPath } from '@/components/layout/navigation';
-import { useOrgModules } from '@/hooks/useOrgModules';
+import { usePageGate } from '@/hooks/useOrgModules';
 import MainLayout from '@/components/layout/MainLayout';
 import LoginPage from '@/pages/LoginPage';
 import RequireAuth from '@/components/RequireAuth';
@@ -62,9 +61,8 @@ import { Loader2 } from 'lucide-react';
 const LayoutWrapper = () => {
     const location = useLocation();
     const { user } = useAuthStore();
-    const orgModules = useOrgModules(user?.org_id);
-    const mod = moduleForPath(location.pathname);
-    if (orgModules && mod && !orgModules.has(mod)) {
+    const pageGate = usePageGate(user?.org_id);
+    if (pageGate && !pageGate(location.pathname)) {
         // Guessed URL of a page this organization disabled: back to the
         // dashboard. The backend answers 403 on the data either way.
         return (

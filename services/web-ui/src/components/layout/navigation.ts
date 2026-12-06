@@ -34,35 +34,6 @@ export interface NavAccess {
 }
 
 /**
- * Which organization module owns a menu path. Pages without a module
- * (dashboard shell, admin tools) are platform surface and always visible.
- * Exported so the route guard and the menu filter share one list.
- */
-const pathModuleEntries: [string, string][] = [
-    ['/setup', 'setup'],
-    ['/sites', 'sites'],
-    ['/areas', 'areas'],
-    ['/gateways', 'gateways'],
-    ['/map', 'map'],
-    ['/tags', 'tags'],
-    ['/inventory', 'inventory'],
-    ['/synoptics', 'synoptics'],
-    ['/alarms', 'alarms'],
-    ['/recipes', 'recipes'],
-    ['/shifts', 'shifts'],
-    ['/maintenance', 'maintenance'],
-    ['/trend', 'trend'],
-    ['/forecasts', 'forecast'],
-    ['/history', 'historian'],
-    ['/reports', 'reports'],
-    ['/kpis', 'kpis'],
-    ['/oee-profiles', 'oee'],
-    ['/i3x', 'i3x'],
-    ['/connected-apps', 'connected-apps'],
-    ['/users', 'users'],
-];
-
-/**
  * The platform's own pages: what a global admin runs the whole installation
  * from. They keep the product's colours whatever organization is selected —
  * an organization's colour says "you are inside this tenant", and these pages
@@ -77,19 +48,6 @@ export function isPlatformPath(path: string): boolean {
     return PLATFORM_PATHS.some((p) => path === p || path.startsWith(p + '/'));
 }
 
-export function moduleForPath(path: string): string | null {
-    // Detail pages (/synoptics/4, /tags/12) belong to their section.
-    let best: string | null = null;
-    let bestLen = 0;
-    for (const [prefix, mod] of pathModuleEntries) {
-        if ((path === prefix || path.startsWith(prefix + '/')) && prefix.length > bestLen) {
-            best = mod;
-            bestLen = prefix.length;
-        }
-    }
-    return best;
-}
-
 /**
  * The sections a user sees, in order.
  *
@@ -97,7 +55,7 @@ export function moduleForPath(path: string): string | null {
  * out: first the plant is described (Impianto), then it is run (Operatività),
  * then looked back on (Analisi). Administration comes last and only for admins.
  */
-export function navSections(access: NavAccess, enabledModules?: Set<string> | null): NavSection[] {
+export function navSections(access: NavAccess, pageAllowed?: ((path: string) => boolean) | null): NavSection[] {
     const organization: NavItem[] = access.isGlobalAdmin
         ? [{ key: 'nav.organizations', path: '/organizations', icon: Building2, hint: 'nav.hint.organizations' }]
         : access.isOrgScoped && access.isAdmin
@@ -177,13 +135,11 @@ export function navSections(access: NavAccess, enabledModules?: Set<string> | nu
         });
     }
 
+    // Pages of modules the organization switched off (the server's module
+    // catalog says which module owns which page: usePageGate).
     const filtered = sections.map((s) => ({
         ...s,
-        items: s.items.filter((item) => {
-            if (!enabledModules) return true;
-            const mod = moduleForPath(item.path);
-            return mod == null || enabledModules.has(mod);
-        }),
+        items: s.items.filter((item) => !pageAllowed || pageAllowed(item.path)),
     }));
     return filtered.filter((s) => s.items.length > 0);
 }

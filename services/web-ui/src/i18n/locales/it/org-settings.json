@@ -12,9 +12,9 @@
     "group_integrations": "Integrazioni",
     "general": "Generale",
     "desc_general": "Nome, colore e logo con cui l'organizzazione appare ai suoi utenti.",
-    "modules": "Pagine visibili",
-    "desc_modules": "Quali pagine gli utenti dell'organizzazione trovano nel menu.",
-    "modules_card": "Togli la spunta alle pagine che questa organizzazione non usa: spariscono dal menu dei suoi utenti.",
+    "modules": "Moduli",
+    "desc_modules": "Il core sempre attivo e i pacchetti verticali che l'organizzazione usa.",
+    "modules_card": "Il core è sempre attivo; i moduli dei pacchetti verticali si accendono e si spengono per questa organizzazione.",
     "security": "Sicurezza",
     "desc_security": "Regole di accesso che valgono per tutti gli utenti dell'organizzazione.",
     "mfa_title": "Verifica in due passaggi",
@@ -37,6 +37,6 @@
     "save_changes": "Salva modifiche",
     "unsaved": "Modifiche non salvate",
     "saved_instantly": "Le modifiche si salvano subito.",
-    "modules_card_title": "Pagine nel menu"
+    "modules_card_title": "Moduli e pacchetti"
   }
 }

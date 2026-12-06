@@ -5,7 +5,7 @@ import {
     CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
 } from '@/components/ui/command';
 import { navSections, scorePage, QUICK_SEARCH_EVENT as OPEN_EVENT } from '@/components/layout/navigation';
-import { useOrgModules } from '@/hooks/useOrgModules';
+import { usePageGate } from '@/hooks/useOrgModules';
 import { useAuthStore } from '@/stores/useAuthStore';
 
 /**
@@ -21,7 +21,7 @@ export default function QuickSearch() {
     const navigate = useNavigate();
     const { t } = useTranslation();
     const { isAdmin, isGlobalAdmin, isOrgScoped, user } = useAuthStore();
-    const orgModules = useOrgModules(user?.org_id);
+    const pageGate = usePageGate(user?.org_id);
 
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
@@ -43,7 +43,7 @@ export default function QuickSearch() {
         isAdmin: isAdmin(),
         isGlobalAdmin: isGlobalAdmin(),
         isOrgScoped: isOrgScoped(),
-    }, orgModules);
+    }, pageGate);
 
     return (
         <CommandDialog open={open} onOpenChange={setOpen} filter={scorePage}>

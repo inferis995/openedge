@@ -37,6 +37,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/shifts"
 )
 
@@ -1286,7 +1287,11 @@ func (h *OEEHandler) computePPT(start, end time.Time, cfg oeeConfig) float64 {
 // sumMaintenanceIntersections somma le durate delle finestre di
 // manutenzione che intersecano [start, end]. Una finestra che inizia
 // prima/termina dopo conta solo per la parte interna alla finestra.
+// An organization with the maintenance module off has no windows to leave out.
 func (h *OEEHandler) sumMaintenanceIntersections(start, end time.Time, orgID int) float64 {
+	if orgID > 0 && !modules.Enabled(context.Background(), h.db, orgID, modules.Maintenance) {
+		return 0
+	}
 	rows, err := h.db.Query(`
 		SELECT start_at, end_at FROM maintenance_windows
 		WHERE start_at < $2 AND end_at > $1
