@@ -45,6 +45,8 @@
     "trend": "Trend",
     "historian": "Historian",
     "alarms": "Alarms",
+    "alarm_escalation": "Escalation and on-call",
+    "alarm_kpis": "Alarm KPIs",
     "rules": "Rules",
     "recipes": "Recipes",
     "reports": "Reports",
@@ -115,6 +117,8 @@
       "inventory": "Every device and its version",
       "synoptics": "SCADA pages with the plant drawing",
       "alarms": "Active alarms, history and acknowledgements",
+      "alarm_escalation": "Who to tell when an alarm is not acknowledged, on-call rotations",
+      "alarm_kpis": "Alarm system performance (ISA-18.2): floods, bad actors, MTTA",
       "rules": "A condition held for a while: alarm, write, notify, webhook",
       "recipes": "Sets of values written to the PLCs in one click",
       "shifts": "Working hours and production shifts",
@@ -137,7 +141,9 @@
       "users": "People, roles and invitations",
       "setup": "From an empty plant to the first values from a PLC, step by step",
       "forecasts": "Where tags are going: forecasts and reliability",
-      "uns": "The plant as one MQTT tree: machines, measures, live values, topics"
+      "uns": "The plant as one MQTT tree: machines, measures, live values, topics",
+      "mobile_home": "Alarms to acknowledge, favorite values, machines and gateways on one screen (the phone app home)",
+      "favorites": "Your favorite tags and machines, shown on the phone home"
     },
     "mqtt_reconnecting": "Live data connection lost: reconnecting…",
     "setup": "Getting started",
@@ -145,7 +151,9 @@
     "select_org": "Select organization",
     "mqtt_failed": "Could not connect to live data: reload the page.",
     "forecasts": "Forecasts",
-    "uns": "Unified Namespace"
+    "uns": "Unified Namespace",
+    "mobile_home": "Plant at a glance",
+    "favorites": "Favorites"
   },
   "system": {
     "title": "Settings",

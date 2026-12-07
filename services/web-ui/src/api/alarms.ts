@@ -10,6 +10,16 @@ export interface TagAlarmRule {
     severity: string;
     message: string;
     enabled: boolean;
+    // Rationalization (ISA-18.2's master alarm database, docs/ALARMS.md).
+    priority?: number | null;
+    cause?: string;
+    consequence?: string;
+    corrective_action?: string;
+    response_time_s?: number | null;
+    ack_comment_required?: boolean;
+    escalation_policy_id?: number | null;
+    suppress_when_not_running?: boolean;
+    suppress_rule_id?: number | null;
 }
 
 export interface AlarmEvent {
@@ -26,6 +36,23 @@ export interface AlarmEvent {
     bg_ack_user: string | null;
     ack_time: string | null;
     tag_name?: string; // We might join this in the frontend or backend later
+}
+
+/** One event with where it comes from (GET /alarms/:id). */
+export interface AlarmDetail extends AlarmEvent {
+    ack_comment: string;
+    tag_name: string;
+    tag_code: string;
+    unit: string;
+    gateway_id: number;
+    gateway_name: string;
+    area_name: string;
+    site_name: string;
+    org_id: number;
+    // The alarm workflow (docs/ALARMS.md), when the server has it.
+    state?: string;
+    priority?: number;
+    comment_required?: boolean;
 }
 
 export const alarmsApi = {
@@ -64,8 +91,14 @@ export const alarmsApi = {
         return (response.data || []) as TagAlarmRule[];
     },
 
-    acknowledgeAlarm: async (id: number): Promise<void> => {
-        const response = await api.post(`/alarms/${id}/ack`);
+    getAlarm: async (id: number): Promise<AlarmDetail> => {
+        const response = await api.get<AlarmDetail>(`/alarms/${id}`);
+        return response.data;
+    },
+
+    /** Acknowledges; the comment (what was found or done) is optional. */
+    acknowledgeAlarm: async (id: number, comment?: string): Promise<void> => {
+        const response = await api.post(`/alarms/${id}/ack`, comment ? { comment } : undefined);
         return response.data;
     },
 

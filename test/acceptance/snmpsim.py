@@ -14,7 +14,7 @@ recorded from a 3 kVA online unit:
     ENTITY-SENSOR    an inlet temperature (°C, precision 1) and the
                      battery string voltage (millivolts)
 
-    python snmpsim.py --address 127.0.0.1:16161 --control 18094
+    python snmpsim.py --address 127.0.0.1:16161 --control 18091
 
 The control port takes GET /set?oid=1.3.6…&value=231 (an INTEGER or Gauge
 keeps its type), GET /trap?kind=linkdown|linkup|onbattery|alarm_add|
@@ -303,7 +303,7 @@ async def control(reader, writer, agent):
 async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--address", default="127.0.0.1:16161")
-    ap.add_argument("--control", type=int, default=18094)
+    ap.add_argument("--control", type=int, default=18091)
     args = ap.parse_args()
     agent = Agent()
     start_agent(args.address, agent)

@@ -228,6 +228,13 @@ func (p *pdfWriter) block(b *Block) error {
 		p.ensure(90)
 		p.sectionTitle(b.Title)
 		p.tiles(b.Tiles)
+	case SectionAlarmKPI:
+		p.ensure(90)
+		p.sectionTitle(b.Title)
+		p.tiles(b.Tiles)
+		for i := range b.Tables {
+			p.table(&b.Tables[i])
+		}
 	}
 	return nil
 }

@@ -21,9 +21,9 @@ var alarmsListCmd = &cobra.Command{
 }
 
 var alarmsAckCmd = &cobra.Command{
-	Use:   "ack <id>",
-	Short: "Acknowledge an alarm",
-	Args:  cobra.ExactArgs(1),
+	Use:   "ack <id>...",
+	Short: "Acknowledge alarms (--comment where one is required)",
+	Args:  cobra.MinimumNArgs(1),
 	Run:   runAlarmsAck,
 }
 
@@ -41,16 +41,16 @@ func init() {
 }
 
 type Alarm struct {
-	ID           int         `json:"id"`
-	TagID        int         `json:"tag_id"`
-	TagCode      string      `json:"tag_code"`
-	Severity     string      `json:"severity"`
-	Value        interface{} `json:"value"`
-	Message      string      `json:"message"`
-	TriggeredAt  string      `json:"triggered_at"`
-	AckedAt      *string     `json:"acked_at"`
-	AckedBy      *string     `json:"acked_by"`
-	Active       bool        `json:"active"`
+	ID          int         `json:"id"`
+	TagID       int         `json:"tag_id"`
+	TagCode     string      `json:"tag_code"`
+	Severity    string      `json:"severity"`
+	Value       interface{} `json:"value"`
+	Message     string      `json:"message"`
+	TriggeredAt string      `json:"triggered_at"`
+	AckedAt     *string     `json:"acked_at"`
+	AckedBy     *string     `json:"acked_by"`
+	Active      bool        `json:"active"`
 }
 
 func runAlarmsList(cmd *cobra.Command, args []string) {
@@ -123,21 +123,9 @@ func runAlarmsList(cmd *cobra.Command, args []string) {
 }
 
 func runAlarmsAck(cmd *cobra.Command, args []string) {
-	client := GetClient()
-
-	var result map[string]interface{}
-	if err := client.Post("/api/alarms/"+args[0]+"/ack", nil, &result); err != nil {
+	raw, err := GetClient().RawPost("/api/alarms/ack", map[string]interface{}{"ids": idArgs(args), "comment": awComment})
+	if err != nil {
 		PrintError("%v", err)
 	}
-
-	if flagJSON {
-		data, _ := json.MarshalIndent(result, "", "  ")
-		fmt.Println(string(data))
-		return
-	}
-
-	PrintSuccess("Alarm %s acknowledged", args[0])
-	if msg, ok := result["message"].(string); ok {
-		fmt.Printf("  %s\n", msg)
-	}
+	printResults(raw, "acknowledged:")
 }

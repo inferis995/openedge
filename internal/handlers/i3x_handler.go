@@ -1308,6 +1308,32 @@ func (h *I3XHandler) AcknowledgeAlarm(c *gin.Context) {
 		return
 	}
 
+	if AlarmWorkflow != nil {
+		// The same acknowledgement as the alarms API: a comment where one
+		// is required, the escalation stopped, the transition published.
+		var body struct {
+			Comment string `json:"comment"`
+		}
+		if c.Request.ContentLength != 0 {
+			_ = c.ShouldBindJSON(&body)
+		}
+		res, done, ackErr := AlarmWorkflow.Ack(c.Request.Context(), orgID, []int{evtID}, username, body.Comment)
+		switch {
+		case ackErr != nil:
+			c.JSON(http.StatusBadRequest, gin.H{"code": "INVALID", "message": ackErr.Error()})
+		case !res[0].OK && res[0].Code == "comment_required":
+			c.JSON(http.StatusBadRequest, gin.H{"code": "COMMENT_REQUIRED", "message": res[0].Error})
+		case !res[0].OK:
+			c.JSON(http.StatusConflict, gin.H{"code": "NOT_ACTIVE", "message": "Alarm is not in Active state"})
+		default:
+			for _, a := range done {
+				forwardBACnetAck(c.Request.Context(), h.db, h.mqttClient, a.EventID, username)
+			}
+			c.JSON(http.StatusOK, gin.H{"message": "Alarm acknowledged", "state": res[0].State})
+		}
+		return
+	}
+
 	result, err := h.db.ExecContext(context.Background(), `
 		UPDATE alarm_events
 		SET status = 'ACKNOWLEDGED', ack_time = NOW(), bg_ack_user = $2

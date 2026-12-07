@@ -104,7 +104,13 @@ matches the notification's OID. The alarm lives on a BOOL tag `trap:<rule>/<inst
 made the first time: an OpenEdge alarm (`alarm_events`, type `SNMP_TRAP`,
 notified, acknowledged like any other, published as the machine's
 `_events/alarm` in the namespace), and the tag's value is true while it is
-raised. An event is raised and cleared at once.
+raised. They follow the alarm workflow ([ALARMS.md](ALARMS.md)) like any other: a
+priority from the severity (critical 1, warning 3, info 4), the ISA-18.2
+states — a clearing trap leaves an unacknowledged alarm in RTNUN until an
+operator acknowledges it —, the transitions log of `GET /api/alarms/{id}`,
+shelving, escalation. An event is raised and cleared at once and needs no
+acknowledgement (`ack_required` false): it is in the history, not on the
+console. Alarm rules on the drivers' tags go through `alarms.Manager`.
 
 **Writes.** Off unless `writes_enabled`; core-api answers 409 before, the
 driver checks again. SET with the write community or the v3 user, then a GET

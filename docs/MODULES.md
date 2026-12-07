@@ -18,13 +18,14 @@ page, the CLI, the MCP server and the route test.
 | `edge` | edge boxes with store-and-forward, installer, OTA updates, fleet |
 | `plant` | sites, areas, gateways, tags, map, inventory |
 | `drivers` | Modbus, S7, OPC UA, MQTT, LoRaWAN, BACnet, KNX, M-Bus, SNMP, EtherNet/IP, wireless M-Bus ([DRIVERS.md](DRIVERS.md)) and future drivers |
-| `alarms` | alarms, acknowledgements, notifications |
+| `alarms` | alarms (ISA-18.2: console, acknowledgement with comments, shelving, out of service, suppression, escalation, on-call, KPIs — [ALARMS.md](ALARMS.md)), notifications |
 | `automation` | calculated tags and rules (`docs/CALCULATED_TAGS.md`) |
 | `historian` | tag history, events, exports |
 | `trend` | charts and saved trend views |
 | `synoptics` | SCADA mimic pages |
 | `reports` | CSV exports, the service report, scheduled PDF/Excel reports ([REPORTS.md](REPORTS.md)) |
 | `mqtt` | per-organization MQTT logins and forwarding to external brokers |
+| `mobile` | the installable app (PWA), push notifications of alarms, favorites ([MOBILE.md](MOBILE.md)) |
 | `i3x` | the CESMII i3X API |
 | `integrations` | InfluxDB, connected apps (OAuth/MCP), API keys, webhooks |
 | `users` | users, permissions, invites, SSO, MFA |

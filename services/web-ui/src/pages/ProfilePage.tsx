@@ -11,6 +11,7 @@ import { profileApi } from '@/api/profile';
 import apiClient from '@/api/client';
 import { useTranslation } from 'react-i18next';
 import { RecoveryCodes } from '@/components/auth/RecoveryCodes';
+import PushSettings from '@/components/settings/PushSettings';
 
 export default function ProfilePage() {
     const { t } = useTranslation();
@@ -309,6 +310,9 @@ export default function ProfilePage() {
                     </div>
                 )}
             </div>
+
+            {/* Push notifications on this and the user's other devices (docs/MOBILE.md) */}
+            <PushSettings />
         </div>
     );
 }

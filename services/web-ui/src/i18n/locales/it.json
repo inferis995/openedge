@@ -45,6 +45,8 @@
     "trend": "Trend",
     "historian": "Storico",
     "alarms": "Allarmi",
+    "alarm_escalation": "Escalation e reperibilità",
+    "alarm_kpis": "KPI allarmi",
     "rules": "Regole",
     "recipes": "Ricette",
     "reports": "Report",
@@ -115,6 +117,8 @@
       "inventory": "Elenco di tutti i dispositivi e le loro versioni",
       "synoptics": "Pagine SCADA con il disegno dell'impianto",
       "alarms": "Allarmi attivi, storico e conferme",
+      "alarm_escalation": "Chi avvisare quando un allarme non viene confermato, turni di reperibilità",
+      "alarm_kpis": "Prestazioni del sistema allarmi (ISA-18.2): flood, bad actor, MTTA",
       "rules": "Una condizione che dura: allarme, scrittura, notifica, webhook",
       "recipes": "Insiemi di valori da scrivere ai PLC con un click",
       "shifts": "Orari di lavoro e turni della produzione",
@@ -137,7 +141,9 @@
       "users": "Persone, ruoli e inviti",
       "setup": "Dall'impianto vuoto ai primi valori dal PLC, passo per passo",
       "forecasts": "Dove vanno i tag: previsioni e affidabilità",
-      "uns": "L'impianto come un albero MQTT: macchine, misure, valori dal vivo, topic"
+      "uns": "L'impianto come un albero MQTT: macchine, misure, valori dal vivo, topic",
+      "mobile_home": "Allarmi da riconoscere, valori preferiti, macchine e gateway in una schermata (la home dell'app)",
+      "favorites": "I tuoi tag e macchine preferiti, mostrati nella home del telefono"
     },
     "mqtt_reconnecting": "Connessione ai dati in tempo reale persa: riconnessione in corso…",
     "setup": "Primi passi",
@@ -145,7 +151,9 @@
     "select_org": "Scegli organizzazione",
     "mqtt_failed": "Connessione ai dati in tempo reale non riuscita: ricarica la pagina.",
     "forecasts": "Previsioni",
-    "uns": "Unified Namespace"
+    "uns": "Unified Namespace",
+    "mobile_home": "L'impianto in breve",
+    "favorites": "Preferiti"
   },
   "system": {
     "title": "Impostazioni",

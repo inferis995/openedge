@@ -22,7 +22,11 @@
 [![Docker](https://img.shields.io/badge/Docker-Multi--arch-2496ED?style=flat&logo=docker)](https://www.docker.com/)
 [![CESMII i3X](https://img.shields.io/badge/CESMII-i3X%20v1-orange?style=flat)](https://www.cesmii.org/)
 
-⚡ **High-Performance** • 🏭 **Industrial-Grade** • 🔒 **Secure** • 🌐 **Multi-Tenant SaaS**
+⚡ **High-Performance** • 🏭 **Industrial-Grade** • 🔒 **Secure** • 🌐 **Mobile**
+- **Installable app (PWA)** — the web UI on the phone's home screen, no app store: a mobile home with alarms to acknowledge, favorite values live, favorite machines and gateway status; acknowledgement with a comment; works offline for the app shell ([docs/MOBILE.md](docs/MOBILE.md))
+- **Push notifications of alarms** — Web Push per user and per device, with the user's lowest severity and quiet hours, scoped to the organization; a tap opens the alarm (HTTPS; iOS 16.4+ from the home screen)
+
+**Multi-Tenant SaaS**
 
 **[🌐 Visit the Landing Page →](https://openedge-landing.vercel.app)**
 
@@ -95,6 +99,7 @@ Each customer organization is fully isolated: siloed data, siloed MQTT credentia
 
 **Alarms & Analytics**
 - **Advanced Alarm System** — Configurable thresholds, delays, hysteresis, per-tag ACK
+- **Alarm management (ISA-18.2 / IEC 62682)** — Alarm console by state and priority, acknowledgement with mandatory comments, shelving, out of service, suppression by machine state or rule, escalation policies with on-call rotations, rationalization (cause, consequence, corrective action), alarm KPIs (flood, bad actors, chattering, MTTA/MTTR) ([docs/ALARMS.md](docs/ALARMS.md))
 - **OEE Engine** — Multi-profile, shift-aware, ISO 22400 Six Big Losses
 - **AI-Ops Endpoints** — Z-score anomaly detection, alarm digest, org snapshot
 - **Custom KPIs** — Operator-defined metrics with window aggregation
@@ -717,6 +722,9 @@ GET  /api/audit/actions                  # List of action types
 GET  /api/reports/history.csv            # Historical data export
 GET  /api/reports/alarms.csv             # Alarms export
 GET  /api/reports/templates              # Scheduled reports: templates, schedules, archive (docs/REPORTS.md)
+GET  /api/push/config                    # Web Push: server key; /api/push/subscriptions, /preferences, /test (docs/MOBILE.md)
+GET  /api/favorites                      # The caller's favorite tags and machines (mobile home)
+GET  /api/alarms/:id                     # One alarm with tag, gateway, area, site; POST /api/alarms/:id/ack takes {"comment"}
 POST /api/reports/schedules/:id/run      # Generate and send now
 ```
 
@@ -795,7 +803,7 @@ read its comment for what that check does and does not prove.
 
 The same binary speaks [Model Context Protocol](https://modelcontextprotocol.io),
 so Claude Code — or any MCP client — can read plant data and act on it.
-**One hundred and eight tools**, covering tags, alarms, gateways, sites, areas, synoptics and HTML
+**One hundred and fifteen tools**, covering tags, alarms (console by state, acknowledgement, shelving, KPIs, on-call), gateways, sites, areas, synoptics and HTML
 widgets, equipment templates (a unit's synoptic drawn from its points), fleet, LoRaWAN,
 BACnet (scan, import, alarms, commands, schedules and calendars, trend logs), KNX (ETS import, bus monitor), M-Bus (meter scan and import), SNMP (walk, import, traps), EtherNet/IP (tag list upload and import), wireless M-Bus (meters, keys, import), OEE and losses, forecasts and machines, shifts and
 maintenance, scheduled reports, calculated tags and rules, the module catalog, and the AI-Ops endpoints.

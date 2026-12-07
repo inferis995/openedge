@@ -216,13 +216,16 @@ type Status struct {
 	Error      string    `json:"error,omitempty"`
 }
 
-// Status reads the role and the replication's state.
+// Status reads the role and the replication's state. The role is
+// observed (Observe), never taken: Status is asked by core-api, and a
+// core-api taking shared mode's lock would make its own server's
+// driver-manager a standby — every driver stopped by a page load.
 func (n *Node) Status(ctx context.Context) Status {
 	st := Status{Mode: n.Mode, Node: n.Name}
 	if st.Mode == "" {
 		st.Mode = "single"
 	}
-	role, err := n.Role(ctx)
+	role, err := n.Observe(ctx)
 	st.Role = role
 	if err != nil {
 		st.Error = err.Error()

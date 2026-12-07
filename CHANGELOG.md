@@ -112,6 +112,65 @@ How this file is kept (docs/RELEASES.md):
   `openedge gateways wmbus meters|key|import`, MCP `list_wmbus_meters`,
   `set_wmbus_key`, `import_wmbus_points`.
 
+- **Alarm management per ISA-18.2 / IEC 62682** (`internal/alarms`,
+  `internal/alarms/workflow`, `docs/ALARMS.md`), in the core. Alarms have
+  the lifecycle states of the standard — unacknowledged, acknowledged,
+  back to normal unacknowledged (stays on the console until acknowledged),
+  normal, shelved, suppressed by design, out of service — derived from the
+  existing alarm rows, whose status keeps its old values. Acknowledgement
+  with a comment, mandatory for the priorities an organization chooses and
+  for the alarms that ask; closing with a note; every transition recorded
+  with who, when and why (`alarm_transitions`, a trigger covers every
+  writer) and in the audit log. Shelving with a reason, at most the
+  priority's limit, ended automatically; out of service; suppression while
+  the alarm's machine is not running or while a rule is active. Priorities
+  1–4 with response times; the rationalization of each alarm (cause,
+  consequence, corrective action). Escalation policies per organization:
+  levels with a delay to users, on-call schedules, channels and addresses,
+  repeated, stopped by the acknowledgement. On-call rotations by day or
+  week in a time zone, with overrides, and "who is on call now". The KPIs
+  of ISA-18.2 — alarms per operator per 10 min / hour / day, % of time in
+  flood, the top 10 bad actors, chattering, fleeting, stale and standing
+  alarms, MTTA/MTTR — by API, on a dashboard page and as the `alarm_kpi`
+  section of scheduled reports. A new alarm console in the web UI (filters
+  by state, priority, area, machine; bulk acknowledgement with a comment;
+  shelve dialog; details with the log), escalation and on-call pages,
+  real time over the existing WebSocket (`{"kind": "alarm"}` messages).
+  The namespace's `…/_events/alarm` keeps its payload and adds `state`,
+  `previous_state`, `transition`, `priority`, `comment`. Webhooks
+  `alarm.acknowledged`, `alarm.shelved`, `alarm.unshelved`,
+  `alarm.escalated`. CLI `openedge alarms console|ack --comment|shelve|
+  unshelve|show|kpi|oncall`; MCP tools `list_alarms_by_state`,
+  `get_alarm_details`, `acknowledge_alarms`, `shelve_alarms`,
+  `unshelve_alarms`, `get_alarm_kpis`, `get_oncall_now` (105 tools). `GET /api/alarms/:id`
+  (the mobile alarm page) answers the same detail with the state, priority,
+  `comment_required`, shelf, escalation and log; the mobile page asks for
+  the comment where one is required, and an escalation also reaches the
+  phones (Web Push) of the users it names.
+
+- **Mobile app (PWA) with push notifications of alarms** (`docs/MOBILE.md`),
+  in the core. The web UI installs on a phone's home screen (manifest, icons
+  in every size, light/dark status bar) and opens on a mobile home (`/m`):
+  alarms to acknowledge, favorite values live, favorite machines with their
+  state, gateway status. Phone layouts for sign-in (MFA and SSO), the alarm
+  list, a new alarm page (`/alarms/:id`) with acknowledgement and a comment,
+  favorites, the plant explorer; a bottom bar replaces the sidebar under
+  768 px. A service worker keeps the app shell for offline start, never
+  caches the API, and installs a new release only when the user taps
+  *Reload*. **Web Push**: a new notification channel `push` honours each
+  user's lowest severity and quiet hours and the alarm's organization, sends
+  to each device the user turned on (Profile → Push notifications), opens the
+  alarm on a tap and deletes subscriptions the push service reports gone
+  (410). VAPID keys are generated at the first start and kept encrypted with
+  `ENCRYPTION_KEY`; without it push is off and says why. Only the browsers'
+  push services are accepted as endpoints (`OPENEDGE_PUSH_ALLOWED_ENDPOINTS`
+  adds others). New API: `/api/push/*` (config, devices, unsubscribe, test,
+  preferences), `/api/favorites`, `GET /api/alarms/:id`; `POST
+  /api/alarms/:id/ack` takes an optional `{"comment": "..."}`. New tables
+  `push_vapid`, `push_subscriptions`, `push_preferences`, `user_favorites`;
+  new column `alarm_events.ack_comment`. Push needs HTTPS, and on iPhone/iPad
+  iOS 16.4+ with the app added to the home screen.
+
 - **Calculated tags and rules** (`internal/calc`, `docs/CALCULATED_TAGS.md`),
   in the core. A calculated tag is an expression over the organization's
   other tags — math, conditionals, `avg/min/max/delta(tag, "15m")`,
@@ -390,6 +449,17 @@ How this file is kept (docs/RELEASES.md):
 
 ### Changed (action may be needed)
 
+- **Alarms back to normal wait for an acknowledgement.** An alarm that clears
+  before anyone acknowledged it now stays on the console as "back to normal,
+  unacknowledged" until somebody does (ISA-18.2's RTNUN); `rtn_ack_required:
+  false` in `PUT /api/alarms/settings` restores the old behaviour. Alarms
+  already cleared when upgrading are not affected. Saving a tag's alarms
+  keeps the ids of the definitions sent back with their `id` and clears only
+  the open alarms of the definitions removed (it used to recreate them all
+  and clear every open alarm of the tag). Where an organization requires a
+  comment, `POST /api/alarms/{id}/ack` without one answers `400
+  comment_required`.
+
 - **Sparkplug B identities changed**: group `org-{org id}` (was
   `{org}-{site}`), edge node `{gateway}_{gateway id}` (was
   `{area}-{gateway}`), device = the machine (was the gateway), metric = the
@@ -417,6 +487,13 @@ How this file is kept (docs/RELEASES.md):
   message.
 
 ### Fixed
+
+- **In shared-database high availability, opening the HA status could stop
+  the drivers.** `/api/system/ha`, `/health/ha` and the report scheduler in
+  core-api asked for the role the way driver-manager does, which takes the
+  advisory lock: a core-api asked first became the lock holder and its own
+  server's driver-manager a standby. They now observe the role
+  (`cluster.Observe`), as engine-historian does.
 
 - A setpoint or button on a synoptic wrote a scaled tag wrongly: the page
   converted the value to raw counts and the server converted it again (50 bar
@@ -528,6 +605,13 @@ How this file is kept (docs/RELEASES.md):
   decoder, which the logo path would otherwise reach).
 - `github.com/expr-lang/expr` v1.18.1 (MIT), the expression language of the
   calculated tags and rules: no dependencies of its own.
+- `github.com/SherClockHolmes/webpush-go` v1.4.0 (MIT) for Web Push (RFC 8291
+  encryption, VAPID): it needs only `golang-jwt/jwt/v5` and `x/crypto`,
+  already in the module, and OSV lists no advisory for it. The service
+  worker is built by a small Vite plugin of our own
+  (`services/web-ui/vite-sw-plugin.ts`) rather than vite-plugin-pwa/Workbox,
+  whose build toolchain added some 250 npm packages with open moderate
+  advisories (glob, minimatch) to the image build: no npm package added.
 - `github.com/gosnmp/gosnmp` v1.47.0 (BSD-2-Clause, no dependencies) for the
   SNMP driver; `github.com/danomagnum/gologix` v0.44.0-beta (MIT, with
   `npat-efault/crc16`, BSD) for the EtherNet/IP driver's session, Forward

@@ -21,17 +21,23 @@ const RECONNECT_MAX_MS = 30_000;
 /**
  * onBatch, when given, receives every batch of updates as it is applied (the
  * returned map keeps only the latest value per tag; a trend needs them all).
+ *
+ * onEvent receives the other messages of the socket: those with a "kind"
+ * (an alarm transition is {"kind": "alarm", …}). They are never taken for
+ * tag values.
  */
 export const useRealtime = (
     orgId: number | undefined,
     tagIds?: ReadonlySet<number>,
     onBatch?: (batch: ReadonlyMap<number, { value: unknown; timestamp: number; quality: number }>) => void,
+    onEvent?: (event: { kind: string } & Record<string, unknown>) => void,
 ): RealtimeResult => {
     const [values, setValues] = useState<Map<number, { value: unknown; timestamp: number; quality: number }>>(new Map());
     const [connected, setConnected] = useState(false);
     const ws = useRef<WebSocket | null>(null);
     const tagIdsRef = useRef<ReadonlySet<number> | undefined>(tagIds);
     const onBatchRef = useRef(onBatch);
+    const onEventRef = useRef(onEvent);
     // The socket follows the session: a new token (sign-in, refresh) opens a
     // new one, signing out closes it. The token used to be read once, so a
     // socket outlived the logout and reconnected with an expired token forever.
@@ -41,7 +47,8 @@ export const useRealtime = (
     useEffect(() => {
         tagIdsRef.current = tagIds;
         onBatchRef.current = onBatch;
-    }, [tagIds, onBatch]);
+        onEventRef.current = onEvent;
+    }, [tagIds, onBatch, onEvent]);
 
     useEffect(() => {
         if (!orgId || !token) return;
@@ -95,7 +102,11 @@ export const useRealtime = (
 
             socket.onmessage = (event) => {
                 try {
-                    const update: RealtimeUpdate = JSON.parse(event.data as string);
+                    const update: RealtimeUpdate & { kind?: string } = JSON.parse(event.data as string);
+                    if (typeof update.kind === 'string') {
+                        onEventRef.current?.(update as unknown as { kind: string } & Record<string, unknown>);
+                        return;
+                    }
                     const filter = tagIdsRef.current;
                     // Skip if filter is active and tag not in set
                     if (filter && filter.size > 0 && !filter.has(update.tag_id)) return;

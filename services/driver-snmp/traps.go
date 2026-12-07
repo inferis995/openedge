@@ -15,6 +15,7 @@ import (
 
 	"github.com/gosnmp/gosnmp"
 
+	"github.com/ralph/industrial-edge-middleware/internal/alarms"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/snmp"
 )
@@ -174,6 +175,13 @@ func (r *trapReceiver) apply(a *snmp.TrapAction) {
 	r.clear(tag, a)
 }
 
+// raise opens the point's alarm, unless it is open already (a repeated
+// trap). The row is written with internal/alarms like every alarm no
+// definition describes (a rule's); the database gives it its priority (from
+// the severity), whether its return to normal must be acknowledged, and its
+// transitions log (ISA-18.2, internal/db/alarm_workflow.go). An event needs
+// no acknowledgement once cleared: it is raised and back to normal at once,
+// and goes in the history, not on the console as RTNUN.
 func (r *trapReceiver) raise(tag *models.Tag, a *snmp.TrapAction) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -181,51 +189,73 @@ func (r *trapReceiver) raise(tag *models.Tag, a *snmp.TrapAction) {
 	if a.Instance != "" {
 		msg += ": " + a.Instance
 	}
-	def := models.AlarmDefinition{AlarmType: "SNMP_TRAP", Severity: a.Severity, Message: msg}
-	var id int
-	err := r.d.database.QueryRowContext(ctx, `
-		INSERT INTO alarm_events (tag_id, status, alarm_type, severity, message, value_at_trigger, trigger_time)
-		SELECT $1::int, 'ACTIVE', $2::text, $3::text, $4::text, 1, now()
-		WHERE NOT EXISTS (SELECT 1 FROM alarm_events WHERE tag_id = $1::int AND alarm_type = $2::text AND clear_time IS NULL)
-		RETURNING id`, tag.ID, def.AlarmType, def.Severity, msg).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return // raised already: a repeated trap
+	def := models.AlarmDefinition{AlarmType: trapAlarmType, Severity: a.Severity, Message: msg}
+	if open, err := r.openAlarms(ctx, tag.ID); err != nil || len(open) > 0 {
+		if err != nil {
+			log.Printf("%s raising %s: %v", logPrefix, a.Key(), err)
+		}
+		return
 	}
+	id, err := alarms.OpenEvent(ctx, r.d.database, tag.ID, trapAlarmType, a.Severity, msg, 1, time.Now())
 	if err != nil {
 		log.Printf("%s raising %s: %v", logPrefix, a.Key(), err)
 		return
+	}
+	if a.Event {
+		if _, err = r.d.database.ExecContext(ctx, `UPDATE alarm_events SET ack_required = FALSE WHERE id = $1`, id); err != nil {
+			log.Printf("%s event %s: %v", logPrefix, a.Key(), err)
+		}
 	}
 	log.Printf("%s alarm %d raised: %s", logPrefix, id, msg)
 	r.d.publishAlarmEvent(id, tag.ID, tag.Alias, def, 1, "ACTIVE")
 	r.d.reportTrapState(tag, true)
 }
 
+// trapAlarmType is the alarm type of every trap alarm.
+const trapAlarmType = "SNMP_TRAP"
+
+type openAlarm struct {
+	id       int
+	sev, msg string
+}
+
+// openAlarms are the point's occurrences still active.
+func (r *trapReceiver) openAlarms(ctx context.Context, tagID int) ([]openAlarm, error) {
+	rows, err := r.d.database.QueryContext(ctx, `
+		SELECT id, severity, COALESCE(message, '') FROM alarm_events
+		WHERE tag_id = $1 AND alarm_type = $2 AND clear_time IS NULL ORDER BY id`, tagID, trapAlarmType)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []openAlarm
+	for rows.Next() {
+		var o openAlarm
+		if err := rows.Scan(&o.id, &o.sev, &o.msg); err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+
+// clear returns the point's alarm to normal: NORM once acknowledged (or for
+// an event), else RTNUN, still to be acknowledged.
 func (r *trapReceiver) clear(tag *models.Tag, a *snmp.TrapAction) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	rows, err := r.d.database.QueryContext(ctx, `
-		UPDATE alarm_events SET status = 'CLEARED', clear_time = now()
-		WHERE tag_id = $1 AND alarm_type = 'SNMP_TRAP' AND clear_time IS NULL
-		RETURNING id, severity, COALESCE(message, '')`, tag.ID)
+	open, err := r.openAlarms(ctx, tag.ID)
 	if err != nil {
 		log.Printf("%s clearing %s: %v", logPrefix, a.Key(), err)
 		return
 	}
-	type cleared struct {
-		id       int
-		sev, msg string
-	}
-	var list []cleared
-	for rows.Next() {
-		var c cleared
-		if rows.Scan(&c.id, &c.sev, &c.msg) == nil {
-			list = append(list, c)
+	for _, o := range open {
+		if err := alarms.ClearEvent(ctx, r.d.database, o.id, time.Now()); err != nil {
+			log.Printf("%s clearing %s: %v", logPrefix, a.Key(), err)
+			continue
 		}
-	}
-	_ = rows.Close()
-	for _, c := range list {
-		log.Printf("%s alarm %d cleared (%s)", logPrefix, c.id, a.Key())
-		r.d.publishAlarmEvent(c.id, tag.ID, tag.Alias, models.AlarmDefinition{AlarmType: "SNMP_TRAP", Severity: c.sev, Message: c.msg}, 0, "CLEARED")
+		log.Printf("%s alarm %d cleared (%s)", logPrefix, o.id, a.Key())
+		r.d.publishAlarmEvent(o.id, tag.ID, tag.Alias, models.AlarmDefinition{AlarmType: trapAlarmType, Severity: o.sev, Message: o.msg}, 0, "CLEARED")
 	}
 	r.d.reportTrapState(tag, false)
 }
@@ -303,7 +333,7 @@ func (d *Driver) syncTrapStates() {
 	open := map[int]bool{}
 	rows, err := d.database.QueryContext(ctx, `
 		SELECT DISTINCT e.tag_id FROM alarm_events e JOIN tags t ON t.id = e.tag_id
-		WHERE t.gateway_id = $1 AND e.alarm_type = 'SNMP_TRAP' AND e.clear_time IS NULL`, d.gatewayID)
+		WHERE t.gateway_id = $1 AND e.alarm_type = $2 AND e.clear_time IS NULL`, d.gatewayID, trapAlarmType)
 	if err != nil {
 		log.Printf("%s trap alarms: %v", logPrefix, err)
 		return

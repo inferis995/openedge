@@ -44,6 +44,7 @@ can ship a template without new code.
 | `chart` | `line` or `bar` (`stacked`), one series per tag (at most 12), a point per hour or per day (`interval`: `auto` is hours up to two days, days beyond) |
 | `kpi` | tiles: a tag's aggregate over the whole period or over one band |
 | `alarms` | counts by severity, acknowledged and still active, the tags with most alarms (`top`), the list (`list`, at most `limit`) |
+| `alarm_kpi` | the alarm system's performance over the period (ISA-18.2, [ALARMS.md](ALARMS.md)): alarms per operator per 10 minutes, peak, % of time in flood, top-10 share, MTTA, MTTR, stale, standing, shelved, out of service, fleeting as tiles; the bad actors and the chattering alarms as tables |
 | `text` | free text; `{{organization}}`, `{{site}}`, `{{period}}`, `{{title}}` are filled in |
 
 **Aggregates**: `avg` (mean of the samples), `min`, `max`, `last`, `sum`,
