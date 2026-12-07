@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
@@ -56,6 +57,7 @@ type orgContext struct {
 	factors  *FactorSet
 	settings Settings
 	rset     reports.Settings
+	zones    orgzone.Zones
 	cals     map[string]*reports.Calendar
 }
 
@@ -82,6 +84,7 @@ func (a *Aggregator) load(ctx context.Context, org int) (*orgContext, error) {
 	if oc.rset, err = a.Reports.GetSettings(ctx, org); err != nil {
 		return nil, err
 	}
+	oc.zones = orgzone.Load(ctx, a.Reports.DB, org)
 	return oc, nil
 }
 
@@ -104,7 +107,7 @@ func (a *Aggregator) calendar(ctx context.Context, oc *orgContext, ref string) *
 
 // zone is a site's time zone for the energy days.
 func (oc *orgContext) zone(siteID int) *time.Location {
-	loc, err := oc.rset.Zone("", siteID)
+	loc, err := oc.rset.ZoneOr("", siteID, oc.zones.Names(siteID)...)
 	if err != nil || loc == nil {
 		return reports.ServerZone()
 	}

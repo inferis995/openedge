@@ -17,6 +17,8 @@ import { useRealtime } from '@/hooks/useRealtime';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { usePinnedSynoptics } from '@/hooks/usePinnedSynoptics';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { PageSkeleton } from '@/components/ui/page-state';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -871,15 +873,12 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
     };
 
     if (isLoading) {
-        return <div className="p-8 flex items-center justify-center text-muted-foreground"><Loader2 className="animate-spin mr-2" /> {tr('common.loading')}</div>;
+        return <PageSkeleton variant="cards" rows={3} />;
     }
     if (loadError || !synoptic) {
         return (
-            <div className="p-8 flex flex-col items-center justify-center gap-3 text-muted-foreground">
-                <AlertTriangle size={40} className="text-destructive opacity-70" />
-                <p>{loadError || tr('synopticEditor.not_found')}</p>
-                <button onClick={() => navigate('/synoptics')} className="text-primary underline text-sm">{tr('synopticEditor.back_to_list')}</button>
-            </div>
+            <EmptyState icon={AlertTriangle} title={tr('synopticEditor.not_found')} description={loadError || undefined}
+                action={<Button variant="outline" onClick={() => navigate('/synoptics')}>{tr('synopticEditor.back_to_list')}</Button>} />
         );
     }
 
@@ -891,10 +890,16 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                 whole purpose is telling you which plant you are looking at. */}
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <Button variant="ghost" size="icon" className="shrink-0"
+                    <Button variant="ghost" size="icon" className="shrink-0" aria-label={tr('synopticEditor.back_to_list')} title={tr('synopticEditor.back_to_list')}
                         onClick={() => { if (confirmLeave()) navigate('/synoptics'); }}><ArrowLeft size={18} /></Button>
                     <div className="min-w-0">
-                        <h2 className="text-xl font-bold tracking-tight truncate">{synoptic.name}</h2>
+                        {/* Where the page sits; the way back asks first when there are unsaved changes. */}
+                        <nav aria-label={tr('shell.breadcrumb')} className="flex items-center gap-1 text-xs text-muted-foreground">
+                            <button type="button" className="hover:text-foreground hover:underline" onClick={() => { if (confirmLeave()) navigate('/synoptics'); }}>{tr('nav.synoptics')}</button>
+                            <span aria-hidden>›</span>
+                            <span className="truncate">{synoptic.name}</span>
+                        </nav>
+                        <h1 className="text-2xl font-semibold tracking-tight truncate">{synoptic.name}</h1>
                         <p className="hidden sm:block text-xs text-muted-foreground">{isEdit ? tr('synopticEditor.mode_edit') : tr('synopticEditor.mode_view')}</p>
                     </div>
                 </div>
@@ -905,13 +910,13 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                 <Monitor size={15} /> {tr('synopticEditor.preview')}
                             </Button>
                             {saveStatus === 'ok' && (
-                                <span className="flex items-center gap-1 text-xs text-emerald-500"><Check size={14} /> {tr('common.saved')}</span>
+                                <span role="status" className="flex items-center gap-1 text-xs text-status-good"><Check size={14} aria-hidden /> {tr('common.saved')}</span>
                             )}
                             {saveStatus === 'error' && (
                                 <span className="flex items-center gap-1 text-xs text-destructive"><AlertTriangle size={14} /> {tr('synopticEditor.save_failed')}</span>
                             )}
                             {conflictMsg && (
-                                <div className="flex items-center gap-2 text-xs text-amber-600 border border-amber-500/40 bg-amber-500/10 rounded px-2 py-1 max-w-md">
+                                <div role="alert" className="flex items-center gap-2 text-xs text-status-warning border border-status-warning/40 bg-status-warning/10 rounded px-2 py-1 max-w-md">
                                     <AlertTriangle size={14} className="shrink-0" />
                                     <span className="leading-snug">{conflictMsg}</span>
                                     <button
@@ -929,10 +934,10 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                             <span className={cn(
                                 'flex items-center gap-1.5 text-xs font-medium px-2 py-1 rounded-full border',
                                 wsConnected
-                                    ? 'text-emerald-600 border-emerald-500/30 bg-emerald-500/10'
-                                    : 'text-slate-500 border-slate-500/30 bg-slate-500/10'
+                                    ? 'text-status-good border-status-good/30 bg-status-good/10'
+                                    : 'text-muted-foreground border-border bg-muted'
                             )}>
-                                <span className={cn('w-1.5 h-1.5 rounded-full', wsConnected ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400')} />
+                                <span aria-hidden className={cn('w-1.5 h-1.5 rounded-full', wsConnected ? 'bg-status-good animate-pulse' : 'bg-status-neutral')} />
                                 {wsConnected ? tr('synopticEditor.live') : tr('synopticEditor.offline')}
                             </span>
                             <Button variant="outline" size="sm"

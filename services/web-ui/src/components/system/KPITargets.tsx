@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Target as TargetIcon, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
+import { toast } from 'sonner';
 
 import { systemApi, GlobalSettings } from '@/api/system';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { SettingsCard } from '@/components/settings/SettingsCard';
+import { SaveBar, SettingsField } from '@/components/settings/SettingsForm';
+import { showApiError } from '@/lib/api-error-handler';
 import { useTranslation } from 'react-i18next';
 
 // Definizione dichiarativa dei target — accoppia la chiave del setting
@@ -25,120 +25,78 @@ interface Props {
     onSaved?: () => void;
 }
 
-type Toast = { kind: 'success' | 'error'; text: string } | null;
+const valuesOf = (initial?: GlobalSettings | null): Record<string, string> => {
+    const out: Record<string, string> = {};
+    for (const t of TARGETS) {
+        out[t.key as string] = (initial as unknown as Record<string, string | undefined> | null)?.[t.key as string] ?? '';
+    }
+    return out;
+};
 
+/** The targets of the dashboard's KPIs, saved together. Empty: no target, a neutral value. */
 const KPITargets = ({ initial, onSaved }: Props) => {
     const { t: tr } = useTranslation();
-    const [values, setValues] = useState<Record<string, string>>({});
+    const [values, setValues] = useState<Record<string, string>>(() => valuesOf(initial));
     const [saving, setSaving] = useState(false);
-    const [toast, setToast] = useState<Toast>(null);
 
     // Seed the form when initial settings arrive (or change after a save).
-    // Adjusted during render rather than in an effect, so the stale form is never painted.
-    const [seededFrom, setSeededFrom] = useState<{ v: Props['initial'] } | null>(null);
-    if (seededFrom === null || seededFrom.v !== initial) {
+    const [seededFrom, setSeededFrom] = useState<{ v: Props['initial'] }>({ v: initial });
+    if (seededFrom.v !== initial) {
         setSeededFrom({ v: initial });
-        if (initial) {
-            const seed: Record<string, string> = {};
-            for (const t of TARGETS) {
-                seed[t.key as string] = (initial as unknown as Record<string, string | undefined>)[t.key as string] ?? '';
-            }
-            setValues(seed);
-        }
+        setValues(valuesOf(initial));
     }
 
+    const saved = valuesOf(initial);
+    const dirty = TARGETS.some((t) => (values[t.key as string] ?? '').trim() !== saved[t.key as string]);
+    const errors: Record<string, string | undefined> = {};
+    for (const t of TARGETS) {
+        const v = (values[t.key as string] ?? '').trim();
+        if (v !== '' && (!Number.isFinite(Number(v)) || Number(v) < 0)) errors[t.key as string] = tr('settingsUx.kpi.err_number');
+    }
+    const valid = Object.values(errors).every((e) => !e);
+
     const handleSave = async () => {
+        if (!valid) return;
         setSaving(true);
-        setToast(null);
         try {
-            // I target sono settings flat — sono in global_settings con il
-            // prefisso "kpi_target_". Riutilizziamo il gruppo "notifications"
-            // del backend? No — meglio aggiungerli al passthrough generico.
-            // Per ora li scriviamo tutti via il payload top-level che
-            // applyPrefixedSettings supporta (cresce poco la API surface).
             const payload: Record<string, string> = {};
-            for (const t of TARGETS) {
-                const v = values[t.key as string]?.trim();
-                if (v !== undefined) payload[t.key as string] = v;
-            }
-            // PUT diretto via systemApi.updateSettings — i campi flat
-            // arrivano come top-level e il backend li salva via upsertSetting
-            // pattern (il code path notifications/backup non gestisce
-            // kpi_target_*; ci serve un piccolo PUT su /system/kpi-targets
-            // — vedi commento nel commit). Per ora prepariamo il payload e
-            // chiamiamo l'endpoint dedicato.
+            for (const t of TARGETS) payload[t.key as string] = (values[t.key as string] ?? '').trim();
             await systemApi.updateKPITargets(payload);
-            setToast({ kind: 'success', text: tr('kpiTargets.saved') });
+            toast.success(tr('kpiTargets.saved'));
             onSaved?.();
         } catch (e: unknown) {
-            setToast({ kind: 'error', text: tr('kpiTargets.save_failed', { reason: (e as Error)?.message ?? tr('kpiTargets.unknown_error') }) });
+            showApiError(e);
         } finally {
             setSaving(false);
         }
     };
 
     return (
-        <Card className="border-border shadow-xs bg-card">
-            <CardHeader className="pb-4 border-b border-border">
-                <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-lg bg-muted border flex items-center justify-center shrink-0">
-                        <TargetIcon className="h-4 w-4 text-foreground" />
-                    </div>
-                    <div>
-                        <CardTitle className="text-base text-foreground">{tr('kpiTargets.title')}</CardTitle>
-                        <CardDescription className="text-xs mt-0.5">
-                            {tr('kpiTargets.desc')}
-                        </CardDescription>
-                    </div>
-                </div>
-            </CardHeader>
-            <CardContent className="pt-5 space-y-3">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {TARGETS.map((t) => (
-                        <div key={t.key as string} className="grid gap-1">
-                            <Label htmlFor={t.key as string} className="text-xs">
-                                {tr(t.label)}
-                                <span className="text-muted-foreground ml-2">
-                                    {t.direction === 'le' ? tr('kpiTargets.max') : tr('kpiTargets.min')}
-                                </span>
-                            </Label>
+        <SettingsCard title={tr('kpiTargets.title')} description={tr('kpiTargets.desc')}
+            footer={<SaveBar className="w-full" dirty={dirty} valid={valid} saving={saving}
+                onSave={() => void handleSave()} onReset={() => setValues(valuesOf(initial))} />}>
+            <div className="divide-y">
+                {TARGETS.map((t) => {
+                    const id = t.key as string;
+                    return (
+                        <SettingsField key={id} id={id} label={tr(t.label)}
+                            help={t.direction === 'le' ? tr('settingsUx.kpi.help_max') : tr('settingsUx.kpi.help_min')}>
                             <div className="flex items-center gap-2">
-                                <span className="text-sm text-muted-foreground font-mono w-5 text-right">
+                                <span className="w-5 text-right font-mono text-sm text-muted-foreground" aria-hidden>
                                     {t.direction === 'le' ? '≤' : '≥'}
                                 </span>
-                                <Input
-                                    id={t.key as string}
-                                    type="number"
-                                    min={0}
-                                    step="0.1"
-                                    value={values[t.key as string] ?? ''}
-                                    onChange={(e) =>
-                                        setValues((cur) => ({ ...cur, [t.key as string]: e.target.value }))
-                                    }
-                                    placeholder={tr('kpiTargets.ph')}
-                                />
-                                {t.unit && <span className="text-sm text-muted-foreground w-8">{tr(t.unit)}</span>}
+                                <Input id={id} type="number" min={0} step="0.1" className="max-w-[10rem]"
+                                    value={values[id] ?? ''} aria-invalid={!!errors[id]}
+                                    onChange={(e) => setValues((cur) => ({ ...cur, [id]: e.target.value }))}
+                                    placeholder={tr('kpiTargets.ph')} />
+                                {t.unit && <span className="text-sm text-muted-foreground">{tr(t.unit)}</span>}
                             </div>
-                        </div>
-                    ))}
-                </div>
-
-                <div className="flex items-center gap-3 pt-3 border-t">
-                    <Button onClick={handleSave} disabled={saving}>
-                        {saving && <Loader2 size={16} className="mr-2 animate-spin" />}
-                        {saving ? tr('kpiTargets.saving') : tr('common.save')}
-                    </Button>
-                    {toast && (
-                        <span className={`text-sm flex items-center gap-1 ${
-                            toast.kind === 'success' ? 'text-emerald-500' : 'text-red-500'
-                        }`}>
-                            {toast.kind === 'success' ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />}
-                            {toast.text}
-                        </span>
-                    )}
-                </div>
-            </CardContent>
-        </Card>
+                            {errors[id] && <p className="mt-1 text-xs text-destructive" role="alert">{errors[id]}</p>}
+                        </SettingsField>
+                    );
+                })}
+            </div>
+        </SettingsCard>
     );
 };
 

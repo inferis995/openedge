@@ -47,7 +47,7 @@ export function ProductionSection({ tags }: { tags: ForecastOverviewTag[] }) {
                     <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
                         <Gauge className="mx-auto mb-3 size-8 opacity-40" />
                         {t('forecast.oee_empty')}{' '}
-                        <Link to="/oee-profiles" className="font-medium text-foreground underline underline-offset-4">{t('forecast.oee_empty_link')}</Link>
+                        <Link to="/settings/modules/oee-profiles" className="font-medium text-foreground underline underline-offset-4">{t('forecast.oee_empty_link')}</Link>
                     </div>
                 )}
                 <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">

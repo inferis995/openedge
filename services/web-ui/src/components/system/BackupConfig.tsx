@@ -1,13 +1,17 @@
-import { useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, ChevronDown, ChevronUp, Clock, HardDrive, Loader2, PlayCircle, ShieldCheck, Upload } from 'lucide-react';
+import { useState } from 'react';
+import { AlertCircle, ChevronDown, ChevronUp, Loader2, PlayCircle } from 'lucide-react';
+import { toast } from 'sonner';
 
 import { systemApi, GlobalSettings } from '@/api/system';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { SettingsCard } from '@/components/settings/SettingsCard';
+import { SaveBar, SettingsField } from '@/components/settings/SettingsForm';
+import { showApiError } from '@/lib/api-error-handler';
+import type { StatusTone } from '@/lib/status';
 import { Trans, useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
 
@@ -39,8 +43,6 @@ interface Props {
     onSaved?: () => void;
 }
 
-type Toast = { kind: 'success' | 'error'; text: string } | null;
-
 interface AuditEntry {
     id: number;
     action: string;
@@ -51,11 +53,11 @@ interface AuditEntry {
     created_at: string;
 }
 
-const actionColor = (action: string) => {
-    if (action.includes('failed'))  return 'bg-red-500/10 text-red-400';
-    if (action.includes('restore')) return 'bg-amber-500/10 text-amber-400';
-    if (action.includes('deleted')) return 'bg-slate-500/10 text-slate-300';
-    return 'bg-emerald-500/10 text-emerald-400';
+const actionTone = (action: string): StatusTone => {
+    if (action.includes('failed'))  return 'critical';
+    if (action.includes('restore')) return 'warning';
+    if (action.includes('deleted')) return 'neutral';
+    return 'good';
 };
 
 const BackupConfig = ({ initial, onSaved }: Props) => {
@@ -75,7 +77,6 @@ const BackupConfig = ({ initial, onSaved }: Props) => {
     const [s3SecretKey, setS3SecretKey]   = useState('');
 
     const [saving, setSaving]             = useState(false);
-    const [toast, setToast]               = useState<Toast>(null);
     const [running, setRunning]           = useState(false);
     const [showAudit, setShowAudit]       = useState(false);
     const [audit, setAudit]               = useState<AuditEntry[]>([]);
@@ -84,8 +85,7 @@ const BackupConfig = ({ initial, onSaved }: Props) => {
     // Seed the form when initial settings arrive (or change after a save).
     // Adjusted during render rather than in an effect, so the stale form is never painted.
     const [seededFrom, setSeededFrom] = useState<{ v: Props['initial'] } | null>(null);
-    if (seededFrom === null || seededFrom.v !== initial) {
-        setSeededFrom({ v: initial });
+    const seed = (initial?: GlobalSettings | null) => {
         if (initial) {
             setEnabled((initial.backup_enabled ?? 'true') !== 'false');
 
@@ -104,6 +104,10 @@ const BackupConfig = ({ initial, onSaved }: Props) => {
             setS3AccessKey(initial.backup_s3_access_key ?? '');
             setS3SecretKey(initial.backup_s3_secret_key ?? '');
         }
+    };
+    if (seededFrom === null || seededFrom.v !== initial) {
+        setSeededFrom({ v: initial });
+        seed(initial);
     }
 
     const loadAudit = async () => {
@@ -117,45 +121,48 @@ const BackupConfig = ({ initial, onSaved }: Props) => {
         setShowAudit(v => !v);
     };
 
-    const errors = useMemo(() => {
-        const errs: string[] = [];
-        if (!enabled) return errs;
-        const r = parseInt(retention, 10);
-        if (isNaN(r) || r < 1 || r > 3650) errs.push(t('backup.err_retention'));
-        const cron = preset === 'custom' ? customCron : preset;
-        if (cron.trim().split(/\s+/).length !== 5) errs.push(t('backup.err_cron'));
-        if (s3Enabled && !s3Bucket) errs.push(t('backup.err_bucket'));
-        return errs;
-    }, [enabled, retention, preset, customCron, s3Enabled, s3Bucket, t]);
+    const schedule = preset === 'custom' ? customCron.trim() : preset;
+    const errRetention = (() => {
+        const r = Number(retention);
+        return !Number.isInteger(r) || r < 1 || r > 3650 ? t('backup.err_retention') : undefined;
+    })();
+    const errCron = schedule.split(/\s+/).length !== 5 ? t('backup.err_cron') : undefined;
+    const errBucket = s3Enabled && !s3Bucket.trim() ? t('backup.err_bucket') : undefined;
+    const valid = !enabled || (!errRetention && !errCron && !errBucket);
+
+    // What the server has, to tell what changed.
+    const formOf = (v?: GlobalSettings | null) => {
+        const sched = v?.backup_schedule ?? '0 3 * * *';
+        return JSON.stringify([(v?.backup_enabled ?? 'true') !== 'false', sched, v?.backup_retention_days ?? '30',
+            v?.backup_age_recipient ?? '', v?.backup_s3_enabled === 'true', v?.backup_s3_bucket ?? '', v?.backup_s3_endpoint ?? '',
+            v?.backup_s3_region ?? 'us-east-1', v?.backup_s3_access_key ?? '', v?.backup_s3_secret_key ?? '']);
+    };
+    const dirty = JSON.stringify([enabled, schedule, retention.trim(), ageRecipient.trim(), s3Enabled, s3Bucket.trim(), s3Endpoint.trim(),
+        s3Region.trim(), s3AccessKey.trim(), s3SecretKey.trim()]) !== formOf(initial);
 
     // Runs the scheduled backup on demand. Deliberately the same code path the
     // scheduler uses: a button that exercised a copy of it would confirm
     // nothing about the backup that runs at three in the morning.
     const handleRunNow = async () => {
         setRunning(true);
-        setToast(null);
         try {
             const r = await systemApi.runBackupNow();
-            setToast({
-                kind: 'success',
-                text: t('backup.run_ok', { file: r.filename, size: formatBytes(r.size_bytes) }),
-            });
+            toast.success(t('backup.run_ok', { file: r.filename, size: formatBytes(r.size_bytes) }));
             onSaved?.();
         } catch (e: unknown) {
             // The server already logged, audited and notified this failure; the
             // operator pressed the button, so they get the reason on screen too.
             const detail = (e as { response?: { data?: { error?: string } } })?.response?.data?.error;
-            setToast({ kind: 'error', text: t('backup.run_failed', { reason: detail ?? (e as Error)?.message ?? t('backup.unknown_error') }) });
+            toast.error(t('backup.run_failed', { reason: detail ?? (e as Error)?.message ?? t('backup.unknown_error') }));
         } finally {
             setRunning(false);
         }
     };
 
     const handleSave = async () => {
+        if (!valid) return;
         setSaving(true);
-        setToast(null);
         try {
-            const schedule = preset === 'custom' ? customCron.trim() : preset;
             await systemApi.updateSettings({
                 backup: {
                     backup_enabled:        enabled ? 'true' : 'false',
@@ -170,202 +177,143 @@ const BackupConfig = ({ initial, onSaved }: Props) => {
                     backup_s3_secret_key:  s3SecretKey.trim(),
                 },
             } as Parameters<typeof systemApi.updateSettings>[0]);
-            setToast({ kind: 'success', text: t('backup.saved') });
+            toast.success(t('backup.saved'));
             onSaved?.();
         } catch (e: unknown) {
-            setToast({ kind: 'error', text: t('backup.save_failed', { reason: (e as Error)?.message ?? t('backup.unknown_error') }) });
+            showApiError(e);
         } finally {
             setSaving(false);
         }
     };
 
+    const err = (m?: string) => m ? <p className="mt-1 flex items-center gap-1 text-xs text-destructive" role="alert"><AlertCircle size={12} aria-hidden />{m}</p> : null;
+
     return (
-        <Card className="border-border shadow-xs bg-card">
-            <CardHeader className="pb-4 border-b border-border">
-                <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-lg bg-muted border flex items-center justify-center shrink-0">
-                            <HardDrive className="h-4 w-4 text-foreground" />
+        <div className="space-y-6">
+            <SettingsCard title={t('backup.title')} description={t('backup.desc')}
+                footer={<SaveBar className="w-full" dirty={dirty} valid={valid} saving={saving}
+                    onSave={() => void handleSave()} onReset={() => seed(initial)} />}>
+                <div className="divide-y">
+                    <SettingsField id="bk-enabled" label={t('backup.auto')} help={t('backup.auto_off')}>
+                        <div className="flex items-center gap-3">
+                            <Switch id="bk-enabled" checked={enabled} onCheckedChange={setEnabled} />
+                            <StatusBadge tone={enabled ? 'good' : 'neutral'}>{enabled ? t('backup.enabled') : t('backup.disabled')}</StatusBadge>
                         </div>
-                        <div>
-                            <CardTitle className="text-base text-foreground">{t('backup.title')}</CardTitle>
-                            <CardDescription className="text-xs mt-0.5">
-                                {t('backup.desc')}
-                            </CardDescription>
-                        </div>
-                    </div>
-                    {enabled
-                        ? <Badge className="bg-emerald-500/10 text-emerald-500 border-none">{t('backup.enabled')}</Badge>
-                        : <Badge className="bg-slate-500/10 text-slate-300 border-none">{t('backup.disabled')}</Badge>}
-                </div>
-            </CardHeader>
-
-            <CardContent className="pt-5 space-y-5">
-                {/* Enable toggle */}
-                <div className="flex items-center gap-3">
-                    <Switch checked={enabled} onCheckedChange={setEnabled} />
-                    <div className="text-sm">
-                        <p>{t('backup.auto')}</p>
-                        <p className="text-xs text-muted-foreground">{t('backup.auto_off')}</p>
-                    </div>
-                </div>
-
-                {enabled && (
-                    <>
-                        {/* Schedule + retention */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div className="grid gap-1">
-                                <Label htmlFor="bk-preset" className="flex items-center gap-1">
-                                    <Clock size={12} /> {t('backup.schedule')}
-                                </Label>
-                                <select id="bk-preset" value={preset}
-                                    onChange={e => setPreset(e.target.value)}
-                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
-                                    {SCHEDULES.map(s => <option key={s.value} value={s.value}>{t(s.label)}</option>)}
-                                </select>
-                                {preset === 'custom'
-                                    ? <Input value={customCron} onChange={e => setCustomCron(e.target.value)}
-                                        placeholder="0 3 * * *" className="font-mono text-xs" />
-                                    : <p className="text-xs text-muted-foreground">Cron: <code>{preset}</code></p>}
-                            </div>
-                            <div className="grid gap-1">
-                                <Label htmlFor="bk-retention">{t('backup.retention')}</Label>
-                                <Input id="bk-retention" type="number" min={1} max={3650}
-                                    value={retention} onChange={e => setRetention(e.target.value)} />
-                                <p className="text-xs text-muted-foreground">
-                                    {t('backup.retention_hint')}
-                                </p>
-                            </div>
-                        </div>
-
-                        {/* Age encryption */}
-                        <div className="space-y-2 rounded-md border p-3 bg-muted/20">
-                            <div className="flex items-center gap-2 text-sm font-semibold">
-                                <ShieldCheck size={14} /> {t('backup.encryption')}
-                            </div>
-                            <p className="text-xs text-muted-foreground">
-                                <Trans i18nKey="backup.encryption_hint" components={{ code: <code /> }} />
-                            </p>
-                            <Input value={ageRecipient} onChange={e => setAgeRecipient(e.target.value)}
-                                placeholder="age1..." className="font-mono text-xs" />
-                            <p className="text-xs text-muted-foreground">
-                                {t('backup.encryption_empty')}
-                            </p>
-                        </div>
-
-                        {/* S3 / MinIO offsite */}
-                        <div className="space-y-3 rounded-md border p-3 bg-muted/20">
-                            <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-2 text-sm font-semibold">
-                                    <Upload size={14} /> {t('backup.offsite')}
+                    </SettingsField>
+                    {enabled && (
+                        <>
+                            <SettingsField id="bk-preset" label={t('backup.schedule')} help={preset === 'custom' ? t('settingsUx.backup.cron_help') : `Cron: ${preset}`}>
+                                <div className="space-y-2">
+                                    <select id="bk-preset" value={preset}
+                                        onChange={e => setPreset(e.target.value)}
+                                        className="flex h-10 w-full max-w-sm rounded-md border border-input bg-background px-3 py-2 text-sm">
+                                        {SCHEDULES.map(s => <option key={s.value} value={s.value}>{t(s.label)}</option>)}
+                                    </select>
+                                    {preset === 'custom' && (
+                                        <Input value={customCron} onChange={e => setCustomCron(e.target.value)} aria-label={t('backup.sched_custom')}
+                                            placeholder="0 3 * * *" className="max-w-sm font-mono text-xs" aria-invalid={!!errCron} />
+                                    )}
+                                    {err(errCron)}
                                 </div>
-                                <Switch checked={s3Enabled} onCheckedChange={setS3Enabled} />
-                            </div>
-                            {s3Enabled && (
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                                    <div className="grid gap-1">
-                                        <Label className="text-xs">{t('backup.bucket')}</Label>
-                                        <Input value={s3Bucket} onChange={e => setS3Bucket(e.target.value)}
-                                            placeholder="my-openedge-backups" className="text-xs" />
-                                    </div>
-                                    <div className="grid gap-1">
-                                        <Label className="text-xs">{t('backup.region')}</Label>
-                                        <Input value={s3Region} onChange={e => setS3Region(e.target.value)}
-                                            placeholder="us-east-1" className="text-xs" />
-                                    </div>
-                                    <div className="grid gap-1 md:col-span-2">
-                                        <Label className="text-xs">{t('backup.endpoint')}</Label>
-                                        <Input value={s3Endpoint} onChange={e => setS3Endpoint(e.target.value)}
-                                            placeholder="http://minio:9000" className="text-xs" />
-                                    </div>
-                                    <div className="grid gap-1">
-                                        <Label className="text-xs">{t('backup.access_key')}</Label>
-                                        <Input value={s3AccessKey} onChange={e => setS3AccessKey(e.target.value)}
-                                            placeholder="AKIA..." className="font-mono text-xs" />
-                                    </div>
-                                    <div className="grid gap-1">
-                                        <Label className="text-xs">{t('backup.secret_key')}</Label>
-                                        <Input type="password" value={s3SecretKey}
-                                            onChange={e => setS3SecretKey(e.target.value)}
-                                            placeholder="••••••••" className="font-mono text-xs" />
-                                    </div>
-                                    <p className="md:col-span-2 text-xs text-muted-foreground">
-                                        <Trans i18nKey="backup.offsite_hint" components={{ code: <code /> }} />
-                                    </p>
+                            </SettingsField>
+                            <SettingsField id="bk-retention" label={t('backup.retention')} help={t('backup.retention_hint')}>
+                                <Input id="bk-retention" type="number" min={1} max={3650} className="max-w-[10rem]"
+                                    value={retention} onChange={e => setRetention(e.target.value)} aria-invalid={!!errRetention} />
+                                {err(errRetention)}
+                            </SettingsField>
+                            <SettingsField id="bk-age" label={t('backup.encryption')}
+                                help={<><Trans i18nKey="backup.encryption_hint" components={{ code: <code /> }} /> {t('backup.encryption_empty')}</>}>
+                                <Input id="bk-age" value={ageRecipient} onChange={e => setAgeRecipient(e.target.value)}
+                                    placeholder="age1..." className="font-mono text-xs" />
+                            </SettingsField>
+                            <SettingsField id="bk-s3" label={t('backup.offsite')} help={<Trans i18nKey="backup.offsite_hint" components={{ code: <code /> }} />}>
+                                <div className="space-y-3">
+                                    <Switch id="bk-s3" checked={s3Enabled} onCheckedChange={setS3Enabled} />
+                                    {s3Enabled && (
+                                        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                                            <div className="grid gap-1">
+                                                <Label htmlFor="bk-bucket" className="text-xs">{t('backup.bucket')}</Label>
+                                                <Input id="bk-bucket" value={s3Bucket} onChange={e => setS3Bucket(e.target.value)}
+                                                    placeholder="my-openedge-backups" className="text-xs" aria-invalid={!!errBucket} />
+                                                {err(errBucket)}
+                                            </div>
+                                            <div className="grid gap-1">
+                                                <Label htmlFor="bk-region" className="text-xs">{t('backup.region')}</Label>
+                                                <Input id="bk-region" value={s3Region} onChange={e => setS3Region(e.target.value)}
+                                                    placeholder="us-east-1" className="text-xs" />
+                                            </div>
+                                            <div className="grid gap-1 md:col-span-2">
+                                                <Label htmlFor="bk-endpoint" className="text-xs">{t('backup.endpoint')}</Label>
+                                                <Input id="bk-endpoint" value={s3Endpoint} onChange={e => setS3Endpoint(e.target.value)}
+                                                    placeholder="http://minio:9000" className="text-xs" />
+                                            </div>
+                                            <div className="grid gap-1">
+                                                <Label htmlFor="bk-ak" className="text-xs">{t('backup.access_key')}</Label>
+                                                <Input id="bk-ak" value={s3AccessKey} onChange={e => setS3AccessKey(e.target.value)}
+                                                    placeholder="AKIA..." className="font-mono text-xs" />
+                                            </div>
+                                            <div className="grid gap-1">
+                                                <Label htmlFor="bk-sk" className="text-xs">{t('backup.secret_key')}</Label>
+                                                <Input id="bk-sk" type="password" value={s3SecretKey}
+                                                    onChange={e => setS3SecretKey(e.target.value)}
+                                                    placeholder="••••••••" className="font-mono text-xs" />
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
-                            )}
-                        </div>
-                    </>
-                )}
-
-                {errors.length > 0 && (
-                    <div className="text-xs text-red-500 flex items-start gap-1">
-                        <AlertCircle size={14} className="mt-0.5 shrink-0" />
-                        <ul className="list-disc list-inside">{errors.map(e => <li key={e}>{e}</li>)}</ul>
-                    </div>
-                )}
-
-                {/* Save */}
-                <div className="flex items-center gap-3 pt-2 border-t">
-                    <Button onClick={handleSave} disabled={errors.length > 0 || saving || running}>
-                        {saving && <Loader2 size={16} className="mr-2 animate-spin" />}
-                        {saving ? t('backup.saving') : t('common.save')}
-                    </Button>
-                    <Button variant="outline" onClick={handleRunNow} disabled={saving || running}>
-                        {running ? <Loader2 size={16} className="mr-2 animate-spin" /> : <PlayCircle size={16} className="mr-2" />}
-                        {running ? t('backup.running') : t('backup.run_now')}
-                    </Button>
-                    {toast && (
-                        <span className={`text-sm flex items-center gap-1 ${
-                            toast.kind === 'success' ? 'text-emerald-500' : 'text-red-500'}`}>
-                            {toast.kind === 'success' ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />}
-                            {toast.text}
-                        </span>
+                            </SettingsField>
+                        </>
                     )}
                 </div>
-
-                {/* Audit log */}
-                <div className="border rounded-md overflow-hidden">
-                    <button onClick={toggleAudit}
-                        className="w-full flex items-center justify-between px-3 py-2 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors bg-muted/10">
-                        <span>{t('backup.audit')}</span>
-                        {showAudit ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                    </button>
-                    {showAudit && (
-                        <div className="border-t max-h-64 overflow-y-auto">
-                            {auditLoading && (
-                                <div className="flex justify-center py-4">
-                                    <Loader2 size={16} className="animate-spin text-muted-foreground" />
-                                </div>
-                            )}
-                            {!auditLoading && audit.length === 0 && (
-                                <p className="text-xs text-muted-foreground text-center py-4">{t('backup.audit_empty')}</p>
-                            )}
-                            {!auditLoading && audit.map(e => (
-                                <div key={e.id} className="flex items-start gap-2 px-3 py-2 border-b last:border-0 text-xs">
-                                    <Badge className={`mt-0.5 shrink-0 text-[10px] border-none ${actionColor(e.action)}`}>
-                                        {t(`backup.action.${e.action}`, { defaultValue: e.action.replace(/_/g, ' ') })}
-                                    </Badge>
-                                    <div className="min-w-0 flex-1">
-                                        <p className="font-mono truncate text-foreground">{e.filename || '—'}</p>
-                                        <p className="text-muted-foreground truncate">{e.details}</p>
-                                    </div>
-                                    <div className="text-right shrink-0 text-muted-foreground">
-                                        <p>{e.user_email || t('backup.by_system')}</p>
-                                        <p>{new Date(e.created_at).toLocaleString(i18n.language)}</p>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </div>
-
-                <p className="text-xs text-muted-foreground">
-                    💡 {t('backup.restart_hint')}{' '}
-                    <code>docker compose restart backup</code>
+                <p className="mt-3 text-xs text-muted-foreground">
+                    {t('backup.restart_hint')}{' '}<code>docker compose restart backup</code>
                 </p>
-            </CardContent>
-        </Card>
+            </SettingsCard>
+
+            <SettingsCard title={t('backup.run_now')} description={t('settingsUx.backup.run_desc')}>
+                <Button variant="outline" onClick={() => void handleRunNow()} disabled={saving || running || dirty}>
+                    {running ? <Loader2 size={16} className="mr-2 animate-spin" /> : <PlayCircle size={16} className="mr-2" />}
+                    {running ? t('backup.running') : t('backup.run_now')}
+                </Button>
+                {dirty && <p className="mt-2 text-xs text-muted-foreground">{t('settingsUx.backup.save_first')}</p>}
+            </SettingsCard>
+
+            {/* Audit log */}
+            <div className="overflow-hidden rounded-lg border bg-card">
+                <button type="button" onClick={toggleAudit} aria-expanded={showAudit}
+                    className="flex w-full items-center justify-between px-4 py-3 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
+                    <span>{t('backup.audit')}</span>
+                    {showAudit ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                </button>
+                {showAudit && (
+                    <div className="max-h-64 overflow-y-auto border-t">
+                        {auditLoading && (
+                            <div className="flex justify-center py-4">
+                                <Loader2 size={16} className="animate-spin text-muted-foreground" />
+                            </div>
+                        )}
+                        {!auditLoading && audit.length === 0 && (
+                            <p className="py-4 text-center text-xs text-muted-foreground">{t('backup.audit_empty')}</p>
+                        )}
+                        {!auditLoading && audit.map(e => (
+                            <div key={e.id} className="flex items-start gap-2 border-b px-4 py-2 text-xs last:border-0">
+                                <StatusBadge tone={actionTone(e.action)} className="mt-0.5 shrink-0">
+                                    {t(`backup.action.${e.action}`, { defaultValue: e.action.replace(/_/g, ' ') })}
+                                </StatusBadge>
+                                <div className="min-w-0 flex-1">
+                                    <p className="truncate font-mono text-foreground">{e.filename || '—'}</p>
+                                    <p className="truncate text-muted-foreground">{e.details}</p>
+                                </div>
+                                <div className="shrink-0 text-right text-muted-foreground">
+                                    <p>{e.user_email || t('backup.by_system')}</p>
+                                    <p>{new Date(e.created_at).toLocaleString(i18n.language)}</p>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+            </div>
+        </div>
     );
 };
 

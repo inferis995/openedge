@@ -35,10 +35,10 @@ import { OEEAlertRules } from '@/components/oee/OEEAlertRules';
 import { OEEHierarchyView } from '@/components/oee/OEEHierarchyView';
 import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
-import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { InfoTip } from '@/components/verticals/kit';
+import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 
 // OEEProfilesPage — gestione multi-profilo OEE.
 // Vista a 2 livelli: lista profili (table) + dialog editor (wizard riusato
@@ -606,7 +606,7 @@ const OEEProfilesPage = () => {
 
     return (
         <div className="space-y-4">
-            <PageHeader
+            <SettingsPageHeader
                 title={tr('oeeProfiles.title')}
                 icon={Gauge}
                 description={tr('oeeProfiles.subtitle')}
@@ -626,17 +626,17 @@ const OEEProfilesPage = () => {
                 <div className="flex items-center gap-1 text-xs text-muted-foreground">
                     {tr('vx.oee.how')} <InfoTip label={tr('vx.oee.how')}>{tr('vx.oee_formula')}</InfoTip>
                 </div>
-            </PageHeader>
+            </SettingsPageHeader>
 
-            {/* Overview first (the plant's OEE), then the analyses, then the configuration. */}
-            <Tabs key={profiles === undefined ? 'loading' : 'ready'} defaultValue={(profiles?.length ?? 0) > 0 ? 'hierarchy' : 'profiles'}>
+            {/* A settings page now (/settings/modules/oee-profiles): the profiles first, then the analyses. */}
+            <Tabs defaultValue="profiles">
                 <TabsList className="flex-wrap h-auto">
-                    <TabsTrigger value="hierarchy">{tr('oeeProfiles.tab_hierarchy')}</TabsTrigger>
+                    <TabsTrigger value="profiles">{tr('oeeProfiles.tab_profiles')}</TabsTrigger>
                     <TabsTrigger value="history">{tr('oeeProfiles.tab_history')}</TabsTrigger>
                     <TabsTrigger value="by-shift">{tr('oeeProfiles.tab_by_shift')}</TabsTrigger>
                     <TabsTrigger value="losses">{tr('oeeProfiles.tab_losses')}</TabsTrigger>
-                    <TabsTrigger value="profiles">{tr('oeeProfiles.tab_profiles')}</TabsTrigger>
                     <TabsTrigger value="alerts">{tr('oeeProfiles.tab_alerts')}</TabsTrigger>
+                    <TabsTrigger value="hierarchy">{tr('oeeProfiles.tab_hierarchy')}</TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="profiles" className="space-y-4 mt-4">
@@ -925,7 +925,7 @@ const ProfileRow = ({
                 <Button variant="ghost" size="icon" onClick={onEdit}>
                     <Pencil size={16} />
                 </Button>
-                <Button variant="ghost" size="icon" onClick={onDelete} className="text-status-critical hover:text-red-600">
+                <Button variant="ghost" size="icon" onClick={onDelete} className="text-status-critical hover:text-status-critical">
                     <Trash2 size={16} />
                 </Button>
             </div>

@@ -15,6 +15,8 @@ import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { EmptyState } from '@/components/ui/empty-state';
+import { StatusBadge } from '@/components/ui/status-badge';
+import type { StatusTone } from '@/lib/status';
 import { useRealtime } from '@/hooks/useRealtime';
 import { showApiError } from '@/lib/api-error-handler';
 import { timeAgo } from '@/lib/relativeTime';
@@ -30,24 +32,24 @@ import {
 /** ISA-18.2 state, with the colours of ISA-101: what needs the operator is red. */
 export function AlarmStateBadge({ state, className }: { state: AlarmState; className?: string }) {
     const { t } = useTranslation();
-    const variant = state === 'UNACK' ? 'alarm' : state === 'RTNUN' ? 'warning' : state === 'ACKED' ? 'info'
-        : state === 'NORM' ? 'success' : 'muted';
+    const tone: StatusTone = state === 'UNACK' ? 'critical' : state === 'RTNUN' ? 'warning' : state === 'ACKED' ? 'info'
+        : state === 'NORM' ? 'good' : 'neutral';
     return (
-        <Badge variant={variant} className={cn('gap-1 whitespace-nowrap', className)} title={t(`alarmwf.state_help.${state}`)}>
-            {state === 'UNACK' && <span className="size-1.5 rounded-full bg-current animate-pulse" />}
-            {t(`alarmwf.state.${state}`)}
-        </Badge>
+        <span title={t(`alarmwf.state_help.${state}`)}>
+            <StatusBadge tone={tone} pulse={state === 'UNACK'} className={className}>{t(`alarmwf.state.${state}`)}</StatusBadge>
+        </span>
     );
 }
 
 /** Priority 1 (critical) to 4 (low). */
 export function PriorityBadge({ priority }: { priority: number }) {
     const { t } = useTranslation();
-    const cls = priority === 1 ? 'border-transparent bg-red-600 text-white hover:bg-red-600'
-        : priority === 2 ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/60 dark:text-red-400'
-            : priority === 3 ? 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/60 dark:text-amber-400'
-                : 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-900 dark:bg-sky-950/60 dark:text-sky-400';
-    return <Badge className={cn('tabular-nums', cls)} title={t(`alarmwf.priority.${priority}`)}>P{priority}</Badge>;
+    const title = t(`alarmwf.priority.${priority}`);
+    if (priority === 1) {
+        return <span title={title} className="inline-flex items-center rounded-full border border-transparent bg-status-critical px-2 py-0.5 text-xs font-semibold tabular-nums text-white">P1</span>;
+    }
+    const tone: StatusTone = priority === 2 ? 'critical' : priority === 3 ? 'warning' : 'info';
+    return <span title={title}><StatusBadge tone={tone} dot={false} className="tabular-nums">P{priority}</StatusBadge></span>;
 }
 
 function reportResults(results: ItemResult[], okKey: string) {
@@ -176,7 +178,7 @@ export default function AlarmConsole() {
                     <Switch checked={showHidden} onCheckedChange={setShowHidden} disabled={states.size > 0} />
                     {t('alarmwf.show_hidden')}
                 </label>
-                <span className={cn('ml-auto text-xs', connected ? 'text-emerald-600' : 'text-muted-foreground')}>
+                <span className={cn('ml-auto text-xs', connected ? 'text-status-good' : 'text-muted-foreground')}>
                     {connected ? t('alarmwf.live') : t('alarmwf.not_live')}
                 </span>
             </div>
@@ -223,7 +225,7 @@ export default function AlarmConsole() {
                             </TableCell></TableRow>
                         )}
                         {visible.map(r => (
-                            <TableRow key={r.id} className={cn(selected.has(r.id) && 'bg-muted/40', r.state === 'UNACK' && r.priority === 1 && 'bg-red-50/50 dark:bg-red-950/20')}>
+                            <TableRow key={r.id} className={cn(selected.has(r.id) && 'bg-muted/40', r.state === 'UNACK' && r.priority === 1 && 'bg-status-critical/5')}>
                                 <TableCell><Checkbox checked={selected.has(r.id)} onCheckedChange={() => toggle(selected, r.id, setSelected)} /></TableCell>
                                 <TableCell><PriorityBadge priority={r.priority} /></TableCell>
                                 <TableCell>

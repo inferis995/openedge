@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { confirmAction } from '@/lib/confirm';
 import { toast } from 'sonner';
 import { CalendarClock, Pencil, Phone, Plus, Siren, Trash2, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -22,7 +23,7 @@ import {
     alarmWorkflowApi, formatSeconds,
     type AlarmSettings, type EscalationLevel, type EscalationPolicy, type OnCallSchedule,
 } from '@/api/alarmWorkflow';
-import { PageHeader } from '@/components/ui/page-header';
+import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 
 const CHANNELS = ['email', 'telegram', 'slack', 'teams', 'pagerduty'];
 const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
@@ -168,7 +169,7 @@ function PoliciesTab({ admin }: { admin: boolean }) {
                         {!p.enabled && <Badge variant="muted">{t('alarmwf.disabled')}</Badge>}
                         {admin && <div className="ml-auto flex gap-1">
                             <Button size="icon" variant="ghost" className="size-8" onClick={() => setEdit(p)}><Pencil size={14} /></Button>
-                            <Button size="icon" variant="ghost" className="size-8 text-red-600" onClick={() => setDel(p)}><Trash2 size={14} /></Button>
+                            <Button size="icon" variant="ghost" className="size-8 text-status-critical" onClick={() => setDel(p)}><Trash2 size={14} /></Button>
                         </div>}
                     </CardHeader>
                     <CardContent className="text-sm space-y-1">
@@ -325,8 +326,9 @@ function OnCallTab({ admin }: { admin: boolean }) {
                         <Badge variant="outline">{t(`alarmwf.oncall.${s.rotation}`)}</Badge>
                         <span className="text-xs text-muted-foreground">{s.rotation === 'weekly' ? `${t(`alarmwf.oncall.day_${s.handoff_weekday}`)} ` : ''}{s.handoff_time} · {s.timezone}</span>
                         {admin && <div className="ml-auto flex gap-1">
-                            <Button size="icon" variant="ghost" className="size-8" onClick={() => setEdit(s)}><Pencil size={14} /></Button>
-                            <Button size="icon" variant="ghost" className="size-8 text-red-600" onClick={async () => {
+                            <Button size="icon" variant="ghost" className="size-8" aria-label={t('common.edit')} onClick={() => setEdit(s)}><Pencil size={14} /></Button>
+                            <Button size="icon" variant="ghost" className="size-8 text-status-critical" aria-label={t('common.delete')} onClick={async () => {
+                                if (!(await confirmAction({ title: `${t('common.delete')} ${s.name}?`, destructive: true }))) return;
                                 try { await alarmWorkflowApi.deleteSchedule(s.id); void qc.invalidateQueries({ queryKey: ['alarm-schedules'] }); } catch (e) { showApiError(e); }
                             }}><Trash2 size={14} /></Button>
                         </div>}
@@ -338,7 +340,8 @@ function OnCallTab({ admin }: { admin: boolean }) {
                                 {s.overrides.map(o => (
                                     <li key={o.id} className="flex items-center gap-2">
                                         <span>{t('alarmwf.oncall.override')}: {o.username} · {fmt(o.starts_at)} → {fmt(o.ends_at)}{o.reason ? ` · ${o.reason}` : ''}</span>
-                                        {admin && <Button size="icon" variant="ghost" className="size-6" onClick={async () => {
+                                        {admin && <Button size="icon" variant="ghost" className="size-6" aria-label={t('common.delete')} onClick={async () => {
+                                            if (!(await confirmAction({ title: `${t('common.delete')}: ${t('alarmwf.oncall.override')} ${o.username}?`, destructive: true }))) return;
                                             try { await alarmWorkflowApi.deleteOverride(s.id, o.id); void qc.invalidateQueries({ queryKey: ['alarm-schedules'] }); } catch (e) { showApiError(e); }
                                         }}><X size={12} /></Button>}
                                     </li>
@@ -435,7 +438,7 @@ export default function AlarmEscalationPage() {
     const admin = isAdmin();
     return (
         <div className="space-y-4">
-            <PageHeader
+            <SettingsPageHeader
                 title={t('alarmwf.esc.title')}
                 description={t('alarmwf.esc.subtitle')}
             />

@@ -26,7 +26,7 @@ import { Organization } from '@/types';
 import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
 import { useTranslation } from 'react-i18next';
-import { PageHeader } from '@/components/ui/page-header';
+import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 import { PageSkeleton } from '@/components/ui/page-state';
 
 // Small hook: fetch edge status for a single org (used inline in the row)
@@ -112,7 +112,7 @@ const OrganizationsPage = () => {
     return (
         <div className="space-y-6">
             {/* Header */}
-            <PageHeader
+            <SettingsPageHeader
                 title={t('nav.organizations')}
                 description={t('organizationsPage.subtitle')}
                 actions={<>
@@ -215,7 +215,7 @@ const OrganizationsPage = () => {
                                             <Button
                                                 variant="ghost"
                                                 size="icon"
-                                                className="h-10 sm:h-8 w-10 sm:w-8 text-red-500 hover:text-red-600 hover:bg-red-500/10"
+                                                className="h-10 sm:h-8 w-10 sm:w-8 text-status-critical hover:text-status-critical hover:bg-status-critical/10"
                                                 aria-label={t('common.delete')}
                                                 onClick={(e) => handleDelete(e, org.id)}
                                             >

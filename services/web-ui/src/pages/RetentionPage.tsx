@@ -17,7 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Field, NativeSelect } from '@/components/mes/common';
-import { PageHeader } from '@/components/ui/page-header';
+import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 
 const ids = (s: string) => s.split(/[,\s]+/).filter(Boolean).map(Number).filter((n) => Number.isInteger(n) && n > 0);
 const CLASSES: DataClass[] = ['history', 'audit', 'reports'];
@@ -44,7 +44,7 @@ function PoliciesTab({ groups }: { groups: TagGroup[] }) {
             <div className="flex items-center justify-between gap-2">
                 <p className="text-sm text-muted-foreground">
                     {t('compliance.retention.help')}{data?.historian_retention_days && data.historian_retention_days !== '0' && (
-                        <span className="text-amber-600"> {t('compliance.retention.global_warning', { days: data.historian_retention_days })}</span>
+                        <span className="text-status-warning"> {t('compliance.retention.global_warning', { days: data.historian_retention_days })}</span>
                     )}
                 </p>
                 <Button className="gap-2" onClick={() => setEdit({ data_class: 'history', retain_days: 1825, enabled: true })}><Plus size={16} /> {t('compliance.retention.new')}</Button>
@@ -317,7 +317,7 @@ const RetentionPage = () => {
     const { data: groups = [] } = useQuery({ queryKey: ['ret-groups'], queryFn: complianceApi.tagGroups });
     return (
         <div className="space-y-6">
-            <PageHeader
+            <SettingsPageHeader
                 title={t('compliance.retention.title')}
                 icon={ArchiveIcon}
                 description={t('compliance.retention.subtitle')}

@@ -9,7 +9,7 @@ import i18n from '@/i18n';
 import {
     Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
-import { PageHeader } from '@/components/ui/page-header';
+import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 
 const REFRESH_INTERVAL = 5_000;
 const HEALTH_REFRESH_INTERVAL = 30_000;
@@ -33,16 +33,16 @@ const formatDuration = (sec: number): string => {
 };
 
 const usageBarColour = (pct: number): string => {
-    if (pct >= 90) return 'bg-red-500';
-    if (pct >= 75) return 'bg-amber-500';
-    return 'bg-emerald-500';
+    if (pct >= 90) return 'bg-status-critical';
+    if (pct >= 75) return 'bg-status-warning';
+    return 'bg-status-good';
 };
 
 const HealthDot = ({ h }: { h: ServiceHealth }) => {
     const { t } = useTranslation();
     return (
         <span
-            className={`inline-block w-2.5 h-2.5 rounded-full mr-2 ${h.ok ? 'bg-emerald-500' : 'bg-red-500'}`}
+            className={`inline-block w-2.5 h-2.5 rounded-full mr-2 ${h.ok ? 'bg-status-good' : 'bg-status-critical'}`}
             title={h.message ?? (h.ok ? t('diagnosticsPage.healthy') : t('diagnosticsPage.down'))}
         />
     );
@@ -64,7 +64,7 @@ const Card = ({ icon, title, children }: { icon: React.ReactNode; title: string;
 );
 
 const StatusIcon = ({ ok }: { ok: boolean }) =>
-    ok ? <CheckCircle size={14} className="text-emerald-500" /> : <XCircle size={14} className="text-red-500" />;
+    ok ? <CheckCircle size={14} className="text-status-good" /> : <XCircle size={14} className="text-status-critical" />;
 
 const SystemHealthSection = ({ health }: { health: SystemHealth }) => {
     const { t } = useTranslation();
@@ -143,12 +143,12 @@ const DiagnosticsPage = () => {
     });
 
     if (isLoading) return <div className="p-8 text-muted-foreground">{t('common.loading')}</div>;
-    if (isError) return <div className="p-8 text-red-500">{t('diagnosticsPage.load_failed', { reason: (error as Error)?.message })}</div>;
+    if (isError) return <div className="p-8 text-status-critical">{t('diagnosticsPage.load_failed', { reason: (error as Error)?.message })}</div>;
     if (!data) return null;
 
     return (
         <div className="space-y-6">
-            <PageHeader
+            <SettingsPageHeader
                 title={t('diagnosticsPage.title')}
                 icon={Activity}
                 description={t('diagnosticsPage.subtitle', { s: REFRESH_INTERVAL / 1000 })}
@@ -246,8 +246,8 @@ const DiagnosticsPage = () => {
                                             <TableCell className="font-mono text-xs">{n.name}</TableCell>
                                             <TableCell>
                                                 <Badge className={n.link_up
-                                                    ? 'bg-emerald-500/10 text-emerald-500 border-none'
-                                                    : 'bg-red-500/10 text-red-500 border-none'}>
+                                                    ? 'bg-status-good/10 text-status-good border-none'
+                                                    : 'bg-status-critical/10 text-status-critical border-none'}>
                                                     {n.link_up ? t('diagnosticsPage.link_up') : t('diagnosticsPage.link_down')}
                                                 </Badge>
                                             </TableCell>

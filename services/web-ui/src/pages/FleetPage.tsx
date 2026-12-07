@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
 import { confirmAction } from '@/lib/confirm';
 import { startLoad } from '@/lib/startLoad';
-import { PageHeader } from '@/components/ui/page-header';
+import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 
 interface EdgeStatus {
     org_id: number;
@@ -122,7 +122,7 @@ const FleetPage = () => {
 
     return (
         <div className="space-y-6">
-            <PageHeader
+            <SettingsPageHeader
                 title={t('fleetPage.title')}
                 description={t('fleetPage.subtitle')}
                 actions={<>
@@ -141,7 +141,7 @@ const FleetPage = () => {
                 </div>
                 <div className="rounded-lg border bg-card p-4">
                     <div className="text-sm text-muted-foreground font-semibold mb-1">{t('fleetPage.online')}</div>
-                    <div className="text-3xl font-bold text-green-500">{fleet.filter(f => f.online).length}</div>
+                    <div className="text-3xl font-bold text-status-good">{fleet.filter(f => f.online).length}</div>
                 </div>
                 <div className="rounded-lg border bg-card p-4">
                     <div className="text-sm text-muted-foreground font-semibold mb-1">{t('fleetPage.offline')}</div>
@@ -178,8 +178,8 @@ const FleetPage = () => {
                                 <TableCell>
                                     {org.online ? (
                                         <div className="flex items-center gap-2">
-                                            <Wifi className="h-4 w-4 text-green-500" />
-                                            <span className="text-xs font-semibold text-green-600">{t('fleetPage.online')}</span>
+                                            <Wifi className="h-4 w-4 text-status-good" />
+                                            <span className="text-xs font-semibold text-status-good">{t('fleetPage.online')}</span>
                                         </div>
                                     ) : (
                                         <div className="flex items-center gap-2">

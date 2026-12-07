@@ -23,6 +23,7 @@ import (
 	_ "golang.org/x/image/webp"
 
 	"github.com/ralph/industrial-edge-middleware/internal/notifications"
+	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 )
 
 // RoleSource says whether this server is the active one of a pair
@@ -85,7 +86,7 @@ func (s *Service) Zone(ctx context.Context, orgID int, scheduleZone string, def 
 	if err != nil {
 		return nil, err
 	}
-	return settings.Zone(scheduleZone, def.Header.SiteID)
+	return settings.ZoneOr(scheduleZone, def.Header.SiteID, orgzone.Load(ctx, s.DB, orgID).Names(def.Header.SiteID)...)
 }
 
 const maxLogoPixels = 4096 * 4096
