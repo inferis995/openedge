@@ -40,6 +40,7 @@ type Runtime struct {
 
 type counterRef struct {
 	order int64
+	op    int64 // an operation of a routing (its counters), 0 for the order's
 	org   int
 	role  string
 }
@@ -157,7 +158,13 @@ func (r *Runtime) reload(ctx context.Context, first bool) {
 // readCounters reads the counter tags of the running orders.
 func (r *Runtime) readCounters(ctx context.Context, off map[int]bool) map[int][]counterRef {
 	counters := map[int][]counterRef{}
-	rows, err := r.Store.DB.QueryContext(ctx, `SELECT id, org_id, good_tag_id, total_tag_id, scrap_tag_id FROM production_orders
+	// The running orders without a routing count on their own counters;
+	// a routing's running operations on theirs.
+	rows, err := r.Store.DB.QueryContext(ctx, `SELECT id, 0, org_id, good_tag_id, total_tag_id, scrap_tag_id FROM production_orders o
+		WHERE status = 'running' AND (good_tag_id IS NOT NULL OR total_tag_id IS NOT NULL OR scrap_tag_id IS NOT NULL)
+		AND NOT EXISTS (SELECT 1 FROM production_order_operations x WHERE x.order_id = o.id)
+		UNION ALL
+		SELECT order_id, id, org_id, good_tag_id, total_tag_id, scrap_tag_id FROM production_order_operations
 		WHERE status = 'running' AND (good_tag_id IS NOT NULL OR total_tag_id IS NOT NULL OR scrap_tag_id IS NOT NULL)`)
 	if err != nil {
 		log.Printf("[MES] orders: %v", err)
@@ -165,15 +172,15 @@ func (r *Runtime) readCounters(ctx context.Context, off map[int]bool) map[int][]
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
-		var id int64
+		var id, op int64
 		var org int
 		var g, t, s nullableInt
-		if rows.Scan(&id, &org, &g, &t, &s) != nil || off[org] {
+		if rows.Scan(&id, &op, &org, &g, &t, &s) != nil || off[org] {
 			continue
 		}
 		for i, tag := range []*int{g.ptr(), t.ptr(), s.ptr()} {
 			if tag != nil {
-				counters[*tag] = append(counters[*tag], counterRef{order: id, org: org, role: [3]string{"good", "total", "scrap"}[i]})
+				counters[*tag] = append(counters[*tag], counterRef{order: id, op: op, org: org, role: [3]string{"good", "total", "scrap"}[i]})
 			}
 		}
 	}
@@ -368,6 +375,18 @@ func (r *Runtime) handleValue(ctx context.Context, m valueMsg) {
 		return
 	}
 	for _, ref := range refs {
+		if ref.op > 0 {
+			_, changed, err := r.Store.ApplyOperationCounter(ctx, OperationCounterReading{OperationID: ref.op, Role: ref.role, TagID: m.tag, Value: m.value})
+			if err != nil {
+				log.Printf("[MES] operation %d counter %s: %v", ref.op, ref.role, err)
+				continue
+			}
+			if changed {
+				r.publishQuantities(ctx, ref.org, ref.order)
+				r.publishOperation(ctx, ref.org, ref.order, ref.op)
+			}
+			continue
+		}
 		changed, err := r.Store.ApplyCounter(ctx, CounterReading{OrderID: ref.order, Role: ref.role, TagID: m.tag, Value: m.value})
 		if err != nil {
 			log.Printf("[MES] order %d counter %s: %v", ref.order, ref.role, err)
@@ -410,6 +429,31 @@ func (r *Runtime) publishQuantities(ctx context.Context, org int, id int64) {
 	r.mu.Unlock()
 	if o, err := r.Store.GetOrder(ctx, org, id); err == nil {
 		r.Store.Hooks.OrderChanged(org, o, "quantity", o.Status)
+	}
+}
+
+// publishOperation tells the namespace an operation's quantities changed,
+// at most once a second per operation.
+func (r *Runtime) publishOperation(ctx context.Context, org int, orderID, opID int64) {
+	if r.Store.Hooks.OperationChanged == nil {
+		return
+	}
+	r.mu.Lock()
+	key := -opID // operations and orders share the throttle map
+	last := r.lastPub[key]
+	now := time.Now()
+	if now.Sub(last) < time.Second {
+		r.mu.Unlock()
+		return
+	}
+	r.lastPub[key] = now
+	r.mu.Unlock()
+	o, err := r.Store.GetOrder(ctx, org, orderID)
+	if err != nil {
+		return
+	}
+	if op, err := r.Store.GetOperation(ctx, org, orderID, opID); err == nil {
+		r.Store.Hooks.OperationChanged(org, o, op, "quantity", op.Status)
 	}
 }
 

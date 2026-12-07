@@ -37,6 +37,10 @@ type Hooks struct {
 	// OrderChanged: an order changed state or quantities; event is the
 	// transition ("start", "pause", …) or "quantity".
 	OrderChanged func(org int, o *Order, event, previous string)
+	// OperationChanged: an operation of an order's routing changed state
+	// ("ready", "start", "pause", "resume", "complete") or quantities
+	// ("quantity"); previous is its state before.
+	OperationChanged func(org int, o *Order, op *Operation, event, previous string)
 	// SPCAlarm opens (open true) or clears an alarm for a characteristic,
 	// filed under tagID, and answers the alarm event's id.
 	SPCAlarm func(ctx context.Context, org, tagID int, open bool, eventID int, severity, message string, value float64, at time.Time) (int, error)

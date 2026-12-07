@@ -41,6 +41,21 @@ type ConnectorConfig struct {
 	ReleaseOnImport bool `json:"release_on_import,omitempty"`
 	// ConfirmOn: closed (default) or completed.
 	ConfirmOn string `json:"confirm_on,omitempty"`
+	// ConfirmOperations confirms each operation of an order's routing when
+	// it completes (mapping.operation_confirmations) instead of the order
+	// once; orders without a routing are confirmed as before. Always on for
+	// SAP, whose confirmations are of operations.
+	ConfirmOperations bool `json:"confirm_operations,omitempty"`
+	// OperationPushURL is where REST operation confirmations are POSTed
+	// (PushURL when empty).
+	OperationPushURL string `json:"operation_push_url,omitempty"`
+	// ConfirmationIDPath is where the ERP's answer to a confirmation names
+	// it (a dotted path, "id"; SAP: the confirmation group and counter):
+	// kept with the confirmation.
+	ConfirmationIDPath string `json:"confirmation_id_path,omitempty"`
+
+	// SAP (kind sap): OData v2 or v4 services, docs/MES.md "SAP".
+	SAP *SAPConfig `json:"sap,omitempty"`
 }
 
 // Connector is an ERP connector.
@@ -124,8 +139,8 @@ func checkConnector(c *Connector) error {
 	if c.Name == "" || len(c.Name) > 80 {
 		return invalid("name: 1 to 80 characters")
 	}
-	if c.Kind != "rest" && c.Kind != "csv" {
-		return invalid("kind: rest or csv (SAP OData: a rest connector, docs/MES.md)")
+	if c.Kind != "rest" && c.Kind != "csv" && c.Kind != "sap" {
+		return invalid("kind: rest, csv or sap")
 	}
 	if c.IntervalS != 0 && c.IntervalS < 60 {
 		return invalid("interval_s: 0 (manual runs only) or at least 60")
@@ -135,6 +150,19 @@ func checkConnector(c *Connector) error {
 	}
 	if err := checkURL(c.Config.PushURL, "push_url"); err != nil {
 		return err
+	}
+	if err := checkURL(c.Config.OperationPushURL, "operation_push_url"); err != nil {
+		return err
+	}
+	if len(c.Config.ConfirmationIDPath) > 120 {
+		return invalid("confirmation_id_path: up to 120 characters")
+	}
+	if c.Kind == "sap" {
+		if err := checkSAP(c); err != nil {
+			return err
+		}
+	} else {
+		c.Config.SAP = nil
 	}
 	if _, err := erp.Delimiter(c.Config.Delimiter); err != nil {
 		return invalid("%v", err)
@@ -321,6 +349,32 @@ func recordInput(eo *erp.Order, assets map[string]int) (*OrderInput, error) {
 		}
 		in.AssetID = &id
 	}
+	if len(eo.Operations) > 0 {
+		// The ERP's routing: each operation's machine by its name or its
+		// work center's (an operation of a machine nobody named here has
+		// none: it runs by hand).
+		steps := make([]RoutingStep, len(eo.Operations))
+		for i, op := range eo.Operations {
+			name := op.Name
+			if name == "" {
+				name = op.Number
+			}
+			steps[i] = RoutingStep{Step: op.Step(), Operation: name, WorkCenter: op.WorkCenter, Machine: op.Machine,
+				Quantity: op.Quantity, ExternalRef: op.Number}
+			if op.SetupS != nil {
+				steps[i].SetupS = *op.SetupS
+			}
+			if op.RunS != nil {
+				steps[i].RunS = *op.RunS
+			}
+			if steps[i].Machine == "" {
+				steps[i].Machine = op.WorkCenter
+			}
+		}
+		raw := routingJSON(steps)
+		in.Routing = &raw
+		in.lenientRouting = true
+	}
 	return in, nil
 }
 
@@ -400,6 +454,9 @@ func (s *Store) PendingConfirmations(ctx context.Context, org int, c *Connector)
 		if o.ConnectorID == nil || *o.ConnectorID != c.ID {
 			continue
 		}
+		if o.Operations > 0 && c.confirmsOperations() {
+			continue // confirmed operation by operation
+		}
 		var one int
 		if s.DB.QueryRowContext(ctx, `SELECT 1 FROM erp_confirmations WHERE connector_id = $1 AND order_id = $2`, c.ID, o.ID).Scan(&one) == nil {
 			continue
@@ -419,6 +476,118 @@ func (s *Store) markConfirmed(ctx context.Context, org int, c *Connector, o *Ord
 	doc, _ := json.Marshal(payload)
 	_, _ = s.DB.ExecContext(ctx, `INSERT INTO erp_confirmations (connector_id, order_id, org_id, payload) VALUES ($1,$2,$3,$4)
 		ON CONFLICT (connector_id, order_id) DO NOTHING`, c.ID, o.ID, org, doc)
+}
+
+// confirmsOperations: the connector confirms a routing operation by
+// operation.
+func (c *Connector) confirmsOperations() bool { return c.Config.ConfirmOperations || c.Kind == "sap" }
+
+// claimConfirmation records, before it is sent, that a confirmation is
+// being sent (table erp_confirmations by order, erp_operation_confirmations
+// by operation): the one claim wins, so a confirmation is sent once even
+// when two runs of the connector meet. A send that fails gives the claim
+// back (releaseConfirmation); one that succeeds keeps the ERP's id for it.
+func (s *Store) claimConfirmation(ctx context.Context, org int, c *Connector, byOperation bool, id int64, payload interface{}) bool {
+	doc, _ := json.Marshal(payload)
+	table, col := confirmationTable(byOperation)
+	var one int
+	err := s.DB.QueryRowContext(ctx, `INSERT INTO `+table+` (connector_id, `+col+`, org_id, payload) VALUES ($1,$2,$3,$4)
+		ON CONFLICT (connector_id, `+col+`) DO NOTHING RETURNING 1`, c.ID, id, org, doc).Scan(&one)
+	return err == nil
+}
+
+func (s *Store) releaseConfirmation(ctx context.Context, c *Connector, byOperation bool, id int64) {
+	table, col := confirmationTable(byOperation)
+	_, _ = s.DB.ExecContext(ctx, `DELETE FROM `+table+` WHERE connector_id = $1 AND `+col+` = $2`, c.ID, id)
+}
+
+func (s *Store) confirmed(ctx context.Context, c *Connector, byOperation bool, id int64, externalID string) {
+	table, col := confirmationTable(byOperation)
+	_, _ = s.DB.ExecContext(ctx, `UPDATE `+table+` SET external_id = $3, sent_at = NOW() WHERE connector_id = $1 AND `+col+` = $2`,
+		c.ID, id, externalID)
+}
+
+func confirmationTable(byOperation bool) (string, string) {
+	if byOperation {
+		return "erp_operation_confirmations", "operation_id"
+	}
+	return "erp_confirmations", "order_id"
+}
+
+// PendingOperation is an operation completed and not confirmed yet, with
+// its order.
+type PendingOperation struct {
+	Order     Order
+	Operation Operation
+}
+
+// PendingOperationConfirmations are the completed operations of the
+// connector's orders not confirmed yet, in the order they completed.
+func (s *Store) PendingOperationConfirmations(ctx context.Context, org int, c *Connector) ([]PendingOperation, error) {
+	if !c.confirmsOperations() {
+		return nil, nil
+	}
+	ops, err := s.queryOperations(ctx, s.DB, `WHERE op.org_id = $1 AND o.connector_id = $2 AND op.status = 'completed'
+		AND NOT EXISTS (SELECT 1 FROM erp_operation_confirmations x WHERE x.connector_id = $2 AND x.operation_id = op.id)
+		ORDER BY op.completed_at, op.id LIMIT 1000`, org, c.ID)
+	if err != nil {
+		return nil, err
+	}
+	orders := map[int64]*Order{}
+	out := make([]PendingOperation, 0, len(ops))
+	for i := range ops {
+		o := orders[ops[i].OrderID]
+		if o == nil {
+			if o, err = s.GetOrder(ctx, org, ops[i].OrderID); err != nil {
+				continue
+			}
+			orders[o.ID] = o
+		}
+		out = append(out, PendingOperation{Order: *o, Operation: ops[i]})
+	}
+	return out, nil
+}
+
+// operationConfirmationOf is an operation's confirmation: its ERP number
+// (or its sequence, four digits), final for the last stage's.
+func operationConfirmationOf(o *Order, op *Operation) erp.OperationConfirmation {
+	num := op.ExternalRef
+	if num == "" {
+		num = fmt.Sprintf("%04d", op.Seq)
+	}
+	return erp.OperationConfirmation{Code: o.Code, ExternalRef: o.ExternalRef, Operation: num, OperationName: op.Name,
+		WorkCenter: op.WorkCenter, Machine: op.AssetName, Good: op.Good, Scrap: op.Scrap, UOM: o.UOM, StartedAt: op.StartedAt,
+		CompletedAt: op.CompletedAt, Final: op.Last}
+}
+
+// ExportOperationsCSV writes the pending operation confirmations as CSV
+// and, with mark, records them as sent.
+func (s *Store) ExportOperationsCSV(ctx context.Context, org int, c *Connector, mark bool) ([]byte, *RunResult, error) {
+	r := &RunResult{Direction: "export"}
+	pending, err := s.PendingOperationConfirmations(ctx, org, c)
+	if err != nil {
+		return nil, r, err
+	}
+	list := make([]erp.OperationConfirmation, len(pending))
+	for i := range pending {
+		list[i] = operationConfirmationOf(&pending[i].Order, &pending[i].Operation)
+	}
+	delim, _ := erp.Delimiter(c.Config.Delimiter)
+	var b bytes.Buffer
+	if err := erp.WriteOperationsCSV(&b, delim, &c.Mapping, c.Config.DateLayout, list); err != nil {
+		return nil, r, err
+	}
+	if mark {
+		st := &erp.JSONStyle{Layout: c.Config.DateLayout}
+		for i := range pending {
+			if s.claimConfirmation(ctx, org, c, true, pending[i].Operation.ID, list[i].JSON(&c.Mapping, st)) {
+				r.Created++
+				r.Orders = append(r.Orders, pending[i].Order.Code+"/"+list[i].Operation)
+			}
+		}
+		s.logRun(ctx, c, r, nil)
+	}
+	return b.Bytes(), r, nil
 }
 
 // ExportCSV writes the pending confirmations as CSV and, with mark, records
@@ -520,6 +689,8 @@ func (s *Store) Run(ctx context.Context, org int, c *Connector, by string) ([]*R
 				return out, err
 			}
 		}
+	case "sap":
+		return s.runSAP(ctx, org, c, by)
 	case "csv":
 		res, err := s.importDir(ctx, org, c, by)
 		s.logRun(ctx, c, res, err)
@@ -576,36 +747,76 @@ func (s *Store) pushREST(ctx context.Context, org int, c *Connector) (*RunResult
 		o := &pending[i]
 		conf := confirmationOf(o)
 		doc := conf.JSON(&c.Mapping, c.Config.DateLayout)
-		b, _ := json.Marshal(doc)
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Config.PushURL, bytes.NewReader(b))
-		if err != nil {
-			return res, err
+		if !s.claimConfirmation(ctx, org, c, false, o.ID, doc) {
+			continue // another run is sending it
 		}
-		req.Header.Set("Content-Type", "application/json")
-		// The ERP can deduplicate on it: the same confirmation is sent with
-		// the same key when a run is repeated after a failure.
-		req.Header.Set("Idempotency-Key", fmt.Sprintf("openedge-%d-%d-%d", org, c.ID, o.ID))
-		if err = s.authorize(req, c); err != nil {
-			return res, err
-		}
-		resp, err := erpHTTP.Do(req)
+		// The ERP can deduplicate on the key: the same confirmation is sent
+		// with the same key when a run is repeated after a failure.
+		extID, err := s.postJSON(ctx, c, c.Config.PushURL, fmt.Sprintf("openedge-%d-%d-%d", org, c.ID, o.ID), doc)
 		if err != nil {
+			s.releaseConfirmation(ctx, c, false, o.ID)
 			res.Errors++
 			res.note("order %s: %v", o.Code, err)
 			continue
 		}
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
-		_ = resp.Body.Close()
-		if resp.StatusCode/100 != 2 {
-			res.Errors++
-			res.note("order %s: the ERP answered %d", o.Code, resp.StatusCode)
-			continue
-		}
-		s.markConfirmed(ctx, org, c, o, doc)
+		s.confirmed(ctx, c, false, o.ID, extID)
 		res.Created++
 		res.Orders = append(res.Orders, o.Code)
 	}
+	ops, err := s.PendingOperationConfirmations(ctx, org, c)
+	if err != nil {
+		return res, err
+	}
+	target := c.Config.OperationPushURL
+	if target == "" {
+		target = c.Config.PushURL
+	}
+	st := &erp.JSONStyle{Layout: c.Config.DateLayout}
+	for i := range ops {
+		p := &ops[i]
+		conf := operationConfirmationOf(&p.Order, &p.Operation)
+		doc := conf.JSON(&c.Mapping, st)
+		if !s.claimConfirmation(ctx, org, c, true, p.Operation.ID, doc) {
+			continue
+		}
+		extID, err := s.postJSON(ctx, c, target, fmt.Sprintf("openedge-%d-%d-op-%d", org, c.ID, p.Operation.ID), doc)
+		if err != nil {
+			s.releaseConfirmation(ctx, c, true, p.Operation.ID)
+			res.Errors++
+			res.note("order %s operation %s: %v", p.Order.Code, conf.Operation, err)
+			continue
+		}
+		s.confirmed(ctx, c, true, p.Operation.ID, extID)
+		res.Created++
+		res.Orders = append(res.Orders, p.Order.Code+"/"+conf.Operation)
+	}
 	return res, nil
+}
+
+// postJSON POSTs a confirmation and answers the id the ERP gave it (at
+// confirmation_id_path, "" without one).
+func (s *Store) postJSON(ctx context.Context, c *Connector, target, key string, doc interface{}) (string, error) {
+	b, _ := json.Marshal(doc)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(b))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Idempotency-Key", key)
+	if err = s.authorize(req, c); err != nil {
+		return "", err
+	}
+	resp, err := erpHTTP.Do(req)
+	if err != nil {
+		return "", err
+	}
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	_ = resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		return "", fmt.Errorf("the ERP answered %d", resp.StatusCode)
+	}
+	return erp.IDFromAnswer(body, c.Config.ConfirmationIDPath), nil
 }
 
 // importDir reads every *.csv in the connector's in directory, oldest
@@ -651,8 +862,24 @@ func (s *Store) importDir(ctx context.Context, org int, c *Connector, by string)
 	return res, nil
 }
 
-// exportDir writes the pending confirmations to out/confirmations-{time}.csv.
+// exportDir writes the pending confirmations to out/confirmations-{time}.csv
+// (and those of operations to out/operations-{time}.csv).
 func (s *Store) exportDir(ctx context.Context, org int, c *Connector) (*RunResult, error) {
+	if ops, err := s.PendingOperationConfirmations(ctx, org, c); err == nil && len(ops) > 0 {
+		dir := s.connectorDir(c, "out")
+		if err = os.MkdirAll(dir, 0o750); err != nil {
+			return &RunResult{Direction: "export"}, err
+		}
+		b, _, err := s.ExportOperationsCSV(ctx, org, c, false)
+		if err != nil {
+			return &RunResult{Direction: "export"}, err
+		}
+		name := filepath.Join(dir, "operations-"+s.now().UTC().Format("20060102T150405Z")+".csv")
+		if err = os.WriteFile(name, b, 0o640); err != nil {
+			return &RunResult{Direction: "export"}, err
+		}
+		_, _, _ = s.ExportOperationsCSV(ctx, org, c, true)
+	}
 	pending, err := s.PendingConfirmations(ctx, org, c)
 	if err != nil || len(pending) == 0 {
 		return &RunResult{Direction: "export"}, err

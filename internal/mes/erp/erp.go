@@ -67,6 +67,12 @@ var ConfirmationFields = []string{ConfCode, ConfExternalRef, ConfItem, ConfStatu
 type Mapping struct {
 	Orders        map[string]string `json:"orders"`
 	Confirmations map[string]string `json:"confirmations"`
+	// Operations: the fields of each operation of an imported routing
+	// (orders.operations says where the routing is).
+	Operations map[string]string `json:"operations,omitempty"`
+	// OperationConfirmations: the fields of the confirmation of each
+	// operation completed (connectors that confirm operations).
+	OperationConfirmations map[string]string `json:"operation_confirmations,omitempty"`
 }
 
 // Validate checks the mapping names only known fields.
@@ -80,7 +86,7 @@ func (m *Mapping) Validate() error {
 		return false
 	}
 	for k, v := range m.Orders {
-		if !known(OrderFields, k) {
+		if !known(OrderFields, k) && k != FieldOperations {
 			return fmt.Errorf("mapping.orders: unknown field %q (%s)", k, strings.Join(OrderFields, ", "))
 		}
 		if strings.TrimSpace(v) == "" || len(v) > 120 {
@@ -93,6 +99,20 @@ func (m *Mapping) Validate() error {
 		}
 		if strings.TrimSpace(v) == "" || len(v) > 120 {
 			return fmt.Errorf("mapping.confirmations.%s: 1 to 120 characters", k)
+		}
+	}
+	for _, sec := range []struct {
+		name   string
+		m      map[string]string
+		fields []string
+	}{{"operations", m.Operations, OperationFields}, {"operation_confirmations", m.OperationConfirmations, OperationConfirmationFields}} {
+		for k, v := range sec.m {
+			if !known(sec.fields, k) {
+				return fmt.Errorf("mapping.%s: unknown field %q (%s)", sec.name, k, strings.Join(sec.fields, ", "))
+			}
+			if strings.TrimSpace(v) == "" || len(v) > 120 {
+				return fmt.Errorf("mapping.%s.%s: 1 to 120 characters", sec.name, k)
+			}
 		}
 	}
 	return nil
@@ -200,6 +220,20 @@ func ParseCSV(r io.Reader, delim rune, m *Mapping) ([]Record, error) {
 				}
 			}
 		}
+		// A column holding the routing as a JSON array of operations.
+		if i, ok := col[strings.ToLower(m.order(FieldOperations))]; ok && i < len(row) && strings.TrimSpace(row[i]) != "" {
+			var v interface{}
+			if err := json.Unmarshal([]byte(row[i]), &v); err != nil {
+				return out, fmt.Errorf("line %d: operations: not a JSON list", line)
+			}
+			ops, err := readOperations(v, m)
+			if err != nil {
+				return out, fmt.Errorf("line %d: %w", line, err)
+			}
+			if ops != "" {
+				rec[FieldOperations] = ops
+			}
+		}
 		if !empty {
 			out = append(out, rec)
 		}
@@ -262,6 +296,13 @@ func ParseJSON(doc []byte, itemsPath string, m *Mapping) ([]Record, error) {
 	if len(list) > MaxRecords {
 		return nil, fmt.Errorf("more than %d records", MaxRecords)
 	}
+	return ParseItems(list, m)
+}
+
+// ParseItems reads orders from a decoded JSON list (one page of an OData
+// entity set): each order's fields by the mapping, its routing from the
+// array at orders.operations.
+func ParseItems(list []interface{}, m *Mapping) ([]Record, error) {
 	var out []Record
 	for _, it := range list {
 		rec := Record{}
@@ -270,6 +311,15 @@ func ParseJSON(doc []byte, itemsPath string, m *Mapping) ([]Record, error) {
 				if s := strings.TrimSpace(scalar(x)); s != "" {
 					rec[f] = s
 				}
+			}
+		}
+		if x, ok := lookup(it, m.order(FieldOperations)); ok {
+			ops, err := readOperations(x, m)
+			if err != nil {
+				return out, fmt.Errorf("order %s: %w", rec[FieldCode], err)
+			}
+			if ops != "" {
+				rec[FieldOperations] = ops
 			}
 		}
 		if len(rec) > 0 {
@@ -293,6 +343,8 @@ type Order struct {
 	PlannedEnd      *time.Time
 	IdealCycleS     *float64
 	Notes           string
+	// Operations is the order's routing, when the ERP sends one.
+	Operations []OrderOperation
 }
 
 // TimeLayouts are the date formats an import understands, after the
@@ -375,6 +427,11 @@ func (r Record) ToOrder(layout string, loc *time.Location) (*Order, error) {
 			*f.dst = &t
 		}
 	}
+	ops, err := r.operations(o.Code)
+	if err != nil {
+		return nil, err
+	}
+	o.Operations = ops
 	return o, nil
 }
 
@@ -432,6 +489,15 @@ func WriteCSV(w io.Writer, delim rune, m *Mapping, layout string, list []Confirm
 		}
 	}
 	cw.Flush()
+	return cw.Error()
+}
+
+func writeRows(w io.Writer, delim rune, rows [][]string) error {
+	cw := csv.NewWriter(w)
+	cw.Comma = delim
+	if err := cw.WriteAll(rows); err != nil {
+		return err
+	}
 	return cw.Error()
 }
 

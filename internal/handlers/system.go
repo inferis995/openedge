@@ -269,9 +269,6 @@ type UpdateSettingsRequest struct {
 	// On a server organizations share, their forwards may not reach private
 	// networks (the LAN behind the server is nobody's).
 	MQTTForwardBlockPrivate *bool   `json:"mqtt_forward_block_private"`
-	// The outbound connectors (ERP, SAP, AODB, webhooks, notifications)
-	// may not reach private networks either (internal/netguard).
-	OutboundBlockPrivate *bool `json:"outbound_block_private"`
 	MQTTBrokerMode          *string `json:"mqtt_broker_mode"`
 	MQTTExternalHost        *string `json:"mqtt_external_host"`
 	MQTTExternalPort        *int    `json:"mqtt_external_port"`
@@ -291,6 +288,9 @@ type UpdateSettingsRequest struct {
 	// Organizations that accept writes published on sys/write/{org_id}/...
 	// on the local broker; see MQTTWriteOrgsSetting.
 	MQTTWriteOrgIDs *[]int `json:"mqtt_write_org_ids"`
+	// The outbound connectors (ERP, SAP, AODB, webhooks, notifications)
+	// may not reach private networks either (internal/netguard).
+	OutboundBlockPrivate *bool `json:"outbound_block_private"`
 	// Notification channel config — flat key→value map of notif_* keys.
 	// Validated to only allow that prefix server-side. Lets the UI add
 	// new channels without bumping the API schema every time.

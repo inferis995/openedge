@@ -47,6 +47,14 @@ type Order struct {
 	UpdatedAt       time.Time       `json:"updated_at"`
 	// Progress is good over the ordered quantity, %.
 	Progress float64 `json:"progress"`
+	// Operations is how many operations its routing has: 0, the order runs
+	// as a whole; more, it runs operation by operation (docs/MES.md).
+	Operations int `json:"operations"`
+	// CurrentOperation is the operation the order is at (one order read).
+	CurrentOperation *Operation `json:"current_operation,omitempty"`
+
+	steps      []RoutingStep // a routing applyInput read, to execute
+	routingSet bool
 }
 
 // OrderEvent is one line of an order's history.
@@ -67,7 +75,8 @@ type OrderEvent struct {
 const orderCols = `o.id, o.org_id, o.code, o.item, o.item_description, o.quantity, o.uom, o.asset_id,
 	COALESCE(a.name, ''), o.line, o.routing, o.status, o.good_qty, o.scrap_qty, o.good_tag_id, o.total_tag_id,
 	o.scrap_tag_id, o.counter_max, o.ideal_cycle_s, o.planned_start, o.planned_end, o.started_at, o.completed_at,
-	o.closed_at, o.source, o.connector_id, o.external_ref, o.notes, o.created_by, o.created_at, o.updated_at`
+	o.closed_at, o.source, o.connector_id, o.external_ref, o.notes, o.created_by, o.created_at, o.updated_at,
+	(SELECT COUNT(*) FROM production_order_operations x WHERE x.order_id = o.id)`
 
 const orderFrom = ` FROM production_orders o LEFT JOIN assets a ON a.id = o.asset_id `
 
@@ -79,7 +88,7 @@ func scanOrder(sc interface{ Scan(...interface{}) error }) (*Order, error) {
 	if err := sc.Scan(&o.ID, &o.OrgID, &o.Code, &o.Item, &o.ItemDescription, &o.Quantity, &o.UOM, &asset,
 		&o.AssetName, &o.Line, &routing, &o.Status, &o.Good, &o.Scrap, &good, &total, &scrap, &o.CounterMax,
 		&o.IdealCycleS, &ps, &pe, &st, &co, &cl, &o.Source, &conn, &o.ExternalRef, &o.Notes, &o.CreatedBy,
-		&o.CreatedAt, &o.UpdatedAt); err != nil {
+		&o.CreatedAt, &o.UpdatedAt, &o.Operations); err != nil {
 		return nil, err
 	}
 	o.AssetID, o.GoodTagID, o.TotalTagID, o.ScrapTagID, o.ConnectorID = intPtr(asset), intPtr(good), intPtr(total), intPtr(scrap), intPtr(conn)
@@ -129,11 +138,15 @@ func (s *Store) ListOrders(ctx context.Context, org int, f OrderFilter) ([]Order
 	return out, rows.Err()
 }
 
-// GetOrder reads one order.
+// GetOrder reads one order, with the operation it is at when it runs a
+// routing.
 func (s *Store) GetOrder(ctx context.Context, org int, id int64) (*Order, error) {
 	o, err := scanOrder(s.DB.QueryRowContext(ctx, `SELECT `+orderCols+orderFrom+` WHERE o.id = $1 AND o.org_id = $2`, id, org))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
+	}
+	if err == nil && o.Operations > 0 {
+		o.CurrentOperation = s.currentOperation(ctx, org, o.ID)
 	}
 	return o, err
 }
@@ -165,6 +178,10 @@ type OrderInput struct {
 	PlannedStart    *time.Time       `json:"planned_start"`
 	PlannedEnd      *time.Time       `json:"planned_end"`
 	Notes           *string          `json:"notes"`
+
+	// lenientRouting: an ERP's routing, whose machines may be unknown here
+	// (the operation then has none) instead of refused.
+	lenientRouting bool
 }
 
 // apply sets the given fields on o, checking them.
@@ -202,14 +219,15 @@ func (s *Store) applyInput(ctx context.Context, org int, o *Order, in *OrderInpu
 		}
 	}
 	if in.Routing != nil {
-		var steps []map[string]interface{}
-		if err := json.Unmarshal(*in.Routing, &steps); err != nil {
-			return invalid("routing: a list of steps, like [{\"step\":10,\"operation\":\"taglio\",\"asset_id\":3}]")
+		steps, err := ParseRouting(*in.Routing)
+		if err != nil {
+			return invalid("%v", err)
 		}
-		if len(steps) > 50 {
-			return invalid("routing: at most 50 steps")
+		if err := s.resolveRouting(ctx, org, steps, in.lenientRouting); err != nil {
+			return err
 		}
-		o.Routing = *in.Routing
+		o.steps, o.routingSet = steps, true
+		o.Routing = routingJSON(steps)
 	}
 	return applyPlan(o, in)
 }
@@ -298,6 +316,13 @@ func (s *Store) CreateOrder(ctx context.Context, org int, in *OrderInput, by, so
 	}
 	_, _ = s.DB.ExecContext(ctx, `INSERT INTO order_events (org_id, order_id, kind, to_status, source, by_user)
 		VALUES ($1, $2, 'status', 'planned', $3, $4)`, org, id, source, by)
+	if len(o.steps) > 0 {
+		o.ID = id
+		if err := replaceOperations(ctx, s.DB, o, o.steps); err != nil {
+			_, _ = s.DB.ExecContext(ctx, `DELETE FROM production_orders WHERE id = $1`, id)
+			return nil, err
+		}
+	}
 	return s.GetOrder(ctx, org, id)
 }
 
@@ -314,10 +339,14 @@ func (s *Store) UpdateOrder(ctx context.Context, org int, id int64, in *OrderInp
 	if err != nil {
 		return nil, err
 	}
-	if o.Status != StatusPlanned && o.Status != StatusReleased {
+	notStarted := o.Status == StatusPlanned || o.Status == StatusReleased
+	if !notStarted {
 		if in.Code != nil || in.Item != nil || in.AssetID != nil || in.GoodTagID != nil || in.TotalTagID != nil ||
 			in.ScrapTagID != nil || in.CounterMax != nil || in.UOM != nil {
-			return nil, invalid("the order has started: only notes, quantity, ideal cycle, routing and planned dates may change")
+			return nil, invalid("the order has started: only notes, quantity, ideal cycle and planned dates may change")
+		}
+		if in.Routing != nil {
+			return nil, invalid("the order has started: its routing is being executed and cannot change")
 		}
 	}
 	if err = s.applyInput(ctx, org, o, in); err != nil {
@@ -337,8 +366,40 @@ func (s *Store) UpdateOrder(ctx context.Context, org int, id int64, in *OrderInp
 		}
 		return nil, err
 	}
+	// The operations follow the routing (and the quantity) while the order
+	// has not started.
+	if notStarted && (o.routingSet || in.Quantity != nil || in.AssetID != nil) {
+		steps := o.steps
+		if !o.routingSet {
+			steps, _ = ParseRouting(o.Routing)
+		}
+		if o.routingSet || len(steps) > 0 {
+			if err = s.rebuildOperations(ctx, org, o, steps); err != nil {
+				return nil, err
+			}
+		}
+	}
 	s.kick()
 	return s.GetOrder(ctx, org, id)
+}
+
+// rebuildOperations makes a not-started order's operations again; a
+// released order's first stage is ready at once.
+func (s *Store) rebuildOperations(ctx context.Context, org int, o *Order, steps []RoutingStep) error {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err = replaceOperations(ctx, tx, o, steps); err != nil {
+		return err
+	}
+	if o.Status == StatusReleased {
+		if _, err = s.advanceOperations(ctx, tx, org, o.ID, "routing", s.now()); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // DeleteOrder deletes an order that never ran.
@@ -358,51 +419,18 @@ func (s *Store) DeleteOrder(ctx context.Context, org int, id int64) error {
 
 // ApplyAction moves an order through its lifecycle. At most one order is
 // active (running or paused) on a machine: starting a second one is a
-// conflict.
+// conflict. An order that runs a routing makes its first operations ready
+// when released or started, pauses its running operations with it, and is
+// completed by its last operation (completing it by hand is refused while
+// an operation is not completed).
 func (s *Store) ApplyAction(ctx context.Context, org int, id int64, action, by, reason string) (*Order, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var from string
-	var asset sql.NullInt64
-	if err = tx.QueryRowContext(ctx, `SELECT status, asset_id FROM production_orders WHERE id = $1 AND org_id = $2 FOR UPDATE`,
-		id, org).Scan(&from, &asset); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, ErrNotFound
-		}
-		return nil, err
-	}
-	to, err := Transition(from, action)
+	from, _, opEvents, err := s.orderTransition(ctx, tx, org, id, action, by, reason, "manual", s.now())
 	if err != nil {
-		return nil, invalid("%s", err.Error())
-	}
-	if Active(to) && !Active(from) && asset.Valid {
-		if err = machineFree(ctx, tx, org, int(asset.Int64), id); err != nil {
-			return nil, err
-		}
-	}
-	now := s.now()
-	set, withTime := statusColumns(to, action)
-	args := []interface{}{id, to}
-	if withTime {
-		args = append(args, now)
-	}
-	if _, err = tx.ExecContext(ctx, `UPDATE production_orders SET status = $2, updated_at = NOW()`+set+` WHERE id = $1`, args...); err != nil {
-		return nil, err
-	}
-	if to == StatusRunning {
-		// Each start (and resume) counts from the counters' value now: what
-		// the machine counted before, or while the order was paused, is not
-		// the order's. Without a current value the next reading is the start.
-		if err = s.baselineCounters(ctx, tx, id); err != nil {
-			return nil, err
-		}
-	}
-	shift, _ := s.shiftAt(ctx, org, now)
-	if _, err = tx.ExecContext(ctx, `INSERT INTO order_events (org_id, order_id, kind, from_status, to_status, source, reason, by_user, shift_id, at)
-		VALUES ($1, $2, 'status', $3, $4, 'manual', $5, $6, $7, $8)`, org, id, from, to, reason, by, nullInt(&shift), now); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(); err != nil {
@@ -412,17 +440,127 @@ func (s *Store) ApplyAction(ctx context.Context, org int, id int64, action, by, 
 	if err == nil && s.Hooks.OrderChanged != nil {
 		s.Hooks.OrderChanged(org, o, action, from)
 	}
+	if err == nil && len(opEvents) > 0 {
+		s.afterOperations(ctx, org, id, opEvents)
+	}
 	s.kick()
 	return o, err
 }
 
-// machineFree refuses a second active order on a machine.
+// orderTransition moves an order in a transaction (its row locked) and
+// records the event; with a routing its operations follow (the events of
+// those that moved are returned).
+func (s *Store) orderTransition(ctx context.Context, tx *sql.Tx, org int, id int64, action, by, reason, source string,
+	now time.Time) (string, string, []opTransitionEvent, error) {
+	var from string
+	var asset sql.NullInt64
+	if err := tx.QueryRowContext(ctx, `SELECT status, asset_id FROM production_orders WHERE id = $1 AND org_id = $2 FOR UPDATE`,
+		id, org).Scan(&from, &asset); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", "", nil, ErrNotFound
+		}
+		return "", "", nil, err
+	}
+	to, err := Transition(from, action)
+	if err != nil {
+		return "", "", nil, invalid("%s", err.Error())
+	}
+	routed := orderHasOperations(ctx, tx, id)
+	if routed && action == ActionComplete {
+		ops, err := opStates(ctx, tx, id)
+		if err != nil {
+			return "", "", nil, err
+		}
+		if !AllCompleted(ops) {
+			return "", "", nil, invalid("the order runs a routing: complete its operations (the last one completes the order)")
+		}
+	}
+	// A routing's operations check their own machines when they start.
+	if Active(to) && !Active(from) && asset.Valid && !routed {
+		if err = machineFree(ctx, tx, org, int(asset.Int64), id); err != nil {
+			return "", "", nil, err
+		}
+	}
+	set, withTime := statusColumns(to, action)
+	args := []interface{}{id, to}
+	if withTime {
+		args = append(args, now)
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE production_orders SET status = $2, updated_at = NOW()`+set+` WHERE id = $1`, args...); err != nil {
+		return "", "", nil, err
+	}
+	if to == StatusRunning && !routed {
+		// Each start (and resume) counts from the counters' value now: what
+		// the machine counted before, or while the order was paused, is not
+		// the order's. Without a current value the next reading is the start.
+		if err = s.baselineCounters(ctx, tx, id); err != nil {
+			return "", "", nil, err
+		}
+	}
+	shift, _ := s.shiftAt(ctx, org, now)
+	if _, err = tx.ExecContext(ctx, `INSERT INTO order_events (org_id, order_id, kind, from_status, to_status, source, reason, by_user, shift_id, at)
+		VALUES ($1, $2, 'status', $3, $4, $5, $6, $7, $8, $9)`, org, id, from, to, source, reason, by, nullInt(&shift), now); err != nil {
+		return "", "", nil, err
+	}
+	var events []opTransitionEvent
+	if routed {
+		switch {
+		case to == StatusReleased || (to == StatusRunning && action == ActionStart):
+			if events, err = s.advanceOperations(ctx, tx, org, id, by, now); err != nil {
+				return "", "", nil, err
+			}
+		case action == ActionPause:
+			if events, err = s.pauseOperations(ctx, tx, org, id, by, reason, now); err != nil {
+				return "", "", nil, err
+			}
+		}
+	}
+	return from, to, events, nil
+}
+
+// pauseOperations pauses an order's running operations (the order paused).
+func (s *Store) pauseOperations(ctx context.Context, tx *sql.Tx, org int, id int64, by, reason string, now time.Time) ([]opTransitionEvent, error) {
+	rows, err := tx.QueryContext(ctx, `UPDATE production_order_operations SET status = 'paused', updated_at = NOW()
+		WHERE order_id = $1 AND status = 'running' RETURNING id`, id)
+	if err != nil {
+		return nil, err
+	}
+	var ids []int64
+	for rows.Next() {
+		var op int64
+		if rows.Scan(&op) == nil {
+			ids = append(ids, op)
+		}
+	}
+	_ = rows.Close()
+	var out []opTransitionEvent
+	for _, op := range ids {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO order_events (org_id, order_id, operation_id, kind, from_status, to_status, source, reason, by_user, at)
+			VALUES ($1, $2, $3, 'operation', 'running', 'paused', 'order', $4, $5, $6)`, org, id, op, reason, by, now); err != nil {
+			return nil, err
+		}
+		out = append(out, opTransitionEvent{op: op, from: OpRunning, to: OpPaused, event: ActionPause})
+	}
+	return out, nil
+}
+
+// machineFree refuses a second active order on a machine, and an order
+// while an operation of another order's routing is active on it.
 func machineFree(ctx context.Context, tx *sql.Tx, org, asset int, id int64) error {
 	var other string
-	err := tx.QueryRowContext(ctx, `SELECT code FROM production_orders WHERE asset_id = $1 AND org_id = $2 AND id <> $3
-		AND status IN ('running','paused') LIMIT 1`, asset, org, id).Scan(&other)
+	err := tx.QueryRowContext(ctx, `SELECT code FROM production_orders o WHERE asset_id = $1 AND org_id = $2 AND id <> $3
+		AND status IN ('running','paused') AND NOT EXISTS (SELECT 1 FROM production_order_operations x WHERE x.order_id = o.id) LIMIT 1`,
+		asset, org, id).Scan(&other)
 	if err == nil {
 		return &ConflictError{Msg: "order " + other + " is active on this machine: pause and complete it first"}
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	err = tx.QueryRowContext(ctx, `SELECT o.code || ' ' || op.name FROM production_order_operations op JOIN production_orders o ON o.id = op.order_id
+		WHERE op.asset_id = $1 AND op.org_id = $2 AND op.order_id <> $3 AND op.status IN ('running','paused') LIMIT 1`, asset, org, id).Scan(&other)
+	if err == nil {
+		return &ConflictError{Msg: "operation " + other + " is active on this machine: pause or complete it first"}
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
@@ -489,6 +627,24 @@ func (s *Store) AddQuantity(ctx context.Context, org int, id int64, good, scrap 
 	if err != nil {
 		return nil, err
 	}
+	if o.Operations > 0 {
+		// A routing's quantities are its operations': the one active now.
+		if o.Status == StatusClosed {
+			return nil, invalid("quantities are recorded on a running, paused or completed order")
+		}
+		op, err := s.quantityTarget(ctx, org, o)
+		if err != nil {
+			return nil, err
+		}
+		if _, err = s.AddOperationQuantity(ctx, org, id, op, good, scrap, reason, by); err != nil {
+			return nil, err
+		}
+		o, err = s.GetOrder(ctx, org, id)
+		if err == nil && s.Hooks.OrderChanged != nil {
+			s.Hooks.OrderChanged(org, o, "quantity", o.Status)
+		}
+		return o, err
+	}
 	if o.Status == StatusClosed || o.Status == StatusPlanned || o.Status == StatusReleased {
 		return nil, invalid("quantities are recorded on a running, paused or completed order")
 	}
@@ -552,6 +708,8 @@ type OrderSummary struct {
 	// ProcessValues: the machine's tags over the time the order ran.
 	ProcessValues []ProcessValue `json:"process_values"`
 	Lots          []LotLinkView  `json:"lots,omitempty"`
+	// Operations: the routing as executed, each with its OEE and stops.
+	Operations []OperationSummary `json:"operations,omitempty"`
 }
 
 // ProcessValue is one tag's statistics over an order's run.
@@ -643,7 +801,28 @@ func (s *Store) Summary(ctx context.Context, org int, id int64) (*OrderSummary, 
 			return nil, err
 		}
 	}
-	out.OEE = ComputeOrderOEE(out.ActiveSeconds, planned, unplanned, o.IdealCycleS, Quantities{Good: o.Good, Scrap: o.Scrap, Total: o.Good + o.Scrap})
+	q := Quantities{Good: o.Good, Scrap: o.Scrap, Total: o.Good + o.Scrap}
+	out.OEE = ComputeOrderOEE(out.ActiveSeconds, planned, unplanned, o.IdealCycleS, q)
+	if o.Operations > 0 {
+		// A routing: each operation over the time it ran on its machine,
+		// the order's OEE their sum, its stops theirs.
+		if out.Operations, err = s.operationSummaries(ctx, org, id); err != nil {
+			return nil, err
+		}
+		out.OEE = routingOEE(out.Operations, q)
+		seen := map[int64]bool{}
+		for _, e := range out.Downtime {
+			seen[e.ID] = true
+		}
+		for i := range out.Operations {
+			for _, e := range out.Operations[i].Downtime {
+				if !seen[e.ID] {
+					seen[e.ID] = true
+					out.Downtime = append(out.Downtime, e)
+				}
+			}
+		}
+	}
 	out.Lots, _ = s.orderLots(ctx, org, id)
 	return out, nil
 }
@@ -677,12 +856,20 @@ func (s *Store) processValues(ctx context.Context, org, asset int, from, to time
 	return out, rows.Err()
 }
 
-// ActiveOrderOn is the running or paused order of a machine, nil for none.
+// ActiveOrderOn is the running or paused order of a machine, nil for none:
+// the order whose operation is active on it first (a routing runs on
+// several machines), then the order of the machine.
 func (s *Store) ActiveOrderOn(ctx context.Context, org, asset int) (*Order, error) {
 	o, err := scanOrder(s.DB.QueryRowContext(ctx, `SELECT `+orderCols+orderFrom+`
-		WHERE o.org_id = $1 AND o.asset_id = $2 AND o.status IN ('running','paused') ORDER BY o.id DESC LIMIT 1`, org, asset))
+		WHERE o.org_id = $1 AND o.status IN ('running','paused') AND (o.asset_id = $2 OR EXISTS (SELECT 1 FROM production_order_operations x
+			WHERE x.order_id = o.id AND x.asset_id = $2 AND x.status IN ('running','paused')))
+		ORDER BY EXISTS (SELECT 1 FROM production_order_operations x WHERE x.order_id = o.id AND x.asset_id = $2
+			AND x.status IN ('running','paused')) DESC, o.id DESC LIMIT 1`, org, asset))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
+	}
+	if err == nil && o.Operations > 0 {
+		o.CurrentOperation = s.currentOperation(ctx, org, o.ID)
 	}
 	return o, err
 }
