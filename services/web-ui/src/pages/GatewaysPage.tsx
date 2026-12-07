@@ -44,12 +44,17 @@ import { KnxPanel } from '@/components/knx/KnxPanel';
 import { MbusPanel } from '@/components/mbus/MbusPanel';
 import { SnmpPanel } from '@/components/snmp/SnmpPanel';
 import { EnipPanel } from '@/components/enip/EnipPanel';
+import { TelecontrolPanel } from '@/components/telecontrol/TelecontrolPanel';
+import { SunSpecPanel } from '@/components/sunspec/SunSpecPanel';
+import { TelecontrolConfigSection } from '@/components/gateways/TelecontrolConfigSection';
+import { useOrgModules } from '@/hooks/useOrgModules';
 import { WmbusPanel } from '@/components/wmbus/WmbusPanel';
 import { SnmpConfigSection } from '@/components/gateways/SnmpConfigSection';
 import { EnipConfigSection } from '@/components/gateways/EnipConfigSection';
 import { WmbusConfigSection } from '@/components/gateways/WmbusConfigSection';
 import { cleanSnmpConfig, defaultSnmpConfig, snmpConfigForForm, SnmpConfig } from '@/lib/snmpConfig';
 import { cleanEnipConfig, defaultEnipConfig, enipConfigForForm, EnipConfig } from '@/lib/enipConfig';
+import { cleanTelecontrolConfig, defaultTelecontrolConfig, telecontrolConfigForForm, telecontrolSummary, TelecontrolConfig } from '@/lib/telecontrolConfig';
 import { cleanWmbusConfig, defaultWmbusConfig, wmbusConfigForForm, WmbusConfig } from '@/lib/wmbusConfig';
 import { MbusConfigSection } from '@/components/gateways/MbusConfigSection';
 import { cleanMbusConfig, defaultMbusConfig, mbusConfigForForm, MbusConfig } from '@/lib/mbusConfig';
@@ -115,13 +120,14 @@ interface ExtendedCreateGatewayDto extends Omit<CreateGatewayDto, 'connection_co
     mbus_config?: MbusConfig;
     snmp_config?: SnmpConfig;
     enip_config?: EnipConfig;
+    telecontrol_config?: TelecontrolConfig;
     wmbus_config?: WmbusConfig;
 }
 
 const GatewaysPage = () => {
     const { t } = useTranslation();
     const navigate = useNavigate();
-    const { selectedAreaId, selectedSiteId } = useNavigationStore();
+    const { selectedAreaId, selectedSiteId, selectedOrgId } = useNavigationStore();
     const { gateways, isLoading, create, remove, testConnection, update, isUpdating } = useGateways(selectedAreaId);
     const { areas } = useAreas(selectedSiteId); // Get areas for current site
     const { isAdmin, user } = useAuthStore();
@@ -152,6 +158,9 @@ const GatewaysPage = () => {
     const [mbusPanel, setMbusPanel] = useState<{ id: number; name: string } | null>(null);
     const [snmpPanel, setSnmpPanel] = useState<{ id: number; name: string } | null>(null);
     const [enipPanel, setEnipPanel] = useState<{ id: number; name: string } | null>(null);
+    const [telecontrolPanel, setTelecontrolPanel] = useState<{ id: number; name: string } | null>(null);
+    const [sunspecPanel, setSunspecPanel] = useState<{ id: number; name: string } | null>(null);
+    const renewablesOn = useOrgModules(selectedOrgId)?.has('renewables') ?? true;
     const [wmbusPanel, setWmbusPanel] = useState<{ id: number; name: string } | null>(null);
 
     const filteredGateways = useMemo(() => {
@@ -295,6 +304,8 @@ const GatewaysPage = () => {
             connection_config = cleanEnipConfig(formData.enip_config ?? defaultEnipConfig());
         } else if (formData.driver_type === 'WMBUS') {
             connection_config = cleanWmbusConfig(formData.wmbus_config ?? defaultWmbusConfig());
+        } else if (formData.driver_type === 'IEC_104' || formData.driver_type === 'DNP3') {
+            connection_config = cleanTelecontrolConfig(formData.telecontrol_config ?? defaultTelecontrolConfig(formData.driver_type));
         } else if (formData.driver_type === 'LORAWAN') {
             connection_config = {
                 server_type: formData.lora_server_type || 'ttn_v3',
@@ -312,7 +323,7 @@ const GatewaysPage = () => {
     const handleCreate = async () => {
         if (!formData.name || !selectedAreaForCreate) return;
         // IP is required for S7 and MODBUS_TCP only
-        const noIPDrivers = ['MQTT', 'OPC_UA', 'LORAWAN', 'BACNET_IP', 'KNX_IP', 'MBUS', 'SNMP', 'ETHERNET_IP', 'WMBUS'];
+        const noIPDrivers = ['MQTT', 'OPC_UA', 'LORAWAN', 'BACNET_IP', 'KNX_IP', 'MBUS', 'SNMP', 'ETHERNET_IP', 'WMBUS', 'IEC_104', 'DNP3'];
         // A serial gateway has no address. Demanding one here is how the form
         // refuses to save a configuration that is perfectly valid.
         const isSerialModbus = formData.driver_type === 'MODBUS_TCP' && formData.modbus_transport === 'rtu';
@@ -467,6 +478,8 @@ const GatewaysPage = () => {
         const snmp_config = gateway.driver_type === 'SNMP' ? snmpConfigForForm(gateway.connection_config) : defaultSnmpConfig();
         const enip_config = gateway.driver_type === 'ETHERNET_IP' ? enipConfigForForm(gateway.connection_config) : defaultEnipConfig();
         const wmbus_config = gateway.driver_type === 'WMBUS' ? wmbusConfigForForm(gateway.connection_config) : defaultWmbusConfig();
+        const telecontrol_config = gateway.driver_type === 'IEC_104' || gateway.driver_type === 'DNP3'
+            ? telecontrolConfigForForm(gateway.driver_type, gateway.connection_config) : undefined;
 
         setFormData({
             name: gateway.name,
@@ -480,6 +493,7 @@ const GatewaysPage = () => {
             snmp_config,
             enip_config,
             wmbus_config,
+            telecontrol_config,
             ip_address: ip_address,
             endpoint,
             rack,
@@ -630,6 +644,8 @@ const GatewaysPage = () => {
                                                 <SelectItem value="MBUS">M-Bus</SelectItem>
                                                 <SelectItem value="SNMP">SNMP</SelectItem>
                                                 <SelectItem value="ETHERNET_IP">EtherNet/IP (CIP, Logix)</SelectItem>
+                                                <SelectItem value="IEC_104">IEC 60870-5-104</SelectItem>
+                                                <SelectItem value="DNP3">DNP3 (TCP)</SelectItem>
                                                 <SelectItem value="WMBUS">Wireless M-Bus</SelectItem>
                                             </SelectContent>
                                         </Select>
@@ -711,6 +727,7 @@ const GatewaysPage = () => {
                                 {formData.driver_type !== 'MQTT' && formData.driver_type !== 'OPC_UA' && formData.driver_type !== 'LORAWAN'
                                     && formData.driver_type !== 'BACNET_IP' && formData.driver_type !== 'KNX_IP' && formData.driver_type !== 'MBUS'
                                     && formData.driver_type !== 'SNMP' && formData.driver_type !== 'ETHERNET_IP' && formData.driver_type !== 'WMBUS'
+                                    && formData.driver_type !== 'IEC_104' && formData.driver_type !== 'DNP3'
                                     && !(formData.driver_type === 'MODBUS_TCP' && formData.modbus_transport === 'rtu') && (
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                         <div className="grid gap-2">
@@ -987,6 +1004,12 @@ const GatewaysPage = () => {
                                         onChange={(c) => setFormData(prev => ({ ...prev, snmp_config: c }))} />
                                 )}
 
+                                {(formData.driver_type === 'IEC_104' || formData.driver_type === 'DNP3') && (
+                                    <TelecontrolConfigSection
+                                        driver={formData.driver_type}
+                                        value={formData.telecontrol_config ?? defaultTelecontrolConfig(formData.driver_type)}
+                                        onChange={(c) => setFormData(prev => ({ ...prev, telecontrol_config: c }))} />
+                                )}
                                 {formData.driver_type === 'ETHERNET_IP' && (
                                     <EnipConfigSection
                                         value={formData.enip_config ?? defaultEnipConfig()}
@@ -1322,7 +1345,9 @@ const GatewaysPage = () => {
                                                                                 ? `${String(gw.connection_config?.host ?? '—')}:${Number(gw.connection_config?.port ?? 44818)} · path ${String(gw.connection_config?.path ?? '1,0') || '—'}`
                                                                                 : gw.driver_type === 'WMBUS'
                                                                                     ? `${gw.connection_config?.transport === 'tcp' ? `${String(gw.connection_config?.host ?? '—')}:${Number(gw.connection_config?.port ?? 0)}` : String(gw.connection_config?.device ?? '—')} · ${String(gw.connection_config?.mode ?? 'T1')}`
-                                                                                    : '—'
+                                                                                    : gw.driver_type === 'IEC_104' || gw.driver_type === 'DNP3'
+                                                                                        ? telecontrolSummary(gw.driver_type, gw.connection_config)
+                                                                                        : '—'
                                         }
                                         {gw.driver_type !== 'MQTT' && gw.driver_type !== 'LORAWAN' && gw.driver_type !== 'KNX_IP' && gw.driver_type !== 'WMBUS' && (
                                             <><br />{t('gatewaysPage.cfg_scan')} {gw.scan_rate_ms >= 1000 ? `${gw.scan_rate_ms / 1000}s` : `${gw.scan_rate_ms}ms`}</>
@@ -1428,6 +1453,34 @@ const GatewaysPage = () => {
                                                         {t('wmbus.panel.button')}
                                                     </Button>
                                                 )}
+                                                {(gw.driver_type === 'IEC_104' || gw.driver_type === 'DNP3') && (
+                                                    <Button
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="h-8 text-xs"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setTelecontrolPanel({ id: gw.id, name: gw.name });
+                                                        }}
+                                                    >
+                                                        <Search size={12} />
+                                                        {t('telecontrol.panel.button')}
+                                                    </Button>
+                                                )}
+                                                {gw.driver_type === 'MODBUS_TCP' && renewablesOn && (
+                                                    <Button
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="h-8 text-xs"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setSunspecPanel({ id: gw.id, name: gw.name });
+                                                        }}
+                                                    >
+                                                        <Search size={12} />
+                                                        {t('sunspec.button')}
+                                                    </Button>
+                                                )}
                                                 {gw.driver_type === 'MBUS' && (
                                                     <Button
                                                         variant="outline"
@@ -1501,6 +1554,12 @@ const GatewaysPage = () => {
             )}
             {enipPanel && (
                 <EnipPanel gatewayId={enipPanel.id} gatewayName={enipPanel.name} open onClose={() => setEnipPanel(null)} />
+            )}
+            {telecontrolPanel && (
+                <TelecontrolPanel gatewayId={telecontrolPanel.id} gatewayName={telecontrolPanel.name} open onClose={() => setTelecontrolPanel(null)} />
+            )}
+            {sunspecPanel && (
+                <SunSpecPanel gatewayId={sunspecPanel.id} gatewayName={sunspecPanel.name} open onClose={() => setSunspecPanel(null)} />
             )}
             {wmbusPanel && (
                 <WmbusPanel gatewayId={wmbusPanel.id} gatewayName={wmbusPanel.name} open onClose={() => setWmbusPanel(null)} />

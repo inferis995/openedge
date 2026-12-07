@@ -20,7 +20,13 @@
 # to its second level after the delay and stopped by the acknowledgement, a
 # mandatory comment, shelving that expires, suppression by a machine's state,
 # the KPIs of a scripted burst, and another organization unable to see or
-# acknowledge our alarms. And the Energia pack (ISO 50001): a meter
+# acknowledge our alarms. And the Utility vertical: an IEC 104 station
+# (c104) and a DNP3 outstation (dnp3py) read, their events kept at their
+# own time, commanded with select-before-operate, a site cut off the broker
+# for 30 s losing nothing; a SunSpec inverter discovered on Modbus and the
+# performance ratio of its plant, a water district's night flow alarm, the
+# remote sites view, the pack switched off and another organization kept out.
+# And the Energia pack (ISO 50001): a meter
 # simulator's day through the namespace, the tree's balance with its
 # unmetered share, F1/F2/F3 bands and costs to the cent, a baseline that
 # finds a 10 % saving, the peak demand alarm raised before the quarter
@@ -35,7 +41,7 @@
 # Needs: Go, a running Postgres reachable as $PGUSER/$PGPASSWORD on
 # 127.0.0.1:5432 with CREATEDB, redis-server, mosquitto (with the dynamic-security plugin), mosquitto_ctrl, mosquitto_pub,
 # curl and python3, and a Python with bacpypes3, xknx, pyMeterBus,
-# pysparkplug, pysnmp, cpppo and pycryptodome as $OPENEDGE_BACNET_PYTHON
+# pysparkplug, pysnmp, cpppo, pycryptodome, c104 and dnp3py as $OPENEDGE_BACNET_PYTHON
 # (see .github/workflows/ci.yml for the versions) for the BACnet, KNX,
 # M-Bus, SNMP, EtherNet/IP and wireless M-Bus devices and the Sparkplug B
 # host. No Docker. Ports used: 1883
@@ -44,7 +50,10 @@
 # server the rules' webhook and Slack notification post to), 18094 (the
 # stand-in push service; its Python also needs http_ece and cryptography),
 # UDP 16161 and 11162 and TCP 18091 (SNMP agent, traps, its control), TCP
-# 44818 (EtherNet/IP controller), 18092 (the wireless M-Bus stick's control).
+# 44818 (EtherNet/IP controller), 18092 (the wireless M-Bus stick's control),
+# 12404 and 18089 (IEC 104 station, its control), 20001 and 18088 (DNP3
+# outstation, its control), 15502 and 18086 (SunSpec device, its control),
+# 18885 and 18087 (the relay that cuts a site off the broker, its control).
 #
 #   PGUSER=test PGPASSWORD=test test/acceptance/run.sh
 #
@@ -89,7 +98,8 @@ json() { python3 -c "import sys,json; print(json.load(open('$WORK/last.json'))$1
 write() { api POST "/tags/$1/write" "{\"value\":$2}"; }
 
 # A leftover run on these ports would answer instead of this one.
-for port in 1883 6379 18081 15020 11020 14840 18099 18097 18096 18095 10001 18883 18093 18094 18025 18091 18092 44818; do
+for port in 1883 6379 18081 15020 11020 14840 18099 18097 18096 18095 10001 18883 18093 18094 18025 18091 18092 44818 \
+	12404 18089 20001 18088 15502 18086 18885 18087; do
 	if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
 		echo "port $port is already in use: stop the previous run first" >&2
 		exit 2
@@ -99,11 +109,11 @@ done
 echo "== build (in $WORK)"
 cd "$ROOT"
 BACNET_PY=${OPENEDGE_BACNET_PYTHON:-python3}
-if ! "$BACNET_PY" -c 'import bacpypes3, xknx, meterbus, pypdf, pysparkplug, paho.mqtt, http_ece, cryptography, pysnmp, cpppo, Crypto.Cipher' 2> /dev/null; then
-	echo "no bacpypes3, xknx, pyMeterBus, pypdf, pysparkplug, http_ece, cryptography, pysnmp, cpppo and pycryptodome in $BACNET_PY: set OPENEDGE_BACNET_PYTHON to a Python that has them" >&2
+if ! "$BACNET_PY" -c 'import bacpypes3, xknx, meterbus, pypdf, pysparkplug, paho.mqtt, http_ece, cryptography, pysnmp, cpppo, Crypto.Cipher, c104, dnp3.outstation' 2> /dev/null; then
+	echo "no bacpypes3, xknx, pyMeterBus, pypdf, pysparkplug, http_ece, cryptography, pysnmp, cpppo, pycryptodome, c104 and dnp3py in $BACNET_PY: set OPENEDGE_BACNET_PYTHON to a Python that has them" >&2
 	exit 2
 fi
-for p in core-api engine-historian driver-modbus driver-s7 driver-opcua driver-bacnet driver-knx driver-mbus driver-snmp driver-enip driver-wmbus cli; do
+for p in core-api engine-historian driver-modbus driver-s7 driver-opcua driver-bacnet driver-knx driver-mbus driver-snmp driver-enip driver-wmbus driver-iec104 driver-dnp3 cli; do
 	go build -o "$WORK/$p" "./services/$p" || exit 1
 done
 go build -o "$WORK/plcsim" ./test/acceptance/plcsim || exit 1
@@ -1757,6 +1767,255 @@ import json
 s = set(json.loads(l).get('transition') for l in open('$WORK/uns-alarm-wf.txt'))
 print(' '.join(sorted(x for x in s if x in ('shelve','unshelve','suppress','unsuppress','escalate'))))")"
 
+echo "== IEC 60870-5-104: a station (c104) interrogated, its events with their own time, commands confirmed and terminated"
+# c104 (lib60870-C underneath) plays the controlled station; the driver
+# reaches the broker through tcpcut.py, so the site can be cut off.
+"$BACNET_PY" -I test/acceptance/iec104sim.py --port 12404 --control 18089 > "$WORK/iec104sim.log" 2>&1 &
+PIDS+=($!)
+python3 -I test/acceptance/tcpcut.py --listen 18885 --target 1883 --control 18087 > "$WORK/tcpcut.log" 2>&1 &
+PIDS+=($!)
+sleep 3
+iecsim() { curl -s "http://127.0.0.1:18089$1"; }
+check "an IEC 104 gateway without its station is refused" 400 "$(api POST /gateways \
+	'{"name":"IBAD","area_id":1,"driver_type":"IEC_104","enabled":false,"connection_config":{"common_address":1}}')"
+api POST /gateways '{"name":"RTU Cabina 1","area_id":1,"driver_type":"IEC_104","scan_rate_ms":1000,"enabled":true,"connection_config":{"host":"127.0.0.1","port":12404,"common_address":1,"gi_interval_s":0,"ci_interval_s":0,"t1_s":5,"t2_s":2,"t3_s":5}}' > /dev/null
+IECGW=$(json '["id"]')
+for p in "1/5001:sc|iec_cmd_breaker|BOOL" "1/5002:dc|iec_cmd_disconnector|BOOL" "1/6001:se_nc|iec_setpoint|REAL"; do
+	IFS='|' read -r code alias dt <<< "$p"
+	api POST /tags "{\"gateway_id\":$IECGW,\"code\":\"$code\",\"alias\":\"$alias\",\"data_type\":\"$dt\"}" > /dev/null
+done
+itid() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT id FROM tags WHERE gateway_id = $IECGW AND alias = '$1'"; }
+env "${COMMON[@]}" MQTT_PORT=18885 MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
+	GATEWAY_ID="$IECGW" ORG_ID=2 SPOOL_DIR="$WORK/spool-iec104" "$WORK/driver-iec104" > "$WORK/driver-iec104.log" 2>&1 &
+PIDS+=($!)
+for _ in $(seq 20); do grep -q 'data transfer started' "$WORK/driver-iec104.log" && break; sleep 1; done
+check "STARTDT with the station" 1 "$(grep -c 'data transfer started with 127.0.0.1:12404' "$WORK/driver-iec104.log" | awk '{print ($1>0)}')"
+check "the station's image is interrogated on request" 202 "$(api POST "/gateways/$IECGW/telecontrol/discover")"
+for _ in $(seq 30); do
+	api GET "/gateways/$IECGW/telecontrol/points" > /dev/null
+	[ "$(json '["link"].get("discovery_status")' 2> /dev/null)" == done ] && break
+	sleep 1
+done
+check "every point of the general and counter interrogation listed, with its type" "8 M_ME_NC_1 M_IT_TB_1" \
+	"$(python3 -c "import json; d=json.load(open('$WORK/last.json'))['points']; m={p['address']: p['type'] for p in d}; print(len(d), m.get('1/2004'), m.get('1/3001'))")"
+check "an invalid measurand is listed with its IV flag and bad quality" "IV 2" \
+	"$(python3 -c "import json; d=json.load(open('$WORK/last.json'))['points']; p=[x for x in d if x['address']=='1/2004'][0]; print(p['flags'], p['quality'])")"
+api POST "/gateways/$IECGW/telecontrol/import" '{"all":true}' > /dev/null
+check "import: a tag of each point reported" 8 "$(json '["created"]')"
+sleep 3
+api POST "/gateways/$IECGW/telecontrol/discover" > /dev/null
+for _ in $(seq 20); do [ "$(current "$(itid ioa_1_2001)")" == 42.5 ] && break; sleep 1; done
+check "values: short float, scaled, normalized, single and double point, integrated total" "42.5 1234 0.5 True False 100000" \
+	"$(current "$(itid ioa_1_2001)") $(current "$(itid ioa_1_2002)") $(current "$(itid ioa_1_2003)") $(current "$(itid ioa_1_1001)") $(current "$(itid ioa_1_1002)") $(current "$(itid ioa_1_3001)")"
+check "quality: the invalid measurand is bad" 2 "$(api GET "/tags/$(itid ioa_1_2004)/current" > /dev/null; json '.get("q")')"
+EVT=$(( $(now_ms) - 4321 ))
+iecsim "/event?ioa=2001&value=55.25&ts=$EVT" > /dev/null
+for _ in $(seq 20); do [ "$(current "$(itid ioa_1_2001)")" == 55.25 ] && break; sleep 1; done
+check "a spontaneous event reaches the screens with the station's time" "55.25 $EVT" \
+	"$(current "$(itid ioa_1_2001)") $(api GET "/tags/$(itid ioa_1_2001)/current" > /dev/null; json '.get("ts")')"
+sleep 2
+check "…and the history at that time to the millisecond" 1 "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM tag_history
+	WHERE tag_id = $(itid ioa_1_2001) AND value = 55.25 AND time = 'epoch'::timestamptz + $EVT * interval '1 millisecond'")"
+check "commands are off until the gateway allows them" 409 "$(write "$(itid iec_cmd_breaker)" false)"
+check "rival: our station's points are not found" "404 404" "$(rapi GET "/gateways/$IECGW/telecontrol/points") $(rapi POST "/gateways/$IECGW/telecontrol/import" '{"all":true}')"
+check "rival: our breaker cannot be commanded" True "$(c=$(rapi POST "/tags/$(itid iec_cmd_breaker)/write" '{"value":false}'); [ "$c" == 404 ] || [ "$c" == 403 ] && echo True || echo "$c")"
+api PUT "/gateways/$IECGW" '{"connection_config":{"host":"127.0.0.1","port":12404,"common_address":1,"gi_interval_s":0,"ci_interval_s":0,"t1_s":5,"t2_s":2,"t3_s":5,"writes_enabled":true}}' > /dev/null
+for _ in $(seq 20); do grep -c 'data transfer started' "$WORK/driver-iec104.log" | grep -q '^[2-9]' && break; sleep 1; done
+sleep 2
+sub "cmd/write/result/$IECGW"; sleep 1; write "$(itid iec_cmd_breaker)" false > /dev/null; wait "$SUB_PID"
+check "single command: selected, executed, confirmed and terminated" "True selected, executed, confirmed and terminated by the station" \
+	"$(result '["success"]') $(result '["message"]')"
+# c104 runs the select itself (its point is SELECT_AND_EXECUTE: an execute
+# with no select before is refused) and calls back on the execute only.
+check "…the station executed it after the select it requires" "False" \
+	"$(iecsim /state | python3 -c "import sys,json; c=[x for x in json.load(sys.stdin)['commands'] if x['ioa']==5001]; print(c[-1]['select'])")"
+for _ in $(seq 10); do [ "$(current "$(itid ioa_1_1001)")" == False ] && break; sleep 1; done
+check "…and the breaker's state came back open" False "$(current "$(itid ioa_1_1001)")"
+sub "cmd/write/result/$IECGW"; sleep 1; write "$(itid iec_setpoint)" 12.5 > /dev/null; wait "$SUB_PID"
+check "set point (C_SE_NC_1) confirmed, read back by the station" "True 12.5" \
+	"$(result '["success"]') $(iecsim /state | python3 -c "import sys,json; print(json.load(sys.stdin)['points']['6101'])")"
+check "commands audited by the driver" 1 "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) > 0 FROM audit_logs WHERE action = 'iec104.command' AND success" | sed 's/t/1/')"
+
+echo "== A remote site cut off for 30 s: nothing lost, the station's times kept (store-and-forward)"
+curl -s "http://127.0.0.1:18087/cut?seconds=30" > /dev/null
+sleep 2
+CUT=()
+for i in 1 2 3; do
+	ts=$(( $(now_ms) - 1000 ))
+	iecsim "/event?ioa=2001&value=$((60 + i)).5&ts=$ts" > /dev/null
+	CUT+=("$ts")
+	sleep 3
+done
+sleep 6
+api GET /utility/sites > /dev/null
+check "remote sites: the gateway's store-and-forward backlog is shown while cut off" True \
+	"$(python3 -c "import json; d=json.load(open('$WORK/last.json'))['sites']; g=[x for s in d for x in s['gateways'] if x['id']==$IECGW][0]; print(g['backlog_bytes'] > 0)")"
+for _ in $(seq 60); do [ "$(current "$(itid ioa_1_2001)")" == 63.5 ] && break; sleep 1; done
+sleep 3
+# At least once: a message resent across the outage may be stored twice.
+check "after the outage every event is in the history at its own time" 3 "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(DISTINCT (time, value)) FROM tag_history
+	WHERE tag_id = $(itid ioa_1_2001) AND (time, value) IN (('epoch'::timestamptz + ${CUT[0]} * interval '1 millisecond', 61.5),
+	('epoch'::timestamptz + ${CUT[1]} * interval '1 millisecond', 62.5), ('epoch'::timestamptz + ${CUT[2]} * interval '1 millisecond', 63.5))")"
+check "the driver resent its spool" 1 "$(grep -c 'store-and-forward: resent' "$WORK/driver-iec104.log" | awk '{print ($1>0)}')"
+api GET /utility/sites > /dev/null
+check "remote sites: the site is back, the link connected, the delay of the source times measured" "True True" \
+	"$(python3 -c "import json; d=json.load(open('$WORK/last.json'))['sites']; g=[x for s in d for x in s['gateways'] if x['id']==$IECGW][0]; print(g['link']['connected'], g['lag_ms'] is not None)")"
+
+echo "== DNP3: an outstation (dnp3py) polled, its unsolicited events, CROB and analog output select-before-operate"
+"$BACNET_PY" -I test/acceptance/dnp3sim.py --port 20001 --control 18088 > "$WORK/dnp3sim.log" 2>&1 &
+PIDS+=($!)
+sleep 3
+dnpsim() { curl -s "http://127.0.0.1:18088$1"; }
+check "a DNP3 master and outstation on one link address are refused" 400 "$(api POST /gateways \
+	'{"name":"DBAD","area_id":1,"driver_type":"DNP3","enabled":false,"connection_config":{"host":"127.0.0.1","master_address":3,"outstation_address":3}}')"
+api POST /gateways '{"name":"Pozzo 7","area_id":1,"driver_type":"DNP3","scan_rate_ms":1000,"enabled":true,"connection_config":{"host":"127.0.0.1","port":20001,"master_address":1,"outstation_address":10,"event_poll_s":0,"integrity_interval_s":0}}' > /dev/null
+DNPGW=$(json '["id"]')
+dtid() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT id FROM tags WHERE gateway_id = $DNPGW AND alias = '$1'"; }
+env "${COMMON[@]}" MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
+	GATEWAY_ID="$DNPGW" ORG_ID=2 SPOOL_DIR="$WORK/spool-dnp3" "$WORK/driver-dnp3" > "$WORK/driver-dnp3.log" 2>&1 &
+PIDS+=($!)
+for _ in $(seq 20); do grep -q 'integrity poll of' "$WORK/driver-dnp3.log" && break; sleep 1; done
+check "integrity poll, the restart cleared, the clock set" "1 1" \
+	"$(grep -c 'integrity poll of' "$WORK/driver-dnp3.log" | awk '{print ($1>0)}') $(grep -c 'outstation clock synchronized' "$WORK/driver-dnp3.log" | awk '{print ($1>0)}')"
+api POST "/gateways/$DNPGW/telecontrol/discover" > /dev/null
+for _ in $(seq 30); do
+	api GET "/gateways/$DNPGW/telecontrol/points" > /dev/null
+	[ "$(json '["link"].get("discovery_status")' 2> /dev/null)" == done ] && break
+	sleep 1
+done
+check "the points of the integrity poll listed: binary, output, analog, counter" "8 bi ai counter" \
+	"$(python3 -c "import json; d=json.load(open('$WORK/last.json'))['points']; m={p['address']: p['kind'] for p in d}; print(len(d), m.get('1/0'), m.get('30/2'), m.get('20/0'))")"
+api POST "/gateways/$DNPGW/telecontrol/import" '{"points":[{"address":"1/0","name":"dnp_breaker"},{"address":"10/0","name":"dnp_relay"},{"address":"30/0","name":"dnp_flow"},{"address":"30/2","name":"dnp_sensor"},{"address":"20/0","name":"dnp_energy"},{"address":"40/0","name":"dnp_setpoint"}]}' > /dev/null
+check "import of chosen points" 6 "$(json '["created"]')"
+sleep 3
+api POST "/gateways/$DNPGW/telecontrol/discover" > /dev/null
+for _ in $(seq 20); do [ "$(current "$(dtid dnp_flow)")" == 425 ] && break; sleep 1; done
+check "values: binary input, binary output, analog input, counter" "True True 425 100000" \
+	"$(current "$(dtid dnp_breaker)") $(current "$(dtid dnp_relay)") $(current "$(dtid dnp_flow)") $(current "$(dtid dnp_energy)")"
+check "quality: COMM_LOST is bad" 2 "$(api GET "/tags/$(dtid dnp_sensor)/current" > /dev/null; json '.get("q")')"
+# Newer than the integrity poll's static value, or it is history only.
+EVT=$(now_ms)
+dnpsim "/event?kind=counter&index=0&value=100250&ts=$EVT" > /dev/null
+dnpsim "/event?kind=ai&index=0&value=512" > /dev/null
+for _ in $(seq 20); do [ "$(current "$(dtid dnp_energy)")" == 100250 ] && [ "$(current "$(dtid dnp_flow)")" == 512 ] && break; sleep 1; done
+check "unsolicited events reach the screens" "100250 512" "$(current "$(dtid dnp_energy)") $(current "$(dtid dnp_flow)")"
+sleep 2
+check "…a counter event in the history at the outstation's time" 1 "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM tag_history
+	WHERE tag_id = $(dtid dnp_energy) AND value = 100250 AND time = 'epoch'::timestamptz + $EVT * interval '1 millisecond'")"
+check "commands are off until the gateway allows them" 409 "$(write "$(dtid dnp_relay)" false)"
+check "an analog input takes no command" 409 "$(api PUT "/gateways/$DNPGW" '{"connection_config":{"host":"127.0.0.1","port":20001,"master_address":1,"outstation_address":10,"event_poll_s":0,"integrity_interval_s":0,"writes_enabled":true}}' > /dev/null; sleep 3; write "$(dtid dnp_flow)" 1)"
+sleep 3
+sub "cmd/write/result/$DNPGW"; sleep 1; write "$(dtid dnp_relay)" false > /dev/null; wait "$SUB_PID"
+check "CROB latch off: selected and operated, status SUCCESS" "True selected and operated, status SUCCESS" "$(result '["success"]') $(result '["message"]')"
+check "…the outstation saw SELECT then OPERATE and opened the relay" "['select', 'operate'] False" \
+	"$(dnpsim /state | python3 -c "import sys,json; d=json.load(sys.stdin); c=[x['kind'] for x in d['commands'] if x['group']==12]; print(c[-2:], d['bo']['0'])")"
+sub "cmd/write/result/$DNPGW"; sleep 1; write "$(dtid dnp_setpoint)" 37.5 > /dev/null; wait "$SUB_PID"
+check "analog output (g41v3) selected and operated" "True 37.5" "$(result '["success"]') $(dnpsim /state | python3 -c "import sys,json; print(json.load(sys.stdin)['ao']['0'])")"
+check "rival: our outstation's points are not found" 404 "$(rapi GET "/gateways/$DNPGW/telecontrol/points")"
+check "rival: our relay cannot be commanded" True "$(c=$(rapi POST "/tags/$(dtid dnp_relay)/write" '{"value":true}'); [ "$c" == 404 ] || [ "$c" == 403 ] && echo True || echo "$c")"
+
+echo "== Utility: SunSpec inverter on Modbus, PV performance ratio, water district night flow alarm, remote sites"
+python3 -I test/acceptance/sunspecsim.py --port 15502 --control 18086 > "$WORK/sunspecsim.log" 2>&1 &
+PIDS+=($!)
+sleep 2
+api POST /gateways '{"name":"Inverter FV","area_id":1,"driver_type":"MODBUS_TCP","scan_rate_ms":1000,"enabled":true,"zero_based":true,"connection_config":{"transport":"tcp","ip_address":"127.0.0.1","port":15502,"slave_id":1}}' > /dev/null
+SSGW=$(json '["id"]')
+env "${COMMON[@]}" MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
+	GATEWAY_ID="$SSGW" ORG_ID=2 SPOOL_DIR="$WORK/spool-sunspec" "$WORK/driver-modbus" > "$WORK/driver-modbus-sunspec.log" 2>&1 &
+PIDS+=($!)
+sleep 4
+check "SunSpec discovery requested" 202 "$(api POST "/gateways/$SSGW/sunspec/discover")"
+for _ in $(seq 30); do
+	api GET "/gateways/$SSGW/sunspec" > /dev/null
+	s=$(python3 -c "import json; print((json.load(open('$WORK/last.json')).get('discovery') or {}).get('status',''))")
+	[ "$s" == done ] || [ "$s" == error ] && break
+	sleep 1
+done
+check "the model chain at 40000: common, inverter, nameplate, meter; the device's identity" "[1, 103, 120, 203] OpenSim Solar SN-0042" \
+	"$(python3 -c "import json; d=json.load(open('$WORK/last.json')); print(d['device']['models'], d['device']['manufacturer'], d['device']['serial'])")"
+check "points decoded with their scale factors" "12.34 230.1 50.01 8500.0 -1500.0 5000000.0" \
+	"$(python3 -c "
+import json
+d = {m['id']: {p['point']: p['value'] for p in m['points']} for m in json.load(open('$WORK/last.json'))['models']}
+print(round(d[103]['A'], 2), round(d[103]['PhVphA'], 1), round(d[103]['Hz'], 2), float(d[103]['W']), float(d[203]['W']), float(d[203]['TotWhExp']))")"
+api POST "/gateways/$SSGW/sunspec/import" '{"models":[103,203],"prefix":"inv"}' > /dev/null
+check "import: the monitoring points of the inverter and the meter" "21 []" "$(json '["created"]') $(json '["errors"]')"
+sstid() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT id FROM tags WHERE gateway_id = $SSGW AND alias = '$1'"; }
+rcur() { python3 -c "print(round(float('$(current "$1")'), 4))" 2> /dev/null; }
+for _ in $(seq 30); do [ "$(rcur "$(sstid inv_103_hz)")" == 50.01 ] && break; sleep 1; done
+check "the inverter read through the Modbus driver at six-digit addresses, scaled" "50.01 8500.0 12.34 12345678.0 5000000.0" \
+	"$(rcur "$(sstid inv_103_hz)") $(rcur "$(sstid inv_103_w)") $(rcur "$(sstid inv_103_a)") $(rcur "$(sstid inv_103_wh)") $(rcur "$(sstid inv_203_totwhexp)")"
+# The plant's history for one day: 480 kWh produced, 6 kWh/m² of
+# irradiation (500 W/m² from 06:00 to 18:00), the inverter tripped from
+# 10:00 to 13:00: PR 0.8 on 100 kWp, specific yield 4.8, availability 75 %.
+api POST /tags "{\"gateway_id\":$SSGW,\"code\":\"1000\",\"alias\":\"meteo_poa\",\"data_type\":\"REAL\"}" > /dev/null
+POA=$(json '["id"]')
+DAY=2026-03-10
+psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qc "
+	INSERT INTO tag_history (time, tag_id, value) VALUES
+	('$DAY 00:00Z', $(sstid inv_103_wh), 1000000), ('$DAY 12:00Z', $(sstid inv_103_wh), 1240000), ('$DAY 23:59:59Z', $(sstid inv_103_wh), 1480000),
+	('$DAY 00:00Z', $POA, 0), ('$DAY 06:00Z', $POA, 500), ('$DAY 18:00Z', $POA, 0),
+	('$DAY 00:00Z', $(sstid inv_103_w), 0), ('$DAY 06:00Z', $(sstid inv_103_w), 50000), ('$DAY 10:00Z', $(sstid inv_103_w), 0),
+	('$DAY 13:00Z', $(sstid inv_103_w), 60000), ('$DAY 18:00Z', $(sstid inv_103_w), 0)"
+check "a PV plant from the imported tags" 201 "$(api POST /utility/pv/plants "{\"name\":\"Campo FV\",\"peak_power_kwp\":100,\"energy_tag_id\":$(sstid inv_103_wh),\"energy_unit\":\"Wh\",\"power_tag_id\":$(sstid inv_103_w),\"power_unit\":\"W\",\"irradiance_tag_id\":$POA}")"
+PLANT=$(json '["id"]')
+api GET "/utility/pv/plants/$PLANT/performance?from=${DAY}T00:00:00Z&to=$(date -u -d "$DAY + 1 day" +%Y-%m-%d)T00:00:00Z&by=day" > /dev/null
+check "IEC 61724: energy, irradiation, specific yield, PR, availability as computed by hand" "480.0 6.0 4.8 0.8 75.0" \
+	"$(python3 -c "
+import json
+p = json.load(open('$WORK/last.json'))['performance']
+print(round(float(p['energy_kwh']), 1), round(float(p['irradiation_kwh_m2']), 3), round(float(p['specific_yield_kwh_kwp']), 3), round(float(p['performance_ratio']), 3), round(float(p['availability_pct']), 1))")"
+check "a report template can carry the plant (pv_performance)" 201 \
+	"$(api POST /reports/templates "{\"name\":\"Produzione FV\",\"definition\":{\"title\":\"Produzione FV\",\"sections\":[{\"type\":\"pv_performance\",\"params\":{\"plant_id\":$PLANT}}]}}")"
+check "water templates: well, tank, pumping station, treatment plant" "well tank pumping_station treatment_plant" \
+	"$(api GET /utility/water/templates > /dev/null; python3 -c "import json; print(' '.join(t['id'] for t in json.load(open('$WORK/last.json'))))")"
+# A district: inflow 30 m³/h, outflow 4 m³/h all night, a dip of the
+# inflow to 12 m³/h from 03:00 to 03:15 (Europe/Rome): MNF 8 m³/h.
+api POST /tags "{\"gateway_id\":$SSGW,\"code\":\"1010\",\"alias\":\"dist_in\",\"data_type\":\"REAL\"}" > /dev/null
+DIN=$(json '["id"]')
+api POST /tags "{\"gateway_id\":$SSGW,\"code\":\"1012\",\"alias\":\"dist_out\",\"data_type\":\"REAL\"}" > /dev/null
+DOUT=$(json '["id"]')
+NIGHT=2026-03-11
+psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qc "
+	INSERT INTO tag_history (time, tag_id, value) VALUES
+	('$NIGHT 00:00+01', $DIN, 30), ('$NIGHT 03:00+01', $DIN, 12), ('$NIGHT 03:15+01', $DIN, 30),
+	('$NIGHT 00:00+01', $DOUT, 4)"
+check "a water district with its net inflow tag" "201 True" \
+	"$(api POST /utility/water/districts "{\"name\":\"Distretto Nord\",\"inputs\":[$DIN],\"outputs\":[$DOUT],\"mnf_threshold_m3h\":5}") $(json '["net_tag_id"] is not None')"
+DIST=$(json '["id"]')
+check "rival: a district on our meters is refused" 400 "$(rapi POST /utility/water/districts "{\"name\":\"X\",\"inputs\":[$DIN]}")"
+api GET "/utility/water/districts/$DIST/balance?from=${NIGHT}T00:00:00%2B01:00&to=${NIGHT}T04:00:00%2B01:00" > /dev/null
+check "water balance: inputs − outputs over the night" "115.5 16.0 99.5" \
+	"$(python3 -c "import json; b=json.load(open('$WORK/last.json'))['balance']; print(round(float(b['input_m3']),1), round(float(b['output_m3']),1), round(float(b['loss_m3']),1))")"
+check "the night evaluated: MNF 8 m³/h over 5, alarm raised" "200 8.0 raised" \
+	"$(api POST "/utility/water/districts/$DIST/mnf/evaluate" "{\"night\":\"$NIGHT\"}") $(json '["flow"]["mnf_m3h"] * 1.0') $(json '["action"]')"
+MNFA=$(json '["alarm_event_id"]')
+check "…an alarm of the ISA-18.2 workflow, on the console" "mnf_leak True" \
+	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT alarm_type FROM alarm_events WHERE id = $MNFA") $(api GET /alarms/active > /dev/null; python3 -c "
+import json
+d = json.load(open('$WORK/last.json'))
+print(any(r.get('id') == $MNFA for r in d))")"
+check "…acknowledged like any alarm" 200 "$(api POST "/alarms/$MNFA/ack" '{"comment":"squadra perdite inviata"}')"
+api PUT "/utility/water/districts/$DIST" '{"mnf_threshold_m3h":10}' > /dev/null
+check "under a new threshold the night clears the alarm" "cleared t" \
+	"$(api POST "/utility/water/districts/$DIST/mnf/evaluate" "{\"night\":\"$NIGHT\"}" > /dev/null; json '["action"]') $(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT clear_time IS NOT NULL FROM alarm_events WHERE id = $MNFA")"
+check "the night is stored" "1 8.0" "$(api GET "/utility/water/districts/$DIST/mnf" > /dev/null; python3 -c "import json; n=json.load(open('$WORK/last.json'))['nights']; print(len(n), float(n[0]['mnf_m3h']))")"
+check "pump efficiency as a calculated tag (kWh/m³)" 201 \
+	"$(api POST /utility/water/pump-efficiency "{\"alias\":\"pompa1_kwh_m3\",\"power_tag_id\":$(sstid inv_103_w),\"flow_tag_id\":$DIN}")"
+api GET /utility/sites > /dev/null
+check "remote sites: every gateway of the plant, the telecontrol links connected" "True True True" \
+	"$(python3 -c "
+import json
+g = {x['id']: x for s in json.load(open('$WORK/last.json'))['sites'] for x in s['gateways']}
+print($IECGW in g and $DNPGW in g, g[$IECGW]['link']['connected'], g[$DNPGW]['link']['connected'])")"
+check "rival: our district, plant and gateways are not found" "404 404 False" \
+	"$(rapi GET "/utility/water/districts/$DIST") $(rapi GET "/utility/pv/plants/$PLANT") $(rapi GET /utility/sites > /dev/null; python3 -c "import json; print(any(x['id'] in ($IECGW, $DNPGW) for s in json.load(open('$WORK/last.json'))['sites'] for x in s['gateways']))")"
+api PUT "/organizations/$RIVAL/modules" '{"disable":["water","renewables","grid"]}' > /dev/null
+check "rival with the Utility pack off: 403 module_disabled" "403 module_disabled 403 403 403" \
+	"$(rapi GET /utility/water/districts) $(json '["code"]') $(rapi GET /utility/pv/plants) $(rapi GET /utility/sites) $(rapi GET "/gateways/$RBMS/sunspec")"
+check "acceptance org: the pack stays on" "200 200" "$(aapi GET /utility/water/districts) $(aapi GET /utility/sites)"
+api PUT "/organizations/$RIVAL/modules" '{"enable":["water","renewables","grid"]}' > /dev/null
+check "switched back on" 200 "$(rapi GET /utility/water/districts)"
 echo "== Energy (ISO 50001): meter tree, bands and costs, baseline, peak alarm, monthly report, module and tenants"
 # The meters read tags of gateways no driver polls (LoRaWAN): metersim.py
 # publishes their readings on their namespace topics with the meter's own

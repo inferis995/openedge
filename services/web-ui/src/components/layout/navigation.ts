@@ -9,7 +9,7 @@ import {
     Activity, BarChart3, Bell, Building2, Calculator, ChefHat, ClipboardList, Clock, Cpu, Factory,
     FileText, FolderTree, Gauge, History, LayoutDashboard, LayoutTemplate, Lock, Map, MapPin,
     Network, PackageOpen, Plug, Radio, Rocket, Server, Settings, Shield, Tags, Target,
-    TrendingUp, Users, Wrench, Workflow, Sparkles, Siren, Smartphone, Star, Zap, GitFork, SlidersHorizontal,
+    TrendingUp, Users, Wrench, Workflow, Sparkles, Siren, Smartphone, Star, RadioTower, Droplets, Sun, Zap, GitFork, SlidersHorizontal,
     ArrowLeftRight, GitBranch, MonitorSmartphone, PauseCircle, ClipboardCheck,
 } from 'lucide-react';
 
@@ -122,6 +122,14 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
                 { key: 'nav.kpis', path: '/kpis', icon: Target, hint: 'nav.hint.kpis' },
                 { key: 'nav.alarm_kpis', path: '/alarm-kpis', icon: BarChart3, hint: 'nav.hint.alarm_kpis' },
                 { key: 'nav.oee_profiles', path: '/oee-profiles', icon: Gauge, hint: 'nav.hint.oee_profiles' },
+            ],
+        },
+        {
+            key: 'nav.section.utility',
+            items: [
+                { key: 'nav.remote_sites', path: '/remote-sites', icon: RadioTower, hint: 'nav.hint.remote_sites' },
+                { key: 'nav.water', path: '/water', icon: Droplets, hint: 'nav.hint.water' },
+                { key: 'nav.pv', path: '/pv', icon: Sun, hint: 'nav.hint.pv' },
             ],
         },
         {

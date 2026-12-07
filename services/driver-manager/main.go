@@ -76,6 +76,8 @@ var driverResourceLimits = map[string]ResourceLimits{
 	"SNMP":        {CPU: 250000000, Memory: 64 * 1024 * 1024},   // 0.25 CPU, 64MB — one agent, polled every few seconds
 	"ETHERNET_IP": {CPU: 500000000, Memory: 128 * 1024 * 1024},  // 0.5 CPU, 128MB — a controller with thousands of tags
 	"WMBUS":       {CPU: 250000000, Memory: 64 * 1024 * 1024},   // 0.25 CPU, 64MB — a radio stick, telegrams every few seconds
+	"IEC_104":     {CPU: 250000000, Memory: 64 * 1024 * 1024},   // 0.25 CPU, 64MB — one station, events as they happen
+	"DNP3":        {CPU: 250000000, Memory: 64 * 1024 * 1024},   // 0.25 CPU, 64MB — one outstation, polled and unsolicited
 }
 
 // GatewayState tracks the current state of a gateway container
@@ -555,6 +557,8 @@ var driverServices = map[string]string{
 	"SNMP":        "driver-snmp",
 	"ETHERNET_IP": "driver-enip",
 	"WMBUS":       "driver-wmbus",
+	"IEC_104":     "driver-iec104",
+	"DNP3":        "driver-dnp3",
 }
 
 // calculatedDriverType is internal/calc.DriverType: a gateway of calculated
@@ -628,6 +632,10 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 		containerNamePrefix = "driver-enip"
 	case "WMBUS":
 		containerNamePrefix = "driver-wmbus"
+	case "IEC_104":
+		containerNamePrefix = "driver-iec104"
+	case "DNP3":
+		containerNamePrefix = "driver-dnp3"
 	default:
 		return fmt.Errorf("unsupported driver type: %s", gateway.DriverType)
 	}

@@ -226,6 +226,12 @@
     "type_chiller": "Chiller",
     "type_boiler": "Boiler",
     "type_duct": "Air duct",
+    "type_breaker": "Circuit breaker",
+    "type_disconnector": "Disconnector",
+    "type_transformer": "Transformer",
+    "type_busbar": "Busbar",
+    "type_line": "Line",
+    "type_meter": "Meter",
     "release": "Release command"
   },
   "dashboardPage": {

@@ -31,6 +31,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/db"
 	"github.com/ralph/industrial-edge-middleware/internal/dbhealth"
+	"github.com/ralph/industrial-edge-middleware/internal/equipment"
 	"github.com/ralph/industrial-edge-middleware/internal/forecast"
 	"github.com/ralph/industrial-edge-middleware/internal/gatewayhealth"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
@@ -47,6 +48,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/telemetry"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
 	"github.com/ralph/industrial-edge-middleware/internal/uns"
+	"github.com/ralph/industrial-edge-middleware/internal/utility"
 	"github.com/ralph/industrial-edge-middleware/internal/version"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
@@ -699,6 +701,19 @@ func main() {
 			gateways.PUT("/:id/wmbus/meters/:meter/key", middleware.RequireRole(models.RoleAdmin), wmbusHandler.SetKey)
 			gateways.DELETE("/:id/wmbus/meters/:meter/key", middleware.RequireRole(models.RoleAdmin), wmbusHandler.DeleteKey)
 			gateways.POST("/:id/wmbus/import", middleware.RequireRole(models.RoleAdmin), wmbusHandler.Import)
+			// IEC 104 and DNP3: interrogate the station, the points it
+			// reported, import tags.
+			telecontrolHandler := handlers.NewTelecontrolHandler(database, mqttClient)
+			gateways.POST("/:id/telecontrol/discover", middleware.RequireRole(models.RoleAdmin), telecontrolHandler.Discover)
+			gateways.GET("/:id/telecontrol/points", telecontrolHandler.Points)
+			gateways.POST("/:id/telecontrol/import", middleware.RequireRole(models.RoleAdmin), telecontrolHandler.Import)
+			// SunSpec on a Modbus gateway (the Utility pack's renewables
+			// module): walk the model chain, the models decoded, import.
+			sunspecHandler := handlers.NewSunSpecHandler(database, mqttClient)
+			renewablesOn := middleware.RequireModule(database, modules.Renewables)
+			gateways.POST("/:id/sunspec/discover", renewablesOn, middleware.RequireRole(models.RoleAdmin), sunspecHandler.Discover)
+			gateways.GET("/:id/sunspec", renewablesOn, sunspecHandler.Models)
+			gateways.POST("/:id/sunspec/import", renewablesOn, middleware.RequireRole(models.RoleAdmin), sunspecHandler.Import)
 			// KNX: group addresses from the ETS project, and the bus monitor.
 			knxHandler := handlers.NewKNXHandler(database, mqttClient)
 			gateways.POST("/:id/knx/import", middleware.RequireRole(models.RoleAdmin), knxHandler.Import)
@@ -858,6 +873,7 @@ func main() {
 		// that makes this server the active one, and a second Node would
 		// compete with the first for it.
 		haNode := cluster.FromEnv(database)
+		nightFlowNode = haNode
 		haHandler = handlers.NewHAHandler(haNode)
 		// The alarm workflow: console, acknowledgements, shelving,
 		// escalations, on-call (docs/ALARMS.md). Its worker runs on the
@@ -1179,6 +1195,51 @@ func main() {
 			equipmentGrp.POST("/match", equipmentHandler.Match)
 			equipmentGrp.POST("/synoptic", middleware.RequireRole(models.RoleAdmin), equipmentHandler.Synoptic)
 		}
+
+		// The Utility pack (docs/UTILITY.md): remote sites (grid), water
+		// districts with their balance and minimum night flow (water), PV
+		// plants with their performance (renewables), and the water and
+		// renewables equipment libraries. Each module gates its own routes.
+		utilityHandler := handlers.NewUtilityHandler(database, calcHandler)
+		utilityHandler.Current = redisCurrent(redisClient)
+		utilityHandler.Arrivals = arrivals
+		utilityHandler.EvaluateNight = func(ctx context.Context, d *utility.District, night time.Time) (handlers.MNFResult, error) {
+			return evaluateNight(ctx, database, d, night)
+		}
+		utilityGrp := api.Group("/utility")
+		utilityGrp.Use(middleware.RequireAuth, middleware.OrganizationContext())
+		{
+			sitesGrp := utilityGrp.Group("/sites", middleware.RequireModule(database, modules.Grid))
+			sitesGrp.GET("", utilityHandler.Sites)
+
+			waterTemplates := handlers.NewEquipmentHandlerFor(database, equipment.PackWater)
+			waterGrp := utilityGrp.Group("/water", middleware.RequireModule(database, modules.Water))
+			waterGrp.GET("/districts", utilityHandler.ListDistricts)
+			waterGrp.POST("/districts", middleware.RequireRole(models.RoleAdmin), utilityHandler.CreateDistrict)
+			waterGrp.GET("/districts/:did", utilityHandler.GetDistrict)
+			waterGrp.PUT("/districts/:did", middleware.RequireRole(models.RoleAdmin), utilityHandler.UpdateDistrict)
+			waterGrp.DELETE("/districts/:did", middleware.RequireRole(models.RoleAdmin), utilityHandler.DeleteDistrict)
+			waterGrp.GET("/districts/:did/balance", utilityHandler.Balance)
+			waterGrp.GET("/districts/:did/mnf", utilityHandler.Nights)
+			waterGrp.POST("/districts/:did/mnf/evaluate", middleware.RequireRole(models.RoleAdmin), utilityHandler.EvaluateNightNow)
+			waterGrp.POST("/pump-efficiency", middleware.RequireRole(models.RoleAdmin), utilityHandler.PumpEfficiency)
+			waterGrp.GET("/templates", waterTemplates.Templates)
+			waterGrp.POST("/templates/match", waterTemplates.Match)
+			waterGrp.POST("/templates/synoptic", middleware.RequireRole(models.RoleAdmin), waterTemplates.Synoptic)
+
+			pvTemplates := handlers.NewEquipmentHandlerFor(database, equipment.PackRenewables)
+			pvGrp := utilityGrp.Group("/pv", middleware.RequireModule(database, modules.Renewables))
+			pvGrp.GET("/plants", utilityHandler.ListPlants)
+			pvGrp.POST("/plants", middleware.RequireRole(models.RoleAdmin), utilityHandler.CreatePlant)
+			pvGrp.GET("/plants/:pid", utilityHandler.GetPlant)
+			pvGrp.PUT("/plants/:pid", middleware.RequireRole(models.RoleAdmin), utilityHandler.UpdatePlant)
+			pvGrp.DELETE("/plants/:pid", middleware.RequireRole(models.RoleAdmin), utilityHandler.DeletePlant)
+			pvGrp.GET("/plants/:pid/performance", utilityHandler.Performance)
+			pvGrp.GET("/templates", pvTemplates.Templates)
+			pvGrp.POST("/templates/match", pvTemplates.Match)
+			pvGrp.POST("/templates/synoptic", middleware.RequireRole(models.RoleAdmin), pvTemplates.Synoptic)
+		}
+		go runNightFlowJob(database, nightFlowNode)
 
 		// The Unified Namespace explorer and the machines' state (core):
 		// docs/adr/0001-unified-namespace.md, services/core-api/uns_explorer.go.
@@ -1878,6 +1939,8 @@ func handleDataUpdate(topic string, payload []byte, redisClient *redis.Client) {
 
 	// A sample older than the current value (a batch of past readings, a late
 	// message) is history only: it must not replace what the screens show.
+	// When it arrived, and the time it carries: the remote sites view.
+	arrivals.Observe(update.TagID, update.Timestamp)
 	key := fmt.Sprintf("realtime:%d", update.TagID)
 	if olderThanStored(redisClient, key, update.Timestamp) {
 		return

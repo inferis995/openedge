@@ -52,14 +52,17 @@ type Static struct {
 
 // Template is a kind of equipment.
 type Template struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	NameEN      string   `json:"name_en"`
-	Description string   `json:"description"`
-	Roles       []Role   `json:"roles"`
-	Static      []Static `json:"-"`
-	CanvasW     int      `json:"-"`
-	CanvasH     int      `json:"-"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	NameEN      string `json:"name_en"`
+	Description string `json:"description"`
+	// Pack is the vertical pack the template belongs to: "" for the
+	// building templates (Edifici/BMS), water, renewables (Utility).
+	Pack    string   `json:"pack,omitempty"`
+	Roles   []Role   `json:"roles"`
+	Static  []Static `json:"-"`
+	CanvasW int      `json:"-"`
+	CanvasH int      `json:"-"`
 }
 
 // Recurring name fragments. Desigo writes points as Plant'Part'Point
@@ -78,6 +81,7 @@ func w(r *Role, widget string, x, y, wd, h int, cfg map[string]interface{}) Role
 // Templates are the equipment OpenEdge knows.
 var Templates = []Template{
 	ahu(), chiller(), pump(), panel(), fireZone(), genset(),
+	well(), tank(), pumpingStation(), treatmentPlant(), meteoStation(),
 }
 
 // Find returns a template by id.

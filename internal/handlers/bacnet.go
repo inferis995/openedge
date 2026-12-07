@@ -15,7 +15,9 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/bacnet"
+	"github.com/ralph/industrial-edge-middleware/internal/dnp3"
 	"github.com/ralph/industrial-edge-middleware/internal/enip"
+	"github.com/ralph/industrial-edge-middleware/internal/iec104"
 	"github.com/ralph/industrial-edge-middleware/internal/knx"
 	"github.com/ralph/industrial-edge-middleware/internal/mbus"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
@@ -56,6 +58,16 @@ func validateDriverConfig(driverType string, cfg models.ConnectionConfig) error 
 	if strings.EqualFold(driverType, "WMBUS") {
 		if _, err := wmbus.ParseGatewayConfig(map[string]interface{}(cfg)); err != nil {
 			return fmt.Errorf("wireless M-Bus connection_config: %w", err)
+		}
+	}
+	if strings.EqualFold(driverType, "IEC_104") {
+		if _, err := iec104.ParseGatewayConfig(map[string]interface{}(cfg)); err != nil {
+			return fmt.Errorf("IEC 104 connection_config: %w", err)
+		}
+	}
+	if strings.EqualFold(driverType, "DNP3") {
+		if _, err := dnp3.ParseGatewayConfig(map[string]interface{}(cfg)); err != nil {
+			return fmt.Errorf("DNP3 connection_config: %w", err)
 		}
 	}
 	return nil

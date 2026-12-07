@@ -130,12 +130,15 @@ jobs:
       # pysnmp plays the SNMP agent (snmpsim.py), cpppo's Logix simulator
       # the EtherNet/IP controller, pycryptodome encrypts the wireless
       # M-Bus telegrams of wmbussim.py: none of them shares code with the
-      # drivers (gosnmp, gologix and internal/wmbus).
-      - name: Install BACpypes3, xknx, pyMeterBus, pysparkplug, pypdf, pysnmp, cpppo and pycryptodome
+      # drivers (gosnmp, gologix and internal/wmbus). c104 (lib60870-C) plays
+      # the IEC 104 station of iec104sim.py and dnp3py (pure Python) the DNP3
+      # outstation of dnp3sim.py: internal/iec104 and internal/dnp3 are
+      # checked against them, not against themselves.
+      - name: Install BACpypes3, xknx, pyMeterBus, pysparkplug, pypdf, pysnmp, cpppo, pycryptodome, c104 and dnp3py
         run: |
           python3 -m venv "$RUNNER_TEMP/bacnet"
           "$RUNNER_TEMP/bacnet/bin/pip" install -q bacpypes3==0.1.1 xknx==4.1.1 pyMeterBus==0.8.5 pysparkplug==0.6.1 pypdf==7.3.0 \
-            http_ece==1.2.1 cryptography==51.0.1 pysnmp==7.1.35 cpppo==5.8.0 pycryptodome==3.24.1
+            http_ece==1.2.1 cryptography==51.0.1 pysnmp==7.1.35 cpppo==5.8.0 pycryptodome==3.24.1 c104==2.2.1 dnp3py==0.6.0
           echo "OPENEDGE_BACNET_PYTHON=$RUNNER_TEMP/bacnet/bin/python" >> "$GITHUB_ENV"
 
       - name: Tests against Postgres

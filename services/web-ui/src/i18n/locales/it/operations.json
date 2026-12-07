@@ -226,6 +226,12 @@
     "type_chiller": "Gruppo frigo",
     "type_boiler": "Caldaia",
     "type_duct": "Canale aria",
+    "type_breaker": "Interruttore",
+    "type_disconnector": "Sezionatore",
+    "type_transformer": "Trasformatore",
+    "type_busbar": "Sbarra",
+    "type_line": "Linea",
+    "type_meter": "Misura",
     "release": "Rilascia comando"
   },
   "dashboardPage": {

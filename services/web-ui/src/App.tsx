@@ -8,6 +8,9 @@ import RequireAdmin from '@/components/RequireAdmin';
 import OrganizationsPage from '@/pages/OrganizationsPage';
 import OrgSettingsPage from '@/pages/OrgSettingsPage';
 import ForecastsPage from '@/pages/ForecastsPage';
+import RemoteSitesPage from '@/pages/RemoteSitesPage';
+import WaterPage from '@/pages/WaterPage';
+import PvPage from '@/pages/PvPage';
 import UNSExplorerPage from '@/pages/UNSExplorerPage';
 import DashboardPage from '@/pages/DashboardPage';
 import SetupWizardPage from '@/pages/SetupWizardPage';
@@ -188,6 +191,9 @@ function App() {
                     <Route path="/system" element={<SystemPage />} />
                     <Route path="/trend" element={<TrendPage />} />
                     <Route path="/forecasts" element={<ForecastsPage />} />
+                    <Route path="/remote-sites" element={<RemoteSitesPage />} />
+                    <Route path="/water" element={<WaterPage />} />
+                    <Route path="/pv" element={<PvPage />} />
                     <Route path="/energy" element={<EnergyDashboardPage />} />
                     <Route path="/energy/meters" element={<EnergyMetersPage />} />
                     <Route path="/energy/settings" element={<EnergySettingsPage />} />

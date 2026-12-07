@@ -1,6 +1,6 @@
-# Drivers: SNMP, EtherNet/IP, wireless M-Bus
+# Drivers: SNMP, EtherNet/IP, wireless M-Bus, IEC 60870-5-104, DNP3
 
-Three drivers of the core `drivers` module ([MODULES.md](MODULES.md)): always
+Five drivers of the core `drivers` module ([MODULES.md](MODULES.md)): always
 on, never gated. Each runs one gateway as its own container, spawned by
 driver-manager like every driver, publishes through the shared
 `internal/sparkplug.Publisher` (the tag's Unified Namespace topic, retained,
@@ -10,21 +10,28 @@ spools to disk when the broker is away, reports `sys/health/{org}/{gateway}`,
 runs the tags' alarm rules, and takes writes on `cmd/write/{gateway}` only
 after core-api's checks.
 
-| | SNMP | EtherNet/IP | wireless M-Bus |
-|-|------|-------------|----------------|
-| Driver type | `SNMP` | `ETHERNET_IP` | `WMBUS` |
-| Image | `driver-snmp` | `driver-enip` | `driver-wmbus` |
-| Tag code | `1.3.6.1.2.1.33.1.2.5.0*0.1` | `Program:Main.Recipe.Steps[3].Temp`, `@1/1/7` | `12345678/0` |
-| Find and import | walk (presets, OIDs) | tag list upload | meters heard |
-| Writes | SET, `writes_enabled` | Write Tag, `writes_enabled` | none (meters) |
-| Events | traps and informs → alarms | — | — |
-| Library | [gosnmp](https://github.com/gosnmp/gosnmp) v1.47 (BSD-2) | [gologix](https://github.com/danomagnum/gologix) v0.44 (MIT) for the session, Forward Open and tag list; the services encoded in `internal/enip` | `internal/wmbus` (framing, link and transport layers, AES), `internal/mbus` (records) |
-| Checked against | pysnmp (`test/acceptance/snmpsim.py`) | cpppo's Logix simulator | `test/acceptance/wmbussim.py` (pycryptodome) over a pseudo-terminal |
+| | SNMP | EtherNet/IP | wireless M-Bus | IEC 60870-5-104 | DNP3 |
+|-|------|-------------|----------------|-----------------|------|
+| Driver type | `SNMP` | `ETHERNET_IP` | `WMBUS` | `IEC_104` | `DNP3` |
+| Image | `driver-snmp` | `driver-enip` | `driver-wmbus` | `driver-iec104` | `driver-dnp3` |
+| Tag code | `1.3.6.1.2.1.33.1.2.5.0*0.1` | `Program:Main.Recipe.Steps[3].Temp`, `@1/1/7` | `12345678/0` | `1/1001:sp`, `1/1002:dp>5002` | `30/5`, `10/0:pulse`, `1/0>12/0` |
+| Find and import | walk (presets, OIDs) | tag list upload | meters heard | general interrogation | integrity poll |
+| Writes | SET, `writes_enabled` | Write Tag, `writes_enabled` | none (meters) | C_SC, C_DC, C_SE with select-before-operate, `writes_enabled` | CROB, analog output, select-before-operate or direct, `writes_enabled` |
+| Events | traps and informs → alarms | — | — | spontaneous, CP56Time2a kept | unsolicited and polled, their time kept |
+| Library | [gosnmp](https://github.com/gosnmp/gosnmp) v1.47 (BSD-2) | [gologix](https://github.com/danomagnum/gologix) v0.44 (MIT) for the session, Forward Open and tag list; the services encoded in `internal/enip` | `internal/wmbus` (framing, link and transport layers, AES), `internal/mbus` (records) | `internal/iec104` | `internal/dnp3` |
+| Checked against | pysnmp (`test/acceptance/snmpsim.py`) | cpppo's Logix simulator | `test/acceptance/wmbussim.py` (pycryptodome) over a pseudo-terminal | c104 (lib60870-C), `iec104sim.py` | dnp3py, `dnp3sim.py` |
 
 The protocol packages have tests against those independent implementations
 (`internal/snmp/sim_test.go`, `internal/enip/sim_test.go`,
-`internal/wmbus/sim_test.go`, run when `OPENEDGE_BACNET_PYTHON` names the
+`internal/wmbus/sim_test.go`, `internal/iec104/sim_test.go`,
+`internal/dnp3/sim_test.go`, run when `OPENEDGE_BACNET_PYTHON` names the
 acceptance venv), and `test/acceptance/run.sh` runs the drivers end to end.
+
+The telecontrol drivers (IEC 104, DNP3) also write the state of their link
+to `telecontrol_links` every 10 s and at every change — connected, the
+address in use, the last frame, the last event and the delay of its source
+time, and the store-and-forward backlog of their spool — which the remote
+sites view of the Utility pack shows ([UTILITY.md](UTILITY.md)).
 
 ## SNMP
 
@@ -221,6 +228,155 @@ them with the same key (driver-manager passes it) from its next reload.
 **Tag code.** `12345678/0`: the meter and the record's index. A meter is read
 only: a write answers 409.
 
+## IEC 60870-5-104
+
+Telecontrol of substations, RTUs, water and gas networks. **One gateway is
+one controlled station** (one common address), reached at one or two
+addresses of a redundancy group.
+
+```json
+{"host": "10.20.0.5", "backup_host": "10.20.1.5", "common_address": 7,
+ "time_zone": "Europe/Rome", "writes_enabled": false}
+```
+
+| Field | Default | |
+|---|---|---|
+| `host`, `port` | —, 2404 | the station |
+| `backup_host`, `backup_port` | —, `port` | the other address of the redundancy group |
+| `common_address` | 1 | the station's ASDU address (1-65534) |
+| `originator` | 0 | originator address of the commands |
+| `k`, `w` | 12, 8 | unacknowledged I-frames sent; received before an S-frame (w ≤ k) |
+| `t0_s`, `t1_s`, `t2_s`, `t3_s` | 30, 15, 10, 20 | connection, acknowledgement, our acknowledgement (t2 < t1), idle test |
+| `gi_interval_s` | 900 | general interrogation (also at every connection and when the station reinitializes; 0: only then) |
+| `ci_interval_s` | 900 | counter interrogation (0 off) |
+| `time_zone` | `UTC` | zone of the station's CP56Time2a (an IANA name) |
+| `clock_sync` | false | C_CS_NA_1 after STARTDT |
+| `select_before_operate` | true | commands select, then execute |
+| `command_timeout_s` | 10 | each confirmation, and the termination |
+| `writes_enabled` | false | commands |
+
+**Link.** The driver connects to `host` (`backup_host` when it does not
+answer or the connection fails: one connection is started at a time, as in
+the standard's redundancy group), sends STARTDT, keeps the k/w windows and
+the t1/t2/t3 timers (TESTFR on an idle link, the connection closed when an
+I-frame or a U-frame is not acknowledged within t1), and interrogates the
+station: a general interrogation (QOI 20) and a counter interrogation (RQT
+general) at every connection, so nothing is missed across a switch or an
+outage, then at their intervals.
+
+**Data.** M_SP, M_DP, M_ME_NA (normalized, read as -1…1), M_ME_NB
+(scaled), M_ME_NC (short float), M_IT (integrated totals) and their CP56Time2a
+variants (M_SP_TB, M_DP_TB, M_ME_TD/TE/TF, M_IT_TB), single objects and
+sequences (SQ=1). A spontaneous object (cause 3) or a time-tagged one is an
+**event**: always published, with the station's time, which the namespace,
+the history and the store-and-forward spool keep; an interrogated value is
+published when it changes. The quality descriptor becomes the tag's
+quality: IV bad; NT, SB, BL, OV (and a counter's CA, CY) uncertain; a
+double point's indeterminate states (0, 3) bad. The tags go bad while no
+connection is started.
+
+**Tag code.** `CA/IOA[:type][>command IOA]`: `1/1001:sp`, `1/1002:dp`,
+`1/2001:me_nc`, `1/3001:it`; without type the tag takes whatever the station
+sends at that address. Types: `sp`, `dp`, `me_na`, `me_nb`, `me_nc`, `it`,
+and the command-only `sc`, `dc`, `se_na`, `se_nb`, `se_nc`. `1/1002:dp>5002`
+reads a disconnector's state at 1002 and commands it at 5002. A BOOL single
+point reads true when on; a BOOL double point when on (2), an INT one is its
+state 0-3.
+
+**Commands.** Off unless `writes_enabled` (core-api answers 409 before, the
+driver checks again). The command goes with the type: `sp`/`sc` → C_SC_NA_1,
+`dp`/`dc` → C_DC_NA_1 (true on, false off), `me_na`/`se_na` → C_SE_NA_1,
+`me_nb`/`se_nb` → C_SE_NB_1, `me_nc`/`se_nc` → C_SE_NC_1; with no type the
+data type decides (BOOL single command, REAL short float, INT/DINT scaled).
+With `select_before_operate` the driver selects (S/E 1), waits for the
+positive activation confirmation, executes (S/E 0), waits for its
+confirmation and for the activation termination: a negative confirmation or
+none within the timeout fails the command, a station that sends no
+termination is reported as such. The result (`cmd/write/result/{gateway}`)
+and the audit (`iec104.command`) say how far it went.
+
+**Points.** `POST /api/gateways/{id}/telecontrol/discover` interrogates the
+station; `GET …/telecontrol/points` lists every object it sent (address,
+type, value, quality flags, cause, source time) with the link's state;
+`POST …/telecontrol/import {"all": true}` or `{"points": [{"address": "1/2001", "name": "Portata"}]}`
+makes tags with the type each point came with, `{"points": [{"code": "1/5001:sc"}]}`
+any code.
+
+## DNP3
+
+Outstations over TCP: RTUs, reclosers, pumping stations, meters. **One
+gateway is one outstation.**
+
+```json
+{"host": "10.30.0.9", "master_address": 1, "outstation_address": 10,
+ "event_poll_s": 5, "unsolicited": true, "writes_enabled": false}
+```
+
+| Field | Default | |
+|---|---|---|
+| `host`, `port` | —, 20000 | the outstation |
+| `master_address`, `outstation_address` | 1, 10 | link addresses (0-65519, different) |
+| `integrity_interval_s` | 3600 | class 0123 poll (also at connection and after a restart; 0: only then) |
+| `event_poll_s` | 5 | class 1/2/3 poll (0: unsolicited responses only) |
+| `unsolicited` | true | enable unsolicited responses (with `event_poll_s` 0 it must be on) |
+| `time_sync` | `lan` | when the outstation asks (NEED_TIME): `lan` (record current time, write g50v3), `nonlan` (delay measurement, write g50v1), `none` |
+| `response_timeout_s` | 5 | |
+| `select_before_operate` | true | SELECT then OPERATE; false: DIRECT OPERATE |
+| `pulse_ms` | 1000 | a CROB pulse's on time |
+| `writes_enabled` | false | commands |
+
+**Session.** Link frames (FT3, CRC-16/DNP on every block), transport
+segments, application fragments with their sequence numbers; responses of
+several fragments and confirmations (CON) as asked. At connection the
+master disables unsolicited responses, polls classes 1, 2, 3 and 0, clears
+DEVICE_RESTART (write g80v1 index 7) and polls again, synchronizes the
+clock when the outstation asks, then enables unsolicited responses.
+Unsolicited responses are confirmed (UNS); one announcing a restart brings
+an integrity poll.
+
+**Data.** Binary inputs (g1v1 packed, g1v2) and their events (g2v1, g2v2
+with time, g2v3 with the common time of occurrence g51), double-bit inputs
+(g3, g4), binary output status (g10, g11), counters (g20 v1/2/5/6, events
+g22 v1/2/5/6), frozen counters (g21, g23), analog inputs (g30 v1-6, events
+g32 v1-8), analog output status (g40, g42). An event is always published
+with its own time when its variation carries one (the arrival time
+otherwise); a static value when it changes. Flags: not ONLINE or COMM_LOST
+bad; RESTART, REMOTE/LOCAL_FORCED, CHATTER_FILTER, OVER_RANGE,
+REFERENCE_ERR, ROLLOVER, DISCONTINUITY uncertain; a double-bit input
+intermediate or indeterminate bad. Packed and flagless variations are good.
+
+**Tag code.** `group/index[:option][>output]`: `1/0` (binary input), `3/2`
+(double-bit), `10/4` (binary output: written by a CROB to 4), `12/7` (a
+command-only CROB), `20/0`, `21/0` (counter, frozen counter), `30/5` (analog
+input), `40/1:float` (analog output: g41v3), `41/3:int16` (command-only), and
+an input with its output: `1/0>12/0`, `1/0:trip_close>0`. CROB options:
+`latch` (LATCH_ON/OFF, default), `pulse` (PULSE_ON/OFF of `pulse_ms`),
+`trip_close` (CLOSE/TRIP with PULSE_ON); analog output: `int32` (default for
+INT/DINT tags), `int16`, `float` (default for REAL), `double`.
+
+**Commands.** Off unless `writes_enabled`; an input without an output is
+refused (409). SELECT then OPERATE (each must echo the object with status
+SUCCESS: a LOCAL, NOT_SUPPORTED… status fails the command, an OPERATE never
+follows a refused SELECT) or DIRECT OPERATE; then an integrity poll reads the
+output back. Audited as `dnp3.command`.
+
+**Points.** As for IEC 104: `POST …/telecontrol/discover` (an integrity
+poll), `GET …/telecontrol/points` (address `group/index`, the variation seen,
+value, flags, static or event, source time), `POST …/telecontrol/import`.
+
+**Library.** Neither protocol uses one: `internal/iec104` and
+`internal/dnp3` are written from IEC 60870-5-101/104 and IEEE 1815-2012. The
+Go IEC 104 libraries found (go-iecp5, unreleased since 2022, and a wrapper of
+a fork of it) have no select-before-operate or redundancy; the maintained
+DNP3 stacks are C++ (opendnp3, archived) or Rust behind C bindings, and the
+product builds without CGO. Both are checked against independent
+implementations: c104 (lib60870-C) as the IEC 104 station
+(`test/acceptance/iec104sim.py`, `internal/iec104/sim_test.go`) and dnp3py
+(pure Python) as the outstation (`test/acceptance/dnp3sim.py`,
+`internal/dnp3/sim_test.go`). dnp3py sends analog and binary events without
+a time (g32v1, g2v1) and counter events with one (g22v5): the source time
+check of the acceptance run uses a counter.
+
 ## API, CLI, MCP
 
 | | API | CLI | MCP |
@@ -228,10 +384,13 @@ only: a write answers 409.
 | SNMP | `POST /api/gateways/:id/snmp/discover`, `GET …/snmp/objects`, `POST …/snmp/import`, `GET …/snmp/traps` | `openedge gateways snmp walk|objects|import|traps` | `scan_snmp_agent`, `list_snmp_objects`, `import_snmp_points`, `list_snmp_traps` |
 | EtherNet/IP | `POST /api/gateways/:id/enip/discover`, `GET …/enip/tags`, `POST …/enip/import` | `openedge gateways enip upload|tags|import` | `upload_enip_tags`, `list_enip_tags`, `import_enip_tags` |
 | wM-Bus | `GET /api/gateways/:id/wmbus/meters`, `PUT|DELETE …/wmbus/meters/:meter/key`, `POST …/wmbus/import` | `openedge gateways wmbus meters|key|import` | `list_wmbus_meters`, `set_wmbus_key`, `import_wmbus_points` |
+| IEC 104, DNP3 | `POST /api/gateways/:id/telecontrol/discover`, `GET …/telecontrol/points`, `POST …/telecontrol/import` | `openedge gateways telecontrol interrogate|points|import` | `interrogate_telecontrol_station`, `list_telecontrol_points`, `import_telecontrol_points` |
 
 Every route is scoped to the gateway's organization (another organization's
 gateway is 404); discovery, import and keys are for administrators. The
 broker grants an organization's drivers `sys/snmp/discover/{gateway}` and
-`sys/enip/discover/{gateway}` for its own gateways only. In the web UI the
+`sys/enip/discover/{gateway}`, `sys/iec104/discover/{gateway}`,
+`sys/dnp3/discover/{gateway}` (and `sys/sunspec/discover/{gateway}` for the
+Modbus driver) for its own gateways only. In the web UI the
 gateway form has a section for each, and the gateway's row a button to its
-panel (Objects and Traps, Tags, Meters).
+panel (Objects and Traps, Tags, Meters, Points).

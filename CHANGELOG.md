@@ -69,6 +69,63 @@ How this file is kept (docs/RELEASES.md):
 
 ### Added
 
+- **IEC 60870-5-104 driver** (`driver-iec104`, driver type `IEC_104`,
+  docs/DRIVERS.md): one controlled station per gateway, reached at one or
+  two addresses of a redundancy group (the other address takes over when
+  the connection fails). STARTDT/STOPDT, TESTFR, the k/w windows and the
+  t1/t2/t3 timers; general and counter interrogation at every connection
+  and at their intervals; M_SP, M_DP, M_ME_NA/NB/NC, M_IT and their
+  CP56Time2a variants; spontaneous events published with the station's time,
+  which the namespace, the history and the spool keep; the quality
+  descriptor (IV, NT, SB, BL, OV) as the tag's quality. Commands C_SC, C_DC,
+  C_SE (normalized, scaled, float) with select-before-operate, activation
+  confirmation and termination, only with `writes_enabled`, audited
+  (`iec104.command`). Tag code `CA/IOA[:type][>command IOA]`.
+- **DNP3 driver** (`driver-dnp3`, driver type `DNP3`): the master of one
+  outstation over TCP. Integrity poll at connection, after a restart and at
+  its interval, class 1/2/3 event polls, unsolicited responses (confirmed),
+  time synchronization (LAN or non-LAN) when the outstation asks; binary,
+  double-bit, counter, frozen counter, analog inputs and outputs with their
+  flags as quality and their events with their own time. CROB (latch,
+  pulse, trip/close) and analog outputs (int16, int32, float, double),
+  select-then-operate or direct, every step checked against the echoed
+  status, only with `writes_enabled`, audited (`dnp3.command`). Tag code
+  `group/index[:option][>output]`.
+- Both written from the standards in pure Go (`internal/iec104`,
+  `internal/dnp3`) and checked against independent implementations: c104
+  (lib60870-C) as the IEC 104 station and dnp3py as the DNP3 outstation.
+  `POST /api/gateways/:id/telecontrol/discover`, `GET …/telecontrol/points`
+  (every point the station reported, with type, flags, cause and source
+  time), `POST …/telecontrol/import`; CLI `openedge gateways telecontrol`;
+  MCP `interrogate_telecontrol_station`, `list_telecontrol_points`,
+  `import_telecontrol_points`; the gateway form's section and a Points
+  panel.
+- **Utility pack** (docs/UTILITY.md), modules `grid`, `water`,
+  `renewables`, on by default:
+  - **Remote sites** (`/remote-sites`, `GET /api/utility/sites`): per site
+    and gateway the communication status, last contact, tags by quality,
+    the delay between source time and arrival, the store-and-forward
+    backlog and, for IEC 104 and DNP3, the link (address in use, events).
+  - **Water** (`/water`): districts metered at inputs and outputs with a
+    calculated net inflow tag, the water balance of a period, the minimum
+    night flow of every night with a leak alarm (`mnf_leak`) in the ISA-18.2
+    workflow, pump specific energy (kWh/m³) as a calculated tag, and the
+    water library of equipment templates (well, tank, pumping station,
+    treatment plant).
+  - **Renewables** (`/pv`): SunSpec discovery of a Modbus device's model
+    chain (common, 101-103, 111-113, 120-124, 201-204) and import of its
+    points as Modbus tags with their scale factors; PV plants with the
+    performance ratio, reference and specific yield and availability of IEC
+    61724-1 (basic), day by day; a `pv_performance` report section (registered
+    with the report engine's section registry) and the `pv-monthly` template; the
+    weather station template.
+  - CLI `openedge utility …`, 13 MCP tools (158 in all).
+- **Single-line diagram symbols** in the synoptics (IEC 60617 style):
+  circuit breaker, disconnector, transformer, busbar, line, meter, coloured
+  energized / de-energized / unknown from their tag (double points
+  understood).
+- The Modbus driver reads six-digit addresses (`440084`, `340070`): the
+  whole 0-65535 range of holding and input registers.
 - **MES-lite (docs/MES.md)**: two new modules in the Produzione pack and a new
   Qualità pack, on by default.
   - **Production orders** (`production_orders`): ISA-95 states (planned,
@@ -551,6 +608,12 @@ How this file is kept (docs/RELEASES.md):
   message.
 
 ### Fixed
+
+- **A scaled INT tag of the Modbus driver was published in raw counts.**
+  The driver reads a register as a 16-bit integer, which the
+  engineering-unit conversion did not take as a number: the value went out
+  unscaled (a frequency of 5001 for 50.01 Hz). 8- and 16-bit integers are
+  scaled now.
 
 - **In shared-database high availability, opening the HA status could stop
   the drivers.** `/api/system/ha`, `/health/ha` and the report scheduler in

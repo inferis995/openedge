@@ -47,6 +47,24 @@ func ParseAddress(c string, zeroBased bool) (Address, error) {
 		return Address{}, fmt.Errorf("invalid address format: %s", addrPart)
 	}
 
+	// Extended six-digit Modicon notation: 4xxxxx holding and 3xxxxx input
+	// registers reach the whole 0-65535 range (a SunSpec device's model
+	// chain starts at register 40000, out of the five-digit range).
+	if len(addrPart) == 6 && (addrPart[0] == '4' || addrPart[0] == '3') {
+		base, typ := 400000, "holding"
+		if addrPart[0] == '3' {
+			base, typ = 300000, "input"
+		}
+		off := val - base
+		if !zeroBased {
+			off--
+		}
+		if off < 0 || off > 65535 {
+			return Address{}, fmt.Errorf("address %d is out of the six-digit range", val)
+		}
+		return Address{Type: typ, Offset: uint16(off), BitOffset: bitOffset}, nil
+	}
+
 	// Standard Modbus mapping
 	if val >= 40000 && val <= 49999 {
 		var offset uint16

@@ -72,6 +72,14 @@ func toFloat64(v interface{}) *float64 {
 		f = float64(x)
 	case int:
 		f = float64(x)
+	case int8:
+		f = float64(x)
+	case int16:
+		f = float64(x)
+	case uint8:
+		f = float64(x)
+	case uint16:
+		f = float64(x)
 	case int32:
 		f = float64(x)
 	case int64:
