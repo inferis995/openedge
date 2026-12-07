@@ -106,8 +106,12 @@ type EdgeNode struct {
 	closed  bool
 
 	wake chan struct{}
-	done chan struct{}
-	wg   sync.WaitGroup
+	// health holds the latest status the gateway's health said, not yet
+	// applied: one slot, the newer replacing the older, applied in order by
+	// followHealth.
+	health chan bool
+	done   chan struct{}
+	wg     sync.WaitGroup
 }
 
 type device struct {
@@ -136,6 +140,7 @@ func NewEdgeNode(opt EdgeOptions) *EdgeNode {
 		online: true,
 		byTag:  map[int]*point{},
 		wake:   make(chan struct{}, 1),
+		health: make(chan bool, 1),
 		done:   make(chan struct{}),
 	}
 }
@@ -152,8 +157,9 @@ func (e *EdgeNode) Start(tags []uns.Tag) {
 	e.mu.Lock()
 	e.define(tags)
 	e.mu.Unlock()
-	e.wg.Add(1)
+	e.wg.Add(2)
 	go e.run()
+	go e.followHealth()
 }
 
 // Reload declares the measures again after the gateway's configuration
@@ -400,7 +406,35 @@ func (e *EdgeNode) onHealth(_ string, payload []byte, retained bool) {
 	if !ok {
 		return
 	}
-	go e.SetOnline(status == gatewayhealth.StatusOnline)
+	// Not on the MQTT client's goroutine (SetOnline publishes), but not one
+	// goroutine per message either: those run in any order, and an
+	// "offline" applied after the "online" that followed it left the devices
+	// dead while the gateway reached them. The latest status wins.
+	online := status == gatewayhealth.StatusOnline
+	for {
+		select {
+		case e.health <- online:
+			return
+		default:
+		}
+		select {
+		case <-e.health: // an older status nobody applied yet
+		default:
+		}
+	}
+}
+
+// followHealth applies the gateway's health, in the order it came.
+func (e *EdgeNode) followHealth() {
+	defer e.wg.Done()
+	for {
+		select {
+		case <-e.done:
+			return
+		case online := <-e.health:
+			e.SetOnline(online)
+		}
+	}
 }
 
 // birthLocked publishes NBIRTH (the sequence restarts at 0) and every live

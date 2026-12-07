@@ -1183,27 +1183,38 @@ check "BACnet: a change of value reaches the host as DDATA" True \
 	"$(spb "any(m['type']=='DDATA' and m['node']=='$BMS_NODE' and any(x['alias']==$AI1 and x['value']==24.25 for x in m['metrics']) for m in L)")"
 
 # Deaths: a device that stops answering, a driver stopped, a driver killed.
-kill "${PIDS[0]}"
-spbwait "any(m['type']=='DDEATH' and m['node']=='$MB_NODE' and m['device']=='mb' for m in L)"
-check "the PLC gone: its device dies (DDEATH)" True "$(spb "any(m['type']=='DDEATH' and m['node']=='$MB_NODE' for m in L)")"
-"$WORK/plcsim" -cert-dir "$WORK/plc-certs" > "$WORK/plcsim3.log" 2>&1 &
-PIDS[0]=$!
+# Each death and birth is looked for after the message the step started
+# from, never by counting the host's log once the step is under way: the
+# driver polls every 500 ms and is back on a restarted PLC within a second,
+# so its DBIRTH can be in the log before a count taken after the restart.
 N0=$(spb "len(L)")
-for _ in $(seq 60); do
-	[ "$(spb "any(m['type']=='DBIRTH' and m['node']=='$MB_NODE' for m in L[$N0:])")" == True ] && break
+kill "${PIDS[0]}"
+spbwait "any(m['type']=='DDEATH' and m['node']=='$MB_NODE' and m['device']=='mb' for m in L[$N0:])"
+check "the PLC gone: its device dies (DDEATH)" True \
+	"$(spb "any(m['type']=='DDEATH' and m['node']=='$MB_NODE' and m['device']=='mb' for m in L[$N0:])")"
+# The DBIRTH that counts is one after that DDEATH.
+N1=$(spb "next((i + 1 for i in range($N0, len(L)) if L[i]['type']=='DDEATH' and L[i]['node']=='$MB_NODE' and L[i]['device']=='mb'), len(L))")
+wait "${PIDS[0]}" 2> /dev/null # its ports are free before it starts again
+"$WORK/plcsim" -cert-dir "$WORK/plc-certs" > "$WORK/plcsim4.log" 2>&1 &
+PIDS[0]=$!
+for _ in $(seq 60); do # a minute: the PLC starts, the driver retries
+	[ "$(spb "any(m['type']=='DBIRTH' and m['node']=='$MB_NODE' and m['device']=='mb' for m in L[$N1:])")" == True ] && break
 	sleep 1
 done
-check "back: it is born again (DBIRTH)" True "$(spb "any(m['type']=='DBIRTH' and m['node']=='$MB_NODE' for m in L[$N0:])")"
+check "back: it is born again (DBIRTH)" True \
+	"$(spb "any(m['type']=='DBIRTH' and m['node']=='$MB_NODE' and m['device']=='mb' for m in L[$N1:])")"
 BD=$(spb "[x['value'] for m in L if m['type']=='NBIRTH' and m['node']=='$MB_NODE' for x in m['metrics'] if x['name']=='bdSeq'][-1]")
+N2=$(spb "len(L)")
 pkill -TERM -f "$WORK/driver-modbus"
-spbwait "any(m['type']=='NDEATH' and m['node']=='$MB_NODE' for m in L)"
+spbwait "any(m['type']=='NDEATH' and m['node']=='$MB_NODE' for m in L[$N2:])"
 check "a driver stopped announces its death (NDEATH) with its session's bdSeq" "$BD" \
 	"$(spb "[x['value'] for m in L if m['type']=='NDEATH' and m['node']=='$MB_NODE' for x in m['metrics'] if x['name']=='bdSeq'][-1]")"
 host rebirth --user "$SP_USER" --password "$SP_PASS" --node s7_2
 spbwait "any(m['type']=='NBIRTH' and m['node']=='s7_2' for m in L)"
 BD=$(spb "[x['value'] for m in L if m['type']=='NBIRTH' and m['node']=='s7_2' for x in m['metrics'] if x['name']=='bdSeq'][-1]")
+N2=$(spb "len(L)")
 pkill -KILL -f "$WORK/driver-s7"
-spbwait "any(m['type']=='NDEATH' and m['node']=='s7_2' for m in L)"
+spbwait "any(m['type']=='NDEATH' and m['node']=='s7_2' for m in L[$N2:])"
 check "a driver killed: the broker sends its will, the NDEATH of its session" "$BD" \
 	"$(spb "[x['value'] for m in L if m['type']=='NDEATH' and m['node']=='s7_2' for x in m['metrics'] if x['name']=='bdSeq'][-1]")"
 check "no birth is left retained on the broker" 0 \

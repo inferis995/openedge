@@ -609,6 +609,14 @@ How this file is kept (docs/RELEASES.md):
 
 ### Fixed
 
+- **Sparkplug B: a gateway's health applied out of order.** An edge node
+  applied each `sys/health` message of its gateway on a goroutine of its
+  own, so an `offline` could run after the `online` that followed it and
+  leave the devices dead (DDEATH, no DBIRTH) on a link that was up until
+  the next health message: ten seconds for the drivers that repeat it, the
+  next change of the link for the others. The latest status is now applied,
+  in order.
+
 - **A scaled INT tag of the Modbus driver was published in raw counts.**
   The driver reads a register as a 16-bit integer, which the
   engineering-unit conversion did not take as a number: the value went out
