@@ -6,7 +6,12 @@
 # script drives it. The run checks each order's quantities (across a counter
 # reset and a pause), its quality and availability, the stops detected from
 # the run state (a micro-stop left out) and their Pareto by reason, an order
-# imported from a CSV of the ERP, closed and confirmed back once, the lot
+# imported from a CSV of the ERP, closed and confirmed back once; an order
+# imported from SAP (sapmock.py, OData v2 with CSRF) with a three-operation
+# routing run step by step, each operation confirmed once; connectors and
+# webhooks refused on loopback and the metadata service; planned time less
+# the union of a maintenance window and an overlapping planned stop; two
+# core-api storing one SPC sample per slot; the lot
 # genealogy across two orders with process values, an SPC rule raising an
 # ISA-18.2 alarm, the current order on the namespace, the reports, the CLI
 # and MCP; and another organization: 403 with the modules off, nothing of
@@ -188,6 +193,162 @@ check "the SPC alarm is an ISA-18.2 alarm on the console, to acknowledge" "spc U
 check "back in control: the alarm clears" CLEARED \
 	"$(api POST "/quality/characteristics/$CH/samples" '{"values":[10.0,10.01,9.99]}' > /dev/null; psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT status FROM alarm_events WHERE id = $SPC_ALARM")"
 
+# A routing executed step by step, from SAP: sapmock.py is an SAP Gateway
+# that wants basic authentication and a CSRF token (fetched with
+# x-csrf-token: Fetch, bound to its session cookie) on every confirmation.
+# An order with three operations on Cella 1 is imported with its routing,
+# run operation by operation on the line simulator (each operation counts
+# its own pieces), and each operation is confirmed to SAP once, with a
+# valid token; a further run sends nothing.
+python3 -I "$ROOT/test/acceptance/sapmock.py" 18084 sap-acc-pass > "$WORK/sapmock.log" 2>&1 &
+PIDS+=($!)
+for _ in $(seq 40); do curl -sf http://127.0.0.1:18084/state > /dev/null && break; sleep 0.25; done
+sap_state() { curl -s http://127.0.0.1:18084/state | python3 -c "import sys,json; s=json.load(sys.stdin); print($1)"; }
+curl -s -X POST http://127.0.0.1:18084/orders -d '[{"ManufacturingOrder":"1000777","Material":"ART-R","TotalQuantity":"20",
+	"ProductionUnit":"PC","MfgOrderPlannedStartDate":"/Date(1796630400000)/","operations":[
+	{"ManufacturingOrderOperation":"0010","MfgOrderOperationText":"Taglio","WorkCenter":"Cella 1","OpPlannedTotalQuantity":"20"},
+	{"ManufacturingOrderOperation":"0020","MfgOrderOperationText":"Piega","WorkCenter":"Cella 1"},
+	{"ManufacturingOrderOperation":"0030","MfgOrderOperationText":"Collaudo","WorkCenter":"Cella 1"}]}]'
+SAPBASE=http://127.0.0.1:18084/sap/opu/odata/sap
+check "an SAP connector (OData v2, basic, the password kept encrypted)" 201 "$(api POST /erp/connectors "{\"name\":\"SAP S4\",\"kind\":\"sap\",\"secret\":\"sap-acc-pass\",
+	\"config\":{\"sap\":{\"username\":\"RFC_USER\",\"client\":\"100\",\"order_service_url\":\"$SAPBASE/API_PRODUCTION_ORDER_2_SRV\",
+	\"confirmation_service_url\":\"$SAPBASE/API_PROD_ORDER_CONFIRMATION_2_SRV\",\"orders_query\":\"\$expand=to_ProductionOrderOperation\"}}}")"
+SAPC=$(json '["id"]')
+check "the connector shows no secret, the example mapping filled in" "True ManufacturingOrder ConfirmationYieldQuantity" \
+	"$(json '["has_secret"] and "secret" not in json.load(open("'"$WORK"'/last.json"))') $(json '["mapping"]["orders"]["code"]') $(json '["mapping"]["operation_confirmations"]["good"]')"
+check "SAP run: the order imported with its routing" "200 1" "$(api POST "/erp/connectors/$SAPC/run") $(json '["results"][0]["created"]')"
+api GET '/production-orders?q=1000777' > /dev/null
+OR=$(json '[0]["id"]')
+check "the SAP order has three operations" "3 erp:SAP S4" "$(json '[0]["operations"]') $(json '[0]["source"]')"
+check "on Cella 1 with its counters" 200 "$(api PUT "/production-orders/$OR" "{\"asset_id\":$CELL,\"total_tag_id\":$T_PCS,\"scrap_tag_id\":$T_SCR}")"
+ops_field() { api GET "/production-orders/$OR/operations" > /dev/null; python3 -c "import json; o=json.load(open('$WORK/last.json')); print(' '.join(str($1) for x in o))"; }
+check "the operations: sequence, machine, counters, all pending" "0010:Cella 1:pending 0020:Cella 1:pending 0030:Cella 1:pending" \
+	"$(ops_field "x['external_ref']+':'+x['asset_name']+':'+x['status']")"
+OP1=$(ops_field "x['id']" | cut -d' ' -f1)
+OP2=$(ops_field "x['id']" | cut -d' ' -f2)
+OP3=$(ops_field "x['id']" | cut -d' ' -f3)
+opact() { api POST "/production-orders/$OR/operations/$1/actions" "{\"action\":\"$2\"}"; }
+check "released: the first operation is ready" "200 ready pending" "$(act "$OR" release) $(ops_field "x['status']" | cut -d' ' -f1-2)"
+check "the second operation cannot start before the first" 400 "$(opact "$OP2" start)"
+check "the first operation starts the order" "200 running" "$(opact "$OP1" start) $(order_field "$OR" '["order"]["status"]')"
+check "the order says its current operation" Taglio "$(json '["order"]["current_operation"]["name"]')"
+settle; line "add=8"; settle; line "scrap=1"; settle
+check "Taglio from the counters: 8 good, 1 scrap" "8 1" "$(ops_field "int(x['good_qty'])" | cut -d' ' -f1) $(ops_field "int(x['scrap_qty'])" | cut -d' ' -f1)"
+check "Taglio completed: Piega ready" "200 completed ready pending" "$(opact "$OP1" complete) $(ops_field "x['status']")"
+check "the operator panel offers Piega at Cella 1" Piega \
+	"$(api GET "/production-orders/current-operation?asset_id=$CELL" > /dev/null; json '["ready"][0]["name"]')"
+check "Piega started" 200 "$(opact "$OP2" start)"
+settle; line "add=5"; settle
+check "Piega: 5 good (what Taglio counted is not its)" "200 5" "$(opact "$OP2" complete) $(ops_field "int(x['good_qty'])" | cut -d' ' -f2)"
+check "Collaudo started" 200 "$(opact "$OP3" start)"
+settle; line "add=4"; settle
+check "a scrap entered on the order goes to its running operation" 200 "$(api POST "/production-orders/$OR/quantities" '{"scrap":1,"reason":"pannello"}')"
+check "the last operation completes the order" "200 completed" "$(opact "$OP3" complete) $(order_field "$OR" '["order"]["status"]')"
+check "the order: good from its last operation, scrap from all" "4.0 2.0 20.0" \
+	"$(json '["order"]["good_qty"]+0.0') $(json '["order"]["scrap_qty"]+0.0') $(json '["order"]["progress"]+0.0')"
+check "each operation's OEE over its own run" True "$(python3 -c "
+import json; d=json.load(open('$WORK/last.json')); o=d['operations']
+print(len(o) == 3 and all(x['active_seconds'] > 0 and x['oee']['quality'] is not None for x in o))")"
+check "SAP run: three confirmations, one CSRF token, none refused" "200 3 1 0 3" \
+	"$(api POST "/erp/connectors/$SAPC/run") $(json '["results"][1]["created"]') $(sap_state 's["fetches"]') $(sap_state 's["refused"]') $(sap_state 'len(s["confirmations"])')"
+check "the confirmations: order, operation, yield and scrap as OData v2 strings, the last final" \
+	"1000777/0010/8/1/ 1000777/0020/5/0/ 1000777/0030/4/1/1" \
+	"$(sap_state "' '.join('/'.join([c['OrderID'], c['OrderOperation'], c['ConfirmationYieldQuantity'], c['ConfirmationScrapQuantity'], c['FinalConfirmationType']]) for c in s['confirmations'])")"
+check "SAP's confirmation ids kept, one per operation" 3 \
+	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT COUNT(DISTINCT external_id) FROM erp_operation_confirmations WHERE connector_id = $SAPC AND external_id <> ''")"
+curl -s -X POST http://127.0.0.1:18084/expire > /dev/null
+check "run again (SAP's tokens expired): nothing sent twice" "200 0 3" \
+	"$(api POST "/erp/connectors/$SAPC/run") $(json '["results"][1]["created"]') $(sap_state 'len(s["confirmations"])')"
+check "CLI: openedge mes ops list" 3 "$("$WORK/cli" mes ops list "$OR" 2>&1 | grep -c 'Cella 1 .*completed')"
+check "rival: our operations are not found" "404 404" \
+	"$(rapi GET "/production-orders/$OR/operations") $(rapi POST "/production-orders/$OR/operations/$OP1/actions" '{"action":"start"}')"
+
+# Outbound connections (internal/netguard): an organization's connector or
+# webhook cannot make the server call itself, the cloud metadata service or
+# a name that resolves to them. (The webhook sink and the SAP mock above are
+# allowed by the operator, by address and port, OPENEDGE_OUTBOUND_ALLOW.)
+check "ERP pull_url on the server itself refused" 400 \
+	"$(api POST /erp/connectors '{"name":"SSRF 1","kind":"rest","config":{"pull_url":"http://127.0.0.1:18081/api/health"}}')"
+check "ERP push_url on the metadata service refused" 400 \
+	"$(api POST /erp/connectors '{"name":"SSRF 2","kind":"rest","config":{"push_url":"http://169.254.169.254/latest/meta-data/"}}')"
+check "SAP service on localhost (resolved) refused" 400 \
+	"$(api POST /erp/connectors '{"name":"SSRF 3","kind":"sap","config":{"sap":{"order_service_url":"http://localhost:18081/x"}}}')"
+check "webhook to the metadata service and to the server itself refused" "400 400" \
+	"$(api POST /organizations/2/webhooks '{"url":"http://169.254.169.254/latest","events":["rule.active"]}') $(api POST /organizations/2/webhooks '{"url":"http://127.0.0.1:18081/api","events":["rule.active"]}')"
+check "AODB pull from the metadata service refused" 400 \
+	"$(api POST /airport/connectors '{"name":"SSRF AODB","kind":"rest","config":{"url":"http://169.254.169.254/latest"},"mapping":{}}')"
+check "the refusal says why" True "$(python3 -c "import json; print('metadata' in json.load(open('$WORK/last.json'))['error'])")"
+
+# Planned time is the window less the UNION of the non-production stretches:
+# a maintenance window and a stop justified as planned that overlap are left
+# out once (the sum took the overlap out twice). A machine of its own, so no
+# other stop is in its profile's window.
+api POST /tags "{\"gateway_id\":1,\"code\":\"40121\",\"alias\":\"mes_c2_pezzi\",\"data_type\":\"INT\",\"historize\":true}" > /dev/null
+T_C2=$(tid_of mes_c2_pezzi)
+api POST /forecast/assets "{\"name\":\"Cella 2\",\"line\":\"Linea MES\",\"equipment_type\":\"press\",\"state_tag_id\":null,\"tag_ids\":[$T_C2]}" > /dev/null
+CELL2=$(json '["id"]')
+check "an OEE profile on Cella 2: 10 minutes, respecting maintenance, not shifts" 201 \
+	"$(api POST /oee/profiles "{\"name\":\"Cella 2\",\"produced_tag_id\":$T_C2,\"window_minutes\":10,\"respect_shifts\":false,\"respect_maintenance\":true}")"
+PROF2=$(json '["id"]')
+ago() { date -u -d "-$1 seconds" +%Y-%m-%dT%H:%M:%SZ; }
+check "a maintenance window 6 to 3 minutes ago" 201 \
+	"$(api POST /maintenance "{\"title\":\"Lubrificazione\",\"start_at\":\"$(ago 360)\",\"end_at\":\"$(ago 180)\",\"reason\":\"acceptance\"}")"
+check "a stop 4 to 2 minutes ago, justified as planned (overlapping the window)" 201 \
+	"$(api POST /downtime/events "{\"asset_id\":$CELL2,\"start_at\":\"$(ago 240)\",\"end_at\":\"$(ago 120)\",\"reason_id\":$R_SET}")"
+api GET /maintenance > /dev/null
+cp "$WORK/last.json" "$WORK/mes-maint.json"
+api GET "/downtime/events?asset_id=$CELL2" > /dev/null
+cp "$WORK/last.json" "$WORK/mes-c2-stops.json"
+api GET /oee > /dev/null
+check "planned time: the window less the union of the window and the stop, from the recorded intervals (not the sum)" True \
+	"$(python3 -c "
+import json, time
+from datetime import datetime
+t = lambda s: datetime.fromisoformat(s.replace('Z', '+00:00')).timestamp()
+snap = next(p['snapshot'] for p in json.load(open('$WORK/last.json'))['profiles'] if p['profile_id'] == $PROF2)
+end = time.time(); start = end - 600
+m = json.load(open('$WORK/mes-maint.json')); m = m.get('windows', m) if isinstance(m, dict) else m
+spans = [(t(w['start_at']), t(w['end_at'])) for w in m if 'setup' not in w['title'].lower() and 'cambio' not in w['title'].lower()]
+spans += [(t(e['start_at']), t(e['end_at'])) for e in json.load(open('$WORK/mes-c2-stops.json')) if e['category'] == 'planned']
+spans = sorted((max(a, start), min(b, end)) for a, b in spans if b > start and a < end)
+union, cur = 0.0, None
+for a, b in spans:
+    if cur and a <= cur[1]: cur = (cur[0], max(cur[1], b))
+    else:
+        if cur: union += cur[1] - cur[0]
+        cur = (a, b)
+if cur: union += cur[1] - cur[0]
+want = 10 - union / 60
+summed = 10 - sum(b - a for a, b in spans) / 60
+print(abs(snap['planned_minutes'] - want) < 0.05 and abs(want - 6) < 0.05 and abs(snap['planned_minutes'] - summed) > 0.9)")"
+
+# Two core-api on one database (high availability, or several behind a
+# balancer): both take the automatic SPC samples, one per slot is stored.
+env "${COMMON[@]}" MQTT_USERNAME="$MQTT_ADMIN" MQTT_PASSWORD="$MQTT_ADMIN_PASS" MQTT_CLIENT_ID=core-api-b REDIS_HOST=127.0.0.1 \
+	JWT_SECRET=acceptance-secret-key-minimum-32-chars-ok ENCRYPTION_KEY=acceptance-encryption-key-32byte PORT=18082 FORECAST_ENABLED=false \
+	OPENEDGE_PUBLIC_URL=http://127.0.0.1:18081 API_RATE_LIMIT_PER_MINUTE=60000 API_RATE_LIMIT_BURST=5000 \
+	"$WORK/core-api" > "$WORK/core-api-b.log" 2>&1 &
+CORE_B=$!
+PIDS+=($CORE_B)
+for _ in $(seq 60); do curl -sf http://127.0.0.1:18082/health > /dev/null && break; sleep 1; done
+check "a second core-api on the same database" 200 "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18082/health)"
+check "an automatic c chart on the scrap counter, every 2 s" 201 "$(api POST /quality/characteristics \
+	"{\"name\":\"Scarti HA\",\"chart\":\"c\",\"subgroup_size\":1,\"sampling\":\"auto\",\"tag_id\":$T_SCR,\"interval_s\":2,\"asset_id\":$CELL}")"
+CH_HA=$(json '["id"]')
+sleep 17 # the second core-api reads the characteristic within 15 s
+line "scrap=1"; settle
+HA_FROM=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+sleep 5; line "scrap=2"; sleep 5
+HA_TO=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+check "one sample per slot with two core-api sampling (and at least 4 slots)" True \
+	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT COUNT(*) = COUNT(DISTINCT slot) AND COUNT(*) >= 4 AND COUNT(*) <= 6
+		FROM quality_samples WHERE characteristic_id = $CH_HA AND taken_at >= '$HA_FROM' AND taken_at < '$HA_TO'" | sed 's/t/True/;s/f/False/')"
+check "the defects counted once (2, or 3 with the first scrap after a reading: never doubled)" True \
+	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT COALESCE(SUM(defects), 0) BETWEEN 2 AND 3 FROM quality_samples WHERE characteristic_id = $CH_HA" | sed 's/t/True/;s/f/False/')"
+kill "$CORE_B" 2> /dev/null
+wait "$CORE_B" 2> /dev/null
+check "the automatic characteristic removed" 204 "$(api DELETE "/quality/characteristics/$CH_HA")"
+
 # The namespace: the current order, retained, and its events.
 sleep 1
 kill "$MES_SUB" 2> /dev/null
@@ -196,6 +357,10 @@ check "namespace: …/_order carried order A running" True \
 	"$(grep "^$ORDER_TOPIC " "$WORK/mes-uns.txt" | cut -d' ' -f2- | python3 -c "import sys,json; print(any(json.loads(l).get('code')=='OP-A' and json.loads(l).get('status')=='running' for l in sys.stdin))")"
 check "namespace: …/_events/order has start, pause, resume, complete, close" "close complete pause resume start" \
 	"$(grep '_events/order ' "$WORK/mes-uns.txt" | cut -d' ' -f2- | python3 -c "import sys,json; print(' '.join(sorted(set(json.loads(l)['event'] for l in sys.stdin) & {'start','pause','resume','complete','close'})))")"
+check "namespace: …/_order carried the order with its operation running" True \
+	"$(grep "^$ORDER_TOPIC " "$WORK/mes-uns.txt" | cut -d' ' -f2- | python3 -c "import sys,json; print(any(json.loads(l).get('code')=='1000777' and (json.loads(l).get('operation') or {}).get('name')=='Taglio' and json.loads(l)['operation']['status']=='running' for l in sys.stdin))")"
+check "namespace: …/_events/order has the operations' transitions" "operation.complete operation.ready operation.start" \
+	"$(grep '_events/order ' "$WORK/mes-uns.txt" | cut -d' ' -f2- | python3 -c "import sys,json; print(' '.join(sorted(set(json.loads(l)['event'] for l in sys.stdin) & {'operation.start','operation.complete','operation.ready'})))")"
 check "namespace: retained, the machine has no order now" none \
 	"$(timeout 5 mosquitto_sub -h 127.0.0.1 -u "$MQTT_ADMIN" -P "$MQTT_ADMIN_PASS" -C 1 -t "$ORDER_TOPIC" 2> /dev/null | python3 -c 'import sys,json; print(json.load(sys.stdin)["status"])')"
 

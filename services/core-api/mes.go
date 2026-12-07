@@ -311,31 +311,36 @@ func mesMachineNode(org, asset int) (*machineEvents, *topics.Node) {
 	return m, &n
 }
 
-// publishOperation publishes an operation's change: on its machine, the
-// retained …/_order (the order with this operation while it is active
-// there, none once it is not) and an event "operation.<event>"; on the
-// order's machine, when another, the order's …/_order with its current
-// operation.
+// publishOperation publishes an operation's change on its machine: the
+// event "operation.<event>" and, while the operation is active there, the
+// retained …/_order (the order with this operation); once it is not, the
+// machine shows the order's current operation when it is the order's own
+// machine and the order is still active, none otherwise. A ready operation
+// does not take the machine: only its event is published. The order's own
+// machine, when another, shows the order's current operation.
 func publishOperation(org int, o *mes.Order, op *mes.Operation, event, previous string) {
 	now := time.Now().UnixMilli()
 	if op.AssetID != nil {
 		if m, node := mesMachineNode(org, *op.AssetID); node != nil {
-			cur := OrderPayload{Status: "none", Ts: now}
-			if mes.OpActive(op.Status) || op.Status == mes.OpReady {
-				cur = orderPayload(o, now)
-				cur.Operation = operationPayload(op)
+			var cur *OrderPayload
+			switch {
+			case mes.OpActive(op.Status):
+				p := orderPayload(o, now)
+				p.Operation = operationPayload(op)
+				cur = &p
+			case op.Status == mes.OpCompleted && event == mes.ActionComplete:
+				p := OrderPayload{Status: "none", Ts: now}
+				if o.AssetID != nil && *o.AssetID == *op.AssetID && mes.Active(o.Status) {
+					p = orderPayload(o, now)
+					p.Operation = operationPayload(o.CurrentOperation)
+				}
+				cur = &p
 			}
-			if op.Status == mes.OpReady && (o.AssetID == nil || *o.AssetID != *op.AssetID) && !mes.Active(o.Status) {
-				cur = OrderPayload{Status: "none", Ts: now}
-			}
-			if !mes.OpActive(op.Status) && o.AssetID != nil && *o.AssetID == *op.AssetID && mes.Active(o.Status) {
-				// The order's own machine keeps showing the order.
-				cur = orderPayload(o, now)
-				cur.Operation = operationPayload(o.CurrentOperation)
-			}
-			if doc, err := json.Marshal(cur); err == nil {
-				if err := uns.PublishRetained(m.pub, node.Order(), doc); err != nil {
-					log.Printf("[MES] %s: %v", node.Order(), err)
+			if cur != nil {
+				if doc, err := json.Marshal(cur); err == nil {
+					if err := uns.PublishRetained(m.pub, node.Order(), doc); err != nil {
+						log.Printf("[MES] %s: %v", node.Order(), err)
+					}
 				}
 			}
 			_ = uns.PublishEvent(m.pub, node.Event("order"), map[string]interface{}{"order_id": o.ID, "code": o.Code, "item": o.Item,

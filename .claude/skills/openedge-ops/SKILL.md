@@ -457,6 +457,11 @@ Invia solo i valori di quell'organizzazione (eventualmente solo alcuni siti) al 
 `{"tag","tag_id","v","ts","q","unit"}` su `prefisso/sito/area/gateway/tag`; solo in uscita. Da preferire al Cloud Sync
 globale (che inoltra tutto il server) su server condivisi; sui SaaS impostare `mqtt_forward_block_private=true`.
 
+**Connessioni in uscita** (connettori ERP/SAP, pull AODB, webhook, Slack/Teams, InfluxDB): mai loopback, link-local e
+metadati cloud (169.254.169.254); reti private solo se `outbound_block_private` è falso (default on-prem: falso; i compose
+VPS/Coolify impostano `OPENEDGE_OUTBOUND_BLOCK_PRIVATE=true`). Eccezioni dell'operatore: `OPENEDGE_OUTBOUND_ALLOW`
+(CIDR o ip:porta, ad es. un sidecar sullo stesso host), mai i metadati.
+
 **Login MQTT dei driver**: sul server centrale ogni driver entra nel broker con il login della sua
 organizzazione (`DRIVER_MQTT_CREDENTIALS=organization`, default nei compose), che può ricevere solo i
 comandi dei gateway di quell'organizzazione e non può inviarne. `platform` torna al login

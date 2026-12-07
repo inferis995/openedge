@@ -39,14 +39,16 @@ Every table carries `org_id`; every query filters on it. Created by
 |---|---|
 | `production_orders` | code (unique per organization), item, quantity, unit, machine, line, routing (JSON steps), state, good and scrap quantities, counter tags (good/total/scrap), counter range, ideal cycle time, planned and actual times, source (`manual`, `erp:<connector>`), external reference |
 | `production_order_counters` | per order and counter role: the last value read and what it added, resets seen |
-| `order_events` | state changes and quantities entered, with user, shift, time |
+| `production_order_operations` | the routing as executed: per operation its position, sequence, stage, name, work center, machine, setup and run time standards, quantity, state, good and scrap, counter tags, ERP operation number, started and completed |
+| `production_operation_counters` | per operation and counter role, as for the orders |
+| `order_events` | state changes and quantities entered, with user, shift, time; an operation's (`kind` `operation`, `operation_id`) |
 | `downtime_reasons` | the organization's reason tree: code, name, parent, category (`planned`/`unplanned`), OEE loss category |
 | `downtime_detectors` | per machine: from its state (`…/_state`) or a run tag, minimum duration |
-| `downtime_events` | a machine's stop: start, end, order and shift at its start, reason, comment, who justified it, `planned_time` (false outside every shift) |
+| `downtime_events` | a machine's stop: start, end, order, operation and shift at its start, reason, comment, who justified it, `planned_time` (false outside every shift) |
 | `quality_characteristics` | chart, subgroup size, sampling (manual/auto), measure tag (and size tag for p/np), interval, LSL/USL/target, baseline window and its limits, rules, alarm severity, open alarm |
-| `quality_samples` | subgroups: values or size and defects, order, lot, rules broken |
+| `quality_samples` | subgroups: values or size and defects, order, lot, rules broken; an automatic one's sampling `slot` (unique per characteristic) |
 | `lots`, `lot_links` | lots (raw, intermediate, finished) and the edges lot → order (`consumed`) and order → lot (`produced`) |
-| `erp_connectors`, `erp_imports`, `erp_confirmations`, `erp_runs` | connectors (config, field mapping, encrypted token), what each imported (reference + content hash), what each confirmed (once per order), the log of runs |
+| `erp_connectors`, `erp_imports`, `erp_confirmations`, `erp_operation_confirmations`, `erp_runs` | connectors (`rest`, `csv`, `sap`: config, field mapping, encrypted secret), what each imported (reference + content hash), what each confirmed (once per order, once per operation, with the id the ERP gave it), the log of runs |
 
 `oee_loss_events.source` gains `downtime`; `oee_loss_categories` gains
 `unjustified_stop`.
@@ -89,8 +91,70 @@ quality is good over total. The detail also carries the stops, the history,
 the lots and the **process values** of the machine's tags over the run (min,
 average, max, count from the history).
 
-**Routing** is optional: a list of steps (`[{"step":10,"operation":"taglio","asset_id":3}]`)
-kept with the order and passed back to the ERP.
+## Routing, executed step by step
+
+A routing is optional. Given, the order runs **operation by operation**
+(ISA-95 job order segments):
+
+```json
+[{"step":10,"operation":"taglio","asset_id":3,"setup_s":600,"run_s":2.5},
+ {"step":20,"operation":"piega","machine":"Pressa 2","run_s":4},
+ {"operation":"sbavatura","parallel":true},
+ {"step":30,"operation":"collaudo","work_center":"QC","quantity":100,"external_ref":"0030"}]
+```
+
+Each step is an operation: its sequence (`step`; numbered 10, 20, … when
+absent), what it does, its work center and machine (`asset_id`, or
+`machine` by name), its setup time and its run time per unit (seconds: the
+operation's ideal cycle), the quantity to make (the order's by default),
+counter tags of its own (`good_tag_id`, `total_tag_id`, `scrap_tag_id`;
+an operation on the order's machine without any reads the order's), and the
+ERP's operation number. Steps with the same number, or marked `parallel`,
+form one **stage** and run side by side. The routing may change until the
+order starts; then it is executed and cannot.
+
+```
+pending ──(previous stage completed)──▶ ready ──start──▶ running ◀──resume── paused
+                                                            │ ──pause──▶ ▲
+                                                         complete        │
+                                                            ▼            │
+                                                        completed ◀─complete
+```
+
+- The first stage is **ready** when the order is released or started; when
+  every operation of a stage is completed the next stage's become ready.
+- **Starting** a ready operation starts the order (resumes it when paused);
+  one operation is active on a machine at a time (409), and an order without
+  a routing cannot start on a machine where an operation is active.
+  Pausing the order pauses its running operations.
+- **Quantities**: each operation counts from its machine's counter tags while
+  it runs (from the counters' value when it starts or resumes, resets and
+  rollovers as for orders), and what is entered by hand; a quantity entered
+  on the order goes to its active operation. The order's **good** pieces are
+  those of its last stage (the fewest of its parallel operations), its
+  **scrap** every operation's, its progress good over the ordered quantity.
+- **Completion**: the last stage's last operation completes the order;
+  completing the order by hand is refused while an operation is not
+  completed. Completing the last operation asks for the order's electronic
+  signature when the Compliance pack wants one.
+- **OEE per operation**: over the stretches it ran, the stops of its machine
+  in them (each stop records the operation active on the machine:
+  `downtime_events.operation_id`), its run time per unit as the ideal cycle,
+  its own good and scrap. The order's OEE adds its operations up (planned,
+  run and ideal times), its quality from its own pieces. The loss tree is
+  the machines', as before.
+- **ERP**: a routing can come with the imported order (`orders.operations`,
+  below) and each operation is confirmed when it completes
+  (`confirm_operations`, always for SAP).
+- **Namespace**: `…/{machine}/_order` carries the operation active on that
+  machine (or the order's current one on the order's machine), and
+  `…/_events/order` each operation's transition (`operation.ready`,
+  `operation.start`, `operation.pause`, `operation.resume`,
+  `operation.complete`, `operation.quantity`).
+
+The order's detail lists its operations with their actions; the operator
+panel shows the operation active at the machine with large buttons, or the
+operations ready to start there.
 
 ## Downtime
 
@@ -126,11 +190,21 @@ of the last two days into the loss tree of each OEE profile measuring the
 machine (a profile whose run-time, produced or good tag is bound to it):
 source `downtime`, category the reason's OEE loss, `unjustified_stop` while
 nobody justified it, none for a planned stop without a loss category. A
-justification given later updates the record. A profile that respects
-maintenance also leaves the planned stops of its machines out of its planned
-production time, as it does with maintenance windows. Stops outside the
-shifts are not written (no planned time, no loss), as the OEE engine leaves
-unplanned hours out.
+justification given later updates the record. Stops outside the shifts are
+not written (no planned time, no loss), as the OEE engine leaves unplanned
+hours out.
+
+**Planned production time** is the window less the **union** of the
+stretches the line is not meant to produce: outside every shift (a profile
+that respects shifts), the maintenance windows and the stops of its
+machines justified as planned (a profile that respects maintenance). A
+planned stop inside a maintenance window, or past the end of the shift, is
+left out once — the time was summed before, the overlap left out twice
+(`internal/intervals`). Overlapping shifts count once too. A maintenance
+window titled as a changeover (`setup`, `cambio`, `changeover`) stays
+planned time: the loss tree records it as a setup loss. A stop's loss in the
+tree leaves out its part inside a maintenance window (not planned time, so
+not a loss), so the tree never holds more than the availability lost.
 
 ## SPC
 
@@ -177,6 +251,14 @@ inspected counter (size tag); for c the increase of the defects counter.
 `GET /api/quality/due` lists the manual characteristics whose interval has
 passed: what the panel asks the operator to fill.
 
+**Several core-api** (high availability, docs/HIGH_AVAILABILITY.md, or
+several behind a balancer) each receive the values and each runtime takes
+the automatic samples. A sample belongs to a **sampling slot** (its time
+over the interval, aligned on the epoch, so every core-api agrees) and
+`quality_samples` keeps one per characteristic and slot (a unique index):
+the first stored wins, the others are dropped without an error, and only it
+is judged by the rules — one subgroup per interval and no duplicate alarm.
+
 ## Traceability
 
 Lots and orders form a bipartite graph: `consumed` (lot → order) and
@@ -192,8 +274,10 @@ its run. A link may name a lot by code and create it on the way.
 responsive layout and works installed as the PWA): the machine is chosen once
 and remembered on the device; the current order with large start, pause,
 resume and complete buttons, its pieces and OEE, quick +1/+10 good and +1/+5
-scrap; the released orders to start when none runs; the stops to justify; the
-samples due. Each part is shown only when its module is on.
+scrap; the released orders to start when none runs; for a routing, the
+operation active at the machine with its own buttons, or the operations
+ready to start there; the stops to justify; the samples due. Each part is
+shown only when its module is on.
 
 ## ERP connectors
 
@@ -203,53 +287,147 @@ A connector maps the ERP's fields to OpenEdge's (`GET /api/erp/fields`):
   `uom`, `machine` (the machine's name), `line`, `planned_start`,
   `planned_end`, `ideal_cycle_s`, `notes`;
 - confirmations: `code`, `external_ref`, `item`, `status`, `good`, `scrap`,
-  `uom`, `machine`, `started_at`, `completed_at`, `closed_at`.
+  `uom`, `machine`, `started_at`, `completed_at`, `closed_at`;
+- `orders.operations`: where an order's routing is (a JSON array:
+  `to_ProductionOrderOperation.results` in an OData v2 order with
+  `$expand`; in a CSV, a column holding a JSON array), and `operations` its
+  fields: `operation` (the ERP's number, "0010": sequence and reference),
+  `name`, `work_center`, `machine`, `setup_s`, `run_s`, `quantity` (an
+  operation's machine by its name or its work center's; unknown, the
+  operation has none and runs by hand);
+- `operation_confirmations`: `code`, `external_ref`, `operation`,
+  `operation_name`, `work_center`, `machine`, `good`, `scrap`, `uom`,
+  `started_at`, `completed_at`, `final` (the last stage's). Given, only the
+  fields named are sent.
 
 A field left out maps to the column (or key) of its own name; a dotted name
 reads (and writes) nested JSON.
 
 **REST**: `GET pull_url` answers a JSON list (at `items_path`: `""` the
 document, `value` OData v4, `d.results` OData v2); each confirmation is
-`POST`ed to `push_url` with an `Idempotency-Key`. The token is kept encrypted
-(`ENCRYPTION_KEY`), sent as `Authorization: Bearer …` or in another header,
-and never returned. Only http(s) URLs without credentials are accepted.
+`POST`ed to `push_url` with an `Idempotency-Key`, each operation's (with
+`confirm_operations`) to `operation_push_url` (or `push_url`) with a key of
+its own; `confirmation_id_path` names the id in the answer, kept with the
+confirmation. The token is kept encrypted (`ENCRYPTION_KEY`; without it a
+secret is refused with 409), sent as `Authorization: Bearer …` or in another
+header, and never returned. Only http(s) URLs without credentials, and
+allowed by the outbound policy (below), are accepted.
 
 **CSV**: upload (`POST /api/erp/connectors/:id/import`, the body or the
-multipart field `file`) and download (`GET …/export.csv?mark=true`), or files:
+multipart field `file`) and download (`GET …/export.csv?mark=true`, the
+operations' with `kind=operations`), or files:
 the scheduled job reads `*.csv` from `$OPENEDGE_ERP_DIR/{org}/{connector}/in`
-(moved to `in/done` when read) and writes `…/out/confirmations-<time>.csv`.
+(moved to `in/done` when read) and writes `…/out/confirmations-<time>.csv`
+(and `…/out/operations-<time>.csv`).
 Delimiter `;` by default; numbers as `1.234,5` or `1234.5`; dates in the
 connector's layout or the usual ones. Exported cells that would start a
 formula are quoted.
 
 **Idempotent**: a record already imported with the same content is skipped; a
-changed one updates its order while the order has not started, and is
-reported after; an order code that exists from elsewhere is not touched. A
-confirmation is sent or exported once per order (`erp_confirmations`), when
-the order is closed (or completed, `confirm_on`). With `interval_s` (≥ 60)
-the connector runs on its own; each run is claimed in the database, so with
+changed one updates its order (and its routing) while the order has not
+started, and is reported after; an order code that exists from elsewhere is
+not touched. A confirmation is sent or exported once per order
+(`erp_confirmations`), when the order is closed (or completed,
+`confirm_on`), and once per operation when it completes
+(`erp_operation_confirmations`; the order of a routing is then not
+confirmed again as a whole). Each one is **claimed** in the database before
+it is sent — two runs that meet send it once — and given back when the send
+fails; the id the ERP answers is kept with it. With `interval_s` (≥ 60) the
+connector runs on its own; each run is claimed in the database, so with
 several core-api one runs it. Runs are logged (`GET …/runs`).
 
-### Adding SAP later (not implemented)
+### SAP (OData v2 and v4)
 
-An SAP connector is a REST connector with an OData transport:
+A connector of kind `sap` reads production orders from an OData service of
+S/4HANA and posts the confirmations to another. The names below are the
+examples of the PP services (`API_PRODUCTION_ORDER_2_SRV`, entity set
+`A_ProductionOrder_2`; `API_PROD_ORDER_CONFIRMATION_2_SRV`, `ProdnOrdConf2`):
+every one is configurable, and has to be checked against the customer's
+system (its `$metadata`).
 
-1. **Read** production orders from the OData service (S/4HANA
-   `API_PRODUCTION_ORDER_2_SRV`, entity `A_ProductionOrder_2`):
-   `pull_url` = the entity set with `$filter` on the plant and the status,
-   `items_path` = `d.results` (v2) or `value` (v4), and a mapping like
-   `{"code":"ManufacturingOrder","item":"Material","quantity":"TotalQuantity","uom":"ProductionUnit","planned_start":"MfgOrderPlannedStartDate","machine":"WorkCenter"}`
-   (OData v2 dates `/Date(ms)/` are read already).
-2. **Confirm** through `API_PROD_ORDER_CONFIRMATION_2_SRV`
-   (`ProdnOrdConf2`): needs a CSRF token (`GET` with `x-csrf-token: fetch`,
-   then the token and the session cookie on the `POST`), the operation and
-   the yield/scrap fields (`ConfirmationYieldQuantity`,
-   `ConfirmationScrapQuantity`). That handshake is the only new code: a
-   `kind: "sap"` in `store_erp.go` whose `pushREST` fetches the token first.
-3. **Authentication**: basic or OAuth client credentials (a token fetched
-   before the calls), kept in the connector's encrypted secret.
-4. `machine` maps from the work center: name the machines after their work
-   centers, or add a mapping table.
+```json
+{"name": "S/4HANA", "kind": "sap", "interval_s": 300, "secret": "…",
+ "config": {"confirm_on": "closed", "sap": {
+   "odata_version": "v2",
+   "order_service_url": "https://s4.example.com/sap/opu/odata/sap/API_PRODUCTION_ORDER_2_SRV",
+   "orders_entity_set": "A_ProductionOrder_2",
+   "orders_query": "$filter=ProductionPlant eq '1010'&$expand=to_ProductionOrderOperation",
+   "confirmation_service_url": "https://s4.example.com/sap/opu/odata/sap/API_PROD_ORDER_CONFIRMATION_2_SRV",
+   "confirmation_entity_set": "ProdnOrdConf2",
+   "confirmation_id_fields": ["ConfirmationGroup", "ConfirmationCount"],
+   "client": "100", "auth": "basic", "username": "RFC_OPENEDGE",
+   "default_operation": "0010", "final_value": "1"}}}
+```
+
+- **Authentication**: `basic` (`username`, the secret is the password) or
+  `oauth2` (client credentials: `token_url`, `client_id`, `scope`; the
+  secret is the client secret, the access token is fetched once per run).
+  The secret is kept encrypted with `ENCRYPTION_KEY` (409 without it) and
+  never returned. `client` adds `sap-client` to every call.
+- **Orders**: `GET {order_service_url}/{orders_entity_set}?{orders_query}`
+  (`$format=json` on v2), following `d.__next` (v2) or `@odata.nextLink`
+  (v4) for up to `max_pages` pages; the records are at `d.results` (v2) or
+  `value` (v4). Imported as any connector's, idempotently, with their
+  routing.
+- **Confirmations**: one per operation completed, and one per order
+  without a routing on `default_operation` when it is closed (or completed,
+  `confirm_on`), marked final. Before the first `POST` the connector fetches
+  a **CSRF token** (`GET {confirmation_service_url}/` with
+  `x-csrf-token: Fetch`) and keeps the session's cookies; the token and the
+  cookies go with every `POST` of the run. A `403` (the token expired, or
+  `x-csrf-token: Required`) fetches a new token and posts once more; another
+  4xx is SAP refusing the confirmation (its message is in the run's log,
+  the confirmation stays pending). The ids SAP gives
+  (`confirmation_id_fields`, joined by `/`) are kept: a confirmation is
+  posted once.
+- **Values**: OData v2 quantities are strings and dates `/Date(ms)/`, v4
+  plain numbers and ISO dates; `final` is written as `final_value` ("1" by
+  default) or "" for a partial confirmation.
+- **Mapping** — the defaults, each replaced by a field given:
+
+  | OpenEdge | SAP (example) |
+  |---|---|
+  | orders `code`, `external_ref` | `ManufacturingOrder` |
+  | `item`, `quantity`, `uom` | `Material`, `TotalQuantity`, `ProductionUnit` |
+  | `planned_start`, `planned_end` | `MfgOrderPlannedStartDate`, `MfgOrderPlannedEndDate` |
+  | `operations` | `to_ProductionOrderOperation.results` (v2), `_ProductionOrderOperation` (v4) |
+  | operations `operation`, `name`, `work_center`, `quantity` | `ManufacturingOrderOperation`, `MfgOrderOperationText`, `WorkCenter`, `OpPlannedTotalQuantity` |
+  | operation confirmations `code`, `operation` | `OrderID`, `OrderOperation` |
+  | `good`, `scrap`, `uom`, `final` | `ConfirmationYieldQuantity`, `ConfirmationScrapQuantity`, `ConfirmationUnit`, `FinalConfirmationType` |
+
+- **Machines**: an operation's machine is the machine named after its work
+  center (name the machines after the work centers).
+
+### Outbound connections
+
+Every URL an organization or an administrator gives the platform — the ERP
+REST and SAP connectors, the OAuth token URL, the AODB pull
+(docs/AIRPORT.md), the webhooks, Slack, Teams, InfluxDB — follows one
+policy (`internal/netguard`):
+
+- **always refused**: loopback (the server itself), link-local
+  (`169.254.0.0/16`, `fe80::/10`), the cloud metadata services
+  (`169.254.169.254`, `fd00:ec2::254`, `100.100.100.200`), multicast,
+  unspecified and `0.0.0.0/8`;
+- **private networks** (`10/8`, `172.16/12`, `192.168/16`, `100.64/10`,
+  `fc00::/7`) refused when the global setting `outbound_block_private` is
+  true (`PUT /api/system/settings`); without it,
+  `OPENEDGE_OUTBOUND_BLOCK_PRIVATE` decides: **false on-prem** (the ERP and
+  the AODB are on the plant's LAN), **true** in `docker-compose.vps.yml` and
+  `docker-compose.coolify.yml` (a shared server, where the LAN behind it is
+  nobody's);
+- **exceptions**: `OPENEDGE_OUTBOUND_ALLOW`, the server operator's (an
+  environment variable, never an organization's): CIDRs or `ip:port`,
+  comma-separated (a sidecar on this host: `127.0.0.1:9000`). The metadata
+  services cannot be allowed.
+
+A URL is checked when it is saved (400, saying why) and again at every
+connection: the name is resolved and every address it has must pass (one
+refused refuses the name), then only those are dialled — a name that
+answered a public address when it was saved and a private one now (DNS
+rebinding) is refused — and every redirect is dialled through the same
+check (at most five, http(s) only). Proxies from the environment are not
+used for these connections: the address checked is the address reached.
 
 ## Reports
 
@@ -283,8 +461,8 @@ says so in the document.
 
 | Topic | What |
 |---|---|
-| `uns/{org}/{site}/{area}/{line}/{machine}/_order` | retained: the machine's current order (`order_id`, `code`, `item`, `status`, `quantity`, `good`, `scrap`, `progress`, `started_at`, `ts`), `{"status":"none"}` when none is active |
-| `…/{machine}/_events/order` | each change of state (`event`: start, pause, resume, complete, close, …, with `previous`) and quantities |
+| `uns/{org}/{site}/{area}/{line}/{machine}/_order` | retained: the machine's current order (`order_id`, `code`, `item`, `status`, `quantity`, `good`, `scrap`, `progress`, `started_at`, `ts`) with, for a routing, its `operation` (`id`, `seq`, `name`, `work_center`, `machine`, `status`, `quantity`, `good`, `scrap`, `progress`, `external_ref`), `{"status":"none"}` when none is active |
+| `…/{machine}/_events/order` | each change of state (`event`: start, pause, resume, complete, close, …, with `previous`) and quantities; an operation's on its machine (`operation.start`, `operation.complete`, … with the `operation`) |
 
 `_order` is a reserved level like `_state` and `_oee`: recorded by the
 namespace sync (cleared when the machine is renamed or removed) and never
@@ -301,6 +479,10 @@ publishable by an edge login.
 | POST | `/api/production-orders/:id/actions` `{"action","reason"}` | members |
 | POST | `/api/production-orders/:id/quantities` `{"good","scrap","reason"}` | members |
 | GET | `/api/production-orders/:id/events` | members |
+| GET | `/api/production-orders/:id/operations` | members |
+| POST | `/api/production-orders/:id/operations/:op/actions` `{"action","reason"}` | members |
+| POST | `/api/production-orders/:id/operations/:op/quantities` `{"good","scrap","reason"}` | members |
+| GET | `/api/production-orders/current-operation?asset_id=` | members: the machine's active operation and those ready |
 | GET, POST | `/api/downtime/events` | members |
 | GET | `/api/downtime/events/:id` | members |
 | PUT | `/api/downtime/events/:id/justify` `{"reason_id","comment"}` | members |
@@ -319,7 +501,7 @@ publishable by an edge login.
 | GET | `/api/erp/fields`, `/api/erp/connectors[/:id]`, `/api/erp/connectors/:id/runs` | members |
 | POST, PUT, DELETE | `/api/erp/connectors[/:id]` | admin |
 | POST | `/api/erp/connectors/:id/run`, `/api/erp/connectors/:id/import` | admin |
-| GET | `/api/erp/connectors/:id/export.csv?mark=true` | admin |
+| GET | `/api/erp/connectors/:id/export.csv?mark=true&kind=operations` | admin |
 
 Every write is audited (`mes.order.start`, `mes.downtime.justify`, …).
 
@@ -330,6 +512,9 @@ openedge mes orders list [--status running,paused] [--machine 3]
 openedge mes orders create --code OP-1 --item ART-42 --qty 1200 --machine 3 --total-tag 41 --scrap-tag 42 --cycle 2.5
 openedge mes orders start|pause|resume|complete|close|release|reopen <id> [--reason …]
 openedge mes orders qty <id> --good 10 --scrap 2
+openedge mes ops list <order-id>
+openedge mes ops start|pause|resume|complete <order-id> <operation-id>
+openedge mes ops qty <order-id> <operation-id> --good 10 --scrap 1
 openedge mes downtime list [--machine 3] [--unjustified]
 openedge mes downtime justify <event-id> --reason <reason-id> [--comment …]
 openedge mes downtime pareto [--by reason|machine|shift|category|loss] [--from … --to …]
@@ -341,7 +526,8 @@ openedge mes erp list | run <id> | import <id> orders.csv | export <id> [--mark]
 
 MCP tools: `list_production_orders`, `get_production_order`,
 `create_production_order`, `set_production_order_status`,
-`add_order_quantity`, `list_downtime`, `justify_downtime`,
+`add_order_quantity`, `list_order_operations`, `set_operation_status`,
+`add_operation_quantity`, `list_downtime`, `justify_downtime`,
 `get_downtime_pareto` (with MTBF/MTTR), `list_downtime_reasons`,
 `list_quality_characteristics`, `get_spc_chart`, `add_quality_sample`,
 `get_lot_trace`.
@@ -359,7 +545,27 @@ MCP tools: `list_production_orders`, `get_production_order`,
   SPC alarm raised and cleared, a trace, a CSV round trip, and another
   organization seeing none of it.
 - `internal/mes/erp`: mapping, CSV with Italian columns and numbers, OData v2
-  JSON, confirmations as CSV and nested JSON.
+  JSON, confirmations as CSV and nested JSON, routings imported (OData
+  `$expand`, a CSV column), operation confirmations (v2 and v4 values).
+- `internal/mes`, routing: stages (sequential and parallel), transitions,
+  quantities from the operations; against Postgres a routing of four
+  operations with two in parallel run step by step (counters, a stop
+  attributed to its operation, the order paused and resumed, completed by
+  its last operation), another organization kept out.
+- `internal/mes`, SAP: an `httptest` SAP Gateway that enforces the CSRF
+  token and its session cookie (v2 and v4, two pages of orders, basic and
+  OAuth2, a token expired and fetched again, a wrong password); against
+  Postgres an order imported with its routing, run and each operation
+  confirmed once with SAP's ids kept, an order without a routing confirmed
+  on the default operation, nothing sent twice, 409 without
+  `ENCRYPTION_KEY`; a REST connector confirming operations.
+- `internal/mes`, high availability: two runtimes on one database sampling
+  the same values store one subgroup per slot (variables and p charts).
+- `internal/intervals` and `internal/handlers` (Postgres): planned time with
+  overlapping, adjacent and contained stretches, a changeover window, the
+  shifts; the loss tree clipped by a maintenance window.
+- `internal/netguard`: each refused class, the operator's exceptions,
+  rebinding, redirects, a name with one bad address among good ones.
 - `test/acceptance/mes.sh` (run by `run.sh`): a Modbus line simulated by
   plcsim (piece counter, scrap counter, run state) runs three orders with
   stops, a micro-stop, a counter reset, a pause and scrap; quantities, quality
@@ -367,17 +573,29 @@ MCP tools: `list_production_orders`, `get_production_order`,
   imported once, closed and confirmed once, a genealogy over two orders, an
   SPC alarm on the console and cleared, the order on the namespace, the PDF
   report, CLI and MCP, and another organization: 403 with the modules off,
-  nothing of ours with them on.
+  nothing of ours with them on. Also: an order imported from SAP
+  (`sapmock.py`, OData v2 that wants basic authentication and a CSRF token
+  bound to its session) with three operations on Cella 1, run step by step
+  with each operation's pieces from the line, confirmed once per operation
+  with a valid token (a further run, the tokens expired, sends nothing);
+  connectors and webhooks refused on loopback and the metadata service; the
+  planned time of an OEE profile less the union of a maintenance window and
+  an overlapping planned stop, worked out from the recorded intervals; a
+  second core-api on the same database and one SPC sample per slot.
 
 ## Limits
 
-- One active order per machine; a routing is kept, not executed step by step.
+- One active order (or operation of a routing) per machine.
 - Downtime detection follows one state per machine; a line of several
   machines is several detectors.
-- A stop overlapping a maintenance window and justified as planned is left
-  out of the OEE's planned time twice.
 - Automatic SPC samples are taken from the values core-api receives: values
   dropped by a full queue under load are not in a subgroup.
-- The ERP REST client trusts the URL an organization's administrator gives:
-  it cannot reach anything the core-api host cannot, but it is not limited to
-  public addresses.
+- A confirmation is claimed before it is sent: if core-api stops between the
+  ERP's answer and the record of it, the confirmation is not sent again (at
+  most once; it shows without the ERP's id).
+- The SAP defaults are the examples of the PP services: field names, the
+  final flag's value and the navigation to the operations are to be checked
+  on the customer's system. Confirmations carry quantities, not activities
+  or times.
+- Outbound connections do not go through an HTTP proxy from the
+  environment.

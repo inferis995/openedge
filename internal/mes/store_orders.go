@@ -366,9 +366,10 @@ func (s *Store) UpdateOrder(ctx context.Context, org int, id int64, in *OrderInp
 		}
 		return nil, err
 	}
-	// The operations follow the routing (and the quantity) while the order
-	// has not started.
-	if notStarted && (o.routingSet || in.Quantity != nil || in.AssetID != nil) {
+	// The operations follow the routing (the quantity, the machine and its
+	// counters) while the order has not started.
+	if notStarted && (o.routingSet || in.Quantity != nil || in.AssetID != nil || in.GoodTagID != nil || in.TotalTagID != nil ||
+		in.ScrapTagID != nil || in.CounterMax != nil) {
 		steps := o.steps
 		if !o.routingSet {
 			steps, _ = ParseRouting(o.Routing)

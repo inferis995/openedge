@@ -612,6 +612,19 @@ DELETE /api/organizations/:id/webhooks/:webhook_id
 
 **Supported events**: `alarm.active`, `alarm.cleared`, `tag.write`, `edge.online`, `edge.offline`
 
+**Where a webhook may point** (the outbound policy every user-configured
+connection follows — webhooks, ERP and SAP connectors, the AODB pull,
+Slack/Teams, InfluxDB; `internal/netguard`): never this server (loopback),
+link-local addresses or the cloud metadata services (`169.254.169.254`,
+`fd00:ec2::254`), multicast or unspecified ones; private networks only while
+`outbound_block_private` is false (the default on-prem; the SaaS compose
+files set `OPENEDGE_OUTBOUND_BLOCK_PRIVATE=true`, the global setting wins).
+The URL is checked when it is saved (400) and every address is checked again
+at each delivery, on each address the name resolves to and on each redirect,
+so a name that later resolves elsewhere (DNS rebinding) is refused then. The
+operator may allow exceptions with `OPENEDGE_OUTBOUND_ALLOW` (CIDRs or
+`ip:port`; never the metadata services).
+
 **Verifying signatures**:
 ```python
 import hmac, hashlib
