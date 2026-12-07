@@ -1304,6 +1304,63 @@ func main() {
 			startMachineEvents(database, unsClient, redisClient, oeeHandler)
 		}
 
+		// The Energia pack (internal/energy, docs/ENERGY.md): meter tree and
+		// balance, carriers and factors, tariffs, EnPIs and baselines, CO₂,
+		// the quarter-hour peak forecast. Its jobs (energy_daily, the peak
+		// alarm, the …/_energy summaries) run on the active server and skip
+		// the organizations that switched the module off.
+		energyService := newEnergyService(database, haNode)
+		if unsClient != nil {
+			energyService.Pub = unsClient
+		}
+		go energyService.Start(context.Background())
+		energyHandler := handlers.NewEnergyHandler(energyService)
+		energyGrp := api.Group("/energy")
+		energyGrp.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.Energy))
+		{
+			energyGrp.GET("/meta", energyHandler.Meta)
+			energyGrp.GET("/settings", energyHandler.GetSettings)
+			energyGrp.PUT("/settings", middleware.RequireRole(models.RoleAdmin), energyHandler.PutSettings)
+			energyGrp.GET("/meters", energyHandler.ListMeters)
+			energyGrp.POST("/meters", middleware.RequireRole(models.RoleAdmin), energyHandler.CreateMeter)
+			energyGrp.GET("/meters/:id", energyHandler.GetMeter)
+			energyGrp.PUT("/meters/:id", middleware.RequireRole(models.RoleAdmin), energyHandler.UpdateMeter)
+			energyGrp.DELETE("/meters/:id", middleware.RequireRole(models.RoleAdmin), energyHandler.DeleteMeter)
+			energyGrp.GET("/meters/:id/profile", energyHandler.Profile)
+			energyGrp.GET("/balance", energyHandler.Balance)
+			energyGrp.GET("/dashboard", energyHandler.Dashboard)
+			energyGrp.GET("/co2", energyHandler.CO2)
+			energyGrp.GET("/co2/export", energyHandler.CO2Export)
+			energyGrp.GET("/factors", energyHandler.ListFactors)
+			energyGrp.PUT("/factors", middleware.RequireRole(models.RoleAdmin), energyHandler.SaveFactor)
+			energyGrp.DELETE("/factors/:id", middleware.RequireRole(models.RoleAdmin), energyHandler.DeleteFactor)
+			energyGrp.GET("/tariffs", energyHandler.ListTariffs)
+			energyGrp.POST("/tariffs", middleware.RequireRole(models.RoleAdmin), energyHandler.CreateTariff)
+			energyGrp.PUT("/tariffs/:id", middleware.RequireRole(models.RoleAdmin), energyHandler.UpdateTariff)
+			energyGrp.DELETE("/tariffs/:id", middleware.RequireRole(models.RoleAdmin), energyHandler.DeleteTariff)
+			energyGrp.GET("/variables", energyHandler.ListVariables)
+			energyGrp.POST("/variables", middleware.RequireRole(models.RoleAdmin), energyHandler.CreateVariable)
+			energyGrp.PUT("/variables/:id", middleware.RequireRole(models.RoleAdmin), energyHandler.UpdateVariable)
+			energyGrp.DELETE("/variables/:id", middleware.RequireRole(models.RoleAdmin), energyHandler.DeleteVariable)
+			energyGrp.GET("/variables/:id/values", energyHandler.VariableValues)
+			energyGrp.PUT("/variables/:id/values", middleware.RequireRole(models.RoleAdmin), energyHandler.PutVariableValues)
+			energyGrp.GET("/enpis", energyHandler.ListEnPIs)
+			energyGrp.POST("/enpis", middleware.RequireRole(models.RoleAdmin), energyHandler.CreateEnPI)
+			energyGrp.PUT("/enpis/:id", middleware.RequireRole(models.RoleAdmin), energyHandler.UpdateEnPI)
+			energyGrp.DELETE("/enpis/:id", middleware.RequireRole(models.RoleAdmin), energyHandler.DeleteEnPI)
+			energyGrp.GET("/enpis/:id/series", energyHandler.EnPISeries)
+			energyGrp.GET("/baselines", energyHandler.ListBaselines)
+			energyGrp.POST("/baselines", middleware.RequireRole(models.RoleAdmin), energyHandler.CreateBaseline)
+			energyGrp.GET("/baselines/:id", energyHandler.GetBaseline)
+			energyGrp.PUT("/baselines/:id", middleware.RequireRole(models.RoleAdmin), energyHandler.UpdateBaseline)
+			energyGrp.DELETE("/baselines/:id", middleware.RequireRole(models.RoleAdmin), energyHandler.DeleteBaseline)
+			energyGrp.POST("/baselines/:id/refit", middleware.RequireRole(models.RoleAdmin), energyHandler.RefitBaseline)
+			energyGrp.GET("/baselines/:id/cusum", energyHandler.BaselineCusum)
+			energyGrp.GET("/peaks", energyHandler.Peaks)
+			energyGrp.GET("/peaks/forecast", energyHandler.Forecast)
+			energyGrp.POST("/backfill", middleware.RequireRole(models.RoleAdmin), energyHandler.Backfill)
+		}
+
 		// Dashboard overview — un singolo endpoint che aggrega tutto
 		// quello che la pagina dashboard mostra (system / alarms / gateways
 		// / operations / activity timeline / KPI / OEE). Refresh ogni 30s.

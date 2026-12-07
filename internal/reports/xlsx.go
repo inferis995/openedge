@@ -106,6 +106,23 @@ func (x *xlsxWriter) write() error {
 					return err
 				}
 			}
+		default:
+			// A section a pack registered: text, tiles, tables, chart.
+			if b.Text != "" {
+				x.set(1, b.Text, 0)
+				x.row += 2
+			}
+			if len(b.Tiles) > 0 {
+				x.tiles(b.Tiles)
+			}
+			for j := range b.Tables {
+				x.table(&b.Tables[j])
+			}
+			if b.Chart != nil {
+				if err := x.chart(b.Title, b.Chart); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	return nil

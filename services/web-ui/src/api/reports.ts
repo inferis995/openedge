@@ -4,7 +4,10 @@ import api from './client';
 // sections rendered to PDF and Excel over a period, optionally split into
 // time bands (F1/F2/F3), schedules that run and email them, the archive.
 
-export type SectionType = 'table' | 'chart' | 'kpi' | 'alarms' | 'text';
+/** Sections of the Energia pack (internal/energy): their settings are in params. */
+export type EnergySectionType = 'energy_cost' | 'energy_balance' | 'energy_co2' | 'enpi' | 'energy_yoy' | 'energy_peaks';
+export const ENERGY_SECTION_TYPES: EnergySectionType[] = ['energy_cost', 'energy_balance', 'energy_co2', 'enpi', 'energy_yoy', 'energy_peaks'];
+export type SectionType = 'table' | 'chart' | 'kpi' | 'alarms' | 'text' | EnergySectionType;
 export type Aggregate = 'avg' | 'min' | 'max' | 'last' | 'sum' | 'count' | 'delta' | 'integral';
 export type PeriodKind = 'day' | 'week' | 'month' | 'custom';
 export type ReportFormat = 'pdf' | 'xlsx';
@@ -35,6 +38,8 @@ export interface Section {
     list?: boolean;
     limit?: number;
     text?: string;
+    /** Settings of a pack's section: {site_id, carrier, enpi_id, baseline_id, meter_id, top}. */
+    params?: Record<string, unknown>;
 }
 
 export interface Definition {
@@ -184,6 +189,13 @@ export function newSection(type: SectionType): Section {
             return { type, title: '', tiles: [] };
         case 'alarms':
             return { type, title: '', top: 10, list: true, limit: 50 };
+        case 'energy_cost':
+        case 'energy_balance':
+        case 'energy_co2':
+        case 'enpi':
+        case 'energy_yoy':
+        case 'energy_peaks':
+            return { type, title: '', params: type === 'enpi' ? { enpi_id: 0 } : {} };
         default:
             return { type: 'text', title: '', text: '' };
     }

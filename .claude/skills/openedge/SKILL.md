@@ -1,6 +1,6 @@
 ---
 name: openedge
-description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 115 tool, gestione allarmi ISA-18.2 (console per stato, conferma con commento, accantonamento, escalation e reperibilità, KPI), tag calcolati e regole, Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. SNMP (UPS, PDU, switch): v1/v2c/v3, scansione MIB standard e import, trap e inform come allarmi, SET. EtherNet/IP (Rockwell Logix e dispositivi CIP): tag per nome, membri UDT, letture a pacchetti, caricamento della lista tag. Wireless M-Bus (contatori radio con chiavetta iM871A): decifratura AES-128 con chiavi conservate cifrate, import dei record. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
+description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 129 tool, energia ISO 50001 (albero dei contatori con bilancio e quota non misurata, fasce F1/F2/F3 e costi per centro di costo, EnPI e baseline con CUSUM, CO₂ Scope 1 e 2, previsione del quarto d'ora e allarme di picco), gestione allarmi ISA-18.2 (console per stato, conferma con commento, accantonamento, escalation e reperibilità, KPI), tag calcolati e regole, Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. SNMP (UPS, PDU, switch): v1/v2c/v3, scansione MIB standard e import, trap e inform come allarmi, SET. EtherNet/IP (Rockwell Logix e dispositivi CIP): tag per nome, membri UDT, letture a pacchetti, caricamento della lista tag. Wireless M-Bus (contatori radio con chiavetta iM871A): decifratura AES-128 con chiavi conservate cifrate, import dei record. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
 version: 7.0.0
 tags: [industrial, iot, provisioning, alarms, historian, timeseries, scada, i3x, cesmii, monitoring, multi-tenant, saas, oee, webhooks, security, nis2, infrastructure, health, ota, fleet, lorawan, bacnet, bms, snmp, ethernet-ip, wmbus, shadows, sso, oidc, rbac, cli, mcp, influxdb, slack, teams, pagerduty]
 ---
@@ -346,6 +346,29 @@ GET /api/alarms/history?from=2026-06-12T00:00:00Z&to=2026-06-13T00:00:00Z&severi
 POST /api/alarms/{alarm_id}/ack            {"comment": "..."}   # max 500 caratteri; obbligatorio dove l'organizzazione o l'allarme lo chiede (400 comment_required)
 POST /api/alarms/ack                       {"ids": [..], "comment": "..."}
 ```
+
+### Energia ISO 50001 (docs/ENERGY.md, modulo `energy`)
+
+Contatori legati ai tag (contatore di energia: crescita; potenza: integrale), albero con
+generali, sottocontatori e virtuali (tag calcolati), bilancio con quota «non misurato».
+Giorni calcolati ogni 15 minuti (`energy_daily`, per contatore, fascia e vettore, nel fuso del
+sito); per il passato `POST /api/energy/backfill`.
+
+```
+GET  /api/energy/meters                          # albero dei contatori; POST/PUT/DELETE (admin)
+GET  /api/energy/balance?from=&to=&site_id=      # bilancio: quantità, fasce, costi, non misurato, centri di costo
+GET  /api/energy/baselines/{id}/cusum            # baseline ISO 50006: atteso, misurato, risparmio %, CUSUM
+GET  /api/energy/enpis/{id}/series?from=&to=     # EnPI giorno per giorno contro la baseline
+GET  /api/energy/peaks/forecast                  # quarto d'ora corrente: potenza, media, previsione, soglia
+GET  /api/energy/co2?year=2026                   # Scope 1 e 2; /co2/export?format=csv|xlsx per la CSRD
+POST /api/energy/backfill {"from":"2026-01-01","to":"2026-11-30"}
+```
+
+MCP: `list_meters`, `save_meter`, `get_energy_balance`, `list_enpis`, `get_enpi`,
+`list_energy_baselines`, `save_energy_baseline`, `get_baseline_cusum`, `get_peak_forecast`,
+`list_energy_peaks`, `get_co2_inventory`, `list_energy_tariffs`, `save_energy_tariff`,
+`backfill_energy`. CLI: `openedge energy meters|balance|enpi|baselines|cusum|forecast|peaks|co2|tariffs|factors|backfill`.
+Con il modulo spento: 403 `module_disabled`, e CLI/MCP rispondono «module "energy" is switched off».
 
 ### Gestione allarmi ISA-18.2 (docs/ALARMS.md)
 
@@ -1131,7 +1154,7 @@ openedge diagnostics
 
 Il comando `openedge mcp` avvia un server MCP (Model Context Protocol) — su
 stdio per un agente locale (Claude Code, Cursor), o su HTTP con `--http` per un
-client remoto. Gli stessi 115 tool su entrambi i trasporti.
+client remoto. Gli stessi 129 tool su entrambi i trasporti.
 
 ### Configurazione in Claude Code
 
@@ -1152,7 +1175,7 @@ client remoto. Gli stessi 115 tool su entrambi i trasporti.
 }
 ```
 
-Dopo la configurazione, Claude Code vede 115 tool nativi OpenEdge e 5 prompt guidati
+Dopo la configurazione, Claude Code vede 129 tool nativi OpenEdge e 5 prompt guidati
 (`daily-digest`, `offline-triage`, `forecast-review`, `forecast-setup`, `commission-gateway`).
 
 I primi 31 **leggono** un impianto (18 su stato, allarmi e storico, 4 su OEE e perdite, 9 su previsioni, macchine, produzione e configurazione). I restanti lo **costruiscono**: gerarchia,

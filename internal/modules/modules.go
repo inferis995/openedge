@@ -66,6 +66,7 @@ const (
 	PackProduction = "production"
 	PackBuildings  = "buildings"
 	PackAnalytics  = "analytics"
+	PackEnergy     = "energy"
 )
 
 // Vertical module keys, used where code gates on them.
@@ -78,6 +79,7 @@ const (
 	Equipment   = "equipment"
 	Schedules   = "schedules"
 	Forecast    = "forecast"
+	Energy      = "energy"
 )
 
 // Packs in display order: the core first.
@@ -94,6 +96,10 @@ var Packs = []Pack{
 	{Key: PackAnalytics,
 		Name:        Name{It: "Analisi avanzata", En: "Advanced analytics"},
 		Description: Name{It: "Previsioni dei tag e salute delle macchine.", En: "Tag forecasts and machine health."}},
+	{Key: PackEnergy,
+		Name: Name{It: "Energia", En: "Energy"},
+		Description: Name{It: "Gestione dell'energia ISO 50001: contatori, bilanci, fasce e costi, EnPI e baseline, CO₂, potenza di picco.",
+			En: "ISO 50001 energy management: meters, balances, bands and costs, EnPIs and baselines, CO₂, peak demand."}},
 }
 
 // Catalog lists every module: the core first, then the packs, in menu order.
@@ -238,6 +244,14 @@ var Catalog = []Module{
 		Description: Name{It: "Previsioni dei tag, allarmi previsti e salute delle macchine.", En: "Tag forecasts, predicted alarms and machine health."},
 		NavPaths:    []string{"/forecasts"},
 		APIPrefixes: []string{"/api/forecast", "/api/tags/:id/forecast"}},
+
+	// ---- Energia -----------------------------------------------------------
+	{Key: Energy, Pack: PackEnergy,
+		Name: Name{It: "Energia (ISO 50001)", En: "Energy (ISO 50001)"},
+		Description: Name{It: "Albero dei contatori con bilancio e quota non misurata, vettori e fattori di conversione, tariffe per fascia, centri di costo, EnPI e baseline (ISO 50006) con CUSUM, CO₂ Scope 1 e 2, previsione del quarto d'ora e allarme di potenza.",
+			En: "Meter tree with balance and unmetered share, carriers and conversion factors, tariffs by band, cost centers, EnPIs and baselines (ISO 50006) with CUSUM, Scope 1 and 2 CO₂, quarter-hour forecast and peak demand alarm."},
+		NavPaths:    []string{"/energy", "/energy/meters", "/energy/settings"},
+		APIPrefixes: []string{"/api/energy"}},
 }
 
 // legacyCore are keys the organizations UI offered before the catalog, one

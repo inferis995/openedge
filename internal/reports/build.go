@@ -312,6 +312,14 @@ func Build(ctx context.Context, src DataSource, def *Definition, in *Input) (*Do
 				return nil, err
 			}
 			blk.Tiles, blk.Tables = alarmKPIBlock(doc, k)
+		default:
+			x, ok, err := renderExtra(ctx, src, def, in, s, from, to, loc)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				blk = x
+			}
 		}
 		doc.Blocks = append(doc.Blocks, blk)
 	}

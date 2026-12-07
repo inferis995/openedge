@@ -34,3 +34,16 @@ bacpypes3 (`OPENEDGE_BACNET_PYTHON`).
 CI runs it in the `Write Acceptance` job. TimescaleDB is not needed:
 `plain_schema.py` drops the historian's hypertables and aggregates from the
 base schema.
+
+It also checks the Energia pack (`docs/ENERGY.md`): `metersim.py` publishes
+the readings of simulated meters on their Unified Namespace topics, each
+with its own timestamp (a day of quarter hours of a main counter, two line
+counters and an HVAC power; 90 days of a counter and an outdoor
+temperature; a live power for the peak alarm), the real historian stores
+them, and metersim works out on its own what the pack must find — quarter
+hours, ARERA bands with Italian holidays and Easter Monday, prices. The run
+checks the tree's balance, the bands and the costs to the cent, a baseline
+finding a 10 % saving between 9 and 11 %, the peak alarm raised before the
+quarter's average reaches the threshold, the monthly report by email, and
+another organization kept out (and switched off). metersim needs
+paho-mqtt, which the Sparkplug B host's Python already has.
