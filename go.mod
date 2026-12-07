@@ -49,7 +49,7 @@ require (
 // Note: Current implementation uses JSON encoding for Sparkplug B payloads
 )
 
-require github.com/expr-lang/expr v1.18.1 // indirect
+require github.com/expr-lang/expr v1.18.1
 
 require (
 	cloud.google.com/go/compute/metadata v0.9.0 // indirect

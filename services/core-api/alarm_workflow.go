@@ -33,7 +33,7 @@ var alarmRedis *redis.Client
 func startAlarmWorkflow(db *sql.DB, rc *redis.Client, node *cluster.Node) *workflow.Service {
 	alarmRedis = rc
 	f := workflow.New(db)
-	f.Publish = func(t workflow.Transition) { publishWorkflowTransition(db, t) }
+	f.Publish = func(t *workflow.Transition) { publishWorkflowTransition(db, t) }
 	f.Announce = func(a workflow.Announcement) {
 		if notifDispatcher == nil {
 			return
@@ -80,17 +80,17 @@ func (n alarmNotifier) Email(ctx context.Context, to []string, subject, body str
 	return notifications.SendMail(ctx, n.db, to, subject, body, nil)
 }
 
-func (n alarmNotifier) Channels(ctx context.Context, channels []string, m workflow.EscalationMessage) error {
+func (n alarmNotifier) Channels(ctx context.Context, channels []string, m *workflow.EscalationMessage) error {
 	if notifDispatcher == nil {
 		return fmt.Errorf("no notification channels")
 	}
-	return notifDispatcher.Escalate(ctx, notifications.Event{AlarmID: m.EventID, DefinitionID: m.DefinitionID, TagAlias: m.TagAlias,
+	return notifDispatcher.Escalate(ctx, &notifications.Event{AlarmID: m.EventID, DefinitionID: m.DefinitionID, TagAlias: m.TagAlias,
 		Severity: m.Severity, Status: "ACTIVE", Value: m.Value, OccurredAt: m.RaisedAt.UTC(), OrgID: m.OrgID, Channels: channels,
 		Description: fmt.Sprintf("Escalation level %d (%s, P%d): %s", m.Level, m.Policy, m.Priority, m.Message)})
 }
 
 // legacyPrevious is the old "previous" field of …/_events/alarm.
-func legacyPrevious(t workflow.Transition) string {
+func legacyPrevious(t *workflow.Transition) string {
 	switch t.Action {
 	case alarms.ActRaise:
 		return "NORMAL"
@@ -103,7 +103,7 @@ func legacyPrevious(t workflow.Transition) string {
 // publishWorkflowTransition sends a transition to the namespace (under the
 // machine of the alarm's tag), to the organization's screens (the realtime
 // WebSocket, as {"kind": "alarm", …}) and to the webhooks.
-func publishWorkflowTransition(db *sql.DB, t workflow.Transition) {
+func publishWorkflowTransition(db *sql.DB, t *workflow.Transition) {
 	ev := &uns.AlarmEvent{EventID: t.EventID, TagID: t.TagID, Status: t.Status, Previous: legacyPrevious(t),
 		AlarmType: t.AlarmType, Severity: t.Severity, Message: t.Message, Value: t.Value, By: t.By, Ts: t.At.UnixMilli(),
 		State: t.State, PreviousState: t.Previous, Transition: t.Action, Priority: t.Priority, Comment: t.Comment,

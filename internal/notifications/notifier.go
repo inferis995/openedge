@@ -152,7 +152,7 @@ func (d *Dispatcher) Dispatch(e Event) {
 // (e.Channels), now and whatever the severity filter, the cleared filter and
 // the rate limit say: the escalation policy decided who must hear of it. A
 // maintenance window of the organization still silences it.
-func (d *Dispatcher) Escalate(ctx context.Context, e Event) error {
+func (d *Dispatcher) Escalate(ctx context.Context, e *Event) error {
 	d.mu.RLock()
 	channels := append([]Channel(nil), d.channels...)
 	d.mu.RUnlock()
@@ -169,7 +169,7 @@ func (d *Dispatcher) Escalate(ctx context.Context, e Event) error {
 			errs = append(errs, ch.Name()+": not configured")
 			continue
 		}
-		if err := ch.Send(ctx, &e); err != nil {
+		if err := ch.Send(ctx, e); err != nil {
 			errs = append(errs, ch.Name()+": "+err.Error())
 			continue
 		}

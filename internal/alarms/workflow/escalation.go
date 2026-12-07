@@ -106,11 +106,11 @@ func uniq(ids []int) []int {
 }
 
 // SavePolicy creates (id 0) or replaces a policy.
-func (s *Service) SavePolicy(ctx context.Context, org int, p alarms.EscalationPolicy) (*alarms.EscalationPolicy, error) {
+func (s *Service) SavePolicy(ctx context.Context, org int, p *alarms.EscalationPolicy) (*alarms.EscalationPolicy, error) {
 	if err := p.Validate(); err != nil {
 		return nil, coded("invalid_policy", err)
 	}
-	if err := s.checkRecipients(ctx, org, &p); err != nil {
+	if err := s.checkRecipients(ctx, org, p); err != nil {
 		return nil, err
 	}
 	if p.Priorities == nil {
@@ -141,7 +141,7 @@ func (s *Service) SavePolicy(ctx context.Context, org int, p alarms.EscalationPo
 		}
 		return nil, err
 	}
-	return &p, nil
+	return p, nil
 }
 
 // DeletePolicy deletes a policy; the escalations running under it stop.
@@ -358,7 +358,7 @@ func (s *Service) send(ctx context.Context, j sendJob) {
 			}
 		}
 		if len(rc.Channels) > 0 {
-			if err := s.Notify.Channels(sctx, rc.Channels, msg); err != nil {
+			if err := s.Notify.Channels(sctx, rc.Channels, &msg); err != nil {
 				rc.Errors = append(rc.Errors, err.Error())
 			}
 		}
@@ -367,9 +367,9 @@ func (s *Service) send(ctx context.Context, j sendJob) {
 	st := j.e.occ().State()
 	t := j.e.transition(alarms.ActEscalate, st, "system", fmt.Sprintf("%s: level %d", j.policy.Name, j.step.Level), now)
 	t.Level = j.step.Level
-	record(ctx, s.DB, t, map[string]interface{}{"policy_id": j.policy.ID, "policy": j.policy.Name, "level": j.step.Level,
+	record(ctx, s.DB, &t, map[string]interface{}{"policy_id": j.policy.ID, "policy": j.policy.Name, "level": j.step.Level,
 		"cycle": j.step.Cycle, "recipients": rc})
-	s.publish(t)
+	s.publish(&t)
 }
 
 func (s *Service) message(ctx context.Context, j sendJob) EscalationMessage {
@@ -476,10 +476,10 @@ func (s *Service) Schedules(ctx context.Context, org int) ([]Schedule, error) {
 	}
 	var out []Schedule
 	for rows.Next() {
-		sc, err := scanSchedule(rows)
-		if err != nil {
+		sc, serr := scanSchedule(rows)
+		if serr != nil {
 			_ = rows.Close()
-			return nil, err
+			return nil, serr
 		}
 		out = append(out, *sc)
 	}
@@ -520,7 +520,7 @@ func (s *Service) checkUsers(ctx context.Context, org int, ids []int) error {
 }
 
 // SaveSchedule creates (id 0) or replaces a schedule (its overrides stay).
-func (s *Service) SaveSchedule(ctx context.Context, org int, sc Schedule) (*Schedule, error) {
+func (s *Service) SaveSchedule(ctx context.Context, org int, sc *Schedule) (*Schedule, error) {
 	sc.Name = strings.TrimSpace(sc.Name)
 	if sc.Name == "" || len(sc.Name) > 200 {
 		return nil, coded("invalid_schedule", errors.New("a schedule needs a name (at most 200 characters)"))
@@ -571,7 +571,7 @@ func (s *Service) DeleteSchedule(ctx context.Context, org, id int) error {
 }
 
 // AddOverride puts a user of the organization on call for a while.
-func (s *Service) AddOverride(ctx context.Context, org, scheduleID int, o Override, by string) (*Override, error) {
+func (s *Service) AddOverride(ctx context.Context, org, scheduleID int, o *Override, by string) (*Override, error) {
 	if _, err := s.GetSchedule(ctx, org, scheduleID); err != nil {
 		return nil, err
 	}
@@ -591,7 +591,7 @@ func (s *Service) AddOverride(ctx context.Context, org, scheduleID int, o Overri
 		return nil, err
 	}
 	_ = s.DB.QueryRowContext(ctx, `SELECT username FROM users WHERE id = $1`, o.UserID).Scan(&o.Username)
-	return &o, nil
+	return o, nil
 }
 
 // DeleteOverride removes an override.
@@ -649,7 +649,8 @@ func (s *Service) WhoIsOnCall(ctx context.Context, org, scheduleID int, at time.
 		return nil, err
 	}
 	out := []OnCallNow{}
-	for _, sc := range list {
+	for i := range list {
+		sc := &list[i]
 		if (scheduleID > 0 && sc.ID != scheduleID) || (scheduleID == 0 && !sc.Enabled) {
 			continue
 		}

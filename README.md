@@ -95,6 +95,7 @@ Each customer organization is fully isolated: siloed data, siloed MQTT credentia
 
 **Alarms & Analytics**
 - **Advanced Alarm System** — Configurable thresholds, delays, hysteresis, per-tag ACK
+- **Alarm management (ISA-18.2 / IEC 62682)** — Alarm console by state and priority, acknowledgement with mandatory comments, shelving, out of service, suppression by machine state or rule, escalation policies with on-call rotations, rationalization (cause, consequence, corrective action), alarm KPIs (flood, bad actors, chattering, MTTA/MTTR) ([docs/ALARMS.md](docs/ALARMS.md))
 - **OEE Engine** — Multi-profile, shift-aware, ISO 22400 Six Big Losses
 - **AI-Ops Endpoints** — Z-score anomaly detection, alarm digest, org snapshot
 - **Custom KPIs** — Operator-defined metrics with window aggregation
@@ -795,7 +796,7 @@ read its comment for what that check does and does not prove.
 
 The same binary speaks [Model Context Protocol](https://modelcontextprotocol.io),
 so Claude Code — or any MCP client — can read plant data and act on it.
-**Ninety-eight tools**, covering tags, alarms, gateways, sites, areas, synoptics and HTML
+**One hundred and five tools**, covering tags, alarms (console by state, acknowledgement, shelving, KPIs, on-call), gateways, sites, areas, synoptics and HTML
 widgets, equipment templates (a unit's synoptic drawn from its points), fleet, LoRaWAN,
 BACnet (scan, import, alarms, commands, schedules and calendars, trend logs), KNX (ETS import, bus monitor), M-Bus (meter scan and import), OEE and losses, forecasts and machines, shifts and
 maintenance, scheduled reports, calculated tags and rules, the module catalog, and the AI-Ops endpoints.

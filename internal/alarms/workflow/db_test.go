@@ -107,11 +107,26 @@ func (f *fakeNotifier) Email(_ context.Context, to []string, subject, _ string) 
 	return nil
 }
 
-func (f *fakeNotifier) Channels(_ context.Context, ch []string, _ EscalationMessage) error {
+func (f *fakeNotifier) Channels(_ context.Context, ch []string, _ *EscalationMessage) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.chans = append(f.chans, ch)
 	return nil
+}
+
+// sent is every email so far, as "address subject-level".
+func (f *fakeNotifier) sent() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for i, to := range f.emails {
+		lvl := "?"
+		if j := strings.Index(f.subs[i], "Escalation level "); j >= 0 {
+			lvl = f.subs[i][j+17 : j+18]
+		}
+		out = append(out, to[0]+" L"+lvl)
+	}
+	return out
 }
 
 type clock struct{ t time.Time }
@@ -120,39 +135,58 @@ func (c *clock) now() time.Time { return c.t }
 
 type harness struct {
 	t        *testing.T
+	ctx      context.Context
 	db       *sql.DB
 	s        *Service
+	w        *Worker
 	clk      *clock
 	notify   *fakeNotifier
-	pub      []Transition
 	announce []Announcement
 	machine  string
 	mu       sync.Mutex
 }
 
 func newHarness(t *testing.T) *harness {
-	h := &harness{t: t, db: testDB(t), clk: &clock{t: time.Now().Truncate(time.Second)}, notify: &fakeNotifier{}, machine: "running"}
+	h := &harness{t: t, ctx: context.Background(), db: testDB(t), clk: &clock{t: time.Now().Truncate(time.Second)},
+		notify: &fakeNotifier{}, machine: "running"}
 	h.s = New(h.db)
 	h.s.Now = h.clk.now
 	h.s.Notify = h.notify
-	h.s.Publish = func(tr Transition) { h.mu.Lock(); h.pub = append(h.pub, tr); h.mu.Unlock() }
 	h.s.Announce = func(a Announcement) { h.mu.Lock(); h.announce = append(h.announce, a); h.mu.Unlock() }
 	h.s.MachineState = func(org, asset int) (string, bool) { return h.machine, org == 1 && asset == 1 }
+	h.w = &Worker{Service: h.s}
 	return h
+}
+
+// expect compares as text: one line per check keeps a scenario readable.
+func expect(t *testing.T, what string, got, want interface{}) {
+	t.Helper()
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("%s: got %v, want %v", what, got, want)
+	}
 }
 
 func (h *harness) exec(q string, args ...interface{}) {
 	h.t.Helper()
-	if _, err := h.db.Exec(q, args...); err != nil {
+	if _, err := h.db.ExecContext(h.ctx, q, args...); err != nil {
 		h.t.Fatalf("%s: %v", q, err)
 	}
 }
 
-func (h *harness) def(tag int, severity string, extra string) int {
+func (h *harness) value(q string, args ...interface{}) string {
+	h.t.Helper()
+	var v sql.NullString
+	if err := h.db.QueryRowContext(h.ctx, q, args...).Scan(&v); err != nil {
+		h.t.Fatalf("%s: %v", q, err)
+	}
+	return v.String
+}
+
+func (h *harness) def(tag int, severity, extra string) int {
 	h.t.Helper()
 	var id int
-	if err := h.db.QueryRow(`INSERT INTO alarm_definitions (tag_id, alarm_type, threshold, severity, message) VALUES ($1, 'high', 50, $2, 'troppo alto') RETURNING id`,
-		tag, severity).Scan(&id); err != nil {
+	if err := h.db.QueryRowContext(h.ctx, `INSERT INTO alarm_definitions (tag_id, alarm_type, threshold, severity, message)
+		VALUES ($1, 'high', 50, $2, 'troppo alto') RETURNING id`, tag, severity).Scan(&id); err != nil {
 		h.t.Fatal(err)
 	}
 	if extra != "" {
@@ -166,12 +200,12 @@ func (h *harness) def(tag int, severity string, extra string) int {
 func (h *harness) raise(tag, def int) int {
 	h.t.Helper()
 	var id int
-	if err := h.db.QueryRow(`INSERT INTO alarm_events (tag_id, definition_id, status, alarm_type, severity, message, value_at_trigger, trigger_time)
+	if err := h.db.QueryRowContext(h.ctx, `INSERT INTO alarm_events (tag_id, definition_id, status, alarm_type, severity, message, value_at_trigger, trigger_time)
 		SELECT $1, $2, 'ACTIVE', alarm_type, severity, message, 60, $3 FROM alarm_definitions WHERE id = $2 RETURNING id`,
 		tag, def, h.clk.t).Scan(&id); err != nil {
 		h.t.Fatal(err)
 	}
-	if _, err := h.s.OnRaised(context.Background(), id); err != nil {
+	if _, err := h.s.OnRaised(h.ctx, id); err != nil {
 		h.t.Fatal(err)
 	}
 	return id
@@ -180,267 +214,192 @@ func (h *harness) raise(tag, def int) int {
 func (h *harness) clear(id int) {
 	h.t.Helper()
 	h.exec(`UPDATE alarm_events SET status = 'CLEARED', clear_time = $2 WHERE id = $1`, id, h.clk.t)
-	if _, err := h.s.OnCleared(context.Background(), id); err != nil {
+	if _, err := h.s.OnCleared(h.ctx, id); err != nil {
 		h.t.Fatal(err)
 	}
 }
 
-func (h *harness) state(org, id int) string {
+func (h *harness) get(org, id int) *Detail {
 	h.t.Helper()
-	d, err := h.s.Get(context.Background(), org, id)
+	d, err := h.s.Get(h.ctx, org, id)
 	if err != nil {
 		h.t.Fatalf("get %d: %v", id, err)
 	}
-	return d.State
+	return d
 }
 
-func (h *harness) actions(org, id int) string {
-	d, err := h.s.Get(context.Background(), org, id)
-	if err != nil {
-		h.t.Fatal(err)
-	}
+func (h *harness) state(id int) string { return h.get(1, id).State }
+
+func (h *harness) actions(id int) string {
 	var out []string
-	for _, tr := range d.Transitions {
-		out = append(out, tr.Action+":"+tr.To)
+	tr := h.get(1, id).Transitions
+	for i := range tr {
+		out = append(out, tr[i].Action+":"+tr[i].To)
 	}
 	return strings.Join(out, " ")
 }
 
-func TestMigrationMapsExistingRows(t *testing.T) {
-	h := newHarness(t)
-	var ackRequired bool
-	var prio int
-	if err := h.db.QueryRow(`SELECT ack_required, priority FROM alarm_events WHERE message = 'old'`).Scan(&ackRequired, &prio); err != nil {
-		t.Fatal(err)
+func (h *harness) ack(org, id int, comment string) AckResult {
+	h.t.Helper()
+	res, _, err := h.s.Ack(h.ctx, org, []int{id}, "anna", comment)
+	if err != nil {
+		h.t.Fatal(err)
 	}
-	if ackRequired || prio != 1 {
-		t.Errorf("an old cleared alarm: ack_required %v priority %d", ackRequired, prio)
-	}
-	list, err := h.s.Console(context.Background(), 1, Filter{})
-	if err != nil || len(list) != 0 {
-		t.Errorf("old alarms on the console: %v %v", list, err)
-	}
-	var n int
-	_ = h.db.QueryRow(`SELECT COUNT(*) FROM alarm_transitions WHERE event_id IS NOT NULL`).Scan(&n)
-	if n != 2 {
-		t.Errorf("the log of the existing alarm: %d transitions, want raise and clear", n)
-	}
+	return res[0]
 }
 
-func TestLifecycleAckCommentAndIsolation(t *testing.T) {
+func (h *harness) shelve(org, id int, kind string, d time.Duration, reason string) ShelfResult {
+	h.t.Helper()
+	r, err := h.s.Shelve(h.ctx, org, []Target{{EventID: id}}, kind, d, nil, reason, "anna")
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return r[0]
+}
+
+func (h *harness) console(org int, f *Filter) []int {
+	h.t.Helper()
+	list, err := h.s.Console(h.ctx, org, f)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	ids := []int{}
+	for i := range list {
+		ids = append(ids, list[i].ID)
+	}
+	return ids
+}
+
+func TestMigrationMapsExistingRows(t *testing.T) {
 	h := newHarness(t)
-	ctx := context.Background()
+	expect(t, "an old cleared alarm: ack_required, priority", h.value(`SELECT ack_required::text || ' ' || priority FROM alarm_events WHERE message = 'old'`), "false 1")
+	expect(t, "old alarms on the console", h.console(1, &Filter{}), []int{})
+	expect(t, "the log of the existing alarm", h.value(`SELECT string_agg(action, ' ' ORDER BY id) FROM alarm_transitions WHERE event_id IS NOT NULL`), "raise clear")
+}
+
+func TestLifecycleAckComment(t *testing.T) {
+	h := newHarness(t)
 	d := h.def(2, "critical", "ack_comment_required = TRUE")
 	id := h.raise(2, d)
-	if st := h.state(1, id); st != alarms.StateUnacked {
-		t.Fatalf("raised: %s", st)
-	}
-	var prio int
-	_ = h.db.QueryRow(`SELECT priority FROM alarm_events WHERE id = $1`, id).Scan(&prio)
-	if prio != 1 {
-		t.Errorf("priority from severity critical: %d", prio)
-	}
-	// Organization 2 neither sees nor acknowledges it.
-	if _, err := h.s.Get(ctx, 2, id); !errors.Is(err, ErrNotFound) {
-		t.Errorf("org 2 reads org 1's alarm: %v", err)
-	}
-	res, _, _ := h.s.Ack(ctx, 2, []int{id}, "rita", "mine")
-	if res[0].OK || res[0].Code != "not_found" {
-		t.Errorf("org 2 acknowledges org 1's alarm: %+v", res[0])
-	}
-	if list, _ := h.s.Console(ctx, 2, Filter{}); len(list) != 0 {
-		t.Errorf("org 2's console: %+v", list)
-	}
-	if r, _ := h.s.Shelve(ctx, 2, []Target{{EventID: id}}, alarms.HiddenShelved, time.Minute, nil, "x", "rita"); r[0].OK {
-		t.Error("org 2 shelves org 1's alarm")
-	}
-	// The comment is required.
-	res, _, _ = h.s.Ack(ctx, 1, []int{id}, "anna", "  ")
-	if res[0].OK || res[0].Code != "comment_required" {
-		t.Fatalf("ack without a comment: %+v", res[0])
-	}
-	res, done, err := h.s.Ack(ctx, 1, []int{id}, "anna", "valvola chiusa a mano")
-	if err != nil || !res[0].OK || res[0].State != alarms.StateAcked || len(done) != 1 {
-		t.Fatalf("ack: %+v %v", res, err)
-	}
-	res, _, _ = h.s.Ack(ctx, 1, []int{id}, "anna", "again")
-	if res[0].Code != "nothing_to_acknowledge" {
-		t.Errorf("ack twice: %+v", res[0])
-	}
+	expect(t, "raised", h.state(id), alarms.StateUnacked)
+	expect(t, "priority from severity critical", h.value(`SELECT priority FROM alarm_events WHERE id = $1`, id), 1)
+	expect(t, "ack without a comment", h.ack(1, id, "  ").Code, "comment_required")
+	r := h.ack(1, id, "valvola chiusa a mano")
+	expect(t, "ack", line(r.OK, r.State), "true ACKED")
+	expect(t, "ack twice", h.ack(1, id, "again").Code, "nothing_to_acknowledge")
 	h.clear(id)
-	if st := h.state(1, id); st != alarms.StateNormal {
-		t.Errorf("acknowledged then cleared: %s", st)
-	}
-	got := h.actions(1, id)
-	if got != "raise:UNACK ack:ACKED clear:NORM" {
-		t.Errorf("log: %s", got)
-	}
-	dt, _ := h.s.Get(ctx, 1, id)
-	if dt.Transitions[1].By != "anna" || dt.Transitions[1].Comment != "valvola chiusa a mano" {
-		t.Errorf("who and why: %+v", dt.Transitions[1])
-	}
+	expect(t, "acknowledged then cleared", h.state(id), alarms.StateNormal)
+	expect(t, "log", h.actions(id), "raise:UNACK ack:ACKED clear:NORM")
+	ack := h.get(1, id).Transitions[1]
+	expect(t, "who and why", ack.By+" "+ack.Comment, "anna valvola chiusa a mano")
 
 	// Cleared first: RTNUN until acknowledged, on the console meanwhile.
 	id2 := h.raise(2, d)
 	h.clear(id2)
-	if st := h.state(1, id2); st != alarms.StateRTNUnacked {
-		t.Fatalf("cleared unacknowledged: %s", st)
-	}
-	if list, _ := h.s.Console(ctx, 1, Filter{States: []string{alarms.StateRTNUnacked}}); len(list) != 1 || list[0].ID != id2 {
-		t.Errorf("RTNUN on the console: %+v", list)
-	}
-	res, _, _ = h.s.Ack(ctx, 1, []int{id2}, "anna", "visto")
-	if !res[0].OK || res[0].State != alarms.StateNormal {
-		t.Errorf("ack RTNUN: %+v", res[0])
-	}
+	expect(t, "cleared unacknowledged", h.state(id2), alarms.StateRTNUnacked)
+	expect(t, "RTNUN on the console", h.console(1, &Filter{States: []string{alarms.StateRTNUnacked}}), []int{id2})
+	expect(t, "ack RTNUN", h.ack(1, id2, "visto").State, alarms.StateNormal)
+
 	// An administrator closes one the process will not clear.
 	id3 := h.raise(2, d)
-	if _, err := h.s.Close(ctx, 1, id3, "admin", ""); err == nil {
-		t.Error("closed without a note")
-	}
-	if st, err := h.s.Close(ctx, 1, id3, "admin", "regola cancellata"); err != nil || st != alarms.StateNormal {
-		t.Errorf("close: %s %v", st, err)
-	}
-	if got := h.actions(1, id3); got != "raise:UNACK close:NORM" {
-		t.Errorf("close log: %s", got)
-	}
+	_, err := h.s.Close(h.ctx, 1, id3, "admin", "")
+	expect(t, "closed without a note", CodeOf(err), "note_required")
+	st, err := h.s.Close(h.ctx, 1, id3, "admin", "regola cancellata")
+	expect(t, "close", line(st, err), "NORM <nil>")
+	expect(t, "close log", h.actions(id3), "raise:UNACK close:NORM")
+}
+
+func TestOtherOrganizationSeesNothing(t *testing.T) {
+	h := newHarness(t)
+	id := h.raise(2, h.def(2, "critical", ""))
+	_, err := h.s.Get(h.ctx, 2, id)
+	expect(t, "org 2 reads org 1's alarm", errors.Is(err, ErrNotFound), true)
+	expect(t, "org 2 acknowledges org 1's alarm", h.ack(2, id, "mine").Code, "not_found")
+	expect(t, "org 2's console", h.console(2, &Filter{IncludeHidden: true}), []int{})
+	expect(t, "org 2 shelves org 1's alarm", h.shelve(2, id, alarms.HiddenShelved, time.Minute, "x").Code, "not_found")
+	err = h.s.Note(h.ctx, 2, id, "rita", "x")
+	expect(t, "org 2 writes a note", errors.Is(err, ErrNotFound), true)
+	_, err = h.s.Close(h.ctx, 2, id, "rita", "x")
+	expect(t, "org 2 closes it", errors.Is(err, ErrNotFound), true)
+	expect(t, "still unacknowledged", h.state(id), alarms.StateUnacked)
 }
 
 func TestShelveExpiresAndMaxDuration(t *testing.T) {
 	h := newHarness(t)
-	ctx := context.Background()
 	d := h.def(2, "warning", "")
 	id := h.raise(2, d)
-	if r, _ := h.s.Shelve(ctx, 1, []Target{{EventID: id}}, alarms.HiddenShelved, 9*time.Hour, nil, "manutenzione", "anna"); r[0].OK || r[0].Code != "shelve_too_long" {
-		t.Errorf("priority 3 shelved for 9 h: %+v", r[0])
-	}
-	if r, _ := h.s.Shelve(ctx, 1, []Target{{EventID: id}}, alarms.HiddenShelved, time.Hour, nil, "", "anna"); r[0].Code != "reason_required" {
-		t.Errorf("no reason: %+v", r[0])
-	}
-	r, err := h.s.Shelve(ctx, 1, []Target{{EventID: id}}, alarms.HiddenShelved, 90*time.Second, nil, "sensore in taratura", "anna")
-	if err != nil || !r[0].OK {
-		t.Fatalf("shelve: %+v %v", r, err)
-	}
-	if st := h.state(1, id); st != alarms.StateShelved {
-		t.Fatalf("shelved: %s", st)
-	}
-	if list, _ := h.s.Console(ctx, 1, Filter{}); len(list) != 0 {
-		t.Error("a shelved alarm on the default console")
-	}
-	if list, _ := h.s.Console(ctx, 1, Filter{IncludeHidden: true}); len(list) != 1 || list[0].Shelf == nil || list[0].Shelf.Reason != "sensore in taratura" {
-		t.Errorf("shelved, shown on request: %+v", list)
-	}
-	// A new occurrence of the shelved point is raised hidden and not
-	// annunciated.
+	expect(t, "priority 3 shelved for 9 h", h.shelve(1, id, alarms.HiddenShelved, 9*time.Hour, "manutenzione").Code, "shelve_too_long")
+	expect(t, "no reason", h.shelve(1, id, alarms.HiddenShelved, time.Hour, "").Code, "reason_required")
+	expect(t, "shelve", h.shelve(1, id, alarms.HiddenShelved, 90*time.Second, "sensore in taratura").OK, true)
+	expect(t, "shelved", h.state(id), alarms.StateShelved)
+	expect(t, "a shelved alarm on the default console", h.console(1, &Filter{}), []int{})
+	expect(t, "shown on request", h.console(1, &Filter{IncludeHidden: true}), []int{id})
+	expect(t, "with its reason", h.get(1, id).Shelf.Reason, "sensore in taratura")
+	// A new occurrence of the shelved point is raised hidden, not annunciated.
 	h.clear(id)
-	_, _, _ = h.s.Ack(ctx, 1, []int{id}, "anna", "")
+	h.ack(1, id, "")
 	id2 := h.raise(2, d)
-	var ann bool
-	_ = h.db.QueryRow(`SELECT annunciated FROM alarm_events WHERE id = $1`, id2).Scan(&ann)
-	if st := h.state(1, id2); st != alarms.StateShelved || ann {
-		t.Errorf("raised on a shelved point: %s annunciated %v", st, ann)
-	}
-	w := &Worker{Service: h.s}
+	expect(t, "raised on a shelved point", h.state(id2)+" "+h.value(`SELECT annunciated::text FROM alarm_events WHERE id = $1`, id2), "SHLVD false")
 	h.clk.t = h.clk.t.Add(89 * time.Second)
-	w.Once(ctx, false)
-	if st := h.state(1, id2); st != alarms.StateShelved {
-		t.Errorf("unshelved early: %s", st)
-	}
+	h.w.Once(h.ctx, false)
+	expect(t, "after 89 s", h.state(id2), alarms.StateShelved)
 	h.clk.t = h.clk.t.Add(2 * time.Second)
-	w.Once(ctx, false)
-	if st := h.state(1, id2); st != alarms.StateUnacked {
-		t.Fatalf("not unshelved at its end: %s", st)
-	}
-	dt, _ := h.s.Get(ctx, 1, id2)
-	last := dt.Transitions[len(dt.Transitions)-1]
-	if last.Action != alarms.ActUnshelve || last.By != "system" || last.Comment != "expired" {
-		t.Errorf("unshelve recorded: %+v", last)
-	}
-	if len(h.announce) != 1 || h.announce[0].EventID != id2 {
-		t.Errorf("the alarm still active is announced when unshelved: %+v", h.announce)
-	}
-	// Out of service: a shelf cannot override it.
-	if r, _ := h.s.Shelve(ctx, 1, []Target{{EventID: id2}}, alarms.HiddenOutOfService, 0, nil, "sostituzione sensore", "admin"); !r[0].OK {
-		t.Fatalf("out of service: %+v", r[0])
-	}
-	if st := h.state(1, id2); st != alarms.StateOutOfService {
-		t.Errorf("out of service: %s", st)
-	}
-	if res, _, _ := h.s.Ack(ctx, 1, []int{id2}, "anna", "x"); res[0].Code != "out_of_service" {
-		t.Errorf("ack out of service: %+v", res[0])
-	}
-	if r, _ := h.s.Shelve(ctx, 1, []Target{{EventID: id2}}, alarms.HiddenShelved, time.Minute, nil, "x", "anna"); r[0].Code != "out_of_service" {
-		t.Errorf("shelve out of service: %+v", r[0])
-	}
-	if r, _ := h.s.Unshelve(ctx, 1, nil, []Target{{EventID: id2}}, alarms.HiddenOutOfService, "admin", "fatto"); len(r) != 1 || !r[0].OK {
-		t.Fatalf("return to service: %+v", r)
-	}
-	if st := h.state(1, id2); st != alarms.StateUnacked {
-		t.Errorf("back in service: %s", st)
-	}
+	h.w.Once(h.ctx, false)
+	expect(t, "unshelved at its end", h.state(id2), alarms.StateUnacked)
+	tr := h.get(1, id2).Transitions
+	last := tr[len(tr)-1]
+	expect(t, "unshelve recorded", last.Action+" "+last.By+" "+last.Comment, "unshelve system expired")
+	expect(t, "the alarm still active is announced", len(h.announce) == 1 && h.announce[0].EventID == id2, true)
+}
+
+func TestOutOfService(t *testing.T) {
+	h := newHarness(t)
+	d := h.def(2, "warning", "")
+	id := h.raise(2, d)
+	expect(t, "out of service", h.shelve(1, id, alarms.HiddenOutOfService, 0, "sostituzione sensore").OK, true)
+	expect(t, "state", h.state(id), alarms.StateOutOfService)
+	expect(t, "ack out of service", h.ack(1, id, "x").Code, "out_of_service")
+	expect(t, "shelve out of service", h.shelve(1, id, alarms.HiddenShelved, time.Minute, "x").Code, "out_of_service")
+	r, err := h.s.Unshelve(h.ctx, 1, nil, []Target{{EventID: id}}, alarms.HiddenOutOfService, "admin", "fatto")
+	expect(t, "return to service", line(len(r), r[0].OK, err), "1 true <nil>")
+	expect(t, "back in service", h.state(id), alarms.StateUnacked)
 	// A point with nothing open can be shelved too (by tag and definition).
-	h.clear(id2)
-	_, _, _ = h.s.Ack(ctx, 1, []int{id2}, "anna", "")
-	if r, _ := h.s.Shelve(ctx, 1, []Target{{TagID: 2, DefinitionID: &d}}, alarms.HiddenShelved, time.Minute, nil, "prova", "anna"); !r[0].OK {
-		t.Errorf("shelve a quiet point: %+v", r[0])
-	}
-	if sh, _ := h.s.Shelves(ctx, 1); len(sh) != 1 || sh[0].Point != alarms.PointKey(2, &d, "high") {
-		t.Errorf("shelves: %+v", sh)
-	}
-	if sh, _ := h.s.Shelves(ctx, 2); len(sh) != 0 {
-		t.Errorf("org 2 sees org 1's shelves: %+v", sh)
-	}
+	h.clear(id)
+	h.ack(1, id, "")
+	r, _ = h.s.Shelve(h.ctx, 1, []Target{{TagID: 2, DefinitionID: &d}}, alarms.HiddenShelved, time.Minute, nil, "prova", "anna")
+	expect(t, "shelve a quiet point", r[0].OK, true)
+	sh, _ := h.s.Shelves(h.ctx, 1)
+	expect(t, "shelves", len(sh) == 1 && sh[0].Point == alarms.PointKey(2, &d, "high"), true)
+	sh, _ = h.s.Shelves(h.ctx, 2)
+	expect(t, "org 2 sees org 1's shelves", len(sh), 0)
 }
 
 func TestSuppressionByMachineState(t *testing.T) {
 	h := newHarness(t)
-	ctx := context.Background()
 	d := h.def(1, "critical", "suppress_when_not_running = TRUE")
 	h.exec(`INSERT INTO alarm_escalation_policies (org_id, name, levels) VALUES (1, 'P', '[{"delay_s":0,"user_ids":[1]}]')`)
 	h.machine = "setup"
 	id := h.raise(1, d)
-	if st := h.state(1, id); st != alarms.StateSuppressed {
-		t.Fatalf("raised while its machine is in setup: %s", st)
-	}
-	var esc int
-	_ = h.db.QueryRow(`SELECT COUNT(*) FROM alarm_escalations WHERE event_id = $1`, id).Scan(&esc)
-	if esc != 0 {
-		t.Error("a suppressed alarm escalates")
-	}
+	expect(t, "raised while its machine is in setup", h.state(id), alarms.StateSuppressed)
+	expect(t, "a suppressed alarm escalates", h.value(`SELECT COUNT(*) FROM alarm_escalations WHERE event_id = $1`, id), 0)
 	h.machine = "running"
-	w := &Worker{Service: h.s}
-	w.Once(ctx, true)
-	if st := h.state(1, id); st != alarms.StateUnacked {
-		t.Fatalf("machine running again: %s", st)
-	}
-	if len(h.announce) != 1 {
-		t.Errorf("announced when no longer suppressed: %+v", h.announce)
-	}
-	w.Once(ctx, false)
-	if len(h.notify.emails) != 1 || h.notify.emails[0][0] != "anna@acme.test" {
-		t.Errorf("escalated once on screen: %v", h.notify.emails)
-	}
-	if got := h.actions(1, id); !strings.HasPrefix(got, "raise:UNACK suppress:DSUPR unsuppress:UNACK escalate:UNACK") {
-		t.Errorf("log: %s", got)
-	}
+	h.w.Once(h.ctx, true)
+	expect(t, "machine running again", h.state(id), alarms.StateUnacked)
+	expect(t, "announced when no longer suppressed", len(h.announce), 1)
+	h.w.Once(h.ctx, false)
+	expect(t, "escalated once on screen", h.notify.sent(), []string{"anna@acme.test L1"})
+	expect(t, "log", strings.HasPrefix(h.actions(id), "raise:UNACK suppress:DSUPR unsuppress:UNACK escalate:UNACK"), true)
 	// A rule can suppress too.
 	h.exec(`INSERT INTO automation_rules (org_id, name) VALUES (1, 'avviamento')`)
 	h.exec(`INSERT INTO rule_state (rule_id, state) VALUES (1, 'active')`)
-	d2 := h.def(2, "warning", "suppress_rule_id = 1")
-	id2 := h.raise(2, d2)
-	if st := h.state(1, id2); st != alarms.StateSuppressed {
-		t.Errorf("suppressed by an active rule: %s", st)
-	}
-	dt, _ := h.s.Get(ctx, 1, id2)
-	if !strings.Contains(dt.SuppressedReason, "avviamento") {
-		t.Errorf("reason: %q", dt.SuppressedReason)
-	}
+	id2 := h.raise(2, h.def(2, "warning", "suppress_rule_id = 1"))
+	expect(t, "suppressed by an active rule", h.state(id2), alarms.StateSuppressed)
+	expect(t, "reason", h.get(1, id2).SuppressedReason, `rule "avviamento" active`)
 }
 
 func TestEscalationTimingAndStopOnAck(t *testing.T) {
 	h := newHarness(t)
-	ctx := context.Background()
-	p, err := h.s.SavePolicy(ctx, 1, alarms.EscalationPolicy{Name: "Critici", Enabled: true, Priorities: []int{1}, StopOnClear: true,
+	p, err := h.s.SavePolicy(h.ctx, 1, &alarms.EscalationPolicy{Name: "Critici", Enabled: true, Priorities: []int{1}, StopOnClear: true,
 		RepeatCount: 1, RepeatIntervalS: 30, Levels: []alarms.EscalationLevel{
 			{DelayS: 0, UserIDs: []int{1}},
 			{DelayS: 60, Emails: []string{"capoturno@acme.test"}, Channels: []string{"slack"}},
@@ -448,112 +407,81 @@ func TestEscalationTimingAndStopOnAck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.s.SavePolicy(ctx, 1, alarms.EscalationPolicy{Name: "x", Enabled: true, Levels: []alarms.EscalationLevel{{UserIDs: []int{3}}}}); CodeOf(err) != "invalid_policy" {
-		t.Errorf("a policy naming another organization's user: %v", err)
-	}
-	if _, err := h.s.Policy(ctx, 2, p.ID); !errors.Is(err, ErrNotFound) {
-		t.Error("org 2 reads org 1's policy")
-	}
+	_, err = h.s.SavePolicy(h.ctx, 1, &alarms.EscalationPolicy{Name: "x", Enabled: true, Levels: []alarms.EscalationLevel{{UserIDs: []int{3}}}})
+	expect(t, "a policy naming another organization's user", CodeOf(err), "invalid_policy")
+	_, err = h.s.Policy(h.ctx, 2, p.ID)
+	expect(t, "org 2 reads org 1's policy", errors.Is(err, ErrNotFound), true)
 	d := h.def(2, "critical", "")
-	low := h.def(2, "info", "")
-	w := &Worker{Service: h.s}
 	t0 := h.clk.t
 	id := h.raise(2, d)
-	h.raise(2, low) // priority 4: no policy covers it
-	w.Once(ctx, false)
-	if len(h.notify.emails) != 1 || h.notify.emails[0][0] != "anna@acme.test" || !strings.Contains(h.notify.subs[0], "Escalation level 1") {
-		t.Fatalf("level 1 at once: %v %v", h.notify.emails, h.notify.subs)
+	h.raise(2, h.def(2, "info", "")) // priority 4: no policy covers it
+	at := func(s int) {
+		h.clk.t = t0.Add(time.Duration(s) * time.Second)
+		h.w.Once(h.ctx, false)
 	}
-	h.clk.t = t0.Add(59 * time.Second)
-	w.Once(ctx, false)
-	if len(h.notify.emails) != 1 {
-		t.Fatalf("level 2 early: %v", h.notify.emails)
-	}
-	h.clk.t = t0.Add(60 * time.Second)
-	w.Once(ctx, false)
-	if len(h.notify.emails) != 2 || h.notify.emails[1][0] != "capoturno@acme.test" || len(h.notify.chans) != 1 {
-		t.Fatalf("level 2 after its delay: %v %v", h.notify.emails, h.notify.chans)
-	}
-	dt, _ := h.s.Get(ctx, 1, id)
-	if dt.Escalation == nil || dt.Escalation.Level != 2 || dt.Escalation.NextAt == nil || !dt.Escalation.NextAt.Equal(t0.Add(90*time.Second)) {
-		t.Errorf("escalation state: %+v", dt.Escalation)
-	}
-	if res, _, _ := h.s.Ack(ctx, 1, []int{id}, "bruno", ""); !res[0].OK {
-		t.Fatal(res[0])
-	}
-	h.clk.t = t0.Add(10 * time.Minute)
-	w.Once(ctx, false)
-	if len(h.notify.emails) != 2 {
-		t.Errorf("escalated after the acknowledgement: %v", h.notify.emails)
-	}
-	dt, _ = h.s.Get(ctx, 1, id)
-	if dt.Escalation.StopReason != "acknowledged" {
-		t.Errorf("stop reason: %+v", dt.Escalation)
-	}
+	at(0)
+	expect(t, "level 1 at once", h.notify.sent(), []string{"anna@acme.test L1"})
+	at(59)
+	expect(t, "level 2 early", len(h.notify.sent()), 1)
+	at(60)
+	expect(t, "level 2 after its delay", h.notify.sent(), []string{"anna@acme.test L1", "capoturno@acme.test L2"})
+	expect(t, "and to its channel", h.notify.chans, [][]string{{"slack"}})
+	esc := h.get(1, id).Escalation
+	expect(t, "escalation state", line(esc.Level, esc.NextAt.Equal(t0.Add(90*time.Second))), "2 true")
+	expect(t, "ack", h.ack(1, id, "").OK, true)
+	at(600)
+	expect(t, "escalated after the acknowledgement", len(h.notify.sent()), 2)
+	expect(t, "stop reason", h.get(1, id).Escalation.StopReason, "acknowledged")
 
 	// Not acknowledged: the policy repeats once, 30 s after the last level,
 	// then it is through.
-	h.clk.t = t0.Add(time.Hour)
-	t1 := h.clk.t
+	t0 = t0.Add(time.Hour)
+	h.clk.t = t0
 	id2 := h.raise(2, d)
 	for _, s := range []int{0, 60, 90, 150, 400} {
-		h.clk.t = t1.Add(time.Duration(s) * time.Second)
-		w.Once(ctx, false)
+		at(s)
 	}
-	if n := len(h.notify.emails); n != 6 {
-		t.Errorf("sent %d, want 2 + 4 (two levels, repeated once)", n)
-	}
-	dt, _ = h.s.Get(ctx, 1, id2)
-	if dt.Escalation.StopReason != "completed" {
-		t.Errorf("a policy through: %+v", dt.Escalation)
-	}
+	expect(t, "sent: two levels, repeated once", len(h.notify.sent()), 6)
+	expect(t, "a policy through", h.get(1, id2).Escalation.StopReason, "completed")
 }
 
 func TestOnCallFromTheDatabase(t *testing.T) {
 	h := newHarness(t)
-	ctx := context.Background()
-	sc, err := h.s.SaveSchedule(ctx, 1, Schedule{Name: "Reperibilità", Enabled: true, OnCallSchedule: alarms.OnCallSchedule{
+	sc, err := h.s.SaveSchedule(h.ctx, 1, &Schedule{Name: "Reperibilità", Enabled: true, OnCallSchedule: alarms.OnCallSchedule{
 		Timezone: "Europe/Rome", Rotation: "weekly", HandoffWeekday: 1, HandoffTime: "08:00", StartDate: "2026-11-02", Participants: []int{1, 2}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.s.SaveSchedule(ctx, 1, Schedule{Name: "x", OnCallSchedule: alarms.OnCallSchedule{Timezone: "Europe/Rome",
-		Rotation: "daily", HandoffTime: "08:00", StartDate: "2026-11-02", Participants: []int{3}}}); CodeOf(err) != "invalid_schedule" {
-		t.Errorf("another organization's user on call: %v", err)
-	}
+	_, err = h.s.SaveSchedule(h.ctx, 1, &Schedule{Name: "x", OnCallSchedule: alarms.OnCallSchedule{Timezone: "Europe/Rome",
+		Rotation: "daily", HandoffTime: "08:00", StartDate: "2026-11-02", Participants: []int{3}}})
+	expect(t, "another organization's user on call", CodeOf(err), "invalid_schedule")
 	rome, _ := time.LoadLocation("Europe/Rome")
 	at := time.Date(2026, 11, 10, 12, 0, 0, 0, rome) // second week: bruno
-	now, err := h.s.WhoIsOnCall(ctx, 1, 0, at)
-	if err != nil || len(now) != 1 || now[0].Username != "bruno" || now[0].Email != "bruno@acme.test" {
-		t.Fatalf("on call: %+v %v", now, err)
+	who := func(id int, at time.Time) string {
+		now, werr := h.s.WhoIsOnCall(h.ctx, 1, id, at)
+		if werr != nil || len(now) != 1 {
+			return fmt.Sprint(now, werr)
+		}
+		return line(now[0].Username, now[0].Email, now[0].Override)
 	}
-	if _, err := h.s.AddOverride(ctx, 1, sc.ID, Override{UserID: 1, StartsAt: at.Add(-time.Hour), EndsAt: at.Add(time.Hour)}, "admin"); err != nil {
-		t.Fatal(err)
-	}
-	now, _ = h.s.WhoIsOnCall(ctx, 1, sc.ID, at)
-	if now[0].Username != "anna" || !now[0].Override {
-		t.Errorf("override: %+v", now[0])
-	}
-	if _, err := h.s.WhoIsOnCall(ctx, 2, sc.ID, at); !errors.Is(err, ErrNotFound) {
-		t.Errorf("org 2 reads org 1's schedule: %v", err)
-	}
+	expect(t, "on call", who(0, at), "bruno bruno@acme.test false")
+	_, err = h.s.AddOverride(h.ctx, 1, sc.ID, &Override{UserID: 1, StartsAt: at.Add(-time.Hour), EndsAt: at.Add(time.Hour)}, "admin")
+	expect(t, "override added", err, nil)
+	expect(t, "override", who(sc.ID, at), "anna anna@acme.test true")
+	_, err = h.s.WhoIsOnCall(h.ctx, 2, sc.ID, at)
+	expect(t, "org 2 reads org 1's schedule", errors.Is(err, ErrNotFound), true)
 	// An escalation to the schedule reaches whoever is on call.
-	if _, err := h.s.SavePolicy(ctx, 1, alarms.EscalationPolicy{Name: "Reperibile", Enabled: true,
-		Levels: []alarms.EscalationLevel{{DelayS: 0, ScheduleIDs: []int{sc.ID}}}}); err != nil {
-		t.Fatal(err)
-	}
+	_, err = h.s.SavePolicy(h.ctx, 1, &alarms.EscalationPolicy{Name: "Reperibile", Enabled: true,
+		Levels: []alarms.EscalationLevel{{DelayS: 0, ScheduleIDs: []int{sc.ID}}}})
+	expect(t, "policy", err, nil)
 	h.clk.t = at.Add(2 * time.Hour) // the override is over: bruno
-	d := h.def(2, "warning", "")
-	h.raise(2, d)
-	(&Worker{Service: h.s}).Once(ctx, false)
-	if len(h.notify.emails) != 1 || h.notify.emails[0][0] != "bruno@acme.test" {
-		t.Errorf("escalated to the one on call: %v", h.notify.emails)
-	}
+	h.raise(2, h.def(2, "warning", ""))
+	h.w.Once(h.ctx, false)
+	expect(t, "escalated to the one on call", h.notify.sent(), []string{"bruno@acme.test L1"})
 }
 
 func TestKPIFromTheDatabase(t *testing.T) {
 	h := newHarness(t)
-	ctx := context.Background()
 	from := time.Date(2026, 12, 4, 3, 0, 0, 0, time.UTC)
 	// The burst of internal/alarms' TestKPIComputation, as rows.
 	h.exec(`INSERT INTO alarm_events (tag_id, status, alarm_type, severity, message, trigger_time, clear_time, ack_required)
@@ -566,16 +494,15 @@ func TestKPIFromTheDatabase(t *testing.T) {
 		VALUES (2, 'CLEARED', 'c', 'critical', 'C', $1::timestamptz + INTERVAL '30 minutes', $1::timestamptz + INTERVAL '32 minutes', 'anna',
 		$1::timestamptz + INTERVAL '40 minutes')`, from)
 	h.exec(`INSERT INTO alarm_events (tag_id, status, alarm_type, severity, message, trigger_time) VALUES (3, 'ACTIVE', 'x', 'critical', 'rival', $1)`, from.Add(time.Minute))
-	r, err := h.s.KPI(ctx, 1, from, from.Add(time.Hour), KPIFilter{})
+	r, err := h.s.KPI(h.ctx, 1, from, from.Add(time.Hour), KPIFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Total != 20 || r.FloodIntervals != 1 || r.PercentTimeInFlood != 16.67 || r.MaxPer10Min != 19 ||
-		r.Top[0].Count != 15 || len(r.Chattering) != 1 || r.Chattering[0].Tag != "pressure" || r.FleetingCount != 4 ||
-		r.MTTAS == nil || *r.MTTAS != 120 || r.MTTRS == nil || *r.MTTRS != 45.2 {
-		t.Errorf("kpi: %+v", r)
-	}
-	if r2, _ := h.s.KPI(ctx, 2, from, from.Add(time.Hour), KPIFilter{}); r2.Total != 1 {
-		t.Errorf("org 2 counts org 1's alarms: %d", r2.Total)
-	}
+	expect(t, "kpi", line(r.Total, r.FloodIntervals, r.PercentTimeInFlood, r.MaxPer10Min, r.Top[0].Count, len(r.Chattering),
+		r.Chattering[0].Tag, r.FleetingCount, *r.MTTAS, *r.MTTRS), "20 1 16.67 19 15 1 pressure 4 120 45.2")
+	r2, _ := h.s.KPI(h.ctx, 2, from, from.Add(time.Hour), KPIFilter{})
+	expect(t, "org 2 counts only its own", r2.Total, 1)
 }
+
+// line is its arguments separated by spaces, whatever their types.
+func line(a ...interface{}) string { return strings.TrimSuffix(fmt.Sprintln(a...), "\n") }

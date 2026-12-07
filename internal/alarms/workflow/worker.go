@@ -19,6 +19,56 @@ import (
 // suppressed: an alarm is never hidden on a guess), or while its rule
 // (suppress_rule_id, internal/calc) is active.
 func (s *Service) judgeSuppression(ctx context.Context, ids []int) {
+	wanted, err := s.wantedSuppressions(ctx, ids)
+	if err != nil {
+		log.Printf("[ALARM-WF] suppression: %v", err)
+		return
+	}
+	cur, err := s.currentSuppressions(ctx, ids)
+	if err != nil {
+		return
+	}
+	var changed []int
+	for id, w := range wanted {
+		reason, ok := cur[id]
+		switch {
+		case !ok:
+			if _, err := s.DB.ExecContext(ctx, `INSERT INTO alarm_suppressions (definition_id, org_id, reason, since) VALUES ($1, $2, $3, $4)
+				ON CONFLICT (definition_id) DO UPDATE SET reason = EXCLUDED.reason`, id, w.org, w.reason, s.now()); err == nil {
+				changed = append(changed, id)
+			}
+		case reason != w.reason:
+			_, _ = s.DB.ExecContext(ctx, `UPDATE alarm_suppressions SET reason = $2 WHERE definition_id = $1`, id, w.reason)
+		}
+	}
+	for id := range cur {
+		if _, ok := wanted[id]; !ok {
+			if _, err := s.DB.ExecContext(ctx, `DELETE FROM alarm_suppressions WHERE definition_id = $1`, id); err == nil {
+				changed = append(changed, id)
+			}
+		}
+	}
+	if len(changed) == 0 {
+		return
+	}
+	reason := "suppression by design"
+	if len(changed) == 1 {
+		if w, ok := wanted[changed[0]]; ok {
+			reason = w.reason
+		} else {
+			reason = "no longer " + cur[changed[0]]
+		}
+	}
+	s.refreshOverlay(ctx, "e.definition_id = ANY($1)", []interface{}{pq.Array(changed)}, reason, "system", true)
+}
+
+type suppression struct {
+	org    int
+	reason string
+}
+
+// wantedSuppressions: the definitions that should be suppressed now.
+func (s *Service) wantedSuppressions(ctx context.Context, ids []int) (map[int]suppression, error) {
 	q := `
 		SELECT d.id, s.org_id, d.suppress_when_not_running, COALESCE(ar.name, ''), COALESCE(rs.state, ''),
 		       (SELECT at.asset_id FROM asset_tags at JOIN assets x ON x.id = at.asset_id AND x.org_id = s.org_id
@@ -36,14 +86,10 @@ func (s *Service) judgeSuppression(ctx context.Context, ids []int) {
 	}
 	rows, err := s.DB.QueryContext(ctx, q, args...)
 	if err != nil {
-		log.Printf("[ALARM-WF] suppression: %v", err)
-		return
+		return nil, err
 	}
-	type want struct {
-		org    int
-		reason string
-	}
-	wanted := map[int]want{}
+	defer func() { _ = rows.Close() }()
+	wanted := map[int]suppression{}
 	for rows.Next() {
 		var id, org int
 		var notRunning bool
@@ -52,66 +98,41 @@ func (s *Service) judgeSuppression(ctx context.Context, ids []int) {
 		if rows.Scan(&id, &org, &notRunning, &rule, &ruleState, &asset) != nil {
 			continue
 		}
-		switch {
-		case ruleState == "active":
-			wanted[id] = want{org, fmt.Sprintf("rule %q active", rule)}
-		case notRunning && asset.Valid && s.MachineState != nil:
+		if ruleState == "active" {
+			wanted[id] = suppression{org, fmt.Sprintf("rule %q active", rule)}
+			continue
+		}
+		if notRunning && asset.Valid && s.MachineState != nil {
 			if st, ok := s.MachineState(org, int(asset.Int64)); ok && st != "running" {
-				wanted[id] = want{org, "machine " + st}
+				wanted[id] = suppression{org, "machine " + st}
 			}
 		}
 	}
-	_ = rows.Close()
+	return wanted, rows.Err()
+}
 
-	cq := `SELECT definition_id, reason FROM alarm_suppressions`
-	cargs := []interface{}{}
+// currentSuppressions: what alarm_suppressions says.
+func (s *Service) currentSuppressions(ctx context.Context, ids []int) (map[int]string, error) {
+	q := `SELECT definition_id, reason FROM alarm_suppressions`
+	args := []interface{}{}
 	if ids != nil {
-		cq += ` WHERE definition_id = ANY($1)`
-		cargs = append(cargs, pq.Array(ids))
+		q += ` WHERE definition_id = ANY($1)`
+		args = append(args, pq.Array(ids))
 	}
-	cur := map[int]string{}
-	crows, err := s.DB.QueryContext(ctx, cq, cargs...)
+	rows, err := s.DB.QueryContext(ctx, q, args...)
 	if err != nil {
-		return
+		return nil, err
 	}
-	for crows.Next() {
+	defer func() { _ = rows.Close() }()
+	cur := map[int]string{}
+	for rows.Next() {
 		var id int
 		var reason string
-		if crows.Scan(&id, &reason) == nil {
+		if rows.Scan(&id, &reason) == nil {
 			cur[id] = reason
 		}
 	}
-	_ = crows.Close()
-
-	var changed []int
-	for id, w := range wanted {
-		if _, ok := cur[id]; !ok {
-			if _, err := s.DB.ExecContext(ctx, `INSERT INTO alarm_suppressions (definition_id, org_id, reason, since) VALUES ($1, $2, $3, $4)
-				ON CONFLICT (definition_id) DO UPDATE SET reason = EXCLUDED.reason`, id, w.org, w.reason, s.now()); err == nil {
-				changed = append(changed, id)
-			}
-		} else if cur[id] != w.reason {
-			_, _ = s.DB.ExecContext(ctx, `UPDATE alarm_suppressions SET reason = $2 WHERE definition_id = $1`, id, w.reason)
-		}
-	}
-	for id := range cur {
-		if _, ok := wanted[id]; !ok {
-			if _, err := s.DB.ExecContext(ctx, `DELETE FROM alarm_suppressions WHERE definition_id = $1`, id); err == nil {
-				changed = append(changed, id)
-			}
-		}
-	}
-	if len(changed) > 0 {
-		reason := "suppression by design"
-		if len(changed) == 1 {
-			if w, ok := wanted[changed[0]]; ok {
-				reason = w.reason
-			} else {
-				reason = "no longer " + cur[changed[0]]
-			}
-		}
-		s.refreshOverlay(ctx, "e.definition_id = ANY($1)", []interface{}{pq.Array(changed)}, reason, "system", true)
-	}
+	return cur, rows.Err()
 }
 
 // Worker runs the timed part of the workflow: shelves that expire,

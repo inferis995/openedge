@@ -83,7 +83,11 @@ type KPIReport struct {
 // ComputeKPI works out the report. occ are the alarms raised in [from, to)
 // (others are ignored); open are the alarms active now (for stale and
 // standing).
-func ComputeKPI(occ, open []KPIOccurrence, from, to, now time.Time, s Settings) KPIReport {
+func ComputeKPI(occ, open []KPIOccurrence, from, to, now time.Time, settings *Settings) KPIReport {
+	s := DefaultSettings()
+	if settings != nil {
+		s = *settings
+	}
 	s.Normalize()
 	r := KPIReport{From: from, To: to, ByPriority: map[string]int{"1": 0, "2": 0, "3": 0, "4": 0},
 		FloodThreshold: s.FloodThreshold, Top: []KPIPoint{}, Chattering: []KPIPoint{}, Fleeting: []KPIPoint{}, Stale: []KPIPoint{},
@@ -96,42 +100,83 @@ func ComputeKPI(occ, open []KPIOccurrence, from, to, now time.Time, s Settings) 
 	if !to.After(from) {
 		return r
 	}
-	var in []KPIOccurrence
-	for _, o := range occ {
-		if o.Annunciated && !o.Raised.Before(from) && o.Raised.Before(to) {
-			in = append(in, o)
+	k := &kpiWork{r: &r, s: &s, from: from, byPoint: map[string][]*KPIOccurrence{}, fleeting: map[string]int{}}
+	for i := range occ {
+		if o := &occ[i]; o.Annunciated && !o.Raised.Before(from) && o.Raised.Before(to) {
+			k.in = append(k.in, o)
 		}
 	}
-	sort.SliceStable(in, func(i, j int) bool { return in[i].Raised.Before(in[j].Raised) })
-	r.Total = len(in)
-	span := to.Sub(from)
-	ops := float64(s.OperatorPositions)
+	sort.SliceStable(k.in, func(i, j int) bool { return k.in[i].Raised.Before(k.in[j].Raised) })
+	r.Total = len(k.in)
+	k.rates(to.Sub(from))
+	k.times()
+	k.points()
+	k.standing(open, now)
+	return r
+}
+
+// kpiWork is one computation of ComputeKPI.
+type kpiWork struct {
+	r        *KPIReport
+	s        *Settings
+	from     time.Time
+	in       []*KPIOccurrence
+	byPoint  map[string][]*KPIOccurrence
+	order    []string // points by first raised
+	fleeting map[string]int
+}
+
+// rates: per operator, per interval, floods.
+func (k *kpiWork) rates(span time.Duration) {
+	r, ops := k.r, float64(k.s.OperatorPositions)
 	r.AvgPer10Min = round2(float64(r.Total) / (span.Minutes() / 10) / ops)
 	r.AvgPerHour = round2(float64(r.Total) / span.Hours() / ops)
 	r.AvgPerDay = round2(float64(r.Total) / (span.Hours() / 24) / ops)
-
 	// Fixed 10-minute and hour intervals from the start of the period.
 	const ten = 10 * time.Minute
 	r.Intervals = int((span + ten - 1) / ten)
 	per10 := make([]int, r.Intervals)
 	perHour := make([]int, int((span+time.Hour-1)/time.Hour))
-	byPoint := map[string][]KPIOccurrence{}
-	var order []string
-	var ackSum, clearSum float64
-	var nAck, nClear, inTarget int
-	fleeting := map[string]int{}
-	for _, o := range in {
+	for _, o := range k.in {
 		r.ByPriority[strconv.Itoa(o.Priority)]++
-		per10[int(o.Raised.Sub(from)/ten)]++
-		perHour[int(o.Raised.Sub(from)/time.Hour)]++
-		if _, seen := byPoint[o.Point]; !seen {
-			order = append(order, o.Point)
+		per10[int(o.Raised.Sub(k.from)/ten)]++
+		perHour[int(o.Raised.Sub(k.from)/time.Hour)]++
+		if _, seen := k.byPoint[o.Point]; !seen {
+			k.order = append(k.order, o.Point)
 		}
-		byPoint[o.Point] = append(byPoint[o.Point], o)
+		k.byPoint[o.Point] = append(k.byPoint[o.Point], o)
+	}
+	for _, n := range per10 {
+		r.MaxPer10Min = maxInt(r.MaxPer10Min, n)
+		if n > k.s.FloodThreshold {
+			r.FloodIntervals++
+		}
+	}
+	for _, n := range perHour {
+		r.MaxPerHour = maxInt(r.MaxPerHour, n)
+	}
+	if r.Intervals > 0 {
+		r.PercentTimeInFlood = round2(100 * float64(r.FloodIntervals) / float64(r.Intervals))
+	}
+}
+
+func maxInt(a, b int) int {
+	if b > a {
+		return b
+	}
+	return a
+}
+
+// times: to acknowledge and to return to normal; fleeting alarms.
+func (k *kpiWork) times() {
+	var ackSum, clearSum float64
+	var nClear, inTarget int
+	fleetUnder := time.Duration(k.s.FleetingSeconds) * time.Second
+	for _, o := range k.in {
 		if o.Acked != nil {
 			d := o.Acked.Sub(o.Raised)
 			ackSum += d.Seconds()
-			nAck++
+			k.r.Acked++
 			if o.Target <= 0 || d <= o.Target {
 				inTarget++
 			}
@@ -140,89 +185,79 @@ func ComputeKPI(occ, open []KPIOccurrence, from, to, now time.Time, s Settings) 
 			d := o.Cleared.Sub(o.Raised)
 			clearSum += d.Seconds()
 			nClear++
-			if d < time.Duration(s.FleetingSeconds)*time.Second {
-				r.FleetingCount++
-				fleeting[o.Point]++
+			if d < fleetUnder {
+				k.r.FleetingCount++
+				k.fleeting[o.Point]++
 			}
 		}
 	}
-	for _, n := range per10 {
-		if n > r.MaxPer10Min {
-			r.MaxPer10Min = n
-		}
-		if n > s.FloodThreshold {
-			r.FloodIntervals++
-		}
-	}
-	for _, n := range perHour {
-		if n > r.MaxPerHour {
-			r.MaxPerHour = n
-		}
-	}
-	if r.Intervals > 0 {
-		r.PercentTimeInFlood = round2(100 * float64(r.FloodIntervals) / float64(r.Intervals))
-	}
-	r.Acked = nAck
-	if nAck > 0 {
-		v := round2(ackSum / float64(nAck))
-		r.MTTAS = &v
-		pct := round2(100 * float64(inTarget) / float64(nAck))
-		r.AckedWithinTarget = &pct
+	if k.r.Acked > 0 {
+		v := round2(ackSum / float64(k.r.Acked))
+		pct := round2(100 * float64(inTarget) / float64(k.r.Acked))
+		k.r.MTTAS, k.r.AckedWithinTarget = &v, &pct
 	}
 	if nClear > 0 {
 		v := round2(clearSum / float64(nClear))
-		r.MTTRS = &v
+		k.r.MTTRS = &v
 	}
+}
 
-	point := func(key string, count int) KPIPoint {
-		first := byPoint[key][0]
-		p := KPIPoint{Point: key, TagID: first.TagID, Tag: first.Tag, Message: first.Message, Count: count}
-		if r.Total > 0 {
-			p.Percent = round2(100 * float64(count) / float64(r.Total))
-		}
-		return p
+func (k *kpiWork) point(key string, count int) KPIPoint {
+	first := k.byPoint[key][0]
+	p := KPIPoint{Point: key, TagID: first.TagID, Tag: first.Tag, Message: first.Message, Count: count}
+	if k.r.Total > 0 {
+		p.Percent = round2(100 * float64(count) / float64(k.r.Total))
 	}
+	return p
+}
+
+// points: the bad actors, the chattering and the fleeting alarms.
+func (k *kpiWork) points() {
+	r := k.r
 	// Bad actors: most frequent first; ties by first raised.
-	keys := append([]string(nil), order...)
-	sort.SliceStable(keys, func(i, j int) bool { return len(byPoint[keys[i]]) > len(byPoint[keys[j]]) })
+	keys := append([]string(nil), k.order...)
+	sort.SliceStable(keys, func(i, j int) bool { return len(k.byPoint[keys[i]]) > len(k.byPoint[keys[j]]) })
 	topSum := 0
-	for i, k := range keys {
-		if i == 10 {
-			break
-		}
-		r.Top = append(r.Top, point(k, len(byPoint[k])))
-		topSum += len(byPoint[k])
+	for i := 0; i < len(keys) && i < 10; i++ {
+		r.Top = append(r.Top, k.point(keys[i], len(k.byPoint[keys[i]])))
+		topSum += len(k.byPoint[keys[i]])
 	}
 	if r.Total > 0 {
 		r.TopTenPercent = round2(100 * float64(topSum) / float64(r.Total))
 	}
 	// Chattering: as many activations as chatter_count within the window.
-	win := time.Duration(s.ChatterWindowS) * time.Second
-	for _, k := range keys {
-		list := byPoint[k]
-		best, j := 0, 0
-		for i := range list {
-			for list[i].Raised.Sub(list[j].Raised) > win {
-				j++
-			}
-			if n := i - j + 1; n > best {
-				best = n
-			}
-		}
-		if best >= s.ChatterCount {
-			p := point(k, len(list))
+	win := time.Duration(k.s.ChatterWindowS) * time.Second
+	for _, key := range keys {
+		list := k.byPoint[key]
+		if best := mostWithin(list, win); best >= k.s.ChatterCount {
+			p := k.point(key, len(list))
 			p.MaxInWindow = best
 			r.Chattering = append(r.Chattering, p)
 		}
-	}
-	for _, k := range keys {
-		if n := fleeting[k]; n > 0 {
-			r.Fleeting = append(r.Fleeting, point(k, n))
+		if n := k.fleeting[key]; n > 0 {
+			r.Fleeting = append(r.Fleeting, k.point(key, n))
 		}
 	}
-	// Standing and stale, from what is active now.
-	staleAfter := time.Duration(s.StaleHours) * time.Hour
-	for _, o := range open {
+}
+
+// mostWithin is the most occurrences (sorted by time) within any window.
+func mostWithin(list []*KPIOccurrence, win time.Duration) int {
+	best, j := 0, 0
+	for i := range list {
+		for list[i].Raised.Sub(list[j].Raised) > win {
+			j++
+		}
+		best = maxInt(best, i-j+1)
+	}
+	return best
+}
+
+// standing: what is active now, and what of it is stale.
+func (k *kpiWork) standing(open []KPIOccurrence, now time.Time) {
+	r := k.r
+	staleAfter := time.Duration(k.s.StaleHours) * time.Hour
+	for i := range open {
+		o := &open[i]
 		if o.Cleared != nil {
 			continue
 		}
@@ -237,7 +272,6 @@ func ComputeKPI(occ, open []KPIOccurrence, from, to, now time.Time, s Settings) 
 	if len(r.Stale) > 50 {
 		r.Stale = r.Stale[:50]
 	}
-	return r
 }
 
 func round2(v float64) float64 {

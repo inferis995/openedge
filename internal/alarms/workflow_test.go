@@ -2,6 +2,8 @@ package alarms
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -206,85 +208,75 @@ func TestEscalationTiming(t *testing.T) {
 	}
 }
 
+// same compares as text: one line per check keeps a scenario readable.
+func same(t *testing.T, what string, got, want interface{}) {
+	t.Helper()
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("%s: got %v, want %v", what, got, want)
+	}
+}
+
+// onCall says who is on call at when, as "user from–until" in the zone.
+func onCall(s *OnCallSchedule, when time.Time, ov []OnCallOverride) string {
+	oc, ok := s.At(when, ov)
+	if !ok {
+		return "nobody"
+	}
+	loc, _ := time.LoadLocation(s.Timezone)
+	return fmt.Sprintf("%d %s–%s %v", oc.UserID, oc.From.In(loc).Format("02/01 15:04"), oc.Until.In(loc).Format("02/01 15:04"), oc.Override)
+}
+
 func TestOnCallRotationAcrossDST(t *testing.T) {
 	rome, _ := time.LoadLocation("Europe/Rome")
-	s := OnCallSchedule{Timezone: "Europe/Rome", Rotation: "daily", HandoffTime: "08:00", StartDate: "2026-03-27",
+	s := &OnCallSchedule{Timezone: "Europe/Rome", Rotation: "daily", HandoffTime: "08:00", StartDate: "2026-03-27",
 		Participants: []int{10, 20, 30}}
-	if err := s.Validate(); err != nil {
-		t.Fatal(err)
-	}
-	at := func(y int, m time.Month, d, h, min int) time.Time { return time.Date(y, m, d, h, min, 0, 0, rome) }
-	check := func(when time.Time, user int, from, until time.Time) {
-		t.Helper()
-		oc, ok := s.At(when, nil)
-		if !ok || oc.UserID != user || !oc.From.Equal(from) || !oc.Until.Equal(until) {
-			t.Errorf("%s: %+v %v, want user %d %s–%s", when, oc, ok, user, from, until)
-		}
-	}
-	if _, ok := s.At(at(2026, 3, 27, 7, 59), nil); ok {
-		t.Error("on call before the schedule starts")
-	}
-	check(at(2026, 3, 27, 8, 0), 10, at(2026, 3, 27, 8, 0), at(2026, 3, 28, 8, 0))
+	same(t, "valid", s.Validate(), nil)
+	at := func(m time.Month, d, h, min int) time.Time { return time.Date(2026, m, d, h, min, 0, 0, rome) }
+	same(t, "before the schedule starts", onCall(s, at(3, 27, 7, 59), nil), "nobody")
+	same(t, "first shift", onCall(s, at(3, 27, 8, 0), nil), "10 27/03 08:00–28/03 08:00 false")
 	// The night of 29 March the clocks go forward: the shift of the 28th is
 	// 23 hours long and the handover stays at 08:00.
-	check(at(2026, 3, 29, 7, 59), 20, at(2026, 3, 28, 8, 0), at(2026, 3, 29, 8, 0))
-	if d := at(2026, 3, 29, 8, 0).Sub(at(2026, 3, 28, 8, 0)); d != 23*time.Hour {
-		t.Errorf("spring shift %s", d)
-	}
-	check(at(2026, 3, 29, 8, 0), 30, at(2026, 3, 29, 8, 0), at(2026, 3, 30, 8, 0))
-	check(at(2026, 3, 30, 9, 0), 10, at(2026, 3, 30, 8, 0), at(2026, 3, 31, 8, 0))
+	same(t, "the shift with the spring change", onCall(s, at(3, 29, 7, 59), nil), "20 28/03 08:00–29/03 08:00 false")
+	same(t, "it lasts 23 h", at(3, 29, 8, 0).Sub(at(3, 28, 8, 0)), 23*time.Hour)
+	same(t, "after it", onCall(s, at(3, 29, 8, 0), nil), "30 29/03 08:00–30/03 08:00 false")
+	same(t, "the rotation goes round", onCall(s, at(3, 30, 9, 0), nil), "10 30/03 08:00–31/03 08:00 false")
 	// 25 October the clocks go back: a 25-hour shift.
-	day := civil(2026, 10, 24) - civil(2026, 3, 27)
-	user := s.Participants[day%3]
-	check(at(2026, 10, 25, 7, 30), user, at(2026, 10, 24, 8, 0), at(2026, 10, 25, 8, 0))
-	if d := at(2026, 10, 25, 8, 0).Sub(at(2026, 10, 24, 8, 0)); d != 25*time.Hour {
-		t.Errorf("autumn shift %s", d)
-	}
+	user := s.Participants[(civil(2026, 10, 24)-civil(2026, 3, 27))%3]
+	same(t, "the shift with the autumn change", onCall(s, at(10, 25, 7, 30), nil), fmt.Sprintf("%d 24/10 08:00–25/10 08:00 false", user))
+	same(t, "it lasts 25 h", at(10, 25, 8, 0).Sub(at(10, 24, 8, 0)), 25*time.Hour)
 
 	// A handover inside the hour the clocks skip (02:30 on 29 March) is one
 	// boundary: the shift before ends where the shift after begins.
-	n := OnCallSchedule{Timezone: "Europe/Rome", Rotation: "daily", HandoffTime: "02:30", StartDate: "2026-03-01", Participants: []int{1, 2}}
+	n := &OnCallSchedule{Timezone: "Europe/Rome", Rotation: "daily", HandoffTime: "02:30", StartDate: "2026-03-01", Participants: []int{1, 2}}
 	before, _ := n.At(time.Date(2026, 3, 29, 0, 59, 0, 0, time.UTC), nil) // 01:59 CET
 	after, _ := n.At(time.Date(2026, 3, 29, 2, 0, 0, 0, time.UTC), nil)   // 04:00 CEST
-	if before.UserID == after.UserID || !before.Until.Equal(after.From) {
-		t.Errorf("skipped handover: %+v → %+v", before, after)
-	}
-
-	// New York, weekly on Monday 09:00, from a Wednesday: the first handover
-	// is the Monday after.
-	w := OnCallSchedule{Timezone: "America/New_York", Rotation: "weekly", HandoffWeekday: 1, HandoffTime: "09:00",
-		StartDate: "2026-11-04", Participants: []int{7, 8}}
-	ny, _ := time.LoadLocation("America/New_York")
-	if _, ok := w.At(time.Date(2026, 11, 8, 12, 0, 0, 0, ny), nil); ok {
-		t.Error("on call before the first handover")
-	}
-	first, _ := w.At(time.Date(2026, 11, 9, 9, 0, 0, 0, ny), nil)
-	second, _ := w.At(time.Date(2026, 11, 16, 8, 59, 0, 0, ny), nil)
-	third, _ := w.At(time.Date(2026, 11, 16, 9, 0, 0, 0, ny), nil)
-	if first.UserID != 7 || second.UserID != 7 || third.UserID != 8 {
-		t.Errorf("weekly: %d %d %d", first.UserID, second.UserID, third.UserID)
-	}
-	// Across the US change (1 November 2026) weekly shifts are 7 local days.
-	w.StartDate = "2026-10-26"
-	a, _ := w.At(time.Date(2026, 10, 28, 12, 0, 0, 0, ny), nil)
-	if a.Until.Sub(a.From) != 7*24*time.Hour+time.Hour {
-		t.Errorf("the week of the change is %s", a.Until.Sub(a.From))
-	}
+	same(t, "skipped handover", before.UserID != after.UserID && before.Until.Equal(after.From), true)
 
 	// Overrides beat the rotation, the latest one given first.
 	ov := []OnCallOverride{
-		{UserID: 99, Start: at(2026, 3, 29, 0, 0), End: at(2026, 3, 30, 0, 0)},
-		{UserID: 98, Start: at(2026, 3, 29, 12, 0), End: at(2026, 3, 29, 14, 0)},
+		{UserID: 99, Start: at(3, 29, 0, 0), End: at(3, 30, 0, 0)},
+		{UserID: 98, Start: at(3, 29, 12, 0), End: at(3, 29, 14, 0)},
 	}
-	if oc, _ := s.At(at(2026, 3, 29, 13, 0), ov); oc.UserID != 98 || !oc.Override {
-		t.Errorf("override: %+v", oc)
-	}
-	if oc, _ := s.At(at(2026, 3, 29, 15, 0), ov); oc.UserID != 99 {
-		t.Errorf("override: %+v", oc)
-	}
-	if oc, _ := s.At(at(2026, 3, 30, 0, 0), ov); oc.UserID != 30 || oc.Override {
-		t.Errorf("after the override: %+v", oc)
-	}
+	same(t, "the latest override", onCall(s, at(3, 29, 13, 0), ov), "98 29/03 12:00–29/03 14:00 true")
+	same(t, "the earlier override", onCall(s, at(3, 29, 15, 0), ov), "99 29/03 00:00–30/03 00:00 true")
+	same(t, "after the overrides", onCall(s, at(3, 30, 0, 0), ov), "30 29/03 08:00–30/03 08:00 false")
+}
+
+func TestOnCallWeekly(t *testing.T) {
+	ny, _ := time.LoadLocation("America/New_York")
+	// New York, weekly on Monday 09:00, from a Wednesday: the first handover
+	// is the Monday after.
+	w := &OnCallSchedule{Timezone: "America/New_York", Rotation: "weekly", HandoffWeekday: 1, HandoffTime: "09:00",
+		StartDate: "2026-11-04", Participants: []int{7, 8}}
+	at := func(m time.Month, d, h, min int) time.Time { return time.Date(2026, m, d, h, min, 0, 0, ny) }
+	same(t, "before the first handover", onCall(w, at(11, 8, 12, 0), nil), "nobody")
+	same(t, "first week", onCall(w, at(11, 9, 9, 0), nil), "7 09/11 09:00–16/11 09:00 false")
+	same(t, "end of the first week", onCall(w, at(11, 16, 8, 59), nil), "7 09/11 09:00–16/11 09:00 false")
+	same(t, "second week", onCall(w, at(11, 16, 9, 0), nil), "8 16/11 09:00–23/11 09:00 false")
+	// Across the US change (1 November 2026) a weekly shift is 7 local days.
+	w.StartDate = "2026-10-26"
+	a, _ := w.At(at(10, 28, 12, 0), nil)
+	same(t, "the week of the change", a.Until.Sub(a.From), 7*24*time.Hour+time.Hour)
 }
 
 // A scripted burst: the figures of ISA-18.2 worked out by hand.
@@ -305,49 +297,32 @@ func TestKPIComputation(t *testing.T) {
 		occ = append(occ, KPIOccurrence{Point: "dB", TagID: 2, Tag: "b", Priority: 2, Raised: from.Add(at), Cleared: tm(at + time.Second), Annunciated: true})
 	}
 	// Point C: one alarm half an hour in, acknowledged after 2 minutes,
-	// back to normal after 10.
-	occ = append(occ, KPIOccurrence{Point: "dC", TagID: 3, Tag: "c", Priority: 1, Raised: from.Add(30 * time.Minute),
-		Acked: tm(32 * time.Minute), Cleared: tm(40 * time.Minute), Annunciated: true, Target: 5 * time.Minute})
-	// Not counted: shelved when raised, and one outside the period.
-	occ = append(occ, KPIOccurrence{Point: "dD", Priority: 4, Raised: from.Add(time.Minute), Annunciated: false},
+	// back to normal after 10. Not counted: shelved when raised, and one
+	// outside the period.
+	occ = append(occ,
+		KPIOccurrence{Point: "dC", TagID: 3, Tag: "c", Priority: 1, Raised: from.Add(30 * time.Minute),
+			Acked: tm(32 * time.Minute), Cleared: tm(40 * time.Minute), Annunciated: true, Target: 5 * time.Minute},
+		KPIOccurrence{Point: "dD", Priority: 4, Raised: from.Add(time.Minute), Annunciated: false},
 		KPIOccurrence{Point: "dA", Priority: 3, Raised: to, Annunciated: true})
 	now := to.Add(48 * time.Hour)
 	open := []KPIOccurrence{{Point: "dE", TagID: 5, Tag: "e", Raised: now.Add(-25 * time.Hour)}, {Point: "dF", Raised: now.Add(-time.Hour)}}
-	r := ComputeKPI(occ, open, from, to, now, DefaultSettings())
-	if r.Total != 20 || r.ByPriority["3"] != 15 || r.ByPriority["2"] != 4 || r.ByPriority["1"] != 1 {
-		t.Errorf("total %d %v", r.Total, r.ByPriority)
-	}
-	if r.Intervals != 6 || r.FloodIntervals != 1 || r.PercentTimeInFlood != 16.67 || r.MaxPer10Min != 19 {
-		t.Errorf("flood: %d/%d %.2f%% max %d", r.FloodIntervals, r.Intervals, r.PercentTimeInFlood, r.MaxPer10Min)
-	}
-	if r.AvgPer10Min != 3.33 || r.AvgPerHour != 20 || r.AvgPerDay != 480 || r.MaxPerHour != 20 {
-		t.Errorf("rates %.2f %.2f %.2f %d", r.AvgPer10Min, r.AvgPerHour, r.AvgPerDay, r.MaxPerHour)
-	}
-	if len(r.Top) != 3 || r.Top[0].Point != "dA" || r.Top[0].Count != 15 || r.Top[0].Percent != 75 || r.TopTenPercent != 100 {
-		t.Errorf("top %+v", r.Top)
-	}
-	if len(r.Chattering) != 1 || r.Chattering[0].Point != "dB" || r.Chattering[0].MaxInWindow != 4 {
-		t.Errorf("chattering %+v", r.Chattering)
-	}
-	if r.FleetingCount != 4 || len(r.Fleeting) != 1 || r.Fleeting[0].Point != "dB" {
-		t.Errorf("fleeting %d %+v", r.FleetingCount, r.Fleeting)
-	}
-	if r.MTTAS == nil || *r.MTTAS != 120 || r.AckedWithinTarget == nil || *r.AckedWithinTarget != 100 {
-		t.Errorf("mtta %v %v", r.MTTAS, r.AckedWithinTarget)
-	}
-	if r.MTTRS == nil || *r.MTTRS != 45.2 { // (15×20 + 4×1 + 600) / 20
-		t.Errorf("mttr %v", *r.MTTRS)
-	}
-	if r.StandingCount != 2 || r.StaleCount != 1 || r.Stale[0].Point != "dE" {
-		t.Errorf("standing %d stale %d", r.StandingCount, r.StaleCount)
-	}
+	r := ComputeKPI(occ, open, from, to, now, nil)
+	same(t, "total and by priority", line(r.Total, r.ByPriority), "20 map[1:1 2:4 3:15 4:0]")
+	same(t, "flood", line(r.FloodIntervals, r.Intervals, r.PercentTimeInFlood, r.MaxPer10Min), "1 6 16.67 19")
+	same(t, "rates", line(r.AvgPer10Min, r.AvgPerHour, r.AvgPerDay, r.MaxPerHour), "3.33 20 480 20")
+	same(t, "bad actors", line(len(r.Top), r.Top[0].Point, r.Top[0].Count, r.Top[0].Percent, r.TopTenPercent), "3 dA 15 75 100")
+	same(t, "chattering", line(len(r.Chattering), r.Chattering[0].Point, r.Chattering[0].MaxInWindow), "1 dB 4")
+	same(t, "fleeting", line(r.FleetingCount, len(r.Fleeting), r.Fleeting[0].Point), "4 1 dB")
+	same(t, "MTTA and on target", line(*r.MTTAS, *r.AckedWithinTarget), "120 100")
+	same(t, "MTTR: (15×20 + 4×1 + 600) / 20", *r.MTTRS, 45.2)
+	same(t, "standing and stale", line(r.StandingCount, r.StaleCount, r.Stale[0].Point), "2 1 dE")
 	// Two operator positions halve the rates.
 	s := DefaultSettings()
 	s.OperatorPositions = 2
-	if r2 := ComputeKPI(occ, nil, from, to, now, s); r2.AvgPerHour != 10 {
-		t.Errorf("per operator %.2f", r2.AvgPerHour)
-	}
-	if e := ComputeKPI(nil, nil, from, to, now, DefaultSettings()); e.Total != 0 || e.MTTAS != nil || e.PercentTimeInFlood != 0 {
-		t.Errorf("empty %+v", e)
-	}
+	same(t, "per operator", ComputeKPI(occ, nil, from, to, now, &s).AvgPerHour, 10)
+	e := ComputeKPI(nil, nil, from, to, now, nil)
+	same(t, "empty", line(e.Total, e.MTTAS == nil, e.PercentTimeInFlood), "0 true 0")
 }
+
+// line is its arguments separated by spaces, whatever their types.
+func line(a ...interface{}) string { return strings.TrimSuffix(fmt.Sprintln(a...), "\n") }

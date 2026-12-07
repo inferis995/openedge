@@ -145,7 +145,11 @@ published now under the alarm's machine, `…/{machine}/_events/alarm`:
 `{event_id, tag_id, measure, status, previous, alarm_type, severity, message,
 value, threshold, by, ts}` — `ACTIVE` (from `NORMAL`), `CLEARED`,
 `ACKNOWLEDGED` (by whom). Part 2 adds the machine's state, its OEE, the
-shift and the recipes (below).
+shift and the recipes (below). The alarm workflow (docs/ALARMS.md) adds,
+keeping every field above, the ISA-18.2 `state` and `previous_state`, the
+`transition` (raise, clear, ack, close, shelve, unshelve, suppress,
+unsuppress, out_of_service, return_to_service, escalate), `priority`,
+`comment`, `until` and `escalation_level`.
 
 ### Writes: `…/{measure}/_set`
 

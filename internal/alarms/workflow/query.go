@@ -162,66 +162,78 @@ func (s *Service) scanConsole(rows *sql.Rows, st *alarms.Settings, now time.Time
 var stateOrder = map[string]int{alarms.StateUnacked: 0, alarms.StateRTNUnacked: 1, alarms.StateAcked: 2, alarms.StateShelved: 3,
 	alarms.StateSuppressed: 4, alarms.StateOutOfService: 5, alarms.StateNormal: 6}
 
-// Console lists the organization's alarms that ask for something (active,
-// or back to normal waiting for an acknowledgement): unacknowledged first,
-// then by priority, newest first.
-func (s *Service) Console(ctx context.Context, org int, f Filter) ([]ConsoleRow, error) {
-	st, err := s.Settings(ctx, org)
-	if err != nil {
-		return nil, err
-	}
-	where := []string{"s.org_id = $1", openCond}
-	args := []interface{}{org}
+// where is the filter's SQL, for the organization.
+func (f *Filter) where(org int) (where []string, args []interface{}) {
+	where = []string{"s.org_id = $1", openCond}
+	args = []interface{}{org}
 	arg := func(v interface{}) string { args = append(args, v); return fmt.Sprintf("$%d", len(args)) }
 	if len(f.Priorities) > 0 {
 		where = append(where, "COALESCE(e.priority, 4) = ANY("+arg(pq.Array(f.Priorities))+")")
 	}
-	if f.SiteID > 0 {
-		where = append(where, "s.id = "+arg(f.SiteID))
-	}
-	if f.AreaID > 0 {
-		where = append(where, "a.id = "+arg(f.AreaID))
-	}
-	if f.AssetID > 0 {
-		where = append(where, "m.id = "+arg(f.AssetID))
-	}
-	if f.TagID > 0 {
-		where = append(where, "e.tag_id = "+arg(f.TagID))
+	for _, c := range []struct {
+		col string
+		v   int
+	}{{"s.id", f.SiteID}, {"a.id", f.AreaID}, {"m.id", f.AssetID}, {"e.tag_id", f.TagID}} {
+		if c.v > 0 {
+			where = append(where, c.col+" = "+arg(c.v))
+		}
 	}
 	if q := strings.TrimSpace(f.Query); q != "" {
 		like := arg("%" + strings.ToLower(q) + "%")
 		where = append(where, "(lower(t.alias) LIKE "+like+" OR lower(COALESCE(e.message, '')) LIKE "+like+")")
 	}
-	limit := f.Limit
-	if limit <= 0 || limit > 2000 {
-		limit = 1000
+	return where, args
+}
+
+func (f *Filter) limit() int {
+	if f.Limit <= 0 || f.Limit > 2000 {
+		return 1000
 	}
+	return f.Limit
+}
+
+// keeps says whether an alarm in state st passes the filter's states: the
+// ones asked, or, none asked, what is on the screen (the hidden ones too
+// with IncludeHidden).
+func (f *Filter) keeps(st string) bool {
+	if len(f.States) > 0 {
+		for _, x := range f.States {
+			if x == st {
+				return true
+			}
+		}
+		return false
+	}
+	hidden := st == alarms.StateShelved || st == alarms.StateSuppressed || st == alarms.StateOutOfService
+	return !hidden || f.IncludeHidden
+}
+
+// Console lists the organization's alarms that ask for something (active,
+// or back to normal waiting for an acknowledgement): unacknowledged first,
+// then by priority, newest first.
+func (s *Service) Console(ctx context.Context, org int, f *Filter) ([]ConsoleRow, error) {
+	st, err := s.Settings(ctx, org)
+	if err != nil {
+		return nil, err
+	}
+	where, args := f.where(org)
 	// #nosec G202 -- the WHERE list is made of fixed fragments; every value is a bind parameter.
 	rows, err := s.DB.QueryContext(ctx, consoleSelect+` WHERE `+strings.Join(where, " AND ")+
-		` ORDER BY COALESCE(e.priority, 4), e.trigger_time DESC LIMIT `+arg(limit), args...)
+		` ORDER BY COALESCE(e.priority, 4), e.trigger_time DESC`+fmt.Sprintf(" LIMIT %d", f.limit()), args...)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	want := map[string]bool{}
-	for _, x := range f.States {
-		want[x] = true
-	}
 	now := s.now()
 	out := []ConsoleRow{}
 	for rows.Next() {
-		r, err := s.scanConsole(rows, &st, now)
-		if err != nil {
-			return nil, err
+		r, serr := s.scanConsole(rows, &st, now)
+		if serr != nil {
+			return nil, serr
 		}
-		hidden := r.State == alarms.StateShelved || r.State == alarms.StateSuppressed || r.State == alarms.StateOutOfService
-		if len(want) > 0 && !want[r.State] {
-			continue
+		if f.keeps(r.State) {
+			out = append(out, *r)
 		}
-		if len(want) == 0 && hidden && !f.IncludeHidden {
-			continue
-		}
-		out = append(out, *r)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -454,12 +466,12 @@ func (s *Service) KPI(ctx context.Context, org int, from, to time.Time, f KPIFil
 	load := func(cond string, extra ...interface{}) ([]alarms.KPIOccurrence, error) {
 		a := append(append([]interface{}{}, args...), extra...)
 		// #nosec G202 -- scope and cond are fixed fragments; values are bind parameters.
-		rows, err := s.DB.QueryContext(ctx, `SELECT e.id, e.tag_id, e.definition_id, e.alarm_type, t.alias, COALESCE(e.message, ''),
+		rows, qerr := s.DB.QueryContext(ctx, `SELECT e.id, e.tag_id, e.definition_id, e.alarm_type, t.alias, COALESCE(e.message, ''),
 			COALESCE(e.priority, 4), e.trigger_time, e.clear_time, e.ack_time, e.annunciated, d.response_time_s
 			FROM alarm_events e`+orgJoin+` LEFT JOIN alarm_definitions d ON d.id = e.definition_id
 			WHERE `+scope+` AND `+cond+` ORDER BY e.trigger_time LIMIT 500000`, a...)
-		if err != nil {
-			return nil, err
+		if qerr != nil {
+			return nil, qerr
 		}
 		defer func() { _ = rows.Close() }()
 		var out []alarms.KPIOccurrence
@@ -468,9 +480,9 @@ func (s *Service) KPI(ctx context.Context, org int, from, to time.Time, f KPIFil
 			var def, resp sql.NullInt64
 			var typ string
 			var cleared, acked sql.NullTime
-			if err := rows.Scan(&o.EventID, &o.TagID, &def, &typ, &o.Tag, &o.Message, &o.Priority, &o.Raised, &cleared, &acked,
-				&o.Annunciated, &resp); err != nil {
-				return nil, err
+			if serr := rows.Scan(&o.EventID, &o.TagID, &def, &typ, &o.Tag, &o.Message, &o.Priority, &o.Raised, &cleared, &acked,
+				&o.Annunciated, &resp); serr != nil {
+				return nil, serr
 			}
 			var dp, own *int
 			if def.Valid {
@@ -502,7 +514,7 @@ func (s *Service) KPI(ctx context.Context, org int, from, to time.Time, f KPIFil
 	if err != nil {
 		return nil, err
 	}
-	r := alarms.ComputeKPI(occ, open, from, to, s.now(), st)
+	r := alarms.ComputeKPI(occ, open, from, to, s.now(), &st)
 	// What is off the screen now.
 	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FILTER (WHERE kind = 'shelved'), COUNT(*) FILTER (WHERE kind = 'out_of_service')
 		FROM alarm_shelves WHERE org_id = $1 AND ended_at IS NULL`, org).Scan(&r.ShelvedCount, &r.OutOfServiceCount)

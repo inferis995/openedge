@@ -80,7 +80,7 @@ var alarmsConsoleCmd = &cobra.Command{
 			return
 		}
 		w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(w, ColorBold+"ID\tP\tSTATE\tTAG\tMACHINE\tMESSAGE\tSINCE\tNOTE"+ColorReset)
+		_, _ = fmt.Fprintln(w, ColorBold+"ID\tP\tSTATE\tTAG\tMACHINE\tMESSAGE\tSINCE\tNOTE"+ColorReset)
 		for _, r := range rows {
 			note := r.AckedBy
 			if r.Overdue {
@@ -93,7 +93,7 @@ var alarmsConsoleCmd = &cobra.Command{
 			if r.Priority == 1 {
 				color = ColorRed
 			}
-			fmt.Fprintf(w, "%d\t%sP%d%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.ID, color, r.Priority, ColorReset, r.State, r.Tag, r.Machine,
+			_, _ = fmt.Fprintf(w, "%d\t%sP%d%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.ID, color, r.Priority, ColorReset, r.State, r.Tag, r.Machine,
 				r.Message, r.RaisedAt.Local().Format("02/01 15:04:05"), note)
 		}
 		_ = w.Flush()
@@ -395,91 +395,87 @@ func idsArg(args map[string]interface{}, key string) ([]int, error) {
 	return out, nil
 }
 
+// queryPath is base with the arguments named as its query parameters:
+// strings (upper-cased for upper) and positive numbers.
+func queryPath(base string, args map[string]interface{}, upper, strs, ints []string) string {
+	q := url.Values{}
+	for _, k := range upper {
+		if v := strArg(args, k); v != "" {
+			q.Set(k, strings.ToUpper(v))
+		}
+	}
+	for _, k := range strs {
+		if v := strArg(args, k); v != "" {
+			q.Set(k, v)
+		}
+	}
+	for _, k := range ints {
+		if v := intArg(args, k); v > 0 {
+			q.Set(k, strconv.Itoa(v))
+		}
+	}
+	if len(q) == 0 {
+		return base
+	}
+	return base + "?" + q.Encode()
+}
+
+// idsBody is a body of alarm ids with some of the arguments.
+func idsBody(args map[string]interface{}, keys ...string) (map[string]interface{}, error) {
+	ids, err := idsArg(args, "alarm_ids")
+	if err != nil {
+		return nil, err
+	}
+	body := map[string]interface{}{"ids": ids}
+	for _, k := range keys {
+		if k == "minutes" {
+			body[k] = intArg(args, k)
+		} else {
+			body[k] = strArg(args, k)
+		}
+	}
+	return body, nil
+}
+
 func (s *mcpServer) alarmWorkflowTool(name string, args map[string]interface{}) (string, bool, error) {
+	posts := map[string]struct {
+		path string
+		keys []string
+	}{
+		"acknowledge_alarms": {"/api/alarms/ack", []string{"comment"}},
+		"shelve_alarms":      {"/api/alarms/shelve", []string{"minutes", "reason"}},
+		"unshelve_alarms":    {"/api/alarms/unshelve", []string{"reason"}},
+	}
+	if p, ok := posts[name]; ok {
+		body, err := idsBody(args, p.keys...)
+		if err != nil {
+			return "", true, err
+		}
+		out, err := s.toolPost(p.path, body)
+		return out, true, err
+	}
+	var path string
 	switch name {
 	case "list_alarms_by_state":
-		q := url.Values{}
-		for _, k := range []string{"state", "priority"} {
-			if v := strArg(args, k); v != "" {
-				q.Set(k, strings.ToUpper(v))
-			}
-		}
-		for _, k := range []string{"area_id", "asset_id"} {
-			if v := intArg(args, k); v > 0 {
-				q.Set(k, strconv.Itoa(v))
-			}
-		}
-		path := "/api/alarms/console"
-		if len(q) > 0 {
-			path += "?" + q.Encode()
-		}
-		out, err := s.toolGet(path)
-		return out, true, err
+		path = queryPath("/api/alarms/console", args, []string{"state", "priority"}, nil, []string{"area_id", "asset_id"})
 	case "get_alarm_details":
 		id, err := needID(args, "alarm_id")
 		if err != nil {
 			return "", true, err
 		}
-		out, err := s.toolGet(fmt.Sprintf("/api/alarms/events/%d", id))
-		return out, true, err
-	case "acknowledge_alarms":
-		ids, err := idsArg(args, "alarm_ids")
-		if err != nil {
-			return "", true, err
-		}
-		out, err := s.toolPost("/api/alarms/ack", map[string]interface{}{"ids": ids, "comment": strArg(args, "comment")})
-		return out, true, err
-	case "shelve_alarms":
-		ids, err := idsArg(args, "alarm_ids")
-		if err != nil {
-			return "", true, err
-		}
-		out, err := s.toolPost("/api/alarms/shelve", map[string]interface{}{"ids": ids, "minutes": intArg(args, "minutes"),
-			"reason": strArg(args, "reason")})
-		return out, true, err
-	case "unshelve_alarms":
-		ids, err := idsArg(args, "alarm_ids")
-		if err != nil {
-			return "", true, err
-		}
-		out, err := s.toolPost("/api/alarms/unshelve", map[string]interface{}{"ids": ids, "reason": strArg(args, "reason")})
-		return out, true, err
+		path = fmt.Sprintf("/api/alarms/events/%d", id)
 	case "get_alarm_kpis":
-		q := url.Values{}
-		if v := strArg(args, "from"); v != "" {
-			q.Set("from", v)
-		}
-		if v := strArg(args, "to"); v != "" {
-			q.Set("to", v)
-		}
-		if h := intArg(args, "hours"); h > 0 && q.Get("from") == "" {
+		if h := intArg(args, "hours"); h > 0 && strArg(args, "from") == "" {
 			now := time.Now().UTC()
-			q.Set("from", now.Add(-time.Duration(h)*time.Hour).Format(time.RFC3339))
-			q.Set("to", now.Format(time.RFC3339))
+			args["from"] = now.Add(-time.Duration(h) * time.Hour).Format(time.RFC3339)
+			args["to"] = now.Format(time.RFC3339)
 		}
-		if v := intArg(args, "area_id"); v > 0 {
-			q.Set("area_id", strconv.Itoa(v))
-		}
-		path := "/api/alarms/kpi"
-		if len(q) > 0 {
-			path += "?" + q.Encode()
-		}
-		out, err := s.toolGet(path)
-		return out, true, err
+		path = queryPath("/api/alarms/kpi", args, nil, []string{"from", "to"}, []string{"area_id"})
 	case "get_oncall_now":
-		q := url.Values{}
-		if v := intArg(args, "schedule_id"); v > 0 {
-			q.Set("schedule_id", strconv.Itoa(v))
-		}
-		if v := strArg(args, "at"); v != "" {
-			q.Set("at", v)
-		}
-		path := "/api/alarms/oncall/now"
-		if len(q) > 0 {
-			path += "?" + q.Encode()
-		}
-		out, err := s.toolGet(path)
-		return out, true, err
+		path = queryPath("/api/alarms/oncall/now", args, nil, []string{"at"}, []string{"schedule_id"})
+	default:
+		return "", false, nil
 	}
-	return "", false, nil
+	out, err := s.toolGet(path)
+	return out, true, err
 }

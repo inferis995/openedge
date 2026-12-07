@@ -742,7 +742,7 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 			InputSchema: jsonSchemaRequired(map[string]interface{}{
 				"name":        propStr("Page name"),
 				"html_source": propStr("Full HTML source of the widget page"),
-				"bindings": propAny("Array of {prop, tag_id, writable}; tag_id null leaves the prop unbound; writable lets the page command the tag (cwidget.write / assignment), each command confirmed by the operator"),
+				"bindings":    propAny("Array of {prop, tag_id, writable}; tag_id null leaves the prop unbound; writable lets the page command the tag (cwidget.write / assignment), each command confirmed by the operator"),
 				"ts_prop":     propStr("Prop fed with the newest sample time (optional)"),
 				"width":       propInt("Canvas width (optional, default 1280)"),
 				"height":      propInt("Canvas height (optional, default 720)"),
@@ -779,7 +779,7 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 			}, []string{"name", "area_id", "driver_type", "connection_config"}),
 		},
 		{
-			Name: "create_tag",
+			Name:        "create_tag",
 			Description: "Create a single tag on a gateway.",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{
 				"gateway_id":      propInt("Gateway ID"),
@@ -901,9 +901,9 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 // mcpPrompt describes one guided workflow: the text tells the agent which
 // tools to call in which order. Arguments are filled in from prompts/get.
 type mcpPrompt struct {
-	Name        string             `json:"name"`
-	Description string             `json:"description"`
-	Arguments   []mcpPromptArg     `json:"arguments,omitempty"`
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	Arguments   []mcpPromptArg `json:"arguments,omitempty"`
 }
 
 type mcpPromptArg struct {
@@ -1453,10 +1453,10 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 			"canvas_h":         height,
 			"layout": []map[string]interface{}{
 				{
-					"id":    "html-widget",
-					"type":  "html",
-					"x":     0, "y": 0,
-					"w":     width, "h": height,
+					"id":   "html-widget",
+					"type": "html",
+					"x":    0, "y": 0,
+					"w": width, "h": height,
 					"label": name,
 					"config": map[string]interface{}{
 						"htmlSource": source,

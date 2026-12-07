@@ -52,31 +52,11 @@ func (p *EscalationPolicy) Validate() error {
 		return fmt.Errorf("a policy has 1 to 10 levels")
 	}
 	prev := -1
-	for i, l := range p.Levels {
-		if l.DelayS < 0 || l.DelayS > 7*24*3600 {
-			return fmt.Errorf("level %d: the delay is 0 to 7 days", i+1)
+	for i := range p.Levels {
+		if err := p.Levels[i].validate(prev); err != nil {
+			return fmt.Errorf("level %d: %w", i+1, err)
 		}
-		if l.DelayS <= prev {
-			return fmt.Errorf("level %d: each level comes after the one before", i+1)
-		}
-		prev = l.DelayS
-		if len(l.UserIDs)+len(l.ScheduleIDs)+len(l.Channels)+len(l.Emails) == 0 {
-			return fmt.Errorf("level %d: tell somebody (users, on-call schedules, channels or addresses)", i+1)
-		}
-		for _, ch := range l.Channels {
-			ok := false
-			for _, c := range EscalationChannels {
-				ok = ok || c == ch
-			}
-			if !ok {
-				return fmt.Errorf("level %d: unknown channel %q", i+1, ch)
-			}
-		}
-		for _, e := range l.Emails {
-			if a, err := mail.ParseAddress(e); err != nil || a.Address != e {
-				return fmt.Errorf("level %d: %q is not an email address", i+1, e)
-			}
-		}
+		prev = p.Levels[i].DelayS
 	}
 	if p.RepeatCount < 0 || p.RepeatCount > 20 {
 		return fmt.Errorf("repeat_count is 0 to 20")
@@ -85,6 +65,39 @@ func (p *EscalationPolicy) Validate() error {
 		return fmt.Errorf("repeat_interval_s is 1 s to 7 days when the policy repeats")
 	}
 	return nil
+}
+
+// validate checks a level that comes after one due at prev seconds.
+func (l *EscalationLevel) validate(prev int) error {
+	if l.DelayS < 0 || l.DelayS > 7*24*3600 {
+		return fmt.Errorf("the delay is 0 to 7 days")
+	}
+	if l.DelayS <= prev {
+		return fmt.Errorf("each level comes after the one before")
+	}
+	if len(l.UserIDs)+len(l.ScheduleIDs)+len(l.Channels)+len(l.Emails) == 0 {
+		return fmt.Errorf("tell somebody (users, on-call schedules, channels or addresses)")
+	}
+	for _, ch := range l.Channels {
+		if !validChannel(ch) {
+			return fmt.Errorf("unknown channel %q", ch)
+		}
+	}
+	for _, e := range l.Emails {
+		if a, err := mail.ParseAddress(e); err != nil || a.Address != e {
+			return fmt.Errorf("%q is not an email address", e)
+		}
+	}
+	return nil
+}
+
+func validChannel(ch string) bool {
+	for _, c := range EscalationChannels {
+		if c == ch {
+			return true
+		}
+	}
+	return false
 }
 
 // Covers says whether the policy applies to an alarm of this priority.

@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"net/http"
@@ -64,7 +65,7 @@ func intList(raw string) ([]int, bool) {
 }
 
 // Console lists the alarms that ask for something.
-// GET /api/alarms/console?state=UNACK,RTNUN&priority=1,2&site_id=&area_id=&asset_id=&tag_id=&q=&include_hidden=true
+// GET /api/alarms/console?state=UNACK,RTNUN&priority=1,2&site_id=&area_id=&asset_id=&tag_id=&q=&include_hidden=true.
 func (h *AlarmWorkflowHandler) Console(c *gin.Context) {
 	org, ok := calcOrg(c)
 	if !ok {
@@ -97,7 +98,7 @@ func (h *AlarmWorkflowHandler) Console(c *gin.Context) {
 			*dst = n
 		}
 	}
-	rows, err := h.flow.Console(c.Request.Context(), org, f)
+	rows, err := h.flow.Console(c.Request.Context(), org, &f)
 	if err != nil {
 		flowError(c, err)
 		return
@@ -115,7 +116,7 @@ func eventIDParam(c *gin.Context) (int, bool) {
 }
 
 // Get is one alarm with its log.
-// GET /api/alarms/events/:id
+// GET /api/alarms/events/:id.
 func (h *AlarmWorkflowHandler) Get(c *gin.Context) {
 	org, ok := calcOrg(c)
 	if !ok {
@@ -166,7 +167,7 @@ func (h *AlarmWorkflowHandler) ack(c *gin.Context, org int, ids []int, comment s
 
 // AckMany acknowledges several alarms with one comment; each answers on
 // its own.
-// POST /api/alarms/ack {"ids": [..], "comment": "..."}
+// POST /api/alarms/ack {"ids": [..], "comment": "..."}.
 func (h *AlarmWorkflowHandler) AckMany(c *gin.Context) {
 	org, ok := calcOrg(c)
 	if !ok {
@@ -190,7 +191,7 @@ func (h *AlarmWorkflowHandler) AckMany(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"acknowledged": n, "results": res})
 }
 
-// AckOne acknowledges one alarm: POST /api/alarms/:id/ack, body optional
+// AckOne acknowledges one alarm: POST /api/alarms/:id/ack, body optional.
 // {"comment": "..."} (required where the settings or the definition say).
 // The answer is the legacy one, with the state and a code on failure.
 func (h *AlarmWorkflowHandler) AckOne(c *gin.Context) {
@@ -229,7 +230,7 @@ type noteRequest struct {
 }
 
 // Close ends an alarm the process will not clear, with a note.
-// POST /api/alarms/events/:id/close {"note": "..."} (administrators)
+// POST /api/alarms/events/:id/close {"note": "..."} (administrators).
 func (h *AlarmWorkflowHandler) Close(c *gin.Context) {
 	org, ok := calcOrg(c)
 	if !ok {
@@ -254,7 +255,7 @@ func (h *AlarmWorkflowHandler) Close(c *gin.Context) {
 }
 
 // Note adds a note to an alarm's log.
-// POST /api/alarms/events/:id/notes {"note": "..."}
+// POST /api/alarms/events/:id/notes {"note": "..."}.
 func (h *AlarmWorkflowHandler) Note(c *gin.Context) {
 	org, ok := calcOrg(c)
 	if !ok {
@@ -345,13 +346,13 @@ func answerShelves(c *gin.Context, res []workflow.ShelfResult) {
 
 // Shelve puts alarms aside for a while, with a reason, within the longest
 // time their priority allows.
-// POST /api/alarms/shelve {"ids": [..] | "targets": [{tag_id, definition_id | alarm_type}], "minutes" | "duration_s", "reason"}
+// POST /api/alarms/shelve {"ids": [..] | "targets": [{tag_id, definition_id | alarm_type}], "minutes" | "duration_s", "reason"}.
 func (h *AlarmWorkflowHandler) Shelve(c *gin.Context) {
 	h.shelve(c, alarms.HiddenShelved, "alarm.shelve")
 }
 
 // OutOfService takes alarm points out of service (administrators).
-// POST /api/alarms/out-of-service {"ids" | "targets", "reason", "until"?}
+// POST /api/alarms/out-of-service {"ids" | "targets", "reason", "until"?}.
 func (h *AlarmWorkflowHandler) OutOfService(c *gin.Context) {
 	h.shelve(c, alarms.HiddenOutOfService, "alarm.out_of_service")
 }
@@ -380,19 +381,19 @@ func (h *AlarmWorkflowHandler) unshelve(c *gin.Context, kind, action string) {
 }
 
 // Unshelve ends shelves.
-// POST /api/alarms/unshelve {"ids" | "targets" | "shelf_ids", "reason"?}
+// POST /api/alarms/unshelve {"ids" | "targets" | "shelf_ids", "reason"?}.
 func (h *AlarmWorkflowHandler) Unshelve(c *gin.Context) {
 	h.unshelve(c, alarms.HiddenShelved, "alarm.unshelve")
 }
 
 // ReturnToService returns points to service (administrators).
-// POST /api/alarms/return-to-service {"ids" | "targets" | "shelf_ids"}
+// POST /api/alarms/return-to-service {"ids" | "targets" | "shelf_ids"}.
 func (h *AlarmWorkflowHandler) ReturnToService(c *gin.Context) {
 	h.unshelve(c, alarms.HiddenOutOfService, "alarm.return_to_service")
 }
 
 // Shelved lists the open shelves and removals from service.
-// GET /api/alarms/shelved
+// GET /api/alarms/shelved.
 func (h *AlarmWorkflowHandler) Shelved(c *gin.Context) {
 	org, ok := calcOrg(c)
 	if !ok {
@@ -408,7 +409,7 @@ func (h *AlarmWorkflowHandler) Shelved(c *gin.Context) {
 
 // Definitions is the master alarm database: every definition with its
 // rationalization.
-// GET /api/alarms/definitions
+// GET /api/alarms/definitions.
 func (h *AlarmWorkflowHandler) Definitions(c *gin.Context) {
 	org, ok := calcOrg(c)
 	if !ok {
@@ -437,7 +438,7 @@ func parseTimeParam(c *gin.Context, key string, def time.Time) (time.Time, bool)
 
 // KPI is the alarm system's performance over a period (the last 24 hours
 // by default).
-// GET /api/alarms/kpi?from=&to=&site_id=&area_id=
+// GET /api/alarms/kpi?from=&to=&site_id=&area_id=.
 func (h *AlarmWorkflowHandler) KPI(c *gin.Context) {
 	org, ok := calcOrg(c)
 	if !ok {
@@ -468,7 +469,7 @@ func (h *AlarmWorkflowHandler) KPI(c *gin.Context) {
 }
 
 // GetSettings answers the organization's alarm settings.
-// GET /api/alarms/settings
+// GET /api/alarms/settings.
 func (h *AlarmWorkflowHandler) GetSettings(c *gin.Context) {
 	org, ok := calcOrg(c)
 	if !ok {
@@ -483,7 +484,7 @@ func (h *AlarmWorkflowHandler) GetSettings(c *gin.Context) {
 }
 
 // PutSettings changes them (administrators).
-// PUT /api/alarms/settings
+// PUT /api/alarms/settings.
 func (h *AlarmWorkflowHandler) PutSettings(c *gin.Context) {
 	org, ok := calcOrg(c)
 	if !ok {
@@ -495,11 +496,11 @@ func (h *AlarmWorkflowHandler) PutSettings(c *gin.Context) {
 		return
 	}
 	// Only the fields given change.
-	if err := c.ShouldBindJSON(&st); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if berr := c.ShouldBindJSON(&st); berr != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": berr.Error()})
 		return
 	}
-	saved, err := h.flow.SaveSettings(c.Request.Context(), org, st, sessionUsername(c))
+	saved, err := h.flow.SaveSettings(c.Request.Context(), org, &st, sessionUsername(c))
 	if err != nil {
 		flowError(c, err)
 		return
@@ -510,7 +511,7 @@ func (h *AlarmWorkflowHandler) PutSettings(c *gin.Context) {
 
 // ── Escalation policies ────────────────────────────────────────────────
 
-// ListPolicies GET /api/alarms/escalation-policies
+// ListPolicies GET /api/alarms/escalation-policies.
 func (h *AlarmWorkflowHandler) ListPolicies(c *gin.Context) {
 	org, ok := calcOrg(c)
 	if !ok {
@@ -524,7 +525,7 @@ func (h *AlarmWorkflowHandler) ListPolicies(c *gin.Context) {
 	c.JSON(http.StatusOK, list)
 }
 
-// GetPolicy GET /api/alarms/escalation-policies/:id
+// GetPolicy GET /api/alarms/escalation-policies/:id.
 func (h *AlarmWorkflowHandler) GetPolicy(c *gin.Context) {
 	org, ok := calcOrg(c)
 	if !ok {
@@ -542,36 +543,51 @@ func (h *AlarmWorkflowHandler) GetPolicy(c *gin.Context) {
 	c.JSON(http.StatusOK, p)
 }
 
-// SavePolicy POST /api/alarms/escalation-policies, PUT …/:id (administrators)
+// SavePolicy creates (POST /api/alarms/escalation-policies) or replaces.
+// (PUT …/:id) a policy; administrators.
 func (h *AlarmWorkflowHandler) SavePolicy(c *gin.Context) {
+	var p alarms.EscalationPolicy
+	h.upsert(c, &p, func(id int) { p.ID = id }, func(ctx context.Context, org int) (int, interface{}, error) {
+		saved, err := h.flow.SavePolicy(ctx, org, &p)
+		if err != nil {
+			return 0, nil, err
+		}
+		return saved.ID, saved, nil
+	}, "alarm.escalation_policy.save", "policy_id")
+}
+
+// upsert binds the body, takes the id from the path when there is one (a
+// PUT, answered 200; a POST is answered 201), saves and audits.
+func (h *AlarmWorkflowHandler) upsert(c *gin.Context, body interface{}, setID func(int),
+	save func(ctx context.Context, org int) (int, interface{}, error), action, idKey string) {
 	org, ok := calcOrg(c)
 	if !ok {
 		return
 	}
-	var p alarms.EscalationPolicy
-	if err := c.ShouldBindJSON(&p); err != nil {
+	if err := c.ShouldBindJSON(body); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	p.ID = 0
+	setID(0)
 	status := http.StatusCreated
 	if c.Param("id") != "" {
 		id, ok := eventIDParam(c)
 		if !ok {
 			return
 		}
-		p.ID, status = id, http.StatusOK
+		setID(id)
+		status = http.StatusOK
 	}
-	saved, err := h.flow.SavePolicy(c.Request.Context(), org, p)
+	id, saved, err := save(c.Request.Context(), org)
 	if err != nil {
 		flowError(c, err)
 		return
 	}
-	audit.Log(c, h.db, audit.Entry{Action: "alarm.escalation_policy.save", Success: true, Details: map[string]interface{}{"org_id": org, "policy_id": saved.ID}})
+	audit.Log(c, h.db, audit.Entry{Action: action, Success: true, Details: map[string]interface{}{"org_id": org, idKey: id}})
 	c.JSON(status, saved)
 }
 
-// DeletePolicy DELETE /api/alarms/escalation-policies/:id (administrators)
+// DeletePolicy DELETE /api/alarms/escalation-policies/:id (administrators).
 func (h *AlarmWorkflowHandler) DeletePolicy(c *gin.Context) {
 	org, ok := calcOrg(c)
 	if !ok {
@@ -591,7 +607,7 @@ func (h *AlarmWorkflowHandler) DeletePolicy(c *gin.Context) {
 
 // ── On-call schedules ──────────────────────────────────────────────────
 
-// ListSchedules GET /api/alarms/oncall/schedules
+// ListSchedules GET /api/alarms/oncall/schedules.
 func (h *AlarmWorkflowHandler) ListSchedules(c *gin.Context) {
 	org, ok := calcOrg(c)
 	if !ok {
@@ -605,7 +621,7 @@ func (h *AlarmWorkflowHandler) ListSchedules(c *gin.Context) {
 	c.JSON(http.StatusOK, list)
 }
 
-// GetSchedule GET /api/alarms/oncall/schedules/:id
+// GetSchedule GET /api/alarms/oncall/schedules/:id.
 func (h *AlarmWorkflowHandler) GetSchedule(c *gin.Context) {
 	org, ok := calcOrg(c)
 	if !ok {
@@ -623,36 +639,20 @@ func (h *AlarmWorkflowHandler) GetSchedule(c *gin.Context) {
 	c.JSON(http.StatusOK, sc)
 }
 
-// SaveSchedule POST /api/alarms/oncall/schedules, PUT …/:id (administrators)
+// SaveSchedule creates (POST /api/alarms/oncall/schedules) or replaces.
+// (PUT …/:id) a schedule; administrators.
 func (h *AlarmWorkflowHandler) SaveSchedule(c *gin.Context) {
-	org, ok := calcOrg(c)
-	if !ok {
-		return
-	}
 	var sc workflow.Schedule
-	if err := c.ShouldBindJSON(&sc); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	sc.ID = 0
-	status := http.StatusCreated
-	if c.Param("id") != "" {
-		id, ok := eventIDParam(c)
-		if !ok {
-			return
+	h.upsert(c, &sc, func(id int) { sc.ID = id }, func(ctx context.Context, org int) (int, interface{}, error) {
+		saved, err := h.flow.SaveSchedule(ctx, org, &sc)
+		if err != nil {
+			return 0, nil, err
 		}
-		sc.ID, status = id, http.StatusOK
-	}
-	saved, err := h.flow.SaveSchedule(c.Request.Context(), org, sc)
-	if err != nil {
-		flowError(c, err)
-		return
-	}
-	audit.Log(c, h.db, audit.Entry{Action: "alarm.oncall_schedule.save", Success: true, Details: map[string]interface{}{"org_id": org, "schedule_id": saved.ID}})
-	c.JSON(status, saved)
+		return saved.ID, saved, nil
+	}, "alarm.oncall_schedule.save", "schedule_id")
 }
 
-// DeleteSchedule DELETE /api/alarms/oncall/schedules/:id (administrators)
+// DeleteSchedule DELETE /api/alarms/oncall/schedules/:id (administrators).
 func (h *AlarmWorkflowHandler) DeleteSchedule(c *gin.Context) {
 	org, ok := calcOrg(c)
 	if !ok {
@@ -670,7 +670,7 @@ func (h *AlarmWorkflowHandler) DeleteSchedule(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// AddOverride POST /api/alarms/oncall/schedules/:id/overrides {user_id, starts_at, ends_at, reason} (administrators)
+// AddOverride POST /api/alarms/oncall/schedules/:id/overrides {user_id, starts_at, ends_at, reason} (administrators).
 func (h *AlarmWorkflowHandler) AddOverride(c *gin.Context) {
 	org, ok := calcOrg(c)
 	if !ok {
@@ -685,7 +685,7 @@ func (h *AlarmWorkflowHandler) AddOverride(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	saved, err := h.flow.AddOverride(c.Request.Context(), org, id, o, sessionUsername(c))
+	saved, err := h.flow.AddOverride(c.Request.Context(), org, id, &o, sessionUsername(c))
 	if err != nil {
 		flowError(c, err)
 		return
@@ -695,7 +695,7 @@ func (h *AlarmWorkflowHandler) AddOverride(c *gin.Context) {
 	c.JSON(http.StatusCreated, saved)
 }
 
-// DeleteOverride DELETE /api/alarms/oncall/schedules/:id/overrides/:oid (administrators)
+// DeleteOverride DELETE /api/alarms/oncall/schedules/:id/overrides/:oid (administrators).
 func (h *AlarmWorkflowHandler) DeleteOverride(c *gin.Context) {
 	org, ok := calcOrg(c)
 	if !ok {
@@ -719,7 +719,7 @@ func (h *AlarmWorkflowHandler) DeleteOverride(c *gin.Context) {
 
 // OnCallNow says who is on call, in every enabled schedule or one, now or
 // at a given instant.
-// GET /api/alarms/oncall/now?schedule_id=&at=
+// GET /api/alarms/oncall/now?schedule_id=&at=.
 func (h *AlarmWorkflowHandler) OnCallNow(c *gin.Context) {
 	org, ok := calcOrg(c)
 	if !ok {

@@ -66,7 +66,7 @@ type Notifier interface {
 	Email(ctx context.Context, to []string, subject, body string) error
 	// Channels sends to the organization's notification channels by name
 	// (slack, telegram, …).
-	Channels(ctx context.Context, channels []string, m EscalationMessage) error
+	Channels(ctx context.Context, channels []string, m *EscalationMessage) error
 }
 
 // EscalationMessage is an escalation level's notification.
@@ -93,7 +93,7 @@ type Service struct {
 	// Now is the clock (tests replace it).
 	Now func() time.Time
 	// Publish is told of every transition.
-	Publish func(Transition)
+	Publish func(*Transition)
 	// Announce is told of an alarm that comes onto the screen late.
 	Announce func(Announcement)
 	// Notify sends the escalations; nil: they are recorded and not sent.
@@ -128,7 +128,7 @@ func (s *Service) wake() {
 	}
 }
 
-func (s *Service) publish(t Transition) {
+func (s *Service) publish(t *Transition) {
 	if s.Publish != nil {
 		s.Publish(t)
 	}
@@ -275,7 +275,7 @@ func loadEvent(ctx context.Context, q querier, org, id int) (*event, error) {
 }
 
 // record writes a transition to the log.
-func record(ctx context.Context, q querier, t Transition, detail interface{}) {
+func record(ctx context.Context, q querier, t *Transition, detail interface{}) {
 	var d []byte
 	if detail != nil {
 		d, _ = json.Marshal(detail)
@@ -320,9 +320,9 @@ func (s *Service) Settings(ctx context.Context, org int) (alarms.Settings, error
 }
 
 // SaveSettings stores an organization's settings.
-func (s *Service) SaveSettings(ctx context.Context, org int, st alarms.Settings, by string) (alarms.Settings, error) {
+func (s *Service) SaveSettings(ctx context.Context, org int, st *alarms.Settings, by string) (*alarms.Settings, error) {
 	if err := st.Validate(); err != nil {
-		return st, coded("invalid_settings", err)
+		return nil, coded("invalid_settings", err)
 	}
 	st.Normalize()
 	raw, _ := json.Marshal(st)

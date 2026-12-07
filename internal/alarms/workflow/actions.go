@@ -75,8 +75,8 @@ func (s *Service) ackOne(ctx context.Context, org, id int, by, comment string, s
 		return fail(alarms.ErrCommentMissing)
 	}
 	prev := e.occ().State()
-	if _, err := alarms.Apply(e.occ(), alarms.ActAck); err != nil {
-		return fail(err)
+	if _, aerr := alarms.Apply(e.occ(), alarms.ActAck); aerr != nil {
+		return fail(aerr)
 	}
 	now := s.now()
 	res, err := s.DB.ExecContext(ctx, `
@@ -95,7 +95,7 @@ func (s *Service) ackOne(ctx context.Context, org, id int, by, comment string, s
 		e.Status = "ACKNOWLEDGED"
 	}
 	t := e.transition(alarms.ActAck, prev, by, comment, now)
-	s.publish(t)
+	s.publish(&t)
 	return AckResult{ID: id, OK: true, State: t.State}, &Acked{EventID: id, OrgID: e.OrgID, TagID: e.TagID, Alias: e.Alias, By: by, Comment: comment}
 }
 
@@ -134,7 +134,8 @@ func (s *Service) Close(ctx context.Context, org, id int, by, note string) (stri
 	if e.Acked == nil {
 		e.Acked = &now
 	}
-	s.publish(e.transition(alarms.ActClose, prev, by, note, now))
+	t := e.transition(alarms.ActClose, prev, by, note, now)
+	s.publish(&t)
 	return e.occ().State(), nil
 }
 
@@ -149,7 +150,7 @@ func (s *Service) Note(ctx context.Context, org, id int, by, note string) error 
 		return err
 	}
 	st := e.occ().State()
-	record(ctx, s.DB, Transition{OrgID: e.OrgID, EventID: id, TagID: e.TagID, DefinitionID: e.DefinitionID, AlarmType: e.AlarmType,
+	record(ctx, s.DB, &Transition{OrgID: e.OrgID, EventID: id, TagID: e.TagID, DefinitionID: e.DefinitionID, AlarmType: e.AlarmType,
 		Action: alarms.ActNote, Previous: st, State: st, By: by, Comment: note, At: s.now()}, nil)
 	return nil
 }
@@ -175,7 +176,7 @@ func (s *Service) OnRaised(ctx context.Context, eventID int) (Raised, error) {
 	if e.DefinitionID != nil {
 		s.judgeSuppression(ctx, []int{*e.DefinitionID})
 	}
-	s.refreshOverlay(ctx, "e.id = $1", []interface{}{eventID}, "raised while hidden", "system", false)
+	s.refreshOverlay(ctx, "e.id = $1", []interface{}{eventID}, raisedHidden, "system", false)
 	e, err = loadEvent(ctx, s.DB, 0, eventID)
 	if err != nil {
 		return Raised{}, err
@@ -274,9 +275,9 @@ func (s *Service) refreshOverlay(ctx context.Context, where string, args []inter
 		}
 		prevOcc := e.occ()
 		prevOcc.Hidden = c.old
-		t := e.transition(hideAction(c.old, c.new), prevOcc.State(), by, why, now)
-		record(ctx, s.DB, t, nil)
-		s.publish(t)
+		t := e.transition(hideAction(c.old, c.new), prevOcc.State(), by, s.overlayWhy(ctx, e, c.new, why), now)
+		record(ctx, s.DB, &t, nil)
+		s.publish(&t)
 		switch {
 		case c.new != "":
 			s.stopEscalation(ctx, e.ID, c.new)
@@ -294,6 +295,28 @@ func (s *Service) refreshOverlay(ctx context.Context, where string, args []inter
 		}
 	}
 }
+
+// overlayWhy is the reason recorded with an overlay change: for an alarm
+// raised hidden, why its point is hidden (the suppression's reason: "machine
+// setup", "rule x active"; the shelf's), else the caller's.
+func (s *Service) overlayWhy(ctx context.Context, e *event, hidden, why string) string {
+	var reason string
+	switch {
+	case hidden == alarms.HiddenDesign && e.DefinitionID != nil:
+		_ = s.DB.QueryRowContext(ctx, `SELECT reason FROM alarm_suppressions WHERE definition_id = $1`, *e.DefinitionID).Scan(&reason)
+	case hidden != "" && why == raisedHidden:
+		_ = s.DB.QueryRowContext(ctx, `SELECT reason FROM alarm_shelves sh WHERE sh.ended_at IS NULL AND sh.kind = $1
+			AND sh.tag_id = $2 AND COALESCE(sh.definition_id, 0) = $3 AND (sh.definition_id IS NOT NULL OR sh.alarm_type = $4)`,
+			hidden, e.TagID, defOrZero(e.DefinitionID), e.AlarmType).Scan(&reason)
+	}
+	if reason == "" {
+		return why
+	}
+	return reason
+}
+
+// raisedHidden is the reason given for an alarm raised on a hidden point.
+const raisedHidden = "raised while hidden"
 
 // Target names an alarm point: by one of its occurrences, or by its tag
 // and definition (or alarm type, for an alarm no definition describes).
@@ -478,7 +501,7 @@ func (s *Service) afterPointChange(ctx context.Context, p *point, kind string, o
 	} else {
 		prev = hidden[kind]
 	}
-	t := Transition{OrgID: p.org, TagID: p.tag, DefinitionID: p.def, AlarmType: p.alarmType, Action: action, State: state,
+	t := &Transition{OrgID: p.org, TagID: p.tag, DefinitionID: p.def, AlarmType: p.alarmType, Action: action, State: state,
 		Previous: prev, Status: "NORMAL", Severity: p.severity, Message: p.message, Priority: p.priority, By: by, Comment: reason,
 		Until: until, At: now}
 	record(ctx, s.DB, t, nil)

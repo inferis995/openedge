@@ -295,21 +295,31 @@ func (s *Settings) Validate() error {
 			return fmt.Errorf("ack_comment_priorities: %d is not a priority (1 to 4)", p)
 		}
 	}
-	for k, v := range s.ResponseTargetsS {
-		if k < "1" || k > "4" || len(k) != 1 || v < 0 || v > 7*24*3600 {
-			return fmt.Errorf("response_targets_s: priorities 1 to 4, at most a week")
-		}
+	if !byPriority(s.ResponseTargetsS, 7*24*3600) {
+		return fmt.Errorf("response_targets_s: priorities 1 to 4, at most a week")
 	}
-	for k, v := range s.MaxShelveMinutes {
-		if k < "1" || k > "4" || len(k) != 1 || v < 0 || v > 30*24*60 {
-			return fmt.Errorf("max_shelve_minutes: priorities 1 to 4, at most 30 days")
-		}
+	if !byPriority(s.MaxShelveMinutes, 30*24*60) {
+		return fmt.Errorf("max_shelve_minutes: priorities 1 to 4, at most 30 days")
 	}
-	if s.FloodThreshold > 10000 || s.StaleHours > 24*365 || s.ChatterCount > 1000 || s.ChatterWindowS > 86400 ||
-		s.FleetingSeconds > 3600 || s.OperatorPositions > 1000 {
-		return fmt.Errorf("a KPI threshold is out of range")
+	for _, x := range []struct{ v, max int }{
+		{s.FloodThreshold, 10000}, {s.StaleHours, 24 * 365}, {s.ChatterCount, 1000}, {s.ChatterWindowS, 86400},
+		{s.FleetingSeconds, 3600}, {s.OperatorPositions, 1000},
+	} {
+		if x.v > x.max {
+			return fmt.Errorf("a KPI threshold is out of range")
+		}
 	}
 	return nil
+}
+
+// byPriority: the keys are priorities "1" to "4", the values 0 to max.
+func byPriority(m map[string]int, max int) bool {
+	for k, v := range m {
+		if len(k) != 1 || k < "1" || k > "4" || v < 0 || v > max {
+			return false
+		}
+	}
+	return true
 }
 
 // CommentRequired says whether acknowledging an alarm of this priority, of

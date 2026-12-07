@@ -1888,7 +1888,7 @@ func handleAlarmEvent(topic string, payload []byte, db *sql.DB) {
 				log.Printf("[ALARM] Failed to insert trigger event: %v", err)
 			}
 		} else if event.Status == "CLEARED" {
-			err := db.QueryRow(`
+			err := db.QueryRowContext(context.Background(), `
 				UPDATE alarm_events
 				SET status = 'CLEARED', clear_time = $1
 				WHERE definition_id = $2
