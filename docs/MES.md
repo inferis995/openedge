@@ -121,6 +121,8 @@ pending ──(previous stage completed)──▶ ready ──start──▶ run
                                                         completed ◀─complete
 ```
 
+- Shifts are read on the organization's clock (its time zone, else the
+  server's), for the MES and for the OEE's planned time alike.
 - The first stage is **ready** when the order is released or started; when
   every operation of a stage is completed the next stage's become ready.
 - **Starting** a ready operation starts the order (resumes it when paused);
@@ -411,7 +413,8 @@ policy (`internal/netguard`):
   unspecified and `0.0.0.0/8`;
 - **private networks** (`10/8`, `172.16/12`, `192.168/16`, `100.64/10`,
   `fc00::/7`) refused when the global setting `outbound_block_private` is
-  true (`PUT /api/system/settings`); without it,
+  true (`PUT /api/system/settings`, or the switch on Impostazioni ›
+  Sicurezza, next to the MQTT forwards' one); without it,
   `OPENEDGE_OUTBOUND_BLOCK_PRIVATE` decides: **false on-prem** (the ERP and
   the AODB are on the plant's LAN), **true** in `docker-compose.vps.yml` and
   `docker-compose.coolify.yml` (a shared server, where the LAN behind it is

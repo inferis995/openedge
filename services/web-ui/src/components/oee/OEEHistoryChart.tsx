@@ -97,7 +97,7 @@ export const OEEHistoryChart = ({ profileId, target }: Props) => {
                         <Loader2 className="animate-spin" /> &nbsp; {t('common.loading')}
                     </div>
                 ) : isError ? (
-                    <div className="h-64 flex items-center justify-center text-sm text-red-500">
+                    <div className="h-64 flex items-center justify-center text-sm text-status-critical">
                         {t('oee.history_error')}
                     </div>
                 ) : chartData.length === 0 ? (
@@ -139,9 +139,9 @@ export const OEEHistoryChart = ({ profileId, target }: Props) => {
                                     label={{ value: t('oee.target_line', { value: target }), fontSize: 10, fill: 'hsl(var(--primary))' }}
                                 />
                             )}
-                            <Line type="monotone" dataKey="OEE" name="OEE" stroke="#10b981" strokeWidth={2.5} dot={false} />
-                            <Line type="monotone" dataKey="Availability" name={t('oee.availability')} stroke="#3b82f6" strokeWidth={1.5} dot={false} />
-                            <Line type="monotone" dataKey="Performance" name={t('oee.performance')} stroke="#f59e0b" strokeWidth={1.5} dot={false} />
+                            <Line type="monotone" dataKey="OEE" name="OEE" stroke="hsl(var(--status-good))" strokeWidth={2.5} dot={false} />
+                            <Line type="monotone" dataKey="Availability" name={t('oee.availability')} stroke="hsl(var(--status-info))" strokeWidth={1.5} dot={false} />
+                            <Line type="monotone" dataKey="Performance" name={t('oee.performance')} stroke="hsl(var(--status-warning))" strokeWidth={1.5} dot={false} />
                             <Line type="monotone" dataKey="Quality" name={t('oee.quality')} stroke="#a855f7" strokeWidth={1.5} dot={false} />
                         </LineChart>
                     </ResponsiveContainer>

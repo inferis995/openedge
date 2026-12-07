@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { History, Pencil, Plus, Search, Trash2, Workflow, X } from 'lucide-react';
+import { Code2, History, Pencil, Plus, Search, Trash2, Wand2, Workflow, X } from 'lucide-react';
 
 import {
     ActionType, ActionWhen, formatMs, parseDuration, Rule, RuleAction, RuleRequest, rulesApi, RuleStateName,
@@ -15,7 +15,6 @@ import { useNavigationStore } from '@/stores/useNavigationStore';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -24,12 +23,19 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ExpressionEditor } from '@/components/calc/ExpressionEditor';
 import i18n from '@/i18n';
 import { PageHeader } from '@/components/ui/page-header';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { EmptyState } from '@/components/ui/empty-state';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { RowActions } from '@/components/table/RowActions';
+import { RuleBuilder } from '@/components/calc/ExpressionBuilder';
+import type { StatusTone } from '@/lib/status';
 
-const STATE_STYLE: Record<RuleStateName, string> = {
-    inactive: 'bg-slate-500/10 text-slate-400',
-    pending: 'bg-amber-500/10 text-amber-500',
-    active: 'bg-red-500/10 text-red-500',
-    cleared: 'bg-emerald-500/10 text-emerald-500',
+const STATE_TONE: Record<RuleStateName, StatusTone> = {
+    inactive: 'neutral',
+    pending: 'warning',
+    active: 'critical',
+    cleared: 'good',
 };
 
 const CHANNELS = ['email', 'telegram', 'slack', 'teams', 'pagerduty'];
@@ -110,7 +116,7 @@ const RulesPage = () => {
     const qc = useQueryClient();
     const isAdmin = useAuthStore((s) => s.isAdmin());
     const orgId = useNavigationStore((s) => s.selectedOrgId) ?? useAuthStore.getState().user?.org_id ?? null;
-    const { data: list = [], isLoading } = useQuery({ queryKey: ['rules'], queryFn: rulesApi.list, refetchInterval: 5000 });
+    const { data: list = [], isLoading, error: listError, refetch } = useQuery({ queryKey: ['rules'], queryFn: rulesApi.list, refetchInterval: 5000 });
     const { data: webhooks = [] } = useQuery({
         queryKey: ['webhooks', orgId],
         queryFn: () => webhooksApi.list(Number(orgId)),
@@ -123,6 +129,8 @@ const RulesPage = () => {
     const [condOk, setCondOk] = useState(false);
     const [clearOk, setClearOk] = useState(true);
     const [eventsFor, setEventsFor] = useState<Rule | null>(null);
+    // New rules open on the guided builder, saved ones on their condition.
+    const [condTab, setCondTab] = useState<'builder' | 'expression'>('builder');
     const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
     const setAction = (i: number, patch: Partial<RuleAction>) =>
         setDraft((d) => ({ ...d, actions: d.actions.map((a, j) => (j === i ? { ...a, ...patch } : a)) }));
@@ -131,6 +139,7 @@ const RulesPage = () => {
         setEditing(null);
         setDraft(emptyDraft);
         setClearOk(true);
+        setCondTab('builder');
         setOpen(true);
     };
     const openEdit = (r: Rule) => {
@@ -142,6 +151,7 @@ const RulesPage = () => {
             actions: r.actions.map((a) => ({ ...a })),
         });
         setClearOk(true);
+        setCondTab('expression');
         setOpen(true);
     };
 
@@ -194,12 +204,21 @@ const RulesPage = () => {
                 title={t('rulesPage.title')}
                 icon={Workflow}
                 description={t('rulesPage.subtitle')}
-                actions={<>
-                {isAdmin && (
-                    <Button onClick={openCreate} className="gap-2"><Plus size={16} /> {t('rulesPage.new')}</Button>
+                actions={isAdmin && (
+                    <Button onClick={openCreate} className="gap-2" data-testid="rule-new"><Plus size={16} aria-hidden /> {t('rulesPage.new')}</Button>
                 )}
-                </>}
             />
+
+            {isLoading ? <PageSkeleton /> : listError ? (
+                <ErrorState title={t('coreTables.rules.load_error')} error={listError} onRetry={() => void refetch()} />
+            ) : list.length === 0 ? (
+                <div className="rounded-lg border bg-card">
+                    <EmptyState icon={Workflow} title={t('coreTables.rules.empty_title')} description={t('coreTables.rules.empty_desc')}
+                        action={isAdmin ? (
+                            <Button onClick={openCreate} className="gap-2"><Wand2 size={16} aria-hidden /> {t('coreTables.rules.empty_cta')}</Button>
+                        ) : undefined} />
+                </div>
+            ) : (
 
             <div className="rounded-md border bg-card overflow-x-auto">
                 <Table>
@@ -214,59 +233,47 @@ const RulesPage = () => {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {isLoading ? (
-                            <TableRow><TableCell colSpan={6} className="h-20 text-center">{t('common.loading')}</TableCell></TableRow>
-                        ) : list.length === 0 ? (
-                            <TableRow><TableCell colSpan={6} className="h-20 text-center">{t('rulesPage.empty')}</TableCell></TableRow>
-                        ) : list.map((r) => (
+                        {list.map((r) => (
                             <TableRow key={r.id}>
                                 <TableCell className="font-semibold">{r.name}
                                     {r.description && <div className="text-xs font-normal text-muted-foreground">{r.description}</div>}
                                 </TableCell>
                                 <TableCell>
                                     {r.enabled
-                                        ? <Badge className={`${STATE_STYLE[r.state.state]} border-none`}>{t(`rulesPage.state_${r.state.state}`)}</Badge>
-                                        : <Badge className="bg-slate-500/10 text-slate-400 border-none">{t('calcPage.disabled')}</Badge>}
+                                        ? <StatusBadge tone={STATE_TONE[r.state.state]} pulse={r.state.state === 'active'}>{t(`rulesPage.state_${r.state.state}`)}</StatusBadge>
+                                        : <StatusBadge tone="neutral">{t('calcPage.disabled')}</StatusBadge>}
                                     {r.state.since && <div className="text-xs text-muted-foreground mt-1">{formatTime(r.state.since)}</div>}
                                 </TableCell>
                                 <TableCell className="max-w-[300px]">
                                     <code className="text-xs break-all">{r.condition}</code>
                                     {r.for_ms > 0 && <span className="text-xs text-muted-foreground"> {t('rulesPage.for', { d: formatMs(r.for_ms) })}</span>}
                                     {r.clear_condition && <div className="text-xs text-muted-foreground">{t('rulesPage.clears_when')} <code>{r.clear_condition}</code></div>}
-                                    {r.state.last_error && <div className="text-xs text-red-500 mt-1">{r.state.last_error}</div>}
+                                    {r.state.last_error && <div className="text-xs text-status-critical mt-1">{r.state.last_error}</div>}
                                 </TableCell>
                                 <TableCell className="text-xs">
                                     {r.actions.length === 0 ? '—' : r.actions.map((a, i) => <div key={i}>{actionSummary(a)}</div>)}
                                 </TableCell>
                                 <TableCell className="text-xs font-mono">{formatTime(r.state.last_eval_at)}</TableCell>
                                 <TableCell className="text-right">
-                                    <div className="flex items-center justify-end gap-1">
-                                        <Button variant="ghost" size="icon" title={t('rulesPage.events')} className="h-10 sm:h-8 w-10 sm:w-8"
-                                            onClick={() => setEventsFor(r)}><History size={16} /></Button>
-                                        {isAdmin && (
-                                            <>
-                                                <Button variant="ghost" size="icon" title={t('common.edit')}
-                                                    className="h-10 sm:h-8 w-10 sm:w-8 text-blue-500 hover:bg-blue-500/10" onClick={() => openEdit(r)}>
-                                                    <Pencil size={16} />
-                                                </Button>
-                                                <Button variant="ghost" size="icon" title={t('common.delete')}
-                                                    className="h-10 sm:h-8 w-10 sm:w-8 text-red-500 hover:bg-red-500/10"
-                                                    onClick={async () => {
-                                                        if (await confirmAction({ title: i18n.t('ask.delete_named', { name: r.name }), destructive: true })) {
-                                                            remove.mutate(r.id);
-                                                        }
-                                                    }}>
-                                                    <Trash2 size={16} />
-                                                </Button>
-                                            </>
-                                        )}
-                                    </div>
+                                    <RowActions label={r.name} actions={[
+                                        { id: 'events', label: t('rulesPage.events'), icon: History, onSelect: () => setEventsFor(r) },
+                                        ...(isAdmin ? [
+                                            { id: 'edit', label: t('common.edit'), icon: Pencil, primary: true, onSelect: () => openEdit(r) },
+                                            { id: 'delete', label: t('common.delete'), icon: Trash2, destructive: true, separatorBefore: true,
+                                                onSelect: async () => {
+                                                    if (await confirmAction({ title: i18n.t('ask.delete_named', { name: r.name }), destructive: true })) {
+                                                        remove.mutate(r.id);
+                                                    }
+                                                } },
+                                        ] : []),
+                                    ]} />
                                 </TableCell>
                             </TableRow>
                         ))}
                     </TableBody>
                 </Table>
             </div>
+            )}
 
             <Dialog open={open} onOpenChange={setOpen}>
                 <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
@@ -278,7 +285,7 @@ const RulesPage = () => {
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div className="grid gap-1">
                                 <Label htmlFor="rule-name">{t('rulesPage.name')}</Label>
-                                <Input id="rule-name" value={draft.name} onChange={(e) => set('name', e.target.value)} />
+                                <Input id="rule-name" value={draft.name} onChange={(e) => set('name', e.target.value)} placeholder={t('coreTables.rules.name_ph')} />
                             </div>
                             <div className="grid gap-1">
                                 <Label>{t('rulesPage.severity')}</Label>
@@ -290,11 +297,25 @@ const RulesPage = () => {
                                 </Select>
                             </div>
                         </div>
-                        <div className="grid gap-1">
-                            <Label htmlFor="rule-cond">{t('rulesPage.condition')}</Label>
-                            <ExpressionEditor id="rule-cond" value={draft.condition} onChange={(v) => set('condition', v)}
-                                test={testCond} onResult={setCondOk} rows={2} scope="rule-cond" placeholder="temperatura > 80" />
-                        </div>
+                        <Tabs value={condTab} onValueChange={(v) => setCondTab(v as 'builder' | 'expression')}>
+                            <TabsList>
+                                <TabsTrigger value="builder" className="gap-1.5" data-testid="builder-tab"><Wand2 size={14} aria-hidden /> {t('exprBuilder.tab_builder')}</TabsTrigger>
+                                <TabsTrigger value="expression" className="gap-1.5"><Code2 size={14} aria-hidden /> {t('exprBuilder.tab_expression')}</TabsTrigger>
+                            </TabsList>
+                            <TabsContent value="builder" className="pt-2">
+                                <RuleBuilder test={testCond} onApply={(r) => {
+                                    setDraft((d) => ({ ...d, condition: r.condition, clear_condition: r.clearCondition || d.clear_condition, forText: r.forText }));
+                                    setCondTab('expression');
+                                }} />
+                            </TabsContent>
+                            <TabsContent value="expression" className="pt-2">
+                            <div className="grid gap-1">
+                                <Label htmlFor="rule-cond">{t('rulesPage.condition')}</Label>
+                                <ExpressionEditor id="rule-cond" value={draft.condition} onChange={(v) => set('condition', v)}
+                                    test={testCond} onResult={setCondOk} rows={2} scope="rule-cond" placeholder="temperatura > 80" />
+                            </div>
+                            </TabsContent>
+                        </Tabs>
                         <div className="grid gap-1">
                             <Label htmlFor="rule-clear">{t('rulesPage.clear_condition')}</Label>
                             <ExpressionEditor id="rule-clear" value={draft.clear_condition} onChange={(v) => set('clear_condition', v)}
@@ -307,7 +328,7 @@ const RulesPage = () => {
                                 ['throttleText', 'rulesPage.throttle_label', throttleMs]] as const).map(([k, label, parsed]) => (
                                 <div key={k} className="grid gap-1">
                                     <Label htmlFor={`rule-${k}`}>{t(label)}</Label>
-                                    <Input id={`rule-${k}`} value={draft[k]} placeholder="5m" className={parsed === null ? 'border-red-500' : ''}
+                                    <Input id={`rule-${k}`} value={draft[k]} placeholder="5m" className={parsed === null ? 'border-destructive' : ''} aria-invalid={parsed === null}
                                         onChange={(e) => set(k, e.target.value)} />
                                 </div>
                             ))}
@@ -439,7 +460,7 @@ const RulesPage = () => {
                                         <TableCell className="text-xs">{t(`rulesPage.state_${e.from}`)} → {t(`rulesPage.state_${e.to}`)}</TableCell>
                                         <TableCell className="text-xs">
                                             {(e.outcome ?? []).map((o, i) => (
-                                                <div key={i} className={o.ok ? '' : 'text-red-500'}>{o.type}: {o.detail}</div>
+                                                <div key={i} className={o.ok ? '' : 'text-status-critical'}>{o.type}: {o.detail}</div>
                                             ))}
                                             {!e.handled_at && e.to !== 'pending' && e.to !== 'inactive' && <span className="text-muted-foreground">…</span>}
                                         </TableCell>

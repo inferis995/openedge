@@ -235,6 +235,11 @@ func (h *SystemHandler) GetSettings(c *gin.Context) {
 		}
 	}
 
+	// The outbound policy in force, also when only the environment set it
+	// (OPENEDGE_OUTBOUND_BLOCK_PRIVATE): what the settings page shows.
+	if _, ok := settings[netguard.SettingKey]; !ok {
+		settings[netguard.SettingKey] = strconv.FormatBool(netguard.BlockPrivate())
+	}
 	c.JSON(http.StatusOK, settings)
 }
 

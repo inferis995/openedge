@@ -20,18 +20,20 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Field } from '@/components/mes/common';
 import SignaturesList from '@/components/compliance/SignaturesList';
 import { PageHeader } from '@/components/ui/page-header';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 
 function ActionsTab() {
     const { t, i18n } = useTranslation();
     const qc = useQueryClient();
     const { isAdmin } = useAuthStore();
-    const { data } = useQuery({ queryKey: ['esign-actions'], queryFn: complianceApi.actions });
+    const { data, error, refetch } = useQuery({ queryKey: ['esign-actions'], queryFn: complianceApi.actions });
     const save = useMutation({
         mutationFn: (s: ActionSetting) => complianceApi.saveAction(s),
         onSuccess: () => { qc.invalidateQueries({ queryKey: ['esign-actions'] }); showApiSuccess(t('compliance.saved')); },
         onError: (e) => showApiError(e, t('compliance.save_failed')),
     });
-    if (!data) return null;
+    if (!data) return error ? <ErrorState error={error} onRetry={() => void refetch()} /> : <PageSkeleton variant="form" rows={4} />;
     const it = i18n.language.startsWith('it');
     return (
         <div className="space-y-3">
@@ -140,7 +142,7 @@ function PolicyForm({ initial, sharedAccounts }: { initial: AccountPolicy; share
                 <div className="flex flex-wrap gap-2">
                     {sharedAccounts.map((u) => (
                         <Badge key={u.id} variant="outline" className="gap-2">{u.username}
-                            <button type="button" className="text-red-600" onClick={() => shared.mutate({ id: u.id, on: false })}>×</button>
+                            <button type="button" className="text-status-critical" onClick={() => shared.mutate({ id: u.id, on: false })}>×</button>
                         </Badge>
                     ))}
                 </div>
@@ -156,7 +158,7 @@ function PolicyForm({ initial, sharedAccounts }: { initial: AccountPolicy; share
 function ReviewsTab() {
     const { t } = useTranslation();
     const qc = useQueryClient();
-    const { data: list = [] } = useQuery({ queryKey: ['esign-reviews'], queryFn: complianceApi.reviews });
+    const { data: list = [], isLoading: reviewsLoading, error: reviewsError, refetch: refetchReviews } = useQuery({ queryKey: ['esign-reviews'], queryFn: complianceApi.reviews });
     const [openId, setOpenId] = useState<number | null>(null);
     const [notes, setNotes] = useState('');
     const { data: review } = useQuery({ queryKey: ['esign-review', openId], queryFn: () => complianceApi.review(openId!), enabled: openId !== null });
@@ -173,7 +175,7 @@ function ReviewsTab() {
                 <p className="text-sm text-muted-foreground">{t('compliance.reviews.help')}</p>
                 <Button variant="outline" className="gap-2" onClick={() => create.mutate()}><Plus size={16} /> {t('compliance.reviews.new')}</Button>
             </div>
-            {list.length === 0 ? <EmptyState icon={UserCheck} title={t('compliance.reviews.empty')} /> : (
+            {reviewsLoading ? <PageSkeleton variant="table" rows={3} /> : reviewsError ? <ErrorState error={reviewsError} onRetry={() => void refetchReviews()} /> : list.length === 0 ? <EmptyState icon={UserCheck} title={t('compliance.reviews.empty')} description={t('vx.reviews.empty_hint')} /> : (
                 <Table>
                     <TableHeader><TableRow>
                         <TableHead>#</TableHead><TableHead>{t('compliance.reviews.opened')}</TableHead><TableHead>{t('compliance.reviews.due')}</TableHead>
@@ -186,8 +188,8 @@ function ReviewsTab() {
                                 <TableRow key={r.id} className="cursor-pointer" onClick={() => { setNotes(''); setOpenId(r.id); }}>
                                     <TableCell>{r.id}</TableCell>
                                     <TableCell>{fmtTime(r.created_at)}</TableCell>
-                                    <TableCell className={late ? 'text-red-600' : ''}>{fmtTime(r.due_at)}</TableCell>
-                                    <TableCell><Badge variant="outline">{t(`compliance.reviews.${r.status}`)}</Badge></TableCell>
+                                    <TableCell className={late ? 'text-status-critical' : ''}>{fmtTime(r.due_at)}</TableCell>
+                                    <TableCell><StatusBadge tone={r.status === 'completed' ? 'good' : late ? 'critical' : 'warning'}>{t(`compliance.reviews.${r.status}`)}</StatusBadge></TableCell>
                                     <TableCell>{r.completed_by ? `${r.completed_by} — ${fmtTime(r.completed_at)}` : '—'}</TableCell>
                                 </TableRow>
                             );
@@ -210,8 +212,8 @@ function ReviewsTab() {
                                         {review.snapshot?.map((u) => (
                                             <TableRow key={u.id}>
                                                 <TableCell>{u.username} <span className="text-muted-foreground">{u.full_name}</span>
-                                                    {u.shared_account && <Badge variant="outline" className="ml-1">{t('compliance.reviews.shared')}</Badge>}
-                                                    {u.locked && <Badge variant="outline" className="ml-1">{t('compliance.reviews.locked')}</Badge>}</TableCell>
+                                                    {u.shared_account && <StatusBadge tone="warning" className="ml-1">{t('compliance.reviews.shared')}</StatusBadge>}
+                                                    {u.locked && <StatusBadge tone="neutral" className="ml-1">{t('compliance.reviews.locked')}</StatusBadge>}</TableCell>
                                                 <TableCell>{u.role}</TableCell>
                                                 <TableCell className="text-xs">{Object.entries(u.permissions ?? {}).filter(([, v]) => v).map(([k]) => k.replace(/^can_/, '')).join(', ') || '—'}</TableCell>
                                                 <TableCell>{u.mfa ? '✓' : '—'}</TableCell>

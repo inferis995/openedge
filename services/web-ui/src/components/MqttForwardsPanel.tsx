@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Pause, Pencil, Play, Plus, Send, Trash2 } from 'lucide-react';
+import { Pause, Pencil, Play, Plus, Send, Share2, Trash2 } from 'lucide-react';
+import { EmptyState } from '@/components/ui/empty-state';
+import { useInSettings } from '@/components/settings/settings-area';
 import { toast } from 'sonner';
 
 import { Badge } from '@/components/ui/badge';
@@ -24,6 +26,7 @@ const empty = (): MqttForwardInput => ({ name: '', host: '', port: 8883, tls: tr
  */
 export default function MqttForwardsPanel({ orgId }: { orgId: number }) {
     const { t } = useTranslation();
+    const inSettings = useInSettings();
     const qc = useQueryClient();
     const [editing, setEditing] = useState<{ id?: number; f: MqttForwardInput } | null>(null);
 
@@ -60,16 +63,19 @@ export default function MqttForwardsPanel({ orgId }: { orgId: number }) {
     const siteName = (id: number) => sites.find((s) => s.id === id)?.name ?? `#${id}`;
 
     return (
-        <div className="space-y-3 rounded-md border p-4">
+        <div className={inSettings ? 'space-y-4' : 'space-y-3 rounded-md border p-4'}>
             <div className="flex items-start justify-between gap-2">
                 <div>
-                    <div className="font-medium">{t('mqttForwards.title')}</div>
+                    {/* In the settings area the page header already names it. */}
+                    {!inSettings && <div className="font-medium">{t('mqttForwards.title')}</div>}
                     <p className="text-sm text-muted-foreground">{t('mqttForwards.intro')}</p>
                 </div>
                 <Button size="sm" onClick={() => setEditing({ f: empty() })}><Plus size={14} /> {t('mqttForwards.add')}</Button>
             </div>
             {forwards.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{t('mqttForwards.empty')}</p>
+                <EmptyState icon={Share2} className="rounded-lg border border-dashed"
+                    title={t('settingsUx.empty.forwards_title')} description={t('settingsUx.empty.forwards_desc')}
+                    action={<Button size="sm" variant="outline" onClick={() => setEditing({ f: empty() })}><Plus size={14} /> {t('mqttForwards.add')}</Button>} />
             ) : (
                 <ul className="divide-y rounded-md border">
                     {forwards.map((f) => (

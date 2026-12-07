@@ -95,10 +95,10 @@ export function useSetupSteps(overview: ForecastOverview | undefined): SetupStep
         const profiles = oee ?? [];
         const ready = profiles.filter(p => p.oee).length;
         steps.push(profiles.length === 0
-            ? { key: 'oee', state: 'optional', title: t('forecast.setup_oee'), detail: t('forecast.setup_oee_none'), action: { label: t('forecast.setup_manage'), to: '/oee-profiles' } }
+            ? { key: 'oee', state: 'optional', title: t('forecast.setup_oee'), detail: t('forecast.setup_oee_none'), action: { label: t('forecast.setup_manage'), to: '/settings/modules/oee-profiles' } }
             : { key: 'oee', state: ready === profiles.length ? 'done' : 'todo', title: t('forecast.setup_oee'),
                 detail: t('forecast.setup_oee_detail', { ready, total: profiles.length }),
-                action: ready === profiles.length ? { label: t('forecast.setup_see'), tab: 'production' } : { label: t('forecast.setup_manage'), to: '/oee-profiles' } });
+                action: ready === profiles.length ? { label: t('forecast.setup_see'), tab: 'production' } : { label: t('forecast.setup_manage'), to: '/settings/modules/oee-profiles' } });
     }
 
     steps.push({ key: 'levels', state: 'done', title: t('forecast.setup_levels'),

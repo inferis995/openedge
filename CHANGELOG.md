@@ -34,7 +34,9 @@ How this file is kept (docs/RELEASES.md):
   resolves to is checked when the connection is dialled (DNS rebinding) and
   on every redirect; a URL is refused when saved (400). The operator's
   exceptions: `OPENEDGE_OUTBOUND_ALLOW` (docs/MES.md "Outbound
-  connections").
+  connections"). Impostazioni › Sicurezza shows and switches it, next to
+  `mqtt_forward_block_private` (which the settings no longer read back as
+  blank).
 
 - **One organization could read another's Sparkplug B traffic, and a DCMD
   skipped every write check.** The Sparkplug group was `{org slug}-{site
@@ -102,6 +104,20 @@ How this file is kept (docs/RELEASES.md):
   again on a 403; entity sets and mapping configurable, with the PP services
   as documented examples; each confirmation posted once. A connector's
   secret without `ENCRYPTION_KEY` answers 409.
+- **Time zone of the organization and of each site** (Impostazioni ›
+  Organizzazione › Generale, and the site's edit dialog): an IANA name,
+  checked by the server (`PUT /api/organizations/:id` and `PUT /api/sites/:id`
+  take `timezone`; `""` clears it). Reports fall back to them after their
+  own settings (schedule → report site → report organization → site →
+  organization → server), and so do the energy days, the MES shifts and
+  planned time and the ERP imports without a zone of their own. Unset, the
+  server's zone applies exactly as before. Migration: two nullable columns,
+  `organizations.timezone` and `sites.timezone`.
+- **Users page**: search, role and status filters, a locked badge with the
+  time the lock ends and an **Unlock** action (`POST /api/users/:id/unlock`,
+  scoped like the other user actions), whether two-step verification is on,
+  the last login; the permissions editor groups the permissions and says what
+  each one allows.
 
 - **HVAC fault detection and diagnostics** (module `fdd` in the Edifici/BMS
   pack, requires `equipment`, docs/BUILDINGS.md): a library of 18 rules for
@@ -732,6 +748,26 @@ How this file is kept (docs/RELEASES.md):
   `$OPENEDGE_BACNET_PYTHON`.
 
 ### Changed
+
+- **The settings look like one product.** Every page in Impostazioni has the
+  same header (the menu's name, the settings trail, the actions on the
+  right), the same width and spacing; the settings menu is lighter and no
+  longer repeats the section's icon. Forms saved as a whole (notification
+  channels, backup, InfluxDB, KPI targets, energy calculation, the
+  organization's name/colour/time zone) show their changes, check fields as
+  you type with the message under the field, warn before leaving with
+  unsaved changes, and report the outcome as a toast. Status colours come
+  from the design tokens and read in both themes. Empty lists (API keys,
+  webhooks, MQTT forwards, connected apps, ERP connectors) say what goes
+  there and how to add one.
+- **OEE profiles moved to Impostazioni › Moduli › Profili OEE**
+  (`/settings/modules/oee-profiles`): they configure how OEE is computed.
+  Recipes and the shifts calendar stay in Produzione. The **i3X explorer**
+  moved to Impostazioni › Sistema › Strumenti sviluppatore
+  (`/settings/system/developer`, administrators); Integrazioni › i3X now
+  shows its status, address, credentials and documentation. `/oee-profiles`,
+  `/i3x` and `/i3x/explorer` redirect (docs/MODULES.md, "Where a module's
+  pages live").
 
 - **The web interface has a new structure.** The menu is grouped by what
   you do — Panoramica, Monitoraggio, Impianto, Produzione e qualità,

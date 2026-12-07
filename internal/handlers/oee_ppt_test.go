@@ -49,6 +49,8 @@ func pptTestDB(t *testing.T) *sql.DB {
 		`CREATE TABLE downtime_reasons (id SERIAL PRIMARY KEY, category TEXT)`,
 		`CREATE TABLE downtime_events (id SERIAL PRIMARY KEY, org_id INT, asset_id INT, start_at TIMESTAMPTZ, end_at TIMESTAMPTZ, reason_id INT)`,
 		`CREATE TABLE asset_tags (asset_id INT, tag_id INT)`,
+		`CREATE TABLE organizations (id INT PRIMARY KEY, timezone TEXT)`,
+		`INSERT INTO organizations VALUES (1, NULL)`,
 		`INSERT INTO downtime_reasons (category) VALUES ('planned'), ('unplanned')`,
 		`INSERT INTO asset_tags VALUES (1, 10)`,
 	} {
@@ -97,6 +99,16 @@ func TestPlannedTimeIsTheWindowLessTheUnionAgainstPostgres(t *testing.T) {
 	cfg.RespectShifts = true
 	if got := h.computePPT(at(0), at(60), cfg); math.Abs(got-13) > 1e-9 {
 		t.Fatalf("with the shift: planned minutes %v, want 13 (60 - 35 - 2 - 10)", got)
+	}
+	// The shifts are read on the organization's clock: an hour ahead of the
+	// server's, the window (08:00–09:00 here) is 09:00–10:00 there, all of
+	// it after the shift's end.
+	if _, off := base.Zone(); off == 0 {
+		exec(`UPDATE organizations SET timezone = 'Etc/GMT-1' WHERE id = 1`)
+		if got := h.computePPT(at(0), at(60), cfg); math.Abs(got) > 1e-9 {
+			t.Fatalf("on the organization's clock: planned minutes %v, want 0", got)
+		}
+		exec(`UPDATE organizations SET timezone = NULL WHERE id = 1`)
 	}
 	// Without respecting maintenance only the shift counts.
 	cfg.RespectMaintenance = false

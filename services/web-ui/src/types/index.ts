@@ -5,6 +5,8 @@ export interface Organization {
     theme_color?: string;
     /** Every user must use two-step verification. */
     mfa_required?: boolean;
+    /** IANA time zone of the organization's days and shifts; empty: the server's. */
+    timezone?: string;
 }
 
 export interface Site {
@@ -12,6 +14,8 @@ export interface Site {
     org_id: number;
     name: string;
     created_at: string;
+    /** IANA time zone of the site; empty: the organization's. */
+    timezone?: string;
 }
 
 export interface Area {
@@ -78,6 +82,8 @@ export interface Tag {
 export interface CreateOrganizationDto {
     name: string;
     theme_color?: string;
+    /** IANA name; "" clears it. */
+    timezone?: string;
 }
 
 export interface CreateSiteDto {

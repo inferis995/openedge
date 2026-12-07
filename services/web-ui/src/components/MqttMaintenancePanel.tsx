@@ -88,7 +88,7 @@ export default function MqttMaintenancePanel() {
                     </div>
                 </CardHeader>
                 {revealed && (
-                    <div className="mx-6 mt-4 rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 p-3 text-sm flex items-center gap-2">
+                    <div className="mx-6 mt-4 rounded-md border border-status-warning/30 bg-status-warning/10 p-3 text-sm flex items-center gap-2">
                         <code className="font-mono text-xs break-all flex-1">{revealed.username}: {revealed.password}</code>
                         <Button size="sm" variant="outline" onClick={() => setRevealed(null)}>{t('mqttClients.saved_it')}</Button>
                     </div>
@@ -116,7 +116,7 @@ export default function MqttMaintenancePanel() {
                                         <TableCell>{c.description}</TableCell>
                                         <TableCell className="font-mono text-xs">{c.username}</TableCell>
                                         <TableCell>
-                                            <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium ${!c.on_broker ? 'bg-red-500/10 text-red-600' : c.enabled ? 'bg-green-500/10 text-green-600' : 'bg-slate-500/10 text-slate-500'}`}>
+                                            <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium ${!c.on_broker ? 'bg-status-critical/10 text-status-critical' : c.enabled ? 'bg-status-good/10 text-status-good' : 'bg-muted text-muted-foreground'}`}>
                                                 {!c.on_broker ? t('mqttClients.stale') : c.enabled ? t('mqttClients.active') : t('mqttClients.disabled')}
                                             </span>
                                         </TableCell>
@@ -177,7 +177,7 @@ export default function MqttMaintenancePanel() {
                         ) : (
                             <>
                                 {orphaned.length > 0 && (
-                                    <div className="rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 p-3 mb-3 text-sm">
+                                    <div className="rounded-md border border-status-warning/30 bg-status-warning/10 p-3 mb-3 text-sm">
                                         <p className="font-medium">{t('mqttMaintenance.orphans_title', { count: orphaned.length })}</p>
                                         <p className="text-xs text-muted-foreground mt-1">{t('mqttMaintenance.orphans_desc')}</p>
                                         <div className="mt-2 font-mono text-xs space-y-0.5">
@@ -201,7 +201,7 @@ export default function MqttMaintenancePanel() {
                                                 <TableCell className="font-mono text-xs">{b.username}</TableCell>
                                                 <TableCell className="text-xs text-muted-foreground">{b.roles.join(', ') || '—'}</TableCell>
                                                 <TableCell>
-                                                    <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium ${b.disabled ? 'bg-slate-500/10 text-slate-500' : 'bg-green-500/10 text-green-600'}`}>
+                                                    <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium ${b.disabled ? 'bg-muted text-muted-foreground' : 'bg-status-good/10 text-status-good'}`}>
                                                         {b.disabled ? t('mqttClients.disabled') : t('mqttClients.active')}
                                                     </span>
                                                 </TableCell>

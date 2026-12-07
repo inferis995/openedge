@@ -1,0 +1,13 @@
+{
+  "outboundPolicy": {
+    "title": "Outbound connections",
+    "description": "Where the platform may connect on an organization's behalf. The server itself (loopback), link-local addresses and the cloud metadata service are always refused; on a server organizations share, refuse the private networks behind it too.",
+    "outbound_block_private": "Connectors and webhooks: refuse private networks",
+    "outbound_block_private_hint": "ERP and SAP connectors, AODB pull, webhooks, Slack, Teams, InfluxDB. Off on-prem, where the ERP is on the plant's network.",
+    "mqtt_forward_block_private": "MQTT forwards: refuse private networks",
+    "mqtt_forward_block_private_hint": "The organizations' forwards to other brokers.",
+    "saved_at_once": "Saved as soon as it changes; every server applies it within a minute.",
+    "saved": "Outbound policy saved",
+    "save_failed": "The outbound policy could not be saved"
+  }
+}

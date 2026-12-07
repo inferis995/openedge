@@ -52,6 +52,16 @@ describe('routing', () => {
         expect(list).not.toHaveBeenCalled();
     });
 
+    it('waits while offline: the panel cannot start an operation', async () => {
+        await i18n.changeLanguage('en');
+        const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+        vi.spyOn(mesOperationsApi, 'onMachine').mockResolvedValue({ operation: null, order: null, ready: [op(3, 30, 'Collaudo', 'ready', true)] });
+        wrap(<CurrentOperationCard asset={1} />);
+        await screen.findByText('1 operation ready to start here');
+        expect(screen.getByText('OP-7 · Collaudo').closest('button')?.disabled).toBe(true);
+        online.mockRestore();
+    });
+
     it('starts a ready operation from the operator panel', async () => {
         await i18n.changeLanguage('en');
         vi.spyOn(mesOperationsApi, 'onMachine').mockResolvedValue({ operation: null, order: null, ready: [op(3, 30, 'Collaudo', 'ready', true)] });

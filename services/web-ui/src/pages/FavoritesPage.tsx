@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { moved, useFavorites } from '@/hooks/useFavorites';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { PageHeader } from '@/components/ui/page-header';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 
 const MAX_RESULTS = 20;
 
@@ -88,7 +89,7 @@ export default function FavoritesPage() {
                 </CardContent>
             </Card>
 
-            {fav.favorites.length === 0 && !fav.isLoading ? (
+            {fav.isLoading ? <PageSkeleton variant="table" rows={3} /> : fav.error && fav.favorites.length === 0 ? <ErrorState error={fav.error} /> : fav.favorites.length === 0 ? (
                 <EmptyState icon={Star} title={t('mobile.home.no_favorites')} description={t('mobile.home.no_favorites_desc')} />
             ) : (
                 <ol className="divide-y rounded-lg border bg-card" aria-label={t('mobile.favorites.title')}>
@@ -113,7 +114,7 @@ export default function FavoritesPage() {
                                     onClick={() => move(f.id, 1)} aria-label={t('mobile.favorites.move_down', { name })}>
                                     <ArrowDown className="size-4" aria-hidden />
                                 </Button>
-                                <Button variant="ghost" size="icon" className="size-11 text-red-700 hover:text-red-800 dark:text-red-400"
+                                <Button variant="ghost" size="icon" className="size-11 text-status-critical hover:bg-status-critical/10"
                                     onClick={() => remove(f.id)} aria-label={t('mobile.favorites.remove_named', { name })}>
                                     <Trash2 className="size-4" aria-hidden />
                                 </Button>

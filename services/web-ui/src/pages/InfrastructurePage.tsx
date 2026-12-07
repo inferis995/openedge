@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
-import { PageHeader } from '@/components/ui/page-header';
+import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 
 type ViewMode = 'table' | 'tree';
 type FilterStatus = 'all' | 'online' | 'offline';
@@ -69,7 +69,7 @@ const InfrastructurePage = () => {
 
     return (
         <div className="space-y-6">
-            <PageHeader
+            <SettingsPageHeader
                 icon={Server}
                 title={t('nav.infrastructure')}
                 description={t('infrastructurePage.subtitle')}
@@ -86,19 +86,19 @@ const InfrastructurePage = () => {
                     </Card>
                     <Card>
                         <CardContent className="pt-6 text-center">
-                            <div className="text-3xl font-bold text-green-600">{data.summary.online}</div>
+                            <div className="text-3xl font-bold text-status-good">{data.summary.online}</div>
                             <div className="text-sm text-muted-foreground mt-1">{t('infrastructurePage.online')}</div>
                         </CardContent>
                     </Card>
                     <Card>
                         <CardContent className="pt-6 text-center">
-                            <div className="text-3xl font-bold text-red-600">{data.summary.offline}</div>
+                            <div className="text-3xl font-bold text-status-critical">{data.summary.offline}</div>
                             <div className="text-sm text-muted-foreground mt-1">{t('infrastructurePage.offline')}</div>
                         </CardContent>
                     </Card>
                     <Card>
                         <CardContent className="pt-6 text-center">
-                            <div className="text-3xl font-bold text-yellow-600">{data.summary.tls_missing}</div>
+                            <div className="text-3xl font-bold text-status-warning">{data.summary.tls_missing}</div>
                             <div className="text-sm text-muted-foreground mt-1">{t('infrastructurePage.stat_tls_missing')}</div>
                         </CardContent>
                     </Card>
@@ -184,25 +184,25 @@ const InfrastructurePage = () => {
                                             </td>
                                             <td className="p-3">
                                                 {g.online ? (
-                                                    <span className="flex items-center gap-1 text-green-600">
+                                                    <span className="flex items-center gap-1 text-status-good">
                                                         <Wifi className="h-3 w-3" /> {t('infrastructurePage.online')}
                                                     </span>
                                                 ) : (
-                                                    <span className="flex items-center gap-1 text-red-600">
+                                                    <span className="flex items-center gap-1 text-status-critical">
                                                         <WifiOff className="h-3 w-3" /> {t('infrastructurePage.offline')}
                                                     </span>
                                                 )}
                                             </td>
                                             <td className="p-3">
                                                 {g.tls_enabled
-                                                    ? <ShieldCheck className="h-4 w-4 text-green-600" />
-                                                    : <ShieldAlert className="h-4 w-4 text-red-500" />
+                                                    ? <ShieldCheck className="h-4 w-4 text-status-good" />
+                                                    : <ShieldAlert className="h-4 w-4 text-status-critical" />
                                                 }
                                             </td>
                                             <td className="p-3">
                                                 {g.mqtt_auth
-                                                    ? <ShieldCheck className="h-4 w-4 text-green-600" />
-                                                    : <ShieldAlert className="h-4 w-4 text-red-500" />
+                                                    ? <ShieldCheck className="h-4 w-4 text-status-good" />
+                                                    : <ShieldAlert className="h-4 w-4 text-status-critical" />
                                                 }
                                             </td>
                                             <td className="p-3 text-xs text-muted-foreground">
@@ -235,15 +235,15 @@ const InfrastructurePage = () => {
                                     </div>
                                     {gateways.map(g => (
                                         <div key={g.id} className="flex items-center gap-3 px-8 py-2 hover:bg-muted/20 text-sm">
-                                            <span className={g.online ? 'text-green-600' : 'text-red-600'}>
+                                            <span className={g.online ? 'text-status-good' : 'text-status-critical'}>
                                                 {g.online ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
                                             </span>
                                             <span className="font-medium">{g.name}</span>
                                             <Badge variant="outline" className="text-xs">{g.driver_type}</Badge>
                                             <span className="font-mono text-xs text-muted-foreground">{g.host || '-'}:{g.port || '-'}</span>
                                             {g.tls_enabled
-                                                ? <ShieldCheck className="h-3 w-3 text-green-600 ml-auto" />
-                                                : <ShieldAlert className="h-3 w-3 text-red-500 ml-auto" />
+                                                ? <ShieldCheck className="h-3 w-3 text-status-good ml-auto" />
+                                                : <ShieldAlert className="h-3 w-3 text-status-critical ml-auto" />
                                             }
                                             <span className="text-xs text-muted-foreground">{t('infrastructurePage.tag_count', { count: g.tag_count })}</span>
                                         </div>

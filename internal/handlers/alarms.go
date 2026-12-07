@@ -408,7 +408,10 @@ func (h *AlarmHandler) SaveTagAlarmConfig(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Alarms saved successfully"})
 }
 
-// GetActiveAlarms returns all currently active unacknowledged or uncleared alarms
+// GetActiveAlarms returns all currently active unacknowledged or uncleared alarms,
+// each with the name of its tag (the alias, else the address): the alarm
+// console and the command palette show it, and an event without it made both
+// look the tag up in a second list of their own.
 // @Summary Get active alarms
 // @Description Returns list of active alarm events
 // @Tags alarms
@@ -424,15 +427,18 @@ func (h *AlarmHandler) GetActiveAlarms(c *gin.Context) {
 	if orgFilter == nil {
 		// Global admin - get all alarms across all organizations
 		rows, err = h.db.Query(`
-			SELECT e.id, e.tag_id, e.definition_id, e.status, e.alarm_type, e.severity, e.message, e.value_at_trigger, e.trigger_time, e.clear_time, e.bg_ack_user, e.ack_time
+			SELECT e.id, e.tag_id, e.definition_id, e.status, e.alarm_type, e.severity, e.message, e.value_at_trigger, e.trigger_time, e.clear_time, e.bg_ack_user, e.ack_time,
+				COALESCE(NULLIF(t.alias, ''), t.code, '')
 			FROM alarm_events e
+			LEFT JOIN tags t ON e.tag_id = t.id
 			WHERE e.status IN ('ACTIVE', 'ACKNOWLEDGED')
 			ORDER BY e.trigger_time DESC
 		`)
 	} else {
 		// Regular user - filter by their organization
 		rows, err = h.db.Query(`
-			SELECT e.id, e.tag_id, e.definition_id, e.status, e.alarm_type, e.severity, e.message, e.value_at_trigger, e.trigger_time, e.clear_time, e.bg_ack_user, e.ack_time
+			SELECT e.id, e.tag_id, e.definition_id, e.status, e.alarm_type, e.severity, e.message, e.value_at_trigger, e.trigger_time, e.clear_time, e.bg_ack_user, e.ack_time,
+				COALESCE(NULLIF(t.alias, ''), t.code, '')
 			FROM alarm_events e
 			JOIN tags t ON e.tag_id = t.id
 			JOIN gateways g ON t.gateway_id = g.id
@@ -453,7 +459,7 @@ func (h *AlarmHandler) GetActiveAlarms(c *gin.Context) {
 		var e models.AlarmEvent
 		if err := rows.Scan(
 			&e.ID, &e.TagID, &e.DefinitionID, &e.Status, &e.AlarmType, &e.Severity,
-			&e.Message, &e.ValueAtTrigger, &e.TriggerTime, &e.ClearTime, &e.BgAckUser, &e.AckTime,
+			&e.Message, &e.ValueAtTrigger, &e.TriggerTime, &e.ClearTime, &e.BgAckUser, &e.AckTime, &e.TagName,
 		); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to scan alarm event"})
 			return

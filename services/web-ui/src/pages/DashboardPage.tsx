@@ -9,7 +9,12 @@ import {
 import { Button } from '@/components/ui/button';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useOrgModules } from '@/hooks/useOrgModules';
-import { useGateways } from '@/hooks/useGateways';
+import { gatewaysApi } from '@/api/gateways';
+import { sitesApi } from '@/api/sites';
+import { useNavigationStore } from '@/stores/useNavigationStore';
+import { StatusBadge } from '@/components/ui/status-badge';
+import type { StatusTone } from '@/lib/status';
+import { cn } from '@/lib/utils';
 
 import {
     dashboardApi, oeeApi,
@@ -66,13 +71,35 @@ const formatRelative = (iso: string): string => {
     return i18n.t('dashboardPage.ago_d', { n: Math.floor(diffSec / 86400) });
 };
 
-const severityColor = (sev: string): string => {
-    switch (sev.toLowerCase()) {
-        case 'critical': return 'text-red-500 bg-red-500/10 border-red-500/30';
-        case 'high':     return 'text-orange-500 bg-orange-500/10 border-orange-500/30';
-        case 'medium':   return 'text-amber-500 bg-amber-500/10 border-amber-500/30';
-        case 'low':      return 'text-slate-400 bg-slate-500/10 border-slate-500/30';
-        default:         return 'text-slate-400 bg-slate-500/10 border-slate-500/30';
+// The tone classes of the status tokens (--status-*), for boxes that are not a
+// StatusBadge: the same four colours in every page and in both themes.
+const TONE_BOX: Record<StatusTone, string> = {
+    good: 'border-status-good/30 bg-status-good/10 text-status-good',
+    warning: 'border-status-warning/30 bg-status-warning/10 text-status-warning',
+    critical: 'border-status-critical/30 bg-status-critical/10 text-status-critical',
+    info: 'border-status-info/30 bg-status-info/10 text-status-info',
+    neutral: 'border-border bg-muted/40 text-muted-foreground',
+};
+const TONE_TEXT: Record<StatusTone, string> = {
+    good: 'text-status-good', warning: 'text-status-warning', critical: 'text-status-critical',
+    info: 'text-status-info', neutral: 'text-muted-foreground',
+};
+const TONE_BAR: Record<StatusTone, string> = {
+    good: 'bg-status-good', warning: 'bg-status-warning', critical: 'bg-status-critical',
+    info: 'bg-status-info', neutral: 'bg-status-neutral',
+};
+const LEVEL_TONE: Record<string, StatusTone> = { critical: 'critical', high: 'critical', medium: 'warning', low: 'info' };
+
+// The server writes the KPI labels and the activity titles in Italian; the
+// page says them in the user's language from the KPI key and the event type.
+const kpiLabel = (k: KPIWidget) => i18n.t(`coreDash.kpi.${k.key}`, { defaultValue: k.label });
+const activityTitle = (e: ActivityEvent): string => {
+    switch (e.type) {
+        case 'write': return i18n.t('coreDash.activity_write');
+        case 'login': return i18n.t('coreDash.activity_login', { who: e.title.replace(/^Login\s*/, '') });
+        case 'recipe': return i18n.t('coreDash.activity_recipe', { name: e.title.replace(/^Ricetta\s*/, '') });
+        case 'alarm': return /^Allarme\s/.test(e.title) ? i18n.t('coreDash.activity_alarm', { tag: e.details ?? '' }) : e.title;
+        default: return e.title;
     }
 };
 
@@ -118,23 +145,15 @@ const StatusBar = ({ data }: { data: NonNullable<ReturnType<typeof useDashboard>
             type="button"
             onClick={() => to && navigate(to)}
             disabled={!to}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border transition-all ${
-                to ? 'hover:shadow-sm cursor-pointer' : 'cursor-default'
-            } ${
-                ok ? 'border-emerald-500/30 text-emerald-500 bg-emerald-500/5'
-                   : 'border-red-500/30 text-red-500 bg-red-500/5'
-            }`}
+            className={cn('inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border transition-all',
+                to ? 'hover:shadow-sm cursor-pointer' : 'cursor-default', TONE_BOX[ok ? 'good' : 'critical'])}
         >
-            <span className={`w-1.5 h-1.5 rounded-full ${ok ? 'bg-emerald-500' : 'bg-red-500 animate-pulse'}`} />
+            <span aria-hidden className={cn('w-1.5 h-1.5 rounded-full', ok ? 'bg-status-good' : 'bg-status-critical animate-pulse')} />
             {label}
         </button>
     );
 
-    const alarmsToneClass = crit > 0
-        ? 'border-red-500/30 text-red-500 bg-red-500/5'
-        : activeTotal > 0
-        ? 'border-orange-500/30 text-orange-500 bg-orange-500/5'
-        : 'border-emerald-500/30 text-emerald-500 bg-emerald-500/5';
+    const alarmsToneClass = TONE_BOX[crit > 0 ? 'critical' : activeTotal > 0 ? 'warning' : 'good'];
 
     return (
         <div className="flex flex-wrap items-center gap-3 px-4 py-3 rounded-md border bg-card">
@@ -156,8 +175,7 @@ const StatusBar = ({ data }: { data: NonNullable<ReturnType<typeof useDashboard>
                 type="button"
                 onClick={() => navigate('/gateways')}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border hover:shadow-sm cursor-pointer transition-all ${
-                    offlineGw > 0 ? 'border-red-500/30 text-red-500 bg-red-500/5'
-                                  : 'border-border text-foreground bg-background'
+                    offlineGw > 0 ? TONE_BOX.critical : 'border-border text-foreground bg-background'
                 }`}>
                 <Wifi size={12} /> {totalGw > 0 ? t('dashboardPage.gateways_online', { online: data.gateways.online, total: totalGw }) : t('dashboardPage.no_gateways')}
             </button>
@@ -182,7 +200,7 @@ const KPICard = ({ k }: { k: KPIWidget }) => {
         (k.trend === 'up'   && k.good_when === 'down') ||
         (k.trend === 'down' && k.good_when === 'up');
 
-    const trendColor = isImprovement ? 'text-emerald-500' : isWorsening ? 'text-red-500' : 'text-muted-foreground';
+    const trendColor = TONE_TEXT[isImprovement ? 'good' : isWorsening ? 'critical' : 'neutral'];
     const Arrow = k.trend === 'up' ? TrendingUp : k.trend === 'down' ? TrendingDown : null;
 
     const valueStr = Number.isInteger(k.value) ? k.value.toString() : k.value.toFixed(2);
@@ -192,9 +210,9 @@ const KPICard = ({ k }: { k: KPIWidget }) => {
     // precedenza sul trend. Se nessun target è configurato, il valore
     // resta neutro (foreground) e si lascia parlare solo la freccia trend.
     const valueColor = k.target_met === true
-        ? 'text-emerald-500'
+        ? TONE_TEXT.good
         : k.target_met === false
-        ? 'text-red-500'
+        ? TONE_TEXT.critical
         : 'text-foreground';
 
     // Label del target: ≤ N (good_when=down) / ≥ N (good_when=up).
@@ -207,7 +225,7 @@ const KPICard = ({ k }: { k: KPIWidget }) => {
             <Card className="border-border h-full">
                 <CardContent className="p-4 space-y-2">
                     <div className="flex items-center justify-between">
-                        <p className="text-xs text-muted-foreground font-medium">{k.label}</p>
+                        <p className="text-xs text-muted-foreground font-medium">{kpiLabel(k)}</p>
                         {destination && <ArrowUpRight size={12} className="text-muted-foreground opacity-60" />}
                     </div>
                     <div className="flex items-baseline gap-2">
@@ -222,7 +240,7 @@ const KPICard = ({ k }: { k: KPIWidget }) => {
                             </div>
                         ) : <span className="text-muted-foreground">—</span>}
                         {targetLabel && (
-                            <span className={`tabular-nums ${k.target_met ? 'text-emerald-500' : 'text-red-500'}`}>
+                            <span className={`tabular-nums ${k.target_met ? TONE_TEXT.good : TONE_TEXT.critical}`}>
                                 {t('dashboardPage.target', { value: targetLabel })}
                             </span>
                         )}
@@ -270,7 +288,7 @@ const AlarmsCard = ({ data }: { data: NonNullable<ReturnType<typeof useDashboard
                         const n = a.active_by_level[sev] ?? 0;
                         // A level with nothing active stays grey: colour only where there is something.
                         return (
-                            <div key={sev} className={`rounded-lg border p-2.5 ${n > 0 ? severityColor(sev) : 'border-border bg-muted/40 text-muted-foreground'}`}>
+                            <div key={sev} className={cn('rounded-lg border p-2.5', TONE_BOX[n > 0 ? LEVEL_TONE[sev] : 'neutral'])}>
                                 <p className="text-2xl font-semibold tabular-nums leading-none">{n}</p>
                                 <p className="mt-1 text-xs capitalize">{t(`alarmsPage.severity_${sev}`)}</p>
                             </div>
@@ -307,14 +325,10 @@ const OperationsCard = ({ data }: { data: NonNullable<ReturnType<typeof useDashb
                 {row(<Pencil size={14} />, t('dashboardPage.plc_writes'), <span className="tabular-nums">{o.writes_24h}</span>)}
                 {row(<LogIn size={14} />, t('dashboardPage.logins'), <span className="tabular-nums">{o.logins_24h}</span>)}
                 {row(<Mail size={14} />, t('dashboardPage.email_alerts'),
-                    o.notif_email_enabled
-                        ? <Badge className="bg-emerald-500/10 text-emerald-500 border-none text-xs">ON</Badge>
-                        : <Badge className="bg-slate-500/10 text-slate-400 border-none text-xs">OFF</Badge>)}
+                    <StatusBadge tone={o.notif_email_enabled ? 'good' : 'neutral'}>{t(o.notif_email_enabled ? 'coreDash.on' : 'coreDash.off')}</StatusBadge>)}
                 {row(<MessageCircle size={14} />, t('dashboardPage.telegram_alerts'),
-                    o.notif_telegram_enabled
-                        ? <Badge className="bg-emerald-500/10 text-emerald-500 border-none text-xs">ON</Badge>
-                        : <Badge className="bg-slate-500/10 text-slate-400 border-none text-xs">OFF</Badge>)}
-                {row(<BellOff size={14} />, t('dashboardPage.min_severity'), <code className="text-xs">{o.notif_min_severity}</code>)}
+                    <StatusBadge tone={o.notif_telegram_enabled ? 'good' : 'neutral'}>{t(o.notif_telegram_enabled ? 'coreDash.on' : 'coreDash.off')}</StatusBadge>)}
+                {row(<BellOff size={14} />, t('dashboardPage.min_severity'), <span className="text-xs">{t(`alarmsPage.severity_${o.notif_min_severity}`, { defaultValue: o.notif_min_severity })}</span>)}
             </CardContent>
         </Card>
     );
@@ -330,17 +344,17 @@ const ACTIVITY_DESTINATION: Record<string, string | undefined> = {
 
 const ActivityRow = ({ e }: { e: ActivityEvent }) => {
     const icon: Record<string, React.ReactNode> = {
-        alarm:  <AlertTriangle size={14} className="text-orange-500" />,
-        recipe: <ChefHat       size={14} className="text-purple-500" />,
-        write:  <Pencil        size={14} className="text-blue-500" />,
-        login:  <LogIn         size={14} className="text-slate-400" />,
+        alarm:  <AlertTriangle size={14} className={TONE_TEXT[e.severity ? (LEVEL_TONE[e.severity.toLowerCase()] ?? 'warning') : 'warning']} />,
+        recipe: <ChefHat       size={14} className="text-muted-foreground" />,
+        write:  <Pencil        size={14} className={TONE_TEXT.info} />,
+        login:  <LogIn         size={14} className="text-muted-foreground" />,
     };
     return (
         <Clickable to={ACTIVITY_DESTINATION[e.type]} className="block">
             <div className="flex items-start gap-3 py-2 px-1 text-sm">
                 <div className="mt-0.5">{icon[e.type] ?? <Radio size={14} />}</div>
                 <div className="flex-1 min-w-0">
-                    <p className="truncate">{e.title}</p>
+                    <p className="truncate">{activityTitle(e)}</p>
                     {e.details && <p className="text-xs text-muted-foreground truncate">{e.details}</p>}
                 </div>
                 <span className="text-xs text-muted-foreground whitespace-nowrap">{formatRelative(e.timestamp)}</span>
@@ -413,7 +427,7 @@ const ShiftCard = ({ data }: { data: NonNullable<ReturnType<typeof useDashboard>
             <Card className="border-dashed">
                 <CardHeader className="pb-2">
                     <CardTitle className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
-                        <Clock size={14} /> Turno corrente
+                        <Clock size={14} /> {t('coreDash.current_shift')}
                     </CardTitle>
                 </CardHeader>
                 <CardContent className="text-sm text-muted-foreground py-4 text-center">
@@ -434,9 +448,9 @@ const ShiftCard = ({ data }: { data: NonNullable<ReturnType<typeof useDashboard>
         <Card>
             <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
                 <CardTitle className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
-                    <Clock size={14} /> Turno corrente
+                    <Clock size={14} /> {t('coreDash.current_shift')}
                 </CardTitle>
-                <Badge className="bg-emerald-500/10 text-emerald-500 border-none">{t('dashboardPage.in_progress')}</Badge>
+                <StatusBadge tone="good">{t('dashboardPage.in_progress')}</StatusBadge>
             </CardHeader>
             <CardContent className="space-y-3">
                 <div className="flex items-baseline justify-between">
@@ -467,7 +481,7 @@ const ShiftCard = ({ data }: { data: NonNullable<ReturnType<typeof useDashboard>
                 </div>
                 <div className="flex items-center justify-between text-xs pt-1 border-t">
                     <span className="text-muted-foreground">{t('dashboardPage.alarms_this_shift')}</span>
-                    <span className={`font-semibold ${s.alarms_this_shift > 0 ? 'text-orange-500' : 'text-emerald-500'}`}>
+                    <span className={`font-semibold ${TONE_TEXT[s.alarms_this_shift > 0 ? 'warning' : 'good']}`}>
                         {s.alarms_this_shift}
                     </span>
                 </div>
@@ -480,13 +494,13 @@ const SystemCard = ({ data }: { data: NonNullable<ReturnType<typeof useDashboard
     const { t } = useTranslation();
     const s = data.system;
     const dot = (ok: boolean) => (
-        <span className={`inline-block w-2 h-2 rounded-full ${ok ? 'bg-emerald-500' : 'bg-red-500'}`} />
+        <span aria-hidden className={`inline-block w-2 h-2 rounded-full ${ok ? 'bg-status-good' : 'bg-status-critical'}`} />
     );
     return (
         <Card>
             <CardHeader className="pb-2">
                 <CardTitle className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
-                    <Cpu size={14} /> {t('nav.system')}
+                    <Cpu size={14} /> {t('coreDash.system_health')}
                 </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
@@ -494,15 +508,15 @@ const SystemCard = ({ data }: { data: NonNullable<ReturnType<typeof useDashboard
                     <span className="flex items-center gap-2 text-muted-foreground">
                         {dot(s.db_ok)} <Database size={14} /> Postgres
                     </span>
-                    <span className={s.db_ok ? 'text-emerald-500' : 'text-red-500'}>
-                        {s.db_ok ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
+                    <span className={TONE_TEXT[s.db_ok ? 'good' : 'critical']}>
+                        {s.db_ok ? <CheckCircle2 size={16} aria-label={t('common.yes')} /> : <XCircle size={16} aria-label={t('common.no')} />}
                     </span>
                 </div>
                 <div className="flex items-center justify-between">
                     <span className="flex items-center gap-2 text-muted-foreground">
                         {dot(s.ready)} <Activity size={14} /> {t('dashboardPage.ready')}
                     </span>
-                    <span className={s.ready ? 'text-emerald-500' : 'text-red-500'}>{s.ready ? t('common.yes') : t('common.no')}</span>
+                    <span className={TONE_TEXT[s.ready ? 'good' : 'critical']}>{s.ready ? t('common.yes') : t('common.no')}</span>
                 </div>
                 <div className="flex items-center justify-between">
                     <span className="flex items-center gap-2 text-muted-foreground">
@@ -522,11 +536,11 @@ const SystemCard = ({ data }: { data: NonNullable<ReturnType<typeof useDashboard
 // La sparkline 7g sotto la card è caricata via /api/oee/history (separato dal
 // dashboard overview per non pesare ogni 30s su 7 calcoli OEE giornalieri).
 // ─────────────────────────────────────────────────────────────────────────────
+const oeeTone = (v: number): StatusTone => (v >= 85 ? 'good' : v >= 65 ? 'info' : v >= 40 ? 'warning' : 'critical');
 const oeeBand = (v: number): { tone: string; ring: string; label: string } => {
-    if (v >= 85) return { tone: 'text-emerald-500', ring: 'border-emerald-500/40 bg-emerald-500/5', label: i18n.t('dashboardPage.band_world_class') };
-    if (v >= 65) return { tone: 'text-amber-500',   ring: 'border-amber-500/40 bg-amber-500/5',     label: i18n.t('dashboardPage.band_typical') };
-    if (v >= 40) return { tone: 'text-orange-500',  ring: 'border-orange-500/40 bg-orange-500/5',   label: i18n.t('dashboardPage.band_improve') };
-    return         { tone: 'text-red-500',     ring: 'border-red-500/40 bg-red-500/5',         label: i18n.t('dashboardPage.band_critical') };
+    const tone = oeeTone(v);
+    const label = { good: 'band_world_class', info: 'band_typical', warning: 'band_improve', critical: 'band_critical', neutral: 'band_critical' }[tone];
+    return { tone: TONE_TEXT[tone], ring: TONE_BOX[tone].replace(/text-\S+/, ''), label: i18n.t(`dashboardPage.${label}`) };
 };
 
 const OEEHistorySpark = ({ data }: { data: OEEHistoryPoint[] }) => {
@@ -548,7 +562,7 @@ const OEEHistorySpark = ({ data }: { data: OEEHistoryPoint[] }) => {
         <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-12">
             {/* Riferimento 85% (world-class) */}
             <line x1="0" y1={h - 0.85 * (h - 4) - 2} x2={w} y2={h - 0.85 * (h - 4) - 2}
-                  stroke="currentColor" strokeWidth="0.5" strokeDasharray="2,2" className="text-emerald-500/40" />
+                  stroke="currentColor" strokeWidth="0.5" strokeDasharray="2,2" className="text-status-good/40" />
             {segments.filter((seg) => seg.length).map((seg, k) => (
                 <polyline key={k} fill="none" stroke="currentColor" strokeWidth="1.5" points={seg.join(' ')} className="text-primary" />
             ))}
@@ -590,12 +604,7 @@ const OEEComponentBar = ({
                 </div>
             </div>
             <div className="w-full h-2 bg-muted rounded overflow-hidden">
-                <div className={`h-2 rounded transition-all ${
-                    value >= 85 ? 'bg-emerald-500'
-                    : value >= 65 ? 'bg-amber-500'
-                    : value >= 40 ? 'bg-orange-500'
-                    : 'bg-red-500'
-                }`} style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />
+                <div className={`h-2 rounded transition-all ${TONE_BAR[oeeTone(value)]}`} style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />
             </div>
         </div>
     );
@@ -663,7 +672,7 @@ const OEEProfileCard = ({ p }: { p: OEEProfileSnapshot }) => {
                 <span className={`text-3xl font-bold tracking-tight ${band.tone}`}>{s.oee.toFixed(1)}</span>
                 <span className="text-base font-semibold text-muted-foreground">%</span>
                 {s.target !== undefined && (
-                    <span className={`ml-auto text-[10px] ${targetMet ? 'text-emerald-500' : 'text-red-500'}`}>
+                    <span className={`ml-auto text-[10px] ${TONE_TEXT[targetMet ? 'good' : 'critical']}`}>
                         {targetMet ? '✓' : '✗'} ≥ {s.target}%
                     </span>
                 )}
@@ -678,11 +687,7 @@ const OEEProfileCard = ({ p }: { p: OEEProfileSnapshot }) => {
 };
 
 const MiniBar = ({ label, v }: { label: string; v: number }) => {
-    const color =
-        v >= 85 ? 'bg-emerald-500'
-        : v >= 65 ? 'bg-amber-500'
-        : v >= 40 ? 'bg-orange-500'
-        : 'bg-red-500';
+    const color = TONE_BAR[oeeTone(v)];
     return (
         <div className="flex items-center gap-2 text-[11px]">
             <span className="text-muted-foreground tabular-nums w-3">{label}</span>
@@ -744,7 +749,7 @@ const OEECard = ({
                                 </div>
                             )}
                             {o.target !== undefined && (
-                                <p className={`text-xs mt-1 ${targetMet ? 'text-emerald-500' : 'text-red-500'}`}>
+                                <p className={`text-xs mt-1 ${TONE_TEXT[targetMet ? 'good' : 'critical']}`}>
                                     {t('dashboardPage.target', { value: `≥ ${o.target}%` })}  {targetMet ? '✓' : '✗'}
                                 </p>
                             )}
@@ -805,9 +810,11 @@ const OEECard = ({
     );
 };
 
-const useDashboard = () => {
+const useDashboard = (orgId: number | null) => {
     return useQuery({
-        queryKey: ['dashboard-overview'],
+        // Per organization: a global admin switching organization must not
+        // see the previous one's numbers while the new ones load.
+        queryKey: ['dashboard-overview', orgId],
         queryFn: dashboardApi.overview,
         refetchInterval: REFRESH_MS,
         placeholderData: (prev) => prev,
@@ -852,17 +859,28 @@ const PinnedSection = () => {
 
 const DashboardPage = () => {
     const { t } = useTranslation();
-    const { data, isLoading, isError, error, refetch } = useDashboard();
-    // An installation with no PLC yet: the dashboard has nothing to show, and
-    // a new user does not know that a gateway needs an area, a site and an
-    // organization first. Point them at the guided setup.
+    const selectedOrgId = useNavigationStore((s) => s.selectedOrgId);
+    const { data, isLoading, isError, error, refetch } = useDashboard(selectedOrgId);
+    // An organization with no PLC yet: the dashboard has nothing to show, and
+    // a new user does not know that a gateway needs an area and a site first.
+    // Point them at the guided setup. Judged on the SELECTED organization's
+    // plant — keyed by it, so a global admin who switches organization never
+    // sees the banner of the one they left (nor misses this one's).
     const { isAdmin, user } = useAuthStore();
     // Organization modules: an org without OEE/shifts/KPIs gets a
     // data-logger dashboard (gateways, data, alarms) instead of plant cards.
-    const orgModules = useOrgModules(user?.org_id);
+    const orgModules = useOrgModules(user?.org_id ?? selectedOrgId);
     const modOn = (m: string) => !orgModules || orgModules.has(m);
-    const { gateways, isLoading: gatewaysLoading } = useGateways();
-    const empty = isAdmin() && !gatewaysLoading && gateways.length === 0;
+    const { data: plant } = useQuery({
+        queryKey: ['dashboard-onboarding', selectedOrgId],
+        queryFn: async () => {
+            const [gateways, sites] = await Promise.all([gatewaysApi.getAll(), sitesApi.getAll(selectedOrgId as number)]);
+            return { gateways: gateways.length, sites: sites.length };
+        },
+        enabled: isAdmin() && !!selectedOrgId,
+        staleTime: 30_000,
+    });
+    const empty = !!plant && plant.gateways === 0;
 
     if (isLoading && !data) {
         return <PageSkeleton variant="cards" />;
@@ -879,14 +897,16 @@ const DashboardPage = () => {
             />
 
             {empty && (
-                <Card className="border-primary/40 bg-primary/5">
+                <Card className="border-primary/40 bg-primary/5" data-testid="onboarding-banner">
                     <CardContent className="py-5 flex flex-col sm:flex-row sm:items-center gap-4">
-                        <Rocket className="text-primary shrink-0" size={28} />
+                        <Rocket className="text-primary shrink-0" size={28} aria-hidden />
                         <div className="flex-1">
                             <p className="font-semibold">{t('setup.dash_title')}</p>
-                            <p className="text-sm text-muted-foreground">{t('setup.dash_desc')}</p>
+                            <p className="text-sm text-muted-foreground">
+                                {plant && plant.sites > 0 ? t('coreDash.onboarding_has_sites', { count: plant.sites }) : t('setup.dash_desc')}
+                            </p>
                         </div>
-                        <Button asChild><Link to="/setup">{t('setup.dash_cta')}</Link></Button>
+                        <Button asChild className="gap-2"><Link to="/setup"><Rocket size={16} aria-hidden /> {t('plantWizard.cta')}</Link></Button>
                     </CardContent>
                 </Card>
             )}
@@ -900,10 +920,10 @@ const DashboardPage = () => {
                 potrebbero non arrivare. */}
             {data.maintenance && (
                 <Clickable to="/maintenance">
-                    <div className="rounded-md border border-amber-500/40 bg-amber-500/5 px-4 py-3 flex items-start gap-3">
-                        <Wrench size={20} className="text-amber-500 mt-0.5" />
+                    <div className={cn('rounded-md border px-4 py-3 flex items-start gap-3', TONE_BOX.warning)}>
+                        <Wrench size={20} className="mt-0.5" aria-hidden />
                         <div className="flex-1">
-                            <p className="font-semibold text-amber-500">
+                            <p className="font-semibold">
                                 {t('dashboardPage.maintenance_active', { title: data.maintenance.title })}
                             </p>
                             <p className="text-xs text-muted-foreground mt-0.5">

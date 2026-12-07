@@ -3,12 +3,14 @@ import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { AxiosError } from 'axios';
-import { ArrowLeft, CheckCircle2, Loader2 } from 'lucide-react';
+import { AxiosError, isAxiosError } from 'axios';
+import { CheckCircle2, Loader2 } from 'lucide-react';
 import { alarmsApi } from '@/api/alarms';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/ui/page-header';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { AlarmStatusBadge, SeverityBadge } from '@/components/alarms/SeverityBadge';
@@ -16,6 +18,8 @@ import { FavoriteStar } from '@/components/mobile/FavoriteStar';
 import { alarmTypeBadgeLabel } from '@/lib/alarmTypes';
 import { formatLiveValue } from '@/lib/format';
 import { timeAgo } from '@/lib/relativeTime';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import { ConnectionBanner } from '@/components/verticals/kit';
 
 const MAX_COMMENT = 500;
 
@@ -30,7 +34,8 @@ export default function AlarmDetailPage() {
     const { t, i18n } = useTranslation();
     const qc = useQueryClient();
     const [comment, setComment] = useState('');
-    const { data: alarm, isLoading, error } = useQuery({
+    const online = useOnlineStatus();
+    const { data: alarm, isLoading, error, refetch, dataUpdatedAt } = useQuery({
         queryKey: ['alarm', alarmId],
         queryFn: () => alarmsApi.getAlarm(alarmId),
         enabled: Number.isInteger(alarmId) && alarmId > 0,
@@ -52,19 +57,28 @@ export default function AlarmDetailPage() {
         },
     });
 
-    const back = (
-        <Link to="/alarms" className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-            <ArrowLeft className="size-4" aria-hidden /> {t('mobile.alarm.back')}
-        </Link>
-    );
+    const crumbs = [{ label: t('nav.alarms'), to: '/alarms' }];
     if (isLoading) {
-        return <div className="flex items-center gap-2 p-4 text-muted-foreground"><Loader2 className="size-4 animate-spin" /> {t('common.loading', 'Loading…')}</div>;
+        return <div className="mx-auto max-w-2xl"><PageSkeleton variant="form" rows={4} /></div>;
     }
-    if (error || !alarm) {
+    // Gone (or never this organization's): say so. Anything else failed to
+    // load: say that, with a retry.
+    const failed = isAxiosError(error) && (!error.response || error.response.status >= 500);
+    if (failed) {
         return (
-            <div className="space-y-4">
-                {back}
-                <EmptyState icon={CheckCircle2} title={t('mobile.alarm.not_found')} description={t('mobile.alarm.not_found_desc')} />
+            <div className="mx-auto max-w-2xl space-y-4">
+                <PageHeader breadcrumbs={crumbs} title={t('coreTables.alarm.title_n', { id: alarmId })} />
+                <ConnectionBanner errors={error ? [error] : []} />
+                <ErrorState title={t('coreTables.alarm.load_error')} error={error} onRetry={() => void refetch()} />
+            </div>
+        );
+    }
+    if (!alarm) {
+        return (
+            <div className="mx-auto max-w-2xl space-y-4">
+                <PageHeader breadcrumbs={crumbs} title={t('coreTables.alarm.title_n', { id: alarmId })} />
+                <EmptyState icon={CheckCircle2} title={t('mobile.alarm.not_found')} description={t('mobile.alarm.not_found_desc')}
+                    action={<Button variant="outline" asChild><Link to="/alarms">{t('mobile.alarm.back')}</Link></Button>} />
             </div>
         );
     }
@@ -81,19 +95,22 @@ export default function AlarmDetailPage() {
 
     return (
         <div className="mx-auto max-w-2xl space-y-4">
-            {back}
+            <PageHeader
+                breadcrumbs={crumbs}
+                title={<span className="break-words">{alarm.tag_name}</span>}
+                description={alarm.message || undefined}
+                actions={<FavoriteStar tagId={alarm.tag_id} />}
+            >
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <SeverityBadge severity={alarm.severity} />
+                    <AlarmStatusBadge status={alarm.status} />
+                    {alarm.alarm_type && <span className="text-xs text-muted-foreground">{alarmTypeBadgeLabel(alarm.alarm_type)}</span>}
+                </div>
+            </PageHeader>
+            <ConnectionBanner errors={error ? [error] : []} lastUpdate={dataUpdatedAt || undefined} />
             <Card>
-                <CardHeader className="space-y-2 pb-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <SeverityBadge severity={alarm.severity} />
-                        <AlarmStatusBadge status={alarm.status} />
-                        {alarm.alarm_type && <span className="text-xs text-muted-foreground">{alarmTypeBadgeLabel(alarm.alarm_type)}</span>}
-                    </div>
-                    <div className="flex items-start gap-2">
-                        <CardTitle className="min-w-0 flex-1 break-words text-xl">{alarm.tag_name}</CardTitle>
-                        <FavoriteStar tagId={alarm.tag_id} />
-                    </div>
-                    {alarm.message && <p className="text-base">{alarm.message}</p>}
+                <CardHeader className="pb-3">
+                    <CardTitle className="text-sm font-semibold text-muted-foreground">{t('coreTables.alarm.details')}</CardTitle>
                 </CardHeader>
                 <CardContent>
                     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
@@ -130,7 +147,7 @@ export default function AlarmDetailPage() {
                                 onChange={(e) => setComment(e.target.value)} placeholder={t('mobile.alarm.comment_placeholder')}
                                 className="text-base md:text-sm" aria-describedby="ack-comment-count" />
                             <p id="ack-comment-count" className="text-right text-xs text-muted-foreground">{comment.length}/{MAX_COMMENT}</p>
-                            <Button type="submit" className="min-h-12 w-full text-base" disabled={ack.isPending || (commentRequired && !comment.trim())}>
+                            <Button type="submit" className="min-h-12 w-full text-base" disabled={!online || ack.isPending || (commentRequired && !comment.trim())}>
                                 {ack.isPending ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-5" aria-hidden />}
                                 {t('alarmsPage.ack')}
                             </Button>

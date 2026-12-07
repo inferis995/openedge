@@ -12,6 +12,10 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
+import BandCalendarEditor from '@/components/reports/BandCalendarEditor';
+import { parseCalendar } from '@/lib/bandCalendar';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import {
     type ArchiveEntry, type Calendar, type Definition, type PeriodSpec, type ReportFormat, type ReportSchedule, type ReportSettings,
     type ReportTemplate, type ScheduleInput, cronPresets, parseEmails, reportsApi, saveBlob,
@@ -64,7 +68,7 @@ export default function ScheduledReportsPanel() {
     const canManage = isAdmin() || user?.permissions?.can_manage_reports === true;
 
     const { data: meta } = useQuery({ queryKey: ['reports-meta'], queryFn: reportsApi.meta, staleTime: 3600_000 });
-    const { data: templates = [] } = useQuery({ queryKey: ['report-templates', orgId], queryFn: reportsApi.templates });
+    const { data: templates = [], isLoading: templatesLoading, error: templatesError, refetch: refetchTemplates } = useQuery({ queryKey: ['report-templates', orgId], queryFn: reportsApi.templates });
     const { data: schedules = [] } = useQuery({ queryKey: ['report-schedules', orgId], queryFn: reportsApi.schedules, refetchInterval: 15000 });
     const { data: archive = [] } = useQuery({ queryKey: ['report-archive', orgId], queryFn: reportsApi.archive, refetchInterval: 15000 });
     const { data: cal } = useQuery({ queryKey: ['report-calendars', orgId], queryFn: reportsApi.calendars });
@@ -212,8 +216,10 @@ export default function ScheduledReportsPanel() {
                             ))}
                         </div>
                     )}
-                    {templates.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">{t('scheduledReports.no_templates')}</p>
+                    {templatesLoading ? <PageSkeleton rows={3} /> : templatesError ? (
+                        <ErrorState error={templatesError} onRetry={() => void refetchTemplates()} />
+                    ) : templates.length === 0 ? (
+                        <EmptyState icon={FileText} title={t('scheduledReports.no_templates')} className="rounded-md border" />
                     ) : (
                         <ul className="divide-y rounded-md border">
                             {templates.map((tpl) => (
@@ -237,9 +243,9 @@ export default function ScheduledReportsPanel() {
                                             <Button variant="outline" size="sm" className="gap-1" onClick={() => setRunFor({ tpl, period: { kind: 'day', offset: -1 }, emails: '' })}>
                                                 <Play size={14} /> {t('scheduledReports.run_now')}
                                             </Button>
-                                            <Button variant="ghost" size="icon" className="size-7" title={t('common.edit')}
+                                            <Button variant="ghost" size="icon" className="size-7" title={t('common.edit')} aria-label={t('common.edit')}
                                                 onClick={() => setDraft({ id: tpl.id, name: tpl.name, description: tpl.description, definition: tpl.definition })}><Pencil size={14} /></Button>
-                                            <Button variant="ghost" size="icon" className="size-7" title={t('common.delete')}
+                                            <Button variant="ghost" size="icon" className="size-7" title={t('common.delete')} aria-label={t('common.delete')}
                                                 onClick={() => void confirmAction({ title: t('scheduledReports.delete_template', { name: tpl.name }), description: t('scheduledReports.delete_template_desc'), destructive: true })
                                                     .then((ok) => ok && removeTemplate.mutate(tpl.id))}><Trash2 size={14} /></Button>
                                         </>
@@ -257,7 +263,10 @@ export default function ScheduledReportsPanel() {
                         </Button>
                     )}
                     {schedules.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">{t('scheduledReports.no_schedules')}</p>
+                        <EmptyState icon={CalendarClock} title={t('scheduledReports.no_schedules')} className="rounded-md border"
+                            action={canManage && templates.length > 0 ? (
+                                <Button size="sm" className="gap-1" onClick={() => setSched(newSchedule())}><Plus size={14} aria-hidden /> {t('scheduledReports.new_schedule')}</Button>
+                            ) : undefined} />
                     ) : (
                         <ul className="divide-y rounded-md border">
                             {schedules.map((sc) => (
@@ -284,10 +293,10 @@ export default function ScheduledReportsPanel() {
                                             <Button variant="outline" size="sm" className="gap-1" onClick={() => runSchedule.mutate(sc.id)}>
                                                 <Play size={14} /> {t('scheduledReports.run_now')}
                                             </Button>
-                                            <Switch checked={sc.enabled} onCheckedChange={() => toggleSchedule.mutate(sc)} title={t('scheduledReports.enabled')} />
-                                            <Button variant="ghost" size="icon" className="size-7" title={t('common.edit')}
+                                            <Switch checked={sc.enabled} onCheckedChange={() => toggleSchedule.mutate(sc)} title={t('scheduledReports.enabled')} aria-label={t('scheduledReports.enabled')} />
+                                            <Button variant="ghost" size="icon" className="size-7" title={t('common.edit')} aria-label={t('common.edit')}
                                                 onClick={() => setSched({ ...sc, emailsText: sc.recipients.emails.join(', ') })}><Pencil size={14} /></Button>
-                                            <Button variant="ghost" size="icon" className="size-7" title={t('common.delete')}
+                                            <Button variant="ghost" size="icon" className="size-7" title={t('common.delete')} aria-label={t('common.delete')}
                                                 onClick={() => void confirmAction({ title: t('scheduledReports.delete_schedule', { name: sc.name }), destructive: true })
                                                     .then((ok) => ok && removeSchedule.mutate(sc.id))}><Trash2 size={14} /></Button>
                                         </>
@@ -300,7 +309,7 @@ export default function ScheduledReportsPanel() {
 
                 <TabsContent value="archive" className="pt-3">
                     {archive.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">{t('scheduledReports.no_archive')}</p>
+                        <EmptyState icon={Download} title={t('scheduledReports.no_archive')} className="rounded-md border" />
                     ) : (
                         <div className="overflow-x-auto rounded-md border">
                             <table className="w-full text-sm">
@@ -332,7 +341,7 @@ export default function ScheduledReportsPanel() {
                                                         </span>
                                                     ))}
                                                     {canManage && (
-                                                        <Button variant="ghost" size="icon" className="size-7" title={t('common.delete')}
+                                                        <Button variant="ghost" size="icon" className="size-7" title={t('common.delete')} aria-label={t('common.delete')}
                                                             onClick={() => void confirmAction({ title: t('scheduledReports.delete_archive'), destructive: true })
                                                                 .then((ok) => ok && removeArchive.mutate(a.id))}><Trash2 size={12} /></Button>
                                                     )}
@@ -418,9 +427,9 @@ export default function ScheduledReportsPanel() {
                                     <span className="text-xs text-muted-foreground">{c.definition.bands.map((b) => b.key).join(' / ')}</span>
                                     {canManage && (
                                         <>
-                                            <Button variant="ghost" size="icon" className="size-7" title={t('common.edit')}
+                                            <Button variant="ghost" size="icon" className="size-7" title={t('common.edit')} aria-label={t('common.edit')}
                                                 onClick={() => setCalDraft({ id: c.id, name: c.name, json: JSON.stringify(c.definition, null, 2) })}><Pencil size={12} /></Button>
-                                            <Button variant="ghost" size="icon" className="size-7" title={t('common.delete')}
+                                            <Button variant="ghost" size="icon" className="size-7" title={t('common.delete')} aria-label={t('common.delete')}
                                                 onClick={() => void confirmAction({ title: t('scheduledReports.settings.delete_calendar', { name: c.name }), destructive: true })
                                                     .then((ok) => ok && removeCalendar.mutate(c.id))}><Trash2 size={12} /></Button>
                                         </>
@@ -543,13 +552,23 @@ export default function ScheduledReportsPanel() {
             </Dialog>
 
             <Dialog open={!!calDraft} onOpenChange={(o) => !o && setCalDraft(null)}>
-                <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+                <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
                     <DialogHeader><DialogTitle>{t('scheduledReports.settings.calendar_edit')}</DialogTitle></DialogHeader>
                     {calDraft && (
                         <div className="grid gap-3">
-                            <Input value={calDraft.name} onChange={(e) => setCalDraft({ ...calDraft, name: e.target.value })} />
-                            <Textarea rows={18} className="font-mono text-xs" value={calDraft.json} onChange={(e) => setCalDraft({ ...calDraft, json: e.target.value })} />
-                            <p className="text-xs text-muted-foreground">{t('scheduledReports.settings.calendar_format')}</p>
+                            <Input value={calDraft.name} aria-label={t('vx.cal.calendar_name')} onChange={(e) => setCalDraft({ ...calDraft, name: e.target.value })} />
+                            {(() => {
+                                // The week grid edits the same JSON; a draft that does not parse stays a text.
+                                const parsed = parseCalendar(calDraft.json);
+                                return parsed ? (
+                                    <BandCalendarEditor value={parsed} onChange={(c) => setCalDraft({ ...calDraft, json: JSON.stringify(c, null, 2) })} />
+                                ) : (
+                                    <>
+                                        <Textarea rows={18} className="font-mono text-xs" value={calDraft.json} onChange={(e) => setCalDraft({ ...calDraft, json: e.target.value })} />
+                                        <p className="text-xs text-muted-foreground">{t('scheduledReports.settings.calendar_format')}</p>
+                                    </>
+                                );
+                            })()}
                         </div>
                     )}
                     <DialogFooter className="gap-2">

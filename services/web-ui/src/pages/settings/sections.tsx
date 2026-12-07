@@ -1,8 +1,8 @@
 import { useEffect, type ReactNode } from 'react';
-import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ArrowRight, Building2, LayoutGrid } from 'lucide-react';
-import { PageHeader } from '@/components/ui/page-header';
+import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 import { PageSkeleton } from '@/components/ui/page-state';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SettingsCard } from '@/components/settings/SettingsCard';
@@ -13,7 +13,7 @@ import OrgSettingsSections, { type OrgIntegrationSection } from '@/components/Or
 import MqttClientsPanel from '@/components/MqttClientsPanel';
 import MqttForwardsPanel from '@/components/MqttForwardsPanel';
 import SystemPage from '@/pages/SystemPage';
-import { findSettingsItem, navSections } from '@/components/layout/navigation';
+import { navSections } from '@/components/layout/navigation';
 import { useNavigation } from '@/hooks/useNavigation';
 import { useOrganizations } from '@/hooks/useOrganizations';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -22,21 +22,7 @@ import type { Organization } from '@/types';
 
 /** The header of a settings entry: its name, its one line, where it sits. */
 function SettingsHeader({ actions, children }: { actions?: ReactNode; children?: ReactNode }) {
-    const { t } = useTranslation();
-    const { pathname } = useLocation();
-    const { settings } = useNavigation();
-    const hit = findSettingsItem(settings, pathname);
-    if (!hit) return null;
-    return (
-        <PageHeader
-            title={t(hit.item.key)}
-            description={hit.item.hint ? t(hit.item.hint) : undefined}
-            breadcrumbs={[{ label: t('nav.settings'), to: '/settings' }, { label: t(hit.section.key) }]}
-            actions={actions}
-        >
-            {children}
-        </PageHeader>
-    );
+    return <SettingsPageHeader actions={actions}>{children}</SettingsPageHeader>;
 }
 
 /**
@@ -142,9 +128,11 @@ export function MqttForwardsSettings() {
 export function ModulesSettings() {
     const { t } = useTranslation();
     const { access, pageGate, settings } = useNavigation();
-    // Module pages that configure rather than show: they stay in their
-    // module's group of the menu, and are listed here too.
-    const configPages = ['/oee-profiles', '/shifts', '/recipes', '/fdd/equipment', '/compliance/validation'];
+    // Module pages that configure rather than show and that live in their
+    // vertical's menu group, listed here too. Shifts and recipes are
+    // operational data and live only in Produzione; OEE profiles are
+    // configuration and live here (docs/MODULES.md).
+    const configPages = ['/fdd/equipment', '/compliance/validation'];
     const nav = navSections(access, pageGate).flatMap((s) => s.items).filter((i) => configPages.includes(i.path));
     const moduleSettings = settings.flatMap((s) => s.items).filter((i) => i.path.startsWith('/settings/modules/') || i.path === '/settings/integrations/erp');
     const links = [...moduleSettings, ...nav];

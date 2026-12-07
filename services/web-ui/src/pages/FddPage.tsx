@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Activity, ClipboardPlus, Thermometer } from 'lucide-react';
+import { Activity, CheckCircle2, ClipboardPlus, Settings2, Thermometer } from 'lucide-react';
 import { toast } from 'sonner';
-import { Badge } from '@/components/ui/badge';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -104,23 +106,25 @@ export default function FddPage() {
             <PageHeader
                 title={t('bld.fdd.title')}
                 icon={Thermometer}
-                actions={<>
-                <Button asChild variant="outline" size="sm" className="ml-auto"><Link to="/fdd/equipment">{t('bld.fdd.units')}</Link></Button>
-                </>}
+                description={t('vx.fdd.help')}
+                actions={<Button asChild variant="outline" size="sm" className="gap-1"><Link to="/fdd/equipment"><Settings2 className="h-4 w-4" />{t('vx.fdd.units_link')}</Link></Button>}
             />
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <Tile label={t('bld.fdd.active')} value={String(active.length)} tone={active.length ? 'bad' : 'good'} />
-                <Tile label={t('bld.fdd.active_cost')} value={money(activeCost(list), i18n.language)} unit="/h" />
-                <Tile label={t('bld.fdd.daily_cost')} value={money(activeCost(list) * 24, i18n.language)} unit={t('bld.fdd.per_day')} />
-                <Tile label={t('bld.fdd.learned')} value={String(active.filter(f => f.source === 'learned').length)} />
+                <Tile label={t('bld.fdd.active')} value={String(active.length)} tone={active.length ? 'bad' : 'good'} period={t('vx.now')} />
+                <Tile label={t('bld.fdd.active_cost')} value={money(activeCost(list), i18n.language)} unit="/h" period={t('vx.now')} help={t('vx.fdd.kpi.cost')} />
+                <Tile label={t('bld.fdd.daily_cost')} value={money(activeCost(list) * 24, i18n.language)} unit={t('bld.fdd.per_day')} help={t('vx.fdd.kpi.daily')} />
+                <Tile label={t('bld.fdd.learned')} value={String(active.filter(f => f.source === 'learned').length)} help={t('vx.fdd.kpi.learned')} />
             </div>
             <Card>
                 <CardHeader className="pb-2 flex flex-row items-center gap-3">
                     <CardTitle className="text-base flex items-center gap-2"><Activity className="h-4 w-4" />{t('bld.fdd.faults_by_cost')}</CardTitle>
-                    <label className="ml-auto flex items-center gap-2 text-sm"><Switch checked={all} onCheckedChange={setAll} />{t('bld.fdd.show_cleared')}</label>
+                    <label className="ml-auto flex min-h-9 items-center gap-2 text-sm"><Switch checked={all} onCheckedChange={setAll} />{t('bld.fdd.show_cleared')}</label>
                 </CardHeader>
                 <CardContent>
-                    {list.length === 0 ? <p className="text-sm text-muted-foreground">{t('bld.fdd.none')}</p> : (
+                    {faults.isLoading ? <PageSkeleton variant="table" rows={3} /> : faults.error ? <ErrorState error={faults.error} onRetry={() => void faults.refetch()} /> : list.length === 0 ? (
+                        <EmptyState icon={CheckCircle2} title={t('bld.fdd.none')} description={t('vx.fdd.none_hint')}
+                            action={<Button asChild variant="outline" size="sm"><Link to="/fdd/equipment">{t('vx.fdd.units_link')}</Link></Button>} />
+                    ) : (
                         <Table>
                             <TableHeader>
                                 <TableRow>
@@ -136,17 +140,17 @@ export default function FddPage() {
                             <TableBody>
                                 {list.map(f => (
                                     <TableRow key={f.id} className="cursor-pointer" onClick={() => setOpen(f)}>
-                                        <TableCell>{f.equipment}</TableCell>
+                                        <TableCell className="font-medium">{f.equipment}</TableCell>
                                         <TableCell>
                                             {en ? f.name_en : f.name_it}
-                                            {f.source === 'learned' && <Badge variant="outline" className="ml-2">{t('bld.fdd.learned_badge')}</Badge>}
-                                            {f.status === 'cleared' && <Badge variant="secondary" className="ml-2">{t('bld.fdd.cleared')}</Badge>}
+                                            {f.source === 'learned' && <StatusBadge tone="info" className="ml-2">{t('bld.fdd.learned_badge')}</StatusBadge>}
+                                            {f.status === 'cleared' && <StatusBadge tone="neutral" className="ml-2">{t('bld.fdd.cleared')}</StatusBadge>}
                                         </TableCell>
                                         <TableCell><SeverityBadge severity={f.severity} /></TableCell>
                                         <TableCell className="tabular-nums">{new Date(f.started_at).toLocaleString(i18n.language)}</TableCell>
                                         <TableCell className="text-right tabular-nums">{money(f.cost_per_hour, i18n.language, f.currency)}</TableCell>
                                         <TableCell className="text-right tabular-nums">{money(f.cost_so_far, i18n.language, f.currency)}</TableCell>
-                                        <TableCell>{f.work_order_id ? `#${f.work_order_id}` : '—'}</TableCell>
+                                        <TableCell>{f.work_order_id ? <Link className="underline-offset-2 hover:underline" to={`/cmms?wo=${f.work_order_id}`} onClick={(e) => e.stopPropagation()}>#{f.work_order_id}</Link> : '—'}</TableCell>
                                     </TableRow>
                                 ))}
                             </TableBody>

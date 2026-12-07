@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 	"github.com/ralph/industrial-edge-middleware/internal/shifts"
 )
 
@@ -80,7 +81,7 @@ func (s *Store) shiftAt(ctx context.Context, org int, at time.Time) (int, bool) 
 		// No shifts chosen: every hour is planned, none is a shift.
 		return 0, true
 	}
-	sh, _, _ := shifts.ActiveAt(list, at)
+	sh, _, _ := shifts.ActiveAtIn(list, at, s.zone(ctx, org))
 	if sh == nil {
 		return 0, false
 	}
@@ -117,7 +118,13 @@ func (s *Store) PlannedSeconds(ctx context.Context, org int, from, to time.Time)
 	if err != nil || len(list) == 0 || shifts.FactoryDefault(list) {
 		return to.Sub(from).Seconds()
 	}
-	return shifts.PlannedMinutes(list, from, to) * 60
+	return shifts.PlannedMinutesIn(list, from, to, s.zone(ctx, org)) * 60
+}
+
+// zone is the clock of the organization's shifts: its own time zone, else the
+// server's (TZ), as before the organization had one.
+func (s *Store) zone(ctx context.Context, org int) *time.Location {
+	return orgzone.Load(ctx, s.DB, org).Location(0, time.Local)
 }
 
 func nullInt(p *int) interface{} {

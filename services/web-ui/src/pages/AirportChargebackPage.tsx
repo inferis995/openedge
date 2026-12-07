@@ -9,6 +9,8 @@ import { Tile } from '@/components/buildings/common';
 import { lastDays, money, num } from '@/lib/buildings';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { PageHeader } from '@/components/ui/page-header';
+import { ErrorState } from '@/components/ui/page-state';
+import { Receipt } from 'lucide-react';
 
 // PCA and 400 Hz billed to the airlines, and what the flight-driven HVAC
 // saved against the fixed schedule, over the last 7 or 30 days.
@@ -27,17 +29,19 @@ export default function AirportChargebackPage() {
         <div className="space-y-4">
             <PageHeader
                 title={t('bld.air.chargeback_title')}
-                actions={<>
-                <span className="ml-auto flex gap-1">
-                    {[7, 30].map(d => <Button key={d} size="sm" variant={d === days ? 'default' : 'outline'} onClick={() => setDays(d)}>{t('bld.last_days', { count: d })}</Button>)}
-                </span>
-                </>}
+                icon={Receipt}
+                description={t('vx.airport.chargeback_help')}
+                breadcrumbs={[{ label: t('bld.air.title'), to: '/airport' }, { label: t('bld.air.chargeback_title') }]}
+                actions={<div className="flex gap-1" role="group" aria-label={t('vx.period')}>
+                    {[7, 30].map(d => <Button key={d} size="sm" variant={d === days ? 'default' : 'outline'} aria-pressed={d === days} onClick={() => setDays(d)}>{t('bld.last_days', { count: d })}</Button>)}
+                </div>}
             />
+            {(cb.error || sv.error) && <ErrorState error={cb.error ?? sv.error} onRetry={() => { void cb.refetch(); void sv.refetch(); }} />}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <Tile label={t('bld.air.sessions')} value={String(cb.data?.sessions.length ?? '—')} />
-                <Tile label={t('bld.air.charged')} value={money(cb.data?.by_airline.reduce((s, c) => s + c.total, 0), lang, cur)} />
-                <Tile label={t('bld.air.saved_kwh')} value={num(sv.data?.total.saved_kwh, lang, 0)} unit="kWh" tone="good" />
-                <Tile label={t('bld.air.saved_cost')} value={money(sv.data?.total.saved_cost, lang, cur)} tone="good" />
+                <Tile label={t('bld.air.sessions')} value={String(cb.data?.sessions.length ?? '—')} period={t('bld.last_days', { count: days })} help={t('vx.airport.kpi.sessions')} />
+                <Tile label={t('bld.air.charged')} value={money(cb.data?.by_airline.reduce((s, c) => s + c.total, 0), lang, cur)} period={t('bld.last_days', { count: days })} help={t('vx.airport.kpi.charged')} />
+                <Tile label={t('bld.air.saved_kwh')} value={num(sv.data?.total.saved_kwh, lang, 0)} unit="kWh" tone="good" period={t('bld.last_days', { count: days })} help={t('vx.airport.kpi.saved')} />
+                <Tile label={t('bld.air.saved_cost')} value={money(sv.data?.total.saved_cost, lang, cur)} tone="good" period={t('bld.last_days', { count: days })} help={t('vx.airport.kpi.saved')} />
             </div>
             <Card>
                 <CardHeader className="pb-2"><CardTitle className="text-base">{t('bld.air.by_airline')}</CardTitle></CardHeader>
@@ -47,10 +51,10 @@ export default function AirportChargebackPage() {
                             <TableRow>
                                 <TableHead>{t('bld.air.airline')}</TableHead>
                                 <TableHead className="text-right">{t('bld.air.sessions')}</TableHead>
-                                <TableHead className="text-right">PCA h</TableHead>
-                                <TableHead className="text-right">PCA kWh</TableHead>
-                                <TableHead className="text-right">400 Hz h</TableHead>
-                                <TableHead className="text-right">400 Hz kWh</TableHead>
+                                <TableHead className="text-right">{t('vx.airport.pca_h')}</TableHead>
+                                <TableHead className="text-right">{t('vx.airport.pca_kwh')}</TableHead>
+                                <TableHead className="text-right">{t('vx.airport.gpu_h')}</TableHead>
+                                <TableHead className="text-right">{t('vx.airport.gpu_kwh')}</TableHead>
                                 <TableHead className="text-right">{t('bld.air.energy_cost')}</TableHead>
                                 <TableHead className="text-right">{t('bld.air.time_cost')}</TableHead>
                                 <TableHead className="text-right">{t('bld.air.total')}</TableHead>

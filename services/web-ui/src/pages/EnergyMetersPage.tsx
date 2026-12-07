@@ -21,6 +21,10 @@ import { apiError, fmt, selectClass } from '@/lib/energyFormat';
 import { confirmAction } from '@/lib/confirm';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { PageHeader } from '@/components/ui/page-header';
+import { EmptyState } from '@/components/ui/empty-state';
+import { QueryState } from '@/components/ui/page-state';
+import { DataTableToolbar } from '@/components/ui/data-table';
+import { chartBase, themedAxis, useChartTheme } from '@/hooks/useChartTheme';
 
 const CARRIERS = ['electricity', 'natural_gas', 'water', 'heat', 'compressed_air', 'steam'] as const;
 
@@ -35,18 +39,20 @@ function ProfileDialog({ meter, onClose }: { meter: Meter; onClose: () => void }
     const { t, i18n } = useTranslation();
     const lang = i18n.language?.startsWith('en') ? 'en' : 'it';
     const [day, setDay] = useState(() => new Date().toISOString().slice(0, 10));
+    const ct = useChartTheme();
     const { data } = useQuery({ queryKey: ['energy-profile', meter.id, day], queryFn: () => energyApi.profile(meter.id, day) });
     const option = useMemo<EChartsOption>(() => {
         const pts = data?.points ?? [];
         const kw = meter.carrier === 'electricity';
         return {
-            tooltip: { trigger: 'axis' },
+            ...chartBase(ct),
+            tooltip: { ...chartBase(ct).tooltip, trigger: 'axis' },
             grid: { left: 50, right: 16, top: 20, bottom: 30 },
-            xAxis: { type: 'category', data: pts.map((p) => new Date(p.start).toLocaleTimeString(lang === 'it' ? 'it-IT' : 'en-GB', { hour: '2-digit', minute: '2-digit' })) },
-            yAxis: { type: 'value', name: kw ? 'kW' : '' },
-            series: [{ type: 'bar', data: pts.map((p) => (kw ? p.average_kw : p.quantity)), itemStyle: { color: '#2563eb' } }],
+            xAxis: themedAxis(ct, { type: 'category' as const, data: pts.map((p) => new Date(p.start).toLocaleTimeString(lang === 'it' ? 'it-IT' : 'en-GB', { hour: '2-digit', minute: '2-digit' })) }),
+            yAxis: themedAxis(ct, { type: 'value' as const, name: kw ? 'kW' : '' }),
+            series: [{ type: 'bar', data: pts.map((p) => (kw ? p.average_kw : p.quantity)), itemStyle: { color: ct.series[0] } }],
         };
-    }, [data, meter, lang]);
+    }, [data, meter, lang, ct]);
     return (
         <Dialog open onOpenChange={(v) => !v && onClose()}>
             <DialogContent className="max-w-4xl">
@@ -67,13 +73,18 @@ export default function EnergyMetersPage() {
     const qc = useQueryClient();
     const { user } = useAuthStore();
     const isAdmin = user?.role === 'admin';
-    const { data: meters = [] } = useQuery({ queryKey: ['energy-meters'], queryFn: energyApi.meters });
+    const { data: meters = [], isLoading, error, refetch } = useQuery({ queryKey: ['energy-meters'], queryFn: energyApi.meters });
+    const [search, setSearch] = useState('');
     const { data: sites = [] } = useQuery({ queryKey: ['sites'], queryFn: () => sitesApi.getAll() });
     const { data: areas = [] } = useQuery({ queryKey: ['areas'], queryFn: () => areasApi.getAll() });
     const { data: tags = [] } = useQuery({ queryKey: ['tags-all'], queryFn: () => tagsApi.getAllTags() });
     const [edit, setEdit] = useState<Partial<Meter> | null>(null);
     const [profile, setProfile] = useState<Meter | null>(null);
-    const flat = useMemo(() => flattenTree(meters), [meters]);
+    const flat = useMemo(() => {
+        const all = flattenTree(meters);
+        const q = search.trim().toLowerCase();
+        return q ? all.filter(({ item: m }) => [m.name, m.code, m.cost_center].some((v) => v?.toLowerCase().includes(q))) : all;
+    }, [meters, search]);
     const tagName = (id: number | null) => (id ? tags.find((x) => x.id === id)?.alias ?? `#${id}` : '—');
     const siteName = (id: number) => sites.find((s) => s.id === id)?.name ?? `#${id}`;
 
@@ -100,65 +111,71 @@ export default function EnergyMetersPage() {
     const parents = edit ? meters.filter((m) => m.id !== edit.id && m.site_id === edit.site_id && m.carrier === edit.carrier) : [];
 
     return (
-        <div className="space-y-4 p-4">
+        <div className="space-y-4">
             <PageHeader
                 title={t('energy.meters.title')}
                 icon={GitFork}
                 description={t('energy.meters.subtitle')}
+                breadcrumbs={[{ label: t('energy.title'), to: '/energy' }, { label: t('energy.meters.title') }]}
                 actions={<>
                 {isAdmin && (
                     <Button className="gap-1" onClick={() => setEdit({ ...empty(), site_id: sites[0]?.id })}><Plus size={16} /> {t('energy.meters.add')}</Button>
                 )}
                 </>}
             />
-            <Card>
-                <CardContent className="p-0 overflow-x-auto">
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>{t('energy.meters.name')}</TableHead>
-                                <TableHead>{t('energy.meters.kind')}</TableHead>
-                                <TableHead>{t('energy.carrier')}</TableHead>
-                                <TableHead>{t('energy.site')}</TableHead>
-                                <TableHead>{t('energy.meters.tag')}</TableHead>
-                                <TableHead>{t('energy.meters.mode')}</TableHead>
-                                <TableHead>{t('energy.cost_center')}</TableHead>
-                                <TableHead className="text-right">{t('energy.meters.threshold_kw')}</TableHead>
-                                <TableHead />
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {flat.length === 0 && (
-                                <TableRow><TableCell colSpan={9} className="text-center text-sm text-muted-foreground py-8">{t('energy.meters.empty')}</TableCell></TableRow>
-                            )}
-                            {flat.map(({ item: m, depth }) => (
-                                <TableRow key={m.id} className={m.enabled ? '' : 'opacity-50'}>
-                                    <TableCell style={{ paddingLeft: 12 + depth * 20 }} className="font-medium">
-                                        {depth > 0 && <span className="text-muted-foreground mr-1">└</span>}{m.name}
-                                        {m.code && <span className="ml-2 text-xs text-muted-foreground">{m.code}</span>}
-                                    </TableCell>
-                                    <TableCell>{t(`energy.meters.kinds.${m.kind}`)}</TableCell>
-                                    <TableCell>{t(`energy.carriers.${m.carrier}`)}</TableCell>
-                                    <TableCell>{siteName(m.site_id)}</TableCell>
-                                    <TableCell>{tagName(m.tag_id)}</TableCell>
-                                    <TableCell className="text-xs">{t(`energy.meters.modes.${m.mode}`)}</TableCell>
-                                    <TableCell>{m.cost_center}</TableCell>
-                                    <TableCell className="text-right tabular-nums">{m.peak_threshold_kw ?? m.contracted_kw ?? ''}</TableCell>
-                                    <TableCell className="text-right whitespace-nowrap">
-                                        <Button variant="ghost" size="icon" className="size-7" title={t('energy.meters.profile')} onClick={() => setProfile(m)}><BarChart3 size={14} /></Button>
-                                        {isAdmin && (
-                                            <>
-                                                <Button variant="ghost" size="icon" className="size-7" title={t('common.edit')} onClick={() => setEdit({ ...m })}><Pencil size={14} /></Button>
-                                                <Button variant="ghost" size="icon" className="size-7" title={t('common.delete')} onClick={() => void remove(m)}><Trash2 size={14} /></Button>
-                                            </>
-                                        )}
-                                    </TableCell>
+            <DataTableToolbar search={search} onSearch={setSearch} searchPlaceholder={t('vx.meters.search')} />
+            <QueryState isLoading={isLoading} error={error} onRetry={() => void refetch()} errorTitle={t('vx.meters.load_failed')}>
+                {meters.length === 0 ? (
+                    <EmptyState icon={GitFork} title={t('vx.energy.no_meters')} description={t('vx.energy.no_meters_hint')}
+                        action={isAdmin ? <Button className="gap-1" onClick={() => setEdit({ ...empty(), site_id: sites[0]?.id, kind: 'general' })}><Plus size={16} /> {t('vx.energy.create_tree')}</Button> : undefined} />
+                ) : (
+                <Card>
+                    <CardContent className="p-0 overflow-x-auto">
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>{t('energy.meters.name')}</TableHead>
+                                    <TableHead>{t('energy.meters.kind')}</TableHead>
+                                    <TableHead>{t('energy.carrier')}</TableHead>
+                                    <TableHead>{t('energy.site')}</TableHead>
+                                    <TableHead>{t('energy.meters.tag')}</TableHead>
+                                    <TableHead>{t('energy.meters.mode')}</TableHead>
+                                    <TableHead>{t('energy.cost_center')}</TableHead>
+                                    <TableHead className="text-right">{t('energy.meters.threshold_kw')}</TableHead>
+                                    <TableHead />
                                 </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
-                </CardContent>
-            </Card>
+                            </TableHeader>
+                            <TableBody>
+                                {flat.map(({ item: m, depth }) => (
+                                    <TableRow key={m.id} className={m.enabled ? '' : 'opacity-50'}>
+                                        <TableCell style={{ paddingLeft: 12 + depth * 20 }} className="font-medium">
+                                            {depth > 0 && <span className="text-muted-foreground mr-1">└</span>}{m.name}
+                                            {m.code && <span className="ml-2 text-xs text-muted-foreground">{m.code}</span>}
+                                        </TableCell>
+                                        <TableCell>{t(`energy.meters.kinds.${m.kind}`)}</TableCell>
+                                        <TableCell>{t(`energy.carriers.${m.carrier}`)}</TableCell>
+                                        <TableCell>{siteName(m.site_id)}</TableCell>
+                                        <TableCell>{tagName(m.tag_id)}</TableCell>
+                                        <TableCell className="text-xs">{t(`energy.meters.modes.${m.mode}`)}</TableCell>
+                                        <TableCell>{m.cost_center}</TableCell>
+                                        <TableCell className="text-right tabular-nums">{m.peak_threshold_kw ?? m.contracted_kw ?? ''}</TableCell>
+                                        <TableCell className="text-right whitespace-nowrap">
+                                            <Button variant="ghost" size="icon" className="size-8" title={t('energy.meters.profile')} aria-label={t('energy.meters.profile')} onClick={() => setProfile(m)}><BarChart3 size={14} /></Button>
+                                            {isAdmin && (
+                                                <>
+                                                    <Button variant="ghost" size="icon" className="size-8" title={t('common.edit')} aria-label={t('common.edit')} onClick={() => setEdit({ ...m })}><Pencil size={14} /></Button>
+                                                    <Button variant="ghost" size="icon" className="size-8" title={t('common.delete')} aria-label={t('common.delete')} onClick={() => void remove(m)}><Trash2 size={14} /></Button>
+                                                </>
+                                            )}
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    </CardContent>
+                </Card>
+                )}
+            </QueryState>
 
             {edit && (
                 <Dialog open onOpenChange={(v) => !v && setEdit(null)}>
@@ -211,9 +228,11 @@ export default function EnergyMetersPage() {
                                 <select className={selectClass} value={edit.mode} onChange={(e) => set({ mode: e.target.value as Meter['mode'] })}>
                                     {(['counter', 'power'] as const).map((k) => <option key={k} value={k}>{t(`energy.meters.modes.${k}`)}</option>)}
                                 </select>
+                                <p className="text-xs text-muted-foreground">{t('vx.meters.mode_hint')}</p>
                             </div>
                             <div className="grid gap-1"><Label>{t('energy.meters.multiplier')}</Label>
-                                <Input type="number" step="any" value={edit.multiplier ?? 1} onChange={(e) => set({ multiplier: Number(e.target.value) })} /></div>
+                                <Input type="number" step="any" value={edit.multiplier ?? 1} onChange={(e) => set({ multiplier: Number(e.target.value) })} />
+                                <p className="text-xs text-muted-foreground">{t('vx.meters.multiplier_hint')}</p></div>
                             <div className="grid gap-1"><Label>{t('energy.cost_center')}</Label><Input value={edit.cost_center ?? ''} onChange={(e) => set({ cost_center: e.target.value })} /></div>
                             {edit.carrier === 'electricity' && (
                                 <>

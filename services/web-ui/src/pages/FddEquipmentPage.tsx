@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Brain, History, Plus, Search, Trash2 } from 'lucide-react';
+import { Brain, Braces, History, Plus, Search, Settings2, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -12,7 +12,15 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
-import { fddApi, type FddEquipment, type FddEquipmentInput } from '@/api/buildings';
+import { fddApi, type FddEquipment, type FddEquipmentInput, type FddRuleInstance } from '@/api/buildings';
+import { gatewaysApi } from '@/api/gateways';
+import FddRuleDialog from '@/components/buildings/FddRuleDialog';
+import { MachineSelect, TagSelect } from '@/components/mes/common';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { confirmAction } from '@/lib/confirm';
+import { persistenceParts } from '@/lib/fddParams';
 import { Tile } from '@/components/buildings/common';
 import { apiError, money, num, parseRoles } from '@/lib/buildings';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -27,9 +35,11 @@ function UnitForm({ unit, onClose }: { unit?: FddEquipment; onClose: () => void 
     const { t, i18n } = useTranslation();
     const qc = useQueryClient();
     const templates = useQuery({ queryKey: ['fdd-templates'], queryFn: fddApi.templates });
+    const gateways = useQuery({ queryKey: ['gateways', 'all'], queryFn: () => gatewaysApi.getAll() });
     const [name, setName] = useState(unit?.name ?? '');
     const [template, setTemplate] = useState(unit?.template ?? 'ahu');
-    const [roles, setRoles] = useState(Object.entries(unit?.roles ?? {}).map(([k, v]) => `${k}=${v}`).join('\n'));
+    const [roles, setRoles] = useState<Record<string, number>>(unit?.roles ?? {});
+    const [rolesText, setRolesText] = useState<string | null>(null);
     const [nominal, setNominal] = useState(String(unit?.nominal_kw ?? 0));
     const [fan, setFan] = useState(String(unit?.fan_kw ?? 0));
     const [asset, setAsset] = useState(unit?.asset_id ? String(unit.asset_id) : '');
@@ -40,14 +50,15 @@ function UnitForm({ unit, onClose }: { unit?: FddEquipment; onClose: () => void 
     const match = useMutation({
         mutationFn: () => fddApi.match(Number(gw), prefix, template),
         onSuccess: r => {
-            setRoles(r.match.assigned.map(a => `${a.role}=${a.tag_id}`).join('\n'));
+            setRoles(Object.fromEntries(r.match.assigned.map(a => [a.role, a.tag_id])));
+            setRolesText(null);
             toast.success(t('bld.fdd.matched', { n: r.match.assigned.length }));
         },
         onError: e => toast.error(apiError(e)),
     });
     const save = useMutation({
         mutationFn: () => {
-            const body: FddEquipmentInput = { name, template, roles: parseRoles(roles), nominal_kw: Number(nominal) || 0, fan_kw: Number(fan) || 0,
+            const body: FddEquipmentInput = { name, template, roles: rolesText !== null ? parseRoles(rolesText) : roles, nominal_kw: Number(nominal) || 0, fan_kw: Number(fan) || 0,
                 asset_id: asset ? Number(asset) : null, learning };
             return unit ? fddApi.updateUnit(unit.id, body) : fddApi.createUnit(body);
         },
@@ -70,18 +81,46 @@ function UnitForm({ unit, onClose }: { unit?: FddEquipment; onClose: () => void 
                             {(templates.data ?? []).map(x => <option key={x.id} value={x.id}>{en ? x.en : x.it}</option>)}
                         </select>
                     </div>
-                    <div><Label>{t('bld.fdd.machine')}</Label><Input value={asset} onChange={e => setAsset(e.target.value)} placeholder="id" /></div>
+                    <div><Label>{t('bld.fdd.machine')}</Label><MachineSelect value={asset ? Number(asset) : ''} onChange={v => setAsset(v === '' ? '' : String(v))} /></div>
                     <div><Label>{t('bld.fdd.nominal_kw')}</Label><Input type="number" value={nominal} onChange={e => setNominal(e.target.value)} /></div>
                     <div><Label>{t('bld.fdd.fan_kw')}</Label><Input type="number" value={fan} onChange={e => setFan(e.target.value)} /></div>
                     <div className="col-span-2 flex items-end gap-2">
-                        <div className="flex-1"><Label>{t('bld.fdd.gateway')}</Label><Input value={gw} onChange={e => setGw(e.target.value)} placeholder="id" /></div>
+                        <div className="flex-1"><Label>{t('bld.fdd.gateway')}</Label>
+                            <select className="h-9 w-full rounded-md border bg-background px-2" value={gw} onChange={e => setGw(e.target.value)}>
+                                <option value="">—</option>
+                                {(gateways.data ?? []).map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+                            </select></div>
                         <div className="flex-1"><Label>{t('bld.fdd.prefix')}</Label><Input value={prefix} onChange={e => setPrefix(e.target.value)} placeholder="1001/" /></div>
                         <Button variant="outline" onClick={() => match.mutate()} disabled={!gw || match.isPending}><Search className="h-4 w-4 mr-1" />{t('bld.fdd.recognize')}</Button>
                     </div>
-                    <div className="col-span-2">
-                        <Label>{t('bld.fdd.roles')}</Label>
-                        <Textarea rows={7} value={roles} onChange={e => setRoles(e.target.value)} className="font-mono text-xs" />
-                        {tpl && <p className="text-xs text-muted-foreground mt-1">{t('bld.fdd.roles_hint')}: {tpl.roles.map(r => r.id).join(', ')}</p>}
+                    <div className="col-span-2 space-y-2">
+                        <div className="flex items-center justify-between">
+                            <Label>{t('bld.fdd.roles')}</Label>
+                            <Button type="button" variant="ghost" size="sm" className="gap-1" onClick={() => {
+                                if (rolesText === null) setRolesText(Object.entries(roles).map(([k, v]) => `${k}=${v}`).join('\n'));
+                                else { setRoles(parseRoles(rolesText)); setRolesText(null); }
+                            }}><Braces className="h-3.5 w-3.5" /> {rolesText === null ? t('vx.advanced') : t('vx.show_form')}</Button>
+                        </div>
+                        {rolesText !== null ? (
+                            <>
+                                <Textarea rows={7} value={rolesText} onChange={e => setRolesText(e.target.value)} className="font-mono text-xs" aria-label={t('bld.fdd.roles')} />
+                                {tpl && <p className="text-xs text-muted-foreground">{t('bld.fdd.roles_hint')}: {tpl.roles.map(r => r.id).join(', ')}</p>}
+                            </>
+                        ) : (
+                            <div className="grid max-h-72 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+                                {(tpl?.roles ?? []).map(r => (
+                                    <div key={r.id} className="grid gap-1">
+                                        <Label className="text-xs" htmlFor={`role-${r.id}`}>{en ? r.en : r.it}{r.required && <span className="text-status-critical"> *</span>}</Label>
+                                        <TagSelect id={`role-${r.id}`} value={roles[r.id] ?? ''} onChange={v => {
+                                            const next = { ...roles };
+                                            if (v === '') delete next[r.id]; else next[r.id] = v;
+                                            setRoles(next);
+                                        }} />
+                                    </div>
+                                ))}
+                                <p className="text-xs text-muted-foreground sm:col-span-2">{t('vx.fdd.roles_form_hint')}</p>
+                            </div>
+                        )}
                     </div>
                     <label className="col-span-2 flex items-center gap-2"><Switch checked={learning} onCheckedChange={setLearning} />{t('bld.fdd.learning')}</label>
                 </div>
@@ -95,10 +134,12 @@ function UnitDetail({ id, isAdmin }: { id: number; isAdmin: boolean }) {
     const { t, i18n } = useTranslation();
     const qc = useQueryClient();
     const unit = useQuery({ queryKey: ['fdd-unit', id], queryFn: () => fddApi.unit(id) });
+    const library = useQuery({ queryKey: ['fdd-rules'], queryFn: fddApi.rules, staleTime: 300_000 });
     const [edit, setEdit] = useState(false);
+    const [ruleOpen, setRuleOpen] = useState<FddRuleInstance | null>(null);
     const update = useMutation({
-        mutationFn: (a: { key: string; s: { enabled?: boolean; for_s?: number; severity?: string } }) => fddApi.updateRule(id, a.key, a.s),
-        onSuccess: u => qc.setQueryData(['fdd-unit', id], u),
+        mutationFn: (a: { key: string; s: { enabled?: boolean; for_s?: number; severity?: string; params?: Record<string, number> } }) => fddApi.updateRule(id, a.key, a.s),
+        onSuccess: u => { qc.setQueryData(['fdd-unit', id], u); setRuleOpen(null); toast.success(t('bld.saved')); },
         onError: e => toast.error(apiError(e)),
     });
     const replay = useMutation({
@@ -117,9 +158,11 @@ function UnitDetail({ id, isAdmin }: { id: number; isAdmin: boolean }) {
     const remove = useMutation({
         mutationFn: () => fddApi.deleteUnit(id),
         onSuccess: () => qc.invalidateQueries({ queryKey: ['fdd-equipment'] }),
+        onError: e => toast.error(apiError(e)),
     });
     const u = unit.data;
-    if (!u) return null;
+    if (unit.isLoading) return <PageSkeleton variant="table" rows={4} />;
+    if (unit.error || !u) return <ErrorState error={unit.error} onRetry={() => void unit.refetch()} />;
     const en = i18n.language.startsWith('en');
     return (
         <Card>
@@ -131,7 +174,9 @@ function UnitDetail({ id, isAdmin }: { id: number; isAdmin: boolean }) {
                         <Button size="sm" variant="outline" onClick={() => replay.mutate()} disabled={replay.isPending}><History className="h-4 w-4 mr-1" />{t('bld.fdd.replay')}</Button>
                         {isAdmin && <Button size="sm" variant="outline" onClick={() => learn.mutate()} disabled={learn.isPending}><Brain className="h-4 w-4 mr-1" />{t('bld.fdd.learn')}</Button>}
                         {isAdmin && <Button size="sm" variant="outline" onClick={() => setEdit(true)}>{t('bld.edit')}</Button>}
-                        {isAdmin && <Button size="sm" variant="ghost" onClick={() => remove.mutate()} aria-label={t('bld.delete')}><Trash2 className="h-4 w-4" /></Button>}
+                        {isAdmin && <Button size="sm" variant="ghost" aria-label={t('bld.delete')} onClick={async () => {
+                            if (await confirmAction({ title: t('vx.fdd.delete_unit', { name: u.name }), destructive: true })) remove.mutate();
+                        }}><Trash2 className="h-4 w-4" /></Button>}
                     </span>
                 </CardTitle>
             </CardHeader>
@@ -141,9 +186,10 @@ function UnitDetail({ id, isAdmin }: { id: number; isAdmin: boolean }) {
                         <TableRow>
                             <TableHead>{t('bld.fdd.rule')}</TableHead>
                             <TableHead>{t('bld.fdd.on')}</TableHead>
-                            <TableHead>{t('bld.fdd.persistence')}</TableHead>
+                            <TableHead>{t('vx.fdd.persistence')}</TableHead>
                             <TableHead>{t('bld.fdd.status')}</TableHead>
                             <TableHead>{t('bld.fdd.state')}</TableHead>
+                            <TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -151,22 +197,28 @@ function UnitDetail({ id, isAdmin }: { id: number; isAdmin: boolean }) {
                             <TableRow key={r.id}>
                                 <TableCell title={r.condition}>{en ? r.name_en : r.name_it}</TableCell>
                                 <TableCell><Switch checked={r.enabled} disabled={!isAdmin} onCheckedChange={v => update.mutate({ key: r.rule_key, s: { enabled: v } })} /></TableCell>
+                                <TableCell className="tabular-nums">{persistenceParts(r.for_s).value} {t(persistenceParts(r.for_s).unit === 'min' ? 'vx.fdd.minutes' : 'vx.fdd.seconds')}</TableCell>
                                 <TableCell>
-                                    <Input className="w-24 h-8" type="number" defaultValue={r.for_s} disabled={!isAdmin}
-                                        onBlur={e => Number(e.target.value) !== r.for_s && update.mutate({ key: r.rule_key, s: { for_s: Number(e.target.value) } })} />
-                                </TableCell>
-                                <TableCell>
-                                    <Badge variant={r.status === 'ok' ? 'default' : r.status === 'disabled' ? 'secondary' : 'outline'}>
-                                        {r.status === 'ok' ? t('bld.fdd.running') : r.status === 'disabled' ? t('bld.fdd.disabled') : r.status}
-                                    </Badge>
+                                    <StatusBadge tone={r.status === 'ok' ? 'good' : r.status === 'disabled' ? 'neutral' : 'warning'}>
+                                        {r.status === 'ok' ? t('bld.fdd.running') : r.status === 'disabled' ? t('bld.fdd.disabled') : r.status.startsWith('missing') ? t('vx.fdd.missing', { roles: r.status.replace(/^missing:\s*/, '') }) : r.status}
+                                    </StatusBadge>
                                 </TableCell>
                                 <TableCell>{r.state ? t(`bld.fdd.rule_state.${r.state}`, { defaultValue: r.state }) : '—'}</TableCell>
+                                <TableCell className="text-right">
+                                    <Button size="sm" variant="outline" className="gap-1" onClick={() => setRuleOpen(r)}>
+                                        <SlidersHorizontal className="h-3.5 w-3.5" /> {isAdmin ? t('vx.fdd.params') : t('vx.fdd.view')}
+                                    </Button>
+                                </TableCell>
                             </TableRow>
                         ))}
                     </TableBody>
                 </Table>
             </CardContent>
             {edit && <UnitForm unit={u} onClose={() => { setEdit(false); qc.invalidateQueries({ queryKey: ['fdd-unit', id] }); }} />}
+            {ruleOpen && (
+                <FddRuleDialog rule={ruleOpen} def={library.data?.find(x => x.key === ruleOpen.rule_key)} canEdit={isAdmin} saving={update.isPending}
+                    onClose={() => setRuleOpen(null)} onSave={s => update.mutate({ key: ruleOpen.rule_key, s })} />
+            )}
         </Card>
     );
 }
@@ -179,6 +231,7 @@ export default function FddEquipmentPage() {
     const [creating, setCreating] = useState(false);
     const [picked, setPicked] = useState<number | null>(null);
     const units = useQuery({ queryKey: ['fdd-equipment', selectedOrgId], queryFn: fddApi.equipment, enabled: !!selectedOrgId });
+    const listError = units.error;
     const settings = useQuery({ queryKey: ['fdd-settings', selectedOrgId], queryFn: fddApi.settings, enabled: !!selectedOrgId });
     const [price, setPrice] = useState<string | null>(null);
     const saveSettings = useMutation({
@@ -198,6 +251,9 @@ export default function FddEquipmentPage() {
         <div className="space-y-4">
             <PageHeader
                 title={t('bld.fdd.units_title')}
+                icon={Settings2}
+                description={t('vx.fdd.units_help')}
+                breadcrumbs={[{ label: t('bld.fdd.title'), to: '/fdd' }, { label: t('bld.fdd.units_title') }]}
                 actions={<>
                 {isAdmin && <Button className="ml-auto" onClick={() => setCreating(true)}><Plus className="h-4 w-4 mr-1" />{t('bld.fdd.new_unit')}</Button>}
                 </>}
@@ -216,8 +272,13 @@ export default function FddEquipmentPage() {
                 )}
             </div>
             <p className="text-xs text-muted-foreground">{t('bld.fdd.price_hint')}</p>
+            {units.isLoading ? <PageSkeleton variant="table" rows={3} /> : listError ? <ErrorState error={listError} onRetry={() => void units.refetch()} /> : list.length === 0 ? (
+                <EmptyState icon={Settings2} title={t('vx.fdd.no_units')} description={t('vx.fdd.no_units_hint')}
+                    action={isAdmin ? <Button onClick={() => setCreating(true)}><Plus className="mr-1 h-4 w-4" />{t('bld.fdd.new_unit')}</Button> : undefined} />
+            ) : (
             <Card>
                 <CardContent className="pt-4">
+                    <p className="mb-2 text-xs text-muted-foreground">{t('vx.fdd.pick_unit')}</p>
                     <Table>
                         <TableHeader>
                             <TableRow>
@@ -231,10 +292,10 @@ export default function FddEquipmentPage() {
                         <TableBody>
                             {list.map(u => (
                                 <TableRow key={u.id} className="cursor-pointer" onClick={() => setPicked(u.id)} data-state={picked === u.id ? 'selected' : undefined}>
-                                    <TableCell>{u.name}{!u.enabled && <Badge variant="secondary" className="ml-2">{t('bld.fdd.disabled')}</Badge>}</TableCell>
+                                    <TableCell><span className="font-medium">{u.name}</span>{!u.enabled && <StatusBadge tone="neutral" className="ml-2">{t('bld.fdd.disabled')}</StatusBadge>}</TableCell>
                                     <TableCell>{u.template}</TableCell>
                                     <TableCell className="text-right tabular-nums">{num(u.nominal_kw, i18n.language)}</TableCell>
-                                    <TableCell className="text-right tabular-nums">{u.active_faults}</TableCell>
+                                    <TableCell className="text-right">{u.active_faults ? <StatusBadge tone="critical">{u.active_faults}</StatusBadge> : <span className="tabular-nums text-muted-foreground">0</span>}</TableCell>
                                     <TableCell className="text-right tabular-nums">{money(u.cost_per_hour, i18n.language)}</TableCell>
                                 </TableRow>
                             ))}
@@ -242,6 +303,7 @@ export default function FddEquipmentPage() {
                     </Table>
                 </CardContent>
             </Card>
+            )}
             {picked && <UnitDetail key={picked} id={picked} isAdmin={isAdmin} />}
             {creating && <UnitForm onClose={() => setCreating(false)} />}
         </div>

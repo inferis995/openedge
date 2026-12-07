@@ -46,7 +46,7 @@ export default function SignaturesList({ recordType, recordId, compact }: { reco
                     {list.map((s) => (
                         <TableRow key={s.id}>
                             <TableCell className="whitespace-nowrap"><PenLine size={12} className="mr-1 inline" /><strong>{s.printed_name}</strong> <span className="text-muted-foreground">({s.username})</span>
-                                {s.mfa && <ShieldCheck size={12} className="ml-1 inline text-green-600" aria-label="MFA" />}</TableCell>
+                                {s.mfa && <ShieldCheck size={12} className="ml-1 inline text-status-good" aria-label="MFA" />}</TableCell>
                             <TableCell><Badge variant="outline">{t(`compliance.meaning.${s.meaning}`)}</Badge></TableCell>
                             <TableCell className="whitespace-nowrap font-mono text-xs">{s.signed_at.replace('T', ' ').replace(/\.\d+Z$|Z$/, '')}</TableCell>
                             <TableCell className="whitespace-nowrap font-mono text-xs">{s.local_time} {s.time_zone}</TableCell>

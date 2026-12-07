@@ -39,6 +39,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/intervals"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
+	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 	"github.com/ralph/industrial-edge-middleware/internal/shifts"
 )
 
@@ -1267,7 +1268,13 @@ func (h *OEEHandler) computePPT(start, end time.Time, cfg oeeConfig) float64 {
 		scope := shifts.Scope{OrgID: cfg.OrgID, All: cfg.OrgID == 0}
 		list, err := shifts.Load(context.Background(), h.db, scope)
 		if err == nil && len(list) > 0 && !shifts.FactoryDefault(list) {
-			off = append(off, outsideShifts(list, start, end)...)
+			// On the organization's clock (its time zone, else the
+			// server's), as the MES reads the same shifts.
+			loc := time.Local
+			if cfg.OrgID > 0 {
+				loc = orgzone.Load(context.Background(), h.db, cfg.OrgID).Location(0, time.Local)
+			}
+			off = append(off, outsideShifts(list, start, end, loc)...)
 		}
 	}
 	if cfg.RespectMaintenance {
@@ -1277,10 +1284,11 @@ func (h *OEEHandler) computePPT(start, end time.Time, cfg oeeConfig) float64 {
 	return intervals.Remaining(start, end, off).Minutes()
 }
 
-// outsideShifts are the stretches of [start, end) no shift covers.
-func outsideShifts(list []shifts.Shift, start, end time.Time) []intervals.Span {
+// outsideShifts are the stretches of [start, end) no shift covers, the
+// shifts read on the clock of loc.
+func outsideShifts(list []shifts.Shift, start, end time.Time, loc *time.Location) []intervals.Span {
 	var in []intervals.Span
-	for _, s := range shifts.Spans(list, start, end) {
+	for _, s := range shifts.SpansIn(list, start, end, loc) {
 		in = append(in, intervals.Span{From: s.From, To: s.To})
 	}
 	return intervals.Complement(in, start, end)

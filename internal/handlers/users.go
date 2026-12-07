@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/lib/pq"
@@ -55,6 +56,11 @@ type userWithScope struct {
 	SiteIDs   []int           `json:"site_ids"`
 	AreaIDs   []int           `json:"area_ids"`
 	CreatedAt string          `json:"created_at"`
+	// The account's state, for the users page: two-step verification on,
+	// locked after failed logins (until when), last login.
+	MFAEnabled  bool       `json:"mfa_enabled"`
+	LockedUntil *time.Time `json:"locked_until,omitempty"`
+	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
 }
 
 // resolveTargetOrg decides which org a user-management call may act on.
@@ -87,7 +93,8 @@ func (h *UsersHandler) List(c *gin.Context) {
 
 	query := `
 		SELECT u.id, u.username, u.role, u.full_name, u.org_id, u.created_at, u.i3x_write,
-		       o.name as org_name,
+		       o.name as org_name, COALESCE(u.totp_enabled, false),
+		       CASE WHEN u.locked_until > NOW() THEN u.locked_until END, u.last_login_at,
 		       COALESCE(array_agg(DISTINCT us.site_id) FILTER (WHERE us.site_id IS NOT NULL), '{}') AS site_ids,
 		       COALESCE(array_agg(DISTINCT ua.area_id) FILTER (WHERE ua.area_id IS NOT NULL), '{}') AS area_ids
 		FROM users u
@@ -112,7 +119,7 @@ func (h *UsersHandler) List(c *gin.Context) {
 		var areaIDs pq.Int64Array
 		if err := rows.Scan(
 			&u.ID, &u.Username, &u.Role, &u.FullName, &u.OrgID, &u.CreatedAt, &u.I3xWrite,
-			&u.OrgName, &siteIDs, &areaIDs,
+			&u.OrgName, &u.MFAEnabled, &u.LockedUntil, &u.LastLoginAt, &siteIDs, &areaIDs,
 		); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to scan user"})
 			return
@@ -415,6 +422,34 @@ func (h *UsersHandler) Delete(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "User deleted successfully"})
+}
+
+// Unlock lifts the lock that failed logins put on an account
+// (users.locked_until) and resets the count, so the user can log in again
+// before the 30 minutes are up. Scoped like Delete: an organization's
+// administrator unlocks only the organization's users.
+func (h *UsersHandler) Unlock(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid user ID"})
+		return
+	}
+	scope, ok := resolveTargetOrg(c)
+	if !ok {
+		return
+	}
+	result, err := h.db.ExecContext(c.Request.Context(),
+		`UPDATE users SET locked_until = NULL, failed_login_count = 0
+		 WHERE id = $1 AND ($2::int IS NULL OR org_id = $2)`, id, scope)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to unlock user"})
+		return
+	}
+	if n, _ := result.RowsAffected(); n == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "User unlocked"})
 }
 
 // --- helpers ---

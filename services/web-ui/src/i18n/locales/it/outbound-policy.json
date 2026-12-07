@@ -1,0 +1,13 @@
+{
+  "outboundPolicy": {
+    "title": "Connessioni in uscita",
+    "description": "Dove la piattaforma può collegarsi per conto di un'organizzazione. Il server stesso (loopback), gli indirizzi link-local e il servizio metadati del cloud sono sempre rifiutati; su un server condiviso tra organizzazioni rifiuta anche le reti private dietro di esso.",
+    "outbound_block_private": "Connettori e webhook: rifiuta le reti private",
+    "outbound_block_private_hint": "Connettori ERP e SAP, pull AODB, webhook, Slack, Teams, InfluxDB. Spento on-prem, dove l'ERP è sulla rete dello stabilimento.",
+    "mqtt_forward_block_private": "Inoltri MQTT: rifiuta le reti private",
+    "mqtt_forward_block_private_hint": "Gli inoltri delle organizzazioni verso altri broker.",
+    "saved_at_once": "Salvato appena cambia; ogni server lo applica entro un minuto.",
+    "saved": "Politica in uscita salvata",
+    "save_failed": "Impossibile salvare la politica in uscita"
+  }
+}

@@ -24,6 +24,7 @@ import { startLoad } from '@/lib/startLoad';
 import { MobileAlarmList } from '@/components/alarms/MobileAlarmList';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '@/components/ui/page-header';
+import { ErrorState } from '@/components/ui/page-state';
 
 function TableSkeletonRows({ cols, rows = 6 }: { cols: number; rows?: number }) {
     return (
@@ -49,6 +50,8 @@ export default function AlarmsPage() {
     const [history, setHistory] = useState<AlarmEvent[]>([]);
     const [tagsMap, setTagsMap] = useState<Record<number, Tag>>({});
     const [isLoading, setIsLoading] = useState(true);
+    // The last load's failure, shown with a retry until a load succeeds.
+    const [loadError, setLoadError] = useState<unknown>(null);
 
     // Confirm dialogs
     const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
@@ -87,8 +90,9 @@ export default function AlarmsPage() {
             }
             setActiveAlarms(deduped);
             setHistory(hist || []);
-        } catch {
-            toast.error(tr('alarmsPage.load_failed'));
+            setLoadError(null);
+        } catch (e) {
+            setLoadError(e);
         } finally {
             setIsLoading(false);
         }
@@ -112,7 +116,7 @@ export default function AlarmsPage() {
             const q = searchQuery.toLowerCase();
             filtered = filtered.filter(event => {
                 const tag = tagsMap[event.tag_id];
-                const tagName = tag ? (tag.alias || tag.code) : '';
+                const tagName = event.tag_name || (tag ? (tag.alias || tag.code) : '');
                 return tagName.toLowerCase().includes(q) ||
                     (event.message || '').toLowerCase().includes(q) ||
                     (event.alarm_type || '').toLowerCase().includes(q) ||
@@ -266,8 +270,9 @@ export default function AlarmsPage() {
                                     <Button
                                         size="icon" variant="ghost"
                                         onClick={() => setConfirmDelete(event.id)}
-                                        className="size-8 text-muted-foreground hover:text-red-600 hover:bg-red-500/10"
+                                        className="size-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                                         title={tr('common.delete')}
+                                        aria-label={tr('common.delete')}
                                     >
                                         <Trash2 size={14} />
                                     </Button>
@@ -312,19 +317,22 @@ export default function AlarmsPage() {
                     <Button variant="outline" size="sm" asChild className="gap-1.5">
                         <Link to="/alarm-escalation"><Siren size={14} /> {tr('alarmwf.escalation_link')}</Link>
                     </Button>
-                    <Button variant="outline" size="icon" onClick={loadData} disabled={isLoading} title={tr('alarmsPage.refresh')}>
+                    <Button variant="outline" size="icon" onClick={loadData} disabled={isLoading} title={tr('alarmsPage.refresh')} aria-label={tr('alarmsPage.refresh')}>
                         <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
                     </Button>
                 </div>
                 </>}
             />
 
+            {loadError != null && !isLoading && (
+                <ErrorState className="mb-4 py-6" title={tr('alarmsPage.load_failed')} error={loadError} onRetry={() => void loadData()} />
+            )}
             <Card className="flex-1 overflow-hidden flex flex-col">
                 <Tabs defaultValue="active" className="h-full flex flex-col">
                     <CardHeader className="pb-3 flex flex-row items-center justify-between space-y-0 shrink-0">
                         <TabsList className="bg-muted w-full sm:w-auto">
                             <TabsTrigger value="active" className="flex-1 sm:flex-none gap-2 px-3 sm:px-6">
-                                <AlertTriangle size={16} className="text-red-500" />
+                                <AlertTriangle size={16} className="text-status-critical" aria-hidden />
                                 {tr('alarmsPage.tab_active')}
                                 {activeAlarms.length > 0 && (
                                     <Badge variant="destructive" className="ml-1 px-1.5 py-0 h-5 text-xs rounded-full">
@@ -391,7 +399,7 @@ export default function AlarmsPage() {
                                     </Button>
                                     {isAdmin() && (
                                         <Button variant="outline" size="sm"
-                                            className="h-9 gap-2 text-red-500 hover:text-red-600 hover:bg-red-50"
+                                            className="h-9 gap-2 text-destructive hover:text-destructive hover:bg-destructive/10"
                                             onClick={() => setConfirmClear(true)} disabled={history.length === 0}>
                                             <Trash2 size={16} /> {tr('alarmsPage.delete_all')}
                                         </Button>

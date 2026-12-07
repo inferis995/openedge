@@ -68,9 +68,8 @@ export default function QuickSearch() {
     const found = useMemo(() => {
         if (!records) return null;
         const gwName = new Map(gateways.map((g) => [g.id, g.name]));
-        // The active-alarm list does not always carry the tag's name.
-        const tagName = new Map(tags.map((tg) => [tg.id, tg.alias || tg.code]));
-        const alarmName = (a: (typeof alarms)[number]) => a.tag_name || tagName.get(a.tag_id) || `#${a.tag_id}`;
+        // The active-alarm list carries the tag's name (alias, else address).
+        const alarmName = (a: (typeof alarms)[number]) => a.tag_name || `#${a.tag_id}`;
         const tagHits = tags
             .filter((tg) => matchesQuery(`${tg.alias ?? ''} ${tg.code}`, q))
             .slice(0, MAX)

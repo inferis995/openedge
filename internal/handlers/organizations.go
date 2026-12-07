@@ -11,6 +11,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
+	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 )
 
 // Organization represents an organization in the system
@@ -147,10 +148,10 @@ func (h *OrganizationsHandler) List(c *gin.Context) {
 	var err error
 
 	if middleware.IsGlobalAdmin(c) {
-		rows, err = h.db.QueryContext(c.Request.Context(), "SELECT id, name, created_at, COALESCE(theme_color,''), COALESCE(mfa_required, false) FROM organizations ORDER BY id")
+		rows, err = h.db.QueryContext(c.Request.Context(), "SELECT id, name, created_at, COALESCE(theme_color,''), COALESCE(mfa_required, false), COALESCE(timezone,'') FROM organizations ORDER BY id")
 	} else {
 		orgID, _ := middleware.GetOrganizationID(c)
-		rows, err = h.db.QueryContext(c.Request.Context(), "SELECT id, name, created_at, COALESCE(theme_color,''), COALESCE(mfa_required, false) FROM organizations WHERE id = $1", orgID)
+		rows, err = h.db.QueryContext(c.Request.Context(), "SELECT id, name, created_at, COALESCE(theme_color,''), COALESCE(mfa_required, false), COALESCE(timezone,'') FROM organizations WHERE id = $1", orgID)
 	}
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to query organizations"})
@@ -162,7 +163,7 @@ func (h *OrganizationsHandler) List(c *gin.Context) {
 	orgs := []models.Organization{}
 	for rows.Next() {
 		var org models.Organization
-		if err := rows.Scan(&org.ID, &org.Name, &org.CreatedAt, &org.ThemeColor, &org.MFARequired); err != nil {
+		if err := rows.Scan(&org.ID, &org.Name, &org.CreatedAt, &org.ThemeColor, &org.MFARequired, &org.Timezone); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to scan organization"})
 			return
 		}
@@ -203,9 +204,9 @@ func (h *OrganizationsHandler) Get(c *gin.Context) {
 
 	var org models.Organization
 	err := h.db.QueryRow(
-		"SELECT id, name, created_at, COALESCE(theme_color,''), COALESCE(mfa_required, false) FROM organizations WHERE id = $1",
+		"SELECT id, name, created_at, COALESCE(theme_color,''), COALESCE(mfa_required, false), COALESCE(timezone,'') FROM organizations WHERE id = $1",
 		id,
-	).Scan(&org.ID, &org.Name, &org.CreatedAt, &org.ThemeColor, &org.MFARequired)
+	).Scan(&org.ID, &org.Name, &org.CreatedAt, &org.ThemeColor, &org.MFARequired, &org.Timezone)
 
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -223,6 +224,8 @@ func (h *OrganizationsHandler) Get(c *gin.Context) {
 type UpdateOrganizationRequest struct {
 	Name       string  `json:"name" binding:"required"`
 	ThemeColor *string `json:"theme_color"`
+	// Timezone: an IANA name; "" clears it, absent leaves it as it is.
+	Timezone *string `json:"timezone"`
 }
 
 // validHexColor accepts #rgb and #rrggbb.
@@ -292,6 +295,16 @@ func (h *OrganizationsHandler) Update(c *gin.Context) {
 		}
 	}
 
+	timezone := ""
+	if req.Timezone != nil {
+		tz, tzErr := orgzone.Normalize(*req.Timezone)
+		if tzErr != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": tzErr.Error()})
+			return
+		}
+		timezone = tz
+	}
+
 	if orgIDInt, convErr := strconv.Atoi(id); convErr == nil {
 		sites, siteErr := orgSiteNames(c.Request.Context(), h.db, orgIDInt)
 		if siteErr == nil {
@@ -306,10 +319,11 @@ func (h *OrganizationsHandler) Update(c *gin.Context) {
 	var org models.Organization
 	err := h.db.QueryRow(
 		`UPDATE organizations SET name = $1,
-		 theme_color = CASE WHEN $3 THEN NULLIF($4,'') ELSE theme_color END
-		 WHERE id = $2 RETURNING id, name, created_at, COALESCE(theme_color,'')`,
-		req.Name, id, req.ThemeColor != nil, themeColor,
-	).Scan(&org.ID, &org.Name, &org.CreatedAt, &org.ThemeColor)
+		 theme_color = CASE WHEN $3 THEN NULLIF($4,'') ELSE theme_color END,
+		 timezone = CASE WHEN $5 THEN NULLIF($6,'') ELSE timezone END
+		 WHERE id = $2 RETURNING id, name, created_at, COALESCE(theme_color,''), COALESCE(mfa_required, false), COALESCE(timezone,'')`,
+		req.Name, id, req.ThemeColor != nil, themeColor, req.Timezone != nil, timezone,
+	).Scan(&org.ID, &org.Name, &org.CreatedAt, &org.ThemeColor, &org.MFARequired, &org.Timezone)
 
 	if err != nil {
 		if err == sql.ErrNoRows {

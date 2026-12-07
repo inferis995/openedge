@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Building2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { SettingsCard } from '@/components/settings/SettingsCard';
-import { SaveBar } from '@/components/settings/SettingsForm';
+import { SaveBar, SettingsField } from '@/components/settings/SettingsForm';
+import { TimezoneField } from '@/components/settings/TimezoneField';
+import { isValidTimeZone } from '@/components/settings/timezones';
 import { OrgLogoField } from '@/components/OrgLogoField';
 import { useOrganizations } from '@/hooks/useOrganizations';
 import { refreshOrgAccent } from '@/hooks/useOrgTheme';
@@ -49,63 +50,70 @@ export function OrgGeneralSection({ org }: { org: Organization }) {
     const [name, setName] = useState(org.name);
     const [color, setColor] = useState(org.theme_color || '');
     const [hex, setHex] = useState(org.theme_color || '');
+    const [timezone, setTimezone] = useState(org.timezone || '');
 
-    const dirty = name.trim() !== org.name || color !== (org.theme_color || '');
-    const valid = name.trim() !== '' && (color === '' || HEX.test(color));
+    const dirty = name.trim() !== org.name || color !== (org.theme_color || '') || timezone.trim() !== (org.timezone || '');
+    const nameError = name.trim() === '' ? t('settingsUx.org.err_name') : undefined;
+    const valid = !nameError && (color === '' || HEX.test(color)) && (timezone.trim() === '' || isValidTimeZone(timezone));
     const pick = (c: string) => { setColor(c); setHex(c); };
 
     const save = async () => {
         if (!dirty || !valid) return;
-        await update({ id: org.id, data: { name: name.trim(), theme_color: color } });
+        await update({ id: org.id, data: { name: name.trim(), theme_color: color, timezone: timezone.trim() } });
         // The new colour applies at once everywhere (and lands in the cache).
         refreshOrgAccent(org.id, useThemeStore.getState().theme === 'dark');
     };
-    const reset = () => { setName(org.name); pick(org.theme_color || ''); };
+    const reset = () => { setName(org.name); pick(org.theme_color || ''); setTimezone(org.timezone || ''); };
 
     return (
         <div className="space-y-6">
             <SettingsCard
-                title={t('orgSettings.identity_title')}
+                title={t('settingsUx.tz.identity_title')}
                 description={t('orgSettings.identity_desc')}
                 footer={<SaveBar className="w-full" dirty={dirty} valid={valid} saving={isUpdating}
                     onSave={() => void save()} onReset={reset} />}
             >
-                <div className="space-y-6">
-                    <div className="space-y-1.5 sm:max-w-md">
-                        <Label htmlFor="org-name">{t('common.name')}</Label>
-                        <Input id="org-name" value={name} onChange={(e) => setName(e.target.value)}
-                            onKeyDown={(e) => e.key === 'Enter' && void save()} />
-                    </div>
+                <div className="divide-y">
+                    <SettingsField id="org-name" label={t('common.name')} help={t('settingsUx.org.name_help')}>
+                        <Input id="org-name" value={name} onChange={(e) => setName(e.target.value)} className="max-w-md"
+                            aria-invalid={!!nameError} onKeyDown={(e) => e.key === 'Enter' && void save()} />
+                        {nameError && <p className="mt-1 text-xs text-destructive" role="alert">{nameError}</p>}
+                    </SettingsField>
 
-                    <div className="space-y-2">
-                        <Label>{t('organizationsPage.accent_title')}</Label>
-                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                            <button type="button" onClick={() => pick('')}
-                                className={`h-8 sm:h-9 rounded-full border px-3 text-xs font-medium transition-colors ${color === '' ? 'border-foreground bg-muted' : 'hover:bg-muted'}`}>
-                                {t('orgSettings.color_default')}
-                            </button>
-                            {SWATCHES.map((c) => (
-                                <button key={c} type="button" title={c} aria-label={c} onClick={() => pick(c)}
-                                    className={`size-8 sm:size-9 shrink-0 rounded-full border-2 transition-transform ${color.toLowerCase() === c ? 'scale-110 border-foreground' : 'border-border'}`}
-                                    style={{ backgroundColor: c }} />
-                            ))}
+                    <SettingsField label={t('organizationsPage.accent_title')} help={t('organizationsPage.accent_help')}>
+                        <div className="space-y-2">
+                            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                                <button type="button" onClick={() => pick('')}
+                                    className={`h-8 sm:h-9 rounded-full border px-3 text-xs font-medium transition-colors ${color === '' ? 'border-foreground bg-muted' : 'hover:bg-muted'}`}>
+                                    {t('orgSettings.color_default')}
+                                </button>
+                                {SWATCHES.map((c) => (
+                                    <button key={c} type="button" title={c} aria-label={c} onClick={() => pick(c)}
+                                        className={`size-8 sm:size-9 shrink-0 rounded-full border-2 transition-transform ${color.toLowerCase() === c ? 'scale-110 border-foreground' : 'border-border'}`}
+                                        style={{ backgroundColor: c }} />
+                                ))}
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <Input type="color" aria-label={t('orgSettings.color_custom')}
+                                    className="h-10 w-14 shrink-0 cursor-pointer p-1"
+                                    value={HEX.test(color) ? color : '#e0ff00'}
+                                    onChange={(e) => pick(e.target.value)} />
+                                <Input value={hex} placeholder="#e0ff00" maxLength={7} spellCheck={false}
+                                    aria-label={t('orgSettings.color_custom')} aria-invalid={hex !== '' && !HEX.test(hex)}
+                                    className={`w-32 font-mono ${hex !== '' && !HEX.test(hex) ? 'border-destructive' : ''}`}
+                                    onChange={(e) => {
+                                        const v = e.target.value.trim();
+                                        setHex(v);
+                                        if (v === '' || HEX.test(v)) setColor(v.toLowerCase());
+                                    }} />
+                            </div>
+                            {hex !== '' && !HEX.test(hex) && <p className="text-xs text-destructive" role="alert">{t('settingsUx.org.err_color')}</p>}
                         </div>
-                        <div className="flex items-center gap-2">
-                            <Input type="color" aria-label={t('orgSettings.color_custom')}
-                                className="h-10 w-14 shrink-0 cursor-pointer p-1"
-                                value={HEX.test(color) ? color : '#e0ff00'}
-                                onChange={(e) => pick(e.target.value)} />
-                            <Input value={hex} placeholder="#e0ff00" maxLength={7} spellCheck={false}
-                                aria-label={t('orgSettings.color_custom')}
-                                className={`w-32 font-mono ${hex !== '' && !HEX.test(hex) ? 'border-destructive' : ''}`}
-                                onChange={(e) => {
-                                    const v = e.target.value.trim();
-                                    setHex(v);
-                                    if (v === '' || HEX.test(v)) setColor(v.toLowerCase());
-                                }} />
-                        </div>
-                        <p className="text-xs text-muted-foreground">{t('organizationsPage.accent_help')}</p>
-                    </div>
+                    </SettingsField>
+
+                    <SettingsField id="org-timezone" label={t('settingsUx.tz.label')} help={t('settingsUx.tz.org_help')}>
+                        <TimezoneField id="org-timezone" value={timezone} onChange={setTimezone} fallback={t('settingsUx.tz.server')} />
+                    </SettingsField>
                 </div>
             </SettingsCard>
 

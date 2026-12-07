@@ -1,0 +1,198 @@
+{
+  "settingsUx": {
+    "on": "On",
+    "off": "Off",
+    "copy": "Copy",
+    "copied": "Copied to the clipboard",
+    "clear_filters": "Clear filters",
+    "item": {
+      "developer_tools": "Developer tools"
+    },
+    "hint": {
+      "developer_tools": "i3X API explorer: browse machines and properties, read and write by hand",
+      "i3x_config": "CESMII standard API for external systems: address, credentials, documentation"
+    },
+    "tz": {
+      "label": "Time zone",
+      "placeholder": "e.g. Europe/Rome",
+      "identity_title": "Name, colour and time zone",
+      "unset": "Not set: {{fallback}} applies.",
+      "now": "Time there: {{time}}",
+      "invalid": "Not an IANA time zone (e.g. Europe/Rome).",
+      "server": "the server's time zone",
+      "org_zone": "the organization's time zone ({{zone}})",
+      "org_help": "The zone the days, shifts and months of reports, energy and production fall in when they have none of their own. Empty: the server's zone, as before."
+    },
+    "org": {
+      "name_help": "How the organization appears to its users and in the MQTT topics.",
+      "err_name": "The name is required.",
+      "err_color": "A colour is #rrggbb, for example #2f81f7."
+    },
+    "users": {
+      "search": "Search by name, username or organization",
+      "all_roles": "All roles",
+      "all_states": "All states",
+      "col_user": "User",
+      "col_status": "Status",
+      "col_last_login": "Last login",
+      "count_one": "{{count}} user",
+      "count_other": "{{count}} users",
+      "active": "Active",
+      "locked": "Locked",
+      "locked_until": "Locked until {{time}}",
+      "mfa_on": "MFA on",
+      "mfa_off": "Without MFA",
+      "no_mfa": "No MFA",
+      "never": "Never",
+      "invite": "Invite",
+      "edit": "Edit {{name}}",
+      "delete": "Delete {{name}}",
+      "unlock": "Unlock",
+      "unlock_title": "Unlock {{name}}?",
+      "unlock_desc": "The account was locked after too many wrong login attempts. Unlock it only if you know who was trying to log in.",
+      "unlocked": "{{name}} can log in again",
+      "created": "User {{name}} created",
+      "updated": "Changes to {{name}} saved",
+      "deleted": "User {{name}} deleted",
+      "perms_saved": "Permissions of {{name}} saved",
+      "no_match": "No user matches the filters",
+      "no_match_desc": "Change the search or clear the filters to see every user.",
+      "empty_title": "No users yet",
+      "empty_desc": "Create an account for each person who uses OpenEdge, or send them an invitation: they choose their own password.",
+      "create_desc": "The person logs in with username and password; at the first login they can turn on two-step verification.",
+      "err_username": "The username is required.",
+      "err_password": "The password needs at least 12 characters.",
+      "password_help": "At least 12 characters. Give it to the person over a safe channel.",
+      "write_help": "applies to commands from the APIs and the i3X explorer.",
+      "perms_desc": "A user sees the data of the sites assigned to them; these permissions open the actions. An administrator has them all."
+    },
+    "perm_group": {
+      "plant": "Plant",
+      "production": "Production",
+      "data": "Data and reports",
+      "admin": "Administration"
+    },
+    "perm": {
+      "can_write_tags": {
+        "title": "Command outputs",
+        "desc": "Write to tags: synoptic buttons and setpoints, the write API, recipe loads. Moves real machines."
+      },
+      "can_ack_alarms": {
+        "title": "Acknowledge alarms",
+        "desc": "Take charge of and acknowledge active alarms, with a note."
+      },
+      "can_manage_recipes": {
+        "title": "Manage recipes",
+        "desc": "Create, edit and delete recipes (loading them to the PLCs also needs “Command outputs”)."
+      },
+      "can_manage_shifts": {
+        "title": "Manage shifts",
+        "desc": "Define the work shifts and assign operators to them."
+      },
+      "can_export_data": {
+        "title": "Export data",
+        "desc": "Download tag values, history and OEE reports as CSV or Excel."
+      },
+      "can_export_config": {
+        "title": "Export configuration",
+        "desc": "Export and import tag sheets (addresses, scaling, alarms)."
+      },
+      "can_manage_reports": {
+        "title": "Manage scheduled reports",
+        "desc": "Templates, schedules and recipients of the reports sent by e-mail."
+      },
+      "can_view_audit": {
+        "title": "View the audit log",
+        "desc": "Read who did what and when in the organization."
+      },
+      "can_download_installer": {
+        "title": "Download the edge installer",
+        "desc": "The installation package of an edge box: it holds the gateways' credentials."
+      }
+    },
+    "notif": {
+      "channels_title": "Channels",
+      "channels_desc": "Turn on the channels you use: each one gets the alarms that pass the rules above.",
+      "err_rate": "A whole number from 1 to 1000.",
+      "test_title": "Test",
+      "test_desc": "Sends a test message to every active channel.",
+      "test_save_first": "Save your changes before testing: the test uses the saved settings."
+    },
+    "kpi": {
+      "help_max": "The KPI is on target while it stays below this value. Empty: no target.",
+      "help_min": "The KPI is on target from this value up. Empty: no target.",
+      "no_tariffs": "No tariffs",
+      "no_tariffs_desc": "Without a tariff energy costs are not computed. Add one per carrier (and per site if needed), with the price of each band.",
+      "err_number": "A number from 0 up."
+    },
+    "backup": {
+      "cron_help": "A five-field cron expression: minute hour day month weekday.",
+      "run_desc": "Runs the scheduled backup now, with the same settings.",
+      "save_first": "Save your changes first: the backup uses the saved settings."
+    },
+    "influx": {
+      "saved": "InfluxDB settings saved",
+      "enable_help": "Also sends every historized value to the InfluxDB bucket below.",
+      "url_help": "The address of the InfluxDB v2 server, with the port.",
+      "token_help": "A token allowed to write to the bucket. Leave empty to keep the saved one.",
+      "org_help": "The InfluxDB organization that owns the bucket.",
+      "bucket_help": "Where the values go.",
+      "batch_help": "How many values per write.",
+      "flush_help": "Every how many seconds an incomplete batch is sent too.",
+      "err_url": "An address starting with http:// or https://.",
+      "err_required": "Required while the export is on.",
+      "err_positive": "A whole number from 1 up.",
+      "format_title": "Data format",
+      "format_desc": "How the values look in InfluxDB."
+    },
+    "energy": {
+      "general_title": "Calculation",
+      "general_desc": "Time-band calendar, degree days and the criteria of the consumption models.",
+      "calendar_help": "The time bands used by tariffs that name none.",
+      "hdd_help": "Temperature below which a heating degree day counts (°C).",
+      "cdd_help": "Temperature above which a cooling degree day counts (°C).",
+      "r2_help": "A consumption model is a baseline only from this R² up (0 to 1).",
+      "cv_help": "Largest error accepted for the model (CV-RMSE).",
+      "peak_help": "Warns when the forecast average of the current quarter-hour exceeds the meter's power threshold.",
+      "peak_elapsed_help": "The first seconds of a quarter-hour are too few for a reliable forecast: it warns only after these.",
+      "saved": "Energy settings saved",
+      "err_r2": "A value from 0 to 1.",
+      "err_positive": "A number above 0.",
+      "err_seconds": "A whole number of seconds, from 0 up.",
+      "err_number": "A number."
+    },
+    "i3x": {
+      "config_desc": "The i3X API (CESMII) exposes the organization's machines, properties and alarms to external systems.",
+      "explorer_desc": "i3X API explorer: browse the machine tree, read the history, write a value, acknowledge an alarm.",
+      "access_title": "Access",
+      "access_desc": "What an external system needs to use the API.",
+      "status": "Status",
+      "status_help": "Part of the OpenEdge core: always on for every organization.",
+      "enabled": "On",
+      "base_url": "Address",
+      "base_url_help": "The prefix of every call.",
+      "credentials": "Credentials",
+      "credentials_help": "An access token or an organization API key, and the organization in the header.",
+      "manage_keys": "Manage API keys",
+      "write": "Writing",
+      "write_help": "Every role may read; only administrators and users with the write permission may write.",
+      "manage_users": "Manage user permissions",
+      "ask_admin": "Ask an administrator.",
+      "docs": "Documentation",
+      "docs_help": "The specification of every call and the standard it comes from.",
+      "docs_api": "API documentation (Swagger)",
+      "docs_cesmii": "The CESMII i3X standard",
+      "open_explorer": "Open the explorer"
+    },
+    "empty": {
+      "apps_title": "No connected apps",
+      "apps_desc": "External apps you gave access to with your account (OAuth) show up here, for example an assistant or a reporting system. You can revoke them at any time.",
+      "keys_title": "No API keys",
+      "keys_desc": "A key lets an edge box or an external system use the organization's API. Create one per system, so you can revoke it on its own.",
+      "webhooks_title": "No webhooks",
+      "webhooks_desc": "A webhook calls an HTTP address of yours when something happens (an alarm, an edge box going offline). Add one above.",
+      "forwards_title": "No forwards",
+      "forwards_desc": "A forward sends the organization's tag values to an external MQTT broker, for example a MES or an energy platform."
+    }
+  }
+}
