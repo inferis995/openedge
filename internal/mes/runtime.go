@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ralph/industrial-edge-middleware/internal/intervals"
 	"github.com/ralph/industrial-edge-middleware/internal/mes/spc"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 )
@@ -576,7 +577,7 @@ func (s *Store) PopulateDowntimeLosses(ctx context.Context, now time.Time) error
 	rows, err := s.DB.QueryContext(ctx, `
 		SELECT DISTINCT e.id, e.org_id, p.id, e.start_at, e.end_at,
 			CASE WHEN e.reason_id IS NULL THEN 'unjustified_stop' ELSE COALESCE(r.oee_loss, '') END,
-			COALESCE(r.name, '')
+			COALESCE(r.name, ''), COALESCE(p.respect_maintenance, true)
 		FROM downtime_events e
 		LEFT JOIN downtime_reasons r ON r.id = e.reason_id
 		JOIN asset_tags at ON at.asset_id = e.asset_id
@@ -591,11 +592,12 @@ func (s *Store) PopulateDowntimeLosses(ctx context.Context, now time.Time) error
 		org, profile int
 		start, end   time.Time
 		loss, reason string
+		maint        bool
 	}
 	var list []row
 	for rows.Next() {
 		var x row
-		if rows.Scan(&x.ev, &x.org, &x.profile, &x.start, &x.end, &x.loss, &x.reason) == nil && !offDown[x.org] && !offOEE[x.org] {
+		if rows.Scan(&x.ev, &x.org, &x.profile, &x.start, &x.end, &x.loss, &x.reason, &x.maint) == nil && !offDown[x.org] && !offOEE[x.org] {
 			list = append(list, x)
 		}
 	}
@@ -615,7 +617,15 @@ func (s *Store) PopulateDowntimeLosses(ctx context.Context, now time.Time) error
 	_ = crow.Close()
 	for _, x := range list {
 		cat := cats[x.loss]
-		if x.loss == "" || cat == 0 {
+		// The loss is the stop's planned production time: the part inside a
+		// maintenance window is not (a profile that respects maintenance
+		// leaves it out of the planned time), so it is not a loss either —
+		// the loss tree never holds more than the availability lost.
+		minutes := x.end.Sub(x.start).Minutes()
+		if x.maint && x.loss != "" {
+			minutes -= intervals.Overlap(intervals.Span{From: x.start, To: x.end}, s.maintenanceSpans(ctx, x.org, x.start, x.end)).Minutes()
+		}
+		if x.loss == "" || cat == 0 || minutes <= 0 {
 			_, _ = s.DB.ExecContext(ctx, `DELETE FROM oee_loss_events WHERE profile_id = $1 AND source = 'downtime' AND source_ref = $2`, x.profile, x.ev)
 			continue
 		}
@@ -623,9 +633,35 @@ func (s *Store) PopulateDowntimeLosses(ctx context.Context, now time.Time) error
 			VALUES ($1, $2, $3, $4, $5, 'downtime', $6, $7)
 			ON CONFLICT (profile_id, source, source_ref) DO UPDATE SET category_id = EXCLUDED.category_id, end_at = EXCLUDED.end_at,
 				duration_min = EXCLUDED.duration_min, notes = EXCLUDED.notes`,
-			x.profile, cat, x.start, x.end, x.end.Sub(x.start).Minutes(), x.ev, x.reason); err != nil {
+			x.profile, cat, x.start, x.end, minutes, x.ev, x.reason); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// maintenanceSpans are the maintenance windows of an organization (and the
+// platform's) intersecting [from, to], changeovers excepted (a setup loss of
+// their own, inside the planned time): what the OEE leaves out of the
+// planned production time. None with the maintenance module off.
+func (s *Store) maintenanceSpans(ctx context.Context, org int, from, to time.Time) []intervals.Span {
+	if !modules.Enabled(ctx, s.DB, org, modules.Maintenance) {
+		return nil
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT start_at, end_at FROM maintenance_windows
+		WHERE start_at < $2 AND end_at > $1 AND (org_id = $3 OR org_id IS NULL)
+		AND NOT (lower(COALESCE(title, '')) LIKE '%setup%' OR lower(COALESCE(title, '')) LIKE '%cambio%'
+			OR lower(COALESCE(title, '')) LIKE '%changeover%')`, from, to, org)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = rows.Close() }()
+	var out []intervals.Span
+	for rows.Next() {
+		var sp intervals.Span
+		if rows.Scan(&sp.From, &sp.To) == nil {
+			out = append(out, sp)
+		}
+	}
+	return out
 }

@@ -37,6 +37,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/intervals"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/shifts"
 )
@@ -1247,81 +1248,80 @@ func clamp01(v float64) float64 {
 // le installazioni che non hanno configurato turni continuano a vedere
 // il comportamento "wall clock" di prima.
 
-// computePPT ritorna i minuti di Planned Production Time in [start, end].
-// Se cfg.RespectShifts=false, ritorna semplicemente la durata della
-// finestra. Se cfg.RespectMaintenance=true, sottrae anche le finestre
-// di manutenzione attive nell'intervallo.
+// computePPT ritorna i minuti di Planned Production Time in [start, end]:
+// the window less the UNION of the stretches the line is not meant to
+// produce — outside every shift (RespectShifts), the maintenance windows
+// and the stops justified as planned (RespectMaintenance). A planned stop
+// inside a maintenance window, or after the shift's end, is left out once:
+// summing them took the overlap out twice (docs/MES.md).
 func (h *OEEHandler) computePPT(start, end time.Time, cfg oeeConfig) float64 {
-	windowMin := end.Sub(start).Minutes()
-	if windowMin <= 0 {
+	if !end.After(start) {
 		return 0
 	}
-	var totalMin float64
+	var off []intervals.Span
 	if cfg.RespectShifts {
 		// The profile's organization's shifts, on the plant's clock (see
-		// internal/shifts). This read every organization's shifts, in UTC.
+		// internal/shifts). Without shifts chosen (none, or the factory
+		// default nobody chose) every hour is planned: otherwise an
+		// installation without shifts would have no planned time at all.
 		scope := shifts.Scope{OrgID: cfg.OrgID, All: cfg.OrgID == 0}
 		list, err := shifts.Load(context.Background(), h.db, scope)
-		totalMin = shifts.PlannedMinutes(list, start, end)
-		// Se non esiste nessun turno attivo, fallback a wall clock —
-		// altrimenti installazioni senza turni vedrebbero PPT=0 e
-		// Availability sempre 100% (sbagliato). The factory-default shifts
-		// count as none: nobody chose them, and they would make every
-		// weekend unplanned (shifts.FactoryDefault).
-		if err != nil || len(list) == 0 || shifts.FactoryDefault(list) {
-			totalMin = windowMin
+		if err == nil && len(list) > 0 && !shifts.FactoryDefault(list) {
+			off = append(off, outsideShifts(list, start, end)...)
 		}
-	} else {
-		totalMin = windowMin
 	}
 	if cfg.RespectMaintenance {
-		maintMin := h.sumMaintenanceIntersections(start, end, cfg.OrgID)
-		totalMin -= maintMin
-		totalMin -= h.plannedDowntimeMinutes(start, end, &cfg)
-		if totalMin < 0 {
-			totalMin = 0
-		}
+		off = append(off, h.maintenanceSpans(start, end, cfg.OrgID)...)
+		off = append(off, h.plannedStopSpans(start, end, &cfg)...)
 	}
-	return totalMin
+	return intervals.Remaining(start, end, off).Minutes()
 }
 
-// sumMaintenanceIntersections somma le durate delle finestre di
-// manutenzione che intersecano [start, end]. Una finestra che inizia
-// prima/termina dopo conta solo per la parte interna alla finestra.
-// An organization with the maintenance module off has no windows to leave out.
-func (h *OEEHandler) sumMaintenanceIntersections(start, end time.Time, orgID int) float64 {
+// outsideShifts are the stretches of [start, end) no shift covers.
+func outsideShifts(list []shifts.Shift, start, end time.Time) []intervals.Span {
+	var in []intervals.Span
+	for _, s := range shifts.Spans(list, start, end) {
+		in = append(in, intervals.Span{From: s.From, To: s.To})
+	}
+	return intervals.Complement(in, start, end)
+}
+
+// isSetupWindow says whether a maintenance window is a changeover (its
+// title says setup, cambio or changeover): the loss tree records it as a
+// setup loss (PopulateLossEvents), so it stays planned production time —
+// leaving it out of the planned time too made a loss of time that was not
+// planned.
+func isSetupWindow(title string) bool {
+	t := strings.ToLower(title)
+	return strings.Contains(t, "setup") || strings.Contains(t, "cambio") || strings.Contains(t, "changeover")
+}
+
+// maintenanceSpans are the maintenance windows (the organization's and the
+// platform's) that intersect [start, end], changeovers excepted. An
+// organization with the maintenance module off has no windows to leave out.
+func (h *OEEHandler) maintenanceSpans(start, end time.Time, orgID int) []intervals.Span {
 	if orgID > 0 && !modules.Enabled(context.Background(), h.db, orgID, modules.Maintenance) {
-		return 0
+		return nil
 	}
 	rows, err := h.db.Query(`
-		SELECT start_at, end_at FROM maintenance_windows
+		SELECT start_at, end_at, COALESCE(title, '') FROM maintenance_windows
 		WHERE start_at < $2 AND end_at > $1
 		  AND ($3 = 0 OR org_id = $3 OR org_id IS NULL)`,
 		start, end, orgID,
 	)
 	if err != nil {
-		return 0
+		return nil
 	}
-	defer rows.Close()
-	total := 0.0
+	defer func() { _ = rows.Close() }()
+	var out []intervals.Span
 	for rows.Next() {
-		var ms, me time.Time
-		if err := rows.Scan(&ms, &me); err != nil {
-			continue
-		}
-		iStart := ms
-		if start.After(iStart) {
-			iStart = start
-		}
-		iEnd := me
-		if end.Before(iEnd) {
-			iEnd = end
-		}
-		if iEnd.After(iStart) {
-			total += iEnd.Sub(iStart).Minutes()
+		var s intervals.Span
+		var title string
+		if rows.Scan(&s.From, &s.To, &title) == nil && !isSetupWindow(title) {
+			out = append(out, s)
 		}
 	}
-	return total
+	return out
 }
 
 // ── dashboard integration ───────────────────────────────────────────────
