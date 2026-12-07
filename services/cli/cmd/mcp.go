@@ -122,7 +122,7 @@ func annotateTool(name string) *mcpToolAnnotations {
 		verb = name[:j]
 	}
 	switch verb {
-	case "list", "get", "check", "detect", "test":
+	case "list", "get", "check", "detect", "test", "verify":
 		a.ReadOnlyHint = &t
 		a.IdempotentHint = &t
 	case "delete", "write", "fleet", "send", "release":
@@ -221,7 +221,9 @@ func getMCPClient() (*api.Client, int) {
 		log.Println("Warning: OPENEDGE_URL not set. Tool calls will fail.")
 	}
 
-	return api.New(cfg.URL, cfg.Token, cfg.OrgID), cfg.OrgID
+	// Marked as the MCP server: the core API refuses any electronic
+	// signature on its requests.
+	return api.New(cfg.URL, cfg.Token, cfg.OrgID).AsClient("mcp"), cfg.OrgID
 }
 
 func (s *mcpServer) serve() {
@@ -901,6 +903,7 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 	tools = append(tools, energyTools()...)
 	tools = append(tools, mesTools()...)
 	tools = append(tools, buildingsTools()...)
+	tools = append(tools, complianceTools()...)
 	for i := range tools {
 		tools[i].Annotations = annotateTool(tools[i].Name)
 		addOrgArg(&tools[i])
@@ -1094,6 +1097,10 @@ func addOrgArg(t *mcpTool) {
 // call gives one. Which organization the token may see is the core API's
 // decision, not this one's.
 func (s *mcpServer) executeTool(name string, args map[string]interface{}) (string, error) {
+	// An agent never signs: whatever a call carries as "signature" is
+	// dropped here, and the core API refuses signatures from this client
+	// anyway (X-OpenEdge-Client: mcp).
+	delete(args, "signature")
 	if org := intArg(args, "org_id"); org > 0 && !orgFreeTools[name] && org != s.client.OrgID() {
 		scoped := *s
 		scoped.client = s.client.WithOrg(org)
@@ -1152,6 +1159,9 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		return out, err
 	}
 	if out, ok, err := s.buildingsTool(name, args); ok {
+		return out, err
+	}
+	if out, ok, err := s.complianceTool(name, args); ok {
 		return out, err
 	}
 	switch name {

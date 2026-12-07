@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Pencil, Trash2, PlayCircle, History as HistoryIcon, ChefHat, Search } from 'lucide-react';
+import { Plus, Pencil, Trash2, PlayCircle, History as HistoryIcon, ChefHat, Search, PenLine } from 'lucide-react';
 
 import { recipesApi, Recipe, RecipeRun, LoadResult } from '@/api/recipes';
+import { complianceApi } from '@/api/compliance';
+import { useOrgModules } from '@/hooks/useOrgModules';
+import { useNavigationStore } from '@/stores/useNavigationStore';
 import { tagsApi } from '@/api/tags';
 import { TagWithHierarchy } from '@/types/trend';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -42,6 +45,16 @@ const RecipesPage = () => {
     const { t: tr } = useTranslation();
     const queryClient = useQueryClient();
     const { isAdmin } = useAuthStore();
+    // Electronic signatures (Compliance pack): a recipe can be released —
+    // approved with a signature — and its load may need one too (the API
+    // client asks for it).
+    const orgModules = useOrgModules(useNavigationStore((s) => s.selectedOrgId));
+    const esign = !orgModules || orgModules.has('esignature');
+    const release = useMutation({
+        mutationFn: (id: number) => complianceApi.approve('recipe', String(id)),
+        onSuccess: () => showApiSuccess(tr('compliance.signatures.recipe_released')),
+        onError: (e) => showApiError(e, tr('compliance.signatures.recipe_release_failed')),
+    });
 
     const { data: recipes = [], isLoading } = useQuery({
         queryKey: ['recipes'],
@@ -234,6 +247,13 @@ const RecipesPage = () => {
                                                 onClick={() => beginLoad(r)}>
                                                 <PlayCircle size={16} />
                                             </Button>
+                                            {esign && (
+                                                <Button variant="ghost" size="icon" title={tr('compliance.signatures.release_recipe')}
+                                                    className="h-10 sm:h-8 w-10 sm:w-8 text-emerald-600 hover:bg-emerald-500/10"
+                                                    onClick={() => release.mutate(r.id)}>
+                                                    <PenLine size={16} />
+                                                </Button>
+                                            )}
                                             <Button variant="ghost" size="icon" title={tr('recipes.history')}
                                                 className="h-10 sm:h-8 w-10 sm:w-8 text-amber-500 hover:bg-amber-500/10"
                                                 onClick={() => openRuns(r)}>

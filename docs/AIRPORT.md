@@ -92,6 +92,14 @@ that fails is tried again at the next tick.
 "until": "…"}` holds the gate on or off (audited, any member of the
 organization); `"auto"` or the end of `until` gives it back to the flights.
 
+**Signed writes (Compliance pack)**: the executor writes with nobody to
+sign. A gate whose HVAC tag is among the tags whose writes need an
+electronic signature (`tag.write` with that tag) is refused when saved (400),
+and if the setting comes later every command and release to it is refused,
+audited as a failed `tag.write`/`tag.release` of `airport:org-{id}` and shown
+in the gate's log; the device is left alone. The same holds for the manual
+override, which the executor carries out.
+
 **Saving**: per gate, the hours the HVAC ran (from the commands sent; before
 any, the planned windows) against the fixed timetable over a period, × its
 power, × the price (the Energia pack's tariff when it is on, else the

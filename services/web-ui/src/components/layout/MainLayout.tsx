@@ -5,6 +5,7 @@ import UpdateNotificationBanner from './UpdateNotificationBanner';
 import QuickSearch from './QuickSearch';
 import BottomNav from './BottomNav';
 import ConfirmHost from '@/components/ConfirmHost';
+import SignatureDialog from '@/components/compliance/SignatureDialog';
 import { Toaster } from 'sonner';
 
 interface MainLayoutProps {
@@ -42,6 +43,7 @@ const MainLayout = ({ children }: MainLayoutProps) => {
             <Toaster position="top-right" richColors closeButton />
             <QuickSearch />
             <ConfirmHost />
+            <SignatureDialog />
         </div>
     );
 };

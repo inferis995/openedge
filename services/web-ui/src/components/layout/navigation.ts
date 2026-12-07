@@ -12,6 +12,7 @@ import {
     TrendingUp, Users, Wrench, Workflow, Sparkles, Siren, Smartphone, Star, RadioTower, Droplets, Sun, Zap, GitFork, SlidersHorizontal,
     ArrowLeftRight, GitBranch, MonitorSmartphone, PauseCircle, ClipboardCheck,
     Thermometer, AirVent, Plane, PlaneTakeoff, Receipt, Hammer, Boxes, Package,
+    ClipboardPen, Link2, PenLine, Archive, FileCheck,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -168,6 +169,24 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
                 { key: 'nav.energy', path: '/energy', icon: Zap, hint: 'nav.hint.energy' },
                 { key: 'nav.energy_meters', path: '/energy/meters', icon: GitFork, hint: 'nav.hint.energy_meters' },
                 { key: 'nav.energy_settings', path: '/energy/settings', icon: SlidersHorizontal, hint: 'nav.hint.energy_settings' },
+            ],
+        },
+        {
+            // The Compliance pack: audit trail, signatures, retention, HACCP,
+            // validation pack (docs/COMPLIANCE.md). Retention and the
+            // validation pack are the administrators'.
+            key: 'nav.section.compliance',
+            items: [
+                { key: 'nav.haccp', path: '/haccp', icon: Thermometer, hint: 'nav.hint.haccp' },
+                { key: 'nav.haccp_reading', path: '/haccp/reading', icon: ClipboardPen, hint: 'nav.hint.haccp_reading' },
+                { key: 'nav.audit_trail', path: '/compliance/audit', icon: Link2, hint: 'nav.hint.audit_trail' },
+                { key: 'nav.signatures', path: '/compliance/signatures', icon: PenLine, hint: 'nav.hint.signatures' },
+                ...(access.isAdmin
+                    ? [
+                        { key: 'nav.retention', path: '/compliance/retention', icon: Archive, hint: 'nav.hint.retention' },
+                        { key: 'nav.validation_pack', path: '/compliance/validation', icon: FileCheck, hint: 'nav.hint.validation_pack' },
+                    ]
+                    : []),
             ],
         },
         {

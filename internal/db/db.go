@@ -1866,6 +1866,11 @@ func runAutoMigrations(db *sql.DB) error {
 	actx, acancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	MigrateAlarmWorkflow(actx, db)
 	acancel()
+	// Its own deadline too: the first start seals every existing audit
+	// record into its organization's hash chain.
+	cctx, ccancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	MigrateCompliance(cctx, db)
+	ccancel()
 
 	log.Println("[DB] Auto-migrations completed successfully")
 	return nil

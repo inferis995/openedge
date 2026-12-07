@@ -109,7 +109,8 @@
       "production": "Produzione",
       "cmms": "Manutenzione",
       "buildings": "Edifici",
-      "airport": "Aeroporto"
+      "airport": "Aeroporto",
+      "compliance": "Compliance"
     },
     "hint": {
       "dashboard": "Stato dell'impianto a colpo d'occhio",
@@ -170,7 +171,13 @@
       "fdd_equipment": "UTA, ventilconvettori, VAV, gruppi frigo e caldaie sotto diagnosi",
       "airport": "Piano voli dall'AODB, KPI, AGL e BHS",
       "airport_gates": "Climatizzazione dei gate guidata dai voli",
-      "airport_chargeback": "Addebito di PCA e 400 Hz alle compagnie, risparmio"
+      "airport_chargeback": "Addebito di PCA e 400 Hz alle compagnie, risparmio",
+      "haccp": "Punti critici di controllo, deviazioni e azioni correttive",
+      "haccp_reading": "Registra una lettura a mano dal telefono",
+      "audit_trail": "Registro a prova di manomissione con verifica della catena",
+      "signatures": "Firme, azioni che le richiedono, politica account, revisione accessi",
+      "retention": "Politiche di conservazione, blocchi legali, archivi firmati, prove di integrità",
+      "validation_pack": "Modello IQ/OQ per il gruppo di convalida"
     },
     "mqtt_reconnecting": "Connessione ai dati in tempo reale persa: riconnessione in corso…",
     "setup": "Primi passi",
@@ -201,7 +208,13 @@
     "fdd_equipment": "Apparecchi diagnosticati",
     "airport": "Voli",
     "airport_gates": "Gate e climatizzazione",
-    "airport_chargeback": "PCA e 400 Hz"
+    "airport_chargeback": "PCA e 400 Hz",
+    "haccp": "HACCP",
+    "haccp_reading": "Letture HACCP",
+    "audit_trail": "Audit trail",
+    "signatures": "Firme elettroniche",
+    "retention": "Conservazione dati",
+    "validation_pack": "Pacchetto di convalida"
   },
   "system": {
     "title": "Impostazioni",

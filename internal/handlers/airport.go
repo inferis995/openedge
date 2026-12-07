@@ -114,10 +114,20 @@ func (h *AirportHandler) ListGates(c *gin.Context) {
 
 // SaveGate POST /api/airport/gates, PUT /api/airport/gates/:id.
 func (h *AirportHandler) SaveGate(c *gin.Context) {
-	saveOne(c, h.Store.DB, &airport.Gate{Enabled: true, OnValue: 1}, h.Store.SaveGate, h.fail, "airport.gate.save",
+	saveOne(c, h.Store.DB, &airport.Gate{Enabled: true, OnValue: 1}, h.saveGate, h.fail, "airport.gate.save",
 		func(org int, g *airport.Gate) map[string]interface{} {
 			return map[string]interface{}{"org_id": org, "gate_id": g.ID, "code": g.Code, "hvac_tag_id": g.HVACTag}
 		})
+}
+
+// saveGate refuses a gate whose HVAC tag needs an electronic signature for
+// its writes (Compliance pack): the executor writes with nobody to sign, so
+// every command would be refused.
+func (h *AirportHandler) saveGate(ctx context.Context, org, id int, g *airport.Gate) (*airport.Gate, error) {
+	if g.HVACTag != nil && Signatures.WriteNeedsSignature(ctx, org, *g.HVACTag) {
+		return nil, &airport.ValidationError{Msg: "writes to the HVAC tag need an electronic signature (Compliance pack): the flight-driven commands cannot sign, choose another tag or take it out of the signed writes"}
+	}
+	return h.Store.SaveGate(ctx, org, id, g)
 }
 
 // DeleteGate DELETE /api/airport/gates/:id.

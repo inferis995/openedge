@@ -79,6 +79,23 @@ database, at most `photo_max_kb` (5 MB by default; over it 413) and 20 per
 work order; served by `GET /work-orders/{id}/photos/{photo}` to the
 organization only.
 
+**Signed closing (Compliance pack)**: an organization with the `esignature`
+module can require an electronic signature to close a work order (action
+`workorder.close`, off by default; **Compliance → Firme elettroniche**). The
+close then answers 428 `signature_required` until it carries one, and the web
+UI's signature dialog asks for it. The record signed is the work done —
+number, title, asset, completion time, notes, the checklist with who ticked
+each step, the parts, hours, cost and photos — not the state, so the
+signature stays current after the closing and goes stale only if the work is
+changed after a reopening. Under the two-person rule the user who completed
+the work order cannot sign its closing. A closed work order can also be
+approved on its own (`record.approve`, record type `cmms_work_order`).
+
+**Audit trail**: every change goes to the audit trail, by the handlers'
+own records (`cmms.work_order.*`) or, for the routes without one (checklist,
+labor, a part returned), by the router's change middleware, which names the
+route and its parameters. A photo is recorded by id and size, never its bytes.
+
 ## The technician on the phone
 
 `/m/work-orders` lists the work orders assigned to me (`?mine=1`), then one

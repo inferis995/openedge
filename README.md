@@ -143,7 +143,8 @@ Each customer organization is fully isolated: siloed data, siloed MQTT credentia
 - **SSO / OIDC** — Google and Azure AD single sign-on with automatic user provisioning
 - **Granular RBAC** — Per-user permission flags: write_tags, ack_alarms, export_data, manage_recipes, manage_shifts, view_audit, download_installer
 - **Account Lockout** — 5-strike 30-min lock, last-login IP tracking, security event feed
-- **Audit Trail** — Full action log with IP, user-agent, action, success/failure
+- **Audit Trail** — Full action log with IP, user-agent, action, success/failure: every sign-in, every change made through the API and every export
+- **Compliance pack (21 CFR Part 11, EU GMP Annex 11, HACCP)** — tamper-evident audit trail (hash chain per organization written by the database, UPDATE/DELETE refused, verification that names the first broken link, signed daily anchors kept outside the database), electronic signatures on configurable actions (recipe release and load, GxP setpoints, alarm close, order completion, HACCP corrective actions, record approval) with re-authentication and MFA, meaning and two-person rule, account policy and periodic access review, retention policies with legal hold and signed archives, history integrity proofs, HACCP critical control points with deviations as alarms and a log for inspections, an IQ/OQ validation pack template ([docs/COMPLIANCE.md](docs/COMPLIANCE.md)). A set of tools for a validated system, not a certification.
 - **Infrastructure Dashboard** — Real-time inventory: all gateways with IP, port, TLS status, online state
 - **GDPR Ready** — Cookie consent banner, Privacy Policy, Terms of Service pages included
 
@@ -802,6 +803,7 @@ behaviour, not a bug to work around.
 | Modules | `orgs modules` |
 | MES | `mes orders` · `mes downtime` · `mes spc` · `mes trace` · `mes erp` |
 | Buildings, airport, maintenance | `fdd faults` · `fdd equipment` · `airport flights` · `airport gates` · `airport chargeback` · `cmms work-orders` · `cmms kpis` |
+| Compliance | `compliance verify` · `compliance audit` · `compliance anchor` · `compliance signatures` · `compliance retention` · `compliance haccp` · `compliance validation-pack` |
 | MCP | `mcp` — see below |
 
 Every path the CLI calls is checked against the routes the server actually
@@ -812,10 +814,10 @@ read its comment for what that check does and does not prove.
 
 The same binary speaks [Model Context Protocol](https://modelcontextprotocol.io),
 so Claude Code — or any MCP client — can read plant data and act on it.
-**One hundred and seventy-seven tools**, covering tags, alarms (console by state, acknowledgement, shelving, KPIs, on-call), gateways, sites, areas, synoptics and HTML
+**One hundred and eighty-six tools**, covering tags, alarms (console by state, acknowledgement, shelving, KPIs, on-call), gateways, sites, areas, synoptics and HTML
 widgets, equipment templates (a unit's synoptic drawn from its points), fleet, LoRaWAN,
 BACnet (scan, import, alarms, commands, schedules and calendars, trend logs), KNX (ETS import, bus monitor), M-Bus (meter scan and import), SNMP (walk, import, traps), EtherNet/IP (tag list upload and import), wireless M-Bus (meters, keys, import), IEC 104 and DNP3 (interrogation, points, import), the Utility pack (remote sites, water districts and night flow, PV performance, SunSpec), HVAC fault detection, the airport (flights, gate HVAC, PCA and 400 Hz chargeback, KPIs), work orders and maintenance KPIs, OEE and losses, production orders, downtime, SPC and lot traces, forecasts and machines, shifts and
-maintenance, scheduled reports, energy (meters and balance, EnPIs and baselines, peak forecast, CO₂, tariffs), calculated tags and rules, the module catalog, and the AI-Ops endpoints.
+maintenance, scheduled reports, energy (meters and balance, EnPIs and baselines, peak forecast, CO₂, tariffs), the Compliance pack (audit chain verification, audit trail, signatures and the actions that need one, HACCP status and deviations, retention, history integrity, access reviews — read-only: the MCP server never signs), calculated tags and rules, the module catalog, and the AI-Ops endpoints.
 
 **Local — stdio.** The client starts the process and talks over its standard
 input and output. In Claude Code:

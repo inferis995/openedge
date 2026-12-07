@@ -109,7 +109,8 @@
       "production": "Production",
       "cmms": "Maintenance",
       "buildings": "Buildings",
-      "airport": "Airport"
+      "airport": "Airport",
+      "compliance": "Compliance"
     },
     "hint": {
       "dashboard": "The plant at a glance",
@@ -170,7 +171,13 @@
       "fdd_equipment": "AHUs, fan coils, VAVs, chillers and boilers under diagnosis",
       "airport": "Flight plan from the AODB, KPIs, AGL and BHS",
       "airport_gates": "Gate HVAC driven by the flights",
-      "airport_chargeback": "PCA and 400 Hz billed to the airlines, savings"
+      "airport_chargeback": "PCA and 400 Hz billed to the airlines, savings",
+      "haccp": "Critical control points, deviations and corrective actions",
+      "haccp_reading": "Record a reading by hand from the phone",
+      "audit_trail": "Tamper-evident trail with chain verification",
+      "signatures": "Signatures, actions that need one, account policy, access review",
+      "retention": "Retention policies, legal holds, signed archives, integrity proofs",
+      "validation_pack": "IQ/OQ template for the validation team"
     },
     "mqtt_reconnecting": "Live data connection lost: reconnecting…",
     "setup": "Getting started",
@@ -201,7 +208,13 @@
     "fdd_equipment": "Diagnosed units",
     "airport": "Flights",
     "airport_gates": "Gates and HVAC",
-    "airport_chargeback": "PCA and 400 Hz"
+    "airport_chargeback": "PCA and 400 Hz",
+    "haccp": "HACCP",
+    "haccp_reading": "HACCP readings",
+    "audit_trail": "Audit trail",
+    "signatures": "Electronic signatures",
+    "retention": "Data retention",
+    "validation_pack": "Validation pack"
   },
   "system": {
     "title": "Settings",

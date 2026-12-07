@@ -156,3 +156,18 @@ vulnerability we find in one of them is reported to its maintainers as well
 This section is our reading of the regulation, for engineering. It is not
 legal advice; the text of Regulation (EU) 2024/2847 and the guidance ENISA
 publishes take precedence.
+
+## Audit trail integrity and electronic signatures
+
+The audit trail is tamper-evident: the database chains every record of an
+organization to the one before with a SHA-256 hash and refuses `UPDATE`,
+`DELETE` and `TRUNCATE` on it; a verification job finds the first broken
+link, and a signed anchor of each chain's head is written outside the
+database every day. Electronic signatures require the signer's password
+(and MFA code) at every signature, and are never accepted from the MCP
+server, an API key or a delegated OAuth token. A way to alter the trail
+without the verification noticing, or to make a signature without a person
+re-authenticating, is a vulnerability: report it as above. How it works,
+what it protects against and what it does not (a database superuser can
+still disable the triggers — which the verification and the anchors are
+there to detect): [docs/COMPLIANCE.md](docs/COMPLIANCE.md).

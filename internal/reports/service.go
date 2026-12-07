@@ -508,7 +508,23 @@ func (s *Service) archive(ctx context.Context, j *Job, title string, g *Generate
 			return 0, err
 		}
 	}
-	return id, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	// The generation in the audit trail (docs/COMPLIANCE.md), with each
+	// file's hash: what was produced can be compared later with what is kept.
+	files := map[string]string{}
+	for f, data := range g.Files {
+		sum := sha256.Sum256(data)
+		files[f] = hex.EncodeToString(sum[:])
+	}
+	details, _ := json.Marshal(map[string]interface{}{"org_id": j.OrgID, "archive_id": id, "job_id": j.ID, "title": title,
+		"template_id": j.TemplateID, "schedule_id": j.ScheduleID, "period_from": j.PeriodFrom, "period_to": j.PeriodTo, "files_sha256": files})
+	if _, err := s.DB.ExecContext(ctx, `INSERT INTO audit_logs (org_id, username, action, ip_address, user_agent, details, success)
+		VALUES ($1, 'reports', 'report.generate', '0.0.0.0', 'openedge/reports', $2, true)`, j.OrgID, details); err != nil {
+		log.Printf("[REPORTS] audit of archive %d: %v", id, err)
+	}
+	return id, nil
 }
 
 func (s *Service) setDelivery(ctx context.Context, orgID int, archiveID int64, status string, details map[string]interface{}) error {

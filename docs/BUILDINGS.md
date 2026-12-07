@@ -74,6 +74,10 @@ the meter's power replaces the nominal power. With the pack off (or without
 a tariff) the estimate degrades to the configured price: a fault never fails
 for want of a price.
 
+FDD never writes to the plant: a fault recommends an action, a person or a
+work order carries it out. There is no signature to ask for here; the work
+order's closing can be signed (docs/CMMS.md).
+
 When the rule **clears**, the fault is `cleared`, its alarm cleared. The
 active faults list by hourly cost, highest first (`GET /api/fdd/faults`);
 `cost_so_far` is the hourly cost over the hours active.

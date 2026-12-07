@@ -4,6 +4,7 @@
 package handlers
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/cmms"
+	"github.com/ralph/industrial-edge-middleware/internal/compliance/esign"
 	"github.com/ralph/industrial-edge-middleware/internal/fdd"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
@@ -454,12 +456,29 @@ func (h *CMMSHandler) Act(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	// Closing a work order accepts the work done: the organization may want
+	// it signed (Compliance pack, workorder.close), by someone other than
+	// whoever completed it under the two-person rule.
+	var sigID interface{}
+	if in.Action == cmms.ActClose {
+		rid := strconv.FormatInt(id, 10)
+		if content, author, rerr := esign.Record(c.Request.Context(), h.Store.DB, org, cmmsRecordType, rid); rerr == nil {
+			sig, ok := signatureGate(c, org, &esign.Target{Action: esign.ActionWorkOrderClose, RecordType: cmmsRecordType,
+				RecordID: rid, Content: content, AuthorID: author})
+			if !ok {
+				return
+			}
+			if sig != nil {
+				sigID = sig.ID
+			}
+		}
+	}
 	w, err := h.Store.Act(c.Request.Context(), org, id, in, username(c))
 	if err != nil {
 		h.fail(c, err)
 		return
 	}
-	h.audit(c, "cmms.work_order."+in.Action, map[string]interface{}{"org_id": org, "work_order_id": id, "status": w.Status})
+	h.audit(c, "cmms.work_order."+in.Action, map[string]interface{}{"org_id": org, "work_order_id": id, "status": w.Status, "signature_id": sigID})
 	c.JSON(http.StatusOK, w)
 }
 
@@ -717,4 +736,79 @@ func (h *CMMSHandler) KPIs(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, k)
+}
+
+// cmmsRecordType is the record a work order is signed as (Compliance pack):
+// on closing (workorder.close) or approved on its own (record.approve).
+const cmmsRecordType = "cmms_work_order"
+
+// WorkOrderRecord is a work order as signed: the work done, not its state,
+// so the signature stays current once the order is closed and only a change
+// to the work after a reopening makes it stale.
+type WorkOrderRecord struct {
+	ID          int64              `json:"id"`
+	Number      string             `json:"number"`
+	Title       string             `json:"title"`
+	Asset       string             `json:"asset"`
+	Kind        string             `json:"kind"`
+	CompletedAt string             `json:"completed_at"`
+	Notes       string             `json:"notes"`
+	Checklist   []WorkOrderStep    `json:"checklist"`
+	Parts       map[string]float64 `json:"parts"`
+	LaborHours  float64            `json:"labor_hours"`
+	TotalCost   float64            `json:"total_cost"`
+	Photos      []int64            `json:"photos"`
+}
+
+// WorkOrderStep is a checklist step as signed.
+type WorkOrderStep struct {
+	Text   string `json:"text"`
+	Done   bool   `json:"done"`
+	DoneBy string `json:"done_by"`
+}
+
+// workOrderRecord reads a work order as signed, and its author: the user
+// who completed it.
+func workOrderRecord(ctx context.Context, db *sql.DB, org int, id string) (interface{}, int, error) {
+	n, err := strconv.ParseInt(id, 10, 64)
+	if err != nil || n <= 0 {
+		return nil, 0, esign.ErrNotFound
+	}
+	w, err := (&cmms.Store{DB: db}).GetWorkOrder(ctx, org, n)
+	if errors.Is(err, cmms.ErrNotFound) {
+		return nil, 0, esign.ErrNotFound
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	r := WorkOrderRecord{ID: w.ID, Number: w.Number, Title: w.Title, Asset: w.Asset, Kind: w.Kind, Notes: w.Notes,
+		Checklist: []WorkOrderStep{}, Parts: map[string]float64{}, LaborHours: w.LaborHours, TotalCost: w.TotalCost, Photos: []int64{}}
+	if w.CompletedAt != nil {
+		r.CompletedAt = w.CompletedAt.UTC().Format(time.RFC3339)
+	}
+	for i := range w.Checklist {
+		ci := &w.Checklist[i]
+		r.Checklist = append(r.Checklist, WorkOrderStep{Text: ci.Text, Done: ci.Done, DoneBy: ci.DoneBy})
+	}
+	for i := range w.Parts {
+		r.Parts[w.Parts[i].Code] += w.Parts[i].Qty
+	}
+	for i := range w.PhotoList {
+		r.Photos = append(r.Photos, w.PhotoList[i].ID)
+	}
+	completer := ""
+	for i := range w.Events {
+		if w.Events[i].Action == cmms.ActComplete {
+			completer = w.Events[i].By
+		}
+	}
+	author := 0
+	if completer != "" {
+		_ = db.QueryRowContext(ctx, `SELECT id FROM users WHERE username = $1 AND (org_id = $2 OR org_id IS NULL)`, completer, org).Scan(&author)
+	}
+	return r, author, nil
+}
+
+func init() {
+	esign.RegisterRecord(cmmsRecordType, workOrderRecord)
 }

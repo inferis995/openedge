@@ -169,7 +169,27 @@ check "the work order: notes, costs, the photo, its history" "filtro sostituito,
 	"$(json '["notes"]') $(json '["total_cost"]+0.0') $(json '["photo_list"].__len__()') $(json '["events"].__len__()')"
 check "the photo downloads" 200 "$(curl -s -o /dev/null -w '%{http_code}' "$API/cmms/work-orders/$WO/photos/$PHOTO" -H "Authorization: Bearer $TOKEN" -H 'X-Organization-ID: 2')"
 check "the stock went down" 2.0 "$(api GET /cmms/parts > /dev/null; json '[0]["stock"]+0.0')"
-check "closed by the supervisor" "200 closed" "$(api POST "/cmms/work-orders/$WO/actions" '{"action":"close"}') $(json '["status"]')"
+# Compliance: the audit trail holds the technician's steps (the routes
+# without an audit record of their own, through the router's middleware),
+# the photo by its size, never its bytes.
+psqlq_b() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "$1"; }
+check "audit trail: the checklist and the labor by route, the photo without its bytes" "True True True" \
+	"$(psqlq_b "SELECT count(*) FILTER (WHERE action = 'cmms.work-orders.checklist.update') >= 2, count(*) FILTER (WHERE action = 'cmms.work-orders.labor.create') = 1,
+		bool_and(length(details::text) < 300) FILTER (WHERE action = 'cmms.work_order.photo') FROM audit_logs WHERE org_id = 2 AND (details->'params'->>'id' = '$WO' OR details->>'work_order_id' = '$WO')" | tr '|' ' ' | sed 's/t/True/g; s/f/False/g')"
+# Closing a work order may need a signature (workorder.close), the two-person
+# rule keeping it from whoever completed it.
+check "Compliance: closing work orders needs a signature" 200 \
+	"$(api PUT /compliance/signature-actions/workorder.close '{"required":true,"two_person":true}')"
+check "closed without one: 428, the work order is the record" "428 signature_required cmms_work_order $WO" \
+	"$(api POST "/cmms/work-orders/$WO/actions" '{"action":"close"}') $(json '["code"]') $(json '["record_type"]') $(json '["record_id"]')"
+check "the technician who completed it cannot sign it" "403 signature_two_person" \
+	"$(tapi POST "/cmms/work-orders/$WO/actions" "{\"action\":\"close\",\"signature\":{\"password\":\"Operatore-Pass-2026!\",\"meaning\":\"verified\"}}") $(json '["code"]')"
+check "closed by the supervisor with a signature" "200 closed" \
+	"$(api POST "/cmms/work-orders/$WO/actions" "{\"action\":\"close\",\"signature\":{\"password\":\"$ADMIN_PASS\",\"meaning\":\"verified\",\"reason\":\"lavoro verificato\"}}") $(json '["status"]')"
+check "the signature: workorder.close, verified, current" "workorder.close verified True" \
+	"$(api GET "/compliance/signatures?record_type=cmms_work_order&record_id=$WO" > /dev/null; python3 -c "
+import json; d=json.load(open('$WORK/last.json')); s=(d['signatures'] if isinstance(d, dict) else d)[0]; print(s['action'], s['meaning'], s.get('current', True))")"
+api PUT /compliance/signature-actions/workorder.close '{"required":false}' > /dev/null
 check "namespace: …/uta-02/_events/workorder from creation to closing" "close complete create start" \
 	"$(grep '_events/workorder ' "$WORK/bld-uns.txt" | cut -d' ' -f2- | python3 -c "import sys,json; print(' '.join(sorted(set(json.loads(l)['event'] for l in sys.stdin))))")"
 check "an alarm opens a work order too" "201 alarm" \
@@ -271,6 +291,23 @@ check "the override reached the device" active "$(bstate2 's["gates"]["G2"]["pre
 wait_for 15 is_off G2
 check "the override expired: back to the flights, off" "inactive auto" "$(bstate2 's["gates"]["G2"]["present_value"]') $(api GET /airport/gates > /dev/null; python3 -c "import json; print(next(g['mode'] for g in json.load(open('$WORK/last.json')) if g['code']=='G2'))")"
 check "rival: our gate's override refused" 404 "$(rapi PUT "/airport/gates/$G2/mode" '{"mode":"on"}')"
+# Compliance: G2's HVAC tag among the GxP tags (signed writes). Nobody signs
+# the flight-driven commands: a gate on such a tag is refused, a command to
+# it refused and audited, the device left alone.
+G2TAG=$(t2 BV:12)
+check "Compliance: G2's HVAC tag needs signed writes" 200 \
+	"$(api PUT /compliance/signature-actions/tag.write "{\"required\":true,\"tag_ids\":[$G2TAG]}")"
+check "a gate on a tag with signed writes refused" 400 "$(api POST /airport/gates "{\"code\":\"G9\",\"hvac_tag_id\":$G2TAG,\"hvac_on_value\":1}")"
+api PUT "/airport/gates/$G2/mode" "{\"mode\":\"on\",\"until\":\"$(iso $(($(date +%s) + 3)))\"}" > /dev/null
+refused_g2() { [ "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM audit_logs WHERE username = 'airport:org-2' AND action = 'tag.write'
+	AND NOT success AND details->>'tag_id' = '$G2TAG' AND details->>'error' LIKE '%electronic signature%'")" -ge 1 ] && echo 1; }
+wait_for 10 refused_g2
+check "the override's command refused and audited, the device untouched" "1 inactive" "$(refused_g2) $(bstate2 's["gates"]["G2"]["present_value"]')"
+check "the gate's log shows the refused command" True \
+	"$(api GET "/airport/actions?from=$(iso $(($(date +%s) - 30)))" > /dev/null; python3 -c "
+import json; print(any(x['gate'] == 'G2' and not x['ok'] and 'electronic signature' in x['detail'] for x in json.load(open('$WORK/last.json'))))")"
+api PUT /compliance/signature-actions/tag.write '{"required":false}' > /dev/null
+api PUT "/airport/gates/$G2/mode" '{"mode":"auto"}' > /dev/null
 sleep 3
 api GET "/airport/chargeback?from=$(iso $((T0 - 120)))&to=$(iso $((T0 + 120)))" > /dev/null
 check "PCA billed to AZ101 (the turn's departure), 400 Hz to FR200" "AZ101 pca FR200 gpu" \

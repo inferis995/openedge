@@ -4,10 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
-	"strconv"
 	"sync"
 	"time"
 
@@ -73,13 +73,6 @@ func envDuration(name string, def time.Duration) time.Duration {
 		if d, err := time.ParseDuration(v); err == nil && d > 0 {
 			return d
 		}
-	}
-	return def
-}
-
-func envInt(name string, def int) int {
-	if v, err := strconv.Atoi(os.Getenv(name)); err == nil && v > 0 {
-		return v
 	}
 	return def
 }
@@ -560,6 +553,15 @@ func (b *buildings) commandGate(ctx context.Context, org int, g *airport.Gate, p
 // checks and audit as a write.
 func sendRelease(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, via string, orgID int, detail string) error {
 	if err := handlers.GatewayAcceptsWrites(context.Background(), db, tag.GatewayID, tag.Code); err != nil {
+		return err
+	}
+	// Giving a point back changes what the device does, as a write does: a
+	// tag whose writes need a signature is refused here too, and audited.
+	if handlers.Signatures.WriteNeedsSignature(context.Background(), orgID, tag.ID) {
+		err := errors.New("writes to this tag need an electronic signature (Compliance pack): write it from the OpenEdge interface")
+		log.Printf("[WRITE CMD] REJECTED release of tag %d: %v", tag.ID, err)
+		audit.LogSystem(db, fmt.Sprintf("%s:org-%d", via, orgID), audit.Entry{Action: "tag.release", Success: false, Details: map[string]interface{}{
+			"org_id": orgID, "tag_id": tag.ID, "code": tag.Code, "via": via, "topic": detail, "error": err.Error()}})
 		return err
 	}
 	cmd := models.NewWriteCommand(tag.ID, tag.Code, nil, tag.DataType)

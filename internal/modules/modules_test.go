@@ -82,6 +82,7 @@ func TestCoreAndPacks(t *testing.T) {
 		PackAirport:    {Airport},
 		PackAnalytics:  {Forecast},
 		PackEnergy:     {Energy},
+		PackCompliance: {DataIntegrity, ESignature, HACCP},
 	}
 	for pack, keys := range want {
 		if got := PackModules(pack); !reflect.DeepEqual(got, keys) {
@@ -107,6 +108,13 @@ func TestCoreAndPacks(t *testing.T) {
 	if got := Dependents(ProductionOrders); !reflect.DeepEqual(got, []string{Traceability}) {
 		t.Errorf("production orders needed by %v", got)
 	}
+	// Signatures are recorded in the audit trail: no signatures without it.
+	if got := Dependencies(ESignature); !reflect.DeepEqual(got, []string{DataIntegrity}) {
+		t.Errorf("esignature requires %v", got)
+	}
+	if got := Dependencies(HACCP); len(got) != 0 {
+		t.Errorf("haccp requires %v, want nothing (signatures are optional)", got)
+	}
 }
 
 func TestResolve(t *testing.T) {
@@ -129,6 +137,8 @@ func TestResolve(t *testing.T) {
 		{"fdd on brings equipment back", []string{Equipment, FDD}, []string{FDD}, nil, []string{}},
 		{"maintenance off takes the cmms", nil, nil, []string{Maintenance}, []string{Maintenance, CMMS}},
 		{"the Aeroporti pack off alone", nil, nil, []string{Airport}, []string{Airport}},
+		{"the audit trail off takes the signatures", nil, nil, []string{DataIntegrity}, []string{DataIntegrity, ESignature}},
+		{"signatures on bring the audit trail back", []string{DataIntegrity, ESignature}, []string{ESignature}, nil, []string{}},
 		{"unknown keys dropped", []string{"nope"}, []string{"nope"}, []string{"nope"}, []string{}},
 	}
 	for _, c := range cases {
@@ -162,6 +172,9 @@ func TestOwnerOfRoute(t *testing.T) {
 		"/api/downtime/pareto":                                       Downtime,
 		"/api/quality/characteristics/:id/chart":                     Quality,
 		"/api/traceability/lots/:id/trace":                           Traceability,
+		"/api/compliance/audit/verify":                               DataIntegrity,
+		"/api/compliance/signatures/:id":                             ESignature,
+		"/api/haccp/ccps/:id/readings":                               HACCP,
 		"/api/nothing-here":                                          "",
 	}
 	for path, want := range cases {

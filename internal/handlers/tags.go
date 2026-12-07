@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
+	"github.com/ralph/industrial-edge-middleware/internal/compliance/esign"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/redis/go-redis/v9"
@@ -924,18 +925,32 @@ func (h *TagsHandler) Write(c *gin.Context) {
 	}
 
 	// Verify org access (unless global admin)
-	if !middleware.IsGlobalAdmin(c) {
-		orgID, _ := middleware.GetOrganizationID(c)
-		var tagOrgID int
-		err = h.db.QueryRow(`
+	var tagOrgID int
+	orgErr := h.db.QueryRowContext(c.Request.Context(), `
 			SELECT s.org_id FROM tags t
 			JOIN gateways g ON t.gateway_id = g.id
 			JOIN areas a ON g.area_id = a.id
 			JOIN sites s ON a.site_id = s.id
 			WHERE t.id = $1`, id).Scan(&tagOrgID)
-		if err != nil || tagOrgID != orgID {
+	if !middleware.IsGlobalAdmin(c) {
+		orgID, _ := middleware.GetOrganizationID(c)
+		if orgErr != nil || tagOrgID != orgID {
 			c.JSON(http.StatusForbidden, gin.H{"error": "Access denied to this tag"})
 			return
+		}
+	}
+
+	// A setpoint of a GxP tag may need an electronic signature (Compliance
+	// pack): the signature is linked to the tag and the value written.
+	var signatureID interface{}
+	if orgErr == nil {
+		sig, ok := signatureGate(c, tagOrgID, &esign.Target{Action: esign.ActionTagWrite, RecordType: "tag_write",
+			RecordID: strconv.Itoa(tag.ID), Content: map[string]interface{}{"tag_id": tag.ID, "code": tag.Code, "value": req.Value}, TagID: tag.ID})
+		if !ok {
+			return
+		}
+		if sig != nil {
+			signatureID = sig.ID
 		}
 	}
 
@@ -1002,11 +1017,12 @@ func (h *TagsHandler) Write(c *gin.Context) {
 		Action:  "tag.write",
 		Success: true,
 		Details: map[string]interface{}{
-			"tag_id":     tag.ID,
-			"code":       tag.Code,
-			"data_type":  tag.DataType,
-			"value":      req.Value,
-			"gateway_id": tag.GatewayID,
+			"tag_id":       tag.ID,
+			"code":         tag.Code,
+			"data_type":    tag.DataType,
+			"value":        req.Value,
+			"gateway_id":   tag.GatewayID,
+			"signature_id": signatureID,
 		},
 	})
 

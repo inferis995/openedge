@@ -101,13 +101,59 @@ How this file is kept (docs/RELEASES.md):
   costs, photos stored on the server (size limited); plans by calendar, run
   hours or cycles; the technician's flow in the PWA (`/m/work-orders`);
   MTBF, MTTR and backlog.
+- With the Compliance pack: closing a work order can require an electronic
+  signature (`workorder.close`, two-person rule against whoever completed
+  it; record type `cmms_work_order`); the gates' flight-driven commands and
+  releases are refused and audited on a tag whose writes need a signature,
+  and a gate cannot be saved on one.
 - Namespace: `…/{machine}/_faults` (retained), `…/_events/fault`,
   `…/_events/workorder` (ADR 0001). Report sections `fdd_faults`,
   `airport_kpis`, `airport_chargeback`, `airport_hvac_savings`,
   `cmms_summary` and the templates `fdd-faults-by-cost`, `airport-monthly`,
-  `cmms-monthly`. CLI `openedge fdd|airport|cmms`, 19 MCP tools (177 in
+  `cmms-monthly`. CLI `openedge fdd|airport|cmms`, 19 MCP tools (186 in
   all).
 
+- **Compliance pack** (`compliance`: modules `data_integrity`, `esignature`
+  — which requires `data_integrity` — and `haccp`, on by default;
+  docs/COMPLIANCE.md). For 21 CFR Part 11, EU GMP Annex 11 and HACCP; a set
+  of technical controls, not a certification.
+  - **Tamper-evident audit trail.** `audit_logs` is chained per organization
+    by the database: a trigger stamps each row with its sequence number, the
+    previous record's hash and `sha256(prev_hash || canonical record)`,
+    whoever writes it; UPDATE, DELETE and TRUNCATE are refused. Existing rows
+    are sealed once, in order, after a genesis record marked "pre-existing".
+    Verification (job every 6 hours, `POST /api/compliance/audit/verify`,
+    `openedge compliance verify`, MCP `verify_audit_chain`) names the first
+    broken link; a daily Ed25519-signed anchor of each head is stored and
+    written to `OPENEDGE_AUDIT_ANCHOR_DIR`, with the offline procedure to
+    check it. The trail now records every change made through the API (by
+    route) and every export, report generation, signatures, retention runs.
+  - **Electronic signatures** on the actions an organization chooses
+    (recipe release and load, GxP setpoint writes, alarm close, order
+    completion, HACCP corrective actions, record approval, access reviews):
+    428 `signature_required` until the request carries one; password and
+    TOTP re-entered within the action, a meaning, an optional reason, the
+    two-person rule; printed name, UTC and local time, record hash;
+    append-only and in the chain. One signature dialog for the whole web UI.
+    Writes from MQTT, rules, the namespace, Sparkplug and i3X to a tag that
+    needs a signature are refused. The MCP server can never sign.
+  - **Account policy**: password length, classes and maximum age, idle
+    session timeout and re-authentication interval, shared accounts that
+    cannot sign; **periodic access review** signed off by an administrator.
+  - **Retention** per data class (history per tag group, audit trail,
+    reports) with **legal holds**; a signed archive with manifest and
+    checksums is made before anything is deleted. **History integrity
+    proofs**: a signed digest per tag group and day, verifiable later.
+  - **HACCP**: critical control points on tags or read by hand (a phone
+    form), limits and monitoring frequency, automatic records, deviations as
+    critical ISA-18.2 alarms with a mandatory corrective action (signed),
+    verifications, monitoring gaps, the `haccp_log` report section and the
+    `haccp-daily-log` template.
+  - **IQ/OQ validation pack** template (PDF/Markdown): system description,
+    configuration snapshot, IQ checklist, OQ scripts referencing the
+    automated tests, Part 11/Annex 11/HACCP traceability matrix.
+  - UI (Italian and English), CLI `openedge compliance …`, 9 MCP tools (167
+    in all), acceptance `test/acceptance/compliance.sh`.
 - **IEC 60870-5-104 driver** (`driver-iec104`, driver type `IEC_104`,
   docs/DRIVERS.md): one controlled station per gateway, reached at one or
   two addresses of a redundancy group (the other address takes over when
@@ -608,6 +654,21 @@ How this file is kept (docs/RELEASES.md):
   evaluated.
 
 ### Changed (action may be needed)
+
+- **The audit trail is append-only.** `UPDATE`, `DELETE` and `TRUNCATE` on
+  `audit_logs` now fail (the Compliance pack's hash chain): a script that
+  pruned the table must use a retention policy instead (archived, signed,
+  outside legal holds). Deleting a user no longer sets `user_id` to NULL on
+  their records (the foreign key is gone). The first start seals the
+  existing rows, in one transaction with the table locked: on a very large
+  table it takes a while (about a minute per million rows). A
+  `pg_dump`/restore keeps the chain (triggers are restored after the data).
+- **Electronic signatures may be required.** With the `esignature` module
+  on (the default), HACCP corrective actions, record approvals and access
+  review sign-offs need a signature; other actions only when an
+  organization asks for it. API clients that perform them get 428
+  `signature_required` and must send `{"signature": {...}}`; the MCP
+  server, API keys and delegated OAuth tokens cannot sign.
 
 - **Alarms back to normal wait for an acknowledgement.** An alarm that clears
   before anyone acknowledged it now stays on the console as "back to normal,

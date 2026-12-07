@@ -70,6 +70,7 @@ const (
 	PackEnergy     = "energy"
 	PackQuality    = "quality"
 	PackAirport    = "airport"
+	PackCompliance = "compliance"
 )
 
 // Vertical module keys, used where code gates on them.
@@ -95,6 +96,10 @@ const (
 	FDD     = "fdd"
 	Airport = "airport"
 	CMMS    = "cmms"
+	// The Compliance pack (docs/COMPLIANCE.md).
+	DataIntegrity = "data_integrity"
+	ESignature    = "esignature"
+	HACCP         = "haccp"
 )
 
 // Packs in display order: the core first.
@@ -125,6 +130,10 @@ var Packs = []Pack{
 		Name: Name{It: "Aeroporti", En: "Airports"},
 		Description: Name{It: "Piano voli (AODB), climatizzazione dei gate guidata dai voli, PCA e 400 Hz con addebito alle compagnie, AGL e BHS, KPI aeroportuali.",
 			En: "Flight plan (AODB), flight-driven gate HVAC, PCA and 400 Hz with airline chargeback, AGL and BHS, airport KPIs."}},
+	{Key: PackCompliance,
+		Name: Name{It: "Compliance", En: "Compliance"},
+		Description: Name{It: "Audit trail a prova di manomissione, firme elettroniche (21 CFR Part 11, EU GMP Annex 11), conservazione dei dati e HACCP.",
+			En: "Tamper-evident audit trail, electronic signatures (21 CFR Part 11, EU GMP Annex 11), data retention and HACCP."}},
 }
 
 // Catalog lists every module: the core first, then the packs, in menu order.
@@ -338,6 +347,25 @@ var Catalog = []Module{
 			En: "Flights from the AODB (REST and CSV), gates and bridges pre-conditioned by the flights over BACnet with the estimated saving, PCA and 400 Hz use per flight and airline, AGL and BHS states as alarms, kWh per passenger and availability."},
 		NavPaths:    []string{"/airport", "/airport/gates", "/airport/chargeback"},
 		APIPrefixes: []string{"/api/airport"}},
+	// ---- Compliance --------------------------------------------------------
+	{Key: DataIntegrity, Pack: PackCompliance,
+		Name: Name{It: "Integrità dei dati", En: "Data integrity"},
+		Description: Name{It: "Audit trail con catena di hash per organizzazione e verifica, ancoraggio esterno firmato, politiche di conservazione con blocco legale e archiviazione firmata, prove di integrità dello storico, pacchetto IQ/OQ.",
+			En: "Audit trail hash-chained per organization with verification, signed external anchoring, retention policies with legal hold and signed archives, history integrity proofs, IQ/OQ pack."},
+		NavPaths:    []string{"/compliance/audit", "/compliance/retention", "/compliance/validation"},
+		APIPrefixes: []string{"/api/compliance/audit", "/api/compliance/retention", "/api/compliance/integrity", "/api/compliance/validation-pack"}},
+	{Key: ESignature, Pack: PackCompliance, Requires: []string{DataIntegrity},
+		Name: Name{It: "Firme elettroniche", En: "Electronic signatures"},
+		Description: Name{It: "Azioni che richiedono la firma (ricette, setpoint GxP, chiusura allarmi, ordini, azioni correttive HACCP, approvazioni) con nuova autenticazione e MFA, significato, regola dei due operatori; politica degli account e revisione periodica degli accessi.",
+			En: "Actions that require a signature (recipes, GxP setpoints, alarm closing, orders, HACCP corrective actions, approvals) with re-authentication and MFA, meaning, two-person rule; account policy and periodic access review."},
+		NavPaths:    []string{"/compliance/signatures"},
+		APIPrefixes: []string{"/api/compliance/signatures", "/api/compliance/signature-actions", "/api/compliance/account-policy", "/api/compliance/access-reviews"}},
+	{Key: HACCP, Pack: PackCompliance,
+		Name: Name{It: "HACCP", En: "HACCP"},
+		Description: Name{It: "Punti critici di controllo sui tag (celle frigo, abbattitori, cotture) con limiti e frequenza, registrazioni automatiche e manuali, deviazioni come allarmi con azione correttiva obbligatoria, verifiche, registro per le ispezioni.",
+			En: "Critical control points on tags (cold rooms, blast chillers, cooking) with limits and frequency, automatic and manual records, deviations as alarms with a mandatory corrective action, verifications, log for inspections."},
+		NavPaths:    []string{"/haccp", "/haccp/reading"},
+		APIPrefixes: []string{"/api/haccp"}},
 }
 
 // legacyCore are keys the organizations UI offered before the catalog, one
