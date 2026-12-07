@@ -1753,6 +1753,7 @@ func runAutoMigrations(db *sql.DB) error {
 	MigrateReports(mctx, db)
 	MigrateMobile(mctx, db)
 	MigrateEnergy(mctx, db)
+	MigrateMES(mctx, db)
 	// Its own deadline: the first start fills priority and ack_required
 	// on every existing alarm.
 	actx, acancel := context.WithTimeout(context.Background(), 5*time.Minute)

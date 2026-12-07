@@ -247,6 +247,9 @@ func (st *Store) CheckDefinition(ctx context.Context, orgID int, d *Definition) 
 	if err := st.checkSite(ctx, orgID, d.Header.SiteID); err != nil {
 		return err
 	}
+	if err := checkProviders(ctx, st.DB, orgID, d); err != nil {
+		return err
+	}
 	if strings.HasPrefix(d.Calendar, "calendar:") {
 		id, err := strconv.Atoi(strings.TrimPrefix(d.Calendar, "calendar:"))
 		if err != nil {

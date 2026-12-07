@@ -52,6 +52,8 @@ const (
 	LeafOEE    = "_oee"
 	// LeafEnergy is a site's or an area's energy summary (internal/energy).
 	LeafEnergy = "_energy"
+	// LeafOrder is a machine's current production order (docs/MES.md).
+	LeafOrder = "_order"
 
 	// EventAlarm is the kind of an alarm state transition.
 	EventAlarm = "alarm"
@@ -158,6 +160,10 @@ func (n Node) State() string { return n.String() + "/" + LeafState }
 // OEE is the machine's OEE topic.
 func (n Node) OEE() string { return n.String() + "/" + LeafOEE }
 
+// Order is the machine's current production order (retained, module
+// production_orders).
+func (n Node) Order() string { return n.String() + "/" + LeafOrder }
+
 // AreaEvent is where an area's events of a kind go: those that belong to no
 // one machine.
 func AreaEvent(orgID int, site, area, kind string) string {
@@ -194,6 +200,7 @@ const (
 	KindAreaState
 	KindAreaEnergy
 	KindSiteEnergy
+	KindOrder
 )
 
 // Address is a parsed UNS topic.
@@ -221,6 +228,8 @@ func (a *Address) Topic() string {
 		return a.Node.State()
 	case KindOEE:
 		return a.Node.OEE()
+	case KindOrder:
+		return a.Node.Order()
 	case KindAreaEvent:
 		return OrgPrefix(a.Node.OrgID) + a.Node.Site + "/" + a.Node.Area + "/" + LeafEvents + "/" + a.Event
 	case KindAreaState:
@@ -333,6 +342,8 @@ func machineLeaf(n Node, leaf string) (Address, bool) {
 		return Address{Kind: KindState, Node: n}, true
 	case LeafOEE:
 		return Address{Kind: KindOEE, Node: n}, true
+	case LeafOrder:
+		return Address{Kind: KindOrder, Node: n}, true
 	}
 	if measure(leaf) {
 		return Address{Kind: KindValue, Node: n, Measure: leaf}, true

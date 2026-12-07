@@ -725,12 +725,12 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
 	'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_equipment_templates","arguments":{}}}' \
 	| OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL timeout 20 "$WORK/cli" mcp > "$WORK/mcp-mod.out" 2> "$WORK/mcp-mod.log"
 check "MCP: a disabled module's tool says it is switched off" 1 "$(grep -c 'is switched off for this organization' "$WORK/mcp-mod.out")"
-check "switching shifts off takes OEE with it" "['oee', 'shifts', 'equipment', 'schedules']" \
+check "switching shifts off takes OEE (and the downtime that feeds it) with it" "['oee', 'shifts', 'downtime', 'equipment', 'schedules']" \
 	"$(api PUT "/organizations/$RIVAL/modules" '{"disable":["shifts"]}' > /dev/null; json '["disabled"]')"
 check "rival: OEE refused with it" 403 "$(rapi GET /oee/profiles)"
-check "switching OEE on brings shifts back" "['equipment', 'schedules']" \
+check "switching OEE on brings shifts back" "['downtime', 'equipment', 'schedules']" \
 	"$(api PUT "/organizations/$RIVAL/modules" '{"enable":["oee"]}' > /dev/null; json '["disabled"]')"
-api PUT "/organizations/$RIVAL/modules" '{"enable":["equipment","schedules"]}' > /dev/null
+api PUT "/organizations/$RIVAL/modules" '{"enable":["equipment","schedules","downtime"]}' > /dev/null
 check "switched back on, the rival's schedule is there again" "200 Rival schedule" \
 	"$(rapi GET "/gateways/$RBMS/bacnet/devices/2001/schedules") $(json '[0]["name"]')"
 echo "== Unified Namespace: uns/{org}/{site}/{area}/{line}/{machine}/{measure}"
@@ -1980,6 +1980,7 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
 check "MCP: get_energy_balance says the module is switched off" 1 "$(grep -c 'is switched off for this organization' "$WORK/mcp-en-off.out")"
 check "org A keeps its energy pages and API" 200 "$(aapi GET /energy/meters)"
 api PUT "/organizations/$RIVAL/modules" '{"enable":["energy"]}' > /dev/null
+. "$ROOT/test/acceptance/mes.sh"
 
 echo
 echo "== $PASS passed, $FAIL failed (logs in $WORK)"

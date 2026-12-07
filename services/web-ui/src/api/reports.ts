@@ -7,7 +7,11 @@ import api from './client';
 /** Sections of the Energia pack (internal/energy): their settings are in params. */
 export type EnergySectionType = 'energy_cost' | 'energy_balance' | 'energy_co2' | 'enpi' | 'energy_yoy' | 'energy_peaks';
 export const ENERGY_SECTION_TYPES: EnergySectionType[] = ['energy_cost', 'energy_balance', 'energy_co2', 'enpi', 'energy_yoy', 'energy_peaks'];
-export type SectionType = 'table' | 'chart' | 'kpi' | 'alarms' | 'text' | EnergySectionType;
+/** Sections of the MES (docs/MES.md): they read the orders, stops, SPC and machines themselves;
+ * params {machines, characteristics} narrow them, mes_energy_savings takes the Energia params. */
+export type MesSectionType = 'mes_oee' | 'mes_orders' | 'mes_downtime' | 'mes_spc' | 'mes_interconnection' | 'mes_energy_savings';
+export const MES_SECTIONS: MesSectionType[] = ['mes_oee', 'mes_orders', 'mes_downtime', 'mes_spc', 'mes_interconnection', 'mes_energy_savings'];
+export type SectionType = 'table' | 'chart' | 'kpi' | 'alarms' | 'text' | EnergySectionType | MesSectionType;
 export type Aggregate = 'avg' | 'min' | 'max' | 'last' | 'sum' | 'count' | 'delta' | 'integral';
 export type PeriodKind = 'day' | 'week' | 'month' | 'custom';
 export type ReportFormat = 'pdf' | 'xlsx';
@@ -38,7 +42,7 @@ export interface Section {
     list?: boolean;
     limit?: number;
     text?: string;
-    /** Settings of a pack's section: {site_id, carrier, enpi_id, baseline_id, meter_id, top}. */
+    /** Settings of a pack's section: {site_id, carrier, enpi_id, baseline_id, meter_id, top} or {machines, characteristics}. */
     params?: Record<string, unknown>;
 }
 
@@ -196,6 +200,14 @@ export function newSection(type: SectionType): Section {
         case 'energy_yoy':
         case 'energy_peaks':
             return { type, title: '', params: type === 'enpi' ? { enpi_id: 0 } : {} };
+        case 'mes_oee':
+        case 'mes_orders':
+        case 'mes_spc':
+        case 'mes_interconnection':
+        case 'mes_energy_savings':
+            return { type, title: '' };
+        case 'mes_downtime':
+            return { type, title: '', top: 10 };
         default:
             return { type: 'text', title: '', text: '' };
     }

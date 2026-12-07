@@ -45,6 +45,7 @@ linters:
       # catches real typos in the English half.
       ignore-rules:
         - applicato
+        - informativo
         - applicazione
         - automatica
         - automatico

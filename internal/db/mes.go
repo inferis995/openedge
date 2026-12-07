@@ -1,0 +1,278 @@
+package db
+
+import (
+	"context"
+	"database/sql"
+	"log"
+	"strings"
+)
+
+// MigrateMES creates the tables of the MES-lite (docs/MES.md): production
+// orders and their events, downtime reasons, detectors and events, SPC
+// characteristics and samples, lots and their links, ERP connectors with the
+// records that make their runs idempotent. Every table carries org_id.
+// Idempotent: run at every start from runAutoMigrations.
+func MigrateMES(ctx context.Context, db *sql.DB) {
+	for _, q := range []string{
+		`CREATE TABLE IF NOT EXISTS production_orders (
+			id               BIGSERIAL PRIMARY KEY,
+			org_id           INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+			code             TEXT NOT NULL CHECK (length(code) BETWEEN 1 AND 80),
+			item             TEXT NOT NULL DEFAULT '',
+			item_description TEXT NOT NULL DEFAULT '',
+			quantity         DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (quantity >= 0),
+			uom              TEXT NOT NULL DEFAULT 'pz',
+			asset_id         INT REFERENCES assets(id) ON DELETE SET NULL,
+			line             TEXT NOT NULL DEFAULT '',
+			routing          JSONB NOT NULL DEFAULT '[]',
+			status           TEXT NOT NULL DEFAULT 'planned'
+				CHECK (status IN ('planned','released','running','paused','completed','closed')),
+			good_qty         DOUBLE PRECISION NOT NULL DEFAULT 0,
+			scrap_qty        DOUBLE PRECISION NOT NULL DEFAULT 0,
+			good_tag_id      INT REFERENCES tags(id) ON DELETE SET NULL,
+			total_tag_id     INT REFERENCES tags(id) ON DELETE SET NULL,
+			scrap_tag_id     INT REFERENCES tags(id) ON DELETE SET NULL,
+			counter_max      DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (counter_max >= 0),
+			ideal_cycle_s    DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (ideal_cycle_s >= 0),
+			planned_start    TIMESTAMPTZ,
+			planned_end      TIMESTAMPTZ,
+			started_at       TIMESTAMPTZ,
+			completed_at     TIMESTAMPTZ,
+			closed_at        TIMESTAMPTZ,
+			source           TEXT NOT NULL DEFAULT 'manual',
+			connector_id     INT,
+			external_ref     TEXT NOT NULL DEFAULT '',
+			notes            TEXT NOT NULL DEFAULT '',
+			created_by       TEXT NOT NULL DEFAULT '',
+			created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			UNIQUE (org_id, code)
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_production_orders_status ON production_orders (org_id, status)`,
+		`CREATE INDEX IF NOT EXISTS idx_production_orders_asset ON production_orders (asset_id, status)`,
+		// The counters an order reads while it runs: the last value seen and
+		// what it added, so a counter reset or rollover never subtracts.
+		`CREATE TABLE IF NOT EXISTS production_order_counters (
+			order_id    BIGINT NOT NULL REFERENCES production_orders(id) ON DELETE CASCADE,
+			role        TEXT NOT NULL CHECK (role IN ('good','total','scrap')),
+			tag_id      INT NOT NULL,
+			last_value  DOUBLE PRECISION,
+			accumulated DOUBLE PRECISION NOT NULL DEFAULT 0,
+			resets      INT NOT NULL DEFAULT 0,
+			updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			PRIMARY KEY (order_id, role)
+		)`,
+		`CREATE TABLE IF NOT EXISTS order_events (
+			id          BIGSERIAL PRIMARY KEY,
+			org_id      INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+			order_id    BIGINT NOT NULL REFERENCES production_orders(id) ON DELETE CASCADE,
+			kind        TEXT NOT NULL CHECK (kind IN ('status','quantity','note')),
+			from_status TEXT NOT NULL DEFAULT '',
+			to_status   TEXT NOT NULL DEFAULT '',
+			good_delta  DOUBLE PRECISION NOT NULL DEFAULT 0,
+			scrap_delta DOUBLE PRECISION NOT NULL DEFAULT 0,
+			source      TEXT NOT NULL DEFAULT 'manual',
+			reason      TEXT NOT NULL DEFAULT '',
+			by_user     TEXT NOT NULL DEFAULT '',
+			shift_id    INT,
+			at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_order_events_order ON order_events (order_id, at)`,
+
+		`CREATE TABLE IF NOT EXISTS downtime_reasons (
+			id         SERIAL PRIMARY KEY,
+			org_id     INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+			parent_id  INT REFERENCES downtime_reasons(id) ON DELETE CASCADE,
+			code       TEXT NOT NULL CHECK (length(code) BETWEEN 1 AND 40),
+			name       TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
+			category   TEXT NOT NULL DEFAULT 'unplanned' CHECK (category IN ('planned','unplanned')),
+			oee_loss   TEXT NOT NULL DEFAULT '',
+			color      TEXT NOT NULL DEFAULT '',
+			sort_order INT NOT NULL DEFAULT 0,
+			active     BOOLEAN NOT NULL DEFAULT TRUE,
+			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			UNIQUE (org_id, code)
+		)`,
+		`CREATE TABLE IF NOT EXISTS downtime_detectors (
+			id          SERIAL PRIMARY KEY,
+			org_id      INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+			asset_id    INT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+			source      TEXT NOT NULL DEFAULT 'state' CHECK (source IN ('state','run_tag')),
+			run_tag_id  INT REFERENCES tags(id) ON DELETE CASCADE,
+			min_seconds INT NOT NULL DEFAULT 60 CHECK (min_seconds >= 0),
+			enabled     BOOLEAN NOT NULL DEFAULT TRUE,
+			created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			UNIQUE (asset_id)
+		)`,
+		`CREATE TABLE IF NOT EXISTS downtime_events (
+			id            BIGSERIAL PRIMARY KEY,
+			org_id        INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+			asset_id      INT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
+			order_id      BIGINT REFERENCES production_orders(id) ON DELETE SET NULL,
+			shift_id      INT,
+			start_at      TIMESTAMPTZ NOT NULL,
+			end_at        TIMESTAMPTZ,
+			reason_id     INT REFERENCES downtime_reasons(id) ON DELETE SET NULL,
+			state         TEXT NOT NULL DEFAULT '',
+			comment       TEXT NOT NULL DEFAULT '',
+			justified_by  TEXT NOT NULL DEFAULT '',
+			justified_at  TIMESTAMPTZ,
+			source        TEXT NOT NULL DEFAULT 'auto' CHECK (source IN ('auto','manual')),
+			planned_time  BOOLEAN NOT NULL DEFAULT TRUE,
+			created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_downtime_events_asset ON downtime_events (org_id, asset_id, start_at DESC)`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_downtime_events_one_open ON downtime_events (asset_id) WHERE end_at IS NULL`,
+
+		`CREATE TABLE IF NOT EXISTS quality_characteristics (
+			id                SERIAL PRIMARY KEY,
+			org_id            INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+			name              TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
+			description       TEXT NOT NULL DEFAULT '',
+			asset_id          INT REFERENCES assets(id) ON DELETE SET NULL,
+			chart             TEXT NOT NULL DEFAULT 'xbar_r' CHECK (chart IN ('xbar_r','xbar_s','imr','p','np','c')),
+			subgroup_size     INT NOT NULL DEFAULT 5 CHECK (subgroup_size BETWEEN 1 AND 25),
+			sampling          TEXT NOT NULL DEFAULT 'manual' CHECK (sampling IN ('manual','auto')),
+			tag_id            INT REFERENCES tags(id) ON DELETE SET NULL,
+			size_tag_id       INT REFERENCES tags(id) ON DELETE SET NULL,
+			interval_s        INT NOT NULL DEFAULT 0 CHECK (interval_s >= 0),
+			lsl               DOUBLE PRECISION,
+			usl               DOUBLE PRECISION,
+			target            DOUBLE PRECISION,
+			unit              TEXT NOT NULL DEFAULT '',
+			decimals          INT NOT NULL DEFAULT 3,
+			baseline_from     TIMESTAMPTZ,
+			baseline_to       TIMESTAMPTZ,
+			limits            JSONB,
+			rules             INT[] NOT NULL DEFAULT '{1,2,3,4,5,6,7,8}',
+			rule_set          TEXT NOT NULL DEFAULT 'nelson' CHECK (rule_set IN ('nelson','western_electric')),
+			alarm_severity    TEXT NOT NULL DEFAULT 'warning' CHECK (alarm_severity IN ('info','warning','critical')),
+			alarm_event_id    INT,
+			enabled           BOOLEAN NOT NULL DEFAULT TRUE,
+			last_sampled_at   TIMESTAMPTZ,
+			created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			UNIQUE (org_id, name)
+		)`,
+		`CREATE TABLE IF NOT EXISTS quality_samples (
+			id                BIGSERIAL PRIMARY KEY,
+			org_id            INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+			characteristic_id INT NOT NULL REFERENCES quality_characteristics(id) ON DELETE CASCADE,
+			taken_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			vals              DOUBLE PRECISION[] NOT NULL DEFAULT '{}',
+			sample_size       INT NOT NULL DEFAULT 0,
+			defects           DOUBLE PRECISION NOT NULL DEFAULT 0,
+			order_id          BIGINT REFERENCES production_orders(id) ON DELETE SET NULL,
+			lot_id            BIGINT,
+			source            TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual','auto')),
+			by_user           TEXT NOT NULL DEFAULT '',
+			violations        INT[] NOT NULL DEFAULT '{}',
+			note              TEXT NOT NULL DEFAULT ''
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_quality_samples_char ON quality_samples (characteristic_id, taken_at)`,
+
+		`CREATE TABLE IF NOT EXISTS lots (
+			id          BIGSERIAL PRIMARY KEY,
+			org_id      INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+			code        TEXT NOT NULL CHECK (length(code) BETWEEN 1 AND 80),
+			item        TEXT NOT NULL DEFAULT '',
+			kind        TEXT NOT NULL DEFAULT 'raw' CHECK (kind IN ('raw','intermediate','finished')),
+			quantity    DOUBLE PRECISION NOT NULL DEFAULT 0,
+			uom         TEXT NOT NULL DEFAULT '',
+			supplier    TEXT NOT NULL DEFAULT '',
+			status      TEXT NOT NULL DEFAULT 'available' CHECK (status IN ('available','consumed','quarantine','released','blocked')),
+			notes       TEXT NOT NULL DEFAULT '',
+			created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			UNIQUE (org_id, code)
+		)`,
+		// A lot consumed by an order (kind consumed: lot_id → order_id) or
+		// produced by it (kind produced: order_id → lot_id). Lots and orders
+		// make a bipartite graph the trace walks.
+		`CREATE TABLE IF NOT EXISTS lot_links (
+			id        BIGSERIAL PRIMARY KEY,
+			org_id    INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+			kind      TEXT NOT NULL CHECK (kind IN ('consumed','produced')),
+			lot_id    BIGINT NOT NULL REFERENCES lots(id) ON DELETE CASCADE,
+			order_id  BIGINT NOT NULL REFERENCES production_orders(id) ON DELETE CASCADE,
+			quantity  DOUBLE PRECISION NOT NULL DEFAULT 0,
+			uom       TEXT NOT NULL DEFAULT '',
+			by_user   TEXT NOT NULL DEFAULT '',
+			at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_lot_links_lot ON lot_links (lot_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_lot_links_order ON lot_links (order_id)`,
+
+		`CREATE TABLE IF NOT EXISTS erp_connectors (
+			id           SERIAL PRIMARY KEY,
+			org_id       INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+			name         TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+			kind         TEXT NOT NULL CHECK (kind IN ('rest','csv')),
+			config       JSONB NOT NULL DEFAULT '{}',
+			secret       TEXT NOT NULL DEFAULT '',
+			mapping      JSONB NOT NULL DEFAULT '{}',
+			interval_s   INT NOT NULL DEFAULT 0 CHECK (interval_s = 0 OR interval_s >= 60),
+			enabled      BOOLEAN NOT NULL DEFAULT TRUE,
+			last_run_at  TIMESTAMPTZ,
+			last_status  TEXT NOT NULL DEFAULT '',
+			last_error   TEXT NOT NULL DEFAULT '',
+			created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			UNIQUE (org_id, name)
+		)`,
+		// What a connector imported: the same external record imported twice
+		// is recognized by its reference and its content hash.
+		`CREATE TABLE IF NOT EXISTS erp_imports (
+			connector_id INT NOT NULL REFERENCES erp_connectors(id) ON DELETE CASCADE,
+			external_ref TEXT NOT NULL,
+			org_id       INT NOT NULL,
+			order_id     BIGINT REFERENCES production_orders(id) ON DELETE SET NULL,
+			hash         TEXT NOT NULL,
+			imported_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			PRIMARY KEY (connector_id, external_ref)
+		)`,
+		// The confirmations a connector sent or exported: once per order.
+		`CREATE TABLE IF NOT EXISTS erp_confirmations (
+			connector_id INT NOT NULL REFERENCES erp_connectors(id) ON DELETE CASCADE,
+			order_id     BIGINT NOT NULL REFERENCES production_orders(id) ON DELETE CASCADE,
+			org_id       INT NOT NULL,
+			payload      JSONB NOT NULL DEFAULT '{}',
+			sent_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			PRIMARY KEY (connector_id, order_id)
+		)`,
+		`CREATE TABLE IF NOT EXISTS erp_runs (
+			id           BIGSERIAL PRIMARY KEY,
+			org_id       INT NOT NULL,
+			connector_id INT NOT NULL REFERENCES erp_connectors(id) ON DELETE CASCADE,
+			direction    TEXT NOT NULL CHECK (direction IN ('import','export')),
+			started_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			created      INT NOT NULL DEFAULT 0,
+			updated      INT NOT NULL DEFAULT 0,
+			skipped      INT NOT NULL DEFAULT 0,
+			errors       INT NOT NULL DEFAULT 0,
+			detail       TEXT NOT NULL DEFAULT ''
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_erp_runs_connector ON erp_runs (connector_id, started_at DESC)`,
+	} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			log.Printf("Warning: MES migration: %v", err)
+		}
+	}
+	// Downtime nobody justified is a loss of its own in the OEE loss tree.
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO oee_loss_categories (code, loss_pillar, display_label, color)
+		VALUES ('unjustified_stop', 'availability', 'Fermi non giustificati', '#64748b')
+		ON CONFLICT (code) DO NOTHING`); err != nil {
+		log.Printf("Warning: MES loss category: %v", err)
+	}
+	// Downtime events feed the OEE loss tree as their own kind of record.
+	var def string
+	_ = db.QueryRowContext(ctx, `
+		SELECT COALESCE(pg_get_constraintdef(oid), '') FROM pg_constraint
+		WHERE conrelid = 'oee_loss_events'::regclass AND conname = 'oee_loss_events_source_check'`).Scan(&def)
+	if def != "" && !strings.Contains(def, "downtime") {
+		if _, err := db.ExecContext(ctx, `ALTER TABLE oee_loss_events DROP CONSTRAINT oee_loss_events_source_check,
+			ADD CONSTRAINT oee_loss_events_source_check CHECK (source IN ('alarm','maintenance','no_run_tag','downtime'))`); err != nil {
+			log.Printf("Warning: MES loss events kind: %v", err)
+		}
+	}
+}

@@ -42,13 +42,20 @@ Core modules are never gated. High availability is platform configuration
 | | `recipes` | | `/api/recipes` | `/recipes` |
 | | `maintenance` | | `/api/maintenance` | `/maintenance` |
 | | `kpis` | | `/api/custom-kpis` | `/kpis` |
+| | `production_orders` | | `/api/production-orders`, `/api/erp` | `/production-orders`, `/operator-panel`, `/erp-connectors` ([MES.md](MES.md)) |
+| | `downtime` | `oee` | `/api/downtime` | `/downtime` ([MES.md](MES.md)) |
 | Edifici/BMS (`buildings`) | `equipment` | | `/api/equipment` | buttons in the BACnet panel |
 | | `schedules` | | `/api/gateways/:id/bacnet/devices/:device/schedules` | button in the BACnet panel |
 | Analisi avanzata (`analytics`) | `forecast` | | `/api/forecast`, `/api/tags/:id/forecast` | `/forecasts` |
 | Energia (`energy`) | `energy` | | `/api/energy` | `/energy`, `/energy/meters`, `/energy/settings` ([ENERGY.md](ENERGY.md)) |
+| Qualità (`quality`) | `quality` | | `/api/quality` | `/spc` ([MES.md](MES.md)) |
+| | `traceability` | `production_orders` | `/api/traceability` | `/traceability` ([MES.md](MES.md)) |
 
 `oee` requires `shifts`: hourly OEE rows are stamped with the shift, the
-by-shift view and `respect_shifts` read them. Other links are optional and
+by-shift view and `respect_shifts` read them. `downtime` requires `oee`: its
+stops feed the OEE loss tree and its planned stops leave the planned time.
+`traceability` requires `production_orders`: lots are consumed and produced
+by orders. Other links are optional and
 are not dependencies (OEE leaves maintenance windows out only when the
 profile asks; forecasts use shifts and maintenance as a calendar when they
 are there).
@@ -62,7 +69,9 @@ are there).
 - **Background jobs**: the jobs of a vertical module skip the organizations
   that switched it off (`modules.OrgsWithout`): forecasts are not computed,
   OEE snapshots, losses and alert rules are not evaluated, the energy days,
-  the peak demand alarm and the `…/_energy` summaries are not computed, maintenance
+  the peak demand alarm and the `…/_energy` summaries are not computed, orders count
+  no pieces, stops are not detected nor written to the loss tree, automatic SPC
+  samples are not taken, ERP connectors do not run, maintenance
   windows silence no notification, a switched-off `shifts` or `maintenance`
   does not shape forecasts or planned time. Core jobs always run.
 - **Dashboard**: the OEE, shift, maintenance and custom-KPI blocks are left

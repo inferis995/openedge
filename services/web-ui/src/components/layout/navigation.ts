@@ -10,6 +10,7 @@ import {
     FileText, FolderTree, Gauge, History, LayoutDashboard, LayoutTemplate, Lock, Map, MapPin,
     Network, PackageOpen, Plug, Radio, Rocket, Server, Settings, Shield, Tags, Target,
     TrendingUp, Users, Wrench, Workflow, Sparkles, Siren, Smartphone, Star, Zap, GitFork, SlidersHorizontal,
+    ArrowLeftRight, GitBranch, MonitorSmartphone, PauseCircle, ClipboardCheck,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -98,6 +99,17 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
                 { key: 'nav.recipes', path: '/recipes', icon: ChefHat, hint: 'nav.hint.recipes' },
                 { key: 'nav.shifts', path: '/shifts', icon: Clock, hint: 'nav.hint.shifts' },
                 { key: 'nav.maintenance', path: '/maintenance', icon: Wrench, hint: 'nav.hint.maintenance' },
+            ],
+        },
+        {
+            key: 'nav.section.production',
+            items: [
+                { key: 'nav.operator_panel', path: '/operator-panel', icon: MonitorSmartphone, hint: 'nav.hint.operator_panel' },
+                { key: 'nav.production_orders', path: '/production-orders', icon: ClipboardCheck, hint: 'nav.hint.production_orders' },
+                { key: 'nav.downtime', path: '/downtime', icon: PauseCircle, hint: 'nav.hint.downtime' },
+                { key: 'nav.spc', path: '/spc', icon: Activity, hint: 'nav.hint.spc' },
+                { key: 'nav.traceability', path: '/traceability', icon: GitBranch, hint: 'nav.hint.traceability' },
+                { key: 'nav.erp_connectors', path: '/erp-connectors', icon: ArrowLeftRight, hint: 'nav.hint.erp_connectors' },
             ],
         },
         {

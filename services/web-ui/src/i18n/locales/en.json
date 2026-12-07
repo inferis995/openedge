@@ -104,7 +104,8 @@
       "analysis": "Analysis",
       "integrations": "Integrations",
       "admin": "Administration",
-      "energy": "Energy"
+      "energy": "Energy",
+      "production": "Production"
     },
     "hint": {
       "dashboard": "The plant at a glance",
@@ -147,7 +148,13 @@
       "favorites": "Your favorite tags and machines, shown on the phone home",
       "energy": "Consumption by carrier, band and cost center, balance, EnPIs and baselines, CO₂, peaks",
       "energy_meters": "Meter tree: general, sub- and virtual meters, bound to tags",
-      "energy_settings": "Tariffs by band, conversion and emission factors, variables, EnPIs and baselines"
+      "energy_settings": "Tariffs by band, conversion and emission factors, variables, EnPIs and baselines",
+      "operator_panel": "Current order, pieces, stops and samples on the tablet",
+      "production_orders": "Orders, quantities, OEE per order",
+      "downtime": "Detected stops, reasons, Pareto, MTBF/MTTR",
+      "spc": "Control charts, Cp/Cpk, Nelson rules",
+      "traceability": "Lots, consumption and forward/backward genealogy",
+      "erp_connectors": "Orders from the ERP and confirmations (REST, CSV)"
     },
     "mqtt_reconnecting": "Live data connection lost: reconnecting…",
     "setup": "Getting started",
@@ -160,7 +167,13 @@
     "favorites": "Favorites",
     "energy": "Energy dashboard",
     "energy_meters": "Energy meters",
-    "energy_settings": "Tariffs and factors"
+    "energy_settings": "Tariffs and factors",
+    "operator_panel": "Operator panel",
+    "production_orders": "Production orders",
+    "downtime": "Downtime",
+    "spc": "SPC",
+    "traceability": "Lot traceability",
+    "erp_connectors": "ERP connectors"
   },
   "system": {
     "title": "Settings",

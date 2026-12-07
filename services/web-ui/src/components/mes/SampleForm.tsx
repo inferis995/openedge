@@ -1,0 +1,58 @@
+import { useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+
+import { mesApi, type Characteristic } from '@/api/mes';
+import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
+import { parseValues } from '@/lib/mes';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Field } from '@/components/mes/common';
+
+/** A subgroup of a characteristic typed by an operator: its values (X̄ and
+ * I-MR charts), or the units inspected and the defects (p, np, c). Big
+ * inputs: it is filled on the tablet too. */
+export function SampleForm({ c, onDone }: { c: Characteristic; onDone?: () => void }) {
+    const { t } = useTranslation();
+    const variables = c.chart === 'xbar_r' || c.chart === 'xbar_s' || c.chart === 'imr';
+    const n = c.chart === 'imr' ? 1 : c.subgroup_size;
+    const [cells, setCells] = useState<string[]>(Array(variables ? n : 0).fill(''));
+    const [size, setSize] = useState(c.subgroup_size > 0 ? String(c.subgroup_size) : '');
+    const [defects, setDefects] = useState('');
+    const send = useMutation({
+        mutationFn: () => {
+            if (variables) {
+                const vals = parseValues(cells.join(' '));
+                if (!vals || vals.length !== n) throw new Error(t('mes.spc.need_values', { count: n }));
+                return mesApi.addSample(c.id, { values: vals });
+            }
+            return mesApi.addSample(c.id, { sample_size: Number(size) || undefined, defects: Number(defects) || 0 });
+        },
+        onSuccess: (r) => {
+            setCells(Array(variables ? n : 0).fill(''));
+            setDefects('');
+            if (r.violations.length) showApiError(new Error(r.messages?.join('; ')), t('mes.spc.out_of_control'));
+            else showApiSuccess(t('mes.spc.sample_ok'));
+            onDone?.();
+        },
+        onError: (e) => showApiError(e, t('mes.spc.sample_failed')),
+    });
+    return (
+        <div className="space-y-2">
+            {variables ? (
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                    {cells.map((v, i) => (
+                        <Input key={i} inputMode="decimal" className="h-12 text-lg" placeholder={`x${i + 1}`} value={v}
+                            onChange={(e) => setCells(cells.map((x, j) => (j === i ? e.target.value : x)))} />
+                    ))}
+                </div>
+            ) : (
+                <div className="grid grid-cols-2 gap-2">
+                    {c.chart !== 'c' && <Field label={t('mes.spc.inspected')}><Input inputMode="numeric" className="h-12 text-lg" value={size} onChange={(e) => setSize(e.target.value)} /></Field>}
+                    <Field label={c.chart === 'c' ? t('mes.spc.defects') : t('mes.spc.defectives')}><Input inputMode="numeric" className="h-12 text-lg" value={defects} onChange={(e) => setDefects(e.target.value)} /></Field>
+                </div>
+            )}
+            <Button className="h-12 w-full text-base" disabled={send.isPending} onClick={() => send.mutate()}>{t('mes.spc.record_sample')}</Button>
+        </div>
+    );
+}

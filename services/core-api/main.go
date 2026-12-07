@@ -1360,6 +1360,8 @@ func main() {
 			energyGrp.GET("/peaks/forecast", energyHandler.Forecast)
 			energyGrp.POST("/backfill", middleware.RequireRole(models.RoleAdmin), energyHandler.Backfill)
 		}
+		// The MES-lite: orders, downtime, SPC, traceability, ERP (docs/MES.md).
+		registerMES(router, database)
 
 		// Dashboard overview — un singolo endpoint che aggrega tutto
 		// quello che la pagina dashboard mostra (system / alarms / gateways

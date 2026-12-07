@@ -27,6 +27,10 @@ type SectionKind struct {
 	Validate func(s *Section) error
 	// Render works the section out for one organization over the period.
 	Render func(ctx context.Context, env *SectionEnv, s *Section) (Block, error)
+	// Check (optional) checks, when a template is saved, that what the
+	// section's Params name (machines, characteristics…) is the
+	// organization's.
+	Check func(ctx context.Context, db *sql.DB, orgID int, s *Section) error
 }
 
 // SectionEnv is what a registered section renders from. DB is nil when the
@@ -117,4 +121,23 @@ func renderExtra(ctx context.Context, src DataSource, def *Definition, in *Input
 		b.Title = s.Title
 	}
 	return b, true, nil
+}
+
+// Registered returns a registered section type: a pack may build on another
+// pack's section when that pack is installed, without depending on it.
+func Registered(typ string) (SectionKind, bool) {
+	k, ok := extraSections[typ]
+	return k, ok
+}
+
+// checkProviders runs the registered sections' ownership checks.
+func checkProviders(ctx context.Context, db *sql.DB, orgID int, d *Definition) error {
+	for i := range d.Sections {
+		if k, ok := extraSections[d.Sections[i].Type]; ok && k.Check != nil {
+			if err := k.Check(ctx, db, orgID, &d.Sections[i]); err != nil {
+				return invalid("section %d: %v", i+1, err)
+			}
+		}
+	}
+	return nil
 }

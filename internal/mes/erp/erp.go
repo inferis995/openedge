@@ -1,0 +1,478 @@
+// Package erp is the generic side of the ERP connectors (docs/MES.md): a
+// field mapping between an ERP's records and OpenEdge's orders and
+// confirmations, CSV in and out, JSON documents in and out. No transport and
+// no database: internal/mes runs the connectors.
+//
+// An SAP connector (OData, docs/MES.md "Adding SAP") is the same mapping on
+// another transport: ItemsPath "d.results" reads an OData v2 entity set.
+package erp
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/csv"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// Order fields an ERP record can fill.
+const (
+	FieldCode            = "code"
+	FieldExternalRef     = "external_ref"
+	FieldItem            = "item"
+	FieldItemDescription = "item_description"
+	FieldQuantity        = "quantity"
+	FieldUOM             = "uom"
+	FieldMachine         = "machine"
+	FieldLine            = "line"
+	FieldPlannedStart    = "planned_start"
+	FieldPlannedEnd      = "planned_end"
+	FieldIdealCycle      = "ideal_cycle_s"
+	FieldNotes           = "notes"
+)
+
+// OrderFields are the order fields, in CSV column order.
+var OrderFields = []string{FieldCode, FieldExternalRef, FieldItem, FieldItemDescription, FieldQuantity, FieldUOM,
+	FieldMachine, FieldLine, FieldPlannedStart, FieldPlannedEnd, FieldIdealCycle, FieldNotes}
+
+// Confirmation fields an export writes.
+const (
+	ConfCode        = "code"
+	ConfExternalRef = "external_ref"
+	ConfItem        = "item"
+	ConfStatus      = "status"
+	ConfGood        = "good"
+	ConfScrap       = "scrap"
+	ConfUOM         = "uom"
+	ConfMachine     = "machine"
+	ConfStartedAt   = "started_at"
+	ConfCompletedAt = "completed_at"
+	ConfClosedAt    = "closed_at"
+)
+
+// ConfirmationFields are the confirmation fields, in CSV column order.
+var ConfirmationFields = []string{ConfCode, ConfExternalRef, ConfItem, ConfStatus, ConfGood, ConfScrap, ConfUOM,
+	ConfMachine, ConfStartedAt, ConfCompletedAt, ConfClosedAt}
+
+// Mapping names, for each OpenEdge field, the ERP's field (a CSV column
+// header or a JSON key; a dotted path reads nested JSON). A field left out
+// maps to the column of its own name.
+type Mapping struct {
+	Orders        map[string]string `json:"orders"`
+	Confirmations map[string]string `json:"confirmations"`
+}
+
+// Validate checks the mapping names only known fields.
+func (m *Mapping) Validate() error {
+	known := func(list []string, k string) bool {
+		for _, f := range list {
+			if f == k {
+				return true
+			}
+		}
+		return false
+	}
+	for k, v := range m.Orders {
+		if !known(OrderFields, k) {
+			return fmt.Errorf("mapping.orders: unknown field %q (%s)", k, strings.Join(OrderFields, ", "))
+		}
+		if strings.TrimSpace(v) == "" || len(v) > 120 {
+			return fmt.Errorf("mapping.orders.%s: 1 to 120 characters", k)
+		}
+	}
+	for k, v := range m.Confirmations {
+		if !known(ConfirmationFields, k) {
+			return fmt.Errorf("mapping.confirmations: unknown field %q (%s)", k, strings.Join(ConfirmationFields, ", "))
+		}
+		if strings.TrimSpace(v) == "" || len(v) > 120 {
+			return fmt.Errorf("mapping.confirmations.%s: 1 to 120 characters", k)
+		}
+	}
+	return nil
+}
+
+func (m *Mapping) order(field string) string {
+	if v, ok := m.Orders[field]; ok && v != "" {
+		return v
+	}
+	return field
+}
+
+func (m *Mapping) confirmation(field string) string {
+	if v, ok := m.Confirmations[field]; ok && v != "" {
+		return v
+	}
+	return field
+}
+
+// Record is one ERP order, by OpenEdge field.
+type Record map[string]string
+
+// Hash is a digest of the record's content: the same record imported twice
+// is recognized, a changed one is not.
+func (r Record) Hash() string {
+	keys := make([]string, 0, len(r))
+	for k := range r {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	h := sha256.New()
+	for _, k := range keys {
+		_, _ = fmt.Fprintf(h, "%s=%s\x00", k, r[k])
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// Ref is the record's identity in the ERP: its external reference, or its
+// code.
+func (r Record) Ref() string {
+	if v := strings.TrimSpace(r[FieldExternalRef]); v != "" {
+		return v
+	}
+	return strings.TrimSpace(r[FieldCode])
+}
+
+// MaxRecords is the most records one import reads.
+const MaxRecords = 10000
+
+// Delimiter reads a configured delimiter: ";" (the default, what an Italian
+// Excel writes), ",", "\t" or "|".
+func Delimiter(s string) (rune, error) {
+	switch s {
+	case "", ";":
+		return ';', nil
+	case ",":
+		return ',', nil
+	case "\t", "tab":
+		return '\t', nil
+	case "|":
+		return '|', nil
+	}
+	return 0, fmt.Errorf("delimiter: ; , tab or |")
+}
+
+// ParseCSV reads orders from a CSV with a header row.
+func ParseCSV(r io.Reader, delim rune, m *Mapping) ([]Record, error) {
+	cr := csv.NewReader(r)
+	cr.Comma = delim
+	cr.FieldsPerRecord = -1
+	cr.TrimLeadingSpace = true
+	header, err := cr.Read()
+	if err != nil {
+		return nil, fmt.Errorf("reading the header: %w", err)
+	}
+	col := map[string]int{}
+	for i, h := range header {
+		h = strings.TrimSpace(strings.TrimPrefix(h, "\ufeff"))
+		col[strings.ToLower(h)] = i
+	}
+	codeCol := strings.ToLower(m.order(FieldCode))
+	if _, ok := col[codeCol]; !ok {
+		return nil, fmt.Errorf("the header has no %q column (the order code)", m.order(FieldCode))
+	}
+	var out []Record
+	for line := 2; ; line++ {
+		row, err := cr.Read()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return out, fmt.Errorf("line %d: %w", line, err)
+		}
+		if len(out) >= MaxRecords {
+			return out, fmt.Errorf("more than %d records", MaxRecords)
+		}
+		rec := Record{}
+		empty := true
+		for _, f := range OrderFields {
+			if i, ok := col[strings.ToLower(m.order(f))]; ok && i < len(row) {
+				v := strings.TrimSpace(row[i])
+				if v != "" {
+					rec[f] = v
+					empty = false
+				}
+			}
+		}
+		if !empty {
+			out = append(out, rec)
+		}
+	}
+	return out, nil
+}
+
+// lookup reads a dotted path from a JSON value.
+func lookup(v interface{}, path string) (interface{}, bool) {
+	if path == "" {
+		return v, true
+	}
+	cur := v
+	for _, p := range strings.Split(path, ".") {
+		obj, ok := cur.(map[string]interface{})
+		if !ok {
+			return nil, false
+		}
+		if cur, ok = obj[p]; !ok {
+			return nil, false
+		}
+	}
+	return cur, true
+}
+
+func scalar(v interface{}) string {
+	switch x := v.(type) {
+	case nil:
+		return ""
+	case string:
+		return x
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64)
+	case bool:
+		return strconv.FormatBool(x)
+	case json.Number:
+		return x.String()
+	}
+	b, _ := json.Marshal(v)
+	return string(b)
+}
+
+// ParseJSON reads orders from a JSON document: the array at itemsPath (""
+// the document itself; "d.results" for OData v2, "value" for OData v4).
+func ParseJSON(doc []byte, itemsPath string, m *Mapping) ([]Record, error) {
+	var v interface{}
+	dec := json.NewDecoder(bytes.NewReader(doc))
+	dec.UseNumber()
+	if err := dec.Decode(&v); err != nil {
+		return nil, fmt.Errorf("not JSON: %w", err)
+	}
+	items, ok := lookup(v, itemsPath)
+	if !ok {
+		return nil, fmt.Errorf("no %q in the answer", itemsPath)
+	}
+	list, ok := items.([]interface{})
+	if !ok {
+		return nil, fmt.Errorf("%q is not a list", itemsPath)
+	}
+	if len(list) > MaxRecords {
+		return nil, fmt.Errorf("more than %d records", MaxRecords)
+	}
+	var out []Record
+	for _, it := range list {
+		rec := Record{}
+		for _, f := range OrderFields {
+			if x, ok := lookup(it, m.order(f)); ok {
+				if s := strings.TrimSpace(scalar(x)); s != "" {
+					rec[f] = s
+				}
+			}
+		}
+		if len(rec) > 0 {
+			out = append(out, rec)
+		}
+	}
+	return out, nil
+}
+
+// Order is a record read into typed fields.
+type Order struct {
+	Code            string
+	ExternalRef     string
+	Item            string
+	ItemDescription string
+	Quantity        *float64
+	UOM             string
+	Machine         string
+	Line            string
+	PlannedStart    *time.Time
+	PlannedEnd      *time.Time
+	IdealCycleS     *float64
+	Notes           string
+}
+
+// TimeLayouts are the date formats an import understands, after the
+// connector's own.
+var TimeLayouts = []string{time.RFC3339, "2006-01-02T15:04:05", "2006-01-02 15:04:05", "2006-01-02 15:04",
+	"2006-01-02", "02/01/2006 15:04", "02/01/2006", "/Date"}
+
+// ParseNumber reads 1234.5, 1234,5 and 1.234,5.
+func ParseNumber(s string) (float64, error) {
+	s = strings.TrimSpace(strings.ReplaceAll(s, " ", ""))
+	if strings.Contains(s, ",") {
+		if strings.Contains(s, ".") {
+			s = strings.ReplaceAll(s, ".", "")
+		}
+		s = strings.ReplaceAll(s, ",", ".")
+	}
+	return strconv.ParseFloat(s, 64)
+}
+
+// ParseTime reads a date in the connector's layout, the usual ones, or an
+// OData v2 /Date(ms)/.
+func ParseTime(s, layout string, loc *time.Location) (time.Time, error) {
+	s = strings.TrimSpace(s)
+	if strings.HasPrefix(s, "/Date(") {
+		inner := strings.TrimSuffix(strings.TrimPrefix(s, "/Date("), ")/")
+		if i := strings.IndexAny(inner[1:], "+-"); i >= 0 {
+			inner = inner[:i+1]
+		}
+		ms, err := strconv.ParseInt(inner, 10, 64)
+		if err != nil {
+			return time.Time{}, err
+		}
+		return time.UnixMilli(ms).UTC(), nil
+	}
+	layouts := TimeLayouts
+	if layout != "" {
+		layouts = append([]string{layout}, layouts...)
+	}
+	for _, l := range layouts {
+		if t, err := time.ParseInLocation(l, s, loc); err == nil {
+			return t, nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("unreadable date %q", s)
+}
+
+// ToOrder reads a record into an order.
+func (r Record) ToOrder(layout string, loc *time.Location) (*Order, error) {
+	o := &Order{Code: strings.TrimSpace(r[FieldCode]), ExternalRef: r.Ref(), Item: r[FieldItem],
+		ItemDescription: r[FieldItemDescription], UOM: r[FieldUOM], Machine: r[FieldMachine], Line: r[FieldLine], Notes: r[FieldNotes]}
+	if o.Code == "" {
+		return nil, fmt.Errorf("no order code")
+	}
+	if len(o.Code) > 80 || !utf8.ValidString(o.Code) {
+		return nil, fmt.Errorf("order code %q: at most 80 characters", o.Code)
+	}
+	if v := r[FieldQuantity]; v != "" {
+		q, err := ParseNumber(v)
+		if err != nil || q < 0 {
+			return nil, fmt.Errorf("order %s: quantity %q", o.Code, v)
+		}
+		o.Quantity = &q
+	}
+	if v := r[FieldIdealCycle]; v != "" {
+		c, err := ParseNumber(v)
+		if err != nil || c < 0 {
+			return nil, fmt.Errorf("order %s: ideal cycle %q", o.Code, v)
+		}
+		o.IdealCycleS = &c
+	}
+	for _, f := range []struct {
+		k   string
+		dst **time.Time
+	}{{FieldPlannedStart, &o.PlannedStart}, {FieldPlannedEnd, &o.PlannedEnd}} {
+		if v := r[f.k]; v != "" {
+			t, err := ParseTime(v, layout, loc)
+			if err != nil {
+				return nil, fmt.Errorf("order %s: %s: %w", o.Code, f.k, err)
+			}
+			*f.dst = &t
+		}
+	}
+	return o, nil
+}
+
+// Confirmation is a completed or closed order reported to the ERP.
+type Confirmation struct {
+	Code        string
+	ExternalRef string
+	Item        string
+	Status      string
+	Good        float64
+	Scrap       float64
+	UOM         string
+	Machine     string
+	StartedAt   *time.Time
+	CompletedAt *time.Time
+	ClosedAt    *time.Time
+}
+
+func (c *Confirmation) values(layout string) map[string]string {
+	t := func(p *time.Time) string {
+		if p == nil {
+			return ""
+		}
+		if layout == "" {
+			return p.UTC().Format(time.RFC3339)
+		}
+		return p.Format(layout)
+	}
+	num := func(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
+	return map[string]string{ConfCode: c.Code, ConfExternalRef: c.ExternalRef, ConfItem: c.Item, ConfStatus: c.Status,
+		ConfGood: num(c.Good), ConfScrap: num(c.Scrap), ConfUOM: c.UOM, ConfMachine: c.Machine,
+		ConfStartedAt: t(c.StartedAt), ConfCompletedAt: t(c.CompletedAt), ConfClosedAt: t(c.ClosedAt)}
+}
+
+// WriteCSV writes confirmations with a header row, the columns named by
+// the mapping.
+func WriteCSV(w io.Writer, delim rune, m *Mapping, layout string, list []Confirmation) error {
+	cw := csv.NewWriter(w)
+	cw.Comma = delim
+	head := make([]string, len(ConfirmationFields))
+	for i, f := range ConfirmationFields {
+		head[i] = m.confirmation(f)
+	}
+	if err := cw.Write(head); err != nil {
+		return err
+	}
+	for i := range list {
+		v := list[i].values(layout)
+		row := make([]string, len(ConfirmationFields))
+		for j, f := range ConfirmationFields {
+			row[j] = SafeCell(v[f])
+		}
+		if err := cw.Write(row); err != nil {
+			return err
+		}
+	}
+	cw.Flush()
+	return cw.Error()
+}
+
+// SafeCell keeps a cell from being read as a formula by a spreadsheet.
+func SafeCell(s string) string {
+	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
+		if _, err := strconv.ParseFloat(s, 64); err != nil {
+			return "'" + s
+		}
+	}
+	return s
+}
+
+// JSON is a confirmation as a JSON object, the keys named by the mapping
+// (a dotted name nests).
+func (c *Confirmation) JSON(m *Mapping, layout string) map[string]interface{} {
+	out := map[string]interface{}{}
+	v := c.values(layout)
+	for _, f := range ConfirmationFields {
+		var val interface{} = v[f]
+		if f == ConfGood || f == ConfScrap {
+			val = map[string]float64{ConfGood: c.Good, ConfScrap: c.Scrap}[f]
+		}
+		if v[f] == "" {
+			continue
+		}
+		setPath(out, m.confirmation(f), val)
+	}
+	return out
+}
+
+func setPath(obj map[string]interface{}, path string, v interface{}) {
+	parts := strings.Split(path, ".")
+	cur := obj
+	for _, p := range parts[:len(parts)-1] {
+		next, ok := cur[p].(map[string]interface{})
+		if !ok {
+			next = map[string]interface{}{}
+			cur[p] = next
+		}
+		cur = next
+	}
+	cur[parts[len(parts)-1]] = v
+}

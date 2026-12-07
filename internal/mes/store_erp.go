@@ -1,0 +1,700 @@
+package mes
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/crypto"
+	"github.com/ralph/industrial-edge-middleware/internal/mes/erp"
+)
+
+// ConnectorConfig is how a connector talks to its ERP.
+type ConnectorConfig struct {
+	// REST: GET PullURL answers orders (a JSON list, at ItemsPath); each
+	// confirmation is POSTed to PushURL as a JSON object.
+	PullURL    string `json:"pull_url,omitempty"`
+	PushURL    string `json:"push_url,omitempty"`
+	ItemsPath  string `json:"items_path,omitempty"`
+	AuthHeader string `json:"auth_header,omitempty"` // default Authorization
+	AuthPrefix string `json:"auth_prefix,omitempty"` // default Bearer (with Authorization)
+	// CSV: the files the scheduled job reads and writes live under the
+	// platform's ERP directory, in {org}/{connector}/in and …/out.
+	Delimiter string `json:"delimiter,omitempty"`
+	// DateLayout is a Go layout for the dates the ERP writes and reads
+	// (RFC 3339 by default on export; several layouts are read anyway).
+	DateLayout string `json:"date_layout,omitempty"`
+	TimeZone   string `json:"time_zone,omitempty"`
+	// ReleaseOnImport puts imported orders in state released (planned by
+	// default).
+	ReleaseOnImport bool `json:"release_on_import,omitempty"`
+	// ConfirmOn: closed (default) or completed.
+	ConfirmOn string `json:"confirm_on,omitempty"`
+}
+
+// Connector is an ERP connector.
+type Connector struct {
+	ID         int             `json:"id"`
+	Name       string          `json:"name"`
+	Kind       string          `json:"kind"` // rest | csv
+	Config     ConnectorConfig `json:"config"`
+	Mapping    erp.Mapping     `json:"mapping"`
+	IntervalS  int             `json:"interval_s"`
+	Enabled    bool            `json:"enabled"`
+	HasSecret  bool            `json:"has_secret"`
+	LastRunAt  *time.Time      `json:"last_run_at,omitempty"`
+	LastStatus string          `json:"last_status"`
+	LastError  string          `json:"last_error,omitempty"`
+	// Secret is write-only: the token sent to the ERP, kept encrypted.
+	Secret *string `json:"secret,omitempty"`
+	OrgID  int     `json:"-"`
+	secret string
+}
+
+const connCols = `id, org_id, name, kind, config, mapping, interval_s, enabled, secret, last_run_at, last_status, last_error`
+
+func scanConnector(sc interface{ Scan(...interface{}) error }) (*Connector, error) {
+	var c Connector
+	var cfg, mp []byte
+	var last sql.NullTime
+	if err := sc.Scan(&c.ID, &c.OrgID, &c.Name, &c.Kind, &cfg, &mp, &c.IntervalS, &c.Enabled, &c.secret, &last, &c.LastStatus, &c.LastError); err != nil {
+		return nil, err
+	}
+	_ = json.Unmarshal(cfg, &c.Config)
+	_ = json.Unmarshal(mp, &c.Mapping)
+	c.HasSecret = c.secret != ""
+	c.LastRunAt = timePtr(last)
+	return &c, nil
+}
+
+// ListConnectors lists the organization's connectors (org 0: everybody's).
+func (s *Store) ListConnectors(ctx context.Context, org int) ([]Connector, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+connCols+` FROM erp_connectors WHERE ($1 = 0 OR org_id = $1) ORDER BY name`, org)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := []Connector{}
+	for rows.Next() {
+		c, err := scanConnector(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *c)
+	}
+	return out, rows.Err()
+}
+
+// GetConnector reads one connector.
+func (s *Store) GetConnector(ctx context.Context, org, id int) (*Connector, error) {
+	c, err := scanConnector(s.DB.QueryRowContext(ctx, `SELECT `+connCols+` FROM erp_connectors WHERE id = $1 AND org_id = $2`, id, org))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return c, err
+}
+
+func checkURL(raw, what string) error {
+	if raw == "" {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
+		return invalid("%s: an http(s) URL without credentials in it", what)
+	}
+	return nil
+}
+
+func checkConnector(c *Connector) error {
+	c.Name = strings.TrimSpace(c.Name)
+	if c.Name == "" || len(c.Name) > 80 {
+		return invalid("name: 1 to 80 characters")
+	}
+	if c.Kind != "rest" && c.Kind != "csv" {
+		return invalid("kind: rest or csv (SAP OData: a rest connector, docs/MES.md)")
+	}
+	if c.IntervalS != 0 && c.IntervalS < 60 {
+		return invalid("interval_s: 0 (manual runs only) or at least 60")
+	}
+	if err := checkURL(c.Config.PullURL, "pull_url"); err != nil {
+		return err
+	}
+	if err := checkURL(c.Config.PushURL, "push_url"); err != nil {
+		return err
+	}
+	if _, err := erp.Delimiter(c.Config.Delimiter); err != nil {
+		return invalid("%v", err)
+	}
+	if c.Config.ConfirmOn == "" {
+		c.Config.ConfirmOn = StatusClosed
+	}
+	if c.Config.ConfirmOn != StatusClosed && c.Config.ConfirmOn != StatusCompleted {
+		return invalid("confirm_on: closed or completed")
+	}
+	if c.Config.TimeZone != "" {
+		if _, err := time.LoadLocation(c.Config.TimeZone); err != nil {
+			return invalid("time_zone: unknown zone %q", c.Config.TimeZone)
+		}
+	}
+	if strings.ContainsAny(c.Config.AuthHeader, "\r\n:") {
+		return invalid("auth_header: a header name")
+	}
+	if err := c.Mapping.Validate(); err != nil {
+		return invalid("%v", err)
+	}
+	return nil
+}
+
+// SaveConnector creates (id 0) or changes a connector. The secret is
+// encrypted; an absent secret keeps the stored one, an empty one removes it.
+func (s *Store) SaveConnector(ctx context.Context, org, id int, c *Connector) (*Connector, error) {
+	if err := checkConnector(c); err != nil {
+		return nil, err
+	}
+	cfg, _ := json.Marshal(c.Config)
+	mp, _ := json.Marshal(c.Mapping)
+	secretSet, secret := false, ""
+	if c.Secret != nil {
+		secretSet = true
+		if *c.Secret != "" {
+			enc, err := crypto.Encrypt(*c.Secret)
+			if err != nil {
+				return nil, fmt.Errorf("encrypting the secret: %w", err)
+			}
+			secret = enc
+		}
+	}
+	var err error
+	if id == 0 {
+		err = s.DB.QueryRowContext(ctx, `INSERT INTO erp_connectors (org_id, name, kind, config, mapping, interval_s, enabled, secret)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, org, c.Name, c.Kind, cfg, mp, c.IntervalS, c.Enabled, secret).Scan(&id)
+	} else {
+		var res sql.Result
+		res, err = s.DB.ExecContext(ctx, `UPDATE erp_connectors SET name=$3, kind=$4, config=$5, mapping=$6, interval_s=$7, enabled=$8,
+			secret = CASE WHEN $9 THEN $10 ELSE secret END, updated_at=NOW() WHERE id = $1 AND org_id = $2`,
+			id, org, c.Name, c.Kind, cfg, mp, c.IntervalS, c.Enabled, secretSet, secret)
+		if err == nil {
+			if n, _ := res.RowsAffected(); n == 0 {
+				return nil, ErrNotFound
+			}
+		}
+	}
+	if err != nil {
+		if pqUnique(err) {
+			return nil, invalid("a connector named %q exists already", c.Name)
+		}
+		return nil, err
+	}
+	return s.GetConnector(ctx, org, id)
+}
+
+// DeleteConnector deletes a connector; its orders stay.
+func (s *Store) DeleteConnector(ctx context.Context, org, id int) error {
+	res, err := s.DB.ExecContext(ctx, `DELETE FROM erp_connectors WHERE id = $1 AND org_id = $2`, id, org)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// RunResult is what one import or export did.
+type RunResult struct {
+	Direction string   `json:"direction"`
+	Created   int      `json:"created"`
+	Updated   int      `json:"updated"`
+	Skipped   int      `json:"skipped"`
+	Errors    int      `json:"errors"`
+	Messages  []string `json:"messages,omitempty"`
+	Orders    []string `json:"orders,omitempty"`
+}
+
+func (r *RunResult) note(format string, a ...interface{}) {
+	if len(r.Messages) < 50 {
+		r.Messages = append(r.Messages, fmt.Sprintf(format, a...))
+	}
+}
+
+func (s *Store) logRun(ctx context.Context, c *Connector, r *RunResult, failure error) {
+	status, detail := "ok", strings.Join(r.Messages, "; ")
+	if failure != nil {
+		status, detail = "error", failure.Error()
+	} else if r.Errors > 0 {
+		status = "partial"
+	}
+	if len(detail) > 2000 {
+		detail = detail[:2000]
+	}
+	_, _ = s.DB.ExecContext(ctx, `INSERT INTO erp_runs (org_id, connector_id, direction, created, updated, skipped, errors, detail)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, c.OrgID, c.ID, r.Direction, r.Created, r.Updated, r.Skipped, r.Errors, detail)
+	errText := ""
+	if failure != nil {
+		errText = detail
+	}
+	_, _ = s.DB.ExecContext(ctx, `UPDATE erp_connectors SET last_run_at = NOW(), last_status = $2, last_error = $3 WHERE id = $1`,
+		c.ID, status, errText)
+}
+
+// ImportRecords turns ERP records into orders, idempotently: a record
+// already imported with the same content is skipped; a changed one updates
+// its order while the order has not started, and is skipped (and reported)
+// after; an order code that exists from somewhere else is not touched.
+func (s *Store) ImportRecords(ctx context.Context, org int, c *Connector, recs []erp.Record, by string) *RunResult {
+	r := &RunResult{Direction: "import"}
+	loc := time.Local
+	if c.Config.TimeZone != "" {
+		if l, err := time.LoadLocation(c.Config.TimeZone); err == nil {
+			loc = l
+		}
+	}
+	assets := s.assetNames(ctx, org)
+	for _, rec := range recs {
+		eo, err := rec.ToOrder(c.Config.DateLayout, loc)
+		if err != nil {
+			r.Errors++
+			r.note("%v", err)
+			continue
+		}
+		in, err := recordInput(eo, assets)
+		if err != nil {
+			r.Errors++
+			r.note("%v", err)
+			continue
+		}
+		s.importOne(ctx, org, c, eo, in, rec.Hash(), by, r)
+	}
+	s.kick()
+	return r
+}
+
+// assetNames are the organization's machines by lower-case name.
+func (s *Store) assetNames(ctx context.Context, org int) map[string]int {
+	assets := map[string]int{}
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, name FROM assets WHERE org_id = $1`, org)
+	if err != nil {
+		return assets
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id int
+		var name string
+		if rows.Scan(&id, &name) == nil {
+			assets[strings.ToLower(name)] = id
+		}
+	}
+	return assets
+}
+
+// recordInput is what an ERP record sets on an order: only what it carries,
+// so a field the ERP left out keeps its value on an update.
+func recordInput(eo *erp.Order, assets map[string]int) (*OrderInput, error) {
+	in := &OrderInput{Code: &eo.Code, Quantity: eo.Quantity, PlannedStart: eo.PlannedStart, PlannedEnd: eo.PlannedEnd,
+		IdealCycleS: eo.IdealCycleS}
+	for _, f := range []struct {
+		v   *string
+		dst **string
+	}{{&eo.Item, &in.Item}, {&eo.ItemDescription, &in.ItemDescription}, {&eo.UOM, &in.UOM}, {&eo.Line, &in.Line}, {&eo.Notes, &in.Notes}} {
+		if *f.v != "" {
+			*f.dst = f.v
+		}
+	}
+	if eo.Machine != "" {
+		id, ok := assets[strings.ToLower(eo.Machine)]
+		if !ok {
+			return nil, fmt.Errorf("order %s: no machine named %q", eo.Code, eo.Machine)
+		}
+		in.AssetID = &id
+	}
+	return in, nil
+}
+
+// importOne creates or updates the order of one record.
+func (s *Store) importOne(ctx context.Context, org int, c *Connector, eo *erp.Order, in *OrderInput, hash, by string, r *RunResult) {
+	var prevHash string
+	var prevOrder sql.NullInt64
+	err := s.DB.QueryRowContext(ctx, `SELECT hash, order_id FROM erp_imports WHERE connector_id = $1 AND external_ref = $2`,
+		c.ID, eo.ExternalRef).Scan(&prevHash, &prevOrder)
+	switch {
+	case err == nil && prevHash == hash:
+		r.Skipped++
+		return
+	case err == nil && prevOrder.Valid:
+		s.updateImported(ctx, org, c, eo, in, prevOrder.Int64, hash, r)
+		return
+	case err != nil && !errors.Is(err, sql.ErrNoRows):
+		r.Errors++
+		r.note("order %s: %v", eo.Code, err)
+		return
+	}
+	if existing, _ := s.OrderByCode(ctx, org, eo.Code); existing != nil {
+		r.Skipped++
+		r.note("order %s exists already and did not come from this connector", eo.Code)
+		return
+	}
+	o, err := s.CreateOrder(ctx, org, in, by, "erp:"+c.Name, c.ID, eo.ExternalRef)
+	if err != nil {
+		r.Errors++
+		r.note("order %s: %v", eo.Code, err)
+		return
+	}
+	if c.Config.ReleaseOnImport {
+		_, _ = s.ApplyAction(ctx, org, o.ID, ActionRelease, by, "ERP import")
+	}
+	_, _ = s.DB.ExecContext(ctx, `INSERT INTO erp_imports (connector_id, external_ref, org_id, order_id, hash) VALUES ($1,$2,$3,$4,$5)
+		ON CONFLICT (connector_id, external_ref) DO UPDATE SET order_id = EXCLUDED.order_id, hash = EXCLUDED.hash, imported_at = NOW()`,
+		c.ID, eo.ExternalRef, org, o.ID, hash)
+	r.Created++
+	r.Orders = append(r.Orders, eo.Code)
+}
+
+// updateImported updates an order the connector imported before, while it
+// has not started.
+func (s *Store) updateImported(ctx context.Context, org int, c *Connector, eo *erp.Order, in *OrderInput, id int64, hash string, r *RunResult) {
+	o, err := s.GetOrder(ctx, org, id)
+	if err != nil || (o.Status != StatusPlanned && o.Status != StatusReleased) {
+		r.Skipped++
+		r.note("order %s changed in the ERP after it started: not updated", eo.Code)
+		return
+	}
+	if _, err := s.UpdateOrder(ctx, org, o.ID, in); err != nil {
+		r.Errors++
+		r.note("order %s: %v", eo.Code, err)
+		return
+	}
+	_, _ = s.DB.ExecContext(ctx, `UPDATE erp_imports SET hash = $3, imported_at = NOW() WHERE connector_id = $1 AND external_ref = $2`,
+		c.ID, eo.ExternalRef, hash)
+	r.Updated++
+	r.Orders = append(r.Orders, eo.Code)
+}
+
+// PendingConfirmations are the connector's orders that reached the
+// confirming state and were not confirmed yet.
+func (s *Store) PendingConfirmations(ctx context.Context, org int, c *Connector) ([]Order, error) {
+	states := []string{StatusClosed}
+	if c.Config.ConfirmOn == StatusCompleted {
+		states = []string{StatusCompleted, StatusClosed}
+	}
+	all, err := s.ListOrders(ctx, org, OrderFilter{Status: states, Limit: 1000})
+	if err != nil {
+		return nil, err
+	}
+	var out []Order
+	for i := range all {
+		o := &all[i]
+		if o.ConnectorID == nil || *o.ConnectorID != c.ID {
+			continue
+		}
+		var one int
+		if s.DB.QueryRowContext(ctx, `SELECT 1 FROM erp_confirmations WHERE connector_id = $1 AND order_id = $2`, c.ID, o.ID).Scan(&one) == nil {
+			continue
+		}
+		out = append(out, *o)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, nil
+}
+
+func confirmationOf(o *Order) erp.Confirmation {
+	return erp.Confirmation{Code: o.Code, ExternalRef: o.ExternalRef, Item: o.Item, Status: o.Status, Good: o.Good, Scrap: o.Scrap,
+		UOM: o.UOM, Machine: o.AssetName, StartedAt: o.StartedAt, CompletedAt: o.CompletedAt, ClosedAt: o.ClosedAt}
+}
+
+func (s *Store) markConfirmed(ctx context.Context, org int, c *Connector, o *Order, payload interface{}) {
+	doc, _ := json.Marshal(payload)
+	_, _ = s.DB.ExecContext(ctx, `INSERT INTO erp_confirmations (connector_id, order_id, org_id, payload) VALUES ($1,$2,$3,$4)
+		ON CONFLICT (connector_id, order_id) DO NOTHING`, c.ID, o.ID, org, doc)
+}
+
+// ExportCSV writes the pending confirmations as CSV and, with mark, records
+// them as sent: the next export does not repeat them.
+func (s *Store) ExportCSV(ctx context.Context, org int, c *Connector, mark bool) ([]byte, *RunResult, error) {
+	r := &RunResult{Direction: "export"}
+	pending, err := s.PendingConfirmations(ctx, org, c)
+	if err != nil {
+		return nil, r, err
+	}
+	list := make([]erp.Confirmation, len(pending))
+	for i := range pending {
+		list[i] = confirmationOf(&pending[i])
+	}
+	delim, _ := erp.Delimiter(c.Config.Delimiter)
+	var b bytes.Buffer
+	if err := erp.WriteCSV(&b, delim, &c.Mapping, c.Config.DateLayout, list); err != nil {
+		return nil, r, err
+	}
+	if mark {
+		for i := range pending {
+			conf := confirmationOf(&pending[i])
+			s.markConfirmed(ctx, org, c, &pending[i], conf.JSON(&c.Mapping, c.Config.DateLayout))
+			r.Orders = append(r.Orders, pending[i].Code)
+		}
+		r.Created = len(pending)
+		s.logRun(ctx, c, r, nil)
+	}
+	return b.Bytes(), r, nil
+}
+
+// ImportCSV reads orders from a CSV upload.
+func (s *Store) ImportCSV(ctx context.Context, org int, c *Connector, body io.Reader, by string) (*RunResult, error) {
+	delim, _ := erp.Delimiter(c.Config.Delimiter)
+	recs, err := erp.ParseCSV(io.LimitReader(body, 20<<20), delim, &c.Mapping)
+	if err != nil {
+		res := &RunResult{Direction: "import", Errors: 1}
+		s.logRun(ctx, c, res, err)
+		return nil, invalid("%v", err)
+	}
+	res := s.ImportRecords(ctx, org, c, recs, by)
+	s.logRun(ctx, c, res, nil)
+	return res, nil
+}
+
+// ERPDir is where the CSV connectors' files live: {dir}/{org}/{connector}/in
+// and …/out. Set by core-api from OPENEDGE_ERP_DIR.
+var ERPDir = "/var/lib/openedge/erp"
+
+func (s *Store) connectorDir(c *Connector, sub string) string {
+	return filepath.Join(ERPDir, fmt.Sprint(c.OrgID), fmt.Sprint(c.ID), sub)
+}
+
+var erpHTTP = &http.Client{Timeout: 30 * time.Second}
+
+func (s *Store) authorize(req *http.Request, c *Connector) error {
+	if c.secret == "" {
+		return nil
+	}
+	tok, err := crypto.Decrypt(c.secret)
+	if err != nil {
+		return fmt.Errorf("the connector's secret cannot be read: %w", err)
+	}
+	h := c.Config.AuthHeader
+	if h == "" {
+		h = "Authorization"
+	}
+	prefix := c.Config.AuthPrefix
+	if prefix == "" && strings.EqualFold(h, "Authorization") {
+		prefix = "Bearer"
+	}
+	if prefix != "" {
+		tok = prefix + " " + tok
+	}
+	req.Header.Set(h, tok)
+	return nil
+}
+
+// Run runs a connector once: import, then export of the confirmations.
+func (s *Store) Run(ctx context.Context, org int, c *Connector, by string) ([]*RunResult, error) {
+	var out []*RunResult
+	switch c.Kind {
+	case "rest":
+		if c.Config.PullURL != "" {
+			res, err := s.pullREST(ctx, org, c, by)
+			s.logRun(ctx, c, res, err)
+			if err != nil {
+				return append(out, res), err
+			}
+			out = append(out, res)
+		}
+		if c.Config.PushURL != "" {
+			res, err := s.pushREST(ctx, org, c)
+			s.logRun(ctx, c, res, err)
+			out = append(out, res)
+			if err != nil {
+				return out, err
+			}
+		}
+	case "csv":
+		res, err := s.importDir(ctx, org, c, by)
+		s.logRun(ctx, c, res, err)
+		out = append(out, res)
+		if err != nil {
+			return out, err
+		}
+		exp, err := s.exportDir(ctx, org, c)
+		out = append(out, exp)
+		if err != nil {
+			s.logRun(ctx, c, exp, err)
+			return out, err
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) pullREST(ctx context.Context, org int, c *Connector, by string) (*RunResult, error) {
+	res := &RunResult{Direction: "import"}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.Config.PullURL, nil)
+	if err != nil {
+		return res, err
+	}
+	req.Header.Set("Accept", "application/json")
+	if err = s.authorize(req, c); err != nil {
+		return res, err
+	}
+	resp, err := erpHTTP.Do(req)
+	if err != nil {
+		return res, fmt.Errorf("pull: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 20<<20))
+	if err != nil {
+		return res, err
+	}
+	if resp.StatusCode/100 != 2 {
+		return res, fmt.Errorf("pull: the ERP answered %d", resp.StatusCode)
+	}
+	recs, err := erp.ParseJSON(body, c.Config.ItemsPath, &c.Mapping)
+	if err != nil {
+		return res, fmt.Errorf("pull: %w", err)
+	}
+	return s.ImportRecords(ctx, org, c, recs, by), nil
+}
+
+func (s *Store) pushREST(ctx context.Context, org int, c *Connector) (*RunResult, error) {
+	res := &RunResult{Direction: "export"}
+	pending, err := s.PendingConfirmations(ctx, org, c)
+	if err != nil {
+		return res, err
+	}
+	for i := range pending {
+		o := &pending[i]
+		conf := confirmationOf(o)
+		doc := conf.JSON(&c.Mapping, c.Config.DateLayout)
+		b, _ := json.Marshal(doc)
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Config.PushURL, bytes.NewReader(b))
+		if err != nil {
+			return res, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		// The ERP can deduplicate on it: the same confirmation is sent with
+		// the same key when a run is repeated after a failure.
+		req.Header.Set("Idempotency-Key", fmt.Sprintf("openedge-%d-%d-%d", org, c.ID, o.ID))
+		if err = s.authorize(req, c); err != nil {
+			return res, err
+		}
+		resp, err := erpHTTP.Do(req)
+		if err != nil {
+			res.Errors++
+			res.note("order %s: %v", o.Code, err)
+			continue
+		}
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+		_ = resp.Body.Close()
+		if resp.StatusCode/100 != 2 {
+			res.Errors++
+			res.note("order %s: the ERP answered %d", o.Code, resp.StatusCode)
+			continue
+		}
+		s.markConfirmed(ctx, org, c, o, doc)
+		res.Created++
+		res.Orders = append(res.Orders, o.Code)
+	}
+	return res, nil
+}
+
+// importDir reads every *.csv in the connector's in directory, oldest
+// first, and moves each to in/done when read.
+func (s *Store) importDir(ctx context.Context, org int, c *Connector, by string) (*RunResult, error) {
+	res := &RunResult{Direction: "import"}
+	dir := s.connectorDir(c, "in")
+	if err := os.MkdirAll(filepath.Join(dir, "done"), 0o750); err != nil {
+		return res, err
+	}
+	files, err := filepath.Glob(filepath.Join(dir, "*.csv"))
+	if err != nil {
+		return res, err
+	}
+	sort.Strings(files)
+	delim, _ := erp.Delimiter(c.Config.Delimiter)
+	for _, f := range files {
+		fh, err := os.Open(f) // #nosec G304 -- a path under the connector's own directory
+		if err != nil {
+			res.Errors++
+			res.note("%s: %v", filepath.Base(f), err)
+			continue
+		}
+		recs, err := erp.ParseCSV(io.LimitReader(fh, 20<<20), delim, &c.Mapping)
+		_ = fh.Close()
+		if err != nil {
+			res.Errors++
+			res.note("%s: %v", filepath.Base(f), err)
+			_ = os.Rename(f, filepath.Join(dir, "done", filepath.Base(f)+".error"))
+			continue
+		}
+		r := s.ImportRecords(ctx, org, c, recs, by)
+		res.Created += r.Created
+		res.Updated += r.Updated
+		res.Skipped += r.Skipped
+		res.Errors += r.Errors
+		res.Orders = append(res.Orders, r.Orders...)
+		for _, m := range r.Messages {
+			res.note("%s: %s", filepath.Base(f), m)
+		}
+		_ = os.Rename(f, filepath.Join(dir, "done", filepath.Base(f)))
+	}
+	return res, nil
+}
+
+// exportDir writes the pending confirmations to out/confirmations-{time}.csv.
+func (s *Store) exportDir(ctx context.Context, org int, c *Connector) (*RunResult, error) {
+	pending, err := s.PendingConfirmations(ctx, org, c)
+	if err != nil || len(pending) == 0 {
+		return &RunResult{Direction: "export"}, err
+	}
+	dir := s.connectorDir(c, "out")
+	if err = os.MkdirAll(dir, 0o750); err != nil {
+		return &RunResult{Direction: "export"}, err
+	}
+	b, res, err := s.ExportCSV(ctx, org, c, false)
+	if err != nil {
+		return res, err
+	}
+	name := filepath.Join(dir, "confirmations-"+s.now().UTC().Format("20060102T150405Z")+".csv")
+	if err = os.WriteFile(name, b, 0o640); err != nil {
+		return res, err
+	}
+	_, res, err = s.ExportCSV(ctx, org, c, true)
+	return res, err
+}
+
+// ERPRun is one recorded run.
+type ERPRun struct {
+	ID        int64     `json:"id"`
+	Direction string    `json:"direction"`
+	StartedAt time.Time `json:"started_at"`
+	Created   int       `json:"created"`
+	Updated   int       `json:"updated"`
+	Skipped   int       `json:"skipped"`
+	Errors    int       `json:"errors"`
+	Detail    string    `json:"detail"`
+}
+
+// Runs lists a connector's last runs.
+func (s *Store) Runs(ctx context.Context, org, id int) ([]ERPRun, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, direction, started_at, created, updated, skipped, errors, detail FROM erp_runs
+		WHERE connector_id = $1 AND org_id = $2 ORDER BY started_at DESC, id DESC LIMIT 50`, id, org)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := []ERPRun{}
+	for rows.Next() {
+		var r ERPRun
+		if err := rows.Scan(&r.ID, &r.Direction, &r.StartedAt, &r.Created, &r.Updated, &r.Skipped, &r.Errors, &r.Detail); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
