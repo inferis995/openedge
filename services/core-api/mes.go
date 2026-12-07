@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net/http"
 	"os"
 	"sync/atomic"
 	"time"
@@ -117,10 +118,60 @@ func registerMES(router *gin.Engine, database *sql.DB) {
 		trace.DELETE("/links/:id", admin, h.DeleteLink)
 	}
 
+	// The machines of the organization with their state (core, the UNS):
+	// what the MES pages pick from, whatever vertical module is on.
+	unsMachines := router.Group("/api/uns", middleware.GlobalRateLimit())
+	unsMachines.Use(middleware.RequireAuth, middleware.OrganizationContext())
+	{
+		unsMachines.GET("/machines", listMachines(database))
+	}
+
 	mesRuntime.Store(rt)
 	go rt.Start(context.Background())
 	go followMachineStates(rt)
 	go runERPConnectors(st)
+}
+
+// machineItem is one machine in GET /api/uns/machines.
+type machineItem struct {
+	ID            int    `json:"id"`
+	Name          string `json:"name"`
+	Line          string `json:"line"`
+	EquipmentType string `json:"equipment_type"`
+	State         string `json:"state"`
+	Since         int64  `json:"since,omitempty"`
+}
+
+// listMachines answers GET /api/uns/machines: the organization's machines
+// with their current state (…/_state).
+func listMachines(db *sql.DB) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		org, ok := middleware.GetOrganizationID(c)
+		if !ok || org <= 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "select an organization first"})
+			return
+		}
+		rows, err := db.QueryContext(c.Request.Context(), `SELECT id, name, COALESCE(line, ''), COALESCE(equipment_type, '')
+			FROM assets WHERE org_id = $1 ORDER BY name`, org)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the machines"})
+			return
+		}
+		defer func() { _ = rows.Close() }()
+		out := []machineItem{}
+		for rows.Next() {
+			var m machineItem
+			if rows.Scan(&m.ID, &m.Name, &m.Line, &m.EquipmentType) != nil {
+				continue
+			}
+			m.State = "unknown"
+			if s, found := machineEventsNow().current(m.ID); found {
+				m.State, m.Since = s.State, s.Since
+			}
+			out = append(out, m)
+		}
+		c.JSON(http.StatusOK, out)
+	}
 }
 
 // mesOnValue hands a namespace value to the runtime when its organization

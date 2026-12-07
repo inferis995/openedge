@@ -103,7 +103,8 @@
       "operations": "Operatività",
       "analysis": "Analisi",
       "integrations": "Integrazioni",
-      "admin": "Amministrazione"
+      "admin": "Amministrazione",
+      "production": "Produzione"
     },
     "hint": {
       "dashboard": "Stato dell'impianto a colpo d'occhio",
@@ -143,7 +144,13 @@
       "forecasts": "Dove vanno i tag: previsioni e affidabilità",
       "uns": "L'impianto come un albero MQTT: macchine, misure, valori dal vivo, topic",
       "mobile_home": "Allarmi da riconoscere, valori preferiti, macchine e gateway in una schermata (la home dell'app)",
-      "favorites": "I tuoi tag e macchine preferiti, mostrati nella home del telefono"
+      "favorites": "I tuoi tag e macchine preferiti, mostrati nella home del telefono",
+      "operator_panel": "Ordine corrente, pezzi, fermi e campioni al tablet",
+      "production_orders": "Ordini, quantità, OEE per ordine",
+      "downtime": "Fermi rilevati, causali, Pareto, MTBF/MTTR",
+      "spc": "Carte di controllo, Cp/Cpk, regole di Nelson",
+      "traceability": "Lotti, consumi e genealogia avanti e indietro",
+      "erp_connectors": "Ordini dal gestionale e consuntivi (REST, CSV)"
     },
     "mqtt_reconnecting": "Connessione ai dati in tempo reale persa: riconnessione in corso…",
     "setup": "Primi passi",
@@ -153,7 +160,13 @@
     "forecasts": "Previsioni",
     "uns": "Unified Namespace",
     "mobile_home": "L'impianto in breve",
-    "favorites": "Preferiti"
+    "favorites": "Preferiti",
+    "operator_panel": "Pannello operatore",
+    "production_orders": "Ordini di produzione",
+    "downtime": "Fermi macchina",
+    "spc": "SPC",
+    "traceability": "Tracciabilità lotti",
+    "erp_connectors": "Connettori ERP"
   },
   "system": {
     "title": "Impostazioni",

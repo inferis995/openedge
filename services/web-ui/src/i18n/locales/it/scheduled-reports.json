@@ -101,7 +101,13 @@
       "chart": "Grafico",
       "kpi": "KPI",
       "alarms": "Allarmi",
-      "text": "Testo"
+      "text": "Testo",
+      "mes_oee": "OEE",
+      "mes_orders": "Ordini",
+      "mes_downtime": "Pareto fermi",
+      "mes_spc": "SPC",
+      "mes_interconnection": "Interconnessione 4.0",
+      "mes_energy_savings": "Risparmio energetico 5.0"
     },
     "agg": {
       "avg": "Media",
@@ -159,7 +165,8 @@
       "list_alarms": "Elenco degli allarmi",
       "limit": "Al massimo",
       "text_hint": "Puoi usare {{organization}}, {{site}} e {{period}}.",
-      "preview_hint": "Anteprima su ieri, senza salvare:"
+      "preview_hint": "Anteprima su ieri, senza salvare:",
+      "mes_hint": "Legge da sola ordini, fermi, carte SPC e macchine dell'organizzazione nel periodo (docs/MES.md)."
     }
   }
 }

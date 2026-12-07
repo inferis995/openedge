@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import {
-    type Aggregate, type Calendar, type Definition, type ReportFormat, type Section, type SectionType, newSection, reportsApi, saveBlob,
+    type Aggregate, type Calendar, type Definition, type ReportFormat, type Section, type SectionType, MES_SECTIONS, newSection, reportsApi, saveBlob,
 } from '@/api/reports';
 import type { Site } from '@/types';
 import type { TagWithHierarchy } from '@/types/trend';
@@ -16,7 +16,7 @@ import { showApiError } from '@/lib/api-error-handler';
 import TagMultiPicker from './TagMultiPicker';
 import { AGGREGATES, selectClass } from './shared';
 
-const SECTION_TYPES: SectionType[] = ['table', 'chart', 'kpi', 'alarms', 'text'];
+const SECTION_TYPES: SectionType[] = ['table', 'chart', 'kpi', 'alarms', 'text', ...MES_SECTIONS];
 
 export interface TemplateDraft {
     id?: number;
@@ -151,6 +151,10 @@ export default function TemplateEditor({ draft, onChange, tags, sites, presets, 
                             <Button variant="ghost" size="icon" className="size-7" title={t('common.delete')}
                                 onClick={() => setDef({ sections: def.sections.filter((_, j) => j !== i) })}><Trash2 size={14} /></Button>
                         </div>
+
+                        {MES_SECTIONS.includes(s.type) && (
+                            <p className="text-xs text-muted-foreground">{t('scheduledReports.editor.mes_hint')}</p>
+                        )}
 
                         {(s.type === 'table' || s.type === 'chart') && (
                             <TagMultiPicker tags={tags} value={s.tags ?? []} onChange={(ids) => setSection(i, { tags: ids })} max={s.type === 'chart' ? 12 : 50} />

@@ -103,7 +103,8 @@
       "operations": "Operations",
       "analysis": "Analysis",
       "integrations": "Integrations",
-      "admin": "Administration"
+      "admin": "Administration",
+      "production": "Production"
     },
     "hint": {
       "dashboard": "The plant at a glance",
@@ -143,7 +144,13 @@
       "forecasts": "Where tags are going: forecasts and reliability",
       "uns": "The plant as one MQTT tree: machines, measures, live values, topics",
       "mobile_home": "Alarms to acknowledge, favorite values, machines and gateways on one screen (the phone app home)",
-      "favorites": "Your favorite tags and machines, shown on the phone home"
+      "favorites": "Your favorite tags and machines, shown on the phone home",
+      "operator_panel": "Current order, pieces, stops and samples on the tablet",
+      "production_orders": "Orders, quantities, OEE per order",
+      "downtime": "Detected stops, reasons, Pareto, MTBF/MTTR",
+      "spc": "Control charts, Cp/Cpk, Nelson rules",
+      "traceability": "Lots, consumption and forward/backward genealogy",
+      "erp_connectors": "Orders from the ERP and confirmations (REST, CSV)"
     },
     "mqtt_reconnecting": "Live data connection lost: reconnecting…",
     "setup": "Getting started",
@@ -153,7 +160,13 @@
     "forecasts": "Forecasts",
     "uns": "Unified Namespace",
     "mobile_home": "Plant at a glance",
-    "favorites": "Favorites"
+    "favorites": "Favorites",
+    "operator_panel": "Operator panel",
+    "production_orders": "Production orders",
+    "downtime": "Downtime",
+    "spc": "SPC",
+    "traceability": "Lot traceability",
+    "erp_connectors": "ERP connectors"
   },
   "system": {
     "title": "Settings",

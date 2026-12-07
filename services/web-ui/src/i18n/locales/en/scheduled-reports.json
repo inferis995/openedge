@@ -101,7 +101,13 @@
       "chart": "Chart",
       "kpi": "KPIs",
       "alarms": "Alarms",
-      "text": "Text"
+      "text": "Text",
+      "mes_oee": "OEE",
+      "mes_orders": "Orders",
+      "mes_downtime": "Downtime Pareto",
+      "mes_spc": "SPC",
+      "mes_interconnection": "4.0 interconnection",
+      "mes_energy_savings": "5.0 energy savings"
     },
     "agg": {
       "avg": "Average",
@@ -159,7 +165,8 @@
       "list_alarms": "List the alarms",
       "limit": "At most",
       "text_hint": "You can use {{organization}}, {{site}} and {{period}}.",
-      "preview_hint": "Preview of yesterday, without saving:"
+      "preview_hint": "Preview of yesterday, without saving:",
+      "mes_hint": "Reads the organization's orders, stops, SPC charts and machines over the period by itself (docs/MES.md)."
     }
   }
 }
