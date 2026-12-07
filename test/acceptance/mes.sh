@@ -85,8 +85,20 @@ check "order A: quality 95%" 95.0 "$(json '["oee"]["quality"]+0.0')"
 check "order A: one stop (the micro-stop is not one), 5 to 9 s" "1 True" \
 	"$(python3 -c "import json; d=json.load(open('$WORK/last.json'))['downtime']; print(len(d), all(5 <= x['seconds'] <= 9 for x in d))")"
 DT_A=$(json '["downtime"][0]["id"]')
-check "order A: availability is its run time over its planned time" True \
-	"$(python3 -c "import json; o=json.load(open('$WORK/last.json'))['oee']; print(abs(o['availability'] - 100*o['run_seconds']/o['planned_seconds']) < 0.01 and 70 < o['availability'] < 95)")"
+# The expected availability is worked out here from what the platform
+# recorded — the order's start and completion and the stop's own start and
+# end (the run tag's timestamps) — not from the script's sleeps: how long the
+# order ran depends on how fast the runner is, the stop on the driver's scans.
+check "order A: availability = (run time - the stop) / run time, from the recorded times" True \
+	"$(python3 -c "
+import json
+from datetime import datetime
+d = json.load(open('$WORK/last.json'))
+t = lambda s: datetime.fromisoformat(s.replace('Z', '+00:00')).timestamp()
+start, end = t(d['order']['started_at']), t(d['order']['completed_at'])
+down = sum(max(0.0, min(t(x['end_at']), end) - max(t(x['start_at']), start)) for x in d['downtime'])
+want = 100 * (end - start - down) / (end - start)
+print(down >= 5 and abs(d['oee']['availability'] - want) < 0.05 and abs(d['active_seconds'] - (end - start)) < 0.05)")"
 check "order A: the process values of its run are attached" True \
 	"$(python3 -c "import json; p={x['alias']: x for x in json.load(open('$WORK/last.json'))['process_values']}; print(p['mes_pezzi']['samples'] > 0 and p['mes_pezzi']['max'] >= 532)")"
 check "the operator justifies the stop: mechanical breakdown" "200 Guasto meccanico" \
