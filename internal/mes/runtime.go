@@ -2,6 +2,7 @@ package mes
 
 import (
 	"context"
+	"errors"
 	"log"
 	"math"
 	"strconv"
@@ -53,7 +54,7 @@ type machineDetector struct {
 type charState struct {
 	c       Characteristic
 	buf     []float64
-	last    time.Time
+	slot    int64           // the last sampling slot taken (SampleSlot)
 	counter map[int]float64 // tag → value at the last subgroup (attributes)
 	latest  map[int]float64 // tag → latest value
 }
@@ -226,7 +227,7 @@ func (r *Runtime) applyCharacteristics(chars []Characteristic, off map[int]bool)
 		if cs == nil || !sameSampling(&cs.c, &c) {
 			cs = &charState{counter: map[int]float64{}, latest: map[int]float64{}}
 			if c.LastSampledAt != nil {
-				cs.last = *c.LastSampledAt
+				cs.slot = SampleSlot(*c.LastSampledAt, c.IntervalS)
 			}
 			r.chars[c.ID] = cs
 		}
@@ -247,7 +248,8 @@ func (r *Runtime) applyCharacteristics(chars []Characteristic, off map[int]bool)
 // sameSampling reports whether two versions of a characteristic sample the
 // same way.
 func sameSampling(a, b *Characteristic) bool {
-	return a.Chart == b.Chart && a.SubgroupSize == b.SubgroupSize && sameInt(a.TagID, b.TagID) && sameInt(a.SizeTagID, b.SizeTagID)
+	return a.Chart == b.Chart && a.SubgroupSize == b.SubgroupSize && a.IntervalS == b.IntervalS && sameInt(a.TagID, b.TagID) &&
+		sameInt(a.SizeTagID, b.SizeTagID)
 }
 
 // WantsOrg reports whether the runtime follows any tag of an organization:
@@ -463,7 +465,12 @@ func (r *Runtime) applyDetector(ctx context.Context, actions []detAction) {
 	}
 }
 
-// tickSamples takes the automatic SPC subgroups that are due.
+// tickSamples takes the automatic SPC subgroups that are due: one per
+// sampling slot (the interval, aligned on the epoch so every core-api agrees
+// on it). Each sample carries its slot and the database keeps one per
+// characteristic and slot: with two core-api (high availability, both
+// active a moment during a switchover, or several behind a balancer) the
+// first stored wins and the other is dropped.
 func (r *Runtime) tickSamples(ctx context.Context, now time.Time) {
 	type due struct {
 		org, id int
@@ -473,7 +480,8 @@ func (r *Runtime) tickSamples(ctx context.Context, now time.Time) {
 	r.mu.Lock()
 	for id, cs := range r.chars {
 		c := &cs.c
-		if c.IntervalS <= 0 || now.Sub(cs.last) < time.Duration(c.IntervalS)*time.Second {
+		slot := SampleSlot(now, c.IntervalS)
+		if c.IntervalS <= 0 || slot <= cs.slot {
 			continue
 		}
 		at := now
@@ -485,8 +493,8 @@ func (r *Runtime) tickSamples(ctx context.Context, now time.Time) {
 			}
 			vals := append([]float64(nil), cs.buf[len(cs.buf)-n:]...)
 			cs.buf = cs.buf[:0]
-			cs.last = now
-			list = append(list, due{c.OrgID, id, SampleInput{Values: vals, TakenAt: &at}})
+			cs.slot = slot
+			list = append(list, due{c.OrgID, id, SampleInput{Values: vals, TakenAt: &at, Slot: &slot}})
 		default:
 			cur, ok := cs.latest[*c.TagID]
 			if !ok {
@@ -511,7 +519,7 @@ func (r *Runtime) tickSamples(ctx context.Context, now time.Time) {
 					size, _ = CounterDelta(prevSize, sizeCur, 0)
 				}
 			}
-			cs.last = now
+			cs.slot = slot
 			if !seen {
 				continue // the first reading is where counting starts
 			}
@@ -519,13 +527,13 @@ func (r *Runtime) tickSamples(ctx context.Context, now time.Time) {
 			if c.Chart != spc.C && (size <= 0 || defects > size) {
 				continue // nothing produced in the interval
 			}
-			list = append(list, due{c.OrgID, id, SampleInput{SampleSize: int(size), Defects: defects, TakenAt: &at}})
+			list = append(list, due{c.OrgID, id, SampleInput{SampleSize: int(size), Defects: defects, TakenAt: &at, Slot: &slot}})
 		}
 	}
 	r.mu.Unlock()
 	for _, d := range list {
 		d := d
-		if _, err := r.Store.AddSample(ctx, d.org, d.id, &d.in, "auto", "auto"); err != nil {
+		if _, err := r.Store.AddSample(ctx, d.org, d.id, &d.in, "auto", "auto"); err != nil && !errors.Is(err, ErrSlotTaken) {
 			log.Printf("[MES] characteristic %d sample: %v", d.id, err)
 		}
 	}

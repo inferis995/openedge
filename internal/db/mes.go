@@ -170,6 +170,10 @@ func MigrateMES(ctx context.Context, db *sql.DB) {
 			note              TEXT NOT NULL DEFAULT ''
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_quality_samples_char ON quality_samples (characteristic_id, taken_at)`,
+		// An automatic sample's sampling slot: one per characteristic and
+		// slot, whichever core-api stores it first (high availability).
+		`ALTER TABLE quality_samples ADD COLUMN IF NOT EXISTS slot BIGINT`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_quality_samples_slot ON quality_samples (characteristic_id, slot) WHERE slot IS NOT NULL`,
 
 		`CREATE TABLE IF NOT EXISTS lots (
 			id          BIGSERIAL PRIMARY KEY,
