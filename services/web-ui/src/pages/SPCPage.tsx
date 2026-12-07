@@ -20,6 +20,9 @@ import { confirmAction } from '@/lib/confirm';
 import { Field, Figure, MachineSelect, NativeSelect, TagSelect } from '@/components/mes/common';
 import { fmtTime, fromLocalInput, toLocalInput } from '@/lib/mesFormat';
 import { SampleForm } from '@/components/mes/SampleForm';
+import { CustomFieldValue } from '@/components/custom-fields/CustomFieldValue';
+import { useCustomFields } from '@/hooks/useCustomFields';
+import { fieldLabel } from '@/lib/customFields';
 import { PageHeader } from '@/components/ui/page-header';
 
 const CHARTS: ChartKind[] = ['xbar_r', 'xbar_s', 'imr', 'p', 'np', 'c'];
@@ -153,6 +156,9 @@ function CharacteristicView({ c, onEdit, onDelete }: { c: Characteristic; onEdit
     const cap = data?.capability;
     const fmt = (v?: number) => (v === undefined ? '—' : v.toFixed(2));
     const lastBroken = data?.points.filter((p) => p.violations.length > 0).slice(-5).reverse() ?? [];
+    // The samples' own fields: the last subgroups with their values.
+    const sampleFields = useCustomFields('quality_sample');
+    const lastSamples = (data?.points ?? []).slice(-10).reverse();
     return (
         <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -182,6 +188,29 @@ function CharacteristicView({ c, onEdit, onDelete }: { c: Characteristic; onEdit
                     {lastBroken.map((p) => (
                         <div key={p.sample_id}>{fmtTime(p.taken_at)}: {p.violations.map((r) => `${t('mes.spc.rule')} ${r} — ${data?.rule_names[String(r)] ?? ''}`).join('; ')}</div>
                     ))}
+                </div>
+            )}
+            {sampleFields.defs.length > 0 && lastSamples.length > 0 && (
+                <div className="space-y-1">
+                    <h3 className="text-sm font-semibold">{t('customFields.last_samples')}</h3>
+                    <div className="overflow-x-auto rounded-md border">
+                        <table className="w-full text-sm">
+                            <thead><tr className="border-b text-left text-xs text-muted-foreground">
+                                <th className="px-3 py-2 font-medium">{t('mes.trace.when')}</th>
+                                <th className="px-3 py-2 text-right font-medium">{t(`mes.spc.point.${c.chart}`)}</th>
+                                {sampleFields.defs.map((d) => <th key={d.key} className="px-3 py-2 font-medium">{fieldLabel(d, sampleFields.lang)}</th>)}
+                            </tr></thead>
+                            <tbody>
+                                {lastSamples.map((p) => (
+                                    <tr key={p.sample_id} className="border-b last:border-0">
+                                        <td className="whitespace-nowrap px-3 py-2 text-xs">{fmtTime(p.taken_at)}</td>
+                                        <td className="px-3 py-2 text-right tabular-nums">{fmt(p.value)}</td>
+                                        {sampleFields.defs.map((d) => <td key={d.key} className="px-3 py-2"><CustomFieldValue def={d} value={p.custom?.[d.key]} lang={sampleFields.lang} /></td>)}
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             )}
             <div className="grid gap-4 lg:grid-cols-2">

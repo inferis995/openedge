@@ -14,7 +14,7 @@ page, the CLI, the MCP server and the route test.
 
 | Key | What |
 |---|---|
-| `platform` | organizations, system settings, dashboard, diagnostics, security, audit, health |
+| `platform` | organizations, system settings, custom fields ([CUSTOM_FIELDS.md](CUSTOM_FIELDS.md)), dashboard, diagnostics, security, audit, health |
 | `edge` | edge boxes with store-and-forward, installer, OTA updates, fleet |
 | `plant` | sites, areas, gateways, tags, map, inventory |
 | `drivers` | Modbus, S7, OPC UA, MQTT, LoRaWAN, BACnet, KNX, M-Bus, SNMP, EtherNet/IP, wireless M-Bus, IEC 60870-5-104, DNP3 ([DRIVERS.md](DRIVERS.md)) and future drivers |
@@ -42,7 +42,7 @@ Core modules are never gated. High availability is platform configuration
 | | `recipes` | | `/api/recipes` | `/recipes` |
 | | `maintenance` | | `/api/maintenance` | `/maintenance` |
 | | `kpis` | | `/api/custom-kpis` | `/kpis` |
-| | `production_orders` | | `/api/production-orders`, `/api/erp` | `/production-orders`, `/operator-panel`, `/settings/integrations/erp` ([MES.md](MES.md)) |
+| | `production_orders` | | `/api/production-orders`, `/api/erp`, `/api/articles` | `/production-orders`, `/operator-panel`, `/articles`, `/settings/integrations/erp` ([MES.md](MES.md)) |
 | | `downtime` | `oee` | `/api/downtime` | `/downtime` ([MES.md](MES.md)) |
 | | `cmms` | `maintenance` | `/api/cmms` | `/cmms`, `/cmms/assets`, `/cmms/parts`, `/m/work-orders` ([CMMS.md](CMMS.md)) |
 | Edifici/BMS (`buildings`) | `equipment` | | `/api/equipment` | buttons in the BACnet panel |
@@ -88,7 +88,10 @@ One home per page, by what the page is for:
   factors (`/settings/modules/energy`), data retention
   (`/settings/modules/retention`) and the OEE profiles
   (`/settings/modules/oee-profiles`: how the OEE of each machine is
-  computed). They are not repeated in the main menu.
+  computed) and the custom fields of every module's records
+  (`/settings/modules/custom-fields`, core: the fields of a switched-off
+  module's records are kept and not offered). They are not repeated in the
+  main menu.
 - **Developer tools** — the i3X explorer, which browses and writes through
   the API by hand — live in Impostazioni › Sistema › Strumenti sviluppatore
   (`/settings/system/developer`, administrators only). The i3X

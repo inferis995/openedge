@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+
+	idb "github.com/ralph/industrial-edge-middleware/internal/db"
 )
 
 func TestAssetsAPI(t *testing.T) {
@@ -26,6 +28,8 @@ func TestAssetsAPI(t *testing.T) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
+	// Machines carry custom fields (docs/CUSTOM_FIELDS.md).
+	idb.MigrateCustomFields(ctx, db)
 	h := NewForecastHandler(db, nil)
 
 	// Another organization's tag cannot be put in a machine.

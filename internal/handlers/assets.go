@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/lib/pq"
 
+	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 	"github.com/ralph/industrial-edge-middleware/internal/forecast"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 )
@@ -45,6 +46,9 @@ type Asset struct {
 	Members       []AssetMember   `json:"members"`
 	Health        forecast.Health `json:"health"`
 	UpdatedAt     time.Time       `json:"updated_at"`
+	// Custom are the machine's custom fields (docs/CUSTOM_FIELDS.md), those
+	// the caller sees.
+	Custom map[string]interface{} `json:"custom"`
 }
 
 // AssetInput is the body of create and update.
@@ -58,6 +62,8 @@ type AssetInput struct {
 	AreaID        *int    `json:"area_id"`
 	Line          *string `json:"line"`
 	EquipmentType *string `json:"equipment_type"`
+	// Custom sets custom fields (null clears one); left out, they stay.
+	Custom map[string]interface{} `json:"custom"`
 }
 
 func orgFromContext(c *gin.Context) (int, bool) {
@@ -77,7 +83,7 @@ func orgFromContext(c *gin.Context) (int, bool) {
 // and health.
 func (h *ForecastHandler) loadAssets(ctx context.Context, org, id int) ([]Asset, error) {
 	q := `SELECT a.id, a.name, a.description, a.state_tag_id, COALESCE(st.alias, ''), a.updated_at,
-		       a.area_id, COALESCE(a.line, ''), COALESCE(a.equipment_type, '')
+		       a.area_id, COALESCE(a.line, ''), COALESCE(a.equipment_type, ''), a.custom
 		FROM assets a LEFT JOIN tags st ON st.id = a.state_tag_id
 		WHERE a.org_id = $1`
 	args := []any{org}
@@ -94,11 +100,13 @@ func (h *ForecastHandler) loadAssets(ctx context.Context, org, id int) ([]Asset,
 	for rows.Next() {
 		var a Asset
 		var st, area sql.NullInt64
+		var custom []byte
 		if err = rows.Scan(&a.ID, &a.Name, &a.Description, &st, &a.StateAlias, &a.UpdatedAt,
-			&area, &a.Line, &a.EquipmentType); err != nil {
+			&area, &a.Line, &a.EquipmentType, &custom); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
+		a.Custom = customfields.Decode(custom)
 		if st.Valid {
 			v := int(st.Int64)
 			a.StateTagID = &v
@@ -170,6 +178,7 @@ func (h *ForecastHandler) ListAssets(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read machines"})
 		return
 	}
+	h.redactMachines(c, org, assets)
 	c.JSON(http.StatusOK, gin.H{"assets": assets})
 }
 
@@ -194,7 +203,16 @@ func (h *ForecastHandler) GetAsset(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "machine not found"})
 		return
 	}
+	h.redactMachines(c, org, assets)
 	c.JSON(http.StatusOK, assets[0])
+}
+
+// redactMachines keeps the custom values the caller sees.
+func (h *ForecastHandler) redactMachines(c *gin.Context, org int, list []Asset) {
+	defs, _ := customfields.For(h.db).Definitions(c.Request.Context(), org, customfields.Machine, false)
+	for i := range list {
+		list[i].Custom = customfields.Visible(defs, cfRole(c), list[i].Custom)
+	}
 }
 
 var errBadAsset = errors.New("invalid machine")
@@ -269,6 +287,12 @@ func (h *ForecastHandler) saveAsset(c *gin.Context, id int) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to check the tags"})
 		return
 	}
+	// The machine's custom values, checked before anything is written.
+	custom, err := customfields.For(h.db).Prepare(ctx, org, customfields.Machine, cfActor(c), int64(id), "", in.Custom)
+	if err != nil {
+		cfFail(c, err)
+		return
+	}
 	tx, err := h.db.BeginTx(ctx, nil)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save the machine"})
@@ -276,16 +300,16 @@ func (h *ForecastHandler) saveAsset(c *gin.Context, id int) {
 	}
 	defer func() { _ = tx.Rollback() }()
 	if id == 0 {
-		err = tx.QueryRowContext(ctx, `INSERT INTO assets (org_id, name, description, state_tag_id, area_id, line, equipment_type)
-			VALUES ($1, $2, $3, $4, $5, COALESCE($6, ''), COALESCE($7, '')) RETURNING id`,
-			org, in.Name, in.Description, in.StateTagID, in.AreaID, in.Line, in.EquipmentType).Scan(&id)
+		err = tx.QueryRowContext(ctx, `INSERT INTO assets (org_id, name, description, state_tag_id, area_id, line, equipment_type, custom)
+			VALUES ($1, $2, $3, $4, $5, COALESCE($6, ''), COALESCE($7, ''), $8) RETURNING id`,
+			org, in.Name, in.Description, in.StateTagID, in.AreaID, in.Line, in.EquipmentType, customfields.Encode(custom)).Scan(&id)
 	} else {
 		var res sql.Result
 		res, err = tx.ExecContext(ctx, `UPDATE assets SET name = $1, description = $2, state_tag_id = $3,
 				area_id = COALESCE($6, area_id), line = COALESCE($7, line),
-				equipment_type = COALESCE($8, equipment_type), updated_at = NOW()
+				equipment_type = COALESCE($8, equipment_type), custom = CASE WHEN $9 THEN $10::jsonb ELSE custom END, updated_at = NOW()
 			WHERE id = $4 AND org_id = $5`, in.Name, in.Description, in.StateTagID, id, org,
-			in.AreaID, in.Line, in.EquipmentType)
+			in.AreaID, in.Line, in.EquipmentType, in.Custom != nil, customfields.Encode(custom))
 		if err == nil {
 			if n, _ := res.RowsAffected(); n == 0 {
 				c.JSON(http.StatusNotFound, gin.H{"error": "machine not found"})
@@ -324,6 +348,7 @@ func (h *ForecastHandler) saveAsset(c *gin.Context, id int) {
 		c.JSON(http.StatusOK, gin.H{"id": id})
 		return
 	}
+	h.redactMachines(c, org, assets)
 	c.JSON(http.StatusOK, assets[0])
 }
 

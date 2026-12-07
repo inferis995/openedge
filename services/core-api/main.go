@@ -1435,6 +1435,9 @@ func main() {
 		// (internal/netguard): outbound_block_private, read again every
 		// 30 s so a change made on another core-api applies here.
 		go netguard.Watch(context.Background(), database, 30*time.Second)
+		// Custom fields and the item master (docs/CUSTOM_FIELDS.md): before
+		// the MES and the CMMS, whose records carry them.
+		registerCustomFields(router, database)
 		// The MES-lite: orders, downtime, SPC, traceability, ERP (docs/MES.md).
 		registerMES(router, database)
 		// Advanced buildings: HVAC fault detection, the Aeroporti pack, the

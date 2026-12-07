@@ -42,6 +42,17 @@ var mesOrdersListCmd = &cobra.Command{
 		if mesMachine > 0 {
 			q.Set("asset_id", strconv.Itoa(mesMachine))
 		}
+		for _, f := range cfFilters {
+			k, v, _ := strings.Cut(f, "=")
+			q.Add("cf."+strings.TrimSpace(k), v)
+		}
+		if cfSort != "" {
+			if strings.HasPrefix(cfSort, "-") {
+				q.Set("sort", "-cf."+strings.TrimPrefix(cfSort, "-"))
+			} else {
+				q.Set("sort", "cf."+cfSort)
+			}
+		}
 		raw, err := GetClient().RawGet("/api/production-orders?" + q.Encode())
 		if err != nil {
 			return err
@@ -90,9 +101,10 @@ var mesOrdersGetCmd = &cobra.Command{
 }
 
 var mesOrdersCreateCmd = &cobra.Command{
-	Use:     "create",
-	Short:   "Create an order (state planned)",
-	Example: `  openedge mes orders create --code OP-2026-001 --item ART-42 --qty 1200 --machine 3 --total-tag 41 --scrap-tag 42 --cycle 2.5`,
+	Use:   "create",
+	Short: "Create an order (state planned)",
+	Example: `  openedge mes orders create --code OP-2026-001 --item ART-42 --qty 1200 --machine 3 --total-tag 41 --scrap-tag 42 --cycle 2.5
+  openedge mes orders create --code OP-2026-002 --item ART-42 --qty 500 --set commessa=C-118 --set colore=rosso`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if mesCode == "" {
 			return fmt.Errorf("--code is required")
@@ -105,6 +117,13 @@ var mesOrdersCreateCmd = &cobra.Command{
 		}
 		if mesCycle > 0 {
 			body["ideal_cycle_s"] = mesCycle
+		}
+		if len(cfValues) > 0 {
+			vals, err := customValues(cfValues)
+			if err != nil {
+				return err
+			}
+			body["custom"] = vals
 		}
 		var out interface{}
 		if err := GetClient().Post("/api/production-orders", body, &out); err != nil {
@@ -473,6 +492,8 @@ var mesERPExportCmd = &cobra.Command{
 func init() {
 	mesOrdersListCmd.Flags().StringVar(&mesStatus, "status", "", "states, comma-separated (planned,released,running,paused,completed,closed)")
 	mesOrdersListCmd.Flags().IntVar(&mesMachine, "machine", 0, "only this machine (asset id)")
+	mesOrdersListCmd.Flags().StringArrayVar(&cfFilters, "filter", nil, "a custom field: key=value (key.min=, key.max=), repeatable")
+	mesOrdersListCmd.Flags().StringVar(&cfSort, "sort", "", "order by a custom field (-key descending)")
 	f := mesOrdersCreateCmd.Flags()
 	f.StringVar(&mesCode, "code", "", "order code (required)")
 	f.StringVar(&mesItem, "item", "", "item code")
@@ -482,6 +503,7 @@ func init() {
 	f.IntVar(&mesGoodTag, "good-tag", 0, "good pieces counter tag")
 	f.IntVar(&mesScrapTag, "scrap-tag", 0, "scrap counter tag")
 	f.Float64Var(&mesCycle, "cycle", 0, "ideal cycle time, seconds per piece")
+	f.StringArrayVar(&cfValues, "set", nil, "a custom value, key=value, repeatable")
 	mesOrdersQtyCmd.Flags().Float64Var(&mesGood, "good", 0, "good pieces")
 	mesOrdersQtyCmd.Flags().Float64Var(&mesScrap, "scrap", 0, "scrap pieces")
 	mesOrdersQtyCmd.Flags().StringVar(&mesReason, "reason", "", "why")
@@ -525,8 +547,11 @@ func mesTools() []mcpTool {
 	}
 	return append([]mcpTool{
 		{Name: "list_production_orders", Description: "The organization's production orders (module production_orders): code, item, machine, " +
-			"state (planned, released, running, paused, completed, closed), quantity ordered, good and scrap pieces, progress, source (manual or ERP).",
-			InputSchema: jsonSchema(map[string]interface{}{"status": propStr("States, comma-separated"), "asset_id": propInt("Only this machine")})},
+			"state (planned, released, running, paused, completed, closed), quantity ordered, good and scrap pieces, progress, source (manual or ERP), " +
+			"custom values. filters narrow by custom fields ({\"colore\": \"rosso\", \"peso.min\": \"10\"}), sort orders by one (\"-peso\").",
+			InputSchema: jsonSchema(map[string]interface{}{"status": propStr("States, comma-separated"), "asset_id": propInt("Only this machine"),
+				"q": propStr("A text in the code, the item, the text custom fields"), "filters": propAny("Custom-field filters, key → value"),
+				"sort": propStr("A custom field key to order by (-key descending)")})},
 		{Name: "get_production_order", Description: "One production order with its history (state changes, quantities), its downtime, its OEE " +
 			"(availability, performance, quality over the time it ran), the process values of its machine over that time and its lots.",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{"order_id": propInt("The order")}, []string{"order_id"})},
@@ -535,7 +560,8 @@ func mesTools() []mcpTool {
 			InputSchema: jsonSchemaRequired(map[string]interface{}{"code": propStr("Order code, unique"), "item": propStr("Item code"),
 				"quantity": propInt("Quantity ordered"), "asset_id": propInt("Machine"), "total_tag_id": propInt("Piece counter tag"),
 				"good_tag_id": propInt("Good pieces counter tag"), "scrap_tag_id": propInt("Scrap counter tag"),
-				"ideal_cycle_s": propAny("Ideal cycle time, seconds per piece (for performance)")}, []string{"code"})},
+				"ideal_cycle_s": propAny("Ideal cycle time, seconds per piece (for performance)"),
+				"custom":        propAny("Custom values, key → value (list_custom_fields production_order says which)")}, []string{"code"})},
 		{Name: "set_production_order_status", Description: "Move an order through its life: release, start, pause, resume, complete, close, reopen. " +
 			"One order is active (running or paused) per machine.",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{"order_id": propInt("The order"), "action": propStr("release, start, pause, resume, complete, close or reopen"),
@@ -611,11 +637,15 @@ func (s *mcpServer) mesOrderTool(name string, args map[string]interface{}) (stri
 		if id := intArg(args, "asset_id"); id > 0 {
 			q.Set("asset_id", strconv.Itoa(id))
 		}
+		if v := strArg(args, "q"); v != "" {
+			q.Set("q", v)
+		}
+		addCustomFilters(args, q)
 		out, err := s.toolGet("/api/production-orders?" + q.Encode())
 		return out, true, err
 	case "create_production_order":
 		out, err := s.toolPost("/api/production-orders", pick(args, "code", "item", "quantity", "asset_id", "total_tag_id",
-			"good_tag_id", "scrap_tag_id", "ideal_cycle_s"))
+			"good_tag_id", "scrap_tag_id", "ideal_cycle_s", "custom"))
 		return out, true, err
 	case "get_production_order", "set_production_order_status", "add_order_quantity":
 		id, err := needID(args, "order_id")

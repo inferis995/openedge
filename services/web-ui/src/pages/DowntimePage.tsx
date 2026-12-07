@@ -19,6 +19,10 @@ import { QueryState } from '@/components/ui/page-state';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { ColumnVisibilityMenu, DataTablePagination, DataTableToolbar } from '@/components/ui/data-table';
 import { useColumnVisibility, usePagination } from '@/hooks/useDataTable';
+import { CustomFieldValue } from '@/components/custom-fields/CustomFieldValue';
+import { ActiveCustomFilters, CustomFilterMenu, CustomSortHead } from '@/components/custom-fields/CustomListTools';
+import { CustomCsvButtons } from '@/components/custom-fields/CustomCsvButtons';
+import { useCustomList } from '@/components/custom-fields/useCustomList';
 import { confirmAction } from '@/lib/confirm';
 import { Field, Figure, MachineSelect, NativeSelect, TagSelect } from '@/components/mes/common';
 import ReasonTreeEditor from '@/components/mes/ReasonTreeEditor';
@@ -59,14 +63,18 @@ function EventsTab() {
     const [onlyOpen, setOnlyOpen] = useState(false);
     const [search, setSearch] = useState('');
     const [justifying, setJustifying] = useState<DowntimeEvent | null>(null);
+    const { isAdmin } = useAuthStore();
+    // The stops' own fields: columns, filters and sort on the server.
+    const custom = useCustomList('downtime_event');
     const { data: events = [], isLoading, error, refetch } = useQuery({
-        queryKey: ['mes-downtime', machine, onlyOpen],
-        queryFn: () => mesApi.downtime({ asset_id: machine || undefined, unjustified: onlyOpen }),
+        queryKey: ['mes-downtime', machine, onlyOpen, custom.query],
+        queryFn: () => mesApi.downtime({ asset_id: machine || undefined, unjustified: onlyOpen }, custom.query),
         refetchInterval: 10_000,
     });
-    const cols = useColumnVisibility('downtime-events', EVENT_COLUMNS.map((id) => ({
+    const cols = useColumnVisibility('downtime-events', [...EVENT_COLUMNS.map((id) => ({
         id, label: t(id === 'machine' ? 'mes.machine' : `mes.downtime.${id}`), locked: id === 'start',
-    })));
+    })), ...custom.columns]);
+    const customShown = custom.defs.filter((d) => cols.isVisible(`cf.${d.key}`));
     const filtered = useMemo(() => {
         const q = search.trim().toLowerCase();
         if (!q) return events;
@@ -80,8 +88,13 @@ function EventsTab() {
                 filters={<>
                     <div className="w-64"><MachineSelect value={machine} onChange={setMachine} allowAll /></div>
                     <label className="flex min-h-9 items-center gap-2 text-sm"><Switch checked={onlyOpen} onCheckedChange={setOnlyOpen} /> {t('mes.downtime.only_unjustified')}</label>
+                    <CustomFilterMenu list={custom} />
                 </>}
-                actions={<ColumnVisibilityMenu {...cols} />} />
+                actions={<>
+                    <CustomCsvButtons entity="downtime_event" query={custom.query} canImport={isAdmin()} onImported={() => void refetch()} />
+                    <ColumnVisibilityMenu {...cols} />
+                </>} />
+            <ActiveCustomFilters list={custom} />
             <QueryState isLoading={isLoading} error={error} onRetry={() => void refetch()} errorTitle={t('vx.downtime.load_failed')}>
                 {filtered.length === 0 ? (
                     <EmptyState icon={PauseCircle} title={onlyOpen ? t('vx.downtime.all_justified') : t('vx.downtime.empty')}
@@ -98,6 +111,7 @@ function EventsTab() {
                                         {show('reason') && <TableHead>{t('mes.downtime.reason')}</TableHead>}
                                         {show('order') && <TableHead>{t('mes.downtime.order')}</TableHead>}
                                         {show('shift') && <TableHead>{t('mes.downtime.shift')}</TableHead>}
+                                        {customShown.map((d) => <CustomSortHead key={d.key} d={d} list={custom} />)}
                                         <TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
                                     </TableRow>
                                 </TableHeader>
@@ -110,6 +124,7 @@ function EventsTab() {
                                             {show('reason') && <TableCell>{e.reason_name ? <>{e.reason_name} <span className="text-xs text-muted-foreground">({t(`mes.category.${e.category}`)})</span></> : <StatusBadge tone="warning">{t('mes.downtime.to_justify')}</StatusBadge>}</TableCell>}
                                             {show('order') && <TableCell>{e.order_code || '—'}</TableCell>}
                                             {show('shift') && <TableCell>{e.shift_name || '—'}</TableCell>}
+                                            {customShown.map((d) => <TableCell key={d.key}><CustomFieldValue def={d} value={e.custom?.[d.key]} lang={custom.lang} /></TableCell>)}
                                             <TableCell className="text-right"><Button size="sm" variant={e.reason_name ? 'ghost' : 'outline'} onClick={() => setJustifying(e)}>{e.reason_name ? t('common.edit') : t('mes.downtime.justify')}</Button></TableCell>
                                         </TableRow>
                                     ))}

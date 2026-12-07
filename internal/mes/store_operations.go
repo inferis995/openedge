@@ -5,9 +5,12 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"strings"
 	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 )
 
 // Operation is one operation of an order's routing, as it is executed.
@@ -40,12 +43,15 @@ type Operation struct {
 	// Last: the operation is of the routing's last stage (its completion
 	// completes the order).
 	Last bool `json:"last"`
+	// Custom are the operation's custom fields (every value stored; a
+	// handler keeps those the caller's role sees).
+	Custom map[string]interface{} `json:"custom"`
 }
 
 const opCols = `op.id, op.order_id, o.code, op.position, op.seq, op.stage, op.name, op.work_center, op.asset_id, COALESCE(a.name, ''),
 	op.setup_time_s, op.run_time_s, op.quantity, op.status, op.good_qty, op.scrap_qty, op.good_tag_id, op.total_tag_id,
 	op.scrap_tag_id, op.counter_max, op.external_ref, op.started_at, op.completed_at,
-	op.stage = (SELECT MAX(x.stage) FROM production_order_operations x WHERE x.order_id = op.order_id)`
+	op.stage = (SELECT MAX(x.stage) FROM production_order_operations x WHERE x.order_id = op.order_id), op.custom`
 
 const opFrom = ` FROM production_order_operations op JOIN production_orders o ON o.id = op.order_id
 	LEFT JOIN assets a ON a.id = op.asset_id `
@@ -54,11 +60,13 @@ func scanOperation(sc interface{ Scan(...interface{}) error }) (*Operation, erro
 	var op Operation
 	var asset, good, total, scrap sql.NullInt64
 	var st, co sql.NullTime
+	var custom []byte
 	if err := sc.Scan(&op.ID, &op.OrderID, &op.OrderCode, &op.Position, &op.Seq, &op.Stage, &op.Name, &op.WorkCenter, &asset,
 		&op.AssetName, &op.SetupS, &op.RunS, &op.Quantity, &op.Status, &op.Good, &op.Scrap, &good, &total, &scrap, &op.CounterMax,
-		&op.ExternalRef, &st, &co, &op.Last); err != nil {
+		&op.ExternalRef, &st, &co, &op.Last, &custom); err != nil {
 		return nil, err
 	}
+	op.Custom = customfields.Decode(custom)
 	op.AssetID, op.GoodTagID, op.TotalTagID, op.ScrapTagID = intPtr(asset), intPtr(good), intPtr(total), intPtr(scrap)
 	op.StartedAt, op.CompletedAt = timePtr(st), timePtr(co)
 	if op.Quantity > 0 {
@@ -204,6 +212,19 @@ func orderHasOperations(ctx context.Context, q querier, orderID int64) bool {
 // order has not started): the previous ones are dropped. An operation on
 // the order's machine without counter tags of its own reads the order's.
 func replaceOperations(ctx context.Context, q querier, o *Order, steps []RoutingStep) error {
+	// The custom values an operation was given since (the values routes)
+	// stay with its position when the step brings none.
+	kept := map[int][]byte{}
+	if rows, err := q.QueryContext(ctx, `SELECT position, custom FROM production_order_operations WHERE order_id = $1 AND custom <> '{}'`, o.ID); err == nil {
+		for rows.Next() {
+			var pos int
+			var raw []byte
+			if rows.Scan(&pos, &raw) == nil {
+				kept[pos] = raw
+			}
+		}
+		_ = rows.Close()
+	}
 	if _, err := q.ExecContext(ctx, `DELETE FROM production_order_operations WHERE order_id = $1`, o.ID); err != nil {
 		return err
 	}
@@ -221,11 +242,15 @@ func replaceOperations(ctx context.Context, q querier, o *Order, steps []Routing
 				max = o.CounterMax
 			}
 		}
+		custom := customfields.Encode(st.Custom)
+		if len(st.Custom) == 0 && kept[i+1] != nil {
+			custom = kept[i+1]
+		}
 		if _, err := q.ExecContext(ctx, `INSERT INTO production_order_operations (org_id, order_id, position, seq, stage, name, work_center,
-			asset_id, setup_time_s, run_time_s, quantity, good_tag_id, total_tag_id, scrap_tag_id, counter_max, external_ref)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+			asset_id, setup_time_s, run_time_s, quantity, good_tag_id, total_tag_id, scrap_tag_id, counter_max, external_ref, custom)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
 			o.OrgID, o.ID, i+1, st.Step, stages[i], st.Operation, st.WorkCenter, nullInt(st.AssetID), st.SetupS, st.RunS, qty,
-			nullInt(good), nullInt(total), nullInt(scrap), max, st.ExternalRef); err != nil {
+			nullInt(good), nullInt(total), nullInt(scrap), max, st.ExternalRef, custom); err != nil {
 			return err
 		}
 	}
@@ -776,6 +801,30 @@ func routingOEE(ops []OperationSummary, q Quantities) OrderOEE {
 
 // routingJSON is a routing written back with what was resolved (machines
 // by id, numbered steps), as the order keeps it.
+// checkStepCustom checks the custom values each step of a routing gives
+// its operation, and puts them in their stored form.
+func (s *Store) checkStepCustom(ctx context.Context, org int, steps []RoutingStep, actor customfields.Actor) error {
+	for i := range steps {
+		if len(steps[i].Custom) == 0 {
+			continue
+		}
+		vals, err := s.cf().Check(ctx, org, customfields.OrderOperation, customfields.Write{Actor: actorOr(actor), Creating: true,
+			State: OpPending, Input: steps[i].Custom})
+		if err != nil {
+			var fe customfields.Errors
+			if errors.As(err, &fe) {
+				for j := range fe {
+					fe[j].Key = fmt.Sprintf("routing[%d].%s", i, fe[j].Key)
+				}
+				return fe
+			}
+			return err
+		}
+		steps[i].Custom = vals
+	}
+	return nil
+}
+
 func routingJSON(steps []RoutingStep) json.RawMessage {
 	if len(steps) == 0 {
 		return json.RawMessage("[]")

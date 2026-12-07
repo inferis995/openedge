@@ -1,4 +1,5 @@
 import api from './client';
+import type { CustomQuery, CustomValues } from './customFields';
 
 // The MES-lite (docs/MES.md): production orders, downtime, SPC, lot
 // traceability and the ERP connectors. Each part is a module the
@@ -45,6 +46,8 @@ export interface ProductionOrder {
     notes: string;
     progress: number;
     created_at: string;
+    /** The organization's own fields (docs/CUSTOM_FIELDS.md): those the user sees. */
+    custom?: CustomValues;
 }
 
 export interface OrderInput {
@@ -63,6 +66,7 @@ export interface OrderInput {
     planned_start?: string;
     planned_end?: string;
     notes?: string;
+    custom?: CustomValues;
 }
 
 export interface OrderEvent {
@@ -133,6 +137,7 @@ export interface DowntimeEvent {
     source: 'auto' | 'manual';
     planned_time: boolean;
     justified: boolean;
+    custom?: CustomValues;
 }
 
 export interface OrderSummary {
@@ -248,6 +253,10 @@ export interface ChartPoint {
     taken_at: string;
     values?: number[];
     violations: number[];
+    source?: string;
+    by?: string;
+    note?: string;
+    custom?: CustomValues;
 }
 
 export interface Capability {
@@ -277,6 +286,7 @@ export interface SampleInput {
     order_id?: number;
     lot_id?: number;
     note?: string;
+    custom?: CustomValues;
 }
 
 export interface SampleResult {
@@ -296,6 +306,7 @@ export interface Lot {
     status: string;
     notes: string;
     created_at: string;
+    custom?: CustomValues;
 }
 
 export interface TraceNode {
@@ -374,8 +385,8 @@ const q = (params: Record<string, string | number | boolean | undefined>) => {
 export const mesApi = {
     machines: async (): Promise<Machine[]> => (await api.get('/uns/machines')).data ?? [],
 
-    orders: async (f: { status?: string; asset_id?: number; q?: string } = {}): Promise<ProductionOrder[]> =>
-        (await api.get('/production-orders', { params: q(f) })).data ?? [],
+    orders: async (f: { status?: string; asset_id?: number; q?: string } = {}, custom: CustomQuery = {}): Promise<ProductionOrder[]> =>
+        (await api.get('/production-orders', { params: { ...q(f), ...custom } })).data ?? [],
     order: async (id: number): Promise<OrderSummary> => (await api.get(`/production-orders/${id}`)).data,
     current: async (assetId: number): Promise<OrderSummary | null> => {
         const d = (await api.get('/production-orders/current', { params: { asset_id: assetId } })).data;
@@ -389,12 +400,12 @@ export const mesApi = {
     quantity: async (id: number, good: number, scrap: number, reason = ''): Promise<ProductionOrder> =>
         (await api.post(`/production-orders/${id}/quantities`, { good, scrap, reason })).data,
 
-    downtime: async (f: { asset_id?: number; unjustified?: boolean; open?: boolean; from?: string; to?: string; limit?: number } = {}): Promise<DowntimeEvent[]> =>
-        (await api.get('/downtime/events', { params: q(f) })).data ?? [],
-    recordDowntime: async (d: { asset_id: number; start_at: string; end_at: string; reason_id?: number; comment?: string }): Promise<DowntimeEvent> =>
+    downtime: async (f: { asset_id?: number; unjustified?: boolean; open?: boolean; from?: string; to?: string; limit?: number } = {}, custom: CustomQuery = {}): Promise<DowntimeEvent[]> =>
+        (await api.get('/downtime/events', { params: { ...q(f), ...custom } })).data ?? [],
+    recordDowntime: async (d: { asset_id: number; start_at: string; end_at: string; reason_id?: number; comment?: string; custom?: CustomValues }): Promise<DowntimeEvent> =>
         (await api.post('/downtime/events', d)).data,
-    justify: async (id: number, reasonId: number, comment = ''): Promise<DowntimeEvent> =>
-        (await api.put(`/downtime/events/${id}/justify`, { reason_id: reasonId, comment })).data,
+    justify: async (id: number, reasonId: number, comment = '', custom?: CustomValues): Promise<DowntimeEvent> =>
+        (await api.put(`/downtime/events/${id}/justify`, { reason_id: reasonId, comment, custom })).data,
     reasons: async (): Promise<{ reasons: Reason[]; oee_losses: string[] }> => (await api.get('/downtime/reasons')).data,
     saveReason: async (r: Partial<Reason>): Promise<Reason> =>
         r.id ? (await api.put(`/downtime/reasons/${r.id}`, r)).data : (await api.post('/downtime/reasons', r)).data,
@@ -421,7 +432,8 @@ export const mesApi = {
     due: async (assetId?: number): Promise<Characteristic[]> =>
         (await api.get('/quality/due', { params: q({ asset_id: assetId }) })).data ?? [],
 
-    lots: async (f: { q?: string; kind?: string } = {}): Promise<Lot[]> => (await api.get('/traceability/lots', { params: q(f) })).data ?? [],
+    lots: async (f: { q?: string; kind?: string } = {}, custom: CustomQuery = {}): Promise<Lot[]> =>
+        (await api.get('/traceability/lots', { params: { ...q(f), ...custom } })).data ?? [],
     lot: async (id: number): Promise<{ lot: Lot; links: LotLink[] }> => (await api.get(`/traceability/lots/${id}`)).data,
     saveLot: async (l: Partial<Lot>): Promise<Lot> =>
         l.id ? (await api.put(`/traceability/lots/${l.id}`, l)).data : (await api.post('/traceability/lots', l)).data,
@@ -432,7 +444,12 @@ export const mesApi = {
     trace: async (id: number, direction: 'forward' | 'backward'): Promise<TraceResponse> =>
         (await api.get(`/traceability/lots/${id}/trace`, { params: { direction } })).data,
 
-    erpFields: async (): Promise<{ orders: string[]; confirmations: string[]; directory: string }> => (await api.get('/erp/fields')).data,
+    erpFields: async (): Promise<{
+        orders: string[]; confirmations: string[]; directory: string;
+        /** The organization's custom fields a mapping can name (custom.<key>). */
+        custom_orders?: { field: string; label: string; type: string }[];
+        custom_operations?: { field: string; label: string; type: string }[];
+    }> => (await api.get('/erp/fields')).data,
     connectors: async (): Promise<Connector[]> => (await api.get('/erp/connectors')).data ?? [],
     saveConnector: async (c: Partial<Connector>): Promise<Connector> =>
         c.id ? (await api.put(`/erp/connectors/${c.id}`, c)).data : (await api.post('/erp/connectors', c)).data,

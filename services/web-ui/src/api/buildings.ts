@@ -1,4 +1,5 @@
 import api from './client';
+import type { CustomQuery, CustomValues } from './customFields';
 
 // Advanced buildings: HVAC fault detection (module fdd, docs/BUILDINGS.md),
 // the Aeroporti pack (module airport, docs/AIRPORT.md) and the CMMS (module
@@ -371,6 +372,7 @@ export interface WorkOrder {
     labor?: { id: number; who: string; hours: number; rate: number; note: string; at: string }[];
     photo_list?: { id: number; filename: string; content_type: string; size: number; by: string; at: string }[];
     events?: { from: string; to: string; action: string; by: string; note: string; at: string }[];
+    custom?: CustomValues;
 }
 
 export interface CmmsAsset {
@@ -393,6 +395,7 @@ export interface CmmsAsset {
     open_work_orders: number;
     run_hours?: number;
     cycles?: number;
+    custom?: CustomValues;
 }
 
 export interface SparePart { id: number; code: string; name: string; unit: string; stock: number; min_stock: number; unit_cost: number; location: string; low: boolean }
@@ -440,11 +443,12 @@ export interface WOInput {
     checklist?: string[];
     source?: string;
     source_ref?: number;
+    custom?: CustomValues;
 }
 
 export const cmmsApi = {
-    workOrders: async (f: { status?: string; mine?: boolean; asset_id?: number; q?: string } = {}): Promise<WorkOrder[]> => {
-        const q = new URLSearchParams();
+    workOrders: async (f: { status?: string; mine?: boolean; asset_id?: number; q?: string } = {}, custom: CustomQuery = {}): Promise<WorkOrder[]> => {
+        const q = new URLSearchParams(custom);
         if (f.status) q.set('status', f.status);
         if (f.mine) q.set('mine', '1');
         if (f.asset_id) q.set('asset_id', String(f.asset_id));
@@ -471,7 +475,7 @@ export const cmmsApi = {
     },
     photoBlob: async (id: number, photo: number): Promise<Blob> =>
         (await api.get(`/cmms/work-orders/${id}/photos/${photo}`, { responseType: 'blob' })).data,
-    assets: async (): Promise<CmmsAsset[]> => (await api.get('/cmms/assets')).data,
+    assets: async (custom: CustomQuery = {}): Promise<CmmsAsset[]> => (await api.get('/cmms/assets', { params: custom })).data,
     saveAsset: async (a: Partial<CmmsAsset>): Promise<CmmsAsset> =>
         a.id ? (await api.put(`/cmms/assets/${a.id}`, a)).data : (await api.post('/cmms/assets', a)).data,
     deleteAsset: async (id: number) => { await api.delete(`/cmms/assets/${id}`); },

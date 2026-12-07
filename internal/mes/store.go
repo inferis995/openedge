@@ -5,8 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
+	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 	"github.com/ralph/industrial-edge-middleware/internal/shifts"
 )
@@ -59,6 +61,32 @@ type Store struct {
 	Hooks Hooks
 	// Now is the clock (tests); time.Now when nil.
 	Now func() time.Time
+	// CF checks the custom fields of orders, operations, lots, stops and
+	// samples (one made on the database when nil).
+	CF     *customfields.Service
+	cfOnce sync.Once
+}
+
+// Fields is the custom fields service the store checks values with.
+func (s *Store) Fields() *customfields.Service { return s.cf() }
+
+// cf is the custom fields service.
+func (s *Store) cf() *customfields.Service {
+	s.cfOnce.Do(func() {
+		if s.CF == nil {
+			s.CF = customfields.For(s.DB)
+		}
+	})
+	return s.CF
+}
+
+// actorOr is who writes custom values: an internal writer (the ERP import)
+// acts as an administrator.
+func actorOr(a customfields.Actor) customfields.Actor {
+	if a.Role == "" {
+		return customfields.SystemActor
+	}
+	return a
 }
 
 func (s *Store) now() time.Time {

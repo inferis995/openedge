@@ -638,4 +638,3 @@ func machineOfRequest(c *gin.Context, db *sql.DB) (int, int, bool) {
 	}
 	return org, id, true
 }
-

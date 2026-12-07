@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { CustomFieldsCard } from '@/components/custom-fields/CustomFieldsCard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Camera, CheckCircle2, Circle } from 'lucide-react';
@@ -69,6 +70,8 @@ export default function WorkOrderDetail({ id, compact = false }: { id: number; c
             </div>
             <div className={compact ? 'text-lg font-semibold' : 'text-base font-medium'}>{w.title}</div>
             {w.description && <p className="whitespace-pre-wrap text-muted-foreground">{w.description}</p>}
+            <CustomFieldsCard key={`${w.id}-${w.status}`} entity="work_order" id={w.id} compact={compact}
+                onSaved={() => qc.invalidateQueries({ queryKey: ['cmms-wos'] })} />
 
             {(w.checklist ?? []).length > 0 && (
                 <div className="space-y-1">

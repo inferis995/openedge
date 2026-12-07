@@ -902,6 +902,7 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 	tools = append(tools, alarmWorkflowTools()...)
 	tools = append(tools, energyTools()...)
 	tools = append(tools, mesTools()...)
+	tools = append(tools, customFieldTools()...)
 	tools = append(tools, buildingsTools()...)
 	tools = append(tools, complianceTools()...)
 	for i := range tools {
@@ -1156,6 +1157,9 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		return out, err
 	}
 	if out, ok, err := s.mesTool(name, args); ok {
+		return out, err
+	}
+	if out, ok, err := s.customFieldTool(name, args); ok {
 		return out, err
 	}
 	if out, ok, err := s.buildingsTool(name, args); ok {

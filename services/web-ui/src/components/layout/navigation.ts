@@ -21,7 +21,7 @@ import {
     ArrowLeftRight, GitBranch, MonitorSmartphone, PauseCircle, ClipboardCheck,
     Thermometer, AirVent, Plane, PlaneTakeoff, Receipt, Hammer, Boxes, Package,
     ClipboardPen, Link2, PenLine, Archive, FileCheck, KeyRound, UserPlus, LayoutGrid,
-    HardDrive, Database, Key, ScrollText, Webhook, Share2, Lock, Stethoscope, Settings2, Code2,
+    HardDrive, Database, Key, ScrollText, Webhook, Share2, Lock, Stethoscope, Settings2, Code2, ListPlus, PackageSearch,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -92,6 +92,9 @@ const SETTINGS: SettingsSection[] = [
             // recipes are operational data and stay in Produzione
             // (docs/MODULES.md, "Where a module's pages live").
             { key: 'nav.oee_profiles', path: '/settings/modules/oee-profiles', icon: Gauge, hint: 'nav.hint.oee_profiles', scope: 'all' },
+            // The organization's own fields on orders, lots, machines,
+            // articles, work orders… (docs/CUSTOM_FIELDS.md).
+            { key: 'nav.custom_fields', path: '/settings/modules/custom-fields', icon: ListPlus, hint: 'nav.hint.custom_fields', scope: 'admin' },
         ],
     },
     {
@@ -239,6 +242,7 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
             items: [
                 { key: 'nav.operator_panel', path: '/operator-panel', icon: MonitorSmartphone, hint: 'nav.hint.operator_panel' },
                 { key: 'nav.production_orders', path: '/production-orders', icon: ClipboardCheck, hint: 'nav.hint.production_orders' },
+                { key: 'nav.articles', path: '/articles', icon: PackageSearch, hint: 'nav.hint.articles' },
                 { key: 'nav.downtime', path: '/downtime', icon: PauseCircle, hint: 'nav.hint.downtime' },
                 { key: 'nav.shifts', path: '/shifts', icon: Clock, hint: 'nav.hint.shifts' },
                 { key: 'nav.recipes', path: '/recipes', icon: ChefHat, hint: 'nav.hint.recipes' },

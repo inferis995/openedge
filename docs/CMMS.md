@@ -26,6 +26,13 @@ HVAC unit of FDD (`equipment_id`), an airport gate (`gate_id`). Its **run
 hours** and **cycles** come from tags (often calculated tags: the integral of
 a running state, a counter of starts — [CALCULATED_TAGS.md](CALCULATED_TAGS.md)).
 
+Assets and work orders carry the organization's custom fields (a
+supplier's contract number, a failure cause, a permit number): forms,
+columns, filters, CSV, reports, the work order on the technician's phone
+([CUSTOM_FIELDS.md](CUSTOM_FIELDS.md)). A work order's fields are the
+technicians' to fill unless a field says otherwise; a plan's work order gets
+the defaults.
+
 ## Work orders
 
 | | |

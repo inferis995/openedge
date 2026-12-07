@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -86,7 +87,7 @@ func (m *Mapping) Validate() error {
 		return false
 	}
 	for k, v := range m.Orders {
-		if !known(OrderFields, k) && k != FieldOperations {
+		if !known(OrderFields, k) && k != FieldOperations && !IsCustomField(k) {
 			return fmt.Errorf("mapping.orders: unknown field %q (%s)", k, strings.Join(OrderFields, ", "))
 		}
 		if strings.TrimSpace(v) == "" || len(v) > 120 {
@@ -94,7 +95,7 @@ func (m *Mapping) Validate() error {
 		}
 	}
 	for k, v := range m.Confirmations {
-		if !known(ConfirmationFields, k) {
+		if !known(ConfirmationFields, k) && !IsCustomField(k) {
 			return fmt.Errorf("mapping.confirmations: unknown field %q (%s)", k, strings.Join(ConfirmationFields, ", "))
 		}
 		if strings.TrimSpace(v) == "" || len(v) > 120 {
@@ -107,7 +108,7 @@ func (m *Mapping) Validate() error {
 		fields []string
 	}{{"operations", m.Operations, OperationFields}, {"operation_confirmations", m.OperationConfirmations, OperationConfirmationFields}} {
 		for k, v := range sec.m {
-			if !known(sec.fields, k) {
+			if !known(sec.fields, k) && !IsCustomField(k) {
 				return fmt.Errorf("mapping.%s: unknown field %q (%s)", sec.name, k, strings.Join(sec.fields, ", "))
 			}
 			if strings.TrimSpace(v) == "" || len(v) > 120 {
@@ -130,6 +131,42 @@ func (m *Mapping) confirmation(field string) string {
 		return v
 	}
 	return field
+}
+
+// CustomPrefix marks a custom field in a mapping: "custom.colore" is the
+// organization's field colore (docs/CUSTOM_FIELDS.md).
+const CustomPrefix = "custom."
+
+var customKeyRe = regexp.MustCompile(`^custom\.[a-z][a-z0-9_]{0,39}$`)
+
+// IsCustomField says whether a mapping key names a custom field.
+func IsCustomField(k string) bool { return customKeyRe.MatchString(k) }
+
+// customKeys are the custom fields a mapping section names, sorted.
+func customKeys(sec map[string]string) []string {
+	var out []string
+	for k := range sec {
+		if IsCustomField(k) {
+			out = append(out, k)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// CustomOf takes the custom fields out of a record (by key, without the
+// prefix).
+func CustomOf(r map[string]string) map[string]string {
+	var out map[string]string
+	for k, v := range r {
+		if IsCustomField(k) {
+			if out == nil {
+				out = map[string]string{}
+			}
+			out[strings.TrimPrefix(k, CustomPrefix)] = v
+		}
+	}
+	return out
 }
 
 // Record is one ERP order, by OpenEdge field.
@@ -197,6 +234,17 @@ func ParseCSV(r io.Reader, delim rune, m *Mapping) ([]Record, error) {
 	if _, ok := col[codeCol]; !ok {
 		return nil, fmt.Errorf("the header has no %q column (the order code)", m.order(FieldCode))
 	}
+	customCols := map[string]int{}
+	for h, i := range col {
+		if IsCustomField(h) {
+			customCols[h] = i
+		}
+	}
+	for _, f := range customKeys(m.Orders) {
+		if i, ok := col[strings.ToLower(m.Orders[f])]; ok {
+			customCols[f] = i
+		}
+	}
 	var out []Record
 	for line := 2; ; line++ {
 		row, err := cr.Read()
@@ -215,6 +263,16 @@ func ParseCSV(r io.Reader, delim rune, m *Mapping) ([]Record, error) {
 			if i, ok := col[strings.ToLower(m.order(f))]; ok && i < len(row) {
 				v := strings.TrimSpace(row[i])
 				if v != "" {
+					rec[f] = v
+					empty = false
+				}
+			}
+		}
+		// Custom fields: the columns the mapping names, and any column
+		// headed custom.<key>.
+		for f, i := range customCols {
+			if i < len(row) {
+				if v := strings.TrimSpace(row[i]); v != "" {
 					rec[f] = v
 					empty = false
 				}
@@ -306,7 +364,7 @@ func ParseItems(list []interface{}, m *Mapping) ([]Record, error) {
 	var out []Record
 	for _, it := range list {
 		rec := Record{}
-		for _, f := range OrderFields {
+		for _, f := range append(append([]string{}, OrderFields...), customKeys(m.Orders)...) {
 			if x, ok := lookup(it, m.order(f)); ok {
 				if s := strings.TrimSpace(scalar(x)); s != "" {
 					rec[f] = s
@@ -345,6 +403,10 @@ type Order struct {
 	Notes           string
 	// Operations is the order's routing, when the ERP sends one.
 	Operations []OrderOperation
+	// Custom are the custom fields the record carries, by key, as text:
+	// the custom fields engine reads them (numbers 1.234,5, dates
+	// DD/MM/YYYY, an option by its label).
+	Custom map[string]string
 }
 
 // TimeLayouts are the date formats an import understands, after the
@@ -432,6 +494,7 @@ func (r Record) ToOrder(layout string, loc *time.Location) (*Order, error) {
 		return nil, err
 	}
 	o.Operations = ops
+	o.Custom = CustomOf(r)
 	return o, nil
 }
 
@@ -448,6 +511,9 @@ type Confirmation struct {
 	StartedAt   *time.Time
 	CompletedAt *time.Time
 	ClosedAt    *time.Time
+	// Custom are the order's custom fields, by key, as text: those the
+	// mapping names (custom.<key>) are written.
+	Custom map[string]string
 }
 
 func (c *Confirmation) values(layout string) map[string]string {
@@ -461,9 +527,13 @@ func (c *Confirmation) values(layout string) map[string]string {
 		return p.Format(layout)
 	}
 	num := func(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
-	return map[string]string{ConfCode: c.Code, ConfExternalRef: c.ExternalRef, ConfItem: c.Item, ConfStatus: c.Status,
+	out := map[string]string{ConfCode: c.Code, ConfExternalRef: c.ExternalRef, ConfItem: c.Item, ConfStatus: c.Status,
 		ConfGood: num(c.Good), ConfScrap: num(c.Scrap), ConfUOM: c.UOM, ConfMachine: c.Machine,
 		ConfStartedAt: t(c.StartedAt), ConfCompletedAt: t(c.CompletedAt), ConfClosedAt: t(c.ClosedAt)}
+	for k, v := range c.Custom {
+		out[CustomPrefix+k] = v
+	}
+	return out
 }
 
 // WriteCSV writes confirmations with a header row, the columns named by
@@ -471,8 +541,9 @@ func (c *Confirmation) values(layout string) map[string]string {
 func WriteCSV(w io.Writer, delim rune, m *Mapping, layout string, list []Confirmation) error {
 	cw := csv.NewWriter(w)
 	cw.Comma = delim
-	head := make([]string, len(ConfirmationFields))
-	for i, f := range ConfirmationFields {
+	fields := append(append([]string{}, ConfirmationFields...), customKeys(m.Confirmations)...)
+	head := make([]string, len(fields))
+	for i, f := range fields {
 		head[i] = m.confirmation(f)
 	}
 	if err := cw.Write(head); err != nil {
@@ -480,8 +551,8 @@ func WriteCSV(w io.Writer, delim rune, m *Mapping, layout string, list []Confirm
 	}
 	for i := range list {
 		v := list[i].values(layout)
-		row := make([]string, len(ConfirmationFields))
-		for j, f := range ConfirmationFields {
+		row := make([]string, len(fields))
+		for j, f := range fields {
 			row[j] = SafeCell(v[f])
 		}
 		if err := cw.Write(row); err != nil {
@@ -516,7 +587,7 @@ func SafeCell(s string) string {
 func (c *Confirmation) JSON(m *Mapping, layout string) map[string]interface{} {
 	out := map[string]interface{}{}
 	v := c.values(layout)
-	for _, f := range ConfirmationFields {
+	for _, f := range append(append([]string{}, ConfirmationFields...), customKeys(m.Confirmations)...) {
 		var val interface{} = v[f]
 		if f == ConfGood || f == ConfScrap {
 			val = map[string]float64{ConfGood: c.Good, ConfScrap: c.Scrap}[f]

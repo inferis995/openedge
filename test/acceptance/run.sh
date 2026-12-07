@@ -2266,6 +2266,7 @@ check "MCP: get_energy_balance says the module is switched off" 1 "$(grep -c 'is
 check "org A keeps its energy pages and API" 200 "$(aapi GET /energy/meters)"
 api PUT "/organizations/$RIVAL/modules" '{"enable":["energy"]}' > /dev/null
 . "$ROOT/test/acceptance/mes.sh"
+. "$ROOT/test/acceptance/customfields.sh"
 . "$ROOT/test/acceptance/buildings.sh"
 . "$ROOT/test/acceptance/compliance.sh"
 

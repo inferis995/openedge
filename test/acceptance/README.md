@@ -61,3 +61,15 @@ through audited BACnet writes at the gateway's priority, with a delayed
 arrival, a cancelled flight and a manual override; PCA and 400 Hz use is
 billed to the right flights; an AGL fault is an alarm; the three reports,
 CLI, MCP, the modules switched off and another organization kept out.
+
+It also checks the custom fields (`customfields.sh`, docs/CUSTOM_FIELDS.md),
+right after the MES: fields defined on orders and lots through the API (a
+required job number with its format, a choice with a default, a mould locked
+once the order runs, a cost only administrators see), orders created through
+the API and through the ERP's CSV with columns mapped to custom fields, the
+values refused with their codes, the operator's view and rights, filters,
+sort and search of the list, `…/_order` on the namespace with the fields
+everybody sees (and again after a change), the confirmation carrying a field
+back to the ERP, CSV export and import line by line, a PDF report with
+custom columns, the CLI and MCP, a field deleted and restored with its
+values, and another organization seeing none of it.

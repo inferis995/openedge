@@ -1,4 +1,5 @@
 import api from './client';
+import type { CustomValues } from './customFields';
 import type { DowntimeEvent, ProductionOrder } from './mes';
 
 // The routing of a production order executed operation by operation
@@ -31,6 +32,7 @@ export interface Operation {
     progress: number;
     /** Of the routing's last stage: completing it completes the order. */
     last: boolean;
+    custom?: CustomValues;
 }
 
 export interface OperationSummary extends Operation {

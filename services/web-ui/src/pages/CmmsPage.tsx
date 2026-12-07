@@ -18,6 +18,13 @@ import { Textarea } from '@/components/ui/textarea';
 import { cmmsApi, type WOPriority } from '@/api/buildings';
 import { PriorityBadge, StatusBadge, Tile } from '@/components/buildings/common';
 import WorkOrderDetail from '@/components/buildings/WorkOrderDetail';
+import { CustomFieldsForm } from '@/components/custom-fields/CustomFieldsForm';
+import { CustomFieldValue } from '@/components/custom-fields/CustomFieldValue';
+import { ActiveCustomFilters, CustomFilterMenu, CustomSortHead } from '@/components/custom-fields/CustomListTools';
+import { CustomCsvButtons } from '@/components/custom-fields/CustomCsvButtons';
+import { useCustomForm } from '@/components/custom-fields/useCustomForm';
+import { useCustomList } from '@/components/custom-fields/useCustomList';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { apiError, lastDays, money, num, PRIORITY_ORDER } from '@/lib/buildings';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { PageHeader } from '@/components/ui/page-header';
@@ -28,25 +35,26 @@ import { PageHeader } from '@/components/ui/page-header';
 function NewWorkOrder({ onClose }: { onClose: (id?: number) => void }) {
     const { t } = useTranslation();
     const qc = useQueryClient();
-    const assets = useQuery({ queryKey: ['cmms-assets'], queryFn: cmmsApi.assets });
+    const assets = useQuery({ queryKey: ['cmms-assets'], queryFn: () => cmmsApi.assets() });
     const [title, setTitle] = useState('');
     const [description, setDescription] = useState('');
     const [asset, setAsset] = useState('');
     const [priority, setPriority] = useState<WOPriority>('medium');
     const [assignee, setAssignee] = useState('');
     const [steps, setSteps] = useState('');
+    const cf = useCustomForm('work_order', { state: 'open' });
     const save = useMutation({
         mutationFn: () => cmmsApi.create({ title, description, asset_id: asset ? Number(asset) : null, priority, assignee,
-            checklist: steps.split('\n').map(s => s.trim()).filter(Boolean) }),
+            checklist: steps.split('\n').map(s => s.trim()).filter(Boolean), custom: cf.payload() }),
         onSuccess: w => {
             qc.invalidateQueries({ queryKey: ['cmms-wos'] });
             onClose(w.id);
         },
-        onError: e => toast.error(apiError(e)),
+        onError: e => { if (!cf.serverErrors(e)) toast.error(apiError(e)); },
     });
     return (
         <Dialog open onOpenChange={o => !o && onClose()}>
-            <DialogContent className="max-w-xl">
+            <DialogContent className="max-h-[92vh] max-w-xl overflow-y-auto">
                 <DialogHeader><DialogTitle>{t('bld.cmms.new')}</DialogTitle></DialogHeader>
                 <div className="grid grid-cols-2 gap-3 text-sm">
                     <div className="col-span-2"><Label>{t('bld.cmms.title_field')}</Label><Input value={title} onChange={e => setTitle(e.target.value)} /></div>
@@ -67,9 +75,10 @@ function NewWorkOrder({ onClose }: { onClose: (id?: number) => void }) {
                     <div className="col-span-2"><Label>{t('bld.cmms.assignee')}</Label><Input value={assignee} onChange={e => setAssignee(e.target.value)} /></div>
                     <div className="col-span-2"><Label>{t('bld.cmms.checklist_lines')}</Label><Textarea rows={3} value={steps} placeholder={t('vx.cmms.steps_placeholder')} onChange={e => setSteps(e.target.value)} /></div>
                 </div>
+                {cf.has && <div className="border-t pt-4"><CustomFieldsForm {...cf.formProps} idPrefix="wo-cf" /></div>}
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onClose()}>{t('common.cancel')}</Button>
-                    <Button onClick={() => save.mutate()} disabled={!title || save.isPending}>{t('bld.save')}</Button>
+                    <Button onClick={() => { if (cf.validate()) save.mutate(); }} disabled={!title || save.isPending}>{t('bld.save')}</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -83,9 +92,12 @@ export default function CmmsPage() {
     const [creating, setCreating] = useState(false);
     const [onlyActive, setOnlyActive] = useState(true);
     const open = Number(params.get('wo')) || null;
+    const isAdmin = useAuthStore().isAdmin();
+    // The work orders' own fields: columns, filters and sort on the server.
+    const custom = useCustomList('work_order', !!selectedOrgId);
     const wos = useQuery({
-        queryKey: ['cmms-wos', selectedOrgId, onlyActive],
-        queryFn: () => cmmsApi.workOrders(onlyActive ? { status: 'open,assigned,in_progress,on_hold' } : {}),
+        queryKey: ['cmms-wos', selectedOrgId, onlyActive, custom.query],
+        queryFn: () => cmmsApi.workOrders(onlyActive ? { status: 'open,assigned,in_progress,on_hold' } : {}, custom.query),
         enabled: !!selectedOrgId,
         refetchInterval: 30_000,
     });
@@ -95,9 +107,10 @@ export default function CmmsPage() {
         return (wos.data ?? []).filter(w => !q || [w.number, w.title, w.asset, w.assignee].some(v => v?.toLowerCase().includes(q)));
     }, [wos.data, search]);
     const page = usePagination(rows, 25);
-    const cols = useColumnVisibility('cmms-work-orders', ['asset', 'priority', 'status', 'assignee', 'source', 'total'].map(id => ({
+    const cols = useColumnVisibility('cmms-work-orders', [...['asset', 'priority', 'status', 'assignee', 'source', 'total'].map(id => ({
         id, label: t(id === 'asset' ? 'bld.cmms.asset' : id === 'priority' ? 'bld.cmms.priority_field' : id === 'status' ? 'bld.cmms.status_field' : `bld.cmms.${id}`),
-    })));
+    })), ...custom.columns]);
+    const customShown = custom.defs.filter(d => cols.isVisible(`cf.${d.key}`));
     const vis = cols.isVisible;
     const month = lastDays(30);
     const kpis = useQuery({ queryKey: ['cmms-kpis', selectedOrgId], queryFn: () => cmmsApi.kpis(month.from, month.to), enabled: !!selectedOrgId });
@@ -126,8 +139,15 @@ export default function CmmsPage() {
                 <Tile label={t('bld.cmms.mttr')} value={num(k?.reliability[0]?.mttr_hours, lang, 1)} unit="h" period={t('bld.last_days', { count: 30 })} help={t('vx.downtime.kpi.mttr')} />
             </div>
             <DataTableToolbar search={search} onSearch={setSearch} searchPlaceholder={t('vx.cmms.search')}
-                filters={<label className="flex min-h-9 items-center gap-2 text-sm"><Switch checked={onlyActive} onCheckedChange={setOnlyActive} />{t('bld.cmms.only_active')}</label>}
-                actions={<ColumnVisibilityMenu {...cols} />} />
+                filters={<>
+                    <label className="flex min-h-9 items-center gap-2 text-sm"><Switch checked={onlyActive} onCheckedChange={setOnlyActive} />{t('bld.cmms.only_active')}</label>
+                    <CustomFilterMenu list={custom} />
+                </>}
+                actions={<>
+                    <CustomCsvButtons entity="work_order" query={custom.query} canImport={isAdmin} onImported={() => void wos.refetch()} />
+                    <ColumnVisibilityMenu {...cols} />
+                </>} />
+            <ActiveCustomFilters list={custom} />
             <QueryState isLoading={wos.isLoading} error={wos.error} onRetry={() => void wos.refetch()} errorTitle={t('vx.cmms.load_failed')}>
                 {rows.length === 0 ? (
                     <EmptyState icon={ClipboardList} title={search ? t('vx.cmms.no_match') : onlyActive ? t('vx.cmms.none_active') : t('vx.cmms.empty')}
@@ -147,6 +167,7 @@ export default function CmmsPage() {
                                         {vis('assignee') && <TableHead>{t('bld.cmms.assignee')}</TableHead>}
                                         {vis('source') && <TableHead>{t('bld.cmms.source')}</TableHead>}
                                         {vis('total') && <TableHead className="text-right">{t('bld.cmms.total')}</TableHead>}
+                                        {customShown.map(d => <CustomSortHead key={d.key} d={d} list={custom} />)}
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
@@ -160,6 +181,7 @@ export default function CmmsPage() {
                                             {vis('assignee') && <TableCell>{w.assignee || '—'}</TableCell>}
                                             {vis('source') && <TableCell>{t(`bld.cmms.source_name.${w.source}`)}</TableCell>}
                                             {vis('total') && <TableCell className="text-right tabular-nums">{money(w.total_cost, lang)}</TableCell>}
+                                            {customShown.map(d => <TableCell key={d.key}><CustomFieldValue def={d} value={w.custom?.[d.key]} lang={custom.lang} /></TableCell>)}
                                         </TableRow>
                                     ))}
                                 </TableBody>

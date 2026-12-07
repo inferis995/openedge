@@ -636,6 +636,19 @@ Al momento della creazione il sistema crea automaticamente:
 - ACL sul proprio Unified Namespace `uns/{org_id}/#` (lettura; scrittura solo su `…/_set` per le utenze esterne abilitate)
 - Credenziali MQTT salvate in `org_mqtt_credentials`
 
+### Campi personalizzati dell'organizzazione
+
+Dopo aver creato l'organizzazione, chiedi all'utente quali informazioni
+tiene sui suoi ordini, lotti, macchine e articoli (commessa, cliente,
+stampo, scadenza, allergeni, batch record…) e configurale come campi
+personalizzati (Impostazioni › Moduli › Campi personalizzati, o
+`openedge custom-fields create|presets apply …`): un modello pronto per
+settore (`general`, `food`, `automotive`, `plastics`, `pharma`) è un buon
+punto di partenza. Se l'ERP manda già questi dati, mappali nel connettore
+(`custom.<chiave>`). La ricerca testuale nei campi usa l'estensione
+`pg_trgm` (presente nell'immagine TimescaleDB e nei pacchetti PostgreSQL):
+senza, funziona ma senza indice. Dettagli: docs/CUSTOM_FIELDS.md.
+
 ### Invita org admin
 
 ```bash

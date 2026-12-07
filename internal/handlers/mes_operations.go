@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/compliance/esign"
+	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 	"github.com/ralph/industrial-edge-middleware/internal/mes"
 )
 
@@ -33,6 +34,9 @@ func (h *MESHandler) ListOperations(c *gin.Context) {
 	ops := s.Operations
 	if ops == nil {
 		ops = []mes.OperationSummary{}
+	}
+	for i := range ops {
+		ops[i].Custom = h.cfVisible(c, org, customfields.OrderOperation, ops[i].Custom)
 	}
 	c.JSON(http.StatusOK, ops)
 }
@@ -90,6 +94,7 @@ func (h *MESHandler) OperationAction(c *gin.Context) {
 	}
 	mesAudit(c, h, "mes.operation."+action, map[string]interface{}{"org_id": org, "order_id": id, "operation_id": opID,
 		"operation": out.Name, "status": out.Status, "signature_id": sigID})
+	out.Custom = h.cfVisible(c, org, customfields.OrderOperation, out.Custom)
 	c.JSON(http.StatusOK, out)
 }
 
@@ -123,6 +128,7 @@ func (h *MESHandler) OperationQuantity(c *gin.Context) {
 		return
 	}
 	mesAudit(c, h, "mes.operation.quantity", map[string]interface{}{"order_id": id, "operation_id": opID, "good": req.Good, "scrap": req.Scrap})
+	out.Custom = h.cfVisible(c, org, customfields.OrderOperation, out.Custom)
 	c.JSON(http.StatusOK, out)
 }
 
@@ -150,9 +156,16 @@ func (h *MESHandler) CurrentOperation(c *gin.Context) {
 		mesError(c, err)
 		return
 	}
+	if op != nil {
+		op.Custom = h.cfVisible(c, org, customfields.OrderOperation, op.Custom)
+	}
+	for i := range ready {
+		ready[i].Custom = h.cfVisible(c, org, customfields.OrderOperation, ready[i].Custom)
+	}
 	out := gin.H{"operation": op, "ready": ready, "order": nil}
 	if op != nil {
 		if o, err := h.Store.GetOrder(ctx, org, op.OrderID); err == nil {
+			h.redactOrder(c, org, o)
 			out["order"] = o
 		}
 	}

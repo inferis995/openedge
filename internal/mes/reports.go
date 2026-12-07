@@ -11,6 +11,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 	"github.com/ralph/industrial-edge-middleware/internal/mes/spc"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
@@ -85,6 +86,17 @@ func init() {
 type sectionParams struct {
 	Machines        []int `json:"machines,omitempty"`
 	Characteristics []int `json:"characteristics,omitempty"`
+	// CustomColumns are custom fields of the orders shown as columns
+	// (mes_orders), CustomFilters narrow the orders by them, as a list's
+	// query string has them without "cf." ({"colore": "rosso",
+	// "peso.min": "10"}): docs/CUSTOM_FIELDS.md.
+	CustomColumns []string          `json:"custom_columns,omitempty"`
+	CustomFilters map[string]string `json:"custom_filters,omitempty"`
+}
+
+// customParams are the custom-field settings as the engine reads them.
+func (p *sectionParams) customParams() *customfields.ReportParams {
+	return &customfields.ReportParams{Entity: customfields.ProductionOrder, Columns: p.CustomColumns, Filters: p.CustomFilters}
 }
 
 func paramsOf(s *reports.Section) (sectionParams, error) {
@@ -107,6 +119,9 @@ func validateParams(s *reports.Section) error {
 	}
 	if len(p.Machines) > 200 || len(p.Characteristics) > 200 {
 		return fmt.Errorf("at most 200 machines or characteristics")
+	}
+	if len(p.CustomColumns) > 30 || len(p.CustomFilters) > 20 {
+		return fmt.Errorf("at most 30 custom columns and 20 custom filters")
 	}
 	if s.Top < 0 || s.Top > 100 {
 		return fmt.Errorf("top is 0 to 100")
@@ -136,6 +151,11 @@ func checkParams(ctx context.Context, db *sql.DB, orgID int, s *reports.Section)
 	}
 	if err := check("assets", p.Machines); err != nil {
 		return err
+	}
+	if db != nil && (len(p.CustomColumns) > 0 || len(p.CustomFilters) > 0) {
+		if err := customfields.For(db).CheckReportParams(ctx, orgID, customfields.ProductionOrder, p.customParams()); err != nil {
+			return err
+		}
 	}
 	return check("quality_characteristics", p.Characteristics)
 }
@@ -346,7 +366,10 @@ func oeeBlock(ctx context.Context, db *sql.DB, org int, doc *rdoc, b *reports.Bl
 // ordersBlock: the orders that were active in the period.
 func ordersBlock(ctx context.Context, st *Store, org int, p *sectionParams, doc *rdoc, b *reports.Block) error {
 	lang := doc.Language
-	all, err := st.ListOrders(ctx, org, OrderFilter{Limit: 1000})
+	// A report is read by whoever receives it: only the fields everybody
+	// sees filter it and show in it.
+	cp := p.customParams()
+	all, err := st.ListOrders(ctx, org, OrderFilter{Limit: 1000, Custom: cp.Query(), Role: customfields.RoleUser})
 	if err != nil {
 		return err
 	}
@@ -354,9 +377,27 @@ func ordersBlock(ctx context.Context, st *Store, org int, p *sectionParams, doc 
 	for _, m := range p.Machines {
 		machines[m] = true
 	}
+	var cols []customfields.Definition
+	var labels map[string]map[int64]string
+	if len(p.CustomColumns) > 0 {
+		cf := st.cf()
+		defs, err := cf.Definitions(ctx, org, customfields.ProductionOrder, false)
+		if err != nil {
+			return err
+		}
+		cols = customfields.ReportColumns(defs, p.CustomColumns)
+		docs := make([]map[string]interface{}, len(all))
+		for i := range all {
+			docs[i] = all[i].Custom
+		}
+		labels = cf.LinkLabels(ctx, org, cols, docs)
+	}
 	t := reports.Table{Columns: []string{doc.Word("Ordine", "Order"), doc.Word("Articolo", "Item"), doc.Word("Macchina", "Machine"),
 		doc.Word("Stato", "Status"), doc.Word("Origine", "Source"), doc.Word("Inizio", "Start"), doc.Word("Fine", "End"),
 		doc.Word("Ordinati", "Ordered"), doc.Word("Buoni", "Good"), doc.Word("Scarti", "Scrap"), "OEE %"}}
+	for i := range cols {
+		t.Columns = append(t.Columns, cols[i].ColumnName(lang))
+	}
 	var totGood, totScrap float64
 	count := 0
 	for i := range all {
@@ -374,9 +415,14 @@ func ordersBlock(ctx context.Context, st *Store, org int, p *sectionParams, doc 
 		count++
 		totGood += o.Good
 		totScrap += o.Scrap
-		t.Rows = append(t.Rows, []reports.Cell{text(o.Code), text(o.Item), text(o.AssetName), text(o.Status), text(o.Source),
+		row := []reports.Cell{text(o.Code), text(o.Item), text(o.AssetName), text(o.Status), text(o.Source),
 			text(when(o.StartedAt, doc)), text(when(o.CompletedAt, doc)), num(o.Quantity, 0, lang), num(o.Good, 0, lang),
-			num(o.Scrap, 0, lang), pct(sum.OEE.OEE, lang)})
+			num(o.Scrap, 0, lang), pct(sum.OEE.OEE, lang)}
+		for j := range cols {
+			d := &cols[j]
+			row = append(row, d.Cell(o.Custom[d.Key], lang, labels[d.LinkEntity]))
+		}
+		t.Rows = append(t.Rows, row)
 	}
 	if count == 0 {
 		b.Type, b.Text = reports.SectionText, doc.Word("Nessun ordine nel periodo.", "No order in the period.")

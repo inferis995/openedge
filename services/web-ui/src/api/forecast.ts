@@ -219,6 +219,8 @@ export interface Asset {
     members: AssetMember[];
     health: AssetHealth;
     updated_at: string;
+    /** The machine's own fields (docs/CUSTOM_FIELDS.md). */
+    custom?: Record<string, unknown>;
 }
 
 export interface AssetInput {
@@ -231,6 +233,7 @@ export interface AssetInput {
     area_id?: number | null;
     line?: string;
     equipment_type?: string;
+    custom?: Record<string, unknown>;
 }
 
 /** Machines: tags grouped per machine, with a health from their forecasts. */

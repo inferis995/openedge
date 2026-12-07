@@ -1,6 +1,8 @@
 // The operations of an order's routing in the order's detail: sequence,
 // machine, standards, state, quantities and OEE of each, and its actions.
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { SlidersHorizontal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { mesOperationsApi, type OperationAction, type RoutedOrder } from '@/api/mesOperations';
@@ -11,6 +13,12 @@ import { fmtNum, pct } from '@/lib/mesFormat';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { DataTableToolbar } from '@/components/ui/data-table';
 import { OperationActions, OperationStatusBadge } from '@/components/mes/OperationParts';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { CustomFieldValue } from '@/components/custom-fields/CustomFieldValue';
+import { CustomFieldsCard } from '@/components/custom-fields/CustomFieldsCard';
+import { useCustomFields } from '@/hooks/useCustomFields';
+import { fieldLabel } from '@/lib/customFields';
 
 export function OrderOperations({ order }: { order: RoutedOrder }) {
     const { t } = useTranslation();
@@ -32,6 +40,9 @@ export function OrderOperations({ order }: { order: RoutedOrder }) {
         onError: (e) => showApiError(e, t('mesRouting.action_failed')),
     });
     const online = useOnlineStatus();
+    // The operations' own fields: a column each, changed in a dialog.
+    const { defs, lang } = useCustomFields('order_operation', routed);
+    const [fieldsOf, setFieldsOf] = useState<{ id: number; name: string } | null>(null);
     if (!routed) return null;
     const closed = order.status === 'closed';
     return (
@@ -51,6 +62,7 @@ export function OrderOperations({ order }: { order: RoutedOrder }) {
                             <TableHead className="text-right">{t('mesRouting.scrap')}</TableHead>
                             <TableHead className="text-right">OEE</TableHead>
                             <TableHead className="text-right">{t('mesRouting.run_time')}</TableHead>
+                            {defs.map((d) => <TableHead key={d.key}>{fieldLabel(d, lang)}</TableHead>)}
                             <TableHead />
                         </TableRow>
                     </TableHeader>
@@ -68,7 +80,12 @@ export function OrderOperations({ order }: { order: RoutedOrder }) {
                                 <TableCell className="text-right tabular-nums">{fmtNum(op.scrap_qty)}</TableCell>
                                 <TableCell className="text-right tabular-nums">{pct(op.oee?.oee)}{op.oee?.oee != null && ' %'}</TableCell>
                                 <TableCell className="text-right tabular-nums">{formatDuration(op.active_seconds)}</TableCell>
-                                <TableCell>
+                                {defs.map((d) => <TableCell key={d.key}><CustomFieldValue def={d} value={op.custom?.[d.key]} lang={lang} /></TableCell>)}
+                                <TableCell className="whitespace-nowrap">
+                                    {defs.length > 0 && (
+                                        <Button variant="ghost" size="icon" className="size-9" onClick={() => setFieldsOf({ id: op.id, name: op.name })}
+                                            aria-label={t('customFields.card_title') + ' — ' + op.name}><SlidersHorizontal className="size-4" /></Button>
+                                    )}
                                     {!closed && <OperationActions status={op.status} last={op.last} name={op.name} busy={!online || act.isPending}
                                         onAction={(a) => act.mutate({ op: op.id, a })} />}
                                 </TableCell>
@@ -77,6 +94,13 @@ export function OrderOperations({ order }: { order: RoutedOrder }) {
                     </TableBody>
                 </Table>
             </div>
+            <Dialog open={!!fieldsOf} onOpenChange={(v) => { if (!v) setFieldsOf(null); }}>
+                <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+                    <DialogHeader><DialogTitle>{fieldsOf?.name}</DialogTitle></DialogHeader>
+                    {fieldsOf && <CustomFieldsCard entity="order_operation" id={fieldsOf.id}
+                        onSaved={() => qc.invalidateQueries({ queryKey: ['mes-order-operations', order.id] })} />}
+                </DialogContent>
+            </Dialog>
         </section>
     );
 }

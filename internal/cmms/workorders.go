@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/lib/pq"
+
+	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 )
 
 // WorkOrder is a job of maintenance.
@@ -49,6 +51,10 @@ type WorkOrder struct {
 	Labor     []LaborLine `json:"labor,omitempty"`
 	PhotoList []PhotoMeta `json:"photo_list,omitempty"`
 	Events    []Event     `json:"events,omitempty"`
+
+	// Custom are the work order's custom fields (every value stored; a
+	// handler keeps those the caller sees).
+	Custom map[string]interface{} `json:"custom"`
 }
 
 // CheckItem is a step of a work order's checklist.
@@ -108,7 +114,7 @@ type Event struct {
 const woCols = `w.id, w.org_id, w.number, w.title, w.description, w.asset_id, COALESCE(a.name, ''), a.machine_id, w.source, w.source_ref,
 	w.plan_id, w.kind, w.priority, w.status, w.assignee, w.due_at, w.started_at, w.completed_at, w.closed_at, w.notes, w.labor_hours,
 	w.labor_cost, w.parts_cost, w.created_by, w.created_at, w.updated_at,
-	(SELECT count(*) FROM cmms_wo_photos p WHERE p.wo_id = w.id)`
+	(SELECT count(*) FROM cmms_wo_photos p WHERE p.wo_id = w.id), w.custom`
 
 const woFrom = ` FROM cmms_work_orders w LEFT JOIN cmms_assets a ON a.id = w.asset_id AND a.org_id = w.org_id`
 
@@ -117,9 +123,11 @@ func scanWO(sc interface{ Scan(...interface{}) error }) (WorkOrder, error) {
 	var asset, machine, plan sql.NullInt64
 	var ref sql.NullInt64
 	var due, started, completed, closed sql.NullTime
+	var custom []byte
 	err := sc.Scan(&w.ID, &w.OrgID, &w.Number, &w.Title, &w.Description, &asset, &w.Asset, &machine, &w.Source, &ref, &plan, &w.Kind,
 		&w.Priority, &w.Status, &w.Assignee, &due, &started, &completed, &closed, &w.Notes, &w.LaborHours, &w.LaborCost, &w.PartsCost,
-		&w.CreatedBy, &w.CreatedAt, &w.UpdatedAt, &w.Photos)
+		&w.CreatedBy, &w.CreatedAt, &w.UpdatedAt, &w.Photos, &custom)
+	w.Custom = customfields.Decode(custom)
 	w.AssetID, w.MachineID, w.PlanID, w.SourceRef = intPtr(asset), intPtr(machine), intPtr(plan), int64Ptr(ref)
 	w.DueAt, w.StartedAt, w.CompletedAt, w.ClosedAt = timePtr(due), timePtr(started), timePtr(completed), timePtr(closed)
 	w.TotalCost = round(w.LaborCost+w.PartsCost, 2)
@@ -138,6 +146,9 @@ type WOFilter struct {
 	Source   string
 	Query    string
 	Limit    int
+	// Custom filters and sorts by custom fields; Role is whose fields.
+	Custom customfields.Query
+	Role   string
 }
 
 // ListWorkOrders lists work orders: active first by priority, then newest.
@@ -160,16 +171,45 @@ func (st *Store) ListWorkOrders(ctx context.Context, org int, f *WOFilter) ([]Wo
 	if f.Source != "" {
 		add(" AND w.source = $%d", f.Source)
 	}
-	if q := strings.TrimSpace(f.Query); q != "" {
-		add(" AND (lower(w.title) LIKE $%[1]d OR lower(w.number) LIKE $%[1]d)", "%"+strings.ToLower(q)+"%")
+	cq := f.Custom
+	cq.Search = strings.TrimSpace(f.Query)
+	var cl customfields.Clause
+	if !cq.Empty() {
+		defs, err := st.Fields().Definitions(ctx, org, customfields.WorkOrder, false)
+		if err != nil {
+			return nil, err
+		}
+		role := f.Role
+		if role == "" {
+			role = customfields.RoleAdmin
+		}
+		if cl, err = customfields.Build(defs, role, customfields.WorkOrder, "w", "$1", len(args)+2, cq); err != nil {
+			return nil, err
+		}
 	}
+	if q := strings.TrimSpace(f.Query); q != "" {
+		search := ""
+		if cl.Search != "" {
+			search = " OR " + cl.Search
+		}
+		add(" AND (lower(w.title) LIKE $%[1]d OR lower(w.number) LIKE $%[1]d"+strings.ReplaceAll(search, "%", "%%")+")", "%"+strings.ToLower(q)+"%")
+	} else {
+		// No text: the placeholder the clause counted on stays empty.
+		add(" AND $%d = ''", "")
+	}
+	args = append(args, cl.Args...)
+	where += cl.Where
 	limit := f.Limit
 	if limit <= 0 || limit > 1000 {
 		limit = 300
 	}
+	order := `(w.status IN ('open','assigned','in_progress','on_hold')) DESC,
+			array_position(ARRAY['urgent','high','medium','low'], w.priority), w.created_at DESC`
+	if cl.Order != "" {
+		order = cl.Order + `, w.created_at DESC`
+	}
 	rows, err := st.DB.QueryContext(ctx, `SELECT `+woCols+woFrom+` WHERE w.org_id = $1`+where+fmt.Sprintf(`
-		ORDER BY (w.status IN ('open','assigned','in_progress','on_hold')) DESC,
-			array_position(ARRAY['urgent','high','medium','low'], w.priority), w.created_at DESC LIMIT %d`, limit), args...)
+		ORDER BY %s LIMIT %d`, order, limit), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -286,6 +326,10 @@ type WOInput struct {
 	Assignee    string     `json:"assignee"`
 	DueAt       *time.Time `json:"due_at"`
 	Checklist   []string   `json:"checklist"`
+	// Custom sets custom fields (null or "" clears one); Actor is who
+	// writes them (a plan, an internal writer, when empty).
+	Custom map[string]interface{} `json:"custom"`
+	Actor  customfields.Actor     `json:"-"`
 }
 
 func (in *WOInput) validate() error {
@@ -346,8 +390,15 @@ func (st *Store) CreateWorkOrder(ctx context.Context, org int, in *WOInput, by s
 	if in.Assignee != "" {
 		status = StatusAssigned
 	}
+	// A plan's work order is the platform's: it gets the defaults, the
+	// technician fills the required fields.
+	custom, err := st.Fields().Check(ctx, org, customfields.WorkOrder, customfields.Write{Actor: actorOr(in.Actor), Creating: true,
+		Automatic: in.Source == SourceSchedule || in.Source == SourceCondition, State: status, Input: in.Custom})
+	if err != nil {
+		return nil, err
+	}
 	for attempt := 0; attempt < 5; attempt++ {
-		id, retry, err := st.insertWO(ctx, org, in, status, by)
+		id, retry, err := st.insertWO(ctx, org, in, status, by, custom)
 		if retry {
 			continue // the number was taken meanwhile
 		}
@@ -384,7 +435,7 @@ func (st *Store) checkCreate(ctx context.Context, org int, in *WOInput) error {
 
 // insertWO numbers and inserts a work order with its checklist and first
 // event, in one transaction; retry says the number was taken meanwhile.
-func (st *Store) insertWO(ctx context.Context, org int, in *WOInput, status, by string) (int64, bool, error) {
+func (st *Store) insertWO(ctx context.Context, org int, in *WOInput, status, by string, custom map[string]interface{}) (int64, bool, error) {
 	tx, err := st.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, false, err
@@ -398,10 +449,10 @@ func (st *Store) insertWO(ctx context.Context, org int, in *WOInput, status, by 
 	}
 	var id int64
 	err = tx.QueryRowContext(ctx, `INSERT INTO cmms_work_orders (org_id, number, title, description, asset_id, source, source_ref,
-		plan_id, kind, priority, status, assignee, due_at, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
+		plan_id, kind, priority, status, assignee, due_at, created_by, custom)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id`,
 		org, fmt.Sprintf("%s%05d", prefix, next), in.Title, in.Description, nullInt(in.AssetID), in.Source, in.SourceRef,
-		nullInt(in.PlanID), in.Kind, in.Priority, status, in.Assignee, in.DueAt, by).Scan(&id)
+		nullInt(in.PlanID), in.Kind, in.Priority, status, in.Assignee, in.DueAt, by, customfields.Encode(custom)).Scan(&id)
 	if pe, ok := err.(*pq.Error); ok && pe.Code == "23505" {
 		if strings.Contains(pe.Constraint, "source") {
 			return 0, false, &ConflictError{Msg: "a work order is already open for it"}
@@ -444,9 +495,19 @@ func (st *Store) UpdateWorkOrder(ctx context.Context, org int, id int64, in *WOI
 	if status == StatusOpen && in.Assignee != "" {
 		status = StatusAssigned
 	}
+	custom := cur.Custom
+	if in.Custom != nil {
+		// The state before the change locks a field.
+		if custom, err = st.Fields().Check(ctx, org, customfields.WorkOrder, customfields.Write{Actor: actorOr(in.Actor),
+			State: cur.Status, Current: cur.Custom, Input: in.Custom}); err != nil {
+			return nil, err
+		}
+	}
 	if _, err := st.DB.ExecContext(ctx, `UPDATE cmms_work_orders SET title = $3, description = $4, asset_id = $5, priority = $6,
-		assignee = $7, due_at = $8, status = $9, updated_at = now() WHERE id = $1 AND org_id = $2`,
-		id, org, in.Title, in.Description, nullInt(in.AssetID), in.Priority, in.Assignee, in.DueAt, status); err != nil {
+		assignee = $7, due_at = $8, status = $9, custom = CASE WHEN $10 THEN $11::jsonb ELSE custom END, updated_at = now()
+		WHERE id = $1 AND org_id = $2`,
+		id, org, in.Title, in.Description, nullInt(in.AssetID), in.Priority, in.Assignee, in.DueAt, status,
+		in.Custom != nil, customfields.Encode(custom)); err != nil {
 		return nil, err
 	}
 	return st.GetWorkOrder(ctx, org, id)

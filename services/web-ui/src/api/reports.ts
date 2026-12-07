@@ -17,7 +17,9 @@ export const BUILDINGS_SECTIONS: { type: BuildingsSectionType; module: string }[
     { type: 'fdd_faults', module: 'fdd' }, { type: 'airport_kpis', module: 'airport' }, { type: 'airport_chargeback', module: 'airport' },
     { type: 'airport_hvac_savings', module: 'airport' }, { type: 'cmms_summary', module: 'cmms' },
 ];
-export type SectionType = 'table' | 'chart' | 'kpi' | 'alarms' | 'text' | EnergySectionType | MesSectionType | BuildingsSectionType;
+/** The list of an entity's records with their custom fields as columns (docs/CUSTOM_FIELDS.md). */
+export type CustomSectionType = 'custom_records';
+export type SectionType = 'table' | 'chart' | 'kpi' | 'alarms' | 'text' | EnergySectionType | MesSectionType | BuildingsSectionType | CustomSectionType;
 export type Aggregate = 'avg' | 'min' | 'max' | 'last' | 'sum' | 'count' | 'delta' | 'integral';
 export type PeriodKind = 'day' | 'week' | 'month' | 'custom';
 export type ReportFormat = 'pdf' | 'xlsx';
@@ -214,6 +216,8 @@ export function newSection(type: SectionType): Section {
             return { type, title: '' };
         case 'mes_downtime':
             return { type, title: '', top: 10 };
+        case 'custom_records':
+            return { type, title: '', params: { entity: 'production_order', columns: [] } };
         case 'fdd_faults':
         case 'airport_kpis':
         case 'airport_chargeback':

@@ -21,6 +21,10 @@ import { showApiError } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
+import { CustomFieldsForm } from '@/components/custom-fields/CustomFieldsForm';
+import { CustomFieldsCard } from '@/components/custom-fields/CustomFieldsCard';
+import { useCustomForm } from '@/components/custom-fields/useCustomForm';
+import { fieldErrors } from '@/api/customFields';
 
 const NONE = 'none';
 
@@ -93,6 +97,7 @@ export function MachinesSection({ tags }: { tags: ForecastOverviewTag[] }) {
                             <DialogDescription>{open.description || t('forecast.machine_members', { count: open.members.length })}</DialogDescription>
                         </DialogHeader>
                         <MachineDetail asset={open} />
+                        <CustomFieldsCard entity="machine" id={open.id} onSaved={() => void refresh()} />
                         {isAdmin() && (
                             <DialogFooter>
                                 <Button variant="ghost" className="gap-1.5 text-destructive" onClick={async () => {
@@ -110,7 +115,7 @@ export function MachinesSection({ tags }: { tags: ForecastOverviewTag[] }) {
 
             <Dialog open={!!editing} onOpenChange={o => { if (!o) setEditing(null); }}>
                 {editing && (
-                    <DialogContent className="max-w-2xl">
+                    <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto">
                         <MachineForm key={editing === 'new' ? 'new' : editing.id} asset={editing === 'new' ? null : editing} tags={tags}
                             lines={[...new Set((assets ?? []).map(a => a.line ?? '').filter(Boolean))].sort()}
                             onDone={async () => { setEditing(null); await refresh(); }} />
@@ -254,6 +259,8 @@ function MachineForm({ asset, tags, lines, onDone }: {
     const [members, setMembers] = useState<Set<number>>(() => new Set(asset?.members.map(m => m.tag_id) ?? []));
     const [query, setQuery] = useState('');
     const [busy, setBusy] = useState(false);
+    // The machine's own fields (a press's clamping force, a serial number…).
+    const cf = useCustomForm('machine', { initial: asset ? asset.custom ?? {} : null });
 
     const shown = useMemo(() => {
         const q = query.trim().toLowerCase();
@@ -269,13 +276,17 @@ function MachineForm({ asset, tags, lines, onDone }: {
             state_tag_id: stateTag === NONE ? null : Number(stateTag), tag_ids: [...members],
             line: line.trim(), equipment_type: equipmentType.trim(),
             ...(areaId !== NONE ? { area_id: Number(areaId) } : {}),
+            custom: cf.payload(),
         };
+        if (!cf.validate()) return;
         setBusy(true);
         try {
             if (asset) await assetsApi.update(asset.id, input); else await assetsApi.create(input);
             toast.success(t('forecast.machine_saved'));
             await onDone();
-        } catch (e) { showApiError(e, t('forecast.failed')); } finally { setBusy(false); }
+        } catch (e) {
+            if (!Object.keys(fieldErrors(e)).length || !cf.serverErrors(e)) showApiError(e, t('forecast.failed'));
+        } finally { setBusy(false); }
     };
 
     return (
@@ -358,6 +369,7 @@ function MachineForm({ asset, tags, lines, onDone }: {
                         ))}
                     </ul>
                 </div>
+                {cf.has && <div className="border-t pt-4"><CustomFieldsForm {...cf.formProps} idPrefix="machine-cf" /></div>}
             </div>
             <DialogFooter>
                 <Button onClick={() => void save()} disabled={busy || !name.trim()}>{t('forecast.save')}</Button>

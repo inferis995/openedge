@@ -24,6 +24,13 @@ import { QueryState } from '@/components/ui/page-state';
 import { ColumnVisibilityMenu, DataTablePagination, DataTableToolbar } from '@/components/ui/data-table';
 import { useColumnVisibility, usePagination } from '@/hooks/useDataTable';
 import { useOrgModules } from '@/hooks/useOrgModules';
+import { CustomFieldsForm } from '@/components/custom-fields/CustomFieldsForm';
+import { CustomFieldValue } from '@/components/custom-fields/CustomFieldValue';
+import { CustomFieldsCard } from '@/components/custom-fields/CustomFieldsCard';
+import { ActiveCustomFilters, CustomFilterMenu, CustomSortHead } from '@/components/custom-fields/CustomListTools';
+import { CustomCsvButtons } from '@/components/custom-fields/CustomCsvButtons';
+import { useCustomForm } from '@/components/custom-fields/useCustomForm';
+import { useCustomList } from '@/components/custom-fields/useCustomList';
 
 const STATUSES = ['', 'planned,released', 'running,paused', 'completed', 'closed'];
 
@@ -42,27 +49,32 @@ function OrdersList() {
     const [text, setText] = useState('');
     const { user } = useAuthStore();
     const modules = useOrgModules(user?.org_id);
+    // The organization's own fields: columns, filters and sort on the server.
+    const custom = useCustomList('production_order');
     const { data: orders = [], isLoading, error, refetch } = useQuery({
-        queryKey: ['mes-orders', status, machine, text],
-        queryFn: () => mesApi.orders({ status, asset_id: machine || undefined, q: text }),
+        queryKey: ['mes-orders', status, machine, text, custom.query],
+        queryFn: () => mesApi.orders({ status, asset_id: machine || undefined, q: text }, custom.query),
         refetchInterval: 10_000,
     });
-    const cols = useColumnVisibility('production-orders', ['code', 'item', 'machine', 'state', 'good', 'scrap', 'progress', 'source'].map((id) => ({
+    const cols = useColumnVisibility('production-orders', [...['code', 'item', 'machine', 'state', 'good', 'scrap', 'progress', 'source'].map((id) => ({
         id, label: t(id === 'machine' ? 'mes.machine' : `mes.orders.${id}`), locked: id === 'code',
-    })));
+    })), ...custom.columns]);
+    const customShown = custom.defs.filter((d) => cols.isVisible(`cf.${d.key}`));
+
     const show = cols.isVisible;
     const page = usePagination(orders, 25);
     const [open, setOpen] = useState(false);
     const [form, setForm] = useState<OrderInput & { planned_start_local?: string }>({});
+    const cf = useCustomForm('production_order', { state: 'planned' });
     const set = (p: Partial<typeof form>) => setForm((f) => ({ ...f, ...p }));
     const create = useMutation({
-        mutationFn: () => mesApi.createOrder({ ...form, planned_start: fromLocalInput(form.planned_start_local ?? '') }),
+        mutationFn: () => mesApi.createOrder({ ...form, planned_start: fromLocalInput(form.planned_start_local ?? ''), custom: cf.payload() }),
         onSuccess: (o) => {
             qc.invalidateQueries({ queryKey: ['mes-orders'] });
             showApiSuccess(t('mes.orders.created', { code: o.code }));
             setOpen(false);
         },
-        onError: (e) => showApiError(e, t('mes.orders.create_failed')),
+        onError: (e) => { if (!cf.serverErrors(e)) showApiError(e, t('mes.orders.create_failed')); },
     });
 
     return (
@@ -73,7 +85,7 @@ function OrdersList() {
                 description={t('mes.orders.subtitle')}
                 secondaryActions={isAdmin() && (!modules || modules.has('production_orders')) ? <Button asChild variant="outline" className="gap-2"><Link to="/settings/integrations/erp"><FileInput size={16} /> {t('vx.orders.import_erp')}</Link></Button> : undefined}
                 actions={<>
-                {isAdmin() && <Button className="gap-2" onClick={() => { setForm({ uom: 'pz' }); setOpen(true); }}><Plus size={16} /> {t('mes.orders.new')}</Button>}
+                {isAdmin() && <Button className="gap-2" onClick={() => { setForm({ uom: 'pz' }); cf.reset(); setOpen(true); }}><Plus size={16} /> {t('mes.orders.new')}</Button>}
                 </>}
             />
             <DataTableToolbar search={text} onSearch={setText} searchPlaceholder={t('mes.orders.search')}
@@ -82,16 +94,21 @@ function OrdersList() {
                         {STATUSES.map((s) => <option key={s} value={s}>{t(`mes.orders.filter.${s ? s.split(',')[0] : 'all'}`)}</option>)}
                     </NativeSelect>
                     <div className="w-56"><MachineSelect value={machine} onChange={setMachine} allowAll /></div>
+                    <CustomFilterMenu list={custom} />
                 </>}
-                actions={<ColumnVisibilityMenu {...cols} />} />
+                actions={<>
+                    <CustomCsvButtons entity="production_order" query={custom.query} canImport={isAdmin()} onImported={() => void refetch()} />
+                    <ColumnVisibilityMenu {...cols} />
+                </>} />
+            <ActiveCustomFilters list={custom} />
             <QueryState isLoading={isLoading} error={error} onRetry={() => void refetch()} errorTitle={t('vx.orders.load_failed')}>
                 {orders.length === 0 ? (
-                    status || machine || text ? (
+                    status || machine || text || custom.active ? (
                         <EmptyState icon={Search} title={t('vx.orders.no_match')} description={t('vx.orders.no_match_hint')} />
                     ) : (
                         <EmptyState icon={ClipboardList} title={t('vx.orders.empty')} description={t('vx.orders.empty_hint')}
                             action={isAdmin() ? <div className="flex flex-wrap justify-center gap-2">
-                                <Button className="gap-2" onClick={() => { setForm({ uom: 'pz' }); setOpen(true); }}><Plus size={16} /> {t('mes.orders.new')}</Button>
+                                <Button className="gap-2" onClick={() => { setForm({ uom: 'pz' }); cf.reset(); setOpen(true); }}><Plus size={16} /> {t('mes.orders.new')}</Button>
                                 <Button asChild variant="outline" className="gap-2"><Link to="/settings/integrations/erp"><FileInput size={16} /> {t('vx.orders.import_erp')}</Link></Button>
                             </div> : undefined} />
                     )
@@ -109,6 +126,7 @@ function OrdersList() {
                                         {show('scrap') && <TableHead className="text-right">{t('mes.orders.scrap')}</TableHead>}
                                         {show('progress') && <TableHead className="w-44">{t('mes.orders.progress')}</TableHead>}
                                         {show('source') && <TableHead>{t('mes.orders.source')}</TableHead>}
+                                        {customShown.map((d) => <CustomSortHead key={d.key} d={d} list={custom} />)}
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
@@ -122,6 +140,7 @@ function OrdersList() {
                                             {show('scrap') && <TableCell className="text-right tabular-nums">{fmtNum(o.scrap_qty)}</TableCell>}
                                             {show('progress') && <TableCell><div className="flex items-center gap-2"><Progress value={o.progress} /><span className="w-10 text-right text-xs tabular-nums text-muted-foreground">{pct(o.progress)}%</span></div></TableCell>}
                                             {show('source') && <TableCell className="text-xs text-muted-foreground">{t(`vx.orders.source.${o.source}`, { defaultValue: o.source })}</TableCell>}
+                                            {customShown.map((d) => <TableCell key={d.key}><CustomFieldValue def={d} value={o.custom?.[d.key]} lang={custom.lang} /></TableCell>)}
                                         </TableRow>
                                     ))}
                                 </TableBody>
@@ -132,7 +151,7 @@ function OrdersList() {
                 )}
             </QueryState>
             <Dialog open={open} onOpenChange={setOpen}>
-                <DialogContent className="max-w-2xl">
+                <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto">
                     <DialogHeader><DialogTitle>{t('mes.orders.new')}</DialogTitle></DialogHeader>
                     <div className="grid gap-3 sm:grid-cols-2">
                         <Field label={t('mes.orders.code')}><Input value={form.code ?? ''} onChange={(e) => set({ code: e.target.value })} /></Field>
@@ -148,9 +167,10 @@ function OrdersList() {
                         <Field label={t('mes.orders.counter_max')}><Input type="number" min={0} value={form.counter_max ?? ''} onChange={(e) => set({ counter_max: Number(e.target.value) })} /></Field>
                     </div>
                     <p className="text-xs text-muted-foreground">{t('mes.orders.counters_hint')}</p>
+                    {cf.has && <div className="border-t pt-4"><CustomFieldsForm {...cf.formProps} idPrefix="order-cf" /></div>}
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setOpen(false)}>{t('common.cancel')}</Button>
-                        <Button disabled={!form.code || create.isPending} onClick={() => create.mutate()}>{t('common.save')}</Button>
+                        <Button disabled={!form.code || create.isPending} onClick={() => { if (cf.validate()) create.mutate(); }}>{t('common.save')}</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
@@ -225,6 +245,7 @@ function OrderDetail({ id }: { id: number }) {
                 <Figure label={t('mes.performance')} value={pct(oee.performance)} unit="%" help={t('vx.performance_formula')} />
                 <Figure label={t('mes.quality')} value={pct(oee.quality)} unit="%" help={t('vx.quality_formula')} />
             </div>
+            <CustomFieldsCard key={`${o.id}-${o.status}`} entity="production_order" id={o.id} onSaved={refresh} />
             <OrderOperations order={o} />
             <div className="grid gap-6 lg:grid-cols-2">
                 <section className="space-y-2">

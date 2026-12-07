@@ -16,6 +16,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/compliance/esign"
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
+	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 	"github.com/ralph/industrial-edge-middleware/internal/mes"
 	"github.com/ralph/industrial-edge-middleware/internal/mes/erp"
 	"github.com/ralph/industrial-edge-middleware/internal/mes/spc"
@@ -26,10 +27,45 @@ import (
 // /api/traceability and /api/erp.
 type MESHandler struct {
 	Store *mes.Store
+	// OrderChanged: an order's fields changed (its custom values among
+	// them): the namespace publishes it again.
+	OrderChanged func(org int, o *mes.Order)
 }
 
 // NewMESHandler makes the handler.
 func NewMESHandler(st *mes.Store) *MESHandler { return &MESHandler{Store: st} }
+
+// cfVisible keeps, of a record's custom values, those the caller sees.
+func (h *MESHandler) cfVisible(c *gin.Context, org int, entity string, m map[string]interface{}) map[string]interface{} {
+	if len(m) == 0 {
+		return map[string]interface{}{}
+	}
+	defs, err := h.Store.Fields().Definitions(c.Request.Context(), org, entity, false)
+	if err != nil {
+		return map[string]interface{}{}
+	}
+	return customfields.Visible(defs, cfRole(c), m)
+}
+
+func (h *MESHandler) redactOrder(c *gin.Context, org int, o *mes.Order) {
+	if o == nil {
+		return
+	}
+	o.Custom = h.cfVisible(c, org, customfields.ProductionOrder, o.Custom)
+	if o.CurrentOperation != nil {
+		o.CurrentOperation.Custom = h.cfVisible(c, org, customfields.OrderOperation, o.CurrentOperation.Custom)
+	}
+}
+
+func (h *MESHandler) redactSummary(c *gin.Context, org int, s *mes.OrderSummary) {
+	h.redactOrder(c, org, s.Order)
+	for i := range s.Operations {
+		s.Operations[i].Custom = h.cfVisible(c, org, customfields.OrderOperation, s.Operations[i].Custom)
+	}
+	for i := range s.Downtime {
+		s.Downtime[i].Custom = h.cfVisible(c, org, customfields.DowntimeEvent, s.Downtime[i].Custom)
+	}
+}
 
 // mesOrg is the caller's organization; the MES has no cross-organization
 // view, so a global administrator selects one (X-Organization-ID).
@@ -49,6 +85,9 @@ func mesUser(c *gin.Context) string {
 
 // mesError answers an error of the store.
 func mesError(c *gin.Context, err error) {
+	if cfError(c, err) {
+		return
+	}
 	var conflict *mes.ConflictError
 	switch {
 	case errors.Is(err, mes.ErrNotFound):
@@ -120,7 +159,8 @@ func (h *MESHandler) ListOrders(c *gin.Context) {
 	if !ok {
 		return
 	}
-	f := mes.OrderFilter{AssetID: intQuery(c, "asset_id"), Query: c.Query("q"), Limit: intQuery(c, "limit")}
+	f := mes.OrderFilter{AssetID: intQuery(c, "asset_id"), Query: c.Query("q"), Limit: intQuery(c, "limit"),
+		Custom: cfQuery(c, ""), Role: cfRole(c)}
 	if s := strings.TrimSpace(c.Query("status")); s != "" {
 		f.Status = strings.Split(s, ",")
 	}
@@ -128,6 +168,9 @@ func (h *MESHandler) ListOrders(c *gin.Context) {
 	if err != nil {
 		mesError(c, err)
 		return
+	}
+	for i := range list {
+		h.redactOrder(c, org, &list[i])
 	}
 	c.JSON(http.StatusOK, list)
 }
@@ -148,6 +191,7 @@ func (h *MESHandler) GetOrder(c *gin.Context) {
 		mesError(c, err)
 		return
 	}
+	h.redactSummary(c, org, s)
 	c.JSON(http.StatusOK, s)
 }
 
@@ -177,6 +221,7 @@ func (h *MESHandler) CurrentOrder(c *gin.Context) {
 		mesError(c, err)
 		return
 	}
+	h.redactSummary(c, org, s)
 	c.JSON(http.StatusOK, s)
 }
 
@@ -191,12 +236,14 @@ func (h *MESHandler) CreateOrder(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})
 		return
 	}
+	in.Actor = cfActor(c)
 	o, err := h.Store.CreateOrder(c.Request.Context(), org, &in, mesUser(c), "manual", 0, "")
 	if err != nil {
 		mesError(c, err)
 		return
 	}
 	mesAudit(c, h, "mes.order.create", map[string]interface{}{"order_id": o.ID, "code": o.Code})
+	h.redactOrder(c, org, o)
 	c.JSON(http.StatusCreated, o)
 }
 
@@ -215,12 +262,17 @@ func (h *MESHandler) UpdateOrder(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})
 		return
 	}
+	in.Actor = cfActor(c)
 	o, err := h.Store.UpdateOrder(c.Request.Context(), org, id, &in)
 	if err != nil {
 		mesError(c, err)
 		return
 	}
 	mesAudit(c, h, "mes.order.update", map[string]interface{}{"order_id": id})
+	if h.OrderChanged != nil {
+		h.OrderChanged(org, o)
+	}
+	h.redactOrder(c, org, o)
 	c.JSON(http.StatusOK, o)
 }
 
@@ -283,6 +335,7 @@ func (h *MESHandler) OrderAction(c *gin.Context) {
 		return
 	}
 	mesAudit(c, h, "mes.order."+req.Action, map[string]interface{}{"org_id": org, "order_id": id, "code": o.Code, "status": o.Status, "signature_id": sigID})
+	h.redactOrder(c, org, o)
 	c.JSON(http.StatusOK, o)
 }
 
@@ -311,6 +364,7 @@ func (h *MESHandler) OrderQuantity(c *gin.Context) {
 		return
 	}
 	mesAudit(c, h, "mes.order.quantity", map[string]interface{}{"order_id": id, "good": req.Good, "scrap": req.Scrap})
+	h.redactOrder(c, org, o)
 	c.JSON(http.StatusOK, o)
 }
 
@@ -346,7 +400,7 @@ func (h *MESHandler) ListDowntime(c *gin.Context) {
 	}
 	f := mes.DowntimeFilter{AssetID: intQuery(c, "asset_id"), ShiftID: intQuery(c, "shift_id"), ReasonID: intQuery(c, "reason_id"),
 		Unjustified: c.Query("unjustified") == "true", OpenOnly: c.Query("open") == "true",
-		IncludeUnplannedTime: c.Query("all_time") == "true", Limit: intQuery(c, "limit")}
+		IncludeUnplannedTime: c.Query("all_time") == "true", Limit: intQuery(c, "limit"), Custom: cfQuery(c, ""), Role: cfRole(c)}
 	if c.Query("from") != "" || c.Query("to") != "" {
 		from, to, ok := periodQuery(c, 7*24*time.Hour)
 		if !ok {
@@ -358,6 +412,9 @@ func (h *MESHandler) ListDowntime(c *gin.Context) {
 	if err != nil {
 		mesError(c, err)
 		return
+	}
+	for i := range list {
+		list[i].Custom = h.cfVisible(c, org, customfields.DowntimeEvent, list[i].Custom)
 	}
 	c.JSON(http.StatusOK, list)
 }
@@ -377,31 +434,46 @@ func (h *MESHandler) GetDowntime(c *gin.Context) {
 		mesError(c, err)
 		return
 	}
+	e.Custom = h.cfVisible(c, org, customfields.DowntimeEvent, e.Custom)
 	c.JSON(http.StatusOK, e)
 }
 
-// RecordDowntime POST /api/downtime/events {"asset_id", "start_at", "end_at", "reason_id", "comment"}.
+// RecordDowntime POST /api/downtime/events {"asset_id", "start_at", "end_at", "reason_id", "comment", "custom"}.
 func (h *MESHandler) RecordDowntime(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
 		return
 	}
 	var req struct {
-		AssetID  int       `json:"asset_id"`
-		StartAt  time.Time `json:"start_at"`
-		EndAt    time.Time `json:"end_at"`
-		ReasonID int       `json:"reason_id"`
-		Comment  string    `json:"comment"`
+		AssetID  int                    `json:"asset_id"`
+		StartAt  time.Time              `json:"start_at"`
+		EndAt    time.Time              `json:"end_at"`
+		ReasonID int                    `json:"reason_id"`
+		Comment  string                 `json:"comment"`
+		Custom   map[string]interface{} `json:"custom"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "body: asset_id, start_at, end_at (RFC 3339), reason_id, comment"})
 		return
 	}
-	e, err := h.Store.RecordDowntime(c.Request.Context(), org, req.AssetID, req.StartAt, req.EndAt, req.ReasonID, req.Comment, mesUser(c))
+	ctx := c.Request.Context()
+	cf := h.Store.Fields()
+	// The values are checked before the stop is recorded.
+	custom, err := cf.Prepare(ctx, org, customfields.DowntimeEvent, cfActor(c), 0, "", req.Custom)
 	if err != nil {
 		mesError(c, err)
 		return
 	}
+	e, err := h.Store.RecordDowntime(ctx, org, req.AssetID, req.StartAt, req.EndAt, req.ReasonID, req.Comment, mesUser(c))
+	if err != nil {
+		mesError(c, err)
+		return
+	}
+	if err = cf.Save(ctx, org, customfields.DowntimeEvent, e.ID, custom); err != nil {
+		mesError(c, err)
+		return
+	}
+	e.Custom = h.cfVisible(c, org, customfields.DowntimeEvent, custom)
 	mesAudit(c, h, "mes.downtime.record", map[string]interface{}{"event_id": e.ID, "asset_id": req.AssetID})
 	c.JSON(http.StatusCreated, e)
 }
@@ -417,18 +489,38 @@ func (h *MESHandler) JustifyDowntime(c *gin.Context) {
 		return
 	}
 	var req struct {
-		ReasonID int    `json:"reason_id"`
-		Comment  string `json:"comment"`
+		ReasonID int                    `json:"reason_id"`
+		Comment  string                 `json:"comment"`
+		Custom   map[string]interface{} `json:"custom"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "body: {\"reason_id\": n, \"comment\": \"…\"}"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "body: {\"reason_id\": n, \"comment\": \"…\", \"custom\": {…}}"})
 		return
 	}
-	e, err := h.Store.Justify(c.Request.Context(), org, id, req.ReasonID, req.Comment, mesUser(c))
+	ctx := c.Request.Context()
+	cf := h.Store.Fields()
+	// The operator fills the stop's fields with its reason: checked first.
+	var custom map[string]interface{}
+	if req.Custom != nil {
+		var err error
+		if custom, err = cf.Prepare(ctx, org, customfields.DowntimeEvent, cfActor(c), id, "", req.Custom); err != nil {
+			mesError(c, err)
+			return
+		}
+	}
+	e, err := h.Store.Justify(ctx, org, id, req.ReasonID, req.Comment, mesUser(c))
 	if err != nil {
 		mesError(c, err)
 		return
 	}
+	if custom != nil {
+		if err = cf.Save(ctx, org, customfields.DowntimeEvent, id, custom); err != nil {
+			mesError(c, err)
+			return
+		}
+		e.Custom = custom
+	}
+	e.Custom = h.cfVisible(c, org, customfields.DowntimeEvent, e.Custom)
 	mesAudit(c, h, "mes.downtime.justify", map[string]interface{}{"event_id": id, "reason_id": req.ReasonID})
 	c.JSON(http.StatusOK, e)
 }
@@ -697,11 +789,13 @@ func (h *MESHandler) AddSample(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})
 		return
 	}
+	in.Actor = cfActor(c)
 	res, err := h.Store.AddSample(c.Request.Context(), org, int(id), &in, "manual", mesUser(c))
 	if err != nil {
 		mesError(c, err)
 		return
 	}
+	res.Sample.Custom = h.cfVisible(c, org, customfields.QualitySample, res.Sample.Custom)
 	c.JSON(http.StatusCreated, res)
 }
 
@@ -753,6 +847,9 @@ func (h *MESHandler) Chart(c *gin.Context) {
 		mesError(c, err)
 		return
 	}
+	for i := range d.Points {
+		d.Points[i].Custom = h.cfVisible(c, org, customfields.QualitySample, d.Points[i].Custom)
+	}
 	c.JSON(http.StatusOK, d)
 }
 
@@ -787,16 +884,20 @@ func (h *MESHandler) DueSamples(c *gin.Context) {
 
 // ── Traceability ─────────────────────────────────────────────────────────
 
-// ListLots GET /api/traceability/lots?q=&kind=&limit=.
+// ListLots GET /api/traceability/lots?q=&kind=&limit=&cf.<key>=&sort=cf.<key>.
 func (h *MESHandler) ListLots(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
 		return
 	}
-	list, err := h.Store.ListLots(c.Request.Context(), org, c.Query("q"), c.Query("kind"), intQuery(c, "limit"))
+	list, err := h.Store.FindLots(c.Request.Context(), org, &mes.LotFilter{Query: c.Query("q"), Kind: c.Query("kind"),
+		Limit: intQuery(c, "limit"), Custom: cfQuery(c, ""), Role: cfRole(c)})
 	if err != nil {
 		mesError(c, err)
 		return
+	}
+	for i := range list {
+		list[i].Custom = h.cfVisible(c, org, customfields.Lot, list[i].Custom)
 	}
 	c.JSON(http.StatusOK, list)
 }
@@ -821,6 +922,7 @@ func (h *MESHandler) GetLot(c *gin.Context) {
 		mesError(c, err)
 		return
 	}
+	l.Custom = h.cfVisible(c, org, customfields.Lot, l.Custom)
 	c.JSON(http.StatusOK, gin.H{"lot": l, "links": links})
 }
 
@@ -841,11 +943,13 @@ func (h *MESHandler) SaveLot(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})
 		return
 	}
+	l.Actor = cfActor(c)
 	saved, err := h.Store.SaveLot(c.Request.Context(), org, id, &l)
 	if err != nil {
 		mesError(c, err)
 		return
 	}
+	saved.Custom = h.cfVisible(c, org, customfields.Lot, saved.Custom)
 	mesAudit(c, h, "mes.lot.save", map[string]interface{}{"lot_id": saved.ID, "code": saved.Code})
 	status := http.StatusOK
 	if id == 0 {
@@ -924,16 +1028,45 @@ func (h *MESHandler) TraceLot(c *gin.Context) {
 		mesError(c, err)
 		return
 	}
+	if res.Start != nil {
+		res.Start.Custom = h.cfVisible(c, org, customfields.Lot, res.Start.Custom)
+	}
+	for i := range res.Nodes {
+		if n := &res.Nodes[i]; n.Lot != nil {
+			n.Lot.Custom = h.cfVisible(c, org, customfields.Lot, n.Lot.Custom)
+		} else if n.Order != nil {
+			h.redactOrder(c, org, n.Order)
+		}
+	}
 	c.JSON(http.StatusOK, res)
 }
 
 // ── ERP connectors ───────────────────────────────────────────────────────
 
-// ERPFields GET /api/erp/fields — what a mapping can name.
+// ERPFields GET /api/erp/fields — what a mapping can name: OpenEdge's
+// fields and the organization's custom fields of orders and operations
+// (custom.<key>, with their labels).
 func (h *MESHandler) ERPFields(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"orders": append(append([]string{}, erp.OrderFields...), erp.FieldOperations),
+	out := gin.H{"orders": append(append([]string{}, erp.OrderFields...), erp.FieldOperations),
 		"confirmations": erp.ConfirmationFields, "operations": erp.OperationFields,
-		"operation_confirmations": erp.OperationConfirmationFields, "directory": mes.ERPDir})
+		"operation_confirmations": erp.OperationConfirmationFields, "directory": mes.ERPDir}
+	type customField struct {
+		Field string `json:"field"`
+		Label string `json:"label"`
+		Type  string `json:"type"`
+	}
+	if org, ok := middleware.GetOrganizationID(c); ok && org > 0 {
+		for key, entity := range map[string]string{"custom_orders": customfields.ProductionOrder, "custom_operations": customfields.OrderOperation} {
+			list := []customField{}
+			if defs, err := h.Store.Fields().Definitions(c.Request.Context(), org, entity, false); err == nil {
+				for i := range defs {
+					list = append(list, customField{Field: erp.CustomPrefix + defs[i].Key, Label: defs[i].Label, Type: defs[i].Type})
+				}
+			}
+			out[key] = list
+		}
+	}
+	c.JSON(http.StatusOK, out)
 }
 
 // ListConnectors GET /api/erp/connectors.
