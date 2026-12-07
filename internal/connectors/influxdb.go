@@ -48,7 +48,7 @@ type influxCfg struct {
 func NewInfluxDBConnector(db *sql.DB) *InfluxDBConnector {
 	c := &InfluxDBConnector{
 		db: db,
-		// influx_url is an administrator's: dialled under the outbound policy.
+		// influx_url is an administrator's: dialed under the outbound policy.
 		client: netguard.NewClient(15 * time.Second),
 	}
 	c.reload()

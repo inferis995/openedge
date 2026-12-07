@@ -752,11 +752,11 @@ func (s *Store) pushREST(ctx context.Context, org int, c *Connector) (*RunResult
 		}
 		// The ERP can deduplicate on the key: the same confirmation is sent
 		// with the same key when a run is repeated after a failure.
-		extID, err := s.postJSON(ctx, c, c.Config.PushURL, fmt.Sprintf("openedge-%d-%d-%d", org, c.ID, o.ID), doc)
-		if err != nil {
+		extID, perr := s.postJSON(ctx, c, c.Config.PushURL, fmt.Sprintf("openedge-%d-%d-%d", org, c.ID, o.ID), doc)
+		if perr != nil {
 			s.releaseConfirmation(ctx, c, false, o.ID)
 			res.Errors++
-			res.note("order %s: %v", o.Code, err)
+			res.note("order %s: %v", o.Code, perr)
 			continue
 		}
 		s.confirmed(ctx, c, false, o.ID, extID)
@@ -779,11 +779,11 @@ func (s *Store) pushREST(ctx context.Context, org int, c *Connector) (*RunResult
 		if !s.claimConfirmation(ctx, org, c, true, p.Operation.ID, doc) {
 			continue
 		}
-		extID, err := s.postJSON(ctx, c, target, fmt.Sprintf("openedge-%d-%d-op-%d", org, c.ID, p.Operation.ID), doc)
-		if err != nil {
+		extID, perr := s.postJSON(ctx, c, target, fmt.Sprintf("openedge-%d-%d-op-%d", org, c.ID, p.Operation.ID), doc)
+		if perr != nil {
 			s.releaseConfirmation(ctx, c, true, p.Operation.ID)
 			res.Errors++
-			res.note("order %s operation %s: %v", p.Order.Code, conf.Operation, err)
+			res.note("order %s operation %s: %v", p.Order.Code, conf.Operation, perr)
 			continue
 		}
 		s.confirmed(ctx, c, true, p.Operation.ID, extID)

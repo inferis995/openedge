@@ -25,7 +25,7 @@ func newSlackChannel(cfg map[string]string) Channel {
 	return &slackChannel{
 		enabled:    enabled,
 		webhookURL: url,
-		// The URL is an administrator's: dialled under the outbound policy.
+		// The URL is an administrator's: dialed under the outbound policy.
 		client: netguard.NewClient(10 * time.Second),
 	}
 }

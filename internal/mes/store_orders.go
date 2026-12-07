@@ -468,12 +468,8 @@ func (s *Store) orderTransition(ctx context.Context, tx *sql.Tx, org int, id int
 	}
 	routed := orderHasOperations(ctx, tx, id)
 	if routed && action == ActionComplete {
-		ops, err := opStates(ctx, tx, id)
-		if err != nil {
+		if err = operationsCompleted(ctx, tx, id); err != nil {
 			return "", "", nil, err
-		}
-		if !AllCompleted(ops) {
-			return "", "", nil, invalid("the order runs a routing: complete its operations (the last one completes the order)")
 		}
 	}
 	// A routing's operations check their own machines when they start.
@@ -505,18 +501,37 @@ func (s *Store) orderTransition(ctx context.Context, tx *sql.Tx, org int, id int
 	}
 	var events []opTransitionEvent
 	if routed {
-		switch {
-		case to == StatusReleased || (to == StatusRunning && action == ActionStart):
-			if events, err = s.advanceOperations(ctx, tx, org, id, by, now); err != nil {
-				return "", "", nil, err
-			}
-		case action == ActionPause:
-			if events, err = s.pauseOperations(ctx, tx, org, id, by, reason, now); err != nil {
-				return "", "", nil, err
-			}
+		if events, err = s.operationsFollow(ctx, tx, org, id, action, to, by, reason, now); err != nil {
+			return "", "", nil, err
 		}
 	}
 	return from, to, events, nil
+}
+
+// operationsCompleted refuses to complete by hand an order whose routing
+// has an operation not completed.
+func operationsCompleted(ctx context.Context, tx *sql.Tx, id int64) error {
+	ops, err := opStates(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if !AllCompleted(ops) {
+		return invalid("the order runs a routing: complete its operations (the last one completes the order)")
+	}
+	return nil
+}
+
+// operationsFollow is what an order's move does to its routing: released or
+// started, its first stage is ready; paused, its running operations pause.
+func (s *Store) operationsFollow(ctx context.Context, tx *sql.Tx, org int, id int64, action, to, by, reason string,
+	now time.Time) ([]opTransitionEvent, error) {
+	switch {
+	case to == StatusReleased || (to == StatusRunning && action == ActionStart):
+		return s.advanceOperations(ctx, tx, org, id, by, now)
+	case action == ActionPause:
+		return s.pauseOperations(ctx, tx, org, id, by, reason, now)
+	}
+	return nil, nil
 }
 
 // pauseOperations pauses an order's running operations (the order paused).
@@ -589,8 +604,15 @@ func statusColumns(to, action string) (string, bool) {
 
 // baselineCounters sets where each counter of an order starts counting.
 func (s *Store) baselineCounters(ctx context.Context, tx *sql.Tx, id int64) error {
+	return s.baseline(ctx, tx, "production_orders", "production_order_counters", "order_id", id)
+}
+
+// baseline sets where each counter tag of an order or an operation (the
+// row id of table) starts counting: the tag's current value, or the next
+// reading without one. The counters live in counters, keyed by col.
+func (s *Store) baseline(ctx context.Context, tx *sql.Tx, table, counters, col string, id int64) error {
 	var good, total, scrap sql.NullInt64
-	if err := tx.QueryRowContext(ctx, `SELECT good_tag_id, total_tag_id, scrap_tag_id FROM production_orders WHERE id = $1`, id).
+	if err := tx.QueryRowContext(ctx, `SELECT good_tag_id, total_tag_id, scrap_tag_id FROM `+table+` WHERE id = $1`, id).
 		Scan(&good, &total, &scrap); err != nil {
 		return err
 	}
@@ -604,8 +626,8 @@ func (s *Store) baselineCounters(ctx context.Context, tx *sql.Tx, id int64) erro
 				last = v
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO production_order_counters (order_id, role, tag_id, last_value) VALUES ($1, $2, $3, $4)
-			ON CONFLICT (order_id, role) DO UPDATE SET tag_id = EXCLUDED.tag_id, last_value = EXCLUDED.last_value, updated_at = NOW()`,
+		if _, err := tx.ExecContext(ctx, `INSERT INTO `+counters+` (`+col+`, role, tag_id, last_value) VALUES ($1, $2, $3, $4)
+			ON CONFLICT (`+col+`, role) DO UPDATE SET tag_id = EXCLUDED.tag_id, last_value = EXCLUDED.last_value, updated_at = NOW()`,
 			id, role, tag.Int64, last); err != nil {
 			return err
 		}
@@ -633,9 +655,9 @@ func (s *Store) AddQuantity(ctx context.Context, org int, id int64, good, scrap 
 		if o.Status == StatusClosed {
 			return nil, invalid("quantities are recorded on a running, paused or completed order")
 		}
-		op, err := s.quantityTarget(ctx, org, o)
-		if err != nil {
-			return nil, err
+		op, qerr := s.quantityTarget(ctx, org, o)
+		if qerr != nil {
+			return nil, qerr
 		}
 		if _, err = s.AddOperationQuantity(ctx, org, id, op, good, scrap, reason, by); err != nil {
 			return nil, err
@@ -812,14 +834,14 @@ func (s *Store) Summary(ctx context.Context, org int, id int64) (*OrderSummary, 
 		}
 		out.OEE = routingOEE(out.Operations, q)
 		seen := map[int64]bool{}
-		for _, e := range out.Downtime {
-			seen[e.ID] = true
+		for i := range out.Downtime {
+			seen[out.Downtime[i].ID] = true
 		}
 		for i := range out.Operations {
-			for _, e := range out.Operations[i].Downtime {
-				if !seen[e.ID] {
+			for j := range out.Operations[i].Downtime {
+				if e := &out.Operations[i].Downtime[j]; !seen[e.ID] {
 					seen[e.ID] = true
-					out.Downtime = append(out.Downtime, e)
+					out.Downtime = append(out.Downtime, *e)
 				}
 			}
 		}

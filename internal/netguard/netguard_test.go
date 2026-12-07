@@ -14,6 +14,15 @@ import (
 	"time"
 )
 
+// get is a GET with a context, through a client.
+func get(c *http.Client, u string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, u, nil)
+	if err != nil {
+		return nil, err
+	}
+	return c.Do(req)
+}
+
 func TestClassify(t *testing.T) {
 	for _, c := range []struct {
 		ip           string
@@ -110,7 +119,7 @@ func TestBlockedClasses(t *testing.T) {
 		"http://127.0.0.1:1/", "http://[::1]:1/", "http://169.254.169.254/latest/meta-data/", "http://[fd00:ec2::254]/",
 		"http://10.0.0.1:1/", "http://192.168.0.1:1/", "http://0.0.0.0:1/", "http://224.0.0.1:1/",
 	} {
-		_, err := c.Get(u)
+		_, err := get(c, u)
 		if !IsBlocked(err) {
 			t.Errorf("%s: %v, want refused", u, err)
 		}
@@ -122,11 +131,11 @@ func TestLocalServerOnlyWhenAllowed(t *testing.T) {
 	defer srv.Close()
 	port := serverPort(t, srv)
 	refused := &Guard{Policy: func() Policy { return Policy{} }}
-	if _, err := refused.Client(5 * time.Second).Get(srv.URL); !IsBlocked(err) {
+	if _, err := get(refused.Client(5*time.Second), srv.URL); !IsBlocked(err) {
 		t.Fatalf("loopback reached: %v", err)
 	}
 	allowed := &Guard{Policy: func() Policy { return Policy{Allow: ParseAllow("127.0.0.1:" + strconv.Itoa(port))} }}
-	resp, err := allowed.Client(5 * time.Second).Get(srv.URL)
+	resp, err := get(allowed.Client(5*time.Second), srv.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +147,7 @@ func TestLocalServerOnlyWhenAllowed(t *testing.T) {
 }
 
 // A redirect to an address the policy refuses is not followed: the next hop
-// is dialled through the same check.
+// is dialed through the same check.
 func TestRedirectRechecked(t *testing.T) {
 	var hit atomic.Int32
 	inner := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { hit.Add(1) }))
@@ -148,7 +157,7 @@ func TestRedirectRechecked(t *testing.T) {
 	}))
 	defer outer.Close()
 	g := &Guard{Policy: func() Policy { return Policy{Allow: ParseAllow("127.0.0.1:" + strconv.Itoa(serverPort(t, outer)))} }}
-	_, err := g.Client(5 * time.Second).Get(outer.URL)
+	_, err := get(g.Client(5*time.Second), outer.URL)
 	if !IsBlocked(err) {
 		t.Fatalf("redirect to a refused address: %v", err)
 	}
@@ -161,13 +170,13 @@ func TestRedirectRechecked(t *testing.T) {
 	}))
 	defer other.Close()
 	g2 := &Guard{Policy: func() Policy { return Policy{Allow: ParseAllow("127.0.0.1:" + strconv.Itoa(serverPort(t, other)))} }}
-	if _, err := g2.Client(5 * time.Second).Get(other.URL); !IsBlocked(err) {
+	if _, err := get(g2.Client(5*time.Second), other.URL); !IsBlocked(err) {
 		t.Fatalf("redirect to file: %v", err)
 	}
 }
 
 // DNS rebinding: the name answered a public address when the URL was
-// saved, a loopback one when it is dialled.
+// saved, a loopback one when it is dialed.
 func TestRebinding(t *testing.T) {
 	var hit atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { hit.Add(1) }))
@@ -179,7 +188,7 @@ func TestRebinding(t *testing.T) {
 	if err := g.ValidateURL(context.Background(), u); err != nil {
 		t.Fatalf("saved while public: %v", err)
 	}
-	_, err := g.Client(5 * time.Second).Get(u)
+	_, err := get(g.Client(5*time.Second), u)
 	if !IsBlocked(err) {
 		t.Fatalf("rebound to loopback: %v", err)
 	}

@@ -170,17 +170,25 @@ func (s *Store) resolveRouting(ctx context.Context, org int, steps []RoutingStep
 				}
 			}
 		}
-		for _, tag := range []**int{&st.GoodTagID, &st.TotalTagID, &st.ScrapTagID} {
-			if *tag == nil {
-				continue
-			}
-			if **tag <= 0 {
-				*tag = nil
-				continue
-			}
-			if err := s.tagOf(ctx, org, **tag); err != nil {
-				return invalid("routing step %d: %v", st.Step, err)
-			}
+		if err := s.stepTags(ctx, org, st); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// stepTags checks a step's counter tags are the organization's.
+func (s *Store) stepTags(ctx context.Context, org int, st *RoutingStep) error {
+	for _, tag := range []**int{&st.GoodTagID, &st.TotalTagID, &st.ScrapTagID} {
+		if *tag == nil {
+			continue
+		}
+		if **tag <= 0 {
+			*tag = nil
+			continue
+		}
+		if err := s.tagOf(ctx, org, **tag); err != nil {
+			return invalid("routing step %d: %v", st.Step, err)
 		}
 	}
 	return nil
@@ -200,7 +208,8 @@ func replaceOperations(ctx context.Context, q querier, o *Order, steps []Routing
 		return err
 	}
 	stages := Stages(steps)
-	for i, st := range steps {
+	for i := range steps {
+		st := &steps[i]
 		qty := o.Quantity
 		if st.Quantity != nil {
 			qty = *st.Quantity
@@ -311,28 +320,7 @@ func operationMachineFree(ctx context.Context, tx *sql.Tx, org, asset int, order
 // baselineOpCounters sets where each counter of an operation starts
 // counting (its start and every resume), as for an order.
 func (s *Store) baselineOpCounters(ctx context.Context, tx *sql.Tx, opID int64) error {
-	var good, total, scrap sql.NullInt64
-	if err := tx.QueryRowContext(ctx, `SELECT good_tag_id, total_tag_id, scrap_tag_id FROM production_order_operations WHERE id = $1`, opID).
-		Scan(&good, &total, &scrap); err != nil {
-		return err
-	}
-	for role, tag := range map[string]sql.NullInt64{"good": good, "total": total, "scrap": scrap} {
-		if !tag.Valid {
-			continue
-		}
-		var last interface{}
-		if s.Hooks.CurrentValue != nil {
-			if v, ok := s.Hooks.CurrentValue(int(tag.Int64)); ok {
-				last = v
-			}
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO production_operation_counters (operation_id, role, tag_id, last_value) VALUES ($1, $2, $3, $4)
-			ON CONFLICT (operation_id, role) DO UPDATE SET tag_id = EXCLUDED.tag_id, last_value = EXCLUDED.last_value, updated_at = NOW()`,
-			opID, role, tag.Int64, last); err != nil {
-			return err
-		}
-	}
-	return nil
+	return s.baseline(ctx, tx, "production_order_operations", "production_operation_counters", "operation_id", opID)
 }
 
 // ApplyOperationAction moves an operation: start (a ready one), pause,
@@ -347,84 +335,20 @@ func (s *Store) ApplyOperationAction(ctx context.Context, org int, orderID, opID
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var orderStatus string
-	if err = tx.QueryRowContext(ctx, `SELECT status FROM production_orders WHERE id = $1 AND org_id = $2 FOR UPDATE`, orderID, org).
-		Scan(&orderStatus); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, ErrNotFound
-		}
-		return nil, err
-	}
-	var from string
-	var asset sql.NullInt64
-	if err = tx.QueryRowContext(ctx, `SELECT status, asset_id FROM production_order_operations WHERE id = $1 AND order_id = $2 AND org_id = $3 FOR UPDATE`,
-		opID, orderID, org).Scan(&from, &asset); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, ErrNotFound
-		}
-		return nil, err
-	}
-	to, err := OpTransition(from, action)
+	orderStatus, from, to, err := s.lockOperation(ctx, tx, org, orderID, opID, action)
 	if err != nil {
-		return nil, invalid("%s", err.Error())
-	}
-	if to == OpRunning && (orderStatus == StatusCompleted || orderStatus == StatusClosed) {
-		return nil, invalid("the order is %s: reopen it first", orderStatus)
-	}
-	if to == OpRunning && !OpActive(from) && asset.Valid {
-		if err = operationMachineFree(ctx, tx, org, int(asset.Int64), orderID, opID); err != nil {
-			return nil, err
-		}
+		return nil, err
 	}
 	now := s.now()
-	set := ""
-	switch to {
-	case OpRunning:
-		set = ", started_at = COALESCE(started_at, $2)"
-	case OpCompleted:
-		set = ", completed_at = $2"
-	}
-	args := []interface{}{opID}
-	if set != "" {
-		args = append(args, now)
-	}
-	if _, err = tx.ExecContext(ctx, `UPDATE production_order_operations SET status = '`+to+`', updated_at = NOW()`+set+` WHERE id = $1`, args...); err != nil {
-		return nil, err
-	}
-	if to == OpRunning {
-		if err = s.baselineOpCounters(ctx, tx, opID); err != nil {
-			return nil, err
-		}
-	}
-	shift, _ := s.shiftAt(ctx, org, now)
-	if _, err = tx.ExecContext(ctx, `INSERT INTO order_events (org_id, order_id, operation_id, kind, from_status, to_status, source, reason, by_user, shift_id, at)
-		VALUES ($1, $2, $3, 'operation', $4, $5, 'manual', $6, $7, $8, $9)`, org, orderID, opID, from, to, reason, by, nullInt(&shift), now); err != nil {
+	if err = s.moveOperation(ctx, tx, org, orderID, opID, from, to, by, reason, now); err != nil {
 		return nil, err
 	}
 	events := []opTransitionEvent{{op: opID, from: from, to: to, event: action}}
-	// The order follows: it starts (or resumes) with its first running
-	// operation, and completes with its last.
-	orderAction := ""
-	switch {
-	case to == OpRunning && (orderStatus == StatusPlanned || orderStatus == StatusReleased):
-		orderAction = ActionStart
-	case to == OpRunning && orderStatus == StatusPaused:
-		orderAction = ActionResume
+	more, orderAction, err := s.followRouting(ctx, tx, org, orderID, orderStatus, to, by, now)
+	if err != nil {
+		return nil, err
 	}
-	if to == OpCompleted {
-		more, aerr := s.advanceOperations(ctx, tx, org, orderID, by, now)
-		if aerr != nil {
-			return nil, aerr
-		}
-		events = append(events, more...)
-		ops, oerr := opStates(ctx, tx, orderID)
-		if oerr != nil {
-			return nil, oerr
-		}
-		if AllCompleted(ops) && Active(orderStatus) {
-			orderAction = ActionComplete
-		}
-	}
+	events = append(events, more...)
 	if err = syncOrderQuantities(ctx, tx, orderID); err != nil {
 		return nil, err
 	}
@@ -441,6 +365,93 @@ func (s *Store) ApplyOperationAction(ctx context.Context, org int, orderID, opID
 	s.afterOperations(ctx, org, orderID, events)
 	s.kick()
 	return s.GetOperation(ctx, org, orderID, opID)
+}
+
+// lockOperation locks an operation and its order and checks the action:
+// the state it leads to, a machine free for a start.
+func (s *Store) lockOperation(ctx context.Context, tx *sql.Tx, org int, orderID, opID int64, action string) (orderStatus, from, to string, err error) {
+	notFound := func(e error) error {
+		if errors.Is(e, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return e
+	}
+	if err = tx.QueryRowContext(ctx, `SELECT status FROM production_orders WHERE id = $1 AND org_id = $2 FOR UPDATE`, orderID, org).
+		Scan(&orderStatus); err != nil {
+		return "", "", "", notFound(err)
+	}
+	var asset sql.NullInt64
+	if err = tx.QueryRowContext(ctx, `SELECT status, asset_id FROM production_order_operations WHERE id = $1 AND order_id = $2 AND org_id = $3 FOR UPDATE`,
+		opID, orderID, org).Scan(&from, &asset); err != nil {
+		return "", "", "", notFound(err)
+	}
+	if to, err = OpTransition(from, action); err != nil {
+		return "", "", "", invalid("%s", err.Error())
+	}
+	if to == OpRunning && (orderStatus == StatusCompleted || orderStatus == StatusClosed) {
+		return "", "", "", invalid("the order is %s: reopen it first", orderStatus)
+	}
+	if to == OpRunning && !OpActive(from) && asset.Valid {
+		if err = operationMachineFree(ctx, tx, org, int(asset.Int64), orderID, opID); err != nil {
+			return "", "", "", err
+		}
+	}
+	return orderStatus, from, to, nil
+}
+
+// moveOperation writes an operation's new state and its event; a start or
+// resume counts from the counters' value now.
+func (s *Store) moveOperation(ctx context.Context, tx *sql.Tx, org int, orderID, opID int64, from, to, by, reason string, now time.Time) error {
+	set := ""
+	switch to {
+	case OpRunning:
+		set = ", started_at = COALESCE(started_at, $2)"
+	case OpCompleted:
+		set = ", completed_at = $2"
+	}
+	args := []interface{}{opID}
+	if set != "" {
+		args = append(args, now)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE production_order_operations SET status = '`+to+`', updated_at = NOW()`+set+` WHERE id = $1`, args...); err != nil {
+		return err
+	}
+	if to == OpRunning {
+		if err := s.baselineOpCounters(ctx, tx, opID); err != nil {
+			return err
+		}
+	}
+	shift, _ := s.shiftAt(ctx, org, now)
+	_, err := tx.ExecContext(ctx, `INSERT INTO order_events (org_id, order_id, operation_id, kind, from_status, to_status, source, reason, by_user, shift_id, at)
+		VALUES ($1, $2, $3, 'operation', $4, $5, 'manual', $6, $7, $8, $9)`, org, orderID, opID, from, to, reason, by, nullInt(&shift), now)
+	return err
+}
+
+// followRouting is what an operation's move does to the rest: a completed
+// stage makes the next ready; the order starts (or resumes) with its first
+// running operation and completes with its last (the action it answers).
+func (s *Store) followRouting(ctx context.Context, tx *sql.Tx, org int, orderID int64, orderStatus, to, by string,
+	now time.Time) ([]opTransitionEvent, string, error) {
+	switch {
+	case to == OpRunning && (orderStatus == StatusPlanned || orderStatus == StatusReleased):
+		return nil, ActionStart, nil
+	case to == OpRunning && orderStatus == StatusPaused:
+		return nil, ActionResume, nil
+	case to != OpCompleted:
+		return nil, "", nil
+	}
+	more, err := s.advanceOperations(ctx, tx, org, orderID, by, now)
+	if err != nil {
+		return nil, "", err
+	}
+	ops, err := opStates(ctx, tx, orderID)
+	if err != nil {
+		return nil, "", err
+	}
+	if AllCompleted(ops) && Active(orderStatus) {
+		return more, ActionComplete, nil
+	}
+	return more, "", nil
 }
 
 func opName(ctx context.Context, q querier, opID int64) string {
@@ -605,10 +616,22 @@ func (s *Store) ApplyOperationCounter(ctx context.Context, r OperationCounterRea
 	if delta == 0 {
 		return orderID, false, tx.Commit()
 	}
-	acc := map[string]*float64{}
-	rows, err := tx.QueryContext(ctx, `SELECT role, accumulated FROM production_operation_counters WHERE operation_id = $1`, r.OperationID)
-	if err != nil {
+	if err = syncOperationQuantities(ctx, tx, r.OperationID, tags); err != nil {
 		return orderID, false, err
+	}
+	if err = syncOrderQuantities(ctx, tx, orderID); err != nil {
+		return orderID, false, err
+	}
+	return orderID, true, tx.Commit()
+}
+
+// syncOperationQuantities sets an operation's good and scrap from what its
+// counters accumulated (two give the third) and what was entered by hand.
+func syncOperationQuantities(ctx context.Context, tx *sql.Tx, opID int64, tags map[string]sql.NullInt64) error {
+	acc := map[string]*float64{}
+	rows, err := tx.QueryContext(ctx, `SELECT role, accumulated FROM production_operation_counters WHERE operation_id = $1`, opID)
+	if err != nil {
+		return err
 	}
 	for rows.Next() {
 		var k string
@@ -628,15 +651,10 @@ func (s *Store) ApplyOperationCounter(ctx context.Context, r OperationCounterRea
 	q := FromCounters(acc["good"], acc["total"], acc["scrap"])
 	var manualGood, manualScrap float64
 	_ = tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(good_delta), 0), COALESCE(SUM(scrap_delta), 0) FROM order_events
-		WHERE operation_id = $1 AND kind = 'quantity' AND source = 'manual'`, r.OperationID).Scan(&manualGood, &manualScrap)
-	if _, err = tx.ExecContext(ctx, `UPDATE production_order_operations SET good_qty = $2, scrap_qty = $3, updated_at = NOW() WHERE id = $1`,
-		r.OperationID, q.Good+manualGood, q.Scrap+manualScrap); err != nil {
-		return orderID, false, err
-	}
-	if err = syncOrderQuantities(ctx, tx, orderID); err != nil {
-		return orderID, false, err
-	}
-	return orderID, true, tx.Commit()
+		WHERE operation_id = $1 AND kind = 'quantity' AND source = 'manual'`, opID).Scan(&manualGood, &manualScrap)
+	_, err = tx.ExecContext(ctx, `UPDATE production_order_operations SET good_qty = $2, scrap_qty = $3, updated_at = NOW() WHERE id = $1`,
+		opID, q.Good+manualGood, q.Scrap+manualScrap)
+	return err
 }
 
 // OperationSummary is an operation with what happened while it ran.

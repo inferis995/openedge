@@ -104,39 +104,45 @@ func ParseRouting(raw json.RawMessage) ([]RoutingStep, error) {
 	}
 	prev := 0
 	for i := range steps {
-		s := &steps[i]
-		s.Operation = strings.TrimSpace(s.Operation)
-		s.WorkCenter = strings.TrimSpace(s.WorkCenter)
-		s.Machine = strings.TrimSpace(s.Machine)
-		s.ExternalRef = strings.TrimSpace(s.ExternalRef)
-		if s.Step < 0 || s.Step > 1_000_000 {
-			return nil, fmt.Errorf("routing step %d: step is 0 to 1000000", i+1)
+		if err := steps[i].normalize(i, prev); err != nil {
+			return nil, err
 		}
-		if s.Step == 0 {
-			if s.Parallel && i > 0 {
-				s.Step = prev
-			} else {
-				s.Step = prev + 10
-			}
-		}
-		prev = s.Step
-		if s.Operation == "" {
-			s.Operation = fmt.Sprintf("%04d", s.Step)
-		}
-		if len(s.Operation) > 120 || len(s.WorkCenter) > 80 || len(s.Machine) > 120 || len(s.ExternalRef) > 40 {
-			return nil, fmt.Errorf("routing step %d: operation up to 120 characters, work center 80, machine 120, external_ref 40", s.Step)
-		}
-		for _, f := range []float64{s.SetupS, s.RunS, s.CounterMax} {
-			if f < 0 || math.IsNaN(f) || math.IsInf(f, 0) {
-				return nil, fmt.Errorf("routing step %d: setup_s, run_s and counter_max are zero or more", s.Step)
-			}
-		}
-		if s.Quantity != nil && (*s.Quantity < 0 || math.IsNaN(*s.Quantity) || math.IsInf(*s.Quantity, 0)) {
-			return nil, fmt.Errorf("routing step %d: quantity is zero or more", s.Step)
-		}
+		prev = steps[i].Step
 	}
 	sort.SliceStable(steps, func(i, j int) bool { return steps[i].Step < steps[j].Step })
 	return steps, nil
+}
+
+// normalize trims and checks the i-th step; prev is the step number before.
+func (s *RoutingStep) normalize(i, prev int) error {
+	s.Operation = strings.TrimSpace(s.Operation)
+	s.WorkCenter = strings.TrimSpace(s.WorkCenter)
+	s.Machine = strings.TrimSpace(s.Machine)
+	s.ExternalRef = strings.TrimSpace(s.ExternalRef)
+	if s.Step < 0 || s.Step > 1_000_000 {
+		return fmt.Errorf("routing step %d: step is 0 to 1000000", i+1)
+	}
+	if s.Step == 0 {
+		s.Step = prev + 10
+		if s.Parallel && i > 0 {
+			s.Step = prev
+		}
+	}
+	if s.Operation == "" {
+		s.Operation = fmt.Sprintf("%04d", s.Step)
+	}
+	if len(s.Operation) > 120 || len(s.WorkCenter) > 80 || len(s.Machine) > 120 || len(s.ExternalRef) > 40 {
+		return fmt.Errorf("routing step %d: operation up to 120 characters, work center 80, machine 120, external_ref 40", s.Step)
+	}
+	for _, f := range []float64{s.SetupS, s.RunS, s.CounterMax} {
+		if f < 0 || math.IsNaN(f) || math.IsInf(f, 0) {
+			return fmt.Errorf("routing step %d: setup_s, run_s and counter_max are zero or more", s.Step)
+		}
+	}
+	if s.Quantity != nil && (*s.Quantity < 0 || math.IsNaN(*s.Quantity) || math.IsInf(*s.Quantity, 0)) {
+		return fmt.Errorf("routing step %d: quantity is zero or more", s.Step)
+	}
+	return nil
 }
 
 // Stages gives each step its stage, 0 for the first: a step opens a new
@@ -144,8 +150,8 @@ func ParseRouting(raw json.RawMessage) ([]RoutingStep, error) {
 func Stages(steps []RoutingStep) []int {
 	out := make([]int, len(steps))
 	stage := -1
-	for i, s := range steps {
-		if i == 0 || (s.Step != steps[i-1].Step && !s.Parallel) {
+	for i := range steps {
+		if i == 0 || (steps[i].Step != steps[i-1].Step && !steps[i].Parallel) {
 			stage++
 		}
 		out[i] = stage

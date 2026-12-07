@@ -15,6 +15,8 @@ import (
 // routing, each operation POSTed once when it completes (its own
 // Idempotency-Key, the ERP's id kept), the order itself not confirmed
 // again as a whole.
+//
+//nolint:gocyclo // one scenario against a stand-in ERP, step by step
 func TestRESTOperationConfirmationsAgainstPostgres(t *testing.T) {
 	st, conn := testStore(t)
 	sapTestEnv(t)

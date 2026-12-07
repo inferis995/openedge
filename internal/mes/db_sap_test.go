@@ -12,6 +12,8 @@ import (
 // each operation confirmed once with a valid CSRF token (and the id SAP
 // gave it kept); an order without a routing confirmed once on the default
 // operation; a second run sends nothing.
+//
+//nolint:gocyclo // one scenario against a stand-in SAP, step by step
 func TestSAPFlowAgainstPostgres(t *testing.T) {
 	st, conn := testStore(t)
 	sapTestEnv(t)

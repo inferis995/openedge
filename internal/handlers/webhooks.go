@@ -69,8 +69,8 @@ func (h *WebhooksHandler) Create(c *gin.Context) {
 	// The outbound policy (internal/netguard): not the server itself, a
 	// link-local or metadata address, nor (with outbound_block_private) a
 	// private network. Checked again at every delivery.
-	if err := netguard.ValidateURL(c.Request.Context(), req.URL); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "url: " + err.Error()})
+	if verr := netguard.ValidateURL(c.Request.Context(), req.URL); verr != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "url: " + verr.Error()})
 		return
 	}
 

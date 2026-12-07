@@ -423,9 +423,9 @@ policy (`internal/netguard`):
 
 A URL is checked when it is saved (400, saying why) and again at every
 connection: the name is resolved and every address it has must pass (one
-refused refuses the name), then only those are dialled — a name that
+refused refuses the name), then only those are dialed — a name that
 answered a public address when it was saved and a private one now (DNS
-rebinding) is refused — and every redirect is dialled through the same
+rebinding) is refused — and every redirect is dialed through the same
 check (at most five, http(s) only). Proxies from the environment are not
 used for these connections: the address checked is the address reached.
 

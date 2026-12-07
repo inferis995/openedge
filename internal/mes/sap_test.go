@@ -56,6 +56,7 @@ func (m *sapMock) authorized(r *http.Request) bool {
 	return ok && u == "RFC_USER" && p == "s3cret"
 }
 
+//nolint:gocyclo // one case per service the connector calls
 func (m *sapMock) serve(w http.ResponseWriter, r *http.Request) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -203,6 +204,8 @@ func sapOrder(code string, ops ...string) map[string]interface{} {
 // OAuth2 client credentials, a CSRF token fetched once for several
 // confirmations and fetched again when SAP refuses it (403), the
 // confirmation's id read from the answer.
+//
+//nolint:gocyclo // every version and authentication, step by step
 func TestSAPSession(t *testing.T) {
 	sapTestEnv(t)
 	ctx := context.Background()

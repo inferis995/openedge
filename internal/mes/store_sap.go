@@ -95,6 +95,8 @@ func mergeMapping(dst *map[string]string, defaults map[string]string) {
 
 // checkSAP fills an SAP connector's defaults and checks its URLs against
 // the outbound policy.
+//
+//nolint:gocyclo // one default or one check per setting
 func checkSAP(c *Connector) error {
 	if c.Config.SAP == nil {
 		c.Config.SAP = &SAPConfig{}
@@ -262,25 +264,32 @@ func (ss *sapSession) oauthToken(ctx context.Context) (string, error) {
 	return tok.AccessToken, nil
 }
 
-func (ss *sapSession) get(ctx context.Context, raw string, header map[string]string) (*http.Response, []byte, error) {
+// sapAnswer is what a GET answered.
+type sapAnswer struct {
+	status int
+	header http.Header
+	body   []byte
+}
+
+func (ss *sapSession) get(ctx context.Context, raw string, header map[string]string) (*sapAnswer, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, ss.withClient(raw), nil)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	req.Header.Set("Accept", "application/json")
 	for k, v := range header {
 		req.Header.Set(k, v)
 	}
 	if err = ss.authorize(ctx, req); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	resp, err := ss.client.Do(req)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 20<<20))
-	return resp, body, err
+	return &sapAnswer{status: resp.StatusCode, header: resp.Header, body: body}, err
 }
 
 // orders reads the production orders, following the next links.
@@ -302,13 +311,14 @@ func (ss *sapSession) orders(ctx context.Context) ([]erp.Record, error) {
 	}
 	var out []erp.Record
 	for page := 0; next != "" && page < ss.sc.MaxPages; page++ {
-		resp, body, err := ss.get(ctx, next, nil)
+		ans, err := ss.get(ctx, next, nil)
 		if err != nil {
 			return out, fmt.Errorf("orders: %w", err)
 		}
-		if resp.StatusCode/100 != 2 {
-			return out, fmt.Errorf("orders: SAP answered %d", resp.StatusCode)
+		if ans.status/100 != 2 {
+			return out, fmt.Errorf("orders: SAP answered %d", ans.status)
 		}
+		body := ans.body
 		recs, err := erp.ParseJSON(body, itemsPath, &ss.c.Mapping)
 		if err != nil {
 			return out, fmt.Errorf("orders: %w", err)
@@ -331,13 +341,13 @@ func (ss *sapSession) orders(ctx context.Context) ([]erp.Record, error) {
 // Fetch); the session's cookies, kept by the jar, go with it.
 func (ss *sapSession) fetchCSRF(ctx context.Context) error {
 	ss.fetches++
-	resp, _, err := ss.get(ctx, strings.TrimRight(ss.sc.ConfirmationServiceURL, "/")+"/", map[string]string{"x-csrf-token": "Fetch"})
+	ans, err := ss.get(ctx, strings.TrimRight(ss.sc.ConfirmationServiceURL, "/")+"/", map[string]string{"x-csrf-token": "Fetch"})
 	if err != nil {
 		return fmt.Errorf("CSRF token: %w", err)
 	}
-	tok := resp.Header.Get("x-csrf-token")
-	if resp.StatusCode/100 != 2 || tok == "" || strings.EqualFold(tok, "required") {
-		return fmt.Errorf("CSRF token: SAP answered %d without a token", resp.StatusCode)
+	tok := ans.header.Get("x-csrf-token")
+	if ans.status/100 != 2 || tok == "" || strings.EqualFold(tok, "required") {
+		return fmt.Errorf("CSRF token: SAP answered %d without a token", ans.status)
 	}
 	ss.csrf = tok
 	return nil
@@ -488,8 +498,8 @@ func (s *Store) pushSAP(ctx context.Context, org int, c *Connector, ss *sapSessi
 	}
 	for i := range ops {
 		conf := operationConfirmationOf(&ops[i].Order, &ops[i].Operation)
-		if err := send(true, ops[i].Operation.ID, ops[i].Order.Code+"/"+conf.Operation, &conf); err != nil {
-			return res, err
+		if serr := send(true, ops[i].Operation.ID, ops[i].Order.Code+"/"+conf.Operation, &conf); serr != nil {
+			return res, serr
 		}
 	}
 	orders, err := s.PendingConfirmations(ctx, org, c)
@@ -500,8 +510,8 @@ func (s *Store) pushSAP(ctx context.Context, org int, c *Connector, ss *sapSessi
 		o := &orders[i]
 		conf := erp.OperationConfirmation{Code: o.Code, ExternalRef: o.ExternalRef, Operation: c.Config.SAP.DefaultOperation,
 			Machine: o.AssetName, Good: o.Good, Scrap: o.Scrap, UOM: o.UOM, StartedAt: o.StartedAt, CompletedAt: o.CompletedAt, Final: true}
-		if err := send(false, o.ID, o.Code, &conf); err != nil {
-			return res, err
+		if serr := send(false, o.ID, o.Code, &conf); serr != nil {
+			return res, serr
 		}
 	}
 	return res, nil

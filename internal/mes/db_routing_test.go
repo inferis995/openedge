@@ -15,6 +15,8 @@ import (
 // to the operation running on its machine, the order started by its first
 // operation and completed by its last, and another organization seeing
 // none of it.
+//
+//nolint:gocyclo // one scenario, operation by operation
 func TestRoutingExecutedStepByStep(t *testing.T) {
 	st, conn := testStore(t)
 	ctx := context.Background()
@@ -69,8 +71,8 @@ func TestRoutingExecutedStepByStep(t *testing.T) {
 	}
 	status := func(name string) string {
 		t.Helper()
-		op, err := st.GetOperation(ctx, 1, o.ID, byName[name].ID)
-		must(t, err)
+		op, gerr := st.GetOperation(ctx, 1, o.ID, byName[name].ID)
+		must(t, gerr)
 		return op.Status
 	}
 	if _, err = act("taglio", ActionStart); !IsValidation(err) {

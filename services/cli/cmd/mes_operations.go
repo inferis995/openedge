@@ -136,8 +136,8 @@ func (s *mcpServer) mesOperationTool(name string, args map[string]interface{}) (
 		return "", true, err
 	}
 	if name == "list_order_operations" {
-		out, err := s.toolGet(fmt.Sprintf("/api/production-orders/%d/operations", id))
-		return out, true, err
+		out, gerr := s.toolGet(fmt.Sprintf("/api/production-orders/%d/operations", id))
+		return out, true, gerr
 	}
 	op, err := needID(args, "operation_id")
 	if err != nil {

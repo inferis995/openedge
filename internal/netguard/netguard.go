@@ -21,11 +21,11 @@
 //     anyway — a sidecar on the same host, a test sink. The metadata
 //     addresses cannot be allowed.
 //
-// The check runs when the connection is dialled, on every address the name
-// resolves to (all of them must pass, then only those are dialled): a name
+// The check runs when the connection is dialed, on every address the name
+// resolves to (all of them must pass, then only those are dialed): a name
 // that answered a public address when the URL was saved and a private one
 // now (DNS rebinding) is refused, and so is a redirect to a refused address,
-// since every hop is dialled through the same check. Proxies from the
+// since every hop is dialed through the same check. Proxies from the
 // environment are not used: the address checked is the address reached.
 package netguard
 
@@ -353,7 +353,7 @@ func (g *Guard) Transport() *http.Transport {
 }
 
 // Client is an http.Client under the guard: each hop of a redirect is an
-// http(s) URL dialled through the same check, at most MaxRedirects.
+// http(s) URL dialed through the same check, at most MaxRedirects.
 func (g *Guard) Client(timeout time.Duration) *http.Client {
 	return &http.Client{Timeout: timeout, Transport: g.Transport(), CheckRedirect: checkRedirect}
 }
@@ -396,12 +396,12 @@ func (g *Guard) ValidateURL(ctx context.Context, raw string) error {
 	}
 	pol := g.policy()
 	if ip := net.ParseIP(host); ip != nil {
-		if err := pol.Check(ip, port); err != nil {
+		if cerr := pol.Check(ip, port); cerr != nil {
 			var be *BlockedError
-			if errors.As(err, &be) {
+			if errors.As(cerr, &be) {
 				be.Host = host
 			}
-			return err
+			return cerr
 		}
 		return nil
 	}
@@ -412,12 +412,12 @@ func (g *Guard) ValidateURL(ctx context.Context, raw string) error {
 		return nil
 	}
 	for _, a := range addrs {
-		if err := pol.Check(a.IP, port); err != nil {
+		if cerr := pol.Check(a.IP, port); cerr != nil {
 			var be *BlockedError
-			if errors.As(err, &be) {
+			if errors.As(cerr, &be) {
 				be.Host = host
 			}
-			return err
+			return cerr
 		}
 	}
 	return nil

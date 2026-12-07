@@ -26,8 +26,8 @@ func pptTestDB(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	schema := fmt.Sprintf("ppt_test_%d", time.Now().UnixNano())
-	if _, err := admin.ExecContext(ctx, `CREATE SCHEMA `+schema); err != nil {
-		t.Fatal(err)
+	if _, cerr := admin.ExecContext(ctx, `CREATE SCHEMA `+schema); cerr != nil {
+		t.Fatal(cerr)
 	}
 	t.Cleanup(func() {
 		_, _ = admin.ExecContext(ctx, `DROP SCHEMA `+schema+` CASCADE`)
