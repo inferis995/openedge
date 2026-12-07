@@ -98,7 +98,8 @@ func MigrateAlarmWorkflow(ctx context.Context, db *sql.DB) {
 		`ALTER TABLE alarm_definitions ADD COLUMN IF NOT EXISTS suppress_rule_id INT REFERENCES automation_rules(id) ON DELETE SET NULL`,
 
 		`ALTER TABLE alarm_events ADD COLUMN IF NOT EXISTS priority SMALLINT`,
-		`ALTER TABLE alarm_events ADD COLUMN IF NOT EXISTS ack_comment TEXT`,
+		// The same column MigrateMobile adds (it runs first): one definition.
+		`ALTER TABLE alarm_events ADD COLUMN IF NOT EXISTS ack_comment TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE alarm_events ADD COLUMN IF NOT EXISTS cleared_by TEXT`,
 		`ALTER TABLE alarm_events ADD COLUMN IF NOT EXISTS clear_note TEXT`,
 		`ALTER TABLE alarm_events ADD COLUMN IF NOT EXISTS ack_required BOOLEAN NOT NULL DEFAULT TRUE`,

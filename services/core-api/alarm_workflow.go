@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
@@ -87,6 +88,23 @@ func (n alarmNotifier) Channels(ctx context.Context, channels []string, m *workf
 	return notifDispatcher.Escalate(ctx, &notifications.Event{AlarmID: m.EventID, DefinitionID: m.DefinitionID, TagAlias: m.TagAlias,
 		Severity: m.Severity, Status: "ACTIVE", Value: m.Value, OccurredAt: m.RaisedAt.UTC(), OrgID: m.OrgID, Channels: channels,
 		Description: fmt.Sprintf("Escalation level %d (%s, P%d): %s", m.Level, m.Policy, m.Priority, m.Message)})
+}
+
+// Push sends an escalation to the phones of these users. Push off (no
+// ENCRYPTION_KEY, or switched off) is no error: the escalation has gone by
+// email already.
+func (n alarmNotifier) Push(ctx context.Context, userIDs []int, m *workflow.EscalationMessage) error {
+	if notifDispatcher == nil {
+		return nil
+	}
+	err := notifDispatcher.Escalate(ctx, &notifications.Event{AlarmID: m.EventID, DefinitionID: m.DefinitionID, TagAlias: m.TagAlias,
+		Severity: m.Severity, Status: "ACTIVE", Value: m.Value, OccurredAt: m.RaisedAt.UTC(), OrgID: m.OrgID,
+		Channels: []string{"push"}, UserIDs: userIDs,
+		Description: fmt.Sprintf("Escalation level %d (%s, P%d): %s", m.Level, m.Policy, m.Priority, m.Message)})
+	if err != nil && strings.Contains(err.Error(), "not configured") {
+		return nil
+	}
+	return err
 }
 
 // legacyPrevious is the old "previous" field of …/_events/alarm.

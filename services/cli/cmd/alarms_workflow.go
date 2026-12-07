@@ -176,7 +176,7 @@ var alarmsShowCmd = &cobra.Command{
 	Short: "An alarm with its rationalization, escalation and every transition (who, when, why)",
 	Args:  cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
-		raw, err := GetClient().RawGet("/api/alarms/events/" + args[0])
+		raw, err := GetClient().RawGet("/api/alarms/" + args[0])
 		if err != nil {
 			PrintError("%v", err)
 		}
@@ -463,7 +463,7 @@ func (s *mcpServer) alarmWorkflowTool(name string, args map[string]interface{}) 
 		if err != nil {
 			return "", true, err
 		}
-		path = fmt.Sprintf("/api/alarms/events/%d", id)
+		path = fmt.Sprintf("/api/alarms/%d", id)
 	case "get_alarm_kpis":
 		if h := intArg(args, "hours"); h > 0 && strArg(args, "from") == "" {
 			now := time.Now().UTC()

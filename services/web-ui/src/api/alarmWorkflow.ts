@@ -240,14 +240,14 @@ export const alarmWorkflowApi = {
         const r = await api.get('/alarms/console', { params });
         return r.data ?? [];
     },
-    get: async (id: number): Promise<AlarmDetail> => (await api.get(`/alarms/events/${id}`)).data,
+    get: async (id: number): Promise<AlarmDetail> => (await api.get(`/alarms/${id}`)).data,
     ack: async (ids: number[], comment: string): Promise<{ acknowledged: number; results: ItemResult[] }> =>
         (await api.post('/alarms/ack', { ids, comment })).data,
     note: async (id: number, note: string): Promise<void> => {
-        await api.post(`/alarms/events/${id}/notes`, { note });
+        await api.post(`/alarms/${id}/notes`, { note });
     },
     close: async (id: number, note: string): Promise<void> => {
-        await api.post(`/alarms/events/${id}/close`, { note });
+        await api.post(`/alarms/${id}/close`, { note });
     },
     shelve: async (ids: number[], minutes: number, reason: string): Promise<{ done: number; results: ItemResult[] }> =>
         (await api.post('/alarms/shelve', { ids, minutes, reason })).data,

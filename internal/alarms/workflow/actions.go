@@ -8,6 +8,7 @@ import (
 	"log"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/lib/pq"
 
@@ -36,13 +37,16 @@ type Acked struct {
 
 const maxText = 2000
 
+// MaxAckComment bounds an acknowledgement's comment (the mobile form's too).
+const MaxAckComment = 500
+
 // Ack acknowledges alarms of the organization, each on its own: a comment
 // where the settings or the definition ask for one, nothing for an alarm
 // that has nothing to acknowledge. The results come in the order asked.
 func (s *Service) Ack(ctx context.Context, org int, ids []int, by, comment string) ([]AckResult, []Acked, error) {
 	comment = strings.TrimSpace(comment)
-	if len(comment) > maxText {
-		return nil, nil, coded("invalid", fmt.Errorf("a comment is at most %d characters", maxText))
+	if utf8.RuneCountInString(comment) > MaxAckComment {
+		return nil, nil, coded("invalid", fmt.Errorf("a comment is at most %d characters", MaxAckComment))
 	}
 	if len(ids) == 0 || len(ids) > 500 {
 		return nil, nil, coded("invalid", fmt.Errorf("acknowledge 1 to 500 alarms at once"))
@@ -80,7 +84,7 @@ func (s *Service) ackOne(ctx context.Context, org, id int, by, comment string, s
 	}
 	now := s.now()
 	res, err := s.DB.ExecContext(ctx, `
-		UPDATE alarm_events SET ack_time = $2, bg_ack_user = $3, ack_comment = NULLIF($4, ''),
+		UPDATE alarm_events SET ack_time = $2, bg_ack_user = $3, ack_comment = $4,
 			status = CASE WHEN clear_time IS NULL THEN 'ACKNOWLEDGED' ELSE status END
 		WHERE id = $1 AND ack_time IS NULL`, id, now, by, comment)
 	if err != nil {
@@ -121,7 +125,7 @@ func (s *Service) Close(ctx context.Context, org, id int, by, note string) (stri
 	now := s.now()
 	if _, err := s.DB.ExecContext(ctx, `
 		UPDATE alarm_events SET clear_time = COALESCE(clear_time, $2), ack_time = COALESCE(ack_time, $2),
-			bg_ack_user = COALESCE(bg_ack_user, $3), ack_comment = COALESCE(ack_comment, $4),
+			bg_ack_user = COALESCE(bg_ack_user, $3), ack_comment = CASE WHEN COALESCE(ack_comment, '') = '' THEN $4 ELSE ack_comment END,
 			cleared_by = $3, clear_note = $4, status = 'CLEARED', hidden_by = ''
 		WHERE id = $1 AND (clear_time IS NULL OR ack_time IS NULL)`, id, now, by, note); err != nil {
 		return "", err

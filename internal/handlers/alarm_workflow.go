@@ -14,6 +14,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
 	"github.com/ralph/industrial-edge-middleware/internal/alarms/workflow"
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
+	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 )
 
 // AlarmWorkflow is the alarm management of the platform (internal/alarms/
@@ -115,25 +116,6 @@ func eventIDParam(c *gin.Context) (int, bool) {
 	return id, true
 }
 
-// Get is one alarm with its log.
-// GET /api/alarms/events/:id.
-func (h *AlarmWorkflowHandler) Get(c *gin.Context) {
-	org, ok := calcOrg(c)
-	if !ok {
-		return
-	}
-	id, ok := eventIDParam(c)
-	if !ok {
-		return
-	}
-	d, err := h.flow.Get(c.Request.Context(), org, id)
-	if err != nil {
-		flowError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, d)
-}
-
 type ackRequest struct {
 	IDs     []int  `json:"ids"`
 	Comment string `json:"comment"`
@@ -195,22 +177,27 @@ func (h *AlarmWorkflowHandler) AckMany(c *gin.Context) {
 // {"comment": "..."} (required where the settings or the definition say).
 // The answer is the legacy one, with the state and a code on failure.
 func (h *AlarmWorkflowHandler) AckOne(c *gin.Context) {
-	org, ok := calcOrg(c)
-	if !ok {
-		return
-	}
 	id, ok := eventIDParam(c)
 	if !ok {
 		return
 	}
-	var req ackRequest
-	if c.Request.ContentLength != 0 {
-		if err := c.ShouldBindJSON(&req); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	org, ok := middleware.GetOrganizationID(c)
+	if !ok || org <= 0 {
+		if !middleware.IsGlobalAdmin(c) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "choose an organization (X-Organization-ID)"})
 			return
 		}
+		// A global administrator acknowledges in the alarm's organization.
+		if d, err := h.flow.Get(c.Request.Context(), 0, id); err == nil {
+			org = d.OrgID
+		}
 	}
-	res, ok := h.ack(c, org, []int{id}, req.Comment)
+	// The optional {"comment"} of the mobile form as of the console.
+	comment, ok := ackComment(c)
+	if !ok {
+		return
+	}
+	res, ok := h.ack(c, org, []int{id}, comment)
 	if !ok {
 		return
 	}
@@ -230,7 +217,7 @@ type noteRequest struct {
 }
 
 // Close ends an alarm the process will not clear, with a note.
-// POST /api/alarms/events/:id/close {"note": "..."} (administrators).
+// POST /api/alarms/:id/close {"note": "..."} (administrators).
 func (h *AlarmWorkflowHandler) Close(c *gin.Context) {
 	org, ok := calcOrg(c)
 	if !ok {
@@ -255,7 +242,7 @@ func (h *AlarmWorkflowHandler) Close(c *gin.Context) {
 }
 
 // Note adds a note to an alarm's log.
-// POST /api/alarms/events/:id/notes {"note": "..."}.
+// POST /api/alarms/:id/notes {"note": "..."}.
 func (h *AlarmWorkflowHandler) Note(c *gin.Context) {
 	org, ok := calcOrg(c)
 	if !ok {

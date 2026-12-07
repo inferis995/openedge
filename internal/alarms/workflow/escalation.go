@@ -313,6 +313,7 @@ func (s *Service) send(ctx context.Context, j sendJob) {
 	now := s.now()
 	var rc Recipients
 	emails := map[string]bool{}
+	var userIDs []int
 	addUser := func(id int) {
 		var name, email string
 		if err := s.DB.QueryRowContext(ctx, `SELECT username, COALESCE(email, '') FROM users WHERE id = $1 AND org_id = $2`,
@@ -320,6 +321,7 @@ func (s *Service) send(ctx context.Context, j sendJob) {
 			return
 		}
 		rc.Users = append(rc.Users, name)
+		userIDs = append(userIDs, id)
 		if email != "" {
 			emails[email] = true
 		} else {
@@ -360,6 +362,12 @@ func (s *Service) send(ctx context.Context, j sendJob) {
 		if len(rc.Channels) > 0 {
 			if err := s.Notify.Channels(sctx, rc.Channels, &msg); err != nil {
 				rc.Errors = append(rc.Errors, err.Error())
+			}
+		}
+		// The users reached by email also get it on their phones.
+		if len(userIDs) > 0 {
+			if err := s.Notify.Push(sctx, userIDs, &msg); err != nil {
+				rc.Errors = append(rc.Errors, "push: "+err.Error())
 			}
 		}
 		cancel()

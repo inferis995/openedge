@@ -178,6 +178,9 @@ services:
       # but never reaching the container — so every Docker deployment created
       # the account with the built-in default regardless of what .env said.
       OPENEDGE_INITIAL_ADMIN_PASSWORD: ${OPENEDGE_INITIAL_ADMIN_PASSWORD:-}
+      # Web Push of alarms to the users' phones (docs/MOBILE.md): who the
+      # browsers' push services contact about this server.
+      OPENEDGE_PUSH_SUBJECT: ${OPENEDGE_PUSH_SUBJECT:-}
       MQTT_PUBLIC_HOST: ${PUBLIC_HOST:-localhost}
       MQTT_PUBLIC_PORT: ${MQTT_PUBLIC_PORT:-18830}
       PORT: ${PORT:-8081}

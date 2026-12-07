@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
+import { serviceWorker } from './vite-sw-plugin.ts'
 
 const VENDOR_CHUNKS: Record<string, string[]> = {
     vendor: ['react', 'react-dom', 'scheduler'],
@@ -16,7 +17,9 @@ const UI_VERSION = (process.env.OPENEDGE_UI_VERSION || 'dev').replace(/^v/, '')
 const UI_COMMIT = process.env.OPENEDGE_UI_COMMIT || ''
 
 export default defineConfig({
-    plugins: [react()],
+    // The service worker of the installable app (docs/MOBILE.md), built
+    // after the bundle with the list of its files.
+    plugins: [react(), serviceWorker()],
     define: {
         __OPENEDGE_VERSION__: JSON.stringify(UI_VERSION),
         __OPENEDGE_COMMIT__: JSON.stringify(UI_COMMIT),

@@ -99,7 +99,34 @@ How this file is kept (docs/RELEASES.md):
   `alarm.escalated`. CLI `openedge alarms console|ack --comment|shelve|
   unshelve|show|kpi|oncall`; MCP tools `list_alarms_by_state`,
   `get_alarm_details`, `acknowledge_alarms`, `shelve_alarms`,
-  `unshelve_alarms`, `get_alarm_kpis`, `get_oncall_now` (105 tools).
+  `unshelve_alarms`, `get_alarm_kpis`, `get_oncall_now` (105 tools). `GET /api/alarms/:id`
+  (the mobile alarm page) answers the same detail with the state, priority,
+  `comment_required`, shelf, escalation and log; the mobile page asks for
+  the comment where one is required, and an escalation also reaches the
+  phones (Web Push) of the users it names.
+
+- **Mobile app (PWA) with push notifications of alarms** (`docs/MOBILE.md`),
+  in the core. The web UI installs on a phone's home screen (manifest, icons
+  in every size, light/dark status bar) and opens on a mobile home (`/m`):
+  alarms to acknowledge, favorite values live, favorite machines with their
+  state, gateway status. Phone layouts for sign-in (MFA and SSO), the alarm
+  list, a new alarm page (`/alarms/:id`) with acknowledgement and a comment,
+  favorites, the plant explorer; a bottom bar replaces the sidebar under
+  768 px. A service worker keeps the app shell for offline start, never
+  caches the API, and installs a new release only when the user taps
+  *Reload*. **Web Push**: a new notification channel `push` honours each
+  user's lowest severity and quiet hours and the alarm's organization, sends
+  to each device the user turned on (Profile → Push notifications), opens the
+  alarm on a tap and deletes subscriptions the push service reports gone
+  (410). VAPID keys are generated at the first start and kept encrypted with
+  `ENCRYPTION_KEY`; without it push is off and says why. Only the browsers'
+  push services are accepted as endpoints (`OPENEDGE_PUSH_ALLOWED_ENDPOINTS`
+  adds others). New API: `/api/push/*` (config, devices, unsubscribe, test,
+  preferences), `/api/favorites`, `GET /api/alarms/:id`; `POST
+  /api/alarms/:id/ack` takes an optional `{"comment": "..."}`. New tables
+  `push_vapid`, `push_subscriptions`, `push_preferences`, `user_favorites`;
+  new column `alarm_events.ack_comment`. Push needs HTTPS, and on iPhone/iPad
+  iOS 16.4+ with the app added to the home screen.
 
 - **Calculated tags and rules** (`internal/calc`, `docs/CALCULATED_TAGS.md`),
   in the core. A calculated tag is an expression over the organization's
@@ -535,6 +562,13 @@ How this file is kept (docs/RELEASES.md):
   decoder, which the logo path would otherwise reach).
 - `github.com/expr-lang/expr` v1.18.1 (MIT), the expression language of the
   calculated tags and rules: no dependencies of its own.
+- `github.com/SherClockHolmes/webpush-go` v1.4.0 (MIT) for Web Push (RFC 8291
+  encryption, VAPID): it needs only `golang-jwt/jwt/v5` and `x/crypto`,
+  already in the module, and OSV lists no advisory for it. The service
+  worker is built by a small Vite plugin of our own
+  (`services/web-ui/vite-sw-plugin.ts`) rather than vite-plugin-pwa/Workbox,
+  whose build toolchain added some 250 npm packages with open moderate
+  advisories (glob, minimatch) to the image build: no npm package added.
 
 ## [3.5.0] - 2026-10-06
 

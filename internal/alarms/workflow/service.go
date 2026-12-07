@@ -67,6 +67,9 @@ type Notifier interface {
 	// Channels sends to the organization's notification channels by name
 	// (slack, telegram, …).
 	Channels(ctx context.Context, channels []string, m *EscalationMessage) error
+	// Push sends to the phones of these users (the Web Push of the mobile
+	// app, docs/MOBILE.md); nothing when push is off.
+	Push(ctx context.Context, userIDs []int, m *EscalationMessage) error
 }
 
 // EscalationMessage is an escalation level's notification.

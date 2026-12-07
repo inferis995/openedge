@@ -39,6 +39,9 @@ type Event struct {
 	// Channels, when set, limits the event to these channels (by Name):
 	// a rule's notification that asks for Telegram only.
 	Channels []string
+	// UserIDs, when set, are the users a per-user channel (push) reaches:
+	// an alarm escalation's.
+	UserIDs []int
 }
 
 // wants says whether the event goes to channel name.
@@ -83,6 +86,9 @@ type Dispatcher struct {
 	// It gets the event's organization: a window silences its own
 	// organization's alarms, not everybody's.
 	MaintenanceCheck func(orgID int) bool
+
+	// push is the Web Push service (SetPush), nil until core-api gives it.
+	push pushDeliverer
 
 	// Settings are re-fetched on this cadence so the admin UI doesn't
 	// require a restart to apply changes.
@@ -229,6 +235,9 @@ func (d *Dispatcher) refreshLoop() {
 // stale value in the UI but doesn't lose alerts.
 func (d *Dispatcher) reload() {
 	cfg := loadSettings(d.db)
+	d.mu.RLock()
+	pushSvc := d.push
+	d.mu.RUnlock()
 
 	channels := []Channel{
 		newEmailChannel(cfg),
@@ -236,6 +245,7 @@ func (d *Dispatcher) reload() {
 		newSlackChannel(cfg),
 		newTeamsChannel(cfg),
 		newPagerDutyChannel(cfg),
+		newPushChannel(pushSvc, cfg),
 	}
 
 	rateMax := 60

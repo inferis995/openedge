@@ -7,10 +7,15 @@ import './i18n'
 import App from './App.tsx'
 import { ErrorBoundary } from './components/ErrorBoundary.tsx'
 import { consumeSSOToken } from './lib/ssoBootstrap'
+import { registerServiceWorker } from './pwa/register'
 
 // Must run BEFORE the router mounts: the SSO callback hands the JWT back in the
 // URL fragment, and RequireAuth's redirect to /login would otherwise discard it.
 consumeSSOToken()
+
+// The installable app (docs/MOBILE.md): offline app shell, push
+// notifications, updates the user accepts. Production builds only.
+registerServiceWorker()
 
 const queryClient = new QueryClient({
     defaultOptions: {

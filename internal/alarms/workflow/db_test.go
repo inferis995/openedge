@@ -56,7 +56,7 @@ func testDB(t *testing.T) *sql.DB {
 		`CREATE TABLE sites (id SERIAL PRIMARY KEY, org_id INT, name TEXT)`,
 		`CREATE TABLE areas (id SERIAL PRIMARY KEY, site_id INT, name TEXT)`,
 		`CREATE TABLE gateways (id SERIAL PRIMARY KEY, area_id INT, name TEXT)`,
-		`CREATE TABLE tags (id SERIAL PRIMARY KEY, gateway_id INT, alias TEXT)`,
+		`CREATE TABLE tags (id SERIAL PRIMARY KEY, gateway_id INT, alias TEXT, code TEXT NOT NULL DEFAULT '', eu_unit TEXT)`,
 		`CREATE TABLE assets (id SERIAL PRIMARY KEY, org_id INT, name TEXT)`,
 		`CREATE TABLE asset_tags (asset_id INT, tag_id INT, PRIMARY KEY (asset_id, tag_id))`,
 		`CREATE TABLE automation_rules (id SERIAL PRIMARY KEY, org_id INT NOT NULL, name TEXT NOT NULL)`,
@@ -97,6 +97,7 @@ type fakeNotifier struct {
 	emails [][]string
 	subs   []string
 	chans  [][]string
+	pushed [][]int
 }
 
 func (f *fakeNotifier) Email(_ context.Context, to []string, subject, _ string) error {
@@ -111,6 +112,13 @@ func (f *fakeNotifier) Channels(_ context.Context, ch []string, _ *EscalationMes
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.chans = append(f.chans, ch)
+	return nil
+}
+
+func (f *fakeNotifier) Push(_ context.Context, ids []int, _ *EscalationMessage) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.pushed = append(f.pushed, ids)
 	return nil
 }
 
@@ -421,6 +429,7 @@ func TestEscalationTimingAndStopOnAck(t *testing.T) {
 	}
 	at(0)
 	expect(t, "level 1 at once", h.notify.sent(), []string{"anna@acme.test L1"})
+	expect(t, "and to anna's phones", h.notify.pushed, [][]int{{1}})
 	at(59)
 	expect(t, "level 2 early", len(h.notify.sent()), 1)
 	at(60)

@@ -884,6 +884,32 @@ curl -X POST https://app.tuazienda.com/api/system/notifications/test \
   -H "Authorization: Bearer $TOKEN"
 ```
 
+### Notifiche push sul telefono (app mobile, docs/MOBILE.md)
+
+Canale `push`, sempre attivo se il server ha le chiavi VAPID. Chiedi all'utente:
+
+1. **HTTPS** con un certificato di cui i telefoni si fidano (on-prem: `make
+   onprem-tls` e la CA interna installata sui telefoni, oppure un certificato
+   proprio). Su http l'app non si installa e le push non funzionano.
+2. **`ENCRYPTION_KEY`** (32 caratteri) su core-api: al primo avvio genera le
+   chiavi VAPID e salva la privata cifrata (`push_vapid`). Senza, push spento con
+   il motivo nel profilo. Non cambiare la chiave dopo: le push si fermano (log
+   chiaro) finché non si rimette quella vecchia.
+3. **Uscita verso internet** dal server verso i servizi push dei browser
+   (`fcm.googleapis.com`, `updates.push.services.mozilla.com`,
+   `web.push.apple.com`, `*.push.apple.com`, `*.notify.windows.com`). Un on-prem
+   isolato non può inviare push.
+4. **iPhone/iPad**: iOS 16.4+ e l'app aggiunta alla schermata Home (Safari →
+   Condividi → Aggiungi alla schermata Home).
+
+Variabili facoltative: `OPENEDGE_PUSH_SUBJECT=mailto:ops@tuazienda.com`
+(consigliata in produzione), `OPENEDGE_PUSH_ALLOWED_ENDPOINTS` (solo per un
+servizio push self-hosted). Per spegnere il canale a tutti:
+`{"notif_push_enabled":"false"}` nelle impostazioni di sistema.
+
+Ogni utente attiva le notifiche dal proprio dispositivo: Profilo → Notifiche
+push → Attiva, poi **Invia una prova**.
+
 ---
 
 ## Data logger MQTT con payload binari (decoder, MiDo)

@@ -343,7 +343,7 @@ GET /api/alarms/history?from=2026-06-12T00:00:00Z&to=2026-06-13T00:00:00Z&severi
 ### Acknowledge allarme
 
 ```
-POST /api/alarms/{alarm_id}/ack            {"comment": "..."}   # commento obbligatorio dove l'organizzazione o l'allarme lo chiede
+POST /api/alarms/{alarm_id}/ack            {"comment": "..."}   # max 500 caratteri; obbligatorio dove l'organizzazione o l'allarme lo chiede (400 comment_required)
 POST /api/alarms/ack                       {"ids": [..], "comment": "..."}
 ```
 
@@ -355,7 +355,7 @@ marcia o regola attiva), `OOSRV` (fuori servizio). Priorità 1 (critica) … 4 (
 
 ```
 GET  /api/alarms/console?state=UNACK,RTNUN&priority=1,2&area_id=&asset_id=   # la console
-GET  /api/alarms/events/{id}                                                 # dettaglio + registro (chi, quando, perché)
+GET  /api/alarms/{id}                                                        # dettaglio + registro (chi, quando, perché)
 POST /api/alarms/shelve      {"ids": [..], "minutes": 30, "reason": "..."}   # entro il massimo della priorità
 POST /api/alarms/unshelve    {"ids": [..]}
 POST /api/alarms/out-of-service {"ids": [..], "reason": "..."}               # admin
@@ -368,6 +368,38 @@ CLI: `openedge alarms console|ack --comment|shelve|unshelve|show|kpi|oncall`.
 Tool MCP: `list_alarms_by_state`, `get_alarm_details`, `acknowledge_alarms`, `shelve_alarms`,
 `unshelve_alarms`, `get_alarm_kpis`, `get_oncall_now`. Prima di confermare, leggi
 `comment_required` della riga: se è vero serve un commento.
+
+Serve il permesso `can_ack_alarms` (gli admin ce l'hanno).
+
+### Un allarme con il suo contesto
+
+```
+GET /api/alarms/{alarm_id}   → tag_name, tag_code, unit, gateway_name, area_name, site_name, ack_comment,
+                               state, priority, comment_required, shelf, escalation, transitions
+```
+
+È la pagina che apre la notifica push sul telefono (`/alarms/{id}`). Un allarme
+di un'altra organizzazione risponde 404.
+
+### App mobile, notifiche push e preferiti (docs/MOBILE.md)
+
+L'interfaccia web si installa sul telefono (PWA, home `/m`). Ogni utente sceglie
+su quali dispositivi ricevere gli allarmi e quali:
+
+```
+GET  /api/push/config                     → {enabled, public_key, reason}
+GET  /api/push/subscriptions              → i dispositivi dell'utente
+PUT  /api/push/preferences                {"enabled":true,"min_severity":"critical","quiet_enabled":true,
+                                           "quiet_start":"22:00","quiet_end":"07:00","quiet_allow_critical":true,
+                                           "timezone":"Europe/Rome"}
+POST /api/push/test                       → prova sui dispositivi dell'utente
+GET  /api/favorites                       → tag e macchine preferiti (con il path UNS)
+POST /api/favorites                       {"kind":"tag","tag_id":12} | {"kind":"machine","path":"sito/area/linea/macchina"}
+```
+
+L'iscrizione di un dispositivo la fa il browser (Profilo → Notifiche push): da
+un agente non si crea. Le push rispettano l'organizzazione dell'allarme (gli
+admin globali le ricevono tutte) e le preferenze di ciascun utente.
 
 ### Conteggio per gateway
 
@@ -1141,7 +1173,7 @@ l'interfaccia.
 | `list_active_alarms` | GET /api/alarms/active |
 | `acknowledge_alarm` | POST /api/alarms/{id}/ack |
 | `list_alarms_by_state` | GET /api/alarms/console |
-| `get_alarm_details` | GET /api/alarms/events/{id} |
+| `get_alarm_details` | GET /api/alarms/{id} |
 | `acknowledge_alarms` | POST /api/alarms/ack |
 | `shelve_alarms` | POST /api/alarms/shelve |
 | `unshelve_alarms` | POST /api/alarms/unshelve |

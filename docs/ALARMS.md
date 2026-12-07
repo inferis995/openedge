@@ -60,7 +60,7 @@ raised while hidden is recorded with `annunciated = false` and does not count
 in the KPIs; one that comes back on screen still active is announced then
 (the notification channels hear of it) and its escalation starts.
 
-Acknowledging needs a comment for the priorities the organization lists
+A comment is at most 500 characters. Acknowledging needs a comment for the priorities the organization lists
 (`ack_comment_priorities`) and for the definitions that ask
 (`ack_comment_required`): otherwise `400 comment_required`. An out-of-service
 alarm cannot be acknowledged (`out_of_service`); a shelved one can.
@@ -95,7 +95,7 @@ delete and re-create the whole set, clearing every open alarm of the tag.
 | `shelve`, `unshelve`, `out_of_service`, `return_to_service` | core-api (`by` the user, or `system` with `expired`) |
 | `suppress`, `unsuppress` | core-api's worker (`by` system, the reason: `machine setup`, `rule "x" active`) |
 | `escalate` | the worker, with the level, the policy and the recipients reached (`detail`) |
-| `note` | a user (`POST /api/alarms/events/{id}/notes`) |
+| `note` | a user (`POST /api/alarms/{id}/notes`) |
 
 Acknowledgements, shelving, removals from service, closes and every
 configuration change are also in the audit log (`alarm.ack`,
@@ -248,11 +248,11 @@ service, closing and configuration need an administrator.
 | Method | Path | |
 |---|---|---|
 | GET | `/api/alarms/console` | `state`, `priority`, `site_id`, `area_id`, `asset_id`, `tag_id`, `q`, `include_hidden` |
-| GET | `/api/alarms/events/{id}` | one alarm, its rationalization, shelf, escalation and log |
+| GET | `/api/alarms/{id}` | one alarm: where it comes from (tag, unit, gateway, area, site — the mobile page and push deep links), its state, rationalization, shelf, escalation and log |
 | POST | `/api/alarms/{id}/ack` | `{"comment"}` optional unless required; answers `state` |
 | POST | `/api/alarms/ack` | `{"ids", "comment"}`, each alarm answers on its own |
-| POST | `/api/alarms/events/{id}/notes` | `{"note"}` |
-| POST | `/api/alarms/events/{id}/close` | `{"note"}` (administrators) |
+| POST | `/api/alarms/{id}/notes` | `{"note"}` |
+| POST | `/api/alarms/{id}/close` | `{"note"}` (administrators) |
 | POST | `/api/alarms/shelve`, `/api/alarms/unshelve` | as above |
 | POST | `/api/alarms/out-of-service`, `/api/alarms/return-to-service` | administrators |
 | GET | `/api/alarms/shelved` | open shelves and removals |
@@ -288,8 +288,10 @@ MCP tools: `list_alarms_by_state`, `get_alarm_details`, `acknowledge_alarms`,
 
 ## Limits
 
-- Escalation reaches users by email: the platform has no per-user phone or
-  chat address. The channels (Telegram, Slack, Teams, PagerDuty) are the
+- Escalation reaches the users a level names (directly or on call) by email
+  and, when Web Push is on (docs/MOBILE.md), on the phones they subscribed,
+  whatever their push preferences: the policy chose them. The platform has
+  no per-user phone number or chat address. The channels (Telegram, Slack, Teams, PagerDuty) are the
   organization's, as configured in System → Notifications.
 - An alarm closed by hand whose condition is still true in its driver is not
   raised again until it clears and comes back: the driver still tracks it.

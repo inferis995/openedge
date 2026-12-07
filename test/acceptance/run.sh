@@ -12,7 +12,11 @@
 # topic and in history within a second, a chain, a cycle refused, a rule
 # with a duration raising an alarm, writing, notifying and calling a
 # webhook, then clearing, and another organization unable to read ours
-# through an expression. And the alarm workflow of ISA-18.2: an escalation
+# through an expression. And the mobile app: Web Push to a stand-in push
+# service that checks the VAPID token and decrypts the payload on its own
+# (pushsink.py), an alarm reaching the right users only, an expired
+# subscription removed, acknowledgement with a comment, favorites.
+# And the alarm workflow of ISA-18.2: an escalation
 # to its second level after the delay and stopped by the acknowledgement, a
 # mandatory comment, shelving that expires, suppression by a machine's state,
 # the KPIs of a scripted burst, and another organization unable to see or
@@ -31,7 +35,8 @@
 # Sparkplug B host. No Docker. Ports used: 1883
 # (MQTT), 6379 (Redis), 18081 (core-api), 15020/11020/14840/18099 (plcsim),
 # UDP 47808/47809 and 18097 (BACnet device and driver), 18093 (the web
-# server the rules' webhook and Slack notification post to).
+# server the rules' webhook and Slack notification post to), 18094 (the
+# stand-in push service; its Python also needs http_ece and cryptography).
 #
 #   PGUSER=test PGPASSWORD=test test/acceptance/run.sh
 #
@@ -76,7 +81,7 @@ json() { python3 -c "import sys,json; print(json.load(open('$WORK/last.json'))$1
 write() { api POST "/tags/$1/write" "{\"value\":$2}"; }
 
 # A leftover run on these ports would answer instead of this one.
-for port in 1883 6379 18081 15020 11020 14840 18099 18097 18096 18095 10001 18883 18093 18025; do
+for port in 1883 6379 18081 15020 11020 14840 18099 18097 18096 18095 10001 18883 18093 18094 18025; do
 	if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
 		echo "port $port is already in use: stop the previous run first" >&2
 		exit 2
@@ -86,8 +91,8 @@ done
 echo "== build (in $WORK)"
 cd "$ROOT"
 BACNET_PY=${OPENEDGE_BACNET_PYTHON:-python3}
-if ! "$BACNET_PY" -c 'import bacpypes3, xknx, meterbus, pypdf, pysparkplug, paho.mqtt' 2> /dev/null; then
-	echo "no bacpypes3, xknx, pyMeterBus, pypdf and pysparkplug in $BACNET_PY: set OPENEDGE_BACNET_PYTHON to a Python that has them" >&2
+if ! "$BACNET_PY" -c 'import bacpypes3, xknx, meterbus, pypdf, pysparkplug, paho.mqtt, http_ece, cryptography' 2> /dev/null; then
+	echo "no bacpypes3, xknx, pyMeterBus, pypdf, pysparkplug and http_ece in $BACNET_PY: set OPENEDGE_BACNET_PYTHON to a Python that has them" >&2
 	exit 2
 fi
 for p in core-api engine-historian driver-modbus driver-s7 driver-opcua driver-bacnet driver-knx driver-mbus cli; do
@@ -141,6 +146,7 @@ PIDS+=($!)
 COMMON=(DB_HOST=127.0.0.1 DB_USER="$PGUSER" DB_PASSWORD="$PGPASSWORD" DB_NAME=$DB MQTT_HOST=127.0.0.1)
 env "${COMMON[@]}" MQTT_USERNAME="$MQTT_ADMIN" MQTT_PASSWORD="$MQTT_ADMIN_PASS" REDIS_HOST=127.0.0.1 JWT_SECRET=acceptance-secret-key-minimum-32-chars-ok ENCRYPTION_KEY=acceptance-encryption-key-32byte \
 	OPENEDGE_INITIAL_ADMIN_PASSWORD="$ADMIN_PASS" PORT=18081 FORECAST_ENABLED=false OPENEDGE_PUBLIC_URL=http://127.0.0.1:18081 \
+	OPENEDGE_PUSH_ALLOWED_ENDPOINTS=http://127.0.0.1:18094/ \
 	API_RATE_LIMIT_PER_MINUTE=60000 API_RATE_LIMIT_BURST=5000 "$WORK/core-api" > "$WORK/core-api.log" 2>&1 &
 PIDS+=($!)
 for _ in $(seq 60); do curl -sf http://127.0.0.1:18081/health > /dev/null && break; sleep 1; done
@@ -1216,6 +1222,78 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
 	| timeout 20 "$WORK/cli" mcp > "$WORK/mcp-uns.out" 2> "$WORK/mcp-uns.log"
 check "MCP: browse_uns" 1 "$(grep -c 'linea-a/pressa-1/mb-dint' "$WORK/mcp-uns.out" | awk '{print ($1>0)}')"
 
+echo "== Mobile app: manifest, Web Push, acknowledgement with a comment, favorites"
+check "the web manifest: standalone, start page and scope, icons in every size" True "$(python3 -c "
+import json, os; m = json.load(open('services/web-ui/public/manifest.webmanifest'))
+sizes = {i['sizes'] for i in m['icons'] if os.path.exists('services/web-ui/public' + i['src'])}
+print(m['display'] == 'standalone' and m['start_url'].startswith('/m') and m['scope'] == '/'
+      and {'192x192', '512x512', '144x144', '96x96', '48x48'} <= sizes
+      and any(i.get('purpose') == 'maskable' for i in m['icons']))")"
+"$BACNET_PY" -I test/acceptance/pushsink.py 18094 "$WORK/push" > "$WORK/pushsink.log" 2>&1 &
+PIDS+=($!)
+for _ in $(seq 20); do curl -sf http://127.0.0.1:18094/log > /dev/null && break; sleep 0.25; done
+check "push is on, with the server's VAPID public key" "200 True 87" \
+	"$(aapi GET /push/config) $(json '["enabled"]') $(json '["public_key"]' | tr -d '\n' | wc -c | tr -d ' ')"
+curl -s -X POST http://127.0.0.1:18094/vapid --data-binary "$(json '["public_key"]')" > /dev/null
+check "the VAPID private key is stored encrypted" 1 \
+	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM push_vapid WHERE private_key LIKE 'enc:%'")"
+api PUT /users/2/permissions '{"can_write_tags":true,"can_ack_alarms":true}' > /dev/null
+newsub() { curl -s -X POST "http://127.0.0.1:18094/new/$1" | python3 -c "import sys,json; d=json.load(sys.stdin); d['device_name']='$1'; print(json.dumps(d))"; }
+SUB_OP=$(newsub op-phone)
+check "the operator subscribes a phone" 201 "$(aapi POST /push/subscriptions "$SUB_OP")"
+check "and a second device" 201 "$(aapi POST /push/subscriptions "$(newsub op-gone)")"
+check "org B's admin subscribes too" 201 "$(rapi POST /push/subscriptions "$(newsub rival)")"
+check "an endpoint that is no push service is refused" 400 \
+	"$(aapi POST /push/subscriptions "$(echo "$SUB_OP" | python3 -c "import sys,json; d=json.load(sys.stdin); d['endpoint']='http://10.199.0.1:18081/api/x'; print(json.dumps(d))")")"
+check "each user lists only their own devices" "2 1" \
+	"$(aapi GET /push/subscriptions > /dev/null; json '.__len__()') $(rapi GET /push/subscriptions > /dev/null; json '.__len__()')"
+check "nobody removes another user's device" 404 \
+	"$(rapi DELETE "/push/subscriptions/$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT id FROM push_subscriptions WHERE device_name = 'op-phone'")")"
+pushlog() { curl -s http://127.0.0.1:18094/log | python3 -c "import sys,json; L=json.load(sys.stdin); print($1)"; }
+# An alarm of org A (tag 12), as an edge driver reports it: the row is
+# written, then the event goes to sys/alarms with its id.
+PUSH_AID=$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qtAc "INSERT INTO alarm_events (tag_id, status, alarm_type, severity, message, value_at_trigger)
+	VALUES (12, 'ACTIVE', 'HIGH', 'critical', 'Portata alta (push)', 77.5) RETURNING id" | head -1)
+pub -t sys/alarms/2/plant/line/ua/ua-flow -m "{\"event_id\":$PUSH_AID,\"tag_id\":12,\"status\":\"ACTIVE\",\"alarm_type\":\"HIGH\",\"severity\":\"critical\",\"message\":\"Portata alta (push)\",\"value_at_trigger\":77.5,\"threshold\":50,\"tag_alias\":\"ua_flow\",\"timestamp\":$(now_ms)}"
+for _ in $(seq 40); do [ "$(pushlog "sum(1 for r in L if r['name'] in ('op-phone', 'op-gone'))")" -ge 2 ] && break; sleep 0.25; done
+sleep 1
+check "the alarm reaches the operator's phone: VAPID verified, payload decrypted" "ok /alarms/$PUSH_AID high" \
+	"$(pushlog "' '.join(str(x) for r in L if r['name'] == 'op-phone' for x in (r['status'], r.get('payload', {}).get('url'), r['urgency']))")"
+check "what the lock screen shows" "CRITICAL · ua_flow|Portata alta (push) (77.5 / 50)" \
+	"$(pushlog "[r['payload']['title'] + '|' + r['payload']['body'] for r in L if r['name'] == 'op-phone'][0]")"
+check "org B's user gets nothing of org A's alarm" 0 "$(pushlog "sum(1 for r in L if r['name'] == 'rival')")"
+check "an expired subscription (410) is removed" "1 0" \
+	"$(pushlog "sum(1 for r in L if r['name'] == 'op-gone')") $(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM push_subscriptions WHERE device_name = 'op-gone'")"
+check "the delivery is recorded on the device" True \
+	"$(aapi GET /push/subscriptions > /dev/null; json '[0].get("last_success_at") is not None')"
+check "the alarm opens on the phone with where it comes from" "200 ua_flow UA" \
+	"$(aapi GET "/alarms/$PUSH_AID") $(json '["tag_name"]') $(json '["gateway_name"]')"
+check "org B cannot open org A's alarm" 404 "$(rapi GET "/alarms/$PUSH_AID")"
+check "a comment over 500 characters is refused" 400 \
+	"$(aapi POST "/alarms/$PUSH_AID/ack" "{\"comment\":\"$(printf 'x%.0s' $(seq 501))\"}")"
+check "acknowledged from the phone with a comment" "200 visto, valvola chiusa operatore" \
+	"$(aapi POST "/alarms/$PUSH_AID/ack" '{"comment":"visto, valvola chiusa"}') $(aapi GET "/alarms/$PUSH_AID" > /dev/null; json '["ack_comment"]') $(json '["bg_ack_user"]')"
+check "acknowledging without a body still works" 200 \
+	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qtAc "INSERT INTO alarm_events (tag_id, status, alarm_type, severity, message) VALUES (12, 'ACTIVE', 'LOW', 'warning', 'nobody') RETURNING id" | head -1 | { read -r id; curl -s -o /dev/null -w '%{http_code}' -X POST "$API/alarms/$id/ack" -H "Authorization: Bearer $USER_TOKEN" -H 'X-Organization-ID: 2'; })"
+# Preferences: critical only; a warning is not pushed.
+check "preferences saved" "200 critical" "$(aapi PUT /push/preferences '{"enabled":true,"min_severity":"critical","quiet_start":"22:00","quiet_end":"07:00","quiet_allow_critical":true}') $(json '["min_severity"]')"
+N_BEFORE=$(pushlog "len(L)")
+WARN_AID=$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qtAc "INSERT INTO alarm_events (tag_id, status, alarm_type, severity, message) VALUES (11, 'ACTIVE', 'CHANGE', 'warning', 'Avviso (push)') RETURNING id" | head -1)
+pub -t sys/alarms/2/plant/line/ua/ua-running -m "{\"event_id\":$WARN_AID,\"tag_id\":11,\"status\":\"ACTIVE\",\"alarm_type\":\"CHANGE\",\"severity\":\"warning\",\"message\":\"Avviso (push)\",\"timestamp\":$(now_ms)}"
+sleep 3
+check "a warning does not reach a user who wants critical only" "$N_BEFORE" "$(pushlog "len(L)")"
+check "the test button reaches the user's device" "200 True" "$(aapi POST /push/test '{}') $(json '["results"][0]["ok"]')"
+# Favorites.
+check "a favorite tag" 201 "$(aapi POST /favorites '{"kind":"tag","tag_id":12}')"
+check "a favorite machine of the namespace" 201 "$(aapi POST /favorites '{"kind":"machine","path":"plant/line/linea-a/pressa-1"}')"
+check "a machine that is not there is refused" 404 "$(aapi POST /favorites '{"kind":"machine","path":"plant/line/linea-a/nessuna"}')"
+check "the favorites, with the tag's place in the namespace" "200 2 ua_flow pressa-1" \
+	"$(aapi GET /favorites) $(json '.__len__()') $(json '[0]["tag"]["name"]') $(json '[1]["machine"]["path"].split("/")[-1]')"
+check "org B cannot star org A's tag, nor sees A's favorites" "404 0" \
+	"$(rapi POST /favorites '{"kind":"tag","tag_id":12}') $(rapi GET /favorites > /dev/null; json '.__len__()')"
+check "signing out on the phone removes its subscription" "200 True 0" \
+	"$(aapi POST /push/unsubscribe "{\"endpoint\":\"$(echo "$SUB_OP" | python3 -c 'import sys,json; print(json.load(sys.stdin)["endpoint"])')\"}") $(json '["removed"]') $(aapi GET /push/subscriptions > /dev/null; json '.__len__()')"
+
 echo "== Alarm workflow (ISA-18.2): escalation, comments, shelving, suppression, KPIs, tenants"
 # What the screens (the realtime WebSocket's channel) and the namespace hear
 # of the transitions, for the whole section.
@@ -1236,7 +1314,7 @@ for p in sorted(glob.glob('$WORK/mail/*.eml')):
         n += 1
 print(n)"
 }
-alarm() { api GET "/alarms/events/$1" > /dev/null; json "$2"; }
+alarm() { api GET "/alarms/$1" > /dev/null; json "$2"; }
 open_alarm() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT id FROM alarm_events WHERE tag_id = $1 AND clear_time IS NULL ORDER BY id DESC LIMIT 1"; }
 wait_for() { # wait_for SECONDS COMMAND...: until the command prints something other than empty, 0 or False
 	local end=$((SECONDS + $1))
@@ -1295,7 +1373,7 @@ check "the console shows it with its escalation level" "UNACK 2" \
 check "acknowledging without a comment is refused" "400 comment_required" "$(api POST "/alarms/$A1/ack") $(json '["code"]')"
 check "org B cannot acknowledge it" 404 "$(rapi POST "/alarms/$A1/ack" '{"comment":"mio"}')"
 check "nor in bulk" not_found "$(rapi POST /alarms/ack "{\"ids\":[$A1],\"comment\":\"mio\"}" > /dev/null; json '["results"][0]["code"]')"
-check "nor read it" 404 "$(rapi GET "/alarms/events/$A1")"
+check "nor read it" 404 "$(rapi GET "/alarms/$A1")"
 check "nor shelve it" 404 "$(rapi POST /alarms/shelve "{\"ids\":[$A1],\"minutes\":5,\"reason\":\"x\"}")"
 check "nor see it on its console" "200 0" "$(rapi GET /alarms/console) $(python3 -c "import json; print(len(json.load(open('$WORK/last.json'))))")"
 check "acknowledged with a comment" "200 ACKED" "$(api POST "/alarms/$A1/ack" '{"comment":"bypass aperto"}') $(json '["state"]')"

@@ -7,8 +7,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { AlertTriangle, BarChart3, Info, RefreshCw, Search, Download, Trash2, Siren } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { AlertTriangle, BarChart3, BellOff, Info, RefreshCw, Search, Download, Trash2, Siren } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import type { AxiosError } from 'axios';
 import AlarmConsole from '@/components/alarms/AlarmConsole';
 import { alarmsApi, AlarmEvent } from '@/api/alarms';
 import { tagsApi } from '@/api/tags';
@@ -20,6 +21,8 @@ import { formatLiveValue } from '@/lib/format';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useTranslation } from 'react-i18next';
 import { startLoad } from '@/lib/startLoad';
+import { MobileAlarmList } from '@/components/alarms/MobileAlarmList';
+import { Link } from 'react-router-dom';
 
 function TableSkeletonRows({ cols, rows = 6 }: { cols: number; rows?: number }) {
     return (
@@ -40,6 +43,7 @@ function TableSkeletonRows({ cols, rows = 6 }: { cols: number; rows?: number }) 
 export default function AlarmsPage() {
     const { t: tr, i18n } = useTranslation();
     const { isAdmin } = useAuthStore();
+    const navigate = useNavigate();
     const [activeAlarms, setActiveAlarms] = useState<AlarmEvent[]>([]);
     const [history, setHistory] = useState<AlarmEvent[]>([]);
     const [tagsMap, setTagsMap] = useState<Record<number, Tag>>({});
@@ -125,6 +129,24 @@ export default function AlarmsPage() {
         return filtered;
     }, [history, searchQuery, dateFrom, dateTo, tagsMap]);
 
+    // The quick acknowledgement of the phone cards. An alarm that needs a
+    // comment opens its page, where the comment is asked for.
+    const handleAcknowledge = async (id: number) => {
+        try {
+            await alarmsApi.acknowledgeAlarm(id);
+            toast.success(tr('alarmsPage.ack_ok'));
+            loadData();
+        } catch (e) {
+            const data = (e as AxiosError<{ error?: string; code?: string }>).response?.data;
+            if (data?.code === 'comment_required') {
+                toast.error(tr('alarmwf.code.comment_required'));
+                navigate(`/alarms/${id}`);
+                return;
+            }
+            toast.error(data?.error || tr('alarmsPage.ack_failed'));
+        }
+    };
+
     const handleDeleteHistory = async (id: number) => {
         try {
             await alarmsApi.deleteAlarmHistory(id);
@@ -185,7 +207,7 @@ export default function AlarmsPage() {
     // Tag and what happened, on two lines: the type and message under the name.
     const TagCell = ({ event, tagName }: { event: AlarmEvent; tagName: string }) => (
         <div className="min-w-0">
-            <div className="truncate font-medium">{tagName}</div>
+            <Link to={`/alarms/${event.id}`} className="block truncate font-medium hover:underline">{tagName}</Link>
             <div className="truncate text-xs text-muted-foreground" title={event.message}>
                 {event.alarm_type ? <>{alarmTypeBadgeLabel(event.alarm_type)} · </> : null}{event.message}
             </div>
@@ -324,7 +346,16 @@ export default function AlarmsPage() {
                     <CardContent className="flex-1 overflow-auto p-0">
                         {/* Active tab */}
                         <TabsContent value="active" className="mt-0 flex flex-col h-full">
-                            <AlarmConsole />
+                            {/* Phones: cards with a quick acknowledgement; from md: the console. */}
+                            <div className="md:hidden">
+                                <MobileAlarmList events={activeAlarms} tagsMap={tagsMap} loading={isLoading} onAck={handleAcknowledge}
+                                    empty={<div className="flex flex-col items-center gap-2 text-muted-foreground">
+                                        <BellOff className="w-10 h-10 opacity-30" />
+                                        <p className="font-medium">{tr('alarmsPage.no_active')}</p>
+                                        <p className="text-xs">{tr('alarmsPage.no_active_desc')}</p>
+                                    </div>} />
+                            </div>
+                            <div className="hidden md:flex md:flex-col h-full"><AlarmConsole /></div>
                         </TabsContent>
 
                         {/* History tab */}
@@ -366,7 +397,11 @@ export default function AlarmsPage() {
                                     )}
                                 </div>
                             </div>
-                            {renderHistoryTable()}
+                            <div className="md:hidden">
+                                <MobileAlarmList events={filteredHistory} tagsMap={tagsMap} loading={isLoading}
+                                    empty={<p className="text-center text-sm text-muted-foreground">{tr('alarmsPage.no_history')}</p>} />
+                            </div>
+                            <div className="hidden md:block">{renderHistoryTable()}</div>
                         </TabsContent>
                     </CardContent>
                 </Tabs>

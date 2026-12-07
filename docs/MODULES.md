@@ -25,6 +25,7 @@ page, the CLI, the MCP server and the route test.
 | `synoptics` | SCADA mimic pages |
 | `reports` | CSV exports, the service report, scheduled PDF/Excel reports ([REPORTS.md](REPORTS.md)) |
 | `mqtt` | per-organization MQTT logins and forwarding to external brokers |
+| `mobile` | the installable app (PWA), push notifications of alarms, favorites ([MOBILE.md](MOBILE.md)) |
 | `i3x` | the CESMII i3X API |
 | `integrations` | InfluxDB, connected apps (OAuth/MCP), API keys, webhooks |
 | `users` | users, permissions, invites, SSO, MFA |

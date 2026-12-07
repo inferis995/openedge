@@ -267,11 +267,34 @@ type TransitionRow struct {
 type Detail struct {
 	ConsoleRow
 	Transitions []TransitionRow `json:"transitions"`
+	// The fields of the mobile alarm page (docs/MOBILE.md), under the names
+	// GET /api/alarms/{id} has always answered with.
+	OrgID          int        `json:"org_id"`
+	ValueAtTrigger *float64   `json:"value_at_trigger,omitempty"`
+	TriggerTime    time.Time  `json:"trigger_time"`
+	ClearTime      *time.Time `json:"clear_time,omitempty"`
+	AckUser        *string    `json:"bg_ack_user,omitempty"`
+	AckTime        *time.Time `json:"ack_time,omitempty"`
+	TagName        string     `json:"tag_name"`
+	TagCode        string     `json:"tag_code"`
+	Unit           string     `json:"unit"`
+	GatewayID      int        `json:"gateway_id"`
+	GatewayName    string     `json:"gateway_name"`
+	AreaName       string     `json:"area_name"`
+	SiteName       string     `json:"site_name"`
 }
 
-// Get reads one alarm of the organization, whatever its state, with every
-// transition it went through.
+// Get reads one alarm of the organization (org 0: of any organization, for
+// a global administrator), whatever its state, with every transition it
+// went through.
 func (s *Service) Get(ctx context.Context, org, id int) (*Detail, error) {
+	if org == 0 {
+		var owner int
+		if err := s.DB.QueryRowContext(ctx, `SELECT s.org_id FROM alarm_events e`+orgJoin+` WHERE e.id = $1`, id).Scan(&owner); err != nil {
+			return nil, ErrNotFound
+		}
+		org = owner
+	}
 	st, err := s.Settings(ctx, org)
 	if err != nil {
 		return nil, err
@@ -292,6 +315,17 @@ func (s *Service) Get(ctx context.Context, org, id int) (*Detail, error) {
 	_ = rows.Close()
 	if d == nil {
 		return nil, ErrNotFound
+	}
+	d.OrgID, d.ValueAtTrigger, d.TriggerTime, d.ClearTime, d.AckTime = org, d.Value, d.RaisedAt, d.ClearedAt, d.AckedAt
+	if d.AckedBy != "" {
+		u := d.AckedBy
+		d.AckUser = &u
+	}
+	d.TagName, d.AreaName, d.SiteName = d.Tag, d.Area, d.Site
+	if serr := s.DB.QueryRowContext(ctx, `SELECT COALESCE(NULLIF(t.alias, ''), t.code, ''), COALESCE(t.code, ''), COALESCE(t.eu_unit, ''), g.id, g.name
+		FROM alarm_events e JOIN tags t ON t.id = e.tag_id JOIN gateways g ON g.id = t.gateway_id WHERE e.id = $1`, id).
+		Scan(&d.TagName, &d.TagCode, &d.Unit, &d.GatewayID, &d.GatewayName); serr != nil {
+		return nil, serr
 	}
 	d.Transitions, err = s.transitions(ctx, org, "event_id = $2", id)
 	return d, err

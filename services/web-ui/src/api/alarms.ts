@@ -38,6 +38,23 @@ export interface AlarmEvent {
     tag_name?: string; // We might join this in the frontend or backend later
 }
 
+/** One event with where it comes from (GET /alarms/:id). */
+export interface AlarmDetail extends AlarmEvent {
+    ack_comment: string;
+    tag_name: string;
+    tag_code: string;
+    unit: string;
+    gateway_id: number;
+    gateway_name: string;
+    area_name: string;
+    site_name: string;
+    org_id: number;
+    // The alarm workflow (docs/ALARMS.md), when the server has it.
+    state?: string;
+    priority?: number;
+    comment_required?: boolean;
+}
+
 export const alarmsApi = {
     getActiveAlarms: async (): Promise<AlarmEvent[]> => {
         const response = await api.get('/alarms/active');
@@ -74,8 +91,14 @@ export const alarmsApi = {
         return (response.data || []) as TagAlarmRule[];
     },
 
-    acknowledgeAlarm: async (id: number): Promise<void> => {
-        const response = await api.post(`/alarms/${id}/ack`);
+    getAlarm: async (id: number): Promise<AlarmDetail> => {
+        const response = await api.get<AlarmDetail>(`/alarms/${id}`);
+        return response.data;
+    },
+
+    /** Acknowledges; the comment (what was found or done) is optional. */
+    acknowledgeAlarm: async (id: number, comment?: string): Promise<void> => {
+        const response = await api.post(`/alarms/${id}/ack`, comment ? { comment } : undefined);
         return response.data;
     },
 
