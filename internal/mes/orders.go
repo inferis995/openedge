@@ -1,0 +1,213 @@
+// Package mes is OpenEdge's MES-lite (docs/MES.md): production orders,
+// downtime, statistical process control, lot genealogy and the ERP
+// connectors, on top of the plant model, the OEE engine, the shifts and the
+// ISA-18.2 alarms that are already there.
+//
+// The pure parts (the order state machine, the counter accounting, the
+// downtime detector, the Pareto, the genealogy walk) have no database and are
+// unit tested; Store holds the queries; Runtime is the live part core-api
+// runs (counters, detection, automatic SPC samples, the namespace).
+package mes
+
+import (
+	"errors"
+	"fmt"
+	"math"
+)
+
+// Order states, after ISA-95 Part 3 (job order dispatch status). A released
+// order may run; a running one may pause and resume; completed means the
+// machine finished it, closed that its quantities are final (what an ERP
+// confirmation reports).
+const (
+	StatusPlanned   = "planned"
+	StatusReleased  = "released"
+	StatusRunning   = "running"
+	StatusPaused    = "paused"
+	StatusCompleted = "completed"
+	StatusClosed    = "closed"
+)
+
+// Statuses in lifecycle order.
+var Statuses = []string{StatusPlanned, StatusReleased, StatusRunning, StatusPaused, StatusCompleted, StatusClosed}
+
+// Order actions.
+const (
+	ActionRelease  = "release"
+	ActionStart    = "start"
+	ActionPause    = "pause"
+	ActionResume   = "resume"
+	ActionComplete = "complete"
+	ActionClose    = "close"
+	ActionReopen   = "reopen" // a completed order back to paused (quantities to fix)
+)
+
+var transitions = map[string]map[string]string{
+	ActionRelease:  {StatusPlanned: StatusReleased},
+	ActionStart:    {StatusPlanned: StatusRunning, StatusReleased: StatusRunning},
+	ActionPause:    {StatusRunning: StatusPaused},
+	ActionResume:   {StatusPaused: StatusRunning},
+	ActionComplete: {StatusRunning: StatusCompleted, StatusPaused: StatusCompleted},
+	ActionClose:    {StatusCompleted: StatusClosed},
+	ActionReopen:   {StatusCompleted: StatusPaused},
+}
+
+// ErrTransition is an action the order's state does not allow.
+var ErrTransition = errors.New("transition not allowed")
+
+// Transition returns the state an action leads to from a state.
+func Transition(from, action string) (string, error) {
+	t, ok := transitions[action]
+	if !ok {
+		return "", fmt.Errorf("unknown action %q (release, start, pause, resume, complete, close, reopen)", action)
+	}
+	to, ok := t[from]
+	if !ok {
+		return "", fmt.Errorf("%w: %s from %s", ErrTransition, action, from)
+	}
+	return to, nil
+}
+
+// Counting reports whether an order in this state reads its counters: only
+// while it runs. A paused order's machine may be producing scrap during a
+// changeover that belongs to no order.
+func Counting(status string) bool { return status == StatusRunning }
+
+// Active reports whether an order is the one on its machine (running or
+// paused): at most one per machine.
+func Active(status string) bool { return status == StatusRunning || status == StatusPaused }
+
+// CounterDelta is how much a cumulative counter advanced from last to cur.
+//
+// A counter that went down was reset (a PLC restart, an operator zeroing
+// it) or wrapped around: with max > 0 (the counter's largest value, 65535 for
+// a 16-bit register) a drop of more than half the range is a rollover and
+// counts what was left to max plus cur; any other drop is a reset, and what
+// the counter shows now was produced since. A first reading (last NaN)
+// counts nothing: it is where the order starts.
+func CounterDelta(last, cur, max float64) (delta float64, reset bool) {
+	if math.IsNaN(last) || math.IsNaN(cur) || math.IsInf(cur, 0) {
+		return 0, false
+	}
+	if cur >= last {
+		return cur - last, false
+	}
+	if max > 0 && last <= max && last-cur > max/2 {
+		return (max - last) + cur + 1, false
+	}
+	if cur < 0 {
+		return 0, true
+	}
+	return cur, true
+}
+
+// Quantities are an order's produced pieces.
+type Quantities struct {
+	Good  float64 `json:"good"`
+	Scrap float64 `json:"scrap"`
+	Total float64 `json:"total"`
+}
+
+// FromCounters derives good, scrap and total from the counter roles an order
+// has: any two of them give the third; a total alone counts as good.
+func FromCounters(good, total, scrap *float64) Quantities {
+	var q Quantities
+	switch {
+	case good != nil && scrap != nil:
+		q.Good, q.Scrap = *good, *scrap
+	case good != nil && total != nil:
+		q.Good, q.Scrap = *good, math.Max(0, *total-*good)
+	case total != nil && scrap != nil:
+		q.Good, q.Scrap = math.Max(0, *total-*scrap), *scrap
+	case good != nil:
+		q.Good = *good
+	case total != nil:
+		q.Good = *total
+	case scrap != nil:
+		q.Scrap = *scrap
+	}
+	q.Total = q.Good + q.Scrap
+	return q
+}
+
+// OrderOEE is an order's OEE over the time it was running, in the ISO
+// 22400 terms the OEE engine uses.
+type OrderOEE struct {
+	// PlannedSeconds: the time the order was running (start to completion,
+	// pauses left out) less the planned downtime in it.
+	PlannedSeconds float64 `json:"planned_seconds"`
+	// DowntimeSeconds: unplanned downtime in that time.
+	DowntimeSeconds float64 `json:"downtime_seconds"`
+	RunSeconds      float64 `json:"run_seconds"`
+	Availability    float64 `json:"availability"`
+	// Performance is nil without an ideal cycle time.
+	Performance *float64 `json:"performance,omitempty"`
+	Quality     *float64 `json:"quality,omitempty"`
+	OEE         *float64 `json:"oee,omitempty"`
+}
+
+// ComputeOrderOEE works out an order's OEE: availability = run time over
+// planned time, performance = ideal cycle × total pieces over run time,
+// quality = good over total. Percentages, each capped at 100.
+func ComputeOrderOEE(activeSeconds, plannedDowntime, unplannedDowntime, idealCycle float64, q Quantities) OrderOEE {
+	o := OrderOEE{}
+	o.PlannedSeconds = math.Max(0, activeSeconds-plannedDowntime)
+	o.DowntimeSeconds = math.Min(o.PlannedSeconds, math.Max(0, unplannedDowntime))
+	o.RunSeconds = o.PlannedSeconds - o.DowntimeSeconds
+	o.Availability = 100
+	if o.PlannedSeconds > 0 {
+		o.Availability = 100 * o.RunSeconds / o.PlannedSeconds
+	}
+	a := o.Availability / 100
+	if idealCycle > 0 && o.RunSeconds > 0 {
+		p := math.Min(100, 100*idealCycle*q.Total/o.RunSeconds)
+		o.Performance = &p
+	}
+	if q.Total > 0 {
+		v := 100 * q.Good / q.Total
+		o.Quality = &v
+	}
+	if o.Performance != nil && o.Quality != nil {
+		v := a * (*o.Performance / 100) * (*o.Quality / 100) * 100
+		o.OEE = &v
+	}
+	return o
+}
+
+// Interval is a stretch of time in Unix seconds.
+type Interval struct{ From, To float64 }
+
+// Overlap is the length of a ∩ b.
+func Overlap(a, b Interval) float64 {
+	lo, hi := math.Max(a.From, b.From), math.Min(a.To, b.To)
+	if hi <= lo {
+		return 0
+	}
+	return hi - lo
+}
+
+// ActiveIntervals are the stretches an order ran, from its status events in
+// time order: from each move to running to the next move away from it. An
+// order still running is open up to now.
+func ActiveIntervals(events []StatusChange, now float64) []Interval {
+	var out []Interval
+	start := math.NaN()
+	for _, e := range events {
+		if e.To == StatusRunning && math.IsNaN(start) {
+			start = e.At
+		} else if e.To != StatusRunning && !math.IsNaN(start) {
+			out = append(out, Interval{From: start, To: e.At})
+			start = math.NaN()
+		}
+	}
+	if !math.IsNaN(start) && now > start {
+		out = append(out, Interval{From: start, To: now})
+	}
+	return out
+}
+
+// StatusChange is an order moving to a state at a time (Unix seconds).
+type StatusChange struct {
+	To string
+	At float64
+}

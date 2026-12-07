@@ -1304,6 +1304,9 @@ func main() {
 			startMachineEvents(database, unsClient, redisClient, oeeHandler)
 		}
 
+		// The MES-lite: orders, downtime, SPC, traceability, ERP (docs/MES.md).
+		registerMES(router, database)
+
 		// Dashboard overview — un singolo endpoint che aggrega tutto
 		// quello che la pagina dashboard mostra (system / alarms / gateways
 		// / operations / activity timeline / KPI / OEE). Refresh ogni 30s.

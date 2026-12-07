@@ -92,6 +92,11 @@ type Section struct {
 
 	// text
 	Text string `json:"text,omitempty"`
+
+	// Sections of the vertical packs (RegisterSection): the machines and
+	// the SPC characteristics they cover; none means all of them.
+	Machines        []int `json:"machines,omitempty"`
+	Characteristics []int `json:"characteristics,omitempty"`
 }
 
 // Tile is one KPI tile: a tag's aggregate over the period, or over one band.
@@ -236,7 +241,10 @@ func (s *Section) validate(n int) (bool, error) {
 		}
 		return false, nil
 	}
-	return false, fmt.Errorf("section %d: unknown type %q (table, chart, kpi, alarms, alarm_kpi, text)", n, s.Type)
+	if p, ok := providers[s.Type]; ok {
+		return false, p.Validate(s, n)
+	}
+	return false, unknownSection(n, s.Type)
 }
 
 func (s *Section) validateChart(n int) error {

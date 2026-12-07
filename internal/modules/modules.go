@@ -66,6 +66,7 @@ const (
 	PackProduction = "production"
 	PackBuildings  = "buildings"
 	PackAnalytics  = "analytics"
+	PackQuality    = "quality"
 )
 
 // Vertical module keys, used where code gates on them.
@@ -78,6 +79,11 @@ const (
 	Equipment   = "equipment"
 	Schedules   = "schedules"
 	Forecast    = "forecast"
+	// The MES-lite of the Produzione pack and the Qualità pack (docs/MES.md).
+	ProductionOrders = "production_orders"
+	Downtime         = "downtime"
+	Quality          = "quality"
+	Traceability     = "traceability"
 )
 
 // Packs in display order: the core first.
@@ -87,13 +93,16 @@ var Packs = []Pack{
 		Description: Name{It: "Sempre attivo: edge, driver, impianto, allarmi, storico, trend, sinottici, report, integrazioni, utenti.", En: "Always on: edge, drivers, plant, alarms, history, trend, synoptics, reports, integrations, users."}},
 	{Key: PackProduction,
 		Name:        Name{It: "Produzione", En: "Production"},
-		Description: Name{It: "OEE, turni, ricette, manutenzione programmata e KPI di produzione.", En: "OEE, shifts, recipes, planned maintenance and production KPIs."}},
+		Description: Name{It: "OEE, turni, ricette, manutenzione programmata, KPI di produzione, ordini di produzione e fermi.", En: "OEE, shifts, recipes, planned maintenance, production KPIs, production orders and downtime."}},
 	{Key: PackBuildings,
 		Name:        Name{It: "Edifici/BMS", En: "Buildings/BMS"},
 		Description: Name{It: "Modelli di apparecchiatura e programmi orari BACnet per gli impianti degli edifici.", En: "Equipment templates and BACnet schedules for building services."}},
 	{Key: PackAnalytics,
 		Name:        Name{It: "Analisi avanzata", En: "Advanced analytics"},
 		Description: Name{It: "Previsioni dei tag e salute delle macchine.", En: "Tag forecasts and machine health."}},
+	{Key: PackQuality,
+		Name:        Name{It: "Qualità", En: "Quality"},
+		Description: Name{It: "Controllo statistico di processo (SPC) e tracciabilità dei lotti.", En: "Statistical process control (SPC) and lot traceability."}},
 }
 
 // Catalog lists every module: the core first, then the packs, in menu order.
@@ -221,6 +230,18 @@ var Catalog = []Module{
 		Description: Name{It: "Metriche di produzione definite dall'operatore.", En: "Production metrics defined by the operator."},
 		NavPaths:    []string{"/kpis"},
 		APIPrefixes: []string{"/api/custom-kpis"}},
+	{Key: ProductionOrders, Pack: PackProduction,
+		Name: Name{It: "Ordini di produzione", En: "Production orders"},
+		Description: Name{It: "Ordini ISA-95 con stati, quantità buone e scarti dai contatori, pannello operatore, connettori ERP (REST e CSV).",
+			En: "ISA-95 orders with states, good and scrap quantities from the counters, operator panel, ERP connectors (REST and CSV)."},
+		NavPaths:    []string{"/production-orders", "/operator-panel", "/erp-connectors"},
+		APIPrefixes: []string{"/api/production-orders", "/api/erp"}},
+	{Key: Downtime, Pack: PackProduction, Requires: []string{OEE},
+		Name: Name{It: "Fermi macchina", En: "Downtime"},
+		Description: Name{It: "Rilevamento automatico dei fermi, albero delle causali, giustificazione dell'operatore, Pareto, MTBF/MTTR.",
+			En: "Automatic stop detection, reason tree, operator justification, Pareto, MTBF/MTTR."},
+		NavPaths:    []string{"/downtime"},
+		APIPrefixes: []string{"/api/downtime"}},
 
 	// ---- Edifici/BMS -------------------------------------------------------
 	{Key: Equipment, Pack: PackBuildings,
@@ -238,6 +259,20 @@ var Catalog = []Module{
 		Description: Name{It: "Previsioni dei tag, allarmi previsti e salute delle macchine.", En: "Tag forecasts, predicted alarms and machine health."},
 		NavPaths:    []string{"/forecasts"},
 		APIPrefixes: []string{"/api/forecast", "/api/tags/:id/forecast"}},
+
+	// ---- Qualità -----------------------------------------------------------
+	{Key: Quality, Pack: PackQuality,
+		Name: Name{It: "SPC", En: "SPC"},
+		Description: Name{It: "Caratteristiche con limiti di specifica, campioni manuali o dai tag, carte X̄-R, X̄-S, I-MR, p, np, c, Cp/Cpk, regole di Nelson come allarmi.",
+			En: "Characteristics with spec limits, manual or tag samples, X̄-R, X̄-S, I-MR, p, np, c charts, Cp/Cpk, Nelson rules as alarms."},
+		NavPaths:    []string{"/spc"},
+		APIPrefixes: []string{"/api/quality"}},
+	{Key: Traceability, Pack: PackQuality, Requires: []string{ProductionOrders},
+		Name: Name{It: "Tracciabilità dei lotti", En: "Lot traceability"},
+		Description: Name{It: "Lotti di materia prima e prodotti, consumi per ordine, genealogia avanti e indietro con i valori di processo.",
+			En: "Raw material and produced lots, consumption per order, forward and backward genealogy with the process values."},
+		NavPaths:    []string{"/traceability"},
+		APIPrefixes: []string{"/api/traceability"}},
 }
 
 // legacyCore are keys the organizations UI offered before the catalog, one

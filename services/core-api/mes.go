@@ -1,0 +1,301 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"log"
+	"os"
+	"sync/atomic"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/ralph/industrial-edge-middleware/internal/alarms"
+	"github.com/ralph/industrial-edge-middleware/internal/handlers"
+	"github.com/ralph/industrial-edge-middleware/internal/mes"
+	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/modules"
+	"github.com/ralph/industrial-edge-middleware/internal/naming"
+	"github.com/ralph/industrial-edge-middleware/internal/topics"
+	"github.com/ralph/industrial-edge-middleware/internal/uns"
+)
+
+// The MES-lite (docs/MES.md): its routes, its runtime (counters, downtime
+// detection, automatic SPC samples, loss tree), the scheduled ERP
+// connectors, and what it says on the namespace:
+//
+//	…/{machine}/_order          retained: the machine's current order
+//	…/{machine}/_events/order   each change of state of an order, each quantity entered
+
+// mesRuntime is the running runtime (nil until started).
+var mesRuntime atomic.Pointer[mes.Runtime]
+
+// registerMES mounts the MES routes, each group behind its module, and
+// starts the runtime and the ERP scheduler.
+func registerMES(router *gin.Engine, database *sql.DB) {
+	if d := os.Getenv("OPENEDGE_ERP_DIR"); d != "" {
+		mes.ERPDir = d
+	}
+	st := &mes.Store{DB: database}
+	rt := mes.NewRuntime(st)
+	st.Hooks = mes.Hooks{OrderChanged: publishOrder, SPCAlarm: spcAlarm(database), Kick: rt.Kick}
+	h := handlers.NewMESHandler(st)
+	admin := middleware.RequireRole(models.RoleAdmin)
+
+	orders := router.Group("/api/production-orders", middleware.GlobalRateLimit())
+	orders.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.ProductionOrders))
+	{
+		orders.GET("", h.ListOrders)
+		orders.GET("/current", h.CurrentOrder)
+		orders.POST("", admin, h.CreateOrder)
+		orders.GET("/:id", h.GetOrder)
+		orders.PUT("/:id", admin, h.UpdateOrder)
+		orders.DELETE("/:id", admin, h.DeleteOrder)
+		// The operator's actions: any member of the organization.
+		orders.POST("/:id/actions", h.OrderAction)
+		orders.POST("/:id/quantities", h.OrderQuantity)
+		orders.GET("/:id/events", h.OrderEvents)
+	}
+	erpGrp := router.Group("/api/erp", middleware.GlobalRateLimit())
+	erpGrp.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.ProductionOrders))
+	{
+		erpGrp.GET("/fields", h.ERPFields)
+		erpGrp.GET("/connectors", h.ListConnectors)
+		erpGrp.POST("/connectors", admin, h.SaveConnector)
+		erpGrp.GET("/connectors/:id", h.GetConnector)
+		erpGrp.PUT("/connectors/:id", admin, h.SaveConnector)
+		erpGrp.DELETE("/connectors/:id", admin, h.DeleteConnector)
+		erpGrp.POST("/connectors/:id/run", admin, h.RunConnector)
+		erpGrp.POST("/connectors/:id/import", admin, h.ImportCSV)
+		erpGrp.GET("/connectors/:id/export.csv", admin, h.ExportCSV)
+		erpGrp.GET("/connectors/:id/runs", h.ConnectorRuns)
+	}
+	downtime := router.Group("/api/downtime", middleware.GlobalRateLimit())
+	downtime.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.Downtime))
+	{
+		downtime.GET("/events", h.ListDowntime)
+		downtime.POST("/events", h.RecordDowntime)
+		downtime.GET("/events/:id", h.GetDowntime)
+		downtime.PUT("/events/:id/justify", h.JustifyDowntime)
+		downtime.GET("/reasons", h.ListReasons)
+		downtime.POST("/reasons", admin, h.SaveReason)
+		downtime.POST("/reasons/seed", admin, h.SeedReasons)
+		downtime.PUT("/reasons/:id", admin, h.SaveReason)
+		downtime.DELETE("/reasons/:id", admin, h.DeleteReason)
+		downtime.GET("/detectors", h.ListDetectors)
+		downtime.PUT("/detectors", admin, h.SaveDetector)
+		downtime.DELETE("/detectors/:id", admin, h.DeleteDetector)
+		downtime.GET("/pareto", h.DowntimePareto)
+		downtime.GET("/reliability", h.DowntimeReliability)
+	}
+	quality := router.Group("/api/quality", middleware.GlobalRateLimit())
+	quality.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.Quality))
+	{
+		quality.GET("/characteristics", h.ListCharacteristics)
+		quality.POST("/characteristics", admin, h.SaveCharacteristic)
+		quality.GET("/characteristics/:id", h.GetCharacteristic)
+		quality.PUT("/characteristics/:id", admin, h.SaveCharacteristic)
+		quality.DELETE("/characteristics/:id", admin, h.DeleteCharacteristic)
+		quality.GET("/characteristics/:id/chart", h.Chart)
+		quality.POST("/characteristics/:id/samples", h.AddSample)
+		quality.POST("/characteristics/:id/baseline", admin, h.SetBaseline)
+		quality.GET("/due", h.DueSamples)
+	}
+	trace := router.Group("/api/traceability", middleware.GlobalRateLimit())
+	trace.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.Traceability))
+	{
+		trace.GET("/lots", h.ListLots)
+		trace.POST("/lots", h.SaveLot)
+		trace.GET("/lots/:id", h.GetLot)
+		trace.PUT("/lots/:id", h.SaveLot)
+		trace.DELETE("/lots/:id", admin, h.DeleteLot)
+		trace.GET("/lots/:id/trace", h.TraceLot)
+		trace.POST("/links", h.AddLink)
+		trace.DELETE("/links/:id", admin, h.DeleteLink)
+	}
+
+	mesRuntime.Store(rt)
+	go rt.Start(context.Background())
+	go followMachineStates(rt)
+	go runERPConnectors(st)
+}
+
+// mesOnValue hands a namespace value to the runtime when its organization
+// has anything the runtime follows.
+func mesOnValue(topic string, payload []byte) {
+	rt := mesRuntime.Load()
+	if rt == nil {
+		return
+	}
+	org, ok := topics.OrgOf(topic)
+	if !ok || !rt.WantsOrg(org) {
+		return
+	}
+	var p models.TagPayload
+	if json.Unmarshal(payload, &p) != nil || p.TagID <= 0 {
+		return
+	}
+	rt.OnValue(p.TagID, p.Value, p.Quality, p.Timestamp)
+}
+
+// followMachineStates feeds the machines' states (…/_state, kept by
+// machineEvents) to the downtime detectors every second. A detector reads
+// the time a state began (since), so a stop is dated when the machine
+// stopped, not when it was seen.
+func followMachineStates(rt *mes.Runtime) {
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
+	for range t.C {
+		m := machineEventsNow()
+		if m == nil {
+			continue
+		}
+		type st struct {
+			org, asset int
+			state      string
+			since      int64
+		}
+		var list []st
+		m.mu.Lock()
+		for id, a := range m.assets {
+			list = append(list, st{a.orgID, id, a.cur.State, a.cur.Since})
+		}
+		m.mu.Unlock()
+		for _, s := range list {
+			at := time.Now()
+			if s.since > 0 {
+				at = time.UnixMilli(s.since)
+			}
+			rt.OnMachineState(s.org, s.asset, s.state, at)
+		}
+	}
+}
+
+// OrderPayload is …/{machine}/_order.
+type OrderPayload struct {
+	OrderID   int64      `json:"order_id"`
+	Code      string     `json:"code"`
+	Item      string     `json:"item"`
+	Status    string     `json:"status"`
+	Quantity  float64    `json:"quantity"`
+	Good      float64    `json:"good"`
+	Scrap     float64    `json:"scrap"`
+	UOM       string     `json:"uom"`
+	Progress  float64    `json:"progress"`
+	StartedAt *time.Time `json:"started_at,omitempty"`
+	Ts        int64      `json:"ts"`
+}
+
+// publishOrder publishes a machine's current order, retained, and the
+// change as an event. An order that stops being active (completed, closed)
+// leaves the machine with no order: {"status": "none"}.
+func publishOrder(org int, o *mes.Order, event, previous string) {
+	m := machineEventsNow()
+	if m == nil || m.pub == nil || o.AssetID == nil {
+		return
+	}
+	m.mu.Lock()
+	a := m.assets[*o.AssetID]
+	var node *topics.Node
+	if a != nil && a.orgID == org && a.node != nil {
+		n := *a.node
+		node = &n
+	}
+	m.mu.Unlock()
+	if node == nil {
+		return
+	}
+	now := time.Now().UnixMilli()
+	cur := OrderPayload{OrderID: o.ID, Code: o.Code, Item: o.Item, Status: o.Status, Quantity: o.Quantity, Good: o.Good,
+		Scrap: o.Scrap, UOM: o.UOM, Progress: o.Progress, StartedAt: o.StartedAt, Ts: now}
+	if !mes.Active(o.Status) {
+		cur = OrderPayload{Status: "none", Ts: now}
+	}
+	if doc, err := json.Marshal(cur); err == nil {
+		if err := uns.PublishRetained(m.pub, node.Order(), doc); err != nil {
+			log.Printf("[MES] %s: %v", node.Order(), err)
+		}
+	}
+	if event == "quantity" && previous == o.Status && o.Status == mes.StatusRunning {
+		// Counter increments update the retained state; only quantities
+		// entered by hand are events (the runtime calls with "quantity"
+		// too, but throttled — both are worth an event).
+		_ = uns.PublishEvent(m.pub, node.Event("order"), map[string]interface{}{"order_id": o.ID, "code": o.Code,
+			"event": "quantity", "good": o.Good, "scrap": o.Scrap, "ts": now})
+		return
+	}
+	_ = uns.PublishEvent(m.pub, node.Event("order"), map[string]interface{}{"order_id": o.ID, "code": o.Code, "item": o.Item,
+		"event": event, "status": o.Status, "previous": previous, "good": o.Good, "scrap": o.Scrap, "quantity": o.Quantity, "ts": now})
+}
+
+// spcAlarm files an SPC rule violation as an alarm under the
+// characteristic's tag and fans it out like every alarm (notifications,
+// webhooks, the namespace event); the ISA-18.2 workflow takes it from there.
+func spcAlarm(db *sql.DB) func(ctx context.Context, org, tagID int, open bool, eventID int, severity, message string, value float64, at time.Time) (int, error) {
+	return func(ctx context.Context, org, tagID int, open bool, eventID int, severity, message string, value float64, at time.Time) (int, error) {
+		var alias, site, area, gw string
+		var tagOrg int
+		if err := db.QueryRowContext(ctx, `
+			SELECT t.alias, s.name, ar.name, g.name, s.org_id FROM tags t JOIN gateways g ON g.id = t.gateway_id
+			JOIN areas ar ON ar.id = g.area_id JOIN sites s ON s.id = ar.site_id WHERE t.id = $1`, tagID).
+			Scan(&alias, &site, &area, &gw, &tagOrg); err != nil || tagOrg != org {
+			return 0, fmt.Errorf("tag %d is not a tag of this organization", tagID)
+		}
+		status := "ACTIVE"
+		if open {
+			id, err := alarms.OpenEvent(ctx, db, tagID, "spc", severity, message, value, at)
+			if err != nil {
+				return 0, err
+			}
+			eventID = id
+		} else {
+			status = "CLEARED"
+			if err := alarms.ClearEvent(ctx, db, eventID, at); err != nil {
+				return 0, err
+			}
+		}
+		payload, _ := json.Marshal(map[string]interface{}{
+			"event_id": eventID, "tag_id": tagID, "status": status, "alarm_type": "spc", "severity": severity,
+			"message": message, "value_at_trigger": value, "tag_alias": alias, "timestamp": at.UnixMilli(),
+		})
+		topic := fmt.Sprintf("sys/alarms/%d/%s/%s/%s/%s", org, naming.Slug(site), naming.Slug(area), naming.Slug(gw), naming.Slug(alias))
+		handleAlarmEvent(topic, payload, db)
+		return eventID, nil
+	}
+}
+
+// runERPConnectors runs the scheduled connectors: each one whose interval
+// has passed is claimed (one core-api runs it, even with several) and run,
+// unless its organization switched production orders off.
+func runERPConnectors(st *mes.Store) {
+	t := time.NewTicker(30 * time.Second)
+	defer t.Stop()
+	for range t.C {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+		off := modules.OrgsWithout(ctx, st.DB, modules.ProductionOrders)
+		list, err := st.ListConnectors(ctx, 0)
+		if err != nil {
+			cancel()
+			continue
+		}
+		for i := range list {
+			c := &list[i]
+			if !c.Enabled || c.IntervalS <= 0 || off[c.OrgID] {
+				continue
+			}
+			var claimed int
+			if err := st.DB.QueryRowContext(ctx, `UPDATE erp_connectors SET last_run_at = NOW()
+				WHERE id = $1 AND (last_run_at IS NULL OR last_run_at <= NOW() - make_interval(secs => $2)) RETURNING id`,
+				c.ID, c.IntervalS).Scan(&claimed); err != nil {
+				continue
+			}
+			if _, err := st.Run(ctx, c.OrgID, c, "erp:"+c.Name); err != nil {
+				log.Printf("[ERP] connector %d (%s): %v", c.ID, c.Name, err)
+			}
+		}
+		cancel()
+	}
+}

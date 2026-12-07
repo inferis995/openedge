@@ -235,6 +235,26 @@ func (p *pdfWriter) block(b *Block) error {
 		for i := range b.Tables {
 			p.table(&b.Tables[i])
 		}
+	default:
+		// A section of a vertical pack (RegisterSection): its tiles, tables,
+		// chart and a closing note, as it filled them.
+		p.ensure(90)
+		p.sectionTitle(b.Title)
+		if len(b.Tiles) > 0 {
+			p.tiles(b.Tiles)
+		}
+		for i := range b.Tables {
+			p.table(&b.Tables[i])
+		}
+		if b.Chart != nil && len(b.Chart.Labels) > 0 {
+			p.ensure(250)
+			p.chart(b.Chart)
+		}
+		if b.Text != "" {
+			note := *b
+			note.Type, note.Title = SectionText, ""
+			return p.block(&note)
+		}
 	}
 	return nil
 }

@@ -1,0 +1,612 @@
+package mes
+
+import (
+	"context"
+	"log"
+	"math"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/mes/spc"
+	"github.com/ralph/industrial-edge-middleware/internal/modules"
+)
+
+// Runtime is the live part of the MES that core-api runs: it follows the
+// counters of the running orders, detects the machines' stops, takes the
+// automatic SPC samples and feeds the OEE loss tree. Values reach it through
+// OnValue and machine states through OnMachineState, both cheap: a map
+// lookup, then a channel; the database work happens on its own goroutines.
+//
+// The organizations that switched a module off are left out of that
+// module's work (modules.OrgsWithout), refreshed with the configuration.
+type Runtime struct {
+	Store *Store
+
+	mu        sync.Mutex
+	counters  map[int][]counterRef // tag → the running orders reading it
+	runTags   map[int][]int        // run tag → machines
+	detectors map[int]*machineDetector
+	chars     map[int]*charState // by characteristic
+	charTags  map[int][]int      // tag → automatic characteristics reading it
+	values    chan valueMsg
+	kick      chan struct{}
+	lastPub   map[int64]time.Time
+	orgs      map[int]bool // organizations with anything followed
+}
+
+type counterRef struct {
+	order int64
+	org   int
+	role  string
+}
+
+type machineDetector struct {
+	org    int
+	asset  int
+	source string
+	det    *Detector
+}
+
+type charState struct {
+	c       Characteristic
+	buf     []float64
+	last    time.Time
+	counter map[int]float64 // tag → value at the last subgroup (attributes)
+	latest  map[int]float64 // tag → latest value
+}
+
+type valueMsg struct {
+	tag   int
+	value float64
+	ok    bool
+	at    time.Time
+}
+
+// NewRuntime makes a runtime; Start runs it.
+func NewRuntime(st *Store) *Runtime {
+	return &Runtime{Store: st, counters: map[int][]counterRef{}, runTags: map[int][]int{}, detectors: map[int]*machineDetector{},
+		chars: map[int]*charState{}, charTags: map[int][]int{}, values: make(chan valueMsg, 4096), kick: make(chan struct{}, 1),
+		lastPub: map[int64]time.Time{}}
+}
+
+// Kick asks for the configuration to be read again.
+func (r *Runtime) Kick() {
+	select {
+	case r.kick <- struct{}{}:
+	default:
+	}
+}
+
+// Start runs the runtime until ctx ends.
+func (r *Runtime) Start(ctx context.Context) {
+	r.reload(ctx, true)
+	go r.valueWorker(ctx)
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	lastReload, lastLosses := time.Now(), time.Time{}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-r.kick:
+			r.reload(ctx, false)
+			lastReload = time.Now()
+		case now := <-tick.C:
+			if now.Sub(lastReload) > 15*time.Second {
+				r.reload(ctx, false)
+				lastReload = now
+			}
+			r.tickDetectors(ctx, now)
+			r.tickSamples(ctx, now)
+			if now.Sub(lastLosses) > 5*time.Minute {
+				if err := r.Store.PopulateDowntimeLosses(ctx, now); err != nil {
+					log.Printf("[MES] downtime losses: %v", err)
+				}
+				lastLosses = now
+			}
+		}
+	}
+}
+
+// reload reads what the runtime follows: the counter tags of the running
+// orders, the detectors, the automatic characteristics.
+func (r *Runtime) reload(ctx context.Context, first bool) {
+	st := r.Store
+	offOrders := modules.OrgsWithout(ctx, st.DB, ProductionOrdersModule)
+	offDown := modules.OrgsWithout(ctx, st.DB, DowntimeModule)
+	offQual := modules.OrgsWithout(ctx, st.DB, QualityModule)
+
+	counters := map[int][]counterRef{}
+	rows, err := st.DB.QueryContext(ctx, `SELECT id, org_id, good_tag_id, total_tag_id, scrap_tag_id FROM production_orders
+		WHERE status = 'running' AND (good_tag_id IS NOT NULL OR total_tag_id IS NOT NULL OR scrap_tag_id IS NOT NULL)`)
+	if err == nil {
+		for rows.Next() {
+			var id int64
+			var org int
+			var tags [3]*int
+			var g, t, s nullableInt
+			if rows.Scan(&id, &org, &g, &t, &s) != nil || offOrders[org] {
+				continue
+			}
+			tags[0], tags[1], tags[2] = g.ptr(), t.ptr(), s.ptr()
+			for i, role := range []string{"good", "total", "scrap"} {
+				if tags[i] != nil {
+					counters[*tags[i]] = append(counters[*tags[i]], counterRef{order: id, org: org, role: role})
+				}
+			}
+		}
+		_ = rows.Close()
+	} else {
+		log.Printf("[MES] orders: %v", err)
+	}
+
+	dets, err := st.ListDetectors(ctx, 0)
+	if err != nil {
+		log.Printf("[MES] detectors: %v", err)
+	}
+	var open map[int]time.Time
+	if first {
+		open, _ = st.OpenStops(ctx)
+	}
+	chars, err := st.ListCharacteristics(ctx, 0)
+	if err != nil {
+		log.Printf("[MES] characteristics: %v", err)
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.counters = counters
+	runTags := map[int][]int{}
+	keep := map[int]bool{}
+	for i := range dets {
+		d := &dets[i]
+		if !d.Enabled || offDown[d.OrgID] {
+			continue
+		}
+		keep[d.AssetID] = true
+		md := r.detectors[d.AssetID]
+		if md == nil || md.source != d.Source || md.org != d.OrgID {
+			md = &machineDetector{org: d.OrgID, asset: d.AssetID, source: d.Source, det: &Detector{}}
+			if since, ok := open[d.AssetID]; ok {
+				md.det.Restore(since)
+			}
+			r.detectors[d.AssetID] = md
+		}
+		md.det.MinDuration = time.Duration(d.MinSeconds) * time.Second
+		if d.Source == "run_tag" && d.RunTagID != nil {
+			runTags[*d.RunTagID] = append(runTags[*d.RunTagID], d.AssetID)
+		}
+	}
+	for a := range r.detectors {
+		if !keep[a] {
+			delete(r.detectors, a)
+		}
+	}
+	r.runTags = runTags
+	charTags := map[int][]int{}
+	keepC := map[int]bool{}
+	for i := range chars {
+		c := chars[i]
+		if !c.Enabled || c.Sampling != "auto" || c.TagID == nil || offQual[c.OrgID] {
+			continue
+		}
+		keepC[c.ID] = true
+		cs := r.chars[c.ID]
+		if cs == nil || cs.c.Chart != c.Chart || cs.c.SubgroupSize != c.SubgroupSize || !sameInt(cs.c.TagID, c.TagID) || !sameInt(cs.c.SizeTagID, c.SizeTagID) {
+			cs = &charState{counter: map[int]float64{}, latest: map[int]float64{}}
+			if c.LastSampledAt != nil {
+				cs.last = *c.LastSampledAt
+			}
+			r.chars[c.ID] = cs
+		}
+		cs.c = c
+		charTags[*c.TagID] = append(charTags[*c.TagID], c.ID)
+		if c.SizeTagID != nil {
+			charTags[*c.SizeTagID] = append(charTags[*c.SizeTagID], c.ID)
+		}
+	}
+	for id := range r.chars {
+		if !keepC[id] {
+			delete(r.chars, id)
+		}
+	}
+	r.charTags = charTags
+	orgs := map[int]bool{}
+	for _, refs := range counters {
+		for _, c := range refs {
+			orgs[c.org] = true
+		}
+	}
+	for _, md := range r.detectors {
+		if md.source == "run_tag" {
+			orgs[md.org] = true
+		}
+	}
+	for _, cs := range r.chars {
+		orgs[cs.c.OrgID] = true
+	}
+	r.orgs = orgs
+}
+
+// WantsOrg reports whether the runtime follows any tag of an organization:
+// values of the others are not even decoded.
+func (r *Runtime) WantsOrg(org int) bool {
+	if r == nil {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.orgs[org]
+}
+
+func sameInt(a, b *int) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
+// OnValue is called for every tag value core-api receives.
+func (r *Runtime) OnValue(tagID int, v interface{}, quality int, ts int64) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	_, isCounter := r.counters[tagID]
+	_, isRun := r.runTags[tagID]
+	_, isChar := r.charTags[tagID]
+	r.mu.Unlock()
+	if !isCounter && !isRun && !isChar {
+		return
+	}
+	f, ok := number(v)
+	at := time.Now()
+	if ts > 0 {
+		at = time.UnixMilli(ts)
+	}
+	select {
+	case r.values <- valueMsg{tag: tagID, value: f, ok: ok && quality == 0, at: at}:
+	default:
+		// Full: a counter is cumulative, its next value carries what this
+		// one would have; a run state repeats too.
+	}
+}
+
+func number(v interface{}) (float64, bool) {
+	switch x := v.(type) {
+	case float64:
+		return x, !math.IsNaN(x) && !math.IsInf(x, 0)
+	case bool:
+		if x {
+			return 1, true
+		}
+		return 0, true
+	case int:
+		return float64(x), true
+	case int64:
+		return float64(x), true
+	case string:
+		s := strings.ToLower(strings.TrimSpace(x))
+		switch s {
+		case "true", "on":
+			return 1, true
+		case "false", "off":
+			return 0, true
+		}
+		f, err := strconv.ParseFloat(s, 64)
+		return f, err == nil
+	}
+	return 0, false
+}
+
+func (r *Runtime) valueWorker(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case m := <-r.values:
+			r.handleValue(ctx, m)
+		}
+	}
+}
+
+func (r *Runtime) handleValue(ctx context.Context, m valueMsg) {
+	r.mu.Lock()
+	refs := append([]counterRef(nil), r.counters[m.tag]...)
+	assets := append([]int(nil), r.runTags[m.tag]...)
+	chars := append([]int(nil), r.charTags[m.tag]...)
+	if m.ok {
+		for _, id := range chars {
+			if cs := r.chars[id]; cs != nil {
+				cs.latest[m.tag] = m.value
+				if spc.Variables(cs.c.Chart) && cs.c.TagID != nil && *cs.c.TagID == m.tag {
+					cs.buf = append(cs.buf, m.value)
+					if n := maxInt(cs.c.SubgroupSize, 1); len(cs.buf) > n {
+						cs.buf = cs.buf[len(cs.buf)-n:]
+					}
+				}
+			}
+		}
+	}
+	var actions []detAction
+	if m.ok {
+		for _, a := range assets {
+			if md := r.detectors[a]; md != nil && md.source == "run_tag" {
+				for _, act := range md.det.Observe(m.value != 0, runWord(m.value != 0), m.at) {
+					actions = append(actions, detAction{md.org, a, act})
+				}
+			}
+		}
+	}
+	r.mu.Unlock()
+	r.applyDetector(ctx, actions)
+	if !m.ok {
+		return
+	}
+	for _, ref := range refs {
+		changed, err := r.Store.ApplyCounter(ctx, CounterReading{OrderID: ref.order, Role: ref.role, TagID: m.tag, Value: m.value})
+		if err != nil {
+			log.Printf("[MES] order %d counter %s: %v", ref.order, ref.role, err)
+			continue
+		}
+		if changed {
+			r.publishQuantities(ctx, ref.org, ref.order)
+		}
+	}
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func runWord(running bool) string {
+	if running {
+		return "running"
+	}
+	return "stopped"
+}
+
+// publishQuantities tells the namespace an order's quantities changed, at
+// most once a second per order.
+func (r *Runtime) publishQuantities(ctx context.Context, org int, id int64) {
+	if r.Store.Hooks.OrderChanged == nil {
+		return
+	}
+	r.mu.Lock()
+	last := r.lastPub[id]
+	now := time.Now()
+	if now.Sub(last) < time.Second {
+		r.mu.Unlock()
+		return
+	}
+	r.lastPub[id] = now
+	r.mu.Unlock()
+	if o, err := r.Store.GetOrder(ctx, org, id); err == nil {
+		r.Store.Hooks.OrderChanged(org, o, "quantity", o.Status)
+	}
+}
+
+// OnMachineState is called when a machine's state changes (…/_state):
+// running, stopped, unknown, or a word set through the API (setup, fault…).
+func (r *Runtime) OnMachineState(org, asset int, state string, at time.Time) {
+	if r == nil || state == "" || state == "unknown" {
+		return
+	}
+	r.mu.Lock()
+	md := r.detectors[asset]
+	var actions []detAction
+	if md != nil && md.source == "state" && md.org == org {
+		for _, act := range md.det.Observe(state == "running", state, at) {
+			actions = append(actions, detAction{org, asset, act})
+		}
+	}
+	r.mu.Unlock()
+	if len(actions) > 0 {
+		go r.applyDetector(context.Background(), actions)
+	}
+}
+
+type detAction struct {
+	org, asset int
+	act        DetectorAction
+}
+
+func (r *Runtime) tickDetectors(ctx context.Context, now time.Time) {
+	r.mu.Lock()
+	var actions []detAction
+	for a, md := range r.detectors {
+		for _, act := range md.det.Tick(now) {
+			actions = append(actions, detAction{md.org, a, act})
+		}
+	}
+	r.mu.Unlock()
+	r.applyDetector(ctx, actions)
+}
+
+func (r *Runtime) applyDetector(ctx context.Context, actions []detAction) {
+	for _, a := range actions {
+		switch {
+		case a.act.Open:
+			if _, err := r.Store.OpenStop(ctx, a.org, a.asset, a.act.At, a.act.State); err != nil {
+				log.Printf("[MES] machine %d stop: %v", a.asset, err)
+			}
+		case a.act.Close:
+			if err := r.Store.CloseStop(ctx, a.asset, a.act.At); err != nil {
+				log.Printf("[MES] machine %d restart: %v", a.asset, err)
+			}
+		}
+	}
+}
+
+// tickSamples takes the automatic SPC subgroups that are due.
+func (r *Runtime) tickSamples(ctx context.Context, now time.Time) {
+	type due struct {
+		org, id int
+		in      SampleInput
+	}
+	var list []due
+	r.mu.Lock()
+	for id, cs := range r.chars {
+		c := &cs.c
+		if c.IntervalS <= 0 || now.Sub(cs.last) < time.Duration(c.IntervalS)*time.Second {
+			continue
+		}
+		at := now
+		switch {
+		case spc.Variables(c.Chart):
+			n := maxInt(c.SubgroupSize, 1)
+			if len(cs.buf) < n {
+				continue
+			}
+			vals := append([]float64(nil), cs.buf[len(cs.buf)-n:]...)
+			cs.buf = cs.buf[:0]
+			cs.last = now
+			list = append(list, due{c.OrgID, id, SampleInput{Values: vals, TakenAt: &at}})
+		default:
+			cur, ok := cs.latest[*c.TagID]
+			if !ok {
+				continue
+			}
+			size := float64(c.SubgroupSize)
+			var sizeCur float64
+			hasSize := c.SizeTagID != nil
+			if hasSize {
+				if sizeCur, ok = cs.latest[*c.SizeTagID]; !ok {
+					continue
+				}
+			}
+			prev, seen := cs.counter[*c.TagID]
+			cs.counter[*c.TagID] = cur
+			if hasSize {
+				prevSize, seenSize := cs.counter[*c.SizeTagID]
+				cs.counter[*c.SizeTagID] = sizeCur
+				if !seenSize {
+					seen = false
+				} else {
+					size, _ = CounterDelta(prevSize, sizeCur, 0)
+				}
+			}
+			cs.last = now
+			if !seen {
+				continue // the first reading is where counting starts
+			}
+			defects, _ := CounterDelta(prev, cur, 0)
+			if c.Chart != spc.C && (size <= 0 || defects > size) {
+				continue // nothing produced in the interval
+			}
+			list = append(list, due{c.OrgID, id, SampleInput{SampleSize: int(size), Defects: defects, TakenAt: &at}})
+		}
+	}
+	r.mu.Unlock()
+	for _, d := range list {
+		d := d
+		if _, err := r.Store.AddSample(ctx, d.org, d.id, &d.in, "auto", "auto"); err != nil {
+			log.Printf("[MES] characteristic %d sample: %v", d.id, err)
+		}
+	}
+}
+
+// Module keys, as the catalog has them (internal/modules).
+const (
+	ProductionOrdersModule = modules.ProductionOrders
+	DowntimeModule         = modules.Downtime
+	QualityModule          = modules.Quality
+	TraceabilityModule     = modules.Traceability
+)
+
+type nullableInt struct {
+	v     int64
+	valid bool
+}
+
+func (n *nullableInt) Scan(src interface{}) error {
+	switch x := src.(type) {
+	case nil:
+		n.valid = false
+	case int64:
+		n.v, n.valid = x, true
+	case int32:
+		n.v, n.valid = int64(x), true
+	}
+	return nil
+}
+
+func (n nullableInt) ptr() *int {
+	if !n.valid {
+		return nil
+	}
+	i := int(n.v)
+	return &i
+}
+
+// PopulateDowntimeLosses records the machines' stops in the OEE loss tree
+// (oee_loss_events, source "downtime") of every OEE profile measuring the
+// machine (a profile's run-time, produced or good tag bound to it): the
+// reason's loss category, "unjustified_stop" while nobody justified it, none
+// for a planned stop without one (planned downtime is not a loss). A
+// justification given later updates the record. Organizations without the
+// downtime or OEE module are left out.
+func (s *Store) PopulateDowntimeLosses(ctx context.Context, now time.Time) error {
+	offDown := modules.OrgsWithout(ctx, s.DB, DowntimeModule)
+	offOEE := modules.OrgsWithout(ctx, s.DB, modules.OEE)
+	rows, err := s.DB.QueryContext(ctx, `
+		SELECT DISTINCT e.id, e.org_id, p.id, e.start_at, e.end_at,
+			CASE WHEN e.reason_id IS NULL THEN 'unjustified_stop' ELSE COALESCE(r.oee_loss, '') END,
+			COALESCE(r.name, '')
+		FROM downtime_events e
+		LEFT JOIN downtime_reasons r ON r.id = e.reason_id
+		JOIN asset_tags at ON at.asset_id = e.asset_id
+		JOIN oee_profiles p ON p.org_id = e.org_id AND p.enabled
+			AND at.tag_id IN (p.run_time_tag_id, p.produced_tag_id, p.good_tag_id)
+		WHERE e.end_at IS NOT NULL AND e.end_at > $1 AND e.planned_time`, now.Add(-48*time.Hour))
+	if err != nil {
+		return err
+	}
+	type row struct {
+		ev           int64
+		org, profile int
+		start, end   time.Time
+		loss, reason string
+	}
+	var list []row
+	for rows.Next() {
+		var x row
+		if rows.Scan(&x.ev, &x.org, &x.profile, &x.start, &x.end, &x.loss, &x.reason) == nil && !offDown[x.org] && !offOEE[x.org] {
+			list = append(list, x)
+		}
+	}
+	_ = rows.Close()
+	cats := map[string]int{}
+	crow, err := s.DB.QueryContext(ctx, `SELECT code, id FROM oee_loss_categories`)
+	if err != nil {
+		return err
+	}
+	for crow.Next() {
+		var code string
+		var id int
+		if crow.Scan(&code, &id) == nil {
+			cats[code] = id
+		}
+	}
+	_ = crow.Close()
+	for _, x := range list {
+		cat := cats[x.loss]
+		if x.loss == "" || cat == 0 {
+			_, _ = s.DB.ExecContext(ctx, `DELETE FROM oee_loss_events WHERE profile_id = $1 AND source = 'downtime' AND source_ref = $2`, x.profile, x.ev)
+			continue
+		}
+		if _, err := s.DB.ExecContext(ctx, `INSERT INTO oee_loss_events (profile_id, category_id, start_at, end_at, duration_min, source, source_ref, notes)
+			VALUES ($1, $2, $3, $4, $5, 'downtime', $6, $7)
+			ON CONFLICT (profile_id, source, source_ref) DO UPDATE SET category_id = EXCLUDED.category_id, end_at = EXCLUDED.end_at,
+				duration_min = EXCLUDED.duration_min, notes = EXCLUDED.notes`,
+			x.profile, cat, x.start, x.end, x.end.Sub(x.start).Minutes(), x.ev, x.reason); err != nil {
+			return err
+		}
+	}
+	return nil
+}
