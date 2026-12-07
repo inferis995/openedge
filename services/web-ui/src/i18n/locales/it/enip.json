@@ -1,0 +1,36 @@
+{
+    "enip": {
+        "code_help": "Nome del tag Logix: Motor_Speed, Program:Main.Contatore, membri e indici Ricetta.Passi[3].Temp, bit Stato.5; :SINT/:UINT/:LREAL/:STRING quando il tipo del tag non basta. Attributo CIP di qualsiasi dispositivo: @classe/istanza/attributo, es. @1/1/7:SHORT_STRING.",
+        "config": {
+            "title": "Controllore EtherNet/IP (Rockwell Logix e dispositivi CIP)",
+            "hint_path": "Messaggistica esplicita connessa (Forward Open); più tag in un solo pacchetto (Multiple Service Packet).",
+            "hint_code": "Codice tag = nome simbolico o attributo CIP, es.",
+            "hint_upload": "La lista dei tag del controllore, con i membri delle strutture, si carica e si importa dal pannello Tag.",
+            "host": "Indirizzo del controllore",
+            "port": "Porta",
+            "path": "Percorso",
+            "path_hint": "1,0 = backplane, slot 0 (ControlLogix). Vuoto per un dispositivo fuori dal rack (porta integrata della CompactLogix 5380, Micro800, inverter).",
+            "timeout_ms": "Attesa risposta (ms)",
+            "writes": "Scritture",
+            "writes_hint": "Spente di default: con le scritture accese i tag si comandano (Write Tag, bit con Read-Modify-Write, attributi con Set_Attribute_Single)."
+        },
+        "panel": {
+            "button": "Tag",
+            "title": "EtherNet/IP — {{name}}",
+            "never_uploaded": "Lista dei tag mai caricata.",
+            "uploading": "Caricamento in corso…",
+            "upload_done": "{{tags}} tag caricati.",
+            "upload_error": "Caricamento fallito: {{error}}",
+            "upload": "Carica i tag",
+            "upload_hint": "Legge l'identità del dispositivo e, da un Logix, la lista dei tag (controllore e programmi) con i membri delle strutture.",
+            "filter": "Cerca per nome o tipo",
+            "no_tags": "Nessun tag: carica la lista dal controllore.",
+            "leaves": "{{n}} valori, {{tags}} già tag",
+            "import_members": "Importa i membri",
+            "make_tag": "Crea tag",
+            "is_tag": "tag",
+            "no_leaves": "Nessun valore che il driver legge (struttura senza membri noti).",
+            "imported": "{{created}} tag creati, {{skipped}} già presenti."
+        }
+    }
+}
