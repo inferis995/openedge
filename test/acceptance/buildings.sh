@@ -110,11 +110,14 @@ done
 check "all five faults detected, nothing else ever raised" \
 	"ahu_filter_dp_high ahu_sensor_flatline damper_stuck fan_outside_schedule simultaneous_heat_cool" "$(faults_of)"
 api GET "/fdd/faults?equipment_id=$EQ" > /dev/null
-check "each with its hourly cost (configured price), action and evidence" "3 3.25 True True" \
+# The price is the Energia tariff when the organization has one (the full
+# run configured it earlier), else the configured 0.25 EUR/kWh.
+check "each with its wasted power, hourly cost at its price, action and evidence" "12 13 True True True" \
 	"$(python3 -c "
 import json; f={x['rule_key']: x for x in json.load(open('$WORK/last.json'))['faults']}
 s=f['simultaneous_heat_cool']; n=f['fan_outside_schedule']
-print(s['cost_per_hour'], n['cost_per_hour'], s['price_source']=='configured' and s['action_it']!='', len(s['evidence']['tags'])==3 and s['evidence']['from'] <= s['started_at'])")"
+priced=all(abs(x['cost_per_hour']-x['waste_kw']*x['price_eur_kwh'])<0.01 and (x['price_source']=='energy' or x['price_eur_kwh']==0.25) for x in (s, n))
+print('%g %g' % (s['waste_kw'], n['waste_kw']), priced, s['price_source'] in ('configured','energy') and s['action_it']!='', len(s['evidence']['tags'])==3 and s['evidence']['from'] <= s['started_at'])")"
 FILTER_FAULT=$(python3 -c "import json; print(next(x['id'] for x in json.load(open('$WORK/last.json'))['faults'] if x['rule_key']=='ahu_filter_dp_high'))")
 check "the faults were ISA-18.2 alarms of type fdd, raised and cleared" "5 5" \
 	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*), count(clear_time) FROM alarm_events WHERE alarm_type = 'fdd' AND tag_id IN ($T_FAN, $T_DMP, $T_HV, $T_DP)" | tr '|' ' ')"
