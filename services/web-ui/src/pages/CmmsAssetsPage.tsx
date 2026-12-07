@@ -1,15 +1,18 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Plus } from 'lucide-react';
+import { Plus, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { EmptyState } from '@/components/ui/empty-state';
+import { InfoTip, TableStateRow } from '@/components/verticals/kit';
+import { MachineSelect, TagSelect } from '@/components/mes/common';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { cmmsApi, type CmmsPlan } from '@/api/buildings';
+import { cmmsApi, fddApi, type CmmsPlan } from '@/api/buildings';
 
 import { apiError, lastDays, num } from '@/lib/buildings';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -29,6 +32,7 @@ export default function CmmsAssetsPage() {
     const plans = useQuery({ queryKey: ['cmms-plans', selectedOrgId], queryFn: cmmsApi.plans, enabled: !!selectedOrgId });
     const p90 = lastDays(90);
     const kpis = useQuery({ queryKey: ['cmms-kpis-90', selectedOrgId], queryFn: () => cmmsApi.kpis(p90.from, p90.to), enabled: !!selectedOrgId });
+    const units = useQuery({ queryKey: ['fdd-equipment', selectedOrgId], queryFn: fddApi.equipment, enabled: !!selectedOrgId && isAdmin, retry: false });
     const [code, setCode] = useState('');
     const [name, setName] = useState('');
     const [machine, setMachine] = useState('');
@@ -53,21 +57,12 @@ export default function CmmsAssetsPage() {
         <div className="space-y-4">
             <PageHeader
                 title={t('bld.cmms.assets_title')}
+                icon={Wrench}
+                description={t('vx.cmms.assets_help')}
+                breadcrumbs={[{ label: t('bld.cmms.title'), to: '/cmms' }, { label: t('bld.cmms.assets_title') }]}
             />
             <Card>
                 <CardContent className="pt-4 space-y-3">
-                    {isAdmin && (
-                        <div className="grid grid-cols-2 md:grid-cols-6 gap-2 items-end text-sm">
-                            <div><Label>{t('bld.cmms.code')}</Label><Input value={code} onChange={e => setCode(e.target.value)} /></div>
-                            <div className="md:col-span-2"><Label>{t('bld.name')}</Label><Input value={name} onChange={e => setName(e.target.value)} /></div>
-                            <div><Label>{t('bld.cmms.machine')}</Label><Input value={machine} onChange={e => setMachine(e.target.value)} placeholder="id" /></div>
-                            <div><Label>{t('bld.cmms.hvac_unit')}</Label><Input value={unit} onChange={e => setUnit(e.target.value)} placeholder="id" /></div>
-                            <div className="flex gap-2">
-                                <div className="flex-1"><Label>{t('bld.cmms.run_hours_tag')}</Label><Input value={runTag} onChange={e => setRunTag(e.target.value)} placeholder="tag" /></div>
-                                <Button onClick={() => addAsset.mutate()} disabled={!code || !name}><Plus className="h-4 w-4" /></Button>
-                            </div>
-                        </div>
-                    )}
                     <Table>
                         <TableHeader>
                             <TableRow>
@@ -77,18 +72,20 @@ export default function CmmsAssetsPage() {
                                 <TableHead className="text-right">{t('bld.cmms.run_hours')}</TableHead>
                                 <TableHead className="text-right">{t('bld.cmms.open_wos')}</TableHead>
                                 <TableHead className="text-right">{t('bld.cmms.failures')}</TableHead>
-                                <TableHead className="text-right">MTBF h</TableHead>
-                                <TableHead className="text-right">MTTR h</TableHead>
+                                <TableHead className="text-right"><span className="inline-flex items-center gap-1">MTBF (h)<InfoTip>{t('vx.downtime.kpi.mtbf')}</InfoTip></span></TableHead>
+                                <TableHead className="text-right"><span className="inline-flex items-center gap-1">MTTR (h)<InfoTip>{t('vx.downtime.kpi.mttr')}</InfoTip></span></TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
+                            {(assets.isLoading || assets.error) && <TableStateRow colSpan={8} loading={assets.isLoading} error={assets.error} onRetry={() => void assets.refetch()} />}
+                            {assets.data?.length === 0 && <TableRow><TableCell colSpan={8}><EmptyState icon={Wrench} title={t('vx.cmms.no_assets')} description={t('vx.cmms.no_assets_hint')} className="py-6" /></TableCell></TableRow>}
                             {(assets.data ?? []).map(a => {
                                 const r = rel.get(a.id);
                                 return (
                                     <TableRow key={a.id}>
                                         <TableCell className="font-mono text-xs">{a.code}</TableCell>
-                                        <TableCell>{a.name}</TableCell>
-                                        <TableCell>{a.criticality}</TableCell>
+                                        <TableCell className="font-medium">{a.name}</TableCell>
+                                        <TableCell><StatusBadge tone={a.criticality >= 4 ? 'critical' : a.criticality >= 3 ? 'warning' : 'neutral'}>{t('vx.cmms.criticality', { n: a.criticality })}</StatusBadge></TableCell>
                                         <TableCell className="text-right tabular-nums">{num(a.run_hours, lang, 1)}</TableCell>
                                         <TableCell className="text-right">{a.open_work_orders}</TableCell>
                                         <TableCell className="text-right">{r?.failures ?? 0}</TableCell>
@@ -99,10 +96,28 @@ export default function CmmsAssetsPage() {
                             })}
                         </TableBody>
                     </Table>
+                    {isAdmin && (
+                        <div className="space-y-2 border-t pt-3"><h3 className="text-sm font-semibold">{t('vx.cmms.add_asset')}</h3>
+                        <div className="grid grid-cols-2 md:grid-cols-6 gap-2 items-end text-sm">
+                            <div><Label>{t('bld.cmms.code')}</Label><Input value={code} onChange={e => setCode(e.target.value)} /></div>
+                            <div className="md:col-span-2"><Label>{t('bld.name')}</Label><Input value={name} onChange={e => setName(e.target.value)} /></div>
+                            <div><Label>{t('bld.cmms.machine')}</Label><MachineSelect value={machine ? Number(machine) : ''} onChange={v => setMachine(v === '' ? '' : String(v))} /></div>
+                            <div><Label>{t('bld.cmms.hvac_unit')}</Label>
+                                <select className="h-9 w-full rounded-md border bg-background px-2" value={unit} onChange={e => setUnit(e.target.value)}>
+                                    <option value="">—</option>
+                                    {(units.data ?? []).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                                </select></div>
+                            <div className="flex gap-2">
+                                <div className="flex-1"><Label>{t('bld.cmms.run_hours_tag')}</Label><TagSelect value={runTag ? Number(runTag) : ''} onChange={v => setRunTag(v === '' ? '' : String(v))} /></div>
+                                <Button onClick={() => addAsset.mutate()} disabled={!code || !name} aria-label={t('vx.cmms.add_asset')}><Plus className="h-4 w-4" /></Button>
+                            </div>
+                        </div></div>
+                    )}
                 </CardContent>
             </Card>
             <Card>
-                <CardHeader className="pb-2"><CardTitle className="text-base">{t('bld.cmms.plans')}</CardTitle></CardHeader>
+                <CardHeader className="pb-2"><CardTitle className="text-base">{t('bld.cmms.plans')}</CardTitle>
+                    <p className="text-sm text-muted-foreground">{t('vx.cmms.plans_help')}</p></CardHeader>
                 <CardContent className="space-y-3">
                     {isAdmin && (
                         <div className="grid grid-cols-2 md:grid-cols-6 gap-2 items-end text-sm">
@@ -125,7 +140,7 @@ export default function CmmsAssetsPage() {
                                 <Input type="number" value={(plan.kind === 'calendar' ? plan.interval_days : plan.interval_value) ?? ''}
                                     onChange={e => setPlan(plan.kind === 'calendar' ? { ...plan, interval_days: Number(e.target.value) } : { ...plan, interval_value: Number(e.target.value) })} />
                             </div>
-                            <Button onClick={() => addPlan.mutate()} disabled={!plan.asset_id || !plan.title}><Plus className="h-4 w-4" /></Button>
+                            <Button onClick={() => addPlan.mutate()} disabled={!plan.asset_id || !plan.title} aria-label={t('vx.cmms.add_plan')}><Plus className="h-4 w-4" /></Button>
                         </div>
                     )}
                     <Table>
@@ -139,6 +154,7 @@ export default function CmmsAssetsPage() {
                             </TableRow>
                         </TableHeader>
                         <TableBody>
+                            {plans.data?.length === 0 && <TableRow><TableCell colSpan={5} className="py-6 text-center text-sm text-muted-foreground">{t('vx.cmms.no_plans')}</TableCell></TableRow>}
                             {(plans.data ?? []).map(p => (
                                 <TableRow key={p.id}>
                                     <TableCell>{p.title}</TableCell>
@@ -147,7 +163,7 @@ export default function CmmsAssetsPage() {
                                     <TableCell className="tabular-nums">
                                         {p.kind === 'calendar' ? (p.due_at ? new Date(p.due_at).toLocaleDateString(lang) : '—') : t('bld.cmms.remaining', { n: num(p.remaining, lang, 1) })}
                                     </TableCell>
-                                    <TableCell>{p.due && <Badge variant="destructive">{t('bld.cmms.due')}</Badge>}{p.open_work_order && <Badge variant="outline" className="ml-1">#{p.open_work_order}</Badge>}</TableCell>
+                                    <TableCell>{p.due ? <StatusBadge tone="critical">{t('bld.cmms.due')}</StatusBadge> : <StatusBadge tone="good">{t('vx.cmms.on_time')}</StatusBadge>}{p.open_work_order && <StatusBadge tone="info" className="ml-1">#{p.open_work_order}</StatusBadge>}</TableCell>
                                 </TableRow>
                             ))}
                         </TableBody>

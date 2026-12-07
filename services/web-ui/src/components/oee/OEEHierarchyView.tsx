@@ -9,10 +9,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 // per ogni livello. Read-only (la struttura si edita via Aree/Siti).
 
 const oeeBand = (v: number) => {
-    if (v >= 85) return { color: 'text-emerald-500', bg: 'bg-emerald-500/10' };
-    if (v >= 65) return { color: 'text-amber-500',   bg: 'bg-amber-500/10' };
-    if (v >= 40) return { color: 'text-orange-500',  bg: 'bg-orange-500/10' };
-    return { color: 'text-red-500', bg: 'bg-red-500/10' };
+    if (v >= 85) return { color: 'text-status-good', bg: 'bg-status-good/10' };
+    if (v >= 65) return { color: 'text-status-warning',   bg: 'bg-status-warning/10' };
+    if (v >= 40) return { color: 'text-status-warning',  bg: 'bg-status-warning/10' };
+    return { color: 'text-status-critical', bg: 'bg-status-critical/10' };
 };
 
 const ICONS = {

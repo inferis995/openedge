@@ -1,33 +1,35 @@
 // Shared pieces of the advanced buildings pages (FDD, airport, CMMS).
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Badge } from '@/components/ui/badge';
 import type { WOPriority, WOStatus } from '@/api/buildings';
-import { priorityVariant } from '@/lib/buildings';
+import { StatusBadge as ToneBadge } from '@/components/ui/status-badge';
+import { KpiTile } from '@/components/verticals/kit';
+import { severityTone, type StatusTone } from '@/lib/status';
 
-export function Tile({ label, value, unit, tone }: { label: string; value: string; unit?: string; tone?: 'bad' | 'good' }) {
-    return (
-        <div className="rounded-lg border bg-card p-3">
-            <div className="text-xs text-muted-foreground">{label}</div>
-            <div className={`text-xl font-semibold tabular-nums ${tone === 'bad' ? 'text-red-500' : tone === 'good' ? 'text-emerald-500' : ''}`}>
-                {value}{unit && <span className="text-sm text-muted-foreground"> {unit}</span>}
-            </div>
-        </div>
-    );
+export function Tile({ label, value, unit, tone, help, period }: {
+    label: string; value: string; unit?: string; tone?: 'bad' | 'good'; help?: ReactNode; period?: ReactNode;
+}) {
+    return <KpiTile label={label} value={value} unit={unit} help={help} period={period}
+        tone={tone === 'bad' ? 'critical' : tone === 'good' ? 'good' : undefined} />;
 }
 
 export function SeverityBadge({ severity }: { severity: string }) {
     const { t } = useTranslation();
-    const variant = severity === 'critical' || severity === 'high' ? 'destructive' : severity === 'info' || severity === 'low' ? 'outline' : 'default';
-    return <Badge variant={variant}>{t(`bld.severity.${severity}`, { defaultValue: severity })}</Badge>;
+    return <ToneBadge tone={severityTone(severity)}>{t(`bld.severity.${severity}`, { defaultValue: severity })}</ToneBadge>;
 }
+
+const PRIORITY_TONE: Record<WOPriority, StatusTone> = { urgent: 'critical', high: 'warning', medium: 'info', low: 'neutral' };
 
 export function PriorityBadge({ priority }: { priority: WOPriority }) {
     const { t } = useTranslation();
-    return <Badge variant={priorityVariant(priority)}>{t(`bld.cmms.priority.${priority}`)}</Badge>;
+    return <ToneBadge tone={PRIORITY_TONE[priority]} pulse={priority === 'urgent'}>{t(`bld.cmms.priority.${priority}`)}</ToneBadge>;
 }
+
+const STATUS_TONE: Record<WOStatus, StatusTone> = {
+    open: 'warning', assigned: 'info', in_progress: 'good', on_hold: 'warning', completed: 'info', closed: 'neutral', cancelled: 'neutral',
+};
 
 export function StatusBadge({ status }: { status: WOStatus }) {
     const { t } = useTranslation();
-    const variant = status === 'in_progress' ? 'default' : status === 'completed' || status === 'closed' ? 'secondary' : 'outline';
-    return <Badge variant={variant}>{t(`bld.cmms.status.${status}`)}</Badge>;
+    return <ToneBadge tone={STATUS_TONE[status]}>{t(`bld.cmms.status.${status}`)}</ToneBadge>;
 }

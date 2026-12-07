@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ClipboardList, Plus, Search, ArrowLeft, Trash2 } from 'lucide-react';
+import { ClipboardList, FileInput, Plus, Search, Trash2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 import { mesApi, type OrderAction, type OrderInput, type ProductionOrder } from '@/api/mes';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -13,10 +14,15 @@ import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
+import { StatusBadge as ToneBadge } from '@/components/ui/status-badge';
 import { confirmAction } from '@/lib/confirm';
 import { Field, Figure, MachineSelect, NativeSelect, Progress, StatusBadge, TagSelect } from '@/components/mes/common';
 import { fmtNum, fmtTime, fromLocalInput, pct } from '@/lib/mesFormat';
 import { PageHeader } from '@/components/ui/page-header';
+import { QueryState } from '@/components/ui/page-state';
+import { ColumnVisibilityMenu, DataTablePagination, DataTableToolbar } from '@/components/ui/data-table';
+import { useColumnVisibility, usePagination } from '@/hooks/useDataTable';
+import { useOrgModules } from '@/hooks/useOrgModules';
 
 const STATUSES = ['', 'planned,released', 'running,paused', 'completed', 'closed'];
 
@@ -33,11 +39,18 @@ function OrdersList() {
     const [status, setStatus] = useState('');
     const [machine, setMachine] = useState<number | ''>('');
     const [text, setText] = useState('');
-    const { data: orders = [], isLoading } = useQuery({
+    const { user } = useAuthStore();
+    const modules = useOrgModules(user?.org_id);
+    const { data: orders = [], isLoading, error, refetch } = useQuery({
         queryKey: ['mes-orders', status, machine, text],
         queryFn: () => mesApi.orders({ status, asset_id: machine || undefined, q: text }),
         refetchInterval: 10_000,
     });
+    const cols = useColumnVisibility('production-orders', ['code', 'item', 'machine', 'state', 'good', 'scrap', 'progress', 'source'].map((id) => ({
+        id, label: t(id === 'machine' ? 'mes.machine' : `mes.orders.${id}`), locked: id === 'code',
+    })));
+    const show = cols.isVisible;
+    const page = usePagination(orders, 25);
     const [open, setOpen] = useState(false);
     const [form, setForm] = useState<OrderInput & { planned_start_local?: string }>({});
     const set = (p: Partial<typeof form>) => setForm((f) => ({ ...f, ...p }));
@@ -57,54 +70,66 @@ function OrdersList() {
                 title={t('mes.orders.title')}
                 icon={ClipboardList}
                 description={t('mes.orders.subtitle')}
+                secondaryActions={isAdmin() && (!modules || modules.has('production_orders')) ? <Button asChild variant="outline" className="gap-2"><Link to="/settings/integrations/erp"><FileInput size={16} /> {t('vx.orders.import_erp')}</Link></Button> : undefined}
                 actions={<>
                 {isAdmin() && <Button className="gap-2" onClick={() => { setForm({ uom: 'pz' }); setOpen(true); }}><Plus size={16} /> {t('mes.orders.new')}</Button>}
                 </>}
             />
-            <div className="grid gap-3 sm:grid-cols-3">
-                <div className="relative">
-                    <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                    <Input className="pl-9" placeholder={t('mes.orders.search')} value={text} onChange={(e) => setText(e.target.value)} />
-                </div>
-                <NativeSelect value={status} onChange={(e) => setStatus(e.target.value)} aria-label={t('mes.orders.filter_status')}>
-                    {STATUSES.map((s) => <option key={s} value={s}>{t(`mes.orders.filter.${s ? s.split(',')[0] : 'all'}`)}</option>)}
-                </NativeSelect>
-                <MachineSelect value={machine} onChange={setMachine} allowAll />
-            </div>
-            {!isLoading && orders.length === 0 ? (
-                <EmptyState icon={ClipboardList} title={t('mes.orders.empty')} description={t('mes.orders.empty_hint')} />
-            ) : (
-                <div className="overflow-x-auto rounded-md border">
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>{t('mes.orders.code')}</TableHead>
-                                <TableHead>{t('mes.orders.item')}</TableHead>
-                                <TableHead>{t('mes.machine')}</TableHead>
-                                <TableHead>{t('mes.orders.state')}</TableHead>
-                                <TableHead className="text-right">{t('mes.orders.good')}</TableHead>
-                                <TableHead className="text-right">{t('mes.orders.scrap')}</TableHead>
-                                <TableHead className="w-40">{t('mes.orders.progress')}</TableHead>
-                                <TableHead>{t('mes.orders.source')}</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {orders.map((o) => (
-                                <TableRow key={o.id} className="cursor-pointer" onClick={() => navigate(`/production-orders/${o.id}`)}>
-                                    <TableCell className="font-medium">{o.code}</TableCell>
-                                    <TableCell>{o.item}</TableCell>
-                                    <TableCell>{o.asset_name || '—'}</TableCell>
-                                    <TableCell><StatusBadge status={o.status} /></TableCell>
-                                    <TableCell className="text-right tabular-nums">{fmtNum(o.good_qty)} / {fmtNum(o.quantity)} {o.uom}</TableCell>
-                                    <TableCell className="text-right tabular-nums">{fmtNum(o.scrap_qty)}</TableCell>
-                                    <TableCell><Progress value={o.progress} /></TableCell>
-                                    <TableCell className="text-xs text-muted-foreground">{o.source}</TableCell>
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
-                </div>
-            )}
+            <DataTableToolbar search={text} onSearch={setText} searchPlaceholder={t('mes.orders.search')}
+                filters={<>
+                    <NativeSelect className="w-48" value={status} onChange={(e) => setStatus(e.target.value)} aria-label={t('mes.orders.filter_status')}>
+                        {STATUSES.map((s) => <option key={s} value={s}>{t(`mes.orders.filter.${s ? s.split(',')[0] : 'all'}`)}</option>)}
+                    </NativeSelect>
+                    <div className="w-56"><MachineSelect value={machine} onChange={setMachine} allowAll /></div>
+                </>}
+                actions={<ColumnVisibilityMenu {...cols} />} />
+            <QueryState isLoading={isLoading} error={error} onRetry={() => void refetch()} errorTitle={t('vx.orders.load_failed')}>
+                {orders.length === 0 ? (
+                    status || machine || text ? (
+                        <EmptyState icon={Search} title={t('vx.orders.no_match')} description={t('vx.orders.no_match_hint')} />
+                    ) : (
+                        <EmptyState icon={ClipboardList} title={t('vx.orders.empty')} description={t('vx.orders.empty_hint')}
+                            action={isAdmin() ? <div className="flex flex-wrap justify-center gap-2">
+                                <Button className="gap-2" onClick={() => { setForm({ uom: 'pz' }); setOpen(true); }}><Plus size={16} /> {t('mes.orders.new')}</Button>
+                                <Button asChild variant="outline" className="gap-2"><Link to="/settings/integrations/erp"><FileInput size={16} /> {t('vx.orders.import_erp')}</Link></Button>
+                            </div> : undefined} />
+                    )
+                ) : (
+                    <>
+                        <div className="overflow-x-auto rounded-md border">
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>{t('mes.orders.code')}</TableHead>
+                                        {show('item') && <TableHead>{t('mes.orders.item')}</TableHead>}
+                                        {show('machine') && <TableHead>{t('mes.machine')}</TableHead>}
+                                        {show('state') && <TableHead>{t('mes.orders.state')}</TableHead>}
+                                        {show('good') && <TableHead className="text-right">{t('mes.orders.good')}</TableHead>}
+                                        {show('scrap') && <TableHead className="text-right">{t('mes.orders.scrap')}</TableHead>}
+                                        {show('progress') && <TableHead className="w-44">{t('mes.orders.progress')}</TableHead>}
+                                        {show('source') && <TableHead>{t('mes.orders.source')}</TableHead>}
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {page.visible.map((o) => (
+                                        <TableRow key={o.id} className="cursor-pointer" onClick={() => navigate(`/production-orders/${o.id}`)}>
+                                            <TableCell className="font-medium"><Link to={`/production-orders/${o.id}`} className="hover:underline" onClick={(e) => e.stopPropagation()}>{o.code}</Link></TableCell>
+                                            {show('item') && <TableCell>{o.item}</TableCell>}
+                                            {show('machine') && <TableCell>{o.asset_name || '—'}</TableCell>}
+                                            {show('state') && <TableCell><StatusBadge status={o.status} /></TableCell>}
+                                            {show('good') && <TableCell className="text-right tabular-nums">{fmtNum(o.good_qty)} / {fmtNum(o.quantity)} {o.uom}</TableCell>}
+                                            {show('scrap') && <TableCell className="text-right tabular-nums">{fmtNum(o.scrap_qty)}</TableCell>}
+                                            {show('progress') && <TableCell><div className="flex items-center gap-2"><Progress value={o.progress} /><span className="w-10 text-right text-xs tabular-nums text-muted-foreground">{pct(o.progress)}%</span></div></TableCell>}
+                                            {show('source') && <TableCell className="text-xs text-muted-foreground">{t(`vx.orders.source.${o.source}`, { defaultValue: o.source })}</TableCell>}
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </div>
+                        <DataTablePagination {...page} />
+                    </>
+                )}
+            </QueryState>
             <Dialog open={open} onOpenChange={setOpen}>
                 <DialogContent className="max-w-2xl">
                     <DialogHeader><DialogTitle>{t('mes.orders.new')}</DialogTitle></DialogHeader>
@@ -137,7 +162,7 @@ function OrderDetail({ id }: { id: number }) {
     const navigate = useNavigate();
     const qc = useQueryClient();
     const { isAdmin } = useAuthStore();
-    const { data, isLoading } = useQuery({ queryKey: ['mes-order', id], queryFn: () => mesApi.order(id), refetchInterval: 5_000 });
+    const { data, isLoading, error, refetch } = useQuery({ queryKey: ['mes-order', id], queryFn: () => mesApi.order(id), refetchInterval: 5_000 });
     const [good, setGood] = useState('');
     const [scrap, setScrap] = useState('');
     const refresh = () => {
@@ -159,41 +184,49 @@ function OrderDetail({ id }: { id: number }) {
         onSuccess: () => { qc.invalidateQueries({ queryKey: ['mes-orders'] }); navigate('/production-orders'); },
         onError: (e) => showApiError(e),
     });
-    if (isLoading || !data) return <div className="text-muted-foreground">{t('common.loading')}</div>;
+    if (isLoading || error || !data) {
+        return (
+            <div className="space-y-6">
+                <PageHeader title={t('vx.orders.order')} icon={ClipboardList} breadcrumbs={[{ label: t('mes.orders.title'), to: '/production-orders' }, { label: `#${id}` }]} />
+                <QueryState isLoading={isLoading} error={error ?? new Error(t('vx.orders.not_found'))} onRetry={() => void refetch()} errorTitle={t('vx.orders.load_one_failed')} skeleton="cards"><span /></QueryState>
+            </div>
+        );
+    }
     const o: ProductionOrder = data.order;
     const oee = data.oee;
     return (
         <div className="space-y-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                    <Button variant="ghost" size="sm" className="mb-2 gap-1" onClick={() => navigate('/production-orders')}><ArrowLeft size={14} /> {t('mes.orders.title')}</Button>
-                    <h2 className="flex flex-wrap items-center gap-3 text-2xl font-semibold tracking-tight">{o.code} <StatusBadge status={o.status} /></h2>
-                    <p className="text-muted-foreground">{o.item} {o.item_description && `— ${o.item_description}`} · {o.asset_name || t('mes.no_machine')} · {o.source}</p>
-                </div>
-                <div className="flex flex-wrap gap-2">
+            <PageHeader
+                title={o.code}
+                icon={ClipboardList}
+                breadcrumbs={[{ label: t('mes.orders.title'), to: '/production-orders' }, { label: o.code }]}
+                description={<>{o.item}{o.item_description && ` — ${o.item_description}`} · {o.asset_name || t('mes.no_machine')} · {t(`vx.orders.source.${o.source}`, { defaultValue: o.source })}</>}
+                secondaryActions={isAdmin() && (o.status === 'planned' || o.status === 'released') ? (
+                    <Button variant="ghost" className="gap-1 text-status-critical" onClick={async () => {
+                        if (await confirmAction({ title: t('mes.orders.delete_confirm', { code: o.code }), destructive: true })) del.mutate();
+                    }}><Trash2 size={16} /> {t('common.delete')}</Button>
+                ) : undefined}
+                actions={<div className="flex flex-wrap gap-2">
                     {allowedActions(o.status).map((a) => (
                         <Button key={a} variant={a === 'complete' || a === 'close' ? 'default' : 'outline'} disabled={act.isPending}
                             onClick={() => act.mutate(a)}>{t(`mes.action.${a}`)}</Button>
                     ))}
-                    {isAdmin() && (o.status === 'planned' || o.status === 'released') && (
-                        <Button variant="ghost" className="text-destructive" onClick={async () => {
-                            if (await confirmAction({ title: t('mes.orders.delete_confirm', { code: o.code }), destructive: true })) del.mutate();
-                        }}><Trash2 size={16} /></Button>
-                    )}
-                </div>
-            </div>
+                </div>}
+            >
+                <div className="pt-1"><StatusBadge status={o.status} /></div>
+            </PageHeader>
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-7">
                 <Figure label={t('mes.orders.good')} value={fmtNum(o.good_qty)} unit={`/ ${fmtNum(o.quantity)} ${o.uom}`} tone="good" />
                 <Figure label={t('mes.orders.scrap')} value={fmtNum(o.scrap_qty)} tone={o.scrap_qty > 0 ? 'warn' : undefined} />
                 <Figure label={t('mes.orders.progress')} value={pct(o.progress)} unit="%" />
-                <Figure label="OEE" value={pct(oee.oee)} unit="%" />
-                <Figure label={t('mes.availability')} value={pct(oee.availability)} unit="%" />
-                <Figure label={t('mes.performance')} value={pct(oee.performance)} unit="%" />
-                <Figure label={t('mes.quality')} value={pct(oee.quality)} unit="%" />
+                <Figure label="OEE" value={pct(oee.oee)} unit="%" help={t('vx.oee_formula')} period={t('vx.panel.this_order')} />
+                <Figure label={t('mes.availability')} value={pct(oee.availability)} unit="%" help={t('vx.availability_formula')} />
+                <Figure label={t('mes.performance')} value={pct(oee.performance)} unit="%" help={t('vx.performance_formula')} />
+                <Figure label={t('mes.quality')} value={pct(oee.quality)} unit="%" help={t('vx.quality_formula')} />
             </div>
             <div className="grid gap-6 lg:grid-cols-2">
                 <section className="space-y-2">
-                    <h3 className="font-semibold">{t('mes.orders.timeline')}</h3>
+                    <h2 className="font-semibold">{t('mes.orders.timeline')}</h2>
                     <div className="text-sm text-muted-foreground">
                         {t('mes.orders.started')}: {fmtTime(o.started_at)} · {t('mes.orders.completed_at')}: {fmtTime(o.completed_at)} · {t('mes.orders.run_time')}: {formatDuration(data.active_seconds)}
                     </div>
@@ -220,7 +253,7 @@ function OrderDetail({ id }: { id: number }) {
                     )}
                 </section>
                 <section className="space-y-2">
-                    <h3 className="font-semibold">{t('mes.downtime.title')}</h3>
+                    <h2 className="font-semibold">{t('mes.downtime.title')}</h2>
                     {data.downtime.length === 0 ? <p className="text-sm text-muted-foreground">{t('mes.downtime.none')}</p> : (
                         <div className="rounded-md border">
                             <Table>
@@ -229,17 +262,17 @@ function OrderDetail({ id }: { id: number }) {
                                         <TableRow key={d.id}>
                                             <TableCell className="text-xs">{fmtTime(d.start_at)}</TableCell>
                                             <TableCell>{formatDuration(d.seconds)}</TableCell>
-                                            <TableCell>{d.reason_name || <span className="text-amber-600">{t('mes.downtime.to_justify')}</span>}</TableCell>
+                                            <TableCell>{d.reason_name || <ToneBadge tone="warning">{t('mes.downtime.to_justify')}</ToneBadge>}</TableCell>
                                         </TableRow>
                                     ))}
                                 </TableBody>
                             </Table>
                         </div>
                     )}
-                    <h3 className="pt-2 font-semibold">{t('mes.orders.process_values')}</h3>
+                    <h2 className="pt-2 font-semibold">{t('mes.orders.process_values')}</h2>
                     <div className="rounded-md border">
                         <Table>
-                            <TableHeader><TableRow><TableHead>Tag</TableHead><TableHead className="text-right">min</TableHead><TableHead className="text-right">avg</TableHead><TableHead className="text-right">max</TableHead><TableHead className="text-right">n</TableHead></TableRow></TableHeader>
+                            <TableHeader><TableRow><TableHead>{t('vx.orders.tag')}</TableHead><TableHead className="text-right">{t('vx.orders.min')}</TableHead><TableHead className="text-right">{t('vx.orders.avg')}</TableHead><TableHead className="text-right">{t('vx.orders.max')}</TableHead><TableHead className="text-right">{t('vx.orders.samples')}</TableHead></TableRow></TableHeader>
                             <TableBody>
                                 {data.process_values.map((p) => (
                                     <TableRow key={p.tag_id}>
@@ -255,7 +288,7 @@ function OrderDetail({ id }: { id: number }) {
                     </div>
                     {data.lots && data.lots.length > 0 && (
                         <>
-                            <h3 className="pt-2 font-semibold">{t('mes.trace.lots')}</h3>
+                            <h2 className="pt-2 font-semibold">{t('mes.trace.lots')}</h2>
                             <ul className="text-sm">
                                 {data.lots.map((l) => (
                                     <li key={l.id}>{t(`mes.trace.${l.kind}`)}: <span className="font-medium">{l.lot_code}</span> {l.item} — {fmtNum(l.quantity, 2)} {l.uom}</li>

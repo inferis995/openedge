@@ -10,6 +10,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { cmmsApi, type WOAction, type WorkOrder } from '@/api/buildings';
 import { PriorityBadge, StatusBadge } from '@/components/buildings/common';
 import { apiError, money, num, openSteps } from '@/lib/buildings';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 
 // One work order in full, as the office and the technician's phone show it:
 // the actions its state allows, the checklist, spare parts, hours, photos
@@ -30,6 +32,7 @@ export default function WorkOrderDetail({ id, compact = false }: { id: number; c
     const { t, i18n } = useTranslation();
     const qc = useQueryClient();
     const wo = useQuery({ queryKey: ['cmms-wo', id], queryFn: () => cmmsApi.workOrder(id) });
+    const online = useOnlineStatus();
     const parts = useQuery({ queryKey: ['cmms-parts'], queryFn: cmmsApi.parts, enabled: !compact });
     const [notes, setNotes] = useState('');
     const [hours, setHours] = useState('');
@@ -51,9 +54,10 @@ export default function WorkOrderDetail({ id, compact = false }: { id: number; c
         onError: e => toast.error(apiError(e)),
     });
     const w = wo.data;
-    if (!w) return null;
+    if (wo.isLoading) return <PageSkeleton variant="form" rows={4} />;
+    if (!w) return <ErrorState error={wo.error} onRetry={() => void wo.refetch()} />;
     const lang = i18n.language;
-    const big = compact ? 'h-12 text-base' : '';
+    const big = compact ? 'min-h-12 text-base' : '';
     const stepsLeft = openSteps(w.checklist);
     return (
         <div className="space-y-4 text-sm">
@@ -63,16 +67,18 @@ export default function WorkOrderDetail({ id, compact = false }: { id: number; c
                 <span className="text-muted-foreground">{w.asset}</span>
                 {w.assignee && <span className="text-muted-foreground">· {w.assignee}</span>}
             </div>
-            <div className="font-medium text-base">{w.title}</div>
+            <div className={compact ? 'text-lg font-semibold' : 'text-base font-medium'}>{w.title}</div>
             {w.description && <p className="whitespace-pre-wrap text-muted-foreground">{w.description}</p>}
 
             {(w.checklist ?? []).length > 0 && (
                 <div className="space-y-1">
-                    <Label>{t('bld.cmms.checklist')}</Label>
+                    <Label>{t('bld.cmms.checklist')} · {t('vx.mwo.steps_done', { done: (w.checklist ?? []).filter(c => c.done).length, total: (w.checklist ?? []).length })}</Label>
+                    {w.status !== 'in_progress' && w.allowed.includes('start') && <p className="text-xs text-muted-foreground">{t('vx.mwo.start_first')}</p>}
                     {(w.checklist ?? []).map(c => (
-                        <button key={c.id} type="button" className={`flex w-full items-center gap-2 rounded border p-2 text-left ${compact ? 'p-3' : ''}`}
-                            disabled={w.status !== 'in_progress'} onClick={() => check.mutate({ item: c.id, done: !c.done })}>
-                            {c.done ? <CheckCircle2 className="h-5 w-5 text-emerald-500" /> : <Circle className="h-5 w-5" />}
+                        <button key={c.id} type="button" role="checkbox" aria-checked={c.done}
+                            className={`flex w-full items-center gap-3 rounded-md border text-left disabled:opacity-70 ${compact ? 'min-h-12 p-3' : 'p-2'} ${c.done ? 'border-status-good/40 bg-status-good/5' : ''}`}
+                            disabled={w.status !== 'in_progress' || !online} onClick={() => check.mutate({ item: c.id, done: !c.done })}>
+                            {c.done ? <CheckCircle2 className="h-5 w-5 text-status-good" /> : <Circle className="h-5 w-5" />}
                             <span className={c.done ? 'line-through text-muted-foreground' : ''}>{c.text}</span>
                         </button>
                     ))}
@@ -82,8 +88,8 @@ export default function WorkOrderDetail({ id, compact = false }: { id: number; c
             {w.status === 'in_progress' && (
                 <div className={`grid gap-2 ${compact ? 'grid-cols-1' : 'grid-cols-2'}`}>
                     <div className="flex items-end gap-2">
-                        <div className="flex-1"><Label>{t('bld.cmms.hours')}</Label><Input type="number" step="0.25" value={hours} onChange={e => setHours(e.target.value)} className={big} /></div>
-                        <Button className={big} variant="outline" onClick={() => labor.mutate()} disabled={!Number(hours)}>{t('bld.cmms.add_hours')}</Button>
+                        <div className="flex-1"><Label htmlFor={`wo-hours-${w.id}`}>{t('bld.cmms.hours')}</Label><Input id={`wo-hours-${w.id}`} type="number" inputMode="decimal" step="0.25" value={hours} onChange={e => setHours(e.target.value)} className={big} /></div>
+                        <Button className={big} variant="outline" onClick={() => labor.mutate()} disabled={!Number(hours) || !online}>{t('bld.cmms.add_hours')}</Button>
                     </div>
                     {!compact && (
                         <div className="flex items-end gap-2">
@@ -101,7 +107,7 @@ export default function WorkOrderDetail({ id, compact = false }: { id: number; c
                     <div>
                         <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden"
                             onChange={e => e.target.files?.[0] && photo.mutate(e.target.files[0])} />
-                        <Button className={`w-full ${big}`} variant="outline" onClick={() => camera.current?.click()} disabled={photo.isPending}>
+                        <Button className={`w-full ${big}`} variant="outline" onClick={() => camera.current?.click()} disabled={photo.isPending || !online}>
                             <Camera className="h-4 w-4 mr-1" />{t('bld.cmms.photo')}
                         </Button>
                     </div>
@@ -118,11 +124,11 @@ export default function WorkOrderDetail({ id, compact = false }: { id: number; c
                     {w.allowed.includes('assign') && !compact && (
                         <div><Label>{t('bld.cmms.assignee')}</Label><Input value={assignee} onChange={e => setAssignee(e.target.value)} /></div>
                     )}
-                    {w.allowed.includes('complete') && stepsLeft > 0 && <p className="text-xs text-amber-500">{t('bld.cmms.steps_left', { n: stepsLeft })}</p>}
+                    {w.allowed.includes('complete') && stepsLeft > 0 && <p className="text-xs text-status-warning">{t('bld.cmms.steps_left', { n: stepsLeft })}</p>}
                     <div className={`flex flex-wrap gap-2 ${compact ? 'flex-col' : ''}`}>
                         {w.allowed.filter(a => !compact || ['start', 'hold', 'resume', 'complete'].includes(a)).map(a => (
                             <Button key={a} className={big} variant={a === 'complete' || a === 'start' ? 'default' : 'outline'}
-                                disabled={act.isPending || (a === 'assign' && !assignee) || (a === 'complete' && stepsLeft > 0)} onClick={() => act.mutate(a)}>
+                                disabled={!online || act.isPending || (a === 'assign' && !assignee) || (a === 'complete' && stepsLeft > 0)} onClick={() => act.mutate(a)}>
                                 {t(`bld.cmms.action.${a}`)}
                             </Button>
                         ))}
@@ -130,7 +136,7 @@ export default function WorkOrderDetail({ id, compact = false }: { id: number; c
                 </div>
             )}
 
-            <div className="grid grid-cols-3 gap-2 text-xs">
+            <div className="grid grid-cols-1 gap-1 rounded-md bg-muted/40 p-2 text-xs sm:grid-cols-3">
                 <div>{t('bld.cmms.labor')}: {num(w.labor_hours, lang, 2)} h · {money(w.labor_cost, lang)}</div>
                 <div>{t('bld.cmms.parts')}: {money(w.parts_cost, lang)}</div>
                 <div className="font-medium">{t('bld.cmms.total')}: {money(w.total_cost, lang)}</div>

@@ -18,6 +18,7 @@ import {
 import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
 import { PageHeader } from '@/components/ui/page-header';
+import { TableStateRow } from '@/components/verticals/kit';
 
 // Helper LOCAL ↔ RFC3339: gli input datetime-local lavorano in fuso locale;
 // l'API vuole UTC RFC3339. Conversione esplicita per evitare drift.
@@ -37,7 +38,7 @@ const formatDateTime = (iso: string) =>
 const MaintenancePage = () => {
     const { t } = useTranslation();
     const qc = useQueryClient();
-    const { data: windows = [], isLoading } = useQuery({
+    const { data: windows = [], isLoading, error: listError, refetch: refetchList } = useQuery({
         queryKey: ['maintenance'],
         queryFn: () => maintenanceApi.list(false),
     });
@@ -121,8 +122,8 @@ const MaintenancePage = () => {
             />
 
             {activeNow.length > 0 && (
-                <div className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3 flex items-start gap-3">
-                    <AlertCircle size={20} className="text-amber-500 mt-0.5" />
+                <div className="rounded-md border border-status-warning/40 bg-status-warning/5 p-3 flex items-start gap-3">
+                    <AlertCircle size={20} className="text-status-warning mt-0.5" />
                     <div className="text-sm">
                         <p className="font-semibold">{t('maintenancePage.active_now')}</p>
                         <ul className="list-disc list-inside text-xs text-muted-foreground mt-1">
@@ -149,9 +150,7 @@ const MaintenancePage = () => {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {isLoading ? (
-                            <TableRow><TableCell colSpan={6} className="h-20 text-center">{t('common.loading')}</TableCell></TableRow>
-                        ) : windows.length === 0 ? (
+                        {isLoading || listError ? (<TableStateRow colSpan={6} loading={isLoading} error={listError} onRetry={() => void refetchList()} />) : windows.length === 0 ? (
                             <TableRow><TableCell colSpan={6} className="h-20 text-center">{t('maintenancePage.empty')}</TableCell></TableRow>
                         ) : windows.map((w) => {
                             const future = new Date(w.start_at) > new Date();
@@ -166,20 +165,20 @@ const MaintenancePage = () => {
                                     <TableCell className="text-xs font-mono">{formatDateTime(w.end_at)}</TableCell>
                                     <TableCell>
                                         {w.active
-                                            ? <Badge className="bg-amber-500/10 text-amber-500 border-none">{t('maintenancePage.status_active')}</Badge>
+                                            ? <Badge className="bg-status-warning/10 text-status-warning border-none">{t('maintenancePage.status_active')}</Badge>
                                             : future
-                                            ? <Badge className="bg-blue-500/10 text-blue-500 border-none">{t('maintenancePage.status_scheduled')}</Badge>
+                                            ? <Badge className="bg-status-info/10 text-status-info border-none">{t('maintenancePage.status_scheduled')}</Badge>
                                             : <Badge className="bg-slate-500/10 text-slate-400 border-none">{t('maintenancePage.status_ended')}</Badge>}
                                     </TableCell>
                                     <TableCell className="text-right">
                                         <div className="flex items-center justify-end gap-2">
                                             <Button variant="ghost" size="icon" title={t('common.edit')}
-                                                className="h-10 sm:h-8 w-10 sm:w-8 text-blue-500 hover:bg-blue-500/10"
+                                                className="h-10 sm:h-8 w-10 sm:w-8 text-status-info hover:bg-blue-500/10"
                                                 onClick={() => openEdit(w)}>
                                                 <Pencil size={16} />
                                             </Button>
                                             <Button variant="ghost" size="icon" title={t('common.delete')}
-                                                className="h-10 sm:h-8 w-10 sm:w-8 text-red-500 hover:bg-red-500/10"
+                                                className="h-10 sm:h-8 w-10 sm:w-8 text-status-critical hover:bg-red-500/10"
                                                 onClick={() => handleDelete(w)}>
                                                 <Trash2 size={16} />
                                             </Button>

@@ -28,6 +28,7 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import ShiftCalendar from '@/components/shifts/ShiftCalendar';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PageHeader } from '@/components/ui/page-header';
+import { TableStateRow } from '@/components/verticals/kit';
 
 // Mostra "Lun-Ven" se i weekdays sono 1..5, "Sab-Dom" se 0+6, altrimenti
 // la lista esplicita. Più leggibile dei badge singoli quando i pattern
@@ -47,7 +48,7 @@ const ShiftsPage = () => {
     const { isGlobalAdmin } = useAuthStore();
     const qc = useQueryClient();
 
-    const { data: shifts = [], isLoading } = useQuery({
+    const { data: shifts = [], isLoading, error: listError, refetch: refetchList } = useQuery({
         queryKey: ['shifts'],
         queryFn: shiftsApi.list,
     });
@@ -197,9 +198,7 @@ const ShiftsPage = () => {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {isLoading ? (
-                            <TableRow><TableCell colSpan={6} className="h-20 text-center">{t('common.loading')}</TableCell></TableRow>
-                        ) : shifts.length === 0 ? (
+                        {isLoading || listError ? (<TableStateRow colSpan={6} loading={isLoading} error={listError} onRetry={() => void refetchList()} />) : shifts.length === 0 ? (
                             <TableRow><TableCell colSpan={6}>
                                 <EmptyState
                                     icon={ClockIcon}
@@ -226,7 +225,7 @@ const ShiftsPage = () => {
                                 <TableCell className="text-xs">{formatWeekdays(s.weekdays)}</TableCell>
                                 <TableCell>
                                     {s.active
-                                        ? <Badge className="bg-emerald-500/10 text-emerald-500 border-none">{t('shiftsPage.active')}</Badge>
+                                        ? <Badge className="bg-status-good/10 text-status-good border-none">{t('shiftsPage.active')}</Badge>
                                         : <Badge className="bg-slate-500/10 text-slate-400 border-none">{t('shiftsPage.inactive')}</Badge>}
                                 </TableCell>
                                 <TableCell className="text-right">
@@ -242,12 +241,12 @@ const ShiftsPage = () => {
                                         {(!s.platform || isGlobalAdmin()) && (
                                             <>
                                                 <Button variant="ghost" size="icon" title={t('common.edit')}
-                                                    className="h-10 sm:h-8 w-10 sm:w-8 text-blue-500 hover:bg-blue-500/10"
+                                                    className="h-10 sm:h-8 w-10 sm:w-8 text-status-info hover:bg-blue-500/10"
                                                     onClick={() => openEdit(s)}>
                                                     <Pencil size={16} />
                                                 </Button>
                                                 <Button variant="ghost" size="icon" title={t('common.delete')}
-                                                    className="h-10 sm:h-8 w-10 sm:w-8 text-red-500 hover:bg-red-500/10"
+                                                    className="h-10 sm:h-8 w-10 sm:w-8 text-status-critical hover:bg-red-500/10"
                                                     onClick={() => handleDelete(s)}>
                                                     <Trash2 size={16} />
                                                 </Button>
@@ -447,7 +446,7 @@ const AssignmentsDialog = ({ shift, onClose }: { shift: Shift | null; onClose: (
                                     <TableCell className="font-mono text-xs">{a.valid_to ? a.valid_to.slice(0, 10) : '—'}</TableCell>
                                     <TableCell className="text-right">
                                         <Button variant="ghost" size="icon"
-                                            className="h-10 sm:h-8 w-10 sm:w-8 text-red-500"
+                                            className="h-10 sm:h-8 w-10 sm:w-8 text-status-critical"
                                             onClick={() => removeMutation.mutate(a.id)}>
                                             <Trash2 size={14} />
                                         </Button>

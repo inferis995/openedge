@@ -1,6 +1,7 @@
 // Pure helpers of the MES pages (docs/MES.md): what an order may do next,
 // the reason tree, the Pareto and control chart options, the trace levels.
 import type { ChartData, OrderAction, OrderStatus, ParetoBar, Reason, TraceNode } from '@/api/mes';
+import { chartBase, chartTheme, themedAxis, type ChartTheme } from '@/hooks/useChartTheme';
 
 /** The actions an order in a state allows, in the order the panel shows them. */
 export function allowedActions(status: OrderStatus): OrderAction[] {
@@ -61,19 +62,21 @@ export function selectableReasons(reasons: Reason[]): ReasonNode[] {
 }
 
 /** An ECharts option for a Pareto: minutes as bars, the cumulative share as a line. */
-export function paretoOption(bars: ParetoBar[], label: (b: ParetoBar) => string, names: { minutes: string; cumulative: string }) {
+export function paretoOption(bars: ParetoBar[], label: (b: ParetoBar) => string, names: { minutes: string; cumulative: string }, c: ChartTheme = chartTheme(false)) {
+    const base = chartBase(c);
     return {
-        tooltip: { trigger: 'axis' },
-        legend: { data: [names.minutes, names.cumulative], bottom: 0 },
+        ...base,
+        tooltip: { ...base.tooltip, trigger: 'axis' },
+        legend: { ...base.legend, data: [names.minutes, names.cumulative], bottom: 0 },
         grid: { left: 50, right: 50, top: 20, bottom: 60 },
-        xAxis: { type: 'category', data: bars.map(label), axisLabel: { interval: 0, rotate: bars.length > 6 ? 30 : 0 } },
+        xAxis: themedAxis(c, { type: 'category', data: bars.map(label), axisLabel: { interval: 0, rotate: bars.length > 6 ? 30 : 0 } }),
         yAxis: [
-            { type: 'value', name: 'min' },
-            { type: 'value', name: '%', min: 0, max: 100 },
+            themedAxis(c, { type: 'value', name: 'min' }),
+            themedAxis(c, { type: 'value', name: '%', min: 0, max: 100, splitLine: { show: false } }),
         ],
         series: [
-            { name: names.minutes, type: 'bar', data: bars.map((b) => Math.round((b.seconds / 60) * 10) / 10), itemStyle: { color: '#2563eb' } },
-            { name: names.cumulative, type: 'line', yAxisIndex: 1, data: bars.map((b) => Math.round(b.cumulative * 10) / 10), itemStyle: { color: '#f59e0b' } },
+            { name: names.minutes, type: 'bar', data: bars.map((b) => Math.round((b.seconds / 60) * 10) / 10), itemStyle: { color: c.series[0] } },
+            { name: names.cumulative, type: 'line', yAxisIndex: 1, data: bars.map((b) => Math.round(b.cumulative * 10) / 10), itemStyle: { color: c.warning } },
         ],
     };
 }
@@ -81,37 +84,40 @@ export function paretoOption(bars: ParetoBar[], label: (b: ParetoBar) => string,
 /** ECharts options for a control chart: the points (red where a rule broke)
  * with UCL, CL and LCL (stepped when the limits vary, as on a p chart), and
  * the dispersion chart for X̄-R, X̄-S and I-MR. */
-export function controlChartOptions(d: ChartData, names: { ucl: string; cl: string; lcl: string; value: string; dispersion: string }) {
+export function controlChartOptions(d: ChartData, names: { ucl: string; cl: string; lcl: string; value: string; dispersion: string }, c: ChartTheme = chartTheme(false)) {
+    const base = chartBase(c);
     const labels = d.points.map((p) => new Date(p.taken_at).toLocaleString());
     const cl = d.limits?.cl ?? 0;
     const main = {
-        tooltip: { trigger: 'axis' },
-        legend: { data: [names.value, names.ucl, names.cl, names.lcl], bottom: 0 },
+        ...base,
+        tooltip: { ...base.tooltip, trigger: 'axis' },
+        legend: { ...base.legend, data: [names.value, names.ucl, names.cl, names.lcl], bottom: 0 },
         grid: { left: 60, right: 20, top: 20, bottom: 60 },
-        xAxis: { type: 'category', data: labels, axisLabel: { show: false } },
-        yAxis: { type: 'value', scale: true },
+        xAxis: themedAxis(c, { type: 'category', data: labels, axisLabel: { show: false } }),
+        yAxis: themedAxis(c, { type: 'value', scale: true }),
         series: [
             {
                 name: names.value, type: 'line', symbolSize: 7,
-                data: d.points.map((p) => ({ value: p.value, itemStyle: { color: p.violations.length ? '#dc2626' : '#2563eb' } })),
-                lineStyle: { color: '#2563eb' },
+                data: d.points.map((p) => ({ value: p.value, itemStyle: { color: p.violations.length ? c.critical : c.series[0] } })),
+                lineStyle: { color: c.series[0] },
             },
-            { name: names.ucl, type: 'line', step: 'middle', symbol: 'none', data: d.points.map((p) => p.ucl), lineStyle: { type: 'dashed', color: '#dc2626' } },
-            { name: names.cl, type: 'line', symbol: 'none', data: d.points.map(() => cl), lineStyle: { color: '#16a34a' } },
-            { name: names.lcl, type: 'line', step: 'middle', symbol: 'none', data: d.points.map((p) => p.lcl), lineStyle: { type: 'dashed', color: '#dc2626' } },
+            { name: names.ucl, type: 'line', step: 'middle', symbol: 'none', data: d.points.map((p) => p.ucl), lineStyle: { type: 'dashed', color: c.critical } },
+            { name: names.cl, type: 'line', symbol: 'none', data: d.points.map(() => cl), lineStyle: { color: c.good } },
+            { name: names.lcl, type: 'line', step: 'middle', symbol: 'none', data: d.points.map((p) => p.lcl), lineStyle: { type: 'dashed', color: c.critical } },
         ],
     };
     const l = d.limits;
     const hasDisp = !!l && (l.chart === 'xbar_r' || l.chart === 'xbar_s' || l.chart === 'imr');
     const disp = hasDisp && l ? {
-        tooltip: { trigger: 'axis' },
+        ...base,
+        tooltip: { ...base.tooltip, trigger: 'axis' },
         grid: { left: 60, right: 20, top: 10, bottom: 20 },
-        xAxis: { type: 'category', data: labels, axisLabel: { show: false } },
-        yAxis: { type: 'value', scale: true },
+        xAxis: themedAxis(c, { type: 'category', data: labels, axisLabel: { show: false } }),
+        yAxis: themedAxis(c, { type: 'value', scale: true }),
         series: [
-            { name: names.dispersion, type: 'line', symbolSize: 5, data: d.points.map((p) => (p.disp ?? null)), lineStyle: { color: '#7c3aed' } },
-            { name: names.ucl, type: 'line', symbol: 'none', data: d.points.map(() => l.disp_ucl ?? null), lineStyle: { type: 'dashed', color: '#dc2626' } },
-            { name: names.cl, type: 'line', symbol: 'none', data: d.points.map(() => l.disp_cl ?? null), lineStyle: { color: '#16a34a' } },
+            { name: names.dispersion, type: 'line', symbolSize: 5, data: d.points.map((p) => (p.disp ?? null)), lineStyle: { color: c.series[4] } },
+            { name: names.ucl, type: 'line', symbol: 'none', data: d.points.map(() => l.disp_ucl ?? null), lineStyle: { type: 'dashed', color: c.critical } },
+            { name: names.cl, type: 'line', symbol: 'none', data: d.points.map(() => l.disp_cl ?? null), lineStyle: { color: c.good } },
         ],
     } : null;
     return { main, disp };

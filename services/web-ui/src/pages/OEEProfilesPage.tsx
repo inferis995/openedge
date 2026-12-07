@@ -35,6 +35,9 @@ import { OEEAlertRules } from '@/components/oee/OEEAlertRules';
 import { OEEHierarchyView } from '@/components/oee/OEEHierarchyView';
 import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { InfoTip } from '@/components/verticals/kit';
 import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 
 // OEEProfilesPage — gestione multi-profilo OEE.
@@ -545,7 +548,7 @@ const OEEProfilesPage = () => {
     const [editing, setEditing]         = useState<OEEProfile | null>(null);
     const queryClient = useQueryClient();
 
-    const { data: profiles, isLoading } = useQuery({
+    const { data: profiles, isLoading, error: profilesError, refetch: refetchProfiles } = useQuery({
         queryKey: ['oee-profiles'],
         queryFn: oeeApi.listProfiles,
     });
@@ -619,8 +622,13 @@ const OEEProfilesPage = () => {
                     </Button>
                 </div>
                 </>}
-            />
+            >
+                <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                    {tr('vx.oee.how')} <InfoTip label={tr('vx.oee.how')}>{tr('vx.oee_formula')}</InfoTip>
+                </div>
+            </SettingsPageHeader>
 
+            {/* A settings page now (/settings/modules/oee-profiles): the profiles first, then the analyses. */}
             <Tabs defaultValue="profiles">
                 <TabsList className="flex-wrap h-auto">
                     <TabsTrigger value="profiles">{tr('oeeProfiles.tab_profiles')}</TabsTrigger>
@@ -652,15 +660,12 @@ const OEEProfilesPage = () => {
                         </CardHeader>
                         <CardContent>
                             {isLoading ? (
-                                <div className="py-8 text-center text-muted-foreground text-sm">{tr('common.loading')}</div>
+                                <PageSkeleton variant="table" rows={3} />
+                            ) : profilesError ? (
+                                <ErrorState error={profilesError} onRetry={() => void refetchProfiles()} />
                             ) : (profiles?.length ?? 0) === 0 ? (
-                                <div className="py-12 text-center border border-dashed rounded-md">
-                                    <Gauge size={32} className="mx-auto opacity-30 mb-2" />
-                                    <p className="text-sm text-muted-foreground">{tr('oeeProfiles.empty')}</p>
-                                    <p className="text-xs text-muted-foreground mt-1">
-                                        {tr('oeeProfiles.empty_hint')}
-                                    </p>
-                                </div>
+                                <EmptyState icon={Gauge} title={tr('oeeProfiles.empty')} description={tr('oeeProfiles.empty_hint')} className="rounded-md border border-dashed"
+                                    action={<Button size="sm" onClick={() => { setEditing(null); setEditorOpen(true); }}><Plus size={16} className="mr-1.5" /> {tr('oeeProfiles.new_profile')}</Button>} />
                             ) : (
                                 <div className="space-y-2">
                                     {(profiles ?? []).map((p) => (

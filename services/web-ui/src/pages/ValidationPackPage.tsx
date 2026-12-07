@@ -32,8 +32,8 @@ const ValidationPackPage = () => {
                 icon={ClipboardCheck}
                 description={t('compliance.validation.subtitle')}
             />
-            <div className="flex gap-3 rounded-lg border border-amber-500/50 bg-amber-500/5 p-4 text-sm">
-                <AlertTriangle className="shrink-0 text-amber-600" size={18} />
+            <div className="flex gap-3 rounded-lg border border-status-warning/50 bg-status-warning/5 p-4 text-sm">
+                <AlertTriangle className="shrink-0 text-status-warning" size={18} />
                 <div>
                     <div className="font-semibold">{t('compliance.validation.disclaimer_title')}</div>
                     <p>{t('compliance.validation.disclaimer')}</p>

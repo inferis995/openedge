@@ -7,9 +7,9 @@ import { showApiError } from '@/lib/api-error-handler';
 import { setupProgress, type SetupStep } from '@/hooks/useForecastSetup';
 
 const ICON = {
-    done: <CheckCircle2 className="size-5 text-emerald-600 dark:text-emerald-400" />,
-    todo: <Circle className="size-5 text-amber-500" />,
-    wait: <Hourglass className="size-5 text-sky-500" />,
+    done: <CheckCircle2 className="size-5 text-status-good" />,
+    todo: <Circle className="size-5 text-status-warning" />,
+    wait: <Hourglass className="size-5 text-status-info" />,
     optional: <CircleDashed className="size-5 text-muted-foreground" />,
 };
 
@@ -31,7 +31,7 @@ export function SetupGuide({ steps, onTab }: { steps: SetupStep[]; onTab: (tab: 
                 </div>
                 <div className="flex items-center gap-3 sm:w-56">
                     <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                        <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${total ? done / total * 100 : 0}%` }} />
+                        <div className="h-full rounded-full bg-status-good transition-all" style={{ width: `${total ? done / total * 100 : 0}%` }} />
                     </div>
                     <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{t('forecast.setup_progress', { done, total })}</span>
                 </div>

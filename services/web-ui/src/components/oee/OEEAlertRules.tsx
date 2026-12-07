@@ -38,8 +38,8 @@ const METRIC_LABELS: Record<string, string> = {
 
 const SEVERITY_BADGE: Record<string, string> = {
     info:     'bg-slate-500/10 text-slate-500',
-    warning:  'bg-amber-500/10 text-amber-500',
-    critical: 'bg-red-500/10 text-red-500',
+    warning:  'bg-status-warning/10 text-status-warning',
+    critical: 'bg-status-critical/10 text-status-critical',
 };
 
 interface Props {
@@ -150,15 +150,15 @@ const RuleRow = ({
     const violating = r.last_state === 'violating' && r.enabled;
     return (
         <div className={`flex items-center gap-3 p-3 border rounded-md hover:bg-muted/30 transition-colors ${!r.enabled ? 'opacity-50' : ''}`}>
-            <div className={`p-2 rounded-md ${violating ? 'bg-red-500/10' : 'bg-emerald-500/10'}`}>
-                {violating ? <AlertCircle size={16} className="text-red-500" /> : <CheckCircle2 size={16} className="text-emerald-500" />}
+            <div className={`p-2 rounded-md ${violating ? 'bg-status-critical/10' : 'bg-status-good/10'}`}>
+                {violating ? <AlertCircle size={16} className="text-status-critical" /> : <CheckCircle2 size={16} className="text-status-good" />}
             </div>
             <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-semibold">{r.name}</span>
                     <Badge className={`text-[10px] ${SEVERITY_BADGE[r.severity]} border-none`}>{t(`oee.severity_${r.severity}`, { defaultValue: r.severity })}</Badge>
                     {violating && (
-                        <Badge variant="outline" className="text-[10px] border-red-500/40 text-red-500">{t('oee.violating')}</Badge>
+                        <Badge variant="outline" className="text-[10px] border-status-critical/40 text-status-critical">{t('oee.violating')}</Badge>
                     )}
                     {!r.enabled && (
                         <Badge variant="outline" className="text-[10px]">{t('oee.disabled')}</Badge>
@@ -179,7 +179,7 @@ const RuleRow = ({
                     {r.enabled ? <Power size={14} /> : <PowerOff size={14} />}
                 </Button>
                 <Button variant="ghost" size="icon" onClick={onEdit}><Pencil size={14} /></Button>
-                <Button variant="ghost" size="icon" onClick={onDelete} className="text-red-500 hover:text-red-600">
+                <Button variant="ghost" size="icon" onClick={onDelete} className="text-status-critical hover:text-red-600">
                     <Trash2 size={14} />
                 </Button>
             </div>

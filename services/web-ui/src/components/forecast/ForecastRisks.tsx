@@ -46,7 +46,7 @@ export function ForecastAnomalyNote({ anomaly, unit }: { anomaly?: ForecastAnoma
         );
     }
     return (
-        <p className="flex items-start gap-2 text-sm text-amber-700 dark:text-amber-400">
+        <p className="flex items-start gap-2 text-sm text-status-warning">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" />
             <span>
                 {t('forecast.anomaly_found', { outside: anomaly.outside, checked: anomaly.checked })}{' '}

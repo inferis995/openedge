@@ -18,6 +18,8 @@ import { FavoriteStar } from '@/components/mobile/FavoriteStar';
 import { alarmTypeBadgeLabel } from '@/lib/alarmTypes';
 import { formatLiveValue } from '@/lib/format';
 import { timeAgo } from '@/lib/relativeTime';
+import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import { ConnectionBanner } from '@/components/verticals/kit';
 
 const MAX_COMMENT = 500;
 
@@ -32,7 +34,8 @@ export default function AlarmDetailPage() {
     const { t, i18n } = useTranslation();
     const qc = useQueryClient();
     const [comment, setComment] = useState('');
-    const { data: alarm, isLoading, error, refetch } = useQuery({
+    const online = useOnlineStatus();
+    const { data: alarm, isLoading, error, refetch, dataUpdatedAt } = useQuery({
         queryKey: ['alarm', alarmId],
         queryFn: () => alarmsApi.getAlarm(alarmId),
         enabled: Number.isInteger(alarmId) && alarmId > 0,
@@ -65,6 +68,7 @@ export default function AlarmDetailPage() {
         return (
             <div className="mx-auto max-w-2xl space-y-4">
                 <PageHeader breadcrumbs={crumbs} title={t('coreTables.alarm.title_n', { id: alarmId })} />
+                <ConnectionBanner errors={error ? [error] : []} />
                 <ErrorState title={t('coreTables.alarm.load_error')} error={error} onRetry={() => void refetch()} />
             </div>
         );
@@ -103,6 +107,7 @@ export default function AlarmDetailPage() {
                     {alarm.alarm_type && <span className="text-xs text-muted-foreground">{alarmTypeBadgeLabel(alarm.alarm_type)}</span>}
                 </div>
             </PageHeader>
+            <ConnectionBanner errors={error ? [error] : []} lastUpdate={dataUpdatedAt || undefined} />
             <Card>
                 <CardHeader className="pb-3">
                     <CardTitle className="text-sm font-semibold text-muted-foreground">{t('coreTables.alarm.details')}</CardTitle>
@@ -142,7 +147,7 @@ export default function AlarmDetailPage() {
                                 onChange={(e) => setComment(e.target.value)} placeholder={t('mobile.alarm.comment_placeholder')}
                                 className="text-base md:text-sm" aria-describedby="ack-comment-count" />
                             <p id="ack-comment-count" className="text-right text-xs text-muted-foreground">{comment.length}/{MAX_COMMENT}</p>
-                            <Button type="submit" className="min-h-12 w-full text-base" disabled={ack.isPending || (commentRequired && !comment.trim())}>
+                            <Button type="submit" className="min-h-12 w-full text-base" disabled={!online || ack.isPending || (commentRequired && !comment.trim())}>
                                 {ack.isPending ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-5" aria-hidden />}
                                 {t('alarmsPage.ack')}
                             </Button>

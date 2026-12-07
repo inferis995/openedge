@@ -57,7 +57,7 @@ function SignatureForm() {
                         {request.record_hash && (
                             <div className="truncate font-mono text-xs text-muted-foreground" title={request.record_hash}>sha256 {request.record_hash}</div>
                         )}
-                        {request.two_person && <div className="mt-1 text-xs text-amber-600">{t('compliance.sign.two_person')}</div>}
+                        {request.two_person && <div className="mt-1 text-xs text-status-warning">{t('compliance.sign.two_person')}</div>}
                     </div>
                     <div className="space-y-1">
                         <Label htmlFor="sig-meaning">{t('compliance.sign.meaning')}</Label>
@@ -82,7 +82,7 @@ function SignatureForm() {
                         <Label htmlFor="sig-reason">{t('compliance.sign.reason')}</Label>
                         <Textarea id="sig-reason" rows={2} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
                     </div>
-                    {request.error && <p className="text-sm text-red-600" role="alert">{request.error}</p>}
+                    {request.error && <p className="text-sm text-status-critical" role="alert">{request.error}</p>}
                     <p className="flex gap-2 text-xs text-muted-foreground">
                         <ShieldCheck size={14} className="mt-0.5 shrink-0" />
                         {t('compliance.sign.statement', { name: printed, meaning: meaning ? t(`compliance.meaning.${meaning}`) : '' })}

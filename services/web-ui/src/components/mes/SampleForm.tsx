@@ -42,7 +42,7 @@ export function SampleForm({ c, onDone }: { c: Characteristic; onDone?: () => vo
             {variables ? (
                 <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
                     {cells.map((v, i) => (
-                        <Input key={i} inputMode="decimal" className="h-12 text-lg" placeholder={`x${i + 1}`} value={v}
+                        <Input key={i} inputMode="decimal" className="h-12 text-lg" placeholder={`x${i + 1}`} aria-label={`${c.name} x${i + 1}`} value={v}
                             onChange={(e) => setCells(cells.map((x, j) => (j === i ? e.target.value : x)))} />
                     ))}
                 </div>

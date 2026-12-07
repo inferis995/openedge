@@ -12,6 +12,8 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
+import BandCalendarEditor from '@/components/reports/BandCalendarEditor';
+import { parseCalendar } from '@/lib/bandCalendar';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import {
@@ -550,13 +552,23 @@ export default function ScheduledReportsPanel() {
             </Dialog>
 
             <Dialog open={!!calDraft} onOpenChange={(o) => !o && setCalDraft(null)}>
-                <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+                <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
                     <DialogHeader><DialogTitle>{t('scheduledReports.settings.calendar_edit')}</DialogTitle></DialogHeader>
                     {calDraft && (
                         <div className="grid gap-3">
-                            <Input value={calDraft.name} onChange={(e) => setCalDraft({ ...calDraft, name: e.target.value })} />
-                            <Textarea rows={18} className="font-mono text-xs" value={calDraft.json} onChange={(e) => setCalDraft({ ...calDraft, json: e.target.value })} />
-                            <p className="text-xs text-muted-foreground">{t('scheduledReports.settings.calendar_format')}</p>
+                            <Input value={calDraft.name} aria-label={t('vx.cal.calendar_name')} onChange={(e) => setCalDraft({ ...calDraft, name: e.target.value })} />
+                            {(() => {
+                                // The week grid edits the same JSON; a draft that does not parse stays a text.
+                                const parsed = parseCalendar(calDraft.json);
+                                return parsed ? (
+                                    <BandCalendarEditor value={parsed} onChange={(c) => setCalDraft({ ...calDraft, json: JSON.stringify(c, null, 2) })} />
+                                ) : (
+                                    <>
+                                        <Textarea rows={18} className="font-mono text-xs" value={calDraft.json} onChange={(e) => setCalDraft({ ...calDraft, json: e.target.value })} />
+                                        <p className="text-xs text-muted-foreground">{t('scheduledReports.settings.calendar_format')}</p>
+                                    </>
+                                );
+                            })()}
                         </div>
                     )}
                     <DialogFooter className="gap-2">
