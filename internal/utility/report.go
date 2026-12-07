@@ -78,8 +78,11 @@ func renderPV(ctx context.Context, env *reports.SectionEnv, s *reports.Section) 
 			"The Renewables module is switched off for this organization.")}, nil
 	}
 	plant, err := LoadPlant(ctx, env.DB, env.OrgID, p.PlantID)
-	if err != nil {
+	if errors.Is(err, sql.ErrNoRows) {
 		return reports.Block{Text: env.Word("Impianto non trovato.", "Plant not found.")}, nil
+	}
+	if err != nil {
+		return reports.Block{}, err
 	}
 	total, err := plant.Performance(ctx, env.DB, env.From, env.To)
 	if err != nil {

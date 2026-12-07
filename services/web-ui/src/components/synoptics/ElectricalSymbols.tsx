@@ -3,31 +3,7 @@
 // drawn in the colour of its state: energized (or closed), de-energized (or
 // open), unknown (no value, or a bad one).
 
-export type ElectricalState = 'energized' | 'deenergized' | 'unknown';
-
-/** Default colours of the three states: the usual control-room convention. */
-export const ELECTRICAL_COLORS: Record<ElectricalState, string> = {
-    energized: '#ef4444',
-    deenergized: '#22c55e',
-    unknown: '#d946ef',
-};
-
-/**
- * The state a tag says. A double point (IEC 104 M_DP, DNP3 double-bit) is
- * 2 on, 1 off and 0 or 3 indeterminate; anything else is on above
- * threshold (default: any value above 0, true).
- */
-export function electricalState(value: unknown, quality: number | undefined, opts: { doublePoint?: boolean; threshold?: number } = {}): ElectricalState {
-    if (value === undefined || value === null || quality === undefined || quality >= 2) return 'unknown';
-    const n = typeof value === 'boolean' ? (value ? 1 : 0) : Number(value);
-    if (!Number.isFinite(n)) return 'unknown';
-    if (opts.doublePoint) {
-        if (n === 2) return 'energized';
-        if (n === 1) return 'deenergized';
-        return 'unknown';
-    }
-    return n > (opts.threshold ?? 0) ? 'energized' : 'deenergized';
-}
+import type { ElectricalState } from '@/lib/electricalState';
 
 interface SymProps { state: ElectricalState; color: string }
 

@@ -4,7 +4,8 @@ import { cn } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
 import HtmlWidget, { type HtmlBinding, type HtmlCommand, type HtmlCommandResult, valueLabel } from './HtmlWidget';
 import { BoilerSymbol, ChillerSymbol, CoilSymbol, DamperSymbol, DuctSymbol, FilterSymbol, HumidifierSymbol, RecoverySymbol } from './HvacSymbols';
-import { BreakerSymbol, BusbarSymbol, DisconnectorSymbol, ELECTRICAL_COLORS, LineSymbol, MeterSymbol, TransformerSymbol, electricalState } from './ElectricalSymbols';
+import { BreakerSymbol, BusbarSymbol, DisconnectorSymbol, LineSymbol, MeterSymbol, TransformerSymbol } from './ElectricalSymbols';
+import { ELECTRICAL_COLORS, electricalState } from '@/lib/electricalState';
 
 export interface LiveValue {
     value: unknown;

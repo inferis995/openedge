@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render } from '@testing-library/react';
 import '@/i18n';
 import { SynopticWidgetView } from './SynopticWidget';
-import { ELECTRICAL_COLORS, electricalState } from './ElectricalSymbols';
+import { ELECTRICAL_COLORS, electricalState } from '@/lib/electricalState';
 import type { SynopticWidget } from '@/api/synoptics';
 
 const w = (type: SynopticWidget['type'], config: SynopticWidget['config'] = {}): SynopticWidget =>
