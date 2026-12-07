@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import {
-    type Aggregate, type Calendar, type Definition, type ReportFormat, type Section, type SectionType, ENERGY_SECTION_TYPES, MES_SECTIONS, newSection, reportsApi, saveBlob,
+    type Aggregate, type Calendar, type Definition, type ReportFormat, type Section, type SectionType, BUILDINGS_SECTIONS, ENERGY_SECTION_TYPES, MES_SECTIONS, newSection, reportsApi, saveBlob,
 } from '@/api/reports';
 import type { Site } from '@/types';
 import type { TagWithHierarchy } from '@/types/trend';
@@ -77,7 +77,10 @@ export default function TemplateEditor({ draft, onChange, tags, sites, presets, 
     const [previewing, setPreviewing] = useState<ReportFormat | null>(null);
     const { user } = useAuthStore();
     const orgModules = useOrgModules(user?.org_id);
-    const sectionTypes: SectionType[] = !orgModules || orgModules.has('energy') ? [...SECTION_TYPES, ...ENERGY_SECTION_TYPES] : SECTION_TYPES;
+    const sectionTypes: SectionType[] = [
+        ...(!orgModules || orgModules.has('energy') ? [...SECTION_TYPES, ...ENERGY_SECTION_TYPES] : SECTION_TYPES),
+        ...BUILDINGS_SECTIONS.filter(b => !orgModules || orgModules.has(b.module)).map(b => b.type),
+    ];
     const setDef = (d: Partial<Definition>) => onChange({ ...draft, definition: { ...def, ...d } });
     const setSection = (i: number, s: Partial<Section>) =>
         setDef({ sections: def.sections.map((x, j) => (j === i ? { ...x, ...s } : x)) });

@@ -106,7 +106,10 @@
       "admin": "Amministrazione",
       "utility": "Utility",
       "energy": "Energia",
-      "production": "Produzione"
+      "production": "Produzione",
+      "cmms": "Manutenzione",
+      "buildings": "Edifici",
+      "airport": "Aeroporto"
     },
     "hint": {
       "dashboard": "Stato dell'impianto a colpo d'occhio",
@@ -158,7 +161,16 @@
       "downtime": "Fermi rilevati, causali, Pareto, MTBF/MTTR",
       "spc": "Carte di controllo, Cp/Cpk, regole di Nelson",
       "traceability": "Lotti, consumi e genealogia avanti e indietro",
-      "erp_connectors": "Ordini dal gestionale e consuntivi (REST, CSV)"
+      "erp_connectors": "Ordini dal gestionale e consuntivi (REST, CSV)",
+      "cmms": "Ordini di lavoro da allarmi, guasti, piani e a mano",
+      "cmms_assets": "Cespiti, piani di manutenzione, MTBF e MTTR",
+      "cmms_parts": "Magazzino ricambi",
+      "cmms_mobile": "Gli interventi assegnati a me, dal telefono",
+      "fdd": "Guasti degli impianti HVAC ordinati per costo energetico",
+      "fdd_equipment": "UTA, ventilconvettori, VAV, gruppi frigo e caldaie sotto diagnosi",
+      "airport": "Piano voli dall'AODB, KPI, AGL e BHS",
+      "airport_gates": "Climatizzazione dei gate guidata dai voli",
+      "airport_chargeback": "Addebito di PCA e 400 Hz alle compagnie, risparmio"
     },
     "mqtt_reconnecting": "Connessione ai dati in tempo reale persa: riconnessione in corso…",
     "setup": "Primi passi",
@@ -180,7 +192,16 @@
     "downtime": "Fermi macchina",
     "spc": "SPC",
     "traceability": "Tracciabilità lotti",
-    "erp_connectors": "Connettori ERP"
+    "erp_connectors": "Connettori ERP",
+    "cmms": "Ordini di lavoro",
+    "cmms_assets": "Cespiti e piani",
+    "cmms_parts": "Ricambi",
+    "cmms_mobile": "I miei interventi",
+    "fdd": "Guasti HVAC",
+    "fdd_equipment": "Apparecchi diagnosticati",
+    "airport": "Voli",
+    "airport_gates": "Gate e climatizzazione",
+    "airport_chargeback": "PCA e 400 Hz"
   },
   "system": {
     "title": "Impostazioni",

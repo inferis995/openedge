@@ -42,6 +42,9 @@ export const WIDGET_CATALOG: WidgetCatalogEntry[] = [
     { type: 'busbar',       label: 'synopticWidget.type_busbar',       needsTag: true, defaultW: 240, defaultH: 16 },
     { type: 'line',         label: 'synopticWidget.type_line',         needsTag: true, defaultW: 160, defaultH: 16 },
     { type: 'meter',        label: 'synopticWidget.type_meter',        needsTag: true, defaultW: 64,  defaultH: 64 },
+    // Airport (read only)
+    { type: 'agl',          label: 'synopticWidget.type_agl',          needsTag: true, defaultW: 80,  defaultH: 80 },
+    { type: 'bhs',          label: 'synopticWidget.type_bhs',          needsTag: true, defaultW: 200, defaultH: 60 },
     { type: 'button',   label: 'synopticWidget.type_button',   needsTag: true,  defaultW: 90,  defaultH: 44 },
     { type: 'html',     label: 'synopticWidget.type_html',     needsTag: false, defaultW: 480, defaultH: 300 },
     { type: 'setpoint', label: 'synopticWidget.type_setpoint', needsTag: true,  defaultW: 110, defaultH: 70 },

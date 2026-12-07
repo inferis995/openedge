@@ -106,7 +106,10 @@
       "admin": "Administration",
       "utility": "Utility",
       "energy": "Energy",
-      "production": "Production"
+      "production": "Production",
+      "cmms": "Maintenance",
+      "buildings": "Buildings",
+      "airport": "Airport"
     },
     "hint": {
       "dashboard": "The plant at a glance",
@@ -158,7 +161,16 @@
       "downtime": "Detected stops, reasons, Pareto, MTBF/MTTR",
       "spc": "Control charts, Cp/Cpk, Nelson rules",
       "traceability": "Lots, consumption and forward/backward genealogy",
-      "erp_connectors": "Orders from the ERP and confirmations (REST, CSV)"
+      "erp_connectors": "Orders from the ERP and confirmations (REST, CSV)",
+      "cmms": "Work orders from alarms, faults, plans and by hand",
+      "cmms_assets": "Assets, maintenance plans, MTBF and MTTR",
+      "cmms_parts": "Spare parts stock",
+      "cmms_mobile": "The jobs assigned to me, from the phone",
+      "fdd": "HVAC faults sorted by energy cost",
+      "fdd_equipment": "AHUs, fan coils, VAVs, chillers and boilers under diagnosis",
+      "airport": "Flight plan from the AODB, KPIs, AGL and BHS",
+      "airport_gates": "Gate HVAC driven by the flights",
+      "airport_chargeback": "PCA and 400 Hz billed to the airlines, savings"
     },
     "mqtt_reconnecting": "Live data connection lost: reconnecting…",
     "setup": "Getting started",
@@ -180,7 +192,16 @@
     "downtime": "Downtime",
     "spc": "SPC",
     "traceability": "Lot traceability",
-    "erp_connectors": "ERP connectors"
+    "erp_connectors": "ERP connectors",
+    "cmms": "Work orders",
+    "cmms_assets": "Assets and plans",
+    "cmms_parts": "Spare parts",
+    "cmms_mobile": "My jobs",
+    "fdd": "HVAC faults",
+    "fdd_equipment": "Diagnosed units",
+    "airport": "Flights",
+    "airport_gates": "Gates and HVAC",
+    "airport_chargeback": "PCA and 400 Hz"
   },
   "system": {
     "title": "Settings",

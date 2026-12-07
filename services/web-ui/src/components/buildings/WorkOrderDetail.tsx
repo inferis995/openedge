@@ -1,0 +1,148 @@
+import { useEffect, useRef, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { Camera, CheckCircle2, Circle } from 'lucide-react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { cmmsApi, type WOAction, type WorkOrder } from '@/api/buildings';
+import { PriorityBadge, StatusBadge } from '@/components/buildings/common';
+import { apiError, money, num, openSteps } from '@/lib/buildings';
+
+// One work order in full, as the office and the technician's phone show it:
+// the actions its state allows, the checklist, spare parts, hours, photos
+// (taken with the phone's camera), the history. `compact` is the phone's
+// layout: big buttons, one column.
+
+function Photo({ wo, id }: { wo: number; id: number }) {
+    const [url, setUrl] = useState<string | null>(null);
+    useEffect(() => {
+        let u: string | null = null;
+        cmmsApi.photoBlob(wo, id).then(b => { u = URL.createObjectURL(b); setUrl(u); }).catch(() => undefined);
+        return () => { if (u) URL.revokeObjectURL(u); };
+    }, [wo, id]);
+    return url ? <img src={url} alt="" className="h-24 w-24 object-cover rounded border" /> : <div className="h-24 w-24 rounded border bg-muted" />;
+}
+
+export default function WorkOrderDetail({ id, compact = false }: { id: number; compact?: boolean }) {
+    const { t, i18n } = useTranslation();
+    const qc = useQueryClient();
+    const wo = useQuery({ queryKey: ['cmms-wo', id], queryFn: () => cmmsApi.workOrder(id) });
+    const parts = useQuery({ queryKey: ['cmms-parts'], queryFn: cmmsApi.parts, enabled: !compact });
+    const [notes, setNotes] = useState('');
+    const [hours, setHours] = useState('');
+    const [assignee, setAssignee] = useState('');
+    const [part, setPart] = useState('');
+    const [qty, setQty] = useState('1');
+    const camera = useRef<HTMLInputElement>(null);
+    const done = (w: WorkOrder) => {
+        qc.setQueryData(['cmms-wo', id], w);
+        qc.invalidateQueries({ queryKey: ['cmms-wos'] });
+    };
+    const act = useMutation({ mutationFn: (a: WOAction) => cmmsApi.act(id, a, { notes, assignee }), onSuccess: w => { done(w); setNotes(''); }, onError: e => toast.error(apiError(e)) });
+    const check = useMutation({ mutationFn: (x: { item: number; done: boolean }) => cmmsApi.check(id, x.item, x.done), onSuccess: done, onError: e => toast.error(apiError(e)) });
+    const labor = useMutation({ mutationFn: () => cmmsApi.addLabor(id, Number(hours)), onSuccess: w => { done(w); setHours(''); }, onError: e => toast.error(apiError(e)) });
+    const use = useMutation({ mutationFn: () => cmmsApi.usePart(id, Number(part), Number(qty)), onSuccess: done, onError: e => toast.error(apiError(e)) });
+    const photo = useMutation({
+        mutationFn: (f: File) => cmmsApi.addPhoto(id, f),
+        onSuccess: () => qc.invalidateQueries({ queryKey: ['cmms-wo', id] }),
+        onError: e => toast.error(apiError(e)),
+    });
+    const w = wo.data;
+    if (!w) return null;
+    const lang = i18n.language;
+    const big = compact ? 'h-12 text-base' : '';
+    const stepsLeft = openSteps(w.checklist);
+    return (
+        <div className="space-y-4 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-xs">{w.number}</span>
+                <PriorityBadge priority={w.priority} /><StatusBadge status={w.status} />
+                <span className="text-muted-foreground">{w.asset}</span>
+                {w.assignee && <span className="text-muted-foreground">· {w.assignee}</span>}
+            </div>
+            <div className="font-medium text-base">{w.title}</div>
+            {w.description && <p className="whitespace-pre-wrap text-muted-foreground">{w.description}</p>}
+
+            {(w.checklist ?? []).length > 0 && (
+                <div className="space-y-1">
+                    <Label>{t('bld.cmms.checklist')}</Label>
+                    {(w.checklist ?? []).map(c => (
+                        <button key={c.id} type="button" className={`flex w-full items-center gap-2 rounded border p-2 text-left ${compact ? 'p-3' : ''}`}
+                            disabled={w.status !== 'in_progress'} onClick={() => check.mutate({ item: c.id, done: !c.done })}>
+                            {c.done ? <CheckCircle2 className="h-5 w-5 text-emerald-500" /> : <Circle className="h-5 w-5" />}
+                            <span className={c.done ? 'line-through text-muted-foreground' : ''}>{c.text}</span>
+                        </button>
+                    ))}
+                </div>
+            )}
+
+            {w.status === 'in_progress' && (
+                <div className={`grid gap-2 ${compact ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                    <div className="flex items-end gap-2">
+                        <div className="flex-1"><Label>{t('bld.cmms.hours')}</Label><Input type="number" step="0.25" value={hours} onChange={e => setHours(e.target.value)} className={big} /></div>
+                        <Button className={big} variant="outline" onClick={() => labor.mutate()} disabled={!Number(hours)}>{t('bld.cmms.add_hours')}</Button>
+                    </div>
+                    {!compact && (
+                        <div className="flex items-end gap-2">
+                            <div className="flex-1">
+                                <Label>{t('bld.cmms.part')}</Label>
+                                <select className="w-full rounded-md border bg-background p-2" value={part} onChange={e => setPart(e.target.value)}>
+                                    <option value="">—</option>
+                                    {(parts.data ?? []).map(p => <option key={p.id} value={p.id}>{p.code} · {p.name} ({num(p.stock, lang)} {p.unit})</option>)}
+                                </select>
+                            </div>
+                            <Input className="w-20" type="number" value={qty} onChange={e => setQty(e.target.value)} />
+                            <Button variant="outline" onClick={() => use.mutate()} disabled={!part}>{t('bld.cmms.use_part')}</Button>
+                        </div>
+                    )}
+                    <div>
+                        <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden"
+                            onChange={e => e.target.files?.[0] && photo.mutate(e.target.files[0])} />
+                        <Button className={`w-full ${big}`} variant="outline" onClick={() => camera.current?.click()} disabled={photo.isPending}>
+                            <Camera className="h-4 w-4 mr-1" />{t('bld.cmms.photo')}
+                        </Button>
+                    </div>
+                </div>
+            )}
+
+            {(w.photo_list ?? []).length > 0 && <div className="flex flex-wrap gap-2">{(w.photo_list ?? []).map(p => <Photo key={p.id} wo={w.id} id={p.id} />)}</div>}
+
+            {w.allowed.length > 0 && (
+                <div className="space-y-2">
+                    {(w.allowed.includes('complete') || w.allowed.includes('hold')) && (
+                        <div><Label>{t('bld.cmms.notes')}</Label><Textarea rows={compact ? 4 : 2} value={notes} onChange={e => setNotes(e.target.value)} /></div>
+                    )}
+                    {w.allowed.includes('assign') && !compact && (
+                        <div><Label>{t('bld.cmms.assignee')}</Label><Input value={assignee} onChange={e => setAssignee(e.target.value)} /></div>
+                    )}
+                    {w.allowed.includes('complete') && stepsLeft > 0 && <p className="text-xs text-amber-500">{t('bld.cmms.steps_left', { n: stepsLeft })}</p>}
+                    <div className={`flex flex-wrap gap-2 ${compact ? 'flex-col' : ''}`}>
+                        {w.allowed.filter(a => !compact || ['start', 'hold', 'resume', 'complete'].includes(a)).map(a => (
+                            <Button key={a} className={big} variant={a === 'complete' || a === 'start' ? 'default' : 'outline'}
+                                disabled={act.isPending || (a === 'assign' && !assignee) || (a === 'complete' && stepsLeft > 0)} onClick={() => act.mutate(a)}>
+                                {t(`bld.cmms.action.${a}`)}
+                            </Button>
+                        ))}
+                    </div>
+                </div>
+            )}
+
+            <div className="grid grid-cols-3 gap-2 text-xs">
+                <div>{t('bld.cmms.labor')}: {num(w.labor_hours, lang, 2)} h · {money(w.labor_cost, lang)}</div>
+                <div>{t('bld.cmms.parts')}: {money(w.parts_cost, lang)}</div>
+                <div className="font-medium">{t('bld.cmms.total')}: {money(w.total_cost, lang)}</div>
+            </div>
+            {w.notes && <p className="text-xs whitespace-pre-wrap"><span className="font-medium">{t('bld.cmms.notes')}:</span> {w.notes}</p>}
+            {!compact && (w.events ?? []).length > 0 && (
+                <ul className="text-xs text-muted-foreground space-y-0.5">
+                    {(w.events ?? []).map((e, i) => (
+                        <li key={i}>{new Date(e.at).toLocaleString(lang)} · {e.by} · {e.action} {e.from && `${e.from} →`} {e.to} {e.note && `· ${e.note}`}</li>
+                    ))}
+                </ul>
+            )}
+        </div>
+    );
+}

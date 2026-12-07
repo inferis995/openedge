@@ -11,6 +11,7 @@ import {
     Network, PackageOpen, Plug, Radio, Rocket, Server, Settings, Shield, Tags, Target,
     TrendingUp, Users, Wrench, Workflow, Sparkles, Siren, Smartphone, Star, RadioTower, Droplets, Sun, Zap, GitFork, SlidersHorizontal,
     ArrowLeftRight, GitBranch, MonitorSmartphone, PauseCircle, ClipboardCheck,
+    Thermometer, AirVent, Plane, PlaneTakeoff, Receipt, Hammer, Boxes, Package,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -99,6 +100,33 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
                 { key: 'nav.recipes', path: '/recipes', icon: ChefHat, hint: 'nav.hint.recipes' },
                 { key: 'nav.shifts', path: '/shifts', icon: Clock, hint: 'nav.hint.shifts' },
                 { key: 'nav.maintenance', path: '/maintenance', icon: Wrench, hint: 'nav.hint.maintenance' },
+            ],
+        },
+        {
+            // The CMMS (module cmms): work orders, assets, spare parts.
+            key: 'nav.section.cmms',
+            items: [
+                { key: 'nav.cmms', path: '/cmms', icon: Hammer, hint: 'nav.hint.cmms' },
+                { key: 'nav.cmms_assets', path: '/cmms/assets', icon: Boxes, hint: 'nav.hint.cmms_assets' },
+                { key: 'nav.cmms_parts', path: '/cmms/parts', icon: Package, hint: 'nav.hint.cmms_parts' },
+                { key: 'nav.cmms_mobile', path: '/m/work-orders', icon: Smartphone, hint: 'nav.hint.cmms_mobile' },
+            ],
+        },
+        {
+            // Edifici/BMS: HVAC fault detection (module fdd).
+            key: 'nav.section.buildings',
+            items: [
+                { key: 'nav.fdd', path: '/fdd', icon: Thermometer, hint: 'nav.hint.fdd' },
+                { key: 'nav.fdd_equipment', path: '/fdd/equipment', icon: AirVent, hint: 'nav.hint.fdd_equipment' },
+            ],
+        },
+        {
+            // The Aeroporti pack (module airport).
+            key: 'nav.section.airport',
+            items: [
+                { key: 'nav.airport', path: '/airport', icon: Plane, hint: 'nav.hint.airport' },
+                { key: 'nav.airport_gates', path: '/airport/gates', icon: PlaneTakeoff, hint: 'nav.hint.airport_gates' },
+                { key: 'nav.airport_chargeback', path: '/airport/chargeback', icon: Receipt, hint: 'nav.hint.airport_chargeback' },
             ],
         },
         {

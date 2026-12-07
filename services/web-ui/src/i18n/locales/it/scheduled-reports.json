@@ -113,7 +113,12 @@
       "mes_downtime": "Pareto fermi",
       "mes_spc": "SPC",
       "mes_interconnection": "Interconnessione 4.0",
-      "mes_energy_savings": "Risparmio energetico 5.0"
+      "mes_energy_savings": "Risparmio energetico 5.0",
+      "fdd_faults": "Guasti HVAC per costo",
+      "airport_kpis": "Aeroporto: KPI",
+      "airport_chargeback": "Aeroporto: addebito PCA e 400 Hz",
+      "airport_hvac_savings": "Aeroporto: risparmio clima gate",
+      "cmms_summary": "Manutenzione: ordini, MTBF, MTTR"
     },
     "agg": {
       "avg": "Media",

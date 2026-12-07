@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next';
 import HtmlWidget, { type HtmlBinding, type HtmlCommand, type HtmlCommandResult, valueLabel } from './HtmlWidget';
 import { BoilerSymbol, ChillerSymbol, CoilSymbol, DamperSymbol, DuctSymbol, FilterSymbol, HumidifierSymbol, RecoverySymbol } from './HvacSymbols';
 import { BreakerSymbol, BusbarSymbol, DisconnectorSymbol, LineSymbol, MeterSymbol, TransformerSymbol } from './ElectricalSymbols';
+import { AglSymbol, BhsSymbol } from './AirportSymbols';
+import { AIRPORT_COLORS, airportState } from '@/lib/airportState';
 import { ELECTRICAL_COLORS, electricalState } from '@/lib/electricalState';
 
 export interface LiveValue {
@@ -1038,6 +1040,23 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
                     <div className="flex-1 min-h-0"><Sym state={state} color={color} /></div>
                     {widget.label && (widget.type === 'breaker' || widget.type === 'disconnector' || widget.type === 'transformer') && (
                         <span className="text-[9px] text-center truncate text-slate-300">{widget.label}</span>
+                    )}
+                </div>
+            );
+        }
+        case 'agl':
+        case 'bhs': {
+            // Airport systems: the state of the tag, never a command.
+            const state = preview ? 'ok' : airportState(live?.value, live?.quality, cfg.faultValues, cfg.warnValues);
+            const Sym = widget.type === 'agl' ? AglSymbol : BhsSymbol;
+            const text = widget.tagId != null ? valueLabel(valueLabels?.get(widget.tagId), live?.value) : null;
+            return (
+                <div className={cn('w-full h-full flex flex-col', blinkClass)} title={widget.label}>
+                    <div className="flex-1 min-h-0"><Sym state={state} color={AIRPORT_COLORS[state]} /></div>
+                    {(widget.label || text) && (
+                        <span className="text-[9px] text-center truncate" style={{ color: AIRPORT_COLORS[state] }}>
+                            {widget.label}{widget.label && text ? ' · ' : ''}{text ?? ''}
+                        </span>
                     )}
                 </div>
             );

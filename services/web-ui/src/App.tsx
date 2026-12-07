@@ -38,6 +38,15 @@ import CalculatedTagsPage from '@/pages/CalculatedTagsPage';
 import RulesPage from '@/pages/RulesPage';
 import OEEProfilesPage from '@/pages/OEEProfilesPage';
 import ProductionOrdersPage from '@/pages/ProductionOrdersPage';
+import FddPage from '@/pages/FddPage';
+import FddEquipmentPage from '@/pages/FddEquipmentPage';
+import AirportPage from '@/pages/AirportPage';
+import AirportGatesPage from '@/pages/AirportGatesPage';
+import AirportChargebackPage from '@/pages/AirportChargebackPage';
+import CmmsPage from '@/pages/CmmsPage';
+import CmmsAssetsPage from '@/pages/CmmsAssetsPage';
+import CmmsPartsPage from '@/pages/CmmsPartsPage';
+import MobileWorkOrdersPage from '@/pages/MobileWorkOrdersPage';
 import DowntimePage from '@/pages/DowntimePage';
 import SPCPage from '@/pages/SPCPage';
 import TraceabilityPage from '@/pages/TraceabilityPage';
@@ -203,11 +212,21 @@ function App() {
                     <Route path="/alarm-escalation" element={<AlarmEscalationPage />} />
                     <Route path="/alarms/:id" element={<AlarmDetailPage />} />
                     <Route path="/m" element={<MobileHomePage />} />
+                    <Route path="/m/work-orders" element={<MobileWorkOrdersPage />} />
+                    <Route path="/m/work-orders/:id" element={<MobileWorkOrdersPage />} />
                     <Route path="/favorites" element={<FavoritesPage />} />
                     <Route path="/recipes" element={<RecipesPage />} />
                     <Route path="/reports" element={<ReportsPage />} />
                     <Route path="/shifts" element={<ShiftsPage />} />
                     <Route path="/maintenance" element={<MaintenancePage />} />
+                    <Route path="/cmms" element={<CmmsPage />} />
+                    <Route path="/cmms/assets" element={<CmmsAssetsPage />} />
+                    <Route path="/cmms/parts" element={<CmmsPartsPage />} />
+                    <Route path="/fdd" element={<FddPage />} />
+                    <Route path="/fdd/equipment" element={<FddEquipmentPage />} />
+                    <Route path="/airport" element={<AirportPage />} />
+                    <Route path="/airport/gates" element={<AirportGatesPage />} />
+                    <Route path="/airport/chargeback" element={<AirportChargebackPage />} />
                     <Route path="/kpis" element={<CustomKPIsPage />} />
                     <Route path="/oee-profiles" element={<OEEProfilesPage />} />
                     <Route path="/production-orders" element={<ProductionOrdersPage />} />
