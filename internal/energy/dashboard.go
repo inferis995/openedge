@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
@@ -60,13 +61,14 @@ func (st *Store) Dashboard(ctx context.Context, org, siteID int, p Period) (*Das
 	return &DashboardData{Balance: b, Days: days}, nil
 }
 
-// SiteZone is the time zone of a site's energy days (the report settings).
+// SiteZone is the time zone of a site's energy days: the report settings',
+// else the site's or the organization's own, else the server's.
 func (st *Store) SiteZone(ctx context.Context, org, siteID int) *time.Location {
 	rs, err := (&reports.Store{DB: st.DB}).GetSettings(ctx, org)
 	if err != nil {
 		return reports.ServerZone()
 	}
-	loc, err := rs.Zone("", siteID)
+	loc, err := rs.ZoneOr("", siteID, orgzone.Load(ctx, st.DB, org).Names(siteID)...)
 	if err != nil || loc == nil {
 		return reports.ServerZone()
 	}

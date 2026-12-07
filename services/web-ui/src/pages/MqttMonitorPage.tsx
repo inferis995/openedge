@@ -33,7 +33,7 @@ import { connectAuthenticatedMqtt, currentUnsFilter } from '@/lib/mqtt-client';
 import { decodeSparkplugB, isProtobufData, convertSparkplugQuality } from '@/utils/sparkplugDecoder';
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
-import { PageHeader } from '@/components/ui/page-header';
+import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 
 type MessageFormat = 'all' | 'legacy' | 'sparkplug';
 
@@ -405,11 +405,11 @@ const MqttMonitorPage = () => {
 
     const getQualityBadge = (quality: number) => {
         if (quality === 0) {
-            return <Badge className="bg-green-500 text-white">{t('mqttMonitor.q_good')}</Badge>;
+            return <Badge className="border-status-good/30 bg-status-good/10 text-status-good">{t('mqttMonitor.q_good')}</Badge>;
         } else if (quality === 1) {
-            return <Badge className="bg-yellow-500 text-white">{t('mqttMonitor.q_uncertain')}</Badge>;
+            return <Badge className="border-status-warning/30 bg-status-warning/10 text-status-warning">{t('mqttMonitor.q_uncertain')}</Badge>;
         } else {
-            return <Badge className="bg-red-500 text-white">{t('mqttMonitor.q_bad')}</Badge>;
+            return <Badge className="border-status-critical/30 bg-status-critical/10 text-status-critical">{t('mqttMonitor.q_bad')}</Badge>;
         }
     };
 
@@ -458,11 +458,11 @@ const MqttMonitorPage = () => {
     return (
         <div className="space-y-4 h-full flex flex-col">
             {/* Header */}
-            <PageHeader
+            <SettingsPageHeader
                 icon={Radio}
                 title={t('mqttMonitor.title')}
                 description={<>{t('mqttMonitor.subtitle', { total: stats.total.toLocaleString(i18n.language) })}
-                <span className="ml-2 text-slate-500">{t('mqttMonitor.split', { legacy: stats.legacy, sparkplug: stats.sparkplug })}</span></>}
+                <span className="ml-2 text-muted-foreground">{t('mqttMonitor.split', { legacy: stats.legacy, sparkplug: stats.sparkplug })}</span></>}
                 actions={<>
                 <div className="flex items-center gap-2">
                     <Badge variant={isConnected ? 'default' : 'destructive'} className="gap-1">
@@ -605,8 +605,8 @@ const MqttMonitorPage = () => {
                                                 key={msg.id}
                                                 className={`font-mono text-sm ${isLifecycle
                                                     ? isDeath
-                                                        ? 'bg-red-500/10 italic'
-                                                        : 'bg-green-500/10 italic'
+                                                        ? 'bg-status-critical/10 italic'
+                                                        : 'bg-status-good/10 italic'
                                                     : msg.format === 'sparkplug'
                                                         ? 'bg-[#c8e600]/5'
                                                         : ''
@@ -629,7 +629,7 @@ const MqttMonitorPage = () => {
                                                     <div className="truncate max-w-[140px] sm:max-w-[350px]" title={msg.topic}>
                                                         {isLifecycle ? (
                                                             <span>
-                                                                <span className={`font-semibold ${isDeath ? 'text-red-600' : 'text-green-600'}`}>
+                                                                <span className={`font-semibold ${isDeath ? 'text-status-critical' : 'text-status-good'}`}>
                                                                     {msg.tagAlias}
                                                                 </span>
                                                                 <span className="text-muted-foreground ml-1 text-[10px]">({msg.topic})</span>
@@ -644,7 +644,7 @@ const MqttMonitorPage = () => {
                                                         )}
                                                     </div>
                                                 </TableCell>
-                                                <TableCell className={`text-right font-semibold ${isLifecycle ? (isDeath ? 'text-red-500' : 'text-green-500') : 'text-foreground'}`}>
+                                                <TableCell className={`text-right font-semibold ${isLifecycle ? (isDeath ? 'text-status-critical' : 'text-status-good') : 'text-foreground'}`}>
                                                     {formatValue(msg.value)}
                                                 </TableCell>
                                                 <TableCell className="text-center hidden sm:table-cell">

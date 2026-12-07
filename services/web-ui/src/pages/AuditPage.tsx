@@ -15,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { auditApi, AuditLog, AuditFilters } from '@/api/audit';
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
-import { PageHeader } from '@/components/ui/page-header';
+import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 
 const PRESET_RANGES = [
     { label: 'auditPage.range_1', hours: 1 },
@@ -26,18 +26,18 @@ const PRESET_RANGES = [
 ] as const;
 
 const ACTION_COLORS: Record<string, string> = {
-    'tag.write': 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300',
-    'auth.login': 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
-    'auth.logout': 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
-    'recipe.load': 'bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-300',
-    'user.create': 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300',
-    'user.delete': 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',
-    'org.create': 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-300',
-    'org.delete': 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',
+    'tag.write': 'bg-status-info/10 text-status-info',
+    'auth.login': 'bg-status-good/10 text-status-good',
+    'auth.logout': 'bg-muted text-muted-foreground',
+    'recipe.load': 'bg-status-info/10 text-status-info',
+    'user.create': 'bg-status-warning/10 text-status-warning',
+    'user.delete': 'bg-status-critical/10 text-status-critical',
+    'org.create': 'bg-status-info/10 text-status-info',
+    'org.delete': 'bg-status-critical/10 text-status-critical',
 };
 
 const actionColor = (action: string) =>
-    ACTION_COLORS[action] ?? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
+    ACTION_COLORS[action] ?? 'bg-muted text-muted-foreground';
 
 function formatTs(iso: string): string {
     const d = new Date(iso);
@@ -101,7 +101,7 @@ export default function AuditPage() {
     return (
         <div className="space-y-6">
             {/* Header */}
-            <PageHeader
+            <SettingsPageHeader
                 icon={Shield}
                 title={t('auditPage.title')}
                 description={t('auditPage.subtitle')}
@@ -121,15 +121,15 @@ export default function AuditPage() {
                 </div>
                 <div className="rounded-xl border bg-card p-4">
                     <p className="text-sm text-muted-foreground flex items-center gap-1.5">
-                        <CheckCircle2 className="h-4 w-4 text-green-500" /> {t('auditPage.successful')}
+                        <CheckCircle2 className="h-4 w-4 text-status-good" /> {t('auditPage.successful')}
                     </p>
-                    <p className="text-3xl font-bold mt-1 text-green-600 dark:text-green-400">{successCount}</p>
+                    <p className="text-3xl font-bold mt-1 text-status-good">{successCount}</p>
                 </div>
                 <div className="rounded-xl border bg-card p-4">
                     <p className="text-sm text-muted-foreground flex items-center gap-1.5">
-                        <XCircle className="h-4 w-4 text-red-500" /> {t('auditPage.failed')}
+                        <XCircle className="h-4 w-4 text-status-critical" /> {t('auditPage.failed')}
                     </p>
-                    <p className="text-3xl font-bold mt-1 text-red-600 dark:text-red-400">{failCount}</p>
+                    <p className="text-3xl font-bold mt-1 text-status-critical">{failCount}</p>
                 </div>
             </div>
 
@@ -212,8 +212,8 @@ export default function AuditPage() {
                                     </td>
                                     <td className="px-4 py-3">
                                         {log.success
-                                            ? <Badge variant="outline" className="border-green-500 text-green-600 dark:text-green-400">{t('auditPage.ok')}</Badge>
-                                            : <Badge variant="outline" className="border-red-500 text-red-600 dark:text-red-400">{t('auditPage.fail')}</Badge>
+                                            ? <Badge variant="outline" className="border-status-good/30 text-status-good">{t('auditPage.ok')}</Badge>
+                                            : <Badge variant="outline" className="border-status-critical/30 text-status-critical">{t('auditPage.fail')}</Badge>
                                         }
                                     </td>
                                     <td className="px-4 py-3 font-mono text-xs text-muted-foreground">

@@ -25,6 +25,7 @@ import { toast } from 'sonner';
 import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
 import { useTranslation } from 'react-i18next';
+import { EmptyState } from '@/components/ui/empty-state';
 import MqttClientsPanel from '@/components/MqttClientsPanel';
 import MqttForwardsPanel from '@/components/MqttForwardsPanel';
 
@@ -210,10 +211,10 @@ export default function OrgSettingsSections({ org, section }: Props) {
                                 {edgeStatus?.online ? (
                                     <div className="flex items-center gap-2">
                                         <span className="relative flex h-2.5 w-2.5">
-                                            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-75" />
-                                            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-green-500" />
+                                            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-status-good opacity-75" />
+                                            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-status-good" />
                                         </span>
-                                        <Badge variant="outline" className="border-green-500 text-green-600">
+                                        <Badge variant="outline" className="border-status-good/30 text-status-good">
                                             {t('orgInfra.online')}
                                         </Badge>
                                         {edgeStatus.last_ping && (
@@ -276,8 +277,8 @@ export default function OrgSettingsSections({ org, section }: Props) {
                     {section === 'apikeys' && (<div className="space-y-4">
                         {/* New key revealed after creation */}
                         {shownKey && (
-                            <div className="rounded-lg border border-amber-500 bg-amber-50 dark:bg-amber-950/20 p-4 space-y-2">
-                                <p className="text-sm font-semibold text-amber-700 dark:text-amber-400">
+                            <div className="rounded-lg border border-status-warning/30 bg-status-warning/10 p-4 space-y-2">
+                                <p className="text-sm font-semibold text-status-warning">
                                     {t('orgInfra.key_save_now')}
                                 </p>
                                 <div className="flex items-center gap-2">
@@ -349,7 +350,7 @@ export default function OrgSettingsSections({ org, section }: Props) {
                                                     <Button
                                                         variant="ghost"
                                                         size="icon"
-                                                        className="h-9 sm:h-7 w-9 sm:w-7 text-red-500 hover:text-red-600 hover:bg-red-500/10"
+                                                        className="h-9 sm:h-7 w-9 sm:w-7 text-status-critical hover:text-status-critical hover:bg-status-critical/10"
                                                         onClick={async () => {
                                                             if (await confirmAction({ title: i18n.t('ask.revoke_key'), description: i18n.t('ask.revoke_key_desc'), confirmLabel: i18n.t('ask.revoke'), destructive: true })) {
                                                                 revokeKeyMutation.mutate(k.id);
@@ -367,9 +368,8 @@ export default function OrgSettingsSections({ org, section }: Props) {
                         )}
 
                         {!keysFetching && activeKeys.length === 0 && !shownKey && (
-                            <p className="text-center text-sm text-muted-foreground py-6">
-                                {t('orgInfra.keys_empty')}
-                            </p>
+                            <EmptyState icon={Key} className="rounded-lg border border-dashed"
+                                title={t('settingsUx.empty.keys_title')} description={t('settingsUx.empty.keys_desc')} />
                         )}
                     </div>)}
 
@@ -377,8 +377,8 @@ export default function OrgSettingsSections({ org, section }: Props) {
                     {section === 'invites' && (<div className="space-y-4">
                         {/* Show invite link after creation */}
                         {inviteLink && (
-                            <div className="rounded-lg border border-blue-500 bg-blue-50 dark:bg-blue-950/20 p-4 space-y-2">
-                                <p className="text-sm font-semibold text-blue-700 dark:text-blue-400">
+                            <div className="rounded-lg border border-status-info/30 bg-status-info/10 p-4 space-y-2">
+                                <p className="text-sm font-semibold text-status-info">
                                     {t('orgInfra.invite_link_for', { email: createdInvite?.email })}
                                 </p>
                                 <div className="flex items-center gap-2">
@@ -440,8 +440,8 @@ export default function OrgSettingsSections({ org, section }: Props) {
                     {/* ── WEBHOOKS TAB ─────────────────────────────────────── */}
                     {section === 'webhooks' && (<div className="space-y-4">
                         {shownWhSecret && (
-                            <div className="rounded-lg border border-amber-500 bg-amber-50 dark:bg-amber-950/20 p-4 space-y-2">
-                                <p className="text-sm font-semibold text-amber-700 dark:text-amber-400 flex items-center gap-2">
+                            <div className="rounded-lg border border-status-warning/30 bg-status-warning/10 p-4 space-y-2">
+                                <p className="text-sm font-semibold text-status-warning flex items-center gap-2">
                                     <WebhookIcon size={14} /> {t('orgInfra.wh_secret_title')}
                                 </p>
                                 <div className="flex items-center gap-2">
@@ -502,7 +502,7 @@ export default function OrgSettingsSections({ org, section }: Props) {
 
                         {/* List webhooks */}
                         {webhooks.length > 0 && (
-                            <Table>
+                            <div className="rounded-md border"><Table>
                                 <TableHeader>
                                     <TableRow>
                                         <TableHead>URL</TableHead>
@@ -529,7 +529,7 @@ export default function OrgSettingsSections({ org, section }: Props) {
                                             <TableCell className="text-xs text-muted-foreground">
                                                 {wh.last_triggered_at ? (
                                                     <span className={wh.last_status_code && wh.last_status_code >= 200 && wh.last_status_code < 300
-                                                        ? 'text-green-600' : 'text-red-500'}>
+                                                        ? 'text-status-good' : 'text-status-critical'}>
                                                         {wh.last_status_code} · {formatRelativeTime(wh.last_triggered_at)}
                                                     </span>
                                                 ) : '—'}
@@ -548,12 +548,11 @@ export default function OrgSettingsSections({ org, section }: Props) {
                                         </TableRow>
                                     ))}
                                 </TableBody>
-                            </Table>
+                            </Table></div>
                         )}
                         {webhooks.length === 0 && (
-                            <p className="text-center text-sm text-muted-foreground py-6">
-                                {t('orgInfra.wh_empty')}
-                            </p>
+                            <EmptyState icon={WebhookIcon} className="rounded-lg border border-dashed"
+                                title={t('settingsUx.empty.webhooks_title')} description={t('settingsUx.empty.webhooks_desc')} />
                         )}
                     </div>)}
                     {/* ── MQTT TAB ─────────────────────────────────────────── */}

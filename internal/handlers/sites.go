@@ -11,6 +11,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
+	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 )
 
 // Site represents a site in the system
@@ -44,6 +45,8 @@ func NewSitesHandler(db *sql.DB, mqttClient *mqtt.Client, dynsecClient *mqtt.Dyn
 type CreateSiteRequest struct {
 	OrgID int    `json:"org_id" binding:"required"`
 	Name  string `json:"name" binding:"required"`
+	// Timezone: an IANA name, empty for the organization's.
+	Timezone string `json:"timezone"`
 }
 
 // Create handles POST /api/sites
@@ -86,13 +89,19 @@ func (h *SitesHandler) Create(c *gin.Context) {
 		respondTopicNameError(c, err)
 		return
 	}
+	tz, tzErr := orgzone.Normalize(req.Timezone)
+	if tzErr != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": tzErr.Error()})
+		return
+	}
 
 	var site models.Site
 	err := h.db.QueryRow(
-		"INSERT INTO sites (org_id, name) VALUES ($1, $2) RETURNING id, org_id, name, created_at",
+		"INSERT INTO sites (org_id, name, timezone) VALUES ($1, $2, NULLIF($3,'')) RETURNING id, org_id, name, created_at, COALESCE(timezone,'')",
 		req.OrgID,
 		req.Name,
-	).Scan(&site.ID, &site.OrgID, &site.Name, &site.CreatedAt)
+		tz,
+	).Scan(&site.ID, &site.OrgID, &site.Name, &site.CreatedAt, &site.Timezone)
 
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create site"})
@@ -133,7 +142,7 @@ func (h *SitesHandler) List(c *gin.Context) {
 	if !middleware.IsGlobalAdmin(c) && hasUserID {
 		// Respect user's site scope: if user_sites is empty → all sites; else → only allowed sites
 		rows, err = h.db.QueryContext(c.Request.Context(), `
-			SELECT id, org_id, name, created_at FROM sites
+			SELECT id, org_id, name, created_at, COALESCE(timezone,'') FROM sites
 			WHERE org_id = $1
 			AND (
 				NOT EXISTS (SELECT 1 FROM user_sites WHERE user_id = $2)
@@ -142,7 +151,7 @@ func (h *SitesHandler) List(c *gin.Context) {
 			ORDER BY id`, orgID, userID)
 	} else {
 		rows, err = h.db.QueryContext(c.Request.Context(),
-			"SELECT id, org_id, name, created_at FROM sites WHERE org_id = $1 ORDER BY id",
+			"SELECT id, org_id, name, created_at, COALESCE(timezone,'') FROM sites WHERE org_id = $1 ORDER BY id",
 			orgID,
 		)
 	}
@@ -157,7 +166,7 @@ func (h *SitesHandler) List(c *gin.Context) {
 	sites := []models.Site{}
 	for rows.Next() {
 		var site models.Site
-		if err := rows.Scan(&site.ID, &site.OrgID, &site.Name, &site.CreatedAt); err != nil {
+		if err := rows.Scan(&site.ID, &site.OrgID, &site.Name, &site.CreatedAt, &site.Timezone); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to scan site"})
 			return
 		}
@@ -197,9 +206,9 @@ func (h *SitesHandler) Get(c *gin.Context) {
 
 	var site models.Site
 	err := h.db.QueryRow(
-		"SELECT id, org_id, name, created_at FROM sites WHERE id = $1",
+		"SELECT id, org_id, name, created_at, COALESCE(timezone,'') FROM sites WHERE id = $1",
 		id,
-	).Scan(&site.ID, &site.OrgID, &site.Name, &site.CreatedAt)
+	).Scan(&site.ID, &site.OrgID, &site.Name, &site.CreatedAt, &site.Timezone)
 
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -341,6 +350,9 @@ func (h *SitesHandler) Delete(c *gin.Context) {
 // UpdateSiteRequest represents the request body for updating a site
 type UpdateSiteRequest struct {
 	Name *string `json:"name" binding:"required"`
+	// Timezone: an IANA name; "" clears it (the organization's applies),
+	// absent leaves it as it is.
+	Timezone *string `json:"timezone"`
 }
 
 // Update handles PUT /api/sites/{id}
@@ -403,13 +415,24 @@ func (h *SitesHandler) Update(c *gin.Context) {
 			return
 		}
 	}
+	tz := ""
+	if req.Timezone != nil {
+		var tzErr error
+		if tz, tzErr = orgzone.Normalize(*req.Timezone); tzErr != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": tzErr.Error()})
+			return
+		}
+	}
 
 	var site models.Site
 	err = h.db.QueryRow(
-		"UPDATE sites SET name = $1 WHERE id = $2 RETURNING id, org_id, name, created_at",
+		`UPDATE sites SET name = $1, timezone = CASE WHEN $3 THEN NULLIF($4,'') ELSE timezone END
+		 WHERE id = $2 RETURNING id, org_id, name, created_at, COALESCE(timezone,'')`,
 		*req.Name,
 		id,
-	).Scan(&site.ID, &site.OrgID, &site.Name, &site.CreatedAt)
+		req.Timezone != nil,
+		tz,
+	).Scan(&site.ID, &site.OrgID, &site.Name, &site.CreatedAt, &site.Timezone)
 
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update site"})

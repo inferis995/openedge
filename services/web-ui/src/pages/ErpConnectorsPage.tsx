@@ -17,7 +17,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { confirmAction } from '@/lib/confirm';
 import { Field, NativeSelect } from '@/components/mes/common';
 import { fmtTime } from '@/lib/mesFormat';
-import { PageHeader } from '@/components/ui/page-header';
+import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 
 const ErpConnectorsPage = () => {
     const { t } = useTranslation();
@@ -70,7 +70,7 @@ const ErpConnectorsPage = () => {
 
     return (
         <div className="space-y-6">
-            <PageHeader
+            <SettingsPageHeader
                 title={t('mes.erp.title')}
                 icon={ArrowLeftRight}
                 description={t('mes.erp.subtitle')}
@@ -83,7 +83,8 @@ const ErpConnectorsPage = () => {
                 if (f) importCSV.mutate(f);
                 e.target.value = '';
             }} />
-            {list.length === 0 ? <EmptyState icon={ArrowLeftRight} title={t('mes.erp.empty')} description={t('mes.erp.empty_hint')} /> : (
+            {list.length === 0 ? <EmptyState icon={ArrowLeftRight} className="rounded-lg border bg-card" title={t('mes.erp.empty')} description={t('mes.erp.empty_hint')}
+                action={isAdmin() ? <Button size="sm" className="gap-2" onClick={() => setEdit({ kind: 'csv', enabled: true, interval_s: 0, config: { delimiter: ';', confirm_on: 'closed' }, mapping: { orders: {}, confirmations: {} } })}><Plus size={14} /> {t('mes.erp.new')}</Button> : undefined} /> : (
                 <div className="overflow-x-auto rounded-md border">
                     <Table>
                         <TableHeader>
@@ -103,9 +104,9 @@ const ErpConnectorsPage = () => {
                                     <TableCell>{c.interval_s ? t('mes.erp.every', { minutes: Math.round(c.interval_s / 60) }) : t('mes.erp.manual')}</TableCell>
                                     <TableCell>
                                         <button type="button" className="text-left text-sm underline-offset-2 hover:underline" onClick={() => setRunsOf(c.id)}>
-                                            {fmtTime(c.last_run_at)} {c.last_status && <Badge className={`ml-1 border-none ${c.last_status === 'ok' ? 'bg-green-500/15 text-green-600' : 'bg-red-500/15 text-red-600'}`}>{c.last_status}</Badge>}
+                                            {fmtTime(c.last_run_at)} {c.last_status && <Badge className={`ml-1 border-none ${c.last_status === 'ok' ? 'bg-status-good/15 text-status-good' : 'bg-status-critical/15 text-status-critical'}`}>{c.last_status}</Badge>}
                                         </button>
-                                        {c.last_error && <div className="text-xs text-red-600">{c.last_error}</div>}
+                                        {c.last_error && <div className="text-xs text-status-critical">{c.last_error}</div>}
                                     </TableCell>
                                     <TableCell className="whitespace-nowrap text-right">
                                         {isAdmin() && (

@@ -127,7 +127,7 @@ export default function MqttClientsPanel({ orgId }: { orgId: number }) {
             </div>
 
             {fresh && (
-                <div className="rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 p-3 space-y-2 text-sm">
+                <div className="rounded-md border border-status-warning/30 bg-status-warning/10 p-3 space-y-2 text-sm">
                     <p className="font-medium">{t('mqttClients.once')}</p>
                     {[
                         ...(fresh.broker ? [[t('mqttClients.broker'), fresh.broker]] : []),
@@ -167,11 +167,11 @@ export default function MqttClientsPanel({ orgId }: { orgId: number }) {
                                 <TableCell className="font-mono text-xs">{c.username}</TableCell>
                                 <TableCell className="text-xs text-muted-foreground">{new Date(c.created_at).toLocaleDateString(i18n.language)}</TableCell>
                                 <TableCell>
-                                    <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium ${!c.on_broker ? 'bg-red-500/10 text-red-600' : c.enabled ? 'bg-green-500/10 text-green-600' : 'bg-slate-500/10 text-slate-500'}`}>
+                                    <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium ${!c.on_broker ? 'bg-status-critical/10 text-status-critical' : c.enabled ? 'bg-status-good/10 text-status-good' : 'bg-muted text-muted-foreground'}`}>
                                         {!c.on_broker ? t('mqttClients.stale') : c.enabled ? t('mqttClients.active') : t('mqttClients.disabled')}
                                     </span>
                                     {c.can_write && (
-                                        <span className="ml-1 inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium bg-amber-500/10 text-amber-600">
+                                        <span className="ml-1 inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium bg-status-warning/10 text-status-warning">
                                             {t('mqttClients.can_write')}
                                         </span>
                                     )}
@@ -219,7 +219,7 @@ export default function MqttClientsPanel({ orgId }: { orgId: number }) {
                                     <Button
                                         variant="ghost"
                                         size="icon"
-                                        className={`h-8 w-8 ${c.can_write ? 'text-amber-600' : ''}`}
+                                        className={`h-8 w-8 ${c.can_write ? 'text-status-warning' : ''}`}
                                         aria-label={c.can_write ? t('mqttClients.revoke_write') : t('mqttClients.grant_write')}
                                         title={c.can_write ? t('mqttClients.revoke_write') : t('mqttClients.grant_write')}
                                         disabled={writeGrant.isPending}

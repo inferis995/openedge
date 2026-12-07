@@ -1041,6 +1041,7 @@ func main() {
 			users.POST("", usersHandler.Create)
 			users.PUT("/:id", usersHandler.Update)
 			users.DELETE("/:id", usersHandler.Delete)
+			users.POST("/:id/unlock", usersHandler.Unlock)
 		}
 
 		// CSV reports — operator-facing exports for history, alarms and the

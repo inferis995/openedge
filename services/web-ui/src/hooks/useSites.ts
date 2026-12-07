@@ -33,7 +33,7 @@ export const useSites = (orgId?: number | null) => {
 
     const updateMutation = useMutation({
         onError: (e) => showApiError(e, i18n.t('feedback.update_site_failed')),
-        mutationFn: ({ id, data }: { id: number; data: { name: string } }) => sitesApi.update(id, data),
+        mutationFn: ({ id, data }: { id: number; data: { name: string; timezone?: string } }) => sitesApi.update(id, data),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['sites'] });
         },

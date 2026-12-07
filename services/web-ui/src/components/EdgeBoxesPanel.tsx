@@ -92,8 +92,8 @@ export default function EdgeBoxesPanel({ orgId }: Props) {
             </div>
 
             {data.unpolled_gateways > 0 && (
-                <div className="flex items-start gap-2 rounded-lg border border-amber-500/50 bg-amber-500/10 p-3 text-xs">
-                    <AlertTriangle size={14} className="mt-0.5 text-amber-600" />
+                <div className="flex items-start gap-2 rounded-lg border border-status-warning/50 bg-status-warning/10 p-3 text-xs">
+                    <AlertTriangle size={14} className="mt-0.5 text-status-warning" />
                     <span>
                         <strong>{t('edgeBoxes.unpolled', { count: data.unpolled_gateways })}</strong>{' '}
                         {t('edgeBoxes.unpolled_hint')}
@@ -153,7 +153,7 @@ export default function EdgeBoxesPanel({ orgId }: Props) {
                                     </TableCell>
                                     <TableCell>
                                         {online(a) ? (
-                                            <Badge variant="outline" className="border-green-500 text-green-600">{t('edgeBoxes.online')}</Badge>
+                                            <Badge variant="outline" className="border-status-good/30 text-status-good">{t('edgeBoxes.online')}</Badge>
                                         ) : (
                                             <Badge variant="outline" className="text-muted-foreground">
                                                 {a.last_seen_at ? t('edgeBoxes.offline') : t('edgeBoxes.never_seen')}

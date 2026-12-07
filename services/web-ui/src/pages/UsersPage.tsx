@@ -1,5 +1,6 @@
-import { useState, useEffect, useRef } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { usersApi, User, CreateUserRequest, UpdateUserRequest } from '@/api/users';
 import { sitesApi } from '@/api/sites';
 import { areasApi } from '@/api/areas';
@@ -20,10 +21,10 @@ import {
 import {
     Dialog,
     DialogContent,
+    DialogDescription,
     DialogHeader,
     DialogTitle,
     DialogFooter,
-    DialogTrigger,
 } from '@/components/ui/dialog';
 import {
     Select,
@@ -32,7 +33,10 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { Users, Plus, Trash2, Pencil, Shield, User as UserIcon, Building2, Network, MapPin, Layers, KeyRound } from 'lucide-react';
+import {
+    Users, Plus, Trash2, Pencil, Shield, ShieldCheck, User as UserIcon, Building2, Network, MapPin, Layers, KeyRound,
+    Lock, LockOpen, Search, UserPlus,
+} from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { Site, Area } from '@/types';
 import { confirmAction } from '@/lib/confirm';
@@ -41,9 +45,12 @@ import { useTranslation } from 'react-i18next';
 import apiClient from '@/api/client';
 import { toast } from 'sonner';
 import { showApiError } from '@/lib/api-error-handler';
-import { startLoad } from '@/lib/startLoad';
-import { PageHeader } from '@/components/ui/page-header';
-import { PageSkeleton } from '@/components/ui/page-state';
+import { QueryState } from '@/components/ui/page-state';
+import { EmptyState } from '@/components/ui/empty-state';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { DataTablePagination, DataTableToolbar } from '@/components/ui/data-table';
+import { usePagination } from '@/hooks/useDataTable';
+import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 
 // ---------- scope selector sub-component ----------
 
@@ -180,28 +187,96 @@ const ScopeSelector = ({
 
 // ---------- main page ----------
 
+/** The rights a plain user can be given, in the order of the editor, with what each one opens. */
+const PERMISSIONS = [
+    { key: 'can_write_tags', group: 'plant' },
+    { key: 'can_ack_alarms', group: 'plant' },
+    { key: 'can_manage_recipes', group: 'production' },
+    { key: 'can_manage_shifts', group: 'production' },
+    { key: 'can_export_data', group: 'data' },
+    { key: 'can_export_config', group: 'data' },
+    { key: 'can_manage_reports', group: 'data' },
+    { key: 'can_view_audit', group: 'admin' },
+    { key: 'can_download_installer', group: 'admin' },
+] as const;
+type PermKey = typeof PERMISSIONS[number]['key'];
+type Perms = Record<PermKey, boolean>;
+const NO_PERMS = Object.fromEntries(PERMISSIONS.map((p) => [p.key, false])) as Perms;
+const PERM_GROUPS = ['plant', 'production', 'data', 'admin'] as const;
+
+type RoleFilter = 'all' | 'admin' | 'user';
+type StatusFilter = 'all' | 'locked' | 'mfa_on' | 'mfa_off';
+
+const isLocked = (u: User) => !!u.locked_until && new Date(u.locked_until).getTime() > Date.now();
+
+function initials(u: User): string {
+    const src = (u.full_name || u.username).trim();
+    const parts = src.split(/\s+/).filter(Boolean);
+    return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() || '?';
+}
+
+/** The fields of the create and edit dialogs, with their messages under them. */
+function FieldRow({ id, label, error, help, children }: { id?: string; label: string; error?: string; help?: string; children: ReactNode }) {
+    return (
+        <div className="grid gap-1.5">
+            <Label htmlFor={id}>{label}</Label>
+            {children}
+            {error ? (
+                <p id={id ? `${id}-error` : undefined} className="text-xs text-destructive" role="alert">{error}</p>
+            ) : help ? <p className="text-xs text-muted-foreground">{help}</p> : null}
+        </div>
+    );
+}
+
 const UsersPage = () => {
     const { t } = useTranslation();
-    const [users, setUsers] = useState<User[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
-    const [isCreateOpen, setIsCreateOpen] = useState(false);
-    const [isEditOpen, setIsEditOpen] = useState(false);
-    const [selectedUser, setSelectedUser] = useState<User | null>(null);
-    const [error, setError] = useState<string | null>(null);
-
+    const qc = useQueryClient();
+    const { user: currentUser, isGlobalAdmin } = useAuthStore();
     const { organizations, isLoading: orgsLoading } = useOrganizations();
 
-    // Form state — create
+    const usersQuery = useQuery({ queryKey: ['users'], queryFn: usersApi.list });
+    const users = useMemo(() => usersQuery.data ?? [], [usersQuery.data]);
+    const refresh = () => qc.invalidateQueries({ queryKey: ['users'] });
+
+    // Toolbar
+    const [search, setSearch] = useState('');
+    const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
+    const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+    const filtered = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        return users.filter((u) => {
+            if (q && ![u.username, u.full_name, u.org_name ?? ''].some((v) => (v ?? '').toLowerCase().includes(q))) return false;
+            if (roleFilter !== 'all' && u.role !== roleFilter) return false;
+            if (statusFilter === 'locked' && !isLocked(u)) return false;
+            if (statusFilter === 'mfa_on' && !u.mfa_enabled) return false;
+            if (statusFilter === 'mfa_off' && u.mfa_enabled) return false;
+            return true;
+        });
+    }, [users, search, roleFilter, statusFilter]);
+    const pager = usePagination(filtered, 25);
+    const filtering = search !== '' || roleFilter !== 'all' || statusFilter !== 'all';
+    const showOrg = isGlobalAdmin();
+
+    // Create
+    const [isCreateOpen, setIsCreateOpen] = useState(false);
+    const [createTried, setCreateTried] = useState(false);
     const [newUsername, setNewUsername] = useState('');
     const [newPassword, setNewPassword] = useState('');
     const [newRole, setNewRole] = useState<'admin' | 'user'>('user');
     const [newFullName, setNewFullName] = useState('');
-    const [newOrgId, setNewOrgId] = useState<number | null>(null);
+    const [newOrgId, setNewOrgId] = useState<number | null>(currentUser?.org_id ?? null);
     const [newI3xWrite, setNewI3xWrite] = useState(false);
     const [newSiteIds, setNewSiteIds] = useState<number[]>([]);
     const [newAreaIds, setNewAreaIds] = useState<number[]>([]);
+    const [saving, setSaving] = useState(false);
+    const createErrors = {
+        username: newUsername.trim() === '' ? t('settingsUx.users.err_username') : undefined,
+        password: newPassword.length < 12 ? t('settingsUx.users.err_password') : undefined,
+    };
 
-    // Form state — edit
+    // Edit
+    const [isEditOpen, setIsEditOpen] = useState(false);
+    const [selectedUser, setSelectedUser] = useState<User | null>(null);
     const [editPassword, setEditPassword] = useState('');
     const [editRole, setEditRole] = useState<'admin' | 'user'>('user');
     const [editFullName, setEditFullName] = useState('');
@@ -209,46 +284,28 @@ const UsersPage = () => {
     const [editI3xWrite, setEditI3xWrite] = useState(false);
     const [editSiteIds, setEditSiteIds] = useState<number[]>([]);
     const [editAreaIds, setEditAreaIds] = useState<number[]>([]);
+    const editPasswordError = editPassword !== '' && editPassword.length < 12 ? t('settingsUx.users.err_password') : undefined;
 
-    const { user: currentUser, token } = useAuthStore();
-
-    // RBAC permissions state
+    // Permissions
     const [isPermsOpen, setIsPermsOpen] = useState(false);
     const [permsUser, setPermsUser] = useState<User | null>(null);
-    const [perms, setPerms] = useState({
-        can_write_tags: false,
-        can_ack_alarms: false,
-        can_export_data: false,
-        can_export_config: false,
-        can_manage_recipes: false,
-        can_manage_shifts: false,
-        can_view_audit: false,
-        can_download_installer: false,
-        can_manage_reports: false,
-    });
+    const [perms, setPerms] = useState<Perms>(NO_PERMS);
+    const [permsLoaded, setPermsLoaded] = useState<Perms>(NO_PERMS);
     const [permsSaving, setPermsSaving] = useState(false);
+    const permsDirty = PERMISSIONS.some((p) => perms[p.key] !== permsLoaded[p.key]);
 
     const openPermsDialog = async (user: User) => {
         setPermsUser(user);
+        let next: Perms;
         try {
-            const r = await fetch(`/api/users/${user.id}/permissions`, {
-                headers: { Authorization: `Bearer ${token}` },
-            });
-            if (r.ok) {
-                const data = await r.json();
-                setPerms({
-                    can_write_tags: data.can_write_tags ?? false,
-                    can_ack_alarms: data.can_ack_alarms ?? false,
-                    can_export_data: data.can_export_data ?? false,
-                    can_export_config: (data as Record<string, boolean>).can_export_config ?? false,
-                    can_manage_recipes: data.can_manage_recipes ?? false,
-                    can_manage_shifts: data.can_manage_shifts ?? false,
-                    can_view_audit: data.can_view_audit ?? false,
-                    can_download_installer: data.can_download_installer ?? false,
-                    can_manage_reports: (data as Record<string, boolean>).can_manage_reports ?? false,
-                });
-            }
-        } catch { /* use defaults */ }
+            const r = await apiClient.get<Partial<Perms>>(`/users/${user.id}/permissions`);
+            next = Object.fromEntries(PERMISSIONS.map((p) => [p.key, !!r.data?.[p.key]])) as Perms;
+        } catch (e) {
+            showApiError(e);
+            return;
+        }
+        setPerms(next);
+        setPermsLoaded(next);
         setIsPermsOpen(true);
     };
 
@@ -256,10 +313,8 @@ const UsersPage = () => {
         if (!permsUser) return;
         setPermsSaving(true);
         try {
-            // fetch() does not throw on a 403 or a 500, and the error was
-            // ignored anyway: the dialog closed as if the rights were saved.
             await apiClient.put(`/users/${permsUser.id}/permissions`, perms);
-            toast.success(t('feedback.saved'));
+            toast.success(t('settingsUx.users.perms_saved', { name: permsUser.username }));
             setIsPermsOpen(false);
         } catch (e) {
             showApiError(e);
@@ -268,29 +323,25 @@ const UsersPage = () => {
         }
     };
 
-    const fetchUsers = async () => {
-        try {
-            setIsLoading(true);
-            const data = await usersApi.list();
-            setUsers(data);
-            setError(null);
-        } catch (err) {
-            setError(t('usersPage.load_failed'));
-            console.error(err);
-        } finally {
-            setIsLoading(false);
-        }
+    const resetCreateForm = () => {
+        setCreateTried(false);
+        setNewUsername('');
+        setNewPassword('');
+        setNewRole('user');
+        setNewFullName('');
+        setNewOrgId(currentUser?.org_id ?? null);
+        setNewI3xWrite(false);
+        setNewSiteIds([]);
+        setNewAreaIds([]);
     };
 
-    useEffect(() => {
-        startLoad(fetchUsers);
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-once load; fetchUsers is recreated per render by design
-    }, []);
-
     const handleCreate = async () => {
+        setCreateTried(true);
+        if (createErrors.username || createErrors.password) return;
+        setSaving(true);
         try {
             const req: CreateUserRequest = {
-                username: newUsername,
+                username: newUsername.trim(),
                 password: newPassword,
                 role: newRole,
                 full_name: newFullName,
@@ -300,58 +351,16 @@ const UsersPage = () => {
                 area_ids: newAreaIds,
             };
             await usersApi.create(req);
+            toast.success(t('settingsUx.users.created', { name: req.username }));
             setIsCreateOpen(false);
             resetCreateForm();
-            fetchUsers();
+            void refresh();
         } catch (err: unknown) {
             const error = err as { response?: { status?: number } };
-            if (error.response?.status === 409) {
-                setError(t('usersPage.username_exists'));
-            } else {
-                setError(t('usersPage.create_failed'));
-            }
-            console.error(err);
-        }
-    };
-
-    const handleUpdate = async () => {
-        if (!selectedUser) return;
-        try {
-            const req: UpdateUserRequest = {
-                role: editRole,
-                full_name: editFullName,
-                org_id: editOrgId,
-                i3x_write: editRole === 'admin' ? true : editI3xWrite,
-                site_ids: editSiteIds,
-                area_ids: editAreaIds,
-            };
-            if (editPassword) {
-                req.password = editPassword;
-            }
-            await usersApi.update(selectedUser.id, req);
-            setIsEditOpen(false);
-            setSelectedUser(null);
-            fetchUsers();
-        } catch (err) {
-            setError(t('usersPage.update_failed'));
-            console.error(err);
-        }
-    };
-
-    const handleDelete = async (user: User) => {
-        if (user.id === currentUser?.id) {
-            setError(t('usersPage.cannot_delete_self'));
-            return;
-        }
-        if (await confirmAction({ title: i18n.t('ask.delete_user', { name: user.username }), description: i18n.t('ask.delete_user_desc'), destructive: true })) {
-            try {
-                await usersApi.delete(user.id);
-                fetchUsers();
-            } catch (err: unknown) {
-                const error = err as { response?: { data?: { error?: string } } };
-                setError(error.response?.data?.error || t('usersPage.delete_failed'));
-                console.error(err);
-            }
+            if (error.response?.status === 409) toast.error(t('usersPage.username_exists'));
+            else showApiError(err);
+        } finally {
+            setSaving(false);
         }
     };
 
@@ -367,411 +376,362 @@ const UsersPage = () => {
         setIsEditOpen(true);
     };
 
-    const resetCreateForm = () => {
-        setNewUsername('');
-        setNewPassword('');
-        setNewRole('user');
-        setNewFullName('');
-        setNewOrgId(null);
-        setNewI3xWrite(false);
-        setNewSiteIds([]);
-        setNewAreaIds([]);
+    const handleUpdate = async () => {
+        if (!selectedUser || editPasswordError) return;
+        setSaving(true);
+        try {
+            const req: UpdateUserRequest = {
+                role: editRole,
+                full_name: editFullName,
+                org_id: editOrgId,
+                i3x_write: editRole === 'admin' ? true : editI3xWrite,
+                site_ids: editSiteIds,
+                area_ids: editAreaIds,
+            };
+            if (editPassword) req.password = editPassword;
+            await usersApi.update(selectedUser.id, req);
+            toast.success(t('settingsUx.users.updated', { name: selectedUser.username }));
+            setIsEditOpen(false);
+            setSelectedUser(null);
+            void refresh();
+        } catch (err) {
+            showApiError(err);
+        } finally {
+            setSaving(false);
+        }
     };
 
-    const scopeBadge = (user: User) => {
-        if (!user.org_id) return null;
-        const hasSiteScope = user.site_ids?.length > 0;
-        const hasAreaScope = user.area_ids?.length > 0;
-        if (!hasSiteScope && !hasAreaScope) return null;
+    const handleDelete = async (user: User) => {
+        if (user.id === currentUser?.id) {
+            toast.error(t('usersPage.cannot_delete_self'));
+            return;
+        }
+        if (!(await confirmAction({
+            title: t('ask.delete_user', { name: user.username }),
+            description: t('ask.delete_user_desc'),
+            destructive: true,
+        }))) return;
+        try {
+            await usersApi.delete(user.id);
+            toast.success(t('settingsUx.users.deleted', { name: user.username }));
+            void refresh();
+        } catch (err) {
+            showApiError(err);
+        }
+    };
+
+    const handleUnlock = async (user: User) => {
+        if (!(await confirmAction({
+            title: t('settingsUx.users.unlock_title', { name: user.username }),
+            description: t('settingsUx.users.unlock_desc'),
+            confirmLabel: t('settingsUx.users.unlock'),
+        }))) return;
+        try {
+            await usersApi.unlock(user.id);
+            toast.success(t('settingsUx.users.unlocked', { name: user.username }));
+            void refresh();
+        } catch (err) {
+            showApiError(err);
+        }
+    };
+
+    const scopeText = (user: User) => {
         const parts: string[] = [];
-        if (hasSiteScope) parts.push(t('usersPage.site_count', { count: user.site_ids.length }));
-        if (hasAreaScope) parts.push(t('usersPage.area_count', { count: user.area_ids.length }));
-        return (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium bg-orange-100 text-orange-700 ml-1">
-                <MapPin size={10} />
-                {parts.join(' · ')}
-            </span>
-        );
+        if (user.site_ids?.length > 0) parts.push(t('usersPage.site_count', { count: user.site_ids.length }));
+        if (user.area_ids?.length > 0) parts.push(t('usersPage.area_count', { count: user.area_ids.length }));
+        return parts.join(' · ');
     };
 
-    if (isLoading) {
-        return <PageSkeleton />;
-    }
+    const orgSelect = (id: string, value: number | null, onChange: (v: number | null) => void) => (
+        <Select value={value?.toString() || 'global'} onValueChange={(v) => onChange(v === 'global' ? null : parseInt(v))}>
+            <SelectTrigger id={id} className="w-full">
+                <SelectValue placeholder={t('common.select_organization')} />
+            </SelectTrigger>
+            <SelectContent>
+                {isGlobalAdmin() && <SelectItem value="global">{t('usersPage.global_admin_option')}</SelectItem>}
+                {!orgsLoading && organizations.map((org) => (
+                    <SelectItem key={org.id} value={org.id.toString()}>{org.name}</SelectItem>
+                ))}
+            </SelectContent>
+        </Select>
+    );
+
+    const roleSelect = (id: string, value: 'admin' | 'user', onChange: (v: 'admin' | 'user') => void) => (
+        <Select value={value} onValueChange={(v) => onChange(v as 'admin' | 'user')}>
+            <SelectTrigger id={id} className="w-full"><SelectValue placeholder={t('usersPage.select_role')} /></SelectTrigger>
+            <SelectContent>
+                <SelectItem value="user">{t('usersPage.role_user_option')}</SelectItem>
+                <SelectItem value="admin">{t('usersPage.role_admin_option')}</SelectItem>
+            </SelectContent>
+        </Select>
+    );
+
+    const writeSwitch = (value: boolean, onChange: (v: boolean) => void) => (
+        <div className="flex items-start gap-3 rounded-md border p-3">
+            <Switch id="i3x-write" checked={value} onCheckedChange={onChange} />
+            <div className="space-y-0.5">
+                <Label htmlFor="i3x-write" className="flex items-center gap-1.5"><Network size={13} className="text-muted-foreground" />{t('usersPage.write_permission')}</Label>
+                <p className="text-xs text-muted-foreground">{value ? t('usersPage.read_write') : t('usersPage.read_only')} — {t('settingsUx.users.write_help')}</p>
+            </div>
+        </div>
+    );
 
     return (
         <div className="space-y-6">
-            <PageHeader
+            <SettingsPageHeader
                 title={t('usersPage.title')}
                 description={t('usersPage.subtitle')}
-                actions={<>
-                <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-                    <DialogTrigger asChild>
-                        <Button className="gap-2">
-                            <Plus size={16} /> {t('usersPage.add')}
-                        </Button>
-                    </DialogTrigger>
-                    <DialogContent className="max-w-lg">
-                        <DialogHeader>
-                            <DialogTitle>{t('usersPage.create_title')}</DialogTitle>
-                        </DialogHeader>
-                        <div className="grid gap-4 py-4">
-                            <div className="grid gap-1.5 sm:grid-cols-[9rem_minmax(0,1fr)] sm:items-center sm:gap-4">
-                                <Label htmlFor="username" className="sm:text-right">{t('usersPage.username')}</Label>
-                                <Input
-                                    id="username"
-                                    value={newUsername}
-                                    onChange={(e) => setNewUsername(e.target.value)}
-                                    className="w-full"
-                                    placeholder={t('usersPage.username_placeholder')}
-                                />
-                            </div>
-                            <div className="grid gap-1.5 sm:grid-cols-[9rem_minmax(0,1fr)] sm:items-center sm:gap-4">
-                                <Label htmlFor="password" className="sm:text-right">{t('usersPage.password')}</Label>
-                                <Input
-                                    id="password"
-                                    type="password"
-                                    value={newPassword}
-                                    onChange={(e) => setNewPassword(e.target.value)}
-                                    className="w-full"
-                                    placeholder={t('usersPage.password_placeholder')}
-                                />
-                            </div>
-                            <div className="grid gap-1.5 sm:grid-cols-[9rem_minmax(0,1fr)] sm:items-center sm:gap-4">
-                                <Label htmlFor="role" className="sm:text-right">{t('usersPage.role')}</Label>
-                                <Select value={newRole} onValueChange={(v) => setNewRole(v as 'admin' | 'user')}>
-                                    <SelectTrigger className="w-full">
-                                        <SelectValue placeholder={t('usersPage.select_role')} />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="user">{t('usersPage.role_user_option')}</SelectItem>
-                                        <SelectItem value="admin">{t('usersPage.role_admin_option')}</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                            <div className="grid gap-1.5 sm:grid-cols-[9rem_minmax(0,1fr)] sm:items-center sm:gap-4">
-                                <Label htmlFor="fullname" className="sm:text-right">{t('usersPage.full_name')}</Label>
-                                <Input
-                                    id="fullname"
-                                    value={newFullName}
-                                    onChange={(e) => setNewFullName(e.target.value)}
-                                    className="w-full"
-                                    placeholder={t('usersPage.full_name_placeholder')}
-                                />
-                            </div>
-                            <div className="grid gap-1.5 sm:grid-cols-[9rem_minmax(0,1fr)] sm:items-center sm:gap-4">
-                                <Label htmlFor="org" className="sm:text-right">{t('common.organization')}</Label>
-                                <Select
-                                    value={newOrgId?.toString() || 'global'}
-                                    onValueChange={(v) => setNewOrgId(v === 'global' ? null : parseInt(v))}
-                                >
-                                    <SelectTrigger className="w-full">
-                                        <SelectValue placeholder={t('common.select_organization')} />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="global">{t('usersPage.global_admin_option')}</SelectItem>
-                                        {!orgsLoading && organizations.map((org) => (
-                                            <SelectItem key={org.id} value={org.id.toString()}>
-                                                {org.name}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </div>
-
-                            {/* Site / Area scope — only for org-scoped users */}
-                            {newOrgId && (
-                                <ScopeSelector
-                                    orgId={newOrgId}
-                                    selectedSiteIds={newSiteIds}
-                                    selectedAreaIds={newAreaIds}
-                                    onSiteIdsChange={setNewSiteIds}
-                                    onAreaIdsChange={setNewAreaIds}
-                                />
-                            )}
-
-                            {newRole !== 'admin' && (
-                                <div className="grid gap-1.5 sm:grid-cols-[9rem_minmax(0,1fr)] sm:items-center sm:gap-4">
-                                    <Label className="flex items-center gap-1 sm:justify-end sm:text-right">
-                                        <Network size={13} className="text-muted-foreground" />
-                                        {t('usersPage.write_permission')}
-                                    </Label>
-                                    <div className="flex items-center gap-3">
-                                        <Switch
-                                            checked={newI3xWrite}
-                                            onCheckedChange={setNewI3xWrite}
-                                        />
-                                        <span className="text-sm text-muted-foreground">
-                                            {newI3xWrite ? t('usersPage.read_write') : t('usersPage.read_only')}
-                                        </span>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-                        <DialogFooter>
-                            <Button variant="outline" onClick={() => setIsCreateOpen(false)}>{t('common.cancel')}</Button>
-                            <Button onClick={handleCreate} disabled={!newUsername || !newPassword || newPassword.length < 12}>
-                                {t('common.create')}
-                            </Button>
-                        </DialogFooter>
-                    </DialogContent>
-                </Dialog>
-                </>}
+                secondaryActions={
+                    <Button variant="outline" asChild className="gap-2">
+                        <Link to="/settings/users/invites"><UserPlus size={16} aria-hidden /> {t('settingsUx.users.invite')}</Link>
+                    </Button>
+                }
+                actions={
+                    <Button className="gap-2" onClick={() => { resetCreateForm(); setIsCreateOpen(true); }}>
+                        <Plus size={16} aria-hidden /> {t('usersPage.add')}
+                    </Button>
+                }
             />
 
-            {error && (
-                <div className="p-4 rounded-md bg-red-50 text-red-700 border border-red-200">
-                    {error}
-                    <button className="ml-2 underline" onClick={() => setError(null)}>{t('usersPage.dismiss')}</button>
-                </div>
-            )}
+            <QueryState isLoading={usersQuery.isLoading} error={usersQuery.error} onRetry={() => void usersQuery.refetch()}
+                errorTitle={t('usersPage.load_failed')}>
+                <div className="space-y-3">
+                    <DataTableToolbar
+                        search={search} onSearch={setSearch} searchPlaceholder={t('settingsUx.users.search')}
+                        filters={<>
+                            <Select value={roleFilter} onValueChange={(v) => setRoleFilter(v as RoleFilter)}>
+                                <SelectTrigger className="h-9 w-40" aria-label={t('usersPage.role')}><SelectValue /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">{t('settingsUx.users.all_roles')}</SelectItem>
+                                    <SelectItem value="admin">{t('nav.admin_role')}</SelectItem>
+                                    <SelectItem value="user">{t('nav.user_role')}</SelectItem>
+                                </SelectContent>
+                            </Select>
+                            <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as StatusFilter)}>
+                                <SelectTrigger className="h-9 w-48" aria-label={t('settingsUx.users.col_status')}><SelectValue /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">{t('settingsUx.users.all_states')}</SelectItem>
+                                    <SelectItem value="locked">{t('settingsUx.users.locked')}</SelectItem>
+                                    <SelectItem value="mfa_on">{t('settingsUx.users.mfa_on')}</SelectItem>
+                                    <SelectItem value="mfa_off">{t('settingsUx.users.mfa_off')}</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </>}
+                        actions={<span className="text-sm text-muted-foreground">{t('settingsUx.users.count', { count: filtered.length })}</span>}
+                    />
 
-            <div className="rounded-md border border-border bg-card">
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead className="w-[80px]">ID</TableHead>
-                            <TableHead>{t('usersPage.username')}</TableHead>
-                            <TableHead>{t('usersPage.full_name')}</TableHead>
-                            <TableHead>{t('usersPage.role')}</TableHead>
-                            <TableHead>{t('common.organization')}</TableHead>
-                            <TableHead>{t('usersPage.col_access')}</TableHead>
-                            <TableHead>{t('common.created_at')}</TableHead>
-                            <TableHead className="text-right">{t('common.actions')}</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {users.length === 0 ? (
-                            <TableRow>
-                                <TableCell colSpan={8} className="h-24 text-center">
-                                    {t('usersPage.empty')}
-                                </TableCell>
-                            </TableRow>
+                    <div className="rounded-lg border bg-card">
+                        {filtered.length === 0 ? (
+                            filtering ? (
+                                <EmptyState icon={Search} title={t('settingsUx.users.no_match')} description={t('settingsUx.users.no_match_desc')}
+                                    action={<Button variant="outline" size="sm" onClick={() => { setSearch(''); setRoleFilter('all'); setStatusFilter('all'); }}>{t('settingsUx.clear_filters')}</Button>} />
+                            ) : (
+                                <EmptyState icon={Users} title={t('settingsUx.users.empty_title')} description={t('settingsUx.users.empty_desc')}
+                                    action={<Button size="sm" onClick={() => { resetCreateForm(); setIsCreateOpen(true); }}><Plus size={14} /> {t('usersPage.add')}</Button>} />
+                            )
                         ) : (
-                            users.map((user) => (
-                                <TableRow key={user.id}>
-                                    <TableCell className="font-medium">{user.id}</TableCell>
-                                    <TableCell className="flex items-center gap-2">
-                                        <Users size={16} className="text-slate-500" />
-                                        <span className="font-semibold">{user.username}</span>
-                                        {user.id === currentUser?.id && (
-                                            <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded">{t('usersPage.you')}</span>
-                                        )}
-                                    </TableCell>
-                                    <TableCell>{user.full_name || '-'}</TableCell>
-                                    <TableCell>
-                                        <span className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium ${user.role === 'admin'
-                                            ? 'bg-purple-100 text-purple-700'
-                                            : 'bg-slate-100 text-slate-700'
-                                            }`}>
-                                            {user.role === 'admin' ? <Shield size={12} /> : <UserIcon size={12} />}
-                                            {user.role === 'admin' ? t('nav.admin_role') : t('nav.user_role')}
-                                        </span>
-                                    </TableCell>
-                                    <TableCell>
-                                        {user.org_id ? (
-                                            <div className="flex flex-wrap items-center gap-1">
-                                                <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium bg-green-100 text-green-700">
-                                                    <Building2 size={12} />
-                                                    {user.org_name || t('usersPage.org_fallback', { id: user.org_id })}
-                                                </span>
-                                                {scopeBadge(user)}
-                                            </div>
-                                        ) : (
-                                            <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium bg-gray-100 text-gray-600">
-                                                <Building2 size={12} />
-                                                {t('usersPage.global_admin')}
-                                            </span>
-                                        )}
-                                    </TableCell>
-                                    <TableCell>
-                                        {user.role === 'admin' ? (
-                                            <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium bg-purple-100 text-purple-700">
-                                                <Network size={11} /> {t('usersPage.access_admin')}
-                                            </span>
-                                        ) : user.i3x_write ? (
-                                            <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium bg-blue-100 text-blue-700">
-                                                <Network size={11} /> {t('usersPage.read_write')}
-                                            </span>
-                                        ) : (
-                                            <span className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium bg-gray-100 text-gray-500">
-                                                <Network size={11} /> {t('usersPage.read_only')}
-                                            </span>
-                                        )}
-                                    </TableCell>
-                                    <TableCell>{new Date(user.created_at).toLocaleDateString(i18n.language)}</TableCell>
-                                    <TableCell className="text-right">
-                                        <div className="flex items-center justify-end gap-2">
-                                            {user.role !== 'admin' && (
-                                                <Button
-                                                    variant="ghost"
-                                                    size="icon"
-                                                    className="h-10 sm:h-8 w-10 sm:w-8 text-amber-500 hover:text-amber-700"
-                                                    onClick={() => openPermsDialog(user)}
-                                                    title={t('usersPage.manage_permissions')}
-                                                >
-                                                    <KeyRound size={16} />
-                                                </Button>
-                                            )}
-                                            <Button
-                                                variant="ghost"
-                                                size="icon"
-                                                className="h-10 sm:h-8 w-10 sm:w-8 text-slate-500 hover:text-slate-700"
-                                                onClick={() => openEditDialog(user)}
-                                            >
-                                                <Pencil size={16} />
-                                            </Button>
-                                            <Button
-                                                variant="ghost"
-                                                size="icon"
-                                                className="h-10 sm:h-8 w-10 sm:w-8 text-red-500 hover:text-red-600 hover:bg-red-50"
-                                                onClick={() => handleDelete(user)}
-                                                disabled={user.id === currentUser?.id}
-                                            >
-                                                <Trash2 size={16} />
-                                            </Button>
-                                        </div>
-                                    </TableCell>
-                                </TableRow>
-                            ))
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>{t('settingsUx.users.col_user')}</TableHead>
+                                        <TableHead>{t('usersPage.role')}</TableHead>
+                                        {showOrg && <TableHead className="hidden md:table-cell">{t('common.organization')}</TableHead>}
+                                        <TableHead>{t('settingsUx.users.col_status')}</TableHead>
+                                        <TableHead className="hidden 2xl:table-cell">{t('settingsUx.users.col_last_login')}</TableHead>
+                                        <TableHead className="w-0 text-right"><span className="sr-only">{t('common.actions')}</span></TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {pager.visible.map((user) => {
+                                        const locked = isLocked(user);
+                                        const scope = scopeText(user);
+                                        return (
+                                            <TableRow key={user.id}>
+                                                <TableCell>
+                                                    <div className="flex items-center gap-3">
+                                                        <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground">{initials(user)}</span>
+                                                        <div className="min-w-0">
+                                                            <p className="flex items-center gap-1.5 truncate font-medium">
+                                                                {user.full_name || user.username}
+                                                                {user.id === currentUser?.id && <StatusBadge tone="info" dot={false}>{t('usersPage.you')}</StatusBadge>}
+                                                            </p>
+                                                            <p className="truncate font-mono text-xs text-muted-foreground">{user.username}</p>
+                                                        </div>
+                                                    </div>
+                                                </TableCell>
+                                                <TableCell>
+                                                    <div className="space-y-1">
+                                                        <StatusBadge tone={user.role === 'admin' ? 'info' : 'neutral'} dot={false}>
+                                                            {user.role === 'admin' ? <Shield size={11} aria-hidden /> : <UserIcon size={11} aria-hidden />}
+                                                            {user.role === 'admin' ? t('nav.admin_role') : t('nav.user_role')}
+                                                        </StatusBadge>
+                                                        {user.role !== 'admin' && (
+                                                            <p className="text-xs text-muted-foreground">{user.i3x_write ? t('usersPage.read_write') : t('usersPage.read_only')}</p>
+                                                        )}
+                                                        {!showOrg && scope && <p className="flex items-center gap-1 text-xs text-muted-foreground"><MapPin size={11} aria-hidden />{scope}</p>}
+                                                    </div>
+                                                </TableCell>
+                                                {showOrg && <TableCell className="hidden md:table-cell">
+                                                    <p className="flex items-center gap-1.5 text-sm">
+                                                        <Building2 size={13} className="shrink-0 text-muted-foreground" aria-hidden />
+                                                        {user.org_id ? (user.org_name || t('usersPage.org_fallback', { id: user.org_id })) : t('usersPage.global_admin')}
+                                                    </p>
+                                                    {scope && <p className="flex items-center gap-1 text-xs text-muted-foreground"><MapPin size={11} aria-hidden />{scope}</p>}
+                                                </TableCell>}
+                                                <TableCell>
+                                                    <div className="flex flex-wrap gap-1">
+                                                        {locked
+                                                            ? <StatusBadge tone="critical"><Lock size={11} aria-hidden />{t('settingsUx.users.locked')}</StatusBadge>
+                                                            : <StatusBadge tone="good">{t('settingsUx.users.active')}</StatusBadge>}
+                                                        {user.mfa_enabled
+                                                            ? <StatusBadge tone="good" dot={false}><ShieldCheck size={11} aria-hidden />MFA</StatusBadge>
+                                                            : <StatusBadge tone="neutral" dot={false}>{t('settingsUx.users.no_mfa')}</StatusBadge>}
+                                                    </div>
+                                                    {locked && user.locked_until && (
+                                                        <p className="mt-1 text-xs text-muted-foreground">{t('settingsUx.users.locked_until', { time: new Date(user.locked_until).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }) })}</p>
+                                                    )}
+                                                </TableCell>
+                                                <TableCell className="hidden text-sm text-muted-foreground 2xl:table-cell">
+                                                    {user.last_login_at ? new Date(user.last_login_at).toLocaleString(i18n.language, { dateStyle: 'short', timeStyle: 'short' }) : t('settingsUx.users.never')}
+                                                </TableCell>
+                                                <TableCell className="text-right">
+                                                    <div className="flex items-center justify-end gap-1">
+                                                        {locked && (
+                                                            <Button variant="ghost" size="icon" className="size-8 text-status-critical" onClick={() => void handleUnlock(user)}
+                                                                aria-label={`${t('settingsUx.users.unlock')} ${user.username}`} title={t('settingsUx.users.unlock')}>
+                                                                <LockOpen size={16} />
+                                                            </Button>
+                                                        )}
+                                                        {user.role !== 'admin' && (
+                                                            <Button variant="ghost" size="icon" className="size-8" onClick={() => void openPermsDialog(user)}
+                                                                aria-label={t('usersPage.manage_permissions')} title={t('usersPage.manage_permissions')}>
+                                                                <KeyRound size={16} />
+                                                            </Button>
+                                                        )}
+                                                        <Button variant="ghost" size="icon" className="size-8" onClick={() => openEditDialog(user)}
+                                                            aria-label={t('settingsUx.users.edit', { name: user.username })} title={t('common.edit')}>
+                                                            <Pencil size={16} />
+                                                        </Button>
+                                                        <Button variant="ghost" size="icon" className="size-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                                            onClick={() => void handleDelete(user)} disabled={user.id === currentUser?.id}
+                                                            aria-label={t('settingsUx.users.delete', { name: user.username })} title={t('common.delete')}>
+                                                            <Trash2 size={16} />
+                                                        </Button>
+                                                    </div>
+                                                </TableCell>
+                                            </TableRow>
+                                        );
+                                    })}
+                                </TableBody>
+                            </Table>
                         )}
-                    </TableBody>
-                </Table>
-            </div>
+                    </div>
+                    <DataTablePagination page={pager.page} pages={pager.pages} setPage={pager.setPage} total={pager.total} pageSize={pager.pageSize} />
+                </div>
+            </QueryState>
 
-            {/* Permissions Dialog */}
-            <Dialog open={isPermsOpen} onOpenChange={setIsPermsOpen}>
-                <DialogContent className="max-w-md">
+            {/* Create */}
+            <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+                <DialogContent className="max-w-lg">
                     <DialogHeader>
-                        <DialogTitle>{t('usersPage.perms_title', { name: permsUser?.username })}</DialogTitle>
+                        <DialogTitle>{t('usersPage.create_title')}</DialogTitle>
+                        <DialogDescription>{t('settingsUx.users.create_desc')}</DialogDescription>
                     </DialogHeader>
-                    <div className="space-y-3 py-2">
-                        {([
-                            // The label said "(i3x)" back when that API was the
-                            // only thing checking it. It now governs every way
-                            // of commanding an output — synoptic buttons, the
-                            // tag write endpoint and recipe loads — so calling
-                            // it an integration setting would understate it
-                            // badly to whoever is ticking the box.
-                            ['can_write_tags', 'usersPage.perm.can_write_tags'],
-                            ['can_ack_alarms', 'usersPage.perm.can_ack_alarms'],
-                            ['can_export_data', 'usersPage.perm.can_export_data'],
-                            ['can_export_config', 'usersPage.perm.can_export_config'],
-                            ['can_manage_recipes', 'usersPage.perm.can_manage_recipes'],
-                            ['can_manage_shifts', 'usersPage.perm.can_manage_shifts'],
-                            ['can_view_audit', 'usersPage.perm.can_view_audit'],
-                            ['can_download_installer', 'usersPage.perm.can_download_installer'],
-                            ['can_manage_reports', 'usersPage.perm.can_manage_reports'],
-                        ] as [keyof typeof perms, string][]).map(([key, label]) => (
-                            <label key={key} className="flex items-center justify-between cursor-pointer select-none">
-                                <span className="text-sm">{t(label)}</span>
-                                <Switch
-                                    checked={perms[key]}
-                                    onCheckedChange={(v) => setPerms(p => ({ ...p, [key]: v }))}
-                                />
-                            </label>
+                    <form className="grid gap-4 py-2" noValidate onSubmit={(e) => { e.preventDefault(); void handleCreate(); }}>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <FieldRow id="username" label={t('usersPage.username')} error={createTried ? createErrors.username : undefined}>
+                                <Input id="username" value={newUsername} onChange={(e) => setNewUsername(e.target.value)} autoComplete="off"
+                                    placeholder={t('usersPage.username_placeholder')} aria-invalid={createTried && !!createErrors.username} />
+                            </FieldRow>
+                            <FieldRow id="fullname" label={t('usersPage.full_name')}>
+                                <Input id="fullname" value={newFullName} onChange={(e) => setNewFullName(e.target.value)} placeholder={t('usersPage.full_name_placeholder')} />
+                            </FieldRow>
+                        </div>
+                        <FieldRow id="password" label={t('usersPage.password')} help={t('settingsUx.users.password_help')}
+                            error={createTried || newPassword !== '' ? createErrors.password : undefined}>
+                            <Input id="password" type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password"
+                                placeholder={t('usersPage.password_placeholder')} aria-invalid={!!createErrors.password && (createTried || newPassword !== '')} />
+                        </FieldRow>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <FieldRow id="role" label={t('usersPage.role')}>{roleSelect('role', newRole, setNewRole)}</FieldRow>
+                            <FieldRow id="org" label={t('common.organization')}>{orgSelect('org', newOrgId, setNewOrgId)}</FieldRow>
+                        </div>
+                        {newOrgId && (
+                            <ScopeSelector orgId={newOrgId} selectedSiteIds={newSiteIds} selectedAreaIds={newAreaIds}
+                                onSiteIdsChange={setNewSiteIds} onAreaIdsChange={setNewAreaIds} />
+                        )}
+                        {newRole !== 'admin' && writeSwitch(newI3xWrite, setNewI3xWrite)}
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)}>{t('common.cancel')}</Button>
+                            <Button type="submit" disabled={saving}>{t('common.create')}</Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* Permissions */}
+            <Dialog open={isPermsOpen} onOpenChange={setIsPermsOpen}>
+                <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
+                    <DialogHeader>
+                        <DialogTitle>{t('usersPage.perms_title', { name: permsUser?.full_name || permsUser?.username })}</DialogTitle>
+                        <DialogDescription>{t('settingsUx.users.perms_desc')}</DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-4 py-1">
+                        {PERM_GROUPS.map((g) => (
+                            <fieldset key={g} className="space-y-1">
+                                <legend className="pb-1 text-xs font-medium text-muted-foreground">{t(`settingsUx.perm_group.${g}`)}</legend>
+                                <div className="divide-y rounded-md border">
+                                    {PERMISSIONS.filter((p) => p.group === g).map((p) => (
+                                        <label key={p.key} htmlFor={`perm-${p.key}`} className="flex cursor-pointer items-start justify-between gap-4 p-3 hover:bg-muted/40">
+                                            <span className="space-y-0.5">
+                                                <span className="block text-sm font-medium">{t(`settingsUx.perm.${p.key}.title`)}</span>
+                                                <span className="block text-xs text-muted-foreground">{t(`settingsUx.perm.${p.key}.desc`)}</span>
+                                            </span>
+                                            <Switch id={`perm-${p.key}`} checked={perms[p.key]}
+                                                onCheckedChange={(v) => setPerms((prev) => ({ ...prev, [p.key]: v }))} />
+                                        </label>
+                                    ))}
+                                </div>
+                            </fieldset>
                         ))}
                     </div>
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setIsPermsOpen(false)}>{t('common.cancel')}</Button>
-                        <Button onClick={savePerms} disabled={permsSaving}>
+                        <Button onClick={() => void savePerms()} disabled={permsSaving || !permsDirty}>
                             {permsSaving ? t('usersPage.saving') : t('usersPage.save_permissions')}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
 
-            {/* Edit Dialog */}
+            {/* Edit */}
             <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
                 <DialogContent className="max-w-lg">
                     <DialogHeader>
                         <DialogTitle>{t('usersPage.edit_title', { name: selectedUser?.username })}</DialogTitle>
                     </DialogHeader>
-                    <div className="grid gap-4 py-4">
-                        <div className="grid gap-1.5 sm:grid-cols-[9rem_minmax(0,1fr)] sm:items-center sm:gap-4">
-                            <Label htmlFor="edit-password" className="sm:text-right">{t('usersPage.new_password')}</Label>
-                            <Input
-                                id="edit-password"
-                                type="password"
-                                value={editPassword}
-                                onChange={(e) => setEditPassword(e.target.value)}
-                                className="w-full"
-                                placeholder={t('usersPage.new_password_placeholder')}
-                            />
+                    <form className="grid gap-4 py-2" noValidate onSubmit={(e) => { e.preventDefault(); void handleUpdate(); }}>
+                        <FieldRow id="edit-fullname" label={t('usersPage.full_name')}>
+                            <Input id="edit-fullname" value={editFullName} onChange={(e) => setEditFullName(e.target.value)} />
+                        </FieldRow>
+                        <FieldRow id="edit-password" label={t('usersPage.new_password')} help={t('usersPage.new_password_placeholder')} error={editPasswordError}>
+                            <Input id="edit-password" type="password" value={editPassword} onChange={(e) => setEditPassword(e.target.value)}
+                                autoComplete="new-password" aria-invalid={!!editPasswordError} />
+                        </FieldRow>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <FieldRow id="edit-role" label={t('usersPage.role')}>{roleSelect('edit-role', editRole, setEditRole)}</FieldRow>
+                            <FieldRow id="edit-org" label={t('common.organization')}>{orgSelect('edit-org', editOrgId, setEditOrgId)}</FieldRow>
                         </div>
-                        <div className="grid gap-1.5 sm:grid-cols-[9rem_minmax(0,1fr)] sm:items-center sm:gap-4">
-                            <Label htmlFor="edit-role" className="sm:text-right">{t('usersPage.role')}</Label>
-                            <Select value={editRole} onValueChange={(v) => setEditRole(v as 'admin' | 'user')}>
-                                <SelectTrigger className="w-full">
-                                    <SelectValue placeholder={t('usersPage.select_role')} />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="user">{t('usersPage.role_user_option')}</SelectItem>
-                                    <SelectItem value="admin">{t('usersPage.role_admin_option')}</SelectItem>
-                                </SelectContent>
-            </Select>
-                        </div>
-                        <div className="grid gap-1.5 sm:grid-cols-[9rem_minmax(0,1fr)] sm:items-center sm:gap-4">
-                            <Label htmlFor="edit-fullname" className="sm:text-right">{t('usersPage.full_name')}</Label>
-                            <Input
-                                id="edit-fullname"
-                                value={editFullName}
-                                onChange={(e) => setEditFullName(e.target.value)}
-                                className="w-full"
-                            />
-                        </div>
-                        <div className="grid gap-1.5 sm:grid-cols-[9rem_minmax(0,1fr)] sm:items-center sm:gap-4">
-                            <Label htmlFor="edit-org" className="sm:text-right">{t('common.organization')}</Label>
-                            <Select
-                                value={editOrgId?.toString() || 'global'}
-                                onValueChange={(v) => setEditOrgId(v === 'global' ? null : parseInt(v))}
-                            >
-                                <SelectTrigger className="w-full">
-                                    <SelectValue placeholder={t('common.select_organization')} />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="global">{t('usersPage.global_admin_option')}</SelectItem>
-                                    {!orgsLoading && organizations.map((org) => (
-                                        <SelectItem key={org.id} value={org.id.toString()}>
-                                            {org.name}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-
-                        {/* Site / Area scope */}
                         {editOrgId && (
-                            <ScopeSelector
-                                orgId={editOrgId}
-                                selectedSiteIds={editSiteIds}
-                                selectedAreaIds={editAreaIds}
-                                onSiteIdsChange={setEditSiteIds}
-                                onAreaIdsChange={setEditAreaIds}
-                            />
+                            <ScopeSelector orgId={editOrgId} selectedSiteIds={editSiteIds} selectedAreaIds={editAreaIds}
+                                onSiteIdsChange={setEditSiteIds} onAreaIdsChange={setEditAreaIds} />
                         )}
-
-                        {editRole !== 'admin' && (
-                            <div className="grid gap-1.5 sm:grid-cols-[9rem_minmax(0,1fr)] sm:items-center sm:gap-4">
-                                <Label className="flex items-center gap-1 sm:justify-end sm:text-right">
-                                    <Network size={13} className="text-muted-foreground" />
-                                    {t('usersPage.write_permission')}
-                                </Label>
-                                <div className="flex items-center gap-3">
-                                    <Switch
-                                        checked={editI3xWrite}
-                                        onCheckedChange={setEditI3xWrite}
-                                    />
-                                    <span className="text-sm text-muted-foreground">
-                                        {editI3xWrite ? t('usersPage.read_write') : t('usersPage.read_only')}
-                                    </span>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setIsEditOpen(false)}>{t('common.cancel')}</Button>
-                        <Button onClick={handleUpdate}>{t('usersPage.save_changes')}</Button>
-                    </DialogFooter>
+                        {editRole !== 'admin' && writeSwitch(editI3xWrite, setEditI3xWrite)}
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={() => setIsEditOpen(false)}>{t('common.cancel')}</Button>
+                            <Button type="submit" disabled={saving || !!editPasswordError}>{t('usersPage.save_changes')}</Button>
+                        </DialogFooter>
+                    </form>
                 </DialogContent>
             </Dialog>
         </div>

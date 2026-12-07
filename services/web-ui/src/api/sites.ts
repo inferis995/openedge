@@ -33,7 +33,7 @@ export const sitesApi = {
         return response.data;
     },
 
-    update: async (id: number, data: { name: string }): Promise<Site> => {
+    update: async (id: number, data: { name: string; timezone?: string }): Promise<Site> => {
         const response = await api.put(`/sites/${id}`, data);
         return response.data;
     }

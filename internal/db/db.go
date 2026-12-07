@@ -1758,6 +1758,7 @@ func runAutoMigrations(db *sql.DB) error {
 		ADD COLUMN IF NOT EXISTS logo_updated_at TIMESTAMPTZ`); err != nil {
 		log.Printf("Warning: org logo migration: %v", err)
 	}
+	MigrateZones(context.Background(), db)
 
 	// Which vertical modules an organization uses (internal/modules,
 	// docs/MODULES.md). No row for (org_id, module_key) means enabled; a row

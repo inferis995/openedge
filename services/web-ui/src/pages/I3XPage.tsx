@@ -43,7 +43,11 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from 'sonner';
 import { HistoryPanel, type HistoryPoint } from '@/components/TagHistoryChart';
 import { useTranslation } from 'react-i18next';
-import { PageHeader } from '@/components/ui/page-header';
+import { Link } from 'react-router-dom';
+import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
+import { SettingsCard } from '@/components/settings/SettingsCard';
+import { SettingsField } from '@/components/settings/SettingsForm';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
 import { startLoad } from '@/lib/startLoad';
@@ -56,21 +60,21 @@ function QualityBadge({ quality }: { quality?: number }) {
         return <Badge variant="outline" className="text-muted-foreground text-xs">{t('i3xPage.no_data')}</Badge>;
     if (quality >= 192)
         return (
-            <Badge className="bg-green-500/15 text-green-600 border-green-500/30 text-xs font-mono">
-                <span className="mr-1 inline-block w-2 h-2 rounded-full bg-green-500 animate-pulse" />
+            <Badge className="bg-status-good/15 text-status-good border-status-good/30 text-xs font-mono">
+                <span className="mr-1 inline-block w-2 h-2 rounded-full bg-status-good animate-pulse" />
                 {t('i3xPage.quality_good')}
             </Badge>
         );
     if (quality >= 64)
         return (
-            <Badge className="bg-yellow-500/15 text-yellow-600 border-yellow-500/30 text-xs font-mono">
-                <span className="mr-1 inline-block w-2 h-2 rounded-full bg-yellow-500" />
+            <Badge className="bg-status-warning/15 text-status-warning border-status-warning/30 text-xs font-mono">
+                <span className="mr-1 inline-block w-2 h-2 rounded-full bg-status-warning" />
                 {t('i3xPage.quality_uncertain')}
             </Badge>
         );
     return (
-        <Badge className="bg-red-500/15 text-red-600 border-red-500/30 text-xs font-mono">
-            <span className="mr-1 inline-block w-2 h-2 rounded-full bg-red-500" />
+        <Badge className="bg-status-critical/15 text-status-critical border-status-critical/30 text-xs font-mono">
+            <span className="mr-1 inline-block w-2 h-2 rounded-full bg-status-critical" />
             {t('i3xPage.quality_bad')}
         </Badge>
     );
@@ -78,10 +82,10 @@ function QualityBadge({ quality }: { quality?: number }) {
 
 function DataTypeBadge({ type }: { type: string }) {
     const map: Record<string, string> = {
-        Float:   'bg-blue-500/10 text-blue-600 border-blue-500/20',
-        Int32:   'bg-purple-500/10 text-purple-600 border-purple-500/20',
-        Boolean: 'bg-orange-500/10 text-orange-600 border-orange-500/20',
-        String:  'bg-slate-500/10 text-slate-600 border-slate-500/20',
+        Float:   'bg-status-info/10 text-status-info border-status-info/20',
+        Int32:   'bg-status-info/10 text-status-info border-status-info/20',
+        Boolean: 'bg-status-warning/10 text-status-warning border-status-warning/20',
+        String:  'bg-muted text-muted-foreground border-border',
     };
     return (
         <Badge variant="outline" className={cn('text-xs font-mono', map[type] ?? '')}>
@@ -91,9 +95,9 @@ function DataTypeBadge({ type }: { type: string }) {
 }
 
 function SeverityIcon({ severity }: { severity: string }) {
-    if (severity === 'Critical') return <AlertCircle size={16} className="text-red-500" />;
-    if (severity === 'Warning')  return <AlertTriangle size={16} className="text-yellow-500" />;
-    return <Info size={16} className="text-blue-500" />;
+    if (severity === 'Critical') return <AlertCircle size={16} className="text-status-critical" />;
+    if (severity === 'Warning')  return <AlertTriangle size={16} className="text-status-warning" />;
+    return <Info size={16} className="text-status-info" />;
 }
 
 function formatValue(v: unknown): string {
@@ -197,13 +201,13 @@ function EquipmentTree({
                                 className={cn(
                                     'shrink-0',
                                     isEquipment
-                                        ? isSelected ? 'text-primary' : 'text-blue-500'
+                                        ? isSelected ? 'text-primary' : 'text-status-info'
                                         : isSelected ? 'text-primary' : 'text-muted-foreground',
                                 )}
                             />
                             <span className="truncate">{node.name}</span>
                             {isEquipment && node.attributes?.driver_type && (
-                                <Badge variant="outline" className="ml-auto shrink-0 text-[10px] font-mono py-0 px-1 bg-blue-500/10 text-blue-600 border-blue-500/20">
+                                <Badge variant="outline" className="ml-auto shrink-0 text-[10px] font-mono py-0 px-1 bg-status-info/10 text-status-info border-status-info/20">
                                     {node.attributes.driver_type}
                                 </Badge>
                             )}
@@ -283,9 +287,9 @@ const API_ENDPOINTS = [
 ];
 
 const METHOD_COLOR: Record<string, string> = {
-    GET:  'bg-green-500/15 text-green-700 border-green-500/30',
-    PUT:  'bg-orange-500/15 text-orange-700 border-orange-500/30',
-    POST: 'bg-blue-500/15 text-blue-700 border-blue-500/30',
+    GET:  'bg-status-good/10 text-status-good border-status-good/30',
+    PUT:  'bg-status-warning/10 text-status-warning border-status-warning/30',
+    POST: 'bg-status-info/10 text-status-info border-status-info/30',
 };
 
 // ─── Main page ───────────────────────────────────────────────────────────────
@@ -495,16 +499,14 @@ export default function I3XPage() {
     return (
         <div className="space-y-6">
             {/* ── Header ── */}
-            <PageHeader
-                icon={Network}
-                title={<span className="inline-flex flex-wrap items-center gap-3">i3X Access API
-                    <Badge className="bg-primary/10 text-primary border-primary/30 text-xs font-mono">CESMII v1</Badge></span>}
-                description={t('i3xPage.subtitle')}
+            <SettingsPageHeader
+                title="i3X Access API"
+                description={t('settingsUx.i3x.explorer_desc')}
                 actions={
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                     <Clock size={12} />
                     <span>{lastRefresh.toLocaleTimeString(i18n.language)}</span>
-                    <Button variant="outline" size="sm" onClick={handleRefresh} className="ml-2 clip-chamfer-sm">
+                    <Button variant="outline" size="sm" onClick={handleRefresh} className="ml-2">
                         <RefreshCw size={14} className="mr-1" />
                         {t('i3xPage.refresh')}
                     </Button>
@@ -516,8 +518,8 @@ export default function I3XPage() {
             <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <Card className="clip-chamfer-sm">
                     <CardContent className="p-4 flex items-center gap-3">
-                        <div className="p-2 rounded-lg bg-blue-500/10">
-                            <Cpu size={18} className="text-blue-500" />
+                        <div className="p-2 rounded-lg bg-status-info/10">
+                            <Cpu size={18} className="text-status-info" />
                         </div>
                         <div>
                             <p className="text-2xl font-bold">{equipmentCount}</p>
@@ -527,8 +529,8 @@ export default function I3XPage() {
                 </Card>
                 <Card className="clip-chamfer-sm">
                     <CardContent className="p-4 flex items-center gap-3">
-                        <div className="p-2 rounded-lg bg-slate-500/10">
-                            <Network size={18} className="text-slate-500" />
+                        <div className="p-2 rounded-lg bg-muted">
+                            <Network size={18} className="text-muted-foreground" />
                         </div>
                         <div>
                             <p className="text-2xl font-bold">{allEquipment.filter(e => e.type === 'Assembly').length}</p>
@@ -538,8 +540,8 @@ export default function I3XPage() {
                 </Card>
                 <Card className="clip-chamfer-sm">
                     <CardContent className="p-4 flex items-center gap-3">
-                        <div className="p-2 rounded-lg bg-purple-500/10">
-                            <Tag size={18} className="text-purple-500" />
+                        <div className="p-2 rounded-lg bg-status-info/10">
+                            <Tag size={18} className="text-status-info" />
                         </div>
                         <div>
                             <p className="text-2xl font-bold">{selectedEq?.type === 'Equipment' ? properties.length : '—'}</p>
@@ -551,8 +553,8 @@ export default function I3XPage() {
                 </Card>
                 <Card className="clip-chamfer-sm">
                     <CardContent className="p-4 flex items-center gap-3">
-                        <div className={cn('p-2 rounded-lg', activeAlarmCount > 0 ? 'bg-red-500/10' : 'bg-green-500/10')}>
-                            <AlertTriangle size={18} className={activeAlarmCount > 0 ? 'text-red-500' : 'text-green-500'} />
+                        <div className={cn('p-2 rounded-lg', activeAlarmCount > 0 ? 'bg-status-critical/10' : 'bg-status-good/10')}>
+                            <AlertTriangle size={18} className={activeAlarmCount > 0 ? 'text-status-critical' : 'text-status-good'} />
                         </div>
                         <div>
                             <p className="text-2xl font-bold">{activeAlarmCount}</p>
@@ -576,12 +578,8 @@ export default function I3XPage() {
                         <AlertTriangle size={14} className="mr-2" />
                         {t('i3xPage.tab_alarms')}
                         {activeAlarmCount > 0 && (
-                            <Badge className="ml-2 bg-red-500/20 text-red-600 text-xs">{activeAlarmCount}</Badge>
+                            <Badge className="ml-2 bg-status-critical/20 text-status-critical text-xs">{activeAlarmCount}</Badge>
                         )}
-                    </TabsTrigger>
-                    <TabsTrigger value="reference" className="clip-chamfer-sm">
-                        <BookOpen size={14} className="mr-2" />
-                        {t('i3xPage.tab_reference')}
                     </TabsTrigger>
                 </TabsList>
 
@@ -713,7 +711,7 @@ export default function I3XPage() {
                                                                             <div className="flex items-center gap-1.5">
                                                                                 {prop.name}
                                                                                 {prop.historize && (
-                                                                                    <Badge variant="outline" className="text-[10px] py-0 px-1 text-violet-600 border-violet-400/40 bg-violet-500/10">
+                                                                                    <Badge variant="outline" className="text-[10px] py-0 px-1 text-status-info border-status-info/40 bg-status-info/10">
                                                                                         {t('i3xPage.hist_badge')}
                                                                                     </Badge>
                                                                                 )}
@@ -741,7 +739,7 @@ export default function I3XPage() {
                                                                                     />
                                                                                     <Button
                                                                                         size="icon" variant="ghost"
-                                                                                        className="h-9 sm:h-7 w-9 sm:w-7 text-green-600 hover:bg-green-500/10"
+                                                                                        className="h-9 sm:h-7 w-9 sm:w-7 text-status-good hover:bg-status-good/10"
                                                                                         onClick={() => confirmWrite(prop)} disabled={writing}
                                                                                     >
                                                                                         {writing ? <Send size={12} className="animate-pulse" /> : <Check size={12} />}
@@ -813,9 +811,9 @@ export default function I3XPage() {
                     <Card className="clip-chamfer-sm">
                         <CardHeader className="pb-3 border-b">
                             <CardTitle className="text-sm flex items-center gap-2">
-                                <Zap size={15} className="text-red-500" />
+                                <Zap size={15} className="text-status-critical" />
                                 {t('i3xPage.active_alarms')}
-                                <Badge className="bg-red-500/15 text-red-600 border-red-500/30 text-xs">{activeAlarmCount}</Badge>
+                                <Badge className="bg-status-critical/15 text-status-critical border-status-critical/30 text-xs">{activeAlarmCount}</Badge>
                             </CardTitle>
                         </CardHeader>
                         <CardContent className="p-0">
@@ -825,7 +823,7 @@ export default function I3XPage() {
                                 </div>
                             ) : openAlarms.length === 0 ? (
                                 <div className="p-8 text-center flex flex-col items-center gap-2">
-                                    <CheckCircle2 size={32} className="text-green-500 opacity-60" />
+                                    <CheckCircle2 size={32} className="text-status-good opacity-60" />
                                     <p className="text-sm text-muted-foreground">{t('i3xPage.no_active_alarms')}</p>
                                 </div>
                             ) : (
@@ -854,8 +852,8 @@ export default function I3XPage() {
                                                 <TableCell className="text-sm max-w-[200px] truncate">{alarm.message}</TableCell>
                                                 <TableCell>
                                                     <Badge variant="outline" className={cn('text-xs', {
-                                                        'text-red-600 border-red-500/30':       alarm.status === 'Active',
-                                                        'text-yellow-600 border-yellow-500/30': alarm.status === 'Acknowledged',
+                                                        'text-status-critical border-status-critical/30':       alarm.status === 'Active',
+                                                        'text-status-warning border-status-warning/30': alarm.status === 'Acknowledged',
                                                     })}>
                                                         {t(`i3xPage.status_${alarm.status}`, { defaultValue: alarm.status })}
                                                     </Badge>
@@ -943,112 +941,184 @@ export default function I3XPage() {
                         </CardContent>
                     </Card>
                 </TabsContent>
+            </Tabs>
+        </div>
+    );
+}
 
-                {/* ── API Reference ── */}
-                <TabsContent value="reference" className="mt-4 space-y-4">
+// ─── Settings › Integrazioni › i3X ──────────────────────────────────────────
+
+/** What a client needs to use the API: endpoints, ids, quality, rights. */
+function I3XReference() {
+    const { t } = useTranslation();
+    return (
+        <div className="space-y-4">
+            <Card className="clip-chamfer-sm">
+                <CardHeader className="pb-3 border-b">
+                    <CardTitle className="text-sm flex items-center gap-2">
+                        <BookOpen size={15} className="text-primary" />
+                        {t('i3xPage.endpoints_title')}
+                    </CardTitle>
+                    <p className="text-xs text-muted-foreground mt-1">
+                        {t('i3xPage.auth')} <code className="bg-muted px-1 rounded text-xs">Authorization: Bearer &lt;token&gt;</code> — {t('i3xPage.multitenancy')} <code className="bg-muted px-1 rounded text-xs">X-Organization-ID: &lt;n&gt;</code>
+                    </p>
+                </CardHeader>
+                <CardContent className="p-0">
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead className="text-xs w-16">{t('i3xPage.col_method')}</TableHead>
+                                <TableHead className="text-xs">{t('i3xPage.col_endpoint')}</TableHead>
+                                <TableHead className="text-xs">{t('i3xPage.col_description')}</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {API_ENDPOINTS.map(ep => (
+                                <TableRow key={ep.path + ep.method}>
+                                    <TableCell>
+                                        <Badge variant="outline" className={cn('text-xs font-mono', METHOD_COLOR[ep.method] ?? '')}>
+                                            {ep.method}
+                                        </Badge>
+                                    </TableCell>
+                                    <TableCell className="font-mono text-xs">{ep.path}</TableCell>
+                                    <TableCell className="text-xs text-muted-foreground">{t(ep.desc)}</TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                </CardContent>
+            </Card>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* ID mapping */}
+                <Card className="clip-chamfer-sm">
+                    <CardHeader className="pb-3 border-b">
+                        <CardTitle className="text-sm flex items-center gap-2">
+                            <ArrowRight size={15} className="text-primary" />
+                            {t('i3xPage.id_mapping')}
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-4 space-y-2">
+                        {[
+                            { from: 'Organization (id: 1)', to: 'Assembly "org-1"',  color: 'text-muted-foreground' },
+                            { from: 'Site (id: 5)',         to: 'Assembly "site-5"', color: 'text-muted-foreground' },
+                            { from: 'Area (id: 2)',         to: 'Assembly "area-2"', color: 'text-muted-foreground' },
+                            { from: 'Gateway (id: 3)',      to: 'Equipment "gw-3"',  color: 'text-status-info'  },
+                            { from: 'Tag (id: 42)',         to: 'Property "tag-42"', color: 'text-status-info'},
+                            { from: 'AlarmEvent (id: 7)',   to: 'Alarm "alarm-7"',   color: 'text-status-critical'   },
+                        ].map(m => (
+                            <div key={m.from} className="flex items-center gap-2 text-xs p-2 bg-muted/40 clip-chamfer-sm">
+                                <code className="text-muted-foreground shrink-0">{m.from}</code>
+                                <ArrowRight size={10} className="text-muted-foreground shrink-0" />
+                                <code className={cn('font-semibold', m.color)}>{m.to}</code>
+                            </div>
+                        ))}
+                    </CardContent>
+                </Card>
+
+                {/* Quality codes + auth notes */}
+                <div className="space-y-4">
                     <Card className="clip-chamfer-sm">
                         <CardHeader className="pb-3 border-b">
                             <CardTitle className="text-sm flex items-center gap-2">
-                                <BookOpen size={15} className="text-primary" />
-                                {t('i3xPage.endpoints_title')}
+                                <Tag size={15} className="text-primary" />
+                                {t('i3xPage.quality_codes')}
                             </CardTitle>
-                            <p className="text-xs text-muted-foreground mt-1">
-                                {t('i3xPage.auth')} <code className="bg-muted px-1 rounded text-xs">Authorization: Bearer &lt;token&gt;</code> — {t('i3xPage.multitenancy')} <code className="bg-muted px-1 rounded text-xs">X-Organization-ID: &lt;n&gt;</code>
-                            </p>
                         </CardHeader>
-                        <CardContent className="p-0">
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead className="text-xs w-16">{t('i3xPage.col_method')}</TableHead>
-                                        <TableHead className="text-xs">{t('i3xPage.col_endpoint')}</TableHead>
-                                        <TableHead className="text-xs">{t('i3xPage.col_description')}</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {API_ENDPOINTS.map(ep => (
-                                        <TableRow key={ep.path + ep.method}>
-                                            <TableCell>
-                                                <Badge variant="outline" className={cn('text-xs font-mono', METHOD_COLOR[ep.method] ?? '')}>
-                                                    {ep.method}
-                                                </Badge>
-                                            </TableCell>
-                                            <TableCell className="font-mono text-xs">{ep.path}</TableCell>
-                                            <TableCell className="text-xs text-muted-foreground">{t(ep.desc)}</TableCell>
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
+                        <CardContent className="p-4 space-y-2">
+                            {[
+                                { q: 192, label: 'i3xPage.quality_192' },
+                                { q: 64,  label: 'i3xPage.quality_64' },
+                                { q: 0,   label: 'i3xPage.quality_0' },
+                            ].map(({ q, label }) => (
+                                <div key={q} className="flex items-center gap-3 text-xs">
+                                    <QualityBadge quality={q} />
+                                    <span className="text-muted-foreground">{t(label)}</span>
+                                </div>
+                            ))}
                         </CardContent>
                     </Card>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        {/* ID mapping */}
-                        <Card className="clip-chamfer-sm">
-                            <CardHeader className="pb-3 border-b">
-                                <CardTitle className="text-sm flex items-center gap-2">
-                                    <ArrowRight size={15} className="text-primary" />
-                                    {t('i3xPage.id_mapping')}
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent className="p-4 space-y-2">
-                                {[
-                                    { from: 'Organization (id: 1)', to: 'Assembly "org-1"',  color: 'text-slate-600' },
-                                    { from: 'Site (id: 5)',         to: 'Assembly "site-5"', color: 'text-slate-600' },
-                                    { from: 'Area (id: 2)',         to: 'Assembly "area-2"', color: 'text-slate-600' },
-                                    { from: 'Gateway (id: 3)',      to: 'Equipment "gw-3"',  color: 'text-blue-600'  },
-                                    { from: 'Tag (id: 42)',         to: 'Property "tag-42"', color: 'text-purple-600'},
-                                    { from: 'AlarmEvent (id: 7)',   to: 'Alarm "alarm-7"',   color: 'text-red-600'   },
-                                ].map(m => (
-                                    <div key={m.from} className="flex items-center gap-2 text-xs p-2 bg-muted/40 clip-chamfer-sm">
-                                        <code className="text-muted-foreground shrink-0">{m.from}</code>
-                                        <ArrowRight size={10} className="text-muted-foreground shrink-0" />
-                                        <code className={cn('font-semibold', m.color)}>{m.to}</code>
-                                    </div>
-                                ))}
-                            </CardContent>
-                        </Card>
+                    <Card className="clip-chamfer-sm">
+                        <CardHeader className="pb-3 border-b">
+                            <CardTitle className="text-sm flex items-center gap-2">
+                                <CheckCircle2 size={15} className="text-status-good" />
+                                {t('i3xPage.permissions')}
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent className="p-4 space-y-2 text-xs text-muted-foreground">
+                            <div><Badge variant="outline" className="text-xs mr-1">{t('i3xPage.perm_any_role')}</Badge> {t('i3xPage.perm_read')}</div>
+                            <div><Badge variant="outline" className="text-xs mr-1 text-status-warning border-status-warning/40">i3x_write</Badge> {t('i3xPage.perm_write')}</div>
+                            <div><Badge variant="outline" className="text-xs mr-1 text-status-info border-status-info/40">admin</Badge> {t('i3xPage.perm_admin')}</div>
+                        </CardContent>
+                    </Card>
+                </div>
+            </div>
+        </div>
+    );
+}
 
-                        {/* Quality codes + auth notes */}
-                        <div className="space-y-4">
-                            <Card className="clip-chamfer-sm">
-                                <CardHeader className="pb-3 border-b">
-                                    <CardTitle className="text-sm flex items-center gap-2">
-                                        <Tag size={15} className="text-primary" />
-                                        {t('i3xPage.quality_codes')}
-                                    </CardTitle>
-                                </CardHeader>
-                                <CardContent className="p-4 space-y-2">
-                                    {[
-                                        { q: 192, label: 'i3xPage.quality_192' },
-                                        { q: 64,  label: 'i3xPage.quality_64' },
-                                        { q: 0,   label: 'i3xPage.quality_0' },
-                                    ].map(({ q, label }) => (
-                                        <div key={q} className="flex items-center gap-3 text-xs">
-                                            <QualityBadge quality={q} />
-                                            <span className="text-muted-foreground">{t(label)}</span>
-                                        </div>
-                                    ))}
-                                </CardContent>
-                            </Card>
-
-                            <Card className="clip-chamfer-sm">
-                                <CardHeader className="pb-3 border-b">
-                                    <CardTitle className="text-sm flex items-center gap-2">
-                                        <CheckCircle2 size={15} className="text-green-500" />
-                                        {t('i3xPage.permissions')}
-                                    </CardTitle>
-                                </CardHeader>
-                                <CardContent className="p-4 space-y-2 text-xs text-muted-foreground">
-                                    <p><Badge variant="outline" className="text-xs mr-1">{t('i3xPage.perm_any_role')}</Badge> {t('i3xPage.perm_read')}</p>
-                                    <p><Badge variant="outline" className="text-xs mr-1 text-orange-600 border-orange-400/40">i3x_write</Badge> {t('i3xPage.perm_write')}</p>
-                                    <p><Badge variant="outline" className="text-xs mr-1 text-blue-600 border-blue-400/40">admin</Badge> {t('i3xPage.perm_admin')}</p>
-                                </CardContent>
-                            </Card>
+/**
+ * The i3X integration as a setting: whether it is on, how a client
+ * authenticates and with which rights, where the reference is. Browsing and
+ * writing by hand is a developer tool (Sistema › Strumenti sviluppatore).
+ */
+export function I3XSettingsPage() {
+    const { t } = useTranslation();
+    const { isAdmin } = useAuthStore();
+    const base = `${window.location.origin}/api/i3x/v1`;
+    const copy = (text: string) => {
+        void navigator.clipboard?.writeText(text).then(() => toast.success(t('settingsUx.copied')), () => undefined);
+    };
+    return (
+        <div className="space-y-6">
+            <SettingsPageHeader title="i3X" description={t('settingsUx.i3x.config_desc')}
+                secondaryActions={isAdmin() ? (
+                    <Button variant="outline" size="sm" asChild>
+                        <Link to="/settings/system/developer"><Search className="mr-1.5 size-4" aria-hidden />{t('settingsUx.i3x.open_explorer')}</Link>
+                    </Button>
+                ) : undefined}
+            />
+            <SettingsCard title={t('settingsUx.i3x.access_title')} description={t('settingsUx.i3x.access_desc')}>
+                <div className="divide-y">
+                    <SettingsField label={t('settingsUx.i3x.status')} help={t('settingsUx.i3x.status_help')}>
+                        <StatusBadge tone="good">{t('settingsUx.i3x.enabled')}</StatusBadge>
+                    </SettingsField>
+                    <SettingsField id="i3x-base" label={t('settingsUx.i3x.base_url')} help={t('settingsUx.i3x.base_url_help')}>
+                        <div className="flex items-center gap-2">
+                            <Input id="i3x-base" readOnly value={base} className="font-mono text-xs" />
+                            <Button variant="outline" size="sm" onClick={() => copy(base)}>{t('settingsUx.copy')}</Button>
                         </div>
-                    </div>
-                </TabsContent>
-            </Tabs>
+                    </SettingsField>
+                    <SettingsField label={t('settingsUx.i3x.credentials')} help={t('settingsUx.i3x.credentials_help')}>
+                        <div className="flex flex-wrap gap-2 text-sm">
+                            <code className="rounded bg-muted px-1.5 py-0.5 text-xs">Authorization: Bearer &lt;token&gt;</code>
+                            <code className="rounded bg-muted px-1.5 py-0.5 text-xs">X-Organization-ID: &lt;n&gt;</code>
+                        </div>
+                        {isAdmin() && (
+                            <p className="mt-2 text-sm">
+                                <Link to="/settings/security/api-keys" className="underline underline-offset-4">{t('settingsUx.i3x.manage_keys')}</Link>
+                            </p>
+                        )}
+                    </SettingsField>
+                    <SettingsField label={t('settingsUx.i3x.write')} help={t('settingsUx.i3x.write_help')}>
+                        {isAdmin() ? (
+                            <Link to="/settings/users" className="text-sm underline underline-offset-4">{t('settingsUx.i3x.manage_users')}</Link>
+                        ) : <span className="text-sm text-muted-foreground">{t('settingsUx.i3x.ask_admin')}</span>}
+                    </SettingsField>
+                    <SettingsField label={t('settingsUx.i3x.docs')} help={t('settingsUx.i3x.docs_help')}>
+                        <div className="flex flex-col gap-1 text-sm">
+                            <a href="/swagger/index.html" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline underline-offset-4">
+                                <BookOpen className="size-4" aria-hidden /> {t('settingsUx.i3x.docs_api')}
+                            </a>
+                            <a href="https://www.cesmii.org/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline underline-offset-4">
+                                <ArrowRight className="size-4" aria-hidden /> {t('settingsUx.i3x.docs_cesmii')}
+                            </a>
+                        </div>
+                    </SettingsField>
+                </div>
+            </SettingsCard>
+            <I3XReference />
         </div>
     );
 }

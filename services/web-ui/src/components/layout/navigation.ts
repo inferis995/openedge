@@ -21,7 +21,7 @@ import {
     ArrowLeftRight, GitBranch, MonitorSmartphone, PauseCircle, ClipboardCheck,
     Thermometer, AirVent, Plane, PlaneTakeoff, Receipt, Hammer, Boxes, Package,
     ClipboardPen, Link2, PenLine, Archive, FileCheck, KeyRound, UserPlus, LayoutGrid,
-    HardDrive, Database, Key, ScrollText, Webhook, Share2, Lock, Stethoscope,
+    HardDrive, Database, Key, ScrollText, Webhook, Share2, Lock, Stethoscope, Settings2, Code2,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -71,7 +71,7 @@ export const SETTINGS_ROOT = '/settings';
 const SETTINGS: SettingsSection[] = [
     {
         key: 'settings.section.organization', icon: Building2, items: [
-            { key: 'settings.item.org_general', path: '/settings/organization', icon: Building2, hint: 'settings.hint.org_general', scope: 'admin' },
+            { key: 'settings.item.org_general', path: '/settings/organization', icon: Settings2, hint: 'settings.hint.org_general', scope: 'admin' },
             { key: 'settings.item.edge', path: '/settings/organization/edge', icon: Server, hint: 'settings.hint.edge', scope: 'admin' },
             { key: 'nav.organizations', path: '/settings/organizations', icon: Building2, hint: 'nav.hint.organizations', scope: 'global' },
         ],
@@ -88,6 +88,10 @@ const SETTINGS: SettingsSection[] = [
             { key: 'settings.item.modules', path: '/settings/modules', icon: LayoutGrid, hint: 'settings.hint.modules', scope: 'admin' },
             { key: 'nav.energy_settings', path: '/settings/modules/energy', icon: SlidersHorizontal, hint: 'nav.hint.energy_settings', scope: 'all' },
             { key: 'nav.retention', path: '/settings/modules/retention', icon: Archive, hint: 'nav.hint.retention', scope: 'admin' },
+            // Configuration only: how OEE is computed per machine. Shifts and
+            // recipes are operational data and stay in Produzione
+            // (docs/MODULES.md, "Where a module's pages live").
+            { key: 'nav.oee_profiles', path: '/settings/modules/oee-profiles', icon: Gauge, hint: 'nav.hint.oee_profiles', scope: 'all' },
         ],
     },
     {
@@ -109,7 +113,7 @@ const SETTINGS: SettingsSection[] = [
             { key: 'settings.item.mqtt_forwards', path: '/settings/integrations/mqtt-forwards', icon: Share2, hint: 'settings.hint.mqtt_forwards', scope: 'admin' },
             { key: 'settings.item.webhooks', path: '/settings/integrations/webhooks', icon: Webhook, hint: 'settings.hint.webhooks', scope: 'admin' },
             { key: 'settings.item.influxdb', path: '/settings/integrations/influxdb', icon: Database, hint: 'settings.hint.influxdb', scope: 'global' },
-            { key: 'nav.i3x', path: '/settings/integrations/i3x', icon: Network, hint: 'nav.hint.i3x', scope: 'all' },
+            { key: 'nav.i3x', path: '/settings/integrations/i3x', icon: Network, hint: 'settingsUx.hint.i3x_config', scope: 'all' },
             { key: 'nav.connected_apps', path: '/settings/integrations/apps', icon: Plug, hint: 'nav.hint.connected_apps', scope: 'all' },
             { key: 'nav.erp_connectors', path: '/settings/integrations/erp', icon: ArrowLeftRight, hint: 'nav.hint.erp_connectors', scope: 'all' },
         ],
@@ -125,6 +129,8 @@ const SETTINGS: SettingsSection[] = [
             { key: 'nav.releases', path: '/settings/system/releases', icon: PackageOpen, hint: 'nav.hint.releases', scope: 'global' },
             { key: 'nav.diagnostics', path: '/settings/system/diagnostics', icon: Stethoscope, hint: 'nav.hint.diagnostics', scope: 'global' },
             { key: 'nav.mqtt_monitor', path: '/settings/system/mqtt-monitor', icon: Activity, hint: 'nav.hint.mqtt_monitor', scope: 'global' },
+            // The i3X explorer: browse and write through the API by hand.
+            { key: 'settingsUx.item.developer_tools', path: '/settings/system/developer', icon: Code2, hint: 'settingsUx.hint.developer_tools', scope: 'admin' },
         ],
     },
 ];
@@ -233,7 +239,6 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
                 { key: 'nav.operator_panel', path: '/operator-panel', icon: MonitorSmartphone, hint: 'nav.hint.operator_panel' },
                 { key: 'nav.production_orders', path: '/production-orders', icon: ClipboardCheck, hint: 'nav.hint.production_orders' },
                 { key: 'nav.downtime', path: '/downtime', icon: PauseCircle, hint: 'nav.hint.downtime' },
-                { key: 'nav.oee_profiles', path: '/oee-profiles', icon: Gauge, hint: 'nav.hint.oee_profiles' },
                 { key: 'nav.shifts', path: '/shifts', icon: Clock, hint: 'nav.hint.shifts' },
                 { key: 'nav.recipes', path: '/recipes', icon: ChefHat, hint: 'nav.hint.recipes' },
                 { key: 'nav.spc', path: '/spc', icon: Activity, hint: 'nav.hint.spc' },

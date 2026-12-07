@@ -13,6 +13,9 @@ type Organization struct {
 	ThemeColor string    `json:"theme_color,omitempty" db:"theme_color"`
 	// MFARequired: every user of the organization must use two-step verification.
 	MFARequired bool `json:"mfa_required" db:"mfa_required"`
+	// Timezone (IANA, e.g. Europe/Rome) of the organization's days and
+	// shifts; empty = the server's (internal/orgzone).
+	Timezone string `json:"timezone" db:"timezone"`
 }
 
 // Site represents a location belonging to an organization
@@ -21,6 +24,8 @@ type Site struct {
 	OrgID     int       `json:"org_id" db:"org_id"`
 	Name      string    `json:"name" db:"name"`
 	CreatedAt time.Time `json:"created_at" db:"created_at"`
+	// Timezone (IANA) of the site; empty = the organization's.
+	Timezone string `json:"timezone" db:"timezone"`
 }
 
 // Area represents a sub-section of a site

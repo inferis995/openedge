@@ -14,16 +14,16 @@ import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
 import { startLoad } from '@/lib/startLoad';
-import { PageHeader } from '@/components/ui/page-header';
+import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 
 function statusBadge(status: string) {
     switch (status) {
         case 'pending':    return <Badge variant="secondary"><Clock className="h-3 w-3 mr-1" />{i18n.t('releasesPage.st_pending')}</Badge>;
-        case 'approved':   return <Badge className="bg-blue-600 text-white"><CheckCircle2 className="h-3 w-3 mr-1" />{i18n.t('releasesPage.st_approved')}</Badge>;
-        case 'updating':   return <Badge className="bg-indigo-600 text-white"><RefreshCw className="h-3 w-3 mr-1 animate-spin" />{i18n.t('releasesPage.st_updating')}</Badge>;
-        case 'success':    return <Badge className="bg-green-600 text-white"><CheckCircle2 className="h-3 w-3 mr-1" />{i18n.t('releasesPage.st_success')}</Badge>;
+        case 'approved':   return <Badge className="border-status-info/30 bg-status-info/10 text-status-info"><CheckCircle2 className="h-3 w-3 mr-1" />{i18n.t('releasesPage.st_approved')}</Badge>;
+        case 'updating':   return <Badge className="border-status-info/30 bg-status-info/10 text-status-info"><RefreshCw className="h-3 w-3 mr-1 animate-spin" />{i18n.t('releasesPage.st_updating')}</Badge>;
+        case 'success':    return <Badge className="border-status-good/30 bg-status-good/10 text-status-good"><CheckCircle2 className="h-3 w-3 mr-1" />{i18n.t('releasesPage.st_success')}</Badge>;
         case 'failed':     return <Badge variant="destructive"><XCircle className="h-3 w-3 mr-1" />{i18n.t('releasesPage.st_failed')}</Badge>;
-        case 'rolled_back': return <Badge className="bg-orange-500 text-white"><AlertCircle className="h-3 w-3 mr-1" />{i18n.t('releasesPage.st_rolled_back')}</Badge>;
+        case 'rolled_back': return <Badge className="border-status-warning/30 bg-status-warning/10 text-status-warning"><AlertCircle className="h-3 w-3 mr-1" />{i18n.t('releasesPage.st_rolled_back')}</Badge>;
         default: return <Badge variant="outline">{status}</Badge>;
     }
 }
@@ -121,7 +121,7 @@ const ReleasesPage = () => {
     return (
         <div className="space-y-6">
             {/* Header */}
-            <PageHeader
+            <SettingsPageHeader
                 icon={PackageOpen}
                 title={t('releasesPage.title')}
                 description={t('releasesPage.subtitle')}
@@ -144,27 +144,27 @@ const ReleasesPage = () => {
                             </DialogHeader>
                             <div className="space-y-4 py-2">
                                 <div className="space-y-1">
-                                    <Label htmlFor="version">{t('releasesPage.version')} <span className="text-red-500">*</span></Label>
+                                    <Label htmlFor="version">{t('releasesPage.version')} <span className="text-status-critical">*</span></Label>
                                     <Input
                                         id="version"
                                         placeholder={t('releasesPage.version_ph')}
                                         value={form.version}
                                         onChange={e => setForm(f => ({ ...f, version: e.target.value }))}
                                     />
-                                    {formErrors.version && <p className="text-xs text-red-500">{formErrors.version}</p>}
+                                    {formErrors.version && <p className="text-xs text-status-critical">{formErrors.version}</p>}
                                 </div>
                                 <div className="space-y-1">
-                                    <Label htmlFor="artifact_url">{t('releasesPage.artifact_url')} <span className="text-red-500">*</span></Label>
+                                    <Label htmlFor="artifact_url">{t('releasesPage.artifact_url')} <span className="text-status-critical">*</span></Label>
                                     <Input
                                         id="artifact_url"
                                         placeholder="https://releases.example.com/edge-v1.3.0.tar.gz"
                                         value={form.artifact_url}
                                         onChange={e => setForm(f => ({ ...f, artifact_url: e.target.value }))}
                                     />
-                                    {formErrors.artifact_url && <p className="text-xs text-red-500">{formErrors.artifact_url}</p>}
+                                    {formErrors.artifact_url && <p className="text-xs text-status-critical">{formErrors.artifact_url}</p>}
                                 </div>
                                 <div className="space-y-1">
-                                    <Label htmlFor="sha256">{t('releasesPage.sha')} <span className="text-red-500">*</span></Label>
+                                    <Label htmlFor="sha256">{t('releasesPage.sha')} <span className="text-status-critical">*</span></Label>
                                     <Input
                                         id="sha256"
                                         placeholder={t('releasesPage.sha_ph')}
@@ -172,7 +172,7 @@ const ReleasesPage = () => {
                                         onChange={e => setForm(f => ({ ...f, sha256_checksum: e.target.value }))}
                                         className="font-mono text-xs"
                                     />
-                                    {formErrors.sha256_checksum && <p className="text-xs text-red-500">{formErrors.sha256_checksum}</p>}
+                                    {formErrors.sha256_checksum && <p className="text-xs text-status-critical">{formErrors.sha256_checksum}</p>}
                                 </div>
                                 <div className="space-y-1">
                                     <Label htmlFor="release_notes">{t('releasesPage.notes')}</Label>
@@ -235,12 +235,12 @@ const ReleasesPage = () => {
                                     <TableCell className="text-sm text-muted-foreground">{formatDate(r.published_at)}</TableCell>
                                     <TableCell>
                                         {r.is_stable
-                                            ? <Badge className="bg-green-600 text-white">{t('releasesPage.col_stable')}</Badge>
+                                            ? <Badge className="border-status-good/30 bg-status-good/10 text-status-good">{t('releasesPage.col_stable')}</Badge>
                                             : <Badge variant="outline">{t('releasesPage.prerelease')}</Badge>}
                                     </TableCell>
                                     <TableCell><Badge variant="secondary">{r.org_status_counts?.pending ?? 0}</Badge></TableCell>
-                                    <TableCell><Badge className="bg-blue-600 text-white">{r.org_status_counts?.approved ?? 0}</Badge></TableCell>
-                                    <TableCell><Badge className="bg-green-600 text-white">{r.org_status_counts?.success ?? 0}</Badge></TableCell>
+                                    <TableCell><Badge className="border-status-info/30 bg-status-info/10 text-status-info">{r.org_status_counts?.approved ?? 0}</Badge></TableCell>
+                                    <TableCell><Badge className="border-status-good/30 bg-status-good/10 text-status-good">{r.org_status_counts?.success ?? 0}</Badge></TableCell>
                                     <TableCell><Badge variant="destructive">{r.org_status_counts?.failed ?? 0}</Badge></TableCell>
                                 </TableRow>
                             ))}
@@ -284,7 +284,7 @@ const ReleasesPage = () => {
                                     <TableCell>{statusBadge(r.status)}</TableCell>
                                     <TableCell className="text-sm text-muted-foreground">{r.approved_at ? formatDate(r.approved_at) : '—'}</TableCell>
                                     <TableCell className="text-sm text-muted-foreground">{r.completed_at ? formatDate(r.completed_at) : '—'}</TableCell>
-                                    <TableCell className="text-sm text-red-500 max-w-[200px] truncate">{r.error_msg || '—'}</TableCell>
+                                    <TableCell className="text-sm text-status-critical max-w-[200px] truncate">{r.error_msg || '—'}</TableCell>
                                 </TableRow>
                             ))}
                         </TableBody>

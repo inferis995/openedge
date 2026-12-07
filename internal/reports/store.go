@@ -185,7 +185,15 @@ func (st *Store) PutSettings(ctx context.Context, orgID int, s Settings) error {
 // schedule's own, else the header site's, else the organization's, else the
 // server's.
 func (s Settings) Zone(scheduleZone string, siteID int) (*time.Location, error) {
-	for _, z := range []string{scheduleZone, s.SiteTimezones[strconv.Itoa(siteID)], s.Timezone} {
+	return s.ZoneOr(scheduleZone, siteID)
+}
+
+// ZoneOr is Zone with more names to try, in order, before the server's
+// zone: the site's and the organization's own time zone (orgzone.Zones.Names),
+// which apply when the report settings name none. Unset everywhere, it is
+// the server's zone, as before.
+func (s Settings) ZoneOr(scheduleZone string, siteID int, fallback ...string) (*time.Location, error) {
+	for _, z := range append([]string{scheduleZone, s.SiteTimezones[strconv.Itoa(siteID)], s.Timezone}, fallback...) {
 		if strings.TrimSpace(z) != "" {
 			return LoadZone(z)
 		}

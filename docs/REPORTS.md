@@ -97,7 +97,11 @@ Periods are calendar units in the report's time zone, built from the calendar
 (never by adding hours): the day of the spring change has 23 hours, the
 autumn one 25, March 743 hours in Rome. The zone is, in order: the
 schedule's, the header site's (`site_timezones` in the settings), the
-organization's (`timezone`), the server's.
+organization's (`timezone` in the settings), then the site's and the
+organization's own time zone (`sites.timezone`, `organizations.timezone`, set
+in Impostazioni › Organizzazione and in the site's edit dialog), the
+server's. With none of them set it is the server's zone, as before the last
+two existed.
 
 ## Time bands
 

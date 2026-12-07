@@ -21,7 +21,10 @@ import {
 import { apiError, fmt, selectClass } from '@/lib/energyFormat';
 import { confirmAction } from '@/lib/confirm';
 import { useAuthStore } from '@/stores/useAuthStore';
-import { PageHeader } from '@/components/ui/page-header';
+import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
+import { SettingsCard } from '@/components/settings/SettingsCard';
+import { EmptyState } from '@/components/ui/empty-state';
+import { SaveBar, SettingsField } from '@/components/settings/SettingsForm';
 
 const CARRIERS = ['electricity', 'natural_gas', 'water', 'heat', 'compressed_air', 'steam'] as const;
 const numOrNull = (s: string): number | null => (s.trim() === '' || Number.isNaN(Number(s)) ? null : Number(s));
@@ -99,6 +102,9 @@ function TariffsTab({ admin }: { admin: boolean }) {
                         ))}
                     </TableBody>
                 </Table>
+                {tariffs.length === 0 && (
+                    <EmptyState icon={SlidersHorizontal} title={t('settingsUx.energy.no_tariffs')} description={t('settingsUx.energy.no_tariffs_desc')} />
+                )}
             </CardContent>
             {edit && (
                 <Dialog open onOpenChange={(v) => !v && setEdit(null)}>
@@ -425,7 +431,10 @@ function EnPITab({ admin }: { admin: boolean }) {
                                     <TableCell className="text-right whitespace-nowrap">{admin && (
                                         <>
                                             <Button variant="ghost" size="icon" className="size-7" onClick={() => setEnpi({ ...e })}><Pencil size={14} /></Button>
-                                            <Button variant="ghost" size="icon" className="size-7" onClick={async () => { await energyApi.deleteEnPI(e.id as number); refresh(); }}><Trash2 size={14} /></Button>
+                                            <Button variant="ghost" size="icon" className="size-7" aria-label={t('common.delete')} onClick={async () => {
+                                                if (!(await confirmAction({ title: `${t('common.delete')} ${e.name}?`, destructive: true }))) return;
+                                                try { await energyApi.deleteEnPI(e.id as number); refresh(); } catch (err) { toast.error(apiError(err)); }
+                                            }}><Trash2 size={14} /></Button>
                                         </>
                                     )}</TableCell>
                                 </TableRow>
@@ -450,11 +459,14 @@ function EnPITab({ admin }: { admin: boolean }) {
                                     <TableCell className="text-xs tabular-nums">{b.model ? `${fmt(b.model.intercept, 2, lang)} ${b.model.coef.map((c, i) => `+ ${fmt(c, 3, lang)}·${vars.find((v) => v.id === b.variable_ids[i])?.name ?? 'x' + (i + 1)}`).join(' ')} (n ${b.model.n})` : b.reason}</TableCell>
                                     <TableCell className="tabular-nums">{fmt(b.model?.r2, 3, lang)}</TableCell>
                                     <TableCell className="tabular-nums">{b.model ? `${fmt(b.model.cv_rmse * 100, 1, lang)} %` : '—'}</TableCell>
-                                    <TableCell className={b.accepted ? 'text-emerald-600' : 'text-amber-600'}>{b.accepted ? t('energy.settings.accepted') : t('energy.settings.rejected')}</TableCell>
+                                    <TableCell className={b.accepted ? 'text-status-good' : 'text-status-warning'}>{b.accepted ? t('energy.settings.accepted') : t('energy.settings.rejected')}</TableCell>
                                     <TableCell className="text-right whitespace-nowrap">{admin && (
                                         <>
                                             <Button variant="ghost" size="icon" className="size-7" title={t('energy.settings.refit')} onClick={() => setBl({ ...b })}><Pencil size={14} /></Button>
-                                            <Button variant="ghost" size="icon" className="size-7" onClick={async () => { await energyApi.deleteBaseline(b.id as number); refresh(); }}><Trash2 size={14} /></Button>
+                                            <Button variant="ghost" size="icon" className="size-7" aria-label={t('common.delete')} onClick={async () => {
+                                                if (!(await confirmAction({ title: `${t('common.delete')} ${b.name}?`, destructive: true }))) return;
+                                                try { await energyApi.deleteBaseline(b.id as number); refresh(); } catch (err) { toast.error(apiError(err)); }
+                                            }}><Trash2 size={14} /></Button>
                                         </>
                                     )}</TableCell>
                                 </TableRow>
@@ -527,33 +539,62 @@ function GeneralForm({ admin, initial }: { admin: boolean; initial: EnergySettin
     const [from, setFrom] = useState(() => new Date(Date.now() - 30 * 86400_000).toISOString().slice(0, 10));
     const [to, setTo] = useState(today);
     const [busy, setBusy] = useState(false);
-    const num = (k: keyof EnergySettings, label: string, step = 'any') => (
-        <div className="grid gap-1"><Label>{label}</Label>
-            <Input type="number" step={step} disabled={!admin} value={s[k] as number} onChange={(e) => setS({ ...s, [k]: Number(e.target.value) })} /></div>
+    const [saving, setSaving] = useState(false);
+    // Seed again when the saved settings change (after a save, another tab).
+    const [seeded, setSeeded] = useState(initial);
+    if (seeded !== initial) {
+        setSeeded(initial);
+        setS(initial);
+    }
+    const dirty = JSON.stringify(s) !== JSON.stringify(initial);
+    const errors: Partial<Record<keyof EnergySettings, string>> = {};
+    if (!(s.r2_min >= 0 && s.r2_min <= 1)) errors.r2_min = t('settingsUx.energy.err_r2');
+    if (!(s.cv_rmse_max > 0)) errors.cv_rmse_max = t('settingsUx.energy.err_positive');
+    if (!(s.peak_min_elapsed_s >= 0) || !Number.isInteger(s.peak_min_elapsed_s)) errors.peak_min_elapsed_s = t('settingsUx.energy.err_seconds');
+    for (const k of ['hdd_base', 'cdd_base'] as const) if (!Number.isFinite(s[k])) errors[k] = t('settingsUx.energy.err_number');
+    const valid = Object.keys(errors).length === 0;
+    const save = async () => {
+        if (!valid) return;
+        setSaving(true);
+        try {
+            await energyApi.saveSettings(s);
+            void qc.invalidateQueries({ queryKey: ['energy-settings'] });
+            toast.success(t('settingsUx.energy.saved'));
+        } catch (e) {
+            toast.error(apiError(e));
+        } finally {
+            setSaving(false);
+        }
+    };
+    const num = (k: keyof EnergySettings, label: string, help: string, step = 'any') => (
+        <SettingsField id={`en-${k}`} label={label} help={help}>
+            <Input id={`en-${k}`} type="number" step={step} disabled={!admin} className="max-w-[10rem]" aria-invalid={!!errors[k]}
+                value={Number.isFinite(s[k] as number) ? (s[k] as number) : ''}
+                onChange={(e) => setS({ ...s, [k]: e.target.value === '' ? NaN : Number(e.target.value) })} />
+            {errors[k] && <p className="mt-1 text-xs text-destructive" role="alert">{errors[k]}</p>}
+        </SettingsField>
     );
     return (
-        <div className="grid gap-4 lg:grid-cols-2">
-            <Card>
-                <CardContent className="p-4 grid gap-3">
-                    <div className="grid gap-1"><Label>{t('energy.settings.default_calendar')}</Label>
-                        <select className={selectClass} disabled={!admin} value={s.calendar} onChange={(e) => setS({ ...s, calendar: e.target.value })}>
+        <div className="grid gap-6">
+            <SettingsCard title={t('settingsUx.energy.general_title')} description={t('settingsUx.energy.general_desc')}
+                footer={admin ? <SaveBar className="w-full" dirty={dirty} valid={valid} saving={saving}
+                    onSave={() => void save()} onReset={() => setS(initial)} /> : undefined}>
+                <div className="divide-y">
+                    <SettingsField id="en-calendar" label={t('energy.settings.default_calendar')} help={t('settingsUx.energy.calendar_help')}>
+                        <select id="en-calendar" className={selectClass + ' max-w-sm'} disabled={!admin} value={s.calendar} onChange={(e) => setS({ ...s, calendar: e.target.value })}>
                             {calendars.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-                        </select></div>
-                    {num('hdd_base', t('energy.settings.hdd_base'))}
-                    {num('cdd_base', t('energy.settings.cdd_base'))}
-                    {num('r2_min', t('energy.settings.r2_min'))}
-                    {num('cv_rmse_max', t('energy.settings.cv_max'))}
-                    <label className="flex items-center gap-2 text-sm">
-                        <Switch disabled={!admin} checked={s.peak_enabled} onCheckedChange={(v) => setS({ ...s, peak_enabled: v })} /> {t('energy.settings.peak_enabled')}
-                    </label>
-                    {num('peak_min_elapsed_s', t('energy.settings.peak_min_elapsed'), '1')}
-                    {admin && (
-                        <Button className="justify-self-start" onClick={async () => {
-                            try { await energyApi.saveSettings(s); void qc.invalidateQueries({ queryKey: ['energy-settings'] }); toast.success(t('common.saved')); } catch (e) { toast.error(apiError(e)); }
-                        }}>{t('common.save')}</Button>
-                    )}
-                </CardContent>
-            </Card>
+                        </select>
+                    </SettingsField>
+                    {num('hdd_base', t('energy.settings.hdd_base'), t('settingsUx.energy.hdd_help'))}
+                    {num('cdd_base', t('energy.settings.cdd_base'), t('settingsUx.energy.cdd_help'))}
+                    {num('r2_min', t('energy.settings.r2_min'), t('settingsUx.energy.r2_help'))}
+                    {num('cv_rmse_max', t('energy.settings.cv_max'), t('settingsUx.energy.cv_help'))}
+                    <SettingsField id="en-peak" label={t('energy.settings.peak_enabled')} help={t('settingsUx.energy.peak_help')}>
+                        <Switch id="en-peak" disabled={!admin} checked={s.peak_enabled} onCheckedChange={(v) => setS({ ...s, peak_enabled: v })} />
+                    </SettingsField>
+                    {num('peak_min_elapsed_s', t('energy.settings.peak_min_elapsed'), t('settingsUx.energy.peak_elapsed_help'), '1')}
+                </div>
+            </SettingsCard>
             {admin && (
                 <Card>
                     <CardContent className="p-4 grid gap-3">
@@ -583,8 +624,8 @@ export default function EnergySettingsPage() {
     const { user } = useAuthStore();
     const admin = user?.role === 'admin';
     return (
-        <div className="space-y-4 p-4">
-            <PageHeader
+        <div className="space-y-6">
+            <SettingsPageHeader
                 title={t('energy.settings.title')}
                 icon={SlidersHorizontal}
                 description={t('energy.settings.subtitle')}
