@@ -20,6 +20,8 @@ import { formatLiveValue } from '@/lib/format';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useTranslation } from 'react-i18next';
 import { startLoad } from '@/lib/startLoad';
+import { MobileAlarmList } from '@/components/alarms/MobileAlarmList';
+import { Link } from 'react-router-dom';
 
 function TableSkeletonRows({ cols, rows = 6 }: { cols: number; rows?: number }) {
     return (
@@ -212,7 +214,7 @@ export default function AlarmsPage() {
     // Tag and what happened, on two lines: the type and message under the name.
     const TagCell = ({ event, tagName }: { event: AlarmEvent; tagName: string }) => (
         <div className="min-w-0">
-            <div className="truncate font-medium">{tagName}</div>
+            <Link to={`/alarms/${event.id}`} className="block truncate font-medium hover:underline">{tagName}</Link>
             <div className="truncate text-xs text-muted-foreground" title={event.message}>
                 {event.alarm_type ? <>{alarmTypeBadgeLabel(event.alarm_type)} · </> : null}{event.message}
             </div>
@@ -444,7 +446,16 @@ export default function AlarmsPage() {
                                     </Button>
                                 </div>
                             )}
-                            {renderActiveTable()}
+                            {/* Phones: cards; from md: the table. */}
+                            <div className="md:hidden">
+                                <MobileAlarmList events={activeAlarms} tagsMap={tagsMap} loading={isLoading} onAck={handleAcknowledge}
+                                    empty={<div className="flex flex-col items-center gap-2 text-muted-foreground">
+                                        <BellOff className="w-10 h-10 opacity-30" />
+                                        <p className="font-medium">{tr('alarmsPage.no_active')}</p>
+                                        <p className="text-xs">{tr('alarmsPage.no_active_desc')}</p>
+                                    </div>} />
+                            </div>
+                            <div className="hidden md:block">{renderActiveTable()}</div>
                         </TabsContent>
 
                         {/* History tab */}
@@ -486,7 +497,11 @@ export default function AlarmsPage() {
                                     )}
                                 </div>
                             </div>
-                            {renderHistoryTable()}
+                            <div className="md:hidden">
+                                <MobileAlarmList events={filteredHistory} tagsMap={tagsMap} loading={isLoading}
+                                    empty={<p className="text-center text-sm text-muted-foreground">{tr('alarmsPage.no_history')}</p>} />
+                            </div>
+                            <div className="hidden md:block">{renderHistoryTable()}</div>
                         </TabsContent>
                     </CardContent>
                 </Tabs>

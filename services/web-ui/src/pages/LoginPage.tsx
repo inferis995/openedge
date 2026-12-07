@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Lock, User as UserIcon, Loader2, Mail, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { RecoveryCodes } from '@/components/auth/RecoveryCodes';
+import { homePath } from '@/lib/homePath';
 
 const LoginPage = () => {
     const { t } = useTranslation();
@@ -28,7 +29,13 @@ const LoginPage = () => {
     const [pendingLogin, setPendingLogin] = useState<{ token: string; user: Parameters<ReturnType<typeof useAuthStore.getState>['login']>[1]; codes: string[] } | null>(null);
     const mfaInputRef = useRef<HTMLInputElement>(null);
     const navigate = useNavigate();
+    const location = useLocation();
     const { login, isAuthenticated } = useAuthStore();
+    // Where to go once signed in: the page that sent here (a tap on a push
+    // notification opens /alarms/42 and lands on the sign-in when the session
+    // expired), else the home — the mobile one on a phone.
+    const from = (location.state as { from?: { pathname?: string; search?: string } } | null)?.from;
+    const target = from?.pathname && from.pathname !== '/login' ? from.pathname + (from.search ?? '') : homePath();
 
     // The SSO callback token is consumed at app boot by consumeSSOToken()
     // (src/lib/ssoBootstrap.ts) — it has to happen before the router mounts,
@@ -37,9 +44,9 @@ const LoginPage = () => {
     // bootstrap has established a session.
     useEffect(() => {
         if (isAuthenticated()) {
-            navigate('/', { replace: true });
+            navigate(target, { replace: true });
         }
-    }, [isAuthenticated, navigate]);
+    }, [isAuthenticated, navigate, target]);
 
     const handleSSOLogin = (provider: 'google' | 'azure') => {
         if (!ssoEmail.trim()) {
@@ -92,7 +99,7 @@ const LoginPage = () => {
             if (!data.token) throw new Error(t('login.invalid_credentials'));
 
             login(data.token, data.user);
-            navigate('/');
+            navigate(target, { replace: true });
         } catch (err: unknown) {
             setError(err instanceof Error ? err.message : t('login.invalid_credentials'));
         } finally {
@@ -127,7 +134,7 @@ const LoginPage = () => {
                 return;
             }
             login(data.token, data.user);
-            navigate('/');
+            navigate(target, { replace: true });
         } catch (err: unknown) {
             setError(err instanceof Error ? err.message : t('login.mfa_invalid'));
             setMfaCode('');
@@ -145,7 +152,7 @@ const LoginPage = () => {
 
     if (mfaStep || enroll || pendingLogin) {
         return (
-            <div className="flex min-h-screen items-center justify-center bg-background p-4">
+            <div className="flex min-h-dvh items-center justify-center bg-background p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
                 <div className="w-full max-w-sm space-y-6 rounded-2xl border bg-card p-6 sm:p-8 shadow-xl">
                     <div className="text-center">
                         <div className="flex justify-center mb-4">
@@ -162,7 +169,7 @@ const LoginPage = () => {
                     {pendingLogin ? (
                         <div className="space-y-5">
                             <RecoveryCodes codes={pendingLogin.codes} />
-                            <Button className="w-full" onClick={() => { login(pendingLogin.token, pendingLogin.user); navigate('/'); }}>
+                            <Button className="w-full min-h-11" onClick={() => { login(pendingLogin.token, pendingLogin.user); navigate(target, { replace: true }); }}>
                                 {t('mfa.continue')}
                             </Button>
                         </div>
@@ -182,8 +189,9 @@ const LoginPage = () => {
                             </div>
                         )}
                         <div className="grid gap-2">
-                            <Label className="text-xs text-muted-foreground font-medium">{useRecovery ? t('mfa.recovery_code') : t('login.mfa_code')}</Label>
+                            <Label htmlFor="mfa-code" className="text-xs text-muted-foreground font-medium">{useRecovery ? t('mfa.recovery_code') : t('login.mfa_code')}</Label>
                             <Input
+                                id="mfa-code"
                                 ref={mfaInputRef}
                                 type="text"
                                 inputMode={useRecovery ? 'text' : 'numeric'}
@@ -200,17 +208,17 @@ const LoginPage = () => {
                         {error && (
                             <p className="text-sm font-medium text-destructive text-center">{error}</p>
                         )}
-                        <Button type="submit" className="w-full" disabled={loading || !codeOk}>
+                        <Button type="submit" className="w-full min-h-11" disabled={loading || !codeOk}>
                             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : enroll ? t('mfa.enroll_confirm') : t('login.mfa_verify')}
                         </Button>
                         {!enroll && (
                             <button type="button" onClick={() => { setUseRecovery(v => !v); setMfaCode(''); setError(''); setTimeout(() => mfaInputRef.current?.focus(), 50); }}
-                                className="w-full text-sm text-muted-foreground hover:text-foreground text-center">
+                                className="w-full min-h-11 text-sm text-muted-foreground hover:text-foreground text-center">
                                 {useRecovery ? t('mfa.use_app') : t('mfa.use_recovery')}
                             </button>
                         )}
                         <button type="button" onClick={resetMfa}
-                            className="w-full text-xs text-muted-foreground hover:text-foreground text-center transition-colors">
+                            className="w-full min-h-11 text-sm text-muted-foreground hover:text-foreground text-center transition-colors">
                             ← {t('login.back_to_login')}
                         </button>
                     </form>
@@ -221,9 +229,9 @@ const LoginPage = () => {
     }
 
     return (
-        <div className="flex min-h-screen items-center justify-center bg-background relative overflow-hidden">
+        <div className="flex min-h-dvh items-center justify-center bg-background relative overflow-hidden p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
             {/* HexOS Honeycomb/Geometric background hint could go here, for now solid background */}
-            <div className="w-full max-w-md space-y-8 rounded-2xl border bg-card p-8 shadow-xl relative z-10">
+            <div className="w-full max-w-md space-y-6 sm:space-y-8 rounded-2xl border bg-card p-6 sm:p-8 shadow-xl relative z-10">
                 <div className="text-center">
                     <div className="flex justify-center mb-4">
                         <img src="/avatar.png" alt="OpenEdge" className="h-20 w-20 rounded-2xl object-cover shadow-lg" />
@@ -232,17 +240,21 @@ const LoginPage = () => {
                     <p className="mt-1 text-sm text-muted-foreground">{t('login.banner_sub')}</p>
                 </div>
 
-                <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
+                <form className="mt-6 sm:mt-8 space-y-6" onSubmit={handleSubmit}>
                     <div className="space-y-4">
                         <div className="grid gap-2">
                             <Label htmlFor="username" className="text-xs text-muted-foreground font-medium">{t('login.username')}</Label>
                             <div className="relative">
-                                <UserIcon className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                                <UserIcon className="absolute left-3 top-3.5 h-4 w-4 text-muted-foreground" aria-hidden />
                                 <Input
                                     id="username"
                                     type="text"
                                     required
-                                    className="pl-10"
+                                    autoComplete="username"
+                                    autoCapitalize="none"
+                                    autoCorrect="off"
+                                    spellCheck={false}
+                                    className="pl-10 h-11 text-base md:text-sm"
                                     placeholder="admin"
                                     value={username}
                                     onChange={(e) => setUsername(e.target.value)}
@@ -252,12 +264,13 @@ const LoginPage = () => {
                         <div className="grid gap-2">
                             <Label htmlFor="password" className="text-xs text-muted-foreground font-medium">{t('login.password')}</Label>
                             <div className="relative">
-                                <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                                <Lock className="absolute left-3 top-3.5 h-4 w-4 text-muted-foreground" aria-hidden />
                                 <Input
                                     id="password"
                                     type={showPassword ? 'text' : 'password'}
                                     required
-                                    className="pl-10 pr-10"
+                                    autoComplete="current-password"
+                                    className="pl-10 pr-12 h-11 text-base md:text-sm"
                                     placeholder="••••••••"
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
@@ -265,8 +278,9 @@ const LoginPage = () => {
                                 <button
                                     type="button"
                                     onClick={() => setShowPassword(v => !v)}
-                                    className="absolute right-3 top-3 text-muted-foreground hover:text-foreground transition-colors"
-                                    tabIndex={-1}
+                                    className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+                                    aria-label={showPassword ? t('mobile.login.hide_password') : t('mobile.login.show_password')}
+                                    aria-pressed={showPassword}
                                 >
                                     {showPassword
                                         ? <EyeOff className="h-4 w-4" />
@@ -285,7 +299,7 @@ const LoginPage = () => {
 
                     <Button
                         type="submit"
-                        className="w-full flex items-center justify-center gap-2"
+                        className="w-full min-h-11 flex items-center justify-center gap-2"
                         disabled={loading}
                     >
                         {loading ? (
@@ -298,7 +312,7 @@ const LoginPage = () => {
                         )}
                     </Button>
                     <div className="text-center">
-                        <Link to="/forgot-password" className="text-xs text-muted-foreground hover:text-foreground transition-colors">
+                        <Link to="/forgot-password" className="inline-flex min-h-11 items-center px-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
                             {t('login.forgot')}
                         </Link>
                     </div>
@@ -315,13 +329,16 @@ const LoginPage = () => {
 
                     {showSsoInput && (
                         <div className="space-y-2">
-                            <Label className="text-xs text-muted-foreground font-medium">{t('login.work_email')}</Label>
+                            <Label htmlFor="sso-email" className="text-xs text-muted-foreground font-medium">{t('login.work_email')}</Label>
                             <div className="relative">
-                                <Mail className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                                <Mail className="absolute left-3 top-3.5 h-4 w-4 text-muted-foreground" aria-hidden />
                                 <Input
+                                    id="sso-email"
                                     type="email"
+                                    autoComplete="email"
+                                    autoCapitalize="none"
                                     placeholder={t('login.work_email_placeholder')}
-                                    className="pl-10"
+                                    className="pl-10 h-11 text-base md:text-sm"
                                     value={ssoEmail}
                                     onChange={(e) => setSsoEmail(e.target.value)}
                                     onKeyDown={(e) => { if (e.key === 'Enter') handleSSOLogin(showSsoInput); }}
@@ -335,7 +352,7 @@ const LoginPage = () => {
                         <Button
                             type="button"
                             variant="outline"
-                            className="flex items-center gap-2 text-xs"
+                            className="flex min-h-11 items-center gap-2 text-sm"
                             onClick={() => handleSSOLogin('google')}
                         >
                             <svg className="h-4 w-4" viewBox="0 0 24 24">
@@ -349,7 +366,7 @@ const LoginPage = () => {
                         <Button
                             type="button"
                             variant="outline"
-                            className="flex items-center gap-2 text-xs"
+                            className="flex min-h-11 items-center gap-2 text-sm"
                             onClick={() => handleSSOLogin('azure')}
                         >
                             <svg className="h-4 w-4" viewBox="0 0 23 23">

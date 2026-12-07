@@ -3,12 +3,21 @@
 
 <head>
   <meta charset="UTF-8" />
-  <link rel="icon" type="image/png" href="/logo.png" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <!-- Installable app (docs/MOBILE.md): the manifest, the home-screen icon
+       iOS reads, and the status bar colours for the two themes. -->
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="OpenEdge" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>OpenEdge — Piattaforma IIoT Industriale</title>
   <meta name="description" content="OpenEdge è la piattaforma IIoT industriale per monitoraggio OT, SCADA e gestione asset edge. On-prem o SaaS." />
   <meta name="author" content="OpenEdge" />
-  <meta name="theme-color" content="#0f172a" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f172a" />
   <!-- Open Graph -->
   <meta property="og:type" content="website" />
   <meta property="og:title" content="OpenEdge — Piattaforma IIoT Industriale" />

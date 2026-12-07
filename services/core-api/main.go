@@ -38,6 +38,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/notifications"
+	"github.com/ralph/industrial-edge-middleware/internal/push"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 	"github.com/ralph/industrial-edge-middleware/internal/scaling"
@@ -500,6 +501,14 @@ func main() {
 	notifDispatcher.MaintenanceCheck = func(orgID int) bool {
 		return handlers.IsInMaintenance(database, orgID)
 	}
+	// Web Push to the users' phones (docs/MOBILE.md): the VAPID key pair is
+	// generated at the first start and kept encrypted with ENCRYPTION_KEY;
+	// without one, push is off and says why. The "push" channel joins the
+	// others in the dispatcher.
+	pushCtx, pushCancel := context.WithTimeout(context.Background(), 15*time.Second)
+	pushService := push.NewService(pushCtx, database)
+	pushCancel()
+	notifDispatcher.SetPush(pushService)
 
 	// Create users handler
 	usersHandler := handlers.NewUsersHandler(database)
@@ -834,6 +843,7 @@ func main() {
 			alarms.GET("/active", alarmsHandler.GetActiveAlarms)
 			alarms.GET("/history", alarmsHandler.GetAlarmHistory)
 			alarms.GET("/count/all", alarmsHandler.GetAllAlarmCounts)
+			alarms.GET("/:id", alarmsHandler.GetAlarm)
 			// Acknowledging an alarm is an operator's core job, and requiring
 			// admin for it is how a control room ends up sharing one admin login.
 			// RequirePermission still admits every admin, so this only widens who
@@ -1064,6 +1074,31 @@ func main() {
 			trendViews.GET("", trendViewsHandler.List)
 			trendViews.POST("", trendViewsHandler.Save)
 			trendViews.DELETE("/:id", trendViewsHandler.Delete)
+		}
+
+		// The mobile app (docs/MOBILE.md): the caller's own Web Push devices
+		// and preferences, and their favorite tags and machines.
+		pushHandler := handlers.NewPushHandler(pushService)
+		pushGroup := api.Group("/push")
+		pushGroup.Use(middleware.RequireAuth)
+		{
+			pushGroup.GET("/config", pushHandler.Config)
+			pushGroup.GET("/subscriptions", pushHandler.List)
+			pushGroup.POST("/subscriptions", pushHandler.Subscribe)
+			pushGroup.DELETE("/subscriptions/:id", pushHandler.Unsubscribe)
+			pushGroup.POST("/unsubscribe", pushHandler.UnsubscribeEndpoint)
+			pushGroup.POST("/test", pushHandler.Test)
+			pushGroup.GET("/preferences", pushHandler.GetPreferences)
+			pushGroup.PUT("/preferences", pushHandler.PutPreferences)
+		}
+		favoritesHandler := handlers.NewFavoritesHandler(database)
+		favorites := api.Group("/favorites")
+		favorites.Use(middleware.RequireAuth, middleware.OrganizationContext())
+		{
+			favorites.GET("", favoritesHandler.List)
+			favorites.POST("", favoritesHandler.Add)
+			favorites.PUT("/order", favoritesHandler.Reorder)
+			favorites.DELETE("/:id", favoritesHandler.Delete)
 		}
 
 		synopticsHandler := handlers.NewSynopticsHandler(database)

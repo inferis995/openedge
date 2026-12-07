@@ -84,6 +84,9 @@ type Dispatcher struct {
 	// organization's alarms, not everybody's.
 	MaintenanceCheck func(orgID int) bool
 
+	// push is the Web Push service (SetPush), nil until core-api gives it.
+	push pushDeliverer
+
 	// Settings are re-fetched on this cadence so the admin UI doesn't
 	// require a restart to apply changes.
 	refreshInterval time.Duration
@@ -193,6 +196,9 @@ func (d *Dispatcher) refreshLoop() {
 // stale value in the UI but doesn't lose alerts.
 func (d *Dispatcher) reload() {
 	cfg := loadSettings(d.db)
+	d.mu.RLock()
+	pushSvc := d.push
+	d.mu.RUnlock()
 
 	channels := []Channel{
 		newEmailChannel(cfg),
@@ -200,6 +206,7 @@ func (d *Dispatcher) reload() {
 		newSlackChannel(cfg),
 		newTeamsChannel(cfg),
 		newPagerDutyChannel(cfg),
+		newPushChannel(pushSvc, cfg),
 	}
 
 	rateMax := 60

@@ -344,7 +344,39 @@ GET /api/alarms/history?from=2026-06-12T00:00:00Z&to=2026-06-13T00:00:00Z&severi
 
 ```
 POST /api/alarms/{alarm_id}/ack
+{"comment": "valvola chiusa a mano"}     # facoltativo, max 500 caratteri
 ```
+
+Serve il permesso `can_ack_alarms` (gli admin ce l'hanno).
+
+### Un allarme con il suo contesto
+
+```
+GET /api/alarms/{alarm_id}   → tag_name, tag_code, unit, gateway_name, area_name, site_name, ack_comment
+```
+
+È la pagina che apre la notifica push sul telefono (`/alarms/{id}`). Un allarme
+di un'altra organizzazione risponde 404.
+
+### App mobile, notifiche push e preferiti (docs/MOBILE.md)
+
+L'interfaccia web si installa sul telefono (PWA, home `/m`). Ogni utente sceglie
+su quali dispositivi ricevere gli allarmi e quali:
+
+```
+GET  /api/push/config                     → {enabled, public_key, reason}
+GET  /api/push/subscriptions              → i dispositivi dell'utente
+PUT  /api/push/preferences                {"enabled":true,"min_severity":"critical","quiet_enabled":true,
+                                           "quiet_start":"22:00","quiet_end":"07:00","quiet_allow_critical":true,
+                                           "timezone":"Europe/Rome"}
+POST /api/push/test                       → prova sui dispositivi dell'utente
+GET  /api/favorites                       → tag e macchine preferiti (con il path UNS)
+POST /api/favorites                       {"kind":"tag","tag_id":12} | {"kind":"machine","path":"sito/area/linea/macchina"}
+```
+
+L'iscrizione di un dispositivo la fa il browser (Profilo → Notifiche push): da
+un agente non si crea. Le push rispettano l'organizzazione dell'allarme (gli
+admin globali le ricevono tutte) e le preferenze di ciascun utente.
 
 ### Conteggio per gateway
 

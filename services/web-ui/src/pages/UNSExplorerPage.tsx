@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { unsApi, type UNSDetails, type UNSKind, type UNSNode } from '@/api/uns';
+import { FavoriteStar } from '@/components/mobile/FavoriteStar';
 
 // The organization's Unified Namespace as a tree: site → area → line →
 // machine → measure, each level read when it is opened. Measures show their
@@ -62,7 +63,16 @@ export default function UNSExplorerPage() {
     const { user } = useAuthStore();
     const { selectedOrgId } = useNavigationStore();
     const orgId = user?.org_id ?? selectedOrgId ?? undefined;
-    const [selected, setSelected] = useState<UNSNode | null>(null);
+    // ?path=site/area/line/machine[/measure] opens that node (the mobile
+    // home's machine cards link here).
+    const [selected, setSelectedState] = useState<UNSNode | null>(() => nodeFromPath(orgId, new URLSearchParams(window.location.search).get('path')));
+    const setSelected = useCallback((n: UNSNode) => {
+        setSelectedState(n);
+        // On a phone the details are under the tree: bring them into view.
+        if (window.matchMedia?.('(max-width: 1023px)').matches) {
+            requestAnimationFrame(() => document.getElementById('uns-details')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+        }
+    }, []);
     const [query, setQuery] = useState('');
     const [debounced, setDebounced] = useState('');
     useEffect(() => {
@@ -105,7 +115,7 @@ export default function UNSExplorerPage() {
     return (
         <VisibleTags.Provider value={register}>
             <LiveValues.Provider value={live}>
-                <div className="space-y-4 p-4 md:p-6">
+                <div className="space-y-4 md:p-6">
                     <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
                         <div>
                             <h1 className="flex items-center gap-2 text-2xl font-semibold"><FolderTree className="size-6" /> {t('uns.title')}</h1>
@@ -191,9 +201,9 @@ function TreeNode({ orgId, node, depth, selected, onSelect }: {
     };
     return (
         <li role="treeitem" aria-expanded={leaf ? undefined : open} aria-selected={isSelected}>
-            <div className={cn('group flex min-w-0 items-center gap-1.5 rounded px-1 py-1 text-sm hover:bg-muted/60', isSelected && 'bg-muted')}
+            <div className={cn('group flex min-h-11 min-w-0 items-center gap-1.5 rounded px-1 py-1 text-sm hover:bg-muted/60 md:min-h-0', isSelected && 'bg-muted')}
                 style={{ paddingLeft: depth * 16 + 4 }}>
-                <button type="button" className="flex min-w-0 flex-1 items-center gap-1.5 text-left" onClick={click}>
+                <button type="button" className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 text-left md:min-h-0" onClick={click}>
                     {leaf ? <span className="size-4 shrink-0" /> : open ? <ChevronDown className="size-4 shrink-0" /> : <ChevronRight className="size-4 shrink-0" />}
                     <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                     <span className="truncate font-medium">{node.name}</span>
@@ -207,7 +217,7 @@ function TreeNode({ orgId, node, depth, selected, onSelect }: {
                         {formatValue(value, node.unit)}
                     </span>
                 )}
-                <CopyButton text={node.topic} className="opacity-0 group-hover:opacity-100 focus:opacity-100" />
+                <CopyButton text={node.topic} className="hidden md:inline-flex md:opacity-0 md:group-hover:opacity-100 md:focus:opacity-100" />
             </div>
             {open && !leaf && <Level orgId={orgId} path={node.path} depth={depth + 1} selected={selected} onSelect={onSelect} />}
         </li>
@@ -238,7 +248,7 @@ function SearchResults({ loading, nodes, truncated, selected, onSelect }: {
             {nodes.map(n => {
                 const v = n.tag_id ? live.get(n.tag_id) : undefined;
                 return (
-                    <li key={n.path} className={cn('group flex min-w-0 items-center gap-2 rounded px-2 py-1 text-sm hover:bg-muted/60', selected?.path === n.path && 'bg-muted')}>
+                    <li key={n.path} className={cn('group flex min-h-11 min-w-0 items-center gap-2 rounded px-2 py-1 text-sm hover:bg-muted/60 md:min-h-0', selected?.path === n.path && 'bg-muted')}>
                         <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onSelect(n)}>
                             <span className="block truncate font-medium">{n.label}</span>
                             <span className="block truncate font-mono text-xs text-muted-foreground">{n.path}</span>
@@ -267,12 +277,16 @@ function Details({ orgId, node }: { orgId: number; node: UNSNode | null }) {
         return <Card><CardContent className="py-10"><EmptyState icon={Cog} title={t('uns.details')} description={t('uns.select_hint')} /></CardContent></Card>;
     }
     return (
-        <Card className="min-w-0">
+        <Card className="min-w-0 scroll-mt-4" id="uns-details">
             <CardHeader className="space-y-1 pb-2">
                 <CardTitle className="flex min-w-0 items-center gap-2 text-base">
                     {node.kind === 'machine' ? <Cog className="size-4 shrink-0" /> : <Gauge className="size-4 shrink-0" />}
                     <span className="truncate">{node.label || node.name}</span>
                     <Badge variant="outline">{t(`uns.kind.${node.kind}`)}</Badge>
+                    <span className="ml-auto" />
+                    {node.kind === 'machine'
+                        ? <FavoriteStar machinePath={node.path} />
+                        : (node.tag_id ?? data?.meta?.tag_id) ? <FavoriteStar tagId={node.tag_id ?? data?.meta?.tag_id} /> : null}
                 </CardTitle>
                 <div className="flex min-w-0 items-center gap-1">
                     <code className="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1 text-xs">{node.topic}</code>
@@ -446,4 +460,14 @@ function AlarmList({ data }: { data: UNSDetails }) {
             )}
         </div>
     );
+}
+
+/** The node a ?path= names: a machine (4 levels) or a measure (5). */
+function nodeFromPath(orgId: number | undefined, raw: string | null): UNSNode | null {
+    const path = (raw ?? '').replace(/^\/+|\/+$/g, '');
+    const levels = path.split('/').filter(Boolean);
+    if (!orgId || (levels.length !== 4 && levels.length !== 5)) return null;
+    const name = levels[levels.length - 1];
+    return { name, label: name, path: levels.join('/'), topic: `uns/${orgId}/${levels.join('/')}`,
+        kind: levels.length === 4 ? 'machine' : 'measure', count: 0 };
 }

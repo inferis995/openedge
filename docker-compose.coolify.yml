@@ -125,6 +125,8 @@ services:
       # advertises. Derived from the request otherwise, which is one proxy
       # change away from publishing an unreachable URL.
       OPENEDGE_PUBLIC_URL: https://${PUBLIC_HOST}
+      # Web Push (docs/MOBILE.md): the contact the push services see.
+      OPENEDGE_PUSH_SUBJECT: ${OPENEDGE_PUSH_SUBJECT:-}
       LOG_FORMAT: json
       SWAGGER_ENABLED: "false"
       # Encrypts the MQTT/cloud credentials kept in global_settings. Required

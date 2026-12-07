@@ -9,7 +9,7 @@ import {
     Activity, Bell, Building2, Calculator, ChefHat, ClipboardList, Clock, Cpu, Factory,
     FileText, FolderTree, Gauge, History, LayoutDashboard, LayoutTemplate, Lock, Map, MapPin,
     Network, PackageOpen, Plug, Radio, Rocket, Server, Settings, Shield, Tags, Target,
-    TrendingUp, Users, Wrench, Workflow, Sparkles,
+    TrendingUp, Users, Wrench, Workflow, Sparkles, Smartphone, Star,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -67,6 +67,7 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
             key: 'nav.section.overview',
             items: [
                 { key: 'nav.dashboard', path: '/', icon: LayoutDashboard, hint: 'nav.hint.dashboard' },
+                { key: 'nav.mobile_home', path: '/m', icon: Smartphone, hint: 'nav.hint.mobile_home' },
                 ...(access.isAdmin
                     ? [{ key: 'nav.setup', path: '/setup', icon: Rocket, hint: 'nav.hint.setup' }]
                     : []),
@@ -91,6 +92,7 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
             items: [
                 { key: 'nav.synoptics', path: '/synoptics', icon: LayoutTemplate, hint: 'nav.hint.synoptics' },
                 { key: 'nav.alarms', path: '/alarms', icon: Bell, hint: 'nav.hint.alarms' },
+                { key: 'nav.favorites', path: '/favorites', icon: Star, hint: 'nav.hint.favorites' },
                 { key: 'nav.rules', path: '/rules', icon: Workflow, hint: 'nav.hint.rules' },
                 { key: 'nav.recipes', path: '/recipes', icon: ChefHat, hint: 'nav.hint.recipes' },
                 { key: 'nav.shifts', path: '/shifts', icon: Clock, hint: 'nav.hint.shifts' },

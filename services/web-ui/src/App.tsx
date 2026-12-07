@@ -51,6 +51,10 @@ import NotFoundPage from '@/pages/NotFoundPage';
 import PrivacyPage from '@/pages/PrivacyPage';
 import TermsPage from '@/pages/TermsPage';
 import { CookieBanner } from '@/components/CookieBanner';
+import PwaChrome from '@/components/pwa/PwaChrome';
+import MobileHomePage from '@/pages/MobileHomePage';
+import FavoritesPage from '@/pages/FavoritesPage';
+import AlarmDetailPage from '@/pages/AlarmDetailPage';
 
 import { useEffect, useState, useRef } from 'react';
 import { useNavigationStore } from '@/stores/useNavigationStore';
@@ -175,6 +179,9 @@ function App() {
                     <Route path="/forecasts" element={<ForecastsPage />} />
                     <Route path="/history" element={<HistoryPage />} />
                     <Route path="/alarms" element={<AlarmsPage />} />
+                    <Route path="/alarms/:id" element={<AlarmDetailPage />} />
+                    <Route path="/m" element={<MobileHomePage />} />
+                    <Route path="/favorites" element={<FavoritesPage />} />
                     <Route path="/recipes" element={<RecipesPage />} />
                     <Route path="/reports" element={<ReportsPage />} />
                     <Route path="/shifts" element={<ShiftsPage />} />
@@ -206,6 +213,7 @@ function App() {
             <Route path="*" element={<NotFoundPage />} />
         </Routes>
         <CookieBanner />
+        <PwaChrome />
         </>
     );
 }
