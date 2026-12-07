@@ -65,7 +65,29 @@ func TestMESTools(t *testing.T) {
 	for _, tool := range mesTools() {
 		names[tool.Name] = true
 	}
-	if len(names) != 13 {
+	if len(names) != 16 {
 		t.Errorf("%d MES tools", len(names))
+	}
+	// The routing's tools.
+	if _, err := s.executeTool("set_operation_status", map[string]interface{}{"order_id": float64(5), "operation_id": float64(9), "action": "complete"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := calls[len(calls)-1]; got != "POST /api/production-orders/5/operations/9/actions?" || lastBody["action"] != "complete" {
+		t.Errorf("operation status: %s %v", got, lastBody)
+	}
+	if _, err := s.executeTool("add_operation_quantity", map[string]interface{}{"order_id": float64(5), "operation_id": float64(9), "good": float64(3)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := calls[len(calls)-1]; got != "POST /api/production-orders/5/operations/9/quantities?" || lastBody["good"] != 3.0 {
+		t.Errorf("operation quantity: %s %v", got, lastBody)
+	}
+	if _, err := s.executeTool("list_order_operations", map[string]interface{}{"order_id": float64(5)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := calls[len(calls)-1]; got != "GET /api/production-orders/5/operations?" {
+		t.Errorf("operations: %s", got)
+	}
+	if _, err := s.executeTool("set_operation_status", map[string]interface{}{"order_id": float64(5), "action": "start"}); err == nil {
+		t.Error("an operation action without the operation accepted")
 	}
 }

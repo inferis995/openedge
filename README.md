@@ -105,7 +105,7 @@ Each customer organization is fully isolated: siloed data, siloed MQTT credentia
 - **HVAC fault detection (FDD)** — 18 rules for AHUs, fan coils, VAVs, chillers, boilers and zones on the rules engine, a detector that learns each unit's normal behaviour, faults with an hourly energy cost, evidence and recommended action, sorted by cost, one click to a work order ([docs/BUILDINGS.md](docs/BUILDINGS.md))
 - **Airports** — flight plan from the AODB, gate and bridge HVAC driven by the flights through audited BACnet writes, PCA and 400 Hz billed to the airlines, AGL and BHS as alarms, kWh per passenger ([docs/AIRPORT.md](docs/AIRPORT.md))
 - **CMMS** — assets linked to equipment, work orders from alarms, faults, plans and by hand, checklists, spare parts and stock, labor and costs, condition-based plans, the technician's app with photos, MTBF/MTTR ([docs/CMMS.md](docs/CMMS.md))
-- **MES-lite** — ISA-95 production orders with pieces from the machine's counters, an operator panel for the tablet, downtime detected and justified (reason tree, Pareto, MTBF/MTTR, OEE loss tree), SPC (X̄-R, X̄-S, I-MR, p, np, c, Cp/Cpk, Nelson rules as alarms), lot genealogy, ERP connectors (REST, CSV), shift and Industria 4.0/5.0 interconnection reports ([docs/MES.md](docs/MES.md))
+- **MES-lite** — ISA-95 production orders with pieces from the machine's counters, routings executed operation by operation (per-operation quantities, OEE, stops and ERP confirmations), an operator panel for the tablet, downtime detected and justified (reason tree, Pareto, MTBF/MTTR, OEE loss tree), SPC (X̄-R, X̄-S, I-MR, p, np, c, Cp/Cpk, Nelson rules as alarms), lot genealogy, ERP connectors (REST, CSV, SAP OData v2/v4 with CSRF and OAuth2), shift and Industria 4.0/5.0 interconnection reports ([docs/MES.md](docs/MES.md))
 - **AI-Ops Endpoints** — Z-score anomaly detection, alarm digest, org snapshot
 - **Custom KPIs** — Operator-defined metrics with window aggregation
 - **CSV Reports** — History, alarms, audit log exports
@@ -801,7 +801,7 @@ behaviour, not a bug to work around.
 | Settings | `settings retain` · `settings publish-mode` · `settings write-max-age` |
 | GIS | `gateways position` · `areas boundary` |
 | Modules | `orgs modules` |
-| MES | `mes orders` · `mes downtime` · `mes spc` · `mes trace` · `mes erp` |
+| MES | `mes orders` · `mes ops` · `mes downtime` · `mes spc` · `mes trace` · `mes erp` |
 | Buildings, airport, maintenance | `fdd faults` · `fdd equipment` · `airport flights` · `airport gates` · `airport chargeback` · `cmms work-orders` · `cmms kpis` |
 | Compliance | `compliance verify` · `compliance audit` · `compliance anchor` · `compliance signatures` · `compliance retention` · `compliance haccp` · `compliance validation-pack` |
 | MCP | `mcp` — see below |
@@ -814,7 +814,7 @@ read its comment for what that check does and does not prove.
 
 The same binary speaks [Model Context Protocol](https://modelcontextprotocol.io),
 so Claude Code — or any MCP client — can read plant data and act on it.
-**One hundred and eighty-six tools**, covering tags, alarms (console by state, acknowledgement, shelving, KPIs, on-call), gateways, sites, areas, synoptics and HTML
+**One hundred and eighty-nine tools**, covering tags, alarms (console by state, acknowledgement, shelving, KPIs, on-call), gateways, sites, areas, synoptics and HTML
 widgets, equipment templates (a unit's synoptic drawn from its points), fleet, LoRaWAN,
 BACnet (scan, import, alarms, commands, schedules and calendars, trend logs), KNX (ETS import, bus monitor), M-Bus (meter scan and import), SNMP (walk, import, traps), EtherNet/IP (tag list upload and import), wireless M-Bus (meters, keys, import), IEC 104 and DNP3 (interrogation, points, import), the Utility pack (remote sites, water districts and night flow, PV performance, SunSpec), HVAC fault detection, the airport (flights, gate HVAC, PCA and 400 Hz chargeback, KPIs), work orders and maintenance KPIs, OEE and losses, production orders, downtime, SPC and lot traces, forecasts and machines, shifts and
 maintenance, scheduled reports, energy (meters and balance, EnPIs and baselines, peak forecast, CO₂, tariffs), the Compliance pack (audit chain verification, audit trail, signatures and the actions that need one, HACCP status and deviations, retention, history integrity, access reviews — read-only: the MCP server never signs), calculated tags and rules, the module catalog, and the AI-Ops endpoints.

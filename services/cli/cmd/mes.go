@@ -523,7 +523,7 @@ func mesTools() []mcpTool {
 		p["to"] = propStr("End, RFC3339 or YYYY-MM-DD (default: now)")
 		return p
 	}
-	return []mcpTool{
+	return append([]mcpTool{
 		{Name: "list_production_orders", Description: "The organization's production orders (module production_orders): code, item, machine, " +
 			"state (planned, released, running, paused, completed, closed), quantity ordered, good and scrap pieces, progress, source (manual or ERP).",
 			InputSchema: jsonSchema(map[string]interface{}{"status": propStr("States, comma-separated"), "asset_id": propInt("Only this machine")})},
@@ -570,12 +570,12 @@ func mesTools() []mcpTool {
 			"backward, what a lot is made of. Each order comes with its machine's process values over its run.",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{"lot": propStr("Lot id or lot code"),
 				"direction": propStr("forward (default) or backward")}, []string{"lot"})},
-	}
+	}, mesOperationTools()...)
 }
 
 func (s *mcpServer) mesTool(name string, args map[string]interface{}) (string, bool, error) {
 	for _, tool := range []func(string, map[string]interface{}) (string, bool, error){
-		s.mesOrderTool, s.mesDowntimeTool, s.mesQualityTool, s.mesTraceTool,
+		s.mesOrderTool, s.mesOperationTool, s.mesDowntimeTool, s.mesQualityTool, s.mesTraceTool,
 	} {
 		if out, ok, err := tool(name, args); ok {
 			return out, true, err
