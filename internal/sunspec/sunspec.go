@@ -380,7 +380,8 @@ func Summarize(chain []Found) Summary {
 		if err != nil {
 			continue
 		}
-		for _, v := range vals {
+		for k := range vals {
+			v := &vals[k]
 			switch v.Point {
 			case "Mn":
 				s.Manufacturer = v.Text

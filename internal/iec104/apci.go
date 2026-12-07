@@ -135,17 +135,17 @@ func ParseAPDU(b []byte) (APCI, []byte, error) {
 			SendSeq: (uint16(c[0]) | uint16(c[1])<<8) >> 1,
 			RecvSeq: (uint16(c[2]) | uint16(c[3])<<8) >> 1}
 		if n == 4 {
-			return a, nil, errors.New("I-frame without an ASDU")
+			return a, nil, errors.New("an I-frame without an ASDU")
 		}
 		return a, b[6:], nil
 	case c[0]&0x03 == 0x01:
 		if n != 4 {
-			return APCI{}, nil, fmt.Errorf("S-frame of length %d", n)
+			return APCI{}, nil, fmt.Errorf("an S-frame of length %d", n)
 		}
 		return APCI{Kind: FrameS, RecvSeq: (uint16(c[2]) | uint16(c[3])<<8) >> 1}, nil, nil
 	default:
 		if n != 4 {
-			return APCI{}, nil, fmt.Errorf("U-frame of length %d", n)
+			return APCI{}, nil, fmt.Errorf("a U-frame of length %d", n)
 		}
 		switch c[0] {
 		case UStartDTAct, UStartDTCon, UStopDTAct, UStopDTCon, UTestFRAct, UTestFRCon:

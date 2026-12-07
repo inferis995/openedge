@@ -32,9 +32,9 @@ func LoadSeries(ctx context.Context, db *sql.DB, ids []int, from, to time.Time) 
 	for rows.Next() {
 		var id int
 		var s Sample
-		if err := rows.Scan(&id, &s.T, &s.V); err != nil {
+		if serr := rows.Scan(&id, &s.T, &s.V); serr != nil {
 			_ = rows.Close()
-			return nil, err
+			return nil, serr
 		}
 		cp := s
 		out[id].Prev = &cp

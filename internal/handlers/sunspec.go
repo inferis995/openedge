@@ -136,9 +136,9 @@ func (h *SunSpecHandler) Models(c *gin.Context) {
 			if derr != nil {
 				m.Error = derr.Error()
 			} else {
-				for _, v := range vals {
-					if !math.IsNaN(v.Value) && !math.IsInf(v.Value, 0) {
-						m.Points = append(m.Points, v)
+				for k := range vals {
+					if !math.IsNaN(vals[k].Value) && !math.IsInf(vals[k].Value, 0) {
+						m.Points = append(m.Points, vals[k])
 					}
 				}
 			}
@@ -163,6 +163,8 @@ type SunSpecImportRequest struct {
 
 // Import makes the tags, each with its scale factor as scaling.
 // POST /api/gateways/:id/sunspec/import.
+//
+//nolint:gocyclo // models and points, each refused with its reason
 func (h *SunSpecHandler) Import(c *gin.Context) {
 	gw, ok := h.gateway(c)
 	if !ok {
@@ -196,8 +198,8 @@ func (h *SunSpecHandler) Import(c *gin.Context) {
 		}
 		if values[chain[i].ID] == nil { // the first model of an ID (a device with two meters: the first)
 			values[chain[i].ID] = map[string]sunspec.Value{}
-			for _, v := range vals {
-				values[chain[i].ID][v.Point] = v
+			for k := range vals {
+				values[chain[i].ID][vals[k].Point] = vals[k]
 			}
 		}
 	}

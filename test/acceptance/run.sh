@@ -1819,8 +1819,10 @@ sleep 2
 sub "cmd/write/result/$IECGW"; sleep 1; write "$(itid iec_cmd_breaker)" false > /dev/null; wait "$SUB_PID"
 check "single command: selected, executed, confirmed and terminated" "True selected, executed, confirmed and terminated by the station" \
 	"$(result '["success"]') $(result '["message"]')"
-check "…the station saw a select, then an execute" "[True, False]" \
-	"$(iecsim /state | python3 -c "import sys,json; c=[x for x in json.load(sys.stdin)['commands'] if x['ioa']==5001]; print([x['select'] for x in c][-2:])")"
+# c104 runs the select itself (its point is SELECT_AND_EXECUTE: an execute
+# with no select before is refused) and calls back on the execute only.
+check "…the station executed it after the select it requires" "False" \
+	"$(iecsim /state | python3 -c "import sys,json; c=[x for x in json.load(sys.stdin)['commands'] if x['ioa']==5001]; print(c[-1]['select'])")"
 for _ in $(seq 10); do [ "$(current "$(itid ioa_1_1001)")" == False ] && break; sleep 1; done
 check "…and the breaker's state came back open" False "$(current "$(itid ioa_1_1001)")"
 sub "cmd/write/result/$IECGW"; sleep 1; write "$(itid iec_setpoint)" 12.5 > /dev/null; wait "$SUB_PID"
@@ -1844,7 +1846,8 @@ check "remote sites: the gateway's store-and-forward backlog is shown while cut 
 	"$(python3 -c "import json; d=json.load(open('$WORK/last.json'))['sites']; g=[x for s in d for x in s['gateways'] if x['id']==$IECGW][0]; print(g['backlog_bytes'] > 0)")"
 for _ in $(seq 60); do [ "$(current "$(itid ioa_1_2001)")" == 63.5 ] && break; sleep 1; done
 sleep 3
-check "after the outage every event is in the history at its own time" 3 "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM tag_history
+# At least once: a message resent across the outage may be stored twice.
+check "after the outage every event is in the history at its own time" 3 "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(DISTINCT (time, value)) FROM tag_history
 	WHERE tag_id = $(itid ioa_1_2001) AND (time, value) IN (('epoch'::timestamptz + ${CUT[0]} * interval '1 millisecond', 61.5),
 	('epoch'::timestamptz + ${CUT[1]} * interval '1 millisecond', 62.5), ('epoch'::timestamptz + ${CUT[2]} * interval '1 millisecond', 63.5))")"
 check "the driver resent its spool" 1 "$(grep -c 'store-and-forward: resent' "$WORK/driver-iec104.log" | awk '{print ($1>0)}')"

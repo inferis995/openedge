@@ -186,6 +186,7 @@ func periodArgs(args map[string]interface{}, extra url.Values) string {
 	return "?" + q.Encode()
 }
 
+//nolint:gocyclo // one case per tool
 func (s *mcpServer) utilityTool(name string, args map[string]interface{}) (string, bool, error) {
 	need := func(k string) (int, error) {
 		v := intArg(args, k)
@@ -203,15 +204,15 @@ func (s *mcpServer) utilityTool(name string, args map[string]interface{}) (strin
 		base := fmt.Sprintf("/api/gateways/%d/telecontrol", gw)
 		switch name {
 		case "interrogate_telecontrol_station":
-			out, err := s.toolPost(base+"/discover", map[string]interface{}{})
-			return out, true, err
+			out, perr := s.toolPost(base+"/discover", map[string]interface{}{})
+			return out, true, perr
 		case "list_telecontrol_points":
 			path := base + "/points"
 			if q := strArg(args, "q"); q != "" {
 				path += "?q=" + url.QueryEscape(q)
 			}
-			out, err := s.toolGet(path)
-			return out, true, err
+			out, gerr := s.toolGet(path)
+			return out, true, gerr
 		}
 		body := toolArgs(args, "all", "points", "historize")
 		if body["all"] == nil && body["points"] == nil {

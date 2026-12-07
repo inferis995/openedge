@@ -35,11 +35,11 @@ func image() map[uint16]uint16 {
 	put(1, 0)
 	// 103: A=1234 (SF -2: 12.34 A), V=2301 (SF -1), W=8500 (SF 0), Hz=5001 (SF -2), WH=123456789 (SF 0)
 	inv := make([]uint16, 50)
-	inv[0], inv[4] = 1234, uint16(0xFFFE) // A_SF = -2
+	inv[0], inv[4] = 1234, uint16(0xFFFE)                               // A_SF = -2
 	inv[8], inv[9], inv[10], inv[11] = 2301, 2302, 2303, uint16(0xFFFF) // V_SF = -1
 	inv[12], inv[13] = 8500, 0
 	inv[14], inv[15] = 5001, uint16(0xFFFE)
-	inv[16], inv[17] = 0x8000, 0 // VA not implemented
+	inv[16], inv[17] = 0x8000, 0                // VA not implemented
 	inv[20], inv[21] = neg(950), uint16(0xFFFE) // PF -9.5 %? -950 * 10^-2
 	inv[22], inv[23], inv[24] = uint16(123456789>>16), uint16(123456789&0xFFFF), 0
 	inv[36] = 4 // MPPT
@@ -81,6 +81,7 @@ func reader(regs map[uint16]uint16) (Reader, *int) {
 	}, &calls
 }
 
+//nolint:gocyclo // every model and point checked in one walk
 func TestWalkAndDecode(t *testing.T) {
 	read, _ := reader(image())
 	if _, err := WalkChain(read, 0); err == nil {

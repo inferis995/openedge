@@ -166,6 +166,8 @@ type TelecontrolImportRequest struct {
 
 // Import makes tags.
 // POST /api/gateways/:id/telecontrol/import.
+//
+//nolint:gocyclo // reported addresses and codes of two protocols, each refused with its reason
 func (h *TelecontrolHandler) Import(c *gin.Context) {
 	gw, dt, ok := h.gateway(c)
 	if !ok {
@@ -187,8 +189,8 @@ func (h *TelecontrolHandler) Import(c *gin.Context) {
 		return
 	}
 	byAddr := map[string]telecontrol.Point{}
-	for _, p := range pts {
-		byAddr[p.Address] = p
+	for i := range pts {
+		byAddr[pts[i].Address] = pts[i]
 	}
 	var wanted []importTag
 	var errs []string

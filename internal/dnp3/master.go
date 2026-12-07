@@ -1,6 +1,7 @@
 package dnp3
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -223,7 +224,7 @@ func (m *Master) operate(ctx context.Context, g, v byte, index uint16, obj []byt
 					return fmt.Errorf("status %s", CommandStatus(e.Status))
 				}
 				// The echo must be the object sent (its status aside).
-				if len(e.Object) != len(obj) || string(e.Object[:len(obj)-1]) != string(obj[:len(obj)-1]) {
+				if len(e.Object) != len(obj) || !bytes.Equal(e.Object[:len(obj)-1], obj[:len(obj)-1]) {
 					return errors.New("the outstation echoed a different object")
 				}
 				return nil
@@ -315,6 +316,7 @@ func (s *msession) sendLink(fn byte, primary bool) error {
 	return err
 }
 
+//nolint:gocyclo // the startup sequence of a session, step by step
 func (m *Master) runSession(ctx context.Context) error {
 	conn, err := m.Dial(ctx, m.cfg.Address())
 	if err != nil {

@@ -45,6 +45,7 @@ func simGet(t *testing.T, url string, out interface{}) {
 	}
 }
 
+//nolint:gocyclo // one scenario against an independent station, step by step
 func TestAgainstC104(t *testing.T) {
 	py := os.Getenv("OPENEDGE_BACNET_PYTHON")
 	if py == "" {
@@ -78,9 +79,9 @@ func TestAgainstC104(t *testing.T) {
 	c.Logf = t.Logf
 	var mu sync.Mutex
 	last := map[uint32]Update{}
-	c.OnUpdate = func(u Update) {
+	c.OnUpdate = func(u *Update) {
 		mu.Lock()
-		last[u.Object.IOA] = u
+		last[u.Object.IOA] = *u
 		mu.Unlock()
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -91,11 +92,11 @@ func TestAgainstC104(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("no session with c104")
 	}
-	if err := c.Interrogate(ctx); err != nil {
-		t.Fatalf("general interrogation: %v", err)
+	if gerr := c.Interrogate(ctx); gerr != nil {
+		t.Fatalf("general interrogation: %v", gerr)
 	}
-	if err := c.CounterInterrogate(ctx); err != nil {
-		t.Fatalf("counter interrogation: %v", err)
+	if cerr := c.CounterInterrogate(ctx); cerr != nil {
+		t.Fatalf("counter interrogation: %v", cerr)
 	}
 	time.Sleep(300 * time.Millisecond)
 	mu.Lock()

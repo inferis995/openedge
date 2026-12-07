@@ -22,7 +22,7 @@ func unhex(t *testing.T, s string) []byte {
 }
 
 func TestCRCCheckValue(t *testing.T) {
-	// The catalogue check value of CRC-16/DNP.
+	// The catalog check value of CRC-16/DNP.
 	if got := CRC([]byte("123456789")); got != 0xEA82 {
 		t.Fatalf("CRC = %04X, want EA82", got)
 	}
@@ -56,7 +56,7 @@ func TestLinkFrames(t *testing.T) {
 	}
 	// One flipped bit in a data block.
 	b[20] ^= 0x01
-	if _, err := DecodeFrame(b); err == nil {
+	if _, xerr := DecodeFrame(b); xerr == nil {
 		t.Fatal("a corrupted block was accepted")
 	}
 	// Garbage before the start octets is skipped.
@@ -79,7 +79,7 @@ func TestTransportSegmentsAndReassembly(t *testing.T) {
 	if len(segs) != 3 || next != 1 {
 		t.Fatalf("%d segments, next %d", len(segs), next)
 	}
-	if segs[0][0] != TransportFIR|62 || segs[1][0] != 63 || segs[2][0] != TransportFIN|0 {
+	if segs[0][0] != TransportFIR|62 || segs[1][0] != 63 || segs[2][0] != TransportFIN {
 		t.Fatalf("headers %02x %02x %02x", segs[0][0], segs[1][0], segs[2][0])
 	}
 	var r Reassembler
@@ -224,19 +224,19 @@ func TestRequestsAndCommands(t *testing.T) {
 	if c.Code != OpPulseOff {
 		t.Fatalf("pulse off %02x", c.Code)
 	}
-	if _, err := ref.CROBFor(2.0, 1); err == nil {
+	if _, xerr := ref.CROBFor(2.0, 1); xerr == nil {
 		t.Fatal("2 is a CROB value")
 	}
 	for v, want := range map[byte]string{1: "e803000000", 2: "e80300", 3: lef32(1000) + "00", 4: "0000000000408f4000"} {
-		b, err := AnalogCommand(v, 1000)
-		if err != nil || hex.EncodeToString(b) != want {
-			t.Errorf("g41v%d: %x %v", v, b, err)
+		b, aerr := AnalogCommand(v, 1000)
+		if aerr != nil || hex.EncodeToString(b) != want {
+			t.Errorf("g41v%d: %x %v", v, b, aerr)
 		}
 	}
-	if _, err := AnalogCommand(2, 40000); err == nil {
+	if _, xerr := AnalogCommand(2, 40000); xerr == nil {
 		t.Error("40000 fit g41v2")
 	}
-	if _, err := AnalogCommand(1, 1.5); err == nil {
+	if _, xerr := AnalogCommand(1, 1.5); xerr == nil {
 		t.Error("1.5 fit g41v1")
 	}
 	echo := "0c0128" + "0100" + "0400" + "03010000000000000000" + "04"
@@ -247,10 +247,11 @@ func TestRequestsAndCommands(t *testing.T) {
 }
 
 func TestPointRefs(t *testing.T) {
-	good := map[string]string{"1/0": "1/0", "30/5": "30/5", "10/4": "10/4", "12/7": "12/7", "40/1:float": "40/1:float",
-		"41/3:int16": "41/3:int16", "1/0>12/0": "1/0>12/0", "1/0:trip_close>0": "1/0:trip_close>12/0", "30/2>7": "30/2>41/7",
-		" 20 / 65535 ": "20/65535", "3/2": "3/2", "21/0": "21/0"}
-	for in, want := range good {
+	good := [][2]string{{"1/0", "1/0"}, {"30/5", "30/5"}, {"10/4", "10/4"}, {"12/7", "12/7"}, {"40/1:float", "40/1:float"},
+		{"41/3:int16", "41/3:int16"}, {"1/0>12/0", "1/0>12/0"}, {"1/0:trip_close>0", "1/0:trip_close>12/0"}, {"30/2>7", "30/2>41/7"},
+		{" 20 / 65535 ", "20/65535"}, {"3/2", "3/2"}, {"21/0", "21/0"}}
+	for _, g := range good {
+		in, want := g[0], g[1]
 		r, err := ParsePointRef(in)
 		if err != nil || r.Code() != want {
 			t.Errorf("%q: %q %v", in, r.Code(), err)
@@ -380,8 +381,10 @@ func (f *fakeOutstation) unsolicited(frag []byte) {
 	f.send(c, frag)
 }
 
+//nolint:gocyclo // one scenario against a scripted outstation, step by step
 func TestMasterPollsCommandsSyncsTimeAndTakesUnsolicited(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	var lc net.ListenConfig
+	ln, err := lc.Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -460,8 +463,8 @@ func TestMasterPollsCommandsSyncsTimeAndTakesUnsolicited(t *testing.T) {
 	if err != nil || !res.Selected || !res.Operated {
 		t.Fatalf("SBO %+v %v", res, err)
 	}
-	if _, err := m.OperateAnalog(ctx, 1, 3, 12.5, false); err != nil {
-		t.Fatalf("direct operate: %v", err)
+	if _, xerr := m.OperateAnalog(ctx, 1, 3, 12.5, false); xerr != nil {
+		t.Fatalf("direct operate: %v", xerr)
 	}
 	os.mu.Lock()
 	os.refuse = true

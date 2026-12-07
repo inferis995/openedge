@@ -39,6 +39,8 @@ var crobOptions = map[string]bool{"latch": true, "pulse": true, "trip_close": tr
 var aoOptions = map[string]bool{"int32": true, "int16": true, "float": true, "double": true}
 
 // ParsePointRef reads a tag code.
+//
+//nolint:gocyclo // every form of a code, each with its own error
 func ParsePointRef(code string) (PointRef, error) {
 	var r PointRef
 	s := strings.TrimSpace(code)

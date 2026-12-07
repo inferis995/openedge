@@ -415,7 +415,7 @@ func (d *Driver) onState(up bool, addr string, err error) {
 
 // onUpdate takes one object: every tag at its address gets it, with the
 // station's time when the type carries one.
-func (d *Driver) onUpdate(u iec104.Update) {
+func (d *Driver) onUpdate(u *iec104.Update) {
 	ts := u.Received
 	if u.Object.HasTime() {
 		ts = u.Object.Time

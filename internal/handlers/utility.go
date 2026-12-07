@@ -139,7 +139,7 @@ func (h *UtilityHandler) Sites(c *gin.Context) {
 		var sid int
 		var sname string
 		var g RemoteGateway
-		if err := rows.Scan(&sid, &sname, &g.ID, &g.Name, &g.DriverType, &g.Enabled, &g.Health, &g.HealthAt); err != nil {
+		if serr := rows.Scan(&sid, &sname, &g.ID, &g.Name, &g.DriverType, &g.Enabled, &g.Health, &g.HealthAt); serr != nil {
 			_ = rows.Close()
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the sites"})
 			return
@@ -193,6 +193,7 @@ func (h *UtilityHandler) Sites(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"sites": out, "generated_at": time.Now()})
 }
 
+//nolint:gocyclo // one source per field of the view
 func (h *UtilityHandler) fillGateway(ctx context.Context, g *RemoteGateway, tags []int) {
 	g.Tags = len(tags)
 	if g.HealthAt != nil {
@@ -746,6 +747,7 @@ func unitOK(u string, list ...string) bool {
 	return false
 }
 
+//nolint:gocyclo // one check per field
 func (r *PlantRequest) merge(p *utility.Plant) error {
 	if s := strings.TrimSpace(r.Name); s != "" {
 		p.Name = s

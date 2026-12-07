@@ -32,7 +32,7 @@ type Client struct {
 	// OnUpdate receives every monitored object (spontaneous, interrogated,
 	// periodic, return information). It runs on the reading goroutine:
 	// it must not block.
-	OnUpdate func(Update)
+	OnUpdate func(*Update)
 	// OnState is told when a connection is started (up, its address) and
 	// when it is lost.
 	OnState func(up bool, addr string, err error)
@@ -201,7 +201,7 @@ func (c *Client) current() *session {
 	return c.sess
 }
 
-// GIRequested is signalled when the station announces it (re)initialized
+// GIRequested is signaled when the station announces it (re)initialized
 // (M_EI_NA_1): the driver interrogates again.
 func (c *Client) GIRequested() <-chan struct{} { return c.giAgain }
 
@@ -468,7 +468,7 @@ func (s *session) dispatch(a *ASDU, now time.Time) {
 	case a.Type.Monitor():
 		if s.c.OnUpdate != nil {
 			for i := range a.Objects {
-				s.c.OnUpdate(Update{Type: a.Type, COT: a.COT, CA: a.CA, Object: a.Objects[i], Received: now})
+				s.c.OnUpdate(&Update{Type: a.Type, COT: a.COT, CA: a.CA, Object: a.Objects[i], Received: now})
 			}
 		}
 		return

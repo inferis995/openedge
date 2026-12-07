@@ -104,6 +104,8 @@ func cfgInt(m map[string]interface{}, k string, lo, hi int, def int) (int, error
 }
 
 // ParseGatewayConfig reads and checks an IEC_104 gateway's settings.
+//
+//nolint:gocyclo // one check per setting
 func ParseGatewayConfig(m map[string]interface{}) (GatewayConfig, error) {
 	c := GatewayConfig{Port: 2404, BackupPort: 2404, CommonAddress: 1, K: 12, W: 8,
 		T0: 30 * time.Second, T1: 15 * time.Second, T2: 10 * time.Second, T3: 20 * time.Second,

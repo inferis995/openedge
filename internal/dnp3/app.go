@@ -227,6 +227,8 @@ func ParseEchoes(b []byte) ([]Echo, error) {
 
 // walkObjects calls fn for every object: obj is its octets, or, for a
 // packed variation, packed is its value plus one.
+//
+//nolint:gocyclo // the qualifiers of IEEE 1815 table 4-6, one case each
 func walkObjects(b []byte, fn func(oh *ObjectHeader, idx uint32, obj []byte, packed int)) ([]ObjectHeader, error) {
 	var headers []ObjectHeader
 	for len(b) > 0 {
@@ -334,58 +336,27 @@ func packedBits(g, v byte) int {
 	return 0
 }
 
+// objectSizes are the octets of one object of each group and variation
+// read (packed variations aside).
+var objectSizes = map[[2]byte]int{
+	{1, 2}: 1, {2, 1}: 1, {2, 2}: 7, {2, 3}: 3, {3, 2}: 1, {4, 1}: 1, {4, 2}: 7, {4, 3}: 3,
+	{10, 2}: 1, {11, 1}: 1, {11, 2}: 7, {12, 1}: 11,
+	{20, 1}: 5, {20, 2}: 3, {20, 5}: 4, {20, 6}: 2,
+	{21, 1}: 5, {21, 2}: 3, {21, 5}: 11, {21, 6}: 9, {21, 9}: 4, {21, 10}: 2,
+	{22, 1}: 5, {22, 2}: 3, {22, 5}: 11, {22, 6}: 9,
+	{23, 1}: 5, {23, 2}: 3, {23, 5}: 11, {23, 6}: 9,
+	{30, 1}: 5, {30, 2}: 3, {30, 3}: 4, {30, 4}: 2, {30, 5}: 5, {30, 6}: 9,
+	{32, 1}: 5, {32, 2}: 3, {32, 3}: 11, {32, 4}: 9, {32, 5}: 5, {32, 6}: 9, {32, 7}: 11, {32, 8}: 15,
+	{42, 1}: 5, {42, 2}: 3, {42, 3}: 11, {42, 4}: 9, {42, 5}: 5, {42, 6}: 9, {42, 7}: 11, {42, 8}: 15,
+	{40, 1}: 5, {40, 2}: 3, {40, 3}: 5, {40, 4}: 9,
+	{41, 1}: 5, {41, 2}: 3, {41, 3}: 5, {41, 4}: 9,
+	{50, 1}: 6, {50, 3}: 6, {51, 1}: 6, {51, 2}: 6, {52, 1}: 2, {52, 2}: 2,
+}
+
 // objectSize is the octets of one object of g/v.
 func objectSize(g, v byte) (int, bool) {
-	switch g {
-	case 1:
-		return 1, v == 2
-	case 2:
-		return map[byte]int{1: 1, 2: 7, 3: 3}[v], v >= 1 && v <= 3
-	case 3:
-		return 1, v == 2
-	case 4:
-		return map[byte]int{1: 1, 2: 7, 3: 3}[v], v >= 1 && v <= 3
-	case 10:
-		return 1, v == 2
-	case 11:
-		return map[byte]int{1: 1, 2: 7}[v], v == 1 || v == 2
-	case 12:
-		return 11, v == 1
-	case 20, 22:
-		s := map[byte]int{1: 5, 2: 3, 5: 4, 6: 2}
-		if g == 22 {
-			s = map[byte]int{1: 5, 2: 3, 5: 11, 6: 9}
-		}
-		n, ok := s[v]
-		return n, ok
-	case 21, 23:
-		s := map[byte]int{1: 5, 2: 3, 5: 11, 6: 9, 9: 4, 10: 2}
-		if g == 23 {
-			s = map[byte]int{1: 5, 2: 3, 5: 11, 6: 9}
-		}
-		n, ok := s[v]
-		return n, ok
-	case 30:
-		n, ok := map[byte]int{1: 5, 2: 3, 3: 4, 4: 2, 5: 5, 6: 9}[v]
-		return n, ok
-	case 32, 42:
-		n, ok := map[byte]int{1: 5, 2: 3, 3: 11, 4: 9, 5: 5, 6: 9, 7: 11, 8: 15}[v]
-		return n, ok
-	case 40:
-		n, ok := map[byte]int{1: 5, 2: 3, 3: 5, 4: 9}[v]
-		return n, ok
-	case 41:
-		n, ok := map[byte]int{1: 5, 2: 3, 3: 5, 4: 9}[v]
-		return n, ok
-	case 50:
-		n, ok := map[byte]int{1: 6, 3: 6}[v]
-		return n, ok
-	case 51:
-		return 6, v == 1 || v == 2
-	case 52:
-		return 2, v == 1 || v == 2
-	}
-	return 0, false
+	n, ok := objectSizes[[2]byte{g, v}]
+	return n, ok
 }
 
 // time48 reads a DNP3 absolute time: milliseconds since 1970-01-01 UTC in
@@ -409,6 +380,8 @@ func f32(b []byte) float64 { return float64(math.Float32frombits(binary.LittleEn
 func f64(b []byte) float64 { return math.Float64frombits(binary.LittleEndian.Uint64(b)) }
 
 // decodeObject reads one object of a measurement group.
+//
+//nolint:gocyclo // the object layouts of IEEE 1815 Annex A, one case each
 func decodeObject(g, v byte, o []byte, cto time.Time) (Measurement, bool) {
 	pt, ok := PointTypeOf(g)
 	if !ok {
@@ -634,7 +607,7 @@ func AnalogCommand(v byte, value float64) ([]byte, error) {
 func CommandStatus(code byte) string {
 	names := []string{"SUCCESS", "TIMEOUT", "NO_SELECT", "FORMAT_ERROR", "NOT_SUPPORTED", "ALREADY_ACTIVE",
 		"HARDWARE_ERROR", "LOCAL", "TOO_MANY_OPS", "NOT_AUTHORIZED", "AUTOMATION_INHIBIT", "PROCESSING_LIMITED",
-		"OUT_OF_RANGE", "DOWNSTREAM_LOCAL", "ALREADY_COMPLETE", "BLOCKED", "CANCELLED", "BLOCKED_OTHER_MASTER",
+		"OUT_OF_RANGE", "DOWNSTREAM_LOCAL", "ALREADY_COMPLETE", "BLOCKED", "CANCELLED", "BLOCKED_OTHER_MASTER", //nolint:misspell // the standard's name
 		"DOWNSTREAM_FAIL"}
 	c := code & 0x7f
 	if int(c) < len(names) {

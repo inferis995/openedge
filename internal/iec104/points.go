@@ -165,6 +165,8 @@ func (r PointRef) CommandType(dataType string) (TypeID, uint32, error) {
 
 // CommandValue is the value a command carries: 0/1 for a single command,
 // 1 (off) or 2 (on) for a double command, the number for a set point.
+//
+//nolint:gocyclo // one rule per command type
 func CommandValue(t TypeID, v interface{}) (float64, error) {
 	f, isBool, err := number(v)
 	if err != nil {

@@ -159,8 +159,8 @@ func (d *Driver) discover() {
 	}
 	d.linkMu.Lock()
 	pts := make([]telecontrol.Point, 0, len(d.seen))
-	for _, p := range d.seen {
-		pts = append(pts, p)
+	for k := range d.seen {
+		pts = append(pts, d.seen[k])
 	}
 	d.linkMu.Unlock()
 	sort.Slice(pts, func(i, j int) bool { return pts[i].Address < pts[j].Address })

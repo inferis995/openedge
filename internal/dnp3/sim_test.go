@@ -45,6 +45,7 @@ func simGet(t *testing.T, url string, out interface{}) {
 	}
 }
 
+//nolint:gocyclo // one scenario against an independent outstation, step by step
 func TestAgainstDnp3py(t *testing.T) {
 	py := os.Getenv("OPENEDGE_BACNET_PYTHON")
 	if py == "" {

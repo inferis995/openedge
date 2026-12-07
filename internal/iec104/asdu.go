@@ -116,40 +116,17 @@ const (
 	CotUnkIOA   COT = 47
 )
 
+var cotNames = map[COT]string{
+	CotPer: "periodic", CotBack: "background", CotSpont: "spontaneous", CotInit: "initialized", CotReq: "request",
+	CotAct: "activation", CotActCon: "activation confirmation", CotDeact: "deactivation",
+	CotDeactCon: "deactivation confirmation", CotActTerm: "activation termination", CotRetRem: "return, remote command",
+	CotRetLoc: "return, local command", CotUnkType: "unknown type", CotUnkCOT: "unknown cause",
+	CotUnkCA: "unknown common address", CotUnkIOA: "unknown object address",
+}
+
 func (c COT) String() string {
-	switch c {
-	case CotPer:
-		return "periodic"
-	case CotBack:
-		return "background"
-	case CotSpont:
-		return "spontaneous"
-	case CotInit:
-		return "initialized"
-	case CotReq:
-		return "request"
-	case CotAct:
-		return "activation"
-	case CotActCon:
-		return "activation confirmation"
-	case CotDeact:
-		return "deactivation"
-	case CotDeactCon:
-		return "deactivation confirmation"
-	case CotActTerm:
-		return "activation termination"
-	case CotRetRem:
-		return "return, remote command"
-	case CotRetLoc:
-		return "return, local command"
-	case CotUnkType:
-		return "unknown type"
-	case CotUnkCOT:
-		return "unknown cause"
-	case CotUnkCA:
-		return "unknown common address"
-	case CotUnkIOA:
-		return "unknown object address"
+	if n, ok := cotNames[c]; ok {
+		return n
 	}
 	if c >= 20 && c <= 36 {
 		return "interrogated"

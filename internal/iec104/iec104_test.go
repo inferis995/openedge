@@ -241,11 +241,12 @@ func TestCommandsEncode(t *testing.T) {
 }
 
 func TestPointRefs(t *testing.T) {
-	good := map[string]string{
-		"1/1001": "1/1001", " 1 / 1001 :SP ": "1/1001:sp", "2/2001:me_nc": "2/2001:me_nc",
-		"1/1001:dp>5001": "1/1001:dp>5001", "1/6001:se_nc": "1/6001:se_nc", "65534/16777215:it": "65534/16777215:it",
+	good := [][2]string{
+		{"1/1001", "1/1001"}, {" 1 / 1001 :SP ", "1/1001:sp"}, {"2/2001:me_nc", "2/2001:me_nc"},
+		{"1/1001:dp>5001", "1/1001:dp>5001"}, {"1/6001:se_nc", "1/6001:se_nc"}, {"65534/16777215:it", "65534/16777215:it"},
 	}
-	for in, want := range good {
+	for _, g := range good {
+		in, want := g[0], g[1]
 		r, err := ParsePointRef(in)
 		if err != nil || r.Code() != want {
 			t.Errorf("%q: %q %v", in, r.Code(), err)
@@ -342,7 +343,8 @@ type fakeStation struct {
 }
 
 func newFakeStation(t *testing.T) *fakeStation {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	var lc net.ListenConfig
+	ln, err := lc.Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -446,15 +448,16 @@ func testConfig(addr string) GatewayConfig {
 	return c
 }
 
+//nolint:gocyclo // one scenario against a scripted station, step by step
 func TestClientInterrogatesCommandsAndKeepsSourceTime(t *testing.T) {
 	st := newFakeStation(t)
 	cfg := testConfig(st.ln.Addr().String())
 	c := NewClient(&cfg)
 	var mu sync.Mutex
 	var got []Update
-	c.OnUpdate = func(u Update) {
+	c.OnUpdate = func(u *Update) {
 		mu.Lock()
-		got = append(got, u)
+		got = append(got, *u)
 		mu.Unlock()
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -489,8 +492,8 @@ func TestClientInterrogatesCommandsAndKeepsSourceTime(t *testing.T) {
 	if sel.Objects[0].Quality&SelectBit == 0 || exe.Objects[0].Quality&SelectBit != 0 || exe.Objects[0].IOA != 5001 {
 		t.Fatalf("select %+v execute %+v", sel, exe)
 	}
-	if _, err := c.Command(ctx, CSeNc1, 1, 6001, 12.5, false); err != nil {
-		t.Fatalf("direct set point: %v", err)
+	if _, xerr := c.Command(ctx, CSeNc1, 1, 6001, 12.5, false); xerr != nil {
+		t.Fatalf("direct set point: %v", xerr)
 	}
 	st.mu.Lock()
 	st.refuse = true
@@ -516,7 +519,8 @@ func TestClientInterrogatesCommandsAndKeepsSourceTime(t *testing.T) {
 func TestClientFailsOverToTheBackupAddress(t *testing.T) {
 	st := newFakeStation(t)
 	// The primary refuses connections: a closed port.
-	dead, _ := net.Listen("tcp", "127.0.0.1:0")
+	var dlc net.ListenConfig
+	dead, _ := dlc.Listen(context.Background(), "tcp", "127.0.0.1:0")
 	deadAddr := dead.Addr().String()
 	_ = dead.Close()
 	h1, p1, _ := net.SplitHostPort(deadAddr)

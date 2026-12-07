@@ -43,9 +43,10 @@ func (h *EquipmentHandler) templates() []equipment.Template {
 
 // find is a template of this handler's packs.
 func (h *EquipmentHandler) find(id string) (equipment.Template, bool) {
-	for _, t := range h.templates() {
-		if t.ID == id {
-			return t, true
+	list := h.templates()
+	for i := range list {
+		if list[i].ID == id {
+			return list[i], true
 		}
 	}
 	return equipment.Template{}, false
