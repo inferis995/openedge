@@ -1887,7 +1887,8 @@ for _ in $(seq 20); do [ "$(current "$(dtid dnp_flow)")" == 425 ] && break; slee
 check "values: binary input, binary output, analog input, counter" "True True 425 100000" \
 	"$(current "$(dtid dnp_breaker)") $(current "$(dtid dnp_relay)") $(current "$(dtid dnp_flow)") $(current "$(dtid dnp_energy)")"
 check "quality: COMM_LOST is bad" 2 "$(api GET "/tags/$(dtid dnp_sensor)/current" > /dev/null; json '.get("q")')"
-EVT=$(( $(now_ms) - 2345 ))
+# Newer than the integrity poll's static value, or it is history only.
+EVT=$(now_ms)
 dnpsim "/event?kind=counter&index=0&value=100250&ts=$EVT" > /dev/null
 dnpsim "/event?kind=ai&index=0&value=512" > /dev/null
 for _ in $(seq 20); do [ "$(current "$(dtid dnp_energy)")" == 100250 ] && [ "$(current "$(dtid dnp_flow)")" == 512 ] && break; sleep 1; done
@@ -1930,7 +1931,7 @@ check "points decoded with their scale factors" "12.34 230.1 50.01 8500.0 -1500.
 	"$(python3 -c "
 import json
 d = {m['id']: {p['point']: p['value'] for p in m['points']} for m in json.load(open('$WORK/last.json'))['models']}
-print(round(d[103]['A'], 2), round(d[103]['PhVphA'], 1), round(d[103]['Hz'], 2), d[103]['W'], d[203]['W'], d[203]['TotWhExp'])")"
+print(round(d[103]['A'], 2), round(d[103]['PhVphA'], 1), round(d[103]['Hz'], 2), float(d[103]['W']), float(d[203]['W']), float(d[203]['TotWhExp']))")"
 api POST "/gateways/$SSGW/sunspec/import" '{"models":[103,203],"prefix":"inv"}' > /dev/null
 check "import: the monitoring points of the inverter and the meter" "21 []" "$(json '["created"]') $(json '["errors"]')"
 sstid() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT id FROM tags WHERE gateway_id = $SSGW AND alias = '$1'"; }
@@ -1957,7 +1958,7 @@ check "IEC 61724: energy, irradiation, specific yield, PR, availability as compu
 	"$(python3 -c "
 import json
 p = json.load(open('$WORK/last.json'))['performance']
-print(round(p['energy_kwh'], 1), round(p['irradiation_kwh_m2'], 3), round(p['specific_yield_kwh_kwp'], 3), round(p['performance_ratio'], 3), round(p['availability_pct'], 1))")"
+print(round(float(p['energy_kwh']), 1), round(float(p['irradiation_kwh_m2']), 3), round(float(p['specific_yield_kwh_kwp']), 3), round(float(p['performance_ratio']), 3), round(float(p['availability_pct']), 1))")"
 check "a report template can carry the plant (pv_performance)" 201 \
 	"$(api POST /reports/templates "{\"name\":\"Produzione FV\",\"definition\":{\"title\":\"Produzione FV\",\"sections\":[{\"type\":\"pv_performance\",\"plant_id\":$PLANT}]}}")"
 check "water templates: well, tank, pumping station, treatment plant" "well tank pumping_station treatment_plant" \
@@ -1979,9 +1980,9 @@ DIST=$(json '["id"]')
 check "rival: a district on our meters is refused" 400 "$(rapi POST /utility/water/districts "{\"name\":\"X\",\"inputs\":[$DIN]}")"
 api GET "/utility/water/districts/$DIST/balance?from=${NIGHT}T00:00:00%2B01:00&to=${NIGHT}T04:00:00%2B01:00" > /dev/null
 check "water balance: inputs − outputs over the night" "115.5 16.0 99.5" \
-	"$(python3 -c "import json; b=json.load(open('$WORK/last.json'))['balance']; print(round(b['input_m3'],1), round(b['output_m3'],1), round(b['loss_m3'],1))")"
+	"$(python3 -c "import json; b=json.load(open('$WORK/last.json'))['balance']; print(round(float(b['input_m3']),1), round(float(b['output_m3']),1), round(float(b['loss_m3']),1))")"
 check "the night evaluated: MNF 8 m³/h over 5, alarm raised" "200 8.0 raised" \
-	"$(api POST "/utility/water/districts/$DIST/mnf/evaluate" "{\"night\":\"$NIGHT\"}") $(json '["flow"]["mnf_m3h"]') $(json '["action"]')"
+	"$(api POST "/utility/water/districts/$DIST/mnf/evaluate" "{\"night\":\"$NIGHT\"}") $(json '["flow"]["mnf_m3h"] * 1.0') $(json '["action"]')"
 MNFA=$(json '["alarm_event_id"]')
 check "…an alarm of the ISA-18.2 workflow, on the console" "mnf_leak True" \
 	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT alarm_type FROM alarm_events WHERE id = $MNFA") $(api GET /alarms/active > /dev/null; python3 -c "
@@ -1992,7 +1993,7 @@ check "…acknowledged like any alarm" 200 "$(api POST "/alarms/$MNFA/ack" '{"co
 api PUT "/utility/water/districts/$DIST" '{"mnf_threshold_m3h":10}' > /dev/null
 check "under a new threshold the night clears the alarm" "cleared t" \
 	"$(api POST "/utility/water/districts/$DIST/mnf/evaluate" "{\"night\":\"$NIGHT\"}" > /dev/null; json '["action"]') $(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT clear_time IS NOT NULL FROM alarm_events WHERE id = $MNFA")"
-check "the night is stored" "1 8.0" "$(api GET "/utility/water/districts/$DIST/mnf" > /dev/null; python3 -c "import json; n=json.load(open('$WORK/last.json'))['nights']; print(len(n), n[0]['mnf_m3h'])")"
+check "the night is stored" "1 8.0" "$(api GET "/utility/water/districts/$DIST/mnf" > /dev/null; python3 -c "import json; n=json.load(open('$WORK/last.json'))['nights']; print(len(n), float(n[0]['mnf_m3h']))")"
 check "pump efficiency as a calculated tag (kWh/m³)" 201 \
 	"$(api POST /utility/water/pump-efficiency "{\"alias\":\"pompa1_kwh_m3\",\"power_tag_id\":$(sstid inv_103_w),\"flow_tag_id\":$DIN}")"
 api GET /utility/sites > /dev/null

@@ -20,7 +20,8 @@ type Master struct {
 	cfg GatewayConfig
 
 	// OnMeasurements receives the points of every response (solicited or
-	// unsolicited). It runs on the reading goroutine: it must not block.
+	// unsolicited), in order, on a goroutine of its own: a slow consumer
+	// never stalls the link.
 	OnMeasurements func(ms []Measurement, unsolicited bool, received time.Time)
 	// OnState is told when a session comes up (after the integrity poll)
 	// and when it is lost.
@@ -39,11 +40,18 @@ type Master struct {
 	iinMu   sync.Mutex
 	lastIIN uint16
 	pollNow chan struct{}
+	queue   chan batch
+}
+
+type batch struct {
+	ms          []Measurement
+	unsolicited bool
+	received    time.Time
 }
 
 // NewMaster builds a master; Run connects it.
 func NewMaster(cfg *GatewayConfig) *Master {
-	m := &Master{cfg: *cfg, Now: time.Now, pollNow: make(chan struct{}, 1)}
+	m := &Master{cfg: *cfg, Now: time.Now, pollNow: make(chan struct{}, 1), queue: make(chan batch, 4096)}
 	m.Dial = func(ctx context.Context, addr string) (net.Conn, error) {
 		d := net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
 		return d.DialContext(ctx, "tcp", addr)
@@ -75,6 +83,18 @@ func (m *Master) IIN() uint16 {
 // restart, synchronize the clock when asked, enable unsolicited responses,
 // then poll events and integrity at their intervals.
 func (m *Master) Run(ctx context.Context) {
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case b := <-m.queue:
+				if m.OnMeasurements != nil {
+					m.OnMeasurements(b.ms, b.unsolicited, b.received)
+				}
+			}
+		}
+	}()
 	backoff := time.Second
 	for ctx.Err() == nil {
 		start := time.Now()
@@ -558,8 +578,12 @@ func (s *msession) fragment(frag []byte) {
 	if perr != nil {
 		m.logf("response objects: %v", perr)
 	}
-	if len(ms) > 0 && m.OnMeasurements != nil {
-		m.OnMeasurements(ms, unsol, now)
+	if len(ms) > 0 {
+		select {
+		case m.queue <- batch{ms: ms, unsolicited: unsol, received: now}:
+		case <-s.closed:
+			return
+		}
 	}
 	if unsol {
 		if h.IIN&IINDeviceRestart != 0 {

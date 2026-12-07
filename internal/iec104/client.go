@@ -30,8 +30,9 @@ type Client struct {
 	cfg GatewayConfig
 
 	// OnUpdate receives every monitored object (spontaneous, interrogated,
-	// periodic, return information). It runs on the reading goroutine:
-	// it must not block.
+	// periodic, return information), in order, on a goroutine of its own:
+	// a slow consumer (a broker that is away) never stalls the link, whose
+	// TESTFR and acknowledgements must go on.
 	OnUpdate func(*Update)
 	// OnState is told when a connection is started (up, its address) and
 	// when it is lost.
@@ -44,11 +45,16 @@ type Client struct {
 	mu      sync.Mutex
 	sess    *session
 	giAgain chan struct{}
+	queue   chan *Update
 }
+
+// queueLen is the objects waiting for OnUpdate before the reading
+// goroutine waits too.
+const queueLen = 65536
 
 // NewClient builds a client; Run connects it.
 func NewClient(cfg *GatewayConfig) *Client {
-	c := &Client{cfg: *cfg, giAgain: make(chan struct{}, 1)}
+	c := &Client{cfg: *cfg, giAgain: make(chan struct{}, 1), queue: make(chan *Update, queueLen)}
 	c.Dial = func(ctx context.Context, addr string) (net.Conn, error) {
 		d := net.Dialer{Timeout: c.cfg.T0, KeepAlive: 30 * time.Second}
 		return d.DialContext(ctx, "tcp", addr)
@@ -76,6 +82,18 @@ func (c *Client) Connected() (bool, string) {
 // that answers, starts data transfer, interrogates, and goes to the other
 // address when the connection fails.
 func (c *Client) Run(ctx context.Context) {
+	go func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case u := <-c.queue:
+				if c.OnUpdate != nil {
+					c.OnUpdate(u)
+				}
+			}
+		}
+	}()
 	addrs := c.cfg.Addresses()
 	backoff := time.Second
 	next := 0
@@ -466,9 +484,11 @@ func (s *session) dispatch(a *ASDU, now time.Time) {
 		}
 		return
 	case a.Type.Monitor():
-		if s.c.OnUpdate != nil {
-			for i := range a.Objects {
-				s.c.OnUpdate(&Update{Type: a.Type, COT: a.COT, CA: a.CA, Object: a.Objects[i], Received: now})
+		for i := range a.Objects {
+			select {
+			case s.c.queue <- &Update{Type: a.Type, COT: a.COT, CA: a.CA, Object: a.Objects[i], Received: now}:
+			case <-s.closed:
+				return
 			}
 		}
 		return

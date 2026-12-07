@@ -544,6 +544,12 @@ How this file is kept (docs/RELEASES.md):
 
 ### Fixed
 
+- **A scaled INT tag of the Modbus driver was published in raw counts.**
+  The driver reads a register as a 16-bit integer, which the
+  engineering-unit conversion did not take as a number: the value went out
+  unscaled (a frequency of 5001 for 50.01 Hz). 8- and 16-bit integers are
+  scaled now.
+
 - **In shared-database high availability, opening the HA status could stop
   the drivers.** `/api/system/ha`, `/health/ha` and the report scheduler in
   core-api asked for the role the way driver-manager does, which takes the
