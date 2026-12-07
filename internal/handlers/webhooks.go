@@ -18,6 +18,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/lib/pq"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 )
 
 // WebhooksHandler manages webhook CRUD and delivery.
@@ -63,6 +64,13 @@ func (h *WebhooksHandler) Create(c *gin.Context) {
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	// The outbound policy (internal/netguard): not the server itself, a
+	// link-local or metadata address, nor (with outbound_block_private) a
+	// private network. Checked again at every delivery.
+	if err := netguard.ValidateURL(c.Request.Context(), req.URL); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "url: " + err.Error()})
 		return
 	}
 
@@ -227,7 +235,9 @@ func DeliverWebhookTo(db *sql.DB, orgID, webhookID int, event string, payload in
 
 func deliverWithRetry(db *sql.DB, webhookID int, url, secret string, body []byte) {
 	sig := computeSignature(secret, body)
-	client := &http.Client{Timeout: 10 * time.Second}
+	// Every delivery (and every redirect) dials under the outbound policy:
+	// a name that resolves to a refused address now is refused now.
+	client := netguard.NewClient(10 * time.Second)
 
 	var lastCode int
 	var lastErr string

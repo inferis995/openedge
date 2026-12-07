@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -18,6 +17,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/mes/erp"
+	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 )
 
 // ConnectorConfig is how a connector talks to its ERP.
@@ -105,13 +105,16 @@ func (s *Store) GetConnector(ctx context.Context, org, id int) (*Connector, erro
 	return c, err
 }
 
+// checkURL checks a URL the connector calls against the outbound policy
+// (internal/netguard): http(s) without credentials, not the server itself, a
+// link-local or metadata address, nor (with outbound_block_private) a
+// private network. The policy is applied again at every connection.
 func checkURL(raw, what string) error {
 	if raw == "" {
 		return nil
 	}
-	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
-		return invalid("%s: an http(s) URL without credentials in it", what)
+	if err := netguard.ValidateURL(context.Background(), raw); err != nil {
+		return invalid("%s: %v", what, err)
 	}
 	return nil
 }
@@ -469,7 +472,9 @@ func (s *Store) connectorDir(c *Connector, sub string) string {
 	return filepath.Join(ERPDir, fmt.Sprint(c.OrgID), fmt.Sprint(c.ID), sub)
 }
 
-var erpHTTP = &http.Client{Timeout: 30 * time.Second}
+// erpHTTP dials under the outbound policy at every connection and every
+// redirect (internal/netguard).
+var erpHTTP = netguard.NewClient(30 * time.Second)
 
 func (s *Store) authorize(req *http.Request, c *Connector) error {
 	if c.secret == "" {

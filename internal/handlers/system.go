@@ -13,6 +13,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/commands"
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 	"github.com/ralph/industrial-edge-middleware/internal/settings"
 	"github.com/ralph/industrial-edge-middleware/internal/uns"
 	"strconv"
@@ -244,6 +245,10 @@ func (h *SystemHandler) GetSettings(c *gin.Context) {
 // edited the field, and the UPDATE skips empty secret values so the
 // stored credential is preserved.
 func isSecretKey(key string) bool {
+	// A switch about private networks is not a private value.
+	if strings.HasSuffix(key, "_block_private") {
+		return false
+	}
 	for _, marker := range []string{"password", "token", "secret", "private", "api_key"} {
 		if strings.Contains(key, marker) {
 			return true
@@ -264,6 +269,9 @@ type UpdateSettingsRequest struct {
 	// On a server organizations share, their forwards may not reach private
 	// networks (the LAN behind the server is nobody's).
 	MQTTForwardBlockPrivate *bool   `json:"mqtt_forward_block_private"`
+	// The outbound connectors (ERP, SAP, AODB, webhooks, notifications)
+	// may not reach private networks either (internal/netguard).
+	OutboundBlockPrivate *bool `json:"outbound_block_private"`
 	MQTTBrokerMode          *string `json:"mqtt_broker_mode"`
 	MQTTExternalHost        *string `json:"mqtt_external_host"`
 	MQTTExternalPort        *int    `json:"mqtt_external_port"`
@@ -364,6 +372,14 @@ func (h *SystemHandler) UpdateSettings(c *gin.Context) {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update mqtt_forward_block_private"})
 			return
 		}
+	}
+	if req.OutboundBlockPrivate != nil {
+		if err := h.upsertSetting(netguard.SettingKey, strconv.FormatBool(*req.OutboundBlockPrivate)); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update " + netguard.SettingKey})
+			return
+		}
+		// At once on this server; the others read it within a minute.
+		netguard.SetBlockPrivate(*req.OutboundBlockPrivate)
 	}
 
 	// Update settings in database using UPSERT (insert or update)

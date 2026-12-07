@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 )
 
 // maxBufferedLines caps the in-memory backlog kept across failed flushes.
@@ -45,8 +47,9 @@ type influxCfg struct {
 // NewInfluxDBConnector creates the connector and starts the background worker.
 func NewInfluxDBConnector(db *sql.DB) *InfluxDBConnector {
 	c := &InfluxDBConnector{
-		db:     db,
-		client: &http.Client{Timeout: 15 * time.Second},
+		db: db,
+		// influx_url is an administrator's: dialled under the outbound policy.
+		client: netguard.NewClient(15 * time.Second),
 	}
 	c.reload()
 	go c.run()

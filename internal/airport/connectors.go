@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -17,6 +16,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/mes/erp"
+	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 )
 
 // AODB connectors: how the flight plan reaches the platform.
@@ -81,9 +81,11 @@ func (in *ConnectorInput) validate() error {
 	}
 	c := &in.Config
 	if c.URL != "" {
-		u, err := url.Parse(c.URL)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return invalid("url must be an http(s) URL")
+		// The outbound policy (internal/netguard): an http(s) URL, not the
+		// server itself, a link-local or metadata address, nor (with
+		// outbound_block_private) a private network.
+		if err := netguard.ValidateURL(context.Background(), c.URL); err != nil {
+			return invalid("url: %v", err)
 		}
 	}
 	if c.IntervalMin != 0 && (c.IntervalMin < 1 || c.IntervalMin > 1440) {
@@ -246,7 +248,9 @@ func (st *Store) ImportJSON(ctx context.Context, org int, c *Connector, doc []by
 	return res, err
 }
 
-var aodbHTTP = &http.Client{Timeout: 30 * time.Second}
+// aodbHTTP dials under the outbound policy (internal/netguard) at every
+// connection and every redirect.
+var aodbHTTP = netguard.NewClient(30 * time.Second)
 
 // Pull reads the flight plan from the connector's URL once.
 func (st *Store) Pull(ctx context.Context, org int, c *Connector) (*ImportResult, error) {

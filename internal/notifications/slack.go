@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 )
 
 // slackChannel sends alarm notifications to a Slack channel via Incoming Webhook.
@@ -23,7 +25,8 @@ func newSlackChannel(cfg map[string]string) Channel {
 	return &slackChannel{
 		enabled:    enabled,
 		webhookURL: url,
-		client:     &http.Client{Timeout: 10 * time.Second},
+		// The URL is an administrator's: dialled under the outbound policy.
+		client: netguard.NewClient(10 * time.Second),
 	}
 }
 

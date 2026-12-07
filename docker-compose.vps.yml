@@ -128,6 +128,9 @@ services:
       # by accident, until somebody changes the proxy. The domain is already
       # known here; saying it is cheaper than depending on that.
       OPENEDGE_PUBLIC_URL: "https://${PUBLIC_HOST}"
+      # A server organizations share: their connectors and webhooks may not
+      # reach the private networks behind it (internal/netguard).
+      OPENEDGE_OUTBOUND_BLOCK_PRIVATE: ${OPENEDGE_OUTBOUND_BLOCK_PRIVATE:-true}
 
   # ── PostgreSQL — never exposed to internet ───────────────────────────────────
   postgres:
