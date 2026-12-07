@@ -1,0 +1,101 @@
+{
+    "legal": {
+        "back": "Indietro",
+        "updated": "Ultimo aggiornamento: {{date}}",
+        "privacy": {
+            "title": "Privacy Policy",
+            "updated": "Giugno 2026",
+            "sections": [
+                {
+                    "title": "Titolare del trattamento",
+                    "body": ["Il Titolare del trattamento dei dati personali raccolti tramite la piattaforma OpenEdge è il soggetto che ha sottoscritto il contratto di licenza o di servizio. Per informazioni: privacy@openedge.io"]
+                },
+                {
+                    "title": "Dati raccolti",
+                    "body": ["La piattaforma raccoglie esclusivamente i dati necessari al funzionamento del servizio:"],
+                    "list": [
+                        "Dati di accesso: username, email, password cifrata (bcrypt)",
+                        "Dati operativi: valori tag, allarmi, log di sistema",
+                        "Dati di utilizzo: log di audit delle azioni utente"
+                    ],
+                    "after": ["Non vengono raccolti dati di profilazione, tracking pubblicitario o cookie di terze parti."]
+                },
+                {
+                    "title": "Cookie",
+                    "body": ["Utilizziamo esclusivamente cookie tecnici necessari al funzionamento della piattaforma (sessione di autenticazione). Nessun cookie di profilazione o marketing."]
+                },
+                {
+                    "title": "Base giuridica del trattamento",
+                    "body": ["Il trattamento avviene sulla base dell'esecuzione del contratto di servizio (Art. 6, par. 1, lett. b GDPR) e del legittimo interesse alla sicurezza del sistema."]
+                },
+                {
+                    "title": "Conservazione dei dati",
+                    "body": ["I dati storici (valori tag, eventi) sono conservati per il periodo definito nella configurazione della piattaforma. I log di audit sono conservati per 12 mesi. I dati di accesso vengono eliminati alla cancellazione dell'account."]
+                },
+                {
+                    "title": "Diritti dell'interessato",
+                    "body": ["In conformità al GDPR (Reg. UE 2016/679), hai il diritto di accedere, rettificare, cancellare i tuoi dati, opporti al trattamento e richiedere la portabilità. Richieste a: privacy@openedge.io"]
+                },
+                {
+                    "title": "Sicurezza",
+                    "body": ["I dati sono protetti da cifratura in transito (TLS 1.3), password hash bcrypt, JWT con scadenza 24h, audit log di tutte le azioni e controllo accessi RBAC."]
+                },
+                {
+                    "title": "Contatti",
+                    "body": ["Per qualsiasi questione relativa alla privacy: privacy@openedge.io"]
+                }
+            ]
+        },
+        "terms": {
+            "title": "Termini di Servizio",
+            "updated": "Giugno 2026",
+            "sections": [
+                {
+                    "title": "Accettazione dei termini",
+                    "body": ["Utilizzando la piattaforma OpenEdge accetti i presenti Termini di Servizio. Se non accetti, non utilizzare il servizio."]
+                },
+                {
+                    "title": "Descrizione del servizio",
+                    "body": ["OpenEdge è una piattaforma IIoT industriale per il monitoraggio OT, la gestione di asset edge e la supervisione SCADA. Include controlli automatici sulla postura di sicurezza del proprio impianto; non fornisce, né sostituisce, gli adempimenti previsti dalla direttiva NIS2 o dalla norma IEC 62443, che restano in capo al Cliente. Il servizio è disponibile in modalità on-premises e SaaS."]
+                },
+                {
+                    "title": "Licenza d'uso",
+                    "body": ["Viene concessa una licenza limitata, non esclusiva e non trasferibile per l'utilizzo della piattaforma nei limiti del piano sottoscritto. È vietata la sublicenza, la reverse engineering e la distribuzione non autorizzata."]
+                },
+                {
+                    "title": "Responsabilità dell'utente",
+                    "list": [
+                        "Mantenere riservate le credenziali di accesso",
+                        "Non utilizzare la piattaforma per scopi illeciti",
+                        "Rispettare le normative applicabili (NIS2, GDPR, ecc.)",
+                        "Segnalare tempestivamente qualsiasi accesso non autorizzato"
+                    ]
+                },
+                {
+                    "title": "Limitazione di responsabilità",
+                    "body": ["OpenEdge non è responsabile per danni indiretti, perdita di dati o interruzioni del servizio causate da eventi fuori dal suo controllo. La responsabilità massima è limitata al corrispettivo pagato negli ultimi 12 mesi."]
+                },
+                {
+                    "title": "SLA e disponibilità",
+                    "body": ["Per i piani Business e Enterprise è garantito un uptime del 99,9% mensile (escluse manutenzioni programmate comunicate con 48h di anticipo). I piani Free e Pro non hanno SLA garantito."]
+                },
+                {
+                    "title": "Modifiche al servizio",
+                    "body": ["OpenEdge si riserva il diritto di modificare il servizio con preavviso di 30 giorni per cambiamenti sostanziali. Le modifiche minori possono essere applicate senza preavviso."]
+                },
+                {
+                    "title": "Risoluzione",
+                    "body": ["Entrambe le parti possono risolvere il contratto con preavviso di 30 giorni. In caso di violazione dei presenti termini, OpenEdge può sospendere l'accesso con effetto immediato."]
+                },
+                {
+                    "title": "Legge applicabile",
+                    "body": ["I presenti termini sono regolati dalla legge italiana. Per qualsiasi controversia è competente il Foro di residenza del Titolare."]
+                },
+                {
+                    "title": "Contatti",
+                    "body": ["Per informazioni: support@openedge.io"]
+                }
+            ]
+        }
+    }
+}

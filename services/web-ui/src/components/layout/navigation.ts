@@ -199,9 +199,6 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
                 { key: 'nav.dashboard', path: '/', icon: LayoutDashboard, hint: 'nav.hint.dashboard' },
                 { key: 'nav.mobile_home', path: '/m', icon: Smartphone, hint: 'nav.hint.mobile_home' },
                 { key: 'nav.favorites', path: '/favorites', icon: Star, hint: 'nav.hint.favorites' },
-                ...(access.isAdmin
-                    ? [{ key: 'nav.setup', path: '/setup', icon: Rocket, hint: 'nav.hint.setup' }]
-                    : []),
             ],
         },
         {
@@ -218,6 +215,10 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
         {
             key: 'nav.section.plant', icon: Factory,
             items: [
+                // The guided path through the pages below: site, area, gateway, tags, synoptic.
+                ...(access.isAdmin
+                    ? [{ key: 'plantWizard.nav', path: '/setup', icon: Rocket, hint: 'plantWizard.nav_hint' }]
+                    : []),
                 { key: 'nav.sites', path: '/sites', icon: Factory, hint: 'nav.hint.sites' },
                 { key: 'nav.areas', path: '/areas', icon: MapPin, hint: 'nav.hint.areas' },
                 { key: 'nav.gateways', path: '/gateways', icon: Cpu, hint: 'nav.hint.gateways' },

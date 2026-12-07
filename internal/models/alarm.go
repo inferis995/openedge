@@ -50,4 +50,6 @@ type AlarmEvent struct {
 	ClearTime      *time.Time `json:"clear_time,omitempty" db:"clear_time"` // Nil if still active
 	BgAckUser      *string    `json:"bg_ack_user,omitempty" db:"bg_ack_user"`
 	AckTime        *time.Time `json:"ack_time,omitempty" db:"ack_time"` // Nil if unacknowledged
+	// The tag's alias, else its address; filled by the active-alarm list.
+	TagName string `json:"tag_name,omitempty" db:"-"`
 }
