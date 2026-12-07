@@ -3,12 +3,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import {
-    ChevronDown, ChevronRight, Cog, Copy, Factory, FolderTree, Gauge, GitBranch, Loader2, MapPin, Search,
+    ChevronDown, ChevronRight, Cog, Copy, Factory, FolderTree, Gauge, GitBranch, MapPin, Search,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState } from '@/components/ui/page-state';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
@@ -164,13 +166,24 @@ function Level({ orgId, path, depth, selected, onSelect }: {
     orgId: number; path: string; depth: number; selected: UNSNode | null; onSelect: (n: UNSNode) => void;
 }) {
     const { t } = useTranslation();
-    const { data, isLoading, error } = useQuery({
+    const { data, isLoading, error, refetch } = useQuery({
         queryKey: ['uns-tree', orgId, path],
         queryFn: () => unsApi.tree(path),
     });
     useRegisterMeasures(data?.children);
-    if (isLoading) return <div className="flex items-center gap-2 py-1 text-sm text-muted-foreground" style={{ paddingLeft: depth * 16 }}><Loader2 className="size-4 animate-spin" /> {t('uns.loading')}</div>;
-    if (error) return <div className="py-1 text-sm text-destructive" style={{ paddingLeft: depth * 16 }}>{t('uns.load_failed')}</div>;
+    if (isLoading) {
+        return (
+            <div className="space-y-2 py-1" style={{ paddingLeft: depth * 16 }} aria-busy="true">
+                <span className="sr-only">{t('uns.loading')}</span>
+                {Array.from({ length: depth === 0 ? 4 : 2 }).map((_, i) => <Skeleton key={i} className="h-5 w-3/4" />)}
+            </div>
+        );
+    }
+    if (error) {
+        return depth === 0
+            ? <ErrorState title={t('uns.load_failed')} error={error} onRetry={() => void refetch()} />
+            : <div className="py-1 text-sm text-destructive" style={{ paddingLeft: depth * 16 }}>{t('uns.load_failed')}</div>;
+    }
     if (!data || data.children.length === 0) {
         return depth === 0
             ? <EmptyState icon={FolderTree} title={t('uns.empty_title')} description={t('uns.empty')} />
@@ -243,7 +256,7 @@ function SearchResults({ loading, nodes, truncated, selected, onSelect }: {
     const { t } = useTranslation();
     const live = useContext(LiveValues);
     useRegisterMeasures(nodes);
-    if (loading) return <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> {t('uns.loading')}</div>;
+    if (loading) return <div className="space-y-2" aria-busy="true"><span className="sr-only">{t('uns.loading')}</span>{[0, 1, 2].map((i) => <Skeleton key={i} className="h-5 w-full" />)}</div>;
     if (nodes.length === 0) return <p className="text-sm text-muted-foreground">{t('uns.no_results')}</p>;
     return (
         <ul className="space-y-0.5">
@@ -296,7 +309,7 @@ function Details({ orgId, node }: { orgId: number; node: UNSNode | null }) {
                 </div>
             </CardHeader>
             <CardContent className="space-y-5">
-                {isLoading && <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> {t('uns.loading')}</div>}
+                {isLoading && <div className="space-y-2" aria-busy="true"><span className="sr-only">{t('uns.loading')}</span><Skeleton className="h-6 w-1/2" /><Skeleton className="h-16 w-full" /></div>}
                 {error && <p className="text-sm text-destructive">{t('uns.load_failed')}</p>}
                 {data?.kind === 'measure' && <MeasureDetails data={data} live={live} />}
                 {data?.kind === 'machine' && <MachineDetails data={data} />}

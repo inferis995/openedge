@@ -254,7 +254,8 @@ const SitesPage = () => {
                                                     <Button
                                                         variant="ghost"
                                                         size="icon"
-                                                        className="h-10 sm:h-8 w-10 sm:w-8 text-red-500 hover:text-red-600 hover:bg-red-500/10"
+                                                        className="h-10 sm:h-8 w-10 sm:w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                                                        aria-label={t('common.delete')} title={t('common.delete')}
                                                         onClick={(e) => handleDelete(e, site.id)}
                                                     >
                                                         <Trash2 size={16} />

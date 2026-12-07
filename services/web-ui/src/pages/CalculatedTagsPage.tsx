@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Calculator, GitBranch, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Calculator, Code2, GitBranch, Pencil, Plus, Trash2, Wand2 } from 'lucide-react';
 
 import { calcApi, CalculatedTag, CalcRequest, CalcTrigger, formatMs, parseDuration } from '@/api/calc';
 import { areasApi } from '@/api/areas';
@@ -12,7 +12,6 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -20,6 +19,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ExpressionEditor } from '@/components/calc/ExpressionEditor';
 import i18n from '@/i18n';
 import { PageHeader } from '@/components/ui/page-header';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { EmptyState } from '@/components/ui/empty-state';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { RowActions } from '@/components/table/RowActions';
+import { CalcBuilder } from '@/components/calc/ExpressionBuilder';
 
 const formatTime = (iso: string | null) =>
     iso ? new Date(iso).toLocaleString(i18n.language, { hour: '2-digit', minute: '2-digit', second: '2-digit', day: '2-digit', month: '2-digit' }) : '—';
@@ -52,7 +57,7 @@ const CalculatedTagsPage = () => {
     const { t } = useTranslation();
     const qc = useQueryClient();
     const isAdmin = useAuthStore((s) => s.isAdmin());
-    const { data: list = [], isLoading } = useQuery({
+    const { data: list = [], isLoading, error: listError, refetch } = useQuery({
         queryKey: ['calculated-tags'],
         queryFn: calcApi.list,
         refetchInterval: 5000,
@@ -66,12 +71,15 @@ const CalculatedTagsPage = () => {
     const [draft, setDraft] = useState<Draft>(emptyDraft);
     const [exprOk, setExprOk] = useState(false);
     const [depsFor, setDepsFor] = useState<CalculatedTag | null>(null);
+    // New tags open on the guided builder, saved ones on their expression.
+    const [exprTab, setExprTab] = useState<'builder' | 'expression'>('builder');
 
     const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
 
     const openCreate = () => {
         setEditing(null);
         setDraft({ ...emptyDraft, area_id: areas[0]?.id ?? null });
+        setExprTab('builder');
         setOpen(true);
     };
     const openEdit = (c: CalculatedTag) => {
@@ -81,6 +89,7 @@ const CalculatedTagsPage = () => {
             trigger: c.trigger, period: c.trigger === 'periodic' ? formatMs(c.period_ms).replace(/ /g, '') : '1m',
             description: c.description, enabled: c.enabled, historize: c.historize,
         });
+        setExprTab('expression');
         setOpen(true);
     };
 
@@ -133,14 +142,24 @@ const CalculatedTagsPage = () => {
                 title={t('calcPage.title')}
                 icon={Calculator}
                 description={t('calcPage.subtitle')}
-                actions={<>
-                {isAdmin && (
-                    <Button onClick={openCreate} className="gap-2" disabled={areas.length === 0}>
-                        <Plus size={16} /> {t('calcPage.new')}
+                actions={isAdmin && (
+                    <Button onClick={openCreate} className="gap-2" disabled={areas.length === 0} data-testid="calc-new"
+                        title={areas.length === 0 ? t('coreTables.calc.need_area') : undefined}>
+                        <Plus size={16} aria-hidden /> {t('calcPage.new')}
                     </Button>
                 )}
-                </>}
             />
+
+            {isLoading ? <PageSkeleton /> : listError ? (
+                <ErrorState title={t('coreTables.calc.load_error')} error={listError} onRetry={() => void refetch()} />
+            ) : list.length === 0 ? (
+                <div className="rounded-lg border bg-card">
+                    <EmptyState icon={Calculator} title={t('coreTables.calc.empty_title')} description={t('coreTables.calc.empty_desc')}
+                        action={isAdmin && areas.length > 0 ? (
+                            <Button onClick={openCreate} className="gap-2"><Wand2 size={16} aria-hidden /> {t('coreTables.calc.empty_cta')}</Button>
+                        ) : undefined} />
+                </div>
+            ) : (
 
             <div className="rounded-md border bg-card overflow-x-auto">
                 <Table>
@@ -156,11 +175,7 @@ const CalculatedTagsPage = () => {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {isLoading ? (
-                            <TableRow><TableCell colSpan={7} className="h-20 text-center">{t('common.loading')}</TableCell></TableRow>
-                        ) : list.length === 0 ? (
-                            <TableRow><TableCell colSpan={7} className="h-20 text-center">{t('calcPage.empty')}</TableCell></TableRow>
-                        ) : list.map((c) => (
+                        {list.map((c) => (
                             <TableRow key={c.tag_id}>
                                 <TableCell className="font-semibold">
                                     {c.alias}
@@ -170,50 +185,40 @@ const CalculatedTagsPage = () => {
                                 <TableCell className="max-w-[320px]">
                                     <code className="text-xs break-all">{c.expression}</code>
                                     {c.status.last_error && (
-                                        <div className="text-xs text-red-500 mt-1">{c.status.last_error}</div>
+                                        <div className="text-xs text-status-critical mt-1">{c.status.last_error}</div>
                                     )}
                                 </TableCell>
                                 <TableCell className="text-sm">
                                     {c.trigger === 'periodic' ? t('calcPage.every', { period: formatMs(c.period_ms) }) : t('calcPage.on_change')}
-                                    {!c.enabled && <Badge className="ml-2 bg-slate-500/10 text-slate-400 border-none">{t('calcPage.disabled')}</Badge>}
+                                    {!c.enabled && <StatusBadge tone="neutral" className="ml-2">{t('calcPage.disabled')}</StatusBadge>}
                                 </TableCell>
                                 <TableCell className="font-mono text-sm">
                                     {formatCalcValue(c)}
                                     {c.status.last_quality !== null && c.status.last_quality !== 0 && (
-                                        <Badge className="ml-2 bg-amber-500/10 text-amber-500 border-none">{t('calcPage.quality_bad')}</Badge>
+                                        <StatusBadge tone="warning" className="ml-2">{t('calcPage.quality_bad')}</StatusBadge>
                                     )}
                                 </TableCell>
                                 <TableCell className="text-xs font-mono">{formatTime(c.status.last_eval_at)}</TableCell>
                                 <TableCell className="text-right">
-                                    <div className="flex items-center justify-end gap-1">
-                                        <Button variant="ghost" size="icon" title={t('calcPage.dependencies')}
-                                            className="h-10 sm:h-8 w-10 sm:w-8" onClick={() => setDepsFor(c)}>
-                                            <GitBranch size={16} />
-                                        </Button>
-                                        {isAdmin && (
-                                            <>
-                                                <Button variant="ghost" size="icon" title={t('common.edit')}
-                                                    className="h-10 sm:h-8 w-10 sm:w-8 text-blue-500 hover:bg-blue-500/10" onClick={() => openEdit(c)}>
-                                                    <Pencil size={16} />
-                                                </Button>
-                                                <Button variant="ghost" size="icon" title={t('common.delete')}
-                                                    className="h-10 sm:h-8 w-10 sm:w-8 text-red-500 hover:bg-red-500/10"
-                                                    onClick={async () => {
-                                                        if (await confirmAction({ title: i18n.t('ask.delete_named', { name: c.alias }), destructive: true })) {
-                                                            remove.mutate(c.tag_id);
-                                                        }
-                                                    }}>
-                                                    <Trash2 size={16} />
-                                                </Button>
-                                            </>
-                                        )}
-                                    </div>
+                                    <RowActions label={c.alias} actions={[
+                                        { id: 'deps', label: t('calcPage.dependencies'), icon: GitBranch, onSelect: () => setDepsFor(c) },
+                                        ...(isAdmin ? [
+                                            { id: 'edit', label: t('common.edit'), icon: Pencil, primary: true, onSelect: () => openEdit(c) },
+                                            { id: 'delete', label: t('common.delete'), icon: Trash2, destructive: true, separatorBefore: true,
+                                                onSelect: async () => {
+                                                    if (await confirmAction({ title: i18n.t('ask.delete_named', { name: c.alias }), destructive: true })) {
+                                                        remove.mutate(c.tag_id);
+                                                    }
+                                                } },
+                                        ] : []),
+                                    ]} />
                                 </TableCell>
                             </TableRow>
                         ))}
                     </TableBody>
                 </Table>
             </div>
+            )}
 
             <Dialog open={open} onOpenChange={setOpen}>
                 <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
@@ -227,6 +232,7 @@ const CalculatedTagsPage = () => {
                                 <Label htmlFor="calc-alias">{t('calcPage.alias')}</Label>
                                 <Input id="calc-alias" value={draft.alias} onChange={(e) => set('alias', e.target.value)}
                                     placeholder="energia_linea_1" />
+                                <p className="text-xs text-muted-foreground">{t('coreTables.calc.alias_hint')}</p>
                             </div>
                             <div className="grid gap-1">
                                 <Label>{t('calcPage.area')}</Label>
@@ -243,13 +249,30 @@ const CalculatedTagsPage = () => {
                                 </Select>
                             </div>
                         </div>
-                        <div className="grid gap-1">
-                            <Label htmlFor="calc-expr">{t('calcPage.expression')}</Label>
-                            <ExpressionEditor id="calc-expr" value={draft.expression} onChange={(v) => set('expression', v)}
-                                test={test} excludeTagId={editing?.tag_id} onResult={setExprOk} scope={`calc-${editing?.tag_id ?? 0}`}
-                                placeholder='integral(potenza, "15m")' />
-                            <p className="text-xs text-muted-foreground">{t('calcPage.expression_help')}</p>
-                        </div>
+                        <Tabs value={exprTab} onValueChange={(v) => setExprTab(v as 'builder' | 'expression')}>
+                            <TabsList>
+                                <TabsTrigger value="builder" className="gap-1.5" data-testid="builder-tab"><Wand2 size={14} aria-hidden /> {t('exprBuilder.tab_builder')}</TabsTrigger>
+                                <TabsTrigger value="expression" className="gap-1.5"><Code2 size={14} aria-hidden /> {t('exprBuilder.tab_expression')}</TabsTrigger>
+                            </TabsList>
+                            <TabsContent value="builder" className="pt-2">
+                                <CalcBuilder test={test} excludeTagId={editing?.tag_id} onApply={(r) => {
+                                    setDraft((d) => ({
+                                        ...d, expression: r.expression, trigger: r.trigger, period: r.period ?? d.period,
+                                        unit: d.unit || r.unit || '',
+                                    }));
+                                    setExprTab('expression');
+                                }} />
+                            </TabsContent>
+                            <TabsContent value="expression" className="pt-2">
+                            <div className="grid gap-1">
+                                <Label htmlFor="calc-expr">{t('calcPage.expression')}</Label>
+                                <ExpressionEditor id="calc-expr" value={draft.expression} onChange={(v) => set('expression', v)}
+                                    test={test} excludeTagId={editing?.tag_id} onResult={setExprOk} scope={`calc-${editing?.tag_id ?? 0}`}
+                                    placeholder='integral(potenza, "15m")' />
+                                <p className="text-xs text-muted-foreground">{t('calcPage.expression_help')}</p>
+                            </div>
+                            </TabsContent>
+                        </Tabs>
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                             <div className="grid gap-1">
                                 <Label htmlFor="calc-unit">{t('calcPage.unit')}</Label>
@@ -261,7 +284,7 @@ const CalculatedTagsPage = () => {
                                     onChange={(e) => set('decimals', e.target.value)} />
                             </div>
                             <div className="grid gap-1">
-                                <Label>{t('calcPage.trigger')}</Label>
+                                <Label title={t('coreTables.calc.trigger_hint')}>{t('calcPage.trigger')}</Label>
                                 <Select value={draft.trigger} onValueChange={(v) => set('trigger', v as CalcTrigger)}>
                                     <SelectTrigger><SelectValue /></SelectTrigger>
                                     <SelectContent>
@@ -274,7 +297,7 @@ const CalculatedTagsPage = () => {
                                 <div className="grid gap-1">
                                     <Label htmlFor="calc-period">{t('calcPage.period')}</Label>
                                     <Input id="calc-period" value={draft.period} onChange={(e) => set('period', e.target.value)}
-                                        placeholder="15m" className={periodValid ? '' : 'border-red-500'} />
+                                        placeholder="15m" className={periodValid ? '' : 'border-destructive'} aria-invalid={!periodValid} />
                                 </div>
                             )}
                         </div>

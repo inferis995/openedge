@@ -30,7 +30,8 @@ import { SYNOPTIC_TEMPLATES, templateLayout, type SynopticTemplateId } from '@/c
 import { startLoad } from '@/lib/startLoad';
 import { showApiError } from '@/lib/api-error-handler';
 import { PageHeader } from '@/components/ui/page-header';
-import { PageSkeleton } from '@/components/ui/page-state';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { EmptyState } from '@/components/ui/empty-state';
 
 // Scope of the currently selected tree node — drives the right-hand panel and
 // pre-fills the "new synoptic" dialog so a page is filed under the right line.
@@ -90,6 +91,7 @@ const SynopticsPage = () => {
     const [areas, setAreas] = useState<Area[]>([]);
     const [items, setItems] = useState<Synoptic[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [loadError, setLoadError] = useState<unknown>(null);
     const [expanded, setExpanded] = useState<Set<string>>(new Set());
     const { pins: pinnedIds, toggle: togglePin } = usePinnedSynoptics();
     const [scope, setScope] = useState<NodeScope>({ kind: 'all' });
@@ -113,8 +115,9 @@ const SynopticsPage = () => {
             setSites(siteList);
             setAreas(areaList);
             setItems(synRes.items);
+            setLoadError(null);
         } catch (e) {
-            console.error('Failed to load synoptics tree', e);
+            setLoadError(e);
         } finally {
             setIsLoading(false);
         }
@@ -199,6 +202,9 @@ const SynopticsPage = () => {
     if (isLoading) {
         return <PageSkeleton variant="cards" />;
     }
+    if (loadError) {
+        return <ErrorState title={t('coreTables.synoptics.load_error')} error={loadError} onRetry={() => { setIsLoading(true); startLoad(load); }} />;
+    }
 
     const scopeTitle = (): string => {
         if (scope.kind === 'all') return t('synopticsPage.all');
@@ -273,10 +279,12 @@ const SynopticsPage = () => {
 
                     {visibleItems.length === 0 ? (
                         <Card>
-                            <CardContent className="py-16 flex flex-col items-center text-center gap-3 text-muted-foreground">
-                                <LayoutTemplate size={40} className="opacity-40" />
-                                <p>{t('synopticsPage.empty')}{isAdmin() && ` ${t('synopticsPage.empty_admin_hint')}`}</p>
-                            </CardContent>
+                            <EmptyState icon={LayoutTemplate}
+                                title={items.length === 0 ? t('coreTables.synoptics.empty_title') : t('synopticsPage.empty')}
+                                description={t('coreTables.synoptics.empty_desc')}
+                                action={isAdmin() ? (
+                                    <Button className="gap-2" onClick={openCreate}><Plus size={16} aria-hidden /> {t('coreTables.synoptics.empty_cta')}</Button>
+                                ) : undefined} />
                         </Card>
                     ) : (
                         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">

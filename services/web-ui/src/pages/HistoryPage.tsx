@@ -10,11 +10,12 @@ import { Download, Activity, Users, Calendar, Wifi, WifiOff, LogIn, LogOut } fro
 import { format, startOfDay, endOfDay } from 'date-fns';
 import { it as itLocale, enUS } from 'date-fns/locale';
 import { useTranslation } from 'react-i18next';
-import { cn } from '@/lib/utils';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import api from '@/api/client';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/ui/page-header';
+import { ErrorState } from '@/components/ui/page-state';
+import { StatusBadge } from '@/components/ui/status-badge';
 
 interface HistoryEvent {
     timestamp: number;
@@ -62,7 +63,7 @@ const HistoryPage = () => {
     const [logType, setLogType] = useState<LogType>('plc');
     const [actionFilter, setActionFilter] = useState<string>('all');
 
-    const { data: events, isLoading: eventsLoading } = useQuery({
+    const { data: events, isLoading: eventsLoading, error: eventsError, refetch: refetchEvents } = useQuery({
         queryKey: ['history', 'events', selectedOrgId, date],
         queryFn: async () => {
             if (!selectedOrgId || !date) return [];
@@ -74,7 +75,7 @@ const HistoryPage = () => {
         enabled: !!selectedOrgId && !!date,
     });
 
-    const { data: auditLogs, isLoading: auditLoading } = useQuery({
+    const { data: auditLogs, isLoading: auditLoading, error: auditError, refetch: refetchAudit } = useQuery({
         queryKey: ['audit', 'logs', selectedOrgId, date, actionFilter],
         queryFn: async () => {
             if (!selectedOrgId || !date) return [];
@@ -177,8 +178,11 @@ const HistoryPage = () => {
                 </Button>
             </div>
 
+            {logType === 'plc' && eventsError && (
+                <ErrorState error={eventsError} onRetry={() => void refetchEvents()} />
+            )}
             {/* PLC Events */}
-            {logType === 'plc' && (
+            {logType === 'plc' && !eventsError && (
                 <Card>
                     <CardHeader className="border-b pb-4">
                         <div className="flex items-center justify-between">
@@ -226,15 +230,11 @@ const HistoryPage = () => {
                                         <TableCell>
                                             <div className="flex items-center gap-2">
                                                 {event.status === 'online'
-                                                    ? <Wifi className="w-4 h-4 text-green-500" />
-                                                    : <WifiOff className="w-4 h-4 text-red-500" />}
-                                                <Badge className={cn(
-                                                    event.status === 'online' && 'bg-green-500',
-                                                    event.status === 'offline' && 'bg-red-500',
-                                                    !['online', 'offline'].includes(event.status) && 'bg-slate-500',
-                                                )}>
+                                                    ? <Wifi className="w-4 h-4 text-status-good" aria-hidden />
+                                                    : <WifiOff className="w-4 h-4 text-status-critical" aria-hidden />}
+                                                <StatusBadge tone={event.status === 'online' ? 'good' : event.status === 'offline' ? 'critical' : 'neutral'}>
                                                     {statusLabel(event.status)}
-                                                </Badge>
+                                                </StatusBadge>
                                             </div>
                                         </TableCell>
                                     </TableRow>
@@ -245,8 +245,11 @@ const HistoryPage = () => {
                 </Card>
             )}
 
+            {logType === 'users' && auditError && (
+                <ErrorState error={auditError} onRetry={() => void refetchAudit()} />
+            )}
             {/* User Activity */}
-            {logType === 'users' && (
+            {logType === 'users' && !auditError && (
                 <Card>
                     <CardHeader className="border-b pb-4">
                         <div className="flex items-center justify-between flex-wrap gap-3">
@@ -308,7 +311,7 @@ const HistoryPage = () => {
                                         <TableCell>
                                             <div className="flex items-center gap-1.5">
                                                 {log.action === 'login'
-                                                    ? <LogIn className="w-3.5 h-3.5 text-green-500" />
+                                                    ? <LogIn className="w-3.5 h-3.5 text-status-good" aria-hidden />
                                                     : <LogOut className="w-3.5 h-3.5 text-muted-foreground" />}
                                                 <Badge variant={log.action === 'login' ? 'default' : 'secondary'}>
                                                     {actionLabel(log.action)}
@@ -319,9 +322,9 @@ const HistoryPage = () => {
                                             {log.ip_address}
                                         </TableCell>
                                         <TableCell>
-                                            <Badge className={cn(log.success ? 'bg-green-500' : 'bg-red-500')}>
+                                            <StatusBadge tone={log.success ? 'good' : 'critical'}>
                                                 {log.success ? t('historyPage.result_success') : t('historyPage.result_failed')}
-                                            </Badge>
+                                            </StatusBadge>
                                         </TableCell>
                                     </TableRow>
                                 ))}

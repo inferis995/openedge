@@ -35,7 +35,8 @@ export interface AlarmEvent {
     clear_time: string | null;
     bg_ack_user: string | null;
     ack_time: string | null;
-    tag_name?: string; // We might join this in the frontend or backend later
+    /** The tag's alias, else its address: the active-alarm list always carries it. */
+    tag_name?: string;
 }
 
 /** One event with where it comes from (GET /alarms/:id). */

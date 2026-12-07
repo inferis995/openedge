@@ -23,6 +23,7 @@ import { parseCoords, formatCoord, searchPlace, type PlaceResult } from '@/lib/c
 import { Battery, History, Loader2, MapPin, Search } from 'lucide-react';
 import TagHistoryChart from '@/components/TagHistoryChart';
 import { PageHeader } from '@/components/ui/page-header';
+import { PageSkeleton } from '@/components/ui/page-state';
 
 // Basemap Esri in versione raster: le tile PNG si vedono ovunque
 // (mobile incluso). Chiara col tema chiaro, scura col tema scuro.
@@ -492,9 +493,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
 
     if (isLoadingGateways) {
         return (
-            <div className="p-8 flex items-center justify-center text-muted-foreground">
-                <Loader2 className="h-6 w-6 animate-spin mr-2" /> {t('map.loading')}
-            </div>
+            <PageSkeleton variant="cards" rows={2} />
         );
     }
 

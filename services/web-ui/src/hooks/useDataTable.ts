@@ -10,14 +10,18 @@ export interface ColumnOption {
     locked?: boolean;
 }
 
-/** Which columns a table shows, remembered per table on this browser. */
-export function useColumnVisibility(tableId: string, columns: ColumnOption[]) {
+/**
+ * Which columns a table shows, remembered per table on this browser.
+ * `defaultHidden`: the columns hidden until the user picks otherwise.
+ */
+export function useColumnVisibility(tableId: string, columns: ColumnOption[], defaultHidden: string[] = []) {
     const storageKey = `openedge.table.${tableId}.hidden`;
     const [hidden, setHidden] = useState<string[]>(() => {
         try {
-            return JSON.parse(localStorage.getItem(storageKey) || '[]') as string[];
+            const saved = localStorage.getItem(storageKey);
+            return saved ? (JSON.parse(saved) as string[]) : defaultHidden;
         } catch {
-            return [];
+            return defaultHidden;
         }
     });
     const toggle = (id: string) => {

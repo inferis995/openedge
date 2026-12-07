@@ -34,7 +34,7 @@ export function MobileAlarmList({ events, tagsMap, loading, empty, onAck }: {
         <ul className="divide-y">
             {events.map((e) => {
                 const tag = tagsMap[e.tag_id];
-                const name = tag ? (tag.alias || tag.code) : `ID: ${e.tag_id}`;
+                const name = e.tag_name || (tag ? (tag.alias || tag.code) : `ID: ${e.tag_id}`);
                 return (
                     <li key={e.id} className="flex items-stretch">
                         <Link to={`/alarms/${e.id}`} className="flex min-h-16 min-w-0 flex-1 items-center gap-3 px-3 py-2 hover:bg-muted/40">
