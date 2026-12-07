@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type ChangeEvent } from 'react';
+import { toast } from 'sonner';
 import { Trans, useTranslation } from 'react-i18next';
 import { systemApi, GlobalSettings, UpdateSettingsRequest, BackupFileInfo, ServiceStatus } from '@/api/system';
 import { healthApi } from '@/api/health';
@@ -39,6 +40,9 @@ import { organizationsApi } from '@/api/organizations';
 import { Checkbox } from '@/components/ui/checkbox';
 import { UI_VERSION, UI_COMMIT, formatVersion } from '@/lib/version';
 import { PageHeader } from '@/components/ui/page-header';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { SettingsCard } from '@/components/settings/SettingsCard';
+import { SaveBar, SettingsField } from '@/components/settings/SettingsForm';
 
 const PUBLISH_MODES = [
     {
@@ -100,7 +104,12 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
     const setTab = (v: string) => setSearchParams((p) => { p.set('tab', v); return p; }, { replace: true });
     const { t } = useTranslation();
     const [loading, setLoading] = useState(false);
-    const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
+    // Outcomes as toasts, as everywhere else in the settings (a banner at
+    // the top of a long page was out of sight of the button pressed).
+    const setMessage = (m: { type: 'success' | 'error', text: string } | null) => {
+        if (!m) return;
+        if (m.type === 'success') toast.success(m.text); else toast.error(m.text);
+    };
 
     // MQTT Settings
     const [settings, setSettings] = useState<GlobalSettings | null>(null);
@@ -518,7 +527,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                     </p>
                 </PageHeader>
                 <div className="flex h-8 w-fit items-center gap-2 rounded-full border bg-card px-3 text-xs text-muted-foreground">
-                    <span className="size-2 rounded-full bg-emerald-500" />
+                    <span className="size-2 rounded-full bg-status-good" />
                     {t('system.status_ok')}
                 </div>
             </div>}
@@ -531,20 +540,6 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
             )}
 
             <div className="space-y-6">
-
-                {/* Alert message */}
-                {message && (
-                    <div className={`flex items-center gap-3 px-4 py-3 rounded-lg border text-sm font-medium ${message.type === 'success'
-                        ? 'bg-primary/10 border-primary/20 text-primary'
-                        : 'bg-destructive/10 border-destructive/20 text-destructive'
-                        }`}>
-                        {message.type === 'success'
-                            ? <CheckCircle className="h-4 w-4 shrink-0" />
-                            : <AlertTriangle className="h-4 w-4 shrink-0" />
-                        }
-                        {message.text}
-                    </div>
-                )}
 
                 {/* A settings page: the sections listed on the left (grouped by
                     what they are about), the open one on the right. On a phone
@@ -765,12 +760,12 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                             <CardHeader className="pb-4 border-b border-border">
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-3">
-                                        <div className="w-9 h-9 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center shrink-0">
-                                            <Server className="h-4 w-4 text-blue-500" />
+                                        <div className="w-9 h-9 rounded-lg bg-status-info/10 border border-status-info/20 flex items-center justify-center shrink-0">
+                                            <Server className="h-4 w-4 text-status-info" />
                                         </div>
                                         <div>
                                             <CardTitle className="text-base text-foreground flex items-center gap-2">
-                                                {t('systemPage.cloud_title')} <Badge variant="secondary" className="text-xs font-mono bg-blue-500/10 text-blue-500 border-none px-1.5 py-0 h-4">Beta</Badge>
+                                                {t('systemPage.cloud_title')} <Badge variant="secondary" className="text-xs font-mono bg-status-info/10 text-status-info border-none px-1.5 py-0 h-4">Beta</Badge>
                                             </CardTitle>
                                             <CardDescription className="text-xs mt-0.5">
                                                 {t('systemPage.cloud_desc')}
@@ -1270,11 +1265,11 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                         {postRestoreResults.map((service, idx) => (
                                             <div key={idx} className="flex items-center gap-2">
                                                 {service.status === 'healthy' ? (
-                                                    <CheckCircle className="h-3 w-3 text-green-500" />
+                                                    <CheckCircle className="h-3 w-3 text-status-good" />
                                                 ) : (
-                                                    <AlertTriangle className="h-3 w-3 text-red-500" />
+                                                    <AlertTriangle className="h-3 w-3 text-status-critical" />
                                                 )}
-                                                <span className={service.status === 'healthy' ? 'text-green-600' : 'text-red-600'}>
+                                                <span className={service.status === 'healthy' ? 'text-status-good' : 'text-status-critical'}>
                                                     {service.name}
                                                 </span>
                                             </div>
@@ -1455,8 +1450,8 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                         <Card className="border-border shadow-xs bg-card">
                             <CardHeader className="pb-4 border-b border-border">
                                 <div className="flex items-center gap-3">
-                                    <div className="w-9 h-9 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center shrink-0">
-                                        <Settings2 className="h-4 w-4 text-amber-500" />
+                                    <div className="w-9 h-9 rounded-lg bg-status-warning/10 border border-status-warning/20 flex items-center justify-center shrink-0">
+                                        <Settings2 className="h-4 w-4 text-status-warning" />
                                     </div>
                                     <div>
                                         <CardTitle className="text-base text-foreground">{t('systemPage.hist_retention')}</CardTitle>
@@ -1555,7 +1550,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                             </CardHeader>
                             <CardContent className="pt-4 space-y-4">
                                 {ssoMsg && (
-                                    <div className={`flex items-center gap-2 text-sm px-3 py-2 rounded-md border ${ssoMsg.type === 'success' ? 'bg-green-500/10 border-green-500/30 text-green-600' : 'bg-destructive/10 border-destructive/30 text-destructive'}`}>
+                                    <div className={`flex items-center gap-2 text-sm px-3 py-2 rounded-md border ${ssoMsg.type === 'success' ? 'bg-status-good/10 border-status-good/30 text-status-good' : 'bg-destructive/10 border-destructive/30 text-destructive'}`}>
                                         {ssoMsg.type === 'success' ? <CheckCircle className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}
                                         {ssoMsg.text}
                                     </div>
@@ -1594,7 +1589,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                             </div>
                                         </div>
                                         <div className="flex items-center gap-2">
-                                            <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${p.enabled ? 'bg-green-500/10 text-green-600' : 'bg-muted text-muted-foreground'}`}>
+                                            <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${p.enabled ? 'bg-status-good/10 text-status-good' : 'bg-muted text-muted-foreground'}`}>
                                                 {p.enabled ? t('systemPage.enabled') : t('systemPage.disabled')}
                                             </span>
                                             <Button size="sm" variant="outline" onClick={() => setSsoEdit({ ...p, client_secret: '' })}>{t('common.edit')}</Button>
@@ -1691,15 +1686,15 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                     </div>
                 </Tabs>
 
-                {/* Footer */}
-                <div className="pt-6 border-t border-border flex flex-col items-center gap-3">
+                {/* Footer: on the standalone page only, not under every settings entry */}
+                {!embedded && <div className="pt-6 border-t border-border flex flex-col items-center gap-3">
                     <img src="/avatar.png" alt="OpenEdge" className="h-12 w-12 rounded-xl object-cover" />
                     <p className="text-center text-xs text-muted-foreground">
                         {t('systemPage.footer_by')}{' '}
                         <span className="font-semibold text-foreground">Giovanni Addeo</span>
                         {' '}{t('systemPage.footer_tagline')}
                     </p>
-                </div>
+                </div>}
 
             </div>
         </div>
@@ -1717,11 +1712,11 @@ const influxForm = (s?: GlobalSettings) => ({
     influx_flush_interval: s?.influx_flush_interval ?? '10',
 });
 
-const InfluxDBSettings = ({ initial, onSaved }: { initial?: GlobalSettings; onSaved: () => void }) => {
+/** The InfluxDB v2 export, saved as a whole; checked as you type. */
+export const InfluxDBSettings = ({ initial, onSaved }: { initial?: GlobalSettings; onSaved: () => void }) => {
     const { t } = useTranslation();
     const [form, setForm] = useState(() => influxForm(initial));
     const [saving, setSaving] = useState(false);
-    const [msg, setMsg] = useState<string | null>(null);
 
     // Reload the form whenever fresh settings arrive (adjusted during render).
     const [prevInitial, setPrevInitial] = useState(initial);
@@ -1730,126 +1725,97 @@ const InfluxDBSettings = ({ initial, onSaved }: { initial?: GlobalSettings; onSa
         if (initial) setForm(influxForm(initial));
     }
 
+    const set = (k: keyof ReturnType<typeof influxForm>) => (e: ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
+    const enabled = form.influx_enabled === 'true';
+    const positive = (v: string) => Number.isInteger(Number(v)) && Number(v) >= 1;
+    const errors = {
+        url: enabled && !/^https?:\/\/[^\s/]+/i.test(form.influx_url.trim()) ? t('settingsUx.influx.err_url') : undefined,
+        org: enabled && !form.influx_org.trim() ? t('settingsUx.influx.err_required') : undefined,
+        bucket: enabled && !form.influx_bucket.trim() ? t('settingsUx.influx.err_required') : undefined,
+        batch: !positive(form.influx_batch_size) ? t('settingsUx.influx.err_positive') : undefined,
+        flush: !positive(form.influx_flush_interval) ? t('settingsUx.influx.err_positive') : undefined,
+    };
+    const valid = Object.values(errors).every((e) => !e);
+    const dirty = JSON.stringify(form) !== JSON.stringify(influxForm(initial));
+
     const save = async () => {
+        if (!valid) return;
         setSaving(true);
         try {
             await systemApi.updateSettings({
                 integrations: {
                     influx_enabled: form.influx_enabled,
-                    influx_url: form.influx_url,
+                    influx_url: form.influx_url.trim(),
                     influx_token: form.influx_token,
-                    influx_org: form.influx_org,
-                    influx_bucket: form.influx_bucket,
+                    influx_org: form.influx_org.trim(),
+                    influx_bucket: form.influx_bucket.trim(),
                     influx_batch_size: form.influx_batch_size,
                     influx_flush_interval: form.influx_flush_interval,
                 },
             });
-            setMsg(t('common.saved'));
+            toast.success(t('settingsUx.influx.saved'));
             onSaved();
-        } catch {
-            setMsg(t('systemPage.influx_save_failed'));
+        } catch (e) {
+            showApiError(e, t('systemPage.influx_save_failed'));
         } finally {
             setSaving(false);
-            setTimeout(() => setMsg(null), 3000);
         }
     };
 
+    const err = (m?: string) => m ? <p className="mt-1 text-xs text-destructive" role="alert">{m}</p> : null;
+
     return (
-        <Card>
-            <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                    <Server className="h-5 w-5" /> {t('systemPage.influx_title')}
-                </CardTitle>
-                <CardDescription>
-                    {t('systemPage.influx_desc')}
-                </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-                <div className="flex items-center justify-between">
-                    <Label>{t('systemPage.influx_enable')}</Label>
-                    <Switch
-                        checked={form.influx_enabled === 'true'}
-                        onCheckedChange={(v) => setForm(f => ({ ...f, influx_enabled: v ? 'true' : 'false' }))}
-                    />
+        <div className="space-y-6">
+            <SettingsCard title={t('systemPage.influx_title')} description={t('systemPage.influx_desc')}
+                footer={<SaveBar className="w-full" dirty={dirty} valid={valid} saving={saving}
+                    onSave={() => void save()} onReset={() => setForm(influxForm(initial))} />}>
+                <div className="divide-y">
+                    <SettingsField id="influx-enabled" label={t('systemPage.influx_enable')} help={t('settingsUx.influx.enable_help')}>
+                        <div className="flex items-center gap-3">
+                            <Switch id="influx-enabled" checked={enabled}
+                                onCheckedChange={(v) => setForm((f) => ({ ...f, influx_enabled: v ? 'true' : 'false' }))} />
+                            <StatusBadge tone={enabled ? 'good' : 'neutral'}>{enabled ? t('settingsUx.on') : t('settingsUx.off')}</StatusBadge>
+                        </div>
+                    </SettingsField>
+                    <SettingsField id="influx-url" label={t('systemPage.influx_url')} help={t('settingsUx.influx.url_help')}>
+                        <Input id="influx-url" placeholder="https://influxdb.example.com:8086" value={form.influx_url}
+                            onChange={set('influx_url')} aria-invalid={!!errors.url} />
+                        {err(errors.url)}
+                    </SettingsField>
+                    <SettingsField id="influx-token" label={t('systemPage.influx_token')} help={t('settingsUx.influx.token_help')}>
+                        <Input id="influx-token" type="password" autoComplete="new-password" placeholder={t('systemPage.influx_token_ph')}
+                            value={form.influx_token} onChange={set('influx_token')} />
+                    </SettingsField>
+                    <SettingsField id="influx-org" label={t('common.organization')} help={t('settingsUx.influx.org_help')}>
+                        <Input id="influx-org" placeholder="my-org" value={form.influx_org} onChange={set('influx_org')} aria-invalid={!!errors.org} />
+                        {err(errors.org)}
+                    </SettingsField>
+                    <SettingsField id="influx-bucket" label={t('systemPage.influx_bucket')} help={t('settingsUx.influx.bucket_help')}>
+                        <Input id="influx-bucket" placeholder="openedge" value={form.influx_bucket} onChange={set('influx_bucket')} aria-invalid={!!errors.bucket} />
+                        {err(errors.bucket)}
+                    </SettingsField>
+                    <SettingsField id="influx-batch" label={t('systemPage.influx_batch')} help={t('settingsUx.influx.batch_help')}>
+                        <Input id="influx-batch" type="number" min={1} placeholder="500" className="max-w-[10rem]"
+                            value={form.influx_batch_size} onChange={set('influx_batch_size')} aria-invalid={!!errors.batch} />
+                        {err(errors.batch)}
+                    </SettingsField>
+                    <SettingsField id="influx-flush" label={t('systemPage.influx_flush')} help={t('settingsUx.influx.flush_help')}>
+                        <Input id="influx-flush" type="number" min={1} placeholder="10" className="max-w-[10rem]"
+                            value={form.influx_flush_interval} onChange={set('influx_flush_interval')} aria-invalid={!!errors.flush} />
+                        {err(errors.flush)}
+                    </SettingsField>
                 </div>
+            </SettingsCard>
 
-                <div className="grid gap-3 opacity-100">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="space-y-1">
-                            <Label className="text-xs">{t('systemPage.influx_url')}</Label>
-                            <Input
-                                placeholder="https://influxdb.example.com:8086"
-                                value={form.influx_url}
-                                onChange={(e) => setForm(f => ({ ...f, influx_url: e.target.value }))}
-                            />
-                        </div>
-                        <div className="space-y-1">
-                            <Label className="text-xs">{t('systemPage.influx_token')}</Label>
-                            <Input
-                                type="password"
-                                placeholder={t('systemPage.influx_token_ph')}
-                                value={form.influx_token}
-                                onChange={(e) => setForm(f => ({ ...f, influx_token: e.target.value }))}
-                            />
-                        </div>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="space-y-1">
-                            <Label className="text-xs">{t('common.organization')}</Label>
-                            <Input
-                                placeholder="my-org"
-                                value={form.influx_org}
-                                onChange={(e) => setForm(f => ({ ...f, influx_org: e.target.value }))}
-                            />
-                        </div>
-                        <div className="space-y-1">
-                            <Label className="text-xs">{t('systemPage.influx_bucket')}</Label>
-                            <Input
-                                placeholder="openedge"
-                                value={form.influx_bucket}
-                                onChange={(e) => setForm(f => ({ ...f, influx_bucket: e.target.value }))}
-                            />
-                        </div>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="space-y-1">
-                            <Label className="text-xs">{t('systemPage.influx_batch')}</Label>
-                            <Input
-                                type="number"
-                                min={1}
-                                placeholder="500"
-                                value={form.influx_batch_size}
-                                onChange={(e) => setForm(f => ({ ...f, influx_batch_size: e.target.value }))}
-                            />
-                        </div>
-                        <div className="space-y-1">
-                            <Label className="text-xs">{t('systemPage.influx_flush')}</Label>
-                            <Input
-                                type="number"
-                                min={1}
-                                placeholder="10"
-                                value={form.influx_flush_interval}
-                                onChange={(e) => setForm(f => ({ ...f, influx_flush_interval: e.target.value }))}
-                            />
-                        </div>
-                    </div>
-                </div>
-
-                <div className="flex items-center gap-3 pt-2">
-                    <Button onClick={save} disabled={saving}>
-                        {saving ? t('systemPage.saving') : t('systemPage.influx_save')}
-                    </Button>
-                    {msg && <span className="text-sm text-muted-foreground">{msg}</span>}
-                </div>
-
-                <div className="rounded-md bg-muted/50 border p-3 text-xs text-muted-foreground space-y-1">
-                    <p><span className="font-semibold">{t('systemPage.influx_measurement')}</span> <code>openedge_tag</code></p>
-                    <p><span className="font-semibold">{t('systemPage.influx_tags')}</span> tag_id, org_id, alias</p>
-                    <p><span className="font-semibold">{t('systemPage.influx_fields')}</span> value, quality</p>
-                    <p><span className="font-semibold">{t('systemPage.influx_precision')}</span> {t('systemPage.influx_ns')}</p>
-                </div>
-            </CardContent>
-        </Card>
+            <SettingsCard title={t('settingsUx.influx.format_title')} description={t('settingsUx.influx.format_desc')}>
+                <dl className="grid gap-2 text-xs text-muted-foreground sm:grid-cols-[10rem_minmax(0,1fr)]">
+                    <dt className="font-semibold text-foreground">{t('systemPage.influx_measurement')}</dt><dd><code>openedge_tag</code></dd>
+                    <dt className="font-semibold text-foreground">{t('systemPage.influx_tags')}</dt><dd>tag_id, org_id, alias</dd>
+                    <dt className="font-semibold text-foreground">{t('systemPage.influx_fields')}</dt><dd>value, quality</dd>
+                    <dt className="font-semibold text-foreground">{t('systemPage.influx_precision')}</dt><dd>{t('systemPage.influx_ns')}</dd>
+                </dl>
+            </SettingsCard>
+        </div>
     );
 };
 

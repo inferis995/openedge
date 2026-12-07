@@ -127,7 +127,8 @@ CO₂, the dashboard, the reports) reads these rows, so a month of a hundred
 meters is a few thousand rows rather than millions of samples.
 
 - A **day** is a calendar day in the site's time zone (the report
-  settings: the site's zone, else the organization's, else the server's):
+  settings: the site's zone, else the organization's; then the site's and
+  the organization's own time zone; else the server's):
   23 or 25 hours on the days the clocks change, with the band edges in
   local time on every day. Each historian bucket (an hour, or a minute
   when a band edge is not on the hour) belongs to the band it starts in, as

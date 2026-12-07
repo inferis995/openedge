@@ -58,7 +58,7 @@ import HaccpReadingPage from '@/pages/HaccpReadingPage';
 import OperatorPanelPage from '@/pages/OperatorPanelPage';
 import OEEKioskPage from '@/pages/OEEKioskPage';
 import TvSynopticsPage from '@/pages/TvSynopticsPage';
-import I3XPage from '@/pages/I3XPage';
+import I3XPage, { I3XSettingsPage } from '@/pages/I3XPage';
 import SynopticsPage from '@/pages/SynopticsPage';
 import SynopticEditorPage from '@/pages/SynopticEditorPage';
 import AcceptInvitePage from '@/pages/AcceptInvitePage';
@@ -83,6 +83,7 @@ import EnergyDashboardPage from '@/pages/EnergyDashboardPage';
 import EnergyMetersPage from '@/pages/EnergyMetersPage';
 import EnergySettingsPage from '@/pages/EnergySettingsPage';
 import SettingsLayout from '@/pages/settings/SettingsLayout';
+import { LEGACY_SETTINGS_REDIRECTS } from '@/pages/settings/redirects';
 import {
     AccessSettings, LegacyOrgSettingsRedirect, LegacySystemRedirect, ModulesSettings, MqttForwardsSettings,
     MqttLoginsSettings, OrganizationSettings, OrgSection, SystemSection,
@@ -233,7 +234,6 @@ function App() {
                     <Route path="/airport/gates" element={<AirportGatesPage />} />
                     <Route path="/airport/chargeback" element={<AirportChargebackPage />} />
                     <Route path="/kpis" element={<CustomKPIsPage />} />
-                    <Route path="/oee-profiles" element={<OEEProfilesPage />} />
                     <Route path="/production-orders" element={<ProductionOrdersPage />} />
                     <Route path="/production-orders/:id" element={<ProductionOrdersPage />} />
                     <Route path="/operator-panel" element={<OperatorPanelPage />} />
@@ -262,6 +262,7 @@ function App() {
                         <Route path="modules" element={<ModulesSettings />} />
                         <Route path="modules/energy" element={<EnergySettingsPage />} />
                         <Route path="modules/retention" element={<RetentionPage />} />
+                        <Route path="modules/oee-profiles" element={<OEEProfilesPage />} />
                         <Route path="notifications" element={<SystemSection section="notifications" />} />
                         <Route path="notifications/escalation" element={<AlarmEscalationPage />} />
                         <Route path="security" element={<SecurityPage />} />
@@ -271,7 +272,7 @@ function App() {
                         <Route path="integrations/mqtt-forwards" element={<MqttForwardsSettings />} />
                         <Route path="integrations/webhooks" element={<OrgSection section="webhooks" />} />
                         <Route path="integrations/influxdb" element={<SystemSection section="integrations" />} />
-                        <Route path="integrations/i3x" element={<I3XPage />} />
+                        <Route path="integrations/i3x" element={<I3XSettingsPage />} />
                         <Route path="integrations/apps" element={<ConnectedAppsPage />} />
                         <Route path="integrations/erp" element={<ErpConnectorsPage />} />
                         <Route path="system" element={<SystemSection section="mqtt" />} />
@@ -283,28 +284,17 @@ function App() {
                         <Route path="system/releases" element={<ReleasesPage />} />
                         <Route path="system/diagnostics" element={<DiagnosticsPage />} />
                         <Route path="system/mqtt-monitor" element={<MqttMonitorPage />} />
+                        <Route path="system/developer" element={<I3XPage />} />
                         <Route path="*" element={null} />
                     </Route>
 
                     {/* The addresses the settings had before: kept as redirects,
                         so bookmarks, e-mailed links and the docs keep working. */}
                     <Route path="/system" element={<LegacySystemRedirect />} />
-                    <Route path="/organizations" element={<Navigate to="/settings/organizations" replace />} />
+                    {Object.entries(LEGACY_SETTINGS_REDIRECTS).map(([from, to]) => (
+                        <Route key={from} path={from} element={<Navigate to={to} replace />} />
+                    ))}
                     <Route path="/organizations/:id/settings" element={<LegacyOrgSettingsRedirect />} />
-                    <Route path="/users" element={<Navigate to="/settings/users" replace />} />
-                    <Route path="/energy/settings" element={<Navigate to="/settings/modules/energy" replace />} />
-                    <Route path="/alarm-escalation" element={<Navigate to="/settings/notifications/escalation" replace />} />
-                    <Route path="/erp-connectors" element={<Navigate to="/settings/integrations/erp" replace />} />
-                    <Route path="/i3x" element={<Navigate to="/settings/integrations/i3x" replace />} />
-                    <Route path="/connected-apps" element={<Navigate to="/settings/integrations/apps" replace />} />
-                    <Route path="/security" element={<Navigate to="/settings/security" replace />} />
-                    <Route path="/audit" element={<Navigate to="/settings/security/audit" replace />} />
-                    <Route path="/infrastructure" element={<Navigate to="/settings/system/infrastructure" replace />} />
-                    <Route path="/fleet" element={<Navigate to="/settings/system/fleet" replace />} />
-                    <Route path="/releases" element={<Navigate to="/settings/system/releases" replace />} />
-                    <Route path="/diagnostics" element={<Navigate to="/settings/system/diagnostics" replace />} />
-                    <Route path="/mqtt-monitor" element={<Navigate to="/settings/system/mqtt-monitor" replace />} />
-                    <Route path="/compliance/retention" element={<Navigate to="/settings/modules/retention" replace />} />
                 </Route>
             </Route>
 

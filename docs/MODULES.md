@@ -26,7 +26,7 @@ page, the CLI, the MCP server and the route test.
 | `reports` | CSV exports, the service report, scheduled PDF/Excel reports ([REPORTS.md](REPORTS.md)) |
 | `mqtt` | per-organization MQTT logins and forwarding to external brokers |
 | `mobile` | the installable app (PWA), push notifications of alarms, favorites ([MOBILE.md](MOBILE.md)) |
-| `i3x` | the CESMII i3X API |
+| `i3x` | the CESMII i3X API (configuration in Impostazioni › Integrazioni › i3X, the explorer in Sistema › Strumenti sviluppatore) |
 | `integrations` | InfluxDB, connected apps (OAuth/MCP), API keys, webhooks |
 | `users` | users, permissions, invites, SSO, MFA |
 
@@ -37,7 +37,7 @@ Core modules are never gated. High availability is platform configuration
 
 | Pack | Module | Requires | API | Pages |
 |---|---|---|---|---|
-| Produzione (`production`) | `oee` | `shifts` | `/api/oee` | `/oee-profiles` |
+| Produzione (`production`) | `oee` | `shifts` | `/api/oee` | `/settings/modules/oee-profiles` |
 | | `shifts` | | `/api/shifts` | `/shifts` |
 | | `recipes` | | `/api/recipes` | `/recipes` |
 | | `maintenance` | | `/api/maintenance` | `/maintenance` |
@@ -72,6 +72,32 @@ when `esignature` is on. Other links are optional and
 are not dependencies (OEE leaves maintenance windows out only when the
 profile asks; forecasts use shifts and maintenance as a calendar when they
 are there).
+
+## Where a module's pages live
+
+One home per page, by what the page is for:
+
+- **Operational data** — what people fill in or look at while the plant
+  runs — stays in the module's group of the main menu: recipes, the shifts
+  calendar, production orders, downtime, the FDD equipment. Shifts and
+  recipes are edited by supervisors during the week (the
+  `can_manage_shifts` and `can_manage_recipes` permissions), not configured
+  once, so they are in Produzione and not in the settings.
+- **Configuration** — set once by an administrator or an integrator, then
+  left alone — lives in Impostazioni › Moduli: the energy tariffs and
+  factors (`/settings/modules/energy`), data retention
+  (`/settings/modules/retention`) and the OEE profiles
+  (`/settings/modules/oee-profiles`: how the OEE of each machine is
+  computed). They are not repeated in the main menu.
+- **Developer tools** — the i3X explorer, which browses and writes through
+  the API by hand — live in Impostazioni › Sistema › Strumenti sviluppatore
+  (`/settings/system/developer`, administrators only). The i3X
+  configuration (status, address, credentials, documentation) stays in
+  Integrazioni.
+
+Old addresses redirect (`/oee-profiles`, `/i3x`, `/i3x/explorer`, …: the
+list is `services/web-ui/src/pages/settings/redirects.ts`), so bookmarks and
+links in e-mails keep working.
 
 ## What "off" means
 

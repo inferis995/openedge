@@ -14,7 +14,9 @@ import {
 import {
     Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '@/components/ui/dialog';
-import { PageHeader } from '@/components/ui/page-header';
+import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
+import { EmptyState } from '@/components/ui/empty-state';
+import { QueryState } from '@/components/ui/page-state';
 
 /**
  * The other half of the consent screen.
@@ -28,7 +30,7 @@ const ConnectedAppsPage = () => {
     const queryClient = useQueryClient();
     const [toRevoke, setToRevoke] = useState<OAuthAuthorization | null>(null);
 
-    const { data, isLoading } = useQuery({
+    const { data, isLoading, error, refetch } = useQuery({
         queryKey: ['oauth-authorizations'],
         queryFn: oauthApi.listAuthorizations,
     });
@@ -53,62 +55,58 @@ const ConnectedAppsPage = () => {
 
     return (
         <div className="space-y-6">
-            <PageHeader
+            <SettingsPageHeader
                 title={t('nav.connected_apps')}
                 icon={Plug}
                 description={t('connectedApps.subtitle')}
             />
 
-            <Table>
-                <TableHeader>
-                    <TableRow>
-                        <TableHead>{t('connectedApps.col_app')}</TableHead>
-                        <TableHead>{t('connectedApps.col_scope')}</TableHead>
-                        <TableHead>{t('connectedApps.col_authorized')}</TableHead>
-                        <TableHead>{t('connectedApps.col_last_access')}</TableHead>
-                        <TableHead className="w-16" />
-                    </TableRow>
-                </TableHeader>
-                <TableBody>
-                    {isLoading && (
-                        <TableRow>
-                            <TableCell colSpan={5} className="text-muted-foreground">{t('common.loading')}</TableCell>
-                        </TableRow>
-                    )}
-                    {!isLoading && items.length === 0 && (
-                        <TableRow>
-                            <TableCell colSpan={5} className="text-muted-foreground py-10 text-center">
-                                <ShieldCheck size={20} className="inline mr-2 opacity-60" />
-                                {t('connectedApps.empty')}
-                            </TableCell>
-                        </TableRow>
-                    )}
-                    {items.map((a) => (
-                        <TableRow key={a.client_id}>
-                            <TableCell>
-                                <div className="font-medium">{a.client_name}</div>
-                                <code className="text-xs text-muted-foreground">{a.client_id.slice(0, 12)}…</code>
-                            </TableCell>
-                            <TableCell>
-                                <div className="flex flex-col gap-1">
-                                    {describeScope(a.scope).map((s) => (
-                                        <Badge key={s} variant="outline" className="w-fit font-normal">{s}</Badge>
-                                    ))}
-                                </div>
-                            </TableCell>
-                            <TableCell className="text-muted-foreground">{fmt(a.authorized_at)}</TableCell>
-                            <TableCell className="text-muted-foreground">{fmt(a.last_issued_at)}</TableCell>
-                            <TableCell>
-                                <div className="flex justify-end">
-                                    <Button variant="ghost" size="icon" onClick={() => setToRevoke(a)}>
-                                        <Trash2 size={15} className="text-destructive" />
-                                    </Button>
-                                </div>
-                            </TableCell>
-                        </TableRow>
-                    ))}
-                </TableBody>
-            </Table>
+            <QueryState isLoading={isLoading} error={error} onRetry={() => void refetch()}>
+                {items.length === 0 ? (
+                    <EmptyState icon={ShieldCheck} className="rounded-lg border bg-card"
+                        title={t('settingsUx.empty.apps_title')} description={t('settingsUx.empty.apps_desc')} />
+                ) : (
+                    <div className="rounded-lg border bg-card">
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>{t('connectedApps.col_app')}</TableHead>
+                                <TableHead>{t('connectedApps.col_scope')}</TableHead>
+                                <TableHead>{t('connectedApps.col_authorized')}</TableHead>
+                                <TableHead>{t('connectedApps.col_last_access')}</TableHead>
+                                <TableHead className="w-16" />
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {items.map((a) => (
+                                <TableRow key={a.client_id}>
+                                    <TableCell>
+                                        <div className="font-medium">{a.client_name}</div>
+                                        <code className="text-xs text-muted-foreground">{a.client_id.slice(0, 12)}…</code>
+                                    </TableCell>
+                                    <TableCell>
+                                        <div className="flex flex-col gap-1">
+                                            {describeScope(a.scope).map((s) => (
+                                                <Badge key={s} variant="outline" className="w-fit font-normal">{s}</Badge>
+                                            ))}
+                                        </div>
+                                    </TableCell>
+                                    <TableCell className="text-muted-foreground">{fmt(a.authorized_at)}</TableCell>
+                                    <TableCell className="text-muted-foreground">{fmt(a.last_issued_at)}</TableCell>
+                                    <TableCell>
+                                        <div className="flex justify-end">
+                                            <Button variant="ghost" size="icon" onClick={() => setToRevoke(a)} aria-label={t('connectedApps.revoke_action')}>
+                                                <Trash2 size={15} className="text-destructive" />
+                                            </Button>
+                                        </div>
+                                    </TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                    </div>
+                )}
+            </QueryState>
 
             <Dialog open={!!toRevoke} onOpenChange={(o) => !o && setToRevoke(null)}>
                 <DialogContent>

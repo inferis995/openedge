@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
-import { PageHeader } from '@/components/ui/page-header';
+import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 
 function timeAgo(dateStr: string): string {
     const now = new Date();
@@ -39,18 +39,18 @@ function eventTypeLabel(type: string): string {
 
 function severityColor(severity: string): string {
     switch (severity) {
-        case 'critical': return 'bg-red-600 text-white';
-        case 'high': return 'bg-red-500 text-white';
-        case 'medium': return 'bg-yellow-500 text-white';
-        case 'low': return 'bg-blue-500 text-white';
-        default: return 'bg-gray-500 text-white';
+        case 'critical': return 'border-status-critical/30 bg-status-critical/10 text-status-critical';
+        case 'high': return 'border-status-critical/30 bg-status-critical/10 text-status-critical';
+        case 'medium': return 'border-status-warning/30 bg-status-warning/10 text-status-warning';
+        case 'low': return 'border-status-info/30 bg-status-info/10 text-status-info';
+        default: return 'bg-muted-foreground text-white';
     }
 }
 
 function scoreColor(score: number): string {
-    if (score >= 80) return 'text-green-600';
-    if (score >= 60) return 'text-yellow-600';
-    return 'text-red-600';
+    if (score >= 80) return 'text-status-good';
+    if (score >= 60) return 'text-status-warning';
+    return 'text-status-critical';
 }
 
 const breakdownLabels: Record<string, { label: string; icon: React.ReactNode }> = {
@@ -153,7 +153,7 @@ const SecurityPage = () => {
 
     return (
         <div className="space-y-6">
-            <PageHeader
+            <SettingsPageHeader
                 icon={Shield}
                 title={t('securityPage.title')}
                 description={t('securityPage.subtitle')}
@@ -175,7 +175,7 @@ const SecurityPage = () => {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <Card>
                     <CardContent className="pt-6 text-center">
-                        <div className={cn('text-5xl font-bold', overview ? scoreColor(overview.score) : 'text-gray-400')}>
+                        <div className={cn('text-5xl font-bold', overview ? scoreColor(overview.score) : 'text-muted-foreground')}>
                             {overview?.score ?? '-'}
                         </div>
                         <div className="text-sm text-muted-foreground mt-1">{t('securityPage.score')}</div>
@@ -183,19 +183,19 @@ const SecurityPage = () => {
                 </Card>
                 <Card>
                     <CardContent className="pt-6 text-center">
-                        <div className="text-3xl font-bold text-red-600">{overview?.failed_logins_24h ?? 0}</div>
+                        <div className="text-3xl font-bold text-status-critical">{overview?.failed_logins_24h ?? 0}</div>
                         <div className="text-sm text-muted-foreground mt-1">{t('securityPage.failed_logins')}</div>
                     </CardContent>
                 </Card>
                 <Card>
                     <CardContent className="pt-6 text-center">
-                        <div className="text-3xl font-bold text-orange-600">{overview?.locked_accounts ?? 0}</div>
+                        <div className="text-3xl font-bold text-status-warning">{overview?.locked_accounts ?? 0}</div>
                         <div className="text-sm text-muted-foreground mt-1">{t('securityPage.locked')}</div>
                     </CardContent>
                 </Card>
                 <Card>
                     <CardContent className="pt-6 text-center">
-                        <div className="text-3xl font-bold text-blue-600">
+                        <div className="text-3xl font-bold text-status-info">
                             {overview?.checks_passed ?? 0}/{overview?.checks_evaluated ?? 0}
                         </div>
                         <div className="text-sm text-muted-foreground mt-1">{t('securityPage.checks_passed')}</div>
@@ -221,20 +221,20 @@ const SecurityPage = () => {
                             return (
                                 <div key={key} className={cn(
                                     'flex items-center gap-2 p-3 rounded-lg border',
-                                    value ? 'border-green-200 bg-green-50' : 'border-red-200 bg-red-50'
+                                    value ? 'border-status-good/30 bg-status-good/10' : 'border-status-critical/30 bg-status-critical/10'
                                 )}>
-                                    <span className={value ? 'text-green-600' : 'text-red-600'}>
+                                    <span className={value ? 'text-status-good' : 'text-status-critical'}>
                                         {meta?.icon}
                                     </span>
                                     <div className="flex-1 min-w-0">
                                         <div className="text-xs font-medium truncate">{meta ? t(meta.label) : key}</div>
-                                        <div className={cn('text-xs', value ? 'text-green-600' : 'text-red-600')}>
+                                        <div className={cn('text-xs', value ? 'text-status-good' : 'text-status-critical')}>
                                             {value ? t('securityPage.active') : t('securityPage.missing')}
                                         </div>
                                     </div>
                                     {value
-                                        ? <CheckCircle2 className="h-4 w-4 text-green-600 shrink-0" />
-                                        : <XCircle className="h-4 w-4 text-red-600 shrink-0" />
+                                        ? <CheckCircle2 className="h-4 w-4 text-status-good shrink-0" />
+                                        : <XCircle className="h-4 w-4 text-status-critical shrink-0" />
                                     }
                                 </div>
                             );
@@ -258,9 +258,9 @@ const SecurityPage = () => {
                         {compliance.map(check => (
                             <div key={check.id} className="flex items-start gap-2 py-1">
                                 {check.state === 'pass'
-                                    ? <CheckCircle2 className="h-4 w-4 text-green-600 mt-0.5 shrink-0" />
+                                    ? <CheckCircle2 className="h-4 w-4 text-status-good mt-0.5 shrink-0" />
                                     : check.state === 'fail'
-                                        ? <XCircle className="h-4 w-4 text-red-600 mt-0.5 shrink-0" />
+                                        ? <XCircle className="h-4 w-4 text-status-critical mt-0.5 shrink-0" />
                                         : <MinusCircle className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />
                                 }
                                 <div className="flex-1 min-w-0">
@@ -283,7 +283,7 @@ const SecurityPage = () => {
                 <Card>
                     <CardHeader>
                         <CardTitle className="text-base flex items-center gap-2">
-                            <AlertTriangle className="h-4 w-4 text-yellow-600" />
+                            <AlertTriangle className="h-4 w-4 text-status-warning" />
                             {t('securityPage.events')}
                         </CardTitle>
                     </CardHeader>

@@ -16,6 +16,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/auth"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
+	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
@@ -313,13 +314,14 @@ func (s *Service) Sign(ctx context.Context, org int, who Signer, t *Target, in *
 	return sig, nil, nil
 }
 
-// orgZone is the organization's time zone (the reports' setting), or UTC.
+// orgZone is the organization's time zone: the reports' setting, else the
+// organization's own (orgzone), else the server's.
 func (s *Service) orgZone(ctx context.Context, org int) *time.Location {
 	set, err := (&reports.Store{DB: s.DB}).GetSettings(ctx, org)
 	if err != nil {
 		return time.UTC
 	}
-	loc, err := set.Zone("", 0)
+	loc, err := set.ZoneOr("", 0, orgzone.Load(ctx, s.DB, org).Names(0)...)
 	if err != nil || loc == nil {
 		return time.UTC
 	}

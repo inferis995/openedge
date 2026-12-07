@@ -11,6 +11,11 @@ export interface User {
     site_ids: number[];
     area_ids: number[];
     created_at: string;
+    /** Two-step verification on. */
+    mfa_enabled?: boolean;
+    /** Locked after failed logins, until then (absent when not locked). */
+    locked_until?: string | null;
+    last_login_at?: string | null;
 }
 
 export interface CreateUserRequest {
@@ -52,5 +57,10 @@ export const usersApi = {
 
     delete: async (id: number): Promise<void> => {
         await api.delete(`/users/${id}`);
+    },
+
+    /** Lifts the lock failed logins put on the account. */
+    unlock: async (id: number): Promise<void> => {
+        await api.post(`/users/${id}/unlock`);
     },
 };

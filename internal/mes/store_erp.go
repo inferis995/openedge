@@ -254,7 +254,8 @@ func (s *Store) logRun(ctx context.Context, c *Connector, r *RunResult, failure 
 // after; an order code that exists from somewhere else is not touched.
 func (s *Store) ImportRecords(ctx context.Context, org int, c *Connector, recs []erp.Record, by string) *RunResult {
 	r := &RunResult{Direction: "import"}
-	loc := time.Local
+	// The connector's zone, else the organization's, else the server's.
+	loc := s.zone(ctx, org)
 	if c.Config.TimeZone != "" {
 		if l, err := time.LoadLocation(c.Config.TimeZone); err == nil {
 			loc = l

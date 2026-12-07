@@ -46,7 +46,7 @@ export default function MqttProbeButton({ target, host, port, username, password
             </Button>
             {result && (
                 <div className={`text-xs rounded-md border p-2.5 space-y-1 ${result.ok
-                    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                    ? 'border-status-good/30 bg-status-good/10 text-status-good'
                     : 'border-destructive/30 bg-destructive/10 text-destructive'}`}>
                     <p className="font-medium flex items-center gap-1.5">
                         {result.ok ? <CheckCircle2 className="h-3.5 w-3.5" /> : <XCircle className="h-3.5 w-3.5" />}

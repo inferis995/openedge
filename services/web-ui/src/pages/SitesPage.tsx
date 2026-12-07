@@ -38,6 +38,8 @@ import i18n from '@/i18n';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Factory as FactoryIcon } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
+import { TimezoneField } from '@/components/settings/TimezoneField';
+import { isValidTimeZone } from '@/components/settings/timezones';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 
 const SitesPage = () => {
@@ -47,11 +49,13 @@ const SitesPage = () => {
     const { organizations } = useOrganizations();
     const { isAdmin } = useAuthStore();
     const { t } = useTranslation();
+    const orgZone = organizations.find((o) => o.id === selectedOrgId)?.timezone;
+    const orgZoneLabel = orgZone ? t('settingsUx.tz.org_zone', { zone: orgZone }) : t('settingsUx.tz.server');
 
     const [isOpen, setIsOpen] = useState(false);
     const [isEditOpen, setIsEditOpen] = useState(false);
     const [newSiteName, setNewSiteName] = useState('');
-    const [editingSite, setEditingSite] = useState<{ id: number; name: string } | null>(null);
+    const [editingSite, setEditingSite] = useState<{ id: number; name: string; timezone?: string } | null>(null);
     const [selectedOrgForCreate, setSelectedOrgForCreate] = useState<string>(
         selectedOrgId ? selectedOrgId.toString() : ''
     );
@@ -93,16 +97,18 @@ const SitesPage = () => {
         return <ErrorState title={t('shell.state.error_title')} error={error} onRetry={() => void refetch()} />;
     }
 
-    const handleEdit = (e: React.MouseEvent, site: { id: number; name: string }) => {
+    const handleEdit = (e: React.MouseEvent, site: { id: number; name: string; timezone?: string }) => {
         e.stopPropagation();
-        setEditingSite(site);
+        setEditingSite({ id: site.id, name: site.name, timezone: site.timezone ?? '' });
         setIsEditOpen(true);
     };
 
     const handleUpdate = async () => {
         if (!editingSite || !editingSite.name) return;
+        const tz = (editingSite.timezone ?? '').trim();
+        if (tz !== '' && !isValidTimeZone(tz)) return;
         try {
-            await update({ id: editingSite.id, data: { name: editingSite.name } });
+            await update({ id: editingSite.id, data: { name: editingSite.name, timezone: tz } });
             setIsEditOpen(false);
             setEditingSite(null);
         } catch (error) {
@@ -184,9 +190,16 @@ const SitesPage = () => {
                                             placeholder={t('sites.name_placeholder')}
                                         />
                                     </div>
+                                    <div className="grid gap-2">
+                                        <Label htmlFor="edit-timezone">{t('settingsUx.tz.label')}</Label>
+                                        <TimezoneField id="edit-timezone" value={editingSite?.timezone ?? ''}
+                                            onChange={(v) => setEditingSite(prev => prev ? { ...prev, timezone: v } : null)}
+                                            fallback={orgZoneLabel} />
+                                    </div>
                                 </div>
                                 <DialogFooter>
-                                    <Button onClick={handleUpdate}>{t('common.save')}</Button>
+                                    <Button onClick={handleUpdate}
+                                        disabled={!editingSite?.name || ((editingSite?.timezone ?? '').trim() !== '' && !isValidTimeZone(editingSite?.timezone ?? ''))}>{t('common.save')}</Button>
                                 </DialogFooter>
                             </DialogContent>
                         </Dialog>
