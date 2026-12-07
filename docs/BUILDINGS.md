@@ -91,7 +91,7 @@ water on its setpoint and return.
   buckets (time-weighted averages, sample and hold), only while the unit
   runs (fan or run state), fitted by iteratively reweighted least squares
   with Huber weights, so the faults already in the history weigh little.
-  The residuals give a robust centre and scale (median, 1.4826 × MAD). At
+  The residuals give a robust center and scale (median, 1.4826 × MAD). At
   least 200 buckets; the model is kept with the unit and retrained once a
   day.
 - **Judging**: every few minutes the latest buckets' residuals become robust

@@ -169,7 +169,8 @@ func Turns(flights []Flight, p Params) []Turn {
 // left unattributed.
 func Attribute(sessions []Session, turns []Turn, slack time.Duration) []Session {
 	out := make([]Session, len(sessions))
-	for i, s := range sessions {
+	for i := range sessions {
+		s := sessions[i]
 		best, bestD := -1, time.Duration(0)
 		for j := range turns {
 			a, b := turns[j].Start.Add(-slack), turns[j].End.Add(slack)

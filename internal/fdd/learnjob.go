@@ -2,6 +2,7 @@ package fdd
 
 import (
 	"context"
+	"errors"
 	"math"
 	"time"
 
@@ -103,9 +104,12 @@ func (st *Store) Learn(ctx context.Context, e *Equipment, s Settings, now time.T
 			return Transition{}, nil, err
 		}
 		m, err := Fit(target, inputs, rows)
-		if err != nil {
+		if errors.Is(err, ErrNotEnoughData) {
 			// Not enough history yet: nothing to judge with.
 			return Transition{Action: "none"}, nil, nil
+		}
+		if err != nil {
+			return Transition{}, nil, err
 		}
 		m.BucketS = bucket
 		if err := st.SaveModel(ctx, e.OrgID, e.ID, m); err != nil {

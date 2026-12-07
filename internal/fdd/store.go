@@ -551,8 +551,8 @@ func (st *Store) syncRules(ctx context.Context, org, equipmentID int, settings m
 		return err
 	}
 	byKey := map[string]RuleInstance{}
-	for _, ri := range existing {
-		byKey[ri.Key] = ri
+	for i := range existing {
+		byKey[existing[i].Key] = existing[i]
 	}
 	for i := range library {
 		r := &library[i]
@@ -583,7 +583,8 @@ func (st *Store) syncRules(ctx context.Context, org, equipmentID int, settings m
 		}
 	}
 	// Rules of another template (the unit's template changed).
-	for _, ri := range byKey {
+	for k := range byKey {
+		ri := byKey[k]
 		if ri.AutomationRuleID != nil {
 			_, _ = st.DB.ExecContext(ctx, `DELETE FROM automation_rules WHERE id = $1 AND org_id = $2`, *ri.AutomationRuleID, org)
 		}
@@ -661,14 +662,14 @@ func (st *Store) writeAutomationRule(ctx context.Context, e *Equipment, r *Rule,
 	tmpl := fmt.Sprintf("%s%d:%s", RuleTemplatePrefix, e.ID, r.Key)
 	desc := truncate(r.DescIt, 2000)
 	if id != nil {
-		res, err := st.DB.ExecContext(ctx, `
+		res, uerr := st.DB.ExecContext(ctx, `
 			UPDATE automation_rules SET name = $3, description = $4, condition = $5, clear_condition = '', inputs = $6, bindings = $7,
 				for_ms = $8, clear_for_ms = $9, throttle_ms = 0, severity = $10, actions = $11, enabled = TRUE, template = $12,
 				updated_at = now()
 			WHERE id = $1 AND org_id = $2`, *id, e.OrgID, name, desc, cond, pq.Array(inputs), bindings, timing.For, timing.ClearFor,
 			ri.Severity, actions, tmpl)
-		if err != nil {
-			return 0, err
+		if uerr != nil {
+			return 0, uerr
 		}
 		if n, _ := res.RowsAffected(); n == 1 {
 			return *id, nil

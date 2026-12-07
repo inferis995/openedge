@@ -28,44 +28,8 @@ var (
 )
 
 var library = []Rule{
-	{
-		Key: "ahu_heating_valve_no_effect", Templates: []string{TplAHU}, Severity: "warning", ForS: 900,
-		NameIt: "Valvola caldo aperta senza effetto", NameEn: "Heating valve open without effect",
-		DescIt:   "La valvola della batteria calda è aperta oltre la soglia, la mandata resta sotto il setpoint e non si muove.",
-		DescEn:   "The heating coil valve is open past the threshold, the supply stays below its setpoint and does not move.",
-		ActionIt: "Verificare l'attuatore e la valvola (bloccata chiusa?), la pompa e la temperatura dell'acqua calda.",
-		ActionEn: "Check the actuator and the valve (stuck closed?), the pump and the hot water temperature.",
-		Params: []Param{param("valve_min", 80, "%", "Apertura minima della valvola", "Minimum valve opening"), pDev(2),
-			param("band", 1, "°C", "Variazione massima della mandata", "Maximum supply change"), pWindow(900)},
-		Roles: []string{"supply_fan", "heating_valve", "supply_temp", "supply_temp_sp"},
-		Waste: Waste{Nominal: 0.10},
-		build: func(b *builder) (string, []string) {
-			w := b.win("window_s")
-			ts, sp := b.t("supply_temp"), b.t("supply_temp_sp")
-			cond := fmt.Sprintf("min(%s, %s) >= %s && %s < %s - %s && %s < %s", b.t("heating_valve"), w, b.p("valve_min"),
-				ts, sp, b.p("dev"), b.spread("supply_temp", w), b.p("band"))
-			return b.withFan(cond, "supply_fan"), nil
-		},
-	},
-	{
-		Key: "ahu_cooling_valve_no_effect", Templates: []string{TplAHU}, Severity: "warning", ForS: 900,
-		NameIt: "Valvola freddo aperta senza effetto", NameEn: "Cooling valve open without effect",
-		DescIt:   "La valvola della batteria fredda è aperta oltre la soglia, la mandata resta sopra il setpoint e non si muove.",
-		DescEn:   "The cooling coil valve is open past the threshold, the supply stays above its setpoint and does not move.",
-		ActionIt: "Verificare l'attuatore e la valvola (bloccata chiusa?), la pompa e l'acqua refrigerata.",
-		ActionEn: "Check the actuator and the valve (stuck closed?), the pump and the chilled water.",
-		Params: []Param{param("valve_min", 80, "%", "Apertura minima della valvola", "Minimum valve opening"), pDev(2),
-			param("band", 1, "°C", "Variazione massima della mandata", "Maximum supply change"), pWindow(900)},
-		Roles: []string{"supply_fan", "cooling_valve", "supply_temp", "supply_temp_sp"},
-		Waste: Waste{Nominal: 0.10},
-		build: func(b *builder) (string, []string) {
-			w := b.win("window_s")
-			ts, sp := b.t("supply_temp"), b.t("supply_temp_sp")
-			cond := fmt.Sprintf("min(%s, %s) >= %s && %s > %s + %s && %s < %s", b.t("cooling_valve"), w, b.p("valve_min"),
-				ts, sp, b.p("dev"), b.spread("supply_temp", w), b.p("band"))
-			return b.withFan(cond, "supply_fan"), nil
-		},
-	},
+	valveNoEffect(true),
+	valveNoEffect(false),
 	{
 		Key: "simultaneous_heat_cool", Templates: []string{TplAHU, TplFCU}, Severity: "critical", ForS: 600,
 		NameIt: "Riscaldamento e raffreddamento simultanei", NameEn: "Simultaneous heating and cooling",
@@ -380,4 +344,38 @@ var library = []Rule{
 			return cond, nil
 		},
 	},
+}
+
+// valveNoEffect is the rule of a coil whose valve is open past the threshold
+// while the supply stays on the wrong side of its setpoint and does not move:
+// the heating coil (supply below) or the cooling coil (supply above).
+func valveNoEffect(heating bool) Rule {
+	r := Rule{Templates: []string{TplAHU}, Severity: "warning", ForS: 900,
+		Params: []Param{param("valve_min", 80, "%", "Apertura minima della valvola", "Minimum valve opening"), pDev(2),
+			param("band", 1, "°C", "Variazione massima della mandata", "Maximum supply change"), pWindow(900)},
+		Waste: Waste{Nominal: 0.10}}
+	valve, cmp, sign := "cooling_valve", ">", "+"
+	if heating {
+		valve, cmp, sign = "heating_valve", "<", "-"
+		r.Key, r.NameIt, r.NameEn = "ahu_heating_valve_no_effect", "Valvola caldo aperta senza effetto", "Heating valve open without effect"
+		r.DescIt = "La valvola della batteria calda è aperta oltre la soglia, la mandata resta sotto il setpoint e non si muove."
+		r.DescEn = "The heating coil valve is open past the threshold, the supply stays below its setpoint and does not move."
+		r.ActionIt = "Verificare l'attuatore e la valvola (bloccata chiusa?), la pompa e la temperatura dell'acqua calda."
+		r.ActionEn = "Check the actuator and the valve (stuck closed?), the pump and the hot water temperature."
+	} else {
+		r.Key, r.NameIt, r.NameEn = "ahu_cooling_valve_no_effect", "Valvola freddo aperta senza effetto", "Cooling valve open without effect"
+		r.DescIt = "La valvola della batteria fredda è aperta oltre la soglia, la mandata resta sopra il setpoint e non si muove."
+		r.DescEn = "The cooling coil valve is open past the threshold, the supply stays above its setpoint and does not move."
+		r.ActionIt = "Verificare l'attuatore e la valvola (bloccata chiusa?), la pompa e l'acqua refrigerata."
+		r.ActionEn = "Check the actuator and the valve (stuck closed?), the pump and the chilled water."
+	}
+	r.Roles = []string{"supply_fan", valve, "supply_temp", "supply_temp_sp"}
+	r.build = func(b *builder) (string, []string) {
+		w := b.win("window_s")
+		ts, sp := b.t("supply_temp"), b.t("supply_temp_sp")
+		cond := fmt.Sprintf("min(%s, %s) >= %s && %s %s %s %s %s && %s < %s", b.t(valve), w, b.p("valve_min"),
+			ts, cmp, sp, sign, b.p("dev"), b.spread("supply_temp", w), b.p("band"))
+		return b.withFan(cond, "supply_fan"), nil
+	}
+	return r
 }

@@ -126,7 +126,7 @@ func scanFault(sc interface{ Scan(...interface{}) error }) (Fault, error) {
 // describe fills the names, description and action from the library.
 func (f *Fault) describe() {
 	if f.RuleKey == LearnedRule {
-		f.NameIt, f.NameEn = "Comportamento anomalo (appreso)", "Abnormal behaviour (learned)"
+		f.NameIt, f.NameEn = "Comportamento anomalo (appreso)", "Abnormal behavior (learned)"
 		f.DescIt = "Il valore misurato si scosta da quello che il modello appreso dalla storia dell'apparecchio prevede."
 		f.DescEn = "The measured value departs from what the model learned from the unit's history expects."
 		f.ActionIt = "Confrontare le evidenze (valore atteso e contributi) e verificare sonda, valvole e serrande coinvolte."
@@ -256,8 +256,8 @@ func (st *Store) OnRuleTransition(ctx context.Context, org, automationRuleID int
 			return Transition{}, err
 		}
 		params := r.Defaults()
-		for _, ri := range e.Rules {
-			if ri.Key == key {
+		for i := range e.Rules {
+			if ri := &e.Rules[i]; ri.Key == key {
 				for k, v := range ri.Params {
 					params[k] = v
 				}
@@ -269,7 +269,7 @@ func (st *Store) OnRuleTransition(ctx context.Context, org, automationRuleID int
 		ev.From = start.Add(-time.Duration(ev.WindowS) * time.Second)
 		ev.Tags = st.evidenceTags(ctx, org, r.Roles, EvidenceRoles(&r, e.Roles))
 		msg := fmt.Sprintf("%s: %s", e.Name, r.NameIt)
-		return st.open(ctx, e, key, "rule", severity, start, r.Waste, ev, nil, msg)
+		return st.open(ctx, e, key, "rule", severity, start, r.Waste, &ev, nil, msg)
 	case "cleared":
 		return st.clear(ctx, org, equipmentID, key, at)
 	}
@@ -305,7 +305,7 @@ func (st *Store) evidenceTags(ctx context.Context, org int, order []string, role
 }
 
 // open inserts a fault unless one is already active for the unit and rule.
-func (st *Store) open(ctx context.Context, e *Equipment, key, source, severity string, start time.Time, w Waste, ev Evidence,
+func (st *Store) open(ctx context.Context, e *Equipment, key, source, severity string, start time.Time, w Waste, ev *Evidence,
 	confidence *float64, msg string) (Transition, error) {
 	var existing int64
 	if err := st.DB.QueryRowContext(ctx, `SELECT id FROM fdd_faults WHERE org_id = $1 AND equipment_id = $2 AND rule_key = $3 AND status = 'active'
@@ -329,7 +329,7 @@ func (st *Store) open(ctx context.Context, e *Equipment, key, source, severity s
 	cost := Estimate(w, power, price)
 	evJSON, _ := json.Marshal(ev)
 	var id int64
-	if err := st.DB.QueryRowContext(ctx, `
+	if err = st.DB.QueryRowContext(ctx, `
 		INSERT INTO fdd_faults (org_id, equipment_id, rule_key, source, severity, status, started_at, waste_kw, price_eur_kwh,
 			cost_per_hour, currency, price_source, confidence, message, evidence)
 		VALUES ($1, $2, $3, $4, $5, 'active', $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
@@ -383,7 +383,7 @@ func (st *Store) OpenLearned(ctx context.Context, e *Equipment, f Finding, at ti
 		severity = "info"
 	}
 	waste := Waste{Nominal: 0.05}
-	return st.open(ctx, e, LearnedRule, "learned", severity, ev.From, waste, ev, &conf, msg)
+	return st.open(ctx, e, LearnedRule, "learned", severity, ev.From, waste, &ev, &conf, msg)
 }
 
 // ClearLearned clears the learning detector's fault on a unit.
@@ -425,7 +425,8 @@ func (st *Store) ActiveByAsset(ctx context.Context, org, assetID int) (ActiveSum
 		return ActiveSummary{}, err
 	}
 	s := ActiveSummary{Faults: []SummaryFault{}, Currency: "EUR"}
-	for _, f := range list {
+	for i := range list {
+		f := &list[i]
 		s.Count++
 		s.CostPerHour += f.CostPerHour
 		s.Currency = f.Currency

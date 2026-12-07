@@ -205,7 +205,7 @@ var fddReplayCmd = &cobra.Command{
 }
 
 var fddLearnCmd = &cobra.Command{
-	Use: "learn <equipment-id>", Short: "Retrain a unit's model of normal behaviour on its history and judge it now", Args: cobra.ExactArgs(1),
+	Use: "learn <equipment-id>", Short: "Retrain a unit's model of normal behavior on its history and judge it now", Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return postPrint("/api/fdd/equipment/"+args[0]+"/learn", map[string]interface{}{})
 	},

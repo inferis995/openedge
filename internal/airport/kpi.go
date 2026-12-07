@@ -77,16 +77,17 @@ func (st *Store) Chargeback(ctx context.Context, org int, from, to time.Time) (*
 			if err != nil {
 				return nil, err
 			}
-			for _, ss := range Sessions(run, power, from, to) {
-				ss.Gate, ss.Kind = g.Code, k.kind
-				sessions = append(sessions, ss)
+			found := Sessions(run, power, from, to)
+			for i := range found {
+				found[i].Gate, found[i].Kind = g.Code, k.kind
 			}
+			sessions = append(sessions, found...)
 		}
 		if len(sessions) == 0 {
 			continue
 		}
 		p := s.Params(g)
-		flights, err := st.ListFlights(ctx, org, FlightFilter{From: from.Add(-24 * time.Hour), To: to.Add(24 * time.Hour), Gate: g.Code})
+		flights, err := st.ListFlights(ctx, org, &FlightFilter{From: from.Add(-24 * time.Hour), To: to.Add(24 * time.Hour), Gate: g.Code})
 		if err != nil {
 			return nil, err
 		}
@@ -227,7 +228,7 @@ func (st *Store) KPIsOver(ctx context.Context, org int, from, to time.Time) (*KP
 		return nil, err
 	}
 	k := &KPIs{From: from, To: to, Availability: map[string]float64{}}
-	if err := st.DB.QueryRowContext(ctx, `SELECT count(*), COALESCE(sum(passengers), 0) FROM airport_flights
+	if err = st.DB.QueryRowContext(ctx, `SELECT count(*), COALESCE(sum(passengers), 0) FROM airport_flights
 		WHERE org_id = $1 AND COALESCE(actual, estimated, scheduled) >= $2 AND COALESCE(actual, estimated, scheduled) < $3
 		AND upper(status) NOT IN ('CNL','CX','X','CANCELLED','CANCELED','CANCELLATO')`, org, from, to).Scan(&k.Movements, &k.Passengers); err != nil {
 		return nil, err
@@ -310,7 +311,8 @@ func (st *Store) energy(ctx context.Context, org int, s *Settings, from, to time
 			amounts, err := es.Amounts(ctx, org, p)
 			if err == nil {
 				total, found := 0.0, false
-				for _, m := range meters {
+				for i := range meters {
+					m := &meters[i]
 					if m.Kind == energy.KindGeneral && m.Carrier == energy.Electricity {
 						if a, ok := amounts[m.ID]; ok && a.Days > 0 {
 							total += a.KWh

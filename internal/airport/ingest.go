@@ -274,6 +274,23 @@ func (r Record) ToFlight(f *Format, loc *time.Location) (*FlightInput, error) {
 	if in.Flight.Flight == "" || len(in.Flight.Flight) > 16 {
 		return nil, fmt.Errorf("no flight number")
 	}
+	d, err := r.direction(f)
+	if err != nil {
+		return nil, fmt.Errorf("flight %s: %v", in.Flight.Flight, err)
+	}
+	in.Direction = d
+	if err := r.times(in, f, loc); err != nil {
+		return nil, fmt.Errorf("flight %s: %v", in.Flight.Flight, err)
+	}
+	if err := r.texts(in); err != nil {
+		return nil, fmt.Errorf("flight %s: %v", in.Flight.Flight, err)
+	}
+	return in, nil
+}
+
+// direction is the record's direction: its column, or the scheduled column
+// it fills (sta: an arrival, std: a departure).
+func (r Record) direction(f *Format) (string, error) {
 	dir := r[FDirection]
 	if dir == "" {
 		switch {
@@ -285,19 +302,23 @@ func (r Record) ToFlight(f *Format, loc *time.Location) (*FlightInput, error) {
 	}
 	d, ok := f.direction(dir)
 	if !ok {
-		return nil, fmt.Errorf("flight %s: direction %q is neither an arrival nor a departure", in.Flight.Flight, dir)
+		return "", fmt.Errorf("direction %q is neither an arrival nor a departure", dir)
 	}
-	in.Direction = d
+	return d, nil
+}
+
+// times reads the date and the scheduled, estimated and actual times.
+func (r Record) times(in *FlightInput, f *Format, loc *time.Location) error {
 	var date *time.Time
 	if s := r[FDate]; s != "" {
 		t, err := erp.ParseTime(s, f.DateLayout, loc)
 		if err != nil {
-			return nil, fmt.Errorf("flight %s: date: %v", in.Flight.Flight, err)
+			return fmt.Errorf("date: %v", err)
 		}
 		date = &t
 	}
 	schedKey, estKey, actKey := FSTA, FETA, FATA
-	if d == Departure {
+	if in.Direction == Departure {
 		schedKey, estKey, actKey = FSTD, FETD, FATD
 	}
 	pick := func(generic, specific string) string {
@@ -308,11 +329,11 @@ func (r Record) ToFlight(f *Format, loc *time.Location) (*FlightInput, error) {
 	}
 	sched := pick(FScheduled, schedKey)
 	if sched == "" {
-		return nil, fmt.Errorf("flight %s: no scheduled time", in.Flight.Flight)
+		return fmt.Errorf("no scheduled time")
 	}
 	st, err := f.readTime(sched, date, nil, loc)
 	if err != nil {
-		return nil, fmt.Errorf("flight %s: scheduled: %v", in.Flight.Flight, err)
+		return fmt.Errorf("scheduled: %v", err)
 	}
 	in.Scheduled = st
 	if date == nil {
@@ -331,28 +352,27 @@ func (r Record) ToFlight(f *Format, loc *time.Location) (*FlightInput, error) {
 		}
 		t, err := f.readTime(opt.key, date, &st, loc)
 		if err != nil {
-			return nil, fmt.Errorf("flight %s: %s: %v", in.Flight.Flight, opt.name, err)
+			return fmt.Errorf("%s: %v", opt.name, err)
 		}
 		*opt.dest = &t
 		in.Set[opt.name] = true
 	}
-	text := func(field string, max int, dest *string) error {
-		if v, ok := r[field]; ok {
-			if len(v) > max {
-				return fmt.Errorf("flight %s: %s longer than %d", in.Flight.Flight, field, max)
-			}
-			*dest = v
-			in.Set[field] = true
-		}
-		return nil
-	}
+	return nil
+}
+
+// texts reads the gate, stand, aircraft, airline, status and passengers.
+func (r Record) texts(in *FlightInput) error {
 	for _, t := range []struct {
 		f    string
 		max  int
 		dest *string
 	}{{FGate, 32, &in.Gate}, {FStand, 32, &in.Stand}, {FAircraft, 16, &in.AircraftType}, {FAirline, 16, &in.Airline}, {FStatus, 32, &in.Status}} {
-		if err := text(t.f, t.max, t.dest); err != nil {
-			return nil, err
+		if v, ok := r[t.f]; ok {
+			if len(v) > t.max {
+				return fmt.Errorf("%s longer than %d", t.f, t.max)
+			}
+			*t.dest = v
+			in.Set[t.f] = true
 		}
 	}
 	in.Gate = strings.ToUpper(in.Gate)
@@ -363,12 +383,12 @@ func (r Record) ToFlight(f *Format, loc *time.Location) (*FlightInput, error) {
 	if v := r[FPassengers]; v != "" {
 		n, err := strconv.Atoi(strings.TrimSpace(v))
 		if err != nil || n < 0 || n > 2000 {
-			return nil, fmt.Errorf("flight %s: passengers %q", in.Flight.Flight, v)
+			return fmt.Errorf("passengers %q", v)
 		}
 		in.Passengers = &n
 		in.Set[FPassengers] = true
 	}
-	return in, nil
+	return nil
 }
 
 // airlineOf is the airline designator a flight number starts with (two

@@ -2,7 +2,7 @@
 // a library of rules over the roles of an equipment template (air handling
 // unit, fan coil, VAV box, chiller, boiler, a group of zones), each one
 // compiled into an expression of the rules engine (internal/calc) with its
-// persistence, and a detector that learns each unit's normal behaviour from
+// persistence, and a detector that learns each unit's normal behavior from
 // its own history.
 //
 // A rule never runs here: it is written as an automation rule (template
@@ -150,7 +150,9 @@ func Template(id string) (TemplateDef, bool) {
 		return TemplateDef{}, false
 	}
 	t := TemplateDef{ID: id, It: n[0], En: n[1]}
-	for _, r := range MatchRoles(id) {
+	roles := MatchRoles(id)
+	for i := range roles {
+		r := &roles[i]
 		t.Roles = append(t.Roles, RoleDef{ID: r.ID, It: r.Label, En: r.LabelEN, Required: r.Required})
 	}
 	if id == TplZones {
@@ -332,7 +334,7 @@ func Build(r *Rule, template string, roles map[string]int, params map[string]flo
 	}
 	b := &builder{template: template, roles: roles, params: p}
 	cond, more := r.build(b)
-	missing := append(b.missing, more...)
+	missing := append(append([]string(nil), b.missing...), more...)
 	if len(missing) > 0 {
 		sort.Strings(missing)
 		return "", dedup(missing)

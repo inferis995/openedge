@@ -98,7 +98,7 @@ func (st *Store) GetSettings(ctx context.Context, org int) (Settings, error) {
 }
 
 // PutSettings saves the settings.
-func (st *Store) PutSettings(ctx context.Context, org int, s Settings) error {
+func (st *Store) PutSettings(ctx context.Context, org int, s *Settings) error {
 	if _, err := time.LoadLocation(s.Timezone); err != nil || s.Timezone == "" {
 		return invalid("unknown time zone %q", s.Timezone)
 	}
@@ -432,7 +432,7 @@ type FlightFilter struct {
 }
 
 // ListFlights lists the flights whose best time is in [from, to), by time.
-func (st *Store) ListFlights(ctx context.Context, org int, f FlightFilter) ([]Flight, error) {
+func (st *Store) ListFlights(ctx context.Context, org int, f *FlightFilter) ([]Flight, error) {
 	q := `SELECT ` + flightCols + ` FROM airport_flights WHERE org_id = $1
 		AND COALESCE(actual, estimated, scheduled) >= $2 AND COALESCE(actual, estimated, scheduled) < $3`
 	args := []interface{}{org, f.From, f.To}
@@ -710,7 +710,7 @@ type GatePlan struct {
 func (st *Store) Plan(ctx context.Context, org int, g *Gate, s *Settings, from, to, now time.Time) (*GatePlan, error) {
 	p := s.Params(g)
 	margin := p.Lead + p.Boarding + p.ArrivalDwell + p.Lag + p.MergeGap + time.Hour
-	flights, err := st.ListFlights(ctx, org, FlightFilter{From: from.Add(-margin), To: to.Add(margin), Gate: g.Code})
+	flights, err := st.ListFlights(ctx, org, &FlightFilter{From: from.Add(-margin), To: to.Add(margin), Gate: g.Code})
 	if err != nil {
 		return nil, err
 	}

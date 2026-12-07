@@ -163,30 +163,26 @@ func TestCSVImportWithMappingAndLocalTimes(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 01:30 on the day of the change is still winter time (UTC+1).
-	if a.Flight.Flight != "AZ1234" || a.Direction != Arrival || a.Gate != "B12" || a.Airline != "AZ" || *a.Passengers != 150 ||
-		a.Scheduled.UTC().Format("15:04") != "00:30" || a.Estimated.Sub(a.Scheduled) != 20*time.Minute || a.SchedDate != "2026-03-29" {
-		t.Errorf("arrival %+v", a)
-	}
+	expect(t, "arrival", words(a.Flight.Flight, a.Direction, a.Gate, a.Airline, *a.Passengers, a.Scheduled.UTC().Format("15:04"),
+		a.Estimated.Sub(a.Scheduled), a.SchedDate), "AZ1234 A B12 AZ 150 00:30 20m0s 2026-03-29")
 	d, err := recs[1].ToFlight(f, rome)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// 03:30 is summer time (UTC+2): two hours after the arrival's 01:30, one
 	// of them skipped.
-	if d.Direction != Departure || d.Scheduled.UTC().Format("15:04") != "01:30" || d.Scheduled.Sub(a.Scheduled) != time.Hour {
-		t.Errorf("departure %+v", d)
-	}
+	expect(t, "departure", words(d.Direction, d.Scheduled.UTC().Format("15:04"), d.Scheduled.Sub(a.Scheduled)), "D 01:30 1h0m0s")
 	// An estimate past midnight belongs to the next day.
 	late, err := recs[2].ToFlight(f, rome)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if late.Estimated.Sub(late.Scheduled) != 30*time.Minute || late.Airline != "FR" {
-		t.Errorf("late departure %+v", late)
-	}
-	if _, err := recs[3].ToFlight(f, rome); err == nil {
-		t.Error("an unknown direction is refused")
-	}
+	expect(t, "late departure", words(late.Estimated.Sub(late.Scheduled), late.Airline), "30m0s FR")
+	_, err = recs[3].ToFlight(f, rome)
+	expect(t, "an unknown direction is refused", err != nil, "true")
+}
+
+func TestJSONPushWithSeparateColumns(t *testing.T) {
 	// A JSON push with separate STA/ETA columns.
 	doc := `{"flights":[{"no":"U2 4567","arr":{"sta":"2026-06-10T10:00:00+02:00","eta":"2026-06-10T10:25:00+02:00"},"gate":"A1"}]}`
 	jr, err := ParseJSON([]byte(doc), "flights", Mapping{FFlight: "no", FSTA: "arr.sta", FETA: "arr.eta"})
@@ -194,12 +190,11 @@ func TestCSVImportWithMappingAndLocalTimes(t *testing.T) {
 		t.Fatalf("%v %v", err, jr)
 	}
 	jf, err := jr[0].ToFlight(&Format{}, rome)
-	if err != nil || jf.Direction != Arrival || jf.Airline != "U2" || jf.Estimated.Sub(jf.Scheduled) != 25*time.Minute || jf.Gate != "A1" {
-		t.Errorf("json %+v %v", jf, err)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := (Mapping{"nonsense": "x"}).Validate(); err == nil {
-		t.Error("unknown mapping field accepted")
-	}
+	expect(t, "json", words(jf.Direction, jf.Airline, jf.Estimated.Sub(jf.Scheduled), jf.Gate), "A U2 25m0s A1")
+	expect(t, "unknown mapping field refused", (Mapping{"nonsense": "x"}).Validate() != nil, "true")
 }
 
 func TestGroundPowerChargeback(t *testing.T) {
@@ -209,15 +204,17 @@ func TestGroundPowerChargeback(t *testing.T) {
 	run := []calc.Sample{{Ts: ms(0), V: 0}, {Ts: ms(9.5), V: 1}, {Ts: ms(11), V: 0}, {Ts: ms(14), V: 1}, {Ts: ms(14.5), V: 0}}
 	power := []calc.Sample{{Ts: ms(0), V: 0}, {Ts: ms(9.5), V: 60}, {Ts: ms(11), V: 0}, {Ts: ms(14), V: 40}, {Ts: ms(14.5), V: 0}}
 	pca := Sessions(run, power, t0, t0.Add(24*time.Hour))
-	if len(pca) != 2 || pca[0].Hours != 1.5 || pca[0].KWh != 90 || pca[1].KWh != 20 {
+	if len(pca) != 2 {
 		t.Fatalf("pca sessions %+v", pca)
 	}
+	expect(t, "pca sessions", words(pca[0].Hours, pca[0].KWh, pca[1].KWh), "1.5 90 20")
 	// The 400 Hz without a running tag: on while its power is above 0.5 kW.
 	gpuP := []calc.Sample{{Ts: ms(0), V: 0.1}, {Ts: ms(9.75), V: 30}, {Ts: ms(10.75), V: 0.2}}
 	gpu := Sessions(nil, gpuP, t0, t0.Add(24*time.Hour))
-	if len(gpu) != 1 || gpu[0].Hours != 1 || gpu[0].KWh != 30 {
+	if len(gpu) != 1 {
 		t.Fatalf("gpu sessions %+v", gpu)
 	}
+	expect(t, "gpu session", words(gpu[0].Hours, gpu[0].KWh), "1 30")
 	for i := range pca {
 		pca[i].Kind = KindPCA
 	}
@@ -231,26 +228,22 @@ func TestGroundPowerChargeback(t *testing.T) {
 		{ID: 4, Flight: "XX9", Airline: "XX", Direction: Arrival, Scheduled: t0.Add(20 * time.Hour), Status: "CNL"},
 	}
 	turns := Turns(flights, params)
-	if len(turns) != 2 || turns[0].Airline() != "AZ" || turns[0].Flight().ID != 2 {
+	if len(turns) != 2 {
 		t.Fatalf("turns %+v", turns)
 	}
+	expect(t, "the AZ turn", words(turns[0].Airline(), turns[0].Flight().ID), "AZ 2")
 	sessions := Attribute(append(pca, gpu...), turns, 30*time.Minute)
-	if sessions[0].Flight != "AZ1235" || sessions[1].Flight != "FR7" || sessions[2].Airline != "AZ" {
-		t.Fatalf("attributed %+v", sessions)
-	}
+	expect(t, "attributed", words(sessions[0].Flight, sessions[1].Flight, sessions[2].Airline), "AZ1235 FR7 AZ")
 	byAirline, byFlight := Chargeback(sessions, Rates{EURPerKWh: 0.25, PCAPerHour: 30, GPUPerHour: 20})
 	// AZ: PCA 1.5 h 90 kWh, GPU 1 h 30 kWh → energy 30 €, time 45 + 20 = 65 €.
 	// FR: PCA 0.5 h 20 kWh → energy 5 €, time 15 €.
-	if len(byAirline) != 2 || byAirline[0].Airline != "AZ" || byAirline[0].EnergyCost != 30 || byAirline[0].TimeCost != 65 ||
-		byAirline[0].Total != 95 || byAirline[1].Total != 20 || byAirline[0].Sessions != 2 {
-		t.Errorf("by airline %+v", byAirline)
+	if len(byAirline) != 2 || len(byFlight) != 2 {
+		t.Fatalf("by airline %+v by flight %+v", byAirline, byFlight)
 	}
-	if len(byFlight) != 2 || byFlight[0].Flight != "AZ1235" || byFlight[1].Flight != "FR7" {
-		t.Errorf("by flight %+v", byFlight)
-	}
+	az := byAirline[0]
+	expect(t, "by airline", words(az.Airline, az.EnergyCost, az.TimeCost, az.Total, byAirline[1].Total, az.Sessions), "AZ 30 65 95 20 2")
+	expect(t, "by flight", words(byFlight[0].Flight, byFlight[1].Flight), "AZ1235 FR7")
 	// A session at night that overlaps no turn is unattributed.
 	night := Attribute([]Session{{Kind: KindPCA, Start: t0.Add(3 * time.Hour), End: t0.Add(4 * time.Hour), Hours: 1}}, turns, 30*time.Minute)
-	if night[0].Airline != "" || night[0].FlightID != 0 {
-		t.Errorf("night session attributed: %+v", night[0])
-	}
+	expect(t, "night session unattributed", words(night[0].Airline == "", night[0].FlightID), "true 0")
 }

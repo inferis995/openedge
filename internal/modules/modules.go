@@ -284,7 +284,7 @@ var Catalog = []Module{
 	{Key: FDD, Pack: PackBuildings, Requires: []string{Equipment},
 		Name: Name{It: "Diagnostica guasti HVAC (FDD)", En: "HVAC fault detection (FDD)"},
 		Description: Name{It: "Libreria di regole per UTA, ventilconvettori, VAV, gruppi frigo, caldaie e zone sul motore delle regole, rilevatore che impara il comportamento normale, guasti con costo energetico orario, evidenze e azione consigliata, allarmi ISA-18.2.",
-			En: "Rule library for AHUs, fan coils, VAVs, chillers, boilers and zones on the rules engine, a detector that learns normal behaviour, faults with an hourly energy cost, evidence and recommended action, ISA-18.2 alarms."},
+			En: "Rule library for AHUs, fan coils, VAVs, chillers, boilers and zones on the rules engine, a detector that learns normal behavior, faults with an hourly energy cost, evidence and recommended action, ISA-18.2 alarms."},
 		NavPaths:    []string{"/fdd", "/fdd/equipment"},
 		APIPrefixes: []string{"/api/fdd"}},
 

@@ -130,11 +130,8 @@ const (
 	nightFrom, nightTo = 20 * 60, 23 * 60
 )
 
-// run simulates a day at one sample a minute and replays the rule on it.
-func run(t *testing.T, r *Rule, template string, sc scenario, fault bool, params map[string]float64) []Episode {
-	return runAt(t, r, template, sc, fault, faultFrom, faultTo, params)
-}
-
+// runAt simulates a day at one sample a minute, the fault injected from
+// minute from to minute to, and replays the rule on it.
 func runAt(t *testing.T, r *Rule, template string, sc scenario, fault bool, from, to int, params map[string]float64) []Episode {
 	t.Helper()
 	rng := rand.New(rand.NewSource(7))

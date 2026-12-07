@@ -141,7 +141,7 @@ type WOFilter struct {
 }
 
 // ListWorkOrders lists work orders: active first by priority, then newest.
-func (st *Store) ListWorkOrders(ctx context.Context, org int, f WOFilter) ([]WorkOrder, error) {
+func (st *Store) ListWorkOrders(ctx context.Context, org int, f *WOFilter) ([]WorkOrder, error) {
 	where := ""
 	args := []interface{}{org}
 	add := func(cond string, v interface{}) {
@@ -210,7 +210,7 @@ func (st *Store) details(ctx context.Context, w *WorkOrder) error {
 	for rows.Next() {
 		var c CheckItem
 		var at sql.NullTime
-		if err := rows.Scan(&c.ID, &c.Position, &c.Text, &c.Done, &c.DoneBy, &at, &c.Note); err != nil {
+		if err = rows.Scan(&c.ID, &c.Position, &c.Text, &c.Done, &c.DoneBy, &at, &c.Note); err != nil {
 			_ = rows.Close()
 			return err
 		}
@@ -225,7 +225,7 @@ func (st *Store) details(ctx context.Context, w *WorkOrder) error {
 	}
 	for rows.Next() {
 		var p PartUse
-		if err := rows.Scan(&p.ID, &p.PartID, &p.Code, &p.Name, &p.Unit, &p.Qty, &p.UnitCost, &p.By, &p.At); err != nil {
+		if err = rows.Scan(&p.ID, &p.PartID, &p.Code, &p.Name, &p.Unit, &p.Qty, &p.UnitCost, &p.By, &p.At); err != nil {
 			_ = rows.Close()
 			return err
 		}
@@ -238,7 +238,7 @@ func (st *Store) details(ctx context.Context, w *WorkOrder) error {
 	}
 	for rows.Next() {
 		var l LaborLine
-		if err := rows.Scan(&l.ID, &l.Who, &l.Hours, &l.Rate, &l.Note, &l.At); err != nil {
+		if err = rows.Scan(&l.ID, &l.Who, &l.Hours, &l.Rate, &l.Note, &l.At); err != nil {
 			_ = rows.Close()
 			return err
 		}
@@ -251,7 +251,7 @@ func (st *Store) details(ctx context.Context, w *WorkOrder) error {
 	}
 	for rows.Next() {
 		var p PhotoMeta
-		if err := rows.Scan(&p.ID, &p.Filename, &p.ContentType, &p.Size, &p.By, &p.At); err != nil {
+		if err = rows.Scan(&p.ID, &p.Filename, &p.ContentType, &p.Size, &p.By, &p.At); err != nil {
 			_ = rows.Close()
 			return err
 		}
@@ -339,64 +339,19 @@ func (st *Store) CreateWorkOrder(ctx context.Context, org int, in *WOInput, by s
 	if err := in.validate(); err != nil {
 		return nil, err
 	}
-	if in.AssetID != nil && *in.AssetID > 0 {
-		var one int
-		if st.DB.QueryRowContext(ctx, `SELECT 1 FROM cmms_assets WHERE id = $1 AND org_id = $2`, *in.AssetID, org).Scan(&one) != nil {
-			return nil, invalid("asset %d is not one of this organization's", *in.AssetID)
-		}
-	}
-	if (in.Source == SourceAlarm || in.Source == SourceFDD) && in.SourceRef != nil {
-		var existing int64
-		if st.DB.QueryRowContext(ctx, `SELECT id FROM cmms_work_orders WHERE org_id = $1 AND source = $2 AND source_ref = $3
-			AND status NOT IN ('closed','cancelled')`, org, in.Source, *in.SourceRef).Scan(&existing) == nil {
-			return nil, &ConflictError{Msg: "a work order is already open for it", ID: existing}
-		}
+	if err := st.checkCreate(ctx, org, in); err != nil {
+		return nil, err
 	}
 	status := StatusOpen
 	if in.Assignee != "" {
 		status = StatusAssigned
 	}
-	var id int64
 	for attempt := 0; attempt < 5; attempt++ {
-		tx, err := st.DB.BeginTx(ctx, nil)
+		id, retry, err := st.insertWO(ctx, org, in, status, by)
+		if retry {
+			continue // the number was taken meanwhile
+		}
 		if err != nil {
-			return nil, err
-		}
-		var next int
-		year := time.Now().Year()
-		prefix := fmt.Sprintf("WO-%d-", year)
-		if err = tx.QueryRowContext(ctx, `SELECT COALESCE(max(substring(number from '[0-9]+$')::int), 0) + 1 FROM cmms_work_orders
-			WHERE org_id = $1 AND number LIKE $2`, org, prefix+"%").Scan(&next); err != nil {
-			_ = tx.Rollback()
-			return nil, err
-		}
-		err = tx.QueryRowContext(ctx, `INSERT INTO cmms_work_orders (org_id, number, title, description, asset_id, source, source_ref,
-			plan_id, kind, priority, status, assignee, due_at, created_by)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
-			org, fmt.Sprintf("%s%05d", prefix, next), in.Title, in.Description, nullInt(in.AssetID), in.Source, in.SourceRef,
-			nullInt(in.PlanID), in.Kind, in.Priority, status, in.Assignee, in.DueAt, by).Scan(&id)
-		if err != nil {
-			_ = tx.Rollback()
-			if pe, ok := err.(*pq.Error); ok && pe.Code == "23505" {
-				if strings.Contains(pe.Constraint, "source") {
-					return nil, &ConflictError{Msg: "a work order is already open for it"}
-				}
-				continue // the number was taken meanwhile
-			}
-			return nil, err
-		}
-		for i, c := range in.Checklist {
-			if _, err = tx.ExecContext(ctx, `INSERT INTO cmms_wo_checklist (wo_id, position, text) VALUES ($1, $2, $3)`, id, i+1, strings.TrimSpace(c)); err != nil {
-				_ = tx.Rollback()
-				return nil, err
-			}
-		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO cmms_wo_events (wo_id, from_state, to_state, action, by_user, note)
-			VALUES ($1, '', $2, 'create', $3, $4)`, id, status, by, in.Source); err != nil {
-			_ = tx.Rollback()
-			return nil, err
-		}
-		if err = tx.Commit(); err != nil {
 			return nil, err
 		}
 		w, err := st.GetWorkOrder(ctx, org, id)
@@ -406,6 +361,66 @@ func (st *Store) CreateWorkOrder(ctx context.Context, org int, in *WOInput, by s
 		return w, err
 	}
 	return nil, errors.New("could not number the work order")
+}
+
+// checkCreate checks the asset is the organization's and no work order is
+// open for the same alarm or fault.
+func (st *Store) checkCreate(ctx context.Context, org int, in *WOInput) error {
+	if in.AssetID != nil && *in.AssetID > 0 {
+		var one int
+		if st.DB.QueryRowContext(ctx, `SELECT 1 FROM cmms_assets WHERE id = $1 AND org_id = $2`, *in.AssetID, org).Scan(&one) != nil {
+			return invalid("asset %d is not one of this organization's", *in.AssetID)
+		}
+	}
+	if (in.Source == SourceAlarm || in.Source == SourceFDD) && in.SourceRef != nil {
+		var existing int64
+		if st.DB.QueryRowContext(ctx, `SELECT id FROM cmms_work_orders WHERE org_id = $1 AND source = $2 AND source_ref = $3
+			AND status NOT IN ('closed','cancelled')`, org, in.Source, *in.SourceRef).Scan(&existing) == nil {
+			return &ConflictError{Msg: "a work order is already open for it", ID: existing}
+		}
+	}
+	return nil
+}
+
+// insertWO numbers and inserts a work order with its checklist and first
+// event, in one transaction; retry says the number was taken meanwhile.
+func (st *Store) insertWO(ctx context.Context, org int, in *WOInput, status, by string) (int64, bool, error) {
+	tx, err := st.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var next int
+	prefix := fmt.Sprintf("WO-%d-", time.Now().Year())
+	if err = tx.QueryRowContext(ctx, `SELECT COALESCE(max(substring(number from '[0-9]+$')::int), 0) + 1 FROM cmms_work_orders
+		WHERE org_id = $1 AND number LIKE $2`, org, prefix+"%").Scan(&next); err != nil {
+		return 0, false, err
+	}
+	var id int64
+	err = tx.QueryRowContext(ctx, `INSERT INTO cmms_work_orders (org_id, number, title, description, asset_id, source, source_ref,
+		plan_id, kind, priority, status, assignee, due_at, created_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
+		org, fmt.Sprintf("%s%05d", prefix, next), in.Title, in.Description, nullInt(in.AssetID), in.Source, in.SourceRef,
+		nullInt(in.PlanID), in.Kind, in.Priority, status, in.Assignee, in.DueAt, by).Scan(&id)
+	if pe, ok := err.(*pq.Error); ok && pe.Code == "23505" {
+		if strings.Contains(pe.Constraint, "source") {
+			return 0, false, &ConflictError{Msg: "a work order is already open for it"}
+		}
+		return 0, true, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	for i, c := range in.Checklist {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO cmms_wo_checklist (wo_id, position, text) VALUES ($1, $2, $3)`, id, i+1, strings.TrimSpace(c)); err != nil {
+			return 0, false, err
+		}
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO cmms_wo_events (wo_id, from_state, to_state, action, by_user, note)
+		VALUES ($1, '', $2, 'create', $3, $4)`, id, status, by, in.Source); err != nil {
+		return 0, false, err
+	}
+	return id, false, tx.Commit()
 }
 
 // UpdateWorkOrder changes a work order's title, description, asset,
@@ -451,60 +466,88 @@ func (st *Store) Act(ctx context.Context, org int, id int64, in ActionInput, by 
 	if err != nil {
 		return nil, err
 	}
+	ch, err := prepare(cur, &in, by)
+	if err != nil {
+		return nil, err
+	}
+	if err = st.apply(ctx, org, cur, &in, &ch, by); err != nil {
+		return nil, err
+	}
+	w, err := st.GetWorkOrder(ctx, org, id)
+	if err == nil && st.Changed != nil {
+		st.Changed(org, w, in.Action, cur.Status)
+	}
+	return w, err
+}
+
+// change is what an action does to a work order.
+type change struct {
+	to, assignee, notes string
+	stamps              Stamps
+	at                  time.Time
+}
+
+// prepare checks an action against the work order and works out its change.
+func prepare(cur *WorkOrder, in *ActionInput, by string) (change, error) {
 	to, err := Next(cur.Status, in.Action)
 	if err != nil {
 		var te *TransitionError
 		if errors.As(err, &te) {
-			return nil, &ConflictError{Msg: err.Error()}
+			return change{}, &ConflictError{Msg: err.Error()}
 		}
-		return nil, invalid("%v", err)
+		return change{}, invalid("%v", err)
 	}
 	if len(in.Notes) > 10000 {
-		return nil, invalid("the notes are at most 10000 characters")
+		return change{}, invalid("the notes are at most 10000 characters")
 	}
-	assignee := cur.Assignee
-	if in.Action == ActAssign {
+	ch := change{to: to, assignee: cur.Assignee, notes: cur.Notes, at: time.Now()}
+	switch in.Action {
+	case ActAssign:
 		if strings.TrimSpace(in.Assignee) == "" {
-			return nil, invalid("assign needs the assignee")
+			return change{}, invalid("assign needs the assignee")
 		}
-		assignee = strings.TrimSpace(in.Assignee)
-	}
-	if in.Action == ActStart && assignee == "" {
-		assignee = by
-	}
-	if in.Action == ActComplete {
+		ch.assignee = strings.TrimSpace(in.Assignee)
+	case ActStart:
+		if ch.assignee == "" {
+			ch.assignee = by
+		}
+	case ActComplete:
 		for _, c := range cur.Checklist {
 			if !c.Done {
-				return nil, &ConflictError{Msg: fmt.Sprintf("checklist step %d (%s) is not done", c.Position, c.Text)}
+				return change{}, &ConflictError{Msg: fmt.Sprintf("checklist step %d (%s) is not done", c.Position, c.Text)}
 			}
 		}
 	}
-	now := time.Now()
-	s := Stamps{StartedAt: cur.StartedAt, CompletedAt: cur.CompletedAt, ClosedAt: cur.ClosedAt}.Apply(in.Action, now)
-	notes := cur.Notes
+	ch.stamps = Stamps{StartedAt: cur.StartedAt, CompletedAt: cur.CompletedAt, ClosedAt: cur.ClosedAt}.Apply(in.Action, ch.at)
 	if n := strings.TrimSpace(in.Notes); n != "" && (in.Action == ActComplete || in.Action == ActHold || in.Action == ActClose) {
-		if notes != "" {
-			notes += "\n"
+		if ch.notes != "" {
+			ch.notes += "\n"
 		}
-		notes += n
+		ch.notes += n
 	}
+	return ch, nil
+}
+
+// apply writes a change, its event and, for a plan's work order completed,
+// the plan's restart, in one transaction.
+func (st *Store) apply(ctx context.Context, org int, cur *WorkOrder, in *ActionInput, ch *change, by string) error {
 	tx, err := st.DB.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer func() { _ = tx.Rollback() }()
 	res, err := tx.ExecContext(ctx, `UPDATE cmms_work_orders SET status = $4, assignee = $5, started_at = $6, completed_at = $7,
 		closed_at = $8, notes = $9, updated_at = now() WHERE id = $1 AND org_id = $2 AND status = $3`,
-		id, org, cur.Status, to, assignee, s.StartedAt, s.CompletedAt, s.ClosedAt, notes)
+		cur.ID, org, cur.Status, ch.to, ch.assignee, ch.stamps.StartedAt, ch.stamps.CompletedAt, ch.stamps.ClosedAt, ch.notes)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return nil, &ConflictError{Msg: "the work order changed meanwhile: try again"}
+		return &ConflictError{Msg: "the work order changed meanwhile: try again"}
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO cmms_wo_events (wo_id, from_state, to_state, action, by_user, note) VALUES ($1, $2, $3, $4, $5, $6)`,
-		id, cur.Status, to, in.Action, by, strings.TrimSpace(in.Notes)); err != nil {
-		return nil, err
+		cur.ID, cur.Status, ch.to, in.Action, by, strings.TrimSpace(in.Notes)); err != nil {
+		return err
 	}
 	if in.Action == ActComplete && cur.PlanID != nil {
 		// The plan restarts from now: its next due date, its run hours or
@@ -514,18 +557,11 @@ func (st *Store) Act(ctx context.Context, org int, id int64, in ActionInput, by 
 			value = v
 		}
 		if _, err = tx.ExecContext(ctx, `UPDATE cmms_plans SET last_done_at = $3, last_value = COALESCE($4, last_value) WHERE id = $1 AND org_id = $2`,
-			*cur.PlanID, org, now, value); err != nil {
-			return nil, err
+			*cur.PlanID, org, ch.at, value); err != nil {
+			return err
 		}
 	}
-	if err = tx.Commit(); err != nil {
-		return nil, err
-	}
-	w, err := st.GetWorkOrder(ctx, org, id)
-	if err == nil && st.Changed != nil {
-		st.Changed(org, w, in.Action, cur.Status)
-	}
-	return w, err
+	return tx.Commit()
 }
 
 // DeleteWorkOrder deletes a work order, giving its parts back to stock.
@@ -745,7 +781,7 @@ func (st *Store) AddPhoto(ctx context.Context, org int, id int64, filename, cont
 	if len(data) == 0 || len(data) > s.PhotoMaxKB*1024 {
 		return nil, invalid("a photo is at most %d KB", s.PhotoMaxKB)
 	}
-	if _, err := st.own(ctx, org, id); err != nil {
+	if _, err = st.own(ctx, org, id); err != nil {
 		return nil, err
 	}
 	var n int

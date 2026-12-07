@@ -5,6 +5,7 @@ package handlers
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -346,7 +347,8 @@ func (h *FDDHandler) Replay(c *gin.Context) {
 		Episodes []fdd.Episode `json:"episodes"`
 	}
 	out := []result{}
-	for _, ri := range e.Rules {
+	for i := range e.Rules {
+		ri := &e.Rules[i]
 		r, ok := fdd.RuleByKey(ri.Key)
 		if !ok {
 			continue
@@ -439,9 +441,9 @@ func (h *FDDHandler) ListFaults(c *gin.Context) {
 		return
 	}
 	total := 0.0
-	for _, x := range list {
-		if x.Status == "active" {
-			total += x.CostPerHour
+	for i := range list {
+		if list[i].Status == "active" {
+			total += list[i].CostPerHour
 		}
 	}
 	c.JSON(http.StatusOK, gin.H{"faults": list, "active_cost_per_hour": float64(int64(total*100+0.5)) / 100})
@@ -533,6 +535,38 @@ func WorkOrderFromFault(ctx context.Context, fs *fdd.Store, cs *cmms.Store, org 
 		return w, err
 	}
 	return w, nil
+}
+
+// saveOne binds the body into v and saves it under the caller's organization
+// (no :id creates, 201; an :id replaces, 200), auditing action with what
+// details says of the result.
+func saveOne[T any, R any](c *gin.Context, db *sql.DB, v *T, save func(ctx context.Context, org, id int, v *T) (R, error),
+	fail func(*gin.Context, error), action string, details func(org int, r R) map[string]interface{}) {
+	org, ok := orgOf(c)
+	if !ok {
+		return
+	}
+	id := 0
+	if c.Param("id") != "" {
+		if id, ok = intParam(c, "id"); !ok {
+			return
+		}
+	}
+	if err := c.ShouldBindJSON(v); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	out, err := save(c.Request.Context(), org, id, v)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	audit.Log(c, db, audit.Entry{Action: action, Success: true, Details: details(org, out)})
+	if id == 0 {
+		c.JSON(http.StatusCreated, out)
+		return
+	}
+	c.JSON(http.StatusOK, out)
 }
 
 func truncateRunes(s string, n int) string {

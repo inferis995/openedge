@@ -64,7 +64,7 @@ func (h *AirportHandler) PutSettings(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if err := h.Store.PutSettings(c.Request.Context(), org, s); err != nil {
+	if err := h.Store.PutSettings(c.Request.Context(), org, &s); err != nil {
 		h.fail(c, err)
 		return
 	}
@@ -114,32 +114,10 @@ func (h *AirportHandler) ListGates(c *gin.Context) {
 
 // SaveGate POST /api/airport/gates, PUT /api/airport/gates/:id.
 func (h *AirportHandler) SaveGate(c *gin.Context) {
-	org, ok := orgOf(c)
-	if !ok {
-		return
-	}
-	id := 0
-	if c.Param("id") != "" {
-		if id, ok = intParam(c, "id"); !ok {
-			return
-		}
-	}
-	g := airport.Gate{Enabled: true, OnValue: 1}
-	if err := c.ShouldBindJSON(&g); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	out, err := h.Store.SaveGate(c.Request.Context(), org, id, &g)
-	if err != nil {
-		h.fail(c, err)
-		return
-	}
-	h.audit(c, "airport.gate.save", map[string]interface{}{"org_id": org, "gate_id": out.ID, "code": out.Code, "hvac_tag_id": out.HVACTag})
-	if id == 0 {
-		c.JSON(http.StatusCreated, out)
-		return
-	}
-	c.JSON(http.StatusOK, out)
+	saveOne(c, h.Store.DB, &airport.Gate{Enabled: true, OnValue: 1}, h.Store.SaveGate, h.fail, "airport.gate.save",
+		func(org int, g *airport.Gate) map[string]interface{} {
+			return map[string]interface{}{"org_id": org, "gate_id": g.ID, "code": g.Code, "hvac_tag_id": g.HVACTag}
+		})
 }
 
 // DeleteGate DELETE /api/airport/gates/:id.
@@ -263,7 +241,7 @@ func (h *AirportHandler) ListFlights(c *gin.Context) {
 	if !ok {
 		return
 	}
-	list, err := h.Store.ListFlights(c.Request.Context(), org, airport.FlightFilter{From: from, To: to, Gate: c.Query("gate"), Airline: c.Query("airline")})
+	list, err := h.Store.ListFlights(c.Request.Context(), org, &airport.FlightFilter{From: from, To: to, Gate: c.Query("gate"), Airline: c.Query("airline")})
 	if err != nil {
 		h.fail(c, err)
 		return
@@ -384,32 +362,10 @@ func (h *AirportHandler) GetConnector(c *gin.Context) {
 
 // SaveConnector POST /api/airport/connectors, PUT /api/airport/connectors/:id.
 func (h *AirportHandler) SaveConnector(c *gin.Context) {
-	org, ok := orgOf(c)
-	if !ok {
-		return
-	}
-	id := 0
-	if c.Param("id") != "" {
-		if id, ok = intParam(c, "id"); !ok {
-			return
-		}
-	}
-	var in airport.ConnectorInput
-	if err := c.ShouldBindJSON(&in); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	cn, err := h.Store.SaveConnector(c.Request.Context(), org, id, &in)
-	if err != nil {
-		h.fail(c, err)
-		return
-	}
-	h.audit(c, "airport.connector.save", map[string]interface{}{"org_id": org, "connector_id": cn.ID, "name": cn.Name, "kind": cn.Kind})
-	if id == 0 {
-		c.JSON(http.StatusCreated, cn)
-		return
-	}
-	c.JSON(http.StatusOK, cn)
+	saveOne(c, h.Store.DB, &airport.ConnectorInput{}, h.Store.SaveConnector, h.fail, "airport.connector.save",
+		func(org int, cn *airport.Connector) map[string]interface{} {
+			return map[string]interface{}{"org_id": org, "connector_id": cn.ID, "name": cn.Name, "kind": cn.Kind}
+		})
 }
 
 // DeleteConnector DELETE /api/airport/connectors/:id.
@@ -540,32 +496,10 @@ func (h *AirportHandler) ListSystems(c *gin.Context) {
 
 // SaveSystem POST /api/airport/systems, PUT /api/airport/systems/:id.
 func (h *AirportHandler) SaveSystem(c *gin.Context) {
-	org, ok := orgOf(c)
-	if !ok {
-		return
-	}
-	id := 0
-	if c.Param("id") != "" {
-		if id, ok = intParam(c, "id"); !ok {
-			return
-		}
-	}
-	var s airport.System
-	if err := c.ShouldBindJSON(&s); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	out, err := h.Store.SaveSystem(c.Request.Context(), org, id, &s)
-	if err != nil {
-		h.fail(c, err)
-		return
-	}
-	h.audit(c, "airport.system.save", map[string]interface{}{"org_id": org, "system_id": out.ID, "kind": out.Kind, "name": out.Name})
-	if id == 0 {
-		c.JSON(http.StatusCreated, out)
-		return
-	}
-	c.JSON(http.StatusOK, out)
+	saveOne(c, h.Store.DB, &airport.System{}, h.Store.SaveSystem, h.fail, "airport.system.save",
+		func(org int, s *airport.System) map[string]interface{} {
+			return map[string]interface{}{"org_id": org, "system_id": s.ID, "kind": s.Kind, "name": s.Name}
+		})
 }
 
 // DeleteSystem DELETE /api/airport/systems/:id.

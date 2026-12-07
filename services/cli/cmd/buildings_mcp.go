@@ -21,7 +21,7 @@ func buildingsTools() []mcpTool {
 			InputSchema: jsonSchema(map[string]interface{}{})},
 		{Name: "list_fdd_equipment", Description: "The units FDD watches: template, bound tags per role, nominal and fan power, active faults " +
 			"and their hourly cost. With equipment_id: one unit with each rule's status (ok, missing roles, disabled), condition and state, " +
-			"and its learned model of normal behaviour.",
+			"and its learned model of normal behavior.",
 			InputSchema: jsonSchema(map[string]interface{}{"equipment_id": propInt("One unit")})},
 		{Name: "create_fdd_equipment", Description: "Watch a unit: name, template and roles bound to tags ({role: tag_id}; list_fdd_rules and " +
 			"the templates name the roles). Every rule of the template whose roles are bound runs at once in the rules engine.",

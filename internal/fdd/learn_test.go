@@ -58,15 +58,22 @@ func TestLearningDetector(t *testing.T) {
 	if m.Scale < 0.2 || m.Scale > 0.45 {
 		t.Errorf("robust scale %.3f, want about the noise (0.3)", m.Scale)
 	}
+	checkNormalDay(t, m, rng)
+	checkDrift(t, m, rng)
+}
 
-	// A normal day: no run of three buckets beyond 4 sigma anywhere.
+// checkNormalDay: no run of three buckets beyond 4 sigma anywhere.
+func checkNormalDay(t *testing.T, m *Model, rng *rand.Rand) {
 	normal := simulatedAHU(rng, 288, func(int) float64 { return 0 })
 	for i := MinRun; i <= len(normal); i++ {
 		if f := m.Detect(normal[:i], ZLimit, MinRun); f.Deviation {
 			t.Fatalf("normal day flagged at bucket %d: %+v", i, f)
 		}
 	}
-	// The sensor drifts by 2.5 °C from bucket 150 on.
+}
+
+// checkDrift: the sensor drifts by 2.5 °C from bucket 150 on.
+func checkDrift(t *testing.T, m *Model, rng *rand.Rand) {
 	drift := simulatedAHU(rng, 288, func(i int) float64 {
 		if i >= 150 {
 			return 2.5

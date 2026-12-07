@@ -8,14 +8,14 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/calc"
 )
 
-// The learning detector: a model of each unit's normal behaviour fitted on
+// The learning detector: a model of each unit's normal behavior fitted on
 // its own history, with no per-site tuning.
 //
 // For an AHU it is a linear regression of the supply temperature on what
 // drives it (the heating and cooling valves, the outdoor or mixed air, the
 // setpoint), fitted by iteratively reweighted least squares with Huber
 // weights so that the faults already in the history weigh little. The
-// residuals of the training set give a robust centre and scale (median and
+// residuals of the training set give a robust center and scale (median and
 // 1.4826 × MAD). Live, each bucket's residual becomes a robust z-score; a
 // run of buckets all beyond the limit on the same side is a deviation.
 //
@@ -31,7 +31,7 @@ type Row struct {
 	X  []float64 `json:"x"`
 }
 
-// Model is a unit's learned normal behaviour.
+// Model is a unit's learned normal behavior.
 type Model struct {
 	Target string   `json:"target"`
 	Inputs []string `json:"inputs"`

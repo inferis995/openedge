@@ -110,7 +110,7 @@ func (h *CMMSHandler) GetAsset(c *gin.Context) {
 		h.fail(c, err)
 		return
 	}
-	wos, err := h.Store.ListWorkOrders(ctx, org, cmms.WOFilter{AssetID: id, Limit: 100})
+	wos, err := h.Store.ListWorkOrders(ctx, org, &cmms.WOFilter{AssetID: id, Limit: 100})
 	if err != nil {
 		h.fail(c, err)
 		return
@@ -121,9 +121,9 @@ func (h *CMMSHandler) GetAsset(c *gin.Context) {
 		return
 	}
 	mine := []cmms.Plan{}
-	for _, p := range plans {
-		if p.AssetID == id {
-			mine = append(mine, p)
+	for i := range plans {
+		if plans[i].AssetID == id {
+			mine = append(mine, plans[i])
 		}
 	}
 	c.JSON(http.StatusOK, gin.H{"asset": a, "work_orders": wos, "plans": mine})
@@ -131,32 +131,10 @@ func (h *CMMSHandler) GetAsset(c *gin.Context) {
 
 // SaveAsset POST /api/cmms/assets, PUT /api/cmms/assets/:id.
 func (h *CMMSHandler) SaveAsset(c *gin.Context) {
-	org, ok := orgOf(c)
-	if !ok {
-		return
-	}
-	id := 0
-	if c.Param("id") != "" {
-		if id, ok = intParam(c, "id"); !ok {
-			return
-		}
-	}
-	var a cmms.Asset
-	if err := c.ShouldBindJSON(&a); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	out, err := h.Store.SaveAsset(c.Request.Context(), org, id, &a)
-	if err != nil {
-		h.fail(c, err)
-		return
-	}
-	h.audit(c, "cmms.asset.save", map[string]interface{}{"org_id": org, "asset_id": out.ID, "code": out.Code})
-	if id == 0 {
-		c.JSON(http.StatusCreated, out)
-		return
-	}
-	c.JSON(http.StatusOK, out)
+	saveOne(c, h.Store.DB, &cmms.Asset{}, h.Store.SaveAsset, h.fail, "cmms.asset.save",
+		func(org int, a *cmms.Asset) map[string]interface{} {
+			return map[string]interface{}{"org_id": org, "asset_id": a.ID, "code": a.Code}
+		})
 }
 
 // DeleteAsset DELETE /api/cmms/assets/:id.
@@ -195,32 +173,10 @@ func (h *CMMSHandler) ListParts(c *gin.Context) {
 
 // SavePart POST /api/cmms/parts, PUT /api/cmms/parts/:id.
 func (h *CMMSHandler) SavePart(c *gin.Context) {
-	org, ok := orgOf(c)
-	if !ok {
-		return
-	}
-	id := 0
-	if c.Param("id") != "" {
-		if id, ok = intParam(c, "id"); !ok {
-			return
-		}
-	}
-	var p cmms.Part
-	if err := c.ShouldBindJSON(&p); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	out, err := h.Store.SavePart(c.Request.Context(), org, id, &p)
-	if err != nil {
-		h.fail(c, err)
-		return
-	}
-	h.audit(c, "cmms.part.save", map[string]interface{}{"org_id": org, "part_id": out.ID, "code": out.Code, "stock": out.Stock})
-	if id == 0 {
-		c.JSON(http.StatusCreated, out)
-		return
-	}
-	c.JSON(http.StatusOK, out)
+	saveOne(c, h.Store.DB, &cmms.Part{}, h.Store.SavePart, h.fail, "cmms.part.save",
+		func(org int, p *cmms.Part) map[string]interface{} {
+			return map[string]interface{}{"org_id": org, "part_id": p.ID, "code": p.Code, "stock": p.Stock}
+		})
 }
 
 // DeletePart DELETE /api/cmms/parts/:id.
@@ -287,32 +243,10 @@ func (h *CMMSHandler) ListPlans(c *gin.Context) {
 
 // SavePlan POST /api/cmms/plans, PUT /api/cmms/plans/:id.
 func (h *CMMSHandler) SavePlan(c *gin.Context) {
-	org, ok := orgOf(c)
-	if !ok {
-		return
-	}
-	id := 0
-	if c.Param("id") != "" {
-		if id, ok = intParam(c, "id"); !ok {
-			return
-		}
-	}
-	p := cmms.Plan{Enabled: true}
-	if err := c.ShouldBindJSON(&p); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-	out, err := h.Store.SavePlan(c.Request.Context(), org, id, &p)
-	if err != nil {
-		h.fail(c, err)
-		return
-	}
-	h.audit(c, "cmms.plan.save", map[string]interface{}{"org_id": org, "plan_id": out.ID, "kind": out.Kind})
-	if id == 0 {
-		c.JSON(http.StatusCreated, out)
-		return
-	}
-	c.JSON(http.StatusOK, out)
+	saveOne(c, h.Store.DB, &cmms.Plan{Enabled: true}, h.Store.SavePlan, h.fail, "cmms.plan.save",
+		func(org int, p *cmms.Plan) map[string]interface{} {
+			return map[string]interface{}{"org_id": org, "plan_id": p.ID, "kind": p.Kind}
+		})
 }
 
 // DeletePlan DELETE /api/cmms/plans/:id.
@@ -349,7 +283,7 @@ func (h *CMMSHandler) ListWorkOrders(c *gin.Context) {
 	if c.Query("mine") == "1" || c.Query("mine") == "true" {
 		f.Assignee = username(c)
 	}
-	list, err := h.Store.ListWorkOrders(c.Request.Context(), org, f)
+	list, err := h.Store.ListWorkOrders(c.Request.Context(), org, &f)
 	if err != nil {
 		h.fail(c, err)
 		return
@@ -573,7 +507,7 @@ func (h *CMMSHandler) CheckItem(c *gin.Context) {
 		Done bool   `json:"done"`
 		Note string `json:"note"`
 	}
-	if err := c.ShouldBindJSON(&body); err != nil {
+	if err = c.ShouldBindJSON(&body); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}

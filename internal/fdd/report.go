@@ -143,7 +143,8 @@ func renderFaults(ctx context.Context, env *reports.SectionEnv, s *reports.Secti
 	actions := reports.Table{Caption: env.Word("Azioni consigliate", "Recommended actions"), Text: true,
 		Columns: []string{env.Word("Guasto", "Fault"), env.Word("Azione", "Action")}}
 	seen := map[string]bool{}
-	for _, l := range lines {
+	for i := range lines {
+		l := &lines[i]
 		start := l.f.StartedAt.In(env.Zone).Format("02/01 15:04")
 		if lang == "en" {
 			start = l.f.StartedAt.In(env.Zone).Format("01/02 15:04")

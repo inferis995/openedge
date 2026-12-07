@@ -151,34 +151,42 @@ func (st *Store) planReading(ctx context.Context, org, planID int) (float64, boo
 	return *list[0].Reading, true
 }
 
-// SavePlan creates (id 0) or replaces a plan.
-func (st *Store) SavePlan(ctx context.Context, org, id int, p *Plan) (*Plan, error) {
+// validate checks a plan alone (its asset is the store's).
+func (p *Plan) validate() error {
 	p.Title = strings.TrimSpace(p.Title)
 	if p.Title == "" || len(p.Title) > 200 {
-		return nil, invalid("a plan needs a title of 1 to 200 characters")
+		return invalid("a plan needs a title of 1 to 200 characters")
 	}
 	switch p.Kind {
 	case PlanCalendar:
 		if p.IntervalDays == nil || *p.IntervalDays < 1 || *p.IntervalDays > 3660 {
-			return nil, invalid("a calendar plan needs interval_days (1 to 3660)")
+			return invalid("a calendar plan needs interval_days (1 to 3660)")
 		}
 		p.IntervalValue = nil
 	case PlanRunHours, PlanCycles:
 		if p.IntervalValue == nil || *p.IntervalValue <= 0 || math.IsNaN(*p.IntervalValue) {
-			return nil, invalid("a %s plan needs interval_value greater than zero", p.Kind)
+			return invalid("a %s plan needs interval_value greater than zero", p.Kind)
 		}
 		p.IntervalDays = nil
 	default:
-		return nil, invalid("kind is calendar, run_hours or cycles")
+		return invalid("kind is calendar, run_hours or cycles")
 	}
 	if p.Priority == "" {
 		p.Priority = "medium"
 	}
 	if !ValidPriority(p.Priority) {
-		return nil, invalid("priority is low, medium, high or urgent")
+		return invalid("priority is low, medium, high or urgent")
 	}
 	if len(p.Checklist) > 100 {
-		return nil, invalid("at most 100 checklist steps")
+		return invalid("at most 100 checklist steps")
+	}
+	return nil
+}
+
+// SavePlan creates (id 0) or replaces a plan.
+func (st *Store) SavePlan(ctx context.Context, org, id int, p *Plan) (*Plan, error) {
+	if err := p.validate(); err != nil {
+		return nil, err
 	}
 	a, err := st.GetAsset(ctx, org, p.AssetID)
 	if err != nil {
@@ -317,7 +325,7 @@ func (st *Store) KPIsOver(ctx context.Context, org int, from, to time.Time) (*KP
 	for rows.Next() {
 		var it BacklogItem
 		var due sql.NullTime
-		if err := rows.Scan(&it.Status, &it.Priority, &it.Created, &due); err != nil {
+		if err = rows.Scan(&it.Status, &it.Priority, &it.Created, &due); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}

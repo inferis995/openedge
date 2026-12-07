@@ -37,7 +37,7 @@ func Open(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	schema := fmt.Sprintf("bld_test_%d", time.Now().UnixNano())
-	if _, err := admin.ExecContext(ctx, `CREATE SCHEMA `+schema); err != nil {
+	if _, err = admin.ExecContext(ctx, `CREATE SCHEMA `+schema); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -97,7 +97,7 @@ func Open(t *testing.T) *sql.DB {
 func History(t *testing.T, conn *sql.DB, tag int, samples map[time.Time]float64) {
 	t.Helper()
 	for at, v := range samples {
-		if _, err := conn.Exec(`INSERT INTO tag_history (time, tag_id, value) VALUES ($1, $2, $3)`, at, tag, v); err != nil {
+		if _, err := conn.ExecContext(context.Background(), `INSERT INTO tag_history (time, tag_id, value) VALUES ($1, $2, $3)`, at, tag, v); err != nil {
 			t.Fatal(err)
 		}
 	}

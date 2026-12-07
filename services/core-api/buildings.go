@@ -654,8 +654,8 @@ func (b *buildings) runPlans(ctx context.Context) {
 	if err != nil {
 		log.Printf("[CMMS] plans: %v", err)
 	}
-	for _, w := range made {
-		log.Printf("[CMMS] plan made %s (%s)", w.Number, w.Title)
+	for i := range made {
+		log.Printf("[CMMS] plan made %s (%s)", made[i].Number, made[i].Title)
 	}
 }
 
