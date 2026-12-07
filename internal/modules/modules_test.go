@@ -81,6 +81,7 @@ func TestCoreAndPacks(t *testing.T) {
 		PackBuildings:  {Equipment, Schedules},
 		PackAnalytics:  {Forecast},
 		PackEnergy:     {Energy},
+		PackCompliance: {DataIntegrity, ESignature, HACCP},
 	}
 	for pack, keys := range want {
 		if got := PackModules(pack); !reflect.DeepEqual(got, keys) {
@@ -106,6 +107,13 @@ func TestCoreAndPacks(t *testing.T) {
 	if got := Dependents(ProductionOrders); !reflect.DeepEqual(got, []string{Traceability}) {
 		t.Errorf("production orders needed by %v", got)
 	}
+	// Signatures are recorded in the audit trail: no signatures without it.
+	if got := Dependencies(ESignature); !reflect.DeepEqual(got, []string{DataIntegrity}) {
+		t.Errorf("esignature requires %v", got)
+	}
+	if got := Dependencies(HACCP); len(got) != 0 {
+		t.Errorf("haccp requires %v, want nothing (signatures are optional)", got)
+	}
 }
 
 func TestResolve(t *testing.T) {
@@ -124,6 +132,8 @@ func TestResolve(t *testing.T) {
 		{"orders off take traceability", nil, nil, []string{ProductionOrders}, []string{ProductionOrders, Traceability}},
 		{"traceability on brings orders back", []string{ProductionOrders, Traceability}, []string{Traceability}, nil, []string{}},
 		{"a whole pack off", nil, nil, []string{Equipment, Schedules}, []string{Equipment, Schedules}},
+		{"the audit trail off takes the signatures", nil, nil, []string{DataIntegrity}, []string{DataIntegrity, ESignature}},
+		{"signatures on bring the audit trail back", []string{DataIntegrity, ESignature}, []string{ESignature}, nil, []string{}},
 		{"unknown keys dropped", []string{"nope"}, []string{"nope"}, []string{"nope"}, []string{}},
 	}
 	for _, c := range cases {
@@ -157,6 +167,9 @@ func TestOwnerOfRoute(t *testing.T) {
 		"/api/downtime/pareto":                                       Downtime,
 		"/api/quality/characteristics/:id/chart":                     Quality,
 		"/api/traceability/lots/:id/trace":                           Traceability,
+		"/api/compliance/audit/verify":                               DataIntegrity,
+		"/api/compliance/signatures/:id":                             ESignature,
+		"/api/haccp/ccps/:id/readings":                               HACCP,
 		"/api/nothing-here":                                          "",
 	}
 	for path, want := range cases {

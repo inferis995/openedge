@@ -72,6 +72,15 @@ func RequireAuth(c *gin.Context) {
 		return
 	}
 
+	// An organization's account policy (Compliance pack) may end a session
+	// that sat idle or has lasted too long: the user signs in again.
+	if SessionCheck != nil {
+		if code, ok := SessionCheck(c, claims); !ok {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized: session expired, sign in again", "code": code})
+			return
+		}
+	}
+
 	// A token minted by the OAuth flow carries the scope the user consented to.
 	// A password login carries none, and stays unrestricted — so existing
 	// sessions behave exactly as before and only delegated access is narrowed.
@@ -118,6 +127,11 @@ func allowedBeforePasswordChange(r *http.Request) bool {
 // when the user no longer exists. core-api sets it at startup; left nil (the
 // package's own tests, a service without a database) nothing is checked.
 var TokenVersionLookup func(ctx context.Context, userID int) (int, error)
+
+// SessionCheck, when set (core-api, the Compliance pack's account policy),
+// decides whether a valid token's session may go on; code says why not
+// ("session_idle", "session_reauth").
+var SessionCheck func(c *gin.Context, claims jwt.MapClaims) (code string, ok bool)
 
 // ErrUserGone is what TokenVersionLookup returns for a deleted user.
 var ErrUserGone = errors.New("user no longer exists")

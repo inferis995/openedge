@@ -66,6 +66,10 @@ linters:
         - individuati
         - intervento
         - registrato
+        - responsabile
+        - applicabile
+        - verificato
+        - significato
 
   exclusions:
     rules:

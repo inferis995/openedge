@@ -451,7 +451,7 @@ func (s *Service) mustChangePassword(ctx context.Context, userID int) bool {
 		`SELECT COALESCE(must_change_password, false) FROM users WHERE id=$1`, userID).Scan(&v); err != nil {
 		return false
 	}
-	return v
+	return v || (PasswordExpired != nil && PasswordExpired(ctx, userID))
 }
 
 // TokenForUser mints a fresh session token for userID, as a login would: the
@@ -476,6 +476,9 @@ func (s *Service) generateToken(ctx context.Context, user *models.User) (string,
 		"role":      user.Role,
 		"i3x_write": user.I3xWrite,
 		"exp":       time.Now().Add(24 * time.Hour).Unix(),
+		// When the session began: an organization's account policy may ask to
+		// sign in again after a while (docs/COMPLIANCE.md).
+		"iat": time.Now().Unix(),
 		// JWT invalidation epoch, checked on every request by
 		// middleware.RequireAuth: a password change or reset, or a change of
 		// role, organization or i3x_write, bumps users.token_version and
@@ -507,6 +510,7 @@ func (s *Service) GenerateTokenForUser(userID int, username, role string, orgID 
 		"username":      username,
 		"role":          role,
 		"exp":           time.Now().Add(24 * time.Hour).Unix(),
+		"iat":           time.Now().Unix(),
 		"token_version": s.tokenVersion(context.Background(), userID),
 	}
 	if orgID > 0 {
