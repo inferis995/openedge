@@ -782,6 +782,38 @@ services:
     volumes:
       - driver-wmbus-spool:/var/lib/openedge/spool
 
+  driver-iec104:
+    profiles: ["drivers"]
+    build:
+      context: .
+      dockerfile: services/driver-iec104/Dockerfile
+    image: industrial-driver-iec104:latest
+    mem_limit: ${DRIVER_MEM_LIMIT:-256m}
+    cpus: ${DRIVER_CPUS:-0.5}
+    pids_limit: 128
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - openedge-net
+    volumes:
+      - driver-iec104-spool:/var/lib/openedge/spool
+
+  driver-dnp3:
+    profiles: ["drivers"]
+    build:
+      context: .
+      dockerfile: services/driver-dnp3/Dockerfile
+    image: industrial-driver-dnp3:latest
+    mem_limit: ${DRIVER_MEM_LIMIT:-256m}
+    cpus: ${DRIVER_CPUS:-0.5}
+    pids_limit: 128
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - openedge-net
+    volumes:
+      - driver-dnp3-spool:/var/lib/openedge/spool
+
   driver-lorawan:
     profiles: ["drivers"]
     build:
@@ -859,6 +891,10 @@ volumes:
   driver-enip-spool:
     driver: local
   driver-wmbus-spool:
+    driver: local
+  driver-iec104-spool:
+    driver: local
+  driver-dnp3-spool:
     driver: local
   redisdata:
     driver: local

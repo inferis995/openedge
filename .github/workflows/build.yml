@@ -254,6 +254,10 @@ jobs:
             path: services/driver-enip
           - service: driver-wmbus
             path: services/driver-wmbus
+          - service: driver-iec104
+            path: services/driver-iec104
+          - service: driver-dnp3
+            path: services/driver-dnp3
           - service: engine-historian
             path: services/engine-historian
 
