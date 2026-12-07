@@ -46,6 +46,11 @@ can ship a template without new code.
 | `alarms` | counts by severity, acknowledged and still active, the tags with most alarms (`top`), the list (`list`, at most `limit`) |
 | `alarm_kpi` | the alarm system's performance over the period (ISA-18.2, [ALARMS.md](ALARMS.md)): alarms per operator per 10 minutes, peak, % of time in flood, top-10 share, MTTA, MTTR, stale, standing, shelved, out of service, fleeting as tiles; the bad actors and the chattering alarms as tables |
 | `text` | free text; `{{organization}}`, `{{site}}`, `{{period}}`, `{{title}}` are filled in |
+| `mes_oee`, `mes_orders`, `mes_downtime`, `mes_spc`, `mes_interconnection`, `mes_energy_savings` | the MES sections ([MES.md](MES.md#reports)): OEE, orders, downtime Pareto with MTBF/MTTR, SPC summary, the machines' interconnection evidence for the tax credit, and the energy-savings hook; `machines` and `characteristics` narrow them |
+
+A vertical pack adds section types with `reports.RegisterSection`: they fill
+the same tables, tiles, charts and text, so the PDF and Excel writers render
+them unchanged.
 
 **Aggregates**: `avg` (mean of the samples), `min`, `max`, `last`, `sum`,
 `count`, `delta` (growth of a counter such as an energy meter or a piece

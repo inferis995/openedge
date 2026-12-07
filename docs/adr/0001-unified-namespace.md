@@ -30,6 +30,7 @@ uns/{org}/{site}/{area}/{line}/{machine}/_meta                machine metadata (
 uns/{org}/{site}/{area}/{line}/{machine}/_events/{kind}       machine events (alarm, …)
 uns/{org}/{site}/{area}/{line}/{machine}/_state               machine state (retained)
 uns/{org}/{site}/{area}/{line}/{machine}/_oee                 machine OEE (retained, module oee)
+uns/{org}/{site}/{area}/{line}/{machine}/_order               current production order (retained, module production_orders, docs/MES.md)
 uns/{org}/{site}/{area}/_events/{kind}                        area events (shift, …)
 uns/{org}/{site}/{area}/_state                                area state: the shift (retained)
 ```
@@ -65,7 +66,7 @@ dropped, a leading `$` becomes `-`, an empty name becomes `unnamed`.
 
 **A level starting with `_` is the platform's.** `Segment` never produces a
 `_` anywhere (the slug turns it into `-`), so the reserved levels
-(`_meta`, `_set`, `_events`, `_state`, `_oee`, `_unassigned`, `_default`) can
+(`_meta`, `_set`, `_events`, `_state`, `_oee`, `_order`, `_unassigned`, `_default`) can
 never collide with a site, an area, a line, a machine or a measure, whatever
 people name them, and `ParseUNS` tells them apart by that alone.
 
@@ -182,7 +183,7 @@ Who may publish one is **the broker's** decision:
 - **Write grant**: as above.
 - **The edge/driver login** of an organization: publishes values only, i.e.
   topics at the depth of a value (`uns/{org}/+/+/+/+/+`), minus what a
-  machine says about itself (`_meta`, `_state`, `_oee`); never metadata, events
+  machine says about itself (`_meta`, `_state`, `_oee`, `_order`); never metadata, events
   or write requests.
 - **The platform's services** keep their own account (unchanged).
 - core-api and the historian accept a value only on **its tag's own topic**

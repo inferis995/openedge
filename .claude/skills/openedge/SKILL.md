@@ -1,6 +1,6 @@
 ---
 name: openedge
-description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 115 tool, gestione allarmi ISA-18.2 (console per stato, conferma con commento, accantonamento, escalation e reperibilità, KPI), tag calcolati e regole, Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. SNMP (UPS, PDU, switch): v1/v2c/v3, scansione MIB standard e import, trap e inform come allarmi, SET. EtherNet/IP (Rockwell Logix e dispositivi CIP): tag per nome, membri UDT, letture a pacchetti, caricamento della lista tag. Wireless M-Bus (contatori radio con chiavetta iM871A): decifratura AES-128 con chiavi conservate cifrate, import dei record. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
+description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 128 tool, MES-lite (ordini di produzione, fermi con Pareto, SPC, genealogia lotti, connettori ERP), gestione allarmi ISA-18.2 (console per stato, conferma con commento, accantonamento, escalation e reperibilità, KPI), tag calcolati e regole, Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. SNMP (UPS, PDU, switch): v1/v2c/v3, scansione MIB standard e import, trap e inform come allarmi, SET. EtherNet/IP (Rockwell Logix e dispositivi CIP): tag per nome, membri UDT, letture a pacchetti, caricamento della lista tag. Wireless M-Bus (contatori radio con chiavetta iM871A): decifratura AES-128 con chiavi conservate cifrate, import dei record. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
 version: 7.0.0
 tags: [industrial, iot, provisioning, alarms, historian, timeseries, scada, i3x, cesmii, monitoring, multi-tenant, saas, oee, webhooks, security, nis2, infrastructure, health, ota, fleet, lorawan, bacnet, bms, snmp, ethernet-ip, wmbus, shadows, sso, oidc, rbac, cli, mcp, influxdb, slack, teams, pagerduty]
 ---
@@ -634,6 +634,46 @@ GET /api/oee/history?profile_id=1&bucket_size=hour&from=...&to=...
 
 ---
 
+## 9b. MES-lite: ordini, fermi, SPC, tracciabilità, ERP (docs/MES.md)
+
+Moduli verticali `production_orders` e `downtime` (pacchetto Produzione),
+`quality` e `traceability` (pacchetto Qualità). Spenti per l'organizzazione:
+403 `module_disabled`, CLI e MCP rispondono *module "x" is switched off*.
+
+```bash
+# Macchine con lo stato (core)
+curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/uns/machines"
+
+# Ordini: lista, dettaglio (OEE dell'ordine, fermi, valori di processo, lotti), azioni
+curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/production-orders?status=running,paused"
+curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/production-orders/12"
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" -H 'Content-Type: application/json' \
+  "$OPENEDGE_URL/api/production-orders/12/actions" -d '{"action":"pause","reason":"cambio bobina"}'
+
+# Fermi da giustificare, giustificazione, Pareto e MTBF/MTTR
+curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/downtime/events?unjustified=true"
+curl -s -X PUT -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" -H 'Content-Type: application/json' \
+  "$OPENEDGE_URL/api/downtime/events/40/justify" -d '{"reason_id":3,"comment":"cuscinetto"}'
+curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/downtime/pareto?group_by=reason&from=2026-12-01"
+
+# SPC: carta, campione (una regola violata apre un allarme ISA-18.2 tipo spc)
+curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/quality/characteristics/4/chart"
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" -H 'Content-Type: application/json' \
+  "$OPENEDGE_URL/api/quality/characteristics/4/samples" -d '{"values":[10.02,9.98,10.01]}'
+
+# Genealogia di un lotto
+curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/traceability/lots/7/trace?direction=backward"
+```
+
+CLI: `openedge mes orders|downtime|spc|trace|erp …`. MCP: `list_production_orders`,
+`get_production_order`, `create_production_order`, `set_production_order_status`,
+`add_order_quantity`, `list_downtime`, `justify_downtime`, `get_downtime_pareto`,
+`list_downtime_reasons`, `list_quality_characteristics`, `get_spc_chart`,
+`add_quality_sample`, `get_lot_trace`. Sul namespace: `…/{machine}/_order`
+(retained) e `…/_events/order`.
+
+---
+
 ## 10. Webhooks (stato)
 
 ### Lista webhook e ultimo stato
@@ -1131,7 +1171,7 @@ openedge diagnostics
 
 Il comando `openedge mcp` avvia un server MCP (Model Context Protocol) — su
 stdio per un agente locale (Claude Code, Cursor), o su HTTP con `--http` per un
-client remoto. Gli stessi 115 tool su entrambi i trasporti.
+client remoto. Gli stessi 128 tool su entrambi i trasporti.
 
 ### Configurazione in Claude Code
 
@@ -1152,7 +1192,7 @@ client remoto. Gli stessi 115 tool su entrambi i trasporti.
 }
 ```
 
-Dopo la configurazione, Claude Code vede 115 tool nativi OpenEdge e 5 prompt guidati
+Dopo la configurazione, Claude Code vede 128 tool nativi OpenEdge e 5 prompt guidati
 (`daily-digest`, `offline-triage`, `forecast-review`, `forecast-setup`, `commission-gateway`).
 
 I primi 31 **leggono** un impianto (18 su stato, allarmi e storico, 4 su OEE e perdite, 9 su previsioni, macchine, produzione e configurazione). I restanti lo **costruiscono**: gerarchia,
