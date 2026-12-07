@@ -196,8 +196,12 @@ check "the PDF lists the orders, the Pareto, the SPC and the machine connected" 
 	"$("$BACNET_PY" -c "
 import pypdf; t = ' '.join(p.extract_text() for p in pypdf.PdfReader('$WORK/mes-report.pdf').pages)
 print('OP-A' in t and 'OP-C' in t, 'Guasto meccanico' in t, 'Diametro' in t, 'Cella 1' in t)")"
+check "the 5.0 energy savings come from the Energia module (on for this organization)" True \
+	"$("$BACNET_PY" -c "
+import pypdf; t = ' '.join(p.extract_text() for p in pypdf.PdfReader('$WORK/mes-report.pdf').pages)
+print('Generale' in t and 'pacchetto Energia' not in t and 'modulo Energia' not in t)")"
 check "a machine of another organization refused in a template" 400 \
-	"$(api POST /reports/templates "{\"name\":\"x\",\"definition\":{\"title\":\"x\",\"sections\":[{\"type\":\"mes_orders\",\"machines\":[999999]}]}}")"
+	"$(api POST /reports/templates "{\"name\":\"x\",\"definition\":{\"title\":\"x\",\"sections\":[{\"type\":\"mes_orders\",\"params\":{\"machines\":[999999]}}]}}")"
 
 # CLI and MCP.
 check "CLI: openedge mes orders list" 1 "$("$WORK/cli" mes orders list 2>&1 | grep -c 'OP-B .*completed')"

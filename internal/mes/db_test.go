@@ -12,6 +12,7 @@ import (
 	_ "github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/db"
+	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
 // testStore makes, in a schema of its own on OPENEDGE_TEST_DSN, the plant
@@ -362,5 +363,36 @@ func TestERPCSVRoundTrip(t *testing.T) {
 	}
 	if _, err := st.GetConnector(ctx, 2, c.ID); err != ErrNotFound {
 		t.Fatalf("another organization reads the connector: %v", err)
+	}
+}
+
+// The 5.0 energy-savings section takes the Energia pack's sections when the
+// organization has the module on, and says what to attach when it is off.
+func TestEnergySavingsHook(t *testing.T) {
+	_, conn := testStore(t)
+	ctx := context.Background()
+	if _, ok := reports.Registered("energy_yoy"); !ok {
+		reports.RegisterSection("energy_yoy", reports.SectionKind{NameIt: "yoy", NameEn: "yoy",
+			Render: func(_ context.Context, env *reports.SectionEnv, _ *reports.Section) (reports.Block, error) {
+				return reports.Block{Tables: []reports.Table{{Caption: "anno prima", Columns: []string{"x"}}}}, nil
+			}})
+	}
+	env := &reports.SectionEnv{DB: conn, OrgID: 1, From: time.Now().Add(-time.Hour), To: time.Now(), Language: "it"}
+	s := &reports.Section{Type: SectionEnergySavings, Title: "Risparmio"}
+	b, err := renderEnergySavings(ctx, env, s)
+	must(t, err)
+	if len(b.Tables) != 1 || b.Title != "Risparmio" {
+		t.Fatalf("energy on: %+v", b)
+	}
+	_, err = conn.ExecContext(ctx, `INSERT INTO organization_modules VALUES (1, 'energy', false)`)
+	must(t, err)
+	b, err = renderEnergySavings(ctx, env, s)
+	must(t, err)
+	if len(b.Tables) != 0 || !strings.Contains(b.Text, "Energia") {
+		t.Fatalf("energy off: %+v", b)
+	}
+	env.DB = nil
+	if b, _ = renderEnergySavings(ctx, env, s); b.Text == "" {
+		t.Fatal("no database: no fallback text")
 	}
 }

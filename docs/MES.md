@@ -264,16 +264,20 @@ writers like any other:
 | `mes_downtime` | stops, minutes, to justify, MTBF/MTTR, Pareto by reason (table and chart; `top`) |
 | `mes_spc` | each characteristic: subgroups, out of control, mean, Cp, Cpk, Pp, Ppk |
 | `mes_interconnection` | per machine: tags and protocol, data in the period (first, last, how many), orders received from the ERP, confirmations returned, commands sent |
-| `mes_energy_savings` | a hook for the energy savings of the 5.0 credit, filled by the Energy pack (`energy_savings` section) when it registers one |
+| `mes_energy_savings` | the energy savings of the 5.0 credit: with the Energia module on for the organization, the Energy pack's `enpi` section (EnPI against its baseline, when `params` names `enpi_id` or `baseline_id`) and `energy_yoy` (consumption against the year before, `site_id`, `carrier`); with it off or not installed, what to attach instead |
 
-`machines` and `characteristics` narrow a section (none: all). Shipped
-templates: `mes-shift-production` (OEE, orders, downtime Pareto, SPC, alarms)
-and `tax-credit-interconnection`, the evidence for the Industria 4.0 /
+The sections are registered with the report engine's `reports.RegisterSection`
+(the same registry the Energia pack uses); their settings travel in
+`params`: `{"machines": [3, 4], "characteristics": [7]}` narrow a section (none:
+all), and the machines and characteristics are checked against the
+organization when the template is saved. Shipped templates (`RegisterTemplate`):
+`mes-shift-production` (OEE, orders, downtime Pareto, SPC, alarms) and
+`tax-credit-interconnection`, the evidence for the Industria 4.0 /
 Transizione 5.0 tax credit: the machines' interconnection with the factory's
 information system — automatic data acquisition, orders received from the
-ERP, confirmations returned, with dates and times — to be attached to the
-technical appraisal. A section of a switched-off module says so in the
-document.
+ERP, confirmations returned, with dates and times — and the energy savings,
+to be attached to the technical appraisal. A section of a switched-off module
+says so in the document.
 
 ## Unified Namespace
 

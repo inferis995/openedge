@@ -104,6 +104,7 @@
       "analysis": "Analisi",
       "integrations": "Integrazioni",
       "admin": "Amministrazione",
+      "energy": "Energia",
       "production": "Produzione"
     },
     "hint": {
@@ -145,6 +146,9 @@
       "uns": "L'impianto come un albero MQTT: macchine, misure, valori dal vivo, topic",
       "mobile_home": "Allarmi da riconoscere, valori preferiti, macchine e gateway in una schermata (la home dell'app)",
       "favorites": "I tuoi tag e macchine preferiti, mostrati nella home del telefono",
+      "energy": "Consumi per vettore, fascia e centro di costo, bilancio, EnPI e baseline, CO₂, picchi",
+      "energy_meters": "Albero dei contatori: generali, sottocontatori e virtuali, legati ai tag",
+      "energy_settings": "Tariffe per fascia, fattori di conversione e di emissione, variabili, EnPI e baseline",
       "operator_panel": "Ordine corrente, pezzi, fermi e campioni al tablet",
       "production_orders": "Ordini, quantità, OEE per ordine",
       "downtime": "Fermi rilevati, causali, Pareto, MTBF/MTTR",
@@ -161,6 +165,9 @@
     "uns": "Unified Namespace",
     "mobile_home": "L'impianto in breve",
     "favorites": "Preferiti",
+    "energy": "Cruscotto energia",
+    "energy_meters": "Contatori energia",
+    "energy_settings": "Tariffe e fattori",
     "operator_panel": "Pannello operatore",
     "production_orders": "Ordini di produzione",
     "downtime": "Fermi macchina",

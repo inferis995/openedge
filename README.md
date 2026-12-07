@@ -106,6 +106,7 @@ Each customer organization is fully isolated: siloed data, siloed MQTT credentia
 - **Custom KPIs** — Operator-defined metrics with window aggregation
 - **CSV Reports** — History, alarms, audit log exports
 - **Scheduled reports** — PDF and Excel from per-organization templates (tables, charts, KPIs, alarms), by day/week/month and by tariff band (F1/F2/F3), archived and emailed on a cron ([docs/REPORTS.md](docs/REPORTS.md))
+- **Energy management (ISO 50001)** — Meter tree with balance and unmetered share, carriers with conversion and CO₂ factors per year, tariffs by F1/F2/F3 band and cost centers, EnPIs and ISO 50006 baselines (regression on degree-days and production, R², CV(RMSE), CUSUM), Scope 1 and 2 CO₂ export for CSRD, quarter-hour peak demand forecast with an ISA-18.2 alarm, monthly and energy-diagnosis reports ([docs/ENERGY.md](docs/ENERGY.md))
 
 **Multi-Tenant SaaS**
 - **Organization Isolation** — Data, MQTT, users all scoped per org
@@ -723,6 +724,7 @@ GET  /api/audit/actions                  # List of action types
 GET  /api/reports/history.csv            # Historical data export
 GET  /api/reports/alarms.csv             # Alarms export
 GET  /api/reports/templates              # Scheduled reports: templates, schedules, archive (docs/REPORTS.md)
+GET  /api/energy/balance                 # Energy: meter tree, bands, costs, unmetered share; /meters, /tariffs, /baselines, /co2, /peaks/forecast (docs/ENERGY.md)
 GET  /api/push/config                    # Web Push: server key; /api/push/subscriptions, /preferences, /test (docs/MOBILE.md)
 GET  /api/favorites                      # The caller's favorite tags and machines (mobile home)
 GET  /api/alarms/:id                     # One alarm with tag, gateway, area, site; POST /api/alarms/:id/ack takes {"comment"}
@@ -805,10 +807,10 @@ read its comment for what that check does and does not prove.
 
 The same binary speaks [Model Context Protocol](https://modelcontextprotocol.io),
 so Claude Code — or any MCP client — can read plant data and act on it.
-**One hundred and twenty-eight tools**, covering tags, alarms (console by state, acknowledgement, shelving, KPIs, on-call), gateways, sites, areas, synoptics and HTML
+**One hundred and forty-two tools**, covering tags, alarms (console by state, acknowledgement, shelving, KPIs, on-call), gateways, sites, areas, synoptics and HTML
 widgets, equipment templates (a unit's synoptic drawn from its points), fleet, LoRaWAN,
 BACnet (scan, import, alarms, commands, schedules and calendars, trend logs), KNX (ETS import, bus monitor), M-Bus (meter scan and import), SNMP (walk, import, traps), EtherNet/IP (tag list upload and import), wireless M-Bus (meters, keys, import), OEE and losses, production orders, downtime, SPC and lot traces, forecasts and machines, shifts and
-maintenance, scheduled reports, calculated tags and rules, the module catalog, and the AI-Ops endpoints.
+maintenance, scheduled reports, energy (meters and balance, EnPIs and baselines, peak forecast, CO₂, tariffs), calculated tags and rules, the module catalog, and the AI-Ops endpoints.
 
 **Local — stdio.** The client starts the process and talks over its standard
 input and output. In Claude Code:

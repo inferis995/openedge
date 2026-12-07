@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useOrgModules } from '@/hooks/useOrgModules';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { useTranslation } from 'react-i18next';
 import { ArrowDown, ArrowUp, Eye, Plus, Trash2 } from 'lucide-react';
 
@@ -8,7 +10,7 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import {
-    type Aggregate, type Calendar, type Definition, type ReportFormat, type Section, type SectionType, MES_SECTIONS, newSection, reportsApi, saveBlob,
+    type Aggregate, type Calendar, type Definition, type ReportFormat, type Section, type SectionType, ENERGY_SECTION_TYPES, MES_SECTIONS, newSection, reportsApi, saveBlob,
 } from '@/api/reports';
 import type { Site } from '@/types';
 import type { TagWithHierarchy } from '@/types/trend';
@@ -23,6 +25,30 @@ export interface TemplateDraft {
     name: string;
     description: string;
     definition: Definition;
+}
+
+/** The JSON params of a pack's section, checked when the field is left. */
+function ParamsField({ value, onChange }: { value: Record<string, unknown> | undefined; onChange: (v: Record<string, unknown>) => void }) {
+    const { t } = useTranslation();
+    const [text, setText] = useState(() => JSON.stringify(value ?? {}));
+    const [bad, setBad] = useState(false);
+    return (
+        <div className="space-y-1">
+            <Label className="text-xs">{t('scheduledReports.editor.params')}</Label>
+            <Input className={bad ? 'border-red-500 font-mono text-xs' : 'font-mono text-xs'} value={text}
+                onChange={(e) => setText(e.target.value)}
+                onBlur={() => {
+                    try {
+                        const v = JSON.parse(text || '{}');
+                        setBad(false);
+                        onChange(v);
+                    } catch {
+                        setBad(true);
+                    }
+                }} />
+            <p className="text-xs text-muted-foreground">{t('scheduledReports.editor.params_hint')}</p>
+        </div>
+    );
 }
 
 /** The bands of the calendar a template names, for the band pickers. */
@@ -49,6 +75,9 @@ export default function TemplateEditor({ draft, onChange, tags, sites, presets, 
     const { t } = useTranslation();
     const def = draft.definition;
     const [previewing, setPreviewing] = useState<ReportFormat | null>(null);
+    const { user } = useAuthStore();
+    const orgModules = useOrgModules(user?.org_id);
+    const sectionTypes: SectionType[] = !orgModules || orgModules.has('energy') ? [...SECTION_TYPES, ...ENERGY_SECTION_TYPES] : SECTION_TYPES;
     const setDef = (d: Partial<Definition>) => onChange({ ...draft, definition: { ...def, ...d } });
     const setSection = (i: number, s: Partial<Section>) =>
         setDef({ sections: def.sections.map((x, j) => (j === i ? { ...x, ...s } : x)) });
@@ -152,7 +181,7 @@ export default function TemplateEditor({ draft, onChange, tags, sites, presets, 
                                 onClick={() => setDef({ sections: def.sections.filter((_, j) => j !== i) })}><Trash2 size={14} /></Button>
                         </div>
 
-                        {MES_SECTIONS.includes(s.type) && (
+                        {(MES_SECTIONS as string[]).includes(s.type) && (
                             <p className="text-xs text-muted-foreground">{t('scheduledReports.editor.mes_hint')}</p>
                         )}
 
@@ -270,6 +299,10 @@ export default function TemplateEditor({ draft, onChange, tags, sites, presets, 
                             </div>
                         )}
 
+                        {(ENERGY_SECTION_TYPES as string[]).includes(s.type) && (
+                            <ParamsField value={s.params} onChange={(params) => setSection(i, { params })} />
+                        )}
+
                         {s.type === 'text' && (
                             <div className="space-y-1">
                                 <Textarea rows={3} value={s.text ?? ''} onChange={(e) => setSection(i, { text: e.target.value })} />
@@ -279,7 +312,7 @@ export default function TemplateEditor({ draft, onChange, tags, sites, presets, 
                     </div>
                 ))}
                 <div className="flex flex-wrap gap-2">
-                    {SECTION_TYPES.map((ty) => (
+                    {sectionTypes.map((ty) => (
                         <Button key={ty} variant="outline" size="sm" className="gap-1" onClick={() => setDef({ sections: [...def.sections, newSection(ty)] })}>
                             <Plus size={14} /> {t(`scheduledReports.section.${ty}`)}
                         </Button>

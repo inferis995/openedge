@@ -1,8 +1,10 @@
 package mes
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -32,14 +34,25 @@ const (
 )
 
 func init() {
-	reports.RegisterSection(SectionOEE, provider{kind: SectionOEE, module: modules.OEE})
-	reports.RegisterSection(SectionOrders, provider{kind: SectionOrders, module: modules.ProductionOrders})
-	reports.RegisterSection(SectionDowntime, provider{kind: SectionDowntime, module: modules.Downtime})
-	reports.RegisterSection(SectionSPC, provider{kind: SectionSPC, module: modules.Quality})
-	reports.RegisterSection(SectionInterconnection, provider{kind: SectionInterconnection})
-	reports.RegisterSection(SectionEnergySavings, provider{kind: SectionEnergySavings})
+	for _, k := range []struct {
+		typ, it, en, module string
+	}{
+		{SectionOEE, "OEE del periodo e per profilo", "OEE of the period and per profile", modules.OEE},
+		{SectionOrders, "Ordini di produzione", "Production orders", modules.ProductionOrders},
+		{SectionDowntime, "Fermi: Pareto, MTBF/MTTR", "Downtime: Pareto, MTBF/MTTR", modules.Downtime},
+		{SectionSPC, "SPC: fuori controllo e capacità", "SPC: out of control and capability", modules.Quality},
+		{SectionInterconnection, "Interconnessione delle macchine (4.0)", "Machine interconnection (4.0)", ""},
+	} {
+		k := k
+		reports.RegisterSection(k.typ, reports.SectionKind{NameIt: k.it, NameEn: k.en, Validate: validateParams, Check: checkParams,
+			Render: func(ctx context.Context, env *reports.SectionEnv, s *reports.Section) (reports.Block, error) {
+				return renderSection(ctx, env, s, k.typ, k.module)
+			}})
+	}
+	reports.RegisterSection(SectionEnergySavings, reports.SectionKind{NameIt: "Risparmio energetico (5.0)", NameEn: "Energy savings (5.0)",
+		Validate: validateEnergyParams, Render: renderEnergySavings})
 
-	reports.ShippedTemplates["mes-shift-production"] = reports.Definition{
+	reports.RegisterTemplate("mes-shift-production", &reports.Definition{
 		Title: "Report di turno e produzione", Language: "it", Vertical: "production", Orientation: "landscape",
 		Header: reports.Header{ShowOrganization: true, ShowLogo: true},
 		Sections: []reports.Section{
@@ -49,8 +62,8 @@ func init() {
 			{Type: SectionSPC, Title: "Controllo statistico di processo"},
 			{Type: reports.SectionAlarms, Title: "Allarmi", Top: 10},
 		},
-	}
-	reports.ShippedTemplates["tax-credit-interconnection"] = reports.Definition{
+	})
+	reports.RegisterTemplate("tax-credit-interconnection", &reports.Definition{
 		Title: "Credito d'imposta Industria 4.0 / Transizione 5.0: evidenza di interconnessione", Language: "it",
 		Vertical: "production", Orientation: "landscape",
 		Header: reports.Header{ShowOrganization: true, ShowLogo: true},
@@ -64,27 +77,52 @@ func init() {
 			{Type: reports.SectionText, Title: "Dichiarazione", Text: "Il legale rappresentante: ____________________    " +
 				"Il perito / ente di certificazione: ____________________"},
 		},
+	})
+}
+
+// sectionParams are the settings of a MES section (Section.Params): the
+// machines and SPC characteristics it covers, none meaning all of them.
+type sectionParams struct {
+	Machines        []int `json:"machines,omitempty"`
+	Characteristics []int `json:"characteristics,omitempty"`
+}
+
+func paramsOf(s *reports.Section) (sectionParams, error) {
+	var p sectionParams
+	if len(s.Params) == 0 {
+		return p, nil
 	}
+	dec := json.NewDecoder(bytes.NewReader(s.Params))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&p); err != nil {
+		return p, fmt.Errorf("params: %v", err)
+	}
+	return p, nil
 }
 
-type provider struct {
-	kind   string
-	module string
-}
-
-func (p provider) Validate(s *reports.Section, n int) error {
-	if len(s.Machines) > 200 || len(s.Characteristics) > 200 {
-		return fmt.Errorf("section %d: at most 200 machines or characteristics", n)
+func validateParams(s *reports.Section) error {
+	p, err := paramsOf(s)
+	if err != nil {
+		return err
+	}
+	if len(p.Machines) > 200 || len(p.Characteristics) > 200 {
+		return fmt.Errorf("at most 200 machines or characteristics")
 	}
 	if s.Top < 0 || s.Top > 100 {
-		return fmt.Errorf("section %d: top is 0 to 100", n)
+		return fmt.Errorf("top is 0 to 100")
 	}
 	return nil
 }
 
-func (p provider) Check(ctx context.Context, db *sql.DB, orgID int, s *reports.Section) error {
+// checkParams: the machines and characteristics named are the
+// organization's.
+func checkParams(ctx context.Context, db *sql.DB, orgID int, s *reports.Section) error {
+	p, err := paramsOf(s)
+	if err != nil {
+		return err
+	}
 	check := func(table string, ids []int) error {
-		if len(ids) == 0 {
+		if len(ids) == 0 || db == nil {
 			return nil
 		}
 		var n int
@@ -96,10 +134,10 @@ func (p provider) Check(ctx context.Context, db *sql.DB, orgID int, s *reports.S
 		}
 		return nil
 	}
-	if err := check("assets", s.Machines); err != nil {
+	if err := check("assets", p.Machines); err != nil {
 		return err
 	}
-	return check("quality_characteristics", s.Characteristics)
+	return check("quality_characteristics", p.Characteristics)
 }
 
 func uniq(ids []int) []int {
@@ -114,38 +152,128 @@ func uniq(ids []int) []int {
 	return out
 }
 
-func (p provider) Build(ctx context.Context, db *sql.DB, orgID int, s *reports.Section, doc *reports.Document) (reports.Block, error) {
-	b := reports.Block{Type: s.Type, Title: s.Title}
-	if p.module != "" && !modules.Enabled(ctx, db, orgID, p.module) {
-		b.Type, b.Text = reports.SectionText, doc.Word("Modulo non attivo per questa organizzazione.", "Module switched off for this organization.")
-		return b, nil
+// rdoc is the period and language a MES section is worked out for.
+type rdoc struct {
+	From, To time.Time
+	Language string
+	Zone     string
+	loc      *time.Location
+}
+
+// Word picks the language's word.
+func (d *rdoc) Word(it, en string) string {
+	if d.Language == "en" {
+		return en
 	}
+	return it
+}
+
+func docOf(env *reports.SectionEnv) *rdoc {
+	loc := env.Zone
+	if loc == nil {
+		loc = time.UTC
+	}
+	return &rdoc{From: env.From, To: env.To, Language: env.Language, Zone: loc.String(), loc: loc}
+}
+
+func textBlock(t string) reports.Block {
+	return reports.Block{Type: reports.SectionText, Text: t}
+}
+
+func renderSection(ctx context.Context, env *reports.SectionEnv, s *reports.Section, typ, module string) (reports.Block, error) {
+	doc := docOf(env)
+	if env.DB == nil {
+		return textBlock(doc.Word("Nessun dato.", "No data.")), nil
+	}
+	if module != "" && !modules.Enabled(ctx, env.DB, env.OrgID, module) {
+		return textBlock(doc.Word("Modulo non attivo per questa organizzazione.", "Module switched off for this organization.")), nil
+	}
+	p, err := paramsOf(s)
+	if err != nil {
+		return reports.Block{}, err
+	}
+	db, orgID := env.DB, env.OrgID
 	st := &Store{DB: db}
-	var err error
-	switch p.kind {
+	b := reports.Block{Type: s.Type, Title: s.Title}
+	switch typ {
 	case SectionOEE:
 		err = oeeBlock(ctx, db, orgID, doc, &b)
 	case SectionOrders:
-		err = ordersBlock(ctx, st, orgID, s, doc, &b)
+		err = ordersBlock(ctx, st, orgID, &p, doc, &b)
 	case SectionDowntime:
-		err = downtimeBlock(ctx, st, orgID, s, doc, &b)
+		err = downtimeBlock(ctx, st, orgID, s, &p, doc, &b)
 	case SectionSPC:
-		err = spcBlock(ctx, st, orgID, s, doc, &b)
+		err = spcBlock(ctx, st, orgID, &p, doc, &b)
 	case SectionInterconnection:
-		err = interconnectionBlock(ctx, db, orgID, s, doc, &b)
-	case SectionEnergySavings:
-		if ep, ok := reports.Provider(EnergySavingsSection); ok {
-			return ep.Build(ctx, db, orgID, s, doc)
-		}
-		b.Type = reports.SectionText
-		b.Text = doc.Word("Sezione riservata al risparmio energetico (riduzione dei consumi della struttura produttiva o "+
-			"dei processi interessati, certificazione ex ante ed ex post): sarà compilata dal pacchetto Energia quando attivo; "+
-			"in alternativa allegare le certificazioni del valutatore indipendente.",
-			"Reserved for the energy savings (reduction of the consumption of the production site or of the processes concerned, "+
-				"ex-ante and ex-post certification): filled in by the Energy pack when it is active; otherwise attach the "+
-				"independent assessor's certifications.")
+		err = interconnectionBlock(ctx, db, orgID, &p, doc, &b)
 	}
 	return b, err
+}
+
+// energySections are the Energy pack's sections the savings section is
+// made of, when the pack is installed and the organization has it on: the
+// EnPI against its baseline (with enpi_id or baseline_id in params), then
+// the consumption against the same period a year before.
+var energySections = []string{"enpi", "energy_yoy"}
+
+func validateEnergyParams(s *reports.Section) error {
+	if len(s.Params) == 0 {
+		return nil
+	}
+	// The params are the Energy pack's (site_id, carrier, enpi_id,
+	// baseline_id): its own validation judges them when it is installed.
+	if k, ok := reports.Registered("energy_yoy"); ok && k.Validate != nil {
+		return k.Validate(s)
+	}
+	return nil
+}
+
+func energyFallback(doc *rdoc) reports.Block {
+	return textBlock(doc.Word("Sezione riservata al risparmio energetico (riduzione dei consumi della struttura produttiva o "+
+		"dei processi interessati, certificazione ex ante ed ex post): la compila il modulo Energia quando è attivo "+
+		"(EnPI rispetto alla baseline, consumi rispetto all'anno precedente); in alternativa allegare le certificazioni "+
+		"del valutatore indipendente.",
+		"Reserved for the energy savings (reduction of the consumption of the production site or of the processes concerned, "+
+			"ex-ante and ex-post certification): filled in by the Energy module when it is on (EnPI against its baseline, "+
+			"consumption against the year before); otherwise attach the independent assessor's certifications."))
+}
+
+// renderEnergySavings fills the 5.0 energy-savings section from the Energy
+// module when the organization has it on, and says what to attach when not:
+// no dependency on the Energy pack, which registers its sections itself.
+func renderEnergySavings(ctx context.Context, env *reports.SectionEnv, s *reports.Section) (reports.Block, error) {
+	doc := docOf(env)
+	if env.DB == nil || !modules.Valid(modules.Energy) || !modules.Enabled(ctx, env.DB, env.OrgID, modules.Energy) {
+		return energyFallback(doc), nil
+	}
+	var asked struct {
+		EnPIID     int `json:"enpi_id"`
+		BaselineID int `json:"baseline_id"`
+	}
+	_ = json.Unmarshal(s.Params, &asked)
+	out := reports.Block{Type: s.Type, Title: s.Title}
+	for _, typ := range energySections {
+		k, ok := reports.Registered(typ)
+		if !ok || k.Render == nil || (typ == "enpi" && asked.EnPIID == 0 && asked.BaselineID == 0) {
+			continue
+		}
+		b, err := k.Render(ctx, env, s)
+		if err != nil {
+			return reports.Block{}, err
+		}
+		if b.Text != "" {
+			out.Text = strings.TrimSpace(out.Text + "\n" + b.Text)
+		}
+		out.Tiles = append(out.Tiles, b.Tiles...)
+		out.Tables = append(out.Tables, b.Tables...)
+		if b.Chart != nil && out.Chart == nil {
+			out.Chart = b.Chart
+		}
+	}
+	if out.Text == "" && len(out.Tiles) == 0 && len(out.Tables) == 0 && out.Chart == nil {
+		return energyFallback(doc), nil
+	}
+	return out, nil
 }
 
 func num(v float64, dec int, lang string) reports.Cell {
@@ -162,15 +290,11 @@ func pct(p *float64, lang string) reports.Cell {
 	return num(*p, 1, lang)
 }
 
-func when(t *time.Time, doc *reports.Document) string {
+func when(t *time.Time, doc *rdoc) string {
 	if t == nil {
 		return "—"
 	}
-	loc, err := time.LoadLocation(doc.Zone)
-	if err != nil {
-		loc = time.UTC
-	}
-	return t.In(loc).Format("02/01/2006 15:04")
+	return t.In(doc.loc).Format("02/01/2006 15:04")
 }
 
 func tile(label string, v float64, dec int, unit, lang string) reports.TileValue {
@@ -180,7 +304,7 @@ func tile(label string, v float64, dec int, unit, lang string) reports.TileValue
 
 // oeeBlock: the plant's OEE over the period from the hourly snapshots, and
 // each profile's.
-func oeeBlock(ctx context.Context, db *sql.DB, org int, doc *reports.Document, b *reports.Block) error {
+func oeeBlock(ctx context.Context, db *sql.DB, org int, doc *rdoc, b *reports.Block) error {
 	lang := doc.Language
 	var o, a, p, q sql.NullFloat64
 	var good, produced float64
@@ -220,14 +344,14 @@ func oeeBlock(ctx context.Context, db *sql.DB, org int, doc *reports.Document, b
 }
 
 // ordersBlock: the orders that were active in the period.
-func ordersBlock(ctx context.Context, st *Store, org int, s *reports.Section, doc *reports.Document, b *reports.Block) error {
+func ordersBlock(ctx context.Context, st *Store, org int, p *sectionParams, doc *rdoc, b *reports.Block) error {
 	lang := doc.Language
 	all, err := st.ListOrders(ctx, org, OrderFilter{Limit: 1000})
 	if err != nil {
 		return err
 	}
 	machines := map[int]bool{}
-	for _, m := range s.Machines {
+	for _, m := range p.Machines {
 		machines[m] = true
 	}
 	t := reports.Table{Columns: []string{doc.Word("Ordine", "Order"), doc.Word("Articolo", "Item"), doc.Word("Macchina", "Machine"),
@@ -265,11 +389,11 @@ func ordersBlock(ctx context.Context, st *Store, org int, s *reports.Section, do
 }
 
 // downtimeBlock: the Pareto of the reasons, MTBF/MTTR and a bar chart.
-func downtimeBlock(ctx context.Context, st *Store, org int, s *reports.Section, doc *reports.Document, b *reports.Block) error {
+func downtimeBlock(ctx context.Context, st *Store, org int, s *reports.Section, p *sectionParams, doc *rdoc, b *reports.Block) error {
 	lang := doc.Language
 	q := ParetoQuery{GroupBy: "reason", From: doc.From, To: doc.To}
-	if len(s.Machines) == 1 {
-		q.AssetID = s.Machines[0]
+	if len(p.Machines) == 1 {
+		q.AssetID = p.Machines[0]
 	}
 	res, err := st.DowntimePareto(ctx, org, &q)
 	if err != nil {
@@ -316,14 +440,14 @@ func downtimeBlock(ctx context.Context, st *Store, org int, s *reports.Section, 
 }
 
 // spcBlock: each characteristic's subgroups, violations and capability.
-func spcBlock(ctx context.Context, st *Store, org int, s *reports.Section, doc *reports.Document, b *reports.Block) error {
+func spcBlock(ctx context.Context, st *Store, org int, p *sectionParams, doc *rdoc, b *reports.Block) error {
 	lang := doc.Language
 	list, err := st.ListCharacteristics(ctx, org)
 	if err != nil {
 		return err
 	}
 	want := map[int]bool{}
-	for _, id := range s.Characteristics {
+	for _, id := range p.Characteristics {
 		want[id] = true
 	}
 	t := reports.Table{Columns: []string{doc.Word("Caratteristica", "Characteristic"), doc.Word("Carta", "Chart"), doc.Word("Sottogruppi", "Subgroups"),
@@ -372,7 +496,7 @@ func pct2(p *float64, lang string) reports.Cell {
 // their protocol, the first and last value of the period and how many, the
 // orders that reached it from the ERP and the confirmations returned, the
 // setpoints and recipes sent to it.
-func interconnectionBlock(ctx context.Context, db *sql.DB, org int, s *reports.Section, doc *reports.Document, b *reports.Block) error {
+func interconnectionBlock(ctx context.Context, db *sql.DB, org int, p *sectionParams, doc *rdoc, b *reports.Block) error {
 	lang := doc.Language
 	rows, err := db.QueryContext(ctx, `
 		SELECT a.id, a.name, COALESCE(a.equipment_type, ''),
@@ -386,7 +510,7 @@ func interconnectionBlock(ctx context.Context, db *sql.DB, org int, s *reports.S
 		LEFT JOIN tags t ON t.id = at.tag_id
 		LEFT JOIN gateways g ON g.id = t.gateway_id
 		WHERE a.org_id = $1 AND (COALESCE(cardinality($4::int[]), 0) = 0 OR a.id = ANY($4))
-		GROUP BY a.id, a.name, a.equipment_type ORDER BY a.name`, org, doc.From, doc.To, pq.Array(s.Machines))
+		GROUP BY a.id, a.name, a.equipment_type ORDER BY a.name`, org, doc.From, doc.To, pq.Array(p.Machines))
 	if err != nil {
 		return err
 	}

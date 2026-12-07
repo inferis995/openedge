@@ -104,6 +104,7 @@
       "analysis": "Analysis",
       "integrations": "Integrations",
       "admin": "Administration",
+      "energy": "Energy",
       "production": "Production"
     },
     "hint": {
@@ -145,6 +146,9 @@
       "uns": "The plant as one MQTT tree: machines, measures, live values, topics",
       "mobile_home": "Alarms to acknowledge, favorite values, machines and gateways on one screen (the phone app home)",
       "favorites": "Your favorite tags and machines, shown on the phone home",
+      "energy": "Consumption by carrier, band and cost center, balance, EnPIs and baselines, CO₂, peaks",
+      "energy_meters": "Meter tree: general, sub- and virtual meters, bound to tags",
+      "energy_settings": "Tariffs by band, conversion and emission factors, variables, EnPIs and baselines",
       "operator_panel": "Current order, pieces, stops and samples on the tablet",
       "production_orders": "Orders, quantities, OEE per order",
       "downtime": "Detected stops, reasons, Pareto, MTBF/MTTR",
@@ -161,6 +165,9 @@
     "uns": "Unified Namespace",
     "mobile_home": "Plant at a glance",
     "favorites": "Favorites",
+    "energy": "Energy dashboard",
+    "energy_meters": "Energy meters",
+    "energy_settings": "Tariffs and factors",
     "operator_panel": "Operator panel",
     "production_orders": "Production orders",
     "downtime": "Downtime",

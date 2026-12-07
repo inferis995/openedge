@@ -107,23 +107,21 @@ func (x *xlsxWriter) write() error {
 				}
 			}
 		default:
-			// A section of a vertical pack: tiles, tables, chart, note.
+			// A section a pack registered: text, tiles, tables, chart.
+			if b.Text != "" {
+				x.set(1, b.Text, 0)
+				x.row += 2
+			}
 			if len(b.Tiles) > 0 {
 				x.tiles(b.Tiles)
 			}
 			for j := range b.Tables {
 				x.table(&b.Tables[j])
 			}
-			if b.Chart != nil && len(b.Chart.Labels) > 0 {
+			if b.Chart != nil {
 				if err := x.chart(b.Title, b.Chart); err != nil {
 					return err
 				}
-			}
-			if b.Text != "" {
-				wrap := x.style("wrap", &excelize.Style{Alignment: &excelize.Alignment{WrapText: true, Vertical: "top"}})
-				x.set(1, b.Text, wrap)
-				_ = x.f.MergeCell(x.sheet, cellName(1, x.row), cellName(8, x.row))
-				x.row += 2
 			}
 		}
 	}

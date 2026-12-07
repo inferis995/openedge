@@ -199,20 +199,7 @@ func (p *pdfWriter) block(b *Block) error {
 	switch b.Type {
 	case SectionText:
 		p.sectionTitle(b.Title)
-		p.font(false, 10)
-		p.color(ink)
-		for _, para := range strings.Split(b.Text, "\n") {
-			lines, err := p.pdf.SplitTextWithWordWrap(para, p.contentWidth())
-			if err != nil || len(lines) == 0 {
-				lines = []string{para}
-			}
-			for _, l := range lines {
-				p.ensure(14)
-				p.text(pdfMargin, p.y, p.contentWidth(), l, gopdf.Left)
-				p.y += 13
-			}
-		}
-		p.y += 6
+		p.paragraphs(b.Text)
 	case SectionTable, SectionAlarms:
 		p.sectionTitle(b.Title)
 		for i := range b.Tables {
@@ -236,27 +223,43 @@ func (p *pdfWriter) block(b *Block) error {
 			p.table(&b.Tables[i])
 		}
 	default:
-		// A section of a vertical pack (RegisterSection): its tiles, tables,
-		// chart and a closing note, as it filled them.
+		// A section a pack registered (sections.go): whatever it filled in,
+		// text, tiles, tables and a chart, in that order.
 		p.ensure(90)
 		p.sectionTitle(b.Title)
+		if b.Text != "" {
+			p.paragraphs(b.Text)
+		}
 		if len(b.Tiles) > 0 {
 			p.tiles(b.Tiles)
 		}
 		for i := range b.Tables {
 			p.table(&b.Tables[i])
 		}
-		if b.Chart != nil && len(b.Chart.Labels) > 0 {
-			p.ensure(250)
+		if b.Chart != nil {
+			p.ensure(230)
 			p.chart(b.Chart)
-		}
-		if b.Text != "" {
-			note := *b
-			note.Type, note.Title = SectionText, ""
-			return p.block(&note)
 		}
 	}
 	return nil
+}
+
+// paragraphs writes text, wrapped, a paragraph per line.
+func (p *pdfWriter) paragraphs(text string) {
+	p.font(false, 10)
+	p.color(ink)
+	for _, para := range strings.Split(text, "\n") {
+		lines, err := p.pdf.SplitTextWithWordWrap(para, p.contentWidth())
+		if err != nil || len(lines) == 0 {
+			lines = []string{para}
+		}
+		for _, l := range lines {
+			p.ensure(14)
+			p.text(pdfMargin, p.y, p.contentWidth(), l, gopdf.Left)
+			p.y += 13
+		}
+	}
+	p.y += 6
 }
 
 // columnWidths shares the width among the columns: the first one holds

@@ -66,7 +66,7 @@ dropped, a leading `$` becomes `-`, an empty name becomes `unnamed`.
 
 **A level starting with `_` is the platform's.** `Segment` never produces a
 `_` anywhere (the slug turns it into `-`), so the reserved levels
-(`_meta`, `_set`, `_events`, `_state`, `_oee`, `_order`, `_unassigned`, `_default`) can
+(`_meta`, `_set`, `_events`, `_state`, `_oee`, `_energy`, `_order`, `_unassigned`, `_default`) can
 never collide with a site, an area, a line, a machine or a measure, whatever
 people name them, and `ParseUNS` tells them apart by that alone.
 
@@ -258,6 +258,11 @@ cleared:
   {id, name, start, end} | null, ts}`, from the organization's shifts), and
   `…/{site}/{area}/_events/shift` when it changes. The machines' `_state`
   carries the shift too.
+- `…/{site}/_energy` and `…/{site}/{area}/_energy`, retained: the energy
+  summary of a site and of an area (today's energy by carrier with its cost
+  and CO₂, the power and quarter-hour forecast of the watched meters),
+  published by core-api's energy jobs. **Only for organizations with the
+  `energy` module on** ([ENERGY.md](../ENERGY.md)).
 - `…/{machine}/_events/recipe`: a recipe loaded on the machine's tags
   (`recipe_id`, `recipe`, `run_id`, `status`, `by`, `tag_ids`) — the
   production context the platform has. There is no work-order table to

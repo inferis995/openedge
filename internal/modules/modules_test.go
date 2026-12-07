@@ -80,6 +80,7 @@ func TestCoreAndPacks(t *testing.T) {
 		PackQuality:    {Quality, Traceability},
 		PackBuildings:  {Equipment, Schedules},
 		PackAnalytics:  {Forecast},
+		PackEnergy:     {Energy},
 	}
 	for pack, keys := range want {
 		if got := PackModules(pack); !reflect.DeepEqual(got, keys) {
@@ -150,6 +151,7 @@ func TestOwnerOfRoute(t *testing.T) {
 		"/api/i3x/v1/properties":                                     "i3x",
 		"/api/organizations/:id/mqtt-forwards/:fid":                  "mqtt",
 		"/api/organizations/:id/modules":                             "platform",
+		"/api/energy/meters/:id":                                     Energy,
 		"/api/production-orders/:id/actions":                         ProductionOrders,
 		"/api/erp/connectors/:id/export.csv":                         ProductionOrders,
 		"/api/downtime/pareto":                                       Downtime,

@@ -9,7 +9,7 @@ import {
     Activity, BarChart3, Bell, Building2, Calculator, ChefHat, ClipboardList, Clock, Cpu, Factory,
     FileText, FolderTree, Gauge, History, LayoutDashboard, LayoutTemplate, Lock, Map, MapPin,
     Network, PackageOpen, Plug, Radio, Rocket, Server, Settings, Shield, Tags, Target,
-    TrendingUp, Users, Wrench, Workflow, Sparkles, Siren, Smartphone, Star,
+    TrendingUp, Users, Wrench, Workflow, Sparkles, Siren, Smartphone, Star, Zap, GitFork, SlidersHorizontal,
     ArrowLeftRight, GitBranch, MonitorSmartphone, PauseCircle, ClipboardCheck,
 } from 'lucide-react';
 
@@ -122,6 +122,16 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
                 { key: 'nav.kpis', path: '/kpis', icon: Target, hint: 'nav.hint.kpis' },
                 { key: 'nav.alarm_kpis', path: '/alarm-kpis', icon: BarChart3, hint: 'nav.hint.alarm_kpis' },
                 { key: 'nav.oee_profiles', path: '/oee-profiles', icon: Gauge, hint: 'nav.hint.oee_profiles' },
+            ],
+        },
+        {
+            // The Energia pack: its pages leave the menu when the module is
+            // off (the catalog's nav_paths).
+            key: 'nav.section.energy',
+            items: [
+                { key: 'nav.energy', path: '/energy', icon: Zap, hint: 'nav.hint.energy' },
+                { key: 'nav.energy_meters', path: '/energy/meters', icon: GitFork, hint: 'nav.hint.energy_meters' },
+                { key: 'nav.energy_settings', path: '/energy/settings', icon: SlidersHorizontal, hint: 'nav.hint.energy_settings' },
             ],
         },
         {

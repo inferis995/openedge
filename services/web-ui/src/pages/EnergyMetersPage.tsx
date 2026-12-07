@@ -1,0 +1,247 @@
+import { useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import ReactECharts from 'echarts-for-react';
+import type { EChartsOption } from 'echarts';
+import { BarChart3, GitFork, Pencil, Plus, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { sitesApi } from '@/api/sites';
+import { areasApi } from '@/api/areas';
+import { tagsApi } from '@/api/tags';
+import { energyApi, flattenTree, type Meter } from '@/api/energy';
+import { apiError, fmt, selectClass } from '@/lib/energyFormat';
+import { confirmAction } from '@/lib/confirm';
+import { useAuthStore } from '@/stores/useAuthStore';
+
+const CARRIERS = ['electricity', 'natural_gas', 'water', 'heat', 'compressed_air', 'steam'] as const;
+
+const empty = (): Partial<Meter> => ({
+    name: '', code: '', kind: 'general', carrier: 'electricity', mode: 'counter', multiplier: 1, parent_id: null, area_id: null,
+    tag_id: null, power_tag_id: null, cost_center: '', contracted_kw: null, peak_threshold_kw: null, enabled: true, notes: '',
+});
+
+const numOrNull = (s: string): number | null => (s.trim() === '' || Number.isNaN(Number(s)) ? null : Number(s));
+
+function ProfileDialog({ meter, onClose }: { meter: Meter; onClose: () => void }) {
+    const { t, i18n } = useTranslation();
+    const lang = i18n.language?.startsWith('en') ? 'en' : 'it';
+    const [day, setDay] = useState(() => new Date().toISOString().slice(0, 10));
+    const { data } = useQuery({ queryKey: ['energy-profile', meter.id, day], queryFn: () => energyApi.profile(meter.id, day) });
+    const option = useMemo<EChartsOption>(() => {
+        const pts = data?.points ?? [];
+        const kw = meter.carrier === 'electricity';
+        return {
+            tooltip: { trigger: 'axis' },
+            grid: { left: 50, right: 16, top: 20, bottom: 30 },
+            xAxis: { type: 'category', data: pts.map((p) => new Date(p.start).toLocaleTimeString(lang === 'it' ? 'it-IT' : 'en-GB', { hour: '2-digit', minute: '2-digit' })) },
+            yAxis: { type: 'value', name: kw ? 'kW' : '' },
+            series: [{ type: 'bar', data: pts.map((p) => (kw ? p.average_kw : p.quantity)), itemStyle: { color: '#2563eb' } }],
+        };
+    }, [data, meter, lang]);
+    return (
+        <Dialog open onOpenChange={(v) => !v && onClose()}>
+            <DialogContent className="max-w-4xl">
+                <DialogHeader><DialogTitle>{t('energy.meters.profile')} · {meter.name}</DialogTitle></DialogHeader>
+                <label className="grid gap-1 text-xs text-muted-foreground w-44">
+                    {t('energy.meters.profile_day')}
+                    <Input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
+                </label>
+                <ReactECharts option={option} style={{ height: 320 }} notMerge />
+                <p className="text-xs text-muted-foreground">{data?.timezone} · Σ {fmt((data?.points ?? []).reduce((s, p) => s + (p.quantity ?? 0), 0), 2, lang)}</p>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+export default function EnergyMetersPage() {
+    const { t } = useTranslation();
+    const qc = useQueryClient();
+    const { user } = useAuthStore();
+    const isAdmin = user?.role === 'admin';
+    const { data: meters = [] } = useQuery({ queryKey: ['energy-meters'], queryFn: energyApi.meters });
+    const { data: sites = [] } = useQuery({ queryKey: ['sites'], queryFn: () => sitesApi.getAll() });
+    const { data: areas = [] } = useQuery({ queryKey: ['areas'], queryFn: () => areasApi.getAll() });
+    const { data: tags = [] } = useQuery({ queryKey: ['tags-all'], queryFn: () => tagsApi.getAllTags() });
+    const [edit, setEdit] = useState<Partial<Meter> | null>(null);
+    const [profile, setProfile] = useState<Meter | null>(null);
+    const flat = useMemo(() => flattenTree(meters), [meters]);
+    const tagName = (id: number | null) => (id ? tags.find((x) => x.id === id)?.alias ?? `#${id}` : '—');
+    const siteName = (id: number) => sites.find((s) => s.id === id)?.name ?? `#${id}`;
+
+    const save = useMutation({
+        mutationFn: (m: Partial<Meter>) => energyApi.saveMeter(m),
+        onSuccess: () => {
+            void qc.invalidateQueries({ queryKey: ['energy-meters'] });
+            setEdit(null);
+            toast.success(t('common.saved'));
+        },
+        onError: (e) => toast.error(apiError(e)),
+    });
+    const remove = async (m: Meter) => {
+        if (!(await confirmAction({ title: t('energy.meters.delete_confirm', { name: m.name }), destructive: true }))) return;
+        try {
+            await energyApi.deleteMeter(m.id);
+            void qc.invalidateQueries({ queryKey: ['energy-meters'] });
+        } catch (e) {
+            const status = (e as { response?: { status?: number } })?.response?.status;
+            toast.error(status === 409 ? t('energy.meters.in_use') : apiError(e));
+        }
+    };
+    const set = (p: Partial<Meter>) => setEdit((cur) => ({ ...cur, ...p }));
+    const parents = edit ? meters.filter((m) => m.id !== edit.id && m.site_id === edit.site_id && m.carrier === edit.carrier) : [];
+
+    return (
+        <div className="space-y-4 p-4">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                    <h1 className="text-2xl font-semibold flex items-center gap-2"><GitFork className="size-6" /> {t('energy.meters.title')}</h1>
+                    <p className="text-sm text-muted-foreground max-w-3xl">{t('energy.meters.subtitle')}</p>
+                </div>
+                {isAdmin && (
+                    <Button className="gap-1" onClick={() => setEdit({ ...empty(), site_id: sites[0]?.id })}><Plus size={16} /> {t('energy.meters.add')}</Button>
+                )}
+            </div>
+            <Card>
+                <CardContent className="p-0 overflow-x-auto">
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>{t('energy.meters.name')}</TableHead>
+                                <TableHead>{t('energy.meters.kind')}</TableHead>
+                                <TableHead>{t('energy.carrier')}</TableHead>
+                                <TableHead>{t('energy.site')}</TableHead>
+                                <TableHead>{t('energy.meters.tag')}</TableHead>
+                                <TableHead>{t('energy.meters.mode')}</TableHead>
+                                <TableHead>{t('energy.cost_center')}</TableHead>
+                                <TableHead className="text-right">{t('energy.meters.threshold_kw')}</TableHead>
+                                <TableHead />
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {flat.length === 0 && (
+                                <TableRow><TableCell colSpan={9} className="text-center text-sm text-muted-foreground py-8">{t('energy.meters.empty')}</TableCell></TableRow>
+                            )}
+                            {flat.map(({ item: m, depth }) => (
+                                <TableRow key={m.id} className={m.enabled ? '' : 'opacity-50'}>
+                                    <TableCell style={{ paddingLeft: 12 + depth * 20 }} className="font-medium">
+                                        {depth > 0 && <span className="text-muted-foreground mr-1">└</span>}{m.name}
+                                        {m.code && <span className="ml-2 text-xs text-muted-foreground">{m.code}</span>}
+                                    </TableCell>
+                                    <TableCell>{t(`energy.meters.kinds.${m.kind}`)}</TableCell>
+                                    <TableCell>{t(`energy.carriers.${m.carrier}`)}</TableCell>
+                                    <TableCell>{siteName(m.site_id)}</TableCell>
+                                    <TableCell>{tagName(m.tag_id)}</TableCell>
+                                    <TableCell className="text-xs">{t(`energy.meters.modes.${m.mode}`)}</TableCell>
+                                    <TableCell>{m.cost_center}</TableCell>
+                                    <TableCell className="text-right tabular-nums">{m.peak_threshold_kw ?? m.contracted_kw ?? ''}</TableCell>
+                                    <TableCell className="text-right whitespace-nowrap">
+                                        <Button variant="ghost" size="icon" className="size-7" title={t('energy.meters.profile')} onClick={() => setProfile(m)}><BarChart3 size={14} /></Button>
+                                        {isAdmin && (
+                                            <>
+                                                <Button variant="ghost" size="icon" className="size-7" title={t('common.edit')} onClick={() => setEdit({ ...m })}><Pencil size={14} /></Button>
+                                                <Button variant="ghost" size="icon" className="size-7" title={t('common.delete')} onClick={() => void remove(m)}><Trash2 size={14} /></Button>
+                                            </>
+                                        )}
+                                    </TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                </CardContent>
+            </Card>
+
+            {edit && (
+                <Dialog open onOpenChange={(v) => !v && setEdit(null)}>
+                    <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+                        <DialogHeader><DialogTitle>{edit.id ? t('energy.meters.edit') : t('energy.meters.add')}</DialogTitle></DialogHeader>
+                        <div className="grid gap-3 md:grid-cols-2">
+                            <div className="grid gap-1"><Label>{t('energy.meters.name')}</Label><Input value={edit.name ?? ''} onChange={(e) => set({ name: e.target.value })} /></div>
+                            <div className="grid gap-1"><Label>{t('energy.meters.code')}</Label><Input value={edit.code ?? ''} onChange={(e) => set({ code: e.target.value })} /></div>
+                            <div className="grid gap-1">
+                                <Label>{t('energy.site')}</Label>
+                                <select className={selectClass} value={edit.site_id ?? ''} onChange={(e) => set({ site_id: Number(e.target.value), area_id: null, parent_id: null })}>
+                                    {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                                </select>
+                            </div>
+                            <div className="grid gap-1">
+                                <Label>{t('energy.meters.area')}</Label>
+                                <select className={selectClass} value={edit.area_id ?? ''} onChange={(e) => set({ area_id: numOrNull(e.target.value) })}>
+                                    <option value="">{t('energy.meters.no_area')}</option>
+                                    {areas.filter((a) => a.site_id === edit.site_id).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                                </select>
+                            </div>
+                            <div className="grid gap-1">
+                                <Label>{t('energy.carrier')}</Label>
+                                <select className={selectClass} value={edit.carrier} onChange={(e) => set({ carrier: e.target.value as Meter['carrier'], parent_id: null })}>
+                                    {CARRIERS.map((c) => <option key={c} value={c}>{t(`energy.carriers.${c}`)}</option>)}
+                                </select>
+                            </div>
+                            <div className="grid gap-1">
+                                <Label>{t('energy.meters.kind')}</Label>
+                                <select className={selectClass} value={edit.kind} onChange={(e) => set({ kind: e.target.value as Meter['kind'] })}>
+                                    {(['general', 'sub', 'virtual'] as const).map((k) => <option key={k} value={k}>{t(`energy.meters.kinds.${k}`)}</option>)}
+                                </select>
+                            </div>
+                            <div className="grid gap-1">
+                                <Label>{t('energy.meters.parent')}</Label>
+                                <select className={selectClass} value={edit.parent_id ?? ''} onChange={(e) => set({ parent_id: numOrNull(e.target.value) })}>
+                                    <option value="">{t('energy.meters.no_parent')}</option>
+                                    {parents.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                                </select>
+                            </div>
+                            <div className="grid gap-1">
+                                <Label>{t('energy.meters.tag')}</Label>
+                                <select className={selectClass} value={edit.tag_id ?? ''} onChange={(e) => set({ tag_id: numOrNull(e.target.value) })}>
+                                    <option value="">{t('energy.meters.no_tag')}</option>
+                                    {tags.map((x) => <option key={x.id} value={x.id}>{x.alias ?? x.code} (#{x.id})</option>)}
+                                </select>
+                            </div>
+                            <div className="grid gap-1">
+                                <Label>{t('energy.meters.mode')}</Label>
+                                <select className={selectClass} value={edit.mode} onChange={(e) => set({ mode: e.target.value as Meter['mode'] })}>
+                                    {(['counter', 'power'] as const).map((k) => <option key={k} value={k}>{t(`energy.meters.modes.${k}`)}</option>)}
+                                </select>
+                            </div>
+                            <div className="grid gap-1"><Label>{t('energy.meters.multiplier')}</Label>
+                                <Input type="number" step="any" value={edit.multiplier ?? 1} onChange={(e) => set({ multiplier: Number(e.target.value) })} /></div>
+                            <div className="grid gap-1"><Label>{t('energy.cost_center')}</Label><Input value={edit.cost_center ?? ''} onChange={(e) => set({ cost_center: e.target.value })} /></div>
+                            {edit.carrier === 'electricity' && (
+                                <>
+                                    <div className="grid gap-1">
+                                        <Label>{t('energy.meters.power_tag')}</Label>
+                                        <select className={selectClass} value={edit.power_tag_id ?? ''} onChange={(e) => set({ power_tag_id: numOrNull(e.target.value) })}>
+                                            <option value="">{t('energy.meters.no_tag')}</option>
+                                            {tags.map((x) => <option key={x.id} value={x.id}>{x.alias ?? x.code} (#{x.id})</option>)}
+                                        </select>
+                                    </div>
+                                    <div className="grid gap-1"><Label>{t('energy.meters.contracted_kw')}</Label>
+                                        <Input type="number" step="any" value={edit.contracted_kw ?? ''} onChange={(e) => set({ contracted_kw: numOrNull(e.target.value) })} /></div>
+                                    <div className="grid gap-1"><Label>{t('energy.meters.threshold_kw')}</Label>
+                                        <Input type="number" step="any" value={edit.peak_threshold_kw ?? ''} onChange={(e) => set({ peak_threshold_kw: numOrNull(e.target.value) })} /></div>
+                                </>
+                            )}
+                            <label className="flex items-center gap-2 text-sm">
+                                <Switch checked={edit.enabled ?? true} onCheckedChange={(v) => set({ enabled: v })} /> {t('energy.meters.enabled')}
+                            </label>
+                            <div className="grid gap-1 md:col-span-2"><Label>{t('energy.meters.notes')}</Label>
+                                <Textarea rows={2} value={edit.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} /></div>
+                        </div>
+                        <DialogFooter>
+                            <Button variant="outline" onClick={() => setEdit(null)}>{t('common.cancel')}</Button>
+                            <Button disabled={save.isPending} onClick={() => save.mutate(edit)}>{t('common.save')}</Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+            )}
+            {profile && <ProfileDialog meter={profile} onClose={() => setProfile(null)} />}
+        </div>
+    );
+}

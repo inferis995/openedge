@@ -1,6 +1,7 @@
 package reports
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 )
@@ -93,10 +94,10 @@ type Section struct {
 	// text
 	Text string `json:"text,omitempty"`
 
-	// Sections of the vertical packs (RegisterSection): the machines and
-	// the SPC characteristics they cover; none means all of them.
-	Machines        []int `json:"machines,omitempty"`
-	Characteristics []int `json:"characteristics,omitempty"`
+	// Params are the settings of a section type a vertical pack adds
+	// (RegisterSection): the energy balance's site and meters, an EnPI's id.
+	// The pack reads and checks them; the report engine keeps them as they are.
+	Params json.RawMessage `json:"params,omitempty"`
 }
 
 // Tile is one KPI tile: a tag's aggregate over the period, or over one band.
@@ -241,10 +242,15 @@ func (s *Section) validate(n int) (bool, error) {
 		}
 		return false, nil
 	}
-	if p, ok := providers[s.Type]; ok {
-		return false, p.Validate(s, n)
+	if k, ok := extraSections[s.Type]; ok {
+		if k.Validate != nil {
+			if err := k.Validate(s); err != nil {
+				return false, fmt.Errorf("section %d (%s): %v", n, s.Type, err)
+			}
+		}
+		return k.UsesBands, nil
 	}
-	return false, unknownSection(n, s.Type)
+	return false, fmt.Errorf("section %d: unknown type %q (%s)", n, s.Type, strings.Join(SectionTypes(), ", "))
 }
 
 func (s *Section) validateChart(n int) error {

@@ -63,6 +63,9 @@ import PwaChrome from '@/components/pwa/PwaChrome';
 import MobileHomePage from '@/pages/MobileHomePage';
 import FavoritesPage from '@/pages/FavoritesPage';
 import AlarmDetailPage from '@/pages/AlarmDetailPage';
+import EnergyDashboardPage from '@/pages/EnergyDashboardPage';
+import EnergyMetersPage from '@/pages/EnergyMetersPage';
+import EnergySettingsPage from '@/pages/EnergySettingsPage';
 
 import { useEffect, useState, useRef } from 'react';
 import { useNavigationStore } from '@/stores/useNavigationStore';
@@ -185,6 +188,9 @@ function App() {
                     <Route path="/system" element={<SystemPage />} />
                     <Route path="/trend" element={<TrendPage />} />
                     <Route path="/forecasts" element={<ForecastsPage />} />
+                    <Route path="/energy" element={<EnergyDashboardPage />} />
+                    <Route path="/energy/meters" element={<EnergyMetersPage />} />
+                    <Route path="/energy/settings" element={<EnergySettingsPage />} />
                     <Route path="/history" element={<HistoryPage />} />
                     <Route path="/alarms" element={<AlarmsPage />} />
                     <Route path="/alarm-kpis" element={<AlarmKpiPage />} />

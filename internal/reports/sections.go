@@ -3,96 +3,141 @@ package reports
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"sort"
-	"strings"
+	"time"
 )
 
-// SectionProvider is a section type a vertical pack adds to the reports
-// (internal/mes: OEE, orders, downtime Pareto, SPC, the interconnection
-// evidence of the tax credit). It reads its own tables; the document it
-// gives back is made of the same tables, tiles, charts and text as every
-// other section, so the PDF and Excel renderers need nothing new.
-type SectionProvider interface {
-	// Validate checks the section's structure.
-	Validate(s *Section, n int) error
-	// Check checks that what the section names (machines,
-	// characteristics…) is the organization's.
-	Check(ctx context.Context, db *sql.DB, orgID int, s *Section) error
-	// Build works the section out over the document's period.
-	Build(ctx context.Context, db *sql.DB, orgID int, s *Section, doc *Document) (Block, error)
+// Section types a vertical pack adds to the report engine.
+//
+// The engine's own sections read tags (tables, charts, tiles) and alarms. A
+// pack whose figures are not a tag's aggregate — the energy balance of a meter
+// tree, an EnPI against its baseline — registers a section type here at
+// start-up (from an init function of its package): the type is then accepted
+// in templates, validated by the pack, and rendered by the pack into the same
+// Block the PDF and the Excel renderers draw. Its settings travel in the
+// section's Params.
+
+// SectionKind is a section type registered by a pack.
+type SectionKind struct {
+	// NameIt and NameEn say what the section shows.
+	NameIt, NameEn string
+	// UsesBands: the section needs the template's calendar.
+	UsesBands bool
+	// Validate checks the section's Params (structure only).
+	Validate func(s *Section) error
+	// Render works the section out for one organization over the period.
+	Render func(ctx context.Context, env *SectionEnv, s *Section) (Block, error)
+	// Check (optional) checks, when a template is saved, that what the
+	// section's Params name (machines, characteristics…) is the
+	// organization's.
+	Check func(ctx context.Context, db *sql.DB, orgID int, s *Section) error
 }
 
-var providers = map[string]SectionProvider{}
+// SectionEnv is what a registered section renders from. DB is nil when the
+// report is built from a source without a database (tests, a fake plant):
+// the section then says it has no data.
+type SectionEnv struct {
+	DB       *sql.DB
+	OrgID    int
+	From, To time.Time
+	Zone     *time.Location
+	Calendar *Calendar
+	Language string
+	// SiteID is the template header's site (0: the whole organization).
+	SiteID int
+}
 
-// RegisterSection adds a section type. Called from the init of the package
-// that provides it; a type registered twice or shadowing a built-in panics.
-func RegisterSection(kind string, p SectionProvider) {
-	switch kind {
+// Word picks the language's word.
+func (e *SectionEnv) Word(it, en string) string {
+	if e.Language == "en" {
+		return en
+	}
+	return it
+}
+
+var extraSections = map[string]SectionKind{}
+
+// RegisterSection adds a section type. Called from init functions only: the
+// registry is read without a lock afterwards. A type of the engine's own, or
+// one registered twice, panics at start-up.
+func RegisterSection(typ string, k SectionKind) {
+	switch typ {
 	case SectionTable, SectionChart, SectionKPI, SectionAlarms, SectionText, SectionAlarmKPI:
-		panic("reports: section type " + kind + " is built in")
+		panic("reports: section type " + typ + " is the engine's own")
 	}
-	if _, dup := providers[kind]; dup {
-		panic("reports: section type " + kind + " registered twice")
+	if _, dup := extraSections[typ]; dup {
+		panic("reports: section type " + typ + " registered twice")
 	}
-	providers[kind] = p
+	extraSections[typ] = k
 }
 
-// Provider returns the provider of a registered section type.
-func Provider(kind string) (SectionProvider, bool) {
-	p, ok := providers[kind]
-	return p, ok
+// RegisterTemplate adds a shipped template (a starting point offered by
+// GET /api/reports/meta). Called from init functions only.
+func RegisterTemplate(key string, d *Definition) {
+	if _, dup := ShippedTemplates[key]; dup {
+		panic("reports: shipped template " + key + " registered twice")
+	}
+	ShippedTemplates[key] = *d
 }
 
-// SectionTypes lists every section type: the built-in ones, then the
-// registered ones in name order.
+// SectionTypes lists every section type a template may use: the engine's,
+// then the registered ones in name order.
 func SectionTypes() []string {
 	out := []string{SectionTable, SectionChart, SectionKPI, SectionAlarms, SectionAlarmKPI, SectionText}
-	var extra []string
-	for k := range providers {
+	extra := make([]string, 0, len(extraSections))
+	for k := range extraSections {
 		extra = append(extra, k)
 	}
 	sort.Strings(extra)
 	return append(out, extra...)
 }
 
-func unknownSection(n int, kind string) error {
-	return fmt.Errorf("section %d: unknown type %q (%s)", n, kind, strings.Join(SectionTypes(), ", "))
+// orgDB is a DataSource that can hand a registered section its database and
+// organization (DBSource).
+type orgDB interface {
+	OrgDB() (*sql.DB, int)
 }
 
-// checkProviders runs the providers' ownership checks.
+// OrgDB hands a registered section the database and the organization.
+func (d *DBSource) OrgDB() (*sql.DB, int) { return d.DB, d.OrgID }
+
+// renderExtra renders a registered section; ok is false for a type nobody
+// registered.
+func renderExtra(ctx context.Context, src DataSource, def *Definition, in *Input, s *Section, from, to time.Time, loc *time.Location) (Block, bool, error) {
+	k, ok := extraSections[s.Type]
+	if !ok || k.Render == nil {
+		return Block{}, false, nil
+	}
+	env := &SectionEnv{From: from, To: to, Zone: loc, Calendar: in.Calendar, Language: def.Language, SiteID: def.Header.SiteID}
+	if o, ok := src.(orgDB); ok {
+		env.DB, env.OrgID = o.OrgDB()
+	}
+	b, err := k.Render(ctx, env, s)
+	if err != nil {
+		return Block{}, true, err
+	}
+	b.Type = s.Type
+	if b.Title == "" {
+		b.Title = s.Title
+	}
+	return b, true, nil
+}
+
+// Registered returns a registered section type: a pack may build on another
+// pack's section when that pack is installed, without depending on it.
+func Registered(typ string) (SectionKind, bool) {
+	k, ok := extraSections[typ]
+	return k, ok
+}
+
+// checkProviders runs the registered sections' ownership checks.
 func checkProviders(ctx context.Context, db *sql.DB, orgID int, d *Definition) error {
 	for i := range d.Sections {
-		if p, ok := providers[d.Sections[i].Type]; ok {
-			if err := p.Check(ctx, db, orgID, &d.Sections[i]); err != nil {
+		if k, ok := extraSections[d.Sections[i].Type]; ok && k.Check != nil {
+			if err := k.Check(ctx, db, orgID, &d.Sections[i]); err != nil {
 				return invalid("section %d: %v", i+1, err)
 			}
 		}
 	}
 	return nil
 }
-
-// buildProvided works out a registered section; without a database (a test
-// data source) it says so in the document.
-func buildProvided(ctx context.Context, src DataSource, s *Section, doc *Document) (Block, bool, error) {
-	p, ok := providers[s.Type]
-	if !ok {
-		return Block{}, false, nil
-	}
-	db, ok := src.(*DBSource)
-	if !ok || db.DB == nil {
-		return Block{Type: SectionText, Title: s.Title, Text: doc.word("Sezione non disponibile.", "Section not available.")}, true, nil
-	}
-	b, err := p.Build(ctx, db.DB, db.OrgID, s, doc)
-	if b.Type == "" {
-		b.Type = s.Type
-	}
-	if b.Title == "" {
-		b.Title = s.Title
-	}
-	return b, true, err
-}
-
-// Word picks the Italian or the English of a fixed word for the document's
-// language (for providers).
-func (d *Document) Word(it, en string) string { return d.word(it, en) }
