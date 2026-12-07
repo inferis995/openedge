@@ -882,7 +882,7 @@ func runAutoMigrations(db *sql.DB) error {
 	// NOTE: the admin bootstrap deliberately does NOT run here. See BootstrapAdmin.
 
 	// Migration: the valid driver types (LORAWAN, BACNET_IP, KNX_IP, MBUS,
-	// CALCULATED, then SNMP, ETHERNET_IP and WMBUS).
+	// CALCULATED, then SNMP, ETHERNET_IP and WMBUS, then IEC_104 and DNP3).
 	// The CHECK constraint must be dropped and re-created because PostgreSQL
 	// does not support ALTER CONSTRAINT … for CHECK constraints.
 	_, _ = db.ExecContext(context.Background(),
@@ -890,7 +890,7 @@ func runAutoMigrations(db *sql.DB) error {
 	if _, err := db.ExecContext(context.Background(),
 		`ALTER TABLE gateways ADD CONSTRAINT gateways_driver_type_check
 		 CHECK (driver_type IN ('S7','MODBUS_TCP','MQTT','OPC_UA','LORAWAN','BACNET_IP','KNX_IP','MBUS','CALCULATED',
-		                        'SNMP','ETHERNET_IP','WMBUS'))`); err != nil {
+		                        'SNMP','ETHERNET_IP','WMBUS','IEC_104','DNP3'))`); err != nil {
 		log.Printf("Warning: failed to update gateways_driver_type_check: %v", err)
 	}
 
@@ -1139,6 +1139,112 @@ func runAutoMigrations(db *sql.DB) error {
 			updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 			updated_by TEXT,
 			PRIMARY KEY (gateway_id, meter_id)
+		)`,
+		// Telecontrol (IEC 104, DNP3): the link to the remote station as the
+		// driver last wrote it (every 10 s and at every change: connected,
+		// the address in use, last frame, last event and its source time,
+		// the store-and-forward backlog, the discovery's status), and the
+		// points the station reported, for import.
+		`CREATE TABLE IF NOT EXISTS telecontrol_links (
+			gateway_id       INT PRIMARY KEY REFERENCES gateways(id) ON DELETE CASCADE,
+			protocol         TEXT NOT NULL DEFAULT '',
+			connected        BOOLEAN NOT NULL DEFAULT false,
+			address          TEXT NOT NULL DEFAULT '',
+			last_rx          TIMESTAMPTZ,
+			last_event_at    TIMESTAMPTZ,
+			last_source_time TIMESTAMPTZ,
+			lag_ms           BIGINT,
+			events           BIGINT NOT NULL DEFAULT 0,
+			spool_bytes      BIGINT NOT NULL DEFAULT 0,
+			info             TEXT NOT NULL DEFAULT '',
+			discovery_status TEXT,
+			discovery_at     TIMESTAMPTZ,
+			discovery_error  TEXT,
+			updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+		)`,
+		`CREATE TABLE IF NOT EXISTS telecontrol_points (
+			gateway_id  INT NOT NULL REFERENCES gateways(id) ON DELETE CASCADE,
+			address     TEXT NOT NULL,
+			kind        TEXT NOT NULL DEFAULT '',
+			type_name   TEXT NOT NULL DEFAULT '',
+			data_type   TEXT NOT NULL DEFAULT 'REAL',
+			value       DOUBLE PRECISION NOT NULL DEFAULT 0,
+			quality     INT NOT NULL DEFAULT 0,
+			flags       TEXT NOT NULL DEFAULT '',
+			cause       TEXT NOT NULL DEFAULT '',
+			source_time TIMESTAMPTZ,
+			seen_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+			PRIMARY KEY (gateway_id, address, kind)
+		)`,
+		// SunSpec: the model chain driver-modbus walked (each model's
+		// registers, decoded by internal/sunspec in core-api) and the walk.
+		`CREATE TABLE IF NOT EXISTS sunspec_models (
+			gateway_id INT NOT NULL REFERENCES gateways(id) ON DELETE CASCADE,
+			address    INT NOT NULL,
+			model_id   INT NOT NULL,
+			length     INT NOT NULL,
+			registers  INT[] NOT NULL,
+			read_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+			PRIMARY KEY (gateway_id, address)
+		)`,
+		`CREATE TABLE IF NOT EXISTS sunspec_discovery (
+			gateway_id  INT PRIMARY KEY REFERENCES gateways(id) ON DELETE CASCADE,
+			status      TEXT NOT NULL,
+			started_at  TIMESTAMPTZ,
+			finished_at TIMESTAMPTZ,
+			models      INT NOT NULL DEFAULT 0,
+			error       TEXT,
+			base        INT
+		)`,
+		// Utility pack, water (module water): districts metered at their
+		// inputs and outputs, with a calculated tag of the net inflow (where
+		// the night flow alarm is filed), and the minimum night flow of
+		// each night.
+		`CREATE TABLE IF NOT EXISTS water_districts (
+			id                SERIAL PRIMARY KEY,
+			org_id            INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+			name              TEXT NOT NULL,
+			inputs            INT[] NOT NULL DEFAULT '{}',
+			outputs           INT[] NOT NULL DEFAULT '{}',
+			measure           TEXT NOT NULL DEFAULT 'flow' CHECK (measure IN ('flow','volume')),
+			net_tag_id        INT REFERENCES tags(id) ON DELETE SET NULL,
+			night_start_min   INT NOT NULL DEFAULT 120,
+			night_end_min     INT NOT NULL DEFAULT 240,
+			bucket_min        INT NOT NULL DEFAULT 15,
+			mnf_threshold_m3h DOUBLE PRECISION,
+			time_zone         TEXT NOT NULL DEFAULT 'Europe/Rome',
+			alarm_event_id    INT,
+			created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+			UNIQUE (org_id, name)
+		)`,
+		`CREATE TABLE IF NOT EXISTS water_mnf (
+			district_id INT NOT NULL REFERENCES water_districts(id) ON DELETE CASCADE,
+			night       DATE NOT NULL,
+			mnf_m3h     DOUBLE PRECISION NOT NULL,
+			mnf_at      TIMESTAMPTZ,
+			avg_m3h     DOUBLE PRECISION NOT NULL,
+			buckets     INT NOT NULL,
+			over        BOOLEAN NOT NULL DEFAULT false,
+			computed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+			PRIMARY KEY (district_id, night)
+		)`,
+		// Utility pack, renewables (module renewables): photovoltaic plants
+		// and the tags their performance is computed from.
+		`CREATE TABLE IF NOT EXISTS pv_plants (
+			id                  SERIAL PRIMARY KEY,
+			org_id              INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+			name                TEXT NOT NULL,
+			peak_power_kwp      DOUBLE PRECISION NOT NULL CHECK (peak_power_kwp > 0),
+			energy_tag_id       INT REFERENCES tags(id) ON DELETE SET NULL,
+			energy_unit         TEXT NOT NULL DEFAULT 'kWh' CHECK (energy_unit IN ('Wh','kWh','MWh')),
+			power_tag_id        INT REFERENCES tags(id) ON DELETE SET NULL,
+			power_unit          TEXT NOT NULL DEFAULT 'kW' CHECK (power_unit IN ('W','kW','MW')),
+			irradiance_tag_id   INT REFERENCES tags(id) ON DELETE SET NULL,
+			export_tag_id       INT REFERENCES tags(id) ON DELETE SET NULL,
+			export_unit         TEXT NOT NULL DEFAULT 'kWh' CHECK (export_unit IN ('Wh','kWh','MWh')),
+			threshold_wm2       DOUBLE PRECISION NOT NULL DEFAULT 50,
+			created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+			UNIQUE (org_id, name)
 		)`,
 		`CREATE TABLE IF NOT EXISTS bacnet_discovery (
 			gateway_id  INT PRIMARY KEY REFERENCES gateways(id) ON DELETE CASCADE,

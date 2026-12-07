@@ -228,7 +228,7 @@ func (p *pdfWriter) block(b *Block) error {
 		p.ensure(90)
 		p.sectionTitle(b.Title)
 		p.tiles(b.Tiles)
-	case SectionAlarmKPI:
+	case SectionAlarmKPI, SectionPV:
 		p.ensure(90)
 		p.sectionTitle(b.Title)
 		p.tiles(b.Tiles)

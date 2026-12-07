@@ -21,16 +21,40 @@ import (
 //	POST /api/equipment/match       {gateway_id, prefix, template?}
 //	POST /api/equipment/synoptic    {gateway_id, template, roles: {role: tag_id}, name}
 type EquipmentHandler struct {
-	db *sql.DB
+	db    *sql.DB
+	packs []string
 }
 
-// NewEquipmentHandler builds the handler.
-func NewEquipmentHandler(db *sql.DB) *EquipmentHandler { return &EquipmentHandler{db: db} }
+// NewEquipmentHandler builds the handler of the building templates.
+func NewEquipmentHandler(db *sql.DB) *EquipmentHandler {
+	return &EquipmentHandler{db: db, packs: []string{equipment.PackBuildings}}
+}
+
+// NewEquipmentHandlerFor serves the templates of other packs (the Utility
+// pack's water and renewables libraries) under their own routes.
+func NewEquipmentHandlerFor(db *sql.DB, packs ...string) *EquipmentHandler {
+	return &EquipmentHandler{db: db, packs: packs}
+}
+
+// templates are the templates this handler serves.
+func (h *EquipmentHandler) templates() []equipment.Template {
+	return equipment.ForPack(h.packs...)
+}
+
+// find is a template of this handler's packs.
+func (h *EquipmentHandler) find(id string) (equipment.Template, bool) {
+	for _, t := range h.templates() {
+		if t.ID == id {
+			return t, true
+		}
+	}
+	return equipment.Template{}, false
+}
 
 // Templates lists the templates and their roles.
 // GET /api/equipment/templates.
 func (h *EquipmentHandler) Templates(c *gin.Context) {
-	c.JSON(http.StatusOK, equipment.Templates)
+	c.JSON(http.StatusOK, h.templates())
 }
 
 // gatewayOrg is the gateway's organization and area, or a refusal for a
@@ -100,7 +124,7 @@ func (h *EquipmentHandler) Match(c *gin.Context) {
 		return
 	}
 	if req.Template != "" {
-		t, ok := equipment.Find(req.Template)
+		t, ok := h.find(req.Template)
 		if !ok {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "unknown template " + req.Template})
 			return
@@ -108,7 +132,7 @@ func (h *EquipmentHandler) Match(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"matches": []equipment.Match{equipment.MatchTemplate(&t, cands)}, "tags": cands})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"matches": equipment.Best(cands), "tags": cands})
+	c.JSON(http.StatusOK, gin.H{"matches": equipment.BestOf(h.templates(), cands), "tags": cands})
 }
 
 // EquipmentSynopticRequest is a confirmed reading of a unit.
@@ -131,7 +155,7 @@ func (h *EquipmentHandler) Synoptic(c *gin.Context) {
 	if !ok {
 		return
 	}
-	t, found := equipment.Find(req.Template)
+	t, found := h.find(req.Template)
 	if !found {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "unknown template " + req.Template})
 		return

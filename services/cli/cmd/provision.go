@@ -474,7 +474,7 @@ func init() {
 
 	gatewaysCreateCmd.Flags().IntVar(&gwCreateArea, "area", 0, "Area ID (required)")
 	gatewaysCreateCmd.Flags().StringVar(&gwCreateName, "name", "", "Gateway name (required)")
-	gatewaysCreateCmd.Flags().StringVar(&gwCreateDriver, "driver", "", "MQTT, MODBUS_TCP, S7, OPC_UA, LORAWAN, BACNET_IP, KNX_IP, MBUS, SNMP, ETHERNET_IP or WMBUS (required)")
+	gatewaysCreateCmd.Flags().StringVar(&gwCreateDriver, "driver", "", "MQTT, MODBUS_TCP, S7, OPC_UA, LORAWAN, BACNET_IP, KNX_IP, MBUS, SNMP, ETHERNET_IP, WMBUS, IEC_104 or DNP3 (required)")
 	gatewaysCreateCmd.Flags().StringVar(&gwCreateConfig, "config", "{}", "connection_config as a JSON object")
 	gatewaysCreateCmd.Flags().IntVar(&gwCreateScan, "scan-rate", 0, "Poll interval in ms (default from the server)")
 	for _, f := range []string{"area", "name", "driver"} {

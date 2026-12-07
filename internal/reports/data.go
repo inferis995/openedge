@@ -3,6 +3,7 @@ package reports
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
 	"github.com/ralph/industrial-edge-middleware/internal/alarms/workflow"
+	"github.com/ralph/industrial-edge-middleware/internal/utility"
 )
 
 // DBSource reads one organization's plant from the database. Every query
@@ -166,6 +168,26 @@ func (d *DBSource) Series(ctx context.Context, ids []int, from, to time.Time, wi
 		s.Baseline = &vv
 	}
 	return out, brows.Err()
+}
+
+// ErrNoPlant is a plant that is not the organization's.
+var ErrNoPlant = errors.New("pv_performance: the plant is not one of this organization's")
+
+// PVPerformance implements DataSource.
+func (d *DBSource) PVPerformance(ctx context.Context, plantID int, from, to time.Time, loc *time.Location) (*PVReport, error) {
+	p, err := utility.LoadPlant(ctx, d.DB, d.OrgID, plantID)
+	if err != nil || d.OrgID <= 0 {
+		return nil, ErrNoPlant
+	}
+	total, err := p.Performance(ctx, d.DB, from, to)
+	if err != nil {
+		return nil, err
+	}
+	days, err := p.Days(ctx, d.DB, from, to, loc)
+	if err != nil {
+		return nil, err
+	}
+	return &PVReport{Plant: p.Name, PeakKWp: p.PeakKWp, Total: total, Days: days}, nil
 }
 
 // AlarmKPI implements DataSource: the figures of the alarm workflow

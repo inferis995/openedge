@@ -276,6 +276,10 @@ func main() {
 	writeTopic := fmt.Sprintf("cmd/write/%d", gatewayID)
 	mqttClient.Subscribe(writeTopic, driver.handleWriteCommand)
 	log.Printf("[DRIVER] Subscribed to write topic: %s", writeTopic)
+	// SunSpec: walk the model chain on request (internal/sunspec).
+	if err := mqttClient.Subscribe(sunspecTopic(gatewayID), driver.handleSunSpecDiscover); err != nil {
+		log.Printf("[DRIVER] subscribe %s: %v", sunspecTopic(gatewayID), err)
+	}
 
 	// Subscribe to legacy format writes (will be set after config load when we know org/site/area)
 	// Format 2: cmd/{org}/{site}/{area}/{gateway}/{alias}

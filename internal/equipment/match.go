@@ -211,9 +211,14 @@ func MatchTemplate(t *Template, cands []Candidate) Match {
 // Best reads the tags with every template and returns the matches, best
 // first.
 func Best(cands []Candidate) []Match {
-	out := make([]Match, 0, len(Templates))
-	for i := range Templates {
-		out = append(out, MatchTemplate(&Templates[i], cands))
+	return BestOf(Templates, cands)
+}
+
+// BestOf is Best among the templates given.
+func BestOf(templates []Template, cands []Candidate) []Match {
+	out := make([]Match, 0, len(templates))
+	for i := range templates {
+		out = append(out, MatchTemplate(&templates[i], cands))
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Score > out[j].Score })
 	return out

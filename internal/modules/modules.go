@@ -17,7 +17,7 @@
 // background jobs of vertical modules, GET /api/modules/catalog (from which
 // the web UI builds its menu filter and the Modules page), the CLI and the
 // MCP server, and the route test in services/core-api that fails when an API
-// route belongs to no module. A new pack (Energia, Utility, Compliance…) is a
+// route belongs to no module. A new pack (Energia, Compliance…) is a
 // set of entries below, nothing more.
 package modules
 
@@ -66,6 +66,7 @@ const (
 	PackProduction = "production"
 	PackBuildings  = "buildings"
 	PackAnalytics  = "analytics"
+	PackUtility    = "utility"
 )
 
 // Vertical module keys, used where code gates on them.
@@ -78,6 +79,9 @@ const (
 	Equipment   = "equipment"
 	Schedules   = "schedules"
 	Forecast    = "forecast"
+	Grid        = "grid"
+	Water       = "water"
+	Renewables  = "renewables"
 )
 
 // Packs in display order: the core first.
@@ -94,6 +98,9 @@ var Packs = []Pack{
 	{Key: PackAnalytics,
 		Name:        Name{It: "Analisi avanzata", En: "Advanced analytics"},
 		Description: Name{It: "Previsioni dei tag e salute delle macchine.", En: "Tag forecasts and machine health."}},
+	{Key: PackUtility,
+		Name:        Name{It: "Utility", En: "Utility"},
+		Description: Name{It: "Telecontrollo di siti remoti, reti idriche (bilancio, perdite notturne) e impianti rinnovabili (SunSpec, PR).", En: "Remote site telecontrol, water networks (balance, night leakage) and renewable plants (SunSpec, PR)."}},
 }
 
 // Catalog lists every module: the core first, then the packs, in menu order.
@@ -124,12 +131,13 @@ var Catalog = []Module{
 			"/api/ws", "/api/mqtt"}},
 	{Key: "drivers", Pack: PackCore, Core: true,
 		Name: Name{It: "Driver", En: "Drivers"},
-		Description: Name{It: "Modbus, S7, OPC UA, MQTT, LoRaWAN, BACnet, KNX, M-Bus, SNMP, EtherNet/IP, wM-Bus e i prossimi.",
-			En: "Modbus, S7, OPC UA, MQTT, LoRaWAN, BACnet, KNX, M-Bus, SNMP, EtherNet/IP, wM-Bus and those to come."},
+		Description: Name{It: "Modbus, S7, OPC UA, MQTT, LoRaWAN, BACnet, KNX, M-Bus, SNMP, EtherNet/IP, wM-Bus, IEC 60870-5-104, DNP3 e i prossimi.",
+			En: "Modbus, S7, OPC UA, MQTT, LoRaWAN, BACnet, KNX, M-Bus, SNMP, EtherNet/IP, wM-Bus, IEC 60870-5-104, DNP3 and those to come."},
 		APIPrefixes: []string{"/api/decoders", "/api/gateways/:id/test", "/api/gateways/:id/browse",
 			"/api/gateways/:id/opcua-certificate", "/api/gateways/:id/opcua-server-trust",
 			"/api/gateways/:id/lorawan", "/api/gateways/:id/bacnet", "/api/gateways/:id/knx",
-			"/api/gateways/:id/mbus", "/api/gateways/:id/snmp", "/api/gateways/:id/enip", "/api/gateways/:id/wmbus"}},
+			"/api/gateways/:id/mbus", "/api/gateways/:id/snmp", "/api/gateways/:id/enip", "/api/gateways/:id/wmbus",
+			"/api/gateways/:id/telecontrol"}},
 	{Key: "alarms", Pack: PackCore, Core: true,
 		Name: Name{It: "Allarmi", En: "Alarms"},
 		Description: Name{It: "Allarmi ISA-18.2: console, conferme con commento, accantonamento, escalation, reperibilità, KPI e notifiche (email, Telegram, Slack, Teams, PagerDuty).",
@@ -238,6 +246,23 @@ var Catalog = []Module{
 		Description: Name{It: "Previsioni dei tag, allarmi previsti e salute delle macchine.", En: "Tag forecasts, predicted alarms and machine health."},
 		NavPaths:    []string{"/forecasts"},
 		APIPrefixes: []string{"/api/forecast", "/api/tags/:id/forecast"}},
+
+	// ---- Utility -----------------------------------------------------------
+	{Key: Grid, Pack: PackUtility,
+		Name:        Name{It: "Siti remoti e telecontrollo", En: "Remote sites and telecontrol"},
+		Description: Name{It: "Stato di comunicazione dei siti remoti: ultimo contatto, qualità dei dati, ritardo tra tempo di origine e arrivo, coda di store-and-forward.", En: "Communication status of remote sites: last contact, data quality, delay between source time and arrival, store-and-forward backlog."},
+		NavPaths:    []string{"/remote-sites"},
+		APIPrefixes: []string{"/api/utility/sites"}},
+	{Key: Water, Pack: PackUtility,
+		Name:        Name{It: "Reti idriche", En: "Water networks"},
+		Description: Name{It: "Modelli per pozzi, serbatoi, stazioni di pompaggio e potabilizzatori; bilancio idrico dei distretti, portata minima notturna con allarme, efficienza delle pompe.", En: "Templates for wells, tanks, pumping stations and treatment plants; district water balance, minimum night flow with an alarm, pump efficiency."},
+		NavPaths:    []string{"/water"},
+		APIPrefixes: []string{"/api/utility/water"}},
+	{Key: Renewables, Pack: PackUtility,
+		Name:        Name{It: "Rinnovabili", En: "Renewables"},
+		Description: Name{It: "Inverter e contatori SunSpec scoperti sul Modbus, stazione meteo, Performance Ratio (IEC 61724), disponibilità e produzione specifica, report.", En: "SunSpec inverters and meters discovered over Modbus, weather station, Performance Ratio (IEC 61724), availability and specific yield, report."},
+		NavPaths:    []string{"/pv"},
+		APIPrefixes: []string{"/api/utility/pv", "/api/gateways/:id/sunspec"}},
 }
 
 // legacyCore are keys the organizations UI offered before the catalog, one

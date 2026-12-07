@@ -28,6 +28,8 @@ func TestImageNameForDriver(t *testing.T) {
 		{"SNMP", "industrial-driver-snmp:latest"},
 		{"ETHERNET_IP", "industrial-driver-enip:latest"},
 		{"WMBUS", "industrial-driver-wmbus:latest"},
+		{"IEC_104", "industrial-driver-iec104:latest"},
+		{"DNP3", "industrial-driver-dnp3:latest"},
 		{"REDIS", "industrial-driver-redis:latest"},
 		{"UNKNOWN", ""},
 	}
