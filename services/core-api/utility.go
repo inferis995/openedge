@@ -117,17 +117,23 @@ func evaluateNight(ctx context.Context, db *sql.DB, d *utility.District, night t
 // path every alarm takes (handleAlarmEvent): notifications, webhooks, the
 // namespace event, the workflow.
 func fanOutUtilityAlarm(ctx context.Context, db *sql.DB, eventID, tagID int, status, message string, value float64, at time.Time) {
+	fanOutTagAlarm(ctx, db, eventID, tagID, mnfAlarmType, "warning", status, message, value, at)
+}
+
+// fanOutTagAlarm sends an alarm a job wrote on a tag (alarms.OpenEvent:
+// the water night flow, a HACCP deviation) through handleAlarmEvent.
+func fanOutTagAlarm(ctx context.Context, db *sql.DB, eventID, tagID int, alarmType, severity, status, message string, value float64, at time.Time) {
 	var alias, site, area, gw string
 	var org int
 	if err := db.QueryRowContext(ctx, `
-		SELECT t.alias, s.name, ar.name, g.name, s.org_id FROM tags t JOIN gateways g ON g.id = t.gateway_id
+		SELECT COALESCE(t.alias, t.code), s.name, ar.name, g.name, s.org_id FROM tags t JOIN gateways g ON g.id = t.gateway_id
 		JOIN areas ar ON ar.id = g.area_id JOIN sites s ON s.id = ar.site_id WHERE t.id = $1`, tagID).
 		Scan(&alias, &site, &area, &gw, &org); err != nil {
-		log.Printf("[WATER] alarm %d: %v", eventID, err)
+		log.Printf("[ALARM] %s alarm %d: %v", alarmType, eventID, err)
 		return
 	}
 	payload, _ := json.Marshal(map[string]interface{}{
-		"event_id": eventID, "tag_id": tagID, "status": status, "alarm_type": mnfAlarmType, "severity": "warning",
+		"event_id": eventID, "tag_id": tagID, "status": status, "alarm_type": alarmType, "severity": severity,
 		"message": message, "value_at_trigger": value, "tag_alias": alias, "timestamp": at.UnixMilli(),
 	})
 	topic := fmt.Sprintf("sys/alarms/%d/%s/%s/%s/%s", org, naming.Slug(site), naming.Slug(area), naming.Slug(gw), naming.Slug(alias))

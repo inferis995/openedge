@@ -53,12 +53,17 @@ Core modules are never gated. High availability is platform configuration
 | Energia (`energy`) | `energy` | | `/api/energy` | `/energy`, `/energy/meters`, `/energy/settings` ([ENERGY.md](ENERGY.md)) |
 | Qualità (`quality`) | `quality` | | `/api/quality` | `/spc` ([MES.md](MES.md)) |
 | | `traceability` | `production_orders` | `/api/traceability` | `/traceability` ([MES.md](MES.md)) |
+| Compliance (`compliance`, [COMPLIANCE.md](COMPLIANCE.md)) | `data_integrity` | | `/api/compliance/audit`, `/api/compliance/retention`, `/api/compliance/integrity`, `/api/compliance/validation-pack` | `/compliance/audit`, `/compliance/retention`, `/compliance/validation` |
+| | `esignature` | `data_integrity` | `/api/compliance/signatures`, `/api/compliance/signature-actions`, `/api/compliance/account-policy`, `/api/compliance/access-reviews` | `/compliance/signatures`, the signature dialog of every signed action |
+| | `haccp` | | `/api/haccp` | `/haccp`, `/haccp/reading` |
 
 `oee` requires `shifts`: hourly OEE rows are stamped with the shift, the
 by-shift view and `respect_shifts` read them. `downtime` requires `oee`: its
 stops feed the OEE loss tree and its planned stops leave the planned time.
 `traceability` requires `production_orders`: lots are consumed and produced
-by orders. Other links are optional and
+by orders. `esignature` requires `data_integrity`: a signature is a record of
+the audit trail. `haccp` needs neither: its corrective actions are signed
+when `esignature` is on. Other links are optional and
 are not dependencies (OEE leaves maintenance windows out only when the
 profile asks; forecasts use shifts and maintenance as a calendar when they
 are there).
@@ -77,15 +82,21 @@ are there).
   samples are not taken, ERP connectors do not run, maintenance
   windows silence no notification, a switched-off `shifts` or `maintenance`
   does not shape forecasts or planned time, a district of an organization
-  without `water` has no night flow computed and raises no leak alarm. Core
-  jobs always run.
+  without `water` has no night flow computed and raises no leak alarm, the
+  audit chain of an organization without `data_integrity` is not verified nor
+  anchored and its retention policies and integrity proofs do not run, no
+  access review is opened without `esignature`, no control point is monitored
+  without `haccp`. Core jobs always run. The audit trail itself is chained by
+  the database whatever the modules: switching `data_integrity` off hides the
+  verification, not the chain.
 - **Dashboard**: the OEE, shift, maintenance and custom-KPI blocks are left
   out for an organization without those modules.
 - **Web UI**: the module's pages leave the menu, the quick search and the
   breadcrumb, a typed URL goes back to the dashboard, and its buttons
   (equipment synoptic, BACnet schedules) are not offered.
-- **Reports**: an energy section of a report template says the module is
-  switched off instead of showing figures.
+- **Reports**: an energy section, or the HACCP log, of a report template
+  says the module is switched off instead of showing figures.
+- **Signatures**: with `esignature` off no action asks for a signature.
 - **CLI and MCP**: a command or tool of a switched-off module fails with
   *module "x" is switched off for this organization*, never with empty data.
 - **Data is kept.** Switching a module off deletes nothing; switching it back

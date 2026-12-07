@@ -789,6 +789,13 @@ func (h *I3XHandler) WritePropertyValue(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"code": "MQTT_UNAVAILABLE", "message": "MQTT broker not connected"})
 		return
 	}
+	// A GxP tag whose writes need an electronic signature (Compliance pack)
+	// is written only from the OpenEdge interface, where a person signs.
+	if Signatures.WriteNeedsSignature(c.Request.Context(), ownerOrgID, tagID) {
+		c.JSON(http.StatusForbidden, gin.H{"code": "SIGNATURE_REQUIRED",
+			"message": "writes to this tag need an electronic signature: write it from the OpenEdge interface"})
+		return
+	}
 
 	// Engineering units in, raw out — see internal/handlers/write_scaling.go.
 	// The i3X API reports values through the same scaled read path as the rest

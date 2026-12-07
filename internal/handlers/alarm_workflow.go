@@ -14,6 +14,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
 	"github.com/ralph/industrial-edge-middleware/internal/alarms/workflow"
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
+	"github.com/ralph/industrial-edge-middleware/internal/compliance/esign"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 )
 
@@ -232,12 +233,23 @@ func (h *AlarmWorkflowHandler) Close(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	// Closing may need an electronic signature (Compliance pack), linked to
+	// the alarm and the note.
+	sig, ok := signatureGate(c, org, &esign.Target{Action: esign.ActionAlarmClose, RecordType: "alarm",
+		RecordID: strconv.Itoa(id), Content: map[string]interface{}{"alarm_id": id, "note": req.Note}})
+	if !ok {
+		return
+	}
 	st, err := h.flow.Close(c.Request.Context(), org, id, sessionUsername(c), req.Note)
 	if err != nil {
 		flowError(c, err)
 		return
 	}
-	audit.Log(c, h.db, audit.Entry{Action: "alarm.close", Success: true, Details: map[string]interface{}{"org_id": org, "alarm_id": id, "note": req.Note}})
+	var sigID interface{}
+	if sig != nil {
+		sigID = sig.ID
+	}
+	audit.Log(c, h.db, audit.Entry{Action: "alarm.close", Success: true, Details: map[string]interface{}{"org_id": org, "alarm_id": id, "note": req.Note, "signature_id": sigID}})
 	c.JSON(http.StatusOK, gin.H{"state": st})
 }
 

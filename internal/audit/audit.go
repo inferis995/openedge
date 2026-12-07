@@ -15,6 +15,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"log"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -40,6 +41,7 @@ func Log(c *gin.Context, db *sql.DB, e Entry) {
 	if db == nil {
 		return
 	}
+	c.Set(loggedKey, true)
 	uid, uname := actor(c)
 	ip := c.ClientIP()
 	if ip == "" {
@@ -50,6 +52,13 @@ func Log(c *gin.Context, db *sql.DB, e Entry) {
 	if len(e.Details) > 0 {
 		details, _ = json.Marshal(e.Details)
 	}
+	// The organization the action was taken in: the request's (a global
+	// admin acting inside an organization names it in the header). Without
+	// one the database works it out (the details' org_id, the user's).
+	var orgArg interface{}
+	if org := actionOrg(c); org > 0 {
+		orgArg = org
+	}
 
 	go func() {
 		var userIDArg interface{}
@@ -57,9 +66,9 @@ func Log(c *gin.Context, db *sql.DB, e Entry) {
 			userIDArg = uid
 		}
 		_, err := db.Exec(`
-			INSERT INTO audit_logs (user_id, username, action, ip_address, user_agent, details, success)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-			userIDArg, uname, e.Action, ip, ua, details, e.Success,
+			INSERT INTO audit_logs (user_id, username, action, ip_address, user_agent, details, success, org_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+			userIDArg, uname, e.Action, ip, ua, details, e.Success, orgArg,
 		)
 		if err != nil {
 			log.Printf("[AUDIT] insert failed (action=%s user=%s): %v", e.Action, uname, err)
@@ -115,4 +124,32 @@ func actor(c *gin.Context) (int, string) {
 	}
 	name, _ := claims["username"].(string)
 	return id, name
+}
+
+// actionOrg is the organization an action was taken in: the request's
+// organization context; on a route without one, the user's own
+// organization, or for a global administrator the organization the request
+// names (X-Organization-ID), which a global administrator may act on.
+// 0 when there is none.
+func actionOrg(c *gin.Context) int {
+	if org, ok := middleware.GetOrganizationID(c); ok && org > 0 {
+		return org
+	}
+	v, ok := c.Get(middleware.UserKey)
+	if !ok {
+		return 0
+	}
+	claims, ok := v.(jwt.MapClaims)
+	if !ok {
+		return 0
+	}
+	if org, ok := claims["org_id"].(float64); ok && org > 0 {
+		return int(org)
+	}
+	if role, _ := claims["role"].(string); role == "admin" {
+		if org, err := strconv.Atoi(c.GetHeader("X-Organization-ID")); err == nil && org > 0 {
+			return org
+		}
+	}
+	return 0
 }

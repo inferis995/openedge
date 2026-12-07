@@ -23,6 +23,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
+	"github.com/ralph/industrial-edge-middleware/internal/compliance/esign"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/scaling"
@@ -332,6 +333,11 @@ func (h *RecipesHandler) Update(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to commit"})
 		return
 	}
+	// Who changed it last: the author the two-person rule keeps from
+	// releasing it (docs/COMPLIANCE.md).
+	if uid, _ := recipesActor(c); uid > 0 {
+		_, _ = h.db.ExecContext(c.Request.Context(), `UPDATE recipes SET updated_by = $1 WHERE id = $2 AND org_id = $3`, uid, id, orgID)
+	}
 	c.JSON(http.StatusOK, gin.H{"message": "Recipe updated"})
 }
 
@@ -419,6 +425,31 @@ func (h *RecipesHandler) Load(c *gin.Context) {
 	if err := h.assertTagsBelongToOrg(tagInputs, orgID); err != nil {
 		c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 		return
+	}
+
+	// Electronic signatures (Compliance pack): the organization may want
+	// only released recipes loaded, and the load itself signed. The
+	// signature is linked to the recipe's content as it is loaded.
+	var signatureID interface{}
+	if Signatures != nil && Signatures.Enabled(c.Request.Context(), orgID) {
+		rc, author, rerr := esign.LoadRecipe(c.Request.Context(), h.db, orgID, id)
+		if rerr != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load recipe"})
+			return
+		}
+		if st, serr := Signatures.SettingFor(c.Request.Context(), orgID, esign.ActionRecipeLoad); serr == nil && st.RequireRelease &&
+			!Signatures.Released(c.Request.Context(), orgID, id, esign.RecordHash(rc)) {
+			c.JSON(http.StatusConflict, gin.H{"error": "this recipe's current content has not been released (signed recipe.release)", "code": "recipe_not_released"})
+			return
+		}
+		sig, ok := signatureGate(c, orgID, &esign.Target{Action: esign.ActionRecipeLoad, RecordType: "recipe",
+			RecordID: strconv.Itoa(id), Content: rc, AuthorID: author})
+		if !ok {
+			return
+		}
+		if sig != nil {
+			signatureID = sig.ID
+		}
 	}
 
 	actorID, actorName := recipesActor(c)
@@ -554,10 +585,12 @@ done:
 		Action:  "recipe.load",
 		Success: failures == 0,
 		Details: map[string]interface{}{
-			"recipe_id": id,
-			"run_id":    runID,
-			"written":   len(results) - failures,
-			"failed":    failures,
+			"org_id":       orgID,
+			"recipe_id":    id,
+			"run_id":       runID,
+			"written":      len(results) - failures,
+			"failed":       failures,
+			"signature_id": signatureID,
 		},
 	})
 

@@ -14,6 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
+	"github.com/ralph/industrial-edge-middleware/internal/compliance/esign"
 	"github.com/ralph/industrial-edge-middleware/internal/mes"
 	"github.com/ralph/industrial-edge-middleware/internal/mes/erp"
 	"github.com/ralph/industrial-edge-middleware/internal/mes/spc"
@@ -255,12 +256,28 @@ func (h *MESHandler) OrderAction(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "body: {\"action\": \"start\", \"reason\": \"…\"} (reason up to 500 characters)"})
 		return
 	}
-	o, err := h.Store.ApplyAction(c.Request.Context(), org, id, strings.ToLower(strings.TrimSpace(req.Action)), mesUser(c), req.Reason)
+	action := strings.ToLower(strings.TrimSpace(req.Action))
+	// Completing or closing an order (a batch) may need an electronic
+	// signature (Compliance pack), linked to the order's quantities.
+	var sigID interface{}
+	if action == mes.ActionComplete || action == mes.ActionClose {
+		if content, _, rerr := esign.Record(c.Request.Context(), h.Store.DB, org, "production_order", strconv.FormatInt(id, 10)); rerr == nil {
+			sig, ok := signatureGate(c, org, &esign.Target{Action: esign.ActionOrderComplete, RecordType: "production_order",
+				RecordID: strconv.FormatInt(id, 10), Content: map[string]interface{}{"order": content, "action": action, "reason": req.Reason}})
+			if !ok {
+				return
+			}
+			if sig != nil {
+				sigID = sig.ID
+			}
+		}
+	}
+	o, err := h.Store.ApplyAction(c.Request.Context(), org, id, action, mesUser(c), req.Reason)
 	if err != nil {
 		mesError(c, err)
 		return
 	}
-	mesAudit(c, h, "mes.order."+req.Action, map[string]interface{}{"order_id": id, "code": o.Code, "status": o.Status})
+	mesAudit(c, h, "mes.order."+req.Action, map[string]interface{}{"org_id": org, "order_id": id, "code": o.Code, "status": o.Status, "signature_id": sigID})
 	c.JSON(http.StatusOK, o)
 }
 

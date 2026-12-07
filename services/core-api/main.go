@@ -27,6 +27,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/auth"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
+	"github.com/ralph/industrial-edge-middleware/internal/compliance/esign"
 	"github.com/ralph/industrial-edge-middleware/internal/connectors"
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/db"
@@ -401,6 +402,13 @@ func main() {
 	// A change to the plant's configuration asks the Unified Namespace sync
 	// for a pass: metadata republished, topics of what moved or went cleared.
 	router.Use(unsResyncOnChange())
+
+	// The Compliance pack (docs/COMPLIANCE.md): an electronic signature
+	// travels in the body of the request it signs ("signature"), picked up
+	// here for whichever handler asks; every change made through the API and
+	// every export leaves an audit record, unless its handler wrote one.
+	router.Use(esign.Capture())
+	router.Use(audit.Changes(database))
 
 	// Security headers — applied to every response.
 	// No HSTS here: core-api speaks plain HTTP behind the proxy, and HSTS is
@@ -1423,6 +1431,9 @@ func main() {
 		}
 		// The MES-lite: orders, downtime, SPC, traceability, ERP (docs/MES.md).
 		registerMES(router, database)
+		// The Compliance pack: audit trail, signatures, retention, HACCP
+		// (docs/COMPLIANCE.md).
+		registerCompliance(router, database, authService, redisClient)
 
 		// Dashboard overview — un singolo endpoint che aggrega tutto
 		// quello che la pagina dashboard mostra (system / alarms / gateways
@@ -2313,6 +2324,16 @@ func sendWrite(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, value inter
 	if gerr := handlers.GatewayAcceptsWrites(context.Background(), db, tag.GatewayID, tag.Code); gerr != nil {
 		log.Printf("[WRITE CMD] REJECTED tag %d: %v", tag.ID, gerr)
 		return gerr
+	}
+	// No person can sign here (MQTT, a rule, the namespace, Sparkplug): a
+	// tag whose writes need an electronic signature is refused, and the
+	// refusal audited as any other.
+	if handlers.Signatures.WriteNeedsSignature(context.Background(), orgID, tag.ID) {
+		err := errors.New("writes to this tag need an electronic signature (Compliance pack): write it from the OpenEdge interface")
+		log.Printf("[WRITE CMD] REJECTED tag %d: %v", tag.ID, err)
+		audit.LogSystem(db, fmt.Sprintf("%s:org-%d", via, orgID), audit.Entry{Action: "tag.write", Success: false, Details: map[string]interface{}{
+			"org_id": orgID, "tag_id": tag.ID, "code": tag.Code, "value": value, "via": via, "topic": topic, "error": err.Error()}})
+		return err
 	}
 	deviceValue, scaleErr := handlers.ToDeviceValue(context.Background(), db, tag.ID, value)
 	if scaleErr != nil {

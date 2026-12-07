@@ -54,7 +54,13 @@ type is accepted in templates, checked and rendered by the pack into the
 same tables, tiles and charts, with its settings in the section's `params`.
 The Energia pack adds `energy_cost`, `energy_balance`, `energy_co2`, `enpi`,
 `energy_yoy` and `energy_peaks` ([ENERGY.md](ENERGY.md)); the MES adds the
-`mes_*` sections above ([MES.md](MES.md#reports)). A section may also check,
+`mes_*` sections above ([MES.md](MES.md#reports)); the Compliance pack adds
+`haccp_log`, the HACCP log for inspections (monitoring records, deviations
+with their corrective actions and electronic signatures, verifications,
+monitoring gaps; `params` `{"ccps": […], "records": "all"|"deviations"}`), and ships
+the `haccp-daily-log` template ([COMPLIANCE.md](COMPLIANCE.md#haccp)). Every
+generated report is recorded in the audit trail (`report.generate`) with the
+SHA-256 of its files. A section may also check,
 when the template is saved, that what its `params` name is the
 organization's (`SectionKind.Check`).
 

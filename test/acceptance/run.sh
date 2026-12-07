@@ -31,7 +31,14 @@
 # unmetered share, F1/F2/F3 bands and costs to the cent, a baseline that
 # finds a 10 % saving, the peak demand alarm raised before the quarter
 # hour's average gets there, the monthly report by email, the module off for
-# another organization and its meters out of its reach.
+# another organization and its meters out of its reach. And the Compliance
+# pack (compliance.sh): a recipe load refused without an electronic
+# signature and accepted with one (password and TOTP), the two-person rule,
+# the MCP server unable to sign, the audit trail append-only and a record
+# altered behind its back found by the chain verification, a HACCP cold
+# room's deviation with its alarm, signed corrective action and log PDF, a
+# retention run archiving then deleting outside a legal hold, the modules
+# off and another organization kept out.
 #
 # The real core-api and the real Modbus, S7 and OPC UA drivers run as
 # processes against Postgres, Redis and Mosquitto; plcsim stands in for the
@@ -165,6 +172,7 @@ COMMON=(DB_HOST=127.0.0.1 DB_USER="$PGUSER" DB_PASSWORD="$PGPASSWORD" DB_NAME=$D
 env "${COMMON[@]}" MQTT_USERNAME="$MQTT_ADMIN" MQTT_PASSWORD="$MQTT_ADMIN_PASS" REDIS_HOST=127.0.0.1 JWT_SECRET=acceptance-secret-key-minimum-32-chars-ok ENCRYPTION_KEY=acceptance-encryption-key-32byte \
 	OPENEDGE_INITIAL_ADMIN_PASSWORD="$ADMIN_PASS" PORT=18081 FORECAST_ENABLED=false OPENEDGE_PUBLIC_URL=http://127.0.0.1:18081 \
 	OPENEDGE_PUSH_ALLOWED_ENDPOINTS=http://127.0.0.1:18094/ OPENEDGE_ENERGY_PEAK_TICK_SECONDS=2 \
+	OPENEDGE_HACCP_TICK_SECONDS=2 OPENEDGE_AUDIT_ANCHOR_DIR="$WORK/anchors" \
 	API_RATE_LIMIT_PER_MINUTE=60000 API_RATE_LIMIT_BURST=5000 "$WORK/core-api" > "$WORK/core-api.log" 2>&1 &
 PIDS+=($!)
 for _ in $(seq 60); do curl -sf http://127.0.0.1:18081/health > /dev/null && break; sleep 1; done
@@ -2251,6 +2259,7 @@ check "MCP: get_energy_balance says the module is switched off" 1 "$(grep -c 'is
 check "org A keeps its energy pages and API" 200 "$(aapi GET /energy/meters)"
 api PUT "/organizations/$RIVAL/modules" '{"enable":["energy"]}' > /dev/null
 . "$ROOT/test/acceptance/mes.sh"
+. "$ROOT/test/acceptance/compliance.sh"
 
 echo
 echo "== $PASS passed, $FAIL failed (logs in $WORK)"
