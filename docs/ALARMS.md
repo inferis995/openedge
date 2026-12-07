@@ -101,7 +101,11 @@ delete and re-create the whole set, clearing every open alarm of the tag.
 Acknowledgements, shelving, removals from service, closes and every
 configuration change are also in the audit log (`alarm.ack`,
 `alarm.shelve`, `alarm.out_of_service`, `alarm.close`, `alarm.settings`,
-`alarm.escalation_policy.*`, `alarm.oncall_*`).
+`alarm.escalation_policy.*`, `alarm.oncall_*`), the tamper-evident trail of
+the Compliance pack ([COMPLIANCE.md](COMPLIANCE.md)). An organization may
+require an electronic signature to close an alarm (`alarm.close`): the close
+then answers 428 until the request carries one. A HACCP deviation raises a
+critical alarm of type `haccp_ccp` on its control point's tag.
 
 ## Priorities and rationalization
 
