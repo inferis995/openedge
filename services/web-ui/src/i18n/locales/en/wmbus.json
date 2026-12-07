@@ -1,0 +1,42 @@
+{
+    "wmbus": {
+        "code_help": "Meter/record: the meter's eight-digit id and the record's index, e.g. 12345678/0.",
+        "config": {
+            "title": "Wireless M-Bus meters through a USB stick",
+            "hint_stick": "An IMST iM871A receiver (HCI) on the box's serial port, or behind a serial-to-TCP server.",
+            "hint_code": "Tag code = meter/record, e.g.",
+            "hint_keys": "Encrypted meters (AES-128, mode 5 or ELL) are read with their key, entered in the Meters panel and stored encrypted.",
+            "transport": "Connection",
+            "transport_serial": "The box's serial port",
+            "transport_tcp": "Serial-to-TCP server",
+            "device": "Serial port",
+            "host": "Address",
+            "port": "Port",
+            "stick": "Receiver",
+            "mode": "Radio mode",
+            "stale_s": "A meter is silent after (s)",
+            "mode_hint": "T1 for most OMS water and heat meters, C1 for those that send in compact mode, S1 for stationary ones. A meter that sends nothing for longer than this has its tags marked bad."
+        },
+        "panel": {
+            "button": "Meters",
+            "title": "wM-Bus — {{name}}",
+            "hint": "The meters the stick heard, the latest first. Encrypted telegrams are read once their key is entered.",
+            "no_meters": "No meter heard yet.",
+            "no_encryption_key": "The server has no ENCRYPTION_KEY: the meters' keys cannot be stored.",
+            "plain": "not encrypted",
+            "decrypted": "decrypted",
+            "wrong_key": "wrong key",
+            "no_key": "encrypted, no key",
+            "seen": "{{n}} telegrams, last at {{at}}",
+            "import_meter": "Import current values",
+            "key_placeholder": "AES-128 key: 32 hex digits",
+            "save_key": "Save the key",
+            "delete_key": "Delete the key",
+            "key_saved": "The key of meter {{meter}} is saved.",
+            "key_deleted": "The key of meter {{meter}} is deleted.",
+            "is_tag": "tag",
+            "make_tag": "Make a tag",
+            "imported": "{{created}} tags created, {{skipped}} already there."
+        }
+    }
+}
