@@ -106,7 +106,8 @@
       "admin": "Amministrazione",
       "utility": "Utility",
       "energy": "Energia",
-      "production": "Produzione"
+      "production": "Produzione",
+      "compliance": "Compliance"
     },
     "hint": {
       "dashboard": "Stato dell'impianto a colpo d'occhio",
@@ -158,7 +159,13 @@
       "downtime": "Fermi rilevati, causali, Pareto, MTBF/MTTR",
       "spc": "Carte di controllo, Cp/Cpk, regole di Nelson",
       "traceability": "Lotti, consumi e genealogia avanti e indietro",
-      "erp_connectors": "Ordini dal gestionale e consuntivi (REST, CSV)"
+      "erp_connectors": "Ordini dal gestionale e consuntivi (REST, CSV)",
+      "haccp": "Punti critici di controllo, deviazioni e azioni correttive",
+      "haccp_reading": "Registra una lettura a mano dal telefono",
+      "audit_trail": "Registro a prova di manomissione con verifica della catena",
+      "signatures": "Firme, azioni che le richiedono, politica account, revisione accessi",
+      "retention": "Politiche di conservazione, blocchi legali, archivi firmati, prove di integrità",
+      "validation_pack": "Modello IQ/OQ per il gruppo di convalida"
     },
     "mqtt_reconnecting": "Connessione ai dati in tempo reale persa: riconnessione in corso…",
     "setup": "Primi passi",
@@ -180,7 +187,13 @@
     "downtime": "Fermi macchina",
     "spc": "SPC",
     "traceability": "Tracciabilità lotti",
-    "erp_connectors": "Connettori ERP"
+    "erp_connectors": "Connettori ERP",
+    "haccp": "HACCP",
+    "haccp_reading": "Letture HACCP",
+    "audit_trail": "Audit trail",
+    "signatures": "Firme elettroniche",
+    "retention": "Conservazione dati",
+    "validation_pack": "Pacchetto di convalida"
   },
   "system": {
     "title": "Impostazioni",

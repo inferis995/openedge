@@ -42,6 +42,12 @@ import DowntimePage from '@/pages/DowntimePage';
 import SPCPage from '@/pages/SPCPage';
 import TraceabilityPage from '@/pages/TraceabilityPage';
 import ErpConnectorsPage from '@/pages/ErpConnectorsPage';
+import AuditTrailPage from '@/pages/AuditTrailPage';
+import SignaturesPage from '@/pages/SignaturesPage';
+import RetentionPage from '@/pages/RetentionPage';
+import ValidationPackPage from '@/pages/ValidationPackPage';
+import HaccpPage from '@/pages/HaccpPage';
+import HaccpReadingPage from '@/pages/HaccpReadingPage';
 import OperatorPanelPage from '@/pages/OperatorPanelPage';
 import OEEKioskPage from '@/pages/OEEKioskPage';
 import TvSynopticsPage from '@/pages/TvSynopticsPage';
@@ -217,6 +223,10 @@ function App() {
                     <Route path="/spc" element={<SPCPage />} />
                     <Route path="/traceability" element={<TraceabilityPage />} />
                     <Route path="/erp-connectors" element={<ErpConnectorsPage />} />
+                    <Route path="/compliance/audit" element={<AuditTrailPage />} />
+                    <Route path="/compliance/signatures" element={<SignaturesPage />} />
+                    <Route path="/haccp" element={<HaccpPage />} />
+                    <Route path="/haccp/reading" element={<HaccpReadingPage />} />
                     <Route path="/i3x" element={<I3XPage />} />
                     <Route path="/synoptics" element={<SynopticsPage />} />
                     <Route path="/synoptics/:id" element={<SynopticEditorPage mode="view" />} />
@@ -236,6 +246,8 @@ function App() {
                     <Route path="/releases" element={<ReleasesPage />} />
                     <Route path="/security" element={<SecurityPage />} />
                     <Route path="/infrastructure" element={<InfrastructurePage />} />
+                    <Route path="/compliance/retention" element={<RetentionPage />} />
+                    <Route path="/compliance/validation" element={<ValidationPackPage />} />
                 </Route>
             </Route>
 

@@ -1,6 +1,7 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { requestSignature, withSignature, RETRY_CODES, type SignatureRequirement } from '@/lib/signature';
 
 // Extend InternalAxiosRequestConfig to include metadata
 interface CustomAxiosRequestConfig extends InternalAxiosRequestConfig {
@@ -65,7 +66,28 @@ api.interceptors.response.use(
         }
         return response;
     },
-    (error: AxiosError) => {
+    async (error: AxiosError) => {
+        // An action that needs an electronic signature (Compliance pack):
+        // ask the person, then send the same request again, signed. A
+        // signature refused for a reason they can correct asks again.
+        const data = error.response?.data as ({ code?: string; error?: string } & Partial<SignatureRequirement>) | undefined;
+        const original = error.config as (CustomAxiosRequestConfig & { signatureRequirement?: SignatureRequirement; signatureTries?: number }) | undefined;
+        if (original && error.response?.status === 428 && data?.code === 'signature_required') {
+            original.signatureRequirement = data as SignatureRequirement;
+            original.signatureTries = 0;
+            const input = await requestSignature(original.signatureRequirement);
+            if (input) {
+                return api.request({ ...original, data: withSignature(original.data, input) });
+            }
+        } else if (original?.signatureRequirement && data?.code && RETRY_CODES.has(data.code) && (original.signatureTries ?? 0) < 5) {
+            original.signatureTries = (original.signatureTries ?? 0) + 1;
+            const req = { ...original.signatureRequirement, mfa: original.signatureRequirement.mfa || data.code === 'signature_mfa_required' };
+            const input = await requestSignature(req, data.error);
+            if (input) {
+                return api.request({ ...original, data: withSignature(original.data, input) });
+            }
+        }
+
         // Enhanced error logging with context
         const requestInfo = {
             url: error.config?.url,
