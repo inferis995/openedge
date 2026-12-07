@@ -11,7 +11,13 @@ export const ENERGY_SECTION_TYPES: EnergySectionType[] = ['energy_cost', 'energy
  * params {machines, characteristics} narrow them, mes_energy_savings takes the Energia params. */
 export type MesSectionType = 'mes_oee' | 'mes_orders' | 'mes_downtime' | 'mes_spc' | 'mes_interconnection' | 'mes_energy_savings';
 export const MES_SECTIONS: MesSectionType[] = ['mes_oee', 'mes_orders', 'mes_downtime', 'mes_spc', 'mes_interconnection', 'mes_energy_savings'];
-export type SectionType = 'table' | 'chart' | 'kpi' | 'alarms' | 'text' | EnergySectionType | MesSectionType;
+/** Sections of the advanced buildings (docs/BUILDINGS.md, AIRPORT.md, CMMS.md), each of its module. */
+export type BuildingsSectionType = 'fdd_faults' | 'airport_kpis' | 'airport_chargeback' | 'airport_hvac_savings' | 'cmms_summary';
+export const BUILDINGS_SECTIONS: { type: BuildingsSectionType; module: string }[] = [
+    { type: 'fdd_faults', module: 'fdd' }, { type: 'airport_kpis', module: 'airport' }, { type: 'airport_chargeback', module: 'airport' },
+    { type: 'airport_hvac_savings', module: 'airport' }, { type: 'cmms_summary', module: 'cmms' },
+];
+export type SectionType = 'table' | 'chart' | 'kpi' | 'alarms' | 'text' | EnergySectionType | MesSectionType | BuildingsSectionType;
 export type Aggregate = 'avg' | 'min' | 'max' | 'last' | 'sum' | 'count' | 'delta' | 'integral';
 export type PeriodKind = 'day' | 'week' | 'month' | 'custom';
 export type ReportFormat = 'pdf' | 'xlsx';
@@ -208,6 +214,12 @@ export function newSection(type: SectionType): Section {
             return { type, title: '' };
         case 'mes_downtime':
             return { type, title: '', top: 10 };
+        case 'fdd_faults':
+        case 'airport_kpis':
+        case 'airport_chargeback':
+        case 'airport_hvac_savings':
+        case 'cmms_summary':
+            return { type, title: '' };
         default:
             return { type: 'text', title: '', text: '' };
     }

@@ -140,6 +140,8 @@ Ed25519PublicKey.from_public_bytes(base64.b64decode(d['public_key'])).verify(bas
     json.dumps(d, separators=(',', ':'), ensure_ascii=False).encode())
 print(True)" 2>&1)"
 TSEQ=$(psqlq "SELECT chain_seq FROM audit_logs WHERE org_id = 2 AND action = 'esign.sign' ORDER BY chain_seq LIMIT 1")
+# Its meaning as recorded, put back below (an earlier section may have signed first).
+TMEANING=$(psqlq "SELECT details->>'meaning' FROM audit_logs WHERE org_id = 2 AND chain_seq = $TSEQ")
 psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -q -c "ALTER TABLE audit_logs DISABLE TRIGGER audit_logs_immutable" \
 	-c "UPDATE audit_logs SET details = jsonb_set(details, '{meaning}', '\"approved\"') WHERE org_id = 2 AND chain_seq = $TSEQ" \
 	-c "ALTER TABLE audit_logs ENABLE TRIGGER audit_logs_immutable"
@@ -150,7 +152,7 @@ check "CLI: openedge compliance verify exits 3" 3 "$?"
 check "the anchor kept outside still matches (the altered record is older than nothing it covers)" "200 True" \
 	"$(api POST /compliance/audit/verify "{\"anchor\":$(python3 -c "import json; print(json.dumps(json.load(open('$WORK/anchor.json'))))")}") $(json '["anchor"]["signature_valid"]')"
 psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -q -c "ALTER TABLE audit_logs DISABLE TRIGGER audit_logs_immutable" \
-	-c "UPDATE audit_logs SET details = jsonb_set(details, '{meaning}', '\"performed\"') WHERE org_id = 2 AND chain_seq = $TSEQ" \
+	-c "UPDATE audit_logs SET details = jsonb_set(details, '{meaning}', to_jsonb('$TMEANING'::text)) WHERE org_id = 2 AND chain_seq = $TSEQ" \
 	-c "ALTER TABLE audit_logs ENABLE TRIGGER audit_logs_immutable"
 check "restored, the chain verifies again" True "$(api POST /compliance/audit/verify > /dev/null; json '["result"]["ok"]')"
 

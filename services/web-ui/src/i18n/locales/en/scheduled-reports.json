@@ -113,7 +113,12 @@
       "mes_downtime": "Downtime Pareto",
       "mes_spc": "SPC",
       "mes_interconnection": "4.0 interconnection",
-      "mes_energy_savings": "5.0 energy savings"
+      "mes_energy_savings": "5.0 energy savings",
+      "fdd_faults": "HVAC faults by cost",
+      "airport_kpis": "Airport: KPIs",
+      "airport_chargeback": "Airport: PCA and 400 Hz chargeback",
+      "airport_hvac_savings": "Airport: gate HVAC savings",
+      "cmms_summary": "Maintenance: work orders, MTBF, MTTR"
     },
     "agg": {
       "avg": "Average",

@@ -209,6 +209,9 @@ func (r *RuleRequest) normalize() error {
 	if len(r.Description) > 2000 || len(r.Template) > 64 {
 		return fmt.Errorf("description (2000) or template (64) too long")
 	}
+	if strings.HasPrefix(r.Template, fddTemplatePrefix) {
+		return fmt.Errorf("templates starting with %q are the FDD module's", fddTemplatePrefix)
+	}
 	r.Severity = strings.ToLower(strings.TrimSpace(r.Severity))
 	if r.Severity == "" {
 		r.Severity = "warning"
@@ -365,6 +368,9 @@ func (h *CalcHandler) UpdateRule(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
+	if h.fddOwned(c, org, id) {
+		return
+	}
 	rc, err := h.checkRule(ctx, org, &req)
 	if err != nil {
 		ruleError(c, err)
@@ -412,6 +418,9 @@ func (h *CalcHandler) DeleteRule(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
+	if h.fddOwned(c, org, id) {
+		return
+	}
 	var alarm sql.NullInt64
 	_ = h.db.QueryRowContext(ctx, `SELECT st.alarm_event_id FROM rule_state st JOIN automation_rules r ON r.id = st.rule_id
 		WHERE r.id = $1 AND r.org_id = $2`, id, org).Scan(&alarm)
@@ -530,4 +539,23 @@ func (h *CalcHandler) TestRule(c *gin.Context) {
 		out["clear_condition"] = h.evaluate(ctx, org, clr)
 	}
 	c.JSON(http.StatusOK, out)
+}
+
+// fddTemplatePrefix marks the rules the FDD module writes (internal/fdd,
+// RuleTemplatePrefix): the module owns them.
+const fddTemplatePrefix = "fdd:"
+
+// fddOwned answers 409 for a rule the FDD module owns: it is changed
+// through /api/fdd (the unit's rules), never here.
+func (h *CalcHandler) fddOwned(c *gin.Context, org, id int) bool {
+	var tmpl string
+	if h.db.QueryRowContext(c.Request.Context(), `SELECT template FROM automation_rules WHERE id = $1 AND org_id = $2`, id, org).Scan(&tmpl) != nil {
+		return false
+	}
+	if strings.HasPrefix(tmpl, fddTemplatePrefix) {
+		c.JSON(http.StatusConflict, gin.H{"error": "this rule belongs to a unit of the FDD module: change it under /api/fdd",
+			"code": "fdd_rule"})
+		return true
+	}
+	return false
 }

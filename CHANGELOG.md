@@ -69,6 +69,50 @@ How this file is kept (docs/RELEASES.md):
 
 ### Added
 
+- **HVAC fault detection and diagnostics** (module `fdd` in the Edifici/BMS
+  pack, requires `equipment`, docs/BUILDINGS.md): a library of 18 rules for
+  air handling units, fan coils, VAV boxes, chillers, boilers and groups of
+  zones (valve without effect, simultaneous heating and cooling, economizer,
+  damper stuck, fan outside its BACnet schedule, supply deviation, filter
+  clogged, sensor flatline and out of range, zone off setpoint, VAV airflow,
+  setpoint overridden outside occupancy, chiller and boiler basics), each
+  written into the rules engine for a unit's tags with its persistence and
+  parameters; a fault carries its severity, an estimated hourly energy cost
+  (the Energia pack's tariff in the band of the moment, or a configured
+  price), the recommended action and the evidence, and is an ISA-18.2 alarm
+  of type `fdd`. A learning detector models each unit on its own history
+  (robust regression, robust z-scores, confidence) and flags deviations.
+  Replay of a unit's rules on its history. New equipment templates: fan
+  coil, VAV box, boiler.
+- **Aeroporti pack** (module `airport`, docs/AIRPORT.md): the flight plan
+  from the AODB (REST pull and push, CSV, field mapping, idempotent,
+  scheduled), gates and bridges pre-conditioned before their flights and
+  switched off after them through audited BACnet writes (or releases) at the
+  gateway's priority, manual override, the saving against the fixed
+  timetable; PCA and 400 Hz sessions attributed to the flights and billed to
+  the airlines; AGL and BHS states as alarms and synoptic symbols (read
+  only); kWh per passenger, bridge availability, fault response times. New
+  equipment templates: boarding bridge with PCA and 400 Hz, AGL circuit, BHS
+  line.
+- **CMMS** (module `cmms` in the Produzione pack, requires `maintenance`,
+  docs/CMMS.md): an asset registry linked to machines, HVAC units and gates;
+  work orders from alarms, FDD faults, plans and by hand, with states,
+  priority, assignee, checklist, spare parts with stock, labor hours and
+  costs, photos stored on the server (size limited); plans by calendar, run
+  hours or cycles; the technician's flow in the PWA (`/m/work-orders`);
+  MTBF, MTTR and backlog.
+- With the Compliance pack: closing a work order can require an electronic
+  signature (`workorder.close`, two-person rule against whoever completed
+  it; record type `cmms_work_order`); the gates' flight-driven commands and
+  releases are refused and audited on a tag whose writes need a signature,
+  and a gate cannot be saved on one.
+- Namespace: `…/{machine}/_faults` (retained), `…/_events/fault`,
+  `…/_events/workorder` (ADR 0001). Report sections `fdd_faults`,
+  `airport_kpis`, `airport_chargeback`, `airport_hvac_savings`,
+  `cmms_summary` and the templates `fdd-faults-by-cost`, `airport-monthly`,
+  `cmms-monthly`. CLI `openedge fdd|airport|cmms`, 19 MCP tools (186 in
+  all).
+
 - **Compliance pack** (`compliance`: modules `data_integrity`, `esignature`
   — which requires `data_integrity` — and `haccp`, on by default;
   docs/COMPLIANCE.md). For 21 CFR Part 11, EU GMP Annex 11 and HACCP; a set

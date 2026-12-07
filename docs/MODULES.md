@@ -44,8 +44,10 @@ Core modules are never gated. High availability is platform configuration
 | | `kpis` | | `/api/custom-kpis` | `/kpis` |
 | | `production_orders` | | `/api/production-orders`, `/api/erp` | `/production-orders`, `/operator-panel`, `/erp-connectors` ([MES.md](MES.md)) |
 | | `downtime` | `oee` | `/api/downtime` | `/downtime` ([MES.md](MES.md)) |
+| | `cmms` | `maintenance` | `/api/cmms` | `/cmms`, `/cmms/assets`, `/cmms/parts`, `/m/work-orders` ([CMMS.md](CMMS.md)) |
 | Edifici/BMS (`buildings`) | `equipment` | | `/api/equipment` | buttons in the BACnet panel |
 | | `schedules` | | `/api/gateways/:id/bacnet/devices/:device/schedules` | button in the BACnet panel |
+| | `fdd` | `equipment` | `/api/fdd` | `/fdd`, `/fdd/equipment` ([BUILDINGS.md](BUILDINGS.md)) |
 | Analisi avanzata (`analytics`) | `forecast` | | `/api/forecast`, `/api/tags/:id/forecast` | `/forecasts` |
 | Utility (`utility`, [UTILITY.md](UTILITY.md)) | `grid` | | `/api/utility/sites` | `/remote-sites` |
 | | `water` | | `/api/utility/water` | `/water` |
@@ -53,6 +55,7 @@ Core modules are never gated. High availability is platform configuration
 | Energia (`energy`) | `energy` | | `/api/energy` | `/energy`, `/energy/meters`, `/energy/settings` ([ENERGY.md](ENERGY.md)) |
 | Qualità (`quality`) | `quality` | | `/api/quality` | `/spc` ([MES.md](MES.md)) |
 | | `traceability` | `production_orders` | `/api/traceability` | `/traceability` ([MES.md](MES.md)) |
+| Aeroporti (`airport`) | `airport` | | `/api/airport` | `/airport`, `/airport/gates`, `/airport/chargeback` ([AIRPORT.md](AIRPORT.md)) |
 | Compliance (`compliance`, [COMPLIANCE.md](COMPLIANCE.md)) | `data_integrity` | | `/api/compliance/audit`, `/api/compliance/retention`, `/api/compliance/integrity`, `/api/compliance/validation-pack` | `/compliance/audit`, `/compliance/retention`, `/compliance/validation` |
 | | `esignature` | `data_integrity` | `/api/compliance/signatures`, `/api/compliance/signature-actions`, `/api/compliance/account-policy`, `/api/compliance/access-reviews` | `/compliance/signatures`, the signature dialog of every signed action |
 | | `haccp` | | `/api/haccp` | `/haccp`, `/haccp/reading` |
@@ -61,7 +64,9 @@ Core modules are never gated. High availability is platform configuration
 by-shift view and `respect_shifts` read them. `downtime` requires `oee`: its
 stops feed the OEE loss tree and its planned stops leave the planned time.
 `traceability` requires `production_orders`: lots are consumed and produced
-by orders. `esignature` requires `data_integrity`: a signature is a record of
+by orders. `fdd` requires `equipment`: its units are equipment templates'
+roles. `cmms` requires `maintenance`: it extends the maintenance windows
+into work orders, assets and plans. `esignature` requires `data_integrity`: a signature is a record of
 the audit trail. `haccp` needs neither: its corrective actions are signed
 when `esignature` is on. Other links are optional and
 are not dependencies (OEE leaves maintenance windows out only when the
@@ -82,7 +87,11 @@ are there).
   samples are not taken, ERP connectors do not run, maintenance
   windows silence no notification, a switched-off `shifts` or `maintenance`
   does not shape forecasts or planned time, a district of an organization
-  without `water` has no night flow computed and raises no leak alarm, the
+  without `water` has no night flow computed and raises no leak alarm, an
+  FDD rule's transition opens no fault and the learning detector and the
+  `…/_faults` summaries skip the organization, the airport's gates are not
+  commanded, its AODB connectors not pulled and its AGL/BHS states raise no
+  alarm, the CMMS plans make no work order, the
   audit chain of an organization without `data_integrity` is not verified nor
   anchored and its retention policies and integrity proofs do not run, no
   access review is opened without `esignature`, no control point is monitored

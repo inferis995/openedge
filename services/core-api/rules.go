@@ -180,6 +180,8 @@ func runRuleAction(ctx context.Context, db *sql.DB, mqttClient *mqtt.Client, org
 		out.OK, out.Detail = true, fmt.Sprintf("wrote %v to tag %d", a.Value, a.TagID)
 	case calc.ActionAlarm:
 		return ruleAlarm(ctx, db, org, ruleID, a, severity, message, status, value, at)
+	case calc.ActionFDD:
+		return fddRuleAction(ctx, db, org, ruleID, to, at)
 	case calc.ActionNotify:
 		if notifDispatcher == nil {
 			out.Detail = "notifications are not available"

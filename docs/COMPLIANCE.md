@@ -215,6 +215,7 @@ Firme elettroniche → Azioni con firma**, `PUT
 | `tag.write` | tag and value; optionally only the GxP tags listed (`tag_ids`) | off |
 | `alarm.close` | alarm and note | off |
 | `order.complete` | the order's quantities, the action (complete/close) | off |
+| `workorder.close` | the maintenance work done (CMMS, [CMMS.md](CMMS.md)); two-person rule: not whoever completed it | off |
 | `haccp.corrective_action` | the deviation and the action taken | **required** |
 | `record.approve` | a report, a day's HACCP log, the validation pack, an access review… | **required**, two-person rule on |
 | `access_review.sign` | the review's snapshot | **required** |

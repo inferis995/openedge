@@ -232,6 +232,8 @@
     "type_busbar": "Busbar",
     "type_line": "Line",
     "type_meter": "Meter",
+    "type_agl": "AGL (airfield lighting)",
+    "type_bhs": "BHS (baggage belt)",
     "release": "Release command"
   },
   "dashboardPage": {

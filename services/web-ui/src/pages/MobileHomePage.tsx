@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Bell, ChevronRight, Cog, Cpu, Settings2, Star } from 'lucide-react';
+import { Bell, ChevronRight, Cog, Cpu, Settings2, Star, Wrench } from 'lucide-react';
 import { alarmsApi, type AlarmEvent } from '@/api/alarms';
 import { gatewaysApi } from '@/api/gateways';
 import { tagsApi } from '@/api/tags';
@@ -18,8 +18,24 @@ import { formatLiveValue } from '@/lib/format';
 import { timeAgo } from '@/lib/relativeTime';
 import { cn } from '@/lib/utils';
 import { useNavigationStore } from '@/stores/useNavigationStore';
+import { useOrgModules } from '@/hooks/useOrgModules';
 
 const SEVERITY_ORDER: Record<string, number> = { critical: 0, high: 1, warning: 2, medium: 2, info: 3, low: 3 };
+
+/** The technician's work orders (module cmms), when the module is on. */
+function MyWorkOrdersLink() {
+    const { t } = useTranslation();
+    const orgId = useNavigationStore((s) => s.selectedOrgId);
+    const mods = useOrgModules(orgId);
+    if (mods && !mods.has('cmms')) return null;
+    return (
+        <Link to="/m/work-orders" className="flex min-h-14 items-center gap-3 rounded-lg border bg-card px-3 py-2 hover:bg-muted/40">
+            <Wrench className="size-5 text-muted-foreground" aria-hidden />
+            <span className="flex-1 text-sm font-medium">{t('bld.cmms.my_work_orders')}</span>
+            <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+        </Link>
+    );
+}
 
 /**
  * The installed app's home (/m, the manifest's start_url): what needs
@@ -36,6 +52,7 @@ export default function MobileHomePage() {
         <div className="mx-auto max-w-3xl space-y-4">
             <h1 className="text-2xl font-semibold tracking-tight">{t('mobile.home.title')}</h1>
             <AlarmSummary />
+            <MyWorkOrdersLink />
             <section aria-labelledby="fav-values" className="space-y-2">
                 <div className="flex items-center justify-between">
                     <h2 id="fav-values" className="text-base font-semibold">{t('mobile.home.favorite_values')}</h2>

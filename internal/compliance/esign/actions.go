@@ -32,6 +32,7 @@ const (
 	ActionHACCPCorrective  = "haccp.corrective_action"
 	ActionRecordApprove    = "record.approve"
 	ActionAccessReviewSign = "access_review.sign"
+	ActionWorkOrderClose   = "workorder.close"
 )
 
 // Meanings a signature can carry (§11.50(a)(3)).
@@ -80,6 +81,9 @@ var Actions = []ActionDef{
 		RecordType: "alarm", Meanings: []string{MeaningReviewed, MeaningApproved, MeaningPerformed}},
 	{Key: ActionOrderComplete, NameIt: "Completamento o chiusura di un ordine/lotto", NameEn: "Order/batch completion or closing",
 		RecordType: "production_order", Meanings: []string{MeaningApproved, MeaningReviewed, MeaningPerformed, MeaningReleased}},
+	{Key: ActionWorkOrderClose, NameIt: "Chiusura di un ordine di lavoro di manutenzione (CMMS)", NameEn: "Maintenance work order closing (CMMS)",
+		RecordType: "cmms_work_order", Meanings: []string{MeaningVerified, MeaningApproved, MeaningReviewed},
+		TwoPersonApplies: true},
 	{Key: ActionHACCPCorrective, NameIt: "Azione correttiva HACCP", NameEn: "HACCP corrective action",
 		RecordType: "haccp_deviation", Meanings: []string{MeaningPerformed, MeaningVerified, MeaningApproved, MeaningResponsible},
 		DefaultRequired: true},

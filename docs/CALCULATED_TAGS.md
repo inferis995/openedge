@@ -237,7 +237,11 @@ action did is in `rule_events.outcome` (`GET /api/rules/{id}/events`, the
 Transitions dialog).
 
 Rules are stored per organization; `template` is reserved for the rule
-templates the vertical packs will ship.
+templates the vertical packs ship. The FDD module (docs/BUILDINGS.md) writes
+its rules with `template` `fdd:{unit}:{rule}` and one action of type `fdd`
+(the module opens and clears the fault, its alarm and its events): the rules
+API refuses to change or delete them (`409`, `code: fdd_rule`) and refuses
+an `fdd` action in anyone else's rule.
 
 ## API
 

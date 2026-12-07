@@ -53,6 +53,9 @@ const (
 	ActionAlarm   = "alarm"
 	ActionNotify  = "notify"
 	ActionWebhook = "webhook"
+	// ActionFDD: the rule is a fault rule of the FDD module (internal/fdd),
+	// which opens and clears the fault. Only the module writes it.
+	ActionFDD = "fdd"
 )
 
 // When an action runs.
@@ -86,7 +89,7 @@ type Action struct {
 
 // RunsOn says whether the action runs on a transition to state.
 func (a *Action) RunsOn(state string) bool {
-	if a.Type == ActionAlarm {
+	if a.Type == ActionAlarm || a.Type == ActionFDD {
 		return state == StateActive || state == StateCleared
 	}
 	switch a.When {
@@ -127,6 +130,8 @@ func ValidateAction(a *Action) error {
 		return fmt.Errorf("the message is longer than 1000 characters")
 	}
 	switch a.Type {
+	case ActionFDD:
+		return fmt.Errorf("fdd actions belong to the rules the FDD module makes")
 	case ActionWrite:
 		if a.TagID <= 0 {
 			return fmt.Errorf("a write needs the tag to write (tag_id)")

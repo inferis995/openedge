@@ -66,6 +66,12 @@ linters:
         - individuati
         - intervento
         - registrato
+        - occupato
+        - controllore
+        - attribuito
+        # The AODB's flight status (CANCELLED) and the work order's state,
+        # as the aviation and maintenance systems spell them.
+        - cancelled
         - responsabile
         - applicabile
         - verificato

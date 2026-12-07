@@ -902,6 +902,7 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 	tools = append(tools, alarmWorkflowTools()...)
 	tools = append(tools, energyTools()...)
 	tools = append(tools, mesTools()...)
+	tools = append(tools, buildingsTools()...)
 	tools = append(tools, complianceTools()...)
 	for i := range tools {
 		tools[i].Annotations = annotateTool(tools[i].Name)
@@ -1155,6 +1156,9 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		return out, err
 	}
 	if out, ok, err := s.mesTool(name, args); ok {
+		return out, err
+	}
+	if out, ok, err := s.buildingsTool(name, args); ok {
 		return out, err
 	}
 	if out, ok, err := s.complianceTool(name, args); ok {

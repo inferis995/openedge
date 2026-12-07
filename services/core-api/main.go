@@ -1431,6 +1431,9 @@ func main() {
 		}
 		// The MES-lite: orders, downtime, SPC, traceability, ERP (docs/MES.md).
 		registerMES(router, database)
+		// Advanced buildings: HVAC fault detection, the Aeroporti pack, the
+		// CMMS (docs/BUILDINGS.md, docs/AIRPORT.md, docs/CMMS.md).
+		registerBuildings(router, database, mqttClient, haNode)
 		// The Compliance pack: audit trail, signatures, retention, HACCP
 		// (docs/COMPLIANCE.md).
 		registerCompliance(router, database, authService, redisClient)

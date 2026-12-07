@@ -47,6 +47,9 @@ can ship a template without new code.
 | `alarm_kpi` | the alarm system's performance over the period (ISA-18.2, [ALARMS.md](ALARMS.md)): alarms per operator per 10 minutes, peak, % of time in flood, top-10 share, MTTA, MTTR, stale, standing, shelved, out of service, fleeting as tiles; the bad actors and the chattering alarms as tables |
 | `text` | free text; `{{organization}}`, `{{site}}`, `{{period}}`, `{{title}}` are filled in |
 | `mes_oee`, `mes_orders`, `mes_downtime`, `mes_spc`, `mes_interconnection`, `mes_energy_savings` | the MES sections ([MES.md](MES.md#reports)): OEE, orders, downtime Pareto with MTBF/MTTR, SPC summary, the machines' interconnection evidence for the tax credit, and the energy-savings section; `params` `{"machines": […], "characteristics": […]}` narrow them |
+| `fdd_faults` | the HVAC faults active in the period, costliest first, with what each cost over it and the recommended actions ([BUILDINGS.md](BUILDINGS.md)); `params` `{"equipment_id": n}` narrows it |
+| `airport_kpis`, `airport_chargeback`, `airport_hvac_savings` | the airport's KPIs (kWh per passenger, availability, response times), PCA and 400 Hz per airline, the flight-driven HVAC's saving per gate ([AIRPORT.md](AIRPORT.md)) |
+| `cmms_summary` | work orders, backlog, labor and parts cost, MTBF and MTTR per asset ([CMMS.md](CMMS.md)) |
 
 A vertical pack adds its own section types (`RegisterSection` in
 [`internal/reports/sections.go`](../internal/reports/sections.go)): the
@@ -54,7 +57,9 @@ type is accepted in templates, checked and rendered by the pack into the
 same tables, tiles and charts, with its settings in the section's `params`.
 The Energia pack adds `energy_cost`, `energy_balance`, `energy_co2`, `enpi`,
 `energy_yoy` and `energy_peaks` ([ENERGY.md](ENERGY.md)); the MES adds the
-`mes_*` sections above ([MES.md](MES.md#reports)); the Compliance pack adds
+`mes_*` sections above ([MES.md](MES.md#reports)); FDD, the airport and the
+CMMS add `fdd_faults`, `airport_*` and `cmms_summary` with the shipped
+templates `fdd-faults-by-cost`, `airport-monthly` and `cmms-monthly`; the Compliance pack adds
 `haccp_log`, the HACCP log for inspections (monitoring records, deviations
 with their corrective actions and electronic signatures, verifications,
 monitoring gaps; `params` `{"ccps": […], "records": "all"|"deviations"}`), and ships

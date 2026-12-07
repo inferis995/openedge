@@ -232,6 +232,8 @@
     "type_busbar": "Sbarra",
     "type_line": "Linea",
     "type_meter": "Misura",
+    "type_agl": "AGL (luci di pista)",
+    "type_bhs": "BHS (nastro bagagli)",
     "release": "Rilascia comando"
   },
   "dashboardPage": {

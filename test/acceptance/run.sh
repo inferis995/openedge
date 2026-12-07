@@ -106,7 +106,7 @@ write() { api POST "/tags/$1/write" "{\"value\":$2}"; }
 
 # A leftover run on these ports would answer instead of this one.
 for port in 1883 6379 18081 15020 11020 14840 18099 18097 18096 18095 10001 18883 18093 18094 18025 18091 18092 44818 \
-	12404 18089 20001 18088 15502 18086 18885 18087; do
+	12404 18089 20001 18088 15502 18086 18885 18087 18085; do
 	if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
 		echo "port $port is already in use: stop the previous run first" >&2
 		exit 2
@@ -172,6 +172,8 @@ COMMON=(DB_HOST=127.0.0.1 DB_USER="$PGUSER" DB_PASSWORD="$PGPASSWORD" DB_NAME=$D
 env "${COMMON[@]}" MQTT_USERNAME="$MQTT_ADMIN" MQTT_PASSWORD="$MQTT_ADMIN_PASS" REDIS_HOST=127.0.0.1 JWT_SECRET=acceptance-secret-key-minimum-32-chars-ok ENCRYPTION_KEY=acceptance-encryption-key-32byte \
 	OPENEDGE_INITIAL_ADMIN_PASSWORD="$ADMIN_PASS" PORT=18081 FORECAST_ENABLED=false OPENEDGE_PUBLIC_URL=http://127.0.0.1:18081 \
 	OPENEDGE_PUSH_ALLOWED_ENDPOINTS=http://127.0.0.1:18094/ OPENEDGE_ENERGY_PEAK_TICK_SECONDS=2 \
+	OPENEDGE_AIRPORT_TICK=1s OPENEDGE_AIRPORT_SYSTEMS_TICK=1s OPENEDGE_AIRPORT_AODB_TICK=3s OPENEDGE_FDD_SUMMARY_INTERVAL=3s \
+	OPENEDGE_CMMS_PLAN_INTERVAL=3s OPENEDGE_FDD_LEARN_INTERVAL=1h \
 	OPENEDGE_HACCP_TICK_SECONDS=2 OPENEDGE_AUDIT_ANCHOR_DIR="$WORK/anchors" \
 	API_RATE_LIMIT_PER_MINUTE=60000 API_RATE_LIMIT_BURST=5000 "$WORK/core-api" > "$WORK/core-api.log" 2>&1 &
 PIDS+=($!)
@@ -714,12 +716,12 @@ aapi() { # as the acceptance organization's operator
 		-H 'Content-Type: application/json' -H 'X-Organization-ID: 2' ${3:+-d "$3"}
 }
 mod_state() { python3 -c "import json; m={x['key']: x['enabled'] for x in json.load(open('$WORK/last.json'))['modules']}; print(' '.join(str(m[k]) for k in '$1'.split()))"; }
-check "the catalog, for any signed-in user" "200 buildings equipment schedules" \
+check "the catalog, for any signed-in user" "200 buildings equipment schedules fdd" \
 	"$(rapi GET /modules/catalog) $(python3 -c "import json; d=json.load(open('$WORK/last.json')); print('buildings', ' '.join(m['key'] for m in d['modules'] if m['pack']=='buildings'))")"
 check "a new organization has every module on" "True True True" "$(rapi GET "/organizations/$RIVAL/modules" > /dev/null; mod_state 'equipment schedules oee')"
 check "an organization's admin cannot switch its modules" 403 "$(rapi PUT "/organizations/$RIVAL/modules" '{"disable":["equipment"]}')"
 check "the core cannot be switched off" 400 "$(api PUT "/organizations/$RIVAL/modules" '{"disable":["trend"]}')"
-check "the global admin switches the buildings pack off for the rival" "200 ['equipment', 'schedules']" \
+check "the global admin switches the buildings pack off for the rival (fdd needs equipment)" "200 ['equipment', 'schedules', 'fdd']" \
 	"$(api PUT "/organizations/$RIVAL/modules" '{"disable":["equipment","schedules"]}') $(json '["disabled"]')"
 check "the rival's modules say so, its core stays on" "False False True True True" \
 	"$(rapi GET "/organizations/$RIVAL/modules" > /dev/null; mod_state 'equipment schedules trend synoptics i3x')"
@@ -743,12 +745,12 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
 	'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_equipment_templates","arguments":{}}}' \
 	| OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL timeout 20 "$WORK/cli" mcp > "$WORK/mcp-mod.out" 2> "$WORK/mcp-mod.log"
 check "MCP: a disabled module's tool says it is switched off" 1 "$(grep -c 'is switched off for this organization' "$WORK/mcp-mod.out")"
-check "switching shifts off takes OEE (and the downtime that feeds it) with it" "['oee', 'shifts', 'downtime', 'equipment', 'schedules']" \
+check "switching shifts off takes OEE (and the downtime that feeds it) with it" "['oee', 'shifts', 'downtime', 'equipment', 'schedules', 'fdd']" \
 	"$(api PUT "/organizations/$RIVAL/modules" '{"disable":["shifts"]}' > /dev/null; json '["disabled"]')"
 check "rival: OEE refused with it" 403 "$(rapi GET /oee/profiles)"
-check "switching OEE on brings shifts back" "['downtime', 'equipment', 'schedules']" \
+check "switching OEE on brings shifts back" "['downtime', 'equipment', 'schedules', 'fdd']" \
 	"$(api PUT "/organizations/$RIVAL/modules" '{"enable":["oee"]}' > /dev/null; json '["disabled"]')"
-api PUT "/organizations/$RIVAL/modules" '{"enable":["equipment","schedules","downtime"]}' > /dev/null
+api PUT "/organizations/$RIVAL/modules" '{"enable":["equipment","schedules","downtime","fdd"]}' > /dev/null
 check "switched back on, the rival's schedule is there again" "200 Rival schedule" \
 	"$(rapi GET "/gateways/$RBMS/bacnet/devices/2001/schedules") $(json '[0]["name"]')"
 echo "== Unified Namespace: uns/{org}/{site}/{area}/{line}/{machine}/{measure}"
@@ -2259,6 +2261,7 @@ check "MCP: get_energy_balance says the module is switched off" 1 "$(grep -c 'is
 check "org A keeps its energy pages and API" 200 "$(aapi GET /energy/meters)"
 api PUT "/organizations/$RIVAL/modules" '{"enable":["energy"]}' > /dev/null
 . "$ROOT/test/acceptance/mes.sh"
+. "$ROOT/test/acceptance/buildings.sh"
 . "$ROOT/test/acceptance/compliance.sh"
 
 echo

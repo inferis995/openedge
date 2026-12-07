@@ -27,7 +27,9 @@ export type SynopticWidgetType =
     // Building services (HvacSymbols.tsx)
     | 'damper' | 'filter' | 'coil' | 'recovery' | 'humidifier' | 'chiller' | 'boiler' | 'duct'
     // Single-line diagram, IEC 60617 style (ElectricalSymbols.tsx)
-    | 'breaker' | 'disconnector' | 'transformer' | 'busbar' | 'line' | 'meter';
+    | 'breaker' | 'disconnector' | 'transformer' | 'busbar' | 'line' | 'meter'
+    // Airport systems, read only (AirportSymbols.tsx)
+    | 'agl' | 'bhs';
 
 export interface SynopticWidget {
     id: string;
