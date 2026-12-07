@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
 import HtmlWidget, { type HtmlBinding, type HtmlCommand, type HtmlCommandResult, valueLabel } from './HtmlWidget';
 import { BoilerSymbol, ChillerSymbol, CoilSymbol, DamperSymbol, DuctSymbol, FilterSymbol, HumidifierSymbol, RecoverySymbol } from './HvacSymbols';
+import { BreakerSymbol, BusbarSymbol, DisconnectorSymbol, ELECTRICAL_COLORS, LineSymbol, MeterSymbol, TransformerSymbol, electricalState } from './ElectricalSymbols';
 
 export interface LiveValue {
     value: unknown;
@@ -1008,6 +1009,34 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
                         <span className="text-[9px] text-center truncate" style={{ color: cfg.showStatus ? color : '#cbd5e1' }}>
                             {widget.label}{widget.label && cfg.showStatus ? ' · ' : ''}{cfg.showStatus ? (state ?? (on ? 'ON' : 'OFF')) : ''}
                         </span>
+                    )}
+                </div>
+            );
+        }
+        case 'breaker':
+        case 'disconnector':
+        case 'transformer':
+        case 'busbar':
+        case 'line':
+        case 'meter': {
+            // Single-line diagram: energized (closed), de-energized (open) or
+            // unknown, from the tag; a double point with doublePoint.
+            const state = preview ? 'energized' : electricalState(live?.value, live?.quality,
+                { doublePoint: cfg.doublePoint === true, threshold: typeof cfg.energizedAbove === 'number' ? cfg.energizedAbove : 0 });
+            const color = state === 'energized' ? ((cfg.colorOn as string | undefined) ?? ELECTRICAL_COLORS.energized)
+                : state === 'deenergized' ? ((cfg.colorOff as string | undefined) ?? ELECTRICAL_COLORS.deenergized)
+                    : ELECTRICAL_COLORS.unknown;
+            if (widget.type === 'meter') {
+                const text = n === null ? (cfg.unit as string | undefined) ?? 'M' : `${n.toFixed(dp(cfg.decimals, 0))}${cfg.unit ? ` ${cfg.unit}` : ''}`;
+                return <div className={cn('w-full h-full', blinkClass)} title={widget.label}><MeterSymbol state={state} color={color} text={text} /></div>;
+            }
+            const Sym = { breaker: BreakerSymbol, disconnector: DisconnectorSymbol, transformer: TransformerSymbol,
+                busbar: BusbarSymbol, line: LineSymbol }[widget.type];
+            return (
+                <div className={cn('w-full h-full flex flex-col', blinkClass)} title={widget.label}>
+                    <div className="flex-1 min-h-0"><Sym state={state} color={color} /></div>
+                    {widget.label && (widget.type === 'breaker' || widget.type === 'disconnector' || widget.type === 'transformer') && (
+                        <span className="text-[9px] text-center truncate text-slate-300">{widget.label}</span>
                     )}
                 </div>
             );
