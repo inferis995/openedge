@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"github.com/golang-jwt/jwt/v5"
@@ -70,7 +71,9 @@ func (h *AlarmHandler) GetTagAlarmConfig(c *gin.Context) {
 	}
 
 	rows, err := h.db.Query(`
-		SELECT id, tag_id, alarm_type, threshold, deadband, delay_seconds, severity, message, enabled, created_at, updated_at
+		SELECT id, tag_id, alarm_type, threshold, deadband, delay_seconds, severity, message, enabled, created_at, updated_at,
+		       priority, cause, consequence, corrective_action, response_time_s, ack_comment_required,
+		       escalation_policy_id, suppress_when_not_running, suppress_rule_id
 		FROM alarm_definitions
 		WHERE tag_id = $1
 		ORDER BY id ASC
@@ -87,6 +90,8 @@ func (h *AlarmHandler) GetTagAlarmConfig(c *gin.Context) {
 		if err := rows.Scan(
 			&a.ID, &a.TagID, &a.AlarmType, &a.Threshold, &a.Deadband, &a.DelaySeconds,
 			&a.Severity, &a.Message, &a.Enabled, &a.CreatedAt, &a.UpdatedAt,
+			&a.Priority, &a.Cause, &a.Consequence, &a.CorrectiveAction, &a.ResponseTimeS, &a.AckCommentRequired,
+			&a.EscalationPolicyID, &a.SuppressWhenNotRunning, &a.SuppressRuleID,
 		); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to scan alarm definition"})
 			return
@@ -305,52 +310,80 @@ func (h *AlarmHandler) SaveTagAlarmConfig(c *gin.Context) {
 		return
 	}
 
-	tx, err := h.db.Begin()
+	org := tagOrgID(c.Request.Context(), h.db, tagID)
+	if msg := h.checkAlarmReferences(c.Request.Context(), org, alarms); msg != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": msg})
+		return
+	}
+
+	tx, err := h.db.BeginTx(c.Request.Context(), nil)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to start transaction"})
 		return
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
-	// 0. Mark any currently active alarms for this tag as CLEARED
-	// since their definitions are about to be deleted/re-created.
-	_, err = tx.Exec(`
+	// The definitions are updated in place, by id: an alarm keeps its id
+	// across saves, so what hangs on it (its open occurrence, its shelf,
+	// its history, the copy on an edge box) stays attached. A definition
+	// not sent any more is deleted, and its open alarms are cleared first:
+	// nothing will ever clear them. (Every save used to delete and
+	// re-create the whole set, clearing every open alarm of the tag.)
+	existing := map[int]bool{}
+	ctx := c.Request.Context()
+	idRows, err := tx.QueryContext(ctx, `SELECT id FROM alarm_definitions WHERE tag_id = $1`, tagID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to read alarm definitions"})
+		return
+	}
+	for idRows.Next() {
+		var id int
+		if idRows.Scan(&id) == nil {
+			existing[id] = true
+		}
+	}
+	_ = idRows.Close()
+	kept := []int64{}
+	for i := range alarms {
+		a := &alarms[i]
+		if a.ID > 0 && existing[a.ID] {
+			_, err = tx.ExecContext(ctx, `
+				UPDATE alarm_definitions SET alarm_type = $2, threshold = $3, deadband = $4, delay_seconds = $5, severity = $6,
+					message = $7, enabled = $8, priority = $9, cause = $10, consequence = $11, corrective_action = $12,
+					response_time_s = $13, ack_comment_required = $14, escalation_policy_id = $15,
+					suppress_when_not_running = $16, suppress_rule_id = $17, updated_at = NOW()
+				WHERE id = $1`,
+				a.ID, a.AlarmType, a.Threshold, a.Deadband, a.DelaySeconds, a.Severity, a.Message, a.Enabled,
+				a.Priority, a.Cause, a.Consequence, a.CorrectiveAction, a.ResponseTimeS, a.AckCommentRequired,
+				a.EscalationPolicyID, a.SuppressWhenNotRunning, a.SuppressRuleID)
+		} else {
+			err = tx.QueryRowContext(ctx, `
+				INSERT INTO alarm_definitions (tag_id, alarm_type, threshold, deadband, delay_seconds, severity, message, enabled,
+					priority, cause, consequence, corrective_action, response_time_s, ack_comment_required, escalation_policy_id,
+					suppress_when_not_running, suppress_rule_id)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id`,
+				tagID, a.AlarmType, a.Threshold, a.Deadband, a.DelaySeconds, a.Severity, a.Message, a.Enabled,
+				a.Priority, a.Cause, a.Consequence, a.CorrectiveAction, a.ResponseTimeS, a.AckCommentRequired,
+				a.EscalationPolicyID, a.SuppressWhenNotRunning, a.SuppressRuleID).Scan(&a.ID)
+		}
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save alarm definition"})
+			return
+		}
+		kept = append(kept, int64(a.ID))
+	}
+	_, err = tx.ExecContext(ctx, `
 		UPDATE alarm_events
-		SET status = 'CLEARED', clear_time = $1
-		WHERE tag_id = $2 AND status IN ('ACTIVE', 'ACKNOWLEDGED')
-	`, time.Now(), tagID)
+		SET status = 'CLEARED', clear_time = $1, cleared_by = $3, clear_note = 'alarm definition deleted'
+		WHERE tag_id = $2 AND clear_time IS NULL AND definition_id IS NOT NULL AND NOT (definition_id = ANY($4))
+	`, time.Now(), tagID, sessionUsername(c), pq.Array(kept))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to clear existing active events"})
 		return
 	}
-
-	// 1. Delete existing configurations for this tag
-	_, err = tx.Exec(`DELETE FROM alarm_definitions WHERE tag_id = $1`, tagID)
-	if err != nil {
+	if _, err = tx.ExecContext(ctx, `DELETE FROM alarm_definitions WHERE tag_id = $1 AND NOT (id = ANY($2))`, tagID, pq.Array(kept)); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to clear old alarms"})
 		return
-	}
-
-	// 2. Insert new ones
-	stmt, err := tx.Prepare(`
-		INSERT INTO alarm_definitions (tag_id, alarm_type, threshold, deadband, delay_seconds, severity, message, enabled)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-	`)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to prepare insert"})
-		return
-	}
-	defer stmt.Close()
-
-	for _, a := range alarms {
-		_, err := stmt.Exec(
-			tagID, a.AlarmType, a.Threshold, a.Deadband, a.DelaySeconds,
-			a.Severity, a.Message, a.Enabled,
-		)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to insert alarm definition"})
-			return
-		}
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -570,6 +603,12 @@ func (h *AlarmHandler) GetAlarmHistory(c *gin.Context) {
 var OnAlarmAcknowledged func(eventID int, by string)
 
 func (h *AlarmHandler) AcknowledgeAlarm(c *gin.Context) {
+	if AlarmWorkflow != nil {
+		// Comments where required, the state machine, the escalation
+		// stopped, the transition published.
+		NewAlarmWorkflowHandler(h.db, AlarmWorkflow, h.mqttClient).AckOne(c)
+		return
+	}
 	eventID, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid alarm ID"})
@@ -772,6 +811,48 @@ func validateAlarmDefinitions(alarms []models.AlarmDefinition) string {
 		}
 		if math.IsNaN(a.Deadband) || math.IsInf(a.Deadband, 0) || a.Deadband < 0 {
 			return "deadband must be a non-negative finite number"
+		}
+		if a.Priority != nil && !alarmengine.ValidPriority(*a.Priority) {
+			return "priority is 1 (critical) to 4 (low)"
+		}
+		if a.ResponseTimeS != nil && (*a.ResponseTimeS < 0 || *a.ResponseTimeS > 7*24*3600) {
+			return "response_time_s is 0 to 7 days"
+		}
+		if len(a.Cause) > 4000 || len(a.Consequence) > 4000 || len(a.CorrectiveAction) > 4000 || len(a.Message) > 4000 {
+			return "cause, consequence, corrective action and message are at most 4000 characters"
+		}
+	}
+	return ""
+}
+
+// tagOrgID is the organization of a tag (0 when unknown).
+func tagOrgID(ctx context.Context, db *sql.DB, tagID int) int {
+	var org int
+	_ = db.QueryRowContext(ctx, `SELECT s.org_id FROM tags t JOIN gateways g ON g.id = t.gateway_id JOIN areas a ON a.id = g.area_id
+		JOIN sites s ON s.id = a.site_id WHERE t.id = $1`, tagID).Scan(&org)
+	return org
+}
+
+// checkAlarmReferences: the escalation policy and the suppressing rule a
+// definition names are its tag's organization's.
+func (h *AlarmHandler) checkAlarmReferences(ctx context.Context, org int, list []models.AlarmDefinition) string {
+	for i := range list {
+		a := &list[i]
+		if a.EscalationPolicyID != nil {
+			var ok bool
+			_ = h.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM alarm_escalation_policies WHERE id = $1 AND org_id = $2)`,
+				*a.EscalationPolicyID, org).Scan(&ok)
+			if !ok {
+				return "escalation_policy_id: no such escalation policy in this organization"
+			}
+		}
+		if a.SuppressRuleID != nil {
+			var ok bool
+			_ = h.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM automation_rules WHERE id = $1 AND org_id = $2)`,
+				*a.SuppressRuleID, org).Scan(&ok)
+			if !ok {
+				return "suppress_rule_id: no such rule in this organization"
+			}
 		}
 	}
 	return ""

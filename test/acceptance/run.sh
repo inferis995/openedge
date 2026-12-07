@@ -16,6 +16,11 @@
 # service that checks the VAPID token and decrypts the payload on its own
 # (pushsink.py), an alarm reaching the right users only, an expired
 # subscription removed, acknowledgement with a comment, favorites.
+# And the alarm workflow of ISA-18.2: an escalation
+# to its second level after the delay and stopped by the acknowledgement, a
+# mandatory comment, shelving that expires, suppression by a machine's state,
+# the KPIs of a scripted burst, and another organization unable to see or
+# acknowledge our alarms.
 #
 # The real core-api and the real Modbus, S7 and OPC UA drivers run as
 # processes against Postgres, Redis and Mosquitto; plcsim stands in for the
@@ -1288,6 +1293,218 @@ check "org B cannot star org A's tag, nor sees A's favorites" "404 0" \
 	"$(rapi POST /favorites '{"kind":"tag","tag_id":12}') $(rapi GET /favorites > /dev/null; json '.__len__()')"
 check "signing out on the phone removes its subscription" "200 True 0" \
 	"$(aapi POST /push/unsubscribe "{\"endpoint\":\"$(echo "$SUB_OP" | python3 -c 'import sys,json; print(json.load(sys.stdin)["endpoint"])')\"}") $(json '["removed"]') $(aapi GET /push/subscriptions > /dev/null; json '.__len__()')"
+
+echo "== Alarm workflow (ISA-18.2): escalation, comments, shelving, suppression, KPIs, tenants"
+# What the screens (the realtime WebSocket's channel) and the namespace hear
+# of the transitions, for the whole section.
+timeout 150 stdbuf -oL redis-cli -p 6379 SUBSCRIBE realtime_updates:2 > "$WORK/rt-alarm.txt" 2> /dev/null &
+RT_SUB=$!
+timeout 150 mosquitto_sub -h 127.0.0.1 -u "$RD_USER" -P "$RD_PASS" -t 'uns/2/+/+/+/+/_events/alarm' > "$WORK/uns-alarm-wf.txt" 2> /dev/null &
+UNS_SUB=$!
+sleep 1
+# esc_mails LEVEL ADDRESS: escalation emails of that level, to that address.
+esc_mails() {
+	python3 -c "
+import email, email.header, glob
+n = 0
+for p in sorted(glob.glob('$WORK/mail/*.eml')):
+    m = email.message_from_binary_file(open(p, 'rb'))
+    s = str(email.header.make_header(email.header.decode_header(m['Subject'] or '')))
+    if 'Escalation level $1 ' in s and 'mb_real' in s and '$2' in (m['X-Envelope-To'] or ''):
+        n += 1
+print(n)"
+}
+alarm() { api GET "/alarms/$1" > /dev/null; json "$2"; }
+open_alarm() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT id FROM alarm_events WHERE tag_id = $1 AND clear_time IS NULL ORDER BY id DESC LIMIT 1"; }
+wait_for() { # wait_for SECONDS COMMAND...: until the command prints something other than empty, 0 or False
+	local end=$((SECONDS + $1))
+	shift
+	while [ $SECONDS -lt $end ]; do
+		local out
+		out=$("$@")
+		[ -n "$out" ] && [ "$out" != 0 ] && [ "$out" != False ] && return 0
+		sleep 0.25
+	done
+	return 1
+}
+RUSER=$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT id FROM users WHERE username = 'rivale'")
+
+check "settings: a comment is required to acknowledge priority 1" "200 [1]" \
+	"$(api PUT /alarms/settings '{"ack_comment_priorities":[1]}') $(json '["ack_comment_priorities"]')"
+check "an operator cannot change them" 403 "$(aapi PUT /alarms/settings '{"ack_comment_priorities":[]}')"
+POLICY='{"name":"Critici","priorities":[1],"enabled":true,"stop_on_clear":true,"repeat_count":1,"repeat_interval_s":10,
+	"levels":[{"delay_s":0,"user_ids":[2]},{"delay_s":5,"emails":["capoturno@acceptance.test"],"channels":["slack"]}]}'
+check "an escalation policy: the operator at once, the shift leader and Slack after 5 s" 201 "$(api POST /alarms/escalation-policies "$POLICY")"
+POL=$(json '["id"]')
+check "a policy naming another organization's user is refused" "400 invalid_policy" \
+	"$(api POST /alarms/escalation-policies "{\"name\":\"x\",\"levels\":[{\"delay_s\":0,\"user_ids\":[$RUSER]}]}") $(json '["code"]')"
+check "org B cannot read org A's policy" 404 "$(rapi GET "/alarms/escalation-policies/$POL")"
+check "an on-call rotation, weekly, in Rome" 201 "$(api POST /alarms/oncall/schedules '{"name":"Reperibilità","timezone":"Europe/Rome",
+	"rotation":"weekly","handoff_weekday":1,"handoff_time":"08:00","start_date":"2026-01-05","participants":[2],"enabled":true}')"
+check "who is on call now" "200 operatore" "$(api GET /alarms/oncall/now) $(json '[0]["username"]')"
+check "org B sees nobody of org A on call" "200 0" "$(rapi GET /alarms/oncall/now) $(python3 -c "import json; print(len(json.load(open('$WORK/last.json'))))")"
+check "CLI: openedge alarms oncall" 1 "$("$WORK/cli" alarms oncall 2>&1 | grep -c 'Reperibilità: operatore')"
+
+# The alarm: mb_real above 50, critical (priority 1), with its rationalization.
+check "an alarm definition with its rationalization" 200 "$(api PUT /tags/4/alarms '[{"alarm_type":"high","threshold":50,"severity":"critical",
+	"message":"temperatura alta","enabled":true,"cause":"scambiatore sporco","consequence":"prodotto fuori specifica","corrective_action":"aprire il bypass"}]')"
+api GET /tags/4/alarms > /dev/null
+DEF4=$(json '[0]["id"]')
+api PUT /tags/4/alarms "[{\"id\":$DEF4,\"alarm_type\":\"high\",\"threshold\":50,\"severity\":\"critical\",\"message\":\"temperatura alta\",\"enabled\":true,
+	\"cause\":\"scambiatore sporco\",\"consequence\":\"prodotto fuori specifica\",\"corrective_action\":\"aprire il bypass\"}]" > /dev/null
+api GET /tags/4/alarms > /dev/null
+check "saved again, the definition keeps its id" "$DEF4 aprire il bypass" "$(json '[0]["id"]') $(json '[0]["corrective_action"]')"
+sleep 3
+write 4 60 > /dev/null
+T0=$SECONDS
+wait_for 10 open_alarm 4
+A1=$(open_alarm 4)
+check "raised: unacknowledged, priority 1 from its severity, with its corrective action" "UNACK 1 aprire il bypass" \
+	"$(alarm "$A1" '["state"]') $(json '["priority"]') $(json '["corrective_action"]')"
+wait_for 4 esc_mails 1 operatore@acceptance.test
+check "escalation level 1 at once, to the operator's email" 1 "$(esc_mails 1 operatore@acceptance.test)"
+check "level 2 not before its delay" 0 "$(esc_mails 2 capoturno@acceptance.test)"
+wait_for 10 esc_mails 2 capoturno@acceptance.test
+check "level 2 after 5 s, to the shift leader" "1 True" "$(esc_mails 2 capoturno@acceptance.test) $([ $((SECONDS - T0)) -ge 5 ] && echo True || echo False)"
+wait_for 4 grep -c 'Escalation level 2' "$WORK/hooks.txt"
+check "and to Slack" True "$([ "$(grep '^/slack' "$WORK/hooks.txt" | grep -c 'Escalation level 2')" -ge 1 ] && echo True || echo False)"
+check "the console shows it with its escalation level" "UNACK 2" \
+	"$(api GET '/alarms/console?priority=1' > /dev/null; python3 -c "import json; r=[x for x in json.load(open('$WORK/last.json')) if x['id']==$A1][0]; print(r['state'], r['escalation']['level'])")"
+check "acknowledging without a comment is refused" "400 comment_required" "$(api POST "/alarms/$A1/ack") $(json '["code"]')"
+check "org B cannot acknowledge it" 404 "$(rapi POST "/alarms/$A1/ack" '{"comment":"mio"}')"
+check "nor in bulk" not_found "$(rapi POST /alarms/ack "{\"ids\":[$A1],\"comment\":\"mio\"}" > /dev/null; json '["results"][0]["code"]')"
+check "nor read it" 404 "$(rapi GET "/alarms/$A1")"
+check "nor shelve it" 404 "$(rapi POST /alarms/shelve "{\"ids\":[$A1],\"minutes\":5,\"reason\":\"x\"}")"
+check "nor see it on its console" "200 0" "$(rapi GET /alarms/console) $(python3 -c "import json; print(len(json.load(open('$WORK/last.json'))))")"
+check "acknowledged with a comment" "200 ACKED" "$(api POST "/alarms/$A1/ack" '{"comment":"bypass aperto"}') $(json '["state"]')"
+SENT=$(( $(esc_mails 1 @) + $(esc_mails 2 @) ))
+# Not acknowledged, the policy would repeat level 1 at 15 s and level 2 at 20 s.
+while [ $((SECONDS - T0)) -lt 22 ]; do sleep 1; done
+check "the escalation stopped at the acknowledgement" "$SENT acknowledged" \
+	"$(( $(esc_mails 1 @) + $(esc_mails 2 @) )) $(alarm "$A1" '["escalation"]["stop_reason"]')"
+check "who acknowledged, when and why, in the alarm's log" "admin bypass aperto" \
+	"$(python3 -c "import json; t=[x for x in json.load(open('$WORK/last.json'))['transitions'] if x['action']=='ack'][0]; print(t['by'], t['comment'])")"
+check "and in the audit log" 1 "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM audit_logs WHERE action = 'alarm.ack' AND details->>'comment' = 'bypass aperto'")"
+
+# Shelving, on the same point (still above 50): within its priority's limit,
+# with a reason, back on the console when the time is up.
+check "shelving longer than priority 1 allows is refused" "400 shelve_too_long" \
+	"$(api POST /alarms/shelve "{\"ids\":[$A1],\"minutes\":61,\"reason\":\"taratura\"}") $(json '["code"]')"
+check "shelving without a reason is refused" "400 reason_required" "$(api POST /alarms/shelve "{\"ids\":[$A1],\"minutes\":5}") $(json '["code"]')"
+check "shelved for 4 s" "200 SHLVD" "$(api POST /alarms/shelve "{\"ids\":[$A1],\"duration_s\":4,\"reason\":\"sensore in taratura\"}") $(alarm "$A1" '["state"]')"
+check "off the console, listed among the shelved" "0 1" \
+	"$(api GET /alarms/console > /dev/null; python3 -c "import json; print(sum(1 for x in json.load(open('$WORK/last.json')) if x['id']==$A1))") $(api GET /alarms/shelved > /dev/null; python3 -c "import json; print(len(json.load(open('$WORK/last.json'))))")"
+unshelved() { [ "$(alarm "$A1" '["state"]')" == ACKED ] && echo 1; }
+wait_for 12 unshelved
+check "unshelved when its time is up, still active and acknowledged" ACKED "$(alarm "$A1" '["state"]')"
+check "recorded as expired, by the system" "unshelve system expired" \
+	"$(python3 -c "import json; t=[x for x in json.load(open('$WORK/last.json'))['transitions'] if x['action']=='unshelve'][-1]; print(t['action'], t['by'], t['comment'])")"
+write 4 10 > /dev/null
+cleared() { [ -z "$(open_alarm 4)" ] && echo 1; }
+wait_for 10 cleared
+check "back to normal, acknowledged: NORM" NORM "$(alarm "$A1" '["state"]')"
+# Cleared before anyone acknowledged it: it waits on the console (RTNUN).
+write 4 70 > /dev/null
+wait_for 10 open_alarm 4
+A2=$(open_alarm 4)
+write 4 10 > /dev/null
+wait_for 10 cleared
+check "back to normal unacknowledged: RTNUN, on the console" "RTNUN 1" \
+	"$(alarm "$A2" '["state"]') $(api GET '/alarms/console?state=RTNUN' > /dev/null; python3 -c "import json; print(sum(1 for x in json.load(open('$WORK/last.json')) if x['id']==$A2))")"
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
+	"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"list_alarms_by_state\",\"arguments\":{\"state\":\"RTNUN\"}}}" \
+	"{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"acknowledge_alarms\",\"arguments\":{\"alarm_ids\":[$A2],\"comment\":\"visto dal turno\"}}}" \
+	'{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"get_oncall_now","arguments":{}}}' \
+	| timeout 20 "$WORK/cli" mcp > "$WORK/mcp-alarm.out" 2> "$WORK/mcp-alarm.log"
+mcp_text() { # mcp_text ID: the text the MCP server answered to request ID
+	python3 -c "
+import json
+s, dec, i = open('$WORK/mcp-alarm.out').read(), json.JSONDecoder(), 0
+while True:
+    i = s.find('{\"jsonrpc\"', i)
+    if i < 0:
+        break
+    d, n = dec.raw_decode(s, i)
+    i = n
+    if d.get('id') == $1:
+        print(d.get('result', {}).get('content', [{}])[0].get('text', ''))"
+}
+check "MCP: list_alarms_by_state, acknowledge_alarms, get_oncall_now" "True 1 True" \
+	"$(mcp_text 2 | python3 -c "import sys,json; print(any(x['id']==$A2 for x in json.load(sys.stdin)))") $(mcp_text 3 | python3 -c "import sys,json; print(json.load(sys.stdin)['acknowledged'])") $(mcp_text 4 | grep -q operatore && echo True)"
+check "acknowledged through MCP: NORM" NORM "$(alarm "$A2" '["state"]')"
+
+# Suppression by design: mb_coil on a machine of its own, in setup (its
+# state set through the API, as the namespace section does).
+api POST /forecast/assets '{"name":"Pressa 2","line":"Linea A","state_tag_id":null,"tag_ids":[5]}' > /dev/null
+ASSET2=$(json '["id"]')
+check "the machine is in setup" 200 "$(api PUT "/uns/machines/$ASSET2/state" '{"state":"setup","reason":"cambio stampo"}')"
+SLACK_BEFORE=$(grep -c 'pressa chiusa' "$WORK/hooks.txt")
+api PUT /tags/5/alarms '[{"alarm_type":"bool_true","severity":"warning","message":"pressa chiusa","enabled":true,"suppress_when_not_running":true}]' > /dev/null
+sleep 3
+write 5 true > /dev/null
+wait_for 10 open_alarm 5
+A3=$(open_alarm 5)
+check "raised while its machine is in setup: suppressed by design, off the console" "DSUPR 0" \
+	"$(alarm "$A3" '["state"]') $(api GET /alarms/console > /dev/null; python3 -c "import json; print(sum(1 for x in json.load(open('$WORK/last.json')) if x['id']==$A3))")"
+sleep 2
+check "and nobody notified" 0 "$(( $(grep -c 'pressa chiusa' "$WORK/hooks.txt") - SLACK_BEFORE ))"
+api PUT "/uns/machines/$ASSET2/state" '{"state":"running"}' > /dev/null
+on_screen() { [ "$(alarm "$A3" '["state"]')" == UNACK ] && echo 1; }
+wait_for 10 on_screen
+check "the machine running: the alarm comes on the console" UNACK "$(alarm "$A3" '["state"]')"
+wait_for 5 grep -c 'pressa chiusa' "$WORK/hooks.txt"
+check "and is announced then" True "$([ $(( $(grep -c 'pressa chiusa' "$WORK/hooks.txt") - SLACK_BEFORE )) -ge 1 ] && echo True || echo False)"
+check "suppression and its end in the log, with the machine's state" "suppress unsuppress machine setup" \
+	"$(alarm "$A3" '["state"]' > /dev/null; python3 -c "import json; t=json.load(open('$WORK/last.json'))['transitions']; print(' '.join(x['action'] for x in t if x['action'] in ('suppress','unsuppress')), next(x['comment'] for x in t if x['action']=='suppress'))")"
+write 5 false > /dev/null
+
+# The KPIs of a scripted burst, three days ago: 15 alarms on mb_setpoint 35 s
+# apart (a flood in the first ten minutes, the bad actor), 4 on mb_bit within
+# 50 s lasting 1 s each (chattering, fleeting), one on mb_coil acknowledged
+# after 2 minutes and cleared after 10.
+read -r KFROM KTO < <(python3 -c "
+import datetime as d
+t = (d.datetime.now(d.timezone.utc) - d.timedelta(days=3)).replace(hour=3, minute=0, second=0, microsecond=0)
+print(t.strftime('%Y-%m-%dT%H:%M:%SZ'), (t + d.timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M:%SZ'))")
+psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -qc "
+	INSERT INTO alarm_events (tag_id, status, alarm_type, severity, message, trigger_time, clear_time, ack_required)
+	SELECT 1, 'CLEARED', 'high', 'warning', 'burst', TIMESTAMPTZ '$KFROM' + make_interval(secs => i * 35), TIMESTAMPTZ '$KFROM' + make_interval(secs => i * 35 + 20), FALSE
+	FROM generate_series(0, 14) i;
+	INSERT INTO alarm_events (tag_id, status, alarm_type, severity, message, trigger_time, clear_time, ack_required)
+	SELECT 2, 'CLEARED', 'bool_true', 'high', 'chatter', TIMESTAMPTZ '$KFROM' + make_interval(secs => 120 + i * 15), TIMESTAMPTZ '$KFROM' + make_interval(secs => 121 + i * 15), FALSE
+	FROM generate_series(0, 3) i;
+	INSERT INTO alarm_events (tag_id, status, alarm_type, severity, message, trigger_time, ack_time, bg_ack_user, clear_time)
+	VALUES (5, 'CLEARED', 'bool_true', 'critical', 'one', TIMESTAMPTZ '$KFROM' + INTERVAL '30 minutes', TIMESTAMPTZ '$KFROM' + INTERVAL '32 minutes', 'admin',
+		TIMESTAMPTZ '$KFROM' + INTERVAL '40 minutes')"
+check "KPIs: total, % time in flood, peak per 10 min, the bad actor, chattering, fleeting, MTTA, MTTR" "20 16.67 19 mb_setpoint 15 mb_bit 4 120.0 45.2" \
+	"$(api GET "/alarms/kpi?from=$KFROM&to=$KTO" > /dev/null; python3 -c "
+import json; k = json.load(open('$WORK/last.json'))
+print(k['total'], k['percent_time_in_flood'], k['max_per_10min'], k['top'][0]['tag'], k['top'][0]['count'],
+      ' '.join(c['tag'] for c in k['chattering']), k['fleeting_count'], float(k['mtta_s']), float(k['mttr_s']))")"
+check "org B's KPIs count none of org A's alarms" "200 0" "$(rapi GET "/alarms/kpi?from=$KFROM&to=$KTO") $(json '["total"]')"
+check "CLI: openedge alarms kpi" 1 "$("$WORK/cli" alarms kpi --from "$KFROM" --to "$KTO" 2>&1 | grep -c 'Alarms 20 ')"
+check "a report template can carry the alarm KPIs (alarm_kpi)" 201 \
+	"$(api POST /reports/templates '{"name":"KPI allarmi","definition":{"title":"KPI allarmi","sections":[{"type":"alarm_kpi","title":"Prestazioni"}]}}')"
+
+# Every transition reached the screens and the namespace, with its ISA state.
+sleep 1
+kill "$RT_SUB" "$UNS_SUB" 2> /dev/null
+wait "$RT_SUB" "$UNS_SUB" 2> /dev/null
+check "WebSocket: the acknowledgement, as {kind: alarm} with its state" 1 \
+	"$(grep '"kind":"alarm"' "$WORK/rt-alarm.txt" | grep "\"event_id\":$A1," | grep -c '"transition":"ack"')"
+check "namespace (…/_events/alarm): the acknowledgement keeps the old fields and adds the ISA ones" "ACKNOWLEDGED ACTIVE ACKED UNACK bypass aperto 1" \
+	"$(python3 -c "
+import json
+for l in open('$WORK/uns-alarm-wf.txt'):
+    d = json.loads(l)
+    if d.get('event_id') == $A1 and d.get('transition') == 'ack':
+        print(d['status'], d['previous'], d['state'], d['previous_state'], d['comment'], d['priority'])
+        break")"
+check "namespace: shelve, unshelve, suppress and escalate are published too" "escalate shelve suppress unshelve unsuppress" \
+	"$(python3 -c "
+import json
+s = set(json.loads(l).get('transition') for l in open('$WORK/uns-alarm-wf.txt'))
+print(' '.join(sorted(x for x in s if x in ('shelve','unshelve','suppress','unsuppress','escalate'))))")"
 
 echo
 echo "== $PASS passed, $FAIL failed (logs in $WORK)"

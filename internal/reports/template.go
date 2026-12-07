@@ -12,6 +12,9 @@ const (
 	SectionKPI    = "kpi"
 	SectionAlarms = "alarms"
 	SectionText   = "text"
+	// SectionAlarmKPI is the alarm system's performance (ISA-18.2): rates,
+	// floods, bad actors, chattering, stale alarms, MTTA/MTTR.
+	SectionAlarmKPI = "alarm_kpi"
 )
 
 // Aggregates a table, a chart or a tile can show for a tag over a stretch of
@@ -222,6 +225,8 @@ func (s *Section) validate(n int) (bool, error) {
 			return false, fmt.Errorf("section %d: at most 1000 alarms listed", n)
 		}
 		return false, nil
+	case SectionAlarmKPI:
+		return false, nil
 	case SectionText:
 		if strings.TrimSpace(s.Text) == "" {
 			return false, fmt.Errorf("section %d (text): write something", n)
@@ -231,7 +236,7 @@ func (s *Section) validate(n int) (bool, error) {
 		}
 		return false, nil
 	}
-	return false, fmt.Errorf("section %d: unknown type %q (table, chart, kpi, alarms, text)", n, s.Type)
+	return false, fmt.Errorf("section %d: unknown type %q (table, chart, kpi, alarms, alarm_kpi, text)", n, s.Type)
 }
 
 func (s *Section) validateChart(n int) error {

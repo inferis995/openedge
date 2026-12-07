@@ -87,6 +87,21 @@ func (h *AlarmHandler) GetAlarm(c *gin.Context) {
 	if f := middleware.GetOrgFilterForQuery(c); f != nil {
 		org = *f
 	}
+	if AlarmWorkflow != nil {
+		// One detail for the console and the mobile page: these fields, the
+		// ISA-18.2 state, priority, comment_required, shelf, escalation and log.
+		if org < 0 {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Alarm not found"})
+			return
+		}
+		d, werr := AlarmWorkflow.Get(c.Request.Context(), org, id)
+		if werr != nil {
+			flowError(c, werr)
+			return
+		}
+		c.JSON(http.StatusOK, d)
+		return
+	}
 	var d AlarmDetail
 	var def sql.NullInt64
 	err = h.db.QueryRowContext(c.Request.Context(), `

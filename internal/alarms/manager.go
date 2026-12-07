@@ -862,7 +862,14 @@ func (s *sqlStore) InsertActive(tagID int, def models.AlarmDefinition, val float
 	// Rollback is a no-op after a successful commit.
 	defer tx.Rollback() //nolint:errcheck
 
-	if _, lockErr := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('alarm-open'), $1, $2)`, tagID, def.ID); lockErr != nil {
+	// pg_advisory_xact_lock takes one bigint or two ints: the (tag,
+	// definition) pair is folded into the second key. The three-argument
+	// call this used to make does not exist, so every INSERT failed, the
+	// alarm reached core-api without an event_id and was inserted there,
+	// and its clear then wrote a second, closed row while the first stayed
+	// open for ever.
+	if _, lockErr := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('alarm-open'), hashtext($1::text || '/' || $2::text))`,
+		tagID, def.ID); lockErr != nil {
 		return 0, fmt.Errorf("failed to lock alarm open slot: %w", lockErr)
 	}
 

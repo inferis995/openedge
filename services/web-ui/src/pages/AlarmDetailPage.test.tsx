@@ -6,6 +6,7 @@ import '@/i18n';
 import i18n from '@/i18n';
 import { alarmsApi, type AlarmDetail } from '@/api/alarms';
 import { favoritesApi } from '@/api/favorites';
+import { toast } from 'sonner';
 import AlarmDetailPage from './AlarmDetailPage';
 import BottomNav from '@/components/layout/BottomNav';
 import { moved } from '@/hooks/useFavorites';
@@ -43,6 +44,24 @@ describe('alarm detail', () => {
         fireEvent.change(screen.getByLabelText('Comment (optional)'), { target: { value: 'valvola chiusa a mano' } });
         fireEvent.click(screen.getByRole('button', { name: /ack/i }));
         await waitFor(() => expect(ack).toHaveBeenCalledWith(42, 'valvola chiusa a mano'));
+    });
+
+    it('asks for the comment when the alarm requires one, and says so when refused', async () => {
+        await i18n.changeLanguage('en');
+        vi.spyOn(favoritesApi, 'list').mockResolvedValue([]);
+        vi.spyOn(alarmsApi, 'getAlarm').mockResolvedValue({ ...alarm, state: 'RTNUN', status: 'CLEARED', clear_time: '2026-12-06T10:03:00Z', comment_required: true });
+        const ack = vi.spyOn(alarmsApi, 'acknowledgeAlarm').mockRejectedValue(
+            Object.assign(new Error('400'), { response: { data: { error: 'a comment is required', code: 'comment_required' } } }));
+        wrap(<AlarmDetailPage />, '/alarms/42', '/alarms/:id');
+        const err = vi.spyOn(toast, 'error');
+        const box = await screen.findByLabelText('Comment (required)');
+        const button = screen.getByRole('button', { name: /ack/i }) as HTMLButtonElement;
+        expect(button.disabled).toBe(true);
+        fireEvent.change(box, { target: { value: 'visto' } });
+        expect(button.disabled).toBe(false);
+        fireEvent.click(button);
+        await waitFor(() => expect(ack).toHaveBeenCalledWith(42, 'visto'));
+        await waitFor(() => expect(err).toHaveBeenCalledWith('A comment is required to acknowledge this alarm'));
     });
 
     it('offers no acknowledgement for an alarm already acknowledged, and shows its comment', async () => {

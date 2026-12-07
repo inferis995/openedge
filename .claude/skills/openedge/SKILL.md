@@ -1,6 +1,6 @@
 ---
 name: openedge
-description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 98 tool, tag calcolati e regole, Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
+description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 105 tool, gestione allarmi ISA-18.2 (console per stato, conferma con commento, accantonamento, escalation e reperibilità, KPI), tag calcolati e regole, Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
 version: 7.0.0
 tags: [industrial, iot, provisioning, alarms, historian, timeseries, scada, i3x, cesmii, monitoring, multi-tenant, saas, oee, webhooks, security, nis2, infrastructure, health, ota, fleet, lorawan, bacnet, bms, shadows, sso, oidc, rbac, cli, mcp, influxdb, slack, teams, pagerduty]
 ---
@@ -340,19 +340,42 @@ Risposta:
 GET /api/alarms/history?from=2026-06-12T00:00:00Z&to=2026-06-13T00:00:00Z&severity=critical
 ```
 
-### Acknowledge allarme (admin)
+### Acknowledge allarme
 
 ```
-POST /api/alarms/{alarm_id}/ack
-{"comment": "valvola chiusa a mano"}     # facoltativo, max 500 caratteri
+POST /api/alarms/{alarm_id}/ack            {"comment": "..."}   # max 500 caratteri; obbligatorio dove l'organizzazione o l'allarme lo chiede (400 comment_required)
+POST /api/alarms/ack                       {"ids": [..], "comment": "..."}
 ```
+
+### Gestione allarmi ISA-18.2 (docs/ALARMS.md)
+
+Stati: `UNACK` (da confermare), `ACKED`, `RTNUN` (rientrato non confermato: resta in console
+finché qualcuno conferma), `NORM`, `SHLVD` (accantonato), `DSUPR` (soppresso: macchina non in
+marcia o regola attiva), `OOSRV` (fuori servizio). Priorità 1 (critica) … 4 (bassa).
+
+```
+GET  /api/alarms/console?state=UNACK,RTNUN&priority=1,2&area_id=&asset_id=   # la console
+GET  /api/alarms/{id}                                                        # dettaglio + registro (chi, quando, perché)
+POST /api/alarms/shelve      {"ids": [..], "minutes": 30, "reason": "..."}   # entro il massimo della priorità
+POST /api/alarms/unshelve    {"ids": [..]}
+POST /api/alarms/out-of-service {"ids": [..], "reason": "..."}               # admin
+GET  /api/alarms/kpi?from=&to=                                               # flood, bad actor, chattering, MTTA/MTTR
+GET  /api/alarms/oncall/now                                                  # chi è reperibile adesso
+GET|POST /api/alarms/escalation-policies, /api/alarms/oncall/schedules       # configurazione (admin)
+```
+
+CLI: `openedge alarms console|ack --comment|shelve|unshelve|show|kpi|oncall`.
+Tool MCP: `list_alarms_by_state`, `get_alarm_details`, `acknowledge_alarms`, `shelve_alarms`,
+`unshelve_alarms`, `get_alarm_kpis`, `get_oncall_now`. Prima di confermare, leggi
+`comment_required` della riga: se è vero serve un commento.
 
 Serve il permesso `can_ack_alarms` (gli admin ce l'hanno).
 
 ### Un allarme con il suo contesto
 
 ```
-GET /api/alarms/{alarm_id}   → tag_name, tag_code, unit, gateway_name, area_name, site_name, ack_comment
+GET /api/alarms/{alarm_id}   → tag_name, tag_code, unit, gateway_name, area_name, site_name, ack_comment,
+                               state, priority, comment_required, shelf, escalation, transitions
 ```
 
 È la pagina che apre la notifica push sul telefono (`/alarms/{id}`). Un allarme
@@ -1108,7 +1131,7 @@ openedge diagnostics
 
 Il comando `openedge mcp` avvia un server MCP (Model Context Protocol) — su
 stdio per un agente locale (Claude Code, Cursor), o su HTTP con `--http` per un
-client remoto. Gli stessi 98 tool su entrambi i trasporti.
+client remoto. Gli stessi 105 tool su entrambi i trasporti.
 
 ### Configurazione in Claude Code
 
@@ -1129,7 +1152,7 @@ client remoto. Gli stessi 98 tool su entrambi i trasporti.
 }
 ```
 
-Dopo la configurazione, Claude Code vede 98 tool nativi OpenEdge e 5 prompt guidati
+Dopo la configurazione, Claude Code vede 105 tool nativi OpenEdge e 5 prompt guidati
 (`daily-digest`, `offline-triage`, `forecast-review`, `forecast-setup`, `commission-gateway`).
 
 I primi 31 **leggono** un impianto (18 su stato, allarmi e storico, 4 su OEE e perdite, 9 su previsioni, macchine, produzione e configurazione). I restanti lo **costruiscono**: gerarchia,
@@ -1149,6 +1172,13 @@ l'interfaccia.
 | `get_tag_shadows` | GET /api/tags/shadows |
 | `list_active_alarms` | GET /api/alarms/active |
 | `acknowledge_alarm` | POST /api/alarms/{id}/ack |
+| `list_alarms_by_state` | GET /api/alarms/console |
+| `get_alarm_details` | GET /api/alarms/{id} |
+| `acknowledge_alarms` | POST /api/alarms/ack |
+| `shelve_alarms` | POST /api/alarms/shelve |
+| `unshelve_alarms` | POST /api/alarms/unshelve |
+| `get_alarm_kpis` | GET /api/alarms/kpi |
+| `get_oncall_now` | GET /api/alarms/oncall/now |
 | `get_fleet_status` | GET /api/fleet/status |
 | `fleet_restart` | POST /api/organizations/{id}/edge-restart |
 | `list_lorawan_devices` | GET /api/gateways/{id}/lorawan/devices |

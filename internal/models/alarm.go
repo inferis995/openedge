@@ -20,6 +20,20 @@ type AlarmDefinition struct {
 	Enabled      bool      `json:"enabled" db:"enabled"`             // Is the rule active?
 	CreatedAt    time.Time `json:"created_at" db:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at" db:"updated_at"`
+
+	// The rationalization of the alarm (ISA-18.2's master alarm database,
+	// docs/ALARMS.md). All optional: the drivers judge an alarm without them.
+	Priority           *int   `json:"priority,omitempty"` // 1 critical … 4 low; nil: from the severity
+	Cause              string `json:"cause,omitempty"`
+	Consequence        string `json:"consequence,omitempty"`
+	CorrectiveAction   string `json:"corrective_action,omitempty"`
+	ResponseTimeS      *int   `json:"response_time_s,omitempty"` // to acknowledge; nil: the priority's
+	AckCommentRequired bool   `json:"ack_comment_required,omitempty"`
+	EscalationPolicyID *int   `json:"escalation_policy_id,omitempty"`
+	// Suppressed by design while its machine is not running, or while a
+	// rule (internal/calc) is active.
+	SuppressWhenNotRunning bool `json:"suppress_when_not_running,omitempty"`
+	SuppressRuleID         *int `json:"suppress_rule_id,omitempty"`
 }
 
 // AlarmEvent represents an active or historical alarm instance

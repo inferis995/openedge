@@ -10,6 +10,16 @@ export interface TagAlarmRule {
     severity: string;
     message: string;
     enabled: boolean;
+    // Rationalization (ISA-18.2's master alarm database, docs/ALARMS.md).
+    priority?: number | null;
+    cause?: string;
+    consequence?: string;
+    corrective_action?: string;
+    response_time_s?: number | null;
+    ack_comment_required?: boolean;
+    escalation_policy_id?: number | null;
+    suppress_when_not_running?: boolean;
+    suppress_rule_id?: number | null;
 }
 
 export interface AlarmEvent {
@@ -39,6 +49,10 @@ export interface AlarmDetail extends AlarmEvent {
     area_name: string;
     site_name: string;
     org_id: number;
+    // The alarm workflow (docs/ALARMS.md), when the server has it.
+    state?: string;
+    priority?: number;
+    comment_required?: boolean;
 }
 
 export const alarmsApi = {

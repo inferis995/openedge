@@ -69,6 +69,42 @@ How this file is kept (docs/RELEASES.md):
 
 ### Added
 
+- **Alarm management per ISA-18.2 / IEC 62682** (`internal/alarms`,
+  `internal/alarms/workflow`, `docs/ALARMS.md`), in the core. Alarms have
+  the lifecycle states of the standard — unacknowledged, acknowledged,
+  back to normal unacknowledged (stays on the console until acknowledged),
+  normal, shelved, suppressed by design, out of service — derived from the
+  existing alarm rows, whose status keeps its old values. Acknowledgement
+  with a comment, mandatory for the priorities an organization chooses and
+  for the alarms that ask; closing with a note; every transition recorded
+  with who, when and why (`alarm_transitions`, a trigger covers every
+  writer) and in the audit log. Shelving with a reason, at most the
+  priority's limit, ended automatically; out of service; suppression while
+  the alarm's machine is not running or while a rule is active. Priorities
+  1–4 with response times; the rationalization of each alarm (cause,
+  consequence, corrective action). Escalation policies per organization:
+  levels with a delay to users, on-call schedules, channels and addresses,
+  repeated, stopped by the acknowledgement. On-call rotations by day or
+  week in a time zone, with overrides, and "who is on call now". The KPIs
+  of ISA-18.2 — alarms per operator per 10 min / hour / day, % of time in
+  flood, the top 10 bad actors, chattering, fleeting, stale and standing
+  alarms, MTTA/MTTR — by API, on a dashboard page and as the `alarm_kpi`
+  section of scheduled reports. A new alarm console in the web UI (filters
+  by state, priority, area, machine; bulk acknowledgement with a comment;
+  shelve dialog; details with the log), escalation and on-call pages,
+  real time over the existing WebSocket (`{"kind": "alarm"}` messages).
+  The namespace's `…/_events/alarm` keeps its payload and adds `state`,
+  `previous_state`, `transition`, `priority`, `comment`. Webhooks
+  `alarm.acknowledged`, `alarm.shelved`, `alarm.unshelved`,
+  `alarm.escalated`. CLI `openedge alarms console|ack --comment|shelve|
+  unshelve|show|kpi|oncall`; MCP tools `list_alarms_by_state`,
+  `get_alarm_details`, `acknowledge_alarms`, `shelve_alarms`,
+  `unshelve_alarms`, `get_alarm_kpis`, `get_oncall_now` (105 tools). `GET /api/alarms/:id`
+  (the mobile alarm page) answers the same detail with the state, priority,
+  `comment_required`, shelf, escalation and log; the mobile page asks for
+  the comment where one is required, and an escalation also reaches the
+  phones (Web Push) of the users it names.
+
 - **Mobile app (PWA) with push notifications of alarms** (`docs/MOBILE.md`),
   in the core. The web UI installs on a phone's home screen (manifest, icons
   in every size, light/dark status bar) and opens on a mobile home (`/m`):
@@ -370,6 +406,17 @@ How this file is kept (docs/RELEASES.md):
 
 ### Changed (action may be needed)
 
+- **Alarms back to normal wait for an acknowledgement.** An alarm that clears
+  before anyone acknowledged it now stays on the console as "back to normal,
+  unacknowledged" until somebody does (ISA-18.2's RTNUN); `rtn_ack_required:
+  false` in `PUT /api/alarms/settings` restores the old behaviour. Alarms
+  already cleared when upgrading are not affected. Saving a tag's alarms
+  keeps the ids of the definitions sent back with their `id` and clears only
+  the open alarms of the definitions removed (it used to recreate them all
+  and clear every open alarm of the tag). Where an organization requires a
+  comment, `POST /api/alarms/{id}/ack` without one answers `400
+  comment_required`.
+
 - **Sparkplug B identities changed**: group `org-{org id}` (was
   `{org}-{site}`), edge node `{gateway}_{gateway id}` (was
   `{area}-{gateway}`), device = the machine (was the gateway), metric = the
@@ -397,6 +444,13 @@ How this file is kept (docs/RELEASES.md):
   message.
 
 ### Fixed
+
+- **In shared-database high availability, opening the HA status could stop
+  the drivers.** `/api/system/ha`, `/health/ha` and the report scheduler in
+  core-api asked for the role the way driver-manager does, which takes the
+  advisory lock: a core-api asked first became the lock holder and its own
+  server's driver-manager a standby. They now observe the role
+  (`cluster.Observe`), as engine-historian does.
 
 - A setpoint or button on a synoptic wrote a scaled tag wrongly: the page
   converted the value to raw counts and the server converted it again (50 bar

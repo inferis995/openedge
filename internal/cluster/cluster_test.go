@@ -128,3 +128,24 @@ func TestObserveShared(t *testing.T) {
 		t.Fatalf("single: %s", r)
 	}
 }
+
+// core-api's /api/system/ha (Status) observes the role: asked before its
+// server's driver-manager has taken the lock, it must not take it itself —
+// that made the driver-manager of its own server a standby.
+func TestStatusSharedTakesNothing(t *testing.T) {
+	db1, db2 := testDB(t), testDB(t)
+	ctx := context.Background()
+	api := &Node{DB: db1, Mode: "shared", Name: "status-a"}
+	dm := &Node{DB: db2, Mode: "shared", Name: "status-a"}
+	defer api.Release()
+	defer dm.Release()
+	if st := api.Status(ctx); st.Role != Standby || st.Error != "" {
+		t.Fatalf("nobody holds the lock: %+v", st)
+	}
+	if r, _ := dm.Role(ctx); r != Active {
+		t.Fatalf("the status call took the lock: driver-manager is %s", r)
+	}
+	if st := api.Status(ctx); st.Role != Active {
+		t.Errorf("driver-manager holds it for this server: %+v", st)
+	}
+}

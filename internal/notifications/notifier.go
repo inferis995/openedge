@@ -39,6 +39,9 @@ type Event struct {
 	// Channels, when set, limits the event to these channels (by Name):
 	// a rule's notification that asks for Telegram only.
 	Channels []string
+	// UserIDs, when set, are the users a per-user channel (push) reaches:
+	// an alarm escalation's.
+	UserIDs []int
 }
 
 // wants says whether the event goes to channel name.
@@ -149,6 +152,42 @@ func (d *Dispatcher) Dispatch(e Event) {
 			}
 		}
 	}()
+}
+
+// Escalate sends an alarm escalation to the channels it names
+// (e.Channels), now and whatever the severity filter, the cleared filter and
+// the rate limit say: the escalation policy decided who must hear of it. A
+// maintenance window of the organization still silences it.
+func (d *Dispatcher) Escalate(ctx context.Context, e *Event) error {
+	d.mu.RLock()
+	channels := append([]Channel(nil), d.channels...)
+	d.mu.RUnlock()
+	if d.MaintenanceCheck != nil && d.MaintenanceCheck(e.OrgID) {
+		return fmt.Errorf("maintenance window active: not sent")
+	}
+	var errs []string
+	sent := 0
+	for _, ch := range channels {
+		if !e.wants(ch.Name()) {
+			continue
+		}
+		if !ch.Enabled() {
+			errs = append(errs, ch.Name()+": not configured")
+			continue
+		}
+		if err := ch.Send(ctx, e); err != nil {
+			errs = append(errs, ch.Name()+": "+err.Error())
+			continue
+		}
+		sent++
+	}
+	if len(errs) > 0 {
+		return fmt.Errorf("%s", strings.Join(errs, "; "))
+	}
+	if sent == 0 {
+		return fmt.Errorf("no such channel")
+	}
+	return nil
 }
 
 // TestSend bypasses the rate limiter and severity filter and pushes a

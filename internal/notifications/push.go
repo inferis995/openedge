@@ -40,7 +40,7 @@ func (p *pushChannel) Enabled() bool { return p.enabled }
 func (p *pushChannel) Send(ctx context.Context, e *Event) error {
 	rep, err := p.svc.Deliver(ctx, &push.Alert{
 		AlarmID: e.AlarmID, OrgID: e.OrgID, TagAlias: e.TagAlias, Severity: e.Severity, Status: e.Status,
-		Value: e.Value, Threshold: e.Threshold, Description: e.Description, OccurredAt: e.OccurredAt,
+		Value: e.Value, Threshold: e.Threshold, Description: e.Description, OccurredAt: e.OccurredAt, UserIDs: e.UserIDs,
 	})
 	if err != nil {
 		return err

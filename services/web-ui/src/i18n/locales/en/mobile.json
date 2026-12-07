@@ -30,7 +30,8 @@
       "comment": "Comment",
       "comment_label": "Comment (optional)",
       "comment_placeholder": "What you found or did",
-      "ack_named": "Acknowledge {{name}}"
+      "ack_named": "Acknowledge {{name}}",
+      "comment_label_required": "Comment (required)"
     },
     "home": {
       "title": "Plant at a glance",

@@ -30,7 +30,8 @@
       "comment": "Commento",
       "comment_label": "Commento (facoltativo)",
       "comment_placeholder": "Cosa hai trovato o fatto",
-      "ack_named": "Riconosci {{name}}"
+      "ack_named": "Riconosci {{name}}",
+      "comment_label_required": "Commento (obbligatorio)"
     },
     "home": {
       "title": "L'impianto in breve",

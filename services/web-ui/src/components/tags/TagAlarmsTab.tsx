@@ -7,6 +7,9 @@ import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Trash2, Plus, Activity, AlertTriangle } from 'lucide-react';
 import { tagsApi } from '@/api/tags';
+import { Textarea } from '@/components/ui/textarea';
+import { alarmWorkflowApi } from '@/api/alarmWorkflow';
+import { rulesApi } from '@/api/calc';
 import type { TagAlarmRule as AlarmDefinition } from '@/api/alarms';
 import { ALARM_TYPE_LABELS, NO_THRESHOLD_TYPES, HEALTH_TYPES } from '@/lib/alarmTypes';
 import { toast } from 'sonner';
@@ -59,6 +62,11 @@ export function TagAlarmsTab({ tagId, dataType, onSave }: Props) {
         enabled: !!tagId,
         refetchInterval: 5_000,
     });
+
+    // What a definition can name: the organization's escalation policies and
+    // rules (suppression by design).
+    const { data: policies = [] } = useQuery({ queryKey: ['alarm-policies'], queryFn: alarmWorkflowApi.policies });
+    const { data: rules = [] } = useQuery({ queryKey: ['rules'], queryFn: rulesApi.list });
 
     useEffect(() => {
         const fetchAlarms = async () => {
@@ -314,6 +322,68 @@ export function TagAlarmsTab({ tagId, dataType, onSave }: Props) {
                                             {t('tagAlarms.message_help')}
                                         </p>
                                     </div>
+
+                                    <details className="md:col-span-2 rounded-md border px-3 py-2 bg-muted/20">
+                                        <summary className="cursor-pointer text-sm font-medium">
+                                            {t('alarmwf.rat.title')}
+                                            {alarm.priority ? <span className="ml-2 text-xs text-muted-foreground">P{alarm.priority}</span> : null}
+                                        </summary>
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-3">
+                                            <div className="space-y-1">
+                                                <Label>{t('alarmwf.rat.priority')}</Label>
+                                                <Select value={alarm.priority ? String(alarm.priority) : 'auto'}
+                                                    onValueChange={(v) => updateAlarm(idx, 'priority', v === 'auto' ? null : Number(v))}>
+                                                    <SelectTrigger><SelectValue /></SelectTrigger>
+                                                    <SelectContent>
+                                                        <SelectItem value="auto">{t('alarmwf.rat.priority_auto')}</SelectItem>
+                                                        {[1, 2, 3, 4].map(p => <SelectItem key={p} value={String(p)}>{t(`alarmwf.priority.${p}`)}</SelectItem>)}
+                                                    </SelectContent>
+                                                </Select>
+                                            </div>
+                                            <div className="space-y-1">
+                                                <Label>{t('alarmwf.rat.response_time')}</Label>
+                                                <Input type="number" min="0" value={alarm.response_time_s ? alarm.response_time_s / 60 : ''}
+                                                    placeholder={t('alarmwf.rat.response_time_placeholder')}
+                                                    onChange={(e) => updateAlarm(idx, 'response_time_s', e.target.value === '' ? null : Math.round(parseFloat(e.target.value) * 60))} />
+                                            </div>
+                                            {(['cause', 'consequence', 'corrective_action'] as const).map(f => (
+                                                <div key={f} className="space-y-1 md:col-span-2">
+                                                    <Label>{t(`alarmwf.${f}`)}</Label>
+                                                    <Textarea rows={2} value={alarm[f] ?? ''} onChange={(e) => updateAlarm(idx, f, e.target.value)} />
+                                                </div>
+                                            ))}
+                                            <div className="space-y-1">
+                                                <Label>{t('alarmwf.rat.policy')}</Label>
+                                                <Select value={alarm.escalation_policy_id ? String(alarm.escalation_policy_id) : 'auto'}
+                                                    onValueChange={(v) => updateAlarm(idx, 'escalation_policy_id', v === 'auto' ? null : Number(v))}>
+                                                    <SelectTrigger><SelectValue /></SelectTrigger>
+                                                    <SelectContent>
+                                                        <SelectItem value="auto">{t('alarmwf.rat.policy_auto')}</SelectItem>
+                                                        {policies.map(p => <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>)}
+                                                    </SelectContent>
+                                                </Select>
+                                            </div>
+                                            <div className="space-y-1">
+                                                <Label>{t('alarmwf.rat.suppress_rule')}</Label>
+                                                <Select value={alarm.suppress_rule_id ? String(alarm.suppress_rule_id) : 'none'}
+                                                    onValueChange={(v) => updateAlarm(idx, 'suppress_rule_id', v === 'none' ? null : Number(v))}>
+                                                    <SelectTrigger><SelectValue /></SelectTrigger>
+                                                    <SelectContent>
+                                                        <SelectItem value="none">{t('alarmwf.rat.no_rule')}</SelectItem>
+                                                        {rules.map(r => <SelectItem key={r.id} value={String(r.id)}>{r.name}</SelectItem>)}
+                                                    </SelectContent>
+                                                </Select>
+                                            </div>
+                                            <label className="flex items-center gap-2 text-sm">
+                                                <Switch checked={!!alarm.ack_comment_required} onCheckedChange={(v) => updateAlarm(idx, 'ack_comment_required', v)} />
+                                                {t('alarmwf.rat.comment_required')}
+                                            </label>
+                                            <label className="flex items-center gap-2 text-sm">
+                                                <Switch checked={!!alarm.suppress_when_not_running} onCheckedChange={(v) => updateAlarm(idx, 'suppress_when_not_running', v)} />
+                                                {t('alarmwf.rat.suppress_not_running')}
+                                            </label>
+                                        </div>
+                                    </details>
 
                                     <div className="md:col-span-2 flex items-center justify-between pt-2 border-t mt-1">
                                         <div className="flex items-center gap-2">

@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/alarms"
 )
 
 // TagInfo is what a report shows of a tag.
@@ -51,6 +53,8 @@ type DataSource interface {
 	Tags(ctx context.Context, ids []int) (map[int]TagInfo, error)
 	Series(ctx context.Context, ids []int, from, to time.Time, width time.Duration) (map[int]*Series, error)
 	Alarms(ctx context.Context, from, to time.Time, severities []string, top, limit int) (*AlarmData, error)
+	// AlarmKPI is the alarm system's performance over the period.
+	AlarmKPI(ctx context.Context, from, to time.Time) (*alarms.KPIReport, error)
 }
 
 // Input is everything about one run of a template except the template.
@@ -302,6 +306,12 @@ func Build(ctx context.Context, src DataSource, def *Definition, in *Input) (*Do
 				return nil, err
 			}
 			blk.Tables = alarmTables(doc, ad, loc)
+		case SectionAlarmKPI:
+			k, err := src.AlarmKPI(ctx, from, to)
+			if err != nil {
+				return nil, err
+			}
+			blk.Tiles, blk.Tables = alarmKPIBlock(doc, k)
 		}
 		doc.Blocks = append(doc.Blocks, blk)
 	}
@@ -541,4 +551,57 @@ func severityName(s, lang string) string {
 		return v
 	}
 	return s
+}
+
+// alarmKPIBlock is the alarm_kpi section: the figures as tiles, the bad
+// actors and the chattering alarms as tables.
+func alarmKPIBlock(doc *Document, k *alarms.KPIReport) ([]TileValue, []Table) {
+	lang := doc.Language
+	tile := func(it, en string, v float64, dec int, unit string) TileValue {
+		x := v
+		return TileValue{Label: doc.word(it, en), Value: FormatNumber(v, dec, lang), Num: &x, Unit: unit, Decimals: dec}
+	}
+	opt := func(it, en string, v *float64, unit string) TileValue {
+		if v == nil {
+			return TileValue{Label: doc.word(it, en), Value: "—", Unit: unit}
+		}
+		return tile(it, en, *v/60, 1, unit)
+	}
+	tiles := []TileValue{
+		tile("Allarmi", "Alarms", float64(k.Total), 0, ""),
+		tile("Media per 10 min", "Average per 10 min", k.AvgPer10Min, 2, ""),
+		tile("Picco in 10 min", "Peak in 10 min", float64(k.MaxPer10Min), 0, ""),
+		tile("Tempo in flood", "Time in flood", k.PercentTimeInFlood, 1, "%"),
+		tile("Primi 10 sul totale", "Top 10 share", k.TopTenPercent, 1, "%"),
+		opt("MTTA", "MTTA", k.MTTAS, "min"),
+		opt("MTTR", "MTTR", k.MTTRS, "min"),
+		tile("Stantii (>24 h)", "Stale (>24 h)", float64(k.StaleCount), 0, ""),
+		tile("Attivi ora", "Standing now", float64(k.StandingCount), 0, ""),
+		tile("Accantonati", "Shelved", float64(k.ShelvedCount), 0, ""),
+		tile("Fuori servizio", "Out of service", float64(k.OutOfServiceCount), 0, ""),
+		tile("Fleeting", "Fleeting", float64(k.FleetingCount), 0, ""),
+	}
+	num := func(n int) Cell {
+		f := float64(n)
+		return Cell{Text: strconv.Itoa(n), Num: &f}
+	}
+	pct := func(v float64) Cell {
+		x := v
+		return Cell{Text: FormatNumber(v, 1, lang) + " %", Num: &x, Decimals: 1}
+	}
+	top := Table{Caption: doc.word("Allarmi più frequenti (bad actor)", "Most frequent alarms (bad actors)"),
+		Columns: []string{"Tag", doc.word("Messaggio", "Message"), doc.word("Allarmi", "Alarms"), doc.word("Quota", "Share")}}
+	for _, p := range k.Top {
+		top.Rows = append(top.Rows, []Cell{{Text: p.Tag}, {Text: p.Message}, num(p.Count), pct(p.Percent)})
+	}
+	chat := Table{Caption: doc.word("Allarmi che oscillano (chattering)", "Chattering alarms"),
+		Columns: []string{"Tag", doc.word("Messaggio", "Message"), doc.word("Allarmi", "Alarms"), doc.word("Massimo in un minuto", "Most in a minute")}}
+	for _, p := range k.Chattering {
+		chat.Rows = append(chat.Rows, []Cell{{Text: p.Tag}, {Text: p.Message}, num(p.Count), num(p.MaxInWindow)})
+	}
+	out := []Table{top}
+	if len(chat.Rows) > 0 {
+		out = append(out, chat)
+	}
+	return tiles, out
 }

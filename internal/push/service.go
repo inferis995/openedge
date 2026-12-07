@@ -272,9 +272,20 @@ func (s *Service) Deliver(ctx context.Context, a *Alert) (Report, error) {
 		return rep, err
 	}
 	// Quiet hours are those of the moment the push goes out.
+	only := map[int]bool{}
+	for _, id := range a.UserIDs {
+		only[id] = true
+	}
 	var targets []StoredSubscription
 	for i := range list {
 		r := &list[i]
+		if len(only) > 0 {
+			// An escalation names its users: their devices, and nobody else's.
+			if only[r.sub.userID] {
+				targets = append(targets, r.sub)
+			}
+			continue
+		}
 		if !r.prefs.Allows(a.Severity, a.Status, s.now()) {
 			rep.Skipped++
 			continue

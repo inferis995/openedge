@@ -91,6 +91,11 @@ func (x *xlsxWriter) write() error {
 			x.row += 2
 		case SectionKPI:
 			x.tiles(b.Tiles)
+		case SectionAlarmKPI:
+			x.tiles(b.Tiles)
+			for j := range b.Tables {
+				x.table(&b.Tables[j])
+			}
 		case SectionTable, SectionAlarms:
 			for j := range b.Tables {
 				x.table(&b.Tables[j])

@@ -200,6 +200,33 @@ func TestDeliverHonoursOrganizationsPreferencesAndExpiry(t *testing.T) {
 	}
 }
 
+// An escalation of the alarm workflow names its users: their devices get it
+// whatever their preferences, nobody else's do, never another organization's.
+func TestDeliverToTheUsersOfAnEscalation(t *testing.T) {
+	d := testDB(t)
+	s, f := newTestService(t, d)
+	ctx := context.Background()
+	for uid, name := range map[int]string{1: "op-a", 2: "op-b", 4: "admin-a"} {
+		if _, err := s.Subscribe(ctx, uid, f.subscription(t, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.SetPreferences(ctx, 4, &Preferences{Enabled: true, MinSeverity: "critical"}); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := s.Deliver(ctx, &Alert{AlarmID: 1, TagAlias: "ta", Severity: "warning", Status: "ACTIVE", UserIDs: []int{4, 2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, r := range f.received() {
+		got[r.path] = true
+	}
+	if rep.Sent != 1 || !got["/push/admin-a"] || got["/push/op-a"] || got["/push/op-b"] {
+		t.Fatalf("report %+v, received %v: want admin-a only", rep, got)
+	}
+}
+
 // A platform event (a gateway down, the database in trouble) has no
 // organization: global administrators only. The test button reaches the
 // caller's devices whatever their preferences.

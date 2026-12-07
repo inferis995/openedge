@@ -24,10 +24,14 @@ func NewHAHandler(node *cluster.Node) *HAHandler { return &HAHandler{node: node}
 
 // Role answers whether this server is the one to send traffic to.
 // GET /health/ha (unauthenticated: probed by keepalived and load balancers).
+//
+// Observed, never taken: in shared mode the role is the advisory lock
+// driver-manager holds for this server, and core-api taking it would make
+// that driver-manager a standby.
 func (h *HAHandler) Role(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
-	role, err := h.node.Role(ctx)
+	role, err := h.node.Observe(ctx)
 	body := gin.H{"role": role, "node": h.node.Name}
 	if err != nil {
 		body["error"] = "database unreachable"

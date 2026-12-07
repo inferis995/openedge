@@ -45,8 +45,10 @@ export default function AlarmDetailPage() {
             void qc.invalidateQueries({ queryKey: ['alarms-active-count'] });
         },
         onError: (e) => {
-            const msg = (e as AxiosError<{ error?: string }>).response?.data?.error;
-            toast.error(msg || t('alarmsPage.ack_failed'));
+            const data = (e as AxiosError<{ error?: string; code?: string }>).response?.data;
+            toast.error(data?.code === 'comment_required'
+                ? t('alarmwf.code.comment_required')
+                : data?.error || t('alarmsPage.ack_failed'));
         },
     });
 
@@ -67,7 +69,13 @@ export default function AlarmDetailPage() {
         );
     }
     const fmt = (ts?: string | null) => (ts ? new Date(ts).toLocaleString(i18n.language) : '—');
-    const ackable = alarm.status === 'ACTIVE' && !alarm.ack_time && !alarm.clear_time;
+    // With the alarm workflow an alarm back to normal waits for its
+    // acknowledgement too (RTNUN).
+    const ackable = alarm.state
+        ? alarm.state === 'UNACK' || alarm.state === 'RTNUN' || alarm.state === 'SHLVD' || alarm.state === 'DSUPR'
+            ? !alarm.ack_time : false
+        : alarm.status === 'ACTIVE' && !alarm.ack_time && !alarm.clear_time;
+    const commentRequired = !!alarm.comment_required;
     const value = alarm.value_at_trigger != null
         ? `${formatLiveValue(alarm.value_at_trigger, 2)}${alarm.unit ? ' ' + alarm.unit : ''}` : '—';
 
@@ -117,12 +125,12 @@ export default function AlarmDetailPage() {
                 <Card>
                     <CardContent className="space-y-3 pt-6">
                         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); ack.mutate(); }}>
-                            <Label htmlFor="ack-comment">{t('mobile.alarm.comment_label')}</Label>
+                            <Label htmlFor="ack-comment">{commentRequired ? t('mobile.alarm.comment_label_required') : t('mobile.alarm.comment_label')}</Label>
                             <Textarea id="ack-comment" value={comment} maxLength={MAX_COMMENT} rows={3}
                                 onChange={(e) => setComment(e.target.value)} placeholder={t('mobile.alarm.comment_placeholder')}
                                 className="text-base md:text-sm" aria-describedby="ack-comment-count" />
                             <p id="ack-comment-count" className="text-right text-xs text-muted-foreground">{comment.length}/{MAX_COMMENT}</p>
-                            <Button type="submit" className="min-h-12 w-full text-base" disabled={ack.isPending}>
+                            <Button type="submit" className="min-h-12 w-full text-base" disabled={ack.isPending || (commentRequired && !comment.trim())}>
                                 {ack.isPending ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-5" aria-hidden />}
                                 {t('alarmsPage.ack')}
                             </Button>

@@ -9,6 +9,9 @@ import (
 	"time"
 
 	"github.com/lib/pq"
+
+	"github.com/ralph/industrial-edge-middleware/internal/alarms"
+	"github.com/ralph/industrial-edge-middleware/internal/alarms/workflow"
 )
 
 // DBSource reads one organization's plant from the database. Every query
@@ -163,6 +166,12 @@ func (d *DBSource) Series(ctx context.Context, ids []int, from, to time.Time, wi
 		s.Baseline = &vv
 	}
 	return out, brows.Err()
+}
+
+// AlarmKPI implements DataSource: the figures of the alarm workflow
+// (internal/alarms/workflow), for the organization.
+func (d *DBSource) AlarmKPI(ctx context.Context, from, to time.Time) (*alarms.KPIReport, error) {
+	return workflow.New(d.DB).KPI(ctx, d.OrgID, from, to, workflow.KPIFilter{})
 }
 
 // Alarms implements DataSource.

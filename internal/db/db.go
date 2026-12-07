@@ -1656,6 +1656,11 @@ func runAutoMigrations(db *sql.DB) error {
 	migrateCalc(mctx, db)
 	MigrateReports(mctx, db)
 	MigrateMobile(mctx, db)
+	// Its own deadline: the first start fills priority and ack_required
+	// on every existing alarm.
+	actx, acancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	MigrateAlarmWorkflow(actx, db)
+	acancel()
 
 	log.Println("[DB] Auto-migrations completed successfully")
 	return nil
