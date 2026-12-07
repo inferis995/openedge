@@ -44,8 +44,10 @@ Core modules are never gated. High availability is platform configuration
 | | `kpis` | | `/api/custom-kpis` | `/kpis` |
 | | `production_orders` | | `/api/production-orders`, `/api/erp` | `/production-orders`, `/operator-panel`, `/erp-connectors` ([MES.md](MES.md)) |
 | | `downtime` | `oee` | `/api/downtime` | `/downtime` ([MES.md](MES.md)) |
+| | `cmms` | `maintenance` | `/api/cmms` | `/cmms`, `/cmms/assets`, `/cmms/parts`, `/m/work-orders` ([CMMS.md](CMMS.md)) |
 | Edifici/BMS (`buildings`) | `equipment` | | `/api/equipment` | buttons in the BACnet panel |
 | | `schedules` | | `/api/gateways/:id/bacnet/devices/:device/schedules` | button in the BACnet panel |
+| | `fdd` | `equipment` | `/api/fdd` | `/fdd`, `/fdd/equipment` ([BUILDINGS.md](BUILDINGS.md)) |
 | Analisi avanzata (`analytics`) | `forecast` | | `/api/forecast`, `/api/tags/:id/forecast` | `/forecasts` |
 | Utility (`utility`, [UTILITY.md](UTILITY.md)) | `grid` | | `/api/utility/sites` | `/remote-sites` |
 | | `water` | | `/api/utility/water` | `/water` |
@@ -53,12 +55,15 @@ Core modules are never gated. High availability is platform configuration
 | Energia (`energy`) | `energy` | | `/api/energy` | `/energy`, `/energy/meters`, `/energy/settings` ([ENERGY.md](ENERGY.md)) |
 | Qualità (`quality`) | `quality` | | `/api/quality` | `/spc` ([MES.md](MES.md)) |
 | | `traceability` | `production_orders` | `/api/traceability` | `/traceability` ([MES.md](MES.md)) |
+| Aeroporti (`airport`) | `airport` | | `/api/airport` | `/airport`, `/airport/gates`, `/airport/chargeback` ([AIRPORT.md](AIRPORT.md)) |
 
 `oee` requires `shifts`: hourly OEE rows are stamped with the shift, the
 by-shift view and `respect_shifts` read them. `downtime` requires `oee`: its
 stops feed the OEE loss tree and its planned stops leave the planned time.
 `traceability` requires `production_orders`: lots are consumed and produced
-by orders. Other links are optional and
+by orders. `fdd` requires `equipment`: its units are equipment templates'
+roles. `cmms` requires `maintenance`: it extends the maintenance windows
+into work orders, assets and plans. Other links are optional and
 are not dependencies (OEE leaves maintenance windows out only when the
 profile asks; forecasts use shifts and maintenance as a calendar when they
 are there).
@@ -77,8 +82,11 @@ are there).
   samples are not taken, ERP connectors do not run, maintenance
   windows silence no notification, a switched-off `shifts` or `maintenance`
   does not shape forecasts or planned time, a district of an organization
-  without `water` has no night flow computed and raises no leak alarm. Core
-  jobs always run.
+  without `water` has no night flow computed and raises no leak alarm, an
+  FDD rule's transition opens no fault and the learning detector and the
+  `…/_faults` summaries skip the organization, the airport's gates are not
+  commanded, its AODB connectors not pulled and its AGL/BHS states raise no
+  alarm, the CMMS plans make no work order. Core jobs always run.
 - **Dashboard**: the OEE, shift, maintenance and custom-KPI blocks are left
   out for an organization without those modules.
 - **Web UI**: the module's pages leave the menu, the quick search and the

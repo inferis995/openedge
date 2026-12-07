@@ -47,3 +47,17 @@ finding a 10 % saving between 9 and 11 %, the peak alarm raised before the
 quarter's average reaches the threshold, the monthly report by email, and
 another organization kept out (and switched off). metersim needs
 paho-mqtt, which the Sparkplug B host's Python already has.
+
+It also checks the advanced buildings (`buildings.sh`, docs/BUILDINGS.md,
+docs/AIRPORT.md, docs/CMMS.md): `bldsim.py` is a BACnet device (BACpypes3)
+with an air handling unit run by a model, two gates with their bridge HVAC,
+PCA and 400 Hz, an AGL circuit and a BHS line. The FDD rules of the unit,
+scaled down in time, stay quiet in normal operation and find each of five
+injected faults (and nothing else), with cost, alarm and namespace events;
+the filter fault's work order is carried out by an operator through the
+mobile API (checklist, part, hours, photo, completion); a synthetic day of
+flights switches each gate on within its lead time and off after its window
+through audited BACnet writes at the gateway's priority, with a delayed
+arrival, a cancelled flight and a manual override; PCA and 400 Hz use is
+billed to the right flights; an AGL fault is an alarm; the three reports,
+CLI, MCP, the modules switched off and another organization kept out.

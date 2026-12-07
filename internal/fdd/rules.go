@@ -204,9 +204,9 @@ var library = []Rule{
 	},
 	{
 		Key: "sensor_out_of_range", Templates: []string{TplAHU}, Severity: "critical", ForS: 300,
-		NameIt: "Sonda fuori campo o guasta", NameEn: "Sensor out of range or failed",
-		DescIt:   "Una sonda di temperatura legge fuori dal campo fisico, o non dà una lettura valida.",
-		DescEn:   "A temperature sensor reads outside its physical range, or gives no valid reading.",
+		NameIt: "Sonda fuori campo", NameEn: "Sensor out of range",
+		DescIt:   "Una sonda di temperatura legge fuori dal campo fisico (sonda interrotta o in corto). Una lettura di qualità cattiva non decide nulla: per quella ci sono gli allarmi di comunicazione.",
+		DescEn:   "A temperature sensor reads outside its physical range (an open or shorted sensor). A reading of bad quality decides nothing: the communication alarms are for that.",
 		ActionIt: "Verificare la sonda indicata nelle evidenze e il suo collegamento.",
 		ActionEn: "Check the sensor named in the evidence and its connection.",
 		Params: []Param{param("supply_lo", 0, "°C", "Minimo mandata", "Supply minimum"), param("supply_hi", 60, "°C", "Massimo mandata", "Supply maximum"),
@@ -216,7 +216,7 @@ var library = []Rule{
 		build: func(b *builder) (string, []string) {
 			oor := func(role, lo, hi string) string {
 				t := b.t(role)
-				return fmt.Sprintf("(good(%s) ? (%s < %s || %s > %s) : true)", t, t, b.p(lo), t, b.p(hi))
+				return fmt.Sprintf("(%s < %s || %s > %s)", t, b.p(lo), t, b.p(hi))
 			}
 			parts := []string{oor("supply_temp", "supply_lo", "supply_hi")}
 			for _, r := range []string{"return_temp", "outdoor_temp", "mixed_temp"} {

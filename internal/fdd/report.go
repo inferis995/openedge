@@ -138,24 +138,29 @@ func renderFaults(ctx context.Context, env *reports.SectionEnv, s *reports.Secti
 		tile("Costo orario dei guasti attivi", "Hourly cost of the active faults", perHour, 2, "€/h"),
 	}
 	tbl := reports.Table{Caption: env.Word("Dal più costoso", "Costliest first"), Columns: []string{
-		env.Word("Apparecchio", "Unit"), env.Word("Guasto", "Fault"), env.Word("Gravità", "Severity"),
-		env.Word("Inizio", "Start"), env.Word("Fine", "End"), env.Word("Ore", "Hours"), "€/h", "€",
-		env.Word("Azione consigliata", "Recommended action")}}
+		env.Word("Apparecchio", "Unit"), env.Word("Guasto", "Fault"), env.Word("Inizio", "Start"),
+		env.Word("Ore", "Hours"), "€/h", "€"}}
+	actions := reports.Table{Caption: env.Word("Azioni consigliate", "Recommended actions"), Text: true,
+		Columns: []string{env.Word("Guasto", "Fault"), env.Word("Azione", "Action")}}
+	seen := map[string]bool{}
 	for _, l := range lines {
-		end := env.Word("attivo", "active")
-		if l.f.ClearedAt != nil {
-			end = l.f.ClearedAt.In(env.Zone).Format("2006-01-02 15:04")
-		}
-		action := l.f.ActionIt
+		start := l.f.StartedAt.In(env.Zone).Format("02/01 15:04")
 		if lang == "en" {
-			action = l.f.ActionEn
+			start = l.f.StartedAt.In(env.Zone).Format("01/02 15:04")
 		}
-		tbl.Rows = append(tbl.Rows, []reports.Cell{{Text: l.f.Equipment}, {Text: l.f.Name(lang)}, {Text: l.f.Severity},
-			{Text: l.f.StartedAt.In(env.Zone).Format("2006-01-02 15:04")}, {Text: end}, num(l.hours, 1),
-			num(l.f.CostPerHour, 2), num(l.cost, 2), {Text: action}})
+		tbl.Rows = append(tbl.Rows, []reports.Cell{{Text: l.f.Equipment}, {Text: l.f.Name(lang)}, {Text: start},
+			num(l.hours, 2), num(l.f.CostPerHour, 2), num(l.cost, 2)})
+		if !seen[l.f.RuleKey] {
+			seen[l.f.RuleKey] = true
+			action := l.f.ActionIt
+			if lang == "en" {
+				action = l.f.ActionEn
+			}
+			actions.Rows = append(actions.Rows, []reports.Cell{{Text: l.f.Name(lang)}, {Text: action}})
+		}
 	}
 	if len(lines) == 0 {
 		return reports.Block{Tiles: tiles, Text: env.Word("Nessun guasto nel periodo.", "No fault in the period.")}, nil
 	}
-	return reports.Block{Tiles: tiles, Tables: []reports.Table{tbl}}, nil
+	return reports.Block{Tiles: tiles, Tables: []reports.Table{tbl, actions}}, nil
 }

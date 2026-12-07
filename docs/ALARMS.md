@@ -52,7 +52,9 @@ and writer; the ISA-18.2 state is derived from `clear_time`, `ack_time`,
 
 The overlays belong to the **alarm point** — a definition, or a tag's alarm
 of one type when no definition describes it (a rule's, a BACnet device's, an
-SPC characteristic's, type `spc`, [MES.md](MES.md#spc)) —
+SPC characteristic's, type `spc`, [MES.md](MES.md#spc); an HVAC fault's, type `fdd`,
+[BUILDINGS.md](BUILDINGS.md); an AGL circuit's or a BHS line's, types `agl` and `bhs`,
+[AIRPORT.md](AIRPORT.md)) —
 not to one occurrence: a shelved point stays shelved when it clears and
 raises again. Out of service beats shelved beats suppressed. While hidden an
 occurrence keeps its core state (shown again when the overlay ends), is not

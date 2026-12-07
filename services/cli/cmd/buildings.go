@@ -537,5 +537,17 @@ func init() {
 		c.Flags().StringVar(&bldNotes, "notes", "", "notes")
 		cmmsCmd.AddCommand(c)
 	}
+	// An error of the API (a module switched off, a 409) is said once, by
+	// Execute: no usage, no second "Error:".
+	var quiet func(c *cobra.Command)
+	quiet = func(c *cobra.Command) {
+		c.SilenceUsage, c.SilenceErrors = true, true
+		for _, s := range c.Commands() {
+			quiet(s)
+		}
+	}
+	for _, c := range []*cobra.Command{fddCmd, airportCmd, cmmsCmd} {
+		quiet(c)
+	}
 	rootCmd.AddCommand(fddCmd, airportCmd, cmmsCmd)
 }
