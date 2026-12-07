@@ -271,12 +271,12 @@ func downtimeBlock(ctx context.Context, st *Store, org int, s *reports.Section, 
 	if len(s.Machines) == 1 {
 		q.AssetID = s.Machines[0]
 	}
-	res, err := st.DowntimePareto(ctx, org, q)
+	res, err := st.DowntimePareto(ctx, org, &q)
 	if err != nil {
 		return err
 	}
 	planned := st.PlannedSeconds(ctx, org, doc.From, doc.To)
-	rel, err := st.MachineReliability(ctx, org, q, planned)
+	rel, err := st.MachineReliability(ctx, org, &q, planned)
 	if err != nil {
 		return err
 	}
@@ -437,7 +437,8 @@ func interconnectionBlock(ctx context.Context, db *sql.DB, org int, s *reports.S
 		doc.Word("Consuntivi a ERP", "Confirmations to ERP"), doc.Word("Ultimo consuntivo", "Last confirmation"),
 		doc.Word("Comandi inviati", "Commands sent")}}
 	connected := 0
-	for _, m := range list {
+	for i := range list {
+		m := &list[i]
 		ok := no
 		if m.samples > 0 {
 			ok = yes

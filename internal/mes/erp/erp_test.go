@@ -81,7 +81,7 @@ func TestWriteConfirmations(t *testing.T) {
 }
 
 func TestNumbersAndDates(t *testing.T) {
-	for s, want := range map[string]float64{"1234.5": 1234.5, "1234,5": 1234.5, "1.234,5": 1234.5, " 7 ": 7} {
+	for s, want := range map[string]float64{"1234.5": 1234.5, "1234,5": 1234.5, "1.234,5": 1234.5, "\t7\t": 7} {
 		if v, err := ParseNumber(s); err != nil || v != want {
 			t.Errorf("%q = %v %v", s, v, err)
 		}

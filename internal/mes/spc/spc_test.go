@@ -112,7 +112,7 @@ func subgroups(vals [][]float64) []Subgroup {
 	return out
 }
 
-func checkLimits(t *testing.T, name string, want map[string]float64, l Limits) {
+func checkLimits(t *testing.T, name string, want map[string]float64, l *Limits) {
 	t.Helper()
 	got := map[string]float64{"cl": l.CL, "ucl": l.UCL, "lcl": l.LCL, "disp_cl": l.DispCL,
 		"disp_ucl": l.DispUCL, "disp_lcl": l.DispLCL, "sigma_within": l.SigmaWithin}
@@ -127,12 +127,12 @@ func TestVariablesCharts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkLimits(t, "xbar_r", v.XbarR.Limits, l)
+	checkLimits(t, "xbar_r", v.XbarR.Limits, &l)
 	l, err = Compute(XbarS, v.XbarS.N, subgroups(v.XbarS.Subgroups))
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkLimits(t, "xbar_s", v.XbarS.Limits, l)
+	checkLimits(t, "xbar_s", v.XbarS.Limits, &l)
 	var ind []Subgroup
 	for _, x := range v.IMR.Values {
 		ind = append(ind, Subgroup{Values: []float64{x}})
@@ -141,7 +141,7 @@ func TestVariablesCharts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkLimits(t, "imr", v.IMR.Limits, l)
+	checkLimits(t, "imr", v.IMR.Limits, &l)
 	pts := Points(&l, ind)
 	if pts[0].Disp != nil || pts[1].Disp == nil {
 		t.Error("the first individual has no moving range, the second has")
@@ -173,7 +173,7 @@ func TestAttributeCharts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkLimits(t, "np", v.NP.Limits, l)
+	checkLimits(t, "np", v.NP.Limits, &l)
 	var cs []Subgroup
 	for _, c := range v.C.Counts {
 		cs = append(cs, Subgroup{Count: c})
@@ -182,7 +182,7 @@ func TestAttributeCharts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkLimits(t, "c", v.C.Limits, l)
+	checkLimits(t, "c", v.C.Limits, &l)
 }
 
 func TestCapability(t *testing.T) {

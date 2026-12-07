@@ -114,34 +114,7 @@ func (r *Runtime) Start(ctx context.Context) {
 // orders, the detectors, the automatic characteristics.
 func (r *Runtime) reload(ctx context.Context, first bool) {
 	st := r.Store
-	offOrders := modules.OrgsWithout(ctx, st.DB, ProductionOrdersModule)
-	offDown := modules.OrgsWithout(ctx, st.DB, DowntimeModule)
-	offQual := modules.OrgsWithout(ctx, st.DB, QualityModule)
-
-	counters := map[int][]counterRef{}
-	rows, err := st.DB.QueryContext(ctx, `SELECT id, org_id, good_tag_id, total_tag_id, scrap_tag_id FROM production_orders
-		WHERE status = 'running' AND (good_tag_id IS NOT NULL OR total_tag_id IS NOT NULL OR scrap_tag_id IS NOT NULL)`)
-	if err == nil {
-		for rows.Next() {
-			var id int64
-			var org int
-			var tags [3]*int
-			var g, t, s nullableInt
-			if rows.Scan(&id, &org, &g, &t, &s) != nil || offOrders[org] {
-				continue
-			}
-			tags[0], tags[1], tags[2] = g.ptr(), t.ptr(), s.ptr()
-			for i, role := range []string{"good", "total", "scrap"} {
-				if tags[i] != nil {
-					counters[*tags[i]] = append(counters[*tags[i]], counterRef{order: id, org: org, role: role})
-				}
-			}
-		}
-		_ = rows.Close()
-	} else {
-		log.Printf("[MES] orders: %v", err)
-	}
-
+	counters := r.readCounters(ctx, modules.OrgsWithout(ctx, st.DB, ProductionOrdersModule))
 	dets, err := st.ListDetectors(ctx, 0)
 	if err != nil {
 		log.Printf("[MES] detectors: %v", err)
@@ -154,15 +127,65 @@ func (r *Runtime) reload(ctx context.Context, first bool) {
 	if err != nil {
 		log.Printf("[MES] characteristics: %v", err)
 	}
+	offDown := modules.OrgsWithout(ctx, st.DB, DowntimeModule)
+	offQual := modules.OrgsWithout(ctx, st.DB, QualityModule)
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.counters = counters
+	r.applyDetectors(dets, open, offDown)
+	r.applyCharacteristics(chars, offQual)
+	orgs := map[int]bool{}
+	for _, refs := range counters {
+		for _, c := range refs {
+			orgs[c.org] = true
+		}
+	}
+	for _, md := range r.detectors {
+		if md.source == "run_tag" {
+			orgs[md.org] = true
+		}
+	}
+	for _, cs := range r.chars {
+		orgs[cs.c.OrgID] = true
+	}
+	r.orgs = orgs
+}
+
+// readCounters reads the counter tags of the running orders.
+func (r *Runtime) readCounters(ctx context.Context, off map[int]bool) map[int][]counterRef {
+	counters := map[int][]counterRef{}
+	rows, err := r.Store.DB.QueryContext(ctx, `SELECT id, org_id, good_tag_id, total_tag_id, scrap_tag_id FROM production_orders
+		WHERE status = 'running' AND (good_tag_id IS NOT NULL OR total_tag_id IS NOT NULL OR scrap_tag_id IS NOT NULL)`)
+	if err != nil {
+		log.Printf("[MES] orders: %v", err)
+		return counters
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id int64
+		var org int
+		var g, t, s nullableInt
+		if rows.Scan(&id, &org, &g, &t, &s) != nil || off[org] {
+			continue
+		}
+		for i, tag := range []*int{g.ptr(), t.ptr(), s.ptr()} {
+			if tag != nil {
+				counters[*tag] = append(counters[*tag], counterRef{order: id, org: org, role: [3]string{"good", "total", "scrap"}[i]})
+			}
+		}
+	}
+	return counters
+}
+
+// applyDetectors keeps the detectors of the configuration (r.mu held): a
+// machine whose detector did not change keeps its state.
+func (r *Runtime) applyDetectors(dets []DetectorConfig, open map[int]time.Time, off map[int]bool) {
 	runTags := map[int][]int{}
 	keep := map[int]bool{}
 	for i := range dets {
 		d := &dets[i]
-		if !d.Enabled || offDown[d.OrgID] {
+		if !d.Enabled || off[d.OrgID] {
 			continue
 		}
 		keep[d.AssetID] = true
@@ -185,16 +208,21 @@ func (r *Runtime) reload(ctx context.Context, first bool) {
 		}
 	}
 	r.runTags = runTags
+}
+
+// applyCharacteristics keeps the automatic characteristics (r.mu held): one
+// whose chart and tags did not change keeps its buffers.
+func (r *Runtime) applyCharacteristics(chars []Characteristic, off map[int]bool) {
 	charTags := map[int][]int{}
-	keepC := map[int]bool{}
+	keep := map[int]bool{}
 	for i := range chars {
 		c := chars[i]
-		if !c.Enabled || c.Sampling != "auto" || c.TagID == nil || offQual[c.OrgID] {
+		if !c.Enabled || c.Sampling != "auto" || c.TagID == nil || off[c.OrgID] {
 			continue
 		}
-		keepC[c.ID] = true
+		keep[c.ID] = true
 		cs := r.chars[c.ID]
-		if cs == nil || cs.c.Chart != c.Chart || cs.c.SubgroupSize != c.SubgroupSize || !sameInt(cs.c.TagID, c.TagID) || !sameInt(cs.c.SizeTagID, c.SizeTagID) {
+		if cs == nil || !sameSampling(&cs.c, &c) {
 			cs = &charState{counter: map[int]float64{}, latest: map[int]float64{}}
 			if c.LastSampledAt != nil {
 				cs.last = *c.LastSampledAt
@@ -208,26 +236,17 @@ func (r *Runtime) reload(ctx context.Context, first bool) {
 		}
 	}
 	for id := range r.chars {
-		if !keepC[id] {
+		if !keep[id] {
 			delete(r.chars, id)
 		}
 	}
 	r.charTags = charTags
-	orgs := map[int]bool{}
-	for _, refs := range counters {
-		for _, c := range refs {
-			orgs[c.org] = true
-		}
-	}
-	for _, md := range r.detectors {
-		if md.source == "run_tag" {
-			orgs[md.org] = true
-		}
-	}
-	for _, cs := range r.chars {
-		orgs[cs.c.OrgID] = true
-	}
-	r.orgs = orgs
+}
+
+// sameSampling reports whether two versions of a characteristic sample the
+// same way.
+func sameSampling(a, b *Characteristic) bool {
+	return a.Chart == b.Chart && a.SubgroupSize == b.SubgroupSize && sameInt(a.TagID, b.TagID) && sameInt(a.SizeTagID, b.SizeTagID)
 }
 
 // WantsOrg reports whether the runtime follows any tag of an organization:

@@ -574,19 +574,34 @@ func mesTools() []mcpTool {
 }
 
 func (s *mcpServer) mesTool(name string, args map[string]interface{}) (string, bool, error) {
-	periodQ := func(q url.Values) error {
-		for _, k := range []string{"from", "to"} {
-			if v := strings.TrimSpace(strArg(args, k)); v != "" {
-				if _, err := time.Parse(time.RFC3339, v); err != nil {
-					if _, err := time.Parse("2006-01-02", v); err != nil {
-						return fmt.Errorf("%s: RFC3339 or YYYY-MM-DD", k)
-					}
-				}
-				q.Set(k, v)
+	for _, tool := range []func(string, map[string]interface{}) (string, bool, error){
+		s.mesOrderTool, s.mesDowntimeTool, s.mesQualityTool, s.mesTraceTool,
+	} {
+		if out, ok, err := tool(name, args); ok {
+			return out, true, err
+		}
+	}
+	return "", false, nil
+}
+
+// mesPeriod copies from and to into a query, checked.
+func mesPeriod(args map[string]interface{}, q url.Values) error {
+	for _, k := range []string{"from", "to"} {
+		v := strings.TrimSpace(strArg(args, k))
+		if v == "" {
+			continue
+		}
+		if _, err := time.Parse(time.RFC3339, v); err != nil {
+			if _, err := time.Parse("2006-01-02", v); err != nil {
+				return fmt.Errorf("%s: RFC3339 or YYYY-MM-DD", k)
 			}
 		}
-		return nil
+		q.Set(k, v)
 	}
+	return nil
+}
+
+func (s *mcpServer) mesOrderTool(name string, args map[string]interface{}) (string, bool, error) {
 	switch name {
 	case "list_production_orders":
 		q := url.Values{}
@@ -598,61 +613,48 @@ func (s *mcpServer) mesTool(name string, args map[string]interface{}) (string, b
 		}
 		out, err := s.toolGet("/api/production-orders?" + q.Encode())
 		return out, true, err
-	case "get_production_order":
-		id, err := needID(args, "order_id")
-		if err != nil {
-			return "", true, err
-		}
-		out, err := s.toolGet(fmt.Sprintf("/api/production-orders/%d", id))
-		return out, true, err
 	case "create_production_order":
 		out, err := s.toolPost("/api/production-orders", pick(args, "code", "item", "quantity", "asset_id", "total_tag_id",
 			"good_tag_id", "scrap_tag_id", "ideal_cycle_s"))
 		return out, true, err
-	case "set_production_order_status":
+	case "get_production_order", "set_production_order_status", "add_order_quantity":
 		id, err := needID(args, "order_id")
 		if err != nil {
 			return "", true, err
 		}
-		out, err := s.toolPost(fmt.Sprintf("/api/production-orders/%d/actions", id), pick(args, "action", "reason"))
-		return out, true, err
-	case "add_order_quantity":
-		id, err := needID(args, "order_id")
-		if err != nil {
-			return "", true, err
+		var out string
+		switch name {
+		case "get_production_order":
+			out, err = s.toolGet(fmt.Sprintf("/api/production-orders/%d", id))
+		case "set_production_order_status":
+			out, err = s.toolPost(fmt.Sprintf("/api/production-orders/%d/actions", id), pick(args, "action", "reason"))
+		default:
+			out, err = s.toolPost(fmt.Sprintf("/api/production-orders/%d/quantities", id), pick(args, "good", "scrap", "reason"))
 		}
-		out, err := s.toolPost(fmt.Sprintf("/api/production-orders/%d/quantities", id), pick(args, "good", "scrap", "reason"))
 		return out, true, err
-	case "list_downtime":
+	}
+	return "", false, nil
+}
+
+func (s *mcpServer) mesDowntimeTool(name string, args map[string]interface{}) (string, bool, error) {
+	switch name {
+	case "list_downtime", "get_downtime_pareto":
 		q := url.Values{}
-		if err := periodQ(q); err != nil {
+		if err := mesPeriod(args, q); err != nil {
 			return "", true, err
 		}
 		if id := intArg(args, "asset_id"); id > 0 {
 			q.Set("asset_id", strconv.Itoa(id))
 		}
-		if boolArg(args, "unjustified") {
-			q.Set("unjustified", "true")
-		}
-		out, err := s.toolGet("/api/downtime/events?" + q.Encode())
-		return out, true, err
-	case "justify_downtime":
-		id, err := needID(args, "event_id")
-		if err != nil {
-			return "", true, err
-		}
-		out, err := s.toolPut(fmt.Sprintf("/api/downtime/events/%d/justify", id), pick(args, "reason_id", "comment"))
-		return out, true, err
-	case "get_downtime_pareto":
-		q := url.Values{}
-		if err := periodQ(q); err != nil {
-			return "", true, err
+		if name == "list_downtime" {
+			if boolArg(args, "unjustified") {
+				q.Set("unjustified", "true")
+			}
+			out, err := s.toolGet("/api/downtime/events?" + q.Encode())
+			return out, true, err
 		}
 		if v := strArg(args, "group_by"); v != "" {
 			q.Set("group_by", v)
-		}
-		if id := intArg(args, "asset_id"); id > 0 {
-			q.Set("asset_id", strconv.Itoa(id))
 		}
 		pareto, err := s.toolGet("/api/downtime/pareto?" + q.Encode())
 		if err != nil {
@@ -663,65 +665,85 @@ func (s *mcpServer) mesTool(name string, args map[string]interface{}) (string, b
 			return "", true, err
 		}
 		return "Pareto:\n" + pareto + "\n\nMTBF/MTTR:\n" + rel, true, nil
+	case "justify_downtime":
+		id, err := needID(args, "event_id")
+		if err != nil {
+			return "", true, err
+		}
+		out, err := s.toolPut(fmt.Sprintf("/api/downtime/events/%d/justify", id), pick(args, "reason_id", "comment"))
+		return out, true, err
 	case "list_downtime_reasons":
 		out, err := s.toolGet("/api/downtime/reasons")
 		return out, true, err
+	}
+	return "", false, nil
+}
+
+func (s *mcpServer) mesQualityTool(name string, args map[string]interface{}) (string, bool, error) {
+	switch name {
 	case "list_quality_characteristics":
 		out, err := s.toolGet("/api/quality/characteristics")
 		return out, true, err
-	case "get_spc_chart":
+	case "get_spc_chart", "add_quality_sample":
 		id, err := needID(args, "characteristic_id")
 		if err != nil {
 			return "", true, err
 		}
+		if name == "add_quality_sample" {
+			out, perr := s.toolPost(fmt.Sprintf("/api/quality/characteristics/%d/samples", id), pick(args, "values", "sample_size", "defects"))
+			return out, true, perr
+		}
 		q := url.Values{}
-		if err := periodQ(q); err != nil {
+		if err = mesPeriod(args, q); err != nil {
 			return "", true, err
 		}
 		out, err := s.toolGet(fmt.Sprintf("/api/quality/characteristics/%d/chart?%s", id, q.Encode()))
 		return out, true, err
-	case "add_quality_sample":
-		id, err := needID(args, "characteristic_id")
-		if err != nil {
-			return "", true, err
-		}
-		out, err := s.toolPost(fmt.Sprintf("/api/quality/characteristics/%d/samples", id), pick(args, "values", "sample_size", "defects"))
-		return out, true, err
-	case "get_lot_trace":
-		lot := strings.TrimSpace(strArg(args, "lot"))
-		if lot == "" {
-			if n := intArg(args, "lot"); n > 0 {
-				lot = strconv.Itoa(n)
-			}
-		}
-		if lot == "" {
-			return "", true, fmt.Errorf("lot is required")
-		}
-		id := lot
-		if _, err := strconv.Atoi(lot); err != nil {
-			var list []struct {
-				ID   int64  `json:"id"`
-				Code string `json:"code"`
-			}
-			if err := s.client.Get("/api/traceability/lots?q="+url.QueryEscape(lot), &list); err != nil {
-				return "", true, err
-			}
-			id = ""
-			for _, l := range list {
-				if l.Code == lot {
-					id = strconv.FormatInt(l.ID, 10)
-				}
-			}
-			if id == "" {
-				return "", true, fmt.Errorf("no lot %q", lot)
-			}
-		}
-		dir := strArg(args, "direction")
-		if dir == "" {
-			dir = "forward"
-		}
-		out, err := s.toolGet("/api/traceability/lots/" + id + "/trace?direction=" + url.QueryEscape(dir))
-		return out, true, err
 	}
 	return "", false, nil
+}
+
+func (s *mcpServer) mesTraceTool(name string, args map[string]interface{}) (string, bool, error) {
+	if name != "get_lot_trace" {
+		return "", false, nil
+	}
+	lot := strings.TrimSpace(strArg(args, "lot"))
+	if lot == "" {
+		if n := intArg(args, "lot"); n > 0 {
+			lot = strconv.Itoa(n)
+		}
+	}
+	if lot == "" {
+		return "", true, fmt.Errorf("lot is required")
+	}
+	id, err := s.lotByCode(lot)
+	if err != nil {
+		return "", true, err
+	}
+	dir := strArg(args, "direction")
+	if dir == "" {
+		dir = "forward"
+	}
+	out, err := s.toolGet("/api/traceability/lots/" + id + "/trace?direction=" + url.QueryEscape(dir))
+	return out, true, err
+}
+
+// lotByCode reads a lot id, or finds the lot by its code.
+func (s *mcpServer) lotByCode(lot string) (string, error) {
+	if _, err := strconv.Atoi(lot); err == nil {
+		return lot, nil
+	}
+	var list []struct {
+		ID   int64  `json:"id"`
+		Code string `json:"code"`
+	}
+	if err := s.client.Get("/api/traceability/lots?q="+url.QueryEscape(lot), &list); err != nil {
+		return "", err
+	}
+	for _, l := range list {
+		if l.Code == lot {
+			return strconv.FormatInt(l.ID, 10), nil
+		}
+	}
+	return "", fmt.Errorf("no lot %q", lot)
 }

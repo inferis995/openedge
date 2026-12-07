@@ -112,6 +112,36 @@ func (s *Store) checkChar(ctx context.Context, org int, c *Characteristic) error
 	if c.Name == "" || len(c.Name) > 120 {
 		return invalid("name: 1 to 120 characters")
 	}
+	if err := checkChartSize(c); err != nil {
+		return err
+	}
+	if c.AssetID != nil && *c.AssetID > 0 {
+		if err := s.assetOf(ctx, org, *c.AssetID); err != nil {
+			return err
+		}
+	} else {
+		c.AssetID = nil
+	}
+	for _, t := range []**int{&c.TagID, &c.SizeTagID} {
+		if *t == nil || **t <= 0 {
+			*t = nil
+			continue
+		}
+		if err := s.tagOf(ctx, org, **t); err != nil {
+			return err
+		}
+	}
+	if err := checkSampling(c); err != nil {
+		return err
+	}
+	if c.LSL != nil && c.USL != nil && *c.USL <= *c.LSL {
+		return invalid("usl must be above lsl")
+	}
+	return checkRules(c)
+}
+
+// checkChartSize checks the chart and its subgroup size.
+func checkChartSize(c *Characteristic) error {
 	if !spc.ValidChart(c.Chart) {
 		return invalid("chart: %s", strings.Join(spc.Charts, ", "))
 	}
@@ -127,44 +157,34 @@ func (s *Store) checkChar(ctx context.Context, org int, c *Characteristic) error
 			return invalid("subgroup_size: the units in a sample (0: given with each sample)")
 		}
 	}
+	return nil
+}
+
+// checkSampling checks how the subgroups are taken.
+func checkSampling(c *Characteristic) error {
 	if c.Sampling == "" {
 		c.Sampling = "manual"
 	}
 	if c.Sampling != "manual" && c.Sampling != "auto" {
 		return invalid("sampling: manual or auto")
 	}
-	if c.AssetID != nil && *c.AssetID > 0 {
-		if err := s.assetOf(ctx, org, *c.AssetID); err != nil {
-			return err
-		}
-	} else {
-		c.AssetID = nil
+	if c.Sampling != "auto" {
+		return nil
 	}
-	for _, t := range []**int{&c.TagID, &c.SizeTagID} {
-		if *t != nil && **t > 0 {
-			if err := s.tagOf(ctx, org, **t); err != nil {
-				return err
-			}
-		} else {
-			*t = nil
-		}
+	if c.TagID == nil {
+		return invalid("automatic sampling reads a tag: tag_id")
 	}
-	if c.Sampling == "auto" {
-		if c.TagID == nil {
-			return invalid("automatic sampling reads a tag: tag_id")
-		}
-		if c.Chart == spc.P || c.Chart == spc.NP {
-			if c.SizeTagID == nil && c.SubgroupSize <= 0 {
-				return invalid("automatic %s sampling counts defectives on tag_id out of a total counter (size_tag_id)", c.Chart)
-			}
-		}
-		if c.IntervalS < 1 {
-			return invalid("interval_s: how often a subgroup is taken, in seconds")
-		}
+	if (c.Chart == spc.P || c.Chart == spc.NP) && c.SizeTagID == nil && c.SubgroupSize <= 0 {
+		return invalid("automatic %s sampling counts defectives on tag_id out of a total counter (size_tag_id)", c.Chart)
 	}
-	if c.LSL != nil && c.USL != nil && *c.USL <= *c.LSL {
-		return invalid("usl must be above lsl")
+	if c.IntervalS < 1 {
+		return invalid("interval_s: how often a subgroup is taken, in seconds")
 	}
+	return nil
+}
+
+// checkRules checks the rules, the alarm severity and the decimals.
+func checkRules(c *Characteristic) error {
 	if len(c.Rules) == 0 {
 		c.Rules = spc.AllRules
 	}
@@ -297,71 +317,35 @@ func (s *Store) AddSample(ctx context.Context, org, id int, in *SampleInput, sou
 	if err != nil {
 		return nil, err
 	}
-	if err := checkSample(c, in); err != nil {
+	if err = checkSample(c, in); err != nil {
+		return nil, err
+	}
+	if err = s.sampleRefs(ctx, org, c, in); err != nil {
 		return nil, err
 	}
 	at := s.now()
 	if in.TakenAt != nil && !in.TakenAt.IsZero() {
 		at = *in.TakenAt
 	}
-	if in.OrderID != nil {
-		if _, err := s.GetOrder(ctx, org, *in.OrderID); err != nil {
-			return nil, invalid("order %d is not an order of this organization", *in.OrderID)
-		}
-	} else if c.AssetID != nil {
-		if o, _ := s.ActiveOrderOn(ctx, org, *c.AssetID); o != nil {
-			in.OrderID = &o.ID
-		}
-	}
-	if in.LotID != nil {
-		if _, err := s.GetLot(ctx, org, *in.LotID); err != nil {
-			return nil, invalid("lot %d is not a lot of this organization", *in.LotID)
-		}
-	}
 	vals := pq.Float64Array(in.Values)
 	if vals == nil {
 		vals = pq.Float64Array{}
 	}
 	var sid int64
-	if err := s.DB.QueryRowContext(ctx, `INSERT INTO quality_samples (org_id, characteristic_id, taken_at, vals, sample_size, defects,
+	if err = s.DB.QueryRowContext(ctx, `INSERT INTO quality_samples (org_id, characteristic_id, taken_at, vals, sample_size, defects,
 		order_id, lot_id, source, by_user, note) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
 		org, id, at, vals, in.SampleSize, in.Defects, in.OrderID, in.LotID, source, by, in.Note).Scan(&sid); err != nil {
 		return nil, err
 	}
 	_, _ = s.DB.ExecContext(ctx, `UPDATE quality_characteristics SET last_sampled_at = GREATEST(COALESCE(last_sampled_at, $2), $2) WHERE id = $1`, id, at)
 	res := &SampleResult{Sample: Sample{ID: sid, TakenAt: at, Values: in.Values, SampleSize: in.SampleSize, Defects: in.Defects,
-		OrderID: in.OrderID, LotID: in.LotID, Source: source, By: by, Note: in.Note}, Violations: []int{}}
+		OrderID: in.OrderID, LotID: in.LotID, Source: source, By: by, Note: in.Note, Violations: []int{}}, Violations: []int{}}
 	if c.Limits == nil {
-		res.Sample.Violations = []int{}
 		return res, nil
 	}
-	recent, err := s.samples(ctx, org, id, time.Time{}, at, 40)
-	if err != nil {
-		return nil, err
-	}
-	subs := make([]spc.Subgroup, len(recent))
-	idx := -1
-	for i := range recent {
-		subs[i] = recent[i].subgroup()
-		if recent[i].ID == sid {
-			idx = i
-		}
-	}
-	if idx < 0 {
-		return res, nil
-	}
-	pts := spc.Points(c.Limits, subs)
-	z := make([]float64, len(pts))
-	for i := range pts {
-		z[i] = pts[i].Z
-	}
-	broken := spc.Check(z, c.Rules, c.RuleSet)[idx]
-	// The dispersion chart out of its limits counts as rule 1 too.
-	if p := pts[idx]; p.Disp != nil && c.Limits.DispUCL > 0 && (*p.Disp > c.Limits.DispUCL || *p.Disp < c.Limits.DispLCL) && !hasInt(broken, 1) && hasInt(c.Rules, 1) {
-		broken = append([]int{1}, broken...)
-	}
-	if broken == nil {
-		broken = []int{}
+	broken, value, ok, err := s.judge(ctx, org, c, sid, at)
+	if err != nil || !ok {
+		return res, err
 	}
 	res.Violations = broken
 	res.Sample.Violations = broken
@@ -373,8 +357,67 @@ func (s *Store) AddSample(ctx context.Context, org, id int, in *SampleInput, sou
 		}
 		_, _ = s.DB.ExecContext(ctx, `UPDATE quality_samples SET violations = $2 WHERE id = $1`, sid, arr)
 	}
-	res.AlarmID = s.spcAlarm(ctx, org, c, broken, pts[idx].Value, at)
+	res.AlarmID = s.spcAlarm(ctx, org, c, broken, value, at)
 	return res, nil
+}
+
+// sampleRefs checks the order and the lot a sample names (the machine's
+// active order when it names none).
+func (s *Store) sampleRefs(ctx context.Context, org int, c *Characteristic, in *SampleInput) error {
+	if in.OrderID != nil {
+		if _, err := s.GetOrder(ctx, org, *in.OrderID); err != nil {
+			return invalid("order %d is not an order of this organization", *in.OrderID)
+		}
+	} else if c.AssetID != nil {
+		if o, _ := s.ActiveOrderOn(ctx, org, *c.AssetID); o != nil {
+			in.OrderID = &o.ID
+		}
+	}
+	if in.LotID != nil {
+		if _, err := s.GetLot(ctx, org, *in.LotID); err != nil {
+			return invalid("lot %d is not a lot of this organization", *in.LotID)
+		}
+	}
+	return nil
+}
+
+// judge applies the run rules to the subgroup sid among the recent ones and
+// answers the rules it breaks and its plotted value (ok false when it is not
+// among them).
+func (s *Store) judge(ctx context.Context, org int, c *Characteristic, sid int64, at time.Time) ([]int, float64, bool, error) {
+	recent, err := s.samples(ctx, org, c.ID, time.Time{}, at, 40)
+	if err != nil {
+		return nil, 0, false, err
+	}
+	subs := make([]spc.Subgroup, len(recent))
+	idx := -1
+	for i := range recent {
+		subs[i] = recent[i].subgroup()
+		if recent[i].ID == sid {
+			idx = i
+		}
+	}
+	if idx < 0 {
+		return nil, 0, false, nil
+	}
+	pts := spc.Points(c.Limits, subs)
+	z := make([]float64, len(pts))
+	for i := range pts {
+		z[i] = pts[i].Z
+	}
+	broken := spc.Check(z, c.Rules, c.RuleSet)[idx]
+	// The dispersion chart out of its limits counts as rule 1 too.
+	if p := pts[idx]; dispersionOut(&p, c.Limits) && !hasInt(broken, 1) && hasInt(c.Rules, 1) {
+		broken = append([]int{1}, broken...)
+	}
+	if broken == nil {
+		broken = []int{}
+	}
+	return broken, pts[idx].Value, true, nil
+}
+
+func dispersionOut(p *spc.Point, l *spc.Limits) bool {
+	return p.Disp != nil && l.DispUCL > 0 && (*p.Disp > l.DispUCL || *p.Disp < l.DispLCL)
 }
 
 func hasInt(xs []int, v int) bool {

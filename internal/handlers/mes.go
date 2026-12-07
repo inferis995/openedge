@@ -108,7 +108,7 @@ func mesAudit(c *gin.Context, h *MESHandler, action string, details map[string]i
 
 // ── Production orders ───────────────────────────────────────────────────
 
-// ListOrders GET /api/production-orders?status=running,paused&asset_id=&q=&limit=
+// ListOrders GET /api/production-orders?status=running,paused&asset_id=&q=&limit=.
 func (h *MESHandler) ListOrders(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -174,7 +174,7 @@ func (h *MESHandler) CurrentOrder(c *gin.Context) {
 	c.JSON(http.StatusOK, s)
 }
 
-// CreateOrder POST /api/production-orders
+// CreateOrder POST /api/production-orders.
 func (h *MESHandler) CreateOrder(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -194,7 +194,7 @@ func (h *MESHandler) CreateOrder(c *gin.Context) {
 	c.JSON(http.StatusCreated, o)
 }
 
-// UpdateOrder PUT /api/production-orders/:id
+// UpdateOrder PUT /api/production-orders/:id.
 func (h *MESHandler) UpdateOrder(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -218,7 +218,7 @@ func (h *MESHandler) UpdateOrder(c *gin.Context) {
 	c.JSON(http.StatusOK, o)
 }
 
-// DeleteOrder DELETE /api/production-orders/:id
+// DeleteOrder DELETE /api/production-orders/:id.
 func (h *MESHandler) DeleteOrder(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -264,7 +264,7 @@ func (h *MESHandler) OrderAction(c *gin.Context) {
 	c.JSON(http.StatusOK, o)
 }
 
-// OrderQuantity POST /api/production-orders/:id/quantities {"good": 10, "scrap": 2, "reason": ""}
+// OrderQuantity POST /api/production-orders/:id/quantities {"good": 10, "scrap": 2, "reason": ""}.
 func (h *MESHandler) OrderQuantity(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -292,7 +292,7 @@ func (h *MESHandler) OrderQuantity(c *gin.Context) {
 	c.JSON(http.StatusOK, o)
 }
 
-// OrderEvents GET /api/production-orders/:id/events
+// OrderEvents GET /api/production-orders/:id/events.
 func (h *MESHandler) OrderEvents(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -316,7 +316,7 @@ func (h *MESHandler) OrderEvents(c *gin.Context) {
 
 // ── Downtime ─────────────────────────────────────────────────────────────
 
-// ListDowntime GET /api/downtime/events?asset_id=&shift_id=&reason_id=&from=&to=&unjustified=true&open=true&all_time=true
+// ListDowntime GET /api/downtime/events?asset_id=&shift_id=&reason_id=&from=&to=&unjustified=true&open=true&all_time=true.
 func (h *MESHandler) ListDowntime(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -332,7 +332,7 @@ func (h *MESHandler) ListDowntime(c *gin.Context) {
 		}
 		f.From, f.To = from, to
 	}
-	list, err := h.Store.ListDowntime(c.Request.Context(), org, f)
+	list, err := h.Store.ListDowntime(c.Request.Context(), org, &f)
 	if err != nil {
 		mesError(c, err)
 		return
@@ -340,7 +340,7 @@ func (h *MESHandler) ListDowntime(c *gin.Context) {
 	c.JSON(http.StatusOK, list)
 }
 
-// GetDowntime GET /api/downtime/events/:id
+// GetDowntime GET /api/downtime/events/:id.
 func (h *MESHandler) GetDowntime(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -358,7 +358,7 @@ func (h *MESHandler) GetDowntime(c *gin.Context) {
 	c.JSON(http.StatusOK, e)
 }
 
-// RecordDowntime POST /api/downtime/events {"asset_id", "start_at", "end_at", "reason_id", "comment"}
+// RecordDowntime POST /api/downtime/events {"asset_id", "start_at", "end_at", "reason_id", "comment"}.
 func (h *MESHandler) RecordDowntime(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -384,7 +384,7 @@ func (h *MESHandler) RecordDowntime(c *gin.Context) {
 	c.JSON(http.StatusCreated, e)
 }
 
-// JustifyDowntime PUT /api/downtime/events/:id/justify {"reason_id": 3, "comment": "…"}
+// JustifyDowntime PUT /api/downtime/events/:id/justify {"reason_id": 3, "comment": "…"}.
 func (h *MESHandler) JustifyDowntime(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -411,7 +411,7 @@ func (h *MESHandler) JustifyDowntime(c *gin.Context) {
 	c.JSON(http.StatusOK, e)
 }
 
-// ListReasons GET /api/downtime/reasons
+// ListReasons GET /api/downtime/reasons.
 func (h *MESHandler) ListReasons(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -425,7 +425,7 @@ func (h *MESHandler) ListReasons(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"reasons": list, "oee_losses": mes.OEELosses})
 }
 
-// SaveReason POST /api/downtime/reasons, PUT /api/downtime/reasons/:id
+// SaveReason POST /api/downtime/reasons, PUT /api/downtime/reasons/:id.
 func (h *MESHandler) SaveReason(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -455,7 +455,7 @@ func (h *MESHandler) SaveReason(c *gin.Context) {
 	c.JSON(status, saved)
 }
 
-// DeleteReason DELETE /api/downtime/reasons/:id
+// DeleteReason DELETE /api/downtime/reasons/:id.
 func (h *MESHandler) DeleteReason(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -487,7 +487,7 @@ func (h *MESHandler) SeedReasons(c *gin.Context) {
 	c.JSON(http.StatusCreated, gin.H{"created": n})
 }
 
-// ListDetectors GET /api/downtime/detectors
+// ListDetectors GET /api/downtime/detectors.
 func (h *MESHandler) ListDetectors(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -501,7 +501,7 @@ func (h *MESHandler) ListDetectors(c *gin.Context) {
 	c.JSON(http.StatusOK, list)
 }
 
-// SaveDetector PUT /api/downtime/detectors {"asset_id", "source", "run_tag_id", "min_seconds", "enabled"}
+// SaveDetector PUT /api/downtime/detectors {"asset_id", "source", "run_tag_id", "min_seconds", "enabled"}.
 func (h *MESHandler) SaveDetector(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -521,7 +521,7 @@ func (h *MESHandler) SaveDetector(c *gin.Context) {
 	c.JSON(http.StatusOK, saved)
 }
 
-// DeleteDetector DELETE /api/downtime/detectors/:id
+// DeleteDetector DELETE /api/downtime/detectors/:id.
 func (h *MESHandler) DeleteDetector(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -538,7 +538,7 @@ func (h *MESHandler) DeleteDetector(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// DowntimePareto GET /api/downtime/pareto?group_by=reason|machine|shift|category|loss&asset_id=&shift_id=&from=&to=
+// DowntimePareto GET /api/downtime/pareto?group_by=reason|machine|shift|category|loss&asset_id=&shift_id=&from=&to=.
 func (h *MESHandler) DowntimePareto(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -548,7 +548,7 @@ func (h *MESHandler) DowntimePareto(c *gin.Context) {
 	if !ok {
 		return
 	}
-	res, err := h.Store.DowntimePareto(c.Request.Context(), org, mes.ParetoQuery{GroupBy: c.Query("group_by"),
+	res, err := h.Store.DowntimePareto(c.Request.Context(), org, &mes.ParetoQuery{GroupBy: c.Query("group_by"),
 		AssetID: intQuery(c, "asset_id"), ShiftID: intQuery(c, "shift_id"), From: from, To: to})
 	if err != nil {
 		mesError(c, err)
@@ -568,7 +568,7 @@ func (h *MESHandler) DowntimeReliability(c *gin.Context) {
 		return
 	}
 	planned := h.Store.PlannedSeconds(c.Request.Context(), org, from, to)
-	r, err := h.Store.MachineReliability(c.Request.Context(), org, mes.ParetoQuery{AssetID: intQuery(c, "asset_id"), From: from, To: to}, planned)
+	r, err := h.Store.MachineReliability(c.Request.Context(), org, &mes.ParetoQuery{AssetID: intQuery(c, "asset_id"), From: from, To: to}, planned)
 	if err != nil {
 		mesError(c, err)
 		return
@@ -580,7 +580,7 @@ func (h *MESHandler) DowntimeReliability(c *gin.Context) {
 
 // ── Quality (SPC) ────────────────────────────────────────────────────────
 
-// ListCharacteristics GET /api/quality/characteristics
+// ListCharacteristics GET /api/quality/characteristics.
 func (h *MESHandler) ListCharacteristics(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -594,7 +594,7 @@ func (h *MESHandler) ListCharacteristics(c *gin.Context) {
 	c.JSON(http.StatusOK, list)
 }
 
-// GetCharacteristic GET /api/quality/characteristics/:id
+// GetCharacteristic GET /api/quality/characteristics/:id.
 func (h *MESHandler) GetCharacteristic(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -612,7 +612,7 @@ func (h *MESHandler) GetCharacteristic(c *gin.Context) {
 	c.JSON(http.StatusOK, ch)
 }
 
-// SaveCharacteristic POST /api/quality/characteristics, PUT …/:id
+// SaveCharacteristic POST /api/quality/characteristics, PUT …/:id.
 func (h *MESHandler) SaveCharacteristic(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -642,7 +642,7 @@ func (h *MESHandler) SaveCharacteristic(c *gin.Context) {
 	c.JSON(status, saved)
 }
 
-// DeleteCharacteristic DELETE /api/quality/characteristics/:id
+// DeleteCharacteristic DELETE /api/quality/characteristics/:id.
 func (h *MESHandler) DeleteCharacteristic(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -660,7 +660,7 @@ func (h *MESHandler) DeleteCharacteristic(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// AddSample POST /api/quality/characteristics/:id/samples {"values": [...]} or {"sample_size", "defects"}
+// AddSample POST /api/quality/characteristics/:id/samples {"values": [...]} or {"sample_size", "defects"}.
 func (h *MESHandler) AddSample(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -765,7 +765,7 @@ func (h *MESHandler) DueSamples(c *gin.Context) {
 
 // ── Traceability ─────────────────────────────────────────────────────────
 
-// ListLots GET /api/traceability/lots?q=&kind=&limit=
+// ListLots GET /api/traceability/lots?q=&kind=&limit=.
 func (h *MESHandler) ListLots(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -802,7 +802,7 @@ func (h *MESHandler) GetLot(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"lot": l, "links": links})
 }
 
-// SaveLot POST /api/traceability/lots, PUT …/:id
+// SaveLot POST /api/traceability/lots, PUT …/:id.
 func (h *MESHandler) SaveLot(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -832,7 +832,7 @@ func (h *MESHandler) SaveLot(c *gin.Context) {
 	c.JSON(status, saved)
 }
 
-// DeleteLot DELETE /api/traceability/lots/:id
+// DeleteLot DELETE /api/traceability/lots/:id.
 func (h *MESHandler) DeleteLot(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -850,7 +850,7 @@ func (h *MESHandler) DeleteLot(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// AddLink POST /api/traceability/links {"kind": "consumed", "order_id", "lot_id" | "lot_code", "quantity"}
+// AddLink POST /api/traceability/links {"kind": "consumed", "order_id", "lot_id" | "lot_code", "quantity"}.
 func (h *MESHandler) AddLink(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -870,7 +870,7 @@ func (h *MESHandler) AddLink(c *gin.Context) {
 	c.JSON(http.StatusCreated, l)
 }
 
-// DeleteLink DELETE /api/traceability/links/:id
+// DeleteLink DELETE /api/traceability/links/:id.
 func (h *MESHandler) DeleteLink(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -887,7 +887,7 @@ func (h *MESHandler) DeleteLink(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-// TraceLot GET /api/traceability/lots/:id/trace?direction=forward|backward&depth=&values=true
+// TraceLot GET /api/traceability/lots/:id/trace?direction=forward|backward&depth=&values=true.
 func (h *MESHandler) TraceLot(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -912,7 +912,7 @@ func (h *MESHandler) ERPFields(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"orders": erp.OrderFields, "confirmations": erp.ConfirmationFields, "directory": mes.ERPDir})
 }
 
-// ListConnectors GET /api/erp/connectors
+// ListConnectors GET /api/erp/connectors.
 func (h *MESHandler) ListConnectors(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -926,7 +926,7 @@ func (h *MESHandler) ListConnectors(c *gin.Context) {
 	c.JSON(http.StatusOK, list)
 }
 
-// GetConnector GET /api/erp/connectors/:id
+// GetConnector GET /api/erp/connectors/:id.
 func (h *MESHandler) GetConnector(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -944,7 +944,7 @@ func (h *MESHandler) GetConnector(c *gin.Context) {
 	c.JSON(http.StatusOK, cn)
 }
 
-// SaveConnector POST /api/erp/connectors, PUT …/:id
+// SaveConnector POST /api/erp/connectors, PUT …/:id.
 func (h *MESHandler) SaveConnector(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -974,7 +974,7 @@ func (h *MESHandler) SaveConnector(c *gin.Context) {
 	c.JSON(status, saved)
 }
 
-// DeleteConnector DELETE /api/erp/connectors/:id
+// DeleteConnector DELETE /api/erp/connectors/:id.
 func (h *MESHandler) DeleteConnector(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
@@ -1071,7 +1071,7 @@ func (h *MESHandler) ExportCSV(c *gin.Context) {
 	c.Data(http.StatusOK, "text/csv; charset=utf-8", b)
 }
 
-// ConnectorRuns GET /api/erp/connectors/:id/runs
+// ConnectorRuns GET /api/erp/connectors/:id/runs.
 func (h *MESHandler) ConnectorRuns(c *gin.Context) {
 	org, cn, ok := h.connector(c)
 	if !ok {

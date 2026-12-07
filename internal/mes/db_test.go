@@ -26,9 +26,7 @@ func testStore(t *testing.T) (*Store, *sql.DB) {
 	}
 	ctx := context.Background()
 	admin, err := sql.Open("postgres", dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
+	must(t, err)
 	schema := fmt.Sprintf("mes_test_%d", time.Now().UnixNano())
 	if _, cerr := admin.ExecContext(ctx, `CREATE SCHEMA `+schema); cerr != nil {
 		t.Fatal(cerr)
@@ -42,9 +40,7 @@ func testStore(t *testing.T) (*Store, *sql.DB) {
 		sep = "&"
 	}
 	conn, err := sql.Open("postgres", dsn+sep+"search_path="+schema)
-	if err != nil {
-		t.Fatal(err)
-	}
+	must(t, err)
 	conn.SetMaxOpenConns(4)
 	t.Cleanup(func() { _ = conn.Close() })
 	for _, q := range []string{
@@ -82,6 +78,13 @@ func testStore(t *testing.T) (*Store, *sql.DB) {
 	return &Store{DB: conn}, conn
 }
 
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func strp(s string) *string     { return &s }
 func intp(i int) *int           { return &i }
 func floatp(f float64) *float64 { return &f }
@@ -96,26 +99,22 @@ func TestOrderLifecycleAndCounters(t *testing.T) {
 	st.Hooks.OrderChanged = func(org int, o *Order, ev, prev string) { changes = append(changes, ev+":"+o.Status) }
 	o, err := st.CreateOrder(ctx, 1, &OrderInput{Code: strp("OP-1"), Item: strp("ART"), Quantity: floatp(100), AssetID: intp(1),
 		TotalTagID: intp(1), ScrapTagID: intp(2), IdealCycleS: floatp(2)}, "tester", "", 0, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := st.CreateOrder(ctx, 1, &OrderInput{Code: strp("OP-1")}, "tester", "", 0, ""); !IsValidation(err) {
+	must(t, err)
+	if _, err = st.CreateOrder(ctx, 1, &OrderInput{Code: strp("OP-1")}, "tester", "", 0, ""); !IsValidation(err) {
 		t.Fatalf("duplicate code: %v", err)
 	}
-	if _, err := st.CreateOrder(ctx, 1, &OrderInput{Code: strp("X"), AssetID: intp(3)}, "tester", "", 0, ""); !IsValidation(err) {
+	if _, err = st.CreateOrder(ctx, 1, &OrderInput{Code: strp("X"), AssetID: intp(3)}, "tester", "", 0, ""); !IsValidation(err) {
 		t.Fatalf("another organization's machine: %v", err)
 	}
-	if _, err := st.ApplyAction(ctx, 1, o.ID, ActionPause, "op", ""); !IsValidation(err) {
+	if _, err = st.ApplyAction(ctx, 1, o.ID, ActionPause, "op", ""); !IsValidation(err) {
 		t.Fatalf("pause a planned order: %v", err)
 	}
-	if _, err := st.ApplyAction(ctx, 1, o.ID, ActionStart, "op", ""); err != nil {
-		t.Fatal(err)
-	}
+	_, err = st.ApplyAction(ctx, 1, o.ID, ActionStart, "op", "")
+	must(t, err)
 	feed := func(tag int, role string, v float64) {
 		t.Helper()
-		if _, err := st.ApplyCounter(ctx, CounterReading{OrderID: o.ID, Role: role, TagID: tag, Value: v}); err != nil {
-			t.Fatal(err)
-		}
+		_, err = st.ApplyCounter(ctx, CounterReading{OrderID: o.ID, Role: role, TagID: tag, Value: v})
+		must(t, err)
 	}
 	// total: 1000 → 1030, reset to 0, → 20; scrap 5 → 8.
 	for _, v := range []float64{1000, 1010, 1030, 0, 20} {
@@ -127,18 +126,15 @@ func TestOrderLifecycleAndCounters(t *testing.T) {
 	if o2.Good+o2.Scrap != 50 || o2.Scrap != 3 || o2.Good != 47 {
 		t.Fatalf("after reset: good %v scrap %v", o2.Good, o2.Scrap)
 	}
-	if _, err := st.ApplyAction(ctx, 1, o.ID, ActionPause, "op", "cambio bobina"); err != nil {
-		t.Fatal(err)
-	}
+	_, err = st.ApplyAction(ctx, 1, o.ID, ActionPause, "op", "cambio bobina")
+	must(t, err)
 	feed(1, "total", 60) // while paused: not the order's
-	if _, err := st.ApplyAction(ctx, 1, o.ID, ActionResume, "op", ""); err != nil {
-		t.Fatal(err)
-	}
+	_, err = st.ApplyAction(ctx, 1, o.ID, ActionResume, "op", "")
+	must(t, err)
 	feed(1, "total", 70) // first reading after the resume: the new start
 	feed(1, "total", 80)
-	if _, err := st.AddQuantity(ctx, 1, o.ID, 0, 2, "scarto a mano", "op"); err != nil {
-		t.Fatal(err)
-	}
+	_, err = st.AddQuantity(ctx, 1, o.ID, 0, 2, "scarto a mano", "op")
+	must(t, err)
 	o2, _ = st.GetOrder(ctx, 1, o.ID)
 	if o2.Good != 57 || o2.Scrap != 5 {
 		t.Fatalf("after resume: good %v scrap %v", o2.Good, o2.Scrap)
@@ -146,24 +142,16 @@ func TestOrderLifecycleAndCounters(t *testing.T) {
 	// A second order on the same machine cannot start.
 	other, _ := st.CreateOrder(ctx, 1, &OrderInput{Code: strp("OP-2"), AssetID: intp(1)}, "tester", "", 0, "")
 	var conflict *ConflictError
-	if _, err := st.ApplyAction(ctx, 1, other.ID, ActionStart, "op", ""); err == nil || !asConflict(err, &conflict) {
+	if _, err = st.ApplyAction(ctx, 1, other.ID, ActionStart, "op", ""); err == nil || !asConflict(err, &conflict) {
 		t.Fatalf("second active order: %v", err)
 	}
-	if _, err := st.GetOrder(ctx, 2, o.ID); err != ErrNotFound {
-		t.Fatalf("another organization reads the order: %v", err)
-	}
-	if _, err := st.ApplyAction(ctx, 2, o.ID, ActionComplete, "x", ""); err != ErrNotFound {
-		t.Fatalf("another organization completes it: %v", err)
-	}
+	checkOtherOrg(ctx, t, st, o.ID)
 	for _, a := range []string{ActionComplete, ActionClose} {
-		if _, err := st.ApplyAction(ctx, 1, o.ID, a, "op", ""); err != nil {
-			t.Fatal(err)
-		}
+		_, err = st.ApplyAction(ctx, 1, o.ID, a, "op", "")
+		must(t, err)
 	}
 	sum, err := st.Summary(ctx, 1, o.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
+	must(t, err)
 	if sum.Order.Status != StatusClosed || len(sum.Events) < 6 || sum.OEE.Quality == nil {
 		t.Fatalf("summary %+v", sum)
 	}
@@ -175,6 +163,17 @@ func TestOrderLifecycleAndCounters(t *testing.T) {
 	}
 }
 
+// checkOtherOrg: another organization neither reads nor moves the order.
+func checkOtherOrg(ctx context.Context, t *testing.T, st *Store, id int64) {
+	t.Helper()
+	if _, err := st.GetOrder(ctx, 2, id); err != ErrNotFound {
+		t.Fatalf("another organization reads the order: %v", err)
+	}
+	if _, err := st.ApplyAction(ctx, 2, id, ActionComplete, "x", ""); err != ErrNotFound {
+		t.Fatalf("another organization completes it: %v", err)
+	}
+}
+
 func asConflict(err error, target **ConflictError) bool {
 	c, ok := err.(*ConflictError)
 	if ok {
@@ -183,14 +182,13 @@ func asConflict(err error, target **ConflictError) bool {
 	return ok
 }
 
-// Stops recorded, justified, analysed; the loss tree fed; isolation.
+// Stops recorded, justified, analyzed; the loss tree fed; isolation.
 func TestDowntimeStore(t *testing.T) {
 	st, conn := testStore(t)
 	ctx := context.Background()
 	base := time.Now().Add(-2 * time.Hour).Truncate(time.Second)
-	if _, err := st.SeedReasons(ctx, 1); err != nil {
-		t.Fatal(err)
-	}
+	_, err := st.SeedReasons(ctx, 1)
+	must(t, err)
 	reasons, _ := st.ListReasons(ctx, 1)
 	byCode := map[string]int{}
 	for _, r := range reasons {
@@ -200,48 +198,40 @@ func TestDowntimeStore(t *testing.T) {
 		t.Fatalf("seed %v", byCode)
 	}
 	id1, err := st.OpenStop(ctx, 1, 1, base, "stopped")
-	if err != nil {
-		t.Fatal(err)
-	}
+	must(t, err)
 	if again, _ := st.OpenStop(ctx, 1, 1, base.Add(time.Second), "stopped"); again != id1 {
 		t.Fatalf("a second open stop on the machine: %d", again)
 	}
-	if err := st.CloseStop(ctx, 1, base.Add(10*time.Minute)); err != nil {
-		t.Fatal(err)
-	}
+	err = st.CloseStop(ctx, 1, base.Add(10*time.Minute))
+	must(t, err)
 	id2, _ := st.OpenStop(ctx, 1, 1, base.Add(20*time.Minute), "setup")
 	_ = st.CloseStop(ctx, 1, base.Add(25*time.Minute))
 	id3, _ := st.OpenStop(ctx, 1, 1, base.Add(40*time.Minute), "stopped")
 	_ = st.CloseStop(ctx, 1, base.Add(42*time.Minute))
-	if _, err := st.Justify(ctx, 1, id1, byCode["BRK.MEC"], "cuscinetto", "op"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := st.Justify(ctx, 1, id2, byCode["SET"], "", "op"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := st.Justify(ctx, 2, id3, 0, "", "rival"); err != ErrNotFound {
+	_, err = st.Justify(ctx, 1, id1, byCode["BRK.MEC"], "cuscinetto", "op")
+	must(t, err)
+	_, err = st.Justify(ctx, 1, id2, byCode["SET"], "", "op")
+	must(t, err)
+	if _, err = st.Justify(ctx, 2, id3, 0, "", "rival"); err != ErrNotFound {
 		t.Fatalf("another organization justifies: %v", err)
 	}
-	p, err := st.DowntimePareto(ctx, 1, ParetoQuery{From: base.Add(-time.Hour), To: base.Add(time.Hour)})
-	if err != nil {
-		t.Fatal(err)
-	}
+	p, err := st.DowntimePareto(ctx, 1, &ParetoQuery{From: base.Add(-time.Hour), To: base.Add(time.Hour)})
+	must(t, err)
 	if p.Stops != 3 || p.UnjustifiedStops != 1 || p.Bars[0].Label != "Guasto meccanico" || p.Bars[0].Seconds != 600 {
 		t.Fatalf("pareto %+v", p)
 	}
-	r, _ := st.MachineReliability(ctx, 1, ParetoQuery{AssetID: 1, From: base.Add(-time.Hour), To: base.Add(time.Hour)}, 7200)
+	r, _ := st.MachineReliability(ctx, 1, &ParetoQuery{AssetID: 1, From: base.Add(-time.Hour), To: base.Add(time.Hour)}, 7200)
 	if r.Failures != 2 || r.MTTRSeconds != 360 {
 		t.Fatalf("reliability %+v", r)
 	}
-	if err := st.PopulateDowntimeLosses(ctx, time.Now()); err != nil {
-		t.Fatal(err)
-	}
+	err = st.PopulateDowntimeLosses(ctx, time.Now())
+	must(t, err)
 	var n int
 	_ = conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM oee_loss_events WHERE source = 'downtime'`).Scan(&n)
 	if n != 3 {
 		t.Fatalf("loss events %d, want 3 (breakdown, setup, unjustified)", n)
 	}
-	other, _ := st.ListDowntime(ctx, 2, DowntimeFilter{})
+	other, _ := st.ListDowntime(ctx, 2, &DowntimeFilter{})
 	if len(other) != 0 {
 		t.Fatalf("another organization lists %d stops", len(other))
 	}
@@ -266,36 +256,29 @@ func TestSPCAlarm(t *testing.T) {
 	}
 	c, err := st.SaveCharacteristic(ctx, 1, 0, &Characteristic{Name: "Diametro", Chart: "xbar_r", SubgroupSize: 3, TagID: intp(4),
 		LSL: floatp(9), USL: floatp(11), Enabled: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := st.SaveCharacteristic(ctx, 2, 0, &Characteristic{Name: "X", Chart: "imr", TagID: intp(4)}); !IsValidation(err) {
+	must(t, err)
+	if _, err = st.SaveCharacteristic(ctx, 2, 0, &Characteristic{Name: "X", Chart: "imr", TagID: intp(4)}); !IsValidation(err) {
 		t.Fatalf("another organization's tag: %v", err)
 	}
 	t0 := time.Now().Add(-time.Hour)
 	for i := 0; i < 20; i++ {
 		at := t0.Add(time.Duration(i) * time.Minute)
 		d := float64(i%3) * 0.05
-		if _, err := st.AddSample(ctx, 1, c.ID, &SampleInput{Values: []float64{10 + d, 10.1 - d, 9.95 + d}, TakenAt: &at}, "manual", "op"); err != nil {
-			t.Fatal(err)
-		}
+		_, err = st.AddSample(ctx, 1, c.ID, &SampleInput{Values: []float64{10 + d, 10.1 - d, 9.95 + d}, TakenAt: &at}, "manual", "op")
+		must(t, err)
 	}
-	if _, err := st.AddSample(ctx, 1, c.ID, &SampleInput{Values: []float64{10}}, "manual", "op"); !IsValidation(err) {
+	if _, err = st.AddSample(ctx, 1, c.ID, &SampleInput{Values: []float64{10}}, "manual", "op"); !IsValidation(err) {
 		t.Fatal("a short subgroup accepted")
 	}
-	if _, err := st.SetBaseline(ctx, 1, c.ID, t0.Add(-time.Minute), t0.Add(30*time.Minute)); err != nil {
-		t.Fatal(err)
-	}
+	_, err = st.SetBaseline(ctx, 1, c.ID, t0.Add(-time.Minute), t0.Add(30*time.Minute))
+	must(t, err)
 	res, err := st.AddSample(ctx, 1, c.ID, &SampleInput{Values: []float64{12, 12.1, 11.9}}, "manual", "op")
-	if err != nil {
-		t.Fatal(err)
-	}
+	must(t, err)
 	if len(res.Violations) == 0 || res.Violations[0] != 1 || opened != 1 || res.AlarmID == nil || *res.AlarmID != 99 {
 		t.Fatalf("violation %+v opened %d", res, opened)
 	}
-	if _, err := st.AddSample(ctx, 1, c.ID, &SampleInput{Values: []float64{10.02, 10.03, 9.99}}, "manual", "op"); err != nil {
-		t.Fatal(err)
-	}
+	_, err = st.AddSample(ctx, 1, c.ID, &SampleInput{Values: []float64{10.02, 10.03, 9.99}}, "manual", "op")
+	must(t, err)
 	if cleared != 1 {
 		t.Fatalf("cleared %d", cleared)
 	}
@@ -317,16 +300,13 @@ func TestTraceStore(t *testing.T) {
 		{Kind: LinkConsumed, LotCode: "RAW-2", Item: "vernice", Quantity: 1}, {Kind: LinkProduced, LotCode: "FIN-1", Quantity: 100}} {
 		l := l
 		l.OrderID = o.ID
-		if _, err := st.AddLink(ctx, 1, &l, "op"); err != nil {
-			t.Fatal(err)
-		}
+		_, err := st.AddLink(ctx, 1, &l, "op")
+		must(t, err)
 	}
 	raw, _ := st.LotByCode(ctx, 1, "RAW-1")
 	fin, _ := st.LotByCode(ctx, 1, "FIN-1")
 	fw, err := st.TraceLot(ctx, 1, raw.ID, Forward, 0, true)
-	if err != nil {
-		t.Fatal(err)
-	}
+	must(t, err)
 	if len(fw.Nodes) != 3 || fw.Nodes[2].Type != "order" || fin.Kind != "finished" {
 		t.Fatalf("forward %+v", fw.Nodes)
 	}
@@ -348,14 +328,10 @@ func TestERPCSVRoundTrip(t *testing.T) {
 	st, _ := testStore(t)
 	ctx := context.Background()
 	c, err := st.SaveConnector(ctx, 1, 0, &Connector{Name: "Gestionale", Kind: "csv", Enabled: true})
-	if err != nil {
-		t.Fatal(err)
-	}
+	must(t, err)
 	csvIn := "code;item;quantity;machine;planned_start\nOP-100;ART-1;50;Pressa 1;2026-12-07 08:00\nOP-101;ART-2;20;Nessuna;\nOP-102;ART-3;abc;;\n"
 	r, err := st.ImportCSV(ctx, 1, c, strings.NewReader(csvIn), "erp")
-	if err != nil {
-		t.Fatal(err)
-	}
+	must(t, err)
 	if r.Created != 1 || r.Errors != 2 {
 		t.Fatalf("first import %+v", r)
 	}
@@ -373,9 +349,8 @@ func TestERPCSVRoundTrip(t *testing.T) {
 		t.Fatalf("update %+v", r)
 	}
 	for _, a := range []string{ActionStart, ActionComplete, ActionClose} {
-		if _, err := st.ApplyAction(ctx, 1, o.ID, a, "op", ""); err != nil {
-			t.Fatal(err)
-		}
+		_, err = st.ApplyAction(ctx, 1, o.ID, a, "op", "")
+		must(t, err)
 	}
 	b, res, err := st.ExportCSV(ctx, 1, c, true)
 	if err != nil || res.Created != 1 || !strings.Contains(string(b), "OP-100;OP-100;ART-1;closed;0;0") {

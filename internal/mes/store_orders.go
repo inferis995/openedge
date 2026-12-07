@@ -169,58 +169,20 @@ type OrderInput struct {
 
 // apply sets the given fields on o, checking them.
 func (s *Store) applyInput(ctx context.Context, org int, o *Order, in *OrderInput) error {
-	str := func(p *string, dst *string, max int, what string) error {
-		if p == nil {
-			return nil
-		}
-		v := strings.TrimSpace(*p)
-		if len(v) > max {
-			return invalid("%s: at most %d characters", what, max)
-		}
-		*dst = v
-		return nil
+	if err := applyText(o, in); err != nil {
+		return err
 	}
-	for _, f := range []struct {
-		p   *string
-		d   *string
-		max int
-		w   string
-	}{{in.Code, &o.Code, 80, "code"}, {in.Item, &o.Item, 120, "item"}, {in.ItemDescription, &o.ItemDescription, 500, "item_description"},
-		{in.UOM, &o.UOM, 20, "uom"}, {in.Line, &o.Line, 120, "line"}, {in.Notes, &o.Notes, 2000, "notes"}} {
-		if err := str(f.p, f.d, f.max, f.w); err != nil {
-			return err
-		}
-	}
-	if o.Code == "" {
-		return invalid("an order needs a code")
-	}
-	if in.Quantity != nil {
-		if *in.Quantity < 0 || math.IsNaN(*in.Quantity) || math.IsInf(*in.Quantity, 0) {
-			return invalid("quantity must be zero or more")
-		}
-		o.Quantity = *in.Quantity
-	}
-	if in.CounterMax != nil {
-		if *in.CounterMax < 0 {
-			return invalid("counter_max must be zero or more")
-		}
-		o.CounterMax = *in.CounterMax
-	}
-	if in.IdealCycleS != nil {
-		if *in.IdealCycleS < 0 {
-			return invalid("ideal_cycle_s must be zero or more")
-		}
-		o.IdealCycleS = *in.IdealCycleS
+	if err := applyNumbers(o, in); err != nil {
+		return err
 	}
 	if in.AssetID != nil {
+		o.AssetID = nil
 		if *in.AssetID > 0 {
 			if err := s.assetOf(ctx, org, *in.AssetID); err != nil {
 				return err
 			}
 			id := *in.AssetID
 			o.AssetID = &id
-		} else {
-			o.AssetID = nil
 		}
 	}
 	for _, t := range []struct {
@@ -230,14 +192,13 @@ func (s *Store) applyInput(ctx context.Context, org int, o *Order, in *OrderInpu
 		if t.in == nil {
 			continue
 		}
+		*t.dst = nil
 		if *t.in > 0 {
 			if err := s.tagOf(ctx, org, *t.in); err != nil {
 				return err
 			}
 			id := *t.in
 			*t.dst = &id
-		} else {
-			*t.dst = nil
 		}
 	}
 	if in.Routing != nil {
@@ -250,6 +211,53 @@ func (s *Store) applyInput(ctx context.Context, org int, o *Order, in *OrderInpu
 		}
 		o.Routing = *in.Routing
 	}
+	return applyPlan(o, in)
+}
+
+// applyText sets the order's words.
+func applyText(o *Order, in *OrderInput) error {
+	for _, f := range []struct {
+		p   *string
+		d   *string
+		max int
+		w   string
+	}{{in.Code, &o.Code, 80, "code"}, {in.Item, &o.Item, 120, "item"}, {in.ItemDescription, &o.ItemDescription, 500, "item_description"},
+		{in.UOM, &o.UOM, 20, "uom"}, {in.Line, &o.Line, 120, "line"}, {in.Notes, &o.Notes, 2000, "notes"}} {
+		if f.p == nil {
+			continue
+		}
+		v := strings.TrimSpace(*f.p)
+		if len(v) > f.max {
+			return invalid("%s: at most %d characters", f.w, f.max)
+		}
+		*f.d = v
+	}
+	if o.Code == "" {
+		return invalid("an order needs a code")
+	}
+	return nil
+}
+
+// applyNumbers sets the order's quantities, zero or more.
+func applyNumbers(o *Order, in *OrderInput) error {
+	for _, f := range []struct {
+		p *float64
+		d *float64
+		w string
+	}{{in.Quantity, &o.Quantity, "quantity"}, {in.CounterMax, &o.CounterMax, "counter_max"}, {in.IdealCycleS, &o.IdealCycleS, "ideal_cycle_s"}} {
+		if f.p == nil {
+			continue
+		}
+		if *f.p < 0 || math.IsNaN(*f.p) || math.IsInf(*f.p, 0) {
+			return invalid("%s must be zero or more", f.w)
+		}
+		*f.d = *f.p
+	}
+	return nil
+}
+
+// applyPlan sets the planned dates.
+func applyPlan(o *Order, in *OrderInput) error {
 	if in.PlannedStart != nil {
 		t := *in.PlannedStart
 		o.PlannedStart = &t
@@ -312,7 +320,7 @@ func (s *Store) UpdateOrder(ctx context.Context, org int, id int64, in *OrderInp
 			return nil, invalid("the order has started: only notes, quantity, ideal cycle, routing and planned dates may change")
 		}
 	}
-	if err := s.applyInput(ctx, org, o, in); err != nil {
+	if err = s.applyInput(ctx, org, o, in); err != nil {
 		return nil, err
 	}
 	_, err = s.DB.ExecContext(ctx, `
@@ -359,7 +367,7 @@ func (s *Store) ApplyAction(ctx context.Context, org int, id int64, action, by, 
 	defer func() { _ = tx.Rollback() }()
 	var from string
 	var asset sql.NullInt64
-	if err := tx.QueryRowContext(ctx, `SELECT status, asset_id FROM production_orders WHERE id = $1 AND org_id = $2 FOR UPDATE`,
+	if err = tx.QueryRowContext(ctx, `SELECT status, asset_id FROM production_orders WHERE id = $1 AND org_id = $2 FOR UPDATE`,
 		id, org).Scan(&from, &asset); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
@@ -371,48 +379,33 @@ func (s *Store) ApplyAction(ctx context.Context, org int, id int64, action, by, 
 		return nil, invalid("%s", err.Error())
 	}
 	if Active(to) && !Active(from) && asset.Valid {
-		var other string
-		err := tx.QueryRowContext(ctx, `SELECT code FROM production_orders WHERE asset_id = $1 AND org_id = $2 AND id <> $3
-			AND status IN ('running','paused') LIMIT 1`, asset.Int64, org, id).Scan(&other)
-		if err == nil {
-			return nil, &ConflictError{Msg: "order " + other + " is active on this machine: pause and complete it first"}
+		if err = machineFree(ctx, tx, org, int(asset.Int64), id); err != nil {
+			return nil, err
 		}
 	}
 	now := s.now()
-	set := ""
-	switch to {
-	case StatusRunning:
-		set = ", started_at = COALESCE(started_at, $3)"
-	case StatusCompleted:
-		set = ", completed_at = $3"
-	case StatusClosed:
-		set = ", closed_at = $3"
-	case StatusPaused:
-		if action == ActionReopen {
-			set = ", completed_at = NULL"
-		}
-	}
+	set, withTime := statusColumns(to, action)
 	args := []interface{}{id, to}
-	if strings.Contains(set, "$3") {
+	if withTime {
 		args = append(args, now)
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE production_orders SET status = $2, updated_at = NOW()`+set+` WHERE id = $1`, args...); err != nil {
+	if _, err = tx.ExecContext(ctx, `UPDATE production_orders SET status = $2, updated_at = NOW()`+set+` WHERE id = $1`, args...); err != nil {
 		return nil, err
 	}
 	if to == StatusRunning {
 		// Each start (and resume) counts from the counters' value now: what
 		// the machine counted before, or while the order was paused, is not
 		// the order's. Without a current value the next reading is the start.
-		if err := s.baselineCounters(ctx, tx, id); err != nil {
+		if err = s.baselineCounters(ctx, tx, id); err != nil {
 			return nil, err
 		}
 	}
 	shift, _ := s.shiftAt(ctx, org, now)
-	if _, err := tx.ExecContext(ctx, `INSERT INTO order_events (org_id, order_id, kind, from_status, to_status, source, reason, by_user, shift_id, at)
+	if _, err = tx.ExecContext(ctx, `INSERT INTO order_events (org_id, order_id, kind, from_status, to_status, source, reason, by_user, shift_id, at)
 		VALUES ($1, $2, 'status', $3, $4, 'manual', $5, $6, $7, $8)`, org, id, from, to, reason, by, nullInt(&shift), now); err != nil {
 		return nil, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err = tx.Commit(); err != nil {
 		return nil, err
 	}
 	o, err := s.GetOrder(ctx, org, id)
@@ -421,6 +414,38 @@ func (s *Store) ApplyAction(ctx context.Context, org int, id int64, action, by, 
 	}
 	s.kick()
 	return o, err
+}
+
+// machineFree refuses a second active order on a machine.
+func machineFree(ctx context.Context, tx *sql.Tx, org, asset int, id int64) error {
+	var other string
+	err := tx.QueryRowContext(ctx, `SELECT code FROM production_orders WHERE asset_id = $1 AND org_id = $2 AND id <> $3
+		AND status IN ('running','paused') LIMIT 1`, asset, org, id).Scan(&other)
+	if err == nil {
+		return &ConflictError{Msg: "order " + other + " is active on this machine: pause and complete it first"}
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	return err
+}
+
+// statusColumns is what else a move to a state sets, and whether it takes
+// the time ($3).
+func statusColumns(to, action string) (string, bool) {
+	switch to {
+	case StatusRunning:
+		return ", started_at = COALESCE(started_at, $3)", true
+	case StatusCompleted:
+		return ", completed_at = $3", true
+	case StatusClosed:
+		return ", closed_at = $3", true
+	case StatusPaused:
+		if action == ActionReopen {
+			return ", completed_at = NULL", false
+		}
+	}
+	return "", false
 }
 
 // baselineCounters sets where each counter of an order starts counting.
@@ -477,15 +502,15 @@ func (s *Store) AddQuantity(ctx context.Context, org int, id int64, good, scrap 
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `UPDATE production_orders SET good_qty = good_qty + $3, scrap_qty = scrap_qty + $4, updated_at = NOW()
+	if _, err = tx.ExecContext(ctx, `UPDATE production_orders SET good_qty = good_qty + $3, scrap_qty = scrap_qty + $4, updated_at = NOW()
 		WHERE id = $1 AND org_id = $2`, id, org, good, scrap); err != nil {
 		return nil, err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO order_events (org_id, order_id, kind, good_delta, scrap_delta, source, reason, by_user, shift_id, at)
+	if _, err = tx.ExecContext(ctx, `INSERT INTO order_events (org_id, order_id, kind, good_delta, scrap_delta, source, reason, by_user, shift_id, at)
 		VALUES ($1, $2, 'quantity', $3, $4, 'manual', $5, $6, $7, $8)`, org, id, good, scrap, reason, by, nullInt(&shift), now); err != nil {
 		return nil, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err = tx.Commit(); err != nil {
 		return nil, err
 	}
 	o, err = s.GetOrder(ctx, org, id)
@@ -588,7 +613,7 @@ func (s *Store) Summary(ctx context.Context, org int, id int64) (*OrderSummary, 
 	var planned, unplanned float64
 	if o.AssetID != nil && len(ivs) > 0 {
 		from, to := fromUnix(ivs[0].From), fromUnix(ivs[len(ivs)-1].To)
-		evs, err := s.ListDowntime(ctx, org, DowntimeFilter{AssetID: *o.AssetID, From: from, To: to, Limit: 1000})
+		evs, err := s.ListDowntime(ctx, org, &DowntimeFilter{AssetID: *o.AssetID, From: from, To: to, Limit: 1000})
 		if err != nil {
 			return nil, err
 		}
@@ -683,7 +708,7 @@ func (s *Store) ApplyCounter(ctx context.Context, r CounterReading) (bool, error
 	var status string
 	var max float64
 	var good, total, scrap sql.NullInt64
-	if err := tx.QueryRowContext(ctx, `SELECT org_id, status, counter_max, good_tag_id, total_tag_id, scrap_tag_id
+	if err = tx.QueryRowContext(ctx, `SELECT org_id, status, counter_max, good_tag_id, total_tag_id, scrap_tag_id
 		FROM production_orders WHERE id = $1 FOR UPDATE`, r.OrderID).Scan(&org, &status, &max, &good, &total, &scrap); err != nil {
 		return false, err
 	}
@@ -713,7 +738,7 @@ func (s *Store) ApplyCounter(ctx context.Context, r CounterReading) (bool, error
 	if reset {
 		resets = 1
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE production_order_counters SET last_value = $3, accumulated = accumulated + $4,
+	if _, err = tx.ExecContext(ctx, `UPDATE production_order_counters SET last_value = $3, accumulated = accumulated + $4,
 		resets = resets + $5, tag_id = $6, updated_at = NOW() WHERE order_id = $1 AND role = $2`,
 		r.OrderID, r.Role, r.Value, delta, resets, r.TagID); err != nil {
 		return false, err

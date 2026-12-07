@@ -142,99 +142,116 @@ func Compute(chart string, n int, base []Subgroup) (Limits, error) {
 	if len(base) < 2 {
 		return l, ErrTooFew
 	}
+	var err error
 	switch chart {
 	case XbarR, XbarS:
-		if n < 2 || n > MaxSubgroup {
-			return l, errors.New("spc: subgroups of 2 to 25 values")
-		}
-		f := FactorsFor(n)
-		var sumMean, sumDisp float64
-		for _, s := range base {
-			if len(s.Values) != n {
-				return l, errors.New("spc: every subgroup must have n values")
-			}
-			sumMean += Mean(s.Values)
-			if chart == XbarR {
-				sumDisp += Range(s.Values)
-			} else {
-				sumDisp += StdDev(s.Values)
-			}
-		}
-		k := float64(len(base))
-		l.CL = sumMean / k
-		l.DispCL = sumDisp / k
-		if chart == XbarR {
-			l.UCL, l.LCL = l.CL+f.A2*l.DispCL, l.CL-f.A2*l.DispCL
-			l.DispUCL, l.DispLCL = f.D4*l.DispCL, f.D3*l.DispCL
-			l.SigmaWithin = l.DispCL / f.D2
-		} else {
-			l.UCL, l.LCL = l.CL+f.A3*l.DispCL, l.CL-f.A3*l.DispCL
-			l.DispUCL, l.DispLCL = f.B4*l.DispCL, f.B3*l.DispCL
-			l.SigmaWithin = l.DispCL / f.C4
-		}
+		err = meanLimits(&l, n, base)
 	case IMR:
-		l.N = 1
-		xs := make([]float64, 0, len(base))
-		for _, s := range base {
-			if len(s.Values) < 1 {
-				return l, errors.New("spc: an individual needs a value")
-			}
-			xs = append(xs, s.Values[0])
-		}
-		mr := MovingRanges(xs)
-		l.CL = Mean(xs)
-		l.DispCL = Mean(mr)
-		f := FactorsFor(2)
-		l.SigmaWithin = l.DispCL / f.D2
-		l.UCL, l.LCL = l.CL+3*l.SigmaWithin, l.CL-3*l.SigmaWithin
-		l.DispUCL, l.DispLCL = f.D4*l.DispCL, 0
-	case P:
-		var d, size float64
-		for _, s := range base {
-			if s.Size <= 0 || s.Count < 0 || s.Count > s.Size {
-				return l, errors.New("spc: a p subgroup needs 0 <= defectives <= size, size > 0")
-			}
-			d += s.Count
-			size += s.Size
-		}
-		l.CL = d / size
-		nbar := size / float64(len(base))
-		l.Sigma = math.Sqrt(l.CL * (1 - l.CL) / nbar)
-		l.UCL, l.LCL = math.Min(1, l.CL+3*l.Sigma), math.Max(0, l.CL-3*l.Sigma)
-		return l, nil
-	case NP:
-		var d, size float64
-		for _, s := range base {
-			if s.Size <= 0 || s.Count < 0 || s.Count > s.Size {
-				return l, errors.New("spc: an np subgroup needs 0 <= defectives <= size, size > 0")
-			}
-			d += s.Count
-			size += s.Size
-		}
-		nbar := size / float64(len(base))
-		pbar := d / size
-		l.N = int(math.Round(nbar))
-		l.CL = nbar * pbar
-		l.Sigma = math.Sqrt(nbar * pbar * (1 - pbar))
-		l.UCL, l.LCL = l.CL+3*l.Sigma, math.Max(0, l.CL-3*l.Sigma)
-		return l, nil
+		err = individualLimits(&l, base)
+	case P, NP:
+		err = proportionLimits(&l, base)
+		return l, err
 	case C:
-		var c float64
-		for _, s := range base {
-			if s.Count < 0 {
-				return l, errors.New("spc: defects cannot be negative")
-			}
-			c += s.Count
-		}
-		l.CL = c / float64(len(base))
-		l.Sigma = math.Sqrt(l.CL)
-		l.UCL, l.LCL = l.CL+3*l.Sigma, math.Max(0, l.CL-3*l.Sigma)
-		return l, nil
+		err = countLimits(&l, base)
+		return l, err
 	default:
 		return l, errors.New("spc: unknown chart " + chart)
 	}
 	l.Sigma = (l.UCL - l.CL) / 3
-	return l, nil
+	return l, err
+}
+
+// meanLimits: X̄-R and X̄-S.
+func meanLimits(l *Limits, n int, base []Subgroup) error {
+	if n < 2 || n > MaxSubgroup {
+		return errors.New("spc: subgroups of 2 to 25 values")
+	}
+	f := FactorsFor(n)
+	var sumMean, sumDisp float64
+	for _, s := range base {
+		if len(s.Values) != n {
+			return errors.New("spc: every subgroup must have n values")
+		}
+		sumMean += Mean(s.Values)
+		if l.Chart == XbarR {
+			sumDisp += Range(s.Values)
+		} else {
+			sumDisp += StdDev(s.Values)
+		}
+	}
+	k := float64(len(base))
+	l.CL = sumMean / k
+	l.DispCL = sumDisp / k
+	if l.Chart == XbarR {
+		l.UCL, l.LCL = l.CL+f.A2*l.DispCL, l.CL-f.A2*l.DispCL
+		l.DispUCL, l.DispLCL = f.D4*l.DispCL, f.D3*l.DispCL
+		l.SigmaWithin = l.DispCL / f.D2
+		return nil
+	}
+	l.UCL, l.LCL = l.CL+f.A3*l.DispCL, l.CL-f.A3*l.DispCL
+	l.DispUCL, l.DispLCL = f.B4*l.DispCL, f.B3*l.DispCL
+	l.SigmaWithin = l.DispCL / f.C4
+	return nil
+}
+
+// individualLimits: I-MR.
+func individualLimits(l *Limits, base []Subgroup) error {
+	l.N = 1
+	xs := make([]float64, 0, len(base))
+	for _, s := range base {
+		if len(s.Values) < 1 {
+			return errors.New("spc: an individual needs a value")
+		}
+		xs = append(xs, s.Values[0])
+	}
+	f := FactorsFor(2)
+	l.CL = Mean(xs)
+	l.DispCL = Mean(MovingRanges(xs))
+	l.SigmaWithin = l.DispCL / f.D2
+	l.UCL, l.LCL = l.CL+3*l.SigmaWithin, l.CL-3*l.SigmaWithin
+	l.DispUCL, l.DispLCL = f.D4*l.DispCL, 0
+	return nil
+}
+
+// proportionLimits: p (the limits of the mean size; Points gives each
+// subgroup's) and np (the sizes taken as constant, their mean).
+func proportionLimits(l *Limits, base []Subgroup) error {
+	var d, size float64
+	for _, s := range base {
+		if s.Size <= 0 || s.Count < 0 || s.Count > s.Size {
+			return errors.New("spc: a " + l.Chart + " subgroup needs 0 <= defectives <= size, size > 0")
+		}
+		d += s.Count
+		size += s.Size
+	}
+	nbar := size / float64(len(base))
+	pbar := d / size
+	if l.Chart == P {
+		l.CL = pbar
+		l.Sigma = math.Sqrt(pbar * (1 - pbar) / nbar)
+		l.UCL, l.LCL = math.Min(1, l.CL+3*l.Sigma), math.Max(0, l.CL-3*l.Sigma)
+		return nil
+	}
+	l.N = int(math.Round(nbar))
+	l.CL = nbar * pbar
+	l.Sigma = math.Sqrt(nbar * pbar * (1 - pbar))
+	l.UCL, l.LCL = l.CL+3*l.Sigma, math.Max(0, l.CL-3*l.Sigma)
+	return nil
+}
+
+// countLimits: c.
+func countLimits(l *Limits, base []Subgroup) error {
+	var c float64
+	for _, s := range base {
+		if s.Count < 0 {
+			return errors.New("spc: defects cannot be negative")
+		}
+		c += s.Count
+	}
+	l.CL = c / float64(len(base))
+	l.Sigma = math.Sqrt(l.CL)
+	l.UCL, l.LCL = l.CL+3*l.Sigma, math.Max(0, l.CL-3*l.Sigma)
+	return nil
 }
 
 // Point is a subgroup's plotted statistic with the limits at that point.

@@ -333,9 +333,10 @@ func scanDowntime(sc interface{ Scan(...interface{}) error }, now time.Time) (*D
 
 // ListDowntime lists stops, newest first. A stop overlapping [From, To] is
 // in; zero times leave that side open.
-func (s *Store) ListDowntime(ctx context.Context, org int, f DowntimeFilter) ([]DowntimeEvent, error) {
-	if f.Limit <= 0 || f.Limit > 5000 {
-		f.Limit = 500
+func (s *Store) ListDowntime(ctx context.Context, org int, f *DowntimeFilter) ([]DowntimeEvent, error) {
+	limit := f.Limit
+	if limit <= 0 || limit > 5000 {
+		limit = 500
 	}
 	var from, to interface{}
 	if !f.From.IsZero() {
@@ -349,7 +350,7 @@ func (s *Store) ListDowntime(ctx context.Context, org int, f DowntimeFilter) ([]
 		AND ($5::timestamptz IS NULL OR COALESCE(e.end_at, NOW()) > $5) AND ($6::timestamptz IS NULL OR e.start_at < $6)
 		AND (NOT $7 OR e.reason_id IS NULL) AND (NOT $8 OR e.end_at IS NULL) AND ($9 OR e.planned_time)
 		ORDER BY e.start_at DESC LIMIT $10`,
-		org, f.AssetID, f.ShiftID, f.ReasonID, from, to, f.Unjustified, f.OpenOnly, f.IncludeUnplannedTime, f.Limit)
+		org, f.AssetID, f.ShiftID, f.ReasonID, from, to, f.Unjustified, f.OpenOnly, f.IncludeUnplannedTime, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -498,8 +499,8 @@ type ParetoResult struct {
 
 // stops reads the stops of a period clipped to it, as the analyses read
 // them.
-func (s *Store) stops(ctx context.Context, org int, q ParetoQuery) ([]Stop, []DowntimeEvent, error) {
-	evs, err := s.ListDowntime(ctx, org, DowntimeFilter{AssetID: q.AssetID, ShiftID: q.ShiftID, From: q.From, To: q.To, Limit: 5000})
+func (s *Store) stops(ctx context.Context, org int, q *ParetoQuery) ([]Stop, []DowntimeEvent, error) {
+	evs, err := s.ListDowntime(ctx, org, &DowntimeFilter{AssetID: q.AssetID, ShiftID: q.ShiftID, From: q.From, To: q.To, Limit: 5000})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -533,7 +534,7 @@ func (s *Store) stops(ctx context.Context, org int, q ParetoQuery) ([]Stop, []Do
 }
 
 // DowntimePareto groups a period's stops.
-func (s *Store) DowntimePareto(ctx context.Context, org int, q ParetoQuery) (*ParetoResult, error) {
+func (s *Store) DowntimePareto(ctx context.Context, org int, q *ParetoQuery) (*ParetoResult, error) {
 	stops, evs, err := s.stops(ctx, org, q)
 	if err != nil {
 		return nil, err
@@ -597,7 +598,7 @@ func (s *Store) DowntimePareto(ctx context.Context, org int, q ParetoQuery) (*Pa
 
 // MachineReliability is MTBF/MTTR of a machine (or of all, asset 0) over a
 // period, planned time from the shifts.
-func (s *Store) MachineReliability(ctx context.Context, org int, q ParetoQuery, plannedSeconds float64) (Reliability, error) {
+func (s *Store) MachineReliability(ctx context.Context, org int, q *ParetoQuery, plannedSeconds float64) (Reliability, error) {
 	stops, _, err := s.stops(ctx, org, q)
 	if err != nil {
 		return Reliability{}, err

@@ -260,18 +260,7 @@ func (s *Store) ImportRecords(ctx context.Context, org int, c *Connector, recs [
 			loc = l
 		}
 	}
-	assets := map[string]int{}
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, name FROM assets WHERE org_id = $1`, org)
-	if err == nil {
-		for rows.Next() {
-			var id int
-			var name string
-			if rows.Scan(&id, &name) == nil {
-				assets[strings.ToLower(name)] = id
-			}
-		}
-		_ = rows.Close()
-	}
+	assets := s.assetNames(ctx, org)
 	for _, rec := range recs {
 		eo, err := rec.ToOrder(c.Config.DateLayout, loc)
 		if err != nil {
@@ -279,80 +268,116 @@ func (s *Store) ImportRecords(ctx context.Context, org int, c *Connector, recs [
 			r.note("%v", err)
 			continue
 		}
-		// Only what the record carries: a field the ERP left out keeps
-		// its value on an update.
-		in := &OrderInput{Code: &eo.Code, Quantity: eo.Quantity, PlannedStart: eo.PlannedStart, PlannedEnd: eo.PlannedEnd,
-			IdealCycleS: eo.IdealCycleS}
-		for _, f := range []struct {
-			v   *string
-			dst **string
-		}{{&eo.Item, &in.Item}, {&eo.ItemDescription, &in.ItemDescription}, {&eo.UOM, &in.UOM}, {&eo.Line, &in.Line}, {&eo.Notes, &in.Notes}} {
-			if *f.v != "" {
-				*f.dst = f.v
-			}
-		}
-		if eo.Machine != "" {
-			id, ok := assets[strings.ToLower(eo.Machine)]
-			if !ok {
-				r.Errors++
-				r.note("order %s: no machine named %q", eo.Code, eo.Machine)
-				continue
-			}
-			in.AssetID = &id
-		}
-		hash := rec.Hash()
-		var prevHash string
-		var prevOrder sql.NullInt64
-		err = s.DB.QueryRowContext(ctx, `SELECT hash, order_id FROM erp_imports WHERE connector_id = $1 AND external_ref = $2`,
-			c.ID, eo.ExternalRef).Scan(&prevHash, &prevOrder)
-		switch {
-		case err == nil && prevHash == hash:
-			r.Skipped++
-			continue
-		case err == nil && prevOrder.Valid:
-			o, gerr := s.GetOrder(ctx, org, prevOrder.Int64)
-			if gerr != nil || (o.Status != StatusPlanned && o.Status != StatusReleased) {
-				r.Skipped++
-				r.note("order %s changed in the ERP after it started: not updated", eo.Code)
-				continue
-			}
-			if _, uerr := s.UpdateOrder(ctx, org, o.ID, in); uerr != nil {
-				r.Errors++
-				r.note("order %s: %v", eo.Code, uerr)
-				continue
-			}
-			_, _ = s.DB.ExecContext(ctx, `UPDATE erp_imports SET hash = $3, imported_at = NOW() WHERE connector_id = $1 AND external_ref = $2`,
-				c.ID, eo.ExternalRef, hash)
-			r.Updated++
-			r.Orders = append(r.Orders, eo.Code)
-			continue
-		case err != nil && !errors.Is(err, sql.ErrNoRows):
-			r.Errors++
-			r.note("order %s: %v", eo.Code, err)
-			continue
-		}
-		if existing, _ := s.OrderByCode(ctx, org, eo.Code); existing != nil {
-			r.Skipped++
-			r.note("order %s exists already and did not come from this connector", eo.Code)
-			continue
-		}
-		o, err := s.CreateOrder(ctx, org, in, by, "erp:"+c.Name, c.ID, eo.ExternalRef)
+		in, err := recordInput(eo, assets)
 		if err != nil {
 			r.Errors++
-			r.note("order %s: %v", eo.Code, err)
+			r.note("%v", err)
 			continue
 		}
-		if c.Config.ReleaseOnImport {
-			_, _ = s.ApplyAction(ctx, org, o.ID, ActionRelease, by, "ERP import")
-		}
-		_, _ = s.DB.ExecContext(ctx, `INSERT INTO erp_imports (connector_id, external_ref, org_id, order_id, hash) VALUES ($1,$2,$3,$4,$5)
-			ON CONFLICT (connector_id, external_ref) DO UPDATE SET order_id = EXCLUDED.order_id, hash = EXCLUDED.hash, imported_at = NOW()`,
-			c.ID, eo.ExternalRef, org, o.ID, hash)
-		r.Created++
-		r.Orders = append(r.Orders, eo.Code)
+		s.importOne(ctx, org, c, eo, in, rec.Hash(), by, r)
 	}
 	s.kick()
 	return r
+}
+
+// assetNames are the organization's machines by lower-case name.
+func (s *Store) assetNames(ctx context.Context, org int) map[string]int {
+	assets := map[string]int{}
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, name FROM assets WHERE org_id = $1`, org)
+	if err != nil {
+		return assets
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id int
+		var name string
+		if rows.Scan(&id, &name) == nil {
+			assets[strings.ToLower(name)] = id
+		}
+	}
+	return assets
+}
+
+// recordInput is what an ERP record sets on an order: only what it carries,
+// so a field the ERP left out keeps its value on an update.
+func recordInput(eo *erp.Order, assets map[string]int) (*OrderInput, error) {
+	in := &OrderInput{Code: &eo.Code, Quantity: eo.Quantity, PlannedStart: eo.PlannedStart, PlannedEnd: eo.PlannedEnd,
+		IdealCycleS: eo.IdealCycleS}
+	for _, f := range []struct {
+		v   *string
+		dst **string
+	}{{&eo.Item, &in.Item}, {&eo.ItemDescription, &in.ItemDescription}, {&eo.UOM, &in.UOM}, {&eo.Line, &in.Line}, {&eo.Notes, &in.Notes}} {
+		if *f.v != "" {
+			*f.dst = f.v
+		}
+	}
+	if eo.Machine != "" {
+		id, ok := assets[strings.ToLower(eo.Machine)]
+		if !ok {
+			return nil, fmt.Errorf("order %s: no machine named %q", eo.Code, eo.Machine)
+		}
+		in.AssetID = &id
+	}
+	return in, nil
+}
+
+// importOne creates or updates the order of one record.
+func (s *Store) importOne(ctx context.Context, org int, c *Connector, eo *erp.Order, in *OrderInput, hash, by string, r *RunResult) {
+	var prevHash string
+	var prevOrder sql.NullInt64
+	err := s.DB.QueryRowContext(ctx, `SELECT hash, order_id FROM erp_imports WHERE connector_id = $1 AND external_ref = $2`,
+		c.ID, eo.ExternalRef).Scan(&prevHash, &prevOrder)
+	switch {
+	case err == nil && prevHash == hash:
+		r.Skipped++
+		return
+	case err == nil && prevOrder.Valid:
+		s.updateImported(ctx, org, c, eo, in, prevOrder.Int64, hash, r)
+		return
+	case err != nil && !errors.Is(err, sql.ErrNoRows):
+		r.Errors++
+		r.note("order %s: %v", eo.Code, err)
+		return
+	}
+	if existing, _ := s.OrderByCode(ctx, org, eo.Code); existing != nil {
+		r.Skipped++
+		r.note("order %s exists already and did not come from this connector", eo.Code)
+		return
+	}
+	o, err := s.CreateOrder(ctx, org, in, by, "erp:"+c.Name, c.ID, eo.ExternalRef)
+	if err != nil {
+		r.Errors++
+		r.note("order %s: %v", eo.Code, err)
+		return
+	}
+	if c.Config.ReleaseOnImport {
+		_, _ = s.ApplyAction(ctx, org, o.ID, ActionRelease, by, "ERP import")
+	}
+	_, _ = s.DB.ExecContext(ctx, `INSERT INTO erp_imports (connector_id, external_ref, org_id, order_id, hash) VALUES ($1,$2,$3,$4,$5)
+		ON CONFLICT (connector_id, external_ref) DO UPDATE SET order_id = EXCLUDED.order_id, hash = EXCLUDED.hash, imported_at = NOW()`,
+		c.ID, eo.ExternalRef, org, o.ID, hash)
+	r.Created++
+	r.Orders = append(r.Orders, eo.Code)
+}
+
+// updateImported updates an order the connector imported before, while it
+// has not started.
+func (s *Store) updateImported(ctx context.Context, org int, c *Connector, eo *erp.Order, in *OrderInput, id int64, hash string, r *RunResult) {
+	o, err := s.GetOrder(ctx, org, id)
+	if err != nil || (o.Status != StatusPlanned && o.Status != StatusReleased) {
+		r.Skipped++
+		r.note("order %s changed in the ERP after it started: not updated", eo.Code)
+		return
+	}
+	if _, err := s.UpdateOrder(ctx, org, o.ID, in); err != nil {
+		r.Errors++
+		r.note("order %s: %v", eo.Code, err)
+		return
+	}
+	_, _ = s.DB.ExecContext(ctx, `UPDATE erp_imports SET hash = $3, imported_at = NOW() WHERE connector_id = $1 AND external_ref = $2`,
+		c.ID, eo.ExternalRef, hash)
+	r.Updated++
+	r.Orders = append(r.Orders, eo.Code)
 }
 
 // PendingConfirmations are the connector's orders that reached the
@@ -412,7 +437,8 @@ func (s *Store) ExportCSV(ctx context.Context, org int, c *Connector, mark bool)
 	}
 	if mark {
 		for i := range pending {
-			s.markConfirmed(ctx, org, c, &pending[i], confirmationOf(&pending[i]).JSON(&c.Mapping, c.Config.DateLayout))
+			conf := confirmationOf(&pending[i])
+			s.markConfirmed(ctx, org, c, &pending[i], conf.JSON(&c.Mapping, c.Config.DateLayout))
 			r.Orders = append(r.Orders, pending[i].Code)
 		}
 		r.Created = len(pending)
@@ -513,7 +539,7 @@ func (s *Store) pullREST(ctx context.Context, org int, c *Connector, by string) 
 		return res, err
 	}
 	req.Header.Set("Accept", "application/json")
-	if err := s.authorize(req, c); err != nil {
+	if err = s.authorize(req, c); err != nil {
 		return res, err
 	}
 	resp, err := erpHTTP.Do(req)
@@ -543,7 +569,8 @@ func (s *Store) pushREST(ctx context.Context, org int, c *Connector) (*RunResult
 	}
 	for i := range pending {
 		o := &pending[i]
-		doc := confirmationOf(o).JSON(&c.Mapping, c.Config.DateLayout)
+		conf := confirmationOf(o)
+		doc := conf.JSON(&c.Mapping, c.Config.DateLayout)
 		b, _ := json.Marshal(doc)
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Config.PushURL, bytes.NewReader(b))
 		if err != nil {
@@ -553,7 +580,7 @@ func (s *Store) pushREST(ctx context.Context, org int, c *Connector) (*RunResult
 		// The ERP can deduplicate on it: the same confirmation is sent with
 		// the same key when a run is repeated after a failure.
 		req.Header.Set("Idempotency-Key", fmt.Sprintf("openedge-%d-%d-%d", org, c.ID, o.ID))
-		if err := s.authorize(req, c); err != nil {
+		if err = s.authorize(req, c); err != nil {
 			return res, err
 		}
 		resp, err := erpHTTP.Do(req)
@@ -626,7 +653,7 @@ func (s *Store) exportDir(ctx context.Context, org int, c *Connector) (*RunResul
 		return &RunResult{Direction: "export"}, err
 	}
 	dir := s.connectorDir(c, "out")
-	if err := os.MkdirAll(dir, 0o750); err != nil {
+	if err = os.MkdirAll(dir, 0o750); err != nil {
 		return &RunResult{Direction: "export"}, err
 	}
 	b, res, err := s.ExportCSV(ctx, org, c, false)
@@ -634,7 +661,7 @@ func (s *Store) exportDir(ctx context.Context, org int, c *Connector) (*RunResul
 		return res, err
 	}
 	name := filepath.Join(dir, "confirmations-"+s.now().UTC().Format("20060102T150405Z")+".csv")
-	if err := os.WriteFile(name, b, 0o640); err != nil {
+	if err = os.WriteFile(name, b, 0o640); err != nil {
 		return res, err
 	}
 	_, res, err = s.ExportCSV(ctx, org, c, true)

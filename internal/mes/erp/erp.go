@@ -447,7 +447,7 @@ func SafeCell(s string) string {
 
 // JSON is a confirmation as a JSON object, the keys named by the mapping
 // (a dotted name nests).
-func (c Confirmation) JSON(m *Mapping, layout string) map[string]interface{} {
+func (c *Confirmation) JSON(m *Mapping, layout string) map[string]interface{} {
 	out := map[string]interface{}{}
 	v := c.values(layout)
 	for _, f := range ConfirmationFields {

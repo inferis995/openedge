@@ -144,8 +144,8 @@ func TestDowntimeDetection(t *testing.T) {
 	if len(a) != 1 || !a[0].Open || !a[0].At.Equal(at(100)) || a[0].State != "fault" {
 		t.Fatalf("open: %+v", a)
 	}
-	if a := d.Tick(at(140)); len(a) != 0 {
-		t.Fatalf("opened twice: %v", a)
+	if again := d.Tick(at(140)); len(again) != 0 {
+		t.Fatalf("opened twice: %v", again)
 	}
 	a = d.Observe(true, "running", at(200))
 	if len(a) != 1 || !a[0].Close || !a[0].At.Equal(at(200)) {
@@ -232,7 +232,9 @@ func TestGenealogy(t *testing.T) {
 		t.Fatalf("limited: %v", SortedIDs(lim.Lots))
 	}
 	// A rework cycle ends where it has been.
-	cyc := append(links, Link{LinkConsumed, 5, 13, 1}, Link{LinkProduced, 1, 13, 1})
+	cyc := make([]Link, 0, len(links)+2)
+	cyc = append(cyc, links...)
+	cyc = append(cyc, Link{LinkConsumed, 5, 13, 1}, Link{LinkProduced, 1, 13, 1})
 	c := Trace(cyc, 1, Forward, 0)
 	if len(c.Lots) != 4 || len(c.Orders) != 3 {
 		t.Fatalf("cycle: %v %v", c.Lots, c.Orders)

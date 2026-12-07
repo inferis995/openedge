@@ -209,7 +209,7 @@ func (s *Store) AddLink(ctx context.Context, org int, in *LinkInput, by string) 
 		return nil, err
 	}
 	var id int64
-	if err := s.DB.QueryRowContext(ctx, `INSERT INTO lot_links (org_id, kind, lot_id, order_id, quantity, uom, by_user)
+	if err = s.DB.QueryRowContext(ctx, `INSERT INTO lot_links (org_id, kind, lot_id, order_id, quantity, uom, by_user)
 		VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`, org, in.Kind, lot.ID, in.OrderID, in.Quantity, in.UOM, by).Scan(&id); err != nil {
 		return nil, err
 	}
