@@ -33,6 +33,7 @@ import { connectAuthenticatedMqtt, currentUnsFilter } from '@/lib/mqtt-client';
 import { decodeSparkplugB, isProtobufData, convertSparkplugQuality } from '@/utils/sparkplugDecoder';
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
+import { PageHeader } from '@/components/ui/page-header';
 
 type MessageFormat = 'all' | 'legacy' | 'sparkplug';
 
@@ -457,25 +458,20 @@ const MqttMonitorPage = () => {
     return (
         <div className="space-y-4 h-full flex flex-col">
             {/* Header */}
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-3">
-                    <Radio className={`h-6 w-6 ${isConnected ? 'text-green-500 animate-pulse' : 'text-red-500'}`} />
-                    <div>
-                        <h2 className="text-2xl font-semibold tracking-tight">{t('mqttMonitor.title')}</h2>
-                        <p className="text-muted-foreground text-sm">
-                            {t('mqttMonitor.subtitle', { total: stats.total.toLocaleString(i18n.language) })}
-                            <span className="ml-2 text-slate-500">{t('mqttMonitor.split', { legacy: stats.legacy, sparkplug: stats.sparkplug })}</span>
-                        </p>
-                    </div>
-                </div>
-
+            <PageHeader
+                icon={Radio}
+                title={t('mqttMonitor.title')}
+                description={<>{t('mqttMonitor.subtitle', { total: stats.total.toLocaleString(i18n.language) })}
+                <span className="ml-2 text-slate-500">{t('mqttMonitor.split', { legacy: stats.legacy, sparkplug: stats.sparkplug })}</span></>}
+                actions={<>
                 <div className="flex items-center gap-2">
                     <Badge variant={isConnected ? 'default' : 'destructive'} className="gap-1">
                         <Wifi className="h-3 w-3" />
                         {isConnected ? t('mqttMonitor.connected') : t('mqttMonitor.disconnected')}
                     </Badge>
                 </div>
-            </div>
+                </>}
+            />
 
             {/* Controls */}
             <Card>

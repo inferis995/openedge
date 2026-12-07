@@ -26,6 +26,7 @@ import i18n from '@/i18n';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ChefHat as ChefHatIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { PageHeader } from '@/components/ui/page-header';
 
 // Status badge for recipe runs. Maps the backend status enum to a
 // neutral Tailwind palette so future statuses fall through to "slate".
@@ -191,21 +192,18 @@ const RecipesPage = () => {
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h2 className="text-2xl font-semibold tracking-tight flex items-center gap-2">
-                        <ChefHat size={22} /> {tr('recipes.title')}
-                    </h2>
-                    <p className="text-muted-foreground">
-                        {tr('recipes.subtitle')}
-                    </p>
-                </div>
+            <PageHeader
+                title={tr('recipes.title')}
+                icon={ChefHat}
+                description={tr('recipes.subtitle')}
+                actions={<>
                 {isAdmin() && (
                     <Button className="gap-2" onClick={openCreate}>
                         <Plus size={16} /> {tr('recipes.new')}
                     </Button>
                 )}
-            </div>
+                </>}
+            />
 
             <div className="rounded-md border bg-card">
                 <Table>

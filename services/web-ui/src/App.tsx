@@ -6,7 +6,6 @@ import RequireAuth from '@/components/RequireAuth';
 import RequireAdmin from '@/components/RequireAdmin';
 
 import OrganizationsPage from '@/pages/OrganizationsPage';
-import OrgSettingsPage from '@/pages/OrgSettingsPage';
 import ForecastsPage from '@/pages/ForecastsPage';
 import RemoteSitesPage from '@/pages/RemoteSitesPage';
 import WaterPage from '@/pages/WaterPage';
@@ -20,7 +19,6 @@ import GatewaysPage from '@/pages/GatewaysPage';
 import MapPage from '@/pages/MapPage';
 import InventoryPage from '@/pages/InventoryPage';
 import TagsPage from '@/pages/TagsPage';
-import SystemPage from '@/pages/SystemPage';
 import TrendPage from '@/pages/TrendPage';
 import HistoryPage from '@/pages/HistoryPage';
 import MqttMonitorPage from '@/pages/MqttMonitorPage';
@@ -84,6 +82,11 @@ import AlarmDetailPage from '@/pages/AlarmDetailPage';
 import EnergyDashboardPage from '@/pages/EnergyDashboardPage';
 import EnergyMetersPage from '@/pages/EnergyMetersPage';
 import EnergySettingsPage from '@/pages/EnergySettingsPage';
+import SettingsLayout from '@/pages/settings/SettingsLayout';
+import {
+    AccessSettings, LegacyOrgSettingsRedirect, LegacySystemRedirect, ModulesSettings, MqttForwardsSettings,
+    MqttLoginsSettings, OrganizationSettings, OrgSection, SystemSection,
+} from '@/pages/settings/sections';
 
 import { useEffect, useState, useRef } from 'react';
 import { useNavigationStore } from '@/stores/useNavigationStore';
@@ -93,6 +96,7 @@ import { organizationsApi } from '@/api/organizations';
 import { useSparkplugListener } from '@/hooks/useSparkplugListener';
 import { useOrgTheme } from '@/hooks/useOrgTheme';
 import { Loader2 } from 'lucide-react';
+import i18n from '@/i18n';
 
 const LayoutWrapper = () => {
     const location = useLocation();
@@ -165,7 +169,7 @@ function App() {
         return (
             <div className="flex h-screen w-full items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                <span className="ml-2 text-lg">Initializing...</span>
+                <span className="ml-2 text-lg">{i18n.t('shell.initializing')}</span>
             </div>
         );
     }
@@ -192,8 +196,6 @@ function App() {
                 <Route element={<LayoutWrapper />}>
                     <Route path="/" element={<DashboardPage />} />
                     <Route path="/setup" element={<SetupWizardPage />} />
-                    <Route path="/organizations" element={<OrganizationsPage />} />
-                    <Route path="/organizations/:id/settings" element={<OrgSettingsPage />} />
                     <Route path="/sites" element={<SitesPage />} />
                     <Route path="/areas" element={<AreasPage />} />
                     <Route path="/gateways" element={<GatewaysPage />} />
@@ -203,7 +205,6 @@ function App() {
                     <Route path="/calculated-tags" element={<CalculatedTagsPage />} />
                     <Route path="/rules" element={<RulesPage />} />
                     <Route path="/uns" element={<UNSExplorerPage />} />
-                    <Route path="/system" element={<SystemPage />} />
                     <Route path="/trend" element={<TrendPage />} />
                     <Route path="/forecasts" element={<ForecastsPage />} />
                     <Route path="/remote-sites" element={<RemoteSitesPage />} />
@@ -211,11 +212,9 @@ function App() {
                     <Route path="/pv" element={<PvPage />} />
                     <Route path="/energy" element={<EnergyDashboardPage />} />
                     <Route path="/energy/meters" element={<EnergyMetersPage />} />
-                    <Route path="/energy/settings" element={<EnergySettingsPage />} />
                     <Route path="/history" element={<HistoryPage />} />
                     <Route path="/alarms" element={<AlarmsPage />} />
                     <Route path="/alarm-kpis" element={<AlarmKpiPage />} />
-                    <Route path="/alarm-escalation" element={<AlarmEscalationPage />} />
                     <Route path="/alarms/:id" element={<AlarmDetailPage />} />
                     <Route path="/m" element={<MobileHomePage />} />
                     <Route path="/m/work-orders" element={<MobileWorkOrdersPage />} />
@@ -241,31 +240,76 @@ function App() {
                     <Route path="/downtime" element={<DowntimePage />} />
                     <Route path="/spc" element={<SPCPage />} />
                     <Route path="/traceability" element={<TraceabilityPage />} />
-                    <Route path="/erp-connectors" element={<ErpConnectorsPage />} />
                     <Route path="/compliance/audit" element={<AuditTrailPage />} />
                     <Route path="/compliance/signatures" element={<SignaturesPage />} />
                     <Route path="/haccp" element={<HaccpPage />} />
                     <Route path="/haccp/reading" element={<HaccpReadingPage />} />
-                    <Route path="/i3x" element={<I3XPage />} />
                     <Route path="/synoptics" element={<SynopticsPage />} />
                     <Route path="/synoptics/:id" element={<SynopticEditorPage mode="view" />} />
                     <Route path="/synoptics/:id/edit" element={<SynopticEditorPage mode="edit" />} />
-                    <Route path="/users" element={<UsersPage />} />
                     <Route path="/profile" element={<ProfilePage />} />
-                    <Route path="/connected-apps" element={<ConnectedAppsPage />} />
+
+                    {/* Impostazioni: every setting in one area with its own
+                        menu. The layout checks role and modules per entry. */}
+                    <Route path="/settings" element={<SettingsLayout />}>
+                        <Route index element={null} />
+                        <Route path="organization" element={<OrganizationSettings />} />
+                        <Route path="organization/edge" element={<OrgSection section="edge" />} />
+                        <Route path="organizations" element={<OrganizationsPage />} />
+                        <Route path="users" element={<UsersPage />} />
+                        <Route path="users/invites" element={<OrgSection section="invites" />} />
+                        <Route path="users/access" element={<AccessSettings />} />
+                        <Route path="modules" element={<ModulesSettings />} />
+                        <Route path="modules/energy" element={<EnergySettingsPage />} />
+                        <Route path="modules/retention" element={<RetentionPage />} />
+                        <Route path="notifications" element={<SystemSection section="notifications" />} />
+                        <Route path="notifications/escalation" element={<AlarmEscalationPage />} />
+                        <Route path="security" element={<SecurityPage />} />
+                        <Route path="security/api-keys" element={<OrgSection section="apikeys" />} />
+                        <Route path="security/mqtt" element={<MqttLoginsSettings />} />
+                        <Route path="security/audit" element={<AuditPage />} />
+                        <Route path="integrations/mqtt-forwards" element={<MqttForwardsSettings />} />
+                        <Route path="integrations/webhooks" element={<OrgSection section="webhooks" />} />
+                        <Route path="integrations/influxdb" element={<SystemSection section="integrations" />} />
+                        <Route path="integrations/i3x" element={<I3XPage />} />
+                        <Route path="integrations/apps" element={<ConnectedAppsPage />} />
+                        <Route path="integrations/erp" element={<ErpConnectorsPage />} />
+                        <Route path="system" element={<SystemSection section="mqtt" />} />
+                        <Route path="system/backup" element={<SystemSection section="backup" />} />
+                        <Route path="system/database" element={<SystemSection section="database" />} />
+                        <Route path="system/kpi" element={<SystemSection section="kpi" />} />
+                        <Route path="system/infrastructure" element={<InfrastructurePage />} />
+                        <Route path="system/fleet" element={<FleetPage />} />
+                        <Route path="system/releases" element={<ReleasesPage />} />
+                        <Route path="system/diagnostics" element={<DiagnosticsPage />} />
+                        <Route path="system/mqtt-monitor" element={<MqttMonitorPage />} />
+                        <Route path="*" element={null} />
+                    </Route>
+
+                    {/* The addresses the settings had before: kept as redirects,
+                        so bookmarks, e-mailed links and the docs keep working. */}
+                    <Route path="/system" element={<LegacySystemRedirect />} />
+                    <Route path="/organizations" element={<Navigate to="/settings/organizations" replace />} />
+                    <Route path="/organizations/:id/settings" element={<LegacyOrgSettingsRedirect />} />
+                    <Route path="/users" element={<Navigate to="/settings/users" replace />} />
+                    <Route path="/energy/settings" element={<Navigate to="/settings/modules/energy" replace />} />
+                    <Route path="/alarm-escalation" element={<Navigate to="/settings/notifications/escalation" replace />} />
+                    <Route path="/erp-connectors" element={<Navigate to="/settings/integrations/erp" replace />} />
+                    <Route path="/i3x" element={<Navigate to="/settings/integrations/i3x" replace />} />
+                    <Route path="/connected-apps" element={<Navigate to="/settings/integrations/apps" replace />} />
+                    <Route path="/security" element={<Navigate to="/settings/security" replace />} />
+                    <Route path="/audit" element={<Navigate to="/settings/security/audit" replace />} />
+                    <Route path="/infrastructure" element={<Navigate to="/settings/system/infrastructure" replace />} />
+                    <Route path="/fleet" element={<Navigate to="/settings/system/fleet" replace />} />
+                    <Route path="/releases" element={<Navigate to="/settings/system/releases" replace />} />
+                    <Route path="/diagnostics" element={<Navigate to="/settings/system/diagnostics" replace />} />
+                    <Route path="/mqtt-monitor" element={<Navigate to="/settings/system/mqtt-monitor" replace />} />
+                    <Route path="/compliance/retention" element={<Navigate to="/settings/modules/retention" replace />} />
                 </Route>
             </Route>
 
             <Route element={<RequireAdmin />}>
                 <Route element={<LayoutWrapper />}>
-                    <Route path="/diagnostics" element={<DiagnosticsPage />} />
-                    <Route path="/mqtt-monitor" element={<MqttMonitorPage />} />
-                    <Route path="/audit" element={<AuditPage />} />
-                    <Route path="/fleet" element={<FleetPage />} />
-                    <Route path="/releases" element={<ReleasesPage />} />
-                    <Route path="/security" element={<SecurityPage />} />
-                    <Route path="/infrastructure" element={<InfrastructurePage />} />
-                    <Route path="/compliance/retention" element={<RetentionPage />} />
                     <Route path="/compliance/validation" element={<ValidationPackPage />} />
                 </Route>
             </Route>

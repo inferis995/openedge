@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
 import { startLoad } from '@/lib/startLoad';
+import { PageHeader } from '@/components/ui/page-header';
 
 // Lo stato che il driver ha riportato per ultimo. Un gateway disabilitato non è
 // un guasto — nessuno gli sta chiedendo niente — e mostrarlo in rosso è il modo
@@ -120,13 +121,10 @@ export function InventoryPage() {
 
     return (
         <div className="space-y-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                    <h1 className="text-2xl font-semibold">{t('inventoryPage.title')}</h1>
-                    <p className="text-sm text-muted-foreground">
-                        {t('inventoryPage.subtitle')}
-                    </p>
-                </div>
+            <PageHeader
+                title={t('inventoryPage.title')}
+                description={t('inventoryPage.subtitle')}
+                actions={<>
                 <div className="flex gap-2">
                     <Button variant="outline" onClick={() => void load()} disabled={loading} className="gap-2">
                         <RefreshCw size={16} className={loading ? 'animate-spin' : ''} /> {t('inventoryPage.refresh')}
@@ -135,7 +133,8 @@ export function InventoryPage() {
                         <Download size={16} /> {exporting ? t('inventoryPage.exporting') : t('inventoryPage.export_csv')}
                     </Button>
                 </div>
-            </div>
+                </>}
+            />
 
             {summary && (
                 <div className="grid grid-cols-2 gap-3 md:grid-cols-5">

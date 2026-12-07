@@ -14,6 +14,7 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { utilityApi, type Plant } from '@/api/utility';
 import { errorMessage, prVerdict } from '@/lib/waterForm';
+import { PageHeader } from '@/components/ui/page-header';
 
 const TONE = { good: 'text-emerald-600 dark:text-emerald-400', fair: 'text-amber-600 dark:text-amber-400', poor: 'text-red-600 dark:text-red-400', none: '' };
 const DAYS: Record<string, number> = { '1d': 1, '7d': 7, '30d': 30 };
@@ -118,10 +119,11 @@ export default function PvPage() {
     }
     return (
         <div className="space-y-6">
-            <div>
-                <h1 className="text-2xl font-semibold tracking-tight flex items-center gap-2"><Sun className="h-6 w-6" />{t('utility.pv.title')}</h1>
-                <p className="text-sm text-muted-foreground">{t('utility.pv.subtitle')}</p>
-            </div>
+            <PageHeader
+                title={t('utility.pv.title')}
+                icon={Sun}
+                description={t('utility.pv.subtitle')}
+            />
             {isAdmin && (
                 <Card>
                     <CardHeader className="pb-2"><CardTitle className="text-base">{t('utility.pv.new')}</CardTitle></CardHeader>

@@ -52,6 +52,8 @@ export const useGateways = (areaId?: number | null) => {
         gateways: query.data || allGatewaysQuery.data || [],
         isLoading: areaId ? query.isLoading : allGatewaysQuery.isLoading,
         isError: query.isError || allGatewaysQuery.isError,
+        error: areaId ? query.error : allGatewaysQuery.error,
+        refetch: areaId ? query.refetch : allGatewaysQuery.refetch,
         create: createMutation.mutateAsync,
         isCreating: createMutation.isPending,
         remove: deleteMutation.mutateAsync,

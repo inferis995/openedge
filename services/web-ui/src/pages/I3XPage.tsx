@@ -43,6 +43,7 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from 'sonner';
 import { HistoryPanel, type HistoryPoint } from '@/components/TagHistoryChart';
 import { useTranslation } from 'react-i18next';
+import { PageHeader } from '@/components/ui/page-header';
 import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
 import { startLoad } from '@/lib/startLoad';
@@ -494,21 +495,12 @@ export default function I3XPage() {
     return (
         <div className="space-y-6">
             {/* ── Header ── */}
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between gap-4">
-                <div className="space-y-1">
-                    <div className="flex items-center gap-3">
-                        <div className="p-2 rounded-lg bg-primary/10">
-                            <Network size={22} className="text-primary" />
-                        </div>
-                        <h1 className="text-2xl font-semibold tracking-tight">i3X Access API</h1>
-                        <Badge className="bg-primary/10 text-primary border-primary/30 text-xs font-mono">
-                            CESMII v1
-                        </Badge>
-                    </div>
-                    <p className="text-sm text-muted-foreground ml-14">
-                        {t('i3xPage.subtitle')}
-                    </p>
-                </div>
+            <PageHeader
+                icon={Network}
+                title={<span className="inline-flex flex-wrap items-center gap-3">i3X Access API
+                    <Badge className="bg-primary/10 text-primary border-primary/30 text-xs font-mono">CESMII v1</Badge></span>}
+                description={t('i3xPage.subtitle')}
+                actions={
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                     <Clock size={12} />
                     <span>{lastRefresh.toLocaleTimeString(i18n.language)}</span>
@@ -517,7 +509,8 @@ export default function I3XPage() {
                         {t('i3xPage.refresh')}
                     </Button>
                 </div>
-            </div>
+                }
+            />
 
             {/* ── Stats bar ── */}
             <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4">

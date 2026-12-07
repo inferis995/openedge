@@ -11,6 +11,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { moved, useFavorites } from '@/hooks/useFavorites';
 import { useNavigationStore } from '@/stores/useNavigationStore';
+import { PageHeader } from '@/components/ui/page-header';
 
 const MAX_RESULTS = 20;
 
@@ -47,10 +48,11 @@ export default function FavoritesPage() {
 
     return (
         <div className="mx-auto max-w-2xl space-y-4">
-            <div>
-                <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight"><Star className="size-6" aria-hidden /> {t('mobile.favorites.title')}</h1>
-                <p className="text-sm text-muted-foreground">{t('mobile.favorites.subtitle')}</p>
-            </div>
+            <PageHeader
+                title={t('mobile.favorites.title')}
+                icon={Star}
+                description={t('mobile.favorites.subtitle')}
+            />
 
             <Card>
                 <CardHeader className="pb-2"><CardTitle className="text-base">{t('mobile.favorites.add_tag')}</CardTitle></CardHeader>

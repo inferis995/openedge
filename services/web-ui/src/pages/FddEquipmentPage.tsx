@@ -17,6 +17,7 @@ import { Tile } from '@/components/buildings/common';
 import { apiError, money, num, parseRoles } from '@/lib/buildings';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
+import { PageHeader } from '@/components/ui/page-header';
 
 // The units FDD watches: template, roles bound to tags, nominal power; each
 // rule of the template on the unit (on/off, severity, persistence, status in
@@ -194,11 +195,13 @@ export default function FddEquipmentPage() {
     if (!selectedOrgId) return <p className="p-6 text-muted-foreground">{t('bld.pick_org')}</p>;
     const list = units.data ?? [];
     return (
-        <div className="space-y-4 p-4">
-            <div className="flex flex-wrap items-center gap-3">
-                <h1 className="text-2xl font-semibold">{t('bld.fdd.units_title')}</h1>
+        <div className="space-y-4">
+            <PageHeader
+                title={t('bld.fdd.units_title')}
+                actions={<>
                 {isAdmin && <Button className="ml-auto" onClick={() => setCreating(true)}><Plus className="h-4 w-4 mr-1" />{t('bld.fdd.new_unit')}</Button>}
-            </div>
+                </>}
+            />
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <Tile label={t('bld.fdd.units')} value={String(list.length)} />
                 <Tile label={t('bld.fdd.active_cost')} value={money(list.reduce((s, u) => s + u.cost_per_hour, 0), i18n.language)} unit="/h" />

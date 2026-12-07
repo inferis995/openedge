@@ -14,6 +14,7 @@ import { Figure, MachineSelect, Progress, StatusBadge } from '@/components/mes/c
 import { fmtNum, fmtTime, pct } from '@/lib/mesFormat';
 import { JustifyDialog } from '@/components/mes/JustifyDialog';
 import { SampleForm } from '@/components/mes/SampleForm';
+import { PageHeader } from '@/components/ui/page-header';
 
 const MACHINE_KEY = 'openedge.operator-panel.machine';
 
@@ -42,10 +43,13 @@ const OperatorPanelPage = () => {
     }, [machine]);
     return (
         <div className="mx-auto max-w-5xl space-y-5">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <h2 className="flex items-center gap-2 text-2xl font-semibold tracking-tight"><MonitorSmartphone size={22} /> {t('mes.panel.title')}</h2>
+            <PageHeader
+                title={t('mes.panel.title')}
+                icon={MonitorSmartphone}
+                actions={<>
                 <div className="sm:w-80"><MachineSelect value={machine} onChange={setMachine} /></div>
-            </div>
+                </>}
+            />
             {!machine ? <p className="text-lg text-muted-foreground">{t('mes.panel.pick_machine')}</p> : (
                 <>
                     {on('production_orders') && <OrderCard asset={machine} />}

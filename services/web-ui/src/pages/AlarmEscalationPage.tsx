@@ -22,6 +22,7 @@ import {
     alarmWorkflowApi, formatSeconds,
     type AlarmSettings, type EscalationLevel, type EscalationPolicy, type OnCallSchedule,
 } from '@/api/alarmWorkflow';
+import { PageHeader } from '@/components/ui/page-header';
 
 const CHANNELS = ['email', 'telegram', 'slack', 'teams', 'pagerduty'];
 const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
@@ -434,10 +435,10 @@ export default function AlarmEscalationPage() {
     const admin = isAdmin();
     return (
         <div className="space-y-4">
-            <div>
-                <h1 className="text-2xl font-semibold tracking-tight">{t('alarmwf.esc.title')}</h1>
-                <p className="text-sm text-muted-foreground">{t('alarmwf.esc.subtitle')}</p>
-            </div>
+            <PageHeader
+                title={t('alarmwf.esc.title')}
+                description={t('alarmwf.esc.subtitle')}
+            />
             <Tabs defaultValue="policies">
                 <TabsList>
                     <TabsTrigger value="policies">{t('alarmwf.esc.tab_policies')}</TabsTrigger>

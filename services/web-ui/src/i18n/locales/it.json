@@ -103,14 +103,16 @@
       "operations": "Operatività",
       "analysis": "Analisi",
       "integrations": "Integrazioni",
-      "admin": "Amministrazione",
+      "admin": "Impostazioni",
       "utility": "Utility",
       "energy": "Energia",
-      "production": "Produzione",
+      "production": "Produzione e qualità",
       "cmms": "Manutenzione",
-      "buildings": "Edifici",
+      "buildings": "Edifici e aeroporti",
       "airport": "Aeroporto",
-      "compliance": "Compliance"
+      "compliance": "Compliance",
+      "monitoring": "Monitoraggio",
+      "reports": "Report e analisi"
     },
     "hint": {
       "dashboard": "Stato dell'impianto a colpo d'occhio",
@@ -177,7 +179,8 @@
       "audit_trail": "Registro a prova di manomissione con verifica della catena",
       "signatures": "Firme, azioni che le richiedono, politica account, revisione accessi",
       "retention": "Politiche di conservazione, blocchi legali, archivi firmati, prove di integrità",
-      "validation_pack": "Modello IQ/OQ per il gruppo di convalida"
+      "validation_pack": "Modello IQ/OQ per il gruppo di convalida",
+      "settings": "Organizzazione, utenti, moduli, notifiche, sicurezza, integrazioni, sistema"
     },
     "mqtt_reconnecting": "Connessione ai dati in tempo reale persa: riconnessione in corso…",
     "setup": "Primi passi",
@@ -214,7 +217,8 @@
     "audit_trail": "Audit trail",
     "signatures": "Firme elettroniche",
     "retention": "Conservazione dati",
-    "validation_pack": "Pacchetto di convalida"
+    "validation_pack": "Pacchetto di convalida",
+    "settings": "Impostazioni"
   },
   "system": {
     "title": "Impostazioni",

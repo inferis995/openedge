@@ -23,6 +23,8 @@ import PinnedSynopticCard from '@/components/synoptics/PinnedSynopticCard';
 import { usePinnedSynoptics } from '@/hooks/usePinnedSynoptics';
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
+import { PageHeader } from '@/components/ui/page-header';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 
 // Local wall-clock time. toISOString() gave UTC: a 06:00–14:00 shift read
 // 04:00–12:00 in Italy in summer.
@@ -850,7 +852,7 @@ const PinnedSection = () => {
 
 const DashboardPage = () => {
     const { t } = useTranslation();
-    const { data, isLoading, isError } = useDashboard();
+    const { data, isLoading, isError, error, refetch } = useDashboard();
     // An installation with no PLC yet: the dashboard has nothing to show, and
     // a new user does not know that a gateway needs an area, a site and an
     // organization first. Point them at the guided setup.
@@ -863,18 +865,18 @@ const DashboardPage = () => {
     const empty = isAdmin() && !gatewaysLoading && gateways.length === 0;
 
     if (isLoading && !data) {
-        return <div className="p-8 text-center text-muted-foreground">{t('dashboardPage.loading')}</div>;
+        return <PageSkeleton variant="cards" />;
     }
     if (isError || !data) {
-        return <div className="p-8 text-center text-red-500">{t('dashboardPage.load_error')}</div>;
+        return <ErrorState title={t('dashboardPage.load_error')} error={error} onRetry={() => void refetch()} />;
     }
 
     return (
         <div className="space-y-6">
-            <div>
-                <h2 className="text-2xl font-semibold tracking-tight">{t('nav.dashboard')}</h2>
-                <p className="text-sm text-muted-foreground">{t('dashboardPage.subtitle')}</p>
-            </div>
+            <PageHeader
+                title={t('nav.dashboard')}
+                description={t('dashboardPage.subtitle')}
+            />
 
             {empty && (
                 <Card className="border-primary/40 bg-primary/5">

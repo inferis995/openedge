@@ -7,6 +7,8 @@ import BottomNav from './BottomNav';
 import ConfirmHost from '@/components/ConfirmHost';
 import SignatureDialog from '@/components/compliance/SignatureDialog';
 import { Toaster } from 'sonner';
+import { useTranslation } from 'react-i18next';
+import { useThemeStore } from '@/stores/useThemeStore';
 
 interface MainLayoutProps {
     children: React.ReactNode;
@@ -21,9 +23,16 @@ interface MainLayoutProps {
  */
 const MainLayout = ({ children }: MainLayoutProps) => {
     const [navOpen, setNavOpen] = useState(false);
+    const { t } = useTranslation();
+    const theme = useThemeStore((s) => s.theme);
 
     return (
         <div className="flex h-screen bg-background">
+            {/* Keyboard users skip the menu with the first Tab. */}
+            <a href="#main-content"
+                className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[100] focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:shadow-md">
+                {t('shell.skip_to_content')}
+            </a>
             <Sidebar mobileOpen={navOpen} onMobileClose={() => setNavOpen(false)} />
             {/* min-w-0 is what stops a wide table from pushing the whole shell
                 sideways: without it a flex child refuses to shrink below its
@@ -33,14 +42,15 @@ const MainLayout = ({ children }: MainLayoutProps) => {
                 <UpdateNotificationBanner />
                 {/* On a phone the bottom bar covers the last 56px (and the
                     home indicator): the page scrolls clear of it. */}
-                <main className="flex-1 overflow-auto p-4 pb-[calc(5rem+env(safe-area-inset-bottom))] scroll-pb-[calc(5rem+env(safe-area-inset-bottom))] md:p-6 md:scroll-pb-0">
+                <main id="main-content" tabIndex={-1} className="outline-none flex-1 overflow-auto p-4 pb-[calc(5rem+env(safe-area-inset-bottom))] scroll-pb-[calc(5rem+env(safe-area-inset-bottom))] md:p-6 md:scroll-pb-0">
                     <div className="mx-auto max-w-7xl animate-in fade-in duration-500">
                         {children}
                     </div>
                 </main>
             </div>
             <BottomNav onMenuClick={() => setNavOpen(true)} />
-            <Toaster position="top-right" richColors closeButton />
+            {/* Toasts: one place, one style, in the theme of the page. */}
+            <Toaster position="top-right" richColors closeButton theme={theme} />
             <QuickSearch />
             <ConfirmHost />
             <SignatureDialog />

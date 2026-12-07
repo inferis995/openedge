@@ -29,6 +29,8 @@ import { useTranslation } from 'react-i18next';
 import { SYNOPTIC_TEMPLATES, templateLayout, type SynopticTemplateId } from '@/components/synoptics/templates';
 import { startLoad } from '@/lib/startLoad';
 import { showApiError } from '@/lib/api-error-handler';
+import { PageHeader } from '@/components/ui/page-header';
+import { PageSkeleton } from '@/components/ui/page-state';
 
 // Scope of the currently selected tree node — drives the right-hand panel and
 // pre-fills the "new synoptic" dialog so a page is filed under the right line.
@@ -195,7 +197,7 @@ const SynopticsPage = () => {
     };
 
     if (isLoading) {
-        return <div className="p-8 text-center text-muted-foreground">{t('synopticsPage.loading')}</div>;
+        return <PageSkeleton variant="cards" />;
     }
 
     const scopeTitle = (): string => {
@@ -207,15 +209,15 @@ const SynopticsPage = () => {
 
     return (
         <div className="space-y-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h2 className="text-2xl font-semibold tracking-tight">{t('nav.synoptics')}</h2>
-                    <p className="text-muted-foreground">{t('synopticsPage.subtitle')}</p>
-                </div>
+            <PageHeader
+                title={t('nav.synoptics')}
+                description={t('synopticsPage.subtitle')}
+                actions={<>
                 {isAdmin() && (
                     <Button className="gap-2" onClick={openCreate}><Plus size={16} /> {t('synopticsPage.new')}</Button>
                 )}
-            </div>
+                </>}
+            />
 
             <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-4">
                 {/* Work tree */}

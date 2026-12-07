@@ -14,6 +14,7 @@ import {
 import {
     Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '@/components/ui/dialog';
+import { PageHeader } from '@/components/ui/page-header';
 
 /**
  * The other half of the consent screen.
@@ -52,14 +53,11 @@ const ConnectedAppsPage = () => {
 
     return (
         <div className="space-y-6">
-            <div>
-                <h1 className="text-2xl font-semibold flex items-center gap-2">
-                    <Plug size={22} /> {t('nav.connected_apps')}
-                </h1>
-                <p className="text-sm text-muted-foreground mt-1 max-w-2xl">
-                    {t('connectedApps.subtitle')}
-                </p>
-            </div>
+            <PageHeader
+                title={t('nav.connected_apps')}
+                icon={Plug}
+                description={t('connectedApps.subtitle')}
+            />
 
             <Table>
                 <TableHeader>

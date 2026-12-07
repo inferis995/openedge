@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
 import { confirmAction } from '@/lib/confirm';
 import { startLoad } from '@/lib/startLoad';
+import { PageHeader } from '@/components/ui/page-header';
 
 interface EdgeStatus {
     org_id: number;
@@ -121,18 +122,16 @@ const FleetPage = () => {
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h1 className="text-2xl font-semibold tracking-tight">{t('fleetPage.title')}</h1>
-                    <p className="text-sm text-muted-foreground mt-1">
-                        {t('fleetPage.subtitle')}
-                    </p>
-                </div>
+            <PageHeader
+                title={t('fleetPage.title')}
+                description={t('fleetPage.subtitle')}
+                actions={<>
                 <Button variant="outline" size="sm" onClick={load} disabled={loading}>
                     <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
                     {t('fleetPage.refresh')}
                 </Button>
-            </div>
+                </>}
+            />
 
             {/* Summary cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">

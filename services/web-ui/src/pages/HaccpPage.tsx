@@ -22,6 +22,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { EmptyState } from '@/components/ui/empty-state';
 import { Field, NativeSelect, TagSelect } from '@/components/mes/common';
 import SignaturesList from '@/components/compliance/SignaturesList';
+import { PageHeader } from '@/components/ui/page-header';
 
 const stateTone: Record<PointStatus['state'], string> = {
     within: 'border-green-500/40',
@@ -251,13 +252,14 @@ const HaccpPage = () => {
     const [acting, setActing] = useState<Deviation | null>(null);
     return (
         <div className="space-y-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h2 className="flex items-center gap-2 text-2xl font-semibold tracking-tight"><Thermometer size={22} /> {t('haccp.title')}</h2>
-                    <p className="text-muted-foreground">{t('haccp.subtitle')}</p>
-                </div>
+            <PageHeader
+                title={t('haccp.title')}
+                icon={Thermometer}
+                description={t('haccp.subtitle')}
+                actions={<>
                 <Button asChild variant="outline" className="gap-2"><Link to="/haccp/reading"><Smartphone size={16} /> {t('haccp.reading.open')}</Link></Button>
-            </div>
+                </>}
+            />
             <Tabs defaultValue="status">
                 <TabsList className="flex-wrap">
                     <TabsTrigger value="status">{t('haccp.tab.status')}</TabsTrigger>

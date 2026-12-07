@@ -20,6 +20,7 @@ import { energyApi, flattenTree, type Meter } from '@/api/energy';
 import { apiError, fmt, selectClass } from '@/lib/energyFormat';
 import { confirmAction } from '@/lib/confirm';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { PageHeader } from '@/components/ui/page-header';
 
 const CARRIERS = ['electricity', 'natural_gas', 'water', 'heat', 'compressed_air', 'steam'] as const;
 
@@ -100,15 +101,16 @@ export default function EnergyMetersPage() {
 
     return (
         <div className="space-y-4 p-4">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-                <div>
-                    <h1 className="text-2xl font-semibold flex items-center gap-2"><GitFork className="size-6" /> {t('energy.meters.title')}</h1>
-                    <p className="text-sm text-muted-foreground max-w-3xl">{t('energy.meters.subtitle')}</p>
-                </div>
+            <PageHeader
+                title={t('energy.meters.title')}
+                icon={GitFork}
+                description={t('energy.meters.subtitle')}
+                actions={<>
                 {isAdmin && (
                     <Button className="gap-1" onClick={() => setEdit({ ...empty(), site_id: sites[0]?.id })}><Plus size={16} /> {t('energy.meters.add')}</Button>
                 )}
-            </div>
+                </>}
+            />
             <Card>
                 <CardContent className="p-0 overflow-x-auto">
                     <Table>

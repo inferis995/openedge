@@ -9,6 +9,7 @@ import i18n from '@/i18n';
 import {
     Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
+import { PageHeader } from '@/components/ui/page-header';
 
 const REFRESH_INTERVAL = 5_000;
 const HEALTH_REFRESH_INTERVAL = 30_000;
@@ -147,14 +148,11 @@ const DiagnosticsPage = () => {
 
     return (
         <div className="space-y-6">
-            <div>
-                <h2 className="text-2xl font-semibold tracking-tight flex items-center gap-2">
-                    <Activity size={22} /> {t('diagnosticsPage.title')}
-                </h2>
-                <p className="text-muted-foreground">
-                    {t('diagnosticsPage.subtitle', { s: REFRESH_INTERVAL / 1000 })}
-                </p>
-            </div>
+            <PageHeader
+                title={t('diagnosticsPage.title')}
+                icon={Activity}
+                description={t('diagnosticsPage.subtitle', { s: REFRESH_INTERVAL / 1000 })}
+            />
 
             {health && <SystemHealthSection health={health} />}
 

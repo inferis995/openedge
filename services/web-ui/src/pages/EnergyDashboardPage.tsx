@@ -17,6 +17,7 @@ import {
 import { PeriodPicker, Tile } from '@/components/energy/common';
 import { apiError, fmt, money, selectClass } from '@/lib/energyFormat';
 import { cn } from '@/lib/utils';
+import { PageHeader } from '@/components/ui/page-header';
 
 const CARRIER_COLORS: Record<string, string> = {
     electricity: '#2563eb', natural_gas: '#f59e0b', heat: '#dc2626', water: '#0891b2', compressed_air: '#7c3aed', steam: '#64748b',
@@ -156,13 +157,14 @@ export default function EnergyDashboardPage() {
 
     return (
         <div className="space-y-4 p-4">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-                <div>
-                    <h1 className="text-2xl font-semibold flex items-center gap-2"><Zap className="size-6" /> {t('energy.title')}</h1>
-                    <p className="text-sm text-muted-foreground">{t('energy.subtitle')}</p>
-                </div>
+            <PageHeader
+                title={t('energy.title')}
+                icon={Zap}
+                description={t('energy.subtitle')}
+                actions={<>
                 <PeriodPicker period={period} onPeriod={setPeriod} sites={sites} siteId={siteId} onSite={setSiteId} />
-            </div>
+                </>}
+            />
             {error && <p className="text-sm text-red-600">{apiError(error)}</p>}
             {isLoading ? <Skeleton className="h-28 w-full" /> : (
                 <div className="grid grid-cols-2 md:grid-cols-6 gap-3">

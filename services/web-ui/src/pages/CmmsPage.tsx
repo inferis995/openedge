@@ -16,6 +16,7 @@ import { PriorityBadge, StatusBadge, Tile } from '@/components/buildings/common'
 import WorkOrderDetail from '@/components/buildings/WorkOrderDetail';
 import { apiError, lastDays, money, num, PRIORITY_ORDER } from '@/lib/buildings';
 import { useNavigationStore } from '@/stores/useNavigationStore';
+import { PageHeader } from '@/components/ui/page-header';
 
 // The work orders: active first by priority, the backlog and the month's
 // figures; a new one by hand; one in full in a dialog.
@@ -88,15 +89,18 @@ export default function CmmsPage() {
     const lang = i18n.language;
     const show = (id: number | null) => setParams(id ? { wo: String(id) } : {});
     return (
-        <div className="space-y-4 p-4">
-            <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl font-semibold flex items-center gap-2"><ClipboardList className="h-6 w-6" />{t('bld.cmms.title')}</h1>
+        <div className="space-y-4">
+            <PageHeader
+                title={t('bld.cmms.title')}
+                icon={ClipboardList}
+                actions={<>
                 <span className="ml-auto flex gap-2">
                     <Button asChild size="sm" variant="outline"><Link to="/cmms/assets">{t('bld.cmms.assets')}</Link></Button>
                     <Button asChild size="sm" variant="outline"><Link to="/cmms/parts">{t('bld.cmms.parts')}</Link></Button>
                     <Button size="sm" onClick={() => setCreating(true)}><Plus className="h-4 w-4 mr-1" />{t('bld.cmms.new')}</Button>
                 </span>
-            </div>
+                </>}
+            />
             <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
                 <Tile label={t('bld.cmms.backlog')} value={String(k?.backlog.open ?? '—')} />
                 <Tile label={t('bld.cmms.overdue')} value={String(k?.backlog.overdue ?? '—')} tone={k?.backlog.overdue ? 'bad' : undefined} />

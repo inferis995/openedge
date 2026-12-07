@@ -13,6 +13,7 @@ import { Tile } from '@/components/buildings/common';
 import { apiError, lastDays, num } from '@/lib/buildings';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
+import { PageHeader } from '@/components/ui/page-header';
 
 // The airport's board: flights from the AODB, the day's KPIs, the AGL and
 // BHS systems, the plan's import.
@@ -67,9 +68,11 @@ export default function AirportPage() {
     const k = kpis.data;
     const csv = connectors.data?.find(c => c.kind === 'csv');
     return (
-        <div className="space-y-4 p-4">
-            <div className="flex flex-wrap items-center gap-3">
-                <h1 className="text-2xl font-semibold flex items-center gap-2"><Plane className="h-6 w-6" />{t('bld.air.title')}</h1>
+        <div className="space-y-4">
+            <PageHeader
+                title={t('bld.air.title')}
+                icon={Plane}
+                actions={<>
                 <span className="ml-auto flex gap-2">
                     <Button asChild variant="outline" size="sm"><Link to="/airport/gates">{t('bld.air.gates')}</Link></Button>
                     <Button asChild variant="outline" size="sm"><Link to="/airport/chargeback">{t('bld.air.chargeback')}</Link></Button>
@@ -80,7 +83,8 @@ export default function AirportPage() {
                         </>
                     )}
                 </span>
-            </div>
+                </>}
+            />
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
                 <Tile label={t('bld.air.movements')} value={String(k?.movements ?? '—')} />
                 <Tile label={t('bld.air.passengers')} value={String(k?.passengers ?? '—')} />

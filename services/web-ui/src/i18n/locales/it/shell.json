@@ -1,0 +1,110 @@
+{
+  "settings": {
+    "section": {
+      "organization": "Organizzazione",
+      "users": "Utenti e permessi",
+      "modules": "Moduli",
+      "notifications": "Notifiche",
+      "security": "Sicurezza",
+      "integrations": "Integrazioni",
+      "system": "Sistema"
+    },
+    "item": {
+      "org_general": "Generale",
+      "edge": "Scatole edge",
+      "invites": "Inviti",
+      "access": "Accesso e MFA",
+      "modules": "Moduli attivi",
+      "channels": "Canali di notifica",
+      "api_keys": "Chiavi API",
+      "mqtt_logins": "Accessi MQTT e ACL",
+      "mqtt_forwards": "Inoltro MQTT",
+      "webhooks": "Webhook",
+      "influxdb": "InfluxDB",
+      "broker": "Broker MQTT e versione",
+      "backup": "Backup",
+      "database": "Database e conservazione",
+      "kpi_targets": "Obiettivi KPI della dashboard"
+    },
+    "hint": {
+      "org_general": "Nome, colore e logo con cui l'organizzazione appare ai suoi utenti",
+      "edge": "Chi interroga i PLC, stato delle scatole edge e installazione di una nuova",
+      "invites": "Un link di invito monouso per far entrare una nuova persona",
+      "access": "Verifica in due passaggi obbligatoria e accesso con l'account aziendale (SSO)",
+      "modules": "Il core sempre attivo e i pacchetti verticali che l'organizzazione usa",
+      "channels": "Email, Telegram, Slack, Teams, PagerDuty: dove arrivano gli avvisi e con quale gravità",
+      "api_keys": "Chiavi con cui scatole edge e sistemi esterni usano l'API dell'organizzazione",
+      "mqtt_logins": "Credenziali sul broker per SCADA, Node-RED, MES, con i topic che possono leggere",
+      "mqtt_forwards": "Inoltro dei dati dell'organizzazione verso broker MQTT esterni",
+      "webhooks": "Chiamate HTTP verso i tuoi sistemi quando succede qualcosa",
+      "influxdb": "Esportazione dei valori verso InfluxDB v2",
+      "broker": "Broker interno o esterno, prova di connessione, versione di interfaccia e server",
+      "backup": "Backup del database: pianificazione, elenco, download",
+      "database": "Spazio occupato, conservazione dello storico, manutenzione",
+      "kpi_targets": "Gli obiettivi con cui la dashboard colora i KPI"
+    }
+  },
+  "shell": {
+    "initializing": "Avvio in corso…",
+    "main_menu": "Menu principale",
+    "breadcrumb": "Percorso",
+    "collapse_menu": "Riduci il menu",
+    "expand_menu": "Espandi il menu",
+    "unacked_one": "{{count}} allarme da confermare",
+    "unacked_other": "{{count}} allarmi da confermare",
+    "no_unacked": "Nessun allarme da confermare",
+    "user_menu": "Menu utente di {{name}}",
+    "role_global_admin": "Amministratore di piattaforma",
+    "theme": {
+      "label": "Tema",
+      "light": "Chiaro",
+      "dark": "Scuro",
+      "system": "Come il sistema"
+    },
+    "search": {
+      "open": "Cerca pagine, tag, macchine, gateway e allarmi",
+      "button": "Cerca…",
+      "title": "Cerca",
+      "description": "Pagine, impostazioni, tag, macchine, gateway e allarmi attivi. Frecce per scegliere, Invio per aprire.",
+      "placeholder": "Cerca una pagina, un tag, una macchina, un gateway, un allarme…",
+      "empty": "Niente trovato.",
+      "tags": "Tag",
+      "machines": "Macchine",
+      "gateways": "Gateway",
+      "alarms": "Allarmi attivi",
+      "kbd_move": "per scegliere",
+      "kbd_open": "per aprire",
+      "kbd_close": "per chiudere"
+    },
+    "state": {
+      "error_title": "Non è stato possibile caricare i dati",
+      "retry": "Riprova",
+      "empty": "Nessun dato."
+    },
+    "table": {
+      "search": "Cerca…",
+      "clear_search": "Cancella la ricerca",
+      "columns": "Colonne",
+      "show_columns": "Colonne visibili",
+      "range": "{{from}}–{{to}} di {{total}}",
+      "prev": "Pagina precedente",
+      "next": "Pagina successiva"
+    },
+    "form": {
+      "save_bar": "Salvataggio",
+      "unsaved": "Modifiche non salvate",
+      "all_saved": "Tutto salvato",
+      "discard": "Annulla modifiche",
+      "save": "Salva modifiche",
+      "saving": "Salvataggio…"
+    },
+    "settings": {
+      "no_org_title": "Scegli un'organizzazione",
+      "no_org_desc": "Queste impostazioni sono di un'organizzazione: sceglila nel selettore in alto.",
+      "module_config_title": "Configurazione dei moduli",
+      "module_config_desc": "Le pagine con cui si configura ogni pacchetto attivo.",
+      "no_module_config": "Nessun modulo attivo ha impostazioni proprie."
+    },
+    "skip_to_content": "Vai al contenuto"
+  }
+}

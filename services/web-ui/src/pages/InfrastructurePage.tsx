@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
+import { PageHeader } from '@/components/ui/page-header';
 
 type ViewMode = 'table' | 'tree';
 type FilterStatus = 'all' | 'online' | 'offline';
@@ -68,13 +69,11 @@ const InfrastructurePage = () => {
 
     return (
         <div className="space-y-6">
-            <div className="flex items-center gap-3">
-                <Server className="h-10 sm:h-8 w-10 sm:w-8 text-primary" />
-                <div>
-                    <h1 className="text-2xl font-bold">{t('nav.infrastructure')}</h1>
-                    <p className="text-muted-foreground text-sm">{t('infrastructurePage.subtitle')}</p>
-                </div>
-            </div>
+            <PageHeader
+                icon={Server}
+                title={t('nav.infrastructure')}
+                description={t('infrastructurePage.subtitle')}
+            />
 
             {/* Summary */}
             {data && (

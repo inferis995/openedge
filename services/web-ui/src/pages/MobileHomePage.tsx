@@ -19,6 +19,7 @@ import { timeAgo } from '@/lib/relativeTime';
 import { cn } from '@/lib/utils';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { useOrgModules } from '@/hooks/useOrgModules';
+import { PageHeader } from '@/components/ui/page-header';
 
 const SEVERITY_ORDER: Record<string, number> = { critical: 0, high: 1, warning: 2, medium: 2, info: 3, low: 3 };
 
@@ -50,7 +51,9 @@ export default function MobileHomePage() {
 
     return (
         <div className="mx-auto max-w-3xl space-y-4">
-            <h1 className="text-2xl font-semibold tracking-tight">{t('mobile.home.title')}</h1>
+            <PageHeader
+                title={t('mobile.home.title')}
+            />
             <AlarmSummary />
             <MyWorkOrdersLink />
             <section aria-labelledby="fav-values" className="space-y-2">

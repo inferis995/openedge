@@ -15,8 +15,9 @@ on-call rotations, and the performance figures of the alarm system.
   `services/core-api/alarm_workflow.go` (wiring: namespace, WebSocket,
   webhooks, notification channels), `internal/db/alarm_workflow.go`
   (migration).
-- UI: **Operatività → Allarmi** (the console), **Operatività → Escalation e
-  reperibilità** (`/alarm-escalation`), **Analisi → KPI allarmi**
+- UI: **Monitoraggio → Allarmi** (the console), **Impostazioni → Notifiche →
+  Escalation e reperibilità** (`/settings/notifications/escalation`; the old
+  `/alarm-escalation` redirects there), **Report e analisi → KPI allarmi**
   (`/alarm-kpis`), and the *Razionalizzazione* section of each alarm in the
   tag's alarm dialog.
 - CLI: `openedge alarms console|ack|shelve|unshelve|show|kpi|oncall`; MCP

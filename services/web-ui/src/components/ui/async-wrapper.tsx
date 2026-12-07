@@ -4,6 +4,7 @@ import { Skeleton } from './skeleton';
 import { Button } from './button';
 import { Alert, AlertDescription, AlertTitle } from './alert';
 import { AlertCircle } from 'lucide-react';
+import i18n from '@/i18n';
 
 interface AsyncWrapperProps {
     children: ReactNode;
@@ -28,7 +29,7 @@ export function AsyncWrapper({
     loadingType = 'spinner',
     skeletonCount = 3,
     empty = false,
-    emptyMessage = 'No data found',
+    emptyMessage,
     emptyIcon,
 }: AsyncWrapperProps) {
     // Error state
@@ -36,7 +37,7 @@ export function AsyncWrapper({
         return (
             <Alert variant="destructive" className="my-4">
                 <AlertCircle className="h-4 w-4" />
-                <AlertTitle>Error</AlertTitle>
+                <AlertTitle>{i18n.t('errors.title')}</AlertTitle>
                 <AlertDescription className="mt-2">
                     <p>{error}</p>
                     {onRetry && (
@@ -46,7 +47,7 @@ export function AsyncWrapper({
                             className="mt-3"
                             onClick={onRetry}
                         >
-                            Retry
+                            {i18n.t('shell.state.retry')}
                         </Button>
                     )}
                 </AlertDescription>
@@ -60,7 +61,7 @@ export function AsyncWrapper({
             <div className="flex items-center justify-center py-12">
                 <div className="text-center">
                     <Loader2 className="h-10 sm:h-8 w-10 sm:w-8 animate-spin text-primary mx-auto mb-3" />
-                    <p className="text-sm text-muted-foreground">Loading...</p>
+                    <p className="text-sm text-muted-foreground">{i18n.t('common.loading')}</p>
                 </div>
             </div>
         );
@@ -86,7 +87,7 @@ export function AsyncWrapper({
                         <AlertCircle className="h-10 sm:h-8 w-10 sm:w-8 text-muted-foreground" />
                     </div>
                 )}
-                <p className="text-muted-foreground">{emptyMessage}</p>
+                <p className="text-muted-foreground">{emptyMessage ?? i18n.t('shell.state.empty')}</p>
             </div>
         );
     }

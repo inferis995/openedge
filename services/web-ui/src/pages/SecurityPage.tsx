@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
+import { PageHeader } from '@/components/ui/page-header';
 
 function timeAgo(dateStr: string): string {
     const now = new Date();
@@ -152,14 +153,11 @@ const SecurityPage = () => {
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-3">
-                    <Shield className="h-10 sm:h-8 w-10 sm:w-8 text-primary" />
-                    <div>
-                        <h1 className="text-2xl font-bold">{t('securityPage.title')}</h1>
-                        <p className="text-muted-foreground text-sm">{t('securityPage.subtitle')}</p>
-                    </div>
-                </div>
+            <PageHeader
+                icon={Shield}
+                title={t('securityPage.title')}
+                description={t('securityPage.subtitle')}
+                actions={<>
                 <div className="flex gap-2">
                     <Button variant="outline" size="sm" onClick={downloadEventsCSV}>
                         <Download className="h-4 w-4 mr-2" />
@@ -170,7 +168,8 @@ const SecurityPage = () => {
                         {t('securityPage.posture_report')}
                     </Button>
                 </div>
-            </div>
+                </>}
+            />
 
             {/* Top stats */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">

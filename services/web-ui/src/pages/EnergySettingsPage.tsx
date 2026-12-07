@@ -21,6 +21,7 @@ import {
 import { apiError, fmt, selectClass } from '@/lib/energyFormat';
 import { confirmAction } from '@/lib/confirm';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { PageHeader } from '@/components/ui/page-header';
 
 const CARRIERS = ['electricity', 'natural_gas', 'water', 'heat', 'compressed_air', 'steam'] as const;
 const numOrNull = (s: string): number | null => (s.trim() === '' || Number.isNaN(Number(s)) ? null : Number(s));
@@ -583,10 +584,11 @@ export default function EnergySettingsPage() {
     const admin = user?.role === 'admin';
     return (
         <div className="space-y-4 p-4">
-            <div>
-                <h1 className="text-2xl font-semibold flex items-center gap-2"><SlidersHorizontal className="size-6" /> {t('energy.settings.title')}</h1>
-                <p className="text-sm text-muted-foreground">{t('energy.settings.subtitle')}</p>
-            </div>
+            <PageHeader
+                title={t('energy.settings.title')}
+                icon={SlidersHorizontal}
+                description={t('energy.settings.subtitle')}
+            />
             <Tabs defaultValue="tariffs">
                 <TabsList>
                     {(['tariffs', 'factors', 'variables', 'enpi', 'general'] as const).map((k) => <TabsTrigger key={k} value={k}>{t(`energy.settings.tabs.${k}`)}</TabsTrigger>)}

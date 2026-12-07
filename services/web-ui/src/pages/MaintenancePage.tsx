@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
+import { PageHeader } from '@/components/ui/page-header';
 
 // Helper LOCAL ↔ RFC3339: gli input datetime-local lavorano in fuso locale;
 // l'API vuole UTC RFC3339. Conversione esplicita per evitare drift.
@@ -108,19 +109,16 @@ const MaintenancePage = () => {
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h2 className="text-2xl font-semibold tracking-tight flex items-center gap-2">
-                        <Wrench size={22} /> {t('maintenancePage.title')}
-                    </h2>
-                    <p className="text-muted-foreground">
-                        {t('maintenancePage.subtitle')}
-                    </p>
-                </div>
+            <PageHeader
+                title={t('maintenancePage.title')}
+                icon={Wrench}
+                description={t('maintenancePage.subtitle')}
+                actions={<>
                 <Button onClick={openCreate} className="gap-2">
                     <Plus size={16} /> {t('maintenancePage.new')}
                 </Button>
-            </div>
+                </>}
+            />
 
             {activeNow.length > 0 && (
                 <div className="rounded-md border border-amber-500/40 bg-amber-500/5 p-3 flex items-start gap-3">

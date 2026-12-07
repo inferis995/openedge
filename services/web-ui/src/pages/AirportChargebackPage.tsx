@@ -8,6 +8,7 @@ import { airportApi } from '@/api/buildings';
 import { Tile } from '@/components/buildings/common';
 import { lastDays, money, num } from '@/lib/buildings';
 import { useNavigationStore } from '@/stores/useNavigationStore';
+import { PageHeader } from '@/components/ui/page-header';
 
 // PCA and 400 Hz billed to the airlines, and what the flight-driven HVAC
 // saved against the fixed schedule, over the last 7 or 30 days.
@@ -23,13 +24,15 @@ export default function AirportChargebackPage() {
     const lang = i18n.language;
     const cur = cb.data?.rates.currency ?? 'EUR';
     return (
-        <div className="space-y-4 p-4">
-            <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl font-semibold">{t('bld.air.chargeback_title')}</h1>
+        <div className="space-y-4">
+            <PageHeader
+                title={t('bld.air.chargeback_title')}
+                actions={<>
                 <span className="ml-auto flex gap-1">
                     {[7, 30].map(d => <Button key={d} size="sm" variant={d === days ? 'default' : 'outline'} onClick={() => setDays(d)}>{t('bld.last_days', { count: d })}</Button>)}
                 </span>
-            </div>
+                </>}
+            />
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <Tile label={t('bld.air.sessions')} value={String(cb.data?.sessions.length ?? '—')} />
                 <Tile label={t('bld.air.charged')} value={money(cb.data?.by_airline.reduce((s, c) => s + c.total, 0), lang, cur)} />

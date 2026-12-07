@@ -12,6 +12,7 @@ import apiClient from '@/api/client';
 import { useTranslation } from 'react-i18next';
 import { RecoveryCodes } from '@/components/auth/RecoveryCodes';
 import PushSettings from '@/components/settings/PushSettings';
+import { PageHeader } from '@/components/ui/page-header';
 
 export default function ProfilePage() {
     const { t } = useTranslation();
@@ -119,15 +120,11 @@ export default function ProfilePage() {
     return (
         <div className="max-w-2xl space-y-8">
             {/* Header */}
-            <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
-                    <User className="h-5 w-5 text-primary" />
-                </div>
-                <div>
-                    <h1 className="text-2xl font-bold">{t('profilePage.title')}</h1>
-                    <p className="text-sm text-muted-foreground">{t('profilePage.subtitle')}</p>
-                </div>
-            </div>
+            <PageHeader
+                icon={User}
+                title={t('profilePage.title')}
+                description={t('profilePage.subtitle')}
+            />
 
             {/* Profile info */}
             <div className="rounded-xl border bg-card p-6 space-y-4">

@@ -19,6 +19,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ExpressionEditor } from '@/components/calc/ExpressionEditor';
 import i18n from '@/i18n';
+import { PageHeader } from '@/components/ui/page-header';
 
 const formatTime = (iso: string | null) =>
     iso ? new Date(iso).toLocaleString(i18n.language, { hour: '2-digit', minute: '2-digit', second: '2-digit', day: '2-digit', month: '2-digit' }) : '—';
@@ -128,19 +129,18 @@ const CalculatedTagsPage = () => {
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h2 className="text-2xl font-semibold tracking-tight flex items-center gap-2">
-                        <Calculator size={22} /> {t('calcPage.title')}
-                    </h2>
-                    <p className="text-muted-foreground">{t('calcPage.subtitle')}</p>
-                </div>
+            <PageHeader
+                title={t('calcPage.title')}
+                icon={Calculator}
+                description={t('calcPage.subtitle')}
+                actions={<>
                 {isAdmin && (
                     <Button onClick={openCreate} className="gap-2" disabled={areas.length === 0}>
                         <Plus size={16} /> {t('calcPage.new')}
                     </Button>
                 )}
-            </div>
+                </>}
+            />
 
             <div className="rounded-md border bg-card overflow-x-auto">
                 <Table>

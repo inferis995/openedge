@@ -10,6 +10,7 @@ import { airportApi, type Gate } from '@/api/buildings';
 
 import { apiError, runSegments, windowSegments } from '@/lib/buildings';
 import { useNavigationStore } from '@/stores/useNavigationStore';
+import { PageHeader } from '@/components/ui/page-header';
 
 // The gates' HVAC on a timeline from 6 hours ago to 18 hours ahead: the
 // windows the flights call for (pre-conditioning lead to the lag after the
@@ -89,9 +90,11 @@ export default function AirportGatesPage() {
     const gates = useQuery({ queryKey: ['airport-gates', selectedOrgId], queryFn: airportApi.gates, enabled: !!selectedOrgId, refetchInterval: 15_000 });
     if (!selectedOrgId) return <p className="p-6 text-muted-foreground">{t('bld.pick_org')}</p>;
     return (
-        <div className="space-y-4 p-4">
-            <h1 className="text-2xl font-semibold">{t('bld.air.gates_title')}</h1>
-            <p className="text-sm text-muted-foreground">{t('bld.air.gates_hint')}</p>
+        <div className="space-y-4">
+            <PageHeader
+                title={t('bld.air.gates_title')}
+                description={t('bld.air.gates_hint')}
+            />
             {(gates.data ?? []).map(g => <GateTimeline key={g.id} gate={g} />)}
             {gates.data?.length === 0 && <p className="text-sm text-muted-foreground">{t('bld.air.no_gates')}</p>}
         </div>

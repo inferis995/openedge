@@ -12,7 +12,7 @@ It is four vertical modules (docs/MODULES.md), on by default:
 
 | Pack | Module | Requires | API | Pages |
 |---|---|---|---|---|
-| Produzione | `production_orders` | | `/api/production-orders`, `/api/erp` | `/production-orders`, `/operator-panel`, `/erp-connectors` |
+| Produzione | `production_orders` | | `/api/production-orders`, `/api/erp` | `/production-orders`, `/operator-panel`, `/settings/integrations/erp` |
 | Produzione | `downtime` | `oee` (and so `shifts`) | `/api/downtime` | `/downtime` |
 | Qualità | `quality` | | `/api/quality` | `/spc` |
 | Qualità | `traceability` | `production_orders` | `/api/traceability` | `/traceability` |

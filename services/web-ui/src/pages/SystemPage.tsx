@@ -38,6 +38,7 @@ import { useQuery } from '@tanstack/react-query';
 import { organizationsApi } from '@/api/organizations';
 import { Checkbox } from '@/components/ui/checkbox';
 import { UI_VERSION, UI_COMMIT, formatVersion } from '@/lib/version';
+import { PageHeader } from '@/components/ui/page-header';
 
 const PUBLISH_MODES = [
     {
@@ -85,13 +86,17 @@ const formatDate = (dateStr: string): string => {
 
 const SYSTEM_TABS = ['mqtt', 'notifications', 'backup', 'kpi', 'integrations', 'database', 'sso'];
 
-const SystemPage = () => {
-    // The open tab lives in the URL (?tab=backup), so a link — from the quick
-    // search, from a message, from another page — can open the right one, and
-    // a reload keeps it.
+/**
+ * The platform's settings. Mounted by the settings area (/settings/system/…)
+ * one section at a time: `section` picks it, and the page's own title and
+ * section list are left to the settings area.
+ */
+const SystemPage = ({ section }: { section?: string } = {}) => {
+    // Standalone, the open tab lives in the URL (?tab=backup).
     const [searchParams, setSearchParams] = useSearchParams();
-    const requested = searchParams.get('tab') ?? 'mqtt';
+    const requested = section ?? searchParams.get('tab') ?? 'mqtt';
     const tab = SYSTEM_TABS.includes(requested) ? requested : 'mqtt';
+    const embedded = !!section;
     const setTab = (v: string) => setSearchParams((p) => { p.set('tab', v); return p; }, { replace: true });
     const { t } = useTranslation();
     const [loading, setLoading] = useState(false);
@@ -500,22 +505,30 @@ const SystemPage = () => {
 
     return (
         <div className="space-y-6">
-            {/* Page header, as on every page */}
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                    <h1 className="text-2xl font-semibold tracking-tight">{t('system.title')}</h1>
-                    <p className="text-sm text-muted-foreground">{t('system.subtitle')}</p>
+            {/* Page header, as on every page (the settings area draws its own) */}
+            {!embedded && <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <PageHeader
+                    title={t('system.title')}
+                    description={t('system.subtitle')}
+                >
                     <p className="text-xs text-muted-foreground" data-testid="system-version">
                         {t('system.version_ui')} {formatVersion(UI_VERSION, UI_COMMIT)}
                         {' · '}
                         {t('system.version_server')} {serverVersion ? formatVersion(serverVersion.version, serverVersion.commit) : '…'}
                     </p>
-                </div>
+                </PageHeader>
                 <div className="flex h-8 w-fit items-center gap-2 rounded-full border bg-card px-3 text-xs text-muted-foreground">
                     <span className="size-2 rounded-full bg-emerald-500" />
                     {t('system.status_ok')}
                 </div>
-            </div>
+            </div>}
+            {embedded && tab === 'mqtt' && (
+                <p className="text-xs text-muted-foreground" data-testid="system-version">
+                    {t('system.version_ui')} {formatVersion(UI_VERSION, UI_COMMIT)}
+                    {' · '}
+                    {t('system.version_server')} {serverVersion ? formatVersion(serverVersion.version, serverVersion.commit) : '…'}
+                </p>
+            )}
 
             <div className="space-y-6">
 
@@ -538,8 +551,8 @@ const SystemPage = () => {
                     the list is one row that scrolls. The section is in the
                     address (?tab=…), so a link opens it. */}
                 <Tabs value={tab} onValueChange={setTab} orientation="vertical"
-                    className="grid gap-6 lg:grid-cols-[230px_minmax(0,1fr)] lg:items-start">
-                    <nav className="min-w-0 lg:sticky lg:top-4" aria-label={t('system.title')}>
+                    className={embedded ? 'block' : 'grid gap-6 lg:grid-cols-[230px_minmax(0,1fr)] lg:items-start'}>
+                    <nav className={embedded ? 'hidden' : 'min-w-0 lg:sticky lg:top-4'} aria-label={t('system.title')}>
                         <TabsList className="flex h-auto w-full flex-row items-stretch justify-start gap-1 overflow-x-auto rounded-none bg-transparent p-0 sm:justify-start lg:flex-col lg:overflow-visible [scrollbar-width:none]">
                             {settingsSections.map((group, gi) => (
                                 <div key={group.key} className="contents">
@@ -558,7 +571,7 @@ const SystemPage = () => {
 
                     <div className="min-w-0 max-w-4xl space-y-6">
                     {/* The open section, named and described */}
-                    {currentSection && (
+                    {currentSection && !embedded && (
                         <div className="border-b pb-4">
                             <h2 className="text-lg font-semibold">{currentSection.label}</h2>
                             <p className="text-sm text-muted-foreground">{t(currentSection.desc)}</p>

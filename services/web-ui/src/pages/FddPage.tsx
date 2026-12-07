@@ -15,6 +15,7 @@ import { SeverityBadge, Tile } from '@/components/buildings/common';
 import { activeCost, apiError, duration, money, num, sortFaults } from '@/lib/buildings';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { useOrgModules } from '@/hooks/useOrgModules';
+import { PageHeader } from '@/components/ui/page-header';
 
 // Diagnostica HVAC: the faults the rules (and the learning detector) found,
 // the active ones by hourly energy cost; one click opens a work order.
@@ -99,11 +100,14 @@ export default function FddPage() {
     const en = i18n.language.startsWith('en');
     const active = list.filter(f => f.status === 'active');
     return (
-        <div className="space-y-4 p-4">
-            <div className="flex flex-wrap items-center gap-3">
-                <h1 className="text-2xl font-semibold flex items-center gap-2"><Thermometer className="h-6 w-6" />{t('bld.fdd.title')}</h1>
+        <div className="space-y-4">
+            <PageHeader
+                title={t('bld.fdd.title')}
+                icon={Thermometer}
+                actions={<>
                 <Button asChild variant="outline" size="sm" className="ml-auto"><Link to="/fdd/equipment">{t('bld.fdd.units')}</Link></Button>
-            </div>
+                </>}
+            />
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <Tile label={t('bld.fdd.active')} value={String(active.length)} tone={active.length ? 'bad' : 'good'} />
                 <Tile label={t('bld.fdd.active_cost')} value={money(activeCost(list), i18n.language)} unit="/h" />

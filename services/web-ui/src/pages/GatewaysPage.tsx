@@ -35,7 +35,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { Plus, Trash2, Wifi, ChevronRight, RefreshCw, Search, Radio, Settings2 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { CreateGatewayDto, Gateway } from '@/types';
 import { LoRaWANDevicesPanel } from '@/components/lorawan/LoRaWANDevicesPanel';
@@ -67,6 +67,8 @@ import i18n from '@/i18n';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Cpu as CpuIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { PageHeader } from '@/components/ui/page-header';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 
 // Extended DTO to include UI-specific fields or fields not yet in shared types
 interface ExtendedCreateGatewayDto extends Omit<CreateGatewayDto, 'connection_config'> {
@@ -128,7 +130,7 @@ const GatewaysPage = () => {
     const { t } = useTranslation();
     const navigate = useNavigate();
     const { selectedAreaId, selectedSiteId, selectedOrgId } = useNavigationStore();
-    const { gateways, isLoading, create, remove, testConnection, update, isUpdating } = useGateways(selectedAreaId);
+    const { gateways, isLoading, isError, error, refetch, create, remove, testConnection, update, isUpdating } = useGateways(selectedAreaId);
     const { areas } = useAreas(selectedSiteId); // Get areas for current site
     const { isAdmin, user } = useAuthStore();
 
@@ -150,7 +152,9 @@ const GatewaysPage = () => {
     const [isOpen, setIsOpen] = useState(false);
     const [testResult, setTestResult] = useState<{ id: number, success: boolean, message: string } | null>(null);
     const [updatingGatewayId, setUpdatingGatewayId] = useState<number | null>(null);
-    const [searchInput, setSearchInput] = useState('');
+    const [searchParams] = useSearchParams();
+    // ?q= comes from the command palette (Ctrl+K): the gateway it found, already filtered.
+    const [searchInput, setSearchInput] = useState(() => searchParams.get('q') ?? '');
     const searchQuery = useDeferredValue(searchInput);
     const [lorawanPanel, setLorawanPanel] = useState<{ id: number; name: string } | null>(null);
     const [bacnetPanel, setBacnetPanel] = useState<{ id: number; name: string } | null>(null);
@@ -577,18 +581,18 @@ const GatewaysPage = () => {
     };
 
     if (isLoading) {
-        return <div className="p-8 text-center text-muted-foreground">{t('gatewaysPage.loading')}</div>;
+        return <PageSkeleton />;
+    }
+    if (isError) {
+        return <ErrorState title={t('shell.state.error_title')} error={error} onRetry={() => void refetch()} />;
     }
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h2 className="text-2xl font-semibold tracking-tight">{t('nav.gateways')}</h2>
-                    <p className="text-muted-foreground">
-                        {t('gatewaysPage.subtitle')}
-                    </p>
-                </div>
+            <PageHeader
+                title={t('nav.gateways')}
+                description={t('gatewaysPage.subtitle')}
+                actions={<>
                 {isAdmin() && (
                     <Dialog open={isOpen} onOpenChange={(open) => {
                         setIsOpen(open);
@@ -1243,7 +1247,8 @@ const GatewaysPage = () => {
                         </DialogContent>
                     </Dialog>
                 )}
-            </div>
+                </>}
+            />
 
             {/* Stats bar */}
             <div className="flex flex-wrap items-center gap-6 text-sm text-muted-foreground px-1">

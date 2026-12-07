@@ -37,11 +37,13 @@ import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Factory as FactoryIcon } from 'lucide-react';
+import { PageHeader } from '@/components/ui/page-header';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 
 const SitesPage = () => {
     const navigate = useNavigate();
     const { selectedOrgId, setSelectedSiteId } = useNavigationStore();
-    const { sites, isLoading, create, remove, update } = useSites(selectedOrgId);
+    const { sites, isLoading, isError, error, refetch, create, remove, update } = useSites(selectedOrgId);
     const { organizations } = useOrganizations();
     const { isAdmin } = useAuthStore();
     const { t } = useTranslation();
@@ -85,7 +87,10 @@ const SitesPage = () => {
     };
 
     if (isLoading) {
-        return <div className="p-8 text-center text-muted-foreground">Loading sites...</div>;
+        return <PageSkeleton />;
+    }
+    if (isError) {
+        return <ErrorState title={t('shell.state.error_title')} error={error} onRetry={() => void refetch()} />;
     }
 
     const handleEdit = (e: React.MouseEvent, site: { id: number; name: string }) => {
@@ -107,13 +112,10 @@ const SitesPage = () => {
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h2 className="text-2xl font-semibold tracking-tight">{t('nav.sites')}</h2>
-                    <p className="text-muted-foreground">
-                        {t('sites.subtitle')}
-                    </p>
-                </div>
+            <PageHeader
+                title={t('nav.sites')}
+                description={t('sites.subtitle')}
+                actions={<>
                 {isAdmin() && (
                     <>
                         <Dialog open={isOpen} onOpenChange={setIsOpen}>
@@ -190,7 +192,8 @@ const SitesPage = () => {
                         </Dialog>
                     </>
                 )}
-            </div>
+                </>}
+            />
 
             <div className="rounded-md border bg-card">
                 <Table>

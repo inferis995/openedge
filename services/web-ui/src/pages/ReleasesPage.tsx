@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
 import { startLoad } from '@/lib/startLoad';
+import { PageHeader } from '@/components/ui/page-header';
 
 function statusBadge(status: string) {
     switch (status) {
@@ -120,14 +121,11 @@ const ReleasesPage = () => {
     return (
         <div className="space-y-6">
             {/* Header */}
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-3">
-                    <PackageOpen className="h-9 sm:h-7 w-9 sm:w-7 text-primary" />
-                    <div>
-                        <h1 className="text-2xl font-bold">{t('releasesPage.title')}</h1>
-                        <p className="text-sm text-muted-foreground">{t('releasesPage.subtitle')}</p>
-                    </div>
-                </div>
+            <PageHeader
+                icon={PackageOpen}
+                title={t('releasesPage.title')}
+                description={t('releasesPage.subtitle')}
+                actions={<>
                 <div className="flex items-center gap-2">
                     <Button variant="outline" size="sm" onClick={loadData} disabled={loading}>
                         <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
@@ -205,7 +203,8 @@ const ReleasesPage = () => {
                         </DialogContent>
                     </Dialog>
                 </div>
-            </div>
+                </>}
+            />
 
             {/* Releases Table */}
             <Card>

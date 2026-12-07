@@ -1,0 +1,110 @@
+{
+  "settings": {
+    "section": {
+      "organization": "Organization",
+      "users": "Users and permissions",
+      "modules": "Modules",
+      "notifications": "Notifications",
+      "security": "Security",
+      "integrations": "Integrations",
+      "system": "System"
+    },
+    "item": {
+      "org_general": "General",
+      "edge": "Edge boxes",
+      "invites": "Invites",
+      "access": "Access and MFA",
+      "modules": "Active modules",
+      "channels": "Notification channels",
+      "api_keys": "API keys",
+      "mqtt_logins": "MQTT logins and ACL",
+      "mqtt_forwards": "MQTT forwarding",
+      "webhooks": "Webhooks",
+      "influxdb": "InfluxDB",
+      "broker": "MQTT broker and version",
+      "backup": "Backup",
+      "database": "Database and retention",
+      "kpi_targets": "Dashboard KPI targets"
+    },
+    "hint": {
+      "org_general": "Name, colour and logo the organization shows its users",
+      "edge": "Who polls the PLCs, state of the edge boxes and installing a new one",
+      "invites": "A single-use invite link to let a new person in",
+      "access": "Mandatory two-step verification and sign-in with the company account (SSO)",
+      "modules": "The always-on core and the vertical packs the organization uses",
+      "channels": "Email, Telegram, Slack, Teams, PagerDuty: where alerts go and from which severity",
+      "api_keys": "Keys edge boxes and external systems use to call the organization's API",
+      "mqtt_logins": "Broker logins for SCADA, Node-RED, MES, with the topics they may read",
+      "mqtt_forwards": "Forwarding the organization's data to external MQTT brokers",
+      "webhooks": "HTTP calls to your systems when something happens",
+      "influxdb": "Exporting values to InfluxDB v2",
+      "broker": "Internal or external broker, connection test, interface and server version",
+      "backup": "Database backups: schedule, list, download",
+      "database": "Space used, history retention, maintenance",
+      "kpi_targets": "The targets the dashboard colours its KPIs by"
+    }
+  },
+  "shell": {
+    "initializing": "Starting…",
+    "main_menu": "Main menu",
+    "breadcrumb": "Breadcrumb",
+    "collapse_menu": "Collapse the menu",
+    "expand_menu": "Expand the menu",
+    "unacked_one": "{{count}} alarm to acknowledge",
+    "unacked_other": "{{count}} alarms to acknowledge",
+    "no_unacked": "No alarm to acknowledge",
+    "user_menu": "User menu of {{name}}",
+    "role_global_admin": "Platform administrator",
+    "theme": {
+      "label": "Theme",
+      "light": "Light",
+      "dark": "Dark",
+      "system": "Same as the system"
+    },
+    "search": {
+      "open": "Search pages, tags, machines, gateways and alarms",
+      "button": "Search…",
+      "title": "Search",
+      "description": "Pages, settings, tags, machines, gateways and active alarms. Arrows to choose, Enter to open.",
+      "placeholder": "Search a page, a tag, a machine, a gateway, an alarm…",
+      "empty": "Nothing found.",
+      "tags": "Tags",
+      "machines": "Machines",
+      "gateways": "Gateways",
+      "alarms": "Active alarms",
+      "kbd_move": "to choose",
+      "kbd_open": "to open",
+      "kbd_close": "to close"
+    },
+    "state": {
+      "error_title": "The data could not be loaded",
+      "retry": "Try again",
+      "empty": "No data."
+    },
+    "table": {
+      "search": "Search…",
+      "clear_search": "Clear the search",
+      "columns": "Columns",
+      "show_columns": "Visible columns",
+      "range": "{{from}}–{{to}} of {{total}}",
+      "prev": "Previous page",
+      "next": "Next page"
+    },
+    "form": {
+      "save_bar": "Saving",
+      "unsaved": "Unsaved changes",
+      "all_saved": "All saved",
+      "discard": "Discard changes",
+      "save": "Save changes",
+      "saving": "Saving…"
+    },
+    "settings": {
+      "no_org_title": "Choose an organization",
+      "no_org_desc": "These settings belong to an organization: choose it in the selector at the top.",
+      "module_config_title": "Module configuration",
+      "module_config_desc": "The pages that configure each active pack.",
+      "no_module_config": "No active module has settings of its own."
+    },
+    "skip_to_content": "Skip to content"
+  }
+}

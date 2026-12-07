@@ -1,10 +1,8 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useQuery } from '@tanstack/react-query';
 import { Bell, FolderTree, Home, Menu, Star } from 'lucide-react';
-import { alarmsApi } from '@/api/alarms';
 import { isActivePath } from '@/components/layout/navigation';
-import { useAuthStore } from '@/stores/useAuthStore';
+import { useUnackedAlarmCount } from '@/hooks/useNavigation';
 import { cn } from '@/lib/utils';
 
 /**
@@ -15,15 +13,8 @@ import { cn } from '@/lib/utils';
 export default function BottomNav({ onMenuClick }: { onMenuClick: () => void }) {
     const { t } = useTranslation();
     const { pathname } = useLocation();
-    const token = useAuthStore((s) => s.token);
-    // Unacknowledged alarms, for the badge. The alarm page polls the same list.
-    const { data: active } = useQuery({
-        queryKey: ['alarms-active-count'],
-        queryFn: alarmsApi.getActiveAlarms,
-        enabled: !!token,
-        refetchInterval: 30_000,
-        select: (list) => list.filter((a) => a.status === 'ACTIVE').length,
-    });
+    // Unacknowledged alarms, for the badge: the same count as the sidebar and the header bell.
+    const active = useUnackedAlarmCount();
     const items = [
         { to: '/m', label: t('mobile.nav.home'), icon: Home },
         { to: '/alarms', label: t('mobile.nav.alarms'), icon: Bell, badge: active },
@@ -58,7 +49,7 @@ export default function BottomNav({ onMenuClick }: { onMenuClick: () => void }) 
                     );
                 })}
                 <li>
-                    <button type="button" onClick={onMenuClick}
+                    <button type="button" onClick={onMenuClick} aria-haspopup="dialog"
                         className="flex min-h-14 w-full flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-muted-foreground">
                         <Menu className="size-6" aria-hidden />
                         <span>{t('mobile.nav.menu')}</span>

@@ -17,6 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Field, NativeSelect } from '@/components/mes/common';
+import { PageHeader } from '@/components/ui/page-header';
 
 const ids = (s: string) => s.split(/[,\s]+/).filter(Boolean).map(Number).filter((n) => Number.isInteger(n) && n > 0);
 const CLASSES: DataClass[] = ['history', 'audit', 'reports'];
@@ -316,10 +317,11 @@ const RetentionPage = () => {
     const { data: groups = [] } = useQuery({ queryKey: ['ret-groups'], queryFn: complianceApi.tagGroups });
     return (
         <div className="space-y-6">
-            <div>
-                <h2 className="flex items-center gap-2 text-2xl font-semibold tracking-tight"><ArchiveIcon size={22} /> {t('compliance.retention.title')}</h2>
-                <p className="text-muted-foreground">{t('compliance.retention.subtitle')}</p>
-            </div>
+            <PageHeader
+                title={t('compliance.retention.title')}
+                icon={ArchiveIcon}
+                description={t('compliance.retention.subtitle')}
+            />
             <Tabs defaultValue="policies">
                 <TabsList className="flex-wrap">
                     <TabsTrigger value="policies">{t('compliance.retention.tab')}</TabsTrigger>

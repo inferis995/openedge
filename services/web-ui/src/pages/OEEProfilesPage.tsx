@@ -35,6 +35,7 @@ import { OEEAlertRules } from '@/components/oee/OEEAlertRules';
 import { OEEHierarchyView } from '@/components/oee/OEEHierarchyView';
 import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
+import { PageHeader } from '@/components/ui/page-header';
 
 // OEEProfilesPage — gestione multi-profilo OEE.
 // Vista a 2 livelli: lista profili (table) + dialog editor (wizard riusato
@@ -602,15 +603,11 @@ const OEEProfilesPage = () => {
 
     return (
         <div className="space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-                <div className="min-w-0">
-                    <h2 className="text-2xl sm:text-3xl font-bold tracking-tight flex items-center gap-2">
-                        <Gauge size={28} /> {tr('oeeProfiles.title')}
-                    </h2>
-                    <p className="text-muted-foreground text-sm">
-                        {tr('oeeProfiles.subtitle')}
-                    </p>
-                </div>
+            <PageHeader
+                title={tr('oeeProfiles.title')}
+                icon={Gauge}
+                description={tr('oeeProfiles.subtitle')}
+                actions={<>
                 <div className="flex items-center gap-2 shrink-0">
                     <Link to="/tv/oee" target="_blank">
                         <Button variant="outline" size="sm" title={tr('oeeProfiles.tv_mode_hint')}>
@@ -621,7 +618,8 @@ const OEEProfilesPage = () => {
                         <Plus size={16} className="mr-1.5" /> {tr('oeeProfiles.new_profile')}
                     </Button>
                 </div>
-            </div>
+                </>}
+            />
 
             <Tabs defaultValue="profiles">
                 <TabsList className="flex-wrap h-auto">
