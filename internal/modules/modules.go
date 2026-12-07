@@ -69,6 +69,7 @@ const (
 	PackUtility    = "utility"
 	PackEnergy     = "energy"
 	PackQuality    = "quality"
+	PackAirport    = "airport"
 )
 
 // Vertical module keys, used where code gates on them.
@@ -90,6 +91,10 @@ const (
 	Downtime         = "downtime"
 	Quality          = "quality"
 	Traceability     = "traceability"
+	// Advanced buildings (docs/BUILDINGS.md, docs/AIRPORT.md, docs/CMMS.md).
+	FDD     = "fdd"
+	Airport = "airport"
+	CMMS    = "cmms"
 )
 
 // Packs in display order: the core first.
@@ -102,7 +107,7 @@ var Packs = []Pack{
 		Description: Name{It: "OEE, turni, ricette, manutenzione programmata, KPI di produzione, ordini di produzione e fermi.", En: "OEE, shifts, recipes, planned maintenance, production KPIs, production orders and downtime."}},
 	{Key: PackBuildings,
 		Name:        Name{It: "Edifici/BMS", En: "Buildings/BMS"},
-		Description: Name{It: "Modelli di apparecchiatura e programmi orari BACnet per gli impianti degli edifici.", En: "Equipment templates and BACnet schedules for building services."}},
+		Description: Name{It: "Modelli di apparecchiatura, programmi orari BACnet e diagnostica dei guasti HVAC (FDD) per gli impianti degli edifici.", En: "Equipment templates, BACnet schedules and HVAC fault detection and diagnostics (FDD) for building services."}},
 	{Key: PackAnalytics,
 		Name:        Name{It: "Analisi avanzata", En: "Advanced analytics"},
 		Description: Name{It: "Previsioni dei tag e salute delle macchine.", En: "Tag forecasts and machine health."}},
@@ -116,6 +121,10 @@ var Packs = []Pack{
 	{Key: PackQuality,
 		Name:        Name{It: "Qualità", En: "Quality"},
 		Description: Name{It: "Controllo statistico di processo (SPC) e tracciabilità dei lotti.", En: "Statistical process control (SPC) and lot traceability."}},
+	{Key: PackAirport,
+		Name: Name{It: "Aeroporti", En: "Airports"},
+		Description: Name{It: "Piano voli (AODB), climatizzazione dei gate guidata dai voli, PCA e 400 Hz con addebito alle compagnie, AGL e BHS, KPI aeroportuali.",
+			En: "Flight plan (AODB), flight-driven gate HVAC, PCA and 400 Hz with airline chargeback, AGL and BHS, airport KPIs."}},
 }
 
 // Catalog lists every module: the core first, then the packs, in menu order.
@@ -256,6 +265,12 @@ var Catalog = []Module{
 			En: "Automatic stop detection, reason tree, operator justification, Pareto, MTBF/MTTR."},
 		NavPaths:    []string{"/downtime"},
 		APIPrefixes: []string{"/api/downtime"}},
+	{Key: CMMS, Pack: PackProduction, Requires: []string{Maintenance},
+		Name: Name{It: "Manutenzione (CMMS)", En: "Maintenance (CMMS)"},
+		Description: Name{It: "Anagrafica cespiti legata alle apparecchiature, ordini di lavoro da allarmi, guasti FDD, piani e a mano, checklist, ricambi e magazzino, ore e costi, manutenzione su condizione, app del tecnico, MTBF/MTTR.",
+			En: "Asset registry linked to equipment, work orders from alarms, FDD faults, plans and by hand, checklists, spare parts and stock, hours and costs, condition-based maintenance, technician app, MTBF/MTTR."},
+		NavPaths:    []string{"/cmms", "/cmms/assets", "/cmms/parts", "/m/work-orders"},
+		APIPrefixes: []string{"/api/cmms"}},
 
 	// ---- Edifici/BMS -------------------------------------------------------
 	{Key: Equipment, Pack: PackBuildings,
@@ -266,6 +281,12 @@ var Catalog = []Module{
 		Name:        Name{It: "Programmi orari BACnet", En: "BACnet schedules"},
 		Description: Name{It: "Programmi orari e calendari dei controllori, letti e modificati.", En: "Controllers' schedules and calendars, read and changed."},
 		APIPrefixes: []string{"/api/gateways/:id/bacnet/devices/:device/schedules"}},
+	{Key: FDD, Pack: PackBuildings, Requires: []string{Equipment},
+		Name: Name{It: "Diagnostica guasti HVAC (FDD)", En: "HVAC fault detection (FDD)"},
+		Description: Name{It: "Libreria di regole per UTA, ventilconvettori, VAV, gruppi frigo, caldaie e zone sul motore delle regole, rilevatore che impara il comportamento normale, guasti con costo energetico orario, evidenze e azione consigliata, allarmi ISA-18.2.",
+			En: "Rule library for AHUs, fan coils, VAVs, chillers, boilers and zones on the rules engine, a detector that learns normal behaviour, faults with an hourly energy cost, evidence and recommended action, ISA-18.2 alarms."},
+		NavPaths:    []string{"/fdd", "/fdd/equipment"},
+		APIPrefixes: []string{"/api/fdd"}},
 
 	// ---- Analisi avanzata --------------------------------------------------
 	{Key: Forecast, Pack: PackAnalytics,
@@ -310,6 +331,13 @@ var Catalog = []Module{
 			En: "Raw material and produced lots, consumption per order, forward and backward genealogy with the process values."},
 		NavPaths:    []string{"/traceability"},
 		APIPrefixes: []string{"/api/traceability"}},
+	// ---- Aeroporti ---------------------------------------------------------
+	{Key: Airport, Pack: PackAirport,
+		Name: Name{It: "Aeroporto", En: "Airport"},
+		Description: Name{It: "Voli dall'AODB (REST e CSV), gate e pontili pre-condizionati dai voli via BACnet con risparmio stimato, consumi PCA e 400 Hz per volo e compagnia, stati AGL e BHS come allarmi, kWh per passeggero e disponibilità.",
+			En: "Flights from the AODB (REST and CSV), gates and bridges pre-conditioned by the flights over BACnet with the estimated saving, PCA and 400 Hz use per flight and airline, AGL and BHS states as alarms, kWh per passenger and availability."},
+		NavPaths:    []string{"/airport", "/airport/gates", "/airport/chargeback"},
+		APIPrefixes: []string{"/api/airport"}},
 }
 
 // legacyCore are keys the organizations UI offered before the catalog, one

@@ -1423,6 +1423,9 @@ func main() {
 		}
 		// The MES-lite: orders, downtime, SPC, traceability, ERP (docs/MES.md).
 		registerMES(router, database)
+		// Advanced buildings: HVAC fault detection, the Aeroporti pack, the
+		// CMMS (docs/BUILDINGS.md, docs/AIRPORT.md, docs/CMMS.md).
+		registerBuildings(router, database, mqttClient, haNode)
 
 		// Dashboard overview — un singolo endpoint che aggrega tutto
 		// quello che la pagina dashboard mostra (system / alarms / gateways

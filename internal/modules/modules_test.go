@@ -76,9 +76,10 @@ func TestCoreAndPacks(t *testing.T) {
 		}
 	}
 	want := map[string][]string{
-		PackProduction: {OEE, Shifts, Recipes, Maintenance, KPIs, ProductionOrders, Downtime},
+		PackProduction: {OEE, Shifts, Recipes, Maintenance, KPIs, ProductionOrders, Downtime, CMMS},
 		PackQuality:    {Quality, Traceability},
-		PackBuildings:  {Equipment, Schedules},
+		PackBuildings:  {Equipment, Schedules, FDD},
+		PackAirport:    {Airport},
 		PackAnalytics:  {Forecast},
 		PackEnergy:     {Energy},
 	}
@@ -123,7 +124,11 @@ func TestResolve(t *testing.T) {
 		{"the Qualità pack off", nil, nil, []string{Quality, Traceability}, []string{Quality, Traceability}},
 		{"orders off take traceability", nil, nil, []string{ProductionOrders}, []string{ProductionOrders, Traceability}},
 		{"traceability on brings orders back", []string{ProductionOrders, Traceability}, []string{Traceability}, nil, []string{}},
-		{"a whole pack off", nil, nil, []string{Equipment, Schedules}, []string{Equipment, Schedules}},
+		{"a whole pack off", nil, nil, []string{Equipment, Schedules, FDD}, []string{Equipment, Schedules, FDD}},
+		{"equipment off takes fdd", nil, nil, []string{Equipment}, []string{Equipment, FDD}},
+		{"fdd on brings equipment back", []string{Equipment, FDD}, []string{FDD}, nil, []string{}},
+		{"maintenance off takes the cmms", nil, nil, []string{Maintenance}, []string{Maintenance, CMMS}},
+		{"the Aeroporti pack off alone", nil, nil, []string{Airport}, []string{Airport}},
 		{"unknown keys dropped", []string{"nope"}, []string{"nope"}, []string{"nope"}, []string{}},
 	}
 	for _, c := range cases {
