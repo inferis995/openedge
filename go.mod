@@ -49,7 +49,12 @@ require (
 // Note: Current implementation uses JSON encoding for Sparkplug B payloads
 )
 
-require github.com/expr-lang/expr v1.18.1 // indirect
+require (
+	github.com/danomagnum/gologix v0.44.0-beta // indirect
+	github.com/expr-lang/expr v1.18.1 // indirect
+	github.com/gosnmp/gosnmp v1.47.0 // indirect
+	github.com/npat-efault/crc16 v0.0.0-20161013170008-4128ccbe47c3 // indirect
+)
 
 require (
 	cloud.google.com/go/compute/metadata v0.9.0 // indirect
