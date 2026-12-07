@@ -15,6 +15,7 @@ import { fmtNum, fmtTime, pct } from '@/lib/mesFormat';
 import { JustifyDialog } from '@/components/mes/JustifyDialog';
 import { SampleForm } from '@/components/mes/SampleForm';
 import { PageHeader } from '@/components/ui/page-header';
+import { CurrentOperationCard } from '@/components/mes/CurrentOperationCard';
 
 const MACHINE_KEY = 'openedge.operator-panel.machine';
 
@@ -52,6 +53,7 @@ const OperatorPanelPage = () => {
             />
             {!machine ? <p className="text-lg text-muted-foreground">{t('mes.panel.pick_machine')}</p> : (
                 <>
+                    {on('production_orders') && <CurrentOperationCard asset={machine} />}
                     {on('production_orders') && <OrderCard asset={machine} />}
                     {on('downtime') && <StopsCard asset={machine} />}
                     {on('quality') && <SamplesCard asset={machine} />}

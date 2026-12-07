@@ -17,6 +17,7 @@ import { confirmAction } from '@/lib/confirm';
 import { Field, Figure, MachineSelect, NativeSelect, Progress, StatusBadge, TagSelect } from '@/components/mes/common';
 import { fmtNum, fmtTime, fromLocalInput, pct } from '@/lib/mesFormat';
 import { PageHeader } from '@/components/ui/page-header';
+import { OrderOperations } from '@/components/mes/OrderOperations';
 
 const STATUSES = ['', 'planned,released', 'running,paused', 'completed', 'closed'];
 
@@ -191,6 +192,7 @@ function OrderDetail({ id }: { id: number }) {
                 <Figure label={t('mes.performance')} value={pct(oee.performance)} unit="%" />
                 <Figure label={t('mes.quality')} value={pct(oee.quality)} unit="%" />
             </div>
+            <OrderOperations order={o} />
             <div className="grid gap-6 lg:grid-cols-2">
                 <section className="space-y-2">
                     <h3 className="font-semibold">{t('mes.orders.timeline')}</h3>
