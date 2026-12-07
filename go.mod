@@ -18,6 +18,7 @@ toolchain go1.27.4
 
 require (
 	github.com/SherClockHolmes/webpush-go v1.4.0
+	github.com/danomagnum/gologix v0.44.0-beta
 	github.com/docker/docker v28.5.2+incompatible
 	github.com/dop251/goja v0.0.0-20260917113740-793a2a65c13b
 	github.com/eclipse/paho.mqtt.golang v1.5.2
@@ -27,6 +28,7 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/gopcua/opcua v0.9.3
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4
+	github.com/gosnmp/gosnmp v1.47.0
 	github.com/lib/pq v1.12.3
 	github.com/pquerna/otp v1.5.0
 	github.com/prometheus/client_golang v1.25.0
@@ -50,6 +52,8 @@ require (
 // github.com/eclipse/sparkplugb v0.5.0
 // Note: Current implementation uses JSON encoding for Sparkplug B payloads
 )
+
+require github.com/npat-efault/crc16 v0.0.0-20161013170008-4128ccbe47c3 // indirect
 
 require (
 	cloud.google.com/go/compute/metadata v0.9.0 // indirect

@@ -78,6 +78,27 @@ func ParseRSPUD(ci byte, data []byte) (*Telegram, error) {
 	return t, err
 }
 
+// ParseRecords decodes the data records of an application layer (what
+// follows the header): what wireless M-Bus meters send too.
+func ParseRecords(b []byte) ([]Record, error) {
+	recs, _, err := parseRecords(b)
+	return recs, err
+}
+
+// ManufacturerName is the three letters of a manufacturer code (EN 62056-21
+// FLAG id packed in 15 bits): 0x2C2D is "KAM".
+func ManufacturerName(m uint16) string {
+	return string([]byte{byte(m>>10&0x1F) + 64, byte(m>>5&0x1F) + 64, byte(m&0x1F) + 64})
+}
+
+// MediumName names a medium (device type) code, "0x1b" when unknown.
+func MediumName(b byte) string {
+	if s, ok := mediums[b]; ok {
+		return s
+	}
+	return fmt.Sprintf("0x%02x", b)
+}
+
 func parseHeader(h []byte) Header {
 	id := fmt.Sprintf("%02x%02x%02x%02x", h[3], h[2], h[1], h[0])
 	m := binary.LittleEndian.Uint16(h[4:6])

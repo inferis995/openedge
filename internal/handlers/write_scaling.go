@@ -11,9 +11,11 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/bacnet"
 	"github.com/ralph/industrial-edge-middleware/internal/calc"
+	"github.com/ralph/industrial-edge-middleware/internal/enip"
 	"github.com/ralph/industrial-edge-middleware/internal/knx"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/scaling"
+	"github.com/ralph/industrial-edge-middleware/internal/snmp"
 )
 
 // There are three ways to command an output in this product — the tag write
@@ -126,11 +128,17 @@ func gatewayAcceptsWrites(ctx context.Context, db *sql.DB, gatewayID int, code s
 	if strings.EqualFold(driverType, "KNX_IP") {
 		return knxPointCommandable(raw, code)
 	}
+	if strings.EqualFold(driverType, "SNMP") {
+		return snmpPointWritable(raw, code)
+	}
+	if strings.EqualFold(driverType, "ETHERNET_IP") {
+		return enipPointWritable(raw, code)
+	}
 	if !models.DriverWrites(driverType) {
 		if strings.EqualFold(driverType, "LORAWAN") {
 			return fmt.Errorf("%w (%s): send a downlink to the device instead", ErrDriverCannotWrite, driverType)
 		}
-		if strings.EqualFold(driverType, "MBUS") {
+		if strings.EqualFold(driverType, "MBUS") || strings.EqualFold(driverType, "WMBUS") {
 			return fmt.Errorf("%w (%s): meters are read, not commanded", ErrDriverCannotWrite, driverType)
 		}
 		if strings.EqualFold(driverType, calc.DriverType) {
@@ -188,6 +196,51 @@ func knxPointCommandable(rawConfig []byte, code string) error {
 	}
 	if _, err := knx.ParsePointRef(code); err != nil {
 		return fmt.Errorf("%w (KNX_IP): %v", ErrDriverCannotWrite, err)
+	}
+	return nil
+}
+
+// snmpPointWritable: an SNMP gateway SETs only when its connection_config
+// says writes_enabled, and only an object (a trap alarm's state is the
+// driver's).
+func snmpPointWritable(rawConfig []byte, code string) error {
+	var m map[string]interface{}
+	if err := json.Unmarshal(rawConfig, &m); err != nil {
+		return fmt.Errorf("%w: connection_config: %v", ErrScalingUnknown, err)
+	}
+	cfg, err := snmp.ParseGatewayConfig(m)
+	if err != nil {
+		return fmt.Errorf("%w (SNMP): %v", ErrDriverCannotWrite, err)
+	}
+	if !cfg.WritesEnabled {
+		return fmt.Errorf("%w (SNMP): SET is off for this gateway (writes_enabled)", ErrDriverCannotWrite)
+	}
+	ref, err := snmp.ParsePointRef(code)
+	if err != nil {
+		return fmt.Errorf("%w (SNMP): %v", ErrDriverCannotWrite, err)
+	}
+	if ref.Trap != "" {
+		return fmt.Errorf("%w (SNMP): %s is a trap alarm's state, kept by the driver", ErrDriverCannotWrite, code)
+	}
+	return nil
+}
+
+// enipPointWritable: an EtherNet/IP gateway writes only when its
+// connection_config says writes_enabled.
+func enipPointWritable(rawConfig []byte, code string) error {
+	var m map[string]interface{}
+	if err := json.Unmarshal(rawConfig, &m); err != nil {
+		return fmt.Errorf("%w: connection_config: %v", ErrScalingUnknown, err)
+	}
+	cfg, err := enip.ParseGatewayConfig(m)
+	if err != nil {
+		return fmt.Errorf("%w (ETHERNET_IP): %v", ErrDriverCannotWrite, err)
+	}
+	if !cfg.WritesEnabled {
+		return fmt.Errorf("%w (ETHERNET_IP): writes are off for this gateway (writes_enabled)", ErrDriverCannotWrite)
+	}
+	if _, err := enip.ParsePointRef(code); err != nil {
+		return fmt.Errorf("%w (ETHERNET_IP): %v", ErrDriverCannotWrite, err)
 	}
 	return nil
 }

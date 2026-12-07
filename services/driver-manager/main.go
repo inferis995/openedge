@@ -65,14 +65,17 @@ type ResourceLimits struct {
 }
 
 var driverResourceLimits = map[string]ResourceLimits{
-	"S7":         {CPU: 500000000, Memory: 128 * 1024 * 1024},  // 0.5 CPU, 128MB
-	"MODBUS_TCP": {CPU: 250000000, Memory: 64 * 1024 * 1024},   // 0.25 CPU, 64MB
-	"MQTT":       {CPU: 250000000, Memory: 64 * 1024 * 1024},   // 0.25 CPU, 64MB
-	"OPC_UA":     {CPU: 1000000000, Memory: 256 * 1024 * 1024}, // 1.0 CPU, 256MB
-	"LORAWAN":    {CPU: 250000000, Memory: 64 * 1024 * 1024},   // 0.25 CPU, 64MB — event-driven, low overhead
-	"BACNET_IP":  {CPU: 500000000, Memory: 128 * 1024 * 1024},  // 0.5 CPU, 128MB — a building network can hold tens of thousands of points
-	"KNX_IP":     {CPU: 250000000, Memory: 64 * 1024 * 1024},   // 0.25 CPU, 64MB — event-driven, a bus carries tens of telegrams a second
-	"MBUS":       {CPU: 250000000, Memory: 64 * 1024 * 1024},   // 0.25 CPU, 64MB — meters at 2400 baud
+	"S7":          {CPU: 500000000, Memory: 128 * 1024 * 1024},  // 0.5 CPU, 128MB
+	"MODBUS_TCP":  {CPU: 250000000, Memory: 64 * 1024 * 1024},   // 0.25 CPU, 64MB
+	"MQTT":        {CPU: 250000000, Memory: 64 * 1024 * 1024},   // 0.25 CPU, 64MB
+	"OPC_UA":      {CPU: 1000000000, Memory: 256 * 1024 * 1024}, // 1.0 CPU, 256MB
+	"LORAWAN":     {CPU: 250000000, Memory: 64 * 1024 * 1024},   // 0.25 CPU, 64MB — event-driven, low overhead
+	"BACNET_IP":   {CPU: 500000000, Memory: 128 * 1024 * 1024},  // 0.5 CPU, 128MB — a building network can hold tens of thousands of points
+	"KNX_IP":      {CPU: 250000000, Memory: 64 * 1024 * 1024},   // 0.25 CPU, 64MB — event-driven, a bus carries tens of telegrams a second
+	"MBUS":        {CPU: 250000000, Memory: 64 * 1024 * 1024},   // 0.25 CPU, 64MB — meters at 2400 baud
+	"SNMP":        {CPU: 250000000, Memory: 64 * 1024 * 1024},   // 0.25 CPU, 64MB — one agent, polled every few seconds
+	"ETHERNET_IP": {CPU: 500000000, Memory: 128 * 1024 * 1024},  // 0.5 CPU, 128MB — a controller with thousands of tags
+	"WMBUS":       {CPU: 250000000, Memory: 64 * 1024 * 1024},   // 0.25 CPU, 64MB — a radio stick, telegrams every few seconds
 }
 
 // GatewayState tracks the current state of a gateway container
@@ -540,15 +543,18 @@ func (m *Manager) publishGatewayStatus(gatewayID int, status string, errorMsg st
 // the image the release publishes (ghcr.io/<owner>/openedge-<service>), which
 // internal/handlers/edge_images_test.go checks against build.yml.
 var driverServices = map[string]string{
-	"S7":         "driver-s7",
-	"MODBUS_TCP": "driver-modbus",
-	"REDIS":      "driver-redis",
-	"MQTT":       "driver-mqtt",
-	"OPC_UA":     "driver-opcua",
-	"LORAWAN":    "driver-lorawan",
-	"BACNET_IP":  "driver-bacnet",
-	"KNX_IP":     "driver-knx",
-	"MBUS":       "driver-mbus",
+	"S7":          "driver-s7",
+	"MODBUS_TCP":  "driver-modbus",
+	"REDIS":       "driver-redis",
+	"MQTT":        "driver-mqtt",
+	"OPC_UA":      "driver-opcua",
+	"LORAWAN":     "driver-lorawan",
+	"BACNET_IP":   "driver-bacnet",
+	"KNX_IP":      "driver-knx",
+	"MBUS":        "driver-mbus",
+	"SNMP":        "driver-snmp",
+	"ETHERNET_IP": "driver-enip",
+	"WMBUS":       "driver-wmbus",
 }
 
 // calculatedDriverType is internal/calc.DriverType: a gateway of calculated
@@ -616,6 +622,12 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 		containerNamePrefix = "driver-knx"
 	case "MBUS":
 		containerNamePrefix = "driver-mbus"
+	case "SNMP":
+		containerNamePrefix = "driver-snmp"
+	case "ETHERNET_IP":
+		containerNamePrefix = "driver-enip"
+	case "WMBUS":
+		containerNamePrefix = "driver-wmbus"
 	default:
 		return fmt.Errorf("unsupported driver type: %s", gateway.DriverType)
 	}

@@ -22,8 +22,18 @@ import (
 // address the driver sends from, which on the bridge is the container's.
 //
 // usesHostNetwork reports whether a gateway's driver runs on the host network.
+//
+// An SNMP gateway that receives traps (trap_port) shares it too: the
+// devices send their traps to the box's address, which on the bridge
+// reaches nothing.
 func usesHostNetwork(g *models.Gateway) bool {
-	if g.DriverType != "BACNET_IP" && g.DriverType != "KNX_IP" {
+	switch g.DriverType {
+	case "BACNET_IP", "KNX_IP":
+	case "SNMP":
+		if p, ok := g.ConnectionConfig["trap_port"].(float64); !ok || p <= 0 {
+			return false
+		}
+	default:
 		return false
 	}
 	mode, _ := g.ConnectionConfig["network_mode"].(string)
@@ -38,12 +48,21 @@ func hostNetworkEndpoints() (dbHost, dbPort, mqttHost, mqttPort string) {
 }
 
 // serialDevice is the serial port a gateway's driver needs in its container
-// (an M-Bus level converter on USB, /dev/ttyUSB0), or "".
+// (an M-Bus level converter on USB, /dev/ttyUSB0; a wireless M-Bus stick,
+// serial unless it says tcp), or "".
 func serialDevice(g *models.Gateway) string {
-	if g.DriverType != "MBUS" {
-		return ""
-	}
-	if t, _ := g.ConnectionConfig["transport"].(string); !strings.EqualFold(strings.TrimSpace(t), "serial") {
+	t, _ := g.ConnectionConfig["transport"].(string)
+	t = strings.ToLower(strings.TrimSpace(t))
+	switch g.DriverType {
+	case "MBUS":
+		if t != "serial" {
+			return ""
+		}
+	case "WMBUS":
+		if t != "" && t != "serial" {
+			return ""
+		}
+	default:
 		return ""
 	}
 	dev, _ := g.ConnectionConfig["device"].(string)

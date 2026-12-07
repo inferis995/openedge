@@ -69,6 +69,49 @@ How this file is kept (docs/RELEASES.md):
 
 ### Added
 
+- **SNMP driver** (`driver-snmp`, driver type `SNMP`, docs/DRIVERS.md):
+  UPS, PDUs, switches and electrical panels, one agent per gateway; v1,
+  v2c and v3 (USM: MD5, SHA, SHA-2; DES, AES-128/192/256). Tags are object
+  instances by OID with the MIB's factor (`1.3.6.1.2.1.33.1.2.5.0*0.1`),
+  read by GET many to a request (one at a time on a v1 agent's
+  `noSuchName`). A walk (GETBULK) of system, ifTable, UPS-MIB (RFC 1628)
+  and ENTITY-SENSOR-MIB, or of any OID, names what it finds — interfaces
+  by `ifDescr`, sensors by `entPhysicalName` with their own scale,
+  precision and unit — for import by preset or object. Traps and informs
+  (v1, v2c, v3; informs answered) on the gateway's `trap_port` become
+  alarms by rules — linkDown/linkUp, UPS-MIB alarm entries with their
+  severity, UPS on battery, restarts, the gateway's own — kept on
+  `trap:<rule>/<instance>` tags and in a trap log. SET when the gateway
+  allows writes. Checked against pysnmp. UI (gateway form, "Objects"
+  panel with the traps), `openedge gateways snmp walk|objects|import|traps`,
+  MCP `scan_snmp_agent`, `list_snmp_objects`, `import_snmp_points`,
+  `list_snmp_traps`.
+
+- **EtherNet/IP driver** (`driver-enip`, driver type `ETHERNET_IP`):
+  Rockwell ControlLogix/CompactLogix by tag name — controller and program
+  scope, UDT members by path, array elements, bits of integers, every
+  atomic type, STRING — and any CIP device by attribute
+  (`@class/instance/attribute`, Get/Set_Attribute_Single). One connection
+  (Forward Open), every scan's reads packed in Multiple Service Packets;
+  writes (Write Tag with the controller's type, Read-Modify-Write for a
+  bit) when the gateway allows them. The controller's tag list, with each
+  structure's members, uploaded for import. Checked against cpppo's Logix
+  simulator. UI ("Tags" panel), `openedge gateways enip upload|tags|import`,
+  MCP `upload_enip_tags`, `list_enip_tags`, `import_enip_tags`.
+
+- **Wireless M-Bus driver** (`driver-wmbus`, driver type `WMBUS`): the
+  meters a USB stick on the box hears (IMST iM871A HCI; modes T1, C1, S1),
+  decrypted with each meter's AES-128 key — security mode 5 (CBC) and the
+  extended link layer's CTR — the records decoded as for wired M-Bus. The
+  meters heard (manufacturer, id, type, RSSI, whether they decrypt) are
+  listed for import (`12345678/0`); keys are stored encrypted with
+  `ENCRYPTION_KEY` (409 without one) and never shown back. driver-manager
+  maps the stick's port into the container. Checked against telegrams built
+  and encrypted in Python (pycryptodome) on a pseudo-terminal, and the OMS
+  mode-5 example. UI ("Meters" panel with the keys),
+  `openedge gateways wmbus meters|key|import`, MCP `list_wmbus_meters`,
+  `set_wmbus_key`, `import_wmbus_points`.
+
 - **Alarm management per ISA-18.2 / IEC 62682** (`internal/alarms`,
   `internal/alarms/workflow`, `docs/ALARMS.md`), in the core. Alarms have
   the lifecycle states of the standard — unacknowledged, acknowledged,
@@ -569,6 +612,10 @@ How this file is kept (docs/RELEASES.md):
   (`services/web-ui/vite-sw-plugin.ts`) rather than vite-plugin-pwa/Workbox,
   whose build toolchain added some 250 npm packages with open moderate
   advisories (glob, minimatch) to the image build: no npm package added.
+- `github.com/gosnmp/gosnmp` v1.47.0 (BSD-2-Clause, no dependencies) for the
+  SNMP driver; `github.com/danomagnum/gologix` v0.44.0-beta (MIT, with
+  `npat-efault/crc16`, BSD) for the EtherNet/IP driver's session, Forward
+  Open and tag list. govulncheck finds nothing in either.
 
 ## [3.5.0] - 2026-10-06
 

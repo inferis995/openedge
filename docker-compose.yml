@@ -734,6 +734,54 @@ services:
     volumes:
       - driver-mbus-spool:/var/lib/openedge/spool
 
+  driver-snmp:
+    profiles: ["drivers"]
+    build:
+      context: .
+      dockerfile: services/driver-snmp/Dockerfile
+    image: industrial-driver-snmp:latest
+    mem_limit: ${DRIVER_MEM_LIMIT:-256m}
+    cpus: ${DRIVER_CPUS:-0.5}
+    pids_limit: 128
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - openedge-net
+    volumes:
+      - driver-snmp-spool:/var/lib/openedge/spool
+
+  driver-enip:
+    profiles: ["drivers"]
+    build:
+      context: .
+      dockerfile: services/driver-enip/Dockerfile
+    image: industrial-driver-enip:latest
+    mem_limit: ${DRIVER_MEM_LIMIT:-256m}
+    cpus: ${DRIVER_CPUS:-0.5}
+    pids_limit: 128
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - openedge-net
+    volumes:
+      - driver-enip-spool:/var/lib/openedge/spool
+
+  driver-wmbus:
+    profiles: ["drivers"]
+    build:
+      context: .
+      dockerfile: services/driver-wmbus/Dockerfile
+    image: industrial-driver-wmbus:latest
+    mem_limit: ${DRIVER_MEM_LIMIT:-256m}
+    cpus: ${DRIVER_CPUS:-0.5}
+    pids_limit: 128
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - openedge-net
+    volumes:
+      - driver-wmbus-spool:/var/lib/openedge/spool
+
   driver-lorawan:
     profiles: ["drivers"]
     build:
@@ -805,6 +853,12 @@ volumes:
   driver-knx-spool:
     driver: local
   driver-mbus-spool:
+    driver: local
+  driver-snmp-spool:
+    driver: local
+  driver-enip-spool:
+    driver: local
+  driver-wmbus-spool:
     driver: local
   redisdata:
     driver: local

@@ -83,6 +83,9 @@ var publishEntryPoints = map[string][]string{
 	"driver-redis":   {"publishDual"},
 	"driver-lorawan": {"publishFields"},
 	"driver-bacnet":  {"publish"},
+	"driver-snmp":    {"publish"},
+	"driver-enip":    {"publish"},
+	"driver-wmbus":   {"publish"},
 }
 
 // functionBody returns the source of one method of *Driver.

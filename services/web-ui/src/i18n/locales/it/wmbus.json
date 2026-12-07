@@ -1,0 +1,42 @@
+{
+    "wmbus": {
+        "code_help": "Contatore/record: l'id a 8 cifre del contatore e l'indice del record, es. 12345678/0.",
+        "config": {
+            "title": "Contatori wireless M-Bus tramite chiavetta USB",
+            "hint_stick": "Ricevitore IMST iM871A (HCI) sulla porta seriale del box, o dietro un server seriale-TCP.",
+            "hint_code": "Codice tag = contatore/record, es.",
+            "hint_keys": "I contatori cifrati (AES-128, modo 5 o ELL) si leggono con la loro chiave, inserita nel pannello Contatori e conservata cifrata.",
+            "transport": "Collegamento",
+            "transport_serial": "Porta seriale del box",
+            "transport_tcp": "Server seriale-TCP",
+            "device": "Porta seriale",
+            "host": "Indirizzo",
+            "port": "Porta",
+            "stick": "Ricevitore",
+            "mode": "Modo radio",
+            "stale_s": "Contatore silente dopo (s)",
+            "mode_hint": "T1 per la maggior parte dei contatori d'acqua e di calore OMS, C1 per quelli che trasmettono in modo compatto, S1 per i contatori fissi. Un contatore che non trasmette per più del tempo indicato ha i tag in qualità cattiva."
+        },
+        "panel": {
+            "button": "Contatori",
+            "title": "wM-Bus — {{name}}",
+            "hint": "I contatori sentiti dalla chiavetta, il più recente prima. I telegrammi cifrati si leggono dopo averne inserito la chiave.",
+            "no_meters": "Nessun contatore sentito ancora.",
+            "no_encryption_key": "Il server non ha ENCRYPTION_KEY: le chiavi dei contatori non si possono conservare.",
+            "plain": "in chiaro",
+            "decrypted": "decifrato",
+            "wrong_key": "chiave errata",
+            "no_key": "cifrato, senza chiave",
+            "seen": "{{n}} telegrammi, ultimo alle {{at}}",
+            "import_meter": "Importa valori attuali",
+            "key_placeholder": "Chiave AES-128: 32 cifre esadecimali",
+            "save_key": "Salva la chiave",
+            "delete_key": "Elimina la chiave",
+            "key_saved": "Chiave del contatore {{meter}} salvata.",
+            "key_deleted": "Chiave del contatore {{meter}} eliminata.",
+            "is_tag": "tag",
+            "make_tag": "Crea tag",
+            "imported": "{{created}} tag creati, {{skipped}} già presenti."
+        }
+    }
+}

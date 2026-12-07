@@ -1,0 +1,67 @@
+{
+    "snmp": {
+        "code_help": "The instance's OID, e.g. 1.3.6.1.2.1.33.1.2.4.0; *factor when the MIB asks for one (1.3.6.1.2.1.33.1.2.5.0*0.1 = tenths of a volt); :int, :uint, :string or :bool01 for the type a SET sends. trap:<rule> are trap alarms, kept by the driver.",
+        "config": {
+            "title": "SNMP agent (UPS, PDU, switch, electrical panel)",
+            "hint_agent": "A gateway is one agent: v1, v2c or v3 (USM with SHA/SHA-2 and AES).",
+            "hint_code": "Tag code = the instance's OID, with the MIB's factor, e.g.",
+            "hint_walk": "Objects are found by a walk (system, ifTable, UPS-MIB, ENTITY-SENSOR) and imported from the Objects panel.",
+            "host": "Agent address",
+            "port": "Port",
+            "version": "Version",
+            "timeout_ms": "Answer timeout (ms)",
+            "community": "Read community",
+            "write_community": "Write community",
+            "write_community_ph": "same as the read one",
+            "username": "v3 user",
+            "security_level": "Security level",
+            "auth_protocol": "Authentication",
+            "auth_passphrase": "Authentication passphrase",
+            "priv_protocol": "Privacy",
+            "priv_passphrase": "Privacy passphrase",
+            "trap_port": "Trap UDP port (0 = off)",
+            "trap_community": "Trap community",
+            "trap_hint": "With a port (1024-65535, e.g. 1162) the driver receives the agent's traps and informs, runs on the host network and makes alarms of them: linkDown/linkUp, UPS-MIB alarms, UPS on battery, restarts. Set the device to send them to the box's address on that port.",
+            "writes": "Writes (SET)",
+            "writes_hint": "Off by default: with writes on a tag can be commanded by SET, with the write community or the v3 user."
+        },
+        "preset": {
+            "system": "System (SNMPv2-MIB)",
+            "interfaces": "Interfaces (IF-MIB)",
+            "ups": "UPS (UPS-MIB, RFC 1628)",
+            "entity_sensor": "Sensors (ENTITY-SENSOR-MIB)",
+            "custom": "Other OIDs"
+        },
+        "action": {
+            "raise": "raised",
+            "clear": "cleared",
+            "event": "event"
+        },
+        "panel": {
+            "button": "Objects",
+            "title": "SNMP — {{name}}",
+            "never_walked": "The agent was never walked.",
+            "walking": "Walking…",
+            "walk_done": "{{objects}} objects found.",
+            "walk_error": "The walk failed: {{error}}",
+            "walk": "Walk the agent",
+            "tab_objects": "Objects",
+            "tab_traps": "Traps ({{n}})",
+            "no_objects": "No objects yet: start a walk.",
+            "import_preset": "Import the useful values",
+            "col_name": "Object",
+            "col_value": "Value",
+            "col_code": "Tag code",
+            "suggested": "useful",
+            "is_tag": "tag",
+            "make_tag": "Make a tag",
+            "imported": "{{created}} tags created, {{skipped}} already there.",
+            "traps_hint": "The traps and informs received (the last 1000), with the alarm each raised or cleared.",
+            "no_traps": "No trap received.",
+            "col_time": "Received",
+            "col_trap": "Trap",
+            "col_source": "From",
+            "col_alarm": "Alarm"
+        }
+    }
+}

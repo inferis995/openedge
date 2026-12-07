@@ -1,8 +1,8 @@
 ---
 name: openedge
-description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 105 tool, gestione allarmi ISA-18.2 (console per stato, conferma con commento, accantonamento, escalation e reperibilità, KPI), tag calcolati e regole, Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
+description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 115 tool, gestione allarmi ISA-18.2 (console per stato, conferma con commento, accantonamento, escalation e reperibilità, KPI), tag calcolati e regole, Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. SNMP (UPS, PDU, switch): v1/v2c/v3, scansione MIB standard e import, trap e inform come allarmi, SET. EtherNet/IP (Rockwell Logix e dispositivi CIP): tag per nome, membri UDT, letture a pacchetti, caricamento della lista tag. Wireless M-Bus (contatori radio con chiavetta iM871A): decifratura AES-128 con chiavi conservate cifrate, import dei record. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
 version: 7.0.0
-tags: [industrial, iot, provisioning, alarms, historian, timeseries, scada, i3x, cesmii, monitoring, multi-tenant, saas, oee, webhooks, security, nis2, infrastructure, health, ota, fleet, lorawan, bacnet, bms, shadows, sso, oidc, rbac, cli, mcp, influxdb, slack, teams, pagerduty]
+tags: [industrial, iot, provisioning, alarms, historian, timeseries, scada, i3x, cesmii, monitoring, multi-tenant, saas, oee, webhooks, security, nis2, infrastructure, health, ota, fleet, lorawan, bacnet, bms, snmp, ethernet-ip, wmbus, shadows, sso, oidc, rbac, cli, mcp, influxdb, slack, teams, pagerduty]
 ---
 
 # OpenEdge — Skill di monitoraggio e controllo
@@ -1131,7 +1131,7 @@ openedge diagnostics
 
 Il comando `openedge mcp` avvia un server MCP (Model Context Protocol) — su
 stdio per un agente locale (Claude Code, Cursor), o su HTTP con `--http` per un
-client remoto. Gli stessi 105 tool su entrambi i trasporti.
+client remoto. Gli stessi 115 tool su entrambi i trasporti.
 
 ### Configurazione in Claude Code
 
@@ -1152,7 +1152,7 @@ client remoto. Gli stessi 105 tool su entrambi i trasporti.
 }
 ```
 
-Dopo la configurazione, Claude Code vede 105 tool nativi OpenEdge e 5 prompt guidati
+Dopo la configurazione, Claude Code vede 115 tool nativi OpenEdge e 5 prompt guidati
 (`daily-digest`, `offline-triage`, `forecast-review`, `forecast-setup`, `commission-gateway`).
 
 I primi 31 **leggono** un impianto (18 su stato, allarmi e storico, 4 su OEE e perdite, 9 su previsioni, macchine, produzione e configurazione). I restanti lo **costruiscono**: gerarchia,
@@ -1192,6 +1192,16 @@ l'interfaccia.
 | `scan_mbus_network` | POST /api/gateways/{id}/mbus/discover (indirizzi primari low-high e/o ricerca secondaria) |
 | `list_mbus_meters` | GET /api/gateways/{id}/mbus/meters (contatori, record con valore e unità, stato scansione) |
 | `import_mbus_points` | POST /api/gateways/{id}/mbus/import (meters: valori attuali; points: {address, record, name}) |
+| `scan_snmp_agent` | POST /api/gateways/{id}/snmp/discover (presets system, interfaces, ups, entity_sensor; roots: OID) |
+| `list_snmp_objects` | GET /api/gateways/{id}/snmp/objects (oggetti trovati, nome, valore, codice tag con fattore, unità) |
+| `import_snmp_points` | POST /api/gateways/{id}/snmp/import (presets: valori utili; points: {oid, name, data_type, factor, unit}) |
+| `list_snmp_traps` | GET /api/gateways/{id}/snmp/traps (trap e inform ricevuti, allarme attivato o rientrato) |
+| `upload_enip_tags` | POST /api/gateways/{id}/enip/discover (identità e lista tag del controllore Logix) |
+| `list_enip_tags` | GET /api/gateways/{id}/enip/tags (tag, tipi, membri UDT, percorsi leggibili) |
+| `import_enip_tags` | POST /api/gateways/{id}/enip/import (tags: nomi; points: {code, name, data_type}) |
+| `list_wmbus_meters` | GET /api/gateways/{id}/wmbus/meters (contatori sentiti, RSSI, cifratura, record) |
+| `set_wmbus_key` | PUT/DELETE /api/gateways/{id}/wmbus/meters/{meter}/key (chiave AES-128, conservata cifrata; 409 senza ENCRYPTION_KEY) |
+| `import_wmbus_points` | POST /api/gateways/{id}/wmbus/import (meters: valori attuali; points: {meter, record, name}) |
 | `import_knx_group_addresses` | POST /api/gateways/{id}/knx/import (export ETS CSV/XML dal percorso del file, o punti {address, dpt, name, write_address}; preview) |
 | `list_knx_bus` | GET /api/gateways/{id}/knx/seen (monitor del bus: indirizzi visti, ultimo valore grezzo, mittente, tag) |
 | `list_bacnet_trendlogs` | GET /api/gateways/{id}/bacnet/trendlogs (trend log dei controllori, tag che riempiono, ultimo recupero dopo un'interruzione) |

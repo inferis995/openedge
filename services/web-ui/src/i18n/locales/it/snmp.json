@@ -1,0 +1,67 @@
+{
+    "snmp": {
+        "code_help": "OID dell'istanza, es. 1.3.6.1.2.1.33.1.2.4.0; *fattore quando la MIB lo chiede (1.3.6.1.2.1.33.1.2.5.0*0.1 = decimi di volt); :int, :uint, :string o :bool01 per il tipo inviato da SET. trap:<regola> sono gli allarmi delle trap, tenuti dal driver.",
+        "config": {
+            "title": "Agente SNMP (UPS, PDU, switch, quadri elettrici)",
+            "hint_agent": "Un gateway è un agente: v1, v2c o v3 (USM con SHA/SHA-2 e AES).",
+            "hint_code": "Codice tag = OID dell'istanza, con il fattore della MIB, es.",
+            "hint_walk": "Gli oggetti si trovano con una scansione (system, ifTable, UPS-MIB, ENTITY-SENSOR) e si importano dal pannello Oggetti.",
+            "host": "Indirizzo dell'agente",
+            "port": "Porta",
+            "version": "Versione",
+            "timeout_ms": "Attesa risposta (ms)",
+            "community": "Community di lettura",
+            "write_community": "Community di scrittura",
+            "write_community_ph": "uguale a quella di lettura",
+            "username": "Utente v3",
+            "security_level": "Livello di sicurezza",
+            "auth_protocol": "Autenticazione",
+            "auth_passphrase": "Password di autenticazione",
+            "priv_protocol": "Cifratura",
+            "priv_passphrase": "Password di cifratura",
+            "trap_port": "Porta UDP delle trap (0 = spente)",
+            "trap_community": "Community delle trap",
+            "trap_hint": "Con una porta (1024-65535, es. 1162) il driver riceve trap e inform dall'agente, gira sulla rete dell'host e ne fa allarmi: linkDown/linkUp, allarmi UPS-MIB, UPS a batteria, riavvii. Configura l'apparato perché le invii all'indirizzo del box su quella porta.",
+            "writes": "Scritture (SET)",
+            "writes_hint": "Spente di default: con le scritture accese un tag può essere comandato con SET, con la community di scrittura o l'utente v3."
+        },
+        "preset": {
+            "system": "Sistema (SNMPv2-MIB)",
+            "interfaces": "Interfacce (IF-MIB)",
+            "ups": "UPS (UPS-MIB, RFC 1628)",
+            "entity_sensor": "Sensori (ENTITY-SENSOR-MIB)",
+            "custom": "Altri OID"
+        },
+        "action": {
+            "raise": "attivato",
+            "clear": "rientrato",
+            "event": "evento"
+        },
+        "panel": {
+            "button": "Oggetti",
+            "title": "SNMP — {{name}}",
+            "never_walked": "Agente mai scansionato.",
+            "walking": "Scansione in corso…",
+            "walk_done": "{{objects}} oggetti trovati.",
+            "walk_error": "Scansione fallita: {{error}}",
+            "walk": "Scansiona l'agente",
+            "tab_objects": "Oggetti",
+            "tab_traps": "Trap ({{n}})",
+            "no_objects": "Nessun oggetto ancora: avvia una scansione.",
+            "import_preset": "Importa i valori utili",
+            "col_name": "Oggetto",
+            "col_value": "Valore",
+            "col_code": "Codice tag",
+            "suggested": "utile",
+            "is_tag": "tag",
+            "make_tag": "Crea tag",
+            "imported": "{{created}} tag creati, {{skipped}} già presenti.",
+            "traps_hint": "Le trap e gli inform ricevuti (gli ultimi 1000), con l'allarme che hanno attivato o fatto rientrare.",
+            "no_traps": "Nessuna trap ricevuta.",
+            "col_time": "Ricevuta",
+            "col_trap": "Trap",
+            "col_source": "Da",
+            "col_alarm": "Allarme"
+        }
+    }
+}

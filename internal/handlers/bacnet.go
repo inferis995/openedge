@@ -15,10 +15,13 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/bacnet"
+	"github.com/ralph/industrial-edge-middleware/internal/enip"
 	"github.com/ralph/industrial-edge-middleware/internal/knx"
 	"github.com/ralph/industrial-edge-middleware/internal/mbus"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/snmp"
+	"github.com/ralph/industrial-edge-middleware/internal/wmbus"
 )
 
 // validateDriverConfig checks a connection_config a driver would refuse, so
@@ -38,6 +41,21 @@ func validateDriverConfig(driverType string, cfg models.ConnectionConfig) error 
 	if strings.EqualFold(driverType, "MBUS") {
 		if _, err := mbus.ParseGatewayConfig(map[string]interface{}(cfg)); err != nil {
 			return fmt.Errorf("M-Bus connection_config: %w", err)
+		}
+	}
+	if strings.EqualFold(driverType, "SNMP") {
+		if _, err := snmp.ParseGatewayConfig(map[string]interface{}(cfg)); err != nil {
+			return fmt.Errorf("SNMP connection_config: %w", err)
+		}
+	}
+	if strings.EqualFold(driverType, "ETHERNET_IP") {
+		if _, err := enip.ParseGatewayConfig(map[string]interface{}(cfg)); err != nil {
+			return fmt.Errorf("EtherNet/IP connection_config: %w", err)
+		}
+	}
+	if strings.EqualFold(driverType, "WMBUS") {
+		if _, err := wmbus.ParseGatewayConfig(map[string]interface{}(cfg)); err != nil {
+			return fmt.Errorf("wireless M-Bus connection_config: %w", err)
 		}
 	}
 	return nil

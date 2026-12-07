@@ -17,7 +17,7 @@ page, the CLI, the MCP server and the route test.
 | `platform` | organizations, system settings, dashboard, diagnostics, security, audit, health |
 | `edge` | edge boxes with store-and-forward, installer, OTA updates, fleet |
 | `plant` | sites, areas, gateways, tags, map, inventory |
-| `drivers` | Modbus, S7, OPC UA, MQTT, LoRaWAN, BACnet, KNX, M-Bus and future drivers |
+| `drivers` | Modbus, S7, OPC UA, MQTT, LoRaWAN, BACnet, KNX, M-Bus, SNMP, EtherNet/IP, wireless M-Bus ([DRIVERS.md](DRIVERS.md)) and future drivers |
 | `alarms` | alarms (ISA-18.2: console, acknowledgement with comments, shelving, out of service, suppression, escalation, on-call, KPIs — [ALARMS.md](ALARMS.md)), notifications |
 | `automation` | calculated tags and rules (`docs/CALCULATED_TAGS.md`) |
 | `historian` | tag history, events, exports |

@@ -42,6 +42,15 @@ import { LoRaWANDevicesPanel } from '@/components/lorawan/LoRaWANDevicesPanel';
 import { BacnetDiscoveryPanel } from '@/components/bacnet/BacnetDiscoveryPanel';
 import { KnxPanel } from '@/components/knx/KnxPanel';
 import { MbusPanel } from '@/components/mbus/MbusPanel';
+import { SnmpPanel } from '@/components/snmp/SnmpPanel';
+import { EnipPanel } from '@/components/enip/EnipPanel';
+import { WmbusPanel } from '@/components/wmbus/WmbusPanel';
+import { SnmpConfigSection } from '@/components/gateways/SnmpConfigSection';
+import { EnipConfigSection } from '@/components/gateways/EnipConfigSection';
+import { WmbusConfigSection } from '@/components/gateways/WmbusConfigSection';
+import { cleanSnmpConfig, defaultSnmpConfig, snmpConfigForForm, SnmpConfig } from '@/lib/snmpConfig';
+import { cleanEnipConfig, defaultEnipConfig, enipConfigForForm, EnipConfig } from '@/lib/enipConfig';
+import { cleanWmbusConfig, defaultWmbusConfig, wmbusConfigForForm, WmbusConfig } from '@/lib/wmbusConfig';
 import { MbusConfigSection } from '@/components/gateways/MbusConfigSection';
 import { cleanMbusConfig, defaultMbusConfig, mbusConfigForForm, MbusConfig } from '@/lib/mbusConfig';
 import { KnxConfigSection } from '@/components/gateways/KnxConfigSection';
@@ -104,6 +113,9 @@ interface ExtendedCreateGatewayDto extends Omit<CreateGatewayDto, 'connection_co
     bacnet_config?: BacnetConfig;
     knx_config?: KnxConfig;
     mbus_config?: MbusConfig;
+    snmp_config?: SnmpConfig;
+    enip_config?: EnipConfig;
+    wmbus_config?: WmbusConfig;
 }
 
 const GatewaysPage = () => {
@@ -138,6 +150,9 @@ const GatewaysPage = () => {
     const [bacnetPanel, setBacnetPanel] = useState<{ id: number; name: string } | null>(null);
     const [knxPanel, setKnxPanel] = useState<{ id: number; name: string } | null>(null);
     const [mbusPanel, setMbusPanel] = useState<{ id: number; name: string } | null>(null);
+    const [snmpPanel, setSnmpPanel] = useState<{ id: number; name: string } | null>(null);
+    const [enipPanel, setEnipPanel] = useState<{ id: number; name: string } | null>(null);
+    const [wmbusPanel, setWmbusPanel] = useState<{ id: number; name: string } | null>(null);
 
     const filteredGateways = useMemo(() => {
         if (!searchQuery.trim()) return gateways;
@@ -274,6 +289,12 @@ const GatewaysPage = () => {
             connection_config = cleanKnxConfig(formData.knx_config ?? defaultKnxConfig());
         } else if (formData.driver_type === 'MBUS') {
             connection_config = cleanMbusConfig(formData.mbus_config ?? defaultMbusConfig());
+        } else if (formData.driver_type === 'SNMP') {
+            connection_config = cleanSnmpConfig(formData.snmp_config ?? defaultSnmpConfig());
+        } else if (formData.driver_type === 'ETHERNET_IP') {
+            connection_config = cleanEnipConfig(formData.enip_config ?? defaultEnipConfig());
+        } else if (formData.driver_type === 'WMBUS') {
+            connection_config = cleanWmbusConfig(formData.wmbus_config ?? defaultWmbusConfig());
         } else if (formData.driver_type === 'LORAWAN') {
             connection_config = {
                 server_type: formData.lora_server_type || 'ttn_v3',
@@ -291,7 +312,7 @@ const GatewaysPage = () => {
     const handleCreate = async () => {
         if (!formData.name || !selectedAreaForCreate) return;
         // IP is required for S7 and MODBUS_TCP only
-        const noIPDrivers = ['MQTT', 'OPC_UA', 'LORAWAN', 'BACNET_IP', 'KNX_IP', 'MBUS'];
+        const noIPDrivers = ['MQTT', 'OPC_UA', 'LORAWAN', 'BACNET_IP', 'KNX_IP', 'MBUS', 'SNMP', 'ETHERNET_IP', 'WMBUS'];
         // A serial gateway has no address. Demanding one here is how the form
         // refuses to save a configuration that is perfectly valid.
         const isSerialModbus = formData.driver_type === 'MODBUS_TCP' && formData.modbus_transport === 'rtu';
@@ -443,6 +464,9 @@ const GatewaysPage = () => {
         const bacnet_config = gateway.driver_type === 'BACNET_IP' ? bacnetConfigForForm(gateway.connection_config) : defaultBacnetConfig();
         const knx_config = gateway.driver_type === 'KNX_IP' ? knxConfigForForm(gateway.connection_config) : defaultKnxConfig();
         const mbus_config = gateway.driver_type === 'MBUS' ? mbusConfigForForm(gateway.connection_config) : defaultMbusConfig();
+        const snmp_config = gateway.driver_type === 'SNMP' ? snmpConfigForForm(gateway.connection_config) : defaultSnmpConfig();
+        const enip_config = gateway.driver_type === 'ETHERNET_IP' ? enipConfigForForm(gateway.connection_config) : defaultEnipConfig();
+        const wmbus_config = gateway.driver_type === 'WMBUS' ? wmbusConfigForForm(gateway.connection_config) : defaultWmbusConfig();
 
         setFormData({
             name: gateway.name,
@@ -453,6 +477,9 @@ const GatewaysPage = () => {
             bacnet_config,
             knx_config,
             mbus_config,
+            snmp_config,
+            enip_config,
+            wmbus_config,
             ip_address: ip_address,
             endpoint,
             rack,
@@ -601,6 +628,9 @@ const GatewaysPage = () => {
                                                 <SelectItem value="BACNET_IP">BACnet/IP</SelectItem>
                                                 <SelectItem value="KNX_IP">KNX/IP</SelectItem>
                                                 <SelectItem value="MBUS">M-Bus</SelectItem>
+                                                <SelectItem value="SNMP">SNMP</SelectItem>
+                                                <SelectItem value="ETHERNET_IP">EtherNet/IP (CIP, Logix)</SelectItem>
+                                                <SelectItem value="WMBUS">Wireless M-Bus</SelectItem>
                                             </SelectContent>
                                         </Select>
                                     </div>
@@ -680,6 +710,7 @@ const GatewaysPage = () => {
                                     away rather than sitting there empty and required. */}
                                 {formData.driver_type !== 'MQTT' && formData.driver_type !== 'OPC_UA' && formData.driver_type !== 'LORAWAN'
                                     && formData.driver_type !== 'BACNET_IP' && formData.driver_type !== 'KNX_IP' && formData.driver_type !== 'MBUS'
+                                    && formData.driver_type !== 'SNMP' && formData.driver_type !== 'ETHERNET_IP' && formData.driver_type !== 'WMBUS'
                                     && !(formData.driver_type === 'MODBUS_TCP' && formData.modbus_transport === 'rtu') && (
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                         <div className="grid gap-2">
@@ -948,6 +979,24 @@ const GatewaysPage = () => {
                                     <BacnetConfigSection
                                         value={formData.bacnet_config ?? defaultBacnetConfig()}
                                         onChange={(c) => setFormData(prev => ({ ...prev, bacnet_config: c }))} />
+                                )}
+
+                                {formData.driver_type === 'SNMP' && (
+                                    <SnmpConfigSection
+                                        value={formData.snmp_config ?? defaultSnmpConfig()}
+                                        onChange={(c) => setFormData(prev => ({ ...prev, snmp_config: c }))} />
+                                )}
+
+                                {formData.driver_type === 'ETHERNET_IP' && (
+                                    <EnipConfigSection
+                                        value={formData.enip_config ?? defaultEnipConfig()}
+                                        onChange={(c) => setFormData(prev => ({ ...prev, enip_config: c }))} />
+                                )}
+
+                                {formData.driver_type === 'WMBUS' && (
+                                    <WmbusConfigSection
+                                        value={formData.wmbus_config ?? defaultWmbusConfig()}
+                                        onChange={(c) => setFormData(prev => ({ ...prev, wmbus_config: c }))} />
                                 )}
 
                                 {formData.driver_type === 'MBUS' && (
@@ -1267,9 +1316,15 @@ const GatewaysPage = () => {
                                                                     ? (gw.connection_config?.mode === 'routing' ? 'routing 224.0.23.12' : `tunnel ${String(gw.connection_config?.gateway_ip ?? '—')}:${Number(gw.connection_config?.gateway_port ?? 3671)}`)
                                                                     : gw.driver_type === 'MBUS'
                                                                         ? (gw.connection_config?.transport === 'serial' ? `${String(gw.connection_config?.device ?? '—')} · ${Number(gw.connection_config?.baud ?? 2400)} baud` : `${String(gw.connection_config?.host ?? '—')}:${Number(gw.connection_config?.port ?? 10001)} · ${Number(gw.connection_config?.baud ?? 2400)} baud`)
-                                                                        : '—'
+                                                                        : gw.driver_type === 'SNMP'
+                                                                            ? `${String(gw.connection_config?.host ?? '—')}:${Number(gw.connection_config?.port ?? 161)} · v${String(gw.connection_config?.version ?? '2c')}${gw.connection_config?.trap_port ? ` · traps ${Number(gw.connection_config.trap_port)}` : ''}`
+                                                                            : gw.driver_type === 'ETHERNET_IP'
+                                                                                ? `${String(gw.connection_config?.host ?? '—')}:${Number(gw.connection_config?.port ?? 44818)} · path ${String(gw.connection_config?.path ?? '1,0') || '—'}`
+                                                                                : gw.driver_type === 'WMBUS'
+                                                                                    ? `${gw.connection_config?.transport === 'tcp' ? `${String(gw.connection_config?.host ?? '—')}:${Number(gw.connection_config?.port ?? 0)}` : String(gw.connection_config?.device ?? '—')} · ${String(gw.connection_config?.mode ?? 'T1')}`
+                                                                                    : '—'
                                         }
-                                        {gw.driver_type !== 'MQTT' && gw.driver_type !== 'LORAWAN' && gw.driver_type !== 'KNX_IP' && (
+                                        {gw.driver_type !== 'MQTT' && gw.driver_type !== 'LORAWAN' && gw.driver_type !== 'KNX_IP' && gw.driver_type !== 'WMBUS' && (
                                             <><br />{t('gatewaysPage.cfg_scan')} {gw.scan_rate_ms >= 1000 ? `${gw.scan_rate_ms / 1000}s` : `${gw.scan_rate_ms}ms`}</>
                                         )}
                                     </TableCell>
@@ -1329,6 +1384,48 @@ const GatewaysPage = () => {
                                                     >
                                                         <Search size={12} />
                                                         {t('gatewaysPage.devices')}
+                                                    </Button>
+                                                )}
+                                                {gw.driver_type === 'SNMP' && (
+                                                    <Button
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="h-8 text-xs"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setSnmpPanel({ id: gw.id, name: gw.name });
+                                                        }}
+                                                    >
+                                                        <Search size={12} />
+                                                        {t('snmp.panel.button')}
+                                                    </Button>
+                                                )}
+                                                {gw.driver_type === 'ETHERNET_IP' && (
+                                                    <Button
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="h-8 text-xs"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setEnipPanel({ id: gw.id, name: gw.name });
+                                                        }}
+                                                    >
+                                                        <Search size={12} />
+                                                        {t('enip.panel.button')}
+                                                    </Button>
+                                                )}
+                                                {gw.driver_type === 'WMBUS' && (
+                                                    <Button
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="h-8 text-xs"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setWmbusPanel({ id: gw.id, name: gw.name });
+                                                        }}
+                                                    >
+                                                        <Search size={12} />
+                                                        {t('wmbus.panel.button')}
                                                     </Button>
                                                 )}
                                                 {gw.driver_type === 'MBUS' && (
@@ -1399,6 +1496,15 @@ const GatewaysPage = () => {
                 </Table>
             </div>
 
+            {snmpPanel && (
+                <SnmpPanel gatewayId={snmpPanel.id} gatewayName={snmpPanel.name} open onClose={() => setSnmpPanel(null)} />
+            )}
+            {enipPanel && (
+                <EnipPanel gatewayId={enipPanel.id} gatewayName={enipPanel.name} open onClose={() => setEnipPanel(null)} />
+            )}
+            {wmbusPanel && (
+                <WmbusPanel gatewayId={wmbusPanel.id} gatewayName={wmbusPanel.name} open onClose={() => setWmbusPanel(null)} />
+            )}
             {mbusPanel && (
                 <MbusPanel gatewayId={mbusPanel.id} gatewayName={mbusPanel.name} open onClose={() => setMbusPanel(null)} />
             )}
