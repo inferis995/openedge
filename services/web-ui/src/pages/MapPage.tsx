@@ -22,6 +22,7 @@ import { areasApi } from '@/api/areas';
 import { parseCoords, formatCoord, searchPlace, type PlaceResult } from '@/lib/coords';
 import { Battery, History, Loader2, MapPin, Search } from 'lucide-react';
 import TagHistoryChart from '@/components/TagHistoryChart';
+import { PageHeader } from '@/components/ui/page-header';
 
 // Basemap Esri in versione raster: le tile PNG si vedono ovunque
 // (mobile incluso). Chiara col tema chiaro, scura col tema scuro.
@@ -500,12 +501,10 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
 
     return (
         <div className="space-y-4">
-            <div className="flex flex-col gap-3">
-                <div>
-                    <h2 className="text-2xl font-semibold tracking-tight">{t('nav.map')}</h2>
-                    <p className="text-sm text-muted-foreground">{t('map.subtitle')}</p>
-                </div>
-
+            <PageHeader
+                title={t('nav.map')}
+                description={t('map.subtitle')}
+                actions={<>
                 {/* One toolbar: which area, which gateway, which place. On a
                     phone the two selects share a row and the search takes the next. */}
                 <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
@@ -591,7 +590,8 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                     )}
                 </div>
                 </div>
-            </div>
+                </>}
+            />
 
             <div className="rounded-xl border bg-card overflow-hidden relative">
                 <MapGL

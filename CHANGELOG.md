@@ -694,6 +694,22 @@ How this file is kept (docs/RELEASES.md):
 
 ### Changed
 
+- **The web interface has a new structure.** The menu is grouped by what
+  you do — Panoramica, Monitoraggio, Impianto, Produzione e qualità,
+  Energia, Edifici e aeroporti, Utility, Manutenzione, Compliance, Report e
+  analisi — with groups that fold (remembered), an unacknowledged-alarm
+  count next to Allarmi and the pages of switched-off modules left out.
+  Every setting is in one **Impostazioni** area (`/settings`) with its own
+  menu: Organizzazione, Utenti e permessi, Moduli, Notifiche, Sicurezza,
+  Integrazioni, Sistema. The old addresses (`/system?tab=…`, `/users`,
+  `/organizations/:id/settings`, `/security`, `/audit`, `/fleet`,
+  `/releases`, `/infrastructure`, `/diagnostics`, `/mqtt-monitor`, `/i3x`,
+  `/connected-apps`, `/erp-connectors`, `/alarm-escalation`,
+  `/energy/settings`, `/compliance/retention`) redirect to their new place.
+  The header has the search (Ctrl/Cmd+K, now also finding tags, machines,
+  gateways and active alarms), the organization switcher, an alarm bell and
+  a user menu with profile, language, theme (light, dark, as the system)
+  and logout. API paths are unchanged.
 - **The first namespace sync of a large plant takes half the time**: the
   metadata and the clears are published in batches instead of one PUBACK at
   a time — 100,000 tags from 18.7 s to 9.7 s (`loadgen -sync`,

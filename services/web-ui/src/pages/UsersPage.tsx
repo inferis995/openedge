@@ -42,6 +42,8 @@ import apiClient from '@/api/client';
 import { toast } from 'sonner';
 import { showApiError } from '@/lib/api-error-handler';
 import { startLoad } from '@/lib/startLoad';
+import { PageHeader } from '@/components/ui/page-header';
+import { PageSkeleton } from '@/components/ui/page-state';
 
 // ---------- scope selector sub-component ----------
 
@@ -393,18 +395,15 @@ const UsersPage = () => {
     };
 
     if (isLoading) {
-        return <div className="p-8 text-center text-slate-500">{t('usersPage.loading')}</div>;
+        return <PageSkeleton />;
     }
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h2 className="text-2xl font-semibold tracking-tight">{t('usersPage.title')}</h2>
-                    <p className="text-muted-foreground">
-                        {t('usersPage.subtitle')}
-                    </p>
-                </div>
+            <PageHeader
+                title={t('usersPage.title')}
+                description={t('usersPage.subtitle')}
+                actions={<>
                 <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
                     <DialogTrigger asChild>
                         <Button className="gap-2">
@@ -516,7 +515,8 @@ const UsersPage = () => {
                         </DialogFooter>
                     </DialogContent>
                 </Dialog>
-            </div>
+                </>}
+            />
 
             {error && (
                 <div className="p-4 rounded-md bg-red-50 text-red-700 border border-red-200">

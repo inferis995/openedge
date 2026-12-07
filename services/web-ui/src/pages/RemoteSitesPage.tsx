@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { formatBytes, formatLag, utilityApi, type RemoteGateway } from '@/api/utility';
+import { PageHeader } from '@/components/ui/page-header';
 
 const STATUS_CLASS: Record<RemoteGateway['status'], string> = {
     ok: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
@@ -40,15 +41,16 @@ export default function RemoteSitesPage() {
     );
     return (
         <div className="space-y-6">
-            <div className="flex items-start justify-between gap-3">
-                <div>
-                    <h1 className="text-2xl font-semibold tracking-tight flex items-center gap-2"><RadioTower className="h-6 w-6" />{t('utility.sites.title')}</h1>
-                    <p className="text-sm text-muted-foreground">{t('utility.sites.subtitle')}</p>
-                </div>
+            <PageHeader
+                title={t('utility.sites.title')}
+                icon={RadioTower}
+                description={t('utility.sites.subtitle')}
+                actions={<>
                 <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
                     <RefreshCw className={cn('h-4 w-4 mr-1', isFetching && 'animate-spin')} />{t('utility.refresh')}
                 </Button>
-            </div>
+                </>}
+            />
             {isLoading && <Skeleton className="h-40 w-full" />}
             {data && data.sites.length === 0 && <div className="text-sm text-muted-foreground">{t('utility.sites.none')}</div>}
             {data?.sites.map(site => (

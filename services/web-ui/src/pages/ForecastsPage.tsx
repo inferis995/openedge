@@ -34,6 +34,7 @@ import { timeAgo } from '@/lib/relativeTime';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import type { TrendDataPoint } from '@/types/trend';
+import { PageHeader } from '@/components/ui/page-header';
 
 type StatusFilter = 'all' | ForecastStatus | 'other' | 'at_risk' | 'anomalous';
 const OTHER: ForecastStatus[] = ['disabled', 'error', 'pending'];
@@ -66,11 +67,10 @@ export default function ForecastsPage() {
     const hasModel = (data?.engines ?? []).some(e => e !== 'statistical');
     return (
         <div className="space-y-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div>
-                    <h1 className="text-2xl font-semibold tracking-tight">{t('forecast.page_title')}</h1>
-                    <p className="text-sm text-muted-foreground">{t('forecast.page_subtitle')}</p>
-                </div>
+            <PageHeader
+                title={t('forecast.page_title')}
+                description={t('forecast.page_subtitle')}
+                actions={<>
                 {data && (
                     <div className="flex h-8 w-fit items-center gap-2 rounded-full border bg-card px-3 text-xs text-muted-foreground"
                         title={hasModel ? undefined : t('forecast.no_model')}>
@@ -78,7 +78,8 @@ export default function ForecastsPage() {
                         {t('forecast.engines')}: {data.engines.map(e => t(`forecast.engine_${e}`, { defaultValue: e })).join(' · ') || '—'}
                     </div>
                 )}
-            </div>
+                </>}
+            />
 
             <Tabs value={tab} onValueChange={setTab}>
                 <TabsList>

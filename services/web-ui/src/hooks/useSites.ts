@@ -43,6 +43,8 @@ export const useSites = (orgId?: number | null) => {
         sites: query.data || [],
         isLoading: query.isLoading,
         isError: query.isError,
+        error: query.error,
+        refetch: query.refetch,
         create: createMutation.mutateAsync,
         isCreating: createMutation.isPending,
         remove: deleteMutation.mutateAsync,

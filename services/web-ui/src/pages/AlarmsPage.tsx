@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next';
 import { startLoad } from '@/lib/startLoad';
 import { MobileAlarmList } from '@/components/alarms/MobileAlarmList';
 import { Link } from 'react-router-dom';
+import { PageHeader } from '@/components/ui/page-header';
 
 function TableSkeletonRows({ cols, rows = 6 }: { cols: number; rows?: number }) {
     return (
@@ -300,11 +301,10 @@ export default function AlarmsPage() {
                 onConfirm={handleClearAllHistory}
                 onCancel={() => setConfirmClear(false)}
             />
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
-                <div>
-                    <h1 className="text-2xl font-semibold tracking-tight">{tr('alarmsPage.title')}</h1>
-                    <p className="text-sm text-muted-foreground">{tr('alarmsPage.subtitle')}</p>
-                </div>
+            <PageHeader
+                title={tr('alarmsPage.title')}
+                description={tr('alarmsPage.subtitle')}
+                actions={<>
                 <div className="flex items-center gap-2">
                     <Button variant="outline" size="sm" asChild className="gap-1.5">
                         <Link to="/alarm-kpis"><BarChart3 size={14} /> {tr('alarmwf.kpi_link')}</Link>
@@ -316,7 +316,8 @@ export default function AlarmsPage() {
                         <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
                     </Button>
                 </div>
-            </div>
+                </>}
+            />
 
             <Card className="flex-1 overflow-hidden flex flex-col">
                 <Tabs defaultValue="active" className="h-full flex flex-col">

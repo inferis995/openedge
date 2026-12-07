@@ -7,6 +7,7 @@ import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { saveBlob } from '@/lib/download';
 import { Button } from '@/components/ui/button';
 import SignaturesList from '@/components/compliance/SignaturesList';
+import { PageHeader } from '@/components/ui/page-header';
 
 /** The IQ/OQ documentation pack: a template for the customer's validation team. */
 const ValidationPackPage = () => {
@@ -26,10 +27,11 @@ const ValidationPackPage = () => {
     });
     return (
         <div className="space-y-6">
-            <div>
-                <h2 className="flex items-center gap-2 text-2xl font-semibold tracking-tight"><ClipboardCheck size={22} /> {t('compliance.validation.title')}</h2>
-                <p className="text-muted-foreground">{t('compliance.validation.subtitle')}</p>
-            </div>
+            <PageHeader
+                title={t('compliance.validation.title')}
+                icon={ClipboardCheck}
+                description={t('compliance.validation.subtitle')}
+            />
             <div className="flex gap-3 rounded-lg border border-amber-500/50 bg-amber-500/5 p-4 text-sm">
                 <AlertTriangle className="shrink-0 text-amber-600" size={18} />
                 <div>

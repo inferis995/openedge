@@ -23,6 +23,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ExpressionEditor } from '@/components/calc/ExpressionEditor';
 import i18n from '@/i18n';
+import { PageHeader } from '@/components/ui/page-header';
 
 const STATE_STYLE: Record<RuleStateName, string> = {
     inactive: 'bg-slate-500/10 text-slate-400',
@@ -189,17 +190,16 @@ const RulesPage = () => {
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h2 className="text-2xl font-semibold tracking-tight flex items-center gap-2">
-                        <Workflow size={22} /> {t('rulesPage.title')}
-                    </h2>
-                    <p className="text-muted-foreground">{t('rulesPage.subtitle')}</p>
-                </div>
+            <PageHeader
+                title={t('rulesPage.title')}
+                icon={Workflow}
+                description={t('rulesPage.subtitle')}
+                actions={<>
                 {isAdmin && (
                     <Button onClick={openCreate} className="gap-2"><Plus size={16} /> {t('rulesPage.new')}</Button>
                 )}
-            </div>
+                </>}
+            />
 
             <div className="rounded-md border bg-card overflow-x-auto">
                 <Table>

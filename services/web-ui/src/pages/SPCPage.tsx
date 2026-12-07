@@ -18,6 +18,7 @@ import { confirmAction } from '@/lib/confirm';
 import { Field, Figure, MachineSelect, NativeSelect, TagSelect } from '@/components/mes/common';
 import { fmtTime, fromLocalInput, toLocalInput } from '@/lib/mesFormat';
 import { SampleForm } from '@/components/mes/SampleForm';
+import { PageHeader } from '@/components/ui/page-header';
 
 const CHARTS: ChartKind[] = ['xbar_r', 'xbar_s', 'imr', 'p', 'np', 'c'];
 
@@ -45,13 +46,14 @@ const SPCPage = () => {
     const current = list.find((c) => c.id === selected) ?? null;
     return (
         <div className="space-y-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h2 className="flex items-center gap-2 text-2xl font-semibold tracking-tight"><Activity size={22} /> {t('mes.spc.title')}</h2>
-                    <p className="text-muted-foreground">{t('mes.spc.subtitle')}</p>
-                </div>
+            <PageHeader
+                title={t('mes.spc.title')}
+                icon={Activity}
+                description={t('mes.spc.subtitle')}
+                actions={<>
                 {isAdmin() && <Button className="gap-2" onClick={() => setEdit({ chart: 'xbar_r', subgroup_size: 5, sampling: 'manual', enabled: true, decimals: 3, alarm_severity: 'warning', rule_set: 'nelson', interval_s: 0 })}><Plus size={16} /> {t('mes.spc.new')}</Button>}
-            </div>
+                </>}
+            />
             {list.length === 0 ? <EmptyState icon={Activity} title={t('mes.spc.empty')} description={t('mes.spc.empty_hint')} /> : (
                 <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
                     <div className="space-y-1">

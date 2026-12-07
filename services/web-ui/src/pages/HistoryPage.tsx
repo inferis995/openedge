@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import api from '@/api/client';
 import { toast } from 'sonner';
+import { PageHeader } from '@/components/ui/page-header';
 
 interface HistoryEvent {
     timestamp: number;
@@ -141,11 +142,10 @@ const HistoryPage = () => {
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                    <h2 className="text-2xl font-semibold tracking-tight">{t('historyPage.title')}</h2>
-                    <p className="text-muted-foreground">{t('historyPage.subtitle')}</p>
-                </div>
+            <PageHeader
+                title={t('historyPage.title')}
+                description={t('historyPage.subtitle')}
+                actions={<>
                 <div className="relative">
                     <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground z-10 pointer-events-none" />
                     <input
@@ -158,7 +158,8 @@ const HistoryPage = () => {
                         aria-label={t('historyPage.pick_day')}
                     />
                 </div>
-            </div>
+                </>}
+            />
 
             {/* Tab Buttons */}
             <div className="flex gap-2">

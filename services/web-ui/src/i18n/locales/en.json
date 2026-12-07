@@ -103,14 +103,16 @@
       "operations": "Operations",
       "analysis": "Analysis",
       "integrations": "Integrations",
-      "admin": "Administration",
+      "admin": "Settings",
       "utility": "Utility",
       "energy": "Energy",
-      "production": "Production",
+      "production": "Production and quality",
       "cmms": "Maintenance",
-      "buildings": "Buildings",
+      "buildings": "Buildings and airports",
       "airport": "Airport",
-      "compliance": "Compliance"
+      "compliance": "Compliance",
+      "monitoring": "Monitoring",
+      "reports": "Reports and analysis"
     },
     "hint": {
       "dashboard": "The plant at a glance",
@@ -177,7 +179,8 @@
       "audit_trail": "Tamper-evident trail with chain verification",
       "signatures": "Signatures, actions that need one, account policy, access review",
       "retention": "Retention policies, legal holds, signed archives, integrity proofs",
-      "validation_pack": "IQ/OQ template for the validation team"
+      "validation_pack": "IQ/OQ template for the validation team",
+      "settings": "Organization, users, modules, notifications, security, integrations, system"
     },
     "mqtt_reconnecting": "Live data connection lost: reconnecting…",
     "setup": "Getting started",
@@ -214,7 +217,8 @@
     "audit_trail": "Audit trail",
     "signatures": "Electronic signatures",
     "retention": "Data retention",
-    "validation_pack": "Validation pack"
+    "validation_pack": "Validation pack",
+    "settings": "Settings"
   },
   "system": {
     "title": "Settings",

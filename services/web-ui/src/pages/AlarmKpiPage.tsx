@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { areasApi } from '@/api/areas';
 import { alarmWorkflowApi, formatSeconds, kpiTone, type AlarmKPI, type KPIPoint } from '@/api/alarmWorkflow';
+import { PageHeader } from '@/components/ui/page-header';
 
 const PERIODS: Record<string, number> = { '1h': 1, '24h': 24, '7d': 24 * 7, '30d': 24 * 30 };
 
@@ -82,11 +83,10 @@ export default function AlarmKpiPage() {
 
     return (
         <div className="space-y-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h1 className="text-2xl font-semibold tracking-tight">{t('alarmwf.kpi.title')}</h1>
-                    <p className="text-sm text-muted-foreground">{t('alarmwf.kpi.subtitle')}</p>
-                </div>
+            <PageHeader
+                title={t('alarmwf.kpi.title')}
+                description={t('alarmwf.kpi.subtitle')}
+                actions={<>
                 <div className="flex items-center gap-2">
                     <Select value={area} onValueChange={setArea}>
                         <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
@@ -105,7 +105,8 @@ export default function AlarmKpiPage() {
                         <RefreshCw className={cn('h-4 w-4', isFetching && 'animate-spin')} />
                     </Button>
                 </div>
-            </div>
+                </>}
+            />
 
             {isLoading || !k ? (
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-24" />)}</div>

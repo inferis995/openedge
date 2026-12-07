@@ -64,6 +64,8 @@ import { saveBlob } from '@/lib/download';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Tag } from '@/types';
+import { PageHeader } from '@/components/ui/page-header';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 
 interface CurrentValue {
     value: unknown;
@@ -84,7 +86,7 @@ const TagsPage = () => {
     const [searchParams] = useSearchParams();
     const gatewayIdParam = searchParams.get('gateway_id');
     const [selectedGatewayId, setSelectedGatewayId] = useState<string>(gatewayIdParam || 'all');
-    const [searchInput, setSearchInput] = useState<string>('');
+    const [searchInput, setSearchInput] = useState<string>(() => searchParams.get('q') ?? '');
     const searchQuery = useDeferredValue(searchInput);
     const [filterDriverType, setFilterDriverType] = useState('all');
     // A status chip in the stats bar narrows the table to those tags.
@@ -117,7 +119,7 @@ const TagsPage = () => {
         return map;
     }, [gateways]);
 
-    const { tags, isLoading, create, remove, update } = useTags(
+    const { tags, isLoading, isError, error, refetch, create, remove, update } = useTags(
         selectedGatewayId && selectedGatewayId !== 'all' ? parseInt(selectedGatewayId) : undefined
     );
 
@@ -885,21 +887,20 @@ const TagsPage = () => {
                 : statusById.get(t.id) === statusFilter);
 
     if (isLoading) {
-        return <div className="p-8 text-center text-muted-foreground">{tr('tagsPage.loading')}</div>;
+        return <PageSkeleton />;
+    }
+    if (isError) {
+        return <ErrorState title={tr('shell.state.error_title')} error={error} onRetry={() => void refetch()} />;
     }
 
     return (
         <div className="space-y-6">
             {/* Title above the toolbar, not beside it: side by side, six
                 controls squeezed the description to one word per line. */}
-            <div className="flex flex-col gap-3">
-                <div>
-                    <h2 className="text-2xl font-semibold tracking-tight">{tr('tagsPage.title')}</h2>
-                    <p className="text-sm text-muted-foreground">
-                        {tr('tagsPage.subtitle')}
-                    </p>
-                </div>
-
+            <PageHeader
+                title={tr('tagsPage.title')}
+                description={tr('tagsPage.subtitle')}
+                actions={<>
                 <div className="flex flex-wrap items-center gap-2">
                     <div className="relative w-full sm:w-72">
                         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -1427,7 +1428,8 @@ const TagsPage = () => {
                         </>
                     )}
                 </div>
-            </div>
+                </>}
+            />
 
 
             {/* Bulk Actions Toolbar */}

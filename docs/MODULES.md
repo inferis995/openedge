@@ -42,7 +42,7 @@ Core modules are never gated. High availability is platform configuration
 | | `recipes` | | `/api/recipes` | `/recipes` |
 | | `maintenance` | | `/api/maintenance` | `/maintenance` |
 | | `kpis` | | `/api/custom-kpis` | `/kpis` |
-| | `production_orders` | | `/api/production-orders`, `/api/erp` | `/production-orders`, `/operator-panel`, `/erp-connectors` ([MES.md](MES.md)) |
+| | `production_orders` | | `/api/production-orders`, `/api/erp` | `/production-orders`, `/operator-panel`, `/settings/integrations/erp` ([MES.md](MES.md)) |
 | | `downtime` | `oee` | `/api/downtime` | `/downtime` ([MES.md](MES.md)) |
 | | `cmms` | `maintenance` | `/api/cmms` | `/cmms`, `/cmms/assets`, `/cmms/parts`, `/m/work-orders` ([CMMS.md](CMMS.md)) |
 | Edifici/BMS (`buildings`) | `equipment` | | `/api/equipment` | buttons in the BACnet panel |
@@ -52,11 +52,11 @@ Core modules are never gated. High availability is platform configuration
 | Utility (`utility`, [UTILITY.md](UTILITY.md)) | `grid` | | `/api/utility/sites` | `/remote-sites` |
 | | `water` | | `/api/utility/water` | `/water` |
 | | `renewables` | | `/api/utility/pv`, `/api/gateways/:id/sunspec` | `/pv`, SunSpec button on a Modbus gateway |
-| Energia (`energy`) | `energy` | | `/api/energy` | `/energy`, `/energy/meters`, `/energy/settings` ([ENERGY.md](ENERGY.md)) |
+| Energia (`energy`) | `energy` | | `/api/energy` | `/energy`, `/energy/meters`, `/settings/modules/energy` ([ENERGY.md](ENERGY.md)) |
 | Qualità (`quality`) | `quality` | | `/api/quality` | `/spc` ([MES.md](MES.md)) |
 | | `traceability` | `production_orders` | `/api/traceability` | `/traceability` ([MES.md](MES.md)) |
 | Aeroporti (`airport`) | `airport` | | `/api/airport` | `/airport`, `/airport/gates`, `/airport/chargeback` ([AIRPORT.md](AIRPORT.md)) |
-| Compliance (`compliance`, [COMPLIANCE.md](COMPLIANCE.md)) | `data_integrity` | | `/api/compliance/audit`, `/api/compliance/retention`, `/api/compliance/integrity`, `/api/compliance/validation-pack` | `/compliance/audit`, `/compliance/retention`, `/compliance/validation` |
+| Compliance (`compliance`, [COMPLIANCE.md](COMPLIANCE.md)) | `data_integrity` | | `/api/compliance/audit`, `/api/compliance/retention`, `/api/compliance/integrity`, `/api/compliance/validation-pack` | `/compliance/audit`, `/settings/modules/retention`, `/compliance/validation` |
 | | `esignature` | `data_integrity` | `/api/compliance/signatures`, `/api/compliance/signature-actions`, `/api/compliance/account-policy`, `/api/compliance/access-reviews` | `/compliance/signatures`, the signature dialog of every signed action |
 | | `haccp` | | `/api/haccp` | `/haccp`, `/haccp/reading` |
 
@@ -100,7 +100,7 @@ are there).
   verification, not the chain.
 - **Dashboard**: the OEE, shift, maintenance and custom-KPI blocks are left
   out for an organization without those modules.
-- **Web UI**: the module's pages leave the menu, the quick search and the
+- **Web UI**: the module's pages leave the menu, the settings area, the quick search and the
   breadcrumb, a typed URL goes back to the dashboard, and its buttons
   (equipment synoptic, BACnet schedules) are not offered.
 - **Reports**: an energy section, or the HACCP log, of a report template

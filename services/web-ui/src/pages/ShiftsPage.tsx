@@ -27,6 +27,7 @@ import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '@/stores/useAuthStore';
 import ShiftCalendar from '@/components/shifts/ShiftCalendar';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { PageHeader } from '@/components/ui/page-header';
 
 // Mostra "Lun-Ven" se i weekdays sono 1..5, "Sab-Dom" se 0+6, altrimenti
 // la lista esplicita. Più leggibile dei badge singoli quando i pattern
@@ -158,15 +159,11 @@ const ShiftsPage = () => {
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h2 className="text-2xl font-semibold tracking-tight flex items-center gap-2">
-                        <Clock size={22} /> {t('shiftsPage.title')}
-                    </h2>
-                    <p className="text-muted-foreground">
-                        {t('shiftsPage.subtitle')}
-                    </p>
-                </div>
+            <PageHeader
+                title={t('shiftsPage.title')}
+                icon={Clock}
+                description={t('shiftsPage.subtitle')}
+                actions={<>
                 <div className="flex flex-wrap gap-2">
                     <Select value="" onValueChange={(v) => void applyTemplate(v)}>
                         <SelectTrigger className="w-auto gap-2"><SelectValue placeholder={t('shiftsPage.tpl_pick')} /></SelectTrigger>
@@ -180,7 +177,8 @@ const ShiftsPage = () => {
                         <Plus size={16} /> {t('shiftsPage.new')}
                     </Button>
                 </div>
-            </div>
+                </>}
+            />
 
             {shifts.length > 0 && (
                 <ShiftCalendar shifts={shifts} onSelect={(s) => { if (!s.platform || isGlobalAdmin()) openEdit(s); }} />

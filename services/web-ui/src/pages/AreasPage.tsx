@@ -39,6 +39,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { MapPin as MapPinIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Textarea } from '@/components/ui/textarea';
+import { PageHeader } from '@/components/ui/page-header';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 
 // Verifica rapida che il testo incollato sia un GeoJSON geometry o Feature:
 // la validità vera la dice il server (400 su boundary non valido), qui si
@@ -57,7 +59,7 @@ function looksLikeGeoJSON(text: string): boolean {
 const AreasPage = () => {
     const navigate = useNavigate();
     const { selectedSiteId, selectedOrgId, setSelectedAreaId } = useNavigationStore();
-    const { areas, isLoading, create, remove, update } = useAreas(selectedSiteId);
+    const { areas, isLoading, isError, error, refetch, create, remove, update } = useAreas(selectedSiteId);
     const { sites } = useSites(selectedOrgId); // Get sites for current org to map names
     const { isAdmin } = useAuthStore();
     const { t } = useTranslation();
@@ -131,7 +133,10 @@ const AreasPage = () => {
     };
 
     if (isLoading) {
-        return <div className="p-8 text-center text-muted-foreground">Loading areas...</div>;
+        return <PageSkeleton />;
+    }
+    if (isError) {
+        return <ErrorState title={t('shell.state.error_title')} error={error} onRetry={() => void refetch()} />;
     }
 
     const handleEdit = (e: React.MouseEvent, area: { id: number; name: string; boundary?: Record<string, unknown> | null }) => {
@@ -171,13 +176,10 @@ const AreasPage = () => {
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h2 className="text-2xl font-semibold tracking-tight">{t('nav.areas')}</h2>
-                    <p className="text-muted-foreground">
-                        {t('areas.subtitle')}
-                    </p>
-                </div>
+            <PageHeader
+                title={t('nav.areas')}
+                description={t('areas.subtitle')}
+                actions={<>
                 {isAdmin() && (
                     <>
                         <Dialog open={isOpen} onOpenChange={setIsOpen}>
@@ -291,7 +293,8 @@ const AreasPage = () => {
                         </Dialog>
                     </>
                 )}
-            </div>
+                </>}
+            />
 
             <div className="clip-chamfer border bg-card">
                 <Table>

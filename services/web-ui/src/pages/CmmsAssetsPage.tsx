@@ -14,6 +14,7 @@ import { cmmsApi, type CmmsPlan } from '@/api/buildings';
 import { apiError, lastDays, num } from '@/lib/buildings';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
+import { PageHeader } from '@/components/ui/page-header';
 
 // The asset registry (linked to the machines, the HVAC units and the
 // gates), its maintenance plans with where each stands, and its
@@ -49,8 +50,10 @@ export default function CmmsAssetsPage() {
     const lang = i18n.language;
     const rel = new Map((kpis.data?.reliability ?? []).map(r => [r.asset_id, r]));
     return (
-        <div className="space-y-4 p-4">
-            <h1 className="text-2xl font-semibold">{t('bld.cmms.assets_title')}</h1>
+        <div className="space-y-4">
+            <PageHeader
+                title={t('bld.cmms.assets_title')}
+            />
             <Card>
                 <CardContent className="pt-4 space-y-3">
                     {isAdmin && (

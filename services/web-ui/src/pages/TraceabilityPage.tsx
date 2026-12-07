@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field, NativeSelect, StatusBadge } from '@/components/mes/common';
 import { fmtNum, fmtTime } from '@/lib/mesFormat';
+import { PageHeader } from '@/components/ui/page-header';
 
 const TraceabilityPage = () => {
     const { t } = useTranslation();
@@ -51,16 +52,17 @@ const TraceabilityPage = () => {
     });
     return (
         <div className="space-y-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h2 className="flex items-center gap-2 text-2xl font-semibold tracking-tight"><GitBranch size={22} /> {t('mes.trace.title')}</h2>
-                    <p className="text-muted-foreground">{t('mes.trace.subtitle')}</p>
-                </div>
+            <PageHeader
+                title={t('mes.trace.title')}
+                icon={GitBranch}
+                description={t('mes.trace.subtitle')}
+                actions={<>
                 <div className="flex gap-2">
                     <Button variant="outline" className="gap-2" onClick={() => setLink({ kind: 'consumed', order_id: '', lot_code: '', quantity: '' })}>{t('mes.trace.record')}</Button>
                     <Button className="gap-2" onClick={() => setNewLot({ kind: 'raw', status: 'available' })}><Plus size={16} /> {t('mes.trace.new_lot')}</Button>
                 </div>
-            </div>
+                </>}
+            />
             <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
                 <div className="space-y-2">
                     <div className="relative">

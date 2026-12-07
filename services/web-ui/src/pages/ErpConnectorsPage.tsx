@@ -17,6 +17,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { confirmAction } from '@/lib/confirm';
 import { Field, NativeSelect } from '@/components/mes/common';
 import { fmtTime } from '@/lib/mesFormat';
+import { PageHeader } from '@/components/ui/page-header';
 
 const ErpConnectorsPage = () => {
     const { t } = useTranslation();
@@ -69,13 +70,14 @@ const ErpConnectorsPage = () => {
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h2 className="flex items-center gap-2 text-2xl font-semibold tracking-tight"><ArrowLeftRight size={22} /> {t('mes.erp.title')}</h2>
-                    <p className="text-muted-foreground">{t('mes.erp.subtitle')}</p>
-                </div>
+            <PageHeader
+                title={t('mes.erp.title')}
+                icon={ArrowLeftRight}
+                description={t('mes.erp.subtitle')}
+                actions={<>
                 {isAdmin() && <Button className="gap-2" onClick={() => setEdit({ kind: 'csv', enabled: true, interval_s: 0, config: { delimiter: ';', confirm_on: 'closed' }, mapping: { orders: {}, confirmations: {} } })}><Plus size={16} /> {t('mes.erp.new')}</Button>}
-            </div>
+                </>}
+            />
             <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f) importCSV.mutate(f);

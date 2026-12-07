@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/dialog';
 import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
+import { PageHeader } from '@/components/ui/page-header';
 
 const CustomKPIsPage = () => {
     const { t: tr } = useTranslation();
@@ -110,19 +111,16 @@ const CustomKPIsPage = () => {
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h2 className="text-2xl font-semibold tracking-tight flex items-center gap-2">
-                        <Target size={22} /> {tr('customKpis.title')}
-                    </h2>
-                    <p className="text-muted-foreground">
-                        {tr('customKpis.subtitle')}
-                    </p>
-                </div>
+            <PageHeader
+                title={tr('customKpis.title')}
+                icon={Target}
+                description={tr('customKpis.subtitle')}
+                actions={<>
                 <Button onClick={openCreate} className="gap-2">
                     <Plus size={16} /> {tr('customKpis.new')}
                 </Button>
-            </div>
+                </>}
+            />
 
             <div className="rounded-md border bg-card">
                 <Table>

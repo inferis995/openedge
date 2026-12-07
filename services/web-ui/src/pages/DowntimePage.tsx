@@ -19,16 +19,18 @@ import { confirmAction } from '@/lib/confirm';
 import { Field, Figure, MachineSelect, NativeSelect, TagSelect } from '@/components/mes/common';
 import { fmtTime } from '@/lib/mesFormat';
 import { JustifyDialog } from '@/components/mes/JustifyDialog';
+import { PageHeader } from '@/components/ui/page-header';
 
 const DowntimePage = () => {
     const { t } = useTranslation();
     const { isAdmin } = useAuthStore();
     return (
         <div className="space-y-6">
-            <div>
-                <h2 className="flex items-center gap-2 text-2xl font-semibold tracking-tight"><PauseCircle size={22} /> {t('mes.downtime.title')}</h2>
-                <p className="text-muted-foreground">{t('mes.downtime.subtitle')}</p>
-            </div>
+            <PageHeader
+                title={t('mes.downtime.title')}
+                icon={PauseCircle}
+                description={t('mes.downtime.subtitle')}
+            />
             <Tabs defaultValue="events">
                 <TabsList>
                     <TabsTrigger value="events">{t('mes.downtime.tab_events')}</TabsTrigger>

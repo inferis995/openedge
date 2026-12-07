@@ -14,6 +14,7 @@ import { cmmsApi } from '@/api/buildings';
 import { apiError, money, num } from '@/lib/buildings';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
+import { PageHeader } from '@/components/ui/page-header';
 
 // Spare parts and their stock: what the work orders take, what to reorder.
 
@@ -41,8 +42,10 @@ export default function CmmsPartsPage() {
         <div><Label>{label}</Label><Input type={type} value={form[k]} onChange={e => setForm({ ...form, [k]: e.target.value })} /></div>
     );
     return (
-        <div className="space-y-4 p-4">
-            <h1 className="text-2xl font-semibold">{t('bld.cmms.parts_title')}</h1>
+        <div className="space-y-4">
+            <PageHeader
+                title={t('bld.cmms.parts_title')}
+            />
             <Card>
                 <CardContent className="pt-4 space-y-3">
                     {isAdmin && (

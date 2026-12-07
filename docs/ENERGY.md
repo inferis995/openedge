@@ -19,7 +19,8 @@ peak forecast.
   [`internal/db/energy.go`](../internal/db/energy.go), wiring in
   [`services/core-api/energy.go`](../services/core-api/energy.go).
 - UI: **Energia → Cruscotto energia** (`/energy`), **Contatori energia**
-  (`/energy/meters`), **Tariffe e fattori** (`/energy/settings`).
+  (`/energy/meters`), **Impostazioni → Moduli → Tariffe e fattori**
+  (`/settings/modules/energy`; the old `/energy/settings` redirects there).
 - CLI: `openedge energy …`; MCP tools below.
 
 ## Meters

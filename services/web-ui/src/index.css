@@ -37,6 +37,13 @@ layer(base);
   --color-card: hsl(var(--card));
   --color-card-foreground: hsl(var(--card-foreground));
 
+  /* Status tones (StatusBadge, state dots): one meaning, one colour. */
+  --color-status-good: hsl(var(--status-good));
+  --color-status-warning: hsl(var(--status-warning));
+  --color-status-critical: hsl(var(--status-critical));
+  --color-status-info: hsl(var(--status-info));
+  --color-status-neutral: hsl(var(--status-neutral));
+
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
@@ -259,6 +266,13 @@ layer(base);
     --sidebar-muted: 0 0% 40%;
     --sidebar-accent: 0 0% 90%;
     --sidebar-border: 0 0% 85%;
+
+    /* Status tones: AA contrast as text on the card and on their own 10 % tint. */
+    --status-good: 152 75% 26%;
+    --status-warning: 30 95% 30%;
+    --status-critical: 0 75% 42%;
+    --status-info: 205 85% 33%;
+    --status-neutral: 0 0% 38%;
   }
 
   .dark {
@@ -295,12 +309,24 @@ layer(base);
     --sidebar-muted: 0 0% 50%;
     --sidebar-accent: 0 0% 11%;
     --sidebar-border: 0 0% 10%;
+
+    --status-good: 152 60% 55%;
+    --status-warning: 40 95% 60%;
+    --status-critical: 0 90% 70%;
+    --status-info: 200 85% 65%;
+    --status-neutral: 0 0% 65%;
   }
 }
 
 @layer base {
   * {
     @apply border-border;
+  }
+  /* Keyboard focus is always visible, in both themes (the ring token is
+     black on light, lime on dark). Mouse clicks do not draw it. */
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
   }
   body {
     @apply bg-background text-foreground font-sans antialiased;

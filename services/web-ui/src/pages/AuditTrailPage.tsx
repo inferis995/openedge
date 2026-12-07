@@ -15,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Field, NativeSelect } from '@/components/mes/common';
+import { PageHeader } from '@/components/ui/page-header';
 
 const short = (h: string) => (h ? `${h.slice(0, 10)}…` : '—');
 
@@ -62,18 +63,19 @@ const AuditTrailPage = () => {
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h2 className="flex items-center gap-2 text-2xl font-semibold tracking-tight"><Link2 size={22} /> {t('compliance.audit.title')}</h2>
-                    <p className="text-muted-foreground">{t('compliance.audit.subtitle')}</p>
-                </div>
+            <PageHeader
+                title={t('compliance.audit.title')}
+                icon={Link2}
+                description={t('compliance.audit.subtitle')}
+                actions={<>
                 <div className="flex flex-wrap gap-2">
                     <Button className="gap-2" onClick={() => verify.mutate()} disabled={verify.isPending}><ShieldCheck size={16} /> {t('compliance.audit.verify')}</Button>
                     {isAdmin() && <Button variant="outline" className="gap-2" onClick={() => anchor.mutate()} disabled={anchor.isPending}><AnchorIcon size={16} /> {t('compliance.audit.anchor_now')}</Button>}
                     <Button variant="outline" className="gap-2" onClick={() => exportAudit('csv')}><Download size={16} /> CSV</Button>
                     <Button variant="outline" className="gap-2" onClick={() => exportAudit('jsonl')}><Download size={16} /> JSON</Button>
                 </div>
-            </div>
+                </>}
+            />
 
             <div className="grid gap-3 md:grid-cols-3">
                 <div className={`rounded-lg border p-4 ${last && !last.ok ? 'border-red-500 bg-red-500/5' : ''}`}>

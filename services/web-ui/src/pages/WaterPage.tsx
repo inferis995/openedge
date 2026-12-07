@@ -13,6 +13,7 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { utilityApi, type District } from '@/api/utility';
 import { errorMessage, parseIds } from '@/lib/waterForm';
+import { PageHeader } from '@/components/ui/page-header';
 
 function Tile({ label, value, unit }: { label: string; value: string; unit?: string }) {
     return (
@@ -132,10 +133,11 @@ export default function WaterPage() {
     }
     return (
         <div className="space-y-6">
-            <div>
-                <h1 className="text-2xl font-semibold tracking-tight flex items-center gap-2"><Droplets className="h-6 w-6" />{t('utility.water.title')}</h1>
-                <p className="text-sm text-muted-foreground">{t('utility.water.subtitle')}</p>
-            </div>
+            <PageHeader
+                title={t('utility.water.title')}
+                icon={Droplets}
+                description={t('utility.water.subtitle')}
+            />
             {isAdmin && (
                 <Card>
                     <CardHeader className="pb-2"><CardTitle className="text-base">{t('utility.water.new')}</CardTitle></CardHeader>

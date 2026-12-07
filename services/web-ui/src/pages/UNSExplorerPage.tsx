@@ -19,6 +19,7 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { unsApi, type UNSDetails, type UNSKind, type UNSNode } from '@/api/uns';
 import { FavoriteStar } from '@/components/mobile/FavoriteStar';
+import { PageHeader } from '@/components/ui/page-header';
 
 // The organization's Unified Namespace as a tree: site → area → line →
 // machine → measure, each level read when it is opened. Measures show their
@@ -116,11 +117,11 @@ export default function UNSExplorerPage() {
         <VisibleTags.Provider value={register}>
             <LiveValues.Provider value={live}>
                 <div className="space-y-4 md:p-6">
-                    <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-                        <div>
-                            <h1 className="flex items-center gap-2 text-2xl font-semibold"><FolderTree className="size-6" /> {t('uns.title')}</h1>
-                            <p className="text-sm text-muted-foreground">{t('uns.subtitle', { root: `uns/${orgId}/` })}</p>
-                        </div>
+                    <PageHeader
+                        title={t('uns.title')}
+                        icon={FolderTree}
+                        description={<>{t('uns.subtitle', { root: `uns/${orgId}/` })}</>}
+                        actions={<>
                         <div className="flex items-center gap-3">
                             <Badge variant={connected ? 'success' : 'secondary'}>{connected ? t('uns.live') : t('uns.not_live')}</Badge>
                             <div className="relative w-full md:w-80">
@@ -128,7 +129,8 @@ export default function UNSExplorerPage() {
                                 <Input value={query} onChange={e => setQuery(e.target.value)} placeholder={t('uns.search_placeholder')} className="pl-9" aria-label={t('uns.search_placeholder')} />
                             </div>
                         </div>
-                    </div>
+                        </>}
+                    />
                     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
                         <Card className="min-w-0">
                             <CardHeader className="pb-2"><CardTitle className="text-base">{debounced.length >= 2 ? t('uns.results') : t('uns.tree')}</CardTitle></CardHeader>

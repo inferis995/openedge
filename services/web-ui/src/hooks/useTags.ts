@@ -51,6 +51,8 @@ export const useTags = (gatewayId?: number | null) => {
         tags,
         isLoading: query.isLoading,
         isError: query.isError,
+        error: query.error,
+        refetch: query.refetch,
         create: createMutation.mutateAsync,
         isCreating: createMutation.isPending,
         update: updateMutation.mutateAsync,

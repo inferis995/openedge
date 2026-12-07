@@ -14,6 +14,7 @@ import { infrastructureApi } from '@/api/infrastructure';
 import { useTranslation } from 'react-i18next';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ScheduledReportsPanel from '@/components/reports/ScheduledReportsPanel';
+import { PageHeader } from '@/components/ui/page-header';
 
 // Default ISO-8601 helpers used by the date inputs. We work in the
 // operator's LOCAL timezone in the UI; the API converts back to UTC.
@@ -127,14 +128,11 @@ const ReportsPage = () => {
 
     return (
         <div className="space-y-6">
-            <div>
-                <h2 className="text-2xl font-semibold tracking-tight flex items-center gap-2">
-                    <FileText size={22} /> {tr('reportsPage.title')}
-                </h2>
-                <p className="text-muted-foreground">
-                    {tr('reportsPage.subtitle')}
-                </p>
-            </div>
+            <PageHeader
+                title={tr('reportsPage.title')}
+                icon={FileText}
+                description={tr('reportsPage.subtitle')}
+            />
 
             <Tabs defaultValue="exports">
             <TabsList>

@@ -26,6 +26,8 @@ import { Organization } from '@/types';
 import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
 import { useTranslation } from 'react-i18next';
+import { PageHeader } from '@/components/ui/page-header';
+import { PageSkeleton } from '@/components/ui/page-state';
 
 // Small hook: fetch edge status for a single org (used inline in the row)
 function useEdgeStatus(orgId: number, enabled: boolean) {
@@ -104,19 +106,16 @@ const OrganizationsPage = () => {
     };
 
     if (isLoading) {
-        return <div className="p-8 text-center text-muted-foreground">{t('organizationsPage.loading')}</div>;
+        return <PageSkeleton />;
     }
 
     return (
         <div className="space-y-6">
             {/* Header */}
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h1 className="text-2xl font-semibold tracking-tight">{t('nav.organizations')}</h1>
-                    <p className="text-muted-foreground text-sm">
-                        {t('organizationsPage.subtitle')}
-                    </p>
-                </div>
+            <PageHeader
+                title={t('nav.organizations')}
+                description={t('organizationsPage.subtitle')}
+                actions={<>
                 <div className="flex flex-col gap-2 sm:flex-row">
                 {isGlobalAdmin() && (
                     <Button variant="outline" className="gap-2" asChild>
@@ -158,7 +157,8 @@ const OrganizationsPage = () => {
                     </Dialog>
                 )}
                 </div>
-            </div>
+                </>}
+            />
 
             {/* Org cards */}
             {organizations.length === 0 ? (

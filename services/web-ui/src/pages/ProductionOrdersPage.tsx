@@ -16,6 +16,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { confirmAction } from '@/lib/confirm';
 import { Field, Figure, MachineSelect, NativeSelect, Progress, StatusBadge, TagSelect } from '@/components/mes/common';
 import { fmtNum, fmtTime, fromLocalInput, pct } from '@/lib/mesFormat';
+import { PageHeader } from '@/components/ui/page-header';
 
 const STATUSES = ['', 'planned,released', 'running,paused', 'completed', 'closed'];
 
@@ -52,13 +53,14 @@ function OrdersList() {
 
     return (
         <div className="space-y-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                    <h2 className="flex items-center gap-2 text-2xl font-semibold tracking-tight"><ClipboardList size={22} /> {t('mes.orders.title')}</h2>
-                    <p className="text-muted-foreground">{t('mes.orders.subtitle')}</p>
-                </div>
+            <PageHeader
+                title={t('mes.orders.title')}
+                icon={ClipboardList}
+                description={t('mes.orders.subtitle')}
+                actions={<>
                 {isAdmin() && <Button className="gap-2" onClick={() => { setForm({ uom: 'pz' }); setOpen(true); }}><Plus size={16} /> {t('mes.orders.new')}</Button>}
-            </div>
+                </>}
+            />
             <div className="grid gap-3 sm:grid-cols-3">
                 <div className="relative">
                     <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />

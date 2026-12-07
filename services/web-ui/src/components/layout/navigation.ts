@@ -1,32 +1,45 @@
 // The one list of places in the application.
 //
-// The sidebar, the breadcrumb in the header and the quick search (Ctrl+K) all
-// read it. They used to keep their own: the sidebar had 29 items in one flat
-// list with labels half in Italian and half in English, and the breadcrumb
-// spelled a page by capitalising its URL ("Oee-profiles").
+// The sidebar, the breadcrumb in the header, the settings area's own menu and
+// the command palette (Ctrl+K) all read it. They used to keep their own: the
+// sidebar had 29 items in one flat list with labels half in Italian and half
+// in English, and the breadcrumb spelled a page by capitalising its URL
+// ("Oee-profiles").
+//
+// Two trees:
+//  - navSections: the sidebar, grouped by what the person does — look at the
+//    plant (Monitoraggio), describe it (Impianto), run a vertical (Produzione,
+//    Energia, …), look back (Report). Configuration is not in it.
+//  - settingsSections: everything that configures the product, in one
+//    Impostazioni area with its own menu (/settings/…).
 import type { LucideIcon } from 'lucide-react';
 import {
     Activity, BarChart3, Bell, Building2, Calculator, ChefHat, ClipboardList, Clock, Cpu, Factory,
-    FileText, FolderTree, Gauge, History, LayoutDashboard, LayoutTemplate, Lock, Map, MapPin,
+    FileText, FolderTree, Gauge, History, LayoutDashboard, LayoutTemplate, Map, MapPin,
     Network, PackageOpen, Plug, Radio, Rocket, Server, Settings, Shield, Tags, Target,
     TrendingUp, Users, Wrench, Workflow, Sparkles, Siren, Smartphone, Star, RadioTower, Droplets, Sun, Zap, GitFork, SlidersHorizontal,
     ArrowLeftRight, GitBranch, MonitorSmartphone, PauseCircle, ClipboardCheck,
     Thermometer, AirVent, Plane, PlaneTakeoff, Receipt, Hammer, Boxes, Package,
-    ClipboardPen, Link2, PenLine, Archive, FileCheck,
+    ClipboardPen, Link2, PenLine, Archive, FileCheck, KeyRound, UserPlus, LayoutGrid,
+    HardDrive, Database, Key, ScrollText, Webhook, Share2, Lock, Stethoscope,
 } from 'lucide-react';
 
 export interface NavItem {
-    /** i18n key of the label, under nav.* */
+    /** i18n key of the label. */
     key: string;
     path: string;
     icon: LucideIcon;
-    /** i18n key of a one-line explanation, shown in the quick search. */
+    /** i18n key of a one-line explanation, shown in the quick search and as the page's description. */
     hint?: string;
+    /** Shows the count of unacknowledged alarms next to the entry. */
+    badge?: 'alarms';
 }
 
 export interface NavSection {
     /** i18n key of the heading, under nav.section.* */
     key: string;
+    /** The section's icon, shown when the sidebar is folded to a rail. */
+    icon?: LucideIcon;
     items: NavItem[];
 }
 
@@ -36,125 +49,219 @@ export interface NavAccess {
     isOrgScoped: boolean;
 }
 
+/** Who may open a settings entry. */
+export type SettingsScope = 'all' | 'admin' | 'global';
+
+export interface SettingsItem extends NavItem {
+    scope: SettingsScope;
+}
+
+export interface SettingsSection extends NavSection {
+    icon: LucideIcon;
+    items: SettingsItem[];
+}
+
+export const SETTINGS_ROOT = '/settings';
+
+/**
+ * Everything that configures the product, in the order of the settings menu.
+ * The scope says who may see an entry; the module catalog (pageAllowed) hides
+ * the entries of modules the organization switched off.
+ */
+const SETTINGS: SettingsSection[] = [
+    {
+        key: 'settings.section.organization', icon: Building2, items: [
+            { key: 'settings.item.org_general', path: '/settings/organization', icon: Building2, hint: 'settings.hint.org_general', scope: 'admin' },
+            { key: 'settings.item.edge', path: '/settings/organization/edge', icon: Server, hint: 'settings.hint.edge', scope: 'admin' },
+            { key: 'nav.organizations', path: '/settings/organizations', icon: Building2, hint: 'nav.hint.organizations', scope: 'global' },
+        ],
+    },
+    {
+        key: 'settings.section.users', icon: Users, items: [
+            { key: 'nav.users', path: '/settings/users', icon: Users, hint: 'nav.hint.users', scope: 'admin' },
+            { key: 'settings.item.invites', path: '/settings/users/invites', icon: UserPlus, hint: 'settings.hint.invites', scope: 'admin' },
+            { key: 'settings.item.access', path: '/settings/users/access', icon: KeyRound, hint: 'settings.hint.access', scope: 'admin' },
+        ],
+    },
+    {
+        key: 'settings.section.modules', icon: LayoutGrid, items: [
+            { key: 'settings.item.modules', path: '/settings/modules', icon: LayoutGrid, hint: 'settings.hint.modules', scope: 'admin' },
+            { key: 'nav.energy_settings', path: '/settings/modules/energy', icon: SlidersHorizontal, hint: 'nav.hint.energy_settings', scope: 'all' },
+            { key: 'nav.retention', path: '/settings/modules/retention', icon: Archive, hint: 'nav.hint.retention', scope: 'admin' },
+        ],
+    },
+    {
+        key: 'settings.section.notifications', icon: Bell, items: [
+            { key: 'settings.item.channels', path: '/settings/notifications', icon: Bell, hint: 'settings.hint.channels', scope: 'global' },
+            { key: 'nav.alarm_escalation', path: '/settings/notifications/escalation', icon: Siren, hint: 'nav.hint.alarm_escalation', scope: 'all' },
+        ],
+    },
+    {
+        key: 'settings.section.security', icon: Shield, items: [
+            { key: 'nav.security', path: '/settings/security', icon: Lock, hint: 'nav.hint.security', scope: 'global' },
+            { key: 'settings.item.api_keys', path: '/settings/security/api-keys', icon: Key, hint: 'settings.hint.api_keys', scope: 'admin' },
+            { key: 'settings.item.mqtt_logins', path: '/settings/security/mqtt', icon: Network, hint: 'settings.hint.mqtt_logins', scope: 'admin' },
+            { key: 'nav.audit_log', path: '/settings/security/audit', icon: ScrollText, hint: 'nav.hint.audit_log', scope: 'global' },
+        ],
+    },
+    {
+        key: 'settings.section.integrations', icon: Plug, items: [
+            { key: 'settings.item.mqtt_forwards', path: '/settings/integrations/mqtt-forwards', icon: Share2, hint: 'settings.hint.mqtt_forwards', scope: 'admin' },
+            { key: 'settings.item.webhooks', path: '/settings/integrations/webhooks', icon: Webhook, hint: 'settings.hint.webhooks', scope: 'admin' },
+            { key: 'settings.item.influxdb', path: '/settings/integrations/influxdb', icon: Database, hint: 'settings.hint.influxdb', scope: 'global' },
+            { key: 'nav.i3x', path: '/settings/integrations/i3x', icon: Network, hint: 'nav.hint.i3x', scope: 'all' },
+            { key: 'nav.connected_apps', path: '/settings/integrations/apps', icon: Plug, hint: 'nav.hint.connected_apps', scope: 'all' },
+            { key: 'nav.erp_connectors', path: '/settings/integrations/erp', icon: ArrowLeftRight, hint: 'nav.hint.erp_connectors', scope: 'all' },
+        ],
+    },
+    {
+        key: 'settings.section.system', icon: Server, items: [
+            { key: 'settings.item.broker', path: '/settings/system', icon: Radio, hint: 'settings.hint.broker', scope: 'global' },
+            { key: 'settings.item.backup', path: '/settings/system/backup', icon: HardDrive, hint: 'settings.hint.backup', scope: 'global' },
+            { key: 'settings.item.database', path: '/settings/system/database', icon: Database, hint: 'settings.hint.database', scope: 'global' },
+            { key: 'settings.item.kpi_targets', path: '/settings/system/kpi', icon: Target, hint: 'settings.hint.kpi_targets', scope: 'global' },
+            { key: 'nav.infrastructure', path: '/settings/system/infrastructure', icon: Server, hint: 'nav.hint.infrastructure', scope: 'global' },
+            { key: 'nav.fleet', path: '/settings/system/fleet', icon: Network, hint: 'nav.hint.fleet', scope: 'global' },
+            { key: 'nav.releases', path: '/settings/system/releases', icon: PackageOpen, hint: 'nav.hint.releases', scope: 'global' },
+            { key: 'nav.diagnostics', path: '/settings/system/diagnostics', icon: Stethoscope, hint: 'nav.hint.diagnostics', scope: 'global' },
+            { key: 'nav.mqtt_monitor', path: '/settings/system/mqtt-monitor', icon: Activity, hint: 'nav.hint.mqtt_monitor', scope: 'global' },
+        ],
+    },
+];
+
+export function scopeAllows(scope: SettingsScope, access: NavAccess): boolean {
+    if (scope === 'global') return access.isGlobalAdmin;
+    if (scope === 'admin') return access.isAdmin;
+    return true;
+}
+
+/** The settings menu a user sees: entries out of their role or module left out. */
+export function settingsSections(access: NavAccess, pageAllowed?: ((path: string) => boolean) | null): SettingsSection[] {
+    return SETTINGS
+        .map((s) => ({
+            ...s,
+            items: s.items.filter((i) => scopeAllows(i.scope, access) && (!pageAllowed || pageAllowed(i.path))),
+        }))
+        .filter((s) => s.items.length > 0);
+}
+
+/** Every settings entry, whoever may see it: the router mounts them all. */
+export function allSettingsItems(): SettingsItem[] {
+    return SETTINGS.flatMap((s) => s.items);
+}
+
+/** The settings entry that is exactly this path, if any. */
+export function findSettingsItem(sections: SettingsSection[], pathname: string): { section: SettingsSection; item: SettingsItem } | undefined {
+    const clean = pathname.replace(/\/+$/, '') || '/';
+    for (const section of sections) {
+        const item = section.items.find((i) => i.path === clean);
+        if (item) return { section, item };
+    }
+    return undefined;
+}
+
+/**
+ * Where /settings, or a section without a page of its own
+ * (/settings/integrations), takes the user: the first entry they may open.
+ */
+export function settingsLanding(sections: SettingsSection[], pathname: string): string | null {
+    const all = sections.flatMap((s) => s.items);
+    if (all.length === 0) return null;
+    const clean = pathname.replace(/\/+$/, '');
+    if (clean === SETTINGS_ROOT) return all[0].path;
+    const inSection = all.find((i) => i.path.startsWith(clean + '/'));
+    return (inSection ?? all[0]).path;
+}
+
 /**
  * The platform's own pages: what a global admin runs the whole installation
  * from. They keep the product's colours whatever organization is selected —
  * an organization's colour says "you are inside this tenant", and these pages
  * are not inside any.
  */
-const PLATFORM_PATHS = [
-    '/organizations', '/system', '/infrastructure', '/mqtt-monitor', '/diagnostics',
-    '/security', '/audit', '/fleet', '/releases', '/users',
-];
-
 export function isPlatformPath(path: string): boolean {
-    return PLATFORM_PATHS.some((p) => path === p || path.startsWith(p + '/'));
+    const clean = path.replace(/\/+$/, '');
+    return clean === '/settings/system' || clean.startsWith('/settings/system/')
+        || allSettingsItems().some((i) => i.scope === 'global' && i.path === clean);
 }
 
 /**
- * The sections a user sees, in order.
+ * The sections of the sidebar, in order.
  *
- * Grouped by what the person is doing rather than by how the backend is laid
- * out: first the plant is described (Impianto), then it is run (Operatività),
- * then looked back on (Analisi). Administration comes last and only for admins.
+ * Operational pages only: configuration lives under Impostazioni, a single
+ * entry at the bottom.
  */
 export function navSections(access: NavAccess, pageAllowed?: ((path: string) => boolean) | null): NavSection[] {
-    const organization: NavItem[] = access.isGlobalAdmin
-        ? [{ key: 'nav.organizations', path: '/organizations', icon: Building2, hint: 'nav.hint.organizations' }]
-        : access.isOrgScoped && access.isAdmin
-            ? [{ key: 'nav.my_organization', path: '/organizations', icon: Building2, hint: 'nav.hint.organizations' }]
-            : [];
-
     const sections: NavSection[] = [
         {
-            key: 'nav.section.overview',
+            key: 'nav.section.overview', icon: LayoutDashboard,
             items: [
                 { key: 'nav.dashboard', path: '/', icon: LayoutDashboard, hint: 'nav.hint.dashboard' },
                 { key: 'nav.mobile_home', path: '/m', icon: Smartphone, hint: 'nav.hint.mobile_home' },
+                { key: 'nav.favorites', path: '/favorites', icon: Star, hint: 'nav.hint.favorites' },
                 ...(access.isAdmin
                     ? [{ key: 'nav.setup', path: '/setup', icon: Rocket, hint: 'nav.hint.setup' }]
                     : []),
             ],
         },
         {
-            key: 'nav.section.plant',
+            key: 'nav.section.monitoring', icon: LayoutTemplate,
             items: [
-                ...organization,
+                { key: 'nav.synoptics', path: '/synoptics', icon: LayoutTemplate, hint: 'nav.hint.synoptics' },
+                { key: 'nav.alarms', path: '/alarms', icon: Bell, hint: 'nav.hint.alarms', badge: 'alarms' },
+                { key: 'nav.trend', path: '/trend', icon: TrendingUp, hint: 'nav.hint.trend' },
+                { key: 'nav.historian', path: '/history', icon: History, hint: 'nav.hint.historian' },
+                { key: 'nav.uns', path: '/uns', icon: FolderTree, hint: 'nav.hint.uns' },
+                { key: 'nav.map', path: '/map', icon: Map, hint: 'nav.hint.map' },
+            ],
+        },
+        {
+            key: 'nav.section.plant', icon: Factory,
+            items: [
                 { key: 'nav.sites', path: '/sites', icon: Factory, hint: 'nav.hint.sites' },
                 { key: 'nav.areas', path: '/areas', icon: MapPin, hint: 'nav.hint.areas' },
                 { key: 'nav.gateways', path: '/gateways', icon: Cpu, hint: 'nav.hint.gateways' },
-                { key: 'nav.map', path: '/map', icon: Map, hint: 'nav.hint.map' },
                 { key: 'nav.tags', path: '/tags', icon: Tags, hint: 'nav.hint.tags' },
                 { key: 'nav.calculated_tags', path: '/calculated-tags', icon: Calculator, hint: 'nav.hint.calculated_tags' },
-                { key: 'nav.uns', path: '/uns', icon: FolderTree, hint: 'nav.hint.uns' },
+                { key: 'nav.rules', path: '/rules', icon: Workflow, hint: 'nav.hint.rules' },
                 { key: 'nav.inventory', path: '/inventory', icon: ClipboardList, hint: 'nav.hint.inventory' },
             ],
         },
         {
-            key: 'nav.section.operations',
+            key: 'nav.section.production', icon: ClipboardCheck,
             items: [
-                { key: 'nav.synoptics', path: '/synoptics', icon: LayoutTemplate, hint: 'nav.hint.synoptics' },
-                { key: 'nav.alarms', path: '/alarms', icon: Bell, hint: 'nav.hint.alarms' },
-                { key: 'nav.alarm_escalation', path: '/alarm-escalation', icon: Siren, hint: 'nav.hint.alarm_escalation' },
-                { key: 'nav.favorites', path: '/favorites', icon: Star, hint: 'nav.hint.favorites' },
-                { key: 'nav.rules', path: '/rules', icon: Workflow, hint: 'nav.hint.rules' },
-                { key: 'nav.recipes', path: '/recipes', icon: ChefHat, hint: 'nav.hint.recipes' },
+                { key: 'nav.operator_panel', path: '/operator-panel', icon: MonitorSmartphone, hint: 'nav.hint.operator_panel' },
+                { key: 'nav.production_orders', path: '/production-orders', icon: ClipboardCheck, hint: 'nav.hint.production_orders' },
+                { key: 'nav.downtime', path: '/downtime', icon: PauseCircle, hint: 'nav.hint.downtime' },
+                { key: 'nav.oee_profiles', path: '/oee-profiles', icon: Gauge, hint: 'nav.hint.oee_profiles' },
                 { key: 'nav.shifts', path: '/shifts', icon: Clock, hint: 'nav.hint.shifts' },
-                { key: 'nav.maintenance', path: '/maintenance', icon: Wrench, hint: 'nav.hint.maintenance' },
+                { key: 'nav.recipes', path: '/recipes', icon: ChefHat, hint: 'nav.hint.recipes' },
+                { key: 'nav.spc', path: '/spc', icon: Activity, hint: 'nav.hint.spc' },
+                { key: 'nav.traceability', path: '/traceability', icon: GitBranch, hint: 'nav.hint.traceability' },
             ],
         },
         {
-            // The CMMS (module cmms): work orders, assets, spare parts.
-            key: 'nav.section.cmms',
+            // The Energia pack: its pages leave the menu when the module is
+            // off (the catalog's nav_paths).
+            key: 'nav.section.energy', icon: Zap,
             items: [
-                { key: 'nav.cmms', path: '/cmms', icon: Hammer, hint: 'nav.hint.cmms' },
-                { key: 'nav.cmms_assets', path: '/cmms/assets', icon: Boxes, hint: 'nav.hint.cmms_assets' },
-                { key: 'nav.cmms_parts', path: '/cmms/parts', icon: Package, hint: 'nav.hint.cmms_parts' },
-                { key: 'nav.cmms_mobile', path: '/m/work-orders', icon: Smartphone, hint: 'nav.hint.cmms_mobile' },
+                { key: 'nav.energy', path: '/energy', icon: Zap, hint: 'nav.hint.energy' },
+                { key: 'nav.energy_meters', path: '/energy/meters', icon: GitFork, hint: 'nav.hint.energy_meters' },
             ],
         },
         {
-            // Edifici/BMS: HVAC fault detection (module fdd).
-            key: 'nav.section.buildings',
+            // Edifici/BMS (fault detection) and the Aeroporti pack.
+            key: 'nav.section.buildings', icon: Building2,
             items: [
                 { key: 'nav.fdd', path: '/fdd', icon: Thermometer, hint: 'nav.hint.fdd' },
                 { key: 'nav.fdd_equipment', path: '/fdd/equipment', icon: AirVent, hint: 'nav.hint.fdd_equipment' },
-            ],
-        },
-        {
-            // The Aeroporti pack (module airport).
-            key: 'nav.section.airport',
-            items: [
                 { key: 'nav.airport', path: '/airport', icon: Plane, hint: 'nav.hint.airport' },
                 { key: 'nav.airport_gates', path: '/airport/gates', icon: PlaneTakeoff, hint: 'nav.hint.airport_gates' },
                 { key: 'nav.airport_chargeback', path: '/airport/chargeback', icon: Receipt, hint: 'nav.hint.airport_chargeback' },
             ],
         },
         {
-            key: 'nav.section.production',
-            items: [
-                { key: 'nav.operator_panel', path: '/operator-panel', icon: MonitorSmartphone, hint: 'nav.hint.operator_panel' },
-                { key: 'nav.production_orders', path: '/production-orders', icon: ClipboardCheck, hint: 'nav.hint.production_orders' },
-                { key: 'nav.downtime', path: '/downtime', icon: PauseCircle, hint: 'nav.hint.downtime' },
-                { key: 'nav.spc', path: '/spc', icon: Activity, hint: 'nav.hint.spc' },
-                { key: 'nav.traceability', path: '/traceability', icon: GitBranch, hint: 'nav.hint.traceability' },
-                { key: 'nav.erp_connectors', path: '/erp-connectors', icon: ArrowLeftRight, hint: 'nav.hint.erp_connectors' },
-            ],
-        },
-        {
-            key: 'nav.section.analysis',
-            items: [
-                { key: 'nav.trend', path: '/trend', icon: TrendingUp, hint: 'nav.hint.trend' },
-                { key: 'nav.forecasts', path: '/forecasts', icon: Sparkles, hint: 'nav.hint.forecasts' },
-                { key: 'nav.historian', path: '/history', icon: History, hint: 'nav.hint.historian' },
-                { key: 'nav.reports', path: '/reports', icon: FileText, hint: 'nav.hint.reports' },
-                { key: 'nav.kpis', path: '/kpis', icon: Target, hint: 'nav.hint.kpis' },
-                { key: 'nav.alarm_kpis', path: '/alarm-kpis', icon: BarChart3, hint: 'nav.hint.alarm_kpis' },
-                { key: 'nav.oee_profiles', path: '/oee-profiles', icon: Gauge, hint: 'nav.hint.oee_profiles' },
-            ],
-        },
-        {
-            key: 'nav.section.utility',
+            key: 'nav.section.utility', icon: Droplets,
             items: [
                 { key: 'nav.remote_sites', path: '/remote-sites', icon: RadioTower, hint: 'nav.hint.remote_sites' },
                 { key: 'nav.water', path: '/water', icon: Droplets, hint: 'nav.hint.water' },
@@ -162,70 +269,56 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
             ],
         },
         {
-            // The Energia pack: its pages leave the menu when the module is
-            // off (the catalog's nav_paths).
-            key: 'nav.section.energy',
+            // Maintenance windows (module maintenance) and the CMMS.
+            key: 'nav.section.cmms', icon: Wrench,
             items: [
-                { key: 'nav.energy', path: '/energy', icon: Zap, hint: 'nav.hint.energy' },
-                { key: 'nav.energy_meters', path: '/energy/meters', icon: GitFork, hint: 'nav.hint.energy_meters' },
-                { key: 'nav.energy_settings', path: '/energy/settings', icon: SlidersHorizontal, hint: 'nav.hint.energy_settings' },
+                { key: 'nav.maintenance', path: '/maintenance', icon: Wrench, hint: 'nav.hint.maintenance' },
+                { key: 'nav.cmms', path: '/cmms', icon: Hammer, hint: 'nav.hint.cmms' },
+                { key: 'nav.cmms_assets', path: '/cmms/assets', icon: Boxes, hint: 'nav.hint.cmms_assets' },
+                { key: 'nav.cmms_parts', path: '/cmms/parts', icon: Package, hint: 'nav.hint.cmms_parts' },
+                { key: 'nav.cmms_mobile', path: '/m/work-orders', icon: Smartphone, hint: 'nav.hint.cmms_mobile' },
             ],
         },
         {
-            // The Compliance pack: audit trail, signatures, retention, HACCP,
-            // validation pack (docs/COMPLIANCE.md). Retention and the
-            // validation pack are the administrators'.
-            key: 'nav.section.compliance',
+            // The Compliance pack (docs/COMPLIANCE.md). Retention is a
+            // setting (Impostazioni › Moduli); the validation pack is the
+            // administrators'.
+            key: 'nav.section.compliance', icon: FileCheck,
             items: [
                 { key: 'nav.haccp', path: '/haccp', icon: Thermometer, hint: 'nav.hint.haccp' },
                 { key: 'nav.haccp_reading', path: '/haccp/reading', icon: ClipboardPen, hint: 'nav.hint.haccp_reading' },
                 { key: 'nav.audit_trail', path: '/compliance/audit', icon: Link2, hint: 'nav.hint.audit_trail' },
                 { key: 'nav.signatures', path: '/compliance/signatures', icon: PenLine, hint: 'nav.hint.signatures' },
                 ...(access.isAdmin
-                    ? [
-                        { key: 'nav.retention', path: '/compliance/retention', icon: Archive, hint: 'nav.hint.retention' },
-                        { key: 'nav.validation_pack', path: '/compliance/validation', icon: FileCheck, hint: 'nav.hint.validation_pack' },
-                    ]
+                    ? [{ key: 'nav.validation_pack', path: '/compliance/validation', icon: FileCheck, hint: 'nav.hint.validation_pack' }]
                     : []),
             ],
         },
         {
-            key: 'nav.section.integrations',
+            key: 'nav.section.reports', icon: FileText,
             items: [
-                { key: 'nav.i3x', path: '/i3x', icon: Network, hint: 'nav.hint.i3x' },
-                { key: 'nav.connected_apps', path: '/connected-apps', icon: Plug, hint: 'nav.hint.connected_apps' },
+                { key: 'nav.reports', path: '/reports', icon: FileText, hint: 'nav.hint.reports' },
+                { key: 'nav.kpis', path: '/kpis', icon: Target, hint: 'nav.hint.kpis' },
+                { key: 'nav.alarm_kpis', path: '/alarm-kpis', icon: BarChart3, hint: 'nav.hint.alarm_kpis' },
+                { key: 'nav.forecasts', path: '/forecasts', icon: Sparkles, hint: 'nav.hint.forecasts' },
             ],
         },
     ];
 
-    if (access.isAdmin) {
-        sections.push({
-            key: 'nav.section.admin',
-            items: [
-                ...(access.isGlobalAdmin
-                    ? [
-                        { key: 'nav.system', path: '/system', icon: Settings, hint: 'nav.hint.system' },
-                        { key: 'nav.infrastructure', path: '/infrastructure', icon: Server, hint: 'nav.hint.infrastructure' },
-                        { key: 'nav.mqtt_monitor', path: '/mqtt-monitor', icon: Radio, hint: 'nav.hint.mqtt_monitor' },
-                        { key: 'nav.diagnostics', path: '/diagnostics', icon: Activity, hint: 'nav.hint.diagnostics' },
-                        { key: 'nav.security', path: '/security', icon: Lock, hint: 'nav.hint.security' },
-                        { key: 'nav.audit_log', path: '/audit', icon: Shield, hint: 'nav.hint.audit_log' },
-                        { key: 'nav.fleet', path: '/fleet', icon: Network, hint: 'nav.hint.fleet' },
-                        { key: 'nav.releases', path: '/releases', icon: PackageOpen, hint: 'nav.hint.releases' },
-                    ]
-                    : []),
-                { key: 'nav.users', path: '/users', icon: Users, hint: 'nav.hint.users' },
-            ],
-        });
-    }
-
     // Pages of modules the organization switched off (the server's module
     // catalog says which module owns which page: usePageGate).
-    const filtered = sections.map((s) => ({
-        ...s,
-        items: s.items.filter((item) => !pageAllowed || pageAllowed(item.path)),
-    }));
-    return filtered.filter((s) => s.items.length > 0);
+    const filtered = sections
+        .map((s) => ({ ...s, items: s.items.filter((item) => !pageAllowed || pageAllowed(item.path)) }))
+        .filter((s) => s.items.length > 0);
+
+    // Impostazioni: one entry, last, for whoever has at least one setting.
+    if (settingsSections(access, pageAllowed).length > 0) {
+        filtered.push({
+            key: 'nav.section.admin', icon: Settings,
+            items: [{ key: 'nav.settings', path: SETTINGS_ROOT, icon: Settings, hint: 'nav.hint.settings' }],
+        });
+    }
+    return filtered;
 }
 
 /**
@@ -252,14 +345,60 @@ export function findNavItem(sections: NavSection[], pathname: string): NavItem |
     return best;
 }
 
+export interface Crumb {
+    /** i18n key */
+    key: string;
+    path: string;
+}
+
+/**
+ * Home › section › page › detail, as i18n keys. Settings pages read
+ * Home › Impostazioni › section › entry.
+ */
+export function breadcrumbsFor(pathname: string, nav: NavSection[], settings: SettingsSection[]): Crumb[] {
+    const crumbs: Crumb[] = [{ key: 'nav.home', path: '/' }];
+    if (pathname === '/') return crumbs;
+
+    if (pathname === SETTINGS_ROOT || pathname.startsWith(SETTINGS_ROOT + '/')) {
+        crumbs.push({ key: 'nav.settings', path: SETTINGS_ROOT });
+        const hit = findSettingsItem(settings, pathname);
+        if (hit) {
+            crumbs.push({ key: hit.section.key, path: hit.section.items[0].path });
+            if (hit.item.path !== hit.section.items[0].path || hit.section.items.length === 1) {
+                crumbs.push({ key: hit.item.key, path: hit.item.path });
+            }
+        }
+        return crumbs;
+    }
+
+    const item = findNavItem(nav, pathname);
+    if (!item) {
+        const own: Record<string, string> = { '/profile': 'nav.profile' };
+        crumbs.push({ key: own[pathname] ?? 'nav.page', path: pathname });
+        return crumbs;
+    }
+    const section = nav.find((s) => s.items.includes(item));
+    if (section && section.items.length > 1) {
+        crumbs.push({ key: section.key, path: section.items[0].path });
+    }
+    crumbs.push({ key: item.key, path: item.path });
+    if (pathname !== item.path) {
+        const rest = pathname.slice(item.path.length + 1).split('/');
+        // A detail page named by its last segment (/synoptics/4/edit), "Detail" otherwise.
+        const named: Record<string, string> = { edit: 'nav.editing' };
+        crumbs.push({ key: named[rest[rest.length - 1]] ?? 'nav.detail', path: pathname });
+    }
+    return crumbs;
+}
+
 export const QUICK_SEARCH_EVENT = 'openedge:quick-search';
 
-/** Opens the quick search (Ctrl+K) from anywhere — the sidebar button, a help text. */
+/** Opens the quick search (Ctrl+K) from anywhere — the header button, a help text. */
 export function openQuickSearch() {
     window.dispatchEvent(new Event(QUICK_SEARCH_EVENT));
 }
 
-const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 /**
  * Ranks a page against what the user typed in the quick search.
@@ -277,10 +416,18 @@ export function scorePage(label: string, search: string, keywords: string[] = []
     let score = 0;
     for (const w of words) {
         if (l.startsWith(w)) score += 1;
-        else if (l.split(/[\s()]+/).some((part) => part.startsWith(w))) score += 0.9;
+        else if (l.split(/[\s()_\-./]+/).some((part) => part.startsWith(w))) score += 0.9;
         else if (l.includes(w)) score += 0.7;
         else if (rest.includes(w)) score += 0.4;
         else return 0;
     }
     return score / words.length;
+}
+
+/** Whether a word typed in the palette matches a record's text (accents ignored). */
+export function matchesQuery(text: string, search: string): boolean {
+    const words = fold(search).split(/\s+/).filter(Boolean);
+    if (words.length === 0) return false;
+    const f = fold(text);
+    return words.every((w) => f.includes(w));
 }
