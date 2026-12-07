@@ -42,6 +42,9 @@ type Hooks struct {
 	SPCAlarm func(ctx context.Context, org, tagID int, open bool, eventID int, severity, message string, value float64, at time.Time) (int, error)
 	// Kick: the configuration the runtime follows changed.
 	Kick func()
+	// CurrentValue is a tag's current good value (core-api's real-time
+	// cache): where an order's counters start when it starts or resumes.
+	CurrentValue func(tagID int) (float64, bool)
 }
 
 // Store reads and writes the MES tables. Every method is scoped to one

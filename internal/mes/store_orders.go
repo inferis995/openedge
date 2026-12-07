@@ -108,7 +108,7 @@ func (s *Store) ListOrders(ctx context.Context, org int, f OrderFilter) ([]Order
 		f.Limit = 200
 	}
 	q := `SELECT ` + orderCols + orderFrom + ` WHERE o.org_id = $1
-		AND (cardinality($2::text[]) = 0 OR o.status = ANY($2))
+		AND (COALESCE(cardinality($2::text[]), 0) = 0 OR o.status = ANY($2))
 		AND ($3 = 0 OR o.asset_id = $3)
 		AND ($4 = '' OR o.code ILIKE '%' || $4 || '%' OR o.item ILIKE '%' || $4 || '%')
 		ORDER BY CASE o.status WHEN 'running' THEN 0 WHEN 'paused' THEN 1 WHEN 'released' THEN 2 WHEN 'planned' THEN 3 ELSE 4 END,
@@ -400,10 +400,10 @@ func (s *Store) ApplyAction(ctx context.Context, org int, id int64, action, by, 
 		return nil, err
 	}
 	if to == StatusRunning {
-		// Each start (and resume) re-reads the counters from their next
-		// value: what the machine counted while the order was paused is not
-		// the order's.
-		if _, err := tx.ExecContext(ctx, `UPDATE production_order_counters SET last_value = NULL WHERE order_id = $1`, id); err != nil {
+		// Each start (and resume) counts from the counters' value now: what
+		// the machine counted before, or while the order was paused, is not
+		// the order's. Without a current value the next reading is the start.
+		if err := s.baselineCounters(ctx, tx, id); err != nil {
 			return nil, err
 		}
 	}
@@ -421,6 +421,32 @@ func (s *Store) ApplyAction(ctx context.Context, org int, id int64, action, by, 
 	}
 	s.kick()
 	return o, err
+}
+
+// baselineCounters sets where each counter of an order starts counting.
+func (s *Store) baselineCounters(ctx context.Context, tx *sql.Tx, id int64) error {
+	var good, total, scrap sql.NullInt64
+	if err := tx.QueryRowContext(ctx, `SELECT good_tag_id, total_tag_id, scrap_tag_id FROM production_orders WHERE id = $1`, id).
+		Scan(&good, &total, &scrap); err != nil {
+		return err
+	}
+	for role, tag := range map[string]sql.NullInt64{"good": good, "total": total, "scrap": scrap} {
+		if !tag.Valid {
+			continue
+		}
+		var last interface{}
+		if s.Hooks.CurrentValue != nil {
+			if v, ok := s.Hooks.CurrentValue(int(tag.Int64)); ok {
+				last = v
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO production_order_counters (order_id, role, tag_id, last_value) VALUES ($1, $2, $3, $4)
+			ON CONFLICT (order_id, role) DO UPDATE SET tag_id = EXCLUDED.tag_id, last_value = EXCLUDED.last_value, updated_at = NOW()`,
+			id, role, tag.Int64, last); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ConflictError is a request that clashes with the state (409).

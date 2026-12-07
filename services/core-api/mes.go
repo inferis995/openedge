@@ -41,7 +41,7 @@ func registerMES(router *gin.Engine, database *sql.DB) {
 	}
 	st := &mes.Store{DB: database}
 	rt := mes.NewRuntime(st)
-	st.Hooks = mes.Hooks{OrderChanged: publishOrder, SPCAlarm: spcAlarm(database), Kick: rt.Kick}
+	st.Hooks = mes.Hooks{OrderChanged: publishOrder, SPCAlarm: spcAlarm(database), Kick: rt.Kick, CurrentValue: currentValue}
 	h := handlers.NewMESHandler(st)
 	admin := middleware.RequireRole(models.RoleAdmin)
 
@@ -172,6 +172,28 @@ func followMachineStates(rt *mes.Runtime) {
 			rt.OnMachineState(s.org, s.asset, s.state, at)
 		}
 	}
+}
+
+// currentValue is a tag's current good value from core-api's Redis.
+func currentValue(tagID int) (float64, bool) {
+	m := machineEventsNow()
+	if m == nil {
+		return 0, false
+	}
+	v, q, _ := m.lastValue(tagID)
+	if q != 0 {
+		return 0, false
+	}
+	switch x := v.(type) {
+	case float64:
+		return x, true
+	case bool:
+		if x {
+			return 1, true
+		}
+		return 0, true
+	}
+	return 0, false
 }
 
 // OrderPayload is …/{machine}/_order.

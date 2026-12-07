@@ -385,7 +385,7 @@ func interconnectionBlock(ctx context.Context, db *sql.DB, org int, s *reports.S
 		LEFT JOIN asset_tags at ON at.asset_id = a.id
 		LEFT JOIN tags t ON t.id = at.tag_id
 		LEFT JOIN gateways g ON g.id = t.gateway_id
-		WHERE a.org_id = $1 AND (cardinality($4::int[]) = 0 OR a.id = ANY($4))
+		WHERE a.org_id = $1 AND (COALESCE(cardinality($4::int[]), 0) = 0 OR a.id = ANY($4))
 		GROUP BY a.id, a.name, a.equipment_type ORDER BY a.name`, org, doc.From, doc.To, pq.Array(s.Machines))
 	if err != nil {
 		return err
