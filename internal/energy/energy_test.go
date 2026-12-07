@@ -1,0 +1,468 @@
+package energy
+
+import (
+	"math"
+	"math/rand"
+	"testing"
+	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/reports"
+)
+
+func near(t *testing.T, what string, got, want, tol float64) {
+	t.Helper()
+	if math.Abs(got-want) > tol {
+		t.Errorf("%s = %.6f, want %.6f (±%g)", what, got, want, tol)
+	}
+}
+
+func ip(v int) *int { return &v }
+
+func amt(q, cost float64, bands map[string]float64) Amount {
+	return Amount{Conversion: Conversion{Quantity: q, KWh: q}, Cost: cost, ByBand: bands, Days: 1}
+}
+
+func TestBalanceUnmeteredShare(t *testing.T) {
+	meters := []Meter{
+		{ID: 1, Name: "Generale", Carrier: Electricity, SiteID: 1, CostCenter: "Generale"},
+		{ID: 2, Name: "Linea 1", Carrier: Electricity, SiteID: 1, ParentID: ip(1), CostCenter: "Produzione"},
+		{ID: 3, Name: "Linea 2", Carrier: Electricity, SiteID: 1, ParentID: ip(1), CostCenter: "Produzione"},
+		{ID: 4, Name: "HVAC", Carrier: Electricity, SiteID: 1, ParentID: ip(1)},
+		{ID: 5, Name: "UTA 1", Carrier: Electricity, SiteID: 1, ParentID: ip(4), CostCenter: "Servizi"},
+		{ID: 6, Name: "Gas", Carrier: NaturalGas, SiteID: 1},
+	}
+	amounts := map[int]Amount{
+		1: amt(1000, 200, map[string]float64{"F1": 600, "F2": 250, "F3": 150}),
+		2: amt(400, 80, map[string]float64{"F1": 300, "F2": 60, "F3": 40}),
+		3: amt(250, 50, map[string]float64{"F1": 150, "F2": 60, "F3": 40}),
+		4: amt(200, 40, map[string]float64{"F1": 100, "F2": 60, "F3": 40}),
+		5: amt(150, 30, map[string]float64{"F1": 80, "F2": 40, "F3": 30}),
+		6: amt(80, 64, nil),
+	}
+	roots := Tree(meters, amounts)
+	if len(roots) != 2 || roots[0].Meter.Name != "Gas" || roots[1].Meter.Name != "Generale" {
+		t.Fatalf("roots: %+v", roots)
+	}
+	g := roots[1]
+	if g.Unmetered == nil || g.UnmeteredPct == nil {
+		t.Fatal("the general meter has children: it must have an unmetered share")
+	}
+	near(t, "unmetered quantity", g.Unmetered.Quantity, 150, 1e-9)
+	near(t, "unmetered %", *g.UnmeteredPct, 15, 1e-9)
+	near(t, "unmetered F1", g.Unmetered.ByBand["F1"], 50, 1e-9)
+	near(t, "unmetered F3", g.Unmetered.ByBand["F3"], 30, 1e-9)
+	near(t, "unmetered cost", g.Unmetered.Cost, 30, 1e-9)
+	hvac := g.Children[0]
+	if hvac.Meter.Name != "HVAC" || hvac.Unmetered == nil {
+		t.Fatalf("children in name order with HVAC first: %s", hvac.Meter.Name)
+	}
+	near(t, "HVAC unmetered", hvac.Unmetered.Quantity, 50, 1e-9)
+	if roots[0].Unmetered != nil {
+		t.Error("a meter without children has no unmetered share")
+	}
+
+	// Cost centers: each share once, the unassigned HVAC remainder goes up
+	// to Generale, the totals add up to the roots.
+	cc := CostCenters(roots)
+	near(t, "Produzione", cc["Produzione"][Electricity].Quantity, 650, 1e-9)
+	near(t, "Servizi", cc["Servizi"][Electricity].Quantity, 150, 1e-9)
+	near(t, "Generale (its own 150 + HVAC's 50)", cc["Generale"][Electricity].Quantity, 200, 1e-9)
+	near(t, "gas unassigned", cc[Unassigned][NaturalGas].Quantity, 80, 1e-9)
+	var sum, cost float64
+	for _, byC := range cc {
+		sum += byC[Electricity].Quantity
+		cost += byC[Electricity].Cost
+	}
+	near(t, "cost centers add up to the root", sum, 1000, 1e-9)
+	near(t, "costs add up to the root", cost, 200, 1e-9)
+	by := ByCarrier(roots)
+	near(t, "electricity by carrier", by[Electricity].Quantity, 1000, 1e-9)
+	near(t, "gas by carrier", by[NaturalGas].Quantity, 80, 1e-9)
+}
+
+func TestCheckTree(t *testing.T) {
+	ok := []Meter{{ID: 1, Name: "a", Carrier: Electricity, SiteID: 1}, {ID: 2, Name: "b", Carrier: Electricity, SiteID: 1, ParentID: ip(1)}}
+	if err := CheckTree(ok); err != nil {
+		t.Fatal(err)
+	}
+	cycle := []Meter{{ID: 1, Name: "a", Carrier: Electricity, SiteID: 1, ParentID: ip(2)}, {ID: 2, Name: "b", Carrier: Electricity, SiteID: 1, ParentID: ip(1)}}
+	if CheckTree(cycle) == nil {
+		t.Error("a cycle must be refused")
+	}
+	carrier := []Meter{{ID: 1, Name: "a", Carrier: Electricity, SiteID: 1}, {ID: 2, Name: "b", Carrier: NaturalGas, SiteID: 1, ParentID: ip(1)}}
+	if CheckTree(carrier) == nil {
+		t.Error("a gas meter under an electricity meter must be refused")
+	}
+	site := []Meter{{ID: 1, Name: "a", Carrier: Electricity, SiteID: 1}, {ID: 2, Name: "b", Carrier: Electricity, SiteID: 2, ParentID: ip(1)}}
+	if CheckTree(site) == nil {
+		t.Error("a meter under a meter of another site must be refused")
+	}
+}
+
+func TestCarrierConversion(t *testing.T) {
+	org := 7
+	mkt := 0.45
+	rows := []Factor{
+		{Carrier: Electricity, Year: 2023, KWhPerUnit: 1, PrimaryFactor: 2.42, TEPPerUnit: 0.000187, CO2Location: 0.25, CO2Market: &mkt, Scope: 2},
+		{Carrier: Electricity, Year: 2025, KWhPerUnit: 1, PrimaryFactor: 2.42, TEPPerUnit: 0.000187, CO2Location: 0.235, Scope: 2},
+		{OrgID: &org, Carrier: Electricity, Year: 2025, KWhPerUnit: 1, PrimaryFactor: 2.42, TEPPerUnit: 0.000187, CO2Location: 0.1, Scope: 2},
+		{Carrier: NaturalGas, Year: 2023, KWhPerUnit: 9.59, PrimaryFactor: 1.05, TEPPerUnit: 0.000836, CO2Location: 1.94, Scope: 1},
+	}
+	fs := NewFactorSet(rows)
+	f, _ := fs.For(Electricity, 2024)
+	if f.Year != 2023 {
+		t.Errorf("2024 takes the latest year before it: got %d", f.Year)
+	}
+	f, _ = fs.For(Electricity, 2025)
+	if f.CO2Location != 0.1 {
+		t.Errorf("the organization's own factor wins: got %v", f.CO2Location)
+	}
+	f, _ = fs.For(NaturalGas, 2019)
+	if f.Year != 2023 {
+		t.Errorf("a year before every row takes the earliest: got %d", f.Year)
+	}
+	if _, ok := fs.For(Steam, 2025); ok {
+		t.Error("a carrier without factors has none")
+	}
+
+	e, _ := fs.For(Electricity, 2023)
+	c := Convert(10000, &e) // 10 MWh
+	near(t, "kWh", c.KWh, 10000, 1e-9)
+	near(t, "primary kWh", c.PrimaryKWh, 24200, 1e-9)
+	near(t, "TEP", c.TEP, 1.87, 1e-9)
+	near(t, "CO2 location", c.CO2Location, 2500, 1e-9)
+	near(t, "CO2 market", c.CO2Market, 4500, 1e-9)
+	g, _ := fs.For(NaturalGas, 2023)
+	c = Convert(1000, &g) // 1000 Sm³
+	near(t, "gas kWh", c.KWh, 9590, 1e-9)
+	near(t, "gas primary", c.PrimaryKWh, 10069.5, 1e-9)
+	near(t, "gas TEP", c.TEP, 0.836, 1e-9)
+	near(t, "gas CO2 (market = location without a market factor)", c.CO2Market, 1940, 1e-9)
+}
+
+// hourly builds a series of hourly buckets from start, one value per hour.
+func hourly(start time.Time, vals []float64, last bool) *reports.Series {
+	s := &reports.Series{Width: time.Hour}
+	for i, v := range vals {
+		b := reports.Bucket{Start: start.Add(time.Duration(i) * time.Hour), Avg: v, Min: v, Max: v, Last: v, Count: 1}
+		if !last {
+			b.Last = v
+		}
+		s.Buckets = append(s.Buckets, b)
+	}
+	return s
+}
+
+func dayNight() *reports.Calendar {
+	return &reports.Calendar{
+		Bands:       []reports.Band{{Key: "D"}, {Key: "N"}},
+		Rules:       []reports.BandRule{{From: "08:00", To: "20:00", Band: "D"}},
+		DefaultBand: "N",
+	}
+}
+
+// The days the clocks change: 23 and 25 hours, each hour in its band, the
+// band edges in local time.
+func TestBandSplitAcrossDST(t *testing.T) {
+	rome, err := time.LoadLocation("Europe/Rome")
+	if err != nil {
+		t.Skip("no tzdata")
+	}
+	fs := NewFactorSet([]Factor{{Carrier: Electricity, Year: 2025, KWhPerUnit: 1, Scope: 2}})
+	tariff := &Tariff{ID: 3, Prices: map[string]float64{"D": 0.20, "N": 0.10}, FixedPerUnit: 0.05}
+	for _, c := range []struct {
+		day          string
+		hours        int
+		dayH, nightH float64
+	}{
+		{"2025-03-30", 23, 12, 11},
+		{"2025-10-26", 25, 12, 13},
+		{"2025-06-10", 24, 12, 12},
+	} {
+		start, end, _ := DayBounds(c.day, rome)
+		if h := int(end.Sub(start).Hours()); h != c.hours {
+			t.Fatalf("%s has %d hours, want %d", c.day, h, c.hours)
+		}
+		vals := make([]float64, c.hours)
+		for i := range vals {
+			vals[i] = 10 // kW
+		}
+		cal := dayNight()
+		p := meterPlan{m: Meter{ID: 1, Carrier: Electricity, Mode: ModePower, Multiplier: 1}, tariff: tariff, cal: cal,
+			intervals: cal.Split(start, end, rome)}
+		rows := rowsOf(&p, hourly(start, vals, true), fs, c.day, 2025)
+		got := map[string]DayRow{}
+		for _, r := range rows {
+			got[r.Band] = r
+		}
+		near(t, c.day+" D kWh", got["D"].Conv.Quantity, c.dayH*10, 1e-9)
+		near(t, c.day+" N kWh", got["N"].Conv.Quantity, c.nightH*10, 1e-9)
+		near(t, c.day+" D cost", got["D"].Cost, c.dayH*10*0.25, 1e-9)
+		near(t, c.day+" N cost", got["N"].Cost, c.nightH*10*0.15, 1e-9)
+	}
+
+	// A counter in Wh (multiplier 0.001) through the 23-hour day: its
+	// growth before 08:00, within, after.
+	start, end, _ := DayBounds("2025-03-30", rome)
+	reading := 5_000_000.0
+	var vals []float64
+	for h := 0; h < 23; h++ {
+		local := start.Add(time.Duration(h) * time.Hour).In(rome).Hour()
+		if local >= 8 && local < 20 {
+			reading += 3000
+		} else {
+			reading += 1000
+		}
+		vals = append(vals, reading)
+	}
+	s := hourly(start, vals, true)
+	base := 5_000_000.0
+	s.Baseline = &base
+	cal := dayNight()
+	p := meterPlan{m: Meter{ID: 1, Carrier: Electricity, Mode: ModeCounter, Multiplier: 0.001}, cal: cal, intervals: cal.Split(start, end, rome)}
+	rows := rowsOf(&p, s, fs, "2025-03-30", 2025)
+	for _, r := range rows {
+		want := 11.0
+		if r.Band == "D" {
+			want = 36
+		}
+		near(t, "counter band "+r.Band, r.Conv.Quantity, want, 1e-9)
+		if r.Cost != 0 {
+			t.Error("no tariff: no cost")
+		}
+	}
+}
+
+func TestPickTariff(t *testing.T) {
+	site := 2
+	ts := []Tariff{
+		{ID: 1, Name: "2024", Carrier: Electricity, ValidFrom: "2024-01-01", ValidTo: "2024-12-31"},
+		{ID: 2, Name: "2025", Carrier: Electricity, ValidFrom: "2025-01-01"},
+		{ID: 3, Name: "2025 site", Carrier: Electricity, SiteID: &site, ValidFrom: "2025-01-01"},
+		{ID: 4, Name: "gas", Carrier: NaturalGas},
+	}
+	cases := []struct {
+		carrier string
+		site    int
+		day     string
+		want    int
+	}{
+		{Electricity, 1, "2024-06-01", 1},
+		{Electricity, 1, "2025-06-01", 2},
+		{Electricity, 2, "2025-06-01", 3},
+		{Electricity, 1, "2023-06-01", 0},
+		{NaturalGas, 1, "2020-01-01", 4},
+	}
+	for _, c := range cases {
+		got := PickTariff(ts, c.carrier, c.site, c.day)
+		id := 0
+		if got != nil {
+			id = got.ID
+		}
+		if id != c.want {
+			t.Errorf("%s site %d %s: tariff %d, want %d", c.carrier, c.site, c.day, id, c.want)
+		}
+	}
+	if RoundCents(12.345) != 12.35 || RoundCents(-0.005) != -0.01 {
+		t.Error("RoundCents rounds half away from zero")
+	}
+}
+
+func TestRegressionAndBaseline(t *testing.T) {
+	// y = 500 + 20·HDD + 0.5·pieces, exactly: the fit finds the coefficients.
+	var xs [][]float64
+	var ys []float64
+	for i := 0; i < 60; i++ {
+		hdd := float64(i % 17)
+		pieces := float64(100 + (i*37)%200)
+		xs = append(xs, []float64{hdd, pieces})
+		ys = append(ys, 500+20*hdd+0.5*pieces)
+	}
+	m, err := Fit(xs, ys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	near(t, "intercept", m.Intercept, 500, 1e-6)
+	near(t, "HDD coefficient", m.Coef[0], 20, 1e-9)
+	near(t, "pieces coefficient", m.Coef[1], 0.5, 1e-9)
+	near(t, "R² of an exact fit", m.R2, 1, 1e-12)
+	near(t, "CV(RMSE) of an exact fit", m.CVRMSE, 0, 1e-9)
+
+	// CV(RMSE) by hand: residuals ±10 around a mean of 1000, n = 4, p = 1
+	// (no variable: the model is the mean).
+	m, err = Fit([][]float64{{}, {}, {}, {}}, []float64{990, 1010, 990, 1010})
+	if err != nil {
+		t.Fatal(err)
+	}
+	near(t, "mean model", m.Intercept, 1000, 1e-9)
+	near(t, "RMSE with n − p degrees of freedom", m.RMSE, math.Sqrt(400.0/3), 1e-9)
+	near(t, "CV(RMSE)", m.CVRMSE, math.Sqrt(400.0/3)/1000, 1e-12)
+
+	// Noise: R² below 1, CV(RMSE) about the noise over the mean.
+	r := rand.New(rand.NewSource(1))
+	xs, ys = nil, nil
+	for i := 0; i < 200; i++ {
+		hdd := r.Float64() * 15
+		xs = append(xs, []float64{hdd})
+		ys = append(ys, 800+25*hdd+r.NormFloat64()*20)
+	}
+	m, err = Fit(xs, ys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	near(t, "noisy slope", m.Coef[0], 25, 1)
+	if m.R2 < 0.9 || m.R2 >= 1 {
+		t.Errorf("R² = %v", m.R2)
+	}
+	near(t, "noisy CV(RMSE)", m.CVRMSE, 20/m.MeanY, 0.005)
+	if ok, why := DefaultThresholds.Accepts(m); !ok {
+		t.Errorf("a good model is accepted: %s", why)
+	}
+	bad := &Model{Coef: []float64{1}, R2: 0.5, CVRMSE: 0.1}
+	if ok, _ := DefaultThresholds.Accepts(bad); ok {
+		t.Error("R² 0.5 is refused")
+	}
+	bad = &Model{Coef: []float64{1}, R2: 0.9, CVRMSE: 0.3}
+	if ok, _ := DefaultThresholds.Accepts(bad); ok {
+		t.Error("CV(RMSE) 30 % is refused")
+	}
+
+	if _, err := Fit([][]float64{{1}, {1}, {1}, {1}}, []float64{1, 2, 3, 4}); err == nil {
+		t.Error("a constant variable cannot be fitted")
+	}
+	if _, err := Fit([][]float64{{1}, {2}}, []float64{1, 2}); err != ErrTooFewPoints {
+		t.Errorf("two points, two parameters: %v", err)
+	}
+	near(t, "HDD", HeatingDegreeDays(5, 18), 13, 1e-12)
+	near(t, "HDD above the base", HeatingDegreeDays(20, 18), 0, 1e-12)
+	near(t, "CDD", CoolingDegreeDays(27, 22), 5, 1e-12)
+}
+
+// A 10 % saving introduced after the baseline period shows as a 10 %
+// saving and a CUSUM going down.
+func TestCusumDetectsSaving(t *testing.T) {
+	r := rand.New(rand.NewSource(7))
+	var xs [][]float64
+	var ys []float64
+	for i := 0; i < 90; i++ {
+		hdd := 2 + r.Float64()*14
+		xs = append(xs, []float64{hdd})
+		ys = append(ys, (800+25*hdd)*(1+r.NormFloat64()*0.01))
+	}
+	m, err := Fit(xs, ys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var days []string
+	var act, exp []float64
+	for i := 0; i < 30; i++ {
+		hdd := 2 + r.Float64()*14
+		days = append(days, time.Date(2025, 1, i+1, 0, 0, 0, 0, time.UTC).Format("2006-01-02"))
+		act = append(act, 0.9*(800+25*hdd)*(1+r.NormFloat64()*0.01))
+		exp = append(exp, m.Predict([]float64{hdd}))
+	}
+	c := Cusum(days, act, exp)
+	if c.SavingsPct == nil || *c.SavingsPct < 9 || *c.SavingsPct > 11 {
+		t.Fatalf("savings %v, want 9–11 %%", c.SavingsPct)
+	}
+	if c.Points[len(c.Points)-1].Cusum >= c.Points[0].Cusum {
+		t.Error("a saving makes the CUSUM go down")
+	}
+	near(t, "the CUSUM ends at −savings", c.Points[len(c.Points)-1].Cusum, -c.Savings, 1e-9)
+	near(t, "first deviation", c.Points[0].Deviation, act[0]-exp[0], 1e-12)
+}
+
+func TestPeakForecast(t *testing.T) {
+	q0 := time.Date(2025, 5, 6, 10, 0, 0, 0, time.UTC)
+	// 0 kW until 10:03, then 900 kW: at 10:05 the energy so far is
+	// 900 × 2/60 = 30 kWh, the average so far 120 kW, the forecast
+	// (30 + 900 × 10/60) / 0.25 = 720 kW.
+	before := &Sample{T: q0.Add(-time.Minute), V: 0}
+	smp := []Sample{{T: q0.Add(3 * time.Minute), V: 900}}
+	f := ForecastFromPower(q0.Add(5*time.Minute), before, smp)
+	near(t, "energy so far", f.EnergyKWh, 30, 1e-9)
+	near(t, "average so far", f.AverageKW, 120, 1e-9)
+	near(t, "forecast", f.ForecastKW, 720, 1e-9)
+	near(t, "current", f.CurrentKW, 900, 1e-9)
+
+	// The alarm comes before the average reaches the threshold: threshold
+	// 600, the forecast is there at 10:05 while the average is at 120.
+	if d := DecidePeak(false, &f, 600, 2*time.Minute); d != PeakRaise {
+		t.Errorf("decision %v, want raise", d)
+	}
+	if f.AverageKW >= 600 {
+		t.Error("the alarm must come before the average itself reaches the threshold")
+	}
+	if d := DecidePeak(false, &f, 600, 6*time.Minute); d != PeakKeep {
+		t.Error("before min_elapsed nothing is raised")
+	}
+	if d := DecidePeak(false, &f, 800, 0); d != PeakKeep {
+		t.Error("below the threshold nothing is raised")
+	}
+	if d := DecidePeak(true, &f, 740, 0); d != PeakKeep {
+		t.Error("within 5 % under the threshold an open alarm stays")
+	}
+	if d := DecidePeak(true, &f, 800, 0); d != PeakClear {
+		t.Error("more than 5 % under the threshold an open alarm clears")
+	}
+
+	// The load is shed at 10:08 (100 kW): the forecast comes down.
+	smp = append(smp, Sample{T: q0.Add(8 * time.Minute), V: 100})
+	f = ForecastFromPower(q0.Add(9*time.Minute), before, smp)
+	// 900 × 5/60 + 100 × 1/60 = 76.667 kWh; + 100 × 6/60 = 86.667 → 346.67 kW
+	near(t, "after shedding", f.ForecastKW, 86.6666667/0.25, 1e-6)
+
+	// At the end of the quarter the forecast is the average.
+	f = ForecastFromPower(q0.Add(Quarter-time.Millisecond), before, smp)
+	near(t, "the end: forecast = average", f.ForecastKW, f.AverageKW, 1)
+
+	// No reading at all: no data, no alarm.
+	f = ForecastFromPower(q0.Add(5*time.Minute), nil, nil)
+	if f.HasData || DecidePeak(false, &f, 1, 0) != PeakKeep {
+		t.Error("no data: nothing raised")
+	}
+
+	// From a counter (kWh): 50 kWh in the first 5 minutes at a steady
+	// 600 kW → forecast 600 kW.
+	cbefore := &Sample{T: q0.Add(-30 * time.Second), V: 1000}
+	var cs []Sample
+	for s := 30; s <= 300; s += 30 {
+		cs = append(cs, Sample{T: q0.Add(time.Duration(s) * time.Second), V: 1000 + 600*float64(s)/3600})
+	}
+	f = ForecastFromCounter(q0.Add(300*time.Second), cbefore, cs)
+	near(t, "counter energy", f.EnergyKWh, 50, 1e-9)
+	near(t, "counter power", f.CurrentKW, 600, 1e-6)
+	near(t, "counter forecast", f.ForecastKW, 600, 1e-6)
+}
+
+func TestValidation(t *testing.T) {
+	m := Meter{Name: "x", SiteID: 1}
+	m.Normalize()
+	if err := m.Validate(); err != nil || m.Kind != KindGeneral || m.Mode != ModeCounter || m.Multiplier != 1 {
+		t.Errorf("defaults: %+v %v", m, err)
+	}
+	m = Meter{Name: "v", SiteID: 1, Kind: KindVirtual}
+	m.Normalize()
+	if m.Validate() == nil {
+		t.Error("a virtual meter without its calculated tag is refused")
+	}
+	m = Meter{Name: "x", SiteID: 1, Carrier: "plutonium"}
+	m.Normalize()
+	if m.Validate() == nil {
+		t.Error("an unknown carrier is refused")
+	}
+	tf := Tariff{Name: "t", Prices: map[string]float64{"F1": 0.2}, ValidFrom: "2025-02-01", ValidTo: "2025-01-01"}
+	tf.Normalize()
+	if tf.Validate() == nil {
+		t.Error("valid_to before valid_from is refused")
+	}
+	tf = Tariff{Name: "t", Prices: map[string]float64{"F1": 0.2}, Calendar: "nope"}
+	tf.Normalize()
+	if tf.Validate() == nil {
+		t.Error("an unknown calendar is refused")
+	}
+	s := DefaultSettings()
+	if err := s.Validate(); err != nil {
+		t.Error(err)
+	}
+}

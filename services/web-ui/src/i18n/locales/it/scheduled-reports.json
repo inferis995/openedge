@@ -101,7 +101,13 @@
       "chart": "Grafico",
       "kpi": "KPI",
       "alarms": "Allarmi",
-      "text": "Testo"
+      "text": "Testo",
+      "energy_cost": "Energia: centri di costo e fasce",
+      "energy_balance": "Energia: bilancio contatori",
+      "energy_co2": "Energia: vettori e CO₂",
+      "enpi": "Energia: EnPI e baseline",
+      "energy_yoy": "Energia: anno precedente",
+      "energy_peaks": "Energia: picchi"
     },
     "agg": {
       "avg": "Media",
@@ -159,7 +165,9 @@
       "list_alarms": "Elenco degli allarmi",
       "limit": "Al massimo",
       "text_hint": "Puoi usare {{organization}}, {{site}} e {{period}}.",
-      "preview_hint": "Anteprima su ieri, senza salvare:"
+      "preview_hint": "Anteprima su ieri, senza salvare:",
+      "params": "Parametri",
+      "params_hint": "JSON: site_id, carrier, enpi_id, baseline_id, meter_id, top (vedi docs/ENERGY.md)."
     }
   }
 }

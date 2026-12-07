@@ -45,6 +45,7 @@ Core modules are never gated. High availability is platform configuration
 | Edifici/BMS (`buildings`) | `equipment` | | `/api/equipment` | buttons in the BACnet panel |
 | | `schedules` | | `/api/gateways/:id/bacnet/devices/:device/schedules` | button in the BACnet panel |
 | Analisi avanzata (`analytics`) | `forecast` | | `/api/forecast`, `/api/tags/:id/forecast` | `/forecasts` |
+| Energia (`energy`) | `energy` | | `/api/energy` | `/energy`, `/energy/meters`, `/energy/settings` ([ENERGY.md](ENERGY.md)) |
 
 `oee` requires `shifts`: hourly OEE rows are stamped with the shift, the
 by-shift view and `respect_shifts` read them. Other links are optional and
@@ -60,7 +61,8 @@ are there).
   setting describes what an organization's own users may use.
 - **Background jobs**: the jobs of a vertical module skip the organizations
   that switched it off (`modules.OrgsWithout`): forecasts are not computed,
-  OEE snapshots, losses and alert rules are not evaluated, maintenance
+  OEE snapshots, losses and alert rules are not evaluated, the energy days,
+  the peak demand alarm and the `…/_energy` summaries are not computed, maintenance
   windows silence no notification, a switched-off `shifts` or `maintenance`
   does not shape forecasts or planned time. Core jobs always run.
 - **Dashboard**: the OEE, shift, maintenance and custom-KPI blocks are left
@@ -68,6 +70,8 @@ are there).
 - **Web UI**: the module's pages leave the menu, the quick search and the
   breadcrumb, a typed URL goes back to the dashboard, and its buttons
   (equipment synoptic, BACnet schedules) are not offered.
+- **Reports**: an energy section of a report template says the module is
+  switched off instead of showing figures.
 - **CLI and MCP**: a command or tool of a switched-off module fails with
   *module "x" is switched off for this organization*, never with empty data.
 - **Data is kept.** Switching a module off deletes nothing; switching it back

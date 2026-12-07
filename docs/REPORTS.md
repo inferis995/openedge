@@ -47,6 +47,13 @@ can ship a template without new code.
 | `alarm_kpi` | the alarm system's performance over the period (ISA-18.2, [ALARMS.md](ALARMS.md)): alarms per operator per 10 minutes, peak, % of time in flood, top-10 share, MTTA, MTTR, stale, standing, shelved, out of service, fleeting as tiles; the bad actors and the chattering alarms as tables |
 | `text` | free text; `{{organization}}`, `{{site}}`, `{{period}}`, `{{title}}` are filled in |
 
+A vertical pack adds its own section types (`RegisterSection` in
+[`internal/reports/sections.go`](../internal/reports/sections.go)): the
+type is accepted in templates, checked and rendered by the pack into the
+same tables, tiles and charts, with its settings in the section's `params`.
+The Energia pack adds `energy_cost`, `energy_balance`, `energy_co2`, `enpi`,
+`energy_yoy` and `energy_peaks` ([ENERGY.md](ENERGY.md)).
+
 **Aggregates**: `avg` (mean of the samples), `min`, `max`, `last`, `sum`,
 `count`, `delta` (growth of a counter such as an energy meter or a piece
 counter: the reading before the period is the starting point; a counter that
@@ -60,7 +67,9 @@ section, 24 tiles.
 
 Shipped starting points (`GET /api/reports/meta`, buttons in the UI): daily
 overview, energy monthly F1/F2/F3, HACCP temperature log. The tags are left
-for the user to pick.
+for the user to pick. A pack ships its own (`RegisterTemplate`): the
+Energia pack's monthly report per cost center, the energy diagnosis summary
+(D.Lgs. 102/2014) and the year over year, which need no tags.
 
 ## Periods and time zones
 

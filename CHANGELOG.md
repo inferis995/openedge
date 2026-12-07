@@ -69,6 +69,36 @@ How this file is kept (docs/RELEASES.md):
 
 ### Added
 
+- **Energia pack: ISO 50001 energy management** (module `energy`, on by
+  default; docs/ENERGY.md). A meter tree per site — general meters,
+  sub-meters and virtual meters bound to calculated tags — read from tags
+  (an energy counter's growth or a power's integral) with an automatic
+  balance and the unmetered share of every meter with sub-meters; carriers
+  (electricity, gas, water, heat, compressed air, steam) with conversion to
+  kWh, primary energy and TEP and CO₂ factors per year, seeded with Italian
+  defaults and their sources and overridable per organization; tariffs by
+  band on the report calendars (ARERA F1/F2/F3) with validity and a fixed
+  part, costs per meter and cost center, 15-minute profiles; EnPIs (energy
+  per piece, m², passenger, degree-day…) and ISO 50006 baselines fitted by
+  linear or multivariable regression on degree-days from an outdoor
+  temperature tag, production or typed-in series, with R², CV(RMSE),
+  acceptance thresholds, daily deviation and CUSUM; Scope 1 and 2 CO₂
+  (location- and market-based) exported as CSV or Excel for CSRD; a
+  forecast of the current quarter hour's average power that raises an
+  ISA-18.2 alarm before the contracted threshold is reached, and the
+  history of peaks. A daily aggregation (`energy_daily`, per meter, band
+  and carrier, in the site's time zone across DST) runs on the active
+  server every 15 minutes, with backfill on demand. Report section types
+  (`energy_cost`, `energy_balance`, `energy_co2`, `enpi`, `energy_yoy`,
+  `energy_peaks`) and shipped templates: the monthly report per cost
+  center, the energy diagnosis summary (D.Lgs. 102/2014), year over year.
+  Site and area summaries retained on `uns/{org}/{site}[/{area}]/_energy`.
+  Pages Cruscotto energia, Contatori energia, Tariffe e fattori; API under
+  `/api/energy`; `openedge energy …`; 14 MCP tools (129 in all).
+- **Report section types from a pack** (`internal/reports`
+  `RegisterSection`, `RegisterTemplate`): a vertical pack adds sections with
+  their own `params`, rendered into the same PDF and Excel.
+
 - **SNMP driver** (`driver-snmp`, driver type `SNMP`, docs/DRIVERS.md):
   UPS, PDUs, switches and electrical panels, one agent per gateway; v1,
   v2c and v3 (USM: MD5, SHA, SHA-2; DES, AES-128/192/256). Tags are object

@@ -103,7 +103,8 @@
       "operations": "Operations",
       "analysis": "Analysis",
       "integrations": "Integrations",
-      "admin": "Administration"
+      "admin": "Administration",
+      "energy": "Energy"
     },
     "hint": {
       "dashboard": "The plant at a glance",
@@ -143,7 +144,10 @@
       "forecasts": "Where tags are going: forecasts and reliability",
       "uns": "The plant as one MQTT tree: machines, measures, live values, topics",
       "mobile_home": "Alarms to acknowledge, favorite values, machines and gateways on one screen (the phone app home)",
-      "favorites": "Your favorite tags and machines, shown on the phone home"
+      "favorites": "Your favorite tags and machines, shown on the phone home",
+      "energy": "Consumption by carrier, band and cost center, balance, EnPIs and baselines, CO₂, peaks",
+      "energy_meters": "Meter tree: general, sub- and virtual meters, bound to tags",
+      "energy_settings": "Tariffs by band, conversion and emission factors, variables, EnPIs and baselines"
     },
     "mqtt_reconnecting": "Live data connection lost: reconnecting…",
     "setup": "Getting started",
@@ -153,7 +157,10 @@
     "forecasts": "Forecasts",
     "uns": "Unified Namespace",
     "mobile_home": "Plant at a glance",
-    "favorites": "Favorites"
+    "favorites": "Favorites",
+    "energy": "Energy dashboard",
+    "energy_meters": "Energy meters",
+    "energy_settings": "Tariffs and factors"
   },
   "system": {
     "title": "Settings",
