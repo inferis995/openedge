@@ -672,6 +672,23 @@ func main() {
 			gateways.POST("/:id/mbus/discover", middleware.RequireRole(models.RoleAdmin), mbusHandler.Discover)
 			gateways.GET("/:id/mbus/meters", mbusHandler.Meters)
 			gateways.POST("/:id/mbus/import", middleware.RequireRole(models.RoleAdmin), mbusHandler.Import)
+			// SNMP: walk the agent, the objects found, import tags, the traps.
+			snmpHandler := handlers.NewSNMPHandler(database, mqttClient)
+			gateways.POST("/:id/snmp/discover", middleware.RequireRole(models.RoleAdmin), snmpHandler.Discover)
+			gateways.GET("/:id/snmp/objects", snmpHandler.Objects)
+			gateways.POST("/:id/snmp/import", middleware.RequireRole(models.RoleAdmin), snmpHandler.Import)
+			gateways.GET("/:id/snmp/traps", snmpHandler.Traps)
+			// EtherNet/IP: the controller's tag list, import tags.
+			enipHandler := handlers.NewENIPHandler(database, mqttClient)
+			gateways.POST("/:id/enip/discover", middleware.RequireRole(models.RoleAdmin), enipHandler.Discover)
+			gateways.GET("/:id/enip/tags", enipHandler.Tags)
+			gateways.POST("/:id/enip/import", middleware.RequireRole(models.RoleAdmin), enipHandler.Import)
+			// Wireless M-Bus: the meters heard, their keys, import tags.
+			wmbusHandler := handlers.NewWMBusHandler(database, mqttClient)
+			gateways.GET("/:id/wmbus/meters", wmbusHandler.Meters)
+			gateways.PUT("/:id/wmbus/meters/:meter/key", middleware.RequireRole(models.RoleAdmin), wmbusHandler.SetKey)
+			gateways.DELETE("/:id/wmbus/meters/:meter/key", middleware.RequireRole(models.RoleAdmin), wmbusHandler.DeleteKey)
+			gateways.POST("/:id/wmbus/import", middleware.RequireRole(models.RoleAdmin), wmbusHandler.Import)
 			// KNX: group addresses from the ETS project, and the bus monitor.
 			knxHandler := handlers.NewKNXHandler(database, mqttClient)
 			gateways.POST("/:id/knx/import", middleware.RequireRole(models.RoleAdmin), knxHandler.Import)

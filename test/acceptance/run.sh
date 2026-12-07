@@ -21,13 +21,16 @@
 #
 # Needs: Go, a running Postgres reachable as $PGUSER/$PGPASSWORD on
 # 127.0.0.1:5432 with CREATEDB, redis-server, mosquitto (with the dynamic-security plugin), mosquitto_ctrl, mosquitto_pub,
-# curl and python3, and a Python with bacpypes3, xknx, pyMeterBus and
-# pysparkplug as $OPENEDGE_BACNET_PYTHON (pip install bacpypes3 xknx
-# pymeterbus pysparkplug) for the BACnet, KNX and M-Bus devices and the
-# Sparkplug B host. No Docker. Ports used: 1883
+# curl and python3, and a Python with bacpypes3, xknx, pyMeterBus,
+# pysparkplug, pysnmp, cpppo and pycryptodome as $OPENEDGE_BACNET_PYTHON
+# (see .github/workflows/ci.yml for the versions) for the BACnet, KNX,
+# M-Bus, SNMP, EtherNet/IP and wireless M-Bus devices and the Sparkplug B
+# host. No Docker. Ports used: 1883
 # (MQTT), 6379 (Redis), 18081 (core-api), 15020/11020/14840/18099 (plcsim),
 # UDP 47808/47809 and 18097 (BACnet device and driver), 18093 (the web
-# server the rules' webhook and Slack notification post to).
+# server the rules' webhook and Slack notification post to), UDP 16161
+# and 11162 and TCP 18094 (SNMP agent, traps, its control), TCP 44818
+# (EtherNet/IP controller), 18092 (the wireless M-Bus stick's control).
 #
 #   PGUSER=test PGPASSWORD=test test/acceptance/run.sh
 #
@@ -72,7 +75,7 @@ json() { python3 -c "import sys,json; print(json.load(open('$WORK/last.json'))$1
 write() { api POST "/tags/$1/write" "{\"value\":$2}"; }
 
 # A leftover run on these ports would answer instead of this one.
-for port in 1883 6379 18081 15020 11020 14840 18099 18097 18096 18095 10001 18883 18093 18025; do
+for port in 1883 6379 18081 15020 11020 14840 18099 18097 18096 18095 10001 18883 18093 18025 18094 18092 44818; do
 	if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
 		echo "port $port is already in use: stop the previous run first" >&2
 		exit 2
@@ -82,11 +85,11 @@ done
 echo "== build (in $WORK)"
 cd "$ROOT"
 BACNET_PY=${OPENEDGE_BACNET_PYTHON:-python3}
-if ! "$BACNET_PY" -c 'import bacpypes3, xknx, meterbus, pypdf, pysparkplug, paho.mqtt' 2> /dev/null; then
-	echo "no bacpypes3, xknx, pyMeterBus, pypdf and pysparkplug in $BACNET_PY: set OPENEDGE_BACNET_PYTHON to a Python that has them" >&2
+if ! "$BACNET_PY" -c 'import bacpypes3, xknx, meterbus, pypdf, pysparkplug, paho.mqtt, pysnmp, cpppo, Crypto.Cipher' 2> /dev/null; then
+	echo "no bacpypes3, xknx, pyMeterBus, pypdf, pysparkplug, pysnmp, cpppo and pycryptodome in $BACNET_PY: set OPENEDGE_BACNET_PYTHON to a Python that has them" >&2
 	exit 2
 fi
-for p in core-api engine-historian driver-modbus driver-s7 driver-opcua driver-bacnet driver-knx driver-mbus cli; do
+for p in core-api engine-historian driver-modbus driver-s7 driver-opcua driver-bacnet driver-knx driver-mbus driver-snmp driver-enip driver-wmbus cli; do
 	go build -o "$WORK/$p" "./services/$p" || exit 1
 done
 go build -o "$WORK/plcsim" ./test/acceptance/plcsim || exit 1
@@ -1188,6 +1191,239 @@ for d in modbus s7; do
 		GATEWAY_ID=$i ORG_ID=2 SPOOL_DIR="$WORK/spool-$i" "$WORK/driver-$d" >> "$WORK/driver-$d.log" 2>&1 &
 	PIDS+=($!)
 done
+
+found() { read -r n; [ "${n:-0}" -gt 0 ] && echo True || echo False; }
+echo "== SNMP: a UPS walked, imported, read, written, its traps made alarms"
+# pysnmp (an independent SNMP implementation) plays the UPS's network card:
+# v3 authPriv with SHA-256 and AES, the UPS-MIB, ifTable and ENTITY-SENSOR
+# objects, SET for the read-write user, traps and informs on request.
+"$BACNET_PY" -I test/acceptance/snmpsim.py --address 127.0.0.1:16161 --control 18094 > "$WORK/snmpsim.log" 2>&1 &
+PIDS+=($!)
+snmpsim() { curl -s "http://127.0.0.1:18094$1"; }
+check "an SNMP gateway without its agent is refused" 400 "$(api POST /gateways \
+	'{"name":"SBAD","area_id":1,"driver_type":"SNMP","enabled":false,"connection_config":{"version":"2c"}}')"
+check "v3 without a user is refused" 400 "$(api POST /gateways \
+	'{"name":"SBAD","area_id":1,"driver_type":"SNMP","enabled":false,"connection_config":{"host":"127.0.0.1","version":"3"}}')"
+api POST /gateways '{"name":"UPS","area_id":1,"driver_type":"SNMP","scan_rate_ms":1000,"enabled":true,"connection_config":{"host":"127.0.0.1","port":16161,"version":"3","username":"ops","auth_protocol":"SHA256","auth_passphrase":"ops-auth-2026","priv_protocol":"AES","priv_passphrase":"ops-priv-2026","trap_port":11162,"trap_community":"public"}}' > /dev/null
+SNMPGW=$(json '["id"]')
+env "${COMMON[@]}" MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" SPARKPLUG_ENABLED=true \
+	GATEWAY_ID="$SNMPGW" ORG_ID=2 SPOOL_DIR="$WORK/spool-snmp" "$WORK/driver-snmp" > "$WORK/driver-snmp.log" 2>&1 &
+PIDS+=($!)
+sleep 2
+check "walk requested (system, interfaces, UPS-MIB, sensors)" 202 "$(api POST "/gateways/$SNMPGW/snmp/discover" '{}')"
+for _ in $(seq 60); do
+	api GET "/gateways/$SNMPGW/snmp/objects" > /dev/null
+	[ "$(python3 -c "import json; print((json.load(open('$WORK/last.json')).get('discovery') or {}).get('status',''))")" == done ] && break
+	sleep 1
+done
+check "the agent says who it is (v3, authPriv SHA-256/AES)" "UPS-QE1 OpenUPS 3000 network card, firmware 2.4.1" \
+	"$(json '["discovery"]["sys_name"]') $(json '["discovery"]["sys_descr"]')"
+check "the battery voltage found, named, with the MIB's factor and unit" "upsBatteryVoltage.0 1.3.6.1.2.1.33.1.2.5.0*0.1 V 2724" \
+	"$(python3 -c "import json; o=[x for x in json.load(open('$WORK/last.json'))['objects'] if x['oid']=='1.3.6.1.2.1.33.1.2.5.0'][0]; print(o['name'], o['code'], o['unit'], o['value'])")"
+check "a sensor of ENTITY-SENSOR-MIB named and scaled by its own columns" "Battery string 1.3.6.1.2.1.99.1.1.1.4.2*0.001 V" \
+	"$(python3 -c "import json; o=[x for x in json.load(open('$WORK/last.json'))['objects'] if x['oid']=='1.3.6.1.2.1.99.1.1.1.4.2'][0]; print(o['alias'], o['code'], o['unit'])")"
+api POST "/gateways/$SNMPGW/snmp/import" '{"presets":["ups","entity_sensor"],"points":[{"oid":"1.3.6.1.2.1.33.1.9.7.0","name":"Autonomia minima","data_type":"DINT"},{"oid":"1.3.6.1.2.1.2.2.1.8.2"}]}' > /dev/null
+check "the UPS's and the sensors' useful values and two objects made tags" "20 0" "$(json '["created"]') $(python3 -c "import json; print(len(json.load(open('$WORK/last.json'))['errors']))")"
+stid() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT id FROM tags WHERE gateway_id = $SNMPGW AND code = '$1'"; }
+BATV=$(stid '1.3.6.1.2.1.33.1.2.5.0*0.1')
+for _ in $(seq 30); do [ "$(current "$BATV")" == 272.4 ] && break; sleep 1; done
+check "the battery voltage read, in volts" 272.4 "$(current "$BATV")"
+check "the inlet temperature read through its sensor's precision" 25.3 "$(current "$(stid '1.3.6.1.2.1.99.1.1.1.4.1*0.1')")"
+check "the output load and an interface's state (TruthValue: down)" "38 False" \
+	"$(current "$(stid '1.3.6.1.2.1.33.1.4.4.1.5.1')") $(current "$(stid '1.3.6.1.2.1.2.2.1.8.2')")"
+snmpsim "/set?oid=1.3.6.1.2.1.33.1.2.5.0&value=2731" > /dev/null
+for _ in $(seq 20); do [ "$(current "$BATV")" == 273.1 ] && break; sleep 0.5; done
+check "a change reaches the platform on the next scan" 273.1 "$(current "$BATV")"
+sleep 3
+check "and the history" t "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) > 0 FROM tag_history WHERE tag_id = $BATV AND value = 273.1")"
+check "the value is on its Unified Namespace topic" 273.1 \
+	"$(cold "$RD_USER" "$RD_PASS" 'uns/2/plant/line/_unassigned/ups/upsbatteryvoltage' | head -1 | cut -d' ' -f2- | python3 -c 'import sys,json; print(json.load(sys.stdin)["v"])')"
+LOWBATT=$(stid '1.3.6.1.2.1.33.1.9.7.0')
+check "SET is off until the gateway allows it" 409 "$(write "$LOWBATT" 8)"
+api PUT "/gateways/$SNMPGW" '{"connection_config":{"host":"127.0.0.1","port":16161,"version":"3","username":"ops","auth_protocol":"SHA256","auth_passphrase":"ops-auth-2026","priv_protocol":"AES","priv_passphrase":"ops-priv-2026","trap_port":11162,"trap_community":"public","writes_enabled":true}}' > /dev/null
+sleep 3
+sub "cmd/write/result/$SNMPGW"; sleep 1; write "$LOWBATT" 8 > /dev/null; wait "$SUB_PID"
+check "SET reaches the agent and is read back" "written and read back 8" "$(result '["message"]') $(snmpsim /state | python3 -c 'import sys,json; print(json.load(sys.stdin)["sets"][-1]["value"])')"
+# Traps: a linkDown (v1) and its linkUp; an inform of UPS-MIB's alarm
+# table (answered), and its removal. Each one an OpenEdge alarm on a tag of
+# the trap alarm, which reaches the namespace as a machine event too.
+timeout 25 mosquitto_sub -h 127.0.0.1 -u "$RD_USER" -P "$RD_PASS" -t 'uns/2/+/+/+/+/_events/alarm' -v > "$WORK/snmp-events.txt" 2> /dev/null &
+EVSUB=$!
+sleep 1
+snmpsim "/trap?kind=linkdown&version=1&target=127.0.0.1:11162" > /dev/null
+trapstate() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT e.status FROM alarm_events e JOIN tags t ON t.id = e.tag_id WHERE t.gateway_id = $SNMPGW AND t.code = 'trap:$1' ORDER BY e.id DESC LIMIT 1"; }
+for _ in $(seq 20); do [ "$(trapstate linkDown/2)" == ACTIVE ] && break; sleep 0.5; done
+check "a v1 linkDown raises an alarm on the interface's own tag" ACTIVE "$(trapstate linkDown/2)"
+for _ in $(seq 20); do [ "$(current "$(stid trap:linkDown/2)")" == True ] && break; sleep 0.5; done
+check "the alarm's tag reads true" True "$(current "$(stid trap:linkDown/2)")"
+snmpsim "/trap?kind=linkup&version=2c&target=127.0.0.1:11162" > /dev/null
+for _ in $(seq 20); do [ "$(trapstate linkDown/2)" == CLEARED ] && break; sleep 0.5; done
+check "linkUp (v2c) clears it" "CLEARED False" "$(trapstate linkDown/2) $(sleep 1; current "$(stid trap:linkDown/2)")"
+check "an inform is answered" True "$(snmpsim "/trap?kind=alarm_add&version=2c&inform=1&target=127.0.0.1:11162" | python3 -c 'import sys,json; print(json.load(sys.stdin)["answered"])')"
+for _ in $(seq 20); do [ "$(trapstate upsAlarm/upsAlarmLowBattery)" == ACTIVE ] && break; sleep 0.5; done
+check "UPS-MIB: the alarm table's entry, named and with its severity" "ACTIVE critical" \
+	"$(trapstate upsAlarm/upsAlarmLowBattery) $(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT e.severity FROM alarm_events e JOIN tags t ON t.id = e.tag_id WHERE t.code = 'trap:upsAlarm/upsAlarmLowBattery'")"
+snmpsim "/trap?kind=alarm_remove&version=2c&target=127.0.0.1:11162" > /dev/null
+for _ in $(seq 20); do [ "$(trapstate upsAlarm/upsAlarmLowBattery)" == CLEARED ] && break; sleep 0.5; done
+check "and its removal clears it" CLEARED "$(trapstate upsAlarm/upsAlarmLowBattery)"
+check "a trap alarm's state is the driver's: not written" 409 "$(write "$(stid trap:linkDown/2)" 1)"
+snmpsim "/trap?kind=linkdown&version=2c&target=127.0.0.1:11162&community=wrong" > /dev/null
+sleep 1
+check "traps listed with the alarm each raised or cleared; one with another community dropped" "4 clear upsAlarm/upsAlarmLowBattery" \
+	"$(api GET "/gateways/$SNMPGW/snmp/traps" > /dev/null; json '.__len__()') $(json '[0]["action"]') $(json '[0]["alarm_key"]')"
+sleep 2
+kill "$EVSUB" 2> /dev/null
+check "the alarms reach the namespace as the machine's events" True \
+	"$(grep -c 'Link down: 2' "$WORK/snmp-events.txt" | found)"
+check "rival: the agent's objects are not found" 404 "$(rapi GET "/gateways/$SNMPGW/snmp/objects")"
+check "rival: nor its traps, nor a walk" "404 404" "$(rapi GET "/gateways/$SNMPGW/snmp/traps") $(rapi POST "/gateways/$SNMPGW/snmp/discover" '{}')"
+check "CLI: openedge gateways snmp objects" True "$("$WORK/cli" gateways snmp objects "$SNMPGW" --preset ups | grep -c upsOutputVoltage | found)"
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
+	"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"list_snmp_traps\",\"arguments\":{\"gateway_id\":$SNMPGW,\"limit\":2}}}" \
+	| timeout 20 "$WORK/cli" mcp > "$WORK/mcp-snmp.out" 2> "$WORK/mcp-snmp.log"
+check "MCP: list_snmp_traps" True "$(grep -c 'upsAlarm' "$WORK/mcp-snmp.out" | found)"
+# Sparkplug B: the UPS is an edge node; its points are born with their unit.
+UPS_NODE=ups_$SNMPGW
+host rebirth --user "$SP_USER" --password "$SP_PASS" --node "$UPS_NODE"
+spbwait "any(m['type']=='DBIRTH' and m['node']=='$UPS_NODE' for m in L)"
+check "Sparkplug: the UPS's battery voltage is born with its unit" "V" \
+	"$(spb "[x['properties'].get('engUnit') for m in L if m['type']=='DBIRTH' and m['node']=='$UPS_NODE' for x in m['metrics'] if x['alias']==$BATV][-1]")"
+snmpsim "/set?oid=1.3.6.1.2.1.33.1.2.5.0&value=2702" > /dev/null
+spbwait "any(m['type']=='DDATA' and m['node']=='$UPS_NODE' and any(x['alias']==$BATV and x['value']==270.2 for x in m['metrics']) for m in L)"
+check "Sparkplug: its change is reported by exception (DDATA)" True \
+	"$(spb "any(m['type']=='DDATA' and m['node']=='$UPS_NODE' and any(x['alias']==$BATV and x['value']==270.2 for x in m['metrics']) for m in L)")"
+
+echo "== EtherNet/IP: a Logix controller read by name, batched, written"
+# cpppo (an independent EtherNet/IP implementation, its Logix simulator)
+# plays the controller: atomic tags, an array, a STRING, a UDT member by
+# path, a program-scope tag; the identity object for the generic attribute.
+"$BACNET_PY" -I -m cpppo.server.enip --address 127.0.0.1:44818 'Speed=REAL' 'Count=DINT' 'Levels=REAL[10]' \
+	'Small=SINT' 'Line_Name=STRING' 'Motor.Speed=REAL' 'Motor.Running=BOOL' 'Program:Main.Counter=INT' 'Status=DINT' \
+	> "$WORK/cpppo.log" 2>&1 &
+PIDS+=($!)
+sleep 3
+check "an EtherNet/IP gateway without its controller is refused" 400 "$(api POST /gateways \
+	'{"name":"EBAD","area_id":1,"driver_type":"ETHERNET_IP","enabled":false,"connection_config":{"path":"1,0"}}')"
+api POST /gateways '{"name":"PLC Logix","area_id":1,"driver_type":"ETHERNET_IP","scan_rate_ms":500,"enabled":true,"connection_config":{"host":"127.0.0.1","port":44818,"path":"1,0"}}' > /dev/null
+ENIPGW=$(json '["id"]')
+while IFS='|' read -r code alias dt; do
+	api POST /tags "{\"gateway_id\":$ENIPGW,\"code\":\"$code\",\"alias\":\"$alias\",\"data_type\":\"$dt\",\"historize\":true}" > /dev/null
+done <<'EOF'
+Speed|enip_speed|REAL
+Count|enip_count|DINT
+Levels[3]|enip_level3|REAL
+Small:SINT|enip_small|INT
+Line_Name|enip_line|STRING
+Motor.Speed|enip_motor_speed|REAL
+Motor.Running|enip_motor_running|BOOL
+Program:Main.Counter|enip_counter|INT
+Status.5|enip_status5|BOOL
+@1/1/7:SHORT_STRING|enip_product|STRING
+EOF
+etid() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT id FROM tags WHERE gateway_id = $ENIPGW AND alias = '$1'"; }
+env "${COMMON[@]}" MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" \
+	GATEWAY_ID="$ENIPGW" ORG_ID=2 SPOOL_DIR="$WORK/spool-enip" "$WORK/driver-enip" > "$WORK/driver-enip.log" 2>&1 &
+PIDS+=($!)
+for _ in $(seq 30); do [ "$(current "$(etid enip_speed)")" == 0 ] && break; sleep 1; done
+check "read by name in Multiple Service Packets on one connection" "0 0 0" \
+	"$(current "$(etid enip_speed)") $(current "$(etid enip_count)") $(current "$(etid enip_counter)")"
+check "the identity's product name, a generic CIP attribute" True "$(python3 -c "print(len('''$(current "$(etid enip_product)")''') > 0)")"
+check "writes are off until the gateway allows them" 409 "$(write "$(etid enip_speed)" 12.5)"
+api PUT "/gateways/$ENIPGW" '{"connection_config":{"host":"127.0.0.1","port":44818,"path":"1,0","writes_enabled":true}}' > /dev/null
+sleep 2
+sub "cmd/write/result/$ENIPGW"; sleep 1; write "$(etid enip_speed)" 12.5 > /dev/null; wait "$SUB_PID"
+check "Write Tag reaches the controller and is read back" "written and read back 12.5" "$(result '["message"]') $(result '["read_back"]')"
+for p in "enip_count -70000" "enip_level3 3.25" "enip_small -5" "enip_motor_speed 1450" "enip_motor_running true" "enip_counter 7"; do
+	set -- $p
+	[ "$(write "$(etid "$1")" "$2")" == 200 ] || echo "  (write $1 answered $(cat "$WORK/last.json"))"
+done
+[ "$(api POST "/tags/$(etid enip_line)/write" '{"value":"Linea 1"}')" == 200 ] || echo "  (write enip_line answered $(cat "$WORK/last.json"))"
+sleep 3
+check "DINT, an array element, a SINT, a UDT member, a BOOL member, a program tag" "-70000 3.25 -5 1450 True 7" \
+	"$(current "$(etid enip_count)") $(current "$(etid enip_level3)") $(current "$(etid enip_small)") $(current "$(etid enip_motor_speed)") $(current "$(etid enip_motor_running)") $(current "$(etid enip_counter)")"
+check "a STRING" "Linea 1" "$(current "$(etid enip_line)")"
+check "out of a SINT's range refused by the driver" False \
+	"$(sub "cmd/write/result/$ENIPGW"; sleep 1; write "$(etid enip_small)" 300 > /dev/null; wait "$SUB_PID"; result '["success"]')"
+sleep 2
+check "values reach the history" t "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) > 0 FROM tag_history WHERE tag_id = $(etid enip_count) AND value = -70000")"
+check "rival: the controller's tag list is not found" "404 404" "$(rapi GET "/gateways/$ENIPGW/enip/tags") $(rapi POST "/gateways/$ENIPGW/enip/import" '{"tags":["Speed"]}')"
+check "the upload of a controller without a Symbol object still reads its identity" 202 "$(api POST "/gateways/$ENIPGW/enip/discover")"
+for _ in $(seq 30); do
+	api GET "/gateways/$ENIPGW/enip/tags" > /dev/null
+	s=$(python3 -c "import json; print((json.load(open('$WORK/last.json')).get('discovery') or {}).get('status',''))")
+	[ "$s" == done ] || [ "$s" == error ] && break
+	sleep 1
+done
+check "…its product name recorded" True "$(python3 -c "import json; print(bool((json.load(open('$WORK/last.json'))['discovery'] or {}).get('product_name')))")"
+api POST "/gateways/$ENIPGW/enip/import" '{"points":[{"code":"Levels[4]","name":"Livello 4"},{"code":"Status.6"}]}' > /dev/null
+check "import by code: a path and a bit (bit types inferred)" "2 BOOL" "$(json '["created"]') $(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT data_type FROM tags WHERE gateway_id = $ENIPGW AND code = 'Status.6'")"
+
+echo "== Wireless M-Bus: meters heard through an iM871A on a serial port, decrypted, imported"
+# The stick (test/acceptance/wmbussim.py) is a pseudo-terminal: telegrams
+# built and AES-encrypted in Python (pycryptodome), not by our decoder:
+# a mode-5 water meter, an ELL AES-CTR heat meter, a meter in clear, and a
+# neighbour's meter whose key nobody has.
+"$BACNET_PY" -I test/acceptance/wmbussim.py --path-file "$WORK/wmbus-tty" --control 18092 --interval 1 > "$WORK/wmbussim.log" 2>&1 &
+PIDS+=($!)
+for _ in $(seq 30); do [ -s "$WORK/wmbus-tty" ] && break; sleep 0.2; done
+WTTY=$(cat "$WORK/wmbus-tty")
+check "a wM-Bus gateway without its stick is refused" 400 "$(api POST /gateways \
+	'{"name":"WBAD","area_id":1,"driver_type":"WMBUS","enabled":false,"connection_config":{"mode":"T1"}}')"
+api POST /gateways "{\"name\":\"Contatori radio\",\"area_id\":1,\"driver_type\":\"WMBUS\",\"enabled\":true,\"connection_config\":{\"device\":\"$WTTY\",\"mode\":\"T1\",\"stale_s\":30}}" > /dev/null
+WMGW=$(json '["id"]')
+env "${COMMON[@]}" MQTT_USERNAME="$ORG_MQTT_USER" MQTT_PASSWORD="$ORG_MQTT_PASS" ENCRYPTION_KEY=acceptance-encryption-key-32byte \
+	GATEWAY_ID="$WMGW" ORG_ID=2 SPOOL_DIR="$WORK/spool-wmbus" "$WORK/driver-wmbus" > "$WORK/driver-wmbus.log" 2>&1 &
+PIDS+=($!)
+for _ in $(seq 30); do
+	api GET "/gateways/$WMGW/wmbus/meters" > /dev/null
+	[ "$(python3 -c "import json; print(len(json.load(open('$WORK/last.json'))['meters']))")" == 4 ] && break
+	sleep 1
+done
+check "the stick set to T1 with the RSSI on (iM871A SET_CONFIG)" a5010306000203300100 \
+	"$(curl -s http://127.0.0.1:18092/state | python3 -c 'import sys,json; print(json.load(sys.stdin)["config_requests"][0])')"
+wm() { python3 -c "import json; m=[x for x in json.load(open('$WORK/last.json'))['meters'] if x['id']=='$1'][0]; print($2)"; }
+check "four meters heard, with manufacturer, medium and signal" "11223344 DME water -60" \
+	"$(wm 11223344 "m['id'], m['manufacturer'], m['medium_name'], m['rssi_dbm']")"
+check "the meter in clear decoded" "98.765 m³" "$(wm 11223344 "m['records'][0]['value'], m['records'][0]['unit']")"
+check "encrypted meters wait for their key" "True False False" "$(wm 12345678 "m['encrypted'], m['decrypted'], m['has_key']")"
+check "a key that is not 32 hex digits is refused" 400 "$(api PUT "/gateways/$WMGW/wmbus/meters/12345678/key" '{"key":"0011"}')"
+check "the water meter's key (mode 5, AES-CBC)" 200 "$(api PUT "/gateways/$WMGW/wmbus/meters/12345678/key" '{"key":"00010203-04050607-08090A0B-0C0D0E0F"}')"
+check "the heat meter's key (ELL, AES-CTR)" 200 "$(api PUT "/gateways/$WMGW/wmbus/meters/87654321/key" '{"key":"F0E1D2C3B4A5968778695A4B3C2D1E0F"}')"
+check "the key is stored encrypted, never in the clear" f \
+	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT bool_or(key_enc ILIKE '%0f0e1%' OR key_enc ILIKE '%F0E1D2%') FROM wmbus_keys WHERE gateway_id = $WMGW")"
+check "and never shown back" "None True" "$(api GET "/gateways/$WMGW/wmbus/meters" > /dev/null; wm 12345678 "m.get('key'), m['has_key']")"
+for _ in $(seq 30); do
+	api GET "/gateways/$WMGW/wmbus/meters" > /dev/null
+	[ "$(wm 87654321 "m['decrypted'] and len(m['records'] or []) == 3")" == True ] && [ "$(wm 12345678 "m['decrypted']")" == True ] && break
+	sleep 1
+done
+check "decrypted: the water meter's volume, the heat meter's energy" "12.345 m³ 1250 kWh" \
+	"$(wm 12345678 "m['records'][0]['value'], m['records'][0]['unit']") $(wm 87654321 "int(m['records'][0]['value']), m['records'][0]['unit']")"
+check "the neighbour's meter stays encrypted" "False encrypted: the meter has no key" "$(wm 99887766 "m['decrypted'], m['error']")"
+api POST "/gateways/$WMGW/wmbus/import" '{"meters":["87654321"],"points":[{"meter":"12345678","record":0,"name":"Acqua generale"},{"meter":"12345678","record":2},{"meter":"11223344","record":0}]}' > /dev/null
+check "the heat meter's three current values and three records made tags" 6 "$(json '["created"]')"
+wtid() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT id FROM tags WHERE gateway_id = $WMGW AND code = '$1'"; }
+check "a tag named and with its unit" "Heat (outlet) 87654321 Flow temperature °C" \
+	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT alias || ' ' || eu_unit FROM tags WHERE id = $(wtid 87654321/2)")"
+for _ in $(seq 30); do [ "$(current "$(wtid 12345678/0)")" == 12.345 ] && break; sleep 1; done
+check "values read from the telegrams" "12.345 10 1250 65.2 98.765" \
+	"$(current "$(wtid 12345678/0)") $(current "$(wtid 12345678/2)") $(current "$(wtid 87654321/0)") $(current "$(wtid 87654321/2)") $(current "$(wtid 11223344/0)")"
+curl -s "http://127.0.0.1:18092/set?meter=12345678&volume=12.5" > /dev/null
+for _ in $(seq 20); do [ "$(current "$(wtid 12345678/0)")" == 12.5 ] && break; sleep 0.5; done
+check "the next telegram arrives" 12.5 "$(current "$(wtid 12345678/0)")"
+sleep 3
+check "and the history" t "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) > 0 FROM tag_history WHERE tag_id = $(wtid 12345678/0) AND value = 12.5")"
+check "a meter is not commanded" 409 "$(write "$(wtid 12345678/0)" 1)"
+check "rival: the meters are not found, nor their keys" "404 404" \
+	"$(rapi GET "/gateways/$WMGW/wmbus/meters") $(rapi PUT "/gateways/$WMGW/wmbus/meters/12345678/key" '{"key":"000102030405060708090A0B0C0D0E0F"}')"
+check "the key deleted: the meter is encrypted again" 204 "$(api DELETE "/gateways/$WMGW/wmbus/meters/87654321/key")"
+for _ in $(seq 20); do
+	api GET "/gateways/$WMGW/wmbus/meters" > /dev/null
+	[ "$(wm 87654321 "m['decrypted']")" == False ] && break
+	sleep 1
+done
+check "…and its tags go bad" "False 2" "$(wm 87654321 "m['decrypted']") $(api GET "/tags/$(wtid 87654321/0)/current" > /dev/null; json '.get("q")')"
+check "CLI: openedge gateways wmbus meters" True "$("$WORK/cli" gateways wmbus meters "$WMGW" | grep -c 99887766 | found)"
 
 echo "== Unified Namespace: machine state, shift, explorer"
 check "a machine without a state tag takes its state from the API" 200 \

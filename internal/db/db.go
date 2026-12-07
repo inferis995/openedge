@@ -881,14 +881,16 @@ func runAutoMigrations(db *sql.DB) error {
 
 	// NOTE: the admin bootstrap deliberately does NOT run here. See BootstrapAdmin.
 
-	// Migration: the valid driver types (LORAWAN, BACNET_IP, KNX_IP, then MBUS).
+	// Migration: the valid driver types (LORAWAN, BACNET_IP, KNX_IP, MBUS,
+	// CALCULATED, then SNMP, ETHERNET_IP and WMBUS).
 	// The CHECK constraint must be dropped and re-created because PostgreSQL
 	// does not support ALTER CONSTRAINT … for CHECK constraints.
 	_, _ = db.ExecContext(context.Background(),
 		`ALTER TABLE gateways DROP CONSTRAINT IF EXISTS gateways_driver_type_check`)
 	if _, err := db.ExecContext(context.Background(),
 		`ALTER TABLE gateways ADD CONSTRAINT gateways_driver_type_check
-		 CHECK (driver_type IN ('S7','MODBUS_TCP','MQTT','OPC_UA','LORAWAN','BACNET_IP','KNX_IP','MBUS','CALCULATED'))`); err != nil {
+		 CHECK (driver_type IN ('S7','MODBUS_TCP','MQTT','OPC_UA','LORAWAN','BACNET_IP','KNX_IP','MBUS','CALCULATED',
+		                        'SNMP','ETHERNET_IP','WMBUS'))`); err != nil {
 		log.Printf("Warning: failed to update gateways_driver_type_check: %v", err)
 	}
 
@@ -1043,6 +1045,100 @@ func runAutoMigrations(db *sql.DB) error {
 			finished_at TIMESTAMPTZ,
 			meters      INT NOT NULL DEFAULT 0,
 			error       TEXT
+		)`,
+		// SNMP: the objects driver-snmp's last walk found (oid without the
+		// leading dot, the preset that walked it), the walk's status and
+		// the agent's identity, and the traps received (the last thousand
+		// per gateway, with the alarm they raised or cleared).
+		`CREATE TABLE IF NOT EXISTS snmp_objects (
+			gateway_id INT NOT NULL REFERENCES gateways(id) ON DELETE CASCADE,
+			oid        TEXT NOT NULL,
+			preset     TEXT NOT NULL DEFAULT '',
+			type       TEXT NOT NULL DEFAULT '',
+			value      TEXT NOT NULL DEFAULT '',
+			walked_at  TIMESTAMPTZ,
+			PRIMARY KEY (gateway_id, oid)
+		)`,
+		`CREATE TABLE IF NOT EXISTS snmp_discovery (
+			gateway_id    INT PRIMARY KEY REFERENCES gateways(id) ON DELETE CASCADE,
+			status        TEXT NOT NULL,
+			started_at    TIMESTAMPTZ,
+			finished_at   TIMESTAMPTZ,
+			objects       INT NOT NULL DEFAULT 0,
+			error         TEXT,
+			sys_descr     TEXT,
+			sys_name      TEXT,
+			sys_object_id TEXT
+		)`,
+		`CREATE TABLE IF NOT EXISTS snmp_traps (
+			id          BIGSERIAL PRIMARY KEY,
+			gateway_id  INT NOT NULL REFERENCES gateways(id) ON DELETE CASCADE,
+			received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+			source      TEXT NOT NULL DEFAULT '',
+			version     TEXT NOT NULL DEFAULT '',
+			inform      BOOLEAN NOT NULL DEFAULT false,
+			trap_oid    TEXT NOT NULL DEFAULT '',
+			trap_name   TEXT NOT NULL DEFAULT '',
+			varbinds    JSONB,
+			alarm_key   TEXT,
+			action      TEXT
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_snmp_traps_gateway ON snmp_traps (gateway_id, id DESC)`,
+		// EtherNet/IP: the controller's tags as driver-enip last uploaded
+		// them (controller scope, and program scope as "Program:Name.Tag"),
+		// with their type, dimensions and a structure's members; the
+		// upload's status and the controller's identity.
+		`CREATE TABLE IF NOT EXISTS enip_tags (
+			gateway_id  INT NOT NULL REFERENCES gateways(id) ON DELETE CASCADE,
+			name        TEXT NOT NULL,
+			program     TEXT NOT NULL DEFAULT '',
+			type        TEXT NOT NULL DEFAULT '',
+			type_code   INT NOT NULL DEFAULT 0,
+			dims        INT[],
+			members     JSONB,
+			uploaded_at TIMESTAMPTZ,
+			PRIMARY KEY (gateway_id, name)
+		)`,
+		`CREATE TABLE IF NOT EXISTS enip_discovery (
+			gateway_id   INT PRIMARY KEY REFERENCES gateways(id) ON DELETE CASCADE,
+			status       TEXT NOT NULL,
+			started_at   TIMESTAMPTZ,
+			finished_at  TIMESTAMPTZ,
+			tags         INT NOT NULL DEFAULT 0,
+			error        TEXT,
+			product_name TEXT,
+			vendor       TEXT,
+			revision     TEXT,
+			serial       TEXT
+		)`,
+		// Wireless M-Bus: every meter driver-wmbus heard (identity, radio
+		// mode, signal, whether its telegrams decrypt, the records of the
+		// last one), and the meters' AES keys, encrypted with ENCRYPTION_KEY.
+		`CREATE TABLE IF NOT EXISTS wmbus_meters (
+			gateway_id   INT NOT NULL REFERENCES gateways(id) ON DELETE CASCADE,
+			meter_id     TEXT NOT NULL,
+			manufacturer TEXT NOT NULL DEFAULT '',
+			version      INT,
+			device_type  INT,
+			medium_name  TEXT NOT NULL DEFAULT '',
+			mode         TEXT NOT NULL DEFAULT '',
+			rssi_dbm     INT,
+			security     INT NOT NULL DEFAULT 0,
+			decrypted    BOOLEAN NOT NULL DEFAULT false,
+			error        TEXT,
+			records      JSONB,
+			telegrams    BIGINT NOT NULL DEFAULT 0,
+			first_seen   TIMESTAMPTZ NOT NULL DEFAULT now(),
+			last_seen    TIMESTAMPTZ NOT NULL DEFAULT now(),
+			PRIMARY KEY (gateway_id, meter_id)
+		)`,
+		`CREATE TABLE IF NOT EXISTS wmbus_keys (
+			gateway_id INT NOT NULL REFERENCES gateways(id) ON DELETE CASCADE,
+			meter_id   TEXT NOT NULL,
+			key_enc    TEXT NOT NULL,
+			updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+			updated_by TEXT,
+			PRIMARY KEY (gateway_id, meter_id)
 		)`,
 		`CREATE TABLE IF NOT EXISTS bacnet_discovery (
 			gateway_id  INT PRIMARY KEY REFERENCES gateways(id) ON DELETE CASCADE,

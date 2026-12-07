@@ -19,6 +19,7 @@ func TestBACnetDriversRunOnTheHostNetwork(t *testing.T) {
 		{"KNX_IP", "bridge", false},
 		{"MODBUS_TCP", "host", false},
 		{"OPC_UA", nil, false},
+		{"SNMP", nil, false},
 	} {
 		g := models.Gateway{DriverType: c.driver, ConnectionConfig: models.ConnectionConfig{}}
 		if c.mode != nil {
@@ -27,6 +28,15 @@ func TestBACnetDriversRunOnTheHostNetwork(t *testing.T) {
 		if got := usesHostNetwork(&g); got != c.host {
 			t.Errorf("%s %v: host network %v", c.driver, c.mode, got)
 		}
+	}
+	// SNMP: on the host network only to receive traps.
+	traps := models.Gateway{DriverType: "SNMP", ConnectionConfig: models.ConnectionConfig{"host": "10.0.0.5", "trap_port": 1162.0}}
+	if !usesHostNetwork(&traps) {
+		t.Error("an SNMP gateway receiving traps is not on the host network")
+	}
+	traps.ConnectionConfig["network_mode"] = "bridge"
+	if usesHostNetwork(&traps) {
+		t.Error("network_mode bridge ignored")
 	}
 	t.Setenv("HOST_NET_DB_PORT", "15432")
 	if h, p, mh, mp := hostNetworkEndpoints(); h != "127.0.0.1" || p != "15432" || mh != "127.0.0.1" || mp != "18830" {
@@ -53,6 +63,8 @@ func TestSerialDevice(t *testing.T) {
 		{"MBUS", models.ConnectionConfig{"host": "10.0.0.9"}, ""},
 		{"MBUS", models.ConnectionConfig{"transport": "serial", "device": "/dev/../etc/passwd"}, ""},
 		{"MODBUS_TCP", models.ConnectionConfig{"transport": "serial", "device": "/dev/ttyUSB0"}, ""},
+		{"WMBUS", models.ConnectionConfig{"device": "/dev/ttyUSB1"}, "/dev/ttyUSB1"},
+		{"WMBUS", models.ConnectionConfig{"transport": "tcp", "host": "10.0.0.4", "port": 4001.0}, ""},
 	} {
 		g := models.Gateway{DriverType: c.driver, ConnectionConfig: c.cfg}
 		if got := serialDevice(&g); got != c.want {

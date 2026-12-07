@@ -945,6 +945,9 @@ const TagsPage = () => {
                                 <SelectItem value="BACNET_IP">BACnet/IP</SelectItem>
                                 <SelectItem value="KNX_IP">KNX/IP</SelectItem>
                                 <SelectItem value="MBUS">M-Bus</SelectItem>
+                                <SelectItem value="SNMP">SNMP</SelectItem>
+                                <SelectItem value="ETHERNET_IP">EtherNet/IP</SelectItem>
+                                <SelectItem value="WMBUS">Wireless M-Bus</SelectItem>
                             </SelectContent>
                         </Select>
                     </div>
@@ -1106,6 +1109,9 @@ const TagsPage = () => {
                                                                 selectedGatewayDriverType === 'BACNET_IP' ? '1001/AI:3' :
                                                                 selectedGatewayDriverType === 'KNX_IP' ? '1/1/1:9.001' :
                                                                 selectedGatewayDriverType === 'MBUS' ? '5/0' :
+                                                                selectedGatewayDriverType === 'SNMP' ? '1.3.6.1.2.1.33.1.2.4.0' :
+                                                                selectedGatewayDriverType === 'ETHERNET_IP' ? 'Program:Main.Motor.Speed' :
+                                                                selectedGatewayDriverType === 'WMBUS' ? '12345678/0' :
                                                                 tr('tagsPage.code_placeholder')
                                                             }
                                                         />
@@ -1120,6 +1126,15 @@ const TagsPage = () => {
                                                         )}
                                                         {selectedGatewayDriverType === 'KNX_IP' && (
                                                             <p className="text-[10px] text-emerald-600">{tr('knx.code_help')}</p>
+                                                        )}
+                                                        {selectedGatewayDriverType === 'SNMP' && (
+                                                            <p className="text-[10px] text-sky-600">{tr('snmp.code_help')}</p>
+                                                        )}
+                                                        {selectedGatewayDriverType === 'ETHERNET_IP' && (
+                                                            <p className="text-[10px] text-orange-600">{tr('enip.code_help')}</p>
+                                                        )}
+                                                        {selectedGatewayDriverType === 'WMBUS' && (
+                                                            <p className="text-[10px] text-teal-600">{tr('wmbus.code_help')}</p>
                                                         )}
                                                         {selectedGatewayDriverType === 'MBUS' && (
                                                             <p className="text-[10px] text-amber-600">{tr('mbus.code_help')}</p>

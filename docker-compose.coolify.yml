@@ -359,6 +359,33 @@ services:
     deploy:
       replicas: 0
 
+  driver-snmp:
+    profiles: ["edge"]
+    build:
+      context: .
+      dockerfile: services/driver-snmp/Dockerfile
+    image: industrial-driver-snmp:latest
+    deploy:
+      replicas: 0
+
+  driver-enip:
+    profiles: ["edge"]
+    build:
+      context: .
+      dockerfile: services/driver-enip/Dockerfile
+    image: industrial-driver-enip:latest
+    deploy:
+      replicas: 0
+
+  driver-wmbus:
+    profiles: ["edge"]
+    build:
+      context: .
+      dockerfile: services/driver-wmbus/Dockerfile
+    image: industrial-driver-wmbus:latest
+    deploy:
+      replicas: 0
+
   # ── Forecaster — optional, profile: forecast ────────────────────────────────
   # Timestral on CPU for tag forecasts (docs/FORECASTING.md, "Installare il
   # modello"). Enable the "forecast" profile in Coolify, and set

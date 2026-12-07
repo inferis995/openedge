@@ -370,7 +370,7 @@ pubblicare nulla. `DRIVER_NETWORK=<nome>` la forza se serve.
 | `docker-compose.coolify.yml` | Coolify — standalone. Driver-manager con `--profile edge` |
 
 **Driver inclusi automaticamente** (nessun file extra necessario):
-Modbus TCP · Siemens S7 · OPC-UA · MQTT · Redis · **LoRaWAN** · **BACnet/IP** · **KNX/IP** · **M-Bus** — tutti buildati con `make start`.
+Modbus TCP · Siemens S7 · OPC-UA · MQTT · Redis · **LoRaWAN** · **BACnet/IP** · **KNX/IP** · **M-Bus** · **SNMP** · **EtherNet/IP** · **wM-Bus** — tutti buildati con `make start`.
 Il driver-manager li spawna via Docker socket quando crei un Gateway nella UI.
 
 **BACnet/IP**: il container del driver usa la rete dell'host (deve sentire i broadcast
@@ -417,6 +417,30 @@ secondario a 8 cifre, per i contatori lasciati all'indirizzo 0). Scansione dal p
 `openedge gateways mbus scan <gw> --wait`, poi `openedge gateways mbus import <gw> --meter 5`. Unità
 normalizzate: kWh, MJ, m³, W, m³/h, °C, K, bar, h. Ciclo di scansione minimo 10 s; per i contatori a
 batteria 15 minuti o più. Sola lettura: nessun comando.
+
+**SNMP** (UPS, PDU, switch, quadri): un gateway = un agente. `host`, `port` 161, `version` 1/2c/3; v1/v2c
+`community` (e `write_community`), v3 `username`, `auth_protocol` (MD5, SHA, SHA224…SHA512), `auth_passphrase`,
+`priv_protocol` (DES, AES, AES192, AES256…), `priv_passphrase`. Codice tag = OID dell'istanza con il fattore
+della MIB: `1.3.6.1.2.1.33.1.2.5.0*0.1`. Scansione (GETBULK) dal pannello "Oggetti" o
+`openedge gateways snmp walk <gw> --preset ups --wait`, poi `openedge gateways snmp import <gw> --preset ups`.
+Trap e inform: `trap_port` (1024-65535, es. 1162; il driver non è root: sugli apparati impostare quella porta o
+reindirizzare la 162) → il driver gira sulla rete dell'host; linkDown/linkUp, allarmi UPS-MIB, UPS a batteria e
+riavvii diventano allarmi su tag `trap:<regola>/<istanza>`; regole proprie in `trap_alarms`. SET solo con
+`writes_enabled: true`. Guida: docs/DRIVERS.md.
+
+**EtherNet/IP** (Rockwell ControlLogix/CompactLogix e dispositivi CIP): `host`, `port` 44818, `path` "1,0"
+(backplane, slot; vuoto per una 5380 sulla porta integrata, Micro800, inverter). Codice tag = nome simbolico:
+`Motor_Speed`, `Program:Main.Ricetta.Passi[3].Temp`, `Stato.5` (bit), `:SINT`/`:LREAL`/`:STRING` se serve;
+attributi CIP `@1/1/7`. Letture a pacchetti (Multiple Service Packet) su una connessione (Forward Open).
+Lista tag dal pannello "Tag" o `openedge gateways enip upload <gw> --wait`, poi
+`openedge gateways enip import <gw> --tag Motor`. Scritture solo con `writes_enabled: true`.
+
+**Wireless M-Bus** (contatori radio): chiavetta IMST iM871A sulla porta USB del box (`device` `/dev/ttyUSB0`:
+il driver-manager la passa al container) o dietro un server seriale-TCP (`"transport":"tcp"`, `host`, `port`);
+`mode` T1 (default), C1, S1. Codice tag = `contatore/record`, es. `12345678/0`. I contatori cifrati (AES-128 modo 5
+o ELL) hanno bisogno della chiave del fornitore: pannello "Contatori" o
+`openedge gateways wmbus key <gw> 12345678 <32 cifre hex>`; serve `ENCRYPTION_KEY` sul server (409 altrimenti),
+la chiave è conservata cifrata e non viene mai mostrata. Sola lettura.
 
 **Inoltro MQTT per organizzazione**: Impostazioni organizzazione → MQTT → "Inoltro verso broker esterni" (o
 `openedge forwards create <org> "MES fornitore" --host broker.cliente.it --user u --password p --prefix aeroporto/bms --site 3`).

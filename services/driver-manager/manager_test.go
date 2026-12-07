@@ -25,6 +25,9 @@ func TestImageNameForDriver(t *testing.T) {
 		{"BACNET_IP", "industrial-driver-bacnet:latest"},
 		{"KNX_IP", "industrial-driver-knx:latest"},
 		{"MBUS", "industrial-driver-mbus:latest"},
+		{"SNMP", "industrial-driver-snmp:latest"},
+		{"ETHERNET_IP", "industrial-driver-enip:latest"},
+		{"WMBUS", "industrial-driver-wmbus:latest"},
 		{"REDIS", "industrial-driver-redis:latest"},
 		{"UNKNOWN", ""},
 	}

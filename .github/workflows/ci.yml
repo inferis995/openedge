@@ -127,10 +127,15 @@ jobs:
       # (pysparkplug, Tahu's schema) for sparkplug_host.py: the drivers are
       # checked against them, not against implementations written by us. pypdf reads
       # the scheduled reports' PDFs (test/acceptance/reportmail.py).
-      - name: Install BACpypes3, xknx, pyMeterBus, pysparkplug and pypdf
+      # pysnmp plays the SNMP agent (snmpsim.py), cpppo's Logix simulator
+      # the EtherNet/IP controller, pycryptodome encrypts the wireless
+      # M-Bus telegrams of wmbussim.py: none of them shares code with the
+      # drivers (gosnmp, gologix and internal/wmbus).
+      - name: Install BACpypes3, xknx, pyMeterBus, pysparkplug, pypdf, pysnmp, cpppo and pycryptodome
         run: |
           python3 -m venv "$RUNNER_TEMP/bacnet"
-          "$RUNNER_TEMP/bacnet/bin/pip" install -q bacpypes3==0.1.1 xknx==4.1.1 pyMeterBus==0.8.5 pysparkplug==0.6.1 pypdf==7.3.0
+          "$RUNNER_TEMP/bacnet/bin/pip" install -q bacpypes3==0.1.1 xknx==4.1.1 pyMeterBus==0.8.5 pysparkplug==0.6.1 pypdf==7.3.0 \
+            pysnmp==7.1.35 cpppo==5.8.0 pycryptodome==3.24.1
           echo "OPENEDGE_BACNET_PYTHON=$RUNNER_TEMP/bacnet/bin/python" >> "$GITHUB_ENV"
 
       - name: Tests against Postgres

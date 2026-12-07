@@ -248,6 +248,12 @@ jobs:
             path: services/driver-knx
           - service: driver-mbus
             path: services/driver-mbus
+          - service: driver-snmp
+            path: services/driver-snmp
+          - service: driver-enip
+            path: services/driver-enip
+          - service: driver-wmbus
+            path: services/driver-wmbus
           - service: engine-historian
             path: services/engine-historian
 

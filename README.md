@@ -87,7 +87,7 @@ Each customer organization is fully isolated: siloed data, siloed MQTT credentia
 
 **Data & Control**
 - **Active/standby servers** — streaming replication, drivers only on the active server, failover by promoting the standby's database (docs/HIGH_AVAILABILITY.md)
-- **Multi-Protocol Drivers** — Modbus TCP, Siemens S7, OPC UA, MQTT, Redis, LoRaWAN, BACnet/IP (network scan and point import, native alarms acknowledged back to the device, commands at a BACnet priority, schedules, history recovered from trend logs), KNX/IP (tunnelling or routing, group addresses imported from the ETS project, bus monitor, commands), M-Bus (heat, water and electricity meters through a level converter: primary and secondary address scan, records with units)
+- **Multi-Protocol Drivers** — Modbus TCP, Siemens S7, OPC UA, MQTT, Redis, LoRaWAN, BACnet/IP (network scan and point import, native alarms acknowledged back to the device, commands at a BACnet priority, schedules, history recovered from trend logs), KNX/IP (tunnelling or routing, group addresses imported from the ETS project, bus monitor, commands), M-Bus (heat, water and electricity meters through a level converter: primary and secondary address scan, records with units), SNMP (UPS, PDUs, switches: v1/v2c/v3, walk of the standard MIBs and import, traps and informs as alarms, SET), EtherNet/IP (Rockwell Logix tags by name, UDT members, batched reads, tag list upload, generic CIP attributes), wireless M-Bus (radio meters through an iM871A stick, AES-128 decryption with keys stored encrypted) — see [docs/DRIVERS.md](docs/DRIVERS.md)
 - **Real-Time Processing** — Sub-second latency with Redis caching and WebSocket push
 - **Time-Series Database** — TimescaleDB with automatic retention policies
 - **Write Commands** — Bidirectional PLC control via MQTT (i3X write permission)
@@ -795,9 +795,9 @@ read its comment for what that check does and does not prove.
 
 The same binary speaks [Model Context Protocol](https://modelcontextprotocol.io),
 so Claude Code — or any MCP client — can read plant data and act on it.
-**Ninety-eight tools**, covering tags, alarms, gateways, sites, areas, synoptics and HTML
+**One hundred and eight tools**, covering tags, alarms, gateways, sites, areas, synoptics and HTML
 widgets, equipment templates (a unit's synoptic drawn from its points), fleet, LoRaWAN,
-BACnet (scan, import, alarms, commands, schedules and calendars, trend logs), KNX (ETS import, bus monitor), M-Bus (meter scan and import), OEE and losses, forecasts and machines, shifts and
+BACnet (scan, import, alarms, commands, schedules and calendars, trend logs), KNX (ETS import, bus monitor), M-Bus (meter scan and import), SNMP (walk, import, traps), EtherNet/IP (tag list upload and import), wireless M-Bus (meters, keys, import), OEE and losses, forecasts and machines, shifts and
 maintenance, scheduled reports, calculated tags and rules, the module catalog, and the AI-Ops endpoints.
 
 **Local — stdio.** The client starts the process and talks over its standard

@@ -758,7 +758,7 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 		{
 			Name: "create_gateway",
 			Description: "Create a gateway (a field device connection). driver_type selects the protocol: " +
-				"MODBUS_TCP, S7, OPC_UA, MQTT, LORAWAN, BACNET_IP, KNX_IP or MBUS. connection_config carries the " +
+				"MODBUS_TCP, S7, OPC_UA, MQTT, LORAWAN, BACNET_IP, KNX_IP, MBUS, SNMP, ETHERNET_IP or WMBUS. connection_config carries the " +
 				"protocol's settings, e.g. {\"ip\":\"192.168.1.10\",\"port\":502} for Modbus TCP, " +
 				"{\"ip\":\"192.168.1.20\",\"rack\":0,\"slot\":1} for S7, " +
 				"{\"broker_host\":\"…\",\"broker_port\":1883,\"broker_username\":\"…\",\"broker_password\":\"…\"," +
@@ -768,11 +768,16 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 				"{\"gateway_ip\":\"192.168.1.10\"} for a KNX bus through a KNX/IP interface (or {\"mode\":\"routing\"} " +
 				"for a KNX/IP router; then import_knx_group_addresses with the ETS export), " +
 				"{\"host\":\"192.168.1.30\",\"port\":10001} for M-Bus meters behind a serial-over-TCP converter " +
-				"(then scan_mbus_network).",
+				"(then scan_mbus_network), {\"host\":\"192.168.1.40\",\"version\":\"2c\",\"community\":\"public\"} for an SNMP agent " +
+				"(UPS, PDU, switch; version 3 with username, auth_protocol, auth_passphrase, priv_protocol, priv_passphrase; " +
+				"trap_port 1162 to receive traps; then scan_snmp_agent), {\"host\":\"192.168.1.50\",\"path\":\"1,0\"} for an " +
+				"EtherNet/IP controller (Logix in slot 0; then upload_enip_tags), {\"device\":\"/dev/ttyUSB0\",\"mode\":\"T1\"} " +
+				"for wireless M-Bus meters through an iM871A stick (then list_wmbus_meters). Writes on SNMP and EtherNet/IP " +
+				"need writes_enabled true.",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{
 				"name":              propStr("Gateway name"),
 				"area_id":           propInt("Parent area ID"),
-				"driver_type":       propStr("MODBUS_TCP, S7, OPC_UA, MQTT, LORAWAN, BACNET_IP, KNX_IP or MBUS"),
+				"driver_type":       propStr("MODBUS_TCP, S7, OPC_UA, MQTT, LORAWAN, BACNET_IP, KNX_IP, MBUS, SNMP, ETHERNET_IP or WMBUS"),
 				"connection_config": propAny("Protocol settings as an object. OPC UA: endpoint, security_mode (None|Sign|SignAndEncrypt|Auto), security_policy (e.g. Basic256Sha256, or Auto), auth_mode (Anonymous|Username|Certificate), username, password"),
 				"scan_rate_ms":      propInt("Poll interval in milliseconds (default 1000)"),
 			}, []string{"name", "area_id", "driver_type", "connection_config"}),
@@ -882,6 +887,9 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 	tools = append(tools, bacnetTools()...)
 	tools = append(tools, knxTools()...)
 	tools = append(tools, mbusTools()...)
+	tools = append(tools, snmpTools()...)
+	tools = append(tools, enipTools()...)
+	tools = append(tools, wmbusTools()...)
 	tools = append(tools, equipmentTools()...)
 	tools = append(tools, unsTools()...)
 	tools = append(tools, moduleTools()...)
@@ -1099,6 +1107,15 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		return out, err
 	}
 	if out, ok, err := s.mbusTool(name, args); ok {
+		return out, err
+	}
+	if out, ok, err := s.snmpTool(name, args); ok {
+		return out, err
+	}
+	if out, ok, err := s.enipTool(name, args); ok {
+		return out, err
+	}
+	if out, ok, err := s.wmbusTool(name, args); ok {
 		return out, err
 	}
 	if out, ok, err := s.equipmentTool(name, args); ok {
