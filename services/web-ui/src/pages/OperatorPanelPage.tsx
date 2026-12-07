@@ -144,7 +144,7 @@ function OrderCard({ asset }: { asset: number }) {
                 <div className="flex justify-between text-sm"><span className="text-muted-foreground">{t('mes.orders.progress')}</span><span className="font-semibold tabular-nums">{pct(o.progress)} %</span></div>
                 <Progress value={o.progress} />
             </div>
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
                 <Figure size="lg" label={t('mes.orders.good')} value={fmtNum(o.good_qty)} unit={`/ ${fmtNum(o.quantity)} ${o.uom}`} tone="good" />
                 <Figure size="lg" label={t('mes.orders.scrap')} value={fmtNum(o.scrap_qty)} unit={o.uom} tone={o.scrap_qty ? 'warn' : undefined} />
                 <Figure size="lg" label="OEE" value={pct(cur.oee.oee)} unit="%" help={t('vx.oee_formula')} period={t('vx.panel.this_order')} />

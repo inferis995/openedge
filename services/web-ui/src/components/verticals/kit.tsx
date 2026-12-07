@@ -63,10 +63,10 @@ export function KpiTile({ label, value, unit, period, help, tone, icon: Icon, cl
 }) {
     return (
         <div className={cn('min-w-0 rounded-lg border bg-card p-3', className)} data-slot="kpi-tile">
-            <div className="flex items-start gap-1">
-                {Icon && <Icon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
+            <div className="flex h-5 items-center gap-1">
+                {Icon && <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
                 <div className="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground">{label}</div>
-                {help && <InfoTip className="-mr-1 -mt-1">{help}</InfoTip>}
+                {help && <InfoTip className="-my-1 -mr-1">{help}</InfoTip>}
             </div>
             <div className={cn('mt-0.5 font-semibold tabular-nums leading-tight', size === 'lg' ? 'text-3xl' : 'text-2xl', tone && TONE_TEXT[tone])}>
                 <span className="break-words">{value}</span>

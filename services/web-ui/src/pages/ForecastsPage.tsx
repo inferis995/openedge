@@ -35,6 +35,8 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import type { TrendDataPoint } from '@/types/trend';
 import { PageHeader } from '@/components/ui/page-header';
+import { EmptyState as UiEmptyState } from '@/components/ui/empty-state';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 
 type StatusFilter = 'all' | ForecastStatus | 'other' | 'at_risk' | 'anomalous';
 const OTHER: ForecastStatus[] = ['disabled', 'error', 'pending'];
@@ -50,7 +52,7 @@ export default function ForecastsPage() {
     const tab = ['settings', 'machines', 'production'].includes(params.get('tab') ?? '') ? params.get('tab') as string : 'tags';
     const setTab = (v: string) => setParams(p => { p.set('tab', v); return p; }, { replace: true });
 
-    const { data, isLoading, isError } = useQuery({
+    const { data, isLoading, error, refetch } = useQuery({
         queryKey: ['forecast-overview', selectedOrgId],
         queryFn: () => forecastOverviewApi.get(),
         enabled: !!selectedOrgId,
@@ -69,6 +71,7 @@ export default function ForecastsPage() {
         <div className="space-y-6">
             <PageHeader
                 title={t('forecast.page_title')}
+                icon={TrendingUp}
                 description={t('forecast.page_subtitle')}
                 actions={<>
                 {data && (
@@ -103,8 +106,8 @@ export default function ForecastsPage() {
                             <Button size="sm" variant="outline" className="shrink-0" onClick={() => setTab('settings')}>{t('forecast.setup_complete')}</Button>
                         </div>
                     )}
-                    {isLoading && <p className="text-sm text-muted-foreground">{t('forecast.loading')}</p>}
-                    {isError && <p className="text-sm text-destructive">{t('forecast.failed')}</p>}
+                    {isLoading && <PageSkeleton variant="cards" rows={3} />}
+                    {error && !data && <ErrorState title={t('forecast.failed')} error={error} onRetry={() => void refetch()} />}
                     {data && <TagsSection tags={data.tags} />}
                 </TabsContent>
                 <TabsContent value="machines" className="mt-6">
@@ -123,9 +126,7 @@ export default function ForecastsPage() {
 }
 
 function EmptyState({ text }: { text: string }) {
-    return (
-        <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">{text}</div>
-    );
+    return <UiEmptyState icon={TrendingUp} title={text} className="rounded-lg border border-dashed" />;
 }
 
 // ── Tags ─────────────────────────────────────────────────────────────────────

@@ -131,7 +131,7 @@ export default function EnergyDashboardPage() {
             tooltip: { ...chartBase(ct).tooltip, trigger: 'item', formatter: '{b}: {c} kWh ({d}%)' },
             legend: { ...chartBase(ct).legend, bottom: 0 },
             series: [{
-                type: 'pie', radius: ['45%', '70%'], label: { color: ct.text, formatter: '{b}\n{d}%' },
+                type: 'pie', radius: ['45%', '70%'], label: { color: ct.text, formatter: '{b} {d}%' },
                 data: Object.entries(totals).map(([k, v], i) => ({ name: k, value: Math.round(v * 10) / 10, itemStyle: { color: bandColor(k, i) } })),
             }],
         };

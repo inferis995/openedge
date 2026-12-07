@@ -66,17 +66,17 @@ export default function FddRuleDialog({ rule, def, canEdit, saving, onSave, onCl
                 <fieldset disabled={!canEdit} className="grid gap-4">
                     <label className="flex items-center gap-3 text-sm"><Switch checked={enabled} onCheckedChange={setEnabled} /> {t('vx.fdd.rule_enabled')}</label>
                     <div className="grid gap-3 sm:grid-cols-2">
-                        <div className="grid gap-1">
+                        <div className="grid content-start gap-1">
                             <Label htmlFor="fdd-sev">{t('bld.fdd.severity')}</Label>
                             <select id="fdd-sev" className={selectClass} value={severity} onChange={(e) => setSeverity(e.target.value)}>
                                 {['info', 'warning', 'critical'].map((s) => <option key={s} value={s}>{t(`bld.severity.${s}`, { defaultValue: s })}</option>)}
                             </select>
                         </div>
-                        <div className="grid gap-1">
+                        <div className="grid content-start gap-1">
                             <Label htmlFor="fdd-for">{t('vx.fdd.persistence')}</Label>
-                            <div className="flex gap-2">
-                                <Input id="fdd-for" inputMode="decimal" className="flex-1" value={forValue} onChange={(e) => setForValue(e.target.value)} />
-                                <select className={`${selectClass} w-24`} value={forUnit} aria-label={t('vx.fdd.time_unit')} onChange={(e) => setForUnit(e.target.value as 's' | 'min')}>
+                            <div className="grid grid-cols-[1fr_6rem] gap-2">
+                                <Input id="fdd-for" inputMode="decimal" value={forValue} onChange={(e) => setForValue(e.target.value)} />
+                                <select className={selectClass} value={forUnit} aria-label={t('vx.fdd.time_unit')} onChange={(e) => setForUnit(e.target.value as 's' | 'min')}>
                                     <option value="s">{t('vx.fdd.seconds')}</option>
                                     <option value="min">{t('vx.fdd.minutes')}</option>
                                 </select>

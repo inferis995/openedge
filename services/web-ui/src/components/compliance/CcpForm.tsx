@@ -67,9 +67,9 @@ export default function CcpForm({ value, onChange }: { value: Partial<CCP>; onCh
                     </Button>
                 </div>
                 <div className="grid gap-3 md:grid-cols-2">
-                    <div className="grid gap-1"><Label htmlFor="ccp-name">{t('compliance.name')}</Label>
+                    <div className="grid content-start gap-1"><Label htmlFor="ccp-name">{t('compliance.name')}</Label>
                         <Input id="ccp-name" value={value.name ?? ''} placeholder={t('vx.ccp.name_placeholder')} onChange={(e) => set({ name: e.target.value })} /></div>
-                    <div className="grid gap-1"><Label htmlFor="ccp-kind">{t('haccp.kind_label')}</Label>
+                    <div className="grid content-start gap-1"><Label htmlFor="ccp-kind">{t('haccp.kind_label')}</Label>
                         <NativeSelect id="ccp-kind" value={value.kind} onChange={(e) => {
                             const kind = e.target.value as CCPKind;
                             const p = CCP_PRESETS[kind];
@@ -78,9 +78,9 @@ export default function CcpForm({ value, onChange }: { value: Partial<CCP>; onCh
                         }}>
                             {CCP_KINDS.map((k) => <option key={k} value={k}>{t(`haccp.kind.${k}`)}</option>)}
                         </NativeSelect></div>
-                    <div className="grid gap-1"><Label htmlFor="ccp-loc">{t('haccp.location')}</Label>
+                    <div className="grid content-start gap-1"><Label htmlFor="ccp-loc">{t('haccp.location')}</Label>
                         <Input id="ccp-loc" value={value.location ?? ''} placeholder={t('vx.ccp.location_placeholder')} onChange={(e) => set({ location: e.target.value })} /></div>
-                    <div className="grid gap-1"><Label htmlFor="ccp-hazard">{t('haccp.hazard')}</Label>
+                    <div className="grid content-start gap-1"><Label htmlFor="ccp-hazard">{t('haccp.hazard')}</Label>
                         <Input id="ccp-hazard" value={value.hazard ?? ''} placeholder={t('vx.ccp.hazard_placeholder')} onChange={(e) => set({ hazard: e.target.value })} /></div>
                 </div>
             </section>
@@ -98,7 +98,7 @@ export default function CcpForm({ value, onChange }: { value: Partial<CCP>; onCh
                             </div>
                         </div>
                     ))}
-                    <div className="grid gap-1">
+                    <div className="grid content-start gap-1">
                         <Label htmlFor="ccp-unit">{t('haccp.unit')}</Label>
                         <Input id="ccp-unit" list="ccp-units" value={unit} onChange={(e) => set({ unit: e.target.value })} />
                         <datalist id="ccp-units">{CCP_UNITS.map((u) => <option key={u} value={u} />)}</datalist>
@@ -118,14 +118,14 @@ export default function CcpForm({ value, onChange }: { value: Partial<CCP>; onCh
             <section className="space-y-3">
                 <h3 className="text-sm font-semibold">{t('vx.ccp.monitoring')}</h3>
                 <div className="grid gap-3 md:grid-cols-3">
-                    <div className="grid gap-1 md:col-span-3"><Label htmlFor="ccp-tag">{t('vx.ccp.source')}</Label>
+                    <div className="grid content-start gap-1 md:col-span-3"><Label htmlFor="ccp-tag">{t('vx.ccp.source')}</Label>
                         <TagSelect id="ccp-tag" value={value.tag_id ?? ''} onChange={(v) => set({ tag_id: v === '' ? null : v })} />
                         <p className="text-xs text-muted-foreground">{manual ? t('vx.ccp.manual_hint') : t('vx.ccp.tag_hint')}</p></div>
-                    <div className="grid gap-1"><Label htmlFor="ccp-int">{t('vx.ccp.interval')}</Label>
+                    <div className="grid content-start gap-1"><Label htmlFor="ccp-int">{t('vx.ccp.interval')}</Label>
                         <div className="relative"><Input id="ccp-int" type="number" min={1} className="pr-12" value={value.interval_minutes ?? 60} onChange={(e) => set({ interval_minutes: Number(e.target.value) })} />
                             <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">min</span></div></div>
                     {!manual && (
-                        <div className="grid gap-1"><Label htmlFor="ccp-delay">{t('vx.ccp.delay')}</Label>
+                        <div className="grid content-start gap-1"><Label htmlFor="ccp-delay">{t('vx.ccp.delay')}</Label>
                             <div className="relative"><Input id="ccp-delay" type="number" min={0} className="pr-12"
                                 value={Math.round((value.deviation_delay_s ?? 0) / 60)} onChange={(e) => set({ deviation_delay_s: Math.max(0, Number(e.target.value)) * 60 })} />
                                 <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">min</span></div>
