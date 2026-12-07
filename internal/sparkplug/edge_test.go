@@ -289,6 +289,42 @@ func TestTheGatewayHealthDrivesTheDevices(t *testing.T) {
 	}
 }
 
+// The gateway's health is applied in the order it came: a link that drops
+// and comes back ends with its devices born, however fast the messages
+// follow each other. One goroutine per message applied them in any order,
+// and an "offline" that ran last left the devices dead on a live link.
+func TestTheLastHealthStatusWins(t *testing.T) {
+	for i := 0; i < 200; i++ {
+		e, b := start(t)
+		c := b.conn(t, 0)
+		h := c.subs[topics.Health(3, 7)]
+		for j := 0; j < 5; j++ {
+			h(topics.Health(3, 7), []byte("offline"), false)
+			h(topics.Health(3, 7), []byte("online"), false)
+		}
+		settled := func() bool {
+			e.mu.Lock()
+			online := e.online
+			e.mu.Unlock()
+			last := ""
+			for _, m := range c.messages()[3:] {
+				last = strings.Split(m.topic, "/")[2]
+			}
+			return online && len(e.health) == 0 && (last == "" || last == "DBIRTH")
+		}
+		waitFor(t, settled)
+		time.Sleep(5 * time.Millisecond) // nothing older comes after it
+		if !settled() {
+			var kinds []string
+			for _, m := range c.messages() {
+				kinds = append(kinds, strings.Split(m.topic, "/")[2])
+			}
+			t.Fatalf("run %d: the link is up and its devices died after: %v", i, kinds)
+		}
+		e.Close()
+	}
+}
+
 func TestARebirthRequestRepeatsTheBirths(t *testing.T) {
 	_, b := start(t)
 	c := b.conn(t, 0)
