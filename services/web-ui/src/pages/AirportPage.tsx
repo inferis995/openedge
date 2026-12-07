@@ -33,7 +33,7 @@ function FlightRow({ f }: { f: Flight }) {
             <TableCell>{f.airline}</TableCell>
             <TableCell>{f.gate || f.stand}</TableCell>
             <TableCell className="tabular-nums">{time(f.scheduled, i18n.language)}</TableCell>
-            <TableCell className={`tabular-nums ${late ? 'text-amber-500' : ''}`}>{time(f.estimated, i18n.language)}</TableCell>
+            <TableCell className={`tabular-nums ${late ? 'text-status-warning' : ''}`}>{time(f.estimated, i18n.language)}</TableCell>
             <TableCell className="tabular-nums">{time(f.actual, i18n.language)}</TableCell>
             <TableCell className="text-right tabular-nums">{f.passengers ?? ''}</TableCell>
             <TableCell>{cancelled ? <Badge variant="secondary">{t('bld.air.cancelled')}</Badge> : f.status}</TableCell>

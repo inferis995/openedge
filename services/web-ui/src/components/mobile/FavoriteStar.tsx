@@ -25,7 +25,7 @@ export function FavoriteStar({ tagId, machinePath, className }: { tagId?: number
         <Button type="button" variant="ghost" size="icon" onClick={toggle} disabled={busy}
             aria-pressed={!!current} aria-label={label} title={label}
             className={cn('size-11 md:size-8 shrink-0', className)}>
-            <Star className={cn('size-5 md:size-4', current && 'fill-amber-400 text-amber-500')} aria-hidden />
+            <Star className={cn('size-5 md:size-4', current && 'fill-status-warning text-status-warning')} aria-hidden />
         </Button>
     );
 }

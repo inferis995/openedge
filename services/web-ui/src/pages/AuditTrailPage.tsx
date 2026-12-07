@@ -78,12 +78,12 @@ const AuditTrailPage = () => {
             />
 
             <div className="grid gap-3 md:grid-cols-3">
-                <div className={`rounded-lg border p-4 ${last && !last.ok ? 'border-red-500 bg-red-500/5' : ''}`}>
+                <div className={`rounded-lg border p-4 ${last && !last.ok ? 'border-status-critical bg-status-critical/5' : ''}`}>
                     <div className="text-xs text-muted-foreground">{t('compliance.audit.chain_state')}</div>
                     {!last ? <div className="text-lg font-semibold">{t('compliance.audit.never_verified')}</div> : last.ok ? (
-                        <div className="flex items-center gap-2 text-lg font-semibold text-green-600"><ShieldCheck size={18} /> {t('compliance.audit.state_ok')}</div>
+                        <div className="flex items-center gap-2 text-lg font-semibold text-status-good"><ShieldCheck size={18} /> {t('compliance.audit.state_ok')}</div>
                     ) : (
-                        <div className="text-red-600">
+                        <div className="text-status-critical">
                             <div className="flex items-center gap-2 text-lg font-semibold"><ShieldAlert size={18} /> {t('compliance.audit.state_broken')}</div>
                             <div className="text-sm">{t('compliance.audit.first_broken', { seq: last.seq ?? '?', kind: last.kind ?? '' })}</div>
                         </div>
@@ -142,12 +142,12 @@ const AuditTrailPage = () => {
                             {records.map((r) => {
                                 const broken = last && !last.ok && last.seq === r.seq;
                                 return (
-                                    <TableRow key={r.id} className={`cursor-pointer ${broken ? 'bg-red-500/10' : ''}`} onClick={() => setOpen(r)}>
+                                    <TableRow key={r.id} className={`cursor-pointer ${broken ? 'bg-status-critical/10' : ''}`} onClick={() => setOpen(r)}>
                                         <TableCell className="tabular-nums">{r.seq}</TableCell>
                                         <TableCell className="whitespace-nowrap">{fmtTime(r.at)}</TableCell>
                                         <TableCell>{r.username || '—'}</TableCell>
                                         <TableCell className="font-mono text-xs">{r.action}{r.pre_existing && <Badge variant="outline" className="ml-2">{t('compliance.audit.pre_existing')}</Badge>}</TableCell>
-                                        <TableCell>{r.success ? <Badge className="border-none bg-green-500/15 text-green-600">OK</Badge> : <Badge className="border-none bg-red-500/15 text-red-600">{t('compliance.audit.failed')}</Badge>}</TableCell>
+                                        <TableCell>{r.success ? <Badge className="border-none bg-status-good/15 text-status-good">OK</Badge> : <Badge className="border-none bg-status-critical/15 text-status-critical">{t('compliance.audit.failed')}</Badge>}</TableCell>
                                         <TableCell className="max-w-xs truncate font-mono text-xs">{r.details ? JSON.stringify(r.details) : ''}</TableCell>
                                         <TableCell className="font-mono text-xs" title={r.hash}>{short(r.hash)}</TableCell>
                                     </TableRow>

@@ -1,24 +1,14 @@
 import { useTranslation } from 'react-i18next';
-import { Card, CardContent } from '@/components/ui/card';
+import type { ReactNode } from 'react';
+import { KpiTile } from '@/components/verticals/kit';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { monthPeriod, type Period } from '@/api/energy';
 import type { Site } from '@/types';
 import { selectClass } from '@/lib/energyFormat';
 
-export function Tile({ label, value, unit, hint }: { label: string; value: string; unit?: string; hint?: string }) {
-    return (
-        <Card>
-            <CardContent className="p-4">
-                <div className="text-xs text-muted-foreground">{label}</div>
-                <div className="text-2xl font-semibold tabular-nums mt-1">
-                    {value}
-                    {unit && <span className="text-sm font-normal text-muted-foreground ml-1">{unit}</span>}
-                </div>
-                {hint && <div className="text-[11px] text-muted-foreground mt-0.5">{hint}</div>}
-            </CardContent>
-        </Card>
-    );
+export function Tile({ label, value, unit, hint, help }: { label: string; value: string; unit?: string; hint?: string; help?: ReactNode }) {
+    return <KpiTile label={label} value={value} unit={unit} period={hint} help={help} className="p-4" />;
 }
 
 /** The period and the site of a page: this month, last month or any days. */

@@ -30,10 +30,10 @@ const RANGE_CFG: Record<Range, { days: number; label: string }> = {
 
 const bandColor = (v: number): string => {
     if (v === 0) return 'bg-muted/30 text-muted-foreground';
-    if (v >= 85) return 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/40';
-    if (v >= 65) return 'bg-amber-500/20 text-amber-600 dark:text-amber-400 border-amber-500/40';
-    if (v >= 40) return 'bg-orange-500/20 text-orange-600 dark:text-orange-400 border-orange-500/40';
-    return 'bg-red-500/20 text-red-600 dark:text-red-400 border-red-500/40';
+    if (v >= 85) return 'bg-status-good/20 text-status-good border-status-good/40';
+    if (v >= 65) return 'bg-status-warning/20 text-status-warning border-status-warning/40';
+    if (v >= 40) return 'bg-status-warning/20 text-status-warning border-status-warning/40';
+    return 'bg-status-critical/20 text-status-critical border-status-critical/40';
 };
 
 const formatDayLabel = (iso: string, lang: string): string => {
@@ -109,7 +109,7 @@ export const OEEShiftMatrix = ({ profileId }: Props) => {
                         <Loader2 className="animate-spin" /> &nbsp; {t('common.loading')}
                     </div>
                 ) : isError ? (
-                    <div className="h-48 flex items-center justify-center text-sm text-red-500">
+                    <div className="h-48 flex items-center justify-center text-sm text-status-critical">
                         {t('oee.shift_matrix_error')}
                     </div>
                 ) : shifts.length === 0 ? (

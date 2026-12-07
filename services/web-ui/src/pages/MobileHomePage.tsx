@@ -97,7 +97,7 @@ function AlarmSummary() {
     const unacked = open.filter((a) => a.status === 'ACTIVE');
     const critical = unacked.filter((a) => a.severity === 'critical').length;
     return (
-        <Card className={cn(critical > 0 && 'border-red-600/60')}>
+        <Card className={cn(critical > 0 && 'border-status-critical/60')}>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="flex items-center gap-2 text-base">
                     <Bell className="size-5" aria-hidden /> {t('mobile.home.alarms')}
@@ -154,7 +154,7 @@ function FavoriteValues({ favorites }: { favorites: { id: number; tag: FavoriteT
     return (
         <>
             <p className="text-xs text-muted-foreground">
-                <span className={cn('mr-1.5 inline-block size-2 rounded-full align-middle', connected ? 'bg-emerald-500' : 'bg-muted-foreground/50')} aria-hidden />
+                <span className={cn('mr-1.5 inline-block size-2 rounded-full align-middle', connected ? 'bg-status-good' : 'bg-muted-foreground/50')} aria-hidden />
                 {connected ? t('mobile.home.live') : t('mobile.home.not_live')}
             </p>
             <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -174,7 +174,7 @@ function FavoriteValues({ favorites }: { favorites: { id: number; tag: FavoriteT
                                     {tag.unit && <span className="text-xs text-muted-foreground">{tag.unit}</span>}
                                 </span>
                                 <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                                    <span className={cn('size-2 rounded-full', quality === 0 ? 'bg-emerald-500' : quality === undefined ? 'bg-muted-foreground/40' : 'bg-red-500')} aria-hidden />
+                                    <span className={cn('size-2 rounded-full', quality === 0 ? 'bg-status-good' : quality === undefined ? 'bg-muted-foreground/40' : 'bg-status-critical')} aria-hidden />
                                     {quality !== undefined && quality !== 0 && <span>{t('mobile.home.bad_quality')}</span>}
                                     {v?.timestamp ? timeAgo(v.timestamp, i18n.language) : ''}
                                 </span>
@@ -241,7 +241,7 @@ function GatewayStatus() {
         <section aria-labelledby="gw-status" className="space-y-2">
             <div className="flex items-center justify-between">
                 <h2 id="gw-status" className="text-base font-semibold">{t('mobile.home.gateways')}</h2>
-                {!isLoading && <span className={cn('text-sm', offline > 0 ? 'font-medium text-red-700 dark:text-red-400' : 'text-muted-foreground')}>
+                {!isLoading && <span className={cn('text-sm', offline > 0 ? 'font-medium text-status-critical' : 'text-muted-foreground')}>
                     {offline > 0 ? t('mobile.home.gateways_offline', { count: offline }) : t('mobile.home.gateways_ok')}
                 </span>}
             </div>
@@ -258,8 +258,8 @@ function GatewayStatus() {
                                 </span>
                             </span>
                             <span className={cn('inline-flex items-center gap-1.5 text-xs font-medium',
-                                !g.enabled ? 'text-muted-foreground' : on ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400')}>
-                                <span className={cn('size-2.5 rounded-full', !g.enabled ? 'bg-muted-foreground/50' : on ? 'bg-emerald-500' : 'bg-red-500')} aria-hidden />
+                                !g.enabled ? 'text-muted-foreground' : on ? 'text-status-good' : 'text-status-critical')}>
+                                <span className={cn('size-2.5 rounded-full', !g.enabled ? 'bg-muted-foreground/50' : on ? 'bg-status-good' : 'bg-status-critical')} aria-hidden />
                                 {!g.enabled ? t('mobile.home.gw_disabled') : on ? t('mobile.home.gw_online') : t('mobile.home.gw_offline')}
                             </span>
                         </li>

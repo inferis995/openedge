@@ -72,7 +72,7 @@ export default function WorkOrderDetail({ id, compact = false }: { id: number; c
                     {(w.checklist ?? []).map(c => (
                         <button key={c.id} type="button" className={`flex w-full items-center gap-2 rounded border p-2 text-left ${compact ? 'p-3' : ''}`}
                             disabled={w.status !== 'in_progress'} onClick={() => check.mutate({ item: c.id, done: !c.done })}>
-                            {c.done ? <CheckCircle2 className="h-5 w-5 text-emerald-500" /> : <Circle className="h-5 w-5" />}
+                            {c.done ? <CheckCircle2 className="h-5 w-5 text-status-good" /> : <Circle className="h-5 w-5" />}
                             <span className={c.done ? 'line-through text-muted-foreground' : ''}>{c.text}</span>
                         </button>
                     ))}
@@ -118,7 +118,7 @@ export default function WorkOrderDetail({ id, compact = false }: { id: number; c
                     {w.allowed.includes('assign') && !compact && (
                         <div><Label>{t('bld.cmms.assignee')}</Label><Input value={assignee} onChange={e => setAssignee(e.target.value)} /></div>
                     )}
-                    {w.allowed.includes('complete') && stepsLeft > 0 && <p className="text-xs text-amber-500">{t('bld.cmms.steps_left', { n: stepsLeft })}</p>}
+                    {w.allowed.includes('complete') && stepsLeft > 0 && <p className="text-xs text-status-warning">{t('bld.cmms.steps_left', { n: stepsLeft })}</p>}
                     <div className={`flex flex-wrap gap-2 ${compact ? 'flex-col' : ''}`}>
                         {w.allowed.filter(a => !compact || ['start', 'hold', 'resume', 'complete'].includes(a)).map(a => (
                             <Button key={a} className={big} variant={a === 'complete' || a === 'start' ? 'default' : 'outline'}

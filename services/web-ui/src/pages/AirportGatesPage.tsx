@@ -66,16 +66,16 @@ function GateTimeline({ gate }: { gate: Gate }) {
                         </div>
                     ))}
                     {windows.map((s, i) => (
-                        <div key={`w${i}`} className="absolute top-3 h-4 rounded bg-sky-500/40 border border-sky-500" style={{ left: `${s.left}%`, width: `${s.width}%` }} title={t('bld.air.window')} />
+                        <div key={`w${i}`} className="absolute top-3 h-4 rounded bg-status-info/40 border border-status-info" style={{ left: `${s.left}%`, width: `${s.width}%` }} title={t('bld.air.window')} />
                     ))}
                     {runs.map((s, i) => (
-                        <div key={`r${i}`} className="absolute top-8 h-3 rounded bg-emerald-500" style={{ left: `${s.left}%`, width: `${s.width}%` }} title={t('bld.air.ran')} />
+                        <div key={`r${i}`} className="absolute top-8 h-3 rounded bg-status-good" style={{ left: `${s.left}%`, width: `${s.width}%` }} title={t('bld.air.ran')} />
                     ))}
-                    <div className="absolute top-0 bottom-0 border-l-2 border-red-500" style={{ left: `${nowLeft}%` }} />
+                    <div className="absolute top-0 bottom-0 border-l-2 border-status-critical" style={{ left: `${nowLeft}%` }} />
                 </div>
                 <div className="flex gap-4 text-xs text-muted-foreground mt-1">
-                    <span><span className="inline-block w-3 h-2 bg-sky-500/40 border border-sky-500 mr-1" />{t('bld.air.window')}</span>
-                    <span><span className="inline-block w-3 h-2 bg-emerald-500 mr-1" />{t('bld.air.ran')}</span>
+                    <span><span className="inline-block w-3 h-2 bg-status-info/40 border border-status-info mr-1" />{t('bld.air.window')}</span>
+                    <span><span className="inline-block w-3 h-2 bg-status-good mr-1" />{t('bld.air.ran')}</span>
                     {plan.data?.next && <span>{t('bld.air.next', { at: new Date(plan.data.next.start).toLocaleTimeString(i18n.language) })}</span>}
                     <span>{t('bld.air.flights_n', { n: plan.data?.flights.length ?? 0 })}</span>
                 </div>

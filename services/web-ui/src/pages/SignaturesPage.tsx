@@ -140,7 +140,7 @@ function PolicyForm({ initial, sharedAccounts }: { initial: AccountPolicy; share
                 <div className="flex flex-wrap gap-2">
                     {sharedAccounts.map((u) => (
                         <Badge key={u.id} variant="outline" className="gap-2">{u.username}
-                            <button type="button" className="text-red-600" onClick={() => shared.mutate({ id: u.id, on: false })}>×</button>
+                            <button type="button" className="text-status-critical" onClick={() => shared.mutate({ id: u.id, on: false })}>×</button>
                         </Badge>
                     ))}
                 </div>
@@ -186,7 +186,7 @@ function ReviewsTab() {
                                 <TableRow key={r.id} className="cursor-pointer" onClick={() => { setNotes(''); setOpenId(r.id); }}>
                                     <TableCell>{r.id}</TableCell>
                                     <TableCell>{fmtTime(r.created_at)}</TableCell>
-                                    <TableCell className={late ? 'text-red-600' : ''}>{fmtTime(r.due_at)}</TableCell>
+                                    <TableCell className={late ? 'text-status-critical' : ''}>{fmtTime(r.due_at)}</TableCell>
                                     <TableCell><Badge variant="outline">{t(`compliance.reviews.${r.status}`)}</Badge></TableCell>
                                     <TableCell>{r.completed_by ? `${r.completed_by} — ${fmtTime(r.completed_at)}` : '—'}</TableCell>
                                 </TableRow>

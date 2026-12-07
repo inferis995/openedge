@@ -27,14 +27,15 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ChefHat as ChefHatIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { PageHeader } from '@/components/ui/page-header';
+import { TableStateRow } from '@/components/verticals/kit';
 
 // Status badge for recipe runs. Maps the backend status enum to a
 // neutral Tailwind palette so future statuses fall through to "slate".
 const statusBadge = (s: string): { label: string; cls: string } => {
     switch (s) {
-        case 'success': return { label: i18n.t('recipesPage.status_success'), cls: 'bg-green-500/10 text-green-500 border-none' };
-        case 'partial': return { label: i18n.t('recipesPage.status_partial'), cls: 'bg-orange-500/10 text-orange-500 border-none' };
-        case 'failed':  return { label: i18n.t('recipesPage.status_failed'),  cls: 'bg-red-500/10 text-red-500 border-none' };
+        case 'success': return { label: i18n.t('recipesPage.status_success'), cls: 'bg-status-good/10 text-status-good border-none' };
+        case 'partial': return { label: i18n.t('recipesPage.status_partial'), cls: 'bg-status-warning/10 text-status-warning border-none' };
+        case 'failed':  return { label: i18n.t('recipesPage.status_failed'),  cls: 'bg-status-critical/10 text-status-critical border-none' };
         case 'pending': return { label: i18n.t('recipesPage.status_pending'), cls: 'bg-slate-500/10 text-slate-300 border-none' };
         default:        return { label: s,          cls: 'bg-slate-500/10 text-slate-300 border-none' };
     }
@@ -57,7 +58,7 @@ const RecipesPage = () => {
         onError: (e) => showApiError(e, tr('compliance.signatures.recipe_release_failed')),
     });
 
-    const { data: recipes = [], isLoading } = useQuery({
+    const { data: recipes = [], isLoading, error: listError, refetch: refetchList } = useQuery({
         queryKey: ['recipes'],
         queryFn: recipesApi.getAll,
     });
@@ -218,9 +219,7 @@ const RecipesPage = () => {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        {isLoading ? (
-                            <TableRow><TableCell colSpan={6} className="h-24 text-center">{tr('common.loading')}</TableCell></TableRow>
-                        ) : recipes.length === 0 ? (
+                        {isLoading || listError ? (<TableStateRow colSpan={6} loading={isLoading} error={listError} onRetry={() => void refetchList()} />) : recipes.length === 0 ? (
                             <TableRow><TableCell colSpan={6}>
                                 <EmptyState
                                     icon={ChefHatIcon}
@@ -247,25 +246,25 @@ const RecipesPage = () => {
                                             </Button>
                                             {esign && (
                                                 <Button variant="ghost" size="icon" title={tr('compliance.signatures.release_recipe')}
-                                                    className="h-10 sm:h-8 w-10 sm:w-8 text-emerald-600 hover:bg-emerald-500/10"
+                                                    className="h-10 sm:h-8 w-10 sm:w-8 text-status-good hover:bg-emerald-500/10"
                                                     onClick={() => release.mutate(r.id)}>
                                                     <PenLine size={16} />
                                                 </Button>
                                             )}
                                             <Button variant="ghost" size="icon" title={tr('recipes.history')}
-                                                className="h-10 sm:h-8 w-10 sm:w-8 text-amber-500 hover:bg-amber-500/10"
+                                                className="h-10 sm:h-8 w-10 sm:w-8 text-status-warning hover:bg-amber-500/10"
                                                 onClick={() => openRuns(r)}>
                                                 <HistoryIcon size={16} />
                                             </Button>
                                             {isAdmin() && (
                                                 <>
                                                     <Button variant="ghost" size="icon" title={tr('common.edit')}
-                                                        className="h-10 sm:h-8 w-10 sm:w-8 text-blue-500 hover:bg-blue-500/10"
+                                                        className="h-10 sm:h-8 w-10 sm:w-8 text-status-info hover:bg-blue-500/10"
                                                         onClick={() => openEdit(r)}>
                                                         <Pencil size={16} />
                                                     </Button>
                                                     <Button variant="ghost" size="icon" title={tr('common.delete')}
-                                                        className="h-10 sm:h-8 w-10 sm:w-8 text-red-500 hover:bg-red-500/10"
+                                                        className="h-10 sm:h-8 w-10 sm:w-8 text-status-critical hover:bg-red-500/10"
                                                         onClick={() => handleDelete(r)}>
                                                         <Trash2 size={16} />
                                                     </Button>
@@ -326,7 +325,7 @@ const RecipesPage = () => {
                                                         <Input value={row.value} onChange={(e) => updateValue(row.tag_id, e.target.value)} />
                                                     </TableCell>
                                                     <TableCell>
-                                                        <Button variant="ghost" size="icon" className="h-9 sm:h-7 w-9 sm:w-7 text-red-500"
+                                                        <Button variant="ghost" size="icon" className="h-9 sm:h-7 w-9 sm:w-7 text-status-critical"
                                                             onClick={() => removeTag(row.tag_id)}>
                                                             <Trash2 size={14} />
                                                         </Button>
@@ -414,8 +413,8 @@ const RecipesPage = () => {
                                                 <TableCell>
                                                     {r ? (
                                                         r.ok
-                                                            ? <Badge className="bg-green-500/10 text-green-500 border-none">OK</Badge>
-                                                            : <span className="text-xs text-red-500">{r.error ?? tr('recipesPage.write_failed')}</span>
+                                                            ? <Badge className="bg-status-good/10 text-status-good border-none">OK</Badge>
+                                                            : <span className="text-xs text-status-critical">{r.error ?? tr('recipesPage.write_failed')}</span>
                                                     ) : '—'}
                                                 </TableCell>
                                             )}

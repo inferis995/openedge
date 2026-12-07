@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { GitBranch, Plus, Search, ArrowRight, ArrowLeft } from 'lucide-react';
+import { Boxes, GitBranch, Plus, Search, ArrowRight, ArrowLeft } from 'lucide-react';
 
 import { mesApi, type Lot } from '@/api/mes';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
@@ -15,6 +15,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Field, NativeSelect, StatusBadge } from '@/components/mes/common';
 import { fmtNum, fmtTime } from '@/lib/mesFormat';
 import { PageHeader } from '@/components/ui/page-header';
+import { EmptyState } from '@/components/ui/empty-state';
+import { QueryState } from '@/components/ui/page-state';
 
 const TraceabilityPage = () => {
     const { t } = useTranslation();
@@ -22,7 +24,7 @@ const TraceabilityPage = () => {
     const [text, setText] = useState('');
     const [selected, setSelected] = useState<Lot | null>(null);
     const [direction, setDirection] = useState<'forward' | 'backward'>('forward');
-    const { data: lots = [] } = useQuery({ queryKey: ['mes-lots', text], queryFn: () => mesApi.lots({ q: text }) });
+    const { data: lots = [], isLoading, error, refetch } = useQuery({ queryKey: ['mes-lots', text], queryFn: () => mesApi.lots({ q: text }) });
     const { data: trace } = useQuery({
         queryKey: ['mes-trace', selected?.id, direction],
         queryFn: () => mesApi.trace(selected?.id ?? 0, direction),
@@ -69,21 +71,26 @@ const TraceabilityPage = () => {
                         <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                         <Input className="pl-9" placeholder={t('mes.trace.search')} value={text} onChange={(e) => setText(e.target.value)} />
                     </div>
+                    <QueryState isLoading={isLoading} error={error} onRetry={() => void refetch()} errorTitle={t('vx.trace.load_failed')}>
+                    {lots.length === 0 && (
+                        <EmptyState icon={Boxes} title={text ? t('vx.trace.no_match') : t('vx.trace.empty')} description={text ? undefined : t('vx.trace.empty_hint')} className="rounded-md border" />
+                    )}
                     <div className="max-h-[60vh] space-y-1 overflow-y-auto">
                         {lots.map((l) => (
                             <button key={l.id} type="button" onClick={() => setSelected(l)}
-                                className={`w-full rounded-md border px-3 py-2 text-left text-sm ${selected?.id === l.id ? 'border-primary bg-primary/5' : ''}`}>
+                                aria-pressed={selected?.id === l.id} className={`min-h-11 w-full rounded-md border px-3 py-2 text-left text-sm ${selected?.id === l.id ? 'border-primary bg-primary/5' : 'hover:bg-muted/50'}`}>
                                 <div className="flex justify-between"><span className="font-medium">{l.code}</span><Badge variant="outline">{t(`mes.trace.kind.${l.kind}`)}</Badge></div>
                                 <div className="text-xs text-muted-foreground">{l.item} · {fmtNum(l.quantity, 2)} {l.uom} {l.supplier && `· ${l.supplier}`}</div>
                             </button>
                         ))}
                     </div>
+                    </QueryState>
                 </div>
                 <div className="space-y-4">
-                    {!selected ? <p className="text-muted-foreground">{t('mes.trace.pick_lot')}</p> : (
+                    {!selected ? <EmptyState icon={GitBranch} title={t('mes.trace.pick_lot')} description={t('vx.trace.pick_hint')} className="rounded-md border border-dashed" /> : (
                         <>
                             <div className="flex flex-wrap items-center gap-2">
-                                <h3 className="text-lg font-semibold">{selected.code}</h3>
+                                <h2 className="text-lg font-semibold">{selected.code}</h2>
                                 <Button size="sm" variant={direction === 'forward' ? 'default' : 'outline'} className="gap-1" onClick={() => setDirection('forward')}><ArrowRight size={14} /> {t('mes.trace.forward')}</Button>
                                 <Button size="sm" variant={direction === 'backward' ? 'default' : 'outline'} className="gap-1" onClick={() => setDirection('backward')}><ArrowLeft size={14} /> {t('mes.trace.backward')}</Button>
                             </div>
@@ -113,7 +120,7 @@ const TraceabilityPage = () => {
                             {trace && trace.links.length > 0 && (
                                 <div className="rounded-md border">
                                     <Table>
-                                        <TableHeader><TableRow><TableHead>{t('mes.trace.lot')}</TableHead><TableHead /><TableHead>{t('mes.trace.order')}</TableHead><TableHead className="text-right">{t('mes.orders.quantity')}</TableHead><TableHead>{t('mes.trace.when')}</TableHead></TableRow></TableHeader>
+                                        <TableHeader><TableRow><TableHead>{t('mes.trace.lot')}</TableHead><TableHead>{t('vx.trace.movement')}</TableHead><TableHead>{t('mes.trace.order')}</TableHead><TableHead className="text-right">{t('mes.orders.quantity')}</TableHead><TableHead>{t('mes.trace.when')}</TableHead></TableRow></TableHeader>
                                         <TableBody>
                                             {trace.links.map((l) => (
                                                 <TableRow key={l.id}>

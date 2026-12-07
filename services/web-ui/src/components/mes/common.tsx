@@ -6,7 +6,9 @@ import { useTranslation } from 'react-i18next';
 
 import type { OrderStatus } from '@/api/mes';
 import { tagsApi } from '@/api/tags';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge as ToneBadge } from '@/components/ui/status-badge';
+import { KpiTile } from '@/components/verticals/kit';
+import type { StatusTone } from '@/lib/status';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import { selectClass, useMachines } from '@/lib/mesFormat';
@@ -41,30 +43,27 @@ export function TagSelect({ value, onChange, id }: { value: number | ''; onChang
     );
 }
 
-const statusColor: Record<OrderStatus, string> = {
-    planned: 'bg-slate-500/10 text-slate-500',
-    released: 'bg-sky-500/10 text-sky-600',
-    running: 'bg-green-500/15 text-green-600',
-    paused: 'bg-amber-500/15 text-amber-600',
-    completed: 'bg-indigo-500/10 text-indigo-600',
-    closed: 'bg-zinc-500/10 text-zinc-500',
+const statusTone: Record<OrderStatus, StatusTone> = {
+    planned: 'neutral',
+    released: 'info',
+    running: 'good',
+    paused: 'warning',
+    completed: 'info',
+    closed: 'neutral',
 };
 
 export function StatusBadge({ status }: { status: OrderStatus }) {
     const { t } = useTranslation();
-    return <Badge className={cn('border-none', statusColor[status])}>{t(`mes.status.${status}`)}</Badge>;
+    return <ToneBadge tone={statusTone[status]} pulse={status === 'running'}>{t(`mes.status.${status}`)}</ToneBadge>;
 }
 
-export function Figure({ label, value, unit, tone }: { label: string; value: string; unit?: string; tone?: 'good' | 'bad' | 'warn' }) {
-    return (
-        <div className="rounded-lg border bg-card p-3">
-            <div className="text-xs text-muted-foreground">{label}</div>
-            <div className={cn('text-2xl font-semibold tabular-nums',
-                tone === 'good' && 'text-green-600', tone === 'bad' && 'text-red-600', tone === 'warn' && 'text-amber-600')}>
-                {value}{unit && <span className="ml-1 text-sm font-normal text-muted-foreground">{unit}</span>}
-            </div>
-        </div>
-    );
+const figureTone = { good: 'good', bad: 'critical', warn: 'warning' } as const;
+
+/** A figure tile: the KPI tile of the vertical pages, with the MES tones. */
+export function Figure({ label, value, unit, tone, help, period, size }: {
+    label: string; value: string; unit?: string; tone?: 'good' | 'bad' | 'warn'; help?: ReactNode; period?: ReactNode; size?: 'md' | 'lg';
+}) {
+    return <KpiTile label={label} value={value} unit={unit} tone={tone ? figureTone[tone] : undefined} help={help} period={period} size={size} />;
 }
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {

@@ -1,3 +1,4 @@
+import { chartTheme } from '@/hooks/useChartTheme';
 import { describe, expect, it } from 'vitest';
 import type { ChartData, Reason, TraceNode } from '@/api/mes';
 import {
@@ -53,8 +54,9 @@ describe('MES helpers', () => {
         };
         const { main, disp } = controlChartOptions(d, { ucl: 'UCL', cl: 'CL', lcl: 'LCL', value: 'x', dispersion: 'R' });
         const pts = main.series[0].data as { itemStyle: { color: string } }[];
-        expect(pts[0].itemStyle.color).toBe('#2563eb');
-        expect(pts[1].itemStyle.color).toBe('#dc2626');
+        expect(pts[0].itemStyle.color).toBe(chartTheme(false).series[0]);
+        expect(pts[1].itemStyle.color).toBe(chartTheme(false).critical);
+        expect(pts[0].itemStyle.color).not.toBe(pts[1].itemStyle.color);
         expect(disp?.series[0].data).toEqual([0.04, 0.1]);
         expect(controlChartOptions({ ...d, limits: { ...d.limits!, chart: 'p' } }, { ucl: '', cl: '', lcl: '', value: '', dispersion: '' }).disp).toBeNull();
     });

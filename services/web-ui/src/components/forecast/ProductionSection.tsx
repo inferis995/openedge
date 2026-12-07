@@ -143,7 +143,7 @@ function OEECard({ o }: { o: OEEForecast }) {
                 </div>
                 {o.oee && (
                     <div className="shrink-0 text-right">
-                        <div className={`text-2xl font-semibold tabular-nums ${below ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                        <div className={`text-2xl font-semibold tabular-nums ${below ? 'text-status-warning' : 'text-status-good'}`}>
                             {pct(o.oee.q50)}
                         </div>
                         <div className="text-xs tabular-nums text-muted-foreground">{pct(o.oee.q10)}–{pct(o.oee.q90)}</div>

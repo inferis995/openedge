@@ -1,22 +1,21 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { RadioTower, RefreshCw } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Skeleton } from '@/components/ui/skeleton';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { KpiGrid, KpiTile } from '@/components/verticals/kit';
+import type { StatusTone } from '@/lib/status';
 import { cn } from '@/lib/utils';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { formatBytes, formatLag, utilityApi, type RemoteGateway } from '@/api/utility';
 import { PageHeader } from '@/components/ui/page-header';
 
-const STATUS_CLASS: Record<RemoteGateway['status'], string> = {
-    ok: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
-    degraded: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30',
-    down: 'bg-red-500/15 text-red-700 dark:text-red-300 border-red-500/30',
-    unknown: 'bg-slate-500/15 text-slate-600 dark:text-slate-300 border-slate-500/30',
-    disabled: 'bg-slate-500/10 text-slate-500 border-slate-500/20',
+const STATUS_TONE: Record<RemoteGateway['status'], StatusTone> = {
+    ok: 'good', degraded: 'warning', down: 'critical', unknown: 'neutral', disabled: 'neutral',
 };
 
 function when(ts: string | null, locale: string): string {
@@ -27,7 +26,7 @@ function when(ts: string | null, locale: string): string {
 export default function RemoteSitesPage() {
     const { t, i18n } = useTranslation();
     const { selectedOrgId } = useNavigationStore();
-    const { data, isLoading, refetch, isFetching } = useQuery({
+    const { data, isLoading, error, refetch, isFetching } = useQuery({
         queryKey: ['remote-sites', selectedOrgId],
         queryFn: utilityApi.sites,
         enabled: !!selectedOrgId,
@@ -37,8 +36,10 @@ export default function RemoteSitesPage() {
         return <div className="text-sm text-muted-foreground p-6">{t('utility.select_org')}</div>;
     }
     const status = (s: RemoteGateway['status']) => (
-        <Badge variant="outline" className={cn('font-medium', STATUS_CLASS[s])}>{t(`utility.sites.status.${s}`)}</Badge>
+        <StatusBadge tone={STATUS_TONE[s]} pulse={s === 'down'}>{t(`utility.sites.status.${s}`)}</StatusBadge>
     );
+    const sites = data?.sites ?? [];
+    const count = (st: RemoteGateway['status']) => sites.filter((x) => x.status === st).length;
     return (
         <div className="space-y-6">
             <PageHeader
@@ -51,9 +52,18 @@ export default function RemoteSitesPage() {
                 </Button>
                 </>}
             />
-            {isLoading && <Skeleton className="h-40 w-full" />}
-            {data && data.sites.length === 0 && <div className="text-sm text-muted-foreground">{t('utility.sites.none')}</div>}
-            {data?.sites.map(site => (
+            {isLoading ? <PageSkeleton variant="cards" rows={3} /> : error && !data ? <ErrorState error={error} onRetry={() => void refetch()} /> : sites.length === 0 ? (
+                <EmptyState icon={RadioTower} title={t('utility.sites.none')} description={t('vx.remote.empty_hint')} />
+            ) : (
+                <KpiGrid className="xl:grid-cols-5">
+                    <KpiTile label={t('vx.remote.sites')} value={String(sites.length)} />
+                    <KpiTile label={t('utility.sites.status.ok')} value={String(count('ok'))} tone="good" />
+                    <KpiTile label={t('utility.sites.status.degraded')} value={String(count('degraded'))} tone={count('degraded') ? 'warning' : undefined} help={t('vx.remote.degraded_help')} />
+                    <KpiTile label={t('utility.sites.status.down')} value={String(count('down'))} tone={count('down') ? 'critical' : undefined} help={t('vx.remote.down_help')} />
+                    <KpiTile label={t('vx.remote.backlog_total')} value={formatBytes(sites.reduce((n, x) => n + x.backlog_bytes, 0))} help={t('vx.remote.backlog_help')} />
+                </KpiGrid>
+            )}
+            {sites.map(site => (
                 <Card key={site.id}>
                     <CardHeader className="pb-2">
                         <CardTitle className="text-base flex flex-wrap items-center gap-3">

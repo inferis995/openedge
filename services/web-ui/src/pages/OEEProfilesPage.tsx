@@ -36,6 +36,9 @@ import { OEEHierarchyView } from '@/components/oee/OEEHierarchyView';
 import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
 import { PageHeader } from '@/components/ui/page-header';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { InfoTip } from '@/components/verticals/kit';
 
 // OEEProfilesPage — gestione multi-profilo OEE.
 // Vista a 2 livelli: lista profili (table) + dialog editor (wizard riusato
@@ -162,9 +165,9 @@ const TagVerdict = ({
         );
     }
     if (!result) return null;
-    const okClass   = 'border-emerald-500/40 bg-emerald-500/5 text-emerald-500';
-    const warnClass = 'border-amber-500/40 bg-amber-500/5 text-amber-500';
-    const errClass  = 'border-red-500/40 bg-red-500/5 text-red-500';
+    const okClass   = 'border-status-good/40 bg-status-good/5 text-status-good';
+    const warnClass = 'border-status-warning/40 bg-status-warning/5 text-status-warning';
+    const errClass  = 'border-status-critical/40 bg-status-critical/5 text-status-critical';
     const wrap = result.ok ? okClass : result.warnings.length > 0 ? warnClass : errClass;
 
     return (
@@ -545,7 +548,7 @@ const OEEProfilesPage = () => {
     const [editing, setEditing]         = useState<OEEProfile | null>(null);
     const queryClient = useQueryClient();
 
-    const { data: profiles, isLoading } = useQuery({
+    const { data: profiles, isLoading, error: profilesError, refetch: refetchProfiles } = useQuery({
         queryKey: ['oee-profiles'],
         queryFn: oeeApi.listProfiles,
     });
@@ -619,16 +622,21 @@ const OEEProfilesPage = () => {
                     </Button>
                 </div>
                 </>}
-            />
+            >
+                <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                    {tr('vx.oee.how')} <InfoTip label={tr('vx.oee.how')}>{tr('vx.oee_formula')}</InfoTip>
+                </div>
+            </PageHeader>
 
-            <Tabs defaultValue="profiles">
+            {/* Overview first (the plant's OEE), then the analyses, then the configuration. */}
+            <Tabs key={profiles === undefined ? 'loading' : 'ready'} defaultValue={(profiles?.length ?? 0) > 0 ? 'hierarchy' : 'profiles'}>
                 <TabsList className="flex-wrap h-auto">
-                    <TabsTrigger value="profiles">{tr('oeeProfiles.tab_profiles')}</TabsTrigger>
+                    <TabsTrigger value="hierarchy">{tr('oeeProfiles.tab_hierarchy')}</TabsTrigger>
                     <TabsTrigger value="history">{tr('oeeProfiles.tab_history')}</TabsTrigger>
                     <TabsTrigger value="by-shift">{tr('oeeProfiles.tab_by_shift')}</TabsTrigger>
                     <TabsTrigger value="losses">{tr('oeeProfiles.tab_losses')}</TabsTrigger>
+                    <TabsTrigger value="profiles">{tr('oeeProfiles.tab_profiles')}</TabsTrigger>
                     <TabsTrigger value="alerts">{tr('oeeProfiles.tab_alerts')}</TabsTrigger>
-                    <TabsTrigger value="hierarchy">{tr('oeeProfiles.tab_hierarchy')}</TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="profiles" className="space-y-4 mt-4">
@@ -652,15 +660,12 @@ const OEEProfilesPage = () => {
                         </CardHeader>
                         <CardContent>
                             {isLoading ? (
-                                <div className="py-8 text-center text-muted-foreground text-sm">{tr('common.loading')}</div>
+                                <PageSkeleton variant="table" rows={3} />
+                            ) : profilesError ? (
+                                <ErrorState error={profilesError} onRetry={() => void refetchProfiles()} />
                             ) : (profiles?.length ?? 0) === 0 ? (
-                                <div className="py-12 text-center border border-dashed rounded-md">
-                                    <Gauge size={32} className="mx-auto opacity-30 mb-2" />
-                                    <p className="text-sm text-muted-foreground">{tr('oeeProfiles.empty')}</p>
-                                    <p className="text-xs text-muted-foreground mt-1">
-                                        {tr('oeeProfiles.empty_hint')}
-                                    </p>
-                                </div>
+                                <EmptyState icon={Gauge} title={tr('oeeProfiles.empty')} description={tr('oeeProfiles.empty_hint')} className="rounded-md border border-dashed"
+                                    action={<Button size="sm" onClick={() => { setEditing(null); setEditorOpen(true); }}><Plus size={16} className="mr-1.5" /> {tr('oeeProfiles.new_profile')}</Button>} />
                             ) : (
                                 <div className="space-y-2">
                                     {(profiles ?? []).map((p) => (
@@ -887,8 +892,8 @@ const ProfileRow = ({
         <div className={`flex items-center gap-3 p-3 border rounded-md hover:bg-muted/30 transition-colors ${
             !p.enabled ? 'opacity-50' : ''
         }`}>
-            <div className={`p-2 rounded-md ${allFallback ? 'bg-amber-500/10' : 'bg-emerald-500/10'}`}>
-                <Gauge size={18} className={allFallback ? 'text-amber-500' : 'text-emerald-500'} />
+            <div className={`p-2 rounded-md ${allFallback ? 'bg-status-warning/10' : 'bg-status-good/10'}`}>
+                <Gauge size={18} className={allFallback ? 'text-status-warning' : 'text-status-good'} />
             </div>
             <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
@@ -897,9 +902,9 @@ const ProfileRow = ({
                         <Badge variant="outline" className="text-[10px]">{p.area_name}</Badge>
                     )}
                     {allFallback ? (
-                        <Badge variant="outline" className="text-[10px] border-amber-500/40 text-amber-500">{tr('oeeProfiles.fallback')}</Badge>
+                        <Badge variant="outline" className="text-[10px] border-status-warning/40 text-status-warning">{tr('oeeProfiles.fallback')}</Badge>
                     ) : (
-                        <Badge variant="outline" className="text-[10px] border-emerald-500/40 text-emerald-500">
+                        <Badge variant="outline" className="text-[10px] border-status-good/40 text-status-good">
                             {tr('oeeProfiles.tags_configured', { n: tagsConfigured })}
                         </Badge>
                     )}
@@ -920,7 +925,7 @@ const ProfileRow = ({
                 <Button variant="ghost" size="icon" onClick={onEdit}>
                     <Pencil size={16} />
                 </Button>
-                <Button variant="ghost" size="icon" onClick={onDelete} className="text-red-500 hover:text-red-600">
+                <Button variant="ghost" size="icon" onClick={onDelete} className="text-status-critical hover:text-red-600">
                     <Trash2 size={16} />
                 </Button>
             </div>

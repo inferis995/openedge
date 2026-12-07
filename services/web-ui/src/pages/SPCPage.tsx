@@ -10,7 +10,9 @@ import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { controlChartOptions } from '@/lib/mes';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { QueryState } from '@/components/ui/page-state';
+import { useChartTheme } from '@/hooks/useChartTheme';
 import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -26,7 +28,7 @@ const SPCPage = () => {
     const { t } = useTranslation();
     const qc = useQueryClient();
     const { isAdmin } = useAuthStore();
-    const { data: list = [] } = useQuery({ queryKey: ['mes-characteristics'], queryFn: mesApi.characteristics });
+    const { data: list = [], isLoading, error, refetch } = useQuery({ queryKey: ['mes-characteristics'], queryFn: mesApi.characteristics });
     const [picked, setSelected] = useState<number | null>(null);
     const selected = picked ?? list[0]?.id ?? null;
     const [edit, setEdit] = useState<Partial<Characteristic> | null>(null);
@@ -54,15 +56,16 @@ const SPCPage = () => {
                 {isAdmin() && <Button className="gap-2" onClick={() => setEdit({ chart: 'xbar_r', subgroup_size: 5, sampling: 'manual', enabled: true, decimals: 3, alarm_severity: 'warning', rule_set: 'nelson', interval_s: 0 })}><Plus size={16} /> {t('mes.spc.new')}</Button>}
                 </>}
             />
+            <QueryState isLoading={isLoading} error={error} onRetry={() => void refetch()} errorTitle={t('vx.spc.load_failed')} skeleton="cards">
             {list.length === 0 ? <EmptyState icon={Activity} title={t('mes.spc.empty')} description={t('mes.spc.empty_hint')} /> : (
                 <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
                     <div className="space-y-1">
                         {list.map((c) => (
                             <button key={c.id} type="button" onClick={() => setSelected(c.id)}
-                                className={`w-full rounded-md border px-3 py-2 text-left text-sm ${c.id === selected ? 'border-primary bg-primary/5' : ''}`}>
+                                aria-pressed={c.id === selected} className={`min-h-11 w-full rounded-md border px-3 py-2 text-left text-sm ${c.id === selected ? 'border-primary bg-primary/5' : 'hover:bg-muted/50'}`}>
                                 <div className="flex items-center justify-between gap-2">
                                     <span className="font-medium">{c.name}</span>
-                                    {c.alarm_event_id && <Badge className="border-none bg-red-500/15 text-red-600">{t('mes.spc.out_of_control')}</Badge>}
+                                    {c.alarm_event_id ? <StatusBadge tone="critical" pulse>{t('mes.spc.out_of_control')}</StatusBadge> : <StatusBadge tone="good">{t('vx.spc.in_control')}</StatusBadge>}
                                 </div>
                                 <div className="text-xs text-muted-foreground">{t(`mes.spc.chart.${c.chart}`)} · {c.asset_name || '—'} · {t(`mes.spc.sampling_${c.sampling}`)}</div>
                             </button>
@@ -77,6 +80,7 @@ const SPCPage = () => {
                     )}
                 </div>
             )}
+            </QueryState>
             <Dialog open={!!edit} onOpenChange={(o) => !o && setEdit(null)}>
                 <DialogContent className="max-w-2xl">
                     <DialogHeader><DialogTitle>{edit?.id ? t('mes.spc.edit') : t('mes.spc.new')}</DialogTitle></DialogHeader>
@@ -110,7 +114,7 @@ const SPCPage = () => {
                             </Field>
                             <Field label={t('mes.spc.severity')}>
                                 <NativeSelect value={edit.alarm_severity} onChange={(e) => setEdit({ ...edit, alarm_severity: e.target.value as Characteristic['alarm_severity'] })}>
-                                    {['info', 'warning', 'critical'].map((s) => <option key={s} value={s}>{s}</option>)}
+                                    {['info', 'warning', 'critical'].map((s) => <option key={s} value={s}>{t(`bld.severity.${s}`, { defaultValue: s })}</option>)}
                                 </NativeSelect>
                             </Field>
                             <label className="flex items-center gap-2 text-sm"><Switch checked={edit.enabled !== false} onCheckedChange={(v) => setEdit({ ...edit, enabled: v })} /> {t('mes.active')}</label>
@@ -142,9 +146,10 @@ function CharacteristicView({ c, onEdit, onDelete }: { c: Characteristic; onEdit
         },
         onError: (e) => showApiError(e, t('mes.spc.baseline_failed')),
     });
+    const ct = useChartTheme();
     const opts = useMemo(() => data ? controlChartOptions(data, {
         ucl: 'UCL', cl: 'CL', lcl: 'LCL', value: t(`mes.spc.point.${c.chart}`), dispersion: t(`mes.spc.disp.${c.chart}`),
-    }) : null, [data, c.chart, t]);
+    }, ct) : null, [data, c.chart, t, ct]);
     const cap = data?.capability;
     const fmt = (v?: number) => (v === undefined ? '—' : v.toFixed(2));
     const lastBroken = data?.points.filter((p) => p.violations.length > 0).slice(-5).reverse() ?? [];
@@ -152,7 +157,7 @@ function CharacteristicView({ c, onEdit, onDelete }: { c: Characteristic; onEdit
         <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                    <h3 className="text-lg font-semibold">{c.name}</h3>
+                    <h2 className="text-lg font-semibold">{c.name}</h2>
                     <p className="text-sm text-muted-foreground">{t(`mes.spc.chart.${c.chart}`)} · n={c.subgroup_size} · LSL {c.lsl ?? '—'} · USL {c.usl ?? '—'} {c.unit}</p>
                 </div>
                 <div className="flex gap-1">
@@ -160,20 +165,20 @@ function CharacteristicView({ c, onEdit, onDelete }: { c: Characteristic; onEdit
                     {onDelete && <Button size="icon" variant="ghost" onClick={onDelete} aria-label={t('common.delete')}><Trash2 size={16} /></Button>}
                 </div>
             </div>
-            {data?.trial && <p className="rounded-md bg-amber-500/10 p-2 text-sm text-amber-700">{t('mes.spc.trial_limits')}</p>}
+            {data?.trial && <p className="rounded-md bg-status-warning/10 p-2 text-sm text-status-warning">{t('mes.spc.trial_limits')}</p>}
             <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
-                <Figure label="CL" value={fmt(data?.limits?.cl)} />
-                <Figure label="UCL" value={fmt(data?.limits?.ucl)} />
-                <Figure label="LCL" value={fmt(data?.limits?.lcl)} />
-                <Figure label="Cp" value={fmt(cap?.cp)} />
-                <Figure label="Cpk" value={fmt(cap?.cpk)} tone={cap?.cpk === undefined ? undefined : cap.cpk >= 1.33 ? 'good' : cap.cpk >= 1 ? 'warn' : 'bad'} />
-                <Figure label="Ppk" value={fmt(cap?.ppk)} />
+                <Figure label="CL" value={fmt(data?.limits?.cl)} unit={c.unit} help={t('vx.spc.kpi.cl')} />
+                <Figure label="UCL" value={fmt(data?.limits?.ucl)} unit={c.unit} help={t('vx.spc.kpi.ucl')} />
+                <Figure label="LCL" value={fmt(data?.limits?.lcl)} unit={c.unit} help={t('vx.spc.kpi.ucl')} />
+                <Figure label="Cp" value={fmt(cap?.cp)} help={t('vx.spc.kpi.cp')} />
+                <Figure label="Cpk" value={fmt(cap?.cpk)} tone={cap?.cpk === undefined ? undefined : cap.cpk >= 1.33 ? 'good' : cap.cpk >= 1 ? 'warn' : 'bad'} help={t('vx.spc.kpi.cpk')} />
+                <Figure label="Ppk" value={fmt(cap?.ppk)} help={t('vx.spc.kpi.ppk')} />
             </div>
             {opts && <ReactECharts style={{ height: 300 }} option={opts.main} notMerge />}
             {opts?.disp && <ReactECharts style={{ height: 160 }} option={opts.disp} notMerge />}
             {lastBroken.length > 0 && (
                 <div className="space-y-1 text-sm">
-                    <h4 className="font-semibold">{t('mes.spc.violations')}</h4>
+                    <h3 className="font-semibold">{t('mes.spc.violations')}</h3>
                     {lastBroken.map((p) => (
                         <div key={p.sample_id}>{fmtTime(p.taken_at)}: {p.violations.map((r) => `${t('mes.spc.rule')} ${r} — ${data?.rule_names[String(r)] ?? ''}`).join('; ')}</div>
                     ))}
@@ -181,11 +186,11 @@ function CharacteristicView({ c, onEdit, onDelete }: { c: Characteristic; onEdit
             )}
             <div className="grid gap-4 lg:grid-cols-2">
                 <div className="space-y-2 rounded-md border p-3">
-                    <h4 className="font-semibold">{t('mes.spc.add_sample')}</h4>
+                    <h3 className="font-semibold">{t('mes.spc.add_sample')}</h3>
                     <SampleForm c={c} onDone={() => qc.invalidateQueries({ queryKey: ['mes-chart', c.id] })} />
                 </div>
                 <div className="space-y-2 rounded-md border p-3">
-                    <h4 className="font-semibold">{t('mes.spc.baseline')}</h4>
+                    <h3 className="font-semibold">{t('mes.spc.baseline')}</h3>
                     <p className="text-xs text-muted-foreground">{t('mes.spc.baseline_hint')}</p>
                     <div className="grid gap-2 sm:grid-cols-2">
                         <Field label={t('mes.from')}><Input type="datetime-local" value={baseFrom} onChange={(e) => setBaseFrom(e.target.value)} /></Field>

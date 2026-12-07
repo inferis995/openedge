@@ -90,9 +90,9 @@ export default function ForecastsPage() {
                 </TabsList>
                 <TabsContent value="tags" className="mt-6 space-y-6">
                     {isAdmin() && progress.total > 0 && progress.done < progress.total && (
-                        <div className="flex flex-col gap-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex flex-col gap-3 rounded-lg border border-status-warning/30 bg-status-warning/5 p-4 sm:flex-row sm:items-center sm:justify-between">
                             <div className="flex items-start gap-3">
-                                <ListChecks className="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-400" />
+                                <ListChecks className="mt-0.5 size-5 shrink-0 text-status-warning" />
                                 <div>
                                     <p className="text-sm font-medium">{t('forecast.setup_banner', progress)}</p>
                                     <p className="text-xs text-muted-foreground">
@@ -154,11 +154,11 @@ function TagsSection({ tags }: { tags: ForecastOverviewTag[] }) {
     if (tags.length === 0) return <EmptyState text={t('forecast.empty')} />;
 
     const tiles: { key: StatusFilter; label: string; tone: string }[] = [
-        { key: 'at_risk', label: t('forecast.tile_at_risk'), tone: 'bg-red-500' },
-        { key: 'anomalous', label: t('forecast.tile_anomalous'), tone: 'bg-orange-500' },
-        { key: 'ok', label: t('forecast.tile_ok'), tone: 'bg-emerald-500' },
-        { key: 'unreliable', label: t('forecast.tile_unreliable'), tone: 'bg-amber-500' },
-        { key: 'learning', label: t('forecast.tile_learning'), tone: 'bg-sky-500' },
+        { key: 'at_risk', label: t('forecast.tile_at_risk'), tone: 'bg-status-critical' },
+        { key: 'anomalous', label: t('forecast.tile_anomalous'), tone: 'bg-status-warning' },
+        { key: 'ok', label: t('forecast.tile_ok'), tone: 'bg-status-good' },
+        { key: 'unreliable', label: t('forecast.tile_unreliable'), tone: 'bg-status-neutral' },
+        { key: 'learning', label: t('forecast.tile_learning'), tone: 'bg-status-info' },
         { key: 'other', label: t('forecast.tile_other'), tone: 'bg-muted-foreground/50' },
     ];
 
@@ -317,7 +317,7 @@ function SkillBar({ skill }: { skill?: number }) {
     return (
         <span className="inline-flex items-center gap-2">
             <span className="h-1.5 w-14 overflow-hidden rounded-full bg-muted">
-                <span className={`block h-full ${skill > 0 ? 'bg-emerald-500' : 'bg-amber-500'}`} style={{ width: `${Math.round(p * 100)}%` }} />
+                <span className={`block h-full ${skill > 0 ? 'bg-status-good' : 'bg-status-warning'}`} style={{ width: `${Math.round(p * 100)}%` }} />
             </span>
             <span className="w-9 text-right tabular-nums text-sm">{Math.round(skill * 100)}%</span>
         </span>

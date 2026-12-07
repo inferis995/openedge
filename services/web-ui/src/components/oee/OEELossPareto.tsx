@@ -47,8 +47,8 @@ const windowEndingNow = (hours: number): { from: string; to: string } => {
 };
 
 const pillarBadge = (pillar: string): string => {
-    if (pillar === 'availability') return 'bg-blue-500/10 text-blue-500';
-    if (pillar === 'performance')  return 'bg-amber-500/10 text-amber-500';
+    if (pillar === 'availability') return 'bg-status-info/10 text-status-info';
+    if (pillar === 'performance')  return 'bg-status-warning/10 text-status-warning';
     return 'bg-purple-500/10 text-purple-500';
 };
 

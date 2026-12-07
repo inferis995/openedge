@@ -113,7 +113,7 @@ export default function FavoritesPage() {
                                     onClick={() => move(f.id, 1)} aria-label={t('mobile.favorites.move_down', { name })}>
                                     <ArrowDown className="size-4" aria-hidden />
                                 </Button>
-                                <Button variant="ghost" size="icon" className="size-11 text-red-700 hover:text-red-800 dark:text-red-400"
+                                <Button variant="ghost" size="icon" className="size-11 text-status-critical hover:text-red-800"
                                     onClick={() => remove(f.id)} aria-label={t('mobile.favorites.remove_named', { name })}>
                                     <Trash2 className="size-4" aria-hidden />
                                 </Button>
