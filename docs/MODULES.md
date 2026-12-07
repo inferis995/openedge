@@ -17,7 +17,7 @@ page, the CLI, the MCP server and the route test.
 | `platform` | organizations, system settings, dashboard, diagnostics, security, audit, health |
 | `edge` | edge boxes with store-and-forward, installer, OTA updates, fleet |
 | `plant` | sites, areas, gateways, tags, map, inventory |
-| `drivers` | Modbus, S7, OPC UA, MQTT, LoRaWAN, BACnet, KNX, M-Bus, SNMP, EtherNet/IP, wireless M-Bus ([DRIVERS.md](DRIVERS.md)) and future drivers |
+| `drivers` | Modbus, S7, OPC UA, MQTT, LoRaWAN, BACnet, KNX, M-Bus, SNMP, EtherNet/IP, wireless M-Bus, IEC 60870-5-104, DNP3 ([DRIVERS.md](DRIVERS.md)) and future drivers |
 | `alarms` | alarms (ISA-18.2: console, acknowledgement with comments, shelving, out of service, suppression, escalation, on-call, KPIs — [ALARMS.md](ALARMS.md)), notifications |
 | `automation` | calculated tags and rules (`docs/CALCULATED_TAGS.md`) |
 | `historian` | tag history, events, exports |
@@ -47,6 +47,9 @@ Core modules are never gated. High availability is platform configuration
 | Edifici/BMS (`buildings`) | `equipment` | | `/api/equipment` | buttons in the BACnet panel |
 | | `schedules` | | `/api/gateways/:id/bacnet/devices/:device/schedules` | button in the BACnet panel |
 | Analisi avanzata (`analytics`) | `forecast` | | `/api/forecast`, `/api/tags/:id/forecast` | `/forecasts` |
+| Utility (`utility`, [UTILITY.md](UTILITY.md)) | `grid` | | `/api/utility/sites` | `/remote-sites` |
+| | `water` | | `/api/utility/water` | `/water` |
+| | `renewables` | | `/api/utility/pv`, `/api/gateways/:id/sunspec` | `/pv`, SunSpec button on a Modbus gateway |
 | Energia (`energy`) | `energy` | | `/api/energy` | `/energy`, `/energy/meters`, `/energy/settings` ([ENERGY.md](ENERGY.md)) |
 | Qualità (`quality`) | `quality` | | `/api/quality` | `/spc` ([MES.md](MES.md)) |
 | | `traceability` | `production_orders` | `/api/traceability` | `/traceability` ([MES.md](MES.md)) |
@@ -73,7 +76,9 @@ are there).
   no pieces, stops are not detected nor written to the loss tree, automatic SPC
   samples are not taken, ERP connectors do not run, maintenance
   windows silence no notification, a switched-off `shifts` or `maintenance`
-  does not shape forecasts or planned time. Core jobs always run.
+  does not shape forecasts or planned time, a district of an organization
+  without `water` has no night flow computed and raises no leak alarm. Core
+  jobs always run.
 - **Dashboard**: the OEE, shift, maintenance and custom-KPI blocks are left
   out for an organization without those modules.
 - **Web UI**: the module's pages leave the menu, the quick search and the

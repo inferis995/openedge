@@ -110,6 +110,8 @@ updates:
       - /services/driver-snmp
       - /services/driver-enip
       - /services/driver-wmbus
+      - /services/driver-iec104
+      - /services/driver-dnp3
     schedule:
       interval: weekly
       day: monday

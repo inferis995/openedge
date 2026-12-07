@@ -370,7 +370,7 @@ pubblicare nulla. `DRIVER_NETWORK=<nome>` la forza se serve.
 | `docker-compose.coolify.yml` | Coolify — standalone. Driver-manager con `--profile edge` |
 
 **Driver inclusi automaticamente** (nessun file extra necessario):
-Modbus TCP · Siemens S7 · OPC-UA · MQTT · Redis · **LoRaWAN** · **BACnet/IP** · **KNX/IP** · **M-Bus** · **SNMP** · **EtherNet/IP** · **wM-Bus** — tutti buildati con `make start`.
+Modbus TCP · Siemens S7 · OPC-UA · MQTT · Redis · **LoRaWAN** · **BACnet/IP** · **KNX/IP** · **M-Bus** · **SNMP** · **EtherNet/IP** · **wM-Bus** · **IEC 60870-5-104** · **DNP3** — tutti buildati con `make start`.
 Il driver-manager li spawna via Docker socket quando crei un Gateway nella UI.
 
 **BACnet/IP**: il container del driver usa la rete dell'host (deve sentire i broadcast
@@ -441,6 +441,15 @@ il driver-manager la passa al container) o dietro un server seriale-TCP (`"trans
 o ELL) hanno bisogno della chiave del fornitore: pannello "Contatori" o
 `openedge gateways wmbus key <gw> 12345678 <32 cifre hex>`; serve `ENCRYPTION_KEY` sul server (409 altrimenti),
 la chiave è conservata cifrata e non viene mai mostrata. Sola lettura.
+
+**IEC 60870-5-104** (RTU, sottostazioni): un gateway = una stazione controllata. `host`, `port` 2404,
+`backup_host` (secondo indirizzo del gruppo ridondato), `common_address`, `time_zone` delle etichette
+CP56Time2a, `gi_interval_s`/`ci_interval_s`; codice tag `CA/IOA[:tipo][>IOA comando]` (`1/1001:sp`).
+**DNP3** su TCP: `host`, `port` 20000, `master_address` 1, `outstation_address` 10, `event_poll_s`,
+`unsolicited`; codice `gruppo/indice` (`30/5`, `10/0:pulse`). Per entrambi: pannello "Punti" o
+`openedge gateways telecontrol interrogate|points|import`; comandi solo con `writes_enabled`
+(select-before-operate). Lo stato del collegamento e la coda di store-and-forward sono nella pagina
+Utility → Siti remoti (docs/UTILITY.md).
 
 **Inoltro MQTT per organizzazione**: Impostazioni organizzazione → MQTT → "Inoltro verso broker esterni" (o
 `openedge forwards create <org> "MES fornitore" --host broker.cliente.it --user u --password p --prefix aeroporto/bms --site 3`).

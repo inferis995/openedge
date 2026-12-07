@@ -35,6 +35,13 @@ export const WIDGET_CATALOG: WidgetCatalogEntry[] = [
     { type: 'chiller',    label: 'synopticWidget.type_chiller',    needsTag: true,  defaultW: 100, defaultH: 80 },
     { type: 'boiler',     label: 'synopticWidget.type_boiler',     needsTag: true,  defaultW: 70,  defaultH: 90 },
     { type: 'duct',       label: 'synopticWidget.type_duct',       needsTag: false, defaultW: 160, defaultH: 40 },
+    // Single-line diagram (IEC 60617): coloured by the state of their tag.
+    { type: 'breaker',      label: 'synopticWidget.type_breaker',      needsTag: true, defaultW: 40,  defaultH: 70 },
+    { type: 'disconnector', label: 'synopticWidget.type_disconnector', needsTag: true, defaultW: 40,  defaultH: 70 },
+    { type: 'transformer',  label: 'synopticWidget.type_transformer',  needsTag: true, defaultW: 50,  defaultH: 80 },
+    { type: 'busbar',       label: 'synopticWidget.type_busbar',       needsTag: true, defaultW: 240, defaultH: 16 },
+    { type: 'line',         label: 'synopticWidget.type_line',         needsTag: true, defaultW: 160, defaultH: 16 },
+    { type: 'meter',        label: 'synopticWidget.type_meter',        needsTag: true, defaultW: 64,  defaultH: 64 },
     { type: 'button',   label: 'synopticWidget.type_button',   needsTag: true,  defaultW: 90,  defaultH: 44 },
     { type: 'html',     label: 'synopticWidget.type_html',     needsTag: false, defaultW: 480, defaultH: 300 },
     { type: 'setpoint', label: 'synopticWidget.type_setpoint', needsTag: true,  defaultW: 110, defaultH: 70 },

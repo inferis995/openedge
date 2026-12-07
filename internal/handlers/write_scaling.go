@@ -11,7 +11,9 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/bacnet"
 	"github.com/ralph/industrial-edge-middleware/internal/calc"
+	"github.com/ralph/industrial-edge-middleware/internal/dnp3"
 	"github.com/ralph/industrial-edge-middleware/internal/enip"
+	"github.com/ralph/industrial-edge-middleware/internal/iec104"
 	"github.com/ralph/industrial-edge-middleware/internal/knx"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/scaling"
@@ -134,6 +136,12 @@ func gatewayAcceptsWrites(ctx context.Context, db *sql.DB, gatewayID int, code s
 	if strings.EqualFold(driverType, "ETHERNET_IP") {
 		return enipPointWritable(raw, code)
 	}
+	if strings.EqualFold(driverType, "IEC_104") {
+		return iec104PointCommandable(raw, code)
+	}
+	if strings.EqualFold(driverType, "DNP3") {
+		return dnp3PointCommandable(raw, code)
+	}
 	if !models.DriverWrites(driverType) {
 		if strings.EqualFold(driverType, "LORAWAN") {
 			return fmt.Errorf("%w (%s): send a downlink to the device instead", ErrDriverCannotWrite, driverType)
@@ -241,6 +249,56 @@ func enipPointWritable(rawConfig []byte, code string) error {
 	}
 	if _, err := enip.ParsePointRef(code); err != nil {
 		return fmt.Errorf("%w (ETHERNET_IP): %v", ErrDriverCannotWrite, err)
+	}
+	return nil
+}
+
+// iec104PointCommandable: an IEC 104 gateway sends commands only when its
+// connection_config says writes_enabled, and only to a point that has one
+// (an integrated total has none).
+func iec104PointCommandable(rawConfig []byte, code string) error {
+	var m map[string]interface{}
+	if err := json.Unmarshal(rawConfig, &m); err != nil {
+		return fmt.Errorf("%w: connection_config: %v", ErrScalingUnknown, err)
+	}
+	cfg, err := iec104.ParseGatewayConfig(m)
+	if err != nil {
+		return fmt.Errorf("%w (IEC_104): %v", ErrDriverCannotWrite, err)
+	}
+	if !cfg.WritesEnabled {
+		return fmt.Errorf("%w (IEC_104): commands are off for this gateway (writes_enabled)", ErrDriverCannotWrite)
+	}
+	ref, err := iec104.ParsePointRef(code)
+	if err != nil {
+		return fmt.Errorf("%w (IEC_104): %v", ErrDriverCannotWrite, err)
+	}
+	if ref.Kind == "it" {
+		return fmt.Errorf("%w (IEC_104): %s is an integrated total: it takes no command", ErrDriverCannotWrite, code)
+	}
+	return nil
+}
+
+// dnp3PointCommandable: a DNP3 gateway sends commands only when its
+// connection_config says writes_enabled, and only to a point with an
+// output (a binary or analog output, or an input given one with >).
+func dnp3PointCommandable(rawConfig []byte, code string) error {
+	var m map[string]interface{}
+	if err := json.Unmarshal(rawConfig, &m); err != nil {
+		return fmt.Errorf("%w: connection_config: %v", ErrScalingUnknown, err)
+	}
+	cfg, err := dnp3.ParseGatewayConfig(m)
+	if err != nil {
+		return fmt.Errorf("%w (DNP3): %v", ErrDriverCannotWrite, err)
+	}
+	if !cfg.WritesEnabled {
+		return fmt.Errorf("%w (DNP3): commands are off for this gateway (writes_enabled)", ErrDriverCannotWrite)
+	}
+	ref, err := dnp3.ParsePointRef(code)
+	if err != nil {
+		return fmt.Errorf("%w (DNP3): %v", ErrDriverCannotWrite, err)
+	}
+	if !ref.Writable() {
+		return fmt.Errorf("%w (DNP3): %s is an input: give it an output (e.g. %s>12/0)", ErrDriverCannotWrite, code, code)
 	}
 	return nil
 }

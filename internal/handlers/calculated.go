@@ -497,6 +497,17 @@ func (h *CalcHandler) create(ctx context.Context, org int, req *CalcRequest, by 
 	return tagID, prog, nil
 }
 
+// CreateFor makes a calculated tag for a vertical pack (a district's net
+// inflow, a pump's kWh/m³): the same checks and storage as the API, then
+// the engine reloads.
+func (h *CalcHandler) CreateFor(ctx context.Context, org int, req *CalcRequest, by interface{}) (int, error) {
+	id, _, err := h.create(ctx, org, req, by)
+	if err == nil {
+		h.reload()
+	}
+	return id, err
+}
+
 // calcGateway is the area's gateway of calculated tags, made the first time;
 // an advisory lock keeps two creations at once from making two.
 func calcGateway(ctx context.Context, tx *sql.Tx, areaID int) (int, error) {

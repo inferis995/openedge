@@ -208,15 +208,15 @@ func (h *GatewaysHandler) Create(c *gin.Context) {
 	}
 
 	// Validate driver_type
-	validDriverTypes := map[string]bool{"S7": true, "MODBUS_TCP": true, "MQTT": true, "OPC_UA": true, "LORAWAN": true, "BACNET_IP": true, "KNX_IP": true, "MBUS": true, "SNMP": true, "ETHERNET_IP": true, "WMBUS": true}
+	validDriverTypes := map[string]bool{"S7": true, "MODBUS_TCP": true, "MQTT": true, "OPC_UA": true, "LORAWAN": true, "BACNET_IP": true, "KNX_IP": true, "MBUS": true, "SNMP": true, "ETHERNET_IP": true, "WMBUS": true, "IEC_104": true, "DNP3": true}
 	if !validDriverTypes[req.DriverType] {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "driver_type must be 'S7', 'MODBUS_TCP', 'MQTT', 'OPC_UA', 'LORAWAN', 'BACNET_IP', 'KNX_IP', 'MBUS', 'SNMP', 'ETHERNET_IP' or 'WMBUS'"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "driver_type must be 'S7', 'MODBUS_TCP', 'MQTT', 'OPC_UA', 'LORAWAN', 'BACNET_IP', 'KNX_IP', 'MBUS', 'SNMP', 'ETHERNET_IP', 'WMBUS', 'IEC_104' or 'DNP3'"})
 		return
 	}
 
 	// For non-MQTT/non-OPC_UA/non-LORAWAN drivers, connection_config with IP is required.
 	// A BACnet gateway is a network, found by broadcast: it needs no address.
-	noIPDrivers := map[string]bool{"MQTT": true, "OPC_UA": true, "LORAWAN": true, "BACNET_IP": true, "KNX_IP": true, "MBUS": true, "SNMP": true, "ETHERNET_IP": true, "WMBUS": true}
+	noIPDrivers := map[string]bool{"MQTT": true, "OPC_UA": true, "LORAWAN": true, "BACNET_IP": true, "KNX_IP": true, "MBUS": true, "SNMP": true, "ETHERNET_IP": true, "WMBUS": true, "IEC_104": true, "DNP3": true}
 	if !noIPDrivers[req.DriverType] && len(req.ConnectionConfig) == 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "connection_config is required for this driver type"})
 		return
@@ -658,7 +658,7 @@ func (h *GatewaysHandler) Update(c *gin.Context) {
 	}
 
 	// Validate driver_type if provided
-	validDriverTypesUpdate := map[string]bool{"S7": true, "MODBUS_TCP": true, "MQTT": true, "OPC_UA": true, "LORAWAN": true, "BACNET_IP": true, "KNX_IP": true, "MBUS": true, "SNMP": true, "ETHERNET_IP": true, "WMBUS": true}
+	validDriverTypesUpdate := map[string]bool{"S7": true, "MODBUS_TCP": true, "MQTT": true, "OPC_UA": true, "LORAWAN": true, "BACNET_IP": true, "KNX_IP": true, "MBUS": true, "SNMP": true, "ETHERNET_IP": true, "WMBUS": true, "IEC_104": true, "DNP3": true}
 	// A gateway of calculated tags (internal/calc) keeps its type, and no
 	// gateway becomes one: the API of the calculated tags makes them.
 	if req.DriverType != nil {
@@ -673,7 +673,7 @@ func (h *GatewaysHandler) Update(c *gin.Context) {
 		}
 	}
 	if req.DriverType != nil && !validDriverTypesUpdate[*req.DriverType] {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "driver_type must be 'S7', 'MODBUS_TCP', 'MQTT', 'OPC_UA', 'LORAWAN', 'BACNET_IP', 'KNX_IP', 'MBUS', 'SNMP', 'ETHERNET_IP' or 'WMBUS'"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "driver_type must be 'S7', 'MODBUS_TCP', 'MQTT', 'OPC_UA', 'LORAWAN', 'BACNET_IP', 'KNX_IP', 'MBUS', 'SNMP', 'ETHERNET_IP', 'WMBUS', 'IEC_104' or 'DNP3'"})
 		return
 	}
 

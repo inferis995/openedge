@@ -948,6 +948,8 @@ const TagsPage = () => {
                                 <SelectItem value="SNMP">SNMP</SelectItem>
                                 <SelectItem value="ETHERNET_IP">EtherNet/IP</SelectItem>
                                 <SelectItem value="WMBUS">Wireless M-Bus</SelectItem>
+                                <SelectItem value="IEC_104">IEC 60870-5-104</SelectItem>
+                                <SelectItem value="DNP3">DNP3</SelectItem>
                             </SelectContent>
                         </Select>
                     </div>
@@ -1112,6 +1114,8 @@ const TagsPage = () => {
                                                                 selectedGatewayDriverType === 'SNMP' ? '1.3.6.1.2.1.33.1.2.4.0' :
                                                                 selectedGatewayDriverType === 'ETHERNET_IP' ? 'Program:Main.Motor.Speed' :
                                                                 selectedGatewayDriverType === 'WMBUS' ? '12345678/0' :
+                                                                selectedGatewayDriverType === 'IEC_104' ? '1/1001:sp' :
+                                                                selectedGatewayDriverType === 'DNP3' ? '30/0' :
                                                                 tr('tagsPage.code_placeholder')
                                                             }
                                                         />
@@ -1135,6 +1139,9 @@ const TagsPage = () => {
                                                         )}
                                                         {selectedGatewayDriverType === 'WMBUS' && (
                                                             <p className="text-[10px] text-teal-600">{tr('wmbus.code_help')}</p>
+                                                        )}
+                                                        {(selectedGatewayDriverType === 'IEC_104' || selectedGatewayDriverType === 'DNP3') && (
+                                                            <p className="text-[10px] text-sky-600">{tr(selectedGatewayDriverType === 'DNP3' ? 'telecontrol.code_help_dnp3' : 'telecontrol.code_help_iec')}</p>
                                                         )}
                                                         {selectedGatewayDriverType === 'MBUS' && (
                                                             <p className="text-[10px] text-amber-600">{tr('mbus.code_help')}</p>

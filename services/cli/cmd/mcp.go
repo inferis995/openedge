@@ -759,7 +759,7 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 		{
 			Name: "create_gateway",
 			Description: "Create a gateway (a field device connection). driver_type selects the protocol: " +
-				"MODBUS_TCP, S7, OPC_UA, MQTT, LORAWAN, BACNET_IP, KNX_IP, MBUS, SNMP, ETHERNET_IP or WMBUS. connection_config carries the " +
+				"MODBUS_TCP, S7, OPC_UA, MQTT, LORAWAN, BACNET_IP, KNX_IP, MBUS, SNMP, ETHERNET_IP, WMBUS, IEC_104 or DNP3. connection_config carries the " +
 				"protocol's settings, e.g. {\"ip\":\"192.168.1.10\",\"port\":502} for Modbus TCP, " +
 				"{\"ip\":\"192.168.1.20\",\"rack\":0,\"slot\":1} for S7, " +
 				"{\"broker_host\":\"…\",\"broker_port\":1883,\"broker_username\":\"…\",\"broker_password\":\"…\"," +
@@ -778,7 +778,7 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 			InputSchema: jsonSchemaRequired(map[string]interface{}{
 				"name":              propStr("Gateway name"),
 				"area_id":           propInt("Parent area ID"),
-				"driver_type":       propStr("MODBUS_TCP, S7, OPC_UA, MQTT, LORAWAN, BACNET_IP, KNX_IP, MBUS, SNMP, ETHERNET_IP or WMBUS"),
+				"driver_type":       propStr("MODBUS_TCP, S7, OPC_UA, MQTT, LORAWAN, BACNET_IP, KNX_IP, MBUS, SNMP, ETHERNET_IP, WMBUS, IEC_104 or DNP3"),
 				"connection_config": propAny("Protocol settings as an object. OPC UA: endpoint, security_mode (None|Sign|SignAndEncrypt|Auto), security_policy (e.g. Basic256Sha256, or Auto), auth_mode (Anonymous|Username|Certificate), username, password"),
 				"scan_rate_ms":      propInt("Poll interval in milliseconds (default 1000)"),
 			}, []string{"name", "area_id", "driver_type", "connection_config"}),
@@ -891,6 +891,7 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 	tools = append(tools, snmpTools()...)
 	tools = append(tools, enipTools()...)
 	tools = append(tools, wmbusTools()...)
+	tools = append(tools, utilityTools()...)
 	tools = append(tools, equipmentTools()...)
 	tools = append(tools, unsTools()...)
 	tools = append(tools, moduleTools()...)
@@ -1120,6 +1121,9 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		return out, err
 	}
 	if out, ok, err := s.wmbusTool(name, args); ok {
+		return out, err
+	}
+	if out, ok, err := s.utilityTool(name, args); ok {
 		return out, err
 	}
 	if out, ok, err := s.equipmentTool(name, args); ok {
@@ -1728,6 +1732,10 @@ func propInt(desc string) interface{} {
 
 func propStr(desc string) interface{} {
 	return map[string]interface{}{"type": "string", "description": desc}
+}
+
+func propNum(desc string) interface{} {
+	return map[string]interface{}{"type": "number", "description": desc}
 }
 
 func propBool(desc string) interface{} {

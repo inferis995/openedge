@@ -1,8 +1,8 @@
 ---
 name: openedge
-description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 142 tool, MES-lite (ordini di produzione, fermi con Pareto, SPC, genealogia lotti, connettori ERP), energia ISO 50001 (albero dei contatori con bilancio e quota non misurata, fasce F1/F2/F3 e costi per centro di costo, EnPI e baseline con CUSUM, CO₂ Scope 1 e 2, previsione del quarto d'ora e allarme di picco), gestione allarmi ISA-18.2 (console per stato, conferma con commento, accantonamento, escalation e reperibilità, KPI), tag calcolati e regole, Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. SNMP (UPS, PDU, switch): v1/v2c/v3, scansione MIB standard e import, trap e inform come allarmi, SET. EtherNet/IP (Rockwell Logix e dispositivi CIP): tag per nome, membri UDT, letture a pacchetti, caricamento della lista tag. Wireless M-Bus (contatori radio con chiavetta iM871A): decifratura AES-128 con chiavi conservate cifrate, import dei record. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
+description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 158 tool, MES-lite (ordini di produzione, fermi con Pareto, SPC, genealogia lotti, connettori ERP), energia ISO 50001 (albero dei contatori con bilancio e quota non misurata, fasce F1/F2/F3 e costi per centro di costo, EnPI e baseline con CUSUM, CO₂ Scope 1 e 2, previsione del quarto d'ora e allarme di picco), gestione allarmi ISA-18.2 (console per stato, conferma con commento, accantonamento, escalation e reperibilità, KPI), tag calcolati e regole, Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. SNMP (UPS, PDU, switch): v1/v2c/v3, scansione MIB standard e import, trap e inform come allarmi, SET. EtherNet/IP (Rockwell Logix e dispositivi CIP): tag per nome, membri UDT, letture a pacchetti, caricamento della lista tag. Wireless M-Bus (contatori radio con chiavetta iM871A): decifratura AES-128 con chiavi conservate cifrate, import dei record. IEC 60870-5-104 e DNP3 (telecontrollo di RTU e sottostazioni): interrogazione generale / integrity poll e import dei punti, eventi con il tempo della stazione, comandi select-before-operate. Pacchetto Utility: siti remoti (comunicazione, ritardi, coda store-and-forward), reti idriche (bilancio dei distretti, portata minima notturna con allarme di perdita, efficienza pompe), rinnovabili (SunSpec su Modbus, Performance Ratio IEC 61724, report), simboli unifilari nei sinottici. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
 version: 7.0.0
-tags: [industrial, iot, provisioning, alarms, historian, timeseries, scada, i3x, cesmii, monitoring, multi-tenant, saas, oee, webhooks, security, nis2, infrastructure, health, ota, fleet, lorawan, bacnet, bms, snmp, ethernet-ip, wmbus, shadows, sso, oidc, rbac, cli, mcp, influxdb, slack, teams, pagerduty]
+tags: [industrial, iot, provisioning, alarms, historian, timeseries, scada, i3x, cesmii, monitoring, multi-tenant, saas, oee, webhooks, security, nis2, infrastructure, health, ota, fleet, lorawan, bacnet, bms, snmp, ethernet-ip, wmbus, iec104, dnp3, utility, water, photovoltaic, sunspec, shadows, sso, oidc, rbac, cli, mcp, influxdb, slack, teams, pagerduty]
 ---
 
 # OpenEdge — Skill di monitoraggio e controllo
@@ -913,6 +913,38 @@ Qualità: `fault` → BAD, `out-of-service`/`overridden` → UNCERTAIN.
 
 ---
 
+## 15c. Telecontrollo (IEC 60870-5-104, DNP3) e pacchetto Utility (docs/UTILITY.md)
+
+Driver core `IEC_104` (stazione controllata, due indirizzi ridondati) e
+`DNP3` (outstation su TCP). Codici tag: IEC 104 `CA/IOA[:tipo][>IOA comando]`
+(`1/1001:sp`, `1/1002:dp>5002`, `1/2001:me_nc`, `1/3001:it`, `1/6001:se_nc`),
+DNP3 `gruppo/indice[:opzione][>uscita]` (`30/5`, `20/0`, `10/0:pulse`,
+`40/1:float`, `1/0:trip_close>12/0`). Gli eventi conservano il tempo della
+stazione (storico, namespace, spool). Comandi solo con `writes_enabled`
+(altrimenti 409), select-before-operate di default.
+
+```bash
+curl -s -X POST "$OPENEDGE_URL/api/gateways/9/telecontrol/discover" -H "Authorization: Bearer $OPENEDGE_TOKEN" -H "X-Organization-ID: $OPENEDGE_ORG_ID"
+curl -s "$OPENEDGE_URL/api/gateways/9/telecontrol/points" -H "Authorization: Bearer $OPENEDGE_TOKEN" -H "X-Organization-ID: $OPENEDGE_ORG_ID"
+curl -s -X POST "$OPENEDGE_URL/api/gateways/9/telecontrol/import" -d '{"all":true}' -H "Content-Type: application/json" -H "Authorization: Bearer $OPENEDGE_TOKEN" -H "X-Organization-ID: $OPENEDGE_ORG_ID"
+```
+
+Pacchetto Utility (moduli `grid`, `water`, `renewables`, attivi di default;
+spenti → 403 `module_disabled`):
+
+| | API | MCP |
+|---|---|---|
+| Siti remoti: stato di comunicazione, ultimo contatto, qualità, ritardo tempo di origine/arrivo, coda store-and-forward | `GET /api/utility/sites` | `list_remote_sites` |
+| Distretti idrici, bilancio, portata minima notturna (allarme `mnf_leak` nel workflow ISA-18.2), efficienza pompe kWh/m³ | `/api/utility/water/districts…`, `/api/utility/water/pump-efficiency` | `list_water_districts`, `create_water_district`, `get_water_balance`, `list_night_flows`, `evaluate_night_flow`, `create_pump_efficiency_tag` |
+| Impianti FV: Performance Ratio IEC 61724, produzione specifica, disponibilità; sezione di report `pv_performance` | `/api/utility/pv/plants…/performance` | `list_pv_plants`, `create_pv_plant`, `get_pv_performance` |
+| SunSpec su Modbus: catena dei modelli a 40000, import con fattori di scala | `POST /api/gateways/:id/sunspec/discover`, `GET …/sunspec`, `POST …/sunspec/import` | `discover_sunspec`, `list_sunspec_models`, `import_sunspec_points` |
+
+CLI: `openedge utility sites|water …|pv …|sunspec …`,
+`openedge gateways telecontrol interrogate|points|import`. Nei sinottici:
+simboli unifilari IEC 60617 (interruttore, sezionatore, trasformatore,
+sbarra, linea, misura) colorati per stato (in tensione, fuori tensione,
+sconosciuto).
+
 ## 16. Tag Shadows (Digital Twin)
 
 Il shadow è l'ultimo valore noto di un tag — disponibile anche quando l'edge è offline.
@@ -1194,7 +1226,7 @@ openedge diagnostics
 
 Il comando `openedge mcp` avvia un server MCP (Model Context Protocol) — su
 stdio per un agente locale (Claude Code, Cursor), o su HTTP con `--http` per un
-client remoto. Gli stessi 142 tool su entrambi i trasporti.
+client remoto. Gli stessi 158 tool su entrambi i trasporti.
 
 ### Configurazione in Claude Code
 
@@ -1215,7 +1247,7 @@ client remoto. Gli stessi 142 tool su entrambi i trasporti.
 }
 ```
 
-Dopo la configurazione, Claude Code vede 142 tool nativi OpenEdge e 5 prompt guidati
+Dopo la configurazione, Claude Code vede 158 tool nativi OpenEdge e 5 prompt guidati
 (`daily-digest`, `offline-triage`, `forecast-review`, `forecast-setup`, `commission-gateway`).
 
 I primi 31 **leggono** un impianto (18 su stato, allarmi e storico, 4 su OEE e perdite, 9 su previsioni, macchine, produzione e configurazione). I restanti lo **costruiscono**: gerarchia,
