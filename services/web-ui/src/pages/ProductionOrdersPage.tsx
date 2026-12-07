@@ -19,6 +19,7 @@ import { confirmAction } from '@/lib/confirm';
 import { Field, Figure, MachineSelect, NativeSelect, Progress, StatusBadge, TagSelect } from '@/components/mes/common';
 import { fmtNum, fmtTime, fromLocalInput, pct } from '@/lib/mesFormat';
 import { PageHeader } from '@/components/ui/page-header';
+import { OrderOperations } from '@/components/mes/OrderOperations';
 import { QueryState } from '@/components/ui/page-state';
 import { ColumnVisibilityMenu, DataTablePagination, DataTableToolbar } from '@/components/ui/data-table';
 import { useColumnVisibility, usePagination } from '@/hooks/useDataTable';
@@ -224,6 +225,7 @@ function OrderDetail({ id }: { id: number }) {
                 <Figure label={t('mes.performance')} value={pct(oee.performance)} unit="%" help={t('vx.performance_formula')} />
                 <Figure label={t('mes.quality')} value={pct(oee.quality)} unit="%" help={t('vx.quality_formula')} />
             </div>
+            <OrderOperations order={o} />
             <div className="grid gap-6 lg:grid-cols-2">
                 <section className="space-y-2">
                     <h2 className="font-semibold">{t('mes.orders.timeline')}</h2>

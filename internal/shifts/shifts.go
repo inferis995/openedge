@@ -198,3 +198,43 @@ func PlannedMinutesIn(list []Shift, start, end time.Time, loc *time.Location) fl
 	}
 	return total
 }
+
+// Span is one stretch of a shift inside a window.
+type Span struct{ From, To time.Time }
+
+// Spans are the stretches of [start, end) inside a shift, on the server's
+// local clock; overlapping shifts give overlapping spans (the caller takes
+// their union).
+func Spans(list []Shift, start, end time.Time) []Span {
+	return SpansIn(list, start, end, time.Local)
+}
+
+// SpansIn is Spans on the clock of loc.
+func SpansIn(list []Shift, start, end time.Time, loc *time.Location) []Span {
+	if !end.After(start) || len(list) == 0 {
+		return nil
+	}
+	s := start.In(loc)
+	day := time.Date(s.Year(), s.Month(), s.Day(), 0, 0, 0, 0, loc).AddDate(0, 0, -1)
+	var out []Span
+	for !day.After(end) {
+		for i := range list {
+			sh := &list[i]
+			if !has(sh.Weekdays, int(day.Weekday())) {
+				continue
+			}
+			a, b := span(sh, day)
+			if a.Before(start) {
+				a = start
+			}
+			if b.After(end) {
+				b = end
+			}
+			if b.After(a) {
+				out = append(out, Span{From: a, To: b})
+			}
+		}
+		day = day.AddDate(0, 0, 1)
+	}
+	return out
+}

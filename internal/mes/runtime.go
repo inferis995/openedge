@@ -2,6 +2,7 @@ package mes
 
 import (
 	"context"
+	"errors"
 	"log"
 	"math"
 	"strconv"
@@ -9,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ralph/industrial-edge-middleware/internal/intervals"
 	"github.com/ralph/industrial-edge-middleware/internal/mes/spc"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 )
@@ -38,6 +40,7 @@ type Runtime struct {
 
 type counterRef struct {
 	order int64
+	op    int64 // an operation of a routing (its counters), 0 for the order's
 	org   int
 	role  string
 }
@@ -52,7 +55,7 @@ type machineDetector struct {
 type charState struct {
 	c       Characteristic
 	buf     []float64
-	last    time.Time
+	slot    int64           // the last sampling slot taken (SampleSlot)
 	counter map[int]float64 // tag → value at the last subgroup (attributes)
 	latest  map[int]float64 // tag → latest value
 }
@@ -155,7 +158,13 @@ func (r *Runtime) reload(ctx context.Context, first bool) {
 // readCounters reads the counter tags of the running orders.
 func (r *Runtime) readCounters(ctx context.Context, off map[int]bool) map[int][]counterRef {
 	counters := map[int][]counterRef{}
-	rows, err := r.Store.DB.QueryContext(ctx, `SELECT id, org_id, good_tag_id, total_tag_id, scrap_tag_id FROM production_orders
+	// The running orders without a routing count on their own counters;
+	// a routing's running operations on theirs.
+	rows, err := r.Store.DB.QueryContext(ctx, `SELECT id, 0, org_id, good_tag_id, total_tag_id, scrap_tag_id FROM production_orders o
+		WHERE status = 'running' AND (good_tag_id IS NOT NULL OR total_tag_id IS NOT NULL OR scrap_tag_id IS NOT NULL)
+		AND NOT EXISTS (SELECT 1 FROM production_order_operations x WHERE x.order_id = o.id)
+		UNION ALL
+		SELECT order_id, id, org_id, good_tag_id, total_tag_id, scrap_tag_id FROM production_order_operations
 		WHERE status = 'running' AND (good_tag_id IS NOT NULL OR total_tag_id IS NOT NULL OR scrap_tag_id IS NOT NULL)`)
 	if err != nil {
 		log.Printf("[MES] orders: %v", err)
@@ -163,15 +172,15 @@ func (r *Runtime) readCounters(ctx context.Context, off map[int]bool) map[int][]
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
-		var id int64
+		var id, op int64
 		var org int
 		var g, t, s nullableInt
-		if rows.Scan(&id, &org, &g, &t, &s) != nil || off[org] {
+		if rows.Scan(&id, &op, &org, &g, &t, &s) != nil || off[org] {
 			continue
 		}
 		for i, tag := range []*int{g.ptr(), t.ptr(), s.ptr()} {
 			if tag != nil {
-				counters[*tag] = append(counters[*tag], counterRef{order: id, org: org, role: [3]string{"good", "total", "scrap"}[i]})
+				counters[*tag] = append(counters[*tag], counterRef{order: id, op: op, org: org, role: [3]string{"good", "total", "scrap"}[i]})
 			}
 		}
 	}
@@ -225,7 +234,7 @@ func (r *Runtime) applyCharacteristics(chars []Characteristic, off map[int]bool)
 		if cs == nil || !sameSampling(&cs.c, &c) {
 			cs = &charState{counter: map[int]float64{}, latest: map[int]float64{}}
 			if c.LastSampledAt != nil {
-				cs.last = *c.LastSampledAt
+				cs.slot = SampleSlot(*c.LastSampledAt, c.IntervalS)
 			}
 			r.chars[c.ID] = cs
 		}
@@ -246,7 +255,8 @@ func (r *Runtime) applyCharacteristics(chars []Characteristic, off map[int]bool)
 // sameSampling reports whether two versions of a characteristic sample the
 // same way.
 func sameSampling(a, b *Characteristic) bool {
-	return a.Chart == b.Chart && a.SubgroupSize == b.SubgroupSize && sameInt(a.TagID, b.TagID) && sameInt(a.SizeTagID, b.SizeTagID)
+	return a.Chart == b.Chart && a.SubgroupSize == b.SubgroupSize && a.IntervalS == b.IntervalS && sameInt(a.TagID, b.TagID) &&
+		sameInt(a.SizeTagID, b.SizeTagID)
 }
 
 // WantsOrg reports whether the runtime follows any tag of an organization:
@@ -365,6 +375,18 @@ func (r *Runtime) handleValue(ctx context.Context, m valueMsg) {
 		return
 	}
 	for _, ref := range refs {
+		if ref.op > 0 {
+			_, changed, err := r.Store.ApplyOperationCounter(ctx, OperationCounterReading{OperationID: ref.op, Role: ref.role, TagID: m.tag, Value: m.value})
+			if err != nil {
+				log.Printf("[MES] operation %d counter %s: %v", ref.op, ref.role, err)
+				continue
+			}
+			if changed {
+				r.publishQuantities(ctx, ref.org, ref.order)
+				r.publishOperation(ctx, ref.org, ref.order, ref.op)
+			}
+			continue
+		}
 		changed, err := r.Store.ApplyCounter(ctx, CounterReading{OrderID: ref.order, Role: ref.role, TagID: m.tag, Value: m.value})
 		if err != nil {
 			log.Printf("[MES] order %d counter %s: %v", ref.order, ref.role, err)
@@ -407,6 +429,31 @@ func (r *Runtime) publishQuantities(ctx context.Context, org int, id int64) {
 	r.mu.Unlock()
 	if o, err := r.Store.GetOrder(ctx, org, id); err == nil {
 		r.Store.Hooks.OrderChanged(org, o, "quantity", o.Status)
+	}
+}
+
+// publishOperation tells the namespace an operation's quantities changed,
+// at most once a second per operation.
+func (r *Runtime) publishOperation(ctx context.Context, org int, orderID, opID int64) {
+	if r.Store.Hooks.OperationChanged == nil {
+		return
+	}
+	r.mu.Lock()
+	key := -opID // operations and orders share the throttle map
+	last := r.lastPub[key]
+	now := time.Now()
+	if now.Sub(last) < time.Second {
+		r.mu.Unlock()
+		return
+	}
+	r.lastPub[key] = now
+	r.mu.Unlock()
+	o, err := r.Store.GetOrder(ctx, org, orderID)
+	if err != nil {
+		return
+	}
+	if op, err := r.Store.GetOperation(ctx, org, orderID, opID); err == nil {
+		r.Store.Hooks.OperationChanged(org, o, op, "quantity", op.Status)
 	}
 }
 
@@ -462,7 +509,12 @@ func (r *Runtime) applyDetector(ctx context.Context, actions []detAction) {
 	}
 }
 
-// tickSamples takes the automatic SPC subgroups that are due.
+// tickSamples takes the automatic SPC subgroups that are due: one per
+// sampling slot (the interval, aligned on the epoch so every core-api agrees
+// on it). Each sample carries its slot and the database keeps one per
+// characteristic and slot: with two core-api (high availability, both
+// active a moment during a switchover, or several behind a balancer) the
+// first stored wins and the other is dropped.
 func (r *Runtime) tickSamples(ctx context.Context, now time.Time) {
 	type due struct {
 		org, id int
@@ -472,7 +524,8 @@ func (r *Runtime) tickSamples(ctx context.Context, now time.Time) {
 	r.mu.Lock()
 	for id, cs := range r.chars {
 		c := &cs.c
-		if c.IntervalS <= 0 || now.Sub(cs.last) < time.Duration(c.IntervalS)*time.Second {
+		slot := SampleSlot(now, c.IntervalS)
+		if c.IntervalS <= 0 || slot <= cs.slot {
 			continue
 		}
 		at := now
@@ -484,8 +537,8 @@ func (r *Runtime) tickSamples(ctx context.Context, now time.Time) {
 			}
 			vals := append([]float64(nil), cs.buf[len(cs.buf)-n:]...)
 			cs.buf = cs.buf[:0]
-			cs.last = now
-			list = append(list, due{c.OrgID, id, SampleInput{Values: vals, TakenAt: &at}})
+			cs.slot = slot
+			list = append(list, due{c.OrgID, id, SampleInput{Values: vals, TakenAt: &at, Slot: &slot}})
 		default:
 			cur, ok := cs.latest[*c.TagID]
 			if !ok {
@@ -510,7 +563,7 @@ func (r *Runtime) tickSamples(ctx context.Context, now time.Time) {
 					size, _ = CounterDelta(prevSize, sizeCur, 0)
 				}
 			}
-			cs.last = now
+			cs.slot = slot
 			if !seen {
 				continue // the first reading is where counting starts
 			}
@@ -518,13 +571,13 @@ func (r *Runtime) tickSamples(ctx context.Context, now time.Time) {
 			if c.Chart != spc.C && (size <= 0 || defects > size) {
 				continue // nothing produced in the interval
 			}
-			list = append(list, due{c.OrgID, id, SampleInput{SampleSize: int(size), Defects: defects, TakenAt: &at}})
+			list = append(list, due{c.OrgID, id, SampleInput{SampleSize: int(size), Defects: defects, TakenAt: &at, Slot: &slot}})
 		}
 	}
 	r.mu.Unlock()
 	for _, d := range list {
 		d := d
-		if _, err := r.Store.AddSample(ctx, d.org, d.id, &d.in, "auto", "auto"); err != nil {
+		if _, err := r.Store.AddSample(ctx, d.org, d.id, &d.in, "auto", "auto"); err != nil && !errors.Is(err, ErrSlotTaken) {
 			log.Printf("[MES] characteristic %d sample: %v", d.id, err)
 		}
 	}
@@ -576,7 +629,7 @@ func (s *Store) PopulateDowntimeLosses(ctx context.Context, now time.Time) error
 	rows, err := s.DB.QueryContext(ctx, `
 		SELECT DISTINCT e.id, e.org_id, p.id, e.start_at, e.end_at,
 			CASE WHEN e.reason_id IS NULL THEN 'unjustified_stop' ELSE COALESCE(r.oee_loss, '') END,
-			COALESCE(r.name, '')
+			COALESCE(r.name, ''), COALESCE(p.respect_maintenance, true)
 		FROM downtime_events e
 		LEFT JOIN downtime_reasons r ON r.id = e.reason_id
 		JOIN asset_tags at ON at.asset_id = e.asset_id
@@ -591,11 +644,12 @@ func (s *Store) PopulateDowntimeLosses(ctx context.Context, now time.Time) error
 		org, profile int
 		start, end   time.Time
 		loss, reason string
+		maint        bool
 	}
 	var list []row
 	for rows.Next() {
 		var x row
-		if rows.Scan(&x.ev, &x.org, &x.profile, &x.start, &x.end, &x.loss, &x.reason) == nil && !offDown[x.org] && !offOEE[x.org] {
+		if rows.Scan(&x.ev, &x.org, &x.profile, &x.start, &x.end, &x.loss, &x.reason, &x.maint) == nil && !offDown[x.org] && !offOEE[x.org] {
 			list = append(list, x)
 		}
 	}
@@ -615,7 +669,15 @@ func (s *Store) PopulateDowntimeLosses(ctx context.Context, now time.Time) error
 	_ = crow.Close()
 	for _, x := range list {
 		cat := cats[x.loss]
-		if x.loss == "" || cat == 0 {
+		// The loss is the stop's planned production time: the part inside a
+		// maintenance window is not (a profile that respects maintenance
+		// leaves it out of the planned time), so it is not a loss either —
+		// the loss tree never holds more than the availability lost.
+		minutes := x.end.Sub(x.start).Minutes()
+		if x.maint && x.loss != "" {
+			minutes -= intervals.Overlap(intervals.Span{From: x.start, To: x.end}, s.maintenanceSpans(ctx, x.org, x.start, x.end)).Minutes()
+		}
+		if x.loss == "" || cat == 0 || minutes <= 0 {
 			_, _ = s.DB.ExecContext(ctx, `DELETE FROM oee_loss_events WHERE profile_id = $1 AND source = 'downtime' AND source_ref = $2`, x.profile, x.ev)
 			continue
 		}
@@ -623,9 +685,35 @@ func (s *Store) PopulateDowntimeLosses(ctx context.Context, now time.Time) error
 			VALUES ($1, $2, $3, $4, $5, 'downtime', $6, $7)
 			ON CONFLICT (profile_id, source, source_ref) DO UPDATE SET category_id = EXCLUDED.category_id, end_at = EXCLUDED.end_at,
 				duration_min = EXCLUDED.duration_min, notes = EXCLUDED.notes`,
-			x.profile, cat, x.start, x.end, x.end.Sub(x.start).Minutes(), x.ev, x.reason); err != nil {
+			x.profile, cat, x.start, x.end, minutes, x.ev, x.reason); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// maintenanceSpans are the maintenance windows of an organization (and the
+// platform's) intersecting [from, to], changeovers excepted (a setup loss of
+// their own, inside the planned time): what the OEE leaves out of the
+// planned production time. None with the maintenance module off.
+func (s *Store) maintenanceSpans(ctx context.Context, org int, from, to time.Time) []intervals.Span {
+	if !modules.Enabled(ctx, s.DB, org, modules.Maintenance) {
+		return nil
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT start_at, end_at FROM maintenance_windows
+		WHERE start_at < $2 AND end_at > $1 AND (org_id = $3 OR org_id IS NULL)
+		AND NOT (lower(COALESCE(title, '')) LIKE '%setup%' OR lower(COALESCE(title, '')) LIKE '%cambio%'
+			OR lower(COALESCE(title, '')) LIKE '%changeover%')`, from, to, org)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = rows.Close() }()
+	var out []intervals.Span
+	for rows.Next() {
+		var sp intervals.Span
+		if rows.Scan(&sp.From, &sp.To) == nil {
+			out = append(out, sp)
+		}
+	}
+	return out
 }

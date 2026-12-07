@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
 import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
+import { OutboundPolicyCard } from '@/components/settings/OutboundPolicyCard';
 
 function timeAgo(dateStr: string): string {
     const now = new Date();
@@ -170,6 +171,8 @@ const SecurityPage = () => {
                 </div>
                 </>}
             />
+
+            <OutboundPolicyCard />
 
             {/* Top stats */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">

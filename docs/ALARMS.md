@@ -224,6 +224,11 @@ tiles and the bad-actor and chattering tables, in PDF and Excel.
 
 ## Real time, namespace, webhooks
 
+A webhook's URL follows the platform's outbound policy (docs/MES.md
+"Outbound connections"): not this server, a link-local address or a cloud
+metadata service, nor a private network while `outbound_block_private` is
+true; checked when it is saved and again at every delivery.
+
 Every transition is published:
 
 - on the realtime **WebSocket** (`/api/ws/realtime`), next to the tag values,

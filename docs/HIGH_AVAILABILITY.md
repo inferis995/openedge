@@ -43,6 +43,12 @@ database (`pg_promote()`) makes that server active.
   (docs/CALCULATED_TAGS.md) on the active server only. The standby keeps
   their latest input values warm; on becoming active it reads where each
   rule stood from the database, so an active rule clears its alarm there.
+- Two core-api writing one database (shared mode during a switchover, or
+  several behind a balancer) both run the MES runtime: an order's or an
+  operation's counters are applied under a row lock (each piece counted
+  once), each scheduled ERP run is claimed, and an automatic SPC sample is
+  stored once per characteristic and sampling slot (a unique key on the
+  slot, docs/MES.md "SPC").
 
 **After a failover**, the old active server must come back as a standby
 (rebuilt from the new primary, below). If it comes back with its database

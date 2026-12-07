@@ -135,6 +135,9 @@ services:
       # storing every tenant's broker password in cleartext in the database.
       # Deploy must fail loudly rather than come up quietly insecure.
       ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      # A server organizations share: connectors and webhooks may not reach
+      # the private networks behind it (internal/netguard).
+      OPENEDGE_OUTBOUND_BLOCK_PRIVATE: ${OPENEDGE_OUTBOUND_BLOCK_PRIVATE:-true}
       OPENEDGE_INITIAL_ADMIN_PASSWORD: ${OPENEDGE_INITIAL_ADMIN_PASSWORD:-}
       PUBLIC_HOST: ${PUBLIC_HOST}
       # Tag forecasting (docs/FORECASTING.md): on with the statistical engine;

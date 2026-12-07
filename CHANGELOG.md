@@ -23,6 +23,21 @@ How this file is kept (docs/RELEASES.md):
 
 ### Security
 
+- **Outbound connections could reach the server itself and the cloud
+  metadata service (SSRF).** The ERP REST connector, the AODB pull, the
+  webhooks, Slack, Teams and InfluxDB called any URL an administrator or an
+  organization gave. They now share one policy (`internal/netguard`):
+  loopback, link-local, multicast, unspecified and the metadata services
+  (`169.254.169.254`, `fd00:ec2::254`) are always refused, private networks
+  when `outbound_block_private` is true (`OPENEDGE_OUTBOUND_BLOCK_PRIVATE`:
+  false on-prem, true in the SaaS compose files); every address a name
+  resolves to is checked when the connection is dialled (DNS rebinding) and
+  on every redirect; a URL is refused when saved (400). The operator's
+  exceptions: `OPENEDGE_OUTBOUND_ALLOW` (docs/MES.md "Outbound
+  connections"). Impostazioni › Sicurezza shows and switches it, next to
+  `mqtt_forward_block_private` (which the settings no longer read back as
+  blank).
+
 - **One organization could read another's Sparkplug B traffic, and a DCMD
   skipped every write check.** The Sparkplug group was `{org slug}-{site
   slug}`, which two organizations could share (`acme` + site `a-b`, `acme-a`
@@ -69,6 +84,26 @@ How this file is kept (docs/RELEASES.md):
 
 ### Added
 
+- **MES: routings executed step by step** (docs/MES.md "Routing"). An
+  order's routing becomes operations with their machine, work center, setup
+  and run time standards and quantity, moving pending → ready → running ⇄
+  paused → completed (sequential, or in parallel when the routing says so);
+  each counts its pieces from its machine's counters, its stops and OEE are
+  its own, the next stage becomes ready when one completes and the last
+  completes the order. API `/api/production-orders/:id/operations…`, the
+  order's detail and the operator panel, the namespace (`_order` with the
+  operation, `operation.*` events), CLI `openedge mes ops`, MCP
+  `list_order_operations`, `set_operation_status`,
+  `add_operation_quantity`. ERP connectors import a routing with the order
+  and confirm each operation once (`confirm_operations`,
+  `mapping.operation_confirmations`, `export.csv?kind=operations`), keeping
+  the id the ERP gives.
+- **MES: SAP connector** (kind `sap`, docs/MES.md "SAP"): production orders
+  and confirmations over OData v2 or v4, basic or OAuth2 client
+  credentials, the CSRF token fetched and its session cookie kept, fetched
+  again on a 403; entity sets and mapping configurable, with the PP services
+  as documented examples; each confirmation posted once. A connector's
+  secret without `ENCRYPTION_KEY` answers 409.
 - **Time zone of the organization and of each site** (Impostazioni ›
   Organizzazione › Generale, and the site's edit dialog): an IANA name,
   checked by the server (`PUT /api/organizations/:id` and `PUT /api/sites/:id`
@@ -670,6 +705,11 @@ How this file is kept (docs/RELEASES.md):
 
 ### Changed (action may be needed)
 
+- **MES: an order's routing cannot change once the order has started** (it
+  is being executed), and an order with a routing is completed by its last
+  operation, not by hand. Overlapping shifts count once in the OEE's planned
+  time.
+
 - **The audit trail is append-only.** `UPDATE`, `DELETE` and `TRUNCATE` on
   `audit_logs` now fail (the Compliance pack's hash chain): a script that
   pruned the table must use a retention policy instead (archived, signed,
@@ -759,6 +799,16 @@ How this file is kept (docs/RELEASES.md):
   message.
 
 ### Fixed
+
+- **OEE: a planned stop inside a maintenance window was left out of the
+  planned time twice.** The planned production time is now the window less
+  the union of the time outside the shifts, the maintenance windows and the
+  stops justified as planned. A maintenance window titled as a changeover
+  stays planned time (the loss tree counts it as a setup loss), and a
+  stop's loss leaves out its part inside a maintenance window.
+- **MES: two core-api took every automatic SPC sample twice.** Each sample
+  now belongs to a sampling slot, stored once per characteristic and slot,
+  and judged once.
 
 - **Sparkplug B: a gateway's health applied out of order.** An edge node
   applied each `sys/health` message of its gateway on a goroutine of its

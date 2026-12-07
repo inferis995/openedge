@@ -15,6 +15,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/compliance/esign"
+	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/mes"
 	"github.com/ralph/industrial-edge-middleware/internal/mes/erp"
 	"github.com/ralph/industrial-edge-middleware/internal/mes/spc"
@@ -56,6 +57,10 @@ func mesError(c *gin.Context, err error) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	case errors.As(err, &conflict):
 		c.JSON(http.StatusConflict, gin.H{"error": conflict.Msg})
+	case errors.Is(err, crypto.ErrNoEncryptionKey):
+		// A secret (an ERP token, SAP's password) is never stored in the
+		// clear: without the key there is nothing to keep it with.
+		c.JSON(http.StatusConflict, gin.H{"error": "ENCRYPTION_KEY is not configured: secrets cannot be stored", "code": "encryption_key_missing"})
 	default:
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
 	}
@@ -926,7 +931,9 @@ func (h *MESHandler) TraceLot(c *gin.Context) {
 
 // ERPFields GET /api/erp/fields — what a mapping can name.
 func (h *MESHandler) ERPFields(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"orders": erp.OrderFields, "confirmations": erp.ConfirmationFields, "directory": mes.ERPDir})
+	c.JSON(http.StatusOK, gin.H{"orders": append(append([]string{}, erp.OrderFields...), erp.FieldOperations),
+		"confirmations": erp.ConfirmationFields, "operations": erp.OperationFields,
+		"operation_confirmations": erp.OperationConfirmationFields, "directory": mes.ERPDir})
 }
 
 // ListConnectors GET /api/erp/connectors.
@@ -1076,15 +1083,20 @@ func (h *MESHandler) ExportCSV(c *gin.Context) {
 		return
 	}
 	mark := c.Query("mark") == "true"
-	b, res, err := h.Store.ExportCSV(c.Request.Context(), org, cn, mark)
+	export, name := h.Store.ExportCSV, "confirmations"
+	if c.Query("kind") == "operations" {
+		// The confirmations of single operations (confirm_operations).
+		export, name = h.Store.ExportOperationsCSV, "operations"
+	}
+	b, res, err := export(c.Request.Context(), org, cn, mark)
 	if err != nil {
 		mesError(c, err)
 		return
 	}
 	if mark {
-		mesAudit(c, h, "mes.erp.export", map[string]interface{}{"connector_id": cn.ID, "orders": res.Orders})
+		mesAudit(c, h, "mes.erp.export", map[string]interface{}{"connector_id": cn.ID, "kind": name, "orders": res.Orders})
 	}
-	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=\"confirmations-%d.csv\"", cn.ID))
+	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s-%d.csv\"", name, cn.ID))
 	c.Data(http.StatusOK, "text/csv; charset=utf-8", b)
 }
 

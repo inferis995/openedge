@@ -1,6 +1,6 @@
 ---
 name: openedge
-description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 186 tool, pacchetto Compliance (audit trail a catena di hash con verifica, firme elettroniche 21 CFR Part 11 / Annex 11 in sola lettura via MCP: l'agente non firma mai, HACCP con deviazioni e azioni correttive, conservazione dati con blocco legale, prove di integrità dello storico), diagnostica guasti HVAC (FDD: regole per UTA, ventilconvettori, VAV, gruppi frigo, caldaie e zone, rilevatore che impara, guasti per costo energetico), aeroporti (piano voli AODB, clima dei gate guidato dai voli, addebito PCA e 400 Hz, AGL e BHS, KPI), CMMS (ordini di lavoro da allarmi e guasti, cespiti, ricambi, piani su condizione, app del tecnico, MTBF/MTTR), MES-lite (ordini di produzione, fermi con Pareto, SPC, genealogia lotti, connettori ERP), energia ISO 50001 (albero dei contatori con bilancio e quota non misurata, fasce F1/F2/F3 e costi per centro di costo, EnPI e baseline con CUSUM, CO₂ Scope 1 e 2, previsione del quarto d'ora e allarme di picco), gestione allarmi ISA-18.2 (console per stato, conferma con commento, accantonamento, escalation e reperibilità, KPI), tag calcolati e regole, Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. SNMP (UPS, PDU, switch): v1/v2c/v3, scansione MIB standard e import, trap e inform come allarmi, SET. EtherNet/IP (Rockwell Logix e dispositivi CIP): tag per nome, membri UDT, letture a pacchetti, caricamento della lista tag. Wireless M-Bus (contatori radio con chiavetta iM871A): decifratura AES-128 con chiavi conservate cifrate, import dei record. IEC 60870-5-104 e DNP3 (telecontrollo di RTU e sottostazioni): interrogazione generale / integrity poll e import dei punti, eventi con il tempo della stazione, comandi select-before-operate. Pacchetto Utility: siti remoti (comunicazione, ritardi, coda store-and-forward), reti idriche (bilancio dei distretti, portata minima notturna con allarme di perdita, efficienza pompe), rinnovabili (SunSpec su Modbus, Performance Ratio IEC 61724, report), simboli unifilari nei sinottici. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
+description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 189 tool, pacchetto Compliance (audit trail a catena di hash con verifica, firme elettroniche 21 CFR Part 11 / Annex 11 in sola lettura via MCP: l'agente non firma mai, HACCP con deviazioni e azioni correttive, conservazione dati con blocco legale, prove di integrità dello storico), diagnostica guasti HVAC (FDD: regole per UTA, ventilconvettori, VAV, gruppi frigo, caldaie e zone, rilevatore che impara, guasti per costo energetico), aeroporti (piano voli AODB, clima dei gate guidato dai voli, addebito PCA e 400 Hz, AGL e BHS, KPI), CMMS (ordini di lavoro da allarmi e guasti, cespiti, ricambi, piani su condizione, app del tecnico, MTBF/MTTR), MES-lite (ordini di produzione, fermi con Pareto, SPC, genealogia lotti, connettori ERP), energia ISO 50001 (albero dei contatori con bilancio e quota non misurata, fasce F1/F2/F3 e costi per centro di costo, EnPI e baseline con CUSUM, CO₂ Scope 1 e 2, previsione del quarto d'ora e allarme di picco), gestione allarmi ISA-18.2 (console per stato, conferma con commento, accantonamento, escalation e reperibilità, KPI), tag calcolati e regole, Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. SNMP (UPS, PDU, switch): v1/v2c/v3, scansione MIB standard e import, trap e inform come allarmi, SET. EtherNet/IP (Rockwell Logix e dispositivi CIP): tag per nome, membri UDT, letture a pacchetti, caricamento della lista tag. Wireless M-Bus (contatori radio con chiavetta iM871A): decifratura AES-128 con chiavi conservate cifrate, import dei record. IEC 60870-5-104 e DNP3 (telecontrollo di RTU e sottostazioni): interrogazione generale / integrity poll e import dei punti, eventi con il tempo della stazione, comandi select-before-operate. Pacchetto Utility: siti remoti (comunicazione, ritardi, coda store-and-forward), reti idriche (bilancio dei distretti, portata minima notturna con allarme di perdita, efficienza pompe), rinnovabili (SunSpec su Modbus, Performance Ratio IEC 61724, report), simboli unifilari nei sinottici. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
 version: 7.0.0
 tags: [industrial, iot, provisioning, alarms, historian, timeseries, scada, i3x, cesmii, monitoring, multi-tenant, saas, oee, webhooks, security, nis2, infrastructure, health, ota, fleet, lorawan, bacnet, bms, snmp, ethernet-ip, wmbus, iec104, dnp3, utility, water, photovoltaic, sunspec, shadows, sso, oidc, rbac, cli, mcp, influxdb, slack, teams, pagerduty]
 ---
@@ -673,6 +673,11 @@ curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDG
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" -H 'Content-Type: application/json' \
   "$OPENEDGE_URL/api/production-orders/12/actions" -d '{"action":"pause","reason":"cambio bobina"}'
 
+# Ciclo eseguito fase per fase: fasi dell'ordine (stato, quantità, OEE), avvio e completamento
+curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/production-orders/12/operations"
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" -H 'Content-Type: application/json' \
+  "$OPENEDGE_URL/api/production-orders/12/operations/31/actions" -d '{"action":"complete"}'
+
 # Fermi da giustificare, giustificazione, Pareto e MTBF/MTTR
 curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/downtime/events?unjustified=true"
 curl -s -X PUT -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" -H 'Content-Type: application/json' \
@@ -688,12 +693,19 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" -
 curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/traceability/lots/7/trace?direction=backward"
 ```
 
-CLI: `openedge mes orders|downtime|spc|trace|erp …`. MCP: `list_production_orders`,
+CLI: `openedge mes orders|ops|downtime|spc|trace|erp …`. MCP: `list_production_orders`,
 `get_production_order`, `create_production_order`, `set_production_order_status`,
-`add_order_quantity`, `list_downtime`, `justify_downtime`, `get_downtime_pareto`,
+`add_order_quantity`, `list_order_operations`, `set_operation_status`,
+`add_operation_quantity`, `list_downtime`, `justify_downtime`, `get_downtime_pareto`,
 `list_downtime_reasons`, `list_quality_characteristics`, `get_spc_chart`,
 `add_quality_sample`, `get_lot_trace`. Sul namespace: `…/{machine}/_order`
-(retained) e `…/_events/order`.
+(retained, con la fase corrente) e `…/_events/order` (anche `operation.start`,
+`operation.complete`, …). Il routing di un ordine è eseguito fase per fase
+(pronta → in corso ⇄ in pausa → completata; l'ultima completa l'ordine).
+Connettori ERP: REST, CSV e SAP OData v2/v4 (token CSRF, basic o OAuth2),
+conferme per fase una sola volta. Le connessioni in uscita (ERP, SAP, AODB,
+webhook) non raggiungono loopback, link-local e metadati cloud; le reti
+private solo se `outbound_block_private` è falso.
 
 ## 9c. Compliance: audit trail, firme elettroniche, conservazione, HACCP (docs/COMPLIANCE.md)
 
@@ -1297,7 +1309,7 @@ openedge diagnostics
 
 Il comando `openedge mcp` avvia un server MCP (Model Context Protocol) — su
 stdio per un agente locale (Claude Code, Cursor), o su HTTP con `--http` per un
-client remoto. Gli stessi 186 tool su entrambi i trasporti.
+client remoto. Gli stessi 189 tool su entrambi i trasporti.
 
 ### Configurazione in Claude Code
 
@@ -1318,7 +1330,7 @@ client remoto. Gli stessi 186 tool su entrambi i trasporti.
 }
 ```
 
-Dopo la configurazione, Claude Code vede 186 tool nativi OpenEdge e 5 prompt guidati
+Dopo la configurazione, Claude Code vede 189 tool nativi OpenEdge e 5 prompt guidati
 (`daily-digest`, `offline-triage`, `forecast-review`, `forecast-setup`, `commission-gateway`).
 
 I primi 31 **leggono** un impianto (18 su stato, allarmi e storico, 4 su OEE e perdite, 9 su previsioni, macchine, produzione e configurazione). I restanti lo **costruiscono**: gerarchia,

@@ -40,6 +40,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
+	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 	"github.com/ralph/industrial-edge-middleware/internal/notifications"
 	"github.com/ralph/industrial-edge-middleware/internal/push"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
@@ -1430,6 +1431,10 @@ func main() {
 			energyGrp.GET("/peaks/forecast", energyHandler.Forecast)
 			energyGrp.POST("/backfill", middleware.RequireRole(models.RoleAdmin), energyHandler.Backfill)
 		}
+		// The outbound policy of the connectors and webhooks
+		// (internal/netguard): outbound_block_private, read again every
+		// 30 s so a change made on another core-api applies here.
+		go netguard.Watch(context.Background(), database, 30*time.Second)
 		// The MES-lite: orders, downtime, SPC, traceability, ERP (docs/MES.md).
 		registerMES(router, database)
 		// Advanced buildings: HVAC fault detection, the Aeroporti pack, the

@@ -299,6 +299,23 @@ type SampleInput struct {
 	OrderID    *int64     `json:"order_id"`
 	LotID      *int64     `json:"lot_id"`
 	Note       string     `json:"note"`
+	// Slot is an automatic sample's sampling slot (the taking time over the
+	// interval): one sample per characteristic and slot is stored, whichever
+	// core-api takes it first (high availability, several instances).
+	Slot *int64 `json:"-"`
+}
+
+// ErrSlotTaken is an automatic sample whose slot another core-api already
+// stored: nothing to do.
+var ErrSlotTaken = errors.New("the sampling slot is taken")
+
+// SampleSlot is the sampling slot of an automatic sample taken at a time:
+// slots are aligned on the epoch, so every core-api agrees on them.
+func SampleSlot(at time.Time, intervalS int) int64 {
+	if intervalS <= 0 {
+		return 0
+	}
+	return at.Unix() / int64(intervalS)
 }
 
 // SampleResult is a recorded subgroup with the rules it broke.
@@ -332,9 +349,16 @@ func (s *Store) AddSample(ctx context.Context, org, id int, in *SampleInput, sou
 		vals = pq.Float64Array{}
 	}
 	var sid int64
+	// An automatic sample carries its slot: the unique (characteristic,
+	// slot) keeps the first and drops the others, so two core-api sampling
+	// the same values store one subgroup per slot (and judge it once).
 	if err = s.DB.QueryRowContext(ctx, `INSERT INTO quality_samples (org_id, characteristic_id, taken_at, vals, sample_size, defects,
-		order_id, lot_id, source, by_user, note) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
-		org, id, at, vals, in.SampleSize, in.Defects, in.OrderID, in.LotID, source, by, in.Note).Scan(&sid); err != nil {
+		order_id, lot_id, source, by_user, note, slot) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+		ON CONFLICT (characteristic_id, slot) WHERE slot IS NOT NULL DO NOTHING RETURNING id`,
+		org, id, at, vals, in.SampleSize, in.Defects, in.OrderID, in.LotID, source, by, in.Note, in.Slot).Scan(&sid); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrSlotTaken
+		}
 		return nil, err
 	}
 	_, _ = s.DB.ExecContext(ctx, `UPDATE quality_characteristics SET last_sampled_at = GREATEST(COALESCE(last_sampled_at, $2), $2) WHERE id = $1`, id, at)

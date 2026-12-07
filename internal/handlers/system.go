@@ -13,6 +13,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/commands"
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
+	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 	"github.com/ralph/industrial-edge-middleware/internal/settings"
 	"github.com/ralph/industrial-edge-middleware/internal/uns"
 	"strconv"
@@ -234,6 +235,11 @@ func (h *SystemHandler) GetSettings(c *gin.Context) {
 		}
 	}
 
+	// The outbound policy in force, also when only the environment set it
+	// (OPENEDGE_OUTBOUND_BLOCK_PRIVATE): what the settings page shows.
+	if _, ok := settings[netguard.SettingKey]; !ok {
+		settings[netguard.SettingKey] = strconv.FormatBool(netguard.BlockPrivate())
+	}
 	c.JSON(http.StatusOK, settings)
 }
 
@@ -244,6 +250,10 @@ func (h *SystemHandler) GetSettings(c *gin.Context) {
 // edited the field, and the UPDATE skips empty secret values so the
 // stored credential is preserved.
 func isSecretKey(key string) bool {
+	// A switch about private networks is not a private value.
+	if strings.HasSuffix(key, "_block_private") {
+		return false
+	}
 	for _, marker := range []string{"password", "token", "secret", "private", "api_key"} {
 		if strings.Contains(key, marker) {
 			return true
@@ -283,6 +293,9 @@ type UpdateSettingsRequest struct {
 	// Organizations that accept writes published on sys/write/{org_id}/...
 	// on the local broker; see MQTTWriteOrgsSetting.
 	MQTTWriteOrgIDs *[]int `json:"mqtt_write_org_ids"`
+	// The outbound connectors (ERP, SAP, AODB, webhooks, notifications)
+	// may not reach private networks either (internal/netguard).
+	OutboundBlockPrivate *bool `json:"outbound_block_private"`
 	// Notification channel config — flat key→value map of notif_* keys.
 	// Validated to only allow that prefix server-side. Lets the UI add
 	// new channels without bumping the API schema every time.
@@ -364,6 +377,14 @@ func (h *SystemHandler) UpdateSettings(c *gin.Context) {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update mqtt_forward_block_private"})
 			return
 		}
+	}
+	if req.OutboundBlockPrivate != nil {
+		if err := h.upsertSetting(netguard.SettingKey, strconv.FormatBool(*req.OutboundBlockPrivate)); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update " + netguard.SettingKey})
+			return
+		}
+		// At once on this server; the others read it within a minute.
+		netguard.SetBlockPrivate(*req.OutboundBlockPrivate)
 	}
 
 	// Update settings in database using UPSERT (insert or update)

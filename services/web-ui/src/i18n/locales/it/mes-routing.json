@@ -1,0 +1,39 @@
+{
+  "mesRouting": {
+    "title": "Ciclo di lavoro",
+    "count_one": "{{count}} fase",
+    "count_other": "{{count}} fasi",
+    "seq": "Fase",
+    "operation": "Operazione",
+    "machine": "Macchina",
+    "no_machine": "nessuna macchina",
+    "standards": "Attrezzaggio · ciclo/pezzo",
+    "setup_run": "{{setup}} · {{run}} s",
+    "state": "Stato",
+    "good": "Buoni",
+    "scrap": "Scarti",
+    "run_time": "Tempo di lavoro",
+    "action_failed": "Impossibile cambiare la fase",
+    "complete_title": "Completare {{name}}?",
+    "complete_next": "Le sue quantità diventano definitive e le fasi successive diventano pronte.",
+    "complete_last": "È l'ultima fase: con lei si completa l'ordine.",
+    "status": {
+      "pending": "In attesa",
+      "ready": "Pronta",
+      "running": "In lavorazione",
+      "paused": "In pausa",
+      "completed": "Completata"
+    },
+    "action": {
+      "start": "Avvia",
+      "pause": "Pausa",
+      "resume": "Riprendi",
+      "complete": "Completa"
+    },
+    "panel": {
+      "current": "Fase in corso su questa macchina",
+      "ready_one": "{{count}} fase pronta da avviare qui",
+      "ready_other": "{{count}} fasi pronte da avviare qui"
+    }
+  }
+}

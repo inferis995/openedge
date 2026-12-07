@@ -1,0 +1,39 @@
+{
+  "mesRouting": {
+    "title": "Routing",
+    "count_one": "{{count}} operation",
+    "count_other": "{{count}} operations",
+    "seq": "Op.",
+    "operation": "Operation",
+    "machine": "Machine",
+    "no_machine": "no machine",
+    "standards": "Setup · run/unit",
+    "setup_run": "{{setup}} · {{run}} s",
+    "state": "State",
+    "good": "Good",
+    "scrap": "Scrap",
+    "run_time": "Run time",
+    "action_failed": "The operation could not be changed",
+    "complete_title": "Complete {{name}}?",
+    "complete_next": "Its quantities become final and the next operations become ready.",
+    "complete_last": "It is the last operation: the order is completed with it.",
+    "status": {
+      "pending": "Pending",
+      "ready": "Ready",
+      "running": "Running",
+      "paused": "Paused",
+      "completed": "Completed"
+    },
+    "action": {
+      "start": "Start",
+      "pause": "Pause",
+      "resume": "Resume",
+      "complete": "Complete"
+    },
+    "panel": {
+      "current": "Operation at this machine",
+      "ready_one": "{{count}} operation ready to start here",
+      "ready_other": "{{count}} operations ready to start here"
+    }
+  }
+}

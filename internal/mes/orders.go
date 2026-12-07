@@ -150,6 +150,17 @@ type OrderOEE struct {
 // planned time, performance = ideal cycle × total pieces over run time,
 // quality = good over total. Percentages, each capped at 100.
 func ComputeOrderOEE(activeSeconds, plannedDowntime, unplannedDowntime, idealCycle float64, q Quantities) OrderOEE {
+	ideal := 0.0
+	if idealCycle > 0 {
+		ideal = idealCycle * q.Total
+	}
+	return ComputeOEEIdeal(activeSeconds, plannedDowntime, unplannedDowntime, ideal, q)
+}
+
+// ComputeOEEIdeal is ComputeOrderOEE with the ideal time of the pieces
+// made given whole (a routing's: each operation's run time per unit times
+// its pieces); performance is nil without one.
+func ComputeOEEIdeal(activeSeconds, plannedDowntime, unplannedDowntime, idealSeconds float64, q Quantities) OrderOEE {
 	o := OrderOEE{}
 	o.PlannedSeconds = math.Max(0, activeSeconds-plannedDowntime)
 	o.DowntimeSeconds = math.Min(o.PlannedSeconds, math.Max(0, unplannedDowntime))
@@ -159,8 +170,8 @@ func ComputeOrderOEE(activeSeconds, plannedDowntime, unplannedDowntime, idealCyc
 		o.Availability = 100 * o.RunSeconds / o.PlannedSeconds
 	}
 	a := o.Availability / 100
-	if idealCycle > 0 && o.RunSeconds > 0 {
-		p := math.Min(100, 100*idealCycle*q.Total/o.RunSeconds)
+	if idealSeconds > 0 && o.RunSeconds > 0 {
+		p := math.Min(100, 100*idealSeconds/o.RunSeconds)
 		o.Performance = &p
 	}
 	if q.Total > 0 {

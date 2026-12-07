@@ -85,3 +85,24 @@ func TestTheClockChangeDoesNotMoveAShift(t *testing.T) {
 		t.Error("the shift did not start at 06:00 local after the clock change")
 	}
 }
+
+// Spans give the same time as PlannedMinutes, as stretches.
+func TestSpansMatchPlannedMinutes(t *testing.T) {
+	loc := rome(t)
+	list := []Shift{
+		{ID: 1, StartMin: 6 * 60, EndMin: 14 * 60, Weekdays: weekdays},
+		{ID: 3, StartMin: 22 * 60, EndMin: 6 * 60, Weekdays: weekdays, Wraps: true},
+	}
+	tue := time.Date(2026, 6, 23, 0, 0, 0, 0, loc)
+	spans := SpansIn(list, tue, tue.AddDate(0, 0, 1), loc)
+	var minutes float64
+	for _, s := range spans {
+		minutes += s.To.Sub(s.From).Minutes()
+	}
+	if want := PlannedMinutesIn(list, tue, tue.AddDate(0, 0, 1), loc); minutes != want || len(spans) != 3 {
+		t.Fatalf("spans %v (%v min), want %v min in 3", spans, minutes, want)
+	}
+	if SpansIn(list, tue, tue, loc) != nil {
+		t.Fatal("an empty window has spans")
+	}
+}

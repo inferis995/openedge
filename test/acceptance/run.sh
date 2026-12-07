@@ -60,7 +60,11 @@
 # 44818 (EtherNet/IP controller), 18092 (the wireless M-Bus stick's control),
 # 12404 and 18089 (IEC 104 station, its control), 20001 and 18088 (DNP3
 # outstation, its control), 15502 and 18086 (SunSpec device, its control),
-# 18885 and 18087 (the relay that cuts a site off the broker, its control).
+# 18885 and 18087 (the relay that cuts a site off the broker, its control),
+# 18084 (the SAP Gateway stand-in, sapmock.py) and 18082 (a second core-api
+# for the MES high-availability check). The webhook sink and the SAP mock are
+# allowed by address and port (OPENEDGE_OUTBOUND_ALLOW): the outbound policy
+# refuses loopback otherwise.
 #
 #   PGUSER=test PGPASSWORD=test test/acceptance/run.sh
 #
@@ -106,7 +110,7 @@ write() { api POST "/tags/$1/write" "{\"value\":$2}"; }
 
 # A leftover run on these ports would answer instead of this one.
 for port in 1883 6379 18081 15020 11020 14840 18099 18097 18096 18095 10001 18883 18093 18094 18025 18091 18092 44818 \
-	12404 18089 20001 18088 15502 18086 18885 18087 18085; do
+	12404 18089 20001 18088 15502 18086 18885 18087 18085 18084 18082; do
 	if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
 		echo "port $port is already in use: stop the previous run first" >&2
 		exit 2
@@ -172,6 +176,7 @@ COMMON=(DB_HOST=127.0.0.1 DB_USER="$PGUSER" DB_PASSWORD="$PGPASSWORD" DB_NAME=$D
 env "${COMMON[@]}" MQTT_USERNAME="$MQTT_ADMIN" MQTT_PASSWORD="$MQTT_ADMIN_PASS" REDIS_HOST=127.0.0.1 JWT_SECRET=acceptance-secret-key-minimum-32-chars-ok ENCRYPTION_KEY=acceptance-encryption-key-32byte \
 	OPENEDGE_INITIAL_ADMIN_PASSWORD="$ADMIN_PASS" PORT=18081 FORECAST_ENABLED=false OPENEDGE_PUBLIC_URL=http://127.0.0.1:18081 \
 	OPENEDGE_PUSH_ALLOWED_ENDPOINTS=http://127.0.0.1:18094/ OPENEDGE_ENERGY_PEAK_TICK_SECONDS=2 \
+	OPENEDGE_OUTBOUND_ALLOW=127.0.0.1:18093,127.0.0.1:18084 \
 	OPENEDGE_AIRPORT_TICK=1s OPENEDGE_AIRPORT_SYSTEMS_TICK=1s OPENEDGE_AIRPORT_AODB_TICK=3s OPENEDGE_FDD_SUMMARY_INTERVAL=3s \
 	OPENEDGE_CMMS_PLAN_INTERVAL=3s OPENEDGE_FDD_LEARN_INTERVAL=1h \
 	OPENEDGE_HACCP_TICK_SECONDS=2 OPENEDGE_AUDIT_ANCHOR_DIR="$WORK/anchors" \

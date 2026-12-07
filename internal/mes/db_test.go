@@ -55,7 +55,9 @@ func testStore(t *testing.T) (*Store, *sql.DB) {
 		`CREATE TABLE assets (id SERIAL PRIMARY KEY, org_id INT, name TEXT, equipment_type TEXT)`,
 		`CREATE TABLE asset_tags (asset_id INT, tag_id INT)`,
 		`CREATE TABLE shifts (id SERIAL PRIMARY KEY, org_id INT, name TEXT, start_time TIME, end_time TIME, weekdays INT[], active BOOLEAN)`,
-		`CREATE TABLE oee_profiles (id SERIAL PRIMARY KEY, org_id INT, enabled BOOLEAN, run_time_tag_id INT, produced_tag_id INT, good_tag_id INT)`,
+		`CREATE TABLE oee_profiles (id SERIAL PRIMARY KEY, org_id INT, enabled BOOLEAN, run_time_tag_id INT, produced_tag_id INT, good_tag_id INT,
+			respect_maintenance BOOLEAN DEFAULT true)`,
+		`CREATE TABLE maintenance_windows (id SERIAL PRIMARY KEY, org_id INT, title TEXT, start_at TIMESTAMPTZ, end_at TIMESTAMPTZ)`,
 		`CREATE TABLE oee_loss_categories (id SERIAL PRIMARY KEY, code TEXT UNIQUE, loss_pillar TEXT, display_label TEXT, color TEXT)`,
 		`CREATE TABLE oee_loss_events (id BIGSERIAL PRIMARY KEY, profile_id INT, category_id INT, start_at TIMESTAMPTZ, end_at TIMESTAMPTZ,
 			duration_min FLOAT8, source TEXT NOT NULL CHECK (source IN ('alarm','maintenance','no_run_tag')), source_ref BIGINT, notes TEXT,
@@ -225,12 +227,25 @@ func TestDowntimeStore(t *testing.T) {
 	if r.Failures != 2 || r.MTTRSeconds != 360 {
 		t.Fatalf("reliability %+v", r)
 	}
+	// A maintenance window over the second half of the breakdown: that half
+	// is not planned time, so it is not a loss either. A changeover window
+	// over the unjustified stop is planned time: the stop stays whole.
+	_, err = conn.ExecContext(ctx, `INSERT INTO maintenance_windows (org_id, title, start_at, end_at) VALUES
+		(1, 'Lubrificazione', $1, $2), (1, 'Cambio formato', $3, $4)`, base.Add(5*time.Minute), base.Add(15*time.Minute),
+		base.Add(40*time.Minute), base.Add(50*time.Minute))
+	must(t, err)
 	err = st.PopulateDowntimeLosses(ctx, time.Now())
 	must(t, err)
 	var n int
 	_ = conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM oee_loss_events WHERE source = 'downtime'`).Scan(&n)
 	if n != 3 {
 		t.Fatalf("loss events %d, want 3 (breakdown, setup, unjustified)", n)
+	}
+	var brk, unj float64
+	_ = conn.QueryRowContext(ctx, `SELECT duration_min FROM oee_loss_events WHERE source = 'downtime' AND source_ref = $1`, id1).Scan(&brk)
+	_ = conn.QueryRowContext(ctx, `SELECT duration_min FROM oee_loss_events WHERE source = 'downtime' AND source_ref = $1`, id3).Scan(&unj)
+	if brk != 5 || unj != 2 {
+		t.Fatalf("loss minutes: breakdown %v (want 5: half in maintenance), unjustified %v (want 2)", brk, unj)
 	}
 	other, _ := st.ListDowntime(ctx, 2, &DowntimeFilter{})
 	if len(other) != 0 {

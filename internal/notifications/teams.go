@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 )
 
 // teamsChannel sends alarm notifications to Microsoft Teams via Incoming Webhook.
@@ -23,7 +25,8 @@ func newTeamsChannel(cfg map[string]string) Channel {
 	return &teamsChannel{
 		enabled:    enabled,
 		webhookURL: url,
-		client:     &http.Client{Timeout: 10 * time.Second},
+		// The URL is an administrator's: dialed under the outbound policy.
+		client: netguard.NewClient(10 * time.Second),
 	}
 }
 

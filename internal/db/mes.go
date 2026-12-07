@@ -170,6 +170,10 @@ func MigrateMES(ctx context.Context, db *sql.DB) {
 			note              TEXT NOT NULL DEFAULT ''
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_quality_samples_char ON quality_samples (characteristic_id, taken_at)`,
+		// An automatic sample's sampling slot: one per characteristic and
+		// slot, whichever core-api stores it first (high availability).
+		`ALTER TABLE quality_samples ADD COLUMN IF NOT EXISTS slot BIGINT`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_quality_samples_slot ON quality_samples (characteristic_id, slot) WHERE slot IS NOT NULL`,
 
 		`CREATE TABLE IF NOT EXISTS lots (
 			id          BIGSERIAL PRIMARY KEY,
@@ -252,11 +256,75 @@ func MigrateMES(ctx context.Context, db *sql.DB) {
 			detail       TEXT NOT NULL DEFAULT ''
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_erp_runs_connector ON erp_runs (connector_id, started_at DESC)`,
+
+		// A routing executed step by step: one row per operation of an
+		// order, with its machine, standards, state and quantities.
+		`CREATE TABLE IF NOT EXISTS production_order_operations (
+			id           BIGSERIAL PRIMARY KEY,
+			org_id       INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+			order_id     BIGINT NOT NULL REFERENCES production_orders(id) ON DELETE CASCADE,
+			position     INT NOT NULL,
+			seq          INT NOT NULL,
+			stage        INT NOT NULL,
+			name         TEXT NOT NULL DEFAULT '',
+			work_center  TEXT NOT NULL DEFAULT '',
+			asset_id     INT REFERENCES assets(id) ON DELETE SET NULL,
+			setup_time_s DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (setup_time_s >= 0),
+			run_time_s   DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (run_time_s >= 0),
+			quantity     DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (quantity >= 0),
+			status       TEXT NOT NULL DEFAULT 'pending'
+				CHECK (status IN ('pending','ready','running','paused','completed')),
+			good_qty     DOUBLE PRECISION NOT NULL DEFAULT 0,
+			scrap_qty    DOUBLE PRECISION NOT NULL DEFAULT 0,
+			good_tag_id  INT REFERENCES tags(id) ON DELETE SET NULL,
+			total_tag_id INT REFERENCES tags(id) ON DELETE SET NULL,
+			scrap_tag_id INT REFERENCES tags(id) ON DELETE SET NULL,
+			counter_max  DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (counter_max >= 0),
+			external_ref TEXT NOT NULL DEFAULT '',
+			started_at   TIMESTAMPTZ,
+			completed_at TIMESTAMPTZ,
+			created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			UNIQUE (order_id, position)
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_order_operations_org ON production_order_operations (org_id, order_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_order_operations_asset ON production_order_operations (asset_id, status)`,
+		`CREATE TABLE IF NOT EXISTS production_operation_counters (
+			operation_id BIGINT NOT NULL REFERENCES production_order_operations(id) ON DELETE CASCADE,
+			role         TEXT NOT NULL CHECK (role IN ('good','total','scrap')),
+			tag_id       INT NOT NULL,
+			last_value   DOUBLE PRECISION,
+			accumulated  DOUBLE PRECISION NOT NULL DEFAULT 0,
+			resets       INT NOT NULL DEFAULT 0,
+			updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			PRIMARY KEY (operation_id, role)
+		)`,
+		`ALTER TABLE order_events ADD COLUMN IF NOT EXISTS operation_id BIGINT REFERENCES production_order_operations(id) ON DELETE CASCADE`,
+		`CREATE INDEX IF NOT EXISTS idx_order_events_operation ON order_events (operation_id, at) WHERE operation_id IS NOT NULL`,
+		`ALTER TABLE downtime_events ADD COLUMN IF NOT EXISTS operation_id BIGINT REFERENCES production_order_operations(id) ON DELETE SET NULL`,
+		// The confirmations of single operations (once per operation), and
+		// the id the ERP gave each confirmation (SAP: the confirmation
+		// group and counter).
+		`CREATE TABLE IF NOT EXISTS erp_operation_confirmations (
+			connector_id INT NOT NULL REFERENCES erp_connectors(id) ON DELETE CASCADE,
+			operation_id BIGINT NOT NULL REFERENCES production_order_operations(id) ON DELETE CASCADE,
+			org_id       INT NOT NULL,
+			payload      JSONB NOT NULL DEFAULT '{}',
+			external_id  TEXT NOT NULL DEFAULT '',
+			sent_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			PRIMARY KEY (connector_id, operation_id)
+		)`,
+		`ALTER TABLE erp_confirmations ADD COLUMN IF NOT EXISTS external_id TEXT NOT NULL DEFAULT ''`,
 	} {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			log.Printf("Warning: MES migration: %v", err)
 		}
 	}
+	// Widened checks: order events of operations, SAP connectors.
+	widenCheck(ctx, db, "order_events", "order_events_kind_check", "'operation'",
+		`CHECK (kind IN ('status','quantity','note','operation'))`)
+	widenCheck(ctx, db, "erp_connectors", "erp_connectors_kind_check", "'sap'",
+		`CHECK (kind IN ('rest','csv','sap'))`)
 	// Downtime nobody justified is a loss of its own in the OEE loss tree.
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO oee_loss_categories (code, loss_pillar, display_label, color)
@@ -274,5 +342,19 @@ func MigrateMES(ctx context.Context, db *sql.DB) {
 			ADD CONSTRAINT oee_loss_events_source_check CHECK (source IN ('alarm','maintenance','no_run_tag','downtime'))`); err != nil {
 			log.Printf("Warning: MES loss events kind: %v", err)
 		}
+	}
+}
+
+// widenCheck replaces a CHECK constraint that does not contain want yet:
+// idempotent, a no-op once done (and on a table without the constraint).
+func widenCheck(ctx context.Context, db *sql.DB, table, name, want, check string) {
+	var def string
+	_ = db.QueryRowContext(ctx, `SELECT COALESCE(pg_get_constraintdef(oid), '') FROM pg_constraint
+		WHERE conrelid = $1::regclass AND conname = $2`, table, name).Scan(&def)
+	if def == "" || strings.Contains(def, want) {
+		return
+	}
+	if _, err := db.ExecContext(ctx, `ALTER TABLE `+table+` DROP CONSTRAINT `+name+`, ADD CONSTRAINT `+name+` `+check); err != nil {
+		log.Printf("Warning: MES migration %s: %v", name, err)
 	}
 }

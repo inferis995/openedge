@@ -25,6 +25,9 @@ export interface BackupAuditEntry {
 
 export interface GlobalSettings {
     publish_mode: string;
+    /** "true"/"false": the connectors, webhooks and forwards may not reach private networks. */
+    outbound_block_private?: string;
+    mqtt_forward_block_private?: string;
     retain_last_values?: string;
     rbe_heartbeat_seconds: string;
     rbe_deadband_percent: string;
@@ -109,6 +112,8 @@ export interface GlobalSettings {
 
 export interface UpdateSettingsRequest {
     publish_mode?: string;
+    outbound_block_private?: boolean;
+    mqtt_forward_block_private?: boolean;
     retain_last_values?: boolean;
     rbe_heartbeat_seconds?: number;
     rbe_deadband_percent?: number;

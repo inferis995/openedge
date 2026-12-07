@@ -47,7 +47,12 @@ nested JSON):
 - `rest`: pulled from `url` every `interval_min` (JSON, the records at
   `items_path`; an optional secret sent as `Authorization: Bearer …` or in
   `auth_header` with `auth_prefix`, stored encrypted, never read back), or
-  pushed by the AODB to `POST /connectors/{id}/push`.
+  pushed by the AODB to `POST /connectors/{id}/push`. The pull follows the
+  platform's outbound policy (docs/MES.md "Outbound connections"): `url`
+  may not be this server, a link-local address or the cloud metadata
+  service — refused when saved (400) and at every pull, on every address
+  the name resolves to and every redirect — nor a private network while
+  `outbound_block_private` is true.
 
 **Times** are read in the airport's zone (`timezone` in the settings): full
 date-times in the connector's `time_layout` or the usual ones (RFC 3339,

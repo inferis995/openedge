@@ -181,6 +181,11 @@ services:
       # Web Push of alarms to the users' phones (docs/MOBILE.md): who the
       # browsers' push services contact about this server.
       OPENEDGE_PUSH_SUBJECT: ${OPENEDGE_PUSH_SUBJECT:-}
+      # Outbound connectors and webhooks (internal/netguard): on-prem they
+      # may reach the plant's LAN (the ERP, the AODB); loopback, link-local
+      # and the cloud metadata service never. The SaaS overlays set it true.
+      OPENEDGE_OUTBOUND_BLOCK_PRIVATE: ${OPENEDGE_OUTBOUND_BLOCK_PRIVATE:-false}
+      OPENEDGE_OUTBOUND_ALLOW: ${OPENEDGE_OUTBOUND_ALLOW:-}
       MQTT_PUBLIC_HOST: ${PUBLIC_HOST:-localhost}
       MQTT_PUBLIC_PORT: ${MQTT_PUBLIC_PORT:-18830}
       PORT: ${PORT:-8081}

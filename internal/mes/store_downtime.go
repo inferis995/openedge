@@ -280,6 +280,11 @@ type DowntimeEvent struct {
 	Source      string     `json:"source"`
 	PlannedTime bool       `json:"planned_time"`
 	Justified   bool       `json:"justified"`
+
+	// OperationID is the operation of a routing active on the machine when
+	// it stopped: the stop is that operation's loss.
+	OperationID   *int64 `json:"operation_id,omitempty"`
+	OperationName string `json:"operation_name,omitempty"`
 }
 
 // DowntimeFilter narrows a list.
@@ -299,20 +304,24 @@ type DowntimeFilter struct {
 const downtimeCols = `e.id, e.asset_id, a.name, e.order_id, COALESCE(o.code, ''), e.shift_id, COALESCE(sh.name, ''),
 	e.start_at, e.end_at, e.reason_id, COALESCE(r.code, ''), COALESCE(r.name, ''), COALESCE(r.category, 'unplanned'),
 	COALESCE(NULLIF(r.oee_loss, ''), CASE WHEN e.reason_id IS NULL THEN 'unjustified_stop' ELSE '' END),
-	e.state, e.comment, e.justified_by, e.justified_at, e.source, e.planned_time`
+	e.state, e.comment, e.justified_by, e.justified_at, e.source, e.planned_time, e.operation_id, COALESCE(op.name, '')`
 
 const downtimeFrom = ` FROM downtime_events e JOIN assets a ON a.id = e.asset_id
 	LEFT JOIN production_orders o ON o.id = e.order_id LEFT JOIN shifts sh ON sh.id = e.shift_id
-	LEFT JOIN downtime_reasons r ON r.id = e.reason_id `
+	LEFT JOIN downtime_reasons r ON r.id = e.reason_id LEFT JOIN production_order_operations op ON op.id = e.operation_id `
 
 func scanDowntime(sc interface{ Scan(...interface{}) error }, now time.Time) (*DowntimeEvent, error) {
 	var e DowntimeEvent
-	var order, shift, reason sql.NullInt64
+	var order, shift, reason, op sql.NullInt64
 	var end, just sql.NullTime
 	if err := sc.Scan(&e.ID, &e.AssetID, &e.AssetName, &order, &e.OrderCode, &shift, &e.ShiftName, &e.StartAt, &end,
 		&reason, &e.ReasonCode, &e.ReasonName, &e.Category, &e.OEELoss, &e.State, &e.Comment, &e.JustifiedBy, &just,
-		&e.Source, &e.PlannedTime); err != nil {
+		&e.Source, &e.PlannedTime, &op, &e.OperationName); err != nil {
 		return nil, err
+	}
+	if op.Valid {
+		v := op.Int64
+		e.OperationID = &v
 	}
 	if order.Valid {
 		v := order.Int64
@@ -423,13 +432,10 @@ func (s *Store) RecordDowntime(ctx context.Context, org, asset int, start, end t
 		return nil, invalid("a stop cannot end in the future")
 	}
 	shift, planned := s.shiftAt(ctx, org, start)
-	var orderID interface{}
-	if o, _ := s.ActiveOrderOn(ctx, org, asset); o != nil {
-		orderID = o.ID
-	}
+	orderID, opID := s.stopOwner(ctx, org, asset)
 	var id int64
-	if err := s.DB.QueryRowContext(ctx, `INSERT INTO downtime_events (org_id, asset_id, order_id, shift_id, start_at, end_at, source, planned_time)
-		VALUES ($1,$2,$3,$4,$5,$6,'manual',$7) RETURNING id`, org, asset, orderID, nullInt(&shift), start, end, planned).Scan(&id); err != nil {
+	if err := s.DB.QueryRowContext(ctx, `INSERT INTO downtime_events (org_id, asset_id, order_id, operation_id, shift_id, start_at, end_at, source, planned_time)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,'manual',$8) RETURNING id`, org, asset, orderID, opID, nullInt(&shift), start, end, planned).Scan(&id); err != nil {
 		return nil, err
 	}
 	if reasonID > 0 || comment != "" {
@@ -442,17 +448,26 @@ func (s *Store) RecordDowntime(ctx context.Context, org, asset int, start, end t
 // a second is refused by the database and answered with the open one.
 func (s *Store) OpenStop(ctx context.Context, org, asset int, at time.Time, state string) (int64, error) {
 	shift, planned := s.shiftAt(ctx, org, at)
-	var orderID interface{}
-	if o, _ := s.ActiveOrderOn(ctx, org, asset); o != nil {
-		orderID = o.ID
-	}
+	orderID, opID := s.stopOwner(ctx, org, asset)
 	var id int64
-	err := s.DB.QueryRowContext(ctx, `INSERT INTO downtime_events (org_id, asset_id, order_id, shift_id, start_at, state, source, planned_time)
-		VALUES ($1,$2,$3,$4,$5,$6,'auto',$7) RETURNING id`, org, asset, orderID, nullInt(&shift), at, state, planned).Scan(&id)
+	err := s.DB.QueryRowContext(ctx, `INSERT INTO downtime_events (org_id, asset_id, order_id, operation_id, shift_id, start_at, state, source, planned_time)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,'auto',$8) RETURNING id`, org, asset, orderID, opID, nullInt(&shift), at, state, planned).Scan(&id)
 	if pqUnique(err) {
 		err = s.DB.QueryRowContext(ctx, `SELECT id FROM downtime_events WHERE asset_id = $1 AND end_at IS NULL`, asset).Scan(&id)
 	}
 	return id, err
+}
+
+// stopOwner is what a machine's stop is attributed to: the operation of a
+// routing active on it (and its order), else the machine's active order.
+func (s *Store) stopOwner(ctx context.Context, org, asset int) (orderID, opID interface{}) {
+	if op, _ := s.OperationOn(ctx, org, asset); op != nil {
+		return op.OrderID, op.ID
+	}
+	if o, _ := s.ActiveOrderOn(ctx, org, asset); o != nil {
+		return o.ID, nil
+	}
+	return nil, nil
 }
 
 // CloseStop ends a machine's open stop.

@@ -28,8 +28,8 @@ import (
 // detection, automatic SPC samples, loss tree), the scheduled ERP
 // connectors, and what it says on the namespace:
 //
-//	…/{machine}/_order          retained: the machine's current order
-//	…/{machine}/_events/order   each change of state of an order, each quantity entered
+//	…/{machine}/_order          retained: the machine's current order, with its current operation
+//	…/{machine}/_events/order   each change of state of an order or of an operation, each quantity entered
 
 // mesRuntime is the running runtime (nil until started).
 var mesRuntime atomic.Pointer[mes.Runtime]
@@ -42,7 +42,8 @@ func registerMES(router *gin.Engine, database *sql.DB) {
 	}
 	st := &mes.Store{DB: database}
 	rt := mes.NewRuntime(st)
-	st.Hooks = mes.Hooks{OrderChanged: publishOrder, SPCAlarm: spcAlarm(database), Kick: rt.Kick, CurrentValue: currentValue}
+	st.Hooks = mes.Hooks{OrderChanged: publishOrder, OperationChanged: publishOperation, SPCAlarm: spcAlarm(database), Kick: rt.Kick,
+		CurrentValue: currentValue}
 	h := handlers.NewMESHandler(st)
 	admin := middleware.RequireRole(models.RoleAdmin)
 
@@ -59,6 +60,11 @@ func registerMES(router *gin.Engine, database *sql.DB) {
 		orders.POST("/:id/actions", h.OrderAction)
 		orders.POST("/:id/quantities", h.OrderQuantity)
 		orders.GET("/:id/events", h.OrderEvents)
+		// The routing executed step by step: operations and their actions.
+		orders.GET("/current-operation", h.CurrentOperation)
+		orders.GET("/:id/operations", h.ListOperations)
+		orders.POST("/:id/operations/:op/actions", h.OperationAction)
+		orders.POST("/:id/operations/:op/quantities", h.OperationQuantity)
 	}
 	erpGrp := router.Group("/api/erp", middleware.GlobalRateLimit())
 	erpGrp.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.ProductionOrders))
@@ -259,7 +265,103 @@ type OrderPayload struct {
 	UOM       string     `json:"uom"`
 	Progress  float64    `json:"progress"`
 	StartedAt *time.Time `json:"started_at,omitempty"`
-	Ts        int64      `json:"ts"`
+	// Operation is the operation of the order's routing at this machine
+	// (or the order's current one on the order's machine).
+	Operation *OperationPayload `json:"operation,omitempty"`
+	Ts        int64             `json:"ts"`
+}
+
+// OperationPayload is an operation in …/_order and in the events.
+type OperationPayload struct {
+	ID          int64   `json:"id"`
+	Seq         int     `json:"seq"`
+	Name        string  `json:"name"`
+	WorkCenter  string  `json:"work_center,omitempty"`
+	Machine     string  `json:"machine,omitempty"`
+	Status      string  `json:"status"`
+	Quantity    float64 `json:"quantity"`
+	Good        float64 `json:"good"`
+	Scrap       float64 `json:"scrap"`
+	Progress    float64 `json:"progress"`
+	ExternalRef string  `json:"external_ref,omitempty"`
+}
+
+func operationPayload(op *mes.Operation) *OperationPayload {
+	if op == nil {
+		return nil
+	}
+	return &OperationPayload{ID: op.ID, Seq: op.Seq, Name: op.Name, WorkCenter: op.WorkCenter, Machine: op.AssetName, Status: op.Status,
+		Quantity: op.Quantity, Good: op.Good, Scrap: op.Scrap, Progress: op.Progress, ExternalRef: op.ExternalRef}
+}
+
+// mesMachineNode is a machine's place on the namespace, nil when core-api has
+// none for it (or it is another organization's).
+func mesMachineNode(org, asset int) (*machineEvents, *topics.Node) {
+	m := machineEventsNow()
+	if m == nil || m.pub == nil {
+		return nil, nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	a := m.assets[asset]
+	if a == nil || a.orgID != org || a.node == nil {
+		return m, nil
+	}
+	n := *a.node
+	return m, &n
+}
+
+// publishOperation publishes an operation's change on its machine: the
+// event "operation.<event>" and, while the operation is active there, the
+// retained …/_order (the order with this operation); once it is not, the
+// machine shows the order's current operation when it is the order's own
+// machine and the order is still active, none otherwise. A ready operation
+// does not take the machine: only its event is published. The order's own
+// machine, when another, shows the order's current operation.
+func publishOperation(org int, o *mes.Order, op *mes.Operation, event, previous string) {
+	now := time.Now().UnixMilli()
+	if op.AssetID != nil {
+		if m, node := mesMachineNode(org, *op.AssetID); node != nil {
+			var cur *OrderPayload
+			switch {
+			case mes.OpActive(op.Status):
+				p := orderPayload(o, now)
+				p.Operation = operationPayload(op)
+				cur = &p
+			case op.Status == mes.OpCompleted && event == mes.ActionComplete:
+				p := OrderPayload{Status: "none", Ts: now}
+				if o.AssetID != nil && *o.AssetID == *op.AssetID && mes.Active(o.Status) {
+					p = orderPayload(o, now)
+					p.Operation = operationPayload(o.CurrentOperation)
+				}
+				cur = &p
+			}
+			if cur != nil {
+				if doc, err := json.Marshal(cur); err == nil {
+					if err := uns.PublishRetained(m.pub, node.Order(), doc); err != nil {
+						log.Printf("[MES] %s: %v", node.Order(), err)
+					}
+				}
+			}
+			_ = uns.PublishEvent(m.pub, node.Event("order"), map[string]interface{}{"order_id": o.ID, "code": o.Code, "item": o.Item,
+				"event": "operation." + event, "status": op.Status, "previous": previous, "order_status": o.Status,
+				"operation": operationPayload(op), "good": o.Good, "scrap": o.Scrap, "ts": now})
+		}
+	}
+	if o.AssetID != nil && (op.AssetID == nil || *op.AssetID != *o.AssetID) && mes.Active(o.Status) {
+		if m, node := mesMachineNode(org, *o.AssetID); node != nil {
+			cur := orderPayload(o, now)
+			cur.Operation = operationPayload(o.CurrentOperation)
+			if doc, err := json.Marshal(cur); err == nil {
+				_ = uns.PublishRetained(m.pub, node.Order(), doc)
+			}
+		}
+	}
+}
+
+func orderPayload(o *mes.Order, now int64) OrderPayload {
+	return OrderPayload{OrderID: o.ID, Code: o.Code, Item: o.Item, Status: o.Status, Quantity: o.Quantity, Good: o.Good,
+		Scrap: o.Scrap, UOM: o.UOM, Progress: o.Progress, StartedAt: o.StartedAt, Ts: now}
 }
 
 // publishOrder publishes a machine's current order, retained, and the
@@ -282,8 +384,8 @@ func publishOrder(org int, o *mes.Order, event, previous string) {
 		return
 	}
 	now := time.Now().UnixMilli()
-	cur := OrderPayload{OrderID: o.ID, Code: o.Code, Item: o.Item, Status: o.Status, Quantity: o.Quantity, Good: o.Good,
-		Scrap: o.Scrap, UOM: o.UOM, Progress: o.Progress, StartedAt: o.StartedAt, Ts: now}
+	cur := orderPayload(o, now)
+	cur.Operation = operationPayload(o.CurrentOperation)
 	if !mes.Active(o.Status) {
 		cur = OrderPayload{Status: "none", Ts: now}
 	}
