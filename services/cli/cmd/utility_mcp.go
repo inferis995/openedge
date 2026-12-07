@@ -201,13 +201,13 @@ func (s *mcpServer) utilityTool(name string, args map[string]interface{}) (strin
 		if err != nil {
 			return "", true, err
 		}
-		base := fmt.Sprintf("/api/gateways/%d/telecontrol", gw)
+		base := fmt.Sprintf("/api/gateways/%d", gw)
 		switch name {
 		case "interrogate_telecontrol_station":
-			out, perr := s.toolPost(base+"/discover", map[string]interface{}{})
+			out, perr := s.toolPost(base+"/telecontrol/discover", map[string]interface{}{})
 			return out, true, perr
 		case "list_telecontrol_points":
-			path := base + "/points"
+			path := base + "/telecontrol/points"
 			if q := strArg(args, "q"); q != "" {
 				path += "?q=" + url.QueryEscape(q)
 			}
@@ -218,7 +218,7 @@ func (s *mcpServer) utilityTool(name string, args map[string]interface{}) (strin
 		if body["all"] == nil && body["points"] == nil {
 			return "", true, fmt.Errorf("give all or points")
 		}
-		out, err := s.toolPost(base+"/import", body)
+		out, err := s.toolPost(base+"/telecontrol/import", body)
 		return out, true, err
 	case "list_remote_sites":
 		out, err := s.toolGet("/api/utility/sites")
