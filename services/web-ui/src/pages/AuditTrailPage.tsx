@@ -10,7 +10,9 @@ import { saveBlob } from '@/lib/download';
 import { fmtTime } from '@/lib/mesFormat';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { InfoTip } from '@/components/verticals/kit';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -29,7 +31,7 @@ const AuditTrailPage = () => {
     const [open, setOpen] = useState<AuditEntry | null>(null);
     const [verified, setVerified] = useState<VerifyResult | null>(null);
     const { data: status } = useQuery({ queryKey: ['audit-status'], queryFn: complianceApi.auditStatus, refetchInterval: 60_000 });
-    const { data: records = [], isLoading } = useQuery({ queryKey: ['audit-records', filter], queryFn: () => complianceApi.auditRecords(filter) });
+    const { data: records = [], isLoading, error: recordsError, refetch: refetchRecords } = useQuery({ queryKey: ['audit-records', filter], queryFn: () => complianceApi.auditRecords(filter) });
 
     const verify = useMutation({
         mutationFn: () => complianceApi.verify(),
@@ -79,7 +81,7 @@ const AuditTrailPage = () => {
 
             <div className="grid gap-3 md:grid-cols-3">
                 <div className={`rounded-lg border p-4 ${last && !last.ok ? 'border-status-critical bg-status-critical/5' : ''}`}>
-                    <div className="text-xs text-muted-foreground">{t('compliance.audit.chain_state')}</div>
+                    <div className="flex items-center gap-1 text-xs text-muted-foreground">{t('compliance.audit.chain_state')}<InfoTip>{t('vx.audit.chain_help')}</InfoTip></div>
                     {!last ? <div className="text-lg font-semibold">{t('compliance.audit.never_verified')}</div> : last.ok ? (
                         <div className="flex items-center gap-2 text-lg font-semibold text-status-good"><ShieldCheck size={18} /> {t('compliance.audit.state_ok')}</div>
                     ) : (
@@ -120,11 +122,11 @@ const AuditTrailPage = () => {
                 </Field>
                 <div className="flex items-end gap-2">
                     <Input placeholder={t('compliance.audit.search')} value={draft.q ?? ''} onChange={(e) => setDraft({ ...draft, q: e.target.value })} />
-                    <Button type="submit" size="icon" title={t('compliance.audit.search')}><Search size={16} /></Button>
+                    <Button type="submit" size="icon" title={t('compliance.audit.search')} aria-label={t('compliance.audit.search')}><Search size={16} /></Button>
                 </div>
             </form>
 
-            {!isLoading && records.length === 0 ? <EmptyState icon={Link2} title={t('compliance.audit.empty')} /> : (
+            {isLoading ? <PageSkeleton variant="table" /> : recordsError ? <ErrorState error={recordsError} onRetry={() => void refetchRecords()} /> : records.length === 0 ? <EmptyState icon={Link2} title={t('compliance.audit.empty')} description={t('vx.audit.empty_hint')} /> : (
                 <div className="overflow-x-auto rounded-md border">
                     <Table>
                         <TableHeader>
@@ -135,7 +137,7 @@ const AuditTrailPage = () => {
                                 <TableHead>{t('compliance.audit.action')}</TableHead>
                                 <TableHead>{t('compliance.audit.outcome')}</TableHead>
                                 <TableHead>{t('compliance.audit.details')}</TableHead>
-                                <TableHead>hash</TableHead>
+                                <TableHead><span className="inline-flex items-center gap-1">{t('vx.audit.hash')}<InfoTip>{t('vx.audit.hash_help')}</InfoTip></span></TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -146,8 +148,8 @@ const AuditTrailPage = () => {
                                         <TableCell className="tabular-nums">{r.seq}</TableCell>
                                         <TableCell className="whitespace-nowrap">{fmtTime(r.at)}</TableCell>
                                         <TableCell>{r.username || '—'}</TableCell>
-                                        <TableCell className="font-mono text-xs">{r.action}{r.pre_existing && <Badge variant="outline" className="ml-2">{t('compliance.audit.pre_existing')}</Badge>}</TableCell>
-                                        <TableCell>{r.success ? <Badge className="border-none bg-status-good/15 text-status-good">OK</Badge> : <Badge className="border-none bg-status-critical/15 text-status-critical">{t('compliance.audit.failed')}</Badge>}</TableCell>
+                                        <TableCell className="font-mono text-xs">{r.action}{r.pre_existing && <StatusBadge tone="neutral" className="ml-2">{t('compliance.audit.pre_existing')}</StatusBadge>}</TableCell>
+                                        <TableCell>{r.success ? <StatusBadge tone="good">{t('compliance.audit.succeeded')}</StatusBadge> : <StatusBadge tone="critical">{t('compliance.audit.failed')}</StatusBadge>}</TableCell>
                                         <TableCell className="max-w-xs truncate font-mono text-xs">{r.details ? JSON.stringify(r.details) : ''}</TableCell>
                                         <TableCell className="font-mono text-xs" title={r.hash}>{short(r.hash)}</TableCell>
                                     </TableRow>

@@ -72,17 +72,20 @@ export function rulesFromGrid(grid: BandGrid, defaultBand: string): BandRule[] {
             while (end < 24 && hours[end] === band) end++;
             if (band !== defaultBand) {
                 const key = `${h}|${end}|${band}`;
-                if (!runs.has(key)) {
-                    runs.set(key, { from: h, to: end, band, days: [] });
+                let run = runs.get(key);
+                if (!run) {
+                    run = { from: h, to: end, band, days: [] };
+                    runs.set(key, run);
                     order.push(key);
                 }
-                runs.get(key)!.days.push(di + 1);
+                run.days.push(di + 1);
             }
             h = end;
         }
     });
-    return order.map((k) => {
-        const r = runs.get(k)!;
+    return order.flatMap((k) => {
+        const r = runs.get(k);
+        if (!r) return [];
         const rule: BandRule = { from: hh(r.from), to: hh(r.to), band: r.band };
         if (r.days.length < 7) rule.days = r.days;
         return rule;

@@ -53,8 +53,8 @@ describe('ReasonTreeEditor', () => {
         const items = container.querySelectorAll('[role="treeitem"]');
         expect(items).toHaveLength(5);
         expect(items[1].getAttribute('aria-level')).toBe('2');
-        const mat = container.querySelector('[data-reason="4"]')!;
-        const brk = container.querySelector('[data-reason="1"]')!;
+        const mat = container.querySelector('[data-reason="4"]') as HTMLElement;
+        const brk = container.querySelector('[data-reason="1"]') as HTMLElement;
         // jsdom has no layout: a zero-height row takes the drop inside.
         const dataTransfer = { setData: vi.fn(), getData: () => '4', effectAllowed: '' };
         fireEvent.dragStart(mat, { dataTransfer });

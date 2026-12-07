@@ -295,6 +295,157 @@
             "empty_hint": "The quality manager creates the critical points in the HACCP page.",
             "acceptable": "Compliant when",
             "value": "Reading ({{unit}})"
+        },
+        "airport": {
+            "help": "The flight plan from the AODB, the day's KPIs, the AGL and BHS systems; the gates' HVAC follows the flights.",
+            "arrival": "Arrival",
+            "departure": "Departure",
+            "landed": "Landed",
+            "departed": "Departed",
+            "scheduled": "Scheduled",
+            "board_help": "From 3 hours ago to the next 24 hours. The delay is the estimated minus the scheduled time.",
+            "search": "Search flight, airline, gate…",
+            "direction": "Direction",
+            "all_flights": "Arrivals and departures",
+            "arrivals": "Arrivals only",
+            "departures": "Departures only",
+            "load_failed": "The flight plan did not load",
+            "no_flights": "No flights in the plan",
+            "no_flights_hint": "Import the flight plan from the AODB's CSV or set up a connector below: the gates are conditioned from the flights.",
+            "no_flights_user": "The flight plan comes from the AODB: ask an administrator to connect it.",
+            "kpi": {
+                "movements": "Arrivals and departures with an actual time in the last 24 hours.",
+                "kwh_pax": "Terminal energy / passengers in the period: the airport's efficiency indicator.",
+                "availability": "Mean availability of the AGL and BHS systems: time without faults / total time.",
+                "ack": "Average time between a system's alarm and its acknowledgement.",
+                "sessions": "PCA or 400 Hz sessions: from switch-on to switch-off with an aircraft at the gate.",
+                "charged": "Charge = kWh × energy price + hours × the PCA / 400 Hz hourly rate.",
+                "saved": "Savings = (hours on the fixed schedule − flight-driven hours) × the gate's HVAC power."
+            },
+            "chargeback_help": "What to charge each airline for preconditioned air (PCA) and 400 Hz, and what the flight-driven HVAC saved.",
+            "pca_h": "PCA (hours)",
+            "pca_kwh": "PCA (kWh)",
+            "gpu_h": "400 Hz (hours)",
+            "gpu_kwh": "400 Hz (kWh)",
+            "on": "on",
+            "off": "off",
+            "force_on": "On for 1 h",
+            "force_off": "Off for 1 h",
+            "auto": "Automatic",
+            "now_line": "now",
+            "no_gates_hint": "Create the gates with the tag that commands their HVAC: it will switch on before each flight and off after.",
+            "gates_n": "Gates",
+            "hvac_on": "HVAC on",
+            "overrides": "Manual overrides active",
+            "overrides_help": "Gates forced on or off by hand: they go back to automatic when it expires."
+        },
+        "aodb": {
+            "title": "AODB connectors",
+            "help": "Where the flight plan comes from: a CSV exported by the operations office or the AODB's API read every few minutes.",
+            "new": "New connector",
+            "empty": "No connectors: create a CSV one to import the plan by hand, or a REST one to read it from the AODB.",
+            "kind": "Kind",
+            "kinds": {
+                "csv": "CSV file",
+                "rest": "REST API (automatic pull)"
+            },
+            "every": "every {{n}} min",
+            "last_run": "Last run",
+            "never": "never run",
+            "ok": "Succeeded",
+            "failed": "Error",
+            "run": "Pull now",
+            "delimiter": "Delimiter",
+            "delim": {
+                "semicolon": "Semicolon (;)",
+                "comma": "Comma (,)",
+                "tab": "Tab"
+            },
+            "items_path": "Path of the flights in the JSON",
+            "interval": "Pull every (minutes)",
+            "secret": "Access key (optional)",
+            "secret_kept": "saved: leave empty to keep it",
+            "mapping": "Field mapping",
+            "mapping_hint": "For each flight datum write the CSV column name (or the JSON key). Empty: the field's own name.",
+            "more_fields": "Show more fields (date, airline, stand, STA/STD…)",
+            "fewer_fields": "Show the main fields only",
+            "enabled": "Connector active",
+            "field": {
+                "flight": "Flight number",
+                "direction": "Arrival/departure (A/D)",
+                "date": "Date",
+                "scheduled": "Scheduled time",
+                "estimated": "Estimated time",
+                "actual": "Actual time",
+                "gate": "Gate",
+                "stand": "Stand",
+                "aircraft_type": "Aircraft type",
+                "airline": "Airline",
+                "passengers": "Passengers",
+                "status": "Status",
+                "sta": "STA (scheduled arrival)",
+                "std": "STD (scheduled departure)",
+                "eta": "ETA (estimated arrival)",
+                "etd": "ETD (estimated departure)",
+                "ata": "ATA (actual arrival)",
+                "atd": "ATD (actual departure)"
+            }
+        },
+        "cmms": {
+            "help": "The maintenance work orders: the open ones by priority, who does them, what they cost; assets and spare parts in the linked pages.",
+            "search": "Search number, title, asset, technician…",
+            "load_failed": "The work orders did not load",
+            "no_match": "No work order found",
+            "none_active": "No open work orders",
+            "empty": "No work orders",
+            "empty_hint": "An order is created by hand, from an alarm, from an HVAC fault or from a maintenance plan; the technician follows it from the phone.",
+            "steps_placeholder": "One line per step, e.g.\nSwitch the machine off\nReplace the filter",
+            "kpi": {
+                "backlog": "Orders open, assigned, in progress or on hold.",
+                "overdue": "Open orders past their due date.",
+                "preventive": "Preventive share = orders from a plan / completed orders. Above 60 % maintenance is under control.",
+                "cost": "Labour (hours × rate) + spare parts used in the completed orders."
+            },
+            "assets_help": "The assets to maintain, linked to machines, HVAC units and gates; the maintenance plans and the reliability of the last 90 days.",
+            "add_asset": "New asset",
+            "add_plan": "Add plan",
+            "no_assets": "No assets",
+            "no_assets_hint": "Register the machines and systems to maintain: code, name and (optionally) the machine and the hour meter.",
+            "criticality": "level {{n}}",
+            "plans_help": "A plan creates a work order by itself when due: every N days, run hours or cycles.",
+            "on_time": "On schedule",
+            "no_plans": "No maintenance plans.",
+            "parts_help": "Spare parts in stock: stock goes down with the work orders, below the minimum they are to reorder.",
+            "to_reorder_one": "{{count}} part to reorder: {{names}}",
+            "to_reorder_other": "{{count}} parts to reorder: {{names}}",
+            "add_part": "New part",
+            "no_parts": "No spare parts",
+            "no_parts_hint": "Add the parts you use most with stock and minimum stock: you are told when to reorder them.",
+            "stock_minus": "Remove 1 from {{name}}",
+            "stock_plus": "Add 1 to {{name}}"
+        },
+        "mwo": {
+            "help": "The work orders assigned to you: tap to start, tick the steps, add hours and photos.",
+            "nothing_hint": "When the supervisor assigns you a job it appears here (and, with notifications on, on the phone).",
+            "steps_done": "{{done}} of {{total}} done",
+            "start_first": "Start the job to tick the steps."
+        },
+        "alarm": {
+            "title": "Alarm",
+            "alarms": "Alarms"
+        },
+        "mhome": {
+            "help": "The alarms to look at, your jobs and the values you follow, at a glance.",
+            "add_favorites": "Pick favourites"
+        },
+        "audit": {
+            "empty_hint": "Change the filters: every recorded action (logins, writes, signatures, configuration) appears here.",
+            "hash": "Hash",
+            "hash_help": "Each record holds the fingerprint (SHA-256) of the previous one: changing or deleting a record breaks the chain and verification reports it.",
+            "chain_help": "\"Verify the chain\" recomputes every fingerprint from the first to the last; \"Anchor now\" signs the head of the chain and saves it outside the database."
+        },
+        "reviews": {
+            "empty_hint": "The periodic access review opens by itself when due, or now with \"Open a review now\"."
         }
     }
 }
