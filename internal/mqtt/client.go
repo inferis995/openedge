@@ -290,6 +290,16 @@ func (c *Client) IsConnected() bool {
 	return c.client.IsConnected()
 }
 
+// SpoolPending is the store-and-forward backlog: the bytes waiting on disk
+// for the broker (0 without a spool).
+func (c *Client) SpoolPending() int64 {
+	if c.spool == nil {
+		return 0
+	}
+	n, _, _ := c.spool.Stats()
+	return n
+}
+
 // Subscribe subscribes to a topic with a message handler
 func (c *Client) Subscribe(topic string, handler MessageHandler) error {
 	return c.SubscribeRetained(topic, func(t string, p []byte, _ bool) { handler(t, p) })
