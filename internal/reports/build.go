@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
-	"github.com/ralph/industrial-edge-middleware/internal/utility"
 )
 
 // TagInfo is what a report shows of a tag.
@@ -56,17 +55,6 @@ type DataSource interface {
 	Alarms(ctx context.Context, from, to time.Time, severities []string, top, limit int) (*AlarmData, error)
 	// AlarmKPI is the alarm system's performance over the period.
 	AlarmKPI(ctx context.Context, from, to time.Time) (*alarms.KPIReport, error)
-	// PVPerformance is a plant's performance over the period, and by day
-	// in loc (ErrNoPlant when the plant is not the organization's).
-	PVPerformance(ctx context.Context, plantID int, from, to time.Time, loc *time.Location) (*PVReport, error)
-}
-
-// PVReport is a plant's performance for the pv_performance section.
-type PVReport struct {
-	Plant   string
-	PeakKWp float64
-	Total   utility.PVPerformance
-	Days    []utility.PlantDay
 }
 
 // Input is everything about one run of a template except the template.
@@ -324,15 +312,14 @@ func Build(ctx context.Context, src DataSource, def *Definition, in *Input) (*Do
 				return nil, err
 			}
 			blk.Tiles, blk.Tables = alarmKPIBlock(doc, k)
-		case SectionPV:
-			pv, err := src.PVPerformance(ctx, s.PlantID, from, to, loc)
+		default:
+			x, ok, err := renderExtra(ctx, src, def, in, s, from, to, loc)
 			if err != nil {
 				return nil, err
 			}
-			if blk.Title == "" {
-				blk.Title = pv.Plant
+			if ok {
+				blk = x
 			}
-			blk.Tiles, blk.Tables = pvBlock(doc, pv)
 		}
 		doc.Blocks = append(doc.Blocks, blk)
 	}
@@ -572,37 +559,6 @@ func severityName(s, lang string) string {
 		return v
 	}
 	return s
-}
-
-// pvBlock is the pv_performance section: the period's figures as tiles,
-// then a row per day.
-func pvBlock(doc *Document, r *PVReport) ([]TileValue, []Table) {
-	lang := doc.Language
-	tile := func(it, en string, v float64, dec int, unit string) TileValue {
-		x := v
-		return TileValue{Label: doc.word(it, en), Value: FormatNumber(v, dec, lang), Num: &x, Unit: unit, Decimals: dec}
-	}
-	t := &r.Total
-	tiles := []TileValue{
-		tile("Energia prodotta", "Energy produced", t.EnergyKWh, 1, "kWh"),
-		tile("Irraggiamento", "Irradiation", t.IrradiationKWhM2, 2, "kWh/m²"),
-		tile("Produzione specifica", "Specific yield", t.FinalYieldKWhKWp, 2, "kWh/kWp"),
-		tile("Performance Ratio", "Performance Ratio", 100*t.PerformanceRatio, 1, "%"),
-		tile("Disponibilità", "Availability", t.AvailabilityPct, 1, "%"),
-		tile("Energia immessa", "Energy exported", t.ExportKWh, 1, "kWh"),
-	}
-	num := func(v float64, dec int) Cell {
-		x := v
-		return Cell{Text: FormatNumber(v, dec, lang), Num: &x}
-	}
-	tbl := Table{Caption: doc.word("Giorno per giorno", "Day by day"),
-		Columns: []string{doc.word("Giorno", "Day"), "kWh", "kWh/m²", "kWh/kWp", "PR %", doc.word("Disponibilità %", "Availability %")}}
-	for i := range r.Days {
-		d := &r.Days[i]
-		tbl.Rows = append(tbl.Rows, []Cell{{Text: d.Day}, num(d.EnergyKWh, 1), num(d.IrradiationKWhM2, 2),
-			num(d.FinalYieldKWhKWp, 2), num(100*d.PerformanceRatio, 1), num(d.AvailabilityPct, 1)})
-	}
-	return tiles, []Table{tbl}
 }
 
 // alarmKPIBlock is the alarm_kpi section: the figures as tiles, the bad

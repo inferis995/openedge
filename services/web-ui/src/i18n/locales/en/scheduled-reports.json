@@ -101,7 +101,19 @@
       "chart": "Chart",
       "kpi": "KPIs",
       "alarms": "Alarms",
-      "text": "Text"
+      "text": "Text",
+      "energy_cost": "Energy: cost centers and bands",
+      "energy_balance": "Energy: meter balance",
+      "energy_co2": "Energy: carriers and CO₂",
+      "enpi": "Energy: EnPI and baseline",
+      "energy_yoy": "Energy: year over year",
+      "energy_peaks": "Energy: peaks",
+      "mes_oee": "OEE",
+      "mes_orders": "Orders",
+      "mes_downtime": "Downtime Pareto",
+      "mes_spc": "SPC",
+      "mes_interconnection": "4.0 interconnection",
+      "mes_energy_savings": "5.0 energy savings"
     },
     "agg": {
       "avg": "Average",
@@ -159,7 +171,10 @@
       "list_alarms": "List the alarms",
       "limit": "At most",
       "text_hint": "You can use {{organization}}, {{site}} and {{period}}.",
-      "preview_hint": "Preview of yesterday, without saving:"
+      "preview_hint": "Preview of yesterday, without saving:",
+      "params": "Parameters",
+      "params_hint": "JSON: site_id, carrier, enpi_id, baseline_id, meter_id, top (see docs/ENERGY.md).",
+      "mes_hint": "Reads the organization's orders, stops, SPC charts and machines over the period by itself (docs/MES.md)."
     }
   }
 }

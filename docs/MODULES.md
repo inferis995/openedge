@@ -42,15 +42,23 @@ Core modules are never gated. High availability is platform configuration
 | | `recipes` | | `/api/recipes` | `/recipes` |
 | | `maintenance` | | `/api/maintenance` | `/maintenance` |
 | | `kpis` | | `/api/custom-kpis` | `/kpis` |
+| | `production_orders` | | `/api/production-orders`, `/api/erp` | `/production-orders`, `/operator-panel`, `/erp-connectors` ([MES.md](MES.md)) |
+| | `downtime` | `oee` | `/api/downtime` | `/downtime` ([MES.md](MES.md)) |
 | Edifici/BMS (`buildings`) | `equipment` | | `/api/equipment` | buttons in the BACnet panel |
 | | `schedules` | | `/api/gateways/:id/bacnet/devices/:device/schedules` | button in the BACnet panel |
 | Analisi avanzata (`analytics`) | `forecast` | | `/api/forecast`, `/api/tags/:id/forecast` | `/forecasts` |
 | Utility (`utility`, [UTILITY.md](UTILITY.md)) | `grid` | | `/api/utility/sites` | `/remote-sites` |
 | | `water` | | `/api/utility/water` | `/water` |
 | | `renewables` | | `/api/utility/pv`, `/api/gateways/:id/sunspec` | `/pv`, SunSpec button on a Modbus gateway |
+| Energia (`energy`) | `energy` | | `/api/energy` | `/energy`, `/energy/meters`, `/energy/settings` ([ENERGY.md](ENERGY.md)) |
+| Qualità (`quality`) | `quality` | | `/api/quality` | `/spc` ([MES.md](MES.md)) |
+| | `traceability` | `production_orders` | `/api/traceability` | `/traceability` ([MES.md](MES.md)) |
 
 `oee` requires `shifts`: hourly OEE rows are stamped with the shift, the
-by-shift view and `respect_shifts` read them. Other links are optional and
+by-shift view and `respect_shifts` read them. `downtime` requires `oee`: its
+stops feed the OEE loss tree and its planned stops leave the planned time.
+`traceability` requires `production_orders`: lots are consumed and produced
+by orders. Other links are optional and
 are not dependencies (OEE leaves maintenance windows out only when the
 profile asks; forecasts use shifts and maintenance as a calendar when they
 are there).
@@ -63,7 +71,10 @@ are there).
   setting describes what an organization's own users may use.
 - **Background jobs**: the jobs of a vertical module skip the organizations
   that switched it off (`modules.OrgsWithout`): forecasts are not computed,
-  OEE snapshots, losses and alert rules are not evaluated, maintenance
+  OEE snapshots, losses and alert rules are not evaluated, the energy days,
+  the peak demand alarm and the `…/_energy` summaries are not computed, orders count
+  no pieces, stops are not detected nor written to the loss tree, automatic SPC
+  samples are not taken, ERP connectors do not run, maintenance
   windows silence no notification, a switched-off `shifts` or `maintenance`
   does not shape forecasts or planned time, a district of an organization
   without `water` has no night flow computed and raises no leak alarm. Core
@@ -73,6 +84,8 @@ are there).
 - **Web UI**: the module's pages leave the menu, the quick search and the
   breadcrumb, a typed URL goes back to the dashboard, and its buttons
   (equipment synoptic, BACnet schedules) are not offered.
+- **Reports**: an energy section of a report template says the module is
+  switched off instead of showing figures.
 - **CLI and MCP**: a command or tool of a switched-off module fails with
   *module "x" is switched off for this organization*, never with empty data.
 - **Data is kept.** Switching a module off deletes nothing; switching it back

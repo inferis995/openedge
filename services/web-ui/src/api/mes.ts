@@ -1,0 +1,449 @@
+import api from './client';
+
+// The MES-lite (docs/MES.md): production orders, downtime, SPC, lot
+// traceability and the ERP connectors. Each part is a module the
+// organization may switch off; its calls then answer 403 module_disabled.
+
+export type OrderStatus = 'planned' | 'released' | 'running' | 'paused' | 'completed' | 'closed';
+export type OrderAction = 'release' | 'start' | 'pause' | 'resume' | 'complete' | 'close' | 'reopen';
+
+export interface Machine {
+    id: number;
+    name: string;
+    line: string;
+    equipment_type: string;
+    state: string;
+    since?: number;
+}
+
+export interface ProductionOrder {
+    id: number;
+    code: string;
+    item: string;
+    item_description: string;
+    quantity: number;
+    uom: string;
+    asset_id?: number;
+    asset_name?: string;
+    line: string;
+    routing: unknown[];
+    status: OrderStatus;
+    good_qty: number;
+    scrap_qty: number;
+    good_tag_id?: number;
+    total_tag_id?: number;
+    scrap_tag_id?: number;
+    counter_max: number;
+    ideal_cycle_s: number;
+    planned_start?: string;
+    planned_end?: string;
+    started_at?: string;
+    completed_at?: string;
+    closed_at?: string;
+    source: string;
+    external_ref?: string;
+    notes: string;
+    progress: number;
+    created_at: string;
+}
+
+export interface OrderInput {
+    code?: string;
+    item?: string;
+    item_description?: string;
+    quantity?: number;
+    uom?: string;
+    asset_id?: number;
+    line?: string;
+    good_tag_id?: number;
+    total_tag_id?: number;
+    scrap_tag_id?: number;
+    counter_max?: number;
+    ideal_cycle_s?: number;
+    planned_start?: string;
+    planned_end?: string;
+    notes?: string;
+}
+
+export interface OrderEvent {
+    id: number;
+    kind: 'status' | 'quantity' | 'note';
+    from_status?: string;
+    to_status?: string;
+    good_delta?: number;
+    scrap_delta?: number;
+    source: string;
+    reason?: string;
+    by?: string;
+    at: string;
+}
+
+export interface OrderOEE {
+    planned_seconds: number;
+    downtime_seconds: number;
+    run_seconds: number;
+    availability: number;
+    performance?: number;
+    quality?: number;
+    oee?: number;
+}
+
+export interface ProcessValue {
+    tag_id: number;
+    alias: string;
+    unit: string;
+    samples: number;
+    min?: number;
+    avg?: number;
+    max?: number;
+}
+
+export interface LotLink {
+    id: number;
+    kind: 'consumed' | 'produced';
+    lot_id: number;
+    lot_code: string;
+    item: string;
+    order_id: number;
+    order_code: string;
+    quantity: number;
+    uom: string;
+    at: string;
+}
+
+export interface DowntimeEvent {
+    id: number;
+    asset_id: number;
+    asset_name: string;
+    order_id?: number;
+    order_code?: string;
+    shift_id?: number;
+    shift_name?: string;
+    start_at: string;
+    end_at?: string;
+    seconds: number;
+    reason_id?: number;
+    reason_code?: string;
+    reason_name?: string;
+    category: 'planned' | 'unplanned';
+    oee_loss?: string;
+    state?: string;
+    comment?: string;
+    justified_by?: string;
+    source: 'auto' | 'manual';
+    planned_time: boolean;
+    justified: boolean;
+}
+
+export interface OrderSummary {
+    order: ProductionOrder;
+    events: OrderEvent[];
+    downtime: DowntimeEvent[];
+    oee: OrderOEE;
+    active_seconds: number;
+    process_values: ProcessValue[];
+    lots?: LotLink[];
+}
+
+export interface Reason {
+    id: number;
+    parent_id?: number;
+    code: string;
+    name: string;
+    category: 'planned' | 'unplanned';
+    oee_loss: string;
+    color: string;
+    sort_order: number;
+    active: boolean;
+}
+
+export interface Detector {
+    id: number;
+    asset_id: number;
+    asset_name?: string;
+    source: 'state' | 'run_tag';
+    run_tag_id?: number;
+    min_seconds: number;
+    enabled: boolean;
+}
+
+export interface ParetoBar {
+    key: string;
+    label: string;
+    count: number;
+    seconds: number;
+    share: number;
+    cumulative: number;
+}
+
+export interface ParetoResult {
+    group_by: string;
+    bars: ParetoBar[];
+    stops: number;
+    seconds: number;
+    unjustified_stops: number;
+    unjustified_seconds: number;
+}
+
+export interface Reliability {
+    failures: number;
+    planned_seconds: number;
+    uptime_seconds: number;
+    repair_seconds: number;
+    mtbf_seconds: number;
+    mttr_seconds: number;
+}
+
+export type ChartKind = 'xbar_r' | 'xbar_s' | 'imr' | 'p' | 'np' | 'c';
+
+export interface Limits {
+    chart: ChartKind;
+    n: number;
+    cl: number;
+    ucl: number;
+    lcl: number;
+    sigma: number;
+    disp_cl?: number;
+    disp_ucl?: number;
+    disp_lcl?: number;
+    sigma_within?: number;
+    subgroups: number;
+}
+
+export interface Characteristic {
+    id: number;
+    name: string;
+    description: string;
+    asset_id?: number;
+    asset_name?: string;
+    chart: ChartKind;
+    subgroup_size: number;
+    sampling: 'manual' | 'auto';
+    tag_id?: number;
+    size_tag_id?: number;
+    interval_s: number;
+    lsl?: number;
+    usl?: number;
+    target?: number;
+    unit: string;
+    decimals: number;
+    baseline_from?: string;
+    baseline_to?: string;
+    limits?: Limits;
+    rules: number[];
+    rule_set?: 'nelson' | 'western_electric';
+    alarm_severity: 'info' | 'warning' | 'critical';
+    alarm_event_id?: number;
+    enabled: boolean;
+    last_sampled_at?: string;
+}
+
+export interface ChartPoint {
+    value: number;
+    ucl: number;
+    lcl: number;
+    disp?: number;
+    z: number;
+    sample_id: number;
+    taken_at: string;
+    values?: number[];
+    violations: number[];
+}
+
+export interface Capability {
+    mean: number;
+    sigma_within: number;
+    sigma_overall: number;
+    cp?: number;
+    cpk?: number;
+    pp?: number;
+    ppk?: number;
+    n: number;
+}
+
+export interface ChartData {
+    characteristic: Characteristic;
+    limits?: Limits;
+    trial: boolean;
+    points: ChartPoint[];
+    capability?: Capability;
+    rule_names: Record<string, string>;
+}
+
+export interface SampleInput {
+    values?: number[];
+    sample_size?: number;
+    defects?: number;
+    order_id?: number;
+    lot_id?: number;
+    note?: string;
+}
+
+export interface SampleResult {
+    violations: number[];
+    messages?: string[];
+    alarm_event_id?: number;
+}
+
+export interface Lot {
+    id: number;
+    code: string;
+    item: string;
+    kind: 'raw' | 'intermediate' | 'finished';
+    quantity: number;
+    uom: string;
+    supplier: string;
+    status: string;
+    notes: string;
+    created_at: string;
+}
+
+export interface TraceNode {
+    type: 'lot' | 'order';
+    id: number;
+    depth: number;
+    lot?: Lot;
+    order?: ProductionOrder;
+    process_values?: ProcessValue[];
+}
+
+export interface TraceResponse {
+    start: Lot;
+    direction: 'forward' | 'backward';
+    nodes: TraceNode[];
+    links: LotLink[];
+}
+
+export interface ConnectorConfig {
+    pull_url?: string;
+    push_url?: string;
+    items_path?: string;
+    auth_header?: string;
+    auth_prefix?: string;
+    delimiter?: string;
+    date_layout?: string;
+    time_zone?: string;
+    release_on_import?: boolean;
+    confirm_on?: 'closed' | 'completed';
+}
+
+export interface Connector {
+    id: number;
+    name: string;
+    kind: 'rest' | 'csv';
+    config: ConnectorConfig;
+    mapping: { orders?: Record<string, string>; confirmations?: Record<string, string> };
+    interval_s: number;
+    enabled: boolean;
+    has_secret: boolean;
+    last_run_at?: string;
+    last_status: string;
+    last_error?: string;
+    secret?: string;
+}
+
+export interface RunResult {
+    direction: 'import' | 'export';
+    created: number;
+    updated: number;
+    skipped: number;
+    errors: number;
+    messages?: string[];
+    orders?: string[];
+}
+
+export interface ErpRun {
+    id: number;
+    direction: string;
+    started_at: string;
+    created: number;
+    updated: number;
+    skipped: number;
+    errors: number;
+    detail: string;
+}
+
+const q = (params: Record<string, string | number | boolean | undefined>) => {
+    const out: Record<string, string> = {};
+    Object.entries(params).forEach(([k, v]) => {
+        if (v !== undefined && v !== '' && v !== 0 && v !== false) out[k] = String(v);
+    });
+    return out;
+};
+
+export const mesApi = {
+    machines: async (): Promise<Machine[]> => (await api.get('/uns/machines')).data ?? [],
+
+    orders: async (f: { status?: string; asset_id?: number; q?: string } = {}): Promise<ProductionOrder[]> =>
+        (await api.get('/production-orders', { params: q(f) })).data ?? [],
+    order: async (id: number): Promise<OrderSummary> => (await api.get(`/production-orders/${id}`)).data,
+    current: async (assetId: number): Promise<OrderSummary | null> => {
+        const d = (await api.get('/production-orders/current', { params: { asset_id: assetId } })).data;
+        return d && d.order ? (d as OrderSummary) : null;
+    },
+    createOrder: async (o: OrderInput): Promise<ProductionOrder> => (await api.post('/production-orders', o)).data,
+    updateOrder: async (id: number, o: OrderInput): Promise<ProductionOrder> => (await api.put(`/production-orders/${id}`, o)).data,
+    deleteOrder: async (id: number) => { await api.delete(`/production-orders/${id}`); },
+    action: async (id: number, action: OrderAction, reason = ''): Promise<ProductionOrder> =>
+        (await api.post(`/production-orders/${id}/actions`, { action, reason })).data,
+    quantity: async (id: number, good: number, scrap: number, reason = ''): Promise<ProductionOrder> =>
+        (await api.post(`/production-orders/${id}/quantities`, { good, scrap, reason })).data,
+
+    downtime: async (f: { asset_id?: number; unjustified?: boolean; open?: boolean; from?: string; to?: string; limit?: number } = {}): Promise<DowntimeEvent[]> =>
+        (await api.get('/downtime/events', { params: q(f) })).data ?? [],
+    recordDowntime: async (d: { asset_id: number; start_at: string; end_at: string; reason_id?: number; comment?: string }): Promise<DowntimeEvent> =>
+        (await api.post('/downtime/events', d)).data,
+    justify: async (id: number, reasonId: number, comment = ''): Promise<DowntimeEvent> =>
+        (await api.put(`/downtime/events/${id}/justify`, { reason_id: reasonId, comment })).data,
+    reasons: async (): Promise<{ reasons: Reason[]; oee_losses: string[] }> => (await api.get('/downtime/reasons')).data,
+    saveReason: async (r: Partial<Reason>): Promise<Reason> =>
+        r.id ? (await api.put(`/downtime/reasons/${r.id}`, r)).data : (await api.post('/downtime/reasons', r)).data,
+    deleteReason: async (id: number) => { await api.delete(`/downtime/reasons/${id}`); },
+    seedReasons: async () => (await api.post('/downtime/reasons/seed')).data,
+    detectors: async (): Promise<Detector[]> => (await api.get('/downtime/detectors')).data ?? [],
+    saveDetector: async (d: Partial<Detector>): Promise<Detector> => (await api.put('/downtime/detectors', d)).data,
+    deleteDetector: async (id: number) => { await api.delete(`/downtime/detectors/${id}`); },
+    pareto: async (f: { group_by?: string; asset_id?: number; shift_id?: number; from?: string; to?: string }): Promise<ParetoResult> =>
+        (await api.get('/downtime/pareto', { params: q(f) })).data,
+    reliability: async (f: { asset_id?: number; from?: string; to?: string }): Promise<Reliability> =>
+        (await api.get('/downtime/reliability', { params: q(f) })).data,
+
+    characteristics: async (): Promise<Characteristic[]> => (await api.get('/quality/characteristics')).data ?? [],
+    saveCharacteristic: async (c: Partial<Characteristic>): Promise<Characteristic> =>
+        c.id ? (await api.put(`/quality/characteristics/${c.id}`, c)).data : (await api.post('/quality/characteristics', c)).data,
+    deleteCharacteristic: async (id: number) => { await api.delete(`/quality/characteristics/${id}`); },
+    chart: async (id: number, f: { from?: string; to?: string; limit?: number } = {}): Promise<ChartData> =>
+        (await api.get(`/quality/characteristics/${id}/chart`, { params: q(f) })).data,
+    addSample: async (id: number, s: SampleInput): Promise<SampleResult> =>
+        (await api.post(`/quality/characteristics/${id}/samples`, s)).data,
+    setBaseline: async (id: number, from: string, to: string): Promise<Characteristic> =>
+        (await api.post(`/quality/characteristics/${id}/baseline`, { from, to })).data,
+    due: async (assetId?: number): Promise<Characteristic[]> =>
+        (await api.get('/quality/due', { params: q({ asset_id: assetId }) })).data ?? [],
+
+    lots: async (f: { q?: string; kind?: string } = {}): Promise<Lot[]> => (await api.get('/traceability/lots', { params: q(f) })).data ?? [],
+    lot: async (id: number): Promise<{ lot: Lot; links: LotLink[] }> => (await api.get(`/traceability/lots/${id}`)).data,
+    saveLot: async (l: Partial<Lot>): Promise<Lot> =>
+        l.id ? (await api.put(`/traceability/lots/${l.id}`, l)).data : (await api.post('/traceability/lots', l)).data,
+    deleteLot: async (id: number) => { await api.delete(`/traceability/lots/${id}`); },
+    addLink: async (l: { kind: 'consumed' | 'produced'; order_id: number; lot_id?: number; lot_code?: string; item?: string; quantity: number; uom?: string }): Promise<LotLink> =>
+        (await api.post('/traceability/links', l)).data,
+    deleteLink: async (id: number) => { await api.delete(`/traceability/links/${id}`); },
+    trace: async (id: number, direction: 'forward' | 'backward'): Promise<TraceResponse> =>
+        (await api.get(`/traceability/lots/${id}/trace`, { params: { direction } })).data,
+
+    erpFields: async (): Promise<{ orders: string[]; confirmations: string[]; directory: string }> => (await api.get('/erp/fields')).data,
+    connectors: async (): Promise<Connector[]> => (await api.get('/erp/connectors')).data ?? [],
+    saveConnector: async (c: Partial<Connector>): Promise<Connector> =>
+        c.id ? (await api.put(`/erp/connectors/${c.id}`, c)).data : (await api.post('/erp/connectors', c)).data,
+    deleteConnector: async (id: number) => { await api.delete(`/erp/connectors/${id}`); },
+    runConnector: async (id: number): Promise<{ results: RunResult[] }> => (await api.post(`/erp/connectors/${id}/run`, {}, { timeout: 120000 })).data,
+    importCSV: async (id: number, file: File): Promise<RunResult> => {
+        const form = new FormData();
+        form.append('file', file);
+        return (await api.post(`/erp/connectors/${id}/import`, form, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 })).data;
+    },
+    exportCSV: async (id: number, mark: boolean): Promise<Blob> =>
+        (await api.get(`/erp/connectors/${id}/export.csv`, { params: mark ? { mark: 'true' } : {}, responseType: 'blob' })).data,
+    runs: async (id: number): Promise<ErpRun[]> => (await api.get(`/erp/connectors/${id}/runs`)).data ?? [],
+};

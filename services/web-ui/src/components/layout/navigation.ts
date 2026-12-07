@@ -9,7 +9,8 @@ import {
     Activity, BarChart3, Bell, Building2, Calculator, ChefHat, ClipboardList, Clock, Cpu, Factory,
     FileText, FolderTree, Gauge, History, LayoutDashboard, LayoutTemplate, Lock, Map, MapPin,
     Network, PackageOpen, Plug, Radio, Rocket, Server, Settings, Shield, Tags, Target,
-    TrendingUp, Users, Wrench, Workflow, Sparkles, Siren, Smartphone, Star, RadioTower, Droplets, Sun,
+    TrendingUp, Users, Wrench, Workflow, Sparkles, Siren, Smartphone, Star, RadioTower, Droplets, Sun, Zap, GitFork, SlidersHorizontal,
+    ArrowLeftRight, GitBranch, MonitorSmartphone, PauseCircle, ClipboardCheck,
 } from 'lucide-react';
 
 export interface NavItem {
@@ -101,6 +102,17 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
             ],
         },
         {
+            key: 'nav.section.production',
+            items: [
+                { key: 'nav.operator_panel', path: '/operator-panel', icon: MonitorSmartphone, hint: 'nav.hint.operator_panel' },
+                { key: 'nav.production_orders', path: '/production-orders', icon: ClipboardCheck, hint: 'nav.hint.production_orders' },
+                { key: 'nav.downtime', path: '/downtime', icon: PauseCircle, hint: 'nav.hint.downtime' },
+                { key: 'nav.spc', path: '/spc', icon: Activity, hint: 'nav.hint.spc' },
+                { key: 'nav.traceability', path: '/traceability', icon: GitBranch, hint: 'nav.hint.traceability' },
+                { key: 'nav.erp_connectors', path: '/erp-connectors', icon: ArrowLeftRight, hint: 'nav.hint.erp_connectors' },
+            ],
+        },
+        {
             key: 'nav.section.analysis',
             items: [
                 { key: 'nav.trend', path: '/trend', icon: TrendingUp, hint: 'nav.hint.trend' },
@@ -118,6 +130,16 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
                 { key: 'nav.remote_sites', path: '/remote-sites', icon: RadioTower, hint: 'nav.hint.remote_sites' },
                 { key: 'nav.water', path: '/water', icon: Droplets, hint: 'nav.hint.water' },
                 { key: 'nav.pv', path: '/pv', icon: Sun, hint: 'nav.hint.pv' },
+            ],
+        },
+        {
+            // The Energia pack: its pages leave the menu when the module is
+            // off (the catalog's nav_paths).
+            key: 'nav.section.energy',
+            items: [
+                { key: 'nav.energy', path: '/energy', icon: Zap, hint: 'nav.hint.energy' },
+                { key: 'nav.energy_meters', path: '/energy/meters', icon: GitFork, hint: 'nav.hint.energy_meters' },
+                { key: 'nav.energy_settings', path: '/energy/settings', icon: SlidersHorizontal, hint: 'nav.hint.energy_settings' },
             ],
         },
         {

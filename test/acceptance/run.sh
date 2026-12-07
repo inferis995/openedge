@@ -26,6 +26,12 @@
 # for 30 s losing nothing; a SunSpec inverter discovered on Modbus and the
 # performance ratio of its plant, a water district's night flow alarm, the
 # remote sites view, the pack switched off and another organization kept out.
+# And the Energia pack (ISO 50001): a meter
+# simulator's day through the namespace, the tree's balance with its
+# unmetered share, F1/F2/F3 bands and costs to the cent, a baseline that
+# finds a 10 % saving, the peak demand alarm raised before the quarter
+# hour's average gets there, the monthly report by email, the module off for
+# another organization and its meters out of its reach.
 #
 # The real core-api and the real Modbus, S7 and OPC UA drivers run as
 # processes against Postgres, Redis and Mosquitto; plcsim stands in for the
@@ -158,7 +164,7 @@ PIDS+=($!)
 COMMON=(DB_HOST=127.0.0.1 DB_USER="$PGUSER" DB_PASSWORD="$PGPASSWORD" DB_NAME=$DB MQTT_HOST=127.0.0.1)
 env "${COMMON[@]}" MQTT_USERNAME="$MQTT_ADMIN" MQTT_PASSWORD="$MQTT_ADMIN_PASS" REDIS_HOST=127.0.0.1 JWT_SECRET=acceptance-secret-key-minimum-32-chars-ok ENCRYPTION_KEY=acceptance-encryption-key-32byte \
 	OPENEDGE_INITIAL_ADMIN_PASSWORD="$ADMIN_PASS" PORT=18081 FORECAST_ENABLED=false OPENEDGE_PUBLIC_URL=http://127.0.0.1:18081 \
-	OPENEDGE_PUSH_ALLOWED_ENDPOINTS=http://127.0.0.1:18094/ \
+	OPENEDGE_PUSH_ALLOWED_ENDPOINTS=http://127.0.0.1:18094/ OPENEDGE_ENERGY_PEAK_TICK_SECONDS=2 \
 	API_RATE_LIMIT_PER_MINUTE=60000 API_RATE_LIMIT_BURST=5000 "$WORK/core-api" > "$WORK/core-api.log" 2>&1 &
 PIDS+=($!)
 for _ in $(seq 60); do curl -sf http://127.0.0.1:18081/health > /dev/null && break; sleep 1; done
@@ -729,12 +735,12 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
 	'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_equipment_templates","arguments":{}}}' \
 	| OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL timeout 20 "$WORK/cli" mcp > "$WORK/mcp-mod.out" 2> "$WORK/mcp-mod.log"
 check "MCP: a disabled module's tool says it is switched off" 1 "$(grep -c 'is switched off for this organization' "$WORK/mcp-mod.out")"
-check "switching shifts off takes OEE with it" "['oee', 'shifts', 'equipment', 'schedules']" \
+check "switching shifts off takes OEE (and the downtime that feeds it) with it" "['oee', 'shifts', 'downtime', 'equipment', 'schedules']" \
 	"$(api PUT "/organizations/$RIVAL/modules" '{"disable":["shifts"]}' > /dev/null; json '["disabled"]')"
 check "rival: OEE refused with it" 403 "$(rapi GET /oee/profiles)"
-check "switching OEE on brings shifts back" "['equipment', 'schedules']" \
+check "switching OEE on brings shifts back" "['downtime', 'equipment', 'schedules']" \
 	"$(api PUT "/organizations/$RIVAL/modules" '{"enable":["oee"]}' > /dev/null; json '["disabled"]')"
-api PUT "/organizations/$RIVAL/modules" '{"enable":["equipment","schedules"]}' > /dev/null
+api PUT "/organizations/$RIVAL/modules" '{"enable":["equipment","schedules","downtime"]}' > /dev/null
 check "switched back on, the rival's schedule is there again" "200 Rival schedule" \
 	"$(rapi GET "/gateways/$RBMS/bacnet/devices/2001/schedules") $(json '[0]["name"]')"
 echo "== Unified Namespace: uns/{org}/{site}/{area}/{line}/{machine}/{measure}"
@@ -1960,7 +1966,7 @@ import json
 p = json.load(open('$WORK/last.json'))['performance']
 print(round(float(p['energy_kwh']), 1), round(float(p['irradiation_kwh_m2']), 3), round(float(p['specific_yield_kwh_kwp']), 3), round(float(p['performance_ratio']), 3), round(float(p['availability_pct']), 1))")"
 check "a report template can carry the plant (pv_performance)" 201 \
-	"$(api POST /reports/templates "{\"name\":\"Produzione FV\",\"definition\":{\"title\":\"Produzione FV\",\"sections\":[{\"type\":\"pv_performance\",\"plant_id\":$PLANT}]}}")"
+	"$(api POST /reports/templates "{\"name\":\"Produzione FV\",\"definition\":{\"title\":\"Produzione FV\",\"sections\":[{\"type\":\"pv_performance\",\"params\":{\"plant_id\":$PLANT}}]}}")"
 check "water templates: well, tank, pumping station, treatment plant" "well tank pumping_station treatment_plant" \
 	"$(api GET /utility/water/templates > /dev/null; python3 -c "import json; print(' '.join(t['id'] for t in json.load(open('$WORK/last.json'))))")"
 # A district: inflow 30 m³/h, outflow 4 m³/h all night, a dip of the
@@ -2010,6 +2016,230 @@ check "rival with the Utility pack off: 403 module_disabled" "403 module_disable
 check "acceptance org: the pack stays on" "200 200" "$(aapi GET /utility/water/districts) $(aapi GET /utility/sites)"
 api PUT "/organizations/$RIVAL/modules" '{"enable":["water","renewables","grid"]}' > /dev/null
 check "switched back on" 200 "$(rapi GET /utility/water/districts)"
+echo "== Energy (ISO 50001): meter tree, bands and costs, baseline, peak alarm, monthly report, module and tenants"
+# The meters read tags of gateways no driver polls (LoRaWAN): metersim.py
+# publishes their readings on their namespace topics with the meter's own
+# timestamps, the historian stores them like any value, and the energy pack
+# works from the history. metersim also prints what the pack must find,
+# worked out on its own (quarter hours, ARERA bands and holidays, prices).
+en_tag() { # en_tag GATEWAY ALIAS -> tag id
+	api POST /tags "{\"gateway_id\":$1,\"code\":\"$2\",\"alias\":\"$2\",\"data_type\":\"REAL\",\"historize\":true}" > /dev/null
+	json '["id"]'
+}
+en_topic() { echo "$1/$(echo "$2" | tr '[:upper:]_' '[:lower:]-')"; }
+EN_MAIN=$(en_tag 4 en_main)
+EN_L1=$(en_tag 4 en_line1)
+EN_L2=$(en_tag 4 en_line2)
+EN_HVAC=$(en_tag 4 en_hvac_kw)
+api POST /sites '{"name":"Sede","org_id":2}' > /dev/null
+EN_SITE2=$(json '["id"]')
+api POST /areas "{\"name\":\"Centrale\",\"site_id\":$EN_SITE2}" > /dev/null
+EN_AREA2=$(json '["id"]')
+api POST /gateways "{\"name\":\"Contatori\",\"area_id\":$EN_AREA2,\"driver_type\":\"LORAWAN\",\"scan_rate_ms\":500,\"enabled\":true,\"connection_config\":{\"server_type\":\"ttn_v3\",\"server_host\":\"127.0.0.1\"}}" > /dev/null
+EN_GW2=$(json '["id"]')
+EN_BASE=$(en_tag "$EN_GW2" en_base)
+EN_TEMP=$(en_tag "$EN_GW2" en_temp)
+EN_PEAK=$(en_tag "$EN_GW2" en_peak_kw)
+LORA_NODE=uns/2/plant/line/_unassigned/lora
+SEDE_NODE=uns/2/sede/centrale/_unassigned/contatori
+check "an organization has the energy module on by default" "200 0" "$(aapi GET /energy/meters) $(python3 -c "import json; print(len(json.load(open('$WORK/last.json'))))")"
+check "a tariff on the ARERA F1/F2/F3 calendar" 201 \
+	"$(api POST /energy/tariffs '{"name":"Fornitura 2026","carrier":"electricity","calendar":"it-arera-f123","prices":{"F1":0.21,"F2":0.18,"F3":0.15},"fixed_per_unit":0.012}')"
+check "the general meter" 201 "$(api POST /energy/meters "{\"name\":\"Generale\",\"site_id\":1,\"tag_id\":$EN_MAIN,\"cost_center\":\"Generale\"}")"
+M_MAIN=$(json '["id"]')
+api POST /energy/meters "{\"name\":\"Linea 1\",\"site_id\":1,\"parent_id\":$M_MAIN,\"tag_id\":$EN_L1,\"cost_center\":\"Produzione\"}" > /dev/null
+M_L1=$(json '["id"]')
+api POST /energy/meters "{\"name\":\"Linea 2\",\"site_id\":1,\"parent_id\":$M_MAIN,\"tag_id\":$EN_L2,\"cost_center\":\"Produzione\"}" > /dev/null
+check "sub-meters, one on a power (integrated)" 201 \
+	"$(api POST /energy/meters "{\"name\":\"HVAC\",\"site_id\":1,\"parent_id\":$M_MAIN,\"tag_id\":$EN_HVAC,\"mode\":\"power\",\"cost_center\":\"Servizi\"}")"
+check "a gas meter under an electricity meter is refused" 400 \
+	"$(api POST /energy/meters "{\"name\":\"Gas\",\"site_id\":1,\"parent_id\":$M_MAIN,\"carrier\":\"natural_gas\",\"tag_id\":$EN_L1}")"
+check "a virtual meter must read a calculated tag" 400 "$(api POST /energy/meters "{\"name\":\"Virtuale\",\"site_id\":1,\"kind\":\"virtual\",\"tag_id\":$EN_L1}")"
+check "a virtual meter on a calculated tag" 201 "$(api POST /energy/meters "{\"name\":\"Virtuale\",\"site_id\":1,\"kind\":\"virtual\",\"tag_id\":$C1,\"enabled\":false}")"
+EN_CFG=$(python3 -c "
+import json, sys
+print(json.dumps({'broker': {'username': '$MQTT_ADMIN', 'password': '$MQTT_ADMIN_PASS'}, 'org': 2, 'zone': '$RTZ',
+  'prices': {'F1': 0.21, 'F2': 0.18, 'F3': 0.15}, 'fixed': 0.012, 'kw': 800, 'seconds': 24,
+  'tags': {'main': {'id': $EN_MAIN, 'topic': '$(en_topic $LORA_NODE en_main)'}, 'line1': {'id': $EN_L1, 'topic': '$(en_topic $LORA_NODE en_line1)'},
+           'line2': {'id': $EN_L2, 'topic': '$(en_topic $LORA_NODE en_line2)'}, 'hvac': {'id': $EN_HVAC, 'topic': '$(en_topic $LORA_NODE en_hvac_kw)'},
+           'counter': {'id': $EN_BASE, 'topic': '$(en_topic $SEDE_NODE en_base)'}, 'temp': {'id': $EN_TEMP, 'topic': '$(en_topic $SEDE_NODE en_temp)'},
+           'power': {'id': $EN_PEAK, 'topic': '$(en_topic $SEDE_NODE en_peak_kw)'}}}))")
+hist_count() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT COUNT(*) FROM tag_history WHERE tag_id = $1"; }
+sleep 3 # the historian finds tags created a moment ago within two seconds
+# Yesterday, every quarter hour. A first value of a tag the historian has not
+# loaded yet can be missed: a second pass fills what is missing (a reading
+# older than the last one is stored when it is not there yet).
+for pass in 1 2; do
+	"$BACNET_PY" -I test/acceptance/metersim.py day "$EN_CFG" > "$WORK/en-day.json" 2> "$WORK/en-day.err"
+	EN_Q=$(python3 -c "import json; print(json.load(open('$WORK/en-day.json'))['quarters'])")
+	for _ in $(seq 30); do [ "$(hist_count "$EN_MAIN")" -ge $((EN_Q + 1)) ] && [ "$(hist_count "$EN_HVAC")" -ge "$EN_Q" ] && break; sleep 1; done
+	[ "$(hist_count "$EN_MAIN")" -ge $((EN_Q + 1)) ] && [ "$(hist_count "$EN_L2")" -ge $((EN_Q + 1)) ] && [ "$(hist_count "$EN_HVAC")" -ge "$EN_Q" ] && break
+	sleep 3
+done
+check "the simulated meters' day is in the history (a reading every quarter hour)" "$((EN_Q + 1)) $((EN_Q + 1)) $((EN_Q + 1)) $EN_Q" \
+	"$(hist_count "$EN_MAIN") $(hist_count "$EN_L1") $(hist_count "$EN_L2") $(hist_count "$EN_HVAC")"
+check "energy_daily computed for yesterday on demand (backfill)" 200 "$(api POST /energy/backfill "{\"from\":\"$YDAY\"}")"
+EN_TODAY=$(python3 -c "import datetime; print(datetime.date.fromisoformat('$YDAY') + datetime.timedelta(days=1))")
+api GET "/energy/balance?from=$YDAY&to=$EN_TODAY&site_id=1" > /dev/null
+cp "$WORK/last.json" "$WORK/en-balance.json"
+en_cmp() { # en_cmp PYTHON-EXPRESSION over b (balance) and e (expected) -> True/False
+	python3 -c "
+import json
+b = json.load(open('$WORK/en-balance.json')); e = json.load(open('$WORK/en-day.json'))
+g = next(r for r in b['roots'] if r['meter']['name'] == 'Generale')
+kids = {c['meter']['name']: c for c in g['children']}
+cc = b['cost_centers']
+print($1)"
+}
+check "tree balance: the general meter's day" True "$(en_cmp "abs(g['amount']['quantity'] - e['main']['total']) < 1e-6")"
+check "bands F1/F2/F3 of the general meter, quarter hour by quarter hour on the ARERA calendar" True \
+	"$(en_cmp "all(abs(g['amount']['by_band'].get(k, 0) - e['main']['bands'][k]) < 1e-6 for k in ('F1', 'F2', 'F3'))")"
+check "the HVAC's power integrated over the day, by band" True \
+	"$(en_cmp "all(abs(kids['HVAC']['amount']['by_band'].get(k, 0) - e['hvac']['bands'][k]) < 1e-6 for k in ('F1', 'F2', 'F3'))")"
+check "the unmetered share: the general meter minus its sub-meters" True \
+	"$(en_cmp "abs(g['unmetered']['quantity'] - e['unmetered']['total']) < 1e-6 and abs(g['unmetered_pct'] - 100 * e['unmetered']['total'] / e['main']['total']) < 1e-6")"
+check "costs by band to the cent (price of the band + fixed part)" True \
+	"$(en_cmp "all(round(g['amount']['cost_by_band'][k], 2) == round(e['main']['cost'][k], 2) for k in ('F1', 'F2', 'F3')) and round(g['amount']['cost'], 2) == round(e['main']['cost_total'], 2)")"
+check "cost centers to the cent: each share counted once, adding up to the general meter" True \
+	"$(en_cmp "all(round(cc[k]['electricity']['cost'], 2) == round(v['cost'], 2) and abs(cc[k]['electricity']['quantity'] - v['kwh']) < 1e-6 for k, v in e['cost_centers'].items())")"
+"$WORK/cli" energy balance --from "$YDAY" --to "$EN_TODAY" > "$WORK/en-cli.txt" 2>&1
+check "CLI: openedge energy balance shows the tree and the unmetered share" 2 \
+	"$(grep -c -e '^Generale' -e 'non misurato' "$WORK/en-cli.txt")"
+check "CO₂ export for CSRD (CSV): the day's electricity from the roots of the tree" True \
+	"$(curl -s "$API/energy/co2/export?from=$YDAY&to=$EN_TODAY&format=csv" -H "Authorization: Bearer $TOKEN" -H 'X-Organization-ID: 2' > "$WORK/en-co2.csv"; python3 -c "
+import csv, json
+e = json.load(open('$WORK/en-day.json'))
+rows = [r for r in csv.DictReader(open('$WORK/en-co2.csv')) if r['carrier'] == 'electricity' and r['site'] == 'Plant']
+print(len(rows) == 1 and abs(float(rows[0]['kwh']) - e['main']['total']) < 1e-3 and rows[0]['scope'] == '2')")"
+check "and as an Excel workbook" "200 PK" \
+	"$(curl -s -o "$WORK/en-co2.xlsx" -w '%{http_code}' "$API/energy/co2/export?year=$(date +%Y)&format=xlsx" -H "Authorization: Bearer $TOKEN" -H 'X-Organization-ID: 2') $(head -c 2 "$WORK/en-co2.xlsx")"
+
+# Baseline (ISO 50006): 90 days of a counter and an outdoor temperature,
+# energy = 600 + 30 × HDD, 10 % less in the last 30 days.
+api POST /energy/meters "{\"name\":\"Centrale termica\",\"site_id\":$EN_SITE2,\"tag_id\":$EN_BASE}" > /dev/null
+M_BASE=$(json '["id"]')
+check "a degree-day variable from the outdoor temperature (base 18 °C)" 201 \
+	"$(api POST /energy/variables "{\"name\":\"Gradi giorno\",\"source\":\"hdd\",\"tag_id\":$EN_TEMP,\"base_temp\":18}")"
+V_HDD=$(json '["id"]')
+for pass in 1 2; do
+	"$BACNET_PY" -I test/acceptance/metersim.py baseline "$EN_CFG" > "$WORK/en-base.json" 2> "$WORK/en-base.err"
+	for _ in $(seq 30); do [ "$(hist_count "$EN_BASE")" -ge 91 ] && [ "$(hist_count "$EN_TEMP")" -ge 360 ] && break; sleep 1; done
+	[ "$(hist_count "$EN_BASE")" -ge 91 ] && [ "$(hist_count "$EN_TEMP")" -ge 360 ] && break
+	sleep 3
+done
+read -r BL_FROM BL_TO BL_TRAIN_TO < <(python3 -c "import json; d=json.load(open('$WORK/en-base.json')); print(d['from'], d['to'], d['train_to'])")
+check "90 days computed again from the history" "200 90" "$(api POST /energy/backfill "{\"from\":\"$BL_FROM\",\"to\":\"$BL_TO\"}") $(json '["days"]')"
+check "the baseline is fitted on its 60 days and accepted (R² ≥ 0.75, CV(RMSE) ≤ 20 %)" "201 True 60" \
+	"$(api POST /energy/baselines "{\"name\":\"Centrale termica 2026\",\"meter_ids\":[$M_BASE],\"variable_ids\":[$V_HDD],\"train_from\":\"$BL_FROM\",\"train_to\":\"$BL_TRAIN_TO\",\"report_from\":\"$BL_TRAIN_TO\"}") $(json '["accepted"]') $(json '["model"]["n"]')"
+BL=$(json '["id"]')
+check "the model finds the slope per degree-day (30 kWh/GG ± 1)" True "$(python3 -c "import json; m=json.load(open('$WORK/last.json'))['model']; print(abs(m['coef'][0] - 30) < 1 and m['r2'] > 0.95)")"
+check "the 10 % saving introduced is detected between 9 % and 11 %, the CUSUM going down" "200 True" \
+	"$(api GET "/energy/baselines/$BL/cusum") $(python3 -c "
+import json; c = json.load(open('$WORK/last.json'))
+print(9 <= c['savings_pct'] <= 11 and len(c['points']) == 30 and c['points'][-1]['cusum'] < c['points'][0]['cusum'] < 0)")"
+check "an EnPI of kWh per degree-day, judged against the baseline" "201 200 True" \
+	"$(api POST /energy/enpis "{\"name\":\"kWh per grado giorno\",\"meter_ids\":[$M_BASE],\"variable_id\":$V_HDD,\"unit\":\"kWh/GG\",\"baseline_id\":$BL}") \
+$(api GET "/energy/enpis/$(json '["id"]')/series?from=$BL_TRAIN_TO&to=$EN_TODAY") $(python3 -c "import json; r=json.load(open('$WORK/last.json')); print(r['value'] is not None and 9 <= r['improvement_pct'] <= 11)")"
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
+	"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"get_baseline_cusum\",\"arguments\":{\"baseline_id\":$BL}}}" \
+	| OPENEDGE_TOKEN=$TOKEN OPENEDGE_ORG_ID=2 timeout 20 "$WORK/cli" mcp > "$WORK/mcp-energy.out" 2> "$WORK/mcp-energy.log"
+check "MCP: get_baseline_cusum" True "$(python3 -c "
+import json
+s = open('$WORK/mcp-energy.out').read()
+d, _ = json.JSONDecoder().raw_decode(s[s.index('{\"jsonrpc\":\"2.0\",\"id\":2'):])
+print(9 <= json.loads(d['result']['content'][0]['text'])['savings_pct'] <= 11)")"
+
+# Peak demand: the forecast of the quarter hour's average power raises an
+# alarm (the ISA-18.2 workflow's) before the average itself gets there.
+api PUT /energy/settings '{"calendar":"it-arera-f123","hdd_base":18,"cdd_base":22,"r2_min":0.75,"cv_rmse_max":0.2,"peak_enabled":true,"peak_min_elapsed_s":10}' > /dev/null
+# Late in a quarter there is too little of it left: wait for the next one.
+EN_E=$(python3 -c "import time; print(int(time.time()) % 900)")
+if [ "$EN_E" -gt 700 ]; then sleep $((900 - EN_E + 12)); fi
+# From now on 800 kW (after 0 since the quarter began): the forecast is
+# 800 × (900 − e) / 900 kW; the threshold is 60 % of it.
+EN_E=$(python3 -c "import time; print(int(time.time()) % 900)")
+EN_TH=$(python3 -c "print(round(0.6 * 800 * (900 - $EN_E - 2) / 900, 1))")
+check "a meter watched against a threshold" 201 \
+	"$(api POST /energy/meters "{\"name\":\"Cabina MT\",\"site_id\":$EN_SITE2,\"tag_id\":$EN_PEAK,\"mode\":\"power\",\"contracted_kw\":1000,\"peak_threshold_kw\":$EN_TH}")"
+M_PEAK=$(json '["id"]')
+"$BACNET_PY" -I test/acceptance/metersim.py live "$EN_CFG" > "$WORK/en-live.json" 2> "$WORK/en-live.err" &
+EN_LIVE=$!
+peak_alarm() { psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT id FROM alarm_events WHERE tag_id = $EN_PEAK AND alarm_type = 'energy_peak' AND clear_time IS NULL ORDER BY id DESC LIMIT 1"; }
+wait_for 20 peak_alarm
+EN_ALARM=$(peak_alarm)
+api GET /energy/peaks/forecast > /dev/null
+check "the forecast goes over the threshold while the quarter's average is still below it" "True True" \
+	"$(python3 -c "
+import json
+f = next(x for x in json.load(open('$WORK/last.json')) if x['meter_id'] == $M_PEAK)
+print(f['over_threshold'], f['forecast']['average_kw'] < f['threshold_kw'] <= f['forecast']['forecast_kw'])")"
+check "the peak alarm is an alarm of the ISA-18.2 console" "warning UNACK" \
+	"$(api GET "/alarms/$EN_ALARM" > /dev/null; json '["severity"]') $(json '["state"]')"
+check "its message names the meter and the threshold" 1 \
+	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT message FROM alarm_events WHERE id = $EN_ALARM" | grep -c 'Cabina MT')"
+timeout 8 mosquitto_sub -h 127.0.0.1 -u "$MQTT_ADMIN" -P "$MQTT_ADMIN_PASS" -C 1 -W 6 -t 'uns/2/sede/_energy' > "$WORK/en-uns.txt" 2> /dev/null
+check "the site's energy summary on the namespace, retained (…/sede/_energy)" True \
+	"$(python3 -c "import json; d=json.load(open('$WORK/en-uns.txt')); print(d['site'] == 'Sede' and d['quarter_forecast_kw'] > 0 and 'electricity' in d['today'])" 2> /dev/null)"
+wait "$EN_LIVE"
+
+# The monthly report per cost center, through the report engine, by email
+# (files attached again: the reports' section left links for every size).
+api PUT /reports/settings "{\"timezone\":\"$RTZ\",\"retention_days\":30,\"link_threshold_kb\":5120,\"link_ttl_hours\":24}" > /dev/null
+api GET /reports/meta > /dev/null
+python3 -c "
+import json
+d = json.load(open('$WORK/last.json'))['shipped_templates']['energy-monthly-cost-centers']
+d['header']['site_id'] = 1
+print(json.dumps({'name': 'Energia mensile', 'definition': d}))" > "$WORK/en-tpl.json"
+check "the shipped monthly energy template, for the plant" 201 "$(api POST /reports/templates "$(cat "$WORK/en-tpl.json")")"
+EN_TPL=$(json '["id"]')
+EN_OFF=$(python3 -c "import datetime; y=datetime.date.fromisoformat('$YDAY'); print(0 if y.month == (y + datetime.timedelta(days=1)).month else -1)")
+EN_MAILS=$(ls "$WORK/mail" | wc -l)
+check "the month (with yesterday) generated and sent" 202 \
+	"$(api POST "/reports/templates/$EN_TPL/run" "{\"period\":{\"kind\":\"month\",\"offset\":$EN_OFF},\"formats\":[\"pdf\",\"xlsx\"],\"recipients\":{\"emails\":[\"energia@cliente.test\"]}}")"
+for _ in $(seq 60); do [ "$(ls "$WORK/mail" | wc -l)" -gt "$EN_MAILS" ] && break; sleep 1; done
+EN_MAIL=$(ls "$WORK/mail" | sort | tail -1)
+"$BACNET_PY" -I test/acceptance/reportmail.py "$WORK/mail/$EN_MAIL" > "$WORK/en-mail.json" 2> "$WORK/en-mail.err"
+check "to the energy manager, with the PDF and the Excel" "energia@cliente.test 2" \
+	"$(mail en-mail.json "' '.join(m['envelope_to']), len(m['attachments'])")"
+check "the Excel's cost centers: kWh by band and € to the cent, the total that of the general meter" True \
+	"$(python3 -c "
+import json
+m = json.load(open('$WORK/en-mail.json')); e = json.load(open('$WORK/en-day.json'))
+rows = m['xlsx_rows']
+tot = next(r for r in rows if r and r[0] == 'Totale')
+prod = next(r for r in rows if r and r[0] == 'Produzione')
+c = e['cost_centers']['Produzione']
+print(round(tot[8], 2) == round(e['main']['cost_total'], 2) and abs(tot[4] - e['main']['total']) < 1e-6
+      and round(prod[8], 2) == round(c['cost'], 2) and abs(prod[4] - c['kwh']) < 1e-6
+      and all(abs(tot[1 + i] - e['main']['bands'][k]) < 1e-6 for i, k in enumerate(('F1', 'F2', 'F3'))))")"
+check "the PDF says the same, in Italian figures" True \
+	"$(mail en-mail.json "'$(itnum "$(python3 -c "import json; print(round(json.load(open('$WORK/en-day.json'))['main']['cost_total'], 2))")")' in m['pdf_text'] and 'Produzione' in m['pdf_text']")"
+
+# Tenants and the module switch.
+check "org B: org A's meters are not listed" "200 0" "$(rapi GET /energy/meters) $(python3 -c "import json; print(len(json.load(open('$WORK/last.json'))))")"
+check "org B: org A's meter, tariff and baseline are not found" "404 404 404" \
+	"$(rapi GET "/energy/meters/$M_MAIN") $(rapi GET "/energy/baselines/$BL") $(rapi GET "/energy/baselines/$BL/cusum")"
+check "org B: org A's tag cannot become its meter" 400 "$(rapi POST /energy/meters "{\"name\":\"spia\",\"site_id\":1,\"tag_id\":$EN_MAIN}")"
+check "org B: its balance has none of org A's meters" "200 0" "$(rapi GET "/energy/balance?from=$YDAY&to=$EN_TODAY") $(python3 -c "import json; print(len(json.load(open('$WORK/last.json'))['roots']))")"
+check "org B: asking for org A by header is refused" 403 \
+	"$(curl -s -o /dev/null -w '%{http_code}' "$API/energy/meters" -H "Authorization: Bearer $RTOKEN" -H 'X-Organization-ID: 2')"
+check "the catalog: the Energia pack, its pages and its API" "energy /energy /api/energy" \
+	"$(rapi GET /modules/catalog > /dev/null; python3 -c "import json; m=next(x for x in json.load(open('$WORK/last.json'))['modules'] if x['key']=='energy'); print(m['pack'], m['nav_paths'][0], m['api_prefixes'][0])")"
+check "the global admin switches the energy module off for org B" "200 ['energy']" \
+	"$(api PUT "/organizations/$RIVAL/modules" '{"disable":["energy"]}') $(json '["disabled"]')"
+check "org B: its modules say so, the menu loses the energy pages" False "$(rapi GET "/organizations/$RIVAL/modules" > /dev/null; mod_state energy)"
+check "org B: the energy API answers 403 module_disabled" "403 module_disabled 403" \
+	"$(rapi GET /energy/meters) $(json '["code"]') $(rapi GET "/energy/balance?from=$YDAY")"
+OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL "$WORK/cli" energy meters > "$WORK/cli-en-off.log" 2>&1
+check "CLI: openedge energy says the module is switched off" 1 "$(grep -c 'is switched off for this organization' "$WORK/cli-en-off.log")"
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
+	'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_energy_balance","arguments":{}}}' \
+	| OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL timeout 20 "$WORK/cli" mcp > "$WORK/mcp-en-off.out" 2> /dev/null
+check "MCP: get_energy_balance says the module is switched off" 1 "$(grep -c 'is switched off for this organization' "$WORK/mcp-en-off.out")"
+check "org A keeps its energy pages and API" 200 "$(aapi GET /energy/meters)"
+api PUT "/organizations/$RIVAL/modules" '{"enable":["energy"]}' > /dev/null
+. "$ROOT/test/acceptance/mes.sh"
 
 echo
 echo "== $PASS passed, $FAIL failed (logs in $WORK)"

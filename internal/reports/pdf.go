@@ -199,20 +199,7 @@ func (p *pdfWriter) block(b *Block) error {
 	switch b.Type {
 	case SectionText:
 		p.sectionTitle(b.Title)
-		p.font(false, 10)
-		p.color(ink)
-		for _, para := range strings.Split(b.Text, "\n") {
-			lines, err := p.pdf.SplitTextWithWordWrap(para, p.contentWidth())
-			if err != nil || len(lines) == 0 {
-				lines = []string{para}
-			}
-			for _, l := range lines {
-				p.ensure(14)
-				p.text(pdfMargin, p.y, p.contentWidth(), l, gopdf.Left)
-				p.y += 13
-			}
-		}
-		p.y += 6
+		p.paragraphs(b.Text)
 	case SectionTable, SectionAlarms:
 		p.sectionTitle(b.Title)
 		for i := range b.Tables {
@@ -228,15 +215,51 @@ func (p *pdfWriter) block(b *Block) error {
 		p.ensure(90)
 		p.sectionTitle(b.Title)
 		p.tiles(b.Tiles)
-	case SectionAlarmKPI, SectionPV:
+	case SectionAlarmKPI:
 		p.ensure(90)
 		p.sectionTitle(b.Title)
 		p.tiles(b.Tiles)
 		for i := range b.Tables {
 			p.table(&b.Tables[i])
 		}
+	default:
+		// A section a pack registered (sections.go): whatever it filled in,
+		// text, tiles, tables and a chart, in that order.
+		p.ensure(90)
+		p.sectionTitle(b.Title)
+		if b.Text != "" {
+			p.paragraphs(b.Text)
+		}
+		if len(b.Tiles) > 0 {
+			p.tiles(b.Tiles)
+		}
+		for i := range b.Tables {
+			p.table(&b.Tables[i])
+		}
+		if b.Chart != nil {
+			p.ensure(230)
+			p.chart(b.Chart)
+		}
 	}
 	return nil
+}
+
+// paragraphs writes text, wrapped, a paragraph per line.
+func (p *pdfWriter) paragraphs(text string) {
+	p.font(false, 10)
+	p.color(ink)
+	for _, para := range strings.Split(text, "\n") {
+		lines, err := p.pdf.SplitTextWithWordWrap(para, p.contentWidth())
+		if err != nil || len(lines) == 0 {
+			lines = []string{para}
+		}
+		for _, l := range lines {
+			p.ensure(14)
+			p.text(pdfMargin, p.y, p.contentWidth(), l, gopdf.Left)
+			p.y += 13
+		}
+	}
+	p.y += 6
 }
 
 // columnWidths shares the width among the columns: the first one holds

@@ -77,6 +77,9 @@ func TestBuildParseRoundTrip(t *testing.T) {
 			topics.Address{Kind: topics.KindAreaEvent, Node: topics.Node{OrgID: 5, Site: "plant-a", Area: "hall-1"}, Event: "alarm"}},
 		{topics.AreaState(5, "Plant A", "Hall 1"),
 			topics.Address{Kind: topics.KindAreaState, Node: topics.Node{OrgID: 5, Site: "plant-a", Area: "hall-1"}}},
+		{"uns/5/plant-a/hall-1/_energy",
+			topics.Address{Kind: topics.KindAreaEnergy, Node: topics.Node{OrgID: 5, Site: "plant-a", Area: "hall-1"}}},
+		{"uns/5/plant-a/_energy", topics.Address{Kind: topics.KindSiteEnergy, Node: topics.Node{OrgID: 5, Site: "plant-a"}}},
 	}
 	for _, c := range cases {
 		got, ok := topics.ParseUNS(c.topic)

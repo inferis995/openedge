@@ -1,0 +1,187 @@
+import { useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
+import { GitBranch, Plus, Search, ArrowRight, ArrowLeft } from 'lucide-react';
+
+import { mesApi, type Lot } from '@/api/mes';
+import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
+import { traceLevels } from '@/lib/mes';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Field, NativeSelect, StatusBadge } from '@/components/mes/common';
+import { fmtNum, fmtTime } from '@/lib/mesFormat';
+
+const TraceabilityPage = () => {
+    const { t } = useTranslation();
+    const qc = useQueryClient();
+    const [text, setText] = useState('');
+    const [selected, setSelected] = useState<Lot | null>(null);
+    const [direction, setDirection] = useState<'forward' | 'backward'>('forward');
+    const { data: lots = [] } = useQuery({ queryKey: ['mes-lots', text], queryFn: () => mesApi.lots({ q: text }) });
+    const { data: trace } = useQuery({
+        queryKey: ['mes-trace', selected?.id, direction],
+        queryFn: () => mesApi.trace(selected?.id ?? 0, direction),
+        enabled: !!selected,
+    });
+    const levels = useMemo(() => traceLevels(trace?.nodes ?? []), [trace]);
+    const [newLot, setNewLot] = useState<Partial<Lot> | null>(null);
+    const [link, setLink] = useState<{ kind: 'consumed' | 'produced'; order_id: number | ''; lot_code: string; quantity: string } | null>(null);
+    const { data: orders = [] } = useQuery({ queryKey: ['mes-orders-active'], queryFn: () => mesApi.orders({}), enabled: !!link });
+    const saveLot = useMutation({
+        mutationFn: () => mesApi.saveLot(newLot ?? {}),
+        onSuccess: () => { qc.invalidateQueries({ queryKey: ['mes-lots'] }); setNewLot(null); },
+        onError: (e) => showApiError(e, t('mes.trace.lot_failed')),
+    });
+    const addLink = useMutation({
+        mutationFn: () => {
+            if (!link) throw new Error('no link');
+            return mesApi.addLink({ kind: link.kind, order_id: Number(link.order_id), lot_code: link.lot_code, quantity: Number(link.quantity) || 0 });
+        },
+        onSuccess: () => {
+            qc.invalidateQueries({ queryKey: ['mes-lots'] });
+            qc.invalidateQueries({ queryKey: ['mes-trace'] });
+            showApiSuccess(t('mes.trace.linked'));
+            setLink(null);
+        },
+        onError: (e) => showApiError(e, t('mes.trace.link_failed')),
+    });
+    return (
+        <div className="space-y-6">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <h2 className="flex items-center gap-2 text-2xl font-semibold tracking-tight"><GitBranch size={22} /> {t('mes.trace.title')}</h2>
+                    <p className="text-muted-foreground">{t('mes.trace.subtitle')}</p>
+                </div>
+                <div className="flex gap-2">
+                    <Button variant="outline" className="gap-2" onClick={() => setLink({ kind: 'consumed', order_id: '', lot_code: '', quantity: '' })}>{t('mes.trace.record')}</Button>
+                    <Button className="gap-2" onClick={() => setNewLot({ kind: 'raw', status: 'available' })}><Plus size={16} /> {t('mes.trace.new_lot')}</Button>
+                </div>
+            </div>
+            <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
+                <div className="space-y-2">
+                    <div className="relative">
+                        <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                        <Input className="pl-9" placeholder={t('mes.trace.search')} value={text} onChange={(e) => setText(e.target.value)} />
+                    </div>
+                    <div className="max-h-[60vh] space-y-1 overflow-y-auto">
+                        {lots.map((l) => (
+                            <button key={l.id} type="button" onClick={() => setSelected(l)}
+                                className={`w-full rounded-md border px-3 py-2 text-left text-sm ${selected?.id === l.id ? 'border-primary bg-primary/5' : ''}`}>
+                                <div className="flex justify-between"><span className="font-medium">{l.code}</span><Badge variant="outline">{t(`mes.trace.kind.${l.kind}`)}</Badge></div>
+                                <div className="text-xs text-muted-foreground">{l.item} · {fmtNum(l.quantity, 2)} {l.uom} {l.supplier && `· ${l.supplier}`}</div>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+                <div className="space-y-4">
+                    {!selected ? <p className="text-muted-foreground">{t('mes.trace.pick_lot')}</p> : (
+                        <>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <h3 className="text-lg font-semibold">{selected.code}</h3>
+                                <Button size="sm" variant={direction === 'forward' ? 'default' : 'outline'} className="gap-1" onClick={() => setDirection('forward')}><ArrowRight size={14} /> {t('mes.trace.forward')}</Button>
+                                <Button size="sm" variant={direction === 'backward' ? 'default' : 'outline'} className="gap-1" onClick={() => setDirection('backward')}><ArrowLeft size={14} /> {t('mes.trace.backward')}</Button>
+                            </div>
+                            <div className="flex gap-3 overflow-x-auto pb-2">
+                                {levels.map((level, i) => (
+                                    <div key={i} className="min-w-[220px] space-y-2">
+                                        {level.map((n) => n.type === 'lot' && n.lot ? (
+                                            <div key={`l${n.id}`} className="rounded-md border p-2 text-sm">
+                                                <div className="font-medium">{n.lot.code}</div>
+                                                <div className="text-xs text-muted-foreground">{t(`mes.trace.kind.${n.lot.kind}`)} · {n.lot.item}</div>
+                                            </div>
+                                        ) : n.order ? (
+                                            <div key={`o${n.id}`} className="rounded-md border border-primary/40 bg-primary/5 p-2 text-sm">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <Link to={`/production-orders/${n.order.id}`} className="font-medium underline-offset-2 hover:underline">{n.order.code}</Link>
+                                                    <StatusBadge status={n.order.status} />
+                                                </div>
+                                                <div className="text-xs text-muted-foreground">{n.order.asset_name} · {fmtTime(n.order.started_at)}</div>
+                                                {(n.process_values ?? []).filter((p) => p.samples > 0).slice(0, 6).map((p) => (
+                                                    <div key={p.tag_id} className="text-xs tabular-nums">{p.alias}: {fmtNum(p.min, 2)} / {fmtNum(p.avg, 2)} / {fmtNum(p.max, 2)} {p.unit}</div>
+                                                ))}
+                                            </div>
+                                        ) : null)}
+                                    </div>
+                                ))}
+                            </div>
+                            {trace && trace.links.length > 0 && (
+                                <div className="rounded-md border">
+                                    <Table>
+                                        <TableHeader><TableRow><TableHead>{t('mes.trace.lot')}</TableHead><TableHead /><TableHead>{t('mes.trace.order')}</TableHead><TableHead className="text-right">{t('mes.orders.quantity')}</TableHead><TableHead>{t('mes.trace.when')}</TableHead></TableRow></TableHeader>
+                                        <TableBody>
+                                            {trace.links.map((l) => (
+                                                <TableRow key={l.id}>
+                                                    <TableCell>{l.lot_code}</TableCell>
+                                                    <TableCell>{t(`mes.trace.${l.kind}`)}</TableCell>
+                                                    <TableCell>{l.order_code}</TableCell>
+                                                    <TableCell className="text-right tabular-nums">{fmtNum(l.quantity, 2)} {l.uom}</TableCell>
+                                                    <TableCell className="text-xs">{fmtTime(l.at)}</TableCell>
+                                                </TableRow>
+                                            ))}
+                                        </TableBody>
+                                    </Table>
+                                </div>
+                            )}
+                        </>
+                    )}
+                </div>
+            </div>
+            <Dialog open={!!newLot} onOpenChange={(o) => !o && setNewLot(null)}>
+                <DialogContent>
+                    <DialogHeader><DialogTitle>{t('mes.trace.new_lot')}</DialogTitle></DialogHeader>
+                    {newLot && (
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <Field label={t('mes.trace.code')}><Input value={newLot.code ?? ''} onChange={(e) => setNewLot({ ...newLot, code: e.target.value })} /></Field>
+                            <Field label={t('mes.orders.item')}><Input value={newLot.item ?? ''} onChange={(e) => setNewLot({ ...newLot, item: e.target.value })} /></Field>
+                            <Field label={t('mes.trace.kind_label')}>
+                                <NativeSelect value={newLot.kind} onChange={(e) => setNewLot({ ...newLot, kind: e.target.value as Lot['kind'] })}>
+                                    {(['raw', 'intermediate', 'finished'] as const).map((k) => <option key={k} value={k}>{t(`mes.trace.kind.${k}`)}</option>)}
+                                </NativeSelect>
+                            </Field>
+                            <Field label={t('mes.trace.supplier')}><Input value={newLot.supplier ?? ''} onChange={(e) => setNewLot({ ...newLot, supplier: e.target.value })} /></Field>
+                            <Field label={t('mes.orders.quantity')}><Input type="number" value={newLot.quantity ?? ''} onChange={(e) => setNewLot({ ...newLot, quantity: Number(e.target.value) })} /></Field>
+                            <Field label={t('mes.orders.uom')}><Input value={newLot.uom ?? ''} onChange={(e) => setNewLot({ ...newLot, uom: e.target.value })} /></Field>
+                        </div>
+                    )}
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setNewLot(null)}>{t('common.cancel')}</Button>
+                        <Button disabled={!newLot?.code || saveLot.isPending} onClick={() => saveLot.mutate()}>{t('common.save')}</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+            <Dialog open={!!link} onOpenChange={(o) => !o && setLink(null)}>
+                <DialogContent>
+                    <DialogHeader><DialogTitle>{t('mes.trace.record')}</DialogTitle></DialogHeader>
+                    {link && (
+                        <div className="grid gap-3">
+                            <Field label={t('mes.trace.movement')}>
+                                <NativeSelect value={link.kind} onChange={(e) => setLink({ ...link, kind: e.target.value as 'consumed' | 'produced' })}>
+                                    <option value="consumed">{t('mes.trace.consumed')}</option>
+                                    <option value="produced">{t('mes.trace.produced')}</option>
+                                </NativeSelect>
+                            </Field>
+                            <Field label={t('mes.trace.order')}>
+                                <NativeSelect value={link.order_id} onChange={(e) => setLink({ ...link, order_id: e.target.value ? Number(e.target.value) : '' })}>
+                                    <option value="">—</option>
+                                    {orders.map((o) => <option key={o.id} value={o.id}>{o.code} · {o.item} ({t(`mes.status.${o.status}`)})</option>)}
+                                </NativeSelect>
+                            </Field>
+                            <Field label={t('mes.trace.lot_code_hint')}><Input value={link.lot_code} onChange={(e) => setLink({ ...link, lot_code: e.target.value })} /></Field>
+                            <Field label={t('mes.orders.quantity')}><Input type="number" value={link.quantity} onChange={(e) => setLink({ ...link, quantity: e.target.value })} /></Field>
+                        </div>
+                    )}
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setLink(null)}>{t('common.cancel')}</Button>
+                        <Button disabled={!link?.order_id || !link?.lot_code || addLink.isPending} onClick={() => addLink.mutate()}>{t('common.save')}</Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+        </div>
+    );
+};
+
+export default TraceabilityPage;

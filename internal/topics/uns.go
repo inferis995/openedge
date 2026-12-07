@@ -19,6 +19,8 @@ import (
 //	uns/{org}/{site}/{area}/{line}/{machine}/_oee                 machine OEE
 //	uns/{org}/{site}/{area}/_events/{kind}                        area events
 //	uns/{org}/{site}/{area}/_state                                area state: the shift (retained)
+//	uns/{org}/{site}/{area}/_energy                               area energy summary (retained, module energy)
+//	uns/{org}/{site}/_energy                                      site energy summary (retained, module energy)
 //
 // {org} is the organization's numeric id: it never changes and is never
 // reused, so a rename cannot move a tenant's tree, and a new organization can
@@ -48,6 +50,10 @@ const (
 	LeafEvents = "_events"
 	LeafState  = "_state"
 	LeafOEE    = "_oee"
+	// LeafEnergy is a site's or an area's energy summary (internal/energy).
+	LeafEnergy = "_energy"
+	// LeafOrder is a machine's current production order (docs/MES.md).
+	LeafOrder = "_order"
 
 	// EventAlarm is the kind of an alarm state transition.
 	EventAlarm = "alarm"
@@ -154,6 +160,10 @@ func (n Node) State() string { return n.String() + "/" + LeafState }
 // OEE is the machine's OEE topic.
 func (n Node) OEE() string { return n.String() + "/" + LeafOEE }
 
+// Order is the machine's current production order (retained, module
+// production_orders).
+func (n Node) Order() string { return n.String() + "/" + LeafOrder }
+
 // AreaEvent is where an area's events of a kind go: those that belong to no
 // one machine.
 func AreaEvent(orgID int, site, area, kind string) string {
@@ -188,6 +198,9 @@ const (
 	KindOEE
 	KindAreaEvent
 	KindAreaState
+	KindAreaEnergy
+	KindSiteEnergy
+	KindOrder
 )
 
 // Address is a parsed UNS topic.
@@ -215,10 +228,16 @@ func (a *Address) Topic() string {
 		return a.Node.State()
 	case KindOEE:
 		return a.Node.OEE()
+	case KindOrder:
+		return a.Node.Order()
 	case KindAreaEvent:
 		return OrgPrefix(a.Node.OrgID) + a.Node.Site + "/" + a.Node.Area + "/" + LeafEvents + "/" + a.Event
 	case KindAreaState:
 		return OrgPrefix(a.Node.OrgID) + a.Node.Site + "/" + a.Node.Area + "/" + LeafState
+	case KindAreaEnergy:
+		return OrgPrefix(a.Node.OrgID) + a.Node.Site + "/" + a.Node.Area + "/" + LeafEnergy
+	case KindSiteEnergy:
+		return OrgPrefix(a.Node.OrgID) + a.Node.Site + "/" + LeafEnergy
 	}
 	return ""
 }
@@ -272,6 +291,12 @@ func line(s string) bool { return s == LineUnassigned || s == LineDefault || nam
 // where a reserved level belongs, a level count of no known shape.
 func ParseUNS(topic string) (Address, bool) {
 	p := strings.Split(topic, "/")
+	if len(p) == 4 && p[0] == UNSRoot && p[3] == LeafEnergy {
+		if org, ok := parseOrg(p[1]); ok && name(p[2]) {
+			return Address{Kind: KindSiteEnergy, Node: Node{OrgID: org, Site: p[2]}}, true
+		}
+		return Address{}, false
+	}
 	if len(p) < 5 || p[0] != UNSRoot {
 		return Address{}, false
 	}
@@ -282,6 +307,9 @@ func ParseUNS(topic string) (Address, bool) {
 	if len(p) == 5 {
 		if p[4] == LeafState {
 			return Address{Kind: KindAreaState, Node: Node{OrgID: org, Site: p[2], Area: p[3]}}, true
+		}
+		if p[4] == LeafEnergy {
+			return Address{Kind: KindAreaEnergy, Node: Node{OrgID: org, Site: p[2], Area: p[3]}}, true
 		}
 		return Address{}, false
 	}
@@ -314,6 +342,8 @@ func machineLeaf(n Node, leaf string) (Address, bool) {
 		return Address{Kind: KindState, Node: n}, true
 	case LeafOEE:
 		return Address{Kind: KindOEE, Node: n}, true
+	case LeafOrder:
+		return Address{Kind: KindOrder, Node: n}, true
 	}
 	if measure(leaf) {
 		return Address{Kind: KindValue, Node: n, Measure: leaf}, true

@@ -235,9 +235,9 @@ type PVPerformance struct {
 	EnergyKWh         float64 `json:"energy_kwh"`
 	ExportKWh         float64 `json:"export_kwh"`
 	IrradiationKWhM2  float64 `json:"irradiation_kwh_m2"`
-	ReferenceYieldH   float64 `json:"reference_yield_h"`     // Yr = H / G_STC
+	ReferenceYieldH   float64 `json:"reference_yield_h"`      // Yr = H / G_STC
 	FinalYieldKWhKWp  float64 `json:"specific_yield_kwh_kwp"` // Yf = E / P0
-	PerformanceRatio  float64 `json:"performance_ratio"`     // PR = Yf / Yr
+	PerformanceRatio  float64 `json:"performance_ratio"`      // PR = Yf / Yr
 	AvailabilityPct   float64 `json:"availability_pct"`
 	SunHours          float64 `json:"sun_hours"`
 	ProducingSunHours float64 `json:"producing_sun_hours"`

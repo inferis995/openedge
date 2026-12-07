@@ -45,6 +45,7 @@ linters:
       # catches real typos in the English half.
       ignore-rules:
         - applicato
+        - informativo
         - applicazione
         - automatica
         - automatico
@@ -60,6 +61,11 @@ linters:
         - parita
         - rientrato
         - seriale
+        - diagnosi
+        - indicativo
+        - individuati
+        - intervento
+        - registrato
 
   exclusions:
     rules:

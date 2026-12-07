@@ -1,6 +1,7 @@
 package reports
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 )
@@ -15,10 +16,6 @@ const (
 	// SectionAlarmKPI is the alarm system's performance (ISA-18.2): rates,
 	// floods, bad actors, chattering, stale alarms, MTTA/MTTR.
 	SectionAlarmKPI = "alarm_kpi"
-	// SectionPV is a photovoltaic plant's performance (Utility pack,
-	// renewables): energy, irradiation, yields, performance ratio and
-	// availability over the period, and day by day.
-	SectionPV = "pv_performance"
 )
 
 // Aggregates a table, a chart or a tile can show for a tag over a stretch of
@@ -97,8 +94,10 @@ type Section struct {
 	// text
 	Text string `json:"text,omitempty"`
 
-	// pv_performance: the plant (pv_plants)
-	PlantID int `json:"plant_id,omitempty"`
+	// Params are the settings of a section type a vertical pack adds
+	// (RegisterSection): the energy balance's site and meters, an EnPI's id.
+	// The pack reads and checks them; the report engine keeps them as they are.
+	Params json.RawMessage `json:"params,omitempty"`
 }
 
 // Tile is one KPI tile: a tag's aggregate over the period, or over one band.
@@ -234,11 +233,6 @@ func (s *Section) validate(n int) (bool, error) {
 		return false, nil
 	case SectionAlarmKPI:
 		return false, nil
-	case SectionPV:
-		if s.PlantID <= 0 {
-			return false, fmt.Errorf("section %d (pv_performance): pick a plant (plant_id)", n)
-		}
-		return false, nil
 	case SectionText:
 		if strings.TrimSpace(s.Text) == "" {
 			return false, fmt.Errorf("section %d (text): write something", n)
@@ -248,7 +242,15 @@ func (s *Section) validate(n int) (bool, error) {
 		}
 		return false, nil
 	}
-	return false, fmt.Errorf("section %d: unknown type %q (table, chart, kpi, alarms, alarm_kpi, pv_performance, text)", n, s.Type)
+	if k, ok := extraSections[s.Type]; ok {
+		if k.Validate != nil {
+			if err := k.Validate(s); err != nil {
+				return false, fmt.Errorf("section %d (%s): %v", n, s.Type, err)
+			}
+		}
+		return k.UsesBands, nil
+	}
+	return false, fmt.Errorf("section %d: unknown type %q (%s)", n, s.Type, strings.Join(SectionTypes(), ", "))
 }
 
 func (s *Section) validateChart(n int) error {

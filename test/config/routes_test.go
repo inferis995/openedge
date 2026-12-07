@@ -81,14 +81,28 @@ func frontendCalls(t *testing.T, root string) []call {
 	return calls
 }
 
-// backendRoutes resolves the routes main.go registers, following group nesting.
+// backendRoutes resolves the routes core-api registers, following group
+// nesting: main.go and the files that register a part of the API from the
+// router (mes.go). Group variables must be unique across those files.
 func backendRoutes(t *testing.T, root string) map[string][]string {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(root, "services", "core-api", "main.go"))
+	files, err := filepath.Glob(filepath.Join(root, "services", "core-api", "*.go"))
 	if err != nil {
-		t.Fatalf("reading main.go: %v", err)
+		t.Fatalf("listing core-api: %v", err)
 	}
-	body := string(raw)
+	var sb strings.Builder
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		raw, err := os.ReadFile(f) // #nosec G304 -- the repository's own sources
+		if err != nil {
+			t.Fatalf("reading %s: %v", f, err)
+		}
+		sb.Write(raw)
+		sb.WriteByte('\n')
+	}
+	body := sb.String()
 
 	prefix := map[string]string{"router": "", "r": ""}
 	// Groups are declared before they are used, and a group may nest in

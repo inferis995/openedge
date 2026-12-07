@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
-	"github.com/ralph/industrial-edge-middleware/internal/utility"
 	"math"
 	"strings"
 	"testing"
@@ -110,12 +109,6 @@ func (f *fakeSource) Alarms(context.Context, time.Time, time.Time, []string, int
 	return f.alarms, nil
 }
 
-func (f *fakeSource) PVPerformance(context.Context, int, time.Time, time.Time, *time.Location) (*PVReport, error) {
-	day := utility.PlantDay{Day: "2026-11-30", PVPerformance: utility.PVPerformance{EnergyKWh: 480, IrradiationKWhM2: 6}}
-	day.Ratios(100)
-	return &PVReport{Plant: "Campo FV", PeakKWp: 100, Total: day.PVPerformance, Days: []utility.PlantDay{day}}, nil
-}
-
 func (f *fakeSource) AlarmKPI(context.Context, time.Time, time.Time) (*alarms.KPIReport, error) {
 	mtta := 120.0
 	return &alarms.KPIReport{Total: 20, AvgPer10Min: 3.33, MaxPer10Min: 19, PercentTimeInFlood: 16.67, MTTAS: &mtta,
@@ -163,7 +156,6 @@ func sampleDoc(t *testing.T) (*Document, *fakeSource) {
 			{Type: SectionChart, Title: "Energia oraria", Tags: []int{1}, Chart: "bar", Aggregate: AggDelta, Interval: "hour"},
 			{Type: SectionAlarms, Title: "Allarmi", List: true},
 			{Type: SectionAlarmKPI, Title: "Prestazioni del sistema allarmi"},
-			{Type: SectionPV, PlantID: 1},
 		},
 	}
 	def.Normalize()

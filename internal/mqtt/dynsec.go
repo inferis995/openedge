@@ -273,7 +273,7 @@ func (a *aclSet) deny(aclType string, filters ...string) {
 // the platform publishes.
 func unsMachineLeaves(orgID int) []string {
 	p := topics.OrgPrefix(orgID) + "+/+/+/+/"
-	return []string{p + topics.LeafMeta, p + topics.LeafState, p + topics.LeafOEE}
+	return []string{p + topics.LeafMeta, p + topics.LeafState, p + topics.LeafOEE, p + topics.LeafOrder}
 }
 
 // denyEverythingElse closes the role: anything not granted above is refused

@@ -76,9 +76,11 @@ func TestCoreAndPacks(t *testing.T) {
 		}
 	}
 	want := map[string][]string{
-		PackProduction: {OEE, Shifts, Recipes, Maintenance, KPIs},
+		PackProduction: {OEE, Shifts, Recipes, Maintenance, KPIs, ProductionOrders, Downtime},
+		PackQuality:    {Quality, Traceability},
 		PackBuildings:  {Equipment, Schedules},
 		PackAnalytics:  {Forecast},
+		PackEnergy:     {Energy},
 	}
 	for pack, keys := range want {
 		if got := PackModules(pack); !reflect.DeepEqual(got, keys) {
@@ -91,8 +93,18 @@ func TestCoreAndPacks(t *testing.T) {
 	if got := Dependencies(OEE); !reflect.DeepEqual(got, []string{Shifts}) {
 		t.Errorf("oee requires %v, want [shifts]", got)
 	}
-	if got := Dependents(Shifts); !reflect.DeepEqual(got, []string{OEE}) {
-		t.Errorf("shifts needed by %v, want [oee]", got)
+	if got := Dependents(Shifts); !reflect.DeepEqual(got, []string{Downtime, OEE}) {
+		t.Errorf("shifts needed by %v, want [downtime oee]", got)
+	}
+	// The MES: downtime feeds the OEE loss tree, lots hang on orders.
+	if got := Dependencies(Downtime); !reflect.DeepEqual(got, []string{OEE, Shifts}) {
+		t.Errorf("downtime requires %v", got)
+	}
+	if got := Dependencies(Traceability); !reflect.DeepEqual(got, []string{ProductionOrders}) {
+		t.Errorf("traceability requires %v", got)
+	}
+	if got := Dependents(ProductionOrders); !reflect.DeepEqual(got, []string{Traceability}) {
+		t.Errorf("production orders needed by %v", got)
 	}
 }
 
@@ -104,10 +116,13 @@ func TestResolve(t *testing.T) {
 	}{
 		{"nothing off", nil, nil, nil, []string{}},
 		{"core keys never stored", []string{"trend", "synoptics", "map"}, nil, nil, []string{}},
-		{"switching off shifts takes oee with it", nil, nil, []string{Shifts}, []string{OEE, Shifts}},
-		{"a stored set missing a dependent is completed", []string{Shifts}, nil, nil, []string{OEE, Shifts}},
+		{"switching off shifts takes oee with it", nil, nil, []string{Shifts}, []string{OEE, Shifts, Downtime}},
+		{"a stored set missing a dependent is completed", []string{Shifts}, nil, nil, []string{OEE, Shifts, Downtime}},
 		{"switching on oee brings shifts back", []string{OEE, Shifts, Recipes}, []string{OEE}, nil, []string{Recipes}},
-		{"switching on shifts leaves oee off", []string{OEE, Shifts}, []string{Shifts}, nil, []string{OEE}},
+		{"switching on shifts leaves oee off", []string{OEE, Shifts}, []string{Shifts}, nil, []string{OEE, Downtime}},
+		{"the Qualità pack off", nil, nil, []string{Quality, Traceability}, []string{Quality, Traceability}},
+		{"orders off take traceability", nil, nil, []string{ProductionOrders}, []string{ProductionOrders, Traceability}},
+		{"traceability on brings orders back", []string{ProductionOrders, Traceability}, []string{Traceability}, nil, []string{}},
 		{"a whole pack off", nil, nil, []string{Equipment, Schedules}, []string{Equipment, Schedules}},
 		{"unknown keys dropped", []string{"nope"}, []string{"nope"}, []string{"nope"}, []string{}},
 	}
@@ -136,6 +151,12 @@ func TestOwnerOfRoute(t *testing.T) {
 		"/api/i3x/v1/properties":                                     "i3x",
 		"/api/organizations/:id/mqtt-forwards/:fid":                  "mqtt",
 		"/api/organizations/:id/modules":                             "platform",
+		"/api/energy/meters/:id":                                     Energy,
+		"/api/production-orders/:id/actions":                         ProductionOrders,
+		"/api/erp/connectors/:id/export.csv":                         ProductionOrders,
+		"/api/downtime/pareto":                                       Downtime,
+		"/api/quality/characteristics/:id/chart":                     Quality,
+		"/api/traceability/lots/:id/trace":                           Traceability,
 		"/api/nothing-here":                                          "",
 	}
 	for path, want := range cases {

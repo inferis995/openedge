@@ -37,6 +37,12 @@ import CustomKPIsPage from '@/pages/CustomKPIsPage';
 import CalculatedTagsPage from '@/pages/CalculatedTagsPage';
 import RulesPage from '@/pages/RulesPage';
 import OEEProfilesPage from '@/pages/OEEProfilesPage';
+import ProductionOrdersPage from '@/pages/ProductionOrdersPage';
+import DowntimePage from '@/pages/DowntimePage';
+import SPCPage from '@/pages/SPCPage';
+import TraceabilityPage from '@/pages/TraceabilityPage';
+import ErpConnectorsPage from '@/pages/ErpConnectorsPage';
+import OperatorPanelPage from '@/pages/OperatorPanelPage';
 import OEEKioskPage from '@/pages/OEEKioskPage';
 import TvSynopticsPage from '@/pages/TvSynopticsPage';
 import I3XPage from '@/pages/I3XPage';
@@ -60,6 +66,9 @@ import PwaChrome from '@/components/pwa/PwaChrome';
 import MobileHomePage from '@/pages/MobileHomePage';
 import FavoritesPage from '@/pages/FavoritesPage';
 import AlarmDetailPage from '@/pages/AlarmDetailPage';
+import EnergyDashboardPage from '@/pages/EnergyDashboardPage';
+import EnergyMetersPage from '@/pages/EnergyMetersPage';
+import EnergySettingsPage from '@/pages/EnergySettingsPage';
 
 import { useEffect, useState, useRef } from 'react';
 import { useNavigationStore } from '@/stores/useNavigationStore';
@@ -185,6 +194,9 @@ function App() {
                     <Route path="/remote-sites" element={<RemoteSitesPage />} />
                     <Route path="/water" element={<WaterPage />} />
                     <Route path="/pv" element={<PvPage />} />
+                    <Route path="/energy" element={<EnergyDashboardPage />} />
+                    <Route path="/energy/meters" element={<EnergyMetersPage />} />
+                    <Route path="/energy/settings" element={<EnergySettingsPage />} />
                     <Route path="/history" element={<HistoryPage />} />
                     <Route path="/alarms" element={<AlarmsPage />} />
                     <Route path="/alarm-kpis" element={<AlarmKpiPage />} />
@@ -198,6 +210,13 @@ function App() {
                     <Route path="/maintenance" element={<MaintenancePage />} />
                     <Route path="/kpis" element={<CustomKPIsPage />} />
                     <Route path="/oee-profiles" element={<OEEProfilesPage />} />
+                    <Route path="/production-orders" element={<ProductionOrdersPage />} />
+                    <Route path="/production-orders/:id" element={<ProductionOrdersPage />} />
+                    <Route path="/operator-panel" element={<OperatorPanelPage />} />
+                    <Route path="/downtime" element={<DowntimePage />} />
+                    <Route path="/spc" element={<SPCPage />} />
+                    <Route path="/traceability" element={<TraceabilityPage />} />
+                    <Route path="/erp-connectors" element={<ErpConnectorsPage />} />
                     <Route path="/i3x" element={<I3XPage />} />
                     <Route path="/synoptics" element={<SynopticsPage />} />
                     <Route path="/synoptics/:id" element={<SynopticEditorPage mode="view" />} />

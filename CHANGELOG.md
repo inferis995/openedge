@@ -116,15 +116,80 @@ How this file is kept (docs/RELEASES.md):
     chain (common, 101-103, 111-113, 120-124, 201-204) and import of its
     points as Modbus tags with their scale factors; PV plants with the
     performance ratio, reference and specific yield and availability of IEC
-    61724-1 (basic), day by day; a `pv_performance` report section; the
+    61724-1 (basic), day by day; a `pv_performance` report section (registered
+    with the report engine's section registry) and the `pv-monthly` template; the
     weather station template.
-  - CLI `openedge utility …`, 13 MCP tools (131 in all).
+  - CLI `openedge utility …`, 13 MCP tools (158 in all).
 - **Single-line diagram symbols** in the synoptics (IEC 60617 style):
   circuit breaker, disconnector, transformer, busbar, line, meter, coloured
   energized / de-energized / unknown from their tag (double points
   understood).
 - The Modbus driver reads six-digit addresses (`440084`, `340070`): the
   whole 0-65535 range of holding and input registers.
+- **MES-lite (docs/MES.md)**: two new modules in the Produzione pack and a new
+  Qualità pack, on by default.
+  - **Production orders** (`production_orders`): ISA-95 states (planned,
+    released, running, paused, completed, closed), one active order per
+    machine, good and scrap pieces from the machine's counter tags (resets and
+    rollovers handled, nothing counted while paused) and entered by hand,
+    each order's OEE and process values, the current order retained on
+    `…/{machine}/_order` and its changes on `…/_events/order`, an **operator
+    panel** for a 10" tablet.
+  - **ERP connectors**: REST (JSON pull of orders, POST of confirmations) and
+    CSV (upload/download or a directory read and written by a scheduled job),
+    with a field mapping, idempotent imports and one confirmation per order;
+    how to add SAP OData later is documented.
+  - **Downtime** (`downtime`): stops detected from the machine's state or a
+    run tag with a minimum duration, a reason tree per organization
+    (planned/unplanned, OEE loss category), operator justification, Pareto by
+    reason, machine, shift, category or loss, MTBF/MTTR; stops feed the OEE
+    loss tree (unjustified ones as their own loss) and planned stops leave the
+    OEE's planned time.
+  - **SPC** (`quality`, pack Qualità): X̄-R, X̄-S, I-MR, p, np and c charts,
+    limits from a baseline window, Cp/Cpk/Pp/Ppk, Nelson and Western Electric
+    rules raising ISA-18.2 alarms (type `spc`), manual samples or automatic
+    ones from tags.
+  - **Lot traceability** (`traceability`, pack Qualità): lots, consumption and
+    production per order, forward and backward genealogy with the orders'
+    process values.
+  - **Reports**: section types `mes_oee`, `mes_orders`, `mes_downtime`,
+    `mes_spc`, `mes_interconnection`, `mes_energy_savings` (the Energia
+    module's EnPI and year-over-year sections when the organization has it on),
+    on the report engine's section registry, with an optional ownership check
+    of the section's params (`SectionKind.Check`); shipped templates for the shift/production report and the
+    Industria 4.0 / Transizione 5.0 interconnection evidence.
+  - `GET /api/uns/machines` (core): the organization's machines with their
+    state. CLI `openedge mes …`; 13 MCP tools (142 in all, with the Energia pack).
+- **Energia pack: ISO 50001 energy management** (module `energy`, on by
+  default; docs/ENERGY.md). A meter tree per site — general meters,
+  sub-meters and virtual meters bound to calculated tags — read from tags
+  (an energy counter's growth or a power's integral) with an automatic
+  balance and the unmetered share of every meter with sub-meters; carriers
+  (electricity, gas, water, heat, compressed air, steam) with conversion to
+  kWh, primary energy and TEP and CO₂ factors per year, seeded with Italian
+  defaults and their sources and overridable per organization; tariffs by
+  band on the report calendars (ARERA F1/F2/F3) with validity and a fixed
+  part, costs per meter and cost center, 15-minute profiles; EnPIs (energy
+  per piece, m², passenger, degree-day…) and ISO 50006 baselines fitted by
+  linear or multivariable regression on degree-days from an outdoor
+  temperature tag, production or typed-in series, with R², CV(RMSE),
+  acceptance thresholds, daily deviation and CUSUM; Scope 1 and 2 CO₂
+  (location- and market-based) exported as CSV or Excel for CSRD; a
+  forecast of the current quarter hour's average power that raises an
+  ISA-18.2 alarm before the contracted threshold is reached, and the
+  history of peaks. A daily aggregation (`energy_daily`, per meter, band
+  and carrier, in the site's time zone across DST) runs on the active
+  server every 15 minutes, with backfill on demand. Report section types
+  (`energy_cost`, `energy_balance`, `energy_co2`, `enpi`, `energy_yoy`,
+  `energy_peaks`) and shipped templates: the monthly report per cost
+  center, the energy diagnosis summary (D.Lgs. 102/2014), year over year.
+  Site and area summaries retained on `uns/{org}/{site}[/{area}]/_energy`.
+  Pages Cruscotto energia, Contatori energia, Tariffe e fattori; API under
+  `/api/energy`; `openedge energy …`; 14 MCP tools (129 in all).
+- **Report section types from a pack** (`internal/reports`
+  `RegisterSection`, `RegisterTemplate`): a vertical pack adds sections with
+  their own `params`, rendered into the same PDF and Excel.
+
 - **SNMP driver** (`driver-snmp`, driver type `SNMP`, docs/DRIVERS.md):
   UPS, PDUs, switches and electrical panels, one agent per gateway; v1,
   v2c and v3 (USM: MD5, SHA, SHA-2; DES, AES-128/192/256). Tags are object

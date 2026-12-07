@@ -69,7 +69,7 @@ func reportFail(c *gin.Context, err error) {
 // types, aggregates, the shipped calendars and templates.
 func (h *ScheduledReportsHandler) Meta(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
-		"section_types":     []string{reports.SectionTable, reports.SectionChart, reports.SectionKPI, reports.SectionAlarms, reports.SectionText},
+		"section_types":     reports.SectionTypes(),
 		"aggregates":        reports.Aggregates,
 		"formats":           reports.Formats,
 		"period_kinds":      []string{reports.PeriodDay, reports.PeriodWeek, reports.PeriodMonth, reports.PeriodCustom},

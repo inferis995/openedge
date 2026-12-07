@@ -104,7 +104,9 @@
       "analysis": "Analisi",
       "integrations": "Integrazioni",
       "admin": "Amministrazione",
-      "utility": "Utility"
+      "utility": "Utility",
+      "energy": "Energia",
+      "production": "Produzione"
     },
     "hint": {
       "dashboard": "Stato dell'impianto a colpo d'occhio",
@@ -147,7 +149,16 @@
       "favorites": "I tuoi tag e macchine preferiti, mostrati nella home del telefono",
       "remote_sites": "Comunicazione dei siti remoti: ultimo contatto, qualità, ritardi, coda store-and-forward",
       "water": "Distretti idrici: bilancio, portata minima notturna e perdite",
-      "pv": "Impianti fotovoltaici: Performance Ratio, produzione specifica, disponibilità"
+      "pv": "Impianti fotovoltaici: Performance Ratio, produzione specifica, disponibilità",
+      "energy": "Consumi per vettore, fascia e centro di costo, bilancio, EnPI e baseline, CO₂, picchi",
+      "energy_meters": "Albero dei contatori: generali, sottocontatori e virtuali, legati ai tag",
+      "energy_settings": "Tariffe per fascia, fattori di conversione e di emissione, variabili, EnPI e baseline",
+      "operator_panel": "Ordine corrente, pezzi, fermi e campioni al tablet",
+      "production_orders": "Ordini, quantità, OEE per ordine",
+      "downtime": "Fermi rilevati, causali, Pareto, MTBF/MTTR",
+      "spc": "Carte di controllo, Cp/Cpk, regole di Nelson",
+      "traceability": "Lotti, consumi e genealogia avanti e indietro",
+      "erp_connectors": "Ordini dal gestionale e consuntivi (REST, CSV)"
     },
     "mqtt_reconnecting": "Connessione ai dati in tempo reale persa: riconnessione in corso…",
     "setup": "Primi passi",
@@ -160,7 +171,16 @@
     "favorites": "Preferiti",
     "remote_sites": "Siti remoti",
     "water": "Reti idriche",
-    "pv": "Fotovoltaico"
+    "pv": "Fotovoltaico",
+    "energy": "Cruscotto energia",
+    "energy_meters": "Contatori energia",
+    "energy_settings": "Tariffe e fattori",
+    "operator_panel": "Pannello operatore",
+    "production_orders": "Ordini di produzione",
+    "downtime": "Fermi macchina",
+    "spc": "SPC",
+    "traceability": "Tracciabilità lotti",
+    "erp_connectors": "Connettori ERP"
   },
   "system": {
     "title": "Impostazioni",

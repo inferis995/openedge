@@ -1277,6 +1277,7 @@ func (h *OEEHandler) computePPT(start, end time.Time, cfg oeeConfig) float64 {
 	if cfg.RespectMaintenance {
 		maintMin := h.sumMaintenanceIntersections(start, end, cfg.OrgID)
 		totalMin -= maintMin
+		totalMin -= h.plannedDowntimeMinutes(start, end, &cfg)
 		if totalMin < 0 {
 			totalMin = 0
 		}

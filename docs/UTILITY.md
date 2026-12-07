@@ -153,9 +153,12 @@ answers, after IEC 61724-1 (basic):
 The performance ratio is the basic one: not corrected for temperature.
 
 **Report.** A scheduled report template takes a section
-`{"type": "pv_performance", "plant_id": 3}`: the period's figures as tiles
-(energy, irradiation, specific yield, PR, availability, export) and a row
-per day, in the PDF and the Excel file.
+`{"type": "pv_performance", "params": {"plant_id": 3}}`, registered with the
+report engine's section registry (`internal/utility/report.go`): the
+period's figures as tiles (energy, irradiation, specific yield, PR,
+availability, export) and a row per day, in the PDF and the Excel file. A
+plant of another organization is refused when the template is saved. The
+shipped template `pv-monthly` starts from it.
 
 ## Single-line diagrams
 

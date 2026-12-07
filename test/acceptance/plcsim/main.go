@@ -15,6 +15,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"io"
 	"log"
 	"math"
@@ -274,6 +275,47 @@ func main() {
 			opc[name+"_node"] = n.ID().String()
 		}
 		state["opcua"] = opc
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(state)
+	})
+	// The production line behind the Modbus PLC (the MES acceptance): a
+	// piece counter (holding register 100, 40101), a scrap counter (101,
+	// 40102) and the run state (102, 40103), driven by the script as the
+	// machine would: POST /line?run=1, ?add=N pieces, ?scrap=M pieces (counted
+	// in the total too), ?reset=1 (the PLC restarted: both counters at zero).
+	http.HandleFunc("/line", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "POST", http.StatusMethodNotAllowed)
+			return
+		}
+		q := r.URL.Query()
+		num := func(k string) (uint16, bool) {
+			v := q.Get(k)
+			if v == "" {
+				return 0, false
+			}
+			var n uint16
+			if _, err := fmt.Sscan(v, &n); err != nil {
+				return 0, false
+			}
+			return n, true
+		}
+		mem.mu.Lock()
+		if _, ok := num("reset"); ok {
+			mem.holding[100], mem.holding[101] = 0, 0
+		}
+		if n, ok := num("add"); ok {
+			mem.holding[100] += n
+		}
+		if n, ok := num("scrap"); ok {
+			mem.holding[100] += n
+			mem.holding[101] += n
+		}
+		if n, ok := num("run"); ok {
+			mem.holding[102] = n
+		}
+		state := map[string]uint16{"pieces": mem.holding[100], "scrap": mem.holding[101], "run": mem.holding[102]}
+		mem.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(state)
 	})
