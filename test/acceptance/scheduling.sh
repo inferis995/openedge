@@ -94,7 +94,7 @@ check "the operator cannot move" 403 "$(aapi POST "/scheduling/plans/$PLAN/moves
 
 # Publish.
 check "published" "200 published" "$(api POST "/scheduling/plans/$PLAN/publish" '{}') $(json '["status"]')"
-check "the operations and the orders carry their planned times" "t t t" \
+check "the operations and the orders carry their planned times" "true true true" \
 	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT (planned_start = '$LATER'::timestamptz)::text FROM production_order_operations WHERE id = $OPA20") $(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT (planned_start IS NOT NULL AND planned_end IS NOT NULL)::text FROM production_orders WHERE id = $SCB") $(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT (planned_end >= '$LATER'::timestamptz)::text FROM production_orders WHERE id = $SCA")"
 check "the panel's queue of S1: SC-B then the cut" "200 SC-B Taglio" \
 	"$(aapi GET "/scheduling/machines/$S1/queue") $(python3 -c "import json; q=json.load(open('$WORK/last.json')); print(q[0]['order_code'], q[1]['name'])")"
