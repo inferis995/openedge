@@ -12,6 +12,7 @@ import (
 // The incident and SIEM tools: listed, none of them submits a report,
 // decides significance or signs; an alarm goes to from-alarm; an agent's
 // "significant" and unknown fields are dropped.
+//nolint:gocyclo // one scenario, step by step
 func TestNIS2Tools(t *testing.T) {
 	names := map[string]bool{}
 	for _, tool := range nis2Tools() {

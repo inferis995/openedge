@@ -112,13 +112,13 @@ func TestIncidentLifecycle(t *testing.T) {
 	if x.Status != StatusOpen || x.Number[:9] != "INC-"+clock.Format("2006")+"-" || x.Reporter != "Bob Bianchi" {
 		t.Errorf("reported: %s %s %s", x.Status, x.Number, x.Reporter)
 	}
-	if _, _, err := st.Update(ctx, 1, x.ID, &Input{Severity: sp("high")}, us); !errors.Is(err, ErrForbidden) {
+	if _, _, err = st.Update(ctx, 1, x.ID, &Input{Severity: sp("high")}, us); !errors.Is(err, ErrForbidden) {
 		t.Errorf("a user updates: %v", err)
 	}
-	if _, err := st.Create(ctx, 1, &Input{Title: sp("x"), Category: sp("nope")}, us); !IsValidation(err) {
+	if _, err = st.Create(ctx, 1, &Input{Title: sp("x"), Category: sp("nope")}, us); !IsValidation(err) {
 		t.Errorf("unknown category: %v", err)
 	}
-	if _, err := st.Create(ctx, 1, &Input{Title: sp("x"), DetectedAt: &aware, AwareAt: &detected}, us); !IsValidation(err) {
+	if _, err = st.Create(ctx, 1, &Input{Title: sp("x"), DetectedAt: &aware, AwareAt: &detected}, us); !IsValidation(err) {
 		t.Errorf("awareness before detection: %v", err)
 	}
 	cross, users := false, 0
@@ -142,7 +142,7 @@ func TestIncidentLifecycle(t *testing.T) {
 	// warning (the 1 h); a second run sends nothing.
 	var alerts []*Alert
 	notify := func(_ context.Context, al *Alert) error { alerts = append(alerts, al); return nil }
-	if _, err := st.RunDeadlines(ctx, nil, notify); err != nil {
+	if _, err = st.RunDeadlines(ctx, nil, notify); err != nil {
 		t.Fatal(err)
 	}
 	if len(alerts) != 1 || alerts[0].Threshold != 1 || alerts[0].Stage != StageEarlyWarning || len(alerts[0].UserIDs) != 1 || alerts[0].UserIDs[0] != 4 {
@@ -151,16 +151,16 @@ func TestIncidentLifecycle(t *testing.T) {
 	if !strings.Contains(alerts[0].Subject(), "Pre-notifica") || !strings.Contains(alerts[0].Subject(), "entro 1 h") {
 		t.Errorf("subject: %s", alerts[0].Subject())
 	}
-	if _, err := st.RunDeadlines(ctx, map[int]bool{}, notify); err != nil || len(alerts) != 1 {
+	if _, err = st.RunDeadlines(ctx, map[int]bool{}, notify); err != nil || len(alerts) != 1 {
 		t.Errorf("second run: %d alerts, %v", len(alerts), err)
 	}
 	// The module off for the organization: no warning.
 	clock = clock.Add(2 * time.Hour)
-	if _, err := st.RunDeadlines(ctx, map[int]bool{1: true}, notify); err != nil || len(alerts) != 1 {
+	if _, err = st.RunDeadlines(ctx, map[int]bool{1: true}, notify); err != nil || len(alerts) != 1 {
 		t.Errorf("module off: %d alerts", len(alerts))
 	}
 	// Passed: the overdue warning.
-	if _, err := st.RunDeadlines(ctx, nil, notify); err != nil || len(alerts) != 2 || alerts[1].Threshold != 0 {
+	if _, err = st.RunDeadlines(ctx, nil, notify); err != nil || len(alerts) != 2 || alerts[1].Threshold != 0 {
 		t.Fatalf("overdue: %+v %v", alerts, err)
 	}
 	if !strings.Contains(alerts[1].Subject(), "SCADUTA") {
@@ -168,7 +168,7 @@ func TestIncidentLifecycle(t *testing.T) {
 	}
 
 	// Significance: answers and decision.
-	if _, err := st.SetSignificance(ctx, 1, x.ID, &SignificanceInput{Answers: map[string]string{"bogus": "yes"}}, co); !IsValidation(err) {
+	if _, err = st.SetSignificance(ctx, 1, x.ID, &SignificanceInput{Answers: map[string]string{"bogus": "yes"}}, co); !IsValidation(err) {
 		t.Errorf("unknown criterion: %v", err)
 	}
 	yes := true
@@ -189,7 +189,7 @@ func TestIncidentLifecycle(t *testing.T) {
 	if !d.Complete {
 		t.Errorf("draft incomplete: %v", d.Missing)
 	}
-	if _, err := st.Submit(ctx, 1, x.ID, &SubmitInput{Stage: StageEarlyWarning}, us); !errors.Is(err, ErrForbidden) {
+	if _, err = st.Submit(ctx, 1, x.ID, &SubmitInput{Stage: StageEarlyWarning}, us); !errors.Is(err, ErrForbidden) {
 		t.Errorf("a user records a submission: %v", err)
 	}
 	sent := clock.Add(-10 * time.Minute)
@@ -204,7 +204,7 @@ func TestIncidentLifecycle(t *testing.T) {
 	if err != nil || !sr.Valid || !sr.InAudit || sr.Snapshot.Draft.Number != x.Number || sr.Snapshot.Submission.Protocol != "CSIRT-2026-0042" {
 		t.Fatalf("stored report: %+v %v", sr, err)
 	}
-	if _, err := conn.ExecContext(ctx, `UPDATE incident_reports SET protocol = 'x' WHERE id = $1`, r.ID); err == nil {
+	if _, err = conn.ExecContext(ctx, `UPDATE incident_reports SET protocol = 'x' WHERE id = $1`, r.ID); err == nil {
 		t.Error("a report changed")
 	}
 	x, _ = st.Get(ctx, 1, x.ID, us)
@@ -212,10 +212,10 @@ func TestIncidentLifecycle(t *testing.T) {
 	if ew.State != DeadlineLate || x.Next.Stage != StageNotification {
 		t.Errorf("after the early warning: %s, next %s", ew.State, x.Next.Stage)
 	}
-	if _, _, err := st.Update(ctx, 1, x.ID, &Input{AwareAt: &detected}, co); !IsState(err) {
+	if _, _, err = st.Update(ctx, 1, x.ID, &Input{AwareAt: &detected}, co); !IsState(err) {
 		t.Errorf("awareness changed after a report: %v", err)
 	}
-	if err := st.Delete(ctx, 1, x.ID, ad); !IsState(err) {
+	if err = st.Delete(ctx, 1, x.ID, ad); !IsState(err) {
 		t.Errorf("an incident with reports deleted: %v", err)
 	}
 	// Behind the database's back: found.
@@ -226,7 +226,7 @@ func TestIncidentLifecycle(t *testing.T) {
 		t.Error("a changed snapshot verifies")
 	}
 	var auditHash string
-	if err := conn.QueryRowContext(ctx, `SELECT details->>'sha256' FROM audit_logs WHERE action = 'incident.report.submit'`).Scan(&auditHash); err != nil || auditHash != r.SHA256 {
+	if err = conn.QueryRowContext(ctx, `SELECT details->>'sha256' FROM audit_logs WHERE action = 'incident.report.submit'`).Scan(&auditHash); err != nil || auditHash != r.SHA256 {
 		t.Errorf("audit record: %s %v", auditHash, err)
 	}
 
@@ -235,11 +235,11 @@ func TestIncidentLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.SaveAction(ctx, 1, x.ID, act.ID, &ActionInput{Title: sp("altro")}, us); !errors.Is(err, ErrForbidden) {
+	if _, err = st.SaveAction(ctx, 1, x.ID, act.ID, &ActionInput{Title: sp("altro")}, us); !errors.Is(err, ErrForbidden) {
 		t.Errorf("the owner retitles: %v", err)
 	}
-	if a2, err := st.SaveAction(ctx, 1, x.ID, act.ID, &ActionInput{Status: sp("done")}, us); err != nil || a2.Status != "done" || a2.DoneAt == nil {
-		t.Errorf("the owner closes: %+v %v", a2, err)
+	if a2, serr := st.SaveAction(ctx, 1, x.ID, act.ID, &ActionInput{Status: sp("done")}, us); serr != nil || a2.Status != "done" || a2.DoneAt == nil {
+		t.Errorf("the owner closes: %+v %v", a2, serr)
 	}
 	var src string
 	_ = conn.QueryRowContext(ctx, `SELECT source FROM remediation_actions WHERE id = $1`, act.ID).Scan(&src)
@@ -256,11 +256,11 @@ func TestIncidentLifecycle(t *testing.T) {
 	if e2, _ := st.AddEvidence(ctx, 1, x.ID, "hmi.png", png, "", "c-1", us); e2.ID != e1.ID {
 		t.Error("a retried upload stored twice")
 	}
-	if _, err := st.AddEvidence(ctx, 1, x.ID, "x.html", []byte("<html><script>"), "", "", us); !IsValidation(err) {
+	if _, err = st.AddEvidence(ctx, 1, x.ID, "x.html", []byte("<html><script>"), "", "", us); !IsValidation(err) {
 		t.Errorf("HTML accepted: %v", err)
 	}
-	if e3, err := st.AddEvidence(ctx, 1, x.ID, "capture.pcap", []byte{0xd4, 0xc3, 0xb2, 0xa1, 2, 0, 4, 0}, "", "", us); err != nil || e3.ContentType != "application/octet-stream" {
-		t.Errorf("pcap: %+v %v", e3, err)
+	if e3, eerr := st.AddEvidence(ctx, 1, x.ID, "capture.pcap", []byte{0xd4, 0xc3, 0xb2, 0xa1, 2, 0, 4, 0}, "", "", us); eerr != nil || e3.ContentType != "application/octet-stream" {
+		t.Errorf("pcap: %+v %v", e3, eerr)
 	}
 
 	// From an alarm: the context carried, once.
@@ -273,10 +273,10 @@ func TestIncidentLifecycle(t *testing.T) {
 	if ai.Source != "alarm" || ai.AlarmEventID == nil || ai.SourceRef["tag"] != "cottura" || ai.Severity != "high" || len(ai.Assets) != 2 {
 		t.Errorf("alarm context: %+v", ai)
 	}
-	if again, created, err := st.FromAlarm(ctx, 1, 1, nil, us); err != nil || created || again.ID != ai.ID {
-		t.Errorf("second time: %v %v", created, err)
+	if again, created, ferr := st.FromAlarm(ctx, 1, 1, nil, us); ferr != nil || created || again.ID != ai.ID {
+		t.Errorf("second time: %v %v", created, ferr)
 	}
-	if _, _, err := st.FromAlarm(ctx, 1, 2, nil, us); !errors.Is(err, ErrNotFound) {
+	if _, _, err = st.FromAlarm(ctx, 1, 2, nil, us); !errors.Is(err, ErrNotFound) {
 		t.Errorf("another organization's alarm: %v", err)
 	}
 

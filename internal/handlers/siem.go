@@ -70,10 +70,10 @@ func (h *SIEMHandler) Meta(c *gin.Context) {
 	o := siem.Options{Hostname: "openedge.example", Version: "1"}
 	examples := map[string]string{}
 	for _, f := range []string{"rfc5424", "cef", "leef", "json", "splunk_hec", "elastic_bulk"} {
-		examples[f] = siem.Format(f, &e, o, false)
+		examples[f] = siem.Format(f, &e, &o, false)
 	}
 	o.BOM = false
-	examples["cef_syslog"] = siem.Format("cef", &e, o, true)
+	examples["cef_syslog"] = siem.Format("cef", &e, &o, true)
 	c.JSON(http.StatusOK, gin.H{"transports": siem.Transports, "syslog_formats": siem.SyslogFormats, "http_formats": siem.HTTPFormats,
 		"categories": siem.Categories, "examples": examples, "global_admin": middleware.IsGlobalAdmin(c)})
 }

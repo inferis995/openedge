@@ -285,6 +285,7 @@ type Input struct {
 	BatchSize   *int      `json:"batch_size"`
 }
 
+//nolint:gocyclo // one check per field and transport
 func (s *Store) apply(ctx context.Context, d *Destination, in *Input) error {
 	str := func(dst *string, src *string) {
 		if src != nil {

@@ -123,6 +123,7 @@ func init() {
 	})
 }
 
+//nolint:gocyclo // header, tables, deadlines
 func renderReport(ctx context.Context, env *reports.SectionEnv, p SectionParams) (reports.Block, error) {
 	st := &Store{DB: env.DB}
 	lang := env.Language

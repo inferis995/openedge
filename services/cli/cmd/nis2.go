@@ -272,7 +272,9 @@ var inSubmittedCmd = &cobra.Command{
 	}}
 
 var inActionsCmd = &cobra.Command{Use: "actions <id>", Short: "The response actions of an incident", Args: cobra.ExactArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error { return getPrint("/api/incidents/" + args[0] + "/actions") }}
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return getPrint("/api/incidents/" + args[0] + "/actions")
+	}}
 
 var inActionAddCmd = &cobra.Command{Use: "action-add <id> <title>",
 	Short: "Add a response action (--phase containment|eradication|recovery|lessons, --owner user id, --due YYYY-MM-DD)", Args: cobra.ExactArgs(2),
@@ -434,7 +436,7 @@ func nis2Tools() []mcpTool {
 				"description": propStr("What happened"), "severity": propStr("low, medium, high, critical"), "category": propStr("Taxonomy category"),
 				"subcategory": propStr("Type"), "detected_at": propStr("RFC 3339"), "aware_at": propStr("RFC 3339"), "drill": propBool("A drill"),
 				"impact": propAny("{services_disrupted, users_affected, duration_minutes, geographic_spread, financial_eur, cross_border, safety, malicious}"),
-				"iocs": propAny("[{type ip|domain|url|hash|file|email|account|process|other, value, note}]"), "assets": propAny("[{kind, label, site_id}]")})},
+				"iocs":   propAny("[{type ip|domain|url|hash|file|email|account|process|other, value, note}]"), "assets": propAny("[{kind, label, site_id}]")})},
 		{Name: "update_incident", Description: "Change an incident (managers: the organization's administrators and its security officers): status " +
 			"(open, investigating, contained, recovered, closed, dismissed with a note), severity, category, root_cause, description, impact, iocs, " +
 			"lessons, assets, times, with a note for the timeline. It never records a submission nor decides significance: a person does.",
@@ -475,6 +477,7 @@ func nis2Tools() []mcpTool {
 	}
 }
 
+//nolint:gocyclo // one case per tool
 func (s *mcpServer) nis2Tool(name string, args map[string]interface{}) (string, bool, error) {
 	switch name {
 	case "list_incidents":
@@ -524,9 +527,9 @@ func (s *mcpServer) nis2Tool(name string, args map[string]interface{}) (string, 
 			return "", true, err
 		}
 		if _, ok := args["answers"].(map[string]interface{}); !ok {
-			out, err := s.toolGet("/api/incidents/meta")
-			if err != nil {
-				return "", true, err
+			out, merr := s.toolGet("/api/incidents/meta")
+			if merr != nil {
+				return "", true, merr
 			}
 			var m map[string]interface{}
 			_ = json.Unmarshal([]byte(out), &m)
@@ -543,8 +546,8 @@ func (s *mcpServer) nis2Tool(name string, args map[string]interface{}) (string, 
 		}
 		stage := strArg(args, "stage")
 		if strArg(args, "format") == "pdf" {
-			out, err := s.toolPost(fmt.Sprintf("/api/incidents/%d/drafts/%s/archive", id, stage), map[string]interface{}{"lang": strArg(args, "lang")})
-			return out, true, err
+			out, perr := s.toolPost(fmt.Sprintf("/api/incidents/%d/drafts/%s/archive", id, stage), map[string]interface{}{"lang": strArg(args, "lang")})
+			return out, true, perr
 		}
 		out, err := s.toolGet(fmt.Sprintf("/api/incidents/%d/drafts/%s", id, stage) + qlQuery("lang", strArg(args, "lang")))
 		return out, true, err
@@ -555,8 +558,8 @@ func (s *mcpServer) nis2Tool(name string, args map[string]interface{}) (string, 
 		}
 		body := pick(args, "phase", "title", "owner_id", "due_at", "status", "notes", "description")
 		if aid := intArg(args, "action_id"); aid > 0 {
-			out, err := s.toolPut(fmt.Sprintf("/api/incidents/%d/actions/%d", id, aid), body)
-			return out, true, err
+			out, uerr := s.toolPut(fmt.Sprintf("/api/incidents/%d/actions/%d", id, aid), body)
+			return out, true, uerr
 		}
 		out, err := s.toolPost(fmt.Sprintf("/api/incidents/%d/actions", id), body)
 		return out, true, err

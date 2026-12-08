@@ -36,7 +36,7 @@ func sample() Event {
 
 func TestRFC5424(t *testing.T) {
 	e := sample()
-	m := RFC5424(&e, Options{Hostname: "edge 01", Version: "3.2", BOM: true})
+	m := RFC5424(&e, &Options{Hostname: "edge 01", Version: "3.2", BOM: true})
 	// <13*8+5>1 TIMESTAMP HOST APP PROCID MSGID [SD] BOM MSG
 	re := regexp.MustCompile(`^<109>1 2026-12-08T09:30:15\.123000Z edge01 openedge - auth \[openedge@32473 `)
 	if !re.MatchString(m) {
@@ -55,15 +55,15 @@ func TestRFC5424(t *testing.T) {
 	}
 	// Severity mapping and facility.
 	e.Severity = 10
-	if m := RFC5424(&e, Options{Facility: 4}); !strings.HasPrefix(m, "<34>1 ") {
+	if m := RFC5424(&e, &Options{Facility: 4}); !strings.HasPrefix(m, "<34>1 ") {
 		t.Errorf("auth facility, critical: %q", m[:8])
 	}
 	e.Severity = 0
-	if m := RFC5424(&e, Options{}); !strings.HasPrefix(m, "<111>1 ") {
+	if m := RFC5424(&e, &Options{}); !strings.HasPrefix(m, "<111>1 ") {
 		t.Errorf("debug: %q", m[:8])
 	}
 	// An empty header field is the NILVALUE.
-	if m := InSyslog(&e, Options{}, "x"); !strings.Contains(m, " - auth - x") {
+	if m := InSyslog(&e, &Options{}, "x"); !strings.Contains(m, " - auth - x") {
 		t.Errorf("syslog wrapper: %q", m)
 	}
 }
@@ -113,7 +113,7 @@ func parseCEF(t *testing.T, s string) ([]string, map[string]string) {
 func TestCEF(t *testing.T) {
 	e := sample()
 	e.Payload["action"] = "login|x"
-	c := CEF(&e, Options{Version: "3.2"})
+	c := CEF(&e, &Options{Version: "3.2"})
 	if !strings.HasPrefix(c, `CEF:0|OpenEdge|OpenEdge|3.2|login\|x|`) {
 		t.Fatalf("header: %q", c)
 	}
@@ -139,14 +139,14 @@ func TestCEF(t *testing.T) {
 	}
 	// A source that is not an address is left out (a SIEM parses src as one).
 	e.Payload["src_ip"] = "0.0.0.0"
-	if strings.Contains(CEF(&e, Options{}), " src=") {
+	if strings.Contains(CEF(&e, &Options{}), " src=") {
 		t.Error("src for a non-address")
 	}
 }
 
 func TestLEEF(t *testing.T) {
 	e := sample()
-	l := LEEF(&e, Options{Version: "3.2"})
+	l := LEEF(&e, &Options{Version: "3.2"})
 	if !strings.HasPrefix(l, "LEEF:2.0|OpenEdge|OpenEdge|3.2|login|^|devTime=2026-12-08T09:30:15.123Z^") {
 		t.Fatalf("header: %q", l)
 	}
@@ -190,7 +190,7 @@ func TestLEEF(t *testing.T) {
 func TestJSONFormats(t *testing.T) {
 	e := sample()
 	var doc map[string]interface{}
-	if err := json.Unmarshal([]byte(JSON(&e, Options{Hostname: "h"})), &doc); err != nil {
+	if err := json.Unmarshal([]byte(JSON(&e, &Options{Hostname: "h"})), &doc); err != nil {
 		t.Fatal(err)
 	}
 	ev := doc["event"].(map[string]interface{})
@@ -203,12 +203,12 @@ func TestJSONFormats(t *testing.T) {
 	if ev["category"].([]interface{})[0] != "authentication" {
 		t.Errorf("ECS category: %v", ev["category"])
 	}
-	lines := strings.Split(Bulk(&e, Options{Index: "sec"}), "\n")
+	lines := strings.Split(Bulk(&e, &Options{Index: "sec"}), "\n")
 	if len(lines) != 2 || !strings.Contains(lines[0], `"_id":"audit:42"`) || !strings.Contains(lines[0], `"create"`) || !strings.Contains(lines[0], `"sec"`) {
 		t.Errorf("bulk: %v", lines)
 	}
 	var hec map[string]interface{}
-	if err := json.Unmarshal([]byte(HEC(&e, Options{SourceType: "oe"})), &hec); err != nil || hec["sourcetype"] != "oe" || hec["time"].(float64) != 1796722215.123 {
+	if err := json.Unmarshal([]byte(HEC(&e, &Options{SourceType: "oe"})), &hec); err != nil || hec["sourcetype"] != "oe" || hec["time"].(float64) != 1796722215.123 {
 		t.Errorf("hec: %v %v", hec, err)
 	}
 }
@@ -269,7 +269,7 @@ func TestSyslogTCPAndTLS(t *testing.T) {
 			cert, ca = selfSigned(t)
 			ln, err = tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12})
 		} else {
-			ln, err = net.Listen("tcp", "127.0.0.1:0")
+			ln, err = (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 		}
 		if err != nil {
 			t.Fatal(err)
@@ -314,7 +314,7 @@ func TestSyslogTCPAndTLS(t *testing.T) {
 	}
 
 	// A receiver that is gone: the send fails (the batch stays queued).
-	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	ln, _ := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	addr := ln.Addr().(*net.TCPAddr)
 	_ = ln.Close()
 	d := &Destination{Transport: "syslog_tcp", Format: "rfc5424", Host: "127.0.0.1", Port: addr.Port}
@@ -347,7 +347,7 @@ func TestSyslogTCPAndTLS(t *testing.T) {
 }
 
 func TestSyslogUDPAndLF(t *testing.T) {
-	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	pc, err := (&net.ListenConfig{}).ListenPacket(context.Background(), "udp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -355,7 +355,7 @@ func TestSyslogUDPAndLF(t *testing.T) {
 	d := &Destination{Transport: "syslog_udp", Format: "leef", Host: "127.0.0.1", Port: pc.LocalAddr().(*net.UDPAddr).Port}
 	big := events(1)
 	big[0].Payload["details"] = map[string]interface{}{"blob": strings.Repeat("x", 5000)}
-	if _, err := (&client{d: d, guard: loopback, opts: d.options("e", "1")}).send(context.Background(), big); err != nil {
+	if _, err = (&client{d: d, guard: loopback, opts: d.options("e", "1")}).send(context.Background(), big); err != nil {
 		t.Fatal(err)
 	}
 	buf := make([]byte, 65536)

@@ -53,7 +53,7 @@ func (e *Event) str(k string) string {
 	}
 }
 
-// Name is the event's name: login_failed, tag.write, alarm.active…
+// Name is the event's name: login_failed, tag.write, alarm.active and so on.
 func (e *Event) Name() string {
 	if n := e.str("event"); n != "" {
 		return n
@@ -301,7 +301,8 @@ func structured(e *Event, o *Options) string {
 
 // RFC5424 is the event as an RFC 5424 message: header, structured data
 // with the event's fields, the message in words (and the details as JSON).
-func RFC5424(e *Event, o Options) string {
+func RFC5424(e *Event, opt *Options) string {
+	o := *opt
 	o.defaults()
 	msg := e.Message()
 	if d := e.Details(); d != "" {
@@ -316,7 +317,8 @@ func RFC5424(e *Event, o Options) string {
 
 // InSyslog wraps a body (CEF, LEEF, JSON) in an RFC 5424 header with no
 // structured data, the way SIEMs ingest them over syslog.
-func InSyslog(e *Event, o Options, body string) string {
+func InSyslog(e *Event, opt *Options, body string) string {
+	o := *opt
 	o.defaults()
 	return header(e, &o, e.Category) + " - " + body
 }
@@ -349,7 +351,8 @@ func truncate(s string, n int) string {
 // CEF is the event in ArcSight Common Event Format (version 0): vendor
 // OpenEdge, the event's action as the signature id, its severity 0–10, and
 // standard extension keys (docs/SIEM.md, field mapping).
-func CEF(e *Event, o Options) string {
+func CEF(e *Event, opt *Options) string {
+	o := *opt
 	o.defaults()
 	h := []string{"CEF:0", "OpenEdge", "OpenEdge", cefHeader(o.Version), cefHeader(truncate(e.Action(), 1023)), cefHeader(truncate(e.Message(), 512)),
 		strconv.Itoa(clamp(e.Severity, 0, 10))}
@@ -427,7 +430,8 @@ func leefValue(s string) string {
 // LEEF is the event in IBM QRadar's Log Event Extended Format 2.0, with
 // '^' as the declared delimiter and QRadar's predefined keys where one
 // fits (devTime, cat, sev, usrName, src).
-func LEEF(e *Event, o Options) string {
+func LEEF(e *Event, opt *Options) string {
+	o := *opt
 	o.defaults()
 	h := "LEEF:2.0|OpenEdge|OpenEdge|" + leefHeader(o.Version) + "|" + leefHeader(truncate(e.Action(), 255)) + "|" + string(LEEFDelimiter) + "|"
 	attrs := [][2]string{
@@ -474,7 +478,8 @@ var ecsCategory = map[string]string{"auth": "authentication", "access": "iam", "
 
 // Document is the event as a JSON object, with Elastic Common Schema
 // field names where one fits and the rest under "openedge" (docs/SIEM.md).
-func Document(e *Event, o Options) map[string]interface{} {
+func Document(e *Event, opt *Options) map[string]interface{} {
+	o := *opt
 	o.defaults()
 	ev := map[string]interface{}{"id": e.UID, "kind": "event", "action": e.Name(), "outcome": e.Outcome(), "severity": e.Severity,
 		"created": e.Time.UTC().Format(time.RFC3339Nano), "dataset": "openedge." + e.Category, "module": "openedge"}
@@ -526,16 +531,17 @@ func Document(e *Event, o Options) map[string]interface{} {
 }
 
 // JSON is the document in one line.
-func JSON(e *Event, o Options) string {
-	raw, _ := json.Marshal(Document(e, o))
+func JSON(e *Event, opt *Options) string {
+	raw, _ := json.Marshal(Document(e, opt))
 	return string(raw)
 }
 
 // HEC is the event as a Splunk HTTP Event Collector event.
-func HEC(e *Event, o Options) string {
+func HEC(e *Event, opt *Options) string {
+	o := *opt
 	o.defaults()
 	m := map[string]interface{}{"time": float64(e.Time.UnixMilli()) / 1000, "host": o.Hostname, "source": "openedge",
-		"sourcetype": o.SourceType, "event": Document(e, o)}
+		"sourcetype": o.SourceType, "event": Document(e, &o)}
 	if o.Index != "" && o.Index != "openedge-security" {
 		m["index"] = o.Index
 	}
@@ -546,15 +552,16 @@ func HEC(e *Event, o Options) string {
 // Bulk is the event as the two lines of an Elastic/OpenSearch bulk
 // request: a create with the event's uid as the document id (a resent
 // event is refused as a conflict, not stored twice), then the document.
-func Bulk(e *Event, o Options) string {
+func Bulk(e *Event, opt *Options) string {
+	o := *opt
 	o.defaults()
 	meta, _ := json.Marshal(map[string]interface{}{"create": map[string]interface{}{"_index": o.Index, "_id": e.UID}})
-	return string(meta) + "\n" + JSON(e, o)
+	return string(meta) + "\n" + JSON(e, &o)
 }
 
 // Format renders an event in a destination's format (the syslog body for
 // a syslog transport).
-func Format(format string, e *Event, o Options, syslog bool) string {
+func Format(format string, e *Event, o *Options, syslog bool) string {
 	switch format {
 	case "rfc5424":
 		return RFC5424(e, o)

@@ -97,13 +97,14 @@ func (s *Store) AddEvidence(ctx context.Context, org int, id int64, filename str
 	err := s.DB.QueryRowContext(ctx, `INSERT INTO incident_evidence (incident_id, org_id, filename, content_type, size, sha256, data, note, client_id, uploaded_by)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (incident_id, client_id) DO NOTHING RETURNING id`,
 		id, org, cleanName(filename), ct, len(data), hex.EncodeToString(sum[:]), data, strings.TrimSpace(note), cid, a.Username).Scan(&eid)
-	if errors.Is(err, sql.ErrNoRows) && cid != nil {
-		if err := s.DB.QueryRowContext(ctx, `SELECT id FROM incident_evidence WHERE incident_id = $1 AND client_id = $2`, id, clientID).Scan(&eid); err != nil {
+	switch {
+	case errors.Is(err, sql.ErrNoRows) && cid != nil:
+		if err = s.DB.QueryRowContext(ctx, `SELECT id FROM incident_evidence WHERE incident_id = $1 AND client_id = $2`, id, clientID).Scan(&eid); err != nil {
 			return nil, err
 		}
-	} else if err != nil {
+	case err != nil:
 		return nil, err
-	} else {
+	default:
 		_ = s.addTimeline(ctx, s.DB, org, id, s.now(), "evidence", cleanName(filename),
 			map[string]interface{}{"evidence_id": eid, "sha256": hex.EncodeToString(sum[:])}, a)
 	}
@@ -251,6 +252,8 @@ func (s *Store) ListActions(ctx context.Context, org int, id int64, a *Actor) ([
 
 // SaveAction creates (aid 0) or changes an action. Managers do
 // everything; the owner of an action moves its status and notes.
+//
+//nolint:gocyclo // one block per field
 func (s *Store) SaveAction(ctx context.Context, org int, id, aid int64, in *ActionInput, a *Actor) (*Action, error) {
 	if _, err := s.Get(ctx, org, id, a); err != nil {
 		return nil, err
@@ -430,6 +433,8 @@ func (s *Store) Alarm(ctx context.Context, org int, alarmID int64) (*AlarmContex
 // carrying its context: detected when the alarm was raised, the tag, the
 // machine and the site as affected assets. An alarm opens one incident:
 // asking again returns it (created false).
+//
+//nolint:gocyclo // the alarm's context, field by field
 func (s *Store) FromAlarm(ctx context.Context, org int, alarmID int64, in *Input, a *Actor) (*Incident, bool, error) {
 	if !a.Member {
 		return nil, false, ErrForbidden
@@ -505,8 +510,8 @@ func (s *Store) FromAlarm(ctx context.Context, org int, alarmID int64, in *Input
 			// Opened by someone else meanwhile.
 			if e2 := s.DB.QueryRowContext(ctx, `SELECT id FROM incidents WHERE org_id = $1 AND alarm_event_id = $2 AND status <> 'dismissed' LIMIT 1`,
 				org, alarmID).Scan(&existing); e2 == nil {
-				x, gerr := s.Get(ctx, org, existing, a)
-				return x, false, gerr
+				found, gerr := s.Get(ctx, org, existing, a)
+				return found, false, gerr
 			}
 		}
 		return nil, false, err
@@ -537,7 +542,7 @@ type KPIs struct {
 	Deadlines    map[string]*DeadlineKPI `json:"deadlines"`
 }
 
-// Durations summarise a set of durations, in minutes.
+// Durations summarize a set of durations, in minutes.
 type Durations struct {
 	N      int     `json:"n"`
 	Mean   float64 `json:"mean_minutes"`

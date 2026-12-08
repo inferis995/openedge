@@ -47,7 +47,7 @@ var Criteria = []Criterion{
 		Note: Text{"Incidente significativo di base IS-3; i livelli attesi sono quelli definiti dal soggetto (misura DE.CM-01). Da verificare.", "Baseline significant incident IS-3; the expected levels are the entity's own (measure DE.CM-01). To verify."}},
 	{Key: "acn_essential_extra", Group: "acn", Binding: true, Uncertain: true, EssentialOnly: true, Ref: "Determinazione ACN 164179/2025, all. 4, IS-4 (da verificare)",
 		Text: Text{"Solo soggetti essenziali: si è verificato un ulteriore incidente significativo di base previsto dall'allegato 4 (es. accesso non autorizzato o abuso di privilegi)?",
-			"Essential entities only: has a further baseline significant incident of annex 4 occurred (e.g. unauthorised access or abuse of privileges)?"},
+			"Essential entities only: has a further baseline significant incident of annex 4 occurred (e.g. unauthorized access or abuse of privileges)?"},
 		Note: Text{"Contenuto di IS-4 non verificato: leggere l'allegato 4 vigente.", "IS-4 wording not verified: read annex 4 in force."}},
 	{Key: "ir_financial_threshold", Group: "ir2690", Binding: false, Uncertain: true, Ref: "Reg. di esecuzione (UE) 2024/2690, art. 3(1)(a)",
 		Text: Text{"Perdita finanziaria diretta oltre 500 000 € o il 5 % del fatturato annuo (il minore dei due)?",
@@ -59,7 +59,7 @@ var Criteria = []Criterion{
 		Note: Text{"Guida. Per un impianto industriale rilevante anche ai fini della sicurezza delle persone.", "Guidance. For an industrial plant, relevant to people's safety too."}},
 	{Key: "ir_malicious_access", Group: "ir2690", Binding: false, Uncertain: true, Ref: "Reg. di esecuzione (UE) 2024/2690, art. 3(1)",
 		Text: Text{"C'è stato un accesso non autorizzato riuscito, sospettato malevolo, capace di causare una grave perturbazione operativa?",
-			"Was there a successful, suspectedly malicious, unauthorised access capable of causing severe operational disruption?"},
+			"Was there a successful, suspectedly malicious, unauthorized access capable of causing severe operational disruption?"},
 		Note: Text{"Guida.", "Guidance."}},
 }
 

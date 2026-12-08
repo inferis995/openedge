@@ -88,6 +88,8 @@ func dueThresholds(remaining time.Duration, hours []int, overdue bool) []int {
 // only the most urgent warning when several are reached at once. Drills
 // are warned too, marked as such. Organizations in skip (module off) are
 // left out.
+//
+//nolint:gocyclo // per incident, per deadline, per threshold
 func (s *Store) RunDeadlines(ctx context.Context, skipOrgs map[int]bool, notify Notifier) (RunResult, error) {
 	var res RunResult
 	skip := make([]int, 0, len(skipOrgs))
@@ -103,14 +105,14 @@ func (s *Store) RunDeadlines(ctx context.Context, skipOrgs map[int]bool, notify 
 	}
 	list := []Incident{}
 	for rows.Next() {
-		x, err := scanIncident(rows)
-		if err != nil {
+		x, serr := scanIncident(rows)
+		if serr != nil {
 			_ = rows.Close()
-			return res, err
+			return res, serr
 		}
 		list = append(list, *x)
 	}
-	if err := rows.Close(); err != nil {
+	if err = rows.Close(); err != nil {
 		return res, err
 	}
 	settings := map[int]*Settings{}
@@ -140,10 +142,10 @@ func (s *Store) RunDeadlines(ctx context.Context, skipOrgs map[int]bool, notify 
 			}
 			fire := false
 			for j, th := range ths {
-				r, err := s.DB.ExecContext(ctx, `INSERT INTO incident_deadline_alerts (incident_id, stage, due_at, threshold) VALUES ($1, $2, $3, $4)
+				r, ierr := s.DB.ExecContext(ctx, `INSERT INTO incident_deadline_alerts (incident_id, stage, due_at, threshold) VALUES ($1, $2, $3, $4)
 					ON CONFLICT DO NOTHING`, x.ID, d.Stage, *d.DueAt, th)
-				if err != nil {
-					return res, err
+				if ierr != nil {
+					return res, ierr
 				}
 				if n, _ := r.RowsAffected(); n > 0 && j == len(ths)-1 {
 					fire = true
@@ -184,13 +186,13 @@ func (s *Store) contacts(ctx context.Context, x *Incident) ([]int, error) {
 	var ids []int
 	for rows.Next() {
 		var id int
-		if err := rows.Scan(&id); err != nil {
+		if err = rows.Scan(&id); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
 		ids = append(ids, id)
 	}
-	if err := rows.Close(); err != nil {
+	if err = rows.Close(); err != nil {
 		return nil, err
 	}
 	if len(ids) > 0 {

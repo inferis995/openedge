@@ -44,7 +44,7 @@ func openDB(t *testing.T) *sql.DB {
 
 func queued(t *testing.T, conn *sql.DB, dest int64) []string {
 	t.Helper()
-	rows, err := conn.Query(`SELECT uid || ' ' || category || ' ' || severity FROM siem_queue WHERE destination_id = $1 ORDER BY id`, dest)
+	rows, err := conn.QueryContext(context.Background(), `SELECT uid || ' ' || category || ' ' || severity FROM siem_queue WHERE destination_id = $1 ORDER BY id`, dest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestQueueAndDelivery(t *testing.T) {
 	st := &Store{DB: conn, Guard: loopback}
 
 	// A syslog TCP receiver that keeps what it reads.
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,15 +75,15 @@ func TestQueueAndDelivery(t *testing.T) {
 	var got []string
 	go func() {
 		for {
-			c, err := ln.Accept()
-			if err != nil {
+			c, aerr := ln.Accept()
+			if aerr != nil {
 				return
 			}
 			go func(c net.Conn) {
 				r := bufio.NewReader(c)
 				for {
-					m, err := readOctet(r)
-					if err != nil {
+					m, rerr := readOctet(r)
+					if rerr != nil {
 						return
 					}
 					mu.Lock()
@@ -95,10 +95,10 @@ func TestQueueAndDelivery(t *testing.T) {
 	}()
 	port := ln.Addr().(*net.TCPAddr).Port
 
-	if _, err := st.Save(ctx, 1, 0, &Input{Name: sp("x"), Transport: sp("syslog_tcp"), Host: sp("127.0.0.1"), Port: &port, Format: sp("xml")}, "alice"); !IsValidation(err) {
+	if _, err = st.Save(ctx, 1, 0, &Input{Name: sp("x"), Transport: sp("syslog_tcp"), Host: sp("127.0.0.1"), Port: &port, Format: sp("xml")}, "alice"); !IsValidation(err) {
 		t.Errorf("unknown format: %v", err)
 	}
-	if _, err := (&Store{DB: conn}).Save(ctx, 1, 0, &Input{Name: sp("x"), Transport: sp("syslog_tcp"), Host: sp("127.0.0.1"), Port: &port}, "alice"); !IsValidation(err) {
+	if _, err = (&Store{DB: conn}).Save(ctx, 1, 0, &Input{Name: sp("x"), Transport: sp("syslog_tcp"), Host: sp("127.0.0.1"), Port: &port}, "alice"); !IsValidation(err) {
 		t.Errorf("loopback accepted by the outbound policy: %v", err)
 	}
 	cats := []string{"auth", "command", "alarm"}
@@ -118,7 +118,7 @@ func TestQueueAndDelivery(t *testing.T) {
 	if list, _ := st.List(ctx, 2); len(list) != 0 {
 		t.Errorf("organization 2 sees %d destinations", len(list))
 	}
-	if _, err := st.Get(ctx, 1, plat.ID); err != ErrNotFound {
+	if _, err = st.Get(ctx, 1, plat.ID); err != ErrNotFound {
 		t.Errorf("an organization reads a platform destination: %v", err)
 	}
 
@@ -202,7 +202,7 @@ func TestQueueAndDelivery(t *testing.T) {
 		t.Error("credential not kept")
 	}
 	compliancetest.Exec(t, conn, `INSERT INTO audit_logs (user_id, username, action, details, success, org_id) VALUES (1, 'alice', 'users.update', '{"user":2}', true, 1)`)
-	if _, err := s.Drain(ctx, hd.ID); err != nil {
+	if _, err = s.Drain(ctx, hd.ID); err != nil {
 		t.Fatal(err)
 	}
 	d, _ = st.Get(ctx, 1, hd.ID)
@@ -217,8 +217,8 @@ func TestQueueAndDelivery(t *testing.T) {
 	up = true
 	hmu.Unlock()
 	compliancetest.Exec(t, conn, `UPDATE siem_destinations SET next_attempt_at = NOW() WHERE id = `+strconv.FormatInt(hd.ID, 10))
-	if r, err := s.Drain(ctx, hd.ID); err != nil || r.Sent != 1 {
-		t.Fatalf("after the sink came back: %+v %v", r, err)
+	if r, derr := s.Drain(ctx, hd.ID); derr != nil || r.Sent != 1 {
+		t.Fatalf("after the sink came back: %+v %v", r, derr)
 	}
 	if len(lines) != 1 || !strings.Contains(lines[0], `"action":"users.update"`) || !strings.Contains(lines[0], `"category":"access"`) {
 		t.Errorf("sink: %v", lines)
@@ -236,7 +236,7 @@ func TestQueueAndDelivery(t *testing.T) {
 	got = nil
 	mu.Unlock()
 	small := 25
-	if _, err := st.Save(ctx, 1, sys.ID, &Input{BatchSize: &small}, "alice"); err != nil {
+	if _, err = st.Save(ctx, 1, sys.ID, &Input{BatchSize: &small}, "alice"); err != nil {
 		t.Fatal(err)
 	}
 	a, b := &Sender{DB: conn, Guard: loopback}, &Sender{DB: conn, Guard: loopback}
@@ -271,13 +271,13 @@ func TestQueueAndDelivery(t *testing.T) {
 
 	// Backpressure: past max_queue new events are dropped and counted.
 	cap100 := 100
-	if _, err := st.Save(ctx, 1, sys.ID, &Input{MaxQueue: &cap100}, "alice"); err != nil {
+	if _, err = st.Save(ctx, 1, sys.ID, &Input{MaxQueue: &cap100}, "alice"); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 105; i++ {
 		compliancetest.Exec(t, conn, `INSERT INTO audit_logs (user_id, username, action, details, success, org_id) VALUES (1, 'alice', 'tag.write', '{}', true, 1)`)
 	}
-	if err := s.Maintain(ctx); err != nil {
+	if err = s.Maintain(ctx); err != nil {
 		t.Fatal(err)
 	}
 	compliancetest.Exec(t, conn, `INSERT INTO audit_logs (user_id, username, action, details, success, org_id) VALUES (1, 'alice', 'tag.write', '{}', true, 1)`)
@@ -285,8 +285,8 @@ func TestQueueAndDelivery(t *testing.T) {
 	if d.Status.State != "overflow" || d.Status.DroppedTotal != 1 || d.Status.Queued != 105 {
 		t.Errorf("overflow: %+v", d.Status)
 	}
-	if n, err := st.Purge(ctx, 1, sys.ID); err != nil || n != 105 {
-		t.Errorf("purge: %d %v", n, err)
+	if n, perr := st.Purge(ctx, 1, sys.ID); perr != nil || n != 105 {
+		t.Errorf("purge: %d %v", n, perr)
 	}
 
 	// The module off for the organization: its destinations get nothing;
@@ -311,7 +311,7 @@ func TestQueueAndDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	var left int
-	_ = conn.QueryRow(`SELECT count(*) FROM siem_queue WHERE destination_id = $1`, plat.ID).Scan(&left)
+	_ = conn.QueryRowContext(context.Background(), `SELECT count(*) FROM siem_queue WHERE destination_id = $1`, plat.ID).Scan(&left)
 	if left != 0 {
 		t.Errorf("%d rows left of a deleted destination", left)
 	}

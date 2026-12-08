@@ -34,6 +34,7 @@ type IncidentsHandler struct {
 	Reports *reports.Service
 }
 
+//nolint:dupl // the module's own errors, like the assessment's
 func (h *IncidentsHandler) fail(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, nis2.ErrForbidden):

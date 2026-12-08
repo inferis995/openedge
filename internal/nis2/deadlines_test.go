@@ -84,6 +84,7 @@ func TestAddMonths(t *testing.T) {
 	}
 }
 
+//nolint:gocyclo // one scenario, step by step
 func TestTimelineStates(t *testing.T) {
 	rome := mustLoc(t, "Europe/Rome")
 	aware := time.Date(2026, 6, 1, 8, 0, 0, 0, rome)
@@ -266,6 +267,7 @@ func TestTaxonomy(t *testing.T) {
 	}
 }
 
+//nolint:gocyclo // one scenario, step by step
 func TestDraftsAndKPIs(t *testing.T) {
 	rome := mustLoc(t, "Europe/Rome")
 	aware := time.Date(2026, 6, 1, 8, 0, 0, 0, rome)

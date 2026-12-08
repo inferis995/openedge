@@ -420,7 +420,7 @@ func (c *client) sendUDP(ctx context.Context, events []Event) error {
 		c.conn = conn
 	}
 	for i := range events {
-		msg := Format(c.d.Format, &events[i], c.opts, true)
+		msg := Format(c.d.Format, &events[i], &c.opts, true)
 		if len(msg) > MaxUDP {
 			msg = truncate(msg, MaxUDP)
 		}
@@ -475,7 +475,7 @@ func (c *client) sendStream(ctx context.Context, events []Event) error {
 	}
 	var buf bytes.Buffer
 	for i := range events {
-		buf.Write(frame(Format(c.d.Format, &events[i], c.opts, true), c.d.Framing))
+		buf.Write(frame(Format(c.d.Format, &events[i], &c.opts, true), c.d.Framing))
 	}
 	_ = c.conn.SetWriteDeadline(time.Now().Add(15 * time.Second))
 	if _, err := c.conn.Write(buf.Bytes()); err != nil {
@@ -492,7 +492,7 @@ func (c *client) sendStream(ctx context.Context, events []Event) error {
 		_, err := c.conn.Read(one)
 		_ = c.conn.SetReadDeadline(time.Time{})
 		var ne net.Error
-		if err != nil && !(errors.As(err, &ne) && ne.Timeout()) {
+		if err != nil && (!errors.As(err, &ne) || !ne.Timeout()) {
 			_ = c.conn.Close()
 			c.conn = nil
 			return fmt.Errorf("the receiver closed the connection: %w", err)
@@ -535,7 +535,7 @@ func (c *client) sendHTTP(ctx context.Context, events []Event) (int, error) {
 	var body bytes.Buffer
 	ctype := "application/x-ndjson"
 	for i := range events {
-		line := Format(c.d.Format, &events[i], c.opts, false)
+		line := Format(c.d.Format, &events[i], &c.opts, false)
 		body.WriteString(line)
 		body.WriteString("\n")
 	}
@@ -549,9 +549,9 @@ func (c *client) sendHTTP(ctx context.Context, events []Event) (int, error) {
 	req.Header.Set("Content-Type", ctype)
 	req.Header.Set("User-Agent", "OpenEdge-SIEM/"+c.opts.Version)
 	if c.d.auth != "" {
-		v, err := crypto.Decrypt(c.d.auth)
-		if err != nil {
-			return 0, err
+		v, derr := crypto.Decrypt(c.d.auth)
+		if derr != nil {
+			return 0, derr
 		}
 		h := c.d.AuthHeader
 		if h == "" {

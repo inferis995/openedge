@@ -179,6 +179,8 @@ type SettingsInput struct {
 }
 
 // SaveSettings writes the settings (managers only).
+//
+//nolint:gocyclo // one check per field
 func (s *Store) SaveSettings(ctx context.Context, org int, in *SettingsInput, a *Actor) (*Settings, error) {
 	if !a.Manager {
 		return nil, ErrForbidden
@@ -561,7 +563,7 @@ func (s *Store) Get(ctx context.Context, org int, id int64, a *Actor) (*Incident
 	for rows.Next() {
 		var as Asset
 		var site, asset sql.NullInt64
-		if err := rows.Scan(&as.ID, &as.Kind, &as.Label, &site, &asset, &as.Note); err != nil {
+		if err = rows.Scan(&as.ID, &as.Kind, &as.Label, &site, &asset, &as.Note); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
@@ -574,7 +576,7 @@ func (s *Store) Get(ctx context.Context, org int, id int64, a *Actor) (*Incident
 		}
 		x.Assets = append(x.Assets, as)
 	}
-	if err := rows.Close(); err != nil {
+	if err = rows.Close(); err != nil {
 		return nil, err
 	}
 	if x.Reports, err = s.ListReports(ctx, org, id); err != nil {
@@ -630,6 +632,8 @@ func (s *Store) addTimeline(ctx context.Context, q interface {
 // Create records an incident. A member who is not a manager reports it:
 // it starts open, undecided, with what the reporter knows. Detection and
 // awareness default to now; awareness is never before detection.
+//
+//nolint:gocyclo // one default per field
 func (s *Store) Create(ctx context.Context, org int, in *Input, a *Actor) (*Incident, error) {
 	if !a.Member {
 		return nil, ErrForbidden
@@ -641,7 +645,7 @@ func (s *Store) Create(ctx context.Context, org int, in *Input, a *Actor) (*Inci
 	if in.Title == nil {
 		return nil, invalid("title is required")
 	}
-	if err := in.validate(st.Taxonomy); err != nil {
+	if err = in.validate(st.Taxonomy); err != nil {
 		return nil, err
 	}
 	now := s.now()
@@ -698,7 +702,7 @@ func (s *Store) Create(ctx context.Context, org int, in *Input, a *Actor) (*Inci
 	}
 	var asm interface{}
 	if in.AssessmentID != nil && *in.AssessmentID > 0 {
-		if err := s.checkAssessment(ctx, org, *in.AssessmentID); err != nil {
+		if err = s.checkAssessment(ctx, org, *in.AssessmentID); err != nil {
 			return nil, err
 		}
 		asm = *in.AssessmentID
@@ -807,6 +811,8 @@ func replaceAssets(ctx context.Context, tx *sql.Tx, org int, id int64, assets []
 // Update changes an incident (managers). A status change goes to the
 // timeline; recovered stamps the end of handling, closed the closing time.
 // A dismissed incident (not an incident after all) keeps a reason.
+//
+//nolint:gocyclo // one block per field
 func (s *Store) Update(ctx context.Context, org int, id int64, in *Input, a *Actor) (*Incident, []string, error) {
 	if !a.Manager {
 		return nil, nil, ErrForbidden
@@ -819,7 +825,7 @@ func (s *Store) Update(ctx context.Context, org int, id int64, in *Input, a *Act
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := in.validate(st.Taxonomy); err != nil {
+	if err = in.validate(st.Taxonomy); err != nil {
 		return nil, nil, err
 	}
 	now := s.now()
@@ -921,7 +927,7 @@ func (s *Store) Update(ctx context.Context, org int, id int64, in *Input, a *Act
 		if *in.AssessmentID == 0 {
 			x.AssessmentID = nil
 		} else {
-			if err := s.checkAssessment(ctx, org, *in.AssessmentID); err != nil {
+			if err = s.checkAssessment(ctx, org, *in.AssessmentID); err != nil {
 				return nil, nil, err
 			}
 			x.AssessmentID = in.AssessmentID
@@ -936,7 +942,7 @@ func (s *Store) Update(ctx context.Context, org int, id int64, in *Input, a *Act
 		return nil, nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `UPDATE incidents SET title = $3, description = $4, status = $5, severity = $6, category = $7,
+	if _, err = tx.ExecContext(ctx, `UPDATE incidents SET title = $3, description = $4, status = $5, severity = $6, category = $7,
 		subcategory = $8, root_cause = $9, drill = $10, occurred_at = $11, detected_at = $12, aware_at = $13, resolved_at = $14, closed_at = $15,
 		reporter_contact = $16, handler_user_id = $17, affected = $18, impact = $19, iocs = $20, lessons = $21, assessment_id = $22,
 		updated_at = NOW() WHERE id = $1 AND org_id = $2`, id, org, x.Title, x.Description, x.Status, x.Severity, x.Category, x.Subcategory,
@@ -945,21 +951,21 @@ func (s *Store) Update(ctx context.Context, org int, id int64, in *Input, a *Act
 		return nil, nil, err
 	}
 	if in.Assets != nil {
-		if err := replaceAssets(ctx, tx, org, id, *in.Assets); err != nil {
+		if err = replaceAssets(ctx, tx, org, id, *in.Assets); err != nil {
 			return nil, nil, err
 		}
 	}
 	if x.Status != cur.Status {
-		if err := s.addTimeline(ctx, tx, org, id, now, "status", strings.TrimSpace(in.Note),
+		if err = s.addTimeline(ctx, tx, org, id, now, "status", strings.TrimSpace(in.Note),
 			map[string]interface{}{"from": cur.Status, "to": x.Status}, a); err != nil {
 			return nil, nil, err
 		}
 	} else if strings.TrimSpace(in.Note) != "" {
-		if err := s.addTimeline(ctx, tx, org, id, now, "note", in.Note, nil, a); err != nil {
+		if err = s.addTimeline(ctx, tx, org, id, now, "note", in.Note, nil, a); err != nil {
 			return nil, nil, err
 		}
 	}
-	if err := tx.Commit(); err != nil {
+	if err = tx.Commit(); err != nil {
 		return nil, nil, err
 	}
 	out, err := s.Get(ctx, org, id, a)

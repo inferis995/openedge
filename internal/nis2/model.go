@@ -241,6 +241,7 @@ func trimPtr(p *string) {
 	}
 }
 
+//nolint:gocyclo // one check per field
 func (in *Input) validate(tax *Taxonomy) error {
 	trimPtr(in.Title)
 	trimPtr(in.Description)

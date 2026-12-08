@@ -148,6 +148,8 @@ func (w wb) boolp(b *bool) string {
 // BuildDraft fills the stage's fields from the record. Required fields
 // left empty are listed in Missing: the draft can still be downloaded,
 // and the user decides what to send.
+//
+//nolint:gocyclo // one block of fields per stage
 func BuildDraft(in *DraftInput) *Draft {
 	x, st := in.Incident, in.Settings
 	lang := in.Lang
@@ -268,7 +270,8 @@ func BuildDraft(in *DraftInput) *Draft {
 		add("iocs", "Indicatori di compromissione", "Indicators of compromise", iocs, false, "iocs")
 		add("lessons", "Lezioni apprese", "Lessons learned", strings.Join(nonEmpty(x.Lessons.Summary, x.Lessons.Improve), "\n"), false, "lessons")
 	}
-	for _, f := range in.Evidence {
+	for i := range in.Evidence {
+		f := &in.Evidence[i]
 		d.Evidence = append(d.Evidence, EvidenceRef{Filename: f.Filename, SHA256: f.SHA256, Size: f.Size})
 	}
 	for i := range d.Entity {
@@ -340,7 +343,8 @@ func durationText(m int, w wb) string {
 
 func actionsText(list []Action, which string, w wb) string {
 	var lines []string
-	for _, a := range list {
+	for i := range list {
+		a := &list[i]
 		if a.Status == "cancelled" {
 			continue
 		}
@@ -374,9 +378,9 @@ func iocText(list []IOC) string {
 // updatesText lists the timeline since the last report sent.
 func updatesText(events []Event, reports []ReportRef, loc *time.Location, w wb) string {
 	var since time.Time
-	for _, r := range reports {
-		if r.SubmittedAt.After(since) {
-			since = r.SubmittedAt
+	for i := range reports {
+		if reports[i].SubmittedAt.After(since) {
+			since = reports[i].SubmittedAt
 		}
 	}
 	evs := append([]Event(nil), events...)

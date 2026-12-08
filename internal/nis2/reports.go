@@ -141,6 +141,8 @@ var Channels = []string{"acn_portal", "pec", "email", "phone", "other"}
 // hash is written in the same transaction (so the hash enters the audit
 // trail's chain), and the timeline says so. An undecided incident becomes
 // significant: reporting it is treating it so.
+//
+//nolint:gocyclo // checks, then one transaction
 func (s *Store) Submit(ctx context.Context, org int, id int64, in *SubmitInput, a *Actor) (*ReportRef, error) {
 	if !a.Manager {
 		return nil, ErrForbidden
