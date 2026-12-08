@@ -55,6 +55,8 @@ import SPCPage from '@/pages/SPCPage';
 import TraceabilityPage from '@/pages/TraceabilityPage';
 import { qualityLaborRoutes, qualityLaborSettingsRoutes } from '@/routes/qualityLaborRoutes';
 import { assessmentRoutes, assessmentSettingsRoutes } from '@/routes/assessmentRoutes';
+import { incidentRoutes, incidentSettingsRoutes } from '@/routes/incidentRoutes';
+import { otAssetsRoutes, otAssetsSettingsRoutes } from '@/routes/otAssetsRoutes';
 import ErpConnectorsPage from '@/pages/ErpConnectorsPage';
 import AuditTrailPage from '@/pages/AuditTrailPage';
 import SignaturesPage from '@/pages/SignaturesPage';
@@ -262,6 +264,8 @@ function App() {
                     <Route path="/traceability" element={<TraceabilityPage />} />
                     {qualityLaborRoutes()}
                     {assessmentRoutes()}
+                    {incidentRoutes()}
+                    {otAssetsRoutes()}
                     {batchRoutes}
                     <Route path="/compliance/audit" element={<AuditTrailPage />} />
                     <Route path="/compliance/signatures" element={<SignaturesPage />} />
@@ -289,6 +293,8 @@ function App() {
                         <Route path="modules/custom-fields" element={<CustomFieldsPage />} />
                         {qualityLaborSettingsRoutes()}
                         {assessmentSettingsRoutes()}
+                        {incidentSettingsRoutes()}
+                        {otAssetsSettingsRoutes()}
                         <Route path="modules/scheduling" element={<SchedulingSettingsPage />} />
                         <Route path="notifications" element={<SystemSection section="notifications" />} />
                         <Route path="notifications/escalation" element={<AlarmEscalationPage />} />

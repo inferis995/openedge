@@ -91,6 +91,45 @@ a re-assessment with its delta and its snapshot chained to the first, a
 snapshot changed behind the database found; remediation actions closed by
 their owner; another organization kept out and the module switched off.
 
+It also checks the NIS2 incidents and the SIEM export (`nis2.sh`,
+docs/NIS2_INCIDENTS.md, docs/SIEM.md), after the assessments: a user of the
+organization made security officer and contact of its incident team sets
+the identity the notifications carry; the operator opens an incident from an
+alarm of the console (once; the rival cannot); with awareness 23 h 10 min
+ago the early warning is 50 minutes away and the officer gets one e-mail
+warning through the test SMTP relay (the 1 h threshold, not also the 6 h
+one); the deadlines (24 h, 72 h, a provisional final report), the
+significance decision, the drafts in Italian and English with what is
+missing, the notification's PDF read with pypdf; MCP reads a draft, drops an
+agent's significance decision and cannot record a submission; the officer
+records the submitted early warning with its protocol — its hash in the
+audit chain, the report append-only, awareness and deletion locked, the PDF
+of what was sent, a change behind the database found; an action closed by
+the operator; the CLI's deadlines; a drill out of the KPIs; the consultant
+assigned as assessor kept out until in the team, then reading only; the
+rival kept out. `siemsink.py` plays a syslog TCP listener (octet counting)
+and an HTTP sink that answers 503 while a file exists: a failed sign-in, a
+write to a PLC and an incident change arrive in CEF (configuration changes
+filtered out), the events wait while the sink is down and arrive once each
+after it comes back, the test button, the rival seeing none of the
+destinations, both modules switched off for it.
+Then the OT asset inventory (`ot_assets.sh`, docs/OT_ASSETS.md): the
+consultant assigned again writes, the customer's operator reads; the run's
+gateways synced into the inventory (one device at 127.0.0.1 with its Modbus,
+S7 and OPC UA, the BACnet device an asset of its own, no credential copied);
+the drivers' identify step off by default, then plcsim's S7 CPU giving its
+order number, firmware and serial (SZL) and the BACnet simulator its vendor
+and model, a second request within the minute refused; a CSV mapped by its
+Italian headers that leaves a person's name and criticality alone (its values
+wait) and makes two zones; Zeek logs (TSV and JSON) with a CIP identity, the
+flows and an Internet address left out; a CSAF advisory matched to the CPU
+(order number, firmware in range, KEV), confirmed by the consultant only and
+made one remediation action; assets put in zones, the flows across them
+findings until a conduit allowing S7 only leaves HTTP alone as a finding;
+an assessment taking its zone from the inventory and the SL-T going to it on
+request; the PDF report, the CLI and MCP; the rival kept out and the modules
+switched off.
+
 It also checks the custom fields (`customfields.sh`, docs/CUSTOM_FIELDS.md),
 right after the MES: fields defined on orders and lots through the API (a
 required job number with its format, a choice with a default, a mould locked

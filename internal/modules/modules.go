@@ -114,6 +114,22 @@ const (
 // (docs/ASSESSMENT.md).
 const Assessment = "assessment"
 
+// NIS2Incidents is the NIS2 incident management with its 24 h / 72 h /
+// one-month reporting timeline (docs/NIS2_INCIDENTS.md); SIEMExport streams
+// the security events to a SIEM (docs/SIEM.md). Both of the Sicurezza OT
+// pack.
+const (
+	NIS2Incidents = "nis2_incidents"
+	SIEMExport    = "siem_export"
+)
+
+// The OT asset inventory with its vulnerabilities, and the IEC 62443-3-2
+// zones and conduits, of the Sicurezza OT pack (docs/OT_ASSETS.md).
+const (
+	OTAssets = "ot_assets"
+	OTZones  = "ot_zones"
+)
+
 // Scheduling is finite-capacity scheduling with the Gantt
 // (docs/SCHEDULING.md).
 const Scheduling = "scheduling"
@@ -152,8 +168,8 @@ var Packs = []Pack{
 			En: "Tamper-evident audit trail, electronic signatures (21 CFR Part 11, EU GMP Annex 11), data retention and HACCP."}},
 	{Key: PackOTSecurity,
 		Name: Name{It: "Sicurezza OT e NIS2", En: "OT security and NIS2"},
-		Description: Name{It: "Assessment NIS2 e IEC 62443 con punteggi, livelli di sicurezza per zona, piano di rientro e rapporti; i prossimi moduli aggiungeranno inventario degli asset e vulnerabilità, monitoraggio passivo, procedura incidenti 24/72 h.",
-			En: "NIS2 and IEC 62443 assessments with scores, security levels per zone, remediation roadmap and reports; the next modules will add asset inventory and vulnerabilities, passive monitoring, the 24/72 h incident procedure."}},
+		Description: Name{It: "Assessment NIS2 e IEC 62443 con punteggi, livelli di sicurezza per zona, piano di rientro e rapporti; inventario degli asset OT con vulnerabilità, zone e condotti IEC 62443-3-2; incidenti NIS2 con le scadenze di notifica 24/72 h; esportazione degli eventi di sicurezza verso un SIEM.",
+			En: "NIS2 and IEC 62443 assessments with scores, security levels per zone, remediation roadmap and reports; OT asset inventory with vulnerabilities, IEC 62443-3-2 zones and conduits; NIS2 incidents with the 24/72 h reporting deadlines; export of the security events to a SIEM."}},
 }
 
 // Catalog lists every module: the core first, then the packs, in menu order.
@@ -419,6 +435,30 @@ var Catalog = []Module{
 			En: "OT security assessments from versioned catalogs (NIS2 Art. 21/23 and It. D.Lgs. 138/2024, IEC 62443-3-3 per zone and SL-T, quick check): question-by-question interview, offline on a tablet too, evidence, several assessors, sign-off and hash-chained snapshot, compliance and maturity per domain, achieved SL per FR, gaps by risk, remediation roadmap with actions, PDF/Excel reports, re-assessment with comparison."},
 		NavPaths:    []string{"/assessments", "/assessments/actions", "/settings/modules/assessment"},
 		APIPrefixes: []string{"/api/assessments"}},
+	{Key: NIS2Incidents, Pack: PackOTSecurity,
+		Name: Name{It: "Incidenti NIS2", En: "NIS2 incidents"},
+		Description: Name{It: "Gestione degli incidenti con le scadenze di notifica dell'art. 23 NIS2 e dell'art. 25 D.Lgs. 138/2024 (pre-notifica 24 h, notifica 72 h, relazione intermedia, finale entro un mese): conto alla rovescia e avvisi ai referenti, aiuto alla valutazione di significatività, bozze in italiano e inglese (PDF e JSON) con i dati dell'organizzazione, invio registrato con protocollo e istantanea, incidente da allarme, azioni di risposta, lezioni apprese, esercitazioni, indicatori.",
+			En: "Incident management with the reporting deadlines of NIS2 Art. 23 and It. D.Lgs. 138/2024 Art. 25 (24 h early warning, 72 h notification, intermediate report, final report within a month): countdowns and warnings to the contacts, significance helper, drafts in Italian and English (PDF and JSON) with the organization's identity, submission recorded with protocol and snapshot, incident from an alarm, response actions, lessons learned, drills, KPIs."},
+		NavPaths:    []string{"/incidents", "/settings/modules/nis2"},
+		APIPrefixes: []string{"/api/incidents"}},
+	{Key: SIEMExport, Pack: PackOTSecurity,
+		Name: Name{It: "Esportazione SIEM", En: "SIEM export"},
+		Description: Name{It: "Gli eventi di sicurezza (accessi e tentativi falliti, blocchi, permessi, configurazione, scritture sui PLC, firme, allarmi, incidenti) inviati a un SIEM: syslog RFC 5424 su UDP, TCP e TLS, CEF, LEEF, JSON su HTTPS (Splunk HEC, Elastic/OpenSearch), coda persistente con nuovi tentativi, stato per destinazione.",
+			En: "Security events (sign-ins and failures, lockouts, permissions, configuration, writes to PLCs, signatures, alarms, incidents) sent to a SIEM: syslog RFC 5424 over UDP, TCP and TLS, CEF, LEEF, JSON over HTTPS (Splunk HEC, Elastic/OpenSearch), persistent queue with retries, status per destination."},
+		NavPaths:    []string{"/settings/modules/siem"},
+		APIPrefixes: []string{"/api/siem"}},
+	{Key: OTAssets, Pack: PackOTSecurity,
+		Name: Name{It: "Inventario asset OT e vulnerabilità", En: "OT asset inventory and vulnerabilities"},
+		Description: Name{It: "Inventario degli asset OT (PLC, HMI, RTU, switch, firewall, workstation…) da ciò che OpenEdge già conosce, identità lette dai dispositivi su richiesta, import CSV/XLSX e log Zeek/ICSNPP, con fonte, ultimo avvistamento e affidabilità senza sovrascrivere ciò che l'utente ha corretto; flussi tra asset; advisory CSAF 2.0 abbinati a prodotti e versioni con conferma, CVSS, KEV, punteggio di esposizione e azioni di rientro.",
+			En: "Inventory of OT assets (PLCs, HMIs, RTUs, switches, firewalls, workstations…) from what OpenEdge already knows, identities read from the devices on request, CSV/XLSX and Zeek/ICSNPP log imports, with source, last seen and confidence and without overwriting what a user corrected; flows between assets; CSAF 2.0 advisories matched to products and versions with confirmation, CVSS, KEV, exposure score and remediation actions."},
+		NavPaths:    []string{"/ot/assets", "/ot/vulnerabilities", "/settings/modules/ot-assets"},
+		APIPrefixes: []string{"/api/ot-assets"}},
+	{Key: OTZones, Pack: PackOTSecurity, Requires: []string{OTAssets},
+		Name: Name{It: "Zone e condotti IEC 62443", En: "IEC 62443 zones and conduits"},
+		Description: Name{It: "Zone (SL-T, perimetro, asset) e condotti (protocolli e porte ammessi, direzione, dispositivo che li applica) secondo IEC 62443-3-2, diagramma con trascinamento ed esportazione PNG/SVG, collegamento alle zone degli assessment, verifica di conformità dei flussi osservati.",
+			En: "Zones (SL-T, scope, assets) and conduits (allowed protocols and ports, direction, enforcing device) per IEC 62443-3-2, drag-and-drop diagram with PNG/SVG export, link to the assessments' zones, conformance check of the observed flows."},
+		NavPaths:    []string{"/ot/zones"},
+		APIPrefixes: []string{"/api/ot-zones"}},
 }
 
 // legacyCore are keys the organizations UI offered before the catalog, one

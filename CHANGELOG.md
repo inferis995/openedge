@@ -84,6 +84,68 @@ How this file is kept (docs/RELEASES.md):
 
 ### Added
 
+- **NIS2 incidents** (pack Sicurezza OT e NIS2, module `nis2_incidents`,
+  docs/NIS2_INCIDENTS.md). An incident register with detection and
+  awareness times, the ENISA RSIT taxonomy (replaceable per organization),
+  impact, IoCs, affected assets (ready for the OT asset inventory), timeline,
+  evidence, response actions (in the generic `remediation_actions`, source
+  `incident`) and lessons learned linked to an assessment. The reporting
+  timeline of NIS2 Art. 23(4) and D.Lgs. 138/2024 art. 25 is worked out from
+  awareness — early warning 24 h, notification 72 h, intermediate report on
+  request, final report one month after the notification (calendar month on
+  the organization's time zone, clamped to the month's end), progress report
+  while still ongoing — with countdowns, warnings to the incident team at
+  configurable thresholds (default 6 h and 1 h, and when a deadline passes)
+  through e-mail, push, Telegram, Slack, Teams, PagerDuty, a significance
+  helper (Art. 23(3), the ACN baseline significant incidents and
+  Implementing Regulation 2024/2690 as guidance, uncertain references marked
+  *da verificare*), a "what to send now" panel and drafts of each stage in
+  Italian and English as PDF (report registry) and JSON with the
+  organization's identity (entity type, sector, ACN code). OpenEdge does not
+  submit: the user records the submission and its protocol, and the draft is
+  frozen with its SHA-256 in the audit chain. "Crea incidente" on an alarm.
+  Security officers are members of the organization's incident team (no new
+  role); an assigned assessor reaches incidents only as a team member.
+  Drills run the clocks and stay out of the KPIs. CLI `openedge incidents`,
+  eight MCP tools (none records a submission or decides significance).
+- **SIEM export** (module `siem_export`, docs/SIEM.md). Audit trail
+  (sign-ins and failures, permissions, configuration, writes to the plant,
+  signatures, incident changes), lockouts and alarm states queued by the
+  database in the writer's transaction and delivered to syslog RFC 5424 over
+  UDP, TCP or TLS (RFC 5424, CEF, LEEF, JSON) or HTTPS (JSON lines, Splunk
+  HEC, Elastic/OpenSearch bulk): per-organization and platform-wide
+  destinations, filters by category and severity, at-least-once delivery with
+  backoff, one sender per destination across servers, a bounded queue that
+  drops and counts beyond it, health and last error per destination, a test
+  button; outbound connections through the outbound policy. CLI
+  `openedge siem`, two MCP tools (265 in all).
+- **OT asset inventory, vulnerabilities, zones and conduits** (pack
+  Sicurezza OT e NIS2, modules `ot_assets` and `ot_zones`, docs/OT_ASSETS.md).
+  One inventory of the OT assets (role, vendor, model, order number,
+  firmware, serial, addresses, protocols and ports, criticality, zone,
+  lifecycle, end of support, owner, custom fields, photos), linked to the
+  gateways, maintenance assets and machines OpenEdge has. Discovery from the
+  gateways' configuration and the drivers' findings, from the devices' own
+  identity (a new read-only **identify** step of the S7, EtherNet/IP,
+  BACnet, SNMP, OPC UA and Modbus drivers, off per gateway, at most once a
+  minute), from CSV/XLSX files with the columns mapped in a preview and from
+  uploaded Zeek/Malcolm/ICSNPP logs (hosts merged by MAC and IP, flows
+  between assets); every value keeps its source and confidence, and a value
+  a person set is never overwritten (a different one waits to be accepted).
+  CSAF 2.0 advisories from files or from URLs (off until switched on,
+  through the outbound policy) and CISA's KEV catalog, matched to the assets
+  by vendor, product identity and firmware range with a confidence and its
+  reasons, for a person to confirm or dismiss; CVSS v3/v4, KEV, an exposure
+  score per asset and zone; a confirmed vulnerability becomes a remediation
+  action. IEC 62443-3-2 zones (SL-T, scope) and conduits (direction, allowed
+  service/port/transport, enforcing device) on a drag-and-drop diagram with
+  automatic layout and SVG/PNG export; the flows of the logs that cross
+  zones outside the conduits are findings; an assessment's zones can be
+  taken from the inventory, the SL-T passing either way on request. Report
+  sections (inventory, vulnerabilities by zone, zone diagram and
+  conformance) in their own template and in the assessment's technical
+  report; `openedge ot` commands and 14 MCP tools (255 in all).
+
 - **OT security assessments: NIS2 and IEC 62443** (pack Sicurezza OT e NIS2,
   module `assessment`, docs/ASSESSMENT.md). Versioned catalogs loaded at
   start-up (NIS2 Art. 20/21/23 with the Italian D.Lgs. 138/2024 and the ACN
@@ -923,6 +985,9 @@ How this file is kept (docs/RELEASES.md):
 
 ### Fixed
 
+- The remediation actions list failed when an action had no due date (an
+  action made by hand without one): such an action is now simply not
+  overdue.
 - **MES at scale**: a lot trace read the organization's whole genealogy
   into memory (the server was killed under load); the downtime Pareto and
   MTBF/MTTR counted the newest 5,000 stops of the period only; a report's

@@ -15,6 +15,9 @@ import (
 // (quality_nc) need a CAPA and its 8D, CMMS work orders an asset and the
 // maintenance module: neither fits a governance gap of an organization
 // that may use no other module (a consultancy-only organization).
+//
+// The actions of an incident (source 'incident', module nis2_incidents) are
+// the incident team's: they are neither listed nor changed here.
 
 // Action statuses.
 const (
@@ -52,7 +55,7 @@ type Action struct {
 
 const actionCols = `x.id, x.source, x.assessment_id, COALESCE(a.number, ''), x.framework, x.question_id, x.zone_name, x.title, x.description,
 	x.owner_id, x.owner_name, to_char(x.due_at, 'YYYY-MM-DD'), x.status, x.horizon, x.risk, x.effort_days, x.notes,
-	(x.status IN ('open','in_progress') AND x.due_at < CURRENT_DATE), x.created_by, x.created_at, x.updated_at, x.done_at`
+	(x.status IN ('open','in_progress') AND COALESCE(x.due_at < CURRENT_DATE, FALSE)), x.created_by, x.created_at, x.updated_at, x.done_at`
 
 const actionFrom = ` FROM remediation_actions x LEFT JOIN assessments a ON a.id = x.assessment_id AND a.org_id = x.org_id `
 
@@ -90,7 +93,7 @@ type ActionFilter struct {
 // ListActions lists the organization's actions: highest risk first, then
 // due date.
 func (s *Store) ListActions(ctx context.Context, org int, f ActionFilter) ([]Action, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT `+actionCols+actionFrom+` WHERE x.org_id = $1
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+actionCols+actionFrom+` WHERE x.org_id = $1 AND x.source <> 'incident'
 		AND ($2 = 0 OR x.assessment_id = $2) AND ($3 = '' OR x.status = ANY(string_to_array($3, ',')))
 		AND ($4 = 0 OR x.owner_id = $4) AND (NOT $5 OR (x.status IN ('open','in_progress') AND x.due_at < CURRENT_DATE))
 		ORDER BY (x.status IN ('done','cancelled')), x.risk DESC, x.due_at NULLS LAST, x.id`, org, f.AssessmentID, f.Status, f.OwnerID, f.Overdue)
@@ -111,7 +114,7 @@ func (s *Store) ListActions(ctx context.Context, org int, f ActionFilter) ([]Act
 
 // GetAction returns one action.
 func (s *Store) GetAction(ctx context.Context, org int, aid int64) (*Action, error) {
-	x, err := scanAction(s.DB.QueryRowContext(ctx, `SELECT `+actionCols+actionFrom+` WHERE x.id = $1 AND x.org_id = $2`, aid, org))
+	x, err := scanAction(s.DB.QueryRowContext(ctx, `SELECT `+actionCols+actionFrom+` WHERE x.id = $1 AND x.org_id = $2 AND x.source <> 'incident'`, aid, org))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -348,7 +351,7 @@ func (s *Store) DeleteAction(ctx context.Context, org int, aid int64, a *Actor) 
 	if !a.Writer {
 		return ErrForbidden
 	}
-	res, err := s.DB.ExecContext(ctx, `DELETE FROM remediation_actions WHERE id = $1 AND org_id = $2`, aid, org)
+	res, err := s.DB.ExecContext(ctx, `DELETE FROM remediation_actions WHERE id = $1 AND org_id = $2 AND source <> 'incident'`, aid, org)
 	if err != nil {
 		return err
 	}

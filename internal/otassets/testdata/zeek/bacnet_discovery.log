@@ -1,0 +1,2 @@
+{"ts":1795680700.1,"uid":"B1","id.orig_h":"192.168.20.5","id.orig_p":47808,"id.resp_h":"10.10.0.70","id.resp_p":47808,"is_orig":true,"pdu_service":"i-am","object_type":"device","instance_number":2001,"vendor":"Siemens Building Technologies"}
+{"ts":1795680699.1,"uid":"B0","id.orig_h":"10.10.0.70","id.orig_p":47808,"id.resp_h":"192.168.20.255","id.resp_p":47808,"is_orig":true,"pdu_service":"who-is","object_type":"-","range":"-"}

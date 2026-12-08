@@ -63,7 +63,11 @@ Core modules are never gated. High availability is platform configuration
 | Compliance (`compliance`, [COMPLIANCE.md](COMPLIANCE.md)) | `data_integrity` | | `/api/compliance/audit`, `/api/compliance/retention`, `/api/compliance/integrity`, `/api/compliance/validation-pack` | `/compliance/audit`, `/settings/modules/retention`, `/compliance/validation` |
 | | `esignature` | `data_integrity` | `/api/compliance/signatures`, `/api/compliance/signature-actions`, `/api/compliance/account-policy`, `/api/compliance/access-reviews` | `/compliance/signatures`, the signature dialog of every signed action |
 | | `haccp` | | `/api/haccp` | `/haccp`, `/haccp/reading` |
-| Sicurezza OT e NIS2 (`ot_security`, [ASSESSMENT.md](ASSESSMENT.md)) | `assessment` | | `/api/assessments` | `/assessments`, `/assessments/actions`, `/settings/modules/assessment` |
+| Sicurezza OT e NIS2 (`ot_security`, [ASSESSMENT.md](ASSESSMENT.md), [OT_ASSETS.md](OT_ASSETS.md)) | `assessment` | | `/api/assessments` | `/assessments`, `/assessments/actions`, `/settings/modules/assessment` |
+| | `ot_assets` | | `/api/ot-assets` | `/ot/assets`, `/ot/vulnerabilities`, `/settings/modules/ot-assets` |
+| | `ot_zones` | `ot_assets` | `/api/ot-zones` | `/ot/zones` |
+| | `nis2_incidents` | | `/api/incidents` | `/incidents`, `/settings/modules/nis2`, the *Crea incidente* button of an alarm ([NIS2_INCIDENTS.md](NIS2_INCIDENTS.md)) |
+| | `siem_export` | | `/api/siem` | `/settings/modules/siem` ([SIEM.md](SIEM.md)) |
 
 `oee` requires `shifts`: hourly OEE rows are stamped with the shift, the
 by-shift view and `respect_shifts` read them. `downtime` requires `oee`: its
@@ -77,7 +81,12 @@ roles. `cmms` requires `maintenance`: it extends the maintenance windows
 into work orders, assets and plans. `esignature` requires `data_integrity`: a signature is a record of
 the audit trail. `haccp` needs neither: its corrective actions are signed
 when `esignature` is on. `assessment` needs nothing: its sign-off is an
-electronic signature when `esignature` is on, a simple approval otherwise. Other links are optional and
+electronic signature when `esignature` is on, a simple approval otherwise.
+`nis2_incidents` needs nothing: an incident links to an assessment and its
+actions share the assessment's `remediation_actions` table, both optional.
+`siem_export` needs nothing: it reads the audit trail and the alarms of the
+core. `ot_zones` requires `ot_assets`: a zone holds
+the inventory's assets and its conformance reads their flows; the assessments' zones refer to inventory zones only when both modules are on. Other links are optional and
 are not dependencies (OEE leaves maintenance windows out only when the
 profile asks; forecasts use shifts and maintenance as a calendar when they
 are there).
@@ -137,7 +146,10 @@ without `labor`, the
   anchored and its retention policies and integrity proofs do not run, no
   access review is opened without `esignature`, no control point is monitored
   without `haccp`; the assessment module has no job (its routes and its
-  report sections answer that it is switched off). Core jobs always run. The audit trail itself is chained by
+  report sections answer that it is switched off); no NIS2 deadline warning
+  is sent without `nis2_incidents`; an organization's SIEM destinations queue
+  nothing without `siem_export` (the platform-wide destinations of the global
+  administrator still receive its events). Core jobs always run. The audit trail itself is chained by
   the database whatever the modules: switching `data_integrity` off hides the
   verification, not the chain.
 - **Dashboard**: the OEE, shift, maintenance and custom-KPI blocks are left
