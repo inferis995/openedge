@@ -1441,6 +1441,8 @@ func main() {
 		registerCustomFields(router, database)
 		// The MES-lite: orders, downtime, SPC, traceability, ERP (docs/MES.md).
 		registerMES(router, database)
+		// GS1 identification: GTIN, lot labels with QR codes (docs/GS1.md).
+		registerGS1(router, database)
 		// ISA-88 batch control on the MES's orders and lots (docs/BATCH.md).
 		registerBatch(router, database, reportService)
 		// Production scheduling with the Gantt (docs/SCHEDULING.md).

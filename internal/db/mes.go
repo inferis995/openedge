@@ -203,6 +203,9 @@ func MigrateMES(ctx context.Context, db *sql.DB) {
 			by_user   TEXT NOT NULL DEFAULT '',
 			at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
 		)`,
+		// The dates a lot's GS1 label carries as AI (11) and (17) (docs/GS1.md).
+		`ALTER TABLE lots ADD COLUMN IF NOT EXISTS production_date DATE`,
+		`ALTER TABLE lots ADD COLUMN IF NOT EXISTS expiry_date DATE`,
 		`CREATE INDEX IF NOT EXISTS idx_lot_links_lot ON lot_links (lot_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_lot_links_order ON lot_links (order_id)`,
 

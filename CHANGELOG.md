@@ -21,6 +21,19 @@ How this file is kept (docs/RELEASES.md):
 
 ## [Unreleased]
 
+### Added
+
+- **GS1: GTIN, lot labels with QR codes, scanning.** Articles carry their
+  GTIN (8, 12, 13 or 14 digits, check digit verified, stored on 14, unique
+  in the organization; column `gtin`/`ean` in the CSV import), lots their
+  production and expiry dates. The label of an article or a lot shows a GS1
+  Digital Link QR code and a GS1-128 barcode with the text under them
+  (`(01)…(11)…(17)…(10)…`) and prints at 100 × 60 mm; `?format=qr` or
+  `gs1-128` gives the PNG alone. A scanned GS1 code (Digital Link, GS1-128,
+  DataMatrix, text in brackets) opens its lot on the Tracciabilità page
+  (`POST /api/gs1/parse`). Impostazioni GS1 sets the company prefix and the
+  resolver the QR codes point to (GS1's by default) ([docs/GS1.md](docs/GS1.md)).
+
 ### Security
 
 - **The monitoring profile ran images with known advisories.** Prometheus

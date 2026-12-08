@@ -15,6 +15,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/customfields"
+	"github.com/ralph/industrial-edge-middleware/internal/gs1"
 )
 
 // Articles: the item master (docs/CUSTOM_FIELDS.md). Code, name,
@@ -23,16 +24,18 @@ import (
 
 // Article is one item of the master.
 type Article struct {
-	ID          int64                  `json:"id"`
-	Code        string                 `json:"code"`
-	Name        string                 `json:"name"`
-	Description string                 `json:"description"`
-	UOM         string                 `json:"uom"`
-	Active      bool                   `json:"active"`
-	Custom      map[string]interface{} `json:"custom"`
-	CreatedBy   string                 `json:"created_by,omitempty"`
-	CreatedAt   time.Time              `json:"created_at"`
-	UpdatedAt   time.Time              `json:"updated_at"`
+	ID          int64  `json:"id"`
+	Code        string `json:"code"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	UOM         string `json:"uom"`
+	// GTIN on 14 digits (docs/GS1.md); "" when the article has none.
+	GTIN      string                 `json:"gtin"`
+	Active    bool                   `json:"active"`
+	Custom    map[string]interface{} `json:"custom"`
+	CreatedBy string                 `json:"created_by,omitempty"`
+	CreatedAt time.Time              `json:"created_at"`
+	UpdatedAt time.Time              `json:"updated_at"`
 }
 
 // ArticleInput is what a client may set.
@@ -41,6 +44,7 @@ type ArticleInput struct {
 	Name        *string                `json:"name"`
 	Description *string                `json:"description"`
 	UOM         *string                `json:"uom"`
+	GTIN        *string                `json:"gtin"`
 	Active      *bool                  `json:"active"`
 	Custom      map[string]interface{} `json:"custom"`
 }
@@ -51,12 +55,12 @@ type ArticlesHandler struct {
 	CF *customfields.Service
 }
 
-const articleCols = `a.id, a.code, a.name, a.description, a.uom, a.active, a.custom, a.created_by, a.created_at, a.updated_at`
+const articleCols = `a.id, a.code, a.name, a.description, a.uom, a.gtin, a.active, a.custom, a.created_by, a.created_at, a.updated_at`
 
 func scanArticle(sc interface{ Scan(...interface{}) error }) (*Article, []byte, error) {
 	var a Article
 	var raw []byte
-	err := sc.Scan(&a.ID, &a.Code, &a.Name, &a.Description, &a.UOM, &a.Active, &raw, &a.CreatedBy, &a.CreatedAt, &a.UpdatedAt)
+	err := sc.Scan(&a.ID, &a.Code, &a.Name, &a.Description, &a.UOM, &a.GTIN, &a.Active, &raw, &a.CreatedBy, &a.CreatedAt, &a.UpdatedAt)
 	return &a, raw, err
 }
 
@@ -84,7 +88,7 @@ func (h *ArticlesHandler) List(c *gin.Context) {
 		cfFail(c, err)
 		return
 	}
-	search := `$2 = '' OR a.code ILIKE '%' || $2 || '%' OR a.name ILIKE '%' || $2 || '%' OR a.description ILIKE '%' || $2 || '%'`
+	search := `$2 = '' OR a.code ILIKE '%' || $2 || '%' OR a.name ILIKE '%' || $2 || '%' OR a.description ILIKE '%' || $2 || '%' OR (a.gtin <> '' AND a.gtin LIKE '%' || $2)`
 	if cl.Search != "" {
 		search += " OR " + cl.Search
 	}
@@ -158,14 +162,33 @@ func checkArticle(a *Article) error {
 	if a.UOM == "" {
 		a.UOM = "pz"
 	}
+	if a.GTIN = strings.TrimSpace(a.GTIN); a.GTIN != "" {
+		g, err := gs1.NormalizeGTIN(a.GTIN)
+		if err != nil {
+			return &customfields.DefinitionError{Msg: err.Error()}
+		}
+		a.GTIN = g
+	}
 	return nil
+}
+
+// articleConflict names what an article clashes on.
+func articleConflict(err error, a *Article) error {
+	var pe *pq.Error
+	if !errors.As(err, &pe) || pe.Code != "23505" {
+		return err
+	}
+	if pe.Constraint == "idx_articles_gtin" {
+		return &customfields.ConflictError{Msg: fmt.Sprintf("another article has GTIN %s", a.GTIN)}
+	}
+	return &customfields.ConflictError{Msg: fmt.Sprintf("an article with code %q exists already", a.Code)}
 }
 
 func (in *ArticleInput) apply(a *Article) {
 	for _, f := range []struct {
 		p *string
 		d *string
-	}{{in.Code, &a.Code}, {in.Name, &a.Name}, {in.Description, &a.Description}, {in.UOM, &a.UOM}} {
+	}{{in.Code, &a.Code}, {in.Name, &a.Name}, {in.Description, &a.Description}, {in.UOM, &a.UOM}, {in.GTIN, &a.GTIN}} {
 		if f.p != nil {
 			*f.d = *f.p
 		}
@@ -181,14 +204,10 @@ func (h *ArticlesHandler) CreateArticle(ctx context.Context, org int, a *Article
 		return 0, err
 	}
 	var id int64
-	err := h.DB.QueryRowContext(ctx, `INSERT INTO articles (org_id, code, name, description, uom, active, custom, created_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`, org, a.Code, a.Name, a.Description, a.UOM, a.Active,
+	err := h.DB.QueryRowContext(ctx, `INSERT INTO articles (org_id, code, name, description, uom, gtin, active, custom, created_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`, org, a.Code, a.Name, a.Description, a.UOM, a.GTIN, a.Active,
 		customfields.Encode(custom), by).Scan(&id)
-	var pe *pq.Error
-	if errors.As(err, &pe) && pe.Code == "23505" {
-		return 0, &customfields.ConflictError{Msg: fmt.Sprintf("an article with code %q exists already", a.Code)}
-	}
-	return id, err
+	return id, articleConflict(err, a)
 }
 
 // Create POST /api/articles.
@@ -269,11 +288,10 @@ func (h *ArticlesHandler) Update(c *gin.Context) {
 		cfFail(c, err)
 		return
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE articles SET code = $3, name = $4, description = $5, uom = $6, active = $7, custom = $8, updated_at = NOW()
-		WHERE id = $1 AND org_id = $2`, id, org, a.Code, a.Name, a.Description, a.UOM, a.Active, customfields.Encode(custom))
-	var pe *pq.Error
-	if errors.As(err, &pe) && pe.Code == "23505" {
-		cfFail(c, &customfields.ConflictError{Msg: fmt.Sprintf("an article with code %q exists already", a.Code)})
+	_, err = tx.ExecContext(ctx, `UPDATE articles SET code = $3, name = $4, description = $5, uom = $6, gtin = $7, active = $8, custom = $9, updated_at = NOW()
+		WHERE id = $1 AND org_id = $2`, id, org, a.Code, a.Name, a.Description, a.UOM, a.GTIN, a.Active, customfields.Encode(custom))
+	if cerr := articleConflict(err, a); cerr != err {
+		cfFail(c, cerr)
 		return
 	}
 	if err == nil {
@@ -316,7 +334,8 @@ func (h *ArticlesHandler) Delete(c *gin.Context) {
 }
 
 // Creator is what a CSV import of articles makes a new one with: the
-// columns name (nome), description (descrizione), uom (unità) of the row.
+// columns name (nome), description (descrizione), uom (unità) and gtin
+// (ean) of the row.
 func (h *ArticlesHandler) Creator(org int, by string) customfields.Creator {
 	return func(ctx context.Context, code string, cells map[string]string, custom map[string]interface{}) (int64, error) {
 		a := &Article{Code: code, Active: true}
@@ -335,6 +354,12 @@ func (h *ArticlesHandler) Creator(org int, by string) customfields.Creator {
 		for _, k := range []string{"uom", "unità", "unita", "um", "u.m."} {
 			if v := cells[k]; v != "" {
 				a.UOM = v
+				break
+			}
+		}
+		for _, k := range []string{"gtin", "ean", "barcode", "codice a barre"} {
+			if v := cells[k]; v != "" {
+				a.GTIN = v
 				break
 			}
 		}

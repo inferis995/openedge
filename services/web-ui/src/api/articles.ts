@@ -10,6 +10,8 @@ export interface Article {
     name: string;
     description: string;
     uom: string;
+    /** GTIN on 14 digits, '' when none (docs/GS1.md). */
+    gtin: string;
     active: boolean;
     custom: CustomValues;
     created_at: string;
@@ -21,6 +23,7 @@ export interface ArticleInput {
     name?: string;
     description?: string;
     uom?: string;
+    gtin?: string;
     active?: boolean;
     custom?: CustomValues;
 }

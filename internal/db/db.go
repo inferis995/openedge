@@ -1865,6 +1865,8 @@ func runAutoMigrations(db *sql.DB) error {
 	MigrateScheduling(mctx, db)
 	// After the MES and the CMMS: their records carry custom fields.
 	MigrateCustomFields(mctx, db)
+	// GS1 identification on articles and lots (docs/GS1.md).
+	MigrateGS1(mctx, db)
 	// ISA-88 batch control, on the MES's orders and lots (docs/BATCH.md).
 	MigrateBatch(mctx, db)
 	// Its own deadline: the first start fills priority and ack_required

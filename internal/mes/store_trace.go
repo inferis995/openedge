@@ -27,6 +27,11 @@ type Lot struct {
 	Status    string    `json:"status"`
 	Notes     string    `json:"notes"`
 	CreatedAt time.Time `json:"created_at"`
+	// ProductionDate and ExpiryDate (YYYY-MM-DD) go on the lot's GS1 label
+	// as AI (11) and (17) (docs/GS1.md). On a change nil keeps the date
+	// stored and "" clears it.
+	ProductionDate *string `json:"production_date"`
+	ExpiryDate     *string `json:"expiry_date"`
 	// Custom are the lot's custom fields (docs/CUSTOM_FIELDS.md): on a
 	// write the fields to change, on a read every value stored (a handler
 	// keeps those the caller sees).
@@ -38,13 +43,22 @@ type Lot struct {
 	onTheWay bool
 }
 
-const lotCols = `id, code, item, kind, quantity, uom, supplier, status, notes, created_at, custom`
+const lotCols = `id, code, item, kind, quantity, uom, supplier, status, notes, created_at, custom,
+	to_char(production_date, 'YYYY-MM-DD'), to_char(expiry_date, 'YYYY-MM-DD')`
 
 func scanLot(sc interface{ Scan(...interface{}) error }) (*Lot, error) {
 	var l Lot
 	var custom []byte
-	if err := sc.Scan(&l.ID, &l.Code, &l.Item, &l.Kind, &l.Quantity, &l.UOM, &l.Supplier, &l.Status, &l.Notes, &l.CreatedAt, &custom); err != nil {
+	var made, expires sql.NullString
+	if err := sc.Scan(&l.ID, &l.Code, &l.Item, &l.Kind, &l.Quantity, &l.UOM, &l.Supplier, &l.Status, &l.Notes, &l.CreatedAt, &custom,
+		&made, &expires); err != nil {
 		return nil, err
+	}
+	if made.Valid {
+		l.ProductionDate = &made.String
+	}
+	if expires.Valid {
+		l.ExpiryDate = &expires.String
 	}
 	l.Custom = customfields.Decode(custom)
 	return &l, nil
@@ -168,7 +182,34 @@ func checkLot(l *Lot) error {
 	if len(l.Item) > 120 || len(l.Supplier) > 120 || len(l.UOM) > 20 || len(l.Notes) > 2000 {
 		return invalid("item and supplier: at most 120 characters, uom 20, notes 2000")
 	}
+	var dates [2]time.Time
+	for i, d := range []*string{l.ProductionDate, l.ExpiryDate} {
+		if d == nil || strings.TrimSpace(*d) == "" {
+			continue
+		}
+		t, err := time.Parse("2006-01-02", strings.TrimSpace(*d))
+		if err != nil {
+			return invalid("production_date and expiry_date: YYYY-MM-DD")
+		}
+		*d = t.Format("2006-01-02")
+		dates[i] = t
+	}
+	if !dates[0].IsZero() && !dates[1].IsZero() && dates[1].Before(dates[0]) {
+		return invalid("expiry_date: before the production date")
+	}
 	return nil
+}
+
+// dateArg is a lot date for SQL: whether to write it, and its value (nil
+// clears it).
+func dateArg(d *string) (bool, interface{}) {
+	if d == nil {
+		return false, nil
+	}
+	if *d == "" {
+		return true, nil
+	}
+	return true, *d
 }
 
 // SaveLot creates (id 0) or changes a lot.
@@ -184,15 +225,29 @@ func (s *Store) SaveLot(ctx context.Context, org int, id int64, l *Lot) (*Lot, e
 		if cerr != nil {
 			return nil, cerr
 		}
-		err = s.DB.QueryRowContext(ctx, `INSERT INTO lots (org_id, code, item, kind, quantity, uom, supplier, status, notes, custom)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`, org, l.Code, l.Item, l.Kind, l.Quantity, l.UOM, l.Supplier,
-			l.Status, l.Notes, customfields.Encode(custom)).Scan(&id)
+		_, made := dateArg(l.ProductionDate)
+		_, expires := dateArg(l.ExpiryDate)
+		err = s.DB.QueryRowContext(ctx, `INSERT INTO lots (org_id, code, item, kind, quantity, uom, supplier, status, notes, custom,
+			production_date, expiry_date)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::date,$12::date) RETURNING id`, org, l.Code, l.Item, l.Kind, l.Quantity, l.UOM, l.Supplier,
+			l.Status, l.Notes, customfields.Encode(custom), made, expires).Scan(&id)
 	} else {
 		cur, gerr := s.GetLot(ctx, org, id)
 		if gerr != nil {
 			return nil, gerr
 		}
 		previous = cur.Status
+		// The dates not given are kept: check the pair as it will be.
+		madeOn, expiresOn := l.ProductionDate, l.ExpiryDate
+		if madeOn == nil {
+			madeOn = cur.ProductionDate
+		}
+		if expiresOn == nil {
+			expiresOn = cur.ExpiryDate
+		}
+		if madeOn != nil && expiresOn != nil && *madeOn != "" && *expiresOn != "" && *expiresOn < *madeOn {
+			return nil, invalid("expiry_date: before the production date")
+		}
 		custom := cur.Custom
 		if l.Custom != nil {
 			// The state before the change locks a field.
@@ -202,10 +257,14 @@ func (s *Store) SaveLot(ctx context.Context, org int, id int64, l *Lot) (*Lot, e
 			}
 		}
 		var res sql.Result
+		setMade, made := dateArg(l.ProductionDate)
+		setExpires, expires := dateArg(l.ExpiryDate)
 		res, err = s.DB.ExecContext(ctx, `UPDATE lots SET code=$3, item=$4, kind=$5, quantity=$6, uom=$7, supplier=$8, status=$9, notes=$10,
-			custom = CASE WHEN $11 THEN $12::jsonb ELSE custom END
+			custom = CASE WHEN $11 THEN $12::jsonb ELSE custom END,
+			production_date = CASE WHEN $13 THEN $14::date ELSE production_date END,
+			expiry_date = CASE WHEN $15 THEN $16::date ELSE expiry_date END
 			WHERE id = $1 AND org_id = $2`, id, org, l.Code, l.Item, l.Kind, l.Quantity, l.UOM, l.Supplier, l.Status, l.Notes,
-			l.Custom != nil, customfields.Encode(custom))
+			l.Custom != nil, customfields.Encode(custom), setMade, made, setExpires, expires)
 		if err == nil {
 			if n, _ := res.RowsAffected(); n == 0 {
 				return nil, ErrNotFound

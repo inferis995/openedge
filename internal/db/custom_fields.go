@@ -48,6 +48,10 @@ func MigrateCustomFields(ctx context.Context, db *sql.DB) {
 			updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 			UNIQUE (org_id, code)
 		)`,
+		// The article's GTIN on 14 digits (docs/GS1.md), unique in the
+		// organization.
+		`ALTER TABLE articles ADD COLUMN IF NOT EXISTS gtin TEXT NOT NULL DEFAULT ''`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_articles_gtin ON articles (org_id, gtin) WHERE gtin <> ''`,
 		// One row per field of an organization's entity type. The key is
 		// what the values are stored under and never changes; the rest of
 		// the definition (labels, rules, options) is the JSON document.
