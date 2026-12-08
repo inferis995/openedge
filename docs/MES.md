@@ -520,7 +520,7 @@ rebinding) is refused — and every redirect is dialed through the same
 check (at most five, http(s) only).
 
 **HTTP proxy**: `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` (or their
-lower-case forms) in core-api's environment are honoured, as Go's
+lower-case forms) in core-api's environment are followed, as Go's
 `http.ProxyFromEnvironment` reads them (loopback destinations never go
 through the proxy). Through a proxy it is the proxy that reaches the
 destination, so the destination is checked before the request is handed

@@ -28,7 +28,7 @@
 // since every hop is dialed through the same check.
 //
 // Proxies: HTTP_PROXY, HTTPS_PROXY and NO_PROXY (and their lower-case
-// forms) are honoured, as by http.ProxyFromEnvironment. Through a proxy the
+// forms) are followed, as by http.ProxyFromEnvironment. Through a proxy the
 // server does not dial the destination, the proxy does: so the destination
 // is checked before the request is handed to the proxy (its name resolved
 // here, every address checked; a name that does not resolve here cannot be

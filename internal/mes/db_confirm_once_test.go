@@ -58,7 +58,7 @@ func TestConfirmationAtMostOnceAgainstPostgres(t *testing.T) {
 	}
 	status := func() string {
 		var s string
-		if err := conn.QueryRowContext(ctx, `SELECT status FROM erp_confirmations WHERE connector_id = $1 AND order_id = $2`, c.ID, o.ID).Scan(&s); err != nil {
+		if qerr := conn.QueryRowContext(ctx, `SELECT status FROM erp_confirmations WHERE connector_id = $1 AND order_id = $2`, c.ID, o.ID).Scan(&s); qerr != nil {
 			return "none"
 		}
 		return s

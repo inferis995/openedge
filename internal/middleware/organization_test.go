@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -141,7 +142,7 @@ func TestGetOrgFilterForQuery(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			w := httptest.NewRecorder()
-			req := httptest.NewRequest(http.MethodGet, "/f", nil)
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/f", nil)
 			req.Header.Set("Authorization", "Bearer "+makeToken(t, tc.claims))
 			if tc.header != "" {
 				req.Header.Set("X-Organization-ID", tc.header)

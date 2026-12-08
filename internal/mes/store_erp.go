@@ -661,7 +661,6 @@ func operationConfirmationOf(o *Order, op *Operation) erp.OperationConfirmation 
 // ExportOperationsCSV writes the pending operation confirmations as CSV
 // and, with mark, records them as sent.
 func (s *Store) ExportOperationsCSV(ctx context.Context, org int, c *Connector, mark bool) ([]byte, *RunResult, error) {
-	r := &RunResult{Direction: "export"}
 	b, r, claimed, err := s.exportOperationsCSV(ctx, org, c, mark)
 	// A download has no answer to wait for: handed out is sent.
 	for _, id := range claimed {
@@ -713,7 +712,6 @@ func (s *Store) exportOperationsCSV(ctx context.Context, org int, c *Connector, 
 // ExportCSV writes the pending confirmations as CSV and, with mark, records
 // them as sent: the next export does not repeat them.
 func (s *Store) ExportCSV(ctx context.Context, org int, c *Connector, mark bool) ([]byte, *RunResult, error) {
-	r := &RunResult{Direction: "export"}
 	b, r, claimed, err := s.exportCSV(ctx, org, c, mark)
 	for _, id := range claimed {
 		s.confirmed(ctx, c, false, id, "")
