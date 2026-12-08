@@ -15,6 +15,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 	"github.com/ralph/industrial-edge-middleware/internal/mes"
+	"github.com/ralph/industrial-edge-middleware/internal/pagecursor"
 )
 
 // EntityNC is the custom fields entity of the non-conformities.
@@ -198,6 +199,8 @@ type NCFilter struct {
 	Limit    int
 	Custom   customfields.Query
 	Role     string
+	// Cursor continues the list after a page (newest first only).
+	Cursor string
 }
 
 // ListNC lists NCs, newest first.
@@ -281,6 +284,13 @@ func (s *Store) ListNC(ctx context.Context, org int, f *NCFilter) ([]NC, error) 
 	order := `n.created_at DESC, n.id DESC`
 	if cl.Order != "" {
 		order = cl.Order + `, n.id DESC`
+	} else if f.Cursor != "" {
+		at, id, ok := pagecursor.Decode(f.Cursor)
+		if !ok {
+			return nil, invalid("cursor: not one this list gave")
+		}
+		args = append(args, at, id)
+		where = append(where, fmt.Sprintf("(n.created_at, n.id) < ($%d, $%d)", len(args)-1, len(args)))
 	}
 	args = append(args, limit)
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+ncCols+ncFrom+` WHERE `+strings.Join(where, " AND ")+cl.Where+

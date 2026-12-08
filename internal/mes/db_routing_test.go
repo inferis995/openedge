@@ -191,6 +191,7 @@ func TestRoutingExecutedStepByStep(t *testing.T) {
 	if sum.OEE.Quality == nil || len(sum.Downtime) != 1 {
 		t.Fatalf("summary oee %+v downtime %d", sum.OEE, len(sum.Downtime))
 	}
+	checkBatchOEE(ctx, t, st, sum)
 	joined := strings.Join(opEvents, " ")
 	for _, want := range []string{"taglio:ready:ready", "taglio:start:running", "piega:ready:ready", "verniciatura:ready:ready",
 		"piega:pause:paused", "collaudo:complete:completed"} {

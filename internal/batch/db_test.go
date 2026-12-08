@@ -363,6 +363,11 @@ func TestBatchLifecycle(t *testing.T) { //nolint:gocyclo // one batch from creat
 	if o, _ = p.st.MES.GetOrder(ctx, 1, *b.OrderID); o.Status != mes.StatusRunning {
 		t.Errorf("the order did not start with the batch: %s", o.Status)
 	}
+	// The order cannot be completed by hand while its batch runs.
+	var ce *mes.ConflictError
+	if _, cerr := p.st.MES.ApplyAction(ctx, 1, *b.OrderID, mes.ActionComplete, "op", ""); !errors.As(cerr, &ce) {
+		t.Fatalf("order completed under its running batch: %v", cerr)
+	}
 	// A second batch on the same unit cannot start.
 	b2, err := p.st.CreateBatch(ctx, 1, &BatchInput{RecipeID: r.ID, Code: "L-002"}, operator)
 	must(t, err)

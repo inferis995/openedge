@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -453,16 +454,24 @@ func (h *CustomFieldsHandler) Export(c *gin.Context) {
 	}
 	entity := c.Param("entity")
 	lang := c.DefaultQuery("lang", "it")
-	var buf bytes.Buffer
-	n, err := h.CF.ExportCSV(c.Request.Context(), org, entity, cfRole(c), lang, cfQuery(c, c.Query("q")), &buf)
+	// Streamed as it is read (up to the export's cap of records), not
+	// built whole in memory first: tens of thousands of orders are MBs.
+	// What fails before the first byte is an error answer; after it, the
+	// file is cut short and the log says why.
+	name := fmt.Sprintf("%s-%s.csv", strings.ReplaceAll(entity, "_", "-"), time.Now().Format("20060102"))
+	w := &lazyCSV{c: c, name: name}
+	n, err := h.CF.ExportCSV(c.Request.Context(), org, entity, cfRole(c), lang, cfQuery(c, c.Query("q")), w)
 	if err != nil {
-		cfFail(c, err)
-		return
+		if !w.started {
+			cfFail(c, err)
+			return
+		}
+		log.Printf("[CUSTOM FIELDS] export of %s cut short: %v", entity, err)
+	}
+	if !w.started {
+		w.start()
 	}
 	h.audit(c, "custom_fields.export", map[string]interface{}{"entity": entity, "records": n})
-	name := fmt.Sprintf("%s-%s.csv", strings.ReplaceAll(entity, "_", "-"), time.Now().Format("20060102"))
-	c.Header("Content-Disposition", `attachment; filename="`+url.PathEscape(name)+`"`)
-	c.Data(http.StatusOK, "text/csv; charset=utf-8", buf.Bytes())
 }
 
 // Import POST /api/custom-fields/import/:entity — a CSV (the body or the
@@ -522,4 +531,26 @@ func csvBody(c *gin.Context) ([]byte, error) {
 		return nil, fmt.Errorf("no CSV: send it as the body or as the multipart field \"file\"")
 	}
 	return buf.Bytes(), nil
+}
+
+// lazyCSV writes a CSV download to the response, its headers sent with the
+// first byte (so an error before it can still be an error answer).
+type lazyCSV struct {
+	c       *gin.Context
+	name    string
+	started bool
+}
+
+func (w *lazyCSV) start() {
+	w.started = true
+	w.c.Header("Content-Disposition", `attachment; filename="`+url.PathEscape(w.name)+`"`)
+	w.c.Header("Content-Type", "text/csv; charset=utf-8")
+	w.c.Status(http.StatusOK)
+}
+
+func (w *lazyCSV) Write(p []byte) (int, error) {
+	if !w.started {
+		w.start()
+	}
+	return w.c.Writer.Write(p)
 }

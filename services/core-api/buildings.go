@@ -651,9 +651,16 @@ func (b *buildings) systemCleared(ctx context.Context, org int, s *airport.Syste
 
 // ---- CMMS ------------------------------------------------------------------
 
-// runPlans makes the work orders of the plans due.
+// runPlans makes the work orders of the plans due, on one server at a time
+// (two making the same plan's work order at once would make it twice).
 func (b *buildings) runPlans(ctx context.Context) {
-	made, err := b.cmms.RunPlans(ctx, modules.OrgsWithout(ctx, b.db, modules.CMMS), time.Now())
+	var made []cmms.WorkOrder
+	var err error
+	if _, lerr := cluster.Exclusive(ctx, b.db, "cmms-plans", func(ctx context.Context) {
+		made, err = b.cmms.RunPlans(ctx, modules.OrgsWithout(ctx, b.db, modules.CMMS), time.Now())
+	}); lerr != nil {
+		err = lerr
+	}
 	if err != nil {
 		log.Printf("[CMMS] plans: %v", err)
 	}

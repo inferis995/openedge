@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { ClipboardList, FileInput, Plus, Search, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -23,6 +24,7 @@ import { OrderOperations } from '@/components/mes/OrderOperations';
 import { QueryState } from '@/components/ui/page-state';
 import { ColumnVisibilityMenu, DataTablePagination, DataTableToolbar } from '@/components/ui/data-table';
 import { useColumnVisibility, usePagination } from '@/hooks/useDataTable';
+import { useCursorList } from '@/hooks/useCursorList';
 import { useOrgModules } from '@/hooks/useOrgModules';
 import { CustomFieldsForm } from '@/components/custom-fields/CustomFieldsForm';
 import { CustomFieldValue } from '@/components/custom-fields/CustomFieldValue';
@@ -33,6 +35,12 @@ import { useCustomForm } from '@/components/custom-fields/useCustomForm';
 import { useCustomList } from '@/components/custom-fields/useCustomList';
 
 const STATUSES = ['', 'planned,released', 'running,paused', 'completed', 'closed'];
+
+/** Where an order came from: by hand, or the ERP connector by its name ("erp:Gestionale"). */
+function sourceLabel(t: TFunction, source: string): string {
+    if (source.startsWith('erp:')) return `${t('vx.orders.source.erp')} · ${source.slice(4)}`;
+    return t(`vx.orders.source.${source}`, { defaultValue: source });
+}
 
 const ProductionOrdersPage = () => {
     const { id } = useParams();
@@ -51,11 +59,12 @@ function OrdersList() {
     const modules = useOrgModules(user?.org_id);
     // The organization's own fields: columns, filters and sort on the server.
     const custom = useCustomList('production_order');
-    const { data: orders = [], isLoading, error, refetch } = useQuery({
-        queryKey: ['mes-orders', status, machine, text, custom.query],
-        queryFn: () => mesApi.orders({ status, asset_id: machine || undefined, q: text }, custom.query),
-        refetchInterval: 10_000,
-    });
+    // A page of 200 at a time from the server (the plant's whole history
+    // is there: "load more" under the table), 25 a page on screen.
+    const list = useCursorList(['mes-orders', status, machine, text, custom.query],
+        (cursor) => mesApi.ordersPage({ status, asset_id: machine || undefined, q: text }, custom.query, cursor),
+        { refetchInterval: 10_000 });
+    const { rows: orders, isLoading, error, refetch } = list;
     const cols = useColumnVisibility('production-orders', [...['code', 'item', 'machine', 'state', 'good', 'scrap', 'progress', 'source'].map((id) => ({
         id, label: t(id === 'machine' ? 'mes.machine' : `mes.orders.${id}`), locked: id === 'code',
     })), ...custom.columns]);
@@ -132,21 +141,21 @@ function OrdersList() {
                                 <TableBody>
                                     {page.visible.map((o) => (
                                         <TableRow key={o.id} className="cursor-pointer" onClick={() => navigate(`/production-orders/${o.id}`)}>
-                                            <TableCell className="font-medium"><Link to={`/production-orders/${o.id}`} className="hover:underline" onClick={(e) => e.stopPropagation()}>{o.code}</Link></TableCell>
-                                            {show('item') && <TableCell>{o.item}</TableCell>}
-                                            {show('machine') && <TableCell>{o.asset_name || '—'}</TableCell>}
+                                            <TableCell className="whitespace-nowrap font-medium"><Link to={`/production-orders/${o.id}`} className="hover:underline" onClick={(e) => e.stopPropagation()}>{o.code}</Link></TableCell>
+                                            {show('item') && <TableCell className="whitespace-nowrap">{o.item}</TableCell>}
+                                            {show('machine') && <TableCell className="whitespace-nowrap">{o.asset_name || '—'}</TableCell>}
                                             {show('state') && <TableCell><StatusBadge status={o.status} /></TableCell>}
-                                            {show('good') && <TableCell className="text-right tabular-nums">{fmtNum(o.good_qty)} / {fmtNum(o.quantity)} {o.uom}</TableCell>}
+                                            {show('good') && <TableCell className="whitespace-nowrap text-right tabular-nums">{fmtNum(o.good_qty)} / {fmtNum(o.quantity)} {o.uom}</TableCell>}
                                             {show('scrap') && <TableCell className="text-right tabular-nums">{fmtNum(o.scrap_qty)}</TableCell>}
                                             {show('progress') && <TableCell><div className="flex items-center gap-2"><Progress value={o.progress} /><span className="w-10 text-right text-xs tabular-nums text-muted-foreground">{pct(o.progress)}%</span></div></TableCell>}
-                                            {show('source') && <TableCell className="text-xs text-muted-foreground">{t(`vx.orders.source.${o.source}`, { defaultValue: o.source })}</TableCell>}
-                                            {customShown.map((d) => <TableCell key={d.key}><CustomFieldValue def={d} value={o.custom?.[d.key]} lang={custom.lang} /></TableCell>)}
+                                            {show('source') && <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{sourceLabel(t, o.source)}</TableCell>}
+                                            {customShown.map((d) => <TableCell key={d.key} className="whitespace-nowrap"><CustomFieldValue def={d} value={o.custom?.[d.key]} lang={custom.lang} /></TableCell>)}
                                         </TableRow>
                                     ))}
                                 </TableBody>
                             </Table>
                         </div>
-                        <DataTablePagination {...page} />
+                        <DataTablePagination {...page} more={list} />
                     </>
                 )}
             </QueryState>
@@ -221,7 +230,7 @@ function OrderDetail({ id }: { id: number }) {
                 title={o.code}
                 icon={ClipboardList}
                 breadcrumbs={[{ label: t('mes.orders.title'), to: '/production-orders' }, { label: o.code }]}
-                description={<>{o.item}{o.item_description && ` — ${o.item_description}`} · {o.asset_name || t('mes.no_machine')} · {t(`vx.orders.source.${o.source}`, { defaultValue: o.source })}</>}
+                description={<>{o.item}{o.item_description && ` — ${o.item_description}`} · {o.asset_name || t('mes.no_machine')} · {sourceLabel(t, o.source)}</>}
                 secondaryActions={isAdmin() && (o.status === 'planned' || o.status === 'released') ? (
                     <Button variant="ghost" className="gap-1 text-status-critical" onClick={async () => {
                         if (await confirmAction({ title: t('mes.orders.delete_confirm', { code: o.code }), destructive: true })) del.mutate();

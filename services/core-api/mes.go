@@ -43,7 +43,7 @@ func registerMES(router *gin.Engine, database *sql.DB) {
 	}
 	st := &mes.Store{DB: database, CF: customfields.For(database)}
 	rt := mes.NewRuntime(st)
-	st.Hooks = mes.Hooks{OrderChanged: publishOrder, OperationChanged: publishOperation, SPCAlarm: spcAlarm(database), Kick: rt.Kick,
+	st.Hooks = mes.Hooks{OrderChanged: orderChanged, OperationChanged: operationChanged, SPCAlarm: spcAlarm(database), Kick: rt.Kick,
 		CurrentValue: currentValue, SampleRecorded: qualitySampleHook, LotStatusChanged: qualityLotHook}
 	h := handlers.NewMESHandler(st)
 	// An order changed by hand (its custom values among the rest) is

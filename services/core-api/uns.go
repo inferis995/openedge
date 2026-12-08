@@ -33,6 +33,16 @@ var unsSyncer *uns.Syncer
 // unsClient is what the namespace is published with.
 var unsClient *mqtt.Client
 
+// quietPublisher publishes without a log line per message: the machines'
+// state, order, OEE and events change many times a second in a large plant
+// (two hundred machines counting pieces), and a line each was most of the
+// log and a share of the CPU.
+type quietPublisher struct{ c *mqtt.Client }
+
+func (q quietPublisher) PublishWithQoS(topic string, payload interface{}, qos byte, retained bool) error {
+	return q.c.PublishQuiet(topic, payload, qos, retained)
+}
+
 // handleUNSMessage routes one message of the namespace.
 func handleUNSMessage(topic string, payload []byte, retained bool, shards *realtimeShards,
 	redisClient *redis.Client, db *sql.DB, mqttClient *mqtt.Client) {

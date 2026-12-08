@@ -739,16 +739,24 @@ func (s *Store) initialFamilies(ctx context.Context, m *Model) error {
 		ids = append(ids, int64(m.Resources[i].ID))
 	}
 	rows, err := s.DB.QueryContext(ctx, `
-		SELECT DISTINCT ON (asset_id) asset_id, item, custom FROM (
-			SELECT op.asset_id, o.item, o.custom, op.started_at AS at
-			FROM production_order_operations op JOIN production_orders o ON o.id = op.order_id
-			WHERE op.org_id = $1 AND op.asset_id = ANY($2) AND op.started_at IS NOT NULL
-			UNION ALL
-			SELECT o.asset_id, o.item, o.custom, o.started_at
-			FROM production_orders o
-			WHERE o.org_id = $1 AND o.asset_id = ANY($2) AND o.started_at IS NOT NULL
-			  AND NOT EXISTS (SELECT 1 FROM production_order_operations x WHERE x.order_id = o.id)
-		) t ORDER BY asset_id, at DESC`, m.Org, pq.Array(ids))
+		-- Per machine, the last thing it started (an operation, or an order
+		-- without a routing): two index lookups each, not a sort of the
+		-- organization's whole history.
+		SELECT a.id, t.item, t.custom FROM unnest($2::int[]) a(id)
+		CROSS JOIN LATERAL (
+			SELECT item, custom FROM (
+				(SELECT o.item, o.custom, op.started_at AS at
+				FROM production_order_operations op JOIN production_orders o ON o.id = op.order_id
+				WHERE op.org_id = $1 AND op.asset_id = a.id AND op.started_at IS NOT NULL
+				ORDER BY op.started_at DESC LIMIT 1)
+				UNION ALL
+				(SELECT o.item, o.custom, o.started_at
+				FROM production_orders o
+				WHERE o.org_id = $1 AND o.asset_id = a.id AND o.started_at IS NOT NULL
+				  AND NOT EXISTS (SELECT 1 FROM production_order_operations x WHERE x.order_id = o.id)
+				ORDER BY o.started_at DESC LIMIT 1)
+			) u ORDER BY at DESC LIMIT 1
+		) t`, m.Org, pq.Array(ids))
 	if err != nil {
 		return err
 	}

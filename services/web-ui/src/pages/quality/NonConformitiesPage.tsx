@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ColumnVisibilityMenu, DataTablePagination, DataTableToolbar } from '@/components/ui/data-table';
 import { useColumnVisibility, usePagination } from '@/hooks/useDataTable';
+import { useCursorList } from '@/hooks/useCursorList';
 import { KpiGrid, KpiTile } from '@/components/verticals/kit';
 import { CustomFieldValue } from '@/components/custom-fields/CustomFieldValue';
 import { ActiveCustomFilters, CustomFilterMenu, CustomSortHead } from '@/components/custom-fields/CustomListTools';
@@ -42,17 +43,14 @@ export default function NonConformitiesPage() {
     const [severity, setSeverity] = useState('');
     const [search, setSearch] = useState('');
     const custom = useCustomList('nonconformity', !!selectedOrgId);
-    const list = useQuery({
-        queryKey: ['qnc-list', selectedOrgId, onlyActive, mine, overdue, source, severity, custom.query],
-        queryFn: () => qualityApi.list({ status: onlyActive ? ACTIVE : undefined, mine, overdue, source, severity }, custom.query),
-        enabled: !!selectedOrgId,
-        refetchInterval: 30_000,
-    });
+    // A page at a time from the server; the search runs there too, over
+    // every NC, not only those loaded.
+    const q = useDeferredValue(search.trim());
+    const list = useCursorList(['qnc-list', selectedOrgId, onlyActive, mine, overdue, source, severity, q, custom.query],
+        (cursor) => qualityApi.listPage({ status: onlyActive ? ACTIVE : undefined, mine, overdue, source, severity, q: q || undefined }, custom.query, cursor),
+        { enabled: !!selectedOrgId, refetchInterval: 30_000 });
     const kpis = useQuery({ queryKey: ['qnc-kpis', selectedOrgId, 90], queryFn: () => qualityApi.kpis(daysAgoIso(90)), enabled: !!selectedOrgId });
-    const rows = useMemo(() => {
-        const q = search.trim().toLowerCase();
-        return (list.data ?? []).filter((n) => !q || [n.number, n.title, n.article, n.lot_code, n.asset, n.supplier].some((v) => v?.toLowerCase().includes(q)));
-    }, [list.data, search]);
+    const rows = list.rows;
     const page = usePagination(rows, 25);
     const cols = useColumnVisibility('qnc-list', [
         ...['source', 'machine', 'lot', 'qty', 'owner', 'due', 'cost'].map((id) => ({ id, label: t(`qnc.col.${id}`) })), ...custom.columns]);
@@ -141,7 +139,7 @@ export default function NonConformitiesPage() {
                                 </TableBody>
                             </Table>
                         </div>
-                        <DataTablePagination {...page} />
+                        <DataTablePagination {...page} more={list} />
                     </>
                 )}
             </QueryState>

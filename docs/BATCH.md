@@ -103,7 +103,8 @@ limits), and the **production order** it makes: one given, or a new one
 ERP's order, it gets the custom fields' defaults and its required fields are
 left to fill, [CUSTOM_FIELDS.md](CUSTOM_FIELDS.md)) — lots
 hang on orders in the genealogy, and the order follows the batch (started
-with it, completed when it ends, paused when it is aborted). The control
+with it, completed when it ends, paused when it is aborted; completing or
+closing it by hand while the batch has not ended is refused, 409). The control
 recipe — the approved procedure with the tags of the units chosen — is kept
 with the batch: changing the master recipe or the classes later does not
 change a batch.

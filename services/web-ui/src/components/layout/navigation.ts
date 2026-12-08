@@ -245,20 +245,29 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
         {
             key: 'nav.section.production', icon: ClipboardCheck,
             items: [
+                // What the floor does every day first, then what it is set up with.
                 { key: 'nav.operator_panel', path: '/operator-panel', icon: MonitorSmartphone, hint: 'nav.hint.operator_panel' },
                 { key: 'nav.production_orders', path: '/production-orders', icon: ClipboardCheck, hint: 'nav.hint.production_orders' },
                 ...schedulingNavItems,
-                { key: 'nav.articles', path: '/articles', icon: PackageSearch, hint: 'nav.hint.articles' },
                 { key: 'nav.downtime', path: '/downtime', icon: PauseCircle, hint: 'nav.hint.downtime' },
+                ...laborNavItems,
+                ...batchNavItems,
+                { key: 'nav.articles', path: '/articles', icon: PackageSearch, hint: 'nav.hint.articles' },
                 { key: 'nav.shifts', path: '/shifts', icon: Clock, hint: 'nav.hint.shifts' },
                 { key: 'nav.recipes', path: '/recipes', icon: ChefHat, hint: 'nav.hint.recipes' },
-                ...batchNavItems,
-                { key: 'nav.spc', path: '/spc', icon: Activity, hint: 'nav.hint.spc' },
-                { key: 'nav.traceability', path: '/traceability', icon: GitBranch, hint: 'nav.hint.traceability' },
-                ...laborNavItems,
             ],
         },
-        qualitySection,
+        // Qualità: the SPC and the lots with the non-conformities and the
+        // CAPA, as the modules' Qualità pack groups them.
+        {
+            ...qualitySection,
+            items: [
+                ...qualitySection.items.slice(0, 2),
+                { key: 'nav.spc', path: '/spc', icon: Activity, hint: 'nav.hint.spc' },
+                { key: 'nav.traceability', path: '/traceability', icon: GitBranch, hint: 'nav.hint.traceability' },
+                ...qualitySection.items.slice(2),
+            ],
+        },
         {
             // The Energia pack: its pages leave the menu when the module is
             // off (the catalog's nav_paths).

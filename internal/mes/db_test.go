@@ -1,8 +1,10 @@
 package mes
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -159,11 +161,25 @@ func TestOrderLifecycleAndCounters(t *testing.T) {
 	if sum.Order.Status != StatusClosed || len(sum.Events) < 6 || sum.OEE.Quality == nil {
 		t.Fatalf("summary %+v", sum)
 	}
+	checkBatchOEE(ctx, t, st, sum)
 	if want := "start:running,quantity:running,pause:paused,resume:running,quantity:running,complete:completed,close:closed"; !strings.HasPrefix(strings.Join(changes, ","), "start:running") || !strings.Contains(strings.Join(changes, ","), "close:closed") {
 		t.Errorf("hooks %v, want like %s", changes, want)
 	}
 	if err := st.DeleteOrder(ctx, 1, o.ID); !IsValidation(err) {
 		t.Fatalf("deleting a closed order: %v", err)
+	}
+}
+
+// checkBatchOEE: the OEE of an order computed with others (a report's)
+// is the one its summary shows.
+func checkBatchOEE(ctx context.Context, t *testing.T, st *Store, sum *OrderSummary) {
+	t.Helper()
+	got, err := st.OrdersOEE(ctx, sum.Order.OrgID, []Order{*sum.Order})
+	must(t, err)
+	a, _ := json.Marshal(got[sum.Order.ID])
+	b, _ := json.Marshal(sum.OEE)
+	if !bytes.Equal(a, b) {
+		t.Fatalf("OEE with others %s, in the summary %s", a, b)
 	}
 }
 
@@ -328,8 +344,17 @@ func TestTraceStore(t *testing.T) {
 		t.Fatalf("forward %+v", fw.Nodes)
 	}
 	bw, _ := st.TraceLot(ctx, 1, fin.ID, Backward, 0, false)
-	if len(bw.Nodes) != 4 {
+	if len(bw.Nodes) != 4 || bw.Truncated {
 		t.Fatalf("backward %+v", bw.Nodes)
+	}
+	// One link deep: the order, and more beyond it.
+	short, err := st.TraceLot(ctx, 1, raw.ID, Forward, 1, false)
+	must(t, err)
+	if len(short.Nodes) != 2 || !short.Truncated {
+		t.Fatalf("one link deep: truncated %v, %+v", short.Truncated, short.Nodes)
+	}
+	if fw.Truncated {
+		t.Fatal("the whole forward trace says it was cut")
 	}
 	if _, err := st.TraceLot(ctx, 2, fin.ID, Backward, 0, false); err != ErrNotFound {
 		t.Fatalf("another organization traces: %v", err)

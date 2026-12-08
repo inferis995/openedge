@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lib/pq"
+
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 	"github.com/ralph/industrial-edge-middleware/internal/mes/erp"
@@ -454,33 +456,32 @@ func (s *Store) updateImported(ctx context.Context, org int, c *Connector, eo *e
 }
 
 // PendingConfirmations are the connector's orders that reached the
-// confirming state and were not confirmed yet.
+// confirming state and were not confirmed yet, oldest first, at most 1000 a
+// run (the next run sends the rest). They are read by the connector, so
+// another connector's or the manual orders never crowd them out.
 func (s *Store) PendingConfirmations(ctx context.Context, org int, c *Connector) ([]Order, error) {
 	states := []string{StatusClosed}
 	if c.Config.ConfirmOn == StatusCompleted {
 		states = []string{StatusCompleted, StatusClosed}
 	}
-	all, err := s.ListOrders(ctx, org, OrderFilter{Status: states, Limit: 1000})
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+orderCols+orderFrom+` WHERE o.org_id = $1 AND o.connector_id = $2 AND o.status = ANY($3)
+		AND NOT EXISTS (SELECT 1 FROM erp_confirmations x WHERE x.connector_id = $2 AND x.order_id = o.id)
+		-- A routing confirmed operation by operation is not confirmed again as a whole.
+		AND (NOT $4 OR NOT EXISTS (SELECT 1 FROM production_order_operations x WHERE x.order_id = o.id))
+		ORDER BY o.id LIMIT 1000`, org, c.ID, pq.Array(states), c.confirmsOperations())
 	if err != nil {
 		return nil, err
 	}
-	var out []Order
-	for i := range all {
-		o := &all[i]
-		if o.ConnectorID == nil || *o.ConnectorID != c.ID {
-			continue
-		}
-		if o.Operations > 0 && c.confirmsOperations() {
-			continue // confirmed operation by operation
-		}
-		var one int
-		if s.DB.QueryRowContext(ctx, `SELECT 1 FROM erp_confirmations WHERE connector_id = $1 AND order_id = $2`, c.ID, o.ID).Scan(&one) == nil {
-			continue
+	defer func() { _ = rows.Close() }()
+	out := []Order{}
+	for rows.Next() {
+		o, err := scanOrder(rows)
+		if err != nil {
+			return nil, err
 		}
 		out = append(out, *o)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	return out, nil
+	return out, rows.Err()
 }
 
 func confirmationOf(o *Order) erp.Confirmation {

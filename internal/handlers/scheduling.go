@@ -5,8 +5,10 @@
 package handlers
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +18,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/customfields"
+	"github.com/ralph/industrial-edge-middleware/internal/memo"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/scheduling"
 )
@@ -26,11 +29,26 @@ type SchedulingHandler struct {
 	CF    *customfields.Service
 	// Now is the clock (tests set it).
 	Now func() time.Time
+	// status keeps each organization's check of the published plan a few
+	// seconds (StatusTTL; 0: none): it builds the whole scheduling problem
+	// from the floor, and the Gantt page of every planner polls it.
+	status    memo.Cache[int, *scheduling.Health]
+	StatusTTL time.Duration
 }
 
-// NewSchedulingHandler makes the handler.
+// NewSchedulingHandler makes the handler. OPENEDGE_SCHED_STATUS_TTL (a
+// duration, 10s by default, 0 for none) is how long a check of the
+// published plan is answered again.
 func NewSchedulingHandler(st *scheduling.Store) *SchedulingHandler {
-	return &SchedulingHandler{Store: st, CF: customfields.For(st.DB), Now: time.Now}
+	ttl := 10 * time.Second
+	if d, err := time.ParseDuration(os.Getenv("OPENEDGE_SCHED_STATUS_TTL")); err == nil && d >= 0 {
+		ttl = d
+	}
+	h := &SchedulingHandler{Store: st, CF: customfields.For(st.DB), Now: time.Now, StatusTTL: ttl}
+	// A check older than that is still answered, for four times as long,
+	// while a new one is computed: the page never waits for it.
+	h.status.TTL, h.status.Stale = ttl, 4*ttl
+	return h
 }
 
 func isAdminRole(c *gin.Context) bool {
@@ -579,6 +597,7 @@ func (h *SchedulingHandler) Publish(c *gin.Context) {
 		schedError(c, err)
 		return
 	}
+	h.status.Forget(org)
 	h.audit(c, "scheduling.plan.publish", map[string]interface{}{"plan_id": id, "name": row.Name, "late_orders": row.KPI.LateOrders})
 	c.JSON(http.StatusOK, row)
 }
@@ -609,7 +628,19 @@ func (h *SchedulingHandler) Status(c *gin.Context) {
 	if !ok {
 		return
 	}
-	st, err := h.Store.Status(c.Request.Context(), org, h.now())
+	compute := func() (*scheduling.Health, error) {
+		// Not the first caller's context: whoever waits for it may stay.
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		return h.Store.Status(ctx, org, h.now())
+	}
+	var st *scheduling.Health
+	var err error
+	if h.StatusTTL > 0 {
+		st, err = h.status.Get(org, compute)
+	} else {
+		st, err = compute()
+	}
 	if err != nil {
 		schedError(c, err)
 		return
