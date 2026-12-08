@@ -133,3 +133,6 @@ openedge-linux
 
 # Zeek log fixtures for the OT inventory tests
 !internal/otassets/testdata/zeek/*.log
+
+# The OT risk catalog is embedded in the binary
+!internal/otrisk/data/
