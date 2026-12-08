@@ -51,7 +51,7 @@ the **operator panel**, **Impostazioni › Moduli › Ore operatore**
 | | |
 |---|---|
 | `action` | `in`, `out`, `switch` (out of everything, in on this) |
-| who | the caller; `operator_id` (a supervisor of the operator's area, or an administrator); `badge` (any member at a shared panel, unless the settings forbid it: `allow_kiosk`) |
+| who | the caller, if a user of the organization (the platform's administrator, of no organization, does not clock: 400); `operator_id` (a supervisor of the operator's area, or an administrator); `badge` (any member at a shared panel, unless the settings forbid it: `allow_kiosk`) |
 | what | `activity` (code or `activity_id`, production by default), `operation_id` (its order and machine follow), `order_id`, `work_order_id`, `asset_id` |
 | out | `entry_id`, or what is named, or every open entry of the operator |
 

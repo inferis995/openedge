@@ -159,7 +159,7 @@ psqlq "INSERT INTO asset_tags (asset_id, tag_id) VALUES ($BENCH, $T_BENCH)" > /d
 sleep 2
 api PUT "/uns/machines/$BENCH/state" '{"state":"idle"}' > /dev/null
 check "an order with one operation on Banco 3: setup 10 min, 60 s a piece" 201 \
-	"$(api POST /production-orders "{\"code\":\"OP-LAB-1\",\"item\":\"ART-42\",\"quantity\":10,\"asset_id\":$BENCH,\"routing\":[{\"step\":10,\"operation\":\"Montaggio\",\"asset_id\":$BENCH,\"setup_s\":600,\"run_s\":60}]}")"
+	"$(api POST /production-orders "{\"code\":\"OP-LAB-1\",\"item\":\"ART-42\",\"quantity\":10,\"asset_id\":$BENCH,\"routing\":[{\"step\":10,\"operation\":\"Montaggio\",\"asset_id\":$BENCH,\"setup_s\":600,\"run_s\":60}],\"custom\":{\"commessa\":\"C-2026-401\"}}")"
 cp "$WORK/last.json" "$WORK/ql-order.json"
 LORD=$(json '["id"]')
 api POST "/production-orders/$LORD/actions" '{"action":"release"}' > /dev/null
@@ -169,11 +169,15 @@ api POST "/production-orders/$LORD/operations/$LOP/actions" '{"action":"start"}'
 check "an ERP connector whose confirmations carry the labor hours" 201 "$(api POST /erp/connectors \
 	'{"name":"Gestionale ore","kind":"csv","config":{"delimiter":";","confirm_on":"completed"},"mapping":{"confirmations":{"code":"OdP","good":"Buoni","labor_hours":"OreLavoro","labor_operators":"Addetti"}}}')"
 LERP=$(json '["id"]')
+# The order as if it had come from that ERP: its confirmation goes back there.
+psqlq "UPDATE production_orders SET source = 'erp', connector_id = $LERP WHERE id = $LORD" > /dev/null
 check "production needs an operation or an order" 400 "$(aapi POST /labor/clock '{"action":"in","activity":"production"}')"
 check "the operator clocks in on the operation (from the panel)" "200 Montaggio Banco 3" \
 	"$(aapi POST /labor/clock "{\"action\":\"in\",\"operation_id\":$LOP,\"source\":\"panel\"}") $(json '["started"][0]["operation_name"]') $(json '["started"][0]["asset"]')"
-check "the administrator too: two operators on one operation" "200 2" \
-	"$(api POST /labor/clock "{\"action\":\"in\",\"operation_id\":$LOP}") $(api GET "/labor/current?asset_id=$BENCH" > /dev/null; python3 -c "import json; print(len(json.load(open('$WORK/last.json'))))")"
+check "the platform's administrator, of no organization, does not clock" 400 \
+	"$(api POST /labor/clock "{\"action\":\"in\",\"operation_id\":$LOP}")"
+check "the quality manager too: two operators on one operation" "200 2" \
+	"$(qapi POST /labor/clock "{\"action\":\"in\",\"operation_id\":$LOP}") $(api GET "/labor/current?asset_id=$BENCH" > /dev/null; python3 -c "import json; print(len(json.load(open('$WORK/last.json'))))")"
 check "a badge holder without a login (rate 30 €/h)" 201 "$(api POST /labor/operators '{"name":"Mario Badge","badge":"B-0042","hourly_rate":30}')"
 check "clocked in by badge at the shared panel" "200 Mario Badge" \
 	"$(aapi POST /labor/clock "{\"action\":\"in\",\"badge\":\"B-0042\",\"operation_id\":$LOP,\"source\":\"badge\"}") $(json '["operator"]["name"]')"
@@ -182,7 +186,7 @@ check "the scan of a badge says who, nothing more" "200 operator Mario Badge" \
 sleep 3
 api POST "/production-orders/$LORD/operations/$LOP/quantities" '{"good":10}' > /dev/null
 check "all three clock out" "200 200 200" \
-	"$(aapi POST /labor/clock '{"action":"out"}') $(api POST /labor/clock '{"action":"out"}') $(aapi POST /labor/clock '{"action":"out","badge":"B-0042"}')"
+	"$(aapi POST /labor/clock '{"action":"out"}') $(qapi POST /labor/clock '{"action":"out"}') $(aapi POST /labor/clock '{"action":"out","badge":"B-0042"}')"
 check "efficiency: standard (600 + 60 × 10) s against the time credited to the operation" "1200.0 True True" \
 	"$(api GET "/labor/efficiency?order_id=$LORD" > /dev/null; python3 -c "
 import json, subprocess
@@ -193,8 +197,8 @@ check "the actual time is the sum of the entries' credited time" "$CREDITED" \
 	"$(api GET "/labor/efficiency?order_id=$LORD" > /dev/null; python3 -c "import json; print('%.3f' % json.load(open('$WORK/last.json'))['operations'][0]['actual_s'])")"
 check "the operator sees only their own entries, without cost" "200 Op False" \
 	"$(aapi GET /labor/entries > /dev/null; aapi GET /labor/entries) $(python3 -c "import json; print(' '.join(sorted({e['operator'] for e in json.load(open('$WORK/last.json'))})))") $(python3 -c "import json; print(any('cost' in e for e in json.load(open('$WORK/last.json'))))")"
-ADM_ENTRY=$(psqlq "SELECT e.id FROM labor_entries e JOIN labor_operators o ON o.id = e.operator_id JOIN users u ON u.id = o.user_id WHERE u.username = 'admin' AND e.operation_id = $LOP")
-check "someone else's entry is not found for the operator" 404 "$(aapi GET "/labor/entries/$ADM_ENTRY")"
+QA_ENTRY=$(psqlq "SELECT e.id FROM labor_entries e JOIN labor_operators o ON o.id = e.operator_id JOIN users u ON u.id = o.user_id WHERE u.username = 'qa' AND e.operation_id = $LOP")
+check "someone else's entry is not found for the operator" 404 "$(aapi GET "/labor/entries/$QA_ENTRY")"
 check "the administrator sees everyone's, with the badge holder's cost" "True True" \
 	"$(api GET "/labor/entries?order_id=$LORD" > /dev/null; python3 -c "
 import json; l = json.load(open('$WORK/last.json'))
