@@ -419,7 +419,7 @@ func TestFiveThousandOperationsInSeconds(t *testing.T) {
 		took := time.Since(start)
 		t.Logf("%s: 5000 operations on 50 machines in %v: %d late of %d, utilization %.1f%%, %d setups",
 			rule, took, r.KPI.LateOrders, r.KPI.Orders, r.KPI.Utilization, r.KPI.Setups)
-		if took > 5*time.Second {
+		if limit := 5 * time.Second; (!raceEnabled && took > limit) || took > 20*limit {
 			t.Fatalf("too slow: %v", took)
 		}
 		if r.KPI.Scheduled != 5000 || HasErrors(r.Conflicts) {

@@ -2,7 +2,8 @@
 # and the custom fields: its helpers (api, aapi, rapi, check, json, pub…),
 # the Linea MES line and the rival organization.
 #
-# Two presses working around the clock get two orders: one with a routing
+# Two presses working around the clock get two orders (with the job
+# number the custom fields section made required): one with a routing
 # (cut on S1, bend on S2), one without (on S1, due in three hours, top
 # priority). The scheduler places them (earliest due date first, the bend
 # after the cut), a move onto busy time or before the cut is refused with
@@ -36,10 +37,10 @@ check "scheduling settings: the defaults, and a rule that is not one refused" "2
 
 # SC-A: cut 10 min + 100 × 36 s on S1, then bend 100 × 18 s on S2.
 check "an order with a routing on the two presses" 201 "$(api POST /production-orders \
-	"{\"code\":\"SC-A\",\"item\":\"ART-SC\",\"quantity\":100,\"routing\":[{\"step\":10,\"operation\":\"Taglio\",\"asset_id\":$S1,\"setup_s\":600,\"run_s\":36},{\"step\":20,\"operation\":\"Piega\",\"asset_id\":$S2,\"run_s\":18}]}")"
+	"{\"code\":\"SC-A\",\"item\":\"ART-SC\",\"quantity\":100,\"custom\":{\"commessa\":\"C-2026-901\"},\"routing\":[{\"step\":10,\"operation\":\"Taglio\",\"asset_id\":$S1,\"setup_s\":600,\"run_s\":36},{\"step\":20,\"operation\":\"Piega\",\"asset_id\":$S2,\"run_s\":18}]}")"
 SCA=$(json '["id"]')
 # SC-B: 50 × 72 s = 1 h on S1, due in three hours, top priority.
-check "an order without a routing" 201 "$(api POST /production-orders "{\"code\":\"SC-B\",\"item\":\"ART-SB\",\"quantity\":50,\"asset_id\":$S1,\"ideal_cycle_s\":72}")"
+check "an order without a routing" 201 "$(api POST /production-orders "{\"code\":\"SC-B\",\"item\":\"ART-SB\",\"quantity\":50,\"asset_id\":$S1,\"ideal_cycle_s\":72,\"custom\":{\"commessa\":\"C-2026-902\"}}")"
 SCB=$(json '["id"]')
 DUE_B=$(date -u -d '+3 hours' +%Y-%m-%dT%H:%M:%SZ)
 check "SC-B's due date and priority" 200 "$(api PUT "/scheduling/orders/$SCB" "{\"priority\":1,\"due_at\":\"$DUE_B\"}")"
@@ -79,7 +80,7 @@ check "the operator reads the plan" "200 False" "$(aapi GET "/scheduling/plans/$
 B_START=$(sop "ord:$SCB" "o['start']")
 A10_END=$(sop "op:$OPA10" "o['end']")
 A20_START=$(sop "op:$OPA20" "o['start']")
-move() { api POST "/scheduling/plans/$PLAN/moves" "{\"key\":\"$1\",\"resource\":$2,\"start\":\"$3\"$4}"; }
+move() { api POST "/scheduling/plans/$PLAN/moves" "{\"key\":\"$1\",\"resource\":$2,\"start\":\"$3\"${4:-}}"; }
 kinds() { python3 -c "import json; print(' '.join(sorted({c['kind'] for c in json.load(open('$WORK/last.json')).get('conflicts', []) if c['severity']=='error'})))"; }
 check "the cut onto SC-B's time: refused, capacity" "409 capacity" "$(move "op:$OPA10" "$S1" "$B_START") $(kinds)"
 check "the bend before the cut ends: refused, precedence" "409 precedence" "$(move "op:$OPA20" "$S2" "$B_START") $(kinds)"
