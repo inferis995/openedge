@@ -9,10 +9,12 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/lib/pq"
@@ -490,39 +492,117 @@ func confirmationOf(o *Order) erp.Confirmation {
 		Custom: customfields.RawTexts(o.Custom)}
 }
 
-func (s *Store) markConfirmed(ctx context.Context, org int, c *Connector, o *Order, payload interface{}) {
-	doc, _ := json.Marshal(payload)
-	_, _ = s.DB.ExecContext(ctx, `INSERT INTO erp_confirmations (connector_id, order_id, org_id, payload) VALUES ($1,$2,$3,$4)
-		ON CONFLICT (connector_id, order_id) DO NOTHING`, c.ID, o.ID, org, doc)
-}
-
 // confirmsOperations: the connector confirms a routing operation by
 // operation.
 func (c *Connector) confirmsOperations() bool { return c.Config.ConfirmOperations || c.Kind == "sap" }
 
 // claimConfirmation records, before it is sent, that a confirmation is
 // being sent (table erp_confirmations by order, erp_operation_confirmations
-// by operation): the one claim wins, so a confirmation is sent once even
-// when two runs of the connector meet. A send that fails gives the claim
-// back (releaseConfirmation); one that succeeds keeps the ERP's id for it.
+// by operation, status "sending"): the primary key lets one claim win, so a
+// confirmation is sent once even when two runs or two core-api meet.
+// Afterwards, by what became of the send (settleConfirmation):
+//   - sent: the ERP accepted it; its id is kept (status "sent");
+//   - refused, or never left: the ERP answered no, or the request was not
+//     written; the claim is given back and the next run sends it again;
+//   - unknown: the request was written and no answer came (timeout, cut
+//     connection, a gateway's 502/504); the claim stays (status "unknown")
+//     and it is not sent again on its own — someone checks the ERP and
+//     requeues it (RequeueConfirmations).
+//
+// A core-api that stops between the claim and the answer leaves it
+// "sending": not sent again either (at most once).
 func (s *Store) claimConfirmation(ctx context.Context, org int, c *Connector, byOperation bool, id int64, payload interface{}) bool {
 	doc, _ := json.Marshal(payload)
 	table, col := confirmationTable(byOperation)
 	var one int
-	err := s.DB.QueryRowContext(ctx, `INSERT INTO `+table+` (connector_id, `+col+`, org_id, payload) VALUES ($1,$2,$3,$4)
+	err := s.DB.QueryRowContext(ctx, `INSERT INTO `+table+` (connector_id, `+col+`, org_id, payload, status) VALUES ($1,$2,$3,$4,'sending')
 		ON CONFLICT (connector_id, `+col+`) DO NOTHING RETURNING 1`, c.ID, id, org, doc).Scan(&one)
 	return err == nil
 }
 
 func (s *Store) releaseConfirmation(ctx context.Context, c *Connector, byOperation bool, id int64) {
 	table, col := confirmationTable(byOperation)
-	_, _ = s.DB.ExecContext(ctx, `DELETE FROM `+table+` WHERE connector_id = $1 AND `+col+` = $2`, c.ID, id)
+	_, _ = s.DB.ExecContext(ctx, `DELETE FROM `+table+` WHERE connector_id = $1 AND `+col+` = $2 AND status = 'sending'`, c.ID, id)
 }
 
 func (s *Store) confirmed(ctx context.Context, c *Connector, byOperation bool, id int64, externalID string) {
 	table, col := confirmationTable(byOperation)
-	_, _ = s.DB.ExecContext(ctx, `UPDATE `+table+` SET external_id = $3, sent_at = NOW() WHERE connector_id = $1 AND `+col+` = $2`,
+	_, _ = s.DB.ExecContext(ctx, `UPDATE `+table+` SET external_id = $3, sent_at = NOW(), status = 'sent' WHERE connector_id = $1 AND `+col+` = $2`,
 		c.ID, id, externalID)
+}
+
+// settleConfirmation records what became of a claimed confirmation's send
+// (claimConfirmation): sent, given back, or left unknown.
+func (s *Store) settleConfirmation(ctx context.Context, c *Connector, byOperation bool, id int64, externalID string, err error) {
+	table, col := confirmationTable(byOperation)
+	switch {
+	case err == nil:
+		s.confirmed(ctx, c, byOperation, id, externalID)
+	case errors.Is(err, errOutcomeUnknown):
+		_, _ = s.DB.ExecContext(ctx, `UPDATE `+table+` SET status = 'unknown', sent_at = NOW() WHERE connector_id = $1 AND `+col+` = $2`, c.ID, id)
+	default:
+		s.releaseConfirmation(ctx, c, byOperation, id)
+	}
+}
+
+// staleSending is how long a confirmation may stay "sending" before a
+// requeue counts it as abandoned (a core-api stopped mid-send).
+const staleSending = 15 * time.Minute
+
+// RequeueConfirmations gives back a connector's confirmations whose outcome
+// is unknown (and those left "sending" for longer than staleSending): the
+// next run sends them again. Call it once the ERP has been checked and
+// does not have them — sending is at most once, so this is the one way a
+// confirmation goes out twice.
+func (s *Store) RequeueConfirmations(ctx context.Context, org, connectorID int) (int, error) {
+	n := 0
+	for _, byOperation := range []bool{false, true} {
+		table, _ := confirmationTable(byOperation)
+		res, err := s.DB.ExecContext(ctx, `DELETE FROM `+table+` WHERE connector_id = $1 AND org_id = $2
+			AND (status = 'unknown' OR (status = 'sending' AND sent_at < NOW() - make_interval(secs => $3)))`,
+			connectorID, org, staleSending.Seconds())
+		if err != nil {
+			return n, err
+		}
+		k, _ := res.RowsAffected()
+		n += int(k)
+	}
+	return n, nil
+}
+
+// errOutcomeUnknown: the request went out and no answer said what the ERP
+// did with it.
+var errOutcomeUnknown = errors.New("outcome unknown: the request reached the ERP, no answer came back")
+
+// doTracked sends req and, when it fails after the request was written,
+// wraps the error in errOutcomeUnknown; an answer of 502 or 504 (a gateway
+// in between that may have passed it on) is unknown too. A request that
+// never got out (no connection, refused by the outbound policy, a dial
+// timeout) fails plain: it can be sent again.
+func doTracked(client *http.Client, req *http.Request) (*http.Response, error) {
+	var wrote atomic.Bool
+	trace := &httptrace.ClientTrace{WroteRequest: func(i httptrace.WroteRequestInfo) {
+		if i.Err == nil {
+			wrote.Store(true)
+		}
+	}}
+	req = req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
+	// net/http replays on its own a request with an Idempotency-Key whose
+	// reused connection dropped; an ERP that ignores the key would book it
+	// twice. Without GetBody the transport cannot replay it.
+	req.GetBody = nil
+	resp, err := client.Do(req)
+	if err != nil {
+		if wrote.Load() {
+			return nil, fmt.Errorf("%w (%v)", errOutcomeUnknown, err)
+		}
+		return nil, err
+	}
+	if resp.StatusCode == http.StatusBadGateway || resp.StatusCode == http.StatusGatewayTimeout {
+		_ = resp.Body.Close()
+		return nil, fmt.Errorf("%w (a gateway answered %d)", errOutcomeUnknown, resp.StatusCode)
+	}
+	return resp, nil
 }
 
 func confirmationTable(byOperation bool) (string, string) {
@@ -582,62 +662,101 @@ func operationConfirmationOf(o *Order, op *Operation) erp.OperationConfirmation 
 // and, with mark, records them as sent.
 func (s *Store) ExportOperationsCSV(ctx context.Context, org int, c *Connector, mark bool) ([]byte, *RunResult, error) {
 	r := &RunResult{Direction: "export"}
+	b, r, claimed, err := s.exportOperationsCSV(ctx, org, c, mark)
+	// A download has no answer to wait for: handed out is sent.
+	for _, id := range claimed {
+		s.confirmed(ctx, c, true, id, "")
+	}
+	return b, r, err
+}
+
+// exportOperationsCSV is ExportOperationsCSV answering, with mark, the
+// operations it claimed. With mark a confirmation is claimed before it is
+// written, and only the claimed ones are written: two exports that meet
+// write each confirmation once.
+func (s *Store) exportOperationsCSV(ctx context.Context, org int, c *Connector, mark bool) ([]byte, *RunResult, []int64, error) {
+	r := &RunResult{Direction: "export"}
 	pending, err := s.PendingOperationConfirmations(ctx, org, c)
 	if err != nil {
-		return nil, r, err
+		return nil, r, nil, err
 	}
-	list := make([]erp.OperationConfirmation, len(pending))
+	st := &erp.JSONStyle{Layout: c.Config.DateLayout}
+	list := make([]erp.OperationConfirmation, 0, len(pending))
+	var claimed []int64
 	for i := range pending {
-		list[i] = operationConfirmationOf(&pending[i].Order, &pending[i].Operation)
-		list[i].Labor = s.laborOf(ctx, org, pending[i].Order.ID, pending[i].Operation.ID)
+		conf := operationConfirmationOf(&pending[i].Order, &pending[i].Operation)
+		conf.Labor = s.laborOf(ctx, org, pending[i].Order.ID, pending[i].Operation.ID)
+		if mark {
+			if !s.claimConfirmation(ctx, org, c, true, pending[i].Operation.ID, conf.JSON(&c.Mapping, st)) {
+				continue // another export has it
+			}
+			claimed = append(claimed, pending[i].Operation.ID)
+			r.Created++
+			r.Orders = append(r.Orders, pending[i].Order.Code+"/"+conf.Operation)
+		}
+		list = append(list, conf)
 	}
 	delim, _ := erp.Delimiter(c.Config.Delimiter)
 	var b bytes.Buffer
 	if err := erp.WriteOperationsCSV(&b, delim, &c.Mapping, c.Config.DateLayout, list); err != nil {
-		return nil, r, err
+		for _, id := range claimed {
+			s.releaseConfirmation(ctx, c, true, id)
+		}
+		return nil, &RunResult{Direction: "export"}, nil, err
 	}
 	if mark {
-		st := &erp.JSONStyle{Layout: c.Config.DateLayout}
-		for i := range pending {
-			if s.claimConfirmation(ctx, org, c, true, pending[i].Operation.ID, list[i].JSON(&c.Mapping, st)) {
-				r.Created++
-				r.Orders = append(r.Orders, pending[i].Order.Code+"/"+list[i].Operation)
-			}
-		}
 		s.logRun(ctx, c, r, nil)
 	}
-	return b.Bytes(), r, nil
+	return b.Bytes(), r, claimed, nil
 }
 
 // ExportCSV writes the pending confirmations as CSV and, with mark, records
 // them as sent: the next export does not repeat them.
 func (s *Store) ExportCSV(ctx context.Context, org int, c *Connector, mark bool) ([]byte, *RunResult, error) {
 	r := &RunResult{Direction: "export"}
+	b, r, claimed, err := s.exportCSV(ctx, org, c, mark)
+	for _, id := range claimed {
+		s.confirmed(ctx, c, false, id, "")
+	}
+	return b, r, err
+}
+
+// exportCSV is ExportCSV answering, with mark, the orders it claimed:
+// claimed before written, only the claimed ones written (as
+// exportOperationsCSV).
+func (s *Store) exportCSV(ctx context.Context, org int, c *Connector, mark bool) ([]byte, *RunResult, []int64, error) {
+	r := &RunResult{Direction: "export"}
 	pending, err := s.PendingConfirmations(ctx, org, c)
 	if err != nil {
-		return nil, r, err
+		return nil, r, nil, err
 	}
-	list := make([]erp.Confirmation, len(pending))
+	list := make([]erp.Confirmation, 0, len(pending))
+	var claimed []int64
 	for i := range pending {
-		list[i] = confirmationOf(&pending[i])
-		list[i].Labor = s.laborOf(ctx, org, pending[i].ID, 0)
+		conf := confirmationOf(&pending[i])
+		conf.Labor = s.laborOf(ctx, org, pending[i].ID, 0)
+		if mark {
+			if !s.claimConfirmation(ctx, org, c, false, pending[i].ID, conf.JSON(&c.Mapping, c.Config.DateLayout)) {
+				continue // another export has it
+			}
+			claimed = append(claimed, pending[i].ID)
+			r.Created++
+			r.Orders = append(r.Orders, pending[i].Code)
+		}
+		list = append(list, conf)
 	}
 	delim, _ := erp.Delimiter(c.Config.Delimiter)
 	var b bytes.Buffer
 	if err := erp.WriteCSV(&b, delim, &c.Mapping, c.Config.DateLayout, list); err != nil {
-		return nil, r, err
+		for _, id := range claimed {
+			s.releaseConfirmation(ctx, c, false, id)
+		}
+		return nil, &RunResult{Direction: "export"}, nil, err
 	}
 	if mark {
-		for i := range pending {
-			conf := confirmationOf(&pending[i])
-			conf.Labor = s.laborOf(ctx, org, pending[i].ID, 0)
-			s.markConfirmed(ctx, org, c, &pending[i], conf.JSON(&c.Mapping, c.Config.DateLayout))
-			r.Orders = append(r.Orders, pending[i].Code)
-		}
-		r.Created = len(pending)
 		s.logRun(ctx, c, r, nil)
 	}
-	return b.Bytes(), r, nil
+	return b.Bytes(), r, claimed, nil
 }
 
 // ImportCSV reads orders from a CSV upload.
@@ -775,13 +894,12 @@ func (s *Store) pushREST(ctx context.Context, org int, c *Connector) (*RunResult
 		// The ERP can deduplicate on the key: the same confirmation is sent
 		// with the same key when a run is repeated after a failure.
 		extID, perr := s.postJSON(ctx, c, c.Config.PushURL, fmt.Sprintf("openedge-%d-%d-%d", org, c.ID, o.ID), doc)
+		s.settleConfirmation(ctx, c, false, o.ID, extID, perr)
 		if perr != nil {
-			s.releaseConfirmation(ctx, c, false, o.ID)
 			res.Errors++
 			res.note("order %s: %v", o.Code, perr)
 			continue
 		}
-		s.confirmed(ctx, c, false, o.ID, extID)
 		res.Created++
 		res.Orders = append(res.Orders, o.Code)
 	}
@@ -803,13 +921,12 @@ func (s *Store) pushREST(ctx context.Context, org int, c *Connector) (*RunResult
 			continue
 		}
 		extID, perr := s.postJSON(ctx, c, target, fmt.Sprintf("openedge-%d-%d-op-%d", org, c.ID, p.Operation.ID), doc)
+		s.settleConfirmation(ctx, c, true, p.Operation.ID, extID, perr)
 		if perr != nil {
-			s.releaseConfirmation(ctx, c, true, p.Operation.ID)
 			res.Errors++
 			res.note("order %s operation %s: %v", p.Order.Code, conf.Operation, perr)
 			continue
 		}
-		s.confirmed(ctx, c, true, p.Operation.ID, extID)
 		res.Created++
 		res.Orders = append(res.Orders, p.Order.Code+"/"+conf.Operation)
 	}
@@ -830,7 +947,7 @@ func (s *Store) postJSON(ctx context.Context, c *Connector, target, key string, 
 	if err = s.authorize(req, c); err != nil {
 		return "", err
 	}
-	resp, err := erpHTTP.Do(req)
+	resp, err := doTracked(erpHTTP, req)
 	if err != nil {
 		return "", err
 	}
@@ -886,41 +1003,46 @@ func (s *Store) importDir(ctx context.Context, org int, c *Connector, by string)
 }
 
 // exportDir writes the pending confirmations to out/confirmations-{time}.csv
-// (and those of operations to out/operations-{time}.csv).
+// (and those of operations to out/operations-{time}.csv). Each is claimed
+// before it is written and only the claimed ones are written, so two
+// core-api that meet write a confirmation into one file only; a file that
+// cannot be written gives its claims back.
 func (s *Store) exportDir(ctx context.Context, org int, c *Connector) (*RunResult, error) {
-	if ops, err := s.PendingOperationConfirmations(ctx, org, c); err == nil && len(ops) > 0 {
-		dir := s.connectorDir(c, "out")
-		if err = os.MkdirAll(dir, 0o750); err != nil {
-			return &RunResult{Direction: "export"}, err
+	dir := s.connectorDir(c, "out")
+	write := func(prefix string, b []byte, byOperation bool, claimed []int64) error {
+		err := os.MkdirAll(dir, 0o750)
+		if err == nil {
+			name := filepath.Join(dir, prefix+"-"+s.now().UTC().Format("20060102T150405Z")+".csv")
+			err = os.WriteFile(name, b, 0o640)
 		}
-		b, _, err := s.ExportOperationsCSV(ctx, org, c, false)
+		for _, id := range claimed {
+			if err != nil {
+				s.releaseConfirmation(ctx, c, byOperation, id)
+			} else {
+				s.confirmed(ctx, c, byOperation, id, "")
+			}
+		}
+		return err
+	}
+	if c.confirmsOperations() {
+		b, _, claimed, err := s.exportOperationsCSV(ctx, org, c, true)
 		if err != nil {
 			return &RunResult{Direction: "export"}, err
 		}
-		name := filepath.Join(dir, "operations-"+s.now().UTC().Format("20060102T150405Z")+".csv")
-		if err = os.WriteFile(name, b, 0o640); err != nil {
-			return &RunResult{Direction: "export"}, err
+		if len(claimed) > 0 {
+			if err = write("operations", b, true, claimed); err != nil {
+				return &RunResult{Direction: "export"}, err
+			}
 		}
-		_, _, _ = s.ExportOperationsCSV(ctx, org, c, true)
 	}
-	pending, err := s.PendingConfirmations(ctx, org, c)
-	if err != nil || len(pending) == 0 {
-		return &RunResult{Direction: "export"}, err
-	}
-	dir := s.connectorDir(c, "out")
-	if err = os.MkdirAll(dir, 0o750); err != nil {
-		return &RunResult{Direction: "export"}, err
-	}
-	b, res, err := s.ExportCSV(ctx, org, c, false)
-	if err != nil {
+	b, res, claimed, err := s.exportCSV(ctx, org, c, true)
+	if err != nil || len(claimed) == 0 {
 		return res, err
 	}
-	name := filepath.Join(dir, "confirmations-"+s.now().UTC().Format("20060102T150405Z")+".csv")
-	if err = os.WriteFile(name, b, 0o640); err != nil {
-		return res, err
+	if err = write("confirmations", b, false, claimed); err != nil {
+		return &RunResult{Direction: "export"}, err
 	}
-	_, res, err = s.ExportCSV(ctx, org, c, true)
-	return res, err
+	return res, nil
 }
 
 // ERPRun is one recorded run.

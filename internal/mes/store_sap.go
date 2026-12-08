@@ -3,6 +3,7 @@ package mes
 import (
 	"bytes"
 	"context"
+	"crypto/sha1" // #nosec G505 -- name-based UUIDs (RFC 9562 v5), not security
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -56,9 +57,17 @@ type SAPConfig struct {
 	// DefaultOperation is the operation an order without a routing is
 	// confirmed on (0010).
 	DefaultOperation string `json:"default_operation,omitempty"`
-	// FinalValue is what a final confirmation's flag is written as ("1" by
-	// default; a partial one is written ""). Check the service's metadata.
+	// FinalValue is what a final confirmation's flag (FinalConfirmationType)
+	// is written as: "X" by default, the final confirmation of the domain
+	// AUERU_VS ("" partial, "X" final, "1" automatic final: SAP decides by
+	// the quantity). A partial one is written "".
 	FinalValue string `json:"final_value,omitempty"`
+	// ExternalKeyField is the confirmation's field that carries OpenEdge's
+	// key for it, a UUID fixed per confirmation (ExternalSystemConfirmation,
+	// Edm.Guid, "External Key for Confirmation" of ProdnOrdConf2, by default
+	// on v2; "-" sends none). It lets a confirmation whose outcome is unknown
+	// be found in SAP before it is requeued.
+	ExternalKeyField string `json:"external_key_field,omitempty"`
 	// MaxPages bounds the pages of orders followed (__next, @odata.nextLink).
 	MaxPages int `json:"max_pages,omitempty"`
 }
@@ -121,7 +130,13 @@ func checkSAP(c *Connector) error {
 		sc.DefaultOperation = "0010"
 	}
 	if sc.FinalValue == "" {
-		sc.FinalValue = "1"
+		sc.FinalValue = "X"
+	}
+	if sc.ExternalKeyField == "" && sc.ODataVersion == "v2" {
+		sc.ExternalKeyField = "ExternalSystemConfirmation"
+	}
+	if strings.ContainsAny(sc.ExternalKeyField, "/?#& .") || len(sc.ExternalKeyField) > 120 {
+		return invalid("sap.external_key_field: a field name, or - for none")
 	}
 	if sc.MaxPages <= 0 || sc.MaxPages > 100 {
 		sc.MaxPages = 20
@@ -379,7 +394,7 @@ func (ss *sapSession) confirm(ctx context.Context, doc map[string]interface{}) (
 		if err = ss.authorize(ctx, req); err != nil {
 			return "", err
 		}
-		resp, err := ss.client.Do(req)
+		resp, err := doTracked(ss.client, req)
 		if err != nil {
 			return "", err
 		}
@@ -474,12 +489,19 @@ func (s *Store) pushSAP(ctx context.Context, org int, c *Connector, ss *sapSessi
 	st := ss.style()
 	send := func(byOperation bool, id int64, label string, conf *erp.OperationConfirmation) error {
 		doc := conf.JSON(&c.Mapping, st)
+		if f := c.Config.SAP.ExternalKeyField; f != "" && f != "-" {
+			kind := "order"
+			if byOperation {
+				kind = "op"
+			}
+			doc[f] = confirmationUUID(fmt.Sprintf("openedge-%d-%d-%s-%d", org, c.ID, kind, id))
+		}
 		if !s.claimConfirmation(ctx, org, c, byOperation, id, doc) {
 			return nil // another run is sending it
 		}
 		extID, err := ss.confirm(ctx, doc)
+		s.settleConfirmation(ctx, c, byOperation, id, extID, err)
 		if err != nil {
-			s.releaseConfirmation(ctx, c, byOperation, id)
 			res.Errors++
 			res.note("%s: %v", label, err)
 			if errors.Is(err, errSAPRejected) {
@@ -487,7 +509,6 @@ func (s *Store) pushSAP(ctx context.Context, org int, c *Connector, ss *sapSessi
 			}
 			return err
 		}
-		s.confirmed(ctx, c, byOperation, id, extID)
 		res.Created++
 		res.Orders = append(res.Orders, label)
 		return nil
@@ -531,4 +552,13 @@ func nextLink(body []byte, path string) string {
 	}
 	s, _ := doc[path].(string)
 	return s
+}
+
+// confirmationUUID is a UUID fixed by key (the SHA-1 name-based form of
+// RFC 9562, version 5 bits): the same confirmation always carries the same.
+func confirmationUUID(key string) string {
+	h := sha1.Sum([]byte("openedge-erp-confirmation:" + key)) // #nosec G401 -- an identifier, not a secret
+	h[6] = (h[6] & 0x0f) | 0x50
+	h[8] = (h[8] & 0x3f) | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", h[0:4], h[4:6], h[6:8], h[8:10], h[10:16])
 }

@@ -251,7 +251,7 @@ func TestSAPSession(t *testing.T) {
 			}
 			body := m.posts[1]
 			if v4 {
-				if body["ConfirmationYieldQuantity"] != 9.0 || body["FinalConfirmationType"] != "1" {
+				if body["ConfirmationYieldQuantity"] != 9.0 || body["FinalConfirmationType"] != "X" {
 					t.Fatalf("v4 body %v", body)
 				}
 			} else if body["ConfirmationYieldQuantity"] != "9" || body["OrderOperation"] != "0020" || body["ConfirmationUnit"] != "PC" {

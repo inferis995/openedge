@@ -315,6 +315,15 @@ func MigrateMES(ctx context.Context, db *sql.DB) {
 			PRIMARY KEY (connector_id, operation_id)
 		)`,
 		`ALTER TABLE erp_confirmations ADD COLUMN IF NOT EXISTS external_id TEXT NOT NULL DEFAULT ''`,
+		// Where a claimed confirmation is: being sent, sent (the ERP said
+		// so), or unknown (the request may have reached the ERP and no
+		// answer came back). Only "sent" and "unknown" rows survive a run;
+		// neither is sent again on its own (at most once): an unknown one is
+		// checked in the ERP and requeued by hand (docs/MES.md).
+		`ALTER TABLE erp_confirmations ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'sent'
+			CHECK (status IN ('sending','sent','unknown'))`,
+		`ALTER TABLE erp_operation_confirmations ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'sent'
+			CHECK (status IN ('sending','sent','unknown'))`,
 	} {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			log.Printf("Warning: MES migration: %v", err)
