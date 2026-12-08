@@ -309,6 +309,9 @@ export interface Lot {
     status: string;
     notes: string;
     created_at: string;
+    /** YYYY-MM-DD: on the GS1 label as AI (11) and (17). On a change, absent keeps it and '' clears it. */
+    production_date?: string | null;
+    expiry_date?: string | null;
     custom?: CustomValues;
 }
 

@@ -75,8 +75,8 @@ Every table carries `org_id`; every query filters on it. Created by
 | `downtime_events` | a machine's stop: start, end, order, operation and shift at its start, reason, comment, who justified it, `planned_time` (false outside every shift) |
 | `quality_characteristics` | chart, subgroup size, sampling (manual/auto), measure tag (and size tag for p/np), interval, LSL/USL/target, baseline window and its limits, rules, alarm severity, open alarm |
 | `quality_samples` | subgroups: values or size and defects, order, lot, rules broken; an automatic one's sampling `slot` (unique per characteristic) |
-| `lots`, `lot_links` | lots (raw, intermediate, finished) and the edges lot → order (`consumed`) and order → lot (`produced`) |
-| `articles` | the item master: code, name, description, unit, active ([CUSTOM_FIELDS.md](CUSTOM_FIELDS.md)) |
+| `lots`, `lot_links` | lots (raw, intermediate, finished; production and expiry dates for the GS1 label, [GS1.md](GS1.md)) and the edges lot → order (`consumed`) and order → lot (`produced`) |
+| `articles` | the item master: code, name, description, unit, GTIN ([GS1.md](GS1.md)), active ([CUSTOM_FIELDS.md](CUSTOM_FIELDS.md)) |
 | `custom` (column) | on orders, operations, lots, stops and samples: the organization's custom fields (JSONB) |
 | `erp_connectors`, `erp_imports`, `erp_confirmations`, `erp_operation_confirmations`, `erp_runs` | connectors (`rest`, `csv`, `sap`: config, field mapping, encrypted secret), what each imported (reference + content hash), what each confirmed (once per order, once per operation, with the id the ERP gave it), the log of runs |
 
@@ -306,6 +306,9 @@ orders it reached in one query each. Without `depth` it goes 20 links deep
 (ten orders up or down the genealogy) and stops at 2,000 lots and orders;
 `truncated: true` says the genealogy goes on beyond what was answered (the
 page says so: a trace from a lot of the last level continues it).
+
+A lot's GS1 label (QR code and GS1-128) and the scanning of GS1 codes that
+opens a lot: [GS1.md](GS1.md).
 
 ## Operator panel
 

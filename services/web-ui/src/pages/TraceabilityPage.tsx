@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { Boxes, GitBranch, Plus, Search, ArrowRight, ArrowLeft } from 'lucide-react';
+import { Boxes, GitBranch, Plus, Search, ArrowRight, ArrowLeft, QrCode } from 'lucide-react';
 
 import { mesApi, type Lot } from '@/api/mes';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
@@ -28,6 +28,8 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { useCursorList } from '@/hooks/useCursorList';
 import { fieldLabel } from '@/lib/customFields';
 import LotQualityBar from '@/components/quality/LotQualityBar';
+import Gs1LabelDialog from '@/components/gs1/Gs1LabelDialog';
+import Gs1ScanBox from '@/components/gs1/Gs1ScanBox';
 
 const TraceabilityPage = () => {
     const { t } = useTranslation();
@@ -35,6 +37,7 @@ const TraceabilityPage = () => {
     const [text, setText] = useState('');
     const [selected, setSelected] = useState<Lot | null>(null);
     const [direction, setDirection] = useState<'forward' | 'backward'>('forward');
+    const [labelOf, setLabelOf] = useState<Lot | null>(null);
     const { isAdmin } = useAuthStore();
     // The lots' own fields: filters on the list, the card of the lot, the new lot's form.
     const custom = useCustomList('lot');
@@ -85,6 +88,7 @@ const TraceabilityPage = () => {
             />
             <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
                 <div className="space-y-2">
+                    <Gs1ScanBox onLot={setSelected} />
                     <div className="relative">
                         <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                         <Input className="pl-9" placeholder={t('mes.trace.search')} value={text} onChange={(e) => setText(e.target.value)} />
@@ -131,7 +135,18 @@ const TraceabilityPage = () => {
                                 <h2 className="text-lg font-semibold">{selected.code}</h2>
                                 <Button size="sm" variant={direction === 'forward' ? 'default' : 'outline'} className="gap-1" onClick={() => setDirection('forward')}><ArrowRight size={14} /> {t('mes.trace.forward')}</Button>
                                 <Button size="sm" variant={direction === 'backward' ? 'default' : 'outline'} className="gap-1" onClick={() => setDirection('backward')}><ArrowLeft size={14} /> {t('mes.trace.backward')}</Button>
+                                <Button size="sm" variant="outline" className="ml-auto gap-1" onClick={() => setLabelOf(lots.find((l) => l.id === selected.id) ?? selected)}><QrCode size={14} /> {t('gs1.label')}</Button>
                             </div>
+                            {(() => {
+                                const cur = lots.find((l) => l.id === selected.id) ?? selected;
+                                return (cur.production_date || cur.expiry_date) ? (
+                                    <p className="text-sm text-muted-foreground">
+                                        {cur.production_date && <>{t('gs1.production_date')}: <span className="tabular-nums text-foreground">{cur.production_date}</span></>}
+                                        {cur.production_date && cur.expiry_date && ' · '}
+                                        {cur.expiry_date && <>{t('gs1.expiry_date')}: <span className="tabular-nums text-foreground">{cur.expiry_date}</span></>}
+                                    </p>
+                                ) : null;
+                            })()}
                             <LotQualityBar lot={lots.find((l) => l.id === selected.id) ?? selected} />
                             <CustomFieldsCard key={selected.id} entity="lot" id={selected.id} onSaved={() => qc.invalidateQueries({ queryKey: ['mes-lots'] })} />
                             {trace?.truncated && (
@@ -198,6 +213,8 @@ const TraceabilityPage = () => {
                             <Field label={t('mes.trace.supplier')}><Input value={newLot.supplier ?? ''} onChange={(e) => setNewLot({ ...newLot, supplier: e.target.value })} /></Field>
                             <Field label={t('mes.orders.quantity')}><Input type="number" value={newLot.quantity ?? ''} onChange={(e) => setNewLot({ ...newLot, quantity: Number(e.target.value) })} /></Field>
                             <Field label={t('mes.orders.uom')}><Input value={newLot.uom ?? ''} onChange={(e) => setNewLot({ ...newLot, uom: e.target.value })} /></Field>
+                            <Field label={t('gs1.production_date')}><Input type="date" value={newLot.production_date ?? ''} onChange={(e) => setNewLot({ ...newLot, production_date: e.target.value })} /></Field>
+                            <Field label={t('gs1.expiry_date')}><Input type="date" value={newLot.expiry_date ?? ''} onChange={(e) => setNewLot({ ...newLot, expiry_date: e.target.value })} /></Field>
                         </div>
                     )}
                     {newLot && cf.has && <div className="border-t pt-4"><CustomFieldsForm {...cf.formProps} idPrefix="lot-cf" /></div>}
@@ -207,6 +224,7 @@ const TraceabilityPage = () => {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+            {labelOf && <Gs1LabelDialog key={labelOf.id} target={{ kind: 'lot', lot: labelOf }} onClose={() => setLabelOf(null)} />}
             <Dialog open={!!link} onOpenChange={(o) => !o && setLink(null)}>
                 <DialogContent>
                     <DialogHeader><DialogTitle>{t('mes.trace.record')}</DialogTitle></DialogHeader>

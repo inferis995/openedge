@@ -95,6 +95,7 @@ func Open(t *testing.T) *sql.DB {
 	}
 	db.MigrateMES(ctx, conn)
 	db.MigrateCustomFields(ctx, conn)
+	db.MigrateGS1(ctx, conn)
 	db.MigrateQualityLabor(ctx, conn)
 	db.MigrateQualityLabor(ctx, conn)
 	return conn
