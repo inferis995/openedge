@@ -92,6 +92,8 @@ const (
 	Downtime         = "downtime"
 	Quality          = "quality"
 	Traceability     = "traceability"
+	// ISA-88 batch control (docs/BATCH.md).
+	Batch = "batch"
 	// Advanced buildings (docs/BUILDINGS.md, docs/AIRPORT.md, docs/CMMS.md).
 	FDD     = "fdd"
 	Airport = "airport"
@@ -109,7 +111,7 @@ var Packs = []Pack{
 		Description: Name{It: "Sempre attivo: edge, driver, impianto, allarmi, storico, trend, sinottici, report, integrazioni, utenti.", En: "Always on: edge, drivers, plant, alarms, history, trend, synoptics, reports, integrations, users."}},
 	{Key: PackProduction,
 		Name:        Name{It: "Produzione", En: "Production"},
-		Description: Name{It: "OEE, turni, ricette, manutenzione programmata, KPI di produzione, ordini di produzione e fermi.", En: "OEE, shifts, recipes, planned maintenance, production KPIs, production orders and downtime."}},
+		Description: Name{It: "OEE, turni, ricette, manutenzione programmata, KPI di produzione, ordini di produzione, fermi e batch ISA-88.", En: "OEE, shifts, recipes, planned maintenance, production KPIs, production orders, downtime and ISA-88 batches."}},
 	{Key: PackBuildings,
 		Name:        Name{It: "Edifici/BMS", En: "Buildings/BMS"},
 		Description: Name{It: "Modelli di apparecchiatura, programmi orari BACnet e diagnostica dei guasti HVAC (FDD) per gli impianti degli edifici.", En: "Equipment templates, BACnet schedules and HVAC fault detection and diagnostics (FDD) for building services."}},
@@ -276,6 +278,12 @@ var Catalog = []Module{
 			En: "Automatic stop detection, reason tree, operator justification, Pareto, MTBF/MTTR."},
 		NavPaths:    []string{"/downtime"},
 		APIPrefixes: []string{"/api/downtime"}},
+	{Key: Batch, Pack: PackProduction, Requires: []string{ProductionOrders, Traceability},
+		Name: Name{It: "Batch (ISA-88)", En: "Batch (ISA-88)"},
+		Description: Name{It: "Ricette master con procedura, formula e classi di apparecchiature, versioni con approvazione e firma, batch eseguiti fase per fase sulle unità, comandi ISA-88, record di batch elettronico con catena di hash, deviazioni e lotti.",
+			En: "Master recipes with procedure, formula and equipment classes, versions with approval and signature, batches executed phase by phase on the units, ISA-88 commands, electronic batch record with a hash chain, deviations and lots."},
+		NavPaths:    []string{"/batches", "/batch-recipes", "/batch-equipment"},
+		APIPrefixes: []string{"/api/batches", "/api/batch-recipes", "/api/batch-equipment"}},
 	{Key: CMMS, Pack: PackProduction, Requires: []string{Maintenance},
 		Name: Name{It: "Manutenzione (CMMS)", En: "Maintenance (CMMS)"},
 		Description: Name{It: "Anagrafica cespiti legata alle apparecchiature, ordini di lavoro da allarmi, guasti FDD, piani e a mano, checklist, ricambi e magazzino, ore e costi, manutenzione su condizione, app del tecnico, MTBF/MTTR.",

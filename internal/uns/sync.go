@@ -399,6 +399,7 @@ func (p *pass) want(ctx context.Context) error {
 		p.wanted[n.OEE()] = want{kind: "oee"}
 		p.wanted[n.Order()] = want{kind: "order"}
 		p.wanted[n.Faults()] = want{kind: "faults"}
+		p.wanted[n.Batch()] = want{kind: "batch"}
 		p.wanted[topics.AreaState(n.OrgID, n.Site, n.Area)] = want{kind: "area"}
 	}
 	return nil

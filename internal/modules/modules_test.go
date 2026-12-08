@@ -76,7 +76,7 @@ func TestCoreAndPacks(t *testing.T) {
 		}
 	}
 	want := map[string][]string{
-		PackProduction: {OEE, Shifts, Recipes, Maintenance, KPIs, ProductionOrders, Downtime, CMMS},
+		PackProduction: {OEE, Shifts, Recipes, Maintenance, KPIs, ProductionOrders, Downtime, Batch, CMMS},
 		PackQuality:    {Quality, Traceability},
 		PackBuildings:  {Equipment, Schedules, FDD},
 		PackAirport:    {Airport},
@@ -105,7 +105,11 @@ func TestCoreAndPacks(t *testing.T) {
 	if got := Dependencies(Traceability); !reflect.DeepEqual(got, []string{ProductionOrders}) {
 		t.Errorf("traceability requires %v", got)
 	}
-	if got := Dependents(ProductionOrders); !reflect.DeepEqual(got, []string{Traceability}) {
+	// A batch makes an order and records its lots.
+	if got := Dependencies(Batch); !reflect.DeepEqual(got, []string{ProductionOrders, Traceability}) {
+		t.Errorf("batch requires %v", got)
+	}
+	if got := Dependents(ProductionOrders); !reflect.DeepEqual(got, []string{Batch, Traceability}) {
 		t.Errorf("production orders needed by %v", got)
 	}
 	// Signatures are recorded in the audit trail: no signatures without it.
@@ -129,8 +133,10 @@ func TestResolve(t *testing.T) {
 		{"a stored set missing a dependent is completed", []string{Shifts}, nil, nil, []string{OEE, Shifts, Downtime}},
 		{"switching on oee brings shifts back", []string{OEE, Shifts, Recipes}, []string{OEE}, nil, []string{Recipes}},
 		{"switching on shifts leaves oee off", []string{OEE, Shifts}, []string{Shifts}, nil, []string{OEE, Downtime}},
-		{"the Qualità pack off", nil, nil, []string{Quality, Traceability}, []string{Quality, Traceability}},
-		{"orders off take traceability", nil, nil, []string{ProductionOrders}, []string{ProductionOrders, Traceability}},
+		{"the Qualità pack off takes the batches", nil, nil, []string{Quality, Traceability}, []string{Batch, Quality, Traceability}},
+		{"orders off take traceability and the batches", nil, nil, []string{ProductionOrders}, []string{ProductionOrders, Batch, Traceability}},
+		{"batches on bring orders and traceability back", []string{ProductionOrders, Batch, Traceability}, []string{Batch}, nil, []string{}},
+		{"batches off alone", nil, nil, []string{Batch}, []string{Batch}},
 		{"traceability on brings orders back", []string{ProductionOrders, Traceability}, []string{Traceability}, nil, []string{}},
 		{"a whole pack off", nil, nil, []string{Equipment, Schedules, FDD}, []string{Equipment, Schedules, FDD}},
 		{"equipment off takes fdd", nil, nil, []string{Equipment}, []string{Equipment, FDD}},
@@ -172,6 +178,9 @@ func TestOwnerOfRoute(t *testing.T) {
 		"/api/downtime/pareto":                                       Downtime,
 		"/api/quality/characteristics/:id/chart":                     Quality,
 		"/api/traceability/lots/:id/trace":                           Traceability,
+		"/api/batches/:id/commands":                                  Batch,
+		"/api/batch-recipes/:id/versions/:v/actions":                 Batch,
+		"/api/batch-equipment/classes":                               Batch,
 		"/api/compliance/audit/verify":                               DataIntegrity,
 		"/api/compliance/signatures/:id":                             ESignature,
 		"/api/haccp/ccps/:id/readings":                               HACCP,

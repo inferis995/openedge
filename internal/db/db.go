@@ -1864,6 +1864,8 @@ func runAutoMigrations(db *sql.DB) error {
 	MigrateBuildings(mctx, db)
 	// After the MES and the CMMS: their records carry custom fields.
 	MigrateCustomFields(mctx, db)
+	// ISA-88 batch control, on the MES's orders and lots (docs/BATCH.md).
+	MigrateBatch(mctx, db)
 	// Its own deadline: the first start fills priority and ack_required
 	// on every existing alarm.
 	actx, acancel := context.WithTimeout(context.Background(), 5*time.Minute)
