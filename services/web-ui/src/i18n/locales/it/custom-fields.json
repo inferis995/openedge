@@ -72,7 +72,9 @@
       "cmms_asset": "cespite",
       "work_order": "ordine di lavoro",
       "downtime_event": "fermo",
-      "quality_sample": "campione"
+      "quality_sample": "campione",
+      "nonconformity": "non conformità",
+      "capa": "CAPA"
     },
     "state": {
       "planned": "pianificato",
@@ -87,6 +89,14 @@
       "quarantine": "in quarantena",
       "blocked": "bloccato",
       "consumed": "consumato",
+      "scrapped": "scartato",
+      "returned": "reso al fornitore",
+      "investigating": "in analisi",
+      "disposition": "disposizione da approvare",
+      "approved": "disposizione approvata",
+      "analysis": "analisi",
+      "actions": "azioni",
+      "verification": "verifica",
       "open": "aperto",
       "assigned": "assegnato",
       "in_progress": "in corso",

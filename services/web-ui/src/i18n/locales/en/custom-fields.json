@@ -72,7 +72,9 @@
       "cmms_asset": "asset",
       "work_order": "work order",
       "downtime_event": "stop",
-      "quality_sample": "sample"
+      "quality_sample": "sample",
+      "nonconformity": "non-conformity",
+      "capa": "CAPA"
     },
     "state": {
       "planned": "planned",
@@ -87,6 +89,14 @@
       "quarantine": "in quarantine",
       "blocked": "blocked",
       "consumed": "consumed",
+      "scrapped": "scrapped",
+      "returned": "returned to supplier",
+      "investigating": "investigating",
+      "disposition": "disposition to approve",
+      "approved": "disposition approved",
+      "analysis": "analysis",
+      "actions": "actions",
+      "verification": "verification",
       "open": "open",
       "assigned": "assigned",
       "in_progress": "in progress",

@@ -6,7 +6,7 @@
 import type { CustomEntity, CustomFieldDef, CustomOption, CustomRole, CustomValues } from '@/api/customFields';
 
 /** The entities members write (an operator's lot, stop, sample, operation, a technician's work order). */
-export const MEMBER_WRITES: CustomEntity[] = ['order_operation', 'lot', 'work_order', 'downtime_event', 'quality_sample'];
+export const MEMBER_WRITES: CustomEntity[] = ['order_operation', 'lot', 'work_order', 'downtime_event', 'quality_sample', 'nonconformity'];
 
 const isEn = (lang: string) => lang.startsWith('en');
 

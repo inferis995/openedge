@@ -37,6 +37,7 @@ type NC struct {
 	LotID            *int64     `json:"lot_id,omitempty"`
 	LotCode          string     `json:"lot_code,omitempty"`
 	LotStatus        string     `json:"lot_status,omitempty"`
+	LotQty           float64    `json:"lot_qty,omitempty"`
 	AssetID          *int       `json:"asset_id,omitempty"`
 	Asset            string     `json:"asset,omitempty"`
 	CharacteristicID *int       `json:"characteristic_id,omitempty"`
@@ -129,7 +130,7 @@ type Actor struct {
 var SystemActor = Actor{Name: "system", Manager: true, CF: customfields.SystemActor}
 
 const ncCols = `n.id, n.number, n.title, n.description, n.source, n.source_ref, n.severity, n.status,
-	n.order_id, COALESCE(o.code, ''), n.operation_id, COALESCE(op.name, ''), n.lot_id, COALESCE(l.code, ''), COALESCE(l.status, ''),
+	n.order_id, COALESCE(o.code, ''), n.operation_id, COALESCE(op.name, ''), n.lot_id, COALESCE(l.code, ''), COALESCE(l.status, ''), COALESCE(l.quantity, 0),
 	n.asset_id, COALESCE(a.name, ''), n.characteristic_id, COALESCE(qc.name, ''), n.sample_id,
 	n.article, n.supplier, n.customer, n.qty_affected, n.uom, n.unit_cost, n.other_cost, n.containment,
 	n.owner_id, COALESCE(NULLIF(u.full_name, ''), u.username, ''), n.due_at, n.occurrences, n.last_occurred_at,
@@ -153,7 +154,7 @@ func (s *Store) scanNC(sc interface{ Scan(...interface{}) error }) (*NC, error) 
 	var due, approved, closed sql.NullTime
 	var effect, custom, costs []byte
 	if err := sc.Scan(&n.ID, &n.Number, &n.Title, &n.Description, &n.Source, &n.SourceRef, &n.Severity, &n.Status,
-		&order, &n.OrderCode, &op, &n.OperationName, &lot, &n.LotCode, &n.LotStatus,
+		&order, &n.OrderCode, &op, &n.OperationName, &lot, &n.LotCode, &n.LotStatus, &n.LotQty,
 		&asset, &n.Asset, &char, &n.Characteristic, &sample,
 		&n.Article, &n.Supplier, &n.Customer, &n.QtyAffected, &n.UOM, &n.UnitCost, &n.OtherCost, &n.Containment,
 		&owner, &n.Owner, &due, &n.Occurrences, &n.LastOccurredAt,

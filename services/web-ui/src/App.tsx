@@ -50,6 +50,7 @@ import MobileWorkOrdersPage from '@/pages/MobileWorkOrdersPage';
 import DowntimePage from '@/pages/DowntimePage';
 import SPCPage from '@/pages/SPCPage';
 import TraceabilityPage from '@/pages/TraceabilityPage';
+import { qualityLaborRoutes, qualityLaborSettingsRoutes } from '@/routes/qualityLaborRoutes';
 import ErpConnectorsPage from '@/pages/ErpConnectorsPage';
 import AuditTrailPage from '@/pages/AuditTrailPage';
 import SignaturesPage from '@/pages/SignaturesPage';
@@ -243,6 +244,7 @@ function App() {
                     <Route path="/downtime" element={<DowntimePage />} />
                     <Route path="/spc" element={<SPCPage />} />
                     <Route path="/traceability" element={<TraceabilityPage />} />
+                    {qualityLaborRoutes()}
                     <Route path="/compliance/audit" element={<AuditTrailPage />} />
                     <Route path="/compliance/signatures" element={<SignaturesPage />} />
                     <Route path="/haccp" element={<HaccpPage />} />
@@ -267,6 +269,7 @@ function App() {
                         <Route path="modules/retention" element={<RetentionPage />} />
                         <Route path="modules/oee-profiles" element={<OEEProfilesPage />} />
                         <Route path="modules/custom-fields" element={<CustomFieldsPage />} />
+                        {qualityLaborSettingsRoutes()}
                         <Route path="notifications" element={<SystemSection section="notifications" />} />
                         <Route path="notifications/escalation" element={<AlarmEscalationPage />} />
                         <Route path="security" element={<SecurityPage />} />

@@ -13,6 +13,7 @@
 //  - settingsSections: everything that configures the product, in one
 //    Impostazioni area with its own menu (/settings/…).
 import type { LucideIcon } from 'lucide-react';
+import { laborNavItems, qualityLaborSettingsItems, qualitySection } from './navQualityLabor';
 import {
     Activity, BarChart3, Bell, Building2, Calculator, ChefHat, ClipboardList, Clock, Cpu, Factory,
     FileText, FolderTree, Gauge, History, LayoutDashboard, LayoutTemplate, Map, MapPin,
@@ -95,6 +96,7 @@ const SETTINGS: SettingsSection[] = [
             // The organization's own fields on orders, lots, machines,
             // articles, work orders… (docs/CUSTOM_FIELDS.md).
             { key: 'nav.custom_fields', path: '/settings/modules/custom-fields', icon: ListPlus, hint: 'nav.hint.custom_fields', scope: 'admin' },
+            ...qualityLaborSettingsItems,
         ],
     },
     {
@@ -248,8 +250,10 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
                 { key: 'nav.recipes', path: '/recipes', icon: ChefHat, hint: 'nav.hint.recipes' },
                 { key: 'nav.spc', path: '/spc', icon: Activity, hint: 'nav.hint.spc' },
                 { key: 'nav.traceability', path: '/traceability', icon: GitBranch, hint: 'nav.hint.traceability' },
+                ...laborNavItems,
             ],
         },
+        qualitySection,
         {
             // The Energia pack: its pages leave the menu when the module is
             // off (the catalog's nav_paths).
