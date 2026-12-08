@@ -22,13 +22,17 @@ routes in [`services/core-api/assessment.go`](../services/core-api/assessment.go
 CLI and MCP in [`services/cli/cmd/assessment.go`](../services/cli/cmd/assessment.go),
 UI under **Sicurezza OT** in the menu.
 
-Later blocks of the pack (not in this one) add the OT asset inventory with
-its vulnerabilities, passive network monitoring (IDS), the NIS2 24/72-hour
-incident procedure, SIEM export, zones and conduits, risk assessment. The
-data model leaves room for them: an answer carries `links` (assets, zones,
-platform evidence), a zone carries `zone_ref` (the zones and conduits model),
-and remediation actions have a `source` (an assessment's gap now; a
-vulnerability or an incident later).
+Later blocks of the pack add the OT asset inventory with its
+vulnerabilities, passive network monitoring (IDS), zones and conduits, risk
+assessment; the NIS2 24/72-hour incident procedure and the SIEM export are
+the modules `nis2_incidents` ([NIS2_INCIDENTS.md](NIS2_INCIDENTS.md)) and
+`siem_export` ([SIEM.md](SIEM.md)). The data model leaves room for them: an
+answer carries `links` (assets, zones, platform evidence), a zone carries
+`zone_ref` (the zones and conduits model), and remediation actions have a
+`source` (an assessment's gap; an incident's response, `source = 'incident'`,
+kept out of the assessment's list of actions; a vulnerability later). An
+incident's lessons learned name the assessment and the questions whose gaps
+it revealed.
 
 ## Who does what
 
