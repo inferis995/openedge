@@ -99,7 +99,9 @@ its code (generated `RECIPE-yymmdd-NNN` when not given), its size (the
 recipe's by default; the materials scale to it), the unit of each unit
 procedure, the formula values that differ from the defaults (within their
 limits), and the **production order** it makes: one given, or a new one
-(code = batch code, item = the recipe's product, source `batch`) — lots
+(code = batch code, item = the recipe's product, source `batch`; like an
+ERP's order, it gets the custom fields' defaults and its required fields are
+left to fill, [CUSTOM_FIELDS.md](CUSTOM_FIELDS.md)) — lots
 hang on orders in the genealogy, and the order follows the batch (started
 with it, completed when it ends, paused when it is aborted). The control
 recipe — the approved procedure with the tags of the units chosen — is kept

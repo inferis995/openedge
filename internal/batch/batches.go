@@ -786,7 +786,7 @@ func (s *Store) orderFor(ctx context.Context, org int, given *int64, code string
 		return 0, conflict("order_exists", "an order %s exists: name it (order_id) or give the batch another code", code)
 	}
 	item, qty, notes := r.Product, size, "Batch "+code+" ("+r.Code+")"
-	o, err := s.MES.CreateOrder(ctx, org, &mes.OrderInput{Code: &code, Item: &item, Quantity: &qty, UOM: &uom, Notes: &notes}, by.Name, "batch", 0, "")
+	o, err := s.MES.CreateOrder(ctx, org, &mes.OrderInput{Code: &code, Item: &item, Quantity: &qty, UOM: &uom, Notes: &notes, Automatic: true}, by.Name, "batch", 0, "")
 	if err != nil {
 		if mes.IsValidation(err) {
 			return 0, invalid("the batch's production order: %v", err)
