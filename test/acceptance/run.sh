@@ -43,6 +43,10 @@
 # answered through the CLI and MCP, evidence, the signed sign-off that
 # freezes it into the audit chain, the PDFs, a re-assessment's delta, a
 # tampered snapshot found, remediation actions, other organizations out.
+# And the NIS2 incidents and the SIEM export (nis2.sh): an incident from an
+# alarm, its deadlines and the e-mail warning at the threshold, the drafts and
+# their PDF, a submission frozen into the audit chain (never from MCP), the
+# assessor's limits, a syslog TCP listener and an HTTP sink that comes back.
 #
 # The real core-api and the real Modbus, S7 and OPC UA drivers run as
 # processes against Postgres, Redis and Mosquitto; plcsim stands in for the
@@ -66,7 +70,9 @@
 # outstation, its control), 15502 and 18086 (SunSpec device, its control),
 # 18885 and 18087 (the relay that cuts a site off the broker, its control),
 # 18084 (the SAP Gateway stand-in, sapmock.py) and 18082 (a second core-api
-# for the MES high-availability check). The webhook sink and the SAP mock are
+# for the MES high-availability check), 18071 and 18072 (the SIEM syslog
+# listener and HTTP sink, siemsink.py). The webhook sink, the SAP mock and the
+# SIEM receivers are
 # allowed by address and port (OPENEDGE_OUTBOUND_ALLOW): the outbound policy
 # refuses loopback otherwise.
 #
@@ -180,7 +186,7 @@ COMMON=(DB_HOST=127.0.0.1 DB_USER="$PGUSER" DB_PASSWORD="$PGPASSWORD" DB_NAME=$D
 env "${COMMON[@]}" MQTT_USERNAME="$MQTT_ADMIN" MQTT_PASSWORD="$MQTT_ADMIN_PASS" REDIS_HOST=127.0.0.1 JWT_SECRET=acceptance-secret-key-minimum-32-chars-ok ENCRYPTION_KEY=acceptance-encryption-key-32byte \
 	OPENEDGE_INITIAL_ADMIN_PASSWORD="$ADMIN_PASS" PORT=18081 FORECAST_ENABLED=false OPENEDGE_PUBLIC_URL=http://127.0.0.1:18081 \
 	OPENEDGE_PUSH_ALLOWED_ENDPOINTS=http://127.0.0.1:18094/ OPENEDGE_ENERGY_PEAK_TICK_SECONDS=2 \
-	OPENEDGE_OUTBOUND_ALLOW=127.0.0.1:18093,127.0.0.1:18084 \
+	OPENEDGE_OUTBOUND_ALLOW=127.0.0.1:18093,127.0.0.1:18084,127.0.0.1:18071,127.0.0.1:18072 OPENEDGE_NIS2_TICK=2s OPENEDGE_SIEM_TICK=500ms \
 	OPENEDGE_AIRPORT_TICK=1s OPENEDGE_AIRPORT_SYSTEMS_TICK=1s OPENEDGE_AIRPORT_AODB_TICK=3s OPENEDGE_FDD_SUMMARY_INTERVAL=3s \
 	OPENEDGE_CMMS_PLAN_INTERVAL=3s OPENEDGE_FDD_LEARN_INTERVAL=1h \
 	OPENEDGE_QUALITY_DUE_TICK=2s OPENEDGE_LABOR_TICK=1s OPENEDGE_SCHED_STATUS_TTL=0 OPENEDGE_OEE_OVERVIEW_TTL=0 \
@@ -593,6 +599,8 @@ check "the actuator holds it" True "$(kstate 's["values"]["1/2/0"]')"
 sub "cmd/write/result/$KNXGW"; sleep 1; write "$(ktid 1/1/2)" 22.5 > /dev/null; wait "$SUB_PID"
 check "the setpoint written and read back" "True written to 1/1/2 and read back" "$(result '["success"]') $(result '["message"]')"
 check "the thermostat holds 22.5" 22.5 "$(kstate 's["values"]["1/1/2"]')"
+# The driver publishes the result, then writes its audit record.
+for _ in $(seq 20); do [ "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM audit_logs WHERE username = 'driver-knx:$KNXGW' AND success")" -ge 2 ] && break; sleep 0.25; done
 check "commands audited by the driver" 2 "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM audit_logs WHERE username = 'driver-knx:$KNXGW' AND success")"
 curl -s "http://127.0.0.1:18096/set?ga=1/3/1&value=60" > /dev/null
 for _ in $(seq 30); do
@@ -2285,6 +2293,7 @@ api PUT "/organizations/$RIVAL/modules" '{"enable":["energy"]}' > /dev/null
 . "$ROOT/test/acceptance/batch.sh"
 . "$ROOT/test/acceptance/assessment.sh"
 . "$ROOT/test/acceptance/ot_assets.sh"
+. "$ROOT/test/acceptance/nis2.sh"
 
 echo
 echo "== $PASS passed, $FAIL failed (logs in $WORK)"

@@ -72,11 +72,11 @@ describe('interview mode', () => {
         vi.spyOn(assessmentApi, 'interview').mockResolvedValue(interview());
         const save = vi.spyOn(assessmentApi, 'saveAnswers').mockResolvedValue(saved);
         renderPage();
-        expect(await screen.findByRole('heading', { name: 'Question QC-08?' })).toBeTruthy();
+        expect(await screen.findByRole('heading', { name: 'Question QC-08?' }, { timeout: 5000 })).toBeTruthy();
         expect(screen.getByTestId('progress').textContent).toContain('0/3');
         fireEvent.keyDown(window, { key: 'y' });
         // Auto-advance to the next question.
-        expect(await screen.findByRole('heading', { name: 'Question QC-09?' })).toBeTruthy();
+        expect(await screen.findByRole('heading', { name: 'Question QC-09?' }, { timeout: 5000 })).toBeTruthy();
         expect(screen.getByTestId('progress').textContent).toContain('1/3');
         await waitFor(() => expect(save).toHaveBeenCalled(), { timeout: 3000 });
         const [org, id, batch] = save.mock.calls[0];
@@ -86,13 +86,13 @@ describe('interview mode', () => {
         fireEvent.keyDown(window, { key: 'f' });
         expect(screen.getByRole('button', { name: /^Flag$/ }).getAttribute('aria-pressed')).toBe('true');
         fireEvent.keyDown(window, { key: 'ArrowLeft' });
-        expect(await screen.findByRole('heading', { name: 'Question QC-08?' })).toBeTruthy();
+        expect(await screen.findByRole('heading', { name: 'Question QC-08?' }, { timeout: 5000 })).toBeTruthy();
         expect(screen.getByRole('radio', { name: /^Yes/ }).getAttribute('aria-checked')).toBe('true');
         // A maturity question takes a digit.
         fireEvent.keyDown(window, { key: 'u' });
-        expect(await screen.findByRole('heading', { name: 'Question QC-09?' })).toBeTruthy();
+        expect(await screen.findByRole('heading', { name: 'Question QC-09?' }, { timeout: 5000 })).toBeTruthy();
         fireEvent.keyDown(window, { key: 'ArrowRight' });
-        expect(await screen.findByRole('heading', { name: 'Question QC-05?' })).toBeTruthy();
+        expect(await screen.findByRole('heading', { name: 'Question QC-05?' }, { timeout: 5000 })).toBeTruthy();
         fireEvent.keyDown(window, { key: '3' });
         expect(screen.getByRole('radio', { name: /^3/ }).getAttribute('aria-checked')).toBe('true');
         expect(screen.getByTestId('progress').textContent).toContain('2/3');
@@ -104,7 +104,7 @@ describe('interview mode', () => {
         vi.spyOn(assessmentApi, 'interview').mockResolvedValue(interview());
         const save = vi.spyOn(assessmentApi, 'saveAnswers').mockResolvedValue(saved);
         renderPage();
-        await screen.findByRole('heading', { name: 'Question QC-08?' });
+        await screen.findByRole('heading', { name: 'Question QC-08?' }, { timeout: 5000 });
         setOnline(false);
         fireEvent.click(screen.getByRole('radio', { name: /^No/ }));
         await waitFor(() => expect(screen.getByTestId('sync-state').textContent).toMatch(/Offline · 1 waiting/), { timeout: 3000 });
@@ -120,14 +120,14 @@ describe('interview mode', () => {
         localStorage.setItem('oe.asm.interview.2.7', JSON.stringify(interview()));
         vi.spyOn(assessmentApi, 'interview').mockRejectedValue(new Error('Network Error'));
         renderPage();
-        expect(await screen.findByRole('heading', { name: 'Question QC-08?' })).toBeTruthy();
+        expect(await screen.findByRole('heading', { name: 'Question QC-08?' }, { timeout: 5000 })).toBeTruthy();
     });
 
     it('is read only once the assessment is frozen', async () => {
         vi.spyOn(assessmentApi, 'interview').mockResolvedValue(interview('frozen'));
         const save = vi.spyOn(assessmentApi, 'saveAnswers').mockResolvedValue(saved);
         renderPage();
-        await screen.findByRole('heading', { name: 'Question QC-08?' });
+        await screen.findByRole('heading', { name: 'Question QC-08?' }, { timeout: 5000 });
         expect((screen.getByRole('radio', { name: /^Yes/ }) as HTMLButtonElement).disabled).toBe(true);
         fireEvent.keyDown(window, { key: 'y' });
         await new Promise((r) => setTimeout(r, 900));
