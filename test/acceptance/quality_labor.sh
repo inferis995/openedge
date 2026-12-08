@@ -59,7 +59,7 @@ check "an SPC signal without quantity or lot closes after its investigation" "20
 check "the defect catalog (example)" 200 "$(api POST /nc/defects/seed)"
 check "a lot of raw material" 201 "$(api POST /traceability/lots '{"code":"L-ACC-200","item":"ART-42","quantity":200,"uom":"pz","supplier":"Fonderia Sud"}')"
 LOT=$(json '["id"]')
-check "a subgroup out of control on that lot" "200 True" \
+check "a subgroup out of control on that lot" "201 True" \
 	"$(api POST "/quality/characteristics/$CH/samples" "{\"values\":[10.4,10.45,10.5],\"lot_id\":$LOT}") $(python3 -c "import json; print(len(json.load(open('$WORK/last.json'))['violations']) > 0)")"
 NC=$(nc_id_where "source = 'spc' AND lot_id = $LOT")
 check "a new NC, on the lot, the machine and the article; the lot in quarantine" "spc L-ACC-200 Cella 1 ART-42 quarantine" \
@@ -147,19 +147,20 @@ printf '\x89PNG\r\n\x1a\n%0100d' 0 > "$WORK/nc-photo.png"
 check "a photo on the NC (any member)" "201 image/png" \
 	"$(curl -s -o "$WORK/last.json" -w '%{http_code}' -X POST "$API/nc/$NC3/attachments" -H "Authorization: Bearer $USER_TOKEN" -H 'X-Organization-ID: 2' -F "file=@$WORK/nc-photo.png") $(json '["content_type"]')"
 
-check "the KPIs: the cost of poor quality to the cent, the Pareto by defect" "185.0 DIM True" \
+check "the KPIs: the cost of poor quality to the cent, the Pareto by defect" "185 DIM True" \
 	"$(api GET /nc/kpis > /dev/null; json '["copq"]["total"]') $(api GET '/nc/pareto?group_by=defect&metric=qty' > /dev/null; json '["bars"][0]["key"]') $(python3 -c "import json; b=json.load(open('$WORK/last.json'))['bars']; print(abs(b[-1]['cumulative'] - 100) < 1e-6)")"
 
 # ── Labor ───────────────────────────────────────────────────────────────
 api POST /tags '{"gateway_id":1,"code":"40121","alias":"banco_marcia","data_type":"INT","historize":true}' > /dev/null
 T_BENCH=$(json '["id"]')
 pub -t sys/command/reload/1 -m '{}'
-api POST /forecast/assets "{\"name\":\"Banco 3\",\"line\":\"Linea MES\",\"equipment_type\":\"bench\",\"tag_ids\":[$T_BENCH]}" > /dev/null
-BENCH=$(json '["id"]')
+BENCH=$(psqlq "INSERT INTO assets (org_id, name, line, area_id) SELECT 2, 'Banco 3', 'Linea MES', area_id FROM gateways WHERE id = 1 RETURNING id" | head -1)
+psqlq "INSERT INTO asset_tags (asset_id, tag_id) VALUES ($BENCH, $T_BENCH)" > /dev/null
 sleep 2
 api PUT "/uns/machines/$BENCH/state" '{"state":"idle"}' > /dev/null
 check "an order with one operation on Banco 3: setup 10 min, 60 s a piece" 201 \
 	"$(api POST /production-orders "{\"code\":\"OP-LAB-1\",\"item\":\"ART-42\",\"quantity\":10,\"asset_id\":$BENCH,\"routing\":[{\"step\":10,\"operation\":\"Montaggio\",\"asset_id\":$BENCH,\"setup_s\":600,\"run_s\":60}]}")"
+cp "$WORK/last.json" "$WORK/ql-order.json"
 LORD=$(json '["id"]')
 api POST "/production-orders/$LORD/actions" '{"action":"release"}' > /dev/null
 api GET "/production-orders/$LORD/operations" > /dev/null

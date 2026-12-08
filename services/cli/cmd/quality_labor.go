@@ -100,7 +100,7 @@ var ncShowCmd = &cobra.Command{
 var ncCreateCmd = &cobra.Command{
 	Use: "create", Short: "Open an NC (--title, --source operator|customer|supplier|audit|internal, --lot, --qty, --defects BAV=12,DIM=8)",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		body := map[string]interface{}{"title": qlTitle, "description": qlDesc, "source": qlSource}
+		body := map[string]interface{}{"title": qlTitle, "description": qlDesc, "source": qlNewSource}
 		if qlSeverity != "" {
 			body["severity"] = qlSeverity
 		}
@@ -240,8 +240,8 @@ var capaRootCmd = &cobra.Command{
 var capaActionAddCmd = &cobra.Command{
 	Use: "action <id> <description>", Short: "Add an action (--kind containment|corrective|preventive, --owner)", Args: cobra.ExactArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		body := map[string]interface{}{"kind": qlKind, "description": args[1]}
-		if qlKind == "" {
+		body := map[string]interface{}{"kind": qlActionKind, "description": args[1]}
+		if qlActionKind == "" {
 			body["kind"] = "corrective"
 		}
 		if qlOwner > 0 {
@@ -363,7 +363,7 @@ var laborSummaryCmd = &cobra.Command{
 		if p != "" {
 			sep = "&"
 		}
-		return getPrint("/api/labor/summary" + p + sep + "group_by=" + url.QueryEscape(qlGroup))
+		return getPrint("/api/labor/summary" + p + sep + "group_by=" + url.QueryEscape(qlLaborGroup))
 	},
 }
 
@@ -394,6 +394,10 @@ var laborExportCmd = &cobra.Command{
 }
 
 var qlOutput string
+
+// A flag's default is written to its variable when the flag is defined:
+// flags with a default have variables of their own.
+var qlNewSource, qlActionKind, qlLaborGroup string
 
 // rawPut PUTs a JSON body and answers the raw bytes.
 func rawPut(path string, body interface{}) ([]byte, error) {
@@ -437,7 +441,7 @@ func init() {
 	f := ncCreateCmd.Flags()
 	f.StringVar(&qlTitle, "title", "", "what is wrong")
 	f.StringVar(&qlDesc, "description", "", "the details")
-	f.StringVar(&qlSource, "source", "operator", "operator, customer, supplier, audit or internal")
+	f.StringVar(&qlNewSource, "source", "operator", "operator, customer, supplier, audit or internal")
 	f.StringVar(&qlSeverity, "severity", "", "minor, major or critical")
 	f.StringVar(&qlLot, "lot", "", "the lot's code (it goes to quarantine)")
 	f.IntVar(&qlMachine, "machine", 0, "the machine")
@@ -471,7 +475,7 @@ func init() {
 	capaCreateCmd.Flags().StringVar(&qlKind, "kind", "", "corrective or preventive")
 	capaCreateCmd.Flags().IntVar(&qlOwner, "owner", 0, "owner (user id)")
 	capaRootCmd.Flags().StringVar(&qlRoot, "text", "", "the root cause")
-	capaActionAddCmd.Flags().StringVar(&qlKind, "kind", "corrective", "containment, corrective or preventive")
+	capaActionAddCmd.Flags().StringVar(&qlActionKind, "kind", "corrective", "containment, corrective or preventive")
 	capaActionAddCmd.Flags().IntVar(&qlOwner, "owner", 0, "owner (user id)")
 	capaDoneCmd.Flags().StringVar(&qlNote, "note", "", "the evidence: what was done")
 	capa8DCmd.Flags().StringVarP(&qlOutput, "output", "o", "", "file (- for stdout)")
@@ -508,7 +512,7 @@ func init() {
 	laborCorrectCmd.Flags().StringVar(&qlActivity, "activity", "", "activity code")
 	laborCorrectCmd.Flags().StringVar(&qlReason, "reason", "", "why (kept with the correction)")
 	period(laborSummaryCmd)
-	laborSummaryCmd.Flags().StringVar(&qlGroup, "by", "operator", "operator, activity, order, machine, area or day")
+	laborSummaryCmd.Flags().StringVar(&qlLaborGroup, "by", "operator", "operator, activity, order, machine, area or day")
 	period(laborEfficiencyCmd)
 	laborEfficiencyCmd.Flags().Int64Var(&qlOrder, "order", 0, "one order")
 	period(laborExportCmd)

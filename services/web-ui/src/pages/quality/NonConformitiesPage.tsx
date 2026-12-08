@@ -124,13 +124,13 @@ export default function NonConformitiesPage() {
                                 <TableBody>
                                     {page.visible.map((n) => (
                                         <TableRow key={n.id} className="cursor-pointer" onClick={() => show(n.id)}>
-                                            <TableCell className="font-mono text-xs">{n.number}</TableCell>
+                                            <TableCell className="whitespace-nowrap font-mono text-xs">{n.number}</TableCell>
                                             <TableCell className="max-w-72 truncate font-medium">{n.title}{n.occurrences > 1 && <span className="ml-1 text-xs text-muted-foreground">×{n.occurrences}</span>}</TableCell>
                                             <TableCell><NcStatusBadge status={n.status} /></TableCell>
                                             <TableCell><SeverityBadge severity={n.severity} /></TableCell>
                                             {vis('source') && <TableCell>{t(`qnc.source.${n.source}`)}</TableCell>}
                                             {vis('machine') && <TableCell>{n.asset || '—'}</TableCell>}
-                                            {vis('lot') && <TableCell>{n.lot_code || '—'}</TableCell>}
+                                            {vis('lot') && <TableCell className="whitespace-nowrap font-mono text-xs">{n.lot_code || '—'}</TableCell>}
                                             {vis('qty') && <TableCell className="text-right tabular-nums">{fmtNum(n.qty_affected, 2)}</TableCell>}
                                             {vis('owner') && <TableCell>{n.owner || '—'}</TableCell>}
                                             {vis('due') && <TableCell className={n.overdue ? 'font-medium text-status-critical' : ''}>{n.due_at ? new Date(n.due_at).toLocaleDateString() : '—'}</TableCell>}
