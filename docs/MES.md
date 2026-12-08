@@ -25,6 +25,10 @@ background work skips it (counters, detection, automatic samples, the ERP
 scheduler, the loss tree), the CLI and MCP say *module "x" is switched off*,
 and its menu entries and panel sections disappear. Data is kept.
 
+Batches executed by ISA-88 master recipes, phase by phase on the units, with
+their electronic batch record, are the `batch` module on top of these:
+[BATCH.md](BATCH.md).
+
 The code: `internal/mes` (logic and queries), `internal/mes/spc` (the
 statistics), `internal/mes/erp` (mapping, CSV, JSON), `internal/db/mes.go`
 (tables), `internal/handlers/mes.go` (HTTP), `services/core-api/mes.go`
