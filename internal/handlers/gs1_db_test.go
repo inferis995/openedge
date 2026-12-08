@@ -33,7 +33,7 @@ func TestGS1LabelsAndScan(t *testing.T) {
 
 	a := f.articles()
 	lot := f.lotDates()
-	digitalLink := f.labels(a, lot)
+	digitalLink := f.labels(&a, lot)
 	f.scan(digitalLink, lot)
 }
 
@@ -84,7 +84,7 @@ func (f *gs1Fix) lotDates() *mes.Lot {
 }
 
 // labels: the lot's and the article's, the settings, a lot without one.
-func (f *gs1Fix) labels(a Article, lot *mes.Lot) string {
+func (f *gs1Fix) labels(a *Article, lot *mes.Lot) string {
 	t := f.t
 	w := forecastCall(t, f.h.LotLabel, http.MethodGet, "/api/traceability/lots/x/gs1", gs1ID(lot.ID), 1, nil)
 	var l Label
