@@ -1446,6 +1446,7 @@ func main() {
 		// The Compliance pack: audit trail, signatures, retention, HACCP
 		// (docs/COMPLIANCE.md).
 		registerCompliance(router, database, authService, redisClient)
+		registerQualityLabor(router, database, haNode) // non-conformities, CAPA, operator labor (docs/QUALITY_NC.md, docs/LABOR.md)
 
 		// Dashboard overview — un singolo endpoint che aggrega tutto
 		// quello che la pagina dashboard mostra (system / alarms / gateways

@@ -95,7 +95,7 @@ func (m *Mapping) Validate() error {
 		}
 	}
 	for k, v := range m.Confirmations {
-		if !known(ConfirmationFields, k) && !IsCustomField(k) {
+		if !known(ConfirmationFields, k) && !IsCustomField(k) && !IsLaborField(k) {
 			return fmt.Errorf("mapping.confirmations: unknown field %q (%s)", k, strings.Join(ConfirmationFields, ", "))
 		}
 		if strings.TrimSpace(v) == "" || len(v) > 120 {
@@ -108,7 +108,7 @@ func (m *Mapping) Validate() error {
 		fields []string
 	}{{"operations", m.Operations, OperationFields}, {"operation_confirmations", m.OperationConfirmations, OperationConfirmationFields}} {
 		for k, v := range sec.m {
-			if !known(sec.fields, k) && !IsCustomField(k) {
+			if !known(sec.fields, k) && !IsCustomField(k) && (sec.name != "operation_confirmations" || !IsLaborField(k)) {
 				return fmt.Errorf("mapping.%s: unknown field %q (%s)", sec.name, k, strings.Join(sec.fields, ", "))
 			}
 			if strings.TrimSpace(v) == "" || len(v) > 120 {
@@ -514,6 +514,9 @@ type Confirmation struct {
 	// Custom are the order's custom fields, by key, as text: those the
 	// mapping names (custom.<key>) are written.
 	Custom map[string]string
+	// Labor is the labor clocked on the order (module labor): written
+	// when the mapping names its fields.
+	Labor *Labor
 }
 
 func (c *Confirmation) values(layout string) map[string]string {
@@ -533,6 +536,9 @@ func (c *Confirmation) values(layout string) map[string]string {
 	for k, v := range c.Custom {
 		out[CustomPrefix+k] = v
 	}
+	for k, v := range c.Labor.texts() {
+		out[k] = v
+	}
 	return out
 }
 
@@ -541,7 +547,7 @@ func (c *Confirmation) values(layout string) map[string]string {
 func WriteCSV(w io.Writer, delim rune, m *Mapping, layout string, list []Confirmation) error {
 	cw := csv.NewWriter(w)
 	cw.Comma = delim
-	fields := append(append([]string{}, ConfirmationFields...), customKeys(m.Confirmations)...)
+	fields := append(append(append([]string{}, ConfirmationFields...), laborKeys(m.Confirmations)...), customKeys(m.Confirmations)...)
 	head := make([]string, len(fields))
 	for i, f := range fields {
 		head[i] = m.confirmation(f)
@@ -587,10 +593,13 @@ func SafeCell(s string) string {
 func (c *Confirmation) JSON(m *Mapping, layout string) map[string]interface{} {
 	out := map[string]interface{}{}
 	v := c.values(layout)
-	for _, f := range append(append([]string{}, ConfirmationFields...), customKeys(m.Confirmations)...) {
+	for _, f := range append(append(append([]string{}, ConfirmationFields...), laborKeys(m.Confirmations)...), customKeys(m.Confirmations)...) {
 		var val interface{} = v[f]
 		if f == ConfGood || f == ConfScrap {
 			val = map[string]float64{ConfGood: c.Good, ConfScrap: c.Scrap}[f]
+		}
+		if IsLaborField(f) {
+			val = c.Labor.numbers()[f]
 		}
 		if v[f] == "" {
 			continue

@@ -170,6 +170,9 @@ type OperationConfirmation struct {
 	// Custom are the operation's custom fields, by key, as text: those the
 	// mapping names (custom.<key>) are written.
 	Custom map[string]string
+	// Labor is the labor clocked on the operation (module labor): written
+	// when the mapping names its fields.
+	Labor *Labor
 }
 
 // JSONStyle is how a confirmation's values are written.
@@ -228,6 +231,9 @@ func (c *OperationConfirmation) values(st *JSONStyle) map[string]interface{} {
 	for k, v := range c.Custom {
 		out[CustomPrefix+k] = v
 	}
+	for k, v := range c.Labor.numbers() {
+		out[k] = st.number(v)
+	}
 	return out
 }
 
@@ -245,7 +251,7 @@ func (c *OperationConfirmation) JSON(m *Mapping, st *JSONStyle) map[string]inter
 				fields = append(fields, f)
 			}
 		}
-		fields = append(fields, customKeys(m.OperationConfirmations)...)
+		fields = append(append(fields, laborKeys(m.OperationConfirmations)...), customKeys(m.OperationConfirmations)...)
 	}
 	for _, f := range fields {
 		val := v[f]
@@ -260,7 +266,8 @@ func (c *OperationConfirmation) JSON(m *Mapping, st *JSONStyle) map[string]inter
 // WriteOperationsCSV writes operation confirmations with a header row.
 func WriteOperationsCSV(w io.Writer, delim rune, m *Mapping, layout string, list []OperationConfirmation) error {
 	rows := make([][]string, 0, len(list)+1)
-	fields := append(append([]string{}, OperationConfirmationFields...), customKeys(m.OperationConfirmations)...)
+	fields := append(append(append([]string{}, OperationConfirmationFields...), laborKeys(m.OperationConfirmations)...),
+		customKeys(m.OperationConfirmations)...)
 	head := make([]string, len(fields))
 	for i, f := range fields {
 		head[i] = m.operationConfirmation(f)

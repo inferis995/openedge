@@ -52,6 +52,12 @@ type Hooks struct {
 	// CurrentValue is a tag's current good value (core-api's real-time
 	// cache): where an order's counters start when it starts or resumes.
 	CurrentValue func(tagID int) (float64, bool)
+	// SampleRecorded: a subgroup was recorded and judged (the
+	// non-conformities of module quality_nc open from it).
+	SampleRecorded func(ctx context.Context, org int, c *Characteristic, r *SampleResult)
+	// LotStatusChanged: a lot was created in, or moved to, a state
+	// (previous "" for a new lot): a lot put in quarantine opens its NC.
+	LotStatusChanged func(ctx context.Context, org int, l *Lot, previous string)
 }
 
 // Store reads and writes the MES tables. Every method is scoped to one

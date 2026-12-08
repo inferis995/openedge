@@ -377,6 +377,9 @@ func (s *Store) AddSample(ctx context.Context, org, id int, in *SampleInput, sou
 	_, _ = s.DB.ExecContext(ctx, `UPDATE quality_characteristics SET last_sampled_at = GREATEST(COALESCE(last_sampled_at, $2), $2) WHERE id = $1`, id, at)
 	res := &SampleResult{Sample: Sample{ID: sid, TakenAt: at, Values: in.Values, SampleSize: in.SampleSize, Defects: in.Defects,
 		OrderID: in.OrderID, LotID: in.LotID, Source: source, By: by, Note: in.Note, Violations: []int{}, Custom: custom}, Violations: []int{}}
+	if s.Hooks.SampleRecorded != nil {
+		defer func() { s.Hooks.SampleRecorded(ctx, org, c, res) }()
+	}
 	if c.Limits == nil {
 		return res, nil
 	}

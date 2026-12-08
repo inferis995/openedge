@@ -92,6 +92,10 @@ const (
 	Downtime         = "downtime"
 	Quality          = "quality"
 	Traceability     = "traceability"
+	// Non-conformities and CAPA (Qualità, docs/QUALITY_NC.md) and operator
+	// labor time (Produzione, docs/LABOR.md).
+	QualityNC = "quality_nc"
+	Labor     = "labor"
 	// Advanced buildings (docs/BUILDINGS.md, docs/AIRPORT.md, docs/CMMS.md).
 	FDD     = "fdd"
 	Airport = "airport"
@@ -282,6 +286,12 @@ var Catalog = []Module{
 			En: "Asset registry linked to equipment, work orders from alarms, FDD faults, plans and by hand, checklists, spare parts and stock, hours and costs, condition-based maintenance, technician app, MTBF/MTTR."},
 		NavPaths:    []string{"/cmms", "/cmms/assets", "/cmms/parts", "/m/work-orders"},
 		APIPrefixes: []string{"/api/cmms"}},
+	{Key: Labor, Pack: PackProduction, Requires: []string{ProductionOrders},
+		Name: Name{It: "Ore operatore", En: "Operator labor time"},
+		Description: Name{It: "Timbrature su ordini, fasi e attività indirette (attrezzaggio, pulizia, formazione, attese, manutenzione) da pannello, telefono e badge o QR; più operatori per fase e più macchine per operatore, stop a fine turno, correzioni motivate, efficienza standard/effettivo, costi per ruolo, export CSV ed ERP.",
+			En: "Clocking on orders, operations and indirect activities (setup, cleaning, training, waiting, maintenance) from the panel, the phone and a badge or QR; several operators per operation and several machines per operator, stop at shift end, corrections with a reason, standard vs actual efficiency, cost per role, CSV and ERP export."},
+		NavPaths:    []string{"/labor", "/m/labor", "/settings/modules/labor"},
+		APIPrefixes: []string{"/api/labor"}},
 
 	// ---- Edifici/BMS -------------------------------------------------------
 	{Key: Equipment, Pack: PackBuildings,
@@ -342,6 +352,12 @@ var Catalog = []Module{
 			En: "Raw material and produced lots, consumption per order, forward and backward genealogy with the process values."},
 		NavPaths:    []string{"/traceability"},
 		APIPrefixes: []string{"/api/traceability"}},
+	{Key: QualityNC, Pack: PackQuality,
+		Name: Name{It: "Non conformità e CAPA", En: "Non-conformities and CAPA"},
+		Description: Name{It: "Non conformità da SPC, campioni, lotti in quarantena, operatori, clienti, fornitori e audit; codici difetto, disposizione (uso così com'è, rilavorazione, riparazione, scarto, reso) che muove il lotto, firma elettronica; CAPA con 5 perché, Ishikawa, azioni e verifica di efficacia, rapporto 8D; Pareto e costo della non qualità.",
+			En: "Non-conformities from SPC, samples, quarantined lots, operators, customers, suppliers and audits; defect codes, disposition (use as is, rework, repair, scrap, return) that moves the lot, electronic signature; CAPA with 5 Whys, Ishikawa, actions and effectiveness check, 8D report; Pareto and cost of poor quality."},
+		NavPaths:    []string{"/quality/nc", "/quality/capa", "/quality/dashboard", "/settings/modules/quality"},
+		APIPrefixes: []string{"/api/nc", "/api/capa"}},
 	// ---- Aeroporti ---------------------------------------------------------
 	{Key: Airport, Pack: PackAirport,
 		Name: Name{It: "Aeroporto", En: "Airport"},

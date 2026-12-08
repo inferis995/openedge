@@ -498,6 +498,7 @@ func (s *Store) pushSAP(ctx context.Context, org int, c *Connector, ss *sapSessi
 	}
 	for i := range ops {
 		conf := operationConfirmationOf(&ops[i].Order, &ops[i].Operation)
+		conf.Labor = s.laborOf(ctx, org, ops[i].Order.ID, ops[i].Operation.ID)
 		if serr := send(true, ops[i].Operation.ID, ops[i].Order.Code+"/"+conf.Operation, &conf); serr != nil {
 			return res, serr
 		}
@@ -509,7 +510,8 @@ func (s *Store) pushSAP(ctx context.Context, org int, c *Connector, ss *sapSessi
 	for i := range orders {
 		o := &orders[i]
 		conf := erp.OperationConfirmation{Code: o.Code, ExternalRef: o.ExternalRef, Operation: c.Config.SAP.DefaultOperation,
-			Machine: o.AssetName, Good: o.Good, Scrap: o.Scrap, UOM: o.UOM, StartedAt: o.StartedAt, CompletedAt: o.CompletedAt, Final: true}
+			Machine: o.AssetName, Good: o.Good, Scrap: o.Scrap, UOM: o.UOM, StartedAt: o.StartedAt, CompletedAt: o.CompletedAt, Final: true,
+			Labor: s.laborOf(ctx, org, o.ID, 0)}
 		if serr := send(false, o.ID, o.Code, &conf); serr != nil {
 			return res, serr
 		}
