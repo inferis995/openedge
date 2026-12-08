@@ -17,7 +17,7 @@ import (
 //   - ot_ids_settings / ot_ids_zone_learning: the learning period of the
 //     organization and of a zone put back in learning, thresholds, which
 //     detections become alarms and incidents;
-//   - ot_ids_baseline: the expected behaviour, learned or accepted by a
+//   - ot_ids_baseline: the expected behavior, learned or accepted by a
 //     person (pairs with their hours, protocols, functions that change a
 //     device, devices, accepted scanners and conflicts);
 //   - ot_ids_detections: what departs from it, one open record per cause

@@ -324,7 +324,7 @@ func (s *Store) CreateSensor(ctx context.Context, org int, in *SensorInput, a *A
 	}
 	if st.LearningStartedAt == nil && st.LearningDays > 0 {
 		now := s.now()
-		if _, err := s.DB.ExecContext(ctx, `UPDATE ot_ids_settings SET learning_started_at = $2, learning_until = $3 WHERE org_id = $1`,
+		if _, err = s.DB.ExecContext(ctx, `UPDATE ot_ids_settings SET learning_started_at = $2, learning_until = $3 WHERE org_id = $1`,
 			org, now, now.Add(time.Duration(st.LearningDays)*24*time.Hour)); err != nil {
 			return nil, err
 		}
@@ -346,7 +346,7 @@ func (s *Store) UpdateSensor(ctx context.Context, org int, id int64, in *SensorI
 	if err != nil {
 		return nil, err
 	}
-	if err := s.checkRefs(ctx, org, in.AreaID, in.ZoneID); err != nil {
+	if err = s.checkRefs(ctx, org, in.AreaID, in.ZoneID); err != nil {
 		return nil, err
 	}
 	name, desc, enabled, cert := cur.Name, cur.Description, cur.Enabled, cur.CertSHA256

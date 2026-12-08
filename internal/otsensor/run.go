@@ -186,14 +186,14 @@ func readFile(name string, feed func(packetSource) error) error {
 		return err
 	}
 	if string(magic) == "\x0a\x0d\x0d\x0a" {
-		r, err := pcapgo.NewNgReader(br, pcapgo.DefaultNgReaderOptions)
-		if err != nil {
-			return err
+		ng, nerr := pcapgo.NewNgReader(br, pcapgo.DefaultNgReaderOptions)
+		if nerr != nil {
+			return nerr
 		}
-		if r.LinkType() != layers.LinkTypeEthernet {
-			return fmt.Errorf("link type %s: only Ethernet captures are read", r.LinkType())
+		if ng.LinkType() != layers.LinkTypeEthernet {
+			return fmt.Errorf("link type %s: only Ethernet captures are read", ng.LinkType())
 		}
-		return feed(r)
+		return feed(ng)
 	}
 	r, err := pcapgo.NewReader(br)
 	if err != nil {
@@ -226,7 +226,8 @@ func watchDir(ctx context.Context, c *Config, feed func(packetSource) error, put
 		names := []string{}
 		for _, e := range ents {
 			n := e.Name()
-			if e.IsDir() || !(strings.HasSuffix(n, ".pcap") || strings.HasSuffix(n, ".pcapng") || strings.HasSuffix(n, ".cap") || strings.Contains(n, ".pcap")) {
+			capture := strings.Contains(n, ".pcap") || strings.HasSuffix(n, ".cap")
+			if e.IsDir() || !capture {
 				continue
 			}
 			names = append(names, n)

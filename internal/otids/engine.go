@@ -1,6 +1,6 @@
 // Package otids is the passive IDS of the Sicurezza OT pack (module ot_ids,
 // docs/OT_IDS.md): the sensors and their tokens, the ingestion of their
-// batches, the expected behaviour learned per organization and zone, the
+// batches, the expected behavior learned per organization and zone, the
 // detections of what departs from it, their alarms through the ISA-18.2
 // path and, when a NIS2 incident module is wired, their incidents, and the
 // hosts seen fed to the inventory as a discovery source.
@@ -64,7 +64,7 @@ type AssetRef struct {
 	Name   string
 }
 
-// Known is an expected behaviour already in the baseline.
+// Known is an expected behavior already in the baseline.
 type Known struct {
 	Hours int // bitmask of the local hours a pair talked in
 	Count int64
@@ -264,7 +264,8 @@ func Evaluate(b *otwire.Batch, e *Env) ([]Learn, []Candidate) {
 	}
 	hosts := map[string]*host{}
 	seenIP := map[string]bool{}
-	for _, d := range b.Devices {
+	for di := range b.Devices {
+		d := &b.Devices[di]
 		if d.IP != "" && !Plant(d.IP) {
 			continue
 		}
@@ -273,7 +274,8 @@ func Evaluate(b *otwire.Batch, e *Env) ([]Learn, []Candidate) {
 			seenIP[d.IP] = true
 		}
 	}
-	for _, f := range b.Flows {
+	for fi := range b.Flows {
+		f := &b.Flows[fi]
 		for _, ip := range []string{f.SrcIP, f.DstIP} {
 			if seenIP[ip] || !Plant(ip) || !unicast(ip) {
 				continue

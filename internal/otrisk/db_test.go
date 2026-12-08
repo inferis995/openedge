@@ -71,7 +71,7 @@ func TestRiskLifecycle(t *testing.T) {
 	as := &otassets.Store{DB: conn}
 	q := func(query string, args ...interface{}) string {
 		var v sql.NullString
-		if err := conn.QueryRow(query, args...).Scan(&v); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		if err := conn.QueryRowContext(ctx, query, args...).Scan(&v); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			t.Fatalf("%s: %v", query, err)
 		}
 		return v.String
@@ -89,10 +89,10 @@ func TestRiskLifecycle(t *testing.T) {
 	)
 
 	// A reader does not write; a risk on no zone is refused.
-	if _, err := st.Create(ctx, 1, &otrisk.Input{ZoneID: &cell.ID, ThreatKey: sp("T01")}, reader); !errors.Is(err, otrisk.ErrForbidden) {
+	if _, err = st.Create(ctx, 1, &otrisk.Input{ZoneID: &cell.ID, ThreatKey: sp("T01")}, reader); !errors.Is(err, otrisk.ErrForbidden) {
 		t.Fatalf("reader: %v", err)
 	}
-	if _, err := st.Create(ctx, 1, &otrisk.Input{ThreatKey: sp("T01")}, admin); !otrisk.IsValidation(err) {
+	if _, err = st.Create(ctx, 1, &otrisk.Input{ThreatKey: sp("T01")}, admin); !otrisk.IsValidation(err) {
 		t.Fatalf("no zone: %v", err)
 	}
 	// From the catalog: ransomware, likelihood 3, production 5 → 15, high.
@@ -133,7 +133,7 @@ func TestRiskLifecycle(t *testing.T) {
 	}
 
 	// Accepted as it is; a change of the residual leaves it lapsed.
-	r, err = st.Accept(ctx, 1, r.ID, otrisk.Approval{Kind: "approval", By: "alice", Name: "Alice"}, "", admin)
+	r, err = st.Accept(ctx, 1, r.ID, &otrisk.Approval{Kind: "approval", By: "alice", Name: "Alice"}, "", admin)
 	if err != nil || !r.AcceptanceValid || r.Status != "accepted" || r.AcceptUntil == nil || r.Treatment != "accept" {
 		t.Fatalf("accept: %+v %v", r, err)
 	}
@@ -166,12 +166,12 @@ func TestRiskLifecycle(t *testing.T) {
 	if err != nil || len(sl) != 1 || sl[0].Suggested != 4 || sl[0].Status != "raise" || !strings.Contains(sl[0].Driver, r2.Number) {
 		t.Fatalf("sl: %+v %v", sl, err)
 	}
-	if z, err := st.ApplySL(ctx, 1, cell.ID, admin); err != nil || z.SLTarget != 4 {
-		t.Fatalf("apply: %+v %v", z, err)
+	if z, zerr := st.ApplySL(ctx, 1, cell.ID, admin); zerr != nil || z.SLTarget != 4 {
+		t.Fatalf("apply: %+v %v", z, zerr)
 	}
 
 	// A review, then the trend.
-	if _, err := st.CreateReview(ctx, 1, "Riesame 2026", "", admin); err != nil {
+	if _, err = st.CreateReview(ctx, 1, "Riesame 2026", "", admin); err != nil {
 		t.Fatal(err)
 	}
 	revs, err := st.Reviews(ctx, 1)
@@ -189,7 +189,7 @@ func TestRiskLifecycle(t *testing.T) {
 	if err != nil || th.Key != "ORG-01" || !th.Custom {
 		t.Fatalf("threat: %+v %v", th, err)
 	}
-	if _, err := st.Create(ctx, 1, &otrisk.Input{ZoneID: &cell.ID, ThreatKey: sp("ORG-01")}, admin); err != nil {
+	if _, err = st.Create(ctx, 1, &otrisk.Input{ZoneID: &cell.ID, ThreatKey: sp("ORG-01")}, admin); err != nil {
 		t.Fatal(err)
 	}
 	if list, _ := st.Threats(ctx, 2); len(list) != len(otrisk.Catalog) {
@@ -197,13 +197,13 @@ func TestRiskLifecycle(t *testing.T) {
 	}
 
 	// Another organization.
-	if _, err := st.Get(ctx, 2, r.ID); !errors.Is(err, otrisk.ErrNotFound) {
+	if _, err = st.Get(ctx, 2, r.ID); !errors.Is(err, otrisk.ErrNotFound) {
 		t.Errorf("rival get: %v", err)
 	}
 	if list, _ := st.List(ctx, 2, &otrisk.Filter{}); len(list) != 0 {
 		t.Error("rival lists")
 	}
-	if _, err := st.Create(ctx, 2, &otrisk.Input{ZoneID: &cell.ID, ThreatKey: sp("T01")}, rival); !otrisk.IsValidation(err) {
+	if _, err = st.Create(ctx, 2, &otrisk.Input{ZoneID: &cell.ID, ThreatKey: sp("T01")}, rival); !otrisk.IsValidation(err) {
 		t.Errorf("rival used the zone: %v", err)
 	}
 
@@ -220,7 +220,7 @@ func TestRiskLifecycle(t *testing.T) {
 	if r, _ = st.Get(ctx, 1, r.ID); len(r.Result.Factors) != 1 || r.Result.SuggestedLikelihood != 4 {
 		t.Errorf("factor: %+v", r.Result)
 	}
-	cms = append(r.Countermeasures, otrisk.Countermeasure{Kind: otrisk.CMVulnerability, Ref: 1, Label: "Patch CVE-2026-0001", Reduces: "likelihood", Levels: 1})
+	cms = append(append([]otrisk.Countermeasure(nil), r.Countermeasures...), otrisk.Countermeasure{Kind: otrisk.CMVulnerability, Ref: 1, Label: "Patch CVE-2026-0001", Reduces: "likelihood", Levels: 1})
 	if r, err = st.Update(ctx, 1, r.ID, &otrisk.Input{Countermeasures: &cms}, admin); err != nil || cm(r, otrisk.CMVulnerability).Effective {
 		t.Fatalf("vulnerability open: %+v %v", cm(r, otrisk.CMVulnerability), err)
 	}

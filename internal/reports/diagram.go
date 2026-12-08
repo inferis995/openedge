@@ -24,7 +24,7 @@ type DiagramBox struct {
 	Subtitle string
 	Items    []string
 	Alert    bool
-	// Fill colours the box (a heat map's cell); nil: the usual pale grey.
+	// Fill colors the box (a heat map's cell); nil: the usual pale grey.
 	Fill *[3]uint8
 }
 

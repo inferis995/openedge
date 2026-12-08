@@ -15,6 +15,8 @@ import (
 // skill quote it), the read ones annotated read-only, none accepts a risk;
 // detections are decided in bulk, a risk is created or changed, the
 // overview gathers three reads; impacts parse.
+//
+//nolint:gocyclo // one scenario, step by step
 func TestOTIDSRiskTools(t *testing.T) {
 	s := &mcpServer{client: api.New("http://core", "token", 0)}
 	resp := s.handleToolsList(&jsonRPCRequest{ID: 1})

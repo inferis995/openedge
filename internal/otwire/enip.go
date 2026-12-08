@@ -9,11 +9,13 @@ import "encoding/binary"
 // Connection Manager's Unconnected Send and the Multiple Service Packet
 // are opened to read the requests inside.
 
+//nolint:dupl // a table of the protocol, like the others
 var enipCommands = map[int]fn{
 	0x0004: {"List Services", CatDiscovery}, 0x0063: {"List Identity", CatDiscovery}, 0x0064: {"List Interfaces", CatDiscovery},
 	0x0065: {"Register Session", CatSession}, 0x0066: {"Unregister Session", CatSession},
 }
 
+//nolint:dupl // a table of the protocol, like the others
 var cipServices = map[int]fn{
 	0x01: {"Get Attributes All", CatRead}, 0x02: {"Set Attributes All", CatWrite}, 0x03: {"Get Attribute List", CatRead},
 	0x04: {"Set Attribute List", CatWrite}, 0x05: {"Reset", CatControl}, 0x06: {"Start", CatControl}, 0x07: {"Stop", CatControl},
@@ -114,6 +116,7 @@ func cipPath(path []byte) (class int, symbol bool) {
 	return
 }
 
+//nolint:gocyclo // the CIP objects that wrap or change a request
 func cipRequest(o *ops, m []byte, depth int) {
 	if len(m) < 2 || depth > 3 {
 		return

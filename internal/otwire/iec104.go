@@ -15,6 +15,7 @@ var iec104U = map[byte]fn{
 	0x23: {"STOPDT con", CatSession}, 0x43: {"TESTFR act", CatSession}, 0x83: {"TESTFR con", CatSession},
 }
 
+//nolint:gocyclo // one case per range of type ids
 func iec104Type(t int) fn {
 	switch {
 	case t >= 1 && t <= 44:

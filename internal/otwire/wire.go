@@ -212,6 +212,8 @@ func Decode(protocol string, payload []byte, toServer bool, st *FlowState) []Op 
 
 // Sniff names the industrial protocol of a payload by its first bytes,
 // for a server on an unusual port ("" when none is recognized).
+//
+//nolint:gocyclo // one signature per protocol
 func Sniff(transport string, p []byte) string {
 	if transport == "udp" {
 		if len(p) >= 4 && p[0] == 0x81 && int(p[2])<<8|int(p[3]) == len(p) {

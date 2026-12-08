@@ -263,7 +263,7 @@ func (h *OTRiskHandler) Accept(c *gin.Context) {
 			ap.Note = sig.Reason
 		}
 	}
-	r, err := h.Risk.Accept(ctx, org, id, ap, in.Until, a)
+	r, err := h.Risk.Accept(ctx, org, id, &ap, in.Until, a)
 	if err != nil {
 		h.failRisk(c, err)
 		return

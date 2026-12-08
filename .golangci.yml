@@ -77,6 +77,8 @@ linters:
         - applicabile
         - verificato
         - significato
+        - possibile
+        - improbabile
 
   exclusions:
     rules:

@@ -106,10 +106,11 @@ func scoped(ctx context.Context, env *reports.SectionEnv, p ReportParams) (*Scal
 		return sc, all, nil, nil
 	}
 	var out []Risk
-	for _, r := range all {
+	for ri := range all {
+		r := &all[ri]
 		for _, z := range r.zones() {
 			if sco[z] {
-				out = append(out, r)
+				out = append(out, *r)
 				break
 			}
 		}
@@ -235,7 +236,8 @@ func renderRegister(ctx context.Context, env *reports.SectionEnv, p ReportParams
 	if limit == 0 {
 		limit = len(rs)
 	}
-	for i, r := range rs {
+	for i := range rs {
+		r := &rs[i]
 		if i >= limit {
 			break
 		}
@@ -316,9 +318,10 @@ func renderHeatMap(ctx context.Context, env *reports.SectionEnv, p ReportParams,
 		return b, err
 	}
 	var zs []otassets.Zone
-	for _, z := range zones {
+	for zi := range zones {
+		z := &zones[zi]
 		if sco == nil || sco[z.ID] {
-			zs = append(zs, z)
+			zs = append(zs, *z)
 		}
 	}
 	t := reports.Table{Wrap: true, Columns: []string{env.Word("Zona", "Zone"), env.Word("SL-T attuale", "Current SL-T"), env.Word("SL-T suggerito", "Suggested SL-T"),

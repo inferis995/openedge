@@ -25,6 +25,8 @@ var bacnetUnconfirmed = map[int]fn{
 }
 
 // DecodeBACnet reads the service of a BACnet/IP datagram.
+//
+//nolint:gocyclo // BVLC, NPDU and APDU, field by field
 func DecodeBACnet(p []byte) []Op {
 	if len(p) < 4 || p[0] != 0x81 {
 		return nil

@@ -10,6 +10,7 @@ import (
 // and residual risk with countermeasures in and out of effect, the SL-T
 // a risk calls for, the heat map and the zones' suggestions.
 
+//nolint:gocyclo // one check per threat and field
 func TestCatalogAndScales(t *testing.T) {
 	if len(Catalog) < 20 {
 		t.Fatalf("%d threats", len(Catalog))

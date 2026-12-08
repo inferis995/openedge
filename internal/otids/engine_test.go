@@ -34,7 +34,8 @@ func env(learning bool) *Env {
 }
 
 func learnAll(e *Env, ls []Learn) {
-	for _, l := range ls {
+	for li := range ls {
+		l := &ls[li]
 		k := e.Known[Bkey(l.Kind, l.Key)]
 		k.Hours |= l.Hour
 		k.Count += l.Count
@@ -44,8 +45,9 @@ func learnAll(e *Env, ls []Learn) {
 
 func byKind(cs []Candidate) map[string][]Candidate {
 	out := map[string][]Candidate{}
-	for _, c := range cs {
-		out[c.Kind] = append(out[c.Kind], c)
+	for ci := range cs {
+		c := &cs[ci]
+		out[c.Kind] = append(out[c.Kind], *c)
 	}
 	return out
 }

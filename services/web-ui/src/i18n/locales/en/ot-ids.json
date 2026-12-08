@@ -7,15 +7,15 @@
       "settings_hint": "Passive sensors, tokens, learning period, alarms"
     },
     "title": "Network detections (passive IDS)",
-    "help": "What the passive sensors see on mirror ports, compared with the learned expected behaviour: new devices, new talkers and protocols, write, program, stop and firmware commands from unexpected sources, cross-zone flows without a conduit, scans. Not a certified IDS: an aid to seeing.",
+    "help": "What the passive sensors see on mirror ports, compared with the learned expected behavior: new devices, new talkers and protocols, write, program, stop and firmware commands from unexpected sources, cross-zone flows without a conduit, scans. Not a certified IDS: an aid to seeing.",
     "sensors": "Sensors",
     "add_sensor": "Add a sensor",
     "no_sensor": "No sensor",
     "no_sensor_help": "Install the sensor on a mirror (SPAN) port of the switch and register it here: it gets a token to send OpenEdge what it sees. The sensor sends no packet on the plant network.",
-    "learning_until": "Learning period running until {{date}}: the traffic seen becomes the expected behaviour, no detection is opened (except flows between zones the conduits do not allow).",
+    "learning_until": "Learning period running until {{date}}: the traffic seen becomes the expected behavior, no detection is opened (except flows between zones the conduits do not allow).",
     "end_learning": "End learning",
     "end_learning_q": "End the learning period now?",
-    "end_learning_help": "From now on, what is not in the expected behaviour opens a detection.",
+    "end_learning_help": "From now on, what is not in the expected behavior opens a detection.",
     "done": "Done for {{count}} detections",
     "act_failed": "The operation failed",
     "incident_opened": "Incident opened",
@@ -26,7 +26,7 @@
       "hosts": "Hosts seen",
       "hosts_help": "Addresses and MACs the sensors saw on the wire; they join the OT inventory as the \"Passive sensor\" source."
     },
-    "tab": { "detections": "Detections", "baseline": "Expected behaviour", "coverage": "Coverage" },
+    "tab": { "detections": "Detections", "baseline": "Expected behavior", "coverage": "Coverage" },
     "f": {
       "status": "Status", "severity": "Severity", "any_severity": "Any severity", "at_least": "At least {{s}}", "kind": "Kind", "any_kind": "Any kind",
       "search": "Search address or text", "origin": "Origin", "any_origin": "Any origin"
@@ -72,13 +72,13 @@
       "incident": "Incident", "hours": "Hours"
     },
     "act": {
-      "acknowledge": "Acknowledge", "whitelist": "Add to expected behaviour", "close": "Close", "reopen": "Reopen",
+      "acknowledge": "Acknowledge", "whitelist": "Add to expected behavior", "close": "Close", "reopen": "Reopen",
       "whitelist_help": "The traffic that opened this detection becomes expected: it will not be reported again."
     },
     "picked": "{{count}} selected",
     "pick_all": "Select all",
     "none": "No detection",
-    "none_help": "What the sensors see matches the expected behaviour.",
+    "none_help": "What the sensors see matches the expected behavior.",
     "more": "Showing {{shown}} of {{total}}",
     "times": "{{count}} times",
     "functions": "Functions asked",
@@ -89,7 +89,7 @@
     "to_zones": "Zones and conduits",
     "broadcast": "broadcast/multicast",
     "baseline_help": "What the sensors learned or a person accepted. Deleting an entry makes it a detection again the next time it happens.",
-    "baseline_delete_q": "Delete this expected behaviour?",
+    "baseline_delete_q": "Delete this expected behavior?",
     "baseline_delete_help": "If the traffic happens again outside learning it will be a detection.",
     "coverage_help": "A zone is covered when a sensor saw at least one of its assets in the last 24 hours. Coverage counts as a countermeasure in the risk assessment.",
     "covered": "Covered", "not_covered": "Not covered",
@@ -110,7 +110,7 @@
       "token_how": "On the sensor's machine, plugged into the mirror port:",
       "token_saved": "I saved it",
       "copy": "Copy", "copied": "Copied",
-      "behaviour": "Expected behaviour and detections",
+      "behavior": "Expected behavior and detections",
       "learned_until": "Learning ended on {{date}}.",
       "not_learning": "No learning period: it starts with the first sensor.",
       "learn_days": "Days", "forget": "Forget what was learned (accepted entries stay)", "learn": "Start learning",

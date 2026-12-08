@@ -16,7 +16,7 @@ import (
 var (
 	idsStatus, idsKind, idsSeverity, idsNote, idsName, idsThreat, idsImpacts, idsTitle string
 	idsZone, idsArea, idsDays, idsConduit, idsLikelihood                               int
-	idsForget                                                                           bool
+	idsForget                                                                          bool
 )
 
 var otIDSCmd = &cobra.Command{
@@ -78,7 +78,7 @@ var otSensorTokenCmd = &cobra.Command{
 }
 
 var otBaselineCmd = &cobra.Command{
-	Use: "baseline", Short: "The expected behaviour (--kind pair|protocol|op|device|scanner|ip_conflict|cross_zone, --zone)",
+	Use: "baseline", Short: "The expected behavior (--kind pair|protocol|op|device|scanner|ip_conflict|cross_zone, --zone)",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return getPrint("/api/ot-ids/baseline" + qlQuery("kind", idsKind, "zone_id", strconv.Itoa(idsZone)))
 	},
@@ -172,7 +172,9 @@ var otThreatsCmd = &cobra.Command{
 
 var otRiskSLCmd = &cobra.Command{
 	Use: "risk-sl", Short: "The SL-T each zone's risks call for, with the driving risk and why",
-	RunE: func(cmd *cobra.Command, args []string) error { return getPrint("/api/ot-risk/sl" + qlQuery("lang", otLang)) },
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return getPrint("/api/ot-risk/sl" + qlQuery("lang", otLang))
+	},
 }
 
 var otHeatMapCmd = &cobra.Command{
@@ -239,7 +241,7 @@ func init() {
 	otRiskReportCmd.Flags().StringVarP(&qlOutput, "output", "o", "", "file (- for stdout)")
 	cmds := []*cobra.Command{otIDSCmd, otDetectionsCmd,
 		detectionCmd("ack", "acknowledge", "Acknowledge detections (their alarms too)"),
-		detectionCmd("accept-behaviour", "whitelist", "Add what detections saw to the expected behaviour (their alarms clear)"),
+		detectionCmd("accept-expected", "whitelist", "Add what detections saw to the expected behavior (their alarms clear)"),
 		detectionCmd("close", "close", "Close detections"),
 		otSensorsCmd, otSensorCreateCmd, otSensorTokenCmd, otBaselineCmd, otLearnCmd,
 		otRisksCmd, otRiskCmd, otRiskCreateCmd, otRiskActionCmd, otThreatsCmd, otRiskSLCmd, otHeatMapCmd, otRiskReviewCmd, otRiskReportCmd}
@@ -254,7 +256,7 @@ func init() {
 func otIDSRiskTools() []mcpTool {
 	return []mcpTool{
 		{Name: "get_ot_ids_summary", Description: "The passive IDS (module ot_ids): sensors with health (online, stale, offline, never), last report, " +
-			"dropped packets; the learning period; open detections by severity and kind; the expected behaviour by kind; which zones a sensor sees.",
+			"dropped packets; the learning period; open detections by severity and kind; the expected behavior by kind; which zones a sensor sees.",
 			InputSchema: jsonSchema(map[string]interface{}{})},
 		{Name: "list_ot_ids_detections", Description: "IDS detections, open first: new device, new talker pair, new protocol, write/program/stop/" +
 			"firmware command from an unexpected source (dangerous_op), off-hours traffic, cross-zone flow without a conduit, scan, IP claimed " +
@@ -262,11 +264,11 @@ func otIDSRiskTools() []mcpTool {
 			InputSchema: jsonSchema(map[string]interface{}{"status": propStr("active (default), open, acknowledged, whitelisted, closed"),
 				"kind": propStr("Kind"), "severity": propStr("At least: info, warning, high, critical"), "zone_id": propInt("Zone"),
 				"detection_id": propInt("One detection"), "limit": propInt("At most")})},
-		{Name: "decide_ot_ids_detection", Description: "Acknowledge (acknowledge), add to the expected behaviour (whitelist: the same traffic is " +
+		{Name: "decide_ot_ids_detection", Description: "Acknowledge (acknowledge), add to the expected behavior (whitelist: the same traffic is " +
 			"quiet afterwards), close or reopen detections, with a note. The alarm follows (acknowledged, cleared).",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{"detection_ids": propAny("[ids]"), "action": propStr("acknowledge, whitelist, close, reopen"),
 				"note": propStr("Why")}, []string{"detection_ids", "action"})},
-		{Name: "list_ot_ids_baseline", Description: "The expected behaviour the IDS learned or a person accepted: pairs with their hours, protocols, " +
+		{Name: "list_ot_ids_baseline", Description: "The expected behavior the IDS learned or a person accepted: pairs with their hours, protocols, " +
 			"functions that change a device, devices, accepted scanners.",
 			InputSchema: jsonSchema(map[string]interface{}{"kind": propStr("pair, protocol, op, device, scanner, ip_conflict, cross_zone"),
 				"zone_id": propInt("Zone"), "q": propStr("Address, name"), "origin": propStr("learned or accepted")})},

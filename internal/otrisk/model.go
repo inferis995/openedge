@@ -101,7 +101,7 @@ func DefaultScales() Scales {
 				lv(2, "Lieve", "Minor", "Clienti informati, nessuna conseguenza.", "Customers informed, no consequence."),
 				lv(3, "Moderato", "Moderate", "Notifica all'autorità (NIS2), stampa locale.", "Authority notification (NIS2), local press."),
 				lv(4, "Grave", "Major", "Sanzioni, perdita di clienti, stampa nazionale.", "Fines, lost customers, national press."),
-				lv(5, "Catastrofico", "Catastrophic", "Perdita dell'autorizzazione a operare.", "Loss of the licence to operate.")}},
+				lv(5, "Catastrofico", "Catastrophic", "Perdita dell'autorizzazione a operare.", "Loss of the license to operate.")}},
 		},
 		Bands: []Band{
 			{Key: "low", Max: 4, Name: Text{It: "Basso", En: "Low"}},
@@ -115,6 +115,8 @@ func DefaultScales() Scales {
 }
 
 // Validate checks scales a person wrote.
+//
+//nolint:gocyclo // one check per rule of the scales
 func (s *Scales) Validate() error {
 	if len(s.Likelihood) != 5 {
 		return invalid("likelihood: five levels")
@@ -288,7 +290,8 @@ func Compute(sc *Scales, likelihood int, impacts map[string]int, cms []Counterme
 	r.InherentBand = sc.BandOf(r.Inherent)
 	r.Explanation = append(r.Explanation, fmt.Sprintf("inherent = %d × %d = %d (%s)", likelihood, r.Impact, r.Inherent, r.InherentBand))
 	dl, di := 0, 0
-	for _, c := range cms {
+	for ci := range cms {
+		c := &cms[ci]
 		if !c.Effective || c.Credit <= 0 {
 			continue
 		}

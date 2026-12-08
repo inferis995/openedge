@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// Detection is a departure from the expected behaviour.
+// Detection is a departure from the expected behavior.
 type Detection struct {
 	ID             int64                  `json:"id"`
 	SensorID       *int64                 `json:"sensor_id"`
@@ -189,7 +189,7 @@ const (
 	ActReopen      = "reopen"
 )
 
-// Act acknowledges, accepts as expected behaviour ("aggiungi al
+// Act acknowledges, accepts as expected behavior ("aggiungi al
 // comportamento atteso"), closes or reopens a detection.
 //
 //nolint:gocyclo // one case per action
@@ -224,7 +224,7 @@ func (s *Store) Act(ctx context.Context, org int, id int64, action, note string,
 		status := "closed"
 		if action == ActWhitelist {
 			if d.Kind == KindOffline {
-				return nil, invalid("a sensor that stopped reporting is not an expected behaviour: close it")
+				return nil, invalid("a sensor that stopped reporting is not an expected behavior: close it")
 			}
 			if err := s.accept(ctx, org, d, note, a); err != nil {
 				return nil, err
@@ -267,7 +267,7 @@ func (s *Store) clearAlarm(ctx context.Context, d *Detection, by string) {
 	}
 }
 
-// accept adds what a detection saw to the expected behaviour.
+// accept adds what a detection saw to the expected behavior.
 func (s *Store) accept(ctx context.Context, org int, d *Detection, note string, a *Actor) error {
 	zone := d.SrcZoneID
 	if zone == nil {
@@ -428,7 +428,7 @@ func (s *Store) Prune(ctx context.Context) error {
 
 // ---- baseline ------------------------------------------------------------------
 
-// BaselineEntry is an expected behaviour.
+// BaselineEntry is an expected behavior.
 type BaselineEntry struct {
 	ID        int64     `json:"id"`
 	Kind      string    `json:"kind"`
@@ -464,7 +464,7 @@ type BaselineFilter struct {
 	Offset int
 }
 
-// Baseline lists the expected behaviour.
+// Baseline lists the expected behavior.
 func (s *Store) Baseline(ctx context.Context, org int, f *BaselineFilter) ([]BaselineEntry, int, error) {
 	limit := f.Limit
 	if limit <= 0 || limit > 5000 {
@@ -502,7 +502,7 @@ func (s *Store) Baseline(ctx context.Context, org int, f *BaselineFilter) ([]Bas
 	return out, total, rows.Err()
 }
 
-// DeleteBaseline removes an expected behaviour: seen again, it is a
+// DeleteBaseline removes an expected behavior: seen again, it is a
 // detection (outside a learning period).
 func (s *Store) DeleteBaseline(ctx context.Context, org int, id int64, a *Actor) error {
 	if !a.Writer {
@@ -553,7 +553,7 @@ func (s *Store) Summary(ctx context.Context, org int) (*Summary, error) {
 	for rows.Next() {
 		var sev, kind string
 		var n int
-		if err := rows.Scan(&sev, &kind, &n); err != nil {
+		if err = rows.Scan(&sev, &kind, &n); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
@@ -569,14 +569,14 @@ func (s *Store) Summary(ctx context.Context, org int) (*Summary, error) {
 	for rows.Next() {
 		var k string
 		var n int
-		if err := rows.Scan(&k, &n); err != nil {
+		if err = rows.Scan(&k, &n); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
 		out.Baseline[k] = n
 	}
 	_ = rows.Close()
-	if err := s.DB.QueryRowContext(ctx, `SELECT count(*) FROM ot_ids_hosts WHERE org_id = $1`, org).Scan(&out.Hosts); err != nil {
+	if err = s.DB.QueryRowContext(ctx, `SELECT count(*) FROM ot_ids_hosts WHERE org_id = $1`, org).Scan(&out.Hosts); err != nil {
 		return nil, err
 	}
 	if out.Coverage, err = Coverage(ctx, s.DB, org, s.now()); err != nil {

@@ -69,13 +69,17 @@ func main() {
 	c.Window = d
 	c.QueueMax = int64(maxMB) << 20
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	log.Printf("[OT-SENSOR] %s: interface %q, files %d, directory %q, window %s, core-api %s", version.Version, c.Interface, len(c.Files), c.Dir, c.Window, c.URL)
-	if err := otsensor.Run(ctx, c); err != nil {
+	if err := run(c); err != nil {
 		fmt.Fprintln(os.Stderr, "ot-sensor:", err)
 		os.Exit(1)
 	}
+}
+
+func run(c *otsensor.Config) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return otsensor.Run(ctx, c)
 }
 
 func atoi(s string) int {

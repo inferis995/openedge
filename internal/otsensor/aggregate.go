@@ -136,6 +136,8 @@ func (a *Aggregator) Empty() bool {
 }
 
 // Packet reads one Ethernet frame.
+//
+//nolint:gocyclo // one case per layer, then the flow
 func (a *Aggregator) Packet(data []byte, ts time.Time) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -331,7 +333,7 @@ func unicastMAC(m string) bool {
 func unicastHost(ip string) bool {
 	x := net.ParseIP(ip)
 	return x != nil && !x.IsUnspecified() && !x.IsMulticast() && !x.IsLoopback() && !x.Equal(net.IPv4bcast) &&
-		!(x.To4() != nil && x.To4()[3] == 255)
+		(x.To4() == nil || x.To4()[3] != 255)
 }
 
 func (a *Aggregator) device(mac, ip, hostname, source string, info map[string]string, ts time.Time) {

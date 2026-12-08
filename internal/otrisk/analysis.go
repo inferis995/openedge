@@ -55,7 +55,8 @@ func HeatMap(sc *Scales, rs []Risk, residual bool) [][]Cell {
 		}
 		m[5-l] = row
 	}
-	for _, r := range rs {
+	for ri := range rs {
+		r := &rs[ri]
 		l, i := clamp(r.Likelihood, 1, 5), r.Result.Impact
 		if residual {
 			l, i = r.Result.ResidualLikelihood, r.Result.ResidualImpact
@@ -109,7 +110,8 @@ func Suggest(sc *Scales, zones []otassets.Zone, rs []Risk, lang string) []ZoneSL
 		return it
 	}
 	out := make([]ZoneSL, 0, len(zones))
-	for _, z := range zones {
+	for zi := range zones {
+		z := &zones[zi]
 		x := ZoneSL{ZoneID: z.ID, ZoneName: z.Name, Current: z.SLTarget, Suggested: 1, Status: "no_risks", Explanation: []string{}}
 		for i := range rs {
 			r := &rs[i]
@@ -195,7 +197,8 @@ type Summary struct {
 // Summarize counts the risks.
 func Summarize(rs []Risk) Summary {
 	s := Summary{InherentBands: map[string]int{}, ResidualBands: map[string]int{}}
-	for _, r := range rs {
+	for ri := range rs {
+		r := &rs[ri]
 		s.Risks++
 		s.InherentBands[r.Result.InherentBand]++
 		s.ResidualBands[r.Result.ResidualBand]++
@@ -242,7 +245,8 @@ func (s *Store) CreateReview(ctx context.Context, org int, title, note string, a
 		title = s.now().Format("2006-01-02")
 	}
 	items := make([]ReviewItem, len(rs))
-	for i, r := range rs {
+	for i := range rs {
+		r := &rs[i]
 		z := r.ZoneName
 		if z == "" {
 			z = r.ConduitName

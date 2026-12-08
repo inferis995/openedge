@@ -44,6 +44,7 @@ func DecodeS7(p []byte) []Op {
 	return o.list
 }
 
+//nolint:gocyclo // COTP, jobs and user data, as the protocol nests them
 func s7Frame(o *ops, p []byte) {
 	li := int(p[4])
 	switch p[5] {

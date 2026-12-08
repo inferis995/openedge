@@ -12,6 +12,7 @@ type fn struct {
 	cat  string
 }
 
+//nolint:dupl // a table of the protocol, like the others
 var modbusFunctions = map[int]fn{
 	1: {"Read Coils", CatRead}, 2: {"Read Discrete Inputs", CatRead}, 3: {"Read Holding Registers", CatRead},
 	4: {"Read Input Registers", CatRead}, 5: {"Write Single Coil", CatWrite}, 6: {"Write Single Register", CatWrite},
@@ -24,6 +25,8 @@ var modbusFunctions = map[int]fn{
 
 // umasFunctions are the Schneider UMAS sub-functions of function 90 that
 // change the controller.
+//
+//nolint:dupl // a table of the protocol, like the others
 var umasFunctions = map[int]fn{
 	0x01: {"UMAS Init Comm", CatSession}, 0x02: {"UMAS Read ID", CatDiscovery}, 0x03: {"UMAS Read Project Info", CatRead},
 	0x04: {"UMAS Read PLC Info", CatRead}, 0x10: {"UMAS Take Reservation", CatSession}, 0x11: {"UMAS Release Reservation", CatSession},

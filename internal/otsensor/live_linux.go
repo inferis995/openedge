@@ -18,7 +18,7 @@ func capture(ctx context.Context, iface string, feed func(packetSource) error, a
 	if err != nil {
 		return err
 	}
-	if err := h.SetPromiscuous(true); err != nil {
+	if err = h.SetPromiscuous(true); err != nil {
 		_ = h.Close()
 		return err
 	}
@@ -33,7 +33,7 @@ func capture(ctx context.Context, iface string, feed func(packetSource) error, a
 		defer t.Stop()
 		for !closed.Load() {
 			<-t.C
-			if st, err := h.Stats(); err == nil && st.Drops > 0 {
+			if st, serr := h.Stats(); serr == nil && st.Drops > 0 {
 				// The kernel's counters reset on each read.
 				agg.AddDropped(int64(st.Drops))
 			}

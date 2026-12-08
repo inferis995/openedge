@@ -55,12 +55,12 @@ func (s *Store) Ingest(ctx context.Context, sn *SensorAuth, b *otwire.Batch, rem
 		return res, nil
 	}
 	stats, _ := json.Marshal(b.Stats)
-	if _, err := s.DB.ExecContext(ctx, `UPDATE ot_ids_sensors SET last_seen_at = $2, last_batch_to = $3, last_ip = $4, version = $5, stats = $6,
+	if _, err = s.DB.ExecContext(ctx, `UPDATE ot_ids_sensors SET last_seen_at = $2, last_batch_to = $3, last_ip = $4, version = $5, stats = $6,
 		batches = batches + 1 WHERE id = $1`, sn.ID, s.now(), b.To, remote, truncate(b.SensorVersion, 40), stats); err != nil {
 		return nil, err
 	}
 	// A sensor that reports again is not offline any more.
-	if err := s.closeOffline(ctx, org, sn.ID); err != nil {
+	if err = s.closeOffline(ctx, org, sn.ID); err != nil {
 		log.Printf("[OT-IDS] sensor %d back online: %v", sn.ID, err)
 	}
 
@@ -97,7 +97,7 @@ func (s *Store) Ingest(ctx context.Context, sn *SensorAuth, b *otwire.Batch, rem
 		var ip, name string
 		var id int64
 		var zone sql.NullInt64
-		if err := rows.Scan(&ip, &id, &zone, &name); err != nil {
+		if err = rows.Scan(&ip, &id, &zone, &name); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
@@ -162,7 +162,8 @@ func (s *Store) location(ctx context.Context, org int) *time.Location {
 // loadKnown reads the baseline entries a batch can touch.
 func (s *Store) loadKnown(ctx context.Context, org int, b *otwire.Batch, env *Env) error {
 	keys := map[string]bool{}
-	for _, f := range b.Flows {
+	for fi := range b.Flows {
+		f := &b.Flows[fi]
 		keys[PairKey(f.SrcIP, f.DstIP)] = true
 		keys[ProtocolKey(f.SrcIP, f.DstIP, f.Protocol, f.Transport, f.DstPort)] = true
 		keys[f.SrcIP] = true
@@ -176,7 +177,8 @@ func (s *Store) loadKnown(ctx context.Context, org int, b *otwire.Batch, env *En
 			keys["ip:"+ip] = true
 		}
 	}
-	for _, d := range b.Devices {
+	for di := range b.Devices {
+		d := &b.Devices[di]
 		for _, k := range DeviceKeys(d.MAC, d.IP) {
 			keys[k] = true
 		}
@@ -237,7 +239,8 @@ func (s *Store) saveLearned(ctx context.Context, org int, learn []Learn) error {
 	}
 	now := s.now()
 	rows := make([]learnRow, len(learn))
-	for i, l := range learn {
+	for i := range learn {
+		l := &learn[i]
 		first, last := l.First, l.Last
 		if first.IsZero() {
 			first = now
@@ -359,7 +362,7 @@ func (s *Store) alarmTag(ctx context.Context, org int, sensor int64) (int, error
 		Scan(&tag, &area, &name); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			// The tag was deleted: make another.
-			if err := s.DB.QueryRowContext(ctx, `UPDATE ot_ids_sensors SET alarm_tag_id = NULL WHERE org_id = $1 AND id = $2 RETURNING area_id, name`,
+			if err = s.DB.QueryRowContext(ctx, `UPDATE ot_ids_sensors SET alarm_tag_id = NULL WHERE org_id = $1 AND id = $2 RETURNING area_id, name`,
 				org, sensor).Scan(&area, &name); err != nil {
 				return 0, err
 			}
@@ -384,7 +387,7 @@ func (s *Store) alarmTag(ctx context.Context, org int, sensor int64) (int, error
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('calc-gateway'), $1)`, area.Int64); err != nil {
+	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('calc-gateway'), $1)`, area.Int64); err != nil {
 		return 0, err
 	}
 	var gw int
@@ -451,7 +454,8 @@ func (s *Store) hosts(ctx context.Context, org int, sensor int64, b *otwire.Batc
 		}
 		return h
 	}
-	for _, d := range b.Devices {
+	for di := range b.Devices {
+		d := &b.Devices[di]
 		if d.IP != "" && !Plant(d.IP) {
 			continue
 		}
@@ -467,7 +471,8 @@ func (s *Store) hosts(ctx context.Context, org int, sensor int64, b *otwire.Batc
 		}
 	}
 	var flows []*otassets.ZeekFlow
-	for _, f := range b.Flows {
+	for fi := range b.Flows {
+		f := &b.Flows[fi]
 		if !Plant(f.SrcIP) || !unicast(f.SrcIP) {
 			continue
 		}

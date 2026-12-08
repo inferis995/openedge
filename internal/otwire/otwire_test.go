@@ -37,8 +37,8 @@ func TestModbus(t *testing.T) {
 	if ops := DecodeModbus(mbap(1, 3, 2, 0, 1), false); len(ops) != 0 {
 		t.Errorf("a reply counted: %+v", ops)
 	}
-	if got := codes(DecodeModbus(mbap(1, 0x86, 2), false)); got["exc:6"].Category != CatDiagnostic {
-		t.Errorf("exception: %+v", got)
+	if exc := codes(DecodeModbus(mbap(1, 0x86, 2), false)); exc["exc:6"].Category != CatDiagnostic {
+		t.Errorf("exception: %+v", exc)
 	}
 	// UMAS stop, diagnostics force listen only, device identification.
 	got = codes(DecodeModbus(append(append(mbap(1, 90, 0, 0x41), mbap(1, 8, 0, 4, 0, 0)...), mbap(1, 43, 14, 1, 0)...), true))

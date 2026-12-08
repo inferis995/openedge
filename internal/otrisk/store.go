@@ -159,6 +159,8 @@ type ThreatInput struct {
 }
 
 // SaveThreat adds (id 0) or changes an organization's threat.
+//
+//nolint:gocyclo // one check per field, then insert or update
 func (s *Store) SaveThreat(ctx context.Context, org int, id int64, in *ThreatInput, a *Actor) (*Threat, error) {
 	if !a.Writer {
 		return nil, ErrForbidden
@@ -391,9 +393,10 @@ func (s *Store) List(ctx context.Context, org int, f *Filter) ([]Risk, error) {
 		return nil, err
 	}
 	res := []Risk{}
-	for _, r := range out {
+	for ri := range out {
+		r := &out[ri]
 		if f.Band == "" || r.Result.ResidualBand == f.Band {
-			res = append(res, r)
+			res = append(res, *r)
 		}
 	}
 	sort.SliceStable(res, func(i, j int) bool { return res[i].Result.Residual > res[j].Result.Residual })
@@ -427,8 +430,10 @@ type live struct {
 
 func idList(rs []Risk, kind string) []int64 {
 	var out []int64
-	for _, r := range rs {
-		for _, c := range r.Countermeasures {
+	for ri := range rs {
+		r := &rs[ri]
+		for ci := range r.Countermeasures {
+			c := &r.Countermeasures[ci]
 			if c.Kind == kind && c.Ref > 0 {
 				out = append(out, c.Ref)
 			}
@@ -542,8 +547,9 @@ func (s *Store) evaluate(ctx context.Context, org int, rs []Risk) error {
 		return err
 	}
 	tby := map[string]Threat{}
-	for _, t := range threats {
-		tby[t.Key] = t
+	for ti := range threats {
+		t := &threats[ti]
+		tby[t.Key] = *t
 	}
 	ids := make([]int64, len(rs))
 	for i := range rs {
@@ -585,9 +591,9 @@ func (s *Store) evaluate(ctx context.Context, org int, rs []Risk) error {
 			case CMManual:
 				c.Effective, c.Credit, c.Reason = true, c.Levels, "declared"
 			case CMAssessment:
-				a, ok := l.answers[c.Ref]
+				a, found := l.answers[c.Ref]
 				switch {
-				case !ok:
+				case !found:
 					c.Reason = "answer not found"
 				case a[0] == "yes":
 					c.Effective, c.Credit, c.Reason = true, c.Levels, fmt.Sprintf("%s %s: yes", a[1], a[2])
@@ -598,9 +604,9 @@ func (s *Store) evaluate(ctx context.Context, org int, rs []Risk) error {
 					c.Reason = fmt.Sprintf("%s %s: %s", a[1], a[2], firstNonEmpty(a[0], "not answered"))
 				}
 			case CMVulnerability:
-				m, ok := l.matches[c.Ref]
+				m, found := l.matches[c.Ref]
 				switch {
-				case !ok:
+				case !found:
 					c.Reason = "vulnerability not found"
 				case m[0] == "done" || m[0] == "dismissed":
 					c.Effective, c.Credit, c.Reason = true, c.Levels, m[1]+": "+m[0]
@@ -614,7 +620,7 @@ func (s *Store) evaluate(ctx context.Context, org int, rs []Risk) error {
 				default:
 					covered := false
 					for _, z := range r.zones() {
-						if cv, ok := l.coverage[z]; ok && cv.Covered {
+						if cv, has := l.coverage[z]; has && cv.Covered {
 							covered = true
 							c.Reason = fmt.Sprintf("%s: %d/%d assets seen in 24 h", cv.ZoneName, cv.Seen, cv.Assets)
 						}
@@ -719,7 +725,7 @@ func (s *Store) check(ctx context.Context, org int, r *Risk, in *Input) error {
 	}
 	if r.ZoneID != nil {
 		var ok bool
-		if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM ot_zones WHERE id = $1 AND org_id = $2)`, *r.ZoneID, org).Scan(&ok); err != nil {
+		if err = s.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM ot_zones WHERE id = $1 AND org_id = $2)`, *r.ZoneID, org).Scan(&ok); err != nil {
 			return err
 		}
 		if !ok {
@@ -728,7 +734,7 @@ func (s *Store) check(ctx context.Context, org int, r *Risk, in *Input) error {
 	}
 	if r.ConduitID != nil {
 		var ok bool
-		if err := s.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM ot_conduits WHERE id = $1 AND org_id = $2)`, *r.ConduitID, org).Scan(&ok); err != nil {
+		if err = s.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM ot_conduits WHERE id = $1 AND org_id = $2)`, *r.ConduitID, org).Scan(&ok); err != nil {
 			return err
 		}
 		if !ok {
@@ -801,7 +807,8 @@ func (s *Store) check(ctx context.Context, org int, r *Risk, in *Input) error {
 	}
 	if in.Countermeasures != nil {
 		r.Countermeasures = []Countermeasure{}
-		for _, c := range *in.Countermeasures {
+		for ci := range *in.Countermeasures {
+			c := &(*in.Countermeasures)[ci]
 			switch c.Kind {
 			case CMManual, CMAssessment, CMVulnerability, CMIDS:
 			default:
@@ -822,7 +829,7 @@ func (s *Store) check(ctx context.Context, org int, r *Risk, in *Input) error {
 				c.ID = newCMID()
 			}
 			c.Effective, c.Credit, c.Reason = false, 0, ""
-			r.Countermeasures = append(r.Countermeasures, c)
+			r.Countermeasures = append(r.Countermeasures, *c)
 		}
 		if len(r.Countermeasures) > 50 {
 			return invalid("at most 50 countermeasures")
@@ -941,7 +948,7 @@ func (s *Store) Delete(ctx context.Context, org int, id int64, a *Actor) error {
 // Accept records the acceptance of a risk's residual level as it is now,
 // until a date (the review period by default). The handler gets the
 // signature first when one is required.
-func (s *Store) Accept(ctx context.Context, org int, id int64, ap Approval, until string, a *Actor) (*Risk, error) {
+func (s *Store) Accept(ctx context.Context, org int, id int64, ap *Approval, until string, a *Actor) (*Risk, error) {
 	if !a.Writer {
 		return nil, ErrForbidden
 	}
@@ -1108,7 +1115,7 @@ func (s *Store) Options(ctx context.Context, org int, zone, conduit int64, lang 
 	for rows.Next() {
 		var id int64
 		var fw, q, v, num, zname string
-		if err := rows.Scan(&id, &fw, &q, &v, &num, &zname); err != nil {
+		if err = rows.Scan(&id, &fw, &q, &v, &num, &zname); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}

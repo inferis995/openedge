@@ -24,7 +24,7 @@ import (
 
 // OTIDSHandler serves the passive IDS of the Sicurezza OT pack under
 // /api/ot-ids (docs/OT_IDS.md): the sensors, the settings and learning
-// period, the detections and the expected behaviour, and the ingestion of
+// period, the detections and the expected behavior, and the ingestion of
 // the sensors' batches (authenticated by the sensor's token, not a user).
 // Who writes is the inventory's rule (OTAssetsHandler.ctx).
 type OTIDSHandler struct {
@@ -148,7 +148,7 @@ func (h *OTIDSHandler) Ingest(c *gin.Context) {
 		return
 	}
 	var b otwire.Batch
-	if err := json.Unmarshal(raw, &b); err != nil {
+	if err = json.Unmarshal(raw, &b); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid batch: " + err.Error()})
 		return
 	}
