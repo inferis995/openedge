@@ -249,5 +249,14 @@ OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL "$WORK/cli" assessment list > "$WO
 check "CLI: the module is switched off" 1 "$(grep -c 'is switched off for this organization' "$WORK/asm-off.log")"
 check "organization 2 keeps it" 200 "$(capi GET /assessments)"
 api PUT "/organizations/$RIVAL/modules" '{"enable":["assessment"]}' > /dev/null
+# An administrator of another organization assigned here is an assessor here,
+# not an administrator: it answers, but does not manage the assignments.
+RIVAL_ADMIN_ID=$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT id FROM users WHERE username = 'rivale'")
+api POST /assessments/assignments "{\"user_id\":$RIVAL_ADMIN_ID}" > /dev/null
+check "the rival's administrator assigned here: a writer, but not an administrator of organization 2" "200 True 403 403" \
+	"$(curl -s -o "$WORK/last.json" -w '%{http_code}' "$API/assessments/me" -H "Authorization: Bearer $RTOKEN" -H 'X-Organization-ID: 2') $(json '["writer"]') \
+$(curl -s -o /dev/null -w '%{http_code}' -X POST "$API/assessments/assignments" -H "Authorization: Bearer $RTOKEN" -H 'X-Organization-ID: 2' -H 'Content-Type: application/json' -d "{\"user_id\":$RIVAL_ADMIN_ID}") \
+$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "$API/assessments/assignments/$CONS_ID" -H "Authorization: Bearer $RTOKEN" -H 'X-Organization-ID: 2')"
+api DELETE "/assessments/assignments/$RIVAL_ADMIN_ID" > /dev/null
 check "the global administrator unassigns the consultant: it is out" "204 403" \
 	"$(api DELETE "/assessments/assignments/$CONS_ID") $(capi GET /assessments)"

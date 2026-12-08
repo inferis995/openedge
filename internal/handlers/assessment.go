@@ -140,6 +140,20 @@ func AssessmentOrgContext(st *assessment.Store) gin.HandlerFunc {
 					c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "Organization access denied - user belongs to a different organization"})
 					return
 				}
+				// In an organization that is not its own the caller is an
+				// assessor there and nothing more: an administrator of
+				// another organization must not bring its role along
+				// (RequireRole and Store.Access read the role claim).
+				if claims, ok := c.Get(middleware.UserKey); ok {
+					if m, ok := claims.(jwt.MapClaims); ok {
+						scoped := make(jwt.MapClaims, len(m))
+						for k, v := range m {
+							scoped[k] = v
+						}
+						scoped["role"] = assessment.RoleAssessor
+						c.Set(middleware.UserKey, scoped)
+					}
+				}
 				c.Set(middleware.ContextKeyOrganizationID, want)
 				c.Next()
 				return
