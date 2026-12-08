@@ -25,6 +25,24 @@ type Conn interface {
 	Disconnect(quiesceMs int)
 }
 
+// spooler is a connection with a store-and-forward spool (*mqtt.Client).
+type spooler interface{ SpoolPending() int64 }
+
+// SpoolPending is the backlog of the edge node's own connection: the bytes
+// its store-and-forward spool holds while the broker is out of reach.
+func (e *EdgeNode) SpoolPending() int64 {
+	if e == nil {
+		return 0
+	}
+	e.mu.Lock()
+	c := e.conn
+	e.mu.Unlock()
+	if s, ok := c.(spooler); ok {
+		return s.SpoolPending()
+	}
+	return 0
+}
+
 // Will is the NDEATH a connection leaves behind if it drops.
 type Will struct {
 	Topic   string
