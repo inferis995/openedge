@@ -24,6 +24,8 @@ type DiagramBox struct {
 	Subtitle string
 	Items    []string
 	Alert    bool
+	// Fill colours the box (a heat map's cell); nil: the usual pale grey.
+	Fill *[3]uint8
 }
 
 // DiagramLink is a line between two boxes.
@@ -72,7 +74,11 @@ func (p *pdfWriter) diagram(d *Diagram) {
 		} else {
 			p.pdf.SetStrokeColor(rule[0], rule[1], rule[2])
 		}
-		p.pdf.SetFillColor(250, 250, 250)
+		if b.Fill != nil {
+			p.pdf.SetFillColor(b.Fill[0], b.Fill[1], b.Fill[2])
+		} else {
+			p.pdf.SetFillColor(250, 250, 250)
+		}
 		p.pdf.RectFromUpperLeftWithStyle(b.X, b.Y, b.W, b.H, "FD")
 		p.font(true, 9)
 		p.color(ink)
