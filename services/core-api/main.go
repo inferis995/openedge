@@ -1455,6 +1455,8 @@ func main() {
 		registerAssessment(router, database, reportService) // NIS2 / IEC 62443 assessments, Sicurezza OT pack (docs/ASSESSMENT.md)
 		// NIS2 incidents and the SIEM export, Sicurezza OT pack (docs/NIS2_INCIDENTS.md, docs/SIEM.md).
 		registerNIS2(router, database, reportService, haNode)
+		// OT asset inventory, vulnerabilities, zones and conduits (docs/OT_ASSETS.md).
+		registerOTAssets(router, database, mqttClient, reportService)
 
 		// Dashboard overview — un singolo endpoint che aggrega tutto
 		// quello che la pagina dashboard mostra (system / alarms / gateways

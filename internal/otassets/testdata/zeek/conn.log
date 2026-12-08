@@ -1,0 +1,17 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	conn
+#open	2026-11-30-08-00-00
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	proto	service	duration	orig_bytes	resp_bytes	conn_state	local_orig	local_resp	missed_bytes	history	orig_pkts	orig_ip_bytes	resp_pkts	resp_ip_bytes	tunnel_parents	orig_l2_addr	resp_l2_addr
+#types	time	string	addr	port	addr	port	enum	string	interval	count	count	string	bool	bool	count	string	count	count	count	count	set[string]	string	string
+1795680000.100000	C1a	10.10.0.50	50211	192.168.10.11	102	tcp	s7comm	1.2	420	880	SF	T	T	0	ShADadFf	8	740	7	1180	-	00:50:56:aa:00:50	28:63:36:11:22:33
+1795680060.200000	C1b	10.10.0.50	50212	192.168.10.11	102	tcp	s7comm	1.1	400	860	SF	T	T	0	ShADadFf	8	720	7	1160	-	00:50:56:aa:00:50	28:63:36:11:22:33
+1795680100.300000	C2a	192.168.10.20	49152	192.168.10.11	102	tcp	s7comm	600.0	12000	48000	S1	T	T	0	ShADad	100	16000	100	52000	-	00:1b:1b:20:20:20	28:63:36:11:22:33
+1795680200.400000	C3a	10.10.0.60	40000	192.168.10.30	502	tcp	modbus	0.5	120	240	SF	T	T	0	ShADadFf	6	440	6	560	-	00:50:56:aa:00:60	00:80:f4:30:30:30
+1795680300.500000	C4a	10.10.0.50	50300	192.168.10.30	80	tcp	http	0.3	500	2500	SF	T	T	0	ShADadFf	6	820	6	2820	-	00:50:56:aa:00:50	00:80:f4:30:30:30
+1795680400.600000	C5a	192.168.10.20	53000	8.8.8.8	53	udp	dns	0.02	40	120	SF	T	F	0	Dd	1	68	1	148	-	00:1b:1b:20:20:20	00:00:5e:00:01:01
+1795680500.700000	C6a	10.10.0.50	50400	192.168.10.40	3389	tcp	-	-	-	-	REJ	T	T	0	Sr	1	60	1	40	-	00:50:56:aa:00:50	00:1c:c4:40:40:40
+1795680600.800000	C7a	192.168.10.20	44000	192.168.10.12	44818	tcp	enip	2.0	300	600	SF	T	T	0	ShADadFf	8	620	8	920	-	00:1b:1b:20:20:20	00:00:bc:12:12:12
+#close	2026-11-30-09-00-00

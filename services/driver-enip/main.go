@@ -27,6 +27,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/naming"
+	"github.com/ralph/industrial-edge-middleware/internal/otident"
 	"github.com/ralph/industrial-edge-middleware/internal/scaling"
 	"github.com/ralph/industrial-edge-middleware/internal/settings"
 	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
@@ -180,6 +181,11 @@ func run() error {
 	}
 	if err = mqttClient.Subscribe(fmt.Sprintf("cmd/write/%d", gatewayID), d.handleWriteCommand); err != nil {
 		return fmt.Errorf("subscribe commands: %w", err)
+	}
+	// The identify step of the OT asset inventory (docs/OT_ASSETS.md).
+	ident := &otident.Handler{DB: database, GatewayID: gatewayID, Protocol: "enip", Read: d.identify, LogPrefix: logPrefix}
+	if err = mqttClient.Subscribe(otident.Topic(gatewayID), ident.OnMessage); err != nil {
+		return fmt.Errorf("subscribe identify: %w", err)
 	}
 	d.alarmManager = alarms.NewManager(database, mqttClient, gatewayID)
 	d.alarmManager.OnAlarmEvent = d.publishAlarmEvent

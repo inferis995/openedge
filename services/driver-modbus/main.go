@@ -22,6 +22,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/modbus"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
+	"github.com/ralph/industrial-edge-middleware/internal/otident"
 	"github.com/ralph/industrial-edge-middleware/internal/settings"
 	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
@@ -276,6 +277,11 @@ func main() {
 	writeTopic := fmt.Sprintf("cmd/write/%d", gatewayID)
 	mqttClient.Subscribe(writeTopic, driver.handleWriteCommand)
 	log.Printf("[DRIVER] Subscribed to write topic: %s", writeTopic)
+	// The identify step of the OT asset inventory (docs/OT_ASSETS.md).
+	ident := &otident.Handler{DB: database, GatewayID: gatewayID, Protocol: "modbus", Read: driver.identify, LogPrefix: "[DRIVER]"}
+	if err := mqttClient.Subscribe(otident.Topic(gatewayID), ident.OnMessage); err != nil {
+		log.Printf("[DRIVER] subscribe %s: %v", otident.Topic(gatewayID), err)
+	}
 	// SunSpec: walk the model chain on request (internal/sunspec).
 	if err := mqttClient.Subscribe(sunspecTopic(gatewayID), driver.handleSunSpecDiscover); err != nil {
 		log.Printf("[DRIVER] subscribe %s: %v", sunspecTopic(gatewayID), err)

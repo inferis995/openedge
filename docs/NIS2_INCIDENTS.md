@@ -59,9 +59,10 @@ incident", with a reason), severity (low … critical), category and type of the
 taxonomy, root cause, **detection time**, **awareness time** (*venuto a
 conoscenza*: the clock starts here), estimated start, end of handling,
 reporter and contact, handler, affected services and description, **assets**
-(kind service/site/asset/system, label, optional site, and `asset_id` — a
-nullable reference to the OT asset inventory that the pack's next module
-adds; no foreign key until that table exists), **impact** (services
+(kind service/site/asset/system, label, optional site, and `asset_id` — an
+optional reference to an asset of the OT asset inventory (`ot_assets`,
+[OT_ASSETS.md](OT_ASSETS.md)), checked to be the organization's; the label
+stays if the asset is removed), **impact** (services
 disrupted, users affected, duration, geographic spread, estimated financial
 loss, cross-border with the Member States, people's safety, whether an
 unlawful or malicious act is suspected), **IoCs** (ip, domain, url, hash,
@@ -338,8 +339,8 @@ refuses requests marked `X-OpenEdge-Client: mcp`.
   financial entities, the Perimetro di sicurezza nazionale cibernetica, GDPR
   personal-data breaches to the Garante within 72 hours) are not modelled:
   an incident that is also a personal-data breach needs its own notification.
-- Affected assets are free text until the OT asset inventory exists
-  (`incident_assets.asset_id` is ready for it).
+- The UI enters affected assets as text; the reference to an inventory
+  asset (`asset_id`) is set through the API, CLI and MCP for now.
 - Evidence is kept in the database: size it in the backups.
 
 ## Tests

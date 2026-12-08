@@ -800,6 +800,16 @@ func replaceAssets(ctx context.Context, tx *sql.Tx, org int, id int64, assets []
 				return invalid("site %d is not a site of this organization", *as.SiteID)
 			}
 		}
+		if as.AssetID != nil {
+			var ok bool
+			if err := tx.QueryRowContext(ctx, `SELECT to_regclass('ot_assets') IS NOT NULL AND EXISTS (SELECT 1 FROM ot_assets WHERE id = $1 AND org_id = $2)`,
+				*as.AssetID, org).Scan(&ok); err != nil {
+				return err
+			}
+			if !ok {
+				return invalid("asset %d is not an OT asset of this organization", *as.AssetID)
+			}
+		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO incident_assets (incident_id, org_id, kind, label, site_id, asset_id, note)
 			VALUES ($1, $2, $3, $4, $5, $6, $7)`, id, org, as.Kind, as.Label, as.SiteID, as.AssetID, as.Note); err != nil {
 			return err

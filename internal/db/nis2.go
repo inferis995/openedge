@@ -196,13 +196,29 @@ var nis2Tables = []string{
 	`ALTER TABLE remediation_actions ADD COLUMN IF NOT EXISTS incident_id BIGINT REFERENCES incidents(id) ON DELETE SET NULL`,
 	`ALTER TABLE remediation_actions ADD COLUMN IF NOT EXISTS phase TEXT NOT NULL DEFAULT ''`,
 	`CREATE INDEX IF NOT EXISTS idx_remediation_actions_incident ON remediation_actions (incident_id) WHERE incident_id IS NOT NULL`,
+	// Keeps the values other blocks allowed (vulnerability…) and adds
+	// incident, whichever migration ran first.
+	`DO $$
+	DECLARE def TEXT; vals TEXT[];
+	BEGIN
+		IF to_regclass('remediation_actions') IS NULL THEN RETURN; END IF;
+		SELECT pg_get_constraintdef(oid) INTO def FROM pg_constraint
+			WHERE conrelid = 'remediation_actions'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) LIKE '%source%' LIMIT 1;
+		IF def IS NOT NULL AND def LIKE '%''incident''%' THEN RETURN; END IF;
+		SELECT COALESCE(array_agg(DISTINCT v), ARRAY[]::TEXT[]) INTO vals FROM (
+			SELECT m[1] AS v FROM regexp_matches(COALESCE(def, ''), '''([a-z_]+)''', 'g') AS m
+			UNION SELECT unnest(string_to_array(m[1], ',')) FROM regexp_matches(COALESCE(def, ''), '\{([a-z_,]+)\}', 'g') AS m) x;
+		vals := array(SELECT DISTINCT unnest(vals || ARRAY['assessment','manual','incident']) ORDER BY 1);
+		EXECUTE 'ALTER TABLE remediation_actions DROP CONSTRAINT IF EXISTS remediation_actions_source_check';
+		EXECUTE format('ALTER TABLE remediation_actions ADD CONSTRAINT remediation_actions_source_check CHECK (source IN (%s))',
+			(SELECT string_agg(quote_literal(v), ', ') FROM unnest(vals) v));
+	END $$`,
+	// An incident's asset refers to the OT asset inventory (module
+	// ot_assets) once that table exists; an asset removed leaves the label.
 	`DO $$ BEGIN
-		IF to_regclass('remediation_actions') IS NOT NULL AND NOT EXISTS (
-			SELECT 1 FROM pg_constraint WHERE conrelid = 'remediation_actions'::regclass AND contype = 'c'
-			AND conname = 'remediation_actions_source_check' AND pg_get_constraintdef(oid) LIKE '%incident%') THEN
-			ALTER TABLE remediation_actions DROP CONSTRAINT IF EXISTS remediation_actions_source_check;
-			ALTER TABLE remediation_actions ADD CONSTRAINT remediation_actions_source_check
-				CHECK (source IN ('assessment','manual','incident','vulnerability'));
+		IF to_regclass('ot_assets') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'incident_assets_asset_fk') THEN
+			UPDATE incident_assets x SET asset_id = NULL WHERE asset_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ot_assets a WHERE a.id = x.asset_id);
+			ALTER TABLE incident_assets ADD CONSTRAINT incident_assets_asset_fk FOREIGN KEY (asset_id) REFERENCES ot_assets(id) ON DELETE SET NULL;
 		END IF;
 	END $$`,
 }

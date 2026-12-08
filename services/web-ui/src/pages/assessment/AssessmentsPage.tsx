@@ -19,9 +19,10 @@ import { OrgPicker, StatusPill } from '@/components/assessment/common';
 import { useAssessmentOrg } from '@/hooks/useAssessmentOrg';
 import { chartBase, useChartTheme } from '@/hooks/useChartTheme';
 import { complianceTone, fmtPct, tx } from '@/lib/assessment';
+import { InventoryZonePicker } from '@/components/ot/common';
 import { showApiError } from '@/lib/api-error-handler';
 
-interface ZoneDraft { name: string; sl_target: number; description: string }
+interface ZoneDraft { name: string; sl_target: number; description: string; zone_ref?: number }
 
 function NewAssessment({ org, onClose }: { org: number; onClose: (id?: number) => void }) {
     const { t, i18n } = useTranslation();
@@ -89,6 +90,8 @@ function NewAssessment({ org, onClose }: { org: number; onClose: (id?: number) =
                                         onClick={() => setZones((zs) => zs.filter((_, j) => j !== i))}><Trash2 className="size-4" aria-hidden /></Button>
                                 </div>
                             ))}
+                            <InventoryZonePicker org={org} taken={zones.flatMap((z) => (z.zone_ref ? [z.zone_ref] : []))}
+                                onPick={(z) => setZones((zs) => [...zs.filter((x) => x.name.trim() && x.name !== t('asm.zone_default')), z])} />
                             <Button type="button" variant="outline" size="sm" onClick={() => setZones((zs) => [...zs, { name: '', sl_target: 2, description: '' }])}>
                                 <Plus className="mr-1 size-4" aria-hidden />{t('asm.zone_add')}</Button>
                         </fieldset>

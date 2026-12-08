@@ -97,6 +97,8 @@ type Block struct {
 	Tables []Table
 	Chart  *Chart
 	Tiles  []TileValue
+	// Diagram: boxes and lines a registered section draws (diagram.go).
+	Diagram *Diagram
 }
 
 // Table is a grid of cells with a header row.

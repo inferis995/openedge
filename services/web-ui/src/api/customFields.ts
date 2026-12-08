@@ -6,7 +6,8 @@ import api from './client';
 
 export type CustomEntity =
     | 'production_order' | 'order_operation' | 'lot' | 'machine' | 'article'
-    | 'cmms_asset' | 'work_order' | 'downtime_event' | 'quality_sample' | 'nonconformity' | 'capa';
+    | 'cmms_asset' | 'work_order' | 'downtime_event' | 'quality_sample' | 'nonconformity' | 'capa'
+    | 'ot_asset';
 
 export type CustomFieldType =
     | 'text' | 'long_text' | 'number' | 'integer' | 'boolean' | 'date' | 'datetime'
