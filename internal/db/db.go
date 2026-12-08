@@ -1882,6 +1882,10 @@ func runAutoMigrations(db *sql.DB) error {
 	MigrateOTAssets(context.Background(), db)     // OT asset inventory, vulnerabilities, zones and conduits (docs/OT_ASSETS.md)
 	MigrateOTIDSRisk(context.Background(), db)    // passive IDS and risk assessment (docs/OT_IDS.md, docs/OT_RISK.md)
 	MigrateMESPerformance(db)                     // the MES's indexes for a large plant (docs/MES_PERFORMANCE.md)
+	// NIS2 incidents and their reporting timeline, the SIEM export's queue
+	// and triggers (docs/NIS2_INCIDENTS.md, docs/SIEM.md).
+	MigrateNIS2Incidents(context.Background(), db)
+	MigrateSIEM(context.Background(), db)
 
 	log.Println("[DB] Auto-migrations completed successfully")
 	return nil

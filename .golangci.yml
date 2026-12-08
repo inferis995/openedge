@@ -77,7 +77,14 @@ linters:
         - applicabile
         - verificato
         - significato
+        # The NIS2 incident module's Italian labels.
+        - persistente
+        - modificato
+        - determinato
+        - identificativo
+        - simulato
         - possibile
+        - vulnerabile
         - improbabile
 
   exclusions:
@@ -89,6 +96,12 @@ linters:
       # Tunnelling, TUNNELLING_REQUEST), kept so the code reads as the spec.
       - linters: [misspell]
         text: "(?i)tunnelling"
+      # The ENISA Reference Security Incident Taxonomy spells its type keys
+      # in British English (unauthorised-information-access…): kept as the
+      # taxonomy's own keys.
+      - linters: [misspell]
+        path: "internal/nis2/"
+        text: "unauthorised"
       # Test files: allow more lenient rules
       - path: "_test\\.go"
         linters: [dupl, errcheck, bodyclose]

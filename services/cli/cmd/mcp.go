@@ -909,6 +909,7 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 	tools = append(tools, qualityLaborTools()...)
 	tools = append(tools, batchTools()...)
 	tools = append(tools, assessmentTools()...)
+	tools = append(tools, nis2Tools()...)
 	tools = append(tools, otAssetTools()...)
 	tools = append(tools, otIDSRiskTools()...)
 	for i := range tools {
@@ -1184,6 +1185,9 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		return out, err
 	}
 	if out, ok, err := s.assessmentTool(name, args); ok {
+		return out, err
+	}
+	if out, ok, err := s.nis2Tool(name, args); ok {
 		return out, err
 	}
 	if out, ok, err := s.otAssetTool(name, args); ok {

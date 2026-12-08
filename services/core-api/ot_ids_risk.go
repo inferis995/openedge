@@ -15,6 +15,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/netguard"
+	"github.com/ralph/industrial-edge-middleware/internal/nis2"
 	"github.com/ralph/industrial-edge-middleware/internal/otassets"
 	"github.com/ralph/industrial-edge-middleware/internal/otids"
 	"github.com/ralph/industrial-edge-middleware/internal/otrisk"
@@ -28,8 +29,8 @@ import (
 // token (no user session), gated by the module like every other route.
 //
 // The IDS's detections become alarms through alarm_events and the path
-// every alarm takes (fanOutAlarm). A NIS2 incident module, when one is
-// built in, registers itself with otids.SetIncidentOpener.
+// every alarm takes (fanOutAlarm); the NIS2 incident module opens their
+// incidents (nis2.IDSIncidentOpener, for the organizations that have it on).
 //
 // Background jobs (one server at a time): a sensor silent longer than its
 // organization allows is a detection, checked every minute; the batches'
@@ -102,6 +103,9 @@ func registerOTIDSRisk(router *gin.Engine, database *sql.DB, rs *reports.Service
 		otriskGrp.POST("/risks/:rid/revoke", hr.Revoke)
 		otriskGrp.POST("/risks/:rid/actions", hr.AddAction)
 	}
+
+	// The NIS2 incident module opens the detections' incidents (docs/OT_IDS.md).
+	otids.SetIncidentOpener(nis2.IDSIncidentOpener(database))
 
 	go otIDSJobs(context.Background(), database, ids)
 }

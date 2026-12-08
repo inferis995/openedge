@@ -189,12 +189,18 @@ detections without alarms.
 
 ### Incidents (NIS2)
 
-The IDS does not depend on an incident module. One registers itself with
-`otids.SetIncidentOpener(func(ctx, org, *Detection) (incidentID, error))`;
-then detections at or above `incident_min_severity` (none by default) open
-an incident and keep its id, and the detection's dialog offers *Apri
-incidente NIS2*. Without one the setting is disabled and the endpoint
-answers 409 `no_incident_module`.
+The IDS does not depend on an incident module: the module registers itself
+with `otids.SetIncidentOpener`. The NIS2 incident module
+([NIS2_INCIDENTS.md](NIS2_INCIDENTS.md), `nis2.IDSIncidentOpener`) does, for
+the organizations that have `nis2_incidents` on: detections at or above
+`incident_min_severity` (none by default) open an incident, and the
+detection's dialog offers *Apri incidente NIS2*. The incident has source
+`ot_finding`, the severity mapped (warning → medium), the detection's id,
+kind and sensor in its source reference and its alarm linked, the source and
+destination OT assets as affected assets (with their role and zone), a
+public source address as an indicator; the detection keeps the incident's
+id. Without the module the setting is disabled and the endpoint answers 409
+`no_incident_module`.
 
 ## The inventory
 
@@ -309,6 +315,9 @@ make sensors or tokens.
   the alarm following and the stop quiet afterwards; a wrong token, a
   switched-off sensor, a pinned certificate, the module off, a rotated
   token refused; a silent sensor detected and closed; the incident hook.
+- `internal/nis2` (Postgres): a detection opening an incident of source
+  `ot_finding` with its OT assets and alarm; the module off answering
+  `no_incident_module`; remediation actions taking every block's source.
 - `services/cli`: the tools listed and annotated, bulk decisions, no tool
   accepts a risk.
 - `test/acceptance/ot_ids_risk.sh`: the real sensor binary on a pcap written

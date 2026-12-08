@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/otassets"
 )
 
@@ -486,7 +487,7 @@ func (s *Store) Settings(ctx context.Context, org int) (*Settings, error) {
 		x.LearningUntil = &until.Time
 		x.Learning = until.Time.After(s.now())
 	}
-	x.IncidentsAvailable = IncidentsAvailable()
+	x.IncidentsAvailable = IncidentsAvailable() && modules.Enabled(ctx, s.DB, org, modules.NIS2Incidents)
 	return &x, nil
 }
 

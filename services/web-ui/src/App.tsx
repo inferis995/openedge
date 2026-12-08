@@ -55,6 +55,7 @@ import SPCPage from '@/pages/SPCPage';
 import TraceabilityPage from '@/pages/TraceabilityPage';
 import { qualityLaborRoutes, qualityLaborSettingsRoutes } from '@/routes/qualityLaborRoutes';
 import { assessmentRoutes, assessmentSettingsRoutes } from '@/routes/assessmentRoutes';
+import { incidentRoutes, incidentSettingsRoutes } from '@/routes/incidentRoutes';
 import { otAssetsRoutes, otAssetsSettingsRoutes } from '@/routes/otAssetsRoutes';
 import { otIdsRiskRoutes, otIdsRiskSettingsRoutes } from '@/routes/otIdsRiskRoutes';
 import ErpConnectorsPage from '@/pages/ErpConnectorsPage';
@@ -253,6 +254,7 @@ function App() {
                     <Route path="/traceability" element={<TraceabilityPage />} />
                     {qualityLaborRoutes()}
                     {assessmentRoutes()}
+                    {incidentRoutes()}
                     {otAssetsRoutes()}
                     {otIdsRiskRoutes()}
                     {batchRoutes}
@@ -282,6 +284,7 @@ function App() {
                         <Route path="modules/custom-fields" element={<CustomFieldsPage />} />
                         {qualityLaborSettingsRoutes()}
                         {assessmentSettingsRoutes()}
+                        {incidentSettingsRoutes()}
                         {otAssetsSettingsRoutes()}
                         {otIdsRiskSettingsRoutes()}
                         <Route path="modules/scheduling" element={<SchedulingSettingsPage />} />

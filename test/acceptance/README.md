@@ -91,6 +91,28 @@ a re-assessment with its delta and its snapshot chained to the first, a
 snapshot changed behind the database found; remediation actions closed by
 their owner; another organization kept out and the module switched off.
 
+It also checks the NIS2 incidents and the SIEM export (`nis2.sh`,
+docs/NIS2_INCIDENTS.md, docs/SIEM.md), after the assessments: a user of the
+organization made security officer and contact of its incident team sets
+the identity the notifications carry; the operator opens an incident from an
+alarm of the console (once; the rival cannot); with awareness 23 h 10 min
+ago the early warning is 50 minutes away and the officer gets one e-mail
+warning through the test SMTP relay (the 1 h threshold, not also the 6 h
+one); the deadlines (24 h, 72 h, a provisional final report), the
+significance decision, the drafts in Italian and English with what is
+missing, the notification's PDF read with pypdf; MCP reads a draft, drops an
+agent's significance decision and cannot record a submission; the officer
+records the submitted early warning with its protocol — its hash in the
+audit chain, the report append-only, awareness and deletion locked, the PDF
+of what was sent, a change behind the database found; an action closed by
+the operator; the CLI's deadlines; a drill out of the KPIs; the consultant
+assigned as assessor kept out until in the team, then reading only; the
+rival kept out. `siemsink.py` plays a syslog TCP listener (octet counting)
+and an HTTP sink that answers 503 while a file exists: a failed sign-in, a
+write to a PLC and an incident change arrive in CEF (configuration changes
+filtered out), the events wait while the sink is down and arrive once each
+after it comes back, the test button, the rival seeing none of the
+destinations, both modules switched off for it.
 Then the OT asset inventory (`ot_assets.sh`, docs/OT_ASSETS.md): the
 consultant assigned again writes, the customer's operator reads; the run's
 gateways synced into the inventory (one device at 127.0.0.1 with its Modbus,

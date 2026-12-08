@@ -1,0 +1,17 @@
+// The menu entries of the NIS2 incidents and of the SIEM export (Sicurezza
+// OT pack, docs/NIS2_INCIDENTS.md, docs/SIEM.md): kept here so that
+// navigation.ts changes by one line each. The module catalog's nav_paths
+// hide them when the organization switched a module off.
+import { RadioTower, ShieldAlert, SlidersHorizontal } from 'lucide-react';
+import type { NavItem, SettingsItem } from './navigation';
+
+/** Sicurezza OT: the incidents and their reporting deadlines. */
+export const nis2NavItems: NavItem[] = [
+    { key: 'nis2.nav.incidents', path: '/incidents', icon: ShieldAlert, hint: 'nis2.nav.hint.incidents' },
+];
+
+/** Impostazioni › Moduli: the incident module's settings and the SIEM destinations. */
+export const nis2SettingsItems: SettingsItem[] = [
+    { key: 'nis2.nav.settings', path: '/settings/modules/nis2', icon: SlidersHorizontal, hint: 'nis2.nav.hint.settings', scope: 'all' },
+    { key: 'siem.nav.settings', path: '/settings/modules/siem', icon: RadioTower, hint: 'siem.nav.hint.settings', scope: 'admin' },
+];

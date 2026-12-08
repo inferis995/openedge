@@ -325,7 +325,7 @@ func (s *Store) raise(ctx context.Context, org int, d *Detection, st *Settings) 
 			_, _ = s.DB.ExecContext(ctx, `UPDATE ot_ids_detections SET alarm_event_id = $3 WHERE org_id = $1 AND id = $2`, org, d.ID, id)
 		}
 	}
-	if st.IncidentMinSeverity != "none" && SeverityRank(d.Severity) >= SeverityRank(st.IncidentMinSeverity) && IncidentsAvailable() {
+	if st.IncidentMinSeverity != "none" && SeverityRank(d.Severity) >= SeverityRank(st.IncidentMinSeverity) && st.IncidentsAvailable {
 		if _, err := s.openIncident(ctx, org, d); err != nil {
 			log.Printf("[OT-IDS] detection %d incident: %v", d.ID, err)
 		}
