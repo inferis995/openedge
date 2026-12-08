@@ -599,6 +599,8 @@ check "the actuator holds it" True "$(kstate 's["values"]["1/2/0"]')"
 sub "cmd/write/result/$KNXGW"; sleep 1; write "$(ktid 1/1/2)" 22.5 > /dev/null; wait "$SUB_PID"
 check "the setpoint written and read back" "True written to 1/1/2 and read back" "$(result '["success"]') $(result '["message"]')"
 check "the thermostat holds 22.5" 22.5 "$(kstate 's["values"]["1/1/2"]')"
+# The driver publishes the result, then writes its audit record.
+for _ in $(seq 20); do [ "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM audit_logs WHERE username = 'driver-knx:$KNXGW' AND success")" -ge 2 ] && break; sleep 0.25; done
 check "commands audited by the driver" 2 "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM audit_logs WHERE username = 'driver-knx:$KNXGW' AND success")"
 curl -s "http://127.0.0.1:18096/set?ga=1/3/1&value=60" > /dev/null
 for _ in $(seq 30); do

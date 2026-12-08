@@ -217,7 +217,7 @@ check "syslog: the failed sign-in, the write and the incident change arrive in C
 	"$(grep -c 'CEF:0|OpenEdge|OpenEdge|.*|login|login_failed by operatore' "$WORK/siem-syslog.txt") $(grep -c '|tag.write|' "$WORK/siem-syslog.txt" | sed 's/^[1-9][0-9]*$/1/') \
 $(grep -c "|incident.update|.*|10|" "$WORK/siem-syslog.txt")"
 check "configuration changes filtered out by category" 0 "$(grep -c 'siem.destination.create' "$WORK/siem-syslog.txt")"
-for _ in $(seq 20); do api GET "/siem/destinations/$HTTP_DEST" > /dev/null; [ "$(json '["status"]["consecutive_failures"]')" -ge 1 ] && break; sleep 1; done
+for _ in $(seq 20); do api GET "/siem/destinations/$HTTP_DEST" > /dev/null; N2F=$(json '["status"]["consecutive_failures"]' 2> /dev/null); [ "${N2F:-0}" -ge 1 ] && break; sleep 1; done
 check "the HTTP sink down: the events wait, the error shown" "True True True" \
 	"$(api GET "/siem/destinations/$HTTP_DEST" > /dev/null; python3 -c "
 import json; s = json.load(open('$WORK/last.json'))['status']; print(s['state'] in ('retrying', 'failing'), s['queued'] > 0, '503' in s['last_error'])")"
