@@ -20,6 +20,7 @@ import { formatLiveValue } from '@/lib/format';
 import { timeAgo } from '@/lib/relativeTime';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { ConnectionBanner } from '@/components/verticals/kit';
+import { IncidentFromAlarmButton } from '@/components/incidents/FromAlarmButton';
 
 const MAX_COMMENT = 500;
 
@@ -99,7 +100,7 @@ export default function AlarmDetailPage() {
                 breadcrumbs={crumbs}
                 title={<span className="break-words">{alarm.tag_name}</span>}
                 description={alarm.message || undefined}
-                actions={<FavoriteStar tagId={alarm.tag_id} />}
+                actions={<div className="flex items-center gap-2"><IncidentFromAlarmButton alarmId={alarmId} /><FavoriteStar tagId={alarm.tag_id} /></div>}
             >
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                     <SeverityBadge severity={alarm.severity} />
