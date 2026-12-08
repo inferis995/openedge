@@ -9,6 +9,7 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { keyOf } from '@/lib/batch';
+import { useMachines } from '@/lib/mesFormat';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -84,6 +85,7 @@ function ClassDialog({ value, onClose }: { value: Partial<EquipmentClass>; onClo
     const [keys, setKeys] = useState((value.tag_keys ?? []).join(', '));
     const [units, setUnits] = useState<Unit[]>(value.units ?? []);
     const [adding, setAdding] = useState<number | ''>('');
+    const { data: machines = [] } = useMachines();
     const tagKeys = keys.split(',').map((k) => k.trim()).filter(Boolean);
     const save = useMutation({
         mutationFn: () => batchApi.saveClass({ id: value.id, name, description: desc, tag_keys: tagKeys,
@@ -123,7 +125,7 @@ function ClassDialog({ value, onClose }: { value: Partial<EquipmentClass>; onClo
                     <div className="flex flex-wrap items-end gap-2">
                         <div className="w-72"><Field label={t('batch.equipment.add_unit')}><MachineSelect value={adding} onChange={setAdding} /></Field></div>
                         <Button variant="outline" disabled={!adding || units.some((u) => u.asset_id === adding)}
-                            onClick={() => { if (adding) { setUnits([...units, { asset_id: adding, tags: {} }]); setAdding(''); } }}><Plus className="mr-1 size-4" />{t('batch.equipment.add')}</Button>
+                            onClick={() => { if (adding) { setUnits([...units, { asset_id: adding, asset_name: machines.find((m) => m.id === adding)?.name, tags: {} }]); setAdding(''); } }}><Plus className="mr-1 size-4" />{t('batch.equipment.add')}</Button>
                     </div>
                 </div>
                 <DialogFooter>
