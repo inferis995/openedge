@@ -26,7 +26,7 @@ func (h *MESHandler) ListOperations(c *gin.Context) {
 	if !ok {
 		return
 	}
-	s, err := h.Store.Summary(c.Request.Context(), org, id)
+	s, err := h.Store.SummaryOEE(c.Request.Context(), org, id)
 	if err != nil {
 		mesError(c, err)
 		return

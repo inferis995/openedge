@@ -17,6 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { DataTablePagination } from '@/components/ui/data-table';
 import { usePagination } from '@/hooks/useDataTable';
+import { useCursorList } from '@/hooks/useCursorList';
 import { StatusBadge as ToneBadge } from '@/components/ui/status-badge';
 import { KpiGrid, KpiTile } from '@/components/verticals/kit';
 import LaborClock from '@/components/labor/LaborClock';
@@ -103,8 +104,9 @@ function Register() {
     const [correcting, setCorrecting] = useState<Entry | null>(null);
     const [adding, setAdding] = useState(false);
     const filter = { from, to: to || undefined };
-    const q = useQuery({ queryKey: ['lab-entries', selectedOrgId, from, to], queryFn: () => laborApi.entries(filter), enabled: !!selectedOrgId, refetchInterval: 60_000 });
-    const rows = q.data ?? [];
+    const q = useCursorList(['lab-entries', selectedOrgId, from, to], (cursor) => laborApi.entriesPage(filter, cursor),
+        { enabled: !!selectedOrgId, refetchInterval: 60_000 });
+    const rows = q.rows;
     const page = usePagination(rows, 50);
     const canCorrect = !!(me.data?.admin || me.data?.supervisor);
     const exportCsv = useMutation({ mutationFn: () => laborApi.exportCsv(filter), onSuccess: (b) => saveBlob(b, `ore-operatore-${from}.csv`), onError: (e) => showApiError(e) });
@@ -151,7 +153,7 @@ function Register() {
                                 </TableBody>
                             </Table>
                         </div>
-                        <DataTablePagination {...page} />
+                        <DataTablePagination {...page} more={q} />
                     </>
                 )}
             </QueryState>

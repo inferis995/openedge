@@ -29,6 +29,7 @@ import (
 	"database/sql"
 	"log"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -38,6 +39,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/intervals"
+	"github.com/ralph/industrial-edge-middleware/internal/memo"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 	"github.com/ralph/industrial-edge-middleware/internal/shifts"
@@ -46,10 +48,26 @@ import (
 // OEEHandler espone gli endpoint /api/oee*.
 type OEEHandler struct {
 	db *sql.DB
+	// overviews keeps each organization's overview a few seconds: it reads
+	// every line's window of history, and a plant's dashboards, kiosks and
+	// panels all poll it.
+	overviews memo.Cache[int, OEEOverview]
+}
+
+// overviewTTL is how long an overview is answered again: the window it
+// covers is hours long, the screens refresh every 30 s. For five times as
+// long after that it is still answered while a new one is computed, so a
+// screen never waits for it.
+// OPENEDGE_OEE_OVERVIEW_TTL changes it (0: computed at every request).
+func overviewTTL() time.Duration {
+	if d, err := time.ParseDuration(os.Getenv("OPENEDGE_OEE_OVERVIEW_TTL")); err == nil && d >= 0 {
+		return d
+	}
+	return 10 * time.Second
 }
 
 func NewOEEHandler(db *sql.DB) *OEEHandler {
-	return &OEEHandler{db: db}
+	return &OEEHandler{db: db, overviews: memo.Cache[int, OEEOverview]{TTL: overviewTTL(), Stale: 5 * overviewTTL()}}
 }
 
 // oeeConfig è il "ricettario" di un calcolo OEE: cosa misuriamo, su
@@ -134,7 +152,19 @@ type OEEOverview struct {
 
 // Snapshot GET /api/oee — restituisce l'overview corrente.
 func (h *OEEHandler) Snapshot(c *gin.Context) {
-	c.JSON(http.StatusOK, h.overviewFor(c.Request.Context(), oeeOrg(c)))
+	org := oeeOrg(c)
+	key := -1
+	if org != nil {
+		key = *org
+	}
+	// Computed once for everyone asking at the same moment, and not with
+	// the context of the first one (who may leave).
+	ov, _ := h.overviews.Get(key, func() (OEEOverview, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		return h.overviewFor(ctx, org), nil
+	})
+	c.JSON(http.StatusOK, ov)
 }
 
 // overview è il punto di ingresso che decide tra modalità profiles e

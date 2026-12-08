@@ -13,6 +13,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/customfields"
+	"github.com/ralph/industrial-edge-middleware/internal/pagecursor"
 )
 
 // EntityCAPA is the custom fields entity of the CAPA.
@@ -113,6 +114,8 @@ type CapaFilter struct {
 	Overdue bool
 	Query   string
 	Limit   int
+	// Cursor continues the list after a page.
+	Cursor string
 }
 
 // ListCAPA lists CAPA, newest first, with their NCs.
@@ -141,6 +144,14 @@ func (s *Store) ListCAPA(ctx context.Context, org int, f *CapaFilter) ([]CAPA, e
 	}
 	if q := strings.TrimSpace(f.Query); q != "" {
 		add("(c.number ILIKE '%' || ? || '%' OR c.title ILIKE '%' || $"+strconv.Itoa(len(args)+1)+" || '%')", q)
+	}
+	if f.Cursor != "" {
+		at, id, ok := pagecursor.Decode(f.Cursor)
+		if !ok {
+			return nil, invalid("cursor: not one this list gave")
+		}
+		args = append(args, at, id)
+		where = append(where, "(c.created_at, c.id) < ($"+strconv.Itoa(len(args)-1)+", $"+strconv.Itoa(len(args))+")")
 	}
 	args = append(args, limit)
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+capaCols+capaFrom+` WHERE `+strings.Join(where, " AND ")+

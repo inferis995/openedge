@@ -247,6 +247,13 @@ panel's card and the menu entries disappear. Nothing is deleted.
 
 ## Limits
 
+- A disposition on a lot an order has already **consumed** is recorded with
+  its cost, and the lot stays consumed (released, it could be consumed a
+  second time): what it went into is found with the genealogy forward
+  ([MES.md](MES.md) Traceability).
+- The due-date job (reminders, escalations, effectiveness checks) runs on
+  one core-api a tick when several share the database (an advisory lock),
+  and each reminder is sent once (a conditional update).
 - The disposition moves a lot's quantity and state; it does not change an
   order's counted pieces (the order's scrap comes from its counters and the
   operator).

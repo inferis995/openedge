@@ -95,6 +95,13 @@ func TestPlanLotEffect(t *testing.T) {
 			t.Errorf("%s: %s, want %s", c.name, got, c.expect)
 		}
 	}
+	// A lot already consumed stays consumed, whatever the decision.
+	for _, d := range []string{DecUseAsIs, DecScrap, DecRework} {
+		e := PlanLotEffect(40, "consumed", []Line{{Decision: d, Qty: 40}}, false)
+		if got := fmt.Sprint(e.QtyAfter, " ", e.StatusAfter, " ", e.Held); got != "40 consumed false" {
+			t.Errorf("consumed lot, %s: %s", d, got)
+		}
+	}
 }
 
 func TestCAPAStateMachine(t *testing.T) {

@@ -506,7 +506,8 @@ func (d *Driver) saveLink() {
 	d.linkMu.Lock()
 	l := d.link
 	d.linkMu.Unlock()
-	l.SpoolBytes = d.mqtt.SpoolPending()
+	// The values may travel on the Sparkplug edge node's own connection.
+	l.SpoolBytes = d.mqtt.SpoolPending() + d.pub.SpoolPending()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := telecontrol.SaveLink(ctx, d.database, &l); err != nil {

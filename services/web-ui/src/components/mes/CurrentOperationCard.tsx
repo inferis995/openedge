@@ -76,7 +76,7 @@ export function CurrentOperationCard({ asset }: { asset: number }) {
                     <>
                         <Button size="lg" variant="outline" className="h-12 text-base" disabled={busy}
                             onClick={() => qty.mutate({ order: op.order_id, op: op.id, good: 1, scrap: 0 })}>+1 {t('mesRouting.good').toLowerCase()}</Button>
-                        <Button size="lg" variant="outline" className="h-12 text-base text-amber-700" disabled={busy}
+                        <Button size="lg" variant="outline" className="h-12 border-status-warning/60 text-base text-status-warning" disabled={busy}
                             onClick={() => qty.mutate({ order: op.order_id, op: op.id, good: 0, scrap: 1 })}>+1 {t('mesRouting.scrap').toLowerCase()}</Button>
                     </>
                 )}

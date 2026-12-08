@@ -4,10 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/lib/pq"
+
 	"github.com/ralph/industrial-edge-middleware/internal/customfields"
+	"github.com/ralph/industrial-edge-middleware/internal/pagecursor"
 )
 
 // Lot is a quantity of material with one identity: raw material received,
@@ -53,6 +57,8 @@ type LotFilter struct {
 	// Custom filters and sorts by custom fields; Role is whose fields.
 	Custom customfields.Query
 	Role   string
+	// Cursor continues the list after a page (newest first only).
+	Cursor string
 }
 
 // ListLots lists lots, newest first, optionally matching a text.
@@ -93,8 +99,17 @@ func (s *Store) FindLots(ctx context.Context, org int, f *LotFilter) ([]Lot, err
 		order = cl.Order + `, l.id DESC`
 	}
 	args := append([]interface{}{org, q, f.Kind, limit}, cl.Args...)
+	after := ""
+	if f.Cursor != "" && cl.Order == "" {
+		at, id, ok := pagecursor.Decode(f.Cursor)
+		if !ok {
+			return nil, invalid("cursor: not one this list gave")
+		}
+		args = append(args, at, id)
+		after = ` AND (l.created_at, l.id) < ($` + strconv.Itoa(len(args)-1) + `, $` + strconv.Itoa(len(args)) + `)`
+	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+lotCols+` FROM lots l WHERE l.org_id = $1
-		AND (`+search+`) AND ($3 = '' OR l.kind = $3)`+cl.Where+` ORDER BY `+order+` LIMIT $4`, args...)
+		AND (`+search+`) AND ($3 = '' OR l.kind = $3)`+cl.Where+after+` ORDER BY `+order+` LIMIT $4`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -367,11 +382,31 @@ type TraceResponse struct {
 	Direction string        `json:"direction"`
 	Nodes     []TraceNode   `json:"nodes"`
 	Links     []LotLinkView `json:"links"`
+	// Truncated: the walk stopped before the end of the genealogy — at
+	// TraceMaxNodes lots and orders, or at the depth asked with links
+	// beyond it (a trace from a lot reached there goes on).
+	Truncated bool `json:"truncated,omitempty"`
 }
 
-// TraceLot walks the genealogy of a lot (Trace) over the organization's
-// links and fills in the lots and orders reached, each order with its
-// process values.
+// The bounds of a trace: the lots and orders it reaches (a raw material
+// lot of a large delivery can reach thousands), and the orders whose
+// process values it reads from the history.
+const (
+	TraceMaxNodes       = 2000
+	TraceMaxValueOrders = 50
+	// TraceDefaultDepth is the depth of a trace that asks none: ten orders
+	// up or down the genealogy (two links each, lot to order to lot).
+	TraceDefaultDepth = 20
+)
+
+// TraceLot walks the genealogy of a lot (Trace) and fills in the lots and
+// orders reached, the first TraceMaxValueOrders orders with their process
+// values. The walk reads only the links it crosses, a level at a time (one
+// query per level, by the indexes on lot_links.lot_id and order_id), never
+// the organization's whole genealogy; the lots and orders reached are read
+// in one query each.
+//
+//nolint:gocyclo // walk, then load what it reached
 func (s *Store) TraceLot(ctx context.Context, org int, lotID int64, dir string, depth int, withValues bool) (*TraceResponse, error) {
 	if dir == "" {
 		dir = Forward
@@ -383,13 +418,58 @@ func (s *Store) TraceLot(ctx context.Context, org int, lotID int64, dir string, 
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.DB.QueryContext(ctx, linkView+` ORDER BY k.id`, org)
-	if err != nil {
-		return nil, err
+	lotEdge, orderEdge := LinkConsumed, LinkProduced
+	if dir == Backward {
+		lotEdge, orderEdge = LinkProduced, LinkConsumed
 	}
-	all, err := scanLinks(rows)
-	if err != nil {
-		return nil, err
+	if depth <= 0 {
+		depth = TraceDefaultDepth
+	}
+	var all []LotLinkView
+	seenLot, seenOrder := map[int64]bool{lotID: true}, map[int64]bool{}
+	frontier, fromLots := []int64{lotID}, true
+	truncated := false
+	for level := 0; len(frontier) > 0 && level < depth; level++ {
+		if len(seenLot)+len(seenOrder) >= TraceMaxNodes {
+			truncated = true
+			break
+		}
+		col, kind := "k.lot_id", lotEdge
+		if !fromLots {
+			col, kind = "k.order_id", orderEdge
+		}
+		rows, qerr := s.DB.QueryContext(ctx, linkView+` AND `+col+` = ANY($2) AND k.kind = $3 ORDER BY k.id`, org, pq.Array(frontier), kind)
+		if qerr != nil {
+			return nil, qerr
+		}
+		links, qerr := scanLinks(rows)
+		if qerr != nil {
+			return nil, qerr
+		}
+		var next []int64
+		for i := range links {
+			l := &links[i]
+			all = append(all, *l)
+			if fromLots && !seenOrder[l.OrderID] {
+				seenOrder[l.OrderID] = true
+				next = append(next, l.OrderID)
+			} else if !fromLots && !seenLot[l.LotID] {
+				seenLot[l.LotID] = true
+				next = append(next, l.LotID)
+			}
+		}
+		frontier, fromLots = next, !fromLots
+	}
+	if len(frontier) > 0 {
+		// Stopped at the depth with lots or orders left to follow.
+		var more bool
+		col, kind := "lot_id", lotEdge
+		if !fromLots {
+			col, kind = "order_id", orderEdge
+		}
+		_ = s.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM lot_links WHERE org_id = $1 AND `+col+` = ANY($2) AND kind = $3)`,
+			org, pq.Array(frontier), kind).Scan(&more)
+		truncated = truncated || more
 	}
 	links := make([]Link, len(all))
 	byEdge := map[Link][]LotLinkView{}
@@ -398,31 +478,83 @@ func (s *Store) TraceLot(ctx context.Context, org int, lotID int64, dir string, 
 		byEdge[links[i]] = append(byEdge[links[i]], all[i])
 	}
 	res := Trace(links, lotID, dir, depth)
-	out := &TraceResponse{Start: start, Direction: dir, Nodes: []TraceNode{}, Links: []LotLinkView{}}
+	out := &TraceResponse{Start: start, Direction: dir, Nodes: []TraceNode{}, Links: []LotLinkView{}, Truncated: truncated}
 	for _, l := range res.Links {
 		out.Links = append(out.Links, byEdge[l]...)
 	}
-	for _, id := range SortedIDs(res.Lots) {
-		l, err := s.GetLot(ctx, org, id)
-		if err != nil {
-			continue
-		}
-		out.Nodes = append(out.Nodes, TraceNode{Type: "lot", ID: id, Depth: res.Lots[id], Lot: l})
+	lotIDs, orderIDs := SortedIDs(res.Lots), SortedIDs(res.Orders)
+	lots, err := s.lotsByID(ctx, org, lotIDs)
+	if err != nil {
+		return nil, err
 	}
-	for _, id := range SortedIDs(res.Orders) {
-		o, err := s.GetOrder(ctx, org, id)
-		if err != nil {
+	for _, id := range lotIDs {
+		if l := lots[id]; l != nil {
+			out.Nodes = append(out.Nodes, TraceNode{Type: "lot", ID: id, Depth: res.Lots[id], Lot: l})
+		}
+	}
+	orders, err := s.ordersByID(ctx, org, orderIDs)
+	if err != nil {
+		return nil, err
+	}
+	valued := 0
+	for _, id := range orderIDs {
+		o := orders[id]
+		if o == nil {
 			continue
 		}
 		n := TraceNode{Type: "order", ID: id, Depth: res.Orders[id], Order: o}
-		if withValues && o.AssetID != nil && o.StartedAt != nil {
+		if withValues && o.AssetID != nil && o.StartedAt != nil && valued < TraceMaxValueOrders {
 			end := s.now()
 			if o.CompletedAt != nil {
 				end = *o.CompletedAt
 			}
 			n.ProcessValues, _ = s.processValues(ctx, org, *o.AssetID, *o.StartedAt, end)
+			valued++
 		}
 		out.Nodes = append(out.Nodes, n)
 	}
 	return out, nil
+}
+
+// lotsByID reads lots of the organization by id, in one query.
+func (s *Store) lotsByID(ctx context.Context, org int, ids []int64) (map[int64]*Lot, error) {
+	out := map[int64]*Lot{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+lotCols+` FROM lots WHERE org_id = $1 AND id = ANY($2)`, org, pq.Array(ids))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		l, err := scanLot(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[l.ID] = l
+	}
+	return out, rows.Err()
+}
+
+// ordersByID reads orders of the organization by id, in one query (without
+// their current operation: a trace lists them).
+func (s *Store) ordersByID(ctx context.Context, org int, ids []int64) (map[int64]*Order, error) {
+	out := map[int64]*Order{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+orderCols+orderFrom+` WHERE o.org_id = $1 AND o.id = ANY($2)`, org, pq.Array(ids))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		o, err := scanOrder(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[o.ID] = o
+	}
+	return out, rows.Err()
 }

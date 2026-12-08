@@ -87,6 +87,9 @@
       "columns": "Columns",
       "show_columns": "Visible columns",
       "range": "{{from}}–{{to}} of {{total}}",
+      "range_more": "{{from}}–{{to}} of {{total}}+ (more on the server)",
+      "load_more": "Load more",
+      "loading_more": "Loading…",
       "prev": "Previous page",
       "next": "Next page"
     },

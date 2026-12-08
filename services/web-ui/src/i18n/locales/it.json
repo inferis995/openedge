@@ -48,7 +48,7 @@
     "alarm_escalation": "Escalation e reperibilità",
     "alarm_kpis": "KPI allarmi",
     "rules": "Regole",
-    "recipes": "Ricette",
+    "recipes": "Ricette macchina",
     "reports": "Report",
     "kpis": "KPI Produzione",
     "shifts": "Turni",
@@ -106,7 +106,7 @@
       "admin": "Impostazioni",
       "utility": "Utility",
       "energy": "Energia",
-      "production": "Produzione e qualità",
+      "production": "Produzione",
       "cmms": "Manutenzione",
       "buildings": "Edifici e aeroporti",
       "airport": "Aeroporto",
@@ -248,7 +248,7 @@
     "desc_kpi": "Gli obiettivi con cui la dashboard confronta la produzione."
   },
   "recipes": {
-    "title": "Ricette",
+    "title": "Ricette macchina",
     "subtitle": "Insiemi denominati di coppie (tag, valore). L'operatore ne carica una con un click e il sistema scrive tutti i valori sui PLC in un'unica operazione. Ogni caricamento è tracciato nell'audit.",
     "new": "Nuova ricetta",
     "load": "Carica questa ricetta",

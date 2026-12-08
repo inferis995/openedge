@@ -158,6 +158,12 @@ func Pareto(stops []Stop, key func(*Stop) (string, string)) []ParetoBar {
 		b.Seconds += s.Seconds()
 		total += s.Seconds()
 	}
+	return rankBars(by, total)
+}
+
+// rankBars orders the bars of a Pareto, longest first, with their shares of
+// total and the cumulative curve.
+func rankBars(by map[string]*ParetoBar, total float64) []ParetoBar {
 	out := make([]ParetoBar, 0, len(by))
 	for _, b := range by {
 		out = append(out, *b)

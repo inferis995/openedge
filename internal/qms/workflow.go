@@ -68,6 +68,7 @@ const (
 	lotReturned = "returned"
 	lotReleased = "released"
 	lotHeld     = "quarantine"
+	lotConsumed = "consumed"
 )
 
 // Decisions are the disposition decisions, in display order.
@@ -201,10 +202,17 @@ type LotEffect struct {
 // scrapped (or returned, when all of it went back); a lot whose remaining
 // quantity is used as it is is released; one with rework or repair to do
 // stays in quarantine until the NC closes. otherOpen: another open NC holds
-// the lot, which then is not released.
+// the lot, which then is not released. A lot already consumed by an order
+// is not there any more: the disposition is recorded (its cost), the lot
+// stays consumed — released, it could be consumed a second time — and what
+// it went into is found with the genealogy forward.
 func PlanLotEffect(lotQty float64, lotStatus string, lines []Line, otherOpen bool) LotEffect {
 	t := Totals(lines)
 	e := LotEffect{QtyBefore: lotQty, StatusBefore: lotStatus}
+	if lotStatus == lotConsumed {
+		e.QtyAfter, e.StatusAfter = lotQty, lotConsumed
+		return e
+	}
 	removed := t[DecScrap] + t[DecReturn]
 	if removed > lotQty {
 		// More than the lot holds left it: what it held is what goes.

@@ -186,14 +186,17 @@ func (rt *qualityLabor) every(name string, period time.Duration, fn func(context
 	for range t.C {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		if rt.active(ctx) {
-			func() {
+			// One server a tick, even when several share the database.
+			if _, err := cluster.Exclusive(ctx, rt.db, name, func(ctx context.Context) {
 				defer func() {
 					if r := recover(); r != nil {
 						log.Printf("[QUALITY/LABOR] %s: %v", name, r)
 					}
 				}()
 				fn(ctx)
-			}()
+			}); err != nil {
+				log.Printf("[QUALITY/LABOR] %s: %v", name, err)
+			}
 		}
 		cancel()
 	}
@@ -340,5 +343,42 @@ func (rt *qualityLabor) laborClosed(ctx context.Context, org int, e *labor.Entry
 	note := fmt.Sprintf("Timbratura #%d (%s)", e.ID, e.ActivityName)
 	if _, err := (&cmms.Store{DB: rt.db}).AddLabor(ctx, org, *e.WorkOrderID, e.Operator, float64(int(hours*100+0.5))/100, nil, note); err != nil {
 		log.Printf("[LABOR] entry %d to work order %d: %v", e.ID, *e.WorkOrderID, err)
+	}
+}
+
+// ---- the end of work: nobody left clocked on it -------------------------
+
+// orderChanged is the MES's hook for an order: published on its machine,
+// and once completed or closed, the labor entries still open on it stopped.
+func orderChanged(org int, o *mes.Order, action, previous string) {
+	publishOrder(org, o, action, previous)
+	if action == mes.ActionComplete || action == mes.ActionClose {
+		laborWorkEnded(org, o.ID, 0)
+	}
+}
+
+// operationChanged is the MES's hook for an operation: published on its
+// machine, and once completed, the labor entries still open on it stopped.
+func operationChanged(org int, o *mes.Order, op *mes.Operation, event, previous string) {
+	publishOperation(org, o, op, event, previous)
+	if event == mes.ActionComplete && op.Status == mes.OpCompleted {
+		laborWorkEnded(org, o.ID, op.ID)
+	}
+}
+
+func laborWorkEnded(org int, orderID, operationID int64) {
+	rt := qualityLaborRT
+	if rt == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if !modules.Enabled(ctx, rt.db, org, modules.Labor) {
+		return
+	}
+	if n, err := rt.labor.StopOnWork(ctx, org, orderID, operationID); err != nil {
+		log.Printf("[LABOR] entries on order %d operation %d: %v", orderID, operationID, err)
+	} else if n > 0 {
+		log.Printf("[LABOR] %d entries stopped: order %d operation %d ended", n, orderID, operationID)
 	}
 }

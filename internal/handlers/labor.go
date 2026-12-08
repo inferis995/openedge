@@ -18,6 +18,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/labor"
 	"github.com/ralph/industrial-edge-middleware/internal/mesroles"
 	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
+	"github.com/ralph/industrial-edge-middleware/internal/pagecursor"
 )
 
 // LaborHandler serves /api/labor.
@@ -304,6 +305,7 @@ func (h *LaborHandler) entryFilter(c *gin.Context) (*labor.EntryFilter, bool) {
 	f.WorkOrderID, _ = strconv.ParseInt(c.Query("work_order_id"), 10, 64)
 	f.AssetID, _ = strconv.Atoi(c.Query("asset_id"))
 	f.Limit, _ = strconv.Atoi(c.Query("limit"))
+	f.Cursor = c.Query("cursor")
 	if f.OrderID > 0 && c.Query("from") == "" {
 		// An order's time: all of it.
 		f.From = time.Time{}
@@ -338,6 +340,9 @@ func (h *LaborHandler) ListEntries(c *gin.Context) {
 	if err != nil {
 		h.fail(c, err)
 		return
+	}
+	if n := len(list); n > 0 && n == pageLimit(f.Limit, 2000, 20000) {
+		setNextCursor(c, pagecursor.Encode(list[n-1].StartAt, list[n-1].ID))
 	}
 	c.JSON(http.StatusOK, list)
 }

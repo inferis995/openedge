@@ -133,7 +133,8 @@
             "count_title": "Manual count",
             "scrap_qty": "Scrap (quantity)",
             "record_scrap": "Record scrap",
-            "no_stops": "No stops to justify"
+            "no_stops": "No stops to justify",
+            "routed_hint": "The order has a routing: start, pauses and pieces are recorded on the current operation, above."
         },
         "orders": {
             "load_failed": "The orders did not load",
@@ -178,7 +179,9 @@
             "empty_hint": "Create the incoming raw material lots and link to each order the ones consumed and produced: from one lot you reach everything else.",
             "no_match": "No lot found",
             "pick_hint": "Forward: where the lot went (orders and products). Backward: what it is made of.",
-            "movement": "Movement"
+            "movement": "Movement",
+            "truncated": "The genealogy goes on beyond what is shown (10 orders deep, at most 2,000 lots and orders): open a lot of the last level to go on.",
+            "no_links": "This lot has no movement in this direction."
         },
         "oee": {
             "how": "How OEE is computed"

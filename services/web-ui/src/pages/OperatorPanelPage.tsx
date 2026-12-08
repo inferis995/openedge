@@ -72,14 +72,18 @@ const OperatorPanelPage = () => {
                 <EmptyState icon={Factory} title={t('vx.panel.no_machine')} description={t('mes.panel.pick_machine')} className="rounded-xl border" />
             ) : (
                 <>
-                    {on('batch') && <BatchPanelCard asset={machine} />}
-                    {on('production_orders') && <CurrentOperationCard asset={machine} />}
-                    {on('production_orders') && <OrderCard asset={machine} />}
-                    {on('scheduling') && <MachineQueueCard asset={machine} />}
+                    {/* What asks the operator something now comes first (each
+                        card shows only when it has something), then who is
+                        clocked on the machine, then the work, then what is
+                        next and the quality reports. */}
                     {on('downtime') && <StopsCard asset={machine} />}
                     {on('quality') && <SamplesCard asset={machine} />}
                     {on('labor') && <LaborPanelCard asset={machine} />}
+                    {on('batch') && <BatchPanelCard asset={machine} />}
+                    {on('production_orders') && <CurrentOperationCard asset={machine} />}
+                    {on('production_orders') && <OrderCard asset={machine} />}
                     {on('quality_nc') && <PanelNcCard asset={machine} />}
+                    {on('scheduling') && <MachineQueueCard asset={machine} />}
                 </>
             )}
         </div>
@@ -134,6 +138,7 @@ function OrderCard({ asset }: { asset: number }) {
         );
     }
     const o = cur.order;
+    const routed = (o.operations ?? 0) > 0;
     return (
         <section className={cn('space-y-4 rounded-xl border-2 bg-card p-4', o.status === 'running' ? 'border-status-good/60' : o.status === 'paused' ? 'border-status-warning/70' : 'border-border')}
             aria-labelledby="panel-order">
@@ -144,12 +149,12 @@ function OrderCard({ asset }: { asset: number }) {
                     </h2>
                     <p className="text-muted-foreground">{o.item} {o.item_description}</p>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                {routed ? <p className="max-w-xs text-sm text-muted-foreground">{t('vx.panel.routed_hint')}</p> : <div className="flex flex-wrap gap-2">
                     {allowedActions(o.status).filter((a) => a !== 'close' && a !== 'reopen').map((a) => (
                         <Button key={a} size="lg" className={big} variant={a === 'complete' ? 'default' : 'outline'}
                             disabled={busy} onClick={() => act.mutate({ id: o.id, a })}>{t(`mes.action.${a}`)}</Button>
                     ))}
-                </div>
+                </div>}
             </div>
             <div className="space-y-1">
                 <div className="flex justify-between text-sm"><span className="text-muted-foreground">{t('mes.orders.progress')}</span><span className="font-semibold tabular-nums">{pct(o.progress)} %</span></div>
@@ -161,7 +166,7 @@ function OrderCard({ asset }: { asset: number }) {
                 <Figure size="lg" label="OEE" value={pct(cur.oee.oee)} unit="%" help={t('vx.oee_formula')} period={t('vx.panel.this_order')} />
                 <Figure size="lg" label={t('mes.orders.run_time')} value={formatDuration(cur.active_seconds)} />
             </div>
-            <div className="space-y-2">
+            {!routed && <div className="space-y-2">
                 <p className="text-sm font-medium">{t('vx.panel.count_title')}</p>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {[1, 10].map((n) => (
@@ -180,7 +185,7 @@ function OrderCard({ asset }: { asset: number }) {
                     </div>
                     <Button type="submit" size="lg" variant="outline" className={big} disabled={busy || !(Number(custom) > 0)}>{t('vx.panel.record_scrap')}</Button>
                 </form>
-            </div>
+            </div>}
             {/* The order's own fields: read at the machine, the operators' filled here (a field locked in the order's state shows its lock). */}
             <CustomFieldsCard key={`${o.id}-${o.status}`} entity="production_order" id={o.id} compact title={t('customFields.panel_title')} />
         </section>
@@ -197,6 +202,13 @@ function StopsCard({ asset }: { asset: number }) {
     });
     const [justifying, setJustifying] = useState<DowntimeEvent | null>(null);
     if (isLoading) return null;
+    if (stops.length === 0) {
+        return (
+            <p className="flex items-center gap-2 px-1 text-sm text-muted-foreground">
+                <CheckCircle2 className="text-status-good" size={18} aria-hidden /> {t('vx.panel.no_stops')}
+            </p>
+        );
+    }
     return (
         <section className={cn('space-y-3 rounded-xl border-2 bg-card p-4', stops.length ? 'border-status-warning/70' : 'border-border')} aria-labelledby="panel-stops">
             <h2 id="panel-stops" className="flex items-center gap-2 text-lg font-semibold">

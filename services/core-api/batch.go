@@ -31,7 +31,7 @@ import (
 // the engine.
 func registerBatch(router *gin.Engine, database *sql.DB, rs *reports.Service) {
 	ms := &mes.Store{DB: database, CF: customfields.For(database)}
-	ms.Hooks = mes.Hooks{OrderChanged: publishOrder, OperationChanged: publishOperation, CurrentValue: currentValue,
+	ms.Hooks = mes.Hooks{OrderChanged: orderChanged, OperationChanged: operationChanged, CurrentValue: currentValue,
 		Kick: func() {
 			if rt := mesRuntime.Load(); rt != nil {
 				rt.Kick()

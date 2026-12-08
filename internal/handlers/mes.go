@@ -21,6 +21,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/mes/erp"
 	"github.com/ralph/industrial-edge-middleware/internal/mes/spc"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/pagecursor"
 )
 
 // MESHandler serves /api/production-orders, /api/downtime, /api/quality,
@@ -160,7 +161,7 @@ func (h *MESHandler) ListOrders(c *gin.Context) {
 		return
 	}
 	f := mes.OrderFilter{AssetID: intQuery(c, "asset_id"), Query: c.Query("q"), Limit: intQuery(c, "limit"),
-		Custom: cfQuery(c, ""), Role: cfRole(c)}
+		Custom: cfQuery(c, ""), Role: cfRole(c), Cursor: c.Query("cursor")}
 	if s := strings.TrimSpace(c.Query("status")); s != "" {
 		f.Status = strings.Split(s, ",")
 	}
@@ -171,6 +172,10 @@ func (h *MESHandler) ListOrders(c *gin.Context) {
 	}
 	for i := range list {
 		h.redactOrder(c, org, &list[i])
+	}
+	// A full page in the default order: the next one starts after its last.
+	if n := len(list); n > 0 && n == pageLimit(f.Limit, 200, 1000) && f.Custom.Sort == "" {
+		setNextCursor(c, list[n-1].NextCursor())
 	}
 	c.JSON(http.StatusOK, list)
 }
@@ -216,7 +221,7 @@ func (h *MESHandler) CurrentOrder(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"order": nil})
 		return
 	}
-	s, err := h.Store.Summary(c.Request.Context(), org, o.ID)
+	s, err := h.Store.SummaryOEE(c.Request.Context(), org, o.ID)
 	if err != nil {
 		mesError(c, err)
 		return
@@ -400,7 +405,8 @@ func (h *MESHandler) ListDowntime(c *gin.Context) {
 	}
 	f := mes.DowntimeFilter{AssetID: intQuery(c, "asset_id"), ShiftID: intQuery(c, "shift_id"), ReasonID: intQuery(c, "reason_id"),
 		Unjustified: c.Query("unjustified") == "true", OpenOnly: c.Query("open") == "true",
-		IncludeUnplannedTime: c.Query("all_time") == "true", Limit: intQuery(c, "limit"), Custom: cfQuery(c, ""), Role: cfRole(c)}
+		IncludeUnplannedTime: c.Query("all_time") == "true", Limit: intQuery(c, "limit"), Custom: cfQuery(c, ""), Role: cfRole(c),
+		Cursor: c.Query("cursor")}
 	if c.Query("from") != "" || c.Query("to") != "" {
 		from, to, ok := periodQuery(c, 7*24*time.Hour)
 		if !ok {
@@ -415,6 +421,9 @@ func (h *MESHandler) ListDowntime(c *gin.Context) {
 	}
 	for i := range list {
 		list[i].Custom = h.cfVisible(c, org, customfields.DowntimeEvent, list[i].Custom)
+	}
+	if n := len(list); n > 0 && n == pageLimit(f.Limit, 500, 5000) && f.Custom.Sort == "" {
+		setNextCursor(c, pagecursor.Encode(list[n-1].StartAt, list[n-1].ID))
 	}
 	c.JSON(http.StatusOK, list)
 }
@@ -890,14 +899,18 @@ func (h *MESHandler) ListLots(c *gin.Context) {
 	if !ok {
 		return
 	}
-	list, err := h.Store.FindLots(c.Request.Context(), org, &mes.LotFilter{Query: c.Query("q"), Kind: c.Query("kind"),
-		Limit: intQuery(c, "limit"), Custom: cfQuery(c, ""), Role: cfRole(c)})
+	f := &mes.LotFilter{Query: c.Query("q"), Kind: c.Query("kind"),
+		Limit: intQuery(c, "limit"), Custom: cfQuery(c, ""), Role: cfRole(c), Cursor: c.Query("cursor")}
+	list, err := h.Store.FindLots(c.Request.Context(), org, f)
 	if err != nil {
 		mesError(c, err)
 		return
 	}
 	for i := range list {
 		list[i].Custom = h.cfVisible(c, org, customfields.Lot, list[i].Custom)
+	}
+	if n := len(list); n > 0 && n == pageLimit(f.Limit, 200, 2000) && f.Custom.Sort == "" {
+		setNextCursor(c, pagecursor.Encode(list[n-1].CreatedAt, list[n-1].ID))
 	}
 	c.JSON(http.StatusOK, list)
 }
@@ -1245,4 +1258,21 @@ func (h *MESHandler) ConnectorRuns(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, runs)
+}
+
+// pageLimit is the page size a list uses for a limit asked: def when none
+// or more than max.
+func pageLimit(asked, def, max int) int {
+	if asked <= 0 || asked > max {
+		return def
+	}
+	return asked
+}
+
+// setNextCursor tells the client where the list continues: the header
+// X-Next-Cursor (exposed to the browser by core-api's CORS settings), given
+// back as ?cursor= for the next page. The body stays the page (an array),
+// as before.
+func setNextCursor(c *gin.Context, cursor string) {
+	c.Header(pagecursor.Header, cursor)
 }

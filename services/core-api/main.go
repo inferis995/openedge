@@ -42,6 +42,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 	"github.com/ralph/industrial-edge-middleware/internal/notifications"
+	"github.com/ralph/industrial-edge-middleware/internal/pagecursor"
 	"github.com/ralph/industrial-edge-middleware/internal/push"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
@@ -437,7 +438,7 @@ func main() {
 		AllowOrigins:     allowedOrigins,
 		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
 		AllowHeaders:     []string{"Origin", "Content-Type", "Authorization", "X-Organization-ID"},
-		ExposeHeaders:    []string{"Content-Length"},
+		ExposeHeaders:    []string{"Content-Length", pagecursor.Header},
 		AllowCredentials: true,
 		MaxAge:           12 * time.Hour,
 	}))
@@ -1372,7 +1373,7 @@ func main() {
 
 		// The machines' state, OEE and shift on the namespace (_state, _oee).
 		if unsClient != nil {
-			startMachineEvents(database, unsClient, redisClient, oeeHandler)
+			startMachineEvents(database, quietPublisher{unsClient}, redisClient, oeeHandler)
 		}
 
 		// The Energia pack (internal/energy, docs/ENERGY.md): meter tree and

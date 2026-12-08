@@ -25,6 +25,7 @@ import { CustomCsvButtons } from '@/components/custom-fields/CustomCsvButtons';
 import { useCustomForm } from '@/components/custom-fields/useCustomForm';
 import { useCustomList } from '@/components/custom-fields/useCustomList';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { useCursorList } from '@/hooks/useCursorList';
 import { fieldLabel } from '@/lib/customFields';
 import LotQualityBar from '@/components/quality/LotQualityBar';
 
@@ -38,7 +39,9 @@ const TraceabilityPage = () => {
     // The lots' own fields: filters on the list, the card of the lot, the new lot's form.
     const custom = useCustomList('lot');
     const cf = useCustomForm('lot', { state: 'available' });
-    const { data: lots = [], isLoading, error, refetch } = useQuery({ queryKey: ['mes-lots', text, custom.query], queryFn: () => mesApi.lots({ q: text }, custom.query) });
+    // The lots a page at a time from the server (a plant has hundreds of thousands).
+    const lotList = useCursorList(['mes-lots', text, custom.query], (cursor) => mesApi.lotsPage({ q: text }, custom.query, cursor));
+    const { rows: lots, isLoading, error, refetch } = lotList;
     const { data: trace } = useQuery({
         queryKey: ['mes-trace', selected?.id, direction],
         queryFn: () => mesApi.trace(selected?.id ?? 0, direction),
@@ -47,7 +50,8 @@ const TraceabilityPage = () => {
     const levels = useMemo(() => traceLevels(trace?.nodes ?? []), [trace]);
     const [newLot, setNewLot] = useState<Partial<Lot> | null>(null);
     const [link, setLink] = useState<{ kind: 'consumed' | 'produced'; order_id: number | ''; lot_code: string; quantity: string } | null>(null);
-    const { data: orders = [] } = useQuery({ queryKey: ['mes-orders-active'], queryFn: () => mesApi.orders({}), enabled: !!link });
+    // What material is recorded against: the orders on the floor or just done.
+    const { data: orders = [] } = useQuery({ queryKey: ['mes-orders-active'], queryFn: () => mesApi.orders({ status: 'released,running,paused,completed' }), enabled: !!link });
     const saveLot = useMutation({
         mutationFn: () => mesApi.saveLot({ ...(newLot ?? {}), custom: cf.payload() }),
         onSuccess: () => { qc.invalidateQueries({ queryKey: ['mes-lots'] }); setNewLot(null); },
@@ -112,6 +116,11 @@ const TraceabilityPage = () => {
                                 )}
                             </button>
                         ))}
+                        {lotList.hasMore && (
+                            <Button variant="outline" size="sm" className="w-full" disabled={lotList.loadingMore} onClick={lotList.loadMore}>
+                                {lotList.loadingMore ? t('shell.table.loading_more') : t('shell.table.load_more')}
+                            </Button>
+                        )}
                     </div>
                     </QueryState>
                 </div>
@@ -125,6 +134,10 @@ const TraceabilityPage = () => {
                             </div>
                             <LotQualityBar lot={lots.find((l) => l.id === selected.id) ?? selected} />
                             <CustomFieldsCard key={selected.id} entity="lot" id={selected.id} onSaved={() => qc.invalidateQueries({ queryKey: ['mes-lots'] })} />
+                            {trace?.truncated && (
+                                <p role="status" className="rounded-md border border-status-warning/50 bg-status-warning/10 px-3 py-2 text-sm">{t('vx.trace.truncated')}</p>
+                            )}
+                            {trace && trace.links.length === 0 && <p className="text-sm text-muted-foreground">{t('vx.trace.no_links')}</p>}
                             <div className="flex gap-3 overflow-x-auto pb-2">
                                 {levels.map((level, i) => (
                                     <div key={i} className="min-w-[220px] space-y-2">

@@ -1,4 +1,5 @@
 import api from './client';
+import { getPage, type Page } from './page';
 import type { CustomQuery, CustomValues } from './customFields';
 
 // The MES-lite (docs/MES.md): production orders, downtime, SPC, lot
@@ -20,6 +21,8 @@ export interface Machine {
 export interface ProductionOrder {
     id: number;
     code: string;
+    /** How many operations its routing has (0: none). */
+    operations?: number;
     item: string;
     item_description: string;
     quantity: number;
@@ -323,6 +326,8 @@ export interface TraceResponse {
     direction: 'forward' | 'backward';
     nodes: TraceNode[];
     links: LotLink[];
+    /** The walk stopped before the end of the genealogy (depth or size). */
+    truncated?: boolean;
 }
 
 export interface ConnectorConfig {
@@ -387,6 +392,9 @@ export const mesApi = {
 
     orders: async (f: { status?: string; asset_id?: number; q?: string } = {}, custom: CustomQuery = {}): Promise<ProductionOrder[]> =>
         (await api.get('/production-orders', { params: { ...q(f), ...custom } })).data ?? [],
+    /** A page of the list (the next with the cursor of the one before). */
+    ordersPage: (f: { status?: string; asset_id?: number; q?: string } = {}, custom: CustomQuery = {}, cursor?: string): Promise<Page<ProductionOrder>> =>
+        getPage<ProductionOrder>('/production-orders', { ...q(f), ...custom }, cursor),
     order: async (id: number): Promise<OrderSummary> => (await api.get(`/production-orders/${id}`)).data,
     current: async (assetId: number): Promise<OrderSummary | null> => {
         const d = (await api.get('/production-orders/current', { params: { asset_id: assetId } })).data;
@@ -402,6 +410,8 @@ export const mesApi = {
 
     downtime: async (f: { asset_id?: number; unjustified?: boolean; open?: boolean; from?: string; to?: string; limit?: number } = {}, custom: CustomQuery = {}): Promise<DowntimeEvent[]> =>
         (await api.get('/downtime/events', { params: { ...q(f), ...custom } })).data ?? [],
+    downtimePage: (f: { asset_id?: number; unjustified?: boolean; open?: boolean; from?: string; to?: string } = {}, custom: CustomQuery = {}, cursor?: string): Promise<Page<DowntimeEvent>> =>
+        getPage<DowntimeEvent>('/downtime/events', { ...q(f), ...custom }, cursor),
     recordDowntime: async (d: { asset_id: number; start_at: string; end_at: string; reason_id?: number; comment?: string; custom?: CustomValues }): Promise<DowntimeEvent> =>
         (await api.post('/downtime/events', d)).data,
     justify: async (id: number, reasonId: number, comment = '', custom?: CustomValues): Promise<DowntimeEvent> =>
@@ -432,6 +442,8 @@ export const mesApi = {
     due: async (assetId?: number): Promise<Characteristic[]> =>
         (await api.get('/quality/due', { params: q({ asset_id: assetId }) })).data ?? [],
 
+    lotsPage: (f: { q?: string; kind?: string } = {}, custom: CustomQuery = {}, cursor?: string): Promise<Page<Lot>> =>
+        getPage<Lot>('/traceability/lots', { ...q(f), ...custom }, cursor),
     lots: async (f: { q?: string; kind?: string } = {}, custom: CustomQuery = {}): Promise<Lot[]> =>
         (await api.get('/traceability/lots', { params: { ...q(f), ...custom } })).data ?? [],
     lot: async (id: number): Promise<{ lot: Lot; links: LotLink[] }> => (await api.get(`/traceability/lots/${id}`)).data,

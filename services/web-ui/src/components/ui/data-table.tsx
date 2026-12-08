@@ -8,6 +8,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import type { useColumnVisibility, usePagination } from '@/hooks/useDataTable';
+import type { MoreRows } from '@/hooks/useCursorList';
 
 /*
  * The conventions of a list page, as pieces a page composes around its own
@@ -71,15 +72,25 @@ export function ColumnVisibilityMenu({ columns, isVisible, toggle }: ReturnType<
     );
 }
 
-export function DataTablePagination({ page, pages, setPage, total, pageSize }: Omit<ReturnType<typeof usePagination>, 'visible'>) {
+/**
+ * The pager under a table. `more`: the list comes from the server a page at
+ * a time (useCursorList), and while it has more the pager offers them.
+ */
+export function DataTablePagination({ page, pages, setPage, total, pageSize, more }: Omit<ReturnType<typeof usePagination>, 'visible'> & { more?: MoreRows }) {
     const { t } = useTranslation();
-    if (total <= pageSize) return null;
-    const from = page * pageSize + 1;
+    const hasMore = !!more?.hasMore;
+    if (total <= pageSize && !hasMore) return null;
+    const from = total === 0 ? 0 : page * pageSize + 1;
     const to = Math.min(total, (page + 1) * pageSize);
     return (
-        <div className="flex items-center justify-between gap-2 px-1 py-2 text-sm text-muted-foreground">
-            <span>{t('shell.table.range', { from, to, total })}</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1 py-2 text-sm text-muted-foreground">
+            <span>{t(hasMore ? 'shell.table.range_more' : 'shell.table.range', { from, to, total })}</span>
             <div className="flex items-center gap-1">
+                {hasMore && (
+                    <Button variant="outline" size="sm" className="mr-2 h-8" disabled={more?.loadingMore} onClick={() => more?.loadMore()}>
+                        {more?.loadingMore ? t('shell.table.loading_more') : t('shell.table.load_more')}
+                    </Button>
+                )}
                 <Button variant="outline" size="icon" className="size-8" disabled={page === 0}
                     onClick={() => setPage(page - 1)} aria-label={t('shell.table.prev')}>
                     <ChevronLeft className="size-4" />

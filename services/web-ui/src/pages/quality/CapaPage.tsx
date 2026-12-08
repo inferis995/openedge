@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -15,6 +15,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { DataTablePagination, DataTableToolbar } from '@/components/ui/data-table';
 import { usePagination } from '@/hooks/useDataTable';
+import { useCursorList } from '@/hooks/useCursorList';
 import { KpiGrid, KpiTile } from '@/components/verticals/kit';
 import CapaDetail from '@/components/quality/CapaDetail';
 import { CapaStatusBadge, PersonSelect } from '@/components/quality/common';
@@ -82,17 +83,12 @@ export default function CapaPage() {
     const [mine, setMine] = useState(false);
     const [search, setSearch] = useState('');
     const role = useQualityRole();
-    const list = useQuery({
-        queryKey: ['qcapa-list', selectedOrgId, onlyActive, mine],
-        queryFn: () => qualityApi.capas({ status: onlyActive ? 'open,analysis,actions,verification' : undefined, mine }),
-        enabled: !!selectedOrgId,
-        refetchInterval: 60_000,
-    });
+    const q = useDeferredValue(search.trim());
+    const list = useCursorList(['qcapa-list', selectedOrgId, onlyActive, mine, q],
+        (cursor) => qualityApi.capasPage({ status: onlyActive ? 'open,analysis,actions,verification' : undefined, mine, q: q || undefined }, cursor),
+        { enabled: !!selectedOrgId, refetchInterval: 60_000 });
     const kpis = useQuery({ queryKey: ['qnc-kpis', selectedOrgId, 365], queryFn: () => qualityApi.kpis(daysAgoIso(365)), enabled: !!selectedOrgId });
-    const rows = useMemo(() => {
-        const q = search.trim().toLowerCase();
-        return (list.data ?? []).filter((c) => !q || [c.number, c.title, c.owner].some((x) => x?.toLowerCase().includes(q)));
-    }, [list.data, search]);
+    const rows = list.rows;
     const page = usePagination(rows, 25);
     if (!selectedOrgId) return <p className="p-6 text-muted-foreground">{t('qnc.pick_org')}</p>;
     const k = kpis.data;
@@ -143,7 +139,7 @@ export default function CapaPage() {
                                 </TableBody>
                             </Table>
                         </div>
-                        <DataTablePagination {...page} />
+                        <DataTablePagination {...page} more={list} />
                     </>
                 )}
             </QueryState>

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/intervals"
 	"github.com/ralph/industrial-edge-middleware/internal/mes/spc"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
@@ -33,6 +34,7 @@ type Runtime struct {
 	chars     map[int]*charState // by characteristic
 	charTags  map[int][]int      // tag → automatic characteristics reading it
 	values    chan valueMsg
+	counterQ  *counterQueue // the counter tags' latest readings
 	kick      chan struct{}
 	lastPub   map[int64]time.Time
 	orgs      map[int]bool // organizations with anything followed
@@ -71,7 +73,7 @@ type valueMsg struct {
 func NewRuntime(st *Store) *Runtime {
 	return &Runtime{Store: st, counters: map[int][]counterRef{}, runTags: map[int][]int{}, detectors: map[int]*machineDetector{},
 		chars: map[int]*charState{}, charTags: map[int][]int{}, values: make(chan valueMsg, 4096), kick: make(chan struct{}, 1),
-		lastPub: map[int64]time.Time{}}
+		lastPub: map[int64]time.Time{}, counterQ: newCounterQueue()}
 }
 
 // Kick asks for the configuration to be read again.
@@ -86,6 +88,13 @@ func (r *Runtime) Kick() {
 func (r *Runtime) Start(ctx context.Context) {
 	r.reload(ctx, true)
 	go r.valueWorker(ctx)
+	for i := 0; i < counterWorkers; i++ {
+		go r.counterWorker(ctx)
+	}
+	go func() {
+		<-ctx.Done()
+		r.counterQ.close()
+	}()
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	lastReload, lastLosses := time.Now(), time.Time{}
@@ -104,7 +113,13 @@ func (r *Runtime) Start(ctx context.Context) {
 			r.tickDetectors(ctx, now)
 			r.tickSamples(ctx, now)
 			if now.Sub(lastLosses) > 5*time.Minute {
-				if err := r.Store.PopulateDowntimeLosses(ctx, now); err != nil {
+				// One server writes the loss tree at a time (each write is an
+				// upsert: a second one would only repeat it).
+				if _, err := cluster.Exclusive(ctx, r.Store.DB, "mes-downtime-losses", func(ctx context.Context) {
+					if err := r.Store.PopulateDowntimeLosses(ctx, now); err != nil {
+						log.Printf("[MES] downtime losses: %v", err)
+					}
+				}); err != nil {
 					log.Printf("[MES] downtime losses: %v", err)
 				}
 				lastLosses = now
@@ -295,6 +310,13 @@ func (r *Runtime) OnValue(tagID int, v interface{}, quality int, ts int64) {
 	if ts > 0 {
 		at = time.UnixMilli(ts)
 	}
+	if isCounter && !isRun && !isChar {
+		// Only the latest reading of a counter matters (cumulative).
+		if ok && quality == 0 {
+			r.counterQ.push(valueMsg{tag: tagID, value: f, ok: true, at: at})
+		}
+		return
+	}
 	select {
 	case r.values <- valueMsg{tag: tagID, value: f, ok: ok && quality == 0, at: at}:
 	default:
@@ -374,6 +396,19 @@ func (r *Runtime) handleValue(ctx context.Context, m valueMsg) {
 	if !m.ok {
 		return
 	}
+	r.applyRefs(ctx, m, refs)
+}
+
+// applyCounters applies a counter tag's reading to the running orders and
+// operations reading it.
+func (r *Runtime) applyCounters(ctx context.Context, m valueMsg) {
+	r.mu.Lock()
+	refs := append([]counterRef(nil), r.counters[m.tag]...)
+	r.mu.Unlock()
+	r.applyRefs(ctx, m, refs)
+}
+
+func (r *Runtime) applyRefs(ctx context.Context, m valueMsg, refs []counterRef) {
 	for _, ref := range refs {
 		if ref.op > 0 {
 			_, changed, err := r.Store.ApplyOperationCounter(ctx, OperationCounterReading{OperationID: ref.op, Role: ref.role, TagID: m.tag, Value: m.value})

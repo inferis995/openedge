@@ -20,6 +20,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 	"github.com/ralph/industrial-edge-middleware/internal/mesroles"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+	"github.com/ralph/industrial-edge-middleware/internal/pagecursor"
 	"github.com/ralph/industrial-edge-middleware/internal/qms"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
@@ -362,7 +363,7 @@ func (h *QualityHandler) ListNC(c *gin.Context) {
 	}
 	f := &qms.NCFilter{Status: splitList(c.Query("status")), Source: c.Query("source"), Severity: c.Query("severity"),
 		Article: c.Query("article"), Supplier: c.Query("supplier"), Overdue: c.Query("overdue") == "1",
-		Custom: cfQuery(c, ""), Role: cfRole(c)}
+		Custom: cfQuery(c, ""), Role: cfRole(c), Cursor: c.Query("cursor")}
 	f.Query = c.Query("q")
 	f.AssetID, _ = strconv.Atoi(c.Query("asset_id"))
 	f.LotID, _ = strconv.ParseInt(c.Query("lot_id"), 10, 64)
@@ -388,6 +389,9 @@ func (h *QualityHandler) ListNC(c *gin.Context) {
 	}
 	for i := range list {
 		h.redactNC(c, org, &list[i])
+	}
+	if n := len(list); n > 0 && n == pageLimit(f.Limit, 500, 2000) && f.Custom.Sort == "" {
+		setNextCursor(c, pagecursor.Encode(list[n-1].CreatedAt, list[n-1].ID))
 	}
 	c.JSON(http.StatusOK, list)
 }
@@ -799,8 +803,10 @@ func (h *QualityHandler) ListCAPA(c *gin.Context) {
 	if !ok {
 		return
 	}
-	f := &qms.CapaFilter{Status: splitList(c.Query("status")), Overdue: c.Query("overdue") == "1", Query: c.Query("q")}
+	f := &qms.CapaFilter{Status: splitList(c.Query("status")), Overdue: c.Query("overdue") == "1", Query: c.Query("q"),
+		Cursor: c.Query("cursor")}
 	f.NCID, _ = strconv.ParseInt(c.Query("nc_id"), 10, 64)
+	f.Limit, _ = strconv.Atoi(c.Query("limit"))
 	if c.Query("mine") == "1" {
 		f.OwnerID = userIDOf(c)
 		if f.OwnerID == 0 {
@@ -814,6 +820,9 @@ func (h *QualityHandler) ListCAPA(c *gin.Context) {
 	}
 	for i := range list {
 		h.redactCAPA(c, org, &list[i])
+	}
+	if n := len(list); n > 0 && n == pageLimit(f.Limit, 300, 1000) {
+		setNextCursor(c, pagecursor.Encode(list[n-1].CreatedAt, list[n-1].ID))
 	}
 	c.JSON(http.StatusOK, list)
 }

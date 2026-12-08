@@ -132,6 +132,13 @@ func (p *Publisher) Edge() *EdgeNode {
 	return p.edge
 }
 
+// SpoolPending is the edge node's store-and-forward backlog, 0 when
+// Sparkplug is off. A driver adds it to its own connection's: with Sparkplug
+// on, the values travel on the edge node's connection.
+func (p *Publisher) SpoolPending() int64 {
+	return p.Edge().SpoolPending()
+}
+
 // Topic is a tag's namespace topic, "" when the tag is not this gateway's.
 func (p *Publisher) Topic(tagID int) string {
 	p.mu.RLock()

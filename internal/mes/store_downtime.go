@@ -4,12 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/customfields"
+	"github.com/ralph/industrial-edge-middleware/internal/pagecursor"
 )
 
 // Reason is a node of an organization's downtime reason tree.
@@ -307,6 +309,8 @@ type DowntimeFilter struct {
 	// Custom filters and sorts by custom fields; Role is whose fields.
 	Custom customfields.Query
 	Role   string
+	// Cursor continues the list after a page (newest first only).
+	Cursor string
 }
 
 const downtimeCols = `e.id, e.asset_id, a.name, e.order_id, COALESCE(o.code, ''), e.shift_id, COALESCE(sh.name, ''),
@@ -380,16 +384,25 @@ func (s *Store) ListDowntime(ctx context.Context, org int, f *DowntimeFilter) ([
 			return nil, err
 		}
 	}
-	order := `e.start_at DESC`
+	order := `e.start_at DESC, e.id DESC`
 	if cl.Order != "" {
 		order = cl.Order + `, e.start_at DESC`
 	}
 	args := append([]interface{}{org, f.AssetID, f.ShiftID, f.ReasonID, from, to, f.Unjustified, f.OpenOnly, f.IncludeUnplannedTime, limit},
 		cl.Args...)
+	after := ""
+	if f.Cursor != "" && cl.Order == "" {
+		at, id, ok := pagecursor.Decode(f.Cursor)
+		if !ok {
+			return nil, invalid("cursor: not one this list gave")
+		}
+		args = append(args, at, id)
+		after = fmt.Sprintf(` AND (e.start_at, e.id) < ($%d, $%d)`, len(args)-1, len(args))
+	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+downtimeCols+downtimeFrom+`
 		WHERE e.org_id = $1 AND ($2 = 0 OR e.asset_id = $2) AND ($3 = 0 OR e.shift_id = $3) AND ($4 = 0 OR e.reason_id = $4)
 		AND ($5::timestamptz IS NULL OR COALESCE(e.end_at, NOW()) > $5) AND ($6::timestamptz IS NULL OR e.start_at < $6)
-		AND (NOT $7 OR e.reason_id IS NULL) AND (NOT $8 OR e.end_at IS NULL) AND ($9 OR e.planned_time)`+cl.Where+`
+		AND (NOT $7 OR e.reason_id IS NULL) AND (NOT $8 OR e.end_at IS NULL) AND ($9 OR e.planned_time)`+cl.Where+after+`
 		ORDER BY `+order+` LIMIT $10`, args...)
 	if err != nil {
 		return nil, err
@@ -548,72 +561,136 @@ type ParetoResult struct {
 	UnjustifiedSecond float64     `json:"unjustified_seconds"`
 }
 
-// stops reads the stops of a period clipped to it, as the analyses read
-// them.
-func (s *Store) stops(ctx context.Context, org int, q *ParetoQuery) ([]Stop, []DowntimeEvent, error) {
-	evs, err := s.ListDowntime(ctx, org, &DowntimeFilter{AssetID: q.AssetID, ShiftID: q.ShiftID, From: q.From, To: q.To, Limit: 5000})
+// stopNames are the names a Pareto labels its bars with.
+type stopNames struct {
+	machines, shifts, losses map[int]string
+}
+
+// stopGroup is the stops of a period of one machine, reason and shift: how
+// many, and how long inside the period.
+type stopGroup struct {
+	Stop  // AssetID, ShiftID, ReasonID (0: not justified), Reason, Category
+	Count int
+	Secs  float64
+}
+
+// stops sums a period's stops (every one of them: a year of a plant is a
+// few hundred thousand) by machine, reason and shift, each clipped to the
+// period, in the database: the analyses need counts and durations, not the
+// rows. The names of the machines, shifts and reasons are read once.
+//
+//nolint:gocyclo // the filters, the clipping, the names
+func (s *Store) stops(ctx context.Context, org int, q *ParetoQuery) ([]stopGroup, *stopNames, error) {
+	var from, to interface{}
+	if !q.From.IsZero() {
+		from = q.From
+	}
+	if !q.To.IsZero() {
+		to = q.To
+	}
+	type reason struct{ name, category, loss string }
+	reasons := map[int]reason{}
+	names := &stopNames{machines: map[int]string{}, shifts: map[int]string{}, losses: map[int]string{}}
+	for _, nq := range []struct {
+		q    string
+		scan func(*sql.Rows) error
+	}{
+		{`SELECT id, name, category, oee_loss FROM downtime_reasons WHERE org_id = $1`, func(r *sql.Rows) error {
+			var id int
+			var x reason
+			if err := r.Scan(&id, &x.name, &x.category, &x.loss); err != nil {
+				return err
+			}
+			reasons[id] = x
+			names.losses[id] = x.loss
+			return nil
+		}},
+		{`SELECT id, name FROM assets WHERE org_id = $1`, func(r *sql.Rows) error {
+			var id int
+			var n string
+			if err := r.Scan(&id, &n); err != nil {
+				return err
+			}
+			names.machines[id] = n
+			return nil
+		}},
+		{`SELECT id, name FROM shifts WHERE org_id = $1 OR org_id IS NULL`, func(r *sql.Rows) error {
+			var id int
+			var n string
+			if err := r.Scan(&id, &n); err != nil {
+				return err
+			}
+			names.shifts[id] = n
+			return nil
+		}},
+	} {
+		rows, err := s.DB.QueryContext(ctx, nq.q, org)
+		if err != nil {
+			return nil, nil, err
+		}
+		for rows.Next() {
+			if err = nq.scan(rows); err != nil {
+				_ = rows.Close()
+				return nil, nil, err
+			}
+		}
+		_ = rows.Close()
+	}
+	// Each stop from its start to its end (now while open), clipped to the
+	// period; those with nothing left inside it are out.
+	rows, err := s.DB.QueryContext(ctx, `
+		SELECT e.asset_id, COALESCE(e.reason_id, 0), COALESCE(e.shift_id, 0), COUNT(*),
+			SUM(EXTRACT(EPOCH FROM LEAST(COALESCE(e.end_at, $6), COALESCE($5, 'infinity'::timestamptz))
+				- GREATEST(e.start_at, COALESCE($4, '-infinity'::timestamptz))))::float8
+		FROM downtime_events e
+		WHERE e.org_id = $1 AND ($2 = 0 OR e.asset_id = $2) AND ($3 = 0 OR e.shift_id = $3)
+		AND ($4::timestamptz IS NULL OR COALESCE(e.end_at, 'infinity'::timestamptz) > $4) AND ($5::timestamptz IS NULL OR e.start_at < $5)
+		AND e.planned_time
+		AND LEAST(COALESCE(e.end_at, $6), COALESCE($5, 'infinity'::timestamptz)) > GREATEST(e.start_at, COALESCE($4, '-infinity'::timestamptz))
+		GROUP BY 1, 2, 3`, org, q.AssetID, q.ShiftID, from, to, s.now())
 	if err != nil {
 		return nil, nil, err
 	}
-	now := s.now()
-	out := make([]Stop, 0, len(evs))
-	for i := range evs {
-		e := &evs[i]
-		st := Stop{AssetID: e.AssetID, Reason: e.ReasonName, Category: e.Category, Start: e.StartAt, End: now}
-		if e.EndAt != nil {
-			st.End = *e.EndAt
+	defer func() { _ = rows.Close() }()
+	out := []stopGroup{}
+	for rows.Next() {
+		var g stopGroup
+		if err := rows.Scan(&g.AssetID, &g.ReasonID, &g.ShiftID, &g.Count, &g.Secs); err != nil {
+			return nil, nil, err
 		}
-		if !q.From.IsZero() && st.Start.Before(q.From) {
-			st.Start = q.From
-		}
-		if !q.To.IsZero() && st.End.After(q.To) {
-			st.End = q.To
-		}
-		if e.ReasonID != nil {
-			st.ReasonID = *e.ReasonID
+		if r, ok := reasons[g.ReasonID]; ok && g.ReasonID != 0 {
+			g.Reason, g.Category = r.name, r.category
 		} else {
-			st.Category = CategoryUnplanned
+			g.ReasonID, g.Category = 0, CategoryUnplanned
 		}
-		if e.ShiftID != nil {
-			st.ShiftID = *e.ShiftID
-		}
-		if st.End.After(st.Start) {
-			out = append(out, st)
-		}
+		out = append(out, g)
 	}
-	return out, evs, nil
+	return out, names, rows.Err()
 }
 
 // DowntimePareto groups a period's stops.
 func (s *Store) DowntimePareto(ctx context.Context, org int, q *ParetoQuery) (*ParetoResult, error) {
-	stops, evs, err := s.stops(ctx, org, q)
-	if err != nil {
-		return nil, err
-	}
-	names := map[int]string{}
-	shiftNames := map[int]string{}
-	losses := map[int]string{}
-	for i := range evs {
-		names[evs[i].AssetID] = evs[i].AssetName
-		if evs[i].ShiftID != nil {
-			shiftNames[*evs[i].ShiftID] = evs[i].ShiftName
-		}
-		if evs[i].ReasonID != nil {
-			losses[*evs[i].ReasonID] = evs[i].OEELoss
-		}
-	}
 	if q.GroupBy == "" {
 		q.GroupBy = "reason"
+	}
+	switch q.GroupBy {
+	case "reason", "machine", "shift", "category", "loss":
+	default:
+		return nil, invalid("group_by: reason, machine, shift, category or loss")
+	}
+	groups, n, err := s.stops(ctx, org, q)
+	if err != nil {
+		return nil, err
 	}
 	key := func(st *Stop) (string, string) {
 		switch q.GroupBy {
 		case "machine":
-			return strconv.Itoa(st.AssetID), names[st.AssetID]
+			return strconv.Itoa(st.AssetID), n.machines[st.AssetID]
 		case "shift":
 			if st.ShiftID == 0 {
 				return "0", ""
 			}
-			return strconv.Itoa(st.ShiftID), shiftNames[st.ShiftID]
+			return strconv.Itoa(st.ShiftID), n.shifts[st.ShiftID]
 		case "category":
 			if st.ReasonID == 0 {
 				return "unjustified", ""
@@ -623,7 +700,7 @@ func (s *Store) DowntimePareto(ctx context.Context, org int, q *ParetoQuery) (*P
 			if st.ReasonID == 0 {
 				return "unjustified_stop", "unjustified_stop"
 			}
-			l := losses[st.ReasonID]
+			l := n.losses[st.ReasonID]
 			return l, l
 		}
 		if st.ReasonID == 0 {
@@ -631,28 +708,54 @@ func (s *Store) DowntimePareto(ctx context.Context, org int, q *ParetoQuery) (*P
 		}
 		return strconv.Itoa(st.ReasonID), st.Reason
 	}
-	switch q.GroupBy {
-	case "reason", "machine", "shift", "category", "loss":
-	default:
-		return nil, invalid("group_by: reason, machine, shift, category or loss")
-	}
-	res := &ParetoResult{GroupBy: q.GroupBy, Bars: Pareto(stops, key), Stops: len(stops)}
-	for i := range stops {
-		res.Seconds += stops[i].Seconds()
-		if stops[i].ReasonID == 0 {
-			res.UnjustifiedStops++
-			res.UnjustifiedSecond += stops[i].Seconds()
+	res := &ParetoResult{GroupBy: q.GroupBy}
+	by := map[string]*ParetoBar{}
+	for i := range groups {
+		g := &groups[i]
+		k, label := key(&g.Stop)
+		b := by[k]
+		if b == nil {
+			b = &ParetoBar{Key: k, Label: label}
+			by[k] = b
+		}
+		b.Count += g.Count
+		b.Seconds += g.Secs
+		res.Stops += g.Count
+		res.Seconds += g.Secs
+		if g.ReasonID == 0 {
+			res.UnjustifiedStops += g.Count
+			res.UnjustifiedSecond += g.Secs
 		}
 	}
+	res.Bars = rankBars(by, res.Seconds)
 	return res, nil
 }
 
 // MachineReliability is MTBF/MTTR of a machine (or of all, asset 0) over a
-// period, planned time from the shifts.
+// period, planned time from the shifts: as ComputeReliability, from the
+// stops summed in the database.
 func (s *Store) MachineReliability(ctx context.Context, org int, q *ParetoQuery, plannedSeconds float64) (Reliability, error) {
-	stops, _, err := s.stops(ctx, org, q)
+	groups, _, err := s.stops(ctx, org, q)
 	if err != nil {
 		return Reliability{}, err
 	}
-	return ComputeReliability(stops, plannedSeconds), nil
+	r := Reliability{}
+	var down float64
+	for i := range groups {
+		g := &groups[i]
+		down += g.Secs
+		if g.Category != CategoryPlanned {
+			r.Failures += g.Count
+			r.RepairSeconds += g.Secs
+		}
+	}
+	r.UptimeSeconds = plannedSeconds - down
+	if r.UptimeSeconds < 0 {
+		r.UptimeSeconds = 0
+	}
+	if r.Failures > 0 {
+		r.MTBFSeconds = r.UptimeSeconds / float64(r.Failures)
+		r.MTTRSeconds = r.RepairSeconds / float64(r.Failures)
+	}
+	return r, nil
 }
