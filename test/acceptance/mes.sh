@@ -252,7 +252,7 @@ print(len(o) == 3 and all(x['active_seconds'] > 0 and x['oee']['quality'] is not
 check "SAP run: three confirmations, one CSRF token, none refused" "200 3 1 0 3" \
 	"$(api POST "/erp/connectors/$SAPC/run") $(json '["results"][1]["created"]') $(sap_state 's["fetches"]') $(sap_state 's["refused"]') $(sap_state 'len(s["confirmations"])')"
 check "the confirmations: order, operation, yield and scrap as OData v2 strings, the last final" \
-	"1000777/0010/8/1/ 1000777/0020/5/0/ 1000777/0030/4/1/1" \
+	"1000777/0010/8/1/ 1000777/0020/5/0/ 1000777/0030/4/1/X" \
 	"$(sap_state "' '.join('/'.join([c['OrderID'], c['OrderOperation'], c['ConfirmationYieldQuantity'], c['ConfirmationScrapQuantity'], c['FinalConfirmationType']]) for c in s['confirmations'])")"
 check "SAP's confirmation ids kept, one per operation" 3 \
 	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT COUNT(DISTINCT external_id) FROM erp_operation_confirmations WHERE connector_id = $SAPC AND external_id <> ''")"
