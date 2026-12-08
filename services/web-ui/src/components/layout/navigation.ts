@@ -15,6 +15,7 @@
 import type { LucideIcon } from 'lucide-react';
 import { laborNavItems, qualityLaborSettingsItems, qualitySection } from './navQualityLabor';
 import { batchNavItems } from './navigation.batch';
+import { assessmentSettingsItems, otSecuritySection } from './navAssessment';
 import { schedulingNavItems, schedulingSettingsItems } from './navigation.scheduling';
 import {
     Activity, BarChart3, Bell, Building2, Calculator, ChefHat, ClipboardList, Clock, Cpu, Factory,
@@ -100,6 +101,7 @@ const SETTINGS: SettingsSection[] = [
             { key: 'nav.custom_fields', path: '/settings/modules/custom-fields', icon: ListPlus, hint: 'nav.hint.custom_fields', scope: 'admin' },
             ...qualityLaborSettingsItems,
             ...schedulingSettingsItems,
+            ...assessmentSettingsItems,
         ],
     },
     {
@@ -322,6 +324,7 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
                     : []),
             ],
         },
+        otSecuritySection,
         {
             key: 'nav.section.reports', icon: FileText,
             items: [

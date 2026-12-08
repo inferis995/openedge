@@ -84,6 +84,28 @@ How this file is kept (docs/RELEASES.md):
 
 ### Added
 
+- **OT security assessments: NIS2 and IEC 62443** (pack Sicurezza OT e NIS2,
+  module `assessment`, docs/ASSESSMENT.md). Versioned catalogs loaded at
+  start-up (NIS2 Art. 20/21/23 with the Italian D.Lgs. 138/2024 and the ACN
+  baseline determinations at the level the catalog states; IEC 62443-3-3
+  SR/RE per zone and target security level; a 30-question quick check), each
+  question with references, weight, guidance, evidence expected,
+  remediation, effort and cost; the organization's own questions. A
+  question-by-question interview made for the keyboard and for a tablet
+  without network (answers and photos kept on the device and sent when it
+  is back), several assessors, comments and evidence; compliance and maturity
+  per domain, SL-A against SL-T per FR and zone, gaps by risk with a roadmap
+  and an effort estimate; review and sign-off (an electronic signature,
+  `assessment.approve`, when the Compliance pack is on) that freezes the
+  assessment into a snapshot hash-chained per organization and recorded in
+  the audit trail; re-assessment with the delta; executive and technical PDF
+  reports through the report registry (also Excel), CSV/XLSX/JSON exports;
+  remediation actions (owner, due date, status); a dashboard per customer.
+  A new user role `assessor` works in the organizations it is assigned to,
+  through the assessment routes only. CLI `openedge assessment` and nine MCP
+  tools (none signs). The report engine draws radar charts and tables whose
+  cells wrap, and can leave the period out of a record's report header.
+
 - **MES load test** (`test/load/mes.sh`, docs/MES_PERFORMANCE.md): a plant
   of 200 machines with a year of production (50,000 orders, a million
   genealogy links, 2 million SPC subgroups, 100,000 NCs, 500,000 labor

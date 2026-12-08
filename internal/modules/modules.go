@@ -71,6 +71,8 @@ const (
 	PackQuality    = "quality"
 	PackAirport    = "airport"
 	PackCompliance = "compliance"
+	// PackOTSecurity is "Sicurezza OT e NIS2" (docs/ASSESSMENT.md).
+	PackOTSecurity = "ot_security"
 )
 
 // Vertical module keys, used where code gates on them.
@@ -108,6 +110,10 @@ const (
 	HACCP         = "haccp"
 )
 
+// Assessment is the NIS2 / IEC 62443 assessment of the Sicurezza OT pack
+// (docs/ASSESSMENT.md).
+const Assessment = "assessment"
+
 // Scheduling is finite-capacity scheduling with the Gantt
 // (docs/SCHEDULING.md).
 const Scheduling = "scheduling"
@@ -144,6 +150,10 @@ var Packs = []Pack{
 		Name: Name{It: "Compliance", En: "Compliance"},
 		Description: Name{It: "Audit trail a prova di manomissione, firme elettroniche (21 CFR Part 11, EU GMP Annex 11), conservazione dei dati e HACCP.",
 			En: "Tamper-evident audit trail, electronic signatures (21 CFR Part 11, EU GMP Annex 11), data retention and HACCP."}},
+	{Key: PackOTSecurity,
+		Name: Name{It: "Sicurezza OT e NIS2", En: "OT security and NIS2"},
+		Description: Name{It: "Assessment NIS2 e IEC 62443 con punteggi, livelli di sicurezza per zona, piano di rientro e rapporti; i prossimi moduli aggiungeranno inventario degli asset e vulnerabilità, monitoraggio passivo, procedura incidenti 24/72 h.",
+			En: "NIS2 and IEC 62443 assessments with scores, security levels per zone, remediation roadmap and reports; the next modules will add asset inventory and vulnerabilities, passive monitoring, the 24/72 h incident procedure."}},
 }
 
 // Catalog lists every module: the core first, then the packs, in menu order.
@@ -402,6 +412,13 @@ var Catalog = []Module{
 			En: "Critical control points on tags (cold rooms, blast chillers, cooking) with limits and frequency, automatic and manual records, deviations as alarms with a mandatory corrective action, verifications, log for inspections."},
 		NavPaths:    []string{"/haccp", "/haccp/reading"},
 		APIPrefixes: []string{"/api/haccp"}},
+	// ---- Sicurezza OT e NIS2 -------------------------------------------------
+	{Key: Assessment, Pack: PackOTSecurity,
+		Name: Name{It: "Assessment NIS2 / IEC 62443", En: "NIS2 / IEC 62443 assessment"},
+		Description: Name{It: "Assessment di sicurezza OT da cataloghi versionati (NIS2 art. 21/23 e D.Lgs. 138/2024, IEC 62443-3-3 per zona e SL-T, quick check): intervista domanda per domanda anche offline su tablet, evidenze, più valutatori, firma e istantanea a catena di hash, conformità e maturità per dominio, SL raggiunto per FR, carenze per rischio, piano di rientro con azioni, rapporti PDF/Excel, rivalutazione con confronto.",
+			En: "OT security assessments from versioned catalogs (NIS2 Art. 21/23 and It. D.Lgs. 138/2024, IEC 62443-3-3 per zone and SL-T, quick check): question-by-question interview, offline on a tablet too, evidence, several assessors, sign-off and hash-chained snapshot, compliance and maturity per domain, achieved SL per FR, gaps by risk, remediation roadmap with actions, PDF/Excel reports, re-assessment with comparison."},
+		NavPaths:    []string{"/assessments", "/assessments/actions", "/settings/modules/assessment"},
+		APIPrefixes: []string{"/api/assessments"}},
 }
 
 // legacyCore are keys the organizations UI offered before the catalog, one

@@ -908,6 +908,7 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 	tools = append(tools, complianceTools()...)
 	tools = append(tools, qualityLaborTools()...)
 	tools = append(tools, batchTools()...)
+	tools = append(tools, assessmentTools()...)
 	for i := range tools {
 		tools[i].Annotations = annotateTool(tools[i].Name)
 		addOrgArg(&tools[i])
@@ -1178,6 +1179,9 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		return out, err
 	}
 	if out, ok, err := s.batchTool(name, args); ok {
+		return out, err
+	}
+	if out, ok, err := s.assessmentTool(name, args); ok {
 		return out, err
 	}
 	switch name {

@@ -245,6 +245,9 @@ func (x *xlsxWriter) chart(title string, c *Chart) error {
 			ch.Type = excelize.ColStacked
 		}
 	}
+	if c.Kind == "radar" {
+		ch.Type = excelize.Radar
+	}
 	for si := range c.Series {
 		ch.Series = append(ch.Series, excelize.ChartSeries{
 			Name:       fmt.Sprintf("'%s'!$%s$1", data, colName(si+2)),

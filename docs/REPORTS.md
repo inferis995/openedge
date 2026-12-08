@@ -41,7 +41,7 @@ can ship a template without new code.
 | Section | What it shows |
 |---|---|
 | `table` | one row per tag, one column per aggregate; with `by_band` also one column per band and a row with the hours of each band |
-| `chart` | `line` or `bar` (`stacked`), one series per tag (at most 12), a point per hour or per day (`interval`: `auto` is hours up to two days, days beyond) |
+| `chart` | `line` or `bar` (`stacked`), one series per tag (at most 12), a point per hour or per day (`interval`: `auto` is hours up to two days, days beyond); a pack's section may also draw a `radar` (one axis per label) |
 | `kpi` | tiles: a tag's aggregate over the whole period or over one band |
 | `alarms` | counts by severity, acknowledged and still active, the tags with most alarms (`top`), the list (`list`, at most `limit`) |
 | `alarm_kpi` | the alarm system's performance over the period (ISA-18.2, [ALARMS.md](ALARMS.md)): alarms per operator per 10 minutes, peak, % of time in flood, top-10 share, MTTA, MTTR, stale, standing, shelved, out of service, fleeting as tiles; the bad actors and the chattering alarms as tables |
@@ -52,6 +52,7 @@ can ship a template without new code.
 | `cmms_summary` | work orders, backlog, labor and parts cost, MTBF and MTTR per asset ([CMMS.md](CMMS.md)) |
 | `quality_8d` | one discipline (`params` `{"capa_id": n, "d": 1..8}`) of a CAPA's 8D report; the shipped template `capa-8d` has the eight ([QUALITY_NC.md](QUALITY_NC.md)) |
 | `quality_nc_summary` | non-conformities, the defect Pareto, the cost of poor quality by month, CAPA on time ([QUALITY_NC.md](QUALITY_NC.md)) |
+| `assessment_overview`, `assessment_summary`, `assessment_domains`, `assessment_sl`, `assessment_gaps`, `assessment_roadmap`, `assessment_delta`, `assessment_method`, `assessment_answers`, `assessment_evidence` | an OT security assessment (`params` `{"assessment_id": n, "limit": n, "brief": bool}`): cover and scope, the summary, scores per domain, SL-A against SL-T per zone (radar), gaps by risk, the roadmap, the comparison with the previous one, method and sources, the annexes of answers and evidence; the shipped templates `assessment-executive` and `assessment-technical` ([ASSESSMENT.md](ASSESSMENT.md)) |
 | `labor_summary` | operator hours (direct, setup, indirect) by activity and the efficiency of the period's orders ([LABOR.md](LABOR.md)) |
 
 A vertical pack adds its own section types (`RegisterSection` in

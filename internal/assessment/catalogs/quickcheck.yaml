@@ -1,0 +1,371 @@
+# Quick check — thirty questions for a first meeting with an industrial
+# customer: one or two hours to see where they stand, before a full NIS2 or
+# IEC 62443 assessment. Each question references the NIS2 measure and the
+# IEC 62443-3-3 requirement it anticipates; the wording is our own.
+key: quickcheck
+version: "2026.1"
+zone_scoped: false
+name:
+  it: "Quick check OT — primo incontro (30 domande)"
+  en: "OT quick check — first meeting (30 questions)"
+description:
+  it: "Una fotografia rapida della sicurezza OT di un'azienda: governance, asset, rete, accessi, backup, incidenti, fornitori. Indica dove approfondire con NIS2 o IEC 62443."
+  en: "A quick picture of a company's OT security: governance, assets, network, access, backups, incidents, suppliers. Shows where to go deeper with NIS2 or IEC 62443."
+notes:
+  it: "Pensato per una conversazione di un'ora o due: le risposte sono dichiarazioni dell'intervistato, da verificare con evidenze in un assessment completo. Non è un parere legale né una valutazione di conformità."
+  en: "Meant for a one- or two-hour conversation: answers are the interviewee's statements, to be checked with evidence in a full assessment. Not legal advice nor a conformity assessment."
+sources:
+  - key: nis2
+    title: "Directive (EU) 2022/2555 (NIS2)"
+    url: "https://eur-lex.europa.eu/eli/dir/2022/2555/oj"
+  - key: iec3_3
+    title: "IEC 62443-3-3:2013 (SR identifiers only)"
+    url: "https://webstore.iec.ch/publication/7033"
+domains:
+  - key: governance
+    name: {it: "Governance", en: "Governance"}
+  - key: assets
+    name: {it: "Asset e rischi", en: "Assets and risk"}
+  - key: network
+    name: {it: "Rete e segmentazione", en: "Network and segmentation"}
+  - key: access
+    name: {it: "Accessi", en: "Access"}
+  - key: protection
+    name: {it: "Protezione dei sistemi", en: "System protection"}
+  - key: recovery
+    name: {it: "Backup e ripristino", en: "Backup and recovery"}
+  - key: detection
+    name: {it: "Rilevamento e incidenti", en: "Detection and incidents"}
+  - key: suppliers
+    name: {it: "Fornitori", en: "Suppliers"}
+questions:
+  - id: QC-01
+    domain: governance
+    refs: [{source: nis2, ref: "Art. 20(1)"}]
+    weight: 4
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "C'è una persona responsabile della sicurezza degli impianti (OT), con tempo e mandato?", en: "Is there a person responsible for plant (OT) security, with time and mandate?"}
+    guidance: {it: "Spesso la sicurezza OT «è di tutti», cioè di nessuno.", en: "Often OT security «belongs to everyone», i.e. to no one."}
+    evidence: {it: "Nomina, organigramma.", en: "Appointment, org chart."}
+    remediation: {it: "Nominare un responsabile OT con un sostituto e un mandato scritto.", en: "Appoint an OT owner with a deputy and a written mandate."}
+  - id: QC-02
+    domain: governance
+    refs: [{source: nis2, ref: "Art. 20(1), 21(2)(a)"}]
+    weight: 3
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "La direzione ha approvato una politica di sicurezza che include gli impianti?", en: "Has management approved a security policy that includes the plants?"}
+    guidance: {it: "Chiedere data e firma.", en: "Ask for date and signature."}
+    evidence: {it: "Politica approvata.", en: "Approved policy."}
+    remediation: {it: "Redigere una politica breve con capitolo OT e farla approvare.", en: "Write a short policy with an OT chapter and have it approved."}
+  - id: QC-03
+    domain: governance
+    refs: [{source: nis2, ref: "Art. 2, Art. 3"}]
+    weight: 3
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "L'azienda sa se rientra nella NIS2 (soggetto essenziale o importante) e ha fatto quanto richiesto?", en: "Does the company know whether it falls under NIS2 (essential or important entity) and has it done what is required?"}
+    guidance: {it: "Settore, dimensione, società del gruppo, registrazione.", en: "Sector, size, group companies, registration."}
+    evidence: {it: "Analisi di applicabilità.", en: "Applicability analysis."}
+    remediation: {it: "Svolgere e documentare l'analisi di applicabilità.", en: "Carry out and document the applicability analysis."}
+  - id: QC-04
+    domain: governance
+    refs: [{source: nis2, ref: "Art. 20(2), 21(2)(g)"}]
+    weight: 2
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Operatori e manutentori hanno ricevuto una formazione di base sulla sicurezza negli ultimi 12 mesi?", en: "Have operators and maintainers had basic security training in the last 12 months?"}
+    guidance: {it: "USB, email sospette, accessi remoti, chi chiamare.", en: "USB, suspicious e-mail, remote access, who to call."}
+    evidence: {it: "Registro formazione.", en: "Training record."}
+    remediation: {it: "Una sessione breve annuale per ruolo.", en: "A short yearly session per role."}
+  - id: QC-05
+    domain: assets
+    refs: [{source: nis2, ref: "Art. 21(2)(i)"}, {source: iec3_3, ref: "SR 7.8"}]
+    weight: 5
+    answer: maturity
+    effort: medium
+    cost: low
+    text: {it: "Quanto è completo e aggiornato l'inventario di PLC, HMI, PC industriali, switch con le versioni firmware?", en: "How complete and current is the inventory of PLCs, HMIs, industrial PCs, switches with firmware versions?"}
+    guidance: {it: "0 nessuno, 2 parziale, 3 completo, 4 aggiornato automaticamente, 5 legato alle vulnerabilità.", en: "0 none, 2 partial, 3 complete, 4 automatically updated, 5 linked to vulnerabilities."}
+    evidence: {it: "Inventario.", en: "Inventory."}
+    remediation: {it: "Costruire l'inventario per area/linea con firmware e proprietario.", en: "Build the inventory per area/line with firmware and owner."}
+  - id: QC-06
+    domain: assets
+    refs: [{source: nis2, ref: "Art. 21(2)(a)"}]
+    weight: 4
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "È stata fatta un'analisi dei rischi cyber sugli impianti (cosa succede se una linea viene fermata o manipolata)?", en: "Has a cyber risk analysis of the plants been done (what happens if a line is stopped or tampered with)?"}
+    guidance: {it: "Anche qualitativa, purché scritta.", en: "Qualitative is fine, as long as written."}
+    evidence: {it: "Documento di analisi.", en: "Analysis document."}
+    remediation: {it: "Analisi dei rischi per zone (IEC 62443-3-2).", en: "Zone-based risk analysis (IEC 62443-3-2)."}
+  - id: QC-07
+    domain: assets
+    refs: [{source: nis2, ref: "Art. 21(2)(e)"}]
+    weight: 3
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Si sa quali sistemi di impianto sono fuori supporto (es. Windows non più aggiornato, PLC obsoleti)?", en: "Is it known which plant systems are out of support (e.g. Windows no longer updated, obsolete PLCs)?"}
+    guidance: {it: "Non è un problema averli, lo è non saperlo.", en: "Having them is not the problem; not knowing is."}
+    evidence: {it: "Elenco obsolescenze.", en: "Obsolescence list."}
+    remediation: {it: "Marcare l'obsolescenza nell'inventario e pianificare compensazioni.", en: "Mark obsolescence in the inventory and plan compensations."}
+  - id: QC-08
+    domain: network
+    refs: [{source: nis2, ref: "Art. 21(2)(e)"}, {source: iec3_3, ref: "SR 5.1"}]
+    weight: 5
+    answer: ynp
+    effort: high
+    cost: medium
+    text: {it: "La rete degli impianti è separata da quella degli uffici (non è una rete piatta)?", en: "Is the plant network separated from the office network (not a flat network)?"}
+    guidance: {it: "Chiedere se un PC d'ufficio può fare ping a un PLC.", en: "Ask whether an office PC can ping a PLC."}
+    evidence: {it: "Schema di rete.", en: "Network diagram."}
+    remediation: {it: "Separare la rete OT e introdurre una DMZ.", en: "Separate the OT network and introduce a DMZ."}
+  - id: QC-09
+    domain: network
+    refs: [{source: iec3_3, ref: "SR 5.2"}]
+    weight: 5
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "Tra uffici e impianti c'è un firewall con regole restrittive e documentate?", en: "Is there a firewall between offices and plants with restrictive, documented rules?"}
+    guidance: {it: "Regole «any-any» non contano.", en: "«any-any» rules do not count."}
+    evidence: {it: "Regole del firewall.", en: "Firewall rules."}
+    remediation: {it: "Rivedere le regole con logica «nega tutto, ammetti per eccezione».", en: "Review rules as «deny all, allow by exception»."}
+  - id: QC-10
+    domain: network
+    refs: [{source: iec3_3, ref: "SR 5.1"}]
+    weight: 3
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Esiste uno schema di rete aggiornato degli impianti?", en: "Is there an up-to-date plant network diagram?"}
+    guidance: {it: "Aggiornato negli ultimi 12 mesi.", en: "Updated in the last 12 months."}
+    evidence: {it: "Schema.", en: "Diagram."}
+    remediation: {it: "Aggiornare lo schema con zone e condotti.", en: "Update the diagram with zones and conduits."}
+  - id: QC-11
+    domain: network
+    refs: [{source: iec3_3, ref: "SR 1.13"}]
+    weight: 5
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Nessun sistema di impianto è raggiungibile direttamente da internet (porte aperte, router 4G dei costruttori)?", en: "Is no plant system directly reachable from the internet (open ports, builders' 4G routers)?"}
+    guidance: {it: "Se possibile verificare con una ricerca sull'indirizzo pubblico.", en: "If possible verify with a search on the public address."}
+    evidence: {it: "Scansione esterna, inventario router.", en: "External scan, router inventory."}
+    remediation: {it: "Chiudere gli accessi diretti e convogliarli su un punto controllato.", en: "Close direct access and route it through a controlled point."}
+  - id: QC-12
+    domain: network
+    refs: [{source: iec3_3, ref: "SR 1.6"}]
+    weight: 2
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Le reti wireless in reparto sono protette e note?", en: "Are shop-floor wireless networks protected and known?"}
+    guidance: {it: "NA se non ci sono.", en: "NA if there are none."}
+    evidence: {it: "Elenco reti.", en: "Network list."}
+    remediation: {it: "Censire e proteggere le reti wireless.", en: "List and protect wireless networks."}
+  - id: QC-13
+    domain: access
+    refs: [{source: nis2, ref: "Art. 21(2)(d)"}, {source: iec3_3, ref: "SR 1.13 RE 1"}]
+    weight: 5
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "Gli accessi remoti di fornitori e tecnici passano da un unico punto controllato, con utenti nominativi e registrazione?", en: "Do suppliers' and technicians' remote accesses go through a single controlled point, with named users and logging?"}
+    guidance: {it: "TeamViewer installato sulle HMI è un segnale d'allarme.", en: "TeamViewer installed on HMIs is a red flag."}
+    evidence: {it: "Architettura accessi remoti.", en: "Remote access architecture."}
+    remediation: {it: "Soluzione di accesso remoto unica con approvazione per sessione.", en: "Single remote access solution with per-session approval."}
+  - id: QC-14
+    domain: access
+    refs: [{source: nis2, ref: "Art. 21(2)(j)"}, {source: iec3_3, ref: "SR 1.1 RE 2"}]
+    weight: 5
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "Gli accessi remoti e degli amministratori usano l'autenticazione a più fattori?", en: "Do remote and administrator access use multi-factor authentication?"}
+    guidance: {it: "VPN, accesso remoto, domain admin.", en: "VPN, remote access, domain admin."}
+    evidence: {it: "Configurazione MFA.", en: "MFA configuration."}
+    remediation: {it: "Attivare MFA.", en: "Enable MFA."}
+  - id: QC-15
+    domain: access
+    refs: [{source: iec3_3, ref: "SR 1.5"}]
+    weight: 4
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Le password di fabbrica di PLC, HMI, switch e router sono state cambiate?", en: "Have factory passwords of PLCs, HMIs, switches and routers been changed?"}
+    guidance: {it: "Verificare a campione.", en: "Check by sampling."}
+    evidence: {it: "Verifica a campione.", en: "Sample check."}
+    remediation: {it: "Cambiare le password di fabbrica e conservarle in un gestore.", en: "Change factory passwords and store them in a manager."}
+  - id: QC-16
+    domain: access
+    refs: [{source: iec3_3, ref: "SR 1.1 RE 1"}, {source: nis2, ref: "Art. 21(2)(i)"}]
+    weight: 3
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Le utenze sui sistemi di impianto sono personali (non condivise) e rimosse quando qualcuno se ne va?", en: "Are accounts on plant systems personal (not shared) and removed when someone leaves?"}
+    guidance: {it: "Le eccezioni sulle HMI vanno motivate.", en: "Exceptions on HMIs must be justified."}
+    evidence: {it: "Elenco utenze.", en: "Account list."}
+    remediation: {it: "Utenze nominative e revisione periodica.", en: "Named accounts and periodic review."}
+  - id: QC-17
+    domain: access
+    refs: [{source: iec3_3, ref: "SR 2.1"}]
+    weight: 3
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Gli operatori hanno permessi limitati (non possono modificare programmi o configurazioni)?", en: "Do operators have limited permissions (cannot change programs or configurations)?"}
+    guidance: {it: "Provare con un utente operatore.", en: "Try with an operator user."}
+    evidence: {it: "Matrice ruoli.", en: "Role matrix."}
+    remediation: {it: "Definire ruoli con minimo privilegio.", en: "Define least-privilege roles."}
+  - id: QC-18
+    domain: protection
+    refs: [{source: iec3_3, ref: "SR 2.3"}]
+    weight: 4
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "L'uso di chiavette USB e PC esterni sugli impianti è controllato?", en: "Is the use of USB sticks and external laptops on the plants controlled?"}
+    guidance: {it: "Stazione di controllo, porte bloccate, PC aziendali per la manutenzione.", en: "Scanning station, blocked ports, company laptops for maintenance."}
+    evidence: {it: "Politica, configurazione.", en: "Policy, configuration."}
+    remediation: {it: "Stazione di controllo e blocco porte.", en: "Scanning station and port blocking."}
+  - id: QC-19
+    domain: protection
+    refs: [{source: iec3_3, ref: "SR 3.2"}]
+    weight: 4
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "PC e server di impianto hanno una protezione antimalware compatibile o una whitelisting delle applicazioni?", en: "Do plant PCs and servers have compatible anti-malware or application allow-listing?"}
+    guidance: {it: "Con approvazione del costruttore dello SCADA.", en: "Approved by the SCADA vendor."}
+    evidence: {it: "Copertura.", en: "Coverage."}
+    remediation: {it: "Installare la protezione approvata.", en: "Install the approved protection."}
+  - id: QC-20
+    domain: protection
+    refs: [{source: nis2, ref: "Art. 21(2)(e)"}]
+    weight: 4
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Le vulnerabilità e gli aggiornamenti dei sistemi di impianto sono valutati periodicamente (anche quando non si può aggiornare)?", en: "Are plant systems' vulnerabilities and updates assessed periodically (even when updating is not possible)?"}
+    guidance: {it: "Contano la valutazione e le compensazioni.", en: "Assessment and compensations are what count."}
+    evidence: {it: "Registro vulnerabilità.", en: "Vulnerability register."}
+    remediation: {it: "Processo periodico con fonti dei costruttori e compensazioni.", en: "Periodic process with vendor sources and compensations."}
+  - id: QC-21
+    domain: protection
+    refs: [{source: iec3_3, ref: "SR 7.7"}]
+    weight: 2
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Servizi e porte non necessari sono disattivati su PLC, switch e PC?", en: "Are unneeded services and ports disabled on PLCs, switches and PCs?"}
+    guidance: {it: "Web server, Telnet, FTP attivi di fabbrica.", en: "Web servers, Telnet, FTP enabled by default."}
+    evidence: {it: "Scansione delle porte.", en: "Port scan."}
+    remediation: {it: "Standard di hardening.", en: "Hardening standard."}
+  - id: QC-22
+    domain: recovery
+    refs: [{source: nis2, ref: "Art. 21(2)(c)"}, {source: iec3_3, ref: "SR 7.3"}]
+    weight: 5
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Ci sono backup aggiornati di programmi PLC, progetti SCADA/HMI e configurazioni di rete, con una copia offline?", en: "Are there current backups of PLC programs, SCADA/HMI projects and network configurations, with an offline copy?"}
+    guidance: {it: "Chiedere la data dell'ultima copia del PLC più critico.", en: "Ask the date of the latest copy of the most critical PLC."}
+    evidence: {it: "Elenco backup.", en: "Backup list."}
+    remediation: {it: "Piano di backup per asset con copia offline.", en: "Per-asset backup plan with offline copy."}
+  - id: QC-23
+    domain: recovery
+    refs: [{source: iec3_3, ref: "SR 7.3 RE 1"}]
+    weight: 4
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Un ripristino da backup è stato provato nell'ultimo anno?", en: "Has a restore from backup been tested in the last year?"}
+    guidance: {it: "Con tempi misurati.", en: "With measured times."}
+    evidence: {it: "Verbale.", en: "Report."}
+    remediation: {it: "Prova di ripristino annuale.", en: "Yearly restore test."}
+  - id: QC-24
+    domain: recovery
+    refs: [{source: nis2, ref: "Art. 21(2)(c)"}]
+    weight: 3
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Esiste un piano per continuare o riprendere la produzione se i sistemi IT/OT sono fuori uso (es. ransomware)?", en: "Is there a plan to keep or resume production if IT/OT systems are down (e.g. ransomware)?"}
+    guidance: {it: "Marcia manuale, priorità di ripristino.", en: "Manual operation, recovery priorities."}
+    evidence: {it: "Piano di continuità.", en: "Continuity plan."}
+    remediation: {it: "Piano di continuità con RTO per linea.", en: "Continuity plan with RTO per line."}
+  - id: QC-25
+    domain: detection
+    refs: [{source: nis2, ref: "Art. 21(2)(b)"}]
+    weight: 4
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Esiste una procedura scritta per gli incidenti che coinvolge anche gli impianti (chi chiamare, chi decide di isolare)?", en: "Is there a written incident procedure covering the plants too (who to call, who decides to isolate)?"}
+    guidance: {it: "Contatti 24/7 dell'integratore e dei costruttori.", en: "24/7 contacts of the integrator and builders."}
+    evidence: {it: "Procedura.", en: "Procedure."}
+    remediation: {it: "Procedura con playbook OT.", en: "Procedure with OT playbooks."}
+  - id: QC-26
+    domain: detection
+    refs: [{source: nis2, ref: "Art. 23(4)"}]
+    weight: 4
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "L'azienda saprebbe notificare un incidente significativo entro 24 ore (pre-notifica) e 72 ore?", en: "Could the company notify a significant incident within 24 hours (early warning) and 72 hours?"}
+    guidance: {it: "Accesso al portale, modelli, reperibilità.", en: "Portal access, templates, on-call."}
+    evidence: {it: "Procedura e modelli.", en: "Procedure and templates."}
+    remediation: {it: "Modelli e reperibilità per la notifica.", en: "Templates and on-call for notification."}
+  - id: QC-27
+    domain: detection
+    refs: [{source: iec3_3, ref: "SR 2.8"}, {source: iec3_3, ref: "SR 6.2"}]
+    weight: 3
+    answer: maturity
+    effort: high
+    cost: high
+    text: {it: "Quanto sono raccolti e osservati i log e il traffico della rete di impianto?", en: "How well are plant network logs and traffic collected and watched?"}
+    guidance: {it: "0 nulla, 2 log locali, 3 raccolta centrale, 4 monitoraggio passivo del traffico OT, 5 SOC con casi d'uso OT.", en: "0 nothing, 2 local logs, 3 central collection, 4 passive OT traffic monitoring, 5 SOC with OT use cases."}
+    evidence: {it: "Architettura log/monitoraggio.", en: "Logging/monitoring architecture."}
+    remediation: {it: "Centralizzare i log e introdurre il monitoraggio passivo.", en: "Centralize logs and introduce passive monitoring."}
+  - id: QC-28
+    domain: suppliers
+    refs: [{source: nis2, ref: "Art. 21(2)(d), 21(3)"}]
+    weight: 3
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Si conoscono i fornitori che hanno accesso o impatto sugli impianti (integratori, costruttori, manutentori)?", en: "Are the suppliers with access to or impact on the plants (integrators, builders, maintainers) known?"}
+    guidance: {it: "Elenco con criticità.", en: "List with criticality."}
+    evidence: {it: "Registro fornitori.", en: "Supplier register."}
+    remediation: {it: "Censire e classificare i fornitori.", en: "List and classify suppliers."}
+  - id: QC-29
+    domain: suppliers
+    refs: [{source: nis2, ref: "Art. 21(2)(d)"}]
+    weight: 3
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "I contratti e gli ordini di macchine includono requisiti di sicurezza?", en: "Do contracts and machine orders include security requirements?"}
+    guidance: {it: "Accessi remoti, patch, documentazione, fine supporto.", en: "Remote access, patches, documentation, end of support."}
+    evidence: {it: "Clausole tipo.", en: "Standard clauses."}
+    remediation: {it: "Allegato di sicurezza standard.", en: "Standard security annex."}
+  - id: QC-30
+    domain: suppliers
+    refs: [{source: nis2, ref: "Art. 21(2)(f)"}]
+    weight: 2
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Negli ultimi due anni è stata fatta una verifica esterna della sicurezza degli impianti (assessment, audit, test)?", en: "Has an external check of plant security (assessment, audit, test) been done in the last two years?"}
+    guidance: {it: "Questo quick check può essere il primo.", en: "This quick check may be the first."}
+    evidence: {it: "Rapporti.", en: "Reports."}
+    remediation: {it: "Pianificare un assessment completo NIS2/IEC 62443.", en: "Plan a full NIS2/IEC 62443 assessment."}

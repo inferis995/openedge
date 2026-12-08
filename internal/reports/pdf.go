@@ -163,16 +163,24 @@ func (p *pdfWriter) header() error {
 		p.text(pdfMargin, p.y, width, p.doc.Subtitle, gopdf.Left)
 		p.y += 14
 	}
-	p.font(true, 11)
-	p.color(ink)
-	p.text(pdfMargin, p.y, width, p.doc.word("Periodo: ", "Period: ")+p.doc.Period, gopdf.Left)
-	p.y += 15
-	p.font(false, 8)
-	p.color(muted)
-	p.text(pdfMargin, p.y, width, fmt.Sprintf("%s %s – %s (%s) · %s %s",
-		p.doc.word("Dal", "From"), p.doc.From.Format("02/01/2006 15:04"), p.doc.To.Format("02/01/2006 15:04"), p.doc.Zone,
-		p.doc.word("generato il", "generated"), p.doc.GeneratedAt.Format("02/01/2006 15:04")), gopdf.Left)
-	p.y += 14
+	if p.doc.HidePeriod {
+		p.font(false, 8)
+		p.color(muted)
+		p.text(pdfMargin, p.y, width, fmt.Sprintf("%s %s (%s)", p.doc.word("Generato il", "Generated"),
+			p.doc.GeneratedAt.Format("02/01/2006 15:04"), p.doc.Zone), gopdf.Left)
+		p.y += 14
+	} else {
+		p.font(true, 11)
+		p.color(ink)
+		p.text(pdfMargin, p.y, width, p.doc.word("Periodo: ", "Period: ")+p.doc.Period, gopdf.Left)
+		p.y += 15
+		p.font(false, 8)
+		p.color(muted)
+		p.text(pdfMargin, p.y, width, fmt.Sprintf("%s %s – %s (%s) · %s %s",
+			p.doc.word("Dal", "From"), p.doc.From.Format("02/01/2006 15:04"), p.doc.To.Format("02/01/2006 15:04"), p.doc.Zone,
+			p.doc.word("generato il", "generated"), p.doc.GeneratedAt.Format("02/01/2006 15:04")), gopdf.Left)
+		p.y += 14
+	}
 	if p.y < top+50 {
 		p.y = top + 50
 	}
@@ -271,16 +279,40 @@ func columnWidths(cw float64, t *Table) []float64 {
 	widths := make([]float64, n)
 	if t.Text {
 		weights := make([]float64, n)
-		total := 0.0
+		minW := make([]float64, n)
+		total, fixed := 0.0, 0.0
 		for i, c := range t.Columns {
 			w := len([]rune(c))
+			word := 0
 			for _, r := range t.Rows {
 				if i < len(r) {
 					w = max(w, len([]rune(r[i].Text)))
+					if t.Wrap {
+						for _, f := range strings.Fields(r[i].Text) {
+							word = max(word, len([]rune(f)))
+						}
+					}
 				}
 			}
 			weights[i] = float64(min(max(w, 6), 60))
+			if t.Wrap {
+				// A wrapped column first gets room for its longest word
+				// (about 5 points a character), then a share of the rest.
+				minW[i] = float64(min(max(word, 3), 22))*5.2 + 6
+				weights[i] = float64(max(w-word, 0))
+				fixed += minW[i]
+			}
 			total += weights[i]
+		}
+		if t.Wrap && fixed < cw {
+			for i := range widths {
+				share := 0.0
+				if total > 0 {
+					share = (cw - fixed) * weights[i] / total
+				}
+				widths[i] = minW[i] + share
+			}
+			return widths
 		}
 		for i := range widths {
 			widths[i] = cw * weights[i] / total
@@ -335,6 +367,9 @@ func (p *pdfWriter) table(t *Table) {
 	if len(t.Columns) == 0 {
 		return
 	}
+	if t.Wrap {
+		p.ensure(72) // the caption, the header and a first row together
+	}
 	if t.Caption != "" {
 		p.ensure(36)
 		p.font(true, 9)
@@ -371,11 +406,143 @@ func (p *pdfWriter) table(t *Table) {
 		for i, c := range r {
 			cells[i] = c.Text
 		}
+		if t.Wrap {
+			p.wrappedRow(cells, widths, size, drawHeader)
+			p.pdf.SetStrokeColor(244, 244, 245)
+			p.pdf.Line(pdfMargin, p.y-1, pdfMargin+cw, p.y-1)
+			continue
+		}
 		p.row(cells, widths, numeric, rowH)
 		p.pdf.SetStrokeColor(244, 244, 245)
 		p.pdf.Line(pdfMargin, p.y-1, pdfMargin+cw, p.y-1)
 	}
 	p.y += 10
+}
+
+// wrappedRow writes a row whose cells wrap, at most six lines each; the
+// row moves to a new page whole.
+func (p *pdfWriter) wrappedRow(cells []string, widths []float64, size float64, header func()) {
+	lineH := size + 3
+	lines := make([][]string, len(cells))
+	n := 1
+	for i, c := range cells {
+		if i >= len(widths) {
+			break
+		}
+		var ls []string
+		for _, para := range strings.Split(c, "\n") {
+			l, err := p.pdf.SplitTextWithWordWrap(para, math.Max(widths[i]-4, 8))
+			if err != nil || len(l) == 0 {
+				l = []string{para}
+			}
+			ls = append(ls, l...)
+		}
+		if len(ls) > 6 {
+			ls = append(ls[:5], ls[5]+"…")
+		}
+		lines[i] = ls
+		n = max(n, len(ls))
+	}
+	h := float64(n)*lineH + 4
+	if p.y+h > p.h-pdfMargin-pdfFooter {
+		p.pdf.AddPage()
+		p.y = pdfMargin
+		header()
+		p.font(false, size)
+		p.color(ink)
+	}
+	x := pdfMargin
+	for i := range lines {
+		for j, l := range lines[i] {
+			p.text(x+2, p.y+2+float64(j)*lineH, widths[i]-4, l, gopdf.Left)
+		}
+		x += widths[i]
+	}
+	p.y += h
+}
+
+// radar draws one axis per label from the center, rings for the scale and
+// a polygon per series: the security levels achieved against the target
+// per foundational requirement, the compliance per domain.
+func (p *pdfWriter) radar(c *Chart) {
+	size := 220.0
+	p.ensure(size + 40 + float64((len(c.Series)+3)/4)*12)
+	hi := c.Max
+	if hi <= 0 {
+		for _, s := range c.Series {
+			for _, v := range s.Values {
+				if v != nil {
+					hi = math.Max(hi, *v)
+				}
+			}
+		}
+	}
+	if hi <= 0 {
+		hi = 1
+	}
+	rings := 4
+	if hi <= 5 && hi == math.Floor(hi) {
+		rings = int(hi)
+	}
+	n := len(c.Labels)
+	cx, cy, r := p.w/2, p.y+size/2+6, size/2-18
+	pt := func(i int, rho float64) (float64, float64) {
+		a := -math.Pi/2 + 2*math.Pi*float64(i)/float64(n)
+		return cx + rho*math.Cos(a), cy + rho*math.Sin(a)
+	}
+	p.pdf.SetLineWidth(0.5)
+	p.font(false, 7)
+	p.color(muted)
+	for k := 1; k <= rings; k++ {
+		rho := r * float64(k) / float64(rings)
+		p.pdf.SetStrokeColor(rule[0], rule[1], rule[2])
+		for i := 0; i < n; i++ {
+			x1, y1 := pt(i, rho)
+			x2, y2 := pt((i+1)%n, rho)
+			p.pdf.Line(x1, y1, x2, y2)
+		}
+		p.text(cx+2, cy-rho-9, 40, FormatNumber(hi*float64(k)/float64(rings), 0, p.doc.Language), gopdf.Left)
+	}
+	for i, l := range c.Labels {
+		x, y := pt(i, r)
+		p.pdf.SetStrokeColor(rule[0], rule[1], rule[2])
+		p.pdf.Line(cx, cy, x, y)
+		lx, ly := pt(i, r+12)
+		align := gopdf.Center
+		w := 90.0
+		switch {
+		case lx > cx+4:
+			align = gopdf.Left
+		case lx < cx-4:
+			align = gopdf.Right
+			lx -= w
+		default:
+			lx -= w / 2
+		}
+		p.font(false, 8)
+		p.color(ink)
+		p.text(lx, ly-5, w, l, align)
+	}
+	p.pdf.SetLineWidth(1.6)
+	for si, s := range c.Series {
+		col := palette[si%len(palette)]
+		p.pdf.SetStrokeColor(col[0], col[1], col[2])
+		p.pdf.SetFillColor(col[0], col[1], col[2])
+		val := func(i int) float64 {
+			if i < len(s.Values) && s.Values[i] != nil {
+				return math.Max(0, math.Min(*s.Values[i], hi))
+			}
+			return 0
+		}
+		for i := 0; i < n; i++ {
+			x1, y1 := pt(i, r*val(i)/hi)
+			x2, y2 := pt((i+1)%n, r*val((i+1)%n)/hi)
+			p.pdf.Line(x1, y1, x2, y2)
+			p.pdf.RectFromUpperLeftWithStyle(x1-1.6, y1-1.6, 3.2, 3.2, "F")
+		}
+	}
+	p.y = cy + r + 26
+	p.legend(c)
 }
 
 func (p *pdfWriter) tiles(tiles []TileValue) {
@@ -465,6 +632,10 @@ func (pl *plot) y(v float64) float64 {
 }
 
 func (p *pdfWriter) chart(c *Chart) {
+	if c.Kind == "radar" && len(c.Labels) >= 3 {
+		p.radar(c)
+		return
+	}
 	height := 190.0
 	p.ensure(height + 30 + float64((len(c.Series)+3)/4)*12)
 	minV, maxV, ok := chartRange(c)

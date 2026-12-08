@@ -1878,6 +1878,7 @@ func runAutoMigrations(db *sql.DB) error {
 	MigrateCompliance(cctx, db)
 	ccancel()
 	MigrateQualityLabor(context.Background(), db) // non-conformities, CAPA, operator labor time (docs/QUALITY_NC.md, docs/LABOR.md)
+	MigrateAssessment(context.Background(), db)   // OT security assessments, NIS2 / IEC 62443 (docs/ASSESSMENT.md)
 	MigrateMESPerformance(db)                     // the MES's indexes for a large plant (docs/MES_PERFORMANCE.md)
 
 	log.Println("[DB] Auto-migrations completed successfully")

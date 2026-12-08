@@ -39,7 +39,11 @@ api.interceptors.request.use(
         const url = config.url || '';
         const requiresOrg = ORG_REQUIRED_ENDPOINTS.some(ep => url.startsWith(ep));
 
-        if (selectedOrgId) {
+        // A call that names its organization keeps it (an assessor working
+        // in an organization it is assigned to, docs/ASSESSMENT.md).
+        if (config.headers['X-Organization-ID']) {
+            // as given
+        } else if (selectedOrgId) {
             config.headers['X-Organization-ID'] = selectedOrgId.toString();
         } else if (requiresOrg) {
             // Log warning for endpoints that require org context
