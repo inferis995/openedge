@@ -44,6 +44,8 @@ Core modules are never gated. High availability is platform configuration
 | | `kpis` | | `/api/custom-kpis` | `/kpis` |
 | | `production_orders` | | `/api/production-orders`, `/api/erp`, `/api/articles` | `/production-orders`, `/operator-panel`, `/articles`, `/settings/integrations/erp` ([MES.md](MES.md)) |
 | | `downtime` | `oee` | `/api/downtime` | `/downtime` ([MES.md](MES.md)) |
+| | `batch` | `production_orders`, `traceability` | `/api/batches`, `/api/batch-recipes`, `/api/batch-equipment` | `/batches`, `/batch-recipes`, `/batch-equipment`, a card of the operator panel ([BATCH.md](BATCH.md)) |
+| | `scheduling` | `production_orders` | `/api/scheduling` | `/scheduling`, `/settings/modules/scheduling` ([SCHEDULING.md](SCHEDULING.md)) |
 | | `cmms` | `maintenance` | `/api/cmms` | `/cmms`, `/cmms/assets`, `/cmms/parts`, `/m/work-orders` ([CMMS.md](CMMS.md)) |
 | | `labor` | `production_orders` | `/api/labor` | `/labor`, `/m/labor`, `/settings/modules/labor` ([LABOR.md](LABOR.md)) |
 | Edifici/BMS (`buildings`) | `equipment` | | `/api/equipment` | buttons in the BACnet panel |
@@ -68,7 +70,8 @@ stops feed the OEE loss tree and its planned stops leave the planned time.
 `traceability` requires `production_orders`: lots are consumed and produced
 by orders. `labor` requires `production_orders`: its time is clocked on
 orders and their operations. `quality_nc` needs nothing: the lots and the
-SPC it opens NCs from are optional links. `fdd` requires `equipment`: its units are equipment templates'
+SPC it opens NCs from are optional links. `batch` requires both: a batch makes a production order and its
+materials are lots. `scheduling` requires `production_orders`: it plans the orders. `fdd` requires `equipment`: its units are equipment templates'
 roles. `cmms` requires `maintenance`: it extends the maintenance windows
 into work orders, assets and plans. `esignature` requires `data_integrity`: a signature is a record of
 the audit trail. `haccp` needs neither: its corrective actions are signed

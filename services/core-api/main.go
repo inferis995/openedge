@@ -1440,6 +1440,10 @@ func main() {
 		registerCustomFields(router, database)
 		// The MES-lite: orders, downtime, SPC, traceability, ERP (docs/MES.md).
 		registerMES(router, database)
+		// ISA-88 batch control on the MES's orders and lots (docs/BATCH.md).
+		registerBatch(router, database, reportService)
+		// Production scheduling with the Gantt (docs/SCHEDULING.md).
+		registerScheduling(router, database)
 		// Advanced buildings: HVAC fault detection, the Aeroporti pack, the
 		// CMMS (docs/BUILDINGS.md, docs/AIRPORT.md, docs/CMMS.md).
 		registerBuildings(router, database, mqttClient, haNode)

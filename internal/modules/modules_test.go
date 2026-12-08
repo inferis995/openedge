@@ -76,7 +76,7 @@ func TestCoreAndPacks(t *testing.T) {
 		}
 	}
 	want := map[string][]string{
-		PackProduction: {OEE, Shifts, Recipes, Maintenance, KPIs, ProductionOrders, Downtime, CMMS, Labor},
+		PackProduction: {OEE, Shifts, Recipes, Maintenance, KPIs, ProductionOrders, Downtime, Batch, Scheduling, CMMS, Labor},
 		PackQuality:    {Quality, Traceability, QualityNC},
 		PackBuildings:  {Equipment, Schedules, FDD},
 		PackAirport:    {Airport},
@@ -105,7 +105,15 @@ func TestCoreAndPacks(t *testing.T) {
 	if got := Dependencies(Traceability); !reflect.DeepEqual(got, []string{ProductionOrders}) {
 		t.Errorf("traceability requires %v", got)
 	}
-	if got := Dependents(ProductionOrders); !reflect.DeepEqual(got, []string{Labor, Traceability}) {
+	// A batch makes an order and records its lots.
+	if got := Dependencies(Batch); !reflect.DeepEqual(got, []string{ProductionOrders, Traceability}) {
+		t.Errorf("batch requires %v", got)
+	}
+	// Scheduling plans the orders.
+	if got := Dependencies(Scheduling); !reflect.DeepEqual(got, []string{ProductionOrders}) {
+		t.Errorf("scheduling requires %v", got)
+	}
+	if got := Dependents(ProductionOrders); !reflect.DeepEqual(got, []string{Batch, Labor, Scheduling, Traceability}) {
 		t.Errorf("production orders needed by %v", got)
 	}
 	// Labor is clocked on orders; the NCs need nothing (the lots and the
@@ -137,11 +145,15 @@ func TestResolve(t *testing.T) {
 		{"a stored set missing a dependent is completed", []string{Shifts}, nil, nil, []string{OEE, Shifts, Downtime}},
 		{"switching on oee brings shifts back", []string{OEE, Shifts, Recipes}, []string{OEE}, nil, []string{Recipes}},
 		{"switching on shifts leaves oee off", []string{OEE, Shifts}, []string{Shifts}, nil, []string{OEE, Downtime}},
-		{"the Qualità pack off", nil, nil, []string{Quality, Traceability}, []string{Quality, Traceability}},
-		{"orders off take labor and traceability", nil, nil, []string{ProductionOrders}, []string{ProductionOrders, Labor, Traceability}},
+		{"the Qualità pack off takes the batches", nil, nil, []string{Quality, Traceability}, []string{Batch, Quality, Traceability}},
+		{"orders off take traceability, scheduling, labor and the batches", nil, nil, []string{ProductionOrders}, []string{ProductionOrders, Batch, Scheduling, Labor, Traceability}},
+		{"batches on bring orders and traceability back", []string{ProductionOrders, Batch, Traceability}, []string{Batch}, nil, []string{}},
+		{"batches off alone", nil, nil, []string{Batch}, []string{Batch}},
 		{"labor on brings orders back", []string{ProductionOrders, Labor}, []string{Labor}, nil, []string{}},
 		{"the NCs off alone", nil, nil, []string{QualityNC}, []string{QualityNC}},
 		{"traceability on brings orders back", []string{ProductionOrders, Traceability}, []string{Traceability}, nil, []string{}},
+		{"scheduling on brings orders back, traceability and the batches stay off", []string{ProductionOrders, Scheduling, Traceability}, []string{Scheduling}, nil, []string{Batch, Traceability}},
+		{"scheduling off alone", nil, nil, []string{Scheduling}, []string{Scheduling}},
 		{"a whole pack off", nil, nil, []string{Equipment, Schedules, FDD}, []string{Equipment, Schedules, FDD}},
 		{"equipment off takes fdd", nil, nil, []string{Equipment}, []string{Equipment, FDD}},
 		{"fdd on brings equipment back", []string{Equipment, FDD}, []string{FDD}, nil, []string{}},
@@ -180,8 +192,12 @@ func TestOwnerOfRoute(t *testing.T) {
 		"/api/production-orders/:id/actions":                         ProductionOrders,
 		"/api/erp/connectors/:id/export.csv":                         ProductionOrders,
 		"/api/downtime/pareto":                                       Downtime,
+		"/api/scheduling/plans/:id/moves":                            Scheduling,
 		"/api/quality/characteristics/:id/chart":                     Quality,
 		"/api/traceability/lots/:id/trace":                           Traceability,
+		"/api/batches/:id/commands":                                  Batch,
+		"/api/batch-recipes/:id/versions/:v/actions":                 Batch,
+		"/api/batch-equipment/classes":                               Batch,
 		"/api/compliance/audit/verify":                               DataIntegrity,
 		"/api/compliance/signatures/:id":                             ESignature,
 		"/api/haccp/ccps/:id/readings":                               HACCP,

@@ -403,8 +403,8 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
 	'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_downtime_pareto","arguments":{}}}' \
 	| OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL timeout 20 "$WORK/cli" mcp > "$WORK/mcp-mes-off.out" 2> /dev/null
 check "MCP: a MES tool says the module is switched off" 1 "$(grep -c 'is switched off for this organization' "$WORK/mcp-mes-off.out")"
-# Labor needs the orders: it went off with them and comes back with them.
-check "switched back on (labor too)" 200 "$(api PUT "/organizations/$RIVAL/modules" '{"enable":["production_orders","downtime","quality","traceability","labor"]}')"
+# Labor and batch need the orders: they went off with them and come back with them.
+check "switched back on (labor and batch too)" 200 "$(api PUT "/organizations/$RIVAL/modules" '{"enable":["production_orders","downtime","quality","traceability","labor","batch"]}')"
 check "rival: our orders are not in its list, not found by id" "200 0 404" \
 	"$(rapi GET /production-orders) $(python3 -c "import json; print(len(json.load(open('$WORK/last.json'))))") $(rapi GET "/production-orders/$OA")"
 check "rival: cannot start, justify, trace, sample or export ours" "404 404 404 404 404" \

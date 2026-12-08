@@ -62,6 +62,20 @@ arrival, a cancelled flight and a manual override; PCA and 400 Hz use is
 billed to the right flights; an AGL fault is an alarm; the three reports,
 CLI, MCP, the modules switched off and another organization kept out.
 
+It also checks ISA-88 batch control (`batch.sh`, docs/BATCH.md), after the
+Compliance pack: plcsim's reactor (holding registers 120–124: temperature
+setpoint, agitator speed, heating command, a temperature that rises to the
+setpoint while heating, a done flag; `POST /unit?refuse=1` makes it refuse
+its setpoint) is a unit of an equipment class. A master recipe is written,
+compared and approved with the QA manager's signature (the author refused),
+a batch runs end to end with the formula's values read back from the PLC, a
+confirmation out of limits, materials and lots, hold and restart (the safe
+value written, the timer stopped), completion, the order and the genealogy,
+the release signed once the deviations are closed, the record's chain and its
+PDF; a second batch is held by the refused setpoint and aborted, its record
+altered behind the database's back is found; the namespace, CLI, MCP, the
+module off and another organization kept out.
+
 It also checks the custom fields (`customfields.sh`, docs/CUSTOM_FIELDS.md),
 right after the MES: fields defined on orders and lots through the API (a
 required job number with its format, a choice with a default, a mould locked

@@ -218,6 +218,10 @@ Firme elettroniche → Azioni con firma**, `PUT
 | `workorder.close` | the maintenance work done (CMMS, [CMMS.md](CMMS.md)); two-person rule: not whoever completed it | off |
 | `nc.disposition` | a non-conformity's disposition: article, lot, quantity, defects, the lines ([QUALITY_NC.md](QUALITY_NC.md)); two-person rule: not whoever proposed it | **required** |
 | `capa.close` | a CAPA's root cause, actions and effectiveness check ([QUALITY_NC.md](QUALITY_NC.md)) | **required** |
+| `batch_recipe.approve` | a master recipe version's content ([BATCH.md](BATCH.md)); two-person rule: not its author | **required**, two-person rule on |
+| `batch.command` | a batch command (start, hold, restart, stop, abort…) and its reason | off |
+| `batch.confirm` | an operator's confirmation of a batch phase and the values recorded | off |
+| `batch.release` | the electronic batch record up to its release (length and head hash); two-person rule: not who started the batch | **required**, two-person rule on |
 | `haccp.corrective_action` | the deviation and the action taken | **required** |
 | `record.approve` | a report, a day's HACCP log, the validation pack, an access review… | **required**, two-person rule on |
 | `access_review.sign` | the review's snapshot | **required** |

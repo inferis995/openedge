@@ -223,6 +223,9 @@ type OrderInput struct {
 	// fromERP: an order an ERP sends: the defaults apply, the required
 	// fields are left to fill here (the ERP does not know them).
 	fromERP bool
+	// Automatic: an order the platform makes for itself (a batch's,
+	// docs/BATCH.md): as an ERP's, the required fields are left to fill.
+	Automatic bool `json:"-"`
 }
 
 // apply sets the given fields on o, checking them.
@@ -341,7 +344,7 @@ func (s *Store) CreateOrder(ctx context.Context, org int, in *OrderInput, by, so
 		return nil, err
 	}
 	custom, err := s.cf().Check(ctx, org, customfields.ProductionOrder, customfields.Write{Actor: actorOr(in.Actor), Creating: true,
-		Automatic: in.fromERP, State: StatusPlanned, Input: in.Custom})
+		Automatic: in.fromERP || in.Automatic, State: StatusPlanned, Input: in.Custom})
 	if err != nil {
 		return nil, err
 	}

@@ -96,6 +96,8 @@ const (
 	// labor time (Produzione, docs/LABOR.md).
 	QualityNC = "quality_nc"
 	Labor     = "labor"
+	// ISA-88 batch control (docs/BATCH.md).
+	Batch = "batch"
 	// Advanced buildings (docs/BUILDINGS.md, docs/AIRPORT.md, docs/CMMS.md).
 	FDD     = "fdd"
 	Airport = "airport"
@@ -106,6 +108,10 @@ const (
 	HACCP         = "haccp"
 )
 
+// Scheduling is finite-capacity scheduling with the Gantt
+// (docs/SCHEDULING.md).
+const Scheduling = "scheduling"
+
 // Packs in display order: the core first.
 var Packs = []Pack{
 	{Key: PackCore, Core: true,
@@ -113,7 +119,7 @@ var Packs = []Pack{
 		Description: Name{It: "Sempre attivo: edge, driver, impianto, allarmi, storico, trend, sinottici, report, integrazioni, utenti.", En: "Always on: edge, drivers, plant, alarms, history, trend, synoptics, reports, integrations, users."}},
 	{Key: PackProduction,
 		Name:        Name{It: "Produzione", En: "Production"},
-		Description: Name{It: "OEE, turni, ricette, manutenzione programmata, KPI di produzione, ordini di produzione e fermi.", En: "OEE, shifts, recipes, planned maintenance, production KPIs, production orders and downtime."}},
+		Description: Name{It: "OEE, turni, ricette, manutenzione programmata, KPI di produzione, ordini di produzione, pianificazione, fermi e batch ISA-88.", En: "OEE, shifts, recipes, planned maintenance, production KPIs, production orders, scheduling, downtime and ISA-88 batches."}},
 	{Key: PackBuildings,
 		Name:        Name{It: "Edifici/BMS", En: "Buildings/BMS"},
 		Description: Name{It: "Modelli di apparecchiatura, programmi orari BACnet e diagnostica dei guasti HVAC (FDD) per gli impianti degli edifici.", En: "Equipment templates, BACnet schedules and HVAC fault detection and diagnostics (FDD) for building services."}},
@@ -280,6 +286,18 @@ var Catalog = []Module{
 			En: "Automatic stop detection, reason tree, operator justification, Pareto, MTBF/MTTR."},
 		NavPaths:    []string{"/downtime"},
 		APIPrefixes: []string{"/api/downtime"}},
+	{Key: Batch, Pack: PackProduction, Requires: []string{ProductionOrders, Traceability},
+		Name: Name{It: "Batch (ISA-88)", En: "Batch (ISA-88)"},
+		Description: Name{It: "Ricette master con procedura, formula e classi di apparecchiature, versioni con approvazione e firma, batch eseguiti fase per fase sulle unità, comandi ISA-88, record di batch elettronico con catena di hash, deviazioni e lotti.",
+			En: "Master recipes with procedure, formula and equipment classes, versions with approval and signature, batches executed phase by phase on the units, ISA-88 commands, electronic batch record with a hash chain, deviations and lots."},
+		NavPaths:    []string{"/batches", "/batch-recipes", "/batch-equipment"},
+		APIPrefixes: []string{"/api/batches", "/api/batch-recipes", "/api/batch-equipment"}},
+	{Key: Scheduling, Pack: PackProduction, Requires: []string{ProductionOrders},
+		Name: Name{It: "Pianificazione della produzione", En: "Production scheduling"},
+		Description: Name{It: "Schedulazione a capacità finita con Gantt: calendari delle macchine dai turni, fermi di manutenzione, macchine alternative, attrezzaggi per famiglia, regole EDD/priorità/attrezzaggio, scenari a confronto, pubblicazione e ripianificazione dal vivo.",
+			En: "Finite-capacity scheduling with a Gantt: machine calendars from the shifts, maintenance downtime, alternative machines, family setups, EDD/priority/setup rules, scenarios compared, publishing and live re-planning."},
+		NavPaths:    []string{"/scheduling", "/settings/modules/scheduling"},
+		APIPrefixes: []string{"/api/scheduling"}},
 	{Key: CMMS, Pack: PackProduction, Requires: []string{Maintenance},
 		Name: Name{It: "Manutenzione (CMMS)", En: "Maintenance (CMMS)"},
 		Description: Name{It: "Anagrafica cespiti legata alle apparecchiature, ordini di lavoro da allarmi, guasti FDD, piani e a mano, checklist, ricambi e magazzino, ore e costi, manutenzione su condizione, app del tecnico, MTBF/MTTR.",

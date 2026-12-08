@@ -72,6 +72,8 @@ func TestBuildParseRoundTrip(t *testing.T) {
 		{n.Event(topics.EventAlarm), topics.Address{Kind: topics.KindEvent, Node: n, Event: "alarm"}},
 		{n.State(), topics.Address{Kind: topics.KindState, Node: n}},
 		{n.OEE(), topics.Address{Kind: topics.KindOEE, Node: n}},
+		{n.Batch(), topics.Address{Kind: topics.KindBatch, Node: n}},
+		{n.Event("batch"), topics.Address{Kind: topics.KindEvent, Node: n, Event: "batch"}},
 		{loose.Measure("t"), topics.Address{Kind: topics.KindValue, Node: loose, Measure: "t"}},
 		{topics.AreaEvent(5, "Plant A", "Hall 1", "alarm"),
 			topics.Address{Kind: topics.KindAreaEvent, Node: topics.Node{OrgID: 5, Site: "plant-a", Area: "hall-1"}, Event: "alarm"}},

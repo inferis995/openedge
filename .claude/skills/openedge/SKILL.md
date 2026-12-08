@@ -1,6 +1,6 @@
 ---
 name: openedge
-description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 213 tool, campi personalizzati (i campi dell'azienda su ordini, fasi, lotti, macchine, articoli, cespiti, ordini di lavoro, fermi e campioni: tipi, regole, ruoli, blocchi per stato, modelli per settore; in moduli, elenchi, CSV, report, namespace, ERP), pacchetto Compliance (audit trail a catena di hash con verifica, firme elettroniche 21 CFR Part 11 / Annex 11 in sola lettura via MCP: l'agente non firma mai, HACCP con deviazioni e azioni correttive, conservazione dati con blocco legale, prove di integrità dello storico), diagnostica guasti HVAC (FDD: regole per UTA, ventilconvettori, VAV, gruppi frigo, caldaie e zone, rilevatore che impara, guasti per costo energetico), aeroporti (piano voli AODB, clima dei gate guidato dai voli, addebito PCA e 400 Hz, AGL e BHS, KPI), CMMS (ordini di lavoro da allarmi e guasti, cespiti, ricambi, piani su condizione, app del tecnico, MTBF/MTTR), MES-lite (ordini di produzione, fermi con Pareto, SPC, genealogia lotti, connettori ERP), non conformità e CAPA (NC da SPC, campioni e lotti in quarantena, una per causa, disposizione firmata che muove il lotto, 8D con 5 perché e Ishikawa, costo della non qualità), ore operatore (timbrature su ordini e fasi da pannello, telefono e badge, fine turno, correzioni motivate, efficienza standard/effettivo, ore sulle conferme ERP), energia ISO 50001 (albero dei contatori con bilancio e quota non misurata, fasce F1/F2/F3 e costi per centro di costo, EnPI e baseline con CUSUM, CO₂ Scope 1 e 2, previsione del quarto d'ora e allarme di picco), gestione allarmi ISA-18.2 (console per stato, conferma con commento, accantonamento, escalation e reperibilità, KPI), tag calcolati e regole, Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. SNMP (UPS, PDU, switch): v1/v2c/v3, scansione MIB standard e import, trap e inform come allarmi, SET. EtherNet/IP (Rockwell Logix e dispositivi CIP): tag per nome, membri UDT, letture a pacchetti, caricamento della lista tag. Wireless M-Bus (contatori radio con chiavetta iM871A): decifratura AES-128 con chiavi conservate cifrate, import dei record. IEC 60870-5-104 e DNP3 (telecontrollo di RTU e sottostazioni): interrogazione generale / integrity poll e import dei punti, eventi con il tempo della stazione, comandi select-before-operate. Pacchetto Utility: siti remoti (comunicazione, ritardi, coda store-and-forward), reti idriche (bilancio dei distretti, portata minima notturna con allarme di perdita, efficienza pompe), rinnovabili (SunSpec su Modbus, Performance Ratio IEC 61724, report), simboli unifilari nei sinottici. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
+description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 232 tool, campi personalizzati (i campi dell'azienda su ordini, fasi, lotti, macchine, articoli, cespiti, ordini di lavoro, fermi e campioni: tipi, regole, ruoli, blocchi per stato, modelli per settore; in moduli, elenchi, CSV, report, namespace, ERP), pacchetto Compliance (audit trail a catena di hash con verifica, firme elettroniche 21 CFR Part 11 / Annex 11 in sola lettura via MCP: l'agente non firma mai, HACCP con deviazioni e azioni correttive, conservazione dati con blocco legale, prove di integrità dello storico), diagnostica guasti HVAC (FDD: regole per UTA, ventilconvettori, VAV, gruppi frigo, caldaie e zone, rilevatore che impara, guasti per costo energetico), aeroporti (piano voli AODB, clima dei gate guidato dai voli, addebito PCA e 400 Hz, AGL e BHS, KPI), CMMS (ordini di lavoro da allarmi e guasti, cespiti, ricambi, piani su condizione, app del tecnico, MTBF/MTTR), MES-lite (ordini di produzione, fermi con Pareto, SPC, genealogia lotti, connettori ERP), non conformità e CAPA (NC da SPC, campioni e lotti in quarantena, una per causa, disposizione firmata che muove il lotto, 8D con 5 perché e Ishikawa, costo della non qualità), ore operatore (timbrature su ordini e fasi da pannello, telefono e badge, fine turno, correzioni motivate, efficienza standard/effettivo, ore sulle conferme ERP), pianificazione a capacità finita (Gantt, regole EDD/priorità/attrezzaggio, scenari, pubblicazione, ripianificazione dal vivo), batch ISA-88 (ricette master con procedura, formula e classi di apparecchiature, versioni approvate con firma, batch eseguiti fase per fase sulle unità con hold/restart/abort, deviazioni e lotti, record di batch elettronico a catena di hash e PDF), energia ISO 50001 (albero dei contatori con bilancio e quota non misurata, fasce F1/F2/F3 e costi per centro di costo, EnPI e baseline con CUSUM, CO₂ Scope 1 e 2, previsione del quarto d'ora e allarme di picco), gestione allarmi ISA-18.2 (console per stato, conferma con commento, accantonamento, escalation e reperibilità, KPI), tag calcolati e regole, Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. SNMP (UPS, PDU, switch): v1/v2c/v3, scansione MIB standard e import, trap e inform come allarmi, SET. EtherNet/IP (Rockwell Logix e dispositivi CIP): tag per nome, membri UDT, letture a pacchetti, caricamento della lista tag. Wireless M-Bus (contatori radio con chiavetta iM871A): decifratura AES-128 con chiavi conservate cifrate, import dei record. IEC 60870-5-104 e DNP3 (telecontrollo di RTU e sottostazioni): interrogazione generale / integrity poll e import dei punti, eventi con il tempo della stazione, comandi select-before-operate. Pacchetto Utility: siti remoti (comunicazione, ritardi, coda store-and-forward), reti idriche (bilancio dei distretti, portata minima notturna con allarme di perdita, efficienza pompe), rinnovabili (SunSpec su Modbus, Performance Ratio IEC 61724, report), simboli unifilari nei sinottici. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
 version: 7.0.0
 tags: [industrial, iot, provisioning, alarms, historian, timeseries, scada, i3x, cesmii, monitoring, multi-tenant, saas, oee, webhooks, security, nis2, infrastructure, health, ota, fleet, lorawan, bacnet, bms, snmp, ethernet-ip, wmbus, iec104, dnp3, utility, water, photovoltaic, sunspec, shadows, sso, oidc, rbac, cli, mcp, influxdb, slack, teams, pagerduty]
 ---
@@ -707,7 +707,7 @@ conferme per fase una sola volta. Le connessioni in uscita (ERP, SAP, AODB,
 webhook) non raggiungono loopback, link-local e metadati cloud; le reti
 private solo se `outbound_block_private` è falso.
 
-## 9b-ter. Non conformità, CAPA e ore operatore (docs/QUALITY_NC.md, docs/LABOR.md)
+## 9b-quater. Non conformità, CAPA e ore operatore (docs/QUALITY_NC.md, docs/LABOR.md)
 
 Moduli `quality_nc` (pacchetto Qualità) e `labor` (Produzione, richiede
 `production_orders`).
@@ -739,6 +739,43 @@ CLI: `openedge nc …`, `openedge capa …`, `openedge labor …`. MCP:
 `list_labor_entries`, `get_labor_summary`, `get_labor_efficiency`,
 `list_labor_activities`. Namespace: `…/{machine}/_events/nc` e
 `…/_events/labor` (l'operatore per id, mai per nome).
+
+## 9b-ter. Batch ISA-88 (docs/BATCH.md)
+
+Modulo `batch` (pacchetto Produzione, richiede ordini e tracciabilità). Una
+**ricetta master** ha formula (parametri con unità, min/max, fissi),
+materiali (articoli in ingresso e uscita, tolleranza) e procedura: procedure
+di unità su una **classe di apparecchiature** (le cui unità sono macchine con
+i tag per chiave), operazioni, fasi in sequenza o in parallelo, con parametri
+scaricati sull'unità (`=chiave` per un valore della formula), condizione di
+transizione e completamento (scaricamento, condizione su un tag, timer,
+conferma dell'operatore con valori da registrare). Versioni: bozza → revisione
+→ approvata (firma `batch_recipe.approve`, regola dei due) → obsoleta; si
+esegue solo l'approvata. Un **batch** ne copia la versione approvata, sceglie
+le unità, i valori della formula entro i limiti, e un ordine di produzione;
+stati ISA-88 (idle, running, held, paused, stopping, aborting, complete,
+stopped, aborted) e comandi start/hold/restart/pause/resume/stop/abort
+validati dal server. Ogni evento va nel **record di batch elettronico**
+(append-only, catena di hash, anche nell'audit trail), stampabile in PDF e
+rilasciato con firma (`batch.release`) a deviazioni chiuse.
+
+```bash
+openedge batch recipes list | show <id> [v] | diff <id> <a> <b> | submit|approve <id> <v>
+openedge batch create --recipe 3 --param temp=70 [--unit reattore=12]
+openedge batch start|hold|restart|stop|abort <id> [--reason …]
+openedge batch confirm <id> <fase> --value ph=7.1
+openedge batch material <id> latte --lot LATTE-01 --qty 200
+openedge batch record <id>      # exit 3 se la catena è rotta
+openedge batch report <id> -o record.pdf
+```
+
+MCP: `list_batch_recipes`, `get_batch_recipe`, `get_batch_recipe_diff`,
+`set_batch_recipe_status`, `list_batches`, `get_batch`, `create_batch`,
+`send_batch_command`, `confirm_batch_phase`, `add_batch_material`,
+`add_batch_deviation`, `get_batch_record`, `list_batch_equipment`. Le azioni
+che richiedono una firma (approvazione, rilascio) via MCP rispondono
+`signature_required`: firma una persona dall'interfaccia. Namespace:
+`…/{machine}/_batch` (retained) e `…/_events/batch`.
 
 ## 9b-bis. Campi personalizzati e articoli (docs/CUSTOM_FIELDS.md)
 
@@ -774,6 +811,37 @@ rifiutato risponde 400 `custom_field_invalid` con `fields[]` (chiave, codice:
 accetta `custom`, `list_production_orders` accetta `filters` e `sort`. Sul
 namespace `…/_order` porta `custom` (solo i campi visibili a tutti); nel
 connettore ERP `custom.<chiave>` mappa una colonna ERP su un campo.
+
+## 9b-ter. Pianificazione della produzione (docs/SCHEDULING.md)
+
+Modulo `scheduling` (pacchetto Produzione, richiede `production_orders`):
+mette gli ordini aperti sulle macchine a capacità finita — una fase alla volta
+per macchina, nel calendario della macchina (turni nel fuso del sito, meno
+festivi, finestre di manutenzione, ordini di lavoro CMMS, blocchi, fermi in
+corso), le fasi nell'ordine del ciclo con i tempi di attesa, attrezzaggi per
+famiglia (matrice), macchine alternative. Regole `edd`, `priority`, `setup`;
+direzione `forward` o `backward` (just in time). I piani sono bozze finché non
+si pubblicano: la pubblicazione scrive inizio e fine pianificati su fasi e
+ordini (pannello operatore, `…/_order` con `planned_start`/`planned_end`).
+Leggono tutti; pianificano gli amministratori e i pianificatori scelti nelle
+impostazioni.
+
+```bash
+openedge mes schedule run --rule edd                 # nuova bozza
+openedge mes schedule show published --machine 3     # il piano di una macchina
+openedge mes schedule move 12 op:345 --machine 4 --start 2026-12-09T08:00:00+01:00   # 409 con i conflitti se non si può
+openedge mes schedule publish 12
+openedge mes schedule status                         # il piano pubblicato regge? (fasi in ritardo, sforamenti, macchine ferme)
+openedge mes schedule run --replan                   # ripianifica da adesso
+```
+
+Chiavi delle fasi: `op:<id fase>`, `ord:<id ordine>` per un ordine senza
+ciclo. MCP: `list_production_schedules`, `get_production_schedule`,
+`run_production_schedule`, `move_scheduled_operation`,
+`publish_production_schedule`, `get_schedule_status`. API: `/api/scheduling`
+(`/plans`, `/plans/:id/moves|pins|run|publish`, `/plans/compare`, `/status`,
+`/machines/:id/queue`, `/resources`, `/setup-matrix`, `/blocks`,
+`/orders/:id` per priorità e date, `/orders/:id/materials`).
 
 ## 9c. Compliance: audit trail, firme elettroniche, conservazione, HACCP (docs/COMPLIANCE.md)
 
@@ -1377,7 +1445,7 @@ openedge diagnostics
 
 Il comando `openedge mcp` avvia un server MCP (Model Context Protocol) — su
 stdio per un agente locale (Claude Code, Cursor), o su HTTP con `--http` per un
-client remoto. Gli stessi 213 tool su entrambi i trasporti.
+client remoto. Gli stessi 232 tool su entrambi i trasporti.
 
 ### Configurazione in Claude Code
 
@@ -1398,7 +1466,7 @@ client remoto. Gli stessi 213 tool su entrambi i trasporti.
 }
 ```
 
-Dopo la configurazione, Claude Code vede 213 tool nativi OpenEdge e 5 prompt guidati
+Dopo la configurazione, Claude Code vede 232 tool nativi OpenEdge e 5 prompt guidati
 (`daily-digest`, `offline-triage`, `forecast-review`, `forecast-setup`, `commission-gateway`).
 
 I primi 31 **leggono** un impianto (18 su stato, allarmi e storico, 4 su OEE e perdite, 9 su previsioni, macchine, produzione e configurazione). I restanti lo **costruiscono**: gerarchia,

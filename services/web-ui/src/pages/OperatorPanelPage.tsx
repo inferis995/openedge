@@ -21,11 +21,13 @@ import { JustifyDialog } from '@/components/mes/JustifyDialog';
 import { SampleForm } from '@/components/mes/SampleForm';
 import { PageHeader } from '@/components/ui/page-header';
 import { CurrentOperationCard } from '@/components/mes/CurrentOperationCard';
+import { BatchPanelCard } from '@/components/batch/BatchPanelCard';
 import { CustomFieldsCard } from '@/components/custom-fields/CustomFieldsCard';
 import { ConnectionBanner } from '@/components/verticals/kit';
 import { cn } from '@/lib/utils';
 import LaborPanelCard from '@/components/labor/LaborPanelCard';
 import PanelNcCard from '@/components/quality/PanelNcCard';
+import { MachineQueueCard } from '@/components/scheduling/MachineQueueCard';
 
 const MACHINE_KEY = 'openedge.operator-panel.machine';
 
@@ -70,8 +72,10 @@ const OperatorPanelPage = () => {
                 <EmptyState icon={Factory} title={t('vx.panel.no_machine')} description={t('mes.panel.pick_machine')} className="rounded-xl border" />
             ) : (
                 <>
+                    {on('batch') && <BatchPanelCard asset={machine} />}
                     {on('production_orders') && <CurrentOperationCard asset={machine} />}
                     {on('production_orders') && <OrderCard asset={machine} />}
+                    {on('scheduling') && <MachineQueueCard asset={machine} />}
                     {on('downtime') && <StopsCard asset={machine} />}
                     {on('quality') && <SamplesCard asset={machine} />}
                     {on('labor') && <LaborPanelCard asset={machine} />}

@@ -273,6 +273,10 @@ type OrderPayload struct {
 	UOM       string     `json:"uom"`
 	Progress  float64    `json:"progress"`
 	StartedAt *time.Time `json:"started_at,omitempty"`
+	// PlannedStart and PlannedEnd are the published plan's
+	// (docs/SCHEDULING.md).
+	PlannedStart *time.Time `json:"planned_start,omitempty"`
+	PlannedEnd   *time.Time `json:"planned_end,omitempty"`
 	// Operation is the operation of the order's routing at this machine
 	// (or the order's current one on the order's machine).
 	Operation *OperationPayload `json:"operation,omitempty"`
@@ -295,6 +299,9 @@ type OperationPayload struct {
 	Scrap       float64 `json:"scrap"`
 	Progress    float64 `json:"progress"`
 	ExternalRef string  `json:"external_ref,omitempty"`
+	// PlannedStart and PlannedEnd are the published plan's.
+	PlannedStart *time.Time `json:"planned_start,omitempty"`
+	PlannedEnd   *time.Time `json:"planned_end,omitempty"`
 	// Custom are the operation's custom fields everybody sees.
 	Custom map[string]interface{} `json:"custom,omitempty"`
 }
@@ -303,9 +310,10 @@ func operationPayload(org int, op *mes.Operation) *OperationPayload {
 	if op == nil {
 		return nil
 	}
+	ps, pe := plannedOf(op.ID)
 	return &OperationPayload{ID: op.ID, Seq: op.Seq, Name: op.Name, WorkCenter: op.WorkCenter, Machine: op.AssetName, Status: op.Status,
 		Quantity: op.Quantity, Good: op.Good, Scrap: op.Scrap, Progress: op.Progress, ExternalRef: op.ExternalRef,
-		Custom: publicCustom(org, customfields.OrderOperation, op.Custom)}
+		PlannedStart: ps, PlannedEnd: pe, Custom: publicCustom(org, customfields.OrderOperation, op.Custom)}
 }
 
 // mesMachineNode is a machine's place on the namespace, nil when core-api has
@@ -375,7 +383,7 @@ func publishOperation(org int, o *mes.Order, op *mes.Operation, event, previous 
 
 func orderPayload(o *mes.Order, now int64) OrderPayload {
 	return OrderPayload{OrderID: o.ID, Code: o.Code, Item: o.Item, Status: o.Status, Quantity: o.Quantity, Good: o.Good,
-		Scrap: o.Scrap, UOM: o.UOM, Progress: o.Progress, StartedAt: o.StartedAt, Ts: now,
+		Scrap: o.Scrap, UOM: o.UOM, Progress: o.Progress, StartedAt: o.StartedAt, PlannedStart: o.PlannedStart, PlannedEnd: o.PlannedEnd, Ts: now,
 		Custom: publicCustom(o.OrgID, customfields.ProductionOrder, o.Custom)}
 }
 
