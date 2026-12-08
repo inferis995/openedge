@@ -32,7 +32,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
 #
 # Staying here costs nothing in security terms: `apk upgrade --no-cache` below
 # pulls 3.24's current patches on every build.
-FROM alpine:3.24
+FROM alpine:3.25
 
 # The release this image was built from, set by build.yml. The edge installer
 # pins every box it generates to it; a local build has none and says "latest".
