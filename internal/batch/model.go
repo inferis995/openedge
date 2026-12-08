@@ -325,7 +325,7 @@ func (f *FormulaParam) check(value string) error {
 
 func fmtNum(x float64) string { return strconv.FormatFloat(x, 'f', -1, 64) }
 
-func (v *validator) phase(ph *Phase, where string, seen map[string]bool, params map[string]*FormulaParam, tagKeys map[string]bool) {
+func (v *validator) phase(ph *Phase, where string, seen map[string]bool, params map[string]*FormulaParam, tagKeys map[string]bool) { //nolint:gocyclo // one rule per part of a phase
 	v.key(ph.Key, where, seen)
 	v.name(ph.Name, where)
 	if len(ph.Instructions) > maxText {

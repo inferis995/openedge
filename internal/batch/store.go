@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/lib/pq"
@@ -108,8 +107,6 @@ type Store struct {
 	// DownloadStale is how long a download claimed by a core-api may take
 	// before it is given up as failed (a server that stopped mid-way).
 	DownloadStale time.Duration
-
-	mu sync.Mutex
 }
 
 func (s *Store) now() time.Time {

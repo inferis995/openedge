@@ -454,7 +454,8 @@ func (s *Store) parameters(ctx context.Context, q queryer, batch int64) ([]Param
 
 func paramValues(list []Parameter) map[string]string {
 	out := map[string]string{}
-	for _, p := range list {
+	for i := range list {
+		p := &list[i]
 		out[p.Key] = p.Value
 	}
 	return out
@@ -494,7 +495,7 @@ type BatchInput struct {
 // CreateBatch makes a batch of an approved recipe version: its control
 // recipe (the procedure with the tags of the units chosen), its formula
 // values, its phases, its order, and the first record of its EBR.
-func (s *Store) CreateBatch(ctx context.Context, org int, in *BatchInput, by Actor) (*Batch, error) {
+func (s *Store) CreateBatch(ctx context.Context, org int, in *BatchInput, by Actor) (*Batch, error) { //nolint:gocyclo // each part of the control recipe checked, then one transaction
 	r, err := s.GetRecipe(ctx, org, in.RecipeID)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
@@ -574,7 +575,8 @@ func (s *Store) CreateBatch(ctx context.Context, org int, in *BatchInput, by Act
 		}
 		return nil, err
 	}
-	for _, p := range params {
+	for i := range params {
+		p := &params[i]
 		if _, err = tx.ExecContext(ctx, `INSERT INTO batch_parameters (batch_id, key, name, unit, type, value, default_value, min_value,
 			max_value, fixed, source) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, id, p.Key, p.Name, p.Unit, p.Type, p.Value, p.Default,
 			p.Min, p.Max, p.Fixed, p.Source); err != nil {
@@ -597,7 +599,8 @@ func (s *Store) CreateBatch(ctx context.Context, org int, in *BatchInput, by Act
 		}
 	}
 	overrides := map[string]string{}
-	for _, p := range params {
+	for i := range params {
+		p := &params[i]
 		if p.Source == "override" {
 			overrides[p.Key] = p.Value
 		}
@@ -845,8 +848,8 @@ func (s *Store) SetParameters(ctx context.Context, org int, id int64, values map
 		if f.Fixed {
 			return nil, invalidCode("parameter_fixed", "parameter %s is fixed by the recipe", f.Name)
 		}
-		if err := f.check(v); err != nil {
-			return nil, invalidCode("parameter_out_of_limits", "parameter %s: %v", f.Name, err)
+		if cerr := f.check(v); cerr != nil {
+			return nil, invalidCode("parameter_out_of_limits", "parameter %s: %v", f.Name, cerr)
 		}
 		if v == old[k] {
 			continue

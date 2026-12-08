@@ -40,7 +40,7 @@ func join(path, k string) string {
 	return path + "." + k
 }
 
-func diffValue(path string, a, b interface{}, out *[]Change) {
+func diffValue(path string, a, b interface{}, out *[]Change) { //nolint:gocyclo // one case per JSON kind
 	switch av := a.(type) {
 	case map[string]interface{}:
 		bv, ok := b.(map[string]interface{})

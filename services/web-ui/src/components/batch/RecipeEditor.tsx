@@ -123,11 +123,15 @@ function TreeRow({ icon: Icon, label, sub, parallel, active, onClick, actions }:
     const { t } = useTranslation();
     return (
         <div className={cn('group flex items-center gap-1 rounded-md px-1', active ? 'bg-primary/10' : 'hover:bg-muted')}>
-            <button type="button" className="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left text-sm" onClick={onClick} aria-current={active}>
-                <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                <span className="truncate">{label}</span>
-                {parallel && <span className="rounded bg-status-info/15 px-1 text-[10px] text-status-info" title={t('batch.editor.parallel_help')}>∥</span>}
-                {sub && <span className="truncate text-xs text-muted-foreground">· {sub}</span>}
+            <button type="button" className="flex min-w-0 flex-1 items-start gap-1.5 py-1.5 text-left text-sm" onClick={onClick} aria-current={active}>
+                <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1">
+                        <span className="truncate">{label}</span>
+                        {parallel && <span className="shrink-0 rounded bg-status-info/15 px-1 text-[10px] text-status-info" title={t('batch.editor.parallel_help')}>∥</span>}
+                    </span>
+                    {sub && <span className="block truncate text-xs text-muted-foreground">{sub}</span>}
+                </span>
             </button>
             {actions}
         </div>

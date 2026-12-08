@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -124,7 +125,7 @@ func gate(ctx context.Context, env *reports.SectionEnv, w word) (reports.Block, 
 // renderRecord is the whole record of one batch: its identity, formula,
 // phases, materials and lots, deviations, signatures and every event with
 // its hash, and the verification of the chain.
-func renderRecord(ctx context.Context, env *reports.SectionEnv, s *reports.Section) (reports.Block, error) {
+func renderRecord(ctx context.Context, env *reports.SectionEnv, s *reports.Section) (reports.Block, error) { //nolint:gocyclo // one table per part of the record
 	w := word{env.Language}
 	if b, ok := gate(ctx, env, w); !ok {
 		return b, nil
@@ -139,8 +140,11 @@ func renderRecord(ctx context.Context, env *reports.SectionEnv, s *reports.Secti
 	}
 	st := &Store{DB: env.DB}
 	b, err := st.GetBatch(ctx, env.OrgID, p.BatchID)
-	if err != nil {
+	if errors.Is(err, ErrNotFound) {
 		return reports.Block{Type: reports.SectionText, Text: w.w("Batch non trovato.", "Batch not found.")}, nil
+	}
+	if err != nil {
+		return reports.Block{}, err
 	}
 	ver, err := st.Verify(ctx, env.OrgID, b.ID)
 	if err != nil {
@@ -174,14 +178,15 @@ func renderRecord(ctx context.Context, env *reports.SectionEnv, s *reports.Secti
 	add(w.w("Unità", "Units"), strings.Join(units, ", "))
 	add(w.w("Creato", "Created"), b.CreatedAt.In(loc).Format("2006-01-02 15:04:05")+" — "+b.CreatedBy)
 	add(w.w("Avviato", "Started"), when(b.StartedAt, loc)+" — "+b.StartedBy)
-	add(w.w("Terminato", "Ended"), when(b.EndedAt, loc))
+	add(w.w("Fine", "Ended"), when(b.EndedAt, loc))
 	add(w.w("Rilasciato", "Released"), when(b.ReleasedAt, loc)+" — "+b.ReleasedBy)
 	add(w.w("Catena degli eventi", "Event chain"), fmt.Sprintf("%d %s, head %s — %s", ver.Events, w.w("eventi", "events"), ver.Head, chain))
 	blk.Tables = append(blk.Tables, ident)
 
 	par := reports.Table{Caption: w.w("Formula", "Formula"), Columns: []string{w.w("Parametro", "Parameter"), w.w("Valore", "Value"),
 		w.w("Unità", "Unit"), "Min", "Max", w.w("Origine", "Source")}}
-	for _, x := range b.Parameters {
+	for i := range b.Parameters {
+		x := &b.Parameters[i]
 		mn, mx := "", ""
 		if x.Min != nil {
 			mn = fmtNum(*x.Min)
@@ -195,7 +200,8 @@ func renderRecord(ctx context.Context, env *reports.SectionEnv, s *reports.Secti
 
 	ph := reports.Table{Caption: w.w("Fasi", "Phases"), Text: true, Columns: []string{"#", w.w("Fase", "Phase"), w.w("Unità", "Unit"),
 		w.w("Stato", "State"), w.w("Inizio", "Start"), w.w("Fine", "End"), w.w("Durata s", "Seconds"), w.w("Valori registrati", "Values recorded")}}
-	for _, x := range b.Phases {
+	for i := range b.Phases {
+		x := &b.Phases[i]
 		var rec []string
 		for k, v := range x.Records {
 			rec = append(rec, k+"="+v)
@@ -212,7 +218,8 @@ func renderRecord(ctx context.Context, env *reports.SectionEnv, s *reports.Secti
 
 	mat := reports.Table{Caption: w.w("Materiali e lotti", "Materials and lots"), Text: true, Columns: []string{w.w("Materiale", "Material"),
 		w.w("Articolo", "Article"), w.w("Direzione", "Direction"), w.w("Previsto", "Planned"), w.w("Effettivo", "Actual"), w.w("Lotti", "Lots")}}
-	for _, m := range b.Materials {
+	for i := range b.Materials {
+		m := &b.Materials[i]
 		var lots []string
 		for _, r := range m.Records {
 			lots = append(lots, fmt.Sprintf("%s %s %s", r.LotCode, fmtNum(r.Quantity), r.UOM))
@@ -224,7 +231,8 @@ func renderRecord(ctx context.Context, env *reports.SectionEnv, s *reports.Secti
 
 	dev := reports.Table{Caption: w.w("Deviazioni", "Deviations"), Text: true, Columns: []string{"#", w.w("Fase", "Phase"), w.w("Tipo", "Kind"),
 		w.w("Gravità", "Severity"), w.w("Descrizione", "Description"), w.w("Stato", "State"), w.w("Risoluzione", "Resolution")}}
-	for _, d := range b.Deviations {
+	for i := range b.Deviations {
+		d := &b.Deviations[i]
 		res := d.Resolution
 		if d.ClosedBy != "" {
 			res += " (" + d.ClosedBy + ", " + when(d.ClosedAt, loc) + ")"
@@ -255,7 +263,8 @@ func renderRecord(ctx context.Context, env *reports.SectionEnv, s *reports.Secti
 
 	ev := reports.Table{Caption: w.w("Eventi del record", "Record events"), Text: true, Columns: []string{"#", w.w("Data e ora", "Time"),
 		w.w("Evento", "Event"), w.w("Fase", "Phase"), w.w("Da", "By"), w.w("Dettagli", "Details"), "hash"}}
-	for _, e := range events {
+	for i := range events {
+		e := &events[i]
 		d, _ := json.Marshal(e.Data)
 		ds := string(d)
 		if len(ds) > 300 {
@@ -289,7 +298,8 @@ func renderList(ctx context.Context, env *reports.SectionEnv, s *reports.Section
 	}
 	t := reports.Table{Columns: []string{w.w("Batch", "Batch"), w.w("Ricetta", "Recipe"), w.w("Stato", "State"), w.w("Quantità", "Size"),
 		w.w("Inizio", "Start"), w.w("Fine", "End"), w.w("Fasi", "Phases"), w.w("Deviazioni aperte", "Open deviations"), w.w("Rilasciato", "Released")}}
-	for _, b := range list {
+	for i := range list {
+		b := &list[i]
 		ref := b.CreatedAt
 		if b.StartedAt != nil {
 			ref = *b.StartedAt

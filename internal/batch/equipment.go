@@ -50,8 +50,8 @@ func (s *Store) ListClasses(ctx context.Context, org int) ([]EquipmentClass, err
 	for rows.Next() {
 		var c EquipmentClass
 		var keys []byte
-		if err := rows.Scan(&c.ID, &c.OrgID, &c.Name, &c.Description, &keys, &c.CreatedAt, &c.UpdatedAt); err != nil {
-			return nil, err
+		if serr := rows.Scan(&c.ID, &c.OrgID, &c.Name, &c.Description, &keys, &c.CreatedAt, &c.UpdatedAt); serr != nil {
+			return nil, serr
 		}
 		_ = json.Unmarshal(keys, &c.TagKeys)
 		if c.TagKeys == nil {
@@ -59,7 +59,7 @@ func (s *Store) ListClasses(ctx context.Context, org int) ([]EquipmentClass, err
 		}
 		out = append(out, c)
 	}
-	if err := rows.Err(); err != nil {
+	if err = rows.Err(); err != nil {
 		return nil, err
 	}
 	_ = rows.Close()
@@ -109,8 +109,8 @@ func (s *Store) units(ctx context.Context, org, class int) (map[int][]Unit, erro
 		var cid int
 		var u Unit
 		var tags []byte
-		if err := rows.Scan(&cid, &u.AssetID, &u.AssetName, &tags, &u.Busy); err != nil {
-			return nil, err
+		if serr := rows.Scan(&cid, &u.AssetID, &u.AssetName, &tags, &u.Busy); serr != nil {
+			return nil, serr
 		}
 		_ = json.Unmarshal(tags, &u.Tags)
 		if u.Tags == nil {
@@ -121,7 +121,7 @@ func (s *Store) units(ctx context.Context, org, class int) (map[int][]Unit, erro
 		}
 		out[cid] = append(out[cid], u)
 	}
-	if err := rows.Err(); err != nil {
+	if err = rows.Err(); err != nil {
 		return nil, err
 	}
 	names, err := s.tagNames(ctx, tagIDs)
@@ -169,7 +169,7 @@ type ClassInput struct {
 }
 
 // SaveClass creates (id 0) or replaces a class with its units.
-func (s *Store) SaveClass(ctx context.Context, org, id int, in *ClassInput) (*EquipmentClass, error) {
+func (s *Store) SaveClass(ctx context.Context, org, id int, in *ClassInput) (*EquipmentClass, error) { //nolint:gocyclo // one check per field, then the transaction
 	name, err := trimmed(in.Name, 120, "name")
 	if err != nil {
 		return nil, err
@@ -206,7 +206,7 @@ func (s *Store) SaveClass(ctx context.Context, org, id int, in *ClassInput) (*Eq
 		}
 		seenAsset[u.AssetID] = true
 		var owner int
-		if err := s.DB.QueryRowContext(ctx, `SELECT org_id FROM assets WHERE id = $1`, u.AssetID).Scan(&owner); err != nil || owner != org {
+		if qerr := s.DB.QueryRowContext(ctx, `SELECT org_id FROM assets WHERE id = $1`, u.AssetID).Scan(&owner); qerr != nil || owner != org {
 			return nil, invalid("machine %d is not a machine of this organization", u.AssetID)
 		}
 		for k, tid := range u.Tags {

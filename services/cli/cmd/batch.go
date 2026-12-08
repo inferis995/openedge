@@ -19,10 +19,10 @@ import (
 
 var (
 	batchStatus, batchReason, batchCode, batchComment, batchLot, batchPhase, batchSeverity string
-	batchRecipe, batchVersion, batchOrder, batchLotID                                     int
-	batchSize, batchQty                                                                   float64
-	batchParams, batchUnits, batchValues                                                  []string
-	batchLang, batchOut                                                                   string
+	batchRecipe, batchVersion, batchOrder, batchLotID                                      int
+	batchSize, batchQty                                                                    float64
+	batchParams, batchUnits, batchValues                                                   []string
+	batchLang, batchOut                                                                    string
 )
 
 var batchCmd = &cobra.Command{
@@ -135,7 +135,7 @@ var batchRecipesDiffCmd = &cobra.Command{
 	},
 }
 
-func batchVersionActionCmd(action, short string) *cobra.Command {
+func batchVersionActionCmd(action, short string) *cobra.Command { //nolint:dupl // the shape of every action command of the CLI
 	c := &cobra.Command{
 		Use:   action + " <recipe-id> <version>",
 		Short: short,
@@ -560,7 +560,7 @@ func batchTools() []mcpTool {
 	}
 }
 
-func (s *mcpServer) batchTool(name string, args map[string]interface{}) (string, bool, error) {
+func (s *mcpServer) batchTool(name string, args map[string]interface{}) (string, bool, error) { //nolint:gocyclo // one case per tool
 	switch name {
 	case "list_batch_recipes":
 		q := url.Values{}

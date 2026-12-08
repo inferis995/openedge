@@ -81,11 +81,11 @@ describe('batch components', () => {
         wrap(<ProcedureView batch={batch()} onConfirm={onConfirm} />);
         expect(screen.getByTestId('phase-heat').dataset.state).toBe('running');
         expect(screen.getByTestId('phase-load').dataset.state).toBe('complete');
-        expect(screen.getByText('Controlla la temperatura')).toBeInTheDocument();
+        expect(screen.getByText('Controlla la temperatura')).toBeTruthy();
         fireEvent.click(screen.getByTestId('confirm-heat'));
         expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ key: 'heat' }));
         render(<BatchStateBadge state="held" />);
-        expect(screen.getByText('Sospeso')).toBeInTheDocument();
+        expect(screen.getByText('Sospeso')).toBeTruthy();
     });
 
     it('asks before holding, with a reason, then sends the command', async () => {
@@ -95,7 +95,8 @@ describe('batch components', () => {
         expect(screen.queryByTestId('cmd-start')).toBeNull();
         fireEvent.click(screen.getByTestId('cmd-hold'));
         fireEvent.change(await screen.findByLabelText('Reason'), { target: { value: 'valve check' } });
-        fireEvent.click(screen.getAllByRole('button', { name: 'Hold' }).at(-1)!);
+        const holds = screen.getAllByRole('button', { name: 'Hold' });
+        fireEvent.click(holds[holds.length - 1]);
         await waitFor(() => expect(spy).toHaveBeenCalledWith(9, 'hold', 'valve check'));
         spy.mockRestore();
     });
@@ -116,9 +117,9 @@ describe('batch components', () => {
         const onClose = vi.fn();
         wrap(<ConfirmDialog batch={b} phase={b.phases![1]} onClose={onClose} />);
         const confirm = screen.getByRole('button', { name: 'Confirm' });
-        expect(confirm).toBeDisabled(); // pH required
+        expect((confirm as HTMLButtonElement).disabled).toBe(true); // pH required
         fireEvent.change(screen.getByLabelText(/pH/), { target: { value: '9.1' } });
-        expect(screen.getByText(/out of limits/)).toBeInTheDocument();
+        expect(screen.getByText(/out of limits/)).toBeTruthy();
         fireEvent.click(confirm);
         await waitFor(() => expect(spy).toHaveBeenCalledWith(9, 'heat', { ph: '9.1' }, ''));
         await waitFor(() => expect(onClose).toHaveBeenCalled());

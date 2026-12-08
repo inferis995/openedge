@@ -569,7 +569,7 @@ func (s *Store) DeleteVersion(ctx context.Context, org, recipe, version int) err
 // VersionAction moves a version through the workflow. Approving a version
 // makes the one approved before obsolete. signature is the electronic
 // signature that approved it (nil: none was needed).
-func (s *Store) VersionAction(ctx context.Context, org, recipe, version int, act, comment string, by Actor, signature *int64) (*Version, error) {
+func (s *Store) VersionAction(ctx context.Context, org, recipe, version int, act, comment string, by Actor, signature *int64) (*Version, error) { //nolint:gocyclo // one branch per workflow step
 	v, err := s.GetVersion(ctx, org, recipe, version)
 	if err != nil {
 		return nil, err

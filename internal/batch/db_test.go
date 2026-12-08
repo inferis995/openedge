@@ -163,8 +163,8 @@ func states(t *testing.T, p *plant, id int64) string {
 	b, err := p.st.GetBatch(context.Background(), 1, id)
 	must(t, err)
 	var s []string
-	for _, ph := range b.Phases {
-		s = append(s, ph.Key+"="+ph.State)
+	for i := range b.Phases {
+		s = append(s, b.Phases[i].Key+"="+b.Phases[i].State)
 	}
 	return b.Status + " " + strings.Join(s, " ")
 }
@@ -199,7 +199,7 @@ func approvedRecipe(t *testing.T, p *plant) (*EquipmentClass, *Recipe) {
 // Recipes: drafts saved incomplete but not submitted, the workflow, one
 // approved version at a time, the history, the comparison, another
 // organization kept out.
-func TestRecipeWorkflow(t *testing.T) {
+func TestRecipeWorkflow(t *testing.T) { //nolint:gocyclo // one story, step by step
 	p := newPlant(t)
 	ctx := context.Background()
 	// An incomplete draft is kept, and says why it cannot be submitted.
@@ -322,7 +322,7 @@ func strp(s string) *string { return &s }
 // restart with their values, materials and lots, the order following, the
 // release refused with deviations open, and the record's chain verified
 // then found altered.
-func TestBatchLifecycle(t *testing.T) {
+func TestBatchLifecycle(t *testing.T) { //nolint:gocyclo // one batch from creation to release, step by step
 	p := newPlant(t)
 	ctx := context.Background()
 	_, r := approvedRecipe(t, p)

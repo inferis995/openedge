@@ -483,9 +483,9 @@ func (h *RecipesHandler) Load(c *gin.Context) {
 		status = "partial"
 	}
 	resultsJSON, _ := json.Marshal(results)
-	if _, err := h.db.Exec(`UPDATE recipe_runs SET status = $1, results = $2 WHERE id = $3`,
+	if _, err := h.db.ExecContext(c.Request.Context(), `UPDATE recipe_runs SET status = $1, results = $2 WHERE id = $3`,
 		status, resultsJSON, runID); err != nil {
-		fmt.Printf("[RECIPES] failed to finalise run %d: %v\n", runID, err)
+		fmt.Printf("[RECIPES] failed to finalize run %d: %v\n", runID, err)
 	}
 
 	audit.Log(c, h.db, audit.Entry{
@@ -537,7 +537,7 @@ type TagWriteResult = tagWriteResult
 // tags, and waits for the drivers' acknowledgements (cmd/write/result/+):
 // a value not acknowledged within 5 s failed. The values are engineering
 // units, converted to raw as a single write does.
-func (h *RecipesHandler) writeValues(ctx context.Context, values []RecipeValue, runID int64) []tagWriteResult {
+func (h *RecipesHandler) writeValues(ctx context.Context, values []RecipeValue, runID int64) []tagWriteResult { //nolint:gocyclo // each value checked, sent, then acknowledged
 	type result = tagWriteResult
 	aliasMap := make(map[int]string)
 	for _, v := range values {
@@ -671,7 +671,8 @@ func (h *RecipesHandler) WriteTagValues(ctx context.Context, orgID int, list []T
 	}
 	_ = rows.Close()
 	var values []RecipeValue
-	for _, v := range list {
+	for i := range list {
+		v := &list[i]
 		rv, ok := known[v.TagID]
 		if !ok {
 			out = append(out, tagWriteResult{TagID: v.TagID, Error: "not a tag of this organization"})
@@ -685,7 +686,8 @@ func (h *RecipesHandler) WriteTagValues(ctx context.Context, orgID int, list []T
 	for len(values) > 0 {
 		seen := map[int]bool{}
 		var now, later []RecipeValue
-		for _, v := range values {
+		for i := range values {
+			v := values[i]
 			if seen[v.TagID] {
 				later = append(later, v)
 				continue

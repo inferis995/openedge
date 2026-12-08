@@ -1,6 +1,7 @@
 package batch
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"reflect"
@@ -126,7 +127,7 @@ func TestFlatten(t *testing.T) {
 	}
 	want := map[string][]string{"load": nil, "heat": {"load"}, "mix": {"load"}, "hold": {"heat", "mix"}}
 	for k, w := range want {
-		if !reflect.DeepEqual(preds[k], w) && !(len(w) == 0 && len(preds[k]) == 0) {
+		if !reflect.DeepEqual(preds[k], w) && (len(w) != 0 || len(preds[k]) != 0) {
 			t.Errorf("%s follows %v, want %v", k, preds[k], w)
 		}
 	}
@@ -256,7 +257,7 @@ func TestEventHash(t *testing.T) {
 	at := time.Date(2026, 12, 8, 10, 0, 0, 123456000, time.UTC)
 	d1, _ := canonicalData(map[string]interface{}{"b": 2, "a": []int{1, 2}, "x": 80.5})
 	d2, _ := canonicalData(map[string]interface{}{"x": 80.5, "a": []interface{}{1.0, 2.0}, "b": 2.0})
-	if string(d1) != string(d2) {
+	if !bytes.Equal(d1, d2) {
 		t.Fatalf("canonical forms differ: %s %s", d1, d2)
 	}
 	// What the database gives back reads the same.

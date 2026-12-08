@@ -60,7 +60,7 @@ func phaseWrites(p *PhaseRun, list []Write, params map[string]string) ([]TagWrit
 
 // Command gives a batch a command. signature is the electronic signature
 // that authorized it (nil: none needed).
-func (s *Store) Command(ctx context.Context, org int, id int64, cmd, reason string, by Actor, signature *int64) (*Batch, error) {
+func (s *Store) Command(ctx context.Context, org int, id int64, cmd, reason string, by Actor, signature *int64) (*Batch, error) { //nolint:gocyclo // the command, the phases it moves, what follows
 	reason, err := trimmed(reason, maxText, "reason")
 	if err != nil {
 		return nil, err
@@ -754,7 +754,7 @@ func (w *stepWork) finish(ctx context.Context, to string) error {
 
 // finishDownload records what became of a phase's download: done, its
 // timer starts; failed, the phase and the batch hold with a deviation.
-func (s *Store) finishDownload(ctx context.Context, org int, id int64, key string, results []WriteResult) {
+func (s *Store) finishDownload(ctx context.Context, org int, id int64, key string, results []WriteResult) { //nolint:gocyclo // done, failed, or overtaken by a stop
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return
@@ -857,7 +857,7 @@ func (s *Store) finishDownload(ctx context.Context, org int, id int64, key strin
 
 // Confirm completes a phase waiting for the operator, with the values
 // recorded; a value out of its limits is a deviation (the phase completes).
-func (s *Store) Confirm(ctx context.Context, org int, id int64, key string, values map[string]string, comment string, by Actor,
+func (s *Store) Confirm(ctx context.Context, org int, id int64, key string, values map[string]string, comment string, by Actor, //nolint:gocyclo // each value checked against its field
 	signature *int64) (*Batch, error) {
 	comment, err := trimmed(comment, maxText, "comment")
 	if err != nil {
