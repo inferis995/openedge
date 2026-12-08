@@ -50,6 +50,9 @@ can ship a template without new code.
 | `fdd_faults` | the HVAC faults active in the period, costliest first, with what each cost over it and the recommended actions ([BUILDINGS.md](BUILDINGS.md)); `params` `{"equipment_id": n}` narrows it |
 | `airport_kpis`, `airport_chargeback`, `airport_hvac_savings` | the airport's KPIs (kWh per passenger, availability, response times), PCA and 400 Hz per airline, the flight-driven HVAC's saving per gate ([AIRPORT.md](AIRPORT.md)) |
 | `cmms_summary` | work orders, backlog, labor and parts cost, MTBF and MTTR per asset ([CMMS.md](CMMS.md)) |
+| `quality_8d` | one discipline (`params` `{"capa_id": n, "d": 1..8}`) of a CAPA's 8D report; the shipped template `capa-8d` has the eight ([QUALITY_NC.md](QUALITY_NC.md)) |
+| `quality_nc_summary` | non-conformities, the defect Pareto, the cost of poor quality by month, CAPA on time ([QUALITY_NC.md](QUALITY_NC.md)) |
+| `labor_summary` | operator hours (direct, setup, indirect) by activity and the efficiency of the period's orders ([LABOR.md](LABOR.md)) |
 
 A vertical pack adds its own section types (`RegisterSection` in
 [`internal/reports/sections.go`](../internal/reports/sections.go)): the

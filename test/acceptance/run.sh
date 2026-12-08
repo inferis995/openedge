@@ -179,6 +179,7 @@ env "${COMMON[@]}" MQTT_USERNAME="$MQTT_ADMIN" MQTT_PASSWORD="$MQTT_ADMIN_PASS" 
 	OPENEDGE_OUTBOUND_ALLOW=127.0.0.1:18093,127.0.0.1:18084 \
 	OPENEDGE_AIRPORT_TICK=1s OPENEDGE_AIRPORT_SYSTEMS_TICK=1s OPENEDGE_AIRPORT_AODB_TICK=3s OPENEDGE_FDD_SUMMARY_INTERVAL=3s \
 	OPENEDGE_CMMS_PLAN_INTERVAL=3s OPENEDGE_FDD_LEARN_INTERVAL=1h \
+	OPENEDGE_QUALITY_DUE_TICK=2s OPENEDGE_LABOR_TICK=1s \
 	OPENEDGE_HACCP_TICK_SECONDS=2 OPENEDGE_AUDIT_ANCHOR_DIR="$WORK/anchors" \
 	API_RATE_LIMIT_PER_MINUTE=60000 API_RATE_LIMIT_BURST=5000 "$WORK/core-api" > "$WORK/core-api.log" 2>&1 &
 PIDS+=($!)
@@ -2275,6 +2276,7 @@ api PUT "/organizations/$RIVAL/modules" '{"enable":["energy"]}' > /dev/null
 . "$ROOT/test/acceptance/customfields.sh"
 . "$ROOT/test/acceptance/buildings.sh"
 . "$ROOT/test/acceptance/compliance.sh"
+. "$ROOT/test/acceptance/quality_labor.sh"
 
 echo
 echo "== $PASS passed, $FAIL failed (logs in $WORK)"

@@ -262,8 +262,12 @@ func (f *fixture) capa(nc1, nc2 int64) {
 	doc, err := reports.Build(ctx, &reports.DBSource{DB: f.db, OrgID: 1}, def, &reports.Input{From: c.CreatedAt, To: time.Now(), Zone: time.UTC})
 	must(t, err)
 	expect(t, "eight disciplines", len(doc.Blocks), "8")
-	expect(t, "D4 has the root cause and the 5 whys", doc.Blocks[3].Text == "Stampo usurato" && len(doc.Blocks[3].Tables) == 2, "true")
-	expect(t, "D5 the corrective action", doc.Blocks[4].Tables[0].Rows[0][0].Text, "Sostituire lo stampo")
+	d4 := doc.Blocks[3].Text
+	expect(t, "D4 has the root cause, the 5 whys and the fishbone", strings.Contains(d4, "Stampo usurato") &&
+		strings.Contains(d4, "2. Perché usurato? → Manutenzione non pianificata") && strings.Contains(d4, "Metodo: Nessun piano"), "true")
+	expect(t, "D5 the corrective action, done with its evidence", strings.Contains(doc.Blocks[4].Text, "Sostituire lo stampo") &&
+		strings.Contains(doc.Blocks[4].Text, "Stampo S-12 montato"), "true")
+	expect(t, "D2 the NCs", strings.Contains(doc.Blocks[1].Text, "L-100"), "true")
 	expect(t, "D8 the signature", len(doc.Blocks[7].Tables) == 1 && doc.Blocks[7].Tables[0].Rows[0][0].Text == "Alice Rossi", "true")
 	g, err := svc.Generate(ctx, 1, def, reports.PeriodCustom, c.CreatedAt, time.Now(), time.UTC, []string{"pdf"})
 	must(t, err)

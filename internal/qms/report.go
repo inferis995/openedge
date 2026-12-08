@@ -171,29 +171,40 @@ func render8D(ctx context.Context, env *reports.SectionEnv, s *reports.Section) 
 		}
 		return x
 	}
-	actionRows := func(kinds ...string) [][]string {
-		var rows [][]string
+	// Long texts are paragraphs (a table cell is one line in the PDF).
+	actionText := func(kinds ...string) string {
+		var lines []string
 		for i := range c.Actions {
 			a := &c.Actions[i]
 			for _, k := range kinds {
 				if a.Kind != k {
 					continue
 				}
-				due, done := "—", "—"
+				line := "• " + a.Description + " — " + dash(a.Owner)
 				if a.DueAt != nil {
-					due = day(a.DueAt.In(env.Zone))
+					line += ", " + w("scadenza", "due") + " " + day(a.DueAt.In(env.Zone))
 				}
+				line += ": " + w(map[string]string{"open": "aperta", "done": "fatta", "cancelled": "annullata"}[a.Status], a.Status)
 				if a.DoneAt != nil {
-					done = day(a.DoneAt.In(env.Zone)) + " · " + a.DoneBy
+					line += " " + w("il", "on") + " " + day(a.DoneAt.In(env.Zone)) + " (" + a.DoneBy + ")"
 				}
-				rows = append(rows, []string{a.Description, dash(a.Owner), due, w(map[string]string{"open": "aperta", "done": "fatta",
-					"cancelled": "annullata"}[a.Status], a.Status), done, dash(a.Evidence)})
+				if strings.TrimSpace(a.Evidence) != "" {
+					line += ". " + w("Evidenza", "Evidence") + ": " + a.Evidence
+				}
+				lines = append(lines, line)
 			}
 		}
-		return rows
+		return strings.Join(lines, "\n")
 	}
-	actionCols := []string{w("Azione", "Action"), w("Responsabile", "Owner"), w("Scadenza", "Due"), w("Stato", "Status"),
-		w("Fatta", "Done"), w("Evidenza", "Evidence")}
+	join := func(parts ...string) string {
+		var keep []string
+		for _, x := range parts {
+			if strings.TrimSpace(x) != "" {
+				keep = append(keep, x)
+			}
+		}
+		return strings.Join(keep, "\n\n")
+	}
 	switch p.D {
 	case 1:
 		b.Text = fmt.Sprintf("%s %s · %s\n%s: %s · %s: %s · %s: %s", c.Number, c.Title, w(map[string]string{"corrective": "correttiva",
@@ -207,52 +218,54 @@ func render8D(ctx context.Context, env *reports.SectionEnv, s *reports.Section) 
 			b.Tables = append(b.Tables, textTable("", []string{w("Membri del gruppo", "Team members")}, rows))
 		}
 	case 2:
-		b.Text = dash(c.Problem)
-		rows := [][]string{}
+		var ncs []string
 		for _, r := range c.NCs {
 			if n, err := st.GetNC(ctx, env.OrgID, r.ID); err == nil {
 				defects := []string{}
 				for _, d := range n.Defects {
 					defects = append(defects, fmt.Sprintf("%s ×%g", d.Code, d.Qty))
 				}
-				rows = append(rows, []string{n.Number, n.Title, n.Source, dash(n.Article), dash(n.LotCode), fmt.Sprintf("%g %s", n.QtyAffected, n.UOM),
-					dash(strings.Join(defects, ", "))})
+				line := fmt.Sprintf("• %s %s — %s", n.Number, n.Title, n.Source)
+				if n.Article != "" {
+					line += ", " + w("articolo", "article") + " " + n.Article
+				}
+				if n.LotCode != "" {
+					line += ", " + w("lotto", "lot") + " " + n.LotCode
+				}
+				line += fmt.Sprintf(", %g %s", n.QtyAffected, n.UOM)
+				if len(defects) > 0 {
+					line += ", " + w("difetti", "defects") + " " + strings.Join(defects, ", ")
+				}
+				ncs = append(ncs, line)
 			}
 		}
-		if len(rows) > 0 {
-			b.Tables = append(b.Tables, textTable(w("Non conformità", "Non-conformities"), []string{w("Numero", "Number"), w("Titolo", "Title"),
-				w("Origine", "Source"), w("Articolo", "Article"), w("Lotto", "Lot"), w("Quantità", "Quantity"), w("Difetti", "Defects")}, rows))
-		}
+		b.Text = join(dash(c.Problem), strings.Join(ncs, "\n"))
 	case 3:
-		b.Text = dash(c.Containment)
-		if rows := actionRows("containment"); len(rows) > 0 {
-			b.Tables = append(b.Tables, textTable("", actionCols, rows))
-		}
+		b.Text = join(dash(c.Containment), actionText("containment"))
 	case 4:
-		b.Text = dash(c.RootCause)
-		rows := [][]string{}
+		var whys []string
 		for i, x := range c.Whys {
-			rows = append(rows, []string{fmt.Sprintf("%d", i+1), x.Question, x.Answer})
-		}
-		if len(rows) > 0 {
-			b.Tables = append(b.Tables, textTable(w("5 perché", "5 Whys"), []string{"#", w("Perché?", "Why?"), w("Risposta", "Answer")}, rows))
+			whys = append(whys, fmt.Sprintf("%d. %s → %s", i+1, x.Question, x.Answer))
 		}
 		names := map[string][2]string{"man": {"Manodopera", "Man"}, "machine": {"Macchina", "Machine"}, "method": {"Metodo", "Method"},
 			"material": {"Materiale", "Material"}, "measurement": {"Misura", "Measurement"}, "environment": {"Ambiente", "Environment"}}
-		rows = [][]string{}
+		var fish []string
 		for _, k := range IshikawaCategories {
-			for _, cause := range c.Ishikawa[k] {
-				rows = append(rows, []string{w(names[k][0], names[k][1]), cause})
+			if len(c.Ishikawa[k]) > 0 {
+				fish = append(fish, w(names[k][0], names[k][1])+": "+strings.Join(c.Ishikawa[k], "; "))
 			}
 		}
-		if len(rows) > 0 {
-			b.Tables = append(b.Tables, textTable(w("Diagramma di Ishikawa (6M)", "Ishikawa diagram (6M)"), []string{w("Categoria", "Category"),
-				w("Causa", "Cause")}, rows))
+		parts := []string{w("Causa radice", "Root cause") + ": " + dash(c.RootCause)}
+		if len(whys) > 0 {
+			parts = append(parts, w("5 perché", "5 Whys")+"\n"+strings.Join(whys, "\n"))
 		}
+		if len(fish) > 0 {
+			parts = append(parts, w("Ishikawa (6M)", "Ishikawa (6M)")+"\n"+strings.Join(fish, "\n"))
+		}
+		b.Text = join(parts...)
 	case 5:
-		if rows := actionRows("corrective"); len(rows) > 0 {
-			b.Tables = append(b.Tables, textTable("", actionCols, rows))
-		} else {
+		b.Text = actionText("corrective")
+		if b.Text == "" {
 			b.Text = w("Nessuna azione correttiva.", "No corrective action.")
 		}
 	case 6:
@@ -285,9 +298,8 @@ func render8D(ctx context.Context, env *reports.SectionEnv, s *reports.Section) 
 			b.Text += fmt.Sprintf("\n%s: %s (%s, %s)\n%s", w("Esito della verifica", "Check result"), res, c.EffectivenessBy, at, c.EffectivenessNotes)
 		}
 	case 7:
-		if rows := actionRows("preventive"); len(rows) > 0 {
-			b.Tables = append(b.Tables, textTable("", actionCols, rows))
-		} else {
+		b.Text = actionText("preventive")
+		if b.Text == "" {
 			b.Text = w("Nessuna azione preventiva.", "No preventive action.")
 		}
 	case 8:

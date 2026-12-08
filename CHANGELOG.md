@@ -84,6 +84,31 @@ How this file is kept (docs/RELEASES.md):
 
 ### Added
 
+- **Non-conformities and CAPA** (module `quality_nc`, docs/QUALITY_NC.md).
+  NCs opened by hand (operator, customer, supplier, audit) or by themselves
+  from an SPC subgroup out of control, a sample out of specification and a
+  lot put in quarantine, one open NC per cause; a defect catalog with 6M
+  categories; the disposition (use as is, rework, repair, scrap, return to
+  supplier) approved with an electronic signature under the Compliance pack
+  (`nc.disposition`, required by default) and applied to the lot (scrap and
+  returns leave it, rework holds it until the NC closes; lots gain the
+  states `scrapped` and `returned`); CAPA after 8D with 5 Whys, Ishikawa,
+  actions with evidence, effectiveness check, signed closing (`capa.close`)
+  and the 8D report as a PDF; owners, due dates, email and push reminders
+  and escalation; KPIs, Pareto and cost of poor quality; pages, operator
+  panel card, the lot's state on Tracciabilità, report sections, namespace
+  events (`…/_events/nc`), CLI and MCP.
+- **Operator labor time** (module `labor`, docs/LABOR.md). Clocking in and
+  out of orders, operations and indirect activities from the operator
+  panel, the phone and badge or QR codes; several operators per operation
+  and one operator on several machines under a configurable split rule;
+  entries stopped at the shift's end with a warning; corrections by
+  supervisors and administrators with a reason (append-only, audited);
+  efficiency against the routing's standard, cost by the operator's or the
+  role's rate (administrators only); CSV, labor hours on the ERP
+  confirmations when mapped, hours on CMMS work orders; operators see only
+  their own time, supervisors their areas'.
+
 - **Custom fields** (docs/CUSTOM_FIELDS.md). An organization adds its own
   fields to production orders, the operations of a routing, lots, machines,
   articles, maintenance assets and work orders, stops and quality samples —
