@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -165,6 +166,37 @@ func familyOf(source, item string, custom map[string]interface{}) string {
 	}
 }
 
+// mach is a machine of the organization as loaded.
+type mach struct {
+	info   ResourceInfo
+	siteID int
+}
+
+// ordRow is an open order as loaded.
+type ordRow struct {
+	info    OrderInfo
+	cycle   float64
+	started sql.NullTime
+}
+
+// builder carries what Build loads from one step to the next.
+type builder struct {
+	s          *Store
+	m          *Model
+	machines   map[int]*mach
+	byName     map[string][]int
+	workCenter map[string][]int
+	used       map[int]bool
+	orders     []*ordRow
+	hasRouting map[int64]bool
+	defaultRun float64
+}
+
+func (b *builder) usable(id int) bool {
+	x := b.machines[id]
+	return x != nil && x.info.Active
+}
+
 // Build loads the organization's open orders and machines into a problem.
 func (s *Store) Build(ctx context.Context, org int, opt BuildOptions) (*Model, error) {
 	set, err := s.Settings(ctx, org)
@@ -185,57 +217,69 @@ func (s *Store) Build(ctx context.Context, org int, opt BuildOptions) (*Model, e
 	if !ValidDirection(dir) {
 		dir = set.DefaultDirection
 	}
-	p := &Problem{Now: now, Rule: rule, Direction: dir, SameFamilyNoSetup: set.SameFamilyNoSetup}
-	m.Problem = p
-
-	// Machines: every machine of the organization, with its scheduling
-	// settings when it has some.
-	type mach struct {
-		info   ResourceInfo
-		siteID int
+	m.Problem = &Problem{Now: now, Rule: rule, Direction: dir, SameFamilyNoSetup: set.SameFamilyNoSetup}
+	b := &builder{s: s, m: m, used: map[int]bool{}, hasRouting: map[int64]bool{}, defaultRun: float64(set.DefaultOpMinutes) * 60}
+	for _, step := range []func(context.Context) error{b.loadMachines, b.loadOrders, b.loadOperations} {
+		if err = step(ctx); err != nil {
+			return nil, err
+		}
 	}
-	machines := map[int]*mach{}
-	byName := map[string][]int{}
-	rows, err := s.DB.QueryContext(ctx, `
+	b.ordersWithoutRouting()
+	b.placeResources()
+	if err = s.calendars(ctx, m, func(id int) int { return b.machines[id].siteID }); err != nil {
+		return nil, err
+	}
+	b.problemOps(opt.Keep)
+	if err = s.loadMatrix(ctx, m); err != nil {
+		return nil, err
+	}
+	if err = s.initialFamilies(ctx, m); err != nil {
+		return nil, err
+	}
+	return m, nil
+}
+
+// loadMachines reads every machine of the organization, with its
+// scheduling settings when it has some.
+func (b *builder) loadMachines(ctx context.Context) error {
+	b.machines, b.byName, b.workCenter = map[int]*mach{}, map[string][]int{}, map[string][]int{}
+	rows, err := b.s.DB.QueryContext(ctx, `
 		SELECT a.id, a.name, COALESCE(a.line, ''), COALESCE(ar.site_id, 0),
 		       r.asset_id IS NOT NULL, COALESCE(r.calendar, 'shifts'), COALESCE(r.shift_ids, '{}'),
 		       COALESCE(r.efficiency_pct, 100), COALESCE(r.work_center, ''), COALESCE(r.active, TRUE)
 		FROM assets a
 		LEFT JOIN areas ar ON ar.id = a.area_id
 		LEFT JOIN sched_resources r ON r.asset_id = a.id AND r.org_id = a.org_id
-		WHERE a.org_id = $1 ORDER BY a.name, a.id`, org)
+		WHERE a.org_id = $1 ORDER BY a.name, a.id`, b.m.Org)
 	if err != nil {
-		return nil, err
+		return err
 	}
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var x mach
 		var shiftIDs pq.Int64Array
-		if err := rows.Scan(&x.info.ID, &x.info.Name, &x.info.Line, &x.siteID, &x.info.Configured, &x.info.Calendar,
+		if err = rows.Scan(&x.info.ID, &x.info.Name, &x.info.Line, &x.siteID, &x.info.Configured, &x.info.Calendar,
 			&shiftIDs, &x.info.Efficiency, &x.info.WorkCenter, &x.info.Active); err != nil {
-			_ = rows.Close()
-			return nil, err
+			return err
 		}
 		x.info.ShiftIDs = ints(shiftIDs)
-		machines[x.info.ID] = &x
-		byName[strings.ToLower(x.info.Name)] = append(byName[strings.ToLower(x.info.Name)], x.info.ID)
-	}
-	_ = rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	workCenter := map[string][]int{}
-	for _, x := range machines {
+		b.machines[x.info.ID] = &x
+		name := strings.ToLower(x.info.Name)
+		b.byName[name] = append(b.byName[name], x.info.ID)
 		if wc := strings.ToLower(strings.TrimSpace(x.info.WorkCenter)); wc != "" && x.info.Active {
-			workCenter[wc] = append(workCenter[wc], x.info.ID)
+			b.workCenter[wc] = append(b.workCenter[wc], x.info.ID)
+		}
+		if x.info.Configured && x.info.Active {
+			b.used[x.info.ID] = true
 		}
 	}
-	for k := range workCenter {
-		sort.Ints(workCenter[k])
-	}
-	usable := func(id int) bool { x := machines[id]; return x != nil && x.info.Active }
+	return rows.Err()
+}
 
-	// Orders.
-	rows, err = s.DB.QueryContext(ctx, `
+// loadOrders reads the open orders: the jobs of the problem.
+func (b *builder) loadOrders(ctx context.Context) error {
+	set := b.m.Settings
+	rows, err := b.s.DB.QueryContext(ctx, `
 		SELECT id, code, item, quantity, good_qty, uom, asset_id, ideal_cycle_s, status, priority,
 		       -- The ERP's planned end is the due date of an order no plan
 		       -- was published with yet (publishing keeps it in due_at).
@@ -244,25 +288,19 @@ func (s *Store) Build(ctx context.Context, org int, opt BuildOptions) (*Model, e
 		       release_at, started_at, custom
 		FROM production_orders o
 		WHERE org_id = $1 AND status IN ('planned','released','running','paused')
-		ORDER BY id`, org)
+		ORDER BY id`, b.m.Org)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	type ordRow struct {
-		info    OrderInfo
-		cycle   float64
-		started sql.NullTime
-	}
-	var orders []*ordRow
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var o ordRow
 		var asset sql.NullInt64
 		var due, rel sql.NullTime
 		var custom []byte
-		if err := rows.Scan(&o.info.ID, &o.info.Code, &o.info.Item, &o.info.Quantity, &o.info.Good, &o.info.UOM, &asset,
+		if err = rows.Scan(&o.info.ID, &o.info.Code, &o.info.Item, &o.info.Quantity, &o.info.Good, &o.info.UOM, &asset,
 			&o.cycle, &o.info.Status, &o.info.Priority, &due, &rel, &o.started, &custom); err != nil {
-			_ = rows.Close()
-			return nil, err
+			return err
 		}
 		if asset.Valid {
 			a := int(asset.Int64)
@@ -272,24 +310,9 @@ func (s *Store) Build(ctx context.Context, org int, opt BuildOptions) (*Model, e
 		o.info.Custom = map[string]interface{}{}
 		_ = json.Unmarshal(custom, &o.info.Custom)
 		o.info.Family = familyOf(set.FamilySource, o.info.Item, o.info.Custom)
-		orders = append(orders, &o)
-	}
-	_ = rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	used := map[int]bool{}
-	for _, x := range machines {
-		if x.info.Configured && x.info.Active {
-			used[x.info.ID] = true
-		}
-	}
-	defaultRun := float64(set.DefaultOpMinutes) * 60
-	ordIDs := make([]int64, 0, len(orders))
-	for _, o := range orders {
+		b.orders = append(b.orders, &o)
 		info := o.info
-		m.Orders[info.ID] = &info
-		ordIDs = append(ordIDs, info.ID)
+		b.m.Orders[info.ID] = &info
 		j := Job{ID: info.ID, Code: info.Code, Priority: info.Priority, Family: info.Family}
 		if info.Due != nil {
 			j.Due = *info.Due
@@ -297,105 +320,105 @@ func (s *Store) Build(ctx context.Context, org int, opt BuildOptions) (*Model, e
 		if info.Release != nil {
 			j.Release = *info.Release
 		}
-		p.Jobs = append(p.Jobs, j)
+		b.m.Problem.Jobs = append(b.m.Problem.Jobs, j)
 	}
+	return rows.Err()
+}
 
-	// Operations of the routings.
-	hasRouting := map[int64]bool{}
-	if len(ordIDs) > 0 {
-		rows, err = s.DB.QueryContext(ctx, `
-			SELECT id, order_id, seq, stage, name, work_center, asset_id, setup_time_s, run_time_s, quantity, status,
-			       good_qty, started_at, completed_at, alt_asset_ids, transfer_s, planned_start, planned_end
-			FROM production_order_operations
-			WHERE org_id = $1 AND order_id = ANY($2)
-			ORDER BY order_id, position`, org, pq.Array(ordIDs))
-		if err != nil {
-			return nil, err
+// loadOperations reads the operations of the orders' routings.
+func (b *builder) loadOperations(ctx context.Context) error {
+	if len(b.orders) == 0 {
+		return nil
+	}
+	ids := make([]int64, 0, len(b.orders))
+	for _, o := range b.orders {
+		ids = append(ids, o.info.ID)
+	}
+	rows, err := b.s.DB.QueryContext(ctx, `
+		SELECT id, order_id, seq, stage, name, work_center, asset_id, setup_time_s, run_time_s, quantity, status,
+		       good_qty, started_at, completed_at, alt_asset_ids, transfer_s, planned_start, planned_end
+		FROM production_order_operations
+		WHERE org_id = $1 AND order_id = ANY($2)
+		ORDER BY order_id, position`, b.m.Org, pq.Array(ids))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var oi OpInfo
+		var asset sql.NullInt64
+		var started, completed, ps, pe sql.NullTime
+		var alts pq.Int64Array
+		var setup, run float64
+		if err = rows.Scan(&oi.OperationID, &oi.OrderID, &oi.Seq, &oi.Stage, &oi.Name, &oi.WorkCenter, &asset, &setup, &run,
+			&oi.Quantity, &oi.Status, &oi.Good, &started, &completed, &alts, &oi.TransferS, &ps, &pe); err != nil {
+			return err
 		}
-		for rows.Next() {
-			var oi OpInfo
-			var asset sql.NullInt64
-			var started, completed, ps, pe sql.NullTime
-			var alts pq.Int64Array
-			var setup, run float64
-			if err := rows.Scan(&oi.OperationID, &oi.OrderID, &oi.Seq, &oi.Stage, &oi.Name, &oi.WorkCenter, &asset, &setup, &run,
-				&oi.Quantity, &oi.Status, &oi.Good, &started, &completed, &alts, &oi.TransferS, &ps, &pe); err != nil {
-				_ = rows.Close()
-				return nil, err
-			}
-			hasRouting[oi.OrderID] = true
-			ord := m.Orders[oi.OrderID]
-			if oi.Quantity <= 0 && ord != nil {
-				oi.Quantity = ord.Quantity
-			}
-			if asset.Valid {
-				a := int(asset.Int64)
-				oi.AssetID = &a
-			}
-			oi.AltAssetIDs = ints(alts)
-			oi.StartedAt, oi.CompletedAt, oi.PlannedStart, oi.PlannedEnd = tptr(started), tptr(completed), tptr(ps), tptr(pe)
-			oi.Key = OpKey(oi.OperationID)
-			oi.SetupS = setup
-			left := oi.Quantity - oi.Good
-			if left < 0 {
-				left = 0
-			}
-			oi.RunS = run * left
-			if run <= 0 && setup <= 0 {
-				oi.RunS, oi.NoStandard = defaultRun, true
-			}
-			if oi.Quantity > 0 {
-				oi.Progress = round1(100 * oi.Good / oi.Quantity)
-			}
-			if ord != nil {
-				oi.Family = ord.Family
-			}
-			// Candidates: its machine, its alternatives, the machines of
-			// its work center (or named after it).
-			var cands []int
-			seen := map[int]bool{}
-			addC := func(id int) {
-				if !seen[id] && usable(id) {
-					seen[id] = true
-					cands = append(cands, id)
-				}
-			}
-			if oi.AssetID != nil {
-				addC(*oi.AssetID)
-			}
-			for _, a := range oi.AltAssetIDs {
-				addC(a)
-			}
-			if wc := strings.ToLower(strings.TrimSpace(oi.WorkCenter)); wc != "" {
-				for _, id := range workCenter[wc] {
-					addC(id)
-				}
-				for _, id := range byName[wc] {
-					addC(id)
-				}
-			}
-			oi.Candidates = cands
-			if cands == nil {
-				oi.Candidates = []int{}
-			}
-			for _, c := range cands {
-				used[c] = true
-			}
-			if oi.AssetID != nil && machines[*oi.AssetID] != nil {
-				used[*oi.AssetID] = true
-			}
-			info := oi
-			m.Ops[oi.Key] = &info
+		if asset.Valid {
+			a := int(asset.Int64)
+			oi.AssetID = &a
 		}
-		_ = rows.Close()
-		if err := rows.Err(); err != nil {
-			return nil, err
+		oi.AltAssetIDs = ints(alts)
+		oi.StartedAt, oi.CompletedAt, oi.PlannedStart, oi.PlannedEnd = tptr(started), tptr(completed), tptr(ps), tptr(pe)
+		b.addOperation(&oi, setup, run)
+	}
+	return rows.Err()
+}
+
+// addOperation completes an operation of a routing: its quantity, the
+// work left, its family and its candidate machines.
+func (b *builder) addOperation(oi *OpInfo, setup, run float64) {
+	b.hasRouting[oi.OrderID] = true
+	ord := b.m.Orders[oi.OrderID]
+	if oi.Quantity <= 0 && ord != nil {
+		oi.Quantity = ord.Quantity
+	}
+	oi.Key = OpKey(oi.OperationID)
+	oi.SetupS = setup
+	oi.RunS = run * math.Max(0, oi.Quantity-oi.Good)
+	if run <= 0 && setup <= 0 {
+		oi.RunS, oi.NoStandard = b.defaultRun, true
+	}
+	if oi.Quantity > 0 {
+		oi.Progress = round1(100 * oi.Good / oi.Quantity)
+	}
+	if ord != nil {
+		oi.Family = ord.Family
+	}
+	// Candidates: its machine, its alternatives, the machines of its work
+	// center (or named after it).
+	oi.Candidates = []int{}
+	seen := map[int]bool{}
+	add := func(id int) {
+		if !seen[id] && b.usable(id) {
+			seen[id] = true
+			oi.Candidates = append(oi.Candidates, id)
+			b.used[id] = true
 		}
 	}
-	// Orders without a routing are one operation on their machine.
-	for _, o := range orders {
-		if hasRouting[o.info.ID] {
-			m.Orders[o.info.ID].Routing = true
+	if oi.AssetID != nil {
+		add(*oi.AssetID)
+	}
+	for _, a := range oi.AltAssetIDs {
+		add(a)
+	}
+	if wc := strings.ToLower(strings.TrimSpace(oi.WorkCenter)); wc != "" {
+		for _, id := range b.workCenter[wc] {
+			add(id)
+		}
+		for _, id := range b.byName[wc] {
+			add(id)
+		}
+	}
+	b.m.Ops[oi.Key] = oi
+}
+
+// ordersWithoutRouting makes each order without a routing one operation
+// on its machine.
+func (b *builder) ordersWithoutRouting() {
+	for _, o := range b.orders {
+		if b.hasRouting[o.info.ID] {
+			b.m.Orders[o.info.ID].Routing = true
 			continue
 		}
 		oi := OpInfo{Key: OrderKey(o.info.ID), OrderID: o.info.ID, Name: o.info.Item, Seq: 10, Stage: 10, Quantity: o.info.Quantity,
@@ -409,39 +432,37 @@ func (s *Store) Build(ctx context.Context, org int, opt BuildOptions) (*Model, e
 		default:
 			oi.Status = "pending"
 		}
-		left := o.info.Quantity - o.info.Good
-		if left < 0 {
-			left = 0
-		}
-		oi.RunS = o.cycle * left
+		oi.RunS = o.cycle * math.Max(0, o.info.Quantity-o.info.Good)
 		if o.cycle <= 0 {
-			oi.RunS, oi.NoStandard = defaultRun, true
+			oi.RunS, oi.NoStandard = b.defaultRun, true
 		}
 		if o.info.Quantity > 0 {
 			oi.Progress = round1(100 * o.info.Good / o.info.Quantity)
 		}
-		if o.info.AssetID != nil && usable(*o.info.AssetID) {
+		if o.info.AssetID != nil && b.usable(*o.info.AssetID) {
 			oi.Candidates = []int{*o.info.AssetID}
-			used[*o.info.AssetID] = true
+			b.used[*o.info.AssetID] = true
 		}
-		m.Ops[oi.Key] = &oi
+		b.m.Ops[oi.Key] = &oi
 	}
+}
 
-	// Running operations keep their machine, even one left out of planning.
-	for _, oi := range m.Ops {
-		if (oi.Status == "running" || oi.Status == "paused") && oi.AssetID != nil && machines[*oi.AssetID] != nil {
-			used[*oi.AssetID] = true
+// placeResources lists the machines of the plan: configured, candidates,
+// or running something (even one left out of planning), by line and name.
+func (b *builder) placeResources() {
+	for _, oi := range b.m.Ops {
+		if (oi.Status == "running" || oi.Status == "paused") && oi.AssetID != nil && b.machines[*oi.AssetID] != nil {
+			b.used[*oi.AssetID] = true
 		}
 	}
-	// Calendars of the machines in use.
-	ids := make([]int, 0, len(used))
-	for id := range used {
-		if machines[id] != nil {
+	ids := make([]int, 0, len(b.used))
+	for id := range b.used {
+		if b.machines[id] != nil {
 			ids = append(ids, id)
 		}
 	}
-	sort.Slice(ids, func(a, b int) bool {
-		x, y := machines[ids[a]].info, machines[ids[b]].info
+	sort.Slice(ids, func(i, j int) bool {
+		x, y := &b.machines[ids[i]].info, &b.machines[ids[j]].info
 		if x.Line != y.Line {
 			return x.Line < y.Line
 		}
@@ -451,14 +472,15 @@ func (s *Store) Build(ctx context.Context, org int, opt BuildOptions) (*Model, e
 		return x.ID < y.ID
 	})
 	for _, id := range ids {
-		m.resIdx[id] = len(m.Resources)
-		m.Resources = append(m.Resources, machines[id].info)
+		b.m.resIdx[id] = len(b.m.Resources)
+		b.m.Resources = append(b.m.Resources, b.machines[id].info)
 	}
-	if err := s.calendars(ctx, m, func(id int) int { return machines[id].siteID }); err != nil {
-		return nil, err
-	}
+}
 
-	// The operations as the scheduler takes them.
+// problemOps turns the operations into the scheduler's: completed ones
+// done, running ones locked on their machine, the pinned kept.
+func (b *builder) problemOps(keep map[string]Placement) {
+	m := b.m
 	keys := make([]string, 0, len(m.Ops))
 	for k := range m.Ops {
 		keys = append(keys, k)
@@ -477,47 +499,44 @@ func (s *Store) Build(ctx context.Context, org int, opt BuildOptions) (*Model, e
 		case "running", "paused":
 			if _, ok := m.resIdx[derefInt(oi.AssetID)]; ok && oi.AssetID != nil {
 				op.Locked = true
-				start := now
+				op.Fixed = Placement{Resource: *oi.AssetID, Start: m.Problem.Now}
 				if oi.StartedAt != nil {
-					start = *oi.StartedAt
+					op.Fixed.Start = *oi.StartedAt
 				}
-				op.Fixed = Placement{Resource: *oi.AssetID, Start: start}
 			}
 		}
-		if !op.Locked && !op.Done {
-			if pl, ok := opt.Keep[oi.Key]; ok && usableIn(m, pl.Resource) {
-				op.Pinned, op.Fixed = true, pl
-			}
+		if pl, ok := keep[oi.Key]; ok && !op.Locked && !op.Done && usableIn(m, pl.Resource) {
+			op.Pinned, op.Fixed = true, pl
 		}
 		if oi.NoStandard && !op.Done {
 			m.Warnings = append(m.Warnings, Conflict{Kind: "standard", Severity: SevWarning, Keys: []string{oi.Key}, OrderID: oi.OrderID,
-				Message: fmt.Sprintf("%s has no standard time: planned with the default (%d min)", oi.Key, set.DefaultOpMinutes)})
+				Message: fmt.Sprintf("%s has no standard time: planned with the default (%d min)", oi.Key, m.Settings.DefaultOpMinutes)})
 		}
-		p.Ops = append(p.Ops, op)
+		m.Problem.Ops = append(m.Problem.Ops, op)
 	}
+}
 
-	// Setup matrix and what each machine made last.
-	mx := matrixMap{}
-	rows, err = s.DB.QueryContext(ctx, `SELECT COALESCE(asset_id, 0), from_family, to_family, setup_s FROM sched_setup_matrix WHERE org_id = $1`, org)
+// loadMatrix reads the organization's setup matrix.
+func (s *Store) loadMatrix(ctx context.Context, m *Model) error {
+	rows, err := s.DB.QueryContext(ctx, `SELECT COALESCE(asset_id, 0), from_family, to_family, setup_s FROM sched_setup_matrix WHERE org_id = $1`, m.Org)
 	if err != nil {
-		return nil, err
+		return err
 	}
+	defer func() { _ = rows.Close() }()
+	mx := matrixMap{}
 	for rows.Next() {
 		var r int
 		var f, t string
 		var v float64
-		if rows.Scan(&r, &f, &t, &v) == nil {
-			mx[mkey(r, f, t)] = v
+		if err = rows.Scan(&r, &f, &t, &v); err != nil {
+			return err
 		}
+		mx[mkey(r, f, t)] = v
 	}
-	_ = rows.Close()
 	if len(mx) > 0 {
-		p.Matrix = mx
+		m.Problem.Matrix = mx
 	}
-	if err := s.initialFamilies(ctx, m); err != nil {
-		return nil, err
-	}
-	return m, nil
+	return rows.Err()
 }
 
 func derefInt(p *int) int {
@@ -544,6 +563,8 @@ func ints(a pq.Int64Array) []int {
 // shifts (on the clock of its site), less the holidays, the maintenance
 // windows, the planner's blocks, the CMMS work orders due and the open
 // stops; and the bands the Gantt draws.
+//
+//nolint:gocyclo // one source of unavailable time per block
 func (s *Store) calendars(ctx context.Context, m *Model, siteOf func(int) int) error {
 	org, from, to, now := m.Org, m.From, m.To, m.Problem.Now
 	set := m.Settings
@@ -714,8 +735,8 @@ func (s *Store) initialFamilies(ctx context.Context, m *Model) error {
 		return nil
 	}
 	ids := make([]int64, 0, len(m.Resources))
-	for _, r := range m.Resources {
-		ids = append(ids, int64(r.ID))
+	for i := range m.Resources {
+		ids = append(ids, int64(m.Resources[i].ID))
 	}
 	rows, err := s.DB.QueryContext(ctx, `
 		SELECT DISTINCT ON (asset_id) asset_id, item, custom FROM (

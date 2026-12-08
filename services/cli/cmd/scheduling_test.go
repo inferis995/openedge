@@ -23,6 +23,8 @@ const schedView = `{"plan":{"id":4,"name":"P","status":"draft","rule":"edd"},"kp
 // The scheduling tools call the right endpoints, cut a plan down to what an
 // agent needs, return a refused move's conflicts, and say that a
 // switched-off module is switched off.
+//
+//nolint:gocyclo // one call per tool against a scripted server
 func TestSchedulingTools(t *testing.T) {
 	var calls []string
 	var lastBody map[string]interface{}
@@ -53,7 +55,7 @@ func TestSchedulingTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	var sum schedPlanSummary
-	if err := json.Unmarshal([]byte(out), &sum); err != nil {
+	if err = json.Unmarshal([]byte(out), &sum); err != nil {
 		t.Fatal(err)
 	}
 	if calls[0] != "GET /api/scheduling/plans/published" || len(sum.Ops) != 2 || sum.Ops[0].Key != "op:1" || sum.Ops[1].Order != "OP-B" ||
@@ -65,13 +67,13 @@ func TestSchedulingTools(t *testing.T) {
 	if len(sum.Ops) != 1 || sum.More != 1 {
 		t.Fatalf("by order, limited: %+v", sum)
 	}
-	if _, err := s.executeTool("run_production_schedule", map[string]interface{}{"rule": "setup", "replan": true}); err != nil {
+	if _, err = s.executeTool("run_production_schedule", map[string]interface{}{"rule": "setup", "replan": true}); err != nil {
 		t.Fatal(err)
 	}
 	if got := calls[len(calls)-1]; got != "POST /api/scheduling/plans" || lastBody["rule"] != "setup" || lastBody["replan"] != true {
 		t.Fatalf("run: %s %v", got, lastBody)
 	}
-	if _, err := s.executeTool("run_production_schedule", map[string]interface{}{"plan_id": float64(4), "direction": "backward"}); err != nil {
+	if _, err = s.executeTool("run_production_schedule", map[string]interface{}{"plan_id": float64(4), "direction": "backward"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := calls[len(calls)-1]; got != "POST /api/scheduling/plans/4/run" || lastBody["direction"] != "backward" {

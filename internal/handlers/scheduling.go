@@ -133,11 +133,11 @@ func (h *SchedulingHandler) SaveSettings(c *gin.Context) {
 		schedError(c, err)
 		return
 	}
-	if err := c.ShouldBindJSON(&cur); err != nil {
+	if err = c.ShouldBindJSON(&cur); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body: " + err.Error()})
 		return
 	}
-	set, err := h.Store.SaveSettings(c.Request.Context(), org, cur)
+	set, err := h.Store.SaveSettings(c.Request.Context(), org, &cur)
 	if err != nil {
 		schedError(c, err)
 		return
@@ -241,7 +241,7 @@ func (h *SchedulingHandler) AddBlock(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body: " + err.Error()})
 		return
 	}
-	b, err := h.Store.AddBlock(c.Request.Context(), org, in, mesUser(c))
+	b, err := h.Store.AddBlock(c.Request.Context(), org, &in, mesUser(c))
 	if err != nil {
 		schedError(c, err)
 		return
@@ -425,7 +425,7 @@ func (h *SchedulingHandler) CreatePlan(c *gin.Context) {
 		}
 	}
 	start := time.Now()
-	v, err := h.Store.Create(c.Request.Context(), org, in, mesUser(c), h.now())
+	v, err := h.Store.Create(c.Request.Context(), org, &in, mesUser(c), h.now())
 	if err != nil {
 		schedError(c, err)
 		return

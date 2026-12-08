@@ -109,7 +109,8 @@ func summarizePlan(raw []byte, machine int, order string, limit int) (*schedPlan
 		}
 		return x.Key < y.Key
 	})
-	for _, o := range v.Ops {
+	for i := range v.Ops {
+		o := &v.Ops[i]
 		if machine > 0 && o.Resource != machine {
 			continue
 		}
@@ -168,7 +169,8 @@ func printPlanSummary(s *schedPlanSummary) error {
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(w, ColorBold+"KEY\tORDER\tOPERATION\tMACHINE\tSTART\tEND\tSTATUS"+ColorReset)
-	for _, o := range s.Ops {
+	for i := range s.Ops {
+		o := &s.Ops[i]
 		flags := ""
 		if o.Pinned {
 			flags += " pinned"

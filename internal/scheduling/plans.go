@@ -165,7 +165,10 @@ func keepOf(asg []Assignment, freeze time.Time) map[string]Placement {
 }
 
 // Create runs the scheduler and stores the result as a draft.
-func (s *Store) Create(ctx context.Context, org int, in CreateInput, by string, now time.Time) (*PlanView, error) {
+//
+//nolint:gocyclo // the three ways to start a plan, then the same run
+func (s *Store) Create(ctx context.Context, org int, input *CreateInput, by string, now time.Time) (*PlanView, error) {
+	in := *input
 	in.Name = strings.TrimSpace(in.Name)
 	if in.Rule != "" && !ValidRule(in.Rule) {
 		return nil, invalid("rule must be edd, priority or setup")
@@ -185,13 +188,14 @@ func (s *Store) Create(ctx context.Context, org int, in CreateInput, by string, 
 	}
 	var keep map[string]Placement
 	var based *int64
+	var asg []Assignment
 	switch {
 	case in.Replan:
 		id := s.PublishedID(ctx, org)
 		if id == 0 {
 			return nil, &ConflictError{Msg: "there is no published plan to replan"}
 		}
-		asg, err := s.assignments(ctx, org, id)
+		asg, err = s.assignments(ctx, org, id)
 		if err != nil {
 			return nil, err
 		}
@@ -204,10 +208,10 @@ func (s *Store) Create(ctx context.Context, org int, in CreateInput, by string, 
 			in.Name = "Ripianificazione " + now.In(time.Local).Format("02/01 15:04")
 		}
 	case in.BasedOn > 0:
-		if _, err := s.planRow(ctx, s.DB, org, in.BasedOn, false); err != nil {
+		if _, err = s.planRow(ctx, s.DB, org, in.BasedOn, false); err != nil {
 			return nil, err
 		}
-		asg, err := s.assignments(ctx, org, in.BasedOn)
+		asg, err = s.assignments(ctx, org, in.BasedOn)
 		if err != nil {
 			return nil, err
 		}
@@ -337,7 +341,7 @@ func (s *Store) Rerun(ctx context.Context, org int, id int64, rule Rule, dir Dir
 		return nil, err
 	}
 	res := Schedule(m.Problem)
-	if err := s.saveResult(ctx, tx, org, id, m, res.Assignments, s.allConflicts(ctx, m, res.Assignments, res.Conflicts), res.KPI); err != nil {
+	if err := s.saveResult(ctx, tx, org, id, m, res.Assignments, s.allConflicts(ctx, m, res.Assignments, res.Conflicts), &res.KPI); err != nil {
 		return nil, err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE sched_plans SET rule = $3, direction = $4, horizon_from = $5, horizon_to = $6
@@ -350,7 +354,7 @@ func (s *Store) Rerun(ctx context.Context, org int, id int64, rule Rule, dir Dir
 	return s.View(ctx, org, id, now)
 }
 
-func (s *Store) saveResult(ctx context.Context, tx *sql.Tx, org int, id int64, m *Model, asg []Assignment, conf []Conflict, kpi KPI) error {
+func (s *Store) saveResult(ctx context.Context, tx *sql.Tx, org int, id int64, m *Model, asg []Assignment, conf []Conflict, kpi *KPI) error {
 	if err := s.writeOps(ctx, tx, org, id, m, asg); err != nil {
 		return err
 	}
@@ -441,6 +445,8 @@ func (s *Store) load(ctx context.Context, org int, id int64, now time.Time) (*lo
 
 // View is a plan with its operations, machines, orders, conflicts and
 // KPIs, the operations' live state from the MES.
+//
+//nolint:gocyclo // the view assembled field by field
 func (s *Store) View(ctx context.Context, org int, id int64, now time.Time) (*PlanView, error) {
 	if now.IsZero() {
 		now = time.Now()
@@ -574,7 +580,8 @@ func (s *Store) persist(ctx context.Context, org int, id int64, l *loaded) error
 		return err
 	}
 	conf := s.allConflicts(ctx, l.model, asg, l.plan.Conflicts())
-	if err := s.saveResult(ctx, tx, org, id, l.model, asg, conf, l.plan.KPI()); err != nil {
+	kpi := l.plan.KPI()
+	if err := s.saveResult(ctx, tx, org, id, l.model, asg, conf, &kpi); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -676,37 +683,37 @@ func (s *Store) Publish(ctx context.Context, org int, id int64, by string, now t
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := s.planRow(ctx, tx, org, id, true); err != nil {
+	if _, err = s.planRow(ctx, tx, org, id, true); err != nil {
 		return nil, err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE sched_plans SET status = 'archived', updated_at = NOW() WHERE org_id = $1 AND status = 'published'`, org); err != nil {
+	if _, err = tx.ExecContext(ctx, `UPDATE sched_plans SET status = 'archived', updated_at = NOW() WHERE org_id = $1 AND status = 'published'`, org); err != nil {
 		return nil, err
 	}
 	// The ERP's due date survives the planned end the plan writes.
 	// (only an order no plan was published with before: after that its
 	// planned end is the plan's own).
-	if _, err := tx.ExecContext(ctx, `UPDATE production_orders o SET due_at = o.planned_end
+	if _, err = tx.ExecContext(ctx, `UPDATE production_orders o SET due_at = o.planned_end
 		WHERE o.org_id = $1 AND o.due_at IS NULL AND o.planned_end IS NOT NULL
 		  AND o.id IN (SELECT order_id FROM sched_plan_ops WHERE plan_id = $2)
 		  AND NOT EXISTS (SELECT 1 FROM sched_plan_ops p JOIN sched_plans s ON s.id = p.plan_id AND s.status <> 'draft'
 		      WHERE p.order_id = o.id AND p.plan_id <> $2)`, org, id); err != nil {
 		return nil, err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE production_order_operations op SET planned_start = p.start_at, planned_end = p.end_at,
+	if _, err = tx.ExecContext(ctx, `UPDATE production_order_operations op SET planned_start = p.start_at, planned_end = p.end_at,
 		asset_id = CASE WHEN op.status IN ('pending','ready') THEN p.asset_id ELSE op.asset_id END, updated_at = NOW()
 		FROM sched_plan_ops p WHERE p.plan_id = $1 AND p.operation_id = op.id AND op.org_id = $2`, id, org); err != nil {
 		return nil, err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE production_orders o SET planned_start = x.s, planned_end = x.e, updated_at = NOW()
+	if _, err = tx.ExecContext(ctx, `UPDATE production_orders o SET planned_start = x.s, planned_end = x.e, updated_at = NOW()
 		FROM (SELECT order_id, MIN(start_at) AS s, MAX(end_at) AS e FROM sched_plan_ops WHERE plan_id = $1 GROUP BY order_id) x
 		WHERE x.order_id = o.id AND o.org_id = $2`, id, org); err != nil {
 		return nil, err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE sched_plans SET status = 'published', published_at = NOW(), published_by = $3, updated_at = NOW()
+	if _, err = tx.ExecContext(ctx, `UPDATE sched_plans SET status = 'published', published_at = NOW(), published_by = $3, updated_at = NOW()
 		WHERE id = $1 AND org_id = $2`, id, org, by); err != nil {
 		return nil, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err = tx.Commit(); err != nil {
 		return nil, err
 	}
 	if s.Published != nil {
@@ -796,6 +803,8 @@ type Health struct {
 // should have, machines stopped, work that is not in the plan. A plan that
 // can no longer be kept (an operation's start missed, an overrun into the
 // next one) is not feasible: replan from now.
+//
+//nolint:gocyclo // one check per issue of the published plan
 func (s *Store) Status(ctx context.Context, org int, now time.Time) (*Health, error) {
 	if now.IsZero() {
 		now = time.Now()
@@ -861,12 +870,15 @@ func (s *Store) Status(ctx context.Context, org int, now time.Time) (*Health, er
 					end = from.Add(time.Duration(w * float64(time.Second)))
 				}
 			}
+			// Within the tolerance it keeps its planned end: without
+			// counters the work left does not shrink as it runs.
 			if end.After(a.End.Add(tol)) {
 				h.Issues = append(h.Issues, Conflict{Kind: "overrun", Severity: SevWarning, Keys: []string{a.Key}, OrderID: op.JobID,
 					Resource: op.Fixed.Resource, Minutes: mins(end.Sub(a.End)),
 					Message: fmt.Sprintf("%s will end later than planned", a.Key)})
+				a.End = end
 			}
-			a.Resource, a.Start, a.End, a.Locked = op.Fixed.Resource, op.Fixed.Start, end, true
+			a.Resource, a.Start, a.Locked = op.Fixed.Resource, op.Fixed.Start, true
 		default:
 			if a.Start.Before(m.Problem.Now.Add(-tol)) {
 				h.Behind++
@@ -892,7 +904,8 @@ func (s *Store) Status(ctx context.Context, org int, now time.Time) (*Health, er
 		h.Issues = append(h.Issues, Conflict{Kind: "new_work", Severity: SevWarning, Minutes: float64(h.NewWork),
 			Message: fmt.Sprintf("%d operations are not in the published plan", h.NewWork)})
 	}
-	for _, r := range m.Resources {
+	for i := range m.Resources {
+		r := &m.Resources[i]
 		if r.Stopped == nil {
 			continue
 		}

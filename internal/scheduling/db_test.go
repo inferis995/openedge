@@ -31,7 +31,7 @@ func testStore(t *testing.T) (*Store, *sql.DB) {
 	admin, err := sql.Open("postgres", dsn)
 	must(t, err)
 	schema := fmt.Sprintf("sched_test_%d", time.Now().UnixNano())
-	if _, err := admin.ExecContext(ctx, `CREATE SCHEMA `+schema); err != nil {
+	if _, err = admin.ExecContext(ctx, `CREATE SCHEMA `+schema); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -91,7 +91,7 @@ func must(t *testing.T, err error) {
 
 func exec(t *testing.T, c *sql.DB, q string, args ...interface{}) {
 	t.Helper()
-	if _, err := c.Exec(q, args...); err != nil {
+	if _, err := c.ExecContext(context.Background(), q, args...); err != nil {
 		t.Fatalf("%s: %v", q, err)
 	}
 }
@@ -99,7 +99,7 @@ func exec(t *testing.T, c *sql.DB, q string, args ...interface{}) {
 func id64(t *testing.T, c *sql.DB, q string, args ...interface{}) int64 {
 	t.Helper()
 	var id int64
-	if err := c.QueryRow(q, args...).Scan(&id); err != nil {
+	if err := c.QueryRowContext(context.Background(), q, args...).Scan(&id); err != nil {
 		t.Fatalf("%s: %v", q, err)
 	}
 	return id
@@ -114,14 +114,15 @@ func utc(s string) time.Time {
 }
 
 func opOf(v *PlanView, key string) OpView {
-	for _, o := range v.Ops {
-		if o.Key == key {
-			return o
+	for i := range v.Ops {
+		if v.Ops[i].Key == key {
+			return v.Ops[i]
 		}
 	}
 	return OpView{}
 }
 
+//nolint:gocyclo // one scenario against Postgres, step by step
 func TestPlanLifecycleAgainstPostgres(t *testing.T) {
 	st, c := testStore(t)
 	ctx := context.Background()
@@ -130,12 +131,12 @@ func TestPlanLifecycleAgainstPostgres(t *testing.T) {
 	set := DefaultSettings()
 	set.Holidays = reports.Holidays{Fixed: []string{"12-08"}} // the Immacolata, a Tuesday
 	set.Planners = []int{1}
-	_, err := st.SaveSettings(ctx, 1, set)
+	_, err := st.SaveSettings(ctx, 1, &set)
 	must(t, err)
-	if _, err := st.SaveSettings(ctx, 1, Settings{DefaultRule: "fifo"}); err == nil {
+	if _, err = st.SaveSettings(ctx, 1, &Settings{DefaultRule: "fifo"}); err == nil {
 		t.Fatal("a rule that is not one must be refused")
 	}
-	if _, err := st.SaveSettings(ctx, 2, func() Settings { s := DefaultSettings(); s.Planners = []int{1}; return s }()); err == nil {
+	if _, err = st.SaveSettings(ctx, 2, func() *Settings { s := DefaultSettings(); s.Planners = []int{1}; return &s }()); err == nil {
 		t.Fatal("a planner of another organization must be refused")
 	}
 	if !st.IsPlanner(ctx, 1, 1) || st.IsPlanner(ctx, 2, 1) {
@@ -162,11 +163,11 @@ func TestPlanLifecycleAgainstPostgres(t *testing.T) {
 	// Materials: B needs 10 of RM-1, 4 on hand.
 	must(t, st.SetMaterials(ctx, 1, ob, []Material{{Item: "RM-1", Quantity: 10, UOM: "kg"}}))
 	exec(t, c, `INSERT INTO lots (org_id, code, item, quantity, status) VALUES (1, 'L-1', 'RM-1', 4, 'available'), (2, 'L-R', 'RM-1', 100, 'available')`)
-	if err := st.SetMaterials(ctx, 2, ob, nil); !errors.Is(err, ErrNotFound) {
+	if err = st.SetMaterials(ctx, 2, ob, nil); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("materials of another organization's order: %v", err)
 	}
 
-	v, err := st.Create(ctx, 1, CreateInput{Name: "Settimana 50", Rule: RuleEDD, Direction: Forward}, "planner", now)
+	v, err := st.Create(ctx, 1, &CreateInput{Name: "Settimana 50", Rule: RuleEDD, Direction: Forward}, "planner", now)
 	must(t, err)
 	if v.Plan.Status != StatusDraft || v.KPI.Scheduled != 4 || v.KPI.Unscheduled != 0 {
 		t.Fatalf("plan %+v kpi %+v conflicts %+v", v.Plan, v.KPI, v.Conflicts)
@@ -207,7 +208,7 @@ func TestPlanLifecycleAgainstPostgres(t *testing.T) {
 	}
 
 	// Determinism: the same problem gives the same plan.
-	v2, err := st.Create(ctx, 1, CreateInput{Name: "copia"}, "planner", now)
+	v2, err := st.Create(ctx, 1, &CreateInput{Name: "copia"}, "planner", now)
 	must(t, err)
 	for _, o := range v.Ops {
 		o2 := opOf(v2, o.Key)
@@ -247,7 +248,7 @@ func TestPlanLifecycleAgainstPostgres(t *testing.T) {
 	must(t, st.Pin(ctx, 1, v.Plan.ID, OpKey(a20), false, now))
 
 	// Publish: the planned times reach the orders and operations.
-	if _, err := st.Publish(ctx, 2, v.Plan.ID, "rivale", now); !errors.Is(err, ErrNotFound) {
+	if _, err = st.Publish(ctx, 2, v.Plan.ID, "rivale", now); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("another organization publishes our plan: %v", err)
 	}
 	var published int64
@@ -259,18 +260,19 @@ func TestPlanLifecycleAgainstPostgres(t *testing.T) {
 	}
 	var ps, pe, due time.Time
 	var asset int
-	must(t, c.QueryRow(`SELECT planned_start, planned_end, asset_id FROM production_order_operations WHERE id = $1`, a20).Scan(&ps, &pe, &asset))
+	must(t, c.QueryRowContext(ctx, `SELECT planned_start, planned_end, asset_id FROM production_order_operations WHERE id = $1`, a20).Scan(&ps, &pe, &asset))
 	if asset != 1 || !ps.Equal(utc("2026-12-07T14:00:00Z")) {
 		t.Fatalf("A20 planned on Pressa 1 at 15:00: %v %d", ps, asset)
 	}
-	must(t, c.QueryRow(`SELECT planned_start, planned_end, due_at FROM production_orders WHERE id = $1`, oa).Scan(&ps, &pe, &due))
+	must(t, c.QueryRowContext(ctx, `SELECT planned_start, planned_end, due_at FROM production_orders WHERE id = $1`, oa).Scan(&ps, &pe, &due))
 	if !ps.Equal(utc("2026-12-07T06:00:00Z")) || !pe.Equal(utc("2026-12-07T14:30:00Z")) || !due.Equal(utc("2026-12-09T16:00:00Z")) {
 		t.Fatalf("order A planned %v–%v, due kept %v", ps, pe, due)
 	}
-	if _, err := st.Publish(ctx, 1, v.Plan.ID, "planner", now); err == nil {
+	if _, err = st.Publish(ctx, 1, v.Plan.ID, "planner", now); err == nil {
 		t.Fatal("publishing twice")
 	}
-	if q, err := st.Queue(ctx, 1, 1, now, 0); err != nil || len(q) != 3 || q[0].OrderCode != "OP-B" {
+	q, err := st.Queue(ctx, 1, 1, now, 0)
+	if err != nil || len(q) != 3 || q[0].OrderCode != "OP-B" {
 		t.Fatalf("queue of Pressa 1: %+v %v", q, err)
 	}
 	if q, _ := st.Queue(ctx, 2, 1, now, 0); len(q) != 0 {
@@ -296,7 +298,7 @@ func TestPlanLifecycleAgainstPostgres(t *testing.T) {
 		t.Fatalf("the rival sees our plan's health %+v", h2)
 	}
 	// Replan from now: B keeps running on Pressa 1, the rest follows it.
-	rp, err := st.Create(ctx, 1, CreateInput{Replan: true}, "planner", later)
+	rp, err := st.Create(ctx, 1, &CreateInput{Replan: true}, "planner", later)
 	must(t, err)
 	nb, n10 := opOf(rp, OrderKey(ob)), opOf(rp, OpKey(a10))
 	if !nb.Locked || nb.Resource != 1 || !n10.Start.After(later) || !n10.Start.Equal(*nb.End) {
@@ -310,16 +312,16 @@ func TestPlanLifecycleAgainstPostgres(t *testing.T) {
 	if len(cmp.Orders) != 3 {
 		t.Fatalf("compare %+v", cmp.Orders)
 	}
-	if _, err := st.Compare(ctx, 2, v.Plan.ID, rp.Plan.ID); !errors.Is(err, ErrNotFound) {
+	if _, err = st.Compare(ctx, 2, v.Plan.ID, rp.Plan.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("the rival compares our plans: %v", err)
 	}
 	// The draft made at 06:00 cannot be published two hours later as is.
-	old, err := st.Create(ctx, 1, CreateInput{Name: "vecchio"}, "planner", now)
+	old, err := st.Create(ctx, 1, &CreateInput{Name: "vecchio"}, "planner", now)
 	must(t, err)
-	if _, err := st.Publish(ctx, 1, old.Plan.ID, "planner", later.Add(2*time.Hour)); !errors.As(err, &ce) || !hasKind(ce.Conflicts, "behind") {
+	if _, err = st.Publish(ctx, 1, old.Plan.ID, "planner", later.Add(2*time.Hour)); !errors.As(err, &ce) || !hasKind(ce.Conflicts, "behind") {
 		t.Fatalf("stale draft published: %v", err)
 	}
-	if _, err := st.Publish(ctx, 1, rp.Plan.ID, "planner", later); err != nil {
+	if _, err = st.Publish(ctx, 1, rp.Plan.ID, "planner", later); err != nil {
 		t.Fatalf("publish the replan: %v", err)
 	}
 	list, err := st.ListPlans(ctx, 1)
@@ -328,11 +330,11 @@ func TestPlanLifecycleAgainstPostgres(t *testing.T) {
 		t.Fatalf("list %+v", list)
 	}
 	var archived string
-	must(t, c.QueryRow(`SELECT status FROM sched_plans WHERE id = $1`, v.Plan.ID).Scan(&archived))
+	must(t, c.QueryRowContext(ctx, `SELECT status FROM sched_plans WHERE id = $1`, v.Plan.ID).Scan(&archived))
 	if archived != StatusArchived {
 		t.Fatalf("the plan published before is %s", archived)
 	}
-	if err := st.Delete(ctx, 1, rp.Plan.ID); err == nil {
+	if err = st.Delete(ctx, 1, rp.Plan.ID); err == nil {
 		t.Fatal("the published plan cannot be deleted")
 	}
 	if l, _ := st.ListPlans(ctx, 2); len(l) != 0 {
@@ -342,17 +344,17 @@ func TestPlanLifecycleAgainstPostgres(t *testing.T) {
 	// Terms and resources, scoped.
 	p3 := 3
 	must(t, st.SetOrderTerms(ctx, 1, od, OrderTerms{Priority: &p3}))
-	if err := st.SetOrderTerms(ctx, 2, od, OrderTerms{Priority: &p3}); !errors.Is(err, ErrNotFound) {
+	if err = st.SetOrderTerms(ctx, 2, od, OrderTerms{Priority: &p3}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("rival sets our terms: %v", err)
 	}
-	if err := st.SetOperationTerms(ctx, 1, a20, OperationTerms{AltAssetIDs: &[]int{3}}); err == nil {
+	if err = st.SetOperationTerms(ctx, 1, a20, OperationTerms{AltAssetIDs: &[]int{3}}); err == nil {
 		t.Fatal("a machine of another organization as alternative")
 	}
-	if err := st.SaveResource(ctx, 2, 1, ResourceInput{}); !errors.Is(err, ErrNotFound) {
+	if err = st.SaveResource(ctx, 2, 1, ResourceInput{}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("rival configures our machine: %v", err)
 	}
 	must(t, st.SaveResource(ctx, 1, 2, ResourceInput{Calendar: "24x7", EfficiencyPct: 50, WorkCenter: "PIEGA"}))
-	if _, err := st.AddBlock(ctx, 1, Block{AssetID: &[]int{3}[0], StartAt: now, EndAt: now.Add(time.Hour)}, "x"); err == nil {
+	if _, err = st.AddBlock(ctx, 1, &Block{AssetID: &[]int{3}[0], StartAt: now, EndAt: now.Add(time.Hour)}, "x"); err == nil {
 		t.Fatal("a block on another organization's machine")
 	}
 	must(t, st.ReplaceMatrix(ctx, 1, []MatrixEntry{{FromFamily: "ART-RED", ToFamily: "ART-BLUE", SetupS: 1200}}))
@@ -362,7 +364,7 @@ func TestPlanLifecycleAgainstPostgres(t *testing.T) {
 	// Pressa 2 at half speed around the clock: D takes 40 h from Monday
 	// 08:00 Rome, less the maintenance hour, Tuesday (a holiday) and its
 	// planned end of the published plan is not a due date.
-	v3, err := st.Create(ctx, 1, CreateInput{Name: "24x7"}, "planner", later)
+	v3, err := st.Create(ctx, 1, &CreateInput{Name: "24x7"}, "planner", later)
 	must(t, err)
 	if x := opOf(v3, OrderKey(od)); !x.Start.Equal(later) || !x.End.Equal(utc("2026-12-10T00:00:00Z")) || x.Late {
 		t.Fatalf("efficiency and calendar of Pressa 2: %+v", x)

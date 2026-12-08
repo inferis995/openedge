@@ -311,6 +311,7 @@ func TestSetupMatrixAndInitialFamily(t *testing.T) {
 	}
 }
 
+//nolint:gocyclo // one move per rule
 func TestMoveValidation(t *testing.T) {
 	p := baseProblem()
 	p.Resources = []Resource{{ID: 1, Calendar: dayShifts(5)}, {ID: 2, Calendar: dayShifts(5)}, {ID: 3, Calendar: dayShifts(5)}}

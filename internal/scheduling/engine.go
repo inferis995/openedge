@@ -563,6 +563,8 @@ func (e *engine) less(a, b int) bool {
 // dispatch schedules the operations given, forward, as a non-delay
 // dispatcher: among the ready operations that could start first, the rule
 // picks one.
+//
+//nolint:gocyclo // one loop of the dispatcher: readiness, the conflict set, the rule, the placement
 func (e *engine) dispatch(list []int) {
 	in := map[int]bool{}
 	for _, i := range list {

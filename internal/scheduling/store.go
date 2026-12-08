@@ -96,7 +96,10 @@ func checkDate(s, layout string) bool {
 }
 
 // SaveSettings checks and stores the settings.
-func (s *Store) SaveSettings(ctx context.Context, org int, set Settings) (Settings, error) {
+//
+//nolint:gocyclo // one check per setting
+func (s *Store) SaveSettings(ctx context.Context, org int, in *Settings) (Settings, error) {
+	set := *in
 	switch {
 	case !ValidRule(set.DefaultRule):
 		return set, invalid("default_rule must be edd, priority or setup")
@@ -410,7 +413,8 @@ func (s *Store) Blocks(ctx context.Context, org int, from time.Time) ([]Block, e
 }
 
 // AddBlock stores a block.
-func (s *Store) AddBlock(ctx context.Context, org int, b Block, by string) (Block, error) {
+func (s *Store) AddBlock(ctx context.Context, org int, in *Block, by string) (Block, error) {
+	b := *in
 	b.Title = strings.TrimSpace(b.Title)
 	if b.Kind == "" {
 		b.Kind = "maintenance"
@@ -588,6 +592,8 @@ func (s *Store) SetMaterials(ctx context.Context, org int, order int64, list []M
 // materialWarnings checks, in the order the plan starts the orders, the
 // materials they need against the lots on hand (available or released,
 // less what was consumed): a warning for each order that would run short.
+//
+//nolint:gocyclo // read, allocate in start order, warn
 func (s *Store) materialWarnings(ctx context.Context, m *Model, asg []Assignment) []Conflict {
 	if !m.Settings.MaterialCheck {
 		return nil

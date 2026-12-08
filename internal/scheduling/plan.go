@@ -157,6 +157,8 @@ func (pl *Plan) predEnd(i int) (time.Time, []string) {
 }
 
 // Conflicts checks the whole plan.
+//
+//nolint:gocyclo // one check per kind of conflict
 func (pl *Plan) Conflicts() []Conflict {
 	out := []Conflict{}
 	p := pl.p
@@ -289,6 +291,8 @@ func (pl *Plan) orders() []OrderKPI {
 }
 
 // KPI works out the plan's figures.
+//
+//nolint:gocyclo // one figure after another
 func (pl *Plan) KPI() KPI {
 	p := pl.p
 	k := KPI{Resources: []ResourceKPI{}}
@@ -312,14 +316,10 @@ func (pl *Plan) KPI() KPI {
 			end = a.End
 		}
 	}
-	from := p.Now
 	if !start.IsZero() {
 		s, e := start, end
 		k.Start, k.End = &s, &e
 		k.MakespanH = round2(end.Sub(p.Now).Hours())
-		if start.After(from) {
-			from = start
-		}
 	}
 	var busyAll, availAll float64
 	for ri := range p.Resources {
@@ -400,6 +400,8 @@ type MoveResult struct {
 }
 
 // Validate checks a move without making it.
+//
+//nolint:gocyclo // one check per rule a move must keep
 func (pl *Plan) Validate(m Move) MoveResult {
 	res := MoveResult{Start: m.Start, Conflicts: []Conflict{}}
 	add := func(kind, sev, msg string, keys ...string) {
