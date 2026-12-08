@@ -47,6 +47,7 @@ func main() {
 	flag.StringVar(&c.CertFile, "cert", env("OT_SENSOR_CERT_FILE", ""), "client certificate for mutual TLS [OT_SENSOR_CERT_FILE]")
 	flag.StringVar(&c.KeyFile, "key", env("OT_SENSOR_KEY_FILE", ""), "client key for mutual TLS [OT_SENSOR_KEY_FILE]")
 	flag.BoolVar(&c.Once, "once", false, "read the pcap files, ship everything, exit")
+	flag.DurationVar(&c.OnceTimeout, "once-timeout", 2*time.Minute, "with --once: how long to keep trying to deliver")
 	flag.Parse()
 
 	c.Token = env("OT_SENSOR_TOKEN", "")

@@ -108,6 +108,20 @@ an assessment taking its zone from the inventory and the SL-T going to it on
 request; the PDF report, the CLI and MCP; the rival kept out and the modules
 switched off.
 
+Last, the passive IDS and the risk assessment (`ot_ids_risk.sh`,
+docs/OT_IDS.md, docs/OT_RISK.md): the consultant registers a sensor and sees
+its token once; `pcapgen` writes a cell's traffic with gopacket and the real
+`ot-sensor` binary reads it once and ships it to core-api (plain HTTP allowed
+for the bench only); a wrong token refused; the first batch learned with
+nothing detected and the hosts in the inventory (an LLDP switch); after the
+learning period an EWS stopping the PLC over S7 is a critical detection with
+its alarm in `alarm_events`, a scan and a new device detected; the operator
+reads and does not act, the rival does not see; accepted as expected
+behavior the alarm clears and the same stop is quiet; a risk of the cell from
+the threat catalog, a countermeasure lowering the residual, the SL-T
+suggestion, a treatment action, acceptance refused to an agent, the PDF; the
+CLI and MCP; the IDS switched off refusing the sensor's batches.
+
 It also checks the custom fields (`customfields.sh`, docs/CUSTOM_FIELDS.md),
 right after the MES: fields defined on orders and lots through the API (a
 required job number with its format, a choice with a default, a mould locked
