@@ -19,21 +19,20 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -ldflags="-X github.com/ralph/industrial-edge-middleware/internal/version.Version=${VERSION} -X github.com/ralph/industrial-edge-middleware/internal/version.Commit=${COMMIT} -X github.com/ralph/industrial-edge-middleware/internal/version.Date=${BUILD_DATE}" -a -installsuffix cgo -o core-api ./services/core-api
 
 # Runtime stage
-# Deliberately held at 3.22 while the other images move to 3.24.
+# Deliberately held at 3.24 while the other images move to 3.25.
 #
 # The runtime stage installs postgresql16-client for pg_dump, and 16 is not a
 # free choice: docker-compose runs timescale/timescaledb:latest-pg16, and a
-# pg_dump older than the server refuses to run. Whether Alpine 3.24 still
-# carries postgresql16-client could not be verified when this was written, and
-# the failure would be an apk that cannot resolve the package — visible only at
-# `build.yml`, which runs on release tags, not on pull requests.
+# pg_dump older than the server refuses to run. Checked against the Alpine
+# package indexes (APKINDEX, community/x86_64): 3.24 carries
+# postgresql16-client, 3.25 only postgresql17-client. A 17 client would dump a
+# 16 server, but its plain-SQL output starts with `SET transaction_timeout`,
+# which a 16 server rejects on restore — so the bump waits for the database
+# itself to move past 16.
 #
 # Staying here costs nothing in security terms: `apk upgrade --no-cache` below
-# pulls 3.22's current patches on every build. Move to 3.24 once someone has
-# confirmed `apk add postgresql16-client` resolves there — or bumped the client
-# to match whatever major 3.24 ships, which is safe in the other direction
-# (a newer pg_dump reads an older server).
-FROM alpine:3.25
+# pulls 3.24's current patches on every build.
+FROM alpine:3.24
 
 # The release this image was built from, set by build.yml. The edge installer
 # pins every box it generates to it; a local build has none and says "latest".
