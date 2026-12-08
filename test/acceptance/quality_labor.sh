@@ -187,11 +187,11 @@ sleep 3
 api POST "/production-orders/$LORD/operations/$LOP/quantities" '{"good":10}' > /dev/null
 check "all three clock out" "200 200 200" \
 	"$(aapi POST /labor/clock '{"action":"out"}') $(qapi POST /labor/clock '{"action":"out"}') $(aapi POST /labor/clock '{"action":"out","badge":"B-0042"}')"
-check "efficiency: standard (600 + 60 × 10) s against the time credited to the operation" "1200.0 True True" \
+check "efficiency: standard (600 + 60 × 10) s against the time credited to the operation" "1200 True True" \
 	"$(api GET "/labor/efficiency?order_id=$LORD" > /dev/null; python3 -c "
 import json, subprocess
 e = json.load(open('$WORK/last.json'))['operations'][0]
-print(e['standard_s'], e['operators'] == 3, abs(e['efficiency'] - e['standard_s'] / e['actual_s'] * 100) < 1e-6)")"
+print('%g' % e['standard_s'], e['operators'] == 3, abs(e['efficiency'] - e['standard_s'] / e['actual_s'] * 100) < 1e-6)")"
 CREDITED=$(psqlq "SELECT round(sum(allocated_s)::numeric, 3) FROM labor_entries WHERE operation_id = $LOP AND NOT voided")
 check "the actual time is the sum of the entries' credited time" "$CREDITED" \
 	"$(api GET "/labor/efficiency?order_id=$LORD" > /dev/null; python3 -c "import json; print('%.3f' % json.load(open('$WORK/last.json'))['operations'][0]['actual_s'])")"
