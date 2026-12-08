@@ -146,7 +146,7 @@ func (s *Store) GatewayObservations(ctx context.Context, org int) ([]ApplyInput,
 	for rows.Next() {
 		var g gw
 		var raw []byte
-		if err := rows.Scan(&g.id, &g.name, &g.driver, &raw, &g.area, &g.site); err != nil {
+		if err = rows.Scan(&g.id, &g.name, &g.driver, &raw, &g.area, &g.site); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
@@ -181,6 +181,13 @@ func (s *Store) GatewayObservations(ctx context.Context, org int) ([]ApplyInput,
 		}
 		out = append(out, ApplyInput{Obs: o})
 	}
+	gwIP := func(g *gw) string {
+		if g == nil {
+			return ""
+		}
+		h, _ := GatewayEndpoint(g.driver, g.cfg)
+		return addrIP(h)
+	}
 	// BACnet devices found by a Who-Is, with what the device object said.
 	brows, err := s.DB.QueryContext(ctx, `SELECT b.gateway_id, b.device_instance, b.address, b.name, b.vendor_name, b.model_name, b.last_seen
 		FROM bacnet_devices b JOIN gateways g ON g.id = b.gateway_id JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id
@@ -193,13 +200,13 @@ func (s *Store) GatewayObservations(ctx context.Context, org int) ([]ApplyInput,
 		var inst int64
 		var addr, name, vendor, model string
 		var seen time.Time
-		if err := brows.Scan(&gid, &inst, &addr, &name, &vendor, &model, &seen); err != nil {
+		if err = brows.Scan(&gid, &inst, &addr, &name, &vendor, &model, &seen); err != nil {
 			_ = brows.Close()
 			return nil, err
 		}
 		g := byGW[gid]
 		host, port := addr, 47808
-		if h, p, err := net.SplitHostPort(addr); err == nil {
+		if h, p, perr := net.SplitHostPort(addr); perr == nil {
 			host = h
 			port, _ = strconv.Atoi(p)
 		}
@@ -229,13 +236,13 @@ func (s *Store) GatewayObservations(ctx context.Context, org int) ([]ApplyInput,
 		var gid int
 		var product, vendor, rev, serial string
 		var at time.Time
-		if err := erows.Scan(&gid, &product, &vendor, &rev, &serial, &at); err != nil {
+		if err = erows.Scan(&gid, &product, &vendor, &rev, &serial, &at); err != nil {
 			_ = erows.Close()
 			return nil, err
 		}
 		id := gid
 		out = append(out, ApplyInput{Obs: Observation{Source: SourceOpenEdge, SourceRef: fmt.Sprintf("enip:%d", gid), Confidence: 85, At: at,
-			GatewayID: &id, NoCreate: true, Fields: map[string]string{"vendor": vendor, "model": product, "firmware_version": rev, "serial": serial}}})
+			GatewayID: &id, NoCreate: true, Fields: map[string]string{"vendor": vendor, "model": product, "firmware_version": rev, "serial": serial, "ip": gwIP(byGW[gid])}}})
 	}
 	_ = erows.Close()
 	// The SNMP system group a walk read.
@@ -250,7 +257,7 @@ func (s *Store) GatewayObservations(ctx context.Context, org int) ([]ApplyInput,
 		var gid int
 		var oid, val string
 		var at time.Time
-		if err := srows.Scan(&gid, &oid, &val, &at); err != nil {
+		if err = srows.Scan(&gid, &oid, &val, &at); err != nil {
 			_ = srows.Close()
 			return nil, err
 		}
@@ -258,7 +265,7 @@ func (s *Store) GatewayObservations(ctx context.Context, org int) ([]ApplyInput,
 		if o == nil {
 			id := gid
 			o = &Observation{Source: SourceOpenEdge, SourceRef: fmt.Sprintf("snmp:%d", gid), Confidence: 85, At: at, GatewayID: &id, NoCreate: true,
-				Fields: map[string]string{}, Data: map[string]interface{}{}}
+				Fields: map[string]string{"ip": gwIP(byGW[gid])}, Data: map[string]interface{}{}}
 			snmp[gid] = o
 		}
 		switch strings.TrimPrefix(oid, ".") {
@@ -329,6 +336,15 @@ func (s *Store) IdentityObservations(ctx context.Context, org int, places map[in
 			Fields: map[string]string{"vendor": id.Vendor, "model": id.Model, "product_family": id.ProductFamily, "order_number": id.OrderNumber,
 				"firmware_version": id.Firmware, "hardware_version": id.Hardware, "serial": id.Serial},
 			Data: map[string]interface{}{"protocol": proto, "raw": id.Raw, "name": id.Name, "description": id.Description, "location": id.Location}}
+		// The device's address (host, host:port or an endpoint URL): what
+		// finds the asset when another gateway at the same address made it.
+		host := addr
+		if u, err := url.Parse(addr); err == nil && u.Host != "" {
+			host = u.Hostname()
+		} else if h, _, err := net.SplitHostPort(addr); err == nil {
+			host = h
+		}
+		o.Fields["ip"] = addrIP(host)
 		if key == "" {
 			// The gateway's own device exists already (made from the gateway).
 			o.NoCreate = true
@@ -338,11 +354,6 @@ func (s *Store) IdentityObservations(ctx context.Context, org int, places map[in
 				o.SiteID, o.AreaID = &site, &area
 			}
 			o.Fields["name"] = id.Name
-			host := addr
-			if h, _, err := net.SplitHostPort(addr); err == nil {
-				host = h
-			}
-			o.Fields["ip"] = addrIP(host)
 		}
 		out = append(out, ApplyInput{Obs: o})
 	}

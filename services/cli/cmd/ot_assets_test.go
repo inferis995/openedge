@@ -14,6 +14,8 @@ import (
 // The OT inventory's tools are listed (the count is logged: README and the
 // skill quote it); a CSV import previews then commits with the suggested
 // mapping corrected by the agent's; conduit rules and column mappings parse.
+//
+//nolint:gocyclo // one scenario, step by step
 func TestOTAssetTools(t *testing.T) {
 	s := &mcpServer{client: api.New("http://core", "token", 0)}
 	resp := s.handleToolsList(&jsonRPCRequest{ID: 1})

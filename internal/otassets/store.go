@@ -179,7 +179,7 @@ type ListFilter struct {
 }
 
 // List answers the organization's assets and how many there are in all.
-func (s *Store) List(ctx context.Context, org int, f ListFilter) ([]Asset, int, error) {
+func (s *Store) List(ctx context.Context, org int, f *ListFilter) ([]Asset, int, error) {
 	where := ` WHERE x.org_id = $1
 		AND ($2 = '' OR x.name ILIKE '%' || $2 || '%' OR x.ip ILIKE $2 || '%' OR x.mac ILIKE '%' || $2 || '%' OR x.vendor ILIKE '%' || $2 || '%'
 			OR x.model ILIKE '%' || $2 || '%' OR x.serial ILIKE '%' || $2 || '%' OR x.hostname ILIKE '%' || $2 || '%' OR x.order_number ILIKE '%' || $2 || '%')
@@ -205,13 +205,13 @@ func (s *Store) List(ctx context.Context, org int, f ListFilter) ([]Asset, int, 
 	defer func() { _ = rows.Close() }()
 	out := []Asset{}
 	for rows.Next() {
-		a, err := scanAsset(rows)
-		if err != nil {
-			return nil, 0, err
+		a, serr := scanAsset(rows)
+		if serr != nil {
+			return nil, 0, serr
 		}
 		out = append(out, *a)
 	}
-	if err := rows.Err(); err != nil {
+	if err = rows.Err(); err != nil {
 		return nil, 0, err
 	}
 	ex, err := s.exposureEnv(ctx, org)
@@ -540,13 +540,13 @@ func (s *Store) Update(ctx context.Context, org int, id int64, in *AssetInput, a
 	if err != nil {
 		return nil, err
 	}
-	if err := s.apply(ctx, org, x, in, a.Username); err != nil {
+	if err = s.apply(ctx, org, x, in, a.Username); err != nil {
 		return nil, err
 	}
 	if in.Custom != nil {
-		custom, err := s.fields().Check(ctx, org, EntityAsset, customfields.Write{Actor: customfields.SystemActor, Current: x.Custom, Input: in.Custom})
-		if err != nil {
-			return nil, err
+		custom, cerr := s.fields().Check(ctx, org, EntityAsset, customfields.Write{Actor: customfields.SystemActor, Current: x.Custom, Input: in.Custom})
+		if cerr != nil {
+			return nil, cerr
 		}
 		x.Custom = custom
 	}
@@ -629,9 +629,9 @@ func (s *Store) Resolve(ctx context.Context, org int, id int64, field, source, a
 		case "notes":
 			in.Notes = &v
 		case "zone":
-			zid, err := s.zoneByName(ctx, org, v, false, a.Username)
-			if err != nil {
-				return nil, err
+			zid, zerr := s.zoneByName(ctx, org, v, false, a.Username)
+			if zerr != nil {
+				return nil, zerr
 			}
 			in.ZoneID = &zid
 		default:
@@ -643,7 +643,7 @@ func (s *Store) Resolve(ctx context.Context, org int, id int64, field, source, a
 				setInputField(in, field, v)
 			}
 		}
-		if err := s.apply(ctx, org, x, in, a.Username); err != nil {
+		if err = s.apply(ctx, org, x, in, a.Username); err != nil {
 			return nil, err
 		}
 		if isMergeField(field) {
@@ -880,7 +880,7 @@ func (s *Store) Apply(ctx context.Context, org int, in []ApplyInput, by string) 
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('ot_assets'), $1)`, org); err != nil {
+	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('ot_assets'), $1)`, org); err != nil {
 		return nil, err
 	}
 	cands, err := loadForMerge(ctx, tx, org)

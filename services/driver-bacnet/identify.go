@@ -20,6 +20,8 @@ const maxIdentifyDevices = 200
 // application-software-version, description, location and serial-number
 // (property 372, where the device has it). Read-only: ReadPropertyMultiple,
 // or one ReadProperty at a time for a device without it.
+//
+//nolint:gocyclo // one case per property of the device object
 func (d *Driver) identify(ctx context.Context) ([]otident.Identity, error) {
 	if err := d.net.ensureClient(); err != nil {
 		return nil, err
@@ -97,7 +99,7 @@ func (d *Driver) identify(ctx context.Context) ([]otident.Identity, error) {
 		}
 		out = append(out, id)
 	}
-	return out, nil
+	return out, nil //nolint:nilerr // a device that fails is recorded with its error; the others stand
 }
 
 func sortedInstances(m map[uint32]bacnet.Device) []uint32 {

@@ -90,6 +90,7 @@ var betaTopics = []string{
 	"sys/bacnet/discover/80",
 	"sys/bacnet/ack/80",
 	"sys/bacnet/schedule/80",
+	"sys/identify/80",
 	"cmd/write/80",
 	"cmd/write/result/80",
 	"cmd/Beta/North/Area/GW/temp",

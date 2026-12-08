@@ -315,8 +315,11 @@ func FindAsset(cands []*Asset, o *Observation) *Asset {
 	}
 	ip := NormalizeIP(o.Fields["ip"])
 	if ip != "" {
-		var hit *Asset
-		n := 0
+		// Devices behind a router (BACnet MS/TP behind a BACnet/IP router)
+		// share its address: among several, the one of the same kind — the
+		// device itself (no device key) for a file or a log.
+		var hit, sameKey *Asset
+		n, nKey := 0, 0
 		for _, a := range cands {
 			if a.Lifecycle == Decommissioned || a.IP != ip {
 				continue
@@ -329,9 +332,16 @@ func FindAsset(cands []*Asset, o *Observation) *Asset {
 			}
 			hit = a
 			n++
+			if a.DeviceKey == o.DeviceKey {
+				sameKey = a
+				nKey++
+			}
 		}
 		if n == 1 {
 			return hit
+		}
+		if nKey == 1 {
+			return sameKey
 		}
 	}
 	if o.Source == SourceCSV {

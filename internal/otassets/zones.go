@@ -267,7 +267,7 @@ func (s *Store) exposureEnv(ctx context.Context, org int) (*ExposureEnv, error) 
 	for rows.Next() {
 		var id int64
 		var sl int
-		if err := rows.Scan(&id, &sl); err != nil {
+		if err = rows.Scan(&id, &sl); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}
@@ -282,7 +282,8 @@ func (s *Store) exposureEnv(ctx context.Context, org int) (*ExposureEnv, error) 
 	if err != nil {
 		return nil, err
 	}
-	for _, c := range conduits {
+	for iC := range conduits {
+		c := &conduits[iC]
 		e.Reach[c.ZoneA] = math.Max(e.Reach[c.ZoneA], ReachConduit)
 		e.Reach[c.ZoneB] = math.Max(e.Reach[c.ZoneB], ReachConduit)
 	}
@@ -290,7 +291,9 @@ func (s *Store) exposureEnv(ctx context.Context, org int) (*ExposureEnv, error) 
 	if err != nil {
 		return nil, err
 	}
-	for _, f := range Conformance(flows, conduits) {
+	fList := Conformance(flows, conduits)
+	for iF := range fList {
+		f := &fList[iF]
 		e.Reach[f.DstZoneID] = ReachViolation
 	}
 	return e, nil
@@ -314,7 +317,7 @@ func (s *Store) Zones(ctx context.Context, org int) ([]Zone, error) {
 		var z Zone
 		var site, area sql.NullInt64
 		var layout []byte
-		if err := rows.Scan(&z.ID, &z.Name, &z.Description, &z.SLTarget, &site, &z.SiteName, &area, &z.AreaName, &z.Color, &layout,
+		if err = rows.Scan(&z.ID, &z.Name, &z.Description, &z.SLTarget, &site, &z.SiteName, &area, &z.AreaName, &z.Color, &layout,
 			&z.CreatedBy, &z.CreatedAt, &z.Assets); err != nil {
 			_ = rows.Close()
 			return nil, err
@@ -342,7 +345,7 @@ func (s *Store) Zones(ctx context.Context, org int) ([]Zone, error) {
 			out[i].Assessments = l
 		}
 	}
-	assets, _, err := s.List(ctx, org, ListFilter{Limit: 5000})
+	assets, _, err := s.List(ctx, org, &ListFilter{Limit: 5000})
 	if err != nil {
 		return nil, err
 	}
@@ -363,7 +366,8 @@ func (s *Store) Zones(ctx context.Context, org int) ([]Zone, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, f := range findings {
+	for iF := range findings {
+		f := &findings[iF]
 		for _, z := range []int64{f.SrcZoneID, f.DstZoneID} {
 			if j, ok := idx[z]; ok {
 				out[j].Findings++
@@ -554,7 +558,7 @@ func (s *Store) DeleteZone(ctx context.Context, org int, id int64, a *Actor) err
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `UPDATE assessment_zones z SET zone_ref = NULL FROM assessments a
+	if _, err = tx.ExecContext(ctx, `UPDATE assessment_zones z SET zone_ref = NULL FROM assessments a
 		WHERE a.id = z.assessment_id AND a.status <> 'frozen' AND z.zone_ref = $1 AND z.org_id = $2`, id, org); err != nil {
 		return err
 	}
@@ -743,12 +747,12 @@ func (s *Store) SaveConduit(ctx context.Context, org int, id int64, in *ConduitI
 		}
 	}
 	if in.SLTarget != nil {
-		if *in.SLTarget == 0 {
+		switch v := *in.SLTarget; {
+		case v == 0:
 			cur.SLTarget = nil
-		} else if *in.SLTarget < 1 || *in.SLTarget > 4 {
+		case v < 1 || v > 4:
 			return nil, invalid("sl_target: 1 to 4")
-		} else {
-			v := *in.SLTarget
+		default:
 			cur.SLTarget = &v
 		}
 	}
@@ -846,7 +850,7 @@ func (s *Store) Diagram(ctx context.Context, org int) (*Diagram, error) {
 	if err != nil {
 		return nil, err
 	}
-	assets, _, err := s.List(ctx, org, ListFilter{Limit: 5000})
+	assets, _, err := s.List(ctx, org, &ListFilter{Limit: 5000})
 	if err != nil {
 		return nil, err
 	}
@@ -865,7 +869,8 @@ func (s *Store) Diagram(ctx context.Context, org int) (*Diagram, error) {
 	}
 	edges := map[[2]int64]*DiagramEdge{}
 	var order [][2]int64
-	for _, f := range findings {
+	for iF := range findings {
+		f := &findings[iF]
 		k := [2]int64{f.SrcZoneID, f.DstZoneID}
 		e := edges[k]
 		if e == nil {
@@ -882,7 +887,8 @@ func (s *Store) Diagram(ctx context.Context, org int) (*Diagram, error) {
 		if !contains(e.Services, svc) {
 			e.Services = append(e.Services, svc)
 		}
-		for _, c := range conduits {
+		for iC := range conduits {
+			c := &conduits[iC]
 			if f.ConduitID != nil && c.ID == *f.ConduitID {
 				for ci := range d.Conduits {
 					if d.Conduits[ci].ID == c.ID {

@@ -148,7 +148,8 @@ func (h *OTAssetsHandler) List(c *gin.Context) {
 	if !ok {
 		return
 	}
-	list, total, err := h.Store.List(c.Request.Context(), org, assetFilter(c))
+	filter := assetFilter(c)
+	list, total, err := h.Store.List(c.Request.Context(), org, &filter)
 	if err != nil {
 		h.fail(c, err)
 		return
@@ -360,7 +361,7 @@ func (h *OTAssetsHandler) Export(c *gin.Context) {
 	}
 	f := assetFilter(c)
 	f.Limit = 5000
-	list, _, err := h.Store.List(c.Request.Context(), org, f)
+	list, _, err := h.Store.List(c.Request.Context(), org, &f)
 	if err != nil {
 		h.fail(c, err)
 		return

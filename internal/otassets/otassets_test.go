@@ -76,6 +76,7 @@ func TestRanges(t *testing.T) {
 	}
 }
 
+//nolint:gocyclo // one scenario, step by step
 func TestParseCSAF(t *testing.T) {
 	a, err := ParseCSAF(mustRead(t, "ssa-sample.json"))
 	if err != nil {
@@ -141,6 +142,7 @@ func asset(vendor, model, family, order, fw string) *Asset {
 		Lifecycle: InService, Criticality: 3}
 }
 
+//nolint:gocyclo // one scenario, step by step
 func TestMatching(t *testing.T) {
 	adv, err := ParseCSAF(mustRead(t, "ssa-sample.json"))
 	if err != nil {
@@ -153,12 +155,12 @@ func TestMatching(t *testing.T) {
 		t.Fatalf("order number match %+v %v", m, ok)
 	}
 	// The fixed version: no match.
-	if m, ok := MatchVulnerability(asset("Siemens", "CPU 1513-1 PN", "", "6ES7513-1AL02-0AB0", "V2.9.7"), adv, v); ok {
-		t.Fatalf("a fixed firmware matched %+v", m)
+	if m2, ok2 := MatchVulnerability(asset("Siemens", "CPU 1513-1 PN", "", "6ES7513-1AL02-0AB0", "V2.9.7"), adv, v); ok2 {
+		t.Fatalf("a fixed firmware matched %+v", m2)
 	}
 	// Out of the range of the other product.
-	if m, ok := MatchVulnerability(asset("Siemens", "SIMATIC S7-1500 CPU 1518-4 PN/DP", "", "", "V3.2"), adv, v); ok {
-		t.Fatalf("an unaffected version matched %+v", m)
+	if m2, ok2 := MatchVulnerability(asset("Siemens", "SIMATIC S7-1500 CPU 1518-4 PN/DP", "", "", "V3.2"), adv, v); ok2 {
+		t.Fatalf("an unaffected version matched %+v", m2)
 	}
 	// The firmware unknown: suggested with less confidence.
 	m, ok = MatchVulnerability(asset("Siemens", "SIMATIC S7-1500 CPU 1518-4 PN/DP", "", "", ""), adv, v)
@@ -166,11 +168,11 @@ func TestMatching(t *testing.T) {
 		t.Fatalf("unknown firmware %+v %v", m, ok)
 	}
 	// Another vendor's product of the same name: nothing.
-	if m, ok := MatchVulnerability(asset("Acme", "CPU 1513-1 PN", "", "", "V2.9.4"), adv, v); ok {
-		t.Fatalf("another vendor matched %+v", m)
+	if m2, ok2 := MatchVulnerability(asset("Acme", "CPU 1513-1 PN", "", "", "V2.9.4"), adv, v); ok2 {
+		t.Fatalf("another vendor matched %+v", m2)
 	}
 	// No vendor at all: nothing (conservative).
-	if _, ok := MatchVulnerability(asset("", "CPU 1513-1 PN", "", "", "V2.9.4"), adv, v); ok {
+	if _, ok2 := MatchVulnerability(asset("", "CPU 1513-1 PN", "", "", "V2.9.4"), adv, v); ok2 {
 		t.Fatal("an asset without a vendor matched")
 	}
 	// All versions of a switch.
@@ -181,7 +183,7 @@ func TestMatching(t *testing.T) {
 	// A decommissioned asset is not matched.
 	d := asset("Siemens", "CPU 1513-1 PN", "", "6ES7513-1AL02-0AB0", "V2.9.4")
 	d.Lifecycle = Decommissioned
-	if _, ok := MatchVulnerability(d, adv, v); ok {
+	if _, ok2 := MatchVulnerability(d, adv, v); ok2 {
 		t.Fatal("a decommissioned asset matched")
 	}
 	// Rockwell through an alias, a version range written plainly, a CPE.
@@ -209,6 +211,7 @@ func TestMatching(t *testing.T) {
 	}
 }
 
+//nolint:gocyclo // one scenario, step by step
 func TestZeek(t *testing.T) {
 	z := NewZeekResult(false)
 	for _, n := range []string{"conn.log", "cip_identity.log", "modbus.log", "bacnet_discovery.log"} {
@@ -329,7 +332,9 @@ func TestFindAsset(t *testing.T) {
 	a2 := &Asset{ID: 2, IP: "10.0.0.2", Serial: "S-2", Vendor: "Siemens", Lifecycle: InService}
 	a3 := &Asset{ID: 3, IP: "10.0.0.3", Lifecycle: Decommissioned}
 	a4 := &Asset{ID: 4, Name: "Pannello HMI", Lifecycle: InService}
-	cands := []*Asset{a1, a2, a3, a4}
+	bgw := 8
+	a5 := &Asset{ID: 5, IP: "10.0.0.1", MAC: "aa:bb:cc:dd:ee:05", DeviceKey: "bacnet:5", GatewayID: &bgw, Lifecycle: InService}
+	cands := []*Asset{a1, a2, a3, a4, a5}
 	cases := []struct {
 		o    Observation
 		want int64
@@ -342,6 +347,8 @@ func TestFindAsset(t *testing.T) {
 		{Observation{Fields: map[string]string{"ip": "10.0.0.3"}}, 0},                             // decommissioned
 		{Observation{Source: SourceCSV, Fields: map[string]string{"name": "pannello hmi"}}, 4},
 		{Observation{Source: SourceZeek, Fields: map[string]string{"name": "pannello hmi"}}, 0},
+		{Observation{Source: SourceCSV, Fields: map[string]string{"ip": "10.0.0.1"}}, 1}, // the router, not the device behind it
+		{Observation{GatewayID: &bgw, DeviceKey: "bacnet:5", Fields: map[string]string{"ip": "10.0.0.1"}}, 5},
 	}
 	for i, c := range cases {
 		got := FindAsset(cands, &c.o)
@@ -438,6 +445,7 @@ func TestExposure(t *testing.T) {
 	}
 }
 
+//nolint:gocyclo // one scenario, step by step
 func TestNormalize(t *testing.T) {
 	if NormalizeMAC("0080.F430.3030") != "00:80:f4:30:30:30" || NormalizeMAC("nope") != "" {
 		t.Error("MAC")

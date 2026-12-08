@@ -100,7 +100,7 @@ func (s *Store) CommitImport(ctx context.Context, org int, id int64, in *CommitI
 		if f == "" {
 			continue
 		}
-		if _, err := strconv.Atoi(col); err != nil {
+		if _, err = strconv.Atoi(col); err != nil {
 			return nil, invalid("mapping: column %q is not a column index", col)
 		}
 		known := false

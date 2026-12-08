@@ -249,6 +249,8 @@ func ParsePorts(s string) []Port {
 // → field). Values of a person's fields (criticality, zone, site, area,
 // lifecycle, end of support, notes) go in Extra; rows without any value
 // that identifies an asset are reported back.
+//
+//nolint:gocyclo // one case per field of the file
 func MapRows(t *Table, mapping map[string]string, ref string, now time.Time) ([]RowInput, []RowError) {
 	var out []RowInput
 	var errs []RowError

@@ -2,7 +2,6 @@ package otassets
 
 import (
 	"bufio"
-	"bytes"
 	"compress/gzip"
 	"encoding/json"
 	"fmt"
@@ -707,10 +706,4 @@ func (z *ZeekResult) SortedFlows() []*ZeekFlow {
 		return out[i].Src+out[i].Dst < out[j].Src+out[j].Dst
 	})
 	return out
-}
-
-// sniffZeek reports whether a file looks like a Zeek log.
-func sniffZeek(head []byte) bool {
-	t := bytes.TrimSpace(head)
-	return bytes.HasPrefix(t, []byte("#separator")) || bytes.HasPrefix(t, []byte("{")) && bytes.Contains(t, []byte(`"id.orig_h"`))
 }

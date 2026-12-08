@@ -101,16 +101,6 @@ func roleName(r string, env *reports.SectionEnv) string {
 	return r
 }
 
-func lifecycleName(l string, env *reports.SectionEnv) string {
-	switch l {
-	case Spare:
-		return env.Word("Ricambio", "Spare")
-	case Decommissioned:
-		return env.Word("Dismesso", "Decommissioned")
-	}
-	return env.Word("In servizio", "In service")
-}
-
 func cell(s string) reports.Cell { return reports.Cell{Text: s} }
 
 func numCell(v float64, dec int, lang string) reports.Cell {
@@ -174,14 +164,15 @@ func init() {
 	if d, ok := reports.ShippedTemplates[assessment.TemplateTechnical]; ok {
 		var secs []reports.Section
 		added := false
-		for _, x := range d.Sections {
+		for iX := range d.Sections {
+			x := &d.Sections[iX]
 			if !added && (x.Type == assessment.SectionAnswers || x.Type == assessment.SectionEvidence) {
 				secs = append(secs, sec(SectionInventory, "Inventario degli asset OT", ReportParams{Brief: true}),
 					sec(SectionVulnZones, "Vulnerabilità per zona", ReportParams{Limit: 30}),
 					sec(SectionZones, "Zone, condotti e conformità", ReportParams{}))
 				added = true
 			}
-			secs = append(secs, x)
+			secs = append(secs, *x)
 		}
 		d.Sections = secs
 		reports.ShippedTemplates[assessment.TemplateTechnical] = d
@@ -193,7 +184,7 @@ func renderInventory(ctx context.Context, env *reports.SectionEnv, s *Store, p R
 	if err != nil {
 		return reports.Block{}, err
 	}
-	all, _, err := s.List(ctx, env.OrgID, ListFilter{Limit: 5000})
+	all, _, err := s.List(ctx, env.OrgID, &ListFilter{Limit: 5000})
 	if err != nil {
 		return reports.Block{}, err
 	}
@@ -270,6 +261,7 @@ func renderInventory(ctx context.Context, env *reports.SectionEnv, s *Store, p R
 	return b, nil
 }
 
+//nolint:gocyclo // the per-zone figures and the table, step by step
 func renderVulnZones(ctx context.Context, env *reports.SectionEnv, s *Store, p ReportParams, title string) (reports.Block, error) {
 	scope, err := scopeZones(ctx, env.DB, env.OrgID, p.AssessmentID)
 	if err != nil {
@@ -293,17 +285,19 @@ func renderVulnZones(ctx context.Context, env *reports.SectionEnv, s *Store, p R
 	}
 	byZone := map[int64]*agg{}
 	none := &agg{name: env.Word("Senza zona", "Without a zone"), assets: map[int64]bool{}}
-	for _, z := range zones {
+	for iZ := range zones {
+		z := &zones[iZ]
 		if scope == nil || scope[z.ID] {
 			byZone[z.ID] = &agg{name: z.Name, sl: z.SLTarget, assets: map[int64]bool{}}
 		}
 	}
 	var kept []VulnMatch
-	for _, m := range matches {
+	for iM := range matches {
+		m := &matches[iM]
 		if !inScope(scope, m.ZoneID) {
 			continue
 		}
-		kept = append(kept, m)
+		kept = append(kept, *m)
 		g := none
 		if m.ZoneID != nil && byZone[*m.ZoneID] != nil {
 			g = byZone[*m.ZoneID]
@@ -371,7 +365,8 @@ func renderVulnZones(ctx context.Context, env *reports.SectionEnv, s *Store, p R
 		Columns: []string{env.Word("Asset", "Asset"), env.Word("Zona", "Zone"), "CVE", "CVSS", "KEV", env.Word("Stato", "Status"),
 			env.Word("Affidabilità", "Confidence"), env.Word("Rimedio", "Remediation")}}
 	sort.SliceStable(kept, func(i, j int) bool { return kept[i].Exposure > kept[j].Exposure })
-	for i, m := range kept {
+	for i := range kept {
+		m := &kept[i]
 		if i >= limit {
 			break
 		}
@@ -417,7 +412,8 @@ func DiagramBoxes(zones []Zone) map[int64]Layout {
 	if cols < 1 {
 		cols = 1
 	}
-	for i, z := range zones {
+	for i := range zones {
+		z := &zones[i]
 		if z.Layout != nil {
 			out[z.ID] = *z.Layout
 			continue
@@ -427,6 +423,7 @@ func DiagramBoxes(zones []Zone) map[int64]Layout {
 	return out
 }
 
+//nolint:gocyclo // the diagram, the conduits and the findings in turn
 func renderZones(ctx context.Context, env *reports.SectionEnv, s *Store, p ReportParams, title string) (reports.Block, error) {
 	scope, err := scopeZones(ctx, env.DB, env.OrgID, p.AssessmentID)
 	if err != nil {
@@ -438,9 +435,10 @@ func renderZones(ctx context.Context, env *reports.SectionEnv, s *Store, p Repor
 	}
 	b := reports.Block{Title: title}
 	var zones []Zone
-	for _, z := range d.Zones {
+	for iZ := range d.Zones {
+		z := &d.Zones[iZ]
 		if scope == nil || scope[z.ID] {
-			zones = append(zones, z)
+			zones = append(zones, *z)
 		}
 	}
 	if len(zones) == 0 {
@@ -453,7 +451,8 @@ func renderZones(ctx context.Context, env *reports.SectionEnv, s *Store, p Repor
 	for _, f := range d.Findings {
 		alertZones[f.SrcZoneID], alertZones[f.DstZoneID] = true, true
 	}
-	for _, z := range zones {
+	for iZ := range zones {
+		z := &zones[iZ]
 		l := boxes[z.ID]
 		box := reports.DiagramBox{ID: strconv.FormatInt(z.ID, 10), X: l.X, Y: l.Y, W: l.W, H: l.H, Title: z.Name,
 			Subtitle: fmt.Sprintf("SL-T %d · %d %s", z.SLTarget, z.Assets, env.Word("asset", "assets")), Alert: alertZones[z.ID]}
@@ -464,15 +463,16 @@ func renderZones(ctx context.Context, env *reports.SectionEnv, s *Store, p Repor
 		}
 		dg.Boxes = append(dg.Boxes, box)
 	}
-	for _, c := range d.Conduits {
-		if !(scope == nil || scope[c.ZoneA] && scope[c.ZoneB]) {
+	for iC := range d.Conduits {
+		c := &d.Conduits[iC]
+		if scope != nil && (!scope[c.ZoneA] || !scope[c.ZoneB]) {
 			continue
 		}
 		dg.Links = append(dg.Links, reports.DiagramLink{From: strconv.FormatInt(c.ZoneA, 10), To: strconv.FormatInt(c.ZoneB, 10),
-			Label: conduitLabel(&c), Alert: c.Findings > 0})
+			Label: conduitLabel(c), Alert: c.Findings > 0})
 	}
 	for _, f := range d.Findings {
-		if !(scope == nil || scope[f.SrcZoneID] || scope[f.DstZoneID]) {
+		if scope != nil && !scope[f.SrcZoneID] && !scope[f.DstZoneID] {
 			continue
 		}
 		if f.Kinds["no_conduit"] > 0 {
@@ -483,8 +483,9 @@ func renderZones(ctx context.Context, env *reports.SectionEnv, s *Store, p Repor
 	b.Diagram = dg
 	ct := reports.Table{Text: true, Wrap: true, Caption: env.Word("Condotti", "Conduits"), Columns: []string{env.Word("Condotto", "Conduit"),
 		env.Word("Zone", "Zones"), env.Word("Direzione", "Direction"), env.Word("Ammesso", "Allowed"), env.Word("Applicato da", "Enforced by"), "SL-T"}}
-	for _, c := range d.Conduits {
-		if !(scope == nil || scope[c.ZoneA] && scope[c.ZoneB]) {
+	for iC := range d.Conduits {
+		c := &d.Conduits[iC]
+		if scope != nil && (!scope[c.ZoneA] || !scope[c.ZoneB]) {
 			continue
 		}
 		dir := map[string]string{"a_to_b": c.ZoneAName + " → " + c.ZoneBName, "b_to_a": c.ZoneBName + " → " + c.ZoneAName, "both": "↔"}[c.Direction]
@@ -509,8 +510,9 @@ func renderZones(ctx context.Context, env *reports.SectionEnv, s *Store, p Repor
 		Columns: []string{env.Word("Da", "From"), env.Word("A", "To"), env.Word("Servizio", "Service"), env.Word("Rilievo", "Finding"),
 			env.Word("Connessioni", "Connections"), env.Word("Ultima", "Last")}}
 	n := 0
-	for _, f := range findings {
-		if !(scope == nil || scope[f.SrcZoneID] || scope[f.DstZoneID]) {
+	for iF := range findings {
+		f := &findings[iF]
+		if scope != nil && !scope[f.SrcZoneID] && !scope[f.DstZoneID] {
 			continue
 		}
 		n++

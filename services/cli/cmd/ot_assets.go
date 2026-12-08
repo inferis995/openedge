@@ -19,9 +19,9 @@ import (
 
 var (
 	otQ, otRole, otStatus, otMap, otLang, otFormat, otName, otDesc, otDirection, otNote string
-	otZone, otGateway, otMatch, otAsset, otOwner, otSL, otA, otB, otMinConf           int
-	otRules                                                                            []string
-	otVulnerable, otKEV, otOverwrite, otPublic, otDryRun, otOn, otOff, otRun           bool
+	otZone, otAsset, otOwner, otSL, otA, otB, otMinConf                                 int
+	otRules                                                                             []string
+	otVulnerable, otKEV, otOverwrite, otPublic, otDryRun, otOn, otOff, otRun            bool
 )
 
 var otCmd = &cobra.Command{Use: "ot", Aliases: []string{"ot-assets"},
@@ -67,7 +67,9 @@ var otAssetCmd = &cobra.Command{
 
 var otSyncCmd = &cobra.Command{
 	Use: "sync", Short: "Merge what OpenEdge knows (gateways, BACnet devices, identities read) into the inventory",
-	RunE: func(cmd *cobra.Command, args []string) error { return postPrint("/api/ot-assets/sync", map[string]interface{}{}) },
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return postPrint("/api/ot-assets/sync", map[string]interface{}{})
+	},
 }
 
 // parseMapping reads "0=name,1=ip" or "Nome=name,IP=ip" against the headers.
@@ -116,7 +118,7 @@ var otImportCmd = &cobra.Command{
 			Mapping  map[string]string `json:"mapping"`
 			Total    int               `json:"total"`
 		}
-		if err := json.Unmarshal(raw, &p); err != nil {
+		if err = json.Unmarshal(raw, &p); err != nil {
 			return err
 		}
 		m, err := parseMapping(otMap, p.Headers, p.Mapping)
@@ -472,7 +474,7 @@ func (s *mcpServer) otAssetTool(name string, args map[string]interface{}) (strin
 			ImportID int64             `json:"import_id"`
 			Mapping  map[string]string `json:"mapping"`
 		}
-		if err := json.Unmarshal(raw, &p); err != nil {
+		if err = json.Unmarshal(raw, &p); err != nil {
 			return "", true, err
 		}
 		if m, ok := args["mapping"].(map[string]interface{}); ok {
@@ -595,4 +597,3 @@ func (s *mcpServer) otAssetTool(name string, args map[string]interface{}) (strin
 	}
 	return "", false, nil
 }
-

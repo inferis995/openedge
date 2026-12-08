@@ -84,7 +84,7 @@ func TestInventoryLifecycle(t *testing.T) {
 	if stats.Created != 3 {
 		t.Fatalf("sync %+v", stats)
 	}
-	list, total, err := st.List(ctx, 1, ListFilter{})
+	list, total, err := st.List(ctx, 1, &ListFilter{})
 	if err != nil || total != 3 {
 		t.Fatalf("list %d %v", total, err)
 	}
@@ -109,7 +109,7 @@ func TestInventoryLifecycle(t *testing.T) {
 	// The identify step: what the CPU says of itself.
 	compliancetest.Exec(t, conn, `INSERT INTO ot_identity_reads (gateway_id, device_key, protocol, address, identity) VALUES
 		(1, '', 's7comm', '192.168.10.11', '{"vendor":"Siemens","model":"CPU 1513-1 PN","order_number":"6ES7 513-1AL02-0AB0","firmware":"V2.9.4","serial":"S C-X1"}')`)
-	if _, err := st.Sync(ctx, 1, "alice"); err != nil {
+	if _, err = st.Sync(ctx, 1, "alice"); err != nil {
 		t.Fatal(err)
 	}
 	p, err := st.Get(ctx, 1, plc.ID)
@@ -118,13 +118,13 @@ func TestInventoryLifecycle(t *testing.T) {
 	}
 
 	// A person corrects the model: discovery leaves it, a different value waits.
-	if _, err := st.Update(ctx, 1, plc.ID, &AssetInput{Model: sp("CPU 1513-1 PN (linea 1)"), Criticality: ip(5)}, reader); !errors.Is(err, ErrForbidden) {
+	if _, err = st.Update(ctx, 1, plc.ID, &AssetInput{Model: sp("CPU 1513-1 PN (linea 1)"), Criticality: ip(5)}, reader); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("a reader wrote: %v", err)
 	}
-	if _, err := st.Update(ctx, 1, plc.ID, &AssetInput{Model: sp("CPU 1513-1 PN (linea 1)"), Criticality: ip(5)}, admin); err != nil {
+	if _, err = st.Update(ctx, 1, plc.ID, &AssetInput{Model: sp("CPU 1513-1 PN (linea 1)"), Criticality: ip(5)}, admin); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.Sync(ctx, 1, "alice"); err != nil {
+	if _, err = st.Sync(ctx, 1, "alice"); err != nil {
 		t.Fatal(err)
 	}
 	p, _ = st.Get(ctx, 1, plc.ID)
@@ -152,16 +152,16 @@ func TestInventoryLifecycle(t *testing.T) {
 	if p.Model != "CPU 1513-1 PN" || len(p.Pending["model"]) != 1 || p.Criticality != 5 || len(p.Pending["criticality"]) != 1 || p.ZoneName != "Cella 1" {
 		t.Fatalf("a CSV overwrote a person's values: %+v %+v", p, p.Pending)
 	}
-	if _, err := st.CommitImport(ctx, 1, pv.ImportID, &CommitInput{Mapping: pv.Mapping}, admin); !errors.Is(err, ErrNotFound) {
+	if _, err = st.CommitImport(ctx, 1, pv.ImportID, &CommitInput{Mapping: pv.Mapping}, admin); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("a preview committed twice: %v", err)
 	}
 
 	// Zeek logs: hosts merged by IP/MAC, flows between them.
 	var files []ZeekFile
 	for _, n := range []string{"conn.log", "cip_identity.log", "modbus.log", "bacnet_discovery.log"} {
-		b, err := os.ReadFile(filepath.Join("testdata", "zeek", n))
-		if err != nil {
-			t.Fatal(err)
+		b, rerr := os.ReadFile(filepath.Join("testdata", "zeek", n))
+		if rerr != nil {
+			t.Fatal(rerr)
 		}
 		files = append(files, ZeekFile{Name: n, R: bytes.NewReader(b)})
 	}
@@ -181,22 +181,22 @@ func TestInventoryLifecycle(t *testing.T) {
 		t.Fatalf("flows %+v", flows)
 	}
 	// The Logix gateway asset and the Zeek CIP identity are one asset.
-	_, n, _ := st.List(ctx, 1, ListFilter{Q: "192.168.10.12"})
+	_, n, _ := st.List(ctx, 1, &ListFilter{Q: "192.168.10.12"})
 	if n != 1 {
 		t.Fatalf("the EtherNet/IP device is %d assets", n)
 	}
 
 	// Advisories: the S7 CPU and the EN2T match; KEV; a fixed version does not.
 	for _, f := range []string{"ssa-sample.json", "icsa-sample.json", "sevd-sample.json"} {
-		r, err := st.ImportAdvisory(ctx, 1, mustRead(t, f), "file", "", admin)
-		if err != nil {
-			t.Fatalf("%s: %v", f, err)
+		r, ierr := st.ImportAdvisory(ctx, 1, mustRead(t, f), "file", "", admin)
+		if ierr != nil {
+			t.Fatalf("%s: %v", f, ierr)
 		}
 		if f == "ssa-sample.json" && (r.Vulns != 2 || r.NewMatches < 1) {
 			t.Fatalf("ssa %+v", r)
 		}
 	}
-	if _, err := st.ImportAdvisory(ctx, 1, mustRead(t, "ssa-sample.json"), "file", "", reader); !errors.Is(err, ErrForbidden) {
+	if _, err = st.ImportAdvisory(ctx, 1, mustRead(t, "ssa-sample.json"), "file", "", reader); !errors.Is(err, ErrForbidden) {
 		t.Fatal("a reader imported an advisory")
 	}
 	ms, err := st.Matches(ctx, 1, MatchFilter{AssetID: plc.ID})
@@ -205,10 +205,10 @@ func TestInventoryLifecycle(t *testing.T) {
 		t.Fatalf("PLC matches %+v %v", ms, err)
 	}
 	m := ms[0]
-	if _, _, err := st.CreateAction(ctx, 1, m.ID, &ActionInput{}, admin); err == nil {
+	if _, _, err = st.CreateAction(ctx, 1, m.ID, &ActionInput{}, admin); err == nil {
 		t.Fatal("an action from a suggestion not confirmed")
 	}
-	if _, err := st.Decide(ctx, 1, m.ID, MatchConfirmed, "verified on site", admin); err != nil {
+	if _, err = st.Decide(ctx, 1, m.ID, MatchConfirmed, "verified on site", admin); err != nil {
 		t.Fatal(err)
 	}
 	aid, created, err := st.CreateAction(ctx, 1, m.ID, &ActionInput{OwnerID: ip(2)}, admin)
@@ -220,7 +220,7 @@ func TestInventoryLifecycle(t *testing.T) {
 		t.Fatal("a second action for the same match")
 	}
 	var src, horizon, owner string
-	if err := conn.QueryRowContext(ctx, `SELECT source, horizon, owner_name FROM remediation_actions WHERE id = $1`, aid).Scan(&src, &horizon, &owner); err != nil ||
+	if err = conn.QueryRowContext(ctx, `SELECT source, horizon, owner_name FROM remediation_actions WHERE id = $1`, aid).Scan(&src, &horizon, &owner); err != nil ||
 		src != "vulnerability" || horizon != "quick_win" || owner != "Bob Bianchi" {
 		t.Fatalf("action %s %s %s %v", src, horizon, owner, err)
 	}
@@ -236,7 +236,7 @@ func TestInventoryLifecycle(t *testing.T) {
 		t.Fatal("the action is not in the remediation actions")
 	}
 	// The advisory imported again keeps the decision.
-	if _, err := st.ImportAdvisory(ctx, 1, mustRead(t, "ssa-sample.json"), "file", "", admin); err != nil {
+	if _, err = st.ImportAdvisory(ctx, 1, mustRead(t, "ssa-sample.json"), "file", "", admin); err != nil {
 		t.Fatal(err)
 	}
 	if ms, _ = st.Matches(ctx, 1, MatchFilter{AssetID: plc.ID}); len(ms) != 1 || ms[0].Status != MatchConfirmed || ms[0].ActionID == nil {
@@ -248,7 +248,7 @@ func TestInventoryLifecycle(t *testing.T) {
 	if len(lm) != 1 || lm[0].Status != MatchSuggested {
 		t.Fatalf("EN2T %+v", lm)
 	}
-	if _, err := st.Update(ctx, 1, logix.ID, &AssetInput{FirmwareVersion: sp("11.004")}, admin); err != nil {
+	if _, err = st.Update(ctx, 1, logix.ID, &AssetInput{FirmwareVersion: sp("11.004")}, admin); err != nil {
 		t.Fatal(err)
 	}
 	if r, _ := st.RunMatching(ctx, 1); r.Removed != 1 {
@@ -267,7 +267,7 @@ func TestInventoryLifecycle(t *testing.T) {
 	if cell.Name != "Cella 1" {
 		cell, ctrl = ctrl, cell
 	}
-	ws, _, _ := st.List(ctx, 1, ListFilter{Q: "10.10.0.50"})
+	ws, _, _ := st.List(ctx, 1, &ListFilter{Q: "10.10.0.50"})
 	if len(ws) != 1 || ws[0].ZoneID == nil || *ws[0].ZoneID != ctrl.ID {
 		t.Fatalf("workstation %+v", ws)
 	}
@@ -275,7 +275,7 @@ func TestInventoryLifecycle(t *testing.T) {
 	if err != nil || len(f) == 0 || f[0].Kind != "no_conduit" {
 		t.Fatalf("findings without conduits %+v %v", f, err)
 	}
-	if _, err := st.SaveZone(ctx, 1, cell.ID, &ZoneInput{SLTarget: ip(3)}, admin); err != nil {
+	if _, err = st.SaveZone(ctx, 1, cell.ID, &ZoneInput{SLTarget: ip(3)}, admin); err != nil {
 		t.Fatal(err)
 	}
 	cd, err := st.SaveConduit(ctx, 1, 0, &ConduitInput{Name: sp("Firewall cella"), ZoneA: &ctrl.ID, ZoneB: &cell.ID, Direction: sp("a_to_b"),
@@ -283,14 +283,14 @@ func TestInventoryLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	io, _, _ := st.List(ctx, 1, ListFilter{Q: "192.168.10.30"})
+	io, _, _ := st.List(ctx, 1, &ListFilter{Q: "192.168.10.30"})
 	if len(io) != 1 {
 		t.Fatalf("the Modbus device %+v", io)
 	}
-	if _, err := st.MoveAssets(ctx, 1, []int64{io[0].ID}, cell.ID, reader); !errors.Is(err, ErrForbidden) {
+	if _, err = st.MoveAssets(ctx, 1, []int64{io[0].ID}, cell.ID, reader); !errors.Is(err, ErrForbidden) {
 		t.Fatal("a reader moved an asset")
 	}
-	if _, err := st.MoveAssets(ctx, 1, []int64{io[0].ID}, cell.ID, admin); err != nil {
+	if _, err = st.MoveAssets(ctx, 1, []int64{io[0].ID}, cell.ID, admin); err != nil {
 		t.Fatal(err)
 	}
 	f, _ = st.Findings(ctx, 1)
@@ -305,20 +305,20 @@ func TestInventoryLifecycle(t *testing.T) {
 	if err != nil || len(d.Zones) != 2 || len(d.Conduits) != 1 || d.Conduits[0].Findings == 0 || len(d.Findings) == 0 {
 		t.Fatalf("diagram %+v %v", d, err)
 	}
-	if err := st.SaveLayout(ctx, 1, map[int64]Layout{cell.ID: {X: 10, Y: 10, W: 300, H: 200}}, admin); err != nil {
+	if err = st.SaveLayout(ctx, 1, map[int64]Layout{cell.ID: {X: 10, Y: 10, W: 300, H: 200}}, admin); err != nil {
 		t.Fatal(err)
 	}
 	if z, _ := st.Zone(ctx, 1, cell.ID); z.Layout == nil || z.Layout.W != 300 || z.Findings == 0 {
 		t.Fatalf("zone %+v", z)
 	}
-	if n, err := st.MoveAssets(ctx, 1, []int64{logix.ID}, cell.ID, admin); err != nil || n != 1 {
-		t.Fatal(err)
+	if n, merr := st.MoveAssets(ctx, 1, []int64{logix.ID}, cell.ID, admin); merr != nil || n != 1 {
+		t.Fatal(merr, n)
 	}
 
 	// The assessment's zone refers to the inventory's; SL-T flows on request.
 	compliancetest.Exec(t, conn, `INSERT INTO assessments (org_id, number, title) VALUES (1, 'A-1', 'NIS2'), (1, 'A-2', 'Frozen')`,
 		`INSERT INTO assessment_zones (assessment_id, org_id, name, sl_target) VALUES (1, 1, 'Cella robot', 2), (2, 1, 'Cella', 1)`)
-	if err := st.LinkAssessmentZone(ctx, 1, 1, cell.ID, admin); err != nil {
+	if err = st.LinkAssessmentZone(ctx, 1, 1, cell.ID, admin); err != nil {
 		t.Fatal(err)
 	}
 	z, err := st.SyncSL(ctx, 1, cell.ID, 1, "to_assessment", admin)
@@ -330,7 +330,7 @@ func TestInventoryLifecycle(t *testing.T) {
 		t.Fatalf("SL from the assessment %+v", z)
 	}
 	compliancetest.Exec(t, conn, `UPDATE assessments SET status = 'frozen' WHERE id = 2`)
-	if err := st.LinkAssessmentZone(ctx, 1, 2, cell.ID, admin); err == nil {
+	if err = st.LinkAssessmentZone(ctx, 1, 2, cell.ID, admin); err == nil {
 		t.Fatal("a signed-off assessment's zone changed")
 	}
 
@@ -339,9 +339,9 @@ func TestInventoryLifecycle(t *testing.T) {
 	for _, lang := range []string{"it", "en"} {
 		def := reports.ShippedTemplates[TemplateInventory]
 		def.Language = lang
-		g, err := svc.Generate(ctx, 1, &def, reports.PeriodCustom, time.Now().Add(-time.Hour), time.Now(), time.UTC, []string{"pdf", "xlsx"})
-		if err != nil {
-			t.Fatal(err)
+		g, gerr := svc.Generate(ctx, 1, &def, reports.PeriodCustom, time.Now().Add(-time.Hour), time.Now(), time.UTC, []string{"pdf", "xlsx"})
+		if gerr != nil {
+			t.Fatal(gerr)
 		}
 		if !bytes.HasPrefix(g.Files["pdf"], []byte("%PDF")) || len(g.Doc.Blocks) != 3 || g.Doc.Blocks[2].Diagram == nil || len(g.Doc.Blocks[0].Tables) == 0 {
 			t.Fatalf("report %s: %d blocks", lang, len(g.Doc.Blocks))
@@ -360,37 +360,37 @@ func TestInventoryLifecycle(t *testing.T) {
 	}
 
 	// Another organization sees none of it and cannot use it.
-	if _, err := st.Get(ctx, 2, plc.ID); !errors.Is(err, ErrNotFound) {
+	if _, err = st.Get(ctx, 2, plc.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatal("another organization read an asset")
 	}
-	if _, total, _ := st.List(ctx, 2, ListFilter{}); total != 0 {
+	if _, total, _ := st.List(ctx, 2, &ListFilter{}); total != 0 {
 		t.Fatal("another organization lists assets")
 	}
-	if _, err := st.Update(ctx, 2, plc.ID, &AssetInput{Notes: sp("x")}, rival); !errors.Is(err, ErrNotFound) {
+	if _, err = st.Update(ctx, 2, plc.ID, &AssetInput{Notes: sp("x")}, rival); !errors.Is(err, ErrNotFound) {
 		t.Fatal("another organization changed an asset")
 	}
-	if _, err := st.SaveConduit(ctx, 2, 0, &ConduitInput{ZoneA: &ctrl.ID, ZoneB: &cell.ID}, rival); !IsValidation(err) {
+	if _, err = st.SaveConduit(ctx, 2, 0, &ConduitInput{ZoneA: &ctrl.ID, ZoneB: &cell.ID}, rival); !IsValidation(err) {
 		t.Fatal("another organization's conduit between our zones")
 	}
-	if _, err := st.Create(ctx, 2, &AssetInput{Name: sp("x"), ZoneID: &cell.ID}, rival); !IsValidation(err) {
+	if _, err = st.Create(ctx, 2, &AssetInput{Name: sp("x"), ZoneID: &cell.ID}, rival); !IsValidation(err) {
 		t.Fatal("an asset in another organization's zone")
 	}
 	if ms, _ := st.Matches(ctx, 2, MatchFilter{}); len(ms) != 0 {
 		t.Fatal("another organization's matches")
 	}
-	if _, err := st.Decide(ctx, 2, m.ID, MatchDismissed, "", rival); !errors.Is(err, ErrNotFound) {
+	if _, err = st.Decide(ctx, 2, m.ID, MatchDismissed, "", rival); !errors.Is(err, ErrNotFound) {
 		t.Fatal("another organization decided our match")
 	}
-	if err := st.DeleteZone(ctx, 2, cell.ID, rival); !errors.Is(err, ErrNotFound) {
+	if err = st.DeleteZone(ctx, 2, cell.ID, rival); !errors.Is(err, ErrNotFound) {
 		t.Fatal("another organization deleted our zone")
 	}
-	if _, err := st.Fetch(ctx, 2, 1, nil, rival); !errors.Is(err, ErrNotFound) {
+	if _, err = st.Fetch(ctx, 2, 1, nil, rival); !errors.Is(err, ErrNotFound) {
 		t.Fatal("another organization's feed")
 	}
 
 	// Deleting a zone: its assets stay, without a zone; the link of the
 	// assessment in progress goes.
-	if err := st.DeleteZone(ctx, 1, cell.ID, admin); err != nil {
+	if err = st.DeleteZone(ctx, 1, cell.ID, admin); err != nil {
 		t.Fatal(err)
 	}
 	p, _ = st.Get(ctx, 1, plc.ID)

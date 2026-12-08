@@ -105,8 +105,8 @@ func (p *pdfWriter) diagram(d *Diagram) {
 			continue
 		}
 		// From border to border: the boxes are drawn first, the lines over them.
-		x1, y1 := edge(a, b.X+b.W/2, b.Y+b.H/2)
-		x2, y2 := edge(b, a.X+a.W/2, a.Y+a.H/2)
+		x1, y1 := edge(&a, b.X+b.W/2, b.Y+b.H/2)
+		x2, y2 := edge(&b, a.X+a.W/2, a.Y+a.H/2)
 		col := [3]uint8{82, 82, 91}
 		if l.Alert {
 			col = red
@@ -136,7 +136,7 @@ func orderBoxes(bs []DiagramBox) []string {
 }
 
 // edge is where the line from a box's center towards (tx, ty) leaves the box.
-func edge(b DiagramBox, tx, ty float64) (float64, float64) {
+func edge(b *DiagramBox, tx, ty float64) (float64, float64) {
 	cx, cy := b.X+b.W/2, b.Y+b.H/2
 	dx, dy := tx-cx, ty-cy
 	if dx == 0 && dy == 0 {

@@ -318,7 +318,8 @@ func ParseCSAF(raw []byte) (*Advisory, error) {
 		seen[id] = true
 		a.Products = append(a.Products, p)
 	}
-	for _, v := range d.Vulnerabilities {
+	for iV := range d.Vulnerabilities {
+		v := &d.Vulnerabilities[iV]
 		x := Vulnerability{CVE: strings.TrimSpace(v.CVE), Title: strings.TrimSpace(v.Title), Affected: []string{}, Fixed: []string{},
 			Remediations: []Remediation{}}
 		if v.CWE != nil {

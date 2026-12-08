@@ -75,7 +75,7 @@ func (s *Store) ImportAdvisory(ctx context.Context, org int, raw []byte, source,
 	var existing sql.NullInt64
 	_ = tx.QueryRowContext(ctx, `SELECT id FROM ot_advisories WHERE org_id = $1 AND tracking_id = $2`, org, adv.TrackingID).Scan(&existing)
 	res.Updated = existing.Valid
-	if err := tx.QueryRowContext(ctx, `INSERT INTO ot_advisories (org_id, tracking_id, title, publisher, version, release_date, current_release,
+	if err = tx.QueryRowContext(ctx, `INSERT INTO ot_advisories (org_id, tracking_id, title, publisher, version, release_date, current_release,
 		source, url, sha256, products, notes, imported_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 		ON CONFLICT (org_id, tracking_id) DO UPDATE SET title = EXCLUDED.title, publisher = EXCLUDED.publisher, version = EXCLUDED.version,
 			release_date = EXCLUDED.release_date, current_release = EXCLUDED.current_release, source = EXCLUDED.source, url = EXCLUDED.url,
@@ -89,13 +89,13 @@ func (s *Store) ImportAdvisory(ctx context.Context, org int, raw []byte, source,
 		v := &adv.Vulns[i]
 		key := v.CVE
 		var vid int64
-		err := tx.QueryRowContext(ctx, `SELECT id FROM ot_advisory_vulns WHERE advisory_id = $1 AND (($2 <> '' AND cve = $2) OR ($2 = '' AND title = $3))
+		err = tx.QueryRowContext(ctx, `SELECT id FROM ot_advisory_vulns WHERE advisory_id = $1 AND (($2 <> '' AND cve = $2) OR ($2 = '' AND title = $3))
 			ORDER BY id LIMIT 1`, res.AdvisoryID, key, v.Title).Scan(&vid)
 		args := []interface{}{org, res.AdvisoryID, v.CVE, v.Title, v.CWE, v.CVSS3, v.CVSS3Vector, v.CVSS4, v.CVSS4Vector, v.KEV,
 			encodeJSON(v.Affected), encodeJSON(v.Fixed), encodeJSON(v.Remediations), i}
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
-			if err := tx.QueryRowContext(ctx, `INSERT INTO ot_advisory_vulns (org_id, advisory_id, cve, title, cwe, cvss3, cvss3_vector, cvss4,
+			if err = tx.QueryRowContext(ctx, `INSERT INTO ot_advisory_vulns (org_id, advisory_id, cve, title, cwe, cvss3, cvss3_vector, cvss4,
 				cvss4_vector, kev, affected, fixed, remediations, position) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
 				args...).Scan(&vid); err != nil {
 				return nil, err
@@ -103,7 +103,7 @@ func (s *Store) ImportAdvisory(ctx context.Context, org int, raw []byte, source,
 		case err != nil:
 			return nil, err
 		default:
-			if _, err := tx.ExecContext(ctx, `UPDATE ot_advisory_vulns SET cve = $3, title = $4, cwe = $5, cvss3 = $6, cvss3_vector = $7,
+			if _, err = tx.ExecContext(ctx, `UPDATE ot_advisory_vulns SET cve = $3, title = $4, cwe = $5, cvss3 = $6, cvss3_vector = $7,
 				cvss4 = $8, cvss4_vector = $9, kev = $10, affected = $11, fixed = $12, remediations = $13, position = $14
 				WHERE id = $15 AND org_id = $1 AND advisory_id = $2`, append(args, vid)...); err != nil {
 				return nil, err
@@ -111,11 +111,11 @@ func (s *Store) ImportAdvisory(ctx context.Context, org int, raw []byte, source,
 		}
 		keep = append(keep, vid)
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM ot_advisory_vulns WHERE advisory_id = $1 AND NOT (id = ANY($2::bigint[]))`, res.AdvisoryID,
+	if _, err = tx.ExecContext(ctx, `DELETE FROM ot_advisory_vulns WHERE advisory_id = $1 AND NOT (id = ANY($2::bigint[]))`, res.AdvisoryID,
 		int64Array(keep)); err != nil {
 		return nil, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err = tx.Commit(); err != nil {
 		return nil, err
 	}
 	mr, err := s.RunMatching(ctx, org)
@@ -181,7 +181,7 @@ func (s *Store) loadAdvisories(ctx context.Context, org int, only int64) ([]*Adv
 		var a Advisory
 		var products []byte
 		var at time.Time
-		if err := rows.Scan(&a.ID, &a.TrackingID, &a.Title, &a.Publisher, &a.Version, &a.ReleaseDate, &a.CurrentRelease, &a.Source, &a.URL,
+		if err = rows.Scan(&a.ID, &a.TrackingID, &a.Title, &a.Publisher, &a.Version, &a.ReleaseDate, &a.CurrentRelease, &a.Source, &a.URL,
 			&a.SHA256, &products, &a.Notes, &a.ImportedBy, &at); err != nil {
 			_ = rows.Close()
 			return nil, err
@@ -249,7 +249,7 @@ func (s *Store) RunMatching(ctx context.Context, org int) (*MatchRun, error) {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('ot_vuln_matches'), $1)`, org); err != nil {
+	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('ot_vuln_matches'), $1)`, org); err != nil {
 		return nil, err
 	}
 	assets, err := loadForMerge(ctx, tx, org)
@@ -269,7 +269,7 @@ func (s *Store) RunMatching(ctx context.Context, org int) (*MatchRun, error) {
 				found[[2]int64{a.ID, v.ID}] = true
 				run.Matches++
 				var inserted bool
-				if err := tx.QueryRowContext(ctx, `INSERT INTO ot_vuln_matches (org_id, asset_id, vuln_id, product_id, confidence, reasons)
+				if err = tx.QueryRowContext(ctx, `INSERT INTO ot_vuln_matches (org_id, asset_id, vuln_id, product_id, confidence, reasons)
 					VALUES ($1, $2, $3, $4, $5, $6)
 					ON CONFLICT (asset_id, vuln_id) DO UPDATE SET product_id = EXCLUDED.product_id, confidence = EXCLUDED.confidence,
 						reasons = EXCLUDED.reasons, matched_at = NOW()
@@ -471,7 +471,7 @@ func (s *Store) Matches(ctx context.Context, org int, f MatchFilter) ([]VulnMatc
 		var zone, action sql.NullInt64
 		var c3, c4 sql.NullFloat64
 		var reasons, rem []byte
-		if err := rows.Scan(&x.ID, &x.AssetID, &x.AssetName, &x.AssetIP, &x.Vendor, &x.Model, &x.Firmware, &x.Criticality, &zone, &x.ZoneName,
+		if err = rows.Scan(&x.ID, &x.AssetID, &x.AssetName, &x.AssetIP, &x.Vendor, &x.Model, &x.Firmware, &x.Criticality, &zone, &x.ZoneName,
 			&x.VulnID, &x.CVE, &x.Title, &c3, &c4, &x.KEV, &x.AdvisoryID, &x.TrackingID, &x.Publisher, &x.ProductID, &x.ProductName,
 			&x.Confidence, &reasons, &x.Status, &x.Note, &x.DecidedBy, &x.DecidedAt, &rem, &action, &x.ActionStatus); err != nil {
 			_ = rows.Close()
@@ -570,6 +570,8 @@ type ActionInput struct {
 // again finds it), its title the CVE and the asset, its description the
 // advisory and what it says to do, due by the severity (30 days for a
 // known exploited or critical one, 90 for a high one, 365 otherwise).
+//
+//nolint:gocyclo // the action is built field by field
 func (s *Store) CreateAction(ctx context.Context, org int, id int64, in *ActionInput, a *Actor) (int64, bool, error) {
 	if !a.Writer {
 		return 0, false, ErrForbidden

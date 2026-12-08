@@ -21,6 +21,8 @@ type segment struct {
 }
 
 // ParseVersion splits a version into segments ("" for nothing usable).
+//
+//nolint:gocyclo // one case per kind of character
 func ParseVersion(s string) []segment {
 	s = strings.TrimSpace(strings.ToLower(s))
 	s = strings.TrimPrefix(s, "firmware")
@@ -228,6 +230,8 @@ func ParseRange(s string) (Range, bool) {
 // equal or a not-equal decides on its own; the others, sorted by version,
 // make intervals — a first "<" or "<=", a last ">" or ">=", and each ">"
 // or ">=" followed by a "<" or "<=".
+//
+//nolint:gocyclo // the vers algorithm, case by case
 func (r *Range) Contains(v string) (bool, bool) {
 	if r.All {
 		return true, true
