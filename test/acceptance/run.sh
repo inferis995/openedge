@@ -38,7 +38,11 @@
 # altered behind its back found by the chain verification, a HACCP cold
 # room's deviation with its alarm, signed corrective action and log PDF, a
 # retention run archiving then deleting outside a legal hold, the modules
-# off and another organization kept out.
+# off and another organization kept out. And the OT security assessments
+# (assessment.sh): an assessor assigned to one organization, an interview
+# answered through the CLI and MCP, evidence, the signed sign-off that
+# freezes it into the audit chain, the PDFs, a re-assessment's delta, a
+# tampered snapshot found, remediation actions, other organizations out.
 #
 # The real core-api and the real Modbus, S7 and OPC UA drivers run as
 # processes against Postgres, Redis and Mosquitto; plcsim stands in for the
@@ -2279,6 +2283,7 @@ api PUT "/organizations/$RIVAL/modules" '{"enable":["energy"]}' > /dev/null
 . "$ROOT/test/acceptance/compliance.sh"
 . "$ROOT/test/acceptance/quality_labor.sh"
 . "$ROOT/test/acceptance/batch.sh"
+. "$ROOT/test/acceptance/assessment.sh"
 
 echo
 echo "== $PASS passed, $FAIL failed (logs in $WORK)"

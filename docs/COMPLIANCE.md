@@ -223,6 +223,7 @@ Firme elettroniche → Azioni con firma**, `PUT
 | `batch.confirm` | an operator's confirmation of a batch phase and the values recorded | off |
 | `batch.release` | the electronic batch record up to its release (length and head hash); two-person rule: not who started the batch | **required**, two-person rule on |
 | `haccp.corrective_action` | the deviation and the action taken | **required** |
+| `assessment.approve` | an OT security assessment's sign-off: frameworks, zones, the SHA-256 of its answers, compliance and gaps ([ASSESSMENT.md](ASSESSMENT.md)); two-person rule available (not the lead assessor) | **required** |
 | `record.approve` | a report, a day's HACCP log, the validation pack, an access review… | **required**, two-person rule on |
 | `access_review.sign` | the review's snapshot | **required** |
 

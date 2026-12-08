@@ -76,6 +76,21 @@ PDF; a second batch is held by the refused setpoint and aborted, its record
 altered behind the database's back is found; the namespace, CLI, MCP, the
 module off and another organization kept out.
 
+It also checks the OT security assessments (`assessment.sh`,
+docs/ASSESSMENT.md), last: a consultant with the assessor role and no
+organization, assigned to the acceptance organization and kept out of
+everything else there and of the rival; an assessment with NIS2, IEC
+62443-3-3 (two zones at SL 2 and 3) and the quick check; answers from a CSV
+through the CLI and per zone through MCP; a photo with its SHA-256, HTML
+refused, an upload retried once stored once; the customer's operator reading
+and commenting but not answering; compliance, SL-A and gaps by risk; review,
+the sign-off refused without an electronic signature and from MCP, then
+signed, the snapshot's hash in the audit chain and nothing changing
+afterwards; the PDFs' sections in Italian and English, CSV, Excel and JSON;
+a re-assessment with its delta and its snapshot chained to the first, a
+snapshot changed behind the database found; remediation actions closed by
+their owner; another organization kept out and the module switched off.
+
 It also checks the custom fields (`customfields.sh`, docs/CUSTOM_FIELDS.md),
 right after the MES: fields defined on orders and lots through the API (a
 required job number with its format, a choice with a default, a mould locked
