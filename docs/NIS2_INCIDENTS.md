@@ -87,6 +87,12 @@ same one (200). Any member may do it — an operator in front of the console.
 A generic event (a SIEM, an OT finding) opens one through `POST
 /api/incidents` with `source` and `source_ref`.
 
+**From an IDS detection.** The passive IDS ([OT_IDS.md](OT_IDS.md)) opens an
+incident of source `ot_finding` for a detection — by itself from the
+severity its settings name, or with *Apri incidente NIS2* on the detection —
+with the detection's id in `source_ref`, its alarm linked, and the source and
+destination OT assets as affected assets.
+
 ## Classification: the taxonomy
 
 The shipped taxonomy follows the **Reference Security Incident Taxonomy

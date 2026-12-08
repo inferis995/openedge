@@ -1457,6 +1457,7 @@ func main() {
 		registerNIS2(router, database, reportService, haNode)
 		// OT asset inventory, vulnerabilities, zones and conduits (docs/OT_ASSETS.md).
 		registerOTAssets(router, database, mqttClient, reportService)
+		registerOTIDSRisk(router, database, reportService) // passive IDS and risk assessment (docs/OT_IDS.md, docs/OT_RISK.md)
 
 		// Dashboard overview — un singolo endpoint che aggrega tutto
 		// quello che la pagina dashboard mostra (system / alarms / gateways

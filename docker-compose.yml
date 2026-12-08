@@ -864,6 +864,46 @@ services:
     networks:
       - openedge-net
 
+  # Passive OT sensor (docs/OT_IDS.md). Optional, off by default:
+  #   OT_SENSOR_INTERFACE=eth1 OT_SENSOR_TOKEN=oes_… \
+  #   docker compose --profile ot-sensor up -d ot-sensor
+  # It listens on the mirror (SPAN) port with the host's network — it
+  # sends nothing there — and ships its batches to core-api over HTTPS
+  # (OT_SENSOR_URL; OT_SENSOR_CA_FILE for a private CA, OT_SENSOR_CERT_FILE
+  # and OT_SENSOR_KEY_FILE for mutual TLS). The token is made in
+  # Impostazioni › Moduli › Sensori IDS. Usually run on a box of its own
+  # next to the switch, with this service only.
+  ot-sensor:
+    profiles: ["ot-sensor"]
+    build:
+      context: .
+      dockerfile: services/ot-sensor/Dockerfile
+    image: openedge-ot-sensor:latest
+    container_name: openedge-ot-sensor
+    network_mode: host
+    cap_drop: ["ALL"]
+    cap_add: ["NET_RAW", "NET_ADMIN"]
+    read_only: true
+    mem_limit: ${OT_SENSOR_MEM_LIMIT:-512m}
+    pids_limit: 64
+    environment:
+      OT_SENSOR_URL: ${OT_SENSOR_URL:-https://localhost}
+      OT_SENSOR_TOKEN: ${OT_SENSOR_TOKEN:-}
+      OT_SENSOR_INTERFACE: ${OT_SENSOR_INTERFACE:-}
+      OT_SENSOR_PCAP_DIR: ${OT_SENSOR_PCAP_DIR:-}
+      OT_SENSOR_WINDOW: ${OT_SENSOR_WINDOW:-60s}
+      OT_SENSOR_CA_FILE: ${OT_SENSOR_CA_FILE:-}
+      OT_SENSOR_CERT_FILE: ${OT_SENSOR_CERT_FILE:-}
+      OT_SENSOR_KEY_FILE: ${OT_SENSOR_KEY_FILE:-}
+    volumes:
+      - ot-sensor-queue:/var/lib/ot-sensor
+    security_opt:
+      - no-new-privileges:true
+    restart: always
+    logging:
+      driver: "json-file"
+      options: {max-size: "10m", max-file: "3"}
+
 networks:
   openedge-net:
     driver: bridge
@@ -871,6 +911,9 @@ networks:
 
 volumes:
   pgdata:
+    driver: local
+  # The OT sensor's queue of batches not yet delivered (profile ot-sensor).
+  ot-sensor-queue:
     driver: local
   # Where the scheduled backup writes. See the note on core-api's mount.
   backups:

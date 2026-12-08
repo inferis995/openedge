@@ -57,6 +57,7 @@ import { qualityLaborRoutes, qualityLaborSettingsRoutes } from '@/routes/quality
 import { assessmentRoutes, assessmentSettingsRoutes } from '@/routes/assessmentRoutes';
 import { incidentRoutes, incidentSettingsRoutes } from '@/routes/incidentRoutes';
 import { otAssetsRoutes, otAssetsSettingsRoutes } from '@/routes/otAssetsRoutes';
+import { otIdsRiskRoutes, otIdsRiskSettingsRoutes } from '@/routes/otIdsRiskRoutes';
 import ErpConnectorsPage from '@/pages/ErpConnectorsPage';
 import AuditTrailPage from '@/pages/AuditTrailPage';
 import SignaturesPage from '@/pages/SignaturesPage';
@@ -255,6 +256,7 @@ function App() {
                     {assessmentRoutes()}
                     {incidentRoutes()}
                     {otAssetsRoutes()}
+                    {otIdsRiskRoutes()}
                     {batchRoutes}
                     <Route path="/compliance/audit" element={<AuditTrailPage />} />
                     <Route path="/compliance/signatures" element={<SignaturesPage />} />
@@ -284,6 +286,7 @@ function App() {
                         {assessmentSettingsRoutes()}
                         {incidentSettingsRoutes()}
                         {otAssetsSettingsRoutes()}
+                        {otIdsRiskSettingsRoutes()}
                         <Route path="modules/scheduling" element={<SchedulingSettingsPage />} />
                         <Route path="notifications" element={<SystemSection section="notifications" />} />
                         <Route path="notifications/escalation" element={<AlarmEscalationPage />} />

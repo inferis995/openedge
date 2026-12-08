@@ -84,6 +84,33 @@ How this file is kept (docs/RELEASES.md):
 
 ### Added
 
+- **Passive OT monitoring (IDS) and OT risk assessment** (pack Sicurezza OT e
+  NIS2, modules `ot_ids` and `ot_risk`, docs/OT_IDS.md and docs/OT_RISK.md).
+  An optional sensor (`services/ot-sensor`, compose profile `ot-sensor`, off
+  by default) listens on a mirror port or reads pcap files, never sends a
+  packet, decodes Modbus/TCP, S7comm, EtherNet/IP-CIP, BACnet/IP, DNP3,
+  IEC 104 and OPC UA functions with ARP/DHCP/LLDP, and ships per-minute
+  summaries over HTTPS with its own token (optional mTLS) through a disk
+  queue. core-api learns the expected behavior (7 days by default, per
+  organization or zone), then detects new devices, talkers and protocols,
+  write/program/stop/firmware commands from unexpected sources, cross-zone
+  flows without a conduit, scans, address conflicts, silent sensors; as
+  ISA-18.2 alarms (type `ot_ids`), and NIS2 incidents through a hook when an
+  incident module registers. Acknowledge, "add to expected behavior", close,
+  in bulk. The hosts seen join the inventory as the source `passive`
+  (confidence 50) and their flows the inventory's flows. The risk
+  assessment: threat scenarios per zone and conduit from a catalog of twenty
+  OT threats (the organization adds its own), configurable likelihood and
+  impact scales, inherent and residual risk with countermeasures checked
+  against the assessments' answers, remediated vulnerabilities and the IDS's
+  coverage, an explained SL-T suggestion to apply, acceptance by electronic
+  signature (`ot_risk.accept`) or approval — never by the MCP server —,
+  treatment actions (`remediation_actions.source = risk`), heat map,
+  register, reviews and trend, report `ot-risk-assessment` and two sections
+  in the assessment's technical report. CLI `openedge ot ids|detections|ack|
+  accept-expected|sensors|learn|risks|risk-create|risk-sl|heatmap|…`, ten MCP
+  tools (275 in all with the NIS2 incidents and SIEM export).
+
 - **NIS2 incidents** (pack Sicurezza OT e NIS2, module `nis2_incidents`,
   docs/NIS2_INCIDENTS.md). An incident register with detection and
   awareness times, the ENISA RSIT taxonomy (replaceable per organization),
@@ -1135,6 +1162,9 @@ How this file is kept (docs/RELEASES.md):
   topic: only the first was ever updated.
 
 ### Dependencies
+
+- `github.com/gopacket/gopacket` v1.8.1 (BSD-3-Clause): the passive OT
+  sensor's frame decoding, pcap/pcapng reading and AF_PACKET capture, pure Go.
 
 - Added `github.com/signintech/gopdf` v0.38.7 (MIT, pure Go; with
   `phpdave11/gofpdi`) for the PDF reports. `golang.org/x/image` (BSD,

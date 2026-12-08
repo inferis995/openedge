@@ -96,13 +96,14 @@
     "lifecycle": { "in_service": "In service", "spare": "Spare", "decommissioned": "Decommissioned" },
     "crit": { "1": "very low", "2": "low", "3": "medium", "4": "high", "5": "critical" },
     "source": {
-      "manual": "By hand", "identify": "From the device", "csv": "File", "openedge": "OpenEdge", "zeek_identity": "Zeek (identity)", "zeek": "Zeek"
+      "manual": "By hand", "identify": "From the device", "csv": "File", "openedge": "OpenEdge", "zeek_identity": "Zeek (identity)", "zeek": "Zeek", "passive": "Passive sensor"
     },
     "source_help": {
       "manual": "Entered or corrected by a person: not overwritten",
       "identify": "Read from the device by the driver's identify step",
       "csv": "From an imported CSV/XLSX file",
       "openedge": "From the gateways' configuration and the drivers' discoveries",
+      "passive": "Seen on the wire by the passive IDS sensor (addresses, DHCP/LLDP names, protocols served)",
       "zeek_identity": "Identity announced on the wire, from the ICSNPP logs",
       "zeek": "Seen in the network's Zeek logs"
     },

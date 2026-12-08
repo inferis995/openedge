@@ -175,7 +175,7 @@ for at in [x.start() for x in re.finditer(r'\{\"jsonrpc\"', raw)]:
     m = json.JSONDecoder().raw_decode(raw[at:])[0]
     out[m.get('id')] = m
 print('protocol_not_allowed' in out[2]['result']['content'][0]['text'],
-      len([t for t in out[3]['result']['tools'] if '_ot_' in t['name'] or t['name'].endswith('_ot') or 'zeek' in t['name'] or 'csaf' in t['name'] or t['name'] == 'create_vulnerability_action']))" 2> /dev/null)"
+      len([t for t in out[3]['result']['tools'] if ('_ot_' in t['name'] and '_ot_ids' not in t['name'] and '_ot_risk' not in t['name']) or t['name'].endswith('_ot') or 'zeek' in t['name'] or 'csaf' in t['name'] or t['name'] == 'create_vulnerability_action']))" 2> /dev/null)"
 
 # ── Another organization, and the modules off ────────────────────────────
 check "the rival: our asset, zone and match not found, nothing listed" "404 404 404 0" \

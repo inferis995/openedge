@@ -911,6 +911,7 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 	tools = append(tools, assessmentTools()...)
 	tools = append(tools, nis2Tools()...)
 	tools = append(tools, otAssetTools()...)
+	tools = append(tools, otIDSRiskTools()...)
 	for i := range tools {
 		tools[i].Annotations = annotateTool(tools[i].Name)
 		addOrgArg(&tools[i])
@@ -1190,6 +1191,9 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		return out, err
 	}
 	if out, ok, err := s.otAssetTool(name, args); ok {
+		return out, err
+	}
+	if out, ok, err := s.otIDSRiskTool(name, args); ok {
 		return out, err
 	}
 	switch name {

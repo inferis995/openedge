@@ -133,3 +133,4 @@ openedge-linux
 
 # Zeek log fixtures for the OT inventory tests
 !internal/otassets/testdata/zeek/*.log
+

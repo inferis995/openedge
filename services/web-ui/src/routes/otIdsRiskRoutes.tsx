@@ -1,0 +1,29 @@
+// The pages of the passive IDS and of the risk assessment (Sicurezza OT
+// pack, docs/OT_IDS.md, docs/OT_RISK.md), mounted by App.tsx with one line
+// each. Called as functions: the router reads <Route> elements among its
+// children.
+import { Route } from 'react-router-dom';
+import OtIdsPage from '@/pages/ot/OtIdsPage';
+import OtIdsSettingsPage from '@/pages/ot/OtIdsSettingsPage';
+import OtRiskPage from '@/pages/ot/OtRiskPage';
+import OtRiskSettingsPage from '@/pages/ot/OtRiskSettingsPage';
+
+/** The operational pages, inside the main layout. */
+export function otIdsRiskRoutes() {
+    return (
+        <>
+            <Route path="/ot/ids" element={<OtIdsPage />} />
+            <Route path="/ot/risk" element={<OtRiskPage />} />
+        </>
+    );
+}
+
+/** The settings pages, children of /settings. */
+export function otIdsRiskSettingsRoutes() {
+    return (
+        <>
+            <Route path="modules/ot-ids" element={<OtIdsSettingsPage />} />
+            <Route path="modules/ot-risk" element={<OtRiskSettingsPage />} />
+        </>
+    );
+}

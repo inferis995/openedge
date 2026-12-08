@@ -1880,6 +1880,7 @@ func runAutoMigrations(db *sql.DB) error {
 	MigrateQualityLabor(context.Background(), db) // non-conformities, CAPA, operator labor time (docs/QUALITY_NC.md, docs/LABOR.md)
 	MigrateAssessment(context.Background(), db)   // OT security assessments, NIS2 / IEC 62443 (docs/ASSESSMENT.md)
 	MigrateOTAssets(context.Background(), db)     // OT asset inventory, vulnerabilities, zones and conduits (docs/OT_ASSETS.md)
+	MigrateOTIDSRisk(context.Background(), db)    // passive IDS and risk assessment (docs/OT_IDS.md, docs/OT_RISK.md)
 	MigrateMESPerformance(db)                     // the MES's indexes for a large plant (docs/MES_PERFORMANCE.md)
 	// NIS2 incidents and their reporting timeline, the SIEM export's queue
 	// and triggers (docs/NIS2_INCIDENTS.md, docs/SIEM.md).

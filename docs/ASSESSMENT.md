@@ -34,8 +34,13 @@ the NIS2 24/72-hour incident procedure and the SIEM export (modules
 [SIEM.md](SIEM.md)): an incident's response actions are remediation actions
 with `source = 'incident'`, kept out of the assessment's list of actions,
 and its lessons learned name the assessment and the questions whose gaps it
-revealed. Later blocks add passive network monitoring (IDS) and risk
-assessment. An answer carries `links` (assets, zones, platform evidence).
+revealed. The last block adds passive network monitoring
+([OT_IDS.md](OT_IDS.md)) and the risk assessment of zones and conduits
+([OT_RISK.md](OT_RISK.md)): an answer of an assessment can be a risk's
+countermeasure (it counts while it is "yes"), the technical report carries
+the heat map with the suggested SL-T and the risk register, treatment
+actions are remediation actions (`source = risk`). An answer carries `links`
+(assets, zones, platform evidence).
 
 ## Who does what
 
