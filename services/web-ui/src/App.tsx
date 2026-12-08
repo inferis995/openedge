@@ -27,6 +27,7 @@ import AlarmKpiPage from '@/pages/AlarmKpiPage';
 import AlarmEscalationPage from '@/pages/AlarmEscalationPage';
 import UsersPage from '@/pages/UsersPage';
 import RecipesPage from '@/pages/RecipesPage';
+import { batchRoutes } from '@/batchRoutes';
 import DiagnosticsPage from '@/pages/DiagnosticsPage';
 import ReportsPage from '@/pages/ReportsPage';
 import ShiftsPage from '@/pages/ShiftsPage';
@@ -243,6 +244,7 @@ function App() {
                     <Route path="/downtime" element={<DowntimePage />} />
                     <Route path="/spc" element={<SPCPage />} />
                     <Route path="/traceability" element={<TraceabilityPage />} />
+                    {batchRoutes}
                     <Route path="/compliance/audit" element={<AuditTrailPage />} />
                     <Route path="/compliance/signatures" element={<SignaturesPage />} />
                     <Route path="/haccp" element={<HaccpPage />} />

@@ -72,26 +72,28 @@ type Batch struct {
 
 // PhaseRun is a phase of a batch as it executes.
 type PhaseRun struct {
-	ID           int64             `json:"id"`
-	Key          string            `json:"key"`
-	Name         string            `json:"name"`
-	UPKey        string            `json:"up_key"`
-	UPName       string            `json:"up_name"`
-	OpKey        string            `json:"op_key"`
-	OpName       string            `json:"op_name"`
-	Seq          int               `json:"seq"`
-	AssetID      *int              `json:"asset_id,omitempty"`
-	AssetName    string            `json:"asset_name,omitempty"`
-	Predecessors []string          `json:"predecessors"`
-	State        string            `json:"state"`
-	Download     string            `json:"download"`
-	StartedAt    *time.Time        `json:"started_at,omitempty"`
-	EndedAt      *time.Time        `json:"ended_at,omitempty"`
-	RunSeconds   float64           `json:"run_seconds"`
-	TimedOut     bool              `json:"timed_out"`
-	Records      map[string]string `json:"records"`
-	ConfirmedBy  string            `json:"confirmed_by,omitempty"`
-	Def          Phase             `json:"definition"`
+	ID           int64      `json:"id"`
+	Key          string     `json:"key"`
+	Name         string     `json:"name"`
+	UPKey        string     `json:"up_key"`
+	UPName       string     `json:"up_name"`
+	OpKey        string     `json:"op_key"`
+	OpName       string     `json:"op_name"`
+	Seq          int        `json:"seq"`
+	AssetID      *int       `json:"asset_id,omitempty"`
+	AssetName    string     `json:"asset_name,omitempty"`
+	Predecessors []string   `json:"predecessors"`
+	State        string     `json:"state"`
+	Download     string     `json:"download"`
+	StartedAt    *time.Time `json:"started_at,omitempty"`
+	EndedAt      *time.Time `json:"ended_at,omitempty"`
+	RunSeconds   float64    `json:"run_seconds"`
+	// Elapsed is how long it has run so far, held time left out.
+	Elapsed     float64           `json:"elapsed"`
+	TimedOut    bool              `json:"timed_out"`
+	Records     map[string]string `json:"records"`
+	ConfirmedBy string            `json:"confirmed_by,omitempty"`
+	Def         Phase             `json:"definition"`
 	// Waiting: running and waiting for the operator's confirmation.
 	Waiting bool `json:"waiting"`
 
@@ -303,6 +305,10 @@ func (s *Store) GetBatch(ctx context.Context, org int, id int64) (*Batch, error)
 	b = &list[0]
 	if b.Phases, err = s.phases(ctx, s.DB, id); err != nil {
 		return nil, err
+	}
+	now := s.now()
+	for i := range b.Phases {
+		b.Phases[i].Elapsed = round(b.Phases[i].elapsed(now))
 	}
 	if err = s.assetNames(ctx, org, b.Phases); err != nil {
 		return nil, err

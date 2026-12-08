@@ -13,6 +13,7 @@
 //  - settingsSections: everything that configures the product, in one
 //    Impostazioni area with its own menu (/settings/…).
 import type { LucideIcon } from 'lucide-react';
+import { batchNavItems } from './navigation.batch';
 import {
     Activity, BarChart3, Bell, Building2, Calculator, ChefHat, ClipboardList, Clock, Cpu, Factory,
     FileText, FolderTree, Gauge, History, LayoutDashboard, LayoutTemplate, Map, MapPin,
@@ -246,6 +247,7 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
                 { key: 'nav.downtime', path: '/downtime', icon: PauseCircle, hint: 'nav.hint.downtime' },
                 { key: 'nav.shifts', path: '/shifts', icon: Clock, hint: 'nav.hint.shifts' },
                 { key: 'nav.recipes', path: '/recipes', icon: ChefHat, hint: 'nav.hint.recipes' },
+                ...batchNavItems,
                 { key: 'nav.spc', path: '/spc', icon: Activity, hint: 'nav.hint.spc' },
                 { key: 'nav.traceability', path: '/traceability', icon: GitBranch, hint: 'nav.hint.traceability' },
             ],
