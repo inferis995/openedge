@@ -124,7 +124,7 @@ export default function OtIdsSettingsPage() {
 
             {form && (
                 <section className="space-y-3">
-                    <h2 className="text-base font-semibold">{t('otids.set.behaviour')}</h2>
+                    <h2 className="text-base font-semibold">{t('otids.set.behavior')}</h2>
                     <div className="rounded-md border p-3 text-sm">
                         {form.learning
                             ? t('otids.learning_until', { date: fmt(form.learning_until) })

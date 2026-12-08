@@ -110,7 +110,7 @@
       "token_how": "Sulla macchina del sensore, collegata alla porta mirror:",
       "token_saved": "L'ho salvato",
       "copy": "Copia", "copied": "Copiato",
-      "behaviour": "Comportamento atteso e rilevamenti",
+      "behavior": "Comportamento atteso e rilevamenti",
       "learned_until": "Apprendimento concluso il {{date}}.",
       "not_learning": "Nessun periodo di apprendimento: inizia con il primo sensore.",
       "learn_days": "Giorni", "forget": "Dimentica ciò che era stato appreso (le voci accettate restano)", "learn": "Avvia apprendimento",
