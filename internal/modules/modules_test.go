@@ -76,7 +76,7 @@ func TestCoreAndPacks(t *testing.T) {
 		}
 	}
 	want := map[string][]string{
-		PackProduction: {OEE, Shifts, Recipes, Maintenance, KPIs, ProductionOrders, Downtime, CMMS},
+		PackProduction: {OEE, Shifts, Recipes, Maintenance, KPIs, ProductionOrders, Downtime, Scheduling, CMMS},
 		PackQuality:    {Quality, Traceability},
 		PackBuildings:  {Equipment, Schedules, FDD},
 		PackAirport:    {Airport},
@@ -105,7 +105,11 @@ func TestCoreAndPacks(t *testing.T) {
 	if got := Dependencies(Traceability); !reflect.DeepEqual(got, []string{ProductionOrders}) {
 		t.Errorf("traceability requires %v", got)
 	}
-	if got := Dependents(ProductionOrders); !reflect.DeepEqual(got, []string{Traceability}) {
+	// Scheduling plans the orders.
+	if got := Dependencies(Scheduling); !reflect.DeepEqual(got, []string{ProductionOrders}) {
+		t.Errorf("scheduling requires %v", got)
+	}
+	if got := Dependents(ProductionOrders); !reflect.DeepEqual(got, []string{Scheduling, Traceability}) {
 		t.Errorf("production orders needed by %v", got)
 	}
 	// Signatures are recorded in the audit trail: no signatures without it.
@@ -130,8 +134,10 @@ func TestResolve(t *testing.T) {
 		{"switching on oee brings shifts back", []string{OEE, Shifts, Recipes}, []string{OEE}, nil, []string{Recipes}},
 		{"switching on shifts leaves oee off", []string{OEE, Shifts}, []string{Shifts}, nil, []string{OEE, Downtime}},
 		{"the Qualità pack off", nil, nil, []string{Quality, Traceability}, []string{Quality, Traceability}},
-		{"orders off take traceability", nil, nil, []string{ProductionOrders}, []string{ProductionOrders, Traceability}},
+		{"orders off take traceability and scheduling", nil, nil, []string{ProductionOrders}, []string{ProductionOrders, Scheduling, Traceability}},
 		{"traceability on brings orders back", []string{ProductionOrders, Traceability}, []string{Traceability}, nil, []string{}},
+		{"scheduling on brings orders back, traceability stays off", []string{ProductionOrders, Scheduling, Traceability}, []string{Scheduling}, nil, []string{Traceability}},
+		{"scheduling off alone", nil, nil, []string{Scheduling}, []string{Scheduling}},
 		{"a whole pack off", nil, nil, []string{Equipment, Schedules, FDD}, []string{Equipment, Schedules, FDD}},
 		{"equipment off takes fdd", nil, nil, []string{Equipment}, []string{Equipment, FDD}},
 		{"fdd on brings equipment back", []string{Equipment, FDD}, []string{FDD}, nil, []string{}},
@@ -170,6 +176,7 @@ func TestOwnerOfRoute(t *testing.T) {
 		"/api/production-orders/:id/actions":                         ProductionOrders,
 		"/api/erp/connectors/:id/export.csv":                         ProductionOrders,
 		"/api/downtime/pareto":                                       Downtime,
+		"/api/scheduling/plans/:id/moves":                            Scheduling,
 		"/api/quality/characteristics/:id/chart":                     Quality,
 		"/api/traceability/lots/:id/trace":                           Traceability,
 		"/api/compliance/audit/verify":                               DataIntegrity,

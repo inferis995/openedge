@@ -37,6 +37,8 @@ import RulesPage from '@/pages/RulesPage';
 import OEEProfilesPage from '@/pages/OEEProfilesPage';
 import ProductionOrdersPage from '@/pages/ProductionOrdersPage';
 import ArticlesPage from '@/pages/ArticlesPage';
+import SchedulingPage from '@/pages/SchedulingPage';
+import SchedulingSettingsPage from '@/pages/settings/SchedulingSettingsPage';
 import CustomFieldsPage from '@/pages/settings/CustomFieldsPage';
 import FddPage from '@/pages/FddPage';
 import FddEquipmentPage from '@/pages/FddEquipmentPage';
@@ -239,6 +241,7 @@ function App() {
                     <Route path="/production-orders" element={<ProductionOrdersPage />} />
                     <Route path="/production-orders/:id" element={<ProductionOrdersPage />} />
                     <Route path="/articles" element={<ArticlesPage />} />
+                    <Route path="/scheduling" element={<SchedulingPage />} />
                     <Route path="/operator-panel" element={<OperatorPanelPage />} />
                     <Route path="/downtime" element={<DowntimePage />} />
                     <Route path="/spc" element={<SPCPage />} />
@@ -267,6 +270,7 @@ function App() {
                         <Route path="modules/retention" element={<RetentionPage />} />
                         <Route path="modules/oee-profiles" element={<OEEProfilesPage />} />
                         <Route path="modules/custom-fields" element={<CustomFieldsPage />} />
+                        <Route path="modules/scheduling" element={<SchedulingSettingsPage />} />
                         <Route path="notifications" element={<SystemSection section="notifications" />} />
                         <Route path="notifications/escalation" element={<AlarmEscalationPage />} />
                         <Route path="security" element={<SecurityPage />} />

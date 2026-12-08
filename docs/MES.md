@@ -30,6 +30,16 @@ statistics), `internal/mes/erp` (mapping, CSV, JSON), `internal/db/mes.go`
 (tables), `internal/handlers/mes.go` (HTTP), `services/core-api/mes.go`
 (routes, runtime, namespace, alarms, ERP scheduler).
 
+## Scheduling
+
+The orders and their routings are planned with finite capacity by the module
+`scheduling` ([SCHEDULING.md](SCHEDULING.md)): a Gantt of the machines,
+draft plans compared, the published plan writing `planned_start` and
+`planned_end` on the orders and their operations (and on `…/_order`), checked
+against the floor and replanned from now. It adds to the orders a `priority`
+(1–9), a `due_at` and a `release_at`, to the operations `alt_asset_ids` and
+`transfer_s` (and their planned start and end).
+
 ## Custom fields and articles
 
 Orders, the operations of a routing, lots, stops and quality samples carry
@@ -482,7 +492,7 @@ says so in the document.
 
 | Topic | What |
 |---|---|
-| `uns/{org}/{site}/{area}/{line}/{machine}/_order` | retained: the machine's current order (`order_id`, `code`, `item`, `status`, `quantity`, `good`, `scrap`, `progress`, `started_at`, `custom`, `ts`) with, for a routing, its `operation` (`id`, `seq`, `name`, `work_center`, `machine`, `status`, `quantity`, `good`, `scrap`, `progress`, `external_ref`, `custom`), `{"status":"none"}` when none is active; `custom` holds the custom fields everybody sees |
+| `uns/{org}/{site}/{area}/{line}/{machine}/_order` | retained: the machine's current order (`order_id`, `code`, `item`, `status`, `quantity`, `good`, `scrap`, `progress`, `started_at`, `planned_start` and `planned_end` of the published plan, `custom`, `ts`) with, for a routing, its `operation` (`id`, `seq`, `name`, `work_center`, `machine`, `status`, `quantity`, `good`, `scrap`, `progress`, `external_ref`, `custom`), `{"status":"none"}` when none is active; `custom` holds the custom fields everybody sees |
 | `…/{machine}/_events/order` | each change of state (`event`: start, pause, resume, complete, close, …, with `previous`) and quantities; an operation's on its machine (`operation.start`, `operation.complete`, … with the `operation`) |
 
 `_order` is a reserved level like `_state` and `_oee`: recorded by the

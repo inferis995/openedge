@@ -13,6 +13,7 @@
 //  - settingsSections: everything that configures the product, in one
 //    Impostazioni area with its own menu (/settings/…).
 import type { LucideIcon } from 'lucide-react';
+import { schedulingNavItems, schedulingSettingsItems } from './navigation.scheduling';
 import {
     Activity, BarChart3, Bell, Building2, Calculator, ChefHat, ClipboardList, Clock, Cpu, Factory,
     FileText, FolderTree, Gauge, History, LayoutDashboard, LayoutTemplate, Map, MapPin,
@@ -95,6 +96,7 @@ const SETTINGS: SettingsSection[] = [
             // The organization's own fields on orders, lots, machines,
             // articles, work orders… (docs/CUSTOM_FIELDS.md).
             { key: 'nav.custom_fields', path: '/settings/modules/custom-fields', icon: ListPlus, hint: 'nav.hint.custom_fields', scope: 'admin' },
+            ...schedulingSettingsItems,
         ],
     },
     {
@@ -242,6 +244,7 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
             items: [
                 { key: 'nav.operator_panel', path: '/operator-panel', icon: MonitorSmartphone, hint: 'nav.hint.operator_panel' },
                 { key: 'nav.production_orders', path: '/production-orders', icon: ClipboardCheck, hint: 'nav.hint.production_orders' },
+                ...schedulingNavItems,
                 { key: 'nav.articles', path: '/articles', icon: PackageSearch, hint: 'nav.hint.articles' },
                 { key: 'nav.downtime', path: '/downtime', icon: PauseCircle, hint: 'nav.hint.downtime' },
                 { key: 'nav.shifts', path: '/shifts', icon: Clock, hint: 'nav.hint.shifts' },

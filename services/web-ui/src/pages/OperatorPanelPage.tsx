@@ -24,6 +24,7 @@ import { CurrentOperationCard } from '@/components/mes/CurrentOperationCard';
 import { CustomFieldsCard } from '@/components/custom-fields/CustomFieldsCard';
 import { ConnectionBanner } from '@/components/verticals/kit';
 import { cn } from '@/lib/utils';
+import { MachineQueueCard } from '@/components/scheduling/MachineQueueCard';
 
 const MACHINE_KEY = 'openedge.operator-panel.machine';
 
@@ -70,6 +71,7 @@ const OperatorPanelPage = () => {
                 <>
                     {on('production_orders') && <CurrentOperationCard asset={machine} />}
                     {on('production_orders') && <OrderCard asset={machine} />}
+                    {on('scheduling') && <MachineQueueCard asset={machine} />}
                     {on('downtime') && <StopsCard asset={machine} />}
                     {on('quality') && <SamplesCard asset={machine} />}
                 </>
