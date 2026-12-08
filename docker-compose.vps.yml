@@ -212,7 +212,7 @@ services:
   #
   #   make vps-up-monitoring     (adds --profile monitoring, checks the extras)
   prometheus:
-    image: prom/prometheus:v3.4.0
+    image: prom/prometheus:v3.16.0
     mem_limit: ${PROMETHEUS_MEM_LIMIT:-1g}
     cpus: ${PROMETHEUS_CPUS:-1.0}
     pids_limit: 256
@@ -230,7 +230,7 @@ services:
       - openedge-net
 
   grafana:
-    image: grafana/grafana:12.0.2
+    image: grafana/grafana:12.4.17
     mem_limit: ${GRAFANA_MEM_LIMIT:-512m}
     cpus: ${GRAFANA_CPUS:-1.0}
     pids_limit: 256
@@ -271,7 +271,7 @@ services:
       - openedge-net
 
   loki:
-    image: grafana/loki:3.5.0
+    image: grafana/loki:3.7.11
     mem_limit: ${LOKI_MEM_LIMIT:-512m}
     cpus: ${LOKI_CPUS:-1.0}
     pids_limit: 256
@@ -284,7 +284,7 @@ services:
       - openedge-net
 
   promtail:
-    image: grafana/promtail:3.5.0
+    image: grafana/promtail:3.6.11
     mem_limit: ${PROMTAIL_MEM_LIMIT:-256m}
     cpus: 0.5
     pids_limit: 128

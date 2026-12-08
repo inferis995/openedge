@@ -133,5 +133,7 @@ describe('interview mode', () => {
         await new Promise((r) => setTimeout(r, 900));
         expect(save).not.toHaveBeenCalled();
         expect(screen.getByText(/the answers do not change/)).toBeTruthy();
-    });
+        // The waits above add up to 5.9 s, past vitest's 5 s default for the
+        // whole test: on a slow runner the first render alone used it up.
+    }, 15000);
 });
