@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import { detectionParams, hoursText, level4, preview } from './otIdsRisk';
+import type { Detection } from '@/api/otIdsRisk';
+
+describe('otIdsRisk', () => {
+    it('writes hour ranges', () => {
+        expect(hoursText([22, 3, 4, 5, 9])).toBe('3–5, 9, 22');
+        expect(hoursText([])).toBe('');
+    });
+
+    it('maps custom bands to the four levels by position', () => {
+        const three = { bands: [{ key: 'verde', max: 6, name: { it: '', en: '' } }, { key: 'giallo', max: 14, name: { it: '', en: '' } }, { key: 'rosso', max: 25, name: { it: '', en: '' } }] };
+        expect(level4(three, 3)).toBe('low');
+        expect(level4(three, 10)).toBe('high');
+        expect(level4(three, 25)).toBe('critical');
+        expect(level4({ bands: [{ key: 'medium', max: 25, name: { it: '', en: '' } }] }, 9)).toBe('medium');
+    });
+
+    it('previews the residual like the server', () => {
+        const p = preview(4, { production: 5, safety: 2 }, [
+            { kind: 'manual', label: 'MFA', reduces: 'likelihood', levels: 1 },
+            { kind: 'manual', label: 'Backup', reduces: 'impact', levels: 2 },
+            { kind: 'ids', label: 'IDS', reduces: 'likelihood', levels: 1, effective: false, credit: 0 },
+        ], 6);
+        expect(p).toEqual({ impact: 5, inherent: 20, residualLikelihood: 3, residualImpact: 3, residual: 9, tolerable: false });
+        expect(preview(1, { safety: 1 }, [{ kind: 'manual', label: 'x', reduces: 'likelihood', levels: 2 }], 6).residual).toBe(1);
+    });
+
+    it('names a detection with its assets', () => {
+        const d = { src_ip: '10.0.0.40', src_asset_name: 'EWS', dst_ip: '10.0.0.10', dst_asset_name: '', protocol: 's7comm', port: 102, transport: 'tcp',
+            code: 'job:0x29', sensor_name: 'S1', evidence: { function: 'PLC Stop' } } as unknown as Detection;
+        const p = detectionParams(d);
+        expect(p.src).toBe('EWS (10.0.0.40)');
+        expect(p.dst).toBe('10.0.0.10');
+        expect(p.fn).toBe('PLC Stop');
+    });
+});

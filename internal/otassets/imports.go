@@ -195,7 +195,7 @@ func (s *Store) ImportZeek(ctx context.Context, org int, files []ZeekFile, inclu
 	if err != nil {
 		return nil, err
 	}
-	n, err := s.saveFlows(ctx, org, importID, z.SortedFlows())
+	n, err := s.saveFlows(ctx, org, &importID, z.SortedFlows())
 	if err != nil {
 		return nil, err
 	}
@@ -206,8 +206,9 @@ func (s *Store) ImportZeek(ctx context.Context, org int, files []ZeekFile, inclu
 	return out, nil
 }
 
-// saveFlows upserts the flows and links them to the assets with their addresses.
-func (s *Store) saveFlows(ctx context.Context, org int, importID int64, flows []*ZeekFlow) (int, error) {
+// saveFlows upserts the flows and links them to the assets with their
+// addresses (importID nil: flows a passive sensor saw, docs/OT_IDS.md).
+func (s *Store) saveFlows(ctx context.Context, org int, importID *int64, flows []*ZeekFlow) (int, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -250,7 +251,7 @@ func (s *Store) saveFlows(ctx context.Context, org int, importID int64, flows []
 				src_asset_id = COALESCE(EXCLUDED.src_asset_id, ot_flows.src_asset_id), dst_asset_id = COALESCE(EXCLUDED.dst_asset_id, ot_flows.dst_asset_id),
 				connections = ot_flows.connections + EXCLUDED.connections, bytes = ot_flows.bytes + EXCLUDED.bytes,
 				first_seen = LEAST(ot_flows.first_seen, EXCLUDED.first_seen), last_seen = GREATEST(ot_flows.last_seen, EXCLUDED.last_seen),
-				import_id = EXCLUDED.import_id`,
+				import_id = COALESCE(EXCLUDED.import_id, ot_flows.import_id)`,
 			org, f.Src, f.Dst, f.Port, f.Transport, f.Service, src, dst, f.Connections, f.Bytes, first, last, importID); err != nil {
 			return 0, err
 		}

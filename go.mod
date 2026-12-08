@@ -26,6 +26,7 @@ require (
 	github.com/gin-contrib/cors v1.7.11
 	github.com/gin-gonic/gin v1.12.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
+	github.com/gopacket/gopacket v1.8.1
 	github.com/gopcua/opcua v0.9.4
 	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4
 	github.com/gosnmp/gosnmp v1.47.0

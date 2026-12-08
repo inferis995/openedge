@@ -2294,6 +2294,7 @@ api PUT "/organizations/$RIVAL/modules" '{"enable":["energy"]}' > /dev/null
 . "$ROOT/test/acceptance/assessment.sh"
 . "$ROOT/test/acceptance/ot_assets.sh"
 . "$ROOT/test/acceptance/nis2.sh"
+. "$ROOT/test/acceptance/ot_ids_risk.sh"
 
 echo
 echo "== $PASS passed, $FAIL failed (logs in $WORK)"

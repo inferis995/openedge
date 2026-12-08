@@ -1,0 +1,130 @@
+{
+  "otids": {
+    "nav": {
+      "ids": "Network detections",
+      "hint": "Passive IDS: new devices, unexpected talkers and commands, cross-zone flows",
+      "settings": "IDS sensors",
+      "settings_hint": "Passive sensors, tokens, learning period, alarms"
+    },
+    "title": "Network detections (passive IDS)",
+    "help": "What the passive sensors see on mirror ports, compared with the learned expected behavior: new devices, new talkers and protocols, write, program, stop and firmware commands from unexpected sources, cross-zone flows without a conduit, scans. Not a certified IDS: an aid to seeing.",
+    "sensors": "Sensors",
+    "add_sensor": "Add a sensor",
+    "no_sensor": "No sensor",
+    "no_sensor_help": "Install the sensor on a mirror (SPAN) port of the switch and register it here: it gets a token to send OpenEdge what it sees. The sensor sends no packet on the plant network.",
+    "learning_until": "Learning period running until {{date}}: the traffic seen becomes the expected behavior, no detection is opened (except flows between zones the conduits do not allow).",
+    "end_learning": "End learning",
+    "end_learning_q": "End the learning period now?",
+    "end_learning_help": "From now on, what is not in the expected behavior opens a detection.",
+    "done": "Done for {{count}} detections",
+    "act_failed": "The operation failed",
+    "incident_opened": "Incident opened",
+    "kpi": {
+      "open": "Open detections",
+      "critical": "Critical or high",
+      "sensors": "Sensors online",
+      "hosts": "Hosts seen",
+      "hosts_help": "Addresses and MACs the sensors saw on the wire; they join the OT inventory as the \"Passive sensor\" source."
+    },
+    "tab": { "detections": "Detections", "baseline": "Expected behavior", "coverage": "Coverage" },
+    "f": {
+      "status": "Status", "severity": "Severity", "any_severity": "Any severity", "at_least": "At least {{s}}", "kind": "Kind", "any_kind": "Any kind",
+      "search": "Search address or text", "origin": "Origin", "any_origin": "Any origin"
+    },
+    "status": {
+      "active": "Open and acknowledged", "open": "Open", "acknowledged": "Acknowledged", "whitelisted": "Expected", "closed": "Closed", "all": "All"
+    },
+    "sev": { "info": "Info", "warning": "Warning", "high": "High", "critical": "Critical", "none": "Never" },
+    "kind": {
+      "new_device": "New device",
+      "new_pair": "New talker pair",
+      "new_protocol": "New protocol",
+      "dangerous_op": "Unexpected command",
+      "off_hours": "Off hours",
+      "cross_zone": "Cross-zone flow not allowed",
+      "scan": "Scan",
+      "ip_conflict": "Address conflict",
+      "sensor_offline": "Sensor silent"
+    },
+    "det": {
+      "new_device": "{{src}} {{hostname}} appeared on the network.",
+      "new_pair": "{{src}} talks to {{dst}} ({{protocol}} {{port}}/{{transport}}) for the first time.",
+      "new_protocol": "{{src}} uses with {{dst}} a protocol never seen between them: {{protocol}} {{port}}/{{transport}}.",
+      "dangerous_op": "{{src}} sends \"{{fn}}\" ({{protocol}}) to {{dst}}: never seen from this source.",
+      "off_hours": "{{src}} talks to {{dst}} at {{hour}}, outside its usual hours.",
+      "cross_zone": "{{src}} → {{dst}} ({{protocol}} {{port}}/{{transport}}) crosses zones with no conduit allowing it.",
+      "scan": "{{src}} tried {{targets}} destinations nobody answered and {{hosts}} new hosts on the same port.",
+      "ip_conflict": "The address {{src}} is claimed by several MACs: {{macs}}.",
+      "sensor_offline": "The sensor {{sensor}} stopped reporting."
+    },
+    "cat": {
+      "read": "read", "write": "write", "program": "program", "control": "control/stop", "firmware": "firmware", "diagnostic": "diagnostic",
+      "discovery": "discovery", "session": "session", "monitor": "monitoring", "other": "other"
+    },
+    "bkind": {
+      "pair": "Pair", "protocol": "Protocol", "op": "Command", "device": "Device", "scanner": "Accepted scanner", "ip_conflict": "Accepted conflict",
+      "cross_zone": "Accepted cross-zone flow"
+    },
+    "origin": { "learned": "Learned", "accepted": "Accepted" },
+    "col": {
+      "severity": "Severity", "what": "What", "zones": "Zones", "last": "Last", "count": "Times", "status": "Status", "zone": "Zone", "assets": "Assets",
+      "seen": "Seen 24 h", "covered": "Covered", "from": "From", "to": "To", "protocol": "Protocol", "when": "When", "sensor": "Sensor", "alarm": "Alarm",
+      "incident": "Incident", "hours": "Hours"
+    },
+    "act": {
+      "acknowledge": "Acknowledge", "whitelist": "Add to expected behavior", "close": "Close", "reopen": "Reopen",
+      "whitelist_help": "The traffic that opened this detection becomes expected: it will not be reported again."
+    },
+    "picked": "{{count}} selected",
+    "pick_all": "Select all",
+    "none": "No detection",
+    "none_help": "What the sensors see matches the expected behavior.",
+    "more": "Showing {{shown}} of {{total}}",
+    "times": "{{count}} times",
+    "functions": "Functions asked",
+    "evidence": "Evidence",
+    "note": "Note",
+    "open_incident": "Open NIS2 incident",
+    "cross_zone_hint": "If the flow is legitimate, the right fix is a conduit (or a rule) between the two zones.",
+    "to_zones": "Zones and conduits",
+    "broadcast": "broadcast/multicast",
+    "baseline_help": "What the sensors learned or a person accepted. Deleting an entry makes it a detection again the next time it happens.",
+    "baseline_delete_q": "Delete this expected behavior?",
+    "baseline_delete_help": "If the traffic happens again outside learning it will be a detection.",
+    "coverage_help": "A zone is covered when a sensor saw at least one of its assets in the last 24 hours. Coverage counts as a countermeasure in the risk assessment.",
+    "covered": "Covered", "not_covered": "Not covered",
+    "health": { "online": "Online", "stale": "Late", "offline": "Silent", "never": "Never connected", "disabled": "Off" },
+    "set": {
+      "title": "IDS sensors",
+      "help": "The organization's passive sensors and how their detections become alarms and incidents.",
+      "sensors": "Sensors",
+      "sensors_help": "Each sensor has its own token (shown once) and, optionally, the fingerprint of its client certificate for mutual TLS. Its alarms are filed under the area given.",
+      "name": "Name", "name_ph": "Cell 1 switch", "area": "Alarm area", "area_first": "The first area", "zone": "Zone watched",
+      "health": "Status", "last": "Last report", "traffic": "Reports", "token": "Token", "cert": "Certificate", "on": "On",
+      "batches": "{{count}} batches", "dropped": "{{count}} packets dropped", "queued": "{{count}} batches queued",
+      "rotate": "New token", "rotate_q": "Make a new token?", "rotate_help": "The current token stops working at once: update the sensor.",
+      "cert_edit": "Certificate", "cert_prompt": "SHA-256 fingerprint of the client certificate (empty: none required)",
+      "delete_q": "Delete the sensor? Its detections stay.",
+      "token_title": "Token of the sensor \"{{name}}\"",
+      "token_once": "Copy it now: it will not be shown again. Whoever holds it can send data as the sensor.",
+      "token_how": "On the sensor's machine, plugged into the mirror port:",
+      "token_saved": "I saved it",
+      "copy": "Copy", "copied": "Copied",
+      "behavior": "Expected behavior and detections",
+      "learned_until": "Learning ended on {{date}}.",
+      "not_learning": "No learning period: it starts with the first sensor.",
+      "learn_days": "Days", "forget": "Forget what was learned (accepted entries stay)", "learn": "Start learning",
+      "learning_started": "Learning started",
+      "learning_days": "Learning days of the first sensor", "learning_days_help": "A normal period of the plant: at least a week of typical production.",
+      "off_hours": "Report off-hours traffic", "off_hours_help": "A pair talking at an hour it never did (after at least 10 observations).",
+      "scan_targets": "Scan: destinations not answering", "scan_targets_help": "How many destinations nobody answers from one source in a minute make a scan.",
+      "scan_hosts": "Scan: new hosts on one port", "scan_hosts_help": "How many hosts never contacted on one port in a minute make a scan.",
+      "alarm_min": "Alarm from severity", "alarm_min_help": "Detections from this severity up become ISA-18.2 alarms (notifications, escalation).",
+      "incident_min": "NIS2 incident from severity", "incident_min_help": "Detections from this severity up open an incident.",
+      "incident_none": "No NIS2 incident module is available.",
+      "offline_minutes": "Sensor silent after (minutes)", "offline_minutes_help": "A sensor that sent nothing for this long opens a detection.",
+      "retention": "Keep closed detections (days)", "retention_help": "Closed or accepted detections older than this are deleted.",
+      "saved": "Settings saved", "save_failed": "Saving failed"
+    }
+  }
+}
