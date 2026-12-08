@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { alarmsApi } from '@/api/alarms';
 import { navSections, settingsSections, type NavAccess } from '@/components/layout/navigation';
 import { usePageGate } from '@/hooks/useOrgModules';
+import { useAsmOrgStore } from '@/hooks/useAssessmentOrg';
 import { useAuthStore } from '@/stores/useAuthStore';
 
 /**
@@ -12,10 +13,12 @@ import { useAuthStore } from '@/stores/useAuthStore';
 export function useNavigation() {
     const { user, isAdmin, isGlobalAdmin, isOrgScoped } = useAuthStore();
     const pageGate = usePageGate(user?.org_id);
+    const asmOrg = useAsmOrgStore((s) => s.orgId);
     const access: NavAccess = {
         isAdmin: isAdmin(),
         isGlobalAdmin: isGlobalAdmin(),
         isOrgScoped: isOrgScoped(),
+        assessmentOnly: isAssessmentOnly(user?.role, user?.org_id, asmOrg),
     };
     return {
         access,
@@ -23,6 +26,17 @@ export function useNavigation() {
         nav: navSections(access, pageGate),
         settings: settingsSections(access, pageGate),
     };
+}
+
+/**
+ * Whether the menu holds the assessment pages only: an assessor with no
+ * organization of its own, or working in another one it is assigned to
+ * (the assessment pages' organization picker), where the core pages answer
+ * 403. In its own organization an assessor is an ordinary user.
+ */
+export function isAssessmentOnly(role: string | undefined, homeOrg: number | null | undefined, workingOrg: number | null): boolean {
+    if (role !== 'assessor') return false;
+    return !homeOrg || (workingOrg != null && workingOrg !== homeOrg);
 }
 
 /**

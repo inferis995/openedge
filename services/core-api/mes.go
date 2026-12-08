@@ -84,6 +84,7 @@ func registerMES(router *gin.Engine, database *sql.DB) {
 		erpGrp.PUT("/connectors/:id", admin, h.SaveConnector)
 		erpGrp.DELETE("/connectors/:id", admin, h.DeleteConnector)
 		erpGrp.POST("/connectors/:id/run", admin, h.RunConnector)
+		erpGrp.POST("/connectors/:id/requeue", admin, h.RequeueConfirmations)
 		erpGrp.POST("/connectors/:id/import", admin, h.ImportCSV)
 		erpGrp.GET("/connectors/:id/export.csv", admin, h.ExportCSV)
 		erpGrp.GET("/connectors/:id/runs", h.ConnectorRuns)

@@ -46,6 +46,21 @@ describe('navigation', () => {
         expect(keys(itLocale as Tree).sort()).toEqual(keys(en as Tree).sort());
     });
 
+    it('shows an assessment-only assessor the assessment pages and nothing that would answer 403', () => {
+        const access = { isAdmin: false, isGlobalAdmin: false, isOrgScoped: false, assessmentOnly: true };
+        const nav = navSections(access).flatMap((s) => s.items.map((i) => i.path));
+        expect(nav).toContain('/assessments');
+        expect(nav).toContain('/assessments/actions');
+        expect(nav).not.toContain('/');
+        expect(nav).not.toContain('/alarms');
+        expect(nav).not.toContain('/tags');
+        const settings = settingsSections(access).flatMap((s) => s.items.map((i) => i.path));
+        expect(settings).toEqual(['/settings/modules/assessment']);
+        // The same user in its own organization: the ordinary menu.
+        expect(navSections({ ...access, isOrgScoped: true, assessmentOnly: false }).flatMap((s) => s.items.map((i) => i.path)))
+            .toContain('/alarms');
+    });
+
     it('shows settings by role: platform entries to global admins, organization entries to admins', () => {
         const paths = (a: (typeof everyone)[number]) =>
             settingsSections(a).flatMap((s) => s.items.map((i) => i.path));

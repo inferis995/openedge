@@ -219,22 +219,28 @@ func RequireOrganizationContext() gin.HandlerFunc {
 	}
 }
 
-// GetOrgFilterForQuery returns the organization ID for filtering
-// Returns nil for global admin (no filter - access all organizations)
-// Returns the org ID pointer for regular users (filter by their org)
-// This is useful for handlers that need to build organization-aware queries
+// GetOrgFilterForQuery returns the organization ID for filtering.
+//
+//   - Global admin with an organization selected (X-Organization-ID or
+//     ?organization_id, validated by OrganizationContext): that organization,
+//     so the views follow the organization chosen in the UI like every
+//     endpoint that reads GetOrganizationID.
+//   - Global admin with none selected: nil, no filter (all organizations).
+//   - Everyone else: their organization, or -1 (matches nothing) when the
+//     context is missing.
 func GetOrgFilterForQuery(c *gin.Context) *int {
-	if IsGlobalAdmin(c) {
-		return nil // Global admin - no filter (access all)
-	}
-
 	orgID, ok := GetOrganizationID(c)
+	if IsGlobalAdmin(c) {
+		if ok && orgID > 0 {
+			return &orgID
+		}
+		return nil // Global admin, nothing selected - access all
+	}
 	if !ok {
 		// This shouldn't happen if RequireOrganizationContext is used
 		// Return -1 to ensure no rows match (safe fallback)
 		negOne := -1
 		return &negOne
 	}
-
 	return &orgID
 }

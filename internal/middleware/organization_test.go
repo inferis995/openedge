@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -108,5 +109,48 @@ func TestOrganizationContext_GlobalAdmin_WithHeader(t *testing.T) {
 
 	if w.Code != http.StatusOK {
 		t.Errorf("got %d, want 200 (global admin can access any org)", w.Code)
+	}
+}
+
+// GetOrgFilterForQuery follows the organization a global admin selected, and
+// is "all organizations" (nil) only when none is selected.
+func TestGetOrgFilterForQuery(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(RequireAuth, OrganizationContext())
+	r.GET("/f", func(c *gin.Context) {
+		f := GetOrgFilterForQuery(c)
+		if f == nil {
+			c.String(http.StatusOK, "all")
+			return
+		}
+		c.String(http.StatusOK, strconv.Itoa(*f))
+	})
+	global := jwt.MapClaims{"user_id": 1, "role": "admin", "exp": time.Now().Add(time.Hour).Unix()}
+	scoped := jwt.MapClaims{"user_id": 2, "role": "admin", "org_id": 4, "exp": time.Now().Add(time.Hour).Unix()}
+	cases := []struct {
+		name   string
+		claims jwt.MapClaims
+		header string
+		want   string
+	}{
+		{"global admin, nothing selected", global, "", "all"},
+		{"global admin, org selected", global, "7", "7"},
+		{"org admin", scoped, "", "4"},
+		{"org admin, own org in header", scoped, "4", "4"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/f", nil)
+			req.Header.Set("Authorization", "Bearer "+makeToken(t, tc.claims))
+			if tc.header != "" {
+				req.Header.Set("X-Organization-ID", tc.header)
+			}
+			r.ServeHTTP(w, req)
+			if w.Code != http.StatusOK || w.Body.String() != tc.want {
+				t.Fatalf("got %d %q, want %q", w.Code, w.Body.String(), tc.want)
+			}
+		})
 	}
 }

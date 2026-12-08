@@ -103,11 +103,22 @@ import { useEffect, useState, useRef } from 'react';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { useTrendStore } from '@/stores/useTrendStore';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { useAsmOrgStore } from '@/hooks/useAssessmentOrg';
+import { isAssessmentOnly } from '@/hooks/useNavigation';
 import { organizationsApi } from '@/api/organizations';
 import { useSparkplugListener } from '@/hooks/useSparkplugListener';
 import { useOrgTheme } from '@/hooks/useOrgTheme';
 import { Loader2 } from 'lucide-react';
 import i18n from '@/i18n';
+
+/** The home page: the dashboard, or the assessments for an assessor whose
+ *  menu holds only those (the dashboard's data would answer 403). */
+const HomePage = () => {
+    const user = useAuthStore((s) => s.user);
+    const asmOrg = useAsmOrgStore((s) => s.orgId);
+    if (isAssessmentOnly(user?.role, user?.org_id, asmOrg)) return <Navigate to="/assessments" replace />;
+    return <DashboardPage />;
+};
 
 const LayoutWrapper = () => {
     const location = useLocation();
@@ -205,7 +216,7 @@ function App() {
 
             <Route element={<RequireAuth />}>
                 <Route element={<LayoutWrapper />}>
-                    <Route path="/" element={<DashboardPage />} />
+                    <Route path="/" element={<HomePage />} />
                     <Route path="/setup" element={<SetupWizardPage />} />
                     <Route path="/sites" element={<SitesPage />} />
                     <Route path="/areas" element={<AreasPage />} />

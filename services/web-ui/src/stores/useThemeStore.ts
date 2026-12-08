@@ -23,8 +23,9 @@ const resolve = (mode: ThemeMode): Theme => (mode === 'system' ? systemTheme() :
 export const useThemeStore = create<ThemeState>()(
     persist(
         (set, get) => ({
-            theme: 'light',
-            mode: 'light',
+            // Until the user chooses, the operating system's theme.
+            theme: systemTheme(),
+            mode: 'system',
             setTheme: (theme) => {
                 set({ theme, mode: theme });
                 updateDocumentClass(theme);
@@ -42,6 +43,18 @@ export const useThemeStore = create<ThemeState>()(
         }),
         {
             name: 'theme-storage',
+            // Version 0 defaulted to light and stored it on the first visit,
+            // chosen or not: a stored light becomes "system" once (a chosen
+            // dark stays). A user who wants light whatever the system picks
+            // it again.
+            version: 1,
+            migrate: (persisted, version) => {
+                const old = (persisted ?? {}) as Partial<ThemeState>;
+                if (version < 1 && (old.mode ?? old.theme ?? 'light') === 'light') {
+                    return { ...old, mode: 'system' as ThemeMode, theme: systemTheme() } as ThemeState;
+                }
+                return old as ThemeState;
+            },
             onRehydrateStorage: () => (state) => {
                 if (!state) return;
                 // Older versions stored only the theme.
@@ -50,6 +63,9 @@ export const useThemeStore = create<ThemeState>()(
         }
     )
 );
+
+// The theme on screen from the start, whether or not anything was stored.
+if (typeof document !== 'undefined') updateDocumentClass(useThemeStore.getState().theme);
 
 // Following the system: a change of the operating system's theme applies at once.
 if (typeof window !== 'undefined' && window.matchMedia) {

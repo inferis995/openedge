@@ -1194,6 +1194,24 @@ func (h *MESHandler) RunConnector(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"results": res})
 }
 
+// RequeueConfirmations POST /api/erp/connectors/:id/requeue — the
+// confirmations whose outcome is unknown (sent, no answer) go back to
+// pending: the next run sends them again. Only after checking the ERP does
+// not have them (docs/MES.md).
+func (h *MESHandler) RequeueConfirmations(c *gin.Context) {
+	org, cn, ok := h.connector(c)
+	if !ok {
+		return
+	}
+	n, err := h.Store.RequeueConfirmations(c.Request.Context(), org, cn.ID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "the confirmations could not be requeued"})
+		return
+	}
+	mesAudit(c, h, "mes.erp.requeue", map[string]interface{}{"connector_id": cn.ID, "requeued": n})
+	c.JSON(http.StatusOK, gin.H{"requeued": n})
+}
+
 // ImportCSV POST /api/erp/connectors/:id/import — a CSV of orders as the body
 // (text/csv) or as the multipart field "file".
 func (h *MESHandler) ImportCSV(c *gin.Context) {

@@ -3,6 +3,7 @@ package mes
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
@@ -92,10 +93,10 @@ func TestSAPFlowAgainstPostgres(t *testing.T) {
 		t.Fatalf("SAP saw %d posts, %d refused, %d token fetches", posts, refused, fetches)
 	}
 	last := m.posts[2]
-	if last["OrderID"] != "1000001" || last["OrderOperation"] != "0030" || last["FinalConfirmationType"] != "1" || last["ConfirmationYieldQuantity"] != "8" {
+	if last["OrderID"] != "1000001" || last["OrderOperation"] != "0030" || last["FinalConfirmationType"] != "X" || last["ConfirmationYieldQuantity"] != "8" {
 		t.Fatalf("the last operation's confirmation %v", last)
 	}
-	if p := m.posts[3]; p["OrderID"] != "1000002" || p["OrderOperation"] != "0010" || p["FinalConfirmationType"] != "1" {
+	if p := m.posts[3]; p["OrderID"] != "1000002" || p["OrderOperation"] != "0010" || p["FinalConfirmationType"] != "X" || len(fmt.Sprint(p["ExternalSystemConfirmation"])) != 36 {
 		t.Fatalf("the plain order's confirmation %v", p)
 	}
 	var n, withID int

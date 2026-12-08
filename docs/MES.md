@@ -376,9 +376,29 @@ not touched. A confirmation is sent or exported once per order
 (`erp_confirmations`), when the order is closed (or completed,
 `confirm_on`), and once per operation when it completes
 (`erp_operation_confirmations`; the order of a routing is then not
-confirmed again as a whole). Each one is **claimed** in the database before
-it is sent — two runs that meet send it once — and given back when the send
-fails; the id the ERP answers is kept with it. With `interval_s` (≥ 60) the
+confirmed again as a whole).
+
+**At most once**: each confirmation is **claimed** in the database before it
+is sent (a row keyed by connector and order or operation, `status`
+`sending`): of two runs or two core-api that meet, one claim wins and the
+other skips it. Then, by what became of the send:
+
+| Outcome | `status` | Sent again? |
+|---|---|---|
+| the ERP accepted it (2xx) | `sent`, with the ERP's id | never |
+| the ERP refused it (another answer), or the request never left (no connection, outbound policy) | row deleted | yes, by the next run |
+| the request was written and no answer came (timeout, connection cut, a gateway's `502`/`504`) | `unknown` | **no**: check the ERP, then `POST /api/erp/connectors/:id/requeue` |
+| core-api stopped mid-send | stays `sending` | no; requeue counts it as abandoned after 15 minutes |
+
+The same confirmation always carries the same key — `Idempotency-Key:
+openedge-{org}-{connector}-{order}` (`…-op-{operation}`) on REST, a fixed
+UUID in `ExternalSystemConfirmation` on SAP (below) — so a requeued one can
+be recognised by an ERP that deduplicates, or looked up by hand in one that
+does not. Go's HTTP client never replays a confirmation on its own. A CSV
+file or download is claimed the same way: only the claimed confirmations
+are written, a file that cannot be written gives its claims back.
+
+With `interval_s` (≥ 60) the
 connector runs on its own; each run is claimed in the database, so with
 several core-api one runs it. Runs are logged (`GET …/runs`).
 
@@ -425,10 +445,16 @@ system (its `$metadata`).
   4xx is SAP refusing the confirmation (its message is in the run's log,
   the confirmation stays pending). The ids SAP gives
   (`confirmation_id_fields`, joined by `/`) are kept: a confirmation is
-  posted once.
+  posted at most once (see **At most once** above). On v2 every
+  confirmation carries a UUID fixed per confirmation in
+  `ExternalSystemConfirmation` (`external_key_field`, `-` for none): find
+  it in SAP before requeueing an `unknown` one.
 - **Values**: OData v2 quantities are strings and dates `/Date(ms)/`, v4
-  plain numbers and ISO dates; `final` is written as `final_value` ("1" by
-  default) or "" for a partial confirmation.
+  plain numbers and ISO dates; `final` is written as `final_value` ("X" by
+  default) or "" for a partial confirmation. The values of
+  `FinalConfirmationType` are those of the domain `AUERU_VS`: "" partial,
+  "X" final, "1" automatic final (SAP decides by the quantity). Connectors
+  saved before this default changed keep the "1" they were saved with.
 - **Mapping** — the defaults, each replaced by a field given:
 
   | OpenEdge | SAP (example) |
@@ -440,6 +466,24 @@ system (its `$metadata`).
   | operations `operation`, `name`, `work_center`, `quantity` | `ManufacturingOrderOperation`, `MfgOrderOperationText`, `WorkCenter`, `OpPlannedTotalQuantity` |
   | operation confirmations `code`, `operation` | `OrderID`, `OrderOperation` |
   | `good`, `scrap`, `uom`, `final` | `ConfirmationYieldQuantity`, `ConfirmationScrapQuantity`, `ConfirmationUnit`, `FinalConfirmationType` |
+
+  **Sources** (checked 2026-12): every name above, the entity sets and the
+  navigation `to_ProductionOrderOperation` are properties of the v2
+  services' metadata as published in SAP's generated clients for them —
+  the SAP Cloud SDK for JavaScript packages
+  `@sap/cloud-sdk-vdm-production-order-v2-service` (`A_ProductionOrder_2`,
+  `A_ProductionOrderOperation_2`) and
+  `@sap/cloud-sdk-vdm-production-order-confirmation-v2-service`
+  (`ProdnOrdConf2`: `OrderID`, `OrderOperation`, `Sequence`,
+  `ConfirmationYieldQuantity`, `ConfirmationScrapQuantity`,
+  `ConfirmationUnit`, `FinalConfirmationType`, `ConfirmationGroup`,
+  `ConfirmationCount`, `ExternalSystemConfirmation`), version 2.1.0; SAP API
+  Business Hub, `API_PRODUCTION_ORDER_2_SRV` and
+  `API_PROD_ORDER_CONFIRMATION_2_SRV`
+  (https://api.sap.com/api/API_PROD_ORDER_CONFIRMATION_2_SRV). The values of
+  the final flag: domain `AUERU_VS` (https://www.sapdatasheet.org/abap/doma/aueru_vs.html).
+  The v4 names were not checked against a published v4 metadata: check them
+  on the customer's system.
 
 - **Machines**: an operation's machine is the machine named after its work
   center (name the machines after the work centers).
@@ -473,8 +517,23 @@ connection: the name is resolved and every address it has must pass (one
 refused refuses the name), then only those are dialed — a name that
 answered a public address when it was saved and a private one now (DNS
 rebinding) is refused — and every redirect is dialed through the same
-check (at most five, http(s) only). Proxies from the environment are not
-used for these connections: the address checked is the address reached.
+check (at most five, http(s) only).
+
+**HTTP proxy**: `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` (or their
+lower-case forms) in core-api's environment are followed, as Go's
+`http.ProxyFromEnvironment` reads them (loopback destinations never go
+through the proxy). Through a proxy it is the proxy that reaches the
+destination, so the destination is checked before the request is handed
+over: its name is resolved on this server and every address must pass the
+policy above; a name that does not resolve here cannot be checked and is
+refused (put it in `NO_PROXY` if it is reachable directly, or make it
+resolvable). The proxy itself is the operator's choice, like
+`OPENEDGE_OUTBOUND_ALLOW`, so it may sit on loopback or on the LAN: it is
+refused only on a metadata address, or on a private network while
+`outbound_block_private` is on (a SaaS server whose proxy has a private
+address lists it in `OPENEDGE_OUTBOUND_ALLOW`, `ip:port`). The check made
+here and the proxy's own lookup of the name are two lookups: a name that
+rebinds between them is the proxy's to stop.
 
 ## Reports
 
@@ -663,12 +722,13 @@ MCP tools: `list_production_orders`, `get_production_order`,
   machines is several detectors.
 - Automatic SPC samples are taken from the values core-api receives: values
   dropped by a full queue under load are not in a subgroup.
-- A confirmation is claimed before it is sent: if core-api stops between the
-  ERP's answer and the record of it, the confirmation is not sent again (at
-  most once; it shows without the ERP's id).
+- A confirmation is sent at most once: one whose outcome is unknown (or
+  that core-api stopped sending) waits for someone to check the ERP and
+  requeue it (`POST /api/erp/connectors/:id/requeue`); there is no screen
+  for it yet.
 - The SAP defaults are the examples of the PP services: field names, the
   final flag's value and the navigation to the operations are to be checked
   on the customer's system. Confirmations carry quantities, not activities
   or times.
-- Outbound connections do not go through an HTTP proxy from the
-  environment.
+- Through an HTTP proxy, a destination is checked by resolving its name on
+  this server: one that only the proxy can resolve is refused.

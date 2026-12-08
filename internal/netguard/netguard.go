@@ -25,8 +25,21 @@
 // resolves to (all of them must pass, then only those are dialed): a name
 // that answered a public address when the URL was saved and a private one
 // now (DNS rebinding) is refused, and so is a redirect to a refused address,
-// since every hop is dialed through the same check. Proxies from the
-// environment are not used: the address checked is the address reached.
+// since every hop is dialed through the same check.
+//
+// Proxies: HTTP_PROXY, HTTPS_PROXY and NO_PROXY (and their lower-case
+// forms) are followed, as by http.ProxyFromEnvironment. Through a proxy the
+// server does not dial the destination, the proxy does: so the destination
+// is checked before the request is handed to the proxy (its name resolved
+// here, every address checked; a name that does not resolve here cannot be
+// checked and is refused). The proxy itself is the operator's, set in the
+// server's environment like OPENEDGE_OUTBOUND_ALLOW, not an organization's:
+// it may be on loopback or on the LAN, and is refused only when it is on a
+// private network while outbound_block_private is on (a SaaS server whose
+// proxy sits on a private address lists it in OPENEDGE_OUTBOUND_ALLOW), or
+// on a metadata address. The check of a name made here and the proxy's own
+// lookup are two lookups: a name that rebinds between the two is the
+// proxy's to stop.
 package netguard
 
 import (
@@ -43,6 +56,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"golang.org/x/net/http/httpproxy"
 )
 
 // ErrBlocked is an address the policy refuses.
@@ -255,6 +270,117 @@ type Guard struct {
 	Resolver Resolver
 	// DialTimeout bounds each connection attempt (10 s when zero).
 	DialTimeout time.Duration
+	// ProxyConfig returns the proxies to use (HTTP_PROXY, HTTPS_PROXY,
+	// NO_PROXY from the environment when nil).
+	ProxyConfig func() *httpproxy.Config
+}
+
+func (g *Guard) proxyConfig() *httpproxy.Config {
+	if g.ProxyConfig != nil {
+		return g.ProxyConfig()
+	}
+	return httpproxy.FromEnvironment()
+}
+
+// CheckProxy says whether the policy lets a connection reach a proxy of
+// the environment at ip:port: refused only on a metadata address, or on a
+// private network while BlockPrivate is on (the operator's exceptions
+// apply).
+func (p Policy) CheckProxy(ip net.IP, port int) error {
+	reason := Classify(ip, p.BlockPrivate)
+	switch reason {
+	case "a cloud metadata service":
+		return &BlockedError{IP: ip, Reason: "a proxy on " + reason}
+	case "a private address (outbound_block_private)":
+		for _, a := range p.Allow {
+			if a.match(ip, port) {
+				return nil
+			}
+		}
+		return &BlockedError{IP: ip, Reason: "a proxy on " + reason}
+	}
+	return nil
+}
+
+// proxyAddrs are the host:port of the environment's proxies.
+func proxyAddrs(cfg *httpproxy.Config) map[string]bool {
+	out := map[string]bool{}
+	for _, raw := range []string{cfg.HTTPProxy, cfg.HTTPSProxy} {
+		if raw == "" {
+			continue
+		}
+		u, err := url.Parse(raw)
+		if err != nil || u.Host == "" {
+			if u, err = url.Parse("http://" + raw); err != nil || u.Host == "" {
+				continue
+			}
+		}
+		out[canonicalAddr(u)] = true
+	}
+	return out
+}
+
+// canonicalAddr is a URL's host:port, the port its scheme's when absent.
+func canonicalAddr(u *url.URL) string {
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"https": "443", "socks5": "1080", "socks5h": "1080"}[u.Scheme]
+		if port == "" {
+			port = "80"
+		}
+	}
+	return net.JoinHostPort(u.Hostname(), port)
+}
+
+// proxyFor is the transport's Proxy: the environment's proxy for the
+// request, after checking the request's destination, which the proxy is
+// about to reach on the server's behalf.
+func (g *Guard) proxyFor(req *http.Request) (*url.URL, error) {
+	cfg := g.proxyConfig()
+	pu, err := cfg.ProxyFunc()(req.URL)
+	if err != nil {
+		return nil, err
+	}
+	// A direct request is checked when dialed, unless its destination is a
+	// proxy's address, which the dial lets through as the proxy: check it
+	// here then, as a destination.
+	if pu == nil && !proxyAddrs(cfg)[canonicalAddr(req.URL)] {
+		return nil, nil
+	}
+	if err := g.checkDestination(req.Context(), req.URL); err != nil {
+		return nil, err
+	}
+	return pu, nil
+}
+
+// checkDestination checks every address of a URL's host, which must
+// resolve here.
+func (g *Guard) checkDestination(ctx context.Context, u *url.URL) error {
+	host := u.Hostname()
+	port, _ := strconv.Atoi(strings.TrimPrefix(canonicalAddr(u), net.JoinHostPort(host, "")))
+	pol := g.policy()
+	var ips []net.IP
+	if ip := net.ParseIP(host); ip != nil {
+		ips = []net.IP{ip}
+	} else {
+		addrs, err := g.resolver().LookupIPAddr(ctx, host)
+		if err != nil || len(addrs) == 0 {
+			return &BlockedError{Host: host, Reason: "a name that does not resolve here, so the outbound policy cannot check it before the proxy reaches it"}
+		}
+		for _, a := range addrs {
+			ips = append(ips, a.IP)
+		}
+	}
+	for _, ip := range ips {
+		if err := pol.Check(ip, port); err != nil {
+			var be *BlockedError
+			if errors.As(err, &be) {
+				be.Host = host
+			}
+			return err
+		}
+	}
+	return nil
 }
 
 // Default is the server's guard.
@@ -276,7 +402,9 @@ func (g *Guard) resolver() Resolver {
 
 // DialContext resolves the address, checks every address the name has
 // (one refused refuses the whole name), then dials only those. The dialer's
-// Control checks the address of the socket again, as a last guard.
+// Control checks the address of the socket again, as a last guard. The
+// address of a proxy of the environment is checked as a proxy
+// (Policy.CheckProxy).
 func (g *Guard) DialContext(ctx context.Context, network, addr string) (net.Conn, error) {
 	host, portS, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -287,6 +415,10 @@ func (g *Guard) DialContext(ctx context.Context, network, addr string) (net.Conn
 		return nil, fmt.Errorf("port %q: %w", portS, err)
 	}
 	pol := g.policy()
+	check := pol.Check
+	if proxyAddrs(g.proxyConfig())[addr] {
+		check = pol.CheckProxy
+	}
 	var ips []net.IP
 	if ip := net.ParseIP(strings.Trim(host, "[]")); ip != nil {
 		ips = []net.IP{ip}
@@ -303,7 +435,7 @@ func (g *Guard) DialContext(ctx context.Context, network, addr string) (net.Conn
 		return nil, fmt.Errorf("%s: no address", host)
 	}
 	for _, ip := range ips {
-		if err := pol.Check(ip, port); err != nil {
+		if err := check(ip, port); err != nil {
 			var be *BlockedError
 			if errors.As(err, &be) {
 				be.Host = host
@@ -321,7 +453,7 @@ func (g *Guard) DialContext(ctx context.Context, network, addr string) (net.Conn
 			return err
 		}
 		pn, _ := strconv.Atoi(p)
-		return pol.Check(net.ParseIP(h), pn)
+		return check(net.ParseIP(h), pn)
 	}}
 	var last error
 	for _, ip := range ips {
@@ -337,11 +469,11 @@ func (g *Guard) DialContext(ctx context.Context, network, addr string) (net.Conn
 // MaxRedirects is how many redirects a guarded client follows.
 const MaxRedirects = 5
 
-// Transport is an http.Transport that dials through the guard and uses no
-// proxy.
+// Transport is an http.Transport that dials through the guard and goes
+// through the environment's proxy, the destination checked first.
 func (g *Guard) Transport() *http.Transport {
 	return &http.Transport{
-		Proxy:                 nil,
+		Proxy:                 g.proxyFor,
 		DialContext:           g.DialContext,
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          20,
