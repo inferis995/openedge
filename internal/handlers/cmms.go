@@ -19,6 +19,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/cmms"
 	"github.com/ralph/industrial-edge-middleware/internal/compliance/esign"
+	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 	"github.com/ralph/industrial-edge-middleware/internal/fdd"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
@@ -31,7 +32,29 @@ type CMMSHandler struct {
 }
 
 func (h *CMMSHandler) fail(c *gin.Context, err error) {
+	if cfError(c, err) {
+		return
+	}
 	storeError(c, err, cmms.ErrNotFound, cmms.IsValidation)
+}
+
+// visible keeps, of a record's custom values, those the caller sees.
+func (h *CMMSHandler) visible(c *gin.Context, org int, entity string, m map[string]interface{}) map[string]interface{} {
+	if len(m) == 0 {
+		return map[string]interface{}{}
+	}
+	defs, err := h.Store.Fields().Definitions(c.Request.Context(), org, entity, false)
+	if err != nil {
+		return map[string]interface{}{}
+	}
+	return customfields.Visible(defs, cfRole(c), m)
+}
+
+// redactWO keeps the custom values of a work order the caller sees.
+func (h *CMMSHandler) redactWO(c *gin.Context, org int, w *cmms.WorkOrder) {
+	if w != nil {
+		w.Custom = h.visible(c, org, customfields.WorkOrder, w.Custom)
+	}
 }
 
 func (h *CMMSHandler) audit(c *gin.Context, action string, details map[string]interface{}) {
@@ -88,10 +111,13 @@ func (h *CMMSHandler) ListAssets(c *gin.Context) {
 	if !ok {
 		return
 	}
-	list, err := h.Store.ListAssets(c.Request.Context(), org, c.Query("q"))
+	list, err := h.Store.FindAssets(c.Request.Context(), org, &cmms.AssetFilter{Query: c.Query("q"), Custom: cfQuery(c, ""), Role: cfRole(c)})
 	if err != nil {
 		h.fail(c, err)
 		return
+	}
+	for i := range list {
+		list[i].Custom = h.visible(c, org, customfields.CMMSAsset, list[i].Custom)
 	}
 	c.JSON(http.StatusOK, list)
 }
@@ -128,12 +154,26 @@ func (h *CMMSHandler) GetAsset(c *gin.Context) {
 			mine = append(mine, plans[i])
 		}
 	}
+	a.Custom = h.visible(c, org, customfields.CMMSAsset, a.Custom)
+	for i := range wos {
+		h.redactWO(c, org, &wos[i])
+	}
 	c.JSON(http.StatusOK, gin.H{"asset": a, "work_orders": wos, "plans": mine})
 }
 
-// SaveAsset POST /api/cmms/assets, PUT /api/cmms/assets/:id.
+// SaveAsset POST /api/cmms/assets, PUT /api/cmms/assets/:id — its custom
+// values with it ("custom").
 func (h *CMMSHandler) SaveAsset(c *gin.Context) {
-	saveOne(c, h.Store.DB, &cmms.Asset{}, h.Store.SaveAsset, h.fail, "cmms.asset.save",
+	in := &cmms.Asset{Actor: cfActor(c)}
+	save := func(ctx context.Context, org, id int, a *cmms.Asset) (*cmms.Asset, error) {
+		a.Actor = cfActor(c)
+		out, err := h.Store.SaveAsset(ctx, org, id, a)
+		if err == nil {
+			out.Custom = h.visible(c, org, customfields.CMMSAsset, out.Custom)
+		}
+		return out, err
+	}
+	saveOne(c, h.Store.DB, in, save, h.fail, "cmms.asset.save",
 		func(org int, a *cmms.Asset) map[string]interface{} {
 			return map[string]interface{}{"org_id": org, "asset_id": a.ID, "code": a.Code}
 		})
@@ -277,7 +317,8 @@ func (h *CMMSHandler) ListWorkOrders(c *gin.Context) {
 	if !ok {
 		return
 	}
-	f := cmms.WOFilter{Assignee: c.Query("assignee"), Source: c.Query("source"), Query: c.Query("q"), Limit: intQuery(c, "limit")}
+	f := cmms.WOFilter{Assignee: c.Query("assignee"), Source: c.Query("source"), Query: c.Query("q"), Limit: intQuery(c, "limit"),
+		Custom: cfQuery(c, ""), Role: cfRole(c)}
 	f.AssetID, _ = strconv.Atoi(c.Query("asset_id"))
 	if s := strings.TrimSpace(c.Query("status")); s != "" {
 		f.Status = strings.Split(s, ",")
@@ -289,6 +330,9 @@ func (h *CMMSHandler) ListWorkOrders(c *gin.Context) {
 	if err != nil {
 		h.fail(c, err)
 		return
+	}
+	for i := range list {
+		h.redactWO(c, org, &list[i])
 	}
 	c.JSON(http.StatusOK, list)
 }
@@ -308,6 +352,7 @@ func (h *CMMSHandler) GetWorkOrder(c *gin.Context) {
 		h.fail(c, err)
 		return
 	}
+	h.redactWO(c, org, w)
 	c.JSON(http.StatusOK, w)
 }
 
@@ -324,6 +369,7 @@ func (h *CMMSHandler) CreateWorkOrder(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	in.Actor = cfActor(c)
 	ctx := c.Request.Context()
 	var w *cmms.WorkOrder
 	var err error
@@ -364,6 +410,7 @@ func (h *CMMSHandler) CreateWorkOrder(c *gin.Context) {
 	}
 	h.audit(c, "cmms.work_order.create", map[string]interface{}{"org_id": org, "work_order_id": w.ID, "number": w.Number,
 		"source": w.Source, "source_ref": w.SourceRef})
+	h.redactWO(c, org, w)
 	c.JSON(http.StatusCreated, w)
 }
 
@@ -413,12 +460,14 @@ func (h *CMMSHandler) UpdateWorkOrder(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
+	in.Actor = cfActor(c)
 	w, err := h.Store.UpdateWorkOrder(c.Request.Context(), org, id, &in)
 	if err != nil {
 		h.fail(c, err)
 		return
 	}
 	h.audit(c, "cmms.work_order.update", map[string]interface{}{"org_id": org, "work_order_id": id})
+	h.redactWO(c, org, w)
 	c.JSON(http.StatusOK, w)
 }
 
@@ -479,6 +528,7 @@ func (h *CMMSHandler) Act(c *gin.Context) {
 		return
 	}
 	h.audit(c, "cmms.work_order."+in.Action, map[string]interface{}{"org_id": org, "work_order_id": id, "status": w.Status, "signature_id": sigID})
+	h.redactWO(c, org, w)
 	c.JSON(http.StatusOK, w)
 }
 
@@ -504,6 +554,7 @@ func (h *CMMSHandler) AddCheckItem(c *gin.Context) {
 		h.fail(c, err)
 		return
 	}
+	h.redactWO(c, org, w)
 	c.JSON(http.StatusOK, w)
 }
 
@@ -535,6 +586,7 @@ func (h *CMMSHandler) CheckItem(c *gin.Context) {
 		h.fail(c, err)
 		return
 	}
+	h.redactWO(c, org, w)
 	c.JSON(http.StatusOK, w)
 }
 
@@ -563,6 +615,7 @@ func (h *CMMSHandler) UsePart(c *gin.Context) {
 		return
 	}
 	h.audit(c, "cmms.work_order.part", map[string]interface{}{"org_id": org, "work_order_id": id, "part_id": body.PartID, "qty": body.Qty})
+	h.redactWO(c, org, w)
 	c.JSON(http.StatusOK, w)
 }
 
@@ -586,6 +639,7 @@ func (h *CMMSHandler) ReturnPart(c *gin.Context) {
 		h.fail(c, err)
 		return
 	}
+	h.redactWO(c, org, w)
 	c.JSON(http.StatusOK, w)
 }
 
@@ -617,6 +671,7 @@ func (h *CMMSHandler) AddLabor(c *gin.Context) {
 		h.fail(c, err)
 		return
 	}
+	h.redactWO(c, org, w)
 	c.JSON(http.StatusOK, w)
 }
 

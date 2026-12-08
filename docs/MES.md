@@ -30,6 +30,18 @@ statistics), `internal/mes/erp` (mapping, CSV, JSON), `internal/db/mes.go`
 (tables), `internal/handlers/mes.go` (HTTP), `services/core-api/mes.go`
 (routes, runtime, namespace, alarms, ERP scheduler).
 
+## Custom fields and articles
+
+Orders, the operations of a routing, lots, stops and quality samples carry
+the organization's own fields — a job number, the mould and its cavities, a
+lot's expiry date, the batch record reference — defined in **Impostazioni ›
+Moduli › Campi personalizzati** and found in the forms, the lists (columns,
+filters, sort, search), CSV export and import, reports (`mes_orders`
+`custom_columns`/`custom_filters`, the `custom_records` section), the
+namespace (`…/_order` `custom`), the ERP mapping (`custom.<key>`), the CLI
+and MCP. The item master is **Produzione › Articoli** (`articles`, with
+production orders). Everything about them: [CUSTOM_FIELDS.md](CUSTOM_FIELDS.md).
+
 ## Data model
 
 Every table carries `org_id`; every query filters on it. Created by
@@ -48,6 +60,8 @@ Every table carries `org_id`; every query filters on it. Created by
 | `quality_characteristics` | chart, subgroup size, sampling (manual/auto), measure tag (and size tag for p/np), interval, LSL/USL/target, baseline window and its limits, rules, alarm severity, open alarm |
 | `quality_samples` | subgroups: values or size and defects, order, lot, rules broken; an automatic one's sampling `slot` (unique per characteristic) |
 | `lots`, `lot_links` | lots (raw, intermediate, finished) and the edges lot → order (`consumed`) and order → lot (`produced`) |
+| `articles` | the item master: code, name, description, unit, active ([CUSTOM_FIELDS.md](CUSTOM_FIELDS.md)) |
+| `custom` (column) | on orders, operations, lots, stops and samples: the organization's custom fields (JSONB) |
 | `erp_connectors`, `erp_imports`, `erp_confirmations`, `erp_operation_confirmations`, `erp_runs` | connectors (`rest`, `csv`, `sap`: config, field mapping, encrypted secret), what each imported (reference + content hash), what each confirmed (once per order, once per operation, with the id the ERP gave it), the log of runs |
 
 `oee_loss_events.source` gains `downtime`; `oee_loss_categories` gains
@@ -287,7 +301,11 @@ A connector maps the ERP's fields to OpenEdge's (`GET /api/erp/fields`):
 
 - orders: `code`, `external_ref`, `item`, `item_description`, `quantity`,
   `uom`, `machine` (the machine's name), `line`, `planned_start`,
-  `planned_end`, `ideal_cycle_s`, `notes`;
+  `planned_end`, `ideal_cycle_s`, `notes`, and the organization's custom
+  fields as `custom.<key>` (orders, operations, confirmations and operation
+  confirmations alike; a CSV column headed `custom.<key>` is read without a
+  mapping; an imported order gets the fields' defaults, its required fields
+  are left to fill: [CUSTOM_FIELDS.md](CUSTOM_FIELDS.md));
 - confirmations: `code`, `external_ref`, `item`, `status`, `good`, `scrap`,
   `uom`, `machine`, `started_at`, `completed_at`, `closed_at`;
 - `orders.operations`: where an order's routing is (a JSON array:
@@ -441,7 +459,7 @@ writers like any other:
 | Type | What |
 |---|---|
 | `mes_oee` | the organization's OEE over the period (hourly snapshots) and each profile's |
-| `mes_orders` | the orders active in the period: quantities, state, source, OEE |
+| `mes_orders` | the orders active in the period: quantities, state, source, OEE; `params` `custom_columns` and `custom_filters` add custom fields as columns and filters ([CUSTOM_FIELDS.md](CUSTOM_FIELDS.md)) |
 | `mes_downtime` | stops, minutes, to justify, MTBF/MTTR, Pareto by reason (table and chart; `top`) |
 | `mes_spc` | each characteristic: subgroups, out of control, mean, Cp, Cpk, Pp, Ppk |
 | `mes_interconnection` | per machine: tags and protocol, data in the period (first, last, how many), orders received from the ERP, confirmations returned, commands sent |
@@ -464,7 +482,7 @@ says so in the document.
 
 | Topic | What |
 |---|---|
-| `uns/{org}/{site}/{area}/{line}/{machine}/_order` | retained: the machine's current order (`order_id`, `code`, `item`, `status`, `quantity`, `good`, `scrap`, `progress`, `started_at`, `ts`) with, for a routing, its `operation` (`id`, `seq`, `name`, `work_center`, `machine`, `status`, `quantity`, `good`, `scrap`, `progress`, `external_ref`), `{"status":"none"}` when none is active |
+| `uns/{org}/{site}/{area}/{line}/{machine}/_order` | retained: the machine's current order (`order_id`, `code`, `item`, `status`, `quantity`, `good`, `scrap`, `progress`, `started_at`, `custom`, `ts`) with, for a routing, its `operation` (`id`, `seq`, `name`, `work_center`, `machine`, `status`, `quantity`, `good`, `scrap`, `progress`, `external_ref`, `custom`), `{"status":"none"}` when none is active; `custom` holds the custom fields everybody sees |
 | `…/{machine}/_events/order` | each change of state (`event`: start, pause, resume, complete, close, …, with `previous`) and quantities; an operation's on its machine (`operation.start`, `operation.complete`, … with the `operation`) |
 
 `_order` is a reserved level like `_state` and `_oee`: recorded by the

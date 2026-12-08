@@ -78,6 +78,7 @@ func testStore(t *testing.T) (*Store, *sql.DB) {
 	}
 	db.MigrateMES(ctx, conn)
 	db.MigrateMES(ctx, conn)
+	db.MigrateCustomFields(ctx, conn)
 	return &Store{DB: conn}, conn
 }
 

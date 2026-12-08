@@ -137,6 +137,9 @@ Each customer organization is fully isolated: siloed data, siloed MQTT credentia
 - **Edge Profile** — `--profile edge` on VPS and Coolify composes adds driver-manager for all-in-one deployments
 - **Slack / Teams / PagerDuty** — Native notification channels in addition to email and Telegram
 
+**Custom fields**
+- **Your own fields, no code** — on orders, operations, lots, machines, articles, maintenance assets and work orders, stops and quality samples: 12 types (choices with colours, links to orders, lots, machines and articles…), required, defaults, formats, roles, locks after a state, sections; starter sets for food, automotive, plastics and pharma. In every form and list (columns, filters, sort, search), CSV, reports, the namespace, the ERP mapping, the CLI and MCP ([docs/CUSTOM_FIELDS.md](docs/CUSTOM_FIELDS.md))
+
 **Security & Compliance**
 - **MFA / 2FA** — TOTP (Google Authenticator, Authy), QR code setup, 8 recovery codes, org-level enforcement (`mfa_required`)
 - **Security posture self-check** — 12 automated checks on the deployment's own data (MFA on admins, audit logging, MQTT over TLS, edge versions), each mapped to a NIS2 Art. 21(2) point, with a JSON export. This is a posture report, not a compliance suite: there is no asset register, no incident filing workflow and no supplier scoring.
@@ -827,7 +830,7 @@ read its comment for what that check does and does not prove.
 
 The same binary speaks [Model Context Protocol](https://modelcontextprotocol.io),
 so Claude Code — or any MCP client — can read plant data and act on it.
-**One hundred and eighty-nine tools**, covering tags, alarms (console by state, acknowledgement, shelving, KPIs, on-call), gateways, sites, areas, synoptics and HTML
+**One hundred and ninety-eight tools**, covering tags, alarms (console by state, acknowledgement, shelving, KPIs, on-call), gateways, sites, areas, synoptics and HTML
 widgets, equipment templates (a unit's synoptic drawn from its points), fleet, LoRaWAN,
 BACnet (scan, import, alarms, commands, schedules and calendars, trend logs), KNX (ETS import, bus monitor), M-Bus (meter scan and import), SNMP (walk, import, traps), EtherNet/IP (tag list upload and import), wireless M-Bus (meters, keys, import), IEC 104 and DNP3 (interrogation, points, import), the Utility pack (remote sites, water districts and night flow, PV performance, SunSpec), HVAC fault detection, the airport (flights, gate HVAC, PCA and 400 Hz chargeback, KPIs), work orders and maintenance KPIs, OEE and losses, production orders, downtime, SPC and lot traces, forecasts and machines, shifts and
 maintenance, scheduled reports, energy (meters and balance, EnPIs and baselines, peak forecast, CO₂, tariffs), the Compliance pack (audit chain verification, audit trail, signatures and the actions that need one, HACCP status and deviations, retention, history integrity, access reviews — read-only: the MCP server never signs), calculated tags and rules, the module catalog, and the AI-Ops endpoints.

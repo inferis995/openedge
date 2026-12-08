@@ -118,7 +118,8 @@
       "airport_kpis": "Airport: KPIs",
       "airport_chargeback": "Airport: PCA and 400 Hz chargeback",
       "airport_hvac_savings": "Airport: gate HVAC savings",
-      "cmms_summary": "Maintenance: work orders, MTBF, MTTR"
+      "cmms_summary": "Maintenance: work orders, MTBF, MTTR",
+      "custom_records": "List with custom fields"
     },
     "agg": {
       "avg": "Average",

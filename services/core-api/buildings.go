@@ -19,6 +19,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/calc"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/cmms"
+	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 	"github.com/ralph/industrial-edge-middleware/internal/fdd"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
@@ -674,5 +675,5 @@ func publishWorkOrder(org int, w *cmms.WorkOrder, action, from string) {
 	_ = uns.PublishEvent(pub, node.Event("workorder"), map[string]interface{}{
 		"work_order_id": w.ID, "number": w.Number, "title": w.Title, "event": action, "status": w.Status, "previous": from,
 		"priority": w.Priority, "source": w.Source, "source_ref": w.SourceRef, "assignee": w.Assignee, "asset": w.Asset,
-		"ts": time.Now().UnixMilli()})
+		"custom": publicCustom(org, customfields.WorkOrder, w.Custom), "ts": time.Now().UnixMilli()})
 }

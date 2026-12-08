@@ -79,9 +79,10 @@ func readOperations(v interface{}, m *Mapping) (string, error) {
 		return "", fmt.Errorf("operations: at most 50")
 	}
 	out := make([]map[string]string, 0, len(list))
+	fields := append(append([]string{}, OperationFields...), customKeys(m.Operations)...)
 	for _, it := range list {
 		op := map[string]string{}
-		for _, f := range OperationFields {
+		for _, f := range fields {
 			if x, ok := lookup(it, m.operation(f)); ok {
 				if s := strings.TrimSpace(scalar(x)); s != "" {
 					op[f] = s
@@ -108,6 +109,8 @@ type OrderOperation struct {
 	SetupS     *float64
 	RunS       *float64
 	Quantity   *float64
+	// Custom are the operation's custom fields the mapping names, as text.
+	Custom map[string]string
 }
 
 // Step is the operation's sequence number: the ERP's number when it is one
@@ -132,7 +135,7 @@ func (r Record) operations(code string) ([]OrderOperation, error) {
 	}
 	out := make([]OrderOperation, 0, len(list))
 	for _, op := range list {
-		o := OrderOperation{Number: op[OpNumber], Name: op[OpName], WorkCenter: op[OpWorkCenter], Machine: op[OpMachine]}
+		o := OrderOperation{Number: op[OpNumber], Name: op[OpName], WorkCenter: op[OpWorkCenter], Machine: op[OpMachine], Custom: CustomOf(op)}
 		for _, f := range []struct {
 			k   string
 			dst **float64
@@ -164,6 +167,9 @@ type OperationConfirmation struct {
 	StartedAt     *time.Time
 	CompletedAt   *time.Time
 	Final         bool
+	// Custom are the operation's custom fields, by key, as text: those the
+	// mapping names (custom.<key>) are written.
+	Custom map[string]string
 }
 
 // JSONStyle is how a confirmation's values are written.
@@ -215,10 +221,14 @@ func (st *JSONStyle) final(b bool) interface{} {
 
 // values are the confirmation's fields as written.
 func (c *OperationConfirmation) values(st *JSONStyle) map[string]interface{} {
-	return map[string]interface{}{OpConfCode: c.Code, OpConfExternalRef: c.ExternalRef, OpConfOperation: c.Operation,
+	out := map[string]interface{}{OpConfCode: c.Code, OpConfExternalRef: c.ExternalRef, OpConfOperation: c.Operation,
 		OpConfName: c.OperationName, OpConfWorkCenter: c.WorkCenter, OpConfMachine: c.Machine, OpConfGood: st.number(c.Good),
 		OpConfScrap: st.number(c.Scrap), OpConfUOM: c.UOM, OpConfStartedAt: st.date(c.StartedAt), OpConfCompletedAt: st.date(c.CompletedAt),
 		OpConfFinal: st.final(c.Final)}
+	for k, v := range c.Custom {
+		out[CustomPrefix+k] = v
+	}
+	return out
 }
 
 // JSON is the confirmation as a JSON object: the fields the mapping names
@@ -235,6 +245,7 @@ func (c *OperationConfirmation) JSON(m *Mapping, st *JSONStyle) map[string]inter
 				fields = append(fields, f)
 			}
 		}
+		fields = append(fields, customKeys(m.OperationConfirmations)...)
 	}
 	for _, f := range fields {
 		val := v[f]
@@ -249,16 +260,17 @@ func (c *OperationConfirmation) JSON(m *Mapping, st *JSONStyle) map[string]inter
 // WriteOperationsCSV writes operation confirmations with a header row.
 func WriteOperationsCSV(w io.Writer, delim rune, m *Mapping, layout string, list []OperationConfirmation) error {
 	rows := make([][]string, 0, len(list)+1)
-	head := make([]string, len(OperationConfirmationFields))
-	for i, f := range OperationConfirmationFields {
+	fields := append(append([]string{}, OperationConfirmationFields...), customKeys(m.OperationConfirmations)...)
+	head := make([]string, len(fields))
+	for i, f := range fields {
 		head[i] = m.operationConfirmation(f)
 	}
 	rows = append(rows, head)
 	st := &JSONStyle{Layout: layout}
 	for i := range list {
 		v := list[i].values(st)
-		row := make([]string, len(OperationConfirmationFields))
-		for j, f := range OperationConfirmationFields {
+		row := make([]string, len(fields))
+		for j, f := range fields {
 			if v[f] != nil {
 				row[j] = SafeCell(scalar(v[f]))
 			}

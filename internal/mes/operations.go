@@ -83,6 +83,9 @@ type RoutingStep struct {
 	// ExternalRef is the ERP's operation number ("0010"): what the
 	// operation's confirmation names.
 	ExternalRef string `json:"external_ref,omitempty"`
+	// Custom are the operation's custom fields (docs/CUSTOM_FIELDS.md),
+	// checked when the routing is given.
+	Custom map[string]interface{} `json:"custom,omitempty"`
 }
 
 // MaxRoutingSteps is the most operations an order may have.

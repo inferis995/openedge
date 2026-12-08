@@ -1,6 +1,6 @@
 ---
 name: openedge
-description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 189 tool, pacchetto Compliance (audit trail a catena di hash con verifica, firme elettroniche 21 CFR Part 11 / Annex 11 in sola lettura via MCP: l'agente non firma mai, HACCP con deviazioni e azioni correttive, conservazione dati con blocco legale, prove di integrità dello storico), diagnostica guasti HVAC (FDD: regole per UTA, ventilconvettori, VAV, gruppi frigo, caldaie e zone, rilevatore che impara, guasti per costo energetico), aeroporti (piano voli AODB, clima dei gate guidato dai voli, addebito PCA e 400 Hz, AGL e BHS, KPI), CMMS (ordini di lavoro da allarmi e guasti, cespiti, ricambi, piani su condizione, app del tecnico, MTBF/MTTR), MES-lite (ordini di produzione, fermi con Pareto, SPC, genealogia lotti, connettori ERP), energia ISO 50001 (albero dei contatori con bilancio e quota non misurata, fasce F1/F2/F3 e costi per centro di costo, EnPI e baseline con CUSUM, CO₂ Scope 1 e 2, previsione del quarto d'ora e allarme di picco), gestione allarmi ISA-18.2 (console per stato, conferma con commento, accantonamento, escalation e reperibilità, KPI), tag calcolati e regole, Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. SNMP (UPS, PDU, switch): v1/v2c/v3, scansione MIB standard e import, trap e inform come allarmi, SET. EtherNet/IP (Rockwell Logix e dispositivi CIP): tag per nome, membri UDT, letture a pacchetti, caricamento della lista tag. Wireless M-Bus (contatori radio con chiavetta iM871A): decifratura AES-128 con chiavi conservate cifrate, import dei record. IEC 60870-5-104 e DNP3 (telecontrollo di RTU e sottostazioni): interrogazione generale / integrity poll e import dei punti, eventi con il tempo della stazione, comandi select-before-operate. Pacchetto Utility: siti remoti (comunicazione, ritardi, coda store-and-forward), reti idriche (bilancio dei distretti, portata minima notturna con allarme di perdita, efficienza pompe), rinnovabili (SunSpec su Modbus, Performance Ratio IEC 61724, report), simboli unifilari nei sinottici. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
+description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 198 tool, campi personalizzati (i campi dell'azienda su ordini, fasi, lotti, macchine, articoli, cespiti, ordini di lavoro, fermi e campioni: tipi, regole, ruoli, blocchi per stato, modelli per settore; in moduli, elenchi, CSV, report, namespace, ERP), pacchetto Compliance (audit trail a catena di hash con verifica, firme elettroniche 21 CFR Part 11 / Annex 11 in sola lettura via MCP: l'agente non firma mai, HACCP con deviazioni e azioni correttive, conservazione dati con blocco legale, prove di integrità dello storico), diagnostica guasti HVAC (FDD: regole per UTA, ventilconvettori, VAV, gruppi frigo, caldaie e zone, rilevatore che impara, guasti per costo energetico), aeroporti (piano voli AODB, clima dei gate guidato dai voli, addebito PCA e 400 Hz, AGL e BHS, KPI), CMMS (ordini di lavoro da allarmi e guasti, cespiti, ricambi, piani su condizione, app del tecnico, MTBF/MTTR), MES-lite (ordini di produzione, fermi con Pareto, SPC, genealogia lotti, connettori ERP), energia ISO 50001 (albero dei contatori con bilancio e quota non misurata, fasce F1/F2/F3 e costi per centro di costo, EnPI e baseline con CUSUM, CO₂ Scope 1 e 2, previsione del quarto d'ora e allarme di picco), gestione allarmi ISA-18.2 (console per stato, conferma con commento, accantonamento, escalation e reperibilità, KPI), tag calcolati e regole, Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. SNMP (UPS, PDU, switch): v1/v2c/v3, scansione MIB standard e import, trap e inform come allarmi, SET. EtherNet/IP (Rockwell Logix e dispositivi CIP): tag per nome, membri UDT, letture a pacchetti, caricamento della lista tag. Wireless M-Bus (contatori radio con chiavetta iM871A): decifratura AES-128 con chiavi conservate cifrate, import dei record. IEC 60870-5-104 e DNP3 (telecontrollo di RTU e sottostazioni): interrogazione generale / integrity poll e import dei punti, eventi con il tempo della stazione, comandi select-before-operate. Pacchetto Utility: siti remoti (comunicazione, ritardi, coda store-and-forward), reti idriche (bilancio dei distretti, portata minima notturna con allarme di perdita, efficienza pompe), rinnovabili (SunSpec su Modbus, Performance Ratio IEC 61724, report), simboli unifilari nei sinottici. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
 version: 7.0.0
 tags: [industrial, iot, provisioning, alarms, historian, timeseries, scada, i3x, cesmii, monitoring, multi-tenant, saas, oee, webhooks, security, nis2, infrastructure, health, ota, fleet, lorawan, bacnet, bms, snmp, ethernet-ip, wmbus, iec104, dnp3, utility, water, photovoltaic, sunspec, shadows, sso, oidc, rbac, cli, mcp, influxdb, slack, teams, pagerduty]
 ---
@@ -707,6 +707,41 @@ conferme per fase una sola volta. Le connessioni in uscita (ERP, SAP, AODB,
 webhook) non raggiungono loopback, link-local e metadati cloud; le reti
 private solo se `outbound_block_private` è falso.
 
+## 9b-bis. Campi personalizzati e articoli (docs/CUSTOM_FIELDS.md)
+
+Ogni organizzazione aggiunge i propri campi ai record (core, sempre attivo):
+`production_order`, `order_operation`, `lot`, `machine`, `article`,
+`cmms_asset`, `work_order`, `downtime_event`, `quality_sample`. Tipi: `text`,
+`long_text`, `number` (unità, decimali), `integer`, `boolean`, `date`,
+`datetime`, `choice` e `multi_choice` (opzioni con colore), `link` (ordine,
+lotto, macchina, articolo), `url`, `email`. Regole: obbligatorio, predefinito,
+min/max, formato (regex), visibili a tutti o solo agli amministratori,
+modificabili dagli operatori, bloccati in certi stati. La chiave non cambia
+mai; eliminare un campo conserva i valori (ripristinabili).
+
+```bash
+openedge custom-fields create production_order --key commessa --label Commessa --type text --required
+openedge custom-fields create production_order --key colore --label Colore --type choice --options "rosso:Rosso:#dc2626,blu:Blu:#2563eb"
+openedge custom-fields presets apply plastics           # stampo, cavità, materiale, colore, forza di chiusura
+openedge mes orders create --code OP-7 --item ART-42 --qty 500 --set commessa=C-2026-118 --set colore=rosso
+openedge mes orders list --filter colore=rosso --sort -cavita
+openedge custom-fields set lot 31 scadenza=31/12/2026
+openedge custom-fields export production_order > ordini.csv ; openedge custom-fields import production_order ordini.csv
+openedge articles create --code ART-42 --name "Staffa" --set cliente=Brembo
+```
+
+API: `/api/custom-fields/definitions`, `/values/:entity/:id`, `/export/:entity`,
+`/import/:entity`, `/presets`; liste filtrabili con `cf.<chiave>=v`,
+`cf.<chiave>.min=`, `cf.<chiave>.max=`, `sort=cf.<chiave>`. Un valore
+rifiutato risponde 400 `custom_field_invalid` con `fields[]` (chiave, codice:
+`required`, `option`, `regex`, `locked`, `read_only`…). MCP:
+`list_custom_fields`, `create_custom_field`, `delete_custom_field`,
+`list_custom_field_presets`, `apply_custom_field_preset`, `get_custom_values`,
+`set_custom_values`, `list_articles`, `create_article`; `create_production_order`
+accetta `custom`, `list_production_orders` accetta `filters` e `sort`. Sul
+namespace `…/_order` porta `custom` (solo i campi visibili a tutti); nel
+connettore ERP `custom.<chiave>` mappa una colonna ERP su un campo.
+
 ## 9c. Compliance: audit trail, firme elettroniche, conservazione, HACCP (docs/COMPLIANCE.md)
 
 Pacchetto verticale `compliance` con i moduli `data_integrity`, `esignature`
@@ -1309,7 +1344,7 @@ openedge diagnostics
 
 Il comando `openedge mcp` avvia un server MCP (Model Context Protocol) — su
 stdio per un agente locale (Claude Code, Cursor), o su HTTP con `--http` per un
-client remoto. Gli stessi 189 tool su entrambi i trasporti.
+client remoto. Gli stessi 198 tool su entrambi i trasporti.
 
 ### Configurazione in Claude Code
 
@@ -1330,7 +1365,7 @@ client remoto. Gli stessi 189 tool su entrambi i trasporti.
 }
 ```
 
-Dopo la configurazione, Claude Code vede 189 tool nativi OpenEdge e 5 prompt guidati
+Dopo la configurazione, Claude Code vede 198 tool nativi OpenEdge e 5 prompt guidati
 (`daily-digest`, `offline-triage`, `forecast-review`, `forecast-setup`, `commission-gateway`).
 
 I primi 31 **leggono** un impianto (18 su stato, allarmi e storico, 4 su OEE e perdite, 9 su previsioni, macchine, produzione e configurazione). I restanti lo **costruiscono**: gerarchia,

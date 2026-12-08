@@ -84,6 +84,32 @@ How this file is kept (docs/RELEASES.md):
 
 ### Added
 
+- **Custom fields** (docs/CUSTOM_FIELDS.md). An organization adds its own
+  fields to production orders, the operations of a routing, lots, machines,
+  articles, maintenance assets and work orders, stops and quality samples —
+  text, long text, number with unit and decimals, integer, yes/no, date,
+  date and time, single and multiple choice with colours, link to an order,
+  a lot, a machine or an article, web address, e-mail — with required,
+  default, min/max, format, help, sections, visibility and editing by role
+  and a lock after a state (Impostazioni › Moduli › Campi personalizzati,
+  with a live preview, drag to reorder, deletion that keeps the values,
+  restore, versions). Starter sets for food, automotive, plastics, pharma
+  and a general one, added with a click. The fields show in every create and
+  edit dialog, on the records' pages and the operator panel; lists take them
+  as columns, filters, sort and search (server side, indexed: 100,000
+  orders with 20 fields filtered or sorted in 4–65 ms); CSV export and
+  import; the report section `custom_records` and custom columns in
+  `mes_orders`; `…/_order` and the work order events on the namespace; the
+  ERP mapping (`custom.<key>`, REST, CSV and SAP); CLI `openedge
+  custom-fields`, `openedge articles`; MCP tools `list_custom_fields`,
+  `create_custom_field`, `delete_custom_field`, `list_custom_field_presets`,
+  `apply_custom_field_preset`, `get_custom_values`, `set_custom_values`,
+  `list_articles`, `create_article`. Every writer checks the values the same
+  way (`internal/customfields`).
+- **Articles** (Produzione › Articoli, `/api/articles`): a minimal item
+  master — code, name, description, unit — with its custom fields and a CSV
+  import that creates the articles it does not know.
+
 - **MES: routings executed step by step** (docs/MES.md "Routing"). An
   order's routing becomes operations with their machine, work center, setup
   and run time standards and quantity, moving pending → ready → running ⇄

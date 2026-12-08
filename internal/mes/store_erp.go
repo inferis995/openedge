@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
+	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 	"github.com/ralph/industrial-edge-middleware/internal/mes/erp"
 	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 )
@@ -334,7 +335,15 @@ func (s *Store) assetNames(ctx context.Context, org int) map[string]int {
 // so a field the ERP left out keeps its value on an update.
 func recordInput(eo *erp.Order, assets map[string]int) (*OrderInput, error) {
 	in := &OrderInput{Code: &eo.Code, Quantity: eo.Quantity, PlannedStart: eo.PlannedStart, PlannedEnd: eo.PlannedEnd,
-		IdealCycleS: eo.IdealCycleS}
+		IdealCycleS: eo.IdealCycleS, fromERP: true}
+	if len(eo.Custom) > 0 {
+		// Only what the record carries: a field the ERP leaves out keeps
+		// the value given here.
+		in.Custom = map[string]interface{}{}
+		for k, v := range eo.Custom {
+			in.Custom[k] = v
+		}
+	}
 	for _, f := range []struct {
 		v   *string
 		dst **string
@@ -362,6 +371,12 @@ func recordInput(eo *erp.Order, assets map[string]int) (*OrderInput, error) {
 			}
 			steps[i] = RoutingStep{Step: op.Step(), Operation: name, WorkCenter: op.WorkCenter, Machine: op.Machine,
 				Quantity: op.Quantity, ExternalRef: op.Number}
+			if len(op.Custom) > 0 {
+				steps[i].Custom = map[string]interface{}{}
+				for k, v := range op.Custom {
+					steps[i].Custom[k] = v
+				}
+			}
 			if op.SetupS != nil {
 				steps[i].SetupS = *op.SetupS
 			}
@@ -470,7 +485,8 @@ func (s *Store) PendingConfirmations(ctx context.Context, org int, c *Connector)
 
 func confirmationOf(o *Order) erp.Confirmation {
 	return erp.Confirmation{Code: o.Code, ExternalRef: o.ExternalRef, Item: o.Item, Status: o.Status, Good: o.Good, Scrap: o.Scrap,
-		UOM: o.UOM, Machine: o.AssetName, StartedAt: o.StartedAt, CompletedAt: o.CompletedAt, ClosedAt: o.ClosedAt}
+		UOM: o.UOM, Machine: o.AssetName, StartedAt: o.StartedAt, CompletedAt: o.CompletedAt, ClosedAt: o.ClosedAt,
+		Custom: customfields.RawTexts(o.Custom)}
 }
 
 func (s *Store) markConfirmed(ctx context.Context, org int, c *Connector, o *Order, payload interface{}) {
@@ -558,7 +574,7 @@ func operationConfirmationOf(o *Order, op *Operation) erp.OperationConfirmation 
 	}
 	return erp.OperationConfirmation{Code: o.Code, ExternalRef: o.ExternalRef, Operation: num, OperationName: op.Name,
 		WorkCenter: op.WorkCenter, Machine: op.AssetName, Good: op.Good, Scrap: op.Scrap, UOM: o.UOM, StartedAt: op.StartedAt,
-		CompletedAt: op.CompletedAt, Final: op.Last}
+		CompletedAt: op.CompletedAt, Final: op.Last, Custom: customfields.RawTexts(op.Custom)}
 }
 
 // ExportOperationsCSV writes the pending operation confirmations as CSV

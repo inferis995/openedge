@@ -21,6 +21,7 @@ import { JustifyDialog } from '@/components/mes/JustifyDialog';
 import { SampleForm } from '@/components/mes/SampleForm';
 import { PageHeader } from '@/components/ui/page-header';
 import { CurrentOperationCard } from '@/components/mes/CurrentOperationCard';
+import { CustomFieldsCard } from '@/components/custom-fields/CustomFieldsCard';
 import { ConnectionBanner } from '@/components/verticals/kit';
 import { cn } from '@/lib/utils';
 
@@ -172,6 +173,8 @@ function OrderCard({ asset }: { asset: number }) {
                     <Button type="submit" size="lg" variant="outline" className={big} disabled={busy || !(Number(custom) > 0)}>{t('vx.panel.record_scrap')}</Button>
                 </form>
             </div>
+            {/* The order's own fields: read at the machine, the operators' filled here (a field locked in the order's state shows its lock). */}
+            <CustomFieldsCard key={`${o.id}-${o.status}`} entity="production_order" id={o.id} compact title={t('customFields.panel_title')} />
         </section>
     );
 }

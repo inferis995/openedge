@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 )
 
 // Reason is a node of an organization's downtime reason tree.
@@ -285,6 +287,9 @@ type DowntimeEvent struct {
 	// it stopped: the stop is that operation's loss.
 	OperationID   *int64 `json:"operation_id,omitempty"`
 	OperationName string `json:"operation_name,omitempty"`
+	// Custom are the stop's custom fields (every value stored; a handler
+	// keeps those the caller sees).
+	Custom map[string]interface{} `json:"custom"`
 }
 
 // DowntimeFilter narrows a list.
@@ -299,12 +304,15 @@ type DowntimeFilter struct {
 	// they are not part of the analyses: nothing was planned then).
 	IncludeUnplannedTime bool
 	Limit                int
+	// Custom filters and sorts by custom fields; Role is whose fields.
+	Custom customfields.Query
+	Role   string
 }
 
 const downtimeCols = `e.id, e.asset_id, a.name, e.order_id, COALESCE(o.code, ''), e.shift_id, COALESCE(sh.name, ''),
 	e.start_at, e.end_at, e.reason_id, COALESCE(r.code, ''), COALESCE(r.name, ''), COALESCE(r.category, 'unplanned'),
 	COALESCE(NULLIF(r.oee_loss, ''), CASE WHEN e.reason_id IS NULL THEN 'unjustified_stop' ELSE '' END),
-	e.state, e.comment, e.justified_by, e.justified_at, e.source, e.planned_time, e.operation_id, COALESCE(op.name, '')`
+	e.state, e.comment, e.justified_by, e.justified_at, e.source, e.planned_time, e.operation_id, COALESCE(op.name, ''), e.custom`
 
 const downtimeFrom = ` FROM downtime_events e JOIN assets a ON a.id = e.asset_id
 	LEFT JOIN production_orders o ON o.id = e.order_id LEFT JOIN shifts sh ON sh.id = e.shift_id
@@ -314,11 +322,13 @@ func scanDowntime(sc interface{ Scan(...interface{}) error }, now time.Time) (*D
 	var e DowntimeEvent
 	var order, shift, reason, op sql.NullInt64
 	var end, just sql.NullTime
+	var custom []byte
 	if err := sc.Scan(&e.ID, &e.AssetID, &e.AssetName, &order, &e.OrderCode, &shift, &e.ShiftName, &e.StartAt, &end,
 		&reason, &e.ReasonCode, &e.ReasonName, &e.Category, &e.OEELoss, &e.State, &e.Comment, &e.JustifiedBy, &just,
-		&e.Source, &e.PlannedTime, &op, &e.OperationName); err != nil {
+		&e.Source, &e.PlannedTime, &op, &e.OperationName, &custom); err != nil {
 		return nil, err
 	}
+	e.Custom = customfields.Decode(custom)
 	if op.Valid {
 		v := op.Int64
 		e.OperationID = &v
@@ -354,12 +364,33 @@ func (s *Store) ListDowntime(ctx context.Context, org int, f *DowntimeFilter) ([
 	if !f.To.IsZero() {
 		to = f.To
 	}
+	var cl customfields.Clause
+	if !f.Custom.Empty() {
+		defs, err := s.cf().Definitions(ctx, org, customfields.DowntimeEvent, false)
+		if err != nil {
+			return nil, err
+		}
+		role := f.Role
+		if role == "" {
+			role = customfields.RoleAdmin
+		}
+		cq := f.Custom
+		cq.Search = ""
+		if cl, err = customfields.Build(defs, role, customfields.DowntimeEvent, "e", "$1", 11, cq); err != nil {
+			return nil, err
+		}
+	}
+	order := `e.start_at DESC`
+	if cl.Order != "" {
+		order = cl.Order + `, e.start_at DESC`
+	}
+	args := append([]interface{}{org, f.AssetID, f.ShiftID, f.ReasonID, from, to, f.Unjustified, f.OpenOnly, f.IncludeUnplannedTime, limit},
+		cl.Args...)
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+downtimeCols+downtimeFrom+`
 		WHERE e.org_id = $1 AND ($2 = 0 OR e.asset_id = $2) AND ($3 = 0 OR e.shift_id = $3) AND ($4 = 0 OR e.reason_id = $4)
 		AND ($5::timestamptz IS NULL OR COALESCE(e.end_at, NOW()) > $5) AND ($6::timestamptz IS NULL OR e.start_at < $6)
-		AND (NOT $7 OR e.reason_id IS NULL) AND (NOT $8 OR e.end_at IS NULL) AND ($9 OR e.planned_time)
-		ORDER BY e.start_at DESC LIMIT $10`,
-		org, f.AssetID, f.ShiftID, f.ReasonID, from, to, f.Unjustified, f.OpenOnly, f.IncludeUnplannedTime, limit)
+		AND (NOT $7 OR e.reason_id IS NULL) AND (NOT $8 OR e.end_at IS NULL) AND ($9 OR e.planned_time)`+cl.Where+`
+		ORDER BY `+order+` LIMIT $10`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -449,9 +480,14 @@ func (s *Store) RecordDowntime(ctx context.Context, org, asset int, start, end t
 func (s *Store) OpenStop(ctx context.Context, org, asset int, at time.Time, state string) (int64, error) {
 	shift, planned := s.shiftAt(ctx, org, at)
 	orderID, opID := s.stopOwner(ctx, org, asset)
+	// A detected stop gets the fields' defaults (nobody fills a required
+	// one: the operator does when justifying it).
+	custom, _ := s.cf().Check(ctx, org, customfields.DowntimeEvent, customfields.Write{Actor: customfields.SystemActor,
+		Creating: true, Automatic: true})
 	var id int64
-	err := s.DB.QueryRowContext(ctx, `INSERT INTO downtime_events (org_id, asset_id, order_id, operation_id, shift_id, start_at, state, source, planned_time)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,'auto',$8) RETURNING id`, org, asset, orderID, opID, nullInt(&shift), at, state, planned).Scan(&id)
+	err := s.DB.QueryRowContext(ctx, `INSERT INTO downtime_events (org_id, asset_id, order_id, operation_id, shift_id, start_at, state, source,
+		planned_time, custom) VALUES ($1,$2,$3,$4,$5,$6,$7,'auto',$8,$9) RETURNING id`, org, asset, orderID, opID, nullInt(&shift), at, state,
+		planned, customfields.Encode(custom)).Scan(&id)
 	if pqUnique(err) {
 		err = s.DB.QueryRowContext(ctx, `SELECT id FROM downtime_events WHERE asset_id = $1 AND end_at IS NULL`, asset).Scan(&id)
 	}

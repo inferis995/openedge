@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/lib/pq"
+
+	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 )
 
 // Order is a production order (ISA-95 job order).
@@ -52,6 +54,9 @@ type Order struct {
 	Operations int `json:"operations"`
 	// CurrentOperation is the operation the order is at (one order read).
 	CurrentOperation *Operation `json:"current_operation,omitempty"`
+	// Custom are the organization's own fields (docs/CUSTOM_FIELDS.md):
+	// every value stored; a handler keeps those the caller's role sees.
+	Custom map[string]interface{} `json:"custom"`
 
 	steps      []RoutingStep // a routing applyInput read, to execute
 	routingSet bool
@@ -76,7 +81,7 @@ const orderCols = `o.id, o.org_id, o.code, o.item, o.item_description, o.quantit
 	COALESCE(a.name, ''), o.line, o.routing, o.status, o.good_qty, o.scrap_qty, o.good_tag_id, o.total_tag_id,
 	o.scrap_tag_id, o.counter_max, o.ideal_cycle_s, o.planned_start, o.planned_end, o.started_at, o.completed_at,
 	o.closed_at, o.source, o.connector_id, o.external_ref, o.notes, o.created_by, o.created_at, o.updated_at,
-	(SELECT COUNT(*) FROM production_order_operations x WHERE x.order_id = o.id)`
+	(SELECT COUNT(*) FROM production_order_operations x WHERE x.order_id = o.id), o.custom`
 
 const orderFrom = ` FROM production_orders o LEFT JOIN assets a ON a.id = o.asset_id `
 
@@ -84,13 +89,14 @@ func scanOrder(sc interface{ Scan(...interface{}) error }) (*Order, error) {
 	var o Order
 	var asset, good, total, scrap, conn sql.NullInt64
 	var ps, pe, st, co, cl sql.NullTime
-	var routing []byte
+	var routing, custom []byte
 	if err := sc.Scan(&o.ID, &o.OrgID, &o.Code, &o.Item, &o.ItemDescription, &o.Quantity, &o.UOM, &asset,
 		&o.AssetName, &o.Line, &routing, &o.Status, &o.Good, &o.Scrap, &good, &total, &scrap, &o.CounterMax,
 		&o.IdealCycleS, &ps, &pe, &st, &co, &cl, &o.Source, &conn, &o.ExternalRef, &o.Notes, &o.CreatedBy,
-		&o.CreatedAt, &o.UpdatedAt, &o.Operations); err != nil {
+		&o.CreatedAt, &o.UpdatedAt, &o.Operations, &custom); err != nil {
 		return nil, err
 	}
+	o.Custom = customfields.Decode(custom)
 	o.AssetID, o.GoodTagID, o.TotalTagID, o.ScrapTagID, o.ConnectorID = intPtr(asset), intPtr(good), intPtr(total), intPtr(scrap), intPtr(conn)
 	o.PlannedStart, o.PlannedEnd, o.StartedAt, o.CompletedAt, o.ClosedAt = timePtr(ps), timePtr(pe), timePtr(st), timePtr(co), timePtr(cl)
 	o.Routing = json.RawMessage(routing)
@@ -109,6 +115,9 @@ type OrderFilter struct {
 	AssetID int
 	Query   string
 	Limit   int
+	// Custom filters and sorts by custom fields; Role is whose fields.
+	Custom customfields.Query
+	Role   string
 }
 
 // ListOrders lists the organization's orders, newest first.
@@ -116,13 +125,38 @@ func (s *Store) ListOrders(ctx context.Context, org int, f OrderFilter) ([]Order
 	if f.Limit <= 0 || f.Limit > 1000 {
 		f.Limit = 200
 	}
+	f.Custom.Search = strings.TrimSpace(f.Query)
+	var cl customfields.Clause
+	if !f.Custom.Empty() {
+		defs, err := s.cf().Definitions(ctx, org, customfields.ProductionOrder, false)
+		if err != nil {
+			return nil, err
+		}
+		role := f.Role
+		if role == "" {
+			role = customfields.RoleAdmin
+		}
+		if cl, err = customfields.Build(defs, role, customfields.ProductionOrder, "o", "$1", 6, f.Custom); err != nil {
+			return nil, err
+		}
+	}
+	search := `$4 = '' OR o.code ILIKE '%' || $4 || '%' OR o.item ILIKE '%' || $4 || '%' OR o.item_description ILIKE '%' || $4 || '%'
+		OR o.external_ref ILIKE '%' || $4 || '%'`
+	if cl.Search != "" {
+		search += ` OR ` + cl.Search
+	}
+	order := `CASE o.status WHEN 'running' THEN 0 WHEN 'paused' THEN 1 WHEN 'released' THEN 2 WHEN 'planned' THEN 3 ELSE 4 END,
+			COALESCE(o.planned_start, o.created_at) DESC, o.id DESC`
+	if cl.Order != "" {
+		order = cl.Order + `, o.id DESC`
+	}
 	q := `SELECT ` + orderCols + orderFrom + ` WHERE o.org_id = $1
 		AND (COALESCE(cardinality($2::text[]), 0) = 0 OR o.status = ANY($2))
 		AND ($3 = 0 OR o.asset_id = $3)
-		AND ($4 = '' OR o.code ILIKE '%' || $4 || '%' OR o.item ILIKE '%' || $4 || '%')
-		ORDER BY CASE o.status WHEN 'running' THEN 0 WHEN 'paused' THEN 1 WHEN 'released' THEN 2 WHEN 'planned' THEN 3 ELSE 4 END,
-			COALESCE(o.planned_start, o.created_at) DESC, o.id DESC LIMIT $5`
-	rows, err := s.DB.QueryContext(ctx, q, org, pq.Array(f.Status), f.AssetID, strings.TrimSpace(f.Query), f.Limit)
+		AND (` + search + `)` + cl.Where + `
+		ORDER BY ` + order + ` LIMIT $5`
+	args := append([]interface{}{org, pq.Array(f.Status), f.AssetID, strings.TrimSpace(f.Query), f.Limit}, cl.Args...)
+	rows, err := s.DB.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -178,10 +212,17 @@ type OrderInput struct {
 	PlannedStart    *time.Time       `json:"planned_start"`
 	PlannedEnd      *time.Time       `json:"planned_end"`
 	Notes           *string          `json:"notes"`
+	// Custom sets custom fields (null or "" clears one); Actor is who
+	// writes them (the handler's caller; an internal writer when empty).
+	Custom map[string]interface{} `json:"custom"`
+	Actor  customfields.Actor     `json:"-"`
 
 	// lenientRouting: an ERP's routing, whose machines may be unknown here
 	// (the operation then has none) instead of refused.
 	lenientRouting bool
+	// fromERP: an order an ERP sends: the defaults apply, the required
+	// fields are left to fill here (the ERP does not know them).
+	fromERP bool
 }
 
 // apply sets the given fields on o, checking them.
@@ -224,6 +265,9 @@ func (s *Store) applyInput(ctx context.Context, org int, o *Order, in *OrderInpu
 			return invalid("%v", err)
 		}
 		if err := s.resolveRouting(ctx, org, steps, in.lenientRouting); err != nil {
+			return err
+		}
+		if err := s.checkStepCustom(ctx, org, steps, in.Actor); err != nil {
 			return err
 		}
 		o.steps, o.routingSet = steps, true
@@ -296,18 +340,23 @@ func (s *Store) CreateOrder(ctx context.Context, org int, in *OrderInput, by, so
 	if err := s.applyInput(ctx, org, o, in); err != nil {
 		return nil, err
 	}
+	custom, err := s.cf().Check(ctx, org, customfields.ProductionOrder, customfields.Write{Actor: actorOr(in.Actor), Creating: true,
+		Automatic: in.fromERP, State: StatusPlanned, Input: in.Custom})
+	if err != nil {
+		return nil, err
+	}
 	if source == "" {
 		source = "manual"
 	}
 	var id int64
-	err := s.DB.QueryRowContext(ctx, `
+	err = s.DB.QueryRowContext(ctx, `
 		INSERT INTO production_orders (org_id, code, item, item_description, quantity, uom, asset_id, line, routing,
 			good_tag_id, total_tag_id, scrap_tag_id, counter_max, ideal_cycle_s, planned_start, planned_end, notes,
-			created_by, source, connector_id, external_ref)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING id`,
+			created_by, source, connector_id, external_ref, custom)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING id`,
 		org, o.Code, o.Item, o.ItemDescription, o.Quantity, o.UOM, nullInt(o.AssetID), o.Line, []byte(o.Routing),
 		nullInt(o.GoodTagID), nullInt(o.TotalTagID), nullInt(o.ScrapTagID), o.CounterMax, o.IdealCycleS,
-		o.PlannedStart, o.PlannedEnd, o.Notes, by, source, nullInt(&connector), extRef).Scan(&id)
+		o.PlannedStart, o.PlannedEnd, o.Notes, by, source, nullInt(&connector), extRef, customfields.Encode(custom)).Scan(&id)
 	if err != nil {
 		if pqUnique(err) {
 			return nil, invalid("an order with code %q exists already", o.Code)
@@ -352,14 +401,23 @@ func (s *Store) UpdateOrder(ctx context.Context, org int, id int64, in *OrderInp
 	if err = s.applyInput(ctx, org, o, in); err != nil {
 		return nil, err
 	}
+	custom := o.Custom
+	if in.Custom != nil {
+		if custom, err = s.cf().Check(ctx, org, customfields.ProductionOrder, customfields.Write{Actor: actorOr(in.Actor),
+			State: o.Status, Current: o.Custom, Input: in.Custom}); err != nil {
+			return nil, err
+		}
+	}
+	// The custom values are written only when given: a write that does
+	// not name them never overwrites one made meanwhile.
 	_, err = s.DB.ExecContext(ctx, `
 		UPDATE production_orders SET code=$3, item=$4, item_description=$5, quantity=$6, uom=$7, asset_id=$8, line=$9,
 			routing=$10, good_tag_id=$11, total_tag_id=$12, scrap_tag_id=$13, counter_max=$14, ideal_cycle_s=$15,
-			planned_start=$16, planned_end=$17, notes=$18, updated_at=NOW()
+			planned_start=$16, planned_end=$17, notes=$18, custom = CASE WHEN $19 THEN $20::jsonb ELSE custom END, updated_at=NOW()
 		WHERE id = $1 AND org_id = $2`,
 		id, org, o.Code, o.Item, o.ItemDescription, o.Quantity, o.UOM, nullInt(o.AssetID), o.Line, []byte(o.Routing),
 		nullInt(o.GoodTagID), nullInt(o.TotalTagID), nullInt(o.ScrapTagID), o.CounterMax, o.IdealCycleS,
-		o.PlannedStart, o.PlannedEnd, o.Notes)
+		o.PlannedStart, o.PlannedEnd, o.Notes, in.Custom != nil, customfields.Encode(custom))
 	if err != nil {
 		if pqUnique(err) {
 			return nil, invalid("an order with code %q exists already", o.Code)

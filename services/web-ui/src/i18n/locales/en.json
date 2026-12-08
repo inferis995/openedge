@@ -180,7 +180,9 @@
       "signatures": "Signatures, actions that need one, account policy, access review",
       "retention": "Retention policies, legal holds, signed archives, integrity proofs",
       "validation_pack": "IQ/OQ template for the validation team",
-      "settings": "Organization, users, modules, notifications, security, integrations, system"
+      "settings": "Organization, users, modules, notifications, security, integrations, system",
+      "custom_fields": "Your own fields on orders, lots, machines, articles, work orders: types, rules, roles, starter sets",
+      "articles": "The item master with its custom fields"
     },
     "mqtt_reconnecting": "Live data connection lost: reconnecting…",
     "setup": "Getting started",
@@ -218,7 +220,9 @@
     "signatures": "Electronic signatures",
     "retention": "Data retention",
     "validation_pack": "Validation pack",
-    "settings": "Settings"
+    "settings": "Settings",
+    "custom_fields": "Custom fields",
+    "articles": "Articles"
   },
   "system": {
     "title": "Settings",

@@ -7,9 +7,12 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/lib/pq"
+
+	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 )
 
 // Store reads and writes the CMMS tables, every query scoped by the
@@ -22,6 +25,29 @@ type Store struct {
 	// Current is a tag's live value (core-api: Redis), for the run hours
 	// and cycles of condition-based plans.
 	Current func(tagID int) (float64, bool)
+	// CF checks the custom fields of assets and work orders (one made on
+	// the database when nil).
+	CF     *customfields.Service
+	cfOnce sync.Once
+}
+
+// Fields is the custom fields service the store checks values with.
+func (st *Store) Fields() *customfields.Service {
+	st.cfOnce.Do(func() {
+		if st.CF == nil {
+			st.CF = customfields.For(st.DB)
+		}
+	})
+	return st.CF
+}
+
+// actorOr is who writes custom values: an internal writer (a plan) acts as
+// an administrator.
+func actorOr(a customfields.Actor) customfields.Actor {
+	if a.Role == "" {
+		return customfields.SystemActor
+	}
+	return a
 }
 
 // Errors of the store.
@@ -143,17 +169,33 @@ type Asset struct {
 	OpenWorkOrders int      `json:"open_work_orders"`
 	RunHours       *float64 `json:"run_hours,omitempty"`
 	Cycles         *float64 `json:"cycles,omitempty"`
+	// Custom are the asset's custom fields (docs/CUSTOM_FIELDS.md): on a
+	// write those to change, on a read every value stored (a handler keeps
+	// those the caller sees).
+	Custom map[string]interface{} `json:"custom"`
+	// Actor is who writes the custom values (an internal writer when empty).
+	Actor customfields.Actor `json:"-"`
+}
+
+// AssetFilter narrows a list of assets.
+type AssetFilter struct {
+	Query string
+	// Custom filters and sorts by custom fields; Role is whose fields.
+	Custom customfields.Query
+	Role   string
 }
 
 const assetCols = `a.id, a.code, a.name, a.kind, a.location, a.machine_id, a.equipment_id, a.gate_id, a.manufacturer, a.model, a.serial,
 	COALESCE(to_char(a.installed_on, 'YYYY-MM-DD'), ''), a.criticality, a.run_hours_tag_id, a.cycles_tag_id, a.notes,
-	(SELECT count(*) FROM cmms_work_orders w WHERE w.asset_id = a.id AND w.status IN ('open','assigned','in_progress','on_hold'))`
+	(SELECT count(*) FROM cmms_work_orders w WHERE w.asset_id = a.id AND w.status IN ('open','assigned','in_progress','on_hold')), a.custom`
 
 func scanAsset(sc interface{ Scan(...interface{}) error }) (Asset, error) {
 	var a Asset
 	var m, e, g, rh, cy sql.NullInt64
+	var custom []byte
 	err := sc.Scan(&a.ID, &a.Code, &a.Name, &a.Kind, &a.Location, &m, &e, &g, &a.Manufacturer, &a.Model, &a.Serial, &a.InstalledOn,
-		&a.Criticality, &rh, &cy, &a.Notes, &a.OpenWorkOrders)
+		&a.Criticality, &rh, &cy, &a.Notes, &a.OpenWorkOrders, &custom)
+	a.Custom = customfields.Decode(custom)
 	a.MachineID, a.EquipmentID, a.GateID, a.RunHoursTagID, a.CyclesTagID = intPtr(m), intPtr(e), intPtr(g), intPtr(rh), intPtr(cy)
 	return a, err
 }
@@ -176,13 +218,44 @@ func (st *Store) live(a *Asset) {
 
 // ListAssets lists the assets.
 func (st *Store) ListAssets(ctx context.Context, org int, q string) ([]Asset, error) {
-	args := []interface{}{org}
-	where := ""
-	if q = strings.TrimSpace(q); q != "" {
-		args = append(args, "%"+strings.ToLower(q)+"%")
-		where = ` AND (lower(a.code) LIKE $2 OR lower(a.name) LIKE $2 OR lower(a.location) LIKE $2)`
+	return st.FindAssets(ctx, org, &AssetFilter{Query: q})
+}
+
+// FindAssets lists the assets matching a text (their code, name, place and
+// text fields), filtered and sorted by custom fields.
+func (st *Store) FindAssets(ctx context.Context, org int, f *AssetFilter) ([]Asset, error) {
+	q := strings.TrimSpace(f.Query)
+	cq := f.Custom
+	cq.Search = q
+	var cl customfields.Clause
+	if !cq.Empty() {
+		defs, err := st.Fields().Definitions(ctx, org, customfields.CMMSAsset, false)
+		if err != nil {
+			return nil, err
+		}
+		role := f.Role
+		if role == "" {
+			role = customfields.RoleAdmin
+		}
+		if cl, err = customfields.Build(defs, role, customfields.CMMSAsset, "a", "$1", 3, cq); err != nil {
+			return nil, err
+		}
 	}
-	rows, err := st.DB.QueryContext(ctx, `SELECT `+assetCols+` FROM cmms_assets a WHERE a.org_id = $1`+where+` ORDER BY a.code`, args...)
+	search := `$2 = '' OR lower(a.code) LIKE $2 OR lower(a.name) LIKE $2 OR lower(a.location) LIKE $2`
+	if cl.Search != "" {
+		search += ` OR ` + cl.Search
+	}
+	like := ""
+	if q != "" {
+		like = "%" + strings.ToLower(q) + "%"
+	}
+	order := `a.code`
+	if cl.Order != "" {
+		order = cl.Order + `, a.code`
+	}
+	args := append([]interface{}{org, like}, cl.Args...)
+	rows, err := st.DB.QueryContext(ctx, `SELECT `+assetCols+` FROM cmms_assets a WHERE a.org_id = $1 AND (`+search+`)`+cl.Where+
+		` ORDER BY `+order, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -261,18 +334,31 @@ func (st *Store) SaveAsset(ctx context.Context, org, id int, a *Asset) (*Asset, 
 	if err := st.checkRefs(ctx, org, a); err != nil {
 		return nil, err
 	}
+	w := customfields.Write{Actor: actorOr(a.Actor), Creating: id == 0, Input: a.Custom}
+	if id != 0 {
+		cur, err := st.GetAsset(ctx, org, id)
+		if err != nil {
+			return nil, err
+		}
+		w.Current = cur.Custom
+	}
+	custom, err := st.Fields().Check(ctx, org, customfields.CMMSAsset, w)
+	if err != nil {
+		return nil, err
+	}
 	args := []interface{}{org, a.Code, a.Name, a.Kind, a.Location, nullInt(a.MachineID), nullInt(a.EquipmentID), nullInt(a.GateID),
-		a.Manufacturer, a.Model, a.Serial, installed, a.Criticality, nullInt(a.RunHoursTagID), nullInt(a.CyclesTagID), a.Notes}
-	var err error
+		a.Manufacturer, a.Model, a.Serial, installed, a.Criticality, nullInt(a.RunHoursTagID), nullInt(a.CyclesTagID), a.Notes,
+		customfields.Encode(custom)}
 	if id == 0 {
 		err = st.DB.QueryRowContext(ctx, `INSERT INTO cmms_assets (org_id, code, name, kind, location, machine_id, equipment_id, gate_id,
-			manufacturer, model, serial, installed_on, criticality, run_hours_tag_id, cycles_tag_id, notes)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id`, args...).Scan(&id)
+			manufacturer, model, serial, installed_on, criticality, run_hours_tag_id, cycles_tag_id, notes, custom)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id`, args...).Scan(&id)
 	} else {
 		var res sql.Result
 		res, err = st.DB.ExecContext(ctx, `UPDATE cmms_assets SET code = $2, name = $3, kind = $4, location = $5, machine_id = $6,
 			equipment_id = $7, gate_id = $8, manufacturer = $9, model = $10, serial = $11, installed_on = $12, criticality = $13,
-			run_hours_tag_id = $14, cycles_tag_id = $15, notes = $16, updated_at = now() WHERE org_id = $1 AND id = $17`, append(args, id)...)
+			run_hours_tag_id = $14, cycles_tag_id = $15, notes = $16, custom = $17, updated_at = now() WHERE org_id = $1 AND id = $18`,
+			append(args, id)...)
 		if err == nil {
 			if n, _ := res.RowsAffected(); n == 0 {
 				return nil, ErrNotFound

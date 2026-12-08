@@ -14,6 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
+	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 	"github.com/ralph/industrial-edge-middleware/internal/mes"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
@@ -40,11 +41,18 @@ func registerMES(router *gin.Engine, database *sql.DB) {
 	if d := os.Getenv("OPENEDGE_ERP_DIR"); d != "" {
 		mes.ERPDir = d
 	}
-	st := &mes.Store{DB: database}
+	st := &mes.Store{DB: database, CF: customfields.For(database)}
 	rt := mes.NewRuntime(st)
 	st.Hooks = mes.Hooks{OrderChanged: publishOrder, OperationChanged: publishOperation, SPCAlarm: spcAlarm(database), Kick: rt.Kick,
 		CurrentValue: currentValue}
 	h := handlers.NewMESHandler(st)
+	// An order changed by hand (its custom values among the rest) is
+	// published again on its machine.
+	h.OrderChanged = func(org int, o *mes.Order) {
+		if mes.Active(o.Status) {
+			publishOrder(org, o, "update", o.Status)
+		}
+	}
 	admin := middleware.RequireRole(models.RoleAdmin)
 
 	orders := router.Group("/api/production-orders", middleware.GlobalRateLimit())
@@ -268,7 +276,10 @@ type OrderPayload struct {
 	// Operation is the operation of the order's routing at this machine
 	// (or the order's current one on the order's machine).
 	Operation *OperationPayload `json:"operation,omitempty"`
-	Ts        int64             `json:"ts"`
+	// Custom are the order's custom fields everybody sees
+	// (docs/CUSTOM_FIELDS.md), by key.
+	Custom map[string]interface{} `json:"custom,omitempty"`
+	Ts     int64                  `json:"ts"`
 }
 
 // OperationPayload is an operation in …/_order and in the events.
@@ -284,14 +295,17 @@ type OperationPayload struct {
 	Scrap       float64 `json:"scrap"`
 	Progress    float64 `json:"progress"`
 	ExternalRef string  `json:"external_ref,omitempty"`
+	// Custom are the operation's custom fields everybody sees.
+	Custom map[string]interface{} `json:"custom,omitempty"`
 }
 
-func operationPayload(op *mes.Operation) *OperationPayload {
+func operationPayload(org int, op *mes.Operation) *OperationPayload {
 	if op == nil {
 		return nil
 	}
 	return &OperationPayload{ID: op.ID, Seq: op.Seq, Name: op.Name, WorkCenter: op.WorkCenter, Machine: op.AssetName, Status: op.Status,
-		Quantity: op.Quantity, Good: op.Good, Scrap: op.Scrap, Progress: op.Progress, ExternalRef: op.ExternalRef}
+		Quantity: op.Quantity, Good: op.Good, Scrap: op.Scrap, Progress: op.Progress, ExternalRef: op.ExternalRef,
+		Custom: publicCustom(org, customfields.OrderOperation, op.Custom)}
 }
 
 // mesMachineNode is a machine's place on the namespace, nil when core-api has
@@ -326,13 +340,13 @@ func publishOperation(org int, o *mes.Order, op *mes.Operation, event, previous 
 			switch {
 			case mes.OpActive(op.Status):
 				p := orderPayload(o, now)
-				p.Operation = operationPayload(op)
+				p.Operation = operationPayload(org, op)
 				cur = &p
 			case op.Status == mes.OpCompleted && event == mes.ActionComplete:
 				p := OrderPayload{Status: "none", Ts: now}
 				if o.AssetID != nil && *o.AssetID == *op.AssetID && mes.Active(o.Status) {
 					p = orderPayload(o, now)
-					p.Operation = operationPayload(o.CurrentOperation)
+					p.Operation = operationPayload(org, o.CurrentOperation)
 				}
 				cur = &p
 			}
@@ -345,13 +359,13 @@ func publishOperation(org int, o *mes.Order, op *mes.Operation, event, previous 
 			}
 			_ = uns.PublishEvent(m.pub, node.Event("order"), map[string]interface{}{"order_id": o.ID, "code": o.Code, "item": o.Item,
 				"event": "operation." + event, "status": op.Status, "previous": previous, "order_status": o.Status,
-				"operation": operationPayload(op), "good": o.Good, "scrap": o.Scrap, "ts": now})
+				"operation": operationPayload(org, op), "good": o.Good, "scrap": o.Scrap, "ts": now})
 		}
 	}
 	if o.AssetID != nil && (op.AssetID == nil || *op.AssetID != *o.AssetID) && mes.Active(o.Status) {
 		if m, node := mesMachineNode(org, *o.AssetID); node != nil {
 			cur := orderPayload(o, now)
-			cur.Operation = operationPayload(o.CurrentOperation)
+			cur.Operation = operationPayload(org, o.CurrentOperation)
 			if doc, err := json.Marshal(cur); err == nil {
 				_ = uns.PublishRetained(m.pub, node.Order(), doc)
 			}
@@ -361,7 +375,8 @@ func publishOperation(org int, o *mes.Order, op *mes.Operation, event, previous 
 
 func orderPayload(o *mes.Order, now int64) OrderPayload {
 	return OrderPayload{OrderID: o.ID, Code: o.Code, Item: o.Item, Status: o.Status, Quantity: o.Quantity, Good: o.Good,
-		Scrap: o.Scrap, UOM: o.UOM, Progress: o.Progress, StartedAt: o.StartedAt, Ts: now}
+		Scrap: o.Scrap, UOM: o.UOM, Progress: o.Progress, StartedAt: o.StartedAt, Ts: now,
+		Custom: publicCustom(o.OrgID, customfields.ProductionOrder, o.Custom)}
 }
 
 // publishOrder publishes a machine's current order, retained, and the
@@ -385,7 +400,7 @@ func publishOrder(org int, o *mes.Order, event, previous string) {
 	}
 	now := time.Now().UnixMilli()
 	cur := orderPayload(o, now)
-	cur.Operation = operationPayload(o.CurrentOperation)
+	cur.Operation = operationPayload(org, o.CurrentOperation)
 	if !mes.Active(o.Status) {
 		cur = OrderPayload{Status: "none", Ts: now}
 	}
@@ -403,7 +418,8 @@ func publishOrder(org int, o *mes.Order, event, previous string) {
 		return
 	}
 	_ = uns.PublishEvent(m.pub, node.Event("order"), map[string]interface{}{"order_id": o.ID, "code": o.Code, "item": o.Item,
-		"event": event, "status": o.Status, "previous": previous, "good": o.Good, "scrap": o.Scrap, "quantity": o.Quantity, "ts": now})
+		"event": event, "status": o.Status, "previous": previous, "good": o.Good, "scrap": o.Scrap, "quantity": o.Quantity,
+		"custom": publicCustom(org, customfields.ProductionOrder, o.Custom), "ts": now})
 }
 
 // spcAlarm files an SPC rule violation as an alarm under the

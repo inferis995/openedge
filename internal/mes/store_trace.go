@@ -6,6 +6,8 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 )
 
 // Lot is a quantity of material with one identity: raw material received,
@@ -21,26 +23,78 @@ type Lot struct {
 	Status    string    `json:"status"`
 	Notes     string    `json:"notes"`
 	CreatedAt time.Time `json:"created_at"`
+	// Custom are the lot's custom fields (docs/CUSTOM_FIELDS.md): on a
+	// write the fields to change, on a read every value stored (a handler
+	// keeps those the caller sees).
+	Custom map[string]interface{} `json:"custom"`
+	// Actor is who writes the custom values (an internal writer when empty).
+	Actor customfields.Actor `json:"-"`
+	// onTheWay: a lot a link names by a code nobody has: it gets the
+	// defaults, its required fields are asked when it is edited.
+	onTheWay bool
 }
 
-const lotCols = `id, code, item, kind, quantity, uom, supplier, status, notes, created_at`
+const lotCols = `id, code, item, kind, quantity, uom, supplier, status, notes, created_at, custom`
 
 func scanLot(sc interface{ Scan(...interface{}) error }) (*Lot, error) {
 	var l Lot
-	if err := sc.Scan(&l.ID, &l.Code, &l.Item, &l.Kind, &l.Quantity, &l.UOM, &l.Supplier, &l.Status, &l.Notes, &l.CreatedAt); err != nil {
+	var custom []byte
+	if err := sc.Scan(&l.ID, &l.Code, &l.Item, &l.Kind, &l.Quantity, &l.UOM, &l.Supplier, &l.Status, &l.Notes, &l.CreatedAt, &custom); err != nil {
 		return nil, err
 	}
+	l.Custom = customfields.Decode(custom)
 	return &l, nil
+}
+
+// LotFilter narrows a list of lots.
+type LotFilter struct {
+	Query, Kind string
+	Limit       int
+	// Custom filters and sorts by custom fields; Role is whose fields.
+	Custom customfields.Query
+	Role   string
 }
 
 // ListLots lists lots, newest first, optionally matching a text.
 func (s *Store) ListLots(ctx context.Context, org int, q, kind string, limit int) ([]Lot, error) {
+	return s.FindLots(ctx, org, &LotFilter{Query: q, Kind: kind, Limit: limit})
+}
+
+// FindLots lists lots, newest first (or by a custom field), matching a
+// text in their codes or their text fields.
+func (s *Store) FindLots(ctx context.Context, org int, f *LotFilter) ([]Lot, error) {
+	limit := f.Limit
 	if limit <= 0 || limit > 2000 {
 		limit = 200
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT `+lotCols+` FROM lots WHERE org_id = $1
-		AND ($2 = '' OR code ILIKE '%' || $2 || '%' OR item ILIKE '%' || $2 || '%' OR supplier ILIKE '%' || $2 || '%')
-		AND ($3 = '' OR kind = $3) ORDER BY created_at DESC, id DESC LIMIT $4`, org, strings.TrimSpace(q), kind, limit)
+	q := strings.TrimSpace(f.Query)
+	cq := f.Custom
+	cq.Search = q
+	var cl customfields.Clause
+	if !cq.Empty() {
+		defs, err := s.cf().Definitions(ctx, org, customfields.Lot, false)
+		if err != nil {
+			return nil, err
+		}
+		role := f.Role
+		if role == "" {
+			role = customfields.RoleAdmin
+		}
+		if cl, err = customfields.Build(defs, role, customfields.Lot, "l", "$1", 5, cq); err != nil {
+			return nil, err
+		}
+	}
+	search := `$2 = '' OR l.code ILIKE '%' || $2 || '%' OR l.item ILIKE '%' || $2 || '%' OR l.supplier ILIKE '%' || $2 || '%'`
+	if cl.Search != "" {
+		search += ` OR ` + cl.Search
+	}
+	order := `l.created_at DESC, l.id DESC`
+	if cl.Order != "" {
+		order = cl.Order + `, l.id DESC`
+	}
+	args := append([]interface{}{org, q, f.Kind, limit}, cl.Args...)
+	rows, err := s.DB.QueryContext(ctx, `SELECT `+lotCols+` FROM lots l WHERE l.org_id = $1
+		AND (`+search+`) AND ($3 = '' OR l.kind = $3)`+cl.Where+` ORDER BY `+order+` LIMIT $4`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -109,13 +163,32 @@ func (s *Store) SaveLot(ctx context.Context, org int, id int64, l *Lot) (*Lot, e
 	}
 	var err error
 	if id == 0 {
-		err = s.DB.QueryRowContext(ctx, `INSERT INTO lots (org_id, code, item, kind, quantity, uom, supplier, status, notes)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, org, l.Code, l.Item, l.Kind, l.Quantity, l.UOM, l.Supplier,
-			l.Status, l.Notes).Scan(&id)
+		custom, cerr := s.cf().Check(ctx, org, customfields.Lot, customfields.Write{Actor: actorOr(l.Actor), Creating: true,
+			Automatic: l.onTheWay, State: l.Status, Input: l.Custom})
+		if cerr != nil {
+			return nil, cerr
+		}
+		err = s.DB.QueryRowContext(ctx, `INSERT INTO lots (org_id, code, item, kind, quantity, uom, supplier, status, notes, custom)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`, org, l.Code, l.Item, l.Kind, l.Quantity, l.UOM, l.Supplier,
+			l.Status, l.Notes, customfields.Encode(custom)).Scan(&id)
 	} else {
+		cur, gerr := s.GetLot(ctx, org, id)
+		if gerr != nil {
+			return nil, gerr
+		}
+		custom := cur.Custom
+		if l.Custom != nil {
+			// The state before the change locks a field.
+			if custom, err = s.cf().Check(ctx, org, customfields.Lot, customfields.Write{Actor: actorOr(l.Actor),
+				State: cur.Status, Current: cur.Custom, Input: l.Custom}); err != nil {
+				return nil, err
+			}
+		}
 		var res sql.Result
-		res, err = s.DB.ExecContext(ctx, `UPDATE lots SET code=$3, item=$4, kind=$5, quantity=$6, uom=$7, supplier=$8, status=$9, notes=$10
-			WHERE id = $1 AND org_id = $2`, id, org, l.Code, l.Item, l.Kind, l.Quantity, l.UOM, l.Supplier, l.Status, l.Notes)
+		res, err = s.DB.ExecContext(ctx, `UPDATE lots SET code=$3, item=$4, kind=$5, quantity=$6, uom=$7, supplier=$8, status=$9, notes=$10,
+			custom = CASE WHEN $11 THEN $12::jsonb ELSE custom END
+			WHERE id = $1 AND org_id = $2`, id, org, l.Code, l.Item, l.Kind, l.Quantity, l.UOM, l.Supplier, l.Status, l.Notes,
+			l.Custom != nil, customfields.Encode(custom))
 		if err == nil {
 			if n, _ := res.RowsAffected(); n == 0 {
 				return nil, ErrNotFound
@@ -197,7 +270,7 @@ func (s *Store) AddLink(ctx context.Context, org int, in *LinkInput, by string) 
 					kind = "finished"
 				}
 			}
-			lot, err = s.SaveLot(ctx, org, 0, &Lot{Code: in.LotCode, Item: in.Item, Kind: kind, Quantity: in.Quantity, UOM: in.UOM})
+			lot, err = s.SaveLot(ctx, org, 0, &Lot{Code: in.LotCode, Item: in.Item, Kind: kind, Quantity: in.Quantity, UOM: in.UOM, onTheWay: true})
 		}
 	default:
 		return nil, invalid("lot_id or lot_code")

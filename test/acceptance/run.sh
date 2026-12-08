@@ -1872,10 +1872,16 @@ for i in 1 2 3; do
 	CUT+=("$ts")
 	sleep 3
 done
-sleep 6
-api GET /utility/sites > /dev/null
-check "remote sites: the gateway's store-and-forward backlog is shown while cut off" True \
-	"$(python3 -c "import json; d=json.load(open('$WORK/last.json'))['sites']; g=[x for s in d for x in s['gateways'] if x['id']==$IECGW][0]; print(g['backlog_bytes'] > 0)")"
+# The driver reports its spool on its own status cycle: poll while the site
+# is still cut off instead of reading a single snapshot.
+BACKLOG=False
+for _ in $(seq 12); do
+	api GET /utility/sites > /dev/null
+	BACKLOG=$(python3 -c "import json; d=json.load(open('$WORK/last.json'))['sites']; g=[x for s in d for x in s['gateways'] if x['id']==$IECGW][0]; print(g['backlog_bytes'] > 0)")
+	[ "$BACKLOG" == True ] && break
+	sleep 1
+done
+check "remote sites: the gateway's store-and-forward backlog is shown while cut off" True "$BACKLOG"
 for _ in $(seq 60); do [ "$(current "$(itid ioa_1_2001)")" == 63.5 ] && break; sleep 1; done
 sleep 3
 # At least once: a message resent across the outage may be stored twice.
@@ -2266,6 +2272,7 @@ check "MCP: get_energy_balance says the module is switched off" 1 "$(grep -c 'is
 check "org A keeps its energy pages and API" 200 "$(aapi GET /energy/meters)"
 api PUT "/organizations/$RIVAL/modules" '{"enable":["energy"]}' > /dev/null
 . "$ROOT/test/acceptance/mes.sh"
+. "$ROOT/test/acceptance/customfields.sh"
 . "$ROOT/test/acceptance/buildings.sh"
 . "$ROOT/test/acceptance/compliance.sh"
 

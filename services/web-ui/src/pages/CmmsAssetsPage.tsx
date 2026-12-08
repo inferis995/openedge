@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Plus, Wrench } from 'lucide-react';
+import { Plus, SlidersHorizontal, Wrench } from 'lucide-react';
 import { toast } from 'sonner';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -18,6 +18,14 @@ import { apiError, lastDays, num } from '@/lib/buildings';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { PageHeader } from '@/components/ui/page-header';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { CustomFieldsForm } from '@/components/custom-fields/CustomFieldsForm';
+import { CustomFieldValue } from '@/components/custom-fields/CustomFieldValue';
+import { CustomFieldsCard } from '@/components/custom-fields/CustomFieldsCard';
+import { ActiveCustomFilters, CustomFilterMenu, CustomSortHead } from '@/components/custom-fields/CustomListTools';
+import { CustomCsvButtons } from '@/components/custom-fields/CustomCsvButtons';
+import { useCustomForm } from '@/components/custom-fields/useCustomForm';
+import { useCustomList } from '@/components/custom-fields/useCustomList';
 
 // The asset registry (linked to the machines, the HVAC units and the
 // gates), its maintenance plans with where each stands, and its
@@ -28,7 +36,11 @@ export default function CmmsAssetsPage() {
     const qc = useQueryClient();
     const { selectedOrgId } = useNavigationStore();
     const isAdmin = useAuthStore().isAdmin();
-    const assets = useQuery({ queryKey: ['cmms-assets', selectedOrgId], queryFn: cmmsApi.assets, enabled: !!selectedOrgId });
+    // The assets' own fields: columns, filters, the new asset's form, each asset's card.
+    const custom = useCustomList('cmms_asset', !!selectedOrgId);
+    const cf = useCustomForm('cmms_asset', { enabled: !!selectedOrgId && isAdmin });
+    const [fieldsOf, setFieldsOf] = useState<{ id: number; name: string } | null>(null);
+    const assets = useQuery({ queryKey: ['cmms-assets', selectedOrgId, custom.query], queryFn: () => cmmsApi.assets(custom.query), enabled: !!selectedOrgId });
     const plans = useQuery({ queryKey: ['cmms-plans', selectedOrgId], queryFn: cmmsApi.plans, enabled: !!selectedOrgId });
     const p90 = lastDays(90);
     const kpis = useQuery({ queryKey: ['cmms-kpis-90', selectedOrgId], queryFn: () => cmmsApi.kpis(p90.from, p90.to), enabled: !!selectedOrgId });
@@ -40,9 +52,9 @@ export default function CmmsAssetsPage() {
     const [runTag, setRunTag] = useState('');
     const addAsset = useMutation({
         mutationFn: () => cmmsApi.saveAsset({ code, name, machine_id: machine ? Number(machine) : null, equipment_id: unit ? Number(unit) : null,
-            run_hours_tag_id: runTag ? Number(runTag) : null }),
-        onSuccess: () => { setCode(''); setName(''); qc.invalidateQueries({ queryKey: ['cmms-assets'] }); },
-        onError: e => toast.error(apiError(e)),
+            run_hours_tag_id: runTag ? Number(runTag) : null, custom: cf.payload() }),
+        onSuccess: () => { setCode(''); setName(''); cf.reset(); qc.invalidateQueries({ queryKey: ['cmms-assets'] }); },
+        onError: e => { if (!cf.serverErrors(e)) toast.error(apiError(e)); },
     });
     const [plan, setPlan] = useState<Partial<CmmsPlan>>({ kind: 'calendar', interval_days: 30, priority: 'medium', enabled: true, checklist: [] });
     const addPlan = useMutation({
@@ -63,6 +75,14 @@ export default function CmmsAssetsPage() {
             />
             <Card>
                 <CardContent className="pt-4 space-y-3">
+                    {custom.defs.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <CustomFilterMenu list={custom} />
+                            <CustomCsvButtons entity="cmms_asset" query={custom.query} canImport={isAdmin} onImported={() => void assets.refetch()} />
+                            <ActiveCustomFilters list={custom} />
+                        </div>
+                    )}
+                    <div className="overflow-x-auto">
                     <Table>
                         <TableHeader>
                             <TableRow>
@@ -74,6 +94,8 @@ export default function CmmsAssetsPage() {
                                 <TableHead className="text-right">{t('bld.cmms.failures')}</TableHead>
                                 <TableHead className="text-right"><span className="inline-flex items-center gap-1">MTBF (h)<InfoTip>{t('vx.downtime.kpi.mtbf')}</InfoTip></span></TableHead>
                                 <TableHead className="text-right"><span className="inline-flex items-center gap-1">MTTR (h)<InfoTip>{t('vx.downtime.kpi.mttr')}</InfoTip></span></TableHead>
+                                {custom.defs.map(d => <CustomSortHead key={d.key} d={d} list={custom} />)}
+                                {custom.defs.length > 0 && <TableHead />}
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -91,11 +113,17 @@ export default function CmmsAssetsPage() {
                                         <TableCell className="text-right">{r?.failures ?? 0}</TableCell>
                                         <TableCell className="text-right tabular-nums">{num(r?.mtbf_hours, lang, 0)}</TableCell>
                                         <TableCell className="text-right tabular-nums">{num(r?.mttr_hours, lang, 1)}</TableCell>
+                                        {custom.defs.map(d => <TableCell key={d.key}><CustomFieldValue def={d} value={a.custom?.[d.key]} lang={custom.lang} /></TableCell>)}
+                                        {custom.defs.length > 0 && (
+                                            <TableCell><Button variant="ghost" size="icon" className="size-9" onClick={() => setFieldsOf({ id: a.id, name: a.name })}
+                                                aria-label={t('customFields.card_title') + ' — ' + a.name}><SlidersHorizontal className="size-4" /></Button></TableCell>
+                                        )}
                                     </TableRow>
                                 );
                             })}
                         </TableBody>
                     </Table>
+                    </div>
                     {isAdmin && (
                         <div className="space-y-2 border-t pt-3"><h3 className="text-sm font-semibold">{t('vx.cmms.add_asset')}</h3>
                         <div className="grid grid-cols-2 md:grid-cols-6 gap-2 items-end text-sm">
@@ -109,9 +137,11 @@ export default function CmmsAssetsPage() {
                                 </select></div>
                             <div className="flex gap-2">
                                 <div className="flex-1"><Label>{t('bld.cmms.run_hours_tag')}</Label><TagSelect value={runTag ? Number(runTag) : ''} onChange={v => setRunTag(v === '' ? '' : String(v))} /></div>
-                                <Button onClick={() => addAsset.mutate()} disabled={!code || !name} aria-label={t('vx.cmms.add_asset')}><Plus className="h-4 w-4" /></Button>
+                                <Button onClick={() => { if (cf.validate()) addAsset.mutate(); }} disabled={!code || !name} aria-label={t('vx.cmms.add_asset')}><Plus className="h-4 w-4" /></Button>
                             </div>
-                        </div></div>
+                        </div>
+                        {cf.has && <CustomFieldsForm {...cf.formProps} idPrefix="asset-cf" />}
+                        </div>
                     )}
                 </CardContent>
             </Card>
@@ -170,6 +200,12 @@ export default function CmmsAssetsPage() {
                     </Table>
                 </CardContent>
             </Card>
+            <Dialog open={!!fieldsOf} onOpenChange={o => { if (!o) setFieldsOf(null); }}>
+                <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+                    <DialogHeader><DialogTitle>{fieldsOf?.name}</DialogTitle></DialogHeader>
+                    {fieldsOf && <CustomFieldsCard entity="cmms_asset" id={fieldsOf.id} onSaved={() => qc.invalidateQueries({ queryKey: ['cmms-assets'] })} />}
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }

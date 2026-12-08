@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ReportCustomParams } from '@/components/custom-fields/ReportCustomParams';
 import { useOrgModules } from '@/hooks/useOrgModules';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useTranslation } from 'react-i18next';
@@ -18,7 +19,7 @@ import { showApiError } from '@/lib/api-error-handler';
 import TagMultiPicker from './TagMultiPicker';
 import { AGGREGATES, selectClass } from './shared';
 
-const SECTION_TYPES: SectionType[] = ['table', 'chart', 'kpi', 'alarms', 'text', ...MES_SECTIONS];
+const SECTION_TYPES: SectionType[] = ['table', 'chart', 'kpi', 'alarms', 'text', ...MES_SECTIONS, 'custom_records'];
 
 export interface TemplateDraft {
     id?: number;
@@ -186,6 +187,9 @@ export default function TemplateEditor({ draft, onChange, tags, sites, presets, 
 
                         {(MES_SECTIONS as string[]).includes(s.type) && (
                             <p className="text-xs text-muted-foreground">{t('scheduledReports.editor.mes_hint')}</p>
+                        )}
+                        {(s.type === 'custom_records' || s.type === 'mes_orders') && (
+                            <ReportCustomParams type={s.type} value={s.params} onChange={(params) => setSection(i, { params })} />
                         )}
 
                         {(s.type === 'table' || s.type === 'chart') && (

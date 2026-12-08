@@ -61,7 +61,8 @@ const ErpConnectorsPage = () => {
     const del = useMutation({ mutationFn: (id: number) => mesApi.deleteConnector(id), onSuccess: refresh });
     const mapping = (side: 'orders' | 'confirmations', field: string) => edit?.mapping?.[side]?.[field] ?? '';
     const setMapping = (side: 'orders' | 'confirmations', field: string, v: string) => {
-        const m = { orders: { ...(edit?.mapping?.orders ?? {}) }, confirmations: { ...(edit?.mapping?.confirmations ?? {}) } };
+        // The other sections (the routing's operations) stay as they are.
+        const m = { ...(edit?.mapping ?? {}), orders: { ...(edit?.mapping?.orders ?? {}) }, confirmations: { ...(edit?.mapping?.confirmations ?? {}) } };
         if (v) m[side][field] = v; else delete m[side][field];
         setEdit({ ...edit, mapping: m });
     };
@@ -199,6 +200,20 @@ const ErpConnectorsPage = () => {
                                                 <Input className="h-8" placeholder={f} value={mapping(side, f)} onChange={(e) => setMapping(side, f, e.target.value)} />
                                             </div>
                                         ))}
+                                        {(fields?.custom_orders ?? []).length > 0 && (
+                                            <>
+                                                <p className="pt-2 text-xs font-medium text-muted-foreground">{t('customFields.erp_title')}</p>
+                                                {(fields?.custom_orders ?? []).map((f) => (
+                                                    <div key={f.field} className="grid grid-cols-2 items-center gap-2">
+                                                        <span className="min-w-0 text-xs"><span className="block truncate">{f.label}</span><span className="block truncate font-mono text-muted-foreground">{f.field}</span></span>
+                                                        <Input className="h-8" placeholder={side === 'orders' ? t('customFields.erp_ph_in') : t('customFields.erp_ph_out')}
+                                                            aria-label={`${f.label} — ${t(`mes.erp.mapping_${side}`)}`}
+                                                            value={mapping(side, f.field)} onChange={(e) => setMapping(side, f.field, e.target.value)} />
+                                                    </div>
+                                                ))}
+                                                {side === 'orders' && <p className="text-xs text-muted-foreground">{t('customFields.erp_hint')}</p>}
+                                            </>
+                                        )}
                                     </div>
                                 ))}
                             </div>

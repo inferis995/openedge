@@ -12,6 +12,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 	"github.com/ralph/industrial-edge-middleware/internal/mes/spc"
 )
 
@@ -284,6 +285,9 @@ type Sample struct {
 	By         string    `json:"by,omitempty"`
 	Violations []int     `json:"violations"`
 	Note       string    `json:"note,omitempty"`
+	// Custom are the sample's custom fields (every value stored; a
+	// handler keeps those the caller sees).
+	Custom map[string]interface{} `json:"custom,omitempty"`
 }
 
 func (smp *Sample) subgroup() spc.Subgroup {
@@ -299,6 +303,10 @@ type SampleInput struct {
 	OrderID    *int64     `json:"order_id"`
 	LotID      *int64     `json:"lot_id"`
 	Note       string     `json:"note"`
+	// Custom are the sample's custom fields; Actor who gives them (an
+	// automatic sample gets the defaults).
+	Custom map[string]interface{} `json:"custom"`
+	Actor  customfields.Actor     `json:"-"`
 	// Slot is an automatic sample's sampling slot (the taking time over the
 	// interval): one sample per characteristic and slot is stored, whichever
 	// core-api takes it first (high availability, several instances).
@@ -340,6 +348,11 @@ func (s *Store) AddSample(ctx context.Context, org, id int, in *SampleInput, sou
 	if err = s.sampleRefs(ctx, org, c, in); err != nil {
 		return nil, err
 	}
+	custom, err := s.cf().Check(ctx, org, customfields.QualitySample, customfields.Write{Actor: actorOr(in.Actor), Creating: true,
+		Automatic: source == "auto", Input: in.Custom})
+	if err != nil {
+		return nil, err
+	}
 	at := s.now()
 	if in.TakenAt != nil && !in.TakenAt.IsZero() {
 		at = *in.TakenAt
@@ -353,9 +366,9 @@ func (s *Store) AddSample(ctx context.Context, org, id int, in *SampleInput, sou
 	// slot) keeps the first and drops the others, so two core-api sampling
 	// the same values store one subgroup per slot (and judge it once).
 	if err = s.DB.QueryRowContext(ctx, `INSERT INTO quality_samples (org_id, characteristic_id, taken_at, vals, sample_size, defects,
-		order_id, lot_id, source, by_user, note, slot) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+		order_id, lot_id, source, by_user, note, slot, custom) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
 		ON CONFLICT (characteristic_id, slot) WHERE slot IS NOT NULL DO NOTHING RETURNING id`,
-		org, id, at, vals, in.SampleSize, in.Defects, in.OrderID, in.LotID, source, by, in.Note, in.Slot).Scan(&sid); err != nil {
+		org, id, at, vals, in.SampleSize, in.Defects, in.OrderID, in.LotID, source, by, in.Note, in.Slot, customfields.Encode(custom)).Scan(&sid); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrSlotTaken
 		}
@@ -363,7 +376,7 @@ func (s *Store) AddSample(ctx context.Context, org, id int, in *SampleInput, sou
 	}
 	_, _ = s.DB.ExecContext(ctx, `UPDATE quality_characteristics SET last_sampled_at = GREATEST(COALESCE(last_sampled_at, $2), $2) WHERE id = $1`, id, at)
 	res := &SampleResult{Sample: Sample{ID: sid, TakenAt: at, Values: in.Values, SampleSize: in.SampleSize, Defects: in.Defects,
-		OrderID: in.OrderID, LotID: in.LotID, Source: source, By: by, Note: in.Note, Violations: []int{}}, Violations: []int{}}
+		OrderID: in.OrderID, LotID: in.LotID, Source: source, By: by, Note: in.Note, Violations: []int{}, Custom: custom}, Violations: []int{}}
 	if c.Limits == nil {
 		return res, nil
 	}
@@ -533,7 +546,7 @@ func (s *Store) samples(ctx context.Context, org, id int, from, to time.Time, li
 		t = to
 	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT * FROM (
-		SELECT id, taken_at, vals, sample_size, defects, order_id, lot_id, source, by_user, violations, note
+		SELECT id, taken_at, vals, sample_size, defects, order_id, lot_id, source, by_user, violations, note, custom
 		FROM quality_samples WHERE characteristic_id = $1 AND org_id = $2
 		AND ($3::timestamptz IS NULL OR taken_at >= $3) AND ($4::timestamptz IS NULL OR taken_at <= $4)
 		ORDER BY taken_at DESC, id DESC LIMIT $5) x ORDER BY taken_at, id`, id, org, f, t, limit)
@@ -547,9 +560,11 @@ func (s *Store) samples(ctx context.Context, org, id int, from, to time.Time, li
 		var vals pq.Float64Array
 		var viol pq.Int64Array
 		var order, lot sql.NullInt64
-		if err := rows.Scan(&smp.ID, &smp.TakenAt, &vals, &smp.SampleSize, &smp.Defects, &order, &lot, &smp.Source, &smp.By, &viol, &smp.Note); err != nil {
+		var custom []byte
+		if err := rows.Scan(&smp.ID, &smp.TakenAt, &vals, &smp.SampleSize, &smp.Defects, &order, &lot, &smp.Source, &smp.By, &viol, &smp.Note, &custom); err != nil {
 			return nil, err
 		}
+		smp.Custom = customfields.Decode(custom)
 		smp.Values = vals
 		if order.Valid {
 			v := order.Int64
@@ -605,6 +620,12 @@ type ChartPoint struct {
 	TakenAt    time.Time `json:"taken_at"`
 	Values     []float64 `json:"values,omitempty"`
 	Violations []int     `json:"violations"`
+	// Source, By and Note are who took the sample and why; Custom its
+	// custom fields (those the caller sees).
+	Source string                 `json:"source,omitempty"`
+	By     string                 `json:"by,omitempty"`
+	Note   string                 `json:"note,omitempty"`
+	Custom map[string]interface{} `json:"custom,omitempty"`
 }
 
 // ChartData is a characteristic's control chart over a period.
@@ -655,7 +676,7 @@ func (s *Store) Chart(ctx context.Context, org, id int, from, to time.Time, limi
 			v = []int{}
 		}
 		out.Points = append(out.Points, ChartPoint{Point: pts[i], SampleID: smps[i].ID, TakenAt: smps[i].TakenAt,
-			Values: smps[i].Values, Violations: v})
+			Values: smps[i].Values, Violations: v, Source: smps[i].Source, By: smps[i].By, Note: smps[i].Note, Custom: smps[i].Custom})
 		all = append(all, smps[i].Values...)
 	}
 	if spc.Variables(c.Chart) && len(all) > 1 {
