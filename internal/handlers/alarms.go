@@ -641,15 +641,16 @@ func (h *AlarmHandler) AcknowledgeAlarm(c *gin.Context) {
 	var (
 		result sql.Result
 	)
-	if middleware.IsGlobalAdmin(c) {
+	// A global admin with an organization selected stays inside it.
+	orgFilter := middleware.GetOrgFilterForQuery(c)
+	if orgFilter == nil {
 		result, err = h.db.Exec(`
 			UPDATE alarm_events
 			SET status = 'ACKNOWLEDGED', bg_ack_user = $1, ack_time = $2, ack_comment = $4
 			WHERE id = $3 AND ack_time IS NULL AND clear_time IS NULL
 		`, username, time.Now(), eventID, comment)
 	} else {
-		orgFilter := middleware.GetOrgFilterForQuery(c)
-		if orgFilter == nil || *orgFilter == -1 {
+		if *orgFilter == -1 {
 			c.JSON(http.StatusForbidden, gin.H{"error": "Unable to determine organization"})
 			return
 		}
@@ -701,17 +702,16 @@ func (h *AlarmHandler) DeleteAlarmHistory(c *gin.Context) {
 		return
 	}
 
-	// Check if user is global admin
-	isGlobalAdmin := middleware.IsGlobalAdmin(c)
+	// nil only for a global admin with no organization selected.
+	orgFilter := middleware.GetOrgFilterForQuery(c)
 
 	var result sql.Result
-	if isGlobalAdmin {
+	if orgFilter == nil {
 		// Global admin - can delete any alarm event
 		result, err = h.db.Exec(`DELETE FROM alarm_events WHERE id = $1`, eventID)
 	} else {
-		// Regular user - can only delete events from their org
-		orgFilter := middleware.GetOrgFilterForQuery(c)
-		if orgFilter == nil || *orgFilter == -1 {
+		// Scoped to the organization (own, or the one a global admin selected)
+		if *orgFilter == -1 {
 			c.JSON(http.StatusForbidden, gin.H{"error": "Unable to determine organization"})
 			return
 		}
@@ -752,19 +752,18 @@ func (h *AlarmHandler) DeleteAlarmHistory(c *gin.Context) {
 // @Failure 500 {object} map[string]string
 // @Router /api/alarms/history/all [delete]
 func (h *AlarmHandler) DeleteAllAlarmHistory(c *gin.Context) {
-	// Check if user is global admin
-	isGlobalAdmin := middleware.IsGlobalAdmin(c)
+	// nil only for a global admin with no organization selected: clearing
+	// "all" with an organization selected clears that organization only.
+	orgFilter := middleware.GetOrgFilterForQuery(c)
 
 	var result sql.Result
 	var err error
 
-	if isGlobalAdmin {
+	if orgFilter == nil {
 		// Global admin - delete all alarm events
 		result, err = h.db.Exec(`DELETE FROM alarm_events`)
 	} else {
-		// Regular user - only delete events from their org
-		orgFilter := middleware.GetOrgFilterForQuery(c)
-		if orgFilter == nil || *orgFilter == -1 {
+		if *orgFilter == -1 {
 			c.JSON(http.StatusForbidden, gin.H{"error": "Unable to determine organization"})
 			return
 		}
