@@ -37,7 +37,7 @@ describe('batch logic', () => {
     });
 
     it('groups phases into unit procedures and operations, parallel ones in one stage', () => {
-        const g = groupPhases(batch().phases!);
+        const g = groupPhases(batch().phases ?? []);
         expect(g.map((u) => u.name)).toEqual(['Reattore']);
         expect(g[0].ops.map((o) => [o.key, o.phases.map((p) => p.key)])).toEqual([['prep', ['load', 'heat']], ['keep', ['mix']]]);
         expect(stagesOf([{ k: 1 }, { k: 2, parallel: true }, { k: 3 }]).map((s) => s.length)).toEqual([2, 1]);
@@ -115,7 +115,7 @@ describe('batch components', () => {
         const b = batch();
         const spy = vi.spyOn(batchApi, 'confirm').mockResolvedValue({ ...b, open_deviations: 1 });
         const onClose = vi.fn();
-        wrap(<ConfirmDialog batch={b} phase={b.phases![1]} onClose={onClose} />);
+        wrap(<ConfirmDialog batch={b} phase={(b.phases ?? [])[1]} onClose={onClose} />);
         const confirm = screen.getByRole('button', { name: 'Confirm' });
         expect((confirm as HTMLButtonElement).disabled).toBe(true); // pH required
         fireEvent.change(screen.getByLabelText(/pH/), { target: { value: '9.1' } });

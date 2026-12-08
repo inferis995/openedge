@@ -196,7 +196,7 @@ export function ConfirmDialog({ batch, phase, onClose }: { batch: Batch; phase: 
     const [values, setValues] = useState<Record<string, string>>({});
     const [comment, setComment] = useState('');
     const go = useMutation({
-        mutationFn: () => batchApi.confirm(batch.id, phase!.key, values, comment.trim()),
+        mutationFn: () => batchApi.confirm(batch.id, phase?.key ?? '', values, comment.trim()),
         onSuccess: (b) => {
             qc.invalidateQueries({ queryKey: ['batch'] });
             qc.invalidateQueries({ queryKey: ['batches'] });

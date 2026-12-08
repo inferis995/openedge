@@ -125,7 +125,7 @@ export function NewBatchDialog({ onClose, onCreated, recipeId }: { onClose: () =
     const recipe = approved.find((r) => r.id === rid);
     const { data: version } = useQuery({
         queryKey: ['batch-version', rid, recipe?.approved?.version],
-        queryFn: () => batchApi.version(Number(rid), recipe!.approved!.version),
+        queryFn: () => batchApi.version(Number(rid), recipe?.approved?.version ?? 0),
         enabled: !!recipe?.approved,
     });
     const { data: classes = [] } = useQuery({ queryKey: ['batch-classes'], queryFn: batchApi.classes });
@@ -389,7 +389,7 @@ function MaterialsTab({ b }: { b: Batch }) {
     const qc = useQueryClient();
     const [form, setForm] = useState<{ material: string; lot: string; qty: string } | null>(null);
     const save = useMutation({
-        mutationFn: () => batchApi.material(b.id, { material: form!.material, lot_code: form!.lot.trim() || undefined, quantity: Number(form!.qty) }),
+        mutationFn: () => batchApi.material(b.id, { material: form?.material ?? '', lot_code: form?.lot.trim() || undefined, quantity: Number(form?.qty) }),
         onSuccess: () => { setForm(null); qc.invalidateQueries({ queryKey: ['batch'] }); showApiSuccess(t('batch.material_saved')); },
         onError: (e) => showApiError(e, t('batch.material_failed')),
     });
@@ -464,7 +464,7 @@ function DeviationsTab({ b }: { b: Batch }) {
         onError: (e) => showApiError(e, t('batch.deviation_failed')),
     });
     const close = useMutation({
-        mutationFn: () => batchApi.closeDeviation(b.id, closing!, resolution.trim()),
+        mutationFn: () => batchApi.closeDeviation(b.id, closing ?? 0, resolution.trim()),
         onSuccess: () => { setClosing(null); setResolution(''); qc.invalidateQueries({ queryKey: ['batch'] }); showApiSuccess(t('batch.deviation_closed')); },
         onError: (e) => showApiError(e, t('batch.deviation_failed')),
     });

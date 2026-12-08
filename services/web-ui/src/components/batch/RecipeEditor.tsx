@@ -89,13 +89,13 @@ export function ProcedureEditor({ value, onChange, classes, readOnly }: {
                 {!sel || !curUP ? <p className="text-sm text-muted-foreground">{t('batch.editor.pick')}</p>
                     : curPh && sel.op !== undefined && sel.ph !== undefined ? (
                         <PhaseForm ph={curPh} readOnly={readOnly} tagKeys={tagKeys} formula={p.formula} phaseKeys={allPhaseKeys(p)}
-                            onChange={(x) => setPh(sel.up, sel.op!, sel.ph!, x)} />
+                            onChange={(x) => setPh(sel.up, sel.op ?? 0, sel.ph ?? 0, x)} />
                     ) : curOp && sel.op !== undefined ? (
                         <fieldset disabled={readOnly} className="grid gap-3 sm:grid-cols-2">
                             <legend className="mb-2 font-semibold">{t('batch.editor.operation')}</legend>
-                            <Field label={t('batch.editor.name')}><Input value={curOp.name} onChange={(e) => setOp(sel.up, sel.op!, { ...curOp, name: e.target.value })} /></Field>
-                            <Field label={t('batch.editor.key')}><Input value={curOp.key} className="font-mono" onChange={(e) => setOp(sel.up, sel.op!, { ...curOp, key: e.target.value })} /></Field>
-                            <ParallelBox checked={!!curOp.parallel} onChange={(v) => setOp(sel.up, sel.op!, { ...curOp, parallel: v })} />
+                            <Field label={t('batch.editor.name')}><Input value={curOp.name} onChange={(e) => setOp(sel.up, sel.op ?? 0, { ...curOp, name: e.target.value })} /></Field>
+                            <Field label={t('batch.editor.key')}><Input value={curOp.key} className="font-mono" onChange={(e) => setOp(sel.up, sel.op ?? 0, { ...curOp, key: e.target.value })} /></Field>
+                            <ParallelBox checked={!!curOp.parallel} onChange={(v) => setOp(sel.up, sel.op ?? 0, { ...curOp, parallel: v })} />
                         </fieldset>
                     ) : (
                         <fieldset disabled={readOnly} className="grid gap-3 sm:grid-cols-2">
