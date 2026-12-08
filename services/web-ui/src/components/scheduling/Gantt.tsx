@@ -163,7 +163,11 @@ export function Gantt({ view, idx, mode, zoom, colorOf, canEdit, selected, onSel
         onSelect(op.key);
         setFocusKey(op.key);
         if (!canEdit || op.locked || busy || !op.start) return;
-        e.currentTarget.setPointerCapture?.(e.pointerId);
+        try {
+            e.currentTarget.setPointerCapture?.(e.pointerId);
+        } catch {
+            // A synthetic event has no pointer to capture: the drag still follows it.
+        }
         drag.current = { key: op.key, x0: e.clientX, y0: e.clientY, start0: Date.parse(op.start), row0: rowIndex, moved: false, pointer: e.pointerId };
     };
     const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {

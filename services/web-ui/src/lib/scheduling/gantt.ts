@@ -214,12 +214,12 @@ const warn = (kind: string, message: string, keys: string[] = []): Conflict => (
 export function checkMove(v: PlanView, idx: PlanIndex, key: string, resource: number, start: number, now = Date.parse(v.now)): LiveCheck {
     const op = idx.ops.get(key);
     const conflicts: Conflict[] = [];
-    if (!op) return { ok: false, start, end: start, conflicts: [err('unscheduled', 'unscheduled')] };
+    if (!op) return { ok: false, start, end: start, conflicts: [err('unscheduled', 'unscheduled', [key])] };
     if (op.locked || op.status === 'completed' || op.status === 'running' || op.status === 'paused') {
-        return { ok: false, start, end: start, conflicts: [err('locked', 'locked')] };
+        return { ok: false, start, end: start, conflicts: [err('locked', 'locked', [key])] };
     }
     if (!op.candidates.includes(resource)) {
-        return { ok: false, start, end: start, conflicts: [err('resource', 'resource')] };
+        return { ok: false, start, end: start, conflicts: [err('resource', 'resource', [key])] };
     }
     const cal = idx.calendars.get(resource);
     if (start < now - MINUTE) conflicts.push(err('past', 'past'));
@@ -254,7 +254,9 @@ export function checkMove(v: PlanView, idx: PlanIndex, key: string, resource: nu
     const order = idx.orders.get(op.order_id);
     if (order?.release_at && start < Date.parse(order.release_at)) conflicts.push(warn('release', 'release'));
     if (order?.due_at && end > Date.parse(order.due_at)) conflicts.push(warn('late', 'late'));
-    return { ok: !conflicts.some((c) => c.severity === 'error'), start, end, conflicts };
+    // As the server says them: the operation moved first, then the others.
+    const withKey = conflicts.map((c) => ({ ...c, keys: [key, ...(c.keys ?? [])] }));
+    return { ok: !conflicts.some((c) => c.severity === 'error'), start, end, conflicts: withKey };
 }
 
 /** Twelve hues that stay apart in both themes, for orders. */
