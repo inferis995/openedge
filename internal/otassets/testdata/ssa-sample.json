@@ -1,0 +1,95 @@
+{
+  "document": {
+    "category": "csaf_security_advisory",
+    "csaf_version": "2.0",
+    "title": "SSA-990001: Denial of Service in SIMATIC S7-1500 CPU family (test sample)",
+    "publisher": {"category": "vendor", "name": "Siemens ProductCERT", "namespace": "https://www.siemens.com"},
+    "tracking": {
+      "id": "SSA-990001",
+      "version": "2",
+      "initial_release_date": "2026-03-10T00:00:00Z",
+      "current_release_date": "2026-06-09T00:00:00Z",
+      "status": "final",
+      "revision_history": [{"number": "1", "date": "2026-03-10T00:00:00Z", "summary": "Publication Date"}]
+    },
+    "notes": [{"category": "summary", "title": "Summary", "text": "A crafted packet can make the affected CPUs enter STOP. Siemens has released new versions."}]
+  },
+  "product_tree": {
+    "branches": [
+      {
+        "category": "vendor",
+        "name": "Siemens",
+        "branches": [
+          {
+            "category": "product_family",
+            "name": "SIMATIC S7-1500 CPU family",
+            "branches": [
+              {
+                "category": "product_name",
+                "name": "SIMATIC S7-1500 CPU 1513-1 PN",
+                "branches": [
+                  {
+                    "category": "product_version_range",
+                    "name": "vers:intdot/<2.9.7",
+                    "product": {
+                      "name": "SIMATIC S7-1500 CPU 1513-1 PN",
+                      "product_id": "1",
+                      "product_identification_helper": {"model_numbers": ["6ES7513-1AL02-0AB0", "6ES7513-1AL01-0AB0"]}
+                    }
+                  },
+                  {
+                    "category": "product_version",
+                    "name": "V2.9.7",
+                    "product": {"name": "SIMATIC S7-1500 CPU 1513-1 PN V2.9.7", "product_id": "1F", "product_identification_helper": {"model_numbers": ["6ES7513-1AL02-0AB0"]}}
+                  }
+                ]
+              },
+              {
+                "category": "product_name",
+                "name": "SIMATIC S7-1500 CPU 1518-4 PN/DP",
+                "branches": [
+                  {
+                    "category": "product_version_range",
+                    "name": "vers:intdot/>=2.5|<3.1.2",
+                    "product": {"name": "SIMATIC S7-1500 CPU 1518-4 PN/DP", "product_id": "2", "product_identification_helper": {"model_numbers": ["6ES7518-4AP00-0AB0"]}}
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "category": "product_name",
+            "name": "SCALANCE XC208",
+            "branches": [
+              {"category": "product_version_range", "name": "vers:all/*", "product": {"name": "SCALANCE XC208", "product_id": "3", "product_identification_helper": {"model_numbers": ["6GK5208-0BA00-2AC2"]}}}
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "vulnerabilities": [
+    {
+      "cve": "CVE-2026-90001",
+      "cwe": {"id": "CWE-400", "name": "Uncontrolled Resource Consumption"},
+      "title": "Uncontrolled resource consumption in the PROFINET stack",
+      "notes": [{"category": "description", "title": "Vulnerability Description", "text": "A crafted PROFINET DCP packet causes a STOP."}],
+      "product_status": {"known_affected": ["1", "2"], "fixed": ["1F"]},
+      "remediations": [
+        {"category": "vendor_fix", "details": "Update to V2.9.7 or later version", "product_ids": ["1"], "url": "https://support.example.invalid/sw/109478459"},
+        {"category": "vendor_fix", "details": "Update to V3.1.2 or later version", "product_ids": ["2"]},
+        {"category": "mitigation", "details": "Restrict network access to port 102/tcp of affected devices", "product_ids": ["1", "2"]}
+      ],
+      "scores": [{"products": ["1", "2"], "cvss_v3": {"version": "3.1", "baseScore": 7.5, "baseSeverity": "HIGH", "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"},
+        "cvss_v4": {"version": "4.0", "baseScore": 8.7, "baseSeverity": "HIGH", "vectorString": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N"}}],
+      "threats": [{"category": "exploit_status", "details": "Listed in the CISA Known Exploited Vulnerabilities (KEV) catalog"}]
+    },
+    {
+      "cve": "CVE-2026-90002",
+      "title": "Weak default credentials in the web server",
+      "product_status": {"known_affected": ["3"]},
+      "remediations": [{"category": "no_fix_planned", "details": "Change the default credentials; restrict access to the web interface", "product_ids": ["3"]}],
+      "scores": [{"products": ["3"], "cvss_v3": {"version": "3.1", "baseScore": 9.8, "baseSeverity": "CRITICAL", "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"}}]
+    }
+  ]
+}

@@ -381,7 +381,7 @@ func (s *Store) apply(ctx context.Context, org int, a *Asset, in *AssetInput, by
 			return invalid("criticality: 1 to 5")
 		}
 		a.Criticality = *in.Criticality
-		dropPending(a, "criticality", "")
+		a.mine("criticality", now)
 	}
 	if in.Lifecycle != nil {
 		switch *in.Lifecycle {
@@ -390,7 +390,7 @@ func (s *Store) apply(ctx context.Context, org int, a *Asset, in *AssetInput, by
 		default:
 			return invalid("lifecycle: in_service, spare or decommissioned")
 		}
-		dropPending(a, "lifecycle", "")
+		a.mine("lifecycle", now)
 	}
 	if in.EndOfSupport != nil {
 		if *in.EndOfSupport == "" {
@@ -402,11 +402,11 @@ func (s *Store) apply(ctx context.Context, org int, a *Asset, in *AssetInput, by
 			}
 			a.EndOfSupport = &d
 		}
-		dropPending(a, "end_of_support", "")
+		a.mine("end_of_support", now)
 	}
 	if in.Notes != nil {
 		a.Notes = *in.Notes
-		dropPending(a, "notes", "")
+		a.mine("notes", now)
 	}
 	ref := func(what string, id *int, q string) (*int, error) {
 		if id == nil || *id == 0 {
@@ -483,7 +483,7 @@ func (s *Store) apply(ctx context.Context, org int, a *Asset, in *AssetInput, by
 			v := *in.ZoneID
 			a.ZoneID = &v
 		}
-		dropPending(a, "zone", "")
+		a.mine("zone", now)
 	}
 	_ = by
 	return nil
@@ -675,6 +675,13 @@ func (s *Store) Resolve(ctx context.Context, org int, id int64, field, source, a
 	return s.Get(ctx, org, id)
 }
 
+// mine marks a field a person set: locked, with its source, nothing pending.
+func (a *Asset) mine(f string, at time.Time) {
+	a.Lock(f)
+	a.FieldSources[f] = FieldSource{Source: SourceManual, Confidence: Confidence[SourceManual], At: at}
+	dropPending(a, f, "")
+}
+
 func setInputField(in *AssetInput, f, v string) {
 	p := &v
 	switch f {
@@ -821,6 +828,25 @@ func loadForMerge(ctx context.Context, tx *sql.Tx, org int) ([]*Asset, error) {
 	return out, rows.Err()
 }
 
+// fingerprint is an asset without the times its sources saw it.
+func fingerprint(a *Asset) string {
+	x := *a
+	x.FirstSeen, x.LastSeen = nil, nil
+	fs := make(map[string]string, len(a.FieldSources))
+	for k, v := range a.FieldSources {
+		fs[k] = v.Source
+	}
+	x.FieldSources = nil
+	pend := map[string][]string{}
+	for k, list := range a.Pending {
+		for _, p := range list {
+			pend[k] = append(pend[k], p.Source+"="+p.Value)
+		}
+	}
+	x.Pending = nil
+	return string(encodeJSON([]interface{}{x, fs, pend}))
+}
+
 // ApplyInput is an observation with the values of a person's fields a
 // file gave (criticality, zone, site, area, lifecycle, end of support,
 // notes).
@@ -889,7 +915,7 @@ func (s *Store) Apply(ctx context.Context, org int, in []ApplyInput, by string) 
 			a.fill()
 			created = true
 		}
-		before := string(encodeJSON(a))
+		before, beforeSeen := fingerprint(a), string(encodeJSON([]interface{}{a.FirstSeen, a.LastSeen, a.FieldSources}))
 		res := Merge(a, &x.Obs)
 		if len(x.Extra) > 0 {
 			if err := s.applyExtra(ctx, tx, org, a, x, zones, st, created, by); err != nil {
@@ -899,18 +925,21 @@ func (s *Store) Apply(ctx context.Context, org int, in []ApplyInput, by string) 
 		if res.Conflict {
 			st.Conflicts++
 		}
-		changed := created || string(encodeJSON(a)) != before
-		if changed {
+		// A change of what the asset is counts; a source seeing it again
+		// only moves its last seen, which is kept all the same.
+		changed := created || fingerprint(a) != before
+		if changed || string(encodeJSON([]interface{}{a.FirstSeen, a.LastSeen, a.FieldSources})) != beforeSeen {
 			if err := saveAsset(ctx, tx, org, a); err != nil {
 				return nil, err
 			}
-			if created {
-				st.Created++
-				cands = append(cands, a)
-			} else {
-				st.Updated++
-			}
-		} else {
+		}
+		switch {
+		case created:
+			st.Created++
+			cands = append(cands, a)
+		case changed:
+			st.Updated++
+		default:
 			st.Unchanged++
 		}
 		if err := upsertSource(ctx, tx, org, a.ID, &x.Obs); err != nil {

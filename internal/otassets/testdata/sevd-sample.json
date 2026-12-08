@@ -1,0 +1,26 @@
+{
+  "document": {
+    "category": "csaf_security_advisory",
+    "csaf_version": "2.0",
+    "title": "Modicon controllers: improper input validation (test sample)",
+    "publisher": {"category": "vendor", "name": "Schneider Electric", "namespace": "https://www.se.com"},
+    "tracking": {"id": "SEVD-2026-990-01", "version": "1.0.0", "initial_release_date": "2026-05-12T00:00:00.000Z", "current_release_date": "2026-05-12T00:00:00.000Z", "status": "final"}
+  },
+  "product_tree": {
+    "full_product_names": [
+      {"name": "Modicon M580 CPU (part numbers BMEP* and BMEH*) versions prior to V4.10", "product_id": "CSAFPID-0001"},
+      {"name": "Modicon M340 CPU (part numbers BMXP34*) all versions", "product_id": "CSAFPID-0002"},
+      {"name": "Modicon M580 CPU V4.10", "product_id": "CSAFPID-0003"}
+    ]
+  },
+  "vulnerabilities": [
+    {
+      "cve": "CVE-2026-90010",
+      "title": "CWE-20: Improper Input Validation",
+      "product_status": {"known_affected": ["CSAFPID-0001", "CSAFPID-0002"], "fixed": ["CSAFPID-0003"]},
+      "remediations": [{"category": "vendor_fix", "details": "Modicon M580 firmware V4.10 includes a fix", "product_ids": ["CSAFPID-0001"]},
+        {"category": "mitigation", "details": "Set up network segmentation and a firewall to block unauthorized access to port 502/TCP", "product_ids": ["CSAFPID-0001", "CSAFPID-0002"]}],
+      "scores": [{"products": ["CSAFPID-0001", "CSAFPID-0002"], "cvss_v3": {"version": "3.1", "baseScore": 8.6, "baseSeverity": "HIGH", "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:N/I:N/A:H"}}]
+    }
+  ]
+}

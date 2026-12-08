@@ -22,6 +22,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/db"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
+	"github.com/ralph/industrial-edge-middleware/internal/otident"
 	"github.com/ralph/industrial-edge-middleware/internal/naming"
 	"github.com/ralph/industrial-edge-middleware/internal/scaling"
 	"github.com/ralph/industrial-edge-middleware/internal/settings"
@@ -172,6 +173,11 @@ func run() error {
 	}
 	// Commands core-api has let through (cmd/write/{gateway} only: the
 	// legacy and Sparkplug command topics are not taken by this driver).
+	// The identify step of the OT asset inventory (docs/OT_ASSETS.md).
+	ident := &otident.Handler{DB: database, GatewayID: gatewayID, Protocol: "bacnet", Read: d.identify, LogPrefix: logPrefix}
+	if err = mqttClient.Subscribe(otident.Topic(gatewayID), ident.OnMessage); err != nil {
+		return fmt.Errorf("subscribe identify: %w", err)
+	}
 	if err = mqttClient.Subscribe(fmt.Sprintf("cmd/write/%d", gatewayID), d.handleWriteCommand); err != nil {
 		return fmt.Errorf("subscribe commands: %w", err)
 	}

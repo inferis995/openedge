@@ -19,6 +19,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/db"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
+	"github.com/ralph/industrial-edge-middleware/internal/otident"
 	opcuaclient "github.com/ralph/industrial-edge-middleware/internal/opcua"
 	"github.com/ralph/industrial-edge-middleware/internal/settings"
 	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
@@ -254,6 +255,10 @@ func main() {
 	directWriteTopic := fmt.Sprintf("cmd/write/%d", gatewayID)
 	mqttClient.Subscribe(directWriteTopic, driver.handleWriteCommand)
 	log.Printf("[OPC-UA Driver] Subscribed to direct write topic: %s", directWriteTopic)
+
+	// The identify step of the OT asset inventory (docs/OT_ASSETS.md).
+	ident := &otident.Handler{DB: database, GatewayID: gatewayID, Protocol: "opcua", Read: driver.identify, LogPrefix: "[OPC-UA Driver]"}
+	mqttClient.Subscribe(otident.Topic(gatewayID), ident.OnMessage)
 
 	// Subscribe to health events for auto-reload when gateway comes online
 	healthTopic := topics.HealthFilter

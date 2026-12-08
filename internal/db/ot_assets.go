@@ -50,10 +50,14 @@ func MigrateOTAssets(ctx context.Context, db *sql.DB) {
 		SELECT pg_get_constraintdef(oid) INTO def FROM pg_constraint
 			WHERE conrelid = 'remediation_actions'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) LIKE '%source%' LIMIT 1;
 		IF def IS NOT NULL AND def LIKE '%''vulnerability''%' THEN RETURN; END IF;
-		SELECT COALESCE(array_agg(DISTINCT m[1]), ARRAY[]::TEXT[]) INTO vals FROM regexp_matches(COALESCE(def, ''), '''([a-z_]+)''', 'g') AS m;
+		-- The values as ARRAY['a'::text, …] or as '{a,b}'::text[], whichever form wrote them.
+		SELECT COALESCE(array_agg(DISTINCT v), ARRAY[]::TEXT[]) INTO vals FROM (
+			SELECT m[1] AS v FROM regexp_matches(COALESCE(def, ''), '''([a-z_]+)''', 'g') AS m
+			UNION SELECT unnest(string_to_array(m[1], ',')) FROM regexp_matches(COALESCE(def, ''), '\{([a-z_,]+)\}', 'g') AS m) x;
 		vals := array(SELECT DISTINCT unnest(vals || ARRAY['assessment','manual','vulnerability']) ORDER BY 1);
 		EXECUTE 'ALTER TABLE remediation_actions DROP CONSTRAINT IF EXISTS remediation_actions_source_check';
-		EXECUTE format('ALTER TABLE remediation_actions ADD CONSTRAINT remediation_actions_source_check CHECK (source = ANY (%L::text[]))', vals);
+		EXECUTE format('ALTER TABLE remediation_actions ADD CONSTRAINT remediation_actions_source_check CHECK (source IN (%s))',
+			(SELECT string_agg(quote_literal(v), ', ') FROM unnest(vals) v));
 	END $$`); err != nil {
 		log.Printf("Warning: remediation_actions source: %v", err)
 	}

@@ -64,31 +64,6 @@ func (p *pdfWriter) diagram(d *Diagram) {
 		pos[b.ID] = b
 	}
 	red := [3]uint8{220, 38, 38}
-	for _, l := range d.Links {
-		a, ok1 := pos[l.From]
-		b, ok2 := pos[l.To]
-		if !ok1 || !ok2 {
-			continue
-		}
-		x1, y1 := a.X+a.W/2, a.Y+a.H/2
-		x2, y2 := b.X+b.W/2, b.Y+b.H/2
-		col := [3]uint8{82, 82, 91}
-		if l.Alert {
-			col = red
-		}
-		p.pdf.SetStrokeColor(col[0], col[1], col[2])
-		p.pdf.SetLineWidth(1.4)
-		if l.Dashed {
-			p.pdf.SetLineType("dashed")
-		}
-		p.pdf.Line(x1, y1, x2, y2)
-		p.pdf.SetLineType("")
-		if l.Label != "" {
-			p.font(false, 7)
-			p.color(col)
-			p.text((x1+x2)/2-60, (y1+y2)/2-9, 120, l.Label, gopdf.Center)
-		}
-	}
 	for _, id := range orderBoxes(d.Boxes) {
 		b := pos[id]
 		p.pdf.SetLineWidth(1)
@@ -123,6 +98,32 @@ func (p *pdfWriter) diagram(d *Diagram) {
 			y += 9
 		}
 	}
+	for _, l := range d.Links {
+		a, ok1 := pos[l.From]
+		b, ok2 := pos[l.To]
+		if !ok1 || !ok2 {
+			continue
+		}
+		// From border to border: the boxes are drawn first, the lines over them.
+		x1, y1 := edge(a, b.X+b.W/2, b.Y+b.H/2)
+		x2, y2 := edge(b, a.X+a.W/2, a.Y+a.H/2)
+		col := [3]uint8{82, 82, 91}
+		if l.Alert {
+			col = red
+		}
+		p.pdf.SetStrokeColor(col[0], col[1], col[2])
+		p.pdf.SetLineWidth(1.4)
+		if l.Dashed {
+			p.pdf.SetLineType("dashed")
+		}
+		p.pdf.Line(x1, y1, x2, y2)
+		p.pdf.SetLineType("")
+		if l.Label != "" {
+			p.font(false, 7)
+			p.color(col)
+			p.text((x1+x2)/2-60, (y1+y2)/2-9, 120, l.Label, gopdf.Center)
+		}
+	}
 	p.y = top + height + 6
 }
 
@@ -132,4 +133,24 @@ func orderBoxes(bs []DiagramBox) []string {
 		out[i] = b.ID
 	}
 	return out
+}
+
+// edge is where the line from a box's center towards (tx, ty) leaves the box.
+func edge(b DiagramBox, tx, ty float64) (float64, float64) {
+	cx, cy := b.X+b.W/2, b.Y+b.H/2
+	dx, dy := tx-cx, ty-cy
+	if dx == 0 && dy == 0 {
+		return cx, cy
+	}
+	t := math.Inf(1)
+	if dx != 0 {
+		t = math.Min(t, (b.W/2)/math.Abs(dx))
+	}
+	if dy != 0 {
+		t = math.Min(t, (b.H/2)/math.Abs(dy))
+	}
+	if t > 1 {
+		t = 1
+	}
+	return cx + dx*t, cy + dy*t
 }

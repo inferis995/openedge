@@ -119,7 +119,7 @@ func Merge(a *Asset, o *Observation) MergeResult {
 		if f == "name" && cur != "" && !nameIsAddress(a, cur) && !o.OverwriteLocked {
 			// A name a source gave is kept: a later source's name does not
 			// rename the asset under the user's eyes.
-			if fs, ok := a.FieldSources[f]; ok && fs.Source != o.Source && fs.Confidence >= conf {
+			if fs, ok := a.FieldSources[f]; ok && fs.Source != o.Source {
 				continue
 			}
 		}

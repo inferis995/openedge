@@ -607,7 +607,10 @@ func (s *Store) MoveAssets(ctx context.Context, org int, ids []int64, zone int64
 	if zone > 0 {
 		z = zone
 	}
-	res, err := s.DB.ExecContext(ctx, `UPDATE ot_assets SET zone_id = $3, updated_at = NOW(), pending = pending - 'zone'
+	// A zone a person gave is theirs: a file's zone does not move the asset back.
+	res, err := s.DB.ExecContext(ctx, `UPDATE ot_assets SET zone_id = $3, updated_at = NOW(), pending = pending - 'zone',
+		locked = CASE WHEN locked ? 'zone' THEN locked ELSE locked || '["zone"]'::jsonb END,
+		field_sources = field_sources || jsonb_build_object('zone', jsonb_build_object('source', 'manual', 'confidence', 100, 'at', NOW()))
 		WHERE org_id = $1 AND id = ANY($2::bigint[])`, org, int64Array(ids), z)
 	if err != nil {
 		return 0, err
