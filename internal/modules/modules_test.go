@@ -76,8 +76,8 @@ func TestCoreAndPacks(t *testing.T) {
 		}
 	}
 	want := map[string][]string{
-		PackProduction: {OEE, Shifts, Recipes, Maintenance, KPIs, ProductionOrders, Downtime, Batch, Scheduling, CMMS},
-		PackQuality:    {Quality, Traceability},
+		PackProduction: {OEE, Shifts, Recipes, Maintenance, KPIs, ProductionOrders, Downtime, Batch, Scheduling, CMMS, Labor},
+		PackQuality:    {Quality, Traceability, QualityNC},
 		PackBuildings:  {Equipment, Schedules, FDD},
 		PackAirport:    {Airport},
 		PackAnalytics:  {Forecast},
@@ -113,8 +113,16 @@ func TestCoreAndPacks(t *testing.T) {
 	if got := Dependencies(Scheduling); !reflect.DeepEqual(got, []string{ProductionOrders}) {
 		t.Errorf("scheduling requires %v", got)
 	}
-	if got := Dependents(ProductionOrders); !reflect.DeepEqual(got, []string{Batch, Scheduling, Traceability}) {
+	if got := Dependents(ProductionOrders); !reflect.DeepEqual(got, []string{Batch, Labor, Scheduling, Traceability}) {
 		t.Errorf("production orders needed by %v", got)
+	}
+	// Labor is clocked on orders; the NCs need nothing (the lots and the
+	// SPC are optional links).
+	if got := Dependencies(Labor); !reflect.DeepEqual(got, []string{ProductionOrders}) {
+		t.Errorf("labor requires %v", got)
+	}
+	if got := Dependencies(QualityNC); len(got) != 0 {
+		t.Errorf("quality_nc requires %v, want nothing", got)
 	}
 	// Signatures are recorded in the audit trail: no signatures without it.
 	if got := Dependencies(ESignature); !reflect.DeepEqual(got, []string{DataIntegrity}) {
@@ -138,9 +146,11 @@ func TestResolve(t *testing.T) {
 		{"switching on oee brings shifts back", []string{OEE, Shifts, Recipes}, []string{OEE}, nil, []string{Recipes}},
 		{"switching on shifts leaves oee off", []string{OEE, Shifts}, []string{Shifts}, nil, []string{OEE, Downtime}},
 		{"the Qualità pack off takes the batches", nil, nil, []string{Quality, Traceability}, []string{Batch, Quality, Traceability}},
-		{"orders off take traceability, scheduling and the batches", nil, nil, []string{ProductionOrders}, []string{ProductionOrders, Batch, Scheduling, Traceability}},
+		{"orders off take traceability, scheduling, labor and the batches", nil, nil, []string{ProductionOrders}, []string{ProductionOrders, Batch, Scheduling, Labor, Traceability}},
 		{"batches on bring orders and traceability back", []string{ProductionOrders, Batch, Traceability}, []string{Batch}, nil, []string{}},
 		{"batches off alone", nil, nil, []string{Batch}, []string{Batch}},
+		{"labor on brings orders back", []string{ProductionOrders, Labor}, []string{Labor}, nil, []string{}},
+		{"the NCs off alone", nil, nil, []string{QualityNC}, []string{QualityNC}},
 		{"traceability on brings orders back", []string{ProductionOrders, Traceability}, []string{Traceability}, nil, []string{}},
 		{"scheduling on brings orders back, traceability and the batches stay off", []string{ProductionOrders, Scheduling, Traceability}, []string{Scheduling}, nil, []string{Batch, Traceability}},
 		{"scheduling off alone", nil, nil, []string{Scheduling}, []string{Scheduling}},

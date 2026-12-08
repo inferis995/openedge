@@ -25,6 +25,8 @@ import { BatchPanelCard } from '@/components/batch/BatchPanelCard';
 import { CustomFieldsCard } from '@/components/custom-fields/CustomFieldsCard';
 import { ConnectionBanner } from '@/components/verticals/kit';
 import { cn } from '@/lib/utils';
+import LaborPanelCard from '@/components/labor/LaborPanelCard';
+import PanelNcCard from '@/components/quality/PanelNcCard';
 import { MachineQueueCard } from '@/components/scheduling/MachineQueueCard';
 
 const MACHINE_KEY = 'openedge.operator-panel.machine';
@@ -76,6 +78,8 @@ const OperatorPanelPage = () => {
                     {on('scheduling') && <MachineQueueCard asset={machine} />}
                     {on('downtime') && <StopsCard asset={machine} />}
                     {on('quality') && <SamplesCard asset={machine} />}
+                    {on('labor') && <LaborPanelCard asset={machine} />}
+                    {on('quality_nc') && <PanelNcCard asset={machine} />}
                 </>
             )}
         </div>

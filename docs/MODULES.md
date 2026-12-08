@@ -47,6 +47,7 @@ Core modules are never gated. High availability is platform configuration
 | | `batch` | `production_orders`, `traceability` | `/api/batches`, `/api/batch-recipes`, `/api/batch-equipment` | `/batches`, `/batch-recipes`, `/batch-equipment`, a card of the operator panel ([BATCH.md](BATCH.md)) |
 | | `scheduling` | `production_orders` | `/api/scheduling` | `/scheduling`, `/settings/modules/scheduling` ([SCHEDULING.md](SCHEDULING.md)) |
 | | `cmms` | `maintenance` | `/api/cmms` | `/cmms`, `/cmms/assets`, `/cmms/parts`, `/m/work-orders` ([CMMS.md](CMMS.md)) |
+| | `labor` | `production_orders` | `/api/labor` | `/labor`, `/m/labor`, `/settings/modules/labor` ([LABOR.md](LABOR.md)) |
 | Edifici/BMS (`buildings`) | `equipment` | | `/api/equipment` | buttons in the BACnet panel |
 | | `schedules` | | `/api/gateways/:id/bacnet/devices/:device/schedules` | button in the BACnet panel |
 | | `fdd` | `equipment` | `/api/fdd` | `/fdd`, `/fdd/equipment` ([BUILDINGS.md](BUILDINGS.md)) |
@@ -57,6 +58,7 @@ Core modules are never gated. High availability is platform configuration
 | Energia (`energy`) | `energy` | | `/api/energy` | `/energy`, `/energy/meters`, `/settings/modules/energy` ([ENERGY.md](ENERGY.md)) |
 | Qualità (`quality`) | `quality` | | `/api/quality` | `/spc` ([MES.md](MES.md)) |
 | | `traceability` | `production_orders` | `/api/traceability` | `/traceability` ([MES.md](MES.md)) |
+| | `quality_nc` | | `/api/nc`, `/api/capa` | `/quality/nc`, `/quality/capa`, `/quality/dashboard`, `/settings/modules/quality` ([QUALITY_NC.md](QUALITY_NC.md)) |
 | Aeroporti (`airport`) | `airport` | | `/api/airport` | `/airport`, `/airport/gates`, `/airport/chargeback` ([AIRPORT.md](AIRPORT.md)) |
 | Compliance (`compliance`, [COMPLIANCE.md](COMPLIANCE.md)) | `data_integrity` | | `/api/compliance/audit`, `/api/compliance/retention`, `/api/compliance/integrity`, `/api/compliance/validation-pack` | `/compliance/audit`, `/settings/modules/retention`, `/compliance/validation` |
 | | `esignature` | `data_integrity` | `/api/compliance/signatures`, `/api/compliance/signature-actions`, `/api/compliance/account-policy`, `/api/compliance/access-reviews` | `/compliance/signatures`, the signature dialog of every signed action |
@@ -66,7 +68,9 @@ Core modules are never gated. High availability is platform configuration
 by-shift view and `respect_shifts` read them. `downtime` requires `oee`: its
 stops feed the OEE loss tree and its planned stops leave the planned time.
 `traceability` requires `production_orders`: lots are consumed and produced
-by orders. `batch` requires both: a batch makes a production order and its
+by orders. `labor` requires `production_orders`: its time is clocked on
+orders and their operations. `quality_nc` needs nothing: the lots and the
+SPC it opens NCs from are optional links. `batch` requires both: a batch makes a production order and its
 materials are lots. `scheduling` requires `production_orders`: it plans the orders. `fdd` requires `equipment`: its units are equipment templates'
 roles. `cmms` requires `maintenance`: it extends the maintenance windows
 into work orders, assets and plans. `esignature` requires `data_integrity`: a signature is a record of
@@ -123,7 +127,10 @@ links in e-mails keep working.
   FDD rule's transition opens no fault and the learning detector and the
   `…/_faults` summaries skip the organization, the airport's gates are not
   commanded, its AODB connectors not pulled and its AGL/BHS states raise no
-  alarm, the CMMS plans make no work order, the
+  alarm, the CMMS plans make no work order, no non-conformity opens by itself and
+no NC or CAPA reminder is sent without `quality_nc`, no labor entry is
+stopped at the end of its shift and no ERP confirmation carries labor
+without `labor`, the
   audit chain of an organization without `data_integrity` is not verified nor
   anchored and its retention policies and integrity proofs do not run, no
   access review is opened without `esignature`, no control point is monitored

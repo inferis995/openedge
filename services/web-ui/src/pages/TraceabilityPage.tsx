@@ -26,6 +26,7 @@ import { useCustomForm } from '@/components/custom-fields/useCustomForm';
 import { useCustomList } from '@/components/custom-fields/useCustomList';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { fieldLabel } from '@/lib/customFields';
+import LotQualityBar from '@/components/quality/LotQualityBar';
 
 const TraceabilityPage = () => {
     const { t } = useTranslation();
@@ -122,6 +123,7 @@ const TraceabilityPage = () => {
                                 <Button size="sm" variant={direction === 'forward' ? 'default' : 'outline'} className="gap-1" onClick={() => setDirection('forward')}><ArrowRight size={14} /> {t('mes.trace.forward')}</Button>
                                 <Button size="sm" variant={direction === 'backward' ? 'default' : 'outline'} className="gap-1" onClick={() => setDirection('backward')}><ArrowLeft size={14} /> {t('mes.trace.backward')}</Button>
                             </div>
+                            <LotQualityBar lot={lots.find((l) => l.id === selected.id) ?? selected} />
                             <CustomFieldsCard key={selected.id} entity="lot" id={selected.id} onSaved={() => qc.invalidateQueries({ queryKey: ['mes-lots'] })} />
                             <div className="flex gap-3 overflow-x-auto pb-2">
                                 {levels.map((level, i) => (

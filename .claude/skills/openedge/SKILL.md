@@ -1,6 +1,6 @@
 ---
 name: openedge
-description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 217 tool, campi personalizzati (i campi dell'azienda su ordini, fasi, lotti, macchine, articoli, cespiti, ordini di lavoro, fermi e campioni: tipi, regole, ruoli, blocchi per stato, modelli per settore; in moduli, elenchi, CSV, report, namespace, ERP), pacchetto Compliance (audit trail a catena di hash con verifica, firme elettroniche 21 CFR Part 11 / Annex 11 in sola lettura via MCP: l'agente non firma mai, HACCP con deviazioni e azioni correttive, conservazione dati con blocco legale, prove di integrità dello storico), diagnostica guasti HVAC (FDD: regole per UTA, ventilconvettori, VAV, gruppi frigo, caldaie e zone, rilevatore che impara, guasti per costo energetico), aeroporti (piano voli AODB, clima dei gate guidato dai voli, addebito PCA e 400 Hz, AGL e BHS, KPI), CMMS (ordini di lavoro da allarmi e guasti, cespiti, ricambi, piani su condizione, app del tecnico, MTBF/MTTR), MES-lite (ordini di produzione, fermi con Pareto, SPC, genealogia lotti, connettori ERP), pianificazione a capacità finita (Gantt, regole EDD/priorità/attrezzaggio, scenari, pubblicazione, ripianificazione dal vivo), batch ISA-88 (ricette master con procedura, formula e classi di apparecchiature, versioni approvate con firma, batch eseguiti fase per fase sulle unità con hold/restart/abort, deviazioni e lotti, record di batch elettronico a catena di hash e PDF), energia ISO 50001 (albero dei contatori con bilancio e quota non misurata, fasce F1/F2/F3 e costi per centro di costo, EnPI e baseline con CUSUM, CO₂ Scope 1 e 2, previsione del quarto d'ora e allarme di picco), gestione allarmi ISA-18.2 (console per stato, conferma con commento, accantonamento, escalation e reperibilità, KPI), tag calcolati e regole, Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. SNMP (UPS, PDU, switch): v1/v2c/v3, scansione MIB standard e import, trap e inform come allarmi, SET. EtherNet/IP (Rockwell Logix e dispositivi CIP): tag per nome, membri UDT, letture a pacchetti, caricamento della lista tag. Wireless M-Bus (contatori radio con chiavetta iM871A): decifratura AES-128 con chiavi conservate cifrate, import dei record. IEC 60870-5-104 e DNP3 (telecontrollo di RTU e sottostazioni): interrogazione generale / integrity poll e import dei punti, eventi con il tempo della stazione, comandi select-before-operate. Pacchetto Utility: siti remoti (comunicazione, ritardi, coda store-and-forward), reti idriche (bilancio dei distretti, portata minima notturna con allarme di perdita, efficienza pompe), rinnovabili (SunSpec su Modbus, Performance Ratio IEC 61724, report), simboli unifilari nei sinottici. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
+description: OpenEdge Industrial IoT — monitor allarmi, leggi dati real-time, storico, anomalie, previsioni (Timestral) e salute delle macchine, OEE via REST + i3X. Multi-tenant SaaS. CLI (openedge) con MCP server mode: 232 tool, campi personalizzati (i campi dell'azienda su ordini, fasi, lotti, macchine, articoli, cespiti, ordini di lavoro, fermi e campioni: tipi, regole, ruoli, blocchi per stato, modelli per settore; in moduli, elenchi, CSV, report, namespace, ERP), pacchetto Compliance (audit trail a catena di hash con verifica, firme elettroniche 21 CFR Part 11 / Annex 11 in sola lettura via MCP: l'agente non firma mai, HACCP con deviazioni e azioni correttive, conservazione dati con blocco legale, prove di integrità dello storico), diagnostica guasti HVAC (FDD: regole per UTA, ventilconvettori, VAV, gruppi frigo, caldaie e zone, rilevatore che impara, guasti per costo energetico), aeroporti (piano voli AODB, clima dei gate guidato dai voli, addebito PCA e 400 Hz, AGL e BHS, KPI), CMMS (ordini di lavoro da allarmi e guasti, cespiti, ricambi, piani su condizione, app del tecnico, MTBF/MTTR), MES-lite (ordini di produzione, fermi con Pareto, SPC, genealogia lotti, connettori ERP), non conformità e CAPA (NC da SPC, campioni e lotti in quarantena, una per causa, disposizione firmata che muove il lotto, 8D con 5 perché e Ishikawa, costo della non qualità), ore operatore (timbrature su ordini e fasi da pannello, telefono e badge, fine turno, correzioni motivate, efficienza standard/effettivo, ore sulle conferme ERP), pianificazione a capacità finita (Gantt, regole EDD/priorità/attrezzaggio, scenari, pubblicazione, ripianificazione dal vivo), batch ISA-88 (ricette master con procedura, formula e classi di apparecchiature, versioni approvate con firma, batch eseguiti fase per fase sulle unità con hold/restart/abort, deviazioni e lotti, record di batch elettronico a catena di hash e PDF), energia ISO 50001 (albero dei contatori con bilancio e quota non misurata, fasce F1/F2/F3 e costi per centro di costo, EnPI e baseline con CUSUM, CO₂ Scope 1 e 2, previsione del quarto d'ora e allarme di picco), gestione allarmi ISA-18.2 (console per stato, conferma con commento, accantonamento, escalation e reperibilità, KPI), tag calcolati e regole, Unified Namespace (esploratore, browse_uns) e Sparkplug B su ogni driver, moduli per organizzazione (core sempre attivo + pacchetti verticali), l'agente costruisce l'impianto oltre a leggerlo. LoRaWAN auto-discovery + tag import + downlink. BACnet/IP (edifici, HVAC, Desigo): scansione rete + import punti, allarmi nativi con conferma al dispositivo, comandi a priorità BACnet, programmi orari e calendari, recupero dello storico dai trend log dei controllori. KNX/IP (domotica e building automation): import indirizzi di gruppo dall'export ETS, monitor del bus, comandi. M-Bus (contatori di calore, acqua, energia): scansione indirizzi primari e secondari, import dei record con unità. SNMP (UPS, PDU, switch): v1/v2c/v3, scansione MIB standard e import, trap e inform come allarmi, SET. EtherNet/IP (Rockwell Logix e dispositivi CIP): tag per nome, membri UDT, letture a pacchetti, caricamento della lista tag. Wireless M-Bus (contatori radio con chiavetta iM871A): decifratura AES-128 con chiavi conservate cifrate, import dei record. IEC 60870-5-104 e DNP3 (telecontrollo di RTU e sottostazioni): interrogazione generale / integrity poll e import dei punti, eventi con il tempo della stazione, comandi select-before-operate. Pacchetto Utility: siti remoti (comunicazione, ritardi, coda store-and-forward), reti idriche (bilancio dei distretti, portata minima notturna con allarme di perdita, efficienza pompe), rinnovabili (SunSpec su Modbus, Performance Ratio IEC 61724, report), simboli unifilari nei sinottici. Tag Shadows (digital twin). Fleet OTA. SSO/OIDC. RBAC granulare. Slack/Teams/PagerDuty. InfluxDB connector. Usa openedge-ops per deploy/configurazione.
 version: 7.0.0
 tags: [industrial, iot, provisioning, alarms, historian, timeseries, scada, i3x, cesmii, monitoring, multi-tenant, saas, oee, webhooks, security, nis2, infrastructure, health, ota, fleet, lorawan, bacnet, bms, snmp, ethernet-ip, wmbus, iec104, dnp3, utility, water, photovoltaic, sunspec, shadows, sso, oidc, rbac, cli, mcp, influxdb, slack, teams, pagerduty]
 ---
@@ -707,6 +707,39 @@ conferme per fase una sola volta. Le connessioni in uscita (ERP, SAP, AODB,
 webhook) non raggiungono loopback, link-local e metadati cloud; le reti
 private solo se `outbound_block_private` è falso.
 
+## 9b-quater. Non conformità, CAPA e ore operatore (docs/QUALITY_NC.md, docs/LABOR.md)
+
+Moduli `quality_nc` (pacchetto Qualità) e `labor` (Produzione, richiede
+`production_orders`).
+
+```bash
+# Le non conformità aperte e scadute; una con disposizione, allegati e storia
+curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/nc?status=open,investigating&overdue=1"
+curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/nc/12"
+# Pareto dei difetti e costo della non qualità
+curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/nc/pareto?group_by=defect&metric=cost"
+# Efficienza delle ore su un ordine (standard contro effettive)
+curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/labor/efficiency?order_id=42"
+```
+
+Una NC si apre a mano o da sola (sottogruppo SPC fuori controllo, campione
+fuori specifica, lotto messo in quarantena), una aperta per causa. La
+disposizione (uso così com'è, rilavorazione, riparazione, scarto, reso) si
+propone e poi si approva con firma elettronica (`nc.disposition`): l'agente
+non firma, l'approvazione via MCP risponde `signature_required`; approvata,
+muove il lotto (scarti e resi escono, la rilavorazione lo tiene in quarantena
+fino alla chiusura). CAPA secondo l'8D: 5 perché, Ishikawa 6M, azioni con
+evidenza, verifica di efficacia, chiusura firmata (`capa.close`), rapporto 8D
+in PDF (`/api/capa/{id}/8d.pdf`). Le ore: ogni operatore vede solo le sue, i
+capireparto quelle dei loro reparti, gli amministratori tutto con i costi.
+CLI: `openedge nc …`, `openedge capa …`, `openedge labor …`. MCP:
+`list_nonconformities`, `create_nonconformity`, `act_on_nonconformity`,
+`set_nc_disposition`, `list_defect_codes`, `list_capas`, `create_capa`,
+`update_capa`, `act_on_capa`, `get_quality_kpis`, `labor_clock`,
+`list_labor_entries`, `get_labor_summary`, `get_labor_efficiency`,
+`list_labor_activities`. Namespace: `…/{machine}/_events/nc` e
+`…/_events/labor` (l'operatore per id, mai per nome).
+
 ## 9b-ter. Batch ISA-88 (docs/BATCH.md)
 
 Modulo `batch` (pacchetto Produzione, richiede ordini e tracciabilità). Una
@@ -1412,7 +1445,7 @@ openedge diagnostics
 
 Il comando `openedge mcp` avvia un server MCP (Model Context Protocol) — su
 stdio per un agente locale (Claude Code, Cursor), o su HTTP con `--http` per un
-client remoto. Gli stessi 217 tool su entrambi i trasporti.
+client remoto. Gli stessi 232 tool su entrambi i trasporti.
 
 ### Configurazione in Claude Code
 
@@ -1433,7 +1466,7 @@ client remoto. Gli stessi 217 tool su entrambi i trasporti.
 }
 ```
 
-Dopo la configurazione, Claude Code vede 217 tool nativi OpenEdge e 5 prompt guidati
+Dopo la configurazione, Claude Code vede 232 tool nativi OpenEdge e 5 prompt guidati
 (`daily-digest`, `offline-triage`, `forecast-review`, `forecast-setup`, `commission-gateway`).
 
 I primi 31 **leggono** un impianto (18 su stato, allarmi e storico, 4 su OEE e perdite, 9 su previsioni, macchine, produzione e configurazione). I restanti lo **costruiscono**: gerarchia,

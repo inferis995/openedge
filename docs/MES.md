@@ -8,7 +8,9 @@ between the machines and the ERP: orders with their quantities, stops with
 their reasons, statistical process control, lot genealogy and the exchange
 with the ERP.
 
-It is four vertical modules (docs/MODULES.md), on by default:
+It is four vertical modules (docs/MODULES.md), on by default; the
+non-conformities and CAPA ([QUALITY_NC.md](QUALITY_NC.md)) and the operator
+labor time ([LABOR.md](LABOR.md)) build on them:
 
 | Pack | Module | Requires | API | Pages |
 |---|---|---|---|---|
@@ -321,7 +323,10 @@ A connector maps the ERP's fields to OpenEdge's (`GET /api/erp/fields`):
   mapping; an imported order gets the fields' defaults, its required fields
   are left to fill: [CUSTOM_FIELDS.md](CUSTOM_FIELDS.md));
 - confirmations: `code`, `external_ref`, `item`, `status`, `good`, `scrap`,
-  `uom`, `machine`, `started_at`, `completed_at`, `closed_at`;
+  `uom`, `machine`, `started_at`, `completed_at`, `closed_at`, and — only
+  when the mapping names them — the labor clocked on the order
+  (`labor_hours`, `setup_labor_hours`, `labor_operators`,
+  [LABOR.md](LABOR.md)), on operation confirmations too;
 - `orders.operations`: where an order's routing is (a JSON array:
   `to_ProductionOrderOperation.results` in an OData v2 order with
   `$expand`; in a CSV, a column holding a JSON array), and `operations` its

@@ -216,6 +216,8 @@ Firme elettroniche → Azioni con firma**, `PUT
 | `alarm.close` | alarm and note | off |
 | `order.complete` | the order's quantities, the action (complete/close) | off |
 | `workorder.close` | the maintenance work done (CMMS, [CMMS.md](CMMS.md)); two-person rule: not whoever completed it | off |
+| `nc.disposition` | a non-conformity's disposition: article, lot, quantity, defects, the lines ([QUALITY_NC.md](QUALITY_NC.md)); two-person rule: not whoever proposed it | **required** |
+| `capa.close` | a CAPA's root cause, actions and effectiveness check ([QUALITY_NC.md](QUALITY_NC.md)) | **required** |
 | `batch_recipe.approve` | a master recipe version's content ([BATCH.md](BATCH.md)); two-person rule: not its author | **required**, two-person rule on |
 | `batch.command` | a batch command (start, hold, restart, stop, abort…) and its reason | off |
 | `batch.confirm` | an operator's confirmation of a batch phase and the values recorded | off |

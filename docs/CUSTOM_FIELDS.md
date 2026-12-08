@@ -28,13 +28,15 @@ UI: **Impostazioni › Moduli › Campi personalizzati**
 |---|---|---|---|---|
 | `production_order` | production orders | `production_orders` | planned, released, running, paused, completed, closed | no |
 | `order_operation` | the operations of a routing | `production_orders` | pending, ready, running, paused, completed | yes |
-| `lot` | lots | `traceability` | available, quarantine, released, blocked, consumed | yes |
+| `lot` | lots | `traceability` | available, quarantine, released, blocked, consumed, scrapped, returned | yes |
 | `machine` | the plant's machines (`assets`) | core | — | no |
 | `article` | the item master (`articles`, new) | `production_orders` | — | no |
 | `cmms_asset` | maintenance assets | `cmms` | — | no |
 | `work_order` | maintenance work orders | `cmms` | open … cancelled | yes |
 | `downtime_event` | machine stops | `downtime` | — | yes |
 | `quality_sample` | SPC subgroups | `quality` | — | yes |
+| `nonconformity` | non-conformities ([QUALITY_NC.md](QUALITY_NC.md)) | `quality_nc` | open, investigating, disposition, approved, closed, cancelled | yes |
+| `capa` | CAPA ([QUALITY_NC.md](QUALITY_NC.md)) | `quality_nc` | open, analysis, actions, verification, closed, cancelled | no |
 
 `production_order`, `lot`, `machine` and `article` can be the target of a
 **link** field.

@@ -588,6 +588,7 @@ func (s *Store) ExportOperationsCSV(ctx context.Context, org int, c *Connector, 
 	list := make([]erp.OperationConfirmation, len(pending))
 	for i := range pending {
 		list[i] = operationConfirmationOf(&pending[i].Order, &pending[i].Operation)
+		list[i].Labor = s.laborOf(ctx, org, pending[i].Order.ID, pending[i].Operation.ID)
 	}
 	delim, _ := erp.Delimiter(c.Config.Delimiter)
 	var b bytes.Buffer
@@ -618,6 +619,7 @@ func (s *Store) ExportCSV(ctx context.Context, org int, c *Connector, mark bool)
 	list := make([]erp.Confirmation, len(pending))
 	for i := range pending {
 		list[i] = confirmationOf(&pending[i])
+		list[i].Labor = s.laborOf(ctx, org, pending[i].ID, 0)
 	}
 	delim, _ := erp.Delimiter(c.Config.Delimiter)
 	var b bytes.Buffer
@@ -627,6 +629,7 @@ func (s *Store) ExportCSV(ctx context.Context, org int, c *Connector, mark bool)
 	if mark {
 		for i := range pending {
 			conf := confirmationOf(&pending[i])
+			conf.Labor = s.laborOf(ctx, org, pending[i].ID, 0)
 			s.markConfirmed(ctx, org, c, &pending[i], conf.JSON(&c.Mapping, c.Config.DateLayout))
 			r.Orders = append(r.Orders, pending[i].Code)
 		}
@@ -763,6 +766,7 @@ func (s *Store) pushREST(ctx context.Context, org int, c *Connector) (*RunResult
 	for i := range pending {
 		o := &pending[i]
 		conf := confirmationOf(o)
+		conf.Labor = s.laborOf(ctx, org, o.ID, 0)
 		doc := conf.JSON(&c.Mapping, c.Config.DateLayout)
 		if !s.claimConfirmation(ctx, org, c, false, o.ID, doc) {
 			continue // another run is sending it
@@ -792,6 +796,7 @@ func (s *Store) pushREST(ctx context.Context, org int, c *Connector) (*RunResult
 	for i := range ops {
 		p := &ops[i]
 		conf := operationConfirmationOf(&p.Order, &p.Operation)
+		conf.Labor = s.laborOf(ctx, org, p.Order.ID, p.Operation.ID)
 		doc := conf.JSON(&c.Mapping, st)
 		if !s.claimConfirmation(ctx, org, c, true, p.Operation.ID, doc) {
 			continue

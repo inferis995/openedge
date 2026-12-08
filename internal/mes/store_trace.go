@@ -143,9 +143,9 @@ func checkLot(l *Lot) error {
 		l.Status = "available"
 	}
 	switch l.Status {
-	case "available", "consumed", "quarantine", "released", "blocked":
+	case "available", "consumed", "quarantine", "released", "blocked", "scrapped", "returned":
 	default:
-		return invalid("status: available, consumed, quarantine, released or blocked")
+		return invalid("status: available, consumed, quarantine, released, blocked, scrapped or returned")
 	}
 	if l.Quantity < 0 {
 		return invalid("quantity: zero or more")
@@ -162,6 +162,7 @@ func (s *Store) SaveLot(ctx context.Context, org int, id int64, l *Lot) (*Lot, e
 		return nil, err
 	}
 	var err error
+	previous := ""
 	if id == 0 {
 		custom, cerr := s.cf().Check(ctx, org, customfields.Lot, customfields.Write{Actor: actorOr(l.Actor), Creating: true,
 			Automatic: l.onTheWay, State: l.Status, Input: l.Custom})
@@ -176,6 +177,7 @@ func (s *Store) SaveLot(ctx context.Context, org int, id int64, l *Lot) (*Lot, e
 		if gerr != nil {
 			return nil, gerr
 		}
+		previous = cur.Status
 		custom := cur.Custom
 		if l.Custom != nil {
 			// The state before the change locks a field.
@@ -201,7 +203,11 @@ func (s *Store) SaveLot(ctx context.Context, org int, id int64, l *Lot) (*Lot, e
 		}
 		return nil, err
 	}
-	return s.GetLot(ctx, org, id)
+	saved, err := s.GetLot(ctx, org, id)
+	if err == nil && s.Hooks.LotStatusChanged != nil && saved.Status != previous {
+		s.Hooks.LotStatusChanged(ctx, org, saved, previous)
+	}
+	return saved, err
 }
 
 // DeleteLot deletes a lot and its links.

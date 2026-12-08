@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ConnectionBanner } from '@/components/verticals/kit';
 import { useQueryHealth } from '@/hooks/useQueryHealth';
+import MyHoursLink from '@/components/labor/MyHoursLink';
 
 const SEVERITY_ORDER: Record<string, number> = { critical: 0, high: 1, warning: 2, medium: 2, info: 3, low: 3 };
 
@@ -63,6 +64,7 @@ export default function MobileHomePage() {
             <ConnectionBanner errors={health.errors} lastUpdate={health.lastUpdate || undefined} />
             <AlarmSummary />
             <MyWorkOrdersLink />
+            <MyHoursLink />
             <section aria-labelledby="fav-values" className="space-y-2">
                 <div className="flex items-center justify-between">
                     <h2 id="fav-values" className="text-base font-semibold">{t('mobile.home.favorite_values')}</h2>

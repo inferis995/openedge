@@ -1877,6 +1877,7 @@ func runAutoMigrations(db *sql.DB) error {
 	cctx, ccancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	MigrateCompliance(cctx, db)
 	ccancel()
+	MigrateQualityLabor(context.Background(), db) // non-conformities, CAPA, operator labor time (docs/QUALITY_NC.md, docs/LABOR.md)
 
 	log.Println("[DB] Auto-migrations completed successfully")
 	return nil
