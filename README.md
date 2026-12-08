@@ -832,7 +832,7 @@ read its comment for what that check does and does not prove.
 
 The same binary speaks [Model Context Protocol](https://modelcontextprotocol.io),
 so Claude Code — or any MCP client — can read plant data and act on it.
-**One hundred and ninety-eight tools**, covering tags, alarms (console by state, acknowledgement, shelving, KPIs, on-call), gateways, sites, areas, synoptics and HTML
+**Two hundred and thirteen tools**, covering tags, alarms (console by state, acknowledgement, shelving, KPIs, on-call), gateways, sites, areas, synoptics and HTML
 widgets, equipment templates (a unit's synoptic drawn from its points), fleet, LoRaWAN,
 BACnet (scan, import, alarms, commands, schedules and calendars, trend logs), KNX (ETS import, bus monitor), M-Bus (meter scan and import), SNMP (walk, import, traps), EtherNet/IP (tag list upload and import), wireless M-Bus (meters, keys, import), IEC 104 and DNP3 (interrogation, points, import), the Utility pack (remote sites, water districts and night flow, PV performance, SunSpec), HVAC fault detection, the airport (flights, gate HVAC, PCA and 400 Hz chargeback, KPIs), work orders and maintenance KPIs, OEE and losses, production orders, downtime, SPC and lot traces, non-conformities and CAPA, operator labor time, forecasts and machines, shifts and
 maintenance, scheduled reports, energy (meters and balance, EnPIs and baselines, peak forecast, CO₂, tariffs), the Compliance pack (audit chain verification, audit trail, signatures and the actions that need one, HACCP status and deviations, retention, history integrity, access reviews — read-only: the MCP server never signs), calculated tags and rules, the module catalog, and the AI-Ops endpoints.
