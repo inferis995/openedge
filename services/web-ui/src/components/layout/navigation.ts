@@ -16,6 +16,7 @@ import type { LucideIcon } from 'lucide-react';
 import { laborNavItems, qualityLaborSettingsItems, qualitySection } from './navQualityLabor';
 import { batchNavItems } from './navigation.batch';
 import { assessmentSettingsItems, otSecuritySection } from './navAssessment';
+import { otAssetsSettingsItems, withOtAssets } from './navOtAssets';
 import { schedulingNavItems, schedulingSettingsItems } from './navigation.scheduling';
 import {
     Activity, BarChart3, Bell, Building2, Calculator, ChefHat, ClipboardList, Clock, Cpu, Factory,
@@ -102,6 +103,7 @@ const SETTINGS: SettingsSection[] = [
             ...qualityLaborSettingsItems,
             ...schedulingSettingsItems,
             ...assessmentSettingsItems,
+            ...otAssetsSettingsItems,
         ],
     },
     {
@@ -324,7 +326,7 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
                     : []),
             ],
         },
-        otSecuritySection,
+        withOtAssets(otSecuritySection),
         {
             key: 'nav.section.reports', icon: FileText,
             items: [

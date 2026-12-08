@@ -91,7 +91,9 @@ export default function RemediationActionsPage() {
                                         <TableCell className="min-w-72">
                                             <div className="text-sm">{r.title}</div>
                                             <div className="text-xs text-muted-foreground">
-                                                {r.assessment_id ? <Link className="hover:underline" to={`/assessments/${r.assessment_id}`}>{r.assessment_number}</Link> : t('asm.act.manual')}
+                                                {r.assessment_id ? <Link className="hover:underline" to={`/assessments/${r.assessment_id}`}>{r.assessment_number}</Link>
+                                                    : r.source === 'vulnerability' ? <Link className="hover:underline" to="/ot/vulnerabilities">{t('ota.act.vulnerability')}{r.question_id ? ` ${r.question_id}` : ''}</Link>
+                                                        : t('asm.act.manual')}
                                                 {r.zone ? ` · ${r.zone}` : ''}
                                             </div>
                                         </TableCell>
