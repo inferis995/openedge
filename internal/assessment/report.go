@@ -186,7 +186,7 @@ func refsText(refs []Ref, lang string) string {
 	return strings.Join(parts, "; ")
 }
 
-func scopeNames(ctx context.Context, db *sql.DB, org int, sc Scope) []string {
+func scopeNames(ctx context.Context, db *sql.DB, org int, sc *Scope) []string {
 	var out []string
 	for _, id := range sc.SiteIDs {
 		var n string
@@ -310,7 +310,7 @@ func renderOverview(ctx context.Context, env *reports.SectionEnv, d *reportData,
 		{env.Word("Valutatori", "Assessors"), strings.Join(a.Assessors, ", ")},
 		{env.Word("Iniziato", "Started"), a.StartedAt.Format("2006-01-02")},
 	}
-	if names := scopeNames(ctx, env.DB, env.OrgID, a.Scope); len(names) > 0 {
+	if names := scopeNames(ctx, env.DB, env.OrgID, &a.Scope); len(names) > 0 {
 		rows = append(rows, []string{env.Word("Perimetro", "Scope"), strings.Join(names, "; ")})
 	}
 	if a.Scope.Description != "" {
@@ -355,9 +355,10 @@ func renderOverview(ctx context.Context, env *reports.SectionEnv, d *reportData,
 	if len(d.zones) > 0 {
 		z := reports.Table{Caption: env.Word("Zone e livello di sicurezza obiettivo (SL-T)", "Zones and target security level (SL-T)"), Text: true, Wrap: true,
 			Columns: []string{env.Word("Zona", "Zone"), "SL-T", env.Word("Descrizione", "Description")}}
-		for _, x := range d.zones {
+		for xi := range d.zones {
+			x := &d.zones[xi]
 			desc := x.Description
-			if names := scopeNames(ctx, env.DB, env.OrgID, x.Scope); len(names) > 0 {
+			if names := scopeNames(ctx, env.DB, env.OrgID, &x.Scope); len(names) > 0 {
 				desc = strings.TrimSpace(desc + " " + strings.Join(names, "; "))
 			}
 			z.Rows = append(z.Rows, []reports.Cell{cell(x.Name), cell(strconv.Itoa(x.SLT)), cell(desc)})
@@ -387,7 +388,8 @@ func ExecutiveText(r *Result, a *Assessment, lang string) string {
 		pct(r.Overall.Compliance, lang), reports.FormatNumber(*r.Overall.Maturity, 1, lang), r.Overall.Answered,
 		reports.FormatNumber(r.Overall.Coverage, 0, lang)+" %")
 	high := 0
-	for _, g := range r.Gaps {
+	for gi := range r.Gaps {
+		g := &r.Gaps[gi]
 		if g.Level == "high" {
 			high++
 		}
@@ -399,8 +401,10 @@ func ExecutiveText(r *Result, a *Assessment, lang string) string {
 		c    float64
 	}
 	var doms []dom
-	for _, f := range r.Frameworks {
-		for _, d := range f.Domains {
+	for fi := range r.Frameworks {
+		f := &r.Frameworks[fi]
+		for di := range f.Domains {
+			d := &f.Domains[di]
 			if d.Compliance != nil {
 				doms = append(doms, dom{d.Name.In(lang), *d.Compliance})
 			}
@@ -414,10 +418,13 @@ func ExecutiveText(r *Result, a *Assessment, lang string) string {
 		}
 		fmt.Fprintf(&sb, w(" Aree più deboli: %s.", " Weakest areas: %s."), strings.Join(names, ", "))
 	}
-	for _, f := range r.Frameworks {
-		for _, z := range f.Zones {
+	for fi := range r.Frameworks {
+		f := &r.Frameworks[fi]
+		for zi := range f.Zones {
+			z := &f.Zones[zi]
 			below := 0
-			for _, fr := range z.FRs {
+			for fri := range z.FRs {
+				fr := &z.FRs[fri]
 				if fr.SLA < fr.SLT {
 					below++
 				}
@@ -442,7 +449,8 @@ func renderSummary(_ context.Context, env *reports.SectionEnv, d *reportData, _ 
 	r := d.res
 	b := reports.Block{Title: env.Word("Sintesi", "Summary"), Text: ExecutiveText(r, d.a, d.lang)}
 	high := 0
-	for _, g := range r.Gaps {
+	for gi := range r.Gaps {
+		g := &r.Gaps[gi]
 		if g.Level == "high" {
 			high++
 		}
@@ -464,20 +472,23 @@ func renderSummary(_ context.Context, env *reports.SectionEnv, d *reportData, _ 
 	}
 	t := reports.Table{Columns: []string{env.Word("Riferimento", "Framework"), env.Word("Conformità %", "Compliance %"), env.Word("Maturità", "Maturity"),
 		env.Word("Valutate", "Assessed"), env.Word("Copertura %", "Coverage %")}}
-	for _, f := range r.Frameworks {
+	for fi := range r.Frameworks {
+		f := &r.Frameworks[fi]
 		cov := f.Coverage
 		t.Rows = append(t.Rows, []reports.Cell{cell(f.Name.In(d.lang)), numCell(f.Compliance, 1, d.lang), numCell(f.Maturity, 1, d.lang),
 			cell(fmt.Sprintf("%d / %d", f.Answered, f.Applicable)), numCell(&cov, 0, d.lang)})
 	}
 	b.Tables = []reports.Table{t}
 	// The domains of the first non-zone framework as a radar (bars when few).
-	for _, f := range r.Frameworks {
+	for fi := range r.Frameworks {
+		f := &r.Frameworks[fi]
 		if len(f.Zones) > 0 || len(f.Domains) < 3 {
 			continue
 		}
 		ch := &reports.Chart{Kind: "radar", Max: 100, Unit: "%"}
 		s := reports.ChartSeries{Name: env.Word("Conformità %", "Compliance %")}
-		for _, dm := range f.Domains {
+		for dmi := range f.Domains {
+			dm := &f.Domains[dmi]
 			ch.Labels = append(ch.Labels, shortLabel(dm.Name.In(d.lang)))
 			s.Values = append(s.Values, dm.Compliance)
 		}
@@ -498,10 +509,12 @@ func shortLabel(s string) string {
 
 func renderDomains(_ context.Context, env *reports.SectionEnv, d *reportData, _ Params) (reports.Block, error) {
 	b := reports.Block{Title: env.Word("Punteggi per dominio", "Scores per domain")}
-	for _, f := range d.res.Frameworks {
+	for fi := range d.res.Frameworks {
+		f := &d.res.Frameworks[fi]
 		t := reports.Table{Caption: f.Name.In(d.lang), Columns: []string{env.Word("Dominio", "Domain"), env.Word("Conformità %", "Compliance %"),
 			env.Word("Maturità", "Maturity"), env.Word("Valutate", "Assessed"), "N/A", env.Word("Da rivedere", "Flagged")}}
-		for _, dm := range f.Domains {
+		for dmi := range f.Domains {
+			dm := &f.Domains[dmi]
 			t.Rows = append(t.Rows, []reports.Cell{cell(dm.Name.In(d.lang)), numCell(dm.Compliance, 1, d.lang), numCell(dm.Maturity, 1, d.lang),
 				cell(fmt.Sprintf("%d / %d", dm.Answered, dm.Applicable)), cell(strconv.Itoa(dm.NA)), cell(strconv.Itoa(dm.Flagged))})
 		}
@@ -509,9 +522,11 @@ func renderDomains(_ context.Context, env *reports.SectionEnv, d *reportData, _ 
 	}
 	if len(d.res.Frameworks) > 0 {
 		ch := &reports.Chart{Kind: "bar", Unit: "%"}
-		for _, f := range d.res.Frameworks {
+		for fi := range d.res.Frameworks {
+			f := &d.res.Frameworks[fi]
 			s := reports.ChartSeries{Name: f.Name.In(d.lang)}
-			for _, dm := range f.Domains {
+			for dmi := range f.Domains {
+				dm := &f.Domains[dmi]
 				ch.Labels = append(ch.Labels, dm.Key)
 				vals := make([]*float64, len(ch.Labels))
 				copy(vals, s.Values)
@@ -547,15 +562,18 @@ func renderSL(_ context.Context, env *reports.SectionEnv, d *reportData, _ Param
 	b.Text = env.Word("SL-A (livello raggiunto) è il livello più alto, fino all'obiettivo SL-T, per cui tutti i requisiti del requisito fondamentale fino a quel livello sono soddisfatti (sì o non applicabile). È una stima dalle risposte, non una certificazione.",
 		"SL-A (achieved) is the highest level, up to the target SL-T, at which every requirement of the foundational requirement up to that level is met (yes or not applicable). It is an estimate from the answers, not a certification.")
 	ch := &reports.Chart{Kind: "radar", Max: 4}
-	for _, fr := range zoneFw.Zones[0].FRs {
+	for fri := range zoneFw.Zones[0].FRs {
+		fr := &zoneFw.Zones[0].FRs[fri]
 		ch.Labels = append(ch.Labels, fr.FR)
 	}
 	sameTarget := true
-	for _, z := range zoneFw.Zones {
+	for zi := range zoneFw.Zones {
+		z := &zoneFw.Zones[zi]
 		t := reports.Table{Caption: fmt.Sprintf("%s — SL-T %d", z.Name, z.SLT), Columns: []string{env.Word("Requisito fondamentale", "Foundational requirement"),
 			"SL-T", "SL-A", env.Word("Conformità %", "Compliance %"), env.Word("Valutate", "Assessed")}}
 		s := reports.ChartSeries{Name: "SL-A " + z.Name}
-		for _, fr := range z.FRs {
+		for fri := range z.FRs {
+			fr := &z.FRs[fri]
 			slt, sla := float64(fr.SLT), float64(fr.SLA)
 			t.Rows = append(t.Rows, []reports.Cell{cell(fr.Name.In(d.lang)), numCell(&slt, 0, d.lang), numCell(&sla, 0, d.lang),
 				numCell(fr.Compliance, 1, d.lang), cell(fmt.Sprintf("%d / %d", fr.Answered, fr.Applicable))})
@@ -587,7 +605,8 @@ func gapTable(env *reports.SectionEnv, gaps []Gap, lang string, withRemediation 
 		cols = append(cols, env.Word("Intervento", "Remediation"), env.Word("Impegno", "Effort"))
 	}
 	t := reports.Table{Text: true, Wrap: true, Columns: cols}
-	for i, g := range gaps {
+	for i := range gaps {
+		g := &gaps[i]
 		ref := g.QuestionID
 		if g.Zone != "" {
 			ref += "\n" + g.Zone
@@ -633,9 +652,10 @@ func renderRoadmap(_ context.Context, env *reports.SectionEnv, d *reportData, p 
 		"Quick wins: low effort; within 3 months: medium effort; within 12 months: high effort. Estimate per full gap: 2, 8 and 25 person-days, proportional to the gap; to be confirmed with the customer.")
 	for _, h := range r.Roadmap {
 		var gs []Gap
-		for _, g := range r.Gaps {
+		for gi := range r.Gaps {
+			g := &r.Gaps[gi]
 			if g.Horizon == h.Key {
-				gs = append(gs, g)
+				gs = append(gs, *g)
 			}
 		}
 		if len(gs) == 0 {
@@ -646,7 +666,8 @@ func renderRoadmap(_ context.Context, env *reports.SectionEnv, d *reportData, p 
 		}
 		x := reports.Table{Caption: horizonName(h.Key, env), Text: true, Wrap: true,
 			Columns: []string{env.Word("Rif.", "Ref."), env.Word("Intervento", "Remediation"), env.Word("Rischio", "Risk"), env.Word("Costo", "Cost")}}
-		for _, g := range gs {
+		for gi := range gs {
+			g := &gs[gi]
 			ref := g.QuestionID
 			if g.Zone != "" {
 				ref += " · " + g.Zone
@@ -792,14 +813,16 @@ func renderEvidence(ctx context.Context, env *reports.SectionEnv, d *reportData,
 		return b, nil
 	}
 	zone := map[int64]string{}
-	for _, z := range d.zones {
+	for zi := range d.zones {
+		z := &d.zones[zi]
 		zone[z.ID] = z.Name
 	}
 	b.Text = env.Word("I file sono conservati in OpenEdge; l'impronta SHA-256 li identifica ed è inclusa nell'istantanea firmata.",
 		"The files are kept in OpenEdge; the SHA-256 fingerprint identifies them and is part of the signed snapshot.")
 	t := reports.Table{Text: true, Wrap: true, Columns: []string{env.Word("File", "File"), env.Word("Domanda", "Question"), env.Word("Dimensione", "Size"),
 		"SHA-256", env.Word("Caricato da", "Uploaded by")}}
-	for _, e := range list {
+	for ei := range list {
+		e := &list[ei]
 		q := e.QuestionID
 		if q == "" {
 			q = env.Word("(assessment)", "(assessment)")

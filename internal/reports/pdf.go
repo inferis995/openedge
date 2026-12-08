@@ -461,7 +461,7 @@ func (p *pdfWriter) wrappedRow(cells []string, widths []float64, size float64, h
 	p.y += h
 }
 
-// radar draws one axis per label from the centre, rings for the scale and
+// radar draws one axis per label from the center, rings for the scale and
 // a polygon per series: the security levels achieved against the target
 // per foundational requirement, the compliance per domain.
 func (p *pdfWriter) radar(c *Chart) {

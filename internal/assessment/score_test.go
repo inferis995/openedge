@@ -34,6 +34,7 @@ func amap(as ...*Answer) map[string]*Answer {
 	return out
 }
 
+//nolint:gocyclo // one check per formula
 func TestScoreFormulas(t *testing.T) {
 	f := miniFramework()
 	r := Score([]*Framework{f}, nil, amap(

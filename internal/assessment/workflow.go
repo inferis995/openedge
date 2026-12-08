@@ -83,7 +83,8 @@ func (s *Store) SignRecord(ctx context.Context, org int, id int64) (*Record, int
 	for _, f := range fws {
 		rec.Frameworks = append(rec.Frameworks, f.Key+"@"+f.Version)
 	}
-	for _, z := range zones {
+	for zi := range zones {
+		z := &zones[zi]
 		rec.Zones = append(rec.Zones, fmt.Sprintf("%s (SL-T %d)", z.Name, z.SLT))
 	}
 	author := 0
@@ -100,7 +101,8 @@ func (s *Store) evidenceRefs(ctx context.Context, org int, id int64) ([]Evidence
 		return nil, err
 	}
 	out := make([]EvidenceRef, 0, len(list))
-	for _, e := range list {
+	for ei := range list {
+		e := &list[ei]
 		out = append(out, EvidenceRef{ID: e.ID, Framework: e.Framework, QuestionID: e.QuestionID, ZoneID: e.ZoneID, Filename: e.Filename,
 			Size: e.Size, SHA256: e.SHA256, UploadedBy: e.UploadedBy})
 	}
@@ -119,6 +121,8 @@ type FreezeInfo struct {
 // becomes a snapshot whose hash chains to the organization's previous
 // snapshot, an audit record (assessment.freeze) carries the hash into the
 // audit trail's own chain, and nothing of it changes afterwards.
+//
+//nolint:gocyclo // one step after the other, in one transaction
 func (s *Store) Freeze(ctx context.Context, org int, id int64, in *FreezeInfo, a *Actor) (*Assessment, error) {
 	if !a.Writer {
 		return nil, ErrForbidden
@@ -308,7 +312,7 @@ func (s *Store) VerifySnapshots(ctx context.Context, org int) (*ChainStatus, err
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var snaps []StoredSnapshot
 	for rows.Next() {
 		var x StoredSnapshot
@@ -352,6 +356,8 @@ func (s *Store) VerifySnapshots(ctx context.Context, org int) (*ChainStatus, err
 // organization's questions), the previous answers carried over as a
 // starting point (marked carried until answered again). Its delta shows
 // what changed.
+//
+//nolint:gocyclo // one step after the other, in one transaction
 func (s *Store) Reassess(ctx context.Context, org int, id int64, a *Actor) (*Assessment, error) {
 	if !a.Writer {
 		return nil, ErrForbidden
@@ -371,7 +377,8 @@ func (s *Store) Reassess(ctx context.Context, org int, id int64, a *Actor) (*Ass
 			in.Frameworks = append(in.Frameworks, f.Key)
 		}
 	}
-	for _, z := range oldZones {
+	for zi := range oldZones {
+		z := &oldZones[zi]
 		in.Zones = append(in.Zones, ZoneInput{Name: z.Name, Description: z.Description, SLT: z.SLT, Scope: z.Scope, ZoneRef: z.ZoneRef})
 	}
 	if in.LeadUserID != nil {
@@ -394,11 +401,13 @@ func (s *Store) Reassess(ctx context.Context, org int, id int64, a *Actor) (*Ass
 		return nil, err
 	}
 	zoneByName := map[string]int64{}
-	for _, z := range x.Zones {
+	for zi := range x.Zones {
+		z := &x.Zones[zi]
 		zoneByName[strings.ToLower(z.Name)] = z.ID
 	}
 	oldZoneName := map[int64]string{}
-	for _, z := range oldZones {
+	for zi := range oldZones {
+		z := &oldZones[zi]
 		oldZoneName[z.ID] = strings.ToLower(z.Name)
 	}
 	oldByFw := map[string]bool{}

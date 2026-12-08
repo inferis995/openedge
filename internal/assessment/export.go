@@ -74,7 +74,8 @@ type SnapshotRef struct {
 // Questions lists every applicable question with its answer.
 func Questions(fws []*Framework, zones []Zone, answers map[string]*Answer, ev []Evidence, lang string) []ExportQuestion {
 	files := map[string][]string{}
-	for _, e := range ev {
+	for ei := range ev {
+		e := &ev[ei]
 		if e.QuestionID != "" {
 			k := AnswerKey(e.Framework, e.QuestionID, e.ZoneID)
 			files[k] = append(files[k], e.Filename)
@@ -172,7 +173,8 @@ func AnswersCSV(x *Export) []byte {
 	head := []string{"framework", "id", "zone", "sl", "domain", "refs", "weight", "question", "answer", "maturity", "score", "notes",
 		"flagged", "skipped", "carried", "answered_by", "answered_at", "evidence"}
 	rows := [][]string{}
-	for _, q := range x.Questions {
+	for qi := range x.Questions {
+		q := &x.Questions[qi]
 		m := ""
 		if q.Maturity != nil {
 			m = strconv.Itoa(*q.Maturity)
@@ -193,7 +195,8 @@ func GapsCSV(x *Export) []byte {
 	head := []string{"rank", "framework", "id", "zone", "domain", "refs", "question", "answer", "weight", "gap", "risk", "level", "horizon",
 		"effort", "effort_days", "cost", "remediation", "notes"}
 	rows := [][]string{}
-	for i, g := range x.Scores.Gaps {
+	for i := range x.Scores.Gaps {
+		g := &x.Scores.Gaps[i]
 		rows = append(rows, []string{strconv.Itoa(i + 1), g.Framework, g.QuestionID, g.Zone, g.DomainName.In(x.Language), refsText(g.Refs, x.Language),
 			g.Text.In(x.Language), g.Value, strconv.Itoa(g.Weight), strconv.FormatFloat(g.Gap, 'f', -1, 64), strconv.FormatFloat(g.Risk, 'f', -1, 64),
 			g.Level, g.Horizon, g.Effort, strconv.FormatFloat(g.EffortDays, 'f', -1, 64), g.Cost, g.Remediation.In(x.Language), g.Notes})
@@ -231,9 +234,11 @@ func csvSafe(s string) string {
 
 // XLSX is the workbook: summary, domains, security levels, gaps,
 // answers, evidence, actions. Numbers are numbers.
+//
+//nolint:gocyclo // one sheet after the other
 func XLSX(x *Export) ([]byte, error) {
 	f := excelize.NewFile()
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	lang := x.Language
 	bold, _ := f.NewStyle(&excelize.Style{Font: &excelize.Font{Bold: true}})
 	wrap, _ := f.NewStyle(&excelize.Style{Alignment: &excelize.Alignment{WrapText: true, Vertical: "top"}})
@@ -301,8 +306,10 @@ func XLSX(x *Export) ([]byte, error) {
 	_ = f.SetCellStyle(sumName, "B9", "B9", wrap)
 
 	var dom [][]interface{}
-	for _, fw := range x.Scores.Frameworks {
-		for _, d := range fw.Domains {
+	for fwi := range x.Scores.Frameworks {
+		fw := &x.Scores.Frameworks[fwi]
+		for di := range fw.Domains {
+			d := &fw.Domains[di]
 			dom = append(dom, []interface{}{fw.Key, d.Name.In(lang), num(d.Compliance), num(d.Maturity), d.Answered, d.Applicable, d.NA, d.Flagged})
 		}
 	}
@@ -312,9 +319,12 @@ func XLSX(x *Export) ([]byte, error) {
 		return nil, err
 	}
 	var sl [][]interface{}
-	for _, fw := range x.Scores.Frameworks {
-		for _, z := range fw.Zones {
-			for _, fr := range z.FRs {
+	for fwi := range x.Scores.Frameworks {
+		fw := &x.Scores.Frameworks[fwi]
+		for zi := range fw.Zones {
+			z := &fw.Zones[zi]
+			for fri := range z.FRs {
+				fr := &z.FRs[fri]
 				sl = append(sl, []interface{}{z.Name, fr.FR, fr.Name.In(lang), fr.SLT, fr.SLA, num(fr.Compliance), fr.Answered, fr.Applicable})
 			}
 		}
@@ -326,7 +336,8 @@ func XLSX(x *Export) ([]byte, error) {
 		}
 	}
 	var gaps [][]interface{}
-	for i, g := range x.Scores.Gaps {
+	for i := range x.Scores.Gaps {
+		g := &x.Scores.Gaps[i]
 		gaps = append(gaps, []interface{}{i + 1, g.Framework, g.QuestionID, g.Zone, g.DomainName.In(lang), g.Text.In(lang), g.Value, g.Weight, g.Gap, g.Risk,
 			g.Level, g.Horizon, g.EffortDays, g.Cost, g.Remediation.In(lang), g.Notes})
 	}
@@ -338,7 +349,8 @@ func XLSX(x *Export) ([]byte, error) {
 		return nil, err
 	}
 	var qs [][]interface{}
-	for _, q := range x.Questions {
+	for qi := range x.Questions {
+		q := &x.Questions[qi]
 		var m, sc interface{} = "", ""
 		if q.Maturity != nil {
 			m = *q.Maturity
@@ -356,7 +368,8 @@ func XLSX(x *Export) ([]byte, error) {
 		return nil, err
 	}
 	var evs [][]interface{}
-	for _, e := range x.Evidence {
+	for ei := range x.Evidence {
+		e := &x.Evidence[ei]
 		evs = append(evs, []interface{}{e.Filename, e.Framework, e.QuestionID, e.Size, e.SHA256, e.UploadedBy, e.UploadedAt.UTC().Format(time.RFC3339), e.Note})
 	}
 	if err := sheet(word(lang, "Evidenze", "Evidence"), []string{"file", "framework", "id", "bytes", "sha256", word(lang, "Caricato da", "Uploaded by"),
@@ -364,7 +377,8 @@ func XLSX(x *Export) ([]byte, error) {
 		return nil, err
 	}
 	var acts [][]interface{}
-	for _, ac := range x.Actions {
+	for aci := range x.Actions {
+		ac := &x.Actions[aci]
 		due := ""
 		if ac.DueAt != nil {
 			due = *ac.DueAt

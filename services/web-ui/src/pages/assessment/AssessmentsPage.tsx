@@ -176,7 +176,7 @@ export default function AssessmentsPage() {
                                     <TableRow key={o.org_id}>
                                         <TableCell className="font-medium">{o.name}</TableCell>
                                         <TableCell className="text-right tabular-nums">{o.assessments}</TableCell>
-                                        <TableCell>{o.latest ? <span className="flex items-center gap-2"><span className="font-mono text-xs">{o.latest.number}</span><StatusPill status={o.latest.status} /></span> : '—'}</TableCell>
+                                        <TableCell>{o.latest ? <span className="flex items-center gap-2"><span className="whitespace-nowrap font-mono text-xs">{o.latest.number}</span><StatusPill status={o.latest.status} /></span> : '—'}</TableCell>
                                         <TableCell className="text-right tabular-nums">{fmtPct(o.latest?.summary.compliance, lang)}</TableCell>
                                         <TableCell className="text-right tabular-nums">{o.open_gaps}{o.high_gaps ? <span className="ml-1 text-status-critical">({o.high_gaps})</span> : null}</TableCell>
                                         <TableCell className="text-right tabular-nums">{o.open_actions}{o.overdue_actions ? <span className="ml-1 text-status-warning">({o.overdue_actions})</span> : null}</TableCell>

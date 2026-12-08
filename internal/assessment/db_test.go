@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -61,6 +62,7 @@ func access(t *testing.T, st *Store, org int, a Actor, home *int) *Actor {
 
 func sp(s string) *string { return &s }
 
+//nolint:gocyclo // one scenario, step by step
 func TestAssessmentLifecycle(t *testing.T) {
 	conn, st := open(t)
 	ctx := context.Background()
@@ -135,11 +137,11 @@ func TestAssessmentLifecycle(t *testing.T) {
 		"zone of another assessment": {Framework: "iec62443_3_3", QuestionID: "SR1.1", ZoneID: 9999, Value: &yes},
 		"bad value":                  {Framework: "nis2", QuestionID: "NIS2-GOV-01", Value: sp("maybe")},
 	} {
-		if _, err := st.SaveAnswers(ctx, 1, x.ID, []AnswerInput{a}, as); !IsValidation(err) {
+		if _, err = st.SaveAnswers(ctx, 1, x.ID, []AnswerInput{a}, as); !IsValidation(err) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if _, err := st.SaveAnswers(ctx, 1, x.ID, []AnswerInput{{Framework: "nis2", QuestionID: "NIS2-GOV-01", Value: &yes}}, cu); !errors.Is(err, ErrForbidden) {
+	if _, err = st.SaveAnswers(ctx, 1, x.ID, []AnswerInput{{Framework: "nis2", QuestionID: "NIS2-GOV-01", Value: &yes}}, cu); !errors.Is(err, ErrForbidden) {
 		t.Errorf("customer answers: %v", err)
 	}
 	// An answer given offline before the stored one: a conflict, not applied.
@@ -159,36 +161,36 @@ func TestAssessmentLifecycle(t *testing.T) {
 	if err != nil || again.ID != e.ID {
 		t.Errorf("the offline queue's retry made a second file: %v %v", again, err)
 	}
-	if _, err := st.AddEvidence(ctx, 1, x.ID, &Evidence{Filename: "x.html"}, []byte("<html><script>alert(1)</script>"), as); !IsValidation(err) {
+	if _, err = st.AddEvidence(ctx, 1, x.ID, &Evidence{Filename: "x.html"}, []byte("<html><script>alert(1)</script>"), as); !IsValidation(err) {
 		t.Errorf("html accepted: %v", err)
 	}
 	ans, _ := st.Answers(ctx, 1, x.ID)
 	if ans[AnswerKey("nis2", "NIS2-C-01", 0)].Evidence != 1 {
 		t.Error("evidence not counted on its answer")
 	}
-	if _, err := st.AddComment(ctx, 1, x.ID, &Comment{Framework: "nis2", QuestionID: "NIS2-GOV-01", Body: "Il CdA si riunisce a marzo"}, cu); err != nil {
+	if _, err = st.AddComment(ctx, 1, x.ID, &Comment{Framework: "nis2", QuestionID: "NIS2-GOV-01", Body: "Il CdA si riunisce a marzo"}, cu); err != nil {
 		t.Errorf("customer comments: %v", err)
 	}
 
 	// Another organization sees nothing.
-	if _, err := st.Get(ctx, 2, x.ID, access(t, st, 2, eve, &two)); !errors.Is(err, ErrNotFound) {
+	if _, err = st.Get(ctx, 2, x.ID, access(t, st, 2, eve, &two)); !errors.Is(err, ErrNotFound) {
 		t.Errorf("org 2 reads org 1's assessment: %v", err)
 	}
 	if list, _ := st.List(ctx, 2, ListFilter{}, &eve); len(list) != 0 {
 		t.Error("org 2 lists org 1's assessment")
 	}
-	if _, err := st.SaveAnswers(ctx, 2, x.ID, []AnswerInput{{Framework: "nis2", QuestionID: "NIS2-GOV-01", Value: &yes}}, access(t, st, 2, eve, &two)); !errors.Is(err, ErrNotFound) {
+	if _, err = st.SaveAnswers(ctx, 2, x.ID, []AnswerInput{{Framework: "nis2", QuestionID: "NIS2-GOV-01", Value: &yes}}, access(t, st, 2, eve, &two)); !errors.Is(err, ErrNotFound) {
 		t.Errorf("org 2 answers: %v", err)
 	}
 
 	// Submit, freeze.
-	if _, err := st.Freeze(ctx, 1, x.ID, &FreezeInfo{Approval: Approval{Kind: "approval", By: "alice"}}, ad); !IsState(err) {
+	if _, err = st.Freeze(ctx, 1, x.ID, &FreezeInfo{Approval: Approval{Kind: "approval", By: "alice"}}, ad); !IsState(err) {
 		t.Errorf("frozen without review: %v", err)
 	}
-	if _, err := st.Submit(ctx, 1, x.ID, as); err != nil {
+	if _, err = st.Submit(ctx, 1, x.ID, as); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.SaveAnswers(ctx, 1, x.ID, []AnswerInput{{Framework: "nis2", QuestionID: "NIS2-GOV-01", Value: &yes}}, as); !IsState(err) {
+	if _, err = st.SaveAnswers(ctx, 1, x.ID, []AnswerInput{{Framework: "nis2", QuestionID: "NIS2-GOV-01", Value: &yes}}, as); !IsState(err) {
 		t.Errorf("answered under review: %v", err)
 	}
 	rec, author, err := st.SignRecord(ctx, 1, x.ID)
@@ -207,23 +209,23 @@ func TestAssessmentLifecycle(t *testing.T) {
 		t.Fatalf("snapshot %+v %v", snap, err)
 	}
 	var inAudit string
-	if err := conn.QueryRowContext(ctx, `SELECT hash FROM audit_logs WHERE action = 'assessment.freeze' AND details->>'hash' = $1`, snap.Hash).Scan(&inAudit); err != nil || inAudit != snap.AuditHash {
+	if err = conn.QueryRowContext(ctx, `SELECT hash FROM audit_logs WHERE action = 'assessment.freeze' AND details->>'hash' = $1`, snap.Hash).Scan(&inAudit); err != nil || inAudit != snap.AuditHash {
 		t.Errorf("the audit trail does not carry the snapshot: %v", err)
 	}
-	if _, err := conn.ExecContext(ctx, `UPDATE assessment_answers SET value = 'yes' WHERE assessment_id = $1`, x.ID); err == nil {
+	if _, err = conn.ExecContext(ctx, `UPDATE assessment_answers SET value = 'yes' WHERE assessment_id = $1`, x.ID); err == nil {
 		t.Error("a frozen assessment's answer changed")
 	}
-	if _, err := conn.ExecContext(ctx, `INSERT INTO assessment_comments (assessment_id, org_id, body) VALUES ($1, 1, 'dopo')`, x.ID); err == nil {
+	if _, err = conn.ExecContext(ctx, `INSERT INTO assessment_comments (assessment_id, org_id, body) VALUES ($1, 1, 'dopo')`, x.ID); err == nil {
 		t.Error("a comment added to a frozen assessment")
 	}
-	if _, err := conn.ExecContext(ctx, `UPDATE assessments SET title = 'altro' WHERE id = $1`, x.ID); err == nil {
+	if _, err = conn.ExecContext(ctx, `UPDATE assessments SET title = 'altro' WHERE id = $1`, x.ID); err == nil {
 		t.Error("a frozen assessment's title changed")
 	}
-	if err := st.Delete(ctx, 1, x.ID); !IsState(err) {
+	if err = st.Delete(ctx, 1, x.ID); !IsState(err) {
 		t.Errorf("a frozen assessment deleted: %v", err)
 	}
-	if s, err := st.VerifySnapshots(ctx, 1); err != nil || !s.Valid || s.Snapshots != 1 {
-		t.Errorf("chain %+v %v", s, err)
+	if s, verr := st.VerifySnapshots(ctx, 1); verr != nil || !s.Valid || s.Snapshots != 1 {
+		t.Errorf("chain %+v %v", s, verr)
 	}
 	// The frozen figures are the snapshot's.
 	r1, err := st.Score(ctx, 1, x.ID)
@@ -243,17 +245,17 @@ func TestAssessmentLifecycle(t *testing.T) {
 	if a := ya[AnswerKey("nis2", "NIS2-GOV-01", 0)]; a == nil || !a.Carried || a.Value != ValueNo {
 		t.Fatalf("carried answer %+v", a)
 	}
-	if _, err := st.SaveAnswers(ctx, 1, y.ID, []AnswerInput{{Framework: "nis2", QuestionID: "NIS2-GOV-01", Value: &yes}}, as); err != nil {
+	if _, err = st.SaveAnswers(ctx, 1, y.ID, []AnswerInput{{Framework: "nis2", QuestionID: "NIS2-GOV-01", Value: &yes}}, as); err != nil {
 		t.Fatal(err)
 	}
 	d, err := st.DeltaOf(ctx, 1, y.ID)
 	if err != nil || len(d.Improved) != 1 || d.Improved[0].QuestionID != "NIS2-GOV-01" || d.GapsAfter != 3 || d.PreviousNumber != x.Number {
 		t.Fatalf("delta %+v %v", d, err)
 	}
-	if _, err := st.Submit(ctx, 1, y.ID, as); err != nil {
+	if _, err = st.Submit(ctx, 1, y.ID, as); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.Freeze(ctx, 1, y.ID, &FreezeInfo{Approval: Approval{Kind: "approval", By: "carlo"}}, as); err != nil {
+	if _, err = st.Freeze(ctx, 1, y.ID, &FreezeInfo{Approval: Approval{Kind: "approval", By: "carlo"}}, as); err != nil {
 		t.Fatal(err)
 	}
 	s2, _ := st.GetSnapshot(ctx, 1, y.ID)
@@ -261,13 +263,9 @@ func TestAssessmentLifecycle(t *testing.T) {
 		t.Errorf("the second snapshot does not chain to the first")
 	}
 	// Changed behind the trigger's back: found.
-	if _, err := conn.ExecContext(ctx, `ALTER TABLE assessment_snapshots DISABLE TRIGGER assessment_snapshots_append_only;
-		UPDATE assessment_snapshots SET content = replace(content, '"value":"no"', '"value":"yes"') WHERE id = $1`, snap.ID); err != nil {
-		// Two statements with a parameter are not allowed: run them apart.
-		if _, err := conn.ExecContext(ctx, `ALTER TABLE assessment_snapshots DISABLE TRIGGER assessment_snapshots_append_only`); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := conn.ExecContext(ctx, `UPDATE assessment_snapshots SET content = replace(content, '"value":"no"', '"value":"yes"') WHERE id = $1`, snap.ID); err != nil {
+	for _, q := range []string{`ALTER TABLE assessment_snapshots DISABLE TRIGGER assessment_snapshots_append_only`,
+		fmt.Sprintf(`UPDATE assessment_snapshots SET content = replace(content, '"value":"no"', '"value":"yes"') WHERE id = %d`, snap.ID)} {
+		if _, err = conn.ExecContext(ctx, q); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -285,16 +283,16 @@ func TestAssessmentLifecycle(t *testing.T) {
 		t.Error("a gap got a second action")
 	}
 	done := ActionDone
-	if a, err := st.UpdateAction(ctx, 1, acts[0].ID, &ActionInput{Status: &done, Notes: sp("fatto")}, cu); err != nil || a.Status != ActionDone || a.DoneAt == nil {
-		t.Errorf("the owner closes its action: %v %+v", err, a)
+	if a, uerr := st.UpdateAction(ctx, 1, acts[0].ID, &ActionInput{Status: &done, Notes: sp("fatto")}, cu); uerr != nil || a.Status != ActionDone || a.DoneAt == nil {
+		t.Errorf("the owner closes its action: %v %+v", uerr, a)
 	}
-	if _, err := st.UpdateAction(ctx, 1, acts[0].ID, &ActionInput{Title: sp("altro")}, cu); !errors.Is(err, ErrForbidden) {
+	if _, err = st.UpdateAction(ctx, 1, acts[0].ID, &ActionInput{Title: sp("altro")}, cu); !errors.Is(err, ErrForbidden) {
 		t.Errorf("the owner retitles: %v", err)
 	}
-	if _, err := st.GetAction(ctx, 2, acts[0].ID); !errors.Is(err, ErrNotFound) {
+	if _, err = st.GetAction(ctx, 2, acts[0].ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("org 2 reads org 1's action: %v", err)
 	}
-	if _, err := st.ActionsFromGaps(ctx, 1, y.ID, &GapActionsInput{OwnerID: &eve.UserID}, as); !IsValidation(err) {
+	if _, err = st.ActionsFromGaps(ctx, 1, y.ID, &GapActionsInput{OwnerID: &eve.UserID}, as); !IsValidation(err) {
 		t.Errorf("another organization's user as owner: %v", err)
 	}
 
@@ -309,9 +307,9 @@ func TestAssessmentLifecycle(t *testing.T) {
 	for _, key := range []string{TemplateExecutive, TemplateTechnical} {
 		for _, lang := range []string{"it", "en"} {
 			def, _ := TemplateFor(key, y.ID, lang)
-			g, err := svc.Generate(ctx, 1, def, reports.PeriodCustom, time.Now().Add(-time.Hour), time.Now(), time.UTC, []string{"pdf", "xlsx"})
-			if err != nil {
-				t.Fatalf("%s %s: %v", key, lang, err)
+			g, gerr := svc.Generate(ctx, 1, def, reports.PeriodCustom, time.Now().Add(-time.Hour), time.Now(), time.UTC, []string{"pdf", "xlsx"})
+			if gerr != nil {
+				t.Fatalf("%s %s: %v", key, lang, gerr)
 			}
 			if dir := os.Getenv("ASSESSMENT_REPORT_DIR"); dir != "" {
 				_ = os.WriteFile(filepath.Join(dir, key+"-"+lang+".pdf"), g.Files["pdf"], 0o600)
@@ -383,7 +381,7 @@ func TestCustomQuestionsInAssessments(t *testing.T) {
 		t.Errorf("the custom question is not in the assessment: %d", x.Frameworks[0].Questions)
 	}
 	no := ValueNo
-	if _, err := st.SaveAnswers(ctx, 1, x.ID, []AnswerInput{{Framework: "quickcheck", QuestionID: "C-VERN", Value: &no}}, ad); err != nil {
+	if _, err = st.SaveAnswers(ctx, 1, x.ID, []AnswerInput{{Framework: "quickcheck", QuestionID: "C-VERN", Value: &no}}, ad); err != nil {
 		t.Fatal(err)
 	}
 	// Another organization's assessments do not get it.

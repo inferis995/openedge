@@ -372,7 +372,8 @@ func Score(fws []*Framework, zones []Zone, answers map[string]*Answer) *Result {
 			zoneScores[f.Key] = map[int64]*ZoneScore{}
 			frLevels[f.Key] = map[zfr]*FRLevel{}
 			firstFail[f.Key] = map[zfr]int{}
-			for _, z := range zones {
+			for zi := range zones {
+				z := &zones[zi]
 				zs := ZoneScore{ZoneID: z.ID, Name: z.Name, SLT: z.SLT}
 				for _, d := range f.Domains {
 					zs.FRs = append(zs.FRs, FRLevel{FR: d.Key, Name: d.Name, SLT: z.SLT})
@@ -468,7 +469,8 @@ func Score(fws []*Framework, zones []Zone, answers map[string]*Answer) *Result {
 	for i := range r.Roadmap {
 		hz[r.Roadmap[i].Key] = &r.Roadmap[i]
 	}
-	for _, g := range r.Gaps {
+	for gi := range r.Gaps {
+		g := &r.Gaps[gi]
 		h := hz[g.Horizon]
 		h.Gaps++
 		h.EffortDays = round1(h.EffortDays + g.EffortDays)
@@ -570,6 +572,8 @@ func Views(fws []*Framework, zones []Zone, answers map[string]*Answer) map[strin
 }
 
 // Compare is the delta from prev to cur.
+//
+//nolint:gocyclo // one pass per figure compared
 func Compare(prev, cur *Result, prevViews, curViews map[string]AnswerView) *Delta {
 	d := &Delta{Before: prev.Overall.Compliance, After: cur.Overall.Compliance, GapsBefore: len(prev.Gaps), GapsAfter: len(cur.Gaps)}
 	d.Change = diff(d.Before, d.After)
@@ -579,8 +583,10 @@ func Compare(prev, cur *Result, prevViews, curViews map[string]AnswerView) *Delt
 			before[prev.Frameworks[i].Key+"|"+prev.Frameworks[i].Domains[j].Key] = &prev.Frameworks[i].Domains[j]
 		}
 	}
-	for _, f := range cur.Frameworks {
-		for _, dm := range f.Domains {
+	for fi := range cur.Frameworks {
+		f := &cur.Frameworks[fi]
+		for dmi := range f.Domains {
+			dm := &f.Domains[dmi]
 			x := DomainDelta{Framework: f.Key, Domain: dm.Key, Name: dm.Name, After: dm.Compliance}
 			if b := before[f.Key+"|"+dm.Key]; b != nil {
 				x.Before = b.Compliance
@@ -589,20 +595,24 @@ func Compare(prev, cur *Result, prevViews, curViews map[string]AnswerView) *Delt
 			d.Domains = append(d.Domains, x)
 		}
 		prevZones := map[string]*ZoneScore{}
-		for _, pf := range prev.Frameworks {
+		for pfi := range prev.Frameworks {
+			pf := &prev.Frameworks[pfi]
 			if pf.Key == f.Key {
 				for i := range pf.Zones {
 					prevZones[pf.Zones[i].Name] = &pf.Zones[i]
 				}
 			}
 		}
-		for _, z := range f.Zones {
+		for zi := range f.Zones {
+			z := &f.Zones[zi]
 			pz := prevZones[z.Name]
 			if pz == nil {
 				continue
 			}
-			for _, fr := range z.FRs {
-				for _, pfr := range pz.FRs {
+			for fri := range z.FRs {
+				fr := &z.FRs[fri]
+				for pfri := range pz.FRs {
+					pfr := &pz.FRs[pfri]
 					if pfr.FR == fr.FR {
 						d.SL = append(d.SL, SLDelta{Zone: z.Name, FR: fr.FR, Before: pfr.SLA, After: fr.SLA})
 					}

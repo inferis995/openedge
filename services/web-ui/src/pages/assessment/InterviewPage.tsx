@@ -328,13 +328,13 @@ function InterviewBody({ org, id, interview }: { org: number; id: number; interv
                                 onKept={() => void qc.invalidateQueries({ queryKey: ['asm', 'uploads', org, id] })} />
                             <CommentsPanel key={item.key} org={org} id={id} item={item} canComment={interview.assessment.status !== 'frozen'} count={answer?.comments ?? 0} />
 
-                            <div className="sticky bottom-0 -mx-4 flex flex-wrap items-center gap-2 border-t bg-card/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
+                            <div className="sticky bottom-0 -mx-4 flex items-center gap-2 border-t bg-card/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
                                 <Button variant="outline" onClick={() => step(-1)} aria-label={t('asm.iv.prev')}><ChevronLeft className="size-4" aria-hidden /><span className="hidden sm:inline">{t('asm.iv.prev')}</span></Button>
                                 <Button variant={answer?.flagged ? 'default' : 'outline'} disabled={!writable} aria-pressed={!!answer?.flagged} onClick={() => patch({ flagged: !answer?.flagged })}>
-                                    <Flag className="mr-1 size-4" aria-hidden />{t('asm.iv.flag')}</Button>
+                                    <Flag className="size-4 sm:mr-1" aria-hidden /><span className="sr-only sm:not-sr-only">{t('asm.iv.flag')}</span></Button>
                                 <Button variant={answer?.skipped ? 'default' : 'outline'} disabled={!writable} aria-pressed={!!answer?.skipped} onClick={() => patch({ skipped: !answer?.skipped }, !answer?.skipped)}>
-                                    <SkipForward className="mr-1 size-4" aria-hidden />{t('asm.iv.skip')}</Button>
-                                <Button variant="ghost" onClick={() => { const n = nextUnanswered(items, answers, idx); if (n >= 0) go(n); }}>{t('asm.iv.next_open')}</Button>
+                                    <SkipForward className="size-4 sm:mr-1" aria-hidden /><span className="sr-only sm:not-sr-only">{t('asm.iv.skip')}</span></Button>
+                                <Button variant="ghost" className="hidden sm:inline-flex" onClick={() => { const n = nextUnanswered(items, answers, idx); if (n >= 0) go(n); }}>{t('asm.iv.next_open')}</Button>
                                 <Button className="ml-auto" onClick={() => step(1)} aria-label={t('asm.iv.next')}><span className="hidden sm:inline">{t('asm.iv.next')}</span><ChevronRight className="size-4" aria-hidden /></Button>
                             </div>
                         </article>
@@ -392,7 +392,7 @@ function InterviewHeader({ interview, done, total, pct, flagged, sync, online, u
                                 : <><Check className="size-4 text-status-good" aria-hidden />{t('asm.iv.saved')}</>}
                 </span>
                 <Button variant="outline" size="sm" className="lg:hidden" onClick={onList}><List className="mr-1 size-4" aria-hidden />{t('asm.iv.list')}</Button>
-                <Button variant="ghost" size="icon" onClick={onHelp} aria-label={t('asm.iv.shortcuts')}><Keyboard className="size-4" aria-hidden /></Button>
+                <Button variant="ghost" size="icon" className="hidden sm:inline-flex" onClick={onHelp} aria-label={t('asm.iv.shortcuts')}><Keyboard className="size-4" aria-hidden /></Button>
             </div>
             {!writable && <p className="rounded-md border border-status-info/40 bg-status-info/10 px-3 py-2 text-sm">{a.status === 'in_progress' ? t('asm.iv.read_only') : t('asm.iv.closed', { status: t(`asm.status.${a.status}`) })}</p>}
             <div className="flex flex-wrap items-center gap-3">
@@ -430,7 +430,9 @@ function QuestionList({ items, answers, current, visible, lang, className, onPic
 }) {
     const { t } = useTranslation();
     const ref = useRef<HTMLButtonElement>(null);
-    useEffect(() => ref.current?.scrollIntoView?.({ block: 'nearest' }), [current]);
+    useEffect(() => {
+        ref.current?.scrollIntoView?.({ block: 'nearest' });
+    }, [current]);
     const heads = new Set<number>();
     visible.forEach((i, n) => {
         const g = (x: number) => `${items[x].framework.key}|${items[x].zone?.id ?? 0}|${items[x].domain}`;

@@ -97,7 +97,7 @@ func (s *Store) ListActions(ctx context.Context, org int, f ActionFilter) ([]Act
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []Action{}
 	for rows.Next() {
 		x, err := scanAction(rows)
@@ -178,7 +178,8 @@ func (s *Store) ActionsFromGaps(ctx context.Context, org int, id int64, in *GapA
 	}
 	now := time.Now()
 	out := []Action{}
-	for _, g := range res.Gaps {
+	for gi := range res.Gaps {
+		g := &res.Gaps[gi]
 		k := AnswerKey(g.Framework, g.QuestionID, g.ZoneID)
 		if len(want) > 0 && !want[k] || len(want) == 0 && g.Risk < in.MinRisk {
 			continue
@@ -263,7 +264,8 @@ func (s *Store) UpdateAction(ctx context.Context, org int, aid int64, in *Action
 		return nil, err
 	}
 	owner := cur.OwnerID != nil && *cur.OwnerID == a.UserID
-	if !a.Writer && !(owner && in.Title == nil && in.Description == nil && in.OwnerID == nil && in.DueAt == nil && in.Horizon == nil) {
+	statusOnly := in.Title == nil && in.Description == nil && in.OwnerID == nil && in.DueAt == nil && in.Horizon == nil
+	if !a.Writer && (!owner || !statusOnly) {
 		return nil, ErrForbidden
 	}
 	sets := []string{}
@@ -371,7 +373,7 @@ func (s *Store) People(ctx context.Context, org int) ([]Person, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []Person{}
 	for rows.Next() {
 		var p Person

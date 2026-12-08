@@ -94,7 +94,7 @@ questions:
 		"unknown source":   {"source: s, ref", "source: z, ref"},
 		"sl outside zones": {"weight: 3", "weight: 3\n    sl: 2"},
 		"bad version":      {`version: "2026.1"`, `version: "v1"`},
-		"unknown field":    {"weight: 3", "weight: 3\n    colour: red"},
+		"unknown field":    {"weight: 3", "weight: 3\n    shade: red"},
 	} {
 		if _, err := Parse([]byte(strings.Replace(base, change[0], change[1], 1))); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -112,7 +112,7 @@ questions:
 
 func TestCustomQuestions(t *testing.T) {
 	f, _ := Get("nis2")
-	q := Question{ID: "C-1", Text: Text{It: "Il reparto verniciatura ha un piano dedicato?"}}
+	q := Question{ID: "C-1", Text: Text{It: "Il reparto verniciatura ha un piano proprio?"}}
 	if err := ValidateCustom(f, &q); err != nil {
 		t.Fatal(err)
 	}

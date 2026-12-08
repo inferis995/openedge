@@ -88,6 +88,8 @@ var asCreateCmd = &cobra.Command{
 
 // readAnswerFile reads answers from JSON (an array of answers, or
 // {"answers": […]}) or CSV (header framework,question_id,zone,value,maturity,notes).
+//
+//nolint:gocyclo // one case per format or tool
 func readAnswerFile(name string) ([]map[string]interface{}, error) {
 	var r io.Reader = os.Stdin
 	if name != "-" {
@@ -95,7 +97,7 @@ func readAnswerFile(name string) ([]map[string]interface{}, error) {
 		if err != nil {
 			return nil, err
 		}
-		defer f.Close()
+		defer func() { _ = f.Close() }()
 		r = f
 	}
 	raw, err := io.ReadAll(io.LimitReader(r, 20<<20))
@@ -109,11 +111,11 @@ func readAnswerFile(name string) ([]map[string]interface{}, error) {
 			var w struct {
 				Answers []map[string]interface{} `json:"answers"`
 			}
-			if err := json.Unmarshal(raw, &w); err != nil {
+			if err = json.Unmarshal(raw, &w); err != nil {
 				return nil, err
 			}
 			list = w.Answers
-		} else if err := json.Unmarshal(raw, &list); err != nil {
+		} else if err = json.Unmarshal(raw, &list); err != nil {
 			return nil, err
 		}
 		return list, nil
@@ -431,6 +433,7 @@ func assessmentTools() []mcpTool {
 	}
 }
 
+//nolint:gocyclo // one case per format or tool
 func (s *mcpServer) assessmentTool(name string, args map[string]interface{}) (string, bool, error) {
 	switch name {
 	case "list_assessment_frameworks":
@@ -484,7 +487,7 @@ func (s *mcpServer) assessmentTool(name string, args map[string]interface{}) (st
 		}
 		d, err := s.toolGet(fmt.Sprintf("/api/assessments/%d/delta", id))
 		if err != nil {
-			return out + "\n\nNo comparison: " + err.Error(), true, nil
+			return out + "\n\nNo comparison: " + err.Error(), true, nil //nolint:nilerr // the score stands; the comparison is optional
 		}
 		return out + "\n\nDelta:\n" + d, true, nil
 	case "list_assessment_gaps":

@@ -109,7 +109,7 @@ func (s *Store) AssignedOrgs(ctx context.Context, userID int) ([]OrgRef, error) 
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []OrgRef{}
 	for rows.Next() {
 		var o OrgRef
@@ -153,7 +153,7 @@ func (s *Store) ListAssignments(ctx context.Context, org int) ([]Assignment, err
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []Assignment{}
 	for rows.Next() {
 		var a Assignment
@@ -221,7 +221,7 @@ func (s *Store) ListCustom(ctx context.Context, org int, fw string, activeOnly b
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []CustomQuestion{}
 	for rows.Next() {
 		var c CustomQuestion
@@ -297,7 +297,8 @@ func (s *Store) FrameworkFor(ctx context.Context, org int, key string) (*Framewo
 	}
 	c := f.Clone()
 	qs := make([]Question, 0, len(custom))
-	for _, x := range custom {
+	for xi := range custom {
+		x := &custom[xi]
 		qs = append(qs, x.Question)
 	}
 	c.AddCustom(qs)
@@ -335,12 +336,14 @@ func summarize(r *Result) SummaryFigures {
 	f := SummaryFigures{Compliance: r.Overall.Compliance, Maturity: r.Overall.Maturity, Coverage: r.Overall.Coverage,
 		Answered: r.Overall.Answered, Applicable: r.Overall.Applicable, Unanswered: r.Unanswered, Gaps: len(r.Gaps),
 		EffortDays: r.EffortDays, Frameworks: map[string]*float64{}}
-	for _, g := range r.Gaps {
+	for gi := range r.Gaps {
+		g := &r.Gaps[gi]
 		if g.Level == "high" {
 			f.HighGaps++
 		}
 	}
-	for _, fw := range r.Frameworks {
+	for fwi := range r.Frameworks {
+		fw := &r.Frameworks[fwi]
 		f.Frameworks[fw.Key] = fw.Compliance
 	}
 	return f
@@ -618,7 +621,8 @@ func insertFrameworks(ctx context.Context, tx *sql.Tx, org int, id int64, fws []
 
 func insertZones(ctx context.Context, tx *sql.Tx, org int, id int64, zones []ZoneInput) (map[string]int64, error) {
 	ids := map[string]int64{}
-	for i, z := range zones {
+	for i := range zones {
+		z := &zones[i]
 		sc, _ := json.Marshal(z.Scope)
 		var zid int64
 		if err := tx.QueryRowContext(ctx, `INSERT INTO assessment_zones (assessment_id, org_id, name, description, sl_target, scope, zone_ref, position)
@@ -694,7 +698,7 @@ func (s *Store) List(ctx context.Context, org int, f ListFilter, a *Actor) ([]As
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []Assessment{}
 	for rows.Next() {
 		x, err := scanAssessment(rows)
@@ -758,7 +762,7 @@ func (s *Store) Frameworks(ctx context.Context, org int, id int64) ([]*Framework
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []*Framework
 	for rows.Next() {
 		var raw []byte
@@ -781,7 +785,7 @@ func (s *Store) Zones(ctx context.Context, org int, id int64) ([]Zone, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []Zone{}
 	for rows.Next() {
 		var z Zone
@@ -813,6 +817,8 @@ type UpdateInput struct {
 // Update changes title, scope, method, assessors, zones of an assessment in
 // progress. Zones are matched by id: a zone left out is removed with its
 // answers; a new one (id 0) is added.
+//
+//nolint:gocyclo // one block per field
 func (s *Store) Update(ctx context.Context, org int, id int64, in *UpdateInput, a *Actor) (*Assessment, error) {
 	if !a.Writer {
 		return nil, ErrForbidden
@@ -909,7 +915,8 @@ func (s *Store) updateZones(ctx context.Context, tx *sql.Tx, org int, id int64, 
 		return invalid("a zone-scoped framework needs at least one zone")
 	}
 	keep := map[int64]bool{}
-	for i, z := range zones {
+	for i := range zones {
+		z := &zones[i]
 		sc, _ := json.Marshal(z.Scope)
 		if z.ID > 0 {
 			res, err := tx.ExecContext(ctx, `UPDATE assessment_zones SET name = $4, description = $5, sl_target = $6, scope = $7, zone_ref = $8, position = $9
@@ -930,7 +937,8 @@ func (s *Store) updateZones(ctx context.Context, tx *sql.Tx, org int, id int64, 
 		}
 		keep[zid] = true
 	}
-	for _, z := range cur.Zones {
+	for zi := range cur.Zones {
+		z := &cur.Zones[zi]
 		if keep[z.ID] {
 			continue
 		}
@@ -983,13 +991,13 @@ func (s *Store) Answers(ctx context.Context, org int, id int64) (map[string]*Ans
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := map[string]*Answer{}
 	for rows.Next() {
 		var a Answer
 		var m sql.NullInt64
 		var links []byte
-		if err := rows.Scan(&a.Framework, &a.QuestionID, &a.ZoneID, &a.Value, &m, &a.Notes, &a.Flagged, &a.Skipped, &a.Carried,
+		if err = rows.Scan(&a.Framework, &a.QuestionID, &a.ZoneID, &a.Value, &m, &a.Notes, &a.Flagged, &a.Skipped, &a.Carried,
 			&links, &a.AnsweredBy, &a.AnsweredAt, &a.Version, &a.Evidence, &a.Comments); err != nil {
 			return nil, err
 		}
@@ -1004,7 +1012,7 @@ func (s *Store) Answers(ctx context.Context, org int, id int64) (map[string]*Ans
 		out[a.Key()] = &a
 	}
 	// Evidence and comments on a question nobody answered yet count too.
-	if err := rows.Err(); err != nil {
+	if err = rows.Err(); err != nil {
 		return nil, err
 	}
 	extra, err := s.DB.QueryContext(ctx, `SELECT framework, question_id, zone_id, 'e', COUNT(*) FROM assessment_evidence
@@ -1014,7 +1022,7 @@ func (s *Store) Answers(ctx context.Context, org int, id int64) (map[string]*Ans
 	if err != nil {
 		return nil, err
 	}
-	defer extra.Close()
+	defer func() { _ = extra.Close() }()
 	for extra.Next() {
 		var fw, qid, kind string
 		var zone int64
@@ -1136,9 +1144,9 @@ func (s *Store) SaveAnswers(ctx context.Context, org int, id int64, in []AnswerI
 		if x.Notes != nil && len(*x.Notes) > 8000 {
 			return nil, invalid("answer %d: notes too long", i+1)
 		}
-		saved, conflict, err := saveAnswer(ctx, tx, org, id, q, x, a)
-		if err != nil {
-			return nil, err
+		saved, conflict, serr := saveAnswer(ctx, tx, org, id, q, x, a)
+		if serr != nil {
+			return nil, serr
 		}
 		if conflict != nil {
 			res.Conflicts = append(res.Conflicts, *conflict)
@@ -1162,6 +1170,7 @@ func (s *Store) SaveAnswers(ctx context.Context, org int, id int64, in []AnswerI
 	return res, nil
 }
 
+//nolint:gocyclo // one block per field
 func saveAnswer(ctx context.Context, tx *sql.Tx, org int, id int64, q *Question, x *AnswerInput, a *Actor) (*Answer, *Conflict, error) {
 	var cur Answer
 	var m sql.NullInt64
@@ -1296,7 +1305,7 @@ func (s *Store) Score(ctx context.Context, org int, id int64) (*Result, error) {
 	}
 	if content.Valid {
 		var c SnapshotContent
-		if err := json.Unmarshal([]byte(content.String), &c); err == nil && c.Result != nil {
+		if err = json.Unmarshal([]byte(content.String), &c); err == nil && c.Result != nil {
 			return c.Result, nil
 		}
 	}
@@ -1339,7 +1348,7 @@ func (s *Store) Comments(ctx context.Context, org int, id int64, fw, qid string,
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []Comment{}
 	for rows.Next() {
 		var c Comment
@@ -1406,7 +1415,8 @@ func (s *Store) checkKey(ctx context.Context, org int, id int64, cur *Assessment
 			}
 			return nil
 		}
-		for _, z := range cur.Zones {
+		for zi := range cur.Zones {
+			z := &cur.Zones[zi]
 			if z.ID == zone {
 				return nil
 			}

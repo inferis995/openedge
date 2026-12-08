@@ -259,6 +259,8 @@ func validClass(c string) bool { return c == ClassLow || c == ClassMedium || c =
 // Validate checks a catalog: keys, versions, unique ids, domains, both
 // languages of every text, weights, answer types, classes, references, the
 // security levels of a zone-scoped catalog.
+//
+//nolint:gocyclo // one check per rule of the catalog
 func (f *Framework) Validate() error {
 	if !keyRe.MatchString(f.Key) {
 		return fmt.Errorf("key %q: lower case letters, digits and _", f.Key)
@@ -317,6 +319,7 @@ func (f *Framework) Validate() error {
 	return nil
 }
 
+//nolint:gocyclo // one check per rule of the catalog
 func (q *Question) validate(domains, sources map[string]bool, zoneScoped bool) error {
 	if !qidRe.MatchString(q.ID) {
 		return fmt.Errorf("id: letters, digits, . _ -")
@@ -396,7 +399,8 @@ func (f *Framework) AddCustom(qs []Question) {
 	for _, d := range f.Domains {
 		has[d.Key] = true
 	}
-	for _, q := range qs {
+	for qi := range qs {
+		q := qs[qi]
 		q.Custom = true
 		if !has[q.Domain] {
 			q.Domain = CustomDomain
@@ -413,6 +417,8 @@ func (f *Framework) AddCustom(qs []Question) {
 // ValidateCustom checks an organization's question for a framework: the
 // same rules as a shipped one (references optional), an id that does not
 // collide with the framework's.
+//
+//nolint:gocyclo // one check per rule of the catalog
 func ValidateCustom(f *Framework, q *Question) error {
 	q.Custom = true
 	if q.Answer == "" {

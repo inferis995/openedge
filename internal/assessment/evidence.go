@@ -51,17 +51,17 @@ func EvidenceType(filename string, data []byte) (string, bool) {
 	ct := http.DetectContentType(data)
 	base := strings.TrimSpace(strings.SplitN(ct, ";", 2)[0])
 	ext := strings.ToLower(path.Ext(filename))
-	switch {
-	case base == "image/png" || base == "image/jpeg" || base == "image/gif" || base == "image/webp" || base == "image/bmp":
+	switch base {
+	case "image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp":
 		return base, true
-	case base == "application/pdf":
+	case "application/pdf":
 		return base, true
-	case base == "text/plain":
+	case "text/plain":
 		if ext == ".csv" {
 			return "text/csv; charset=utf-8", true
 		}
 		return "text/plain; charset=utf-8", true
-	case base == "application/zip":
+	case "application/zip":
 		if t, ok := officeTypes[ext]; ok {
 			return t, true
 		}
@@ -110,7 +110,7 @@ func (s *Store) AddEvidence(ctx context.Context, org int, id int64, e *Evidence,
 		return nil, &StateError{Msg: "the assessment is frozen"}
 	}
 	if e.QuestionID != "" {
-		if err := s.checkKey(ctx, org, id, cur, e.Framework, e.QuestionID, e.ZoneID); err != nil {
+		if err = s.checkKey(ctx, org, id, cur, e.Framework, e.QuestionID, e.ZoneID); err != nil {
 			return nil, err
 		}
 	} else {
@@ -135,7 +135,7 @@ func (s *Store) AddEvidence(ctx context.Context, org int, id int64, e *Evidence,
 	var cid interface{}
 	if e.ClientID != "" {
 		cid = e.ClientID
-		if existing, err := s.evidenceByClient(ctx, org, id, e.ClientID); err == nil {
+		if existing, cerr := s.evidenceByClient(ctx, org, id, e.ClientID); cerr == nil {
 			return existing, nil
 		}
 	}
@@ -179,7 +179,7 @@ func (s *Store) ListEvidence(ctx context.Context, org int, id int64) ([]Evidence
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []Evidence{}
 	for rows.Next() {
 		e, err := scanEvidence(rows)

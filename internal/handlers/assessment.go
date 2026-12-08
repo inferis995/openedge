@@ -383,7 +383,7 @@ func (h *AssessmentHandler) Dashboard(c *gin.Context) {
 				orgs = append(orgs, id)
 			}
 		}
-		rows.Close()
+		_ = rows.Close()
 	case c.Query("scope") == "all":
 		if home, ok := middleware.OrgIDFromJWT(c); ok {
 			orgs = append(orgs, home)
@@ -608,8 +608,9 @@ func (h *AssessmentHandler) Gaps(c *gin.Context) {
 		}
 	}
 	out := make([]gap, 0, len(r.Gaps))
-	for _, g := range r.Gaps {
-		out = append(out, gap{Gap: g, Key: assessment.AnswerKey(g.Framework, g.QuestionID, g.ZoneID), Action: byKey[g.Framework+"|"+g.QuestionID+"|"+g.Zone]})
+	for gi := range r.Gaps {
+		g := &r.Gaps[gi]
+		out = append(out, gap{Gap: *g, Key: assessment.AnswerKey(g.Framework, g.QuestionID, g.ZoneID), Action: byKey[g.Framework+"|"+g.QuestionID+"|"+g.Zone]})
 	}
 	c.JSON(http.StatusOK, gin.H{"gaps": out, "roadmap": r.Roadmap, "effort_days": r.EffortDays})
 }
@@ -718,7 +719,7 @@ func (h *AssessmentHandler) AddEvidence(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "the file could not be read"})
 		return
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	data, err := io.ReadAll(io.LimitReader(f, assessment.MaxEvidenceBytes+1))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "the file could not be read"})
