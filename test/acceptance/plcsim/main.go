@@ -195,6 +195,12 @@ func serveS7(c net.Conn) {
 		if err != nil || len(req) < 31 {
 			return
 		}
+		if req[8] == 0x07 && len(req) >= 33 { // userdata: read SZL (the identify step)
+			if _, err := c.Write(szlAnswer(req)); err != nil {
+				return
+			}
+			continue
+		}
 		fn, transport, area := req[17], req[22], req[27]
 		bitAddr := int(req[28])<<16 | int(req[29])<<8 | int(req[30])
 		mem.mu.Lock()
@@ -242,6 +248,71 @@ func serveS7(c net.Conn) {
 			return
 		}
 	}
+}
+
+// szlAnswer answers a read-SZL request as a CPU 1513-1 PN, firmware V2.9.4,
+// would: 0x0011 (module identification) and 0x001C (component
+// identification); any other list is "not available".
+func szlAnswer(req []byte) []byte {
+	id, index := binary.BigEndian.Uint16(req[29:]), binary.BigEndian.Uint16(req[31:])
+	pad := func(s string, n int) []byte {
+		b := make([]byte, n)
+		for i := range b {
+			b[i] = ' '
+		}
+		copy(b, s)
+		return b
+	}
+	var lenThdr int
+	var recs [][]byte
+	switch id {
+	case 0x0011:
+		lenThdr = 28
+		rec := func(idx uint16, order string, ausbg, ausbe uint16) []byte {
+			r := make([]byte, 28)
+			binary.BigEndian.PutUint16(r[0:], idx)
+			copy(r[2:22], pad(order, 20))
+			binary.BigEndian.PutUint16(r[24:], ausbg)
+			binary.BigEndian.PutUint16(r[26:], ausbe)
+			return r
+		}
+		recs = [][]byte{rec(1, "6ES7 513-1AL02-0AB0", 0, 0), rec(6, "6ES7 513-1AL02-0AB0", 0, 1), rec(7, "", 0x5602, 0x0904)}
+	case 0x001C:
+		lenThdr = 34
+		rec := func(idx uint16, s string) []byte {
+			r := make([]byte, 34)
+			binary.BigEndian.PutUint16(r[0:], idx)
+			copy(r[2:], pad(s, 32))
+			return r
+		}
+		recs = [][]byte{rec(1, "PLCSIM station"), rec(2, "PLC_1"), rec(5, "S C-PLCSIM00001"), rec(7, "CPU 1513-1 PN")}
+	}
+	var data []byte
+	if recs == nil {
+		data = []byte{0x0A, 0x00, 0x00, 0x00}
+	} else {
+		body := make([]byte, 8)
+		binary.BigEndian.PutUint16(body[0:], id)
+		binary.BigEndian.PutUint16(body[2:], index)
+		binary.BigEndian.PutUint16(body[4:], uint16(lenThdr))
+		binary.BigEndian.PutUint16(body[6:], uint16(len(recs)))
+		for _, r := range recs {
+			body = append(body, r...)
+		}
+		data = append([]byte{0xFF, 0x09, byte(len(body) >> 8), byte(len(body))}, body...)
+	}
+	params := []byte{0x00, 0x01, 0x12, 0x08, 0x12, 0x84, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00}
+	total := 17 + len(params) + len(data)
+	r := make([]byte, 17, total)
+	r[0] = 0x03
+	binary.BigEndian.PutUint16(r[2:], uint16(total))
+	r[4], r[5], r[6] = 0x02, 0xF0, 0x80
+	r[7], r[8] = 0x32, 0x07
+	copy(r[11:13], req[11:13])
+	binary.BigEndian.PutUint16(r[13:], uint16(len(params)))
+	binary.BigEndian.PutUint16(r[15:], uint16(len(data)))
+	r = append(r, params...)
+	return append(r, data...)
 }
 
 // ---- main ------------------------------------------------------------------

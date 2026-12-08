@@ -52,7 +52,7 @@ type Action struct {
 
 const actionCols = `x.id, x.source, x.assessment_id, COALESCE(a.number, ''), x.framework, x.question_id, x.zone_name, x.title, x.description,
 	x.owner_id, x.owner_name, to_char(x.due_at, 'YYYY-MM-DD'), x.status, x.horizon, x.risk, x.effort_days, x.notes,
-	(x.status IN ('open','in_progress') AND x.due_at < CURRENT_DATE), x.created_by, x.created_at, x.updated_at, x.done_at`
+	(x.status IN ('open','in_progress') AND COALESCE(x.due_at < CURRENT_DATE, FALSE)), x.created_by, x.created_at, x.updated_at, x.done_at`
 
 const actionFrom = ` FROM remediation_actions x LEFT JOIN assessments a ON a.id = x.assessment_id AND a.org_id = x.org_id `
 

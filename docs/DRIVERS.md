@@ -394,3 +394,14 @@ broker grants an organization's drivers `sys/snmp/discover/{gateway}` and
 Modbus driver) for its own gateways only. In the web UI the
 gateway form has a section for each, and the gateway's row a button to its
 panel (Objects and Traps, Tags, Meters, Points).
+
+## The identify step (OT asset inventory)
+
+The S7, EtherNet/IP, BACnet, SNMP, OPC UA and Modbus TCP drivers answer
+`sys/identify/{gateway}` with a read-only identity read of the device they
+talk to — S7 SZL 0x0011/0x001C, the CIP identity object, the BACnet device
+object, the SNMP system group and ENTITY-MIB, the OPC UA BuildInfo, Modbus
+Read Device Identification (function 43) — at most once a minute, and record
+it in `ot_identity_reads` for the OT asset inventory. core-api asks only for
+the gateways an administrator switched it on for (off by default):
+[OT_ASSETS.md](OT_ASSETS.md#the-drivers-identify-step).

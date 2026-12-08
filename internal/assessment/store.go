@@ -619,10 +619,29 @@ func insertFrameworks(ctx context.Context, tx *sql.Tx, org int, id int64, fws []
 	return nil
 }
 
+// checkZoneRef checks that a zone's reference names a zone of the
+// organization's OT inventory (docs/OT_ASSETS.md); none is fine.
+func checkZoneRef(ctx context.Context, tx *sql.Tx, org int, ref *int64) error {
+	if ref == nil || *ref == 0 {
+		return nil
+	}
+	var ok bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM ot_zones WHERE id = $1 AND org_id = $2)`, *ref, org).Scan(&ok); err != nil {
+		return err
+	}
+	if !ok {
+		return invalid("zone_ref %d is not a zone of this organization's inventory", *ref)
+	}
+	return nil
+}
+
 func insertZones(ctx context.Context, tx *sql.Tx, org int, id int64, zones []ZoneInput) (map[string]int64, error) {
 	ids := map[string]int64{}
 	for i := range zones {
 		z := &zones[i]
+		if err := checkZoneRef(ctx, tx, org, z.ZoneRef); err != nil {
+			return nil, err
+		}
 		sc, _ := json.Marshal(z.Scope)
 		var zid int64
 		if err := tx.QueryRowContext(ctx, `INSERT INTO assessment_zones (assessment_id, org_id, name, description, sl_target, scope, zone_ref, position)
@@ -917,9 +936,12 @@ func (s *Store) updateZones(ctx context.Context, tx *sql.Tx, org int, id int64, 
 	keep := map[int64]bool{}
 	for i := range zones {
 		z := &zones[i]
+		if err := checkZoneRef(ctx, tx, org, z.ZoneRef); err != nil {
+			return err
+		}
 		sc, _ := json.Marshal(z.Scope)
 		if z.ID > 0 {
-			res, err := tx.ExecContext(ctx, `UPDATE assessment_zones SET name = $4, description = $5, sl_target = $6, scope = $7, zone_ref = $8, position = $9
+			res, err := tx.ExecContext(ctx, `UPDATE assessment_zones SET name = $4, description = $5, sl_target = $6, scope = $7, zone_ref = CASE WHEN $8::bigint IS NULL THEN zone_ref WHEN $8 = 0 THEN NULL ELSE $8 END, position = $9
 				WHERE id = $1 AND assessment_id = $2 AND org_id = $3`, z.ID, id, org, z.Name, z.Description, z.SLT, sc, z.ZoneRef, i)
 			if err != nil {
 				return err

@@ -18,6 +18,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/db"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
+	"github.com/ralph/industrial-edge-middleware/internal/otident"
 	"github.com/ralph/industrial-edge-middleware/internal/s7"
 	"github.com/ralph/industrial-edge-middleware/internal/settings"
 	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
@@ -273,6 +274,12 @@ func main() {
 		log.Printf("Failed to subscribe to health topic: %v", err)
 	} else {
 		log.Printf("Subscribed to health topic: %s (auto-reload enabled)", healthTopic)
+	}
+
+	// The identify step of the OT asset inventory (docs/OT_ASSETS.md).
+	ident := &otident.Handler{DB: database, GatewayID: gatewayID, Protocol: "s7comm", Read: driver.identify, LogPrefix: "[S7]"}
+	if err := mqttClient.Subscribe(otident.Topic(gatewayID), ident.OnMessage); err != nil {
+		log.Printf("Failed to subscribe to the identify topic: %v", err)
 	}
 
 	// Start the write worker (bounded queue, single goroutine)

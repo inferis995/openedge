@@ -91,6 +91,23 @@ a re-assessment with its delta and its snapshot chained to the first, a
 snapshot changed behind the database found; remediation actions closed by
 their owner; another organization kept out and the module switched off.
 
+Then the OT asset inventory (`ot_assets.sh`, docs/OT_ASSETS.md): the
+consultant assigned again writes, the customer's operator reads; the run's
+gateways synced into the inventory (one device at 127.0.0.1 with its Modbus,
+S7 and OPC UA, the BACnet device an asset of its own, no credential copied);
+the drivers' identify step off by default, then plcsim's S7 CPU giving its
+order number, firmware and serial (SZL) and the BACnet simulator its vendor
+and model, a second request within the minute refused; a CSV mapped by its
+Italian headers that leaves a person's name and criticality alone (its values
+wait) and makes two zones; Zeek logs (TSV and JSON) with a CIP identity, the
+flows and an Internet address left out; a CSAF advisory matched to the CPU
+(order number, firmware in range, KEV), confirmed by the consultant only and
+made one remediation action; assets put in zones, the flows across them
+findings until a conduit allowing S7 only leaves HTTP alone as a finding;
+an assessment taking its zone from the inventory and the SL-T going to it on
+request; the PDF report, the CLI and MCP; the rival kept out and the modules
+switched off.
+
 It also checks the custom fields (`customfields.sh`, docs/CUSTOM_FIELDS.md),
 right after the MES: fields defined on orders and lots through the API (a
 required job number with its format, a choice with a default, a mould locked

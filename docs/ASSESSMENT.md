@@ -22,9 +22,15 @@ routes in [`services/core-api/assessment.go`](../services/core-api/assessment.go
 CLI and MCP in [`services/cli/cmd/assessment.go`](../services/cli/cmd/assessment.go),
 UI under **Sicurezza OT** in the menu.
 
-Later blocks of the pack (not in this one) add the OT asset inventory with
-its vulnerabilities, passive network monitoring (IDS), the NIS2 24/72-hour
-incident procedure, SIEM export, zones and conduits, risk assessment. The
+The second block of the pack adds the OT asset inventory with its
+vulnerabilities and the IEC 62443-3-2 zones and conduits ([OT_ASSETS.md](OT_ASSETS.md)):
+an assessment's zone can refer to an inventory zone (`zone_ref`, picked when
+the assessment is created or linked from the zone), the SL-T passing between
+them only on request; the technical report carries the inventory, the
+vulnerabilities by zone and the zone diagram; confirmed vulnerabilities
+become remediation actions (`source = vulnerability`). Later blocks add
+passive network monitoring (IDS), the NIS2 24/72-hour incident procedure,
+SIEM export, risk assessment. The
 data model leaves room for them: an answer carries `links` (assets, zones,
 platform evidence), a zone carries `zone_ref` (the zones and conduits model),
 and remediation actions have a `source` (an assessment's gap now; a

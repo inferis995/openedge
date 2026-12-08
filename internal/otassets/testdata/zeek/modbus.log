@@ -1,0 +1,9 @@
+#separator \x09
+#set_separator	,
+#empty_field	(empty)
+#unset_field	-
+#path	modbus
+#fields	ts	uid	id.orig_h	id.orig_p	id.resp_h	id.resp_p	func	exception
+#types	time	string	addr	port	addr	port	string	string
+1795680200.410000	C3a	10.10.0.60	40000	192.168.10.30	502	READ_HOLDING_REGISTERS	-
+1795680200.420000	C3a	10.10.0.60	40000	192.168.10.30	502	WRITE_SINGLE_REGISTER	-
