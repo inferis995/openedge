@@ -1717,7 +1717,7 @@ while True:
         print(d.get('result', {}).get('content', [{}])[0].get('text', ''))"
 }
 check "MCP: list_alarms_by_state, acknowledge_alarms, get_oncall_now" "True 1 True" \
-	"$(mcp_text 2 | python3 -c "import sys,json; print(any(x['id']==$A2 for x in json.load(sys.stdin)))") $(mcp_text 3 | python3 -c "import sys,json; print(json.load(sys.stdin)['acknowledged'])") $(mcp_text 4 | grep -q operatore && echo True)"
+	"$(mcp_text 2 | python3 -c "import sys,json; print(any(x['id']==$A2 for x in json.load(sys.stdin)))") $(mcp_text 3 | python3 -c "import sys,json; print(json.load(sys.stdin)['acknowledged'])") $(mcp_text 4 | grep operatore > /dev/null && echo True)"
 check "acknowledged through MCP: NORM" NORM "$(alarm "$A2" '["state"]')"
 
 # Suppression by design: mb_coil on a machine of its own, in setup (its

@@ -191,7 +191,7 @@ export function BlocksTab({ canEdit }: { canEdit: boolean }) {
         void qc.invalidateQueries({ queryKey: ['sched-plan'] });
     };
     const add = useMutation({
-        mutationFn: () => schedulingApi.addBlock({ asset_id: form.asset_id || null, start_at: fromLocalInput(form.start)!, end_at: fromLocalInput(form.end)!, title: form.title, kind: form.kind }),
+        mutationFn: () => schedulingApi.addBlock({ asset_id: form.asset_id || null, start_at: fromLocalInput(form.start) ?? '', end_at: fromLocalInput(form.end) ?? '', title: form.title, kind: form.kind }),
         onSuccess: () => { showApiSuccess(t('sched.saved')); refresh(); },
         onError: (e) => showApiError(e),
     });

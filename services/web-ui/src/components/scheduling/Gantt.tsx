@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Lock, Pin } from 'lucide-react';
 
 import type { Band, Conflict, PlanView, SchedOp } from '@/api/scheduling';
-import { checkMove, makeScale, snap, ticks, MINUTE, ZOOMS, type LiveCheck, type PlanIndex, type Zoom } from '@/lib/scheduling/gantt';
+import { checkMove, makeScale, ms, snap, ticks, MINUTE, ZOOMS, type LiveCheck, type PlanIndex, type Zoom } from '@/lib/scheduling/gantt';
 import { cn } from '@/lib/utils';
 
 const ROW_H = 40;
@@ -96,13 +96,13 @@ export function Gantt({ view, idx, mode, zoom, colorOf, canEdit, selected, onSel
         const list: Row[] = [];
         for (const [id, ops] of byOrder) {
             const order = idx.orders.get(id);
-            ops.sort((a, b) => Date.parse(a.start!) - Date.parse(b.start!));
+            ops.sort((a, b) => ms(a.start) - ms(b.start));
             list.push({
                 id: `o${id}`, orderId: id, label: order?.code ?? String(id), sub: order?.item ?? '', ops,
                 late: ops.some((o) => o.late), due: order?.due_at ? Date.parse(order.due_at) : undefined,
             });
         }
-        list.sort((a, b) => Date.parse(a.ops[0].start!) - Date.parse(b.ops[0].start!) || a.label.localeCompare(b.label));
+        list.sort((a, b) => ms(a.ops[0].start) - ms(b.ops[0].start) || a.label.localeCompare(b.label));
         return list;
     }, [mode, view, idx]);
 
@@ -173,12 +173,13 @@ export function Gantt({ view, idx, mode, zoom, colorOf, canEdit, selected, onSel
         const dy = e.clientY - d.y0;
         if (!d.moved && Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
         d.moved = true;
-        const op = idx.ops.get(d.key)!;
+        const op = idx.ops.get(d.key);
+        if (!op || op.resource === undefined) return;
         const start = snap(d.start0 + dx / scale.pxPerMs, zoom);
-        let resource = op.resource!;
+        let resource = op.resource;
         if (mode === 'resource') {
             const r = Math.min(rows.length - 1, Math.max(0, d.row0 + Math.round(dy / ROW_H)));
-            resource = rows[r].resource!;
+            resource = rows[r].resource ?? resource;
         }
         setPreview({ key: d.key, resource, start, check: check(d.key, resource, start), via: 'pointer' });
     };
@@ -251,7 +252,7 @@ export function Gantt({ view, idx, mode, zoom, colorOf, canEdit, selected, onSel
             else if (e.key === 'ArrowRight') startKb(cur.resource, cur.start + step);
             else if (mode === 'resource') {
                 // The previous or next machine that can do it.
-                const cands = rows.map((r) => r.resource!).filter((r) => op.candidates.includes(r));
+                const cands = rows.flatMap((r) => (r.resource !== undefined && op.candidates.includes(r.resource) ? [r.resource] : []));
                 const i = cands.indexOf(cur.resource);
                 const next = cands[Math.min(cands.length - 1, Math.max(0, i + (e.key === 'ArrowUp' ? -1 : 1)))];
                 if (next !== undefined) startKb(next, cur.start);
@@ -262,11 +263,11 @@ export function Gantt({ view, idx, mode, zoom, colorOf, canEdit, selected, onSel
         if (e.key === 'ArrowLeft' && pos.i > 0) focusBar(ordered[pos.r][pos.i - 1].key);
         else if (e.key === 'ArrowRight' && pos.i < ordered[pos.r].length - 1) focusBar(ordered[pos.r][pos.i + 1].key);
         else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-            const t0 = Date.parse(op.start!);
+            const t0 = ms(op.start);
             for (let r = pos.r + (e.key === 'ArrowUp' ? -1 : 1); r >= 0 && r < ordered.length; r += e.key === 'ArrowUp' ? -1 : 1) {
                 if (ordered[r].length === 0) continue;
                 let best = ordered[r][0];
-                for (const o of ordered[r]) if (Math.abs(Date.parse(o.start!) - t0) < Math.abs(Date.parse(best.start!) - t0)) best = o;
+                for (const o of ordered[r]) if (Math.abs(ms(o.start) - t0) < Math.abs(ms(best.start) - t0)) best = o;
                 focusBar(best.key);
                 break;
             }
@@ -286,7 +287,7 @@ export function Gantt({ view, idx, mode, zoom, colorOf, canEdit, selected, onSel
     const ariaOf = (op: SchedOp) => {
         const order = idx.orders.get(op.order_id);
         const machine = view.resources.find((r) => r.id === op.resource)?.name ?? '';
-        const parts = [`${order?.code ?? ''} ${op.name}`, machine, `${fmt.format(Date.parse(op.start!))} – ${fmt.format(Date.parse(op.end!))}`,
+        const parts = [`${order?.code ?? ''} ${op.name}`, machine, `${fmt.format(ms(op.start))} – ${fmt.format(ms(op.end))}`,
             t(`sched.op_status.${op.status}`, op.status)];
         if (op.pinned) parts.push(t('sched.pinned'));
         if (op.late) parts.push(t('sched.late'));

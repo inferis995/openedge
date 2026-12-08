@@ -6,6 +6,9 @@
 import type { Conflict, PlanView, SchedOp, Span } from '@/api/scheduling';
 
 export const HOUR = 3_600_000;
+
+/** An ISO time as epoch milliseconds (0 when absent). */
+export const ms = (iso?: string) => (iso ? Date.parse(iso) : 0);
 export const MINUTE = 60_000;
 
 /** A machine's working spans as epoch milliseconds, merged and in order. */
@@ -177,12 +180,13 @@ export function indexPlan(v: PlanView): PlanIndex {
             list.push(o);
             byResource.set(o.resource, list);
         }
-        if (!stageSet.has(o.order_id)) stageSet.set(o.order_id, new Set());
-        stageSet.get(o.order_id)!.add(o.stage);
+        const set = stageSet.get(o.order_id) ?? new Set<number>();
+        set.add(o.stage);
+        stageSet.set(o.order_id, set);
         const k = `${o.order_id}:${o.stage}`;
         byOrderStage.set(k, [...(byOrderStage.get(k) ?? []), o]);
     }
-    for (const list of byResource.values()) list.sort((a, b) => Date.parse(a.start!) - Date.parse(b.start!) || a.key.localeCompare(b.key));
+    for (const list of byResource.values()) list.sort((a, b) => ms(a.start) - ms(b.start) || a.key.localeCompare(b.key));
     const stages = new Map<number, number[]>();
     for (const [id, s] of stageSet) stages.set(id, [...s].sort((a, b) => a - b));
     const calendars = new Map<number, WorkCalendar>();

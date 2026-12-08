@@ -31,7 +31,8 @@ beforeAll(() => {
     } as unknown as typeof ResizeObserver;
 });
 
-const bar = (key: string) => document.querySelector<HTMLElement>(`[data-key="${key}"]`)!;
+const bar = (key: string) => document.querySelector<HTMLElement>(`[data-key="${key}"]`) as HTMLElement;
+const live = () => document.querySelector('[aria-live]')?.textContent;
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
 
 describe('Gantt', () => {
@@ -61,7 +62,7 @@ describe('Gantt', () => {
         const { onMove } = setup();
         fireEvent.keyDown(bar('a10'), { key: 'ArrowRight', shiftKey: true });
         // The day zoom moves by an hour; 07–08 is free and before a20.
-        expect(document.querySelector('[aria-live]')!.textContent).toBe('sched.move_ok');
+        expect(live()).toBe('sched.move_ok');
         fireEvent.keyDown(bar('a10'), { key: 'Enter' });
         await flush();
         expect(onMove).toHaveBeenCalledWith('a10', 1, new Date(at(1)).toISOString());
@@ -70,9 +71,9 @@ describe('Gantt', () => {
     it('shows the conflict of a keyboard move into another operation, Escape cancels', async () => {
         const { onMove } = setup();
         for (let i = 0; i < 4; i++) fireEvent.keyDown(bar('a10'), { key: 'ArrowRight', shiftKey: true });
-        expect(document.querySelector('[aria-live]')!.textContent).toContain('conflict:capacity');
+        expect(live()).toContain('conflict:capacity');
         fireEvent.keyDown(bar('a10'), { key: 'Escape' });
-        expect(document.querySelector('[aria-live]')!.textContent).toBe('');
+        expect(live()).toBe('');
         fireEvent.keyDown(bar('a10'), { key: 'Enter' });
         await flush();
         expect(onMove).not.toHaveBeenCalled();

@@ -59,7 +59,7 @@ const SchedulingPage = () => {
     const planList = useMemo(() => plans.data ?? [], [plans.data]);
     const chosen = Number(params.get('plan')) || undefined;
     const planId = chosen ?? planList.find((p) => p.status === 'published')?.id ?? planList.find((p) => p.status === 'draft')?.id;
-    const plan = useQuery({ queryKey: ['sched-plan', planId], queryFn: () => schedulingApi.plan(planId!), enabled: !!planId, refetchInterval: 60_000 });
+    const plan = useQuery({ queryKey: ['sched-plan', planId], queryFn: () => schedulingApi.plan(planId ?? 0), enabled: !!planId, refetchInterval: 60_000 });
     const view = plan.data;
     const idx = useMemo(() => (view ? indexPlan(view) : null), [view]);
     const canPlan = !!me.data?.can_plan;
@@ -113,12 +113,12 @@ const SchedulingPage = () => {
         onError: (e) => showApiError(e),
     });
     const rerun = useMutation({
-        mutationFn: (x: { rule?: Rule; direction?: Direction }) => schedulingApi.rerun(planId!, x.rule, x.direction),
+        mutationFn: (x: { rule?: Rule; direction?: Direction }) => schedulingApi.rerun(planId ?? 0, x.rule, x.direction),
         onSuccess: (v) => { qc.setQueryData(['sched-plan', v.plan.id], v); void qc.invalidateQueries({ queryKey: ['sched-plans'] }); showApiSuccess(t('sched.rerun_done')); },
         onError: (e) => showApiError(e),
     });
     const publish = useMutation({
-        mutationFn: () => schedulingApi.publish(planId!),
+        mutationFn: () => schedulingApi.publish(planId ?? 0),
         onSuccess: () => { showApiSuccess(t('sched.published')); refresh(); },
         onError: (e) => {
             const list = conflictsOf(e);
@@ -127,7 +127,7 @@ const SchedulingPage = () => {
         },
     });
     const remove = useMutation({
-        mutationFn: () => schedulingApi.remove(planId!),
+        mutationFn: () => schedulingApi.remove(planId ?? 0),
         onSuccess: () => {
             const p = new URLSearchParams(params);
             p.delete('plan');
@@ -182,7 +182,7 @@ const SchedulingPage = () => {
         const q = find.trim().toLowerCase();
         if (!q || !view) return;
         const order = view.orders.find((o) => o.code.toLowerCase().includes(q));
-        const op = order ? view.ops.filter((o) => o.order_id === order.id && o.placed).sort((a, b) => a.start!.localeCompare(b.start!))[0] : undefined;
+        const op = order ? view.ops.filter((o) => o.order_id === order.id && o.placed).sort((a, b) => (a.start ?? '').localeCompare(b.start ?? ''))[0] : undefined;
         if (op) setSelected(op.key);
         else toast.info(t('sched.find_none'));
     };
