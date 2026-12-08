@@ -426,7 +426,7 @@ services:
 
   prometheus:
     profiles: ["monitoring"]
-    image: prom/prometheus:v3.4.0
+    image: prom/prometheus:v3.16.0
     security_opt:
       - no-new-privileges:true
     container_name: openedge-prometheus
@@ -448,7 +448,7 @@ services:
 
   grafana:
     profiles: ["monitoring"]
-    image: grafana/grafana:12.0.2
+    image: grafana/grafana:12.4.17
     security_opt:
       - no-new-privileges:true
     container_name: openedge-grafana
@@ -458,7 +458,9 @@ services:
       # docker-compose.vps.yml makes it mandatory rather than defaulted.
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GF_USERS_ALLOW_SIGN_UP: "false"
-      GF_INSTALL_PLUGINS: "grafana-clock-panel"
+      # Grafana 12 installs plugins at start from GF_PLUGINS_PREINSTALL;
+      # GF_INSTALL_PLUGINS is the older variable it replaces.
+      GF_PLUGINS_PREINSTALL: "grafana-clock-panel"
     volumes:
       - grafana-data:/var/lib/grafana
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
@@ -498,7 +500,7 @@ services:
 
   loki:
     profiles: ["monitoring"]
-    image: grafana/loki:3.5.0
+    image: grafana/loki:3.7.11
     security_opt:
       - no-new-privileges:true
     container_name: openedge-loki
@@ -514,7 +516,7 @@ services:
 
   promtail:
     profiles: ["monitoring"]
-    image: grafana/promtail:3.5.0
+    image: grafana/promtail:3.6.11
     security_opt:
       - no-new-privileges:true
     container_name: openedge-promtail

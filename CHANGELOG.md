@@ -23,6 +23,17 @@ How this file is kept (docs/RELEASES.md):
 
 ### Security
 
+- **The monitoring profile ran images with known advisories.** Prometheus
+  v3.4.0 → v3.16.0 (GHSA-8rm2-7qqf-34qm remote-read denial of service,
+  GHSA-wg65-39gg-5wfj Azure AD OAuth secret exposed via the config API,
+  GHSA-vffh-x6r8-xx99 / GHSA-fw8g-cg8f-9j28 stored XSS), Grafana 12.0.2 →
+  12.4.17 (CVE-2025-41115, reachable only with SCIM enabled), Loki 3.5.0 →
+  3.7.11 and Promtail 3.5.0 → 3.6.11 (GHSA-497x-rrr9-68jp path traversal), in
+  `docker-compose.yml` and `docker-compose.vps.yml`. Grafana's plugin is now
+  installed through `GF_PLUGINS_PREINSTALL`, which replaces
+  `GF_INSTALL_PLUGINS`. Apply with `docker compose --profile monitoring pull`
+  and `up -d`.
+
 - **Outbound connections could reach the server itself and the cloud
   metadata service (SSRF).** The ERP REST connector, the AODB pull, the
   webhooks, Slack, Teams and InfluxDB called any URL an administrator or an
