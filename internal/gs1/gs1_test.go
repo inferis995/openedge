@@ -36,7 +36,8 @@ func TestNormalizeGTIN(t *testing.T) {
 		"96385074":        "00000096385074",
 		"036000291452":    "00036000291452",
 		"09506000134352":  "09506000134352",
-		" 4006-381333931": "04006381333931",
+		"4006-381333931":  "04006381333931",
+		"400 638 1333931": "04006381333931",
 	} {
 		got, err := NormalizeGTIN(in)
 		if err != nil || got != want {
@@ -165,7 +166,7 @@ func TestParse(t *testing.T) {
 		t.Errorf("bracket in a value: %+v %v", els, err)
 	}
 	for _, bad := range []string{"", "https://example.com/no/key", "(01)123", "0109506000134353", "9912345", "https://id.gs1.org/01/09506000134352/10"} {
-		if _, err := Parse(bad); err == nil {
+		if _, perr := Parse(bad); perr == nil {
 			t.Errorf("Parse(%q) accepted", bad)
 		}
 	}
