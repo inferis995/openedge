@@ -83,7 +83,7 @@ func TestCoreAndPacks(t *testing.T) {
 		PackAnalytics:  {Forecast},
 		PackEnergy:     {Energy},
 		PackCompliance: {DataIntegrity, ESignature, HACCP},
-		PackOTSecurity: {Assessment, OTAssets, OTZones},
+		PackOTSecurity: {Assessment, OTAssets, OTZones, OTIDS, OTRisk},
 	}
 	for pack, keys := range want {
 		if got := PackModules(pack); !reflect.DeepEqual(got, keys) {

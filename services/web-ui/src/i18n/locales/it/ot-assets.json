@@ -96,13 +96,14 @@
     "lifecycle": { "in_service": "In servizio", "spare": "Ricambio", "decommissioned": "Dismesso" },
     "crit": { "1": "molto bassa", "2": "bassa", "3": "media", "4": "alta", "5": "critica" },
     "source": {
-      "manual": "A mano", "identify": "Dal dispositivo", "csv": "File", "openedge": "OpenEdge", "zeek_identity": "Zeek (identità)", "zeek": "Zeek"
+      "manual": "A mano", "identify": "Dal dispositivo", "csv": "File", "openedge": "OpenEdge", "zeek_identity": "Zeek (identità)", "zeek": "Zeek", "passive": "Sensore passivo"
     },
     "source_help": {
       "manual": "Inserito o corretto da una persona: non viene sovrascritto",
       "identify": "Letto dal dispositivo dal passo di identificazione del driver",
       "csv": "Da un file CSV/XLSX importato",
       "openedge": "Dalla configurazione dei gateway e dalle scoperte dei driver",
+      "passive": "Visto in rete dal sensore IDS passivo (indirizzi, nomi DHCP/LLDP, protocolli serviti)",
       "zeek_identity": "Identità annunciata in rete, dai log ICSNPP",
       "zeek": "Visto nei log Zeek della rete"
     },

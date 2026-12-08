@@ -121,6 +121,13 @@ const (
 	OTZones  = "ot_zones"
 )
 
+// The passive IDS (docs/OT_IDS.md) and the risk assessment per IEC
+// 62443-3-2 (docs/OT_RISK.md), the last block of the Sicurezza OT pack.
+const (
+	OTIDS  = "ot_ids"
+	OTRisk = "ot_risk"
+)
+
 // Scheduling is finite-capacity scheduling with the Gantt
 // (docs/SCHEDULING.md).
 const Scheduling = "scheduling"
@@ -159,8 +166,8 @@ var Packs = []Pack{
 			En: "Tamper-evident audit trail, electronic signatures (21 CFR Part 11, EU GMP Annex 11), data retention and HACCP."}},
 	{Key: PackOTSecurity,
 		Name: Name{It: "Sicurezza OT e NIS2", En: "OT security and NIS2"},
-		Description: Name{It: "Assessment NIS2 e IEC 62443 con punteggi, livelli di sicurezza per zona, piano di rientro e rapporti; inventario degli asset OT con vulnerabilità, zone e condotti IEC 62443-3-2.",
-			En: "NIS2 and IEC 62443 assessments with scores, security levels per zone, remediation roadmap and reports; OT asset inventory with vulnerabilities, IEC 62443-3-2 zones and conduits."}},
+		Description: Name{It: "Assessment NIS2 e IEC 62443 con punteggi, livelli di sicurezza per zona, piano di rientro e rapporti; inventario degli asset OT con vulnerabilità, zone e condotti IEC 62443-3-2; monitoraggio passivo della rete OT; analisi del rischio per zona.",
+			En: "NIS2 and IEC 62443 assessments with scores, security levels per zone, remediation roadmap and reports; OT asset inventory with vulnerabilities, IEC 62443-3-2 zones and conduits; passive OT network monitoring; risk assessment per zone."}},
 }
 
 // Catalog lists every module: the core first, then the packs, in menu order.
@@ -438,6 +445,18 @@ var Catalog = []Module{
 			En: "Zones (SL-T, scope, assets) and conduits (allowed protocols and ports, direction, enforcing device) per IEC 62443-3-2, drag-and-drop diagram with PNG/SVG export, link to the assessments' zones, conformance check of the observed flows."},
 		NavPaths:    []string{"/ot/zones"},
 		APIPrefixes: []string{"/api/ot-zones"}},
+	{Key: OTIDS, Pack: PackOTSecurity, Requires: []string{OTAssets},
+		Name: Name{It: "Monitoraggio passivo OT (IDS)", En: "Passive OT monitoring (IDS)"},
+		Description: Name{It: "Sensore passivo opzionale su porta mirror (non invia pacchetti) che riconosce Modbus, S7, EtherNet/IP, BACnet, DNP3, IEC 104 e OPC UA; comportamento atteso appreso per organizzazione e zona; rilevamenti di nuovi dispositivi, nuove comunicazioni e protocolli, comandi di scrittura, programmazione, arresto e firmware da sorgenti inattese, flussi tra zone senza condotto, scansioni; allarmi ISA-18.2, conferma e «aggiungi al comportamento atteso»; scoperta passiva nell'inventario.",
+			En: "Optional passive sensor on a mirror port (sends no packet) that reads Modbus, S7, EtherNet/IP, BACnet, DNP3, IEC 104 and OPC UA; expected behaviour learned per organization and zone; detections of new devices, new talkers and protocols, write, program, stop and firmware commands from unexpected sources, cross-zone flows without a conduit, scans; ISA-18.2 alarms, acknowledge and \"add to expected behaviour\"; passive discovery into the inventory."},
+		NavPaths:    []string{"/ot/ids", "/settings/modules/ot-ids"},
+		APIPrefixes: []string{"/api/ot-ids"}},
+	{Key: OTRisk, Pack: PackOTSecurity, Requires: []string{OTZones},
+		Name: Name{It: "Analisi del rischio OT (IEC 62443-3-2)", En: "OT risk assessment (IEC 62443-3-2)"},
+		Description: Name{It: "Scenari di minaccia per zona e condotto da un catalogo di minacce OT, scale di probabilità e impatto configurabili (sicurezza, ambiente, produzione, economico, reputazione), rischio iniziale e residuo con le contromisure (assessment, vulnerabilità, copertura IDS), SL-T suggerito con spiegazione, accettazione del rischio con firma elettronica o approvazione, azioni di trattamento, mappa di calore, registro e andamento.",
+			En: "Threat scenarios per zone and conduit from an OT threat catalog, configurable likelihood and impact scales (safety, environment, production, financial, reputation), inherent and residual risk with countermeasures (assessment, vulnerabilities, IDS coverage), explained SL-T suggestion, risk acceptance with electronic signature or approval, treatment actions, heat map, register and trend."},
+		NavPaths:    []string{"/ot/risk", "/settings/modules/ot-risk"},
+		APIPrefixes: []string{"/api/ot-risk"}},
 }
 
 // legacyCore are keys the organizations UI offered before the catalog, one
