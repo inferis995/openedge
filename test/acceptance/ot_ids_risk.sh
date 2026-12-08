@@ -19,6 +19,9 @@ echo "== Sicurezza OT: passive IDS and risk assessment"
 go build -o "$WORK/ot-sensor" ./services/ot-sensor || exit 1
 go build -o "$WORK/pcapgen" ./test/acceptance/pcapgen || exit 1
 api POST /assessments/assignments "{\"user_id\":$CONS_ID}" > /dev/null
+# The inventory section switched the rival's ot_assets off and back on with
+# ot_zones only: its dependants went off with it.
+api PUT "/organizations/$RIVAL/modules" '{"enable":["ot_ids","ot_risk"]}' > /dev/null
 
 check "the catalog: IDS needs the inventory, risk the zones" "ot_security ['ot_assets'] ot_security ['ot_zones']" \
 	"$(api GET /modules/catalog > /dev/null; python3 -c "
@@ -81,7 +84,7 @@ check "the SL-T the cell's risks call for, with the driving risk" "True R-001" \
 import json; z = [x for x in json.load(open('$WORK/last.json')) if x['zone_id'] == $CELL][0]; print(z['risks'] > 0, z['driver'].split()[0])")"
 check "a treatment action in the remediation actions" "201 risk" \
 	"$(capi POST "/ot-risk/risks/$RISK/actions" '{}') $(psqlq "SELECT source FROM remediation_actions WHERE ot_risk_id = $RISK")"
-check "an agent does not accept a risk" "403 not_interactive" \
+check "an agent does not accept a risk" "403 signature_not_interactive" \
 	"$(curl -s -o "$WORK/last.json" -w '%{http_code}' -X POST "$API/ot-risk/risks/$RISK/accept" -H "Authorization: Bearer $CONS_TOKEN" \
 		-H 'Content-Type: application/json' -H 'X-Organization-ID: 2' -H 'X-OpenEdge-Client: mcp' -d '{}') $(json '["code"]')"
 check "the operator reads the register, does not write" "200 403" "$(aapi GET /ot-risk/risks) $(aapi POST /ot-risk/risks "{\"zone_id\":$CELL}")"

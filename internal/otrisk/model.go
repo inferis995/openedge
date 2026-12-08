@@ -183,14 +183,14 @@ type Threat struct {
 	Custom          bool           `json:"custom"`
 }
 
-//go:embed data/threats.json
+//go:embed catalog/threats.json
 var threatsFS embed.FS
 
 // Catalog is the shipped threats, by key.
 var Catalog = mustThreats()
 
 func mustThreats() []Threat {
-	raw, err := threatsFS.ReadFile("data/threats.json")
+	raw, err := threatsFS.ReadFile("catalog/threats.json")
 	if err != nil {
 		panic(err)
 	}

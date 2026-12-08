@@ -14,7 +14,7 @@ in a simple and explainable way, next to the assessments
 > something this replaces.
 
 Code: [`internal/otrisk`](../internal/otrisk) (scales, the threat catalog
-[`data/threats.json`](../internal/otrisk/data/threats.json), the computation,
+[`catalog/threats.json`](../internal/otrisk/catalog/threats.json), the computation,
 countermeasures, SL-T, reviews, report sections), handlers in
 [`internal/handlers/ot_risk.go`](../internal/handlers/ot_risk.go), routes in
 [`services/core-api/ot_ids_risk.go`](../services/core-api/ot_ids_risk.go),
@@ -29,7 +29,7 @@ organization's other users read. **Accepting a risk** is a person's act in
 their own session: an electronic signature (`ot_risk.accept`, required by
 default) when the Compliance pack's `esignature` module is on, an approval
 recorded with name, time and note otherwise. The MCP server and API keys
-never accept a risk (403 `not_interactive`), and no MCP tool exists for it.
+never accept a risk (403 `signature_not_interactive`), and no MCP tool exists for it.
 
 ## The method
 
