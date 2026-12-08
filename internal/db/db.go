@@ -1862,6 +1862,7 @@ func runAutoMigrations(db *sql.DB) error {
 	MigrateEnergy(mctx, db)
 	MigrateMES(mctx, db)
 	MigrateBuildings(mctx, db)
+	MigrateScheduling(mctx, db)
 	// After the MES and the CMMS: their records carry custom fields.
 	MigrateCustomFields(mctx, db)
 	// ISA-88 batch control, on the MES's orders and lots (docs/BATCH.md).

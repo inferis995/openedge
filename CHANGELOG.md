@@ -97,6 +97,25 @@ How this file is kept (docs/RELEASES.md):
   electronic batch record append-only and chained by hash, its PDF and
   its signed release; `_batch` and `_events/batch` on the namespace; the
   operator panel's batch card; `openedge batch` and 13 MCP tools.
+
+- **Production scheduling** (module `scheduling`, pack Produzione, on by
+  default, docs/SCHEDULING.md): a finite-capacity scheduler for the open
+  production orders and their routings — machine calendars from the shifts
+  in the site's time zone, less holidays, maintenance windows, CMMS work
+  orders, the planner's blocks and open stops; alternative machines and work
+  centers, sequence-dependent setups by family (setup matrix), transfer
+  times, priorities, due and release dates, pinned operations; rules EDD,
+  priority and shortest setup, forward and backward (just in time); 5,000
+  operations on 50 machines in under a second. Draft plans compared side by
+  side, moves checked against calendar, capacity and routing (refused with
+  their conflicts), publishing that writes the planned start and end on the
+  orders and operations, the operator panel's queue and `…/_order`; the
+  published plan checked against the floor (operations behind, overruns,
+  stopped machines) and replanned from now. A virtualized Gantt by machine
+  or by order with zoom, drag and drop and keyboard moves, colours by order,
+  status or custom field; planners named per organization; material
+  availability as a warning. CLI `openedge mes schedule …` and six MCP tools.
+
 - **Custom fields** (docs/CUSTOM_FIELDS.md). An organization adds its own
   fields to production orders, the operations of a routing, lots, machines,
   articles, maintenance assets and work orders, stops and quality samples —
