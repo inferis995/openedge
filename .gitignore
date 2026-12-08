@@ -130,3 +130,6 @@ openedge-linux
 /core-api
 /engine-historian
 /loadgen
+
+# Zeek log fixtures for the OT inventory tests
+!internal/otassets/testdata/zeek/*.log
