@@ -114,6 +114,15 @@ const (
 // (docs/ASSESSMENT.md).
 const Assessment = "assessment"
 
+// NIS2Incidents is the NIS2 incident management with its 24 h / 72 h /
+// one-month reporting timeline (docs/NIS2_INCIDENTS.md); SIEMExport streams
+// the security events to a SIEM (docs/SIEM.md). Both of the Sicurezza OT
+// pack.
+const (
+	NIS2Incidents = "nis2_incidents"
+	SIEMExport    = "siem_export"
+)
+
 // Scheduling is finite-capacity scheduling with the Gantt
 // (docs/SCHEDULING.md).
 const Scheduling = "scheduling"
@@ -152,8 +161,8 @@ var Packs = []Pack{
 			En: "Tamper-evident audit trail, electronic signatures (21 CFR Part 11, EU GMP Annex 11), data retention and HACCP."}},
 	{Key: PackOTSecurity,
 		Name: Name{It: "Sicurezza OT e NIS2", En: "OT security and NIS2"},
-		Description: Name{It: "Assessment NIS2 e IEC 62443 con punteggi, livelli di sicurezza per zona, piano di rientro e rapporti; i prossimi moduli aggiungeranno inventario degli asset e vulnerabilità, monitoraggio passivo, procedura incidenti 24/72 h.",
-			En: "NIS2 and IEC 62443 assessments with scores, security levels per zone, remediation roadmap and reports; the next modules will add asset inventory and vulnerabilities, passive monitoring, the 24/72 h incident procedure."}},
+		Description: Name{It: "Assessment NIS2 e IEC 62443 con punteggi, livelli di sicurezza per zona, piano di rientro e rapporti; i prossimi moduli aggiungeranno inventario degli asset e vulnerabilità, monitoraggio passivo, procedura incidenti 24/72 h con le scadenze di notifica, esportazione degli eventi di sicurezza verso un SIEM.",
+			En: "NIS2 and IEC 62443 assessments with scores, security levels per zone, remediation roadmap and reports; the next modules will add asset inventory and vulnerabilities, passive monitoring, the 24/72 h incident procedure with its reporting deadlines, export of the security events to a SIEM."}},
 }
 
 // Catalog lists every module: the core first, then the packs, in menu order.
@@ -419,6 +428,18 @@ var Catalog = []Module{
 			En: "OT security assessments from versioned catalogs (NIS2 Art. 21/23 and It. D.Lgs. 138/2024, IEC 62443-3-3 per zone and SL-T, quick check): question-by-question interview, offline on a tablet too, evidence, several assessors, sign-off and hash-chained snapshot, compliance and maturity per domain, achieved SL per FR, gaps by risk, remediation roadmap with actions, PDF/Excel reports, re-assessment with comparison."},
 		NavPaths:    []string{"/assessments", "/assessments/actions", "/settings/modules/assessment"},
 		APIPrefixes: []string{"/api/assessments"}},
+	{Key: NIS2Incidents, Pack: PackOTSecurity,
+		Name: Name{It: "Incidenti NIS2", En: "NIS2 incidents"},
+		Description: Name{It: "Gestione degli incidenti con le scadenze di notifica dell'art. 23 NIS2 e dell'art. 25 D.Lgs. 138/2024 (pre-notifica 24 h, notifica 72 h, relazione intermedia, finale entro un mese): conto alla rovescia e avvisi ai referenti, aiuto alla valutazione di significatività, bozze in italiano e inglese (PDF e JSON) con i dati dell'organizzazione, invio registrato con protocollo e istantanea, incidente da allarme, azioni di risposta, lezioni apprese, esercitazioni, indicatori.",
+			En: "Incident management with the reporting deadlines of NIS2 Art. 23 and It. D.Lgs. 138/2024 Art. 25 (24 h early warning, 72 h notification, intermediate report, final report within a month): countdowns and warnings to the contacts, significance helper, drafts in Italian and English (PDF and JSON) with the organization's identity, submission recorded with protocol and snapshot, incident from an alarm, response actions, lessons learned, drills, KPIs."},
+		NavPaths:    []string{"/incidents", "/settings/modules/nis2"},
+		APIPrefixes: []string{"/api/incidents"}},
+	{Key: SIEMExport, Pack: PackOTSecurity,
+		Name: Name{It: "Esportazione SIEM", En: "SIEM export"},
+		Description: Name{It: "Gli eventi di sicurezza (accessi e tentativi falliti, blocchi, permessi, configurazione, scritture sui PLC, firme, allarmi, incidenti) inviati a un SIEM: syslog RFC 5424 su UDP, TCP e TLS, CEF, LEEF, JSON su HTTPS (Splunk HEC, Elastic/OpenSearch), coda persistente con nuovi tentativi, stato per destinazione.",
+			En: "Security events (sign-ins and failures, lockouts, permissions, configuration, writes to PLCs, signatures, alarms, incidents) sent to a SIEM: syslog RFC 5424 over UDP, TCP and TLS, CEF, LEEF, JSON over HTTPS (Splunk HEC, Elastic/OpenSearch), persistent queue with retries, status per destination."},
+		NavPaths:    []string{"/settings/modules/siem"},
+		APIPrefixes: []string{"/api/siem"}},
 }
 
 // legacyCore are keys the organizations UI offered before the catalog, one
