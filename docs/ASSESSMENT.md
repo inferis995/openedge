@@ -28,9 +28,13 @@ an assessment's zone can refer to an inventory zone (`zone_ref`, picked when
 the assessment is created or linked from the zone), the SL-T passing between
 them only on request; the technical report carries the inventory, the
 vulnerabilities by zone and the zone diagram; confirmed vulnerabilities
-become remediation actions (`source = vulnerability`). Later blocks add
-passive network monitoring (IDS), the NIS2 24/72-hour incident procedure,
-SIEM export, risk assessment. The
+become remediation actions (`source = vulnerability`). The last block adds
+passive network monitoring ([OT_IDS.md](OT_IDS.md)) and the risk assessment
+of zones and conduits ([OT_RISK.md](OT_RISK.md)): an answer of an assessment
+can be a risk's countermeasure (it counts while it is "yes"), the technical
+report carries the heat map with the suggested SL-T and the risk register,
+treatment actions are remediation actions (`source = risk`). Other blocks
+add the NIS2 24/72-hour incident procedure and SIEM export. The
 data model leaves room for them: an answer carries `links` (assets, zones,
 platform evidence), a zone carries `zone_ref` (the zones and conduits model),
 and remediation actions have a `source` (an assessment's gap now; a

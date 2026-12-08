@@ -20,8 +20,9 @@ MCP in [`services/cli/cmd/ot_assets.go`](../services/cli/cmd/ot_assets.go), UI
 under **Sicurezza OT** in the menu (Inventario asset OT, Vulnerabilità OT,
 Zone e condotti) and in Impostazioni › Moduli › Inventario OT.
 
-> **What this is not.** No packet is captured and no network is scanned by
-> OpenEdge: discovery reads what the platform already holds, what a driver
+> **What this is not.** No network is scanned by OpenEdge, and no packet is
+> captured by this module (the optional passive sensor of [OT_IDS.md](OT_IDS.md)
+> only listens on a mirror port): discovery reads what the platform already holds, what a driver
 > asks the one device it already talks to (only when an administrator
 > switches it on), and files a person uploads. A matched vulnerability is a
 > suggestion until a person confirms it; the exposure score is a ranking
@@ -68,6 +69,7 @@ source, its own first and last seen and its confidence kept in
 | `csv` | 80 | a CSV/XLSX file a person imported |
 | `openedge` | 70 (85 for what a driver read from the device) | the gateways' configuration; BACnet devices found by a Who-Is; the EtherNet/IP identity of an upload; the SNMP system group of a walk |
 | `zeek_identity` | 60 | an identity seen on the wire (ICSNPP `cip_identity`, `bacnet_discovery`, Modbus device identification) |
+| `passive` | 50 | what the IDS's passive sensor saw on the wire: MAC, address, DHCP/LLDP name, role from LLDP or the protocol served, protocols and ports ([OT_IDS.md](OT_IDS.md)) |
 | `zeek` | 40 | an address seen in the Zeek logs |
 
 **Matching an observation to an asset**, in order: the gateway and device;
