@@ -241,6 +241,7 @@ func (p *pdfWriter) block(b *Block) error {
 		if len(b.Tiles) > 0 {
 			p.tiles(b.Tiles)
 		}
+		p.diagram(b.Diagram)
 		for i := range b.Tables {
 			p.table(&b.Tables[i])
 		}
