@@ -517,8 +517,23 @@ connection: the name is resolved and every address it has must pass (one
 refused refuses the name), then only those are dialed — a name that
 answered a public address when it was saved and a private one now (DNS
 rebinding) is refused — and every redirect is dialed through the same
-check (at most five, http(s) only). Proxies from the environment are not
-used for these connections: the address checked is the address reached.
+check (at most five, http(s) only).
+
+**HTTP proxy**: `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` (or their
+lower-case forms) in core-api's environment are honoured, as Go's
+`http.ProxyFromEnvironment` reads them (loopback destinations never go
+through the proxy). Through a proxy it is the proxy that reaches the
+destination, so the destination is checked before the request is handed
+over: its name is resolved on this server and every address must pass the
+policy above; a name that does not resolve here cannot be checked and is
+refused (put it in `NO_PROXY` if it is reachable directly, or make it
+resolvable). The proxy itself is the operator's choice, like
+`OPENEDGE_OUTBOUND_ALLOW`, so it may sit on loopback or on the LAN: it is
+refused only on a metadata address, or on a private network while
+`outbound_block_private` is on (a SaaS server whose proxy has a private
+address lists it in `OPENEDGE_OUTBOUND_ALLOW`, `ip:port`). The check made
+here and the proxy's own lookup of the name are two lookups: a name that
+rebinds between them is the proxy's to stop.
 
 ## Reports
 
@@ -715,5 +730,5 @@ MCP tools: `list_production_orders`, `get_production_order`,
   final flag's value and the navigation to the operations are to be checked
   on the customer's system. Confirmations carry quantities, not activities
   or times.
-- Outbound connections do not go through an HTTP proxy from the
-  environment.
+- Through an HTTP proxy, a destination is checked by resolving its name on
+  this server: one that only the proxy can resolve is refused.
