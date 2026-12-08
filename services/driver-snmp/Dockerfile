@@ -19,7 +19,7 @@ ARG COMMIT=
 ARG BUILD_DATE=
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-X github.com/ralph/industrial-edge-middleware/internal/version.Version=${VERSION} -X github.com/ralph/industrial-edge-middleware/internal/version.Commit=${COMMIT} -X github.com/ralph/industrial-edge-middleware/internal/version.Date=${BUILD_DATE}" -o /driver-snmp
 
-FROM alpine:3.24
+FROM alpine:3.25
 
 # Pick up OS security patches published since the base tag was last rebuilt.
 #
