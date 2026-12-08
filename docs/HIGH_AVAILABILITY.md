@@ -49,6 +49,18 @@ database (`pg_promote()`) makes that server active.
   once), each scheduled ERP run is claimed, and an automatic SPC sample is
   stored once per characteristic and sampling slot (a unique key on the
   slot, docs/MES.md "SPC").
+- The periodic jobs of the MES and its modules run each tick on one of the
+  core-api sharing the database, whichever takes the job's advisory lock
+  first (`cluster.Exclusive`): the non-conformities' reminders and
+  escalations, the labor entries stopped at the end of the shift, the work
+  orders of the maintenance plans (two would have made a plan's work order
+  twice), the stops written to the OEE loss tree. The rest is safe by
+  itself: the batch engine works each batch under `FOR UPDATE SKIP LOCKED`
+  and claims each download; an ERP run and each confirmation are claimed;
+  an NC opened automatically has a unique key per cause; a stop is opened
+  once per machine (a unique index); labor entries stop on conditional
+  updates. Checked by `internal/cluster` (two pools, one job) and the MES's
+  two-runtime test.
 
 **After a failover**, the old active server must come back as a standby
 (rebuilt from the new primary, below). If it comes back with its database

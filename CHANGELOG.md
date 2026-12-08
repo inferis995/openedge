@@ -84,6 +84,15 @@ How this file is kept (docs/RELEASES.md):
 
 ### Added
 
+- **MES load test** (`test/load/mes.sh`, docs/MES_PERFORMANCE.md): a plant
+  of 200 machines with a year of production (50,000 orders, a million
+  genealogy links, 2 million SPC subgroups, 100,000 NCs, 500,000 labor
+  entries, 2,000 batches), 50 users and 200 machine counters, p50/p95/p99 of
+  every MES endpoint before and after.
+- **Lists a page at a time**: orders, stops, lots, non-conformities, CAPA and
+  labor entries answer `X-Next-Cursor` on a full page, `?cursor=` continues;
+  the pages offer "Carica altri".
+
 - **Non-conformities and CAPA** (module `quality_nc`, docs/QUALITY_NC.md).
   NCs opened by hand (operator, customer, supplier, audit) or by themselves
   from an SPC subgroup out of control, a sample out of specification and a
@@ -787,6 +796,16 @@ How this file is kept (docs/RELEASES.md):
 
 ### Changed (action may be needed)
 
+- **Operator panel**: what asks the operator something now comes first (a
+  stop to justify, a sample due), then who is clocked, then the work; an
+  order with a routing has its buttons and counts on its current operation
+  only. The menu groups SPC and lot traceability with the non-conformities
+  under Qualità; the platform's tag-value recipes are "Ricette macchina".
+- Labor entries still open on an operation or an order are stopped when it
+  completes (`operation_completed`, `order_completed`).
+- `GET /api/production-orders/current` no longer carries the order's events,
+  process values and lots (the order's page does).
+
 - **MES: an order's routing cannot change once the order has started** (it
   is being executed), and an order with a routing is completed by its last
   operation, not by hand. Overlapping shifts count once in the OEE's planned
@@ -881,6 +900,21 @@ How this file is kept (docs/RELEASES.md):
   message.
 
 ### Fixed
+
+- **MES at scale**: a lot trace read the organization's whole genealogy
+  into memory (the server was killed under load); the downtime Pareto and
+  MTBF/MTTR counted the newest 5,000 stops of the period only; a report's
+  orders section could miss every order of the period; ERP confirmations of
+  a connector could never be sent once other orders outnumbered them; the
+  machines' counters dropped readings under load. List, detail and
+  dashboard times at that size went from up to 7 s (p95) to under 300 ms
+  (docs/MES_PERFORMANCE.md).
+- **Several core-api on one database**: the NC reminders, the labor
+  shift-end stops, the maintenance plans' work orders (made twice) and the
+  loss tree now run on one server a tick.
+- An order run by a batch can no longer be completed by hand while its batch
+  runs; a disposition on a lot already consumed leaves it consumed (it was
+  released and could be consumed again).
 
 - **OEE: a planned stop inside a maintenance window was left out of the
   planned time twice.** The planned production time is now the window less

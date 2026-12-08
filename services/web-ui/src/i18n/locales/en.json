@@ -48,7 +48,7 @@
     "alarm_escalation": "Escalation and on-call",
     "alarm_kpis": "Alarm KPIs",
     "rules": "Rules",
-    "recipes": "Recipes",
+    "recipes": "Machine recipes",
     "reports": "Reports",
     "kpis": "Production KPIs",
     "shifts": "Shifts",
@@ -106,7 +106,7 @@
       "admin": "Settings",
       "utility": "Utility",
       "energy": "Energy",
-      "production": "Production and quality",
+      "production": "Production",
       "cmms": "Maintenance",
       "buildings": "Buildings and airports",
       "airport": "Airport",
@@ -248,7 +248,7 @@
     "desc_kpi": "The targets the dashboard compares production against."
   },
   "recipes": {
-    "title": "Recipes",
+    "title": "Machine recipes",
     "subtitle": "Named sets of (tag, value) pairs. The operator loads one with a click and the system writes every value to the PLCs in one shot. Every load is audited.",
     "new": "New recipe",
     "load": "Load this recipe",

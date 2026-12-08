@@ -93,7 +93,35 @@ func TestLaborTime(t *testing.T) {
 	f.privacy()
 	f.efficiencyAndTotals()
 	f.isolation()
+	f.workEnded()
 	eq(t, "namespace events", len(f.events) > 6, "true")
+}
+
+// The operation completed: who was clocked on it is stopped; then the order
+// completed: everything still open on it. Another organization stops none.
+func (f *laborFix) workEnded() {
+	t, ctx, st := f.t, f.ctx, f.st
+	f.advance(time.Minute)
+	_, err := st.Clock(ctx, 1, &ClockInput{Action: "in", OperationID: &f.op1}, f.caller(2, "bob", false))
+	mustL(t, err)
+	_, err = st.Clock(ctx, 1, &ClockInput{Action: "in", OperationID: &f.op2}, f.caller(3, "carla", false))
+	mustL(t, err)
+	n, err := st.StopOnWork(ctx, 2, f.order, 0)
+	mustL(t, err)
+	eq(t, "another organization stops nothing", n, "0")
+	f.advance(10 * time.Minute)
+	n, err = st.StopOnWork(ctx, 1, f.order, f.op1)
+	mustL(t, err)
+	eq(t, "the completed operation's crew stopped", n, "1")
+	var reason string
+	mustL(t, f.db.QueryRowContext(ctx, `SELECT stop_reason FROM labor_entries WHERE operation_id = $1 ORDER BY id DESC LIMIT 1`, f.op1).Scan(&reason))
+	eq(t, "why", reason, StopOperationEnded)
+	n, err = st.StopOnWork(ctx, 1, f.order, 0)
+	mustL(t, err)
+	eq(t, "the order's rest stopped when it ends", n, "1")
+	var open int
+	mustL(t, f.db.QueryRowContext(ctx, `SELECT count(*) FROM labor_entries WHERE order_id = $1 AND end_at IS NULL AND NOT voided`, f.order).Scan(&open))
+	eq(t, "nobody left clocked on the order", open, "0")
 }
 
 func (f *laborFix) twoOperators() {

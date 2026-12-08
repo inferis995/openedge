@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -118,9 +120,70 @@ type OrderFilter struct {
 	// Custom filters and sorts by custom fields; Role is whose fields.
 	Custom customfields.Query
 	Role   string
+	// Cursor continues a list where a page ended (the NextCursor of its last
+	// order); the default order only.
+	Cursor string
+	// ActiveFrom and ActiveTo keep the orders that ran in a period (started
+	// before its end, not completed before its start), by start: what a
+	// report lists.
+	ActiveFrom, ActiveTo time.Time
+	// AssetIDs keeps the orders of these machines.
+	AssetIDs []int
 }
 
-// ListOrders lists the organization's orders, newest first.
+// orderRank is the default order of a list: what runs, what is paused,
+// what is released, what is planned, then the rest, newest first in each.
+// An index has the same expressions (db.MigrateMESPerformance), so a page
+// is read from it, not sorted out of every order.
+const (
+	orderRank  = `(CASE o.status WHEN 'running' THEN 0 WHEN 'paused' THEN 1 WHEN 'released' THEN 2 WHEN 'planned' THEN 3 ELSE 4 END)`
+	orderWhen  = `COALESCE(o.planned_start, o.created_at)`
+	orderByDef = orderRank + `, ` + orderWhen + ` DESC, o.id DESC`
+)
+
+func statusRank(status string) int {
+	switch status {
+	case StatusRunning:
+		return 0
+	case StatusPaused:
+		return 1
+	case StatusReleased:
+		return 2
+	case StatusPlanned:
+		return 3
+	}
+	return 4
+}
+
+// NextCursor is where a list in the default order continues after o.
+func (o *Order) NextCursor() string {
+	at := o.CreatedAt
+	if o.PlannedStart != nil {
+		at = *o.PlannedStart
+	}
+	return fmt.Sprintf("%d.%d.%d", statusRank(o.Status), at.UnixMicro(), o.ID)
+}
+
+func parseOrderCursor(c string) (rank int, at time.Time, id int64, ok bool) {
+	p := strings.Split(c, ".")
+	if len(p) != 3 {
+		return 0, time.Time{}, 0, false
+	}
+	r, err1 := strconv.Atoi(p[0])
+	us, err2 := strconv.ParseInt(p[1], 10, 64)
+	n, err3 := strconv.ParseInt(p[2], 10, 64)
+	if err1 != nil || err2 != nil || err3 != nil || r < 0 || r > 4 {
+		return 0, time.Time{}, 0, false
+	}
+	return r, time.UnixMicro(us), n, true
+}
+
+// ListOrders lists the organization's orders: by default what runs first,
+// then newest first, a page at a time (Cursor continues a list); by a
+// custom field when the filter sorts by one; by start for a period
+// (ActiveFrom/ActiveTo).
+//
+//nolint:gocyclo // one clause per filter
 func (s *Store) ListOrders(ctx context.Context, org int, f OrderFilter) ([]Order, error) {
 	if f.Limit <= 0 || f.Limit > 1000 {
 		f.Limit = 200
@@ -140,36 +203,83 @@ func (s *Store) ListOrders(ctx context.Context, org int, f OrderFilter) ([]Order
 			return nil, err
 		}
 	}
-	search := `$4 = '' OR o.code ILIKE '%' || $4 || '%' OR o.item ILIKE '%' || $4 || '%' OR o.item_description ILIKE '%' || $4 || '%'
-		OR o.external_ref ILIKE '%' || $4 || '%'`
-	if cl.Search != "" {
-		search += ` OR ` + cl.Search
-	}
-	order := `CASE o.status WHEN 'running' THEN 0 WHEN 'paused' THEN 1 WHEN 'released' THEN 2 WHEN 'planned' THEN 3 ELSE 4 END,
-			COALESCE(o.planned_start, o.created_at) DESC, o.id DESC`
-	if cl.Order != "" {
-		order = cl.Order + `, o.id DESC`
-	}
-	q := `SELECT ` + orderCols + orderFrom + ` WHERE o.org_id = $1
-		AND (COALESCE(cardinality($2::text[]), 0) = 0 OR o.status = ANY($2))
-		AND ($3 = 0 OR o.asset_id = $3)
-		AND (` + search + `)` + cl.Where + `
-		ORDER BY ` + order + ` LIMIT $5`
 	args := append([]interface{}{org, pq.Array(f.Status), f.AssetID, strings.TrimSpace(f.Query), f.Limit}, cl.Args...)
-	rows, err := s.DB.QueryContext(ctx, q, args...)
-	if err != nil {
-		return nil, err
+	arg := func(v interface{}) string {
+		args = append(args, v)
+		return "$" + strconv.Itoa(len(args))
 	}
-	defer func() { _ = rows.Close() }()
-	out := []Order{}
-	for rows.Next() {
-		o, err := scanOrder(rows)
+	// Each filter is a clause only when it is given: the planner then sees
+	// the index that answers the page.
+	where := ` WHERE o.org_id = $1 AND ($2::text[] IS NULL OR $3::int IS NULL OR $4::text IS NULL OR TRUE)`
+	if len(f.Status) > 0 {
+		where += ` AND o.status = ANY($2)`
+	}
+	if f.AssetID > 0 {
+		where += ` AND o.asset_id = $3`
+	}
+	if len(f.AssetIDs) > 0 {
+		where += ` AND o.asset_id = ANY(` + arg(pq.Array(f.AssetIDs)) + `::int[])`
+	}
+	if strings.TrimSpace(f.Query) != "" {
+		search := `o.code ILIKE '%' || $4 || '%' OR o.item ILIKE '%' || $4 || '%' OR o.item_description ILIKE '%' || $4 || '%'
+			OR o.external_ref ILIKE '%' || $4 || '%'`
+		if cl.Search != "" {
+			search += ` OR ` + cl.Search
+		}
+		where += ` AND (` + search + `)`
+	}
+	where += cl.Where
+	query := func(where, order string) ([]Order, error) {
+		rows, err := s.DB.QueryContext(ctx, `SELECT `+orderCols+orderFrom+where+` ORDER BY `+order+` LIMIT $5`, args...)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, *o)
+		defer func() { _ = rows.Close() }()
+		out := []Order{}
+		for rows.Next() {
+			o, err := scanOrder(rows)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, *o)
+		}
+		return out, rows.Err()
 	}
-	return out, rows.Err()
+	switch {
+	case !f.ActiveFrom.IsZero() || !f.ActiveTo.IsZero():
+		where += ` AND o.started_at IS NOT NULL`
+		if !f.ActiveTo.IsZero() {
+			where += ` AND o.started_at < ` + arg(f.ActiveTo)
+		}
+		if !f.ActiveFrom.IsZero() {
+			where += ` AND (o.completed_at IS NULL OR o.completed_at >= ` + arg(f.ActiveFrom) + `)`
+		}
+		return query(where, `o.started_at, o.id`)
+	case cl.Order != "":
+		return query(where, cl.Order+`, o.id DESC`)
+	case f.Cursor == "":
+		return query(where, orderByDef)
+	}
+	// A page after a cursor: the rest of the cursor's rank, then the ranks
+	// after it — each read in the index's order.
+	rank, at, id, ok := parseOrderCursor(f.Cursor)
+	if !ok {
+		return nil, invalid("cursor: not one this list gave")
+	}
+	r, t, i := arg(rank), arg(at), arg(id)
+	out, err := query(where+` AND `+orderRank+` = `+r+` AND (`+orderWhen+`, o.id) < (`+t+`::timestamptz, `+i+`::bigint)`, orderByDef)
+	if err != nil || len(out) >= f.Limit {
+		return out, err
+	}
+	more, err := query(where+` AND `+orderRank+` > `+r, orderByDef)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, more...)
+	if len(out) > f.Limit {
+		out = out[:f.Limit]
+	}
+	return out, nil
 }
 
 // GetOrder reads one order, with the operation it is at when it runs a
@@ -527,6 +637,27 @@ func (s *Store) orderTransition(ctx context.Context, tx *sql.Tx, org int, id int
 	if err != nil {
 		return "", "", nil, invalid("%s", err.Error())
 	}
+	if action == ActionComplete || action == ActionClose {
+		// An order a batch runs (docs/BATCH.md) ends with its batch: the
+		// engine completes it once the batch has ended.
+		// (No batches table: a database the batch module never touched.)
+		var batch string
+		var hasBatches bool
+		if herr := tx.QueryRowContext(ctx, `SELECT to_regclass('batches') IS NOT NULL`).Scan(&hasBatches); herr != nil {
+			return "", "", nil, herr
+		}
+		berr := sql.ErrNoRows
+		if hasBatches {
+			berr = tx.QueryRowContext(ctx, `SELECT code FROM batches WHERE order_id = $1 AND org_id = $2
+				AND status NOT IN ('complete','stopped','aborted') LIMIT 1`, id, org).Scan(&batch)
+		}
+		if berr == nil {
+			return "", "", nil, &ConflictError{Msg: fmt.Sprintf("batch %s of this order has not ended: the order completes with it", batch)}
+		}
+		if !errors.Is(berr, sql.ErrNoRows) {
+			return "", "", nil, berr
+		}
+	}
 	routed := orderHasOperations(ctx, tx, id)
 	if routed && action == ActionComplete {
 		if err = operationsCompleted(ctx, tx, id); err != nil {
@@ -835,13 +966,27 @@ func fromUnix(f float64) time.Time {
 
 // Summary computes an order's OEE, its downtime and its process values.
 func (s *Store) Summary(ctx context.Context, org int, id int64) (*OrderSummary, error) {
+	return s.summary(ctx, org, id, true)
+}
+
+// SummaryOEE is Summary without what only the order's page shows (its
+// events, the process values from the history, its lots): what the
+// operator panel polls every few seconds and a report reads per order.
+func (s *Store) SummaryOEE(ctx context.Context, org int, id int64) (*OrderSummary, error) {
+	return s.summary(ctx, org, id, false)
+}
+
+//nolint:gocyclo // the order's figures, then its routing's
+func (s *Store) summary(ctx context.Context, org int, id int64, full bool) (*OrderSummary, error) {
 	o, err := s.GetOrder(ctx, org, id)
 	if err != nil {
 		return nil, err
 	}
-	out := &OrderSummary{Order: o}
-	if out.Events, err = s.OrderEvents(ctx, org, id); err != nil {
-		return nil, err
+	out := &OrderSummary{Order: o, Events: []OrderEvent{}, ProcessValues: []ProcessValue{}}
+	if full {
+		if out.Events, err = s.OrderEvents(ctx, org, id); err != nil {
+			return nil, err
+		}
 	}
 	now := s.now()
 	ivs, err := s.activeIntervals(ctx, org, id, now)
@@ -880,9 +1025,11 @@ func (s *Store) Summary(ctx context.Context, org int, id int64) (*OrderSummary, 
 				unplanned += in
 			}
 		}
-		out.ProcessValues, err = s.processValues(ctx, org, *o.AssetID, from, to)
-		if err != nil {
-			return nil, err
+		if full {
+			out.ProcessValues, err = s.processValues(ctx, org, *o.AssetID, from, to)
+			if err != nil {
+				return nil, err
+			}
 		}
 	}
 	q := Quantities{Good: o.Good, Scrap: o.Scrap, Total: o.Good + o.Scrap}
@@ -907,7 +1054,9 @@ func (s *Store) Summary(ctx context.Context, org int, id int64) (*OrderSummary, 
 			}
 		}
 	}
-	out.Lots, _ = s.orderLots(ctx, org, id)
+	if full {
+		out.Lots, _ = s.orderLots(ctx, org, id)
+	}
 	return out, nil
 }
 

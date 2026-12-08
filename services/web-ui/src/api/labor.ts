@@ -1,4 +1,5 @@
 import api from './client';
+import { getPage, type Page } from './page';
 
 // Operator labor time (module labor, docs/LABOR.md). What a list holds
 // depends on who asks: an operator their own entries, a supervisor their
@@ -85,6 +86,8 @@ export const laborApi = {
     clock: async (c: ClockInput): Promise<ClockResult> => (await api.post('/labor/clock', c)).data,
     scan: async (code: string): Promise<ScanHit> => (await api.get('/labor/scan', { params: { code } })).data,
     crew: async (asset: number): Promise<Crew[]> => (await api.get('/labor/current', { params: { asset_id: asset } })).data,
+    entriesPage: (f: EntryFilter = {}, cursor?: string): Promise<Page<Entry>> =>
+        getPage<Entry>('/labor/entries', clean(f as Record<string, string | number | boolean | undefined>), cursor),
     entries: async (f: EntryFilter = {}): Promise<Entry[]> =>
         (await api.get('/labor/entries', { params: clean(f as Record<string, string | number | boolean | undefined>) })).data,
     entry: async (id: number): Promise<{ entry: Entry; changes: Change[]; can_correct: boolean }> => (await api.get(`/labor/entries/${id}`)).data,

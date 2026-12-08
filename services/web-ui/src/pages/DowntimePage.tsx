@@ -19,6 +19,7 @@ import { QueryState } from '@/components/ui/page-state';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { ColumnVisibilityMenu, DataTablePagination, DataTableToolbar } from '@/components/ui/data-table';
 import { useColumnVisibility, usePagination } from '@/hooks/useDataTable';
+import { useCursorList } from '@/hooks/useCursorList';
 import { CustomFieldValue } from '@/components/custom-fields/CustomFieldValue';
 import { ActiveCustomFilters, CustomFilterMenu, CustomSortHead } from '@/components/custom-fields/CustomListTools';
 import { CustomCsvButtons } from '@/components/custom-fields/CustomCsvButtons';
@@ -66,11 +67,10 @@ function EventsTab() {
     const { isAdmin } = useAuthStore();
     // The stops' own fields: columns, filters and sort on the server.
     const custom = useCustomList('downtime_event');
-    const { data: events = [], isLoading, error, refetch } = useQuery({
-        queryKey: ['mes-downtime', machine, onlyOpen, custom.query],
-        queryFn: () => mesApi.downtime({ asset_id: machine || undefined, unjustified: onlyOpen }, custom.query),
-        refetchInterval: 10_000,
-    });
+    const list = useCursorList(['mes-downtime', machine, onlyOpen, custom.query],
+        (cursor) => mesApi.downtimePage({ asset_id: machine || undefined, unjustified: onlyOpen }, custom.query, cursor),
+        { refetchInterval: 10_000 });
+    const { rows: events, isLoading, error, refetch } = list;
     const cols = useColumnVisibility('downtime-events', [...EVENT_COLUMNS.map((id) => ({
         id, label: t(id === 'machine' ? 'mes.machine' : `mes.downtime.${id}`), locked: id === 'start',
     })), ...custom.columns]);
@@ -131,7 +131,7 @@ function EventsTab() {
                                 </TableBody>
                             </Table>
                         </div>
-                        <DataTablePagination {...page} />
+                        <DataTablePagination {...page} more={list} />
                     </>
                 )}
             </QueryState>

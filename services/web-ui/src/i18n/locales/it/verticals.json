@@ -133,7 +133,8 @@
             "count_title": "Conteggio manuale",
             "scrap_qty": "Scarti (quantità)",
             "record_scrap": "Registra scarti",
-            "no_stops": "Nessun fermo da giustificare"
+            "no_stops": "Nessun fermo da giustificare",
+            "routed_hint": "L'ordine ha un ciclo: avvio, pause e pezzi si registrano sulla fase in corso, qui sopra."
         },
         "orders": {
             "load_failed": "Gli ordini non sono stati caricati",
@@ -178,7 +179,9 @@
             "empty_hint": "Crea i lotti di materia prima che entrano e collega a ogni ordine quelli consumati e prodotti: da un lotto risali a tutto il resto.",
             "no_match": "Nessun lotto trovato",
             "pick_hint": "Avanti: dove è finito il lotto (ordini e prodotti). Indietro: da cosa è fatto.",
-            "movement": "Movimento"
+            "movement": "Movimento",
+            "truncated": "La genealogia continua oltre quanto mostrato (10 ordini di profondità, al massimo 2.000 lotti e ordini): apri un lotto dell'ultimo livello per proseguire.",
+            "no_links": "Questo lotto non ha movimenti in questa direzione."
         },
         "oee": {
             "how": "Come si calcola l'OEE"

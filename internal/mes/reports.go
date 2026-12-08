@@ -369,7 +369,11 @@ func ordersBlock(ctx context.Context, st *Store, org int, p *sectionParams, doc 
 	// A report is read by whoever receives it: only the fields everybody
 	// sees filter it and show in it.
 	cp := p.customParams()
-	all, err := st.ListOrders(ctx, org, OrderFilter{Limit: 1000, Custom: cp.Query(), Role: customfields.RoleUser})
+	// The orders that ran in the period, read by period (not the newest
+	// thousand of the organization, which a plant with a year of orders and
+	// a backlog planned ahead would not reach back to).
+	all, err := st.ListOrders(ctx, org, OrderFilter{Limit: reportMaxOrders, Custom: cp.Query(), Role: customfields.RoleUser,
+		ActiveFrom: doc.From, ActiveTo: doc.To, AssetIDs: p.Machines})
 	if err != nil {
 		return err
 	}
@@ -400,6 +404,11 @@ func ordersBlock(ctx context.Context, st *Store, org int, p *sectionParams, doc 
 	}
 	var totGood, totScrap float64
 	count := 0
+	// Every order's OEE in a few queries, not a summary each.
+	oees, err := st.OrdersOEE(ctx, org, all)
+	if err != nil {
+		return err
+	}
 	for i := range all {
 		o := &all[i]
 		if o.StartedAt == nil || o.StartedAt.After(doc.To) || (o.CompletedAt != nil && o.CompletedAt.Before(doc.From)) {
@@ -408,16 +417,13 @@ func ordersBlock(ctx context.Context, st *Store, org int, p *sectionParams, doc 
 		if len(machines) > 0 && (o.AssetID == nil || !machines[*o.AssetID]) {
 			continue
 		}
-		sum, err := st.Summary(ctx, org, o.ID)
-		if err != nil {
-			return err
-		}
+		oee := oees[o.ID]
 		count++
 		totGood += o.Good
 		totScrap += o.Scrap
 		row := []reports.Cell{text(o.Code), text(o.Item), text(o.AssetName), text(o.Status), text(o.Source),
 			text(when(o.StartedAt, doc)), text(when(o.CompletedAt, doc)), num(o.Quantity, 0, lang), num(o.Good, 0, lang),
-			num(o.Scrap, 0, lang), pct(sum.OEE.OEE, lang)}
+			num(o.Scrap, 0, lang), pct(oee.OEE, lang)}
 		for j := range cols {
 			d := &cols[j]
 			row = append(row, d.Cell(o.Custom[d.Key], lang, labels[d.LinkEntity]))
@@ -430,9 +436,16 @@ func ordersBlock(ctx context.Context, st *Store, org int, p *sectionParams, doc 
 	}
 	b.Tiles = []reports.TileValue{tile(doc.Word("Ordini", "Orders"), float64(count), 0, "", lang),
 		tile(doc.Word("Pezzi buoni", "Good pieces"), totGood, 0, "", lang), tile(doc.Word("Scarti", "Scrap"), totScrap, 0, "", lang)}
+	if len(all) >= reportMaxOrders {
+		t.Caption = doc.Word(fmt.Sprintf("I primi %d ordini del periodo: un periodo più breve o un filtro per macchina li mostra tutti.", reportMaxOrders),
+			fmt.Sprintf("The first %d orders of the period: a shorter period or a machine filter shows them all.", reportMaxOrders))
+	}
 	b.Tables = []reports.Table{t}
 	return nil
 }
+
+// reportMaxOrders is how many orders a report section lists.
+const reportMaxOrders = 1000
 
 // downtimeBlock: the Pareto of the reasons, MTBF/MTTR and a bar chart.
 func downtimeBlock(ctx context.Context, st *Store, org int, s *reports.Section, p *sectionParams, doc *rdoc, b *reports.Block) error {

@@ -1,4 +1,5 @@
 import api from './client';
+import { getPage, type Page } from './page';
 import type { CustomQuery, CustomValues } from './customFields';
 
 // Non-conformities and CAPA (module quality_nc, docs/QUALITY_NC.md). A
@@ -164,6 +165,8 @@ export const qualityApi = {
         d.id ? (await api.put(`/nc/defects/${d.id}`, d)).data : (await api.post('/nc/defects', d)).data,
     deleteDefect: async (id: number): Promise<{ deactivated: boolean }> => (await api.delete(`/nc/defects/${id}`)).data,
     seedDefects: async (): Promise<{ added: number }> => (await api.post('/nc/defects/seed')).data,
+    listPage: (f: NcFilter = {}, custom: CustomQuery = {}, cursor?: string): Promise<Page<NonConformity>> =>
+        getPage<NonConformity>('/nc', { ...params(f as Record<string, string | number | boolean | undefined>), ...custom }, cursor),
     list: async (f: NcFilter = {}, custom: CustomQuery = {}): Promise<NonConformity[]> =>
         (await api.get('/nc', { params: { ...params(f as Record<string, string | number | boolean | undefined>), ...custom } })).data,
     get: async (id: number): Promise<NonConformity> => (await api.get(`/nc/${id}`)).data,
@@ -185,6 +188,8 @@ export const qualityApi = {
     kpis: async (from?: string, to?: string): Promise<QualityKpis> => (await api.get('/nc/kpis', { params: params({ from, to }) })).data,
     pareto: async (groupBy: string, metric: string, from?: string, to?: string): Promise<{ bars: ParetoBar[] }> =>
         (await api.get('/nc/pareto', { params: params({ group_by: groupBy, metric, from, to }) })).data,
+    capasPage: (f: { status?: string; mine?: boolean; overdue?: boolean; nc_id?: number; q?: string } = {}, cursor?: string): Promise<Page<Capa>> =>
+        getPage<Capa>('/capa', params(f), cursor),
     capas: async (f: { status?: string; mine?: boolean; overdue?: boolean; nc_id?: number; q?: string } = {}): Promise<Capa[]> =>
         (await api.get('/capa', { params: params(f) })).data,
     capa: async (id: number): Promise<Capa> => (await api.get(`/capa/${id}`)).data,

@@ -98,6 +98,19 @@ shift is closed there (`auto_stopped`, `stop_reason` `shift_end`; settings
 and push, and on the panel); any entry open longer than `max_open_hours`
 (12) is closed at that limit (`max_open_hours`), with or without shifts.
 
+**The end of the work** stops it too: when an operation completes, the
+entries still open on it are closed then (`stop_reason`
+`operation_completed`); when an order is completed or closed, every entry
+still open on it (`order_completed`). Nobody is left clocked on work that is
+over, its time running on into the efficiency and the hours confirmed to the
+ERP.
+
+With several core-api on one database (a pair switching over, several
+behind a balancer) each tick of the job is run by one of them (an advisory
+lock per job, `cluster.Exclusive`); each stop and warning is conditional on
+the entry still being open or not warned, so a tick repeated later finds
+the work done.
+
 ## Corrections
 
 `PUT /api/labor/entries/{id} {start_at, end_at, activity, order_id,

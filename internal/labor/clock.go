@@ -13,6 +13,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
+	"github.com/ralph/industrial-edge-middleware/internal/pagecursor"
 	"github.com/ralph/industrial-edge-middleware/internal/shifts"
 )
 
@@ -159,6 +160,8 @@ type EntryFilter struct {
 	OpenOnly    bool
 	Voided      bool
 	Limit       int
+	// Cursor continues the list after a page.
+	Cursor string
 }
 
 // ListEntries lists the entries a viewer sees, newest first.
@@ -204,6 +207,14 @@ func (s *Store) ListEntries(ctx context.Context, org int, f *EntryFilter, v *Vie
 		args = append(args, v.OperatorID, pq.Array(v.Supervisor.Areas))
 		n := len(args)
 		where = append(where, fmt.Sprintf("(e.operator_id = $%d OR e.area_id = ANY($%d))", n-1, n))
+	}
+	if f.Cursor != "" {
+		at, id, ok := pagecursor.Decode(f.Cursor)
+		if !ok {
+			return nil, invalid("cursor: not one this list gave")
+		}
+		args = append(args, at, id)
+		where = append(where, fmt.Sprintf("(e.start_at, e.id) < ($%d, $%d)", len(args)-1, len(args)))
 	}
 	args = append(args, limit)
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+entryCols+entryFrom+` WHERE `+strings.Join(where, " AND ")+
@@ -912,6 +923,57 @@ func (s *Store) Changes(ctx context.Context, org int, id int64) ([]Change, error
 type AutoReport struct {
 	Stopped int `json:"stopped"`
 	Warned  int `json:"warned"`
+}
+
+// Why the platform stopped an entry when its work ended.
+const (
+	StopOrderEnded     = "order_completed"
+	StopOperationEnded = "operation_completed"
+)
+
+// StopOnWork stops the entries still open on an order that was completed
+// or closed (operationID 0: every entry on the order, its operations'
+// included) or on one of its operations that was completed: nobody is left
+// clocked on work that is over, its time running on and the efficiency of
+// the order with it. Each is stopped as the operator would have, now, and
+// answers how many.
+func (s *Store) StopOnWork(ctx context.Context, org int, orderID, operationID int64) (int, error) {
+	q := `SELECT id, operator_id FROM labor_entries WHERE org_id = $1 AND order_id = $2 AND end_at IS NULL AND NOT voided`
+	args := []interface{}{org, orderID}
+	reason := StopOrderEnded
+	if operationID > 0 {
+		q += ` AND operation_id = $3`
+		args = append(args, operationID)
+		reason = StopOperationEnded
+	}
+	rows, err := s.DB.QueryContext(ctx, q, args...)
+	if err != nil {
+		return 0, err
+	}
+	type open struct {
+		id int64
+		op int
+	}
+	var list []open
+	for rows.Next() {
+		var o open
+		if err = rows.Scan(&o.id, &o.op); err != nil {
+			_ = rows.Close()
+			return 0, err
+		}
+		list = append(list, o)
+	}
+	_ = rows.Close()
+	n := 0
+	now := s.now()
+	for _, o := range list {
+		stopped, err := s.stop(ctx, org, o.op, &ClockInput{EntryID: o.id}, now, reason, "system")
+		if err != nil {
+			return n, err
+		}
+		n += len(stopped)
+	}
+	return n, nil
 }
 
 // RunShiftEnd stops the entries still open at the end of their shift (or

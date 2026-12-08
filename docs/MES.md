@@ -210,8 +210,8 @@ panel shows the leaves as big buttons). `POST /api/downtime/reasons/seed`
 loads an example tree (breakdowns mechanical/electrical, material shortage,
 quality, changeover, cleaning, break, planned maintenance).
 
-**Pareto** (`GET /api/downtime/pareto`) groups a period's stops (clipped to
-it) by reason, machine, shift, category or OEE loss, with counts, minutes,
+**Pareto** (`GET /api/downtime/pareto`) groups every stop of a period
+(clipped to it, summed in the database) by reason, machine, shift, category or OEE loss, with counts, minutes,
 shares and the cumulative curve, and the stops still to justify. **MTBF/MTTR**
 (`/api/downtime/reliability`): failures are the unplanned and unjustified
 stops; MTTR their mean duration; MTBF the planned time (the shifts, or all of
@@ -298,7 +298,14 @@ Lots and orders form a bipartite graph: `consumed` (lot → order) and
 walks it **forward** (where a lot went: the orders that used it and what they
 made, and on) or **backward** (what a lot is made of), with a depth limit and
 cycles stopped. Each order reached carries its machine's process values over
-its run. A link may name a lot by code and create it on the way.
+its run (the first 50 orders). A link may name a lot by code and create it on
+the way.
+
+The walk reads only the links it crosses, a level at a time, and the lots and
+orders it reached in one query each. Without `depth` it goes 20 links deep
+(ten orders up or down the genealogy) and stops at 2,000 lots and orders;
+`truncated: true` says the genealogy goes on beyond what was answered (the
+page says so: a trace from a lot of the last level continues it).
 
 ## Operator panel
 
@@ -510,6 +517,19 @@ publishable by an edge login.
 
 ## API
 
+**Lists a page at a time.** The lists that grow without end — orders, stops,
+lots, non-conformities, CAPA, labor entries — answer a page (an array, as
+always); a full page in the default order carries the header
+`X-Next-Cursor`, and `?cursor=<it>` with the same filters answers the next
+one, read from the list's index however deep the page (no `OFFSET`). The
+web pages show "Carica altri" under the table. A list sorted by a custom
+field answers its first page only (`limit` up to 1,000).
+
+`GET /api/production-orders/current` (the operator panel, every three
+seconds) answers the order with its OEE and stops, without its history of
+events, its process values and its lots: those are the order's page
+(`GET /api/production-orders/:id`).
+
 | Method | Path | Who |
 |---|---|---|
 | GET | `/api/uns/machines` | members (core): the machines with their state |
@@ -626,6 +646,19 @@ MCP tools: `list_production_orders`, `get_production_order`,
 ## Limits
 
 - One active order (or operation of a routing) per machine.
+- An order that a batch runs cannot be completed or closed by hand while its
+  batch has not ended (409): it completes with the batch
+  ([BATCH.md](BATCH.md)).
+- A report's orders section lists the first 1,000 orders that ran in the
+  period (the totals and OEE of those), saying so when there are more.
+- The dashboards many people poll — the OEE overview (`GET /api/oee`) and
+  the check of the published plan (`GET /api/scheduling/status`) — are
+  computed once for everybody every 10 s (`OPENEDGE_OEE_OVERVIEW_TTL`,
+  `OPENEDGE_SCHED_STATUS_TTL`; 0 computes at every request); an older one is
+  answered while a new one is computed, never older than a minute.
+  Publishing a plan refreshes its check at once.
+- Performance at the size of a large plant, what was measured and what was
+  changed: [MES_PERFORMANCE.md](MES_PERFORMANCE.md).
 - Downtime detection follows one state per machine; a line of several
   machines is several detectors.
 - Automatic SPC samples are taken from the values core-api receives: values
