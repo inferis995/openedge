@@ -41,6 +41,44 @@ type memory struct {
 	merker   [64]byte
 	outputs  [16]byte
 	opcNodes map[string]*server.Node
+	refuseSP bool
+}
+
+// The reactor of the batch acceptance (docs/BATCH.md): a temperature setpoint
+// (holding register 120, 40121), an agitator speed (121, 40122), a heating
+// command (122, 40123), the temperature (123, 40124) and a done flag (124,
+// 40125). With the heating on the temperature rises 2 degrees every 100 ms up
+// to the setpoint, then done is 1; off, it falls 1 degree down to 20.
+const (
+	unitSP    = 120
+	unitSpeed = 121
+	unitCmd   = 122
+	unitPV    = 123
+	unitDone  = 124
+)
+
+func runUnit() {
+	mem.mu.Lock()
+	mem.holding[unitPV] = 20
+	mem.mu.Unlock()
+	for range time.Tick(100 * time.Millisecond) {
+		mem.mu.Lock()
+		sp, pv := mem.holding[unitSP], mem.holding[unitPV]
+		if mem.holding[unitCmd] == 1 {
+			if pv < sp {
+				pv = min(sp, pv+2)
+			}
+		} else if pv > 20 {
+			pv--
+		}
+		mem.holding[unitPV] = pv
+		done := uint16(0)
+		if mem.holding[unitCmd] == 1 && sp > 0 && pv >= sp {
+			done = 1
+		}
+		mem.holding[unitDone] = done
+		mem.mu.Unlock()
+	}
 }
 
 var mem = &memory{}
@@ -75,6 +113,11 @@ func (mbHandler) HandleHoldingRegisters(req *modbus.HoldingRegistersRequest) ([]
 		return nil, modbus.ErrIllegalDataAddress
 	}
 	if req.IsWrite {
+		// The reactor refuses its setpoint when told to (the batch
+		// acceptance's failed download).
+		if mem.refuseSP && req.Addr <= unitSP && int(req.Addr)+len(req.Args) > unitSP {
+			return nil, modbus.ErrIllegalDataValue
+		}
 		copy(mem.holding[req.Addr:], req.Args)
 		return nil, nil
 	}
@@ -258,15 +301,15 @@ func main() {
 	http.HandleFunc("/state", func(w http.ResponseWriter, _ *http.Request) {
 		mem.mu.Lock()
 		state := map[string]interface{}{
-			"modbus_hr_0":        mem.holding[0],
-			"modbus_hr_10_bits":  mem.holding[10],
-			"modbus_dint_20":     int32(uint32(mem.holding[20])<<16 | uint32(mem.holding[21])),
-			"modbus_real_30":     math.Float32frombits(uint32(mem.holding[30])<<16 | uint32(mem.holding[31])),
-			"modbus_coil_0":      mem.coils[0],
-			"s7_db1_int_2":       int16(binary.BigEndian.Uint16(mem.db1[2:])),
-			"s7_db1_real_4":      math.Float32frombits(binary.BigEndian.Uint32(mem.db1[4:])),
-			"s7_db1_dint_8":      int32(binary.BigEndian.Uint32(mem.db1[8:])),
-			"s7_db1_bit_0_3":     mem.db1[0]&(1<<3) != 0,
+			"modbus_hr_0":       mem.holding[0],
+			"modbus_hr_10_bits": mem.holding[10],
+			"modbus_dint_20":    int32(uint32(mem.holding[20])<<16 | uint32(mem.holding[21])),
+			"modbus_real_30":    math.Float32frombits(uint32(mem.holding[30])<<16 | uint32(mem.holding[31])),
+			"modbus_coil_0":     mem.coils[0],
+			"s7_db1_int_2":      int16(binary.BigEndian.Uint16(mem.db1[2:])),
+			"s7_db1_real_4":     math.Float32frombits(binary.BigEndian.Uint32(mem.db1[4:])),
+			"s7_db1_dint_8":     int32(binary.BigEndian.Uint32(mem.db1[8:])),
+			"s7_db1_bit_0_3":    mem.db1[0]&(1<<3) != 0,
 		}
 		mem.mu.Unlock()
 		opc := map[string]interface{}{}
@@ -315,6 +358,29 @@ func main() {
 			mem.holding[102] = n
 		}
 		state := map[string]uint16{"pieces": mem.holding[100], "scrap": mem.holding[101], "run": mem.holding[102]}
+		mem.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(state)
+	})
+	go runUnit()
+	// The reactor: GET its registers; POST ?refuse=1|0 makes it refuse its
+	// setpoint (or take it again), ?pv=N sets the temperature.
+	http.HandleFunc("/unit", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		mem.mu.Lock()
+		if r.Method == http.MethodPost {
+			if v := q.Get("refuse"); v != "" {
+				mem.refuseSP = v == "1"
+			}
+			if v := q.Get("pv"); v != "" {
+				var n uint16
+				if _, err := fmt.Sscan(v, &n); err == nil {
+					mem.holding[unitPV] = n
+				}
+			}
+		}
+		state := map[string]interface{}{"sp": mem.holding[unitSP], "speed": mem.holding[unitSpeed], "cmd": mem.holding[unitCmd],
+			"pv": mem.holding[unitPV], "done": mem.holding[unitDone], "refuse": mem.refuseSP}
 		mem.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(state)

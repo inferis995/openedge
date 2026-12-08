@@ -2276,6 +2276,7 @@ api PUT "/organizations/$RIVAL/modules" '{"enable":["energy"]}' > /dev/null
 . "$ROOT/test/acceptance/scheduling.sh"
 . "$ROOT/test/acceptance/buildings.sh"
 . "$ROOT/test/acceptance/compliance.sh"
+. "$ROOT/test/acceptance/batch.sh"
 
 echo
 echo "== $PASS passed, $FAIL failed (logs in $WORK)"

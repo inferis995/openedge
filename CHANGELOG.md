@@ -84,6 +84,20 @@ How this file is kept (docs/RELEASES.md):
 
 ### Added
 
+- **ISA-88 batch control** (module `batch`, Produzione pack, docs/BATCH.md):
+  equipment classes whose units are the plant's machines, master recipes
+  with procedure (unit procedures, operations, phases in sequence or in
+  parallel, transition conditions), formula with limits and materials,
+  versions with review, approval signed under Part 11 and comparison;
+  batches executed phase by phase on the units through the platform's tag
+  writes (the driver's acknowledgement for each), completed on a tag
+  condition, a timer or the operator's confirmation, with the ISA-88
+  states and commands (start, hold, restart, pause, resume, stop, abort),
+  deviations, materials against lots and the order's genealogy; the
+  electronic batch record append-only and chained by hash, its PDF and
+  its signed release; `_batch` and `_events/batch` on the namespace; the
+  operator panel's batch card; `openedge batch` and 13 MCP tools.
+
 - **Production scheduling** (module `scheduling`, pack Produzione, on by
   default, docs/SCHEDULING.md): a finite-capacity scheduler for the open
   production orders and their routings — machine calendars from the shifts

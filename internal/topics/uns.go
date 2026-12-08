@@ -56,6 +56,8 @@ const (
 	LeafOrder = "_order"
 	// LeafFaults is a machine's active HVAC faults (docs/BUILDINGS.md).
 	LeafFaults = "_faults"
+	// LeafBatch is the batch running on a machine (a unit, docs/BATCH.md).
+	LeafBatch = "_batch"
 
 	// EventAlarm is the kind of an alarm state transition.
 	EventAlarm = "alarm"
@@ -169,6 +171,9 @@ func (n Node) Order() string { return n.String() + "/" + LeafOrder }
 // Faults is the machine's active faults (retained, module fdd).
 func (n Node) Faults() string { return n.String() + "/" + LeafFaults }
 
+// Batch is the batch running on the machine (retained, module batch).
+func (n Node) Batch() string { return n.String() + "/" + LeafBatch }
+
 // AreaEvent is where an area's events of a kind go: those that belong to no
 // one machine.
 func AreaEvent(orgID int, site, area, kind string) string {
@@ -207,6 +212,7 @@ const (
 	KindSiteEnergy
 	KindOrder
 	KindFaults
+	KindBatch
 )
 
 // Address is a parsed UNS topic.
@@ -238,6 +244,8 @@ func (a *Address) Topic() string {
 		return a.Node.Order()
 	case KindFaults:
 		return a.Node.Faults()
+	case KindBatch:
+		return a.Node.Batch()
 	case KindAreaEvent:
 		return OrgPrefix(a.Node.OrgID) + a.Node.Site + "/" + a.Node.Area + "/" + LeafEvents + "/" + a.Event
 	case KindAreaState:
@@ -354,6 +362,8 @@ func machineLeaf(n Node, leaf string) (Address, bool) {
 		return Address{Kind: KindOrder, Node: n}, true
 	case LeafFaults:
 		return Address{Kind: KindFaults, Node: n}, true
+	case LeafBatch:
+		return Address{Kind: KindBatch, Node: n}, true
 	}
 	if measure(leaf) {
 		return Address{Kind: KindValue, Node: n, Measure: leaf}, true

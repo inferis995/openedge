@@ -10,6 +10,7 @@
 package handlers
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/compliance/esign"
@@ -93,6 +95,7 @@ func NewRecipesHandler(db *sql.DB, m *mqtt.Client) *RecipesHandler {
 		mqttClient: m,
 		ackWaiters: make(map[int]*pendingAck),
 	}
+	Recipes = h
 	if m != nil {
 		m.Subscribe("cmd/write/result/+", func(topic string, payload []byte) {
 			var ack writeAck
@@ -464,104 +467,8 @@ func (h *RecipesHandler) Load(c *gin.Context) {
 		return
 	}
 
-	type result struct {
-		TagID    int    `json:"tag_id"`
-		TagAlias string `json:"tag_alias"`
-		OK       bool   `json:"ok"`
-		Error    string `json:"error,omitempty"`
-	}
+	results := h.writeValues(c.Request.Context(), values, runID)
 
-	aliasMap := make(map[int]string)
-	for _, v := range values {
-		aliasMap[v.TagID] = v.TagAlias
-	}
-
-	ackCh := make(chan *writeAck, len(values))
-	h.ackMu.Lock()
-	for _, v := range values {
-		h.ackWaiters[v.TagID] = &pendingAck{ch: ackCh, gatewayID: v.GatewayID}
-	}
-	h.ackMu.Unlock()
-
-	cleanup := func() {
-		h.ackMu.Lock()
-		for _, v := range values {
-			if _, exists := h.ackWaiters[v.TagID]; exists {
-				delete(h.ackWaiters, v.TagID)
-			}
-		}
-		h.ackMu.Unlock()
-	}
-
-	results := make([]result, 0, len(values))
-	pendingIDs := make(map[int]bool)
-
-	for _, v := range values {
-		// Engineering units in, raw out — see RecipeValue.deviceValue.
-		if err := gatewayAcceptsWrites(c.Request.Context(), h.db, v.GatewayID, v.TagCode); err != nil {
-			results = append(results, result{TagID: v.TagID, TagAlias: v.TagAlias, OK: false, Error: err.Error()})
-			continue
-		}
-		devStr, convErr := v.deviceValue()
-		var devVal interface{}
-		if convErr == nil {
-			// The same check as a single write: type and range of the raw
-			// value, a scaled integer rounded (see toDeviceValue). It also
-			// turns the stored text into a number or a bool: sent as "42",
-			// an OPC UA server got a String for an Int32 node.
-			var raw interface{} = devStr
-			if f, numeric := parseFloatOK(devStr); numeric {
-				raw = f
-				if v.Scaling.Enabled {
-					raw = roundScaledInteger(f, v.DataType)
-				}
-			}
-			devVal, convErr = models.NormalizeWriteValue(raw, v.DataType)
-		}
-		if convErr != nil {
-			results = append(results, result{TagID: v.TagID, TagAlias: v.TagAlias, OK: false,
-				Error: convErr.Error()})
-			continue
-		}
-
-		cmd := models.NewWriteCommand(v.TagID, v.TagCode, devVal, v.DataType)
-		cmd.RecipeRunID = runID
-		payload, _ := json.Marshal(cmd)
-		topic := fmt.Sprintf("cmd/write/%d", v.GatewayID)
-		if err := h.mqttClient.Publish(topic, string(payload)); err != nil {
-			results = append(results, result{TagID: v.TagID, TagAlias: v.TagAlias, OK: false, Error: "MQTT publish failed: " + err.Error()})
-			h.ackMu.Lock()
-			delete(h.ackWaiters, v.TagID)
-			h.ackMu.Unlock()
-		} else {
-			pendingIDs[v.TagID] = true
-		}
-	}
-
-	remaining := len(pendingIDs)
-	deadline := time.After(5 * time.Second)
-	for remaining > 0 {
-		select {
-		case ack := <-ackCh:
-			remaining--
-			alias := aliasMap[ack.TagID]
-			r := result{TagID: ack.TagID, TagAlias: alias, OK: ack.Success}
-			if !ack.Success {
-				r.Error = ack.Message
-			}
-			results = append(results, r)
-			delete(pendingIDs, ack.TagID)
-		case <-deadline:
-			for tagID := range pendingIDs {
-				results = append(results, result{TagID: tagID, TagAlias: aliasMap[tagID], OK: false, Error: "timeout: driver did not respond"})
-			}
-			cleanup()
-			goto done
-		}
-	}
-	cleanup()
-
-done:
 	failures := 0
 	for i := range results {
 		if !results[i].OK {
@@ -576,9 +483,9 @@ done:
 		status = "partial"
 	}
 	resultsJSON, _ := json.Marshal(results)
-	if _, err := h.db.Exec(`UPDATE recipe_runs SET status = $1, results = $2 WHERE id = $3`,
+	if _, err := h.db.ExecContext(c.Request.Context(), `UPDATE recipe_runs SET status = $1, results = $2 WHERE id = $3`,
 		status, resultsJSON, runID); err != nil {
-		fmt.Printf("[RECIPES] failed to finalise run %d: %v\n", runID, err)
+		fmt.Printf("[RECIPES] failed to finalize run %d: %v\n", runID, err)
 	}
 
 	audit.Log(c, h.db, audit.Entry{
@@ -612,6 +519,191 @@ done:
 		"results": results,
 	})
 }
+
+// tagWriteResult is what became of one value written: the driver's
+// acknowledgement, or why it failed.
+type tagWriteResult struct {
+	TagID    int    `json:"tag_id"`
+	TagAlias string `json:"tag_alias"`
+	OK       bool   `json:"ok"`
+	Error    string `json:"error,omitempty"`
+}
+
+// TagWriteResult is a tagWriteResult for the packages that write through
+// the recipe path (the batch engine).
+type TagWriteResult = tagWriteResult
+
+// writeValues publishes one write command per value, to the gateways of the
+// tags, and waits for the drivers' acknowledgements (cmd/write/result/+):
+// a value not acknowledged within 5 s failed. The values are engineering
+// units, converted to raw as a single write does.
+func (h *RecipesHandler) writeValues(ctx context.Context, values []RecipeValue, runID int64) []tagWriteResult { //nolint:gocyclo // each value checked, sent, then acknowledged
+	type result = tagWriteResult
+	aliasMap := make(map[int]string)
+	for _, v := range values {
+		aliasMap[v.TagID] = v.TagAlias
+	}
+
+	ackCh := make(chan *writeAck, len(values))
+	h.ackMu.Lock()
+	for _, v := range values {
+		h.ackWaiters[v.TagID] = &pendingAck{ch: ackCh, gatewayID: v.GatewayID}
+	}
+	h.ackMu.Unlock()
+	defer func() {
+		h.ackMu.Lock()
+		for _, v := range values {
+			if w, exists := h.ackWaiters[v.TagID]; exists && w.ch == ackCh {
+				delete(h.ackWaiters, v.TagID)
+			}
+		}
+		h.ackMu.Unlock()
+	}()
+
+	results := make([]result, 0, len(values))
+	pendingIDs := make(map[int]bool)
+
+	for _, v := range values {
+		// Engineering units in, raw out — see RecipeValue.deviceValue.
+		if err := gatewayAcceptsWrites(ctx, h.db, v.GatewayID, v.TagCode); err != nil {
+			results = append(results, result{TagID: v.TagID, TagAlias: v.TagAlias, OK: false, Error: err.Error()})
+			continue
+		}
+		devStr, convErr := v.deviceValue()
+		var devVal interface{}
+		if convErr == nil {
+			// The same check as a single write: type and range of the raw
+			// value, a scaled integer rounded (see toDeviceValue). It also
+			// turns the stored text into a number or a bool: sent as "42",
+			// an OPC UA server got a String for an Int32 node.
+			var raw interface{} = devStr
+			if f, numeric := parseFloatOK(devStr); numeric {
+				raw = f
+				if v.Scaling.Enabled {
+					raw = roundScaledInteger(f, v.DataType)
+				}
+			}
+			devVal, convErr = models.NormalizeWriteValue(raw, v.DataType)
+		}
+		if convErr != nil {
+			results = append(results, result{TagID: v.TagID, TagAlias: v.TagAlias, OK: false, Error: convErr.Error()})
+			continue
+		}
+		if h.mqttClient == nil {
+			results = append(results, result{TagID: v.TagID, TagAlias: v.TagAlias, OK: false, Error: "MQTT client not available"})
+			continue
+		}
+		cmd := models.NewWriteCommand(v.TagID, v.TagCode, devVal, v.DataType)
+		cmd.RecipeRunID = runID
+		payload, _ := json.Marshal(cmd)
+		topic := fmt.Sprintf("cmd/write/%d", v.GatewayID)
+		if err := h.mqttClient.Publish(topic, string(payload)); err != nil {
+			results = append(results, result{TagID: v.TagID, TagAlias: v.TagAlias, OK: false, Error: "MQTT publish failed: " + err.Error()})
+		} else {
+			pendingIDs[v.TagID] = true
+		}
+	}
+
+	deadline := time.After(5 * time.Second)
+	for len(pendingIDs) > 0 {
+		select {
+		case ack := <-ackCh:
+			if !pendingIDs[ack.TagID] {
+				continue
+			}
+			r := result{TagID: ack.TagID, TagAlias: aliasMap[ack.TagID], OK: ack.Success}
+			if !ack.Success {
+				r.Error = ack.Message
+			}
+			results = append(results, r)
+			delete(pendingIDs, ack.TagID)
+		case <-deadline:
+			for tagID := range pendingIDs {
+				results = append(results, result{TagID: tagID, TagAlias: aliasMap[tagID], OK: false, Error: "timeout: driver did not respond"})
+			}
+			return results
+		case <-ctx.Done():
+			for tagID := range pendingIDs {
+				results = append(results, result{TagID: tagID, TagAlias: aliasMap[tagID], OK: false, Error: "cancelled"})
+			}
+			return results
+		}
+	}
+	return results
+}
+
+// TagValue is a value to write to a tag, in engineering units.
+type TagValue struct {
+	TagID int
+	Value string
+}
+
+// WriteTagValues writes values to tags of an organization through the same
+// path as a recipe load (gateway check, scaling, type, the driver's
+// acknowledgement), for the batch engine (docs/BATCH.md). A tag that is
+// not the organization's fails; the others are written.
+func (h *RecipesHandler) WriteTagValues(ctx context.Context, orgID int, list []TagValue) []TagWriteResult {
+	out := make([]tagWriteResult, 0, len(list))
+	ids := make([]int, len(list))
+	for i := range list {
+		ids[i] = list[i].TagID
+	}
+	rows, err := h.db.QueryContext(ctx, `
+		SELECT t.id, t.alias, t.code, t.gateway_id, t.data_type,
+		       t.scaling_enabled, t.scaling_raw_min, t.scaling_raw_max,
+		       t.scaling_eu_min, t.scaling_eu_max, t.scaling_clamp, t.invert
+		FROM tags t JOIN gateways g ON g.id = t.gateway_id JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id
+		WHERE t.id = ANY($1) AND s.org_id = $2`, pq.Array(ids), orgID)
+	if err != nil {
+		for _, v := range list {
+			out = append(out, tagWriteResult{TagID: v.TagID, Error: "reading the tag: " + err.Error()})
+		}
+		return out
+	}
+	known := map[int]RecipeValue{}
+	for rows.Next() {
+		var rv RecipeValue
+		if err := rows.Scan(&rv.TagID, &rv.TagAlias, &rv.TagCode, &rv.GatewayID, &rv.DataType,
+			&rv.Scaling.Enabled, &rv.Scaling.RawMin, &rv.Scaling.RawMax,
+			&rv.Scaling.EuMin, &rv.Scaling.EuMax, &rv.Scaling.Clamp, &rv.Scaling.Invert); err == nil {
+			known[rv.TagID] = rv
+		}
+	}
+	_ = rows.Close()
+	var values []RecipeValue
+	for i := range list {
+		v := &list[i]
+		rv, ok := known[v.TagID]
+		if !ok {
+			out = append(out, tagWriteResult{TagID: v.TagID, Error: "not a tag of this organization"})
+			continue
+		}
+		rv.Value = v.Value
+		values = append(values, rv)
+	}
+	// One value per tag at a time: two for the same tag in one round would
+	// wait on the same acknowledgement.
+	for len(values) > 0 {
+		seen := map[int]bool{}
+		var now, later []RecipeValue
+		for i := range values {
+			v := values[i]
+			if seen[v.TagID] {
+				later = append(later, v)
+				continue
+			}
+			seen[v.TagID] = true
+			now = append(now, v)
+		}
+		out = append(out, h.writeValues(ctx, now, 0)...)
+		values = later
+	}
+	return out
+}
+
+// Recipes is the recipe handler core-api made: the one subscribed to the
+// drivers' acknowledgements, which the batch engine writes through.
+var Recipes *RecipesHandler
 
 // Runs returns the recent runs for a recipe (newest first).
 func (h *RecipesHandler) Runs(c *gin.Context) {
