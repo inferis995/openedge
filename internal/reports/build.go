@@ -83,7 +83,10 @@ type Document struct {
 	GeneratedAt  time.Time
 	Language     string
 	Landscape    bool
-	Blocks       []Block
+	// HidePeriod: a report about a record (an assessment, an 8D) rather
+	// than a period shows only when it was generated.
+	HidePeriod bool
+	Blocks     []Block
 }
 
 // Block is one section, rendered.
@@ -101,7 +104,10 @@ type Table struct {
 	Caption string
 	// Text tables (the alarm list) are mostly words: columns of equal
 	// width, all aligned left.
-	Text    bool
+	Text bool
+	// Wrap: a text table whose cells wrap over several lines (at most
+	// six) instead of being cut — a question, a remediation.
+	Wrap    bool
 	Columns []string
 	Rows    [][]Cell
 }
@@ -117,11 +123,13 @@ type Cell struct {
 
 // Chart is a chart's data: one label per point, one series per tag.
 type Chart struct {
-	Kind    string // line | bar
+	Kind    string // line | bar | radar (one axis per label, one polygon per series)
 	Stacked bool
 	Labels  []string
 	Series  []ChartSeries
 	Unit    string
+	// Max fixes the top of a radar's scale (0: the largest value).
+	Max float64
 }
 
 // ChartSeries is one line or one set of bars.
@@ -272,6 +280,7 @@ func Build(ctx context.Context, src DataSource, def *Definition, in *Input) (*Do
 		GeneratedAt: in.GeneratedAt.In(loc),
 		Language:    def.Language,
 		Landscape:   def.Orientation == "landscape",
+		HidePeriod:  def.Header.HidePeriod,
 	}
 	if def.Header.ShowOrganization {
 		doc.Organization = in.Organization

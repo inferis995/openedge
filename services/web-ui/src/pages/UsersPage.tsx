@@ -204,7 +204,7 @@ type Perms = Record<PermKey, boolean>;
 const NO_PERMS = Object.fromEntries(PERMISSIONS.map((p) => [p.key, false])) as Perms;
 const PERM_GROUPS = ['plant', 'production', 'data', 'admin'] as const;
 
-type RoleFilter = 'all' | 'admin' | 'user';
+type RoleFilter = 'all' | 'admin' | 'user' | 'assessor';
 type StatusFilter = 'all' | 'locked' | 'mfa_on' | 'mfa_off';
 
 const isLocked = (u: User) => !!u.locked_until && new Date(u.locked_until).getTime() > Date.now();
@@ -262,7 +262,7 @@ const UsersPage = () => {
     const [createTried, setCreateTried] = useState(false);
     const [newUsername, setNewUsername] = useState('');
     const [newPassword, setNewPassword] = useState('');
-    const [newRole, setNewRole] = useState<'admin' | 'user'>('user');
+    const [newRole, setNewRole] = useState<'admin' | 'user' | 'assessor'>('user');
     const [newFullName, setNewFullName] = useState('');
     const [newOrgId, setNewOrgId] = useState<number | null>(currentUser?.org_id ?? null);
     const [newI3xWrite, setNewI3xWrite] = useState(false);
@@ -278,7 +278,7 @@ const UsersPage = () => {
     const [isEditOpen, setIsEditOpen] = useState(false);
     const [selectedUser, setSelectedUser] = useState<User | null>(null);
     const [editPassword, setEditPassword] = useState('');
-    const [editRole, setEditRole] = useState<'admin' | 'user'>('user');
+    const [editRole, setEditRole] = useState<'admin' | 'user' | 'assessor'>('user');
     const [editFullName, setEditFullName] = useState('');
     const [editOrgId, setEditOrgId] = useState<number | null>(null);
     const [editI3xWrite, setEditI3xWrite] = useState(false);
@@ -456,12 +456,14 @@ const UsersPage = () => {
         </Select>
     );
 
-    const roleSelect = (id: string, value: 'admin' | 'user', onChange: (v: 'admin' | 'user') => void) => (
-        <Select value={value} onValueChange={(v) => onChange(v as 'admin' | 'user')}>
+    const roleSelect = (id: string, value: 'admin' | 'user' | 'assessor', onChange: (v: 'admin' | 'user' | 'assessor') => void) => (
+        <Select value={value} onValueChange={(v) => onChange(v as 'admin' | 'user' | 'assessor')}>
             <SelectTrigger id={id} className="w-full"><SelectValue placeholder={t('usersPage.select_role')} /></SelectTrigger>
             <SelectContent>
                 <SelectItem value="user">{t('usersPage.role_user_option')}</SelectItem>
                 <SelectItem value="admin">{t('usersPage.role_admin_option')}</SelectItem>
+                {/* Runs OT security assessments where assigned (docs/ASSESSMENT.md). */}
+                <SelectItem value="assessor">{t('asm.role_assessor_option')}</SelectItem>
             </SelectContent>
         </Select>
     );
@@ -505,6 +507,7 @@ const UsersPage = () => {
                                     <SelectItem value="all">{t('settingsUx.users.all_roles')}</SelectItem>
                                     <SelectItem value="admin">{t('nav.admin_role')}</SelectItem>
                                     <SelectItem value="user">{t('nav.user_role')}</SelectItem>
+                                    <SelectItem value="assessor">{t('asm.role_assessor')}</SelectItem>
                                 </SelectContent>
                             </Select>
                             <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as StatusFilter)}>
@@ -563,7 +566,7 @@ const UsersPage = () => {
                                                     <div className="space-y-1">
                                                         <StatusBadge tone={user.role === 'admin' ? 'info' : 'neutral'} dot={false}>
                                                             {user.role === 'admin' ? <Shield size={11} aria-hidden /> : <UserIcon size={11} aria-hidden />}
-                                                            {user.role === 'admin' ? t('nav.admin_role') : t('nav.user_role')}
+                                                            {user.role === 'admin' ? t('nav.admin_role') : user.role === 'assessor' ? t('asm.role_assessor') : t('nav.user_role')}
                                                         </StatusBadge>
                                                         {user.role !== 'admin' && (
                                                             <p className="text-xs text-muted-foreground">{user.i3x_write ? t('usersPage.read_write') : t('usersPage.read_only')}</p>

@@ -1,0 +1,1255 @@
+# IEC 62443-3-3 — system security requirements (SR) and requirement
+# enhancements (RE) by foundational requirement FR1–FR7, each at the
+# security level from which it applies. Answered once per zone of the
+# assessment, up to the zone's target security level (SL-T).
+#
+# The standard's text is copyrighted: only the SR/RE identifiers and their
+# short titles are referenced; every question, guidance, evidence and
+# remediation is our own wording. The SL from which each SR/RE applies
+# follows our reading of the standard's SR/RE allocation table: entries we
+# are least sure of are marked uncertain ("to verify").
+key: iec62443_3_3
+version: "2026.1"
+zone_scoped: true
+name:
+  it: "IEC 62443-3-3 — requisiti di sicurezza di sistema per zona (FR1–FR7, SL 1–4)"
+  en: "IEC 62443-3-3 — system security requirements per zone (FR1–FR7, SL 1–4)"
+description:
+  it: "I requisiti di sistema (SR) e i loro miglioramenti (RE) per requisito fondamentale, valutati per ogni zona fino al livello di sicurezza obiettivo (SL-T): dà il livello raggiunto (SL-A) per FR e zona."
+  en: "The system requirements (SR) and their enhancements (RE) per foundational requirement, assessed for each zone up to its target security level (SL-T): gives the achieved level (SL-A) per FR and zone."
+notes:
+  it: "Le domande sono formulate da noi e citano solo gli identificativi SR/RE: non riproducono il testo della norma, che va consultato nella copia licenziata. L'assegnazione di ogni SR/RE al livello di sicurezza segue la nostra lettura della tabella di allocazione della norma: le voci meno certe sono marcate «da verificare». Lo SL-A è una stima basata sulle risposte, non una certificazione (che richiede la valutazione secondo IEC 62443-3-3 da parte di un organismo)."
+  en: "The questions are our own wording and cite only SR/RE identifiers: they do not reproduce the standard's text, which must be read in a licensed copy. The allocation of each SR/RE to a security level follows our reading of the standard's allocation table: the least certain entries are marked «to verify». SL-A is an estimate from the answers, not a certification (which needs an IEC 62443-3-3 evaluation by a body)."
+sources:
+  - key: iec3_3
+    title: "IEC 62443-3-3:2013 — System security requirements and security levels"
+    url: "https://webstore.iec.ch/publication/7033"
+    note:
+      it: "Citati solo gli identificativi SR/RE e i requisiti fondamentali FR1–FR7."
+      en: "Only SR/RE identifiers and foundational requirements FR1–FR7 are cited."
+  - key: iec3_2
+    title: "IEC 62443-3-2:2020 — Security risk assessment for system design (zones and conduits, SL-T)"
+    url: "https://webstore.iec.ch/publication/30727"
+domains:
+  - key: FR1
+    name: {it: "FR1 Identificazione e autenticazione", en: "FR1 Identification and authentication control"}
+  - key: FR2
+    name: {it: "FR2 Controllo d'uso", en: "FR2 Use control"}
+  - key: FR3
+    name: {it: "FR3 Integrità del sistema", en: "FR3 System integrity"}
+  - key: FR4
+    name: {it: "FR4 Riservatezza dei dati", en: "FR4 Data confidentiality"}
+  - key: FR5
+    name: {it: "FR5 Flusso dati limitato", en: "FR5 Restricted data flow"}
+  - key: FR6
+    name: {it: "FR6 Risposta tempestiva agli eventi", en: "FR6 Timely response to events"}
+  - key: FR7
+    name: {it: "FR7 Disponibilità delle risorse", en: "FR7 Resource availability"}
+questions:
+  # ===== FR1 =====================================================================
+  - id: SR1.1
+    domain: FR1
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 1.1"}]
+    weight: 5
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Tutti gli utenti umani della zona (operatori, manutentori, ingegneri) si identificano e autenticano prima di usare HMI, postazioni e server?", en: "Do all human users of the zone (operators, maintainers, engineers) identify and authenticate before using HMIs, workstations and servers?"}
+    guidance: {it: "Verificare HMI con avvio automatico senza login e postazioni di ingegneria con utente sempre connesso.", en: "Check HMIs that auto-start without login and engineering stations with a permanently logged-in user."}
+    evidence: {it: "Configurazione di login per tipo di sistema, prova a campione.", en: "Login configuration per system type, sample check."}
+    remediation: {it: "Attivare l'autenticazione su ogni interfaccia; dove la marcia richiede HMI senza login, compensare con controllo fisico e ruoli in sola visualizzazione.", en: "Enable authentication on every interface; where operation needs login-free HMIs, compensate with physical control and view-only roles."}
+  - id: SR1.1-RE1
+    domain: FR1
+    sl: 2
+    refs: [{source: iec3_3, ref: "SR 1.1 RE 1"}]
+    weight: 4
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Ogni utente umano ha un'identità univoca (nessuna utenza condivisa tra persone)?", en: "Does every human user have a unique identity (no account shared between people)?"}
+    guidance: {it: "Le utenze di turno condivise sono la norma in molti impianti: a SL 2 non bastano.", en: "Shared shift accounts are common in plants: at SL 2 they are not enough."}
+    evidence: {it: "Elenco utenze per sistema con titolare.", en: "Account list per system with owner."}
+    remediation: {it: "Passare a utenze nominative (badge, directory dedicata all'OT) con cambio utente rapido sulle HMI.", en: "Move to named accounts (badge, OT directory) with fast user switching on HMIs."}
+  - id: SR1.1-RE2
+    domain: FR1
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 1.1 RE 2"}]
+    weight: 4
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "Gli accessi umani alla zona da reti non fidate richiedono un'autenticazione a più fattori?", en: "Does human access to the zone from untrusted networks require multi-factor authentication?"}
+    guidance: {it: "Reti non fidate: internet, rete d'ufficio, reti di fornitori.", en: "Untrusted networks: internet, office network, supplier networks."}
+    evidence: {it: "Configurazione di VPN/jump host con MFA.", en: "VPN/jump host configuration with MFA."}
+    remediation: {it: "Imporre MFA su ogni punto di accesso alla zona da fuori.", en: "Enforce MFA on every entry point to the zone from outside."}
+  - id: SR1.1-RE3
+    domain: FR1
+    sl: 4
+    refs: [{source: iec3_3, ref: "SR 1.1 RE 3"}]
+    weight: 3
+    answer: ynp
+    effort: high
+    cost: high
+    text: {it: "Tutti gli accessi umani, anche dall'interno della zona, richiedono un'autenticazione a più fattori?", en: "Does all human access, from inside the zone too, require multi-factor authentication?"}
+    guidance: {it: "Tipico di zone a SL 4; valutare l'impatto sulle operazioni di emergenza.", en: "Typical of SL 4 zones; weigh the impact on emergency operations."}
+    evidence: {it: "Configurazione di autenticazione su HMI e postazioni.", en: "Authentication configuration on HMIs and workstations."}
+    remediation: {it: "Introdurre badge/smart card più PIN su tutte le postazioni della zona.", en: "Introduce badge/smart card plus PIN on all of the zone's stations."}
+  - id: SR1.2
+    domain: FR1
+    sl: 2
+    refs: [{source: iec3_3, ref: "SR 1.2"}]
+    weight: 4
+    answer: ynp
+    effort: high
+    cost: medium
+    text: {it: "Processi software e dispositivi che comunicano con la zona sono identificati e autenticati (es. client OPC UA con certificati, dispositivi autorizzati sulla rete)?", en: "Are software processes and devices communicating with the zone identified and authenticated (e.g. OPC UA clients with certificates, authorized devices on the network)?"}
+    guidance: {it: "Molti protocolli legacy (Modbus, S7 classico) non autenticano: compensare con segmentazione e liste di indirizzi.", en: "Many legacy protocols (Modbus, classic S7) do not authenticate: compensate with segmentation and address lists."}
+    evidence: {it: "Elenco connessioni macchina-macchina con metodo di autenticazione.", en: "List of machine-to-machine connections with authentication method."}
+    remediation: {it: "Preferire protocolli con autenticazione (OPC UA Sign/SignAndEncrypt), limitare i client ammessi per indirizzo e certificato.", en: "Prefer authenticated protocols (OPC UA Sign/SignAndEncrypt), restrict allowed clients by address and certificate."}
+  - id: SR1.2-RE1
+    domain: FR1
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 1.2 RE 1"}]
+    weight: 3
+    answer: ynp
+    effort: high
+    cost: medium
+    text: {it: "Ogni processo software e dispositivo ha un'identità univoca (nessun certificato o chiave condivisi)?", en: "Does every software process and device have a unique identity (no shared certificate or key)?"}
+    guidance: {it: "Controllare certificati copiati tra macchine gemelle.", en: "Look for certificates copied between twin machines."}
+    evidence: {it: "Inventario certificati/chiavi per dispositivo.", en: "Certificate/key inventory per device."}
+    remediation: {it: "Emettere identità per dispositivo con una PKI interna.", en: "Issue per-device identities with an internal PKI."}
+  - id: SR1.3
+    domain: FR1
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 1.3"}]
+    weight: 4
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Le utenze della zona sono create, modificate, disattivate e rimosse da persone autorizzate secondo una procedura?", en: "Are the zone's accounts created, changed, disabled and removed by authorized people under a procedure?"}
+    guidance: {it: "Chiedere chi può creare un utente su SCADA e PLC e come si toglie un manutentore uscito.", en: "Ask who can create a user on SCADA and PLCs and how a departed maintainer is removed."}
+    evidence: {it: "Procedura, registro delle modifiche alle utenze.", en: "Procedure, account change log."}
+    remediation: {it: "Formalizzare la gestione utenze OT e una revisione periodica.", en: "Formalize OT account management and a periodic review."}
+  - id: SR1.3-RE1
+    domain: FR1
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 1.3 RE 1"}]
+    weight: 2
+    answer: ynp
+    effort: high
+    cost: medium
+    text: {it: "La gestione delle utenze è unificata per tutta la zona (un'unica directory o sistema centrale)?", en: "Is account management unified for the whole zone (one directory or central system)?"}
+    guidance: {it: "Una directory OT separata da quella d'ufficio è spesso la scelta giusta.", en: "An OT directory separate from the office one is often the right choice."}
+    evidence: {it: "Architettura di directory, sistemi integrati.", en: "Directory architecture, integrated systems."}
+    remediation: {it: "Integrare HMI, SCADA e postazioni con una directory OT dedicata.", en: "Integrate HMIs, SCADA and workstations with a dedicated OT directory."}
+  - id: SR1.4
+    domain: FR1
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 1.4"}]
+    weight: 2
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Gli identificativi (utenti, gruppi, ruoli, dispositivi) sono gestiti in modo coerente: assegnati, non riutilizzati impropriamente, tracciabili?", en: "Are identifiers (users, groups, roles, devices) managed consistently: assigned, not improperly reused, traceable?"}
+    guidance: {it: "Verificare convenzioni di nome e riuso di identificativi dopo un'uscita.", en: "Check naming conventions and reuse of identifiers after a departure."}
+    evidence: {it: "Convenzioni, elenco identificativi.", en: "Conventions, identifier list."}
+    remediation: {it: "Definire convenzioni e impedire il riuso degli identificativi.", en: "Define conventions and prevent identifier reuse."}
+  - id: SR1.5
+    domain: FR1
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 1.5"}]
+    weight: 4
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Le credenziali (password, chiavi, certificati) della zona sono gestite: password di fabbrica cambiate, distribuzione e cambio controllati, protezione da divulgazione?", en: "Are the zone's authenticators (passwords, keys, certificates) managed: factory defaults changed, controlled distribution and change, protected from disclosure?"}
+    guidance: {it: "Cercare password di default su PLC, switch, HMI e password su post-it.", en: "Look for default passwords on PLCs, switches, HMIs and passwords on sticky notes."}
+    evidence: {it: "Verifica a campione, gestore delle password, procedura.", en: "Sample check, password manager, procedure."}
+    remediation: {it: "Cambiare tutte le credenziali di fabbrica e conservarle in un gestore di password con accesso controllato.", en: "Change all factory credentials and keep them in a password manager with controlled access."}
+  - id: SR1.5-RE1
+    domain: FR1
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 1.5 RE 1"}]
+    weight: 2
+    answer: ynp
+    effort: high
+    cost: high
+    text: {it: "Le credenziali dei processi software sono protette da meccanismi hardware (TPM, HSM, elementi sicuri)?", en: "Are software processes' authenticators protected by hardware mechanisms (TPM, HSM, secure elements)?"}
+    guidance: {it: "Riguarda soprattutto server e gateway con chiavi private.", en: "Mainly servers and gateways holding private keys."}
+    evidence: {it: "Specifiche hardware, configurazione del keystore.", en: "Hardware specifications, keystore configuration."}
+    remediation: {it: "Spostare le chiavi private in TPM/HSM dove i dispositivi lo consentono.", en: "Move private keys into TPM/HSM where devices allow it."}
+  - id: SR1.6
+    domain: FR1
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 1.6"}]
+    weight: 3
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Gli accessi wireless alla zona (Wi-Fi, radio industriali, gateway cellulari) sono identificati, autenticati e autorizzati?", en: "Is wireless access to the zone (Wi-Fi, industrial radio, cellular gateways) identified, authenticated and authorized?"}
+    guidance: {it: "Rispondere NA se nella zona non c'è wireless — dopo averlo verificato (scansione).", en: "Answer NA if there is no wireless in the zone — after checking (scan)."}
+    evidence: {it: "Elenco reti wireless, configurazione di sicurezza.", en: "Wireless network list, security configuration."}
+    remediation: {it: "Usare WPA2/3-Enterprise o equivalenti, eliminare reti aperte o a chiave condivisa nota a tutti.", en: "Use WPA2/3-Enterprise or equivalent, remove open networks or keys known to everyone."}
+  - id: SR1.6-RE1
+    domain: FR1
+    sl: 2
+    refs: [{source: iec3_3, ref: "SR 1.6 RE 1"}]
+    weight: 2
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "Ogni utente e dispositivo wireless è identificato e autenticato in modo univoco?", en: "Is every wireless user and device uniquely identified and authenticated?"}
+    guidance: {it: "Una chiave condivisa (PSK) non identifica il singolo dispositivo.", en: "A pre-shared key does not identify the individual device."}
+    evidence: {it: "Configurazione 802.1X/certificati.", en: "802.1X/certificate configuration."}
+    remediation: {it: "Passare a 802.1X con credenziali per dispositivo.", en: "Move to 802.1X with per-device credentials."}
+  - id: SR1.7
+    domain: FR1
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 1.7"}]
+    weight: 3
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Le password della zona rispettano regole di robustezza configurabili (lunghezza, complessità) dove i sistemi lo permettono?", en: "Do the zone's passwords follow configurable strength rules (length, complexity) where systems allow it?"}
+    guidance: {it: "Dove il dispositivo non lo consente, documentarlo come limite.", en: "Where the device does not allow it, document it as a limitation."}
+    evidence: {it: "Configurazione delle politiche password.", en: "Password policy configuration."}
+    remediation: {it: "Impostare una politica password minima per tutti i sistemi che la supportano.", en: "Set a minimum password policy on every system that supports it."}
+  - id: SR1.7-RE1
+    domain: FR1
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 1.7 RE 1"}]
+    weight: 2
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Per gli utenti umani sono imposti generazione e durata delle password (scadenza, divieto di riuso)?", en: "Are password generation and lifetime rules (expiry, no reuse) enforced for human users?"}
+    guidance: {it: "Bilanciare con le esigenze di marcia: una password scaduta in sala controllo è un rischio operativo.", en: "Balance with operations: a password expiring in the control room is an operational risk."}
+    evidence: {it: "Configurazione delle regole di durata e storico.", en: "Lifetime and history rule configuration."}
+    remediation: {it: "Configurare durata e storico delle password con preavviso agli utenti.", en: "Configure password lifetime and history with advance warning to users."}
+  - id: SR1.7-RE2
+    domain: FR1
+    sl: 4
+    refs: [{source: iec3_3, ref: "SR 1.7 RE 2"}]
+    weight: 1
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Le stesse regole di generazione e durata valgono per tutti gli utenti, inclusi processi software e dispositivi?", en: "Do the same generation and lifetime rules apply to all users, software processes and devices included?"}
+    guidance: {it: "Riguarda le password di servizio usate tra sistemi.", en: "Covers service passwords used between systems."}
+    evidence: {it: "Elenco account di servizio con data dell'ultimo cambio.", en: "Service account list with last change date."}
+    remediation: {it: "Rotazione pianificata delle credenziali di servizio.", en: "Planned rotation of service credentials."}
+  - id: SR1.8
+    domain: FR1
+    sl: 2
+    refs: [{source: iec3_3, ref: "SR 1.8"}]
+    weight: 2
+    answer: ynp
+    effort: high
+    cost: medium
+    text: {it: "Dove si usano certificati, sono gestiti con una PKI secondo pratiche riconosciute (emissione, rinnovo, revoca)?", en: "Where certificates are used, are they managed with a PKI under accepted practices (issuance, renewal, revocation)?"}
+    guidance: {it: "Rispondere NA se la zona non usa autenticazione a chiave pubblica.", en: "Answer NA if the zone uses no public-key authentication."}
+    evidence: {it: "Politica della PKI, inventario certificati.", en: "PKI policy, certificate inventory."}
+    remediation: {it: "Istituire una CA interna per l'OT e un processo di rinnovo.", en: "Set up an internal CA for OT and a renewal process."}
+  - id: SR1.9
+    domain: FR1
+    sl: 2
+    refs: [{source: iec3_3, ref: "SR 1.9"}]
+    weight: 2
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "L'autenticazione a chiave pubblica verifica davvero catena, validità, revoca e corrispondenza dell'identità?", en: "Does public-key authentication really check chain, validity, revocation and identity match?"}
+    guidance: {it: "Client configurati per «accettare qualsiasi certificato» non soddisfano il requisito.", en: "Clients set to «accept any certificate» do not meet the requirement."}
+    evidence: {it: "Configurazione dei client e server (trust list).", en: "Client and server configuration (trust lists)."}
+    remediation: {it: "Configurare trust list e controlli di validità su server e client.", en: "Configure trust lists and validity checks on servers and clients."}
+  - id: SR1.9-RE1
+    domain: FR1
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 1.9 RE 1"}]
+    weight: 1
+    answer: ynp
+    effort: high
+    cost: high
+    text: {it: "Le chiavi private per l'autenticazione a chiave pubblica sono protette in hardware?", en: "Are private keys for public-key authentication protected in hardware?"}
+    guidance: {it: "Smart card, TPM, HSM.", en: "Smart cards, TPM, HSM."}
+    evidence: {it: "Specifiche e configurazione.", en: "Specifications and configuration."}
+    remediation: {it: "Usare token o moduli hardware per le chiavi.", en: "Use hardware tokens or modules for keys."}
+  - id: SR1.10
+    domain: FR1
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 1.10"}]
+    weight: 1
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Durante l'autenticazione le credenziali non sono mostrate in chiaro (es. password mascherate)?", en: "Are authenticators hidden during authentication (e.g. masked passwords)?"}
+    guidance: {it: "Controllo rapido su HMI e strumenti di ingegneria.", en: "Quick check on HMIs and engineering tools."}
+    evidence: {it: "Verifica visiva.", en: "Visual check."}
+    remediation: {it: "Configurare il mascheramento o sostituire l'interfaccia.", en: "Configure masking or replace the interface."}
+  - id: SR1.11
+    domain: FR1
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 1.11"}]
+    weight: 3
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "I tentativi di accesso falliti sono limitati (blocco o ritardo) senza compromettere le operazioni critiche?", en: "Are failed login attempts limited (lockout or delay) without compromising critical operations?"}
+    guidance: {it: "Sulle HMI di emergenza il blocco può essere pericoloso: preferire ritardo e allarme.", en: "On emergency HMIs a lockout can be dangerous: prefer delay and alert."}
+    evidence: {it: "Configurazione del blocco/ritardo.", en: "Lockout/delay configuration."}
+    remediation: {it: "Configurare limiti ai tentativi e un allarme al superamento.", en: "Configure attempt limits and an alert when exceeded."}
+  - id: SR1.12
+    domain: FR1
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 1.12"}]
+    weight: 1
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Prima dell'accesso viene mostrato un avviso d'uso del sistema (uso autorizzato, monitoraggio)?", en: "Is a system use notification shown before access (authorized use, monitoring)?"}
+    guidance: {it: "Utile anche ai fini legali in caso di abuso.", en: "Also useful legally in case of misuse."}
+    evidence: {it: "Schermata di login.", en: "Login screen."}
+    remediation: {it: "Configurare il messaggio di avviso concordato con l'ufficio legale.", en: "Configure the notice agreed with legal."}
+  - id: SR1.13
+    domain: FR1
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 1.13"}]
+    weight: 5
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "Gli accessi alla zona da reti non fidate sono controllati, limitati e monitorati (nessun accesso diretto da internet)?", en: "Is access to the zone from untrusted networks controlled, restricted and monitored (no direct access from the internet)?"}
+    guidance: {it: "Scansionare l'indirizzo pubblico dello stabilimento; cercare router 4G dei costruttori.", en: "Scan the plant's public address; look for OEMs' 4G routers."}
+    evidence: {it: "Schema accessi esterni, regole firewall, registri.", en: "External access diagram, firewall rules, logs."}
+    remediation: {it: "Chiudere ogni accesso diretto e convogliare tutto su un punto di accesso controllato in DMZ.", en: "Close all direct access and route everything through a controlled access point in a DMZ."}
+  - id: SR1.13-RE1
+    domain: FR1
+    sl: 2
+    refs: [{source: iec3_3, ref: "SR 1.13 RE 1"}]
+    weight: 4
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Ogni accesso da reti non fidate richiede un'approvazione esplicita (es. sessione abilitata dal personale di impianto)?", en: "Does every access from untrusted networks need explicit approval (e.g. a session enabled by plant staff)?"}
+    guidance: {it: "La teleassistenza «sempre aperta» non soddisfa il requisito.", en: "«Always open» remote support does not meet the requirement."}
+    evidence: {it: "Procedura di approvazione, registro delle sessioni.", en: "Approval procedure, session log."}
+    remediation: {it: "Introdurre l'approvazione per sessione con scadenza automatica.", en: "Introduce per-session approval with automatic expiry."}
+  # ===== FR2 =====================================================================
+  - id: SR2.1
+    domain: FR2
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 2.1"}]
+    weight: 5
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Le autorizzazioni sono applicate: ogni utente può fare solo le operazioni del proprio ruolo (es. operatore non modifica i programmi)?", en: "Are authorizations enforced: each user can do only their role's operations (e.g. an operator cannot change programs)?"}
+    guidance: {it: "Provare con un utente operatore su HMI e postazione di ingegneria.", en: "Try with an operator user on an HMI and an engineering station."}
+    evidence: {it: "Matrice ruoli/permessi, prova pratica.", en: "Role/permission matrix, practical test."}
+    remediation: {it: "Definire i ruoli (operatore, capoturno, manutentore, ingegnere) e configurarli su ogni sistema.", en: "Define roles (operator, shift lead, maintainer, engineer) and configure them on each system."}
+  - id: SR2.1-RE1
+    domain: FR2
+    sl: 2
+    refs: [{source: iec3_3, ref: "SR 2.1 RE 1"}]
+    weight: 3
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Le autorizzazioni valgono per tutti gli utenti, compresi processi software e dispositivi?", en: "Do authorizations apply to all users, software processes and devices included?"}
+    guidance: {it: "Un client che può scrivere qualunque registro di un PLC non rispetta il requisito.", en: "A client able to write any register of a PLC does not meet the requirement."}
+    evidence: {it: "Configurazione dei permessi dei client (es. OPC UA, gateway).", en: "Client permission configuration (e.g. OPC UA, gateways)."}
+    remediation: {it: "Limitare le scritture dei client ai soli punti necessari.", en: "Restrict client writes to the needed points only."}
+  - id: SR2.1-RE2
+    domain: FR2
+    sl: 2
+    refs: [{source: iec3_3, ref: "SR 2.1 RE 2"}]
+    weight: 3
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "I permessi sono assegnati ai ruoli e i ruoli alle persone (e non permessi diretti caso per caso)?", en: "Are permissions mapped to roles and roles to people (not direct case-by-case permissions)?"}
+    guidance: {it: "Facilita le revisioni e le uscite.", en: "Makes reviews and departures easier."}
+    evidence: {it: "Definizione dei ruoli, assegnazioni.", en: "Role definitions, assignments."}
+    remediation: {it: "Rifattorizzare i permessi in ruoli.", en: "Refactor permissions into roles."}
+  - id: SR2.1-RE3
+    domain: FR2
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 2.1 RE 3"}]
+    weight: 2
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Esiste una procedura di forzatura controllata dal supervisore, limitata nel tempo e registrata?", en: "Is there a supervisor override procedure, time-limited and logged?"}
+    guidance: {it: "Per le emergenze in cui serve un permesso superiore.", en: "For emergencies needing a higher permission."}
+    evidence: {it: "Procedura, registri delle forzature.", en: "Procedure, override logs."}
+    remediation: {it: "Configurare e documentare la forzatura del supervisore.", en: "Configure and document supervisor override."}
+  - id: SR2.1-RE4
+    domain: FR2
+    sl: 4
+    refs: [{source: iec3_3, ref: "SR 2.1 RE 4"}]
+    weight: 2
+    answer: ynp
+    effort: high
+    cost: medium
+    text: {it: "Le azioni critiche (es. download di programmi, modifica di setpoint di sicurezza) richiedono una doppia approvazione?", en: "Do critical actions (e.g. program download, change of safety setpoints) need dual approval?"}
+    guidance: {it: "Regola dei due operatori.", en: "Two-person rule."}
+    evidence: {it: "Configurazione e registri della doppia approvazione.", en: "Dual approval configuration and records."}
+    remediation: {it: "Introdurre la doppia approvazione sulle azioni critiche.", en: "Introduce dual approval on critical actions."}
+  - id: SR2.2
+    domain: FR2
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 2.2"}]
+    weight: 2
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "L'uso delle connessioni wireless della zona è autorizzato, limitato e monitorato?", en: "Is the use of the zone's wireless connections authorized, restricted and monitored?"}
+    guidance: {it: "NA se non c'è wireless (verificato).", en: "NA if there is no wireless (checked)."}
+    evidence: {it: "Politiche, configurazione, registri.", en: "Policies, configuration, logs."}
+    remediation: {it: "Definire chi e cosa può usare il wireless e monitorarlo.", en: "Define who and what may use wireless and monitor it."}
+  - id: SR2.2-RE1
+    domain: FR2
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 2.2 RE 1"}]
+    weight: 2
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "I dispositivi wireless non autorizzati nell'area della zona sono rilevati e segnalati?", en: "Are unauthorized wireless devices in the zone's area detected and reported?"}
+    guidance: {it: "Access point abusivi, router cellulari.", en: "Rogue access points, cellular routers."}
+    evidence: {it: "Strumento di rilevamento, segnalazioni.", en: "Detection tool, reports."}
+    remediation: {it: "Rilevamento periodico o continuo delle reti wireless.", en: "Periodic or continuous wireless detection."}
+  - id: SR2.3
+    domain: FR2
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 2.3"}]
+    weight: 4
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "L'uso di dispositivi portatili e rimovibili (USB, PC dei manutentori, tablet) nella zona è controllato?", en: "Is the use of portable and removable devices (USB, maintainers' laptops, tablets) in the zone controlled?"}
+    guidance: {it: "Il PC del tecnico esterno è uno dei vettori più comuni di malware negli impianti.", en: "The external technician's laptop is one of the most common malware vectors in plants."}
+    evidence: {it: "Politica, blocco porte, stazione di controllo dei supporti.", en: "Policy, port blocking, media scanning station."}
+    remediation: {it: "Bloccare le porte non usate, introdurre una stazione di controllo e PC di manutenzione dell'azienda.", en: "Block unused ports, introduce a scanning station and company-owned maintenance laptops."}
+  - id: SR2.3-RE1
+    domain: FR2
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 2.3 RE 1"}]
+    weight: 2
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "Prima della connessione si verifica lo stato di sicurezza dei dispositivi portatili (antimalware aggiornato, patch)?", en: "Is the security status of portable devices (updated anti-malware, patches) checked before they connect?"}
+    guidance: {it: "Controllo di conformità alla connessione.", en: "Compliance check at connection."}
+    evidence: {it: "Configurazione di controllo dell'accesso alla rete.", en: "Network access control configuration."}
+    remediation: {it: "Introdurre un controllo di conformità per i dispositivi esterni.", en: "Introduce a compliance check for external devices."}
+  - id: SR2.4
+    domain: FR2
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 2.4"}]
+    weight: 2
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "L'esecuzione di codice mobile (script, macro, applet, contenuti web attivi) sulle postazioni della zona è limitata?", en: "Is the execution of mobile code (scripts, macros, applets, active web content) on the zone's stations restricted?"}
+    guidance: {it: "Macro di Office e browser sulle postazioni di impianto.", en: "Office macros and browsers on plant stations."}
+    evidence: {it: "Criteri di gruppo, configurazione browser.", en: "Group policies, browser configuration."}
+    remediation: {it: "Disattivare macro e script non necessari.", en: "Disable unneeded macros and scripts."}
+  - id: SR2.4-RE1
+    domain: FR2
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 2.4 RE 1"}]
+    weight: 1
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "L'integrità del codice mobile è verificata prima dell'esecuzione (firma)?", en: "Is mobile code integrity checked before execution (signature)?"}
+    guidance: {it: "Script firmati, applicazioni firmate.", en: "Signed scripts, signed applications."}
+    evidence: {it: "Configurazione della verifica della firma.", en: "Signature verification configuration."}
+    remediation: {it: "Ammettere solo codice firmato.", en: "Allow only signed code."}
+  - id: SR2.5
+    domain: FR2
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 2.5"}]
+    weight: 2
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Le sessioni delle postazioni si bloccano dopo inattività (dove compatibile con la conduzione)?", en: "Do station sessions lock after inactivity (where compatible with operations)?"}
+    guidance: {it: "Non sulle HMI di conduzione continua: lì vale il controllo fisico.", en: "Not on continuously operated HMIs: physical control applies there."}
+    evidence: {it: "Configurazione del blocco sessione.", en: "Session lock configuration."}
+    remediation: {it: "Configurare il blocco su postazioni di ingegneria e server.", en: "Configure locking on engineering stations and servers."}
+  - id: SR2.6
+    domain: FR2
+    sl: 2
+    refs: [{source: iec3_3, ref: "SR 2.6", uncertain: true, note: "SL di applicazione da verificare"}]
+    weight: 3
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Le sessioni remote terminano dopo inattività e possono essere chiuse dal personale di impianto?", en: "Do remote sessions end after inactivity and can plant staff terminate them?"}
+    guidance: {it: "Il personale deve poter «staccare» il tecnico remoto.", en: "Staff must be able to «pull the plug» on the remote technician."}
+    evidence: {it: "Configurazione del timeout, prova di chiusura.", en: "Timeout configuration, termination test."}
+    remediation: {it: "Configurare timeout e chiusura manuale delle sessioni remote.", en: "Configure timeout and manual termination of remote sessions."}
+  - id: SR2.7
+    domain: FR2
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 2.7"}]
+    weight: 1
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Il numero di sessioni concorrenti per utente o interfaccia è limitato?", en: "Is the number of concurrent sessions per user or interface limited?"}
+    guidance: {it: "Evita l'uso parallelo di credenziali rubate.", en: "Prevents parallel use of stolen credentials."}
+    evidence: {it: "Configurazione.", en: "Configuration."}
+    remediation: {it: "Configurare limiti di sessioni concorrenti.", en: "Configure concurrent session limits."}
+  - id: SR2.8
+    domain: FR2
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 2.8"}]
+    weight: 4
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Gli eventi rilevanti per la sicurezza (accessi, modifiche, download, errori) sono registrati con chi, cosa, quando?", en: "Are security-relevant events (logins, changes, downloads, errors) recorded with who, what, when?"}
+    guidance: {it: "Verificare se un download di programma su un PLC lascia traccia.", en: "Check whether a program download to a PLC leaves a trace."}
+    evidence: {it: "Esempi di registri da SCADA, PLC, firewall.", en: "Sample logs from SCADA, PLCs, firewalls."}
+    remediation: {it: "Attivare la registrazione degli eventi su tutti i sistemi che la supportano.", en: "Enable event logging on every system that supports it."}
+  - id: SR2.8-RE1
+    domain: FR2
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 2.8 RE 1"}]
+    weight: 3
+    answer: ynp
+    effort: high
+    cost: medium
+    text: {it: "Le registrazioni sono raccolte in un registro centrale per tutta la zona?", en: "Are records collected in a central audit trail for the whole zone?"}
+    guidance: {it: "Collettore syslog/SIEM per l'OT.", en: "Syslog/SIEM collector for OT."}
+    evidence: {it: "Architettura del collettore, sorgenti connesse.", en: "Collector architecture, connected sources."}
+    remediation: {it: "Centralizzare i log della zona in un collettore protetto.", en: "Centralize the zone's logs in a protected collector."}
+  - id: SR2.9
+    domain: FR2
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 2.9"}]
+    weight: 2
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "La capacità di memorizzazione dei registri è sufficiente e gestita (rotazione, conservazione)?", en: "Is audit storage capacity sufficient and managed (rotation, retention)?"}
+    guidance: {it: "Registri che si sovrascrivono dopo un giorno non servono all'indagine.", en: "Logs overwriting after a day are useless for an investigation."}
+    evidence: {it: "Configurazione di conservazione.", en: "Retention configuration."}
+    remediation: {it: "Dimensionare la conservazione (es. 6–12 mesi) e la rotazione.", en: "Size retention (e.g. 6–12 months) and rotation."}
+  - id: SR2.9-RE1
+    domain: FR2
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 2.9 RE 1"}]
+    weight: 1
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Si viene avvisati quando lo spazio dei registri raggiunge una soglia?", en: "Is there a warning when audit storage reaches a threshold?"}
+    guidance: {it: "Allarme di disco quasi pieno sul collettore.", en: "Disk-almost-full alarm on the collector."}
+    evidence: {it: "Configurazione dell'allarme.", en: "Alarm configuration."}
+    remediation: {it: "Configurare la soglia e la notifica.", en: "Configure the threshold and notification."}
+  - id: SR2.10
+    domain: FR2
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 2.10"}]
+    weight: 1
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "È definito cosa succede se la registrazione fallisce (allarme, comportamento del sistema)?", en: "Is it defined what happens if audit processing fails (alert, system behaviour)?"}
+    guidance: {it: "In OT di solito si allarma senza fermare il processo.", en: "In OT it usually alerts without stopping the process."}
+    evidence: {it: "Configurazione, procedura.", en: "Configuration, procedure."}
+    remediation: {it: "Configurare un allarme sui guasti di registrazione.", en: "Configure an alert on audit failures."}
+  - id: SR2.11
+    domain: FR2
+    sl: 2
+    refs: [{source: iec3_3, ref: "SR 2.11", uncertain: true, note: "SL di applicazione da verificare"}]
+    weight: 3
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "I registri portano marche temporali affidabili e coerenti tra i sistemi?", en: "Do records carry reliable timestamps consistent across systems?"}
+    guidance: {it: "Orologi sfasati rendono impossibile ricostruire un incidente.", en: "Drifting clocks make an incident impossible to reconstruct."}
+    evidence: {it: "Confronto orari su più sistemi.", en: "Time comparison across systems."}
+    remediation: {it: "Sincronizzare tutti i sistemi a una fonte di tempo comune.", en: "Synchronize all systems to a common time source."}
+  - id: SR2.11-RE1
+    domain: FR2
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 2.11 RE 1"}]
+    weight: 2
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Esiste una sincronizzazione interna del tempo (NTP/PTP) per la zona?", en: "Is there internal time synchronization (NTP/PTP) for the zone?"}
+    guidance: {it: "Server NTP nella zona o in DMZ.", en: "NTP server in the zone or the DMZ."}
+    evidence: {it: "Configurazione NTP/PTP.", en: "NTP/PTP configuration."}
+    remediation: {it: "Installare una fonte di tempo interna.", en: "Install an internal time source."}
+  - id: SR2.11-RE2
+    domain: FR2
+    sl: 4
+    refs: [{source: iec3_3, ref: "SR 2.11 RE 2"}]
+    weight: 1
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "L'integrità della fonte di tempo è protetta (autenticazione NTP, GPS protetto)?", en: "Is the time source's integrity protected (NTP authentication, protected GPS)?"}
+    guidance: {it: "Manipolare il tempo inganna registri e logiche.", en: "Tampering with time misleads logs and logic."}
+    evidence: {it: "Configurazione di autenticazione.", en: "Authentication configuration."}
+    remediation: {it: "Abilitare l'autenticazione della sincronizzazione.", en: "Enable synchronization authentication."}
+  - id: SR2.12
+    domain: FR2
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 2.12"}]
+    weight: 2
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "Si può dimostrare quale utente umano ha compiuto un'azione (non ripudio)?", en: "Can it be proven which human user performed an action (non-repudiation)?"}
+    guidance: {it: "Richiede utenze nominative e registri protetti; firme elettroniche dove servono.", en: "Needs named accounts and protected logs; electronic signatures where needed."}
+    evidence: {it: "Registri con utente, firme elettroniche.", en: "Logs with user, electronic signatures."}
+    remediation: {it: "Utenze nominative, registri protetti e firma delle azioni critiche.", en: "Named accounts, protected logs and signing of critical actions."}
+  - id: SR2.12-RE1
+    domain: FR2
+    sl: 4
+    refs: [{source: iec3_3, ref: "SR 2.12 RE 1"}]
+    weight: 1
+    answer: ynp
+    effort: high
+    cost: medium
+    text: {it: "Il non ripudio vale per tutti gli utenti, inclusi processi e dispositivi?", en: "Does non-repudiation apply to all users, processes and devices included?"}
+    guidance: {it: "Comandi macchina-macchina firmati.", en: "Signed machine-to-machine commands."}
+    evidence: {it: "Configurazione.", en: "Configuration."}
+    remediation: {it: "Firma dei messaggi tra sistemi critici.", en: "Signing of messages between critical systems."}
+  # ===== FR3 =====================================================================
+  - id: SR3.1
+    domain: FR3
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 3.1"}]
+    weight: 3
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "L'integrità delle comunicazioni della zona è protetta (rilevamento di errori e manipolazioni)?", en: "Is the integrity of the zone's communications protected (error and tampering detection)?"}
+    guidance: {it: "A SL 1 basta il rilevamento degli errori dei protocolli; considerare comunque cavi e porte esposte.", en: "At SL 1 protocol error detection suffices; still consider exposed cables and ports."}
+    evidence: {it: "Protocolli in uso, architettura.", en: "Protocols in use, architecture."}
+    remediation: {it: "Proteggere fisicamente i collegamenti e preferire protocolli con controllo di integrità.", en: "Physically protect links and prefer protocols with integrity checks."}
+  - id: SR3.1-RE1
+    domain: FR3
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 3.1 RE 1"}]
+    weight: 2
+    answer: ynp
+    effort: high
+    cost: high
+    text: {it: "L'integrità delle comunicazioni è protetta con crittografia (es. OPC UA Sign, IPsec, TLS)?", en: "Is communication integrity protected cryptographically (e.g. OPC UA Sign, IPsec, TLS)?"}
+    guidance: {it: "Dove i dispositivi non lo supportano, usare tunnel tra zone.", en: "Where devices do not support it, use tunnels between zones."}
+    evidence: {it: "Configurazione dei protocolli.", en: "Protocol configuration."}
+    remediation: {it: "Abilitare la firma dei messaggi o tunnel cifrati.", en: "Enable message signing or encrypted tunnels."}
+  - id: SR3.2
+    domain: FR3
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 3.2"}]
+    weight: 5
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "Ci sono protezioni dal codice malevolo sulle postazioni e i server della zona (antimalware compatibile o whitelisting applicativo)?", en: "Is there malicious code protection on the zone's stations and servers (compatible anti-malware or application allow-listing)?"}
+    guidance: {it: "Verificare la compatibilità con il costruttore dello SCADA e l'aggiornamento delle firme.", en: "Check compatibility with the SCADA vendor and signature updates."}
+    evidence: {it: "Copertura per postazione, data delle firme.", en: "Coverage per station, signature date."}
+    remediation: {it: "Installare antimalware approvato dal costruttore o whitelisting dove non aggiornabile.", en: "Install vendor-approved anti-malware or allow-listing where it cannot be updated."}
+  - id: SR3.2-RE1
+    domain: FR3
+    sl: 2
+    refs: [{source: iec3_3, ref: "SR 3.2 RE 1"}]
+    weight: 3
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "Il codice malevolo è controllato anche ai punti di ingresso e uscita della zona (firewall, trasferimento file)?", en: "Is malicious code also checked at the zone's entry and exit points (firewalls, file transfer)?"}
+    guidance: {it: "Un punto unico di trasferimento file in DMZ con scansione.", en: "A single file transfer point in the DMZ with scanning."}
+    evidence: {it: "Architettura del trasferimento file, configurazione.", en: "File transfer architecture, configuration."}
+    remediation: {it: "Introdurre un punto di trasferimento con scansione in DMZ.", en: "Introduce a scanning transfer point in the DMZ."}
+  - id: SR3.2-RE2
+    domain: FR3
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 3.2 RE 2"}]
+    weight: 2
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "La protezione dal codice malevolo è gestita centralmente con rapporti sullo stato?", en: "Is malicious code protection centrally managed with status reporting?"}
+    guidance: {it: "Console centrale OT.", en: "Central OT console."}
+    evidence: {it: "Console, rapporti.", en: "Console, reports."}
+    remediation: {it: "Gestire le protezioni da una console centrale.", en: "Manage protections from a central console."}
+  - id: SR3.3
+    domain: FR3
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 3.3"}]
+    weight: 2
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Si verifica che le funzioni di sicurezza (firewall, antimalware, backup, log) funzionino, ad esempio durante FAT, SAT e manutenzioni?", en: "Is it checked that security functions (firewalls, anti-malware, backups, logs) work, e.g. at FAT, SAT and maintenance?"}
+    guidance: {it: "Una regola firewall mai provata può essere sbagliata.", en: "A firewall rule never tested may be wrong."}
+    evidence: {it: "Verbali di prova.", en: "Test reports."}
+    remediation: {it: "Inserire prove di sicurezza nei collaudi e nelle manutenzioni.", en: "Add security tests to acceptance and maintenance."}
+  - id: SR3.3-RE1
+    domain: FR3
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 3.3 RE 1"}]
+    weight: 1
+    answer: ynp
+    effort: high
+    cost: medium
+    text: {it: "Le verifiche delle funzioni di sicurezza sono automatizzate?", en: "Are security function checks automated?"}
+    guidance: {it: "Script di verifica, monitoraggio della configurazione.", en: "Check scripts, configuration monitoring."}
+    evidence: {it: "Strumenti e risultati.", en: "Tools and results."}
+    remediation: {it: "Automatizzare le verifiche periodiche.", en: "Automate periodic checks."}
+  - id: SR3.3-RE2
+    domain: FR3
+    sl: 4
+    refs: [{source: iec3_3, ref: "SR 3.3 RE 2", uncertain: true, note: "SL di applicazione da verificare"}]
+    weight: 1
+    answer: ynp
+    effort: high
+    cost: medium
+    text: {it: "Le funzioni di sicurezza sono verificate anche durante il normale esercizio, senza impatto sul processo?", en: "Are security functions verified during normal operation too, without impact on the process?"}
+    guidance: {it: "Solo con mezzi sicuri per il processo.", en: "Only with process-safe means."}
+    evidence: {it: "Procedura e risultati.", en: "Procedure and results."}
+    remediation: {it: "Definire verifiche sicure in esercizio.", en: "Define safe in-operation checks."}
+  - id: SR3.4
+    domain: FR3
+    sl: 2
+    refs: [{source: iec3_3, ref: "SR 3.4", uncertain: true, note: "SL di applicazione da verificare"}]
+    weight: 4
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Si rilevano modifiche non autorizzate a software, firmware e configurazioni (confronto con versioni di riferimento, hash, firme)?", en: "Are unauthorized changes to software, firmware and configurations detected (comparison with reference versions, hashes, signatures)?"}
+    guidance: {it: "Il confronto periodico programma in esercizio/copia master è un buon inizio.", en: "Periodic comparison of the running program with the master copy is a good start."}
+    evidence: {it: "Procedura di confronto, risultati.", en: "Comparison procedure, results."}
+    remediation: {it: "Confrontare periodicamente programmi e configurazioni con le copie di riferimento.", en: "Periodically compare programs and configurations with the reference copies."}
+  - id: SR3.4-RE1
+    domain: FR3
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 3.4 RE 1"}]
+    weight: 2
+    answer: ynp
+    effort: high
+    cost: medium
+    text: {it: "Le violazioni di integrità sono notificate automaticamente?", en: "Are integrity violations notified automatically?"}
+    guidance: {it: "Allarme quando un programma cambia fuori da un intervento autorizzato.", en: "Alert when a program changes outside an authorized intervention."}
+    evidence: {it: "Configurazione dell'allarme, esempi.", en: "Alert configuration, examples."}
+    remediation: {it: "Automatizzare il rilevamento delle modifiche con allarme.", en: "Automate change detection with alerting."}
+  - id: SR3.5
+    domain: FR3
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 3.5"}]
+    weight: 2
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Gli input (da HMI, interfacce, comandi remoti) sono validati per sintassi e intervallo prima di agire sul processo?", en: "Are inputs (from HMIs, interfaces, remote commands) validated for syntax and range before acting on the process?"}
+    guidance: {it: "Limiti sui setpoint impostabili da HMI.", en: "Limits on setpoints settable from HMIs."}
+    evidence: {it: "Configurazione dei limiti, prove.", en: "Limit configuration, tests."}
+    remediation: {it: "Configurare limiti su tutti i valori scrivibili.", en: "Configure limits on all writable values."}
+  - id: SR3.6
+    domain: FR3
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 3.6"}]
+    weight: 3
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "In caso di attacco o guasto le uscite vanno in uno stato predeterminato e sicuro?", en: "On attack or failure, do outputs go to a predetermined, safe state?"}
+    guidance: {it: "Comportamento alla perdita di comunicazione: mantieni, azzera, valore sicuro.", en: "Behaviour on loss of communication: hold, reset, safe value."}
+    evidence: {it: "Specifiche, prove di perdita comunicazione.", en: "Specifications, loss-of-communication tests."}
+    remediation: {it: "Definire e provare lo stato sicuro delle uscite.", en: "Define and test the outputs' safe state."}
+  - id: SR3.7
+    domain: FR3
+    sl: 2
+    refs: [{source: iec3_3, ref: "SR 3.7", uncertain: true, note: "SL di applicazione da verificare"}]
+    weight: 1
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "I messaggi d'errore non rivelano informazioni utili a un attaccante (percorsi, versioni, credenziali)?", en: "Do error messages avoid revealing information useful to an attacker (paths, versions, credentials)?"}
+    guidance: {it: "Interfacce web di dispositivi e applicazioni.", en: "Device and application web interfaces."}
+    evidence: {it: "Verifica a campione.", en: "Sample check."}
+    remediation: {it: "Configurare messaggi d'errore minimi.", en: "Configure minimal error messages."}
+  - id: SR3.8
+    domain: FR3
+    sl: 2
+    refs: [{source: iec3_3, ref: "SR 3.8", uncertain: true, note: "SL di applicazione da verificare"}]
+    weight: 2
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "L'integrità delle sessioni è protetta (le sessioni non possono essere dirottate o rigiocate)?", en: "Is session integrity protected (sessions cannot be hijacked or replayed)?"}
+    guidance: {it: "Interfacce web su HTTP in chiaro, token prevedibili.", en: "Web interfaces on clear-text HTTP, predictable tokens."}
+    evidence: {it: "Configurazione HTTPS, verifica.", en: "HTTPS configuration, check."}
+    remediation: {it: "Abilitare HTTPS e meccanismi anti-replay.", en: "Enable HTTPS and anti-replay mechanisms."}
+  - id: SR3.8-RE1
+    domain: FR3
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 3.8 RE 1"}]
+    weight: 1
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Gli identificativi di sessione sono invalidati alla chiusura della sessione?", en: "Are session IDs invalidated when the session ends?"}
+    guidance: {it: "Logout effettivo lato server.", en: "Real server-side logout."}
+    evidence: {it: "Prova.", en: "Test."}
+    remediation: {it: "Correggere o configurare l'invalidazione.", en: "Fix or configure invalidation."}
+  - id: SR3.8-RE2
+    domain: FR3
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 3.8 RE 2"}]
+    weight: 1
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Ogni sessione ha un identificativo univoco e sono rifiutati quelli non generati dal sistema?", en: "Does every session get a unique ID, with IDs not generated by the system refused?"}
+    guidance: {it: "Previene la fissazione di sessione.", en: "Prevents session fixation."}
+    evidence: {it: "Prova.", en: "Test."}
+    remediation: {it: "Aggiornare il software o compensare.", en: "Update the software or compensate."}
+  - id: SR3.8-RE3
+    domain: FR3
+    sl: 4
+    refs: [{source: iec3_3, ref: "SR 3.8 RE 3"}]
+    weight: 1
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Gli identificativi di sessione sono generati in modo casuale e non prevedibile?", en: "Are session IDs generated randomly and unpredictably?"}
+    guidance: {it: "Dichiarazione del costruttore o prova.", en: "Vendor statement or test."}
+    evidence: {it: "Documentazione del costruttore.", en: "Vendor documentation."}
+    remediation: {it: "Aggiornare il software.", en: "Update the software."}
+  - id: SR3.9
+    domain: FR3
+    sl: 2
+    refs: [{source: iec3_3, ref: "SR 3.9", uncertain: true, note: "SL di applicazione da verificare"}]
+    weight: 3
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Le informazioni di audit e gli strumenti per gestirle sono protetti da accesso, modifica e cancellazione non autorizzati?", en: "Are audit information and audit tools protected from unauthorized access, change and deletion?"}
+    guidance: {it: "Chi amministra i sistemi non dovrebbe poter cancellare i propri log.", en: "System administrators should not be able to delete their own logs."}
+    evidence: {it: "Permessi sul collettore, configurazione.", en: "Collector permissions, configuration."}
+    remediation: {it: "Separare la gestione dei log e limitarne l'accesso.", en: "Separate log management and restrict access to it."}
+  - id: SR3.9-RE1
+    domain: FR3
+    sl: 4
+    refs: [{source: iec3_3, ref: "SR 3.9 RE 1"}]
+    weight: 1
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "Le registrazioni di audit sono conservate su supporti non riscrivibili (write-once/immutabili)?", en: "Are audit records kept on write-once (immutable) media?"}
+    guidance: {it: "Storage con blocco degli oggetti, WORM.", en: "Object-locked storage, WORM."}
+    evidence: {it: "Configurazione dello storage.", en: "Storage configuration."}
+    remediation: {it: "Archiviare i log su storage immutabile.", en: "Archive logs on immutable storage."}
+  # ===== FR4 =====================================================================
+  - id: SR4.1
+    domain: FR4
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 4.1"}]
+    weight: 3
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Le informazioni riservate della zona (ricette, programmi, credenziali, dati di processo sensibili) sono protette dalla lettura non autorizzata?", en: "Is the zone's confidential information (recipes, programs, credentials, sensitive process data) protected from unauthorized reading?"}
+    guidance: {it: "Partire da cosa è riservato: know-how di processo, credenziali in file di progetto.", en: "Start from what is confidential: process know-how, credentials in project files."}
+    evidence: {it: "Classificazione delle informazioni, permessi sulle cartelle.", en: "Information classification, folder permissions."}
+    remediation: {it: "Classificare le informazioni e limitare gli accessi a quelle riservate.", en: "Classify information and restrict access to the confidential ones."}
+  - id: SR4.1-RE1
+    domain: FR4
+    sl: 2
+    refs: [{source: iec3_3, ref: "SR 4.1 RE 1"}]
+    weight: 3
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "Le informazioni riservate sono cifrate quando memorizzate o trasmesse su reti non fidate?", en: "Is confidential information encrypted at rest or in transit over untrusted networks?"}
+    guidance: {it: "Backup di progetti, telemetria verso il cloud.", en: "Project backups, telemetry to the cloud."}
+    evidence: {it: "Configurazione di cifratura.", en: "Encryption configuration."}
+    remediation: {it: "Cifrare backup e flussi esterni.", en: "Encrypt backups and external flows."}
+  - id: SR4.1-RE2
+    domain: FR4
+    sl: 4
+    refs: [{source: iec3_3, ref: "SR 4.1 RE 2"}]
+    weight: 1
+    answer: ynp
+    effort: high
+    cost: high
+    text: {it: "Le informazioni riservate sono cifrate anche attraversando i confini tra zone?", en: "Is confidential information encrypted across zone boundaries too?"}
+    guidance: {it: "Tunnel cifrati sui condotti.", en: "Encrypted tunnels on conduits."}
+    evidence: {it: "Configurazione dei condotti.", en: "Conduit configuration."}
+    remediation: {it: "Cifrare i condotti tra zone.", en: "Encrypt conduits between zones."}
+  - id: SR4.2
+    domain: FR4
+    sl: 2
+    refs: [{source: iec3_3, ref: "SR 4.2", uncertain: true, note: "SL di applicazione da verificare"}]
+    weight: 2
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Le informazioni sono cancellate in modo sicuro dai componenti dismessi o mandati in riparazione?", en: "Is information securely erased from components decommissioned or sent for repair?"}
+    guidance: {it: "Dischi di HMI e PC industriali, schede di memoria dei PLC.", en: "HMI and industrial PC disks, PLC memory cards."}
+    evidence: {it: "Procedura di dismissione, verbali.", en: "Decommissioning procedure, records."}
+    remediation: {it: "Introdurre una procedura di cancellazione sicura.", en: "Introduce a secure erasure procedure."}
+  - id: SR4.2-RE1
+    domain: FR4
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 4.2 RE 1"}]
+    weight: 1
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Le risorse di memoria condivise sono ripulite prima di essere riassegnate?", en: "Are shared memory resources purged before being reassigned?"}
+    guidance: {it: "Dichiarazione del costruttore dei sistemi.", en: "Systems vendor statement."}
+    evidence: {it: "Documentazione del costruttore.", en: "Vendor documentation."}
+    remediation: {it: "Richiedere la funzione ai costruttori.", en: "Require the function from vendors."}
+  - id: SR4.3
+    domain: FR4
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 4.3"}]
+    weight: 2
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Dove si usa la crittografia, algoritmi e lunghezze delle chiavi sono adeguati e riconosciuti?", en: "Where cryptography is used, are algorithms and key lengths adequate and recognized?"}
+    guidance: {it: "Cercare SSL obsoleto, cifrari deboli, chiavi corte.", en: "Look for obsolete SSL, weak ciphers, short keys."}
+    evidence: {it: "Scansione delle configurazioni TLS.", en: "TLS configuration scan."}
+    remediation: {it: "Disabilitare protocolli e cifrari obsoleti.", en: "Disable obsolete protocols and ciphers."}
+  # ===== FR5 =====================================================================
+  - id: SR5.1
+    domain: FR5
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 5.1"}, {source: iec3_2, ref: "zones and conduits"}]
+    weight: 5
+    answer: ynp
+    effort: high
+    cost: medium
+    text: {it: "La rete della zona è separata logicamente dalle altre reti (VLAN/sottoreti dedicate), con flussi conosciuti?", en: "Is the zone's network logically separated from other networks (dedicated VLANs/subnets), with known flows?"}
+    guidance: {it: "La rete piatta ufficio+impianto è il problema più frequente.", en: "A flat office+plant network is the most common problem."}
+    evidence: {it: "Schema di rete aggiornato, piano di indirizzamento.", en: "Up-to-date network diagram, addressing plan."}
+    remediation: {it: "Segmentare per zone secondo IEC 62443-3-2 e documentare i flussi ammessi.", en: "Segment into zones per IEC 62443-3-2 and document the allowed flows."}
+  - id: SR5.1-RE1
+    domain: FR5
+    sl: 2
+    refs: [{source: iec3_3, ref: "SR 5.1 RE 1"}]
+    weight: 3
+    answer: ynp
+    effort: high
+    cost: high
+    text: {it: "La segmentazione è anche fisica dove serve (apparati o cavi dedicati per le reti critiche)?", en: "Is segmentation also physical where needed (dedicated equipment or cabling for critical networks)?"}
+    guidance: {it: "Switch condivisi tra ufficio e impianto riducono la separazione.", en: "Switches shared between office and plant weaken separation."}
+    evidence: {it: "Schema fisico della rete.", en: "Physical network diagram."}
+    remediation: {it: "Dedicare apparati alla rete di controllo critica.", en: "Dedicate equipment to the critical control network."}
+  - id: SR5.1-RE2
+    domain: FR5
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 5.1 RE 2"}]
+    weight: 3
+    answer: ynp
+    effort: high
+    cost: medium
+    text: {it: "La zona funziona anche se le reti non di controllo (ufficio, internet) non sono disponibili?", en: "Does the zone keep working when non-control networks (office, internet) are unavailable?"}
+    guidance: {it: "Dipendenze da domain controller, licenze o cloud dell'ufficio.", en: "Dependencies on office domain controllers, licences or cloud."}
+    evidence: {it: "Analisi delle dipendenze, prova di distacco.", en: "Dependency analysis, disconnection test."}
+    remediation: {it: "Eliminare le dipendenze critiche dalle reti esterne.", en: "Remove critical dependencies on external networks."}
+  - id: SR5.1-RE3
+    domain: FR5
+    sl: 4
+    refs: [{source: iec3_3, ref: "SR 5.1 RE 3"}]
+    weight: 2
+    answer: ynp
+    effort: high
+    cost: high
+    text: {it: "Le reti critiche sono isolate logicamente e fisicamente da quelle non critiche?", en: "Are critical networks logically and physically isolated from non-critical ones?"}
+    guidance: {it: "Ad esempio la rete dei sistemi di sicurezza (SIS).", en: "For example the safety systems (SIS) network."}
+    evidence: {it: "Schema e verifica.", en: "Diagram and check."}
+    remediation: {it: "Isolare fisicamente le reti critiche.", en: "Physically isolate critical networks."}
+  - id: SR5.2
+    domain: FR5
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 5.2"}]
+    weight: 5
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "Il confine della zona è protetto da un dispositivo che controlla i flussi (firewall industriale, DMZ verso l'ufficio)?", en: "Is the zone boundary protected by a device controlling the flows (industrial firewall, DMZ towards the office)?"}
+    guidance: {it: "Verificare le regole: «any-any» non è una protezione.", en: "Check the rules: «any-any» is no protection."}
+    evidence: {it: "Regole firewall, data dell'ultima revisione.", en: "Firewall rules, last review date."}
+    remediation: {it: "Installare o rivedere il firewall di confine e una DMZ per i servizi condivisi.", en: "Install or review the boundary firewall and a DMZ for shared services."}
+  - id: SR5.2-RE1
+    domain: FR5
+    sl: 2
+    refs: [{source: iec3_3, ref: "SR 5.2 RE 1"}]
+    weight: 4
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Le regole di confine negano tutto per impostazione e permettono solo i flussi necessari?", en: "Do the boundary rules deny everything by default and allow only the needed flows?"}
+    guidance: {it: "Ogni regola deve avere un motivo e un responsabile.", en: "Every rule needs a reason and an owner."}
+    evidence: {it: "Set di regole con motivazioni.", en: "Rule set with justifications."}
+    remediation: {it: "Riscrivere le regole in modalità «nega tutto, ammetti per eccezione».", en: "Rewrite the rules as «deny all, allow by exception»."}
+  - id: SR5.2-RE2
+    domain: FR5
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 5.2 RE 2"}]
+    weight: 2
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "È possibile isolare la zona dalle altre reti (modalità isola) mantenendo la marcia?", en: "Can the zone be isolated from other networks (island mode) while operation continues?"}
+    guidance: {it: "Fondamentale in caso di attacco in corso sulla rete d'ufficio.", en: "Essential during an attack on the office network."}
+    evidence: {it: "Procedura e prova di isolamento.", en: "Isolation procedure and test."}
+    remediation: {it: "Predisporre e provare l'isolamento della zona.", en: "Prepare and test zone isolation."}
+  - id: SR5.2-RE3
+    domain: FR5
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 5.2 RE 3"}]
+    weight: 2
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "Se la protezione di confine si guasta, i flussi vengono bloccati (fail close) in modo compatibile col processo?", en: "If boundary protection fails, are flows blocked (fail close) in a process-compatible way?"}
+    guidance: {it: "Valutare l'impatto sul processo prima di adottarlo.", en: "Weigh the process impact before adopting it."}
+    evidence: {it: "Configurazione e prova.", en: "Configuration and test."}
+    remediation: {it: "Configurare il comportamento in guasto del confine.", en: "Configure the boundary's failure behaviour."}
+  - id: SR5.3
+    domain: FR5
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 5.3"}]
+    weight: 3
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Le comunicazioni personali generiche (posta, chat, navigazione) da e verso la zona sono limitate?", en: "Are general-purpose person-to-person communications (e-mail, chat, browsing) to and from the zone restricted?"}
+    guidance: {it: "Posta e web sulle postazioni di impianto sono vettori di attacco.", en: "E-mail and web on plant stations are attack vectors."}
+    evidence: {it: "Regole, configurazione delle postazioni.", en: "Rules, station configuration."}
+    remediation: {it: "Bloccare posta e navigazione dalle postazioni di impianto.", en: "Block e-mail and browsing from plant stations."}
+  - id: SR5.3-RE1
+    domain: FR5
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 5.3 RE 1"}]
+    weight: 2
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Tutte le comunicazioni personali generiche sono vietate nella zona?", en: "Are all general-purpose person-to-person communications prohibited in the zone?"}
+    guidance: {it: "Nessun client di posta o messaggistica sulle postazioni.", en: "No e-mail or messaging client on the stations."}
+    evidence: {it: "Inventario software, regole.", en: "Software inventory, rules."}
+    remediation: {it: "Rimuovere i client e bloccare i protocolli.", en: "Remove clients and block protocols."}
+  - id: SR5.4
+    domain: FR5
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 5.4"}]
+    weight: 2
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "Le applicazioni e i dati con criticità diverse sono separati (es. servizi critici non condivisi su server di uso generale)?", en: "Are applications and data of different criticality partitioned (e.g. critical services not shared on general-purpose servers)?"}
+    guidance: {it: "Virtualizzazione con separazione, server dedicati.", en: "Virtualization with separation, dedicated servers."}
+    evidence: {it: "Architettura dei server.", en: "Server architecture."}
+    remediation: {it: "Separare i servizi critici su sistemi dedicati.", en: "Separate critical services onto dedicated systems."}
+  # ===== FR6 =====================================================================
+  - id: SR6.1
+    domain: FR6
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 6.1"}]
+    weight: 3
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Le persone autorizzate possono leggere i registri di audit in sola lettura quando serve (es. durante un'indagine)?", en: "Can authorized people read audit logs read-only when needed (e.g. during an investigation)?"}
+    guidance: {it: "Chiedere di mostrare gli accessi di ieri allo SCADA.", en: "Ask to be shown yesterday's SCADA logins."}
+    evidence: {it: "Dimostrazione pratica.", en: "Practical demonstration."}
+    remediation: {it: "Rendere i registri consultabili dagli autorizzati in sola lettura.", en: "Make logs readable read-only by authorized people."}
+  - id: SR6.1-RE1
+    domain: FR6
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 6.1 RE 1"}]
+    weight: 2
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "I registri sono accessibili via interfaccia programmatica (es. esportazione verso SIEM)?", en: "Are logs accessible through a programmatic interface (e.g. export to a SIEM)?"}
+    guidance: {it: "Syslog, API, esportazioni standard.", en: "Syslog, APIs, standard exports."}
+    evidence: {it: "Configurazione dell'esportazione.", en: "Export configuration."}
+    remediation: {it: "Configurare l'inoltro dei log verso il SIEM.", en: "Configure log forwarding to the SIEM."}
+  - id: SR6.2
+    domain: FR6
+    sl: 2
+    refs: [{source: iec3_3, ref: "SR 6.2"}]
+    weight: 4
+    answer: ynp
+    effort: high
+    cost: high
+    text: {it: "La zona è monitorata con continuità per rilevare comportamenti anomali (IDS industriale, analisi del traffico, correlazione)?", en: "Is the zone continuously monitored to detect anomalous behaviour (industrial IDS, traffic analysis, correlation)?"}
+    guidance: {it: "Monitoraggio passivo tramite porta di mirroring: nessun impatto sul processo.", en: "Passive monitoring via a mirror port: no impact on the process."}
+    evidence: {it: "Architettura del monitoraggio, esempi di allarmi, chi li gestisce.", en: "Monitoring architecture, sample alerts, who handles them."}
+    remediation: {it: "Introdurre il monitoraggio passivo della rete industriale con presa in carico degli allarmi.", en: "Introduce passive industrial network monitoring with alert handling."}
+  # ===== FR7 =====================================================================
+  - id: SR7.1
+    domain: FR7
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 7.1"}]
+    weight: 3
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "La zona continua a svolgere le funzioni essenziali, anche degradate, sotto un evento di negazione del servizio (es. tempesta di traffico)?", en: "Does the zone keep its essential functions, even degraded, during a denial-of-service event (e.g. traffic storm)?"}
+    guidance: {it: "Tempeste broadcast da loop di rete fermano spesso le linee.", en: "Broadcast storms from network loops often stop lines."}
+    evidence: {it: "Configurazione di switch (storm control, STP), prove.", en: "Switch configuration (storm control, STP), tests."}
+    remediation: {it: "Configurare storm control e protezioni anti-loop.", en: "Configure storm control and anti-loop protection."}
+  - id: SR7.1-RE1
+    domain: FR7
+    sl: 2
+    refs: [{source: iec3_3, ref: "SR 7.1 RE 1"}]
+    weight: 2
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "I carichi di comunicazione sono gestiti (limitazione di velocità, priorità del traffico di controllo)?", en: "Are communication loads managed (rate limiting, priority for control traffic)?"}
+    guidance: {it: "QoS per il traffico di controllo.", en: "QoS for control traffic."}
+    evidence: {it: "Configurazione QoS/limiti.", en: "QoS/limit configuration."}
+    remediation: {it: "Configurare limiti e priorità.", en: "Configure limits and priorities."}
+  - id: SR7.1-RE2
+    domain: FR7
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 7.1 RE 2"}]
+    weight: 2
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Un componente della zona non può essere usato per sovraccaricare altre reti o sistemi?", en: "Can no component of the zone be used to flood other networks or systems?"}
+    guidance: {it: "Limiti in uscita dalla zona.", en: "Egress limits from the zone."}
+    evidence: {it: "Regole in uscita.", en: "Egress rules."}
+    remediation: {it: "Limitare il traffico in uscita.", en: "Restrict egress traffic."}
+  - id: SR7.2
+    domain: FR7
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 7.2"}]
+    weight: 2
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Le risorse dei sistemi (CPU, memoria, disco) sono gestite perché le funzioni di sicurezza non esauriscano quelle del processo?", en: "Are system resources (CPU, memory, disk) managed so that security functions do not starve the process?"}
+    guidance: {it: "Scansioni antimalware pianificate fuori dai picchi, limiti.", en: "Anti-malware scans scheduled off-peak, limits."}
+    evidence: {it: "Monitoraggio risorse, pianificazioni.", en: "Resource monitoring, schedules."}
+    remediation: {it: "Pianificare e limitare le attività di sicurezza.", en: "Schedule and limit security activities."}
+  - id: SR7.3
+    domain: FR7
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 7.3"}]
+    weight: 5
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Esistono backup delle informazioni della zona (programmi, configurazioni, dati) senza impatto sul processo?", en: "Are there backups of the zone's information (programs, configurations, data) taken without process impact?"}
+    guidance: {it: "Elencare per ogni asset cosa si salva e dove.", en: "List per asset what is backed up and where."}
+    evidence: {it: "Elenco backup, data dell'ultima copia.", en: "Backup list, date of the last copy."}
+    remediation: {it: "Definire il piano di backup per asset con copie offline.", en: "Define the per-asset backup plan with offline copies."}
+  - id: SR7.3-RE1
+    domain: FR7
+    sl: 2
+    refs: [{source: iec3_3, ref: "SR 7.3 RE 1"}]
+    weight: 3
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "L'affidabilità dei backup è verificata (prove di ripristino, controllo d'integrità)?", en: "Is backup reliability verified (restore tests, integrity checks)?"}
+    guidance: {it: "Una prova all'anno per sistema critico.", en: "One test a year per critical system."}
+    evidence: {it: "Verbali delle prove.", en: "Test reports."}
+    remediation: {it: "Pianificare le prove di ripristino.", en: "Plan restore tests."}
+  - id: SR7.3-RE2
+    domain: FR7
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 7.3 RE 2"}]
+    weight: 2
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "I backup sono automatizzati a una frequenza definita?", en: "Are backups automated at a defined frequency?"}
+    guidance: {it: "Anche per i programmi PLC esistono strumenti di backup automatico.", en: "Automatic backup tools exist for PLC programs too."}
+    evidence: {it: "Pianificazione, esiti.", en: "Schedule, outcomes."}
+    remediation: {it: "Automatizzare i backup.", en: "Automate backups."}
+  - id: SR7.4
+    domain: FR7
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 7.4"}]
+    weight: 4
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "La zona può essere ripristinata in uno stato noto e sicuro dopo un'interruzione o un guasto, con procedure documentate?", en: "Can the zone be restored to a known, secure state after a disruption or failure, with documented procedures?"}
+    guidance: {it: "Chi sa reinstallare lo SCADA da zero, con quali licenze e supporti?", en: "Who can reinstall the SCADA from scratch, with which licences and media?"}
+    evidence: {it: "Procedure di ripristino, supporti di installazione, licenze.", en: "Recovery procedures, installation media, licences."}
+    remediation: {it: "Scrivere le procedure di ricostruzione e conservare supporti e licenze.", en: "Write rebuild procedures and keep media and licences."}
+  - id: SR7.5
+    domain: FR7
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 7.5"}]
+    weight: 2
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "L'alimentazione di emergenza (UPS) consente il passaggio senza perdere lo stato di sicurezza né il controllo?", en: "Does emergency power (UPS) allow switchover without losing security state or control?"}
+    guidance: {it: "UPS di server, switch e firewall della zona.", en: "UPS for the zone's servers, switches and firewalls."}
+    evidence: {it: "Elenco UPS, prove.", en: "UPS list, tests."}
+    remediation: {it: "Coprire gli apparati critici con UPS e provarli.", en: "Cover critical equipment with UPS and test it."}
+  - id: SR7.6
+    domain: FR7
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 7.6"}]
+    weight: 3
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Le configurazioni di rete e di sicurezza sono documentate secondo linee guida e la configurazione corrente è conosciuta?", en: "Are network and security configurations set per documented guidelines, and is the current configuration known?"}
+    guidance: {it: "Configurazioni di switch e firewall salvate e versionate.", en: "Switch and firewall configurations saved and versioned."}
+    evidence: {it: "Linee guida, copie delle configurazioni.", en: "Guidelines, configuration copies."}
+    remediation: {it: "Documentare le configurazioni di riferimento e versionarle.", en: "Document reference configurations and version them."}
+  - id: SR7.6-RE1
+    domain: FR7
+    sl: 3
+    refs: [{source: iec3_3, ref: "SR 7.6 RE 1"}]
+    weight: 1
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "La configurazione di sicurezza corrente può essere estratta in formato leggibile da macchina?", en: "Can the current security configuration be exported in a machine-readable format?"}
+    guidance: {it: "Esportazioni automatiche per il confronto.", en: "Automatic exports for comparison."}
+    evidence: {it: "Esportazione di esempio.", en: "Sample export."}
+    remediation: {it: "Automatizzare l'esportazione delle configurazioni.", en: "Automate configuration exports."}
+  - id: SR7.7
+    domain: FR7
+    sl: 1
+    refs: [{source: iec3_3, ref: "SR 7.7"}]
+    weight: 4
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Funzioni, porte, protocolli e servizi non necessari sono disattivati sui componenti della zona?", en: "Are unneeded functions, ports, protocols and services disabled on the zone's components?"}
+    guidance: {it: "Server web, Telnet, FTP, SNMP v1 attivi di fabbrica su PLC e switch.", en: "Web servers, Telnet, FTP, SNMP v1 enabled by default on PLCs and switches."}
+    evidence: {it: "Scansione delle porte, standard di hardening.", en: "Port scan, hardening standard."}
+    remediation: {it: "Disattivare i servizi non usati secondo uno standard di hardening.", en: "Disable unused services per a hardening standard."}
+  - id: SR7.8
+    domain: FR7
+    sl: 2
+    refs: [{source: iec3_3, ref: "SR 7.8"}]
+    weight: 4
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Esiste un inventario aggiornato dei componenti della zona (hardware, software, firmware, versioni)?", en: "Is there an up-to-date inventory of the zone's components (hardware, software, firmware, versions)?"}
+    guidance: {it: "Confrontare a campione l'inventario con l'impianto.", en: "Compare the inventory with the plant by sampling."}
+    evidence: {it: "Inventario, data di aggiornamento.", en: "Inventory, update date."}
+    remediation: {it: "Costruire e mantenere l'inventario della zona.", en: "Build and maintain the zone's inventory."}

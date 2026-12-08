@@ -7,6 +7,9 @@ type UserRole string
 const (
 	RoleAdmin UserRole = "admin"
 	RoleUser  UserRole = "user"
+	// RoleAssessor runs OT security assessments (docs/ASSESSMENT.md) in its own
+	// organization and in those it is assigned to; elsewhere it is a user.
+	RoleAssessor UserRole = "assessor"
 )
 
 type User struct {

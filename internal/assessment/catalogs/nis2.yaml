@@ -1,0 +1,519 @@
+# NIS2 — Directive (EU) 2022/2555, Art. 20, 21 and 23, and its Italian
+# transposition (D.Lgs. 138/2024), with the measures read for an industrial
+# (OT) organization. The wording of every question, guidance, evidence and
+# remediation is our own. References name the article (and the letter of
+# Art. 21(2)); the National Framework (FNCS 2025, aligned to NIST CSF 2.0) is
+# referenced by category only: the ACN determinations organize their baseline
+# measures by function, category and subcategory of that framework, and their
+# requirement codes are not reproduced here (see notes and sources).
+key: nis2
+version: "2026.1"
+zone_scoped: false
+name:
+  it: "NIS2 — misure di gestione del rischio e notifica (Dir. UE 2022/2555, D.Lgs. 138/2024)"
+  en: "NIS2 — risk-management measures and reporting (Dir. (EU) 2022/2555, It. D.Lgs. 138/2024)"
+description:
+  it: "Governance (art. 20), le dieci misure dell'art. 21(2) lettere a)–j), la notifica degli incidenti significativi (art. 23) e gli adempimenti del recepimento italiano, lette per un'azienda con impianti industriali."
+  en: "Governance (Art. 20), the ten measures of Art. 21(2)(a)–(j), significant-incident reporting (Art. 23) and the Italian transposition's duties, read for a company running industrial plants."
+notes:
+  it: "Strumento di supporto all'assessment, non parere legale. I riferimenti agli articoli della Direttiva sono verificati sul testo ufficiale; la numerazione dei commi del D.Lgs. 138/2024 e la corrispondenza puntuale con i requisiti delle determinazioni ACN (n. 164179/2025, sostituita/affinata dalla n. 379907/2025, applicabile dal 15/01/2026) vanno verificate sul testo vigente: dove il catalogo non è certo lo segnala come «da verificare». Il Framework nazionale è citato per categoria (codici NIST CSF 2.0)."
+  en: "An assessment aid, not legal advice. References to the Directive's articles were checked against the official text; the paragraph numbering of D.Lgs. 138/2024 and the exact correspondence with the requirements of the ACN determinations (no. 164179/2025, refined by no. 379907/2025, applicable from 15 Jan 2026) must be checked against the text in force: where the catalog is not certain it says «to verify». The National Framework is cited by category (NIST CSF 2.0 codes)."
+sources:
+  - key: nis2
+    title: "Directive (EU) 2022/2555 (NIS2), OJ L 333, 27.12.2022"
+    url: "https://eur-lex.europa.eu/eli/dir/2022/2555/oj"
+  - key: ir2690
+    title: "Commission Implementing Regulation (EU) 2024/2690 — technical and methodological requirements of Art. 21(2)"
+    url: "https://eur-lex.europa.eu/eli/reg_impl/2024/2690/oj"
+    note:
+      it: "Vincolante solo per le categorie di soggetti del suo art. 1 (DNS, cloud, data center, MSP/MSSP…); qui usato come guida di buona pratica. Numeri delle sezioni dell'allegato da verificare."
+      en: "Binding only for the entity types of its Art. 1 (DNS, cloud, data centres, MSP/MSSP…); used here as good-practice guidance. Annex section numbers to verify."
+    uncertain: true
+  - key: dlgs138
+    title: "D.Lgs. 4 settembre 2024, n. 138 (recepimento NIS2)"
+    url: "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2024-09-04;138"
+    note:
+      it: "Art. 23 organi di amministrazione, art. 24 misure di gestione del rischio, art. 25 notifica degli incidenti. Numerazione dei commi da verificare sul testo vigente."
+      en: "Art. 23 management bodies, Art. 24 risk-management measures, Art. 25 incident notification. Paragraph numbering to verify on the text in force."
+  - key: acn
+    title: "ACN — determinazioni sulle specifiche di base (n. 164179/2025; n. 379907/2025)"
+    url: "https://www.acn.gov.it/portale/nis"
+    note:
+      it: "Misure di base per soggetti importanti (allegato 1) ed essenziali (allegato 2), organizzate secondo il Framework nazionale; incidenti significativi di base (allegati 3 e 4). Requisiti puntuali non riprodotti: da verificare sugli allegati vigenti."
+      en: "Baseline measures for important (annex 1) and essential (annex 2) entities, organized by the National Framework; baseline significant incidents (annexes 3 and 4). Individual requirements not reproduced: verify on the annexes in force."
+    uncertain: true
+  - key: fncs
+    title: "Framework Nazionale per la Cybersecurity e la Data Protection (ed. 2025) / NIST CSF 2.0 (NIST CSWP 29)"
+    url: "https://doi.org/10.6028/NIST.CSWP.29"
+domains:
+  - key: gov
+    name: {it: "Governance e responsabilità", en: "Governance and accountability"}
+    description: {it: "Art. 20 NIS2: gli organi di gestione approvano le misure, ne sorvegliano l'attuazione, si formano.", en: "NIS2 Art. 20: management bodies approve the measures, oversee their implementation, are trained."}
+  - key: a_risk
+    name: {it: "a) Analisi dei rischi e politiche di sicurezza", en: "(a) Risk analysis and security policies"}
+  - key: b_incident
+    name: {it: "b) Gestione degli incidenti", en: "(b) Incident handling"}
+  - key: c_continuity
+    name: {it: "c) Continuità operativa e gestione delle crisi", en: "(c) Business continuity and crisis management"}
+  - key: d_supply
+    name: {it: "d) Sicurezza della catena di approvvigionamento", en: "(d) Supply chain security"}
+  - key: e_acquisition
+    name: {it: "e) Acquisizione, sviluppo e manutenzione; vulnerabilità", en: "(e) Acquisition, development and maintenance; vulnerabilities"}
+  - key: f_effectiveness
+    name: {it: "f) Valutazione dell'efficacia delle misure", en: "(f) Assessing the effectiveness of the measures"}
+  - key: g_hygiene
+    name: {it: "g) Igiene informatica e formazione", en: "(g) Cyber hygiene and training"}
+  - key: h_crypto
+    name: {it: "h) Crittografia", en: "(h) Cryptography"}
+  - key: i_access
+    name: {it: "i) Risorse umane, controllo accessi, gestione degli asset", en: "(i) HR security, access control, asset management"}
+  - key: j_mfa
+    name: {it: "j) Autenticazione a più fattori e comunicazioni sicure", en: "(j) Multi-factor authentication and secured communications"}
+  - key: reporting
+    name: {it: "Notifica degli incidenti significativi", en: "Significant-incident reporting"}
+    description: {it: "Art. 23 NIS2, art. 25 D.Lgs. 138/2024: pre-notifica 24 h, notifica 72 h, relazione finale entro un mese.", en: "NIS2 Art. 23, It. D.Lgs. 138/2024 Art. 25: early warning 24 h, notification 72 h, final report within a month."}
+  - key: scope
+    name: {it: "Ambito e adempimenti nazionali", en: "Scope and national duties"}
+questions:
+  # ---- Governance -----------------------------------------------------------
+  - id: NIS2-GOV-01
+    domain: gov
+    refs: [{source: nis2, ref: "Art. 20(1)"}, {source: dlgs138, ref: "art. 23"}, {source: fncs, ref: "GV.RR, GV.OV"}]
+    weight: 5
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "L'organo di amministrazione ha approvato formalmente le misure di gestione del rischio cyber, incluse quelle per gli impianti (OT)?", en: "Has the management body formally approved the cybersecurity risk-management measures, including those for the plants (OT)?"}
+    guidance: {it: "Cercare una delibera o un verbale che approvi politica, piano e budget, non solo una mail del responsabile IT. Chiedere se l'OT è nel perimetro o è considerato «della produzione».", en: "Look for a board resolution or minutes approving policy, plan and budget, not just an IT manager's e-mail. Ask whether OT is in scope or left to «production»."}
+    evidence: {it: "Verbale/delibera, politica approvata con data e firma, piano di attuazione.", en: "Minutes/resolution, approved policy with date and signature, implementation plan."}
+    remediation: {it: "Portare in CdA politica e piano con le responsabilità per IT e OT; fissare una revisione almeno annuale.", en: "Take the policy and plan to the board with IT and OT responsibilities; set at least a yearly review."}
+  - id: NIS2-GOV-02
+    domain: gov
+    refs: [{source: nis2, ref: "Art. 20(1)"}, {source: dlgs138, ref: "art. 23"}, {source: fncs, ref: "GV.OV"}]
+    weight: 4
+    answer: maturity
+    effort: low
+    cost: low
+    text: {it: "Con quale maturità la direzione sorveglia l'attuazione delle misure (report periodici, indicatori, decisioni)?", en: "How mature is management's oversight of the measures' implementation (periodic reports, indicators, decisions)?"}
+    guidance: {it: "0 nessuna sorveglianza; 1 occasionale; 2 report su richiesta; 3 report periodico con indicatori; 4 indicatori con obiettivi e azioni decise; 5 miglioramento continuo misurato.", en: "0 none; 1 occasional; 2 reports on request; 3 periodic report with indicators; 4 indicators with targets and decided actions; 5 measured continual improvement."}
+    evidence: {it: "Ultimi report alla direzione, cruscotto indicatori, decisioni registrate.", en: "Latest management reports, indicator dashboard, recorded decisions."}
+    remediation: {it: "Definire 5–8 indicatori (patch, incidenti, formazione, backup verificati, accessi remoti) e un report trimestrale alla direzione.", en: "Define 5–8 indicators (patches, incidents, training, verified backups, remote access) and a quarterly report to management."}
+  - id: NIS2-GOV-03
+    domain: gov
+    refs: [{source: nis2, ref: "Art. 20(2)"}, {source: dlgs138, ref: "art. 23"}, {source: fncs, ref: "PR.AT"}]
+    weight: 3
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "I membri dell'organo di amministrazione hanno seguito una formazione sui rischi cyber e sul loro impatto sui servizi e sugli impianti?", en: "Have the members of the management body attended training on cyber risks and their impact on services and plants?"}
+    guidance: {it: "La Direttiva richiede la formazione dei membri degli organi di gestione e incoraggia quella dei dipendenti. Verificare date e contenuti.", en: "The Directive requires management-body members to follow training and encourages it for employees. Check dates and contents."}
+    evidence: {it: "Attestati, programma del corso, registro presenze.", en: "Certificates, course programme, attendance register."}
+    remediation: {it: "Pianificare una sessione annuale per il vertice con scenari reali (ransomware su impianto, fermo produzione).", en: "Plan a yearly session for top management with realistic scenarios (ransomware on a plant, production stop)."}
+  - id: NIS2-GOV-04
+    domain: gov
+    refs: [{source: dlgs138, ref: "art. 23", uncertain: true, note: "nomina del referente/punto di contatto: verificare articolo e comma"}, {source: fncs, ref: "GV.RR"}]
+    weight: 3
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Sono nominati e comunicati un responsabile della sicurezza e un punto di contatto per l'autorità, con un sostituto?", en: "Are a security officer and a point of contact for the authority appointed and communicated, with a deputy?"}
+    guidance: {it: "Il recepimento italiano prevede un punto di contatto sulla piattaforma ACN; verificare la designazione e la reperibilità (anche per l'OT).", en: "The Italian transposition provides for a point of contact on the ACN platform; check the appointment and availability (OT included)."}
+    evidence: {it: "Lettera di nomina, dati sulla piattaforma ACN, organigramma con ruoli.", en: "Letter of appointment, data on the ACN platform, organization chart with roles."}
+    remediation: {it: "Nominare titolare e sostituto, definire una matrice RACI IT/OT, aggiornare i dati sulla piattaforma.", en: "Appoint a holder and a deputy, define an IT/OT RACI matrix, update the platform data."}
+  # ---- (a) risk analysis and policies ----------------------------------------
+  - id: NIS2-A-01
+    domain: a_risk
+    refs: [{source: nis2, ref: "Art. 21(2)(a)"}, {source: dlgs138, ref: "art. 24"}, {source: fncs, ref: "GV.PO"}, {source: ir2690, ref: "Annex 1"}]
+    weight: 4
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Esiste una politica di sicurezza dei sistemi informativi e di rete che copre esplicitamente gli impianti, approvata e comunicata?", en: "Is there a network and information system security policy that explicitly covers the plants, approved and communicated?"}
+    guidance: {it: "Verificare che la politica nomini sistemi di controllo, reti di impianto, fornitori di automazione e accessi remoti, non solo PC e posta.", en: "Check that the policy names control systems, plant networks, automation suppliers and remote access, not just PCs and e-mail."}
+    evidence: {it: "Politica firmata, data di revisione, evidenza di comunicazione al personale.", en: "Signed policy, review date, evidence of communication to staff."}
+    remediation: {it: "Redigere o estendere la politica con un capitolo OT (zone, accessi, modifiche, backup, fornitori) e farla approvare.", en: "Write or extend the policy with an OT chapter (zones, access, changes, backups, suppliers) and have it approved."}
+  - id: NIS2-A-02
+    domain: a_risk
+    refs: [{source: nis2, ref: "Art. 21(1), 21(2)(a)"}, {source: dlgs138, ref: "art. 24"}, {source: fncs, ref: "ID.RA, GV.RM"}, {source: ir2690, ref: "Annex 2"}]
+    weight: 5
+    answer: maturity
+    effort: medium
+    cost: medium
+    text: {it: "Con quale maturità viene svolta l'analisi dei rischi cyber, compresi gli scenari sugli impianti (sicurezza delle persone, ambiente, produzione)?", en: "How mature is the cyber risk analysis, including plant scenarios (safety, environment, production)?"}
+    guidance: {it: "0 assente; 1 informale; 2 una tantum, solo IT; 3 metodo documentato, IT e OT, ripetuto; 4 integrato nella gestione dei rischi aziendali con criteri di accettazione; 5 aggiornato su eventi e misurato. Per l'OT è utile la valutazione per zone della IEC 62443-3-2.", en: "0 absent; 1 informal; 2 one-off, IT only; 3 documented method, IT and OT, repeated; 4 part of enterprise risk management with acceptance criteria; 5 event-driven and measured. For OT the zone-based assessment of IEC 62443-3-2 helps."}
+    evidence: {it: "Metodologia, registro dei rischi, piano di trattamento, data ultima revisione.", en: "Methodology, risk register, treatment plan, last review date."}
+    remediation: {it: "Adottare un metodo documentato (es. IEC 62443-3-2 per gli impianti), registro dei rischi con proprietari e piano di trattamento approvato.", en: "Adopt a documented method (e.g. IEC 62443-3-2 for plants), a risk register with owners and an approved treatment plan."}
+  - id: NIS2-A-03
+    domain: a_risk
+    refs: [{source: nis2, ref: "Art. 21(1)"}, {source: fncs, ref: "GV.OC"}]
+    weight: 3
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Sono identificati i servizi e i processi produttivi critici e le loro dipendenze (sistemi, reti, fornitori, utility)?", en: "Are the critical services and production processes identified, with their dependencies (systems, networks, suppliers, utilities)?"}
+    guidance: {it: "Serve a dimensionare misure proporzionate: quali linee fermano il fatturato, quali impattano la sicurezza, quanto possono stare ferme.", en: "Needed for proportionate measures: which lines stop revenue, which affect safety, how long they may stay down."}
+    evidence: {it: "Business impact analysis, mappa dei processi con RTO/RPO.", en: "Business impact analysis, process map with RTO/RPO."}
+    remediation: {it: "Svolgere una BIA con produzione e manutenzione, assegnando criticità e tempi di ripristino per linea.", en: "Run a BIA with production and maintenance, assigning criticality and recovery times per line."}
+  # ---- (b) incident handling -------------------------------------------------
+  - id: NIS2-B-01
+    domain: b_incident
+    refs: [{source: nis2, ref: "Art. 21(2)(b)"}, {source: dlgs138, ref: "art. 24"}, {source: fncs, ref: "RS.MA"}, {source: ir2690, ref: "Annex 3"}]
+    weight: 5
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Esiste una procedura di gestione degli incidenti con ruoli, classificazione, escalation e casi specifici per gli impianti?", en: "Is there an incident handling procedure with roles, classification, escalation and plant-specific cases?"}
+    guidance: {it: "Verificare chi decide di isolare una rete di impianto o fermare una linea, e se la manutenzione sa riconoscere un evento cyber.", en: "Check who decides to isolate a plant network or stop a line, and whether maintenance can recognise a cyber event."}
+    evidence: {it: "Procedura, schede per scenario (ransomware, accesso remoto anomalo, PLC modificato), registro incidenti.", en: "Procedure, scenario playbooks (ransomware, anomalous remote access, modified PLC), incident log."}
+    remediation: {it: "Scrivere la procedura con playbook OT e contatti 24/7 (incluso integratore e costruttori), e provarla.", en: "Write the procedure with OT playbooks and 24/7 contacts (integrator and OEMs included), and test it."}
+  - id: NIS2-B-02
+    domain: b_incident
+    refs: [{source: nis2, ref: "Art. 21(2)(b)"}, {source: fncs, ref: "DE.CM, DE.AE"}, {source: ir2690, ref: "Annex 3"}]
+    weight: 4
+    answer: maturity
+    effort: high
+    cost: high
+    text: {it: "Con quale maturità sono rilevati gli eventi anomali sulle reti e sui sistemi di impianto (log, monitoraggio, allarmi)?", en: "How mature is the detection of anomalous events on plant networks and systems (logs, monitoring, alerts)?"}
+    guidance: {it: "0 nessun log; 1 log locali non letti; 2 raccolta centrale parziale; 3 raccolta centrale e regole di allarme IT+OT; 4 monitoraggio passivo del traffico industriale e analisi; 5 SOC con casi d'uso OT e misure di efficacia.", en: "0 no logs; 1 local logs nobody reads; 2 partial central collection; 3 central collection with IT+OT alert rules; 4 passive monitoring of industrial traffic and analysis; 5 SOC with OT use cases and effectiveness metrics."}
+    evidence: {it: "Architettura di logging, elenco sorgenti, esempi di allarmi, tempi di presa in carico.", en: "Logging architecture, source list, sample alerts, response times."}
+    remediation: {it: "Centralizzare i log di firewall, server SCADA, accessi remoti; introdurre il monitoraggio passivo della rete di impianto.", en: "Centralise firewall, SCADA server and remote-access logs; introduce passive monitoring of the plant network."}
+  - id: NIS2-B-03
+    domain: b_incident
+    refs: [{source: nis2, ref: "Art. 21(2)(b)"}, {source: fncs, ref: "RS.AN"}]
+    weight: 2
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Dopo un incidente si svolge un'analisi delle cause con azioni di miglioramento tracciate?", en: "After an incident, is a root-cause analysis carried out with tracked improvement actions?"}
+    guidance: {it: "Chiedere l'ultimo incidente (anche minore) e cosa è cambiato dopo.", en: "Ask for the last incident (even minor) and what changed afterwards."}
+    evidence: {it: "Rapporti post-incidente, azioni con responsabile e scadenza.", en: "Post-incident reports, actions with owner and due date."}
+    remediation: {it: "Introdurre un modello di rapporto post-incidente e tracciare le azioni fino alla chiusura.", en: "Introduce a post-incident report template and track actions to closure."}
+  # ---- (c) business continuity -----------------------------------------------
+  - id: NIS2-C-01
+    domain: c_continuity
+    refs: [{source: nis2, ref: "Art. 21(2)(c)"}, {source: dlgs138, ref: "art. 24"}, {source: fncs, ref: "PR.DS, RC.RP"}, {source: ir2690, ref: "Annex 4"}]
+    weight: 5
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "Esistono backup delle configurazioni di impianto (programmi PLC, progetti HMI/SCADA, configurazioni di rete) conservati offline o immutabili?", en: "Are there backups of plant configurations (PLC programs, HMI/SCADA projects, network configurations) kept offline or immutable?"}
+    guidance: {it: "Un ransomware cifra anche i backup raggiungibili dalla rete. Verificare l'ultima copia di un PLC critico e dove si trova.", en: "Ransomware encrypts backups reachable over the network too. Check the latest copy of a critical PLC program and where it is."}
+    evidence: {it: "Elenco backup per asset, data ultima copia, supporto offline/immutabile.", en: "Backup list per asset, date of last copy, offline/immutable medium."}
+    remediation: {it: "Inventariare cosa salvare per ogni asset, automatizzare dove possibile e tenere una copia offline aggiornata dopo ogni modifica.", en: "Inventory what to back up per asset, automate where possible and keep an offline copy updated after every change."}
+  - id: NIS2-C-02
+    domain: c_continuity
+    refs: [{source: nis2, ref: "Art. 21(2)(c)"}, {source: fncs, ref: "RC.RP"}]
+    weight: 4
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Il ripristino da backup è stato provato negli ultimi 12 mesi su almeno un sistema di impianto, misurando i tempi?", en: "Has a restore from backup been tested in the last 12 months on at least one plant system, measuring the time taken?"}
+    guidance: {it: "Un backup mai ripristinato non è un backup. Chiedere il verbale della prova.", en: "A backup never restored is not a backup. Ask for the test report."}
+    evidence: {it: "Verbale di prova di ripristino con tempi e problemi riscontrati.", en: "Restore test report with timings and issues found."}
+    remediation: {it: "Pianificare una prova di ripristino annuale per sistema critico (server SCADA, historian, PLC di linea).", en: "Plan a yearly restore test per critical system (SCADA server, historian, line PLC)."}
+  - id: NIS2-C-03
+    domain: c_continuity
+    refs: [{source: nis2, ref: "Art. 21(2)(c)"}, {source: fncs, ref: "RC.RP, RC.CO"}, {source: ir2690, ref: "Annex 4"}]
+    weight: 4
+    answer: maturity
+    effort: medium
+    cost: medium
+    text: {it: "Con quale maturità sono definiti il piano di continuità, il disaster recovery e la gestione della crisi (incluso il funzionamento degradato o manuale degli impianti)?", en: "How mature are the continuity plan, disaster recovery and crisis management (including degraded or manual plant operation)?"}
+    guidance: {it: "0 nulla; 1 idee non scritte; 2 piano IT; 3 piano IT+OT con RTO per linea; 4 piano provato con esercitazioni; 5 esercitazioni regolari con miglioramenti misurati.", en: "0 nothing; 1 unwritten ideas; 2 IT plan; 3 IT+OT plan with RTO per line; 4 plan tested with exercises; 5 regular exercises with measured improvements."}
+    evidence: {it: "Piano di continuità, piano di DR, verbale dell'ultima esercitazione, catena di comando di crisi.", en: "Continuity plan, DR plan, latest exercise report, crisis chain of command."}
+    remediation: {it: "Definire RTO/RPO per linea, procedure di marcia manuale e un'esercitazione annuale da tavolo con la produzione.", en: "Define RTO/RPO per line, manual-operation procedures and a yearly tabletop exercise with production."}
+  # ---- (d) supply chain ------------------------------------------------------
+  - id: NIS2-D-01
+    domain: d_supply
+    refs: [{source: nis2, ref: "Art. 21(2)(d), 21(3)"}, {source: dlgs138, ref: "art. 24"}, {source: fncs, ref: "GV.SC"}, {source: ir2690, ref: "Annex 5"}]
+    weight: 4
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Esiste un elenco dei fornitori diretti rilevanti per la sicurezza (integratori, costruttori di macchine, manutentori, cloud) con la loro criticità?", en: "Is there a list of the direct suppliers relevant to security (integrators, machine builders, maintainers, cloud) with their criticality?"}
+    guidance: {it: "L'art. 21(3) chiede di considerare le vulnerabilità specifiche di ciascun fornitore e la qualità dei loro prodotti e pratiche.", en: "Art. 21(3) asks to consider each supplier's specific vulnerabilities and the quality of their products and practices."}
+    evidence: {it: "Registro fornitori con classificazione, referenti e servizi.", en: "Supplier register with classification, contacts and services."}
+    remediation: {it: "Censire i fornitori con accesso o impatto sugli impianti e classificarli per criticità.", en: "List the suppliers with access to or impact on the plants and rank them by criticality."}
+  - id: NIS2-D-02
+    domain: d_supply
+    refs: [{source: nis2, ref: "Art. 21(2)(d)"}, {source: fncs, ref: "GV.SC"}, {source: ir2690, ref: "Annex 5"}]
+    weight: 4
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "I contratti con i fornitori critici contengono requisiti di sicurezza (notifica incidenti, accessi remoti, patch, fine supporto, diritto di verifica)?", en: "Do contracts with critical suppliers contain security requirements (incident notification, remote access, patches, end of support, right to audit)?"}
+    guidance: {it: "Per macchine e sistemi di automazione chiedere anche il supporto di sicurezza per la vita utile e la documentazione (es. requisiti IEC 62443-2-4 / 4-1 per integratori e costruttori).", en: "For machines and automation systems also ask for security support over the service life and documentation (e.g. IEC 62443-2-4 / 4-1 requirements for integrators and builders)."}
+    evidence: {it: "Clausole contrattuali tipo, capitolati di acquisto, questionari ai fornitori.", en: "Standard contract clauses, purchase specifications, supplier questionnaires."}
+    remediation: {it: "Introdurre un allegato di sicurezza standard per contratti e ordini di macchine/impianti.", en: "Introduce a standard security annex for contracts and machine/plant orders."}
+  - id: NIS2-D-03
+    domain: d_supply
+    refs: [{source: nis2, ref: "Art. 21(2)(d)"}, {source: fncs, ref: "GV.SC, PR.AA"}]
+    weight: 5
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "Gli accessi remoti dei fornitori agli impianti passano da un punto controllato, nominativo, autorizzato caso per caso e registrato?", en: "Does supplier remote access to the plants go through a controlled, named, case-by-case authorized and logged point?"}
+    guidance: {it: "Cercare router/VPN dei costruttori lasciati sempre attivi, TeamViewer su HMI, credenziali condivise.", en: "Look for builders' always-on routers/VPNs, TeamViewer on HMIs, shared credentials."}
+    evidence: {it: "Architettura degli accessi remoti, registro sessioni, procedura di autorizzazione.", en: "Remote-access architecture, session log, authorization procedure."}
+    remediation: {it: "Centralizzare gli accessi remoti su una soluzione con utenti nominativi, MFA, approvazione e registrazione; rimuovere i canali diretti.", en: "Centralise remote access on a solution with named users, MFA, approval and recording; remove direct channels."}
+  # ---- (e) acquisition, development, maintenance, vulnerabilities -----------
+  - id: NIS2-E-01
+    domain: e_acquisition
+    refs: [{source: nis2, ref: "Art. 21(2)(e)"}, {source: dlgs138, ref: "art. 24"}, {source: fncs, ref: "ID.RA, PR.PS"}, {source: ir2690, ref: "Annex 6"}]
+    weight: 5
+    answer: maturity
+    effort: high
+    cost: medium
+    text: {it: "Con quale maturità sono gestite le vulnerabilità e gli aggiornamenti di sistemi IT e OT (fonti, valutazione, compensazioni dove non si può aggiornare)?", en: "How mature is the handling of vulnerabilities and updates of IT and OT systems (sources, assessment, compensating controls where updating is not possible)?"}
+    guidance: {it: "In OT spesso non si può aggiornare: conta che la vulnerabilità sia nota, valutata e compensata (segmentazione, regole firewall, monitoraggio). 0 nulla … 3 processo documentato con fonti (bollettini dei costruttori, avvisi CSIRT) … 5 misurato con tempi di trattamento.", en: "In OT updating is often impossible: what counts is that the vulnerability is known, assessed and compensated (segmentation, firewall rules, monitoring). 0 nothing … 3 documented process with sources (vendor advisories, CSIRT alerts) … 5 measured with treatment times."}
+    evidence: {it: "Procedura, registro vulnerabilità per asset, decisioni di accettazione/compensazione.", en: "Procedure, vulnerability register per asset, acceptance/compensation decisions."}
+    remediation: {it: "Collegare l'inventario degli asset alle fonti di avvisi, valutare periodicamente e documentare le misure compensative.", en: "Link the asset inventory to advisory sources, assess periodically and document compensating measures."}
+  - id: NIS2-E-02
+    domain: e_acquisition
+    refs: [{source: nis2, ref: "Art. 21(2)(e)"}, {source: fncs, ref: "PR.PS"}, {source: ir2690, ref: "Annex 6"}]
+    weight: 3
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Le modifiche ai sistemi di impianto (programmi, configurazioni, firmware) seguono una gestione delle modifiche con approvazione, test e ritorno indietro?", en: "Do changes to plant systems (programs, configurations, firmware) follow change management with approval, testing and rollback?"}
+    guidance: {it: "Chiedere come si sa chi ha modificato un PLC e quando.", en: "Ask how one knows who changed a PLC and when."}
+    evidence: {it: "Procedura di change, registro modifiche, confronto versioni.", en: "Change procedure, change log, version comparison."}
+    remediation: {it: "Introdurre richieste di modifica tracciate e il confronto periodico tra programma in esercizio e copia di riferimento.", en: "Introduce tracked change requests and a periodic comparison between the running program and the reference copy."}
+  - id: NIS2-E-03
+    domain: e_acquisition
+    refs: [{source: nis2, ref: "Art. 21(2)(e)"}, {source: fncs, ref: "GV.SC, PR.PS"}]
+    weight: 3
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Negli acquisti di nuovi impianti e software sono richiesti requisiti di sicurezza (livello di sicurezza, hardening, documentazione, supporto)?", en: "Are security requirements (security level, hardening, documentation, support) specified when buying new plants and software?"}
+    guidance: {it: "È il momento più economico per ottenere sicurezza: dopo l'installazione costa molto di più.", en: "It is the cheapest moment to get security: after installation it costs much more."}
+    evidence: {it: "Capitolati, specifiche tecniche, verbali di collaudo con prove di sicurezza.", en: "Specifications, technical requirements, acceptance reports with security tests."}
+    remediation: {it: "Aggiungere ai capitolati requisiti minimi di sicurezza e una verifica in collaudo (FAT/SAT).", en: "Add minimum security requirements to specifications and a check at acceptance (FAT/SAT)."}
+  - id: NIS2-E-04
+    domain: e_acquisition
+    refs: [{source: nis2, ref: "Art. 21(2)(e), Art. 12"}, {source: fncs, ref: "ID.RA"}]
+    weight: 2
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Esiste un canale per ricevere segnalazioni di vulnerabilità (divulgazione coordinata) sui prodotti o servizi dell'organizzazione?", en: "Is there a channel to receive vulnerability reports (coordinated disclosure) on the organization's products or services?"}
+    guidance: {it: "Rilevante soprattutto per chi produce macchine o software; altrimenti può essere non applicabile.", en: "Relevant mainly for makers of machines or software; otherwise it may be not applicable."}
+    evidence: {it: "Pagina o indirizzo dedicato, procedura di gestione delle segnalazioni.", en: "Dedicated page or address, report handling procedure."}
+    remediation: {it: "Pubblicare un indirizzo dedicato e una procedura di gestione delle segnalazioni.", en: "Publish a dedicated address and a report handling procedure."}
+  # ---- (f) effectiveness -----------------------------------------------------
+  - id: NIS2-F-01
+    domain: f_effectiveness
+    refs: [{source: nis2, ref: "Art. 21(2)(f)"}, {source: dlgs138, ref: "art. 24"}, {source: fncs, ref: "ID.IM, GV.OV"}, {source: ir2690, ref: "Annex 7"}]
+    weight: 4
+    answer: maturity
+    effort: medium
+    cost: medium
+    text: {it: "Con quale maturità si valuta l'efficacia delle misure (audit interni, verifiche tecniche, penetration test calibrati per l'OT, indicatori)?", en: "How mature is the assessment of the measures' effectiveness (internal audits, technical checks, OT-appropriate penetration tests, indicators)?"}
+    guidance: {it: "0 mai; 1 occasionale; 2 verifiche tecniche sporadiche; 3 programma annuale di verifiche; 4 programma con indicatori e azioni; 5 miglioramento continuo misurato. Questo assessment stesso è un'evidenza.", en: "0 never; 1 occasional; 2 sporadic technical checks; 3 yearly check programme; 4 programme with indicators and actions; 5 measured continual improvement. This assessment itself is evidence."}
+    evidence: {it: "Programma di audit, rapporti, piano delle azioni e stato.", en: "Audit programme, reports, action plan and status."}
+    remediation: {it: "Pianificare un ciclo annuale: assessment, verifica tecnica, riesame della direzione, azioni.", en: "Plan a yearly cycle: assessment, technical check, management review, actions."}
+  - id: NIS2-F-02
+    domain: f_effectiveness
+    refs: [{source: nis2, ref: "Art. 21(4)"}, {source: dlgs138, ref: "art. 24"}, {source: fncs, ref: "ID.IM"}]
+    weight: 3
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Quando si rileva una non conformità alle misure, si adottano senza indebito ritardo azioni correttive tracciate?", en: "When non-compliance with the measures is found, are tracked corrective actions taken without undue delay?"}
+    guidance: {it: "Verificare che le carenze emerse (anche da questo assessment) abbiano responsabile e scadenza.", en: "Check that the gaps found (this assessment's included) have an owner and a due date."}
+    evidence: {it: "Registro azioni correttive con stato.", en: "Corrective action register with status."}
+    remediation: {it: "Trasformare ogni carenza in un'azione con responsabile e scadenza e riesaminarle mensilmente.", en: "Turn each gap into an action with owner and due date and review them monthly."}
+  # ---- (g) hygiene and training ----------------------------------------------
+  - id: NIS2-G-01
+    domain: g_hygiene
+    refs: [{source: nis2, ref: "Art. 21(2)(g)"}, {source: dlgs138, ref: "art. 24"}, {source: fncs, ref: "PR.AT"}, {source: ir2690, ref: "Annex 8"}]
+    weight: 4
+    answer: maturity
+    effort: low
+    cost: low
+    text: {it: "Con quale maturità è erogata la formazione di sicurezza al personale, inclusi operatori e manutentori di impianto?", en: "How mature is security training for staff, plant operators and maintainers included?"}
+    guidance: {it: "0 nessuna; 1 occasionale; 2 solo uffici; 3 programma annuale con contenuti per ruolo (OT incluso); 4 con verifiche di apprendimento e simulazioni; 5 misurata e migliorata.", en: "0 none; 1 occasional; 2 offices only; 3 yearly programme with role-based content (OT included); 4 with learning checks and simulations; 5 measured and improved."}
+    evidence: {it: "Piano formativo, registro presenze, materiali per ruolo.", en: "Training plan, attendance register, role-based materials."}
+    remediation: {it: "Introdurre moduli brevi per operatori e manutentori (USB, accessi remoti, segnalazione anomalie).", en: "Introduce short modules for operators and maintainers (USB, remote access, reporting anomalies)."}
+  - id: NIS2-G-02
+    domain: g_hygiene
+    refs: [{source: nis2, ref: "Art. 21(2)(g)"}, {source: fncs, ref: "PR.PS"}, {source: ir2690, ref: "Annex 8"}]
+    weight: 4
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Sono applicate pratiche di igiene di base su PC e server di impianto (account non privilegiati, servizi inutili disattivati, antimalware o whitelisting, controllo dei supporti rimovibili)?", en: "Are basic hygiene practices applied on plant PCs and servers (non-privileged accounts, unneeded services disabled, anti-malware or allow-listing, removable media control)?"}
+    guidance: {it: "Visitare una postazione HMI e una di ingegneria: chiavette USB, utenti amministratori, software non necessari.", en: "Visit an HMI and an engineering workstation: USB sticks, admin users, unneeded software."}
+    evidence: {it: "Standard di hardening, verifica a campione, politica sui supporti rimovibili.", en: "Hardening standard, sample check, removable media policy."}
+    remediation: {it: "Definire uno standard di hardening per le postazioni di impianto e una stazione di controllo dei supporti rimovibili.", en: "Define a hardening standard for plant workstations and a removable media scanning station."}
+  # ---- (h) cryptography -------------------------------------------------------
+  - id: NIS2-H-01
+    domain: h_crypto
+    refs: [{source: nis2, ref: "Art. 21(2)(h)"}, {source: dlgs138, ref: "art. 24"}, {source: fncs, ref: "PR.DS"}, {source: ir2690, ref: "Annex 9"}]
+    weight: 3
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Esiste una politica sull'uso della crittografia (dove cifrare, algoritmi, gestione chiavi e certificati) che tenga conto dei limiti dei dispositivi di campo?", en: "Is there a policy on the use of cryptography (where to encrypt, algorithms, key and certificate management) that considers field devices' limits?"}
+    guidance: {it: "Molti protocolli industriali non cifrano: la politica deve dire dove si compensa (segmentazione, tunnel cifrati sui collegamenti esterni).", en: "Many industrial protocols do not encrypt: the policy must say where this is compensated (segmentation, encrypted tunnels on external links)."}
+    evidence: {it: "Politica crittografica, inventario certificati e scadenze.", en: "Cryptography policy, certificate inventory and expiry dates."}
+    remediation: {it: "Redigere la politica e un inventario dei certificati con scadenze e responsabili.", en: "Write the policy and a certificate inventory with expiry dates and owners."}
+  - id: NIS2-H-02
+    domain: h_crypto
+    refs: [{source: nis2, ref: "Art. 21(2)(h)"}, {source: fncs, ref: "PR.DS"}]
+    weight: 4
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "I dati di impianto che attraversano reti non fidate (internet, reti di terzi, cloud) sono cifrati e autenticati?", en: "Is plant data crossing untrusted networks (internet, third-party networks, cloud) encrypted and authenticated?"}
+    guidance: {it: "Telemetria verso il cloud, collegamenti tra stabilimenti, teleassistenza.", en: "Telemetry to the cloud, links between plants, remote support."}
+    evidence: {it: "Schema dei flussi esterni con protocolli (TLS, IPsec, VPN).", en: "External flow diagram with protocols (TLS, IPsec, VPN)."}
+    remediation: {it: "Portare tutti i flussi esterni su canali cifrati e autenticati; eliminare protocolli in chiaro su internet.", en: "Move all external flows to encrypted, authenticated channels; remove clear-text protocols over the internet."}
+  # ---- (i) HR, access control, asset management --------------------------------
+  - id: NIS2-I-01
+    domain: i_access
+    refs: [{source: nis2, ref: "Art. 21(2)(i)"}, {source: dlgs138, ref: "art. 24"}, {source: fncs, ref: "ID.AM"}, {source: ir2690, ref: "Annex 12"}]
+    weight: 5
+    answer: maturity
+    effort: medium
+    cost: medium
+    text: {it: "Con quale maturità è tenuto l'inventario degli asset IT e OT (PLC, HMI, switch, PC, firmware, posizione, proprietario)?", en: "How mature is the inventory of IT and OT assets (PLCs, HMIs, switches, PCs, firmware, location, owner)?"}
+    guidance: {it: "0 nessuno; 1 foglio parziale; 2 foglio completo ma non aggiornato; 3 inventario aggiornato con versioni firmware; 4 scoperta automatica e riconciliazione; 5 integrato con vulnerabilità e modifiche.", en: "0 none; 1 partial sheet; 2 complete sheet not kept up to date; 3 up-to-date inventory with firmware versions; 4 automatic discovery and reconciliation; 5 integrated with vulnerabilities and changes."}
+    evidence: {it: "Inventario, data di aggiornamento, confronto a campione con l'impianto.", en: "Inventory, update date, sample comparison with the plant."}
+    remediation: {it: "Costruire l'inventario per zone con versioni firmware e proprietari; prevedere la scoperta passiva per mantenerlo.", en: "Build the inventory per zone with firmware versions and owners; plan passive discovery to keep it current."}
+  - id: NIS2-I-02
+    domain: i_access
+    refs: [{source: nis2, ref: "Art. 21(2)(i)"}, {source: fncs, ref: "PR.AA"}, {source: ir2690, ref: "Annex 11"}]
+    weight: 5
+    answer: ynp
+    effort: medium
+    cost: low
+    text: {it: "Gli accessi ai sistemi di impianto sono nominativi, basati sui ruoli e con minimo privilegio (niente utenze condivise non giustificate)?", en: "Is access to plant systems named, role-based and least-privilege (no unjustified shared accounts)?"}
+    guidance: {it: "Le utenze condivise sulle HMI sono comuni: se inevitabili, devono essere compensate (accesso fisico controllato, registrazione dei turni).", en: "Shared HMI accounts are common: where unavoidable they must be compensated (controlled physical access, shift records)."}
+    evidence: {it: "Matrice ruoli/permessi, elenco utenze per sistema, eccezioni motivate.", en: "Role/permission matrix, account list per system, justified exceptions."}
+    remediation: {it: "Definire i ruoli di impianto, eliminare le utenze generiche dove possibile e documentare le eccezioni.", en: "Define plant roles, remove generic accounts where possible and document the exceptions."}
+  - id: NIS2-I-03
+    domain: i_access
+    refs: [{source: nis2, ref: "Art. 21(2)(i)"}, {source: fncs, ref: "PR.AA"}, {source: ir2690, ref: "Annex 11"}]
+    weight: 4
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Le utenze sono riviste periodicamente e disattivate tempestivamente quando una persona o un fornitore cessa l'incarico?", en: "Are accounts reviewed periodically and disabled promptly when a person or supplier leaves?"}
+    guidance: {it: "Chiedere quando è stata fatta l'ultima revisione e un esempio di uscita recente.", en: "Ask when the last review was done and for an example of a recent leaver."}
+    evidence: {it: "Verbale di revisione accessi, procedura di uscita.", en: "Access review record, leaver procedure."}
+    remediation: {it: "Introdurre una revisione semestrale degli accessi IT e OT e un collegamento con le uscite del personale.", en: "Introduce a six-monthly IT and OT access review and a link with staff departures."}
+  - id: NIS2-I-04
+    domain: i_access
+    refs: [{source: nis2, ref: "Art. 21(2)(i)"}, {source: fncs, ref: "GV.RR, PR.AT"}, {source: ir2690, ref: "Annex 10"}]
+    weight: 2
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "La sicurezza delle risorse umane è curata (responsabilità nei mansionari, riservatezza, procedure di ingresso, cambio ruolo e uscita)?", en: "Is human resources security addressed (responsibilities in job descriptions, confidentiality, joiner, mover and leaver procedures)?"}
+    guidance: {it: "Verificare anche i lavoratori interinali e i manutentori esterni presenti in stabilimento.", en: "Check temporary workers and external maintainers on site too."}
+    evidence: {it: "Mansionari, accordi di riservatezza, procedure HR.", en: "Job descriptions, confidentiality agreements, HR procedures."}
+    remediation: {it: "Aggiungere le responsabilità di sicurezza ai mansionari e una checklist ingresso/uscita condivisa con IT e OT.", en: "Add security responsibilities to job descriptions and a joiner/leaver checklist shared with IT and OT."}
+  - id: NIS2-I-05
+    domain: i_access
+    refs: [{source: nis2, ref: "Art. 21(2)(i)"}, {source: fncs, ref: "PR.AA, PR.IR"}, {source: ir2690, ref: "Annex 13"}]
+    weight: 3
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "L'accesso fisico a quadri, sale server, armadi di rete e postazioni di ingegneria è controllato?", en: "Is physical access to control cabinets, server rooms, network cabinets and engineering stations controlled?"}
+    guidance: {it: "Un armadio di rete aperto in reparto vanifica molte misure logiche.", en: "An open network cabinet on the shop floor defeats many logical measures."}
+    evidence: {it: "Sopralluogo, registro accessi, chiavi/badge.", en: "Site walk, access log, keys/badges."}
+    remediation: {it: "Chiudere armadi e quadri, controllare le chiavi e registrare gli accessi alle aree tecniche.", en: "Lock cabinets and panels, control keys and log access to technical areas."}
+  # ---- (j) MFA and secured communications --------------------------------------
+  - id: NIS2-J-01
+    domain: j_mfa
+    refs: [{source: nis2, ref: "Art. 21(2)(j)"}, {source: dlgs138, ref: "art. 24"}, {source: fncs, ref: "PR.AA"}, {source: ir2690, ref: "Annex 11"}]
+    weight: 5
+    answer: ynp
+    effort: medium
+    cost: medium
+    text: {it: "L'autenticazione a più fattori è usata per gli accessi remoti, gli amministratori e gli accessi da reti non fidate, OT incluso?", en: "Is multi-factor authentication used for remote access, administrators and access from untrusted networks, OT included?"}
+    guidance: {it: "Priorità: accessi remoti agli impianti, VPN, amministratori di dominio, posta. Sulle HMI locali può non essere praticabile.", en: "Priority: remote access to the plants, VPN, domain administrators, e-mail. On local HMIs it may not be practical."}
+    evidence: {it: "Configurazione VPN/accesso remoto, elenco sistemi con MFA, eccezioni.", en: "VPN/remote-access configuration, list of systems with MFA, exceptions."}
+    remediation: {it: "Attivare MFA su VPN, accessi remoti dei fornitori e account amministrativi.", en: "Enable MFA on VPN, supplier remote access and administrative accounts."}
+  - id: NIS2-J-02
+    domain: j_mfa
+    refs: [{source: nis2, ref: "Art. 21(2)(j)"}, {source: fncs, ref: "RS.CO"}]
+    weight: 2
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Sono disponibili comunicazioni sicure e di emergenza (fuori dai sistemi potenzialmente compromessi) per la gestione delle crisi?", en: "Are secured and emergency communications (outside possibly compromised systems) available for crisis management?"}
+    guidance: {it: "Se la posta aziendale è cifrata dal ransomware, come si coordina il gruppo di crisi? Rubrica cartacea, canale alternativo.", en: "If corporate e-mail is encrypted by ransomware, how does the crisis team coordinate? Paper contact list, alternative channel."}
+    evidence: {it: "Rubrica di emergenza, canale alternativo definito e provato.", en: "Emergency contact list, alternative channel defined and tested."}
+    remediation: {it: "Definire e provare un canale di emergenza indipendente e una rubrica offline.", en: "Define and test an independent emergency channel and an offline contact list."}
+  # ---- reporting ---------------------------------------------------------------
+  - id: NIS2-R-01
+    domain: reporting
+    refs: [{source: nis2, ref: "Art. 23(1), 23(3)"}, {source: dlgs138, ref: "art. 25"}, {source: acn, ref: "allegati 3 e 4 (incidenti significativi di base)", uncertain: true}]
+    weight: 5
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "Sono definiti i criteri per riconoscere un incidente significativo (impatto sui servizi, perdite, danni a terzi) e chi lo decide?", en: "Are the criteria to recognise a significant incident (impact on services, losses, harm to others) defined, and who decides?"}
+    guidance: {it: "Art. 23(3) NIS2: grave perturbazione operativa o perdite finanziarie, o danni materiali o immateriali considerevoli ad altri. Le determinazioni ACN definiscono incidenti significativi di base: verificarne il testo vigente.", en: "NIS2 Art. 23(3): severe operational disruption or financial loss, or considerable material or non-material damage to others. The ACN determinations define baseline significant incidents: check the text in force."}
+    evidence: {it: "Procedura con criteri di significatività e responsabile della decisione.", en: "Procedure with significance criteria and decision owner."}
+    remediation: {it: "Inserire nella procedura incidenti una matrice di significatività e il responsabile della notifica.", en: "Add a significance matrix and the notification owner to the incident procedure."}
+  - id: NIS2-R-02
+    domain: reporting
+    refs: [{source: nis2, ref: "Art. 23(4)(a)-(b)"}, {source: dlgs138, ref: "art. 25", note: "numerazione dei commi da verificare"}]
+    weight: 5
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "L'organizzazione è in grado di inviare al CSIRT la pre-notifica entro 24 ore e la notifica entro 72 ore dalla conoscenza di un incidente significativo, anche di notte e nei festivi?", en: "Can the organization send the CSIRT the early warning within 24 hours and the notification within 72 hours of becoming aware of a significant incident, at night and on holidays too?"}
+    guidance: {it: "Verificare accesso al portale, modelli precompilati, reperibilità. La pre-notifica indica se l'incidente può derivare da atti illegittimi o malevoli o avere impatto transfrontaliero; la notifica aggiorna con una valutazione iniziale di gravità, impatto e indicatori di compromissione.", en: "Check portal access, pre-filled templates, on-call availability. The early warning says whether the incident may be caused by unlawful or malicious acts or have a cross-border impact; the notification updates it with an initial assessment of severity, impact and indicators of compromise."}
+    evidence: {it: "Procedura con tempi, modelli, credenziali di accesso al portale, prova simulata.", en: "Procedure with deadlines, templates, portal credentials, simulated test."}
+    remediation: {it: "Preparare modelli 24h/72h/finale, una reperibilità e una prova simulata annuale.", en: "Prepare 24h/72h/final templates, an on-call rota and a yearly simulated test."}
+  - id: NIS2-R-03
+    domain: reporting
+    refs: [{source: nis2, ref: "Art. 23(4)(c)-(d)"}, {source: dlgs138, ref: "art. 25"}]
+    weight: 3
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "È previsto chi redige la relazione intermedia (su richiesta) e la relazione finale entro un mese dalla notifica, con cause, misure e impatto transfrontaliero?", en: "Is it set who writes the intermediate report (on request) and the final report within a month of the notification, with causes, measures and cross-border impact?"}
+    guidance: {it: "La relazione finale richiede l'analisi delle cause: collegarla al processo post-incidente.", en: "The final report needs the root-cause analysis: link it to the post-incident process."}
+    evidence: {it: "Modello di relazione finale, responsabile.", en: "Final report template, owner."}
+    remediation: {it: "Assegnare la responsabilità e preparare il modello di relazione finale.", en: "Assign the responsibility and prepare the final report template."}
+  - id: NIS2-R-04
+    domain: reporting
+    refs: [{source: nis2, ref: "Art. 23(1)"}, {source: fncs, ref: "RS.CO"}]
+    weight: 2
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "È definito come informare senza indebito ritardo i destinatari dei servizi colpiti da un incidente significativo, quando opportuno?", en: "Is it defined how to inform, without undue delay, the recipients of services affected by a significant incident, where appropriate?"}
+    guidance: {it: "Clienti a cui non si consegna, altri soggetti della filiera.", en: "Customers whose deliveries stop, others in the supply chain."}
+    evidence: {it: "Piano di comunicazione di crisi, modelli.", en: "Crisis communication plan, templates."}
+    remediation: {it: "Aggiungere al piano di crisi i modelli di comunicazione ai clienti e chi li approva.", en: "Add customer communication templates and their approver to the crisis plan."}
+  # ---- scope and national duties ----------------------------------------------
+  - id: NIS2-S-01
+    domain: scope
+    refs: [{source: nis2, ref: "Art. 2, Art. 3, Annex I-II"}, {source: dlgs138, ref: "art. 3, allegati I-IV", uncertain: true, note: "verificare la corrispondenza degli allegati del decreto"}]
+    weight: 3
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "L'organizzazione ha verificato e documentato se rientra nell'ambito (settore, dimensione) e come soggetto essenziale o importante?", en: "Has the organization checked and documented whether it is in scope (sector, size) and as an essential or important entity?"}
+    guidance: {it: "La manifattura di alcuni prodotti (Allegato II NIS2) e la produzione alimentare sono settori critici; contano anche le società del gruppo.", en: "Manufacturing of some products (NIS2 Annex II) and food production are critical sectors; group companies count too."}
+    evidence: {it: "Analisi di applicabilità documentata, eventuale comunicazione dell'autorità.", en: "Documented applicability analysis, any communication from the authority."}
+    remediation: {it: "Documentare l'analisi di applicabilità con codici ATECO/NACE e dati dimensionali.", en: "Document the applicability analysis with NACE codes and size data."}
+  - id: NIS2-S-02
+    domain: scope
+    refs: [{source: nis2, ref: "Art. 3(3)-(4)"}, {source: dlgs138, ref: "art. 7", uncertain: true, note: "registrazione annuale sulla piattaforma ACN: verificare articolo e finestre temporali"}]
+    weight: 3
+    answer: ynp
+    effort: low
+    cost: low
+    text: {it: "La registrazione e l'aggiornamento annuale dei dati sulla piattaforma dell'autorità nazionale sono eseguiti nei termini?", en: "Are the registration and the yearly update of data on the national authority's platform done on time?"}
+    guidance: {it: "Il recepimento italiano prevede una registrazione annuale sulla piattaforma ACN in una finestra a inizio anno: verificare il calendario vigente.", en: "The Italian transposition provides for a yearly registration on the ACN platform in a window early in the year: check the current calendar."}
+    evidence: {it: "Ricevuta di registrazione, comunicazioni ACN.", en: "Registration receipt, ACN communications."}
+    remediation: {it: "Mettere a calendario la finestra di aggiornamento con un responsabile e un sostituto.", en: "Put the update window in the calendar with an owner and a deputy."}

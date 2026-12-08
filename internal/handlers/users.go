@@ -26,7 +26,7 @@ func NewUsersHandler(db *sql.DB) *UsersHandler {
 type CreateUserRequest struct {
 	Username string          `json:"username" binding:"required"`
 	Password string          `json:"password" binding:"required"`
-	Role     models.UserRole `json:"role" binding:"required,oneof=admin user"`
+	Role     models.UserRole `json:"role" binding:"required,oneof=admin user assessor"`
 	FullName string          `json:"full_name"`
 	OrgID    *int            `json:"org_id"`
 	I3xWrite bool            `json:"i3x_write"`
@@ -37,7 +37,7 @@ type CreateUserRequest struct {
 // UpdateUserRequest represents the request body for updating a user
 type UpdateUserRequest struct {
 	Password string          `json:"password"`
-	Role     models.UserRole `json:"role" binding:"omitempty,oneof=admin user"`
+	Role     models.UserRole `json:"role" binding:"omitempty,oneof=admin user assessor"`
 	FullName string          `json:"full_name"`
 	OrgID    *int            `json:"org_id"`
 	I3xWrite *bool           `json:"i3x_write"` // pointer so omitted ≠ false

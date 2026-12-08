@@ -61,6 +61,8 @@ type Header struct {
 	ShowLogo         bool   `json:"show_logo"`
 	SiteID           int    `json:"site_id,omitempty"`
 	Subtitle         string `json:"subtitle,omitempty"`
+	// HidePeriod leaves the period out of the header (a record's report).
+	HidePeriod bool `json:"hide_period,omitempty"`
 }
 
 // Section is one block of the document. Which fields count depends on Type.

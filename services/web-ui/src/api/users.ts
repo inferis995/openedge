@@ -3,7 +3,7 @@ import api from './client';
 export interface User {
     id: number;
     username: string;
-    role: 'admin' | 'user';
+    role: 'admin' | 'user' | 'assessor';
     full_name: string;
     org_id: number | null;
     org_name?: string | null;
@@ -21,7 +21,7 @@ export interface User {
 export interface CreateUserRequest {
     username: string;
     password: string;
-    role: 'admin' | 'user';
+    role: 'admin' | 'user' | 'assessor';
     full_name?: string;
     org_id?: number | null;
     i3x_write?: boolean;
@@ -31,7 +31,7 @@ export interface CreateUserRequest {
 
 export interface UpdateUserRequest {
     password?: string;
-    role?: 'admin' | 'user';
+    role?: 'admin' | 'user' | 'assessor';
     full_name?: string;
     org_id?: number | null;
     i3x_write?: boolean;

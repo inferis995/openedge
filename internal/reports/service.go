@@ -706,3 +706,38 @@ func (s *Service) Link(ctx context.Context, orgID int, id int64, format string, 
 	exp := s.now().Add(ttl)
 	return "/api/reports/download/" + SignLink(s.LinkKey, id, format, exp), exp, nil
 }
+
+// ArchiveRecord keeps files generated on request for a record (an
+// assessment's report) in the archive, like a scheduled report's: listed,
+// downloaded, linked and removed by the retention like the others. Nothing
+// is sent.
+func (s *Service) ArchiveRecord(ctx context.Context, orgID int, title string, from, to time.Time, g *Generated, by string) (int64, error) {
+	days := 365
+	if st, err := s.Store.GetSettings(ctx, orgID); err == nil && st.RetentionDays > 0 {
+		days = st.RetentionDays
+	}
+	tz := "UTC"
+	if g.Zone != nil {
+		tz = g.Zone.String()
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var id int64
+	delivery, _ := json.Marshal(map[string]interface{}{"reason": "generated on request", "by": by})
+	if err := tx.QueryRowContext(ctx, `INSERT INTO report_archive (org_id, title, period_kind, period_from, period_to, timezone, expires_at,
+			delivery_status, delivery) VALUES ($1, $2, $3, $4, $5, $6, $7, 'not_sent', $8) RETURNING id`,
+		orgID, title, PeriodCustom, from, to, tz, s.now().AddDate(0, 0, days), delivery).Scan(&id); err != nil {
+		return 0, err
+	}
+	for f, data := range g.Files {
+		sum := sha256.Sum256(data)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO report_files (archive_id, format, content, size, sha256) VALUES ($1, $2, $3, $4, $5)`,
+			id, f, data, len(data), hex.EncodeToString(sum[:])); err != nil {
+			return 0, err
+		}
+	}
+	return id, tx.Commit()
+}
