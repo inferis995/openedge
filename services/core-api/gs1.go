@@ -20,18 +20,18 @@ func registerGS1(router *gin.Engine, database *sql.DB) {
 	h := &handlers.GS1Handler{DB: database, Store: &mes.Store{DB: database, CF: customfields.For(database)}}
 	admin := middleware.RequireRole(models.RoleAdmin)
 
-	grp := router.Group("/api/gs1", middleware.GlobalRateLimit())
-	grp.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.ProductionOrders))
+	gs1Grp := router.Group("/api/gs1", middleware.GlobalRateLimit())
+	gs1Grp.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.ProductionOrders))
 	{
-		grp.GET("/settings", h.GetSettings)
-		grp.PUT("/settings", admin, h.SaveSettings)
-		grp.POST("/parse", h.Parse)
+		gs1Grp.GET("/settings", h.GetSettings)
+		gs1Grp.PUT("/settings", admin, h.SaveSettings)
+		gs1Grp.POST("/parse", h.Parse)
 	}
-	art := router.Group("/api/articles", middleware.GlobalRateLimit())
-	art.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.ProductionOrders))
-	art.GET("/:id/gs1", h.ArticleLabel)
+	gs1Art := router.Group("/api/articles", middleware.GlobalRateLimit())
+	gs1Art.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.ProductionOrders))
+	gs1Art.GET("/:id/gs1", h.ArticleLabel)
 
-	trace := router.Group("/api/traceability", middleware.GlobalRateLimit())
-	trace.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.Traceability))
-	trace.GET("/lots/:id/gs1", h.LotLabel)
+	gs1Trace := router.Group("/api/traceability", middleware.GlobalRateLimit())
+	gs1Trace.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.Traceability))
+	gs1Trace.GET("/lots/:id/gs1", h.LotLabel)
 }
