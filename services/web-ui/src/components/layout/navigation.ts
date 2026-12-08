@@ -51,7 +51,17 @@ export interface NavAccess {
     isAdmin: boolean;
     isGlobalAdmin: boolean;
     isOrgScoped: boolean;
+    /** An assessor with no organization of its own, or working in one it
+     *  is assigned to: the core pages would answer 403, so the menu holds
+     *  the assessment pages only (docs/ASSESSMENT.md). */
+    assessmentOnly?: boolean;
 }
+
+/** The paths an assessment-only user sees (assessmentOnly). */
+const ASSESSMENT_PATHS = new Set([
+    ...otSecuritySection.items.map((i) => i.path),
+    ...assessmentSettingsItems.map((i) => i.path),
+]);
 
 /** Who may open a settings entry. */
 export type SettingsScope = 'all' | 'admin' | 'global';
@@ -156,7 +166,8 @@ export function settingsSections(access: NavAccess, pageAllowed?: ((path: string
     return SETTINGS
         .map((s) => ({
             ...s,
-            items: s.items.filter((i) => scopeAllows(i.scope, access) && (!pageAllowed || pageAllowed(i.path))),
+            items: s.items.filter((i) => scopeAllows(i.scope, access) && (!pageAllowed || pageAllowed(i.path))
+                && (!access.assessmentOnly || ASSESSMENT_PATHS.has(i.path))),
         }))
         .filter((s) => s.items.length > 0);
 }
@@ -338,7 +349,7 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
 
     // Pages of modules the organization switched off (the server's module
     // catalog says which module owns which page: usePageGate).
-    const filtered = sections
+    const filtered = (access.assessmentOnly ? [otSecuritySection] : sections)
         .map((s) => ({ ...s, items: s.items.filter((item) => !pageAllowed || pageAllowed(item.path)) }))
         .filter((s) => s.items.length > 0);
 
