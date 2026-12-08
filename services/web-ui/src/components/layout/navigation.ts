@@ -17,6 +17,7 @@ import { laborNavItems, qualityLaborSettingsItems, qualitySection } from './navQ
 import { batchNavItems } from './navigation.batch';
 import { assessmentSettingsItems, otSecuritySection } from './navAssessment';
 import { otAssetsSettingsItems, withOtAssets } from './navOtAssets';
+import { otIdsRiskSettingsItems, withOtIdsRisk } from './navOtIdsRisk';
 import { schedulingNavItems, schedulingSettingsItems } from './navigation.scheduling';
 import {
     Activity, BarChart3, Bell, Building2, Calculator, ChefHat, ClipboardList, Clock, Cpu, Factory,
@@ -104,6 +105,7 @@ const SETTINGS: SettingsSection[] = [
             ...schedulingSettingsItems,
             ...assessmentSettingsItems,
             ...otAssetsSettingsItems,
+            ...otIdsRiskSettingsItems,
         ],
     },
     {
@@ -326,7 +328,7 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
                     : []),
             ],
         },
-        withOtAssets(otSecuritySection),
+        withOtIdsRisk(withOtAssets(otSecuritySection)),
         {
             key: 'nav.section.reports', icon: FileText,
             items: [
