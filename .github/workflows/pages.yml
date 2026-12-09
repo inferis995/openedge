@@ -1,11 +1,14 @@
 # Publishes the landing page (site/) to GitHub Pages.
 #
-# Manual only: the page is served by Vercel (site/README.md). Run it from
-# Actions → Pages → Run workflow after setting Settings → Pages → Source to
-# "GitHub Actions".
+# Runs on every change of site/ on master, and by hand. It needs
+# Settings → Pages → Source set to "GitHub Actions" once; until then the
+# deploy step fails and nothing else is affected.
 name: Pages
 
 on:
+  push:
+    branches: [master]
+    paths: ['site/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:

@@ -47,9 +47,11 @@ URLs keep working.
 
 ## GitHub Pages (optional)
 
-`.github/workflows/pages.yml` publishes `site/` to GitHub Pages. It runs only
-by hand (**Actions → Pages → Run workflow**) and needs **Settings → Pages →
-Source: GitHub Actions**. If Pages becomes the main address, update the
+`.github/workflows/pages.yml` publishes `site/` to GitHub Pages
+(`https://inferis995.github.io/openedge/`) on every change of `site/` on
+master, and by hand (**Actions → Pages → Run workflow**). It needs
+**Settings → Pages → Source: GitHub Actions** once; until then its deploy
+step fails and nothing else is affected. If Pages becomes the main address, update the
 canonical, `hreflang` and Open Graph URLs in both pages, `robots.txt` and
 `sitemap.xml`.
 
