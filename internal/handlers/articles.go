@@ -18,7 +18,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/gs1"
 )
 
-// Articles: the item master (docs/CUSTOM_FIELDS.md). Code, name,
+// Articles: the item master (docs/modules/CUSTOM_FIELDS.md). Code, name,
 // description, unit; whatever else a company keeps on an article — the
 // customer, the drawing, the material — is a custom field.
 
@@ -29,7 +29,7 @@ type Article struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	UOM         string `json:"uom"`
-	// GTIN on 14 digits (docs/GS1.md); "" when the article has none.
+	// GTIN on 14 digits (docs/modules/GS1.md); "" when the article has none.
 	GTIN      string                 `json:"gtin"`
 	Active    bool                   `json:"active"`
 	Custom    map[string]interface{} `json:"custom"`

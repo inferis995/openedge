@@ -1,7 +1,7 @@
 import api from './client';
 import type { Lot } from './mes';
 
-// GS1 identification (docs/GS1.md): GTIN of the articles, labels of
+// GS1 identification (docs/modules/GS1.md): GTIN of the articles, labels of
 // articles and lots with a GS1 Digital Link QR code and a GS1-128 barcode,
 // and the reading of a scanned GS1 code.
 

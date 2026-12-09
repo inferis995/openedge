@@ -12,7 +12,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
-// Report sections of the module (docs/REPORTS.md):
+// Report sections of the module (docs/modules/REPORTS.md):
 //
 //   - quality_8d: one discipline of a CAPA's 8D report (params
 //     {"capa_id": n, "d": 1..8}); the shipped template capa-8d has the

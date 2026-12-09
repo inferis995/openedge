@@ -1,5 +1,5 @@
 // Package handlers — non-conformities and CAPA (module quality_nc,
-// docs/QUALITY_NC.md). The logic is in internal/qms.
+// docs/modules/QUALITY_NC.md). The logic is in internal/qms.
 package handlers
 
 import (

@@ -620,7 +620,7 @@ func insertFrameworks(ctx context.Context, tx *sql.Tx, org int, id int64, fws []
 }
 
 // checkZoneRef checks that a zone's reference names a zone of the
-// organization's OT inventory (docs/OT_ASSETS.md); none is fine.
+// organization's OT inventory (docs/modules/OT_ASSETS.md); none is fine.
 func checkZoneRef(ctx context.Context, tx *sql.Tx, org int, ref *int64) error {
 	if ref == nil || *ref == 0 {
 		return nil

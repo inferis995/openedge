@@ -11,7 +11,7 @@ import (
 // 0x0011 is the module identification (order number, hardware and firmware
 // versions), 0x001C the component identification (station and module
 // names, serial number, plant designation). They are what the identify
-// step of the OT asset inventory reads (docs/OT_ASSETS.md); nothing in the
+// step of the OT asset inventory reads (docs/modules/OT_ASSETS.md); nothing in the
 // CPU changes.
 
 // SZL is a list as read: its records, each LenThdr bytes long.

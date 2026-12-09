@@ -6,7 +6,7 @@ import (
 	"log"
 )
 
-// MigrateBatch creates the tables of ISA-88 batch control (docs/BATCH.md):
+// MigrateBatch creates the tables of ISA-88 batch control (docs/modules/BATCH.md):
 // equipment classes and their units, master recipes and their versions
 // with the workflow's history, batches with their parameters and phases,
 // the electronic batch record (append-only, chained by hash), deviations

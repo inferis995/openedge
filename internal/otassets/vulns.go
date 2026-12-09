@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// Vulnerabilities (docs/OT_ASSETS.md, "Vulnerabilities"): CSAF advisories
+// Vulnerabilities (docs/modules/OT_ASSETS.md, "Vulnerabilities"): CSAF advisories
 // imported from files or fetched from a URL, their products matched to
 // the inventory (MatchVulnerability), a person's decision on every
 // suggestion, CISA's KEV catalog, remediation actions.

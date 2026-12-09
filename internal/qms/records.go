@@ -11,7 +11,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 )
 
-// The signed actions of the module (Compliance pack, docs/COMPLIANCE.md):
+// The signed actions of the module (Compliance pack, docs/modules/COMPLIANCE.md):
 // approving an NC's disposition and closing a CAPA. With the esignature
 // module on, both are required unless the organization says otherwise;
 // with it off nothing asks for a signature.

@@ -56,7 +56,7 @@ export interface NavAccess {
     isOrgScoped: boolean;
     /** An assessor with no organization of its own, or working in one it
      *  is assigned to: the core pages would answer 403, so the menu holds
-     *  the assessment pages only (docs/ASSESSMENT.md). */
+     *  the assessment pages only (docs/modules/ASSESSMENT.md). */
     assessmentOnly?: boolean;
 }
 
@@ -107,10 +107,10 @@ const SETTINGS: SettingsSection[] = [
             { key: 'nav.retention', path: '/settings/modules/retention', icon: Archive, hint: 'nav.hint.retention', scope: 'admin' },
             // Configuration only: how OEE is computed per machine. Shifts and
             // recipes are operational data and stay in Produzione
-            // (docs/MODULES.md, "Where a module's pages live").
+            // (docs/reference/MODULES.md, "Where a module's pages live").
             { key: 'nav.oee_profiles', path: '/settings/modules/oee-profiles', icon: Gauge, hint: 'nav.hint.oee_profiles', scope: 'all' },
             // The organization's own fields on orders, lots, machines,
-            // articles, work orders… (docs/CUSTOM_FIELDS.md).
+            // articles, work orders… (docs/modules/CUSTOM_FIELDS.md).
             { key: 'nav.custom_fields', path: '/settings/modules/custom-fields', icon: ListPlus, hint: 'nav.hint.custom_fields', scope: 'admin' },
             ...qualityLaborSettingsItems,
             ...schedulingSettingsItems,
@@ -327,7 +327,7 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
             ],
         },
         {
-            // The Compliance pack (docs/COMPLIANCE.md). Retention is a
+            // The Compliance pack (docs/modules/COMPLIANCE.md). Retention is a
             // setting (Impostazioni › Moduli); the validation pack is the
             // administrators'.
             key: 'nav.section.compliance', icon: FileCheck,

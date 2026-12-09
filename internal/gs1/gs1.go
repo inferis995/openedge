@@ -1,7 +1,7 @@
 // Package gs1 builds and reads GS1 identification: GTIN and the other keys
 // with their check digit, element strings made of Application Identifiers
 // (AI) as they go in a GS1-128 barcode, a GS1 DataMatrix or a GS1 QR, and
-// GS1 Digital Link URIs, the web address a QR code carries (docs/GS1.md).
+// GS1 Digital Link URIs, the web address a QR code carries (docs/modules/GS1.md).
 //
 // Only the AIs a factory puts on its products, lots and logistic units are
 // known (Table); an element string with another AI is refused rather than

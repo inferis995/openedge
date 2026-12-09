@@ -1,4 +1,4 @@
-// ot-sensor is OpenEdge's optional passive OT sensor (docs/OT_IDS.md). It
+// ot-sensor is OpenEdge's optional passive OT sensor (docs/modules/OT_IDS.md). It
 // reads the frames of a SPAN/mirror port (or pcap files), never sends a
 // packet on that port, summarizes each minute of traffic — flows with the
 // functions of the industrial protocols, devices, events — and ships it to

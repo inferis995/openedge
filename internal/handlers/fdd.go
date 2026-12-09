@@ -1,4 +1,4 @@
-// Package handlers — HVAC fault detection and diagnostics (docs/BUILDINGS.md):
+// Package handlers — HVAC fault detection and diagnostics (docs/modules/BUILDINGS.md):
 // the rule library, the units it watches, their faults sorted by cost, and
 // the work order a fault opens in the CMMS. The logic is in internal/fdd.
 package handlers

@@ -15,7 +15,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/naming"
 )
 
-// The Energia pack (internal/energy, docs/ENERGY.md): its jobs run here, on
+// The Energia pack (internal/energy, docs/modules/ENERGY.md): its jobs run here, on
 // the active server — the energy_daily aggregation, the quarter-hour peak
 // forecast with its alarm, the …/_energy summaries on the namespace.
 

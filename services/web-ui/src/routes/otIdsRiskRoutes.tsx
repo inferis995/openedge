@@ -1,5 +1,5 @@
 // The pages of the passive IDS and of the risk assessment (Sicurezza OT
-// pack, docs/OT_IDS.md, docs/OT_RISK.md), mounted by App.tsx with one line
+// pack, docs/modules/OT_IDS.md, docs/modules/OT_RISK.md), mounted by App.tsx with one line
 // each. Called as functions: the router reads <Route> elements among its
 // children.
 import { Route } from 'react-router-dom';

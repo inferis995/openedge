@@ -7,7 +7,7 @@ import (
 )
 
 // MigrateReports creates the tables of scheduled reports (internal/reports,
-// docs/REPORTS.md). Idempotent; every table carries org_id and every query of
+// docs/modules/REPORTS.md). Idempotent; every table carries org_id and every query of
 // the package is scoped by it.
 //
 //   - report_settings: per organization, the time zone of its reports (and of

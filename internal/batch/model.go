@@ -17,7 +17,7 @@ import (
 //
 // Order: at each level an element runs after the one before it, unless it
 // is marked parallel — then it runs alongside it (the same stage), as the
-// steps of a routing (docs/MES.md). A phase may instead name the phases it
+// steps of a routing (docs/modules/MES.md). A phase may instead name the phases it
 // follows (after), which draws any graph without cycles.
 type Procedure struct {
 	Formula        []FormulaParam  `json:"formula"`

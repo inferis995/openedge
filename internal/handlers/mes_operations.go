@@ -12,7 +12,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/mes"
 )
 
-// The routing of an order executed step by step (docs/MES.md "Routing"):
+// The routing of an order executed step by step (docs/modules/MES.md "Routing"):
 // its operations, their actions and quantities, the machine's current one.
 
 // ListOperations GET /api/production-orders/:id/operations — the order's

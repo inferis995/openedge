@@ -1,4 +1,4 @@
-// Package fdd is HVAC fault detection and diagnostics (docs/BUILDINGS.md):
+// Package fdd is HVAC fault detection and diagnostics (docs/modules/BUILDINGS.md):
 // a library of rules over the roles of an equipment template (air handling
 // unit, fan coil, VAV box, chiller, boiler, a group of zones), each one
 // compiled into an expression of the rules engine (internal/calc) with its

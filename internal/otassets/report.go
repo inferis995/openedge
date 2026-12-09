@@ -16,7 +16,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
-// Report sections (docs/REPORTS.md, docs/OT_ASSETS.md): the asset
+// Report sections (docs/modules/REPORTS.md, docs/modules/OT_ASSETS.md): the asset
 // inventory, the vulnerabilities by zone, the zones and conduits with their
 // diagram and the conformance of the flows. With {"assessment_id": n} they
 // are about the zones that assessment's zones refer to (the whole

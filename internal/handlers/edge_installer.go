@@ -548,7 +548,7 @@ services:
       DRIVER_IMAGE_TAG: ${DRIVER_IMAGE_TAG}
       # true: run only images the release workflow signed (cosign, keyless).
       # Needs the box to reach the public Sigstore services; see
-      # docs/RELEASES.md, "Verifying images".
+      # docs/development/RELEASES.md, "Verifying images".
       OPENEDGE_VERIFY_SIGNATURES: ${OPENEDGE_VERIFY_SIGNATURES:-false}
       # Where a driver on the host network (BACnet) finds the two: the
       # loopback ports published above.

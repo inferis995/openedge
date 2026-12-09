@@ -8,7 +8,7 @@ import (
 )
 
 // SystemVersion handles GET /api/system/version: the release this server
-// runs (docs/RELEASES.md). Behind authentication on purpose — the exact
+// runs (docs/development/RELEASES.md). Behind authentication on purpose — the exact
 // version tells an attacker which advisories apply, and nothing that needs it
 // is anonymous: the web UI, the CLI and the upgrade test all log in first.
 func SystemVersion(c *gin.Context) {

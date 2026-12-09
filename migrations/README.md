@@ -1,5 +1,18 @@
 # Two migration paths, and which one you want
 
+> **In one line:** the `.sql` files here are the **base schema of a new
+> database**. Every schema change, new or old database alike, goes in
+> `runAutoMigrations()` in `internal/db/db.go`. Do not add files here and do
+> not delete them.
+
+| | `migrations/*.sql` (this directory) | `runAutoMigrations()` in `internal/db/db.go` |
+|---|---|---|
+| What it is | The seed: the ten root tables and the first indexes | The migration system |
+| When it runs | Once, when Postgres initialises an **empty** data directory | At every start of core-api (and of the other services that connect) |
+| Reaches existing installations | **Never** | Always |
+| Who else reads it | The edge installer embeds these files (`embed.go`); the acceptance tests load them through `test/acceptance/plain_schema.py` | |
+| Use it for a change | No | Yes, idempotent (`IF NOT EXISTS`) |
+
 This directory is **not** the migration system. It is mounted at
 `/docker-entrypoint-initdb.d`, which means Postgres executes these files
 **exactly once — when it initialises an empty data directory** — and never

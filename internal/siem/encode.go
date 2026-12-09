@@ -1,5 +1,5 @@
 // Package siem streams OpenEdge's security events to a SIEM
-// (docs/SIEM.md): the audit trail (sign-ins and failures, lockouts,
+// (docs/modules/SIEM.md): the audit trail (sign-ins and failures, lockouts,
 // permission and configuration changes, writes to the plant, electronic
 // signatures, incident changes), the alarms and, later, the OT findings.
 //
@@ -34,7 +34,7 @@ type Event struct {
 	Payload  map[string]interface{}
 }
 
-// Categories of events (docs/SIEM.md).
+// Categories of events (docs/modules/SIEM.md).
 var Categories = []string{"auth", "access", "config", "command", "esign", "alarm", "incident", "export", "audit", "security", "ot_finding"}
 
 func (e *Event) str(k string) string {
@@ -350,7 +350,7 @@ func truncate(s string, n int) string {
 
 // CEF is the event in ArcSight Common Event Format (version 0): vendor
 // OpenEdge, the event's action as the signature id, its severity 0–10, and
-// standard extension keys (docs/SIEM.md, field mapping).
+// standard extension keys (docs/modules/SIEM.md, field mapping).
 func CEF(e *Event, opt *Options) string {
 	o := *opt
 	o.defaults()
@@ -477,7 +477,7 @@ func LEEF(e *Event, opt *Options) string {
 var ecsCategory = map[string]string{"auth": "authentication", "access": "iam", "config": "configuration", "incident": "intrusion_detection"}
 
 // Document is the event as a JSON object, with Elastic Common Schema
-// field names where one fits and the rest under "openedge" (docs/SIEM.md).
+// field names where one fits and the rest under "openedge" (docs/modules/SIEM.md).
 func Document(e *Event, opt *Options) map[string]interface{} {
 	o := *opt
 	o.defaults()

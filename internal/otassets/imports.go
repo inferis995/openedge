@@ -207,7 +207,7 @@ func (s *Store) ImportZeek(ctx context.Context, org int, files []ZeekFile, inclu
 }
 
 // saveFlows upserts the flows and links them to the assets with their
-// addresses (importID nil: flows a passive sensor saw, docs/OT_IDS.md).
+// addresses (importID nil: flows a passive sensor saw, docs/modules/OT_IDS.md).
 func (s *Store) saveFlows(ctx context.Context, org int, importID *int64, flows []*ZeekFlow) (int, error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {

@@ -24,7 +24,7 @@ import (
 )
 
 // The NIS2 incidents and the SIEM export of the Sicurezza OT pack
-// (docs/NIS2_INCIDENTS.md, docs/SIEM.md): their routes, each group behind
+// (docs/modules/NIS2_INCIDENTS.md, docs/modules/SIEM.md): their routes, each group behind
 // its module, and their jobs:
 //
 //   - incident deadlines: the security contacts are warned before each

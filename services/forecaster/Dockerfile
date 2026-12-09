@@ -1,5 +1,5 @@
 # OpenEdge forecaster: Timestral on CPU, behind a small HTTP API for core-api.
-# See docs/FORECASTING.md. Optional: compose profile "forecast".
+# See docs/modules/FORECASTING.md. Optional: compose profile "forecast".
 
 # Build stage: resolve and install the Python packages into a virtualenv.
 FROM python:3.13-slim AS builder
@@ -12,7 +12,7 @@ RUN apt-get update \
 ARG TORCH_VERSION=2.14.1
 # Inference code for the Timestral models (Apache-2.0), pinned to the release
 # commit. The weights are not in the image: they are downloaded on first start
-# into the /models volume (see docs/FORECASTING.md).
+# into the /models volume (see docs/modules/FORECASTING.md).
 ARG TIMESTRAL_REF=a534bdbd244d64f3d9d743f46c7bf6fc330ed4ff
 
 RUN python -m venv /opt/venv

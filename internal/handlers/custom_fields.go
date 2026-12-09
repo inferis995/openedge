@@ -1,4 +1,4 @@
-// Custom fields (docs/CUSTOM_FIELDS.md): an organization's own fields on its
+// Custom fields (docs/modules/CUSTOM_FIELDS.md): an organization's own fields on its
 // orders, lots, machines, articles, work orders… The definitions are the
 // administrators'; the values are written by whoever may write the record,
 // through the record's own API (its body's "custom") or the generic values

@@ -1,4 +1,4 @@
-// Formatting shared by the energy pages (docs/ENERGY.md).
+// Formatting shared by the energy pages (docs/modules/ENERGY.md).
 
 export const selectClass = 'h-9 rounded-md border border-input bg-background px-2 text-sm';
 

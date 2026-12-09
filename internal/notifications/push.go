@@ -17,7 +17,7 @@ type pushDeliverer interface {
 }
 
 // pushChannel sends alarms as Web Push notifications to the devices of the
-// users of the event's organization (docs/MOBILE.md). Unlike the other
+// users of the event's organization (docs/modules/MOBILE.md). Unlike the other
 // channels it has no destination of its own: each user chose their devices
 // and their preferences (lowest severity, quiet hours), which push applies
 // per user after the platform-wide filters of the Dispatcher.

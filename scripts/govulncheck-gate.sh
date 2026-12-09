@@ -23,7 +23,7 @@ set -euo pipefail
 #
 # The residual exposure is the Docker daemon itself, which is the host's
 # responsibility to patch — and the deployment already treats socket access as
-# host-root-equivalent (see docs/RELEASE-ACCEPTANCE.md, "Known limits").
+# host-root-equivalent (see docs/development/RELEASE-ACCEPTANCE.md, "Known limits").
 ACCEPTED=(
   "GO-2026-5668"  # docker cp: race allows creating empty files on the host via symlink swap
   "GO-2026-4887"  # Moby: AuthZ plugin bypass on oversized request bodies

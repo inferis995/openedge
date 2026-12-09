@@ -1,4 +1,4 @@
-# Advanced buildings (docs/BUILDINGS.md, docs/AIRPORT.md, docs/CMMS.md),
+# Advanced buildings (docs/modules/BUILDINGS.md, docs/modules/AIRPORT.md, docs/modules/CMMS.md),
 # read by run.sh after the MES: its helpers (api, rapi, aapi, check, json,
 # pub, wait_for…) and its plant.
 #

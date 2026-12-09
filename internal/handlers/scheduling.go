@@ -1,4 +1,4 @@
-// Package handlers — production scheduling (docs/SCHEDULING.md): plans and
+// Package handlers — production scheduling (docs/modules/SCHEDULING.md): plans and
 // their Gantt, moves, publishing, the machines' calendars, the setup
 // matrix, blocks and the orders' scheduling terms. The logic is in
 // internal/scheduling; every call is scoped to the caller's organization.

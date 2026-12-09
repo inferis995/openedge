@@ -267,7 +267,7 @@ type TransitionRow struct {
 type Detail struct {
 	ConsoleRow
 	Transitions []TransitionRow `json:"transitions"`
-	// The fields of the mobile alarm page (docs/MOBILE.md), under the names
+	// The fields of the mobile alarm page (docs/modules/MOBILE.md), under the names
 	// GET /api/alarms/{id} has always answered with.
 	OrgID          int        `json:"org_id"`
 	ValueAtTrigger *float64   `json:"value_at_trigger,omitempty"`

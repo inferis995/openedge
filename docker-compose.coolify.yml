@@ -125,7 +125,7 @@ services:
       # advertises. Derived from the request otherwise, which is one proxy
       # change away from publishing an unreachable URL.
       OPENEDGE_PUBLIC_URL: https://${PUBLIC_HOST}
-      # Web Push (docs/MOBILE.md): the contact the push services see.
+      # Web Push (docs/modules/MOBILE.md): the contact the push services see.
       OPENEDGE_PUSH_SUBJECT: ${OPENEDGE_PUSH_SUBJECT:-}
       LOG_FORMAT: json
       SWAGGER_ENABLED: "false"
@@ -140,7 +140,7 @@ services:
       OPENEDGE_OUTBOUND_BLOCK_PRIVATE: ${OPENEDGE_OUTBOUND_BLOCK_PRIVATE:-true}
       OPENEDGE_INITIAL_ADMIN_PASSWORD: ${OPENEDGE_INITIAL_ADMIN_PASSWORD:-}
       PUBLIC_HOST: ${PUBLIC_HOST}
-      # Tag forecasting (docs/FORECASTING.md): on with the statistical engine;
+      # Tag forecasting (docs/modules/FORECASTING.md): on with the statistical engine;
       # FORECASTER_URL=http://forecaster:8000 adds the Timestral service below.
       FORECAST_ENABLED: ${FORECAST_ENABLED:-true}
       FORECASTER_URL: ${FORECASTER_URL:-}
@@ -410,7 +410,7 @@ services:
       replicas: 0
 
   # ── Forecaster — optional, profile: forecast ────────────────────────────────
-  # Timestral on CPU for tag forecasts (docs/FORECASTING.md, "Installare il
+  # Timestral on CPU for tag forecasts (docs/modules/FORECASTING.md, "Installare il
   # modello"). Enable the "forecast" profile in Coolify, and set
   # FORECASTER_URL=http://forecaster:8000 on core-api. No port, no domain: only
   # core-api talks to it. The weights are downloaded once into

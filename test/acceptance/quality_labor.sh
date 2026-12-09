@@ -1,5 +1,5 @@
-# Non-conformities and CAPA (docs/QUALITY_NC.md) and operator labor time
-# (docs/LABOR.md), read by run.sh after the Compliance pack: its helpers
+# Non-conformities and CAPA (docs/modules/QUALITY_NC.md) and operator labor time
+# (docs/modules/LABOR.md), read by run.sh after the Compliance pack: its helpers
 # (api, aapi, rapi, check, json, wait_for, psqlq, sig, totp, qapi…), the
 # MES plant (Cella 1, the "Diametro" characteristic $CH) and the QA manager
 # with MFA.

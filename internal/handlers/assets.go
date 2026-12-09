@@ -46,7 +46,7 @@ type Asset struct {
 	Members       []AssetMember   `json:"members"`
 	Health        forecast.Health `json:"health"`
 	UpdatedAt     time.Time       `json:"updated_at"`
-	// Custom are the machine's custom fields (docs/CUSTOM_FIELDS.md), those
+	// Custom are the machine's custom fields (docs/modules/CUSTOM_FIELDS.md), those
 	// the caller sees.
 	Custom map[string]interface{} `json:"custom"`
 }

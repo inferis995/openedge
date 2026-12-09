@@ -147,7 +147,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
     const [cloudWriteOrgIds, setCloudWriteOrgIds] = useState<number[]>([]);
     const [mqttWriteOrgIds, setMqttWriteOrgIds] = useState<number[]>([]);
     const { data: allOrgs = [] } = useQuery({ queryKey: ['organizations'], queryFn: organizationsApi.getAll });
-    // The release the server runs, beside the UI's own (docs/RELEASES.md): a
+    // The release the server runs, beside the UI's own (docs/development/RELEASES.md): a
     // browser holding an old bundle after an update shows the two differ.
     const { data: serverVersion } = useQuery({ queryKey: ['system-version'], queryFn: healthApi.version, staleTime: 5 * 60_000 });
 

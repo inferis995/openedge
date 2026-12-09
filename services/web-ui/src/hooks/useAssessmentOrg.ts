@@ -1,4 +1,4 @@
-// The organization the assessment pages work in (docs/ASSESSMENT.md): a
+// The organization the assessment pages work in (docs/modules/ASSESSMENT.md): a
 // global administrator the platform's selected organization; anybody else
 // its own and those it is assigned to as assessor.
 import { useQuery } from '@tanstack/react-query';

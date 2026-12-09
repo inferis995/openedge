@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# MES load test (docs/MES_PERFORMANCE.md): a whole stack run natively
+# MES load test (docs/development/MES_PERFORMANCE.md): a whole stack run natively
 # (Postgres, Redis, Mosquitto, core-api), test/load/mesload seeding a plant
 # of 5 sites and 200 machines with a year of production — 50,000 orders and
 # 250,000 operations with custom fields, 500,000 lots and a million

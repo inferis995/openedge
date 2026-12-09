@@ -18,7 +18,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/scheduling"
 )
 
-// Production scheduling (docs/SCHEDULING.md): plans, the Gantt's moves,
+// Production scheduling (docs/modules/SCHEDULING.md): plans, the Gantt's moves,
 // publishing. A published plan writes the planned start and end of the
 // orders and operations; the namespace's …/_order carries them.
 

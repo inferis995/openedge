@@ -23,7 +23,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/uns"
 )
 
-// The calculated tags and the rules (internal/calc, docs/CALCULATED_TAGS.md).
+// The calculated tags and the rules (internal/calc, docs/modules/CALCULATED_TAGS.md).
 //
 // The historian sees every value of the platform, so the engine lives here:
 // each value is handed to it (one map lookup for a tag nothing reads), what a

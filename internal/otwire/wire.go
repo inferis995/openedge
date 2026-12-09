@@ -1,6 +1,6 @@
 // Package otwire is what the passive OT sensor (services/ot-sensor) sends to
 // core-api and how it reads the industrial protocols it sees on a mirror
-// port (docs/OT_IDS.md): the batch of summarized observations, and cheap,
+// port (docs/modules/OT_IDS.md): the batch of summarized observations, and cheap,
 // stateless decoders of Modbus/TCP, S7comm, EtherNet/IP and CIP, BACnet/IP,
 // DNP3, IEC 60870-5-104 and OPC UA that name each message's function and
 // its category (read, write, program, control, firmware…).
@@ -149,7 +149,7 @@ func (b *Batch) Validate() error {
 }
 
 // WellKnown names what usually listens on an OT network's ports (the
-// names the inventory's Zeek import uses, docs/OT_ASSETS.md).
+// names the inventory's Zeek import uses, docs/modules/OT_ASSETS.md).
 var WellKnown = map[string]string{
 	"tcp/502": "modbus", "tcp/102": "s7comm", "tcp/44818": "enip", "udp/44818": "enip", "udp/2222": "enip",
 	"udp/47808": "bacnet", "tcp/20000": "dnp3", "udp/20000": "dnp3", "tcp/2404": "iec104", "tcp/4840": "opcua",

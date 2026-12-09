@@ -1,5 +1,5 @@
-// Pieces of the IDS and risk pages that are plain logic (docs/OT_IDS.md,
-// docs/OT_RISK.md): tones, the detection's sentence, hour ranges, the heat
+// Pieces of the IDS and risk pages that are plain logic (docs/modules/OT_IDS.md,
+// docs/modules/OT_RISK.md): tones, the detection's sentence, hour ranges, the heat
 // map's colours, the computation shown while a person edits a risk.
 import type { StatusTone } from '@/lib/status';
 import type { Countermeasure, Detection, Scales } from '@/api/otIdsRisk';

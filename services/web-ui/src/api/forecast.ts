@@ -1,6 +1,6 @@
 import api from './client';
 
-/** What sort of signal a tag is; decides how it is forecast (docs/FORECASTING.md). */
+/** What sort of signal a tag is; decides how it is forecast (docs/modules/FORECASTING.md). */
 export type ForecastKind = 'auto' | 'process' | 'cyclic' | 'degradation' | 'counter' | 'state';
 
 /**
@@ -219,7 +219,7 @@ export interface Asset {
     members: AssetMember[];
     health: AssetHealth;
     updated_at: string;
-    /** The machine's own fields (docs/CUSTOM_FIELDS.md). */
+    /** The machine's own fields (docs/modules/CUSTOM_FIELDS.md). */
     custom?: Record<string, unknown>;
 }
 

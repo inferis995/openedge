@@ -1,6 +1,6 @@
 import api from './client';
 
-// The alarm workflow of ISA-18.2 (docs/ALARMS.md): the console by state,
+// The alarm workflow of ISA-18.2 (docs/modules/ALARMS.md): the console by state,
 // acknowledgement with a comment, shelving, escalation, on-call, KPIs.
 
 export type AlarmState = 'UNACK' | 'ACKED' | 'RTNUN' | 'NORM' | 'SHLVD' | 'DSUPR' | 'OOSRV';

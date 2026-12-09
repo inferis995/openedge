@@ -1,5 +1,5 @@
 // The menu entries of the Assessment module (Sicurezza OT pack,
-// docs/ASSESSMENT.md): kept here so that navigation.ts changes by one line
+// docs/modules/ASSESSMENT.md): kept here so that navigation.ts changes by one line
 // each. The module catalog's nav_paths hide them when the organization
 // switched the module off.
 import { ListChecks, ShieldCheck } from 'lucide-react';

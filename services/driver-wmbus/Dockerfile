@@ -12,7 +12,7 @@ COPY services/driver-wmbus/ services/driver-wmbus/
 
 # Build
 WORKDIR /app/services/driver-wmbus
-# The release this binary is (docs/RELEASES.md): set by build.yml,
+# The release this binary is (docs/development/RELEASES.md): set by build.yml,
 # "dev" for a local build.
 ARG VERSION=dev
 ARG COMMIT=

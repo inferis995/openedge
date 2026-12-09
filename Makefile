@@ -1,7 +1,7 @@
 .PHONY: forecast-up forecast-down forecast-status forecast-logs forecast-import-model
 .PHONY: build up start down restart logs clean help setup-env install-service uninstall-service onprem-tls onprem-tls-down backup-now backup-to-usb restore export-root-ca update update-check kiosk-linux lint lint-go lint-frontend test test-go test-frontend test-coverage swagger hooks-install version upgrade-test vps-up vps-up-edge vps-down vps-logs vps-status coolify-build coolify-up coolify-down monitoring-up monitoring-down monitoring-logs build-cli install-cli
 
-# ── Version (docs/RELEASES.md) ───────────────────────────────────────────────
+# ── Version (docs/development/RELEASES.md) ───────────────────────────────────────────────
 # SemVer from the nearest vX.Y.Z tag; an untagged commit reads 3.20.1-315-gabc1234.
 # Linked into every Go binary as internal/version and shown by
 # `core-api --version`, `openedge version` and GET /api/system/version.
@@ -252,7 +252,7 @@ coolify-down:
 
 # ── Forecasting model (Timestral on CPU, optional) ───────────────────────────
 ## The statistical engine is always on; these add the model. STACK picks the
-## compose files: onprem (default), vps or coolify. See docs/FORECASTING.md.
+## compose files: onprem (default), vps or coolify. See docs/modules/FORECASTING.md.
 STACK ?= onprem
 ifeq ($(STACK),vps)
 FORECAST_COMPOSE = $(COMPOSE_VPS)
@@ -366,7 +366,7 @@ install-cli: build-cli
 	@echo "[cli] Installed → /usr/local/bin/openedge"
 	@echo "      Run: openedge login --url https://your-openedge.com"
 
-## Print the version a build from this checkout carries (docs/RELEASES.md)
+## Print the version a build from this checkout carries (docs/development/RELEASES.md)
 version:
 	@echo "$(VERSION) ($(COMMIT))"
 
@@ -376,7 +376,7 @@ upgrade-test:
 
 ## Regenerate Swagger/OpenAPI docs
 swagger:
-	swag init -g services/core-api/main.go -o docs/ --parseDependency
+	swag init -g services/core-api/main.go -o docs/reference/api --parseDependency
 
 ## Install git hooks via lefthook
 hooks-install:

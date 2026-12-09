@@ -13,7 +13,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// The alarm workflow of ISA-18.2 (docs/ALARMS.md): the console by state,
+// The alarm workflow of ISA-18.2 (docs/modules/ALARMS.md): the console by state,
 // acknowledgements with a comment, shelving, the KPIs, who is on call.
 
 var (

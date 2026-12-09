@@ -26,8 +26,8 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/uns"
 )
 
-// Non-conformities and CAPA (module quality_nc, docs/QUALITY_NC.md) and
-// operator labor time (module labor, docs/LABOR.md): their routes, each
+// Non-conformities and CAPA (module quality_nc, docs/modules/QUALITY_NC.md) and
+// operator labor time (module labor, docs/modules/LABOR.md): their routes, each
 // group behind its module, the hooks that open NCs from the SPC and the
 // lots, and their jobs, which run on the active server and skip the
 // organizations that switched the module off:

@@ -59,7 +59,7 @@ type ConnectorConfig struct {
 	// kept with the confirmation.
 	ConfirmationIDPath string `json:"confirmation_id_path,omitempty"`
 
-	// SAP (kind sap): OData v2 or v4 services, docs/MES.md "SAP".
+	// SAP (kind sap): OData v2 or v4 services, docs/modules/MES.md "SAP".
 	SAP *SAPConfig `json:"sap,omitempty"`
 }
 

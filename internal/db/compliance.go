@@ -10,7 +10,7 @@ import (
 const AuditGenesisHash = "0000000000000000000000000000000000000000000000000000000000000000"
 
 // MigrateCompliance makes audit_logs a tamper-evident trail and creates the
-// tables of the Compliance pack (docs/COMPLIANCE.md). Idempotent: run at
+// tables of the Compliance pack (docs/modules/COMPLIANCE.md). Idempotent: run at
 // every start from runAutoMigrations.
 //
 // The audit trail is chained by the database itself, whoever writes it (the
@@ -37,7 +37,7 @@ func MigrateCompliance(ctx context.Context, db *sql.DB) {
 	}
 	// Append-only records: signatures, HACCP records, corrective actions and
 	// verifications are never changed nor removed; a correction is a new
-	// record. A database owner can still bypass this (docs/COMPLIANCE.md).
+	// record. A database owner can still bypass this (docs/modules/COMPLIANCE.md).
 	for _, t := range []string{"esign_signatures", "haccp_records", "haccp_corrective_actions", "haccp_verifications", "audit_anchors"} {
 		q := `DO $$ BEGIN
 			IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = '` + t + `_append_only' AND tgrelid = '` + t + `'::regclass) THEN
@@ -242,7 +242,7 @@ func migrateAuditChain(ctx context.Context, db *sql.DB) error {
 	// TRUNCATE on the table (DELETE stays, for the archived purge): the
 	// triggers are the protection, the privileges a second one. The owner
 	// or a superuser can grant them back, which is what the external
-	// anchoring is for (docs/COMPLIANCE.md).
+	// anchoring is for (docs/modules/COMPLIANCE.md).
 	if _, err := db.ExecContext(ctx, `DO $$ BEGIN
 		IF NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) THEN
 			EXECUTE 'REVOKE UPDATE, TRUNCATE ON audit_logs FROM ' || quote_ident(current_user);

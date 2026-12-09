@@ -1,23 +1,23 @@
 import api from './client';
 
-// Scheduled reports (internal/reports, docs/REPORTS.md): templates of
+// Scheduled reports (internal/reports, docs/modules/REPORTS.md): templates of
 // sections rendered to PDF and Excel over a period, optionally split into
 // time bands (F1/F2/F3), schedules that run and email them, the archive.
 
 /** Sections of the Energia pack (internal/energy): their settings are in params. */
 export type EnergySectionType = 'energy_cost' | 'energy_balance' | 'energy_co2' | 'enpi' | 'energy_yoy' | 'energy_peaks';
 export const ENERGY_SECTION_TYPES: EnergySectionType[] = ['energy_cost', 'energy_balance', 'energy_co2', 'enpi', 'energy_yoy', 'energy_peaks'];
-/** Sections of the MES (docs/MES.md): they read the orders, stops, SPC and machines themselves;
+/** Sections of the MES (docs/modules/MES.md): they read the orders, stops, SPC and machines themselves;
  * params {machines, characteristics} narrow them, mes_energy_savings takes the Energia params. */
 export type MesSectionType = 'mes_oee' | 'mes_orders' | 'mes_downtime' | 'mes_spc' | 'mes_interconnection' | 'mes_energy_savings';
 export const MES_SECTIONS: MesSectionType[] = ['mes_oee', 'mes_orders', 'mes_downtime', 'mes_spc', 'mes_interconnection', 'mes_energy_savings'];
-/** Sections of the advanced buildings (docs/BUILDINGS.md, AIRPORT.md, CMMS.md), each of its module. */
+/** Sections of the advanced buildings (docs/modules/BUILDINGS.md, AIRPORT.md, CMMS.md), each of its module. */
 export type BuildingsSectionType = 'fdd_faults' | 'airport_kpis' | 'airport_chargeback' | 'airport_hvac_savings' | 'cmms_summary';
 export const BUILDINGS_SECTIONS: { type: BuildingsSectionType; module: string }[] = [
     { type: 'fdd_faults', module: 'fdd' }, { type: 'airport_kpis', module: 'airport' }, { type: 'airport_chargeback', module: 'airport' },
     { type: 'airport_hvac_savings', module: 'airport' }, { type: 'cmms_summary', module: 'cmms' },
 ];
-/** The list of an entity's records with their custom fields as columns (docs/CUSTOM_FIELDS.md). */
+/** The list of an entity's records with their custom fields as columns (docs/modules/CUSTOM_FIELDS.md). */
 export type CustomSectionType = 'custom_records';
 export type SectionType = 'table' | 'chart' | 'kpi' | 'alarms' | 'text' | EnergySectionType | MesSectionType | BuildingsSectionType | CustomSectionType;
 export type Aggregate = 'avg' | 'min' | 'max' | 'last' | 'sum' | 'count' | 'delta' | 'integral';

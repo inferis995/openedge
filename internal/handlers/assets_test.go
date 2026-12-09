@@ -28,7 +28,7 @@ func TestAssetsAPI(t *testing.T) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
-	// Machines carry custom fields (docs/CUSTOM_FIELDS.md).
+	// Machines carry custom fields (docs/modules/CUSTOM_FIELDS.md).
 	idb.MigrateCustomFields(ctx, db)
 	h := NewForecastHandler(db, nil)
 

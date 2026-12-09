@@ -8,7 +8,7 @@ import (
 )
 
 // MigrateMESPerformance adds the indexes that keep the MES's lists, details
-// and dashboards fast in a large plant (docs/MES_PERFORMANCE.md: 50,000
+// and dashboards fast in a large plant (docs/development/MES_PERFORMANCE.md: 50,000
 // orders with 250,000 operations, a million genealogy links, 2 million SPC
 // subgroups, 100,000 non-conformities, 500,000 labor entries). Each one
 // answers a page of a list in the list's own order, so the database reads

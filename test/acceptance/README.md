@@ -23,7 +23,7 @@ compatibility with a Siemens CPU — that still needs a real one.
 PGUSER=test PGPASSWORD=test test/acceptance/run.sh
 ```
 
-It also checks the scheduled reports (`docs/REPORTS.md`): `smtpsink.py` is a
+It also checks the scheduled reports (`docs/modules/REPORTS.md`): `smtpsink.py` is a
 test SMTP server that keeps each message, `reportmail.py` reads one back (the
 Excel cells, the PDF's text with pypdf, the download links), and the run
 checks that a daily report scheduled for the next minute arrives with numbers
@@ -35,7 +35,7 @@ CI runs it in the `Write Acceptance` job. TimescaleDB is not needed:
 `plain_schema.py` drops the historian's hypertables and aggregates from the
 base schema.
 
-It also checks the Energia pack (`docs/ENERGY.md`): `metersim.py` publishes
+It also checks the Energia pack (`docs/modules/ENERGY.md`): `metersim.py` publishes
 the readings of simulated meters on their Unified Namespace topics, each
 with its own timestamp (a day of quarter hours of a main counter, two line
 counters and an HVAC power; 90 days of a counter and an outdoor
@@ -48,8 +48,8 @@ quarter's average reaches the threshold, the monthly report by email, and
 another organization kept out (and switched off). metersim needs
 paho-mqtt, which the Sparkplug B host's Python already has.
 
-It also checks the advanced buildings (`buildings.sh`, docs/BUILDINGS.md,
-docs/AIRPORT.md, docs/CMMS.md): `bldsim.py` is a BACnet device (BACpypes3)
+It also checks the advanced buildings (`buildings.sh`, docs/modules/BUILDINGS.md,
+docs/modules/AIRPORT.md, docs/modules/CMMS.md): `bldsim.py` is a BACnet device (BACpypes3)
 with an air handling unit run by a model, two gates with their bridge HVAC,
 PCA and 400 Hz, an AGL circuit and a BHS line. The FDD rules of the unit,
 scaled down in time, stay quiet in normal operation and find each of five
@@ -62,7 +62,7 @@ arrival, a cancelled flight and a manual override; PCA and 400 Hz use is
 billed to the right flights; an AGL fault is an alarm; the three reports,
 CLI, MCP, the modules switched off and another organization kept out.
 
-It also checks ISA-88 batch control (`batch.sh`, docs/BATCH.md), after the
+It also checks ISA-88 batch control (`batch.sh`, docs/modules/BATCH.md), after the
 Compliance pack: plcsim's reactor (holding registers 120–124: temperature
 setpoint, agitator speed, heating command, a temperature that rises to the
 setpoint while heating, a done flag; `POST /unit?refuse=1` makes it refuse
@@ -77,7 +77,7 @@ altered behind the database's back is found; the namespace, CLI, MCP, the
 module off and another organization kept out.
 
 It also checks the OT security assessments (`assessment.sh`,
-docs/ASSESSMENT.md), last: a consultant with the assessor role and no
+docs/modules/ASSESSMENT.md), last: a consultant with the assessor role and no
 organization, assigned to the acceptance organization and kept out of
 everything else there and of the rival; an assessment with NIS2, IEC
 62443-3-3 (two zones at SL 2 and 3) and the quick check; answers from a CSV
@@ -92,7 +92,7 @@ snapshot changed behind the database found; remediation actions closed by
 their owner; another organization kept out and the module switched off.
 
 It also checks the NIS2 incidents and the SIEM export (`nis2.sh`,
-docs/NIS2_INCIDENTS.md, docs/SIEM.md), after the assessments: a user of the
+docs/modules/NIS2_INCIDENTS.md, docs/modules/SIEM.md), after the assessments: a user of the
 organization made security officer and contact of its incident team sets
 the identity the notifications carry; the operator opens an incident from an
 alarm of the console (once; the rival cannot); with awareness 23 h 10 min
@@ -113,7 +113,7 @@ write to a PLC and an incident change arrive in CEF (configuration changes
 filtered out), the events wait while the sink is down and arrive once each
 after it comes back, the test button, the rival seeing none of the
 destinations, both modules switched off for it.
-Then the OT asset inventory (`ot_assets.sh`, docs/OT_ASSETS.md): the
+Then the OT asset inventory (`ot_assets.sh`, docs/modules/OT_ASSETS.md): the
 consultant assigned again writes, the customer's operator reads; the run's
 gateways synced into the inventory (one device at 127.0.0.1 with its Modbus,
 S7 and OPC UA, the BACnet device an asset of its own, no credential copied);
@@ -131,7 +131,7 @@ request; the PDF report, the CLI and MCP; the rival kept out and the modules
 switched off.
 
 Last, the passive IDS and the risk assessment (`ot_ids_risk.sh`,
-docs/OT_IDS.md, docs/OT_RISK.md): the consultant registers a sensor and sees
+docs/modules/OT_IDS.md, docs/modules/OT_RISK.md): the consultant registers a sensor and sees
 its token once; `pcapgen` writes a cell's traffic with gopacket and the real
 `ot-sensor` binary reads it once and ships it to core-api (plain HTTP allowed
 for the bench only); a wrong token refused; the first batch learned with
@@ -144,7 +144,7 @@ the threat catalog, a countermeasure lowering the residual, the SL-T
 suggestion, a treatment action, acceptance refused to an agent, the PDF; the
 CLI and MCP; the IDS switched off refusing the sensor's batches.
 
-It also checks the custom fields (`customfields.sh`, docs/CUSTOM_FIELDS.md),
+It also checks the custom fields (`customfields.sh`, docs/modules/CUSTOM_FIELDS.md),
 right after the MES: fields defined on orders and lots through the API (a
 required job number with its format, a choice with a default, a mould locked
 once the order runs, a cost only administrators see), orders created through

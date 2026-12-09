@@ -22,6 +22,6 @@ export const LEGACY_SETTINGS_REDIRECTS: Record<string, string> = {
     '/diagnostics': '/settings/system/diagnostics',
     '/mqtt-monitor': '/settings/system/mqtt-monitor',
     '/compliance/retention': '/settings/modules/retention',
-    // OEE profiles are configuration: Impostazioni › Moduli (docs/MODULES.md).
+    // OEE profiles are configuration: Impostazioni › Moduli (docs/reference/MODULES.md).
     '/oee-profiles': '/settings/modules/oee-profiles',
 };

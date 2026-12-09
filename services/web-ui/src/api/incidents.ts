@@ -1,7 +1,7 @@
 import api from './client';
 
 // NIS2 incidents (module nis2_incidents of the Sicurezza OT pack,
-// docs/NIS2_INCIDENTS.md). Every call names the organization it works in:
+// docs/modules/NIS2_INCIDENTS.md). Every call names the organization it works in:
 // a consultant in an organization's incident team works there without
 // being one of its users (like the assessment pages).
 

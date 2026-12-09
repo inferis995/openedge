@@ -1,4 +1,4 @@
-// Package airport is the Aeroporti pack (docs/AIRPORT.md): the flight plan
+// Package airport is the Aeroporti pack (docs/modules/AIRPORT.md): the flight plan
 // from the AODB, the gates' HVAC driven by it, the use of preconditioned air
 // (PCA) and 400 Hz ground power (GPU) per flight and airline, AGL and BHS
 // states as alarms, and the airport's KPIs.

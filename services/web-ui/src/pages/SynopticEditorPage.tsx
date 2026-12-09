@@ -609,7 +609,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
         }
     }, [mode, tags, tr]);
 
-    // A page's cwidget.history / alarms / ack (docs/HTML_WIDGETS.md). The
+    // A page's cwidget.history / alarms / ack (docs/modules/HTML_WIDGETS.md). The
     // acknowledgement is the platform's own: the same occurrence as on the
     // Alarms page, the user's permission, the audit trail; the operator
     // confirms it in the platform's dialog, which the page cannot skip.

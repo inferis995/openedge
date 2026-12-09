@@ -405,7 +405,7 @@ quello dell'attivo (`docker-compose.ha.yml`, `OPENEDGE_HA_MODE=replica`, `OPENED
 primario: i driver girano solo lì. `deploy/ha/primary-init.sh` sul primario, `deploy/ha/standby-init.sh` sullo
 standby (anche per far rientrare un server dopo un failover), keepalived con `deploy/ha/keepalived.conf.example`
 e `ha-notify.sh` (promuove il database di chi prende l'IP virtuale). Bilanciatore: health check su
-`/health/ha` (200 attivo, 503 standby). Stato: `openedge system ha`. Guida: docs/HIGH_AVAILABILITY.md.
+`/health/ha` (200 attivo, 503 standby). Stato: `openedge system ha`. Guida: docs/deploy/HIGH_AVAILABILITY.md.
 
 **Prova di carico**: `PGUSER=… PGPASSWORD=… test/load/run.sh 100000:2000:60` (tag:valori al secondo:secondi)
 avvia uno stack nativo e misura storico, ritardo, latenza e CPU.
@@ -426,7 +426,7 @@ della MIB: `1.3.6.1.2.1.33.1.2.5.0*0.1`. Scansione (GETBULK) dal pannello "Ogget
 Trap e inform: `trap_port` (1024-65535, es. 1162; il driver non è root: sugli apparati impostare quella porta o
 reindirizzare la 162) → il driver gira sulla rete dell'host; linkDown/linkUp, allarmi UPS-MIB, UPS a batteria e
 riavvii diventano allarmi su tag `trap:<regola>/<istanza>`; regole proprie in `trap_alarms`. SET solo con
-`writes_enabled: true`. Guida: docs/DRIVERS.md.
+`writes_enabled: true`. Guida: docs/drivers/DRIVERS.md.
 
 **EtherNet/IP** (Rockwell ControlLogix/CompactLogix e dispositivi CIP): `host`, `port` 44818, `path` "1,0"
 (backplane, slot; vuoto per una 5380 sulla porta integrata, Micro800, inverter). Codice tag = nome simbolico:
@@ -449,7 +449,7 @@ CP56Time2a, `gi_interval_s`/`ci_interval_s`; codice tag `CA/IOA[:tipo][>IOA coma
 `unsolicited`; codice `gruppo/indice` (`30/5`, `10/0:pulse`). Per entrambi: pannello "Punti" o
 `openedge gateways telecontrol interrogate|points|import`; comandi solo con `writes_enabled`
 (select-before-operate). Lo stato del collegamento e la coda di store-and-forward sono nella pagina
-Utility → Siti remoti (docs/UTILITY.md).
+Utility → Siti remoti (docs/modules/UTILITY.md).
 
 **Inoltro MQTT per organizzazione**: Impostazioni organizzazione → MQTT → "Inoltro verso broker esterni" (o
 `openedge forwards create <org> "MES fornitore" --host broker.cliente.it --user u --password p --prefix aeroporto/bms --site 3`).
@@ -647,7 +647,7 @@ settore (`general`, `food`, `automotive`, `plastics`, `pharma`) è un buon
 punto di partenza. Se l'ERP manda già questi dati, mappali nel connettore
 (`custom.<chiave>`). La ricerca testuale nei campi usa l'estensione
 `pg_trgm` (presente nell'immagine TimescaleDB e nei pacchetti PostgreSQL):
-senza, funziona ma senza indice. Dettagli: docs/CUSTOM_FIELDS.md.
+senza, funziona ma senza indice. Dettagli: docs/modules/CUSTOM_FIELDS.md.
 
 ### Invita org admin
 
@@ -689,7 +689,7 @@ Produzione (`oee`, `shifts`, `recipes`, `maintenance`, `kpis`), Edifici/BMS
 (`equipment`, `schedules`), Analisi avanzata (`forecast`). Niente licenze:
 tutto gratuito e tutto acceso per una nuova organizzazione. Spegnere conserva
 i dati; `oee` richiede `shifts` (accenderlo accende i turni, spegnere i turni
-spegne l'OEE). Dettagli: `docs/MODULES.md`.
+spegne l'OEE). Dettagli: `docs/reference/MODULES.md`.
 
 ```bash
 openedge modules catalog
@@ -786,7 +786,7 @@ ZIP contiene: `docker-compose.yml`, `.env` pre-compilato con credenziali MQTT or
 
 ## Release, aggiornamenti e verifica
 
-Riferimenti: `docs/RELEASES.md` (versioni, canali, come si fa una release,
+Riferimenti: `docs/development/RELEASES.md` (versioni, canali, come si fa una release,
 verifica) e `SECURITY.md` (versioni supportate, segnalazioni, CRA).
 
 ### Che versione gira?
@@ -903,7 +903,7 @@ curl -X PUT https://app.tuazienda.com/api/system/settings \
   }'
 ```
 
-Lo stesso relay invia i **report programmati** (`docs/REPORTS.md`): per i
+Lo stesso relay invia i **report programmati** (`docs/modules/REPORTS.md`): per i
 report grandi l'email porta un link firmato invece degli allegati, e il link
 usa `OPENEDGE_PUBLIC_URL` (senza, i file vanno sempre in allegato). Fuso
 orario dei report, conservazione in archivio e soglia del link si impostano per
@@ -935,7 +935,7 @@ curl -X POST https://app.tuazienda.com/api/system/notifications/test \
   -H "Authorization: Bearer $TOKEN"
 ```
 
-### Notifiche push sul telefono (app mobile, docs/MOBILE.md)
+### Notifiche push sul telefono (app mobile, docs/modules/MOBILE.md)
 
 Canale `push`, sempre attivo se il server ha le chiavi VAPID. Chiedi all'utente:
 
@@ -1018,13 +1018,13 @@ recente anche se un pacchetto vecchio arriva dopo.
 
 ## Previsioni dei tag (Timestral)
 
-Dettagli: `docs/FORECASTING.md`. Le previsioni sono **attive di default** con
+Dettagli: `docs/modules/FORECASTING.md`. Le previsioni sono **attive di default** con
 il motore statistico in Go: non serve installare niente. Timestral è un
 miglioramento opzionale, gira sul processore e i dati non escono dal server.
 
 Chiedi all'utente se vuole attivare Timestral, e con quale modello (default
 `Timestral-28M`, 2 GB di RAM per il container; tabella dei requisiti in
-`docs/FORECASTING.md` → "Installare il modello Timestral"). Se sì:
+`docs/modules/FORECASTING.md` → "Installare il modello Timestral"). Se sì:
 
 ```bash
 make forecast-up                 # on-prem: FORECASTER_URL nel .env, avvio, riavvio core-api

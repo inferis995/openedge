@@ -11,7 +11,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// The Compliance pack (docs/COMPLIANCE.md): the audit trail and its hash
+// The Compliance pack (docs/modules/COMPLIANCE.md): the audit trail and its hash
 // chain, signed anchors, retention and archives, integrity proofs, the
 // validation pack, the signatures and their settings, access reviews and
 // HACCP. Nothing here signs: an electronic signature is made by a person

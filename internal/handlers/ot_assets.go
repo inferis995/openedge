@@ -25,7 +25,7 @@ import (
 )
 
 // OTAssetsHandler serves the OT asset inventory, its vulnerabilities and
-// the zones and conduits of the Sicurezza OT pack (docs/OT_ASSETS.md) under
+// the zones and conduits of the Sicurezza OT pack (docs/modules/OT_ASSETS.md) under
 // /api/ot-assets and /api/ot-zones.
 //
 // Who writes is decided like in the Assessment module: an administrator, or

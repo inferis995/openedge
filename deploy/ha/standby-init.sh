@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # On the standby (or on a failed active server coming back): its database
 # becomes a replica of the peer's. Everything in its database volume is
-# replaced by a copy of the peer's (docs/HIGH_AVAILABILITY.md).
+# replaced by a copy of the peer's (docs/deploy/HIGH_AVAILABILITY.md).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 set -a; . ./.env; set +a

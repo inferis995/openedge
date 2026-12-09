@@ -1,9 +1,9 @@
 import api from './client';
 import type { CustomQuery, CustomValues } from './customFields';
 
-// Advanced buildings: HVAC fault detection (module fdd, docs/BUILDINGS.md),
-// the Aeroporti pack (module airport, docs/AIRPORT.md) and the CMMS (module
-// cmms, docs/CMMS.md). A switched-off module answers 403 module_disabled.
+// Advanced buildings: HVAC fault detection (module fdd, docs/modules/BUILDINGS.md),
+// the Aeroporti pack (module airport, docs/modules/AIRPORT.md) and the CMMS (module
+// cmms, docs/modules/CMMS.md). A switched-off module answers 403 module_disabled.
 
 // ── FDD ─────────────────────────────────────────────────────────────────
 

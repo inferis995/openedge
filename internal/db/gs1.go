@@ -6,7 +6,7 @@ import (
 	"log"
 )
 
-// MigrateGS1 creates the organization's GS1 settings (docs/GS1.md): its
+// MigrateGS1 creates the organization's GS1 settings (docs/modules/GS1.md): its
 // company prefix and the resolver its Digital Link QR codes point to. The
 // GTIN of an article and the dates of a lot are added with their tables
 // (MigrateCustomFields, MigrateMES). Idempotent.

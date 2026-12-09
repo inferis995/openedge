@@ -1,7 +1,7 @@
 import api from './client';
 import type { CustomQuery, CustomValues } from './customFields';
 
-// The item master (docs/CUSTOM_FIELDS.md): code, name, unit and the
+// The item master (docs/modules/CUSTOM_FIELDS.md): code, name, unit and the
 // organization's own fields.
 
 export interface Article {
@@ -10,7 +10,7 @@ export interface Article {
     name: string;
     description: string;
     uom: string;
-    /** GTIN on 14 digits, '' when none (docs/GS1.md). */
+    /** GTIN on 14 digits, '' when none (docs/modules/GS1.md). */
     gtin: string;
     active: boolean;
     custom: CustomValues;

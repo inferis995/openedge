@@ -17,7 +17,7 @@ import (
 )
 
 // FavoritesHandler keeps each user's favorite tags and machines, per
-// organization: what the mobile home shows first (docs/MOBILE.md). A
+// organization: what the mobile home shows first (docs/modules/MOBILE.md). A
 // favorite is the caller's own; nobody else can read or change it.
 type FavoritesHandler struct{ db *sql.DB }
 

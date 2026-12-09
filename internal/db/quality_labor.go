@@ -6,8 +6,8 @@ import (
 	"log"
 )
 
-// MigrateQualityLabor creates the tables of two modules (docs/QUALITY_NC.md,
-// docs/LABOR.md):
+// MigrateQualityLabor creates the tables of two modules (docs/modules/QUALITY_NC.md,
+// docs/modules/LABOR.md):
 //
 //   - quality_nc: non-conformities with their defects, disposition lines,
 //     attachments and history; the defect catalog; CAPA with their

@@ -9,7 +9,7 @@ import (
 )
 
 // identify is the identify step of the OT asset inventory
-// (docs/OT_ASSETS.md): the CPU's system status lists 0x0011 and 0x001C,
+// (docs/modules/OT_ASSETS.md): the CPU's system status lists 0x0011 and 0x001C,
 // read on the connection the driver already holds. Read-only.
 func (d *Driver) identify(_ context.Context) ([]otident.Identity, error) {
 	d.configMu.RLock()

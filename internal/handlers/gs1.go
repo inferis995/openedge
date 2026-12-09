@@ -16,7 +16,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 )
 
-// GS1 identification (docs/GS1.md): the organization's settings, the
+// GS1 identification (docs/modules/GS1.md): the organization's settings, the
 // labels of articles and lots (a GS1 Digital Link QR code and a GS1-128
 // barcode) and the reading of a scanned GS1 code.
 

@@ -12,7 +12,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// ISA-88 batch control (docs/BATCH.md): master recipes with their versions,
+// ISA-88 batch control (docs/modules/BATCH.md): master recipes with their versions,
 // batches with their commands, confirmations, materials and record. A
 // signature the organization requires (approval, release…) is made in the
 // web UI: the CLI and the MCP server never sign.

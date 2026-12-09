@@ -11,7 +11,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/siem"
 )
 
-// SIEMHandler serves the SIEM export of the Sicurezza OT pack (docs/SIEM.md)
+// SIEMHandler serves the SIEM export of the Sicurezza OT pack (docs/modules/SIEM.md)
 // under /api/siem: an organization's administrators manage its
 // destinations; a global administrator manages the platform-wide ones
 // (scope=platform), which receive every organization's events.

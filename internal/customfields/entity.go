@@ -1,4 +1,4 @@
-// Package customfields is the custom fields engine (docs/CUSTOM_FIELDS.md):
+// Package customfields is the custom fields engine (docs/modules/CUSTOM_FIELDS.md):
 // fields an organization adds to its own records — a production order's
 // "Commessa", a lot's expiry date, a machine's mold — without a line of
 // code or a database change.
@@ -51,7 +51,7 @@ type Entity struct {
 	// MemberWrites: any member of the organization writes these records
 	// (an operator's lot, stop, sample, operation, a technician's work
 	// order), so a field that names no editing role is theirs too; the
-	// others are the administrators' (docs/CUSTOM_FIELDS.md, "Roles").
+	// others are the administrators' (docs/modules/CUSTOM_FIELDS.md, "Roles").
 	MemberWrites bool `json:"member_writes"`
 	// Path is the web page that lists the records.
 	Path string `json:"path"`

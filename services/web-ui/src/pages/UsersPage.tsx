@@ -462,7 +462,7 @@ const UsersPage = () => {
             <SelectContent>
                 <SelectItem value="user">{t('usersPage.role_user_option')}</SelectItem>
                 <SelectItem value="admin">{t('usersPage.role_admin_option')}</SelectItem>
-                {/* Runs OT security assessments where assigned (docs/ASSESSMENT.md). */}
+                {/* Runs OT security assessments where assigned (docs/modules/ASSESSMENT.md). */}
                 <SelectItem value="assessor">{t('asm.role_assessor_option')}</SelectItem>
             </SelectContent>
         </Select>

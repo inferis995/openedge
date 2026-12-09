@@ -30,7 +30,7 @@ import (
 // HACCP) ask before acting. Set by core-api; nil: nothing is ever required.
 var Signatures *esign.Service
 
-// ComplianceHandler serves the Compliance pack (docs/COMPLIANCE.md): the
+// ComplianceHandler serves the Compliance pack (docs/modules/COMPLIANCE.md): the
 // audit trail and its chain, retention, integrity proofs, the validation
 // pack (data_integrity), and the signatures, their settings, the account
 // policy and the access reviews (esignature).

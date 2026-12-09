@@ -89,7 +89,7 @@ type sectionParams struct {
 	// CustomColumns are custom fields of the orders shown as columns
 	// (mes_orders), CustomFilters narrow the orders by them, as a list's
 	// query string has them without "cf." ({"colore": "rosso",
-	// "peso.min": "10"}): docs/CUSTOM_FIELDS.md.
+	// "peso.min": "10"}): docs/modules/CUSTOM_FIELDS.md.
 	CustomColumns []string          `json:"custom_columns,omitempty"`
 	CustomFilters map[string]string `json:"custom_filters,omitempty"`
 }

@@ -13,7 +13,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// The MES-lite (docs/MES.md): production orders, downtime, SPC, lot
+// The MES-lite (docs/modules/MES.md): production orders, downtime, SPC, lot
 // traceability and the ERP connectors. A command of a module the
 // organization switched off fails with "module … is switched off".
 

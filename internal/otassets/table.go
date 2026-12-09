@@ -13,7 +13,7 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
-// CSV and XLSX import (docs/OT_ASSETS.md, "CSV/XLSX import"): a file is
+// CSV and XLSX import (docs/modules/OT_ASSETS.md, "CSV/XLSX import"): a file is
 // read, its columns are mapped to the inventory's fields (a suggestion from
 // the header, in Italian or English, that a person corrects in the
 // preview), then each row becomes an observation of source csv.

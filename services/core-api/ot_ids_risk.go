@@ -22,7 +22,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
-// The passive IDS (docs/OT_IDS.md) and the risk assessment (docs/OT_RISK.md)
+// The passive IDS (docs/modules/OT_IDS.md) and the risk assessment (docs/modules/OT_RISK.md)
 // of the Sicurezza OT pack. Like the inventory, an assessor assigned to the
 // organization works in them through these routes; customers' users read.
 // The sensors post their batches to /api/ot-ids/ingest with their own
@@ -104,7 +104,7 @@ func registerOTIDSRisk(router *gin.Engine, database *sql.DB, rs *reports.Service
 		otriskGrp.POST("/risks/:rid/actions", hr.AddAction)
 	}
 
-	// The NIS2 incident module opens the detections' incidents (docs/OT_IDS.md).
+	// The NIS2 incident module opens the detections' incidents (docs/modules/OT_IDS.md).
 	otids.SetIncidentOpener(nis2.IDSIncidentOpener(database))
 
 	go otIDSJobs(context.Background(), database, ids)

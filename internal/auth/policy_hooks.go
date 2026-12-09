@@ -3,7 +3,7 @@ package auth
 import "context"
 
 // Hooks of an organization's account policy (the esignature module of the
-// Compliance pack, docs/COMPLIANCE.md). core-api sets them at start-up; left
+// Compliance pack, docs/modules/COMPLIANCE.md). core-api sets them at start-up; left
 // nil, only the built-in rules apply.
 var (
 	// PasswordPolicy checks a password an organization's user is about to

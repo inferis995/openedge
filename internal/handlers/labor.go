@@ -1,4 +1,4 @@
-// Package handlers — operator labor time (module labor, docs/LABOR.md).
+// Package handlers — operator labor time (module labor, docs/modules/LABOR.md).
 // The logic is in internal/labor.
 package handlers
 

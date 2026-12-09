@@ -7,7 +7,7 @@ import (
 )
 
 // MigrateNIS2Incidents creates the tables of the NIS2 incident module of
-// the "Sicurezza OT" pack (docs/NIS2_INCIDENTS.md):
+// the "Sicurezza OT" pack (docs/modules/NIS2_INCIDENTS.md):
 //
 //   - nis2_settings: the organization's identity as the notifications name
 //     it (NIS2 entity type, sector, ACN registration code), who is warned

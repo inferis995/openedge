@@ -287,7 +287,7 @@ delta integral` — `delta` è il consumo di un contatore (kWh, pezzi),
 `integral` l'integrale orario di una potenza (kW → kWh). Programmazioni cron
 (5 campi, nel fuso della programmazione), archivio, invio per email (allegati,
 o link firmato che scade sopra la soglia). Editing e "genera ora" richiedono
-`can_manage_reports` (gli admin ce l'hanno). Dettagli: `docs/REPORTS.md`.
+`can_manage_reports` (gli admin ce l'hanno). Dettagli: `docs/modules/REPORTS.md`.
 
 ```
 GET  /api/reports/meta                          # sezioni, aggregati, calendari e modelli di esempio
@@ -347,7 +347,7 @@ POST /api/alarms/{alarm_id}/ack            {"comment": "..."}   # max 500 caratt
 POST /api/alarms/ack                       {"ids": [..], "comment": "..."}
 ```
 
-### Energia ISO 50001 (docs/ENERGY.md, modulo `energy`)
+### Energia ISO 50001 (docs/modules/ENERGY.md, modulo `energy`)
 
 Contatori legati ai tag (contatore di energia: crescita; potenza: integrale), albero con
 generali, sottocontatori e virtuali (tag calcolati), bilancio con quota «non misurato».
@@ -370,7 +370,7 @@ MCP: `list_meters`, `save_meter`, `get_energy_balance`, `list_enpis`, `get_enpi`
 `backfill_energy`. CLI: `openedge energy meters|balance|enpi|baselines|cusum|forecast|peaks|co2|tariffs|factors|backfill`.
 Con il modulo spento: 403 `module_disabled`, e CLI/MCP rispondono «module "energy" is switched off».
 
-### Gestione allarmi ISA-18.2 (docs/ALARMS.md)
+### Gestione allarmi ISA-18.2 (docs/modules/ALARMS.md)
 
 Stati: `UNACK` (da confermare), `ACKED`, `RTNUN` (rientrato non confermato: resta in console
 finché qualcuno conferma), `NORM`, `SHLVD` (accantonato), `DSUPR` (soppresso: macchina non in
@@ -404,7 +404,7 @@ GET /api/alarms/{alarm_id}   → tag_name, tag_code, unit, gateway_name, area_na
 È la pagina che apre la notifica push sul telefono (`/alarms/{id}`). Un allarme
 di un'altra organizzazione risponde 404.
 
-### App mobile, notifiche push e preferiti (docs/MOBILE.md)
+### App mobile, notifiche push e preferiti (docs/modules/MOBILE.md)
 
 L'interfaccia web si installa sul telefono (PWA, home `/m`). Ogni utente sceglie
 su quali dispositivi ricevere gli allarmi e quali:
@@ -657,7 +657,7 @@ GET /api/oee/history?profile_id=1&bucket_size=hour&from=...&to=...
 
 ---
 
-## 9b. MES-lite: ordini, fermi, SPC, tracciabilità, ERP (docs/MES.md)
+## 9b. MES-lite: ordini, fermi, SPC, tracciabilità, ERP (docs/modules/MES.md)
 
 Moduli verticali `production_orders` e `downtime` (pacchetto Produzione),
 `quality` e `traceability` (pacchetto Qualità). Spenti per l'organizzazione:
@@ -707,7 +707,7 @@ conferme per fase una sola volta. Le connessioni in uscita (ERP, SAP, AODB,
 webhook) non raggiungono loopback, link-local e metadati cloud; le reti
 private solo se `outbound_block_private` è falso.
 
-## 9b-quater. Non conformità, CAPA e ore operatore (docs/QUALITY_NC.md, docs/LABOR.md)
+## 9b-quater. Non conformità, CAPA e ore operatore (docs/modules/QUALITY_NC.md, docs/modules/LABOR.md)
 
 Moduli `quality_nc` (pacchetto Qualità) e `labor` (Produzione, richiede
 `production_orders`).
@@ -740,7 +740,7 @@ CLI: `openedge nc …`, `openedge capa …`, `openedge labor …`. MCP:
 `list_labor_activities`. Namespace: `…/{machine}/_events/nc` e
 `…/_events/labor` (l'operatore per id, mai per nome).
 
-## 9b-quinquies. Sicurezza OT: assessment NIS2 e IEC 62443 (docs/ASSESSMENT.md)
+## 9b-quinquies. Sicurezza OT: assessment NIS2 e IEC 62443 (docs/modules/ASSESSMENT.md)
 
 Modulo `assessment` del pacchetto Sicurezza OT e NIS2 (`ot_security`).
 Cataloghi versionati: `nis2` (art. 20/21/23, D.Lgs. 138/2024; i riferimenti
@@ -775,7 +775,7 @@ scadenza, stato). MCP: `list_assessment_frameworks`, `list_assessments`,
 (pdf/xlsx nell'archivio con link, json, csv), `create_remediation_actions`,
 `list_remediation_actions`. Non è un parere legale né una certificazione.
 
-## 9b-septies. Sicurezza OT: incidenti NIS2 ed esportazione SIEM (docs/NIS2_INCIDENTS.md, docs/SIEM.md)
+## 9b-septies. Sicurezza OT: incidenti NIS2 ed esportazione SIEM (docs/modules/NIS2_INCIDENTS.md, docs/modules/SIEM.md)
 
 Moduli `nis2_incidents` e `siem_export` del pacchetto Sicurezza OT e NIS2.
 Le scadenze contano da quando l'organizzazione è **venuta a conoscenza**
@@ -806,7 +806,7 @@ invii, non decide la significatività e non firma**: prepara, legge, avvisa.
 Quando un utente chiede "cosa devo inviare entro stasera?": `list_incidents`
 (scadenza più vicina), poi `get_incident_draft` della fase con i campi
 mancanti da completare.
-## 9b-sexies. Sicurezza OT: inventario asset, vulnerabilità, zone e condotti (docs/OT_ASSETS.md)
+## 9b-sexies. Sicurezza OT: inventario asset, vulnerabilità, zone e condotti (docs/modules/OT_ASSETS.md)
 
 Moduli `ot_assets` e `ot_zones` (richiede `ot_assets`) del pacchetto
 Sicurezza OT e NIS2. Scrivono amministratori e assessor assegnati
@@ -844,7 +844,7 @@ MCP: `list_ot_assets`, `sync_ot_assets`, `import_ot_assets`,
 `save_ot_zone`, `save_ot_conduit`, `check_ot_conformance`,
 `identify_ot_gateway`, `export_ot_inventory_report`.
 
-## 9b-septies. Sicurezza OT: IDS passivo e analisi del rischio (docs/OT_IDS.md, docs/OT_RISK.md)
+## 9b-septies. Sicurezza OT: IDS passivo e analisi del rischio (docs/modules/OT_IDS.md, docs/modules/OT_RISK.md)
 
 Moduli `ot_ids` (richiede `ot_assets`) e `ot_risk` (richiede `ot_zones`).
 Il **sensore** (`services/ot-sensor`, profilo compose `ot-sensor`, spento di
@@ -884,7 +884,7 @@ MCP: `get_ot_ids_summary`, `list_ot_ids_detections`, `decide_ot_ids_detection`,
 `list_ot_ids_baseline`, `list_ot_risks`, `list_ot_risk_threats`, `save_ot_risk`,
 `get_ot_risk_overview`, `create_ot_risk_action`, `export_ot_risk_report`.
 
-## 9b-ter. Batch ISA-88 (docs/BATCH.md)
+## 9b-ter. Batch ISA-88 (docs/modules/BATCH.md)
 
 Modulo `batch` (pacchetto Produzione, richiede ordini e tracciabilità). Una
 **ricetta master** ha formula (parametri con unità, min/max, fissi),
@@ -921,7 +921,7 @@ che richiedono una firma (approvazione, rilascio) via MCP rispondono
 `signature_required`: firma una persona dall'interfaccia. Namespace:
 `…/{machine}/_batch` (retained) e `…/_events/batch`.
 
-## 9b-bis. Campi personalizzati e articoli (docs/CUSTOM_FIELDS.md)
+## 9b-bis. Campi personalizzati e articoli (docs/modules/CUSTOM_FIELDS.md)
 
 Ogni organizzazione aggiunge i propri campi ai record (core, sempre attivo):
 `production_order`, `order_operation`, `lot`, `machine`, `article`,
@@ -956,7 +956,7 @@ accetta `custom`, `list_production_orders` accetta `filters` e `sort`. Sul
 namespace `…/_order` porta `custom` (solo i campi visibili a tutti); nel
 connettore ERP `custom.<chiave>` mappa una colonna ERP su un campo.
 
-## 9b-ter. Pianificazione della produzione (docs/SCHEDULING.md)
+## 9b-ter. Pianificazione della produzione (docs/modules/SCHEDULING.md)
 
 Modulo `scheduling` (pacchetto Produzione, richiede `production_orders`):
 mette gli ordini aperti sulle macchine a capacità finita — una fase alla volta
@@ -987,7 +987,7 @@ ciclo. MCP: `list_production_schedules`, `get_production_schedule`,
 `/machines/:id/queue`, `/resources`, `/setup-matrix`, `/blocks`,
 `/orders/:id` per priorità e date, `/orders/:id/materials`).
 
-## 9c. Compliance: audit trail, firme elettroniche, conservazione, HACCP (docs/COMPLIANCE.md)
+## 9c. Compliance: audit trail, firme elettroniche, conservazione, HACCP (docs/modules/COMPLIANCE.md)
 
 Pacchetto verticale `compliance` con i moduli `data_integrity`, `esignature`
 (richiede `data_integrity`) e `haccp`, attivi di default. Spenti: 403
@@ -1021,7 +1021,7 @@ CLI: `openedge compliance status|verify|audit|export|anchor|anchors|signing-key|
 `list_signature_actions`, `get_haccp_status`, `list_haccp_deviations`,
 `list_retention_policies`, `verify_history_integrity`, `list_access_reviews`.
 
-## 9d. Edifici avanzati: guasti HVAC, aeroporto, manutenzione (docs/BUILDINGS.md, AIRPORT.md, CMMS.md)
+## 9d. Edifici avanzati: guasti HVAC, aeroporto, manutenzione (docs/modules/BUILDINGS.md, AIRPORT.md, CMMS.md)
 
 Moduli `fdd` (pacchetto Edifici/BMS), `airport` (pacchetto Aeroporti), `cmms`
 (pacchetto Produzione). Un modulo spento risponde 403 `module_disabled`.
@@ -1276,7 +1276,7 @@ Qualità: `fault` → BAD, `out-of-service`/`overridden` → UNCERTAIN.
 
 ---
 
-## 15c. Telecontrollo (IEC 60870-5-104, DNP3) e pacchetto Utility (docs/UTILITY.md)
+## 15c. Telecontrollo (IEC 60870-5-104, DNP3) e pacchetto Utility (docs/modules/UTILITY.md)
 
 Driver core `IEC_104` (stazione controllata, due indirizzi ridondati) e
 `DNP3` (outstation su TCP). Codici tag: IEC 104 `CA/IOA[:tipo][>IOA comando]`
@@ -1479,7 +1479,7 @@ PUT /api/organizations/{id}/modules            # {"enable":["oee"],"disable":["s
 
 Tool MCP: `list_module_catalog`, `get_org_modules`, `set_org_modules`.
 CLI: `openedge modules catalog`, `openedge orgs modules <id> [--enable|--disable chiavi] [--apply]`.
-Dettagli in `docs/MODULES.md`.
+Dettagli in `docs/reference/MODULES.md`.
 
 ## 20. OpenEdge CLI
 
@@ -1673,7 +1673,7 @@ l'interfaccia.
 | `get_alarm_digest` | GET /api/aiops/alarms/digest |
 | `check_health` | GET /health + /ready |
 
-**Tag calcolati e regole** (docs/CALCULATED_TAGS.md) — un tag calcolato è
+**Tag calcolati e regole** (docs/modules/CALCULATED_TAGS.md) — un tag calcolato è
 un'espressione sui tag dell'organizzazione (per alias, `t42` o
 `tag("Nome con spazi")`; finestre `integral(potenza, "15m")` in valore·ore,
 `avg/min/max/delta(tag, "1h")`, `counter_delta(contatore, "1h"[, max])`;
@@ -1752,7 +1752,7 @@ Orari e tag si chiedono all'utente, non si inventano.
 | `create_tag` | POST /api/tags |
 | `delete_tag` | DELETE /api/tags/{id} |
 | `set_tag_alarms` | PUT /api/tags/{id}/alarms |
-| `import_html_widget` | POST /api/synoptics (pagina widget HTML; binding `{prop, tag_id, writable}`: `writable` rende la proprietà comandabile con `cwidget.write`, sempre con conferma dell'operatore; API della pagina in docs/HTML_WIDGETS.md) |
+| `import_html_widget` | POST /api/synoptics (pagina widget HTML; binding `{prop, tag_id, writable}`: `writable` rende la proprietà comandabile con `cwidget.write`, sempre con conferma dell'operatore; API della pagina in docs/modules/HTML_WIDGETS.md) |
 
 **Sinottici** — pagine SCADA:
 

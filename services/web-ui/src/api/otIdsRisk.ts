@@ -1,7 +1,7 @@
 import api from './client';
 
-// The passive IDS (module ot_ids, docs/OT_IDS.md) and the risk assessment
-// (module ot_risk, docs/OT_RISK.md) of the Sicurezza OT pack. Like the
+// The passive IDS (module ot_ids, docs/modules/OT_IDS.md) and the risk assessment
+// (module ot_risk, docs/modules/OT_RISK.md) of the Sicurezza OT pack. Like the
 // inventory, every call names its organization.
 
 export type Severity = 'info' | 'warning' | 'high' | 'critical';

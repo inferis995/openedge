@@ -1,4 +1,4 @@
-# OT security assessments (docs/ASSESSMENT.md), read by run.sh after the
+# OT security assessments (docs/modules/ASSESSMENT.md), read by run.sh after the
 # batch section: its helpers (api, aapi, rapi, check, json, psqlq, wait_for,
 # sig…), the acceptance organization (2) with its operator, the rival and
 # the Compliance pack on (esignature: the sign-off is signed).

@@ -9,7 +9,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/otassets"
 )
 
-// Zones and conduits (IEC 62443-3-2) under /api/ot-zones (docs/OT_ASSETS.md).
+// Zones and conduits (IEC 62443-3-2) under /api/ot-zones (docs/modules/OT_ASSETS.md).
 
 // Zones GET /api/ot-zones.
 func (h *OTAssetsHandler) Zones(c *gin.Context) {

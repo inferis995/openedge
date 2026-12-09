@@ -12,8 +12,8 @@ import (
 )
 
 // Non-conformities and CAPA (openedge nc, openedge capa; module quality_nc,
-// docs/QUALITY_NC.md) and operator labor time (openedge labor; module
-// labor, docs/LABOR.md). A command of a module the organization switched
+// docs/modules/QUALITY_NC.md) and operator labor time (openedge labor; module
+// labor, docs/modules/LABOR.md). A command of a module the organization switched
 // off fails with "module … is switched off".
 
 var (

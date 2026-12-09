@@ -12,7 +12,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Tag forecasts (docs/FORECASTING.md): read them, recompute one, and set the
+// Tag forecasts (docs/modules/FORECASTING.md): read them, recompute one, and set the
 // profiles that shape them at any level — organization, site, area, gateway
 // or tag — where an unset field inherits from the level above.
 

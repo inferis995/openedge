@@ -11,7 +11,7 @@ import (
 )
 
 // identify is the identify step of the OT asset inventory
-// (docs/OT_ASSETS.md): Read Device Identification (function 43 / MEI 14)
+// (docs/modules/OT_ASSETS.md): Read Device Identification (function 43 / MEI 14)
 // on a short connection of its own, to the unit the gateway reads.
 // Read-only; a device without the function answers "illegal function",
 // which is recorded as such. Modbus RTU on a serial line is not asked:

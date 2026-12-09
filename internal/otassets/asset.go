@@ -1,6 +1,6 @@
 // Package otassets is the OT asset inventory of the Sicurezza OT pack, with
 // its vulnerabilities and the IEC 62443-3-2 zones and conduits
-// (docs/OT_ASSETS.md).
+// (docs/modules/OT_ASSETS.md).
 //
 // An asset is found by several sources — what OpenEdge already knows of its
 // gateways and their devices, the identity a driver reads from a device on

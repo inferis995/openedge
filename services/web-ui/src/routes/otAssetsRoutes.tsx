@@ -1,5 +1,5 @@
 // The pages of the OT asset inventory and of the zones and conduits
-// (Sicurezza OT pack, docs/OT_ASSETS.md), mounted by App.tsx with one line
+// (Sicurezza OT pack, docs/modules/OT_ASSETS.md), mounted by App.tsx with one line
 // each. Called as functions, not rendered as components: the router reads
 // <Route> elements (fragments included) among its children.
 import { Route } from 'react-router-dom';

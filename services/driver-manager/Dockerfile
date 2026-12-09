@@ -11,7 +11,7 @@ RUN go mod download
 COPY . .
 
 # Build the driver-manager
-# The release this binary is (docs/RELEASES.md): set by build.yml,
+# The release this binary is (docs/development/RELEASES.md): set by build.yml,
 # "dev" for a local build.
 ARG VERSION=dev
 ARG COMMIT=
@@ -38,7 +38,7 @@ RUN apk upgrade --no-cache
 # via execve; a root process dropping to another uid is unaffected).
 #
 # cosign verifies the release signature of every image driver-manager runs
-# when OPENEDGE_VERIFY_SIGNATURES=true (signature.go, docs/RELEASES.md).
+# when OPENEDGE_VERIFY_SIGNATURES=true (signature.go, docs/development/RELEASES.md).
 RUN apk --no-cache add ca-certificates docker wget su-exec cosign && \
     addgroup -S openedge && adduser -S -G openedge openedge
 

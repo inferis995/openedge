@@ -1,4 +1,4 @@
-// Package mes is OpenEdge's MES-lite (docs/MES.md): production orders,
+// Package mes is OpenEdge's MES-lite (docs/modules/MES.md): production orders,
 // downtime, statistical process control, lot genealogy and the ERP
 // connectors, on top of the plant model, the OEE engine, the shifts and the
 // ISA-18.2 alarms that are already there.

@@ -1,4 +1,4 @@
-// Package batch is ISA-88 batch control on top of the MES (docs/BATCH.md):
+// Package batch is ISA-88 batch control on top of the MES (docs/modules/BATCH.md):
 // master recipes with their procedure (unit procedures, operations, phases),
 // formula and equipment requirements, versioned and approved; batches that
 // execute a control recipe on the plant's units, phase by phase, through the

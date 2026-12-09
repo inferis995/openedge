@@ -12,7 +12,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Custom fields (docs/CUSTOM_FIELDS.md): an organization's own fields on its
+// Custom fields (docs/modules/CUSTOM_FIELDS.md): an organization's own fields on its
 // orders, operations, lots, machines, articles, maintenance assets and work
 // orders, stops and quality samples; and the item master (articles).
 

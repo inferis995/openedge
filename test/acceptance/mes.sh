@@ -1,4 +1,4 @@
-# The MES-lite (docs/MES.md), read by run.sh after everything else: its
+# The MES-lite (docs/modules/MES.md), read by run.sh after everything else: its
 # helpers (api, rapi, check, json, pub, wait_for…) and its plant.
 #
 # A line behind the Modbus PLC (plcsim: piece counter 40101, scrap counter

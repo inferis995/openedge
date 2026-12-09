@@ -13,7 +13,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
-// The Assessment module of the Sicurezza OT pack (docs/ASSESSMENT.md):
+// The Assessment module of the Sicurezza OT pack (docs/modules/ASSESSMENT.md):
 // NIS2 and IEC 62443 assessments, remediation actions, the assessors of an
 // organization. The catalogs are loaded and checked at start-up: a catalog
 // that does not validate stops the server here rather than an interview

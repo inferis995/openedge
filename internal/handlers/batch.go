@@ -1,4 +1,4 @@
-// Package handlers — ISA-88 batch control (docs/BATCH.md): equipment
+// Package handlers — ISA-88 batch control (docs/modules/BATCH.md): equipment
 // classes, master recipes with their versions and workflow, batches with
 // their commands, confirmations, materials, deviations and record. The logic
 // is in internal/batch; these are its HTTP faces, every one scoped to the

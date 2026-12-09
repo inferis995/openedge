@@ -1,6 +1,6 @@
 // Package mesroles is who has a role in the quality and labor modules
-// besides the organization's administrators (docs/QUALITY_NC.md,
-// docs/LABOR.md):
+// besides the organization's administrators (docs/modules/QUALITY_NC.md,
+// docs/modules/LABOR.md):
 //
 //   - quality_manager: disposes non-conformities, runs CAPA, keeps the
 //     defect catalog;

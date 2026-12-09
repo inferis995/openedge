@@ -15,7 +15,7 @@ import (
 )
 
 // ScheduledReportsHandler serves report templates, band calendars,
-// schedules, the queue and the archive (internal/reports, docs/REPORTS.md).
+// schedules, the queue and the archive (internal/reports, docs/modules/REPORTS.md).
 // Everything is scoped to the organization of the request: a row of another
 // organization answers 404, like one that does not exist.
 type ScheduledReportsHandler struct {

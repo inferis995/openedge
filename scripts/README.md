@@ -1,64 +1,24 @@
-# Post-Restore Scripts for OpenEdge
+# Scripts
 
-After restoring a backup, you need to restart services in the correct order to ensure proper reconnection to databases, Redis, and MQTT broker.
+Operational scripts. Each one starts with a comment that says what it does
+and how to run it.
 
-## Automatic Restart
+| Script | What it does |
+|---|---|
+| `backup.sh` | `pg_dump` of the database into `backups/`, rotated only after a good dump (`make backup-now`) |
+| `backup-to-usb.sh` | Copies the latest backups to a USB drive (`make backup-to-usb`) |
+| `restore.sh` | Restores a dump (`make restore BACKUP=…`) |
+| `update-onprem.sh` | Updates an on-prem installation (`make update`) |
+| `preflight.sh` | Checks `.env` and the host before a VPS start (`make vps-up`) |
+| `install-kiosk-linux.sh` | Turns a Linux PC into a kiosk on the web UI (`make kiosk-linux`) |
+| `govulncheck-gate.sh`, `npm-audit-gate.sh` | Dependency gates run by CI ([docs/development/DEPENDENCY-SECURITY.md](../docs/development/DEPENDENCY-SECURITY.md)) |
+| `eu-scaling-alarm-review.sql` | Read-only review before upgrading a plant with engineering-unit scaling ([docs/reference/EU_SCALING.md](../docs/reference/EU_SCALING.md)) |
+| `clean_mqtt.bat` | Windows: clears the broker's retained messages |
+| `demo/` | Seeds a realistic demo plant ([demo/README.md](demo/README.md)) |
 
-### Windows (PowerShell)
-```powershell
-.\scripts\post-restore.ps1
-```
-
-### Linux/Mac (Bash)
-```bash
-./scripts/post-restore.ps1
-```
-
-## What This Script Does
-
-1. **PostgreSQL** - Restarts the database service
-2. **Redis** - Clears cache and ensures fresh state
-3. **Mosquitto** - Restarts MQTT broker
-4. **Core API** - Reconnects to all services
-5. **Driver Manager** - Recreates all driver containers
-6. **Engine Historian** - Restarts history service
-7. **Web UI** - Restarts web interface
-
-Each service waits for a "healthy" status before proceeding to the next.
-
-## Why Is This Necessary?
-
-After a database restore:
-- Services may have stale connections to the database
-- Redis cache may contain inconsistent data
-- Core API needs to reestablish connections to all services
-- Driver containers need to be recreated with fresh configuration
-
-## Manual Restart (If Scripts Fail)
-
-```bash
-docker restart industrial-postgres
-docker restart industrial-redis
-docker restart industrial-mosquitto
-docker restart industrial-core-api
-docker restart industrial-driver-manager
-docker restart industrial-engine-historian
-docker restart industrial-web-ui
-```
-
-## Verify All Services Are Running
-
-```bash
-docker ps
-```
-
-All services should show "healthy" status.
+Windows service, kiosk and management menu: [`windows/`](../windows/README.md).
 
 ## eu-scaling-alarm-review.sql
-
-Ricognizione di sola lettura da eseguire **prima** di aggiornare un impianto che
-ha tag con la conversione in unità ingegneristiche attiva. Elenca gli allarmi
-che cambiano comportamento e dice come. Vedi `docs/EU_SCALING.md`.
 
 ```bash
 psql "$DATABASE_URL" -f scripts/eu-scaling-alarm-review.sql

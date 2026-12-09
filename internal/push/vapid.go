@@ -1,6 +1,6 @@
 // Package push sends Web Push notifications (RFC 8030, message encryption
 // RFC 8291, VAPID RFC 8292) to the browsers and phones on which a user
-// installed the web UI and allowed notifications (docs/MOBILE.md).
+// installed the web UI and allowed notifications (docs/modules/MOBILE.md).
 //
 // The server has one VAPID key pair, generated at the first start and kept in
 // push_vapid with the private key encrypted by ENCRYPTION_KEY, like every

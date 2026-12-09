@@ -23,7 +23,7 @@ import (
 )
 
 // OTIDSHandler serves the passive IDS of the Sicurezza OT pack under
-// /api/ot-ids (docs/OT_IDS.md): the sensors, the settings and learning
+// /api/ot-ids (docs/modules/OT_IDS.md): the sensors, the settings and learning
 // period, the detections and the expected behavior, and the ingestion of
 // the sensors' batches (authenticated by the sensor's token, not a user).
 // Who writes is the inventory's rule (OTAssetsHandler.ctx).

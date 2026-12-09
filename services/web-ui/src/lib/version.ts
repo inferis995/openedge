@@ -1,4 +1,4 @@
-// The release this bundle was built from (docs/RELEASES.md). vite.config.ts
+// The release this bundle was built from (docs/development/RELEASES.md). vite.config.ts
 // replaces these at build time; under vitest, which does not load that
 // config, they are undefined and the UI says "dev".
 declare const __OPENEDGE_VERSION__: string | undefined;
