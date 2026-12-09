@@ -1453,7 +1453,7 @@ func main() {
 		// The Compliance pack: audit trail, signatures, retention, HACCP
 		// (docs/modules/COMPLIANCE.md).
 		registerCompliance(router, database, authService, redisClient)
-		registerQualityLabor(router, database, haNode) // non-conformities, CAPA, operator labor (docs/modules/QUALITY_NC.md, docs/modules/LABOR.md)
+		registerQualityLabor(router, database, haNode)      // non-conformities, CAPA, operator labor (docs/modules/QUALITY_NC.md, docs/modules/LABOR.md)
 		registerAssessment(router, database, reportService) // NIS2 / IEC 62443 assessments, Sicurezza OT pack (docs/modules/ASSESSMENT.md)
 		// NIS2 incidents and the SIEM export, Sicurezza OT pack (docs/modules/NIS2_INCIDENTS.md, docs/modules/SIEM.md).
 		registerNIS2(router, database, reportService, haNode)
