@@ -416,7 +416,12 @@ func (c *Client) publish(topic string, payload interface{}, qos byte, retained, 
 
 // publishNow is the real publish, with no safety net.
 func (c *Client) publishNow(topic string, payload interface{}, qos byte, retained bool) error {
-	if c.client == nil || !c.client.IsConnected() {
+	// IsConnectionOpen, not IsConnected: with auto-reconnect paho reports
+	// IsConnected while it is still reconnecting, and a publish then waits
+	// the whole opTimeout before it reaches the spool — ten seconds per
+	// message on a site cut off from the broker, the driver's loop held the
+	// while and its backlog not reported.
+	if c.client == nil || !c.client.IsConnectionOpen() {
 		return fmt.Errorf("not connected to the broker")
 	}
 	token := c.client.Publish(topic, qos, retained, payload)
@@ -536,7 +541,7 @@ const batchWindow = 1000
 // no per-message log line: it is for bulk state (the namespace's metadata),
 // which the next pass publishes again if it did not get through.
 func (c *Client) PublishBatch(msgs []Message) (int, error) {
-	if c.client == nil || !c.client.IsConnected() {
+	if c.client == nil || !c.client.IsConnectionOpen() {
 		return 0, fmt.Errorf("not connected to the broker")
 	}
 	var (
