@@ -13,7 +13,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 )
 
-// TestLoadOrders measures the lists of docs/CUSTOM_FIELDS.md ("Performance"):
+// TestLoadOrders measures the lists of docs/modules/CUSTOM_FIELDS.md ("Performance"):
 // 100,000 orders of one organization (and 20,000 of another) with 20 custom
 // fields each, then filters, sorts and searches as the orders page does
 // (LIMIT 200). Run it by hand:

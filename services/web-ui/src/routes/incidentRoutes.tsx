@@ -1,5 +1,5 @@
 // The pages of the NIS2 incidents and of the SIEM export (Sicurezza OT
-// pack, docs/NIS2_INCIDENTS.md, docs/SIEM.md), mounted by App.tsx with one
+// pack, docs/modules/NIS2_INCIDENTS.md, docs/modules/SIEM.md), mounted by App.tsx with one
 // line each. Called as functions, not rendered as components: the router
 // reads <Route> elements (fragments included) among its children.
 import { Route } from 'react-router-dom';

@@ -28,11 +28,11 @@ type Lot struct {
 	Notes     string    `json:"notes"`
 	CreatedAt time.Time `json:"created_at"`
 	// ProductionDate and ExpiryDate (YYYY-MM-DD) go on the lot's GS1 label
-	// as AI (11) and (17) (docs/GS1.md). On a change nil keeps the date
+	// as AI (11) and (17) (docs/modules/GS1.md). On a change nil keeps the date
 	// stored and "" clears it.
 	ProductionDate *string `json:"production_date"`
 	ExpiryDate     *string `json:"expiry_date"`
-	// Custom are the lot's custom fields (docs/CUSTOM_FIELDS.md): on a
+	// Custom are the lot's custom fields (docs/modules/CUSTOM_FIELDS.md): on a
 	// write the fields to change, on a read every value stored (a handler
 	// keeps those the caller sees).
 	Custom map[string]interface{} `json:"custom"`

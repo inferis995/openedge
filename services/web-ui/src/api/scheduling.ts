@@ -1,6 +1,6 @@
 import api from './client';
 
-// Production scheduling (docs/SCHEDULING.md): plans on a Gantt with finite
+// Production scheduling (docs/modules/SCHEDULING.md): plans on a Gantt with finite
 // capacity. Module `scheduling` (requires production_orders); its calls
 // answer 403 module_disabled when the organization switched it off.
 

@@ -1,5 +1,5 @@
 // The pages of the Assessment module (Sicurezza OT pack,
-// docs/ASSESSMENT.md), mounted by App.tsx with one line each. Called as
+// docs/modules/ASSESSMENT.md), mounted by App.tsx with one line each. Called as
 // functions, not rendered as components: the router reads <Route> elements
 // (fragments included) among its children.
 import { Route } from 'react-router-dom';

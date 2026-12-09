@@ -2,7 +2,7 @@ package otassets
 
 import "context"
 
-// SourcePassive is what the passive IDS sensor saw on the wire (docs/OT_IDS.md):
+// SourcePassive is what the passive IDS sensor saw on the wire (docs/modules/OT_IDS.md):
 // addresses, MACs, the names a host gave in DHCP or LLDP, the protocols it
 // answers. Trusted above Zeek's bare addresses, below a device's identity
 // read on the wire by ICSNPP.

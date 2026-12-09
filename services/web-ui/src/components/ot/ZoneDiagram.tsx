@@ -1,4 +1,4 @@
-// The zone and conduit diagram (IEC 62443-3-2, docs/OT_ASSETS.md): zones as
+// The zone and conduit diagram (IEC 62443-3-2, docs/modules/OT_ASSETS.md): zones as
 // boxes holding their assets, conduits as lines, the flows the conduits do
 // not allow as dashed red lines. A writer drags an asset into another zone
 // (or out to the tray), moves and resizes a zone; the layout is saved when

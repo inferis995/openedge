@@ -22,7 +22,7 @@ import (
 )
 
 // AssessmentHandler serves the Assessment module of the Sicurezza OT pack
-// (docs/ASSESSMENT.md) under /api/assessments.
+// (docs/modules/ASSESSMENT.md) under /api/assessments.
 //
 // Who may do what is decided per organization by the store: an
 // administrator, or an assessor assigned to the organization, runs its

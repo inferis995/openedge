@@ -1,5 +1,5 @@
 // Package retention keeps data as long as an organization's policies say,
-// and no longer, unless a legal hold keeps it (docs/COMPLIANCE.md): before
+// and no longer, unless a legal hold keeps it (docs/modules/COMPLIANCE.md): before
 // anything is deleted it is exported to a signed archive with a manifest of
 // checksums. It also proves, day by day, that the stored history has not
 // changed since (integrity proofs).

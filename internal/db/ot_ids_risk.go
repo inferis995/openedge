@@ -7,8 +7,8 @@ import (
 )
 
 // MigrateOTIDSRisk makes the tables of the last block of the Sicurezza OT
-// pack: the passive IDS (docs/OT_IDS.md) and the risk assessment per IEC
-// 62443-3-2 (docs/OT_RISK.md). Idempotent; runs after MigrateOTAssets
+// pack: the passive IDS (docs/modules/OT_IDS.md) and the risk assessment per IEC
+// 62443-3-2 (docs/modules/OT_RISK.md). Idempotent; runs after MigrateOTAssets
 // (zones, conduits and assets are referenced).
 //
 //   - ot_ids_sensors: the sensors of an organization, each with the hash of

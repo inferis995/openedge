@@ -1,4 +1,4 @@
-// Package handlers — the MES-lite (docs/MES.md): production orders, downtime,
+// Package handlers — the MES-lite (docs/modules/MES.md): production orders, downtime,
 // SPC, lot traceability and the ERP connectors. The logic is in internal/mes;
 // these are its HTTP faces, every one scoped to the caller's organization.
 package handlers
@@ -1197,7 +1197,7 @@ func (h *MESHandler) RunConnector(c *gin.Context) {
 // RequeueConfirmations POST /api/erp/connectors/:id/requeue — the
 // confirmations whose outcome is unknown (sent, no answer) go back to
 // pending: the next run sends them again. Only after checking the ERP does
-// not have them (docs/MES.md).
+// not have them (docs/modules/MES.md).
 func (h *MESHandler) RequeueConfirmations(c *gin.Context) {
 	org, cn, ok := h.connector(c)
 	if !ok {

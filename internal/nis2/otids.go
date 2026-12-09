@@ -12,7 +12,7 @@ import (
 )
 
 // IDSIncidentOpener is the incident module's side of the passive IDS's hook
-// (docs/OT_IDS.md, otids.SetIncidentOpener): a detection opens an incident
+// (docs/modules/OT_IDS.md, otids.SetIncidentOpener): a detection opens an incident
 // of source ot_finding, with the detection's OT assets as the affected
 // assets, the source address as an indicator, the detection and its alarm
 // in the source reference. An organization without nis2_incidents answers

@@ -179,8 +179,8 @@
       "text_hint": "Puoi usare {{organization}}, {{site}} e {{period}}.",
       "preview_hint": "Anteprima su ieri, senza salvare:",
       "params": "Parametri",
-      "params_hint": "JSON: site_id, carrier, enpi_id, baseline_id, meter_id, top (vedi docs/ENERGY.md).",
-      "mes_hint": "Legge da sola ordini, fermi, carte SPC e macchine dell'organizzazione nel periodo (docs/MES.md)."
+      "params_hint": "JSON: site_id, carrier, enpi_id, baseline_id, meter_id, top (vedi docs/modules/ENERGY.md).",
+      "mes_hint": "Legge da sola ordini, fermi, carte SPC e macchine dell'organizzazione nel periodo (docs/modules/MES.md)."
     }
   }
 }

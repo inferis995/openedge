@@ -9,7 +9,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// Errors of a re-authentication (an electronic signature, docs/COMPLIANCE.md).
+// Errors of a re-authentication (an electronic signature, docs/modules/COMPLIANCE.md).
 var (
 	ErrReauthPassword    = errors.New("re-authentication failed: wrong password")
 	ErrReauthMFARequired = errors.New("re-authentication needs the MFA code of this account")

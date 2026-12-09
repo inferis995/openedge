@@ -256,7 +256,7 @@ func main() {
 	mqttClient.Subscribe(directWriteTopic, driver.handleWriteCommand)
 	log.Printf("[OPC-UA Driver] Subscribed to direct write topic: %s", directWriteTopic)
 
-	// The identify step of the OT asset inventory (docs/OT_ASSETS.md).
+	// The identify step of the OT asset inventory (docs/modules/OT_ASSETS.md).
 	ident := &otident.Handler{DB: database, GatewayID: gatewayID, Protocol: "opcua", Read: driver.identify, LogPrefix: "[OPC-UA Driver]"}
 	if err := mqttClient.Subscribe(otident.Topic(gatewayID), ident.OnMessage); err != nil {
 		log.Printf("[OPC-UA Driver] subscribe %s: %v", otident.Topic(gatewayID), err)

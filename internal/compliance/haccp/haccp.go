@@ -1,5 +1,5 @@
 // Package haccp is the HACCP module of the Compliance pack
-// (docs/COMPLIANCE.md): critical control points bound to tags (cold rooms,
+// (docs/modules/COMPLIANCE.md): critical control points bound to tags (cold rooms,
 // blast chillers, cooking) or read by hand, with critical limits and a
 // monitoring frequency; monitoring records written automatically; a
 // deviation raises an ISA-18.2 alarm and asks for a corrective action

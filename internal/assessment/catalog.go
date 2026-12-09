@@ -1,5 +1,5 @@
 // Package assessment is the Assessment module of the "Sicurezza OT" pack
-// (docs/ASSESSMENT.md): NIS2 and IEC 62443 assessments of an organization,
+// (docs/modules/ASSESSMENT.md): NIS2 and IEC 62443 assessments of an organization,
 // run question by question by assessors, scored per domain and per
 // foundational requirement, frozen into a hash-chained snapshot, reported
 // as PDF/XLSX/CSV/JSON, with each gap turned into a remediation action.

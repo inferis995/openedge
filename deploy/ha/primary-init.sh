@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # On the primary, once: the replication login the standby uses, allowed from
-# the peer only (docs/HIGH_AVAILABILITY.md).
+# the peer only (docs/deploy/HIGH_AVAILABILITY.md).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 set -a; . ./.env; set +a

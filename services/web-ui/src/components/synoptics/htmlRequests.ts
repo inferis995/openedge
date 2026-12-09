@@ -3,7 +3,7 @@ import type { ConsoleAlarm, ItemResult } from '@/api/alarmWorkflow';
 import type { HistoryDataPoint, HistoryQueryParams } from '@/api/history';
 
 // What an html page gets from cwidget.history / cwidget.alarms / cwidget.ack
-// (docs/HTML_WIDGETS.md). The checks against the widget's bindings are in
+// (docs/modules/HTML_WIDGETS.md). The checks against the widget's bindings are in
 // HtmlWidget's resolveRequest; this file turns a request into API calls and
 // the answers into the shapes the page reads. Everything a page receives is
 // plain data: it crosses postMessage into a sandboxed frame.

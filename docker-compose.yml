@@ -178,7 +178,7 @@ services:
       # but never reaching the container — so every Docker deployment created
       # the account with the built-in default regardless of what .env said.
       OPENEDGE_INITIAL_ADMIN_PASSWORD: ${OPENEDGE_INITIAL_ADMIN_PASSWORD:-}
-      # Web Push of alarms to the users' phones (docs/MOBILE.md): who the
+      # Web Push of alarms to the users' phones (docs/modules/MOBILE.md): who the
       # browsers' push services contact about this server.
       OPENEDGE_PUSH_SUBJECT: ${OPENEDGE_PUSH_SUBJECT:-}
       # Outbound connectors and webhooks (internal/netguard): on-prem they
@@ -199,7 +199,7 @@ services:
       # and the docker private ranges, where Traefik/Caddy/nginx run.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:3001}
-      # Tag forecasting (docs/FORECASTING.md). On by default with the built-in
+      # Tag forecasting (docs/modules/FORECASTING.md). On by default with the built-in
       # statistical engine; FORECASTER_URL adds the model served by the
       # "forecaster" service (compose profile "forecast").
       FORECAST_ENABLED: ${FORECAST_ENABLED:-true}
@@ -866,7 +866,7 @@ services:
     networks:
       - openedge-net
 
-  # Passive OT sensor (docs/OT_IDS.md). Optional, off by default:
+  # Passive OT sensor (docs/modules/OT_IDS.md). Optional, off by default:
   #   OT_SENSOR_INTERFACE=eth1 OT_SENSOR_TOKEN=oes_… \
   #   docker compose --profile ot-sensor up -d ot-sensor
   # It listens on the mirror (SPAN) port with the host's network — it

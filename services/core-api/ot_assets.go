@@ -22,7 +22,7 @@ import (
 )
 
 // The OT asset inventory with its vulnerabilities, and the IEC 62443-3-2
-// zones and conduits, of the Sicurezza OT pack (docs/OT_ASSETS.md). Like
+// zones and conduits, of the Sicurezza OT pack (docs/modules/OT_ASSETS.md). Like
 // the assessments, an assessor assigned to the organization works in it
 // through these routes (handlers.AssessmentOrgContext): as an assessor,
 // whatever its role at home. Customers' users read.

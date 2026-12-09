@@ -169,7 +169,7 @@ type Asset struct {
 	OpenWorkOrders int      `json:"open_work_orders"`
 	RunHours       *float64 `json:"run_hours,omitempty"`
 	Cycles         *float64 `json:"cycles,omitempty"`
-	// Custom are the asset's custom fields (docs/CUSTOM_FIELDS.md): on a
+	// Custom are the asset's custom fields (docs/modules/CUSTOM_FIELDS.md): on a
 	// write those to change, on a read every value stored (a handler keeps
 	// those the caller sees).
 	Custom map[string]interface{} `json:"custom"`

@@ -4,14 +4,14 @@
 // integral, counter_delta), quality propagation and a dependency graph.
 //
 // An expression is compiled once (github.com/expr-lang/expr, MIT) into a
-// sandboxed program: no builtins but the ones listed in docs/CALCULATED_TAGS.md,
+// sandboxed program: no builtins but the ones listed in docs/modules/CALCULATED_TAGS.md,
 // no loops, no access to anything but the tags the expression names, a bounded
 // number of nodes and a bounded memory budget. Tags are named by id (t42,
 // tag(42)) or by alias (pump_power, tag("Pump power")); the compiler resolves
 // every name once, against the organization only, and the program reads the
 // tags by id from then on.
 //
-// docs/CALCULATED_TAGS.md is the reference.
+// docs/modules/CALCULATED_TAGS.md is the reference.
 package calc
 
 import (

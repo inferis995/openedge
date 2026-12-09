@@ -1,5 +1,5 @@
 // Package labor is the operator labor time of module labor
-// (docs/LABOR.md): operators clock in and out of orders, operations and
+// (docs/modules/LABOR.md): operators clock in and out of orders, operations and
 // indirect activities (setup, cleaning, training, waiting, maintenance work
 // orders) from the operator panel, the phone or a badge; their time is
 // credited to what they worked on under the organization's split rule,

@@ -30,7 +30,7 @@ func cfCodes(err error) map[string]string {
 	return out
 }
 
-// Custom fields on the MES records (docs/CUSTOM_FIELDS.md): an order's
+// Custom fields on the MES records (docs/modules/CUSTOM_FIELDS.md): an order's
 // required, defaulted and locked fields through the store, the list's
 // filters and search, the ERP import mapping ERP columns to custom fields
 // (an order's and its routing's), the confirmation carrying them back, a

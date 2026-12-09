@@ -1,4 +1,4 @@
-# NIS2 incidents and the SIEM export (docs/NIS2_INCIDENTS.md, docs/SIEM.md),
+# NIS2 incidents and the SIEM export (docs/modules/NIS2_INCIDENTS.md, docs/modules/SIEM.md),
 # read by run.sh after the assessment section: its helpers (api, aapi, rapi,
 # check, json, psqlq…), the acceptance organization (2) with its operator,
 # the rival, the consultant of the assessment section (CONS_ID, CONS_TOKEN),

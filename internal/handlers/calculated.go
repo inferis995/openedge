@@ -19,7 +19,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 )
 
-// Calculated tags (internal/calc, docs/CALCULATED_TAGS.md): a tag whose value
+// Calculated tags (internal/calc, docs/modules/CALCULATED_TAGS.md): a tag whose value
 // is an expression over other tags of the same organization. The tag is an
 // ordinary row of tags, on its area's gateway of driver type CALCULATED
 // (made the first time), so its topic, history, trend, synoptics, forwards,

@@ -23,7 +23,7 @@ export const healthApi = {
     api.get('/health/detailed').then(r => r.data),
   dbStats: (): Promise<DBStatsResponse> =>
     api.get('/db/stats').then(r => r.data),
-  /** The release the server runs (docs/RELEASES.md). */
+  /** The release the server runs (docs/development/RELEASES.md). */
   version: (): Promise<ServerVersion> =>
     api.get('/system/version').then(r => r.data),
 };

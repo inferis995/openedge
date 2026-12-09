@@ -27,7 +27,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
 )
 
-// The Compliance pack (docs/COMPLIANCE.md): the tamper-evident audit trail,
+// The Compliance pack (docs/modules/COMPLIANCE.md): the tamper-evident audit trail,
 // retention and integrity proofs (data_integrity), electronic signatures
 // and the account policy (esignature), HACCP. Its routes, each group
 // behind its module, and its jobs, on the active server only.

@@ -5,7 +5,7 @@
 // (loopback), the cloud's metadata service (169.254.169.254) or, on a shared
 // server, the LAN behind it: server-side request forgery.
 //
-// The policy (docs/MES.md "Outbound connections"):
+// The policy (docs/modules/MES.md "Outbound connections"):
 //
 //   - always refused: loopback, link-local (169.254.0.0/16, fe80::/10, which
 //     holds the cloud metadata service), the metadata addresses that are

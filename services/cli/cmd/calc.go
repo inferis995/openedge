@@ -12,7 +12,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Calculated tags and rules (docs/CALCULATED_TAGS.md): tags computed from an
+// Calculated tags and rules (docs/modules/CALCULATED_TAGS.md): tags computed from an
 // expression over the organization's other tags, and rules that act when a
 // condition holds.
 
@@ -394,7 +394,7 @@ var rulesEventsCmd = &cobra.Command{
 func init() {
 	for _, c := range []*cobra.Command{calcCreateCmd, calcUpdateCmd} {
 		c.Flags().StringVar(&calcAlias, "alias", "", "the tag's name")
-		c.Flags().StringVar(&calcExpr, "expr", "", "the expression (docs/CALCULATED_TAGS.md)")
+		c.Flags().StringVar(&calcExpr, "expr", "", "the expression (docs/modules/CALCULATED_TAGS.md)")
 		c.Flags().StringVar(&calcUnit, "unit", "", "engineering unit")
 		c.Flags().IntVar(&calcDecimals, "decimals", -1, "decimals shown")
 		c.Flags().StringVar(&calcTrigger, "trigger", "", "on_change (default) or periodic")

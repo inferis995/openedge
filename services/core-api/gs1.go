@@ -13,7 +13,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 )
 
-// registerGS1 mounts GS1 identification (docs/GS1.md): the settings and
+// registerGS1 mounts GS1 identification (docs/modules/GS1.md): the settings and
 // the reading of a scanned code with the item master, the labels of
 // articles and lots behind their modules.
 func registerGS1(router *gin.Engine, database *sql.DB) {

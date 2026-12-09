@@ -472,7 +472,7 @@ func orgRoleACLs(s TenantScope) []map[string]interface{} {
 			fmt.Sprintf("sys/iec104/discover/%d", id),
 			fmt.Sprintf("sys/dnp3/discover/%d", id),
 			fmt.Sprintf("sys/sunspec/discover/%d", id),
-			fmt.Sprintf("sys/identify/%d", id), // the identify step of the OT inventory (docs/OT_ASSETS.md)
+			fmt.Sprintf("sys/identify/%d", id), // the identify step of the OT inventory (docs/modules/OT_ASSETS.md)
 			fmt.Sprintf("cmd/write/%d", id),
 		)
 		a.sendReceive(fmt.Sprintf("cmd/write/result/%d", id))

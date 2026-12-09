@@ -1,6 +1,6 @@
 import api from './client';
 
-// The Energia pack (internal/energy, docs/ENERGY.md): meter tree and
+// The Energia pack (internal/energy, docs/modules/ENERGY.md): meter tree and
 // balance, carriers and factors, tariffs, EnPIs and baselines (ISO 50006),
 // CO₂, the quarter-hour peak forecast. Every route answers 403
 // module_disabled for an organization without the module.

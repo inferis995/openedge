@@ -1,4 +1,4 @@
-# The Compliance pack (docs/COMPLIANCE.md), read by run.sh after the MES:
+# The Compliance pack (docs/modules/COMPLIANCE.md), read by run.sh after the MES:
 # its helpers (api, rapi, check, json, write, current, wait_for…) and its
 # plant (the Modbus PLC of plcsim behind gateway 1, organization 2).
 #

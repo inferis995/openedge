@@ -1,6 +1,6 @@
 // What the service worker decides, as pure functions: which requests it may
 // answer from its cache, how a push becomes a notification, where a tap on
-// one leads. Kept apart from sw.ts so vitest can check them (docs/MOBILE.md).
+// one leads. Kept apart from sw.ts so vitest can check them (docs/modules/MOBILE.md).
 
 /** One file of the app shell, as the build lists it. */
 export interface PrecacheEntry {

@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-// Zeek, Malcolm and ICSNPP logs, uploaded as files (docs/OT_ASSETS.md,
+// Zeek, Malcolm and ICSNPP logs, uploaded as files (docs/modules/OT_ASSETS.md,
 // "Passive import"): conn.log gives the hosts and the flows between them,
 // known_hosts/known_services/known_devices/dhcp/software what Zeek learned
 // of each host, and the ICSNPP protocol logs (modbus, s7comm, enip/cip,

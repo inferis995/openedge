@@ -477,7 +477,7 @@ func (s *Service) generateToken(ctx context.Context, user *models.User) (string,
 		"i3x_write": user.I3xWrite,
 		"exp":       time.Now().Add(24 * time.Hour).Unix(),
 		// When the session began: an organization's account policy may ask to
-		// sign in again after a while (docs/COMPLIANCE.md).
+		// sign in again after a while (docs/modules/COMPLIANCE.md).
 		"iat": time.Now().Unix(),
 		// JWT invalidation epoch, checked on every request by
 		// middleware.RequireAuth: a password change or reset, or a change of

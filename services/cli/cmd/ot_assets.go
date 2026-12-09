@@ -15,7 +15,7 @@ import (
 
 // The OT asset inventory, its vulnerabilities and the IEC 62443 zones and
 // conduits (openedge ot; modules ot_assets and ot_zones of the Sicurezza
-// OT pack, docs/OT_ASSETS.md).
+// OT pack, docs/modules/OT_ASSETS.md).
 
 var (
 	otQ, otRole, otStatus, otMap, otLang, otFormat, otName, otDesc, otDirection, otNote string

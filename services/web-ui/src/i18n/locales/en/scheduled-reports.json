@@ -179,8 +179,8 @@
       "text_hint": "You can use {{organization}}, {{site}} and {{period}}.",
       "preview_hint": "Preview of yesterday, without saving:",
       "params": "Parameters",
-      "params_hint": "JSON: site_id, carrier, enpi_id, baseline_id, meter_id, top (see docs/ENERGY.md).",
-      "mes_hint": "Reads the organization's orders, stops, SPC charts and machines over the period by itself (docs/MES.md)."
+      "params_hint": "JSON: site_id, carrier, enpi_id, baseline_id, meter_id, top (see docs/modules/ENERGY.md).",
+      "mes_hint": "Reads the organization's orders, stops, SPC charts and machines over the period by itself (docs/modules/MES.md)."
     }
   }
 }

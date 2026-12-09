@@ -11,7 +11,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// The Energia pack (docs/ENERGY.md): meter tree and balance, EnPIs and
+// The Energia pack (docs/modules/ENERGY.md): meter tree and balance, EnPIs and
 // baselines, the quarter-hour peak forecast, CO₂, tariffs. Every command
 // answers "module switched off" for an organization without the module.
 

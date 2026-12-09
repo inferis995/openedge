@@ -182,7 +182,7 @@ func run() error {
 	if err = mqttClient.Subscribe(fmt.Sprintf("cmd/write/%d", gatewayID), d.handleWriteCommand); err != nil {
 		return fmt.Errorf("subscribe commands: %w", err)
 	}
-	// The identify step of the OT asset inventory (docs/OT_ASSETS.md).
+	// The identify step of the OT asset inventory (docs/modules/OT_ASSETS.md).
 	ident := &otident.Handler{DB: database, GatewayID: gatewayID, Protocol: "enip", Read: d.identify, LogPrefix: logPrefix}
 	if err = mqttClient.Subscribe(otident.Topic(gatewayID), ident.OnMessage); err != nil {
 		return fmt.Errorf("subscribe identify: %w", err)

@@ -35,7 +35,7 @@ func riskRecord(ctx context.Context, db *sql.DB, org int, id string) (interface{
 	return r, 0, err
 }
 
-// Report sections (docs/REPORTS.md, docs/OT_RISK.md): the risk register and
+// Report sections (docs/modules/REPORTS.md, docs/modules/OT_RISK.md): the risk register and
 // the heat map with the SL-T suggested per zone. With {"assessment_id": n}
 // they are about the zones that assessment's zones refer to.
 const (

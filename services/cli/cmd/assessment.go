@@ -14,7 +14,7 @@ import (
 )
 
 // OT security assessments (openedge assessment; module assessment of the
-// Sicurezza OT pack, docs/ASSESSMENT.md): frameworks, assessments, bulk
+// Sicurezza OT pack, docs/modules/ASSESSMENT.md): frameworks, assessments, bulk
 // answers, scores and gaps, reports and exports, remediation actions.
 // Nothing here signs: the sign-off and freeze is done by a person in the
 // web UI (with an electronic signature when the Compliance pack asks).

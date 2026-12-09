@@ -1,0 +1,2331 @@
+definitions:
+  github_com_ralph_industrial-edge-middleware_internal_models.AlarmDefinition:
+    properties:
+      ack_comment_required:
+        type: boolean
+      alarm_type:
+        description: |-
+          AlarmType is either a value rule — 'bool_true', 'bool_false', 'high',
+          'low', 'high_high', 'low_low' — judged against each incoming reading, or
+          a health rule — 'comm_loss', 'frozen' — judged on the clock because what
+          triggers it is the absence of a reading, or of a change. Health rules
+          carry no threshold and read DelaySeconds as their timeout.
+        type: string
+      cause:
+        type: string
+      consequence:
+        type: string
+      corrective_action:
+        type: string
+      created_at:
+        type: string
+      deadband:
+        description: To prevent chattering
+        type: number
+      delay_seconds:
+        description: Wait seconds before trigger
+        type: integer
+      enabled:
+        description: Is the rule active?
+        type: boolean
+      escalation_policy_id:
+        type: integer
+      id:
+        type: integer
+      message:
+        description: Custom message
+        type: string
+      priority:
+        description: |-
+          The rationalization of the alarm (ISA-18.2's master alarm database,
+          docs/modules/ALARMS.md). All optional: the drivers judge an alarm without them.
+        type: integer
+      response_time_s:
+        description: 'to acknowledge; nil: the priority''s'
+        type: integer
+      severity:
+        description: '''info'', ''warning'', ''critical'''
+        type: string
+      suppress_rule_id:
+        type: integer
+      suppress_when_not_running:
+        description: |-
+          Suppressed by design while its machine is not running, or while a
+          rule (internal/calc) is active.
+        type: boolean
+      tag_id:
+        type: integer
+      threshold:
+        description: Nil for boolean
+        type: number
+      updated_at:
+        type: string
+    type: object
+  github_com_ralph_industrial-edge-middleware_internal_models.AlarmEvent:
+    properties:
+      ack_time:
+        description: Nil if unacknowledged
+        type: string
+      alarm_type:
+        type: string
+      bg_ack_user:
+        type: string
+      clear_time:
+        description: Nil if still active
+        type: string
+      definition_id:
+        description: Nil if def was deleted
+        type: integer
+      id:
+        type: integer
+      message:
+        type: string
+      severity:
+        type: string
+      status:
+        description: '''ACTIVE'', ''ACKNOWLEDGED'', ''CLEARED'''
+        type: string
+      tag_id:
+        type: integer
+      tag_name:
+        description: The tag's alias, else its address; filled by the active-alarm
+          list.
+        type: string
+      trigger_time:
+        type: string
+      value_at_trigger:
+        type: number
+    type: object
+  github_com_ralph_industrial-edge-middleware_internal_models.ConnectionConfig:
+    additionalProperties: true
+    type: object
+  github_com_ralph_industrial-edge-middleware_internal_models.Gateway:
+    properties:
+      area_id:
+        type: integer
+      connection_config:
+        $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.ConnectionConfig'
+      created_at:
+        type: string
+      driver_type:
+        type: string
+      edge_agent_id:
+        description: |-
+          EdgeAgentID is the box responsible for polling this gateway, or nil when
+          nobody has been told. An organization with one box can leave every
+          gateway unassigned and nothing changes; with two, an unassigned gateway
+          is one neither of them will touch.
+        type: integer
+      enabled:
+        type: boolean
+      id:
+        type: integer
+      latitude:
+        description: |-
+          Map placement, decimal degrees WGS84. Both nil until someone places
+          the gateway; the CHECK constraint keeps them always paired.
+        type: number
+      longitude:
+        type: number
+      name:
+        type: string
+      scan_rate_ms:
+        type: integer
+      zero_based:
+        type: boolean
+    type: object
+  github_com_ralph_industrial-edge-middleware_internal_models.Tag:
+    properties:
+      alias:
+        type: string
+      code:
+        type: string
+      created_at:
+        type: string
+      data_type:
+        type: string
+      eu_decimals:
+        type: integer
+      eu_unit:
+        type: string
+      gateway_id:
+        type: integer
+      historize:
+        type: boolean
+      historize_deadband:
+        type: number
+      id:
+        type: integer
+      invert:
+        type: boolean
+      json_path:
+        description: |-
+          JsonPath: for MQTT tags whose payload is JSON, extract this dotted path.
+          Empty/NULL = whole payload is the value.
+        type: string
+      scaling_clamp:
+        type: boolean
+      scaling_enabled:
+        description: |-
+          EU Scaling — raw-to-engineering-unit conversion applied at ingestion.
+          When ScalingEnabled=true the stored/broadcast value is already in EU.
+          Linear formula: eu = (raw − RawMin) / (RawMax − RawMin) × (EuMax − EuMin) + EuMin
+          For BOOL tags only Invert is relevant.
+        type: boolean
+      scaling_eu_max:
+        type: number
+      scaling_eu_min:
+        type: number
+      scaling_raw_max:
+        type: number
+      scaling_raw_min:
+        type: number
+      sort_order:
+        type: number
+      value_labels:
+        allOf:
+        - $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.ValueLabels'
+        description: ValueLabels name the tag's values (state texts); see ValueLabels.
+    type: object
+  github_com_ralph_industrial-edge-middleware_internal_models.ValueLabels:
+    additionalProperties:
+      type: string
+    type: object
+  internal_handlers.Area:
+    properties:
+      boundary:
+        items:
+          type: integer
+        type: array
+      created_at:
+        example: "2024-01-24T10:00:00Z"
+        type: string
+      id:
+        example: 1
+        type: integer
+      name:
+        example: Production Line
+        type: string
+      site_id:
+        example: 1
+        type: integer
+    type: object
+  internal_handlers.AuditLog:
+    properties:
+      action:
+        type: string
+      created_at:
+        type: string
+      details:
+        items:
+          type: integer
+        type: array
+      id:
+        type: integer
+      ip_address:
+        type: string
+      success:
+        type: boolean
+      user_agent:
+        type: string
+      user_id:
+        type: integer
+      username:
+        type: string
+    type: object
+  internal_handlers.CreateAreaRequest:
+    properties:
+      boundary:
+        description: |-
+          Optional GeoJSON perimeter drawn on the map page. Accepted as a plain
+          geometry or as a Feature; anything else is the caller's typo.
+        items:
+          type: integer
+        type: array
+      name:
+        type: string
+      site_id:
+        type: integer
+    required:
+    - name
+    - site_id
+    type: object
+  internal_handlers.CreateGatewayRequest:
+    properties:
+      area_id:
+        type: integer
+      connection_config:
+        allOf:
+        - $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.ConnectionConfig'
+        description: Optional for MQTT
+      driver_type:
+        type: string
+      edge_agent_id:
+        description: |-
+          EdgeAgentID gives the new gateway to one of the organization's boxes; 0
+          or absent leaves it to the server. It was accepted only on update, so a
+          gateway created with a box chosen in the form went to the server.
+        type: integer
+      name:
+        type: string
+      scan_rate_ms:
+        type: integer
+      zero_based:
+        description: Optional, default should be true
+        type: boolean
+    required:
+    - area_id
+    - driver_type
+    - name
+    type: object
+  internal_handlers.CreateOrganizationRequest:
+    properties:
+      name:
+        type: string
+    required:
+    - name
+    type: object
+  internal_handlers.CreateSiteRequest:
+    properties:
+      name:
+        type: string
+      org_id:
+        type: integer
+      timezone:
+        description: 'Timezone: an IANA name, empty for the organization''s.'
+        type: string
+    required:
+    - name
+    - org_id
+    type: object
+  internal_handlers.CreateTagRequest:
+    properties:
+      alias:
+        type: string
+      code:
+        type: string
+      data_type:
+        type: string
+      eu_decimals:
+        type: integer
+      eu_unit:
+        type: string
+      gateway_id:
+        type: integer
+      historize:
+        type: boolean
+      historize_deadband:
+        type: number
+      invert:
+        type: boolean
+      json_path:
+        description: |-
+          JsonPath: for MQTT tags whose payload is JSON, extract this dotted path
+          (e.g. "temp" from {"temp":22}). Empty/omitted = whole payload as value.
+        type: string
+      scaling_clamp:
+        type: boolean
+      scaling_enabled:
+        description: EU Scaling
+        type: boolean
+      scaling_eu_max:
+        type: number
+      scaling_eu_min:
+        type: number
+      scaling_raw_max:
+        type: number
+      scaling_raw_min:
+        type: number
+    required:
+    - alias
+    - code
+    - data_type
+    - gateway_id
+    type: object
+  internal_handlers.CurrentValueResponse:
+    properties:
+      q:
+        type: integer
+      ts:
+        type: integer
+      v: {}
+    type: object
+  internal_handlers.GatewayWithHealth:
+    properties:
+      area_id:
+        type: integer
+      connection_config:
+        $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.ConnectionConfig'
+      connection_status:
+        description: '"online" or "offline"'
+        type: string
+      created_at:
+        type: string
+      driver_type:
+        type: string
+      edge_agent_id:
+        description: |-
+          EdgeAgentID is the box that polls this gateway; absent means the server.
+          It was read from the database and then dropped here, so the UI showed
+          every gateway as the server's and an edit could not show the assignment.
+        type: integer
+      enabled:
+        type: boolean
+      id:
+        type: integer
+      last_seen:
+        description: Unix timestamp in milliseconds
+        type: integer
+      latitude:
+        description: Map placement, decimal degrees. Omitted when the gateway has
+          none.
+        type: number
+      longitude:
+        type: number
+      name:
+        type: string
+      scan_rate_ms:
+        type: integer
+      zero_based:
+        type: boolean
+    type: object
+  internal_handlers.HistoryDataPoint:
+    properties:
+      max:
+        type: number
+      min:
+        description: |-
+          The bucket's extremes, when the point stands for several samples: the
+          chart draws them as an envelope, so a spike averaged away still shows.
+        type: number
+      quality:
+        type: integer
+      sample_count:
+        description: Points aggregated into this bucket
+        type: integer
+      source:
+        description: '"raw", "1m", "1h", "1d"'
+        type: string
+      timestamp:
+        type: integer
+      value:
+        description: nil = gap in chart
+        type: number
+    type: object
+  internal_handlers.HistoryEvent:
+    properties:
+      message:
+        type: string
+      source:
+        description: gateway name or id
+        type: string
+      status:
+        type: string
+      timestamp:
+        type: integer
+      type:
+        description: connection, alert
+        type: string
+    type: object
+  internal_handlers.HistoryResponse:
+    properties:
+      auto_interval:
+        description: Whether interval was auto-selected
+        type: boolean
+      data:
+        items:
+          $ref: '#/definitions/internal_handlers.HistoryDataPoint'
+        type: array
+      source:
+        description: Which aggregate level was used
+        type: string
+      total_points:
+        description: Number of data points returned
+        type: integer
+    type: object
+  internal_handlers.Organization:
+    properties:
+      created_at:
+        example: "2024-01-24T10:00:00Z"
+        type: string
+      id:
+        example: 1
+        type: integer
+      name:
+        example: Acme Corp
+        type: string
+    type: object
+  internal_handlers.Site:
+    properties:
+      created_at:
+        example: "2024-01-24T10:00:00Z"
+        type: string
+      id:
+        example: 1
+        type: integer
+      name:
+        example: Factory 1
+        type: string
+      org_id:
+        example: 1
+        type: integer
+    type: object
+  internal_handlers.TagStatsResponse:
+    properties:
+      avg_value:
+        type: number
+      first_timestamp:
+        type: integer
+      first_value:
+        type: number
+      last_timestamp:
+        type: integer
+      last_value:
+        type: number
+      max_value:
+        type: number
+      min_value:
+        type: number
+      sample_count:
+        type: integer
+      std_dev:
+        type: number
+    type: object
+  internal_handlers.UpdateAreaRequest:
+    properties:
+      boundary:
+        description: |-
+          Optional new perimeter. Nil leaves the stored boundary alone; an
+          explicit JSON null clears it — an area taken off the map stays off.
+        items:
+          type: integer
+        type: array
+      name:
+        type: string
+    required:
+    - name
+    type: object
+  internal_handlers.UpdateGatewayRequest:
+    properties:
+      connection_config:
+        $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.ConnectionConfig'
+      driver_type:
+        type: string
+      edge_agent_id:
+        description: |-
+          EdgeAgentID assigns this gateway to one of the organization's boxes.
+          Zero unassigns it: a nil pointer already means "leave it alone", so
+          there has to be a value that means "nobody", or a gateway could be
+          assigned and never released.
+        type: integer
+      enabled:
+        type: boolean
+      latitude:
+        description: |-
+          Map placement. Nil leaves the coordinates alone; both must arrive
+          together — one without the other would put the gateway in the sea.
+        type: number
+      longitude:
+        type: number
+      name:
+        type: string
+      scan_rate_ms:
+        type: integer
+      zero_based:
+        type: boolean
+    type: object
+  internal_handlers.UpdateOrganizationRequest:
+    properties:
+      name:
+        type: string
+      theme_color:
+        type: string
+      timezone:
+        description: 'Timezone: an IANA name; "" clears it, absent leaves it as it
+          is.'
+        type: string
+    required:
+    - name
+    type: object
+  internal_handlers.UpdateSiteRequest:
+    properties:
+      name:
+        type: string
+      timezone:
+        description: |-
+          Timezone: an IANA name; "" clears it (the organization's applies),
+          absent leaves it as it is.
+        type: string
+    required:
+    - name
+    type: object
+  internal_handlers.UpdateTagRequest:
+    properties:
+      alias:
+        type: string
+      code:
+        type: string
+      data_type:
+        type: string
+      eu_decimals:
+        type: integer
+      eu_unit:
+        type: string
+      historize:
+        type: boolean
+      historize_deadband:
+        type: number
+      invert:
+        type: boolean
+      json_path:
+        type: string
+      scaling_clamp:
+        type: boolean
+      scaling_enabled:
+        description: EU Scaling
+        type: boolean
+      scaling_eu_max:
+        type: number
+      scaling_eu_min:
+        type: number
+      scaling_raw_max:
+        type: number
+      scaling_raw_min:
+        type: number
+      value_labels:
+        allOf:
+        - $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.ValueLabels'
+        description: ValueLabels replaces the tag's value names; {} clears them.
+    type: object
+  internal_handlers.WriteTagRequest:
+    properties:
+      value: {}
+    required:
+    - value
+    type: object
+info:
+  contact: {}
+paths:
+  /api/alarms/count/all:
+    get:
+      description: Returns a map of tag ID to alarm definition count for the organization
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: integer
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get all alarm counts
+      tags:
+      - alarms
+  /api/alarms/history:
+    get:
+      description: Returns paginated history of alarm events
+      parameters:
+      - default: 100
+        description: Limit
+        in: query
+        name: limit
+        type: integer
+      - default: 0
+        description: Offset
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.AlarmEvent'
+            type: array
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get alarm history
+      tags:
+      - alarms
+  /api/alarms/history/{id}:
+    delete:
+      description: Deletes an alarm event by ID
+      parameters:
+      - description: Alarm Event ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Delete alarm history
+      tags:
+      - alarms
+  /api/alarms/history/all:
+    delete:
+      description: Deletes all alarm events for the current organization
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Delete all alarm history
+      tags:
+      - alarms
+  /api/areas:
+    get:
+      consumes:
+      - application/json
+      description: Get a list of areas for the specified site
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Site ID
+        in: query
+        name: site_id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/internal_handlers.Area'
+            type: array
+        "400":
+          description: Invalid request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Site not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: List areas
+      tags:
+      - areas
+    post:
+      consumes:
+      - application/json
+      description: Create a new area for the specified site
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Area creation request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handlers.CreateAreaRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/internal_handlers.Area'
+        "400":
+          description: Invalid request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Site not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Create a new area
+      tags:
+      - areas
+  /api/areas/{id}:
+    delete:
+      consumes:
+      - application/json
+      description: Delete an area by ID (cascades to gateways, tags)
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Area ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Area deleted
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Area not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Delete an area
+      tags:
+      - areas
+    get:
+      consumes:
+      - application/json
+      description: Get a single area by ID
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Area ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handlers.Area'
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Area not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get an area
+      tags:
+      - areas
+    put:
+      consumes:
+      - application/json
+      description: Update an area by ID
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Area ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Area update request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handlers.UpdateAreaRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handlers.Area'
+        "400":
+          description: Invalid request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Area not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Update an area
+      tags:
+      - areas
+  /api/audit/actions:
+    get:
+      description: Get list of distinct audit action types
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              type: string
+            type: array
+      summary: Get available audit actions
+      tags:
+      - audit
+  /api/audit/logs:
+    get:
+      consumes:
+      - application/json
+      description: Get audit logs with optional filters
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Start time (ISO 8601)
+        in: query
+        name: start
+        type: string
+      - description: End time (ISO 8601)
+        in: query
+        name: end
+        type: string
+      - description: Filter by action type
+        in: query
+        name: action
+        type: string
+      - description: Filter by user ID
+        in: query
+        name: user_id
+        type: integer
+      - description: Filter by success status
+        in: query
+        name: success
+        type: boolean
+      - description: Limit results (default 100, max 500)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/internal_handlers.AuditLog'
+            type: array
+        "400":
+          description: Invalid request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get audit logs
+      tags:
+      - audit
+  /api/gateways:
+    get:
+      consumes:
+      - application/json
+      description: Get a list of gateways for the specified area
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Area ID
+        in: query
+        name: area_id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/internal_handlers.GatewayWithHealth'
+            type: array
+        "400":
+          description: Invalid request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Area not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: List gateways
+      tags:
+      - gateways
+    post:
+      consumes:
+      - application/json
+      description: Create a new gateway for the specified area
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Gateway creation request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handlers.CreateGatewayRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.Gateway'
+        "400":
+          description: Invalid request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Area not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Create a new gateway
+      tags:
+      - gateways
+  /api/gateways/{id}:
+    delete:
+      consumes:
+      - application/json
+      description: Delete a gateway by ID (cascades to tags)
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Gateway ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Gateway deleted
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Gateway not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Delete a gateway
+      tags:
+      - gateways
+    get:
+      consumes:
+      - application/json
+      description: Get a single gateway by ID
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Gateway ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handlers.GatewayWithHealth'
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Gateway not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get a gateway
+      tags:
+      - gateways
+    put:
+      consumes:
+      - application/json
+      description: Update a gateway by ID
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Gateway ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Gateway update request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handlers.UpdateGatewayRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handlers.GatewayWithHealth'
+        "400":
+          description: Invalid request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Gateway not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Update a gateway
+      tags:
+      - gateways
+  /api/gateways/{id}/alarms/count:
+    get:
+      consumes:
+      - application/json
+      description: |-
+        Overwrites the alarm definitions for the given tag
+        Returns a map of tag ID to alarm definition count
+      parameters:
+      - description: Tag ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: List of alarm definitions
+        in: body
+        name: alarms
+        required: true
+        schema:
+          items:
+            $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.AlarmDefinition'
+          type: array
+      - description: Gateway ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: integer
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get gateway alarm counts
+      tags:
+      - alarms
+      - alarms
+  /api/gateways/{id}/test:
+    post:
+      consumes:
+      - application/json
+      description: Test TCP connection to the gateway
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Gateway ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: Gateway not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Test gateway connection
+      tags:
+      - gateways
+  /api/history:
+    get:
+      consumes:
+      - application/json
+      description: Query historical data for a tag from PostgreSQL with automatic
+        aggregate selection
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Tag ID
+        in: query
+        name: tag_id
+        required: true
+        type: integer
+      - description: Start time (ISO 8601)
+        in: query
+        name: start
+        required: true
+        type: string
+      - description: End time (ISO 8601)
+        in: query
+        name: end
+        required: true
+        type: string
+      - description: Aggregation function (mean, max, min, last)
+        in: query
+        name: agg
+        type: string
+      - description: Aggregation interval (e.g., 1m, 5m, 1h, 1d)
+        in: query
+        name: interval
+        type: string
+      - description: Include statistics in response
+        in: query
+        name: stats
+        type: boolean
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handlers.HistoryResponse'
+        "400":
+          description: Invalid request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Query historical data
+      tags:
+      - history
+  /api/history/events:
+    get:
+      consumes:
+      - application/json
+      description: Query system events (connections, etc.) from PostgreSQL - only
+        for existing gateways
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Start time (ISO 8601)
+        in: query
+        name: start
+        required: true
+        type: string
+      - description: End time (ISO 8601)
+        in: query
+        name: end
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/internal_handlers.HistoryEvent'
+            type: array
+        "400":
+          description: Invalid request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Query historical events
+      tags:
+      - history
+  /api/history/stats:
+    get:
+      consumes:
+      - application/json
+      description: Get statistical summary (min, max, avg, stddev) for a tag over
+        a time range
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Tag ID
+        in: query
+        name: tag_id
+        required: true
+        type: integer
+      - description: Start time (ISO 8601)
+        in: query
+        name: start
+        required: true
+        type: string
+      - description: End time (ISO 8601)
+        in: query
+        name: end
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handlers.TagStatsResponse'
+        "400":
+          description: Invalid request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get tag statistics
+      tags:
+      - history
+  /api/organizations:
+    get:
+      consumes:
+      - application/json
+      description: Get a list of all organizations
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/internal_handlers.Organization'
+            type: array
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: List all organizations
+      tags:
+      - organizations
+    post:
+      consumes:
+      - application/json
+      description: Create a new organization with the specified name
+      parameters:
+      - description: Organization creation request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handlers.CreateOrganizationRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/internal_handlers.Organization'
+        "400":
+          description: Invalid request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Create a new organization
+      tags:
+      - organizations
+  /api/organizations/{id}:
+    delete:
+      consumes:
+      - application/json
+      description: Delete an organization by ID (cascades to sites, areas, gateways,
+        tags)
+      parameters:
+      - description: Organization ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Organization deleted
+        "404":
+          description: Organization not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Delete an organization
+      tags:
+      - organizations
+    get:
+      consumes:
+      - application/json
+      description: Get a single organization by ID
+      parameters:
+      - description: Organization ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handlers.Organization'
+        "404":
+          description: Organization not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get an organization
+      tags:
+      - organizations
+    put:
+      consumes:
+      - application/json
+      description: Update an organization's name by ID
+      parameters:
+      - description: Organization ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Organization update request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handlers.UpdateOrganizationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handlers.Organization'
+        "400":
+          description: Invalid request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Organization not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Update an organization
+      tags:
+      - organizations
+  /api/sites:
+    get:
+      consumes:
+      - application/json
+      description: Get a list of sites for the authorized organization
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/internal_handlers.Site'
+            type: array
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: List sites
+      tags:
+      - sites
+    post:
+      consumes:
+      - application/json
+      description: Create a new site for the specified organization
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Site creation request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handlers.CreateSiteRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/internal_handlers.Site'
+        "400":
+          description: Invalid request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Create a new site
+      tags:
+      - sites
+  /api/sites/{id}:
+    delete:
+      consumes:
+      - application/json
+      description: Delete a site by ID (cascades to areas, gateways, tags)
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Site ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Site deleted
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Site not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Delete a site
+      tags:
+      - sites
+    get:
+      consumes:
+      - application/json
+      description: Get a single site by ID
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Site ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handlers.Site'
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Site not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get a site
+      tags:
+      - sites
+    put:
+      consumes:
+      - application/json
+      description: Update a site by ID
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Site ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Site update request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handlers.UpdateSiteRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handlers.Site'
+        "400":
+          description: Invalid request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Site not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Update a site
+      tags:
+      - sites
+  /api/tags:
+    get:
+      consumes:
+      - application/json
+      description: Get a list of tags for the specified gateway
+      parameters:
+      - description: Organization ID (optional for global admin)
+        in: header
+        name: X-Organization-ID
+        type: integer
+      - description: Gateway ID
+        in: query
+        name: gateway_id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.Tag'
+            type: array
+        "400":
+          description: Invalid request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Gateway not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: List tags
+      tags:
+      - tags
+    post:
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Tag creation request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handlers.CreateTagRequest'
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.Tag'
+        "400":
+          description: Invalid request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Gateway not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+  /api/tags/{id}:
+    delete:
+      consumes:
+      - application/json
+      description: Delete a tag by ID
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Tag ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Tag deleted
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Tag not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Delete a tag
+      tags:
+      - tags
+    get:
+      consumes:
+      - application/json
+      description: Get a single tag by ID
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Tag ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.Tag'
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Tag not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get a tag
+      tags:
+      - tags
+    put:
+      consumes:
+      - application/json
+      description: Update a tag by ID
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Tag ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Tag update request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handlers.UpdateTagRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.Tag'
+        "400":
+          description: Invalid request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Tag not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Update a tag
+      tags:
+      - tags
+  /api/tags/{id}/alarms:
+    get:
+      description: Returns the array of alarm definitions configured for the given
+        tag
+      parameters:
+      - description: Tag ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.AlarmDefinition'
+            type: array
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get tag alarm configuration
+      tags:
+      - alarms
+    put:
+      consumes:
+      - application/json
+      description: Updates the alarm rules for a given tag
+      parameters:
+      - description: Tag ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Alarm Definitions
+        in: body
+        name: alarms
+        required: true
+        schema:
+          items:
+            $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_models.AlarmDefinition'
+          type: array
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Save tag alarm configuration
+      tags:
+      - alarms
+  /api/tags/{id}/current:
+    get:
+      consumes:
+      - application/json
+      description: Get the current value of a tag from Redis cache
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Tag ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_handlers.CurrentValueResponse'
+        "400":
+          description: Invalid request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Tag not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: Redis not available
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Get current tag value
+      tags:
+      - tags
+  /api/tags/{id}/write:
+    post:
+      consumes:
+      - application/json
+      description: Send a write command to the gateway for the specified tag
+      parameters:
+      - description: Organization ID
+        in: header
+        name: X-Organization-ID
+        required: true
+        type: integer
+      - description: Tag ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Write request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handlers.WriteTagRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Write command sent
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "400":
+          description: Invalid request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Tag not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Write tag value
+      tags:
+      - tags
+swagger: "2.0"

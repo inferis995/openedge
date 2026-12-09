@@ -1,4 +1,4 @@
-"""A stand-in SAP Gateway for the acceptance run (docs/MES.md "SAP").
+"""A stand-in SAP Gateway for the acceptance run (docs/modules/MES.md "SAP").
 
 It serves, as OData v2 JSON, the two services the SAP connector talks to:
 

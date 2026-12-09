@@ -10,7 +10,7 @@ import (
 	"github.com/lib/pq"
 )
 
-// A list filtered and sorted by custom fields (docs/CUSTOM_FIELDS.md,
+// A list filtered and sorted by custom fields (docs/modules/CUSTOM_FIELDS.md,
 // "Filters and performance"). The query string:
 //
 //	cf.<key>=v           equal (one of, with v1|v2); a text contains v; a boolean true or false

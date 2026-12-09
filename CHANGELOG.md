@@ -5,7 +5,7 @@ All notable changes to OpenEdge will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-How this file is kept (docs/RELEASES.md):
+How this file is kept (docs/development/RELEASES.md):
 
 - Every change that a customer, an operator or an integrator could notice adds
   an entry under **`## [Unreleased]`**, in the pull request that makes it,
@@ -32,7 +32,7 @@ How this file is kept (docs/RELEASES.md):
   `gs1-128` gives the PNG alone. A scanned GS1 code (Digital Link, GS1-128,
   DataMatrix, text in brackets) opens its lot on the Tracciabilità page
   (`POST /api/gs1/parse`). Impostazioni GS1 sets the company prefix and the
-  resolver the QR codes point to (GS1's by default) ([docs/GS1.md](docs/GS1.md)).
+  resolver the QR codes point to (GS1's by default) ([docs/modules/GS1.md](docs/modules/GS1.md)).
 
 ### Security
 
@@ -57,7 +57,7 @@ How this file is kept (docs/RELEASES.md):
   false on-prem, true in the SaaS compose files); every address a name
   resolves to is checked when the connection is dialled (DNS rebinding) and
   on every redirect; a URL is refused when saved (400). The operator's
-  exceptions: `OPENEDGE_OUTBOUND_ALLOW` (docs/MES.md "Outbound
+  exceptions: `OPENEDGE_OUTBOUND_ALLOW` (docs/modules/MES.md "Outbound
   connections"). Impostazioni › Sicurezza shows and switches it, next to
   `mqtt_forward_block_private` (which the settings no longer read back as
   blank).
@@ -119,10 +119,10 @@ How this file is kept (docs/RELEASES.md):
   the BACnet forward; the operator confirms it in the platform's dialog,
   which the page cannot skip. A page sees only the tags bound to it. The
   synoptic now reloads its alarms as soon as they change (realtime socket),
-  not only every 30 s (docs/HTML_WIDGETS.md).
+  not only every 30 s (docs/modules/HTML_WIDGETS.md).
 
 - **Passive OT monitoring (IDS) and OT risk assessment** (pack Sicurezza OT e
-  NIS2, modules `ot_ids` and `ot_risk`, docs/OT_IDS.md and docs/OT_RISK.md).
+  NIS2, modules `ot_ids` and `ot_risk`, docs/modules/OT_IDS.md and docs/modules/OT_RISK.md).
   An optional sensor (`services/ot-sensor`, compose profile `ot-sensor`, off
   by default) listens on a mirror port or reads pcap files, never sends a
   packet, decodes Modbus/TCP, S7comm, EtherNet/IP-CIP, BACnet/IP, DNP3,
@@ -149,7 +149,7 @@ How this file is kept (docs/RELEASES.md):
   tools (275 in all with the NIS2 incidents and SIEM export).
 
 - **NIS2 incidents** (pack Sicurezza OT e NIS2, module `nis2_incidents`,
-  docs/NIS2_INCIDENTS.md). An incident register with detection and
+  docs/modules/NIS2_INCIDENTS.md). An incident register with detection and
   awareness times, the ENISA RSIT taxonomy (replaceable per organization),
   impact, IoCs, affected assets (ready for the OT asset inventory), timeline,
   evidence, response actions (in the generic `remediation_actions`, source
@@ -172,7 +172,7 @@ How this file is kept (docs/RELEASES.md):
   role); an assigned assessor reaches incidents only as a team member.
   Drills run the clocks and stay out of the KPIs. CLI `openedge incidents`,
   eight MCP tools (none records a submission or decides significance).
-- **SIEM export** (module `siem_export`, docs/SIEM.md). Audit trail
+- **SIEM export** (module `siem_export`, docs/modules/SIEM.md). Audit trail
   (sign-ins and failures, permissions, configuration, writes to the plant,
   signatures, incident changes), lockouts and alarm states queued by the
   database in the writer's transaction and delivered to syslog RFC 5424 over
@@ -184,7 +184,7 @@ How this file is kept (docs/RELEASES.md):
   button; outbound connections through the outbound policy. CLI
   `openedge siem`, two MCP tools (265 in all).
 - **OT asset inventory, vulnerabilities, zones and conduits** (pack
-  Sicurezza OT e NIS2, modules `ot_assets` and `ot_zones`, docs/OT_ASSETS.md).
+  Sicurezza OT e NIS2, modules `ot_assets` and `ot_zones`, docs/modules/OT_ASSETS.md).
   One inventory of the OT assets (role, vendor, model, order number,
   firmware, serial, addresses, protocols and ports, criticality, zone,
   lifecycle, end of support, owner, custom fields, photos), linked to the
@@ -211,7 +211,7 @@ How this file is kept (docs/RELEASES.md):
   report; `openedge ot` commands and 14 MCP tools (255 in all).
 
 - **OT security assessments: NIS2 and IEC 62443** (pack Sicurezza OT e NIS2,
-  module `assessment`, docs/ASSESSMENT.md). Versioned catalogs loaded at
+  module `assessment`, docs/modules/ASSESSMENT.md). Versioned catalogs loaded at
   start-up (NIS2 Art. 20/21/23 with the Italian D.Lgs. 138/2024 and the ACN
   baseline determinations at the level the catalog states; IEC 62443-3-3
   SR/RE per zone and target security level; a 30-question quick check), each
@@ -232,7 +232,7 @@ How this file is kept (docs/RELEASES.md):
   tools (none signs). The report engine draws radar charts and tables whose
   cells wrap, and can leave the period out of a record's report header.
 
-- **MES load test** (`test/load/mes.sh`, docs/MES_PERFORMANCE.md): a plant
+- **MES load test** (`test/load/mes.sh`, docs/development/MES_PERFORMANCE.md): a plant
   of 200 machines with a year of production (50,000 orders, a million
   genealogy links, 2 million SPC subgroups, 100,000 NCs, 500,000 labor
   entries, 2,000 batches), 50 users and 200 machine counters, p50/p95/p99 of
@@ -241,7 +241,7 @@ How this file is kept (docs/RELEASES.md):
   labor entries answer `X-Next-Cursor` on a full page, `?cursor=` continues;
   the pages offer "Carica altri".
 
-- **Non-conformities and CAPA** (module `quality_nc`, docs/QUALITY_NC.md).
+- **Non-conformities and CAPA** (module `quality_nc`, docs/modules/QUALITY_NC.md).
   NCs opened by hand (operator, customer, supplier, audit) or by themselves
   from an SPC subgroup out of control, a sample out of specification and a
   lot put in quarantine, one open NC per cause; a defect catalog with 6M
@@ -255,7 +255,7 @@ How this file is kept (docs/RELEASES.md):
   and escalation; KPIs, Pareto and cost of poor quality; pages, operator
   panel card, the lot's state on Tracciabilità, report sections, namespace
   events (`…/_events/nc`), CLI and MCP.
-- **Operator labor time** (module `labor`, docs/LABOR.md). Clocking in and
+- **Operator labor time** (module `labor`, docs/modules/LABOR.md). Clocking in and
   out of orders, operations and indirect activities from the operator
   panel, the phone and badge or QR codes; several operators per operation
   and one operator on several machines under a configurable split rule;
@@ -265,7 +265,7 @@ How this file is kept (docs/RELEASES.md):
   role's rate (administrators only); CSV, labor hours on the ERP
   confirmations when mapped, hours on CMMS work orders; operators see only
   their own time, supervisors their areas'.
-- **ISA-88 batch control** (module `batch`, Produzione pack, docs/BATCH.md):
+- **ISA-88 batch control** (module `batch`, Produzione pack, docs/modules/BATCH.md):
   equipment classes whose units are the plant's machines, master recipes
   with procedure (unit procedures, operations, phases in sequence or in
   parallel, transition conditions), formula with limits and materials,
@@ -280,7 +280,7 @@ How this file is kept (docs/RELEASES.md):
   operator panel's batch card; `openedge batch` and 13 MCP tools.
 
 - **Production scheduling** (module `scheduling`, pack Produzione, on by
-  default, docs/SCHEDULING.md): a finite-capacity scheduler for the open
+  default, docs/modules/SCHEDULING.md): a finite-capacity scheduler for the open
   production orders and their routings — machine calendars from the shifts
   in the site's time zone, less holidays, maintenance windows, CMMS work
   orders, the planner's blocks and open stops; alternative machines and work
@@ -297,7 +297,7 @@ How this file is kept (docs/RELEASES.md):
   status or custom field; planners named per organization; material
   availability as a warning. CLI `openedge mes schedule …` and six MCP tools.
 
-- **Custom fields** (docs/CUSTOM_FIELDS.md). An organization adds its own
+- **Custom fields** (docs/modules/CUSTOM_FIELDS.md). An organization adds its own
   fields to production orders, the operations of a routing, lots, machines,
   articles, maintenance assets and work orders, stops and quality samples —
   text, long text, number with unit and decimals, integer, yes/no, date,
@@ -323,7 +323,7 @@ How this file is kept (docs/RELEASES.md):
   master — code, name, description, unit — with its custom fields and a CSV
   import that creates the articles it does not know.
 
-- **MES: routings executed step by step** (docs/MES.md "Routing"). An
+- **MES: routings executed step by step** (docs/modules/MES.md "Routing"). An
   order's routing becomes operations with their machine, work center, setup
   and run time standards and quantity, moving pending → ready → running ⇄
   paused → completed (sequential, or in parallel when the routing says so);
@@ -337,7 +337,7 @@ How this file is kept (docs/RELEASES.md):
   and confirm each operation once (`confirm_operations`,
   `mapping.operation_confirmations`, `export.csv?kind=operations`), keeping
   the id the ERP gives.
-- **MES: SAP connector** (kind `sap`, docs/MES.md "SAP"): production orders
+- **MES: SAP connector** (kind `sap`, docs/modules/MES.md "SAP"): production orders
   and confirmations over OData v2 or v4, basic or OAuth2 client
   credentials, the CSRF token fetched and its session cookie kept, fetched
   again on a 403; entity sets and mapping configurable, with the PP services
@@ -359,7 +359,7 @@ How this file is kept (docs/RELEASES.md):
   each one allows.
 
 - **HVAC fault detection and diagnostics** (module `fdd` in the Edifici/BMS
-  pack, requires `equipment`, docs/BUILDINGS.md): a library of 18 rules for
+  pack, requires `equipment`, docs/modules/BUILDINGS.md): a library of 18 rules for
   air handling units, fan coils, VAV boxes, chillers, boilers and groups of
   zones (valve without effect, simultaneous heating and cooling, economizer,
   damper stuck, fan outside its BACnet schedule, supply deviation, filter
@@ -373,7 +373,7 @@ How this file is kept (docs/RELEASES.md):
   (robust regression, robust z-scores, confidence) and flags deviations.
   Replay of a unit's rules on its history. New equipment templates: fan
   coil, VAV box, boiler.
-- **Aeroporti pack** (module `airport`, docs/AIRPORT.md): the flight plan
+- **Aeroporti pack** (module `airport`, docs/modules/AIRPORT.md): the flight plan
   from the AODB (REST pull and push, CSV, field mapping, idempotent,
   scheduled), gates and bridges pre-conditioned before their flights and
   switched off after them through audited BACnet writes (or releases) at the
@@ -384,7 +384,7 @@ How this file is kept (docs/RELEASES.md):
   equipment templates: boarding bridge with PCA and 400 Hz, AGL circuit, BHS
   line.
 - **CMMS** (module `cmms` in the Produzione pack, requires `maintenance`,
-  docs/CMMS.md): an asset registry linked to machines, HVAC units and gates;
+  docs/modules/CMMS.md): an asset registry linked to machines, HVAC units and gates;
   work orders from alarms, FDD faults, plans and by hand, with states,
   priority, assignee, checklist, spare parts with stock, labor hours and
   costs, photos stored on the server (size limited); plans by calendar, run
@@ -404,7 +404,7 @@ How this file is kept (docs/RELEASES.md):
 
 - **Compliance pack** (`compliance`: modules `data_integrity`, `esignature`
   — which requires `data_integrity` — and `haccp`, on by default;
-  docs/COMPLIANCE.md). For 21 CFR Part 11, EU GMP Annex 11 and HACCP; a set
+  docs/modules/COMPLIANCE.md). For 21 CFR Part 11, EU GMP Annex 11 and HACCP; a set
   of technical controls, not a certification.
   - **Tamper-evident audit trail.** `audit_logs` is chained per organization
     by the database: a trigger stamps each row with its sequence number, the
@@ -444,7 +444,7 @@ How this file is kept (docs/RELEASES.md):
   - UI (Italian and English), CLI `openedge compliance …`, 9 MCP tools (167
     in all), acceptance `test/acceptance/compliance.sh`.
 - **IEC 60870-5-104 driver** (`driver-iec104`, driver type `IEC_104`,
-  docs/DRIVERS.md): one controlled station per gateway, reached at one or
+  docs/drivers/DRIVERS.md): one controlled station per gateway, reached at one or
   two addresses of a redundancy group (the other address takes over when
   the connection fails). STARTDT/STOPDT, TESTFR, the k/w windows and the
   t1/t2/t3 timers; general and counter interrogation at every connection
@@ -474,7 +474,7 @@ How this file is kept (docs/RELEASES.md):
   MCP `interrogate_telecontrol_station`, `list_telecontrol_points`,
   `import_telecontrol_points`; the gateway form's section and a Points
   panel.
-- **Utility pack** (docs/UTILITY.md), modules `grid`, `water`,
+- **Utility pack** (docs/modules/UTILITY.md), modules `grid`, `water`,
   `renewables`, on by default:
   - **Remote sites** (`/remote-sites`, `GET /api/utility/sites`): per site
     and gateway the communication status, last contact, tags by quality,
@@ -500,7 +500,7 @@ How this file is kept (docs/RELEASES.md):
   understood).
 - The Modbus driver reads six-digit addresses (`440084`, `340070`): the
   whole 0-65535 range of holding and input registers.
-- **MES-lite (docs/MES.md)**: two new modules in the Produzione pack and a new
+- **MES-lite (docs/modules/MES.md)**: two new modules in the Produzione pack and a new
   Qualità pack, on by default.
   - **Production orders** (`production_orders`): ISA-95 states (planned,
     released, running, paused, completed, closed), one active order per
@@ -535,7 +535,7 @@ How this file is kept (docs/RELEASES.md):
   - `GET /api/uns/machines` (core): the organization's machines with their
     state. CLI `openedge mes …`; 13 MCP tools (142 in all, with the Energia pack).
 - **Energia pack: ISO 50001 energy management** (module `energy`, on by
-  default; docs/ENERGY.md). A meter tree per site — general meters,
+  default; docs/modules/ENERGY.md). A meter tree per site — general meters,
   sub-meters and virtual meters bound to calculated tags — read from tags
   (an energy counter's growth or a power's integral) with an automatic
   balance and the unmetered share of every meter with sub-meters; carriers
@@ -564,7 +564,7 @@ How this file is kept (docs/RELEASES.md):
   `RegisterSection`, `RegisterTemplate`): a vertical pack adds sections with
   their own `params`, rendered into the same PDF and Excel.
 
-- **SNMP driver** (`driver-snmp`, driver type `SNMP`, docs/DRIVERS.md):
+- **SNMP driver** (`driver-snmp`, driver type `SNMP`, docs/drivers/DRIVERS.md):
   UPS, PDUs, switches and electrical panels, one agent per gateway; v1,
   v2c and v3 (USM: MD5, SHA, SHA-2; DES, AES-128/192/256). Tags are object
   instances by OID with the MIB's factor (`1.3.6.1.2.1.33.1.2.5.0*0.1`),
@@ -608,7 +608,7 @@ How this file is kept (docs/RELEASES.md):
   `set_wmbus_key`, `import_wmbus_points`.
 
 - **Alarm management per ISA-18.2 / IEC 62682** (`internal/alarms`,
-  `internal/alarms/workflow`, `docs/ALARMS.md`), in the core. Alarms have
+  `internal/alarms/workflow`, `docs/modules/ALARMS.md`), in the core. Alarms have
   the lifecycle states of the standard — unacknowledged, acknowledged,
   back to normal unacknowledged (stays on the console until acknowledged),
   normal, shelved, suppressed by design, out of service — derived from the
@@ -643,7 +643,7 @@ How this file is kept (docs/RELEASES.md):
   the comment where one is required, and an escalation also reaches the
   phones (Web Push) of the users it names.
 
-- **Mobile app (PWA) with push notifications of alarms** (`docs/MOBILE.md`),
+- **Mobile app (PWA) with push notifications of alarms** (`docs/modules/MOBILE.md`),
   in the core. The web UI installs on a phone's home screen (manifest, icons
   in every size, light/dark status bar) and opens on a mobile home (`/m`):
   alarms to acknowledge, favorite values live, favorite machines with their
@@ -666,7 +666,7 @@ How this file is kept (docs/RELEASES.md):
   new column `alarm_events.ack_comment`. Push needs HTTPS, and on iPhone/iPad
   iOS 16.4+ with the app added to the home screen.
 
-- **Calculated tags and rules** (`internal/calc`, `docs/CALCULATED_TAGS.md`),
+- **Calculated tags and rules** (`internal/calc`, `docs/modules/CALCULATED_TAGS.md`),
   in the core. A calculated tag is an expression over the organization's
   other tags — math, conditionals, `avg/min/max/delta(tag, "15m")`,
   `integral(power, "15m")` (kW → kWh), `counter_delta(counter, "1h")` across
@@ -688,8 +688,8 @@ How this file is kept (docs/RELEASES.md):
   `/dependencies`) and `/api/rules`; pages **Tag calcolati** and **Regole**
   with an expression editor, tag picker and live preview; `openedge calc` and
   `openedge rules`; 12 new MCP tools (98 in all with the other changes of this release). Acceptance and a load run
-  with 10,000 calculated tags (docs/CALCULATED_TAGS.md).
-- **Scheduled reports** (core, `internal/reports`, `docs/REPORTS.md`,
+  with 10,000 calculated tags (docs/modules/CALCULATED_TAGS.md).
+- **Scheduled reports** (core, `internal/reports`, `docs/modules/REPORTS.md`,
   Report → Report programmati). Per-organization templates (JSON: tables of
   tags × aggregates, line/bar charts, KPI tiles, alarm summary, text; header
   with organization, site and logo) rendered server-side to PDF (pure Go,
@@ -735,7 +735,7 @@ How this file is kept (docs/RELEASES.md):
   ones and the equipment templates.
 
 - **Module catalog: one core, vertical packs** (`internal/modules`,
-  `docs/MODULES.md`). The core is always on and can no longer be switched
+  `docs/reference/MODULES.md`). The core is always on and can no longer be switched
   off: edge, every driver, plant, alarms, history, trend, synoptics,
   reports, MQTT, i3X, integrations, users. Trend, synoptics, reports and i3X
   were gateable and are core now (stored rows for them are ignored). The
@@ -764,7 +764,7 @@ How this file is kept (docs/RELEASES.md):
   version when the installer left `AGENT_VERSION` at a placeholder.
 - **Release channels** as image tags: `:X.Y.Z`, `:X.Y`, `:stable`/`:latest`
   (the newest release), `:lts`/`:X.Y-lts` (releases marked LTS, security
-  fixes for 12 months). See docs/RELEASES.md.
+  fixes for 12 months). See docs/development/RELEASES.md.
 - **Upgrade test in CI** (`test/upgrade/run.sh`, `make upgrade-test`): the
   previous release installs and fills a database through its own API, this
   version starts on it, and the test checks that logins, organizations,
@@ -787,7 +787,7 @@ How this file is kept (docs/RELEASES.md):
   shared server. Sent by engine-historian; unlike the platform-wide cloud
   sync, safe on a server several organizations share.
 
-- **Active/standby servers** (`OPENEDGE_HA_MODE`, docs/HIGH_AVAILABILITY.md):
+- **Active/standby servers** (`OPENEDGE_HA_MODE`, docs/deploy/HIGH_AVAILABILITY.md):
   two servers, the standby's Postgres a streaming replica of the active's.
   A server is active when its database is the primary: promoting the
   standby's (keepalived's notify script does it with the virtual address)
@@ -1015,7 +1015,7 @@ How this file is kept (docs/RELEASES.md):
   moved to Impostazioni › Sistema › Strumenti sviluppatore
   (`/settings/system/developer`, administrators); Integrazioni › i3X now
   shows its status, address, credentials and documentation. `/oee-profiles`,
-  `/i3x` and `/i3x/explorer` redirect (docs/MODULES.md, "Where a module's
+  `/i3x` and `/i3x/explorer` redirect (docs/reference/MODULES.md, "Where a module's
   pages live").
 
 - **The web interface has a new structure.** The menu is grouped by what
@@ -1059,7 +1059,7 @@ How this file is kept (docs/RELEASES.md):
   a connector could never be sent once other orders outnumbered them; the
   machines' counters dropped readings under load. List, detail and
   dashboard times at that size went from up to 7 s (p95) to under 300 ms
-  (docs/MES_PERFORMANCE.md).
+  (docs/development/MES_PERFORMANCE.md).
 - **Several core-api on one database**: the NC reminders, the labor
   shift-end stops, the maintenance plans' work orders (made twice) and the
   loss tree now run on one server a tick.
@@ -1493,7 +1493,7 @@ How this file is kept (docs/RELEASES.md):
 > Several changes alter what an existing plant does, and none of them raises
 > an error to tell you — each shows up as a value, an alarm, a topic or a
 > machine that behaves differently from the day before. The most dangerous is
-> the first one below. The checklist is in `docs/RELEASE-ACCEPTANCE.md`,
+> the first one below. The checklist is in `docs/development/RELEASE-ACCEPTANCE.md`,
 > section 6c.
 >
 > 3.1.0 has a section below but was never tagged or published. Everything in
@@ -1542,7 +1542,7 @@ How this file is kept (docs/RELEASES.md):
   already in `tag_history` stay raw. **Before upgrading, run
   `scripts/eu-scaling-alarm-review.sql`** (read-only) — it lists every alarm
   that changes and how. Converting the stored history is left to you, with the
-  SQL in `docs/EU_SCALING.md`, because it is an irreversible rewrite of a
+  SQL in `docs/reference/EU_SCALING.md`, because it is an irreversible rewrite of a
   hypertable. Payloads now carry `"eu": true`, and core-api converts only those
   without it, so drivers and core-api can be upgraded in either order.
 

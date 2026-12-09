@@ -1,5 +1,5 @@
 // Package otsensor is the passive OT sensor (services/ot-sensor,
-// docs/OT_IDS.md): it reads frames from a mirror port or from pcap files,
+// docs/modules/OT_IDS.md): it reads frames from a mirror port or from pcap files,
 // never sends one, decodes Ethernet, VLAN, IPv4/IPv6, TCP, UDP, ICMP, ARP,
 // DHCP and LLDP with gopacket and the industrial protocols with
 // internal/otwire, summarizes a window of traffic (flows with their

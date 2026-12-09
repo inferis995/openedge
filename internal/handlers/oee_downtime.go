@@ -14,7 +14,7 @@ import (
 // that an operator justified with a planned reason (a changeover, a
 // cleaning, a break): like a maintenance window, they are not planned
 // production time, so a profile that respects maintenance leaves them out
-// of the availability (docs/MES.md) — through the union with the windows
+// of the availability (docs/modules/MES.md) — through the union with the windows
 // and the time outside the shifts (computePPT), so a planned stop inside a
 // maintenance window is left out once. A stop not justified, or justified
 // as unplanned, stays a loss. The machines are those the profile's tags are

@@ -14,7 +14,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/otident"
 )
 
-// What OpenEdge already knows (docs/OT_ASSETS.md, "Discovery"): every
+// What OpenEdge already knows (docs/modules/OT_ASSETS.md, "Discovery"): every
 // gateway is a connection to a device — its address and protocol are in
 // the gateway's configuration — and some drivers have already asked their
 // devices who they are (the BACnet devices found by a Who-Is, the

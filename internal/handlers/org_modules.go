@@ -11,7 +11,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 )
 
-// Which modules an organization uses (internal/modules, docs/MODULES.md).
+// Which modules an organization uses (internal/modules, docs/reference/MODULES.md).
 //
 // GET answers every module of the catalog with its effective state: core
 // modules always on, a vertical one on unless switched off (no row =

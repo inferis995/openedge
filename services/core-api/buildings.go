@@ -31,9 +31,9 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/uns"
 )
 
-// Advanced buildings: HVAC fault detection (module fdd, docs/BUILDINGS.md),
-// the Aeroporti pack (module airport, docs/AIRPORT.md) and the CMMS
-// (module cmms, docs/CMMS.md). Their routes, each group behind its module,
+// Advanced buildings: HVAC fault detection (module fdd, docs/modules/BUILDINGS.md),
+// the Aeroporti pack (module airport, docs/modules/AIRPORT.md) and the CMMS
+// (module cmms, docs/modules/CMMS.md). Their routes, each group behind its module,
 // and their jobs, which run on the active server and skip the
 // organizations that switched the module off:
 //

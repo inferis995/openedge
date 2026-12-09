@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// The routing of an order executed step by step (docs/MES.md "Routing"):
+// The routing of an order executed step by step (docs/modules/MES.md "Routing"):
 // openedge mes ops list|start|pause|resume|complete|qty.
 
 var mesOpsCmd = &cobra.Command{Use: "ops", Short: "The operations of an order's routing, executed step by step"}

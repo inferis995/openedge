@@ -1,4 +1,4 @@
-// Pure helpers of the OT asset inventory pages (docs/OT_ASSETS.md): tones,
+// Pure helpers of the OT asset inventory pages (docs/modules/OT_ASSETS.md): tones,
 // the zone diagram's layout and geometry, conduit rules as text, the SVG
 // and PNG export of the diagram.
 import type { Conduit, Diagram, DiagramAsset, Layout, Rule, Zone } from '@/api/otAssets';

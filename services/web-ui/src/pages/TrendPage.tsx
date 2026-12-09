@@ -195,7 +195,7 @@ export default function TrendPage() {
     const [compare, setCompare] = useState<CompareMode>(() => initialView?.cmp ?? 'off');
     const [yModes, setYModes] = useState<Record<string, YAxisMode>>(() => initialView?.y ?? {});
     const [layout, setLayout] = useState<TrendLayout>(() => initialView?.layout ?? 'lanes');
-    // Forecasts after now (docs/FORECASTING.md): off unless the view says so,
+    // Forecasts after now (docs/modules/FORECASTING.md): off unless the view says so,
     // and never for an organization that switched the forecast page off.
     const [forecastWanted, setForecastOn] = useState(() => !!initialView?.fc);
     const orgModules = useOrgModules(useNavigationStore(s => s.selectedOrgId));

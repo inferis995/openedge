@@ -1,5 +1,5 @@
 // The organization the OT inventory pages work in and whether the caller
-// writes there (docs/OT_ASSETS.md): the assessment pages' organization (an
+// writes there (docs/modules/OT_ASSETS.md): the assessment pages' organization (an
 // assessor works in those it is assigned to), the writer right from the
 // inventory's own /me.
 import { useQuery } from '@tanstack/react-query';

@@ -2,7 +2,7 @@ package erp
 
 import "strconv"
 
-// Labor fields a confirmation can carry (module labor, docs/LABOR.md):
+// Labor fields a confirmation can carry (module labor, docs/modules/LABOR.md):
 // the hours operators clocked on the order or the operation, of which
 // setup, and how many operators. They are written only when the mapping
 // names them, so a connector that does not want them sends what it always

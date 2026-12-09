@@ -1,4 +1,4 @@
-// Package otident is the "identify" step of the drivers (docs/OT_ASSETS.md):
+// Package otident is the "identify" step of the drivers (docs/modules/OT_ASSETS.md):
 // on request, a driver reads what a device says about itself — vendor,
 // model, order number, firmware and hardware versions, serial number — with
 // the protocol's own read-only identification service, and records it in

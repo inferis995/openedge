@@ -19,7 +19,7 @@ internal/
   scaling/           EU (engineering unit) conversion
   calc/              calculated tags + rules: expression language, windows,
                      dependency graph, engine (runs in engine-historian;
-                     docs/CALCULATED_TAGS.md)
+                     docs/modules/CALCULATED_TAGS.md)
 ```
 
 ## Key Patterns

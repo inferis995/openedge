@@ -3,7 +3,7 @@ description: >
   Keyless cosign signature, CycloneDX SBOM (syft) attached as a cosign
   attestation and uploaded as a workflow artifact, and GitHub SLSA build
   provenance, for one image already pushed by digest. Used by build.yml for
-  every image of a release; docs/RELEASES.md has the matching verification
+  every image of a release; docs/development/RELEASES.md has the matching verification
   commands. The calling job needs id-token: write, attestations: write and
   packages: write, and must be logged in to the registry.
 

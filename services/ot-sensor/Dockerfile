@@ -1,4 +1,4 @@
-# The passive OT sensor (docs/OT_IDS.md): optional, compose profile
+# The passive OT sensor (docs/modules/OT_IDS.md): optional, compose profile
 # "ot-sensor". Pure Go (gopacket's AF_PACKET reader, no libpcap, no cgo).
 FROM golang:1.27-alpine AS builder
 

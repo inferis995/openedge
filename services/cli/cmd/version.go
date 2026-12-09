@@ -15,7 +15,7 @@ var versionCmd = &cobra.Command{
 	Short: "Show the CLI version and, when logged in, the server's",
 	Long: `Print the release this CLI was built from. If a server is configured
 (openedge login, OPENEDGE_URL or --url), also ask it which release it runs
-(GET /api/system/version). Versions and channels: docs/RELEASES.md.`,
+(GET /api/system/version). Versions and channels: docs/development/RELEASES.md.`,
 	Args: cobra.NoArgs,
 	Run:  runVersion,
 }

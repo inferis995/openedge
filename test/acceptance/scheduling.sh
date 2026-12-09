@@ -1,4 +1,4 @@
-# Production scheduling (docs/SCHEDULING.md), read by run.sh after the MES
+# Production scheduling (docs/modules/SCHEDULING.md), read by run.sh after the MES
 # and the custom fields: its helpers (api, aapi, rapi, check, json, pub…),
 # the Linea MES line and the rival organization.
 #

@@ -1,4 +1,4 @@
-// The routes of ISA-88 batch control (docs/BATCH.md), mounted by App.tsx.
+// The routes of ISA-88 batch control (docs/modules/BATCH.md), mounted by App.tsx.
 import { Route } from 'react-router-dom';
 
 import BatchesPage from '@/pages/BatchesPage';

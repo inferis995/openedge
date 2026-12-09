@@ -7,7 +7,7 @@ COPY services/web-ui/package*.json ./
 RUN npm ci --prefer-offline
 
 COPY services/web-ui/. .
-# The release the UI is (docs/RELEASES.md): set by build.yml, "dev" for a
+# The release the UI is (docs/development/RELEASES.md): set by build.yml, "dev" for a
 # local build. vite.config.ts bakes it into the bundle.
 ARG VERSION=dev
 ARG COMMIT=

@@ -1,5 +1,5 @@
 // Package validation generates the IQ/OQ documentation pack of the
-// Compliance pack (docs/COMPLIANCE.md): a TEMPLATE the customer's
+// Compliance pack (docs/modules/COMPLIANCE.md): a TEMPLATE the customer's
 // validation team completes, reviews and approves. It is not a
 // certification and does not make a system validated.
 package validation
@@ -93,7 +93,7 @@ var Matrix = []Requirement{
 	{"R-21", "Annex 11 §11", "Periodic evaluation", "Access review workflow; verification history", []string{}, "Periodically evaluate the system and its validated state."},
 	{"R-22", "Annex 11 §12.4", "Management systems for data and documents record the identity of operators entering, changing, confirming or deleting data with date and time",
 		"Audit trail with user, organization, time and route of every change", []string{"OQ-07"}, ""},
-	{"R-23", "Annex 11 §16", "Business continuity", "Active/standby (docs/HIGH_AVAILABILITY.md)", []string{}, "Define and test the continuity arrangements."},
+	{"R-23", "Annex 11 §16", "Business continuity", "Active/standby (docs/deploy/HIGH_AVAILABILITY.md)", []string{}, "Define and test the continuity arrangements."},
 	{"R-24", "Reg. (EC) 852/2004 art. 5 (HACCP)", "Critical control points with critical limits, monitoring, corrective actions, verification, records",
 		"HACCP module: CCPs on tags or manual, deviations as alarms, corrective actions (signed), verifications, HACCP log report", []string{"OQ-09", "OQ-10"},
 		"Carry out the hazard analysis and set the limits; train the operators."},

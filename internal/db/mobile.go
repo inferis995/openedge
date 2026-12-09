@@ -7,7 +7,7 @@ import (
 )
 
 // MigrateMobile creates what the mobile app (the installable web UI,
-// docs/MOBILE.md) needs. Idempotent; called from runAutoMigrations.
+// docs/modules/MOBILE.md) needs. Idempotent; called from runAutoMigrations.
 //
 //   - push_vapid: the server's VAPID key pair for Web Push, one row. The
 //     private key is stored encrypted with ENCRYPTION_KEY ("enc:" + AES-GCM,

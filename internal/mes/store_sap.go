@@ -20,7 +20,7 @@ import (
 )
 
 // SAPConfig is how an SAP connector (kind "sap") reaches the production
-// order and confirmation OData services of S/4HANA (docs/MES.md "SAP").
+// order and confirmation OData services of S/4HANA (docs/modules/MES.md "SAP").
 // The service and entity set names are configurable: the defaults are the
 // examples of the PP services, API_PRODUCTION_ORDER_2_SRV (A_ProductionOrder_2)
 // and API_PROD_ORDER_CONFIRMATION_2_SRV (ProdnOrdConf2), to be checked

@@ -7,7 +7,7 @@ import (
 )
 
 // MigrateScheduling creates what the production scheduler needs
-// (docs/SCHEDULING.md): the scheduling terms of orders and operations
+// (docs/modules/SCHEDULING.md): the scheduling terms of orders and operations
 // (priority, due and release dates, alternative machines, transfer times,
 // the planned start and end a published plan writes), the organization's
 // scheduling settings, the machines' calendars, the setup matrix, the

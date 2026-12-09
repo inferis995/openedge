@@ -1,4 +1,4 @@
-// The places of production scheduling (docs/SCHEDULING.md), kept here so
+// The places of production scheduling (docs/modules/SCHEDULING.md), kept here so
 // the menu's own file changes by one line each: the Gantt in Produzione,
 // its configuration in Impostazioni › Moduli. The module catalog hides both
 // when the organization switched scheduling off.

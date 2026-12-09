@@ -461,6 +461,6 @@
     "delete_title": "Delete the destination?",
     "delete_help": "The destination \"{{name}}\" and the events queued for it are deleted.",
     "mapping": "How an event looks in each format",
-    "mapping_help": "A sample failed sign-in. The full field mapping is in docs/SIEM.md."
+    "mapping_help": "A sample failed sign-in. The full field mapping is in docs/modules/SIEM.md."
   }
 }

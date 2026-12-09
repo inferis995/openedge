@@ -15,7 +15,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 )
 
-// Custom fields (docs/CUSTOM_FIELDS.md): the definitions and the generic
+// Custom fields (docs/modules/CUSTOM_FIELDS.md): the definitions and the generic
 // values routes (core: every organization has them), and the item master
 // (articles, with production orders). The records' own routes take their
 // custom values too, through the same engine.

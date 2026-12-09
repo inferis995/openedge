@@ -1,6 +1,6 @@
 import api from './client';
 
-// ISA-88 batch control (docs/BATCH.md): equipment classes, master recipes
+// ISA-88 batch control (docs/modules/BATCH.md): equipment classes, master recipes
 // with their versions, batches. A request that needs an electronic
 // signature (approval, release, and the commands when the organization
 // wants it) opens the signature dialog by itself (api/client.ts).

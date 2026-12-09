@@ -9,7 +9,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/compliance/esign"
 )
 
-// Electronic signatures of batch control (21 CFR Part 11, docs/COMPLIANCE.md):
+// Electronic signatures of batch control (21 CFR Part 11, docs/modules/COMPLIANCE.md):
 // the approval of a master recipe version, the commands given a batch, the
 // confirmation of a phase, and the release of a batch record. Each one is
 // an action of the signature catalog an organization switches on and

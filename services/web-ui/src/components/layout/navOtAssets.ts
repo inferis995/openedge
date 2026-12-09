@@ -1,5 +1,5 @@
 // The menu entries of the OT asset inventory and of the zones and conduits
-// (Sicurezza OT pack, docs/OT_ASSETS.md), added to the pack's section so
+// (Sicurezza OT pack, docs/modules/OT_ASSETS.md), added to the pack's section so
 // that navigation.ts changes by one line each. The module catalog's
 // nav_paths hide them when the organization switched the modules off.
 import { Boxes, Layers, ShieldAlert } from 'lucide-react';

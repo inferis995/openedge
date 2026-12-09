@@ -1,4 +1,4 @@
-"""Energy meters for the acceptance run (docs/ENERGY.md): publishes readings
+"""Energy meters for the acceptance run (docs/modules/ENERGY.md): publishes readings
 on the meters' Unified Namespace topics, as a device or a gateway with its
 own clock would (each value with its timestamp), and prints what the energy
 pack must find, worked out here on its own: quarter hours, ARERA bands with

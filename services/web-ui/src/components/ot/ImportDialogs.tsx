@@ -1,4 +1,4 @@
-// The imports of the OT inventory (docs/OT_ASSETS.md): a CSV/XLSX file with
+// The imports of the OT inventory (docs/modules/OT_ASSETS.md): a CSV/XLSX file with
 // its columns mapped in a preview, Zeek/ICSNPP logs, CSAF advisories.
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';

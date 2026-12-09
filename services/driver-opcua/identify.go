@@ -9,7 +9,7 @@ import (
 )
 
 // identify is the identify step of the OT asset inventory
-// (docs/OT_ASSETS.md): the server's BuildInfo (Server_ServerStatus_BuildInfo,
+// (docs/modules/OT_ASSETS.md): the server's BuildInfo (Server_ServerStatus_BuildInfo,
 // nodes i=2261…2266) — product, manufacturer, software version, build —
 // read on the session the driver holds. Read-only.
 func (d *Driver) identify(_ context.Context) ([]otident.Identity, error) {

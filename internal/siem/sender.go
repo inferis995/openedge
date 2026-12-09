@@ -27,7 +27,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 )
 
-// Delivery semantics (docs/SIEM.md):
+// Delivery semantics (docs/modules/SIEM.md):
 //
 //   - at least once: an event leaves the queue only after the destination
 //     took it (an HTTP 2xx, a syslog write that the connection accepted);

@@ -9,7 +9,7 @@ import (
 )
 
 // identify is the identify step of the OT asset inventory
-// (docs/OT_ASSETS.md): the CIP identity object (class 1, instance 1) —
+// (docs/modules/OT_ASSETS.md): the CIP identity object (class 1, instance 1) —
 // vendor, product name, revision, serial number. Read-only.
 func (d *Driver) identify(ctx context.Context) ([]otident.Identity, error) {
 	d.plcMu.Lock()

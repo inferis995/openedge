@@ -12,7 +12,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/push"
 )
 
-// PushHandler is the signed-in user's Web Push API (docs/MOBILE.md): the
+// PushHandler is the signed-in user's Web Push API (docs/modules/MOBILE.md): the
 // server's public key, the user's devices, their preferences and a test.
 // Every call is about the caller's own subscriptions; there is no way to
 // read or change another user's.

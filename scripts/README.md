@@ -58,7 +58,7 @@ All services should show "healthy" status.
 
 Ricognizione di sola lettura da eseguire **prima** di aggiornare un impianto che
 ha tag con la conversione in unità ingegneristiche attiva. Elenca gli allarmi
-che cambiano comportamento e dice come. Vedi `docs/EU_SCALING.md`.
+che cambiano comportamento e dice come. Vedi `docs/reference/EU_SCALING.md`.
 
 ```bash
 psql "$DATABASE_URL" -f scripts/eu-scaling-alarm-review.sql

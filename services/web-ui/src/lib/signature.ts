@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-// Electronic signatures (Compliance pack, docs/COMPLIANCE.md).
+// Electronic signatures (Compliance pack, docs/modules/COMPLIANCE.md).
 //
 // An action the organization wants signed answers 428 with code
 // "signature_required" and what the dialog needs. The API client

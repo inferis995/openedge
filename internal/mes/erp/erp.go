@@ -1,9 +1,9 @@
-// Package erp is the generic side of the ERP connectors (docs/MES.md): a
+// Package erp is the generic side of the ERP connectors (docs/modules/MES.md): a
 // field mapping between an ERP's records and OpenEdge's orders and
 // confirmations, CSV in and out, JSON documents in and out. No transport and
 // no database: internal/mes runs the connectors.
 //
-// An SAP connector (OData, docs/MES.md "Adding SAP") is the same mapping on
+// An SAP connector (OData, docs/modules/MES.md "Adding SAP") is the same mapping on
 // another transport: ItemsPath "d.results" reads an OData v2 entity set.
 package erp
 
@@ -134,7 +134,7 @@ func (m *Mapping) confirmation(field string) string {
 }
 
 // CustomPrefix marks a custom field in a mapping: "custom.colore" is the
-// organization's field colore (docs/CUSTOM_FIELDS.md).
+// organization's field colore (docs/modules/CUSTOM_FIELDS.md).
 const CustomPrefix = "custom."
 
 var customKeyRe = regexp.MustCompile(`^custom\.[a-z][a-z0-9_]{0,39}$`)
