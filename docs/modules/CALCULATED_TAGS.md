@@ -21,16 +21,15 @@ fault detection) configure them; they do not reimplement them.
 
 ## How it works
 
-```
-driver ──uns/{org}/…/{measure}──▶ engine-historian ──▶ tag_history
-                                    │  calc engine (sharded)
-                                    │   evaluates what reads the tag,
-                                    │   in topological order
-                                    ▼
-             uns/{org}/{site}/{area}/_unassigned/calculated/{alias}  (retained)
-                                    │
-                                    └──▶ engine-historian (history), core-api (live
-                                         value, screens), forwards, i3X
+```mermaid
+flowchart LR
+    D[driver] -- "uns/{org}/…/{measure}" --> H[engine-historian]
+    H --> TH[(tag_history)]
+    H --> C["calc engine (sharded)<br/>evaluates what reads the tag,<br/>in topological order"]
+    C -- retained --> T["uns/{org}/{site}/{area}/_unassigned/calculated/{alias}"]
+    T --> H2["engine-historian (history)"]
+    T --> API["core-api (live value, screens)"]
+    T --> F[forwards, i3X]
 ```
 
 - A calculated tag is an **ordinary row of `tags`**, on the area's gateway of

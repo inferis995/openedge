@@ -24,22 +24,16 @@ Principi:
 
 ## Architettura
 
-```
-            ogni N minuti
-core-api ── forecast.Runner ──► legge tag_history (aggregati Timescale)
-               │                 classifica il segnale, ricampiona
-               │
-               ├─► Forecaster "statistical" (Go, sempre presente)
-               └─► Forecaster "timestral"  (HTTP → servizio forecaster, opzionale)
-               │
-               ▼
-          backtest (stesso motore sui dati già noti) → affidabilità
-               │
-               ▼
-          tag_forecasts (una riga per tag, ultima previsione)
-               │
-     GET /api/tags/:id/forecast ──► Trend: fascia di previsione dopo "adesso"
-     GET /api/forecast/overview ──► pagina Previsioni
+```mermaid
+flowchart TD
+    R["core-api · forecast.Runner<br/>(ogni N minuti)"] --> L["legge tag_history (aggregati Timescale)<br/>classifica il segnale, ricampiona"]
+    L --> S["Forecaster «statistical»<br/>(Go, sempre presente)"]
+    L --> T["Forecaster «timestral»<br/>(HTTP → servizio forecaster, opzionale)"]
+    S --> B["backtest (stesso motore sui dati già noti) → affidabilità"]
+    T --> B
+    B --> TF[("tag_forecasts<br/>una riga per tag, ultima previsione")]
+    TF -- "GET /api/tags/:id/forecast" --> TR["Trend: fascia di previsione dopo «adesso»"]
+    TF -- "GET /api/forecast/overview" --> P[pagina Previsioni]
 ```
 
 ### Tipi di segnale (`kind`)

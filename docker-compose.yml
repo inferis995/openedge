@@ -9,8 +9,8 @@
 #   Coolify → docker-compose.coolify.yml
 #   VPS     → docker-compose.vps.yml
 #
-# Optional monitoring overlay:
-#   docker compose -f docker-compose.yml -f docker-compose.monitoring.yml --profile monitoring up -d
+# Optional monitoring (profile "monitoring"):
+#   make monitoring-up   (docker compose --profile monitoring up -d)
 #
 # Drivers (modbus/s7/opcua/mqtt/redis/lorawan) are built via profile "drivers"
 # but NOT started automatically — driver-manager spawns them on demand via the

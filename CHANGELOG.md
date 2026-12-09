@@ -21,7 +21,24 @@ How this file is kept (docs/development/RELEASES.md):
 
 ## [Unreleased]
 
+### Changed (action may be needed)
+
+- **Documentation reorganized.** `docs/` is now split into `getting-started/`,
+  `deploy/`, `modules/`, `drivers/`, `reference/`, `adr/` and `development/`,
+  with an index in [docs/README.md](docs/README.md); the README is shorter and
+  points there. Bookmarks to `docs/<NAME>.md` need the new folder (for
+  example `docs/modules/MES.md`). The Swagger spec moved to
+  `docs/reference/api/` (`make swagger`), is regenerated from the code and
+  checked in CI; `/swagger` serves it as before.
+
 ### Added
+
+- **Demo plant** (`scripts/demo/seed`): a dairy with a week of history,
+  alarms, OEE, orders and schedule, a master recipe, NCs, energy, HVAC faults,
+  an OT inventory and a NIS2 assessment, through the API
+  ([scripts/demo/README.md](scripts/demo/README.md)). New screenshots, a new
+  landing page in `site/`, CONTRIBUTING, Code of Conduct, issue and pull
+  request templates.
 
 - **GS1: GTIN, lot labels with QR codes, scanning.** Articles carry their
   GTIN (8, 12, 13 or 14 digits, check digit verified, stored on 14, unique

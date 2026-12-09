@@ -2,7 +2,7 @@
 
 The 10-minute reference for someone who just turned on the OpenEdge PC
 on the factory floor. For the install / sysadmin guide, see
-`docs/DEPLOY.md`.
+[DEPLOYMENT.md](DEPLOYMENT.md).
 
 ---
 

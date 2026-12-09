@@ -64,7 +64,7 @@ dettaglio dopo un rilascio vedi anche `docs/development/RELEASE-ACCEPTANCE.md`.
 ```bash
 make vps-up-monitoring        # VPS
 # oppure, on-prem:
-docker-compose -f docker-compose.yml -f docker-compose.monitoring.yml --profile monitoring up -d
+make monitoring-up
 ```
 
 Configura in `monitoring/alertmanager.yml` dove arrivano gli avvisi (email,
