@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://openedge-landing.vercel.app/sitemap.xml

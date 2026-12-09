@@ -72,6 +72,7 @@ organization ([module catalog](docs/reference/MODULES.md)).
 | **Energia** | [ISO 50001: meters, tariffs, EnPIs, CO₂, peaks](docs/modules/ENERGY.md) |
 | **Utility** | [Telecontrol, water networks, renewables](docs/modules/UTILITY.md) |
 | **Aeroporti** | [AODB, gate HVAC, PCA and 400 Hz chargeback](docs/modules/AIRPORT.md) |
+| **Analisi avanzata** | [Tag forecasts and machine health](docs/modules/FORECASTING.md) |
 | **Compliance** | [Audit trail, e-signatures, retention, HACCP](docs/modules/COMPLIANCE.md) |
 | **Sicurezza OT e NIS2** | [Assessment](docs/modules/ASSESSMENT.md) · [assets and zones](docs/modules/OT_ASSETS.md) · [IDS](docs/modules/OT_IDS.md) · [risk](docs/modules/OT_RISK.md) · [incidents](docs/modules/NIS2_INCIDENTS.md) · [SIEM](docs/modules/SIEM.md) |
 
