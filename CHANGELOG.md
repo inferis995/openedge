@@ -108,6 +108,19 @@ How this file is kept (docs/RELEASES.md):
 
 ### Added
 
+- **HTML widgets in synoptics: history and alarms.** A page can now read
+  the history of a bound property (`cwidget.history(prop, {from: '-8h',
+  step: '5m'})`), the open alarms of its tags (`cwidget.alarms()`: the same
+  occurrences as the Alarms page, with ISA-18.2 state, priority and times),
+  be told when they change (`cwidget.on('alarms', cb)`), and acknowledge one
+  (`cwidget.ack(id, comment)`). The acknowledgement is the platform's own:
+  the same occurrence as on the Alarms page, the user's *acknowledge alarms*
+  permission, a comment where the settings ask for one, the audit trail and
+  the BACnet forward; the operator confirms it in the platform's dialog,
+  which the page cannot skip. A page sees only the tags bound to it. The
+  synoptic now reloads its alarms as soon as they change (realtime socket),
+  not only every 30 s (docs/HTML_WIDGETS.md).
+
 - **Passive OT monitoring (IDS) and OT risk assessment** (pack Sicurezza OT e
   NIS2, modules `ot_ids` and `ot_risk`, docs/OT_IDS.md and docs/OT_RISK.md).
   An optional sensor (`services/ot-sensor`, compose profile `ot-sensor`, off

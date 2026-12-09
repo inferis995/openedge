@@ -43,6 +43,85 @@ Regole:
 | `cwidget.writable(prop)` | Se la proprietà è comandabile |
 | `cwidget.prop = valore` | Come AVEVA: su una proprietà comandabile è un comando, altrimenti resta nella pagina |
 
+### Storico e allarmi
+
+| Chiamata | Cosa fa |
+|---|---|
+| `cwidget.history(prop, opzioni)` | Lo storico della proprietà: `Promise<[{t, v, q}]>` con `t` in unix secondi, `v` il valore (`null` = buco), `q` `'good'`/`'uncertain'`/`'bad'` |
+| `cwidget.alarms(prop?)` | Gli allarmi aperti dei tag collegati (o di una sola proprietà): `Promise<[allarme]>`, priorità più alta prima |
+| `cwidget.on('alarms', cb)` | `cb` quando un allarme dei tag collegati cambia: nuovo, riconosciuto (anche dalla pagina Allarmi), rientrato, accantonato. Rileggi con `cwidget.alarms()`; può arrivare più di una volta per lo stesso cambio |
+| `cwidget.ack(id, commento)` | Riconosce l'allarme: `Promise<{ok, message}>` come `write` |
+
+Opzioni di `history` (tutte facoltative):
+
+- `from` / `to`: `'-8h'`, `'-30m'`, `'-2d'`, `'now'`, unix secondi, una data ISO o un `Date`. Di default l'ultima ora. Al massimo 366 giorni per chiamata.
+- `step`: `'30s'`, `'5m'`, `'1h'`, `'1d'`: un punto per intervallo. Senza, la piattaforma sceglie il passo come nel Trend.
+- `agg`: `'mean'` (default), `'min'`, `'max'`, `'last'`.
+
+Un allarme di `cwidget.alarms()`:
+
+```js
+{ id: 812, prop: 'pressione1', message: 'Pressione alta', priority: 1, severity: 'critical',
+  state: 'UNACK',      // UNACK, ACKED, RTNUN (rientrato da riconoscere)
+  unacked: true,       // da riconoscere (UNACK o RTNUN)
+  value: 7.4, raisedAt: 1765271400, clearedAt: null, ackedAt: null, ackedBy: null,
+  commentRequired: false }
+```
+
+Gli allarmi accantonati, soppressi o fuori servizio non sono in elenco,
+come nella vista normale della console. La pagina gira in sandbox senza
+finestre del browser (`prompt`, `alert` non funzionano): per il commento
+usa un campo della pagina.
+
+`history` e `alarms` falliscono (`reject`) con il messaggio della
+piattaforma: proprietà non collegata, opzioni sbagliate, nessun permesso.
+
+**Riconoscere** è lo stesso riconoscimento della pagina Allarmi, sulla
+stessa occorrenza (ISA-18.2): l'allarme diventa *riconosciuto* ovunque,
+in console, nel mobile e nelle altre pagine, con il nome dell'utente.
+Un allarme attivo resta in elenco come `ACKED` finché non rientra; uno già
+rientrato (`RTNUN`) esce dall'elenco. Prima di inviarlo la piattaforma
+apre la propria conferma con il tag e il messaggio: la pagina non può
+saltarla. Poi valgono le stesse regole: permesso *riconoscere allarmi*
+dell'utente, commento obbligatorio dove le impostazioni lo chiedono
+(`commentRequired`), audit, inoltro al dispositivo BACnet. Una pagina può
+riconoscere solo gli allarmi dei tag collegati a lei.
+
+```html
+<meta name="oe-props" content="pressione1, pressione2">
+<input id="nota" placeholder="Commento"> <div id="lista"></div> <canvas id="trend" width="600" height="160"></canvas>
+<script>
+async function aggiornaAllarmi() {
+  const lista = await cwidget.alarms();
+  document.getElementById('lista').innerHTML = '';
+  for (const a of lista) {
+    const riga = document.createElement('div');
+    riga.textContent = `${a.message} (${a.state})`;
+    if (a.unacked) {
+      const b = document.createElement('button');
+      b.textContent = 'Riconosci';
+      b.onclick = async () => {
+        const r = await cwidget.ack(a.id, document.getElementById('nota').value);
+        if (!r.ok) console.log('non riconosciuto:', r.message);
+      };
+      riga.append(' ', b);
+    }
+    document.getElementById('lista').append(riga);
+  }
+}
+cwidget.on('alarms', aggiornaAllarmi);
+aggiornaAllarmi();
+
+cwidget.history('pressione1', { from: '-8h', step: '5m' }).then(punti => {
+  // punti = [{ t, v, q }, ...]: disegnali come preferisci
+});
+</script>
+```
+
+Nell'editor e nelle anteprime queste chiamate sono rifiutate, come i
+comandi: funzionano nella vista del sinottico. `alarms` è un nome
+riservato e non viene proposto come proprietà da collegare.
+
 ### Comandi
 
 Una proprietà comanda il suo tag **solo** se nel sinottico è segnata

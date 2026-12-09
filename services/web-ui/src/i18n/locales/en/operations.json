@@ -153,6 +153,8 @@
     "html_cmd_release_title": "Release the command on {{name}}?",
     "html_cmd_release_desc": "The point returns to the lower priority or its default.",
     "html_cmd_confirm": "Confirm",
+    "html_ack_title": "Acknowledge the alarm on {{name}}?",
+    "html_ack_confirm": "Acknowledge",
     "coil_type": "Coil type",
     "coil_heating": "Heating",
     "coil_cooling": "Cooling",

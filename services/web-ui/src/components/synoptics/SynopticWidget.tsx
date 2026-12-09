@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useId } from 'react';
 import { SynopticWidget } from '@/api/synoptics';
 import { cn } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
-import HtmlWidget, { type HtmlBinding, type HtmlCommand, type HtmlCommandResult, valueLabel } from './HtmlWidget';
+import HtmlWidget, { type HtmlBinding, type HtmlCommand, type HtmlCommandResult, type HtmlRequest, type HtmlRequestResult, valueLabel } from './HtmlWidget';
 import { BoilerSymbol, ChillerSymbol, CoilSymbol, DamperSymbol, DuctSymbol, FilterSymbol, HumidifierSymbol, RecoverySymbol } from './HvacSymbols';
 import { BreakerSymbol, BusbarSymbol, DisconnectorSymbol, LineSymbol, MeterSymbol, TransformerSymbol } from './ElectricalSymbols';
 import { AglSymbol, BhsSymbol } from './AirportSymbols';
@@ -747,6 +747,10 @@ interface WidgetProps {
     alarmStates?: Map<number, string>;
     valueLabels?: Map<number, Record<string, string> | undefined>;
     onHtmlCommand?: (binding: HtmlBinding, command: HtmlCommand) => Promise<HtmlCommandResult>;
+    /** html widgets: the page's history, alarm and acknowledge requests, and
+     *  a counter bumped whenever an alarm of the synoptic changes. */
+    onHtmlRequest?: (request: HtmlRequest) => Promise<HtmlRequestResult>;
+    alarmRevision?: number;
     /** Gives back a BACnet command on the widget's tag; offered by setpoint
      *  and button widgets when set. */
     onRelease?: () => Promise<void>;
@@ -788,7 +792,7 @@ export function SynopticWidgetView(props: WidgetProps) {
     );
 }
 
-function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, onNavigate, preview, alarmStates, valueLabels, onHtmlCommand, onRelease }: WidgetProps & { preview: boolean }) {
+function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, onNavigate, preview, alarmStates, valueLabels, onHtmlCommand, onHtmlRequest, alarmRevision, onRelease }: WidgetProps & { preview: boolean }) {
     const { t, i18n } = useTranslation();
     const cfg = widget.config || {};
     const n = num(live?.value);
@@ -1166,6 +1170,8 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
                     alarms={preview ? undefined : alarmStates}
                     labels={valueLabels}
                     onCommand={preview ? undefined : onHtmlCommand}
+                    onRequest={preview ? undefined : onHtmlRequest}
+                    alarmRevision={alarmRevision}
                     title={widget.label || undefined}
                 />
             );
