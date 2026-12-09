@@ -85,6 +85,7 @@ export interface ConsoleFilter {
     priority?: number[];
     area_id?: number;
     asset_id?: number;
+    tag_id?: number;
     q?: string;
     include_hidden?: boolean;
 }
@@ -235,6 +236,7 @@ export const alarmWorkflowApi = {
         if (f.priority?.length) params.priority = f.priority.join(',');
         if (f.area_id) params.area_id = String(f.area_id);
         if (f.asset_id) params.asset_id = String(f.asset_id);
+        if (f.tag_id) params.tag_id = String(f.tag_id);
         if (f.q) params.q = f.q;
         if (f.include_hidden) params.include_hidden = 'true';
         const r = await api.get('/alarms/console', { params });

@@ -17,6 +17,26 @@ export interface HtmlCommandResult {
     message: string;
 }
 
+/**
+ * What the page can read or do beyond the live values: the history of a bound
+ * tag, the alarms of its bound tags, and acknowledging one of them. The
+ * widget checks that every property named is bound before asking; the page
+ * decides how to show the result (see htmlRequests.ts for the shapes).
+ */
+export type HtmlRequest =
+    | { kind: 'history'; binding: HtmlBinding; options: unknown }
+    | { kind: 'alarms'; bindings: HtmlBinding[] }
+    | { kind: 'ack'; bindings: HtmlBinding[]; alarmId: number; comment: string };
+
+export interface HtmlRequestResult {
+    ok: boolean;
+    message: string;
+    data?: unknown;
+}
+
+/** Names the bridge uses for itself: never offered as custom properties. */
+export const RESERVED_PROPS = new Set(['alarms']);
+
 /** Per-property state passed with the value. */
 export interface HtmlPropMeta {
     /** good, uncertain or bad (fault, out of service, no communication). */
@@ -46,6 +66,7 @@ const BRIDGE_JS = `
   var meta = {};
   var writable = {};
   var pending = {};
+  var requests = {};
   var seq = 0;
   function fire(name) {
     var cbs = listeners[name] || [];
@@ -56,6 +77,21 @@ const BRIDGE_JS = `
       var id = ++seq;
       pending[id] = resolve;
       window.parent.postMessage({ type: 'oe-command', id: id, kind: kind, prop: String(prop), value: value }, '*');
+    });
+  }
+  function request(kind, args) {
+    return new Promise(function (resolve) {
+      var id = ++seq;
+      requests[id] = resolve;
+      window.parent.postMessage({ type: 'oe-request', id: id, kind: kind, args: args }, '*');
+    });
+  }
+  // history and alarms give the data, or fail with the platform's message;
+  // ack answers {ok, message} like write.
+  function data(kind, args) {
+    return request(kind, args).then(function (r) {
+      if (!r.ok) throw new Error(r.message || kind + ' failed');
+      return r.data;
     });
   }
   function m(prop) { return meta[prop] || {}; }
@@ -71,6 +107,12 @@ const BRIDGE_JS = `
     text: function (prop) { return m(prop).text || null; },
     timestamp: function (prop) { return m(prop).ts || null; },
     writable: function (prop) { return !!writable[prop]; },
+    history: function (prop, opts) { return data('history', { prop: String(prop), options: opts || {} }); },
+    alarms: function (prop) { return data('alarms', { prop: prop == null ? null : String(prop) }); },
+    ack: function (alarmId, comment) {
+      return request('ack', { id: Number(alarmId), comment: comment == null ? '' : String(comment) })
+        .then(function (r) { return { ok: !!r.ok, message: String(r.message || '') }; });
+    },
   };
   window.cwidget = new Proxy(cw, {
     get: function (t, k) {
@@ -98,6 +140,13 @@ const BRIDGE_JS = `
       if (r) r({ ok: !!d.ok, message: String(d.message || '') });
       return;
     }
+    if (d.type === 'oe-request-result') {
+      var q = requests[d.id];
+      delete requests[d.id];
+      if (q) q({ ok: !!d.ok, message: String(d.message || ''), data: d.data });
+      return;
+    }
+    if (d.type === 'oe-alarms-changed') { fire('alarms'); return; }
     if (d.type !== 'oe-values') return;
     writable = d.writable || {};
     var vals = d.values || {};
@@ -136,12 +185,12 @@ export function extractProps(source: string): string[] {
     if (declared) {
         for (const name of declared.split(',')) {
             const n = name.trim();
-            if (/^[A-Za-z_]\w*$/.test(n)) out.add(n);
+            if (/^[A-Za-z_]\w*$/.test(n) && !RESERVED_PROPS.has(n)) out.add(n);
         }
     }
     const re = /cwidget\s*(?:\.on\s*\(\s*|\[\s*)['"]([A-Za-z_]\w*)['"]/g;
     let m: RegExpExecArray | null;
-    while ((m = re.exec(source)) !== null) out.add(m[1]);
+    while ((m = re.exec(source)) !== null) if (!RESERVED_PROPS.has(m[1])) out.add(m[1]);
     return [...out];
 }
 
@@ -194,6 +243,47 @@ export function bridgePayload(
     return { values, meta, writable };
 }
 
+/**
+ * A page's request checked against the widget's bindings: only a bound
+ * property's history, only the alarms of bound tags. Returns the request to
+ * carry out, or the message to answer the page with.
+ */
+export function resolveRequest(
+    kind: unknown,
+    args: unknown,
+    bindings: HtmlBinding[],
+): HtmlRequest | string {
+    const bound = bindings.filter(b => b.tagId != null);
+    const a = (args && typeof args === 'object' ? args : {}) as Record<string, unknown>;
+    const find = (prop: unknown) => bound.find(b => b.prop === prop);
+    switch (kind) {
+        case 'history': {
+            const b = find(a.prop);
+            if (!b) return `property ${String(a.prop)} is not bound to a tag`;
+            return { kind: 'history', binding: b, options: a.options };
+        }
+        case 'alarms': {
+            if (a.prop == null) return { kind: 'alarms', bindings: bound };
+            const b = find(a.prop);
+            if (!b) return `property ${String(a.prop)} is not bound to a tag`;
+            return { kind: 'alarms', bindings: [b] };
+        }
+        case 'ack': {
+            const id = Number(a.id);
+            if (!Number.isInteger(id) || id <= 0) return `${String(a.id)} is not an alarm id`;
+            return { kind: 'ack', bindings: bound, alarmId: id, comment: typeof a.comment === 'string' ? a.comment : '' };
+        }
+        default:
+            return `unknown request ${String(kind)}`;
+    }
+}
+
+/** What changes when an alarm of a bound tag changes: the page is told then. */
+export function alarmSignature(bindings: HtmlBinding[], alarms: Map<number, string> | undefined, revision: number): string {
+    const ids = [...new Set(bindings.map(b => b.tagId).filter((t): t is number => t != null))].sort((x, y) => x - y);
+    return `${revision}|` + ids.map(id => `${id}:${alarms?.get(id) ?? ''}`).join(',');
+}
+
 export default function HtmlWidget({
     htmlSource,
     bindings,
@@ -202,6 +292,8 @@ export default function HtmlWidget({
     alarms,
     labels,
     onCommand,
+    onRequest,
+    alarmRevision = 0,
     title,
 }: {
     htmlSource?: string;
@@ -215,6 +307,13 @@ export default function HtmlWidget({
     /** Carries out a page's command (after the operator confirms). Absent
      *  in the editor and in previews: commands are then refused. */
     onCommand?: (binding: HtmlBinding, command: HtmlCommand) => Promise<HtmlCommandResult>;
+    /** Answers the page's history, alarm and acknowledge requests. Absent
+     *  in the editor and in previews: they are then refused. */
+    onRequest?: (request: HtmlRequest) => Promise<HtmlRequestResult>;
+    /** Bumped by the viewer whenever an alarm of the page changes, also when
+     *  the ACTIVE/ACKNOWLEDGED map alone would not show it (back to normal
+     *  unacknowledged, shelved, a new occurrence). */
+    alarmRevision?: number;
     title?: string;
 }) {
     const frameRef = useRef<HTMLIFrameElement>(null);
@@ -237,12 +336,28 @@ export default function HtmlWidget({
         post({ type: 'oe-values', ...payload });
     }, [payload, srcDoc]);
 
+    // cwidget.on('alarms', cb): told when an alarm of a bound tag changes, so
+    // the page can read cwidget.alarms() again. Not on the first render: the
+    // page asks once when it opens.
+    const signature = useMemo(
+        () => alarmSignature(bindings ?? [], alarms, alarmRevision),
+        [bindings, alarms, alarmRevision],
+    );
+    const lastSignature = useRef(signature);
+    useEffect(() => {
+        if (lastSignature.current === signature) return;
+        lastSignature.current = signature;
+        post({ type: 'oe-alarms-changed' });
+    }, [signature]);
+
     // The frame drops messages posted before it finishes loading (and the
     // bridge announces itself with oe-ready): resend on both, so values
     // already held are never lost on first open. Commands from the page are
     // taken only from this widget's own frame, and only for a bound property.
     const commandRef = useRef(onCommand);
     useEffect(() => { commandRef.current = onCommand; });
+    const requestRef = useRef(onRequest);
+    useEffect(() => { requestRef.current = onRequest; });
     const bindingsRef = useRef(bindings);
     useEffect(() => { bindingsRef.current = bindings; });
     useEffect(() => {
@@ -250,6 +365,16 @@ export default function HtmlWidget({
             if (e.source !== frameRef.current?.contentWindow) return;
             if (e.data?.type === 'oe-ready') {
                 post({ type: 'oe-values', ...payloadRef.current });
+                return;
+            }
+            if (e.data?.type === 'oe-request') {
+                const { id, kind, args } = e.data as { id: number; kind: unknown; args: unknown };
+                const answer = (r: HtmlRequestResult) => post({ type: 'oe-request-result', id, ...r });
+                const handle = requestRef.current;
+                if (!handle) return answer({ ok: false, message: 'not available here' });
+                const req = resolveRequest(kind, args, bindingsRef.current ?? []);
+                if (typeof req === 'string') return answer({ ok: false, message: req });
+                handle(req).then(answer, (err: unknown) => answer({ ok: false, message: String(err) }));
                 return;
             }
             if (e.data?.type !== 'oe-command') return;

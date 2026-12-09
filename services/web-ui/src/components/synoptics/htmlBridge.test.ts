@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSrcDoc, bridgePayload, valueLabel } from './HtmlWidget';
+import { buildSrcDoc, bridgePayload, valueLabel, resolveRequest, alarmSignature, extractProps } from './HtmlWidget';
 import type { LiveValue } from './SynopticWidget';
 
 // The bridge script as the page gets it, run against a fake window: what it
@@ -22,6 +22,9 @@ function loadBridge() {
         alarm: (p: string) => string | null;
         text: (p: string) => string | null;
         writable: (p: string) => boolean;
+        history: (p: string, o?: unknown) => Promise<unknown>;
+        alarms: (p?: string) => Promise<unknown>;
+        ack: (id: number, c?: string) => Promise<{ ok: boolean; message: string }>;
     };
     const deliver = (data: unknown) => onMessage?.({ data });
     return { cw, sent, deliver };
@@ -73,6 +76,65 @@ describe('HTML widget bridge', () => {
         expect(rel.kind).toBe('release');
         deliver({ type: 'oe-command-result', id: rel.id, ok: true, message: 'release sent' });
         await expect(r).resolves.toEqual({ ok: true, message: 'release sent' });
+    });
+
+    it('history and alarms give the data or fail with the message', async () => {
+        const { cw, sent, deliver } = loadBridge();
+        const h = cw.history('pressione1', { from: '-8h', step: '5m' });
+        const req = sent.find(m => m.type === 'oe-request') as { id: number; kind: string; args: unknown };
+        expect(req).toMatchObject({ kind: 'history', args: { prop: 'pressione1', options: { from: '-8h', step: '5m' } } });
+        deliver({ type: 'oe-request-result', id: req.id, ok: true, message: '', data: [{ t: 1, v: 2, q: 'good' }] });
+        await expect(h).resolves.toEqual([{ t: 1, v: 2, q: 'good' }]);
+
+        const a = cw.alarms();
+        const areq = sent.filter(m => m.type === 'oe-request')[1] as { id: number; args: unknown };
+        expect(areq.args).toEqual({ prop: null });
+        deliver({ type: 'oe-request-result', id: areq.id, ok: false, message: 'not allowed' });
+        await expect(a).rejects.toThrow('not allowed');
+    });
+
+    it('ack answers like write, and alarm changes fire the alarms event', async () => {
+        const { cw, sent, deliver } = loadBridge();
+        let fired = 0;
+        cw.on('alarms', () => { fired++; });
+        deliver({ type: 'oe-alarms-changed' });
+        expect(fired).toBe(1);
+        const k = cw.ack(42, 'visto');
+        const req = sent.find(m => m.type === 'oe-request') as { id: number; kind: string; args: unknown };
+        expect(req).toMatchObject({ kind: 'ack', args: { id: 42, comment: 'visto' } });
+        deliver({ type: 'oe-request-result', id: req.id, ok: true, message: 'acknowledged' });
+        await expect(k).resolves.toEqual({ ok: true, message: 'acknowledged' });
+    });
+});
+
+describe('resolveRequest', () => {
+    const bindings = [{ prop: 'p1', tagId: 10 }, { prop: 'p2', tagId: 11 }, { prop: 'free', tagId: null }];
+
+    it('reads only bound properties', () => {
+        expect(resolveRequest('history', { prop: 'p1', options: { from: '-1h' } }, bindings))
+            .toEqual({ kind: 'history', binding: bindings[0], options: { from: '-1h' } });
+        expect(resolveRequest('history', { prop: 'free' }, bindings)).toBe('property free is not bound to a tag');
+        expect(resolveRequest('history', { prop: 'other' }, bindings)).toBe('property other is not bound to a tag');
+        expect(resolveRequest('alarms', { prop: null }, bindings)).toEqual({ kind: 'alarms', bindings: bindings.slice(0, 2) });
+        expect(resolveRequest('alarms', { prop: 'p2' }, bindings)).toEqual({ kind: 'alarms', bindings: [bindings[1]] });
+    });
+
+    it('ack takes an alarm id; anything else is refused', () => {
+        expect(resolveRequest('ack', { id: 7, comment: 'ok' }, bindings))
+            .toEqual({ kind: 'ack', bindings: bindings.slice(0, 2), alarmId: 7, comment: 'ok' });
+        expect(resolveRequest('ack', { id: 'x' }, bindings)).toBe('x is not an alarm id');
+        expect(resolveRequest('write', {}, bindings)).toBe('unknown request write');
+    });
+
+    it('the alarm signature follows the bound tags and the revision', () => {
+        const s1 = alarmSignature(bindings, new Map([[10, 'ACTIVE'], [99, 'ACTIVE']]), 0);
+        expect(alarmSignature(bindings, new Map([[10, 'ACTIVE']]), 0)).toBe(s1);
+        expect(alarmSignature(bindings, new Map([[10, 'ACKNOWLEDGED']]), 0)).not.toBe(s1);
+        expect(alarmSignature(bindings, new Map([[10, 'ACTIVE']]), 1)).not.toBe(s1);
+    });
+
+    it('alarms is not offered as a custom property', () => {
+        expect(extractProps("<script>cwidget.on('alarms', f); cwidget.on('p1', g)</script>")).toEqual(['p1']);
     });
 });
 

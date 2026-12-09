@@ -153,6 +153,8 @@
     "html_cmd_release_title": "Rilasciare il comando su {{name}}?",
     "html_cmd_release_desc": "Il punto torna alla priorità inferiore o al suo valore di riposo.",
     "html_cmd_confirm": "Conferma",
+    "html_ack_title": "Riconoscere l'allarme su {{name}}?",
+    "html_ack_confirm": "Riconosci",
     "coil_type": "Tipo batteria",
     "coil_heating": "Calda",
     "coil_cooling": "Fredda",
