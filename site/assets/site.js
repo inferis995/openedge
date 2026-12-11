@@ -1,7 +1,9 @@
+// Runs in <head>: marks JS as available (for reveal styles) and applies the saved theme before paint.
 // Theme toggle: follows the system until the visitor chooses, then remembers.
 (function () {
   var root = document.documentElement;
   var KEY = 'openedge-theme';
+  root.classList.add('js');
   var saved = null;
   try { saved = localStorage.getItem(KEY); } catch (e) { /* storage blocked */ }
   if (saved === 'light' || saved === 'dark') root.setAttribute('data-theme', saved);
