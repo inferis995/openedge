@@ -1,42 +1,46 @@
-# Drivers: SNMP, EtherNet/IP, wireless M-Bus, IEC 60870-5-104, DNP3
+# Driver: SNMP, EtherNet/IP, wireless M-Bus, IEC 60870-5-104, DNP3
 
-Five drivers of the core `drivers` module ([MODULES.md](../reference/MODULES.md)): always
-on, never gated. Each runs one gateway as its own container, spawned by
-driver-manager like every driver, publishes through the shared
-`internal/sparkplug.Publisher` (the tag's Unified Namespace topic, retained,
-and a Sparkplug B metric of the gateway's edge node, ADR
-[0001](../adr/0001-unified-namespace.md) and [0002](../adr/0002-sparkplug-on-every-driver.md)),
-spools to disk when the broker is away, reports `sys/health/{org}/{gateway}`,
-runs the tags' alarm rules, and takes writes on `cmd/write/{gateway}` only
-after core-api's checks.
+Cinque driver del modulo di base `drivers`
+([MODULES.md](../reference/MODULES.md)): sempre attivi, mai soggetti ad
+attivazione. Ciascuno esegue un gateway come container proprio, avviato da
+driver-manager come ogni driver, pubblica tramite il condiviso
+`internal/sparkplug.Publisher` (il topic dello Unified Namespace del tag,
+retained, e una metrica Sparkplug B dell'edge node del gateway, ADR
+[0001](../adr/0001-unified-namespace.md) e
+[0002](../adr/0002-sparkplug-on-every-driver.md)), accoda su disco quando il
+broker non è raggiungibile, segnala `sys/health/{org}/{gateway}`, esegue le
+regole di allarme dei tag, e accetta scritture su `cmd/write/{gateway}` solo
+dopo i controlli di core-api.
 
 | | SNMP | EtherNet/IP | wireless M-Bus | IEC 60870-5-104 | DNP3 |
 |-|------|-------------|----------------|-----------------|------|
-| Driver type | `SNMP` | `ETHERNET_IP` | `WMBUS` | `IEC_104` | `DNP3` |
-| Image | `driver-snmp` | `driver-enip` | `driver-wmbus` | `driver-iec104` | `driver-dnp3` |
-| Tag code | `1.3.6.1.2.1.33.1.2.5.0*0.1` | `Program:Main.Recipe.Steps[3].Temp`, `@1/1/7` | `12345678/0` | `1/1001:sp`, `1/1002:dp>5002` | `30/5`, `10/0:pulse`, `1/0>12/0` |
-| Find and import | walk (presets, OIDs) | tag list upload | meters heard | general interrogation | integrity poll |
-| Writes | SET, `writes_enabled` | Write Tag, `writes_enabled` | none (meters) | C_SC, C_DC, C_SE with select-before-operate, `writes_enabled` | CROB, analog output, select-before-operate or direct, `writes_enabled` |
-| Events | traps and informs → alarms | — | — | spontaneous, CP56Time2a kept | unsolicited and polled, their time kept |
-| Library | [gosnmp](https://github.com/gosnmp/gosnmp) v1.47 (BSD-2) | [gologix](https://github.com/danomagnum/gologix) v0.44 (MIT) for the session, Forward Open and tag list; the services encoded in `internal/enip` | `internal/wmbus` (framing, link and transport layers, AES), `internal/mbus` (records) | `internal/iec104` | `internal/dnp3` |
-| Checked against | pysnmp (`test/acceptance/snmpsim.py`) | cpppo's Logix simulator | `test/acceptance/wmbussim.py` (pycryptodome) over a pseudo-terminal | c104 (lib60870-C), `iec104sim.py` | dnp3py, `dnp3sim.py` |
+| Tipo di driver | `SNMP` | `ETHERNET_IP` | `WMBUS` | `IEC_104` | `DNP3` |
+| Immagine | `driver-snmp` | `driver-enip` | `driver-wmbus` | `driver-iec104` | `driver-dnp3` |
+| Codice tag | `1.3.6.1.2.1.33.1.2.5.0*0.1` | `Program:Main.Recipe.Steps[3].Temp`, `@1/1/7` | `12345678/0` | `1/1001:sp`, `1/1002:dp>5002` | `30/5`, `10/0:pulse`, `1/0>12/0` |
+| Rilevamento e import | walk (preimpostazioni, OID) | upload dell'elenco tag | contatori ricevuti | interrogazione generale | integrity poll |
+| Scritture | SET, `writes_enabled` | Write Tag, `writes_enabled` | nessuna (contatori) | C_SC, C_DC, C_SE con select-before-operate, `writes_enabled` | CROB, uscita analogica, select-before-operate o diretta, `writes_enabled` |
+| Eventi | trap e inform → allarmi | — | — | spontanei, CP56Time2a conservato | unsolicited e interrogati, con il loro orario conservato |
+| Libreria | [gosnmp](https://github.com/gosnmp/gosnmp) v1.47 (BSD-2) | [gologix](https://github.com/danomagnum/gologix) v0.44 (MIT) per la sessione, il Forward Open e l'elenco tag; i servizi codificati in `internal/enip` | `internal/wmbus` (framing, livelli link e trasporto, AES), `internal/mbus` (record) | `internal/iec104` | `internal/dnp3` |
+| Verificato con | pysnmp (`test/acceptance/snmpsim.py`) | il simulatore Logix di cpppo | `test/acceptance/wmbussim.py` (pycryptodome) su uno pseudo-terminale | c104 (lib60870-C), `iec104sim.py` | dnp3py, `dnp3sim.py` |
 
-The protocol packages have tests against those independent implementations
-(`internal/snmp/sim_test.go`, `internal/enip/sim_test.go`,
+I pacchetti dei protocolli hanno test contro quelle implementazioni
+indipendenti (`internal/snmp/sim_test.go`, `internal/enip/sim_test.go`,
 `internal/wmbus/sim_test.go`, `internal/iec104/sim_test.go`,
-`internal/dnp3/sim_test.go`, run when `OPENEDGE_BACNET_PYTHON` names the
-acceptance venv), and `test/acceptance/run.sh` runs the drivers end to end.
+`internal/dnp3/sim_test.go`, eseguiti quando `OPENEDGE_BACNET_PYTHON` indica
+il venv dei test di accettazione), e `test/acceptance/run.sh` esegue i
+driver end to end.
 
-The telecontrol drivers (IEC 104, DNP3) also write the state of their link
-to `telecontrol_links` every 10 s and at every change — connected, the
-address in use, the last frame, the last event and the delay of its source
-time, and the store-and-forward backlog of their spool — which the remote
-sites view of the Utility pack shows ([UTILITY.md](../modules/UTILITY.md)).
+I driver di telecontrollo (IEC 104, DNP3) scrivono anche lo stato del loro
+collegamento in `telecontrol_links` ogni 10 s e a ogni cambiamento —
+connesso, l'indirizzo in uso, l'ultima trama, l'ultimo evento e il ritardo
+del suo orario di origine, e il backlog store-and-forward del loro spool —
+che la vista dei siti remoti del pacchetto Utility mostra
+([UTILITY.md](../modules/UTILITY.md)).
 
 ## SNMP
 
-UPS, PDUs, switches, the meters of electrical panels. **One gateway is one
-agent.**
+UPS, PDU, switch, i contatori dei quadri elettrici. **Un gateway è un
+agente.**
 
 ```json
 {"host": "192.168.1.40", "version": "3", "username": "ops",
@@ -44,338 +48,361 @@ agent.**
  "trap_port": 1162, "writes_enabled": false}
 ```
 
-| Field | Default | |
+| Campo | Predefinito | |
 |---|---|---|
-| `host`, `port` | —, 161 | the agent |
+| `host`, `port` | —, 161 | l'agente |
 | `version` | `2c` | `1`, `2c`, `3` |
-| `community`, `write_community` | `public`, the read one | v1/v2c |
-| `username`, `security_level` | —, from the passphrases given | v3 USM: `noAuthNoPriv`, `authNoPriv`, `authPriv` |
-| `auth_protocol`, `auth_passphrase` | `SHA` | `MD5`, `SHA`, `SHA224`, `SHA256`, `SHA384`, `SHA512` (8 characters at least) |
+| `community`, `write_community` | `public`, quella di lettura | v1/v2c |
+| `username`, `security_level` | —, dalle passphrase fornite | USM v3: `noAuthNoPriv`, `authNoPriv`, `authPriv` |
+| `auth_protocol`, `auth_passphrase` | `SHA` | `MD5`, `SHA`, `SHA224`, `SHA256`, `SHA384`, `SHA512` (almeno 8 caratteri) |
 | `priv_protocol`, `priv_passphrase` | `AES` | `DES`, `AES`, `AES192`, `AES256`, `AES192C`, `AES256C` |
 | `context_name` | | v3 |
-| `timeout_ms`, `retries` | 2000, 1 | per request |
-| `max_oids`, `max_repetitions` | 30, 20 | OIDs in a GET, repetitions of a GETBULK |
+| `timeout_ms`, `retries` | 2000, 1 | per richiesta |
+| `max_oids`, `max_repetitions` | 30, 20 | OID in un GET, ripetizioni di un GETBULK |
 | `writes_enabled` | false | SET |
-| `trap_port` | 0 (off) | 1024–65535: receive traps and informs (the driver runs as a user, not root) |
-| `trap_community`, `trap_sources` | the read community, `host` | what a trap must carry, where it may come from (addresses, CIDRs, `*`) |
-| `trap_alarms`, `standard_traps` | —, true | rules, below |
+| `trap_port` | 0 (spento) | 1024–65535: riceve trap e inform (il driver gira come utente, non root) |
+| `trap_community`, `trap_sources` | la community di lettura, `host` | ciò che una trap deve portare, da dove può provenire (indirizzi, CIDR, `*`) |
+| `trap_alarms`, `standard_traps` | —, true | regole, sotto |
 
-**Reading.** Every scan the driver GETs every tag's OID, `max_oids` to a
-request. A v1 agent fails a whole request for one object it does not have
-(`noSuchName`): that request is asked again OID by OID, so one wrong tag does
-not take the others down. Numbers (`INTEGER`, `Counter32/64`, `Gauge32`,
-`TimeTicks`, opaque floats, and text that is a number: many PDUs give
-`"230.4"`) are multiplied by the code's factor; a `BOOL` tag is true for 1
-(TruthValue, `ifOperStatus` up) and false otherwise; a `STRING` tag takes the
-text (binary as `00:1B:2C`). A timeout marks the gateway in error and its
-tags bad; the next scan connects again (a v3 engine is discovered again).
+**Lettura.** A ogni scansione il driver esegue un GET dell'OID di ogni tag,
+`max_oids` per richiesta. Un agente v1 fa fallire un'intera richiesta per un
+solo oggetto che non ha (`noSuchName`): quella richiesta viene ripetuta OID
+per OID, così un tag sbagliato non fa cadere gli altri. I numeri
+(`INTEGER`, `Counter32/64`, `Gauge32`, `TimeTicks`, float opachi, e testo che
+è un numero: molte PDU restituiscono `"230.4"`) sono moltiplicati per il
+fattore del codice; un tag `BOOL` è vero per 1 (TruthValue, `ifOperStatus`
+up) e falso altrimenti; un tag `STRING` prende il testo (il binario come
+`00:1B:2C`). Un timeout mette il gateway in errore e i suoi tag in qualità
+cattiva; la scansione successiva si riconnette (un engine v3 viene
+rilevato di nuovo).
 
-**Tag code.** The instance's OID, then optionally `*factor` (the MIB's unit:
-`upsBatteryVoltage` is in 0.1 V DC, `…*0.1`) and `:type` for the type a SET
-sends (`int`, `uint` = Gauge32, `string`, `bool01`; by default INTEGER for
-numbers, TruthValue 1/2 for BOOL, OCTET STRING for text). `trap:<rule>[/<instance>]`
-is a trap alarm's state, kept by the driver.
+**Codice tag.** L'OID dell'istanza, poi facoltativamente `*factor` (l'unità
+della MIB: `upsBatteryVoltage` è in 0,1 V DC, `…*0.1`) e `:type` per il tipo
+inviato da un SET (`int`, `uint` = Gauge32, `string`, `bool01`; per
+impostazione predefinita INTEGER per i numeri, TruthValue 1/2 per BOOL,
+OCTET STRING per il testo). `trap:<rule>[/<instance>]` è lo stato di un
+allarme da trap, mantenuto dal driver.
 
 **Walk.** `POST /api/gateways/{id}/snmp/discover {"presets": [...], "roots": [...]}`:
-GETBULK (GETNEXT on v1) of the presets' subtrees — `system` (SNMPv2-MIB),
-`interfaces` (IF-MIB ifTable), `ups` (UPS-MIB, RFC 1628), `entity_sensor`
-(ENTITY-SENSOR-MIB with entPhysicalName) — and of any OID (an enterprise
-MIB), at most 5000 objects. No MIB files are loaded: the objects of those
-MIBs are known by name, unit and factor; an interface's counters are named
-after its `ifDescr`, a sensor after its `entPhysicalName` with the factor of
-its own `entPhySensorScale` and `entPhySensorPrecision` and the unit of its
-`entPhySensorType`. `GET …/snmp/objects` lists them with the tag each makes;
+GETBULK (GETNEXT su v1) dei sottoalberi delle preimpostazioni — `system`
+(SNMPv2-MIB), `interfaces` (ifTable di IF-MIB), `ups` (UPS-MIB, RFC 1628),
+`entity_sensor` (ENTITY-SENSOR-MIB con entPhysicalName) — e di qualsiasi OID
+(una MIB proprietaria), al massimo 5000 oggetti. Non vengono caricati file
+MIB: gli oggetti di quelle MIB sono noti per nome, unità e fattore; i
+contatori di un'interfaccia prendono il nome dal suo `ifDescr`, un sensore
+dal suo `entPhysicalName` con il fattore dei propri `entPhySensorScale` ed
+`entPhySensorPrecision` e l'unità del suo `entPhySensorType`.
+`GET …/snmp/objects` li elenca con il tag che ciascuno crea;
 `POST …/snmp/import {"presets": ["ups"], "points": [{"oid", "name", "data_type", "factor", "unit"}]}`
-makes tags (a preset: its useful objects — the battery, input and output
-values, the alarms present; an interface's state and traffic; the sensors).
+crea i tag (una preimpostazione: i suoi oggetti utili — i valori di
+batteria, ingresso e uscita, gli allarmi presenti; lo stato e il traffico di
+un'interfaccia; i sensori).
 
-**Traps and informs.** With `trap_port` the driver listens on that UDP port
-and runs on the host network (driver-manager), since devices send their
-traps to the box's address; point them at it (or redirect 162 to the port).
-Version 1 and 2c traps with the trap community, v3 traps and informs with
-the gateway's user; informs are answered. Every trap is kept in `snmp_traps`
-(the last 1000 a gateway), listed by `GET …/snmp/traps`. Rules make alarms of
-them:
+**Trap e inform.** Con `trap_port` il driver ascolta su quella porta UDP e
+gira sulla rete dell'host (driver-manager), poiché i dispositivi inviano le
+loro trap all'indirizzo del box; puntarle su di esso (o reindirizzare la 162
+sulla porta). Trap versione 1 e 2c con la community delle trap, trap e
+inform v3 con l'utente del gateway; agli inform viene risposto. Ogni trap
+viene conservata in `snmp_traps` (le ultime 1000 per gateway), elencate da
+`GET …/snmp/traps`. Le regole ne fanno allarmi:
 
-| Rule | Raised by | Cleared by | Instance |
+| Regola | Sollevato da | Rientrato da | Istanza |
 |---|---|---|---|
-| `linkDown` | linkDown | linkUp | the `ifIndex` varbind |
-| `upsAlarm` | upsTrapAlarmEntryAdded | upsTrapAlarmEntryRemoved | the well-known alarm (`upsAlarmLowBattery`…), with its severity |
-| `upsOnBattery`, `coldStart`, `warmStart`, `authenticationFailure` | the trap | — (an event) | |
+| `linkDown` | linkDown | linkUp | il varbind `ifIndex` |
+| `upsAlarm` | upsTrapAlarmEntryAdded | upsTrapAlarmEntryRemoved | l'allarme noto (`upsAlarmLowBattery`…), con la sua gravità |
+| `upsOnBattery`, `coldStart`, `warmStart`, `authenticationFailure` | la trap | — (un evento) | |
 
-A gateway adds its own in `trap_alarms`:
+Un gateway aggiunge le proprie in `trap_alarms`:
 `[{"name": "door", "raise": "1.3.6.1.4.1.x.0.1", "clear": "1.3.6.1.4.1.x.0.2", "instance_oid": "…", "instance_from": "value|index", "severity": "critical", "message": "Porta aperta"}]`
-(they come before the standard ones; `standard_traps: false` drops those).
-A v1 trap of an SMIv2 notification (`enterprise.0.specific`, RFC 3584)
-matches the notification's OID. The alarm lives on a BOOL tag `trap:<rule>/<instance>`,
-made the first time: an OpenEdge alarm (`alarm_events`, type `SNMP_TRAP`,
-notified, acknowledged like any other, published as the machine's
-`_events/alarm` in the namespace), and the tag's value is true while it is
-raised. They follow the alarm workflow ([ALARMS.md](../modules/ALARMS.md)) like any other: a
-priority from the severity (critical 1, warning 3, info 4), the ISA-18.2
-states — a clearing trap leaves an unacknowledged alarm in RTNUN until an
-operator acknowledges it —, the transitions log of `GET /api/alarms/{id}`,
-shelving, escalation. An event is raised and cleared at once and needs no
-acknowledgement (`ack_required` false): it is in the history, not on the
-console. Alarm rules on the drivers' tags go through `alarms.Manager`.
+(vengono prima di quelle standard; `standard_traps: false` le esclude). Una
+trap v1 di una notifica SMIv2 (`enterprise.0.specific`, RFC 3584)
+corrisponde all'OID della notifica. L'allarme vive su un tag BOOL
+`trap:<rule>/<instance>`, creato la prima volta: un allarme di OpenEdge
+(`alarm_events`, tipo `SNMP_TRAP`, notificato, riconosciuto come qualsiasi
+altro, pubblicato come `_events/alarm` della macchina nel namespace), e il
+valore del tag è vero finché l'allarme è sollevato. Seguono il workflow degli
+allarmi ([ALARMS.md](../modules/ALARMS.md)) come qualsiasi altro: una
+priorità dalla gravità (critical 1, warning 3, info 4), gli stati ISA-18.2 —
+una trap di rientro lascia un allarme non riconosciuto in RTNUN finché un
+operatore non lo riconosce —, il registro delle transizioni di
+`GET /api/alarms/{id}`, accantonamento, escalation. Un evento viene
+sollevato e fatto rientrare subito e non richiede riconoscimento
+(`ack_required` false): è nello storico, non in console. Le regole di
+allarme sui tag dei driver passano per `alarms.Manager`.
 
-**Writes.** Off unless `writes_enabled`; core-api answers 409 before, the
-driver checks again. SET with the write community or the v3 user, then a GET
-reads it back; audited by the driver as `snmp.set`.
+**Scritture.** Spente salvo `writes_enabled`; core-api risponde 409 prima, il
+driver verifica di nuovo. SET con la community di scrittura o l'utente v3,
+poi un GET lo rilegge; registrato nell'audit dal driver come `snmp.set`.
 
-**Security.** The communities and v3 passphrases are part of the gateway's
-`connection_config`, like the other drivers' credentials.
+**Sicurezza.** Le community e le passphrase v3 fanno parte della
+`connection_config` del gateway, come le credenziali degli altri driver.
 
 ## EtherNet/IP (CIP)
 
-Rockwell ControlLogix and CompactLogix by tag name; any EtherNet/IP device by
-CIP attribute.
+Rockwell ControlLogix e CompactLogix per nome del tag; qualsiasi
+dispositivo EtherNet/IP per attributo CIP.
 
 ```json
 {"host": "192.168.1.50", "path": "1,0", "writes_enabled": false}
 ```
 
-| Field | Default | |
+| Campo | Predefinito | |
 |---|---|---|
 | `host`, `port` | —, 44818 | |
-| `path` | `1,0` | the route to the CPU (backplane, slot); `slot: 3` is `1,3`; `""` for a device not in a chassis (a 5380's integrated port, Micro800, a drive) |
+| `path` | `1,0` | il percorso verso la CPU (backplane, slot); `slot: 3` è `1,3`; `""` per un dispositivo non in un rack (la porta integrata di un 5380, Micro800, un azionamento) |
 | `timeout_ms` | 3000 | |
 | `writes_enabled` | false | |
 
-**Connection.** One CIP connection (Large Forward Open, standard Forward Open
-when refused), connected explicit messaging; closed (Forward Close) on stop,
-opened again after a failure.
+**Connessione.** Una connessione CIP (Large Forward Open, Forward Open
+standard quando rifiutato), messaggistica esplicita connessa; chiusa
+(Forward Close) all'arresto, riaperta dopo un errore.
 
-**Tag code.** A Logix symbolic path — `Motor_Speed`, `Program:Main.Counter`,
-`Recipe.Steps[3].Temperature` (a UDT member, an array element), `Matrix[1,2]`,
-`Status.5` (bit 5 of an integer: a BOOL) — and optionally `:TYPE` when the
-tag's data type does not say it (`SINT`, `USINT`, `UINT`, `UDINT`, `LINT`,
-`ULINT`, `LREAL`, `DWORD`…, `STRING`, `SHORT_STRING`). `@class/instance/attribute[:TYPE]`
-(decimal or `0x` hex) is a generic attribute, read by Get_Attribute_Single,
-written by Set_Attribute_Single: `@1/1/7:SHORT_STRING` is any device's product
-name.
+**Codice tag.** Un percorso simbolico Logix — `Motor_Speed`,
+`Program:Main.Counter`, `Recipe.Steps[3].Temperature` (un membro di UDT, un
+elemento di array), `Matrix[1,2]`, `Status.5` (il bit 5 di un intero: un
+BOOL) — e facoltativamente `:TYPE` quando il tipo di dato del tag non lo
+indica (`SINT`, `USINT`, `UINT`, `UDINT`, `LINT`, `ULINT`, `LREAL`,
+`DWORD`…, `STRING`, `SHORT_STRING`). `@class/instance/attribute[:TYPE]`
+(decimale o esadecimale `0x`) è un attributo generico, letto con
+Get_Attribute_Single, scritto con Set_Attribute_Single:
+`@1/1/7:SHORT_STRING` è il nome del prodotto di qualsiasi dispositivo.
 
-**Reading.** Every scan reads all tags: Read Tag requests packed into Multiple
-Service Packets as many as the connection carries (requests and answers both
-within its size); a device without Multiple Service Packet is asked one tag
-at a time. Every atomic type is decoded (`BOOL`, `SINT`…`ULINT`, `REAL`,
-`LREAL`, `BYTE`…`LWORD`), and text: the Logix `STRING` structure, CIP
-`STRING` and `SHORT_STRING`. A whole structure is not read: its members are
-tags. A tag the controller does not have is bad, the others read.
+**Lettura.** A ogni scansione legge tutti i tag: richieste Read Tag
+raggruppate in Multiple Service Packet quante la connessione ne porta
+(richieste e risposte entrambe entro la sua dimensione); a un dispositivo
+senza Multiple Service Packet si chiede un tag alla volta. Ogni tipo atomico
+viene decodificato (`BOOL`, `SINT`…`ULINT`, `REAL`, `LREAL`,
+`BYTE`…`LWORD`), e il testo: la struttura `STRING` di Logix, `STRING` e
+`SHORT_STRING` CIP. Un'intera struttura non viene letta: i suoi membri sono
+tag. Un tag che il controllore non ha è di qualità cattiva, gli altri
+vengono letti.
 
-**Writes.** Off unless `writes_enabled`. Write Tag with the type the
-controller answered with (read once first); a bit by Read-Modify-Write
-(the other bits untouched, whatever the program does meanwhile); an attribute
-by Set_Attribute_Single; the value read back; audited as `enip.write`.
-Out-of-range values (300 for a SINT) are refused by the driver.
+**Scritture.** Spente salvo `writes_enabled`. Write Tag con il tipo con cui
+ha risposto il controllore (letto prima una volta); un bit tramite
+Read-Modify-Write (gli altri bit intatti, qualunque cosa faccia il programma
+nel frattempo); un attributo tramite Set_Attribute_Single; il valore
+riletto; registrato nell'audit come `enip.write`. I valori fuori campo (300
+per un SINT) sono rifiutati dal driver.
 
-**Tag list.** `POST /api/gateways/{id}/enip/discover` reads the identity
-object (product name, vendor, revision, serial) and, from a Logix, the Symbol
-object of the controller and of every program, with each structure's
-template (members, their types, nested structures, arrays).
-`GET …/enip/tags` lists them with their *leaves* — the paths that read one
-value (`Motor.Speed`, `Levels[0]`) — and `POST …/enip/import {"tags": ["Motor"], "points": [{"code", "name", "data_type"}]}`
-makes tags: a controller tag (a structure: each atomic member; an array: its
-first element), or any code. A device that is not a Logix has no tag list:
-its identity is still recorded.
+**Elenco tag.** `POST /api/gateways/{id}/enip/discover` legge l'oggetto
+identity (nome del prodotto, produttore, revisione, numero di serie) e, da un
+Logix, l'oggetto Symbol del controllore e di ogni programma, con il template
+di ogni struttura (membri, loro tipi, strutture annidate, array).
+`GET …/enip/tags` li elenca con le loro *foglie* — i percorsi che leggono un
+valore (`Motor.Speed`, `Levels[0]`) — e
+`POST …/enip/import {"tags": ["Motor"], "points": [{"code", "name", "data_type"}]}`
+crea i tag: un tag del controllore (una struttura: ogni membro atomico; un
+array: il suo primo elemento), o qualsiasi codice. Un dispositivo che non è
+un Logix non ha un elenco tag: la sua identità viene comunque registrata.
 
 ## Wireless M-Bus (EN 13757-4, OMS)
 
-Water, heat, gas and electricity meters and heat cost allocators that
-transmit by radio, received by a USB stick on the box.
+Contatori di acqua, calore, gas ed elettricità e ripartitori di calore che
+trasmettono via radio, ricevuti da una chiavetta USB sul box.
 
 ```json
 {"device": "/dev/ttyUSB0", "mode": "T1"}
 ```
 
-| Field | Default | |
+| Campo | Predefinito | |
 |---|---|---|
-| `transport` | `serial` | or `tcp` (a stick behind a serial-to-TCP server: `host`, `port`) |
-| `device` | — | the stick's port; driver-manager maps it into the container (with the dialout group), as for M-Bus |
-| `stick` | `im871a` | IMST iM871A HCI (iM871A, iM170A, iU891A in wM-Bus mode) |
-| `mode` | `T1` | `T1`, `C1` (frame format B), `S1` |
+| `transport` | `serial` | oppure `tcp` (una chiavetta dietro un server seriale-TCP: `host`, `port`) |
+| `device` | — | la porta della chiavetta; driver-manager la mappa nel container (con il gruppo dialout), come per M-Bus |
+| `stick` | `im871a` | IMST iM871A HCI (iM871A, iM170A, iU891A in modalità wM-Bus) |
+| `mode` | `T1` | `T1`, `C1` (formato di trama B), `S1` |
 | `baud` | 57600 | |
-| `stale_s` | 900 | a meter silent this long has its tags marked bad |
-| `max_meters` | 500 | meters remembered (a neighbourhood is full of meters nobody wants); meters with a key or tags always are |
+| `stale_s` | 900 | un contatore silenzioso per questo tempo ha i suoi tag marcati di qualità cattiva |
+| `max_meters` | 500 | contatori ricordati (un quartiere è pieno di contatori che nessuno vuole); quelli con una chiave o con tag lo sono sempre |
 
-**Receiving.** The driver opens the port, sets the stick's radio mode with the
-RSSI after each telegram (DEVMGMT SET_CONFIG, not saved in the stick) and
-takes every WMBUSMSG_IND: the link layer (manufacturer, the meter's eight
-digits, version, device type), the extended link layer (CI 0x8C, and 0x8D
-with AES-128-CTR, the payload CRC checking the key), the transport layer
-(short header 0x7A, long header 0x72 — a radio converter's meter —, none 0x78)
-and its security mode: 0, or 5 (AES-128-CBC, IV from the address and the
-access number, the `2F 2F` check). The application layer is decoded by
-`internal/mbus`: the same records, units and names as wired M-Bus. Compact
-frames (CI 0x79) and security mode 7 are not decoded yet (the meter shows
-the error). Another stick's framing is a `wmbus.Stick` (setup requests and a
-decoder) added to `internal/wmbus/stick.go`.
+**Ricezione.** Il driver apre la porta, imposta la modalità radio della
+chiavetta con l'RSSI dopo ogni telegramma (DEVMGMT SET_CONFIG, non salvato
+nella chiavetta) e accetta ogni WMBUSMSG_IND: il livello link (produttore,
+le otto cifre del contatore, versione, tipo di dispositivo), il livello
+link esteso (CI 0x8C, e 0x8D con AES-128-CTR, il CRC del payload che
+verifica la chiave), il livello di trasporto (intestazione corta 0x7A,
+intestazione lunga 0x72 — il contatore di un convertitore radio —, nessuna
+0x78) e la sua modalità di sicurezza: 0, o 5 (AES-128-CBC, IV
+dall'indirizzo e dall'access number, il controllo `2F 2F`). Il livello
+applicativo è decodificato da `internal/mbus`: gli stessi record, unità e
+nomi dell'M-Bus cablato. Le trame compatte (CI 0x79) e la modalità di
+sicurezza 7 non sono ancora decodificate (il contatore mostra l'errore). Il
+framing di un'altra chiavetta è un `wmbus.Stick` (richieste di
+configurazione e un decoder) da aggiungere a `internal/wmbus/stick.go`.
 
-**Meters.** Every meter heard is in `wmbus_meters` — identity, radio mode,
-RSSI, security, whether its telegrams decrypt (or why not), the records of
-the last telegram, telegrams heard, first and last seen — written when
-something changes and at most every 30 s otherwise.
-`GET /api/gateways/{id}/wmbus/meters`, `POST …/wmbus/import {"meters": ["12345678"], "points": [{"meter", "record", "name"}]}`
-(a meter: its current values, as for M-Bus).
+**Contatori.** Ogni contatore ricevuto è in `wmbus_meters` — identità,
+modalità radio, RSSI, sicurezza, se i suoi telegrammi si decifrano (o perché
+no), i record dell'ultimo telegramma, telegrammi ricevuti, primo e ultimo
+avvistamento — scritto quando qualcosa cambia e altrimenti al massimo ogni
+30 s. `GET /api/gateways/{id}/wmbus/meters`,
+`POST …/wmbus/import {"meters": ["12345678"], "points": [{"meter", "record", "name"}]}`
+(un contatore: i suoi valori correnti, come per M-Bus).
 
-**Keys.** `PUT …/wmbus/meters/{id}/key {"key": "32 hex digits"}` (separators
-allowed). Stored in `wmbus_keys` encrypted with `ENCRYPTION_KEY` (AES-GCM,
-`internal/crypto`), never shown back; **409 when the server has no
-`ENCRYPTION_KEY`**: a key is never stored in the clear. The driver decrypts
-them with the same key (driver-manager passes it) from its next reload.
-`DELETE` forgets one. Administrators only.
+**Chiavi.** `PUT …/wmbus/meters/{id}/key {"key": "32 hex digits"}`
+(separatori ammessi). Salvate in `wmbus_keys` cifrate con `ENCRYPTION_KEY`
+(AES-GCM, `internal/crypto`), mai mostrate di nuovo; **409 quando il server
+non ha `ENCRYPTION_KEY`**: una chiave non viene mai salvata in chiaro. Il
+driver le decifra con la stessa chiave (gliela passa driver-manager) dal suo
+ricaricamento successivo. `DELETE` ne dimentica una. Solo amministratori.
 
-**Tag code.** `12345678/0`: the meter and the record's index. A meter is read
-only: a write answers 409.
+**Codice tag.** `12345678/0`: il contatore e l'indice del record. Un
+contatore è in sola lettura: una scrittura risponde 409.
 
 ## IEC 60870-5-104
 
-Telecontrol of substations, RTUs, water and gas networks. **One gateway is
-one controlled station** (one common address), reached at one or two
-addresses of a redundancy group.
+Telecontrollo di sottostazioni, RTU, reti idriche e del gas. **Un gateway è
+una stazione controllata** (un indirizzo comune), raggiunta a uno o due
+indirizzi di un gruppo di ridondanza.
 
 ```json
 {"host": "10.20.0.5", "backup_host": "10.20.1.5", "common_address": 7,
  "time_zone": "Europe/Rome", "writes_enabled": false}
 ```
 
-| Field | Default | |
+| Campo | Predefinito | |
 |---|---|---|
-| `host`, `port` | —, 2404 | the station |
-| `backup_host`, `backup_port` | —, `port` | the other address of the redundancy group |
-| `common_address` | 1 | the station's ASDU address (1-65534) |
-| `originator` | 0 | originator address of the commands |
-| `k`, `w` | 12, 8 | unacknowledged I-frames sent; received before an S-frame (w ≤ k) |
-| `t0_s`, `t1_s`, `t2_s`, `t3_s` | 30, 15, 10, 20 | connection, acknowledgement, our acknowledgement (t2 < t1), idle test |
-| `gi_interval_s` | 900 | general interrogation (also at every connection and when the station reinitializes; 0: only then) |
-| `ci_interval_s` | 900 | counter interrogation (0 off) |
-| `time_zone` | `UTC` | zone of the station's CP56Time2a (an IANA name) |
-| `clock_sync` | false | C_CS_NA_1 after STARTDT |
-| `select_before_operate` | true | commands select, then execute |
-| `command_timeout_s` | 10 | each confirmation, and the termination |
-| `writes_enabled` | false | commands |
+| `host`, `port` | —, 2404 | la stazione |
+| `backup_host`, `backup_port` | —, `port` | l'altro indirizzo del gruppo di ridondanza |
+| `common_address` | 1 | l'indirizzo ASDU della stazione (1-65534) |
+| `originator` | 0 | originator address dei comandi |
+| `k`, `w` | 12, 8 | I-frame inviati senza conferma; ricevuti prima di un S-frame (w ≤ k) |
+| `t0_s`, `t1_s`, `t2_s`, `t3_s` | 30, 15, 10, 20 | connessione, conferma, nostra conferma (t2 < t1), test in assenza di traffico |
+| `gi_interval_s` | 900 | interrogazione generale (anche a ogni connessione e quando la stazione si reinizializza; 0: solo in quei casi) |
+| `ci_interval_s` | 900 | interrogazione dei contatori (0 spenta) |
+| `time_zone` | `UTC` | fuso del CP56Time2a della stazione (un nome IANA) |
+| `clock_sync` | false | C_CS_NA_1 dopo STARTDT |
+| `select_before_operate` | true | i comandi selezionano, poi eseguono |
+| `command_timeout_s` | 10 | ogni conferma, e la terminazione |
+| `writes_enabled` | false | comandi |
 
-**Link.** The driver connects to `host` (`backup_host` when it does not
-answer or the connection fails: one connection is started at a time, as in
-the standard's redundancy group), sends STARTDT, keeps the k/w windows and
-the t1/t2/t3 timers (TESTFR on an idle link, the connection closed when an
-I-frame or a U-frame is not acknowledged within t1), and interrogates the
-station: a general interrogation (QOI 20) and a counter interrogation (RQT
-general) at every connection, so nothing is missed across a switch or an
-outage, then at their intervals.
+**Collegamento.** Il driver si connette a `host` (`backup_host` quando non
+risponde o la connessione fallisce: si avvia una connessione alla volta,
+come nel gruppo di ridondanza dello standard), invia STARTDT, mantiene le
+finestre k/w e i timer t1/t2/t3 (TESTFR su un collegamento inattivo, la
+connessione chiusa quando un I-frame o un U-frame non viene confermato entro
+t1), e interroga la stazione: un'interrogazione generale (QOI 20) e
+un'interrogazione dei contatori (RQT generale) a ogni connessione, così non
+si perde nulla attraverso una commutazione o un'interruzione, poi ai loro
+intervalli.
 
-**Data.** M_SP, M_DP, M_ME_NA (normalized, read as -1…1), M_ME_NB
-(scaled), M_ME_NC (short float), M_IT (integrated totals) and their CP56Time2a
-variants (M_SP_TB, M_DP_TB, M_ME_TD/TE/TF, M_IT_TB), single objects and
-sequences (SQ=1). A spontaneous object (cause 3) or a time-tagged one is an
-**event**: always published, with the station's time, which the namespace,
-the history and the store-and-forward spool keep; an interrogated value is
-published when it changes. The quality descriptor becomes the tag's
-quality: IV bad; NT, SB, BL, OV (and a counter's CA, CY) uncertain; a
-double point's indeterminate states (0, 3) bad. The tags go bad while no
-connection is started.
+**Dati.** M_SP, M_DP, M_ME_NA (normalizzato, letto come -1…1), M_ME_NB
+(scalato), M_ME_NC (short float), M_IT (totali integrati) e le loro varianti
+con CP56Time2a (M_SP_TB, M_DP_TB, M_ME_TD/TE/TF, M_IT_TB), oggetti singoli e
+sequenze (SQ=1). Un oggetto spontaneo (causa 3) o con marca temporale è un
+**evento**: sempre pubblicato, con l'orario della stazione, che il
+namespace, lo storico e lo spool store-and-forward conservano; un valore
+interrogato viene pubblicato quando cambia. Il descrittore di qualità
+diventa la qualità del tag: IV cattiva; NT, SB, BL, OV (e CA, CY di un
+contatore) incerta; gli stati indeterminati di un doppio punto (0, 3)
+cattiva. I tag diventano di qualità cattiva finché nessuna connessione è
+avviata.
 
-**Tag code.** `CA/IOA[:type][>command IOA]`: `1/1001:sp`, `1/1002:dp`,
-`1/2001:me_nc`, `1/3001:it`; without type the tag takes whatever the station
-sends at that address. Types: `sp`, `dp`, `me_na`, `me_nb`, `me_nc`, `it`,
-and the command-only `sc`, `dc`, `se_na`, `se_nb`, `se_nc`. `1/1002:dp>5002`
-reads a disconnector's state at 1002 and commands it at 5002. A BOOL single
-point reads true when on; a BOOL double point when on (2), an INT one is its
-state 0-3.
+**Codice tag.** `CA/IOA[:type][>command IOA]`: `1/1001:sp`, `1/1002:dp`,
+`1/2001:me_nc`, `1/3001:it`; senza tipo il tag prende qualunque cosa la
+stazione invii a quell'indirizzo. Tipi: `sp`, `dp`, `me_na`, `me_nb`,
+`me_nc`, `it`, e quelli solo di comando `sc`, `dc`, `se_na`, `se_nb`,
+`se_nc`. `1/1002:dp>5002` legge lo stato di un sezionatore a 1002 e lo
+comanda a 5002. Un singolo punto BOOL è vero quando è on; un doppio punto
+BOOL quando è on (2), uno INT è il suo stato 0-3.
 
-**Commands.** Off unless `writes_enabled` (core-api answers 409 before, the
-driver checks again). The command goes with the type: `sp`/`sc` → C_SC_NA_1,
+**Comandi.** Spenti salvo `writes_enabled` (core-api risponde 409 prima, il
+driver verifica di nuovo). Il comando segue il tipo: `sp`/`sc` → C_SC_NA_1,
 `dp`/`dc` → C_DC_NA_1 (true on, false off), `me_na`/`se_na` → C_SE_NA_1,
-`me_nb`/`se_nb` → C_SE_NB_1, `me_nc`/`se_nc` → C_SE_NC_1; with no type the
-data type decides (BOOL single command, REAL short float, INT/DINT scaled).
-With `select_before_operate` the driver selects (S/E 1), waits for the
-positive activation confirmation, executes (S/E 0), waits for its
-confirmation and for the activation termination: a negative confirmation or
-none within the timeout fails the command, a station that sends no
-termination is reported as such. The result (`cmd/write/result/{gateway}`)
-and the audit (`iec104.command`) say how far it went.
+`me_nb`/`se_nb` → C_SE_NB_1, `me_nc`/`se_nc` → C_SE_NC_1; senza tipo decide
+il tipo di dato (BOOL comando singolo, REAL short float, INT/DINT scalato).
+Con `select_before_operate` il driver seleziona (S/E 1), attende la conferma
+di attivazione positiva, esegue (S/E 0), attende la sua conferma e la
+terminazione dell'attivazione: una conferma negativa o nessuna entro il
+timeout fa fallire il comando, una stazione che non invia la terminazione
+viene segnalata come tale. Il risultato (`cmd/write/result/{gateway}`) e
+l'audit (`iec104.command`) indicano fin dove si è arrivati.
 
-**Points.** `POST /api/gateways/{id}/telecontrol/discover` interrogates the
-station; `GET …/telecontrol/points` lists every object it sent (address,
-type, value, quality flags, cause, source time) with the link's state;
-`POST …/telecontrol/import {"all": true}` or `{"points": [{"address": "1/2001", "name": "Portata"}]}`
-makes tags with the type each point came with, `{"points": [{"code": "1/5001:sc"}]}`
-any code.
+**Punti.** `POST /api/gateways/{id}/telecontrol/discover` interroga la
+stazione; `GET …/telecontrol/points` elenca ogni oggetto inviato
+(indirizzo, tipo, valore, flag di qualità, causa, orario di origine) con lo
+stato del collegamento;
+`POST …/telecontrol/import {"all": true}` o
+`{"points": [{"address": "1/2001", "name": "Portata"}]}` crea tag con il
+tipo con cui è arrivato ciascun punto, `{"points": [{"code": "1/5001:sc"}]}`
+qualsiasi codice.
 
 ## DNP3
 
-Outstations over TCP: RTUs, reclosers, pumping stations, meters. **One
-gateway is one outstation.**
+Outstation su TCP: RTU, richiusori, stazioni di sollevamento, contatori.
+**Un gateway è un'outstation.**
 
 ```json
 {"host": "10.30.0.9", "master_address": 1, "outstation_address": 10,
  "event_poll_s": 5, "unsolicited": true, "writes_enabled": false}
 ```
 
-| Field | Default | |
+| Campo | Predefinito | |
 |---|---|---|
-| `host`, `port` | —, 20000 | the outstation |
-| `master_address`, `outstation_address` | 1, 10 | link addresses (0-65519, different) |
-| `integrity_interval_s` | 3600 | class 0123 poll (also at connection and after a restart; 0: only then) |
-| `event_poll_s` | 5 | class 1/2/3 poll (0: unsolicited responses only) |
-| `unsolicited` | true | enable unsolicited responses (with `event_poll_s` 0 it must be on) |
-| `time_sync` | `lan` | when the outstation asks (NEED_TIME): `lan` (record current time, write g50v3), `nonlan` (delay measurement, write g50v1), `none` |
+| `host`, `port` | —, 20000 | l'outstation |
+| `master_address`, `outstation_address` | 1, 10 | indirizzi di link (0-65519, diversi) |
+| `integrity_interval_s` | 3600 | poll di classe 0123 (anche alla connessione e dopo un riavvio; 0: solo in quei casi) |
+| `event_poll_s` | 5 | poll di classe 1/2/3 (0: solo risposte unsolicited) |
+| `unsolicited` | true | abilita le risposte unsolicited (con `event_poll_s` 0 deve essere attivo) |
+| `time_sync` | `lan` | quando l'outstation lo chiede (NEED_TIME): `lan` (record current time, scrittura g50v3), `nonlan` (misura del ritardo, scrittura g50v1), `none` |
 | `response_timeout_s` | 5 | |
-| `select_before_operate` | true | SELECT then OPERATE; false: DIRECT OPERATE |
-| `pulse_ms` | 1000 | a CROB pulse's on time |
-| `writes_enabled` | false | commands |
+| `select_before_operate` | true | SELECT poi OPERATE; false: DIRECT OPERATE |
+| `pulse_ms` | 1000 | il tempo on di un impulso CROB |
+| `writes_enabled` | false | comandi |
 
-**Session.** Link frames (FT3, CRC-16/DNP on every block), transport
-segments, application fragments with their sequence numbers; responses of
-several fragments and confirmations (CON) as asked. At connection the
-master disables unsolicited responses, polls classes 1, 2, 3 and 0, clears
-DEVICE_RESTART (write g80v1 index 7) and polls again, synchronizes the
-clock when the outstation asks, then enables unsolicited responses.
-Unsolicited responses are confirmed (UNS); one announcing a restart brings
-an integrity poll.
+**Sessione.** Trame di link (FT3, CRC-16/DNP su ogni blocco), segmenti di
+trasporto, frammenti applicativi con i loro numeri di sequenza; risposte di
+più frammenti e conferme (CON) come richiesto. Alla connessione il master
+disabilita le risposte unsolicited, interroga le classi 1, 2, 3 e 0, azzera
+DEVICE_RESTART (scrittura g80v1 indice 7) e interroga di nuovo,
+sincronizza l'orologio quando l'outstation lo chiede, poi abilita le
+risposte unsolicited. Le risposte unsolicited vengono confermate (UNS); una
+che annuncia un riavvio provoca un integrity poll.
 
-**Data.** Binary inputs (g1v1 packed, g1v2) and their events (g2v1, g2v2
-with time, g2v3 with the common time of occurrence g51), double-bit inputs
-(g3, g4), binary output status (g10, g11), counters (g20 v1/2/5/6, events
-g22 v1/2/5/6), frozen counters (g21, g23), analog inputs (g30 v1-6, events
-g32 v1-8), analog output status (g40, g42). An event is always published
-with its own time when its variation carries one (the arrival time
-otherwise); a static value when it changes. Flags: not ONLINE or COMM_LOST
-bad; RESTART, REMOTE/LOCAL_FORCED, CHATTER_FILTER, OVER_RANGE,
-REFERENCE_ERR, ROLLOVER, DISCONTINUITY uncertain; a double-bit input
-intermediate or indeterminate bad. Packed and flagless variations are good.
+**Dati.** Ingressi binari (g1v1 compattati, g1v2) e loro eventi (g2v1, g2v2
+con orario, g2v3 con il common time of occurrence g51), ingressi double-bit
+(g3, g4), stato delle uscite binarie (g10, g11), contatori (g20 v1/2/5/6,
+eventi g22 v1/2/5/6), contatori congelati (g21, g23), ingressi analogici
+(g30 v1-6, eventi g32 v1-8), stato delle uscite analogiche (g40, g42). Un
+evento viene sempre pubblicato con il proprio orario quando la sua
+variazione ne porta uno (altrimenti con l'orario di arrivo); un valore
+statico quando cambia. Flag: non ONLINE o COMM_LOST cattiva; RESTART,
+REMOTE/LOCAL_FORCED, CHATTER_FILTER, OVER_RANGE, REFERENCE_ERR, ROLLOVER,
+DISCONTINUITY incerta; un ingresso double-bit intermedio o indeterminato
+cattiva. Le variazioni compattate e senza flag sono buone.
 
-**Tag code.** `group/index[:option][>output]`: `1/0` (binary input), `3/2`
-(double-bit), `10/4` (binary output: written by a CROB to 4), `12/7` (a
-command-only CROB), `20/0`, `21/0` (counter, frozen counter), `30/5` (analog
-input), `40/1:float` (analog output: g41v3), `41/3:int16` (command-only), and
-an input with its output: `1/0>12/0`, `1/0:trip_close>0`. CROB options:
-`latch` (LATCH_ON/OFF, default), `pulse` (PULSE_ON/OFF of `pulse_ms`),
-`trip_close` (CLOSE/TRIP with PULSE_ON); analog output: `int32` (default for
-INT/DINT tags), `int16`, `float` (default for REAL), `double`.
+**Codice tag.** `group/index[:option][>output]`: `1/0` (ingresso binario),
+`3/2` (double-bit), `10/4` (uscita binaria: scritta da un CROB su 4), `12/7`
+(un CROB solo di comando), `20/0`, `21/0` (contatore, contatore congelato),
+`30/5` (ingresso analogico), `40/1:float` (uscita analogica: g41v3),
+`41/3:int16` (solo di comando), e un ingresso con la sua uscita:
+`1/0>12/0`, `1/0:trip_close>0`. Opzioni CROB: `latch` (LATCH_ON/OFF,
+predefinita), `pulse` (PULSE_ON/OFF di `pulse_ms`), `trip_close`
+(CLOSE/TRIP con PULSE_ON); uscita analogica: `int32` (predefinita per i tag
+INT/DINT), `int16`, `float` (predefinita per REAL), `double`.
 
-**Commands.** Off unless `writes_enabled`; an input without an output is
-refused (409). SELECT then OPERATE (each must echo the object with status
-SUCCESS: a LOCAL, NOT_SUPPORTED… status fails the command, an OPERATE never
-follows a refused SELECT) or DIRECT OPERATE; then an integrity poll reads the
-output back. Audited as `dnp3.command`.
+**Comandi.** Spenti salvo `writes_enabled`; un ingresso senza uscita è
+rifiutato (409). SELECT poi OPERATE (ciascuno deve restituire l'oggetto con
+stato SUCCESS: uno stato LOCAL, NOT_SUPPORTED… fa fallire il comando, un
+OPERATE non segue mai un SELECT rifiutato) o DIRECT OPERATE; poi un
+integrity poll rilegge l'uscita. Registrato nell'audit come `dnp3.command`.
 
-**Points.** As for IEC 104: `POST …/telecontrol/discover` (an integrity
-poll), `GET …/telecontrol/points` (address `group/index`, the variation seen,
-value, flags, static or event, source time), `POST …/telecontrol/import`.
+**Punti.** Come per IEC 104: `POST …/telecontrol/discover` (un integrity
+poll), `GET …/telecontrol/points` (indirizzo `group/index`, la variazione
+vista, valore, flag, statico o evento, orario di origine),
+`POST …/telecontrol/import`.
 
-**Library.** Neither protocol uses one: `internal/iec104` and
-`internal/dnp3` are written from IEC 60870-5-101/104 and IEEE 1815-2012. The
-Go IEC 104 libraries found (go-iecp5, unreleased since 2022, and a wrapper of
-a fork of it) have no select-before-operate or redundancy; the maintained
-DNP3 stacks are C++ (opendnp3, archived) or Rust behind C bindings, and the
-product builds without CGO. Both are checked against independent
-implementations: c104 (lib60870-C) as the IEC 104 station
-(`test/acceptance/iec104sim.py`, `internal/iec104/sim_test.go`) and dnp3py
-(pure Python) as the outstation (`test/acceptance/dnp3sim.py`,
-`internal/dnp3/sim_test.go`). dnp3py sends analog and binary events without
-a time (g32v1, g2v1) and counter events with one (g22v5): the source time
-check of the acceptance run uses a counter.
+**Libreria.** Nessuno dei due protocolli ne usa una: `internal/iec104` e
+`internal/dnp3` sono scritti a partire da IEC 60870-5-101/104 e IEEE
+1815-2012. Le librerie Go per IEC 104 trovate (go-iecp5, senza release dal
+2022, e un wrapper di un suo fork) non hanno select-before-operate né
+ridondanza; gli stack DNP3 mantenuti sono in C++ (opendnp3, archiviato) o in
+Rust dietro binding C, e il prodotto si compila senza CGO. Entrambi sono
+verificati contro implementazioni indipendenti: c104 (lib60870-C) come
+stazione IEC 104 (`test/acceptance/iec104sim.py`,
+`internal/iec104/sim_test.go`) e dnp3py (Python puro) come outstation
+(`test/acceptance/dnp3sim.py`, `internal/dnp3/sim_test.go`). dnp3py invia
+eventi analogici e binari senza orario (g32v1, g2v1) ed eventi di contatore
+con orario (g22v5): la verifica dell'orario di origine nel test di
+accettazione usa un contatore.
 
 ## API, CLI, MCP
 
@@ -386,22 +413,24 @@ check of the acceptance run uses a counter.
 | wM-Bus | `GET /api/gateways/:id/wmbus/meters`, `PUT|DELETE …/wmbus/meters/:meter/key`, `POST …/wmbus/import` | `openedge gateways wmbus meters|key|import` | `list_wmbus_meters`, `set_wmbus_key`, `import_wmbus_points` |
 | IEC 104, DNP3 | `POST /api/gateways/:id/telecontrol/discover`, `GET …/telecontrol/points`, `POST …/telecontrol/import` | `openedge gateways telecontrol interrogate|points|import` | `interrogate_telecontrol_station`, `list_telecontrol_points`, `import_telecontrol_points` |
 
-Every route is scoped to the gateway's organization (another organization's
-gateway is 404); discovery, import and keys are for administrators. The
-broker grants an organization's drivers `sys/snmp/discover/{gateway}` and
-`sys/enip/discover/{gateway}`, `sys/iec104/discover/{gateway}`,
-`sys/dnp3/discover/{gateway}` (and `sys/sunspec/discover/{gateway}` for the
-Modbus driver) for its own gateways only. In the web UI the
-gateway form has a section for each, and the gateway's row a button to its
-panel (Objects and Traps, Tags, Meters, Points).
+Ogni route è limitata all'organizzazione del gateway (il gateway di un'altra
+organizzazione risponde 404); rilevamento, import e chiavi sono per gli
+amministratori. Il broker concede ai driver di un'organizzazione
+`sys/snmp/discover/{gateway}` e `sys/enip/discover/{gateway}`,
+`sys/iec104/discover/{gateway}`, `sys/dnp3/discover/{gateway}` (e
+`sys/sunspec/discover/{gateway}` per il driver Modbus) solo per i propri
+gateway. Nella web UI il modulo del gateway ha una sezione per ciascuno, e
+la riga del gateway un pulsante verso il suo pannello (Oggetti e Trap, Tag,
+Contatori, Punti).
 
-## The identify step (OT asset inventory)
+## Il passo di identificazione (inventario degli asset OT)
 
-The S7, EtherNet/IP, BACnet, SNMP, OPC UA and Modbus TCP drivers answer
-`sys/identify/{gateway}` with a read-only identity read of the device they
-talk to — S7 SZL 0x0011/0x001C, the CIP identity object, the BACnet device
-object, the SNMP system group and ENTITY-MIB, the OPC UA BuildInfo, Modbus
-Read Device Identification (function 43) — at most once a minute, and record
-it in `ot_identity_reads` for the OT asset inventory. core-api asks only for
-the gateways an administrator switched it on for (off by default):
-[OT_ASSETS.md](../modules/OT_ASSETS.md#the-drivers-identify-step).
+I driver S7, EtherNet/IP, BACnet, SNMP, OPC UA e Modbus TCP rispondono a
+`sys/identify/{gateway}` con una lettura di identità in sola lettura del
+dispositivo con cui comunicano — SZL S7 0x0011/0x001C, l'oggetto identity
+CIP, il device object BACnet, il gruppo system SNMP e l'ENTITY-MIB, il
+BuildInfo OPC UA, Read Device Identification Modbus (funzione 43) — al
+massimo una volta al minuto, e la registrano in `ot_identity_reads` per
+l'inventario degli asset OT. core-api la chiede solo per i gateway su cui un
+amministratore l'ha attivata (spenta per impostazione predefinita):
+[OT_ASSETS.md](../modules/OT_ASSETS.md#il-passo-di-identificazione-dei-driver).
