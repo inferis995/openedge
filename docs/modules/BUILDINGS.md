@@ -1,365 +1,384 @@
-# HVAC fault detection and diagnostics (FDD)
+# Rilevamento e diagnosi dei guasti HVAC (FDD)
 
-The module `fdd` of the **Edifici/BMS** pack ([MODULES.md](../reference/MODULES.md),
-requires `equipment`, on by default) finds the faults of a building's HVAC
-plant — air handling units, fan coils, VAV boxes, chillers, boilers, groups
-of zones — and says what each one costs per hour, what to do about it and
-what it rests on. It adds no second engine:
+Il modulo `fdd` del pacchetto **Edifici/BMS**
+([MODULES.md](../reference/MODULES.md), richiede `equipment`, attivo per
+impostazione predefinita) trova i guasti dell'impianto HVAC di un edificio —
+unità di trattamento aria, ventilconvettori, cassette VAV, gruppi frigo,
+caldaie, gruppi di zone — e dice quanto costa ciascuno all'ora, cosa fare e
+su cosa si basa. Non aggiunge un secondo motore:
 
-- the **rules** are conditions of the rules engine ([CALCULATED_TAGS.md](CALCULATED_TAGS.md)),
-  judged by engine-historian like every rule, with their persistence;
-- a fault is an **ISA-18.2 alarm** of type `fdd` ([ALARMS.md](ALARMS.md)),
-  acknowledged, shelved, escalated and notified like every alarm;
-- its **cost** comes from the **Energia** pack's tariffs when that module is
-  on ([ENERGY.md](ENERGY.md)), from a configured price otherwise;
-- one click opens its **work order** in the CMMS ([CMMS.md](CMMS.md));
-- the **report section** `fdd_faults` and the shipped template
-  `fdd-faults-by-cost` go through the report registry ([REPORTS.md](REPORTS.md)).
+- le **regole** sono condizioni del motore delle regole
+  ([CALCULATED_TAGS.md](CALCULATED_TAGS.md)), valutate da engine-historian
+  come ogni regola, con la loro persistenza;
+- un guasto è un **allarme ISA-18.2** di tipo `fdd` ([ALARMS.md](ALARMS.md)),
+  riconosciuto, accantonato, escalato e notificato come ogni allarme;
+- il suo **costo** viene dalle tariffe del pacchetto **Energia** quando quel
+  modulo è attivo ([ENERGY.md](ENERGY.md)), altrimenti da un prezzo
+  configurato;
+- un clic apre il suo **ordine di lavoro** nel CMMS ([CMMS.md](CMMS.md));
+- la **sezione di report** `fdd_faults` e il modello fornito
+  `fdd-faults-by-cost` passano per il registro dei report
+  ([REPORTS.md](REPORTS.md)).
 
-Code: [`internal/fdd`](../../internal/fdd) (library, building the conditions,
-replay, cost, learning detector, store, report section), handlers in
-[`internal/handlers/fdd.go`](../../internal/handlers/fdd.go), wiring and jobs in
-[`services/core-api/buildings.go`](../../services/core-api/buildings.go), tables
-in [`internal/db/buildings.go`](../../internal/db/buildings.go). UI: **Edifici →
-Guasti HVAC** (`/fdd`) and **Apparecchi diagnosticati** (`/fdd/equipment`).
+Codice: [`internal/fdd`](../../internal/fdd) (libreria, costruzione delle
+condizioni, rielaborazione sullo storico, costo, rilevatore che apprende,
+store, sezione di report), handler in
+[`internal/handlers/fdd.go`](../../internal/handlers/fdd.go), cablaggio e job
+in [`services/core-api/buildings.go`](../../services/core-api/buildings.go),
+tabelle in [`internal/db/buildings.go`](../../internal/db/buildings.go). UI:
+**Edifici → Guasti HVAC** (`/fdd`) e **Apparecchi diagnosticati**
+(`/fdd/equipment`).
 
-## Units, templates and roles
+## Unità, modelli e ruoli
 
-A **unit** is one piece of equipment: a name, a **template** (`ahu`, `fcu`,
-`vav`, `chiller`, `boiler`, `zone_group`), its **roles** bound to tags
-(`supply_temp` → tag 12, `heating_valve` → tag 14…), its nominal power and
-its fans' power (kW, for the cost), optionally the machine it is (for the
-namespace), an energy meter (Energia pack) and whether the learning detector
-watches it.
+Un'**unità** è un'apparecchiatura: un nome, un **modello** (`ahu`, `fcu`,
+`vav`, `chiller`, `boiler`, `zone_group`), i suoi **ruoli** associati a tag
+(`supply_temp` → tag 12, `heating_valve` → tag 14…), la sua potenza nominale
+e la potenza dei suoi ventilatori (kW, per il costo), facoltativamente la
+macchina che rappresenta (per il namespace), un contatore di energia
+(pacchetto Energia) e se il rilevatore che apprende la sorveglia.
 
-The roles are the equipment templates' (`internal/equipment`: the AHU's
-`supply_temp`, `supply_temp_sp`, `heating_valve`…; the fan coil, VAV box and
-boiler templates were added with this module) plus the few only the rules
-need: `mixed_temp`, `outdoor_damper_fb`, `filter_dp`, `occupancy` (the BACnet
-schedule's or an occupancy point's state) and `schedule_value` (the value the
-BACnet schedule writes, to tell an override). A zone group binds
-`heating_1…8` and `cooling_1…8`. `POST /api/fdd/match` proposes the bindings
-from a gateway's points (the same name and unit recognition as the equipment
-templates, Desigo's abbreviations included); the person confirms.
+I ruoli sono quelli dei modelli di apparecchiatura (`internal/equipment`:
+`supply_temp`, `supply_temp_sp`, `heating_valve`… dell'UTA; i modelli di
+ventilconvettore, cassetta VAV e caldaia sono stati aggiunti con questo
+modulo) più i pochi che servono solo alle regole: `mixed_temp`,
+`outdoor_damper_fb`, `filter_dp`, `occupancy` (lo stato dello schedule
+BACnet o di un punto di occupazione) e `schedule_value` (il valore che lo
+schedule BACnet scrive, per riconoscere una forzatura). Un gruppo di zone
+associa `heating_1…8` e `cooling_1…8`. `POST /api/fdd/match` propone le
+associazioni dai punti di un gateway (lo stesso riconoscimento di nomi e
+unità dei modelli di apparecchiatura, abbreviazioni Desigo comprese); la
+persona conferma.
 
-Saving a unit writes each rule of its template whose roles are bound as an
-automation rule (`template` `fdd:{unit}:{rule}`, its condition with the
-unit's tags, `for` = the rule's persistence, clearing after a quarter of it
-— at most five minutes — and one action of type `fdd`); a rule with a role
-missing says which (`missing: mixed_temp`), a rule switched off leaves the
-engine. The rules API refuses to change or delete these rules (`409
-fdd_rule`) and nobody else may write an `fdd` action: they are changed per
-unit, `PUT /api/fdd/equipment/{id}/rules/{key}` (`enabled`, `severity`,
-`for_s`, `params`).
+Salvare un'unità scrive ogni regola del suo modello i cui ruoli sono
+associati come regola di automazione (`template` `fdd:{unit}:{rule}`, la sua
+condizione con i tag dell'unità, `for` = la persistenza della regola, rientro
+dopo un quarto di essa — al massimo cinque minuti — e un'azione di tipo
+`fdd`); una regola a cui manca un ruolo indica quale (`missing:
+mixed_temp`), una regola disattivata esce dal motore. L'API delle regole
+rifiuta di modificare o cancellare queste regole (`409 fdd_rule`) e nessun
+altro può scrivere un'azione `fdd`: si modificano per unità,
+`PUT /api/fdd/equipment/{id}/rules/{key}` (`enabled`, `severity`, `for_s`,
+`params`).
 
-## A fault
+## Un guasto
 
-When the engine says a rule became **active**, core-api (`runRuleAction`)
-opens the fault, unless one is active already for that unit and rule:
+Quando il motore segnala che una regola è diventata **attiva**, core-api
+(`runRuleAction`) apre il guasto, salvo che ne sia già attivo uno per
+quell'unità e quella regola:
 
-| Field | |
+| Campo | |
 |---|---|
-| `severity` | the rule's (or the unit's setting) |
-| `started_at` | when the condition began to hold (activation − persistence) |
-| `waste_kw` | the rule's share of the unit's power: `nominal × N + fans × F` |
-| `price_eur_kwh`, `price_source` | `energy`: the electricity tariff of the unit's site (or the organization's) valid that day, in the band of the moment, fixed part included; `configured`: the FDD settings' €/kWh |
+| `severity` | quella della regola (o l'impostazione dell'unità) |
+| `started_at` | quando la condizione ha iniziato a essere vera (attivazione − persistenza) |
+| `waste_kw` | la quota della potenza dell'unità attribuita alla regola: `nominal × N + fans × F` |
+| `price_eur_kwh`, `price_source` | `energy`: la tariffa elettrica del sito dell'unità (o dell'organizzazione) valida quel giorno, nella fascia del momento, quota fissa compresa; `configured`: i €/kWh delle impostazioni FDD |
 | `cost_per_hour` | `waste_kw × price` |
-| `evidence` | the rule's tags (role, alias, unit), the time window to look at them (`from` = start − the rule's window), the condition |
-| `action_it/en` | the recommended action |
-| `alarm_event_id` | the ISA-18.2 alarm (type `fdd`) filed under the first tag of the evidence, fanned out like every alarm |
-| `work_order_id` | the CMMS work order, once opened |
+| `evidence` | i tag della regola (ruolo, alias, unità), la finestra temporale in cui guardarli (`from` = inizio − la finestra della regola), la condizione |
+| `action_it/en` | l'azione raccomandata |
+| `alarm_event_id` | l'allarme ISA-18.2 (tipo `fdd`) registrato sotto il primo tag delle evidenze, diffuso come ogni allarme |
+| `work_order_id` | l'ordine di lavoro CMMS, una volta aperto |
 
-When the Energia pack is on and the unit has a meter that reads a power,
-the meter's power replaces the nominal power. With the pack off (or without
-a tariff) the estimate degrades to the configured price: a fault never fails
-for want of a price.
+Quando il pacchetto Energia è attivo e l'unità ha un contatore che legge una
+potenza, la potenza del contatore sostituisce quella nominale. Con il
+pacchetto spento (o senza tariffa) la stima ricade sul prezzo configurato: un
+guasto non fallisce mai per mancanza di un prezzo.
 
-FDD never writes to the plant: a fault recommends an action, a person or a
-work order carries it out. There is no signature to ask for here; the work
-order's closing can be signed (docs/modules/CMMS.md).
+L'FDD non scrive mai sull'impianto: un guasto raccomanda un'azione, una
+persona o un ordine di lavoro la esegue. Non c'è nessuna firma da chiedere
+qui; la chiusura dell'ordine di lavoro può essere firmata
+(docs/modules/CMMS.md).
 
-When the rule **clears**, the fault is `cleared`, its alarm cleared. The
-active faults list by hourly cost, highest first (`GET /api/fdd/faults`);
-`cost_so_far` is the hourly cost over the hours active.
+Quando la regola **rientra**, il guasto diventa `cleared` e il suo allarme
+rientra. I guasti attivi sono elencati per costo orario, dal più alto
+(`GET /api/fdd/faults`); `cost_so_far` è il costo orario per le ore di
+attività.
 
-## The learning detector
+## Il rilevatore che apprende
 
-Generic, with no per-site tuning: each unit is modelled on **its own
-history**. For an AHU, a linear regression of the supply temperature on
-what drives it (the heating and cooling valves, the outdoor or mixed air,
-the setpoint — the ones bound); for a fan coil or VAV, the zone temperature
-on its setpoint and valves or damper; for a chiller or boiler, the supply
-water on its setpoint and return.
+Generico, senza tarature per sito: ogni unità è modellata sul **proprio
+storico**. Per un'UTA, una regressione lineare della temperatura di mandata
+su ciò che la determina (le valvole caldo e freddo, l'aria esterna o
+miscelata, il setpoint — quelli associati); per un ventilconvettore o una
+VAV, la temperatura della zona sul suo setpoint e sulle valvole o sulla
+serranda; per un gruppo frigo o una caldaia, l'acqua di mandata sul suo
+setpoint e sul ritorno.
 
-- **Training**: the last `learning_days` (14) of history in 5-minute
-  buckets (time-weighted averages, sample and hold), only while the unit
-  runs (fan or run state), fitted by iteratively reweighted least squares
-  with Huber weights, so the faults already in the history weigh little.
-  The residuals give a robust center and scale (median, 1.4826 × MAD). At
-  least 200 buckets; the model is kept with the unit and retrained once a
-  day.
-- **Judging**: every few minutes the latest buckets' residuals become robust
-  z-scores; **three in a row beyond 4 σ on the same side** is a deviation, a
-  fault `learned_deviation` (source `learned`) with a **confidence** in 0…1:
-  how well the model explains the unit (R² from 0.3 to 0.9), how much it
-  learned from, how far beyond the limit. Back within 3 σ it clears.
-- **Explainable**: the evidence carries the expected value as the sum of
-  named contributions (`baseline`, `heating_valve`, `outdoor_temp`…), the
-  measured value and the deviation in σ. A model whose R² is under 0.5 judges
-  nothing.
-- **Cheap**: a 6×6 linear system per iteration over a few thousand rows,
-  once a day per unit.
+- **Addestramento**: gli ultimi `learning_days` (14) giorni di storico in
+  intervalli di 5 minuti (medie pesate nel tempo, sample and hold), solo
+  mentre l'unità è in marcia (ventilatore o stato di marcia), stimati con
+  minimi quadrati iterativamente ripesati con pesi di Huber, così i guasti
+  già presenti nello storico pesano poco. I residui danno un centro e una
+  scala robusti (mediana, 1,4826 × MAD). Almeno 200 intervalli; il modello è
+  conservato con l'unità e riaddestrato una volta al giorno.
+- **Valutazione**: ogni pochi minuti i residui degli ultimi intervalli
+  diventano z-score robusti; **tre consecutivi oltre 4 σ dallo stesso lato**
+  sono una deviazione, un guasto `learned_deviation` (origine `learned`) con
+  una **confidenza** in 0…1: quanto bene il modello spiega l'unità (R² da 0,3
+  a 0,9), su quanti dati ha appreso, quanto oltre il limite. Rientrato entro
+  3 σ, il guasto rientra.
+- **Spiegabile**: le evidenze riportano il valore atteso come somma di
+  contributi con nome (`baseline`, `heating_valve`, `outdoor_temp`…), il
+  valore misurato e la deviazione in σ. Un modello con R² sotto 0,5 non
+  valuta nulla.
+- **Economico**: un sistema lineare 6×6 per iterazione su qualche migliaio
+  di righe, una volta al giorno per unità.
 
-Validated on simulated data in `internal/fdd/learn_test.go`: two weeks of an
-AHU with noise and six hours of a coil fault in the history; the
-coefficients come out as the plant's, a normal day raises nothing, a 2.5 °C
-sensor drift is flagged within three buckets with a confidence over 0.6.
+Validato su dati simulati in `internal/fdd/learn_test.go`: due settimane di
+un'UTA con rumore e sei ore di un guasto di batteria nello storico; i
+coefficienti risultano quelli dell'impianto, un giorno normale non solleva
+nulla, una deriva di 2,5 °C di una sonda è segnalata entro tre intervalli
+con una confidenza superiore a 0,6.
 
-## Persistence and replay
+## Persistenza e rielaborazione sullo storico
 
-`POST /api/fdd/equipment/{id}/replay {"hours": 24}` judges the unit's rules
-on its history exactly as the engine would (same expression, same windows,
-same state machine with the persistence) and answers the episodes each would
-have raised: to check a unit's bindings and parameters before trusting it.
-The unit tests run every rule of the library the same way on synthetic
-series (`internal/fdd/rules_test.go`: a day of normal operation raises
-nothing, the fault injected in the afternoon is found within it).
+`POST /api/fdd/equipment/{id}/replay {"hours": 24}` valuta le regole
+dell'unità sul suo storico esattamente come farebbe il motore (stessa
+espressione, stesse finestre, stessa macchina a stati con la persistenza) e
+restituisce gli episodi che ciascuna avrebbe sollevato: per verificare
+associazioni e parametri di un'unità prima di fidarsene. I test unitari
+eseguono ogni regola della libreria allo stesso modo su serie sintetiche
+(`internal/fdd/rules_test.go`: un giorno di funzionamento normale non solleva
+nulla, il guasto iniettato nel pomeriggio viene trovato entro il giorno).
 
-## On the namespace
+## Sul namespace
 
-For a unit bound to a machine ([ADR 0001](../adr/0001-unified-namespace.md)):
+Per un'unità associata a una macchina
+([ADR 0001](../adr/0001-unified-namespace.md)):
 
-- `…/{machine}/_events/fault`: each fault opened or cleared (`fault_id`,
+- `…/{machine}/_events/fault`: ogni guasto aperto o rientrato (`fault_id`,
   `equipment`, `rule`, `name`, `source`, `event`, `status`, `severity`,
   `cost_per_hour`, `currency`, `confidence`, `since`, `ts`);
-- `…/{machine}/_faults`, retained: the active faults and their total hourly
-  cost (`count`, `cost_per_hour`, `currency`, `faults[]`), republished every
-  minute when it changes.
+- `…/{machine}/_faults`, retained: i guasti attivi e il loro costo orario
+  totale (`count`, `cost_per_hour`, `currency`, `faults[]`), ripubblicato
+  ogni minuto quando cambia.
 
 ## API
 
-All under `/api/fdd`, `RequireModule(fdd)`, scoped to the caller's
-organization; changes for administrators.
+Tutto sotto `/api/fdd`, `RequireModule(fdd)`, limitato all'organizzazione
+del chiamante; le modifiche spettano agli amministratori.
 
-| Method | Path | |
+| Metodo | Percorso | |
 |---|---|---|
-| GET | `/templates` | templates with their roles and rules |
-| GET | `/rules` | the library |
-| POST | `/match` | `{gateway_id, prefix, template}`: proposed bindings |
+| GET | `/templates` | modelli con i loro ruoli e regole |
+| GET | `/rules` | la libreria |
+| POST | `/match` | `{gateway_id, prefix, template}`: associazioni proposte |
 | GET/PUT | `/settings` | `price_eur_kwh`, `currency`, `learning_enabled`, `learning_days` |
-| GET/POST | `/equipment` | units; create (`name`, `template`, `roles`, `params`, `nominal_kw`, `fan_kw`, `asset_id`, `meter_id`, `learning`, `rules: {key: {enabled, severity, for_s, params}}`) |
-| GET/PUT/DELETE | `/equipment/{id}` | one with its rules and model; replace; delete (its rules leave the engine, its alarms clear) |
-| PUT | `/equipment/{id}/rules/{key}` | one rule of the unit |
-| POST | `/equipment/{id}/replay` | the rules on the history |
-| POST | `/equipment/{id}/learn` | retrain now and judge |
-| GET | `/faults?status=&equipment_id=&from=&to=` | faults, active by cost first |
-| GET | `/faults/{id}` | one |
-| POST | `/faults/{id}/work-order` | its CMMS work order (module `cmms`; 403 when off, 409 with the open one) |
+| GET/POST | `/equipment` | unità; creazione (`name`, `template`, `roles`, `params`, `nominal_kw`, `fan_kw`, `asset_id`, `meter_id`, `learning`, `rules: {key: {enabled, severity, for_s, params}}`) |
+| GET/PUT/DELETE | `/equipment/{id}` | una con le sue regole e il suo modello; sostituzione; cancellazione (le sue regole escono dal motore, i suoi allarmi rientrano) |
+| PUT | `/equipment/{id}/rules/{key}` | una regola dell'unità |
+| POST | `/equipment/{id}/replay` | le regole sullo storico |
+| POST | `/equipment/{id}/learn` | riaddestra subito e valuta |
+| GET | `/faults?status=&equipment_id=&from=&to=` | guasti, gli attivi per costo |
+| GET | `/faults/{id}` | uno |
+| POST | `/faults/{id}/work-order` | il suo ordine di lavoro CMMS (modulo `cmms`; 403 se spento, 409 con quello aperto) |
 
 CLI: `openedge fdd rules|templates|equipment|create|faults|work-order|replay|learn`.
 MCP: `list_fdd_rules`, `list_fdd_equipment`, `create_fdd_equipment`,
 `list_fdd_faults`, `create_work_order_from_fault`, `replay_fdd_rules`.
 
-## Switched off
+## Modulo spento
 
-The routes answer 403 `module_disabled`; the rule transitions of an
-organization without the module open nothing (the outcome says so); the
-learning job and the `_faults` summaries skip it; the report section says
-the module is off. Switching `equipment` off switches `fdd` off with it.
-Nothing is deleted.
+Le route rispondono 403 `module_disabled`; le transizioni delle regole di
+un'organizzazione senza il modulo non aprono nulla (l'esito lo segnala); il
+job di apprendimento e i riepiloghi `_faults` la saltano; la sezione di
+report segnala che il modulo è spento. Spegnere `equipment` spegne anche
+`fdd`. Nulla viene cancellato.
 
-## The acceptance run
+## Il test di accettazione
 
-`test/acceptance/buildings.sh`: `bldsim.py` (BACpypes3) runs an AHU model as
-a BACnet device read through the real driver. With the persistence scaled
-down to 4 s and the windows to 20 s, 45 s of normal operation raise no
-fault; then five faults injected one at a time (simultaneous heating and
-cooling, fan outside its schedule, filter clogged, damper feedback stuck,
-supply sensor frozen while a cold front moves the outdoor air) are each
-detected by its rule and nothing else, with its cost, its `fdd` alarm and its
-namespace events, and clear when removed.
+`test/acceptance/buildings.sh`: `bldsim.py` (BACpypes3) esegue il modello di
+un'UTA come dispositivo BACnet letto tramite il driver reale. Con la
+persistenza ridotta a 4 s e le finestre a 20 s, 45 s di funzionamento
+normale non sollevano alcun guasto; poi cinque guasti iniettati uno alla
+volta (riscaldamento e raffreddamento simultanei, ventilatore fuori orario,
+filtro intasato, retroazione della serranda bloccata, sonda di mandata
+congelata mentre un fronte freddo sposta l'aria esterna) sono ciascuno
+rilevato dalla propria regola e da nessun'altra, con il suo costo, il suo
+allarme `fdd` e i suoi eventi sul namespace, e rientrano quando rimossi.
 
-## Rule reference
+## Riferimento delle regole
 
-Default parameters; windows are in seconds. Roles shown by name; `a|b`
-means either. Every parameter and the persistence can be changed per unit.
+Parametri predefiniti; le finestre sono in secondi. I ruoli sono indicati per
+nome; `a|b` significa l'uno o l'altro. Ogni parametro e la persistenza
+possono essere modificati per unità.
 
-### `ahu_heating_valve_no_effect` — Heating valve open without effect
+### `ahu_heating_valve_no_effect` — Valvola caldo aperta senza effetto
 
-The heating coil valve is open past the threshold, the supply stays below its setpoint and does not move.
+La valvola della batteria calda è aperta oltre la soglia, la mandata resta sotto il setpoint e non si muove.
 
-- Templates: ahu · severity **warning** · persistence 900 s
-- Condition (ahu): `supply_fan > 0.5 && min(heating_valve, "900s") >= 80 && supply_temp < supply_temp_sp - 2 && (max(supply_temp, "900s") - min(supply_temp, "900s")) < 1`
-- Parameters: `valve_min` 80 %, `dev` 2 °C, `band` 1 °C, `window_s` 900 s
-- Waste: 0.1 × nominal
-- Action: Check the actuator and the valve (stuck closed?), the pump and the hot water temperature.
+- Modelli: ahu · gravità **warning** · persistenza 900 s
+- Condizione (ahu): `supply_fan > 0.5 && min(heating_valve, "900s") >= 80 && supply_temp < supply_temp_sp - 2 && (max(supply_temp, "900s") - min(supply_temp, "900s")) < 1`
+- Parametri: `valve_min` 80 %, `dev` 2 °C, `band` 1 °C, `window_s` 900 s
+- Spreco: 0,1 × nominale
+- Azione: Verificare l'attuatore e la valvola (bloccata chiusa?), la pompa e la temperatura dell'acqua calda.
 
-### `ahu_cooling_valve_no_effect` — Cooling valve open without effect
+### `ahu_cooling_valve_no_effect` — Valvola freddo aperta senza effetto
 
-The cooling coil valve is open past the threshold, the supply stays above its setpoint and does not move.
+La valvola della batteria fredda è aperta oltre la soglia, la mandata resta sopra il setpoint e non si muove.
 
-- Templates: ahu · severity **warning** · persistence 900 s
-- Condition (ahu): `supply_fan > 0.5 && min(cooling_valve, "900s") >= 80 && supply_temp > supply_temp_sp + 2 && (max(supply_temp, "900s") - min(supply_temp, "900s")) < 1`
-- Parameters: `valve_min` 80 %, `dev` 2 °C, `band` 1 °C, `window_s` 900 s
-- Waste: 0.1 × nominal
-- Action: Check the actuator and the valve (stuck closed?), the pump and the chilled water.
+- Modelli: ahu · gravità **warning** · persistenza 900 s
+- Condizione (ahu): `supply_fan > 0.5 && min(cooling_valve, "900s") >= 80 && supply_temp > supply_temp_sp + 2 && (max(supply_temp, "900s") - min(supply_temp, "900s")) < 1`
+- Parametri: `valve_min` 80 %, `dev` 2 °C, `band` 1 °C, `window_s` 900 s
+- Spreco: 0,1 × nominale
+- Azione: Verificare l'attuatore e la valvola (bloccata chiusa?), la pompa e l'acqua refrigerata.
 
-### `simultaneous_heat_cool` — Simultaneous heating and cooling
+### `simultaneous_heat_cool` — Riscaldamento e raffreddamento simultanei
 
-The heating and the cooling valves of the same unit are open together.
+Le valvole caldo e freddo dello stesso apparecchio sono aperte insieme.
 
-- Templates: ahu, fcu · severity **critical** · persistence 600 s
-- Condition (ahu): `supply_fan > 0.5 && heating_valve > 10 && cooling_valve > 10`
-- Parameters: `threshold` 10 %
-- Waste: 0.3 × nominal
-- Action: Check the control sequence (dead band between heating and cooling), the setpoints and leaking valves.
+- Modelli: ahu, fcu · gravità **critical** · persistenza 600 s
+- Condizione (ahu): `supply_fan > 0.5 && heating_valve > 10 && cooling_valve > 10`
+- Parametri: `threshold` 10 %
+- Spreco: 0,3 × nominale
+- Azione: Verificare la sequenza di regolazione (banda morta tra caldo e freddo), i setpoint e le valvole che trafilano.
 
-### `ahu_economizer_fault` — Economizer fault
+### `ahu_economizer_fault` — Economizzatore fuori controllo
 
-The mixed air temperature is not what the outdoor damper position gives between outdoor and return air.
+La temperatura dell'aria miscelata non è quella che la posizione della serranda esterna dà fra aria esterna e di ripresa.
 
-- Templates: ahu · severity **warning** · persistence 1200 s
-- Condition (ahu): `supply_fan > 0.5 && abs(outdoor_temp - return_temp) >= 4 && abs(mixed_temp - (return_temp + outdoor_damper / 100 * (outdoor_temp - return_temp))) > 2.5`
-- Parameters: `tolerance` 2.5 °C, `min_spread` 4 °C
-- Waste: 0.2 × nominal
-- Action: Check the dampers (stuck, linkage), the actuator and the mixed air sensor.
+- Modelli: ahu · gravità **warning** · persistenza 1200 s
+- Condizione (ahu): `supply_fan > 0.5 && abs(outdoor_temp - return_temp) >= 4 && abs(mixed_temp - (return_temp + outdoor_damper / 100 * (outdoor_temp - return_temp))) > 2.5`
+- Parametri: `tolerance` 2,5 °C, `min_spread` 4 °C
+- Spreco: 0,2 × nominale
+- Azione: Verificare le serrande (bloccate, tiranteria), l'attuatore e la sonda dell'aria miscelata.
 
-### `damper_stuck` — Damper stuck
+### `damper_stuck` — Serranda bloccata
 
-The damper's read position does not follow its command.
+La posizione letta della serranda non segue il comando.
 
-- Templates: ahu, vav · severity **warning** · persistence 900 s
-- Condition (ahu): `abs(outdoor_damper - outdoor_damper_fb) > 15`
-- Parameters: `dev` 15 %
-- Waste: 0.1 × nominal
-- Action: Check the damper actuator, the linkage and the power supply.
+- Modelli: ahu, vav · gravità **warning** · persistenza 900 s
+- Condizione (ahu): `abs(outdoor_damper - outdoor_damper_fb) > 15`
+- Parametri: `dev` 15 %
+- Spreco: 0,1 × nominale
+- Azione: Verificare l'attuatore della serranda, la tiranteria e l'alimentazione.
 
-### `fan_outside_schedule` — Fan running outside its schedule
+### `fan_outside_schedule` — Ventilatore acceso fuori orario
 
-The fan runs while the (BACnet) schedule says unoccupied.
+Il ventilatore è in marcia mentre il programma orario (BACnet) dice non occupato.
 
-- Templates: ahu, fcu · severity **warning** · persistence 1800 s
-- Condition (ahu): `supply_fan > 0.5 && occupancy < 0.5`
-- Parameters: none
-- Waste: 0.2 × nominal + 1 × fans
-- Action: Check for a manual command or override of the fan, the schedule and the holiday calendar.
+- Modelli: ahu, fcu · gravità **warning** · persistenza 1800 s
+- Condizione (ahu): `supply_fan > 0.5 && occupancy < 0.5`
+- Parametri: nessuno
+- Spreco: 0,2 × nominale + 1 × ventilatori
+- Azione: Verificare il comando manuale o la forzatura del ventilatore, il programma orario e il calendario delle festività.
 
-### `ahu_supply_temp_deviation` — Supply temperature away from setpoint
+### `ahu_supply_temp_deviation` — Temperatura di mandata lontana dal setpoint
 
-With the fan running the supply temperature stays away from its setpoint.
+Con il ventilatore in marcia la temperatura di mandata resta lontana dal setpoint.
 
-- Templates: ahu · severity **warning** · persistence 1200 s
-- Condition (ahu): `supply_fan > 0.5 && abs(supply_temp - supply_temp_sp) > 3`
-- Parameters: `dev` 3 °C
-- Waste: 0.05 × nominal
-- Action: Check the control loop (PID tuning), the coils, the valves and the supply sensor.
+- Modelli: ahu · gravità **warning** · persistenza 1200 s
+- Condizione (ahu): `supply_fan > 0.5 && abs(supply_temp - supply_temp_sp) > 3`
+- Parametri: `dev` 3 °C
+- Spreco: 0,05 × nominale
+- Azione: Verificare la regolazione (parametri PID), le batterie, le valvole e la sonda di mandata.
 
-### `ahu_filter_dp_high` — Filter clogged
+### `ahu_filter_dp_high` — Filtro intasato
 
-The filter's differential pressure is over its maximum (or the filter switch tripped).
+La pressione differenziale sul filtro supera il massimo (o il pressostato del filtro è scattato).
 
-- Templates: ahu · severity **warning** · persistence 600 s
-- Condition (ahu): `supply_fan > 0.5 && filter_dp > 250`
-- Parameters: `dp_max` 250 Pa
-- Waste: 0.15 × fans
-- Action: Replace or clean the filter; check the pressure switch.
+- Modelli: ahu · gravità **warning** · persistenza 600 s
+- Condizione (ahu): `supply_fan > 0.5 && filter_dp > 250`
+- Parametri: `dp_max` 250 Pa
+- Spreco: 0,15 × ventilatori
+- Azione: Sostituire o pulire il filtro; verificare il pressostato.
 
-### `ahu_sensor_flatline` — Supply sensor flatlined
+### `ahu_sensor_flatline` — Sonda di mandata bloccata
 
-The supply temperature does not change while the valves or the outdoor air move: the sensor is stuck.
+La temperatura di mandata non cambia mentre le valvole o l'aria esterna si muovono: la sonda è bloccata.
 
-- Templates: ahu · severity **warning** · persistence 600 s
-- Condition (ahu): `supply_fan > 0.5 && (max(supply_temp, "7200s") - min(supply_temp, "7200s")) < 0.05 && ((max(heating_valve, "7200s") - min(heating_valve, "7200s")) > 20 || (max(cooling_valve, "7200s") - min(cooling_valve, "7200s")) > 20 || (max(outdoor_temp, "7200s") - min(outdoor_temp, "7200s")) > 3)`
-- Parameters: `eps` 0.05 °C, `valve_move` 20 %, `oat_move` 3 °C, `window_s` 7200 s
-- Waste: 0.05 × nominal
-- Action: Check the supply sensor, its wiring and the controller's input module.
+- Modelli: ahu · gravità **warning** · persistenza 600 s
+- Condizione (ahu): `supply_fan > 0.5 && (max(supply_temp, "7200s") - min(supply_temp, "7200s")) < 0.05 && ((max(heating_valve, "7200s") - min(heating_valve, "7200s")) > 20 || (max(cooling_valve, "7200s") - min(cooling_valve, "7200s")) > 20 || (max(outdoor_temp, "7200s") - min(outdoor_temp, "7200s")) > 3)`
+- Parametri: `eps` 0,05 °C, `valve_move` 20 %, `oat_move` 3 °C, `window_s` 7200 s
+- Spreco: 0,05 × nominale
+- Azione: Verificare la sonda di mandata, il cablaggio e il modulo d'ingresso del controllore.
 
-### `sensor_out_of_range` — Sensor out of range
+### `sensor_out_of_range` — Sonda fuori campo
 
-A temperature sensor reads outside its physical range (an open or shorted sensor). A reading of bad quality decides nothing: the communication alarms are for that.
+Una sonda di temperatura legge fuori dal campo fisico (sonda interrotta o in corto). Una lettura di qualità cattiva non decide nulla: per quella ci sono gli allarmi di comunicazione.
 
-- Templates: ahu · severity **critical** · persistence 300 s
-- Condition (ahu): `(supply_temp < 0 || supply_temp > 60) || (return_temp < -40 || return_temp > 60) || (outdoor_temp < -40 || outdoor_temp > 60) || (mixed_temp < -40 || mixed_temp > 60)`
-- Parameters: `supply_lo` 0 °C, `supply_hi` 60 °C, `other_lo` -40 °C, `other_hi` 60 °C
-- Waste: —
-- Action: Check the sensor named in the evidence and its connection.
+- Modelli: ahu · gravità **critical** · persistenza 300 s
+- Condizione (ahu): `(supply_temp < 0 || supply_temp > 60) || (return_temp < -40 || return_temp > 60) || (outdoor_temp < -40 || outdoor_temp > 60) || (mixed_temp < -40 || mixed_temp > 60)`
+- Parametri: `supply_lo` 0 °C, `supply_hi` 60 °C, `other_lo` -40 °C, `other_hi` 60 °C
+- Spreco: —
+- Azione: Verificare la sonda indicata nelle evidenze e il suo collegamento.
 
-### `zone_not_reaching_setpoint` — Zone not reaching its setpoint
+### `zone_not_reaching_setpoint` — Zona lontana dal setpoint
 
-While occupied the zone temperature stays away from its setpoint.
+Durante l'occupazione la temperatura della zona resta lontana dal setpoint.
 
-- Templates: fcu, vav · severity **warning** · persistence 2700 s
-- Condition (fcu): `occupancy > 0.5 && abs(zone_temp - zone_temp_sp) > 1.5`
-- Parameters: `dev` 1.5 °C
-- Waste: 0.1 × nominal
-- Action: Check the terminal's valves and damper, the airflow, the zone's loads and the room sensor.
+- Modelli: fcu, vav · gravità **warning** · persistenza 2700 s
+- Condizione (fcu): `occupancy > 0.5 && abs(zone_temp - zone_temp_sp) > 1.5`
+- Parametri: `dev` 1,5 °C
+- Spreco: 0,1 × nominale
+- Azione: Verificare valvole e serrande del terminale, la portata d'aria, i carichi della zona e la sonda ambiente.
 
-### `vav_airflow_low` — VAV airflow too low
+### `vav_airflow_low` — Portata VAV insufficiente
 
-With the damper fully open the airflow stays below its setpoint.
+Con la serranda tutta aperta la portata resta sotto il setpoint.
 
-- Templates: vav · severity **warning** · persistence 900 s
-- Condition (vav): `damper >= 90 && airflow < 0.7 * airflow_sp`
-- Parameters: `ratio` 0.7 , `damper_min` 90 %
-- Waste: 0.05 × nominal
-- Action: Check the duct static pressure, the airflow sensor and the damper.
+- Modelli: vav · gravità **warning** · persistenza 900 s
+- Condizione (vav): `damper >= 90 && airflow < 0.7 * airflow_sp`
+- Parametri: `ratio` 0,7 , `damper_min` 90 %
+- Spreco: 0,05 × nominale
+- Azione: Verificare la pressione nel canale, la sonda di portata e la serranda.
 
-### `setpoint_override_unoccupied` — Setpoint overridden outside occupancy
+### `setpoint_override_unoccupied` — Setpoint forzato fuori occupazione
 
-Outside occupancy the setpoint does not follow the BACnet schedule (or stays at a comfort value).
+Fuori occupazione il setpoint non segue il programma orario BACnet (o resta a un valore di comfort).
 
-- Templates: ahu, fcu, vav · severity **warning** · persistence 1800 s
-- Condition (ahu): `occupancy < 0.5 && abs(supply_temp_sp - schedule_value) > 0.5`
-- Parameters: `dev` 0.5 °C, `unoccupied_max` 18 °C
-- Waste: 0.15 × nominal
-- Action: Release the setpoint override (BACnet priority) and check the schedule.
+- Modelli: ahu, fcu, vav · gravità **warning** · persistenza 1800 s
+- Condizione (ahu): `occupancy < 0.5 && abs(supply_temp_sp - schedule_value) > 0.5`
+- Parametri: `dev` 0,5 °C, `unoccupied_max` 18 °C
+- Spreco: 0,15 × nominale
+- Azione: Rilasciare la forzatura del setpoint (priorità BACnet) e verificare il programma orario.
 
-### `chiller_supply_deviation` — Chilled water above setpoint
+### `chiller_supply_deviation` — Acqua refrigerata sopra il setpoint
 
-With the chiller running the chilled water supply stays above its setpoint.
+Con il gruppo in marcia la mandata dell'acqua refrigerata resta sopra il setpoint.
 
-- Templates: chiller · severity **warning** · persistence 1800 s
-- Condition (chiller): `run > 0.5 && chw_supply_temp - setpoint > 1.5`
-- Parameters: `dev` 1.5 °C
-- Waste: 0.1 × nominal
-- Action: Check the refrigerant charge, the heat exchangers, the water flow and the capacity limits.
+- Modelli: chiller · gravità **warning** · persistenza 1800 s
+- Condizione (chiller): `run > 0.5 && chw_supply_temp - setpoint > 1.5`
+- Parametri: `dev` 1,5 °C
+- Spreco: 0,1 × nominale
+- Azione: Verificare la carica del refrigerante, gli scambiatori, la portata d'acqua e i limiti di capacità.
 
-### `chiller_low_delta_t` — Low delta T
+### `chiller_low_delta_t` — Salto termico basso (low ΔT)
 
-The chilled water return-supply difference is below the minimum: too much flow for the load.
+La differenza fra ritorno e mandata dell'acqua refrigerata è sotto il minimo: troppa portata per il carico.
 
-- Templates: chiller · severity **warning** · persistence 3600 s
-- Condition (chiller): `run > 0.5 && chw_return_temp - chw_supply_temp < 2.5`
-- Parameters: `min_dt` 2.5 °C
-- Waste: 0.15 × nominal
-- Action: Check three-way valves and bypasses, the pumps' flow and dirty coils.
+- Modelli: chiller · gravità **warning** · persistenza 3600 s
+- Condizione (chiller): `run > 0.5 && chw_return_temp - chw_supply_temp < 2.5`
+- Parametri: `min_dt` 2,5 °C
+- Spreco: 0,15 × nominale
+- Azione: Verificare le valvole a tre vie e i bypass, la portata delle pompe e le batterie sporche.
 
-### `boiler_supply_deviation` — Hot water below setpoint
+### `boiler_supply_deviation` — Acqua calda sotto il setpoint
 
-With the boiler running the supply stays below its setpoint.
+Con la caldaia in marcia la mandata resta sotto il setpoint.
 
-- Templates: boiler · severity **warning** · persistence 1800 s
-- Condition (boiler): `run > 0.5 && setpoint - hw_supply_temp > 5`
-- Parameters: `dev` 5 °C
-- Waste: 0.1 × nominal
-- Action: Check the burner, the combustion, the flow and the supply sensor.
+- Modelli: boiler · gravità **warning** · persistenza 1800 s
+- Condizione (boiler): `run > 0.5 && setpoint - hw_supply_temp > 5`
+- Parametri: `dev` 5 °C
+- Spreco: 0,1 × nominale
+- Azione: Verificare il bruciatore, la combustione, la portata e la sonda di mandata.
 
-### `boiler_warm_weather` — Boiler running in warm weather
+### `boiler_warm_weather` — Caldaia accesa con clima caldo
 
-The boiler runs with the outdoor air above the heating limit.
+La caldaia è in marcia con l'aria esterna sopra il limite di riscaldamento.
 
-- Templates: boiler · severity **warning** · persistence 3600 s
-- Condition (boiler): `run > 0.5 && outdoor_temp > 20`
-- Parameters: `t_max` 20 °C
-- Waste: 0.5 × nominal
-- Action: Check the summer limit (heating curve), the heat demands and the schedule.
+- Modelli: boiler · gravità **warning** · persistenza 3600 s
+- Condizione (boiler): `run > 0.5 && outdoor_temp > 20`
+- Parametri: `t_max` 20 °C
+- Spreco: 0,5 × nominale
+- Azione: Verificare il limite estivo (curva climatica), le richieste di calore e il programma orario.
 
-### `zones_simultaneous_heat_cool` — Zones heating and cooling at once
+### `zones_simultaneous_heat_cool` — Zone che si scaldano e si raffreddano insieme
 
-In the same group one zone heats while another cools.
+Nello stesso gruppo una zona riscalda mentre un'altra raffredda.
 
-- Templates: zone_group · severity **warning** · persistence 1800 s
-- Condition (zone_group): `occupancy > 0.5 && max(heating_1, heating_2) > 10 && max(cooling_1, cooling_2) > 10`
-- Parameters: `threshold` 10 %
-- Waste: 0.2 × nominal
-- Action: Align the zones' setpoints and dead bands; check exposed zones or misplaced sensors.
+- Modelli: zone_group · gravità **warning** · persistenza 1800 s
+- Condizione (zone_group): `occupancy > 0.5 && max(heating_1, heating_2) > 10 && max(cooling_1, cooling_2) > 10`
+- Parametri: `threshold` 10 %
+- Spreco: 0,2 × nominale
+- Azione: Allineare i setpoint delle zone e le bande morte; verificare zone esposte o sonde mal posizionate.
