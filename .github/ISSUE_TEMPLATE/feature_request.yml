@@ -1,32 +1,32 @@
-name: Feature request
-description: Propose a new capability or an improvement.
+name: Richiesta di funzionalità
+description: Proponi una nuova funzionalità o un miglioramento.
 labels: ["enhancement"]
 body:
   - type: textarea
     id: problem
     attributes:
-      label: The problem
-      description: What do you need to do in the plant or building that OpenEdge does not let you do today?
+      label: Il problema
+      description: Cosa ti serve fare nello stabilimento o nell'edificio che oggi OpenEdge non ti permette di fare?
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
-      label: Proposed solution
-      description: How you imagine it working: screens, API, drivers, reports.
+      label: Soluzione proposta
+      description: "Come immagini che funzioni: schermate, API, driver, report."
     validations:
       required: true
   - type: textarea
     id: alternatives
     attributes:
-      label: Alternatives considered
+      label: Alternative valutate
   - type: input
     id: area
     attributes:
-      label: Module or pack
-      placeholder: e.g. MES, energy, OT security, a new driver
+      label: Modulo o pacchetto
+      placeholder: es. MES, energia, sicurezza OT, un nuovo driver
   - type: textarea
     id: context
     attributes:
-      label: Context
-      description: Industry, plant size, standards involved (ISA-95, ISA-88, NIS2, IEC 62443, ISO 50001…).
+      label: Contesto
+      description: Settore, dimensione dell'impianto, standard coinvolti (ISA-95, ISA-88, NIS2, IEC 62443, ISO 50001…).
