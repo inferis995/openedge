@@ -2841,10 +2841,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "boundary": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
+                    "type": "object"
                 },
                 "created_at": {
                     "type": "string",
@@ -2874,10 +2871,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "details": {
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
+                    "type": "object"
                 },
                 "id": {
                     "type": "integer"
@@ -2908,10 +2902,7 @@ const docTemplate = `{
             "properties": {
                 "boundary": {
                     "description": "Optional GeoJSON perimeter drawn on the map page. Accepted as a plain\ngeometry or as a Feature; anything else is the caller's typo.",
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
+                    "type": "object"
                 },
                 "name": {
                     "type": "string"
@@ -3266,10 +3257,7 @@ const docTemplate = `{
             "properties": {
                 "boundary": {
                     "description": "Optional new perimeter. Nil leaves the stored boundary alone; an\nexplicit JSON null clears it — an area taken off the map stays off.",
-                    "type": "array",
-                    "items": {
-                        "type": "integer"
-                    }
+                    "type": "object"
                 },
                 "name": {
                     "type": "string"

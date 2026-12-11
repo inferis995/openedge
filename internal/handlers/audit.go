@@ -20,7 +20,7 @@ type AuditLog struct {
 	Action    string          `json:"action"`
 	IPAddress string          `json:"ip_address"`
 	UserAgent string          `json:"user_agent"`
-	Details   json.RawMessage `json:"details"`
+	Details   json.RawMessage `json:"details" swaggertype:"object"`
 	Success   bool            `json:"success"`
 	CreatedAt time.Time       `json:"created_at"`
 }

@@ -394,7 +394,7 @@ type SNMPTrap struct {
 	Inform     bool            `json:"inform"`
 	TrapOID    string          `json:"trap_oid"`
 	TrapName   string          `json:"trap_name"`
-	Varbinds   json.RawMessage `json:"varbinds"`
+	Varbinds   json.RawMessage `json:"varbinds" swaggertype:"object"`
 	AlarmKey   *string         `json:"alarm_key"`
 	Action     *string         `json:"action"`
 }

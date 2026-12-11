@@ -23,9 +23,9 @@ func validBoundaryGeoJSON(b json.RawMessage) bool {
 		return true // no boundary given — fine
 	}
 	var doc struct {
-		Type       string          `json:"type"`
-		Geometry   json.RawMessage `json:"geometry"`
-		Coordinates json.RawMessage `json:"coordinates"`
+		Type        string          `json:"type"`
+		Geometry    json.RawMessage `json:"geometry" swaggertype:"object"`
+		Coordinates json.RawMessage `json:"coordinates" swaggertype:"object"`
 	}
 	if err := json.Unmarshal(b, &doc); err != nil {
 		return false
@@ -47,7 +47,7 @@ type Area struct {
 	ID        int             `json:"id" example:"1"`
 	SiteID    int             `json:"site_id" example:"1"`
 	Name      string          `json:"name" example:"Production Line"`
-	Boundary  json.RawMessage `json:"boundary,omitempty"`
+	Boundary  json.RawMessage `json:"boundary,omitempty" swaggertype:"object"`
 	CreatedAt string          `json:"created_at" example:"2024-01-24T10:00:00Z"`
 }
 
@@ -71,7 +71,7 @@ type CreateAreaRequest struct {
 	Name   string `json:"name" binding:"required"`
 	// Optional GeoJSON perimeter drawn on the map page. Accepted as a plain
 	// geometry or as a Feature; anything else is the caller's typo.
-	Boundary json.RawMessage `json:"boundary,omitempty"`
+	Boundary json.RawMessage `json:"boundary,omitempty" swaggertype:"object"`
 }
 
 // Create handles POST /api/areas
@@ -145,8 +145,8 @@ func (h *AreasHandler) Create(c *gin.Context) {
 		boundArg,
 	).Scan(&area.ID, &area.SiteID, &area.Name, &boundary, &area.CreatedAt)
 	if boundary.Valid {
-			area.Boundary = json.RawMessage(boundary.String)
-		}
+		area.Boundary = json.RawMessage(boundary.String)
+	}
 
 	if err != nil {
 		log.Printf("[AREAS] create failed (site=%d name=%q boundaryLen=%d): %v", req.SiteID, req.Name, len(req.Boundary), err)
@@ -317,8 +317,8 @@ func (h *AreasHandler) Get(c *gin.Context) {
 		id,
 	).Scan(&area.ID, &area.SiteID, &area.Name, &boundary, &area.CreatedAt)
 	if boundary.Valid {
-			area.Boundary = json.RawMessage(boundary.String)
-		}
+		area.Boundary = json.RawMessage(boundary.String)
+	}
 
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -445,7 +445,7 @@ type UpdateAreaRequest struct {
 	Name *string `json:"name" binding:"required"`
 	// Optional new perimeter. Nil leaves the stored boundary alone; an
 	// explicit JSON null clears it — an area taken off the map stays off.
-	Boundary *json.RawMessage `json:"boundary"`
+	Boundary *json.RawMessage `json:"boundary" swaggertype:"object"`
 }
 
 // Update handles PUT /api/areas/{id}
@@ -526,8 +526,8 @@ func (h *AreasHandler) Update(c *gin.Context) {
 		id,
 	).Scan(&area.ID, &area.SiteID, &area.Name, &boundary, &area.CreatedAt)
 	if boundary.Valid {
-			area.Boundary = json.RawMessage(boundary.String)
-		}
+		area.Boundary = json.RawMessage(boundary.String)
+	}
 
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update area"})

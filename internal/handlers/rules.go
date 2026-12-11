@@ -451,7 +451,7 @@ type RuleEvent struct {
 	Value     *float64        `json:"value"`
 	At        time.Time       `json:"at"`
 	HandledAt *time.Time      `json:"handled_at"`
-	Outcome   json.RawMessage `json:"outcome"`
+	Outcome   json.RawMessage `json:"outcome" swaggertype:"object"`
 }
 
 // RuleEvents handles GET /api/rules/:id/events: the latest transitions.
