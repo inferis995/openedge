@@ -1,49 +1,54 @@
-# Code of Conduct
+# Codice di condotta
 
-OpenEdge adopts the [Contributor Covenant, version 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/).
-The full text at that link is the one that applies; this page summarizes it.
+OpenEdge adotta il [Contributor Covenant, versione 2.1](https://www.contributor-covenant.org/version/2/1/code_of_conduct/)
+([traduzione italiana ufficiale](https://www.contributor-covenant.org/it/version/2/1/code_of_conduct/)).
+Vale il testo integrale a quei link, e in caso di dubbio prevale l'originale
+inglese; questa pagina ne è una sintesi.
 
-## Our pledge
+## Il nostro impegno
 
-We as members, contributors and leaders pledge to make participation in our
-community a harassment-free experience for everyone, regardless of age, body
-size, visible or invisible disability, ethnicity, sex characteristics, gender
-identity and expression, level of experience, education, socio-economic
-status, nationality, personal appearance, race, caste, color, religion, or
-sexual identity and orientation. We pledge to act and interact in ways that
-contribute to an open, welcoming, diverse, inclusive and healthy community.
+In qualità di membri, collaboratori e responsabili ci impegniamo a fare della
+partecipazione alla nostra comunità un'esperienza libera da molestie per
+chiunque, indipendentemente da età, corporatura, disabilità visibile o
+invisibile, etnia, caratteristiche sessuali, identità ed espressione di genere,
+livello di esperienza, istruzione, condizione socio-economica, nazionalità,
+aspetto fisico, razza, casta, colore della pelle, religione, identità e
+orientamento sessuale. Ci impegniamo ad agire e interagire in modi che
+contribuiscano a una comunità aperta, accogliente, varia, inclusiva e sana.
 
-## Our standards
+## I nostri standard
 
-Examples of behavior that contributes to a positive environment:
+Esempi di comportamenti che contribuiscono a un ambiente positivo:
 
-- demonstrating empathy and kindness toward other people;
-- being respectful of differing opinions, viewpoints and experiences;
-- giving and gracefully accepting constructive feedback;
-- accepting responsibility, apologizing to those affected by our mistakes and
-  learning from the experience;
-- focusing on what is best for the overall community.
+- dimostrare empatia e gentilezza verso le altre persone;
+- rispettare opinioni, punti di vista ed esperienze diversi;
+- dare e accettare con garbo critiche costruttive;
+- assumersi le proprie responsabilità, scusarsi con chi è stato colpito dai
+  nostri errori e imparare dall'esperienza;
+- concentrarsi su ciò che è meglio per l'intera comunità.
 
-Examples of unacceptable behavior:
+Esempi di comportamenti inaccettabili:
 
-- sexualized language or imagery, and sexual attention or advances of any kind;
-- trolling, insulting or derogatory comments, and personal or political attacks;
-- public or private harassment;
-- publishing others' private information without their explicit permission;
-- other conduct which could reasonably be considered inappropriate in a
-  professional setting.
+- linguaggio o immagini a sfondo sessuale, e attenzioni o avances sessuali di
+  qualsiasi tipo;
+- trolling, commenti offensivi o denigratori, attacchi personali o politici;
+- molestie in pubblico o in privato;
+- pubblicare informazioni private altrui senza il loro esplicito permesso;
+- altri comportamenti che potrebbero ragionevolmente essere considerati
+  inappropriati in un contesto professionale.
 
-## Scope and enforcement
+## Ambito e applicazione
 
-This Code of Conduct applies within all community spaces (issues, pull
-requests, discussions) and when an individual is officially representing the
-project in public spaces.
+Questo Codice di condotta si applica in tutti gli spazi della comunità (issue,
+pull request, discussioni) e quando una persona rappresenta ufficialmente il
+progetto in spazi pubblici.
 
-Instances of abusive, harassing or otherwise unacceptable behavior may be
-reported privately to the maintainers through the repository's
-[private reporting form](https://github.com/inferis995/openedge/security/advisories/new)
-(mark the report as a conduct issue). All complaints will be reviewed and
-investigated promptly and fairly, and the privacy and security of the
-reporter will be respected. Maintainers follow the Contributor Covenant's
-[enforcement guidelines](https://www.contributor-covenant.org/version/2/1/code_of_conduct/#enforcement-guidelines):
-correction, warning, temporary ban, permanent ban.
+I casi di comportamento offensivo, molesto o comunque inaccettabile possono
+essere segnalati in privato ai maintainer tramite il
+[modulo di segnalazione privata](https://github.com/inferis995/openedge/security/advisories/new)
+del repository (indicando che si tratta di una questione di condotta). Tutte le
+segnalazioni saranno esaminate e verificate in modo tempestivo ed equo, nel
+rispetto della riservatezza e della sicurezza di chi segnala. I maintainer
+seguono le [linee guida per l'applicazione](https://www.contributor-covenant.org/version/2/1/code_of_conduct/#enforcement-guidelines)
+del Contributor Covenant: correzione, avvertimento, sospensione temporanea,
+espulsione permanente.

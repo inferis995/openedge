@@ -1,66 +1,69 @@
-# Two migration paths, and which one you want
+# Due percorsi di migrazione, e quale serve
 
-> **In one line:** the `.sql` files here are the **base schema of a new
-> database**. Every schema change, new or old database alike, goes in
-> `runAutoMigrations()` in `internal/db/db.go`. Do not add files here and do
-> not delete them.
+> **In una riga:** i file `.sql` qui sono lo **schema di base di un database
+> nuovo**. Ogni modifica allo schema, per database nuovi e vecchi, va in
+> `runAutoMigrations()` in `internal/db/db.go`. Non aggiungere file qui e non
+> cancellarli.
 
-| | `migrations/*.sql` (this directory) | `runAutoMigrations()` in `internal/db/db.go` |
+| | `migrations/*.sql` (questa cartella) | `runAutoMigrations()` in `internal/db/db.go` |
 |---|---|---|
-| What it is | The seed: the ten root tables and the first indexes | The migration system |
-| When it runs | Once, when Postgres initialises an **empty** data directory | At every start of core-api (and of the other services that connect) |
-| Reaches existing installations | **Never** | Always |
-| Who else reads it | The edge installer embeds these files (`embed.go`); the acceptance tests load them through `test/acceptance/plain_schema.py` | |
-| Use it for a change | No | Yes, idempotent (`IF NOT EXISTS`) |
+| Che cos'è | Il seed: le dieci tabelle radice e i primi indici | Il sistema di migrazione |
+| Quando viene eseguito | Una volta, quando Postgres inizializza una cartella dati **vuota** | A ogni avvio di core-api (e degli altri servizi che si collegano) |
+| Arriva alle installazioni esistenti | **Mai** | Sempre |
+| Chi altro lo legge | L'installer edge incorpora questi file (`embed.go`); i test di collaudo li caricano tramite `test/acceptance/plain_schema.py` | |
+| Da usare per una modifica | No | Sì, in modo idempotente (`IF NOT EXISTS`) |
 
-This directory is **not** the migration system. It is mounted at
-`/docker-entrypoint-initdb.d`, which means Postgres executes these files
-**exactly once — when it initialises an empty data directory** — and never
-again. A file added here today will run on installs created tomorrow and on no
-existing one, ever.
+Questa cartella **non** è il sistema di migrazione. È montata su
+`/docker-entrypoint-initdb.d`, il che significa che Postgres esegue questi file
+**esattamente una volta, quando inizializza una cartella dati vuota**, e mai
+più. Un file aggiunto qui oggi verrà eseguito sulle installazioni create domani
+e su nessuna di quelle esistenti, mai.
 
-The migration system is `runAutoMigrations()` in `internal/db/db.go`. It runs on
-every start of every service, and it is what reaches deployments that already
-exist.
+Il sistema di migrazione è `runAutoMigrations()` in `internal/db/db.go`. Viene
+eseguito a ogni avvio di ogni servizio, ed è ciò che raggiunge le installazioni
+già esistenti.
 
-## Which to use
+## Quale usare
 
-**Adding or changing anything: use `runAutoMigrations()`.** No exceptions worth
-the risk. Adding a `.sql` file here instead produces a change that works
-perfectly on your laptop — where you keep recreating the volume — and never
-appears on a single customer machine.
+**Per aggiungere o modificare qualsiasi cosa: `runAutoMigrations()`.** Non ci
+sono eccezioni che valgano il rischio. Aggiungere invece un file `.sql` qui
+produce una modifica che funziona perfettamente sul proprio portatile, dove il
+volume viene ricreato di continuo, e non compare mai su nessuna macchina di un
+cliente.
 
-This directory stays because the ten tables at the root of the schema
+Questa cartella resta perché le dieci tabelle alla radice dello schema
 (`organizations`, `sites`, `areas`, `gateways`, `tags`, `users`,
-`global_settings`, `access_logs`, `user_sites`, `user_areas`) are declared only
-in `20250308_schema.sql`. Removing the mount would leave a fresh install with
-no schema at all. Treat these files as the seed of a new database, not as a
-changelog.
+`global_settings`, `access_logs`, `user_sites`, `user_areas`) sono dichiarate
+solo in `20250308_schema.sql`. Togliere il mount lascerebbe un'installazione
+nuova senza alcuno schema. Questi file vanno trattati come il seed di un
+database nuovo, non come un changelog.
 
-## The trap this cost us once
+## La trappola che ci è già costata cara
 
-`20250308_schema.sql` used to end with:
+`20250308_schema.sql` un tempo terminava con:
 
 ```sql
 SELECT add_retention_policy('tag_history', INTERVAL '90 days', if_not_exists => TRUE);
 ```
 
-The application seeds `historian_retention_days = 365`, displays it in the UI,
-and runs a worker against it. But initdb happens before core-api has ever
-started, so the 90-day policy was installed first — and `if_not_exists` meant
-every later attempt to correct it was a no-op.
+L'applicazione imposta `historian_retention_days = 365`, lo mostra nella UI e
+ci fa girare un worker. Ma initdb avviene prima che core-api sia mai partito,
+quindi la politica a 90 giorni veniva installata per prima, e `if_not_exists`
+rendeva nullo ogni tentativo successivo di correggerla.
 
-The database dropped chunks at 90 days while every operator-facing surface said
-a year. What made it invisible rather than merely wrong: the worker's `DELETE`
-at 365 days then found nothing to delete, and an empty result is exactly what a
-correctly-aged table returns too.
+Il database eliminava i chunk a 90 giorni mentre ogni schermata rivolta
+all'operatore diceva un anno. Ciò che lo rendeva invisibile, e non soltanto
+sbagliato: il `DELETE` del worker a 365 giorni non trovava poi nulla da
+cancellare, ed è esattamente il risultato vuoto che restituisce anche una
+tabella con l'età giusta.
 
-The lesson generalises to anything configurable. If a value can be changed by an
-operator, it cannot be frozen into a file that runs once at database creation.
-Put it where the code that reads the setting can re-apply it — for retention,
-that is `db.EnsureRetentionPolicies`, called on every core-api start.
+La lezione vale per qualsiasi cosa configurabile. Se un valore può essere
+cambiato da un operatore, non può essere congelato in un file che viene
+eseguito una sola volta alla creazione del database. Va messo dove il codice
+che legge l'impostazione può riapplicarlo: per la conservazione è
+`db.EnsureRetentionPolicies`, chiamato a ogni avvio di core-api.
 
-## Before adding a file here
+## Prima di aggiungere un file qui
 
-Ask what happens on a machine that is already running. If the answer is
-"nothing", the change belongs in `runAutoMigrations()`.
+Chiedersi cosa succede su una macchina già in funzione. Se la risposta è
+"niente", la modifica va in `runAutoMigrations()`.
