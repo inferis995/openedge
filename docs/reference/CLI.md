@@ -1,79 +1,81 @@
-# CLI and agent skills
+# CLI e skill per agenti
 
-Three ways to drive OpenEdge without the web UI. They stack: the CLI is a
-command-line client, the MCP server is that same client speaking the Model
-Context Protocol, and the skills are what teach an agent to use it well.
+Tre modi per comandare OpenEdge senza la web UI. Si sommano: la CLI è un
+client a riga di comando, il server MCP è lo stesso client che parla il Model
+Context Protocol, e le skill sono ciò che insegna a un agente a usarlo bene.
 
-The MCP server has its own page: [MCP.md](MCP.md).
+Il server MCP ha una pagina propria: [MCP.md](MCP.md).
 
-## The CLI
+## La CLI
 
 ```bash
-make install-cli                              # builds and installs to /usr/local/bin
+make install-cli                              # compila e installa in /usr/local/bin
 openedge login --url https://your-openedge.com
 ```
 
-Credentials are exchanged for a JWT and stored in `~/.openedge/config.json`;
-`openedge logout` removes it. Against an on-prem deployment with a certificate
-from Caddy's internal CA, install the exported root CA first (`make
-export-root-ca`) or the client will refuse the connection — which is the correct
-behaviour, not a bug to work around.
+Le credenziali vengono scambiate con un JWT salvato in
+`~/.openedge/config.json`; `openedge logout` lo rimuove. Con un'installazione
+on-prem che usa un certificato della CA interna di Caddy, installare prima la
+CA radice esportata (`make export-root-ca`), altrimenti il client rifiuta la
+connessione: è il comportamento corretto, non un bug da aggirare.
 
-| Area | Commands |
+| Area | Comandi |
 |---|---|
-| Session | `login` · `logout` · `whoami` · `config show` · `config reset` |
-| Tags | `tags list` · `tags get` · `tags write` · `tags history` · `tags shadows` |
-| Alarms | `alarms list` · `alarms ack` |
-| Gateways | `gateways list` · `gateways get` · `gateways test` · `gateways lorawan` |
-| Organizations | `orgs list` · `orgs get` · `orgs invite` |
-| Fleet | `fleet status` · `fleet restart` · `fleet update` |
-| Analytics | `aiops summary` · `aiops anomalies` · `aiops digest` |
-| Diagnostics | `health` · `diagnostics` |
-| Settings | `settings retain` · `settings publish-mode` · `settings write-max-age` |
+| Sessione | `login` · `logout` · `whoami` · `config show` · `config reset` |
+| Tag | `tags list` · `tags get` · `tags write` · `tags history` · `tags shadows` |
+| Allarmi | `alarms list` · `alarms ack` |
+| Gateway | `gateways list` · `gateways get` · `gateways test` · `gateways lorawan` |
+| Organizzazioni | `orgs list` · `orgs get` · `orgs invite` |
+| Flotta | `fleet status` · `fleet restart` · `fleet update` |
+| Analisi | `aiops summary` · `aiops anomalies` · `aiops digest` |
+| Diagnostica | `health` · `diagnostics` |
+| Impostazioni | `settings retain` · `settings publish-mode` · `settings write-max-age` |
 | GIS | `gateways position` · `areas boundary` |
-| Modules | `orgs modules` |
+| Moduli | `orgs modules` |
 | MES | `mes orders` · `mes ops` · `mes downtime` · `mes spc` · `mes trace` · `mes erp` |
-| Buildings, airport, maintenance | `fdd faults` · `fdd equipment` · `airport flights` · `airport gates` · `airport chargeback` · `cmms work-orders` · `cmms kpis` |
+| Edifici, aeroporto, manutenzione | `fdd faults` · `fdd equipment` · `airport flights` · `airport gates` · `airport chargeback` · `cmms work-orders` · `cmms kpis` |
 | Compliance | `compliance verify` · `compliance audit` · `compliance anchor` · `compliance signatures` · `compliance retention` · `compliance haccp` · `compliance validation-pack` |
-| MCP | `mcp` — see below |
+| MCP | `mcp`: vedere sotto |
 
-Every path the CLI calls is checked against the routes the server actually
-registers — see `TestEveryCLICallHasARoute` in `test/config/routes_test.go`, and
-read its comment for what that check does and does not prove.
+Ogni percorso chiamato dalla CLI viene confrontato con le route che il server
+registra davvero: vedere `TestEveryCLICallHasARoute` in
+`test/config/routes_test.go`, e leggerne il commento per sapere cosa quel
+controllo dimostra e cosa no.
 
-## The skills
+## Le skill
 
-Two skills that teach an agent this platform's vocabulary — its topic
-layout, its multi-tenant rules, the order operations must happen in. Already in
-the repo in directory form (auto-discovered by Claude Code **and** OpenCode,
-no content duplicated):
+Due skill che insegnano a un agente il vocabolario di questa piattaforma: la
+struttura dei topic, le regole multi-tenant, l'ordine in cui vanno eseguite le
+operazioni. Sono già nel repository in forma di cartella (scoperte
+automaticamente da Claude Code **e** da OpenCode, senza contenuti duplicati):
 
 ```
-.claude/skills/openedge/SKILL.md        # monitor and control
-.claude/skills/openedge-ops/SKILL.md    # deploy and operate
+.claude/skills/openedge/SKILL.md        # monitoraggio e controllo
+.claude/skills/openedge-ops/SKILL.md    # installazione ed esercizio
 ```
 
-Claude Code picks up `.claude/skills/` automatically when the repository is
-open. To install them as a plugin from anywhere:
+Claude Code carica `.claude/skills/` automaticamente quando il repository è
+aperto. Per installarle come plugin da qualsiasi posizione:
 
 ```bash
 plugin marketplace add inferis995/openedge
 plugin install openedge@openedge
 ```
 
-OpenCode auto-discovers the same directories when the repo is open. For global
-use, copy the directories into its skills folder:
+OpenCode scopre le stesse cartelle quando il repository è aperto. Per l'uso
+globale, copiare le cartelle nella sua cartella delle skill:
 
 ```bash
 cp -r .claude/skills/openedge ~/.config/opencode/skills/
 cp -r .claude/skills/openedge-ops ~/.config/opencode/skills/
 ```
 
-### `openedge` — monitor and control
+### `openedge`: monitoraggio e controllo
 
-Reading, and the writes an operator makes: current values, alarms, history,
-anomalies, OEE, tag shadows, and the i3X standard interface. It knows that a
-value carries a **quality** and that a stale one must not be presented as good.
+La lettura, e le scritture che fa un operatore: valori correnti, allarmi,
+storico, anomalie, OEE, tag shadow e l'interfaccia standard i3X. Sa che un
+valore porta con sé una **qualità** e che un valore non aggiornato non va
+presentato come buono.
 
 ```
 "Leggi il valore corrente di tutti i tag del gateway PLC-1"
@@ -84,14 +86,15 @@ value carries a **quality** and that a stale one must not be presented as good.
 "Quanti edge sono online per l'org Acme Corp?"
 ```
 
-### `openedge-ops` — deploy and operate
+### `openedge-ops`: installazione ed esercizio
 
-The one to start with on a fresh machine. It **asks before it acts** — which
-deployment mode, which operating system, whether you want HTTPS, which
-hostname, whether to enable monitoring — and only then runs anything. It covers
-self-hosted Linux and Windows, VPS with Traefik, Coolify, and the edge profile,
-plus organization and user administration, plant modelling, backups,
-OTA updates and troubleshooting.
+Quella da cui partire su una macchina nuova. **Chiede prima di agire**: quale
+modalità di installazione, quale sistema operativo, se si vuole HTTPS, quale
+hostname, se attivare il monitoraggio, e solo dopo esegue qualcosa. Copre
+Linux e Windows self-hosted, VPS con Traefik, Coolify e il profilo edge, oltre
+all'amministrazione di organizzazioni e utenti, alla modellazione
+dell'impianto, ai backup, agli aggiornamenti OTA e alla risoluzione dei
+problemi.
 
 ```
 "Installa OpenEdge su questo VPS con Coolify"
@@ -102,8 +105,9 @@ OTA updates and troubleshooting.
 "Configura il webhook su https://acme.com/hook per alarm.active"
 ```
 
-The two are complementary and safe to install together: `openedge` answers
-questions about a running plant, `openedge-ops` changes the system it runs on.
+Le due sono complementari e si possono installare insieme senza rischi:
+`openedge` risponde a domande su un impianto in funzione, `openedge-ops`
+modifica il sistema su cui gira.
 
 ### Installazione skill (`install-skills.sh`)
 

@@ -1,15 +1,15 @@
-## What and why
+## Cosa e perché
 
-<!-- What this change does and the problem it solves. Link the issue: Closes #… -->
+<!-- Cosa fa questa modifica e quale problema risolve. Collegare la issue: Closes #… -->
 
-## How it was tested
+## Come è stata testata
 
-<!-- Unit tests, acceptance suite, manual checks on which deployment. -->
+<!-- Test unitari, suite di collaudo, verifiche manuali e su quale installazione. -->
 
 ## Checklist
 
-- [ ] Scoped by organization (`org_id` from the JWT) where it reads or writes data
-- [ ] Schema changes in `internal/db/db.go`, idempotent
-- [ ] Docs updated (`docs/…`) and an entry under `## [Unreleased]` in `CHANGELOG.md` if users can notice it
-- [ ] `make swagger` run if swag annotations changed
-- [ ] No secrets, customer data or personal data in code, tests or screenshots
+- [ ] Filtrata per organizzazione (`org_id` dal JWT) dove legge o scrive dati
+- [ ] Modifiche allo schema in `internal/db/db.go`, idempotenti
+- [ ] Documentazione aggiornata (`docs/…`) e una voce sotto `## [Unreleased]` in `CHANGELOG.md` se gli utenti possono accorgersene
+- [ ] `make swagger` eseguito se sono cambiate le annotazioni swag
+- [ ] Nessun segreto, dato dei clienti o dato personale in codice, test o screenshot

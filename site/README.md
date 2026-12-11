@@ -1,63 +1,65 @@
 # Landing page
 
-The public page of OpenEdge: plain HTML and CSS, a few lines of JavaScript for
-the theme switch, no build step, no external requests, no tracking.
+La pagina pubblica di OpenEdge: HTML e CSS semplici, poche righe di JavaScript
+per il cambio di tema, nessuna fase di build, nessuna richiesta esterna,
+nessun tracciamento.
 
 ```
 site/
-  index.html        Italian (primary)
-  en/index.html     English
+  index.html        italiano (principale)
+  en/index.html     inglese
   assets/           style.css, site.js
-  img/              screenshots (WebP), logo, Open Graph image
+  img/              screenshot (WebP), logo, immagine Open Graph
   favicon.svg, robots.txt, sitemap.xml
-  vercel.json       static hosting: clean URLs, security headers, caching
+  vercel.json       hosting statico: URL puliti, header di sicurezza, cache
 ```
 
-Preview it locally with any static server:
+Anteprima in locale con un qualsiasi server statico:
 
 ```bash
-npx http-server site -p 8080      # or: python3 -m http.server -d site 8080
+npx http-server site -p 8080      # oppure: python3 -m http.server -d site 8080
 ```
 
-The screenshots come from the demo plant ([scripts/demo](../scripts/demo/README.md));
-they are copies of `docs/img/screenshots/` resized to 1600 px, so the page can
-be deployed on its own.
+Gli screenshot provengono dall'impianto dimostrativo
+([scripts/demo](../scripts/demo/README.md)); sono copie di
+`docs/img/screenshots/` ridimensionate a 1600 px, così la pagina si può
+pubblicare da sola.
 
-## Deploying on the existing Vercel project
+## Pubblicazione sul progetto Vercel esistente
 
-The current page lives at https://openedge-landing.vercel.app. To serve this
-one at the same address, point that Vercel project at this repository:
+La pagina attuale è su https://openedge-landing.vercel.app. Per servire questa
+allo stesso indirizzo, collegare quel progetto Vercel a questo repository:
 
-1. Vercel → the `openedge-landing` project → **Settings → Git**: connect the
-   GitHub repository `inferis995/openedge`, production branch `master`.
+1. Vercel → il progetto `openedge-landing` → **Settings → Git**: collegare il
+   repository GitHub `inferis995/openedge`, branch di produzione `master`.
 2. **Settings → Build and Deployment**:
    - **Root Directory**: `site`
    - **Framework Preset**: Other
-   - **Build Command**: empty (override, leave blank)
-   - **Output Directory**: `.` (the root directory itself)
-   - **Install Command**: empty (override, leave blank)
-3. Optionally, under **Ignored Build Step**, use
-   `git diff --quiet HEAD^ HEAD -- .` so that only commits touching `site/`
-   trigger a deployment.
-4. Redeploy. `vercel.json` in this folder adds clean URLs and the security
-   headers.
+   - **Build Command**: vuoto (override, lasciare in bianco)
+   - **Output Directory**: `.` (la root directory stessa)
+   - **Install Command**: vuoto (override, lasciare in bianco)
+3. Facoltativo: in **Ignored Build Step** usare
+   `git diff --quiet HEAD^ HEAD -- .`, così solo i commit che toccano `site/`
+   avviano una pubblicazione.
+4. Ripubblicare. `vercel.json` in questa cartella aggiunge gli URL puliti e
+   gli header di sicurezza.
 
-The domain does not change, so links, the README badge and the Open Graph
-URLs keep working.
+Il dominio non cambia, quindi link, badge del README e URL Open Graph
+continuano a funzionare.
 
-## GitHub Pages (optional)
+## GitHub Pages (facoltativo)
 
-`.github/workflows/pages.yml` publishes `site/` to GitHub Pages. It runs only
-by hand (**Actions → Pages → Run workflow**) and needs **Settings → Pages →
-Source: GitHub Actions**. If Pages becomes the main address, update the
-canonical, `hreflang` and Open Graph URLs in both pages, `robots.txt` and
-`sitemap.xml`.
+`.github/workflows/pages.yml` pubblica `site/` su GitHub Pages. Si avvia solo a
+mano (**Actions → Pages → Run workflow**) e richiede **Settings → Pages →
+Source: GitHub Actions**. Se Pages diventa l'indirizzo principale, aggiornare
+gli URL canonical, `hreflang` e Open Graph in entrambe le pagine, in
+`robots.txt` e in `sitemap.xml`.
 
-## Editing
+## Modifiche
 
-- Keep the two languages in step: every section of `index.html` has its
-  counterpart in `en/index.html`.
-- Contact: the "Scrivici / Write to us" buttons open a GitHub issue. Replace
-  them with the sales address or form when there is one (look for the
-  `Contatto` / `Contact` comments).
-- No third-party logos: protocol and standard names are plain text.
+- Tenere allineate le due lingue: ogni sezione di `index.html` ha la sua
+  controparte in `en/index.html`.
+- Contatto: i pulsanti "Scrivici / Write to us" aprono un'e-mail a
+  `giovanniaddeo95@gmail.com` (`mailto:`), in entrambe le lingue.
+- Nessun logo di terze parti: i nomi di protocolli e standard sono testo
+  semplice.
