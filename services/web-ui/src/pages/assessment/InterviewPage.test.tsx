@@ -127,13 +127,13 @@ describe('interview mode', () => {
         vi.spyOn(assessmentApi, 'interview').mockResolvedValue(interview('frozen'));
         const save = vi.spyOn(assessmentApi, 'saveAnswers').mockResolvedValue(saved);
         renderPage();
-        await screen.findByRole('heading', { name: 'Question QC-08?' }, { timeout: 5000 });
+        await screen.findByRole('heading', { name: 'Question QC-08?' }, { timeout: 12000 });
         expect((screen.getByRole('radio', { name: /^Yes/ }) as HTMLButtonElement).disabled).toBe(true);
         fireEvent.keyDown(window, { key: 'y' });
         await new Promise((r) => setTimeout(r, 900));
         expect(save).not.toHaveBeenCalled();
         expect(screen.getByText(/the answers do not change/)).toBeTruthy();
-        // The waits above add up to 5.9 s, past vitest's 5 s default for the
-        // whole test: on a slow runner the first render alone used it up.
-    }, 15000);
+        // The first render of the interview page has taken more than 5 s on a
+        // busy CI runner: up to 12 s for it, plus the 0.9 s wait.
+    }, 20000);
 });
