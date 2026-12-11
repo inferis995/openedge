@@ -28,6 +28,7 @@ ACCEPTED=(
   "GO-2026-5668"  # docker cp: race allows creating empty files on the host via symlink swap
   "GO-2026-4887"  # Moby: AuthZ plugin bypass on oversized request bodies
   "GO-2026-4883"  # Moby: off-by-one in plugin privilege validation
+  "GO-2026-7067"  # Moby: frame injection into encrypted Swarm overlay networks (daemon/Swarm; no fix in the docker/docker module, only in moby/moby/v2)
 
   # ── Withdrawn upstream, and REMOVE these once the database settles ─────────
   #

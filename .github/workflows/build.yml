@@ -43,7 +43,7 @@ env:
   IMAGE_PREFIX: ${{ github.repository_owner }}/openedge
   COSIGN_RELEASE: v3.1.6
   SYFT_VERSION: v1.57.2
-  GO_VERSION: "1.27.4"
+  GO_VERSION: "1.27.5"
   NODE_VERSION: "22"
 
 concurrency:
