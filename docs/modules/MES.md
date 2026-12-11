@@ -1,91 +1,96 @@
-# MES-lite: production orders, downtime, SPC, traceability, ERP
+# MES-lite: ordini di produzione, fermi, SPC, tracciabilità, ERP
 
-OpenEdge's MES-lite sits on what the platform already has — the plant model
-(machines are the `assets` of the Unified Namespace), the counters and run
-states read by the drivers, the OEE engine, the shifts, the ISA-18.2 alarm
-workflow and the scheduled reports — and adds what a plant floor needs
-between the machines and the ERP: orders with their quantities, stops with
-their reasons, statistical process control, lot genealogy and the exchange
-with the ERP.
+Il MES-lite di OpenEdge si appoggia su ciò che la piattaforma già possiede —
+il modello d'impianto (le macchine sono gli `assets` dello Unified
+Namespace), i contatori e gli stati di marcia letti dai driver, il motore
+OEE, i turni, il workflow degli allarmi ISA-18.2 e i report programmati — e
+aggiunge ciò che serve al reparto tra le macchine e l'ERP: ordini con le
+loro quantità, fermi con le loro causali, controllo statistico di processo,
+genealogia dei lotti e lo scambio con l'ERP.
 
-It is four vertical modules (docs/reference/MODULES.md), on by default; the
-non-conformities and CAPA ([QUALITY_NC.md](QUALITY_NC.md)) and the operator
-labor time ([LABOR.md](LABOR.md)) build on them:
+Sono quattro moduli verticali (docs/reference/MODULES.md), attivi per
+impostazione predefinita; le non conformità e le CAPA
+([QUALITY_NC.md](QUALITY_NC.md)) e le ore operatore
+([LABOR.md](LABOR.md)) si basano su di essi:
 
-| Pack | Module | Requires | API | Pages |
+| Pacchetto | Modulo | Richiede | API | Pagine |
 |---|---|---|---|---|
 | Produzione | `production_orders` | | `/api/production-orders`, `/api/erp` | `/production-orders`, `/operator-panel`, `/settings/integrations/erp` |
-| Produzione | `downtime` | `oee` (and so `shifts`) | `/api/downtime` | `/downtime` |
+| Produzione | `downtime` | `oee` (e quindi `shifts`) | `/api/downtime` | `/downtime` |
 | Qualità | `quality` | | `/api/quality` | `/spc` |
 | Qualità | `traceability` | `production_orders` | `/api/traceability` | `/traceability` |
 
-`downtime` requires `oee` because its stops feed the OEE loss tree and its
-planned stops leave the OEE's planned time; `traceability` requires
-`production_orders` because lots are consumed and produced by orders. An
-organization with a module off gets `403 module_disabled` on its routes, its
-background work skips it (counters, detection, automatic samples, the ERP
-scheduler, the loss tree), the CLI and MCP say *module "x" is switched off*,
-and its menu entries and panel sections disappear. Data is kept.
+`downtime` richiede `oee` perché i suoi fermi alimentano l'albero delle
+perdite OEE e i suoi fermi pianificati escono dal tempo pianificato
+dell'OEE; `traceability` richiede `production_orders` perché i lotti sono
+consumati e prodotti dagli ordini. Un'organizzazione con un modulo spento
+riceve `403 module_disabled` sulle sue route, il lavoro in background la
+salta (contatori, rilevamento, campioni automatici, lo scheduler ERP,
+l'albero delle perdite), CLI e MCP rispondono *module "x" is switched off*,
+e le sue voci di menu e sezioni del pannello scompaiono. I dati vengono
+conservati.
 
-Batches executed by ISA-88 master recipes, phase by phase on the units, with
-their electronic batch record, are the `batch` module on top of these:
+I batch eseguiti da ricette master ISA-88, fase per fase sulle unità, con il
+loro batch record elettronico, sono il modulo `batch` costruito sopra questi:
 [BATCH.md](BATCH.md).
 
-The code: `internal/mes` (logic and queries), `internal/mes/spc` (the
-statistics), `internal/mes/erp` (mapping, CSV, JSON), `internal/db/mes.go`
-(tables), `internal/handlers/mes.go` (HTTP), `services/core-api/mes.go`
-(routes, runtime, namespace, alarms, ERP scheduler).
+Il codice: `internal/mes` (logica e query), `internal/mes/spc` (la
+statistica), `internal/mes/erp` (mappatura, CSV, JSON), `internal/db/mes.go`
+(tabelle), `internal/handlers/mes.go` (HTTP), `services/core-api/mes.go`
+(route, runtime, namespace, allarmi, scheduler ERP).
 
-## Scheduling
+## Pianificazione
 
-The orders and their routings are planned with finite capacity by the module
-`scheduling` ([SCHEDULING.md](SCHEDULING.md)): a Gantt of the machines,
-draft plans compared, the published plan writing `planned_start` and
-`planned_end` on the orders and their operations (and on `…/_order`), checked
-against the floor and replanned from now. It adds to the orders a `priority`
-(1–9), a `due_at` and a `release_at`, to the operations `alt_asset_ids` and
-`transfer_s` (and their planned start and end).
+Gli ordini e i loro cicli di lavoro sono pianificati a capacità finita dal
+modulo `scheduling` ([SCHEDULING.md](SCHEDULING.md)): un Gantt delle
+macchine, piani in bozza confrontati, il piano pubblicato che scrive
+`planned_start` e `planned_end` sugli ordini e sulle loro fasi (e su
+`…/_order`), verificato rispetto al reparto e ripianificato da adesso.
+Aggiunge agli ordini una `priority` (1–9), un `due_at` e un `release_at`,
+alle fasi `alt_asset_ids` e `transfer_s` (e il loro inizio e fine
+pianificati).
 
-## Custom fields and articles
+## Campi personalizzati e articoli
 
-Orders, the operations of a routing, lots, stops and quality samples carry
-the organization's own fields — a job number, the mould and its cavities, a
-lot's expiry date, the batch record reference — defined in **Impostazioni ›
-Moduli › Campi personalizzati** and found in the forms, the lists (columns,
-filters, sort, search), CSV export and import, reports (`mes_orders`
-`custom_columns`/`custom_filters`, the `custom_records` section), the
-namespace (`…/_order` `custom`), the ERP mapping (`custom.<key>`), the CLI
-and MCP. The item master is **Produzione › Articoli** (`articles`, with
-production orders). Everything about them: [CUSTOM_FIELDS.md](CUSTOM_FIELDS.md).
+Ordini, fasi di un ciclo, lotti, fermi e campioni di qualità portano i campi
+propri dell'organizzazione — un numero di commessa, lo stampo e le sue
+cavità, la data di scadenza di un lotto, il riferimento al batch record —
+definiti in **Impostazioni › Moduli › Campi personalizzati** e presenti nei
+moduli, negli elenchi (colonne, filtri, ordinamento, ricerca), nell'export e
+import CSV, nei report (`mes_orders` `custom_columns`/`custom_filters`, la
+sezione `custom_records`), nel namespace (`custom` di `…/_order`), nella
+mappatura ERP (`custom.<key>`), nella CLI e in MCP. L'anagrafica articoli è
+**Produzione › Articoli** (`articles`, con gli ordini di produzione). Tutto
+su di essi: [CUSTOM_FIELDS.md](CUSTOM_FIELDS.md).
 
-## Data model
+## Modello dei dati
 
-Every table carries `org_id`; every query filters on it. Created by
-`db.MigrateMES`, idempotent, at every start.
+Ogni tabella porta `org_id`; ogni query filtra su di esso. Create da
+`db.MigrateMES`, in modo idempotente, a ogni avvio.
 
-| Table | What |
+| Tabella | Cosa |
 |---|---|
-| `production_orders` | code (unique per organization), item, quantity, unit, machine, line, routing (JSON steps), state, good and scrap quantities, counter tags (good/total/scrap), counter range, ideal cycle time, planned and actual times, source (`manual`, `erp:<connector>`), external reference |
-| `production_order_counters` | per order and counter role: the last value read and what it added, resets seen |
-| `production_order_operations` | the routing as executed: per operation its position, sequence, stage, name, work center, machine, setup and run time standards, quantity, state, good and scrap, counter tags, ERP operation number, started and completed |
-| `production_operation_counters` | per operation and counter role, as for the orders |
-| `order_events` | state changes and quantities entered, with user, shift, time; an operation's (`kind` `operation`, `operation_id`) |
-| `downtime_reasons` | the organization's reason tree: code, name, parent, category (`planned`/`unplanned`), OEE loss category |
-| `downtime_detectors` | per machine: from its state (`…/_state`) or a run tag, minimum duration |
-| `downtime_events` | a machine's stop: start, end, order, operation and shift at its start, reason, comment, who justified it, `planned_time` (false outside every shift) |
-| `quality_characteristics` | chart, subgroup size, sampling (manual/auto), measure tag (and size tag for p/np), interval, LSL/USL/target, baseline window and its limits, rules, alarm severity, open alarm |
-| `quality_samples` | subgroups: values or size and defects, order, lot, rules broken; an automatic one's sampling `slot` (unique per characteristic) |
-| `lots`, `lot_links` | lots (raw, intermediate, finished; production and expiry dates for the GS1 label, [GS1.md](GS1.md)) and the edges lot → order (`consumed`) and order → lot (`produced`) |
-| `articles` | the item master: code, name, description, unit, GTIN ([GS1.md](GS1.md)), active ([CUSTOM_FIELDS.md](CUSTOM_FIELDS.md)) |
-| `custom` (column) | on orders, operations, lots, stops and samples: the organization's custom fields (JSONB) |
-| `erp_connectors`, `erp_imports`, `erp_confirmations`, `erp_operation_confirmations`, `erp_runs` | connectors (`rest`, `csv`, `sap`: config, field mapping, encrypted secret), what each imported (reference + content hash), what each confirmed (once per order, once per operation, with the id the ERP gave it), the log of runs |
+| `production_orders` | codice (unico per organizzazione), item, quantità, unità, macchina, linea, ciclo (passi JSON), stato, quantità buone e scarti, tag dei contatori (buoni/totali/scarti), fondo scala del contatore, tempo ciclo ideale, orari pianificati ed effettivi, origine (`manual`, `erp:<connector>`), riferimento esterno |
+| `production_order_counters` | per ordine e ruolo del contatore: l'ultimo valore letto e quanto ha aggiunto, azzeramenti rilevati |
+| `production_order_operations` | il ciclo così come eseguito: per fase la posizione, sequenza, stadio, nome, centro di lavoro, macchina, tempi standard di attrezzaggio e lavorazione, quantità, stato, buoni e scarti, tag dei contatori, numero di fase ERP, avvio e completamento |
+| `production_operation_counters` | per fase e ruolo del contatore, come per gli ordini |
+| `order_events` | cambi di stato e quantità inserite, con utente, turno, orario; quelli di una fase (`kind` `operation`, `operation_id`) |
+| `downtime_reasons` | l'albero delle causali dell'organizzazione: codice, nome, padre, categoria (`planned`/`unplanned`), categoria di perdita OEE |
+| `downtime_detectors` | per macchina: dal suo stato (`…/_state`) o da un tag di marcia, durata minima |
+| `downtime_events` | il fermo di una macchina: inizio, fine, ordine, fase e turno al suo inizio, causale, commento, chi l'ha giustificato, `planned_time` (false fuori da ogni turno) |
+| `quality_characteristics` | carta, dimensione del sottogruppo, campionamento (manuale/automatico), tag di misura (e tag della dimensione per p/np), intervallo, LSL/USL/obiettivo, finestra di riferimento e suoi limiti, regole, gravità dell'allarme, allarme aperto |
+| `quality_samples` | sottogruppi: valori o dimensione e difetti, ordine, lotto, regole violate; lo `slot` di campionamento di uno automatico (unico per caratteristica) |
+| `lots`, `lot_links` | lotti (materia prima, semilavorato, finito; date di produzione e di scadenza per l'etichetta GS1, [GS1.md](GS1.md)) e gli archi lotto → ordine (`consumed`) e ordine → lotto (`produced`) |
+| `articles` | l'anagrafica articoli: codice, nome, descrizione, unità, GTIN ([GS1.md](GS1.md)), attivo ([CUSTOM_FIELDS.md](CUSTOM_FIELDS.md)) |
+| `custom` (colonna) | su ordini, fasi, lotti, fermi e campioni: i campi personalizzati dell'organizzazione (JSONB) |
+| `erp_connectors`, `erp_imports`, `erp_confirmations`, `erp_operation_confirmations`, `erp_runs` | connettori (`rest`, `csv`, `sap`: configurazione, mappatura dei campi, segreto cifrato), ciò che ciascuno ha importato (riferimento + hash del contenuto), ciò che ciascuno ha consuntivato (una volta per ordine, una volta per fase, con l'id assegnato dall'ERP), il registro delle esecuzioni |
 
-`oee_loss_events.source` gains `downtime`; `oee_loss_categories` gains
-`unjustified_stop`.
+`oee_loss_events.source` acquisisce `downtime`; `oee_loss_categories`
+acquisisce `unjustified_stop`.
 
-## Production orders
+## Ordini di produzione
 
-States after ISA-95 (job order dispatch status):
+Stati secondo ISA-95 (job order dispatch status):
 
 ```
 planned ──release──▶ released ──start──▶ running ◀──resume── paused
@@ -97,34 +102,38 @@ planned ──release──▶ released ──start──▶ running ◀──re
                                 close ──▶ closed
 ```
 
-At most one order is active (running or paused) on a machine: starting a
-second one answers 409. Start, pause, resume and complete are the operator's
-(any member of the organization, audited); creating, changing and deleting
-orders is the administrators'.
+Su una macchina è attivo al massimo un ordine (in corso o in pausa):
+avviarne un secondo risponde 409. Avvio, pausa, ripresa e completamento
+spettano all'operatore (qualsiasi membro dell'organizzazione, registrati
+nell'audit); creare, modificare e cancellare ordini spetta agli
+amministratori.
 
-**Quantities** come from the machine's counter tags while the order runs, and
-from what is entered by hand (a correction may be negative; the totals never
-go below zero). Any two of total, good and scrap give the third. Each start
-and resume takes the counters' current value (core-api's real-time cache) as
-its starting point, so what the machine counted before, or while the order was
-paused, is not the order's. A counter that goes down was reset (a PLC
-restart): what it shows since then is counted. With the counter's largest
-value (`counter_max`, 65535 for a 16-bit register) a drop of more than half
-the range is a rollover. Every reading is applied under a row lock, so two
-core-api reading the same values count each piece once.
+Le **quantità** provengono dai tag dei contatori della macchina mentre
+l'ordine è in corso, e da ciò che viene inserito a mano (una correzione può
+essere negativa; i totali non scendono mai sotto zero). Due qualsiasi tra
+totale, buoni e scarti danno il terzo. Ogni avvio e ripresa prende il valore
+corrente dei contatori (la cache in tempo reale di core-api) come punto di
+partenza, così ciò che la macchina ha contato prima, o mentre l'ordine era
+in pausa, non appartiene all'ordine. Un contatore che scende è stato
+azzerato (un riavvio del PLC): ciò che mostra da quel momento viene contato.
+Con il valore massimo del contatore (`counter_max`, 65535 per un registro a
+16 bit) un calo di oltre metà del campo è un giro del contatore. Ogni
+lettura viene applicata sotto un lock di riga, così due core-api che leggono
+gli stessi valori contano ogni pezzo una sola volta.
 
-**OEE of an order** (`GET /api/production-orders/:id`): over the time it ran
-(its running stretches, pauses left out), planned stops (a reason of category
-planned) leave the planned time, unplanned ones and those still to justify are
-the availability loss; performance is ideal cycle × pieces over run time;
-quality is good over total. The detail also carries the stops, the history,
-the lots and the **process values** of the machine's tags over the run (min,
-average, max, count from the history).
+**OEE di un ordine** (`GET /api/production-orders/:id`): sul tempo in cui è
+stato in corso (i suoi tratti di marcia, pause escluse), i fermi
+pianificati (una causale di categoria planned) escono dal tempo
+pianificato, quelli non pianificati e quelli ancora da giustificare sono la
+perdita di disponibilità; la prestazione è ciclo ideale × pezzi sul tempo di
+marcia; la qualità è buoni su totale. Il dettaglio riporta anche i fermi, lo
+storico, i lotti e i **valori di processo** dei tag della macchina durante
+l'esecuzione (min, media, max, conteggio dallo storico).
 
-## Routing, executed step by step
+## Ciclo di lavoro, eseguito passo per passo
 
-A routing is optional. Given, the order runs **operation by operation**
-(ISA-95 job order segments):
+Un ciclo di lavoro è facoltativo. Se presente, l'ordine viene eseguito
+**fase per fase** (job order segment ISA-95):
 
 ```json
 [{"step":10,"operation":"taglio","asset_id":3,"setup_s":600,"run_s":2.5},
@@ -133,15 +142,17 @@ A routing is optional. Given, the order runs **operation by operation**
  {"step":30,"operation":"collaudo","work_center":"QC","quantity":100,"external_ref":"0030"}]
 ```
 
-Each step is an operation: its sequence (`step`; numbered 10, 20, … when
-absent), what it does, its work center and machine (`asset_id`, or
-`machine` by name), its setup time and its run time per unit (seconds: the
-operation's ideal cycle), the quantity to make (the order's by default),
-counter tags of its own (`good_tag_id`, `total_tag_id`, `scrap_tag_id`;
-an operation on the order's machine without any reads the order's), and the
-ERP's operation number. Steps with the same number, or marked `parallel`,
-form one **stage** and run side by side. The routing may change until the
-order starts; then it is executed and cannot.
+Ogni passo è una fase: la sua sequenza (`step`; numerata 10, 20, … quando
+assente), cosa fa, il suo centro di lavoro e la sua macchina (`asset_id`, o
+`machine` per nome), il suo tempo di attrezzaggio e il suo tempo di
+lavorazione per unità (secondi: il ciclo ideale della fase), la quantità da
+produrre (quella dell'ordine per impostazione predefinita), tag dei
+contatori propri (`good_tag_id`, `total_tag_id`, `scrap_tag_id`; una fase
+sulla macchina dell'ordine che non ne ha legge quelli dell'ordine), e il
+numero di fase dell'ERP. I passi con lo stesso numero, o marcati
+`parallel`, formano uno **stadio** e vengono eseguiti affiancati. Il ciclo
+può cambiare finché l'ordine non viene avviato; poi viene eseguito e non può
+più cambiare.
 
 ```
 pending ──(previous stage completed)──▶ ready ──start──▶ running ◀──resume── paused
@@ -151,268 +162,293 @@ pending ──(previous stage completed)──▶ ready ──start──▶ run
                                                         completed ◀─complete
 ```
 
-- Shifts are read on the organization's clock (its time zone, else the
-  server's), for the MES and for the OEE's planned time alike.
-- The first stage is **ready** when the order is released or started; when
-  every operation of a stage is completed the next stage's become ready.
-- **Starting** a ready operation starts the order (resumes it when paused);
-  one operation is active on a machine at a time (409), and an order without
-  a routing cannot start on a machine where an operation is active.
-  Pausing the order pauses its running operations.
-- **Quantities**: each operation counts from its machine's counter tags while
-  it runs (from the counters' value when it starts or resumes, resets and
-  rollovers as for orders), and what is entered by hand; a quantity entered
-  on the order goes to its active operation. The order's **good** pieces are
-  those of its last stage (the fewest of its parallel operations), its
-  **scrap** every operation's, its progress good over the ordered quantity.
-- **Completion**: the last stage's last operation completes the order;
-  completing the order by hand is refused while an operation is not
-  completed. Completing the last operation asks for the order's electronic
-  signature when the Compliance pack wants one.
-- **OEE per operation**: over the stretches it ran, the stops of its machine
-  in them (each stop records the operation active on the machine:
-  `downtime_events.operation_id`), its run time per unit as the ideal cycle,
-  its own good and scrap. The order's OEE adds its operations up (planned,
-  run and ideal times), its quality from its own pieces. The loss tree is
-  the machines', as before.
-- **ERP**: a routing can come with the imported order (`orders.operations`,
-  below) and each operation is confirmed when it completes
-  (`confirm_operations`, always for SAP).
-- **Namespace**: `…/{machine}/_order` carries the operation active on that
-  machine (or the order's current one on the order's machine), and
-  `…/_events/order` each operation's transition (`operation.ready`,
+- I turni sono letti sull'orologio dell'organizzazione (il suo fuso orario,
+  altrimenti quello del server), allo stesso modo per il MES e per il tempo
+  pianificato dell'OEE.
+- Il primo stadio è **ready** quando l'ordine viene rilasciato o avviato;
+  quando ogni fase di uno stadio è completata, quelle dello stadio
+  successivo diventano ready.
+- **Avviare** una fase ready avvia l'ordine (lo riprende se in pausa); su
+  una macchina è attiva una sola fase alla volta (409), e un ordine senza
+  ciclo non può essere avviato su una macchina dove è attiva una fase.
+  Mettere in pausa l'ordine mette in pausa le sue fasi in corso.
+- **Quantità**: ogni fase conta dai tag dei contatori della sua macchina
+  mentre è in corso (dal valore dei contatori all'avvio o alla ripresa,
+  azzeramenti e giri come per gli ordini), e da ciò che viene inserito a
+  mano; una quantità inserita sull'ordine va alla sua fase attiva. I pezzi
+  **buoni** dell'ordine sono quelli del suo ultimo stadio (il minore tra le
+  sue fasi parallele), i suoi **scarti** quelli di ogni fase, il suo
+  avanzamento buoni sulla quantità ordinata.
+- **Completamento**: l'ultima fase dell'ultimo stadio completa l'ordine;
+  completare l'ordine a mano è rifiutato finché una fase non è completata.
+  Completare l'ultima fase richiede la firma elettronica dell'ordine quando
+  il pacchetto Compliance la prevede.
+- **OEE per fase**: sui tratti in cui è stata in corso, i fermi della sua
+  macchina in essi (ogni fermo registra la fase attiva sulla macchina:
+  `downtime_events.operation_id`), il suo tempo di lavorazione per unità
+  come ciclo ideale, i suoi buoni e scarti. L'OEE dell'ordine somma le sue
+  fasi (tempi pianificati, di marcia e ideali), la qualità dai suoi pezzi.
+  L'albero delle perdite resta quello delle macchine, come prima.
+- **ERP**: un ciclo può arrivare con l'ordine importato
+  (`orders.operations`, sotto) e ogni fase viene consuntivata quando si
+  completa (`confirm_operations`, sempre per SAP).
+- **Namespace**: `…/{machine}/_order` riporta la fase attiva su quella
+  macchina (o quella corrente dell'ordine sulla macchina dell'ordine), e
+  `…/_events/order` ogni transizione di fase (`operation.ready`,
   `operation.start`, `operation.pause`, `operation.resume`,
   `operation.complete`, `operation.quantity`).
 
-The order's detail lists its operations with their actions; the operator
-panel shows the operation active at the machine with large buttons, or the
-operations ready to start there.
+Il dettaglio dell'ordine elenca le sue fasi con le loro azioni; il pannello
+operatore mostra la fase attiva alla macchina con pulsanti grandi, o le fasi
+pronte per essere avviate lì.
 
-## Downtime
+## Fermi
 
-A machine's stops are detected by its detector:
+I fermi di una macchina sono rilevati dal suo rilevatore:
 
-- `state`: its state on the namespace (`…/{machine}/_state`, from its state
-  tag or the API). `running` runs; `unknown` says nothing; anything else
-  (`stopped`, `setup`, `fault`…) is a stop, and the word is kept with it.
-- `run_tag`: a tag true or non-zero while the machine runs.
+- `state`: il suo stato sul namespace (`…/{machine}/_state`, dal suo tag di
+  stato o dall'API). `running` è in marcia; `unknown` non dice nulla;
+  qualsiasi altro valore (`stopped`, `setup`, `fault`…) è un fermo, e la
+  parola viene conservata con esso.
+- `run_tag`: un tag vero o diverso da zero mentre la macchina è in marcia.
 
-A stop becomes an event once it lasts `min_seconds`, dated when it began;
-shorter ones are micro-stops (a performance loss, not downtime). An event is
-opened in the database while the machine is stopped (one per machine, by a
-unique index), so a restart of core-api picks it up and closes it when the
-machine runs again. Each event gets the machine's active order and the shift
-running at its start; a stop outside every shift (`planned_time = false`) is
-left out of the analyses unless asked (`all_time=true`).
+Un fermo diventa un evento quando dura `min_seconds`, datato dal momento in
+cui è iniziato; quelli più brevi sono microfermate (una perdita di
+prestazione, non un fermo). Un evento viene aperto nel database mentre la
+macchina è ferma (uno per macchina, tramite un indice univoco), così un
+riavvio di core-api lo riprende e lo chiude quando la macchina torna in
+marcia. Ogni evento riceve l'ordine attivo della macchina e il turno in
+corso al suo inizio; un fermo fuori da ogni turno
+(`planned_time = false`) è escluso dalle analisi salvo richiesta
+(`all_time=true`).
 
-The operator justifies a stop with a reason of the organization's tree (the
-panel shows the leaves as big buttons). `POST /api/downtime/reasons/seed`
-loads an example tree (breakdowns mechanical/electrical, material shortage,
-quality, changeover, cleaning, break, planned maintenance).
+L'operatore giustifica un fermo con una causale dell'albero
+dell'organizzazione (il pannello mostra le foglie come pulsanti grandi).
+`POST /api/downtime/reasons/seed` carica un albero di esempio (guasti
+meccanici/elettrici, mancanza materiale, qualità, cambio formato, pulizia,
+pausa, manutenzione programmata).
 
-**Pareto** (`GET /api/downtime/pareto`) groups every stop of a period
-(clipped to it, summed in the database) by reason, machine, shift, category or OEE loss, with counts, minutes,
-shares and the cumulative curve, and the stops still to justify. **MTBF/MTTR**
-(`/api/downtime/reliability`): failures are the unplanned and unjustified
-stops; MTTR their mean duration; MTBF the planned time (the shifts, or all of
-it without shifts) less every stop, over the failures.
+Il **Pareto** (`GET /api/downtime/pareto`) raggruppa ogni fermo di un
+periodo (limitato a esso, sommato nel database) per causale, macchina,
+turno, categoria o perdita OEE, con conteggi, minuti, quote e la curva
+cumulata, e i fermi ancora da giustificare. **MTBF/MTTR**
+(`/api/downtime/reliability`): i guasti sono i fermi non pianificati e non
+giustificati; MTTR la loro durata media; MTBF il tempo pianificato (i turni,
+o tutto il tempo senza turni) meno ogni fermo, sui guasti.
 
-**With the OEE engine**: every five minutes the runtime writes the closed stops
-of the last two days into the loss tree of each OEE profile measuring the
-machine (a profile whose run-time, produced or good tag is bound to it):
-source `downtime`, category the reason's OEE loss, `unjustified_stop` while
-nobody justified it, none for a planned stop without a loss category. A
-justification given later updates the record. Stops outside the shifts are
-not written (no planned time, no loss), as the OEE engine leaves unplanned
-hours out.
+**Con il motore OEE**: ogni cinque minuti il runtime scrive i fermi chiusi
+degli ultimi due giorni nell'albero delle perdite di ogni profilo OEE che
+misura la macchina (un profilo il cui tag di tempo di marcia, di prodotti o
+di buoni è associato a essa): origine `downtime`, categoria la perdita OEE
+della causale, `unjustified_stop` finché nessuno lo giustifica, nessuna per
+un fermo pianificato senza categoria di perdita. Una giustificazione data in
+seguito aggiorna il record. I fermi fuori dai turni non vengono scritti
+(nessun tempo pianificato, nessuna perdita), così come il motore OEE esclude
+le ore non pianificate.
 
-**Planned production time** is the window less the **union** of the
-stretches the line is not meant to produce: outside every shift (a profile
-that respects shifts), the maintenance windows and the stops of its
-machines justified as planned (a profile that respects maintenance). A
-planned stop inside a maintenance window, or past the end of the shift, is
-left out once — the time was summed before, the overlap left out twice
-(`internal/intervals`). Overlapping shifts count once too. A maintenance
-window titled as a changeover (`setup`, `cambio`, `changeover`) stays
-planned time: the loss tree records it as a setup loss. A stop's loss in the
-tree leaves out its part inside a maintenance window (not planned time, so
-not a loss), so the tree never holds more than the availability lost.
+Il **tempo di produzione pianificato** è la finestra meno l'**unione** dei
+tratti in cui la linea non deve produrre: fuori da ogni turno (un profilo
+che rispetta i turni), le finestre di manutenzione e i fermi delle sue
+macchine giustificati come pianificati (un profilo che rispetta la
+manutenzione). Un fermo pianificato dentro una finestra di manutenzione, o
+oltre la fine del turno, viene escluso una sola volta — prima il tempo
+veniva sommato, e la sovrapposizione esclusa due volte
+(`internal/intervals`). Anche i turni sovrapposti contano una volta. Una
+finestra di manutenzione intitolata come cambio formato (`setup`, `cambio`,
+`changeover`) resta tempo pianificato: l'albero delle perdite la registra
+come perdita di attrezzaggio. La perdita di un fermo nell'albero esclude la
+sua parte dentro una finestra di manutenzione (non è tempo pianificato,
+quindi non è una perdita), così l'albero non contiene mai più della
+disponibilità persa.
 
 ## SPC
 
-A characteristic has a chart:
+Una caratteristica ha una carta:
 
-| Chart | Plots | Subgroup |
+| Carta | Rappresenta | Sottogruppo |
 |---|---|---|
-| X̄-R | means, ranges | 2–25 values (best 2–10) |
-| X̄-S | means, standard deviations | 2–25 values (best ≥ 10) |
-| I-MR | individuals, moving ranges | 1 value |
-| p | fraction defective | defectives out of a size that may vary |
-| np | number defective | defectives out of a constant size |
-| c | defects | defects per unit of constant size |
+| X̄-R | medie, escursioni | 2–25 valori (ideale 2–10) |
+| X̄-S | medie, deviazioni standard | 2–25 valori (ideale ≥ 10) |
+| I-MR | valori individuali, escursioni mobili | 1 valore |
+| p | frazione di difettosi | difettosi su una dimensione che può variare |
+| np | numero di difettosi | difettosi su una dimensione costante |
+| c | difetti | difetti per unità di dimensione costante |
 
-**Limits** are computed from the subgroups of a **baseline** window (`POST
-…/baseline {"from","to"}`), when the process was in control, and kept: the
-subgroups after it are judged against them. Without a baseline the chart shows
-trial limits from the points shown and raises no alarm. The factors come from
-the d2/d3 table (ASTM E2587) and the gamma function for c4; the unit tests
-check them, the limits of every chart and the capability against values
-computed independently in Python (`internal/mes/spc/testdata`).
+I **limiti** sono calcolati dai sottogruppi di una finestra **di
+riferimento** (`POST …/baseline {"from","to"}`), quando il processo era sotto
+controllo, e conservati: i sottogruppi successivi vengono giudicati rispetto
+a essi. Senza una finestra di riferimento la carta mostra limiti di prova
+dai punti visualizzati e non solleva allarmi. I fattori provengono dalla
+tabella d2/d3 (ASTM E2587) e dalla funzione gamma per c4; i test unitari li
+verificano, insieme ai limiti di ogni carta e alla capacità, rispetto a
+valori calcolati in modo indipendente in Python
+(`internal/mes/spc/testdata`).
 
-**Capability** (variables charts): Cp, Cpk from the within-subgroup sigma
-(R̄/d2, s̄/c4, MR̄/1.128), Pp, Ppk from the overall standard deviation; with
-one specification limit only Cpk/Ppk on that side.
+**Capacità** (carte per variabili): Cp, Cpk dalla sigma entro i sottogruppi
+(R̄/d2, s̄/c4, MR̄/1,128), Pp, Ppk dalla deviazione standard complessiva; con
+un solo limite di specifica solo Cpk/Ppk da quel lato.
 
-**Rules**: Nelson 1–8 (beyond 3σ; 9 on one side; 6 trending; 14 alternating;
-2 of 3 beyond 2σ; 4 of 5 beyond 1σ; 15 within 1σ; 8 beyond 1σ) or Western
-Electric (1, 5, 6 and 8 on one side). A point of the dispersion chart beyond
-its limits counts as rule 1. Each rule is judged on the window ending at the
-new subgroup.
+**Regole**: Nelson 1–8 (oltre 3σ; 9 da un lato; 6 in tendenza; 14 alternati;
+2 su 3 oltre 2σ; 4 su 5 oltre 1σ; 15 entro 1σ; 8 oltre 1σ) o Western
+Electric (1, 5, 6 e 8 da un lato). Un punto della carta di dispersione oltre
+i suoi limiti conta come regola 1. Ogni regola viene valutata sulla finestra
+che termina con il nuovo sottogruppo.
 
-**Alarms**: a subgroup that breaks a rule opens an alarm (type `spc`, the
-characteristic's severity) on the characteristic's tag — an ordinary
-`alarm_events` row, so the ISA-18.2 workflow handles it like any other:
-console, acknowledgement with comment, shelving, escalation, notifications,
-webhooks, the namespace event. A subgroup back in control clears it. A
-characteristic without a tag records its violations but raises no alarm.
+**Allarmi**: un sottogruppo che viola una regola apre un allarme (tipo
+`spc`, con la gravità della caratteristica) sul tag della caratteristica —
+una normale riga di `alarm_events`, così il workflow ISA-18.2 lo gestisce
+come qualsiasi altro: console, riconoscimento con commento, accantonamento,
+escalation, notifiche, webhook, l'evento sul namespace. Un sottogruppo
+tornato sotto controllo lo fa rientrare. Una caratteristica senza tag
+registra le sue violazioni ma non solleva allarmi.
 
-**Sampling**: manual (the tablet, the API, the CLI), or automatic from the
-measure tag every `interval_s`: for variables charts the last n values read;
-for p/np the increase of the defectives counter (tag) over that of the
-inspected counter (size tag); for c the increase of the defects counter.
-`GET /api/quality/due` lists the manual characteristics whose interval has
-passed: what the panel asks the operator to fill.
+**Campionamento**: manuale (il tablet, l'API, la CLI), o automatico dal tag
+di misura ogni `interval_s`: per le carte per variabili gli ultimi n valori
+letti; per p/np l'incremento del contatore dei difettosi (tag) su quello del
+contatore degli ispezionati (tag della dimensione); per c l'incremento del
+contatore dei difetti. `GET /api/quality/due` elenca le caratteristiche
+manuali il cui intervallo è trascorso: ciò che il pannello chiede di
+compilare all'operatore.
 
-**Several core-api** (high availability, docs/deploy/HIGH_AVAILABILITY.md, or
-several behind a balancer) each receive the values and each runtime takes
-the automatic samples. A sample belongs to a **sampling slot** (its time
-over the interval, aligned on the epoch, so every core-api agrees) and
-`quality_samples` keeps one per characteristic and slot (a unique index):
-the first stored wins, the others are dropped without an error, and only it
-is judged by the rules — one subgroup per interval and no duplicate alarm.
+**Più core-api** (alta disponibilità, docs/deploy/HIGH_AVAILABILITY.md, o
+più istanze dietro un bilanciatore) ricevono ciascuna i valori e ciascun
+runtime preleva i campioni automatici. Un campione appartiene a uno **slot
+di campionamento** (il suo orario sull'intervallo, allineato sull'epoch, così
+ogni core-api concorda) e `quality_samples` ne conserva uno per
+caratteristica e slot (un indice univoco): vince il primo salvato, gli altri
+vengono scartati senza errore, e solo quello viene giudicato dalle regole —
+un sottogruppo per intervallo e nessun allarme duplicato.
 
-## Traceability
+## Tracciabilità
 
-Lots and orders form a bipartite graph: `consumed` (lot → order) and
-`produced` (order → lot). `GET /api/traceability/lots/:id/trace?direction=`
-walks it **forward** (where a lot went: the orders that used it and what they
-made, and on) or **backward** (what a lot is made of), with a depth limit and
-cycles stopped. Each order reached carries its machine's process values over
-its run (the first 50 orders). A link may name a lot by code and create it on
-the way.
+Lotti e ordini formano un grafo bipartito: `consumed` (lotto → ordine) e
+`produced` (ordine → lotto). `GET /api/traceability/lots/:id/trace?direction=`
+lo percorre **in avanti** (dove è andato un lotto: gli ordini che lo hanno
+usato e ciò che hanno prodotto, e così via) o **all'indietro** (di cosa è
+fatto un lotto), con un limite di profondità e i cicli interrotti. Ogni
+ordine raggiunto riporta i valori di processo della sua macchina durante
+l'esecuzione (i primi 50 ordini). Un collegamento può indicare un lotto per
+codice e crearlo strada facendo.
 
-The walk reads only the links it crosses, a level at a time, and the lots and
-orders it reached in one query each. Without `depth` it goes 20 links deep
-(ten orders up or down the genealogy) and stops at 2,000 lots and orders;
-`truncated: true` says the genealogy goes on beyond what was answered (the
-page says so: a trace from a lot of the last level continues it).
+Il percorso legge solo i collegamenti che attraversa, un livello alla volta,
+e i lotti e gli ordini raggiunti con una query ciascuno. Senza `depth`
+scende di 20 collegamenti (dieci ordini a monte o a valle nella genealogia)
+e si ferma a 2.000 lotti e ordini; `truncated: true` indica che la
+genealogia prosegue oltre quanto restituito (la pagina lo segnala: una
+traccia da un lotto dell'ultimo livello la prosegue).
 
-A lot's GS1 label (QR code and GS1-128) and the scanning of GS1 codes that
-opens a lot: [GS1.md](GS1.md).
+L'etichetta GS1 di un lotto (QR code e GS1-128) e la scansione dei codici
+GS1 che apre un lotto: [GS1.md](GS1.md).
 
-## Operator panel
+## Pannello operatore
 
-`/operator-panel`, for a 10" tablet at the machine (it uses the app's
-responsive layout and works installed as the PWA): the machine is chosen once
-and remembered on the device; the current order with large start, pause,
-resume and complete buttons, its pieces and OEE, quick +1/+10 good and +1/+5
-scrap; the released orders to start when none runs; for a routing, the
-operation active at the machine with its own buttons, or the operations
-ready to start there; the stops to justify; the samples due. Each part is
-shown only when its module is on.
+`/operator-panel`, per un tablet da 10" alla macchina (usa il layout
+responsive dell'app e funziona installato come PWA): la macchina viene
+scelta una volta e ricordata sul dispositivo; l'ordine corrente con grandi
+pulsanti di avvio, pausa, ripresa e completamento, i suoi pezzi e l'OEE,
+rapidi +1/+10 buoni e +1/+5 scarti; gli ordini rilasciati da avviare quando
+nessuno è in corso; per un ciclo, la fase attiva alla macchina con i propri
+pulsanti, o le fasi pronte da avviare lì; i fermi da giustificare; i
+campioni dovuti. Ogni parte viene mostrata solo quando il suo modulo è
+attivo.
 
-## ERP connectors
+## Connettori ERP
 
-A connector maps the ERP's fields to OpenEdge's (`GET /api/erp/fields`):
+Un connettore mappa i campi dell'ERP su quelli di OpenEdge
+(`GET /api/erp/fields`):
 
-- orders: `code`, `external_ref`, `item`, `item_description`, `quantity`,
-  `uom`, `machine` (the machine's name), `line`, `planned_start`,
-  `planned_end`, `ideal_cycle_s`, `notes`, and the organization's custom
-  fields as `custom.<key>` (orders, operations, confirmations and operation
-  confirmations alike; a CSV column headed `custom.<key>` is read without a
-  mapping; an imported order gets the fields' defaults, its required fields
-  are left to fill: [CUSTOM_FIELDS.md](CUSTOM_FIELDS.md));
-- confirmations: `code`, `external_ref`, `item`, `status`, `good`, `scrap`,
-  `uom`, `machine`, `started_at`, `completed_at`, `closed_at`, and — only
-  when the mapping names them — the labor clocked on the order
+- ordini: `code`, `external_ref`, `item`, `item_description`, `quantity`,
+  `uom`, `machine` (il nome della macchina), `line`, `planned_start`,
+  `planned_end`, `ideal_cycle_s`, `notes`, e i campi personalizzati
+  dell'organizzazione come `custom.<key>` (allo stesso modo per ordini,
+  fasi, consuntivi e consuntivi di fase; una colonna CSV intestata
+  `custom.<key>` viene letta senza mappatura; un ordine importato riceve i
+  valori predefiniti dei campi, i suoi campi obbligatori restano da
+  compilare: [CUSTOM_FIELDS.md](CUSTOM_FIELDS.md));
+- consuntivi: `code`, `external_ref`, `item`, `status`, `good`, `scrap`,
+  `uom`, `machine`, `started_at`, `completed_at`, `closed_at`, e — solo
+  quando la mappatura li indica — le ore timbrate sull'ordine
   (`labor_hours`, `setup_labor_hours`, `labor_operators`,
-  [LABOR.md](LABOR.md)), on operation confirmations too;
-- `orders.operations`: where an order's routing is (a JSON array:
-  `to_ProductionOrderOperation.results` in an OData v2 order with
-  `$expand`; in a CSV, a column holding a JSON array), and `operations` its
-  fields: `operation` (the ERP's number, "0010": sequence and reference),
-  `name`, `work_center`, `machine`, `setup_s`, `run_s`, `quantity` (an
-  operation's machine by its name or its work center's; unknown, the
-  operation has none and runs by hand);
+  [LABOR.md](LABOR.md)), anche sui consuntivi di fase;
+- `orders.operations`: dove si trova il ciclo di un ordine (un array JSON:
+  `to_ProductionOrderOperation.results` in un ordine OData v2 con
+  `$expand`; in un CSV, una colonna che contiene un array JSON), e
+  `operations` i suoi campi: `operation` (il numero dell'ERP, "0010":
+  sequenza e riferimento), `name`, `work_center`, `machine`, `setup_s`,
+  `run_s`, `quantity` (la macchina di una fase per nome o per quello del suo
+  centro di lavoro; se sconosciuta, la fase non ne ha e si esegue a mano);
 - `operation_confirmations`: `code`, `external_ref`, `operation`,
   `operation_name`, `work_center`, `machine`, `good`, `scrap`, `uom`,
-  `started_at`, `completed_at`, `final` (the last stage's). Given, only the
-  fields named are sent.
+  `started_at`, `completed_at`, `final` (quello dell'ultimo stadio). Se
+  indicati, vengono inviati solo i campi nominati.
 
-A field left out maps to the column (or key) of its own name; a dotted name
-reads (and writes) nested JSON.
+Un campo omesso viene mappato sulla colonna (o chiave) con il suo stesso
+nome; un nome puntato legge (e scrive) JSON annidato.
 
-**REST**: `GET pull_url` answers a JSON list (at `items_path`: `""` the
-document, `value` OData v4, `d.results` OData v2); each confirmation is
-`POST`ed to `push_url` with an `Idempotency-Key`, each operation's (with
-`confirm_operations`) to `operation_push_url` (or `push_url`) with a key of
-its own; `confirmation_id_path` names the id in the answer, kept with the
-confirmation. The token is kept encrypted (`ENCRYPTION_KEY`; without it a
-secret is refused with 409), sent as `Authorization: Bearer …` or in another
-header, and never returned. Only http(s) URLs without credentials, and
-allowed by the outbound policy (below), are accepted.
+**REST**: `GET pull_url` risponde con un elenco JSON (in `items_path`: `""`
+il documento, `value` OData v4, `d.results` OData v2); ogni consuntivo viene
+inviato con `POST` a `push_url` con un `Idempotency-Key`, quello di ogni fase
+(con `confirm_operations`) a `operation_push_url` (o `push_url`) con una
+propria chiave; `confirmation_id_path` indica l'id nella risposta,
+conservato con il consuntivo. Il token è conservato cifrato
+(`ENCRYPTION_KEY`; senza di essa un segreto è rifiutato con 409), inviato
+come `Authorization: Bearer …` o in un altro header, e mai restituito. Sono
+accettati solo URL http(s) senza credenziali, e consentiti dalla policy
+delle connessioni in uscita (sotto).
 
-**CSV**: upload (`POST /api/erp/connectors/:id/import`, the body or the
-multipart field `file`) and download (`GET …/export.csv?mark=true`, the
-operations' with `kind=operations`), or files:
-the scheduled job reads `*.csv` from `$OPENEDGE_ERP_DIR/{org}/{connector}/in`
-(moved to `in/done` when read) and writes `…/out/confirmations-<time>.csv`
-(and `…/out/operations-<time>.csv`).
-Delimiter `;` by default; numbers as `1.234,5` or `1234.5`; dates in the
-connector's layout or the usual ones. Exported cells that would start a
-formula are quoted.
+**CSV**: upload (`POST /api/erp/connectors/:id/import`, il corpo o il campo
+multipart `file`) e download (`GET …/export.csv?mark=true`, quelli delle
+fasi con `kind=operations`), oppure file: il job pianificato legge `*.csv`
+da `$OPENEDGE_ERP_DIR/{org}/{connector}/in` (spostati in `in/done` una volta
+letti) e scrive `…/out/confirmations-<time>.csv` (e
+`…/out/operations-<time>.csv`). Delimitatore `;` per impostazione
+predefinita; numeri come `1.234,5` o `1234.5`; date nel formato del
+connettore o in quelli usuali. Le celle esportate che inizierebbero una
+formula sono racchiuse tra virgolette.
 
-**Idempotent**: a record already imported with the same content is skipped; a
-changed one updates its order (and its routing) while the order has not
-started, and is reported after; an order code that exists from elsewhere is
-not touched. A confirmation is sent or exported once per order
-(`erp_confirmations`), when the order is closed (or completed,
-`confirm_on`), and once per operation when it completes
-(`erp_operation_confirmations`; the order of a routing is then not
-confirmed again as a whole).
+**Idempotente**: un record già importato con lo stesso contenuto viene
+saltato; uno modificato aggiorna il suo ordine (e il suo ciclo) finché
+l'ordine non è stato avviato, e dopo viene segnalato; un codice ordine che
+esiste da un'altra fonte non viene toccato. Un consuntivo viene inviato o
+esportato una volta per ordine (`erp_confirmations`), quando l'ordine viene
+chiuso (o completato, `confirm_on`), e una volta per fase quando questa si
+completa (`erp_operation_confirmations`; l'ordine di un ciclo non viene
+allora consuntivato di nuovo nel suo insieme).
 
-**At most once**: each confirmation is **claimed** in the database before it
-is sent (a row keyed by connector and order or operation, `status`
-`sending`): of two runs or two core-api that meet, one claim wins and the
-other skips it. Then, by what became of the send:
+**Al massimo una volta**: ogni consuntivo viene **preso in carico** nel
+database prima di essere inviato (una riga con chiave connettore e ordine o
+fase, `status` `sending`): di due esecuzioni o due core-api che si
+incontrano, una presa in carico vince e l'altra lo salta. Poi, a seconda di
+come è andato l'invio:
 
-| Outcome | `status` | Sent again? |
+| Esito | `status` | Reinviato? |
 |---|---|---|
-| the ERP accepted it (2xx) | `sent`, with the ERP's id | never |
-| the ERP refused it (another answer), or the request never left (no connection, outbound policy) | row deleted | yes, by the next run |
-| the request was written and no answer came (timeout, connection cut, a gateway's `502`/`504`) | `unknown` | **no**: check the ERP, then `POST /api/erp/connectors/:id/requeue` |
-| core-api stopped mid-send | stays `sending` | no; requeue counts it as abandoned after 15 minutes |
+| l'ERP lo ha accettato (2xx) | `sent`, con l'id dell'ERP | mai |
+| l'ERP lo ha rifiutato (un'altra risposta), o la richiesta non è mai partita (nessuna connessione, policy in uscita) | riga cancellata | sì, alla prossima esecuzione |
+| la richiesta è stata scritta e non è arrivata risposta (timeout, connessione interrotta, `502`/`504` di un gateway) | `unknown` | **no**: verificare l'ERP, poi `POST /api/erp/connectors/:id/requeue` |
+| core-api si è fermato durante l'invio | resta `sending` | no; il requeue lo considera abbandonato dopo 15 minuti |
 
-The same confirmation always carries the same key — `Idempotency-Key:
-openedge-{org}-{connector}-{order}` (`…-op-{operation}`) on REST, a fixed
-UUID in `ExternalSystemConfirmation` on SAP (below) — so a requeued one can
-be recognised by an ERP that deduplicates, or looked up by hand in one that
-does not. Go's HTTP client never replays a confirmation on its own. A CSV
-file or download is claimed the same way: only the claimed confirmations
-are written, a file that cannot be written gives its claims back.
+Lo stesso consuntivo porta sempre la stessa chiave — `Idempotency-Key:
+openedge-{org}-{connector}-{order}` (`…-op-{operation}`) su REST, un UUID
+fisso in `ExternalSystemConfirmation` su SAP (sotto) — così uno rimesso in
+coda può essere riconosciuto da un ERP che deduplica, o cercato a mano in
+uno che non lo fa. Il client HTTP di Go non ripete mai un consuntivo di sua
+iniziativa. Un file CSV o un download viene preso in carico allo stesso
+modo: vengono scritti solo i consuntivi presi in carico, un file che non può
+essere scritto restituisce le sue prese in carico.
 
-With `interval_s` (≥ 60) the
-connector runs on its own; each run is claimed in the database, so with
-several core-api one runs it. Runs are logged (`GET …/runs`).
+Con `interval_s` (≥ 60) il connettore gira da solo; ogni esecuzione viene
+presa in carico nel database, così con più core-api la esegue uno solo. Le
+esecuzioni sono registrate (`GET …/runs`).
 
-### SAP (OData v2 and v4)
+### SAP (OData v2 e v4)
 
-A connector of kind `sap` reads production orders from an OData service of
-S/4HANA and posts the confirmations to another. The names below are the
-examples of the PP services (`API_PRODUCTION_ORDER_2_SRV`, entity set
-`A_ProductionOrder_2`; `API_PROD_ORDER_CONFIRMATION_2_SRV`, `ProdnOrdConf2`):
-every one is configurable, and has to be checked against the customer's
-system (its `$metadata`).
+Un connettore di tipo `sap` legge gli ordini di produzione da un servizio
+OData di S/4HANA e invia i consuntivi a un altro. I nomi sotto sono gli
+esempi dei servizi PP (`API_PRODUCTION_ORDER_2_SRV`, entity set
+`A_ProductionOrder_2`; `API_PROD_ORDER_CONFIRMATION_2_SRV`,
+`ProdnOrdConf2`): ciascuno è configurabile, e va verificato sul sistema del
+cliente (il suo `$metadata`).
 
 ```json
 {"name": "S/4HANA", "kind": "sap", "interval_s": 300, "secret": "…",
@@ -428,206 +464,213 @@ system (its `$metadata`).
    "default_operation": "0010", "final_value": "1"}}}
 ```
 
-- **Authentication**: `basic` (`username`, the secret is the password) or
-  `oauth2` (client credentials: `token_url`, `client_id`, `scope`; the
-  secret is the client secret, the access token is fetched once per run).
-  The secret is kept encrypted with `ENCRYPTION_KEY` (409 without it) and
-  never returned. `client` adds `sap-client` to every call.
-- **Orders**: `GET {order_service_url}/{orders_entity_set}?{orders_query}`
-  (`$format=json` on v2), following `d.__next` (v2) or `@odata.nextLink`
-  (v4) for up to `max_pages` pages; the records are at `d.results` (v2) or
-  `value` (v4). Imported as any connector's, idempotently, with their
-  routing.
-- **Confirmations**: one per operation completed, and one per order
-  without a routing on `default_operation` when it is closed (or completed,
-  `confirm_on`), marked final. Before the first `POST` the connector fetches
-  a **CSRF token** (`GET {confirmation_service_url}/` with
-  `x-csrf-token: Fetch`) and keeps the session's cookies; the token and the
-  cookies go with every `POST` of the run. A `403` (the token expired, or
-  `x-csrf-token: Required`) fetches a new token and posts once more; another
-  4xx is SAP refusing the confirmation (its message is in the run's log,
-  the confirmation stays pending). The ids SAP gives
-  (`confirmation_id_fields`, joined by `/`) are kept: a confirmation is
-  posted at most once (see **At most once** above). On v2 every
-  confirmation carries a UUID fixed per confirmation in
-  `ExternalSystemConfirmation` (`external_key_field`, `-` for none): find
-  it in SAP before requeueing an `unknown` one.
-- **Values**: OData v2 quantities are strings and dates `/Date(ms)/`, v4
-  plain numbers and ISO dates; `final` is written as `final_value` ("X" by
-  default) or "" for a partial confirmation. The values of
-  `FinalConfirmationType` are those of the domain `AUERU_VS`: "" partial,
-  "X" final, "1" automatic final (SAP decides by the quantity). Connectors
-  saved before this default changed keep the "1" they were saved with.
-- **Mapping** — the defaults, each replaced by a field given:
+- **Autenticazione**: `basic` (`username`, il segreto è la password) o
+  `oauth2` (client credentials: `token_url`, `client_id`, `scope`; il
+  segreto è il client secret, l'access token viene ottenuto una volta per
+  esecuzione). Il segreto è conservato cifrato con `ENCRYPTION_KEY` (409
+  senza di essa) e mai restituito. `client` aggiunge `sap-client` a ogni
+  chiamata.
+- **Ordini**: `GET {order_service_url}/{orders_entity_set}?{orders_query}`
+  (`$format=json` su v2), seguendo `d.__next` (v2) o `@odata.nextLink` (v4)
+  per al massimo `max_pages` pagine; i record sono in `d.results` (v2) o
+  `value` (v4). Importati come quelli di qualsiasi connettore, in modo
+  idempotente, con il loro ciclo.
+- **Consuntivi**: uno per ogni fase completata, e uno per ogni ordine senza
+  ciclo su `default_operation` quando viene chiuso (o completato,
+  `confirm_on`), marcato come finale. Prima del primo `POST` il connettore
+  ottiene un **token CSRF** (`GET {confirmation_service_url}/` con
+  `x-csrf-token: Fetch`) e conserva i cookie della sessione; il token e i
+  cookie accompagnano ogni `POST` dell'esecuzione. Un `403` (token scaduto,
+  o `x-csrf-token: Required`) ottiene un nuovo token e invia ancora una
+  volta; un altro 4xx è SAP che rifiuta il consuntivo (il suo messaggio è nel
+  registro dell'esecuzione, il consuntivo resta in sospeso). Gli id
+  assegnati da SAP (`confirmation_id_fields`, uniti da `/`) vengono
+  conservati: un consuntivo viene inviato al massimo una volta (vedi **Al
+  massimo una volta** sopra). Su v2 ogni consuntivo porta un UUID fisso per
+  consuntivo in `ExternalSystemConfirmation` (`external_key_field`, `-` per
+  nessuno): cercarlo in SAP prima di rimettere in coda uno `unknown`.
+- **Valori**: in OData v2 le quantità sono stringhe e le date `/Date(ms)/`,
+  in v4 numeri semplici e date ISO; `final` viene scritto come
+  `final_value` ("X" per impostazione predefinita) o "" per un consuntivo
+  parziale. I valori di `FinalConfirmationType` sono quelli del dominio
+  `AUERU_VS`: "" parziale, "X" finale, "1" finale automatico (decide SAP in
+  base alla quantità). I connettori salvati prima che questo predefinito
+  cambiasse mantengono l'"1" con cui sono stati salvati.
+- **Mappatura** — i predefiniti, ciascuno sostituito da un campo indicato:
 
-  | OpenEdge | SAP (example) |
+  | OpenEdge | SAP (esempio) |
   |---|---|
-  | orders `code`, `external_ref` | `ManufacturingOrder` |
+  | ordini `code`, `external_ref` | `ManufacturingOrder` |
   | `item`, `quantity`, `uom` | `Material`, `TotalQuantity`, `ProductionUnit` |
   | `planned_start`, `planned_end` | `MfgOrderPlannedStartDate`, `MfgOrderPlannedEndDate` |
   | `operations` | `to_ProductionOrderOperation.results` (v2), `_ProductionOrderOperation` (v4) |
-  | operations `operation`, `name`, `work_center`, `quantity` | `ManufacturingOrderOperation`, `MfgOrderOperationText`, `WorkCenter`, `OpPlannedTotalQuantity` |
-  | operation confirmations `code`, `operation` | `OrderID`, `OrderOperation` |
+  | fasi `operation`, `name`, `work_center`, `quantity` | `ManufacturingOrderOperation`, `MfgOrderOperationText`, `WorkCenter`, `OpPlannedTotalQuantity` |
+  | consuntivi di fase `code`, `operation` | `OrderID`, `OrderOperation` |
   | `good`, `scrap`, `uom`, `final` | `ConfirmationYieldQuantity`, `ConfirmationScrapQuantity`, `ConfirmationUnit`, `FinalConfirmationType` |
 
-  **Sources** (checked 2026-12): every name above, the entity sets and the
-  navigation `to_ProductionOrderOperation` are properties of the v2
-  services' metadata as published in SAP's generated clients for them —
-  the SAP Cloud SDK for JavaScript packages
+  **Fonti** (verificate 2026-12): ogni nome sopra, gli entity set e la
+  navigazione `to_ProductionOrderOperation` sono proprietà dei metadati dei
+  servizi v2 così come pubblicati nei client generati da SAP per essi — i
+  pacchetti SAP Cloud SDK for JavaScript
   `@sap/cloud-sdk-vdm-production-order-v2-service` (`A_ProductionOrder_2`,
-  `A_ProductionOrderOperation_2`) and
+  `A_ProductionOrderOperation_2`) e
   `@sap/cloud-sdk-vdm-production-order-confirmation-v2-service`
   (`ProdnOrdConf2`: `OrderID`, `OrderOperation`, `Sequence`,
   `ConfirmationYieldQuantity`, `ConfirmationScrapQuantity`,
   `ConfirmationUnit`, `FinalConfirmationType`, `ConfirmationGroup`,
-  `ConfirmationCount`, `ExternalSystemConfirmation`), version 2.1.0; SAP API
-  Business Hub, `API_PRODUCTION_ORDER_2_SRV` and
+  `ConfirmationCount`, `ExternalSystemConfirmation`), versione 2.1.0; SAP
+  API Business Hub, `API_PRODUCTION_ORDER_2_SRV` e
   `API_PROD_ORDER_CONFIRMATION_2_SRV`
-  (https://api.sap.com/api/API_PROD_ORDER_CONFIRMATION_2_SRV). The values of
-  the final flag: domain `AUERU_VS` (https://www.sapdatasheet.org/abap/doma/aueru_vs.html).
-  The v4 names were not checked against a published v4 metadata: check them
-  on the customer's system.
+  (https://api.sap.com/api/API_PROD_ORDER_CONFIRMATION_2_SRV). I valori del
+  flag finale: dominio `AUERU_VS`
+  (https://www.sapdatasheet.org/abap/doma/aueru_vs.html). I nomi v4 non sono
+  stati verificati su metadati v4 pubblicati: verificarli sul sistema del
+  cliente.
 
-- **Machines**: an operation's machine is the machine named after its work
-  center (name the machines after the work centers).
+- **Macchine**: la macchina di una fase è la macchina che porta il nome del
+  suo centro di lavoro (dare alle macchine il nome dei centri di lavoro).
 
-### Outbound connections
+### Connessioni in uscita
 
-Every URL an organization or an administrator gives the platform — the ERP
-REST and SAP connectors, the OAuth token URL, the AODB pull
-(docs/modules/AIRPORT.md), the webhooks, Slack, Teams, InfluxDB — follows one
-policy (`internal/netguard`):
+Ogni URL che un'organizzazione o un amministratore fornisce alla piattaforma
+— i connettori ERP REST e SAP, l'URL del token OAuth, la lettura AODB
+(docs/modules/AIRPORT.md), i webhook, Slack, Teams, InfluxDB — segue
+un'unica policy (`internal/netguard`):
 
-- **always refused**: loopback (the server itself), link-local
-  (`169.254.0.0/16`, `fe80::/10`), the cloud metadata services
+- **sempre rifiutati**: loopback (il server stesso), link-local
+  (`169.254.0.0/16`, `fe80::/10`), i servizi di metadati del cloud
   (`169.254.169.254`, `fd00:ec2::254`, `100.100.100.200`), multicast,
-  unspecified and `0.0.0.0/8`;
-- **private networks** (`10/8`, `172.16/12`, `192.168/16`, `100.64/10`,
-  `fc00::/7`) refused when the global setting `outbound_block_private` is
-  true (`PUT /api/system/settings`, or the switch on Impostazioni ›
-  Sicurezza, next to the MQTT forwards' one); without it,
-  `OPENEDGE_OUTBOUND_BLOCK_PRIVATE` decides: **false on-prem** (the ERP and
-  the AODB are on the plant's LAN), **true** in `docker-compose.vps.yml` and
-  `docker-compose.coolify.yml` (a shared server, where the LAN behind it is
-  nobody's);
-- **exceptions**: `OPENEDGE_OUTBOUND_ALLOW`, the server operator's (an
-  environment variable, never an organization's): CIDRs or `ip:port`,
-  comma-separated (a sidecar on this host: `127.0.0.1:9000`). The metadata
-  services cannot be allowed.
+  indirizzo non specificato e `0.0.0.0/8`;
+- **reti private** (`10/8`, `172.16/12`, `192.168/16`, `100.64/10`,
+  `fc00::/7`) rifiutate quando l'impostazione globale
+  `outbound_block_private` è true (`PUT /api/system/settings`, o
+  l'interruttore in Impostazioni › Sicurezza, accanto a quello degli
+  inoltri MQTT); senza di essa decide `OPENEDGE_OUTBOUND_BLOCK_PRIVATE`:
+  **false on-prem** (l'ERP e l'AODB sono sulla LAN dell'impianto), **true**
+  in `docker-compose.vps.yml` e `docker-compose.coolify.yml` (un server
+  condiviso, dove la LAN che sta dietro non è di nessuno);
+- **eccezioni**: `OPENEDGE_OUTBOUND_ALLOW`, dell'operatore del server (una
+  variabile d'ambiente, mai di un'organizzazione): CIDR o `ip:port`,
+  separati da virgola (un sidecar su questo host: `127.0.0.1:9000`). I
+  servizi di metadati non possono essere consentiti.
 
-A URL is checked when it is saved (400, saying why) and again at every
-connection: the name is resolved and every address it has must pass (one
-refused refuses the name), then only those are dialed — a name that
-answered a public address when it was saved and a private one now (DNS
-rebinding) is refused — and every redirect is dialed through the same
-check (at most five, http(s) only).
+Un URL viene verificato al salvataggio (400, con il motivo) e di nuovo a
+ogni connessione: il nome viene risolto e ogni indirizzo che ha deve passare
+(uno rifiutato fa rifiutare il nome), poi vengono contattati solo quelli —
+un nome che al salvataggio rispondeva con un indirizzo pubblico e ora con
+uno privato (DNS rebinding) viene rifiutato — e ogni redirect passa per lo
+stesso controllo (al massimo cinque, solo http(s)).
 
-**HTTP proxy**: `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` (or their
-lower-case forms) in core-api's environment are followed, as Go's
-`http.ProxyFromEnvironment` reads them (loopback destinations never go
-through the proxy). Through a proxy it is the proxy that reaches the
-destination, so the destination is checked before the request is handed
-over: its name is resolved on this server and every address must pass the
-policy above; a name that does not resolve here cannot be checked and is
-refused (put it in `NO_PROXY` if it is reachable directly, or make it
-resolvable). The proxy itself is the operator's choice, like
-`OPENEDGE_OUTBOUND_ALLOW`, so it may sit on loopback or on the LAN: it is
-refused only on a metadata address, or on a private network while
-`outbound_block_private` is on (a SaaS server whose proxy has a private
-address lists it in `OPENEDGE_OUTBOUND_ALLOW`, `ip:port`). The check made
-here and the proxy's own lookup of the name are two lookups: a name that
-rebinds between them is the proxy's to stop.
+**Proxy HTTP**: `HTTP_PROXY`, `HTTPS_PROXY` e `NO_PROXY` (o le loro forme
+minuscole) nell'ambiente di core-api vengono seguiti, così come li legge
+`http.ProxyFromEnvironment` di Go (le destinazioni loopback non passano mai
+per il proxy). Attraverso un proxy è il proxy a raggiungere la destinazione,
+quindi la destinazione viene verificata prima di consegnare la richiesta: il
+suo nome viene risolto su questo server e ogni indirizzo deve superare la
+policy sopra; un nome che qui non si risolve non può essere verificato e
+viene rifiutato (inserirlo in `NO_PROXY` se è raggiungibile direttamente, o
+renderlo risolvibile). Il proxy stesso è una scelta dell'operatore, come
+`OPENEDGE_OUTBOUND_ALLOW`, quindi può stare su loopback o sulla LAN: viene
+rifiutato solo su un indirizzo di metadati, o su una rete privata finché
+`outbound_block_private` è attivo (un server SaaS il cui proxy ha un
+indirizzo privato lo elenca in `OPENEDGE_OUTBOUND_ALLOW`, `ip:port`). Il
+controllo fatto qui e la risoluzione del nome da parte del proxy sono due
+risoluzioni distinte: un nome che cambia indirizzo tra le due spetta al
+proxy bloccarlo.
 
-## Reports
+## Report
 
-Section types for the report templates (docs/modules/REPORTS.md), registered by
-`internal/mes` (`reports.RegisterSection`) and rendered by the PDF and Excel
-writers like any other:
+Tipi di sezione per i modelli di report (docs/modules/REPORTS.md), registrati
+da `internal/mes` (`reports.RegisterSection`) e generati dai writer PDF ed
+Excel come qualsiasi altro:
 
-| Type | What |
+| Tipo | Cosa |
 |---|---|
-| `mes_oee` | the organization's OEE over the period (hourly snapshots) and each profile's |
-| `mes_orders` | the orders active in the period: quantities, state, source, OEE; `params` `custom_columns` and `custom_filters` add custom fields as columns and filters ([CUSTOM_FIELDS.md](CUSTOM_FIELDS.md)) |
-| `mes_downtime` | stops, minutes, to justify, MTBF/MTTR, Pareto by reason (table and chart; `top`) |
-| `mes_spc` | each characteristic: subgroups, out of control, mean, Cp, Cpk, Pp, Ppk |
-| `mes_interconnection` | per machine: tags and protocol, data in the period (first, last, how many), orders received from the ERP, confirmations returned, commands sent |
-| `mes_energy_savings` | the energy savings of the 5.0 credit: with the Energia module on for the organization, the Energy pack's `enpi` section (EnPI against its baseline, when `params` names `enpi_id` or `baseline_id`) and `energy_yoy` (consumption against the year before, `site_id`, `carrier`); with it off or not installed, what to attach instead |
+| `mes_oee` | l'OEE dell'organizzazione nel periodo (istantanee orarie) e quello di ciascun profilo |
+| `mes_orders` | gli ordini attivi nel periodo: quantità, stato, origine, OEE; `params` `custom_columns` e `custom_filters` aggiungono campi personalizzati come colonne e filtri ([CUSTOM_FIELDS.md](CUSTOM_FIELDS.md)) |
+| `mes_downtime` | fermi, minuti, da giustificare, MTBF/MTTR, Pareto per causale (tabella e grafico; `top`) |
+| `mes_spc` | ogni caratteristica: sottogruppi, fuori controllo, media, Cp, Cpk, Pp, Ppk |
+| `mes_interconnection` | per macchina: tag e protocollo, dati nel periodo (primo, ultimo, quanti), ordini ricevuti dall'ERP, consuntivi restituiti, comandi inviati |
+| `mes_energy_savings` | i risparmi energetici del credito 5.0: con il modulo Energia attivo per l'organizzazione, la sezione `enpi` del pacchetto Energia (EnPI rispetto alla sua baseline, quando `params` indica `enpi_id` o `baseline_id`) ed `energy_yoy` (consumo rispetto all'anno prima, `site_id`, `carrier`); con il modulo spento o non installato, cosa allegare al suo posto |
 
-The sections are registered with the report engine's `reports.RegisterSection`
-(the same registry the Energia pack uses); their settings travel in
-`params`: `{"machines": [3, 4], "characteristics": [7]}` narrow a section (none:
-all), and the machines and characteristics are checked against the
-organization when the template is saved. Shipped templates (`RegisterTemplate`):
-`mes-shift-production` (OEE, orders, downtime Pareto, SPC, alarms) and
-`tax-credit-interconnection`, the evidence for the Industria 4.0 /
-Transizione 5.0 tax credit: the machines' interconnection with the factory's
-information system — automatic data acquisition, orders received from the
-ERP, confirmations returned, with dates and times — and the energy savings,
-to be attached to the technical appraisal. A section of a switched-off module
-says so in the document.
+Le sezioni sono registrate con `reports.RegisterSection` del motore di
+report (lo stesso registro usato dal pacchetto Energia); le loro
+impostazioni viaggiano in `params`: `{"machines": [3, 4],
+"characteristics": [7]}` restringono una sezione (nessuno: tutte), e
+macchine e caratteristiche vengono verificate rispetto all'organizzazione al
+salvataggio del modello. Modelli forniti (`RegisterTemplate`):
+`mes-shift-production` (OEE, ordini, Pareto dei fermi, SPC, allarmi) e
+`tax-credit-interconnection`, le evidenze per il credito d'imposta Industria
+4.0 / Transizione 5.0: l'interconnessione delle macchine con il sistema
+informativo di fabbrica — acquisizione automatica dei dati, ordini ricevuti
+dall'ERP, consuntivi restituiti, con date e orari — e i risparmi energetici,
+da allegare alla perizia tecnica. Una sezione di un modulo spento lo segnala
+nel documento.
 
 ## Unified Namespace
 
-| Topic | What |
+| Topic | Cosa |
 |---|---|
-| `uns/{org}/{site}/{area}/{line}/{machine}/_order` | retained: the machine's current order (`order_id`, `code`, `item`, `status`, `quantity`, `good`, `scrap`, `progress`, `started_at`, `planned_start` and `planned_end` of the published plan, `custom`, `ts`) with, for a routing, its `operation` (`id`, `seq`, `name`, `work_center`, `machine`, `status`, `quantity`, `good`, `scrap`, `progress`, `external_ref`, `custom`), `{"status":"none"}` when none is active; `custom` holds the custom fields everybody sees |
-| `…/{machine}/_events/order` | each change of state (`event`: start, pause, resume, complete, close, …, with `previous`) and quantities; an operation's on its machine (`operation.start`, `operation.complete`, … with the `operation`) |
+| `uns/{org}/{site}/{area}/{line}/{machine}/_order` | retained: l'ordine corrente della macchina (`order_id`, `code`, `item`, `status`, `quantity`, `good`, `scrap`, `progress`, `started_at`, `planned_start` e `planned_end` del piano pubblicato, `custom`, `ts`) con, per un ciclo, la sua `operation` (`id`, `seq`, `name`, `work_center`, `machine`, `status`, `quantity`, `good`, `scrap`, `progress`, `external_ref`, `custom`), `{"status":"none"}` quando nessuno è attivo; `custom` contiene i campi personalizzati visibili a tutti |
+| `…/{machine}/_events/order` | ogni cambio di stato (`event`: start, pause, resume, complete, close, …, con `previous`) e le quantità; quelli di una fase sulla sua macchina (`operation.start`, `operation.complete`, … con la `operation`) |
 
-`_order` is a reserved level like `_state` and `_oee`: recorded by the
-namespace sync (cleared when the machine is renamed or removed) and never
-publishable by an edge login.
+`_order` è un livello riservato come `_state` e `_oee`: registrato dalla
+sincronizzazione del namespace (cancellato quando la macchina viene
+rinominata o rimossa) e mai pubblicabile da un login edge.
 
 ## API
 
-**Lists a page at a time.** The lists that grow without end — orders, stops,
-lots, non-conformities, CAPA, labor entries — answer a page (an array, as
-always); a full page in the default order carries the header
-`X-Next-Cursor`, and `?cursor=<it>` with the same filters answers the next
-one, read from the list's index however deep the page (no `OFFSET`). The
-web pages show "Carica altri" under the table. A list sorted by a custom
-field answers its first page only (`limit` up to 1,000).
+**Elenchi una pagina alla volta.** Gli elenchi che crescono senza fine —
+ordini, fermi, lotti, non conformità, CAPA, registrazioni delle ore —
+rispondono con una pagina (un array, come sempre); una pagina piena
+nell'ordine predefinito porta l'header `X-Next-Cursor`, e `?cursor=<it>` con
+gli stessi filtri restituisce la successiva, letta dall'indice dell'elenco
+per quanto profonda sia la pagina (niente `OFFSET`). Le pagine web mostrano
+"Carica altri" sotto la tabella. Un elenco ordinato per un campo
+personalizzato restituisce solo la prima pagina (`limit` fino a 1.000).
 
-`GET /api/production-orders/current` (the operator panel, every three
-seconds) answers the order with its OEE and stops, without its history of
-events, its process values and its lots: those are the order's page
-(`GET /api/production-orders/:id`).
+`GET /api/production-orders/current` (il pannello operatore, ogni tre
+secondi) restituisce l'ordine con il suo OEE e i suoi fermi, senza lo
+storico degli eventi, i valori di processo e i lotti: quelli sono nella
+pagina dell'ordine (`GET /api/production-orders/:id`).
 
-| Method | Path | Who |
+| Metodo | Percorso | Chi |
 |---|---|---|
-| GET | `/api/uns/machines` | members (core): the machines with their state |
-| GET, POST | `/api/production-orders` | members, admin |
-| GET | `/api/production-orders/current?asset_id=` | members |
-| GET, PUT, DELETE | `/api/production-orders/:id` | members, admin, admin |
-| POST | `/api/production-orders/:id/actions` `{"action","reason"}` | members |
-| POST | `/api/production-orders/:id/quantities` `{"good","scrap","reason"}` | members |
-| GET | `/api/production-orders/:id/events` | members |
-| GET | `/api/production-orders/:id/operations` | members |
-| POST | `/api/production-orders/:id/operations/:op/actions` `{"action","reason"}` | members |
-| POST | `/api/production-orders/:id/operations/:op/quantities` `{"good","scrap","reason"}` | members |
-| GET | `/api/production-orders/current-operation?asset_id=` | members: the machine's active operation and those ready |
-| GET, POST | `/api/downtime/events` | members |
-| GET | `/api/downtime/events/:id` | members |
-| PUT | `/api/downtime/events/:id/justify` `{"reason_id","comment"}` | members |
-| GET, POST, PUT, DELETE | `/api/downtime/reasons[/:id]`, POST `/reasons/seed` | members, admin |
-| GET, PUT, DELETE | `/api/downtime/detectors[/:id]` | members, admin |
-| GET | `/api/downtime/pareto?group_by=&asset_id=&shift_id=&from=&to=` | members |
-| GET | `/api/downtime/reliability?asset_id=&from=&to=` | members |
-| GET, POST, PUT, DELETE | `/api/quality/characteristics[/:id]` | members, admin |
-| GET | `/api/quality/characteristics/:id/chart?from=&to=&limit=` | members |
-| POST | `/api/quality/characteristics/:id/samples` | members |
+| GET | `/api/uns/machines` | membri (nucleo): le macchine con il loro stato |
+| GET, POST | `/api/production-orders` | membri, admin |
+| GET | `/api/production-orders/current?asset_id=` | membri |
+| GET, PUT, DELETE | `/api/production-orders/:id` | membri, admin, admin |
+| POST | `/api/production-orders/:id/actions` `{"action","reason"}` | membri |
+| POST | `/api/production-orders/:id/quantities` `{"good","scrap","reason"}` | membri |
+| GET | `/api/production-orders/:id/events` | membri |
+| GET | `/api/production-orders/:id/operations` | membri |
+| POST | `/api/production-orders/:id/operations/:op/actions` `{"action","reason"}` | membri |
+| POST | `/api/production-orders/:id/operations/:op/quantities` `{"good","scrap","reason"}` | membri |
+| GET | `/api/production-orders/current-operation?asset_id=` | membri: la fase attiva della macchina e quelle pronte |
+| GET, POST | `/api/downtime/events` | membri |
+| GET | `/api/downtime/events/:id` | membri |
+| PUT | `/api/downtime/events/:id/justify` `{"reason_id","comment"}` | membri |
+| GET, POST, PUT, DELETE | `/api/downtime/reasons[/:id]`, POST `/reasons/seed` | membri, admin |
+| GET, PUT, DELETE | `/api/downtime/detectors[/:id]` | membri, admin |
+| GET | `/api/downtime/pareto?group_by=&asset_id=&shift_id=&from=&to=` | membri |
+| GET | `/api/downtime/reliability?asset_id=&from=&to=` | membri |
+| GET, POST, PUT, DELETE | `/api/quality/characteristics[/:id]` | membri, admin |
+| GET | `/api/quality/characteristics/:id/chart?from=&to=&limit=` | membri |
+| POST | `/api/quality/characteristics/:id/samples` | membri |
 | POST | `/api/quality/characteristics/:id/baseline` | admin |
-| GET | `/api/quality/due?asset_id=` | members |
-| GET, POST, PUT, DELETE | `/api/traceability/lots[/:id]` | members (delete: admin) |
-| GET | `/api/traceability/lots/:id/trace?direction=&depth=&values=` | members |
-| POST, DELETE | `/api/traceability/links[/:id]` | members (delete: admin) |
-| GET | `/api/erp/fields`, `/api/erp/connectors[/:id]`, `/api/erp/connectors/:id/runs` | members |
+| GET | `/api/quality/due?asset_id=` | membri |
+| GET, POST, PUT, DELETE | `/api/traceability/lots[/:id]` | membri (cancellazione: admin) |
+| GET | `/api/traceability/lots/:id/trace?direction=&depth=&values=` | membri |
+| POST, DELETE | `/api/traceability/links[/:id]` | membri (cancellazione: admin) |
+| GET | `/api/erp/fields`, `/api/erp/connectors[/:id]`, `/api/erp/connectors/:id/runs` | membri |
 | POST, PUT, DELETE | `/api/erp/connectors[/:id]` | admin |
 | POST | `/api/erp/connectors/:id/run`, `/api/erp/connectors/:id/import` | admin |
 | GET | `/api/erp/connectors/:id/export.csv?mark=true&kind=operations` | admin |
 
-Every write is audited (`mes.order.start`, `mes.downtime.justify`, …).
+Ogni scrittura è registrata nell'audit (`mes.order.start`,
+`mes.downtime.justify`, …).
 
-## CLI and MCP
+## CLI e MCP
 
 ```bash
 openedge mes orders list [--status running,paused] [--machine 3]
@@ -646,92 +689,103 @@ openedge mes trace <lot-id|lot-code> [--backward]
 openedge mes erp list | run <id> | import <id> orders.csv | export <id> [--mark]
 ```
 
-MCP tools: `list_production_orders`, `get_production_order`,
+Strumenti MCP: `list_production_orders`, `get_production_order`,
 `create_production_order`, `set_production_order_status`,
 `add_order_quantity`, `list_order_operations`, `set_operation_status`,
 `add_operation_quantity`, `list_downtime`, `justify_downtime`,
-`get_downtime_pareto` (with MTBF/MTTR), `list_downtime_reasons`,
+`get_downtime_pareto` (con MTBF/MTTR), `list_downtime_reasons`,
 `list_quality_characteristics`, `get_spc_chart`, `add_quality_sample`,
 `get_lot_trace`.
 
-## Tests
+## Test
 
-- `internal/mes/spc`: factors, limits of the six charts, capability and the
-  eight rules against `testdata/vectors.json` (Python's `statistics` and
-  `math`, a separate rule checker: `testdata/gen_vectors.py`).
-- `internal/mes`: the order state machine, counter accounting with resets and
-  rollovers, the order OEE, downtime detection (micro-stops, restore,
-  minimum), Pareto and MTBF/MTTR, genealogy (forward, backward, depth,
-  cycles); against Postgres (`OPENEDGE_TEST_DSN`): an order's life with a
-  counter reset and a pause, stops justified and written to the loss tree, an
-  SPC alarm raised and cleared, a trace, a CSV round trip, and another
-  organization seeing none of it.
-- `internal/mes/erp`: mapping, CSV with Italian columns and numbers, OData v2
-  JSON, confirmations as CSV and nested JSON, routings imported (OData
-  `$expand`, a CSV column), operation confirmations (v2 and v4 values).
-- `internal/mes`, routing: stages (sequential and parallel), transitions,
-  quantities from the operations; against Postgres a routing of four
-  operations with two in parallel run step by step (counters, a stop
-  attributed to its operation, the order paused and resumed, completed by
-  its last operation), another organization kept out.
-- `internal/mes`, SAP: an `httptest` SAP Gateway that enforces the CSRF
-  token and its session cookie (v2 and v4, two pages of orders, basic and
-  OAuth2, a token expired and fetched again, a wrong password); against
-  Postgres an order imported with its routing, run and each operation
-  confirmed once with SAP's ids kept, an order without a routing confirmed
-  on the default operation, nothing sent twice, 409 without
-  `ENCRYPTION_KEY`; a REST connector confirming operations.
-- `internal/mes`, high availability: two runtimes on one database sampling
-  the same values store one subgroup per slot (variables and p charts).
-- `internal/intervals` and `internal/handlers` (Postgres): planned time with
-  overlapping, adjacent and contained stretches, a changeover window, the
-  shifts; the loss tree clipped by a maintenance window.
-- `internal/netguard`: each refused class, the operator's exceptions,
-  rebinding, redirects, a name with one bad address among good ones.
-- `test/acceptance/mes.sh` (run by `run.sh`): a Modbus line simulated by
-  plcsim (piece counter, scrap counter, run state) runs three orders with
-  stops, a micro-stop, a counter reset, a pause and scrap; quantities, quality
-  and availability per order, the stops and their Pareto, an ERP CSV order
-  imported once, closed and confirmed once, a genealogy over two orders, an
-  SPC alarm on the console and cleared, the order on the namespace, the PDF
-  report, CLI and MCP, and another organization: 403 with the modules off,
-  nothing of ours with them on. Also: an order imported from SAP
-  (`sapmock.py`, OData v2 that wants basic authentication and a CSRF token
-  bound to its session) with three operations on Cella 1, run step by step
-  with each operation's pieces from the line, confirmed once per operation
-  with a valid token (a further run, the tokens expired, sends nothing);
-  connectors and webhooks refused on loopback and the metadata service; the
-  planned time of an OEE profile less the union of a maintenance window and
-  an overlapping planned stop, worked out from the recorded intervals; a
-  second core-api on the same database and one SPC sample per slot.
+- `internal/mes/spc`: fattori, limiti delle sei carte, capacità e le otto
+  regole rispetto a `testdata/vectors.json` (`statistics` e `math` di
+  Python, un verificatore delle regole separato:
+  `testdata/gen_vectors.py`).
+- `internal/mes`: la macchina a stati dell'ordine, la contabilità dei
+  contatori con azzeramenti e giri, l'OEE dell'ordine, il rilevamento dei
+  fermi (microfermate, ripristino, minimo), Pareto e MTBF/MTTR, genealogia
+  (in avanti, all'indietro, profondità, cicli); su Postgres
+  (`OPENEDGE_TEST_DSN`): la vita di un ordine con un azzeramento del
+  contatore e una pausa, fermi giustificati e scritti nell'albero delle
+  perdite, un allarme SPC sollevato e rientrato, una traccia, un'andata e
+  ritorno CSV, e un'altra organizzazione che non vede nulla di tutto ciò.
+- `internal/mes/erp`: mappatura, CSV con colonne e numeri all'italiana, JSON
+  OData v2, consuntivi come CSV e JSON annidato, cicli importati (OData
+  `$expand`, una colonna CSV), consuntivi di fase (valori v2 e v4).
+- `internal/mes`, cicli: stadi (sequenziali e paralleli), transizioni,
+  quantità dalle fasi; su Postgres un ciclo di quattro fasi con due in
+  parallelo eseguito passo per passo (contatori, un fermo attribuito alla sua
+  fase, l'ordine messo in pausa e ripreso, completato dalla sua ultima fase),
+  un'altra organizzazione esclusa.
+- `internal/mes`, SAP: un SAP Gateway `httptest` che impone il token CSRF e
+  il suo cookie di sessione (v2 e v4, due pagine di ordini, basic e OAuth2,
+  un token scaduto e ottenuto di nuovo, una password errata); su Postgres un
+  ordine importato con il suo ciclo, eseguito e ogni fase consuntivata una
+  volta con gli id di SAP conservati, un ordine senza ciclo consuntivato
+  sulla fase predefinita, nulla inviato due volte, 409 senza
+  `ENCRYPTION_KEY`; un connettore REST che consuntiva le fasi.
+- `internal/mes`, alta disponibilità: due runtime sullo stesso database che
+  campionano gli stessi valori salvano un sottogruppo per slot (carte per
+  variabili e p).
+- `internal/intervals` e `internal/handlers` (Postgres): tempo pianificato
+  con tratti sovrapposti, adiacenti e contenuti, una finestra di cambio
+  formato, i turni; l'albero delle perdite limitato da una finestra di
+  manutenzione.
+- `internal/netguard`: ogni classe rifiutata, le eccezioni dell'operatore,
+  rebinding, redirect, un nome con un indirizzo non valido tra quelli
+  validi.
+- `test/acceptance/mes.sh` (eseguito da `run.sh`): una linea Modbus simulata
+  da plcsim (contapezzi, contatore scarti, stato di marcia) esegue tre
+  ordini con fermi, una microfermata, un azzeramento del contatore, una
+  pausa e scarti; quantità, qualità e disponibilità per ordine, i fermi e il
+  loro Pareto, un ordine CSV dall'ERP importato una volta, chiuso e
+  consuntivato una volta, una genealogia su due ordini, un allarme SPC in
+  console e rientrato, l'ordine sul namespace, il report PDF, CLI e MCP, e
+  un'altra organizzazione: 403 con i moduli spenti, nulla del nostro con i
+  moduli attivi. Inoltre: un ordine importato da SAP (`sapmock.py`, OData v2
+  che richiede autenticazione basic e un token CSRF legato alla sua
+  sessione) con tre fasi su Cella 1, eseguito passo per passo con i pezzi di
+  ogni fase dalla linea, consuntivato una volta per fase con un token valido
+  (un'ulteriore esecuzione, con i token scaduti, non invia nulla); connettori
+  e webhook rifiutati su loopback e sul servizio di metadati; il tempo
+  pianificato di un profilo OEE meno l'unione di una finestra di
+  manutenzione e di un fermo pianificato sovrapposto, calcolato dagli
+  intervalli registrati; un secondo core-api sullo stesso database e un
+  campione SPC per slot.
 
-## Limits
+## Limiti
 
-- One active order (or operation of a routing) per machine.
-- An order that a batch runs cannot be completed or closed by hand while its
-  batch has not ended (409): it completes with the batch
+- Un solo ordine attivo (o fase di un ciclo) per macchina.
+- Un ordine eseguito da un batch non può essere completato o chiuso a mano
+  finché il suo batch non è terminato (409): si completa con il batch
   ([BATCH.md](BATCH.md)).
-- A report's orders section lists the first 1,000 orders that ran in the
-  period (the totals and OEE of those), saying so when there are more.
-- The dashboards many people poll — the OEE overview (`GET /api/oee`) and
-  the check of the published plan (`GET /api/scheduling/status`) — are
-  computed once for everybody every 10 s (`OPENEDGE_OEE_OVERVIEW_TTL`,
-  `OPENEDGE_SCHED_STATUS_TTL`; 0 computes at every request); an older one is
-  answered while a new one is computed, never older than a minute.
-  Publishing a plan refreshes its check at once.
-- Performance at the size of a large plant, what was measured and what was
-  changed: [MES_PERFORMANCE.md](../development/MES_PERFORMANCE.md).
-- Downtime detection follows one state per machine; a line of several
-  machines is several detectors.
-- Automatic SPC samples are taken from the values core-api receives: values
-  dropped by a full queue under load are not in a subgroup.
-- A confirmation is sent at most once: one whose outcome is unknown (or
-  that core-api stopped sending) waits for someone to check the ERP and
-  requeue it (`POST /api/erp/connectors/:id/requeue`); there is no screen
-  for it yet.
-- The SAP defaults are the examples of the PP services: field names, the
-  final flag's value and the navigation to the operations are to be checked
-  on the customer's system. Confirmations carry quantities, not activities
-  or times.
-- Through an HTTP proxy, a destination is checked by resolving its name on
-  this server: one that only the proxy can resolve is refused.
+- La sezione ordini di un report elenca i primi 1.000 ordini eseguiti nel
+  periodo (con i totali e l'OEE di quelli), segnalandolo quando ce ne sono
+  di più.
+- I cruscotti interrogati da molte persone — la panoramica OEE
+  (`GET /api/oee`) e la verifica del piano pubblicato
+  (`GET /api/scheduling/status`) — sono calcolati una volta per tutti ogni
+  10 s (`OPENEDGE_OEE_OVERVIEW_TTL`, `OPENEDGE_SCHED_STATUS_TTL`; 0 calcola a
+  ogni richiesta); se ne restituisce uno più vecchio mentre se ne calcola uno
+  nuovo, mai più vecchio di un minuto. Pubblicare un piano ne aggiorna
+  subito la verifica.
+- Prestazioni alla scala di un grande impianto, cosa è stato misurato e cosa
+  è stato cambiato: [MES_PERFORMANCE.md](../development/MES_PERFORMANCE.md).
+- Il rilevamento dei fermi segue uno stato per macchina; una linea di più
+  macchine richiede più rilevatori.
+- I campioni SPC automatici sono presi dai valori che core-api riceve: i
+  valori scartati da una coda piena sotto carico non entrano in un
+  sottogruppo.
+- Un consuntivo viene inviato al massimo una volta: uno il cui esito è
+  sconosciuto (o che core-api ha smesso di inviare) attende che qualcuno
+  verifichi l'ERP e lo rimetta in coda
+  (`POST /api/erp/connectors/:id/requeue`); non esiste ancora una schermata
+  per farlo.
+- I predefiniti SAP sono gli esempi dei servizi PP: nomi dei campi, valore
+  del flag finale e navigazione verso le fasi vanno verificati sul sistema
+  del cliente. I consuntivi riportano quantità, non attività o tempi.
+- Attraverso un proxy HTTP, una destinazione viene verificata risolvendo il
+  suo nome su questo server: una che solo il proxy sa risolvere viene
+  rifiutata.

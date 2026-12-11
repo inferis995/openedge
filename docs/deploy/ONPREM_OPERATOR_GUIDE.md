@@ -1,183 +1,189 @@
-# OpenEdge — operator guide (on-prem)
+# OpenEdge: guida per l'operatore (on-prem)
 
-The 10-minute reference for someone who just turned on the OpenEdge PC
-on the factory floor. For the install / sysadmin guide, see
+Il riferimento da 10 minuti per chi ha appena acceso il PC di OpenEdge in
+reparto. Per la guida di installazione e amministrazione di sistema vedere
 [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ---
 
-## 1. Daily logins
+## 1. Accesso quotidiano
 
-The UI is reachable at one of:
+La UI si raggiunge a uno di questi indirizzi:
 
-| How the box was deployed | Open in browser |
+| Come è stata installata la macchina | Da aprire nel browser |
 |---|---|
-| Vanilla install (port 3000) | `http://<openedge-pc>:3000` |
-| TLS via Caddy (`make onprem-tls`) | `https://<openedge-host>` |
-| Kiosk mode | already open in fullscreen at boot |
+| Installazione standard (porta 3000) | `http://<openedge-pc>:3000` |
+| TLS con Caddy (`make onprem-tls`) | `https://<openedge-host>` |
+| Modalità chiosco | già aperta a schermo intero all'avvio |
 
-Default credentials: **`admin / admin123`** — change them on first login
-(or set `OPENEDGE_INITIAL_ADMIN_PASSWORD` in `.env` before first start so
-they rotate automatically).
+Credenziali predefinite: **`admin / admin123`**: cambiarle al primo accesso
+(oppure impostare `OPENEDGE_INITIAL_ADMIN_PASSWORD` in `.env` prima del primo
+avvio, così vengono sostituite automaticamente).
 
-The Sidebar shows the language picker at the bottom — flip between EN
-and IT at any time; the choice persists per browser.
+In fondo alla barra laterale c'è la scelta della lingua: si può passare da
+italiano a inglese in qualsiasi momento; la scelta resta salvata nel browser.
 
 ---
 
-## 2. The pages an operator uses every day
+## 2. Le pagine che un operatore usa ogni giorno
 
 ### Trend
-Pick one or more tags, see live values + history on the same chart.
-Useful for "is line 1 stable today?".
+Scegliere uno o più tag e vedere valori live e storico sullo stesso grafico.
+Utile per "la linea 1 oggi è stabile?".
 
-### Alarms
-Active and recent alarms across the plant. Operators can acknowledge an
-alarm from here (audited).
+### Allarmi
+Allarmi attivi e recenti di tutto l'impianto. Da qui gli operatori possono
+confermare un allarme (con audit).
 
-### Recipes
-The killer SCADA feature. A *recipe* is a named bundle of (tag, value)
-pairs. The operator opens a recipe, clicks **Load**, and the system
-writes every value to the PLC in one shot. Each load is recorded with
-the operator's name in the run history — perfect for "who loaded recipe
-Verde Blu at 03:00?" investigations.
+### Ricette macchina
+La funzione SCADA per eccellenza. Una *ricetta* è un insieme con nome di
+coppie (tag, valore). L'operatore apre una ricetta, fa clic su **Carica questa
+ricetta** e il sistema scrive in un colpo solo ogni valore sul PLC. Ogni
+caricamento viene registrato con il nome dell'operatore nello storico delle
+esecuzioni: perfetto per indagini del tipo "chi ha caricato la ricetta Verde
+Blu alle 03:00?".
 
-> Tip: make a recipe per product / per shift / per cleaning cycle.
-> Mistakes still happen, but they happen *once* and the audit shows it.
+> Suggerimento: creare una ricetta per prodotto, per turno, per ciclo di
+> lavaggio. Gli errori capitano comunque, ma capitano *una volta* e l'audit
+> lo mostra.
 
-### Reports
-CSV exports of:
-- **Tag history** — raw historian samples for a range + tag filter.
-- **Alarm events** — all triggers/clears with severity and value.
-- **Audit log** *(admin only)* — every operator action across the
-  system.
+### Report
+Esportazioni CSV di:
+- **Storico dei tag**: campioni grezzi dell'historian per un intervallo e un
+  filtro sui tag.
+- **Eventi di allarme**: tutte le attivazioni e i rientri con gravità e
+  valore.
+- **Log di audit** *(solo amministratori)*: ogni azione degli operatori su
+  tutto il sistema.
 
-Open the file in Excel / LibreOffice. Times are UTC; if your reports
-need local time, format the column in Excel after import.
+Aprire il file in Excel o LibreOffice. Gli orari sono in UTC; se i report
+devono riportare l'ora locale, formattare la colonna in Excel dopo
+l'importazione.
 
-### Diagnostics *(admin only)*
-Real-time health: disk usage, CPU load, memory, network link state and
-the per-service pings. Refresh every 5s. **Use this BEFORE calling
-support** — most issues show up here first (a disk approaching 100%, a
-network port flapping, Postgres slow to respond).
+### Diagnostica *(solo amministratori)*
+Salute in tempo reale: uso del disco, carico della CPU, memoria, stato dei
+collegamenti di rete e ping dei singoli servizi. Si aggiorna ogni 5 s.
+**Consultarla PRIMA di chiamare l'assistenza**: la maggior parte dei problemi
+compare prima qui (un disco vicino al 100%, una porta di rete instabile,
+Postgres lento a rispondere).
 
 ---
 
-## 3. Things you should NOT do without a backup
+## 3. Cose da NON fare senza un backup
 
-These actions are destructive — take a snapshot first
+Queste azioni sono distruttive: fare prima un'istantanea
 (`make backup-now`):
 
-- Loading a recipe you didn't write
-- Editing alarm thresholds in production hours
-- Deleting tags / gateways / sites
-- Running `make update` (it backs up automatically, but a second copy
-  on a USB key is the industrial standard)
+- Caricare una ricetta scritta da altri
+- Modificare le soglie di allarme durante l'orario di produzione
+- Eliminare tag, gateway o siti
+- Eseguire `make update` (fa un backup automatico, ma una seconda copia su
+  una chiavetta USB è lo standard industriale)
 
 ---
 
-## 4. Day-to-day commands the system admin runs
+## 4. Comandi quotidiani dell'amministratore di sistema
 
 ```bash
-make backup-now                                     # ad-hoc backup
-make backup-to-usb USB=/media/usbkey                # copy newest backup to USB
-make restore BACKUP=./backups/openedge-...dump      # restore (destructive!)
-make update                                         # safe upgrade (snapshot+pull+health)
-make update-check                                   # show what an upgrade would change
-sudo systemctl status openedge                      # is the stack running?
-sudo journalctl -u openedge -f                      # follow logs (Linux/systemd)
-sudo systemctl restart openedge                     # restart everything
+make backup-now                                     # backup al volo
+make backup-to-usb USB=/media/usbkey                # copia l'ultimo backup su USB
+make restore BACKUP=./backups/openedge-...dump      # ripristino (distruttivo!)
+make update                                         # aggiornamento sicuro (istantanea+pull+controllo salute)
+make update-check                                   # mostra cosa cambierebbe un aggiornamento
+sudo systemctl status openedge                      # lo stack è in esecuzione?
+sudo journalctl -u openedge -f                      # segue i log (Linux/systemd)
+sudo systemctl restart openedge                     # riavvia tutto
 ```
 
-For the Windows equivalent, see `windows/README.md`.
+Per l'equivalente su Windows vedere `windows/README.md`.
 
 ---
 
-## 5. Setting up notifications (email or Telegram)
+## 5. Configurare le notifiche (e-mail o Telegram)
 
-Alarms become useful only when they reach the operator at 03:00. Open
-**System → Settings** and fill in either or both:
+Gli allarmi servono solo se raggiungono l'operatore alle 03:00. Aprire
+**Impostazioni → Notifiche** e compilare uno dei due canali o entrambi:
 
-### Email (any SMTP relay)
+### E-mail (qualsiasi relay SMTP)
 - `notif_email_enabled` = true
 - `notif_email_smtp_host` / `_port` / `_username` / `_password`
-- `notif_email_from` (envelope sender)
-- `notif_email_to` (comma-separated)
-- `notif_email_use_tls` = true for port 465, false for 587 (STARTTLS).
+- `notif_email_from` (mittente)
+- `notif_email_to` (separati da virgola)
+- `notif_email_use_tls` = true per la porta 465, false per la 587 (STARTTLS).
 
-Gmail: create an **app password**
-(https://myaccount.google.com/apppasswords) — your regular password
-won't work.
+Gmail: creare una **password per le app**
+(https://myaccount.google.com/apppasswords): la password normale non
+funziona.
 
-### Telegram (recommended — easier, free, push notifications on phones)
-1. Talk to [@BotFather](https://t.me/BotFather), `/newbot`, get the token.
-2. Add the bot to a group (or DM it), send any message.
-3. Open `https://api.telegram.org/bot<TOKEN>/getUpdates`, copy the
-   `chat.id` (negative for groups, positive for DMs).
-4. Set `notif_telegram_enabled` = true, paste the token + chat id.
+### Telegram (consigliato: più semplice, gratuito, notifiche push sul telefono)
+1. Scrivere a [@BotFather](https://t.me/BotFather), `/newbot`, ottenere il token.
+2. Aggiungere il bot a un gruppo (o scrivergli in privato) e inviare un messaggio qualsiasi.
+3. Aprire `https://api.telegram.org/bot<TOKEN>/getUpdates` e copiare il
+   `chat.id` (negativo per i gruppi, positivo per le chat private).
+4. Impostare `notif_telegram_enabled` = true e incollare token e chat id.
 
-### Filters (apply to both channels)
-- `notif_min_severity` — drop events below this level (low / medium /
+### Filtri (valgono per entrambi i canali)
+- `notif_min_severity`: scarta gli eventi sotto questo livello (low / medium /
   high / critical).
-- `notif_on_cleared` — also notify when an alarm clears (default off).
-- `notif_rate_limit_per_min` — cap (default 60) to survive flapping
-  sensors.
+- `notif_on_cleared`: notifica anche quando un allarme rientra (disattivato
+  per default).
+- `notif_rate_limit_per_min`: limite (default 60) per sopravvivere ai sensori
+  instabili.
 
-Then click **Test notification** to fire a fake alarm to every enabled
-channel. The result page lists per-channel success / error so you can
-fix typos quickly.
+Poi fare clic su **Invia una prova** per inviare un finto allarme a ogni canale
+attivo. Il risultato riporta l'esito o l'errore per canale, così si
+correggono subito gli errori di battitura.
 
 ---
 
-## 6. Kiosk / HMI mode
+## 6. Modalità chiosco / HMI
 
-For a fixed touchscreen PC the operator should never see the desktop on.
+Per un PC touchscreen fisso su cui l'operatore non deve mai vedere il desktop.
 
 ### Linux
 ```bash
 ./scripts/install-kiosk-linux.sh https://openedge.local
-# Reboot the PC. The browser autostarts fullscreen on the OpenEdge UI.
-# To undo:
+# Riavviare il PC. Il browser parte a schermo intero sulla UI di OpenEdge.
+# Per annullare:
 ./scripts/install-kiosk-linux.sh https://openedge.local --uninstall
 ```
 
 ### Windows
 ```powershell
-# As Administrator:
+# Come amministratore:
 .\windows\install-kiosk.ps1 -Url https://openedge.local
-# Then enable auto-login for the operator user (netplwiz) and disable
-# the screensaver. Reboot to see the kiosk start.
+# Poi attivare l'accesso automatico per l'utente operatore (netplwiz) e
+# disattivare lo screensaver. Riavviare per vedere partire il chiosco.
 ```
 
 ---
 
-## 7. Troubleshooting one-liners
+## 7. Risoluzione dei problemi in una riga
 
-| Symptom | Try first |
+| Sintomo | Prima cosa da provare |
 |---|---|
-| UI shows "Services starting up..." for >2 min | `sudo journalctl -u openedge -f` (Linux) or container logs (Windows). Usually Postgres is initialising. |
-| Tags show as "stale" | Diagnostics page → check the driver-manager container is up. Then check the gateway's MQTT health topic in MQTT Monitor. |
-| Recipe load reports "failed" | The MQTT publish to the gateway failed. Check the broker is up (Diagnostics) and the gateway's driver container is running. |
-| Alarms not delivering email | System → Settings → "Test notification". Per-channel error tells you exactly what's wrong (auth, host, recipient). |
-| Backup container stopped | Check `docker compose ps` — likely DB credentials in `.env` mismatch what Postgres was initialised with. |
-| Disk filling fast | Diagnostics → Disk card. Usually the historian retention isn't pruning fast enough — check `db_retention_days` in Settings. |
-| Update failed, can't reach UI | `make restore BACKUP=./backups/openedge-pre-update-...dump`. The pre-update snapshot was named at upgrade time. |
-| Operator forgot password | Admin → Users → reset. There is no email-reset path in on-prem mode (intentionally — no SMTP guarantee). |
+| La UI mostra "Services starting up..." per più di 2 minuti | `sudo journalctl -u openedge -f` (Linux) o i log dei container (Windows). Di solito Postgres si sta inizializzando. |
+| I tag risultano "stale" (non aggiornati) | Pagina Diagnostica → verificare che il container driver-manager sia attivo. Poi controllare il topic di salute MQTT del gateway in Monitor MQTT. |
+| Il caricamento di una ricetta risulta "fallito" | La pubblicazione MQTT verso il gateway non è riuscita. Verificare che il broker sia attivo (Diagnostica) e che il container del driver del gateway sia in esecuzione. |
+| Gli allarmi non arrivano per e-mail | Impostazioni → Notifiche → "Invia una prova". L'errore per canale dice esattamente cosa non va (autenticazione, host, destinatario). |
+| Il container di backup è fermo | Controllare `docker compose ps`: probabilmente le credenziali del DB in `.env` non coincidono con quelle con cui è stato inizializzato Postgres. |
+| Il disco si riempie in fretta | Diagnostica → scheda Disco. Di solito la conservazione dell'historian non elimina abbastanza in fretta: controllare `db_retention_days` nelle Impostazioni. |
+| Aggiornamento fallito, UI irraggiungibile | `make restore BACKUP=./backups/openedge-pre-update-...dump`. L'istantanea pre-aggiornamento ha preso il nome al momento dell'aggiornamento. |
+| L'operatore ha dimenticato la password | Amministrazione → Utenti → reset. In modalità on-prem non c'è il reset via e-mail (di proposito: SMTP non è garantito). |
 
 ---
 
-## 8. Glossary
+## 8. Glossario
 
-- **Tag** — one named PLC variable (e.g. `temperature_oven_1`).
-- **Gateway** — one PLC (or one driver instance). Has many tags.
-- **Site / Area** — physical grouping (factory / production line).
-- **Driver** — a container that talks to one gateway via its native
-  protocol (Modbus, S7, OPC-UA, MQTT).
-- **Driver-manager** — supervises driver containers; lives next to the
-  PLCs.
-- **Historian** — TimescaleDB hypertable that stores tag samples.
-- **Alarm** — a rule + the events that fire when the rule trips.
-- **Recipe** — a named set of (tag, value) pairs an operator loads in
-  one shot.
-- **Audit log** — append-only record of every operator-significant
-  action.
+- **Tag**: una variabile del PLC con un nome (es. `temperature_oven_1`).
+- **Gateway**: un PLC (o un'istanza di driver). Ha molti tag.
+- **Sito / Area**: raggruppamento fisico (stabilimento / linea di produzione).
+- **Driver**: un container che parla con un gateway nel suo protocollo
+  nativo (Modbus, S7, OPC-UA, MQTT).
+- **Driver-manager**: supervisiona i container dei driver; sta vicino ai PLC.
+- **Historian**: hypertable TimescaleDB che conserva i campioni dei tag.
+- **Allarme**: una regola più gli eventi generati quando la regola scatta.
+- **Ricetta**: un insieme con nome di coppie (tag, valore) che un operatore
+  carica in un colpo solo.
+- **Log di audit**: registro in sola aggiunta di ogni azione rilevante degli
+  operatori.

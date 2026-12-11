@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Security vulnerability
+  - name: Vulnerabilità di sicurezza
     url: https://github.com/inferis995/openedge/security/advisories/new
-    about: Report vulnerabilities privately, never in a public issue (see SECURITY.md).
-  - name: Documentation
+    about: Segnalare le vulnerabilità in privato, mai in una issue pubblica (vedere SECURITY.md).
+  - name: Documentazione
     url: https://github.com/inferis995/openedge/tree/master/docs
-    about: Installation, deployment and module guides.
+    about: Guide di installazione, messa in servizio e dei moduli.

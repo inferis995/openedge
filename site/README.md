@@ -1,88 +1,86 @@
 # Landing page
 
-The public page of OpenEdge: plain HTML and CSS, a small vanilla motion layer,
-no build step, no external requests, no tracking.
+La pagina pubblica di OpenEdge: HTML e CSS semplici, un piccolo strato di
+animazioni in JavaScript puro, nessuna fase di build, nessuna richiesta
+esterna, nessun tracciamento.
 
 ```
 site/
-  index.html        Italian (primary)
-  en/index.html     English
+  index.html        italiano (principale)
+  en/index.html     inglese
   assets/
-    style.css       design tokens (light/dark), layout, 3D frames, animations
-    site.js         runs in <head>: theme before paint, `js` class on <html>
-    motion.js       deferred: reveals, counters, scroll-linked 3D, MES
-                    scrollytelling, module tabs, UNS diagram, anchors
-    vendor/         Lenis 1.1.20 (MIT, license next to it): smooth wheel
-                    scrolling, loaded by motion.js on mouse/trackpad only
-  img/              screenshots (WebP, 1600 px plus -800 variants), logo, OG image
+    style.css       design token (chiaro/scuro), layout, cornici 3D, animazioni
+    site.js         gira nel <head>: tema prima del rendering, classe `js` su <html>
+    motion.js       differito: comparse, contatori, 3D legato allo scroll,
+                    racconto a scorrimento del MES, schede dei moduli,
+                    diagramma UNS, ancore
+    vendor/         Lenis 1.1.20 (MIT, licenza accanto): scorrimento fluido
+                    della rotella, caricato da motion.js solo con mouse/trackpad
+  img/              screenshot (WebP, 1600 px più varianti -800), logo, immagine Open Graph
   favicon.svg, robots.txt, sitemap.xml
-  vercel.json       static hosting: clean URLs, security headers, caching
+  vercel.json       hosting statico: URL puliti, header di sicurezza, cache
 ```
 
-Preview it locally with any static server:
+Anteprima in locale con un qualsiasi server statico:
 
 ```bash
-npx http-server site -p 8080      # or: python3 -m http.server -d site 8080
+npx http-server site -p 8080      # oppure: python3 -m http.server -d site 8080
 ```
 
-The screenshots come from the demo plant ([scripts/demo](../scripts/demo/README.md));
-they are copies of `docs/img/screenshots/` resized to 1600 px, with an 800 px
-variant (`-800.webp`) for `srcset`, so the page can be deployed on its own:
+Gli screenshot provengono dall'impianto dimostrativo
+([scripts/demo](../scripts/demo/README.md)); sono copie di
+`docs/img/screenshots/` ridimensionate a 1600 px, con una variante da 800 px
+(`-800.webp`) per `srcset`, così la pagina si può pubblicare da sola:
 
 ```bash
-ffmpeg -i docs/img/screenshots/NN-name.webp -vf scale=1600:-2 -c:v libwebp -quality 78 site/img/NN-name.webp
-ffmpeg -i site/img/NN-name.webp -vf scale=800:-2 -c:v libwebp -quality 74 site/img/NN-name-800.webp
+ffmpeg -i docs/img/screenshots/NN-nome.webp -vf scale=1600:-2 -c:v libwebp -quality 78 site/img/NN-nome.webp
+ffmpeg -i site/img/NN-nome.webp -vf scale=800:-2 -c:v libwebp -quality 74 site/img/NN-nome-800.webp
 ```
 
-## Motion
+## Animazioni
 
-- Every animation moves `transform` or `opacity`; scroll-linked effects read
-  `scrollY` once per frame and write CSS custom properties (`--tilt`, `--p`).
-- `prefers-reduced-motion: reduce` turns off smooth scrolling, parallax,
-  auto-rotation, the marquee and the diagram packets; the content stays.
-- The CSP is `script-src 'self'; style-src 'self'`: no inline scripts and no
-  `style="…"` attributes. Per-element values (stagger indexes) are set from
-  `motion.js` through the CSSOM, which the CSP allows.
-- The UNS diagram is inline SVG (a wide and a tall version, one shown per
-  breakpoint); its labels are in both pages and must stay in step.
+- Ogni animazione muove solo `transform` o `opacity`; gli effetti legati allo
+  scroll leggono `scrollY` una volta per frame e scrivono proprietà CSS
+  personalizzate (`--tilt`, `--p`).
+- Con `prefers-reduced-motion: reduce` si spengono scorrimento fluido,
+  parallasse, rotazione automatica, la fascia scorrevole e i pacchetti del
+  diagramma; il contenuto resta.
+- La CSP è `script-src 'self'; style-src 'self'`: niente script inline e
+  niente attributi `style="…"`. I valori per elemento (indici di sfalsamento)
+  sono impostati da `motion.js` tramite il CSSOM, che la CSP consente.
+- Il diagramma UNS è SVG inline (una versione larga e una alta, una per
+  breakpoint); le sue etichette sono in entrambe le pagine e vanno tenute
+  allineate.
 
-## Deploying on the existing Vercel project
+## Pubblicazione su Vercel
 
-The current page lives at https://openedge-landing.vercel.app. To serve this
-one at the same address, point that Vercel project at this repository:
+La pagina è su https://openedge-landing.vercel.app, collegata a questo
+repository (branch di produzione `master`). Il `vercel.json` nella radice del
+repository pubblica la cartella `site/` senza build, quindi non serve impostare
+la Root Directory; se la si imposta a `site`, vale il `vercel.json` di questa
+cartella. Entrambi aggiungono URL puliti e header di sicurezza.
 
-1. Vercel → the `openedge-landing` project → **Settings → Git**: connect the
-   GitHub repository `inferis995/openedge`, production branch `master`.
-2. **Settings → Build and Deployment**:
-   - **Root Directory**: `site`
-   - **Framework Preset**: Other
-   - **Build Command**: empty (override, leave blank)
-   - **Output Directory**: `.` (the root directory itself)
-   - **Install Command**: empty (override, leave blank)
-3. Optionally, under **Ignored Build Step**, use
-   `git diff --quiet HEAD^ HEAD -- .` so that only commits touching `site/`
-   trigger a deployment.
-4. Redeploy. `vercel.json` in this folder adds clean URLs and the security
-   headers.
+Facoltativo: in **Ignored Build Step** usare
+`git diff --quiet HEAD^ HEAD -- site vercel.json`, così solo i commit che
+toccano la landing avviano una pubblicazione.
 
-The domain does not change, so links, the README badge and the Open Graph
-URLs keep working.
+## GitHub Pages (facoltativo)
 
-## GitHub Pages (optional)
+`.github/workflows/pages.yml` pubblica `site/` su GitHub Pages. Si avvia solo a
+mano (**Actions → Pages → Run workflow**) e richiede **Settings → Pages →
+Source: GitHub Actions**. Se Pages diventa l'indirizzo principale, aggiornare
+gli URL canonical, `hreflang` e Open Graph in entrambe le pagine, in
+`robots.txt` e in `sitemap.xml`.
 
-`.github/workflows/pages.yml` publishes `site/` to GitHub Pages. It runs only
-by hand (**Actions → Pages → Run workflow**) and needs **Settings → Pages →
-Source: GitHub Actions**. If Pages becomes the main address, update the
-canonical, `hreflang` and Open Graph URLs in both pages, `robots.txt` and
-`sitemap.xml`.
+## Modifiche
 
-## Editing
-
-- Keep the two languages in step: every section of `index.html` has its
-  counterpart in `en/index.html`.
-- Contact: the "Scrivici / Write to us" buttons are `mailto:` links (look for
-  the `Contatto` / `Contact` comments).
-- Reveal on scroll: add `data-reveal` to an element; `data-stagger` on a
-  parent staggers its revealed children. Counters: `data-count="N"` on an
-  element whose text is already `N` (the final value is in the HTML).
-- No third-party logos: protocol and standard names are plain text.
+- Tenere allineate le due lingue: ogni sezione di `index.html` ha la sua
+  controparte in `en/index.html`.
+- Contatto: i pulsanti "Scrivici / Write to us" aprono un'e-mail a
+  `giovanniaddeo95@gmail.com` (`mailto:`), in entrambe le lingue (commenti
+  `Contatto` / `Contact`).
+- Comparsa allo scroll: aggiungere `data-reveal` a un elemento; `data-stagger`
+  su un genitore sfalsa i figli che compaiono. Contatori: `data-count="N"` su
+  un elemento il cui testo è già `N` (il valore finale è nell'HTML).
+- Nessun logo di terze parti: i nomi di protocolli e standard sono testo
+  semplice.

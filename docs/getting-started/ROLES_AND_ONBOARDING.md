@@ -1,57 +1,59 @@
-# Roles and onboarding
+# Ruoli e onboarding
 
 ```
-Global Admin (role=admin, org_id=NULL)
- ├── Sees and manages ALL organizations
- ├── Creates/deletes organizations
- ├── Accesses system settings, audit log, backup/restore
- └── Cannot be scoped to a single org
+Amministratore globale (role=admin, org_id=NULL)
+ ├── Vede e gestisce TUTTE le organizzazioni
+ ├── Crea ed elimina le organizzazioni
+ ├── Accede alle impostazioni di sistema, al log di audit, a backup e ripristino
+ └── Non può essere limitato a una sola organizzazione
 
-Org Admin (role=admin, org_id=N)
- ├── Sees ONLY their organization (siloed)
- ├── Invites and manages users in their org
- ├── Configures gateways, tags, alarms, recipes, shifts
- ├── Downloads edge installer ZIP
- ├── Manages webhooks
- └── Cannot access other orgs or system settings
+Amministratore di organizzazione (role=admin, org_id=N)
+ ├── Vede SOLO la propria organizzazione (isolata)
+ ├── Invita e gestisce gli utenti della propria organizzazione
+ ├── Configura gateway, tag, allarmi, ricette, turni
+ ├── Scarica lo ZIP dell'installer edge
+ ├── Gestisce i webhook
+ └── Non accede ad altre organizzazioni né alle impostazioni di sistema
 
-Org User (role=user, org_id=N)
- ├── Read-only: dashboard, trends, alarms, KPIs, OEE
- ├── Can acknowledge alarms
- └── Cannot create, edit, or delete any configuration
+Utente di organizzazione (role=user, org_id=N)
+ ├── Sola lettura: dashboard, trend, allarmi, KPI, OEE
+ ├── Può confermare gli allarmi
+ └── Non può creare, modificare o eliminare alcuna configurazione
 
-Assessor (role=assessor, org_id=N or NULL)
- ├── Runs OT security assessments in its own organization and in the ones it is assigned to
- ├── Reaches an assigned organization through the assessment routes only
- ├── Reaches its incidents only as a member of its incident team (docs/modules/NIS2_INCIDENTS.md)
- └── Elsewhere an Org User (docs/modules/ASSESSMENT.md)
+Valutatore (role=assessor, org_id=N o NULL)
+ ├── Esegue gli assessment di sicurezza OT nella propria organizzazione e in quelle assegnate
+ ├── Raggiunge un'organizzazione assegnata solo tramite le route degli assessment
+ ├── Raggiunge i suoi incidenti solo come membro del team incidenti (docs/modules/NIS2_INCIDENTS.md)
+ └── Altrove è un Utente di organizzazione (docs/modules/ASSESSMENT.md)
 ```
 
-## What org admin can do without calling you
+## Cosa può fare l'amministratore di organizzazione senza chiamarvi
 
-Everything from the **Infrastructure** panel (server icon in sidebar):
-- Invite users by email → they receive a link and create their own account
-- Download the pre-configured edge installer ZIP (no manual .env editing)
-- Add/edit/delete gateways and tags
-- Configure alarm thresholds per tag
-- Create recipes (named setpoints)
-- Manage webhooks for external integrations
-- View edge online/offline status in real time
+Tutto dal pannello **Infrastruttura** (icona del server nella barra laterale):
+- Invitare utenti via e-mail: ricevono un link e creano il proprio account
+- Scaricare lo ZIP dell'installer edge già configurato (nessuna modifica manuale di `.env`)
+- Aggiungere, modificare ed eliminare gateway e tag
+- Configurare le soglie di allarme per tag
+- Creare ricette (insiemi di setpoint con un nome)
+- Gestire i webhook per le integrazioni esterne
+- Vedere in tempo reale lo stato online/offline degli edge
 
-## Customer onboarding flow
+## Flusso di onboarding dei clienti
 
-Everything is automated — zero manual work per customer after initial setup.
+Tutto è automatico: nessun lavoro manuale per cliente dopo la configurazione
+iniziale.
 
 ```mermaid
 flowchart TD
-    A[Global admin creates the organization in the UI] --> B["The platform provisions:<br/>Mosquitto DynSec user org-{id} with ACL on uns/{org_id}/#<br/>organization MQTT credentials stored in the database"]
-    B --> C["Org admin invites users<br/>(Users → Invites → e-mail)"]
-    C --> D["The user receives a one-time link<br/>(/accept-invite?token=…)"]
-    D --> E[The user sets a password and signs in: only their organization is visible]
+    A[L'amministratore globale crea l'organizzazione nella UI] --> B["La piattaforma predispone:<br/>utente Mosquitto DynSec org-{id} con ACL su uns/{org_id}/#<br/>credenziali MQTT dell'organizzazione salvate nel database"]
+    B --> C["L'amministratore di organizzazione invita gli utenti<br/>(Utenti → Inviti → e-mail)"]
+    C --> D["L'utente riceve un link monouso<br/>(/accept-invite?token=…)"]
+    D --> E[L'utente imposta una password e accede: vede solo la sua organizzazione]
 ```
 
-**Edge device setup** (also zero manual config for customer):
-1. Org admin clicks "Download Edge Installer"
-2. Gets a ZIP with `docker-compose.yml` + `.env` pre-filled with their MQTT credentials
-3. Runs `docker compose up -d` on their industrial PC
-4. Edge appears as "Online" in their dashboard within 30 seconds
+**Configurazione del dispositivo edge** (anche qui nessuna configurazione
+manuale per il cliente):
+1. L'amministratore di organizzazione scarica l'installer edge
+2. Ottiene uno ZIP con `docker-compose.yml` + `.env` già compilato con le sue credenziali MQTT
+3. Esegue `docker compose up -d` sul suo PC industriale
+4. Entro 30 secondi l'edge compare come "Online" nella sua dashboard

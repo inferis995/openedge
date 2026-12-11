@@ -1,50 +1,52 @@
-# Maintenance management (CMMS)
+# Gestione della manutenzione (CMMS)
 
-The module `cmms` (pack **Produzione**, requires `maintenance`, on by
-default — [MODULES.md](../reference/MODULES.md)) extends the maintenance windows into a
-maintenance management system: an asset registry, work orders from alarms,
-HVAC faults, plans and by hand, the technician's flow on the phone, spare
-parts, labor and costs, and the reliability figures. Switching
-`maintenance` off switches `cmms` off with it.
+Il modulo `cmms` (pacchetto **Produzione**, richiede `maintenance`, attivo per
+impostazione predefinita — [MODULES.md](../reference/MODULES.md)) estende le
+finestre di manutenzione in un sistema di gestione della manutenzione: un
+registro dei cespiti, ordini di lavoro da allarmi, guasti HVAC, piani e
+manuali, il flusso del tecnico sul telefono, ricambi, manodopera e costi, e
+gli indicatori di affidabilità. Spegnere `maintenance` spegne anche `cmms`.
 
-- Code: [`internal/cmms`](../../internal/cmms) (state machine, MTBF/MTTR and
-  backlog, store, plans, report section), handlers in
-  [`internal/handlers/cmms.go`](../../internal/handlers/cmms.go), wiring in
+- Codice: [`internal/cmms`](../../internal/cmms) (macchina a stati,
+  MTBF/MTTR e backlog, store, piani, sezione di report), handler in
+  [`internal/handlers/cmms.go`](../../internal/handlers/cmms.go), cablaggio in
   [`services/core-api/buildings.go`](../../services/core-api/buildings.go),
-  tables in [`internal/db/buildings.go`](../../internal/db/buildings.go).
+  tabelle in [`internal/db/buildings.go`](../../internal/db/buildings.go).
 - UI: **Manutenzione → Ordini di lavoro** (`/cmms`), **Cespiti e piani**
-  (`/cmms/assets`), **Ricambi** (`/cmms/parts`), and on the phone (the PWA,
-  [MOBILE.md](MOBILE.md)) **I miei interventi** (`/m/work-orders`, linked from
-  the app's home).
+  (`/cmms/assets`), **Ricambi** (`/cmms/parts`), e sul telefono (la PWA,
+  [MOBILE.md](MOBILE.md)) **I miei interventi** (`/m/work-orders`, collegato
+  dalla home dell'app).
 
-## Assets
+## Cespiti
 
-An asset has a code (unique in the organization), a name, kind, location,
-manufacturer, model, serial, installation date, criticality (1–5), and is
-**linked** to what the platform knows of it: a machine (`machine_id`), an
-HVAC unit of FDD (`equipment_id`), an airport gate (`gate_id`). Its **run
-hours** and **cycles** come from tags (often calculated tags: the integral of
-a running state, a counter of starts — [CALCULATED_TAGS.md](CALCULATED_TAGS.md)).
+Un cespite ha un codice (unico nell'organizzazione), un nome, tipo,
+ubicazione, costruttore, modello, matricola, data di installazione,
+criticità (1–5), ed è **collegato** a ciò che la piattaforma ne conosce: una
+macchina (`machine_id`), un'unità HVAC dell'FDD (`equipment_id`), un gate
+aeroportuale (`gate_id`). Le sue **ore di funzionamento** e i suoi **cicli**
+provengono da tag (spesso tag calcolati: l'integrale di uno stato di marcia,
+un contatore di avviamenti — [CALCULATED_TAGS.md](CALCULATED_TAGS.md)).
 
-Assets and work orders carry the organization's custom fields (a
-supplier's contract number, a failure cause, a permit number): forms,
-columns, filters, CSV, reports, the work order on the technician's phone
-([CUSTOM_FIELDS.md](CUSTOM_FIELDS.md)). A work order's fields are the
-technicians' to fill unless a field says otherwise; a plan's work order gets
-the defaults.
+Cespiti e ordini di lavoro portano i campi personalizzati
+dell'organizzazione (il numero di contratto di un fornitore, una causa di
+guasto, un numero di permesso): moduli, colonne, filtri, CSV, report,
+l'ordine di lavoro sul telefono del tecnico
+([CUSTOM_FIELDS.md](CUSTOM_FIELDS.md)). I campi di un ordine di lavoro sono
+compilati dai tecnici, salvo diversa indicazione del campo; l'ordine di
+lavoro di un piano riceve i valori predefiniti.
 
-## Work orders
+## Ordini di lavoro
 
 | | |
 |---|---|
-| `number` | `WO-{year}-{00001}`, per organization |
-| `source` | `manual`, `alarm`, `fdd`, `schedule`, `condition` (with `source_ref`, `plan_id`) |
-| `kind` | `corrective` (counts for MTBF/MTTR) or `preventive` (from plans) |
+| `number` | `WO-{year}-{00001}`, per organizzazione |
+| `source` | `manual`, `alarm`, `fdd`, `schedule`, `condition` (con `source_ref`, `plan_id`) |
+| `kind` | `corrective` (conta per MTBF/MTTR) o `preventive` (dai piani) |
 | `priority` | `low`, `medium`, `high`, `urgent` |
 | `assignee`, `due_at`, `description`, `notes` | |
-| checklist, parts, labor, photos, history | below |
+| checklist, ricambi, manodopera, foto, storico | vedi sotto |
 
-States and actions:
+Stati e azioni:
 
 ```
 open ──assign──▶ assigned ──start──▶ in_progress ──complete──▶ completed ──close──▶ closed
@@ -53,118 +55,125 @@ open ──assign──▶ assigned ──start──▶ in_progress ──compl
   cancel ◀──────────┴── (open, assigned, on_hold) ──▶ cancelled
 ```
 
-`start` sets `started_at` the first time (and assigns the one who starts an
-unassigned order), `complete` needs **every checklist step done** and sets
-`completed_at`, `reopen` clears it, `close` sets `closed_at`. Every change is
-in the history (`from`, `to`, action, who, note). Members of the
-organization open work orders and carry them out; changing their terms or
-deleting them is the administrators'.
+`start` imposta `started_at` la prima volta (e assegna l'ordine non
+assegnato a chi lo avvia), `complete` richiede **tutti i passi della
+checklist completati** e imposta `completed_at`, `reopen` lo azzera, `close`
+imposta `closed_at`. Ogni modifica è nello storico (`from`, `to`, azione,
+chi, nota). I membri dell'organizzazione aprono ed eseguono gli ordini di
+lavoro; modificarne i termini o cancellarli spetta agli amministratori.
 
-- **From an alarm**: `POST /api/cmms/work-orders {"source": "alarm",
-  "source_ref": <alarm id>}` — the title and description from the alarm, the
-  asset of the alarm tag's machine, the priority from the severity.
-- **From an HVAC fault**: `POST /api/fdd/faults/{id}/work-order` (or the
-  same with `"source": "fdd"`) — the unit's asset, the priority from the
-  severity (critical → urgent, warning → high), the recommended action as
-  the checklist, the cost and the evidence in the description; the fault
-  points at it.
-- One active work order per alarm or fault: a second one answers 409 with
-  the first one's id.
+- **Da un allarme**: `POST /api/cmms/work-orders {"source": "alarm",
+  "source_ref": <alarm id>}` — titolo e descrizione dall'allarme, il cespite
+  della macchina del tag dell'allarme, la priorità dalla gravità.
+- **Da un guasto HVAC**: `POST /api/fdd/faults/{id}/work-order` (o lo stesso
+  con `"source": "fdd"`) — il cespite dell'unità, la priorità dalla gravità
+  (critical → urgent, warning → high), l'azione raccomandata come checklist,
+  il costo e le evidenze nella descrizione; il guasto punta all'ordine.
+- Un solo ordine di lavoro attivo per allarme o guasto: un secondo risponde
+  409 con l'id del primo.
 
-**Spare parts** (`/api/cmms/parts`): code, name, unit, stock, minimum stock,
-unit cost. A part used on a work order leaves the stock (more than the stock
-is refused unless `force`); returning it puts it back. Deliveries and
-corrections: `POST /parts/{id}/stock {"delta": n}`.
+**Ricambi** (`/api/cmms/parts`): codice, nome, unità, giacenza, scorta
+minima, costo unitario. Un ricambio usato su un ordine di lavoro esce dalla
+giacenza (oltre la giacenza è rifiutato salvo `force`); restituirlo lo
+rimette in giacenza. Carichi e rettifiche:
+`POST /parts/{id}/stock {"delta": n}`.
 
-**Labor**: hours per line (at most 24), at the line's rate or the settings'
-(`labor_rate`). The work order's `labor_hours`, `labor_cost`, `parts_cost`
-and `total_cost` are kept in step.
+**Manodopera**: ore per riga (al massimo 24), alla tariffa della riga o a
+quella delle impostazioni (`labor_rate`). `labor_hours`, `labor_cost`,
+`parts_cost` e `total_cost` dell'ordine di lavoro sono tenuti allineati.
 
-**Photos**: `POST /work-orders/{id}/photos` (multipart field `photo`, JPEG,
-PNG, WebP or HEIC, the type read from the bytes), stored on the server in the
-database, at most `photo_max_kb` (5 MB by default; over it 413) and 20 per
-work order; served by `GET /work-orders/{id}/photos/{photo}` to the
-organization only.
+**Foto**: `POST /work-orders/{id}/photos` (campo multipart `photo`, JPEG,
+PNG, WebP o HEIC, con il tipo letto dai byte), salvate sul server nel
+database, al massimo `photo_max_kb` (5 MB per impostazione predefinita; oltre
+413) e 20 per ordine di lavoro; servite da
+`GET /work-orders/{id}/photos/{photo}` solo all'organizzazione.
 
-**Signed closing (Compliance pack)**: an organization with the `esignature`
-module can require an electronic signature to close a work order (action
-`workorder.close`, off by default; **Compliance → Firme elettroniche**). The
-close then answers 428 `signature_required` until it carries one, and the web
-UI's signature dialog asks for it. The record signed is the work done —
-number, title, asset, completion time, notes, the checklist with who ticked
-each step, the parts, hours, cost and photos — not the state, so the
-signature stays current after the closing and goes stale only if the work is
-changed after a reopening. Under the two-person rule the user who completed
-the work order cannot sign its closing. A closed work order can also be
-approved on its own (`record.approve`, record type `cmms_work_order`).
+**Chiusura firmata (pacchetto Compliance)**: un'organizzazione con il modulo
+`esignature` può richiedere una firma elettronica per chiudere un ordine di
+lavoro (azione `workorder.close`, spenta per impostazione predefinita;
+**Compliance → Firme elettroniche**). La chiusura risponde allora 428
+`signature_required` finché non ne porta una, e la finestra di firma della
+web UI la richiede. Il record firmato è il lavoro svolto — numero, titolo,
+cespite, ora di completamento, note, la checklist con chi ha spuntato ogni
+passo, i ricambi, le ore, il costo e le foto — non lo stato, così la firma
+resta valida dopo la chiusura e diventa obsoleta solo se il lavoro viene
+modificato dopo una riapertura. Con la regola dei quattro occhi l'utente che
+ha completato l'ordine di lavoro non può firmarne la chiusura. Un ordine di
+lavoro chiuso può anche essere approvato separatamente (`record.approve`,
+tipo di record `cmms_work_order`).
 
-**Audit trail**: every change goes to the audit trail, by the handlers'
-own records (`cmms.work_order.*`) or, for the routes without one (checklist,
-labor, a part returned), by the router's change middleware, which names the
-route and its parameters. A photo is recorded by id and size, never its bytes.
+**Audit trail**: ogni modifica va nell'audit trail, tramite i record propri
+degli handler (`cmms.work_order.*`) o, per le route che non ne hanno
+(checklist, manodopera, un ricambio restituito), tramite il middleware delle
+modifiche del router, che registra la route e i suoi parametri. Una foto è
+registrata per id e dimensione, mai i suoi byte.
 
-## The technician on the phone
+## Il tecnico sul telefono
 
-`/m/work-orders` lists the work orders assigned to me (`?mine=1`), then one
-at a time with big buttons: start, tick the checklist, add hours, take a
-photo with the phone's camera (`<input capture>`), complete with notes —
-the completion stays disabled while a step is open. Nothing but the API above:
-the acceptance run carries out the whole flow as an operator.
+`/m/work-orders` elenca gli ordini di lavoro assegnati a me (`?mine=1`), poi
+uno alla volta con pulsanti grandi: avvia, spunta la checklist, aggiungi ore,
+scatta una foto con la fotocamera del telefono (`<input capture>`), completa
+con note — il completamento resta disabilitato finché un passo è aperto.
+Solo l'API descritta sopra: il test di accettazione esegue l'intero flusso
+come operatore.
 
-## Plans
+## Piani
 
-| Kind | Due |
+| Tipo | Scadenza |
 |---|---|
-| `calendar` | every `interval_days` since the last completion (or since the plan was made) |
-| `run_hours`, `cycles` | when the asset's run hours or cycles tag has advanced `interval_value` since the last completion (the first reading starts the count; a counter that went back was reset and counts from zero) |
+| `calendar` | ogni `interval_days` dall'ultimo completamento (o dalla creazione del piano) |
+| `run_hours`, `cycles` | quando il tag delle ore di funzionamento o dei cicli del cespite è avanzato di `interval_value` dall'ultimo completamento (la prima lettura avvia il conteggio; un contatore tornato indietro è stato azzerato e conta da zero) |
 
-Every 5 minutes (on the active server, skipping the organizations without
-the module) each enabled plan that is due and has no open work order makes
-one (`schedule` or `condition`, `preventive`, its checklist and priority);
-completing it restarts the count. A plan never piles up.
+Ogni 5 minuti (sul server attivo, saltando le organizzazioni senza il modulo)
+ogni piano abilitato e scaduto che non ha un ordine di lavoro aperto ne crea
+uno (`schedule` o `condition`, `preventive`, con la sua checklist e la sua
+priorità); completarlo fa ripartire il conteggio. Un piano non accumula mai
+ordini.
 
-## KPIs
+## KPI
 
-`GET /api/cmms/kpis?from=&to=` (default the last 30 days): work orders
-opened and completed, corrective and preventive, the preventive share,
-labor hours and cost, parts cost, the **backlog** (open, overdue, by
-priority and state, mean age in days), and per asset over the period,
-from the corrective work orders completed in it:
+`GET /api/cmms/kpis?from=&to=` (predefinito: gli ultimi 30 giorni): ordini di
+lavoro aperti e completati, correttivi e preventivi, la quota preventiva, ore
+e costo di manodopera, costo dei ricambi, il **backlog** (aperti, scaduti, per
+priorità e stato, età media in giorni), e per cespite nel periodo, dagli
+ordini correttivi completati in esso:
 
-- **MTTR** = mean of (completed − started), from the opening when never
-  started, clipped to the period;
-- **MTBF** = (period − total repair time) / failures;
-- availability = (period − repair time) / period.
+- **MTTR** = media di (completamento − avvio), dall'apertura se mai avviato,
+  limitata al periodo;
+- **MTBF** = (periodo − tempo totale di riparazione) / guasti;
+- disponibilità = (periodo − tempo di riparazione) / periodo.
 
-An asset without failures has neither (the period is too short to say).
+Un cespite senza guasti non ha né l'uno né l'altro (il periodo è troppo breve
+per dirlo).
 
-## On the namespace
+## Sul namespace
 
-`…/{machine}/_events/workorder` for a work order of an asset linked to a
-machine: `work_order_id`, `number`, `title`, `event` (`create` or the
-action), `status`, `previous`, `priority`, `source`, `source_ref`,
-`assignee`, `asset`, `ts` ([ADR 0001](../adr/0001-unified-namespace.md)).
+`…/{machine}/_events/workorder` per un ordine di lavoro di un cespite
+collegato a una macchina: `work_order_id`, `number`, `title`, `event`
+(`create` o l'azione), `status`, `previous`, `priority`, `source`,
+`source_ref`, `assignee`, `asset`, `ts`
+([ADR 0001](../adr/0001-unified-namespace.md)).
 
-## Reports
+## Report
 
-Section `cmms_summary` and the shipped template `cmms-monthly`
+Sezione `cmms_summary` e il modello fornito `cmms-monthly`
 ([REPORTS.md](REPORTS.md)).
 
 ## API
 
-All under `/api/cmms`, `RequireModule(cmms)`.
+Tutto sotto `/api/cmms`, `RequireModule(cmms)`.
 
-| Method | Path | |
+| Metodo | Percorso | |
 |---|---|---|
 | GET/PUT | `/settings` | `labor_rate`, `currency`, `photo_max_kb` |
-| GET/POST, GET/PUT/DELETE | `/assets`, `/assets/{id}` | the asset with its work orders and plans |
-| GET/POST, PUT/DELETE | `/parts`, `/parts/{id}` | `?low=1` to reorder |
+| GET/POST, GET/PUT/DELETE | `/assets`, `/assets/{id}` | il cespite con i suoi ordini di lavoro e piani |
+| GET/POST, PUT/DELETE | `/parts`, `/parts/{id}` | `?low=1` per i ricambi da riordinare |
 | POST | `/parts/{id}/stock` | `{delta}` |
 | GET/POST, PUT/DELETE | `/plans`, `/plans/{id}` | |
 | GET/POST | `/work-orders` | `?status=&mine=1&asset_id=&source=&q=` |
 | GET/PUT/DELETE | `/work-orders/{id}` | |
 | POST | `/work-orders/{id}/actions` | `{action, assignee?, notes?}` |
-| POST, PUT | `/work-orders/{id}/checklist`, `/checklist/{item}` | add a step; `{done, note}` |
+| POST, PUT | `/work-orders/{id}/checklist`, `/checklist/{item}` | aggiunge un passo; `{done, note}` |
 | POST, DELETE | `/work-orders/{id}/parts`, `/parts/{line}` | `{part_id, qty, force}` |
 | POST | `/work-orders/{id}/labor` | `{hours, who?, rate?, note?}` |
 | POST, GET, DELETE | `/work-orders/{id}/photos`, `/photos/{photo}` | |
@@ -172,11 +181,11 @@ All under `/api/cmms`, `RequireModule(cmms)`.
 
 CLI: `openedge cmms work-orders|create|assign|start|hold|resume|complete|close|reopen|cancel|check|part|labor|photo|assets|parts|plans|kpis`.
 MCP: `list_work_orders`, `create_work_order`, `act_on_work_order`,
-`list_cmms_assets`, `list_spare_parts`, `get_cmms_kpis` (and
-`create_work_order_from_fault` of FDD).
+`list_cmms_assets`, `list_spare_parts`, `get_cmms_kpis` (e
+`create_work_order_from_fault` dell'FDD).
 
-## Switched off
+## Modulo spento
 
-The routes answer 403 `module_disabled`, the plans make nothing, the FDD
-fault's "work order" button and endpoint answer that the module is off,
-the report section says so. Nothing is deleted.
+Le route rispondono 403 `module_disabled`, i piani non creano nulla, il
+pulsante e l'endpoint "ordine di lavoro" del guasto FDD rispondono che il
+modulo è spento, la sezione di report lo segnala. Nulla viene cancellato.

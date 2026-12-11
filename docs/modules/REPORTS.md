@@ -1,24 +1,26 @@
-# Scheduled reports
+# Report programmati
 
-Reports are part of the core (`reports` in [`MODULES.md`](../reference/MODULES.md)): every
-organization has them, nothing to switch on. Next to the CSV exports and the
-monthly service report, an organization can define **templates**, have them
-generated on a **schedule** as **PDF and Excel**, keep them in an **archive**
-and **email** them — attached, or as a signed link when they are large.
+I report fanno parte del nucleo (`reports` in
+[`MODULES.md`](../reference/MODULES.md)): ogni organizzazione li ha, nulla da
+attivare. Accanto agli export CSV e al report di servizio mensile,
+un'organizzazione può definire **modelli**, farli generare secondo una
+**pianificazione** in **PDF ed Excel**, conservarli in un **archivio** e
+inviarli via **email** — come allegato, o come link firmato quando sono
+grandi.
 
-Code: [`internal/reports`](../../internal/reports) (periods, bands, cron,
-aggregates, PDF and Excel rendering, queue), handlers in
+Codice: [`internal/reports`](../../internal/reports) (periodi, fasce, cron,
+aggregati, generazione PDF ed Excel, coda), handler in
 [`internal/handlers/scheduled_reports.go`](../../internal/handlers/scheduled_reports.go),
-tables in [`internal/db/reports.go`](../../internal/db/reports.go), UI under
+tabelle in [`internal/db/reports.go`](../../internal/db/reports.go), UI in
 **Report → Report programmati**.
 
-## Templates
+## Modelli
 
-A template is a JSON document, stored per organization
-(`report_templates.definition`). It is generic on purpose: the energy
-monthly report with F1/F2/F3 columns, an OEE shift report and a HACCP
-temperature log are all a header and a list of sections, so a vertical pack
-can ship a template without new code.
+Un modello è un documento JSON, salvato per organizzazione
+(`report_templates.definition`). È volutamente generico: il report
+energetico mensile con colonne F1/F2/F3, un report OEE di turno e un registro
+temperature HACCP sono tutti un'intestazione e un elenco di sezioni, così un
+pacchetto verticale può fornire un modello senza nuovo codice.
 
 ```json
 {
@@ -38,92 +40,99 @@ can ship a template without new code.
 }
 ```
 
-| Section | What it shows |
+| Sezione | Cosa mostra |
 |---|---|
-| `table` | one row per tag, one column per aggregate; with `by_band` also one column per band and a row with the hours of each band |
-| `chart` | `line` or `bar` (`stacked`), one series per tag (at most 12), a point per hour or per day (`interval`: `auto` is hours up to two days, days beyond); a pack's section may also draw a `radar` (one axis per label) |
-| `kpi` | tiles: a tag's aggregate over the whole period or over one band |
-| `alarms` | counts by severity, acknowledged and still active, the tags with most alarms (`top`), the list (`list`, at most `limit`) |
-| `alarm_kpi` | the alarm system's performance over the period (ISA-18.2, [ALARMS.md](ALARMS.md)): alarms per operator per 10 minutes, peak, % of time in flood, top-10 share, MTTA, MTTR, stale, standing, shelved, out of service, fleeting as tiles; the bad actors and the chattering alarms as tables |
-| `text` | free text; `{{organization}}`, `{{site}}`, `{{period}}`, `{{title}}` are filled in |
-| `mes_oee`, `mes_orders`, `mes_downtime`, `mes_spc`, `mes_interconnection`, `mes_energy_savings` | the MES sections ([MES.md](MES.md#reports)): OEE, orders, downtime Pareto with MTBF/MTTR, SPC summary, the machines' interconnection evidence for the tax credit, and the energy-savings section; `params` `{"machines": […], "characteristics": […]}` narrow them |
-| `fdd_faults` | the HVAC faults active in the period, costliest first, with what each cost over it and the recommended actions ([BUILDINGS.md](BUILDINGS.md)); `params` `{"equipment_id": n}` narrows it |
-| `airport_kpis`, `airport_chargeback`, `airport_hvac_savings` | the airport's KPIs (kWh per passenger, availability, response times), PCA and 400 Hz per airline, the flight-driven HVAC's saving per gate ([AIRPORT.md](AIRPORT.md)) |
-| `cmms_summary` | work orders, backlog, labor and parts cost, MTBF and MTTR per asset ([CMMS.md](CMMS.md)) |
-| `quality_8d` | one discipline (`params` `{"capa_id": n, "d": 1..8}`) of a CAPA's 8D report; the shipped template `capa-8d` has the eight ([QUALITY_NC.md](QUALITY_NC.md)) |
-| `quality_nc_summary` | non-conformities, the defect Pareto, the cost of poor quality by month, CAPA on time ([QUALITY_NC.md](QUALITY_NC.md)) |
-| `assessment_overview`, `assessment_summary`, `assessment_domains`, `assessment_sl`, `assessment_gaps`, `assessment_roadmap`, `assessment_delta`, `assessment_method`, `assessment_answers`, `assessment_evidence` | an OT security assessment (`params` `{"assessment_id": n, "limit": n, "brief": bool}`): cover and scope, the summary, scores per domain, SL-A against SL-T per zone (radar), gaps by risk, the roadmap, the comparison with the previous one, method and sources, the annexes of answers and evidence; the shipped templates `assessment-executive` and `assessment-technical` ([ASSESSMENT.md](ASSESSMENT.md)) |
-| `nis2_incident_report` | one stage's notification of a NIS2 incident (`params` `{"incident_id": n, "stage": "early_warning\|notification\|intermediate\|final\|progress", "report_id": n}`): the entity's identity and the stage's fields filled from the record with what is missing, the deadlines; with `report_id`, the frozen snapshot of what was sent with its fingerprint; the shipped template `nis2-incident-report` ([NIS2_INCIDENTS.md](NIS2_INCIDENTS.md)) |
-| `nis2_incident_kpis` | the organization's NIS2 incidents in the report's period, drills left out: totals, by category and severity, deadlines met per stage |
-| `ot_asset_inventory`, `ot_vulnerabilities_by_zone`, `ot_zones_conduits` | the OT asset inventory (`params` `{"assessment_id": n, "limit": n, "brief": bool}`: the zones an assessment's zones refer to, or the whole inventory): the assets with their sources, the vulnerabilities per zone with exposure and KEV, the zone and conduit diagram (drawn in the PDF) with the non-conformant flows; the shipped template `ot-security-inventory`, and the three in `assessment-technical` ([OT_ASSETS.md](OT_ASSETS.md)) |
-| `ot_risk_heatmap`, `ot_risk_register` | the OT risk assessment (`params` `{"assessment_id": n, "limit": n}`): the inherent and residual heat maps (drawn in the PDF, coloured by band) with the SL-T suggested per zone, and the risk register; the shipped template `ot-risk-assessment`, and both in `assessment-technical` after the inventory's ([OT_RISK.md](OT_RISK.md)) |
-| `labor_summary` | operator hours (direct, setup, indirect) by activity and the efficiency of the period's orders ([LABOR.md](LABOR.md)) |
+| `table` | una riga per tag, una colonna per aggregato; con `by_band` anche una colonna per fascia e una riga con le ore di ciascuna fascia |
+| `chart` | `line` o `bar` (`stacked`), una serie per tag (al massimo 12), un punto per ora o per giorno (`interval`: `auto` sono ore fino a due giorni, giorni oltre); la sezione di un pacchetto può anche disegnare un `radar` (un asse per etichetta) |
+| `kpi` | riquadri: l'aggregato di un tag sull'intero periodo o su una fascia |
+| `alarms` | conteggi per gravità, riconosciuti e ancora attivi, i tag con più allarmi (`top`), l'elenco (`list`, al massimo `limit`) |
+| `alarm_kpi` | le prestazioni del sistema di allarme nel periodo (ISA-18.2, [ALARMS.md](ALARMS.md)): allarmi per operatore ogni 10 minuti, picco, % di tempo in flood, quota dei primi 10, MTTA, MTTR, stale, standing, accantonati, fuori servizio, fleeting come riquadri; i bad actor e gli allarmi chattering come tabelle |
+| `text` | testo libero; `{{organization}}`, `{{site}}`, `{{period}}`, `{{title}}` vengono compilati |
+| `mes_oee`, `mes_orders`, `mes_downtime`, `mes_spc`, `mes_interconnection`, `mes_energy_savings` | le sezioni MES ([MES.md](MES.md#report)): OEE, ordini, Pareto dei fermi con MTBF/MTTR, riepilogo SPC, le evidenze di interconnessione delle macchine per il credito d'imposta, e la sezione dei risparmi energetici; `params` `{"machines": […], "characteristics": […]}` le restringono |
+| `fdd_faults` | i guasti HVAC attivi nel periodo, dal più costoso, con quanto è costato ciascuno nel periodo e le azioni raccomandate ([BUILDINGS.md](BUILDINGS.md)); `params` `{"equipment_id": n}` la restringe |
+| `airport_kpis`, `airport_chargeback`, `airport_hvac_savings` | i KPI dell'aeroporto (kWh per passeggero, disponibilità, tempi di risposta), PCA e 400 Hz per compagnia, il risparmio della climatizzazione guidata dai voli per gate ([AIRPORT.md](AIRPORT.md)) |
+| `cmms_summary` | ordini di lavoro, backlog, costo di manodopera e ricambi, MTBF e MTTR per cespite ([CMMS.md](CMMS.md)) |
+| `quality_8d` | una disciplina (`params` `{"capa_id": n, "d": 1..8}`) del report 8D di una CAPA; il modello fornito `capa-8d` le contiene tutte e otto ([QUALITY_NC.md](QUALITY_NC.md)) |
+| `quality_nc_summary` | non conformità, il Pareto dei difetti, il costo della non qualità per mese, CAPA in tempo ([QUALITY_NC.md](QUALITY_NC.md)) |
+| `assessment_overview`, `assessment_summary`, `assessment_domains`, `assessment_sl`, `assessment_gaps`, `assessment_roadmap`, `assessment_delta`, `assessment_method`, `assessment_answers`, `assessment_evidence` | un assessment di sicurezza OT (`params` `{"assessment_id": n, "limit": n, "brief": bool}`): copertina e perimetro, la sintesi, i punteggi per dominio, SL-A contro SL-T per zona (radar), le carenze per rischio, il piano di rientro, il confronto con il precedente, metodo e fonti, gli allegati di risposte ed evidenze; i modelli forniti `assessment-executive` e `assessment-technical` ([ASSESSMENT.md](ASSESSMENT.md)) |
+| `nis2_incident_report` | la notifica di una fase di un incidente NIS2 (`params` `{"incident_id": n, "stage": "early_warning\|notification\|intermediate\|final\|progress", "report_id": n}`): l'identità del soggetto e i campi della fase compilati dal record con ciò che manca, le scadenze; con `report_id`, l'istantanea congelata di ciò che è stato inviato con la sua impronta; il modello fornito `nis2-incident-report` ([NIS2_INCIDENTS.md](NIS2_INCIDENTS.md)) |
+| `nis2_incident_kpis` | gli incidenti NIS2 dell'organizzazione nel periodo del report, esercitazioni escluse: totali, per categoria e gravità, scadenze rispettate per fase |
+| `ot_asset_inventory`, `ot_vulnerabilities_by_zone`, `ot_zones_conduits` | l'inventario degli asset OT (`params` `{"assessment_id": n, "limit": n, "brief": bool}`: le zone a cui fanno riferimento le zone di un assessment, o l'intero inventario): gli asset con le loro fonti, le vulnerabilità per zona con esposizione e KEV, il diagramma di zone e condotti (disegnato nel PDF) con i flussi non conformi; il modello fornito `ot-security-inventory`, e le tre sezioni in `assessment-technical` ([OT_ASSETS.md](OT_ASSETS.md)) |
+| `ot_risk_heatmap`, `ot_risk_register` | l'analisi del rischio OT (`params` `{"assessment_id": n, "limit": n}`): le mappe di calore intrinseca e residua (disegnate nel PDF, colorate per fascia) con lo SL-T suggerito per zona, e il registro dei rischi; il modello fornito `ot-risk-assessment`, ed entrambe in `assessment-technical` dopo quelle dell'inventario ([OT_RISK.md](OT_RISK.md)) |
+| `labor_summary` | ore operatore (dirette, di attrezzaggio, indirette) per attività e l'efficienza degli ordini del periodo ([LABOR.md](LABOR.md)) |
 
-A vertical pack adds its own section types (`RegisterSection` in
-[`internal/reports/sections.go`](../../internal/reports/sections.go)): the
-type is accepted in templates, checked and rendered by the pack into the
-same tables, tiles and charts, with its settings in the section's `params`.
-The Energia pack adds `energy_cost`, `energy_balance`, `energy_co2`, `enpi`,
-`energy_yoy` and `energy_peaks` ([ENERGY.md](ENERGY.md)); the MES adds the
-`mes_*` sections above ([MES.md](MES.md#reports)); FDD, the airport and the
-CMMS add `fdd_faults`, `airport_*` and `cmms_summary` with the shipped
-templates `fdd-faults-by-cost`, `airport-monthly` and `cmms-monthly`; the Compliance pack adds
-`haccp_log`, the HACCP log for inspections (monitoring records, deviations
-with their corrective actions and electronic signatures, verifications,
-monitoring gaps; `params` `{"ccps": […], "records": "all"|"deviations"}`), and ships
-the `haccp-daily-log` template ([COMPLIANCE.md](COMPLIANCE.md#haccp)). Every
-generated report is recorded in the audit trail (`report.generate`) with the
-SHA-256 of its files. A section may also check,
-when the template is saved, that what its `params` name is the
-organization's (`SectionKind.Check`).
+Un pacchetto verticale aggiunge i propri tipi di sezione (`RegisterSection`
+in [`internal/reports/sections.go`](../../internal/reports/sections.go)): il
+tipo è accettato nei modelli, verificato e generato dal pacchetto nelle
+stesse tabelle, riquadri e grafici, con le sue impostazioni nei `params`
+della sezione. Il pacchetto Energia aggiunge `energy_cost`,
+`energy_balance`, `energy_co2`, `enpi`, `energy_yoy` ed `energy_peaks`
+([ENERGY.md](ENERGY.md)); il MES aggiunge le sezioni `mes_*` sopra
+([MES.md](MES.md#report)); FDD, l'aeroporto e il CMMS aggiungono
+`fdd_faults`, `airport_*` e `cmms_summary` con i modelli forniti
+`fdd-faults-by-cost`, `airport-monthly` e `cmms-monthly`; il pacchetto
+Compliance aggiunge `haccp_log`, il registro HACCP per le ispezioni
+(registrazioni di monitoraggio, deviazioni con le loro azioni correttive e
+firme elettroniche, verifiche, lacune di monitoraggio; `params`
+`{"ccps": […], "records": "all"|"deviations"}`), e fornisce il modello
+`haccp-daily-log` ([COMPLIANCE.md](COMPLIANCE.md#haccp)). Ogni report
+generato è registrato nell'audit trail (`report.generate`) con lo SHA-256
+dei suoi file. Una sezione può anche verificare, al salvataggio del modello,
+che ciò che indicano i suoi `params` appartenga all'organizzazione
+(`SectionKind.Check`).
 
-**Aggregates**: `avg` (mean of the samples), `min`, `max`, `last`, `sum`,
-`count`, `delta` (growth of a counter such as an energy meter or a piece
-counter: the reading before the period is the starting point; a counter that
-goes down is taken as reset and what it shows after is counted), `integral`
-(time integral per hour of a rate: kW in, kWh out; hours without readings
-count zero).
+**Aggregati**: `avg` (media dei campioni), `min`, `max`, `last`, `sum`,
+`count`, `delta` (incremento di un contatore come un contatore di energia o
+di pezzi: la lettura precedente al periodo è il punto di partenza; un
+contatore che scende è considerato azzerato e ciò che mostra dopo viene
+contato), `integral` (integrale nel tempo per ora di una grandezza di
+portata: kW in ingresso, kWh in uscita; le ore senza letture contano zero).
 
-Every tag of a template must belong to the organization; a tag deleted later
-shows as `tag #N (rimosso)` with no values. Limits: 40 sections, 50 tags per
-section, 24 tiles.
+Ogni tag di un modello deve appartenere all'organizzazione; un tag cancellato
+in seguito compare come `tag #N (rimosso)` senza valori. Limiti: 40 sezioni,
+50 tag per sezione, 24 riquadri.
 
-Shipped starting points (`GET /api/reports/meta`, buttons in the UI): daily
-overview, energy monthly F1/F2/F3, HACCP temperature log. The tags are left
-for the user to pick. A pack ships its own (`RegisterTemplate`): the
-Energia pack's monthly report per cost center, the energy diagnosis summary
-(D.Lgs. 102/2014) and the year over year, which need no tags.
+Punti di partenza forniti (`GET /api/reports/meta`, pulsanti nella UI):
+panoramica giornaliera, energia mensile F1/F2/F3, registro temperature
+HACCP. I tag sono lasciati da scegliere all'utente. Un pacchetto fornisce i
+propri (`RegisterTemplate`): il report mensile per centro di costo del
+pacchetto Energia, la sintesi della diagnosi energetica (D.Lgs. 102/2014) e
+il confronto anno su anno, che non richiedono tag.
 
-## Periods and time zones
+## Periodi e fusi orari
 
-A schedule (or a run) covers a period: `day`, `week` (Monday to Sunday),
-`month` or `custom` (`from`/`to`, dates or RFC 3339, `to` exclusive, at most
-400 days). `offset` is 0 for the current period, -1 for the one that has just
-ended — what a scheduled report almost always wants.
+Una pianificazione (o un'esecuzione) copre un periodo: `day`, `week` (da
+lunedì a domenica), `month` o `custom` (`from`/`to`, date o RFC 3339, `to`
+escluso, al massimo 400 giorni). `offset` è 0 per il periodo corrente, -1
+per quello appena concluso — ciò che un report programmato vuole quasi
+sempre.
 
-Periods are calendar units in the report's time zone, built from the calendar
-(never by adding hours): the day of the spring change has 23 hours, the
-autumn one 25, March 743 hours in Rome. The zone is, in order: the
-schedule's, the header site's (`site_timezones` in the settings), the
-organization's (`timezone` in the settings), then the site's and the
-organization's own time zone (`sites.timezone`, `organizations.timezone`, set
-in Impostazioni › Organizzazione and in the site's edit dialog), the
-server's. With none of them set it is the server's zone, as before the last
-two existed.
+I periodi sono unità di calendario nel fuso orario del report, costruite dal
+calendario (mai aggiungendo ore): il giorno del cambio di primavera ha 23
+ore, quello d'autunno 25, marzo 743 ore a Roma. Il fuso è, nell'ordine:
+quello della pianificazione, quello del sito dell'intestazione
+(`site_timezones` nelle impostazioni), quello dell'organizzazione
+(`timezone` nelle impostazioni), poi il fuso proprio del sito e
+dell'organizzazione (`sites.timezone`, `organizations.timezone`, impostati in
+Impostazioni › Organizzazione e nella finestra di modifica del sito), quello
+del server. Se nessuno è impostato è il fuso del server, come prima che gli
+ultimi due esistessero.
 
-## Time bands
+## Fasce orarie
 
-A **calendar** cuts time into bands: rules over weekday and wall-clock time
-(the first that covers a minute wins), a default band, holidays (fixed dates
-`MM-DD`, single dates `YYYY-MM-DD`, Easter, Easter Monday) that are either a
-band of their own (`holiday_band`) or follow the rules of a weekday
-(`holiday_as`, Sunday by default). Rules are applied day by day in local
-time, so "08:00–19:00" is eleven hours on every day of the year.
+Un **calendario** suddivide il tempo in fasce: regole su giorno della
+settimana e ora locale (vince la prima che copre un minuto), una fascia
+predefinita, festività (date fisse `MM-DD`, date singole `YYYY-MM-DD`,
+Pasqua, Lunedì dell'Angelo) che sono una fascia a sé (`holiday_band`) o
+seguono le regole di un giorno della settimana (`holiday_as`, domenica per
+impostazione predefinita). Le regole sono applicate giorno per giorno in ora
+locale, così "08:00–19:00" sono undici ore in ogni giorno dell'anno.
 
-Shipped presets: `it-arera-f123` (ARERA F1 Mon–Fri 08–19; F2 Mon–Fri 07–08
-and 19–23, Saturday 07–23; F3 the rest, Sundays and national holidays
-including Easter Monday) and `peak-offpeak`. An organization copies one and
-changes it (Settings → Calendari), and a template names it as `calendar:<id>`.
+Preimpostazioni fornite: `it-arera-f123` (ARERA F1 lun–ven 08–19; F2 lun–ven
+07–08 e 19–23, sabato 07–23; F3 il resto, domeniche e festività nazionali
+incluso il Lunedì dell'Angelo) e `peak-offpeak`. Un'organizzazione ne copia
+una e la modifica (Impostazioni → Calendari), e un modello la indica come
+`calendar:<id>`.
 
 ```json
 {
@@ -140,99 +149,109 @@ changes it (Settings → Calendari), and a template names it as `calendar:<id>`.
 }
 ```
 
-## How the numbers are computed
+## Come vengono calcolati i numeri
 
-Reports read the historian's continuous aggregates (`tag_history_1h`, or
-`tag_history_1m` when a cut point is not on a whole hour: a band at 07:30, a
-zone half an hour off UTC). Without TimescaleDB the same buckets are computed
-from `tag_history`. A bucket never straddles a cut point (period edge, band
-edge, chart point), so each band gets exactly its own readings; averages are
-weighted by the number of samples. A month of 50 tags is 36 000 hourly rows.
+I report leggono gli aggregati continui dello storico (`tag_history_1h`, o
+`tag_history_1m` quando un punto di taglio non cade su un'ora intera: una
+fascia alle 07:30, un fuso sfasato di mezz'ora rispetto a UTC). Senza
+TimescaleDB gli stessi intervalli sono calcolati da `tag_history`. Un
+intervallo non scavalca mai un punto di taglio (bordo del periodo, bordo
+della fascia, punto del grafico), così ogni fascia riceve esattamente le
+proprie letture; le medie sono pesate per numero di campioni. Un mese di 50
+tag sono 36 000 righe orarie.
 
-## Rendering
+## Generazione
 
-- **PDF**: `signintech/gopdf` (MIT, pure Go, no CGO, no headless browser),
-  Go fonts from `golang.org/x/image` (BSD). Charts are vector drawings;
-  footer with page n of N; Italian or English figures (`1.234,56`).
-- **Excel**: `excelize`. The report sheet holds real numbers with a number
-  format (the reader can sum and filter); each chart is a native Excel chart
-  over its data, which is on a sheet of its own.
+- **PDF**: `signintech/gopdf` (MIT, Go puro, niente CGO, niente browser
+  headless), font Go da `golang.org/x/image` (BSD). I grafici sono disegni
+  vettoriali; piè di pagina con pagina n di N; numeri all'italiana o
+  all'inglese (`1.234,56`).
+- **Excel**: `excelize`. Il foglio del report contiene numeri veri con un
+  formato numerico (chi legge può sommare e filtrare); ogni grafico è un
+  grafico Excel nativo sui suoi dati, che stanno in un foglio a parte.
 
-## Schedules, queue and high availability
+## Pianificazioni, coda e alta disponibilità
 
-A schedule has a 5-field cron (`0 6 * * *`, `0 7 1 * *`, `*/15 * * * *`,
-`@daily`…) evaluated in its time zone: a time inside the spring-forward gap
-is skipped that day, one in the repeated autumn hour runs once.
+Una pianificazione ha un cron a 5 campi (`0 6 * * *`, `0 7 1 * *`,
+`*/15 * * * *`, `@daily`…) valutato nel suo fuso orario: un orario dentro il
+buco del passaggio all'ora legale viene saltato quel giorno, uno nell'ora
+ripetuta d'autunno viene eseguito una sola volta.
 
-Every 30 seconds each server: queues the due schedules
-(`SELECT … FOR UPDATE SKIP LOCKED`, so with two servers on one database each
-schedule is queued once), then claims jobs the same way (`report_jobs`, a
-15-minute lease: a server that dies mid-job leaves it to the other). A
-standby server (`internal/cluster`) does neither. A run that fails is retried
-after 1, 2, 4, 8 minutes, five attempts in all. A report is generated and
-archived once: if only the email failed, the retry sends the archived files
-again. A schedule that missed runs (the server was down) runs once, for its
-latest missed time.
+Ogni 30 secondi ogni server: accoda le pianificazioni scadute
+(`SELECT … FOR UPDATE SKIP LOCKED`, così con due server sullo stesso
+database ogni pianificazione viene accodata una sola volta), poi prende in
+carico i job allo stesso modo (`report_jobs`, un lease di 15 minuti: un
+server che muore a metà job lo lascia all'altro). Un server in standby
+(`internal/cluster`) non fa né l'una né l'altra cosa. Un'esecuzione fallita
+viene ritentata dopo 1, 2, 4, 8 minuti, cinque tentativi in tutto. Un report
+viene generato e archiviato una sola volta: se è fallita solo l'email, il
+nuovo tentativo invia di nuovo i file archiviati. Una pianificazione che ha
+saltato esecuzioni (il server era spento) viene eseguita una volta, per il
+suo ultimo orario saltato.
 
-## Archive
+## Archivio
 
-Every generated report is kept with its files **in the database**
-(`report_archive`, `report_files`), so both servers of a pair see the same
-archive and a backup carries it. `retention_days` (365 by default) removes
-older ones once an hour.
+Ogni report generato viene conservato con i suoi file **nel database**
+(`report_archive`, `report_files`), così entrambi i server di una coppia
+vedono lo stesso archivio e un backup lo comprende. `retention_days` (365
+per impostazione predefinita) rimuove i più vecchi una volta all'ora.
 
-## Delivery
+## Invio
 
-By email, through the SMTP relay of the alarm notifications (Settings →
-Notifications → Email, `notif_email_enabled` must be on). Recipients are
-users of the organization (their address — users who came through an invite
-have one) and other addresses. Without a relay the report stays in the
-archive marked `not_sent`.
+Via email, tramite il relay SMTP delle notifiche di allarme (Impostazioni →
+Notifiche → Email, `notif_email_enabled` deve essere attivo). I destinatari
+sono utenti dell'organizzazione (il loro indirizzo — gli utenti arrivati
+tramite invito ne hanno uno) e altri indirizzi. Senza un relay il report
+resta in archivio marcato `not_sent`.
 
-Above `link_threshold_kb` (5 MB by default; 0 = always) the email carries a
-**signed download link** per file instead of attachments:
-`/api/reports/download/<token>`, valid `link_ttl_hours` (168 by default). The
-token names one archived file and an expiry, signed with HMAC-SHA256 under a
-key derived from `JWT_SECRET`; nothing is stored and no sign-in is needed.
-Deleting the report revokes it. Links need `OPENEDGE_PUBLIC_URL` (the address
-recipients reach the server at); without it emails always attach the files.
-A user can also make a link from the archive (`POST …/archive/:id/link`).
+Sopra `link_threshold_kb` (5 MB per impostazione predefinita; 0 = sempre)
+l'email porta un **link di download firmato** per file invece degli
+allegati: `/api/reports/download/<token>`, valido `link_ttl_hours` ore (168
+per impostazione predefinita). Il token indica un file archiviato e una
+scadenza, firmati con HMAC-SHA256 con una chiave derivata da `JWT_SECRET`;
+nulla viene memorizzato e non serve accedere. Cancellare il report lo
+revoca. I link richiedono `OPENEDGE_PUBLIC_URL` (l'indirizzo con cui i
+destinatari raggiungono il server); senza di esso le email allegano sempre i
+file. Un utente può anche creare un link dall'archivio
+(`POST …/archive/:id/link`).
 
-## Permissions
+## Permessi
 
-Everyone in the organization lists and downloads the archive, previews saved
-templates and reads templates and schedules. Creating, changing, deleting and
-running take the `can_manage_reports` permission (Users → Permessi), which
-administrators have. Every query is scoped to the organization of the token:
-another organization's ids answer 404.
+Tutti nell'organizzazione elencano e scaricano l'archivio, visualizzano
+l'anteprima dei modelli salvati e leggono modelli e pianificazioni. Creare,
+modificare, cancellare ed eseguire richiedono il permesso
+`can_manage_reports` (Utenti → Permessi), che gli amministratori hanno. Ogni
+query è limitata all'organizzazione del token: gli id di un'altra
+organizzazione rispondono 404.
 
 ## API
 
-All under `/api/reports`, with `RequireAuth` and the organization context.
+Tutto sotto `/api/reports`, con `RequireAuth` e il contesto di
+organizzazione.
 
-| Method | Path | Who | What |
+| Metodo | Percorso | Chi | Cosa |
 |---|---|---|---|
-| GET | `/meta` | all | section types, aggregates, preset calendars, shipped templates |
-| GET / PUT | `/settings` | all / manage | time zone, site zones, retention, link threshold and lifetime |
-| GET | `/recipients` | manage | the organization's users and their address |
-| GET / POST | `/calendars` | all / manage | band calendars (and the presets) |
-| GET / PUT / DELETE | `/calendars/:id` | all / manage / manage | |
-| GET / POST | `/templates` | all / manage | |
-| GET / PUT / DELETE | `/templates/:id` | all / manage / manage | deleting removes its schedules, not its archive |
-| POST | `/templates/:id/preview` | all | `{period, format}` → the file, nothing archived |
-| POST | `/preview` | manage | `{definition, period, format}`: an unsaved template |
-| POST | `/templates/:id/run` | manage | `{period, formats, recipients}` → queued job (202) |
-| GET / POST | `/schedules` | all / manage | |
-| GET / PUT / DELETE | `/schedules/:id` | all / manage / manage | |
-| POST | `/schedules/:id/run` | manage | run now → queued job (202) |
-| GET | `/jobs`, `/jobs/:id` | all | the queue |
-| GET | `/archive`, `/archive/:id` | all | |
-| GET | `/archive/:id/files/:format` | all | download (`pdf`, `xlsx`) |
-| POST | `/archive/:id/link` | all | `{format, ttl_hours \| ttl_seconds}` → `{path, expires_at}` |
-| DELETE | `/archive/:id` | manage | |
-| GET | `/download/:token` | anyone with the link | 410 when expired or altered |
+| GET | `/meta` | tutti | tipi di sezione, aggregati, calendari preimpostati, modelli forniti |
+| GET / PUT | `/settings` | tutti / gestione | fuso orario, fusi dei siti, conservazione, soglia e durata dei link |
+| GET | `/recipients` | gestione | gli utenti dell'organizzazione e il loro indirizzo |
+| GET / POST | `/calendars` | tutti / gestione | calendari delle fasce (e le preimpostazioni) |
+| GET / PUT / DELETE | `/calendars/:id` | tutti / gestione / gestione | |
+| GET / POST | `/templates` | tutti / gestione | |
+| GET / PUT / DELETE | `/templates/:id` | tutti / gestione / gestione | la cancellazione rimuove le sue pianificazioni, non il suo archivio |
+| POST | `/templates/:id/preview` | tutti | `{period, format}` → il file, nulla archiviato |
+| POST | `/preview` | gestione | `{definition, period, format}`: un modello non salvato |
+| POST | `/templates/:id/run` | gestione | `{period, formats, recipients}` → job accodato (202) |
+| GET / POST | `/schedules` | tutti / gestione | |
+| GET / PUT / DELETE | `/schedules/:id` | tutti / gestione / gestione | |
+| POST | `/schedules/:id/run` | gestione | esecuzione immediata → job accodato (202) |
+| GET | `/jobs`, `/jobs/:id` | tutti | la coda |
+| GET | `/archive`, `/archive/:id` | tutti | |
+| GET | `/archive/:id/files/:format` | tutti | download (`pdf`, `xlsx`) |
+| POST | `/archive/:id/link` | tutti | `{format, ttl_hours \| ttl_seconds}` → `{path, expires_at}` |
+| DELETE | `/archive/:id` | gestione | |
+| GET | `/download/:token` | chiunque abbia il link | 410 se scaduto o alterato |
 
-Schedule body:
+Corpo di una pianificazione:
 
 ```json
 { "template_id": 3, "name": "Energia mensile", "cron": "0 7 1 * *", "timezone": "Europe/Rome",
@@ -240,7 +259,7 @@ Schedule body:
   "recipients": {"user_ids": [4], "emails": ["energy@cliente.it"]}, "enabled": true }
 ```
 
-## CLI and MCP
+## CLI e MCP
 
 ```bash
 openedge reports presets                         # sections, aggregates, calendars, shipped templates
@@ -256,24 +275,26 @@ openedge reports download 15 --format xlsx -o report.xlsx
 openedge reports link 15 --format pdf --ttl-hours 48
 ```
 
-MCP tools: `list_report_templates`, `get_report_template`,
+Strumenti MCP: `list_report_templates`, `get_report_template`,
 `save_report_template`, `list_report_schedules`, `save_report_schedule`,
 `run_report`, `list_report_archive`, `get_report_link`.
 
-## Tests
+## Test
 
-- `internal/reports`: periods across DST and month ends, ARERA bands (working
-  day, Saturday, Sunday, holidays, Easter Monday, the 23- and 25-hour days, a
-  month's totals), a band across the missing hour, Easter dates, cron
-  (DST gap skipped, repeated hour once, day fields), aggregates (weighted
-  mean, counter with reset, by band), a whole document rendered to PDF and
-  Excel with the numbers read back; against Postgres
-  (`OPENEDGE_TEST_DSN`): two servers on one queue run each job once and
-  queue a due schedule once, retry with backoff from the archived files, the
-  store scoped by organization, links that expire.
-- `test/acceptance/run.sh`: a daily schedule set for the next minute sends,
-  through a test SMTP server, a PDF and an Excel whose numbers are those of
-  the day's history (read back with pypdf and from the workbook); above the
-  threshold the email carries links that download without signing in, an
-  altered link is refused, a short one expires; another organization's
-  administrator sees and downloads nothing.
+- `internal/reports`: periodi a cavallo dell'ora legale e dei fine mese,
+  fasce ARERA (giorno feriale, sabato, domenica, festività, Lunedì
+  dell'Angelo, i giorni da 23 e 25 ore, i totali di un mese), una fascia a
+  cavallo dell'ora mancante, date di Pasqua, cron (buco dell'ora legale
+  saltato, ora ripetuta una volta, campi del giorno), aggregati (media
+  pesata, contatore con azzeramento, per fascia), un intero documento
+  generato in PDF ed Excel con i numeri riletti; su Postgres
+  (`OPENEDGE_TEST_DSN`): due server su una coda eseguono ogni job una sola
+  volta e accodano una pianificazione scaduta una sola volta, nuovo
+  tentativo con backoff dai file archiviati, lo store limitato per
+  organizzazione, link che scadono.
+- `test/acceptance/run.sh`: una pianificazione giornaliera impostata per il
+  minuto successivo invia, tramite un server SMTP di test, un PDF e un Excel
+  i cui numeri sono quelli dello storico del giorno (riletti con pypdf e dalla
+  cartella di lavoro); sopra la soglia l'email porta link che si scaricano
+  senza accedere, un link alterato è rifiutato, uno breve scade;
+  l'amministratore di un'altra organizzazione non vede e non scarica nulla.
