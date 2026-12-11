@@ -1,70 +1,69 @@
-# OpenEdge documentation
+# Documentazione di OpenEdge
 
-Start with **Getting started**; each module has its own guide. Some guides are
-in Italian, the language of the plants they were first written for.
+Si parte da **Primi passi**; ogni modulo ha la sua guida.
 
-## Getting started
-
-| | |
-|---|---|
-| [Quick start](getting-started/QUICKSTART.md) | Run the stack with Docker, sign in, configure |
-| [Architecture](getting-started/ARCHITECTURE.md) | Services, data flow, multi-tenancy, Unified Namespace, repository layout |
-| [Roles and onboarding](getting-started/ROLES_AND_ONBOARDING.md) | Global admin, org admin, user, assessor; inviting a customer |
-| [Troubleshooting](getting-started/TROUBLESHOOTING.md) | The common problems and their fixes |
-
-## Deploy and operate
+## Primi passi
 
 | | |
 |---|---|
-| [Deployment](deploy/DEPLOYMENT.md) | On-prem (Linux, Windows), TLS, VPS with Traefik, Coolify, monitoring |
-| [High availability](deploy/HIGH_AVAILABILITY.md) | An active/standby pair with streaming replication |
-| [Go-live checklist](deploy/GO-LIVE.md) | What to check before a plant goes into production |
-| [Operator guide](deploy/ONPREM_OPERATOR_GUIDE.md) | The 10-minute reference for the plant floor |
+| [Avvio rapido](getting-started/QUICKSTART.md) | Avviare lo stack con Docker, accedere, configurare |
+| [Architettura](getting-started/ARCHITECTURE.md) | Servizi, flusso dei dati, multi-tenancy, Unified Namespace, struttura del repository |
+| [Ruoli e onboarding](getting-started/ROLES_AND_ONBOARDING.md) | Amministratore globale, amministratore di organizzazione, utente, valutatore; invitare un cliente |
+| [Risoluzione dei problemi](getting-started/TROUBLESHOOTING.md) | I problemi più comuni e come risolverli |
 
-## Modules
+## Installazione ed esercizio
 
-| Pack | Guides |
+| | |
 |---|---|
-| Core | [Alarms (ISA-18.2)](modules/ALARMS.md) · [Calculated tags and rules](modules/CALCULATED_TAGS.md) · [Reports](modules/REPORTS.md) · [HTML widgets](modules/HTML_WIDGETS.md) · [Mobile app (PWA)](modules/MOBILE.md) · [Custom fields](modules/CUSTOM_FIELDS.md) |
-| Produzione / MES | [MES-lite](modules/MES.md) · [Scheduling](modules/SCHEDULING.md) · [Batch (ISA-88)](modules/BATCH.md) · [Labor time](modules/LABOR.md) · [CMMS](modules/CMMS.md) · [GS1](modules/GS1.md) |
-| Qualità | [Non-conformities and CAPA](modules/QUALITY_NC.md) · SPC and traceability in [MES](modules/MES.md) |
-| Edifici / BMS | [HVAC fault detection](modules/BUILDINGS.md) |
-| Energia | [Energy (ISO 50001)](modules/ENERGY.md) |
-| Utility | [Telecontrol, water, renewables](modules/UTILITY.md) |
-| Aeroporti | [Airports](modules/AIRPORT.md) |
-| Analisi avanzata | [Forecasting](modules/FORECASTING.md) |
-| Compliance | [Audit trail, e-signatures, retention, HACCP](modules/COMPLIANCE.md) |
-| Sicurezza OT e NIS2 | [Assessment](modules/ASSESSMENT.md) · [OT assets and zones](modules/OT_ASSETS.md) · [Passive IDS](modules/OT_IDS.md) · [Risk assessment](modules/OT_RISK.md) · [NIS2 incidents](modules/NIS2_INCIDENTS.md) · [SIEM export](modules/SIEM.md) |
+| [Installazione](deploy/DEPLOYMENT.md) | On-prem (Linux, Windows), TLS, VPS con Traefik, Coolify, monitoraggio |
+| [Alta affidabilità](deploy/HIGH_AVAILABILITY.md) | Una coppia attivo/standby con replica in streaming |
+| [Checklist di go-live](deploy/GO-LIVE.md) | Cosa verificare prima che un impianto vada in produzione |
+| [Guida per l'operatore](deploy/ONPREM_OPERATOR_GUIDE.md) | Il riferimento da 10 minuti per il reparto |
 
-## Drivers
+## Moduli
 
-[Drivers](drivers/DRIVERS.md): Modbus TCP/RTU, Siemens S7, OPC UA, MQTT, Redis,
+| Pacchetto | Guide |
+|---|---|
+| Core | [Allarmi (ISA-18.2)](modules/ALARMS.md) · [Tag calcolati e regole](modules/CALCULATED_TAGS.md) · [Report](modules/REPORTS.md) · [Widget HTML](modules/HTML_WIDGETS.md) · [App mobile (PWA)](modules/MOBILE.md) · [Campi personalizzati](modules/CUSTOM_FIELDS.md) |
+| Produzione / MES | [MES-lite](modules/MES.md) · [Schedulazione](modules/SCHEDULING.md) · [Batch (ISA-88)](modules/BATCH.md) · [Tempi di lavoro](modules/LABOR.md) · [CMMS](modules/CMMS.md) · [GS1](modules/GS1.md) |
+| Qualità | [Non conformità e CAPA](modules/QUALITY_NC.md) · SPC e tracciabilità nel [MES](modules/MES.md) |
+| Edifici / BMS | [Diagnostica guasti HVAC](modules/BUILDINGS.md) |
+| Energia | [Energia (ISO 50001)](modules/ENERGY.md) |
+| Utility | [Telecontrollo, acqua, rinnovabili](modules/UTILITY.md) |
+| Aeroporti | [Aeroporti](modules/AIRPORT.md) |
+| Analisi avanzata | [Previsioni](modules/FORECASTING.md) |
+| Compliance | [Audit trail, firme elettroniche, conservazione, HACCP](modules/COMPLIANCE.md) |
+| Sicurezza OT e NIS2 | [Assessment](modules/ASSESSMENT.md) · [Asset OT e zone](modules/OT_ASSETS.md) · [IDS passivo](modules/OT_IDS.md) · [Valutazione del rischio](modules/OT_RISK.md) · [Incidenti NIS2](modules/NIS2_INCIDENTS.md) · [Esportazione SIEM](modules/SIEM.md) |
+
+## Driver
+
+[Driver](drivers/DRIVERS.md): Modbus TCP/RTU, Siemens S7, OPC UA, MQTT, Redis,
 LoRaWAN, BACnet/IP, KNX/IP, M-Bus, wireless M-Bus, SNMP, EtherNet/IP,
 IEC 60870-5-104, DNP3.
 
-## Reference
+## Riferimento
 
 | | |
 |---|---|
-| [Features](reference/FEATURES.md) | Everything OpenEdge does, by area |
-| [Module catalog](reference/MODULES.md) | Core, vertical packs, what each switches on |
-| [REST API](reference/API.md) | Authentication, organizations, webhooks, i3X, endpoints; Swagger spec in [reference/api/](reference/api/) |
-| [CLI and agent skills](reference/CLI.md) | The `openedge` command line and the Claude Code / OpenCode skills |
-| [MCP server](reference/MCP.md) | 275 tools over stdio or Streamable HTTP, OAuth 2.1 |
-| [EU scaling](reference/EU_SCALING.md) | Engineering-unit conversion and the upgrade review |
+| [Funzionalità](reference/FEATURES.md) | Tutto quello che fa OpenEdge, per area |
+| [Catalogo dei moduli](reference/MODULES.md) | Core, pacchetti verticali, cosa attiva ciascuno |
+| [API REST](reference/API.md) | Autenticazione, organizzazioni, webhook, i3X, endpoint; specifica Swagger in [reference/api/](reference/api/) |
+| [CLI e skill per agenti](reference/CLI.md) | La riga di comando `openedge` e le skill per Claude Code / OpenCode |
+| [Server MCP](reference/MCP.md) | 275 tool su stdio o Streamable HTTP, OAuth 2.1 |
+| [Scalatura EU](reference/EU_SCALING.md) | Conversione in unità ingegneristiche e la revisione all'aggiornamento |
 
-## Architecture decisions
+## Decisioni di architettura
 
-- [ADR 0001: the Unified Namespace](adr/0001-unified-namespace.md)
-- [ADR 0002: Sparkplug B on every driver](adr/0002-sparkplug-on-every-driver.md)
+- [ADR 0001: lo Unified Namespace](adr/0001-unified-namespace.md)
+- [ADR 0002: Sparkplug B su ogni driver](adr/0002-sparkplug-on-every-driver.md)
 
-## Development
+## Sviluppo
 
 | | |
 |---|---|
-| [Contributing](../CONTRIBUTING.md) | Setup, checks, pull requests |
-| [Releases](development/RELEASES.md) | Channels, cutting a release, verifying signatures |
-| [Release acceptance](development/RELEASE-ACCEPTANCE.md) | The on-prem acceptance run |
-| [Dependency security](development/DEPENDENCY-SECURITY.md) | Keeping dependencies patched |
-| [MES performance](development/MES_PERFORMANCE.md) | Measurements at the size of a large plant |
-| [Demo plant](../scripts/demo/README.md) | Seed a realistic plant for demos and screenshots |
+| [Contribuire](../CONTRIBUTING.md) | Ambiente, controlli, pull request |
+| [Rilasci](development/RELEASES.md) | Canali, preparare un rilascio, verificare le firme |
+| [Collaudo del rilascio](development/RELEASE-ACCEPTANCE.md) | Il giro di collaudo on-prem |
+| [Sicurezza delle dipendenze](development/DEPENDENCY-SECURITY.md) | Tenere aggiornate le dipendenze |
+| [Prestazioni del MES](development/MES_PERFORMANCE.md) | Misure alla scala di un grande stabilimento |
+| [Impianto dimostrativo](../scripts/demo/README.md) | Popolare un impianto realistico per demo e screenshot |

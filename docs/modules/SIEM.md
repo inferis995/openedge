@@ -1,243 +1,254 @@
-# SIEM export (Sicurezza OT pack)
+# Esportazione SIEM (pacchetto Sicurezza OT)
 
-Module `siem_export` of the **Sicurezza OT e NIS2** pack (`ot_security`,
-[MODULES.md](../reference/MODULES.md)): OpenEdge's security-relevant events streamed to
-the organization's SIEM (and, for the platform's operator, to a SOC that
-watches every organization), with a persistent queue and at-least-once
-delivery.
+Modulo `siem_export` del pacchetto **Sicurezza OT e NIS2** (`ot_security`,
+[MODULES.md](../reference/MODULES.md)): gli eventi di OpenEdge rilevanti per
+la sicurezza inviati in streaming al SIEM dell'organizzazione (e, per
+l'operatore della piattaforma, a un SOC che sorveglia ogni organizzazione),
+con una coda persistente e consegna at-least-once.
 
-Code: [`internal/siem`](../../internal/siem) (encoders, destinations, sender),
-the queue and its triggers in [`internal/db/siem.go`](../../internal/db/siem.go),
-handlers in [`internal/handlers/siem.go`](../../internal/handlers/siem.go), routes
-and the sender in [`services/core-api/nis2.go`](../../services/core-api/nis2.go),
+Codice: [`internal/siem`](../../internal/siem) (encoder, destinazioni,
+mittente), la coda e i suoi trigger in
+[`internal/db/siem.go`](../../internal/db/siem.go), handler in
+[`internal/handlers/siem.go`](../../internal/handlers/siem.go), route e
+mittente in [`services/core-api/nis2.go`](../../services/core-api/nis2.go),
 UI in **Impostazioni › Moduli › Esportazione SIEM**.
 
-## What is sent
+## Cosa viene inviato
 
-| Category | Events | Source | Severity (0–10) |
+| Categoria | Eventi | Fonte | Gravità (0–10) |
 |---|---|---|---|
-| `auth` | sign-in (`login`), **failed sign-in** (`login_failed`), sign-out, MFA, re-authentication for a signature, **lockouts** (`account_locked`, `account_locked_attempt`) | audit trail; `security_events` | 2 success, 5 failure, 8 lockout |
-| `access` | users, roles and permissions, invitations, API keys, connected apps, module switches, assessor assignments, the incident team | audit trail | 6 |
-| `command` | **writes to the plant**: tag writes and releases, recipe loads, batch commands, BACnet schedules, MQTT client writes, any `*.write` | audit trail (the API's and the drivers' own records) | 6 |
-| `config` | every other change through the API (`tags.update`, `rules.create`, …) | audit trail | 4 |
-| `esign` | electronic signatures | audit trail | 3 |
-| `export` | data exported or downloaded | audit trail | 4 |
-| `audit` | audit chain verification, retention runs | audit trail | 4–5 |
-| `alarm` | an alarm raised and each change of its state (acknowledged, cleared, shelved…) | `alarm_events` | critical 9, warning 6, info 3 |
-| `incident` | NIS2 incident changes: created, updated, significance, report submitted, actions, evidence ([NIS2_INCIDENTS.md](NIS2_INCIDENTS.md)) | audit trail (`incident.*`) | by the incident's severity: low 4 … critical 10 |
-| `security` | other `security_events` | `security_events` | by its severity |
-| `ot_finding` | findings of the OT modules to come (asset inventory, vulnerabilities, passive monitoring) | `siem.Enqueue` from Go | the finding's |
+| `auth` | accesso (`login`), **accesso fallito** (`login_failed`), uscita, MFA, riautenticazione per una firma, **blocchi dell'account** (`account_locked`, `account_locked_attempt`) | audit trail; `security_events` | 2 successo, 5 fallimento, 8 blocco |
+| `access` | utenti, ruoli e permessi, inviti, chiavi API, app collegate, attivazione dei moduli, assegnazioni degli assessor, il team incidenti | audit trail | 6 |
+| `command` | **scritture verso l'impianto**: scritture e release di tag, caricamenti di ricette, comandi batch, schedule BACnet, scritture dei client MQTT, qualsiasi `*.write` | audit trail (i record propri dell'API e dei driver) | 6 |
+| `config` | ogni altra modifica tramite l'API (`tags.update`, `rules.create`, …) | audit trail | 4 |
+| `esign` | firme elettroniche | audit trail | 3 |
+| `export` | dati esportati o scaricati | audit trail | 4 |
+| `audit` | verifica della catena di audit, esecuzioni della conservazione | audit trail | 4–5 |
+| `alarm` | un allarme sollevato e ogni cambiamento del suo stato (riconosciuto, rientrato, accantonato…) | `alarm_events` | critical 9, warning 6, info 3 |
+| `incident` | modifiche degli incidenti NIS2: creato, aggiornato, significatività, notifica inviata, azioni, evidenze ([NIS2_INCIDENTS.md](NIS2_INCIDENTS.md)) | audit trail (`incident.*`) | in base alla gravità dell'incidente: low 4 … critical 10 |
+| `security` | altri `security_events` | `security_events` | la sua gravità |
+| `ot_finding` | rilevazioni dei futuri moduli OT (inventario degli asset, vulnerabilità, monitoraggio passivo) | `siem.Enqueue` da Go | quella della rilevazione |
 
-A failed record (`success = false`) other than a sign-in gets 6. The
-mapping is in SQL (`siem_audit_category`, `siem_audit_severity`) so it covers
-every writer of the audit trail.
+Un record fallito (`success = false`) diverso da un accesso riceve 6. La
+mappatura è in SQL (`siem_audit_category`, `siem_audit_severity`) così copre
+chiunque scriva nell'audit trail.
 
-## How events are queued
+## Come vengono accodati gli eventi
 
-The database queues each event **in the transaction that wrote it**: an
-`AFTER INSERT` trigger on `audit_logs` and `security_events`, an `AFTER
-INSERT OR UPDATE OF status` trigger on `alarm_events`, and `siem_enqueue()`
-for the events a module raises itself (`siem.Enqueue`). So:
+Il database accoda ogni evento **nella transazione che lo ha scritto**: un
+trigger `AFTER INSERT` su `audit_logs` e `security_events`, un trigger
+`AFTER INSERT OR UPDATE OF status` su `alarm_events`, e `siem_enqueue()` per
+gli eventi che un modulo solleva da sé (`siem.Enqueue`). Quindi:
 
-- an event is queued if and only if it is committed, whoever wrote it — the
-  API, a driver's own `INSERT`, a server of another version;
-- each enabled destination that wants it gets a row in `siem_queue` (its
-  organization, or any organization for a platform-wide destination; the
-  destination's categories, empty for all; its minimum severity; an
-  organization's destination only while the organization has the module on);
-- the triggers never make the writer fail: an error is a warning in the
-  database log; with no destination at all they cost one indexed lookup.
+- un evento è accodato se e solo se è stato confermato (commit), chiunque lo
+  abbia scritto — l'API, un `INSERT` di un driver, un server di un'altra
+  versione;
+- ogni destinazione abilitata che lo vuole riceve una riga in `siem_queue`
+  (la sua organizzazione, o qualsiasi organizzazione per una destinazione di
+  piattaforma; le categorie della destinazione, vuote per tutte; la sua
+  gravità minima; la destinazione di un'organizzazione solo finché
+  l'organizzazione ha il modulo attivo);
+- i trigger non fanno mai fallire chi scrive: un errore è un warning nel log
+  del database; senza alcuna destinazione costano una ricerca indicizzata.
 
-Each event has a stable **uid** (`audit:<id>`, `security:<id>`,
-`alarm:<id>:<state>`, a module's own): what a receiver deduplicates on.
+Ogni evento ha un **uid** stabile (`audit:<id>`, `security:<id>`,
+`alarm:<id>:<state>`, uno proprio di un modulo): ciò su cui un ricevente
+deduplica.
 
-## Delivery semantics
+## Semantica di consegna
 
-- **At least once.** Rows leave the queue only after the destination took
-  them: an HTTP 2xx (for Elastic, every item created or already there), a
-  syslog write the connection accepted. A failure keeps the batch; it is
-  sent again after a backoff (2 s doubled at each consecutive failure up to
-  5 minutes, ±20 %). A receiver may therefore see an event twice — after a
-  timeout whose request did arrive, or a TCP connection reset after the
-  write — and deduplicates on the uid (Elastic does it by itself: the uid is
-  the document `_id` of a `create`, a second one answers 409, counted as
-  delivered).
-- **One sender per destination.** Every core-api runs the sender
-  (`OPENEDGE_SIEM_TICK`, every second); each destination is drained under a
-  PostgreSQL advisory lock (`cluster.Exclusive`) and its rows are taken
-  `FOR UPDATE SKIP LOCKED` in the transaction that deletes them, so servers
-  behind a balancer, or both servers of a pair while they switch over, never
-  send the same batch at the same time, and a destination of a failed server
-  is drained by another. A slow destination does not hold up the others
-  (each is drained in its own goroutine, one at a time per destination).
-- **Order**: by queue id within a destination (the order the events were
-  committed, per destination).
-- **Backpressure.** A destination's queue holds at most `max_queue` events
-  (default 100 000). Beyond, the destination goes to *overflow*: new events
-  are **dropped and counted** (`dropped_total`) until the queue is below
-  90 %. *Svuota* (purge) empties a queue on purpose, counted the same way. A
-  batch holds at most `batch_size` events (default 200); a drain runs at
-  most 10 s, then the next tick goes on.
-- **Refusals for good.** An HTTP 400 or 422 (a malformed request) and the
-  items an Elastic bulk refuses with a 4xx other than 409/429 are not sent
-  again: they are counted (`rejected_total`) with the reason in the last
-  error. Authentication and address errors (401, 403, 404), throttling (429),
-  a payload too large (413, lower the batch size) and server errors are
-  retried: the events wait for the fix.
-- **Syslog has no acknowledgement.** Over TCP a closed receiver is noticed
-  by reading the connection after each batch (EOF or reset: the batch is
-  sent again on a new connection); a receiver that crashes after taking the
-  bytes may still lose them. UDP has no delivery guarantee at all: a
-  datagram is cut at 2048 bytes (RFC 5426). For a guarantee use TCP/TLS or
-  HTTPS.
+- **At least once.** Le righe lasciano la coda solo dopo che la destinazione
+  le ha prese in carico: un HTTP 2xx (per Elastic, ogni elemento creato o già
+  presente), una scrittura syslog accettata dalla connessione. Un errore
+  trattiene il lotto; viene reinviato dopo un backoff (2 s raddoppiati a ogni
+  errore consecutivo fino a 5 minuti, ±20 %). Un ricevente può quindi vedere
+  un evento due volte — dopo un timeout la cui richiesta era arrivata, o un
+  reset della connessione TCP dopo la scrittura — e deduplica sull'uid
+  (Elastic lo fa da solo: l'uid è l'`_id` del documento di un `create`, un
+  secondo risponde 409, contato come consegnato).
+- **Un mittente per destinazione.** Ogni core-api esegue il mittente
+  (`OPENEDGE_SIEM_TICK`, ogni secondo); ogni destinazione è svuotata sotto un
+  advisory lock PostgreSQL (`cluster.Exclusive`) e le sue righe sono prese
+  `FOR UPDATE SKIP LOCKED` nella transazione che le cancella, così server
+  dietro un bilanciatore, o entrambi i server di una coppia durante il
+  failover, non inviano mai lo stesso lotto contemporaneamente, e la
+  destinazione di un server guasto viene svuotata da un altro. Una
+  destinazione lenta non blocca le altre (ciascuna è svuotata nella propria
+  goroutine, una alla volta per destinazione).
+- **Ordine**: per id di coda all'interno di una destinazione (l'ordine di
+  commit degli eventi, per destinazione).
+- **Contropressione.** La coda di una destinazione contiene al massimo
+  `max_queue` eventi (predefinito 100 000). Oltre, la destinazione passa in
+  *overflow*: i nuovi eventi sono **scartati e contati** (`dropped_total`)
+  finché la coda non scende sotto il 90 %. *Svuota* (purge) svuota una coda
+  intenzionalmente, contata allo stesso modo. Un lotto contiene al massimo
+  `batch_size` eventi (predefinito 200); uno svuotamento dura al massimo
+  10 s, poi prosegue il ciclo successivo.
+- **Rifiuti definitivi.** Un HTTP 400 o 422 (una richiesta malformata) e gli
+  elementi che un bulk Elastic rifiuta con un 4xx diverso da 409/429 non
+  vengono reinviati: sono contati (`rejected_total`) con il motivo
+  nell'ultimo errore. Errori di autenticazione e di indirizzo (401, 403,
+  404), throttling (429), un payload troppo grande (413, ridurre la
+  dimensione del lotto) ed errori del server vengono ritentati: gli eventi
+  attendono la correzione.
+- **Syslog non ha conferma di ricezione.** Su TCP un ricevente chiuso viene
+  rilevato leggendo la connessione dopo ogni lotto (EOF o reset: il lotto
+  viene reinviato su una nuova connessione); un ricevente che va in crash
+  dopo aver ricevuto i byte può comunque perderli. UDP non ha alcuna
+  garanzia di consegna: un datagramma è troncato a 2048 byte (RFC 5426). Per
+  avere una garanzia usare TCP/TLS o HTTPS.
 
-## Health
+## Stato di salute
 
-Per destination (UI, `GET /api/siem/destinations`, CLI, MCP): **state** —
-*ok*, *retrying* (failures, fewer than 5 in a row), *failing* (5 or more),
-*overflow*, *idle* (nothing sent yet), *disabled* — events queued and the
-oldest one's age, sent, dropped and rejected totals, last success, last error
-with its time, latency of the last batch, consecutive failures and the next
-attempt. *Prova* sends one synthetic event (`siem.test`) now, outside the
-queue, and says whether it arrived and how long it took. *Invia ora* sends
-the queue without waiting for the backoff.
+Per destinazione (UI, `GET /api/siem/destinations`, CLI, MCP): **stato** —
+*ok*, *retrying* (errori, meno di 5 consecutivi), *failing* (5 o più),
+*overflow*, *idle* (nulla ancora inviato), *disabled* — eventi in coda ed età
+del più vecchio, totali inviati, scartati e rifiutati, ultimo successo,
+ultimo errore con il suo orario, latenza dell'ultimo lotto, errori
+consecutivi e il prossimo tentativo. *Prova* invia subito un evento
+sintetico (`siem.test`), fuori dalla coda, e dice se è arrivato e quanto ha
+impiegato. *Invia ora* invia la coda senza attendere il backoff.
 
-## Transports and formats
+## Trasporti e formati
 
-| Transport | Formats | Notes |
+| Trasporto | Formati | Note |
 |---|---|---|
-| `syslog_udp` | `rfc5424`, `cef`, `leef`, `json` | one message per datagram, ≤ 2048 bytes (RFC 5426); default port 514 |
-| `syslog_tcp` | the same | RFC 6587 framing: **octet counting** (default) or LF (line breaks in a message become spaces); port 514 |
-| `syslog_tls` | the same | TLS ≥ 1.2, octet counting (RFC 5425); the server's certificate is verified against the system's roots or the CA given (PEM); optional server name; optional client certificate and key (mTLS, the key stored encrypted); port 6514 |
-| `https` | `json_lines`, `splunk_hec`, `elastic_bulk` | POST of a batch; an authentication header (default `Authorization`) with a value stored encrypted (`ENCRYPTION_KEY`) and never shown again; CA (PEM) for a private PKI; redirects not followed |
+| `syslog_udp` | `rfc5424`, `cef`, `leef`, `json` | un messaggio per datagramma, ≤ 2048 byte (RFC 5426); porta predefinita 514 |
+| `syslog_tcp` | gli stessi | framing RFC 6587: **octet counting** (predefinito) o LF (gli a capo in un messaggio diventano spazi); porta 514 |
+| `syslog_tls` | gli stessi | TLS ≥ 1.2, octet counting (RFC 5425); il certificato del server è verificato rispetto alle radici di sistema o alla CA fornita (PEM); nome del server facoltativo; certificato e chiave client facoltativi (mTLS, la chiave salvata cifrata); porta 6514 |
+| `https` | `json_lines`, `splunk_hec`, `elastic_bulk` | POST di un lotto; un header di autenticazione (predefinito `Authorization`) con un valore salvato cifrato (`ENCRYPTION_KEY`) e mai più mostrato; CA (PEM) per una PKI privata; redirect non seguiti |
 
-CEF, LEEF and JSON over syslog are wrapped in an RFC 5424 header with no
+CEF, LEEF e JSON su syslog sono racchiusi in un'intestazione RFC 5424 senza
 structured data (`<PRI>1 TIMESTAMP HOST openedge - CATEGORY - CEF:0|…`),
-the way SIEMs ingest them.
+come i SIEM li acquisiscono.
 
-Every outbound connection goes through the outbound policy
-(`internal/netguard`, [MES.md](MES.md) "Outbound connections"): loopback,
-link-local and the metadata services always refused, private networks when
-`outbound_block_private` is on, the operator's exceptions in
-`OPENEDGE_OUTBOUND_ALLOW`; checked when the destination is saved and at every
-connection (DNS rebinding). A SIEM on the plant's LAN needs
-`outbound_block_private` off (on-prem default) or an exception.
+Ogni connessione in uscita passa per la policy delle connessioni in uscita
+(`internal/netguard`, [MES.md](MES.md) "Connessioni in uscita"): loopback,
+link-local e i servizi di metadati sempre rifiutati, le reti private quando
+`outbound_block_private` è attivo, le eccezioni dell'operatore in
+`OPENEDGE_OUTBOUND_ALLOW`; verificato al salvataggio della destinazione e a
+ogni connessione (DNS rebinding). Un SIEM sulla LAN dell'impianto richiede
+`outbound_block_private` spento (predefinito on-prem) o un'eccezione.
 
 ### RFC 5424 (`rfc5424`)
 
 `<PRI>1 TIMESTAMP HOSTNAME APP-NAME PROCID MSGID [SD] MSG`
 
-- PRI = facility × 8 + severity; facility **13** (log audit) by default
-  (`options.facility`, 1–23); severity from the 0–10 scale: ≥ 9 critical (2),
-  8 error (3), 6–7 warning (4), 4–5 notice (5), 2–3 informational (6), 0–1
-  debug (7);
-- TIMESTAMP in UTC with microseconds; HOSTNAME the server's or
-  `options.hostname`; APP-NAME `openedge`; PROCID `-`; MSGID the category;
-- one structured-data element `[openedge@32473 uid="…" category="…"
+- PRI = facility × 8 + severity; facility **13** (log audit) per
+  impostazione predefinita (`options.facility`, 1–23); severity dalla scala
+  0–10: ≥ 9 critical (2), 8 error (3), 6–7 warning (4), 4–5 notice (5), 2–3
+  informational (6), 0–1 debug (7);
+- TIMESTAMP in UTC con i microsecondi; HOSTNAME quello del server o
+  `options.hostname`; APP-NAME `openedge`; PROCID `-`; MSGID la categoria;
+- un elemento di structured data `[openedge@32473 uid="…" category="…"
   severity="…" event="…" action="…" outcome="…" org_id="…" org="…"
-  user="…" src="…" audit_hash="…"]`, values escaped (`"`, `\` and `]` take a
-  backslash, RFC 5424 §6.3.3). **32473 is the documentation enterprise
-  number of RFC 5612**: put your organization's IANA private enterprise
-  number in `options.sd_id`;
-- MSG: the UTF-8 byte order mark (RFC 5424 asks it of a UTF-8 message;
-  `options.bom: false` leaves it out), the event in words, then the details
-  as JSON.
+  user="…" src="…" audit_hash="…"]`, con i valori in escape (`"`, `\` e `]`
+  prendono una backslash, RFC 5424 §6.3.3). **32473 è il numero di
+  enterprise di documentazione di RFC 5612**: inserire in `options.sd_id` il
+  private enterprise number IANA della propria organizzazione;
+- MSG: il byte order mark UTF-8 (RFC 5424 lo richiede per un messaggio
+  UTF-8; `options.bom: false` lo omette), l'evento a parole, poi i dettagli
+  in JSON.
 
 ### CEF (`cef`)
 
 `CEF:0|OpenEdge|OpenEdge|<version>|<action>|<message>|<severity 0–10>|<extension>`
 
-Header fields escape `\` and `|` with a backslash; extension values escape
-`\` and `=` and write line breaks as `\n`/`\r`.
+I campi dell'intestazione mettono in escape `\` e `|` con una backslash; i
+valori dell'estensione mettono in escape `\` e `=` e scrivono gli a capo come
+`\n`/`\r`.
 
-| CEF key | Field |
+| Chiave CEF | Campo |
 |---|---|
-| `rt` | event time, epoch milliseconds |
-| `cat` | category |
-| `act` | event (`login_failed`, `tag.write`, `alarm.active`…) |
+| `rt` | orario dell'evento, millisecondi epoch |
+| `cat` | categoria |
+| `act` | evento (`login_failed`, `tag.write`, `alarm.active`…) |
 | `outcome` | success / failure |
 | `externalId` | uid |
-| `dvchost` | OpenEdge's host name |
-| `suser`, `suid` | user name, user id |
-| `src` | source address (only when it is an IP address) |
+| `dvchost` | nome host di OpenEdge |
+| `suser`, `suid` | nome utente, id utente |
+| `src` | indirizzo di origine (solo quando è un indirizzo IP) |
 | `requestClientApplication` | user agent |
-| `cs1Label=orgId` `cs1` | organization id |
-| `cs2Label=orgName` `cs2` | organization name |
-| `cs3Label=details` `cs3` | details, JSON (≤ 4000 characters) |
-| `cs4Label=auditHash` `cs4` | the audit record's chain hash |
-| `cs5Label=tag` `cs5` | the alarm's tag |
-| `msg` | the event in words |
+| `cs1Label=orgId` `cs1` | id dell'organizzazione |
+| `cs2Label=orgName` `cs2` | nome dell'organizzazione |
+| `cs3Label=details` `cs3` | dettagli, JSON (≤ 4000 caratteri) |
+| `cs4Label=auditHash` `cs4` | l'hash di catena del record di audit |
+| `cs5Label=tag` `cs5` | il tag dell'allarme |
+| `msg` | l'evento a parole |
 
 ### LEEF (`leef`)
 
 `LEEF:2.0|OpenEdge|OpenEdge|<version>|<action>|^|key=value^key=value…`
-with `^` as the declared delimiter. Values escape `\` and `^` with a
-backslash and write tabs and line breaks as `\t`, `\n`, `\r`. Keys: QRadar's
-`devTime` (with `devTimeFormat` `yyyy-MM-dd'T'HH:mm:ss.SSSX`), `cat`, `sev`
-(1–10), `usrName`, `src`, `resource` (an alarm's tag); and `eventName`,
-`outcome`, `externalId`, `orgId`, `orgName`, `details`, `msg`.
+con `^` come delimitatore dichiarato. I valori mettono in escape `\` e `^`
+con una backslash e scrivono tabulazioni e a capo come `\t`, `\n`, `\r`.
+Chiavi: `devTime` di QRadar (con `devTimeFormat`
+`yyyy-MM-dd'T'HH:mm:ss.SSSX`), `cat`, `sev` (1–10), `usrName`, `src`,
+`resource` (il tag di un allarme); e `eventName`, `outcome`, `externalId`,
+`orgId`, `orgName`, `details`, `msg`.
 
 ### JSON, JSON lines, Splunk HEC, Elastic bulk
 
-One JSON object per event, with Elastic Common Schema names where one fits:
+Un oggetto JSON per evento, con i nomi di Elastic Common Schema dove ce n'è
+uno adatto:
 
-| Field | Meaning |
+| Campo | Significato |
 |---|---|
-| `@timestamp` | event time (UTC, RFC 3339) |
-| `message` | the event in words |
+| `@timestamp` | orario dell'evento (UTC, RFC 3339) |
+| `message` | l'evento a parole |
 | `event.id` | uid |
 | `event.kind` / `event.module` / `event.dataset` | `event` / `openedge` / `openedge.<category>` |
-| `event.action`, `event.outcome`, `event.severity` | event, success/failure, 0–10 |
-| `event.category` | ECS category where one fits: `authentication` (auth), `iam` (access), `configuration` (config), `intrusion_detection` (incident) |
-| `event.created` | event time |
-| `user.name`, `user.id` | who acted |
-| `source.ip` | source address (only an IP address) |
+| `event.action`, `event.outcome`, `event.severity` | evento, successo/fallimento, 0–10 |
+| `event.category` | categoria ECS dove ce n'è una adatta: `authentication` (auth), `iam` (access), `configuration` (config), `intrusion_detection` (incident) |
+| `event.created` | orario dell'evento |
+| `user.name`, `user.id` | chi ha agito |
+| `source.ip` | indirizzo di origine (solo un indirizzo IP) |
 | `user_agent.original` | user agent |
-| `organization.id`, `organization.name` | the organization |
+| `organization.id`, `organization.name` | l'organizzazione |
 | `observer.vendor/product/version/hostname` | OpenEdge |
 | `log.level` | low, medium, high, critical |
-| `openedge.category`, `openedge.severity_label`, `openedge.source`, `openedge.action` | OpenEdge's own |
-| `openedge.*` | the rest of the event: `details`, `audit_id`, `audit_seq`, `audit_hash`, an alarm's `alarm_id`, `tag`, `status`, `alarm_severity`, `message`, `value` … |
+| `openedge.category`, `openedge.severity_label`, `openedge.source`, `openedge.action` | campi propri di OpenEdge |
+| `openedge.*` | il resto dell'evento: `details`, `audit_id`, `audit_seq`, `audit_hash`, per un allarme `alarm_id`, `tag`, `status`, `alarm_severity`, `message`, `value` … |
 
-- `json` (over syslog) and `json_lines` (HTTPS, `application/x-ndjson`, one
-  object per line): the object as above.
+- `json` (su syslog) e `json_lines` (HTTPS, `application/x-ndjson`, un
+  oggetto per riga): l'oggetto come sopra.
 - `splunk_hec`: `{"time": <epoch s.ms>, "host", "source": "openedge",
   "sourcetype": "openedge:security" (options.sourcetype), "index"
-  (options.index, when set), "event": {…}}` per event; the URL is the
-  collector's (`…/services/collector/event`), the token goes in the
-  credential (sent as `Authorization: Splunk <token>`).
-- `elastic_bulk`: per event `{"create":{"_index":"openedge-security"
-  (options.index),"_id":"<uid>"}}` then the object; the URL is the cluster's
-  `…/_bulk` (OpenSearch the same); credential e.g. `ApiKey <base64>` or
+  (options.index, se impostato), "event": {…}}` per evento; l'URL è quello
+  del collector (`…/services/collector/event`), il token va nella
+  credenziale (inviato come `Authorization: Splunk <token>`).
+- `elastic_bulk`: per evento `{"create":{"_index":"openedge-security"
+  (options.index),"_id":"<uid>"}}` poi l'oggetto; l'URL è `…/_bulk` del
+  cluster (lo stesso per OpenSearch); credenziale ad es. `ApiKey <base64>` o
   `Basic <base64>`.
 
-`GET /api/siem/meta` shows a sample event in every format (also in the UI,
-*Come appare un evento in ogni formato*).
+`GET /api/siem/meta` mostra un evento di esempio in ogni formato (anche nella
+UI, *Come appare un evento in ogni formato*).
 
-## Who configures
+## Chi configura
 
-An organization's **administrators** manage its destinations (the routes
-require the admin role and the module). A **global administrator** also
-manages **platform-wide** destinations (`?scope=platform`): they receive the
-events of every organization — and of none — whatever the organizations'
-module switches, for the operator's own SOC.
+Gli **amministratori** di un'organizzazione gestiscono le sue destinazioni
+(le route richiedono il ruolo admin e il modulo). Un **amministratore
+globale** gestisce anche le destinazioni **di piattaforma**
+(`?scope=platform`): ricevono gli eventi di ogni organizzazione — e di
+nessuna — indipendentemente dai moduli attivi nelle organizzazioni, per il
+SOC dell'operatore.
 
 ## API
 
-All under `/api/siem`, `RequireAuth`, organization context, the admin role,
-`RequireModule(siem_export)`; `?scope=platform` for the platform's (global
-administrator).
+Tutto sotto `/api/siem`, `RequireAuth`, contesto di organizzazione, ruolo
+admin, `RequireModule(siem_export)`; `?scope=platform` per quelle di
+piattaforma (amministratore globale).
 
-| Method | Path | What |
+| Metodo | Percorso | Cosa |
 |---|---|---|
-| GET | `/meta` | transports, formats, categories, sample event in every format |
-| GET / POST | `/destinations` | list with status, create |
-| GET / PUT / DELETE | `/destinations/:id` | secrets write-only: `auth_value`, `tls_client_key_pem` ("" removes) |
-| POST | `/destinations/:id/test` | a test event now |
-| POST | `/destinations/:id/retry` | drain now |
-| POST | `/destinations/:id/purge` | empty the queue (counted as dropped) |
+| GET | `/meta` | trasporti, formati, categorie, evento di esempio in ogni formato |
+| GET / POST | `/destinations` | elenco con stato, creazione |
+| GET / PUT / DELETE | `/destinations/:id` | segreti in sola scrittura: `auth_value`, `tls_client_key_pem` ("" li rimuove) |
+| POST | `/destinations/:id/test` | un evento di prova subito |
+| POST | `/destinations/:id/retry` | svuota subito |
+| POST | `/destinations/:id/purge` | svuota la coda (contata come scartata) |
 
-Example:
+Esempio:
 
 ```json
 {"name": "QRadar", "transport": "syslog_tls", "host": "siem.example.com", "port": 6514,
@@ -245,7 +256,7 @@ Example:
  "min_severity": 4}
 ```
 
-## CLI and MCP
+## CLI e MCP
 
 ```bash
 openedge siem destinations [--platform]
@@ -255,36 +266,41 @@ openedge siem retry 3
 openedge siem delete 3
 ```
 
-MCP: `list_siem_destinations` (with their health), `test_siem_destination`.
+MCP: `list_siem_destinations` (con il loro stato di salute),
+`test_siem_destination`.
 
-## Limits
+## Limiti
 
-- Syslog over UDP and TCP give no delivery guarantee (above); prefer TLS or
-  HTTPS.
-- Duplicates are possible (at least once): deduplicate on `event.id` / the
-  `uid` (Elastic does).
-- A destination's order is the commit order of its queue rows, not the
-  events' own timestamps across servers (an alarm's time is the time it was
-  raised; an audit record's, the time it was written).
-- Events written while no destination existed are not sent afterwards: the
-  audit trail itself (with its export) remains the record.
-- The SIEM's own parsing (CEF/LEEF device support module, index templates)
-  is configured on the SIEM.
+- Syslog su UDP e TCP non dà garanzie di consegna (vedi sopra); preferire
+  TLS o HTTPS.
+- Sono possibili duplicati (at least once): deduplicare su `event.id` /
+  `uid` (Elastic lo fa).
+- L'ordine di una destinazione è l'ordine di commit delle righe della sua
+  coda, non i timestamp propri degli eventi tra server diversi (l'orario di
+  un allarme è quello in cui è stato sollevato; quello di un record di audit,
+  quello in cui è stato scritto).
+- Gli eventi scritti quando non esisteva alcuna destinazione non vengono
+  inviati in seguito: l'audit trail stesso (con il suo export) resta il
+  registro.
+- Il parsing nel SIEM (modulo di supporto del dispositivo CEF/LEEF, template
+  degli indici) si configura sul SIEM.
 
-## Tests
+## Test
 
-- `internal/siem`: RFC 5424 (header, PRI, escaping, BOM), CEF (header and
-  extension escaping read back by a parser), LEEF (delimiter escaping), JSON,
-  HEC and bulk documents, backoff; syslog over TCP and TLS (octet counting,
-  a closed receiver, the outbound policy refusing loopback, an unknown
-  certificate refused), UDP (cut at 2048) and LF framing, HTTP (503 and 401
-  retried, 400 refused, Elastic 409 as delivered, 429 retried, item
-  rejections counted); against Postgres: the triggers queue sign-ins,
-  failures, writes, lockouts and alarm states by organization, category and
-  severity, the platform destination takes both organizations, a drain to a
-  syslog TCP listener, an HTTP sink down then back (backoff, nothing sent
-  during it, delivered after), two senders sharing the database deliver 300
-  events once each, overflow drops and counts, the module off, `Enqueue`
-  from Go, a deleted destination takes its queue.
-- `test/acceptance/nis2.sh`: delivery to a syslog TCP listener and to an
-  HTTP sink that comes back.
+- `internal/siem`: RFC 5424 (intestazione, PRI, escape, BOM), CEF (escape di
+  intestazione ed estensione riletto da un parser), LEEF (escape del
+  delimitatore), documenti JSON, HEC e bulk, backoff; syslog su TCP e TLS
+  (octet counting, un ricevente chiuso, la policy in uscita che rifiuta il
+  loopback, un certificato sconosciuto rifiutato), UDP (troncato a 2048) e
+  framing LF, HTTP (503 e 401 ritentati, 400 rifiutato, Elastic 409 come
+  consegnato, 429 ritentato, rifiuti di elementi contati); su Postgres: i
+  trigger accodano accessi, fallimenti, scritture, blocchi e stati degli
+  allarmi per organizzazione, categoria e gravità, la destinazione di
+  piattaforma prende entrambe le organizzazioni, uno svuotamento verso un
+  listener syslog TCP, un sink HTTP giù e poi di nuovo su (backoff, nulla
+  inviato nel frattempo, consegnato dopo), due mittenti che condividono il
+  database consegnano 300 eventi una volta ciascuno, l'overflow scarta e
+  conta, il modulo spento, `Enqueue` da Go, una destinazione cancellata si
+  porta via la sua coda.
+- `test/acceptance/nis2.sh`: consegna a un listener syslog TCP e a un sink
+  HTTP che torna disponibile.

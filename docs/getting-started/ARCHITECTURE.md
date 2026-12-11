@@ -1,109 +1,112 @@
-# Architecture
+# Architettura
 
-OpenEdge is a set of small services around one MQTT broker and one
-PostgreSQL database. Drivers read the field devices and publish every value
-on the **Unified Namespace**; the rest of the platform consumes the namespace.
+OpenEdge è un insieme di piccoli servizi attorno a un broker MQTT e a un
+database PostgreSQL. I driver leggono i dispositivi di campo e pubblicano ogni
+valore sullo **Unified Namespace**; il resto della piattaforma consuma il
+namespace.
 
 ```mermaid
 flowchart LR
-    subgraph field["Field"]
-        DEV["PLCs, RTUs, meters,<br/>BMS controllers, UPS"]
-        SPAN["SPAN / mirror port"]
+    subgraph field["Campo"]
+        DEV["PLC, RTU, contatori,<br/>controllori BMS, UPS"]
+        SPAN["Porta SPAN / mirror"]
     end
 
-    subgraph edge["Edge (plant PC or the server itself)"]
-        DM["driver-manager<br/>starts the drivers, OTA, heartbeat"]
-        DRV["drivers<br/>Modbus · S7 · OPC UA · MQTT · BACnet · KNX<br/>M-Bus · wM-Bus · SNMP · EtherNet/IP<br/>IEC 104 · DNP3 · LoRaWAN · Redis"]
-        OTS["ot-sensor<br/>passive OT monitoring (optional)"]
+    subgraph edge["Edge (PC di stabilimento o il server stesso)"]
+        DM["driver-manager<br/>avvia i driver, OTA, heartbeat"]
+        DRV["driver<br/>Modbus · S7 · OPC UA · MQTT · BACnet · KNX<br/>M-Bus · wM-Bus · SNMP · EtherNet/IP<br/>IEC 104 · DNP3 · LoRaWAN · Redis"]
+        OTS["ot-sensor<br/>monitoraggio OT passivo (facoltativo)"]
         DM --> DRV
     end
 
-    subgraph core["OpenEdge server"]
-        MQ[("Mosquitto<br/>DynSec, one login per organization")]
-        API["core-api<br/>REST · WebSocket · i3X · OAuth<br/>alarms, MES, modules"]
-        HIS["engine-historian<br/>history · calculated tags · rules"]
+    subgraph core["Server OpenEdge"]
+        MQ[("Mosquitto<br/>DynSec, un login per organizzazione")]
+        API["core-api<br/>REST · WebSocket · i3X · OAuth<br/>allarmi, MES, moduli"]
+        HIS["engine-historian<br/>storico · tag calcolati · regole"]
         PG[("PostgreSQL + TimescaleDB")]
-        RD[("Redis<br/>live values, cache")]
-        FC["forecaster<br/>(optional)"]
-        UI["web-ui<br/>React PWA"]
+        RD[("Redis<br/>valori live, cache")]
+        FC["forecaster<br/>(facoltativo)"]
+        UI["web-ui<br/>PWA React"]
     end
 
-    CLI["openedge CLI<br/>MCP server (275 tools)"]
-    EXT["ERP · SAP · SIEM · webhooks<br/>InfluxDB · Slack/Teams · e-mail"]
+    CLI["CLI openedge<br/>server MCP (275 tool)"]
+    EXT["ERP · SAP · SIEM · webhook<br/>InfluxDB · Slack/Teams · e-mail"]
 
     DEV <--> DRV
     SPAN --> OTS
     DRV -- "uns/{org}/{site}/{area}/{line}/{machine}/{measure}<br/>+ Sparkplug B" --> MQ
-    MQ -- "cmd/write (audited setpoints)" --> DRV
+    MQ -- "cmd/write (setpoint con audit)" --> DRV
     MQ --> API
     MQ --> HIS
     HIS --> PG
     API --> PG
     API --> RD
     API --> FC
-    OTS -- "HTTPS, own token" --> API
+    OTS -- "HTTPS, token proprio" --> API
     UI --> API
     CLI --> API
     API --> EXT
 ```
 
-## Data flow
+## Flusso dei dati
 
-1. A **driver** polls its device (or receives its events), applies the
-   engineering-unit scaling and publishes each value, retained, on its topic
-   of the Unified Namespace: `uns/{org}/{site}/{area}/{line}/{machine}/{measure}`
-   ([ADR 0001](../adr/0001-unified-namespace.md)). The same values go out as
-   Sparkplug B, one edge node per gateway ([ADR 0002](../adr/0002-sparkplug-on-every-driver.md)).
-2. **engine-historian** writes the history (TimescaleDB hypertables and
-   continuous aggregates), evaluates the calculated tags and the rules
+1. Un **driver** interroga il suo dispositivo (o ne riceve gli eventi),
+   applica la scalatura in unità ingegneristiche e pubblica ogni valore, con
+   retain, sul suo topic dello Unified Namespace:
+   `uns/{org}/{site}/{area}/{line}/{machine}/{measure}`
+   ([ADR 0001](../adr/0001-unified-namespace.md)). Gli stessi valori escono
+   anche in Sparkplug B, un edge node per gateway
+   ([ADR 0002](../adr/0002-sparkplug-on-every-driver.md)).
+2. **engine-historian** scrive lo storico (hypertable e continuous aggregate di
+   TimescaleDB), valuta i tag calcolati e le regole
    ([CALCULATED_TAGS.md](../modules/CALCULATED_TAGS.md)).
-3. **core-api** keeps the live values in Redis, pushes them to the browsers
-   over WebSocket, runs the alarm workflow, OEE, MES, energy and the other
-   modules, and serves the REST API, i3X and the OAuth server for the MCP
-   clients.
-4. A write (from the UI, the API, i3X, MQTT `…/_set`, the CLI or a rule) is
-   checked, scaled, audited and handed to the tag's driver on
-   `cmd/write/{gateway}`.
+3. **core-api** tiene i valori live in Redis, li invia ai browser via
+   WebSocket, gestisce il flusso degli allarmi, OEE, MES, energia e gli altri
+   moduli, ed espone le API REST, i3X e il server OAuth per i client MCP.
+4. Una scrittura (dalla UI, dalle API, da i3X, da MQTT `…/_set`, dalla CLI o da
+   una regola) viene controllata, scalata, registrata nell'audit e passata al
+   driver del tag su `cmd/write/{gateway}`.
 
 ## Multi-tenancy
 
-Every query is scoped by organization (`org_id`), taken from the JWT and never
-from a header the client controls. Each organization has its own MQTT login,
-confined by the broker's ACLs to its own `uns/{org_id}/#` tree. A global
-administrator (role `admin`, no organization) manages the organizations; each
-organization's administrators manage their users and plant. See
-[ROLES_AND_ONBOARDING.md](ROLES_AND_ONBOARDING.md).
+Ogni query è filtrata per organizzazione (`org_id`), presa dal JWT e mai da un
+header controllato dal client. Ogni organizzazione ha il suo login MQTT,
+confinato dalle ACL del broker al proprio albero `uns/{org_id}/#`. Un
+amministratore globale (ruolo `admin`, senza organizzazione) gestisce le
+organizzazioni; gli amministratori di ciascuna organizzazione ne gestiscono
+utenti e impianto. Vedere [ROLES_AND_ONBOARDING.md](ROLES_AND_ONBOARDING.md).
 
 ## Unified Namespace
 
-Every value lives on one MQTT tree, retained, so a client that connects reads
-the whole plant's current state at once. Next to the values: `…/_meta` (unit,
-limits, type), `…/{machine}/_meta`, `…/{machine}/_events/alarm` and
-`…/{measure}/_set` for the logins allowed to write. A machine also publishes
-its state (`…/_state`), its OEE (`…/_oee`), its current production order
-(`…/_order`, [MES.md](../modules/MES.md)), the batch running on it (`…/_batch`,
-[BATCH.md](../modules/BATCH.md)), its HVAC faults (`…/_faults`,
-[BUILDINGS.md](../modules/BUILDINGS.md)) and its work orders; an area its shift.
-The **Unified Namespace** page of the web UI browses the tree with live
-values (`openedge uns tree`, MCP `browse_uns`).
+Ogni valore vive su un unico albero MQTT, con retain, così un client che si
+collega legge subito lo stato attuale dell'intero impianto. Accanto ai valori:
+`…/_meta` (unità, limiti, tipo), `…/{machine}/_meta`,
+`…/{machine}/_events/alarm` e `…/{measure}/_set` per i login autorizzati a
+scrivere. Una macchina pubblica anche il suo stato (`…/_state`), il suo OEE
+(`…/_oee`), l'ordine di produzione in corso (`…/_order`,
+[MES.md](../modules/MES.md)), il batch in esecuzione (`…/_batch`,
+[BATCH.md](../modules/BATCH.md)), i guasti HVAC (`…/_faults`,
+[BUILDINGS.md](../modules/BUILDINGS.md)) e i suoi ordini di lavoro; un'area il
+suo turno. La pagina **Unified Namespace** della web UI esplora l'albero con i
+valori live (`openedge uns tree`, MCP `browse_uns`).
 
-## Repository layout
+## Struttura del repository
 
 ```
-services/      core-api, engine-historian, driver-manager, driver-* (14 protocols),
-               cli (CLI + MCP server), forecaster, ot-sensor, web-ui
-internal/      shared Go packages: handlers, db (all migrations), topics, uns, alarms,
-               calc, mes, energy, otassets, compliance, …
-migrations/    base schema for a NEW database (see migrations/README.md)
-docs/          this documentation
-deploy/        VPS cloud-init, Coolify Traefik config, HA scripts
-monitoring/    Prometheus, Alertmanager, Grafana, Loki, Promtail (profile "monitoring")
-mosquitto/ postgres/ caddy/   service configuration
-scripts/       backup/restore, update, preflight, dependency gates, demo seed
-windows/       Windows service, kiosk and management menu
-systemd/       Linux service unit
-test/          acceptance (real drivers + simulators), e2e, config, load, HA, upgrade
-site/          the public landing page
-.claude/skills/, plugins/, .claude-plugin/   AI agent skills and the Claude Code plugin
-docker-compose*.yml   base stack and the VPS, Coolify, GHCR, HA and serial overlays
+services/      core-api, engine-historian, driver-manager, driver-* (14 protocolli),
+               cli (CLI + server MCP), forecaster, ot-sensor, web-ui
+internal/      pacchetti Go condivisi: handlers, db (tutte le migrazioni), topics, uns,
+               alarms, calc, mes, energy, otassets, compliance, …
+migrations/    schema di base per un database NUOVO (vedere migrations/README.md)
+docs/          questa documentazione
+deploy/        cloud-init per VPS, configurazione Traefik per Coolify, script HA
+monitoring/    Prometheus, Alertmanager, Grafana, Loki, Promtail (profilo "monitoring")
+mosquitto/ postgres/ caddy/   configurazione dei servizi
+scripts/       backup/ripristino, aggiornamento, preflight, controlli dipendenze, seed demo
+windows/       servizio Windows, chiosco e menu di gestione
+systemd/       unit del servizio Linux
+test/          collaudo (driver reali + simulatori), e2e, config, carico, HA, aggiornamento
+site/          la landing page pubblica
+.claude/skills/, plugins/, .claude-plugin/   skill per agenti AI e il plugin di Claude Code
+docker-compose*.yml   stack di base e gli overlay VPS, Coolify, GHCR, HA e seriale
 ```

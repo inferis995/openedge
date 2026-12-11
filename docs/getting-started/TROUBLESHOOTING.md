@@ -1,45 +1,45 @@
-# Troubleshooting
+# Risoluzione dei problemi
 
 **"JWT_SECRET environment variable is required"**
 ```bash
 echo "JWT_SECRET=$(openssl rand -hex 32)" >> .env && make restart
 ```
 
-**Driver container doesn't start after creating a gateway**
+**Il container del driver non parte dopo la creazione di un gateway**
 ```bash
-docker images | grep industrial-driver   # check images exist
-make start                               # builds images if missing
+docker images | grep industrial-driver   # verificare che le immagini esistano
+make start                               # compila le immagini mancanti
 ```
 
-**Login fails with "Invalid Credentials"**
+**L'accesso fallisce con "Invalid Credentials"**
 ```bash
 docker compose logs core-api | grep "Bootstrap"
-# If no admin was seeded: make clean && make start
+# Se non è stato creato alcun amministratore: make clean && make start
 ```
 
-**Edge shows "Offline" in dashboard**
+**L'edge risulta "Offline" nella dashboard**
 ```bash
-# Check edge is publishing heartbeats every 30s to sys/edge/{org_id}/ping
-# Check MQTT credentials match what's in the edge .env
+# Verificare che l'edge pubblichi l'heartbeat ogni 30 s su sys/edge/{org_id}/ping
+# Verificare che le credenziali MQTT coincidano con quelle nel .env dell'edge
 docker compose logs mosquitto | grep "org-"
 ```
 
-**Webhook deliveries failing**
+**Le consegne dei webhook falliscono**
 ```bash
-# Check webhook URL is publicly reachable
-# Check signature verification in your receiver
+# Verificare che l'URL del webhook sia raggiungibile pubblicamente
+# Verificare la verifica della firma nel ricevitore
 curl -X POST https://your-receiver.com/hook -d '{"test":true}'
-# Last error is stored per webhook — check via GET /api/organizations/:id/webhooks
+# L'ultimo errore è salvato per ogni webhook: vederlo con GET /api/organizations/:id/webhooks
 ```
 
-**Follow logs**
+**Seguire i log**
 ```bash
-make logs                           # all services
-docker compose logs -f core-api     # API only
-docker compose logs -f mosquitto    # MQTT broker
+make logs                           # tutti i servizi
+docker compose logs -f core-api     # solo le API
+docker compose logs -f mosquitto    # broker MQTT
 ```
 
-**Full reset (deletes all data)**
+**Reset completo (cancella tutti i dati)**
 ```bash
 make clean && make start
 ```

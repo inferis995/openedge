@@ -1,91 +1,99 @@
-# Releases, channels and verification
+# Rilasci, canali e verifica
 
-How OpenEdge is versioned, which image tag to run, how a release is cut, and
-how to check that what you install is what this repository built.
-Vulnerability handling and the Cyber Resilience Act procedure:
-[SECURITY.md](../../SECURITY.md).
+Come viene versionato OpenEdge, quale tag d'immagine usare, come si prepara un
+rilascio e come verificare che ciò che si installa sia ciò che questo
+repository ha compilato. Gestione delle vulnerabilità e procedura del Cyber
+Resilience Act: [SECURITY.md](../../SECURITY.md).
 
-## Versions
+## Versioni
 
-OpenEdge follows [Semantic Versioning](https://semver.org): `MAJOR.MINOR.PATCH`.
+OpenEdge segue il [Semantic Versioning](https://semver.org): `MAJOR.MINOR.PATCH`.
 
-- **MAJOR** — an upgrade needs action beyond pulling the new images (a
-  removed API, a configuration that must change). CHANGELOG lists it under
-  `Changed (action may be needed)`.
-- **MINOR** — features; database migrations that run by themselves.
-- **PATCH** — fixes only. Security fixes on an LTS line are patch releases.
+- **MAJOR**: un aggiornamento richiede azioni oltre al pull delle nuove
+  immagini (un'API rimossa, una configurazione da cambiare). Il CHANGELOG lo
+  elenca sotto `Changed (action may be needed)`.
+- **MINOR**: funzionalità; migrazioni del database che girano da sole.
+- **PATCH**: solo correzioni. Le correzioni di sicurezza su una linea LTS sono
+  patch release.
 
-The version comes from an **annotated git tag `vX.Y.Z`** on `master` (or on an
-LTS branch, for a backport). `vX.Y.Z-rc.N` is a pre-release: built, signed,
-published under its own tag only, never on a channel.
+La versione deriva da un **tag git annotato `vX.Y.Z`** su `master` (o su un
+branch LTS, per un backport). `vX.Y.Z-rc.N` è una pre-release: compilata,
+firmata, pubblicata solo con il proprio tag, mai su un canale.
 
-The build links it into every binary and the web UI
-(`internal/version`, `-ldflags -X …`; `vite.config.ts` for the UI). Where to
-read it:
+La build la incorpora in ogni eseguibile e nella web UI
+(`internal/version`, `-ldflags -X …`; `vite.config.ts` per la UI). Dove
+leggerla:
 
-| Where | How |
+| Dove | Come |
 |---|---|
-| Server | `GET /api/system/version` (any logged-in user), the `version` field of `GET /api/health/detailed`, `core-api --version` |
-| CLI | `openedge version` (also asks the server it is logged in to), `openedge --version` |
-| Web UI | Settings page, under the title: UI version · server version |
-| Every service | the first log line: `[openedge] <binary> version 3.21.0 (abc1234def01)` |
-| Edge box | driver-manager reports its build version in the heartbeat when `AGENT_VERSION` is not set to a real one |
-| Images | label `org.opencontainers.image.version` |
+| Server | `GET /api/system/version` (qualsiasi utente autenticato), il campo `version` di `GET /api/health/detailed`, `core-api --version` |
+| CLI | `openedge version` (chiede anche al server a cui è collegata), `openedge --version` |
+| Web UI | pagina Impostazioni, sotto il titolo: versione della UI · versione del server |
+| Ogni servizio | la prima riga di log: `[openedge] <binary> version 3.21.0 (abc1234def01)` |
+| Edge box | driver-manager riporta la versione della sua build nell'heartbeat quando `AGENT_VERSION` non è impostato a una versione reale |
+| Immagini | etichetta `org.opencontainers.image.version` |
 
-A build that is not from a tag says so: `make` and the upgrade test use
-`git describe` (`3.20.1-315-ga938095`), a plain `go build` or `docker build`
-says `dev`. `"release": false` in `/api/system/version` marks both.
+Una build che non proviene da un tag lo dichiara: `make` e il test di
+aggiornamento usano `git describe` (`3.20.1-315-ga938095`), un semplice
+`go build` o `docker build` riporta `dev`. `"release": false` in
+`/api/system/version` segnala entrambi i casi.
 
-## Channels
+## Canali
 
-Images are published to `ghcr.io/inferis995/openedge-<service>`
+Le immagini sono pubblicate su `ghcr.io/inferis995/openedge-<service>`
 (`core-api`, `web-ui`, `driver-manager`, `engine-historian`, `driver-*`).
-Each release adds these tags:
+Ogni rilascio aggiunge questi tag:
 
-| Tag | Moves to | Use it for |
+| Tag | Si sposta su | Da usare per |
 |---|---|---|
-| `:X.Y.Z` | never moves | pinning an installation to an exact release (recommended in production) |
-| `:X.Y` | the newest patch of that line | taking patches automatically |
-| `:stable`, `:latest` | the newest release | cloud and installations that follow the monthly cadence |
-| `:lts` | the newest release of the current LTS line | on-prem installations that update rarely |
-| `:X.Y-lts` | the newest patch of LTS line `X.Y` | staying on one LTS line until its end |
-| `:sha-<commit>` | never moves | tracing an image to its commit |
+| `:X.Y.Z` | non si sposta mai | fissare un'installazione a un rilascio preciso (consigliato in produzione) |
+| `:X.Y` | l'ultima patch di quella linea | ricevere le patch automaticamente |
+| `:stable`, `:latest` | l'ultimo rilascio | cloud e installazioni che seguono la cadenza mensile |
+| `:lts` | l'ultimo rilascio della linea LTS corrente | installazioni on-prem che si aggiornano di rado |
+| `:X.Y-lts` | l'ultima patch della linea LTS `X.Y` | restare su una linea LTS fino alla sua fine |
+| `:sha-<commit>` | non si sposta mai | risalire da un'immagine al suo commit |
 
-**stable** — a release roughly every month, from `master`. Security fixes
-reach it as the next release, or as a patch release when they cannot wait
-(SECURITY.md has the timelines). `:stable` and `:latest` only move forward: a
-patch on an older line never pulls them back.
+**stable**: un rilascio all'incirca ogni mese, da `master`. Le correzioni di
+sicurezza vi arrivano con il rilascio successivo, o con una patch release
+quando non possono aspettare (le scadenze sono in SECURITY.md). `:stable` e
+`:latest` vanno solo avanti: una patch su una linea più vecchia non li fa mai
+tornare indietro.
 
-**lts** — every few `stable` releases, one is marked long-term support. Its
-`X.Y` line then receives **security fixes (and fixes for data loss) for 12
-months**, as patch releases, and nothing else. Meant for plants that qualify
-an update before installing it and cannot do so monthly. `:lts` points at the
-newest LTS line; a box that must stay on one line uses `:X.Y-lts`.
+**lts**: ogni qualche rilascio `stable`, uno viene marcato come supporto a
+lungo termine. La sua linea `X.Y` riceve allora **correzioni di sicurezza (e
+di perdita di dati) per 12 mesi**, come patch release, e nient'altro. Pensato
+per gli stabilimenti che qualificano un aggiornamento prima di installarlo e
+non possono farlo ogni mese. `:lts` punta all'ultima linea LTS; una macchina
+che deve restare su una linea usa `:X.Y-lts`.
 
-Edge boxes are pinned to the version of the server that generated their
-installer (`DRIVER_IMAGE_TAG`, from the server's `OPENEDGE_VERSION`), so a
-fleet does not drift when `:latest` moves.
+Le edge box sono fissate alla versione del server che ha generato il loro
+installer (`DRIVER_IMAGE_TAG`, dall'`OPENEDGE_VERSION` del server), così una
+flotta non deriva quando `:latest` si sposta.
 
-### LTS lines
+<a id="lts-lines"></a>
 
-| Line | Released | Security fixes until |
+### Linee LTS
+
+| Linea | Rilasciata | Correzioni di sicurezza fino al |
 |---|---|---|
 | — | | |
 
-(The first LTS release fills this table. A line leaves the table when its
-12 months are over.)
+(Il primo rilascio LTS compila questa tabella. Una linea esce dalla tabella
+quando i suoi 12 mesi sono finiti.)
 
-## Cutting a release
+<a id="cutting-a-release"></a>
 
-1. **CHANGELOG.** Rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD`
-   (append ` - LTS` for an LTS release) and add a new, empty `## [Unreleased]`
-   above it. Commit it through a pull request like any change. The release
-   workflow publishes that section as the release notes, and warns when it is
-   missing.
-2. **Green master.** CI on the commit to release must be green, the upgrade
-   job included (it installs the previous release and upgrades it to this
-   one: `test/upgrade/run.sh`).
-3. **Tag it, annotated:**
+## Preparare un rilascio
+
+1. **CHANGELOG.** Rinominare `## [Unreleased]` in `## [X.Y.Z] - YYYY-MM-DD`
+   (aggiungendo ` - LTS` per un rilascio LTS) e aggiungere sopra una nuova
+   sezione vuota `## [Unreleased]`. Fare il commit tramite una pull request
+   come per ogni modifica. Il workflow di rilascio pubblica quella sezione
+   come note di rilascio, e avvisa quando manca.
+2. **Master verde.** La CI sul commit da rilasciare deve essere verde, job di
+   aggiornamento compreso (installa il rilascio precedente e lo aggiorna a
+   questo: `test/upgrade/run.sh`).
+3. **Creare il tag, annotato:**
 
    ```bash
    git checkout master && git pull
@@ -93,45 +101,47 @@ fleet does not drift when `:latest` moves.
    git push origin v3.21.0
    ```
 
-   For an **LTS** release, and for every patch on an LTS line, add a
-   `Channel: lts` line to the tag message:
+   Per un rilascio **LTS**, e per ogni patch su una linea LTS, aggiungere una
+   riga `Channel: lts` al messaggio del tag:
 
    ```bash
    git tag -a v3.24.0 -m "OpenEdge 3.24.0" -m "Channel: lts"
    ```
 
-   A backport to an LTS line is tagged on that line's branch
-   (`release/3.24`), with the same `Channel: lts` line.
+   Un backport su una linea LTS si tagga sul branch di quella linea
+   (`release/3.24`), con la stessa riga `Channel: lts`.
 
-4. **The workflow does the rest** (`.github/workflows/build.yml`, "Release"):
-   builds every image for amd64 and arm64 with the version linked in, pushes
-   the channel tags, signs each image, attaches its SBOM and provenance, and
-   creates the GitHub release with the SBOMs and a signed checksum file.
-   Re-running it for an existing tag: Actions → Release → Run workflow, with
-   the tag.
-5. **Fill the LTS table** above if this was an LTS release.
+4. **Il workflow fa il resto** (`.github/workflows/build.yml`, "Release"):
+   compila ogni immagine per amd64 e arm64 con la versione incorporata,
+   pubblica i tag dei canali, firma ogni immagine, vi allega SBOM e
+   provenance, e crea la release GitHub con gli SBOM e un file di checksum
+   firmato. Per rieseguirlo su un tag esistente: Actions → Release → Run
+   workflow, indicando il tag.
+5. **Compilare la tabella LTS** qui sopra se si trattava di un rilascio LTS.
 
-Do not move or delete a published tag. A wrong release is fixed by the next
-patch release.
+Non spostare né cancellare un tag pubblicato. Un rilascio sbagliato si
+corregge con la patch release successiva.
 
-## What a release contains
+## Cosa contiene un rilascio
 
-| Artifact | Where |
+| Artefatto | Dove |
 |---|---|
-| Images, every service, `linux/amd64` + `linux/arm64` | `ghcr.io/inferis995/openedge-<service>:X.Y.Z` |
-| Keyless cosign signature, per image | the registry, next to the image |
-| CycloneDX SBOM per image (syft), as a signed cosign attestation | the registry; and `sbom-image-<service>.cdx.json` on the GitHub release |
-| SLSA build provenance per image | the registry and GitHub attestations |
-| CycloneDX SBOM of the Go modules | `openedge-X.Y.Z-go-modules.cdx.json` on the GitHub release |
-| CycloneDX SBOM of the npm packages shipped to the browser | `openedge-X.Y.Z-web-ui-npm.cdx.json` on the GitHub release |
-| `SHA256SUMS` of the SBOMs, and its keyless signature | `SHA256SUMS`, `SHA256SUMS.sigstore.json` on the GitHub release |
+| Immagini di ogni servizio, `linux/amd64` + `linux/arm64` | `ghcr.io/inferis995/openedge-<service>:X.Y.Z` |
+| Firma cosign keyless, per immagine | il registry, accanto all'immagine |
+| SBOM CycloneDX per immagine (syft), come attestazione cosign firmata | il registry; e `sbom-image-<service>.cdx.json` sulla release GitHub |
+| Provenance di build SLSA per immagine | il registry e le attestazioni GitHub |
+| SBOM CycloneDX dei moduli Go | `openedge-X.Y.Z-go-modules.cdx.json` sulla release GitHub |
+| SBOM CycloneDX dei pacchetti npm distribuiti al browser | `openedge-X.Y.Z-web-ui-npm.cdx.json` sulla release GitHub |
+| `SHA256SUMS` degli SBOM, e la sua firma keyless | `SHA256SUMS`, `SHA256SUMS.sigstore.json` sulla release GitHub |
 
-## Verifying a release
+<a id="verifying-a-release"></a>
 
-Every signature is **keyless**: there is no OpenEdge public key to
-distribute. The signing certificate is issued by Sigstore to the GitHub
-Actions run, and says *which workflow, in which repository, at which tag*
-produced the artifact. Verifying means checking that identity:
+## Verificare un rilascio
+
+Ogni firma è **keyless**: non c'è alcuna chiave pubblica di OpenEdge da
+distribuire. Il certificato di firma è emesso da Sigstore all'esecuzione di
+GitHub Actions, e dice *quale workflow, in quale repository, su quale tag* ha
+prodotto l'artefatto. Verificare significa controllare quell'identità:
 
 ```bash
 IDENTITY='^https://github\.com/inferis995/openedge/\.github/workflows/build\.yml@refs/tags/v'
@@ -139,14 +149,14 @@ ISSUER=https://token.actions.githubusercontent.com
 IMG=ghcr.io/inferis995/openedge-core-api:3.21.0
 ```
 
-**The image signature** ([cosign](https://docs.sigstore.dev/cosign/system_config/installation/) v3 or later: the release workflow signs with cosign 3):
+**La firma dell'immagine** ([cosign](https://docs.sigstore.dev/cosign/system_config/installation/) v3 o successivo: il workflow di rilascio firma con cosign 3):
 
 ```bash
 cosign verify "$IMG" \
   --certificate-identity-regexp "$IDENTITY" --certificate-oidc-issuer "$ISSUER"
 ```
 
-**The SBOM attached to the image**, verified and extracted:
+**Lo SBOM allegato all'immagine**, verificato ed estratto:
 
 ```bash
 cosign verify-attestation "$IMG" --type cyclonedx \
@@ -154,13 +164,13 @@ cosign verify-attestation "$IMG" --type cyclonedx \
   | jq -r '.payload' | base64 -d | jq '.predicate' > core-api.cdx.json
 ```
 
-**Build provenance** (GitHub CLI):
+**La provenance di build** (GitHub CLI):
 
 ```bash
 gh attestation verify "oci://$IMG" --repo inferis995/openedge
 ```
 
-**The files on the GitHub release:**
+**I file sulla release GitHub:**
 
 ```bash
 cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
@@ -168,66 +178,72 @@ cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \
 sha256sum -c SHA256SUMS
 ```
 
-Pin what you verified by digest: `cosign verify` prints it, and
-`image: ghcr.io/inferis995/openedge-core-api@sha256:…` in a compose file
-cannot change under you.
+Fissare per digest ciò che si è verificato: `cosign verify` lo stampa, e
+`image: ghcr.io/inferis995/openedge-core-api@sha256:…` in un file compose non
+può cambiare a vostra insaputa.
 
-### Verifying images on an edge box
+<a id="verifying-images-on-an-edge-box"></a>
 
-driver-manager can refuse any image that the release workflow did not sign —
-the drivers it starts and the images an OTA update brings:
+### Verificare le immagini su un edge box
+
+driver-manager può rifiutare qualsiasi immagine che il workflow di rilascio
+non abbia firmato: i driver che avvia e le immagini portate da un
+aggiornamento OTA:
 
 ```bash
-# in the edge box's .env
+# nel .env dell'edge box
 OPENEDGE_VERIFY_SIGNATURES=true
 ```
 
-Before starting a container, it runs `cosign verify` (shipped in the
-driver-manager image) on the image's **registry digest** with the identity
-above, and remembers a digest that verified. An image that fails is not
-started: the gateway shows `ERR_DRIVER_IMAGE_SIGNATURE`, an OTA update is
-rejected and logged.
+Prima di avviare un container esegue `cosign verify` (incluso nell'immagine di
+driver-manager) sul **digest del registry** dell'immagine con l'identità
+indicata sopra, e ricorda un digest già verificato. Un'immagine che non supera
+la verifica non viene avviata: il gateway mostra
+`ERR_DRIVER_IMAGE_SIGNATURE`, un aggiornamento OTA viene rifiutato e
+registrato nel log.
 
-| Variable | Default | |
+| Variabile | Predefinito | |
 |---|---|---|
-| `OPENEDGE_VERIFY_SIGNATURES` | `false` | `true` turns verification on |
-| `OPENEDGE_SIGNATURE_IDENTITY_REGEXP` | this repository's `build.yml` at a `v*` tag | a fork that publishes its own images sets its own |
+| `OPENEDGE_VERIFY_SIGNATURES` | `false` | `true` attiva la verifica |
+| `OPENEDGE_SIGNATURE_IDENTITY_REGEXP` | il `build.yml` di questo repository su un tag `v*` | un fork che pubblica le proprie immagini imposta la propria |
 | `OPENEDGE_SIGNATURE_OIDC_ISSUER` | `https://token.actions.githubusercontent.com` | |
 | `OPENEDGE_COSIGN_BIN` | `cosign` | |
 
-It is **off by default**, for two reasons that hold for many installations:
+È **disattivata per default**, per due motivi che valgono per molte
+installazioni:
 
-- a server built with `make start` runs images it compiled itself
-  (`industrial-driver-*:latest`). Nobody signed them, and with verification
-  on they would all be refused;
-- cosign checks the signature against the public Sigstore services (the
-  Fulcio root and the Rekor transparency log). A box with no route to the
-  internet cannot verify; such sites verify on the machine that imports the
-  images instead, with the commands above.
+- un server compilato con `make start` esegue immagini che ha compilato da sé
+  (`industrial-driver-*:latest`). Nessuno le ha firmate, e con la verifica
+  attiva verrebbero tutte rifiutate;
+- cosign verifica la firma rispetto ai servizi pubblici di Sigstore (la
+  radice Fulcio e il transparency log Rekor). Una macchina senza accesso a
+  internet non può verificare; questi siti verificano invece sulla macchina
+  che importa le immagini, con i comandi indicati sopra.
 
-## Upgrades
+## Aggiornamenti
 
-`test/upgrade/run.sh` runs on every pull request (CI job "Upgrade N-1 → N"):
-it installs the previous release (the newest `vX.Y.Z` tag before the
-change) on an empty database, fills it through its API, and starts the new
-version on the same database. It fails when a login, an organization, a tag,
-its history or the module settings do not read back; when a table loses rows
-or a table or column disappears; when a restart changes the database; or when
-a fresh install has a column the upgraded database does not (a change that
-only reached `migrations/*.sql`, which never runs on an existing database).
+`test/upgrade/run.sh` gira a ogni pull request (job di CI "Upgrade N-1 → N"):
+installa il rilascio precedente (il tag `vX.Y.Z` più recente prima della
+modifica) su un database vuoto, lo popola tramite le sue API e avvia la nuova
+versione sullo stesso database. Fallisce quando un login, un'organizzazione,
+un tag, il suo storico o le impostazioni dei moduli non si rileggono; quando
+una tabella perde righe o sparisce una tabella o una colonna; quando un
+riavvio modifica il database; o quando un'installazione nuova ha una colonna
+che il database aggiornato non ha (una modifica arrivata solo in
+`migrations/*.sql`, che non gira mai su un database esistente).
 
-Locally, as root (Postgres runs as the postgres user):
+In locale, come root (Postgres gira come utente postgres):
 
 ```bash
 make upgrade-test
-sudo env "PATH=$PATH" UPGRADE_FROM=v3.18.0 test/upgrade/run.sh   # from an older release
+sudo env "PATH=$PATH" UPGRADE_FROM=v3.18.0 test/upgrade/run.sh   # da un rilascio più vecchio
 ```
 
-A deliberate removal is declared in the pull request that makes it, with
-`UPGRADE_ALLOW_DROP` / `UPGRADE_ALLOW_SHRINK` in the CI job and a
-`Changed (action may be needed)` entry in the CHANGELOG.
+Una rimozione voluta si dichiara nella pull request che la introduce, con
+`UPGRADE_ALLOW_DROP` / `UPGRADE_ALLOW_SHRINK` nel job di CI e una voce
+`Changed (action may be needed)` nel CHANGELOG.
 
-Updating an installation: `make update` (on-prem: snapshot, pull, restart,
-health check; `scripts/update-onprem.sh`); edge boxes through OTA
-(`.claude/skills/openedge-ops/SKILL.md`, "Release, aggiornamenti e
+Aggiornare un'installazione: `make update` (on-prem: istantanea, pull,
+riavvio, controllo di salute; `scripts/update-onprem.sh`); le edge box tramite
+OTA (`.claude/skills/openedge-ops/SKILL.md`, "Release, aggiornamenti e
 verifica").

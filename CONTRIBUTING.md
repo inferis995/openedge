@@ -1,68 +1,70 @@
-# Contributing to OpenEdge
+# Contribuire a OpenEdge
 
-Thank you for helping. OpenEdge runs in plants and can write to PLCs, so a
-change is judged first on what it does to a running plant: safety, tenant
-isolation and backwards compatibility come before features.
+Grazie per l'aiuto. OpenEdge gira negli stabilimenti e può scrivere sui PLC,
+quindi una modifica si valuta prima di tutto per l'effetto che ha su un
+impianto in funzione: sicurezza, isolamento dei tenant e retrocompatibilità
+vengono prima delle nuove funzionalità.
 
-## Before you start
+## Prima di iniziare
 
-- **Bugs and features**: open an issue with the matching template first, so
-  the approach can be agreed before you write code.
-- **Security issues**: never in a public issue. Follow [SECURITY.md](SECURITY.md).
-- Read [docs/getting-started/ARCHITECTURE.md](docs/getting-started/ARCHITECTURE.md)
-  and the guide of the module you are touching under [docs/](docs/README.md).
+- **Bug e funzionalità**: aprire prima una issue con il modello corrispondente,
+  così l'approccio si concorda prima di scrivere codice.
+- **Problemi di sicurezza**: mai in una issue pubblica. Seguire [SECURITY.md](SECURITY.md).
+- Leggere [docs/getting-started/ARCHITECTURE.md](docs/getting-started/ARCHITECTURE.md)
+  e la guida del modulo su cui si interviene, in [docs/](docs/README.md).
 
-## Development setup
+## Ambiente di sviluppo
 
-Requirements: Go (the version in `go.mod`), Node.js 22, Docker with Compose.
+Requisiti: Go (la versione in `go.mod`), Node.js 22, Docker con Compose.
 
 ```bash
-make start                       # the whole stack in Docker
-cd services/web-ui && npm ci     # front-end dependencies
-make hooks-install               # optional: git hooks (lefthook)
+make start                       # l'intero stack in Docker
+cd services/web-ui && npm ci     # dipendenze del front-end
+make hooks-install               # facoltativo: git hook (lefthook)
 ```
 
-A realistic demo plant to work against: [scripts/demo](scripts/demo/README.md).
+Un impianto dimostrativo realistico su cui lavorare: [scripts/demo](scripts/demo/README.md).
 
-## Checks
+## Controlli
 
-Run what CI runs for the part you changed:
+Eseguire quello che esegue la CI per la parte modificata:
 
 ```bash
 # Go
 JWT_SECRET=local-test-secret-key-minimum-32-chars go build ./...
 JWT_SECRET=local-test-secret-key-minimum-32-chars go test -race ./internal/... ./test/config/
 golangci-lint run --timeout=5m --new-from-rev=origin/master ./internal/... ./test/...
-make swagger                     # when you change swag annotations: commit docs/reference/api
+make swagger                     # se cambiano le annotazioni swag: fare commit di docs/reference/api
 
-# Front end
+# Front-end
 cd services/web-ui && npx tsc --noEmit && npm run lint && npm run test:run
 ```
 
-The acceptance suites under `test/acceptance/` run the real services against
-device simulators; CI runs them on every pull request.
+Le suite di collaudo in `test/acceptance/` eseguono i servizi reali contro
+simulatori di dispositivi; la CI le esegue a ogni pull request.
 
-## Conventions
+## Convenzioni
 
-- **Multi-tenancy**: every query is scoped by `org_id`, taken from the JWT
-  (`middleware.GetOrganizationID`), never from a header or the body.
-- **Database**: schema changes go in `internal/db/db.go` (`runAutoMigrations`),
-  idempotent (`IF NOT EXISTS`). `migrations/*.sql` only seeds a new database:
-  see [migrations/README.md](migrations/README.md).
-- **MQTT topics** are built and parsed only in `internal/topics`.
-- **Writes to devices** go through the platform's write path, audited.
-- **Documentation**: a user-visible change updates the module's guide in
-  `docs/` and adds an entry under `## [Unreleased]` in
+- **Multi-tenancy**: ogni query è filtrata per `org_id`, preso dal JWT
+  (`middleware.GetOrganizationID`), mai da un header o dal body.
+- **Database**: le modifiche allo schema vanno in `internal/db/db.go`
+  (`runAutoMigrations`), idempotenti (`IF NOT EXISTS`). `migrations/*.sql`
+  popola solo un database nuovo: vedere [migrations/README.md](migrations/README.md).
+- **Topic MQTT**: si costruiscono e si interpretano solo in `internal/topics`.
+- **Scritture sui dispositivi**: passano dal percorso di scrittura della
+  piattaforma, sottoposto ad audit.
+- **Documentazione**: una modifica visibile all'utente aggiorna la guida del
+  modulo in `docs/` e aggiunge una voce sotto `## [Unreleased]` in
   [CHANGELOG.md](CHANGELOG.md).
-- Keep pull requests focused: one change, with its tests.
+- Pull request mirate: una modifica, con i suoi test.
 
-## Pull requests
+## Pull request
 
-1. Branch from `master` (`feat/…`, `fix/…`, `docs/…`, `chore/…`).
-2. Fill in the pull request template: what, why, how it was tested.
-3. CI must be green. A maintainer reviews; [CODEOWNERS](.github/CODEOWNERS)
-   are requested automatically.
+1. Creare un branch da `master` (`feat/…`, `fix/…`, `docs/…`, `chore/…`).
+2. Compilare il modello della pull request: cosa, perché, come è stata testata.
+3. La CI deve essere verde. Un maintainer fa la revisione; i
+   [CODEOWNERS](.github/CODEOWNERS) vengono richiesti automaticamente.
 
-By contributing you agree that your contribution is licensed under the
-[MIT License](LICENSE) and that you follow the
-[Code of Conduct](CODE_OF_CONDUCT.md).
+Contribuendo si accetta che il proprio contributo sia rilasciato con
+[licenza MIT](LICENSE) e di rispettare il
+[Codice di condotta](CODE_OF_CONDUCT.md).

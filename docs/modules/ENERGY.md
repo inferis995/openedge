@@ -1,238 +1,248 @@
-# Energy (ISO 50001)
+# Energia (ISO 50001)
 
-The **Energia** pack (module `energy` in [`MODULES.md`](../reference/MODULES.md), on by
-default like every module) is energy management on top of the platform's
-own blocks. It adds no second engine: a meter is a tag, a virtual meter is a
-calculated tag ([CALCULATED_TAGS.md](CALCULATED_TAGS.md)), bands and days
-are the report calendars' ([REPORTS.md](REPORTS.md)), the peak alarm is an
-ISA-18.2 alarm ([ALARMS.md](ALARMS.md)), the monthly report is a report
-template. What it adds is what ISO 50001 and ISO 50006 ask on top: the
-meter tree and its balance, carriers and conversion factors, tariffs and
-cost centers, EnPIs and their baselines, CO₂ by scope, the quarter-hour
-peak forecast.
+Il pacchetto **Energia** (modulo `energy` in
+[`MODULES.md`](../reference/MODULES.md), attivo per impostazione predefinita
+come ogni modulo) è la gestione dell'energia costruita sui blocchi propri
+della piattaforma. Non aggiunge un secondo motore: un contatore è un tag, un
+contatore virtuale è un tag calcolato
+([CALCULATED_TAGS.md](CALCULATED_TAGS.md)), fasce e giorni sono quelli dei
+calendari dei report ([REPORTS.md](REPORTS.md)), l'allarme di picco è un
+allarme ISA-18.2 ([ALARMS.md](ALARMS.md)), il report mensile è un modello di
+report. Ciò che aggiunge è quanto ISO 50001 e ISO 50006 chiedono in più:
+l'albero dei contatori e il suo bilancio, vettori e fattori di conversione,
+tariffe e centri di costo, EnPI e le loro baseline, CO₂ per scope, la
+previsione del picco al quarto d'ora.
 
-- Code: [`internal/energy`](../../internal/energy) (pure: carriers and
-  factors, tree and balance, tariffs, regression and CUSUM, peak forecast;
-  with the database: store, the `energy_daily` aggregation, queries, the
-  jobs, the report sections, the CO₂ export), handlers in
-  [`internal/handlers/energy.go`](../../internal/handlers/energy.go), tables in
-  [`internal/db/energy.go`](../../internal/db/energy.go), wiring in
+- Codice: [`internal/energy`](../../internal/energy) (puro: vettori e
+  fattori, albero e bilancio, tariffe, regressione e CUSUM, previsione del
+  picco; con il database: store, l'aggregazione `energy_daily`, query, i job,
+  le sezioni di report, l'export CO₂), handler in
+  [`internal/handlers/energy.go`](../../internal/handlers/energy.go), tabelle
+  in [`internal/db/energy.go`](../../internal/db/energy.go), cablaggio in
   [`services/core-api/energy.go`](../../services/core-api/energy.go).
 - UI: **Energia → Cruscotto energia** (`/energy`), **Contatori energia**
   (`/energy/meters`), **Impostazioni → Moduli → Tariffe e fattori**
-  (`/settings/modules/energy`; the old `/energy/settings` redirects there).
-- CLI: `openedge energy …`; MCP tools below.
+  (`/settings/modules/energy`; il vecchio `/energy/settings` reindirizza lì).
+- CLI: `openedge energy …`; strumenti MCP più sotto.
 
-## Meters
+## Contatori
 
-A meter belongs to a site (and optionally an area), has a **carrier** and
-is bound to a **tag**:
+Un contatore appartiene a un sito (e facoltativamente a un'area), ha un
+**vettore** ed è associato a un **tag**:
 
-| Mode | Tag | Quantity of a period |
+| Modalità | Tag | Quantità di un periodo |
 |---|---|---|
-| `counter` | an energy counter (kWh, Sm³, m³) | its growth, the reports' `delta`: the reading before the period is the start, a counter that goes down was reset or rolled over and what it shows after is counted |
-| `power` | a rate (kW, Sm³/h) | its time integral, the reports' `integral` (value × hours, per historian bucket) |
+| `counter` | un contatore di energia (kWh, Sm³, m³) | il suo incremento, il `delta` dei report: la lettura precedente al periodo è il punto di partenza, un contatore che scende è stato azzerato o ha fatto il giro e ciò che mostra dopo viene contato |
+| `power` | una grandezza di portata (kW, Sm³/h) | il suo integrale nel tempo, l'`integral` dei report (valore × ore, per intervallo dello storico) |
 
-`multiplier` turns the tag's unit into the carrier's (0.001 for Wh, a CT
-ratio). Kinds:
+`multiplier` converte l'unità del tag in quella del vettore (0,001 per Wh,
+un rapporto di TA). Tipi:
 
-- `general`: a supply point (the utility's meter, a main switchboard);
-- `sub`: under a parent meter, same carrier and same site;
-- `virtual`: bound to a **calculated tag** — the arithmetic between meters
-  (`t12 - t13 - t14`, a sum of three lines) is an expression of
-  `internal/calc`, evaluated, historized and published like any tag.
+- `general`: un punto di fornitura (il contatore del distributore, un quadro
+  generale);
+- `sub`: sotto un contatore padre, stesso vettore e stesso sito;
+- `virtual`: associato a un **tag calcolato** — l'aritmetica tra contatori
+  (`t12 - t13 - t14`, una somma di tre linee) è un'espressione di
+  `internal/calc`, valutata, storicizzata e pubblicata come qualsiasi tag.
 
-The tree is checked when saved: no cycle, a child has its parent's carrier
-and site, every tag and the site belong to the organization (another
-organization's tag is refused with `400`). A meter's tag must be
-historized: everything is computed from the history.
+L'albero viene verificato al salvataggio: nessun ciclo, un figlio ha il
+vettore e il sito del padre, ogni tag e il sito appartengono
+all'organizzazione (il tag di un'altra organizzazione è rifiutato con
+`400`). Il tag di un contatore deve essere storicizzato: tutto viene
+calcolato dallo storico.
 
-### Balance and the unmetered share
+### Bilancio e quota non misurata
 
-For every meter with children, **non misurato** (unmetered) is the
-parent's quantity minus the sum of its children's — losses and loads
-without a sub-meter — in every unit, by band and in cost, with its share of
-the parent in %.
+Per ogni contatore con figli, **non misurato** è la quantità del padre meno
+la somma di quelle dei figli — perdite e carichi senza un sotto-contatore —
+in ogni unità, per fascia e in costo, con la sua quota sul padre in %.
 
-**Cost centers** split the consumption without counting anything twice:
-each meter's own share (its reading minus its children's; a leaf's whole
-reading) goes to its own cost center, or to the nearest one up the tree, or
-to *Non assegnato*. The cost centers of a carrier add up exactly to its
-root meters.
+I **centri di costo** ripartiscono il consumo senza contare nulla due volte:
+la quota propria di ciascun contatore (la sua lettura meno quella dei figli;
+l'intera lettura di una foglia) va al suo centro di costo, o al più vicino
+risalendo l'albero, o a *Non assegnato*. I centri di costo di un vettore
+sommano esattamente i suoi contatori radice.
 
-**Totals by carrier** are the roots of the tree. The totals of final and
-primary energy, TEP and CO₂ count only carriers of scope 1 and 2 (see
-below): compressed air and steam made on site from electricity and gas are
-shown but not added again.
+I **totali per vettore** sono le radici dell'albero. I totali di energia
+finale e primaria, TEP e CO₂ contano solo i vettori di scope 1 e 2 (vedi
+sotto): aria compressa e vapore prodotti in sito da elettricità e gas sono
+mostrati ma non sommati di nuovo.
 
-## Carriers and factors
+## Vettori e fattori
 
-| Carrier | Unit | Scope by default |
+| Vettore | Unità | Scope predefinito |
 |---|---|---|
 | `electricity` | kWh | 2 |
 | `natural_gas` | Sm³ | 1 |
-| `heat` (district heating) | kWh | 2 |
-| `water` | m³ | 0 (a resource, no conversion) |
-| `compressed_air` | Nm³ | 0 (made on site) |
-| `steam` | kg | 0 (made on site; bought steam: scope 2 with the supplier's factor) |
+| `heat` (teleriscaldamento) | kWh | 2 |
+| `water` | m³ | 0 (una risorsa, nessuna conversione) |
+| `compressed_air` | Nm³ | 0 (prodotta in sito) |
+| `steam` | kg | 0 (prodotto in sito; vapore acquistato: scope 2 con il fattore del fornitore) |
 
-Each carrier has, **per year**, factors per native unit: kWh (final
-energy), primary energy factor (per kWh), TEP, kg CO₂ location-based and,
-optionally, market-based, its scope and the **source** of the numbers. The
-migration seeds Italian defaults for 2022–2025 as rows without an
-organization, never overwriting them later:
+Ogni vettore ha, **per anno**, fattori per unità nativa: kWh (energia
+finale), fattore di energia primaria (per kWh), TEP, kg CO₂ location-based
+e, facoltativamente, market-based, il suo scope e la **fonte** dei numeri.
+La migrazione inserisce i valori predefiniti italiani per il 2022–2025 come
+righe senza organizzazione, senza mai sovrascriverli in seguito:
 
-| | Default | Source (noted with each row) |
+| | Predefinito | Fonte (annotata su ogni riga) |
 |---|---|---|
-| Electricity TEP | 0.187 tep/MWh | delibera AEEG EEN 3/08 |
-| Electricity primary factor | 2.42 (fP,tot) | DM 26/06/2015 «Requisiti minimi» |
-| Electricity CO₂ location | 0.257 → 0.235 kg/kWh (2022 → 2025) | ISPRA, consumption factors — indicative, check the latest edition |
-| Electricity CO₂ market | 0.457 → 0.435 kg/kWh | AIB European Residual Mixes — indicative |
-| Natural gas | 9.59 kWh/Sm³ (PCI 34.5 MJ/Sm³), fP 1.05, 0.000836 tep/Sm³, 1.94 kg CO₂/Sm³ | national standard parameters (MASE/ISPRA), circolare MiSE 18/12/2014 |
-| Heat | fP 1.5, 0.086 tep/MWh, 0.25 kg CO₂/kWh | defaults without the network operator's declared values |
+| TEP elettricità | 0,187 tep/MWh | delibera AEEG EEN 3/08 |
+| Fattore di energia primaria elettricità | 2,42 (fP,tot) | DM 26/06/2015 «Requisiti minimi» |
+| CO₂ location elettricità | 0,257 → 0,235 kg/kWh (2022 → 2025) | ISPRA, fattori di consumo — indicativi, verificare l'ultima edizione |
+| CO₂ market elettricità | 0,457 → 0,435 kg/kWh | AIB European Residual Mixes — indicativi |
+| Gas naturale | 9,59 kWh/Sm³ (PCI 34,5 MJ/Sm³), fP 1,05, 0,000836 tep/Sm³, 1,94 kg CO₂/Sm³ | parametri standard nazionali (MASE/ISPRA), circolare MiSE 18/12/2014 |
+| Calore | fP 1,5, 0,086 tep/MWh, 0,25 kg CO₂/kWh | valori predefiniti in assenza dei valori dichiarati dal gestore della rete |
 
-They are starting points: an organization overrides any carrier and year
-(**Tariffe e fattori → Fattori**, `PUT /api/energy/factors`), going back to
-the default by deleting its own row; the global administrator changes the
-platform's rows (`"platform": true`). A year without a row takes the
-latest year before it.
+Sono punti di partenza: un'organizzazione sovrascrive qualsiasi vettore e
+anno (**Tariffe e fattori → Fattori**, `PUT /api/energy/factors`), tornando
+al predefinito cancellando la propria riga; l'amministratore globale
+modifica le righe della piattaforma (`"platform": true`). Un anno senza riga
+prende l'ultimo anno precedente.
 
-## Tariffs and costs
+## Tariffe e costi
 
-A tariff prices a carrier by **band** over a validity (`valid_from` …
-`valid_to`, both included, open when empty), for every site or for one.
-Its bands are a **report calendar**: the ARERA F1/F2/F3 preset
-(`it-arera-f123`: F1 Mon–Fri 08–19; F2 Mon–Fri 07–08 and 19–23, Saturday
-07–23; F3 the rest, Sundays and national holidays including Easter Monday)
-or any calendar the organization made in the reports (`calendar:<id>`).
-`prices` are per native unit (€/kWh, €/Sm³) by band key; `fixed_per_unit`
-is added to every band (network and system charges, excise paid per unit).
+Una tariffa dà un prezzo a un vettore per **fascia** in un periodo di
+validità (`valid_from` … `valid_to`, entrambi inclusi, aperto se vuoto), per
+tutti i siti o per uno. Le sue fasce sono un **calendario dei report**: la
+preimpostazione ARERA F1/F2/F3 (`it-arera-f123`: F1 lun–ven 08–19; F2
+lun–ven 07–08 e 19–23, sabato 07–23; F3 il resto, domeniche e festività
+nazionali incluso il Lunedì dell'Angelo) o qualsiasi calendario creato
+dall'organizzazione nei report (`calendar:<id>`). `prices` sono per unità
+nativa (€/kWh, €/Sm³) per chiave di fascia; `fixed_per_unit` si aggiunge a
+ogni fascia (oneri di rete e di sistema, accise pagate per unità).
 
-The cost of a band is its quantity × (price of the band + fixed part). For
-each meter and day the tariff is: same carrier, valid that day, the site's
-own before the organization's, the one that started last. A carrier with
-no tariff is cut into bands by the organization's default calendar
-(settings) and has no cost.
+Il costo di una fascia è la sua quantità × (prezzo della fascia + quota
+fissa). Per ogni contatore e giorno la tariffa è: stesso vettore, valida quel
+giorno, quella del sito prima di quella dell'organizzazione, quella iniziata
+per ultima. Un vettore senza tariffa viene suddiviso in fasce secondo il
+calendario predefinito dell'organizzazione (impostazioni) e non ha costo.
 
-**15-minute profiles**: `GET /api/energy/meters/:id/profile?day=` gives a
-meter's 96 (92, 100) quarter hours of a day from the historian's minute
-buckets: quantity and, for electricity, the average kW.
+**Profili a 15 minuti**: `GET /api/energy/meters/:id/profile?day=`
+restituisce i 96 (92, 100) quarti d'ora di un giorno di un contatore dagli
+intervalli al minuto dello storico: quantità e, per l'elettricità, i kW
+medi.
 
-## The `energy_daily` job
+## Il job `energy_daily`
 
-What each meter measured each day in each band, in every unit (quantity,
-kWh, primary kWh, TEP, CO₂ location and market), with its cost and the
-tariff used: everything else (balances, cost centers, EnPIs, baselines,
-CO₂, the dashboard, the reports) reads these rows, so a month of a hundred
-meters is a few thousand rows rather than millions of samples.
+Ciò che ogni contatore ha misurato ogni giorno in ogni fascia, in ogni unità
+(quantità, kWh, kWh primari, TEP, CO₂ location e market), con il suo costo e
+la tariffa usata: tutto il resto (bilanci, centri di costo, EnPI, baseline,
+CO₂, il cruscotto, i report) legge queste righe, così un mese di cento
+contatori sono qualche migliaio di righe anziché milioni di campioni.
 
-- A **day** is a calendar day in the site's time zone (the report
-  settings: the site's zone, else the organization's; then the site's and
-  the organization's own time zone; else the server's):
-  23 or 25 hours on the days the clocks change, with the band edges in
-  local time on every day. Each historian bucket (an hour, or a minute
-  when a band edge is not on the hour) belongs to the band it starts in, as
-  in the reports. A counter reading belongs to the bucket it was taken in:
-  the growth up to a reading at 08:00:00 is counted in F1's 08:00 bucket —
-  a meter recording its readings at the end of each period (07:59:59) or a
-  polling a few seconds apart keeps the band edge exact.
-- **Every 15 minutes** (`OPENEDGE_ENERGY_DAILY_MINUTES`) today and
-  yesterday are computed again (yesterday's last readings may arrive
-  late). A day is rewritten whole, in one transaction.
-- **Backfill on demand**: `POST /api/energy/backfill {"from", "to"}` (both
-  included, at most 800 days), `openedge energy backfill`, the MCP tool
-  `backfill_energy`, the button in the settings — after adding meters or
-  tariffs or importing history. Synchronous: it answers with the days and
-  rows written.
-- **High availability**: the job runs on the active server only
-  (`internal/cluster`, observed like the report scheduler); writes are
-  idempotent.
-- Organizations with the module off are skipped.
+- Un **giorno** è un giorno di calendario nel fuso orario del sito (le
+  impostazioni dei report: il fuso del sito, altrimenti quello
+  dell'organizzazione; poi il fuso proprio del sito e dell'organizzazione;
+  altrimenti quello del server): 23 o 25 ore nei giorni del cambio dell'ora,
+  con i bordi delle fasce in ora locale ogni giorno. Ogni intervallo dello
+  storico (un'ora, o un minuto quando un bordo di fascia non cade sull'ora)
+  appartiene alla fascia in cui inizia, come nei report. La lettura di un
+  contatore appartiene all'intervallo in cui è stata presa: l'incremento fino
+  a una lettura alle 08:00:00 è contato nell'intervallo delle 08:00 di F1 —
+  un contatore che registra le letture alla fine di ogni periodo (07:59:59) o
+  un'interrogazione a pochi secondi di distanza mantiene esatto il bordo
+  della fascia.
+- **Ogni 15 minuti** (`OPENEDGE_ENERGY_DAILY_MINUTES`) oggi e ieri vengono
+  ricalcolati (le ultime letture di ieri possono arrivare in ritardo). Un
+  giorno viene riscritto per intero, in un'unica transazione.
+- **Ricalcolo su richiesta**: `POST /api/energy/backfill {"from", "to"}`
+  (entrambi inclusi, al massimo 800 giorni), `openedge energy backfill`, lo
+  strumento MCP `backfill_energy`, il pulsante nelle impostazioni — dopo aver
+  aggiunto contatori o tariffe o importato storico. Sincrono: risponde con i
+  giorni e le righe scritti.
+- **Alta disponibilità**: il job gira solo sul server attivo
+  (`internal/cluster`, in osservazione come lo scheduler dei report); le
+  scritture sono idempotenti.
+- Le organizzazioni con il modulo spento vengono saltate.
 
-The variables computed from tags (below) are stored day by day by the same
-job.
+Le variabili calcolate dai tag (sotto) sono salvate giorno per giorno dallo
+stesso job.
 
-## EnPIs and baselines (ISO 50006)
+## EnPI e baseline (ISO 50006)
 
-**Variables** explain consumption, one value a day:
+Le **variabili** spiegano il consumo, un valore al giorno:
 
-| `source` | Value of a day |
+| `source` | Valore di un giorno |
 |---|---|
-| `tag` | a tag's daily aggregate (`delta` of a piece counter, `integral`, `avg`, `sum`, `max`, `min`, `last`) |
-| `hdd` | heating degree-days: max(0, base − mean outdoor temperature), base 18 °C by default (settings, or per variable) |
-| `cdd` | cooling degree-days: max(0, mean − base), base 22 °C by default |
-| `manual` | typed in (`PUT /api/energy/variables/:id/values`); a value holds until the next one (m², beds, passengers) |
+| `tag` | l'aggregato giornaliero di un tag (`delta` di un contapezzi, `integral`, `avg`, `sum`, `max`, `min`, `last`) |
+| `hdd` | gradi giorno di riscaldamento: max(0, base − temperatura esterna media), base 18 °C per impostazione predefinita (impostazioni, o per variabile) |
+| `cdd` | gradi giorno di raffrescamento: max(0, media − base), base 22 °C per impostazione predefinita |
+| `manual` | inserito a mano (`PUT /api/energy/variables/:id/values`); un valore resta in vigore fino al successivo (m², posti letto, passeggeri) |
 
-An **EnPI** is the energy of a set of meters divided by a variable
-(kWh/piece, kWh/m², kWh/passenger, kWh/GG) — or the energy alone without
-one — day by day and over the period, and against its baseline when it has
-one (`improvement_pct`).
+Un **EnPI** è l'energia di un insieme di contatori divisa per una variabile
+(kWh/pezzo, kWh/m², kWh/passeggero, kWh/GG) — o la sola energia senza
+variabile — giorno per giorno e sul periodo, e rispetto alla sua baseline
+quando ne ha una (`improvement_pct`).
 
-A **baseline** is a linear regression of the daily energy of a set of
-meters on its variables (none: the mean; one or several: multivariable
-OLS), fitted on a baseline period `[train_from, train_to)` when it is saved
-or refitted. Only days with readings and a value of every variable count.
-The model carries the intercept and coefficients, **R²** (and adjusted
-R²), RMSE with n − p degrees of freedom and **CV(RMSE)** = RMSE / mean
-(ASHRAE Guideline 14), and is **accepted** when R² ≥ `r2_min` (0.75) and
-CV(RMSE) ≤ `cv_rmse_max` (20 % on daily data); otherwise the reason is
-given. From `report_from` on, each day has its **expected** energy, the
-**deviation** (measured − expected) and the **CUSUM** (their running sum): a
-line going down is a saving; the period's savings are expected − measured,
-in units and in %.
+Una **baseline** è una regressione lineare dell'energia giornaliera di un
+insieme di contatori sulle sue variabili (nessuna: la media; una o più: OLS
+multivariata), stimata su un periodo di riferimento `[train_from, train_to)`
+al salvataggio o alla ristima. Contano solo i giorni con letture e un valore
+di ogni variabile. Il modello porta l'intercetta e i coefficienti, **R²** (e
+R² corretto), RMSE con n − p gradi di libertà e **CV(RMSE)** = RMSE / media
+(ASHRAE Guideline 14), ed è **accettato** quando R² ≥ `r2_min` (0,75) e
+CV(RMSE) ≤ `cv_rmse_max` (20 % su dati giornalieri); altrimenti viene
+indicato il motivo. Da `report_from` in poi, ogni giorno ha la sua energia
+**attesa**, la **deviazione** (misurata − attesa) e il **CUSUM** (la loro
+somma progressiva): una linea che scende è un risparmio; i risparmi del
+periodo sono attesa − misurata, in unità e in %.
 
-The energy is in the carrier's unit when the meters share one, in kWh
-otherwise.
+L'energia è nell'unità del vettore quando i contatori ne condividono uno,
+altrimenti in kWh.
 
-## CO₂ (Scope 1 and 2)
+## CO₂ (Scope 1 e 2)
 
-From the roots of the tree, site by site and carrier by carrier: quantity,
-kWh, primary kWh, TEP, t CO₂ location-based and market-based (location
-when a carrier has no market factor), the scope and the factor's source.
-Scope 1 is the scope-1 carriers' location CO₂; Scope 2 is given both ways.
+Dalle radici dell'albero, sito per sito e vettore per vettore: quantità,
+kWh, kWh primari, TEP, t CO₂ location-based e market-based (location quando
+un vettore non ha fattore market), lo scope e la fonte del fattore. Lo Scope
+1 è la CO₂ location dei vettori di scope 1; lo Scope 2 è fornito in entrambi
+i modi.
 
-`GET /api/energy/co2/export?year=2026&format=csv|xlsx` writes it for the
-sustainability report (CSRD, ESRS E1): one row per site and carrier, then
-the Scope 1, Scope 2 and energy totals. The CSV uses commas and dot
-decimals (for tools); the workbook has real numbers.
+`GET /api/energy/co2/export?year=2026&format=csv|xlsx` lo scrive per il
+report di sostenibilità (CSRD, ESRS E1): una riga per sito e vettore, poi i
+totali di Scope 1, Scope 2 ed energia. Il CSV usa virgole e decimali con il
+punto (per gli strumenti); la cartella di lavoro contiene numeri veri.
 
-## Peak demand
+## Picco di potenza
 
-Distributors bill, and contracts cap, the **average power over each
-quarter hour**. For every electricity meter with a `contracted_kw` or a
-`peak_threshold_kw` (which wins) and a power — its `power_tag_id`, its own
-tag in `power` mode, or its counter's rate — the job forecasts, every 10
-seconds (`OPENEDGE_ENERGY_PEAK_TICK_SECONDS`), the current quarter's
-average if the load stays as now:
+I distributori fatturano, e i contratti limitano, la **potenza media su
+ciascun quarto d'ora**. Per ogni contatore elettrico con un `contracted_kw`
+o un `peak_threshold_kw` (che prevale) e una potenza — il suo
+`power_tag_id`, il proprio tag in modalità `power`, o la derivata del suo
+contatore — il job prevede, ogni 10 secondi
+(`OPENEDGE_ENERGY_PEAK_TICK_SECONDS`), la media del quarto d'ora corrente se
+il carico resta com'è ora:
 
 ```
 forecast = (energy so far + power now × time left) / 15 min
 ```
 
-(power held from sample to sample, the last one before the quarter
-included). When the forecast reaches the threshold — after
-`peak_min_elapsed_s` of the quarter (120 s by default: the first seconds
-forecast from too little) — an **alarm** is raised: an `alarm_events` row of
-type `energy_peak` filed under the power tag, `warning` (or `critical` when
-the forecast reaches the contracted power), with the meter, the quarter and
-both figures in its message. It goes through the platform's alarm path: the
-ISA-18.2 console (acknowledge with a comment, shelve, out of service),
-notifications, escalation, webhooks, `…/_events/alarm` on the namespace,
-the KPIs. It is raised while there is still time to shed load: before the
-quarter's average itself reaches the threshold. It clears when the
-forecast drops 5 % below the threshold, or when the quarter ends.
+(potenza mantenuta da un campione all'altro, incluso l'ultimo prima del
+quarto d'ora). Quando la previsione raggiunge la soglia — dopo
+`peak_min_elapsed_s` del quarto d'ora (120 s per impostazione predefinita: i
+primi secondi prevedono da troppo poco) — viene sollevato un **allarme**: una
+riga di `alarm_events` di tipo `energy_peak` registrata sotto il tag di
+potenza, `warning` (o `critical` quando la previsione raggiunge la potenza
+contrattuale), con il contatore, il quarto d'ora ed entrambi i valori nel
+messaggio. Segue il percorso degli allarmi della piattaforma: la console
+ISA-18.2 (riconoscimento con commento, accantonamento, fuori servizio),
+notifiche, escalation, webhook, `…/_events/alarm` sul namespace, i KPI. Viene
+sollevato quando c'è ancora tempo per distaccare carichi: prima che la media
+del quarto d'ora stessa raggiunga la soglia. Rientra quando la previsione
+scende del 5 % sotto la soglia, o quando il quarto d'ora termina.
 
-At the end of each quarter its average is recorded in `energy_peaks` with
-the highest forecast, the threshold and whether it was exceeded:
-`GET /api/energy/peaks` (highest first), the dashboard, the `energy_peaks`
-report section. Only meters with a threshold or a contracted power are
-watched and recorded.
+Alla fine di ogni quarto d'ora la sua media viene registrata in
+`energy_peaks` con la previsione più alta, la soglia e se è stata superata:
+`GET /api/energy/peaks` (dal più alto), il cruscotto, la sezione di report
+`energy_peaks`. Sono sorvegliati e registrati solo i contatori con una
+soglia o una potenza contrattuale.
 
 ## Namespace
 
-Retained, by the active server, when they change and every five minutes at
-least (`docs/adr/0001-unified-namespace.md`; `_energy` is a reserved level
-like `_state`):
+Retained, dal server attivo, quando cambiano e comunque almeno ogni cinque
+minuti (`docs/adr/0001-unified-namespace.md`; `_energy` è un livello
+riservato come `_state`):
 
 ```
 uns/{org}/{site}/_energy           a site's summary
@@ -246,73 +256,76 @@ uns/{org}/{site}/{area}/_energy    an area's, for meters placed in an area
  "power_kw": 812.0, "quarter_forecast_kw": 640.3, "quarter_threshold_kw": 700, "ts": 1765105200000}
 ```
 
-`today` is the roots of the tree (a sub-meter is inside its parent), as
-far as the last `energy_daily` pass (15 minutes); the power and the
-forecast are the watched meters', from the last peak pass. Organizations
-with the module off publish nothing. Like the area `_state`, these topics
-are not recorded in `uns_retained`: renaming a site leaves its old summary
-until the broker's retained store is cleared.
+`today` sono le radici dell'albero (un sotto-contatore è dentro il padre),
+fino all'ultimo passaggio di `energy_daily` (15 minuti); la potenza e la
+previsione sono quelle dei contatori sorvegliati, dall'ultimo passaggio del
+controllo di picco. Le organizzazioni con il modulo spento non pubblicano
+nulla. Come lo `_state` dell'area, questi topic non sono registrati in
+`uns_retained`: rinominare un sito lascia il vecchio riepilogo finché lo
+store retained del broker non viene svuotato.
 
-## Reports
+## Report
 
-The pack registers report **section types** (`internal/reports`
-`RegisterSection`), with their settings in the section's `params`
-(`site_id` — the header's site by default —, `carrier`, `enpi_id`,
-`baseline_id`, `meter_id`, `top`):
+Il pacchetto registra **tipi di sezione** di report (`internal/reports`
+`RegisterSection`), con le loro impostazioni nei `params` della sezione
+(`site_id` — per impostazione predefinita il sito dell'intestazione —,
+`carrier`, `enpi_id`, `baseline_id`, `meter_id`, `top`):
 
-| Section | What it shows |
+| Sezione | Cosa mostra |
 |---|---|
-| `energy_cost` | cost centers × bands: quantity and € per band and in total, the total row, tiles (energy, cost, average price) |
-| `energy_balance` | the meter tree: total, bands, cost, unmetered quantity and % |
-| `energy_co2` | carriers by site: quantity, kWh, primary, TEP, CO₂ location/market; tiles Scope 1, Scope 2, primary, TEP |
-| `enpi` | an EnPI (value, baseline value, improvement) and its baseline (expected, measured, savings, R², CV(RMSE), the CUSUM table and chart) |
-| `energy_yoy` | each root meter against the same period a year before |
-| `energy_peaks` | the highest quarter hours of the period |
+| `energy_cost` | centri di costo × fasce: quantità ed € per fascia e in totale, la riga dei totali, riquadri (energia, costo, prezzo medio) |
+| `energy_balance` | l'albero dei contatori: totale, fasce, costo, quantità non misurata e % |
+| `energy_co2` | vettori per sito: quantità, kWh, primaria, TEP, CO₂ location/market; riquadri Scope 1, Scope 2, primaria, TEP |
+| `enpi` | un EnPI (valore, valore di baseline, miglioramento) e la sua baseline (attesa, misurata, risparmi, R², CV(RMSE), la tabella e il grafico del CUSUM) |
+| `energy_yoy` | ogni contatore radice rispetto allo stesso periodo dell'anno prima |
+| `energy_peaks` | i quarti d'ora più alti del periodo |
 
-An organization with the module off gets a line saying so instead of the
-figures. Shipped templates (`GET /api/reports/meta`, buttons in the report
-editor): `energy-monthly-cost-centers` (the monthly report per cost center
-with F1/F2/F3), `energy-diagnosis-102` (the summary of an energy diagnosis
-in the structure of D.Lgs. 102/2014 and the ENEA guidelines: general data,
-carriers, energy model, cost centers, year over year, peaks, EnPIs,
-improvement measures) and `energy-yoy`. They are generated, scheduled,
-archived and emailed by the report engine like any other.
+Un'organizzazione con il modulo spento riceve una riga che lo segnala al
+posto dei valori. Modelli forniti (`GET /api/reports/meta`, pulsanti
+nell'editor dei report): `energy-monthly-cost-centers` (il report mensile per
+centro di costo con F1/F2/F3), `energy-diagnosis-102` (la sintesi di una
+diagnosi energetica nella struttura del D.Lgs. 102/2014 e delle linee guida
+ENEA: dati generali, vettori, modello energetico, centri di costo, confronto
+anno su anno, picchi, EnPI, interventi di miglioramento) ed `energy-yoy`.
+Sono generati, pianificati, archiviati e inviati via email dal motore di
+report come qualsiasi altro.
 
 ## API
 
-All under `/api/energy`, with `RequireAuth`, the organization context and
-`RequireModule("energy")`; reads for every member, changes for
-administrators. Every query is scoped to the organization: another
-organization's ids answer 404.
+Tutto sotto `/api/energy`, con `RequireAuth`, il contesto di organizzazione
+e `RequireModule("energy")`; letture per ogni membro, modifiche per gli
+amministratori. Ogni query è limitata all'organizzazione: gli id di un'altra
+organizzazione rispondono 404.
 
-| Method | Path | |
+| Metodo | Percorso | |
 |---|---|---|
-| GET | `/meta` | carriers, kinds, modes, variable sources, preset calendars, section types |
-| GET / PUT | `/settings` | default calendar, degree-day bases, thresholds, peak alarm |
+| GET | `/meta` | vettori, tipi, modalità, fonti delle variabili, calendari preimpostati, tipi di sezione |
+| GET / PUT | `/settings` | calendario predefinito, basi dei gradi giorno, soglie, allarme di picco |
 | GET / POST | `/meters` | |
-| GET / PUT / DELETE | `/meters/:id` | a meter with sub-meters answers 409 |
-| GET | `/meters/:id/profile?day=` | 15-minute profile |
-| GET | `/balance?from=&to=&site_id=` | the tree, carriers, cost centers, bands, totals (days, `to` excluded; this month by default) |
-| GET | `/dashboard?from=&to=&site_id=` | the balance and the days by carrier |
-| GET | `/co2?year=` (or `from`/`to`) | Scope 1 and 2 |
-| GET | `/co2/export?year=&format=csv\|xlsx` | the inventory as a file |
-| GET / PUT | `/factors` | the platform's and the organization's factors / save one |
-| DELETE | `/factors/:id` | back to the default |
+| GET / PUT / DELETE | `/meters/:id` | un contatore con sotto-contatori risponde 409 |
+| GET | `/meters/:id/profile?day=` | profilo a 15 minuti |
+| GET | `/balance?from=&to=&site_id=` | l'albero, i vettori, i centri di costo, le fasce, i totali (giorni, `to` escluso; per impostazione predefinita il mese corrente) |
+| GET | `/dashboard?from=&to=&site_id=` | il bilancio e i giorni per vettore |
+| GET | `/co2?year=` (o `from`/`to`) | Scope 1 e 2 |
+| GET | `/co2/export?year=&format=csv\|xlsx` | l'inventario come file |
+| GET / PUT | `/factors` | i fattori della piattaforma e dell'organizzazione / salvarne uno |
+| DELETE | `/factors/:id` | ritorno al predefinito |
 | GET / POST, PUT / DELETE `/:id` | `/tariffs` | |
 | GET / POST, PUT / DELETE `/:id` | `/variables` | |
-| GET / PUT | `/variables/:id/values` | daily values (typed in) |
+| GET / PUT | `/variables/:id/values` | valori giornalieri (inseriti a mano) |
 | GET / POST, PUT / DELETE `/:id` | `/enpis` | |
 | GET | `/enpis/:id/series?from=&to=` | |
-| GET / POST, GET / PUT / DELETE `/:id` | `/baselines` | the model is fitted when saved |
+| GET / POST, GET / PUT / DELETE `/:id` | `/baselines` | il modello viene stimato al salvataggio |
 | POST | `/baselines/:id/refit` | |
-| GET | `/baselines/:id/cusum?from=&to=` | from `report_from` to today by default |
-| GET | `/peaks?from=&to=&meter_id=&limit=` | recorded quarter hours |
-| GET | `/peaks/forecast` | the current quarter of the watched meters |
+| GET | `/baselines/:id/cusum?from=&to=` | per impostazione predefinita da `report_from` a oggi |
+| GET | `/peaks?from=&to=&meter_id=&limit=` | quarti d'ora registrati |
+| GET | `/peaks/forecast` | il quarto d'ora corrente dei contatori sorvegliati |
 | POST | `/backfill` | `{from, to}` |
 
-Errors are `400` with `error` (a validation), `404`, `409` (`in_use`).
+Gli errori sono `400` con `error` (una validazione), `404`, `409`
+(`in_use`).
 
-## CLI and MCP
+## CLI e MCP
 
 ```bash
 openedge energy meters
@@ -330,50 +343,53 @@ openedge energy factors
 openedge energy backfill --from 2026-01-01 --to 2026-11-30
 ```
 
-MCP tools: `list_meters`, `save_meter`, `get_energy_balance`, `list_enpis`,
-`get_enpi`, `list_energy_baselines`, `save_energy_baseline`,
+Strumenti MCP: `list_meters`, `save_meter`, `get_energy_balance`,
+`list_enpis`, `get_enpi`, `list_energy_baselines`, `save_energy_baseline`,
 `get_baseline_cusum`, `get_peak_forecast`, `list_energy_peaks`,
 `get_co2_inventory`, `list_energy_tariffs`, `save_energy_tariff`,
-`backfill_energy`. With the module off, a command or tool fails with
-*module "energy" is switched off for this organization*.
+`backfill_energy`. Con il modulo spento, un comando o uno strumento fallisce
+con *module "energy" is switched off for this organization*.
 
-## Tables
+## Tabelle
 
-`energy_settings`, `energy_meters`, `energy_factors` (with the platform's
-rows, `org_id` NULL), `energy_tariffs`, `energy_daily` (meter, day, band),
-`energy_variables`, `energy_variable_daily`, `energy_enpis`,
-`energy_baselines`, `energy_peaks`, `energy_peak_state`: all with
-`org_id`, created idempotently by `MigrateEnergy` from
-`runAutoMigrations`. Switching the module off deletes nothing.
+`energy_settings`, `energy_meters`, `energy_factors` (con le righe della
+piattaforma, `org_id` NULL), `energy_tariffs`, `energy_daily` (contatore,
+giorno, fascia), `energy_variables`, `energy_variable_daily`,
+`energy_enpis`, `energy_baselines`, `energy_peaks`, `energy_peak_state`:
+tutte con `org_id`, create in modo idempotente da `MigrateEnergy` a partire
+da `runAutoMigrations`. Spegnere il modulo non cancella nulla.
 
-## Tests
+## Test
 
-- `internal/energy`: the balance with its unmetered share and cost
-  centers adding up to the root, the tree's checks, carrier conversion and
-  the choice of factors by organization and year, a day split into bands
-  on the 23- and 25-hour days (power and counter in Wh), the choice of the
-  tariff, the regression (exact coefficients, CV(RMSE) by hand, noise,
-  refusals), a 10 % saving found by the CUSUM, the quarter-hour forecast
-  from a power and from a counter and the alarm decision (raise before the
-  average reaches the threshold, hysteresis, min elapsed); against
-  Postgres (`OPENEDGE_TEST_DSN`): a Rome working day through the real
-  aggregation (bands, costs, unmetered, cost centers), CO₂ from the roots,
-  the CSV and Excel, another organization unable to read, bind or hang
-  meters under ours, the peak job raising and clearing through the alarm
-  hooks, recording the quarter and skipping an organization with the
-  module off.
-- `test/acceptance/run.sh`: `metersim.py` publishes a day of a main
-  counter, two line counters and an HVAC power on their namespace topics
-  (readings with their own timestamps, stored by the real historian) and
-  works out on its own what must come out; the tree's balance, the
-  F1/F2/F3 split, the costs and the cost centers match it to the cent; 90
-  days of a counter and an outdoor temperature with a 10 % saving in the
-  last 30 are backfilled, the degree-day baseline is accepted and finds the
-  saving between 9 and 11 %; a live power raises the `energy_peak` alarm
-  on the ISA-18.2 console while the quarter's average is still under the
-  threshold, and the site's `_energy` summary is on the namespace; the
-  shipped monthly template is generated and emailed through the report
-  engine (the SMTP sink) with the same euros in the Excel and the PDF; the
-  CO₂ export; another organization sees, binds and reads none of our
-  meters, and with the module off gets `403 module_disabled`, no energy
-  pages in its modules, and a CLI and an MCP that say so.
+- `internal/energy`: il bilancio con la sua quota non misurata e i centri di
+  costo che sommano alla radice, i controlli dell'albero, la conversione dei
+  vettori e la scelta dei fattori per organizzazione e anno, un giorno
+  suddiviso in fasce nei giorni da 23 e 25 ore (potenza e contatore in Wh),
+  la scelta della tariffa, la regressione (coefficienti esatti, CV(RMSE)
+  calcolato a mano, rumore, rifiuti), un risparmio del 10 % trovato dal
+  CUSUM, la previsione al quarto d'ora da una potenza e da un contatore e la
+  decisione sull'allarme (sollevato prima che la media raggiunga la soglia,
+  isteresi, tempo minimo trascorso); su Postgres (`OPENEDGE_TEST_DSN`): un
+  giorno lavorativo a Roma attraverso l'aggregazione reale (fasce, costi,
+  non misurato, centri di costo), CO₂ dalle radici, il CSV e l'Excel,
+  un'altra organizzazione che non riesce a leggere, associare o agganciare
+  contatori sotto i nostri, il job di picco che solleva e fa rientrare
+  tramite gli hook degli allarmi, registra il quarto d'ora e salta
+  un'organizzazione con il modulo spento.
+- `test/acceptance/run.sh`: `metersim.py` pubblica un giorno di un
+  contatore generale, due contatori di linea e una potenza HVAC sui loro
+  topic del namespace (letture con i propri timestamp, salvate dallo storico
+  reale) e calcola per conto proprio ciò che deve risultare; il bilancio
+  dell'albero, la ripartizione F1/F2/F3, i costi e i centri di costo
+  coincidono al centesimo; 90 giorni di un contatore e di una temperatura
+  esterna con un risparmio del 10 % negli ultimi 30 vengono ricalcolati, la
+  baseline sui gradi giorno è accettata e trova il risparmio tra il 9 e
+  l'11 %; una potenza in tempo reale solleva l'allarme `energy_peak` sulla
+  console ISA-18.2 mentre la media del quarto d'ora è ancora sotto la
+  soglia, e il riepilogo `_energy` del sito è sul namespace; il modello
+  mensile fornito viene generato e inviato via email tramite il motore di
+  report (il sink SMTP) con gli stessi euro nell'Excel e nel PDF; l'export
+  CO₂; un'altra organizzazione non vede, non associa e non legge nessuno dei
+  nostri contatori, e con il modulo spento riceve `403 module_disabled`,
+  nessuna pagina energia tra i suoi moduli, e una CLI e un MCP che lo
+  segnalano.

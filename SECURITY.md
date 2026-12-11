@@ -1,173 +1,182 @@
-# Security policy
+# Politica di sicurezza
 
-OpenEdge runs in plants: it reads PLCs and can write to them. A vulnerability
-here can move a valve. This page says which versions receive security fixes,
-how to tell us about a vulnerability, what happens next and how fast, and how
-customers hear about it.
+OpenEdge gira negli stabilimenti: legge i PLC e può scriverci. Una
+vulnerabilità qui può muovere una valvola. Questa pagina dice quali versioni
+ricevono le correzioni di sicurezza, come segnalarci una vulnerabilità, cosa
+succede dopo e in quanto tempo, e come vengono informati i clienti.
 
-Releases, channels and how to verify what you install: [docs/development/RELEASES.md](docs/development/RELEASES.md).
+Rilasci, canali e come verificare ciò che si installa: [docs/development/RELEASES.md](docs/development/RELEASES.md).
 
-## Supported versions
+## Versioni supportate
 
-| Channel | What it is | Security fixes |
+| Canale | Che cos'è | Correzioni di sicurezza |
 |---|---|---|
-| `stable` | The newest release, published roughly monthly | Until the next `stable` release; upgrade to receive them |
-| `lts` | A release marked long-term support, for on-prem installations that cannot follow the monthly cadence | **12 months** from the LTS release, as patch releases on the same `X.Y` line (`:X.Y-lts`) |
-| anything else | Older `stable` releases, pre-releases (`-rc.N`), master builds (`:sha-…`) | None: upgrade to `stable` or the current `lts` |
+| `stable` | Il rilascio più recente, pubblicato all'incirca ogni mese | Fino al rilascio `stable` successivo; per riceverle bisogna aggiornare |
+| `lts` | Un rilascio marcato come supporto a lungo termine, per le installazioni on-prem che non possono seguire la cadenza mensile | **12 mesi** dal rilascio LTS, come patch release sulla stessa linea `X.Y` (`:X.Y-lts`) |
+| tutto il resto | Rilasci `stable` più vecchi, pre-release (`-rc.N`), build di master (`:sha-…`) | Nessuna: aggiornare a `stable` o all'`lts` corrente |
 
-A fix lands on `master` first, ships in the next `stable` release (or a patch
-release, if it cannot wait), and is backported to every LTS line still inside
-its 12 months.
+Una correzione arriva prima su `master`, esce nel rilascio `stable` successivo
+(o in una patch release, se non può aspettare) e viene riportata su ogni linea
+LTS ancora entro i suoi 12 mesi.
 
-The list of LTS lines and their end dates is kept in
-[docs/development/RELEASES.md](docs/development/RELEASES.md#lts-lines).
+L'elenco delle linee LTS e delle loro date di fine è in
+[docs/development/RELEASES.md](docs/development/RELEASES.md#linee-lts).
 
-> **Support period under the Cyber Resilience Act.** Regulation (EU)
-> 2024/2847 asks a manufacturer to declare a support period that reflects how
-> long the product is expected to be used, in principle at least five years
-> (Art. 13(8)), and to keep each security update available for at least ten
-> years after it is issued (Art. 13(9)). The 12-month LTS window above is the
-> current engineering policy, not that declaration: the support period per
-> product and contract will be fixed before the Act's main obligations apply
-> (11 December 2027).
+> **Periodo di supporto secondo il Cyber Resilience Act.** Il Regolamento (UE)
+> 2024/2847 chiede al fabbricante di dichiarare un periodo di supporto che
+> rifletta per quanto tempo si prevede che il prodotto venga usato, in linea di
+> principio almeno cinque anni (art. 13, par. 8), e di mantenere disponibile
+> ogni aggiornamento di sicurezza per almeno dieci anni dalla sua emissione
+> (art. 13, par. 9). La finestra LTS di 12 mesi indicata sopra è l'attuale
+> politica tecnica, non quella dichiarazione: il periodo di supporto per
+> prodotto e contratto sarà fissato prima che si applichino gli obblighi
+> principali del Regolamento (11 dicembre 2027).
 
-## Reporting a vulnerability
+## Segnalare una vulnerabilità
 
-**Do not open a public issue, pull request or discussion.**
+**Non aprire una issue, una pull request o una discussione pubblica.**
 
-Report it privately through GitHub:
+Segnalarla in privato tramite GitHub:
 **[Security → Report a vulnerability](https://github.com/inferis995/openedge/security/advisories/new)**
-(private vulnerability reporting). Only the maintainers see it.
+(segnalazione privata delle vulnerabilità). La vedono solo i maintainer.
 
-Please include, as far as you can:
+Includere, per quanto possibile:
 
-- the version (`openedge version`, `GET /api/system/version`, or the image tag);
-- the component (core-api, web UI, driver-manager, a driver, the historian,
-  the edge installer, the CLI/MCP server) and the deployment (on-prem, cloud
-  overlay, edge box);
-- what an attacker needs (network position, an account, which role) and what
-  they get;
-- steps or a proof of concept; logs with secrets removed.
+- la versione (`openedge version`, `GET /api/system/version` o il tag
+  dell'immagine);
+- il componente (core-api, web UI, driver-manager, un driver, l'historian,
+  l'installer edge, la CLI/server MCP) e il tipo di installazione (on-prem,
+  overlay cloud, edge box);
+- cosa serve a un attaccante (posizione in rete, un account, quale ruolo) e
+  cosa ottiene;
+- i passi o un proof of concept; i log con i segreti rimossi.
 
-If you cannot use GitHub, ask through any public channel for a private
-contact, without details, and we will give you one.
+Se non è possibile usare GitHub, chiedere un contatto privato tramite un
+qualsiasi canale pubblico, senza dettagli, e ve ne forniremo uno.
 
-We do not take legal action against good-faith research that respects this
-policy: test only installations you own or are authorised to test, never a
-customer's plant; do not access, change or keep other people's data beyond
-what proves the issue; stop and tell us if you reach production equipment.
+Non intraprendiamo azioni legali contro la ricerca in buona fede che rispetta
+questa politica: testare solo installazioni di proprietà o che si è
+autorizzati a testare, mai l'impianto di un cliente; non accedere, modificare
+o conservare dati altrui oltre quanto serve a dimostrare il problema; fermarsi
+e avvisarci se si raggiungono apparecchiature di produzione.
 
-## What happens next, and how fast
+## Cosa succede dopo, e in quanto tempo
 
-| Step | Target |
+| Passo | Obiettivo |
 |---|---|
-| Acknowledgement of your report | **72 hours** |
-| First assessment: confirmed or not, severity (CVSS v3.1/v4.0), affected versions | 7 days |
-| Fix released for a **critical** vulnerability (CVSS ≥ 9.0, or actively exploited) | **≤ 14 days** from confirmation |
-| Fix released for a high one (7.0–8.9) | ≤ 30 days |
-| Medium and low | the next scheduled `stable` release |
+| Conferma di ricezione della segnalazione | **72 ore** |
+| Prima valutazione: confermata o no, gravità (CVSS v3.1/v4.0), versioni interessate | 7 giorni |
+| Correzione rilasciata per una vulnerabilità **critica** (CVSS ≥ 9.0, o sfruttata attivamente) | **≤ 14 giorni** dalla conferma |
+| Correzione rilasciata per una vulnerabilità alta (7.0–8.9) | ≤ 30 giorni |
+| Media e bassa | il successivo rilascio `stable` programmato |
 
-When a fix needs longer, for instance because it changes how drivers talk to
-PLCs, we tell you why and publish a mitigation in the advisory first.
+Quando una correzione richiede più tempo, per esempio perché cambia il modo in
+cui i driver parlano con i PLC, vi spieghiamo il perché e pubblichiamo prima
+una mitigazione nell'advisory.
 
-We keep you informed at each step, credit you in the advisory unless you ask
-us not to, and agree the publication date with you.
+Vi teniamo informati a ogni passo, vi citiamo nell'advisory salvo richiesta
+contraria e concordiamo con voi la data di pubblicazione.
 
-## Coordinated disclosure
+## Divulgazione coordinata
 
-- The default embargo is **90 days** from the report, or the release of the
-  fix if that comes first. We may ask to extend it once, with a reason; we
-  publish earlier if the vulnerability is being exploited.
-- The advisory and the fixed release are published together. The advisory
-  is a GitHub Security Advisory (GHSA) on this repository, with a CVE
-  requested through GitHub as CNA.
-- The fixed release's CHANGELOG `### Security` section links the advisory.
+- L'embargo predefinito è di **90 giorni** dalla segnalazione, o fino al
+  rilascio della correzione se arriva prima. Possiamo chiedere di estenderlo
+  una volta, motivando; pubblichiamo prima se la vulnerabilità viene sfruttata.
+- L'advisory e il rilascio corretto vengono pubblicati insieme. L'advisory è
+  un GitHub Security Advisory (GHSA) su questo repository, con un CVE
+  richiesto tramite GitHub come CNA.
+- La sezione `### Security` del CHANGELOG del rilascio corretto rimanda
+  all'advisory.
 
-## Customer advisories
+## Avvisi ai clienti
 
-When a fix ships, customers are told what is affected and what to do:
+Quando esce una correzione, i clienti vengono informati di cosa è interessato
+e di cosa fare:
 
-1. **GitHub Security Advisory** on this repository: affected and fixed
-   versions, severity, workarounds, credit.
-2. **Release notes** (GitHub release and CHANGELOG): the `### Security`
-   entry, in the release that fixes it and in each LTS patch release.
-3. **Direct notice** to customers with a support contract, at their
-   registered security contact, **before** public disclosure where the embargo
-   allows it, so on-prem and LTS installations can schedule the update; and
-   without undue delay to all users when the vulnerability is actively
-   exploited (see below).
-4. The fixed images are signed and come with SBOMs, so a customer can check
-   both what they install and whether a component they track is affected
-   ([docs/development/RELEASES.md](docs/development/RELEASES.md#verifying-a-release)).
+1. **GitHub Security Advisory** su questo repository: versioni interessate e
+   corrette, gravità, contromisure, riconoscimenti.
+2. **Note di rilascio** (release GitHub e CHANGELOG): la voce `### Security`,
+   nel rilascio che la corregge e in ogni patch release LTS.
+3. **Avviso diretto** ai clienti con contratto di assistenza, al loro contatto
+   di sicurezza registrato, **prima** della divulgazione pubblica quando
+   l'embargo lo consente, così le installazioni on-prem e LTS possono
+   pianificare l'aggiornamento; e senza indebito ritardo a tutti gli utenti
+   quando la vulnerabilità è sfruttata attivamente (vedi sotto).
+4. Le immagini corrette sono firmate e accompagnate da SBOM, così un cliente
+   può verificare sia ciò che installa sia se un componente che tiene sotto
+   controllo è interessato
+   ([docs/development/RELEASES.md](docs/development/RELEASES.md#verificare-un-rilascio)).
 
-## Actively exploited vulnerabilities and severe incidents (Cyber Resilience Act)
+## Vulnerabilità sfruttate attivamente e incidenti gravi (Cyber Resilience Act)
 
-Regulation (EU) 2024/2847 (Cyber Resilience Act), Article 14, requires the
-manufacturer of a product with digital elements to notify **actively
-exploited vulnerabilities** and **severe incidents having an impact on the
-security of the product**. The reporting obligations apply from
-**11 September 2026**; the rest of the regulation from 11 December 2027.
+Il Regolamento (UE) 2024/2847 (Cyber Resilience Act), articolo 14, impone al
+fabbricante di un prodotto con elementi digitali di notificare le
+**vulnerabilità sfruttate attivamente** e gli **incidenti gravi che hanno un
+impatto sulla sicurezza del prodotto**. Gli obblighi di notifica si applicano
+dall'**11 settembre 2026**; il resto del Regolamento dall'11 dicembre 2027.
 
-Notifications go **simultaneously** to the CSIRT designated as coordinator in
-the Member State of the manufacturer's main establishment, and to ENISA,
-through the **single reporting platform** run by ENISA (Art. 16). The
-regulation's timeline, counted from the moment the manufacturer **becomes
-aware**:
+Le notifiche vanno **contemporaneamente** al CSIRT designato come
+coordinatore nello Stato membro dello stabilimento principale del fabbricante
+e all'ENISA, tramite la **piattaforma unica di segnalazione** gestita
+dall'ENISA (art. 16). Le scadenze del Regolamento, contate dal momento in cui
+il fabbricante **ne viene a conoscenza**:
 
-| | Actively exploited vulnerability | Severe incident |
+| | Vulnerabilità sfruttata attivamente | Incidente grave |
 |---|---|---|
-| Early warning | **24 hours** — which Member States the product is made available in | **24 hours** — including whether it is suspected to be caused by unlawful or malicious acts |
-| Notification | **72 hours** — the product, the nature of the exploit and of the vulnerability, corrective or mitigating measures taken and that users can take, how sensitive the information is | **72 hours** — the nature of the incident, an initial assessment, corrective or mitigating measures |
-| Final report | within **14 days** after a corrective or mitigating measure is available | within **one month** after the incident notification |
+| Preallarme | **24 ore**: in quali Stati membri il prodotto è messo a disposizione | **24 ore**: incluso se si sospetta che sia causato da atti illeciti o dolosi |
+| Notifica | **72 ore**: il prodotto, la natura dello sfruttamento e della vulnerabilità, le misure correttive o di mitigazione adottate e quelle che gli utenti possono adottare, quanto sono sensibili le informazioni | **72 ore**: la natura dell'incidente, una valutazione iniziale, le misure correttive o di mitigazione |
+| Relazione finale | entro **14 giorni** da quando è disponibile una misura correttiva o di mitigazione | entro **un mese** dalla notifica dell'incidente |
 
-Our procedure:
+La nostra procedura:
 
-1. **Become aware → open an incident.** Whoever learns that a vulnerability
-   in OpenEdge is being exploited (a report, a customer, threat intelligence,
-   our own telemetry) opens a private GitHub Security Advisory at once and
-   names an owner. The time of awareness is recorded in it: the 24-hour clock
-   starts there.
-2. **Within 24 hours: early warning** on the ENISA single reporting platform,
-   to the coordinating CSIRT (Italy: CSIRT Italia, at the Agenzia per la
-   Cybersicurezza Nazionale), with the Member States where affected
-   installations are known.
-3. **Within 72 hours: notification**, with the details above, and
-   **inform the affected users** of the vulnerability and of the mitigations
-   they can apply, without undue delay (Art. 14(8)): direct notice to
-   customers, and a public advisory if a mitigation exists.
-4. **Fix** on the critical timeline (≤ 14 days), backported to every
-   supported LTS line; signed release; advisory published.
-5. **Within 14 days of the fix being available: final report** — description,
-   severity and impact, the actor if known, the security update or other
-   measures.
-6. **Afterwards:** a post-incident review in the advisory's private thread;
-   what changed in code, tests and this procedure.
+1. **Presa di conoscenza → apertura di un incidente.** Chi viene a sapere che
+   una vulnerabilità di OpenEdge è sfruttata (una segnalazione, un cliente, la
+   threat intelligence, la nostra telemetria) apre subito un GitHub Security
+   Advisory privato e nomina un responsabile. Vi si registra il momento della
+   presa di conoscenza: da lì parte il conteggio delle 24 ore.
+2. **Entro 24 ore: preallarme** sulla piattaforma unica di segnalazione
+   dell'ENISA, al CSIRT coordinatore (Italia: CSIRT Italia, presso l'Agenzia
+   per la Cybersicurezza Nazionale), con gli Stati membri in cui sono note
+   installazioni interessate.
+3. **Entro 72 ore: notifica**, con i dettagli di cui sopra, e
+   **informazione agli utenti interessati** sulla vulnerabilità e sulle
+   mitigazioni che possono applicare, senza indebito ritardo (art. 14, par. 8):
+   avviso diretto ai clienti e un advisory pubblico se esiste una mitigazione.
+4. **Correzione** con le scadenze delle vulnerabilità critiche (≤ 14 giorni),
+   riportata su ogni linea LTS supportata; rilascio firmato; advisory
+   pubblicato.
+5. **Entro 14 giorni dalla disponibilità della correzione: relazione finale**:
+   descrizione, gravità e impatto, l'autore se noto, l'aggiornamento di
+   sicurezza o le altre misure.
+6. **Dopo:** una revisione post-incidente nel thread privato dell'advisory;
+   cosa è cambiato nel codice, nei test e in questa procedura.
 
-A vulnerability reported to us that is **not** known to be exploited follows
-the coordinated-disclosure process above; the CRA's 24/72-hour notification
-does not apply to it, but it is fixed and disclosed on the same timelines.
+Una vulnerabilità segnalata che **non** risulta sfruttata segue il processo di
+divulgazione coordinata descritto sopra; la notifica a 24/72 ore del CRA non
+si applica, ma viene corretta e divulgata con le stesse scadenze.
 
-Components we did not write (Go modules, npm packages, base images) are
-tracked through the SBOMs published with each release and the scans described
-in [docs/development/DEPENDENCY-SECURITY.md](docs/development/DEPENDENCY-SECURITY.md). A
-vulnerability we find in one of them is reported to its maintainers as well
-(Art. 13(6)).
+I componenti che non abbiamo scritto noi (moduli Go, pacchetti npm, immagini
+di base) sono tracciati tramite gli SBOM pubblicati con ogni rilascio e le
+scansioni descritte in
+[docs/development/DEPENDENCY-SECURITY.md](docs/development/DEPENDENCY-SECURITY.md).
+Una vulnerabilità che troviamo in uno di essi viene segnalata anche ai suoi
+maintainer (art. 13, par. 6).
 
-This section is our reading of the regulation, for engineering. It is not
-legal advice; the text of Regulation (EU) 2024/2847 and the guidance ENISA
-publishes take precedence.
+Questa sezione è la nostra lettura del Regolamento, a uso tecnico. Non è una
+consulenza legale; prevalgono il testo del Regolamento (UE) 2024/2847 e le
+linee guida pubblicate dall'ENISA.
 
-## Audit trail integrity and electronic signatures
+## Integrità dell'audit trail e firme elettroniche
 
-The audit trail is tamper-evident: the database chains every record of an
-organization to the one before with a SHA-256 hash and refuses `UPDATE`,
-`DELETE` and `TRUNCATE` on it; a verification job finds the first broken
-link, and a signed anchor of each chain's head is written outside the
-database every day. Electronic signatures require the signer's password
-(and MFA code) at every signature, and are never accepted from the MCP
-server, an API key or a delegated OAuth token. A way to alter the trail
-without the verification noticing, or to make a signature without a person
-re-authenticating, is a vulnerability: report it as above. How it works,
-what it protects against and what it does not (a database superuser can
-still disable the triggers — which the verification and the anchors are
-there to detect): [docs/modules/COMPLIANCE.md](docs/modules/COMPLIANCE.md).
+L'audit trail rende evidente ogni manomissione: il database concatena ogni
+record di un'organizzazione al precedente con un hash SHA-256 e rifiuta
+`UPDATE`, `DELETE` e `TRUNCATE` su di esso; un job di verifica trova il primo
+anello rotto, e ogni giorno un ancoraggio firmato della testa di ogni catena
+viene scritto fuori dal database. Le firme elettroniche richiedono la password
+del firmatario (e il codice MFA) a ogni firma, e non sono mai accettate dal
+server MCP, da una API key o da un token OAuth delegato. Un modo per alterare
+il registro senza che la verifica se ne accorga, o per apporre una firma senza
+che una persona si autentichi di nuovo, è una vulnerabilità: va segnalata come
+sopra. Come funziona, da cosa protegge e da cosa no (un superuser del database
+può comunque disattivare i trigger, ed è proprio ciò che la verifica e gli
+ancoraggi servono a rilevare): [docs/modules/COMPLIANCE.md](docs/modules/COMPLIANCE.md).

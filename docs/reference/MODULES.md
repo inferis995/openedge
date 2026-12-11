@@ -1,41 +1,42 @@
-# Modules and packs
+# Moduli e pacchetti
 
-OpenEdge is one application. It has a **core**, always on, and **vertical
-packs** of modules that a global administrator switches on or off for each
-organization. There are no licences, prices, expiry dates or limits: every
-module is free, and every module is on for a new organization.
+OpenEdge è un'unica applicazione. Ha un **core**, sempre attivo, e
+**pacchetti verticali** di moduli che un amministratore globale attiva o
+disattiva per ogni organizzazione. Non ci sono licenze, prezzi, scadenze né
+limiti: ogni modulo è gratuito, e per una nuova organizzazione ogni modulo è
+attivo.
 
-The single source of truth is the catalog in
-[`internal/modules/modules.go`](../../internal/modules/modules.go). Everything
-else reads it: the API gate, the background jobs, the web UI menu and Modules
-page, the CLI, the MCP server and the route test.
+L'unica fonte di verità è il catalogo in
+[`internal/modules/modules.go`](../../internal/modules/modules.go). Tutto il
+resto lo legge: il controllo nelle API, i job in background, il menu e la
+pagina Moduli della web UI, la CLI, il server MCP e il test delle route.
 
-## The core (always on)
+## Il core (sempre attivo)
 
-| Key | What |
+| Chiave | Cosa |
 |---|---|
-| `platform` | organizations, system settings, custom fields ([CUSTOM_FIELDS.md](../modules/CUSTOM_FIELDS.md)), dashboard, diagnostics, security, audit, health |
-| `edge` | edge boxes with store-and-forward, installer, OTA updates, fleet |
-| `plant` | sites, areas, gateways, tags, map, inventory |
-| `drivers` | Modbus, S7, OPC UA, MQTT, LoRaWAN, BACnet, KNX, M-Bus, SNMP, EtherNet/IP, wireless M-Bus, IEC 60870-5-104, DNP3 ([DRIVERS.md](../drivers/DRIVERS.md)) and future drivers |
-| `alarms` | alarms (ISA-18.2: console, acknowledgement with comments, shelving, out of service, suppression, escalation, on-call, KPIs — [ALARMS.md](../modules/ALARMS.md)), notifications |
-| `automation` | calculated tags and rules (`docs/modules/CALCULATED_TAGS.md`) |
-| `historian` | tag history, events, exports |
-| `trend` | charts and saved trend views |
-| `synoptics` | SCADA mimic pages |
-| `reports` | CSV exports, the service report, scheduled PDF/Excel reports ([REPORTS.md](../modules/REPORTS.md)) |
-| `mqtt` | per-organization MQTT logins and forwarding to external brokers |
-| `mobile` | the installable app (PWA), push notifications of alarms, favorites ([MOBILE.md](../modules/MOBILE.md)) |
-| `i3x` | the CESMII i3X API (configuration in Impostazioni › Integrazioni › i3X, the explorer in Sistema › Strumenti sviluppatore) |
-| `integrations` | InfluxDB, connected apps (OAuth/MCP), API keys, webhooks |
-| `users` | users, permissions, invites, SSO, MFA |
+| `platform` | organizzazioni, impostazioni di sistema, campi personalizzati ([CUSTOM_FIELDS.md](../modules/CUSTOM_FIELDS.md)), dashboard, diagnostica, sicurezza, audit, salute |
+| `edge` | edge box con store-and-forward, installer, aggiornamenti OTA, flotta |
+| `plant` | siti, aree, gateway, tag, mappa, inventario |
+| `drivers` | Modbus, S7, OPC UA, MQTT, LoRaWAN, BACnet, KNX, M-Bus, SNMP, EtherNet/IP, wireless M-Bus, IEC 60870-5-104, DNP3 ([DRIVERS.md](../drivers/DRIVERS.md)) e i driver futuri |
+| `alarms` | allarmi (ISA-18.2: console, conferma con commenti, shelving, fuori servizio, soppressione, escalation, reperibilità, KPI; [ALARMS.md](../modules/ALARMS.md)), notifiche |
+| `automation` | tag calcolati e regole (`docs/modules/CALCULATED_TAGS.md`) |
+| `historian` | storico dei tag, eventi, esportazioni |
+| `trend` | grafici e viste di trend salvate |
+| `synoptics` | pagine sinottiche SCADA |
+| `reports` | esportazioni CSV, il rapporto di servizio, report PDF/Excel programmati ([REPORTS.md](../modules/REPORTS.md)) |
+| `mqtt` | login MQTT per organizzazione e inoltro verso broker esterni |
+| `mobile` | l'app installabile (PWA), notifiche push degli allarmi, preferiti ([MOBILE.md](../modules/MOBILE.md)) |
+| `i3x` | le API CESMII i3X (configurazione in Impostazioni › Integrazioni › i3X, l'explorer in Sistema › Strumenti sviluppatore) |
+| `integrations` | InfluxDB, app collegate (OAuth/MCP), API key, webhook |
+| `users` | utenti, permessi, inviti, SSO, MFA |
 
-Core modules are never gated. High availability is platform configuration
-(`docs/deploy/HIGH_AVAILABILITY.md`), not a module.
+I moduli del core non sono mai bloccati. L'alta affidabilità è configurazione
+della piattaforma (`docs/deploy/HIGH_AVAILABILITY.md`), non un modulo.
 
-## The vertical packs
+## I pacchetti verticali
 
-| Pack | Module | Requires | API | Pages |
+| Pacchetto | Modulo | Richiede | API | Pagine |
 |---|---|---|---|---|
 | Produzione (`production`) | `oee` | `shifts` | `/api/oee` | `/settings/modules/oee-profiles` |
 | | `shifts` | | `/api/shifts` | `/shifts` |
@@ -44,181 +45,200 @@ Core modules are never gated. High availability is platform configuration
 | | `kpis` | | `/api/custom-kpis` | `/kpis` |
 | | `production_orders` | | `/api/production-orders`, `/api/erp`, `/api/articles` | `/production-orders`, `/operator-panel`, `/articles`, `/settings/integrations/erp` ([MES.md](../modules/MES.md)) |
 | | `downtime` | `oee` | `/api/downtime` | `/downtime` ([MES.md](../modules/MES.md)) |
-| | `batch` | `production_orders`, `traceability` | `/api/batches`, `/api/batch-recipes`, `/api/batch-equipment` | `/batches`, `/batch-recipes`, `/batch-equipment`, a card of the operator panel ([BATCH.md](../modules/BATCH.md)) |
+| | `batch` | `production_orders`, `traceability` | `/api/batches`, `/api/batch-recipes`, `/api/batch-equipment` | `/batches`, `/batch-recipes`, `/batch-equipment`, una scheda del pannello operatore ([BATCH.md](../modules/BATCH.md)) |
 | | `scheduling` | `production_orders` | `/api/scheduling` | `/scheduling`, `/settings/modules/scheduling` ([SCHEDULING.md](../modules/SCHEDULING.md)) |
 | | `cmms` | `maintenance` | `/api/cmms` | `/cmms`, `/cmms/assets`, `/cmms/parts`, `/m/work-orders` ([CMMS.md](../modules/CMMS.md)) |
 | | `labor` | `production_orders` | `/api/labor` | `/labor`, `/m/labor`, `/settings/modules/labor` ([LABOR.md](../modules/LABOR.md)) |
-| Edifici/BMS (`buildings`) | `equipment` | | `/api/equipment` | buttons in the BACnet panel |
-| | `schedules` | | `/api/gateways/:id/bacnet/devices/:device/schedules` | button in the BACnet panel |
+| Edifici/BMS (`buildings`) | `equipment` | | `/api/equipment` | pulsanti nel pannello BACnet |
+| | `schedules` | | `/api/gateways/:id/bacnet/devices/:device/schedules` | pulsante nel pannello BACnet |
 | | `fdd` | `equipment` | `/api/fdd` | `/fdd`, `/fdd/equipment` ([BUILDINGS.md](../modules/BUILDINGS.md)) |
 | Analisi avanzata (`analytics`) | `forecast` | | `/api/forecast`, `/api/tags/:id/forecast` | `/forecasts` |
 | Utility (`utility`, [UTILITY.md](../modules/UTILITY.md)) | `grid` | | `/api/utility/sites` | `/remote-sites` |
 | | `water` | | `/api/utility/water` | `/water` |
-| | `renewables` | | `/api/utility/pv`, `/api/gateways/:id/sunspec` | `/pv`, SunSpec button on a Modbus gateway |
+| | `renewables` | | `/api/utility/pv`, `/api/gateways/:id/sunspec` | `/pv`, pulsante SunSpec su un gateway Modbus |
 | Energia (`energy`) | `energy` | | `/api/energy` | `/energy`, `/energy/meters`, `/settings/modules/energy` ([ENERGY.md](../modules/ENERGY.md)) |
 | Qualità (`quality`) | `quality` | | `/api/quality` | `/spc` ([MES.md](../modules/MES.md)) |
 | | `traceability` | `production_orders` | `/api/traceability` | `/traceability` ([MES.md](../modules/MES.md)) |
 | | `quality_nc` | | `/api/nc`, `/api/capa` | `/quality/nc`, `/quality/capa`, `/quality/dashboard`, `/settings/modules/quality` ([QUALITY_NC.md](../modules/QUALITY_NC.md)) |
 | Aeroporti (`airport`) | `airport` | | `/api/airport` | `/airport`, `/airport/gates`, `/airport/chargeback` ([AIRPORT.md](../modules/AIRPORT.md)) |
 | Compliance (`compliance`, [COMPLIANCE.md](../modules/COMPLIANCE.md)) | `data_integrity` | | `/api/compliance/audit`, `/api/compliance/retention`, `/api/compliance/integrity`, `/api/compliance/validation-pack` | `/compliance/audit`, `/settings/modules/retention`, `/compliance/validation` |
-| | `esignature` | `data_integrity` | `/api/compliance/signatures`, `/api/compliance/signature-actions`, `/api/compliance/account-policy`, `/api/compliance/access-reviews` | `/compliance/signatures`, the signature dialog of every signed action |
+| | `esignature` | `data_integrity` | `/api/compliance/signatures`, `/api/compliance/signature-actions`, `/api/compliance/account-policy`, `/api/compliance/access-reviews` | `/compliance/signatures`, la finestra di firma di ogni azione firmata |
 | | `haccp` | | `/api/haccp` | `/haccp`, `/haccp/reading` |
 | Sicurezza OT e NIS2 (`ot_security`, [ASSESSMENT.md](../modules/ASSESSMENT.md), [OT_ASSETS.md](../modules/OT_ASSETS.md), [OT_IDS.md](../modules/OT_IDS.md), [OT_RISK.md](../modules/OT_RISK.md)) | `assessment` | | `/api/assessments` | `/assessments`, `/assessments/actions`, `/settings/modules/assessment` |
 | | `ot_assets` | | `/api/ot-assets` | `/ot/assets`, `/ot/vulnerabilities`, `/settings/modules/ot-assets` |
 | | `ot_zones` | `ot_assets` | `/api/ot-zones` | `/ot/zones` |
-| | `nis2_incidents` | | `/api/incidents` | `/incidents`, `/settings/modules/nis2`, the *Crea incidente* button of an alarm ([NIS2_INCIDENTS.md](../modules/NIS2_INCIDENTS.md)) |
+| | `nis2_incidents` | | `/api/incidents` | `/incidents`, `/settings/modules/nis2`, il pulsante *Crea incidente* di un allarme ([NIS2_INCIDENTS.md](../modules/NIS2_INCIDENTS.md)) |
 | | `siem_export` | | `/api/siem` | `/settings/modules/siem` ([SIEM.md](../modules/SIEM.md)) |
 | | `ot_ids` | `ot_assets` | `/api/ot-ids` | `/ot/ids`, `/settings/modules/ot-ids` ([OT_IDS.md](../modules/OT_IDS.md)) |
 | | `ot_risk` | `ot_zones` | `/api/ot-risk` | `/ot/risk`, `/settings/modules/ot-risk` ([OT_RISK.md](../modules/OT_RISK.md)) |
 
-`oee` requires `shifts`: hourly OEE rows are stamped with the shift, the
-by-shift view and `respect_shifts` read them. `downtime` requires `oee`: its
-stops feed the OEE loss tree and its planned stops leave the planned time.
-`traceability` requires `production_orders`: lots are consumed and produced
-by orders. `labor` requires `production_orders`: its time is clocked on
-orders and their operations. `quality_nc` needs nothing: the lots and the
-SPC it opens NCs from are optional links. `batch` requires both: a batch makes a production order and its
-materials are lots. `scheduling` requires `production_orders`: it plans the orders. `fdd` requires `equipment`: its units are equipment templates'
-roles. `cmms` requires `maintenance`: it extends the maintenance windows
-into work orders, assets and plans. `esignature` requires `data_integrity`: a signature is a record of
-the audit trail. `haccp` needs neither: its corrective actions are signed
-when `esignature` is on. `assessment` needs nothing: its sign-off is an
-electronic signature when `esignature` is on, a simple approval otherwise.
-`nis2_incidents` needs nothing: an incident links to an assessment and its
-actions share the assessment's `remediation_actions` table, both optional.
-`siem_export` needs nothing: it reads the audit trail and the alarms of the
-core. `ot_zones` requires `ot_assets`: a zone holds
-the inventory's assets and its conformance reads their flows; the assessments' zones refer to inventory zones only when both modules are on. `ot_ids` requires `ot_assets`: its hosts and flows join the inventory and its detections name the inventory's assets and zones. `ot_risk` requires `ot_zones`: a risk is a zone's or a conduit's; the IDS's coverage and the assessments' answers are optional countermeasures. Other links are optional and
-are not dependencies (OEE leaves maintenance windows out only when the
-profile asks; forecasts use shifts and maintenance as a calendar when they
-are there).
+`oee` richiede `shifts`: le righe orarie di OEE sono marcate con il turno, e
+la vista per turno e `respect_shifts` le leggono. `downtime` richiede `oee`: i
+suoi fermi alimentano l'albero delle perdite OEE e i fermi pianificati escono
+dal tempo pianificato. `traceability` richiede `production_orders`: i lotti
+sono consumati e prodotti dagli ordini. `labor` richiede `production_orders`:
+il suo tempo è timbrato sugli ordini e sulle loro operazioni. `quality_nc` non
+richiede nulla: i lotti e l'SPC da cui apre le NC sono collegamenti
+facoltativi. `batch` richiede entrambi: un batch genera un ordine di
+produzione e i suoi materiali sono lotti. `scheduling` richiede
+`production_orders`: pianifica gli ordini. `fdd` richiede `equipment`: le sue
+unità sono ruoli dei modelli di equipment. `cmms` richiede `maintenance`:
+estende le finestre di manutenzione in ordini di lavoro, cespiti e piani.
+`esignature` richiede `data_integrity`: una firma è un record dell'audit
+trail. `haccp` non richiede nessuno dei due: le sue azioni correttive sono
+firmate quando `esignature` è attivo. `assessment` non richiede nulla: la sua
+chiusura è una firma elettronica quando `esignature` è attivo, altrimenti una
+semplice approvazione. `nis2_incidents` non richiede nulla: un incidente si
+collega a un assessment e le sue azioni condividono la tabella
+`remediation_actions` dell'assessment, entrambe facoltative. `siem_export`
+non richiede nulla: legge l'audit trail e gli allarmi del core. `ot_zones`
+richiede `ot_assets`: una zona contiene gli asset dell'inventario e la sua
+conformità legge i loro flussi; le zone degli assessment fanno riferimento
+alle zone dell'inventario solo quando entrambi i moduli sono attivi. `ot_ids`
+richiede `ot_assets`: i suoi host e flussi entrano nell'inventario e i suoi
+rilevamenti nominano gli asset e le zone dell'inventario. `ot_risk` richiede
+`ot_zones`: un rischio appartiene a una zona o a un condotto; la copertura
+dell'IDS e le risposte degli assessment sono contromisure facoltative. Gli
+altri collegamenti sono facoltativi e non sono dipendenze (l'OEE esclude le
+finestre di manutenzione solo quando il profilo lo chiede; le previsioni
+usano turni e manutenzione come calendario quando ci sono).
 
-## Where a module's pages live
+## Dove stanno le pagine di un modulo
 
-One home per page, by what the page is for:
+Una sola collocazione per pagina, in base a cosa serve:
 
-- **Operational data** — what people fill in or look at while the plant
-  runs — stays in the module's group of the main menu: recipes, the shifts
-  calendar, production orders, downtime, the FDD equipment. Shifts and
-  recipes are edited by supervisors during the week (the
-  `can_manage_shifts` and `can_manage_recipes` permissions), not configured
-  once, so they are in Produzione and not in the settings.
-- **Configuration** — set once by an administrator or an integrator, then
-  left alone — lives in Impostazioni › Moduli: the energy tariffs and
-  factors (`/settings/modules/energy`), data retention
-  (`/settings/modules/retention`) and the OEE profiles
-  (`/settings/modules/oee-profiles`: how the OEE of each machine is
-  computed) and the custom fields of every module's records
-  (`/settings/modules/custom-fields`, core: the fields of a switched-off
-  module's records are kept and not offered). They are not repeated in the
-  main menu.
-- **Developer tools** — the i3X explorer, which browses and writes through
-  the API by hand — live in Impostazioni › Sistema › Strumenti sviluppatore
-  (`/settings/system/developer`, administrators only). The i3X
-  configuration (status, address, credentials, documentation) stays in
-  Integrazioni.
+- **Dati operativi**, cioè ciò che le persone compilano o guardano mentre
+  l'impianto gira, restano nel gruppo del modulo nel menu principale:
+  ricette, calendario dei turni, ordini di produzione, fermi, gli apparecchi
+  FDD. Turni e ricette sono modificati dai capi durante la settimana (i
+  permessi `can_manage_shifts` e `can_manage_recipes`), non configurati una
+  volta sola, quindi stanno in Produzione e non nelle impostazioni.
+- **Configurazione**, cioè ciò che un amministratore o un integratore imposta
+  una volta e poi lascia stare, sta in Impostazioni › Moduli: tariffe e
+  fattori energetici (`/settings/modules/energy`), conservazione dei dati
+  (`/settings/modules/retention`), i profili OEE
+  (`/settings/modules/oee-profiles`: come si calcola l'OEE di ogni macchina)
+  e i campi personalizzati dei record di ogni modulo
+  (`/settings/modules/custom-fields`, core: i campi dei record di un modulo
+  disattivato vengono conservati e non proposti). Non sono ripetuti nel menu
+  principale.
+- **Strumenti per sviluppatori**, cioè l'explorer i3X, che esplora e scrive
+  tramite le API a mano, stanno in Impostazioni › Sistema › Strumenti
+  sviluppatore (`/settings/system/developer`, solo amministratori). La
+  configurazione di i3X (stato, indirizzo, credenziali, documentazione) resta
+  in Integrazioni.
 
-Old addresses redirect (`/oee-profiles`, `/i3x`, `/i3x/explorer`, …: the
-list is `services/web-ui/src/pages/settings/redirects.ts`), so bookmarks and
-links in e-mails keep working.
+I vecchi indirizzi vengono reindirizzati (`/oee-profiles`, `/i3x`,
+`/i3x/explorer`, …: l'elenco è in `services/web-ui/src/pages/settings/redirects.ts`),
+così segnalibri e link nelle e-mail continuano a funzionare.
 
-## What "off" means
+## Cosa significa "disattivato"
 
-- **API**: every route of the module answers `403` with
+- **API**: ogni route del modulo risponde `403` con
   `{"error": "...", "code": "module_disabled", "module": "<key>"}`
-  (`middleware.RequireModule`). Global administrators are never gated: the
-  setting describes what an organization's own users may use.
-- **Background jobs**: the jobs of a vertical module skip the organizations
-  that switched it off (`modules.OrgsWithout`): forecasts are not computed,
-  OEE snapshots, losses and alert rules are not evaluated, the energy days,
-  the peak demand alarm and the `…/_energy` summaries are not computed, orders count
-  no pieces, stops are not detected nor written to the loss tree, automatic SPC
-  samples are not taken, ERP connectors do not run, maintenance
-  windows silence no notification, a switched-off `shifts` or `maintenance`
-  does not shape forecasts or planned time, a district of an organization
-  without `water` has no night flow computed and raises no leak alarm, an
-  FDD rule's transition opens no fault and the learning detector and the
-  `…/_faults` summaries skip the organization, the airport's gates are not
-  commanded, its AODB connectors not pulled and its AGL/BHS states raise no
-  alarm, the CMMS plans make no work order, no non-conformity opens by itself and
-no NC or CAPA reminder is sent without `quality_nc`, no labor entry is
-stopped at the end of its shift and no ERP confirmation carries labor
-without `labor`, the
-  audit chain of an organization without `data_integrity` is not verified nor
-  anchored and its retention policies and integrity proofs do not run, no
-  access review is opened without `esignature`, no control point is monitored
-  without `haccp`, a silent sensor of an organization without `ot_ids` raises nothing and its sensors' batches are refused (403 `module_disabled`); the assessment and risk modules have no job (its routes and its
-  report sections answer that it is switched off); no NIS2 deadline warning
-  is sent without `nis2_incidents`; an organization's SIEM destinations queue
-  nothing without `siem_export` (the platform-wide destinations of the global
-  administrator still receive its events). Core jobs always run. The audit trail itself is chained by
-  the database whatever the modules: switching `data_integrity` off hides the
-  verification, not the chain.
-- **Dashboard**: the OEE, shift, maintenance and custom-KPI blocks are left
-  out for an organization without those modules.
-- **Web UI**: the module's pages leave the menu, the settings area, the quick search and the
-  breadcrumb, a typed URL goes back to the dashboard, and its buttons
-  (equipment synoptic, BACnet schedules) are not offered.
-- **Reports**: an energy section, or the HACCP log, of a report template
-  says the module is switched off instead of showing figures.
-- **Signatures**: with `esignature` off no action asks for a signature.
-- **CLI and MCP**: a command or tool of a switched-off module fails with
-  *module "x" is switched off for this organization*, never with empty data.
-- **Data is kept.** Switching a module off deletes nothing; switching it back
-  on shows everything again.
+  (`middleware.RequireModule`). Gli amministratori globali non sono mai
+  bloccati: l'impostazione descrive cosa possono usare gli utenti
+  dell'organizzazione.
+- **Job in background**: i job di un modulo verticale saltano le
+  organizzazioni che lo hanno disattivato (`modules.OrgsWithout`): le
+  previsioni non vengono calcolate, istantanee OEE, perdite e regole di avviso
+  non vengono valutate, i giorni energetici, l'allarme dei picchi di potenza e
+  i riepiloghi `…/_energy` non vengono calcolati, gli ordini non contano
+  pezzi, i fermi non vengono rilevati né scritti nell'albero delle perdite, i
+  campioni SPC automatici non vengono prelevati, i connettori ERP non girano,
+  le finestre di manutenzione non silenziano alcuna notifica, `shifts` o
+  `maintenance` disattivati non influenzano previsioni o tempo pianificato, un
+  distretto di un'organizzazione senza `water` non ha la portata notturna
+  calcolata e non genera allarmi di perdita, la transizione di una regola FDD
+  non apre alcun guasto e il rilevatore che impara e i riepiloghi `…/_faults`
+  saltano l'organizzazione, i gate dell'aeroporto non vengono comandati, i
+  suoi connettori AODB non vengono interrogati e i suoi stati AGL/BHS non
+  generano allarmi, i piani CMMS non creano ordini di lavoro, nessuna non
+  conformità si apre da sola e nessun promemoria di NC o CAPA viene inviato
+  senza `quality_nc`, nessuna timbratura viene chiusa a fine turno e nessun
+  consuntivo ERP porta manodopera senza `labor`, la catena di audit di
+  un'organizzazione senza `data_integrity` non viene verificata né ancorata e
+  le sue politiche di conservazione e prove di integrità non girano, nessuna
+  revisione degli accessi viene aperta senza `esignature`, nessun punto di
+  controllo viene monitorato senza `haccp`, un sensore silenzioso di
+  un'organizzazione senza `ot_ids` non genera nulla e i batch dei suoi sensori
+  vengono rifiutati (403 `module_disabled`); i moduli di assessment e di
+  rischio non hanno job (le loro route e le sezioni del rapporto rispondono
+  che sono disattivati); nessun avviso di scadenza NIS2 viene inviato senza
+  `nis2_incidents`; le destinazioni SIEM di un'organizzazione non accodano
+  nulla senza `siem_export` (le destinazioni di piattaforma
+  dell'amministratore globale continuano a riceverne gli eventi). I job del
+  core girano sempre. L'audit trail stesso è concatenato dal database
+  qualunque siano i moduli: disattivare `data_integrity` nasconde la
+  verifica, non la catena.
+- **Dashboard**: i blocchi OEE, turno, manutenzione e KPI personalizzati sono
+  omessi per un'organizzazione senza quei moduli.
+- **Web UI**: le pagine del modulo escono dal menu, dall'area impostazioni,
+  dalla ricerca rapida e dal percorso di navigazione, un URL digitato riporta
+  alla dashboard, e i suoi pulsanti (sinottico dell'equipment, schedule
+  BACnet) non vengono proposti.
+- **Report**: una sezione energia, o il registro HACCP, di un modello di
+  report dice che il modulo è disattivato invece di mostrare i dati.
+- **Firme**: con `esignature` disattivato nessuna azione chiede una firma.
+- **CLI e MCP**: un comando o un tool di un modulo disattivato fallisce con
+  *module "x" is switched off for this organization*, mai con dati vuoti.
+- **I dati vengono conservati.** Disattivare un modulo non cancella nulla;
+  riattivarlo mostra di nuovo tutto.
 
-## Storage
+## Memorizzazione
 
-`organization_modules (org_id, module_key, enabled)`: no row means enabled.
-Only vertical modules are written. Rows that older versions stored for keys
-that are now core (`trend`, `synoptics`, `reports`, `i3x`, `map`, …) are
-ignored everywhere.
+`organization_modules (org_id, module_key, enabled)`: l'assenza di riga
+significa attivo. Si scrivono solo i moduli verticali. Le righe che versioni
+precedenti salvavano per chiavi oggi del core (`trend`, `synoptics`,
+`reports`, `i3x`, `map`, …) vengono ignorate ovunque.
 
 ## API
 
-| Method | Path | Who | What |
+| Metodo | Percorso | Chi | Cosa |
 |---|---|---|---|
-| GET | `/api/modules/catalog` | any signed-in user | packs and modules: names (it/en), pack, core, requires, pages, API prefixes |
-| GET | `/api/organizations/:id/modules` | the organization's users, global admin | every module with `enabled` |
-| PUT | `/api/organizations/:id/modules` | global admin | change the vertical modules |
+| GET | `/api/modules/catalog` | qualsiasi utente autenticato | pacchetti e moduli: nomi (it/en), pacchetto, core, dipendenze, pagine, prefissi API |
+| GET | `/api/organizations/:id/modules` | gli utenti dell'organizzazione, l'amministratore globale | ogni modulo con `enabled` |
+| PUT | `/api/organizations/:id/modules` | amministratore globale | modifica i moduli verticali |
 
-The PUT body takes either or both forms:
+Il body della PUT accetta una o entrambe le forme:
 
 ```json
 {"disabled": ["recipes", "equipment"]}
 {"enable": ["oee"], "disable": ["schedules"]}
 ```
 
-`disabled` replaces the whole set; `enable`/`disable` change the current
-one. Enabling a module enables what it requires; disabling a module disables
-what requires it. A core key answers `400`. The answer is the resulting
-state, as GET gives it.
+`disabled` sostituisce l'intero insieme; `enable`/`disable` modificano
+quello corrente. Attivare un modulo attiva ciò che richiede; disattivare un
+modulo disattiva ciò che lo richiede. Una chiave del core risponde `400`. La
+risposta è lo stato risultante, come lo restituisce la GET.
 
-## CLI and MCP
+## CLI e MCP
 
 ```bash
 openedge modules catalog
-openedge orgs modules 3                              # state
-openedge orgs modules 3 --disable buildings --apply  # a pack key or module keys
-openedge orgs modules 3 --enable oee --apply         # shifts comes with it
+openedge orgs modules 3                              # stato
+openedge orgs modules 3 --disable buildings --apply  # una chiave di pacchetto o chiavi di modulo
+openedge orgs modules 3 --enable oee --apply         # shifts viene attivato insieme
 ```
 
-MCP tools: `list_module_catalog`, `get_org_modules`, `set_org_modules`
-(`enable`/`disable` take module or pack keys).
+Tool MCP: `list_module_catalog`, `get_org_modules`, `set_org_modules`
+(`enable`/`disable` accettano chiavi di modulo o di pacchetto).
 
-## Adding a module or a pack
+## Aggiungere un modulo o un pacchetto
 
-1. Add the pack to `Packs` and the module to `Catalog` in
-   `internal/modules/modules.go`: key, names and descriptions in Italian and
-   English, pack, `Requires`, `NavPaths`, `APIPrefixes`. A constant for the
-   key if code gates on it.
-2. Mount `middleware.RequireModule(database, modules.YourKey)` on its routes
-   in `services/core-api/main.go`, on the group or on single routes inside a
-   core group.
-3. Make its background jobs skip `modules.OrgsWithout(ctx, db, key)`.
-4. Hide its buttons with `useOrgModules(orgId)?.has(key)` where they live in a
-   core page; pages listed in `NavPaths` are filtered by the menu already.
+1. Aggiungere il pacchetto a `Packs` e il modulo a `Catalog` in
+   `internal/modules/modules.go`: chiave, nomi e descrizioni in italiano e
+   inglese, pacchetto, `Requires`, `NavPaths`, `APIPrefixes`. Una costante per
+   la chiave se il codice la controlla.
+2. Montare `middleware.RequireModule(database, modules.YourKey)` sulle sue
+   route in `services/core-api/main.go`, sul gruppo o sulle singole route
+   dentro un gruppo del core.
+3. Far saltare ai suoi job in background `modules.OrgsWithout(ctx, db, key)`.
+4. Nascondere i suoi pulsanti con `useOrgModules(orgId)?.has(key)` dove si
+   trovano in una pagina del core; le pagine elencate in `NavPaths` sono già
+   filtrate dal menu.
 
-`TestEveryRouteBelongsToAModule` (services/core-api) fails when a route is
-owned by no module, when a vertical module's route is not gated by it, when a
-core route is gated, or when a catalog prefix matches no route.
+`TestEveryRouteBelongsToAModule` (services/core-api) fallisce quando una route
+non appartiene a nessun modulo, quando una route di un modulo verticale non è
+bloccata da esso, quando una route del core è bloccata, o quando un prefisso
+del catalogo non corrisponde ad alcuna route.

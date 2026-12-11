@@ -1,13 +1,13 @@
-# REST API
+# API REST
 
-The interactive Swagger UI is served by core-api at `/swagger/index.html`; the
-spec is generated from the handlers' annotations into [api/](api/) (`make swagger`, checked
-in CI). It covers the core endpoints; every module documents its own routes in its guide
-under [docs/modules/](../modules/).
+La Swagger UI interattiva è servita da core-api su `/swagger/index.html`; la
+specifica è generata dalle annotazioni degli handler in [api/](api/) (`make swagger`,
+verificato in CI). Copre gli endpoint del core; ogni modulo documenta le proprie route
+nella sua guida in [docs/modules/](../modules/).
 
-Base URL: `https://your-domain.com` (production) or `http://localhost:8081` (dev)
+URL di base: `https://your-domain.com` (produzione) o `http://localhost:8081` (sviluppo)
 
-## Authentication & Profile
+## Autenticazione e profilo
 
 ```bash
 # Login
@@ -15,140 +15,141 @@ POST /api/auth/login
 {"username": "admin", "password": "admin123"}
 # → {"token": "eyJ...", "user": {...}}
 
-# Get own profile
+# Profilo personale
 GET /api/auth/me
 Authorization: Bearer <token>
 
-# Change password
+# Cambio password
 PUT /api/auth/me/password
 {"old_password": "...", "new_password": "..."}
 
-# Forgot password (sends email, always returns 200)
+# Password dimenticata (invia l'e-mail, risponde sempre 200)
 POST /api/auth/forgot-password
 {"email": "user@example.com"}
 
-# Reset password with token from email
+# Reset della password con il token ricevuto via e-mail
 POST /api/auth/reset-password
 {"token": "...", "new_password": "..."}
 
-# Accept org invite (public, no auth required)
+# Accettazione di un invito (pubblico, senza autenticazione)
 POST /api/auth/accept-invite
 {"token": "...", "username": "myname", "password": "..."}
 ```
 
-All protected endpoints require:
+Tutti gli endpoint protetti richiedono:
 ```
 Authorization: Bearer <token>
-X-Organization-ID: <org_id>    # omit for global admin (sees all)
+X-Organization-ID: <org_id>    # da omettere per l'amministratore globale (vede tutto)
 ```
 
 
-## Organizations & Invites
+## Organizzazioni e inviti
 
 ```bash
-# List organizations (global admin only)
+# Elenco delle organizzazioni (solo amministratore globale)
 GET /api/organizations
 
-# Create organization
+# Creazione di un'organizzazione
 POST /api/organizations
 {"name": "Acme Corp", "description": "..."}
 
-# Invite a user to an org (org admin only)
+# Invito di un utente in un'organizzazione (solo amministratore di organizzazione)
 POST /api/organizations/:id/invites
 {"email": "user@example.com", "role": "user"}
-# → sends email with /accept-invite?token=... link (7-day TTL)
+# → invia un'e-mail con il link /accept-invite?token=... (validità 7 giorni)
 
-# Edge installer ZIP (org admin only)
+# ZIP dell'installer edge (solo amministratore di organizzazione)
 GET /api/organizations/:id/edge-installer
-# → downloads pre-configured ZIP with docker-compose + .env
+# → scarica lo ZIP già configurato con docker-compose + .env
 
-# Edge online/offline status
+# Stato online/offline dell'edge
 GET /api/organizations/:id/edge-status
 # → {"online": true, "last_ping": "2026-06-13T18:00:00Z"}
 ```
 
 
-## Webhooks
+## Webhook
 
-Receive HTTP POST callbacks when platform events occur. Payloads are signed with HMAC-SHA256 (`X-OpenEdge-Signature` header).
+Ricevere callback HTTP POST quando avvengono eventi della piattaforma. I payload sono firmati con HMAC-SHA256 (header `X-OpenEdge-Signature`).
 
 ```bash
-# List webhooks for an org
+# Elenco dei webhook di un'organizzazione
 GET /api/organizations/:id/webhooks
 
-# Create webhook
+# Creazione di un webhook
 POST /api/organizations/:id/webhooks
 {"url": "https://your-service.com/hook", "events": ["alarm.active", "alarm.cleared"]}
-# → {"id": 1, "secret": "wh_sec_abc123..."}   ← secret shown ONCE
+# → {"id": 1, "secret": "wh_sec_abc123..."}   ← il secret è mostrato UNA sola volta
 
-# Delete webhook
+# Eliminazione di un webhook
 DELETE /api/organizations/:id/webhooks/:webhook_id
 ```
 
-**Supported events**: `alarm.active`, `alarm.cleared`, `tag.write`, `edge.online`, `edge.offline`
+**Eventi supportati**: `alarm.active`, `alarm.cleared`, `tag.write`, `edge.online`, `edge.offline`
 
-**Where a webhook may point** (the outbound policy every user-configured
-connection follows — webhooks, ERP and SAP connectors, the AODB pull,
-Slack/Teams, InfluxDB; `internal/netguard`): never this server (loopback),
-link-local addresses or the cloud metadata services (`169.254.169.254`,
-`fd00:ec2::254`), multicast or unspecified ones; private networks only while
-`outbound_block_private` is false (the default on-prem; the SaaS compose
-files set `OPENEDGE_OUTBOUND_BLOCK_PRIVATE=true`, the global setting wins).
-The URL is checked when it is saved (400) and every address is checked again
-at each delivery, on each address the name resolves to and on each redirect,
-so a name that later resolves elsewhere (DNS rebinding) is refused then. The
-operator may allow exceptions with `OPENEDGE_OUTBOUND_ALLOW` (CIDRs or
-`ip:port`; never the metadata services).
+**Dove può puntare un webhook** (la politica in uscita che segue ogni
+connessione configurata dall'utente: webhook, connettori ERP e SAP, il pull
+dell'AODB, Slack/Teams, InfluxDB; `internal/netguard`): mai questo server
+(loopback), indirizzi link-local o i servizi di metadati cloud
+(`169.254.169.254`, `fd00:ec2::254`), indirizzi multicast o non specificati;
+reti private solo finché `outbound_block_private` è false (il default on-prem;
+i file compose SaaS impostano `OPENEDGE_OUTBOUND_BLOCK_PRIVATE=true`, vince
+l'impostazione globale). L'URL viene controllato al salvataggio (400) e ogni
+indirizzo viene ricontrollato a ogni consegna, su ogni indirizzo in cui si
+risolve il nome e a ogni redirect, così un nome che in seguito si risolve
+altrove (DNS rebinding) viene rifiutato in quel momento. L'operatore può
+consentire eccezioni con `OPENEDGE_OUTBOUND_ALLOW` (CIDR o `ip:port`; mai i
+servizi di metadati).
 
-**Verifying signatures**:
+**Verifica delle firme**:
 ```python
 import hmac, hashlib
 expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
 assert request.headers["X-OpenEdge-Signature"] == f"sha256={expected}"
 ```
 
-Delivery: 3 retries with exponential backoff (1s, 2s, 4s). Status and last error stored per webhook.
+Consegna: 3 tentativi con backoff esponenziale (1 s, 2 s, 4 s). Stato e ultimo errore sono salvati per ogni webhook.
 
 
-## i3X Access API (CESMII Standard)
+## API di accesso i3X (standard CESMII)
 
-Base path: `/api/i3x/v1/`
+Percorso di base: `/api/i3x/v1/`
 
-Vendor-neutral REST interface compatible with the **CESMII i3X v1** specification.
+Interfaccia REST indipendente dal fornitore, compatibile con la specifica **CESMII i3X v1**.
 
-### ID Format
+### Formato degli ID
 
-| Type | Format | Example |
+| Tipo | Formato | Esempio |
 |------|--------|---------|
-| Organization | `org-{n}` | `org-1` |
-| Site | `site-{n}` | `site-3` |
+| Organizzazione | `org-{n}` | `org-1` |
+| Sito | `site-{n}` | `site-3` |
 | Area | `area-{n}` | `area-7` |
 | Gateway | `gw-{n}` | `gw-2` |
-| Tag / Property | `tag-{n}` | `tag-42` |
+| Tag / proprietà | `tag-{n}` | `tag-42` |
 
-### Quality Codes
+### Codici di qualità
 
-| Value | Meaning |
+| Valore | Significato |
 |-------|---------|
-| `192` | Good |
-| `64` | Uncertain |
-| `0` | Bad |
+| `192` | Buona |
+| `64` | Incerta |
+| `0` | Cattiva |
 
 ### Endpoints
 
 ```
-GET  /api/i3x/v1/equipment                        # Asset hierarchy (org→site→area→gateway)
-GET  /api/i3x/v1/equipment/:id                    # Single equipment node
-GET  /api/i3x/v1/equipment/:id/properties         # Tags for a gateway with live values
-GET  /api/i3x/v1/equipment/:id/properties/:propId # Single property with live value
-GET  /api/i3x/v1/properties                       # All tags in the organization
-GET  /api/i3x/v1/properties/:id                   # Single property with live value
-PUT  /api/i3x/v1/properties/:id/value             # Write value to tag (i3x_write or admin)
-GET  /api/i3x/v1/alarms                           # Active alarms in i3X format
-GET  /api/i3x/v1/alarms/history                   # Alarm history in i3X format
+GET  /api/i3x/v1/equipment                        # Gerarchia degli asset (org→site→area→gateway)
+GET  /api/i3x/v1/equipment/:id                    # Singolo nodo di equipment
+GET  /api/i3x/v1/equipment/:id/properties         # Tag di un gateway con i valori live
+GET  /api/i3x/v1/equipment/:id/properties/:propId # Singola proprietà con il valore live
+GET  /api/i3x/v1/properties                       # Tutti i tag dell'organizzazione
+GET  /api/i3x/v1/properties/:id                   # Singola proprietà con il valore live
+PUT  /api/i3x/v1/properties/:id/value             # Scrittura di un valore sul tag (i3x_write o admin)
+GET  /api/i3x/v1/alarms                           # Allarmi attivi in formato i3X
+GET  /api/i3x/v1/alarms/history                   # Storico allarmi in formato i3X
 ```
 
-### Example — Login and read equipment
+### Esempio: login e lettura degli equipment
 
 ```bash
 TOKEN=$(curl -s -X POST https://app.yourdomain.com/api/auth/login \
@@ -161,67 +162,67 @@ curl -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: 1" \
 ```
 
 
-## AI-Ops Endpoints
+## Endpoint AI-Ops
 
 ```
 GET /api/aiops/summary?hours=24
-    Org-wide snapshot: tag stats, alarm counts, gateway totals
+    Istantanea dell'organizzazione: statistiche dei tag, conteggi degli allarmi, totali dei gateway
 
 GET /api/aiops/anomalies?tag_id=5&window_hours=168&baseline_days=30
-    Z-score anomaly detection (threshold: |z| ≥ 2.5)
+    Rilevamento anomalie con z-score (soglia: |z| ≥ 2.5)
 
 GET /api/aiops/alarms/digest?hours=24
-    Alarm digest grouped by severity
+    Riepilogo degli allarmi raggruppati per gravità
 ```
 
 
-## Standard Endpoints
+## Endpoint standard
 
 ```
-GET  /health                              # Server health
-GET  /ready                              # Full readiness (DB + Redis)
-GET  /metrics                            # Prometheus metrics
+GET  /health                              # Salute del server
+GET  /ready                              # Prontezza completa (DB + Redis)
+GET  /metrics                            # Metriche Prometheus
 
 # Tags
-GET  /api/tags                           # List tags
-GET  /api/tags/:id/current               # Real-time value
-POST /api/tags/import                    # Bulk import (PLC address format)
-GET  /api/tags/export?gateway_id=3       # Export tags
+GET  /api/tags                           # Elenco dei tag
+GET  /api/tags/:id/current               # Valore in tempo reale
+POST /api/tags/import                    # Importazione in blocco (formato indirizzi PLC)
+GET  /api/tags/export?gateway_id=3       # Esportazione dei tag
 
 # Gateways
-GET  /api/gateways                       # Gateways with connection_status
+GET  /api/gateways                       # Gateway con connection_status
 
-# Alarms
-GET  /api/alarms/active                  # Active alarms
-GET  /api/alarms/history                 # Alarm history
-POST /api/alarms/:id/ack                 # Acknowledge alarm
+# Allarmi
+GET  /api/alarms/active                  # Allarmi attivi
+GET  /api/alarms/history                 # Storico allarmi
+POST /api/alarms/:id/ack                 # Conferma di un allarme
 
-# History
-GET  /api/history/stats                  # Aggregated statistics
+# Storico
+GET  /api/history/stats                  # Statistiche aggregate
 
-# System (admin only)
-GET  /api/system/settings                # System settings
-PUT  /api/system/settings                # Update settings
-GET  /api/system/diagnostics             # CPU, disk, DB, Redis status
-GET  /api/system/backup                  # Export backup
-POST /api/system/restore                 # Restore from backup
+# Sistema (solo admin)
+GET  /api/system/settings                # Impostazioni di sistema
+PUT  /api/system/settings                # Aggiornamento delle impostazioni
+GET  /api/system/diagnostics             # Stato di CPU, disco, DB, Redis
+GET  /api/system/backup                  # Esportazione del backup
+POST /api/system/restore                 # Ripristino da backup
 
-# Audit log (global admin only)
-GET  /api/audit/logs                     # Action trail with filters
-GET  /api/audit/actions                  # List of action types
+# Log di audit (solo amministratore globale)
+GET  /api/audit/logs                     # Registro delle azioni con filtri
+GET  /api/audit/actions                  # Elenco dei tipi di azione
 
-# Reports
-GET  /api/reports/history.csv            # Historical data export
-GET  /api/reports/alarms.csv             # Alarms export
-GET  /api/reports/templates              # Scheduled reports: templates, schedules, archive (docs/modules/REPORTS.md)
-GET  /api/energy/balance                 # Energy: meter tree, bands, costs, unmetered share; /meters, /tariffs, /baselines, /co2, /peaks/forecast (docs/modules/ENERGY.md)
-GET  /api/push/config                    # Web Push: server key; /api/push/subscriptions, /preferences, /test (docs/modules/MOBILE.md)
-GET  /api/favorites                      # The caller's favorite tags and machines (mobile home)
-GET  /api/alarms/:id                     # One alarm with tag, gateway, area, site; POST /api/alarms/:id/ack takes {"comment"}
-POST /api/reports/schedules/:id/run      # Generate and send now
+# Report
+GET  /api/reports/history.csv            # Esportazione dei dati storici
+GET  /api/reports/alarms.csv             # Esportazione degli allarmi
+GET  /api/reports/templates              # Report programmati: modelli, pianificazioni, archivio (docs/modules/REPORTS.md)
+GET  /api/energy/balance                 # Energia: albero dei contatori, fasce, costi, quota non misurata; /meters, /tariffs, /baselines, /co2, /peaks/forecast (docs/modules/ENERGY.md)
+GET  /api/push/config                    # Web Push: chiave del server; /api/push/subscriptions, /preferences, /test (docs/modules/MOBILE.md)
+GET  /api/favorites                      # Tag e macchine preferiti di chi chiama (home mobile)
+GET  /api/alarms/:id                     # Un allarme con tag, gateway, area, sito; POST /api/alarms/:id/ack accetta {"comment"}
+POST /api/reports/schedules/:id/run      # Genera e invia subito
 ```
 
-## Tag Import Format
+## Formato di importazione dei tag
 
 ```
 POST /api/tags/import
@@ -242,7 +243,7 @@ DB1_INT0  : INT  AT DB1.DBW0;
 M0_0      : BOOL AT M0.0;
 ```
 
-Supported types: `BOOL`, `INT`, `UINT`, `DINT`, `UDINT`, `REAL`, `STRING`, `WORD`
+Tipi supportati: `BOOL`, `INT`, `UINT`, `DINT`, `UDINT`, `REAL`, `STRING`, `WORD`
 
 ## WebSocket
 
@@ -250,4 +251,4 @@ Supported types: `BOOL`, `INT`, `UINT`, `DINT`, `UDINT`, `REAL`, `STRING`, `WORD
 wss://app.yourdomain.com/ws/realtime
 ```
 
-Real-time tag values, alarm notifications, system events. One message per tag update, filtered by org.
+Valori dei tag in tempo reale, notifiche di allarme, eventi di sistema. Un messaggio per ogni aggiornamento di tag, filtrato per organizzazione.

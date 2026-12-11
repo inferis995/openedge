@@ -1,58 +1,58 @@
-name: Bug report
-description: Something does not work as documented.
+name: Segnalazione di bug
+description: Qualcosa non funziona come documentato.
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for the report. For a security vulnerability do **not** open an issue: follow SECURITY.md.
-        Remove passwords, tokens, IP addresses and customer names from logs before pasting them.
+        Grazie per la segnalazione. Per una vulnerabilità di sicurezza **non** aprire una issue: seguire SECURITY.md.
+        Togliere password, token, indirizzi IP e nomi dei clienti dai log prima di incollarli.
   - type: textarea
     id: what
     attributes:
-      label: What happened
-      description: What you did, what you expected, what happened instead.
+      label: Cosa è successo
+      description: Cosa hai fatto, cosa ti aspettavi, cosa è successo invece.
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
-      label: Steps to reproduce
+      label: Passi per riprodurre
       placeholder: |
-        1. Go to …
-        2. Click …
-        3. See …
+        1. Vai su …
+        2. Fai clic su …
+        3. Vedi …
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: Version
-      description: Settings → About, or `core-api --version`.
+      label: Versione
+      description: Impostazioni → Versioni, oppure `core-api --version`.
       placeholder: v3.21.0
     validations:
       required: true
   - type: dropdown
     id: deployment
     attributes:
-      label: Deployment
+      label: Installazione
       options:
         - On-prem Linux (make start / systemd)
         - On-prem Windows
         - VPS (docker-compose.vps.yml)
         - Coolify
-        - High availability pair
-        - Development
+        - Coppia ad alta affidabilità
+        - Sviluppo
     validations:
       required: true
   - type: input
     id: area
     attributes:
-      label: Module or driver
-      placeholder: e.g. alarms, MES, BACnet driver, energy
+      label: Modulo o driver
+      placeholder: es. allarmi, MES, driver BACnet, energia
   - type: textarea
     id: logs
     attributes:
-      label: Logs
-      description: The relevant lines of `docker compose logs core-api` (or the service involved).
+      label: Log
+      description: Le righe rilevanti di `docker compose logs core-api` (o del servizio coinvolto).
       render: text

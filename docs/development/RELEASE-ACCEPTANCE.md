@@ -1,343 +1,367 @@
-# On-prem release acceptance
+# Collaudo di un rilascio on-prem
 
-What to verify before an OpenEdge installation is handed to a customer.
+Cosa verificare prima di consegnare un'installazione di OpenEdge a un cliente.
 
-This is **not** a generic checklist. Every item below corresponds to a defect
-that was present in this codebase and has been fixed — they are the things most
-likely to be wrong again after a change, and several of them are invisible from
-the UI unless you look for them deliberately.
+Questa **non** è una checklist generica. Ogni voce qui sotto corrisponde a un
+difetto che era presente in questo codice ed è stato corretto: sono le cose
+che più probabilmente tornano a rompersi dopo una modifica, e diverse sono
+invisibili dalla UI se non le si cerca di proposito.
 
-Automated coverage: `make test-go` (unit, ~420 tests) and `make test-e2e`
-(acceptance, against a running stack). **Neither runs against real hardware** —
-that is what section 3 is for.
+Copertura automatica: `make test-go` (unitari, circa 420 test) e
+`make test-e2e` (collaudo, su uno stack in esecuzione). **Nessuno dei due gira
+su hardware reale**: a questo serve la sezione 3.
 
 ---
 
-## 0. Before you start
+## 0. Prima di iniziare
 
 ```bash
-git log --oneline -1          # note the commit being released
-make start                    # first-run: generates all secrets into .env
+git log --oneline -1          # annotare il commit che si rilascia
+make start                    # primo avvio: genera tutti i segreti in .env
 ```
 
-`make start` prints the generated admin password. Record it in the customer's
-password manager and **do not** reuse it across installations.
+`make start` stampa la password dell'amministratore generata. Registrarla nel
+password manager del cliente e **non** riutilizzarla tra installazioni.
 
-| Check | Expected |
+| Controllo | Atteso |
 |---|---|
-| `grep ENCRYPTION_KEY .env` | present, 32 characters |
-| `grep OPENEDGE_INITIAL_ADMIN_PASSWORD .env` | present, not `CHANGE_ME` |
-| `make logs \| grep -i "SECURITY WARNING"` | **no output** |
+| `grep ENCRYPTION_KEY .env` | presente, 32 caratteri |
+| `grep OPENEDGE_INITIAL_ADMIN_PASSWORD .env` | presente, non `CHANGE_ME` |
+| `make logs \| grep -i "SECURITY WARNING"` | **nessun output** |
 
-That last one matters: core-api warns loudly if any global admin still uses the
-default password or if `ENCRYPTION_KEY` is unusable. A clean start prints
-neither.
+L'ultimo conta: core-api avvisa in modo vistoso se un amministratore globale
+usa ancora la password predefinita o se `ENCRYPTION_KEY` non è utilizzabile.
+Un avvio pulito non stampa né l'uno né l'altro.
 
 ---
 
-## 1. Automated suites
+## 1. Suite automatiche
 
 ```bash
-make test-go                        # unit + race detector
-make test-e2e                       # acceptance, needs the stack running
+make test-go                        # unitari + race detector
+make test-e2e                       # collaudo, richiede lo stack in esecuzione
 cd services/web-ui && npm run test:run && npx tsc --noEmit
 ```
 
-All three must pass. `make test-e2e` is the one that proves the assembled system
-works — it drives the real API and the real broker and asserts on the far side.
+Devono passare tutte e tre. `make test-e2e` è quella che dimostra che il
+sistema assemblato funziona: pilota le API reali e il broker reale e verifica
+il risultato dall'altra parte.
 
 ---
 
-## 2. Multi-tenancy (only if the customer will host more than one organization)
+## 2. Multi-tenancy (solo se il cliente ospiterà più di un'organizzazione)
 
-Covered by `make test-e2e`, but worth confirming by hand on the real
-installation, because it is the failure with the worst consequences:
+Coperta da `make test-e2e`, ma vale la pena confermarla a mano
+sull'installazione reale, perché è il guasto con le conseguenze peggiori:
 
-1. Create two organizations, and one **admin** user inside each.
-2. Logged in as the admin of org A, confirm you **cannot**:
-   - see org B's users in Users
-   - open org B's tags, gateways or trends
-   - download org B's edge installer
-   - reach `/api/organizations/<B>/api-keys`
-3. Confirm the full-database backup and the audit CSV are refused to both, and
-   available only to the global admin.
+1. Creare due organizzazioni, e un utente **admin** in ciascuna.
+2. Con l'accesso dell'amministratore dell'organizzazione A, confermare che
+   **non** si può:
+   - vedere gli utenti dell'organizzazione B in Utenti
+   - aprire tag, gateway o trend dell'organizzazione B
+   - scaricare l'installer edge dell'organizzazione B
+   - raggiungere `/api/organizations/<B>/api-keys`
+3. Confermare che il backup completo del database e il CSV di audit sono
+   rifiutati a entrambi, e disponibili solo all'amministratore globale.
 
-Any success here is a stop-ship.
-
----
-
-## 3. Field commissioning — requires the real PLC
-
-**Nothing in CI covers this.** These are the driver-level defects that were
-fixed; each one produced plausible-looking but wrong values, which is precisely
-what an operator cannot spot.
-
-### 3.1 Bit-addressed booleans (S7)
-
-Configure a tag on a **non-zero bit**, e.g. `M0.3` or `DB1.DBX0.5`.
-
-- Force the bit true on the PLC → the tag must read **true**.
-- Force it false → **false**.
-
-> This used to always read `false` with GOOD quality regardless of the PLC,
-> because the read request ignored the bit offset. Testing only bit 0 hides it.
-
-### 3.2 Engineering-unit scaling on a setpoint
-
-Configure a tag with scaling (e.g. raw 0–27648 ↔ EU 0–100) and a setpoint widget.
-
-- Write **50** from the UI.
-- Read the raw register on the PLC: it must be ≈ **13824**, not 50.
-
-> A wrong reverse-scaling sent the EU number straight to the register — the
-> read-back is EU-scaled, so the UI looked consistent while the machine ran at
-> 0.2% instead of 50%.
-
-### 3.3 Reconnection
-
-With the driver polling normally:
-
-- Unplug the PLC's network cable for ~1 minute, then plug it back in.
-- Values must resume **without restarting any container**.
-- During the outage the UI must show the tags as bad/stale, not as the last good
-  value in green.
-- Repeat for the MQTT broker (`docker restart openedge-mosquitto`).
-
-### 3.4 Alarm to notification, end to end
-
-Configure a notification channel (email, Telegram, Slack, Teams or PagerDuty)
-and set `notif_min_severity` appropriately.
-
-1. Configure a high alarm on a real tag.
-2. Drive the process past the threshold.
-3. Confirm **all** of:
-   - the alarm appears in the UI
-   - a row appears in `alarm_events`
-   - **the notification actually arrives**
-4. Bring the value back below the threshold minus the deadband → the alarm
-   clears, and PagerDuty (if used) auto-resolves the incident.
-
-> This whole path was silently dead: alarms were persisted, the dispatcher was
-> implemented, and nothing published to the topic joining them. Verify the
-> message arrives — do not infer it from the UI.
-
-### 3.5 A transient spike must not raise an alarm
-
-With a delay configured (e.g. 30 s) on a threshold of 100 with deadband 5:
-
-- Push the value to 101 for one scan, then let it settle at 97.
-- **No alarm** must fire.
-
-### 3.6 Sparkplug (only if the customer uses a Sparkplug host)
-
-Point Ignition, HiveMQ or the customer's host at the broker.
-
-- The edge node must appear after NBIRTH, with its devices.
-- Values must arrive without the host looping rebirth requests.
-- Stop a driver → the host must see the node die.
+Qualsiasi successo qui blocca la consegna.
 
 ---
 
-## 4. Data integrity
+## 3. Messa in servizio in campo: richiede il PLC reale
 
-1. Let the system run for ~15 minutes with real values.
-2. Open a trend and confirm the history is continuous and the values match the
-   PLC.
-3. Use a tag whose alias contains a **hyphen or a space** — those were silently
-   never historised.
-4. Stop a driver for 2 minutes → the trend must show a **gap**, not a straight
-   line across the outage.
+**Nulla nella CI copre questa parte.** Questi sono i difetti a livello di
+driver che sono stati corretti; ciascuno produceva valori plausibili ma
+sbagliati, che è proprio ciò che un operatore non riesce a notare.
+
+### 3.1 Booleani indirizzati per bit (S7)
+
+Configurare un tag su un **bit diverso da zero**, es. `M0.3` o `DB1.DBX0.5`.
+
+- Forzare il bit a true sul PLC → il tag deve leggere **true**.
+- Forzarlo a false → **false**.
+
+> In passato leggeva sempre `false` con qualità GOOD qualunque fosse il PLC,
+> perché la richiesta di lettura ignorava l'offset del bit. Provare solo il
+> bit 0 lo nasconde.
+
+### 3.2 Scalatura in unità ingegneristiche su un setpoint
+
+Configurare un tag con scalatura (es. grezzo 0–27648 ↔ EU 0–100) e un widget
+setpoint.
+
+- Scrivere **50** dalla UI.
+- Leggere il registro grezzo sul PLC: deve essere ≈ **13824**, non 50.
+
+> Una scalatura inversa sbagliata mandava il numero EU direttamente nel
+> registro; la rilettura è scalata in EU, quindi la UI sembrava coerente
+> mentre la macchina lavorava allo 0,2% invece che al 50%.
+
+### 3.3 Riconnessione
+
+Con il driver che interroga normalmente:
+
+- Scollegare il cavo di rete del PLC per circa 1 minuto, poi ricollegarlo.
+- I valori devono riprendere **senza riavviare alcun container**.
+- Durante l'interruzione la UI deve mostrare i tag come cattivi/non
+  aggiornati, non con l'ultimo valore buono in verde.
+- Ripetere per il broker MQTT (`docker restart openedge-mosquitto`).
+
+### 3.4 Dall'allarme alla notifica, da un capo all'altro
+
+Configurare un canale di notifica (e-mail, Telegram, Slack, Teams o
+PagerDuty) e impostare `notif_min_severity` in modo appropriato.
+
+1. Configurare un allarme di alta su un tag reale.
+2. Portare il processo oltre la soglia.
+3. Confermare **tutto** quanto segue:
+   - l'allarme compare nella UI
+   - compare una riga in `alarm_events`
+   - **la notifica arriva davvero**
+4. Riportare il valore sotto la soglia meno la banda morta → l'allarme
+   rientra, e PagerDuty (se usato) risolve automaticamente l'incidente.
+
+> Tutto questo percorso era morto in silenzio: gli allarmi venivano salvati,
+> il dispatcher era implementato, e nessuno pubblicava sul topic che li
+> collegava. Verificare che il messaggio arrivi, non dedurlo dalla UI.
+
+### 3.5 Un picco transitorio non deve generare un allarme
+
+Con un ritardo configurato (es. 30 s) su una soglia di 100 con banda morta 5:
+
+- Portare il valore a 101 per una scansione, poi lasciarlo assestare a 97.
+- **Nessun allarme** deve scattare.
+
+### 3.6 Sparkplug (solo se il cliente usa un host Sparkplug)
+
+Puntare Ignition, HiveMQ o l'host del cliente verso il broker.
+
+- L'edge node deve comparire dopo l'NBIRTH, con i suoi device.
+- I valori devono arrivare senza che l'host ripeta in ciclo richieste di
+  rebirth.
+- Fermare un driver → l'host deve vedere morire il nodo.
 
 ---
 
-## 5. Backup and restore
+## 4. Integrità dei dati
 
-A backup nobody has restored is not a backup.
+1. Lasciare girare il sistema per circa 15 minuti con valori reali.
+2. Aprire un trend e confermare che lo storico è continuo e che i valori
+   coincidono con il PLC.
+3. Usare un tag il cui alias contiene un **trattino o uno spazio**: in
+   passato non venivano mai storicizzati, in silenzio.
+4. Fermare un driver per 2 minuti → il trend deve mostrare un **buco**, non
+   una linea retta attraverso l'interruzione.
+
+---
+
+## 5. Backup e ripristino
+
+Un backup che nessuno ha ripristinato non è un backup.
 
 ```bash
 make backup-now
-ls -lh backups/                 # non-trivial size, recent timestamp
-gzip -t backups/<file>.sql.gz   # integrity
+ls -lh backups/                 # dimensione non banale, data recente
+gzip -t backups/<file>.sql.gz   # integrità
 ```
 
-Then, **on a throwaway machine or VM** (never the customer's live system),
-restore that archive and confirm the tags, users and history come back.
+Poi, **su una macchina o VM usa e getta** (mai il sistema in produzione del
+cliente), ripristinare quell'archivio e confermare che tag, utenti e storico
+tornano.
 
-Also confirm the scheduled backup actually runs: check the timestamps the day
-after installation.
+Confermare anche che il backup programmato giri davvero: controllare le date
+il giorno dopo l'installazione.
 
 ---
 
-## 6. Security posture
+## 6. Postura di sicurezza
 
-| Check | Expected |
+| Controllo | Atteso |
 |---|---|
-| `docker compose ps` | Postgres, Redis and core-api bound to `127.0.0.1`, not `0.0.0.0` |
-| `curl http://<host>:8081/metrics` from another machine | refused, or requires `METRICS_TOKEN` |
-| Login page over the network | HTTPS (`make onprem-tls`) — otherwise the JWT crosses the plant LAN in cleartext |
-| `git status` in the deployment directory | `mosquitto/config/dynamic-security.json` **not** tracked |
-| Default admin password | changed, or the generated one recorded and distinct per site |
+| `docker compose ps` | Postgres, Redis e core-api in ascolto su `127.0.0.1`, non `0.0.0.0` |
+| `curl http://<host>:8081/metrics` da un'altra macchina | rifiutato, oppure richiede `METRICS_TOKEN` |
+| Pagina di accesso dalla rete | HTTPS (`make onprem-tls`); altrimenti il JWT attraversa in chiaro la LAN dello stabilimento |
+| `git status` nella cartella di installazione | `mosquitto/config/dynamic-security.json` **non** tracciato |
+| Password dell'amministratore predefinito | cambiata, oppure quella generata registrata e diversa per ogni sito |
 
-Enable MFA for every administrator before handover.
+Attivare l'MFA per ogni amministratore prima della consegna.
 
 ---
 
-## 6b. Permissions, when upgrading an existing installation
+## 6b. Permessi, quando si aggiorna un'installazione esistente
 
-Skip this on a fresh install; it only matters where accounts already exist.
+Saltare su un'installazione nuova; conta solo dove esistono già degli account.
 
-Seven per-user permissions were stored, shown as checkboxes on the Users page,
-and enforced on nothing: the middleware that checks them was mounted on no
-route. Unticking a box saved, redisplayed as unticked, and changed nothing an
-account could do. They are enforced now, which moves the goalposts in two
-directions at once.
+Sette permessi per utente venivano salvati, mostrati come caselle nella
+pagina Utenti, e non applicati a nulla: il middleware che li controlla non
+era montato su alcuna route. Togliere la spunta salvava, si ripresentava
+senza spunta, e non cambiava nulla di ciò che un account poteva fare. Ora
+sono applicati, il che sposta i paletti in due direzioni insieme.
 
-**Accounts that lose something.** A non-admin with no row in `role_permissions`
-is denied by default, so on the first start after this upgrade a plain user
-cannot:
+**Account che perdono qualcosa.** Un non amministratore senza riga in
+`role_permissions` viene negato per default, quindi al primo avvio dopo questo
+aggiornamento un utente semplice non può:
 
-- write a tag or load a recipe — every synoptic button, setpoint and recipe
-- export tags or OEE reports
-- read the audit log
+- scrivere un tag o caricare una ricetta: ogni pulsante di sinottico,
+  setpoint e ricetta
+- esportare tag o report OEE
+- leggere il log di audit
 
-Administrators are unaffected: `RequirePermission` admits them before it
-consults the table.
+Gli amministratori non sono toccati: `RequirePermission` li ammette prima di
+consultare la tabella.
 
-**Accounts that gain something.** Acknowledging alarms, editing recipes,
-managing shifts and downloading the edge installer used to require an
-administrator. They now follow their permission, so those tasks can be
-delegated without handing out an admin account — which is how a control room
-stops sharing one login that nobody can attribute anything to.
+**Account che guadagnano qualcosa.** Confermare allarmi, modificare ricette,
+gestire turni e scaricare l'installer edge richiedevano un amministratore.
+Ora seguono il proprio permesso, quindi questi compiti si possono delegare
+senza dare un account di amministratore: è così che una sala controllo smette
+di condividere un unico login a cui nessuno può attribuire nulla.
 
-Before the shift starts, not during it:
+Prima che inizi il turno, non durante:
 
-- [ ] List the non-admin accounts and agree with the customer what each does
-- [ ] Grant the permissions from Users → Permissions, one account at a time
-- [ ] Have an operator write one setpoint and acknowledge one alarm, and watch
-      it work — the first time somebody discovers this is mid-incident is the
-      worst possible time
+- [ ] Elencare gli account non amministratori e concordare con il cliente cosa
+      fa ciascuno
+- [ ] Concedere i permessi da Utenti → Permessi, un account alla volta
+- [ ] Far scrivere a un operatore un setpoint e confermare un allarme, e
+      vederlo funzionare: scoprirlo per la prima volta durante un incidente è
+      il momento peggiore possibile
 
-## 6c. Upgrading to 3.2.0 — behaviour changes
+## 6c. Aggiornamento alla 3.2.0: cambi di comportamento
 
-Skip this on a fresh install. On an installation that is already running, each
-of these changes what the plant sees **without an error to announce it**. Do
-them before the upgrade, with the customer, not after. The first one can move
-machines.
+Saltare su un'installazione nuova. Su un'installazione già in funzione,
+ciascuno di questi cambia ciò che vede l'impianto **senza un errore che lo
+annunci**. Farli prima dell'aggiornamento, con il cliente, non dopo. Il primo
+può muovere le macchine.
 
-### External writes (`sys/write`) — first, before anything else
+### Scritture esterne (`sys/write`): per prime, prima di tutto il resto
 
-Writes published on `sys/write/{org}/...` by other systems used to reach only
-OPC UA gateways; to S7, Modbus and MQTT gateways they were logged and lost.
-After the upgrade they are executed.
+Le scritture pubblicate su `sys/write/{org}/...` da altri sistemi arrivavano
+solo ai gateway OPC UA; per i gateway S7, Modbus e MQTT venivano registrate
+nel log e perse. Dopo l'aggiornamento vengono eseguite.
 
-- [ ] Before upgrading, find out whether anything publishes there:
+- [ ] Prima di aggiornare, scoprire se qualcosa pubblica lì:
 
       docker logs openedge-core-api 2>&1 | grep "\[WRITE CMD\] Received" | tail -20
 
-      Any line means something publishes writes. Logs rotate, so an empty
-      result covers only the retained window: ask the customer too.
+      Qualsiasi riga significa che qualcosa pubblica scritture. I log
+      ruotano, quindi un risultato vuoto copre solo la finestra conservata:
+      chiedere anche al cliente.
 
-- [ ] If something does, agree with the customer what it is and whether those
-      writes should run. If not, withdraw that system's broker credentials
-      **before** upgrading.
+- [ ] Se qualcosa pubblica, concordare con il cliente di cosa si tratta e se
+      quelle scritture debbano essere eseguite. Se no, revocare le
+      credenziali del broker di quel sistema **prima** di aggiornare.
 
-### Clocks
+### Orologi
 
-Write commands now expire (30 s by default) and a command dated in the future
-is refused as a clock problem.
+I comandi di scrittura ora scadono (30 s per default) e un comando datato nel
+futuro viene rifiutato come problema di orologio.
 
-- [ ] `timedatectl` on the server and on every box: "System clock synchronized:
-      yes". Without NTP, writes to a box whose clock drifts are refused.
-- [ ] After the upgrade, write one setpoint from the UI and see it arrive.
+- [ ] `timedatectl` sul server e su ogni macchina: "System clock
+      synchronized: yes". Senza NTP, le scritture verso una macchina il cui
+      orologio deriva vengono rifiutate.
+- [ ] Dopo l'aggiornamento, scrivere un setpoint dalla UI e vederlo arrivare.
 
-### Boxes
+### Edge box
 
-The server now skips gateways assigned to a box, and a new box polls nothing
-until something is assigned to it.
+Il server ora salta i gateway assegnati a una edge box, e una nuova edge box
+non interroga nulla finché non le viene assegnato qualcosa.
 
-- [ ] Organization → Edge: the server line shows how many gateways it polls,
-      and no "polled by nobody" warning is shown.
-- [ ] For each box, its gateways and scope are what the customer expects.
+- [ ] Organizzazione → Scatole edge: la riga del server mostra quanti gateway
+      interroga, e non compare alcun avviso "non interrogato da nessuno".
+- [ ] Per ogni edge box, i suoi gateway e il suo ambito sono quelli che il
+      cliente si aspetta.
 
 
-### Engineering-unit scaling
+### Scalatura in unità ingegneristiche
 
-Only matters if some tag has `scaling_enabled`. Alarms are now compared against
-engineering units instead of raw counts, `historize_deadband` filters in
-engineering units, and the trend shows a step at the moment of the upgrade.
+Conta solo se qualche tag ha `scaling_enabled`. Gli allarmi ora sono
+confrontati con le unità ingegneristiche invece che con i conteggi grezzi,
+`historize_deadband` filtra in unità ingegneristiche, e il trend mostra un
+gradino nel momento dell'aggiornamento.
 
-- [ ] Before upgrading, run the read-only review and keep the output:
+- [ ] Prima di aggiornare, eseguire la revisione in sola lettura e
+      conservarne l'output:
 
       psql "$DATABASE_URL" -f scripts/eu-scaling-alarm-review.sql
 
-- [ ] Go through section 1 of the output with the customer. Rows marked
-      "era SEMPRE attivo" or "interveniva quasi sempre" will clear; rows marked
-      "non scattava MAI" or "comincia a scattare" will start firing. **Also look
-      at "la soglia effettiva si sposta"** — a threshold that becomes ten times
-      more sensitive is the one nobody expects.
-- [ ] Section 2 lists boolean alarms on tags with `invert`: their state flips.
-- [ ] Agree whether to convert the stored history (irreversible — the SQL and
-      its caveats are in `docs/reference/EU_SCALING.md`) or to live with the step.
-- [ ] After the upgrade, confirm a scaled tag shows the same number on a gauge
-      and on its trend.
+- [ ] Esaminare con il cliente la sezione 1 dell'output. Le righe marcate
+      "era SEMPRE attivo" o "interveniva quasi sempre" rientreranno; le righe
+      marcate "non scattava MAI" o "comincia a scattare" cominceranno a
+      scattare. **Guardare anche "la soglia effettiva si sposta"**: una
+      soglia che diventa dieci volte più sensibile è quella che nessuno si
+      aspetta.
+- [ ] La sezione 2 elenca gli allarmi booleani sui tag con `invert`: il loro
+      stato si inverte.
+- [ ] Concordare se convertire lo storico salvato (irreversibile: l'SQL e le
+      sue avvertenze sono in `docs/reference/EU_SCALING.md`) o convivere con
+      il gradino.
+- [ ] Dopo l'aggiornamento, confermare che un tag scalato mostri lo stesso
+      numero su un indicatore e sul suo trend.
 
-### driver-mqtt booleans
+### Booleani di driver-mqtt
 
-A BOOL tag receiving a word outside `true/1/on/yes/t/y`, `false/0/off/no/f/n`
-or a number used to read **false**; it now produces no value.
+Un tag BOOL che riceveva una parola diversa da `true/1/on/yes/t/y`,
+`false/0/off/no/f/n` o da un numero leggeva **false**; ora non produce alcun
+valore.
 
-- [ ] After the upgrade: `docker logs <driver-mqtt container> | grep -E "not a recognizable|as BOOL"`.
-      Each line is a tag that was reading a fabricated "off" before. Fix it
-      with a `json_path` or by changing what the device publishes.
+- [ ] Dopo l'aggiornamento: `docker logs <driver-mqtt container> | grep -E "not a recognizable|as BOOL"`.
+      Ogni riga è un tag che prima leggeva un "off" inventato. Correggerlo
+      con un `json_path` o cambiando ciò che pubblica il dispositivo.
 
-### Names containing `/`
+### Nomi che contengono `/`
 
 - [ ] `SELECT name FROM organizations WHERE name LIKE '%/%' UNION ALL
       SELECT name FROM sites WHERE name LIKE '%/%' UNION ALL
       SELECT name FROM areas WHERE name LIKE '%/%' UNION ALL
       SELECT name FROM gateways WHERE name LIKE '%/%' UNION ALL
       SELECT alias FROM tags WHERE alias LIKE '%/%';`
-- [ ] If anything comes back: those tags start being historised, and their MQTT
-      topic changes (`/` becomes `-`). Re-point any external subscriber —
-      Ignition, a third-party host — to the new topic.
+- [ ] Se torna qualcosa: quei tag cominciano a essere storicizzati, e il loro
+      topic MQTT cambia (`/` diventa `-`). Ripuntare ogni sottoscrittore
+      esterno (Ignition, un host di terze parti) sul nuovo topic.
 
-## 7. Handover
+## 7. Consegna
 
-- [ ] Credentials in the customer's password manager, not in an email
-- [ ] Backup destination and schedule agreed, and one restore rehearsed
-- [ ] Someone on the customer's side knows how to run `make logs` and
-      `make restart`
-- [ ] Commit hash and image tags recorded for this installation
-- [ ] Contact and escalation path for alarms agreed
+- [ ] Credenziali nel password manager del cliente, non in un'e-mail
+- [ ] Destinazione e pianificazione dei backup concordate, e un ripristino
+      provato
+- [ ] Qualcuno dal lato del cliente sa eseguire `make logs` e `make restart`
+- [ ] Hash del commit e tag delle immagini registrati per questa
+      installazione
+- [ ] Contatti e percorso di escalation per gli allarmi concordati
 
 ---
 
-## Known limits at this release
+<a id="known-limits-at-this-release"></a>
 
-State these to the customer rather than letting them be discovered:
+## Limiti noti di questo rilascio
 
-- **The OTA update path over MQTT has no signature check.** It validates the
-  image against an allowlist prefix (`OTA_IMAGE_PREFIX`); the HTTP update poller,
-  which does verify a SHA-256, is the preferred mechanism.
-- **A failed OTA does not roll back.** It reports `apply_failed` and leaves the
-  previous version running; recovery is manual.
-- **Nothing in CI installs an edge box.** The images it pulls are checked
-  against what the release publishes, but `install.sh` / `install.ps1` are
-  never run: install one box on a real machine before handing over a release
-  that relies on boxes.
-- **Two topic families are still readable across tenants.** Gateway health now
-  has an organization-scoped shape (`sys/health/{org}/{gateway}`), but the old
-  shape (`sys/health/{gateway}`) is still granted to every tenant so drivers not
-  yet upgraded keep working — any tenant can read or publish it. Commands
-  (`sys/command/#`) are receive-only, so no tenant can send one to another's
-  gateway, but any tenant can observe them. Single-tenant on-prem installations
-  are unaffected.
-- **Traffic on the plant LAN is in cleartext by default.** The web UI is plain
-  HTTP on port 3000 until `make onprem-tls` is run, and the broker listener on
-  18830 has no TLS: gateway and edge-box credentials cross the network in
-  clear. Acceptable on a segregated OT network if stated; not for a customer
-  preparing NIS2 evidence.
-- **The web UI is the least tested part.** One test file for about a hundred
-  components; section 3 and a walk through every page are the real check.
-- **driver-manager holds the Docker socket.** It runs as a non-root user, but
-  Docker API access is equivalent to host root; isolate the machine accordingly.
+Dichiararli al cliente invece di lasciarglieli scoprire:
+
+- **Il percorso di aggiornamento OTA via MQTT non verifica alcuna firma.**
+  Convalida l'immagine rispetto a un prefisso consentito
+  (`OTA_IMAGE_PREFIX`); il poller di aggiornamento HTTP, che verifica uno
+  SHA-256, è il meccanismo da preferire.
+- **Un OTA fallito non fa rollback.** Segnala `apply_failed` e lascia in
+  esecuzione la versione precedente; il ripristino è manuale.
+- **Nulla nella CI installa una edge box.** Le immagini che scarica sono
+  verificate rispetto a ciò che il rilascio pubblica, ma `install.sh` /
+  `install.ps1` non vengono mai eseguiti: installare una edge box su una
+  macchina reale prima di consegnare un rilascio che si basa sulle edge box.
+- **Due famiglie di topic sono ancora leggibili tra tenant.** La salute dei
+  gateway ha ora una forma per organizzazione (`sys/health/{org}/{gateway}`),
+  ma la vecchia forma (`sys/health/{gateway}`) è ancora concessa a ogni
+  tenant perché i driver non ancora aggiornati continuino a funzionare:
+  qualsiasi tenant può leggerla o pubblicarvi. I comandi (`sys/command/#`)
+  sono in sola ricezione, quindi nessun tenant può inviarne uno al gateway di
+  un altro, ma qualsiasi tenant può osservarli. Le installazioni on-prem con
+  un solo tenant non sono interessate.
+- **Il traffico sulla LAN dello stabilimento è in chiaro per default.** La
+  web UI è in HTTP semplice sulla porta 3000 finché non si esegue
+  `make onprem-tls`, e il listener del broker sulla 18830 non ha TLS: le
+  credenziali di gateway ed edge box attraversano la rete in chiaro.
+  Accettabile su una rete OT segregata se dichiarato; non per un cliente che
+  prepara le evidenze NIS2.
+- **La web UI è la parte meno testata.** Un file di test per un centinaio di
+  componenti; la sezione 3 e un giro su ogni pagina sono il vero controllo.
+- **driver-manager ha accesso al socket Docker.** Gira come utente non root,
+  ma l'accesso alle API Docker equivale al root dell'host; isolare la
+  macchina di conseguenza.

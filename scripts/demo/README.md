@@ -1,32 +1,33 @@
-# Demo plant
+# Impianto dimostrativo
 
-`seed/` fills an OpenEdge server with a realistic demo plant, the one shown in
-the screenshots of the README and of the landing page:
+`seed/` popola un server OpenEdge con un impianto dimostrativo realistico,
+quello mostrato negli screenshot del README e della landing page:
 
-- **Caseificio Valpadana S.p.A.**, one site with three areas (production,
-  utilities, office building), four gateways (S7, Modbus TCP, BACnet/IP) and
-  29 tags placed on the Unified Namespace;
-- four machines (pasteurizer, forming machine, packer, air handling unit),
-  shifts, two OEE profiles;
-- a week of history at 10-minute resolution, then a live phase that keeps the
-  values moving, with a few of them out of range;
-- alarms as rules (engine-historian judges them, so no driver is needed), one
-  acknowledged with a comment;
-- a synoptic with native widgets and an HTML widget;
-- six production orders, two with a two-operation routing, one running, and a
-  published finite-capacity plan;
-- a master recipe (ISA-88) waiting for review;
-- four non-conformities with their disposition and a CAPA;
-- an energy meter tree, a tariff by F1/F2/F3 band and the daily balance;
-- an air handling unit under fault detection, with two HVAC faults;
-- an OT asset inventory, four IEC 62443 zones and their conduits;
-- a NIS2 + quick check assessment, mostly answered.
+- **Caseificio Valpadana S.p.A.**, un sito con tre aree (produzione, servizi,
+  palazzina uffici), quattro gateway (S7, Modbus TCP, BACnet/IP) e 29 tag
+  collocati sullo Unified Namespace;
+- quattro macchine (pastorizzatore, formatrice, confezionatrice, unità di
+  trattamento aria), turni, due profili OEE;
+- una settimana di storico a risoluzione di 10 minuti, poi una fase dal vivo
+  che mantiene i valori in movimento, alcuni fuori range;
+- allarmi come regole (li valuta engine-historian, quindi non serve alcun
+  driver), uno confermato con un commento;
+- un sinottico con widget nativi e un widget HTML;
+- sei ordini di produzione, due con un ciclo di due operazioni, uno in corso,
+  e un piano a capacità finita pubblicato;
+- una ricetta master (ISA-88) in attesa di revisione;
+- quattro non conformità con la loro disposizione e una CAPA;
+- un albero di contatori energia, una tariffa per fasce F1/F2/F3 e il bilancio
+  giornaliero;
+- un'unità di trattamento aria sotto diagnostica guasti, con due guasti HVAC;
+- un inventario degli asset OT, quattro zone IEC 62443 e i loro condotti;
+- un assessment NIS2 + quick check, in gran parte compilato.
 
-It only uses the public REST API, plus MQTT for the values (the way a driver
-delivers them). It is idempotent: what already exists, by name or code, is
-reused.
+Usa solo le API REST pubbliche, più MQTT per i valori (come li consegna un
+driver). È idempotente: quello che esiste già, per nome o codice, viene
+riutilizzato.
 
-## Run it
+## Esecuzione
 
 ```bash
 go run ./scripts/demo/seed \
@@ -35,19 +36,20 @@ go run ./scripts/demo/seed \
   -days 7 -live 5m
 ```
 
-| Flag | Default | |
+| Flag | Predefinito | |
 |---|---|---|
-| `-url` | `http://localhost:8081` | core-api, without `/api` |
-| `-user`, `-password` | `admin`, `$OPENEDGE_ADMIN_PASSWORD` | a global administrator |
-| `-org` | `Caseificio Valpadana S.p.A.` | the demo organization (created if missing) |
-| `-demo-user`, `-demo-password` | `demo`, `Demo-Plant-2026!` | its administrator, created for you to sign in |
-| `-mqtt`, `-mqtt-user`, `-mqtt-password` | none, `core-api`, `$MQTT_ADMIN_PASSWORD` | a broker login that may publish on the organization's namespace; without `-mqtt` there are no values and no history |
-| `-days` | `7` | days of history |
-| `-live` | `90s` | how long to keep publishing live values at the end |
+| `-url` | `http://localhost:8081` | core-api, senza `/api` |
+| `-user`, `-password` | `admin`, `$OPENEDGE_ADMIN_PASSWORD` | un amministratore globale |
+| `-org` | `Caseificio Valpadana S.p.A.` | l'organizzazione dimostrativa (creata se manca) |
+| `-demo-user`, `-demo-password` | `demo`, `Demo-Plant-2026!` | il suo amministratore, creato per poter accedere |
+| `-mqtt`, `-mqtt-user`, `-mqtt-password` | nessuno, `core-api`, `$MQTT_ADMIN_PASSWORD` | un login al broker che possa pubblicare sul namespace dell'organizzazione; senza `-mqtt` non ci sono valori né storico |
+| `-days` | `7` | giorni di storico |
+| `-live` | `90s` | per quanto continuare a pubblicare valori dal vivo alla fine |
 
-Then sign in as `demo`. The MQTT port is the one `docker-compose.yml`
-publishes (18830 on the host); the platform login is `MQTT_ADMIN_USER` /
-`MQTT_ADMIN_PASSWORD` from `.env`.
+Poi accedere come `demo`. La porta MQTT è quella pubblicata da
+`docker-compose.yml` (18830 sull'host); il login della piattaforma è
+`MQTT_ADMIN_USER` / `MQTT_ADMIN_PASSWORD` da `.env`.
 
-> A demo tool: never point it at a production organization. It writes values
-> on the Unified Namespace exactly like a driver would.
+> È uno strumento dimostrativo: non puntarlo mai su un'organizzazione di
+> produzione. Scrive valori sullo Unified Namespace esattamente come farebbe
+> un driver.
