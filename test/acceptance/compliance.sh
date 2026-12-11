@@ -189,7 +189,7 @@ check "a manual reading out of the limit opens a deviation at once" "201 False m
 	"$(api POST "/haccp/ccps/$CCP/readings" '{"value":6.5,"note":"sonda portatile"}') $(json '["record"]["within"]') $(json '["deviation"]["source"]')"
 check "the HACCP log as a PDF (report engine): the point, the excursion, the action, the signer" "True True True True" \
 	"$(curl -s -o "$WORK/haccp.pdf" -w '' -X POST "$API/reports/preview" -H "Authorization: Bearer $TOKEN" -H 'X-Organization-ID: 2' \
-		-H 'Content-Type: application/json' -d '{"definition":{"title":"Registro HACCP","language":"it","orientation":"landscape","sections":[{"type":"haccp_log","title":"Registro HACCP"}]},"period":{"kind":"day","offset":0},"format":"pdf"}'
+		-H 'Content-Type: application/json' -d '{"definition":{"title":"Registro HACCP","language":"it","orientation":"landscape","sections":[{"type":"haccp_log","title":"Registro HACCP"}]},"period":{"kind":"custom","from":"'"$(date -u -d '-1 day' +%Y-%m-%dT%H:%M:%SZ)"'","to":"'"$(date -u -d '+5 min' +%Y-%m-%dT%H:%M:%SZ)"'"},"format":"pdf"}'
 	"$BACNET_PY" -c "
 import pypdf; t = ' '.join(p.extract_text() for p in pypdf.PdfReader('$WORK/haccp.pdf').pages)
 print('Cella frigo 1' in t, 'NON CONFORME' in t, 'Porta della cella chiusa' in t, 'performed' in t)")"

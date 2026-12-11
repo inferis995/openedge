@@ -338,9 +338,14 @@ api GET /reports/meta > /dev/null
 cp "$WORK/last.json" "$WORK/meta.json"
 for tpl in fdd-faults-by-cost airport-monthly cmms-monthly; do
 	python3 -c "
-import json
+import json, datetime
 d = json.load(open('$WORK/meta.json'))['shipped_templates']['$tpl']
-print(json.dumps({'definition': d, 'period': {'kind': 'day', 'offset': 0}, 'format': 'pdf'}))" > "$WORK/bld-$tpl.json"
+# The last day up to now, not 'today': near midnight in the report's zone
+# the data written minutes ago belongs to the day that has just ended.
+now = datetime.datetime.now(datetime.timezone.utc)
+iso = lambda t: t.strftime('%Y-%m-%dT%H:%M:%SZ')
+period = {'kind': 'custom', 'from': iso(now - datetime.timedelta(days=1)), 'to': iso(now + datetime.timedelta(minutes=5))}
+print(json.dumps({'definition': d, 'period': period, 'format': 'pdf'}))" > "$WORK/bld-$tpl.json"
 	curl -s -o "$WORK/bld-$tpl.pdf" -X POST "$API/reports/preview" -H "Authorization: Bearer $TOKEN" -H 'X-Organization-ID: 2' \
 		-H 'Content-Type: application/json' --data-binary "@$WORK/bld-$tpl.json"
 done
