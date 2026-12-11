@@ -1,5 +1,5 @@
 // Package otrisk is the risk assessment of the Sicurezza OT pack (module
-// ot_risk, docs/OT_RISK.md), per IEC 62443-3-2 (ZCR 5) in a simple and
+// ot_risk, docs/modules/OT_RISK.md), per IEC 62443-3-2 (ZCR 5) in a simple and
 // explainable way: threat scenarios for each zone and conduit from a
 // catalog of OT threats, likelihood and impact on configurable 1–5 scales,
 // the inherent risk, the countermeasures (the assessments' answers, the

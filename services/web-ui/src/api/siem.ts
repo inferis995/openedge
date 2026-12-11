@@ -1,7 +1,7 @@
 import api from './client';
 
 // The SIEM export (module siem_export of the Sicurezza OT pack,
-// docs/SIEM.md): destinations of the organization, or the platform's
+// docs/modules/SIEM.md): destinations of the organization, or the platform's
 // (scope=platform, global administrator).
 
 export type Transport = 'syslog_udp' | 'syslog_tcp' | 'syslog_tls' | 'https';

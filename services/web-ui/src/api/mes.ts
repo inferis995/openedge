@@ -2,7 +2,7 @@ import api from './client';
 import { getPage, type Page } from './page';
 import type { CustomQuery, CustomValues } from './customFields';
 
-// The MES-lite (docs/MES.md): production orders, downtime, SPC, lot
+// The MES-lite (docs/modules/MES.md): production orders, downtime, SPC, lot
 // traceability and the ERP connectors. Each part is a module the
 // organization may switch off; its calls then answer 403 module_disabled.
 
@@ -49,7 +49,7 @@ export interface ProductionOrder {
     notes: string;
     progress: number;
     created_at: string;
-    /** The organization's own fields (docs/CUSTOM_FIELDS.md): those the user sees. */
+    /** The organization's own fields (docs/modules/CUSTOM_FIELDS.md): those the user sees. */
     custom?: CustomValues;
 }
 
@@ -309,6 +309,9 @@ export interface Lot {
     status: string;
     notes: string;
     created_at: string;
+    /** YYYY-MM-DD: on the GS1 label as AI (11) and (17). On a change, absent keeps it and '' clears it. */
+    production_date?: string | null;
+    expiry_date?: string | null;
     custom?: CustomValues;
 }
 

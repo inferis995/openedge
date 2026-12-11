@@ -10,7 +10,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/otident"
 )
 
-// The identify step of the OT asset inventory (docs/OT_ASSETS.md): the
+// The identify step of the OT asset inventory (docs/modules/OT_ASSETS.md): the
 // system group (sysDescr, sysObjectID, sysName, sysLocation) and, where the
 // agent has it, the ENTITY-MIB row of entity 1 (manufacturer, model,
 // serial number, hardware, firmware and software revisions). GETs only.

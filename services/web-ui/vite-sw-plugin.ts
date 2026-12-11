@@ -1,5 +1,5 @@
 // Builds the service worker (src/pwa/sw.ts) after the app, with the list of
-// the files it keeps for offline use (docs/MOBILE.md).
+// the files it keeps for offline use (docs/modules/MOBILE.md).
 //
 // A plugin of our own rather than vite-plugin-pwa: what the worker does is
 // small (an app-shell precache, push notifications, an update that waits for

@@ -7,7 +7,7 @@ import (
 )
 
 // MigrateSIEM creates the SIEM export of the "Sicurezza OT" pack
-// (docs/SIEM.md):
+// (docs/modules/SIEM.md):
 //
 //   - siem_destinations: where an organization's security events go
 //     (syslog RFC 5424 over UDP, TCP or TLS, or an HTTPS endpoint: JSON
@@ -114,7 +114,7 @@ var siemDDL = []string{
 		END LOOP;
 		RETURN n;
 	END $$`,
-	// The category of an audit action (docs/SIEM.md, "Categories").
+	// The category of an audit action (docs/modules/SIEM.md, "Categories").
 	`CREATE OR REPLACE FUNCTION siem_audit_category(a text) RETURNS text LANGUAGE sql IMMUTABLE AS $$
 		SELECT CASE
 			WHEN a IN ('login','logout','auth.login','auth.logout','esign.reauth') OR a LIKE 'mfa%' OR a LIKE 'auth.%' OR a LIKE 'sso.%' THEN 'auth'

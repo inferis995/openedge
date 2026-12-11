@@ -90,7 +90,7 @@ func Open(t *testing.T) *sql.DB {
 	}
 	db.MigrateBuildings(ctx, conn)
 	db.MigrateBuildings(ctx, conn)
-	// The CMMS records carry custom fields (docs/CUSTOM_FIELDS.md).
+	// The CMMS records carry custom fields (docs/modules/CUSTOM_FIELDS.md).
 	db.MigrateCustomFields(ctx, conn)
 	return conn
 }

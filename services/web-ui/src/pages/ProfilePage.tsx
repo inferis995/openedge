@@ -308,7 +308,7 @@ export default function ProfilePage() {
                 )}
             </div>
 
-            {/* Push notifications on this and the user's other devices (docs/MOBILE.md) */}
+            {/* Push notifications on this and the user's other devices (docs/modules/MOBILE.md) */}
             <PushSettings />
         </div>
     );

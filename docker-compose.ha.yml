@@ -1,4 +1,4 @@
-# Active/standby overlay (docs/HIGH_AVAILABILITY.md): the same on both
+# Active/standby overlay (docs/deploy/HIGH_AVAILABILITY.md): the same on both
 # servers, with OPENEDGE_HA_MODE=replica, OPENEDGE_NODE_NAME, HA_PEER_IP and
 # HA_REPLICATION_PASSWORD in .env.
 #
@@ -31,7 +31,7 @@ services:
       OPENEDGE_HA_PEER_DSN: ${OPENEDGE_HA_PEER_DSN:-}
 
   # The calculated tags and rules are evaluated on the active server only
-  # (docs/CALCULATED_TAGS.md): the historian follows the role.
+  # (docs/modules/CALCULATED_TAGS.md): the historian follows the role.
   engine-historian:
     environment:
       OPENEDGE_HA_MODE: ${OPENEDGE_HA_MODE:-replica}

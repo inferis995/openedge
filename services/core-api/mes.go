@@ -25,7 +25,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/uns"
 )
 
-// The MES-lite (docs/MES.md): its routes, its runtime (counters, downtime
+// The MES-lite (docs/modules/MES.md): its routes, its runtime (counters, downtime
 // detection, automatic SPC samples, loss tree), the scheduled ERP
 // connectors, and what it says on the namespace:
 //
@@ -275,14 +275,14 @@ type OrderPayload struct {
 	Progress  float64    `json:"progress"`
 	StartedAt *time.Time `json:"started_at,omitempty"`
 	// PlannedStart and PlannedEnd are the published plan's
-	// (docs/SCHEDULING.md).
+	// (docs/modules/SCHEDULING.md).
 	PlannedStart *time.Time `json:"planned_start,omitempty"`
 	PlannedEnd   *time.Time `json:"planned_end,omitempty"`
 	// Operation is the operation of the order's routing at this machine
 	// (or the order's current one on the order's machine).
 	Operation *OperationPayload `json:"operation,omitempty"`
 	// Custom are the order's custom fields everybody sees
-	// (docs/CUSTOM_FIELDS.md), by key.
+	// (docs/modules/CUSTOM_FIELDS.md), by key.
 	Custom map[string]interface{} `json:"custom,omitempty"`
 	Ts     int64                  `json:"ts"`
 }

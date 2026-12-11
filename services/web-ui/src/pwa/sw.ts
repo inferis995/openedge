@@ -1,4 +1,4 @@
-// The service worker of the installable web UI (docs/MOBILE.md).
+// The service worker of the installable web UI (docs/modules/MOBILE.md).
 //
 // Built on its own by vite-sw-plugin.ts into dist/sw.js, with the list of
 // the app shell's files (__PRECACHE_MANIFEST__) and a version made of their

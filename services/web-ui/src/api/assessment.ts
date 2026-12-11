@@ -1,7 +1,7 @@
 import api from './client';
 
 // OT security assessments (module assessment of the Sicurezza OT pack,
-// docs/ASSESSMENT.md). Every call names the organization it works in: an
+// docs/modules/ASSESSMENT.md). Every call names the organization it works in: an
 // assessor runs the assessments of the organizations it is assigned to,
 // which need not be its own, so the header is per call and not the
 // navigation's selected organization. The sign-off may ask for an

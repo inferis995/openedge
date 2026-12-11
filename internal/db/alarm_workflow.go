@@ -7,7 +7,7 @@ import (
 )
 
 // MigrateAlarmWorkflow adds the alarm management of ISA-18.2 / IEC 62682
-// (internal/alarms, internal/alarms/workflow, docs/ALARMS.md). Idempotent.
+// (internal/alarms, internal/alarms/workflow, docs/modules/ALARMS.md). Idempotent.
 //
 // alarm_events keeps its columns and its status (ACTIVE, ACKNOWLEDGED,
 // CLEARED) for every reader and writer there is; the ISA-18.2 state is

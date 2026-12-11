@@ -1,4 +1,4 @@
-// Pieces the OT inventory pages share (docs/OT_ASSETS.md): badges for the
+// Pieces the OT inventory pages share (docs/modules/OT_ASSETS.md): badges for the
 // sources, exposure and severity, the inventory zones an assessment can
 // take its zones from, the report download.
 import { useState } from 'react';

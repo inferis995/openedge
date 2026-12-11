@@ -2,7 +2,7 @@ import api from './client';
 
 // The OT asset inventory, its vulnerabilities, and the IEC 62443-3-2 zones
 // and conduits (modules ot_assets and ot_zones of the Sicurezza OT pack,
-// docs/OT_ASSETS.md). Like the assessments, every call names its
+// docs/modules/OT_ASSETS.md). Like the assessments, every call names its
 // organization: an assessor works in the organizations it is assigned to.
 
 export type Lifecycle = 'in_service' | 'spare' | 'decommissioned';

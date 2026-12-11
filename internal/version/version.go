@@ -9,7 +9,7 @@
 // A binary built without them (go run, go test, an IDE) still answers: with
 // OPENEDGE_VERSION if the environment carries one (core-api images before
 // this package set only that), otherwise with the VCS revision Go embedded,
-// otherwise "dev". docs/RELEASES.md describes the version scheme.
+// otherwise "dev". docs/development/RELEASES.md describes the version scheme.
 package version
 
 import (

@@ -60,6 +60,14 @@ jobs:
           # drift into the files whose whole job is catching drift.
           args: --timeout=5m --new-from-rev=origin/master ./internal/... ./test/...
 
+      # The Swagger spec served at /swagger is generated from the handlers'
+      # annotations (`make swagger`). Regenerate it with the swag version in
+      # go.mod and fail when the committed copy differs, so it never goes stale.
+      - name: Swagger spec up to date
+        run: |
+          go run github.com/swaggo/swag/cmd/swag@v1.16.6 init -q -g services/core-api/main.go -o docs/reference/api --parseDependency
+          git diff --exit-code -- docs/reference/api || { echo "::error::docs/reference/api is stale: run 'make swagger' and commit the result"; exit 1; }
+
   # ── Go: test ─────────────────────────────────────────────────────────────────
   go-test:
     name: Go Test
@@ -155,7 +163,7 @@ jobs:
         run: test/acceptance/run.sh
 
       # Active/standby with two real Postgres clusters: replication, a
-      # failover, and the old primary coming back (docs/HIGH_AVAILABILITY.md).
+      # failover, and the old primary coming back (docs/deploy/HIGH_AVAILABILITY.md).
       # As root: the clusters run as the postgres user.
       - name: Active/standby failover
         run: |

@@ -173,7 +173,7 @@ func run() error {
 	}
 	// Commands core-api has let through (cmd/write/{gateway} only: the
 	// legacy and Sparkplug command topics are not taken by this driver).
-	// The identify step of the OT asset inventory (docs/OT_ASSETS.md).
+	// The identify step of the OT asset inventory (docs/modules/OT_ASSETS.md).
 	ident := &otident.Handler{DB: database, GatewayID: gatewayID, Protocol: "bacnet", Read: d.identify, LogPrefix: logPrefix}
 	if err = mqttClient.Subscribe(otident.Topic(gatewayID), ident.OnMessage); err != nil {
 		return fmt.Errorf("subscribe identify: %w", err)

@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// MigrateMES creates the tables of the MES-lite (docs/MES.md): production
+// MigrateMES creates the tables of the MES-lite (docs/modules/MES.md): production
 // orders and their events, downtime reasons, detectors and events, SPC
 // characteristics and samples, lots and their links, ERP connectors with the
 // records that make their runs idempotent. Every table carries org_id.
@@ -203,6 +203,9 @@ func MigrateMES(ctx context.Context, db *sql.DB) {
 			by_user   TEXT NOT NULL DEFAULT '',
 			at        TIMESTAMPTZ NOT NULL DEFAULT NOW()
 		)`,
+		// The dates a lot's GS1 label carries as AI (11) and (17) (docs/modules/GS1.md).
+		`ALTER TABLE lots ADD COLUMN IF NOT EXISTS production_date DATE`,
+		`ALTER TABLE lots ADD COLUMN IF NOT EXISTS expiry_date DATE`,
 		`CREATE INDEX IF NOT EXISTS idx_lot_links_lot ON lot_links (lot_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_lot_links_order ON lot_links (order_id)`,
 
@@ -319,7 +322,7 @@ func MigrateMES(ctx context.Context, db *sql.DB) {
 		// so), or unknown (the request may have reached the ERP and no
 		// answer came back). Only "sent" and "unknown" rows survive a run;
 		// neither is sent again on its own (at most once): an unknown one is
-		// checked in the ERP and requeued by hand (docs/MES.md).
+		// checked in the ERP and requeued by hand (docs/modules/MES.md).
 		`ALTER TABLE erp_confirmations ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'sent'
 			CHECK (status IN ('sending','sent','unknown'))`,
 		`ALTER TABLE erp_operation_confirmations ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'sent'

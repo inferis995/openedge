@@ -40,7 +40,7 @@ api.interceptors.request.use(
         const requiresOrg = ORG_REQUIRED_ENDPOINTS.some(ep => url.startsWith(ep));
 
         // A call that names its organization keeps it (an assessor working
-        // in an organization it is assigned to, docs/ASSESSMENT.md).
+        // in an organization it is assigned to, docs/modules/ASSESSMENT.md).
         if (config.headers['X-Organization-ID']) {
             // as given
         } else if (selectedOrgId) {

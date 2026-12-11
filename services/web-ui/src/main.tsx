@@ -13,7 +13,7 @@ import { registerServiceWorker } from './pwa/register'
 // URL fragment, and RequireAuth's redirect to /login would otherwise discard it.
 consumeSSOToken()
 
-// The installable app (docs/MOBILE.md): offline app shell, push
+// The installable app (docs/modules/MOBILE.md): offline app shell, push
 // notifications, updates the user accepts. Production builds only.
 registerServiceWorker()
 

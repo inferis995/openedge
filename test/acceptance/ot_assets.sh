@@ -1,4 +1,4 @@
-# OT asset inventory, vulnerabilities, zones and conduits (docs/OT_ASSETS.md),
+# OT asset inventory, vulnerabilities, zones and conduits (docs/modules/OT_ASSETS.md),
 # read by run.sh after the assessments: its helpers (api, aapi, rapi, capi,
 # check, json, psqlq, wait_for, pdfhas…), the acceptance organization (2)
 # with its gateways and drivers still running (plcsim's S7 CPU on gateway 2,

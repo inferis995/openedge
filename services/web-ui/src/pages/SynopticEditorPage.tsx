@@ -11,7 +11,10 @@ import { synopticsApi, Synoptic, SynopticWidget } from '@/api/synoptics';
 import { tagsApi } from '@/api/tags';
 import { alarmsApi } from '@/api/alarms';
 import { TagWithHierarchy } from '@/types/trend';
-import { sanitizeImportedHtml, extractProps, valueLabel, type HtmlBinding, type HtmlCommand, type HtmlCommandResult } from '@/components/synoptics/HtmlWidget';
+import { sanitizeImportedHtml, extractProps, valueLabel, type HtmlBinding, type HtmlCommand, type HtmlCommandResult, type HtmlRequest } from '@/components/synoptics/HtmlWidget';
+import { makeHtmlRequestHandler } from '@/components/synoptics/htmlRequests';
+import { alarmWorkflowApi, isAlarmEvent } from '@/api/alarmWorkflow';
+import { historyApi } from '@/api/history';
 import { confirmAction } from '@/lib/confirm';
 import { useRealtime } from '@/hooks/useRealtime';
 import { useNavigationStore } from '@/stores/useNavigationStore';
@@ -282,8 +285,27 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
     // Only the viewer shows live values; the editor draws previews. A page
     // with no bound tag subscribes to nothing (an empty set means "every
     // tag" to the hook, which re-rendered the page on each one).
+    // An alarm transition of a tag on this page (raised, acknowledged here or
+    // on the Alarms page, cleared, shelved) reloads the alarms at once rather
+    // than at the next 30 s poll, and tells html pages (cwidget.on('alarms')).
+    const [alarmRevision, setAlarmRevision] = useState(0);
+    const alarmReloadTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const bumpAlarms = useCallback(() => {
+        if (alarmReloadTimer.current) return;
+        alarmReloadTimer.current = setTimeout(() => {
+            alarmReloadTimer.current = undefined;
+            setAlarmRevision(r => r + 1);
+        }, 300);
+    }, []);
+    useEffect(() => () => { if (alarmReloadTimer.current) clearTimeout(alarmReloadTimer.current); }, []);
+    const canvasTagIdsRef = useRef(canvasTagIds);
+    useEffect(() => { canvasTagIdsRef.current = canvasTagIds; });
+    const onRealtimeEvent = useCallback((ev: { kind: string }) => {
+        if (isAlarmEvent(ev) && canvasTagIdsRef.current.has(ev.tag_id)) bumpAlarms();
+    }, [bumpAlarms]);
+
     const { values: liveValues, connected: wsConnected } = useRealtime(
-        !isEdit && canvasTagIds.size > 0 ? (selectedOrgId ?? undefined) : undefined, canvasTagIds);
+        !isEdit && canvasTagIds.size > 0 ? (selectedOrgId ?? undefined) : undefined, canvasTagIds, undefined, onRealtimeEvent);
 
     // Initial values for the viewer: the socket only pushes new samples, so a
     // widget bound to a tag with no live update yet showed "—" even when the
@@ -340,7 +362,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
         void fetchAlarms();
         const interval = setInterval(() => void fetchAlarms(), 30_000);
         return () => clearInterval(interval);
-    }, [mode, canvasTagIds]);
+    }, [mode, canvasTagIds, alarmRevision]);
 
     // Redirect non-admin users who land directly on the /edit URL to view mode.
     useEffect(() => {
@@ -586,6 +608,23 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
             return { ok: false, message: msg };
         }
     }, [mode, tags, tr]);
+
+    // A page's cwidget.history / alarms / ack (docs/modules/HTML_WIDGETS.md). The
+    // acknowledgement is the platform's own: the same occurrence as on the
+    // Alarms page, the user's permission, the audit trail; the operator
+    // confirms it in the platform's dialog, which the page cannot skip.
+    const onHtmlRequest = useCallback((req: HtmlRequest) => makeHtmlRequestHandler({
+        history: historyApi.query,
+        console: (tagId) => alarmWorkflowApi.console({ tag_id: tagId }),
+        alarm: alarmWorkflowApi.get,
+        ack: alarmWorkflowApi.ack,
+        confirmAck: (tagId, message) => {
+            const tag = tags.find(t => t.id === tagId);
+            const name = tag?.alias || tag?.code || `#${tagId}`;
+            return confirmAction({ title: tr('synopticEditor.html_ack_title', { name }), description: message, confirmLabel: tr('synopticEditor.html_ack_confirm') });
+        },
+        acked: bumpAlarms,
+    })(req), [tags, tr, bumpAlarms]);
 
     // ── Editing actions ────────────────────────────────────────────────────
     const addWidget = (type: SynopticWidget['type']) => {
@@ -1086,6 +1125,8 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                         alarmStates={alarmStates}
                                         valueLabels={valueLabelsByTag}
                                         onHtmlCommand={isEdit ? undefined : onHtmlCommand}
+                                        onHtmlRequest={isEdit ? undefined : onHtmlRequest}
+                                        alarmRevision={alarmRevision}
                                         onRelease={!isEdit && w.type === 'setpoint' && w.tagId != null && bacnetTagIds.has(w.tagId) ? () => onRelease(w.tagId as number) : undefined}
                                         onWrite={w.tagId != null && w.config?.navigateSynopticId == null ? (v) => onWrite(w.tagId as number, v) : undefined}
                                         onNavigate={!isEdit && w.config?.navigateSynopticId != null

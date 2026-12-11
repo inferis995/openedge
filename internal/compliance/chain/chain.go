@@ -1,4 +1,4 @@
-// Package chain verifies the tamper-evident audit trail (docs/COMPLIANCE.md).
+// Package chain verifies the tamper-evident audit trail (docs/modules/COMPLIANCE.md).
 //
 // Every audit_logs row carries its organization's sequence number, the hash
 // of the record before it and its own hash, sha256(prev_hash || canonical),

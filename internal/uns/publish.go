@@ -70,7 +70,7 @@ type AlarmEvent struct {
 	By        string   `json:"by,omitempty"`
 	Ts        int64    `json:"ts"`
 
-	// The alarm workflow (ISA-18.2, docs/ALARMS.md), added to the fields
+	// The alarm workflow (ISA-18.2, docs/modules/ALARMS.md), added to the fields
 	// above: status keeps its old values for whoever reads them.
 	// State and PreviousState: NORM, UNACK, ACKED, RTNUN, SHLVD, DSUPR, OOSRV.
 	State         string `json:"state,omitempty"`

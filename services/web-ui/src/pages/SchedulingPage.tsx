@@ -1,4 +1,4 @@
-// Production scheduling (docs/SCHEDULING.md): the plans, the Gantt, the
+// Production scheduling (docs/modules/SCHEDULING.md): the plans, the Gantt, the
 // orders' terms, the machines' calendars, the setup matrix and the blocks.
 // Everybody reads; administrators and the organization's planners plan.
 import { useCallback, useMemo, useState } from 'react';

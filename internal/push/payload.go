@@ -21,7 +21,7 @@ type Alert struct {
 	OccurredAt  time.Time
 	// UserIDs, when given, are the only users whose devices get it, whatever
 	// their preferences: an escalation level of the alarm workflow
-	// (docs/ALARMS.md) chose them.
+	// (docs/modules/ALARMS.md) chose them.
 	UserIDs []int
 }
 

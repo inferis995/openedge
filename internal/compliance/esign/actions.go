@@ -1,5 +1,5 @@
 // Package esign is the electronic signatures of the Compliance pack
-// (docs/COMPLIANCE.md): 21 CFR Part 11 §11.50, §11.70, §11.100, §11.200 and
+// (docs/modules/COMPLIANCE.md): 21 CFR Part 11 §11.50, §11.70, §11.100, §11.200 and
 // EU GMP Annex 11 §14.
 //
 // An organization chooses which actions need a signature. Such an action is

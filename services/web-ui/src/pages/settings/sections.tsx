@@ -131,7 +131,7 @@ export function ModulesSettings() {
     // Module pages that configure rather than show and that live in their
     // vertical's menu group, listed here too. Shifts and recipes are
     // operational data and live only in Produzione; OEE profiles are
-    // configuration and live here (docs/MODULES.md).
+    // configuration and live here (docs/reference/MODULES.md).
     const configPages = ['/fdd/equipment', '/compliance/validation'];
     const nav = navSections(access, pageGate).flatMap((s) => s.items).filter((i) => configPages.includes(i.path));
     const moduleSettings = settings.flatMap((s) => s.items).filter((i) => i.path.startsWith('/settings/modules/') || i.path === '/settings/integrations/erp');

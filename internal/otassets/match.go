@@ -6,7 +6,7 @@ import (
 	"unicode"
 )
 
-// Matching an advisory's products to the inventory (docs/OT_ASSETS.md,
+// Matching an advisory's products to the inventory (docs/modules/OT_ASSETS.md,
 // "Matching"). It is deliberately conservative: a vulnerability is only
 // suggested for an asset whose vendor is the product's, whose product
 // identity agrees (order number, CPE, model or family), and whose firmware

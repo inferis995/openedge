@@ -1,5 +1,5 @@
 -- Ricognizione: quali allarmi cambiano comportamento con la conversione EU
--- spostata nel driver (vedi docs/EU_SCALING.md).
+-- spostata nel driver (vedi docs/reference/EU_SCALING.md).
 --
 -- SOLA LETTURA. Non modifica niente. Da eseguire PRIMA di aggiornare un
 -- impianto che ha tag con lo scaling attivo:

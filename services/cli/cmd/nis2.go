@@ -12,7 +12,7 @@ import (
 
 // NIS2 incidents and the SIEM export (openedge incidents, openedge siem;
 // modules nis2_incidents and siem_export of the Sicurezza OT pack,
-// docs/NIS2_INCIDENTS.md, docs/SIEM.md). The CLI records, with the user's
+// docs/modules/NIS2_INCIDENTS.md, docs/modules/SIEM.md). The CLI records, with the user's
 // own login, that a report was submitted to the authority; it never
 // submits one (the ACN platform has no public API), and the MCP server
 // records no submission and takes no significance decision at all.

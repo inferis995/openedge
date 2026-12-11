@@ -13,7 +13,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
-// Report sections of the module (docs/REPORTS.md, docs/ASSESSMENT.md). Each
+// Report sections of the module (docs/modules/REPORTS.md, docs/modules/ASSESSMENT.md). Each
 // takes {"assessment_id": n} in its params; the shipped templates
 // assessment-executive and assessment-technical put them together, and
 // GET /api/assessments/{id}/report.pdf fills them for one assessment.

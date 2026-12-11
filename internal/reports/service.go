@@ -512,7 +512,7 @@ func (s *Service) archive(ctx context.Context, j *Job, title string, g *Generate
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
-	// The generation in the audit trail (docs/COMPLIANCE.md), with each
+	// The generation in the audit trail (docs/modules/COMPLIANCE.md), with each
 	// file's hash: what was produced can be compared later with what is kept.
 	files := map[string]string{}
 	for f, data := range g.Files {

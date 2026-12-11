@@ -13,7 +13,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/version"
 )
 
-// Image signature verification (docs/RELEASES.md, "Verifying images").
+// Image signature verification (docs/development/RELEASES.md, "Verifying images").
 //
 // The release workflow signs every image it publishes with cosign, keyless:
 // the certificate says which workflow, in which repository, at which tag,

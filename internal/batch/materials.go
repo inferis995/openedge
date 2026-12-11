@@ -101,7 +101,7 @@ type MaterialInput struct {
 // RecordMaterial records a lot consumed or produced by the batch. The lot
 // of an input must exist, be of the material's article and be available;
 // an output's lot is made when its code is new. The link goes through the
-// batch's production order, so the genealogy (docs/MES.md) walks it.
+// batch's production order, so the genealogy (docs/modules/MES.md) walks it.
 func (s *Store) RecordMaterial(ctx context.Context, org int, id int64, in *MaterialInput, by Actor) (*Batch, error) { //nolint:gocyclo // the lot found or made, each rule of a material, then the record
 	if s.MES == nil {
 		return nil, errors.New("batch: no MES store")

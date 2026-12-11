@@ -2,7 +2,7 @@ import api from './client';
 import { getPage, type Page } from './page';
 import type { CustomQuery, CustomValues } from './customFields';
 
-// Non-conformities and CAPA (module quality_nc, docs/QUALITY_NC.md). A
+// Non-conformities and CAPA (module quality_nc, docs/modules/QUALITY_NC.md). A
 // switched-off module answers 403 module_disabled. Approving a disposition
 // and closing a CAPA may ask for an electronic signature (428): the API
 // client opens the signature dialog and sends the request again.

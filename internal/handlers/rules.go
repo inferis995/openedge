@@ -19,7 +19,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 )
 
-// Rules (internal/calc, docs/CALCULATED_TAGS.md): a condition over the
+// Rules (internal/calc, docs/modules/CALCULATED_TAGS.md): a condition over the
 // organization's tags, with an optional duration ("for 5 minutes"), a clear
 // condition (hysteresis), a throttle, and actions — write a tag, raise an
 // alarm, notify, call a webhook. engine-historian judges them; core-api

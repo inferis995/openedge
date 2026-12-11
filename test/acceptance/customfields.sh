@@ -1,4 +1,4 @@
-# Custom fields (docs/CUSTOM_FIELDS.md), read by run.sh after the MES: its
+# Custom fields (docs/modules/CUSTOM_FIELDS.md), read by run.sh after the MES: its
 # helpers (api, aapi, rapi, check, json, pub…) and its plant (Cella 1, the
 # ERP connector of the MES section).
 #

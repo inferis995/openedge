@@ -1,4 +1,4 @@
-// Package handlers — the Aeroporti pack (docs/AIRPORT.md): flights and AODB
+// Package handlers — the Aeroporti pack (docs/modules/AIRPORT.md): flights and AODB
 // connectors, gates with their flight-driven HVAC, PCA and 400 Hz
 // chargeback, AGL and BHS systems, KPIs. The logic is in internal/airport.
 package handlers

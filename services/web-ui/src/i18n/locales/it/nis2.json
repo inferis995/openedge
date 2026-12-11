@@ -461,6 +461,6 @@
     "delete_title": "Eliminare la destinazione?",
     "delete_help": "La destinazione «{{name}}» e gli eventi in coda per lei vengono eliminati.",
     "mapping": "Come appare un evento in ogni formato",
-    "mapping_help": "Un accesso fallito d'esempio. La corrispondenza completa dei campi è in docs/SIEM.md."
+    "mapping_help": "Un accesso fallito d'esempio. La corrispondenza completa dei campi è in docs/modules/SIEM.md."
   }
 }

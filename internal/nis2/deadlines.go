@@ -1,5 +1,5 @@
 // Package nis2 is the incident module of the "Sicurezza OT e NIS2" pack
-// (docs/NIS2_INCIDENTS.md): significant-incident handling and the
+// (docs/modules/NIS2_INCIDENTS.md): significant-incident handling and the
 // reporting timeline of Art. 23(4) of Directive (EU) 2022/2555 and of
 // art. 25 of the Italian D.Lgs. 138/2024.
 //

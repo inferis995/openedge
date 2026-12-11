@@ -1,6 +1,6 @@
 name: Release
 
-# A vX.Y.Z tag is a release (docs/RELEASES.md). This workflow turns it into:
+# A vX.Y.Z tag is a release (docs/development/RELEASES.md). This workflow turns it into:
 #
 #   * every image, multi-arch, tagged by version and by channel:
 #       :X.Y.Z  :X.Y  :sha-<commit>          always
@@ -121,7 +121,7 @@ jobs:
           } | tee -a "$GITHUB_OUTPUT"
 
           if ! grep -q "^## \[$version\]" CHANGELOG.md; then
-            echo "::warning::CHANGELOG.md has no '## [$version]' section: the release notes will be empty (docs/RELEASES.md, 'Cutting a release')"
+            echo "::warning::CHANGELOG.md has no '## [$version]' section: the release notes will be empty (docs/development/RELEASES.md, 'Cutting a release')"
           fi
 
   # ── Server images ───────────────────────────────────────────────────────────
@@ -405,7 +405,7 @@ jobs:
           ls -l
           sha256sum -- *.json > SHA256SUMS
           # Keyless: the certificate names this workflow at this tag. Verify
-          # with the command in docs/RELEASES.md.
+          # with the command in docs/development/RELEASES.md.
           cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
 
       - name: Release notes
@@ -429,7 +429,7 @@ jobs:
           ### Verify this release
 
           Images are signed keylessly by this repository's release workflow. See
-          [docs/RELEASES.md](https://github.com/${REPO}/blob/v${VERSION}/docs/RELEASES.md#verifying-a-release).
+          [docs/development/RELEASES.md](https://github.com/${REPO}/blob/v${VERSION}/docs/development/RELEASES.md#verifying-a-release).
 
           \`\`\`bash
           cosign verify ghcr.io/${OWNER}/openedge-core-api:${VERSION} \\

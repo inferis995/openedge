@@ -5,7 +5,7 @@ here can move a valve. This page says which versions receive security fixes,
 how to tell us about a vulnerability, what happens next and how fast, and how
 customers hear about it.
 
-Releases, channels and how to verify what you install: [docs/RELEASES.md](docs/RELEASES.md).
+Releases, channels and how to verify what you install: [docs/development/RELEASES.md](docs/development/RELEASES.md).
 
 ## Supported versions
 
@@ -20,7 +20,7 @@ release, if it cannot wait), and is backported to every LTS line still inside
 its 12 months.
 
 The list of LTS lines and their end dates is kept in
-[docs/RELEASES.md](docs/RELEASES.md#lts-lines).
+[docs/development/RELEASES.md](docs/development/RELEASES.md#lts-lines).
 
 > **Support period under the Cyber Resilience Act.** Regulation (EU)
 > 2024/2847 asks a manufacturer to declare a support period that reflects how
@@ -98,7 +98,7 @@ When a fix ships, customers are told what is affected and what to do:
    exploited (see below).
 4. The fixed images are signed and come with SBOMs, so a customer can check
    both what they install and whether a component they track is affected
-   ([docs/RELEASES.md](docs/RELEASES.md#verifying-a-release)).
+   ([docs/development/RELEASES.md](docs/development/RELEASES.md#verifying-a-release)).
 
 ## Actively exploited vulnerabilities and severe incidents (Cyber Resilience Act)
 
@@ -149,7 +149,7 @@ does not apply to it, but it is fixed and disclosed on the same timelines.
 
 Components we did not write (Go modules, npm packages, base images) are
 tracked through the SBOMs published with each release and the scans described
-in [docs/DEPENDENCY-SECURITY.md](docs/DEPENDENCY-SECURITY.md). A
+in [docs/development/DEPENDENCY-SECURITY.md](docs/development/DEPENDENCY-SECURITY.md). A
 vulnerability we find in one of them is reported to its maintainers as well
 (Art. 13(6)).
 
@@ -170,4 +170,4 @@ without the verification noticing, or to make a signature without a person
 re-authenticating, is a vulnerability: report it as above. How it works,
 what it protects against and what it does not (a database superuser can
 still disable the triggers — which the verification and the anchors are
-there to detect): [docs/COMPLIANCE.md](docs/COMPLIANCE.md).
+there to detect): [docs/modules/COMPLIANCE.md](docs/modules/COMPLIANCE.md).

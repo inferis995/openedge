@@ -1,5 +1,5 @@
 // Package otids is the passive IDS of the Sicurezza OT pack (module ot_ids,
-// docs/OT_IDS.md): the sensors and their tokens, the ingestion of their
+// docs/modules/OT_IDS.md): the sensors and their tokens, the ingestion of their
 // batches, the expected behavior learned per organization and zone, the
 // detections of what departs from it, their alarms through the ISA-18.2
 // path and, when a NIS2 incident module is wired, their incidents, and the
@@ -222,7 +222,7 @@ func severityOfOp(cat string) string {
 // Evaluate compares a batch with the baseline: what the learning period
 // (or an entry already known) adds to it, and what departs from it.
 //
-//nolint:gocyclo // one rule after the other, as docs/OT_IDS.md lists them
+//nolint:gocyclo // one rule after the other, as docs/modules/OT_IDS.md lists them
 func Evaluate(b *otwire.Batch, e *Env) ([]Learn, []Candidate) {
 	if e.Loc == nil {
 		e.Loc = time.UTC

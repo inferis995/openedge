@@ -1,6 +1,6 @@
 import api from './client';
 
-// Calculated tags and rules (docs/CALCULATED_TAGS.md): tags computed from an
+// Calculated tags and rules (docs/modules/CALCULATED_TAGS.md): tags computed from an
 // expression over the organization's other tags, and rules that act when a
 // condition holds.
 

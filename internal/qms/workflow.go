@@ -1,5 +1,5 @@
 // Package qms is the quality management of module quality_nc
-// (docs/QUALITY_NC.md): non-conformities (NC) with their defects,
+// (docs/modules/QUALITY_NC.md): non-conformities (NC) with their defects,
 // disposition and its effect on the lot, CAPA with root cause analysis and
 // actions, the KPIs, the overdue notifications, the 8D report.
 //

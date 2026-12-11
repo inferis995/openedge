@@ -10,7 +10,7 @@ export interface TagAlarmRule {
     severity: string;
     message: string;
     enabled: boolean;
-    // Rationalization (ISA-18.2's master alarm database, docs/ALARMS.md).
+    // Rationalization (ISA-18.2's master alarm database, docs/modules/ALARMS.md).
     priority?: number | null;
     cause?: string;
     consequence?: string;
@@ -50,7 +50,7 @@ export interface AlarmDetail extends AlarmEvent {
     area_name: string;
     site_name: string;
     org_id: number;
-    // The alarm workflow (docs/ALARMS.md), when the server has it.
+    // The alarm workflow (docs/modules/ALARMS.md), when the server has it.
     state?: string;
     priority?: number;
     comment_required?: boolean;

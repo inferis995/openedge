@@ -12,7 +12,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
-// Report sections of the module (docs/REPORTS.md, docs/NIS2_INCIDENTS.md):
+// Report sections of the module (docs/modules/REPORTS.md, docs/modules/NIS2_INCIDENTS.md):
 //
 //   - nis2_incident_report: one stage's notification of an incident, as a
 //     draft from the record or, with report_id, as it was sent (the frozen

@@ -1,4 +1,4 @@
-// Package handlers — maintenance management (docs/CMMS.md): assets, spare
+// Package handlers — maintenance management (docs/modules/CMMS.md): assets, spare
 // parts, plans, work orders with their checklist, parts, labor and photos,
 // the technician's flow, the KPIs. The logic is in internal/cmms.
 package handlers

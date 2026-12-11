@@ -25,7 +25,7 @@ var AlarmWorkflow *workflow.Service
 
 // AlarmWorkflowHandler serves the alarm management API: the console,
 // acknowledgements with comments, shelving, out of service, escalation
-// policies, on-call schedules, settings and the KPIs (docs/ALARMS.md).
+// policies, on-call schedules, settings and the KPIs (docs/modules/ALARMS.md).
 type AlarmWorkflowHandler struct {
 	db   *sql.DB
 	flow *workflow.Service

@@ -1,5 +1,5 @@
 // The menu entries of the passive IDS and of the risk assessment
-// (Sicurezza OT pack, docs/OT_IDS.md, docs/OT_RISK.md), added to the
+// (Sicurezza OT pack, docs/modules/OT_IDS.md, docs/modules/OT_RISK.md), added to the
 // pack's section so that navigation.ts changes by one line each. The
 // module catalog's nav_paths hide them when the modules are off.
 import { Flame, Radar } from 'lucide-react';

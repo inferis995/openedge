@@ -1,4 +1,4 @@
-// Pure helpers of the MES pages (docs/MES.md): what an order may do next,
+// Pure helpers of the MES pages (docs/modules/MES.md): what an order may do next,
 // the reason tree, the Pareto and control chart options, the trace levels.
 import type { ChartData, OrderAction, OrderStatus, ParetoBar, Reason, TraceNode } from '@/api/mes';
 import { chartBase, chartTheme, themedAxis, type ChartTheme } from '@/hooks/useChartTheme';

@@ -380,13 +380,13 @@ func init() {
 // iqChecklist is the installation qualification checklist, results blank.
 var iqChecklist = []Item{
 	{"IQ-01", "Installed version matches the release under validation", "Version and commit above equal the approved release", "GET /api/system/version; release notes"},
-	{"IQ-02", "Container images are the signed release images", "cosign verify succeeds for every image", "docs/RELEASES.md"},
+	{"IQ-02", "Container images are the signed release images", "cosign verify succeeds for every image", "docs/development/RELEASES.md"},
 	{"IQ-03", "Database and TimescaleDB versions as specified", "Values above match the specification", "This pack"},
 	{"IQ-04", "TLS is enabled for the web interface and MQTT", "HTTPS certificate valid; MQTT on 8883", "Browser; mosquitto_sub --cafile"},
 	{"IQ-05", "Time synchronization (NTP) on the server and the edge boxes", "Clock offset < 1 s", "timedatectl / chronyc tracking"},
 	{"IQ-06", "Audit chain intact after installation", "Verification ok", "openedge compliance verify"},
 	{"IQ-07", "Signing key fingerprint recorded", "Fingerprint above written in the validation file", "openedge compliance signing-key"},
 	{"IQ-08", "External anchor storage configured (OPENEDGE_AUDIT_ANCHOR_DIR) outside the database server", "A daily anchor file appears", "ls the anchor directory"},
-	{"IQ-09", "Backups scheduled and a restore tested", "Restore succeeds; chain verifies after it", "scripts/backup.sh; docs/COMPLIANCE.md"},
+	{"IQ-09", "Backups scheduled and a restore tested", "Restore succeeds; chain verifies after it", "scripts/backup.sh; docs/modules/COMPLIANCE.md"},
 	{"IQ-10", "Compliance modules switched on as specified", "Module states above as specified", "Organizations → Modules"},
 }

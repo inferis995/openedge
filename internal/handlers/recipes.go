@@ -337,7 +337,7 @@ func (h *RecipesHandler) Update(c *gin.Context) {
 		return
 	}
 	// Who changed it last: the author the two-person rule keeps from
-	// releasing it (docs/COMPLIANCE.md).
+	// releasing it (docs/modules/COMPLIANCE.md).
 	if uid, _ := recipesActor(c); uid > 0 {
 		_, _ = h.db.ExecContext(c.Request.Context(), `UPDATE recipes SET updated_by = $1 WHERE id = $2 AND org_id = $3`, uid, id, orgID)
 	}
@@ -640,7 +640,7 @@ type TagValue struct {
 
 // WriteTagValues writes values to tags of an organization through the same
 // path as a recipe load (gateway check, scaling, type, the driver's
-// acknowledgement), for the batch engine (docs/BATCH.md). A tag that is
+// acknowledgement), for the batch engine (docs/modules/BATCH.md). A tag that is
 // not the organization's fails; the others are written.
 func (h *RecipesHandler) WriteTagValues(ctx context.Context, orgID int, list []TagValue) []TagWriteResult {
 	out := make([]tagWriteResult, 0, len(list))

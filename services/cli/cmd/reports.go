@@ -14,7 +14,7 @@ import (
 
 // Scheduled reports: templates of sections rendered to PDF and Excel over a
 // period (optionally by time band, e.g. F1/F2/F3), schedules that run them
-// and email them, the archive of what was generated (docs/REPORTS.md).
+// and email them, the archive of what was generated (docs/modules/REPORTS.md).
 
 var reportsCmd = &cobra.Command{
 	Use:   "reports",

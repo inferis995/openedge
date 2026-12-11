@@ -7,7 +7,7 @@ import (
 )
 
 // MigrateAssessment creates the tables of the Assessment module of the
-// "Sicurezza OT" pack (docs/ASSESSMENT.md):
+// "Sicurezza OT" pack (docs/modules/ASSESSMENT.md):
 //
 //   - assessment_assignments: the organizations an assessor works in (a
 //     user of any organization, or of none, with the role assessor);

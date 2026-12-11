@@ -44,7 +44,7 @@ type memory struct {
 	refuseSP bool
 }
 
-// The reactor of the batch acceptance (docs/BATCH.md): a temperature setpoint
+// The reactor of the batch acceptance (docs/modules/BATCH.md): a temperature setpoint
 // (holding register 120, 40121), an agitator speed (121, 40122), a heating
 // command (122, 40123), the temperature (123, 40124) and a done flag (124,
 // 40125). With the heating on the temperature rises 2 degrees every 100 ms up

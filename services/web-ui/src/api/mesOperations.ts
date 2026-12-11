@@ -3,7 +3,7 @@ import type { CustomValues } from './customFields';
 import type { DowntimeEvent, ProductionOrder } from './mes';
 
 // The routing of a production order executed operation by operation
-// (docs/MES.md "Routing"): its operations, their actions and quantities,
+// (docs/modules/MES.md "Routing"): its operations, their actions and quantities,
 // and what a machine's operator panel shows.
 
 export type OperationStatus = 'pending' | 'ready' | 'running' | 'paused' | 'completed';

@@ -21,7 +21,7 @@ import (
 )
 
 // IncidentsHandler serves the NIS2 incident module of the Sicurezza OT pack
-// (docs/NIS2_INCIDENTS.md) under /api/incidents.
+// (docs/modules/NIS2_INCIDENTS.md) under /api/incidents.
 //
 // Who may do what is decided per organization by the store: its
 // administrators and the security officers of its incident team manage the

@@ -1284,7 +1284,7 @@ func clamp01(v float64) float64 {
 // produce — outside every shift (RespectShifts), the maintenance windows
 // and the stops justified as planned (RespectMaintenance). A planned stop
 // inside a maintenance window, or after the shift's end, is left out once:
-// summing them took the overlap out twice (docs/MES.md).
+// summing them took the overlap out twice (docs/modules/MES.md).
 func (h *OEEHandler) computePPT(start, end time.Time, cfg oeeConfig) float64 {
 	if !end.After(start) {
 		return 0

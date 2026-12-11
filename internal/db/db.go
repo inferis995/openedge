@@ -1415,7 +1415,7 @@ func runAutoMigrations(db *sql.DB) error {
 		log.Printf("Warning: failed to create trend_views: %v", err)
 	}
 
-	// Forecasting (internal/forecast, docs/FORECASTING.md).
+	// Forecasting (internal/forecast, docs/modules/FORECASTING.md).
 	//
 	// A profile sets forecast options for one level of the hierarchy; a tag
 	// gets them merged from its organization down to itself. scope_id is the
@@ -1761,7 +1761,7 @@ func runAutoMigrations(db *sql.DB) error {
 	MigrateZones(context.Background(), db)
 
 	// Which vertical modules an organization uses (internal/modules,
-	// docs/MODULES.md). No row for (org_id, module_key) means enabled; a row
+	// docs/reference/MODULES.md). No row for (org_id, module_key) means enabled; a row
 	// with enabled=false hides the module's pages and blocks its API. Rows
 	// for keys that are now core are ignored. Like the logo, a Go migration
 	// so existing databases get it at startup without a manual step.
@@ -1865,7 +1865,9 @@ func runAutoMigrations(db *sql.DB) error {
 	MigrateScheduling(mctx, db)
 	// After the MES and the CMMS: their records carry custom fields.
 	MigrateCustomFields(mctx, db)
-	// ISA-88 batch control, on the MES's orders and lots (docs/BATCH.md).
+	// GS1 identification on articles and lots (docs/modules/GS1.md).
+	MigrateGS1(mctx, db)
+	// ISA-88 batch control, on the MES's orders and lots (docs/modules/BATCH.md).
 	MigrateBatch(mctx, db)
 	// Its own deadline: the first start fills priority and ack_required
 	// on every existing alarm.
@@ -1877,13 +1879,13 @@ func runAutoMigrations(db *sql.DB) error {
 	cctx, ccancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	MigrateCompliance(cctx, db)
 	ccancel()
-	MigrateQualityLabor(context.Background(), db) // non-conformities, CAPA, operator labor time (docs/QUALITY_NC.md, docs/LABOR.md)
-	MigrateAssessment(context.Background(), db)   // OT security assessments, NIS2 / IEC 62443 (docs/ASSESSMENT.md)
-	MigrateOTAssets(context.Background(), db)     // OT asset inventory, vulnerabilities, zones and conduits (docs/OT_ASSETS.md)
-	MigrateOTIDSRisk(context.Background(), db)    // passive IDS and risk assessment (docs/OT_IDS.md, docs/OT_RISK.md)
-	MigrateMESPerformance(db)                     // the MES's indexes for a large plant (docs/MES_PERFORMANCE.md)
+	MigrateQualityLabor(context.Background(), db) // non-conformities, CAPA, operator labor time (docs/modules/QUALITY_NC.md, docs/modules/LABOR.md)
+	MigrateAssessment(context.Background(), db)   // OT security assessments, NIS2 / IEC 62443 (docs/modules/ASSESSMENT.md)
+	MigrateOTAssets(context.Background(), db)     // OT asset inventory, vulnerabilities, zones and conduits (docs/modules/OT_ASSETS.md)
+	MigrateOTIDSRisk(context.Background(), db)    // passive IDS and risk assessment (docs/modules/OT_IDS.md, docs/modules/OT_RISK.md)
+	MigrateMESPerformance(db)                     // the MES's indexes for a large plant (docs/development/MES_PERFORMANCE.md)
 	// NIS2 incidents and their reporting timeline, the SIEM export's queue
-	// and triggers (docs/NIS2_INCIDENTS.md, docs/SIEM.md).
+	// and triggers (docs/modules/NIS2_INCIDENTS.md, docs/modules/SIEM.md).
 	MigrateNIS2Incidents(context.Background(), db)
 	MigrateSIEM(context.Background(), db)
 
@@ -1947,7 +1949,7 @@ func migrateUNS(ctx context.Context, db *sql.DB) {
 }
 
 // migrateCalc adds the calculated tags and the rules (internal/calc,
-// docs/CALCULATED_TAGS.md). Idempotent.
+// docs/modules/CALCULATED_TAGS.md). Idempotent.
 //
 //   - gateways of driver_type CALCULATED (the constraint above): one per area
 //     that has calculated tags, made by the API, polled by no driver. A

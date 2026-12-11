@@ -52,11 +52,11 @@ const (
 	LeafOEE    = "_oee"
 	// LeafEnergy is a site's or an area's energy summary (internal/energy).
 	LeafEnergy = "_energy"
-	// LeafOrder is a machine's current production order (docs/MES.md).
+	// LeafOrder is a machine's current production order (docs/modules/MES.md).
 	LeafOrder = "_order"
-	// LeafFaults is a machine's active HVAC faults (docs/BUILDINGS.md).
+	// LeafFaults is a machine's active HVAC faults (docs/modules/BUILDINGS.md).
 	LeafFaults = "_faults"
-	// LeafBatch is the batch running on a machine (a unit, docs/BATCH.md).
+	// LeafBatch is the batch running on a machine (a unit, docs/modules/BATCH.md).
 	LeafBatch = "_batch"
 
 	// EventAlarm is the kind of an alarm state transition.

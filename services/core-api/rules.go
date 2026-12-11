@@ -18,7 +18,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/notifications"
 )
 
-// The actions of the rules (internal/calc, docs/CALCULATED_TAGS.md).
+// The actions of the rules (internal/calc, docs/modules/CALCULATED_TAGS.md).
 //
 // engine-historian judges the rules and records every transition in
 // rule_events; core-api carries out the actions, with what only it has: the

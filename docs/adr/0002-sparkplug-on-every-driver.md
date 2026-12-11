@@ -138,7 +138,7 @@ read by metric name as before.
 
 ### Calculated tags
 
-A gateway of calculated tags (driver type `CALCULATED`, docs/CALCULATED_TAGS.md)
+A gateway of calculated tags (driver type `CALCULATED`, docs/modules/CALCULATED_TAGS.md)
 has no driver: engine-historian, which computes its values, runs its edge node
 with the same `sparkplug.Publisher`, on the active server only.
 

@@ -15,7 +15,7 @@ import (
 const maxIdentifyDevices = 200
 
 // identify is the identify step of the OT asset inventory
-// (docs/OT_ASSETS.md): of every device this gateway reads or has found,
+// (docs/modules/OT_ASSETS.md): of every device this gateway reads or has found,
 // the device object's vendor-name, model-name, firmware-revision,
 // application-software-version, description, location and serial-number
 // (property 372, where the device has it). Read-only: ReadPropertyMultiple,

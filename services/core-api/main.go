@@ -21,7 +21,7 @@ import (
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
-	_ "github.com/ralph/industrial-edge-middleware/docs"
+	_ "github.com/ralph/industrial-edge-middleware/docs/reference/api"
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
 	"github.com/ralph/industrial-edge-middleware/internal/alarms/workflow"
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
@@ -117,7 +117,7 @@ func loadScalingCache(database *sql.DB) {
 
 func main() {
 	// `core-api --version`: the release this binary was built from
-	// (docs/RELEASES.md), without connecting to anything.
+	// (docs/development/RELEASES.md), without connecting to anything.
 	if len(os.Args) > 1 && (os.Args[1] == "--version" || os.Args[1] == "version") {
 		fmt.Println(version.String())
 		return
@@ -405,7 +405,7 @@ func main() {
 	// for a pass: metadata republished, topics of what moved or went cleared.
 	router.Use(unsResyncOnChange())
 
-	// The Compliance pack (docs/COMPLIANCE.md): an electronic signature
+	// The Compliance pack (docs/modules/COMPLIANCE.md): an electronic signature
 	// travels in the body of the request it signs ("signature"), picked up
 	// here for whichever handler asks; every change made through the API and
 	// every export leaves an audit record, unless its handler wrote one.
@@ -514,7 +514,7 @@ func main() {
 	notifDispatcher.MaintenanceCheck = func(orgID int) bool {
 		return handlers.IsInMaintenance(database, orgID)
 	}
-	// Web Push to the users' phones (docs/MOBILE.md): the VAPID key pair is
+	// Web Push to the users' phones (docs/modules/MOBILE.md): the VAPID key pair is
 	// generated at the first start and kept encrypted with ENCRYPTION_KEY;
 	// without one, push is off and says why. The "push" channel joins the
 	// others in the dispatcher.
@@ -751,7 +751,7 @@ func main() {
 			inventoryGroup.GET("/export.csv", inventoryHandler.ExportInventoryCSV)
 		}
 
-		// Tag forecasting (internal/forecast, docs/FORECASTING.md). On unless
+		// Tag forecasting (internal/forecast, docs/modules/FORECASTING.md). On unless
 		// FORECAST_ENABLED=false. The statistical engine is always there;
 		// FORECASTER_URL adds the model served by services/forecaster, and the
 		// runner keeps, per tag, whichever did better on the known history.
@@ -847,7 +847,7 @@ func main() {
 				tagsHandler.Release)
 		}
 
-		// Calculated tags and rules (internal/calc, docs/CALCULATED_TAGS.md):
+		// Calculated tags and rules (internal/calc, docs/modules/CALCULATED_TAGS.md):
 		// core. Any member of the organization reads them and tries an
 		// expression; administrators change them (a rule's actions write to
 		// the plant).
@@ -886,7 +886,7 @@ func main() {
 		nightFlowNode = haNode
 		haHandler = handlers.NewHAHandler(haNode)
 		// The alarm workflow: console, acknowledgements, shelving,
-		// escalations, on-call (docs/ALARMS.md). Its worker runs on the
+		// escalations, on-call (docs/modules/ALARMS.md). Its worker runs on the
 		// active server.
 		startAlarmWorkflow(database, redisClient, haNode)
 		alarmFlowHandler := handlers.NewAlarmWorkflowHandler(database, alarmFlow, mqttClient)
@@ -968,7 +968,7 @@ func main() {
 			system.GET("/mqtt/external-clients/:id/password", middleware.RequireGlobalAdmin(), mqttClientsHandler.RevealGlobal)
 			system.GET("/mqtt/broker-clients", middleware.RequireGlobalAdmin(), mqttClientsHandler.BrokerList)
 			system.GET("/metrics", systemHandler.GetMetrics)
-			// The release this server runs (docs/RELEASES.md); any logged-in user.
+			// The release this server runs (docs/development/RELEASES.md); any logged-in user.
 			system.GET("/version", handlers.SystemVersion)
 			// Fire a synthetic alarm to every configured notification channel.
 			// Operator-facing "is my SMTP / Telegram setup actually working?"
@@ -1080,7 +1080,7 @@ func main() {
 			reports.GET("/service-report", serviceReport.GetServiceReport)
 			reports.GET("/service-report.html", serviceReport.DownloadServiceReport)
 
-			// Scheduled reports (internal/reports, docs/REPORTS.md): templates
+			// Scheduled reports (internal/reports, docs/modules/REPORTS.md): templates
 			// rendered to PDF and Excel over a period, optionally by time band,
 			// queued, archived and emailed. Everyone in the organization reads
 			// and downloads; editing and running take can_manage_reports
@@ -1158,7 +1158,7 @@ func main() {
 			trendViews.DELETE("/:id", trendViewsHandler.Delete)
 		}
 
-		// The mobile app (docs/MOBILE.md): the caller's own Web Push devices
+		// The mobile app (docs/modules/MOBILE.md): the caller's own Web Push devices
 		// and preferences, and their favorite tags and machines.
 		pushHandler := handlers.NewPushHandler(pushService)
 		pushGroup := api.Group("/push")
@@ -1207,7 +1207,7 @@ func main() {
 			equipmentGrp.POST("/synoptic", middleware.RequireRole(models.RoleAdmin), equipmentHandler.Synoptic)
 		}
 
-		// The Utility pack (docs/UTILITY.md): remote sites (grid), water
+		// The Utility pack (docs/modules/UTILITY.md): remote sites (grid), water
 		// districts with their balance and minimum night flow (water), PV
 		// plants with their performance (renewables), and the water and
 		// renewables equipment libraries. Each module gates its own routes.
@@ -1376,7 +1376,7 @@ func main() {
 			startMachineEvents(database, quietPublisher{unsClient}, redisClient, oeeHandler)
 		}
 
-		// The Energia pack (internal/energy, docs/ENERGY.md): meter tree and
+		// The Energia pack (internal/energy, docs/modules/ENERGY.md): meter tree and
 		// balance, carriers and factors, tariffs, EnPIs and baselines, CO₂,
 		// the quarter-hour peak forecast. Its jobs (energy_daily, the peak
 		// alarm, the …/_energy summaries) run on the active server and skip
@@ -1436,28 +1436,30 @@ func main() {
 		// (internal/netguard): outbound_block_private, read again every
 		// 30 s so a change made on another core-api applies here.
 		go netguard.Watch(context.Background(), database, 30*time.Second)
-		// Custom fields and the item master (docs/CUSTOM_FIELDS.md): before
+		// Custom fields and the item master (docs/modules/CUSTOM_FIELDS.md): before
 		// the MES and the CMMS, whose records carry them.
 		registerCustomFields(router, database)
-		// The MES-lite: orders, downtime, SPC, traceability, ERP (docs/MES.md).
+		// The MES-lite: orders, downtime, SPC, traceability, ERP (docs/modules/MES.md).
 		registerMES(router, database)
-		// ISA-88 batch control on the MES's orders and lots (docs/BATCH.md).
+		// GS1 identification: GTIN, lot labels with QR codes (docs/modules/GS1.md).
+		registerGS1(router, database)
+		// ISA-88 batch control on the MES's orders and lots (docs/modules/BATCH.md).
 		registerBatch(router, database, reportService)
-		// Production scheduling with the Gantt (docs/SCHEDULING.md).
+		// Production scheduling with the Gantt (docs/modules/SCHEDULING.md).
 		registerScheduling(router, database)
 		// Advanced buildings: HVAC fault detection, the Aeroporti pack, the
-		// CMMS (docs/BUILDINGS.md, docs/AIRPORT.md, docs/CMMS.md).
+		// CMMS (docs/modules/BUILDINGS.md, docs/modules/AIRPORT.md, docs/modules/CMMS.md).
 		registerBuildings(router, database, mqttClient, haNode)
 		// The Compliance pack: audit trail, signatures, retention, HACCP
-		// (docs/COMPLIANCE.md).
+		// (docs/modules/COMPLIANCE.md).
 		registerCompliance(router, database, authService, redisClient)
-		registerQualityLabor(router, database, haNode) // non-conformities, CAPA, operator labor (docs/QUALITY_NC.md, docs/LABOR.md)
-		registerAssessment(router, database, reportService) // NIS2 / IEC 62443 assessments, Sicurezza OT pack (docs/ASSESSMENT.md)
-		// NIS2 incidents and the SIEM export, Sicurezza OT pack (docs/NIS2_INCIDENTS.md, docs/SIEM.md).
+		registerQualityLabor(router, database, haNode)      // non-conformities, CAPA, operator labor (docs/modules/QUALITY_NC.md, docs/modules/LABOR.md)
+		registerAssessment(router, database, reportService) // NIS2 / IEC 62443 assessments, Sicurezza OT pack (docs/modules/ASSESSMENT.md)
+		// NIS2 incidents and the SIEM export, Sicurezza OT pack (docs/modules/NIS2_INCIDENTS.md, docs/modules/SIEM.md).
 		registerNIS2(router, database, reportService, haNode)
-		// OT asset inventory, vulnerabilities, zones and conduits (docs/OT_ASSETS.md).
+		// OT asset inventory, vulnerabilities, zones and conduits (docs/modules/OT_ASSETS.md).
 		registerOTAssets(router, database, mqttClient, reportService)
-		registerOTIDSRisk(router, database, reportService) // passive IDS and risk assessment (docs/OT_IDS.md, docs/OT_RISK.md)
+		registerOTIDSRisk(router, database, reportService) // passive IDS and risk assessment (docs/modules/OT_IDS.md, docs/modules/OT_RISK.md)
 
 		// Dashboard overview — un singolo endpoint che aggrega tutto
 		// quello che la pagina dashboard mostra (system / alarms / gateways
@@ -1760,7 +1762,7 @@ func main() {
 	router.GET("/health", healthH.Live)
 	router.GET("/ready", healthH.Ready)
 	// Active/standby: 200 on the active server, 503 on the standby, for
-	// keepalived and load balancers (docs/HIGH_AVAILABILITY.md).
+	// keepalived and load balancers (docs/deploy/HIGH_AVAILABILITY.md).
 	router.GET("/health/ha", haHandler.Role)
 
 	// Start server with graceful shutdown

@@ -1,6 +1,6 @@
 import api from './client';
 
-// The Compliance pack (docs/COMPLIANCE.md): the audit trail and its hash
+// The Compliance pack (docs/modules/COMPLIANCE.md): the audit trail and its hash
 // chain (data_integrity), electronic signatures, their settings, the
 // account policy and access reviews (esignature), retention, integrity
 // proofs, the validation pack, and HACCP (haccp). A switched-off module

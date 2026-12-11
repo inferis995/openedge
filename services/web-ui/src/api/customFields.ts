@@ -1,6 +1,6 @@
 import api from './client';
 
-// Custom fields (docs/CUSTOM_FIELDS.md): an organization's own fields on its
+// Custom fields (docs/modules/CUSTOM_FIELDS.md): an organization's own fields on its
 // orders, operations, lots, machines, articles, maintenance assets and work
 // orders, stops and quality samples.
 

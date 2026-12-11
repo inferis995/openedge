@@ -9,8 +9,8 @@ import (
 )
 
 // The passive IDS and the risk assessment of the Sicurezza OT pack
-// (openedge ot …; modules ot_ids and ot_risk, docs/OT_IDS.md and
-// docs/OT_RISK.md). The acceptance of a risk is a person's, in the web
+// (openedge ot …; modules ot_ids and ot_risk, docs/modules/OT_IDS.md and
+// docs/modules/OT_RISK.md). The acceptance of a risk is a person's, in the web
 // UI: neither the CLI nor the MCP server accepts one.
 
 var (

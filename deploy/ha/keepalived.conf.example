@@ -1,4 +1,4 @@
-# /etc/keepalived/keepalived.conf on both servers (docs/HIGH_AVAILABILITY.md).
+# /etc/keepalived/keepalived.conf on both servers (docs/deploy/HIGH_AVAILABILITY.md).
 # The virtual address is what users, edge boxes and DNS use. state BACKUP
 # and nopreempt on both: a repaired server does not take the address back.
 vrrp_script openedge_alive {

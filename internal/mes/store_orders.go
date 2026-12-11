@@ -52,11 +52,11 @@ type Order struct {
 	// Progress is good over the ordered quantity, %.
 	Progress float64 `json:"progress"`
 	// Operations is how many operations its routing has: 0, the order runs
-	// as a whole; more, it runs operation by operation (docs/MES.md).
+	// as a whole; more, it runs operation by operation (docs/modules/MES.md).
 	Operations int `json:"operations"`
 	// CurrentOperation is the operation the order is at (one order read).
 	CurrentOperation *Operation `json:"current_operation,omitempty"`
-	// Custom are the organization's own fields (docs/CUSTOM_FIELDS.md):
+	// Custom are the organization's own fields (docs/modules/CUSTOM_FIELDS.md):
 	// every value stored; a handler keeps those the caller's role sees.
 	Custom map[string]interface{} `json:"custom"`
 
@@ -334,7 +334,7 @@ type OrderInput struct {
 	// fields are left to fill here (the ERP does not know them).
 	fromERP bool
 	// Automatic: an order the platform makes for itself (a batch's,
-	// docs/BATCH.md): as an ERP's, the required fields are left to fill.
+	// docs/modules/BATCH.md): as an ERP's, the required fields are left to fill.
 	Automatic bool `json:"-"`
 }
 
@@ -638,7 +638,7 @@ func (s *Store) orderTransition(ctx context.Context, tx *sql.Tx, org int, id int
 		return "", "", nil, invalid("%s", err.Error())
 	}
 	if action == ActionComplete || action == ActionClose {
-		// An order a batch runs (docs/BATCH.md) ends with its batch: the
+		// An order a batch runs (docs/modules/BATCH.md) ends with its batch: the
 		// engine completes it once the batch has ended.
 		// (No batches table: a database the batch module never touched.)
 		var batch string

@@ -22,7 +22,7 @@ type AlarmDefinition struct {
 	UpdatedAt    time.Time `json:"updated_at" db:"updated_at"`
 
 	// The rationalization of the alarm (ISA-18.2's master alarm database,
-	// docs/ALARMS.md). All optional: the drivers judge an alarm without them.
+	// docs/modules/ALARMS.md). All optional: the drivers judge an alarm without them.
 	Priority           *int   `json:"priority,omitempty"` // 1 critical … 4 low; nil: from the severity
 	Cause              string `json:"cause,omitempty"`
 	Consequence        string `json:"consequence,omitempty"`

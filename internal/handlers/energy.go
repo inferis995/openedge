@@ -16,7 +16,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
-// EnergyHandler serves the Energia pack (internal/energy, docs/ENERGY.md),
+// EnergyHandler serves the Energia pack (internal/energy, docs/modules/ENERGY.md),
 // under /api/energy behind RequireModule("energy"). Every query is scoped to
 // the organization of the request: another organization's meter, tariff or
 // baseline answers 404, like one that does not exist.

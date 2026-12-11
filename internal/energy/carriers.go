@@ -1,5 +1,5 @@
 // Package energy is the Energia vertical pack (module "energy",
-// docs/ENERGY.md): ISO 50001 energy management built on the platform's own
+// docs/modules/ENERGY.md): ISO 50001 energy management built on the platform's own
 // blocks.
 //
 //   - A meter is bound to an ordinary tag: an energy counter (its growth,
@@ -11,7 +11,7 @@
 //     and any calendar an organization makes), and so do the days, built in
 //     the site's time zone across DST.
 //   - The peak demand alarm is an alarm_events row: acknowledged, shelved,
-//     escalated and counted like every alarm (docs/ALARMS.md).
+//     escalated and counted like every alarm (docs/modules/ALARMS.md).
 //   - The monthly, diagnosis and year-over-year reports are report templates
 //     with section types this package registers (energy_balance, energy_cost,
 //     enpi, energy_co2, energy_yoy).

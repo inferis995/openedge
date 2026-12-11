@@ -1,5 +1,5 @@
 // Package scheduling is the finite-capacity production scheduler of the
-// MES (docs/SCHEDULING.md): it places the operations of the open production
+// MES (docs/modules/SCHEDULING.md): it places the operations of the open production
 // orders on the machines, one at a time per machine, inside each machine's
 // working time (its shifts, less holidays, maintenance and blocks), in the
 // order of each routing's stages with their transfer times, keeping what is

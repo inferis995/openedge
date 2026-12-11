@@ -30,8 +30,8 @@ uns/{org}/{site}/{area}/{line}/{machine}/_meta                machine metadata (
 uns/{org}/{site}/{area}/{line}/{machine}/_events/{kind}       machine events (alarm, …)
 uns/{org}/{site}/{area}/{line}/{machine}/_state               machine state (retained)
 uns/{org}/{site}/{area}/{line}/{machine}/_oee                 machine OEE (retained, module oee)
-uns/{org}/{site}/{area}/{line}/{machine}/_order               current production order (retained, module production_orders, docs/MES.md)
-uns/{org}/{site}/{area}/{line}/{machine}/_faults              active HVAC faults and their hourly cost (retained, module fdd, docs/BUILDINGS.md)
+uns/{org}/{site}/{area}/{line}/{machine}/_order               current production order (retained, module production_orders, docs/modules/MES.md)
+uns/{org}/{site}/{area}/{line}/{machine}/_faults              active HVAC faults and their hourly cost (retained, module fdd, docs/modules/BUILDINGS.md)
 uns/{org}/{site}/{area}/_events/{kind}                        area events (shift, …)
 uns/{org}/{site}/{area}/_state                                area state: the shift (retained)
 ```
@@ -147,7 +147,7 @@ published now under the alarm's machine, `…/{machine}/_events/alarm`:
 `{event_id, tag_id, measure, status, previous, alarm_type, severity, message,
 value, threshold, by, ts}` — `ACTIVE` (from `NORMAL`), `CLEARED`,
 `ACKNOWLEDGED` (by whom). Part 2 adds the machine's state, its OEE, the
-shift and the recipes (below). The alarm workflow (docs/ALARMS.md) adds,
+shift and the recipes (below). The alarm workflow (docs/modules/ALARMS.md) adds,
 keeping every field above, the ISA-18.2 `state` and `previous_state`, the
 `transition` (raise, clear, ack, close, shelve, unshelve, suppress,
 unsuppress, out_of_service, return_to_service, escalate), `priority`,
@@ -219,7 +219,7 @@ follows the namespace since part 2: [0002](0002-sparkplug-on-every-driver.md).
   `_meta` alone.
 - The broker holds one retained message per measure and two per tag with
   metadata: about 200 bytes each, 40 MB for 100,000 tags. The load test was
-  run with retained values on (docs/HIGH_AVAILABILITY.md).
+  run with retained values on (docs/deploy/HIGH_AVAILABILITY.md).
 - Retained clearing depends on core-api's sync; a topic published by
   something the sync never recorded is not cleared.
 - Renaming a site, an area or a machine changes topics; consumers that
@@ -263,7 +263,7 @@ cleared:
   summary of a site and of an area (today's energy by carrier with its cost
   and CO₂, the power and quarter-hour forecast of the watched meters),
   published by core-api's energy jobs. **Only for organizations with the
-  `energy` module on** ([ENERGY.md](../ENERGY.md)).
+  `energy` module on** ([ENERGY.md](../modules/ENERGY.md)).
 - `…/{machine}/_events/recipe`: a recipe loaded on the machine's tags
   (`recipe_id`, `recipe`, `run_id`, `status`, `by`, `tag_ids`) — the
   production context the platform has. There is no work-order table to
@@ -300,7 +300,7 @@ takes 1.9 s.
 
 ### Faults and work orders
 
-Advanced buildings (docs/BUILDINGS.md, docs/CMMS.md) publish under the
+Advanced buildings (docs/modules/BUILDINGS.md, docs/modules/CMMS.md) publish under the
 machine an HVAC unit or a maintained asset is linked to:
 
 - `…/{machine}/_faults`, retained: the machine's active faults with their

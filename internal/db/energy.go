@@ -8,7 +8,7 @@ import (
 )
 
 // MigrateEnergy creates the tables of the Energia pack (internal/energy,
-// docs/ENERGY.md). Idempotent; every table carries org_id (energy_factors
+// docs/modules/ENERGY.md). Idempotent; every table carries org_id (energy_factors
 // also has the platform's defaults, with no organization) and every query of
 // the package is scoped by it.
 //

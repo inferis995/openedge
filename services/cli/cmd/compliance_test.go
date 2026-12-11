@@ -11,7 +11,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/services/cli/internal/api"
 )
 
-// The MCP server never signs (docs/COMPLIANCE.md): no tool takes a
+// The MCP server never signs (docs/modules/COMPLIANCE.md): no tool takes a
 // signature or a password, a "signature" in a call's arguments never
 // reaches the core API, and every request says it comes from the MCP
 // server, so the core API refuses a signature even if one got through.

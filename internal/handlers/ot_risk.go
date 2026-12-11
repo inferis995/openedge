@@ -16,7 +16,7 @@ import (
 )
 
 // OTRiskHandler serves the risk assessment of the Sicurezza OT pack under
-// /api/ot-risk (docs/OT_RISK.md). Who writes is the inventory's rule; the
+// /api/ot-risk (docs/modules/OT_RISK.md). Who writes is the inventory's rule; the
 // acceptance of a risk is a person's, in their own session: an electronic
 // signature when the esignature module asks for one, an approval
 // otherwise; never the MCP server or an API key.

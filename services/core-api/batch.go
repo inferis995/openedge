@@ -21,7 +21,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/uns"
 )
 
-// ISA-88 batch control (docs/BATCH.md): its routes, its engine, and what it
+// ISA-88 batch control (docs/modules/BATCH.md): its routes, its engine, and what it
 // says on the namespace, on each unit (machine) a batch runs on:
 //
 //	…/{machine}/_batch          retained: the batch running on the unit, its phases there

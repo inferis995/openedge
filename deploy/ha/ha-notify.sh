@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# keepalived notify script (docs/HIGH_AVAILABILITY.md): the server that
+# keepalived notify script (docs/deploy/HIGH_AVAILABILITY.md): the server that
 # takes the virtual address promotes its database, which makes it the
 # active OpenEdge server. Promoting a database that is already a primary
 # does nothing.

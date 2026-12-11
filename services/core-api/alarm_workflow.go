@@ -19,7 +19,7 @@ import (
 )
 
 // alarmFlow is the alarm management of ISA-18.2 (internal/alarms/workflow,
-// docs/ALARMS.md): handleAlarmEvent tells it of every raise and clear, the
+// docs/modules/ALARMS.md): handleAlarmEvent tells it of every raise and clear, the
 // API acknowledges, shelves and escalates through it.
 var alarmFlow *workflow.Service
 

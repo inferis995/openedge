@@ -22,7 +22,7 @@ import (
 // one's prev_hash the genesis. The batch keeps the head (ebr_seq, ebr_hash),
 // so an event removed at the end is found too. Each event is also an audit
 // record ("batch.<kind>") in the organization's own hash chain
-// (docs/COMPLIANCE.md).
+// (docs/modules/COMPLIANCE.md).
 
 // Event kinds of the record.
 const (

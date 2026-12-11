@@ -1,4 +1,4 @@
-# Passive IDS and risk assessment (docs/OT_IDS.md, docs/OT_RISK.md), read by
+# Passive IDS and risk assessment (docs/modules/OT_IDS.md, docs/modules/OT_RISK.md), read by
 # run.sh after the inventory: its helpers (api, aapi, rapi, capi, check,
 # json, psqlq, pdfhas…), the acceptance organization (2) with its zone CELL,
 # the consultant with the assessor role, the rival.

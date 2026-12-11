@@ -14,7 +14,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Production scheduling (docs/SCHEDULING.md): plans on a Gantt with finite
+// Production scheduling (docs/modules/SCHEDULING.md): plans on a Gantt with finite
 // capacity. Reading is every member's; running, moving and publishing
 // are the administrators' and the organization's planners'.
 

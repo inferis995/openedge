@@ -131,7 +131,7 @@ func (t clientTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 // AsClient returns a copy of the client that says, on every request, what
 // kind of client it is. The MCP server says "mcp": the core API then never
 // accepts an electronic signature from it, whatever a tool call carries
-// (signatures need a person re-entering their password, docs/COMPLIANCE.md).
+// (signatures need a person re-entering their password, docs/modules/COMPLIANCE.md).
 func (c *Client) AsClient(name string) *Client {
 	clone := *c
 	hc := *c.httpClient

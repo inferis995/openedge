@@ -71,7 +71,7 @@ const (
 	PackQuality    = "quality"
 	PackAirport    = "airport"
 	PackCompliance = "compliance"
-	// PackOTSecurity is "Sicurezza OT e NIS2" (docs/ASSESSMENT.md).
+	// PackOTSecurity is "Sicurezza OT e NIS2" (docs/modules/ASSESSMENT.md).
 	PackOTSecurity = "ot_security"
 )
 
@@ -89,34 +89,34 @@ const (
 	Water       = "water"
 	Renewables  = "renewables"
 	Energy      = "energy"
-	// The MES-lite of the Produzione pack and the Qualità pack (docs/MES.md).
+	// The MES-lite of the Produzione pack and the Qualità pack (docs/modules/MES.md).
 	ProductionOrders = "production_orders"
 	Downtime         = "downtime"
 	Quality          = "quality"
 	Traceability     = "traceability"
-	// Non-conformities and CAPA (Qualità, docs/QUALITY_NC.md) and operator
-	// labor time (Produzione, docs/LABOR.md).
+	// Non-conformities and CAPA (Qualità, docs/modules/QUALITY_NC.md) and operator
+	// labor time (Produzione, docs/modules/LABOR.md).
 	QualityNC = "quality_nc"
 	Labor     = "labor"
-	// ISA-88 batch control (docs/BATCH.md).
+	// ISA-88 batch control (docs/modules/BATCH.md).
 	Batch = "batch"
-	// Advanced buildings (docs/BUILDINGS.md, docs/AIRPORT.md, docs/CMMS.md).
+	// Advanced buildings (docs/modules/BUILDINGS.md, docs/modules/AIRPORT.md, docs/modules/CMMS.md).
 	FDD     = "fdd"
 	Airport = "airport"
 	CMMS    = "cmms"
-	// The Compliance pack (docs/COMPLIANCE.md).
+	// The Compliance pack (docs/modules/COMPLIANCE.md).
 	DataIntegrity = "data_integrity"
 	ESignature    = "esignature"
 	HACCP         = "haccp"
 )
 
 // Assessment is the NIS2 / IEC 62443 assessment of the Sicurezza OT pack
-// (docs/ASSESSMENT.md).
+// (docs/modules/ASSESSMENT.md).
 const Assessment = "assessment"
 
 // NIS2Incidents is the NIS2 incident management with its 24 h / 72 h /
-// one-month reporting timeline (docs/NIS2_INCIDENTS.md); SIEMExport streams
-// the security events to a SIEM (docs/SIEM.md). Both of the Sicurezza OT
+// one-month reporting timeline (docs/modules/NIS2_INCIDENTS.md); SIEMExport streams
+// the security events to a SIEM (docs/modules/SIEM.md). Both of the Sicurezza OT
 // pack.
 const (
 	NIS2Incidents = "nis2_incidents"
@@ -124,21 +124,21 @@ const (
 )
 
 // The OT asset inventory with its vulnerabilities, and the IEC 62443-3-2
-// zones and conduits, of the Sicurezza OT pack (docs/OT_ASSETS.md).
+// zones and conduits, of the Sicurezza OT pack (docs/modules/OT_ASSETS.md).
 const (
 	OTAssets = "ot_assets"
 	OTZones  = "ot_zones"
 )
 
-// The passive IDS (docs/OT_IDS.md) and the risk assessment per IEC
-// 62443-3-2 (docs/OT_RISK.md), the last block of the Sicurezza OT pack.
+// The passive IDS (docs/modules/OT_IDS.md) and the risk assessment per IEC
+// 62443-3-2 (docs/modules/OT_RISK.md), the last block of the Sicurezza OT pack.
 const (
 	OTIDS  = "ot_ids"
 	OTRisk = "ot_risk"
 )
 
 // Scheduling is finite-capacity scheduling with the Gantt
-// (docs/SCHEDULING.md).
+// (docs/modules/SCHEDULING.md).
 const Scheduling = "scheduling"
 
 // Packs in display order: the core first.
@@ -309,10 +309,10 @@ var Catalog = []Module{
 		APIPrefixes: []string{"/api/custom-kpis"}},
 	{Key: ProductionOrders, Pack: PackProduction,
 		Name: Name{It: "Ordini di produzione", En: "Production orders"},
-		Description: Name{It: "Ordini ISA-95 con stati, quantità buone e scarti dai contatori, pannello operatore, anagrafica articoli, connettori ERP (REST, CSV, SAP).",
-			En: "ISA-95 orders with states, good and scrap quantities from the counters, operator panel, item master, ERP connectors (REST, CSV, SAP)."},
+		Description: Name{It: "Ordini ISA-95 con stati, quantità buone e scarti dai contatori, pannello operatore, anagrafica articoli con GTIN ed etichette GS1, connettori ERP (REST, CSV, SAP).",
+			En: "ISA-95 orders with states, good and scrap quantities from the counters, operator panel, item master with GTIN and GS1 labels, ERP connectors (REST, CSV, SAP)."},
 		NavPaths:    []string{"/production-orders", "/operator-panel", "/articles", "/settings/integrations/erp"},
-		APIPrefixes: []string{"/api/production-orders", "/api/erp", "/api/articles"}},
+		APIPrefixes: []string{"/api/production-orders", "/api/erp", "/api/articles", "/api/gs1"}},
 	{Key: Downtime, Pack: PackProduction, Requires: []string{OEE},
 		Name: Name{It: "Fermi macchina", En: "Downtime"},
 		Description: Name{It: "Rilevamento automatico dei fermi, albero delle causali, giustificazione dell'operatore, Pareto, MTBF/MTTR.",

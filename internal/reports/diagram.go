@@ -7,7 +7,7 @@ import (
 )
 
 // Diagram is boxes and the lines between them — the zones and conduits of
-// an OT network (docs/OT_ASSETS.md) — drawn by a registered section. The
+// an OT network (docs/modules/OT_ASSETS.md) — drawn by a registered section. The
 // positions are in any unit: the drawing is scaled to the page's width.
 // The Excel file has no drawing: the section's tables carry the same facts.
 type Diagram struct {

@@ -9,8 +9,8 @@
 #   Coolify → docker-compose.coolify.yml
 #   VPS     → docker-compose.vps.yml
 #
-# Optional monitoring overlay:
-#   docker compose -f docker-compose.yml -f docker-compose.monitoring.yml --profile monitoring up -d
+# Optional monitoring (profile "monitoring"):
+#   make monitoring-up   (docker compose --profile monitoring up -d)
 #
 # Drivers (modbus/s7/opcua/mqtt/redis/lorawan) are built via profile "drivers"
 # but NOT started automatically — driver-manager spawns them on demand via the
@@ -178,7 +178,7 @@ services:
       # but never reaching the container — so every Docker deployment created
       # the account with the built-in default regardless of what .env said.
       OPENEDGE_INITIAL_ADMIN_PASSWORD: ${OPENEDGE_INITIAL_ADMIN_PASSWORD:-}
-      # Web Push of alarms to the users' phones (docs/MOBILE.md): who the
+      # Web Push of alarms to the users' phones (docs/modules/MOBILE.md): who the
       # browsers' push services contact about this server.
       OPENEDGE_PUSH_SUBJECT: ${OPENEDGE_PUSH_SUBJECT:-}
       # Outbound connectors and webhooks (internal/netguard): on-prem they
@@ -199,7 +199,7 @@ services:
       # and the docker private ranges, where Traefik/Caddy/nginx run.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:3001}
-      # Tag forecasting (docs/FORECASTING.md). On by default with the built-in
+      # Tag forecasting (docs/modules/FORECASTING.md). On by default with the built-in
       # statistical engine; FORECASTER_URL adds the model served by the
       # "forecaster" service (compose profile "forecast").
       FORECAST_ENABLED: ${FORECAST_ENABLED:-true}
@@ -426,7 +426,7 @@ services:
 
   prometheus:
     profiles: ["monitoring"]
-    image: prom/prometheus:v3.4.0
+    image: prom/prometheus:v3.16.0
     security_opt:
       - no-new-privileges:true
     container_name: openedge-prometheus
@@ -448,7 +448,7 @@ services:
 
   grafana:
     profiles: ["monitoring"]
-    image: grafana/grafana:12.0.2
+    image: grafana/grafana:12.4.17
     security_opt:
       - no-new-privileges:true
     container_name: openedge-grafana
@@ -458,7 +458,9 @@ services:
       # docker-compose.vps.yml makes it mandatory rather than defaulted.
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GF_USERS_ALLOW_SIGN_UP: "false"
-      GF_INSTALL_PLUGINS: "grafana-clock-panel"
+      # Grafana 12 installs plugins at start from GF_PLUGINS_PREINSTALL;
+      # GF_INSTALL_PLUGINS is the older variable it replaces.
+      GF_PLUGINS_PREINSTALL: "grafana-clock-panel"
     volumes:
       - grafana-data:/var/lib/grafana
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
@@ -498,7 +500,7 @@ services:
 
   loki:
     profiles: ["monitoring"]
-    image: grafana/loki:3.5.0
+    image: grafana/loki:3.7.11
     security_opt:
       - no-new-privileges:true
     container_name: openedge-loki
@@ -514,7 +516,7 @@ services:
 
   promtail:
     profiles: ["monitoring"]
-    image: grafana/promtail:3.5.0
+    image: grafana/promtail:3.6.11
     security_opt:
       - no-new-privileges:true
     container_name: openedge-promtail
@@ -864,7 +866,7 @@ services:
     networks:
       - openedge-net
 
-  # Passive OT sensor (docs/OT_IDS.md). Optional, off by default:
+  # Passive OT sensor (docs/modules/OT_IDS.md). Optional, off by default:
   #   OT_SENSOR_INTERFACE=eth1 OT_SENSOR_TOKEN=oes_… \
   #   docker compose --profile ot-sensor up -d ot-sensor
   # It listens on the mirror (SPAN) port with the host's network — it

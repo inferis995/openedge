@@ -8,14 +8,14 @@ import (
 
 // MigrateBuildings creates the tables of the advanced buildings phase:
 //
-//   - FDD (docs/BUILDINGS.md): the organization's settings, the equipment
+//   - FDD (docs/modules/BUILDINGS.md): the organization's settings, the equipment
 //     the rules watch (template, role → tag bindings, parameters, the
 //     learned model), the rule instances (each one an automation rule of
 //     the rules engine) and the faults they raise.
-//   - Airport (docs/AIRPORT.md): settings, gates and stands with their HVAC
+//   - Airport (docs/modules/AIRPORT.md): settings, gates and stands with their HVAC
 //     and ground power points, flights from the AODB, AODB connectors, the
 //     HVAC commands sent, AGL and BHS systems.
-//   - CMMS (docs/CMMS.md): assets, spare parts, work orders with their
+//   - CMMS (docs/modules/CMMS.md): assets, spare parts, work orders with their
 //     checklist, parts, labor, photos and history, maintenance plans.
 //
 // Every table carries org_id (or hangs from one that does). Idempotent: run

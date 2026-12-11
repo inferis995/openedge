@@ -1,4 +1,4 @@
-# ISA-88 batch control (docs/BATCH.md), read by run.sh after the Compliance
+# ISA-88 batch control (docs/modules/BATCH.md), read by run.sh after the Compliance
 # pack: its helpers (api, rapi, check, json, current, wait_for, pub, totp,
 # sig, qapi, psqlq…) and its plant (the Modbus PLC of plcsim behind gateway
 # 1, organization 2, the QA manager with MFA).

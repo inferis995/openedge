@@ -8,7 +8,7 @@ import (
 
 // MigrateOTAssets creates the tables of the OT asset inventory and of the
 // IEC 62443-3-2 zones and conduits of the "Sicurezza OT" pack
-// (docs/OT_ASSETS.md):
+// (docs/modules/OT_ASSETS.md):
 //
 //   - ot_zones, ot_conduits: the zones (target security level, scope,
 //     position on the diagram) and the conduits between two of them

@@ -1,7 +1,7 @@
 import api from './client';
 import { getPage, type Page } from './page';
 
-// Operator labor time (module labor, docs/LABOR.md). What a list holds
+// Operator labor time (module labor, docs/modules/LABOR.md). What a list holds
 // depends on who asks: an operator their own entries, a supervisor their
 // areas', an administrator everything with costs.
 

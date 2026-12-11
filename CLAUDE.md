@@ -19,7 +19,7 @@ internal/
   scaling/           EU (engineering unit) conversion
   calc/              calculated tags + rules: expression language, windows,
                      dependency graph, engine (runs in engine-historian;
-                     docs/CALCULATED_TAGS.md)
+                     docs/modules/CALCULATED_TAGS.md)
 ```
 
 ## Key Patterns
@@ -93,8 +93,8 @@ make vps-up             # docker-compose.vps.yml (Traefik + Let's Encrypt)
 
 ### Monitoring
 ```bash
-docker-compose -f docker-compose.yml -f docker-compose.monitoring.yml --profile monitoring up -d
-# Grafana: http://localhost:3030
+make monitoring-up
+# Grafana: http://localhost:3001
 # Prometheus: http://localhost:9090
 # Core API metrics: http://localhost:8081/metrics
 ```
@@ -123,11 +123,13 @@ cd services/web-ui && npm run lint
 | `services/web-ui/src/App.tsx` | Frontend routes |
 | `services/web-ui/src/components/layout/Sidebar.tsx` | Nav items |
 | `.env.example` | All env vars documented |
-| `docker-compose.yml` | Main stack |
-| `docker-compose.onprem-tls.yml` | TLS overlay |
-| `docker-compose.monitoring.yml` | Prometheus + Grafana + Loki |
+| `docker-compose.yml` | Main stack; profiles `drivers`, `tls` (Caddy), `monitoring`, `ot-sensor`, `forecast` |
+| `docker-compose.{vps,coolify,ghcr,ha,serial}.yml` | Deployment overlays (customers reference these paths: do not move them) |
 | `scripts/backup.sh` | pg_dump + rotation |
+| `scripts/demo/seed` | Demo plant for screenshots and demos |
 | `postgres/postgresql.conf` | Tuned for historian workload |
+| `docs/README.md` | Documentation index (`getting-started/`, `deploy/`, `modules/`, `drivers/`, `reference/`, `adr/`, `development/`) |
+| `site/` | Static landing page (Vercel, root directory `site`) |
 
 ## Gateway Join Pattern
 

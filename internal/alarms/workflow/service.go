@@ -1,6 +1,6 @@
 // Package workflow is the alarm management of ISA-18.2 / IEC 62682 on top
 // of the alarms the drivers, the rules and the BACnet devices raise
-// (docs/ALARMS.md): acknowledgement with comments, shelving, out of
+// (docs/modules/ALARMS.md): acknowledgement with comments, shelving, out of
 // service, suppression by design, escalation, on-call schedules and the
 // performance figures. internal/alarms holds the rules (the state machine,
 // the escalation timing, the rotations, the KPIs); this package keeps them in
@@ -68,7 +68,7 @@ type Notifier interface {
 	// (slack, telegram, …).
 	Channels(ctx context.Context, channels []string, m *EscalationMessage) error
 	// Push sends to the phones of these users (the Web Push of the mobile
-	// app, docs/MOBILE.md); nothing when push is off.
+	// app, docs/modules/MOBILE.md); nothing when push is off.
 	Push(ctx context.Context, userIDs []int, m *EscalationMessage) error
 }
 
