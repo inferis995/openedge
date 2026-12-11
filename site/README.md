@@ -84,3 +84,16 @@ gli URL canonical, `hreflang` e Open Graph in entrambe le pagine, in
   un elemento il cui testo è già `N` (il valore finale è nell'HTML).
 - Nessun logo di terze parti: i nomi di protocolli e standard sono testo
   semplice.
+
+## Cache del browser
+
+`vercel.json` fa tenere in cache i file di `assets/` e `img/` per una
+settimana. Per questo i link a CSS e JS portano un'impronta del contenuto
+(`style.css?v=…`): dopo ogni modifica a `site/assets/` eseguire
+
+```bash
+scripts/site/version-assets.sh
+```
+
+così chi ha la versione precedente in cache scarica subito quella nuova. Le
+icone SVG hanno anche `width`/`height` di riserva, che il CSS sovrascrive.
