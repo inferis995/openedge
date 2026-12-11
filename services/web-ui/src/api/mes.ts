@@ -344,17 +344,97 @@ export interface ConnectorConfig {
     time_zone?: string;
     release_on_import?: boolean;
     confirm_on?: 'closed' | 'completed';
+    confirm_operations?: boolean;
+    operation_push_url?: string;
+    confirmation_id_path?: string;
+    auth?: '' | 'token' | 'basic' | 'oauth2' | 'none';
+    username?: string;
+    oauth2?: OAuth2Config;
+    api_key_header?: string;
+    headers?: Record<string, string>;
+    pull_method?: '' | 'GET' | 'POST';
+    pull_body?: string;
+    paging?: { mode?: 'none' | 'next_link' | 'offset' | 'page'; next_path?: string; has_more_path?: string; offset_param?: string;
+        limit_param?: string; page_param?: string; limit?: number; max_pages?: number };
+    push_encoding?: '' | 'json' | 'query';
+    mapped_only?: boolean;
+    confirmation_extra?: Record<string, unknown>;
+    confirmation_error_path?: string;
+    preset?: string;
+    sap?: Record<string, unknown>;
+    dynamics?: DynamicsConfig;
+    odoo?: OdooConfig;
+}
+
+export interface OAuth2Config {
+    token_url?: string;
+    client_id?: string;
+    scope?: string;
+    grant?: 'client_credentials' | 'password';
+    username?: string;
+    client_auth?: 'basic' | 'body' | 'private_key_jwt';
+    key_id?: string;
+    algorithm?: string;
+    jwt_scope_claim?: boolean;
+}
+
+export interface DynamicsConfig {
+    variant?: 'business_central' | 'finance_operations';
+    tenant_id?: string;
+    client_id?: string;
+    environment?: string;
+    company_id?: string;
+    base_url?: string;
+    api_path?: string;
+    orders_entity?: string;
+    orders_query?: string;
+    cross_company?: boolean;
+    data_area_id?: string;
+    confirmation_api_path?: string;
+    confirmation_entity?: string;
+    operation_confirmation_entity?: string;
+}
+
+export interface OdooConfig {
+    url?: string;
+    database?: string;
+    login?: string;
+    uid?: number;
+    model?: string;
+    domain?: string;
+    date_fields?: 'auto' | 'v16' | 'v17';
+    workorders?: '' | 'on' | 'off';
+    confirm_model?: string;
+    confirm_method?: 'write' | 'create';
+    operation_confirm_model?: string;
+    operation_confirm_method?: 'write' | 'create';
+}
+
+export type ConnectorKind = 'rest' | 'csv' | 'sap' | 'dynamics' | 'odoo';
+
+export interface ErpPreset {
+    id: string;
+    label: string;
+    kind: ConnectorKind;
+    params: string[] | null;
+    secret: string;
+    secret2?: string;
+    config: ConnectorConfig;
 }
 
 export interface Connector {
     id: number;
     name: string;
-    kind: 'rest' | 'csv';
+    kind: ConnectorKind;
     config: ConnectorConfig;
-    mapping: { orders?: Record<string, string>; confirmations?: Record<string, string> };
+    mapping: { orders?: Record<string, string>; confirmations?: Record<string, string>; operations?: Record<string, string>;
+        operation_confirmations?: Record<string, string> };
     interval_s: number;
     enabled: boolean;
     has_secret: boolean;
+    has_secret2?: boolean;
+    secret2?: string;
+    preset_params?: Record<string, string>;
     last_run_at?: string;
     last_status: string;
     last_error?: string;
@@ -466,6 +546,7 @@ export const mesApi = {
         custom_operations?: { field: string; label: string; type: string }[];
     }> => (await api.get('/erp/fields')).data,
     connectors: async (): Promise<Connector[]> => (await api.get('/erp/connectors')).data ?? [],
+    erpPresets: async (): Promise<ErpPreset[]> => (await api.get('/erp/presets')).data ?? [],
     saveConnector: async (c: Partial<Connector>): Promise<Connector> =>
         c.id ? (await api.put(`/erp/connectors/${c.id}`, c)).data : (await api.post('/erp/connectors', c)).data,
     deleteConnector: async (id: number) => { await api.delete(`/erp/connectors/${id}`); },

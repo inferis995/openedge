@@ -33,6 +33,17 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Added
 
+- **ERP connectors for Microsoft Dynamics 365 and Odoo, presets for other
+  ERPs** (docs/modules/MES.md): kind `dynamics` (Business Central and
+  Finance and Operations, OData v4, Microsoft Entra ID client credentials)
+  and kind `odoo` (JSON-RPC, manufacturing and work orders, Odoo 16 to 18);
+  the REST connector gains OAuth2 (client credentials, password grant,
+  `private_key_jwt`, tokens cached), basic, an API key header with a second
+  encrypted secret, configurable paging (next link, offset, page), POST
+  queries, URL templates and fixed fields on confirmations; presets for
+  Oracle Fusion Cloud SCM, Oracle NetSuite, Infor M3 (ION API), Epicor
+  Kinetic and Sage X3 (CSV), tested against mocks only
+  (`GET /api/erp/presets`, `openedge mes erp presets|create`).
 - **Demo plant** (`scripts/demo/seed`): a dairy with a week of history,
   alarms, OEE, orders and schedule, a master recipe, NCs, energy, HVAC faults,
   an OT inventory and a NIS2 assessment, through the API

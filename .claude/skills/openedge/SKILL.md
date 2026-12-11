@@ -702,8 +702,10 @@ CLI: `openedge mes orders|ops|downtime|spc|trace|erp …`. MCP: `list_production
 (retained, con la fase corrente) e `…/_events/order` (anche `operation.start`,
 `operation.complete`, …). Il routing di un ordine è eseguito fase per fase
 (pronta → in corso ⇄ in pausa → completata; l'ultima completa l'ordine).
-Connettori ERP: REST, CSV e SAP OData v2/v4 (token CSRF, basic o OAuth2),
-conferme per fase una sola volta. Le connessioni in uscita (ERP, SAP, AODB,
+Connettori ERP: REST (OAuth2, basic, API key, paginazione configurabile; preset
+Oracle Fusion, NetSuite, Infor M3, Epicor Kinetic, Sage X3), CSV, SAP OData
+v2/v4 (token CSRF, basic o OAuth2), Microsoft Dynamics 365 (Business Central,
+Finance and Operations) e Odoo (JSON-RPC), conferme per fase una sola volta. Le connessioni in uscita (ERP, SAP, AODB,
 webhook) non raggiungono loopback, link-local e metadati cloud; le reti
 private solo se `outbound_block_private` è falso.
 
