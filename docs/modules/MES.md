@@ -396,6 +396,49 @@ come `Authorization: Bearer …` o in un altro header, e mai restituito. Sono
 accettati solo URL http(s) senza credenziali, e consentiti dalla policy
 delle connessioni in uscita (sotto).
 
+Il connettore REST è generico, e i preset e il tipo `dynamics` sono costruiti
+sopra di esso:
+
+- **autenticazione** (`auth`): il token in un header (predefinito, come
+  sopra), `basic` (`username`, il segreto è la password), `oauth2` (sotto) o
+  `none`; `api_key_header` invia in più il **secondo segreto**
+  (`secret2`, cifrato come il primo, mai restituito: `has_secret2`) in
+  quell'header (`x-api-key` di Epicor); `headers` sono header fissi non
+  segreti (`Prefer: transient`), mai `Authorization` o `Cookie`;
+- **lettura**: `pull_method` `GET` (predefinito) o `POST` con `pull_body`
+  (un'API di query: SuiteQL di NetSuite);
+- **paginazione** (`paging.mode`): `next_link` (l'URL della pagina dopo in
+  `next_path`: `@odata.nextLink`, `d.__next`, `links[rel=next].href`),
+  `offset` (`offset_param`/`limit_param`, fino a una pagina corta o a
+  `has_more_path` falso: `hasMore` di Oracle), `page` (`page_param` da
+  `page_start`); `limit` per pagina (100), `max_pages` (50). Un percorso
+  legge anche un elemento di una lista: `results.0.records`, o quello con
+  una chiave data: `links[rel=next].href`;
+- **consuntivi**: `push_url` e `operation_push_url` accettano `{code}`,
+  `{external_ref}` e `{operation}` (`…/workOrder/{external_ref}/!transform/…`);
+  `push_encoding` `json` (il corpo) o `query` (i campi come parametri
+  dell'URL: le transazioni MI di Infor M3); `mapped_only` invia solo i
+  campi nominati dalla mappatura (un'entità OData rifiuta gli altri);
+  `confirmation_extra` aggiunge campi fissi (`dataAreaId`,
+  `OrganizationCode`); `confirmation_error_path` tratta come rifiuto una
+  risposta 2xx con un valore lì (M3 risponde 200 con `errorMessage`);
+  `confirmation_id_path` `header:Location` legge l'id dall'ultimo segmento
+  dell'header `Location` (NetSuite risponde 204).
+
+**OAuth2** (`auth: "oauth2"`, `oauth2`): `token_url`, `client_id`,
+`scope`; `grant` `client_credentials` (predefinito; Microsoft Entra ID,
+Oracle IAM, SAP BTP) o `password` (l'account di servizio di Infor ION:
+`username` è `saak`, il secondo segreto è `sask`); `client_auth` `basic`
+(predefinito), `body` (`client_id`/`client_secret` nel form) o
+`private_key_jwt` (RFC 7523: un JWT firmato con il segreto, una chiave
+privata PEM, `algorithm` PS256/RS256/ES256 e `key_id`; `jwt_scope_claim`
+mette lo scope nel JWT come lista: il flusso machine-to-machine di
+NetSuite). Il segreto è il client secret (o la chiave). Il token è tenuto in
+memoria fino a un minuto prima della scadenza (`expires_in`) ed è condiviso
+dalle esecuzioni; un `401` dell'ERP lo scarta e la chiamata viene ripetuta
+una volta con un token nuovo (la richiesta rifiutata non è stata eseguita).
+Lo stesso meccanismo serve SAP (`auth: "oauth2"`) e Dynamics 365.
+
 **CSV**: upload (`POST /api/erp/connectors/:id/import`, il corpo o il campo
 multipart `file`) e download (`GET …/export.csv?mark=true`, quelli delle
 fasi con `kind=operations`), oppure file: il job pianificato legge `*.csv`
@@ -530,10 +573,212 @@ cliente (il suo `$metadata`).
 - **Macchine**: la macchina di una fase è la macchina che porta il nome del
   suo centro di lavoro (dare alle macchine il nome dei centri di lavoro).
 
+### Microsoft Dynamics 365
+
+Un connettore di tipo `dynamics` legge gli ordini di produzione da Dynamics
+365 e vi invia i consuntivi, in OData v4, autenticato con Microsoft Entra
+ID (client credentials: `https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token`,
+scope `https://api.businesscentral.dynamics.com/.default` o
+`{base_url}/.default`). Gira sulla macchina del connettore REST: pagine
+seguite con `@odata.nextLink` (al massimo `max_pages`), token in cache,
+solo i campi mappati nei consuntivi, ogni consuntivo preso in carico,
+inviato una volta e conservato con l'id che l'ERP gli ha dato.
+
+**Business Central** (`variant: "business_central"`): gli ordini sono letti
+da `{base_url}/{api_path}/companies({company_id})/{orders_entity}`, dove
+`base_url` è `https://api.businesscentral.dynamics.com/v2.0/{tenant_id}/{environment}`
+(sostituibile, per esempio on-prem). L'API standard v2.0 non espone gli
+ordini di produzione: il predefinito è l'API analytics,
+`api/microsoft/analytics/v1.0` con `manufacturingProductionOrders` (campi
+`no`, `sourceNo`, `description`, `quantity`, `startingDate`, `endingDate`,
+`status`). Per i consuntivi lo standard non ha un endpoint: il cliente
+pubblica una **API page** (per esempio sul giornale di output), e il
+connettore vi invia con `confirmation_api_path` (il suo
+`api/{publisher}/{group}/{version}`) e `confirmation_entity`; senza
+un'entità non viene inviato nulla.
+
+```json
+{"name": "Business Central", "kind": "dynamics", "interval_s": 600, "secret": "<client secret>",
+ "config": {"confirm_on": "closed", "dynamics": {
+   "variant": "business_central",
+   "tenant_id": "contoso.onmicrosoft.com", "client_id": "00000000-0000-0000-0000-000000000000",
+   "environment": "production", "company_id": "11111111-2222-3333-4444-555555555555",
+   "orders_query": "$filter=status eq 'Released'",
+   "confirmation_api_path": "api/contoso/mes/v1.0", "confirmation_entity": "outputLines"}},
+ "mapping": {"confirmations": {"code": "orderNo", "good": "outputQuantity", "scrap": "scrapQuantity"}}}
+```
+
+**Finance and Operations / Supply Chain Management** (`variant:
+"finance_operations"`): `base_url` è quello dell'ambiente
+(`https://contoso.operations.dynamics.com`); gli ordini sono letti da
+`{base_url}/data/ProductionOrderHeaders` (`orders_entity`), con
+`cross-company=true` (`cross_company`) e un filtro `dataAreaId eq '…'`
+(`data_area_id`, aggiunto a `orders_query`). I consuntivi vanno all'entità
+dati che il cliente indica (`confirmation_entity`, e
+`operation_confirmation_entity` per quelli di fase: per esempio un'entità
+del giornale di dichiarazione di finito o di route card), con `dataAreaId`
+aggiunto (`confirmation_extra` per gli altri campi fissi, come il nome del
+giornale).
+
+```json
+{"name": "D365 SCM", "kind": "dynamics", "interval_s": 600, "secret": "<client secret>",
+ "config": {"confirm_operations": true, "dynamics": {
+   "variant": "finance_operations", "tenant_id": "contoso.onmicrosoft.com",
+   "client_id": "00000000-0000-0000-0000-000000000000",
+   "base_url": "https://contoso.operations.dynamics.com", "data_area_id": "usmf",
+   "orders_query": "$filter=ProductionOrderStatus eq Microsoft.Dynamics.DataEntities.ProdStatus'Released'",
+   "confirmation_entity": "<entità del giornale>", "confirmation_id_fields": ["JournalNumber", "LineNumber"]},
+   "confirmation_extra": {"JournalNameId": "RAF"}}}
+```
+
+- **Lato ERP**: una *app registration* in Microsoft Entra ID con un client
+  secret; in Business Central la registrazione nella pagina *Microsoft
+  Entra applications* con i permessi sulle tabelle lette e scritte; in
+  F&O la registrazione nella pagina *Microsoft Entra ID applications*
+  legata a un utente con i ruoli necessari. Gli URL passano per la policy
+  delle connessioni in uscita.
+- **Mappatura** — i predefiniti, ciascuno sostituito da un campo indicato:
+
+  | OpenEdge | Business Central (analytics) | Finance and Operations |
+  |---|---|---|
+  | `code`, `external_ref` | `no` | `ProductionOrderNumber` |
+  | `item`, `item_description` | `sourceNo`, `description` | `ItemNumber` |
+  | `quantity` | `quantity` | `ScheduledQuantity` |
+  | `planned_start`, `planned_end` | `startingDate`, `endingDate` | `ScheduledStartDate`, `ScheduledEndDate` |
+  | consuntivi `code`, `good`, `scrap` | `orderNo`, `outputQuantity`, `scrapQuantity` (esempi per una API page) | `ProductionOrderNumber`, `ReportedGoodQuantity`, `ReportedErrorQuantity` (esempi) |
+
+  **Fonti** (verificate 2026-12): Microsoft Learn, *manufacturingProductionOrder
+  resource type* e *Get manufacturingProductionOrders* (API analytics di
+  Business Central); *Endpoints for the APIs for Dynamics 365 Business
+  Central*; Common Data Model, `ProdProductionOrderHeaderEntity`
+  (`ProductionOrderNumber`, `ItemNumber`, `ScheduledQuantity`,
+  `ScheduledStartDate`, `ScheduledEndDate`). I campi dei consuntivi sono
+  esempi: dipendono dall'entità scelta dal cliente.
+
+### Odoo
+
+Un connettore di tipo `odoo` usa l'API esterna di Odoo in **JSON-RPC**
+(`POST {url}/jsonrpc`): `common.authenticate` con database, login e **API
+key** (il segreto, cifrato; `uid` evita l'autenticazione se noto) e
+`object.execute_kw` per il resto.
+
+```json
+{"name": "Odoo", "kind": "odoo", "interval_s": 300, "secret": "<API key>",
+ "config": {"confirm_operations": true, "odoo": {
+   "url": "https://acme.odoo.com", "database": "acme-prod", "login": "mes@acme.example",
+   "domain": "[[\"state\",\"in\",[\"confirmed\",\"progress\",\"to_close\"]]]",
+   "date_fields": "auto", "confirm_model": "mrp.production", "confirm_method": "write"}}}
+```
+
+- **Ordini**: `mrp.production` (`model`) con `search_read`, il `domain`
+  dato, una pagina alla volta (`page_size` 200, `offset`, ordinati per id,
+  al massimo `max_pages`); i suoi **work order** (`mrp.workorder`, con
+  `workorders: "off"` per non leggerli) diventano il ciclo:
+  numero della fase = id del work order, nome, centro di lavoro (la
+  macchina con lo stesso nome). Un many2one arriva come `[id, nome]`:
+  `product_id.1` è il nome del prodotto (`[CODICE] Nome`). I `false` di
+  Odoo (campo vuoto) sono letti come assenti, le date come UTC.
+- **Odoo 16, 17, 18**: le date pianificate si chiamano
+  `date_planned_start`/`date_planned_finished` fino alla 16,
+  `date_start`/`date_finished` dalla 17; con `date_fields: "auto"` il
+  connettore lo chiede a `fields_get`, oppure `v16`/`v17`.
+- **Consuntivi**: quello di un ordine è `confirm_model.confirm_method`
+  (`mrp.production.write` di `qty_producing`, il predefinito), quello di
+  una fase `operation_confirm_model.operation_confirm_method`
+  (`mrp.workorder.write` di `qty_produced`); `create` crea invece un record
+  (i valori dalla mappatura e da `confirmation_extra`) e Odoo ne risponde
+  l'id. L'id conservato è `modello/id`. Un errore JSON-RPC (accesso,
+  validazione) è un rifiuto: il consuntivo torna in coda; una risposta
+  persa dopo l'invio è `unknown` come per ogni connettore. Il connettore
+  **non** chiude l'ordine in Odoo (`button_mark_done`): resta una scelta
+  del cliente.
+- **Lato ERP**: un utente dedicato con i diritti di Produzione (lettura
+  degli ordini e dei work order, scrittura delle quantità) e una sua API
+  key (*Preferenze › Sicurezza dell'account › Nuova API key*).
+
+| OpenEdge | Odoo |
+|---|---|
+| `code`, `external_ref` | `name`, `id` |
+| `item`, `quantity`, `uom` | `product_id.1`, `product_qty`, `product_uom_id.1` |
+| `planned_start`, `planned_end` | `date_start`, `date_finished` (17+) o `date_planned_start`, `date_planned_finished` (16) |
+| `operations` | i work order: `id`, `name`, `workcenter_id.1` |
+| consuntivi `good` | `qty_producing` (ordine), `qty_produced` (work order) |
+
+### Preset per altri ERP
+
+Un **preset** è un punto di partenza per un ERP noto: solo dati (URL,
+paginazione, autenticazione, mappatura, endpoint dei consuntivi) applicati
+a un connettore `rest` (o `csv`) quando viene creato, con i segnaposto
+`{…}` riempiti da `preset_params`; poi il connettore si modifica come
+qualsiasi altro (il preset resta annotato in `config.preset`). I valori dati
+nel connettore vincono su quelli del preset. `GET /api/erp/presets` li
+elenca, con i parametri e cosa sono i due segreti; `openedge mes erp
+presets` pure.
+
+```json
+{"name": "Fusion", "kind": "rest", "interval_s": 900, "secret": "<password>",
+ "config": {"preset": "oracle_fusion", "username": "MES_INTEGRATION"},
+ "preset_params": {"host": "acme.fa.us2.oraclecloud.com", "organization": "M1"}}
+```
+
+**I preset sono provati solo contro simulatori** (`internal/mes`, test
+`TestPresetsValidate` e `TestRESTPaging`), non contro i sistemi veri: i nomi
+delle risorse e dei campi vanno verificati sul sistema del cliente prima
+della messa in servizio.
+
+| Preset | Parametri | Ordini | Consuntivi | Autenticazione |
+|---|---|---|---|---|
+| `oracle_fusion` | `host`, `organization` | `GET /fscmRestApi/resources/11.13.18.05/workOrders` con `expand=WorkOrderOperation`, `items`, `offset`/`limit` fino a `hasMore` falso | per fase, `POST …/operationTransactions` (`TransactionType` `COMPLETE`) | basic (o OAuth2 di Oracle IAM) |
+| `netsuite` | `account`, `client_id`, `certificate_id` | `POST /services/rest/query/v1/suiteql` (SuiteQL sulle `WorkOrd`, `Prefer: transient`), `items`, `links[rel=next]` | `POST /services/rest/record/v1/workOrder/{external_ref}/!transform/workOrderCompletion`, id dall'header `Location` | OAuth2 client credentials M2M, `private_key_jwt` PS256 |
+| `infor_m3` | `ion_url`, `token_url`, `client_id`, `service_account`, `facility` | `GET {ion_url}/M3/m3api-rest/v2/execute/PMS100MI/Select`, `results.0.records`, date `YYYYMMDD` | ordine `PMS050MI/RptReceipt`, fase `PMS070MI/RptOperation`, campi in query, `errorMessage` come rifiuto | OAuth2 password grant dell'ION API |
+| `epicor_kinetic` | `base_url`, `company` | `GET /api/v2/odata/{company}/Erp.BO.JobEntrySvc/JobEntries` (`$expand=JobOpers`), `value`, `@odata.nextLink` | `POST /api/v2/efx/{company}/OpenEdge/ReportQuantity` (una Epicor Function) | basic + `x-api-key` (secondo segreto) |
+| `sage_x3` | — | CSV (`;`, date `YYYYMMDD`): `MFGNUM`, `ITMREF`, `EXTQTY`, `UOM`, `STRDAT`, `ENDDAT` | CSV: `MFGNUM`, `ITMREF`, `CPLQTY`, `REJQTY`, `UOM`, `IPTDAT` | file nella cartella del connettore |
+
+Cosa deve configurare il cliente, lato ERP:
+
+- **Oracle Fusion Cloud SCM**: un utente d'integrazione con i ruoli di
+  lettura degli ordini di lavoro e di registrazione delle transazioni di
+  operazione (o un'applicazione confidenziale in Oracle IAM per OAuth2:
+  `auth: "oauth2"`, `oauth2.token_url`, `client_id`, `scope`);
+  `organization` è il codice dell'organizzazione di produzione. Aggiungere
+  al `q=` dell'URL degli ordini il filtro di stato desiderato. Gli ordini
+  senza fasi non hanno un endpoint nel preset (`push_url` da indicare).
+- **Oracle NetSuite**: abilitare *REST Web Services* e *OAuth 2.0*; creare
+  un'*Integration record* con il flusso *Client Credentials (Machine to
+  Machine)* (il suo client ID è `client_id`); caricare un certificato nel
+  *OAuth 2.0 Client Credentials Setup* legandolo a un ruolo con accesso agli
+  ordini di lavoro e alle loro chiusure (il suo ID è `certificate_id`, la
+  chiave privata PEM è il segreto). `account` è l'ID dell'account nella
+  forma dell'host (`1234567`, `1234567-sb1`). Il formato delle date di
+  SuiteQL segue le preferenze dell'utente (`date_layout`, `1/2/2006` nel
+  preset).
+- **Infor CloudSuite / M3**: creare in ION API un *backend service* e
+  scaricare il file `.ionapi`: `iu` + tenant è `ion_url`, `pu` + `ot` è
+  `token_url`, `ci` è `client_id`, `cs` è il segreto, `saak` è
+  `service_account`, `sask` è il secondo segreto; `facility` è il
+  FACI. I programmi MI (`PMS100MI`, `PMS050MI`, `PMS070MI`) e i loro campi
+  vanno verificati con *MI Test* sul sistema del cliente.
+- **Epicor Kinetic**: un'API key (*API Key Maintenance*, legata a un
+  *Access Scope* con `Erp.BO.JobEntrySvc` e la funzione) e un utente
+  d'integrazione; i consuntivi passano per una **Epicor Function** che il
+  cliente scrive (libreria `OpenEdge`, funzione `ReportQuantity`, con i
+  parametri `JobNum`, `OprSeq`, `Quantity`, `ScrapQuantity`) e che registra
+  la quantità con le regole dell'azienda (Labor o Job Receipt), perché un
+  consuntivo diretto via `Erp.BO.LaborSvc` richiede una sequenza di
+  chiamate di stato.
+- **Sage X3**: un modello di esportazione sugli ordini di produzione e uno
+  di importazione per la dichiarazione di produzione (*Suivi de
+  production*), in CSV con `;`, letti e scritti nella cartella del
+  connettore (`$OPENEDGE_ERP_DIR/{org}/{connector}/in` e `…/out`),
+  spostati da un lavoro pianificato del cliente o da una cartella
+  condivisa. Le API GraphQL di X3 non coprono in modo uniforme la
+  produzione tra le versioni: il CSV è la via comune.
+
 ### Connessioni in uscita
 
 Ogni URL che un'organizzazione o un amministratore fornisce alla piattaforma
-— i connettori ERP REST e SAP, l'URL del token OAuth, la lettura AODB
+— i connettori ERP REST, SAP, Dynamics 365 e Odoo, gli URL dei preset,
+l'URL del token OAuth, la lettura AODB
 (docs/modules/AIRPORT.md), i webhook, Slack, Teams, InfluxDB — segue
 un'unica policy (`internal/netguard`):
 
@@ -662,7 +907,7 @@ pagina dell'ordine (`GET /api/production-orders/:id`).
 | GET, POST, PUT, DELETE | `/api/traceability/lots[/:id]` | membri (cancellazione: admin) |
 | GET | `/api/traceability/lots/:id/trace?direction=&depth=&values=` | membri |
 | POST, DELETE | `/api/traceability/links[/:id]` | membri (cancellazione: admin) |
-| GET | `/api/erp/fields`, `/api/erp/connectors[/:id]`, `/api/erp/connectors/:id/runs` | membri |
+| GET | `/api/erp/fields`, `/api/erp/presets`, `/api/erp/connectors[/:id]`, `/api/erp/connectors/:id/runs` | membri |
 | POST, PUT, DELETE | `/api/erp/connectors[/:id]` | admin |
 | POST | `/api/erp/connectors/:id/run`, `/api/erp/connectors/:id/import` | admin |
 | GET | `/api/erp/connectors/:id/export.csv?mark=true&kind=operations` | admin |
@@ -686,7 +931,8 @@ openedge mes downtime pareto [--by reason|machine|shift|category|loss] [--from �
 openedge mes downtime reasons
 openedge mes spc list | chart <id> | sample <id> --values 10.02,9.98,10.01
 openedge mes trace <lot-id|lot-code> [--backward]
-openedge mes erp list | run <id> | import <id> orders.csv | export <id> [--mark]
+openedge mes erp list | presets | run <id> | import <id> orders.csv | export <id> [--mark]
+openedge mes erp create -f connettore.json   # anche con "config": {"preset": …} e "preset_params"
 ```
 
 Strumenti MCP: `list_production_orders`, `get_production_order`,
@@ -726,6 +972,17 @@ Strumenti MCP: `list_production_orders`, `get_production_order`,
   volta con gli id di SAP conservati, un ordine senza ciclo consuntivato
   sulla fase predefinita, nulla inviato due volte, 409 senza
   `ENCRYPTION_KEY`; un connettore REST che consuntiva le fasi.
+- `internal/mes`, Dynamics 365, Odoo e preset: un Entra ID e un Business
+  Central `httptest` (token in cache e rinnovato dopo un 401, due pagine
+  `@odata.nextLink`, un consuntivo con i soli campi mappati e il suo id),
+  la vista Finance and Operations (URL, `dataAreaId`, scope); la
+  paginazione REST `offset`/`hasMore`, `page` e `links[rel=next]` con una
+  lettura in `POST`; ogni preset riempito è un connettore valido senza
+  segnaposto; l'asserzione `private_key_jwt` (PS256, `kid`, scope); un Odoo
+  JSON-RPC (`authenticate`, `fields_get` 16 e 17, pagine di
+  `mrp.production` con i work order, `write`, un rifiuto); su Postgres un
+  ordine Odoo con due work order consuntivati una volta ciascuno e uno senza
+  consuntivato sull'ordine, nulla inviato due volte.
 - `internal/mes`, alta disponibilità: due runtime sullo stesso database che
   campionano gli stessi valori salvano un sottogruppo per slot (carte per
   variabili e p).

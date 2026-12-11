@@ -59,41 +59,87 @@ type ConnectorConfig struct {
 	// kept with the confirmation.
 	ConfirmationIDPath string `json:"confirmation_id_path,omitempty"`
 
+	// REST authentication: "" (the secret as a token in AuthHeader, the
+	// default), basic (Username and the secret), oauth2 (OAuth2) or none.
+	Auth     string        `json:"auth,omitempty"`
+	Username string        `json:"username,omitempty"`
+	OAuth2   *OAuth2Config `json:"oauth2,omitempty"`
+	// APIKeyHeader sends the connector's second secret in this header
+	// (Epicor Kinetic: x-api-key), alongside the authentication above.
+	APIKeyHeader string `json:"api_key_header,omitempty"`
+	// Headers are fixed, non-secret headers sent with every call.
+	Headers map[string]string `json:"headers,omitempty"`
+	// PullMethod: GET (default) or POST with PullBody (a query API:
+	// NetSuite SuiteQL).
+	PullMethod string `json:"pull_method,omitempty"`
+	PullBody   string `json:"pull_body,omitempty"`
+	// Paging is how the orders' pages are followed (one page without it).
+	Paging *Paging `json:"paging,omitempty"`
+	// PushEncoding: json (default, the body) or query (the confirmation's
+	// fields as URL query parameters of a POST: Infor M3 MI transactions).
+	PushEncoding string `json:"push_encoding,omitempty"`
+	// MappedOnly sends only the confirmation fields the mapping names (an
+	// OData entity refuses properties it does not have).
+	MappedOnly bool `json:"mapped_only,omitempty"`
+	// ConfirmationExtra are fixed fields added to every confirmation
+	// (dataAreaId, OrganizationCode, a journal name, FACI).
+	ConfirmationExtra map[string]interface{} `json:"confirmation_extra,omitempty"`
+	// ConfirmationErrorPath: a 2xx answer with a value there is a refusal
+	// (an ERP that answers 200 with an error message: Infor M3).
+	ConfirmationErrorPath string `json:"confirmation_error_path,omitempty"`
+	// Preset is the preset the connector was made from (presets.go):
+	// recorded, its values are the connector's own and edited freely.
+	Preset string `json:"preset,omitempty"`
+
 	// SAP (kind sap): OData v2 or v4 services, docs/modules/MES.md "SAP".
 	SAP *SAPConfig `json:"sap,omitempty"`
+	// Dynamics (kind dynamics): Microsoft Dynamics 365 Business Central or
+	// Finance and Operations, docs/modules/MES.md "Microsoft Dynamics 365".
+	Dynamics *DynamicsConfig `json:"dynamics,omitempty"`
+	// Odoo (kind odoo): JSON-RPC, docs/modules/MES.md "Odoo".
+	Odoo *OdooConfig `json:"odoo,omitempty"`
 }
 
 // Connector is an ERP connector.
 type Connector struct {
 	ID         int             `json:"id"`
 	Name       string          `json:"name"`
-	Kind       string          `json:"kind"` // rest | csv
+	Kind       string          `json:"kind"` // rest | csv | sap | dynamics | odoo
 	Config     ConnectorConfig `json:"config"`
 	Mapping    erp.Mapping     `json:"mapping"`
 	IntervalS  int             `json:"interval_s"`
 	Enabled    bool            `json:"enabled"`
 	HasSecret  bool            `json:"has_secret"`
+	HasSecret2 bool            `json:"has_secret2"`
 	LastRunAt  *time.Time      `json:"last_run_at,omitempty"`
 	LastStatus string          `json:"last_status"`
 	LastError  string          `json:"last_error,omitempty"`
 	// Secret is write-only: the token sent to the ERP, kept encrypted.
 	Secret *string `json:"secret,omitempty"`
-	OrgID  int     `json:"-"`
-	secret string
+	// Secret2 is write-only too: a second secret (an API key sent in
+	// api_key_header, the password of OAuth2's password grant).
+	Secret2 *string `json:"secret2,omitempty"`
+	// PresetParams fill a preset's {placeholders} when it is applied
+	// (write-only, not kept).
+	PresetParams map[string]string `json:"preset_params,omitempty"`
+	OrgID        int               `json:"-"`
+	secret       string
+	secret2      string
 }
 
-const connCols = `id, org_id, name, kind, config, mapping, interval_s, enabled, secret, last_run_at, last_status, last_error`
+const connCols = `id, org_id, name, kind, config, mapping, interval_s, enabled, secret, secret2, last_run_at, last_status, last_error`
 
 func scanConnector(sc interface{ Scan(...interface{}) error }) (*Connector, error) {
 	var c Connector
 	var cfg, mp []byte
 	var last sql.NullTime
-	if err := sc.Scan(&c.ID, &c.OrgID, &c.Name, &c.Kind, &cfg, &mp, &c.IntervalS, &c.Enabled, &c.secret, &last, &c.LastStatus, &c.LastError); err != nil {
+	if err := sc.Scan(&c.ID, &c.OrgID, &c.Name, &c.Kind, &cfg, &mp, &c.IntervalS, &c.Enabled, &c.secret, &c.secret2, &last, &c.LastStatus, &c.LastError); err != nil {
 		return nil, err
 	}
 	_ = json.Unmarshal(cfg, &c.Config)
 	_ = json.Unmarshal(mp, &c.Mapping)
 	c.HasSecret = c.secret != ""
+	c.HasSecret2 = c.secret2 != ""
 	c.LastRunAt = timePtr(last)
 	return &c, nil
 }
@@ -144,8 +190,10 @@ func checkConnector(c *Connector) error {
 	if c.Name == "" || len(c.Name) > 80 {
 		return invalid("name: 1 to 80 characters")
 	}
-	if c.Kind != "rest" && c.Kind != "csv" && c.Kind != "sap" {
-		return invalid("kind: rest, csv or sap")
+	switch c.Kind {
+	case "rest", "csv", "sap", "dynamics", "odoo":
+	default:
+		return invalid("kind: rest, csv, sap, dynamics or odoo")
 	}
 	if c.IntervalS != 0 && c.IntervalS < 60 {
 		return invalid("interval_s: 0 (manual runs only) or at least 60")
@@ -162,12 +210,29 @@ func checkConnector(c *Connector) error {
 	if len(c.Config.ConfirmationIDPath) > 120 {
 		return invalid("confirmation_id_path: up to 120 characters")
 	}
+	if err := checkREST(c); err != nil {
+		return err
+	}
 	if c.Kind == "sap" {
 		if err := checkSAP(c); err != nil {
 			return err
 		}
 	} else {
 		c.Config.SAP = nil
+	}
+	if c.Kind == "dynamics" {
+		if err := checkDynamics(c); err != nil {
+			return err
+		}
+	} else {
+		c.Config.Dynamics = nil
+	}
+	if c.Kind == "odoo" {
+		if err := checkOdoo(c); err != nil {
+			return err
+		}
+	} else {
+		c.Config.Odoo = nil
 	}
 	if _, err := erp.Delimiter(c.Config.Delimiter); err != nil {
 		return invalid("%v", err)
@@ -195,31 +260,48 @@ func checkConnector(c *Connector) error {
 // SaveConnector creates (id 0) or changes a connector. The secret is
 // encrypted; an absent secret keeps the stored one, an empty one removes it.
 func (s *Store) SaveConnector(ctx context.Context, org, id int, c *Connector) (*Connector, error) {
+	if id == 0 && c.Config.Preset != "" {
+		// A preset fills what the connector leaves empty, once, when it is
+		// made; afterwards its values are the connector's own.
+		if err := ApplyPreset(c, c.Config.Preset, c.PresetParams); err != nil {
+			return nil, err
+		}
+	}
 	if err := checkConnector(c); err != nil {
 		return nil, err
 	}
 	cfg, _ := json.Marshal(c.Config)
 	mp, _ := json.Marshal(c.Mapping)
-	secretSet, secret := false, ""
-	if c.Secret != nil {
-		secretSet = true
-		if *c.Secret != "" {
-			enc, err := crypto.Encrypt(*c.Secret)
-			if err != nil {
-				return nil, fmt.Errorf("encrypting the secret: %w", err)
-			}
-			secret = enc
+	encrypt := func(p *string) (bool, string, error) {
+		if p == nil {
+			return false, "", nil
 		}
+		if *p == "" {
+			return true, "", nil
+		}
+		enc, err := crypto.Encrypt(*p)
+		if err != nil {
+			return false, "", fmt.Errorf("encrypting the secret: %w", err)
+		}
+		return true, enc, nil
 	}
-	var err error
+	secretSet, secret, err := encrypt(c.Secret)
+	if err != nil {
+		return nil, err
+	}
+	secret2Set, secret2, err := encrypt(c.Secret2)
+	if err != nil {
+		return nil, err
+	}
 	if id == 0 {
-		err = s.DB.QueryRowContext(ctx, `INSERT INTO erp_connectors (org_id, name, kind, config, mapping, interval_s, enabled, secret)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, org, c.Name, c.Kind, cfg, mp, c.IntervalS, c.Enabled, secret).Scan(&id)
+		err = s.DB.QueryRowContext(ctx, `INSERT INTO erp_connectors (org_id, name, kind, config, mapping, interval_s, enabled, secret, secret2)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, org, c.Name, c.Kind, cfg, mp, c.IntervalS, c.Enabled, secret, secret2).Scan(&id)
 	} else {
 		var res sql.Result
 		res, err = s.DB.ExecContext(ctx, `UPDATE erp_connectors SET name=$3, kind=$4, config=$5, mapping=$6, interval_s=$7, enabled=$8,
-			secret = CASE WHEN $9 THEN $10 ELSE secret END, updated_at=NOW() WHERE id = $1 AND org_id = $2`,
-			id, org, c.Name, c.Kind, cfg, mp, c.IntervalS, c.Enabled, secretSet, secret)
+			secret = CASE WHEN $9 THEN $10 ELSE secret END, secret2 = CASE WHEN $11 THEN $12 ELSE secret2 END, updated_at=NOW()
+			WHERE id = $1 AND org_id = $2`,
+			id, org, c.Name, c.Kind, cfg, mp, c.IntervalS, c.Enabled, secretSet, secret, secret2Set, secret2)
 		if err == nil {
 			if n, _ := res.RowsAffected(); n == 0 {
 				return nil, ErrNotFound
@@ -779,56 +861,24 @@ func (s *Store) connectorDir(c *Connector, sub string) string {
 	return filepath.Join(ERPDir, fmt.Sprint(c.OrgID), fmt.Sprint(c.ID), sub)
 }
 
-// erpHTTP dials under the outbound policy at every connection and every
-// redirect (internal/netguard).
-var erpHTTP = netguard.NewClient(30 * time.Second)
-
-func (s *Store) authorize(req *http.Request, c *Connector) error {
-	if c.secret == "" {
-		return nil
-	}
-	tok, err := crypto.Decrypt(c.secret)
-	if err != nil {
-		return fmt.Errorf("the connector's secret cannot be read: %w", err)
-	}
-	h := c.Config.AuthHeader
-	if h == "" {
-		h = "Authorization"
-	}
-	prefix := c.Config.AuthPrefix
-	if prefix == "" && strings.EqualFold(h, "Authorization") {
-		prefix = "Bearer"
-	}
-	if prefix != "" {
-		tok = prefix + " " + tok
-	}
-	req.Header.Set(h, tok)
-	return nil
-}
-
 // Run runs a connector once: import, then export of the confirmations.
 func (s *Store) Run(ctx context.Context, org int, c *Connector, by string) ([]*RunResult, error) {
 	var out []*RunResult
 	switch c.Kind {
 	case "rest":
-		if c.Config.PullURL != "" {
-			res, err := s.pullREST(ctx, org, c, by)
-			s.logRun(ctx, c, res, err)
-			if err != nil {
-				return append(out, res), err
-			}
-			out = append(out, res)
-		}
-		if c.Config.PushURL != "" {
-			res, err := s.pushREST(ctx, org, c)
-			s.logRun(ctx, c, res, err)
-			out = append(out, res)
-			if err != nil {
-				return out, err
-			}
-		}
+		return s.runREST(ctx, org, c, by)
 	case "sap":
 		return s.runSAP(ctx, org, c, by)
+	case "dynamics":
+		rc, err := c.Config.Dynamics.restView(c)
+		if err != nil {
+			res := &RunResult{Direction: "import"}
+			s.logRun(ctx, c, res, err)
+			return []*RunResult{res}, err
+		}
+		return s.runREST(ctx, org, rc, by)
+	case "odoo":
+		return s.runOdoo(ctx, org, c, by)
 	case "csv":
 		res, err := s.importDir(ctx, org, c, by)
 		s.logRun(ctx, c, res, err)
@@ -844,117 +894,6 @@ func (s *Store) Run(ctx context.Context, org int, c *Connector, by string) ([]*R
 		}
 	}
 	return out, nil
-}
-
-func (s *Store) pullREST(ctx context.Context, org int, c *Connector, by string) (*RunResult, error) {
-	res := &RunResult{Direction: "import"}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.Config.PullURL, nil)
-	if err != nil {
-		return res, err
-	}
-	req.Header.Set("Accept", "application/json")
-	if err = s.authorize(req, c); err != nil {
-		return res, err
-	}
-	resp, err := erpHTTP.Do(req)
-	if err != nil {
-		return res, fmt.Errorf("pull: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 20<<20))
-	if err != nil {
-		return res, err
-	}
-	if resp.StatusCode/100 != 2 {
-		return res, fmt.Errorf("pull: the ERP answered %d", resp.StatusCode)
-	}
-	recs, err := erp.ParseJSON(body, c.Config.ItemsPath, &c.Mapping)
-	if err != nil {
-		return res, fmt.Errorf("pull: %w", err)
-	}
-	return s.ImportRecords(ctx, org, c, recs, by), nil
-}
-
-func (s *Store) pushREST(ctx context.Context, org int, c *Connector) (*RunResult, error) {
-	res := &RunResult{Direction: "export"}
-	pending, err := s.PendingConfirmations(ctx, org, c)
-	if err != nil {
-		return res, err
-	}
-	for i := range pending {
-		o := &pending[i]
-		conf := confirmationOf(o)
-		conf.Labor = s.laborOf(ctx, org, o.ID, 0)
-		doc := conf.JSON(&c.Mapping, c.Config.DateLayout)
-		if !s.claimConfirmation(ctx, org, c, false, o.ID, doc) {
-			continue // another run is sending it
-		}
-		// The ERP can deduplicate on the key: the same confirmation is sent
-		// with the same key when a run is repeated after a failure.
-		extID, perr := s.postJSON(ctx, c, c.Config.PushURL, fmt.Sprintf("openedge-%d-%d-%d", org, c.ID, o.ID), doc)
-		s.settleConfirmation(ctx, c, false, o.ID, extID, perr)
-		if perr != nil {
-			res.Errors++
-			res.note("order %s: %v", o.Code, perr)
-			continue
-		}
-		res.Created++
-		res.Orders = append(res.Orders, o.Code)
-	}
-	ops, err := s.PendingOperationConfirmations(ctx, org, c)
-	if err != nil {
-		return res, err
-	}
-	target := c.Config.OperationPushURL
-	if target == "" {
-		target = c.Config.PushURL
-	}
-	st := &erp.JSONStyle{Layout: c.Config.DateLayout}
-	for i := range ops {
-		p := &ops[i]
-		conf := operationConfirmationOf(&p.Order, &p.Operation)
-		conf.Labor = s.laborOf(ctx, org, p.Order.ID, p.Operation.ID)
-		doc := conf.JSON(&c.Mapping, st)
-		if !s.claimConfirmation(ctx, org, c, true, p.Operation.ID, doc) {
-			continue
-		}
-		extID, perr := s.postJSON(ctx, c, target, fmt.Sprintf("openedge-%d-%d-op-%d", org, c.ID, p.Operation.ID), doc)
-		s.settleConfirmation(ctx, c, true, p.Operation.ID, extID, perr)
-		if perr != nil {
-			res.Errors++
-			res.note("order %s operation %s: %v", p.Order.Code, conf.Operation, perr)
-			continue
-		}
-		res.Created++
-		res.Orders = append(res.Orders, p.Order.Code+"/"+conf.Operation)
-	}
-	return res, nil
-}
-
-// postJSON POSTs a confirmation and answers the id the ERP gave it (at
-// confirmation_id_path, "" without one).
-func (s *Store) postJSON(ctx context.Context, c *Connector, target, key string, doc interface{}) (string, error) {
-	b, _ := json.Marshal(doc)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(b))
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Idempotency-Key", key)
-	if err = s.authorize(req, c); err != nil {
-		return "", err
-	}
-	resp, err := doTracked(erpHTTP, req)
-	if err != nil {
-		return "", err
-	}
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	_ = resp.Body.Close()
-	if resp.StatusCode/100 != 2 {
-		return "", fmt.Errorf("the ERP answered %d", resp.StatusCode)
-	}
-	return erp.IDFromAnswer(body, c.Config.ConfirmationIDPath), nil
 }
 
 // importDir reads every *.csv in the connector's in directory, oldest

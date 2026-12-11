@@ -78,6 +78,7 @@ func registerMES(router *gin.Engine, database *sql.DB) {
 	erpGrp.Use(middleware.RequireAuth, middleware.OrganizationContext(), middleware.RequireModule(database, modules.ProductionOrders))
 	{
 		erpGrp.GET("/fields", h.ERPFields)
+		erpGrp.GET("/presets", h.ERPPresets)
 		erpGrp.GET("/connectors", h.ListConnectors)
 		erpGrp.POST("/connectors", admin, h.SaveConnector)
 		erpGrp.GET("/connectors/:id", h.GetConnector)

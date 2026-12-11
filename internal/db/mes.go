@@ -332,11 +332,16 @@ func MigrateMES(ctx context.Context, db *sql.DB) {
 			log.Printf("Warning: MES migration: %v", err)
 		}
 	}
-	// Widened checks: order events of operations, SAP connectors.
+	// Widened checks: order events of operations, SAP, Dynamics and Odoo connectors.
 	widenCheck(ctx, db, "order_events", "order_events_kind_check", "'operation'",
 		`CHECK (kind IN ('status','quantity','note','operation'))`)
-	widenCheck(ctx, db, "erp_connectors", "erp_connectors_kind_check", "'sap'",
-		`CHECK (kind IN ('rest','csv','sap'))`)
+	widenCheck(ctx, db, "erp_connectors", "erp_connectors_kind_check", "'odoo'",
+		`CHECK (kind IN ('rest','csv','sap','dynamics','odoo'))`)
+	// A connector's second secret (an API key header, the password of an
+	// OAuth2 password grant), encrypted as the first.
+	if _, err := db.ExecContext(ctx, `ALTER TABLE erp_connectors ADD COLUMN IF NOT EXISTS secret2 TEXT NOT NULL DEFAULT ''`); err != nil {
+		log.Printf("Warning: MES migration erp_connectors.secret2: %v", err)
+	}
 	// Downtime nobody justified is a loss of its own in the OEE loss tree.
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO oee_loss_categories (code, loss_pillar, display_label, color)

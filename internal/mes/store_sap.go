@@ -248,35 +248,11 @@ func (ss *sapSession) authorize(ctx context.Context, req *http.Request) error {
 	return nil
 }
 
-// oauthToken fetches an access token with the client credentials grant.
+// oauthToken fetches an access token with the client credentials grant
+// (cached across runs until it expires: OAuth2Config.Token).
 func (ss *sapSession) oauthToken(ctx context.Context) (string, error) {
-	form := url.Values{"grant_type": {"client_credentials"}}
-	if ss.sc.Scope != "" {
-		form.Set("scope", ss.sc.Scope)
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ss.sc.TokenURL, strings.NewReader(form.Encode()))
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept", "application/json")
-	req.SetBasicAuth(url.QueryEscape(ss.sc.ClientID), url.QueryEscape(ss.secret))
-	resp, err := ss.client.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("token: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if resp.StatusCode/100 != 2 {
-		return "", fmt.Errorf("token: the authorization server answered %d", resp.StatusCode)
-	}
-	var tok struct {
-		AccessToken string `json:"access_token"`
-	}
-	if json.Unmarshal(body, &tok) != nil || tok.AccessToken == "" {
-		return "", errors.New("token: no access_token in the answer")
-	}
-	return tok.AccessToken, nil
+	o := &OAuth2Config{TokenURL: ss.sc.TokenURL, ClientID: ss.sc.ClientID, Scope: ss.sc.Scope, Grant: "client_credentials", ClientAuth: "basic"}
+	return o.Token(ctx, ss.client, ss.secret, "")
 }
 
 // sapAnswer is what a GET answered.

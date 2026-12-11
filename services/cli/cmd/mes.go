@@ -424,7 +424,48 @@ var mesTraceCmd = &cobra.Command{
 	},
 }
 
-var mesERPCmd = &cobra.Command{Use: "erp", Short: "ERP connectors: REST pull/push, CSV import/export"}
+var mesERPCmd = &cobra.Command{Use: "erp",
+	Short: "ERP connectors: REST (with presets), CSV, SAP, Microsoft Dynamics 365, Odoo"}
+
+var mesERPPresetsCmd = &cobra.Command{
+	Use:   "presets",
+	Short: "List the presets for well-known ERPs (Oracle Fusion, NetSuite, Infor M3, Epicor Kinetic, Sage X3)",
+	RunE: func(cmd *cobra.Command, args []string) error {
+		raw, err := GetClient().RawGet("/api/erp/presets")
+		if err != nil {
+			return err
+		}
+		fmt.Println(prettyJSON(raw))
+		return nil
+	},
+}
+
+var mesERPFile string
+
+var mesERPCreateCmd = &cobra.Command{
+	Use:   "create -f connector.json",
+	Short: `Create a connector from a JSON document (kind rest|csv|sap|dynamics|odoo; "config": {"preset": …} with "preset_params")`,
+	Args:  cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if mesERPFile == "" {
+			return fmt.Errorf("-f connector.json is required")
+		}
+		b, err := os.ReadFile(mesERPFile)
+		if err != nil {
+			return err
+		}
+		var doc map[string]interface{}
+		if err := json.Unmarshal(b, &doc); err != nil {
+			return fmt.Errorf("%s: not JSON: %w", mesERPFile, err)
+		}
+		raw, err := GetClient().RawPost("/api/erp/connectors", doc)
+		if err != nil {
+			return err
+		}
+		fmt.Println(prettyJSON(raw))
+		return nil
+	},
+}
 
 var mesERPListCmd = &cobra.Command{
 	Use:   "list",
@@ -532,7 +573,8 @@ func init() {
 	mesSPCCmd.AddCommand(mesSPCListCmd, mesSPCChartCmd, mesSPCSampleCmd)
 	mesTraceCmd.Flags().BoolVar(&mesBackward, "backward", false, "what the lot is made of, instead of where it went")
 	mesERPExportCmd.Flags().BoolVar(&mesMark, "mark", false, "count the exported confirmations as sent")
-	mesERPCmd.AddCommand(mesERPListCmd, mesERPRunCmd, mesERPImportCmd, mesERPExportCmd)
+	mesERPCreateCmd.Flags().StringVarP(&mesERPFile, "file", "f", "", "the connector as JSON (it may hold the secrets: keep the file private)")
+	mesERPCmd.AddCommand(mesERPListCmd, mesERPPresetsCmd, mesERPCreateCmd, mesERPRunCmd, mesERPImportCmd, mesERPExportCmd)
 	mesCmd.AddCommand(mesOrdersCmd, mesDowntimeCmd, mesSPCCmd, mesTraceCmd, mesERPCmd)
 	rootCmd.AddCommand(mesCmd)
 }
