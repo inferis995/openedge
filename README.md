@@ -28,7 +28,8 @@ clienti, oppure installarlo su un singolo PC in reparto.
   un'app mobile con notifiche push.
 - **MES**: ordini di produzione, cicli di lavoro, pannello operatore, fermi,
   OEE, SPC, genealogia dei lotti, batch ISA-88, schedulazione a capacità
-  finita, connettori ERP e SAP.
+  finita, connettori ERP (REST, CSV, SAP, Dynamics 365, Odoo e preset per
+  Oracle, NetSuite, Infor, Epicor, Sage).
 - **Edifici ed energia**: BACnet e KNX, diagnostica guasti HVAC, gestione
   dell'energia ISO 50001, utility e aeroporti.
 - **Sicurezza OT e compliance**: assessment NIS2 / IEC 62443, inventario degli

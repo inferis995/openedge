@@ -3,12 +3,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeftRight, Plus, Pencil, Trash2, Play, Upload, Download } from 'lucide-react';
 
-import { mesApi, type Connector } from '@/api/mes';
+import { mesApi, type Connector, type ConnectorKind } from '@/api/mes';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { saveBlob } from '@/lib/download';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -25,6 +26,8 @@ const ErpConnectorsPage = () => {
     const { isAdmin } = useAuthStore();
     const { data: list = [] } = useQuery({ queryKey: ['mes-erp'], queryFn: mesApi.connectors, refetchInterval: 30_000 });
     const { data: fields } = useQuery({ queryKey: ['mes-erp-fields'], queryFn: mesApi.erpFields });
+    const { data: presets = [] } = useQuery({ queryKey: ['mes-erp-presets'], queryFn: mesApi.erpPresets, staleTime: 3_600_000 });
+    const [advanced, setAdvanced] = useState<string | null>(null);
     const [edit, setEdit] = useState<Partial<Connector> | null>(null);
     const [runsOf, setRunsOf] = useState<number | null>(null);
     const fileRef = useRef<HTMLInputElement>(null);
@@ -34,7 +37,7 @@ const ErpConnectorsPage = () => {
 
     const save = useMutation({
         mutationFn: () => mesApi.saveConnector(edit!),
-        onSuccess: () => { refresh(); setEdit(null); },
+        onSuccess: () => { refresh(); setEdit(null); setAdvanced(null); },
         onError: (e) => showApiError(e, t('mes.erp.save_failed')),
     });
     const run = useMutation({
@@ -68,6 +71,18 @@ const ErpConnectorsPage = () => {
     };
     const cfg = edit?.config ?? {};
     const setCfg = (p: Partial<Connector['config']>) => setEdit({ ...edit, config: { ...cfg, ...p } });
+    const dyn = cfg.dynamics ?? {};
+    const setDyn = (p: Partial<NonNullable<Connector['config']['dynamics']>>) => setCfg({ dynamics: { ...dyn, ...p } });
+    const odoo = cfg.odoo ?? {};
+    const setOdoo = (p: Partial<NonNullable<Connector['config']['odoo']>>) => setCfg({ odoo: { ...odoo, ...p } });
+    const sap = (cfg.sap ?? {}) as Record<string, string>;
+    const setSap = (p: Record<string, string>) => setCfg({ sap: { ...sap, ...p } });
+    const oauth = cfg.oauth2 ?? {};
+    const preset = presets.find((p) => p.id === cfg.preset);
+    const setParam = (k: string, v: string) => setEdit({ ...edit, preset_params: { ...(edit?.preset_params ?? {}), [k]: v } });
+    const secretField = (label: string) => (
+        <Field label={label}><Input type="password" autoComplete="new-password" value={edit?.secret ?? ''} placeholder={edit?.has_secret ? '••••••••' : ''} onChange={(e) => setEdit({ ...edit, secret: e.target.value })} /></Field>
+    );
 
     return (
         <div className="space-y-6">
@@ -147,7 +162,7 @@ const ErpConnectorsPage = () => {
                     </div>
                 </DialogContent>
             </Dialog>
-            <Dialog open={!!edit} onOpenChange={(o) => !o && setEdit(null)}>
+            <Dialog open={!!edit} onOpenChange={(o) => { if (!o) { setEdit(null); setAdvanced(null); } }}>
                 <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
                     <DialogHeader><DialogTitle>{edit?.id ? t('mes.erp.edit') : t('mes.erp.new')}</DialogTitle></DialogHeader>
                     {edit && (
@@ -155,22 +170,81 @@ const ErpConnectorsPage = () => {
                             <div className="grid gap-3 sm:grid-cols-3">
                                 <Field label={t('mes.erp.name')}><Input value={edit.name ?? ''} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
                                 <Field label={t('mes.erp.kind')}>
-                                    <NativeSelect value={edit.kind} onChange={(e) => setEdit({ ...edit, kind: e.target.value as 'rest' | 'csv' })}>
+                                    <NativeSelect value={edit.kind} onChange={(e) => setEdit({ ...edit, kind: e.target.value as ConnectorKind, config: { ...cfg, preset: undefined } })}>
                                         <option value="csv">CSV</option>
                                         <option value="rest">REST (JSON)</option>
+                                        <option value="sap">SAP S/4HANA (OData)</option>
+                                        <option value="dynamics">Microsoft Dynamics 365</option>
+                                        <option value="odoo">Odoo (JSON-RPC)</option>
                                     </NativeSelect>
                                 </Field>
                                 <Field label={t('mes.erp.interval')}><Input type="number" min={0} value={edit.interval_s ?? 0} onChange={(e) => setEdit({ ...edit, interval_s: Number(e.target.value) })} /></Field>
                             </div>
-                            {edit.kind === 'rest' ? (
+                            {!edit.id && (edit.kind === 'rest' || edit.kind === 'csv') && (
+                                <div className="space-y-2 rounded-md border p-3">
+                                    <Field label={t('mes.erp.preset')}>
+                                        <NativeSelect value={cfg.preset ?? ''} onChange={(e) => {
+                                            const p = presets.find((x) => x.id === e.target.value);
+                                            setEdit({ ...edit, kind: p?.kind ?? edit.kind, preset_params: {}, config: { ...cfg, preset: p?.id } });
+                                        }}>
+                                            <option value="">{t('mes.erp.no_preset')}</option>
+                                            {presets.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+                                        </NativeSelect>
+                                    </Field>
+                                    {preset && (
+                                        <>
+                                            <div className="grid gap-3 sm:grid-cols-2">
+                                                {(preset.params ?? []).map((k) => (
+                                                    <Field key={k} label={k}><Input value={edit.preset_params?.[k] ?? ''} onChange={(e) => setParam(k, e.target.value)} /></Field>
+                                                ))}
+                                            </div>
+                                            <p className="text-xs text-muted-foreground">{t('mes.erp.preset_hint', { secret: preset.secret, secret2: preset.secret2 ?? '—' })}</p>
+                                        </>
+                                    )}
+                                </div>
+                            )}
+                            {edit.kind === 'rest' && !preset && (
                                 <div className="grid gap-3 sm:grid-cols-2">
                                     <Field label={t('mes.erp.pull_url')}><Input value={cfg.pull_url ?? ''} onChange={(e) => setCfg({ pull_url: e.target.value })} placeholder="https://erp.example.com/api/orders" /></Field>
                                     <Field label={t('mes.erp.items_path')}><Input value={cfg.items_path ?? ''} onChange={(e) => setCfg({ items_path: e.target.value })} placeholder="d.results" /></Field>
                                     <Field label={t('mes.erp.push_url')}><Input value={cfg.push_url ?? ''} onChange={(e) => setCfg({ push_url: e.target.value })} /></Field>
-                                    <Field label={t('mes.erp.auth_header')}><Input value={cfg.auth_header ?? ''} onChange={(e) => setCfg({ auth_header: e.target.value })} placeholder="Authorization" /></Field>
-                                    <Field label={t('mes.erp.secret')}><Input type="password" autoComplete="new-password" value={edit.secret ?? ''} placeholder={edit.has_secret ? '••••••••' : ''} onChange={(e) => setEdit({ ...edit, secret: e.target.value })} /></Field>
+                                    <Field label={t('mes.erp.paging')}>
+                                        <NativeSelect value={cfg.paging?.mode ?? 'none'} onChange={(e) => setCfg({ paging: e.target.value === 'none' ? undefined : { ...(cfg.paging ?? {}), mode: e.target.value as 'next_link' | 'offset' | 'page' } })}>
+                                            <option value="none">{t('mes.erp.paging_none')}</option>
+                                            <option value="next_link">next link (@odata.nextLink, links[rel=next])</option>
+                                            <option value="offset">offset / limit</option>
+                                            <option value="page">page</option>
+                                        </NativeSelect>
+                                    </Field>
+                                    <Field label={t('mes.erp.auth')}>
+                                        <NativeSelect value={cfg.auth || 'token'} onChange={(e) => setCfg({ auth: e.target.value as 'token' | 'basic' | 'oauth2' | 'none' })}>
+                                            <option value="token">{t('mes.erp.auth_token')}</option>
+                                            <option value="basic">Basic</option>
+                                            <option value="oauth2">OAuth2 (client credentials)</option>
+                                            <option value="none">{t('mes.erp.auth_none')}</option>
+                                        </NativeSelect>
+                                    </Field>
+                                    {(cfg.auth || 'token') === 'token' && <Field label={t('mes.erp.auth_header')}><Input value={cfg.auth_header ?? ''} onChange={(e) => setCfg({ auth_header: e.target.value })} placeholder="Authorization" /></Field>}
+                                    {cfg.auth === 'basic' && <Field label={t('mes.erp.username')}><Input value={cfg.username ?? ''} onChange={(e) => setCfg({ username: e.target.value })} /></Field>}
+                                    {cfg.auth === 'oauth2' && (
+                                        <>
+                                            <Field label="Token URL"><Input value={oauth.token_url ?? ''} onChange={(e) => setCfg({ oauth2: { ...oauth, token_url: e.target.value } })} placeholder="https://login.example.com/oauth2/token" /></Field>
+                                            <Field label="Client ID"><Input value={oauth.client_id ?? ''} onChange={(e) => setCfg({ oauth2: { ...oauth, client_id: e.target.value } })} /></Field>
+                                            <Field label="Scope"><Input value={oauth.scope ?? ''} onChange={(e) => setCfg({ oauth2: { ...oauth, scope: e.target.value } })} /></Field>
+                                        </>
+                                    )}
+                                    {secretField(cfg.auth === 'oauth2' ? t('mes.erp.client_secret') : cfg.auth === 'basic' ? t('mes.erp.password') : t('mes.erp.secret'))}
+                                    <Field label={t('mes.erp.api_key_header')}><Input value={cfg.api_key_header ?? ''} onChange={(e) => setCfg({ api_key_header: e.target.value })} placeholder="x-api-key" /></Field>
+                                    <Field label={t('mes.erp.secret2')}><Input type="password" autoComplete="new-password" value={edit.secret2 ?? ''} placeholder={edit.has_secret2 ? '••••••••' : ''} onChange={(e) => setEdit({ ...edit, secret2: e.target.value })} /></Field>
                                 </div>
-                            ) : (
+                            )}
+                            {edit.kind === 'rest' && preset && (
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                    {secretField(t('mes.erp.secret'))}
+                                    {preset.secret2 && <Field label={t('mes.erp.secret2')}><Input type="password" autoComplete="new-password" value={edit.secret2 ?? ''} onChange={(e) => setEdit({ ...edit, secret2: e.target.value })} /></Field>}
+                                </div>
+                            )}
+                            {edit.kind === 'csv' && (
                                 <div className="grid gap-3 sm:grid-cols-2">
                                     <Field label={t('mes.erp.delimiter')}>
                                         <NativeSelect value={cfg.delimiter ?? ';'} onChange={(e) => setCfg({ delimiter: e.target.value })}>
@@ -178,6 +252,79 @@ const ErpConnectorsPage = () => {
                                         </NativeSelect>
                                     </Field>
                                     <p className="text-xs text-muted-foreground">{t('mes.erp.dir_hint', { dir: `${fields?.directory ?? ''}/{org}/{id}/in|out` })}</p>
+                                </div>
+                            )}
+                            {edit.kind === 'sap' && (
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                    <Field label={t('mes.erp.sap_orders')}><Input value={sap.order_service_url ?? ''} onChange={(e) => setSap({ order_service_url: e.target.value })} placeholder="https://s4.example.com/sap/opu/odata/sap/API_PRODUCTION_ORDER_2_SRV" /></Field>
+                                    <Field label={t('mes.erp.sap_confirmations')}><Input value={sap.confirmation_service_url ?? ''} onChange={(e) => setSap({ confirmation_service_url: e.target.value })} placeholder="https://s4.example.com/sap/opu/odata/sap/API_PROD_ORDER_CONFIRMATION_2_SRV" /></Field>
+                                    <Field label={t('mes.erp.username')}><Input value={sap.username ?? ''} onChange={(e) => setSap({ username: e.target.value })} /></Field>
+                                    <Field label="sap-client"><Input value={sap.client ?? ''} onChange={(e) => setSap({ client: e.target.value })} placeholder="100" /></Field>
+                                    {secretField(t('mes.erp.password'))}
+                                </div>
+                            )}
+                            {edit.kind === 'dynamics' && (
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                    <Field label={t('mes.erp.dyn_variant')}>
+                                        <NativeSelect value={dyn.variant ?? 'business_central'} onChange={(e) => setDyn({ variant: e.target.value as 'business_central' | 'finance_operations' })}>
+                                            <option value="business_central">Business Central</option>
+                                            <option value="finance_operations">Finance and Operations (Supply Chain)</option>
+                                        </NativeSelect>
+                                    </Field>
+                                    <Field label={t('mes.erp.dyn_tenant')}><Input value={dyn.tenant_id ?? ''} onChange={(e) => setDyn({ tenant_id: e.target.value })} placeholder="contoso.onmicrosoft.com" /></Field>
+                                    <Field label={t('mes.erp.dyn_client_id')}><Input value={dyn.client_id ?? ''} onChange={(e) => setDyn({ client_id: e.target.value })} /></Field>
+                                    {secretField(t('mes.erp.client_secret'))}
+                                    {(dyn.variant ?? 'business_central') === 'business_central' ? (
+                                        <>
+                                            <Field label={t('mes.erp.dyn_environment')}><Input value={dyn.environment ?? ''} onChange={(e) => setDyn({ environment: e.target.value })} placeholder="production" /></Field>
+                                            <Field label={t('mes.erp.dyn_company')}><Input value={dyn.company_id ?? ''} onChange={(e) => setDyn({ company_id: e.target.value })} /></Field>
+                                            <Field label={t('mes.erp.dyn_api_path')}><Input value={dyn.api_path ?? ''} onChange={(e) => setDyn({ api_path: e.target.value })} placeholder="api/microsoft/analytics/v1.0" /></Field>
+                                            <Field label={t('mes.erp.dyn_conf_api_path')}><Input value={dyn.confirmation_api_path ?? ''} onChange={(e) => setDyn({ confirmation_api_path: e.target.value })} placeholder="api/contoso/mes/v1.0" /></Field>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Field label={t('mes.erp.dyn_base_url')}><Input value={dyn.base_url ?? ''} onChange={(e) => setDyn({ base_url: e.target.value })} placeholder="https://contoso.operations.dynamics.com" /></Field>
+                                            <Field label="dataAreaId"><Input value={dyn.data_area_id ?? ''} onChange={(e) => setDyn({ data_area_id: e.target.value })} placeholder="usmf" /></Field>
+                                            <label className="flex items-center gap-2 pt-6 text-sm"><Switch checked={!!dyn.cross_company} onCheckedChange={(v) => setDyn({ cross_company: v })} /> cross-company</label>
+                                        </>
+                                    )}
+                                    <Field label={t('mes.erp.dyn_orders_entity')}><Input value={dyn.orders_entity ?? ''} onChange={(e) => setDyn({ orders_entity: e.target.value })} placeholder={(dyn.variant ?? 'business_central') === 'business_central' ? 'manufacturingProductionOrders' : 'ProductionOrderHeaders'} /></Field>
+                                    <Field label={t('mes.erp.dyn_orders_query')}><Input value={dyn.orders_query ?? ''} onChange={(e) => setDyn({ orders_query: e.target.value })} placeholder="$filter=status eq 'Released'" /></Field>
+                                    <Field label={t('mes.erp.dyn_conf_entity')}><Input value={dyn.confirmation_entity ?? ''} onChange={(e) => setDyn({ confirmation_entity: e.target.value })} /></Field>
+                                </div>
+                            )}
+                            {edit.kind === 'odoo' && (
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                    <Field label="URL"><Input value={odoo.url ?? ''} onChange={(e) => setOdoo({ url: e.target.value })} placeholder="https://acme.odoo.com" /></Field>
+                                    <Field label={t('mes.erp.odoo_database')}><Input value={odoo.database ?? ''} onChange={(e) => setOdoo({ database: e.target.value })} /></Field>
+                                    <Field label={t('mes.erp.odoo_login')}><Input value={odoo.login ?? ''} onChange={(e) => setOdoo({ login: e.target.value })} /></Field>
+                                    {secretField(t('mes.erp.odoo_key'))}
+                                    <Field label={t('mes.erp.odoo_dates')}>
+                                        <NativeSelect value={odoo.date_fields ?? 'auto'} onChange={(e) => setOdoo({ date_fields: e.target.value as 'auto' | 'v16' | 'v17' })}>
+                                            <option value="auto">{t('mes.erp.odoo_dates_auto')}</option>
+                                            <option value="v16">Odoo 16 (date_planned_start)</option>
+                                            <option value="v17">Odoo 17+ (date_start)</option>
+                                        </NativeSelect>
+                                    </Field>
+                                    <Field label={t('mes.erp.odoo_confirm')}>
+                                        <NativeSelect value={odoo.confirm_method ?? 'write'} onChange={(e) => setOdoo({ confirm_method: e.target.value as 'write' | 'create' })}>
+                                            <option value="write">write (qty_producing)</option>
+                                            <option value="create">create</option>
+                                        </NativeSelect>
+                                    </Field>
+                                    <Field label={t('mes.erp.odoo_model')}><Input value={odoo.confirm_model ?? ''} onChange={(e) => setOdoo({ confirm_model: e.target.value })} placeholder="mrp.production" /></Field>
+                                    <Field label={t('mes.erp.odoo_domain')}><Input value={odoo.domain ?? ''} onChange={(e) => setOdoo({ domain: e.target.value })} placeholder='[["state","in",["confirmed","progress"]]]' /></Field>
+                                </div>
+                            )}
+                            {edit.id && (
+                                <div className="space-y-1">
+                                    <button type="button" className="text-xs underline-offset-2 hover:underline" onClick={() => setAdvanced(advanced === null ? JSON.stringify(cfg, null, 2) : null)}>{t('mes.erp.advanced')}</button>
+                                    {advanced !== null && (
+                                        <Textarea className="h-64 font-mono text-xs" value={advanced} aria-label={t('mes.erp.advanced')} onChange={(e) => {
+                                            setAdvanced(e.target.value);
+                                            try { setEdit({ ...edit, config: JSON.parse(e.target.value) }); } catch { /* keep the last valid one */ }
+                                        }} />
+                                    )}
                                 </div>
                             )}
                             <div className="grid gap-3 sm:grid-cols-3">

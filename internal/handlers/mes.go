@@ -1082,6 +1082,13 @@ func (h *MESHandler) ERPFields(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
+// ERPPresets GET /api/erp/presets: the starting points for connectors to
+// well-known ERPs (a preset is data: "config": {"preset": id} with
+// "preset_params" on create fills the connector from it).
+func (h *MESHandler) ERPPresets(c *gin.Context) {
+	c.JSON(http.StatusOK, mes.Presets())
+}
+
 // ListConnectors GET /api/erp/connectors.
 func (h *MESHandler) ListConnectors(c *gin.Context) {
 	org, ok := mesOrg(c)

@@ -299,23 +299,66 @@ func ParseCSV(r io.Reader, delim rune, m *Mapping) ([]Record, error) {
 	return out, nil
 }
 
-// lookup reads a dotted path from a JSON value.
+// lookup reads a dotted path from a JSON value. A key holding dots
+// ("@odata.nextLink") is read whole; a number indexes a list ("results.0",
+// "product_id.1": the name of an Odoo many2one); name[key=value] picks the
+// element of the list at name whose key is value ("links[rel=next].href").
 func lookup(v interface{}, path string) (interface{}, bool) {
 	if path == "" {
 		return v, true
 	}
+	if obj, ok := v.(map[string]interface{}); ok {
+		if x, ok := obj[path]; ok {
+			return x, true
+		}
+	}
 	cur := v
 	for _, p := range strings.Split(path, ".") {
-		obj, ok := cur.(map[string]interface{})
-		if !ok {
+		sel := ""
+		if i := strings.IndexByte(p, '['); i > 0 && strings.HasSuffix(p, "]") {
+			p, sel = p[:i], p[i+1:len(p)-1]
+		}
+		switch x := cur.(type) {
+		case map[string]interface{}:
+			var ok bool
+			if cur, ok = x[p]; !ok {
+				return nil, false
+			}
+		case []interface{}:
+			n, err := strconv.Atoi(p)
+			if err != nil || n < 0 || n >= len(x) {
+				return nil, false
+			}
+			cur = x[n]
+		default:
 			return nil, false
 		}
-		if cur, ok = obj[p]; !ok {
-			return nil, false
+		if sel != "" {
+			k, want, _ := strings.Cut(sel, "=")
+			list, ok := cur.([]interface{})
+			if !ok {
+				return nil, false
+			}
+			cur = nil
+			for _, it := range list {
+				if obj, ok := it.(map[string]interface{}); ok && scalar(obj[k]) == want {
+					cur = it
+					break
+				}
+			}
+			if cur == nil {
+				return nil, false
+			}
 		}
 	}
 	return cur, true
 }
+
+// Lookup reads a path (as lookup) from a decoded JSON value.
+func Lookup(v interface{}, path string) (interface{}, bool) { return lookup(v, path) }
+
+// Scalar is a JSON value as text ("" for null).
+func Scalar(v interface{}) string { return scalar(v) }
 
 func scalar(v interface{}) string {
 	switch x := v.(type) {
@@ -608,6 +651,26 @@ func (c *Confirmation) JSON(m *Mapping, layout string) map[string]interface{} {
 	}
 	return out
 }
+
+// JSONMapped is JSON with only the fields the mapping names (all of them
+// when it names none): what an ERP that refuses unknown properties (an
+// OData entity) accepts.
+func (c *Confirmation) JSONMapped(m *Mapping, layout string) map[string]interface{} {
+	all := c.JSON(m, layout)
+	if len(m.Confirmations) == 0 {
+		return all
+	}
+	out := map[string]interface{}{}
+	for _, name := range m.Confirmations {
+		if v, ok := lookup(all, name); ok && name != "" {
+			setPath(out, name, v)
+		}
+	}
+	return out
+}
+
+// SetPath sets a dotted path in a JSON object.
+func SetPath(obj map[string]interface{}, path string, v interface{}) { setPath(obj, path, v) }
 
 func setPath(obj map[string]interface{}, path string, v interface{}) {
 	parts := strings.Split(path, ".")
