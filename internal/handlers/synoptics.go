@@ -55,7 +55,7 @@ type Synoptic struct {
 	BackgroundColor string          `json:"background_color"`
 	CanvasW         int             `json:"canvas_w"`
 	CanvasH         int             `json:"canvas_h"`
-	Layout          json.RawMessage `json:"layout"`
+	Layout          json.RawMessage `json:"layout" swaggertype:"object"`
 	CreatedAt       time.Time       `json:"created_at"`
 	UpdatedAt       time.Time       `json:"updated_at"`
 }
@@ -70,7 +70,7 @@ type synopticRequest struct {
 	BackgroundColor string          `json:"background_color"`
 	CanvasW         int             `json:"canvas_w"`
 	CanvasH         int             `json:"canvas_h"`
-	Layout          json.RawMessage `json:"layout"`
+	Layout          json.RawMessage `json:"layout" swaggertype:"object"`
 
 	// ExpectedUpdatedAt carries the updated_at the client loaded. When present
 	// the save is refused if the row has moved on since — see Update.

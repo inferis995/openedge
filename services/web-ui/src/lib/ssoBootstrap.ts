@@ -25,9 +25,10 @@ export function consumeSSOToken(): void {
         const payload = JSON.parse(atob(token.split('.')[1])) as {
             user_id: number;
             username: string;
-            role: 'admin' | 'user';
+            role: 'admin' | 'user' | 'assessor';
             org_id?: number | null;
         };
+        markSSOSession();
         useAuthStore.getState().login(token, {
             id: payload.user_id,
             username: payload.username,
@@ -43,4 +44,20 @@ export function consumeSSOToken(): void {
         // history or copied out of the URL bar.
         window.history.replaceState({}, '', window.location.pathname);
     }
+}
+
+// Whether this browser's session was opened by single sign-on, so signing
+// out also signs out of the identity provider (lib/signOut.ts).
+const SSO_SESSION_KEY = 'oe_sso_session';
+
+function markSSOSession(): void {
+    try { localStorage.setItem(SSO_SESSION_KEY, '1'); } catch { /* storage off */ }
+}
+
+export function isSSOSession(): boolean {
+    try { return localStorage.getItem(SSO_SESSION_KEY) === '1'; } catch { return false; }
+}
+
+export function clearSSOSession(): void {
+    try { localStorage.removeItem(SSO_SESSION_KEY); } catch { /* storage off */ }
 }

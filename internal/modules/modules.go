@@ -279,7 +279,7 @@ var Catalog = []Module{
 		Description: Name{It: "Utenti, permessi, inviti, SSO e MFA.", En: "Users, permissions, invites, SSO and MFA."},
 		NavPaths:    []string{"/settings/users"},
 		APIPrefixes: []string{"/api/auth", "/api/users", "/api/organizations/:id/invites",
-			"/api/organizations/:id/sso-providers"}},
+			"/api/organizations/:id/sso"}},
 
 	// ---- Produzione --------------------------------------------------------
 	{Key: OEE, Pack: PackProduction, Requires: []string{Shifts},

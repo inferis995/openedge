@@ -9,6 +9,7 @@ Si parte da **Primi passi**; ogni modulo ha la sua guida.
 | [Avvio rapido](getting-started/QUICKSTART.md) | Avviare lo stack con Docker, accedere, configurare |
 | [Architettura](getting-started/ARCHITECTURE.md) | Servizi, flusso dei dati, multi-tenancy, Unified Namespace, struttura del repository |
 | [Ruoli e onboarding](getting-started/ROLES_AND_ONBOARDING.md) | Amministratore globale, amministratore di organizzazione, utente, valutatore; invitare un cliente |
+| [Single sign-on (OIDC)](modules/SSO.md) | Accesso con l'account aziendale: Keycloak, Microsoft Entra ID, Google Workspace, Okta e ogni provider OpenID Connect |
 | [Risoluzione dei problemi](getting-started/TROUBLESHOOTING.md) | I problemi più comuni e come risolverli |
 
 ## Installazione ed esercizio

@@ -400,6 +400,13 @@ func (h *OAuthHandler) authenticate(c *gin.Context, view *consentView) (models.U
 	username := c.Request.FormValue("username")
 	res, err := h.auth.LoginWithMeta(c.Request.Context(),
 		models.LoginRequest{Username: username, Password: c.Request.FormValue("password")}, ip, ua)
+	if errors.Is(err, auth.ErrSSORequired) {
+		// Only after the right password: the organization signs in with its
+		// identity provider, so it cannot authorize a client this way.
+		view.Username = username
+		view.Error = "Questa organizzazione accede solo con il single sign-on aziendale."
+		return models.User{}, false
+	}
 	if err != nil {
 		view.Username = username
 		// Deliberately the same message whether the user exists or not.

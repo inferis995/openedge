@@ -142,7 +142,7 @@ type RecipeRun struct {
 	TriggeredUsername string          `json:"triggered_username,omitempty"`
 	TriggeredAt       time.Time       `json:"triggered_at"`
 	Status            string          `json:"status"`
-	Results           json.RawMessage `json:"results"`
+	Results           json.RawMessage `json:"results" swaggertype:"object"`
 }
 
 // CreateRecipeRequest is the body for POST /api/recipes and the

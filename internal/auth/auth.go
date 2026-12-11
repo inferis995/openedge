@@ -214,8 +214,28 @@ func (s *Service) LoginWithMeta(ctx context.Context, req models.LoginRequest, ip
 		return nil, lockErr
 	}
 
+	// An organization that signs in only through its identity provider
+	// (oidc_providers.sso_required) refuses passwords. Decided after the
+	// password check, so the answer does not tell who exists; a wrong
+	// password is not counted towards the lockout either, or anyone could
+	// lock an SSO user out of their provider sign-in by guessing.
+	ssoRequired := false
+	if user.OrgID != nil {
+		var reqErr error
+		if ssoRequired, reqErr = s.orgRequiresSSO(ctx, *user.OrgID); reqErr != nil {
+			// Fail closed, as for the MFA policy below.
+			return nil, fmt.Errorf("failed to verify org SSO policy: %w", reqErr)
+		}
+	}
+
 	// Verify password
 	if err := bcrypt.CompareHashAndPassword([]byte(passwordHash), []byte(req.Password)); err != nil {
+		if ssoRequired {
+			s.logAudit(&user.ID, user.Username, "login", ipAddress, userAgent, map[string]interface{}{
+				"reason": "invalid_password_sso_required",
+			}, false)
+			return nil, errors.New("invalid credentials")
+		}
 		newCount := s.registerFailedLogin(ctx, user, failedLoginCount, ipAddress)
 		// Log failed login attempt (wrong password)
 		s.logAudit(&user.ID, user.Username, "login", ipAddress, userAgent, map[string]interface{}{
@@ -223,6 +243,12 @@ func (s *Service) LoginWithMeta(ctx context.Context, req models.LoginRequest, ip
 			"failed_login_count": newCount,
 		}, false)
 		return nil, errors.New("invalid credentials")
+	}
+	if ssoRequired {
+		s.logAudit(&user.ID, user.Username, "login", ipAddress, userAgent, map[string]interface{}{
+			"reason": "sso_required",
+		}, false)
+		return nil, ErrSSORequired
 	}
 
 	// NOTE: the lockout counters are deliberately NOT reset here. The password is
@@ -469,7 +495,16 @@ func (s *Service) TokenForUser(ctx context.Context, userID int) (string, error) 
 // generateToken signs a session token for user, and sets user.MustChangePassword
 // from the database so the login response tells the UI too.
 func (s *Service) generateToken(ctx context.Context, user *models.User) (string, error) {
-	user.MustChangePassword = s.mustChangePassword(ctx, user.ID)
+	return s.signToken(ctx, user, true)
+}
+
+// signToken signs the session token. withPasswordChange: the session of an
+// account whose password must change is confined to changing it — not a
+// single sign-on session, which has no password to change.
+func (s *Service) signToken(ctx context.Context, user *models.User, withPasswordChange bool) (string, error) {
+	if withPasswordChange {
+		user.MustChangePassword = s.mustChangePassword(ctx, user.ID)
+	}
 	claims := jwt.MapClaims{
 		"user_id":   user.ID,
 		"username":  user.Username,
@@ -501,24 +536,6 @@ func (s *Service) generateToken(ctx context.Context, user *models.User) (string,
 // PasswordChangeClaim marks the token of an account still on the default
 // password. middleware.RequireAuth confines it to changing the password.
 const PasswordChangeClaim = "pwd_change"
-
-// GenerateTokenForUser creates a JWT for an SSO-provisioned user.
-// orgID = 0 is treated as global admin (org_id = NULL in claims).
-func (s *Service) GenerateTokenForUser(userID int, username, role string, orgID int) (string, error) {
-	claims := jwt.MapClaims{
-		"user_id":       userID,
-		"username":      username,
-		"role":          role,
-		"exp":           time.Now().Add(24 * time.Hour).Unix(),
-		"iat":           time.Now().Unix(),
-		"token_version": s.tokenVersion(context.Background(), userID),
-	}
-	if orgID > 0 {
-		claims["org_id"] = orgID
-	}
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString(SecretKey)
-}
 
 // logAudit writes an audit log entry to the database
 func (s *Service) logAudit(userID *int, username, action, ipAddress, userAgent string, details map[string]interface{}, success bool) {

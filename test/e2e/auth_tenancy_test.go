@@ -185,7 +185,7 @@ func TestOrgAdminCannotReachAnotherTenant(t *testing.T) {
 			fmt.Sprintf("/api/organizations/%d/edge-update", victim.ID),
 			map[string]string{"version": "x", "image": "attacker/evil:latest"}},
 		{"read the victim's SSO config", http.MethodGet,
-			fmt.Sprintf("/api/organizations/%d/sso-providers", victim.ID), nil},
+			fmt.Sprintf("/api/organizations/%d/sso", victim.ID), nil},
 		{"delete the victim organization", http.MethodDelete,
 			fmt.Sprintf("/api/organizations/%d", victim.ID), nil},
 	}

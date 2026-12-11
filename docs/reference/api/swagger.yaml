@@ -194,9 +194,7 @@ definitions:
   internal_handlers.Area:
     properties:
       boundary:
-        items:
-          type: integer
-        type: array
+        type: object
       created_at:
         example: "2024-01-24T10:00:00Z"
         type: string
@@ -217,9 +215,7 @@ definitions:
       created_at:
         type: string
       details:
-        items:
-          type: integer
-        type: array
+        type: object
       id:
         type: integer
       ip_address:
@@ -239,9 +235,7 @@ definitions:
         description: |-
           Optional GeoJSON perimeter drawn on the map page. Accepted as a plain
           geometry or as a Feature; anything else is the caller's typo.
-        items:
-          type: integer
-        type: array
+        type: object
       name:
         type: string
       site_id:
@@ -497,9 +491,7 @@ definitions:
         description: |-
           Optional new perimeter. Nil leaves the stored boundary alone; an
           explicit JSON null clears it — an area taken off the map stays off.
-        items:
-          type: integer
-        type: array
+        type: object
       name:
         type: string
     required:

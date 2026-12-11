@@ -23,6 +23,15 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Changed (action may be needed)
 
+- **Single sign-on is now standard OpenID Connect.** The Google / Azure AD
+  configurations are converted at start-up, keeping their callback URL
+  (nothing changes at the provider). Azure AD without a tenant (`common`,
+  any tenant) cannot be verified and is converted **disabled**: set the
+  issuer `https://login.microsoftonline.com/<tenant>/v2.0`. Google without a
+  domain keeps signing in existing users but no longer creates new ones until
+  allowed domains are set. `/api/organizations/:id/sso-providers` is replaced
+  by `/api/organizations/:id/sso` ([docs/modules/SSO.md](docs/modules/SSO.md)).
+
 - **Documentation reorganized.** `docs/` is now split into `getting-started/`,
   `deploy/`, `modules/`, `drivers/`, `reference/`, `adr/` and `development/`,
   with an index in [docs/README.md](docs/README.md); the README is shorter and
@@ -33,6 +42,19 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Added
 
+- **Enterprise single sign-on with any OpenID Connect provider** (Keycloak,
+  Microsoft Entra ID, Google Workspace, Okta, Authentik, Auth0), one per
+  organization, configured not coded: issuer with discovery, client secret
+  stored encrypted and never returned, claim mapping, allowed e-mail domains,
+  groups → roles re-synchronised at every sign-in, automatic provisioning,
+  "SSO only" (password sign-in refused for the organization's users; platform
+  administrators always keep it as the way back in). Authorization Code with
+  PKCE, state and nonce; the ID token is verified against the provider's
+  keys (cached, refreshed on rotation), issuer, audience and expiry; every
+  request to the provider goes through the outbound policy. Sign-ins and
+  refusals are audited; signing out also signs out of the provider when it
+  offers it. Settings → Users → Access, "Sign in with SSO" on the login page
+  ([docs/modules/SSO.md](docs/modules/SSO.md)).
 - **ERP connectors for Microsoft Dynamics 365 and Odoo, presets for other
   ERPs** (docs/modules/MES.md): kind `dynamics` (Business Central and
   Finance and Operations, OData v4, Microsoft Entra ID client credentials)
