@@ -1,310 +1,335 @@
-# NIS2 incidents (Sicurezza OT pack)
+# Incidenti NIS2 (pacchetto Sicurezza OT)
 
-Module `nis2_incidents` of the **Sicurezza OT e NIS2** pack (`ot_security`,
-[MODULES.md](../reference/MODULES.md)): the register of an organization's incidents with
-the reporting timeline of Art. 23 of Directive (EU) 2022/2555 (NIS2) and of
-art. 25 of the Italian D.Lgs. 138/2024, the drafts of each notification, the
-record of what was submitted, the response actions and the lessons learned.
+Modulo `nis2_incidents` del pacchetto **Sicurezza OT e NIS2**
+(`ot_security`, [MODULES.md](../reference/MODULES.md)): il registro degli
+incidenti di un'organizzazione con la tempistica di notifica dell'art. 23
+della Direttiva (UE) 2022/2555 (NIS2) e dell'art. 25 del D.Lgs. 138/2024, le
+bozze di ciascuna notifica, il registro di ciò che è stato inviato, le azioni
+di risposta e le lezioni apprese.
 
-> **What this is not.** OpenEdge works the deadlines out from the record and
-> prepares the drafts; it does **not** decide whether an incident is
-> significant (a person does, with a helper), it does **not** submit anything
-> to the authority (the ACN platform has no public API: the user submits on
-> the portal and records here when and with which protocol number), and it is
-> **not legal advice**. Everything marked *da verificare* below must be
-> checked against the texts in force.
+> **Cosa non è.** OpenEdge calcola le scadenze dal record e prepara le
+> bozze; **non** decide se un incidente è significativo (lo decide una
+> persona, con un aiuto), **non** invia nulla all'autorità (la piattaforma
+> ACN non ha un'API pubblica: l'utente invia sul portale e registra qui
+> quando e con quale numero di protocollo), e **non è una consulenza
+> legale**. Tutto ciò che è marcato *da verificare* più sotto va verificato
+> sui testi in vigore.
 
-Code: [`internal/nis2`](../../internal/nis2) (deadlines, significance helper,
-taxonomy, drafts, store, warnings, report sections), tables in
-[`internal/db/nis2.go`](../../internal/db/nis2.go), handlers in
+Codice: [`internal/nis2`](../../internal/nis2) (scadenze, aiuto alla
+significatività, tassonomia, bozze, store, avvisi, sezioni di report),
+tabelle in [`internal/db/nis2.go`](../../internal/db/nis2.go), handler in
 [`internal/handlers/nis2_incidents.go`](../../internal/handlers/nis2_incidents.go),
-routes and the warnings job in [`services/core-api/nis2.go`](../../services/core-api/nis2.go),
-CLI and MCP in [`services/cli/cmd/nis2.go`](../../services/cli/cmd/nis2.go), UI
-under **Sicurezza OT › Incidenti NIS2** and **Impostazioni › Moduli ›
-Incidenti NIS2**. The SIEM export, the pack's other module of this block, is
-in [SIEM.md](SIEM.md).
+route e il job degli avvisi in
+[`services/core-api/nis2.go`](../../services/core-api/nis2.go), CLI e MCP in
+[`services/cli/cmd/nis2.go`](../../services/cli/cmd/nis2.go), UI in
+**Sicurezza OT › Incidenti NIS2** e **Impostazioni › Moduli › Incidenti
+NIS2**. L'esportazione SIEM, l'altro modulo del pacchetto di questo blocco, è
+descritta in [SIEM.md](SIEM.md).
 
-## Who does what
+## Chi fa cosa
 
-| Who | What |
+| Chi | Cosa |
 |---|---|
-| Global administrator | everything, in any organization |
-| The organization's administrators | manage the incidents, the settings and the incident team |
-| **Security officers** (members of the organization's incident team with *officer*) | manage the incidents: record, classify, decide significance, record submissions, actions |
-| **Contacts** of the team | receive the deadline warnings |
-| The organization's other users | read the incidents, **report** new ones (from an alarm too), add to the timeline and the evidence; the owner of an action moves its status |
-| A user assigned to the organization as **assessor** (a consultant, [ASSESSMENT.md](ASSESSMENT.md)) | nothing, unless the organization adds it to its incident team: then what the team gives it |
+| Amministratore globale | tutto, in qualsiasi organizzazione |
+| Gli amministratori dell'organizzazione | gestiscono gli incidenti, le impostazioni e il team incidenti |
+| **Responsabili della sicurezza** (membri del team incidenti dell'organizzazione con *officer*) | gestiscono gli incidenti: registrano, classificano, decidono la significatività, registrano gli invii, le azioni |
+| **Referenti** del team | ricevono gli avvisi di scadenza |
+| Gli altri utenti dell'organizzazione | leggono gli incidenti, ne **segnalano** di nuovi (anche da un allarme), aggiungono voci alla cronologia e alle evidenze; il responsabile di un'azione ne aggiorna lo stato |
+| Un utente assegnato all'organizzazione come **assessor** (un consulente, [ASSESSMENT.md](ASSESSMENT.md)) | nulla, salvo che l'organizzazione lo aggiunga al suo team incidenti: allora ciò che il team gli concede |
 
-**Decision: a capability, not a new role.** "Security officer" is membership
-of the organization's incident team (`nis2_team`, *Impostazioni › Moduli ›
-Incidenti NIS2 › Team incidenti*), not a value of `users.role`. An
-organization picks its officers among its users without changing their role
-(a plant manager stays a user elsewhere), the same person can be officer in
-one organization only, and the role check that the pack's other modules
-extend is left alone. The assessor role is reused only for what it already
-means: a consultant assigned to the organization. The incident routes use the
-assessment's organization context (`handlers.AssessmentOrgContext`), so an
-assessor working in a customer's organization is an assessor there whatever
-its role at home — an administrator of the consultancy is not an
-administrator of the customer — and incidents stay closed to it unless the
-customer puts it in the team: an assessment does not open the incidents.
+**Decisione: una capacità, non un nuovo ruolo.** "Responsabile della
+sicurezza" è l'appartenenza al team incidenti dell'organizzazione
+(`nis2_team`, *Impostazioni › Moduli › Incidenti NIS2 › Team incidenti*),
+non un valore di `users.role`. Un'organizzazione sceglie i propri
+responsabili tra i suoi utenti senza cambiarne il ruolo (un capo
+stabilimento resta un utente altrove), la stessa persona può essere
+responsabile in una sola organizzazione, e il controllo dei ruoli che gli
+altri moduli del pacchetto estendono resta invariato. Il ruolo assessor è
+riusato solo per ciò che già significa: un consulente assegnato
+all'organizzazione. Le route degli incidenti usano il contesto di
+organizzazione dell'assessment (`handlers.AssessmentOrgContext`), così un
+assessor che lavora nell'organizzazione di un cliente è un assessor lì
+qualunque sia il suo ruolo a casa propria — un amministratore della società
+di consulenza non è un amministratore del cliente — e gli incidenti gli
+restano chiusi salvo che il cliente lo inserisca nel team: un assessment non
+apre gli incidenti.
 
-Every query is scoped by organization; another organization's ids answer 404.
+Ogni query è limitata per organizzazione; gli id di un'altra organizzazione
+rispondono 404.
 
-## The record
+## Il record
 
-An incident has: number (`INC-YYYY-NNNN`), title, description, status
-(open, investigating, contained, recovered, closed, *dismissed* — "not an
-incident", with a reason), severity (low … critical), category and type of the
-taxonomy, root cause, **detection time**, **awareness time** (*venuto a
-conoscenza*: the clock starts here), estimated start, end of handling,
-reporter and contact, handler, affected services and description, **assets**
-(kind service/site/asset/system, label, optional site, and `asset_id` — an
-optional reference to an asset of the OT asset inventory (`ot_assets`,
-[OT_ASSETS.md](OT_ASSETS.md)), checked to be the organization's; the label
-stays if the asset is removed), **impact** (services
-disrupted, users affected, duration, geographic spread, estimated financial
-loss, cross-border with the Member States, people's safety, whether an
-unlawful or malicious act is suspected), **IoCs** (ip, domain, url, hash,
-file, email, account, process, other), the significance assessment, the
-timeline, evidence files (up to 50 MB: photos, PDF, Office, zip, text, CSV,
-logs, JSON, pcap/pcapng, evtx — HTML, SVG and executables refused; forensic
-files are served as downloads only), response actions, the reports sent,
-lessons learned with the link to an assessment.
+Un incidente ha: numero (`INC-YYYY-NNNN`), titolo, descrizione, stato
+(aperto, in analisi, contenuto, ripristinato, chiuso, *archiviato* — "non è
+un incidente", con un motivo), gravità (low … critical), categoria e tipo
+della tassonomia, causa radice, **orario di rilevamento**, **orario di presa
+di conoscenza** (*venuto a conoscenza*: il conteggio parte da qui), inizio
+stimato, fine della gestione, segnalante e referente, gestore, servizi
+coinvolti e descrizione, **asset** (tipo servizio/sito/asset/sistema,
+etichetta, sito facoltativo, e `asset_id` — un riferimento facoltativo a un
+asset dell'inventario degli asset OT (`ot_assets`,
+[OT_ASSETS.md](OT_ASSETS.md)), verificato come appartenente
+all'organizzazione; l'etichetta resta se l'asset viene rimosso),
+**impatto** (servizi interrotti, utenti coinvolti, durata, estensione
+geografica, perdita economica stimata, impatto transfrontaliero con gli
+Stati membri, sicurezza delle persone, se si sospetta un atto illecito o
+malevolo), **IoC** (ip, dominio, url, hash, file, email, account, processo,
+altro), la valutazione di significatività, la cronologia, i file di
+evidenza (fino a 50 MB: foto, PDF, Office, zip, testo, CSV, log, JSON,
+pcap/pcapng, evtx — HTML, SVG ed eseguibili rifiutati; i file forensi sono
+serviti solo come download), le azioni di risposta, le notifiche inviate, le
+lezioni apprese con il collegamento a un assessment.
 
-**Drills.** An incident marked *drill* runs like a real one — deadlines,
-warnings (marked *[ESERCITAZIONE]*), drafts, simulated submissions — and is
-left out of every KPI. Whether an incident is a drill cannot change once a
-report was recorded.
+**Esercitazioni.** Un incidente marcato *esercitazione* si svolge come uno
+reale — scadenze, avvisi (marcati *[ESERCITAZIONE]*), bozze, invii simulati
+— ed è escluso da ogni KPI. Il fatto che un incidente sia un'esercitazione
+non può cambiare una volta registrata una notifica.
 
-**From an alarm.** On an alarm of the ISA-18.2 console (*Allarmi › an
-alarm › Crea incidente*), `POST /api/incidents/from-alarm` opens the
-incident with the alarm's context: title and description from the tag and the
-message, detected when the alarm was raised, severity from the alarm's, the
-site and the tag as affected assets, the alarm's details in `source_ref`, an
-entry in the timeline. An alarm opens one incident: asking again returns the
-same one (200). Any member may do it — an operator in front of the console.
-A generic event (a SIEM, an OT finding) opens one through `POST
-/api/incidents` with `source` and `source_ref`.
+**Da un allarme.** Su un allarme della console ISA-18.2 (*Allarmi › un
+allarme › Crea incidente*), `POST /api/incidents/from-alarm` apre
+l'incidente con il contesto dell'allarme: titolo e descrizione dal tag e dal
+messaggio, rilevato quando l'allarme è scattato, gravità da quella
+dell'allarme, il sito e il tag come asset coinvolti, i dettagli dell'allarme
+in `source_ref`, una voce nella cronologia. Un allarme apre un solo
+incidente: chiederlo di nuovo restituisce lo stesso (200). Qualsiasi membro
+può farlo — un operatore davanti alla console. Un evento generico (un SIEM,
+una rilevazione OT) ne apre uno tramite `POST /api/incidents` con `source` e
+`source_ref`.
 
-**From an IDS detection.** The passive IDS ([OT_IDS.md](OT_IDS.md)) opens an
-incident of source `ot_finding` for a detection — by itself from the
-severity its settings name, or with *Apri incidente NIS2* on the detection —
-with the detection's id in `source_ref`, its alarm linked, and the source and
-destination OT assets as affected assets.
+**Da un rilevamento IDS.** L'IDS passivo ([OT_IDS.md](OT_IDS.md)) apre un
+incidente di origine `ot_finding` per un rilevamento — da sé a partire dalla
+gravità indicata nelle sue impostazioni, o con *Apri incidente NIS2* sul
+rilevamento — con l'id del rilevamento in `source_ref`, il suo allarme
+collegato, e gli asset OT di sorgente e destinazione come asset coinvolti.
 
-## Classification: the taxonomy
+## Classificazione: la tassonomia
 
-The shipped taxonomy follows the **Reference Security Incident Taxonomy
-(RSIT)** of the ENISA-hosted Reference Security Incident Taxonomy Working
-Group (derived from the eCSIRT.net taxonomy; ENISA, *Reference Incident
+La tassonomia fornita segue la **Reference Security Incident Taxonomy
+(RSIT)** del Reference Security Incident Taxonomy Working Group ospitato da
+ENISA (derivata dalla tassonomia eCSIRT.net; ENISA, *Reference Incident
 Classification Taxonomy — Task Force status and way forward*, 2018;
 <https://github.com/enisaeu/Reference-Security-Incident-Taxonomy-Task-Force>).
-Categories and types keep RSIT's own keys (`abusive-content`,
+Categorie e tipi mantengono le chiavi proprie di RSIT (`abusive-content`,
 `malicious-code`, `information-gathering`, `intrusion-attempts`,
 `intrusions`, `availability`, `information-content-security`, `fraud`,
-`vulnerable`, `other`, `test`; types such as `infected-system`,
-`system-compromise`, `unauthorised-information-modification`, `outage`),
-with labels and OT examples of ours. **The RSIT revision mirrored is *da
-verificare*.** Root causes are the five categories of ENISA's annual incident
-reports: system failures, natural phenomena, human errors, malicious actions,
-third-party failures.
+`vulnerable`, `other`, `test`; tipi come `infected-system`,
+`system-compromise`, `unauthorised-information-modification`, `outage`), con
+etichette ed esempi OT nostri. **La revisione di RSIT riprodotta è *da
+verificare*.** Le cause radice sono le cinque categorie dei report annuali
+sugli incidenti di ENISA: guasti di sistema, fenomeni naturali, errori umani,
+azioni malevole, guasti di terze parti.
 
-An organization may replace the taxonomy (JSON in the settings: categories
-with key, Italian and English names and types; root causes); it is validated
-(keys, both languages, no duplicates). Incidents keep their keys; a key that
-no longer exists shows as such.
+Un'organizzazione può sostituire la tassonomia (JSON nelle impostazioni:
+categorie con chiave, nomi in italiano e in inglese e tipi; cause radice);
+viene validata (chiavi, entrambe le lingue, nessun duplicato). Gli incidenti
+mantengono le loro chiavi; una chiave che non esiste più viene mostrata come
+tale.
 
-## Significance
+## Significatività
 
-Art. 23(3) of the Directive: an incident is significant if it **(a)** has
-caused or is capable of causing severe operational disruption of the services
-or financial loss for the entity concerned, or **(b)** has affected or is
-capable of affecting other natural or legal persons by causing considerable
-material or non-material damage. The helper (*Significatività* tab, `PUT
-/api/incidents/{id}/significance`) asks yes / no / don't know on:
+Art. 23(3) della Direttiva: un incidente è significativo se **(a)** ha
+causato o è in grado di causare una grave perturbazione operativa dei servizi
+o perdite finanziarie per il soggetto interessato, oppure **(b)** si è
+ripercosso o è in grado di ripercuotersi su altre persone fisiche o
+giuridiche causando danni materiali o immateriali considerevoli. L'aiuto
+(scheda *Significatività*, `PUT /api/incidents/{id}/significance`) chiede
+sì / no / non so su:
 
-| Group | Criteria | Source | Certainty |
+| Gruppo | Criteri | Fonte | Certezza |
 |---|---|---|---|
-| Directive | severe operational disruption; financial loss; considerable damage to others | Dir. (EU) 2022/2555 Art. 23(3)(a)–(b) | checked against the text |
-| ACN | **IS-1** loss of confidentiality towards the outside of the entity's digital data; **IS-2** loss of integrity with external impact; **IS-3** breach of the expected service levels the entity defined (measure DE.CM-01); **IS-4** (essential entities only) a further baseline incident of annex 4 | ACN determination no. 164179/2025, annexes 3 (important) and 4 (essential) "incidenti significativi di base"; later determinations (e.g. no. 379887 of 19.12.2025, no. 379907/2025) | ***da verificare***: wording paraphrased; IS-4's content not verified; check the annexes in force |
-| Guidance | direct financial loss above € 500 000 or 5 % of turnover; death or considerable damage to health; successful suspected malicious unauthorised access capable of severe disruption | Implementing Regulation (EU) 2024/2690 Art. 3 | binding only for the entity types of its Art. 1 (DNS, cloud, data centres, MSP/MSSP…); **thresholds *da verificare*** |
+| Direttiva | grave perturbazione operativa; perdita finanziaria; danno considerevole ad altri | Dir. (UE) 2022/2555 art. 23(3)(a)–(b) | verificati sul testo |
+| ACN | **IS-1** perdita di riservatezza verso l'esterno dei dati digitali del soggetto; **IS-2** perdita di integrità con impatto esterno; **IS-3** violazione dei livelli di servizio attesi definiti dal soggetto (misura DE.CM-01); **IS-4** (solo soggetti essenziali) un ulteriore incidente di base dell'allegato 4 | determinazione ACN n. 164179/2025, allegati 3 (importanti) e 4 (essenziali) "incidenti significativi di base"; determinazioni successive (ad es. n. 379887 del 19.12.2025, n. 379907/2025) | ***da verificare***: formulazione parafrasata; contenuto di IS-4 non verificato; verificare gli allegati in vigore |
+| Guida | perdita finanziaria diretta superiore a € 500 000 o al 5 % del fatturato; decesso o danno considerevole alla salute; accesso non autorizzato riuscito, sospettato malevolo, in grado di causare una grave perturbazione | Regolamento di esecuzione (UE) 2024/2690 art. 3 | vincolante solo per i tipi di soggetto del suo art. 1 (DNS, cloud, data center, MSP/MSSP…); **soglie *da verificare*** |
 
-The suggestion: a *yes* to a binding criterion → *likely significant*; a
-binding criterion still unanswered, or a *yes* only to guidance → *to look
-into*; otherwise *likely not significant*. The **decision** is a person's
-(*È significativo* / *Non è significativo*), recorded with name, time and
-rationale in the record and the timeline. While undecided the clock runs: the
-deadlines count from awareness, not from the decision. Recording a submission
-on an undecided incident makes it significant (reporting it is treating it
-so). An incident judged not significant has no deadlines; it cannot be judged
-so after a report was recorded.
+Il suggerimento: un *sì* a un criterio vincolante → *probabilmente
+significativo*; un criterio vincolante ancora senza risposta, o un *sì* solo
+alla guida → *da approfondire*; altrimenti *probabilmente non
+significativo*. La **decisione** spetta a una persona (*È significativo* /
+*Non è significativo*), registrata con nome, orario e motivazione nel record
+e nella cronologia. Finché non si decide il tempo scorre: le scadenze
+decorrono dalla presa di conoscenza, non dalla decisione. Registrare un
+invio su un incidente non ancora valutato lo rende significativo (notificarlo
+equivale a trattarlo come tale). Un incidente giudicato non significativo non
+ha scadenze; non può essere giudicato tale dopo che è stata registrata una
+notifica.
 
-## The reporting timeline
+## La tempistica di notifica
 
-Art. 23(4) of the Directive (art. 25 D.Lgs. 138/2024; ***paragraph numbering
-of art. 25 da verificare***), counted from when the entity **became aware**
-of the significant incident:
+Art. 23(4) della Direttiva (art. 25 D.Lgs. 138/2024; ***numerazione dei
+commi dell'art. 25 da verificare***), a partire da quando il soggetto **è
+venuto a conoscenza** dell'incidente significativo:
 
-| Stage | Due | Source |
+| Fase | Scadenza | Fonte |
 |---|---|---|
-| **Early warning** (*pre-notifica*) | without undue delay and in any event within **24 hours** of becoming aware; says whether an unlawful or malicious act is suspected and whether a cross-border impact is possible | Art. 23(4)(a) |
-| **Incident notification** (*notifica*) | within **72 hours** of becoming aware; updates the early warning, initial assessment (severity, impact), IoCs where available | Art. 23(4)(b) |
-| **Intermediate report** (*relazione intermedia*) | **on request** of the CSIRT (or the competent authority): relevant status updates — due by the date asked (recorded with *Registra la richiesta*) | Art. 23(4)(c) |
-| **Final report** (*relazione finale*) | not later than **one month after the submission of the incident notification**: detailed description (severity, impact), type of threat or root cause, mitigation measures applied and ongoing, cross-border impact | Art. 23(4)(d) |
-| **Progress report** (*relazione sui progressi*) | if the incident is **still ongoing** when the final report is due: a progress report then, and the final report **within one month of the end of handling** | Art. 23(4)(e); Italian name and paragraph ***da verificare*** |
+| **Pre-notifica** (*early warning*) | senza indebito ritardo e comunque entro **24 ore** dalla presa di conoscenza; indica se si sospetta un atto illecito o malevolo e se è possibile un impatto transfrontaliero | art. 23(4)(a) |
+| **Notifica dell'incidente** (*notifica*) | entro **72 ore** dalla presa di conoscenza; aggiorna la pre-notifica, valutazione iniziale (gravità, impatto), IoC ove disponibili | art. 23(4)(b) |
+| **Relazione intermedia** | **su richiesta** del CSIRT (o dell'autorità competente): aggiornamenti pertinenti sullo stato — dovuta entro la data richiesta (registrata con *Registra la richiesta*) | art. 23(4)(c) |
+| **Relazione finale** | entro **un mese dall'invio della notifica dell'incidente**: descrizione dettagliata (gravità, impatto), tipo di minaccia o causa radice, misure di attenuazione applicate e in corso, impatto transfrontaliero | art. 23(4)(d) |
+| **Relazione sui progressi** | se l'incidente è **ancora in corso** quando è dovuta la relazione finale: una relazione sui progressi in quel momento, e la relazione finale **entro un mese dalla fine della gestione** | art. 23(4)(e); nome italiano e comma ***da verificare*** |
 
-How the dates are worked out (`internal/nis2/deadlines.go`):
+Come vengono calcolate le date (`internal/nis2/deadlines.go`):
 
-- **Hours are elapsed time** from the instant of awareness: 24 h after
-  10:00 CEST on the Saturday before the October change is 09:00 CET on
-  Sunday. A change of daylight saving time moves the wall clock of a
-  deadline, never its instant.
-- **A month is a calendar month** on the organization's calendar
-  (`organizations.timezone`, `internal/orgzone`; the server's zone when none
-  is set), same wall-clock time, **clamped to the last day of the month**
-  (31 January → 28/29 February) rather than spilling into March as
-  `time.AddDate` would. The result is never later than a reading that lets
-  the period run to the end of that day (Regulation (EEC, Euratom) No
-  1182/71 on periods, dates and time limits — *whether and how it applies to
-  these national deadlines is da verificare*): the deadline shown is the
-  conservative one.
-- The **final report** counts from the notification **actually submitted**;
-  until it is, from the notification's deadline, marked *stima*. While the
-  incident is ongoing it is shown due at that date *if handling ends by
-  then*; the progress report is shown *se ancora in corso* and becomes due
-  (and overdue) if the incident is still being handled at that date; the
-  final report then waits for the end of handling (*Fine della gestione*,
-  stamped when the status moves to recovered or closed).
-- States: *pending*, *overdue*, *met* (submitted on time: the first
-  submission of a stage counts), *late*, *waiting* (its date depends on
-  something not happened yet), *condition* (the progress report before its
-  date). The **next deadline** is the overdue or pending one due first.
+- **Le ore sono tempo trascorso** dall'istante della presa di conoscenza: 24
+  h dopo le 10:00 CEST del sabato prima del cambio d'ottobre sono le 09:00 CET
+  della domenica. Un cambio dell'ora legale sposta l'ora locale di una
+  scadenza, mai il suo istante.
+- **Un mese è un mese di calendario** sul calendario dell'organizzazione
+  (`organizations.timezone`, `internal/orgzone`; il fuso del server se non è
+  impostato), stessa ora locale, **limitato all'ultimo giorno del mese** (31
+  gennaio → 28/29 febbraio) invece di sconfinare in marzo come farebbe
+  `time.AddDate`. Il risultato non è mai successivo a una lettura che faccia
+  durare il periodo fino alla fine di quel giorno (Regolamento (CEE,
+  Euratom) n. 1182/71 che stabilisce le norme applicabili ai periodi di
+  tempo, alle date e ai termini — *se e come si applichi a queste scadenze
+  nazionali è da verificare*): la scadenza mostrata è quella prudenziale.
+- La **relazione finale** decorre dalla notifica **effettivamente inviata**;
+  finché non lo è, dalla scadenza della notifica, marcata *stima*. Mentre
+  l'incidente è in corso è mostrata dovuta a quella data *se la gestione
+  termina entro allora*; la relazione sui progressi è mostrata *se ancora in
+  corso* e diventa dovuta (e scaduta) se l'incidente è ancora in gestione a
+  quella data; la relazione finale attende allora la fine della gestione
+  (*Fine della gestione*, registrata quando lo stato passa a ripristinato o
+  chiuso).
+- Stati: *pending*, *overdue*, *met* (inviata in tempo: conta il primo invio
+  di una fase), *late*, *waiting* (la sua data dipende da qualcosa non ancora
+  avvenuto), *condition* (la relazione sui progressi prima della sua data).
+  La **prossima scadenza** è quella scaduta o in attesa che scade per prima.
 
-Awareness cannot change once a report was recorded (the reports were
-counted from it).
+La presa di conoscenza non può cambiare una volta registrata una notifica
+(le notifiche sono state calcolate a partire da essa).
 
-### Warnings
+### Avvisi
 
-A job (`OPENEDGE_NIS2_TICK`, every minute; on the active server, one server a
-tick) warns the **contacts** of the incident team (and the incident's
-handler; without any, the organization's administrators) at the
-organization's thresholds before each required deadline (default **6 h and
-1 h**, *Impostazioni › Moduli › Incidenti NIS2 › Avvisi*) and when a deadline
-passes. Each warning goes out once per deadline and threshold whichever
-server sends it (`incident_deadline_alerts`); when several thresholds are
-reached at once (an incident recorded 23 hours after awareness) only the most
-urgent is sent. Channels: e-mail through the platform's SMTP relay to the
-contacts' addresses, Web Push to their phones, and Telegram, Slack, Teams,
-PagerDuty as configured in *Impostazioni › Notifiche* (a channel not
-configured is no error). The warning is written in the timeline with its
-result. Drills are warned too, marked as such. A maintenance window of the
-organization silences the chat channels (as for alarms), not the e-mail.
+Un job (`OPENEDGE_NIS2_TICK`, ogni minuto; sul server attivo, un server per
+ciclo) avvisa i **referenti** del team incidenti (e il gestore
+dell'incidente; in loro assenza, gli amministratori dell'organizzazione) alle
+soglie dell'organizzazione prima di ogni scadenza richiesta (predefinite
+**6 h e 1 h**, *Impostazioni › Moduli › Incidenti NIS2 › Avvisi*) e quando
+una scadenza passa. Ogni avviso parte una sola volta per scadenza e soglia,
+qualunque server lo invii (`incident_deadline_alerts`); quando più soglie
+sono raggiunte insieme (un incidente registrato 23 ore dopo la presa di
+conoscenza) viene inviato solo il più urgente. Canali: e-mail tramite il
+relay SMTP della piattaforma agli indirizzi dei referenti, Web Push sui loro
+telefoni, e Telegram, Slack, Teams, PagerDuty come configurati in
+*Impostazioni › Notifiche* (un canale non configurato non è un errore).
+L'avviso viene scritto nella cronologia con il suo esito. Anche le
+esercitazioni vengono avvisate, marcate come tali. Una finestra di
+manutenzione dell'organizzazione silenzia i canali di chat (come per gli
+allarmi), non l'e-mail.
 
-## What to send now
+## Cosa inviare ora
 
-The incident page opens on the stage to prepare now, with its deadline and
-countdown, what the stage is for, and the **draft**: the entity's identity
-(legal name, NIS2 entity type, sector and subsector, **ACN identification
-code**, VAT number, point of contact — *Impostazioni › Moduli › Incidenti
-NIS2*) and the fields the stage requires, filled from the record. Required
-fields left empty are marked **MANCANTE** and counted; the page warns when the
-organization's identity is incomplete. Every stage can be picked from the
-strip of deadlines.
+La pagina dell'incidente si apre sulla fase da preparare ora, con la sua
+scadenza e il conto alla rovescia, a cosa serve la fase, e la **bozza**:
+l'identità del soggetto (ragione sociale, tipo di soggetto NIS2, settore e
+sottosettore, **codice identificativo ACN**, partita IVA, punto di contatto
+— *Impostazioni › Moduli › Incidenti NIS2*) e i campi richiesti dalla fase,
+compilati dal record. I campi obbligatori lasciati vuoti sono marcati
+**MANCANTE** e contati; la pagina avvisa quando l'identità
+dell'organizzazione è incompleta. Ogni fase può essere scelta dalla striscia
+delle scadenze.
 
-| Stage | Fields (required in bold) |
+| Fase | Campi (obbligatori in grassetto) |
 |---|---|
-| Early warning | **reference, title, awareness, detection, short description, suspected unlawful or malicious act, possible cross-border impact**; preliminary category, services and systems affected |
-| Notification | **description and update, malicious act, cross-border impact, severity, impact, category and type, services and systems affected**; root cause if known, IoCs where available, measures taken |
-| Intermediate / progress | **status, relevant updates since the last report** (the timeline), **updated impact, measures applied and ongoing**; expected end (progress) |
-| Final | **detailed description, severity, impact, type of threat, root cause, mitigation measures applied, cross-border impact**; ongoing measures, end of handling, IoCs, lessons learned |
+| Pre-notifica | **riferimento, titolo, presa di conoscenza, rilevamento, breve descrizione, sospetto di atto illecito o malevolo, possibile impatto transfrontaliero**; categoria preliminare, servizi e sistemi coinvolti |
+| Notifica | **descrizione e aggiornamento, atto malevolo, impatto transfrontaliero, gravità, impatto, categoria e tipo, servizi e sistemi coinvolti**; causa radice se nota, IoC ove disponibili, misure adottate |
+| Intermedia / sui progressi | **stato, aggiornamenti pertinenti dall'ultima notifica** (la cronologia), **impatto aggiornato, misure applicate e in corso**; fine prevista (sui progressi) |
+| Finale | **descrizione dettagliata, gravità, impatto, tipo di minaccia, causa radice, misure di attenuazione applicate, impatto transfrontaliero**; misure in corso, fine della gestione, IoC, lezioni apprese |
 
-The draft comes as **PDF** (report registry, template
-`nis2-incident-report`, section `nis2_incident_report`; the organization's
-name and logo; in Italian or English), **JSON** (format
-`openedge-nis2-report-v1`) and **plain text** to paste into the portal's
-form. The list of fields of the ACN portal's forms is not public in a form we
-could check: the drafts carry what Art. 23(4) asks; **matching them to the
-portal's current form is *da verificare***.
+La bozza è disponibile in **PDF** (registro dei report, modello
+`nis2-incident-report`, sezione `nis2_incident_report`; nome e logo
+dell'organizzazione; in italiano o in inglese), **JSON** (formato
+`openedge-nis2-report-v1`) e **testo semplice** da incollare nel modulo del
+portale. L'elenco dei campi dei moduli del portale ACN non è pubblico in una
+forma che abbiamo potuto verificare: le bozze riportano ciò che chiede
+l'art. 23(4); **la corrispondenza con il modulo attuale del portale è *da
+verificare***.
 
-### Recording a submission
+### Registrare un invio
 
-After submitting on the ACN portal (or by PEC, e-mail, phone), a manager
-records it: stage, language, **submission time**, **protocol number**,
-channel, note (`POST /api/incidents/{id}/reports`). In one transaction:
+Dopo l'invio sul portale ACN (o via PEC, e-mail, telefono), un gestore lo
+registra: fase, lingua, **orario di invio**, **numero di protocollo**,
+canale, nota (`POST /api/incidents/{id}/reports`). In un'unica transazione:
 
-- the draft **as it is now** and the submission are frozen as canonical JSON
-  (`incident_reports.content`) with its SHA-256
+- la bozza **così com'è ora** e l'invio sono congelati come JSON canonico
+  (`incident_reports.content`) con il suo SHA-256
   (`SHA-256("openedge-nis2-report-v1\n" ‖ content)`);
-- an audit record `incident.report.submit` naming the hash is written, so the
-  hash enters the **audit trail's chain** ([COMPLIANCE.md](COMPLIANCE.md));
-  the report keeps the record's sequence number and hash;
-- the timeline says so.
+- viene scritto un record di audit `incident.report.submit` che riporta
+  l'hash, così l'hash entra nella **catena dell'audit trail**
+  ([COMPLIANCE.md](COMPLIANCE.md)); la notifica conserva il numero di
+  sequenza e l'hash del record;
+- la cronologia lo registra.
 
-Reports are append-only (a trigger refuses updates); an incident with
-reports is never deleted (it is closed or dismissed); a file a report names
-is not deleted. `GET /api/incidents/{id}/reports/{rid}` answers what was sent
-and whether its content still gives its hash and the audit trail names it
-(*Verifica* in the UI); `…/report.pdf` is the PDF of what was sent.
-**Only a person in their own session records a submission**: the MCP server,
-API keys and delegated tokens are refused (403, `not_interactive`).
+Le notifiche sono solo in aggiunta (un trigger rifiuta gli aggiornamenti); un
+incidente con notifiche non viene mai cancellato (viene chiuso o
+archiviato); un file indicato da una notifica non viene cancellato.
+`GET /api/incidents/{id}/reports/{rid}` restituisce ciò che è stato inviato e
+se il suo contenuto dà ancora il suo hash e l'audit trail lo nomina
+(*Verifica* nella UI); `…/report.pdf` è il PDF di ciò che è stato inviato.
+**Solo una persona nella propria sessione registra un invio**: il server
+MCP, le chiavi API e i token delegati sono rifiutati (403,
+`not_interactive`).
 
-## Response, close, lessons learned
+## Risposta, chiusura, lezioni apprese
 
-**Actions** (containment, eradication, recovery, improvement) are rows of the
-pack's generic `remediation_actions` table with `source = 'incident'`,
-`incident_id` and `phase`: owner, due date, status; the owner moves the
-status. They feed the drafts (*measures taken / applied / ongoing*). They are
-not listed among the assessment's actions (*Azioni di rientro*): they are the
-incident team's.
+Le **azioni** (contenimento, eradicazione, ripristino, miglioramento) sono
+righe della tabella generica `remediation_actions` del pacchetto con
+`source = 'incident'`, `incident_id` e `phase`: responsabile, scadenza,
+stato; il responsabile aggiorna lo stato. Alimentano le bozze (*misure
+adottate / applicate / in corso*). Non sono elencate tra le azioni
+dell'assessment (*Azioni di rientro*): appartengono al team incidenti.
 
-**Lessons learned** (CAPA-like): summary, root-cause analysis, what worked,
-what to improve, and the **gaps** the incident revealed as questions of an
-assessment ([ASSESSMENT.md](ASSESSMENT.md), e.g. `NIS2-B-01`), with the
-linked assessment. They go into the final report.
+Le **lezioni apprese** (sul modello CAPA): sintesi, analisi delle cause
+radice, cosa ha funzionato, cosa migliorare, e le **carenze** rivelate
+dall'incidente come domande di un assessment ([ASSESSMENT.md](ASSESSMENT.md),
+ad es. `NIS2-B-01`), con l'assessment collegato. Entrano nella relazione
+finale.
 
-## KPIs
+## KPI
 
-`GET /api/incidents/kpis?from&to` (default the last year, by detection time;
-**drills left out**, counted apart; dismissed ones by status only): total,
-open, significant; by category, severity, status, root cause; **time to
-detect** (detection − estimated start), **time to awareness** (awareness −
-detection), **time to notify** per stage (submission − awareness) as count,
-mean, median, max in minutes; **deadlines met** per stage (met, late, overdue,
-rate). The report section `nis2_incident_kpis` puts them in a scheduled
-report ([REPORTS.md](REPORTS.md)).
+`GET /api/incidents/kpis?from&to` (predefinito l'ultimo anno, per orario di
+rilevamento; **esercitazioni escluse**, contate a parte; quelli archiviati
+solo per stato): totale, aperti, significativi; per categoria, gravità,
+stato, causa radice; **tempo di rilevamento** (rilevamento − inizio
+stimato), **tempo di presa di conoscenza** (presa di conoscenza −
+rilevamento), **tempo di notifica** per fase (invio − presa di conoscenza)
+come conteggio, media, mediana, massimo in minuti; **scadenze rispettate**
+per fase (rispettate, in ritardo, scadute, tasso). La sezione di report
+`nis2_incident_kpis` li inserisce in un report programmato
+([REPORTS.md](REPORTS.md)).
 
 ## API
 
-All under `/api/incidents`, `RequireAuth`, the assessment's organization
-context and `RequireModule(nis2_incidents)`.
+Tutto sotto `/api/incidents`, `RequireAuth`, il contesto di organizzazione
+dell'assessment e `RequireModule(nis2_incidents)`.
 
-| Method | Path | Who | What |
+| Metodo | Percorso | Chi | Cosa |
 |---|---|---|---|
-| GET | `/me`, `/meta` | members | role; taxonomy, criteria, stages, statuses |
-| GET / PUT | `/settings` | members / managers | identity, warnings, taxonomy (`reset_taxonomy`) |
-| GET / PUT / DELETE | `/team[/:user_id]` | members / managers | `{officer, contact}` |
-| GET | `/people`, `/kpis` | members | |
-| POST | `/significance/suggest` | members | the helper's reading of answers |
-| GET / POST | `` | members | list (`status=open\|…`, `severity`, `drill`, `q`), create |
-| POST | `/from-alarm` | members | `{alarm_event_id, …}`: 201 new, 200 the existing one |
-| GET / PUT / DELETE | `/:id` | members / managers / managers | delete only without reports |
-| PUT | `/:id/significance` | managers | `{answers, significant?, rationale}` |
-| POST | `/:id/intermediate-request` | managers | `{requested_at, due_at, note}` |
-| GET / POST | `/:id/timeline` | members | `{kind, text, at}` |
-| GET / POST / GET / DELETE | `/:id/evidence[/:eid]` | members / members / members / managers | multipart `file`, `note`, `client_id` |
-| GET / POST / PUT / DELETE | `/:id/actions[/:aid]` | members / managers / managers and owner / managers | |
-| GET | `/:id/drafts/:stage` | members | `lang=it\|en` |
-| GET | `/:id/drafts/:stage/report.pdf` | members | |
-| POST | `/:id/drafts/:stage/archive` | members | the PDF into the report archive with a signed link |
-| GET / POST | `/:id/reports` | members / managers in person | list; record a submission |
-| GET | `/:id/reports/:rid[/report.pdf]` | members | what was sent, verified |
-| GET | `/:id/export.json` | members | the whole incident (`openedge-nis2-incident-export-v1`) |
+| GET | `/me`, `/meta` | membri | ruolo; tassonomia, criteri, fasi, stati |
+| GET / PUT | `/settings` | membri / gestori | identità, avvisi, tassonomia (`reset_taxonomy`) |
+| GET / PUT / DELETE | `/team[/:user_id]` | membri / gestori | `{officer, contact}` |
+| GET | `/people`, `/kpis` | membri | |
+| POST | `/significance/suggest` | membri | la lettura delle risposte da parte dell'aiuto |
+| GET / POST | `` | membri | elenco (`status=open\|…`, `severity`, `drill`, `q`), creazione |
+| POST | `/from-alarm` | membri | `{alarm_event_id, …}`: 201 nuovo, 200 quello esistente |
+| GET / PUT / DELETE | `/:id` | membri / gestori / gestori | cancellazione solo senza notifiche |
+| PUT | `/:id/significance` | gestori | `{answers, significant?, rationale}` |
+| POST | `/:id/intermediate-request` | gestori | `{requested_at, due_at, note}` |
+| GET / POST | `/:id/timeline` | membri | `{kind, text, at}` |
+| GET / POST / GET / DELETE | `/:id/evidence[/:eid]` | membri / membri / membri / gestori | multipart `file`, `note`, `client_id` |
+| GET / POST / PUT / DELETE | `/:id/actions[/:aid]` | membri / gestori / gestori e responsabile / gestori | |
+| GET | `/:id/drafts/:stage` | membri | `lang=it\|en` |
+| GET | `/:id/drafts/:stage/report.pdf` | membri | |
+| POST | `/:id/drafts/:stage/archive` | membri | il PDF nell'archivio dei report con un link firmato |
+| GET / POST | `/:id/reports` | membri / gestori di persona | elenco; registra un invio |
+| GET | `/:id/reports/:rid[/report.pdf]` | membri | ciò che è stato inviato, verificato |
+| GET | `/:id/export.json` | membri | l'intero incidente (`openedge-nis2-incident-export-v1`) |
 
-Changes are audited as `incident.*` (with the incident's number, severity,
-status, drill), which the SIEM export files under the *incident* category.
+Le modifiche sono registrate nell'audit come `incident.*` (con numero,
+gravità, stato ed esercitazione dell'incidente), che l'esportazione SIEM
+classifica nella categoria *incident*.
 
-## CLI and MCP
+## CLI e MCP
 
 ```bash
 openedge incidents list --status open
@@ -318,58 +343,64 @@ openedge incidents action-add 12 "Isolare la stazione di ingegneria" --phase con
 openedge incidents kpis
 ```
 
-`openedge incidents submitted` records, with the user's own login, a
-submission the user made on the portal (a person's act); the CLI submits
-nothing.
+`openedge incidents submitted` registra, con il login dell'utente stesso, un
+invio che l'utente ha effettuato sul portale (un atto personale); la CLI non
+invia nulla.
 
-MCP tools: `list_incidents`, `create_incident` (with `alarm_event_id`: from
-an alarm), `update_incident`, `add_incident_timeline_entry`,
-`assess_incident_significance` (answers only), `get_incident_draft`
-(json, or pdf into the archive with a link), `save_incident_action`,
-`get_incident_kpis`, and the SIEM's `list_siem_destinations`,
-`test_siem_destination`. **The MCP server never records a submission, never
-decides significance and never signs**: no tool does, a `significant` or a
-`signature` in a tool's arguments is dropped, and the submission route
-refuses requests marked `X-OpenEdge-Client: mcp`.
+Strumenti MCP: `list_incidents`, `create_incident` (con `alarm_event_id`: da
+un allarme), `update_incident`, `add_incident_timeline_entry`,
+`assess_incident_significance` (solo risposte), `get_incident_draft` (json,
+o pdf nell'archivio con un link), `save_incident_action`,
+`get_incident_kpis`, e quelli del SIEM `list_siem_destinations`,
+`test_siem_destination`. **Il server MCP non registra mai un invio, non
+decide mai la significatività e non firma mai**: nessuno strumento lo fa,
+un `significant` o una `signature` negli argomenti di uno strumento vengono
+scartati, e la route degli invii rifiuta le richieste marcate
+`X-OpenEdge-Client: mcp`.
 
-## Limits
+## Limiti
 
-- Not legal advice; the user decides significance and submits.
-- No integration with the ACN portal (no public API): drafts to copy or
-  attach, submissions recorded by hand.
-- The ACN baseline significant incidents, the paragraph numbering of art. 25
-  D.Lgs. 138/2024, the Italian name of the progress report, the thresholds of
-  Implementing Regulation 2024/2690, the RSIT revision and the portal's form
-  fields are ***da verificare*** (above).
-- Sector-specific regimes that apply instead of or besides NIS2 (DORA for
-  financial entities, the Perimetro di sicurezza nazionale cibernetica, GDPR
-  personal-data breaches to the Garante within 72 hours) are not modelled:
-  an incident that is also a personal-data breach needs its own notification.
-- The UI enters affected assets as text; the reference to an inventory
-  asset (`asset_id`) is set through the API, CLI and MCP for now.
-- Evidence is kept in the database: size it in the backups.
+- Non è una consulenza legale; l'utente decide la significatività ed effettua
+  l'invio.
+- Nessuna integrazione con il portale ACN (nessuna API pubblica): bozze da
+  copiare o allegare, invii registrati a mano.
+- Gli incidenti significativi di base ACN, la numerazione dei commi
+  dell'art. 25 D.Lgs. 138/2024, il nome italiano della relazione sui
+  progressi, le soglie del Regolamento di esecuzione 2024/2690, la revisione
+  di RSIT e i campi del modulo del portale sono ***da verificare*** (vedi
+  sopra).
+- I regimi settoriali che si applicano al posto della NIS2 o in aggiunta a
+  essa (DORA per i soggetti finanziari, il Perimetro di sicurezza nazionale
+  cibernetica, le violazioni di dati personali GDPR da notificare al Garante
+  entro 72 ore) non sono modellati: un incidente che è anche una violazione
+  di dati personali richiede una propria notifica.
+- La UI inserisce gli asset coinvolti come testo; per ora il riferimento a
+  un asset dell'inventario (`asset_id`) si imposta tramite API, CLI e MCP.
+- Le evidenze sono conservate nel database: dimensionarle nei backup.
 
-## Tests
+## Test
 
-- `internal/nis2`: the timeline (24/72 h across both changes of daylight
-  saving time, months clamped at the end of the month and on two calendars,
-  every state, final and progress reports for an incident ongoing or
-  resolved, intermediate on request), warning thresholds, the significance
-  helper (binding, guidance, essential-only), the taxonomy, drafts (missing
-  fields, both languages, IoCs) and KPIs (drills out); against Postgres
-  (`OPENEDGE_TEST_DSN`): who manages and who reports, an assessor kept out
-  until in the team, settings, deadlines and the warnings at the thresholds
-  (once, the most urgent, the module off, overdue), the significance
-  decision, a submission frozen into the audit chain (refused to a user,
-  immutable, a change behind the database's back found), awareness and
-  deletion locked by a report, actions (the owner moves only the status),
-  evidence (types, idempotent uploads, pcap), an incident from an alarm
-  (once; another organization's alarm not found), drills out of the KPIs,
-  the PDFs in both languages, another organization kept out.
-- `services/cli`: the tools listed, none records, decides or signs.
-- `services/web-ui`: countdowns, tones, the stage to send now, the helper,
-  forms (`src/lib/incidents.test.ts`); the incident page — what to send now
-  with the missing fields, recording a submission, a reporter reading only
+- `internal/nis2`: la tempistica (24/72 h a cavallo di entrambi i cambi
+  dell'ora legale, mesi limitati a fine mese e su due calendari, ogni stato,
+  relazioni finali e sui progressi per un incidente in corso o risolto,
+  intermedia su richiesta), soglie degli avvisi, l'aiuto alla significatività
+  (vincolante, guida, solo essenziali), la tassonomia, le bozze (campi
+  mancanti, entrambe le lingue, IoC) e i KPI (esercitazioni escluse); su
+  Postgres (`OPENEDGE_TEST_DSN`): chi gestisce e chi segnala, un assessor
+  escluso finché non è nel team, impostazioni, scadenze e gli avvisi alle
+  soglie (una volta, il più urgente, il modulo spento, scaduta), la decisione
+  di significatività, un invio congelato nella catena di audit (rifiutato a
+  un utente, immutabile, una modifica alle spalle del database trovata),
+  presa di conoscenza e cancellazione bloccate da una notifica, azioni (il
+  responsabile aggiorna solo lo stato), evidenze (tipi, upload idempotenti,
+  pcap), un incidente da un allarme (una volta; l'allarme di un'altra
+  organizzazione non trovato), esercitazioni escluse dai KPI, i PDF in
+  entrambe le lingue, un'altra organizzazione esclusa.
+- `services/cli`: gli strumenti elencati, nessuno registra, decide o firma.
+- `services/web-ui`: conti alla rovescia, toni, la fase da inviare ora,
+  l'aiuto, i moduli (`src/lib/incidents.test.ts`); la pagina dell'incidente
+  — cosa inviare ora con i campi mancanti, registrazione di un invio, un
+  segnalante in sola lettura
   (`src/pages/incidents/IncidentDetailPage.test.tsx`).
-- `test/acceptance/nis2.sh` (sourced by `run.sh`): see
+- `test/acceptance/nis2.sh` (incluso da `run.sh`): vedi
   [test/acceptance/README.md](../../test/acceptance/README.md).

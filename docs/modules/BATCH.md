@@ -1,30 +1,32 @@
-# Batch control (ISA-88)
+# Controllo batch (ISA-88)
 
-OpenEdge runs batches the way ISA-88 (IEC 61512) describes them, on top of
-the MES-lite ([MES.md](MES.md)): a **master recipe** says what to make and
-how — its procedure, its formula, the equipment it needs, the materials it
-takes in and gives out — and is versioned, reviewed and approved with an
-electronic signature; a **batch** executes a copy of the approved version
-(the control recipe) on the plant's units, phase by phase, downloading the
-phases' parameters to the PLCs through the platform's own write path and
-completing them on a tag condition, a timer or the operator's confirmation;
-everything that happens is written into the **electronic batch record**
-(EBR), append-only and chained by hash, which QA reviews and releases with
-its signature and prints as a PDF.
+OpenEdge esegue i batch come li descrive ISA-88 (IEC 61512), sopra il
+MES-lite ([MES.md](MES.md)): una **ricetta master** dice cosa produrre e come
+— la sua procedura, la sua formula, l'apparecchiatura di cui ha bisogno, i
+materiali che consuma e produce — ed è versionata, revisionata e approvata
+con una firma elettronica; un **batch** esegue una copia della versione
+approvata (la ricetta di controllo) sulle unità dell'impianto, fase per
+fase, scaricando i parametri delle fasi sui PLC tramite il percorso di
+scrittura della piattaforma e completandole su una condizione di tag, un
+timer o la conferma dell'operatore; tutto ciò che accade viene scritto nel
+**batch record elettronico** (EBR), solo in aggiunta e concatenato tramite
+hash, che il QA rivede e rilascia con la sua firma e stampa in PDF.
 
-It is the module `batch` of the Produzione pack ([MODULES.md](../reference/MODULES.md)),
-on by default, needing `production_orders` (a batch makes an order) and
-`traceability` (its materials are lots). An organization with it off gets
-`403 module_disabled`, its engine skips it, the CLI and MCP say *module
-"batch" is switched off*, its menu entries disappear; data is kept.
+È il modulo `batch` del pacchetto Produzione
+([MODULES.md](../reference/MODULES.md)), attivo per impostazione predefinita,
+che richiede `production_orders` (un batch produce un ordine) e
+`traceability` (i suoi materiali sono lotti). Un'organizzazione con il
+modulo spento riceve `403 module_disabled`, il suo motore la salta, CLI e
+MCP rispondono *module "batch" is switched off*, le voci di menu
+scompaiono; i dati vengono conservati.
 
-The code: `internal/batch` (model, state machine, store, engine, record,
-reports, signatures), `internal/db/batch.go` (tables),
-`internal/handlers/batch.go` (HTTP), `services/core-api/batch.go` (routes,
-engine, namespace), `services/cli/cmd/batch.go` (CLI and MCP),
-`services/web-ui/src/pages/Batch*.tsx` and `src/components/batch` (UI).
+Il codice: `internal/batch` (modello, macchina a stati, store, motore,
+record, report, firme), `internal/db/batch.go` (tabelle),
+`internal/handlers/batch.go` (HTTP), `services/core-api/batch.go` (route,
+motore, namespace), `services/cli/cmd/batch.go` (CLI e MCP),
+`services/web-ui/src/pages/Batch*.tsx` e `src/components/batch` (UI).
 
-## The model
+## Il modello
 
 ```
 master recipe (code, product)
@@ -43,30 +45,32 @@ master recipe (code, product)
                            └─ on_hold / on_restart / on_stop / on_abort   values written then
 ```
 
-**Equipment classes** (*Produzione › Unità batch*) are what a unit
-procedure needs: a reactor, a mixer, a filler. A class names **tag keys**
-(`sp`, `cmd`, `done`, `pv`…); its **units** are the organization's machines
-(the assets of the namespace), each saying which of its tags each key is. A
-recipe speaks of keys, never of tags: one master recipe runs on any unit of
-the class, and the batch binds each unit procedure to one unit (the only one
-of its class, or the one chosen). A unit procedure whose unit lacks a tag for
-a key it uses cannot be bound (`400 unit_tags_missing`). A phase may also
-name a tag directly (`tag_id`), for a plant with one unit.
+Le **classi di apparecchiatura** (*Produzione › Unità batch*) sono ciò di cui
+ha bisogno una unit procedure: un reattore, un miscelatore, una
+riempitrice. Una classe indica **chiavi di tag** (`sp`, `cmd`, `done`,
+`pv`…); le sue **unità** sono le macchine dell'organizzazione (gli asset del
+namespace), ciascuna delle quali indica quale dei suoi tag corrisponde a
+ogni chiave. Una ricetta parla di chiavi, mai di tag: una ricetta master
+gira su qualsiasi unità della classe, e il batch associa ogni unit procedure
+a un'unità (l'unica della sua classe, o quella scelta). Una unit procedure
+la cui unità non ha un tag per una chiave che usa non può essere associata
+(`400 unit_tags_missing`). Una fase può anche indicare direttamente un tag
+(`tag_id`), per un impianto con una sola unità.
 
-**Order of execution.** At each level — unit procedures, operations,
-phases — an element runs after the one before it, unless it is marked
-`parallel`: then it runs alongside it, as the steps of a routing do
-([MES.md](MES.md)). A phase starts once every phase of the stage before it
-is complete (across operations and unit procedures) and its transition
-`condition` holds. `after` draws any other graph (the phases it waits for, by
-key); a cycle is refused.
+**Ordine di esecuzione.** A ogni livello — unit procedure, operazioni, fasi
+— un elemento viene eseguito dopo quello che lo precede, salvo che sia
+marcato `parallel`: allora viene eseguito insieme a esso, come i passi di un
+ciclo di lavoro ([MES.md](MES.md)). Una fase inizia quando ogni fase dello
+stadio precedente è completa (attraverso operazioni e unit procedure) e la
+sua `condition` di transizione è vera. `after` descrive qualsiasi altro
+grafo (le fasi che attende, per chiave); un ciclo è rifiutato.
 
-**Values.** A value written or compared is a literal or `=key`, the batch's
-value of a formula parameter. Formula values are checked against their type
-and limits when the batch is made and whenever they change; a `fixed`
-parameter does not change.
+**Valori.** Un valore scritto o confrontato è un letterale oppure `=key`, il
+valore del batch per un parametro di formula. I valori di formula sono
+verificati rispetto al loro tipo e ai loro limiti alla creazione del batch e
+a ogni loro modifica; un parametro `fixed` non cambia.
 
-## Recipe versions
+## Versioni della ricetta
 
 ```
 draft ──submit──▶ review ──approve──▶ approved ──obsolete──▶ obsolete
@@ -74,42 +78,48 @@ draft ──submit──▶ review ──approve──▶ approved ──obsolet
   └──────reject──────┘          (approving the next version)
 ```
 
-- A **draft** is edited freely and saved even incomplete; what keeps it from
-  review is listed (`problems`), and `submit` refuses it until there is none
-  (`400 recipe_invalid` with the list).
-- A version in **review** is locked; `reject` (with a reason) sends it back.
-- **Approve** makes it the only executable version: the previous approved
-  version becomes **obsolete** in the same transaction. Only the approved
-  version runs; an obsolete one stays for the batches that ran it.
-- `POST …/versions` makes the next draft from a version (at most one draft
-  or review at a time); a draft that ran no batch can be deleted, a recipe
-  with an approved version cannot (make it obsolete).
-- Each version's content (procedure, size, unit, product) has a hash; each
-  step of the workflow is kept with who, when, the comment, the hash and the
-  signature (`batch_recipe_history`, append-only).
-- **Compare** (`GET …/compare?a=&b=`): each parameter, material, unit
-  procedure, operation, phase or setting added, removed or changed, by a
-  readable path (`formula.temp.max`, `unit_procedures.up1.operations.prep.phases.heat.parameters[0].value`),
-  and the order of the elements when it changed.
+- Una **bozza** (draft) si modifica liberamente e si salva anche incompleta;
+  ciò che le impedisce la revisione è elencato (`problems`), e `submit` la
+  rifiuta finché ce n'è (`400 recipe_invalid` con l'elenco).
+- Una versione in **revisione** (review) è bloccata; `reject` (con un motivo)
+  la rimanda indietro.
+- **Approve** la rende l'unica versione eseguibile: la versione approvata
+  precedente diventa **obsoleta** nella stessa transazione. Solo la versione
+  approvata viene eseguita; una obsoleta resta per i batch che l'hanno
+  eseguita.
+- `POST …/versions` crea la bozza successiva da una versione (al massimo una
+  bozza o revisione alla volta); una bozza che non ha eseguito alcun batch
+  può essere cancellata, una ricetta con una versione approvata no (renderla
+  obsoleta).
+- Il contenuto di ogni versione (procedura, dimensione, unità, prodotto) ha
+  un hash; ogni passo del workflow è conservato con chi, quando, il
+  commento, l'hash e la firma (`batch_recipe_history`, solo in aggiunta).
+- **Confronto** (`GET …/compare?a=&b=`): ogni parametro, materiale, unit
+  procedure, operazione, fase o impostazione aggiunta, rimossa o modificata,
+  con un percorso leggibile (`formula.temp.max`,
+  `unit_procedures.up1.operations.prep.phases.heat.parameters[0].value`), e
+  l'ordine degli elementi quando è cambiato.
 
-## Batches
+## Batch
 
-A batch is made from a recipe's approved version (`POST /api/batches`):
-its code (generated `RECIPE-yymmdd-NNN` when not given), its size (the
-recipe's by default; the materials scale to it), the unit of each unit
-procedure, the formula values that differ from the defaults (within their
-limits), and the **production order** it makes: one given, or a new one
-(code = batch code, item = the recipe's product, source `batch`; like an
-ERP's order, it gets the custom fields' defaults and its required fields are
-left to fill, [CUSTOM_FIELDS.md](CUSTOM_FIELDS.md)) — lots
-hang on orders in the genealogy, and the order follows the batch (started
-with it, completed when it ends, paused when it is aborted; completing or
-closing it by hand while the batch has not ended is refused, 409). The control
-recipe — the approved procedure with the tags of the units chosen — is kept
-with the batch: changing the master recipe or the classes later does not
-change a batch.
+Un batch si crea dalla versione approvata di una ricetta
+(`POST /api/batches`): il suo codice (generato `RECIPE-yymmdd-NNN` quando
+non indicato), la sua dimensione (quella della ricetta per impostazione
+predefinita; i materiali vengono scalati di conseguenza), l'unità di ogni
+unit procedure, i valori di formula che differiscono dai predefiniti (entro
+i loro limiti), e l'**ordine di produzione** che produce: uno indicato,
+oppure uno nuovo (codice = codice del batch, item = il prodotto della
+ricetta, origine `batch`; come un ordine dall'ERP, riceve i valori
+predefiniti dei campi personalizzati e i suoi campi obbligatori restano da
+compilare, [CUSTOM_FIELDS.md](CUSTOM_FIELDS.md)) — nella genealogia i lotti
+sono agganciati agli ordini, e l'ordine segue il batch (avviato con esso,
+completato quando termina, messo in pausa quando viene abortito;
+completarlo o chiuderlo a mano mentre il batch non è terminato è rifiutato,
+409). La ricetta di controllo — la procedura approvata con i tag delle unità
+scelte — è conservata con il batch: modificare in seguito la ricetta master
+o le classi non modifica un batch.
 
-### States and commands (ISA-88)
+### Stati e comandi (ISA-88)
 
 ```
 idle ──start──▶ running ──hold──▶ held ──restart──▶ running
@@ -120,204 +130,215 @@ idle ──start──▶ running ──hold──▶ held ──restart──�
 running ──(every phase complete)──▶ complete          idle ──stop/abort──▶ stopped/aborted
 ```
 
-The state machine is the server's: a command the state does not allow
-answers `409 batch_transition`. A batch is **active** from its start to its
-end, and a unit runs one active batch at a time (`409 unit_busy`).
+La macchina a stati è quella del server: un comando che lo stato non
+consente risponde `409 batch_transition`. Un batch è **attivo** dal suo
+avvio alla sua fine, e un'unità esegue un solo batch attivo alla volta
+(`409 unit_busy`).
 
-- **start**: the first phases start. Each phase writes its parameters to
-  the unit and waits for each driver's acknowledgement.
-- **hold**: the running phases go to their safe state (their `on_hold`
-  values written) and stop counting; **restart** brings them back
-  (`on_restart`), and downloads that failed are sent again.
-- **pause**: what is running finishes, nothing new starts; **resume**.
-- **stop**: an orderly end — the running phases stop with their `on_stop`
-  values; the batch ends *stopped*, not complete.
-- **abort**: the end now — the running phases write their `on_abort`
-  values; the batch ends *aborted*.
+- **start**: partono le prime fasi. Ogni fase scrive i suoi parametri
+  sull'unità e attende la conferma di ricezione di ciascun driver.
+- **hold**: le fasi in corso vanno nel loro stato sicuro (vengono scritti i
+  loro valori `on_hold`) e smettono di contare; **restart** le riprende
+  (`on_restart`), e i download falliti vengono reinviati.
+- **pause**: ciò che è in corso termina, nulla di nuovo parte; **resume**.
+- **stop**: una fine ordinata — le fasi in corso si fermano con i loro
+  valori `on_stop`; il batch termina *stopped*, non completo.
+- **abort**: la fine immediata — le fasi in corso scrivono i loro valori
+  `on_abort`; il batch termina *aborted*.
 
-A phase goes through the same states. **Completion**: `download` (once its
-values are acknowledged), `tag` (its condition on the unit's tag holds),
-`timer` (seconds, or a formula parameter, counted from the download, held
-time left out), `confirm` (the operator confirms, entering the values it
-records). A phase over its `timeout_s` opens a deviation and keeps running.
+Una fase attraversa gli stessi stati. **Completamento**: `download` (una
+volta confermata la ricezione dei suoi valori), `tag` (la sua condizione sul
+tag dell'unità è vera), `timer` (secondi, o un parametro di formula, contati
+dal download, escluso il tempo in hold), `confirm` (l'operatore conferma,
+inserendo i valori che la fase registra). Una fase che supera il suo
+`timeout_s` apre una deviazione e continua.
 
-### The engine
+### Il motore
 
-core-api's engine works the active batches every second (and at once after
-a command or a confirmation; `OPENEDGE_BATCH_TICK` changes the period). Each
-batch is worked in a transaction that holds its row (`FOR UPDATE SKIP
-LOCKED`): with several core-api ([HIGH_AVAILABILITY.md](../deploy/HIGH_AVAILABILITY.md))
-each batch is worked by one at a time and each download is **claimed** once
-before it is sent. Values are written outside the transaction through the
-same path as a recipe load (gateway check, engineering-unit scaling, type,
-the driver's acknowledgement within 5 s), then recorded. A download the unit
-refuses, or that gets no answer, holds the phase and the batch with a
-**critical deviation**; a claim older than a minute (the server sending it
-stopped) is given up the same way. Tag conditions read core-api's current
-values (the namespace).
+Il motore di core-api lavora i batch attivi ogni secondo (e subito dopo un
+comando o una conferma; `OPENEDGE_BATCH_TICK` cambia il periodo). Ogni batch
+è lavorato in una transazione che ne trattiene la riga (`FOR UPDATE SKIP
+LOCKED`): con più core-api
+([HIGH_AVAILABILITY.md](../deploy/HIGH_AVAILABILITY.md)) ogni batch è
+lavorato da uno solo alla volta e ogni download viene **preso in carico**
+una sola volta prima di essere inviato. I valori sono scritti fuori dalla
+transazione tramite lo stesso percorso del caricamento di una ricetta
+(controllo del gateway, scalatura in unità ingegneristiche, tipo, la
+conferma del driver entro 5 s), poi registrati. Un download rifiutato
+dall'unità, o che non riceve risposta, mette in hold la fase e il batch con
+una **deviazione critica**; una presa in carico più vecchia di un minuto (il
+server che la inviava si è fermato) viene abbandonata allo stesso modo. Le
+condizioni sui tag leggono i valori correnti di core-api (il namespace).
 
-### Deviations
+### Deviazioni
 
-Opened by the engine — a value recorded out of its limits (*major*), a
-phase over its time (*minor*), values the unit did not take (*critical*), a
-material beyond its tolerance (*minor*) — or reported by an operator
-(*minor*, *major*, *critical*, optionally on a phase). Each stays open until
-someone who manages recipes (QA) closes it with its resolution. The record
-of a batch with an open deviation cannot be released.
+Aperte dal motore — un valore registrato fuori dai suoi limiti (*major*),
+una fase oltre il suo tempo (*minor*), valori che l'unità non ha accettato
+(*critical*), un materiale oltre la sua tolleranza (*minor*) — o segnalate da
+un operatore (*minor*, *major*, *critical*, eventualmente su una fase).
+Ciascuna resta aperta finché qualcuno che gestisce le ricette (QA) non la
+chiude con la sua risoluzione. Il record di un batch con una deviazione
+aperta non può essere rilasciato.
 
-### Materials and lots
+### Materiali e lotti
 
 `POST /api/batches/:id/materials {"material","lot_code"|"lot_id","quantity","phase"}`
-records a lot against a material of the recipe: an **input** must be a lot
-in the warehouse, of the material's article (`409 wrong_material`) and
-available (`409 lot_not_available` in quarantine, blocked or consumed); an
-**output** is the lot made (a new code creates it; none given, the batch's
-own lot `<batch code>[-<material>]`). Each one is a link of the batch's
-order (`lot_links`, docs/modules/MES.md), so the genealogy walks from a raw lot to
-the batch and to what it made, and back; `GET /api/batches/lots/:lot` lists
-the batches of a lot.
+registra un lotto per un materiale della ricetta: un **ingresso** deve
+essere un lotto in magazzino, dell'articolo del materiale
+(`409 wrong_material`) e disponibile (`409 lot_not_available` in
+quarantena, bloccato o consumato); un'**uscita** è il lotto prodotto (un
+nuovo codice lo crea; se nessuno è indicato, il lotto proprio del batch
+`<batch code>[-<material>]`). Ciascuno è un collegamento dell'ordine del
+batch (`lot_links`, docs/modules/MES.md), così la genealogia va da un lotto
+di materia prima al batch e a ciò che ha prodotto, e ritorno;
+`GET /api/batches/lots/:lot` elenca i batch di un lotto.
 
-### Release
+### Rilascio
 
-When the batch has ended (complete, stopped or aborted) and its deviations
-are closed, QA reviews the record and **releases** it (`POST …/release`),
-signed (`batch.release`): the signature is linked to the record's length
-and head hash at that moment. A released record takes nothing more.
+Quando il batch è terminato (completo, fermato o abortito) e le sue
+deviazioni sono chiuse, il QA rivede il record e lo **rilascia**
+(`POST …/release`), con firma (`batch.release`): la firma è legata alla
+lunghezza e all'hash di testa del record in quel momento. Un record
+rilasciato non accetta più nulla.
 
-## The electronic batch record
+## Il batch record elettronico
 
-Every change of a batch is an **event** of its record, written in the
-transaction of the change: its creation (recipe, version and its hash,
-size, units, formula, overrides, order), each command (with reason and
-signature), each state, each phase's transition, each download and write
-with the value of every tag and the driver's acknowledgement, each
-confirmation with the values recorded, each parameter change, deviation and
-its closing, material and lot, note, the order following, the release.
+Ogni modifica di un batch è un **evento** del suo record, scritto nella
+transazione della modifica: la sua creazione (ricetta, versione e relativo
+hash, dimensione, unità, formula, valori modificati, ordine), ogni comando
+(con motivo e firma), ogni stato, ogni transizione di fase, ogni download e
+scrittura con il valore di ogni tag e la conferma del driver, ogni conferma
+con i valori registrati, ogni modifica di parametro, deviazione e relativa
+chiusura, materiale e lotto, nota, l'aggiornamento dell'ordine, il rilascio.
 
-- **Append-only**: the database refuses `UPDATE` and `DELETE` on
-  `batch_events` (a trigger; a database owner can still bypass it, as for
-  the audit trail — the chain is what shows it).
-- **Chained**: each event carries `prev_hash` and `hash = sha256(prev_hash
-  "\n" header "\n" data)`, the header the batch, sequence, kind, phase,
-  author and time (UTC, microseconds), the data canonical JSON; the batch
-  keeps the head (`ebr_seq`, `ebr_hash`), so an event removed at the end is
-  found too. `GET /api/batches/:id/record` returns the events and their
-  verification: the first event whose link, sequence or hash does not hold.
-- **In the audit trail**: each event is also an audit record
-  (`batch.<kind>`) in the organization's own hash chain
+- **Solo in aggiunta**: il database rifiuta `UPDATE` e `DELETE` su
+  `batch_events` (un trigger; un proprietario del database può comunque
+  aggirarlo, come per l'audit trail — è la catena a mostrarlo).
+- **Concatenato**: ogni evento porta `prev_hash` e `hash = sha256(prev_hash
+  "\n" header "\n" data)`, l'intestazione con batch, sequenza, tipo, fase,
+  autore e orario (UTC, microsecondi), i dati in JSON canonico; il batch
+  conserva la testa (`ebr_seq`, `ebr_hash`), così anche un evento rimosso in
+  coda viene trovato. `GET /api/batches/:id/record` restituisce gli eventi e
+  la loro verifica: il primo evento il cui collegamento, sequenza o hash non
+  torna.
+- **Nell'audit trail**: ogni evento è anche un record di audit
+  (`batch.<kind>`) nella catena di hash propria dell'organizzazione
   ([COMPLIANCE.md](COMPLIANCE.md)).
-- **PDF**: `GET /api/batches/:id/report.pdf?lang=it|en` renders the record
-  through the report engine ([REPORTS.md](REPORTS.md)): identification,
-  formula, phases with their times and values, materials and lots,
-  deviations and their resolutions, the electronic signatures (version
-  approval, commands, confirmations, release) and every event with its
-  hash, and whether the chain is intact.
+- **PDF**: `GET /api/batches/:id/report.pdf?lang=it|en` genera il record
+  tramite il motore di report ([REPORTS.md](REPORTS.md)): identificazione,
+  formula, fasi con i loro orari e valori, materiali e lotti, deviazioni e
+  loro risoluzioni, le firme elettroniche (approvazione della versione,
+  comandi, conferme, rilascio) e ogni evento con il suo hash, e se la
+  catena è integra.
 
-### Report sections
+### Sezioni di report
 
-| Type | What |
+| Tipo | Cosa |
 |---|---|
-| `batch_record` | one batch's whole record (`params.batch_id`, checked against the organization) |
-| `batch_list` | the batches started or ended in the period (`params.recipe_id` to narrow) |
+| `batch_record` | l'intero record di un batch (`params.batch_id`, verificato rispetto all'organizzazione) |
+| `batch_list` | i batch avviati o terminati nel periodo (`params.recipe_id` per restringere) |
 
-Shipped template `batch-production` (the batches of the period).
+Modello fornito `batch-production` (i batch del periodo).
 
-## Electronic signatures (21 CFR Part 11)
+## Firme elettroniche (21 CFR Part 11)
 
-Four actions of the signature catalog ([COMPLIANCE.md](COMPLIANCE.md)),
-configured per organization like the others:
+Quattro azioni del catalogo delle firme ([COMPLIANCE.md](COMPLIANCE.md)),
+configurate per organizzazione come le altre:
 
-| Action | Record signed | Default |
+| Azione | Record firmato | Predefinito |
 |---|---|---|
-| `batch_recipe.approve` | the version's content (hash) | **required**, two-person rule: the version's author does not approve it |
-| `batch.command` | the batch, the command and its reason | off |
-| `batch.confirm` | the phase and the values recorded | off |
-| `batch.release` | the record up to the release (length and head hash) | **required**, two-person rule: who started the batch does not release it |
+| `batch_recipe.approve` | il contenuto della versione (hash) | **richiesta**, regola dei quattro occhi: l'autore della versione non la approva |
+| `batch.command` | il batch, il comando e il suo motivo | spenta |
+| `batch.confirm` | la fase e i valori registrati | spenta |
+| `batch.release` | il record fino al rilascio (lunghezza e hash di testa) | **richiesta**, regola dei quattro occhi: chi ha avviato il batch non lo rilascia |
 
-A request that needs a signature answers `428 signature_required`; the web
-UI opens the signature dialog by itself. The MCP server and API keys never
-sign. Phase downloads are writes the batch's start authorized: they are not
-asked one by one (`tag.write`).
+Una richiesta che necessita di firma risponde `428 signature_required`; la
+web UI apre da sé la finestra di firma. Il server MCP e le chiavi API non
+firmano mai. I download delle fasi sono scritture autorizzate dall'avvio del
+batch: non vengono richieste una per una (`tag.write`).
 
 ## Unified Namespace
 
-On each unit (machine) a batch runs on:
+Su ogni unità (macchina) su cui gira un batch:
 
-| Topic | What |
+| Topic | Cosa |
 |---|---|
-| `uns/{org}/{site}/{area}/{line}/{machine}/_batch` | retained: the batch running on the unit (`batch_id`, `code`, `recipe`, `version`, `product`, `order`, `status`, `unit_procedure`, `progress`, `phases` of the unit with their `state` and `waiting`, `started_at`, `ts`); `{"status":"none"}` once it has ended |
-| `…/{machine}/_events/batch` | each command, state change, phase transition (`phase`), deviation, material, release: `event`, `status`, `previous` |
+| `uns/{org}/{site}/{area}/{line}/{machine}/_batch` | retained: il batch in esecuzione sull'unità (`batch_id`, `code`, `recipe`, `version`, `product`, `order`, `status`, `unit_procedure`, `progress`, `phases` dell'unità con il loro `state` e `waiting`, `started_at`, `ts`); `{"status":"none"}` una volta terminato |
+| `…/{machine}/_events/batch` | ogni comando, cambio di stato, transizione di fase (`phase`), deviazione, materiale, rilascio: `event`, `status`, `previous` |
 
-`_batch` is a reserved level like `_order`: recorded by the namespace sync
-(cleared when the machine is renamed or removed) and never publishable by
-an edge login.
+`_batch` è un livello riservato come `_order`: registrato dalla
+sincronizzazione del namespace (cancellato quando la macchina viene
+rinominata o rimossa) e mai pubblicabile da un login edge.
 
-## Who does what
+## Chi fa cosa
 
-| Who | What |
+| Chi | Cosa |
 |---|---|
-| any member | read everything; record materials; report deviations; notes |
-| operator (`can_write_tags`) | create batches; start, hold, restart, pause, resume, stop, abort; change formula values within limits; confirm phases |
-| engineer / QA (`can_manage_recipes`) | recipes and their workflow (approval signed); close deviations; release records (signed) |
-| administrator | everything, and the equipment classes |
+| qualsiasi membro | legge tutto; registra materiali; segnala deviazioni; note |
+| operatore (`can_write_tags`) | crea batch; start, hold, restart, pause, resume, stop, abort; modifica i valori di formula entro i limiti; conferma le fasi |
+| ingegnere / QA (`can_manage_recipes`) | ricette e relativo workflow (approvazione firmata); chiude le deviazioni; rilascia i record (firmati) |
+| amministratore | tutto, e le classi di apparecchiatura |
 
 ## UI
 
-- **Produzione › Batch** (`/batches`): the batches, active first, with what
-  needs attention (phases to confirm, deviations open); a new batch from an
-  approved recipe (unit, size, formula with its limits, order). The batch
-  (`/batches/:id`): command buttons with a confirmation (and the reason for
-  hold, restart, stop, abort), the live procedure — unit procedures,
-  operations, the phases of a stage side by side, coloured by state, timers,
-  downloads, the phase waiting for the operator with its prompt and the
-  values to enter —, the formula, materials and lots, deviations, the record
-  with its verification, the PDF, the release.
-- **Produzione › Ricette master** (`/batch-recipes`): the recipes; a
-  recipe's versions, the editor of a draft — the procedure as a tree (add,
-  move, delete unit procedures, operations, phases; the phase's parameters,
-  completion, condition, values to record, hold/restart/stop/abort values),
-  the formula and the materials as tables —, the problems to solve, the
-  workflow buttons, the comparison of two versions, the history.
-- **Produzione › Unità batch** (`/batch-equipment`): the classes, their
-  keys, their units and the tag of each key.
-- **Pannello operatore** (`/operator-panel`): the batch running on the
-  machine, its phases there, the prompts to confirm and the commands, with
-  big buttons for the tablet.
+- **Produzione › Batch** (`/batches`): i batch, prima quelli attivi, con ciò
+  che richiede attenzione (fasi da confermare, deviazioni aperte); un nuovo
+  batch da una ricetta approvata (unità, dimensione, formula con i suoi
+  limiti, ordine). Il batch (`/batches/:id`): pulsanti di comando con una
+  conferma (e il motivo per hold, restart, stop, abort), la procedura in
+  tempo reale — unit procedure, operazioni, le fasi di uno stadio
+  affiancate, colorate per stato, timer, download, la fase in attesa
+  dell'operatore con la sua richiesta e i valori da inserire —, la formula,
+  materiali e lotti, deviazioni, il record con la sua verifica, il PDF, il
+  rilascio.
+- **Produzione › Ricette master** (`/batch-recipes`): le ricette; le versioni
+  di una ricetta, l'editor di una bozza — la procedura come albero
+  (aggiungere, spostare, cancellare unit procedure, operazioni, fasi; i
+  parametri della fase, il completamento, la condizione, i valori da
+  registrare, i valori di hold/restart/stop/abort), la formula e i materiali
+  come tabelle —, i problemi da risolvere, i pulsanti del workflow, il
+  confronto tra due versioni, lo storico.
+- **Produzione › Unità batch** (`/batch-equipment`): le classi, le loro
+  chiavi, le loro unità e il tag di ciascuna chiave.
+- **Pannello operatore** (`/operator-panel`): il batch in esecuzione sulla
+  macchina, le sue fasi lì, le richieste da confermare e i comandi, con
+  pulsanti grandi per il tablet.
 
 ## API
 
-| Method | Path | Who |
+| Metodo | Percorso | Chi |
 |---|---|---|
-| GET | `/api/batch-equipment/classes[/:id]` | members |
+| GET | `/api/batch-equipment/classes[/:id]` | membri |
 | POST, PUT, DELETE | `/api/batch-equipment/classes[/:id]` | admin |
-| GET | `/api/batch-recipes?q=`, `/api/batch-recipes/:id` (with its history) | members |
+| GET | `/api/batch-recipes?q=`, `/api/batch-recipes/:id` (con il suo storico) | membri |
 | POST, PUT, DELETE | `/api/batch-recipes[/:id]` | `can_manage_recipes` |
-| POST | `/api/batch-recipes/validate {"procedure"}` | members: the problems |
-| GET | `/api/batch-recipes/:id/versions/:v`, `/api/batch-recipes/:id/compare?a=&b=` | members |
+| POST | `/api/batch-recipes/validate {"procedure"}` | membri: i problemi |
+| GET | `/api/batch-recipes/:id/versions/:v`, `/api/batch-recipes/:id/compare?a=&b=` | membri |
 | POST | `/api/batch-recipes/:id/versions {"from"}` | `can_manage_recipes` |
-| PUT, DELETE | `/api/batch-recipes/:id/versions/:v` | `can_manage_recipes` (a draft) |
-| POST | `/api/batch-recipes/:id/versions/:v/actions {"action","comment"}` | `can_manage_recipes` (approve: signed) |
-| GET | `/api/batches?status=&recipe_id=&asset_id=&order_id=&q=`, `/api/batches/:id` | members |
-| GET | `/api/batches/active?asset_id=` | members: the batches on a unit, with their phases |
+| PUT, DELETE | `/api/batch-recipes/:id/versions/:v` | `can_manage_recipes` (una bozza) |
+| POST | `/api/batch-recipes/:id/versions/:v/actions {"action","comment"}` | `can_manage_recipes` (approve: firmata) |
+| GET | `/api/batches?status=&recipe_id=&asset_id=&order_id=&q=`, `/api/batches/:id` | membri |
+| GET | `/api/batches/active?asset_id=` | membri: i batch su un'unità, con le loro fasi |
 | POST | `/api/batches` | `can_write_tags` |
 | POST | `/api/batches/:id/commands {"command","reason"}` | `can_write_tags` |
 | PUT | `/api/batches/:id/parameters {"values","reason"}` | `can_write_tags` (idle, held, paused) |
 | POST | `/api/batches/:id/phases/:phase/confirm {"values","comment"}` | `can_write_tags` |
-| POST | `/api/batches/:id/materials`, `/deviations`, `/comments` | members |
+| POST | `/api/batches/:id/materials`, `/deviations`, `/comments` | membri |
 | POST | `/api/batches/:id/deviations/:dev/close {"resolution"}` | `can_manage_recipes` |
-| GET | `/api/batches/:id/record`, `/api/batches/:id/report.pdf?lang=` | members |
-| POST | `/api/batches/:id/release {"comment"}` | `can_manage_recipes` (signed) |
-| GET | `/api/batches/lots/:lot` | members |
+| GET | `/api/batches/:id/record`, `/api/batches/:id/report.pdf?lang=` | membri |
+| POST | `/api/batches/:id/release {"comment"}` | `can_manage_recipes` (firmato) |
+| GET | `/api/batches/lots/:lot` | membri |
 
-Errors carry a `code`: `recipe_invalid` (with `problems`), `version_locked`,
-`version_transition`, `version_open`, `no_approved_version`,
-`version_not_approved`, `unit_required`, `unit_not_in_class`,
-`unit_tags_missing`, `parameter_out_of_limits`, `parameter_fixed`,
-`batch_transition`, `unit_busy`, `phase_not_waiting`, `record_invalid`,
-`lot_not_found`, `wrong_material`, `lot_not_available`, `open_deviations`,
-`batch_not_ended`, `batch_released`, `class_in_use`, `recipe_in_use`.
+Gli errori portano un `code`: `recipe_invalid` (con `problems`),
+`version_locked`, `version_transition`, `version_open`,
+`no_approved_version`, `version_not_approved`, `unit_required`,
+`unit_not_in_class`, `unit_tags_missing`, `parameter_out_of_limits`,
+`parameter_fixed`, `batch_transition`, `unit_busy`, `phase_not_waiting`,
+`record_invalid`, `lot_not_found`, `wrong_material`, `lot_not_available`,
+`open_deviations`, `batch_not_ended`, `batch_released`, `class_in_use`,
+`recipe_in_use`.
 
-## CLI and MCP
+## CLI e MCP
 
 ```bash
 openedge batch recipes list | show <id> [version] | diff <id> <a> <b>
@@ -333,57 +354,60 @@ openedge batch record <id>          # exit 3 when the chain is broken
 openedge batch report <id> [--lang en] [-o file.pdf]
 ```
 
-MCP tools: `list_batch_recipes`, `get_batch_recipe`, `get_batch_recipe_diff`,
-`set_batch_recipe_status`, `list_batches`, `get_batch`, `create_batch`,
-`send_batch_command`, `confirm_batch_phase`, `add_batch_material`,
-`add_batch_deviation`, `get_batch_record`, `list_batch_equipment`. An action
-that needs a signature is refused through MCP (`signature_required`): a
-person signs it in the web UI.
+Strumenti MCP: `list_batch_recipes`, `get_batch_recipe`,
+`get_batch_recipe_diff`, `set_batch_recipe_status`, `list_batches`,
+`get_batch`, `create_batch`, `send_batch_command`, `confirm_batch_phase`,
+`add_batch_material`, `add_batch_deviation`, `get_batch_record`,
+`list_batch_equipment`. Un'azione che richiede una firma è rifiutata tramite
+MCP (`signature_required`): la firma una persona nella web UI.
 
-## Tests
+## Test
 
-- `internal/batch` (unit): the state machine and the version workflow, the
-  validation of a procedure (every rule), the order of execution (sequence,
-  parallel at each level, `after`, cycles), values and comparisons, values
-  recorded and formula limits, the comparison of two versions, the event
-  hash (canonical form, round trip through the database, every field
-  counted).
-- `internal/batch` (Postgres, `OPENEDGE_TEST_DSN`): a recipe's workflow
-  (incomplete draft, rejection with a reason, approval, the next version
-  making the previous obsolete, the history append-only, another
-  organization kept out); a batch's life end to end with a fake PLC and a
-  controlled clock (formula limits, unit binding, its order, materials and
-  lots, a confirmation out of limits, downloads with the formula's values,
-  a tag condition, a timer that does not count while held, hold and restart
-  values, completion, the order following, genealogy, release refused then
-  signed, the record's kinds, chain, audit records, append-only, an altered
-  event found, the PDF); a download refused holding the batch, restart,
-  abort with its values, the order paused, the namespace notified; two
-  engines on one database downloading once.
-- `services/web-ui` (vitest): the commands offered and their confirmation
-  with a reason, the live procedure with the phase waiting, the
-  confirmation with a value out of limits, the editor's helpers.
-- `test/acceptance/batch.sh` (run by `run.sh`): plcsim's reactor (setpoint,
-  agitator, heating command, temperature, done) runs a master recipe
-  approved with the QA manager's signature (the author refused), a batch end
-  to end with the formula's values read back from the PLC, a pH out of
-  limits, materials and lots, hold and restart, completion, genealogy,
-  release with deviations open refused then signed, the chain and the PDF;
-  a second batch held by a refused setpoint and aborted, its record altered
-  and found; the namespace, CLI, MCP; the module off for another
-  organization and nothing of ours visible to it.
+- `internal/batch` (unitari): la macchina a stati e il workflow delle
+  versioni, la validazione di una procedura (ogni regola), l'ordine di
+  esecuzione (sequenza, parallelo a ogni livello, `after`, cicli), valori e
+  confronti, valori registrati e limiti di formula, il confronto tra due
+  versioni, l'hash degli eventi (forma canonica, andata e ritorno nel
+  database, ogni campo considerato).
+- `internal/batch` (Postgres, `OPENEDGE_TEST_DSN`): il workflow di una
+  ricetta (bozza incompleta, rifiuto con un motivo, approvazione, la
+  versione successiva che rende obsoleta la precedente, lo storico solo in
+  aggiunta, un'altra organizzazione esclusa); la vita di un batch end to end
+  con un PLC finto e un orologio controllato (limiti di formula,
+  associazione delle unità, il suo ordine, materiali e lotti, una conferma
+  fuori limiti, download con i valori della formula, una condizione su tag,
+  un timer che non conta durante l'hold, valori di hold e restart,
+  completamento, l'ordine che segue, genealogia, rilascio rifiutato poi
+  firmato, i tipi del record, catena, record di audit, solo in aggiunta, un
+  evento alterato trovato, il PDF); un download rifiutato che mette in hold
+  il batch, restart, abort con i suoi valori, l'ordine in pausa, il
+  namespace notificato; due motori sullo stesso database che scaricano una
+  volta sola.
+- `services/web-ui` (vitest): i comandi offerti e la loro conferma con un
+  motivo, la procedura in tempo reale con la fase in attesa, la conferma con
+  un valore fuori limiti, gli helper dell'editor.
+- `test/acceptance/batch.sh` (eseguito da `run.sh`): il reattore di plcsim
+  (setpoint, agitatore, comando di riscaldamento, temperatura, fine) esegue
+  una ricetta master approvata con la firma del responsabile QA (l'autore
+  rifiutato), un batch end to end con i valori della formula riletti dal
+  PLC, un pH fuori limiti, materiali e lotti, hold e restart,
+  completamento, genealogia, rilascio con deviazioni aperte rifiutato poi
+  firmato, la catena e il PDF; un secondo batch messo in hold da un setpoint
+  rifiutato e abortito, il suo record alterato e trovato; il namespace, CLI,
+  MCP; il modulo spento per un'altra organizzazione e nulla del nostro
+  visibile a essa.
 
-## Limits
+## Limiti
 
-- A unit runs one active batch at a time; a phase runs on its unit
-  procedure's unit.
-- Tag conditions compare numbers (a boolean is 0/1); a text tag cannot be a
-  condition.
-- The engine ticks every second: a phase completes within about a second
-  of its condition (plus the driver's scan).
-- A unit's state machine in the PLC (ISA-88 phase logic in the controller)
-  is driven through values the recipe writes (`parameters`, `on_hold`…);
-  there is no built-in handshake beyond the driver's acknowledgement and the
-  completion condition.
-- A batch whose order has a routing does not drive its operations: the
-  order is started and completed as a whole.
+- Un'unità esegue un solo batch attivo alla volta; una fase gira sull'unità
+  della sua unit procedure.
+- Le condizioni sui tag confrontano numeri (un booleano è 0/1); un tag di
+  testo non può essere una condizione.
+- Il motore lavora ogni secondo: una fase si completa entro circa un secondo
+  dalla sua condizione (più la scansione del driver).
+- La macchina a stati di un'unità nel PLC (la logica di fase ISA-88 nel
+  controllore) è pilotata tramite i valori che la ricetta scrive
+  (`parameters`, `on_hold`…); non esiste un handshake integrato oltre alla
+  conferma del driver e alla condizione di completamento.
+- Un batch il cui ordine ha un ciclo di lavoro non ne pilota le fasi:
+  l'ordine viene avviato e completato nel suo insieme.

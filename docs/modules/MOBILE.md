@@ -1,179 +1,195 @@
-# The mobile app (PWA)
+# L'app mobile (PWA)
 
-OpenEdge on a phone is the web UI itself, installed on the home screen as a
-Progressive Web App: no app store, no second codebase, the same login, the
-same permissions. What a phone adds:
+OpenEdge sul telefono è la web UI stessa, installata nella schermata Home come
+Progressive Web App: nessun app store, nessuna seconda base di codice, lo
+stesso login, gli stessi permessi. Cosa aggiunge il telefono:
 
-- **An installable app** with its own icon, a full-screen window and a home of
-  its own (`/m`): alarms to acknowledge, the favorite values live, the favorite
-  machines, the gateways.
-- **Push notifications of alarms**, per user and per device, with the user's
-  own lowest severity and quiet hours. A tap opens the alarm.
-- **Phone layouts** of the pages an operator needs away from the desk: sign-in
-  (MFA and SSO included), alarm list and alarm page with acknowledgement and
-  comment, favorites, the plant explorer (`/uns`), gateway status. A bottom
-  bar (Home, Alarms, Favorites, Plant, Menu) replaces the sidebar under 768 px;
-  the desktop is unchanged.
-- **The app shell offline**: the app opens without network and says it is
-  offline. Data never comes from a cache (see [What is cached](#what-is-cached)).
+- **Un'app installabile** con la sua icona, una finestra a schermo intero e una
+  home dedicata (`/m`): gli allarmi da riconoscere, i valori preferiti in tempo
+  reale, le macchine preferite, i gateway.
+- **Notifiche push degli allarmi**, per utente e per dispositivo, con la
+  gravità minima e le ore di silenzio scelte dall'utente. Un tocco apre
+  l'allarme.
+- **Layout per telefono** delle pagine che servono a un operatore lontano
+  dalla scrivania: accesso (MFA e SSO inclusi), elenco allarmi e pagina
+  dell'allarme con riconoscimento e commento, preferiti, l'esploratore
+  dell'impianto (`/uns`), stato dei gateway. Sotto i 768 px una barra in basso
+  (Home, Allarmi, Preferiti, Impianto, Menu) sostituisce la barra laterale; il
+  desktop è invariato.
+- **Il guscio dell'app offline**: l'app si apre senza rete e segnala di essere
+  offline. I dati non provengono mai da una cache (vedi
+  [Cosa viene messo in cache](#cosa-viene-messo-in-cache)).
 
-It is a core feature: on for every organization, nothing to enable.
+È una funzione di base: attiva per ogni organizzazione, nulla da abilitare.
 
-## Install it
+## Installazione
 
-The server must be reached over **HTTPS** with a certificate the phone trusts
-(on-prem: `make onprem-tls` with the internal CA installed on the phones, or
-your own certificate; cloud: Let's Encrypt). Over plain http the browser shows
-the web page but offers neither installation nor push. `http://localhost` is
-the only exception, for development.
+Il server deve essere raggiunto in **HTTPS** con un certificato di cui il
+telefono si fida (on-prem: `make onprem-tls` con la CA interna installata sui
+telefoni, oppure un certificato proprio; cloud: Let's Encrypt). In semplice
+http il browser mostra la pagina web ma non offre né l'installazione né le
+push. `http://localhost` è l'unica eccezione, per lo sviluppo.
 
-| Device | How |
+| Dispositivo | Come |
 |---|---|
-| **Android** (Chrome, Edge, Samsung Internet) | open the OpenEdge address, then the browser menu → **Install app** (or *Add to Home screen*). Chrome may offer it in a banner. |
-| **iPhone / iPad** (iOS/iPadOS 16.4 or later) | open the address **in Safari**, tap **Share** → **Add to Home Screen** → **Add**. Open OpenEdge from the new icon. |
-| **Desktop** (Chrome, Edge) | the install icon in the address bar. Optional: the web UI works as before in a tab. |
+| **Android** (Chrome, Edge, Samsung Internet) | aprire l'indirizzo di OpenEdge, poi il menu del browser → **Installa app** (o *Aggiungi a schermata Home*). Chrome può proporlo con un banner. |
+| **iPhone / iPad** (iOS/iPadOS 16.4 o successivo) | aprire l'indirizzo **in Safari**, toccare **Condividi** → **Aggiungi alla schermata Home** → **Aggiungi**. Aprire OpenEdge dalla nuova icona. |
+| **Desktop** (Chrome, Edge) | l'icona di installazione nella barra degli indirizzi. Facoltativo: la web UI funziona come prima in una scheda. |
 
-The app starts on `/m`. Every page of the web UI is reachable from **Menu**.
+L'app parte su `/m`. Ogni pagina della web UI è raggiungibile da **Menu**.
 
-## Turn on notifications
+## Attivare le notifiche
 
-On each device: **Profile → Push notifications → Turn on notifications**, then
-allow them when the phone asks. **Send a test** checks the whole chain.
+Su ogni dispositivo: **Profilo → Notifiche push → Attiva le notifiche**, poi
+consentirle quando il telefono lo chiede. **Invia una prova** verifica
+l'intera catena.
 
-Requirements, all of them:
+Requisiti, tutti necessari:
 
-1. **HTTPS** (above).
-2. **`ENCRYPTION_KEY`** set on core-api (32 characters, the same key used for
-   the other secrets). At the first start with the key, core-api generates the
-   server's VAPID key pair and stores it in `push_vapid` with the private key
-   encrypted. Without the key, push is off and the profile page says why;
-   nothing else is affected. Changing `ENCRYPTION_KEY` later makes the stored
-   key unreadable: push stops with a clear log line until the old key is put
-   back (or the `push_vapid` row is deleted, which makes every device
-   subscribe again).
-3. **iPhone / iPad**: iOS/iPadOS **16.4 or later**, and the app **added to the
-   home screen** and opened from there — Safari in a tab cannot receive push.
-   The profile page says so when it is the case.
-4. The phone allows notifications for the app (or for the browser), and the
-   server reaches the push services of the browsers on the internet (outbound
-   HTTPS to `fcm.googleapis.com`, `updates.push.services.mozilla.com`,
-   `web.push.apple.com`, `*.push.apple.com`, `*.notify.windows.com`). An
-   on-prem server without internet access cannot send push: it is the
-   browser's push service, not OpenEdge, that wakes the phone.
+1. **HTTPS** (vedi sopra).
+2. **`ENCRYPTION_KEY`** impostata su core-api (32 caratteri, la stessa chiave
+   usata per gli altri segreti). Al primo avvio con la chiave, core-api genera
+   la coppia di chiavi VAPID del server e la salva in `push_vapid` con la
+   chiave privata cifrata. Senza la chiave le push sono spente e la pagina del
+   profilo ne indica il motivo; nient'altro ne risente. Cambiare
+   `ENCRYPTION_KEY` in seguito rende illeggibile la chiave salvata: le push si
+   fermano con una riga di log esplicita finché non si rimette la vecchia
+   chiave (o si cancella la riga di `push_vapid`, il che obbliga ogni
+   dispositivo a iscriversi di nuovo).
+3. **iPhone / iPad**: iOS/iPadOS **16.4 o successivo**, e l'app **aggiunta
+   alla schermata Home** e aperta da lì: Safari in una scheda non può ricevere
+   push. La pagina del profilo lo segnala quando è il caso.
+4. Il telefono consente le notifiche per l'app (o per il browser), e il server
+   raggiunge su internet i servizi push dei browser (HTTPS in uscita verso
+   `fcm.googleapis.com`, `updates.push.services.mozilla.com`,
+   `web.push.apple.com`, `*.push.apple.com`, `*.notify.windows.com`). Un
+   server on-prem senza accesso a internet non può inviare push: è il servizio
+   push del browser, non OpenEdge, a svegliare il telefono.
 
-Optional:
+Facoltativi:
 
-- `OPENEDGE_PUSH_SUBJECT` — who the push services contact about this server
-  (`mailto:ops@example.com` or an https URL). Default: `OPENEDGE_PUBLIC_URL`
-  when it is https, else a placeholder address. Set it in production: Apple
-  refuses tokens whose subject is a localhost URL.
-- `OPENEDGE_PUSH_ALLOWED_ENDPOINTS` — extra endpoint URL prefixes
-  (comma-separated, `scheme://host/` at least) the server may send to, for a
-  self-hosted push service. By default only the browsers' push services above
-  are accepted: an endpoint is a URL the browser hands the server, and without
-  this allow-list the subscription API could make the server call any address
-  of the plant network.
-- `notif_push_enabled=false` in the platform settings turns the push channel
-  off for everybody.
+- `OPENEDGE_PUSH_SUBJECT`: chi i servizi push devono contattare per questo
+  server (`mailto:ops@example.com` o un URL https). Predefinito:
+  `OPENEDGE_PUBLIC_URL` se è https, altrimenti un indirizzo segnaposto.
+  Impostarlo in produzione: Apple rifiuta i token il cui subject è un URL
+  localhost.
+- `OPENEDGE_PUSH_ALLOWED_ENDPOINTS`: prefissi di URL di endpoint aggiuntivi
+  (separati da virgola, almeno `scheme://host/`) verso cui il server può
+  inviare, per un servizio push self-hosted. Per impostazione predefinita sono
+  accettati solo i servizi push dei browser elencati sopra: un endpoint è un
+  URL che il browser consegna al server, e senza questa allow-list l'API delle
+  iscrizioni potrebbe far chiamare al server qualsiasi indirizzo della rete di
+  impianto.
+- `notif_push_enabled=false` nelle impostazioni della piattaforma spegne il
+  canale push per tutti.
 
-## Which alarms reach whom
+## Quali allarmi arrivano a chi
 
-Push is a channel of the notification pipeline (`internal/notifications`),
-next to email, Telegram, Slack, Teams and PagerDuty, and goes through the
-same platform filters first (minimum severity, notify on cleared, rate limit,
-maintenance windows, a rule's own channel list). Then, per user:
+Le push sono un canale della pipeline di notifica (`internal/notifications`),
+accanto a email, Telegram, Slack, Teams e PagerDuty, e passano prima per gli
+stessi filtri di piattaforma (gravità minima, notifica al rientro, limite di
+frequenza, finestre di manutenzione, l'elenco dei canali di una regola). Poi,
+per utente:
 
-- **Organization**: the users of the alarm's organization, and the global
-  administrators (who see every organization). A user of another organization
-  never receives it. Platform events (a gateway down, the database in trouble)
-  go to global administrators only.
-- **Preferences** (Profile → Push notifications → *Which alarms*): on/off,
-  lowest severity (info, warning, critical), also the return to normal, quiet
-  hours in the user's time zone with critical alarms let through or not.
-- **Devices**: every device the user turned on (up to 20). A device that signs
-  in as another user moves to that user. A subscription the push service
-  declares gone (HTTP 404/410: app uninstalled, permission revoked) is deleted
-  at the first push that finds it so.
+- **Organizzazione**: gli utenti dell'organizzazione dell'allarme e gli
+  amministratori globali (che vedono ogni organizzazione). Un utente di
+  un'altra organizzazione non lo riceve mai. Gli eventi di piattaforma (un
+  gateway non raggiungibile, il database in difficoltà) vanno solo agli
+  amministratori globali.
+- **Preferenze** (Profilo → Notifiche push → *Quali allarmi*): attivo/spento,
+  gravità minima (info, warning, critical), anche il rientro alla normalità,
+  ore di silenzio nel fuso orario dell'utente con gli allarmi critici lasciati
+  passare oppure no.
+- **Dispositivi**: ogni dispositivo su cui l'utente le ha attivate (fino a
+  20). Un dispositivo che accede come un altro utente passa a quell'utente.
+  Un'iscrizione che il servizio push dichiara non più valida (HTTP 404/410:
+  app disinstallata, permesso revocato) viene cancellata alla prima push che
+  la trova in quello stato.
 
-The notification shows severity, tag and message (`CRITICAL · reactor_temp`,
-`Temperature exceeded limit (102.3 / 95)`); a newer push about the same alarm
-replaces the older one; a critical one stays until seen. Tapping it opens
-`/alarms/{id}` — after signing in again if the session expired.
+La notifica mostra gravità, tag e messaggio (`CRITICAL · reactor_temp`,
+`Temperature exceeded limit (102.3 / 95)`); una push più recente sullo stesso
+allarme sostituisce la precedente; una critica resta finché non viene vista.
+Toccarla apre `/alarms/{id}`, dopo un nuovo accesso se la sessione è scaduta.
 
-## Favorites
+## Preferiti
 
-Each user keeps favorite **tags** and **machines** per organization, shown on
-the mobile home in their order: tags with their live value, quality and age;
-machines with their state, open alarms and since when. Add tags on
-**Favorites** (search by name or address), machines and tags with the **star**
-in the plant explorer and on an alarm. A machine that is renamed or moved stays
-a favorite (it is followed by its asset); one that disappears is marked so.
+Ogni utente tiene **tag** e **macchine** preferiti per organizzazione,
+mostrati nella home mobile nel loro ordine: i tag con valore in tempo reale,
+qualità ed età; le macchine con stato, allarmi aperti e da quando. I tag si
+aggiungono in **Preferiti** (ricerca per nome o indirizzo), macchine e tag con
+la **stella** nell'esploratore dell'impianto e in un allarme. Una macchina
+rinominata o spostata resta tra i preferiti (è seguita tramite il suo asset);
+una che scompare viene segnalata come tale.
 
-## Security
+## Sicurezza
 
-- **Same authentication.** The app is the web UI: the same JWT, kept where the
-  web UI keeps it, the same permissions and organization scoping on every API
-  call. The service worker never sees a token.
-- **Nothing private in a cache.** The service worker caches the app shell only
-  (HTML, scripts, styles, icons of the release). Every request to `/api`,
-  `/oauth`, `/.well-known`, `/mqtt`, `/health`… goes to the network untouched,
-  and so does any request carrying an `Authorization` header. Offline, pages
-  show the last values they received and a banner says the app is offline.
-- **Updates.** A new release is installed in the background and waits; the
-  app shows *A new version is ready — Reload*. The page never runs on a mix of
-  two releases, and a form being filled in is not lost to an update.
-- **Signing out** can also stop this device's notifications (Profile → *Turn
-  off on sign out*): the subscription is removed from the server while the
-  session is still valid, then from the browser.
-- **The VAPID private key** is encrypted with `ENCRYPTION_KEY` (AES-256-GCM),
-  like the other secrets of the platform.
-- **Content-Security-Policy.** `/sw.js` is served with its own CSP
-  (`default-src 'self'`) and `Cache-Control: no-cache`, so a new worker is found
-  at the next visit and the worker can only reach this origin. If you add a CSP
-  to the whole site in your reverse proxy, keep `worker-src 'self'` and
-  `manifest-src 'self'` (or a `default-src 'self'` that covers them); the
-  worker uses no inline script and no `eval`.
+- **Stessa autenticazione.** L'app è la web UI: lo stesso JWT, conservato
+  dove lo conserva la web UI, gli stessi permessi e lo stesso perimetro di
+  organizzazione su ogni chiamata API. Il service worker non vede mai un token.
+- **Niente di privato in cache.** Il service worker mette in cache solo il
+  guscio dell'app (HTML, script, stili, icone della release). Ogni richiesta a
+  `/api`, `/oauth`, `/.well-known`, `/mqtt`, `/health`… va in rete senza
+  modifiche, così come qualsiasi richiesta con un header `Authorization`.
+  Offline, le pagine mostrano gli ultimi valori ricevuti e un banner segnala
+  che l'app è offline.
+- **Aggiornamenti.** Una nuova release viene installata in background e resta
+  in attesa; l'app mostra *È pronta una nuova versione di OpenEdge. Ricarica*.
+  La pagina non gira mai su un misto di due release, e un modulo in
+  compilazione non viene perso per un aggiornamento.
+- **L'uscita** può anche fermare le notifiche di questo dispositivo (Profilo
+  → *Disattiva all'uscita*): l'iscrizione viene rimossa dal server mentre la
+  sessione è ancora valida, poi dal browser.
+- **La chiave privata VAPID** è cifrata con `ENCRYPTION_KEY` (AES-256-GCM),
+  come gli altri segreti della piattaforma.
+- **Content-Security-Policy.** `/sw.js` è servito con una propria CSP
+  (`default-src 'self'`) e `Cache-Control: no-cache`, così un nuovo worker
+  viene trovato alla visita successiva e il worker può raggiungere solo questa
+  origine. Se si aggiunge una CSP all'intero sito nel reverse proxy, mantenere
+  `worker-src 'self'` e `manifest-src 'self'` (o un `default-src 'self'` che
+  li copra); il worker non usa script inline né `eval`.
 
-## What is cached
+## Cosa viene messo in cache
 
-| Path | Service worker |
+| Percorso | Service worker |
 |---|---|
-| Page navigations (`/`, `/m`, `/alarms/42`…) | `index.html` of the installed release, from the cache |
-| `/assets/*`, `/icons/*`, `/manifest.webmanifest`, `/avatar.png` | from the cache (listed at build time with a content hash) |
-| `/api/*`, `/oauth/*`, `/.well-known/*`, `/mqtt`, `/health`, `/ready`, `/swagger`, `/metrics` | never: network only |
-| other origins (map tiles, fonts) | never: the browser's own caching |
+| Navigazioni di pagina (`/`, `/m`, `/alarms/42`…) | `index.html` della release installata, dalla cache |
+| `/assets/*`, `/icons/*`, `/manifest.webmanifest`, `/avatar.png` | dalla cache (elencati in fase di build con un hash del contenuto) |
+| `/api/*`, `/oauth/*`, `/.well-known/*`, `/mqtt`, `/health`, `/ready`, `/swagger`, `/metrics` | mai: solo rete |
+| altre origini (tile delle mappe, font) | mai: la cache propria del browser |
 
 ## API
 
-| Method | Path | What |
+| Metodo | Percorso | Cosa |
 |---|---|---|
 | GET | `/api/push/config` | `{enabled, public_key, reason}` |
-| GET | `/api/push/subscriptions` | the caller's devices |
-| POST | `/api/push/subscriptions` | `{endpoint, keys: {p256dh, auth}, device_name}` → 201 `{id}`; 400 for an endpoint that is no push service, 409 over 20 devices, 503 when push is off |
-| DELETE | `/api/push/subscriptions/:id` | remove one of the caller's devices |
-| POST | `/api/push/unsubscribe` | `{endpoint}`: the device signing out |
-| POST | `/api/push/test` | `{id?}`: a test to the caller's devices, whatever the preferences |
+| GET | `/api/push/subscriptions` | i dispositivi del chiamante |
+| POST | `/api/push/subscriptions` | `{endpoint, keys: {p256dh, auth}, device_name}` → 201 `{id}`; 400 per un endpoint che non è un servizio push, 409 oltre i 20 dispositivi, 503 quando le push sono spente |
+| DELETE | `/api/push/subscriptions/:id` | rimuove uno dei dispositivi del chiamante |
+| POST | `/api/push/unsubscribe` | `{endpoint}`: il dispositivo che esce |
+| POST | `/api/push/test` | `{id?}`: una prova ai dispositivi del chiamante, indipendentemente dalle preferenze |
 | GET / PUT | `/api/push/preferences` | `{enabled, min_severity, include_cleared, quiet_enabled, quiet_start, quiet_end, quiet_allow_critical, timezone}` |
-| GET | `/api/favorites` | the caller's favorites in the organization, with the tag's or machine's place in the namespace |
-| POST | `/api/favorites` | `{kind: "tag", tag_id}` or `{kind: "machine", path: "site/area/line/machine"}` |
+| GET | `/api/favorites` | i preferiti del chiamante nell'organizzazione, con la posizione del tag o della macchina nel namespace |
+| POST | `/api/favorites` | `{kind: "tag", tag_id}` oppure `{kind: "machine", path: "site/area/line/machine"}` |
 | PUT | `/api/favorites/order` | `{ids: [...]}` |
 | DELETE | `/api/favorites/:id` | |
-| GET | `/api/alarms/:id` | one alarm with tag, gateway, area, site and the acknowledgement comment |
-| POST | `/api/alarms/:id/ack` | now takes an optional `{comment}` (500 characters at most) |
+| GET | `/api/alarms/:id` | un allarme con tag, gateway, area, sito e il commento di riconoscimento |
+| POST | `/api/alarms/:id/ack` | ora accetta un `{comment}` facoltativo (al massimo 500 caratteri) |
 
-Every path is scoped to the caller: another user's device or favorite is not
-found; another organization's tag, machine or alarm is not found.
+Ogni percorso è limitato al chiamante: il dispositivo o il preferito di un
+altro utente non viene trovato; il tag, la macchina o l'allarme di un'altra
+organizzazione non viene trovato.
 
-## Testing
+## Test
 
-- Go: `internal/push` (VAPID handling, subscriptions, preferences, payload,
-  delivery against a fake push service that verifies the VAPID token and
-  decrypts the payload with the subscription's keys; the database tests need
-  `OPENEDGE_TEST_DSN`), `internal/notifications` (the push channel).
-- Web: vitest for the service worker's decisions (`src/pwa/swCore.test.ts`),
-  the push helpers, the alarm page's acknowledgement, the bottom bar.
-- Acceptance (`test/acceptance/run.sh`, *Mobile app*): a stand-in push service
-  (`test/acceptance/pushsink.py`, Python `cryptography` + `http_ece`, not the
-  server's library) receives the alarm, checks the token and decrypts it; 410
-  removes the subscription; another organization's user gets nothing;
-  acknowledgement with a comment; favorites.
+- Go: `internal/push` (gestione VAPID, iscrizioni, preferenze, payload,
+  consegna verso un finto servizio push che verifica il token VAPID e decifra
+  il payload con le chiavi dell'iscrizione; i test su database richiedono
+  `OPENEDGE_TEST_DSN`), `internal/notifications` (il canale push).
+- Web: vitest per le decisioni del service worker (`src/pwa/swCore.test.ts`),
+  gli helper delle push, il riconoscimento nella pagina dell'allarme, la barra
+  in basso.
+- Accettazione (`test/acceptance/run.sh`, *Mobile app*): un servizio push
+  sostitutivo (`test/acceptance/pushsink.py`, Python `cryptography` +
+  `http_ece`, non la libreria del server) riceve l'allarme, verifica il token
+  e lo decifra; 410 rimuove l'iscrizione; l'utente di un'altra organizzazione
+  non riceve nulla; riconoscimento con commento; preferiti.

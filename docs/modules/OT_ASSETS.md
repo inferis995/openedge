@@ -1,358 +1,386 @@
-# OT asset inventory, vulnerabilities, zones and conduits (Sicurezza OT pack)
+# Inventario degli asset OT, vulnerabilità, zone e condotti (pacchetto Sicurezza OT)
 
-The second block of the **Sicurezza OT e NIS2** pack (`ot_security` in
-[MODULES.md](../reference/MODULES.md)), next to the assessments ([ASSESSMENT.md](ASSESSMENT.md)):
+Il secondo blocco del pacchetto **Sicurezza OT e NIS2** (`ot_security` in
+[MODULES.md](../reference/MODULES.md)), accanto agli assessment
+([ASSESSMENT.md](ASSESSMENT.md)):
 
-| Module | What |
+| Modulo | Cosa |
 |---|---|
-| `ot_assets` | the inventory of the OT assets, its discovery (OpenEdge, the devices' own identity, CSV/XLSX, Zeek/ICSNPP logs), the flows between assets, the CSAF advisories matched to the assets, the exposure, remediation actions |
-| `ot_zones` (requires `ot_assets`) | IEC 62443-3-2 zones and conduits, the diagram, the link to the assessments' zones, the conformance of the observed flows |
+| `ot_assets` | l'inventario degli asset OT, il loro rilevamento (OpenEdge, l'identità propria dei dispositivi, CSV/XLSX, log Zeek/ICSNPP), i flussi tra asset, gli advisory CSAF associati agli asset, l'esposizione, le azioni di rientro |
+| `ot_zones` (richiede `ot_assets`) | zone e condotti IEC 62443-3-2, il diagramma, il collegamento con le zone degli assessment, la conformità dei flussi osservati |
 
-Code: [`internal/otassets`](../../internal/otassets) (merge rules, discovery,
-CSV/XLSX, Zeek, CSAF, version ranges and matching, exposure, zones and
-conformance, report sections), [`internal/otident`](../../internal/otident)
-(the drivers' identify step), [`internal/s7/szl.go`](../../internal/s7/szl.go),
-tables in [`internal/db/ot_assets.go`](../../internal/db/ot_assets.go), handlers in
-[`internal/handlers/ot_assets.go`](../../internal/handlers/ot_assets.go) and
-[`ot_zones.go`](../../internal/handlers/ot_zones.go), routes in
-[`services/core-api/ot_assets.go`](../../services/core-api/ot_assets.go), CLI and
-MCP in [`services/cli/cmd/ot_assets.go`](../../services/cli/cmd/ot_assets.go), UI
-under **Sicurezza OT** in the menu (Inventario asset OT, Vulnerabilità OT,
-Zone e condotti) and in Impostazioni › Moduli › Inventario OT.
+Codice: [`internal/otassets`](../../internal/otassets) (regole di unione,
+rilevamento, CSV/XLSX, Zeek, CSAF, intervalli di versione e corrispondenze,
+esposizione, zone e conformità, sezioni di report),
+[`internal/otident`](../../internal/otident) (il passo di identificazione
+dei driver), [`internal/s7/szl.go`](../../internal/s7/szl.go), tabelle in
+[`internal/db/ot_assets.go`](../../internal/db/ot_assets.go), handler in
+[`internal/handlers/ot_assets.go`](../../internal/handlers/ot_assets.go) e
+[`ot_zones.go`](../../internal/handlers/ot_zones.go), route in
+[`services/core-api/ot_assets.go`](../../services/core-api/ot_assets.go), CLI
+e MCP in [`services/cli/cmd/ot_assets.go`](../../services/cli/cmd/ot_assets.go),
+UI sotto **Sicurezza OT** nel menu (Inventario asset OT, Vulnerabilità OT,
+Zone e condotti) e in Impostazioni › Moduli › Inventario OT.
 
-> **What this is not.** No network is scanned by OpenEdge, and no packet is
-> captured by this module (the optional passive sensor of [OT_IDS.md](OT_IDS.md)
-> only listens on a mirror port): discovery reads what the platform already holds, what a driver
-> asks the one device it already talks to (only when an administrator
-> switches it on), and files a person uploads. A matched vulnerability is a
-> suggestion until a person confirms it; the exposure score is a ranking
-> aid, not a risk assessment.
+> **Cosa non è.** OpenEdge non scansiona alcuna rete, e questo modulo non
+> cattura alcun pacchetto (il sensore passivo facoltativo di
+> [OT_IDS.md](OT_IDS.md) si limita ad ascoltare su una porta mirror): il
+> rilevamento legge ciò che la piattaforma già possiede, ciò che un driver
+> chiede all'unico dispositivo con cui già comunica (solo quando un
+> amministratore lo attiva), e i file che una persona carica. Una
+> vulnerabilità associata è un suggerimento finché una persona non la
+> conferma; il punteggio di esposizione è un aiuto per stabilire le
+> priorità, non un'analisi del rischio.
 
-## Who does what
+## Chi fa cosa
 
-As in the Assessment module: an **administrator** of the organization, a
-global administrator and an **assessor** assigned to the organization
-(`assessment_assignments`) write — in another organization an assessor is
-an assessor and nothing more, whatever its role at home
-(`handlers.AssessmentOrgContext`); the organization's other users **read**
-everything (inventory, vulnerabilities, zones, diagram, reports). Another
-organization's ids answer 404.
+Come nel modulo Assessment: un **amministratore** dell'organizzazione, un
+amministratore globale e un **assessor** assegnato all'organizzazione
+(`assessment_assignments`) scrivono — in un'altra organizzazione un
+assessor è un assessor e nient'altro, qualunque sia il suo ruolo a casa
+propria (`handlers.AssessmentOrgContext`); gli altri utenti
+dell'organizzazione **leggono** tutto (inventario, vulnerabilità, zone,
+diagramma, report). Gli id di un'altra organizzazione rispondono 404.
 
-## The asset
+## L'asset
 
-Name, vendor, model, product family, order number, firmware and hardware
-versions, serial number, CPE, IP and MAC addresses, hostname, protocols and
-ports, **role** (PLC, HMI, RTU, IED, SCADA server, historian, engineering
-workstation, gateway, switch, router, firewall, wireless, drive, robot,
-safety controller, controller, sensor, meter, UPS, server, workstation,
-printer, camera, other), **criticality** 1–5, site, area, line, owner,
-**zone**, **lifecycle** (in service, spare, decommissioned), end of support,
-notes, the organization's **custom fields** (entity `ot_asset`,
-[CUSTOM_FIELDS.md](CUSTOM_FIELDS.md)), photos and documents (the types the
-assessment's evidence takes, ≤ 25 MB).
+Nome, produttore, modello, famiglia di prodotto, codice d'ordine, versioni
+firmware e hardware, numero di serie, CPE, indirizzi IP e MAC, hostname,
+protocolli e porte, **ruolo** (PLC, HMI, RTU, IED, server SCADA, historian,
+stazione di ingegneria, gateway, switch, router, firewall, wireless,
+azionamento, robot, controllore di sicurezza, controllore, sensore,
+contatore, UPS, server, workstation, stampante, telecamera, altro),
+**criticità** 1–5, sito, area, linea, responsabile, **zona**, **ciclo di
+vita** (in servizio, ricambio, dismesso), fine del supporto, note, i **campi
+personalizzati** dell'organizzazione (entità `ot_asset`,
+[CUSTOM_FIELDS.md](CUSTOM_FIELDS.md)), foto e documenti (i tipi accettati
+dalle evidenze dell'assessment, ≤ 25 MB).
 
-An asset is **linked**, not copied, to what OpenEdge already has: the
-**gateway** that talks to it (and, for a gateway with several devices, the
-device: `bacnet:1001`), the **maintenance asset** of the CMMS
-(`cmms_assets`) and the **machine** (`assets`).
+Un asset è **collegato**, non copiato, a ciò che OpenEdge già possiede: il
+**gateway** che comunica con esso (e, per un gateway con più dispositivi, il
+dispositivo: `bacnet:1001`), il **cespite di manutenzione** del CMMS
+(`cmms_assets`) e la **macchina** (`assets`).
 
-## Discovery and merge rules
+## Rilevamento e regole di unione
 
-Every source gives **observations**; each is merged into one asset, with the
-source, its own first and last seen and its confidence kept in
-`ot_asset_sources`, and each field's source in the asset's `field_sources`.
+Ogni fonte fornisce **osservazioni**; ciascuna è unita in un asset, con la
+fonte, il suo primo e ultimo avvistamento e la sua confidenza conservati in
+`ot_asset_sources`, e la fonte di ciascun campo in `field_sources`
+dell'asset.
 
-| Source | Confidence | What |
+| Fonte | Confidenza | Cosa |
 |---|---|---|
-| `manual` | 100 | a person's value (UI, API, CLI): the field is **locked** |
-| `identify` | 90 | what the device said of itself (the drivers' identify step) |
-| `csv` | 80 | a CSV/XLSX file a person imported |
-| `openedge` | 70 (85 for what a driver read from the device) | the gateways' configuration; BACnet devices found by a Who-Is; the EtherNet/IP identity of an upload; the SNMP system group of a walk |
-| `zeek_identity` | 60 | an identity seen on the wire (ICSNPP `cip_identity`, `bacnet_discovery`, Modbus device identification) |
-| `passive` | 50 | what the IDS's passive sensor saw on the wire: MAC, address, DHCP/LLDP name, role from LLDP or the protocol served, protocols and ports ([OT_IDS.md](OT_IDS.md)) |
-| `zeek` | 40 | an address seen in the Zeek logs |
+| `manual` | 100 | il valore di una persona (UI, API, CLI): il campo è **bloccato** |
+| `identify` | 90 | ciò che il dispositivo ha detto di sé (il passo di identificazione dei driver) |
+| `csv` | 80 | un file CSV/XLSX importato da una persona |
+| `openedge` | 70 (85 per ciò che un driver ha letto dal dispositivo) | la configurazione dei gateway; i dispositivi BACnet trovati con un Who-Is; l'identità EtherNet/IP di un upload; il gruppo system SNMP di un walk |
+| `zeek_identity` | 60 | un'identità vista sul filo (ICSNPP `cip_identity`, `bacnet_discovery`, identificazione dispositivo Modbus) |
+| `passive` | 50 | ciò che il sensore passivo dell'IDS ha visto sul filo: MAC, indirizzo, nome DHCP/LLDP, ruolo da LLDP o dal protocollo servito, protocolli e porte ([OT_IDS.md](OT_IDS.md)) |
+| `zeek` | 40 | un indirizzo visto nei log Zeek |
 
-**Matching an observation to an asset**, in order: the gateway and device;
-the vendor's serial number; the MAC address; the IP address (when only one
-asset has it and its MAC does not say it is another device); for a file a
-person filled in, the exact name. A decommissioned asset is matched only by
-gateway or serial number: an address given to a new device makes a new
-asset.
+**Associare un'osservazione a un asset**, nell'ordine: il gateway e il
+dispositivo; il numero di serie del produttore; l'indirizzo MAC; l'indirizzo
+IP (quando un solo asset lo ha e il suo MAC non indica che si tratta di un
+altro dispositivo); per un file compilato da una persona, il nome esatto. Un
+asset dismesso viene associato solo per gateway o numero di serie: un
+indirizzo assegnato a un nuovo dispositivo crea un nuovo asset.
 
-**Merging**:
+**Unione**:
 
-- an empty value changes nothing;
-- a **locked** field (set by a person) is never overwritten: a different
-  value waits as **pending** on the asset's page, where a person accepts or
-  ignores it (or unlocks the field to give it back to discovery). A CSV
-  import can be told explicitly to overwrite (the field stays a person's);
-- an unlocked field takes a value from a source at least as trusted as the
-  one that set it, or from the same source (a newer read): the device's own
-  firmware wins over a spreadsheet's, a spreadsheet's over a passive log's;
-- the name an asset was given is not replaced by another source's name
-  (only an address used as a name is);
-- protocols and ports add up, never go;
-- a person's fields — criticality, zone, owner, lifecycle, end of support,
-  notes — are only set by a person or a file (on a new asset, on a field
-  nobody set by hand, or with the overwrite option); dragging an asset into
-  a zone on the diagram is a person's choice too.
+- un valore vuoto non cambia nulla;
+- un campo **bloccato** (impostato da una persona) non viene mai
+  sovrascritto: un valore diverso resta **in attesa** nella pagina
+  dell'asset, dove una persona lo accetta o lo ignora (o sblocca il campo per
+  restituirlo al rilevamento). A un import CSV si può chiedere
+  esplicitamente di sovrascrivere (il campo resta di una persona);
+- un campo non bloccato accetta un valore da una fonte almeno altrettanto
+  affidabile di quella che l'ha impostato, o dalla stessa fonte (una lettura
+  più recente): il firmware dichiarato dal dispositivo prevale su quello di
+  un foglio di calcolo, quello di un foglio di calcolo su quello di un log
+  passivo;
+- il nome dato a un asset non viene sostituito dal nome di un'altra fonte
+  (solo un indirizzo usato come nome lo è);
+- protocolli e porte si sommano, non spariscono mai;
+- i campi di una persona — criticità, zona, responsabile, ciclo di vita,
+  fine del supporto, note — sono impostati solo da una persona o da un file
+  (su un nuovo asset, su un campo che nessuno ha impostato a mano, o con
+  l'opzione di sovrascrittura); anche trascinare un asset in una zona sul
+  diagramma è una scelta di una persona.
 
-### What OpenEdge knows (Sincronizza da OpenEdge)
+### Ciò che OpenEdge conosce (Sincronizza da OpenEdge)
 
-Each gateway is a device: its address and port from the configuration (a
-whitelist of keys, never its credentials), the protocol, a role and vendor
-when the driver implies them (S7: a Siemens PLC; IEC 104 and DNP3: an RTU),
-its site and area. BACnet gateways give one asset per device found
-(`bacnet_devices`). MQTT, LoRaWAN, wireless M-Bus and calculated gateways
-give none (no device address). The sync runs on request and, for the
-organizations that have an inventory, every 30 minutes.
+Ogni gateway è un dispositivo: il suo indirizzo e la sua porta dalla
+configurazione (un elenco ammesso di chiavi, mai le sue credenziali), il
+protocollo, un ruolo e un produttore quando il driver li implica (S7: un PLC
+Siemens; IEC 104 e DNP3: una RTU), il suo sito e la sua area. I gateway
+BACnet danno un asset per ogni dispositivo trovato (`bacnet_devices`). I
+gateway MQTT, LoRaWAN, wireless M-Bus e calcolati non ne danno (nessun
+indirizzo di dispositivo). La sincronizzazione viene eseguita su richiesta
+e, per le organizzazioni che hanno un inventario, ogni 30 minuti.
 
-### The drivers' identify step
+### Il passo di identificazione dei driver
 
-Read-only, one or a few requests to the device the gateway already talks
-to, on request: **off by default for every gateway**
-(`ot_identify_settings`); an administrator switches it on in Impostazioni ›
-Moduli › Inventario OT, with an interval (hour, 6 hours, day, week, month).
-core-api asks the driver (`sys/identify/{gateway}`) when it is due or when
-a person clicks *Leggi ora*; the driver answers **at most once a minute**,
-whatever it is asked, and records what it read in `ot_identity_reads`; the
-next sync merges it.
+In sola lettura, una o poche richieste al dispositivo con cui il gateway già
+comunica, su richiesta: **spento per impostazione predefinita su ogni
+gateway** (`ot_identify_settings`); un amministratore lo attiva in
+Impostazioni › Moduli › Inventario OT, con un intervallo (ora, 6 ore,
+giorno, settimana, mese). core-api lo chiede al driver
+(`sys/identify/{gateway}`) quando è dovuto o quando una persona clicca
+*Leggi ora*; il driver risponde **al massimo una volta al minuto**, qualunque
+cosa gli venga chiesta, e registra ciò che ha letto in `ot_identity_reads`;
+la sincronizzazione successiva lo unisce.
 
-| Driver | What is read |
+| Driver | Cosa viene letto |
 |---|---|
-| S7 | SZL 0x0011 (order number, hardware, firmware V x.y.z) and 0x001C (station and module names, module type, serial number, plant designation, location) |
-| EtherNet/IP | identity object (class 1): vendor, product name, revision, serial number |
-| BACnet | device object of every device found: object-name, vendor-name, model-name, firmware-revision, application-software-version, description, location, serial-number (where present) |
-| SNMP | system group (sysDescr, sysObjectID, sysName, sysLocation) and ENTITY-MIB entity 1 (manufacturer, model, serial, hardware, firmware, software revisions) |
-| OPC UA | Server › ServerStatus › BuildInfo: manufacturer, product, software version, build |
-| Modbus TCP | Read Device Identification (function 43 / MEI 14), basic and regular objects, on a short connection of its own; many PLCs answer "illegal function": recorded, nothing else happens. Modbus RTU on a serial line is not asked |
+| S7 | SZL 0x0011 (codice d'ordine, hardware, firmware V x.y.z) e 0x001C (nomi di stazione e modulo, tipo di modulo, numero di serie, designazione dell'impianto, ubicazione) |
+| EtherNet/IP | oggetto identity (classe 1): produttore, nome del prodotto, revisione, numero di serie |
+| BACnet | device object di ogni dispositivo trovato: object-name, vendor-name, model-name, firmware-revision, application-software-version, description, location, serial-number (dove presenti) |
+| SNMP | gruppo system (sysDescr, sysObjectID, sysName, sysLocation) ed entità 1 dell'ENTITY-MIB (produttore, modello, numero di serie, revisioni hardware, firmware, software) |
+| OPC UA | Server › ServerStatus › BuildInfo: produttore, prodotto, versione software, build |
+| Modbus TCP | Read Device Identification (funzione 43 / MEI 14), oggetti basic e regular, su una propria connessione breve; molti PLC rispondono "illegal function": viene registrato, non succede altro. Modbus RTU su linea seriale non viene interrogato |
 
-### CSV and XLSX
+### CSV e XLSX
 
-A CSV (comma, semicolon or tab, UTF-8 with or without BOM) or the first
-sheet of an XLSX. The header row is the first with at least two cells; each
-column is mapped to a field by its header, in Italian or English (*Nome*,
-*Produttore*, *Indirizzo IP*, *Ruolo*, *Criticità*, *Zona*, *Porte*…), a
-mapping the preview shows and a person corrects. Then the rows are imported:
-roles are read from common words (*pannello operatore* → HMI, *EWS* →
-engineering workstation), criticality from 1–5 or words (*alta*, *critical*),
-ports from `502, 102/tcp, 161/udp (snmp)`, a zone by name (made when it does
-not exist, SL-T 2), site and area by name. A row with no name, IP, MAC,
-hostname or serial number is reported and left out. At most 50 000 rows, 20 MB.
+Un CSV (virgola, punto e virgola o tabulazione, UTF-8 con o senza BOM) o il
+primo foglio di un XLSX. La riga di intestazione è la prima con almeno due
+celle; ogni colonna è mappata a un campo in base alla sua intestazione, in
+italiano o in inglese (*Nome*, *Produttore*, *Indirizzo IP*, *Ruolo*,
+*Criticità*, *Zona*, *Porte*…), una mappatura che l'anteprima mostra e una
+persona corregge. Poi le righe vengono importate: i ruoli sono letti da
+parole comuni (*pannello operatore* → HMI, *EWS* → stazione di ingegneria),
+la criticità da 1–5 o da parole (*alta*, *critical*), le porte da
+`502, 102/tcp, 161/udp (snmp)`, una zona per nome (creata quando non esiste,
+SL-T 2), sito e area per nome. Una riga senza nome, IP, MAC, hostname o
+numero di serie viene segnalata ed esclusa. Al massimo 50 000 righe, 20 MB.
 
-### Zeek, Malcolm and ICSNPP logs
+### Log Zeek, Malcolm e ICSNPP
 
-Uploaded files — TSV with Zeek's `#fields` header or JSON one object per
-line, gzip or not, up to 512 MB per import:
+File caricati — TSV con l'intestazione `#fields` di Zeek o JSON un oggetto
+per riga, compressi con gzip o no, fino a 512 MB per import:
 
-| Log | What it gives |
+| Log | Cosa fornisce |
 |---|---|
-| `conn` | hosts (with MACs when `orig_l2_addr`/`resp_l2_addr` are logged), the ports they answer on (not when the connection was refused), the service (Zeek's, or the port's), the **flows** |
-| `known_hosts`, `known_services` | hosts and their services |
-| `known_devices`, `dhcp` | MACs, addresses and host names |
-| `software` | the software a host announced (kept with the source) |
-| `cip_identity` (ICSNPP EtherNet/IP) | vendor, product, revision, serial number, device type → role |
-| `bacnet_discovery` (ICSNPP BACnet) | the I-Am's vendor (Who-Is senders are not devices) |
-| Modbus device identification | vendor, product code, revision, model |
-| `modbus*`, `s7comm*`, `cotp`, `enip`, `cip*`, `bacnet*`, `dnp3*`, `iec104`, `profinet*`, `opcua*`, `omron_fins`, `ethercat`, `ge_srtp`, `hart_ip`… | the protocol each server speaks, a role where the protocol implies it (S7 → PLC, DNP3/IEC 104 → RTU), flows |
+| `conn` | host (con i MAC quando `orig_l2_addr`/`resp_l2_addr` sono registrati), le porte su cui rispondono (non quando la connessione è stata rifiutata), il servizio (quello di Zeek, o quello della porta), i **flussi** |
+| `known_hosts`, `known_services` | host e loro servizi |
+| `known_devices`, `dhcp` | MAC, indirizzi e nomi host |
+| `software` | il software annunciato da un host (conservato con la fonte) |
+| `cip_identity` (ICSNPP EtherNet/IP) | produttore, prodotto, revisione, numero di serie, tipo di dispositivo → ruolo |
+| `bacnet_discovery` (ICSNPP BACnet) | il produttore dell'I-Am (chi invia Who-Is non è un dispositivo) |
+| identificazione dispositivo Modbus | produttore, codice prodotto, revisione, modello |
+| `modbus*`, `s7comm*`, `cotp`, `enip`, `cip*`, `bacnet*`, `dnp3*`, `iec104`, `profinet*`, `opcua*`, `omron_fins`, `ethercat`, `ge_srtp`, `hart_ip`… | il protocollo parlato da ciascun server, un ruolo dove il protocollo lo implica (S7 → PLC, DNP3/IEC 104 → RTU), flussi |
 
-Hosts are merged by MAC, then IP. Only private, shared (100.64/10),
-link-local and unique-local addresses become assets (an option keeps the
-public ones); broadcast, multicast and loopback never. A **flow** is kept per
-source, destination, port, transport and service, with its connections,
-bytes and first and last time; imports add up.
+Gli host sono uniti per MAC, poi per IP. Solo gli indirizzi privati,
+condivisi (100.64/10), link-local e unique-local diventano asset
+(un'opzione mantiene quelli pubblici); broadcast, multicast e loopback mai.
+Un **flusso** è conservato per sorgente, destinazione, porta, trasporto e
+servizio, con le sue connessioni, i byte e il primo e ultimo orario; gli
+import si sommano.
 
-## Vulnerabilities
+## Vulnerabilità
 
-### Advisories
+### Advisory
 
-**CSAF 2.0** documents (OASIS): Siemens ProductCERT, Schneider Electric,
-Rockwell Automation, CISA's ICS advisories and others publish their
-advisories in it. They are uploaded as files, or fetched from a **URL**: a
-CSAF document, a ROLIE feed (its 50 newest documents), a provider's
-`index.txt`, or CISA's KEV catalog. A URL is **off until switched on**;
-on, it is read once a day and on request, every request through the
-outbound policy (`internal/netguard`: no loopback, metadata or — when the
-server says so — private addresses, redirects checked too).
+Documenti **CSAF 2.0** (OASIS): Siemens ProductCERT, Schneider Electric,
+Rockwell Automation, gli advisory ICS di CISA e altri pubblicano i propri
+advisory in questo formato. Si caricano come file, o si scaricano da un
+**URL**: un documento CSAF, un feed ROLIE (i suoi 50 documenti più recenti),
+l'`index.txt` di un provider, o il catalogo KEV di CISA. Un URL è **spento
+finché non viene attivato**; attivo, viene letto una volta al giorno e su
+richiesta, ogni richiesta attraverso la policy delle connessioni in uscita
+(`internal/netguard`: niente loopback, metadati o — quando il server lo
+stabilisce — indirizzi privati, verificati anche i redirect).
 
-From an advisory: tracking id, title, publisher, release dates; the product
-tree flattened to one product per leaf — vendor, family, product name, an
-exact version or a **version range** (`product_version_range`, as `vers:`
-or as text), the identification helpers (CPE, model numbers/order numbers,
-SKUs); `full_product_names` with the range in the name ("… versions prior
-to V4.10"); relationships ("firmware X installed on Y") as the component on
-its platform; and per vulnerability the CVE, CWE, CVSS v3 and v4 (the
-highest of each), the products affected (known, first, last affected) and
-fixed, the remediations (vendor fix, mitigation, workaround…), and **KEV**
-when an exploit-status threat or a reference says so. CISA's **KEV
-catalog** (JSON) can be imported too: its CVEs are marked KEV wherever they
-appear. An advisory imported again (same tracking id) is updated in place:
-the decisions on its matches stay.
+Da un advisory: tracking id, titolo, editore, date di rilascio; l'albero dei
+prodotti appiattito a un prodotto per foglia — produttore, famiglia, nome
+del prodotto, una versione esatta o un **intervallo di versioni**
+(`product_version_range`, come `vers:` o come testo), gli helper di
+identificazione (CPE, numeri di modello/codici d'ordine, SKU);
+`full_product_names` con l'intervallo nel nome ("… versions prior to
+V4.10"); le relazioni ("firmware X installed on Y") come il componente sulla
+sua piattaforma; e per ogni vulnerabilità il CVE, il CWE, CVSS v3 e v4 (il
+più alto di ciascuno), i prodotti affetti (noti, primo, ultimo affetto) e
+corretti, i rimedi (vendor fix, mitigation, workaround…), e **KEV** quando lo
+indica una minaccia di tipo exploit-status o un riferimento. Si può
+importare anche il **catalogo KEV** di CISA (JSON): i suoi CVE vengono
+marcati KEV ovunque compaiano. Un advisory importato di nuovo (stesso
+tracking id) viene aggiornato sul posto: le decisioni sulle sue
+corrispondenze restano.
 
-### Matching
+### Corrispondenze
 
-Conservative, with its reasons shown:
+Prudenti, con le motivazioni mostrate:
 
-1. the **vendor** must be the asset's (normalized: case, punctuation,
-   company suffixes, aliases such as Allen-Bradley = Rockwell); an asset
-   with no vendor is not matched;
-2. the **product**: the CPE's product (70 points), an order number in the
-   product's model numbers with their wildcards (60), the model equal to the
-   product name (50), one containing the other (35), the family (25), the
-   significant words of the names (20); none: no match;
-3. the **version**: the firmware in the affected range (+30) or equal to
-   the exact version (+30); outside the range or different: **no match**;
-   the firmware unknown or not comparable: no points (the suggestion shows
-   it); "all versions": +20; no version in the advisory: +15;
-4. a product listed as **fixed** that the asset is, in its range or
-   version: no match;
-5. vendor +10; a suggestion needs **40** points (out of 100).
+1. il **produttore** deve essere quello dell'asset (normalizzato:
+   maiuscole/minuscole, punteggiatura, suffissi societari, alias come
+   Allen-Bradley = Rockwell); un asset senza produttore non viene associato;
+2. il **prodotto**: il prodotto del CPE (70 punti), un codice d'ordine tra i
+   numeri di modello del prodotto con i loro caratteri jolly (60), il
+   modello uguale al nome del prodotto (50), uno che contiene l'altro (35),
+   la famiglia (25), le parole significative dei nomi (20); nessuno: nessuna
+   corrispondenza;
+3. la **versione**: il firmware nell'intervallo affetto (+30) o uguale alla
+   versione esatta (+30); fuori dall'intervallo o diverso: **nessuna
+   corrispondenza**; il firmware sconosciuto o non confrontabile: nessun
+   punto (il suggerimento lo mostra); "all versions": +20; nessuna versione
+   nell'advisory: +15;
+4. un prodotto elencato come **corretto** che l'asset è, nel suo intervallo
+   o nella sua versione: nessuna corrispondenza;
+5. produttore +10; un suggerimento richiede **40** punti (su 100).
 
-Versions compare segment by segment (numbers as numbers, words as words,
-`V`, `R`, `FW` dropped, `SP`/`HF`/`Update` as words, a missing segment lower
-than any): `V2.9.4 < 2.9.7`, `4.5 SP2 > 4.5 SP1 > 4.5`, `11.001 < 11.002`.
-Ranges follow the `vers` specification (equal and not-equal decide alone;
-the rest sorted, a first `<`, a last `>`, and each `>`… `<` pair are
-intervals) and the free forms vendors write (`< V3.2`, `<= 2.9 SP1`, `All
-versions < V3.0`, `V2.0 - V2.5`, `before V3.2`, `V1.1 and later`).
+Le versioni si confrontano segmento per segmento (numeri come numeri, parole
+come parole, `V`, `R`, `FW` eliminati, `SP`/`HF`/`Update` come parole, un
+segmento mancante inferiore a qualsiasi altro): `V2.9.4 < 2.9.7`,
+`4.5 SP2 > 4.5 SP1 > 4.5`, `11.001 < 11.002`. Gli intervalli seguono la
+specifica `vers` (uguale e diverso decidono da soli; il resto ordinato, un
+primo `<`, un ultimo `>`, e ogni coppia `>`… `<` sono intervalli) e le forme
+libere scritte dai produttori (`< V3.2`, `<= 2.9 SP1`, `All versions <
+V3.0`, `V2.0 - V2.5`, `before V3.2`, `V1.1 and later`).
 
-A match is **suggested**; a person **confirms** or **dismisses** it (with a
-note). Matching runs again on every import, sync and change of an asset:
-a suggestion that no longer matches (the firmware was updated) goes, a
-confirmed or dismissed match stays.
+Una corrispondenza è **suggerita**; una persona la **conferma** o la
+**scarta** (con una nota). Le corrispondenze vengono ricalcolate a ogni
+import, sincronizzazione e modifica di un asset: un suggerimento che non
+corrisponde più (il firmware è stato aggiornato) sparisce, una
+corrispondenza confermata o scartata resta.
 
-### Exposure
+### Esposizione
 
-For a vulnerability on an asset, 0–100:
+Per una vulnerabilità su un asset, 0–100:
 
     CVSS × 10 × C × K × Z × R  (at most 100)
 
-| Factor | Value |
+| Fattore | Valore |
 |---|---|
-| CVSS | v4 when given, else v3; 5 when the advisory gives none |
-| C (criticality) | 0.5 + 0.125 × (criticality − 1): 0.5 … 1 |
-| K (KEV) | 1.5 for a known exploited vulnerability, else 1 |
-| Z (zone) | 0.85 + 0.1 × the zone's SL-T: 0.95 … 1.25 (a zone that needs more protection weighs more); 1 without a zone |
-| R (reachability) | 0.7 for a zone with no conduit and no flow from another zone; 1 through conduits (or without a zone); 1.25 when flows from another zone reach it outside the conduits |
+| CVSS | v4 quando fornito, altrimenti v3; 5 quando l'advisory non ne fornisce |
+| C (criticità) | 0,5 + 0,125 × (criticità − 1): 0,5 … 1 |
+| K (KEV) | 1,5 per una vulnerabilità nota come sfruttata, altrimenti 1 |
+| Z (zona) | 0,85 + 0,1 × lo SL-T della zona: 0,95 … 1,25 (una zona che richiede più protezione pesa di più); 1 senza zona |
+| R (raggiungibilità) | 0,7 per una zona senza condotti e senza flussi da un'altra zona; 1 attraverso i condotti (o senza zona); 1,25 quando flussi da un'altra zona la raggiungono al di fuori dei condotti |
 
-An asset's exposure is that of its highest CVSS among its vulnerabilities
-not dismissed (KEV when any is); a zone's is its highest asset's.
+L'esposizione di un asset è quella del CVSS più alto tra le sue
+vulnerabilità non scartate (KEV se ce n'è almeno una); quella di una zona è
+quella del suo asset più esposto.
 
-### Remediation actions
+### Azioni di rientro
 
-A **confirmed** vulnerability becomes a remediation action of the
-Assessment module's table (`remediation_actions`, `source = vulnerability`,
-the match in `ot_match_id`): one per match (asking again finds it), titled
-with the CVE and the asset, described with the advisory, the CVSS, KEV, the
-product and the remediations; due in 30 days for a known exploited or
-critical one, 90 for a high one, 365 otherwise; risk = exposure / 20 (the
-0–5 scale of the assessments' gaps). They are listed with the assessment's
-actions (Sicurezza OT › Azioni di rientro), where owners move them.
+Una vulnerabilità **confermata** diventa un'azione di rientro della tabella
+del modulo Assessment (`remediation_actions`, `source = vulnerability`, la
+corrispondenza in `ot_match_id`): una per corrispondenza (richiederla di
+nuovo la ritrova), con titolo il CVE e l'asset, descritta con l'advisory, il
+CVSS, KEV, il prodotto e i rimedi; scadenza a 30 giorni per una
+vulnerabilità nota come sfruttata o critica, 90 per una alta, 365
+altrimenti; rischio = esposizione / 20 (la scala 0–5 delle carenze degli
+assessment). Sono elencate con le azioni dell'assessment (Sicurezza OT ›
+Azioni di rientro), dove i responsabili le portano avanti.
 
-## Zones and conduits (IEC 62443-3-2)
+## Zone e condotti (IEC 62443-3-2)
 
-A **zone**: name, description, **SL-T** 1–4, site and area, its assets, its
-box on the diagram. A **conduit** connects two zones: name, **direction**
-(A → B, B → A, both: who may open connections), **rules** — service, port,
-transport, any part empty meaning any; no rule: any traffic — the asset
-that **enforces** it (a firewall), its own SL-T, a description.
+Una **zona**: nome, descrizione, **SL-T** 1–4, sito e area, i suoi asset, il
+suo riquadro sul diagramma. Un **condotto** collega due zone: nome,
+**direzione** (A → B, B → A, entrambe: chi può aprire connessioni),
+**regole** — servizio, porta, trasporto, ogni parte vuota significa
+qualsiasi; nessuna regola: qualsiasi traffico — l'asset che lo **applica**
+(un firewall), il suo SL-T, una descrizione.
 
-The **diagram** (Zone e condotti): zones as boxes holding their assets,
-conduits as lines with arrows for their direction, flows between zones
-without a conduit as red dashed lines, red borders for zones and conduits
-with non-conformant flows, a red dot on assets with vulnerabilities. A
-writer drags an asset into another zone (or out to the tray of assets
-without a zone; from the tray into a zone), moves and resizes zones, asks
-for an **automatic layout** (zones joined by conduits next to each other,
-boxes sized for their assets); the layout is saved when a drag ends. The
-diagram exports to **SVG** and **PNG** with the colours of the theme on
-screen (light or dark).
+Il **diagramma** (Zone e condotti): le zone come riquadri che contengono i
+loro asset, i condotti come linee con frecce per la loro direzione, i flussi
+tra zone senza condotto come linee rosse tratteggiate, bordi rossi per zone
+e condotti con flussi non conformi, un punto rosso sugli asset con
+vulnerabilità. Chi ha permessi di scrittura trascina un asset in un'altra
+zona (o fuori, nell'area degli asset senza zona; da lì in una zona), sposta
+e ridimensiona le zone, chiede una **disposizione automatica** (zone
+collegate da condotti vicine tra loro, riquadri dimensionati per i loro
+asset); la disposizione viene salvata al termine di un trascinamento. Il
+diagramma si esporta in **SVG** e **PNG** con i colori del tema a schermo
+(chiaro o scuro).
 
-### Conformance
+### Conformità
 
-Each flow of the Zeek logs between two assets of **two different zones** is
-checked against the conduits between those zones:
+Ogni flusso dei log Zeek tra due asset di **due zone diverse** è verificato
+rispetto ai condotti tra quelle zone:
 
-| Finding | When |
+| Rilievo | Quando |
 |---|---|
-| `no_conduit` | no conduit joins the two zones |
-| `direction` | conduits join them, none in the flow's direction (the client's zone towards the server's) |
-| `protocol_not_allowed` | a conduit in that direction exists, none of whose rules allow the flow's service, port and transport |
+| `no_conduit` | nessun condotto collega le due zone |
+| `direction` | dei condotti le collegano, nessuno nella direzione del flusso (dalla zona del client verso quella del server) |
+| `protocol_not_allowed` | esiste un condotto in quella direzione, ma nessuna delle sue regole consente il servizio, la porta e il trasporto del flusso |
 
-Inside a zone everything may talk; an address with no asset, or an asset
-with no zone, is not placed yet and is not checked. The findings are listed
-and drawn on the diagram; they feed the exposure's reachability.
+All'interno di una zona tutto può comunicare; un indirizzo senza asset, o un
+asset senza zona, non è ancora collocato e non viene verificato. I rilievi
+sono elencati e disegnati sul diagramma; alimentano la raggiungibilità
+dell'esposizione.
 
-### The assessments' zones
+### Le zone degli assessment
 
-An assessment's zone can **refer** to an inventory zone (`zone_ref`): picked
-from the inventory's zones when the assessment is created (name, SL-T and
-reference), or linked afterwards from the zone's panel. The assessment keeps
-its own zone list — an organization with no inventory (a consultancy-only
-one) works as before. The **SL-T flows only by an explicit action**, either
-way: *SL-T → assessment* copies the inventory zone's into the assessment's
-zone (not once the assessment is signed off), *Usa SL-T dell'assessment*
-copies the assessment's into the inventory's. A zone deleted from the
-inventory loses its references from the assessments in progress; a signed-off
-assessment keeps its snapshot as it was.
+La zona di un assessment può **fare riferimento** a una zona dell'inventario
+(`zone_ref`): scelta tra le zone dell'inventario quando l'assessment viene
+creato (nome, SL-T e riferimento), o collegata in seguito dal pannello della
+zona. L'assessment mantiene il proprio elenco di zone — un'organizzazione
+senza inventario (una solo di consulenza) funziona come prima. Lo **SL-T
+passa solo con un'azione esplicita**, in entrambe le direzioni: *SL-T →
+assessment* copia quello della zona dell'inventario nella zona
+dell'assessment (non dopo che l'assessment è stato approvato), *Usa SL-T
+dell'assessment* copia quello dell'assessment nella zona dell'inventario.
+Una zona cancellata dall'inventario perde i riferimenti dagli assessment in
+corso; un assessment approvato mantiene la sua istantanea com'era.
 
-## Reports
+## Report
 
-Through the report registry ([REPORTS.md](REPORTS.md)), with `params
-{"assessment_id": n, "limit": n, "brief": bool}` (with an assessment: the
-inventory zones its zones refer to; without, or when none does, the whole
-inventory):
+Tramite il registro dei report ([REPORTS.md](REPORTS.md)), con `params
+{"assessment_id": n, "limit": n, "brief": bool}` (con un assessment: le zone
+dell'inventario a cui fanno riferimento le sue zone; senza, o quando nessuna
+lo fa, l'intero inventario):
 
-| Section | What |
+| Sezione | Cosa |
 |---|---|
-| `ot_asset_inventory` | tiles (assets, without a zone, out of support, values to check), the roles, the table of assets |
-| `ot_vulnerabilities_by_zone` | per zone: SL-T, assets, confirmed and to check, critical, high, KEV, highest exposure (table and chart); the vulnerabilities by exposure with their remediation |
-| `ot_zones_conduits` | the **diagram** (drawn in the PDF), the conduits, the non-conformant flows |
+| `ot_asset_inventory` | riquadri (asset, senza zona, fuori supporto, valori da verificare), i ruoli, la tabella degli asset |
+| `ot_vulnerabilities_by_zone` | per zona: SL-T, asset, confermate e da verificare, critiche, alte, KEV, esposizione massima (tabella e grafico); le vulnerabilità per esposizione con il loro rimedio |
+| `ot_zones_conduits` | il **diagramma** (disegnato nel PDF), i condotti, i flussi non conformi |
 
-The template **`ot-security-inventory`** puts the three together (landscape,
-organization's name and logo); `GET /api/ot-assets/report.pdf?lang=&format=`
-downloads it, `POST /api/ot-assets/report` keeps it in the report archive
-with a signed link. The assessment's **technical report**
-(`assessment-technical`) carries the three sections before its annexes.
+Il modello **`ot-security-inventory`** riunisce le tre sezioni (orizzontale,
+nome e logo dell'organizzazione);
+`GET /api/ot-assets/report.pdf?lang=&format=` lo scarica,
+`POST /api/ot-assets/report` lo conserva nell'archivio dei report con un
+link firmato. Il **report tecnico** dell'assessment
+(`assessment-technical`) contiene le tre sezioni prima dei suoi allegati.
 
 ## API
 
-`/api/ot-assets` (`RequireModule(ot_assets)`) and `/api/ot-zones`
-(`RequireModule(ot_zones)`), both with `RequireAuth` and the assessments'
-organization context. Writes need a writer (above); everybody in the
-organization reads.
+`/api/ot-assets` (`RequireModule(ot_assets)`) e `/api/ot-zones`
+(`RequireModule(ot_zones)`), entrambe con `RequireAuth` e il contesto di
+organizzazione degli assessment. Le scritture richiedono chi ha permessi di
+scrittura (sopra); tutti nell'organizzazione leggono.
 
-| Method | Path | What |
+| Metodo | Percorso | Cosa |
 |---|---|---|
-| GET | `/ot-assets/me` | writer in the organization |
-| GET | `/ot-assets/options` | sites, areas, gateways, maintenance assets, machines, zones, people, roles (for the pickers) |
-| GET / POST | `/ot-assets` | list (`q`, `role`, `zone_id`, `no_zone`, `lifecycle`, `source`, `site_id`, `min_criticality`, `vulnerable`, `pending`, `limit`, `offset`), create |
-| GET / PUT / DELETE | `/ot-assets/:id` | the asset with sources, files, flows, vulnerabilities; change (the fields given are locked); delete |
+| GET | `/ot-assets/me` | permesso di scrittura nell'organizzazione |
+| GET | `/ot-assets/options` | siti, aree, gateway, cespiti di manutenzione, macchine, zone, persone, ruoli (per i selettori) |
+| GET / POST | `/ot-assets` | elenco (`q`, `role`, `zone_id`, `no_zone`, `lifecycle`, `source`, `site_id`, `min_criticality`, `vulnerable`, `pending`, `limit`, `offset`), creazione |
+| GET / PUT / DELETE | `/ot-assets/:id` | l'asset con fonti, file, flussi, vulnerabilità; modifica (i campi indicati vengono bloccati); cancellazione |
 | POST | `/ot-assets/:id/resolve` | `{field, source, action: accept|dismiss|unlock}` |
-| POST / GET / DELETE | `/ot-assets/:id/files[/:fid]` | photos and documents |
-| GET | `/ot-assets/export.csv` | the list as CSV (`;` in Italian) |
-| POST | `/ot-assets/sync` | what OpenEdge knows, then the matching |
-| POST | `/ot-assets/import/preview` | multipart `file`, or `{filename, content}`: headers, first rows, suggested mapping |
+| POST / GET / DELETE | `/ot-assets/:id/files[/:fid]` | foto e documenti |
+| GET | `/ot-assets/export.csv` | l'elenco come CSV (`;` in italiano) |
+| POST | `/ot-assets/sync` | ciò che OpenEdge conosce, poi le corrispondenze |
+| POST | `/ot-assets/import/preview` | multipart `file`, oppure `{filename, content}`: intestazioni, prime righe, mappatura suggerita |
 | POST | `/ot-assets/import/:iid/commit` | `{mapping: {"0": "name", …}, overwrite_locked}` |
-| POST | `/ot-assets/import/zeek` | multipart `files` (or `{files: [{filename, content}]}`), `include_public` |
-| GET | `/ot-assets/imports`, `/ot-assets/flows` | imports; flows (`asset_id`, `zone_id`, `service`) |
-| GET / PUT / POST | `/ot-assets/identify[/:gateway_id[/run]]` | the gateways' identify step: list, `{enabled, interval_hours}`, ask now (429 within the minute, 400 while it is off) |
-| GET / POST / GET / DELETE | `/ot-assets/advisories[/:aid]` | advisories; import (multipart `files`, `{filename, content}` or the CSAF document as body) |
-| GET / POST / PUT / DELETE / POST | `/ot-assets/feeds[/:fid[/fetch]]` | URLs (off until switched on), fetch now |
-| GET | `/ot-assets/vulnerabilities` | matches (`status`, `asset_id`, `zone_id`, `advisory_id`, `min_confidence`, `kev`) |
-| POST | `/ot-assets/vulnerabilities/match` | match again |
+| POST | `/ot-assets/import/zeek` | multipart `files` (oppure `{files: [{filename, content}]}`), `include_public` |
+| GET | `/ot-assets/imports`, `/ot-assets/flows` | import; flussi (`asset_id`, `zone_id`, `service`) |
+| GET / PUT / POST | `/ot-assets/identify[/:gateway_id[/run]]` | il passo di identificazione dei gateway: elenco, `{enabled, interval_hours}`, richiesta immediata (429 entro il minuto, 400 finché è spento) |
+| GET / POST / GET / DELETE | `/ot-assets/advisories[/:aid]` | advisory; import (multipart `files`, `{filename, content}` o il documento CSAF come corpo) |
+| GET / POST / PUT / DELETE / POST | `/ot-assets/feeds[/:fid[/fetch]]` | URL (spenti finché non attivati), lettura immediata |
+| GET | `/ot-assets/vulnerabilities` | corrispondenze (`status`, `asset_id`, `zone_id`, `advisory_id`, `min_confidence`, `kev`) |
+| POST | `/ot-assets/vulnerabilities/match` | ricalcola le corrispondenze |
 | PUT | `/ot-assets/vulnerabilities/:mid` | `{status: confirmed|dismissed|suggested, note}` |
-| POST | `/ot-assets/vulnerabilities/:mid/action` | `{owner_id, due_at}` → the remediation action |
-| GET / POST | `/ot-assets/report.pdf`, `/ot-assets/report` | the report |
-| GET / POST / GET / PUT / DELETE | `/ot-zones[/:id]` | zones |
-| POST | `/ot-zones/assets` | `{asset_ids, zone_id}` (0: no zone) |
-| GET / POST / PUT / DELETE | `/ot-zones/conduits[/:cid]` | conduits |
-| GET / PUT | `/ot-zones/diagram`, `/ot-zones/layout` | the diagram; `{zones: {id: {x, y, w, h}}}` |
-| GET | `/ot-zones/findings` | the conformance |
-| GET | `/ot-zones/assessment-zones` | the assessments' zones and their references |
+| POST | `/ot-assets/vulnerabilities/:mid/action` | `{owner_id, due_at}` → l'azione di rientro |
+| GET / POST | `/ot-assets/report.pdf`, `/ot-assets/report` | il report |
+| GET / POST / GET / PUT / DELETE | `/ot-zones[/:id]` | zone |
+| POST | `/ot-zones/assets` | `{asset_ids, zone_id}` (0: nessuna zona) |
+| GET / POST / PUT / DELETE | `/ot-zones/conduits[/:cid]` | condotti |
+| GET / PUT | `/ot-zones/diagram`, `/ot-zones/layout` | il diagramma; `{zones: {id: {x, y, w, h}}}` |
+| GET | `/ot-zones/findings` | la conformità |
+| GET | `/ot-zones/assessment-zones` | le zone degli assessment e i loro riferimenti |
 | POST | `/ot-zones/:id/link`, `/ot-zones/:id/sync-sl` | `{assessment_zone_id, unlink}`; `{assessment_zone_id, direction: to_assessment|from_assessment}` |
 
-## CLI and MCP
+## CLI e MCP
 
 ```bash
 openedge ot sync
@@ -368,74 +396,84 @@ openedge ot findings
 openedge ot report --lang en -o inventory.pdf | export -o assets.csv
 ```
 
-MCP tools: `list_ot_assets`, `sync_ot_assets`, `import_ot_assets` (CSV
-text, preview then commit with the agent's mapping), `import_zeek_logs`,
-`import_csaf_advisories`, `list_ot_vulnerabilities`,
+Strumenti MCP: `list_ot_assets`, `sync_ot_assets`, `import_ot_assets` (testo
+CSV, anteprima e poi conferma con la mappatura dell'agente),
+`import_zeek_logs`, `import_csaf_advisories`, `list_ot_vulnerabilities`,
 `decide_ot_vulnerability`, `create_vulnerability_action`, `list_ot_zones`,
 `save_ot_zone`, `save_ot_conduit`, `check_ot_conformance`,
 `identify_ot_gateway`, `export_ot_inventory_report`.
 
-## Limits
+## Limiti
 
-- **Matching** is as good as the inventory: an asset without vendor or
-  without a product identity is not matched; a firmware unknown gives
-  suggestions of lower confidence; vendors' version schemes that compare
-  neither as numbers nor as words (dates, build hashes) are "not
-  comparable" and left to a person. CPE matching compares vendor and
-  product, not the CPE's other parts. CSAF `product_version_range` in
-  forms other than `vers:` and the free forms above is kept as text and not
-  used for matching.
-- **Feeds**: one document, a ROLIE feed (50 newest), an `index.txt` (50
-  last lines) or the KEV catalog; the provider metadata (`provider-metadata.json`)
-  and the signatures of CSAF documents (`.asc`) are not read.
-- **Identify**: one data unit per S7 list (enough for 0x0011 and 0x001C);
-  BACnet: at most 200 devices per run; Modbus RTU, KNX, M-Bus, IEC 104 and
-  DNP3 have no identify step; drivers write their reads to the database
-  (an edge box that cannot reach it records nothing).
-- **Zeek**: the logs are read as uploaded (no rotation handling across
-  imports beyond adding the counts); flows are kept between plant
-  addresses only (unless public addresses are included); service
-  detection relies on Zeek's analyzers and on well-known ports.
-- **Conformance** checks flows between zoned assets; it does not
-  understand NAT, VLANs or routes: a firewall in between is the conduit's
-  `enforced_by`, not a device the flows pass through.
-- **Exposure** is a ranking aid with the factors above, not a risk
-  assessment (no likelihood, no business impact beyond criticality).
-- The diagram is drawn for tens of zones and hundreds of assets; a zone
-  with more assets than its box holds shows "+N".
+- Le **corrispondenze** valgono quanto l'inventario: un asset senza
+  produttore o senza un'identità di prodotto non viene associato; un
+  firmware sconosciuto dà suggerimenti di confidenza più bassa; gli schemi di
+  versione dei produttori che non si confrontano né come numeri né come
+  parole (date, hash di build) sono "non confrontabili" e lasciati a una
+  persona. La corrispondenza CPE confronta produttore e prodotto, non le
+  altre parti del CPE. Un `product_version_range` CSAF in forme diverse da
+  `vers:` e dalle forme libere sopra è conservato come testo e non usato per
+  le corrispondenze.
+- **Feed**: un documento, un feed ROLIE (i 50 più recenti), un `index.txt`
+  (ultime 50 righe) o il catalogo KEV; i metadati del provider
+  (`provider-metadata.json`) e le firme dei documenti CSAF (`.asc`) non
+  vengono letti.
+- **Identificazione**: un'unità di dati per lista S7 (sufficiente per 0x0011
+  e 0x001C); BACnet: al massimo 200 dispositivi per esecuzione; Modbus RTU,
+  KNX, M-Bus, IEC 104 e DNP3 non hanno un passo di identificazione; i driver
+  scrivono le loro letture nel database (un dispositivo edge che non lo
+  raggiunge non registra nulla).
+- **Zeek**: i log sono letti così come caricati (nessuna gestione della
+  rotazione tra import oltre alla somma dei conteggi); i flussi sono
+  conservati solo tra indirizzi d'impianto (salvo che siano inclusi gli
+  indirizzi pubblici); il riconoscimento dei servizi si basa sugli
+  analizzatori di Zeek e sulle porte note.
+- La **conformità** verifica i flussi tra asset assegnati a zone; non
+  comprende NAT, VLAN o rotte: un firewall nel mezzo è l'`enforced_by` del
+  condotto, non un dispositivo attraverso cui passano i flussi.
+- L'**esposizione** è un aiuto per stabilire le priorità con i fattori
+  sopra, non un'analisi del rischio (nessuna probabilità, nessun impatto di
+  business oltre alla criticità).
+- Il diagramma è pensato per decine di zone e centinaia di asset; una zona
+  con più asset di quanti ne contenga il suo riquadro mostra "+N".
 
-## Tests
+## Test
 
-- `internal/otassets` (unit): versions and ranges (vers and free forms),
-  CSAF parsing on Siemens-, Schneider- and CISA-shaped samples (products by
-  branch, by full name with the range in the name, relationships, CPE, KEV
-  by threat and reference, CVSS v3/v4), matching (order number, alias,
-  CPE, fixed versions, out of range, unknown firmware, other vendor,
-  decommissioned), Zeek parsing (TSV conn.log with MACs, rejected
-  connections, JSON cip_identity and bacnet_discovery, protocol logs,
-  public and broadcast addresses left out, flows), merge rules and asset
-  matching, CSV/XLSX mapping, conformance, exposure.
-- `internal/otassets` (Postgres, `OPENEDGE_TEST_DSN`): the migration next to
-  another block's remediation source, sync from gateways, BACnet devices,
-  EtherNet/IP upload and identity reads, a person's edit kept against
-  discovery and CSV with pending values, CSV preview and commit with zones,
-  Zeek import with flows, advisories matched, confirmed, turned into one
-  remediation action, re-imported with the decision kept, a suggestion gone
-  after a firmware update, zones, conduits and findings, layout, the link to
-  an assessment's zone and SL-T both ways (refused when signed off), the PDF
-  in both languages with the diagram, the technical template, another
-  organization and a reader kept out, the identify settings (off by
-  default, once a minute, due by interval).
-- `internal/s7`: SZL 0x0011 and 0x001C answers; `internal/otident`: Modbus
-  device identification answers, the once-a-minute rule.
-- `services/cli`: the tools listed, the CSV import through MCP (preview,
-  then commit with the agent's mapping), conduit rules and mappings.
-- `services/web-ui`: rules, layout without overlap, border-to-border lines,
-  connected ordering (`src/lib/otAssets.test.ts`).
-- `test/acceptance/ot_assets.sh` (sourced by `run.sh`): sync from the run's
-  gateways, the identify step from plcsim's S7 CPU (SZL) and the BACnet
-  simulator's device object, a CSV with a person's value kept, Zeek logs
-  with flows, a CSAF advisory matched to the CPU, confirmed and turned into
-  a remediation action, a zone/conduit violation found, the report, the CLI
-  and MCP, the assessor assigned to the organization writing and the
-  customer's user reading, another organization kept out, the module off.
+- `internal/otassets` (unitari): versioni e intervalli (vers e forme
+  libere), parsing CSAF su esempi nello stile di Siemens, Schneider e CISA
+  (prodotti per ramo, per nome completo con l'intervallo nel nome,
+  relazioni, CPE, KEV per minaccia e per riferimento, CVSS v3/v4),
+  corrispondenze (codice d'ordine, alias, CPE, versioni corrette, fuori
+  intervallo, firmware sconosciuto, altro produttore, dismesso), parsing
+  Zeek (conn.log TSV con MAC, connessioni rifiutate, cip_identity e
+  bacnet_discovery JSON, log di protocollo, indirizzi pubblici e broadcast
+  esclusi, flussi), regole di unione e associazione degli asset, mappatura
+  CSV/XLSX, conformità, esposizione.
+- `internal/otassets` (Postgres, `OPENEDGE_TEST_DSN`): la migrazione accanto
+  all'origine delle azioni di rientro di un altro blocco, sincronizzazione
+  dai gateway, dispositivi BACnet, upload EtherNet/IP e letture di
+  identità, la modifica di una persona mantenuta contro rilevamento e CSV con
+  valori in attesa, anteprima e conferma CSV con zone, import Zeek con
+  flussi, advisory associati, confermati, trasformati in un'azione di
+  rientro, reimportati con la decisione mantenuta, un suggerimento sparito
+  dopo un aggiornamento del firmware, zone, condotti e rilievi, disposizione,
+  il collegamento con la zona di un assessment e lo SL-T in entrambe le
+  direzioni (rifiutato quando approvato), il PDF in entrambe le lingue con il
+  diagramma, il modello tecnico, un'altra organizzazione e un lettore
+  esclusi, le impostazioni di identificazione (spente per impostazione
+  predefinita, una volta al minuto, dovute in base all'intervallo).
+- `internal/s7`: risposte SZL 0x0011 e 0x001C; `internal/otident`: risposte
+  di identificazione dispositivo Modbus, la regola di una volta al minuto.
+- `services/cli`: gli strumenti elencati, l'import CSV tramite MCP
+  (anteprima, poi conferma con la mappatura dell'agente), regole e mappature
+  dei condotti.
+- `services/web-ui`: regole, disposizione senza sovrapposizioni, linee da
+  bordo a bordo, ordinamento per connessioni (`src/lib/otAssets.test.ts`).
+- `test/acceptance/ot_assets.sh` (incluso da `run.sh`): sincronizzazione dai
+  gateway della prova, il passo di identificazione dalla CPU S7 di plcsim
+  (SZL) e dal device object del simulatore BACnet, un CSV con il valore di
+  una persona mantenuto, log Zeek con flussi, un advisory CSAF associato alla
+  CPU, confermato e trasformato in un'azione di rientro, una violazione
+  zona/condotto trovata, il report, la CLI e MCP, l'assessor assegnato
+  all'organizzazione che scrive e l'utente del cliente che legge, un'altra
+  organizzazione esclusa, il modulo spento.

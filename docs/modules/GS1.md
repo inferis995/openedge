@@ -1,126 +1,135 @@
-# GS1: GTIN, lot labels with QR codes, scanning
+# GS1: GTIN, etichette dei lotti con QR code, scansione
 
-OpenEdge identifies products and lots with the GS1 standards, so that a
-label printed in the plant is read by any GS1 scanner, by the customer's
-warehouse and by a phone camera:
+OpenEdge identifica prodotti e lotti con gli standard GS1, così che
+un'etichetta stampata in stabilimento sia letta da qualsiasi scanner GS1,
+dal magazzino del cliente e dalla fotocamera di un telefono:
 
-- an **article** of the item master carries its **GTIN** (the EAN on the
-  pack);
-- a **lot** carries its **production date** and **expiry date**;
-- the label of an article or a lot holds a **GS1 Digital Link QR code** and a
-  **GS1-128 barcode**, with the human readable text under them;
-- a scanned GS1 code (QR, GS1-128, GS1 DataMatrix, or the text in brackets)
-  opens the lot it names.
+- un **articolo** dell'anagrafica porta il suo **GTIN** (l'EAN sulla
+  confezione);
+- un **lotto** porta la sua **data di produzione** e la sua **data di
+  scadenza**;
+- l'etichetta di un articolo o di un lotto contiene un **QR code GS1 Digital
+  Link** e un **codice a barre GS1-128**, con il testo leggibile sotto;
+- un codice GS1 scansionato (QR, GS1-128, GS1 DataMatrix o il testo tra
+  parentesi) apre il lotto che indica.
 
-Part of the module **Ordini di produzione** (articles, settings, scanning)
-and **Tracciabilità** (lot labels). Code: `internal/gs1` (the standard),
-`internal/handlers/gs1.go` (the API), `services/web-ui/src/components/gs1`.
+Fa parte del modulo **Ordini di produzione** (articoli, impostazioni,
+scansione) e di **Tracciabilità** (etichette dei lotti). Codice:
+`internal/gs1` (lo standard), `internal/handlers/gs1.go` (l'API),
+`services/web-ui/src/components/gs1`.
 
-## GTIN on the articles
+## GTIN sugli articoli
 
-**Produzione › Articoli**, column and field **GTIN (EAN)**. A GTIN-8, -12
-(UPC), -13 (EAN) or -14 is accepted with spaces or dashes; its check digit
-is verified (GS1 mod 10) and it is stored on **14 digits** with leading
-zeros, as it goes in AI (01): `8012345678907` is kept as `08012345678907`.
-A GTIN is unique in the organization (another article with the same one is
-refused, 409); another organization may use it. The CSV import of articles
-reads it from a column `gtin`, `ean`, `barcode` or `codice a barre`.
+**Produzione › Articoli**, colonna e campo **GTIN (EAN)**. Un GTIN-8, -12
+(UPC), -13 (EAN) o -14 è accettato con spazi o trattini; la cifra di
+controllo è verificata (GS1 mod 10) ed è salvato su **14 cifre** con zeri
+iniziali, come va nell'AI (01): `8012345678907` è salvato come
+`08012345678907`. Un GTIN è unico nell'organizzazione (un altro articolo con
+lo stesso è rifiutato, 409); un'altra organizzazione può usarlo. L'import CSV
+degli articoli lo legge da una colonna `gtin`, `ean`, `barcode` o
+`codice a barre`.
 
-## Dates on the lots
+## Date sui lotti
 
-`production_date` and `expiry_date` (YYYY-MM-DD) are columns of `lots`, in
-the API of the lots (`/api/traceability/lots`), in the new lot's form and in
-the label's dialog. On a change, a date left out is kept and `""` clears it;
-an expiry before the production date is refused.
+`production_date` e `expiry_date` (YYYY-MM-DD) sono colonne di `lots`,
+nell'API dei lotti (`/api/traceability/lots`), nel modulo del nuovo lotto e
+nella finestra dell'etichetta. In modifica, una data omessa resta invariata e
+`""` la cancella; una scadenza precedente alla data di produzione è
+rifiutata.
 
-## The label
+## L'etichetta
 
-`GET /api/articles/:id/gs1` (the GTIN alone) and
-`GET /api/traceability/lots/:id/gs1` answer:
+`GET /api/articles/:id/gs1` (solo il GTIN) e
+`GET /api/traceability/lots/:id/gs1` rispondono con:
 
-| Field | |
+| Campo | |
 |---|---|
-| `elements` | the AIs with their values (dates also as `date`, YYYY-MM-DD) |
-| `hri` | the text printed under the barcode: `(01)08012345678907(11)261201(17)271231(10)L2612A` |
-| `digital_link` | the URI the QR code carries: `https://id.gs1.org/01/08012345678907/10/L2612A?11=261201&17=271231` |
-| `qr_png` | the QR code (PNG data URL, error correction M, quiet zone of 4 modules) |
-| `gs1_128_png` | the GS1-128 barcode (Code 128 with FNC1), or `gs1_128_error` when the data passes the 48 characters of the symbol |
-| `article`, `lot` | what the label names |
-| `warnings` | e.g. a GTIN that does not begin with the company prefix |
+| `elements` | gli AI con i loro valori (le date anche come `date`, YYYY-MM-DD) |
+| `hri` | il testo stampato sotto il codice a barre: `(01)08012345678907(11)261201(17)271231(10)L2612A` |
+| `digital_link` | l'URI contenuto nel QR code: `https://id.gs1.org/01/08012345678907/10/L2612A?11=261201&17=271231` |
+| `qr_png` | il QR code (data URL PNG, correzione d'errore M, zona di rispetto di 4 moduli) |
+| `gs1_128_png` | il codice a barre GS1-128 (Code 128 con FNC1), oppure `gs1_128_error` quando i dati superano i 48 caratteri del simbolo |
+| `article`, `lot` | ciò che l'etichetta identifica |
+| `warnings` | ad es. un GTIN che non inizia con il prefisso aziendale |
 
-`?format=qr` or `?format=gs1-128` answers the PNG alone (for a label
-printer's software). The page prints a 100 × 60 mm label.
+`?format=qr` o `?format=gs1-128` restituisce solo il PNG (per il software di
+una stampante di etichette). La pagina stampa un'etichetta da 100 × 60 mm.
 
-A lot's label takes the GTIN of **the article whose code is the lot's
-item**; without one it is refused (422) with the reason. The lot code goes
-in AI (10): at most 20 characters of the GS1 character set 82 (letters,
-digits and `!"%&'()*+,-./:;<=>?_`; no spaces).
+L'etichetta di un lotto prende il GTIN dell'**articolo il cui codice è
+l'item del lotto**; senza di esso è rifiutata (422) con il motivo. Il codice
+lotto va nell'AI (10): al massimo 20 caratteri del set di caratteri GS1 82
+(lettere, cifre e `!"%&'()*+,-./:;<=>?_`; niente spazi).
 
-The elements are written with the fixed-length ones first and the lot
-last, so that a GS1-128 needs no separator; a serial (21) after the lot is
-separated by FNC1.
+Gli elementi sono scritti con prima quelli a lunghezza fissa e il lotto per
+ultimo, così che un GS1-128 non richieda separatori; un seriale (21) dopo il
+lotto è separato da FNC1.
 
-### Digital Link and the resolver
+### Digital Link e il resolver
 
-The QR code carries a **GS1 Digital Link** URI, the form GS1 adopted for QR
-codes on products (GS1 Digital Link standard 1.x, the QR codes of the
-"Sunrise 2027" transition): the primary key (01) and its qualifiers (22, 10,
-21) in the path, the other AIs as query parameters ordered by AI. Every
-value is percent-encoded except the unreserved characters.
+Il QR code contiene un URI **GS1 Digital Link**, la forma adottata da GS1 per
+i QR code sui prodotti (standard GS1 Digital Link 1.x, i QR code della
+transizione "Sunrise 2027"): la chiave primaria (01) e i suoi qualificatori
+(22, 10, 21) nel percorso, gli altri AI come parametri di query ordinati per
+AI. Ogni valore è codificato in percent-encoding, tranne i caratteri non
+riservati.
 
-By default it points to GS1's resolver `https://id.gs1.org`, which every
-GS1 app understands. **Impostazioni GS1** (on the Articoli page,
-administrators) sets:
+Per impostazione predefinita punta al resolver di GS1 `https://id.gs1.org`,
+che ogni app GS1 riconosce. **Impostazioni GS1** (nella pagina Articoli, per
+gli amministratori) imposta:
 
-- the **resolver**: an https address of the company (without query); the
-  QR then leads to the company's product page, which reads the path;
-- the **GS1 company prefix** (4 to 12 digits): a GTIN that does not begin
-  with it gets a warning on its label, not an error (a reseller labels
-  others' products).
+- il **resolver**: un indirizzo https dell'azienda (senza query); il QR porta
+  allora alla pagina prodotto dell'azienda, che legge il percorso;
+- il **prefisso aziendale GS1** (da 4 a 12 cifre): un GTIN che non inizia con
+  esso riceve un avviso sull'etichetta, non un errore (un rivenditore
+  etichetta prodotti di altri).
 
-`GET /api/gs1/settings`, `PUT /api/gs1/settings` (administrators,
-audited as `gs1.settings`); table `gs1_settings`.
+`GET /api/gs1/settings`, `PUT /api/gs1/settings` (amministratori, registrato
+nell'audit come `gs1.settings`); tabella `gs1_settings`.
 
-## Scanning
+## Scansione
 
-`POST /api/gs1/parse {"code": "…"}` reads:
+`POST /api/gs1/parse {"code": "…"}` legge:
 
-- a **Digital Link** URI, on any domain and after any path prefix, with
-  the GTIN shorter than 14 digits too and the old short names (`gtin`,
-  `lot`, `ser`, `exp`, …);
-- the **text in brackets** `(01)…(10)…`, a bracket inside a value too;
-- the **raw element string** of a GS1-128, GS1 DataMatrix or GS1 QR as a
-  scanner sends it: with or without its symbology identifier (`]C1`, `]d2`,
-  `]Q3`, `]e0`) and with GS (ASCII 29) after each variable-length field.
+- un URI **Digital Link**, su qualsiasi dominio e dopo qualsiasi prefisso di
+  percorso, anche con il GTIN più corto di 14 cifre e con i vecchi nomi brevi
+  (`gtin`, `lot`, `ser`, `exp`, …);
+- il **testo tra parentesi** `(01)…(10)…`, anche con una parentesi dentro un
+  valore;
+- la **stringa di elementi grezza** di un GS1-128, GS1 DataMatrix o GS1 QR
+  così come la invia uno scanner: con o senza identificatore di simbologia
+  (`]C1`, `]d2`, `]Q3`, `]e0`) e con GS (ASCII 29) dopo ogni campo a
+  lunghezza variabile.
 
-Every element is validated (lengths, digits, character set, check digits,
-dates; day `00` is the last day of the month, and the century follows the
-GS1 rule: up to 49 years back and 50 ahead). The answer has the elements,
-`hri`, the Digital Link on GS1's resolver, and the organization's
-**article** with that GTIN and **lot** with that code (when the
-Tracciabilità module is on).
+Ogni elemento è validato (lunghezze, cifre, set di caratteri, cifre di
+controllo, date; il giorno `00` è l'ultimo giorno del mese e il secolo segue
+la regola GS1: fino a 49 anni indietro e 50 avanti). La risposta contiene gli
+elementi, `hri`, il Digital Link sul resolver di GS1, e l'**articolo**
+dell'organizzazione con quel GTIN e il **lotto** con quel codice (quando il
+modulo Tracciabilità è attivo).
 
-On **Qualità › Tracciabilità** the field **Scansiona un codice GS1**
-takes what a keyboard-wedge scanner types and, on Enter, opens the lot.
-Some scanners drop the GS character when they type into a browser: set
-the scanner to send it (often "FNC1 as GS" or "Ctrl+]"), or scan the QR
-code, whose Digital Link needs no separator.
+In **Qualità › Tracciabilità** il campo **Scansiona un codice GS1** riceve
+ciò che digita uno scanner in emulazione tastiera e, con Invio, apre il
+lotto. Alcuni scanner perdono il carattere GS quando scrivono in un browser:
+configurare lo scanner perché lo invii (spesso "FNC1 as GS" o "Ctrl+]"),
+oppure scansionare il QR code, il cui Digital Link non richiede separatori.
 
-## AIs known
+## AI riconosciuti
 
-`00` SSCC, `01` GTIN, `02` content, `10` lot, `11` production date, `13`
-packaging date, `15` best before, `16` sell by, `17` expiry, `21` serial,
-`22` CPV, `30` and `37` count, `240` and `241` additional ids, `254` GLN
-extension, `310n`–`316n` and `330n` measures, `400` order, `410` ship to,
-`414` GLN, `7003` expiry time. A code with another AI is refused rather
-than guessed: without its length the rest cannot be split.
+`00` SSCC, `01` GTIN, `02` contenuto, `10` lotto, `11` data di produzione,
+`13` data di confezionamento, `15` da consumarsi preferibilmente entro, `16`
+da vendersi entro, `17` scadenza, `21` seriale, `22` CPV, `30` e `37`
+quantità, `240` e `241` identificativi aggiuntivi, `254` estensione GLN,
+`310n`–`316n` e `330n` misure, `400` ordine, `410` destinatario, `414` GLN,
+`7003` ora di scadenza. Un codice con un altro AI è rifiutato anziché
+indovinato: senza conoscerne la lunghezza il resto non può essere separato.
 
-`gs1.SSCC` builds the 18-digit code of a logistic unit from the company
-prefix; SSCC labels for pallets are not in the pages yet.
+`gs1.SSCC` costruisce il codice a 18 cifre di un'unità logistica a partire
+dal prefisso aziendale; le etichette SSCC per i pallet non sono ancora nelle
+pagine.
 
-## Not included
+## Non incluso
 
-- GS1 DataMatrix printing (the QR code and the GS1-128 cover the labels
-  here; a DataMatrix is read when scanned).
-- Registering the GTINs with GS1 Italy: the codes are the company's, OpenEdge
-  checks and prints them.
+- Stampa di GS1 DataMatrix (il QR code e il GS1-128 coprono le etichette
+  qui; un DataMatrix viene letto quando scansionato).
+- Registrazione dei GTIN presso GS1 Italy: i codici sono dell'azienda,
+  OpenEdge li verifica e li stampa.
