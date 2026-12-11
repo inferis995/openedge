@@ -238,7 +238,7 @@ func failed(results []WriteResult) []string {
 // writeAndRecord writes a phase's hold, restart, stop or abort values and
 // records the result; a value the unit did not take is a deviation.
 func (s *Store) writeAndRecord(ctx context.Context, org int, id int64, w unitWrites, by Actor) {
-	results := s.write(ctx, org, w.writes)
+	// Written with the batch locked: see download.
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return
@@ -247,6 +247,7 @@ func (s *Store) writeAndRecord(ctx context.Context, org int, id int64, w unitWri
 	if _, err = s.lock(ctx, tx, org, id); err != nil {
 		return
 	}
+	results := s.write(ctx, org, w.writes)
 	now := s.now()
 	bad := failed(results)
 	if _, err = record(ctx, tx, org, id, EvWrite, w.phase, by, now, map[string]interface{}{"kind": w.kind, "values": results,
@@ -423,7 +424,7 @@ func (s *Store) Step(ctx context.Context, org int, id int64) error {
 		return err
 	}
 	for i := range w.downloads {
-		s.finishDownload(ctx, org, id, w.downloads[i].phase.Key, s.write(ctx, org, w.downloads[i].writes))
+		s.download(ctx, org, id, w.downloads[i].phase.Key, w.downloads[i].writes)
 	}
 	for _, x := range w.post {
 		s.writeAndRecord(ctx, org, id, x, System)
@@ -752,9 +753,13 @@ func (w *stepWork) finish(ctx context.Context, to string) error {
 	return nil
 }
 
-// finishDownload records what became of a phase's download: done, its
-// timer starts; failed, the phase and the batch hold with a deviation.
-func (s *Store) finishDownload(ctx context.Context, org int, id int64, key string, results []WriteResult) { //nolint:gocyclo // done, failed, or overtaken by a stop
+// download writes a phase's parameters and records what became of them:
+// done, its timer starts; failed, the phase and the batch hold with a
+// deviation. The values are written with the batch locked, so a command's
+// writes (hold, restart, stop, abort) never cross them: the unit receives
+// them in the order the batch went through its states. A download that a
+// stop or an abort overtook is not written at all.
+func (s *Store) download(ctx context.Context, org int, id int64, key string, writes []TagWrite) { //nolint:gocyclo // done, failed, or overtaken by a stop
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return
@@ -762,6 +767,9 @@ func (s *Store) finishDownload(ctx context.Context, org int, id int64, key strin
 	defer func() { _ = tx.Rollback() }()
 	b, err := s.lock(ctx, tx, org, id)
 	if err != nil {
+		return
+	}
+	if b.Status == StateStopping || b.Status == StateAborting || Final(b.Status) {
 		return
 	}
 	phases, err := s.phases(ctx, tx, id)
@@ -774,9 +782,10 @@ func (s *Store) finishDownload(ctx context.Context, org int, id int64, key strin
 			p = &phases[i]
 		}
 	}
-	if p == nil {
+	if p == nil || (p.State != StateRunning && p.State != StateHeld) {
 		return
 	}
+	results := s.write(ctx, org, writes)
 	now := s.now()
 	bad := failed(results)
 	if _, err = record(ctx, tx, org, id, EvDownload, key, System, now, map[string]interface{}{"values": results, "ok": len(bad) == 0}); err != nil {
