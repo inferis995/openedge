@@ -188,12 +188,20 @@ function InterviewBody({ org, id, interview }: { org: number; id: number; interv
         if (next !== undefined) go(next);
     }, [visible, idx, go]);
 
+    // The auto-advance after an answer: cancelled when the page goes away, so
+    // a late step never moves (and stores) the position of a page left behind.
+    const advanceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    useEffect(() => () => clearTimeout(advanceRef.current), []);
+
     const patch = useCallback((p: Omit<AnswerInput, 'framework' | 'question_id' | 'zone_id'>, advance = false) => {
         if (!item || !writable) return;
         const full: AnswerInput = { framework: item.framework.key, question_id: item.question.id, zone_id: item.zone?.id ?? 0, ...p };
         setAnswers((cur) => ({ ...cur, [item.key]: applyPatch(item.question, cur[item.key], full) }));
         queueRef.current?.push(full);
-        if (advance && autoAdvance) setTimeout(() => step(1), 180);
+        if (advance && autoAdvance) {
+            clearTimeout(advanceRef.current);
+            advanceRef.current = setTimeout(() => step(1), 180);
+        }
     }, [item, writable, autoAdvance, step]);
 
     useEffect(() => {
