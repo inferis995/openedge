@@ -93,7 +93,6 @@ updates:
   # OpenSSL CVE in the base layer is invisible to every other check here.
   - package-ecosystem: docker
     directories:
-      - /services/core-api
       - /services/web-ui
       - /services/driver-manager
       - /services/engine-historian
@@ -123,6 +122,24 @@ updates:
     groups:
       base-images:
         patterns: ["*"]
+
+  # core-api on its own: it stays on Alpine 3.24, the last release that ships
+  # postgresql16-client (pg_dump/pg_restore must match the PostgreSQL 16
+  # server; see the comment in services/core-api/Dockerfile). Patch releases
+  # of 3.24 still come through. Lift the ignore when the server moves on.
+  - package-ecosystem: docker
+    directory: /services/core-api
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Rome
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "deps(docker)"
+    ignore:
+      - dependency-name: "alpine"
+        versions: [">= 3.25"]
 
   # ── The workflows themselves ──────────────────────────────────────────────
   #
