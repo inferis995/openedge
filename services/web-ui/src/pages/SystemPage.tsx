@@ -1264,12 +1264,12 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                         <div className="font-medium mb-2">{t('systemPage.services_status')}</div>
                                         {postRestoreResults.map((service, idx) => (
                                             <div key={idx} className="flex items-center gap-2">
-                                                {service.status === 'healthy' ? (
+                                                {service.status === 'healthy' || service.status === 'restarting' ? (
                                                     <CheckCircle className="h-3 w-3 text-status-good" />
                                                 ) : (
                                                     <AlertTriangle className="h-3 w-3 text-status-critical" />
                                                 )}
-                                                <span className={service.status === 'healthy' ? 'text-status-good' : 'text-status-critical'}>
+                                                <span className={service.status === 'healthy' || service.status === 'restarting' ? 'text-status-good' : 'text-status-critical'}>
                                                     {service.name}
                                                 </span>
                                             </div>

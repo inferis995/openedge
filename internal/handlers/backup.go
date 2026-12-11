@@ -1437,17 +1437,58 @@ type PostRestoreResponse struct {
 	Steps   []ServiceStatus `json:"steps"`
 }
 
+// postRestoreContainers are the containers PostRestore restarts, in order:
+// the stack's own names (docker-compose.yml container_name), core-api last
+// because restarting it ends this request. OPENEDGE_RESTORE_CONTAINERS (comma
+// separated) replaces the list where the containers are named otherwise
+// (Coolify, a renamed project).
+func postRestoreContainers() []string {
+	if v := strings.TrimSpace(os.Getenv("OPENEDGE_RESTORE_CONTAINERS")); v != "" {
+		var out []string
+		for _, n := range strings.Split(v, ",") {
+			if n = strings.TrimSpace(n); n != "" {
+				out = append(out, n)
+			}
+		}
+		return out
+	}
+	return []string{
+		"openedge-postgres", "openedge-redis", "openedge-mosquitto",
+		"openedge-driver-manager", "openedge-engine-historian", "openedge-web-ui",
+		"openedge-core-api",
+	}
+}
+
+// containerReady reports whether a container is up: healthy when it has a
+// health check, running when it has none.
+func containerReady(name string) bool {
+	out, err := exec.CommandContext(context.Background(), "docker", "inspect",
+		"--format={{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}", name).Output()
+	if err != nil {
+		return false
+	}
+	st := strings.TrimSpace(string(out))
+	return st == "healthy" || st == "running"
+}
+
 // PostRestore restarts all services in the correct order after a restore.
 func (h *BackupHandler) PostRestore(c *gin.Context) {
 	log.Println("[POST-RESTORE] Starting post-restore service restart...")
-	services := []string{
-		"industrial-postgres", "industrial-redis", "industrial-mosquitto",
-		"industrial-core-api", "industrial-driver-manager",
-		"industrial-engine-historian", "industrial-web-ui",
-	}
+	services := postRestoreContainers()
 	results := make([]ServiceStatus, 0, len(services))
 
 	for _, svc := range services {
+		if svc == "openedge-core-api" {
+			// Restarting core-api ends this process: answer first, restart
+			// it a moment later.
+			results = append(results, ServiceStatus{Name: svc, Status: "restarting"})
+			go func(name string) {
+				time.Sleep(2 * time.Second)
+				log.Printf("[POST-RESTORE] Restarting %s...", name)
+				_ = exec.CommandContext(context.Background(), "docker", "restart", name).Run()
+			}(svc)
+			continue
+		}
 		log.Printf("[POST-RESTORE] Restarting %s...", svc)
 		if err := exec.CommandContext(context.Background(), "docker", "restart", svc).Run(); err != nil {
 			log.Printf("[POST-RESTORE] Failed to restart %s: %v", svc, err)
@@ -1457,9 +1498,7 @@ func (h *BackupHandler) PostRestore(c *gin.Context) {
 		healthy := false
 		for i := 0; i < 30; i++ {
 			time.Sleep(2 * time.Second)
-			out, err := exec.CommandContext(context.Background(), "docker", "inspect",
-				"--format={{.State.Health.Status}}", svc).Output()
-			if err == nil && strings.TrimSpace(string(out)) == "healthy" {
+			if containerReady(svc) {
 				healthy = true
 				break
 			}
@@ -1474,7 +1513,7 @@ func (h *BackupHandler) PostRestore(c *gin.Context) {
 
 	allHealthy := true
 	for _, r := range results {
-		if r.Status != "healthy" {
+		if r.Status != "healthy" && r.Status != "restarting" {
 			allHealthy = false
 			break
 		}
