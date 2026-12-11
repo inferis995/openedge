@@ -203,7 +203,7 @@ func TestGroupToRoleMapping(t *testing.T) {
 			t.Errorf("groups %v default %q: %+v %v, want %q %v", tc.groups, tc.def, d, err, tc.want, tc.err)
 		}
 	}
-	// Without mappings the role is the default and is not re-synchronised.
+	// Without mappings the role is the default and is not re-synchronized.
 	cfg.RoleMappings, cfg.DefaultRole = nil, "user"
 	if d, err := sso.Evaluate(&cfg, id("oe-admins")); err != nil || d.Role != "user" || d.SyncRole {
 		t.Errorf("no mapping: %+v %v", d, err)
@@ -269,9 +269,9 @@ func TestNormalize(t *testing.T) {
 		"bad slug":              func(c *sso.Config) { c.Slug = "a/b" },
 	}
 	for name, mutate := range bad {
-		c := base()
-		mutate(&c)
-		if err := c.Normalize(false); !errors.Is(err, sso.ErrInvalid) {
+		cfg := base()
+		mutate(&cfg)
+		if err := cfg.Normalize(false); !errors.Is(err, sso.ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

@@ -132,14 +132,14 @@ func migrateLegacySSOProviders(ctx context.Context, db *sql.DB) error {
 			continue // the first (enabled first) wins; the others go with it
 		}
 		done[l.orgID] = true
-		if err := migrateLegacySSO(ctx, db, l); err != nil {
+		if err := migrateLegacySSO(ctx, db, &l); err != nil {
 			log.Printf("Warning: sso legacy provider of org %d: %v", l.orgID, err)
 		}
 	}
 	return nil
 }
 
-func migrateLegacySSO(ctx context.Context, db *sql.DB, l legacySSO) error {
+func migrateLegacySSO(ctx context.Context, db *sql.DB, l *legacySSO) error {
 	issuer := ""
 	enabled := l.enabled
 	autoProvision := true

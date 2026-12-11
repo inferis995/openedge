@@ -286,7 +286,7 @@ func (s *Store) ResolveUser(ctx context.Context, cfg *Config, id *Identity, d *D
 		if !cfg.AutoProvision {
 			return nil, ErrNotProvisioned
 		}
-		if err := s.createUser(ctx, tx, cfg, id, d, r); err != nil {
+		if err = s.createUser(ctx, tx, cfg, id, d, r); err != nil {
 			return nil, err
 		}
 	case err != nil:

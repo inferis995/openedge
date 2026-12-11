@@ -207,7 +207,7 @@ type Discovery struct {
 }
 
 // Discover fetches the issuer's discovery afresh (the cached one is
-// replaced) and summarises it.
+// replaced) and summarizes it.
 func (c *Client) Discover(ctx context.Context, issuer string) (*Discovery, error) {
 	c.Forget(issuer)
 	p, err := c.Provider(ctx, issuer)
@@ -248,7 +248,7 @@ func (c *Client) LogoutURL(ctx context.Context, cfg *Config, postLogout string) 
 	var raw struct {
 		EndSession string `json:"end_session_endpoint"`
 	}
-	if err := p.Claims(&raw); err != nil || raw.EndSession == "" {
+	if err = p.Claims(&raw); err != nil || raw.EndSession == "" {
 		return "", err
 	}
 	u, err := url.Parse(raw.EndSession)

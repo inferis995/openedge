@@ -11,7 +11,7 @@
 //
 // After the provider has vouched for the user, the user is found (by the
 // provider's subject, then by e-mail within the organization) or created,
-// their role is re-synchronised from the provider's groups when a mapping is
+// their role is re-synchronized from the provider's groups when a mapping is
 // configured, and the session token is the same one a password login issues
 // (auth.Service.CompleteSSOLogin). docs/modules/SSO.md.
 package sso
@@ -42,7 +42,7 @@ type Config struct {
 	Slug      string `json:"slug"`
 	IssuerURL string `json:"issuer_url"`
 	ClientID  string `json:"client_id"`
-	// ClientSecret is the decrypted secret: never serialised.
+	// ClientSecret is the decrypted secret: never serialized.
 	ClientSecret string   `json:"-"`
 	Scopes       []string `json:"scopes"`
 	// AllowedDomains restricts the e-mail domains that may sign in; empty
@@ -142,50 +142,22 @@ func (c *Config) Normalize(allowHTTP bool) error {
 	c.DefaultRole = strings.TrimSpace(c.DefaultRole)
 	c.CallbackName = orDefault(c.CallbackName, "oidc")
 
-	scopes := []string{"openid"}
-	for _, s := range c.Scopes {
-		for _, f := range strings.Fields(s) {
-			if f != "openid" && !contains(scopes, f) {
-				scopes = append(scopes, f)
-			}
-		}
+	c.Scopes = normScopes(c.Scopes)
+	var err error
+	if c.AllowedDomains, err = normDomains(c.AllowedDomains); err != nil {
+		return err
 	}
-	c.Scopes = scopes
+	if c.RoleMappings, err = normMappings(c.RoleMappings); err != nil {
+		return err
+	}
+	if err = checkIssuer(c.IssuerURL, allowHTTP); err != nil {
+		return err
+	}
+	return c.check()
+}
 
-	domains := []string{}
-	for _, d := range c.AllowedDomains {
-		d = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(d)), "@")
-		if d == "" || contains(domains, d) {
-			continue
-		}
-		if !domainRE.MatchString(d) {
-			return invalid("allowed domain %q is not a domain name", d)
-		}
-		domains = append(domains, d)
-	}
-	c.AllowedDomains = domains
-
-	maps := []RoleMapping{}
-	for _, m := range c.RoleMappings {
-		m.Group = strings.TrimSpace(m.Group)
-		m.Role = strings.TrimSpace(m.Role)
-		if m.Group == "" {
-			continue
-		}
-		if !ValidRole(m.Role) {
-			return invalid("group %q maps to unknown role %q (admin, assessor, user)", m.Group, m.Role)
-		}
-		maps = append(maps, m)
-	}
-	c.RoleMappings = maps
-
-	u, err := url.Parse(c.IssuerURL)
-	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return invalid("issuer URL must be an absolute https URL")
-	}
-	if u.Scheme != "https" && !(allowHTTP && u.Scheme == "http") {
-		return invalid("issuer URL must use https")
-	}
+// check validates a normalized configuration.
+func (c *Config) check() error {
 	if c.ClientID == "" || len(c.ClientID) > 512 {
 		return invalid("client id is required")
 	}
@@ -214,6 +186,64 @@ func (c *Config) Normalize(allowHTTP bool) error {
 	}
 	if SharedIssuers[c.IssuerURL] && len(c.AllowedDomains) == 0 {
 		return invalid("issuer %s is shared by every account of the provider: set the allowed e-mail domains", c.IssuerURL)
+	}
+	return nil
+}
+
+// normScopes puts openid first and drops duplicates.
+func normScopes(in []string) []string {
+	scopes := []string{"openid"}
+	for _, s := range in {
+		for _, f := range strings.Fields(s) {
+			if f != "openid" && !contains(scopes, f) {
+				scopes = append(scopes, f)
+			}
+		}
+	}
+	return scopes
+}
+
+// normDomains lower-cases the allowed e-mail domains and drops duplicates.
+func normDomains(in []string) ([]string, error) {
+	domains := []string{}
+	for _, d := range in {
+		d = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(d)), "@")
+		if d == "" || contains(domains, d) {
+			continue
+		}
+		if !domainRE.MatchString(d) {
+			return nil, invalid("allowed domain %q is not a domain name", d)
+		}
+		domains = append(domains, d)
+	}
+	return domains, nil
+}
+
+// normMappings trims the group to role mappings and checks the roles.
+func normMappings(in []RoleMapping) ([]RoleMapping, error) {
+	maps := []RoleMapping{}
+	for _, m := range in {
+		m.Group = strings.TrimSpace(m.Group)
+		m.Role = strings.TrimSpace(m.Role)
+		if m.Group == "" {
+			continue
+		}
+		if !ValidRole(m.Role) {
+			return nil, invalid("group %q maps to unknown role %q (admin, assessor, user)", m.Group, m.Role)
+		}
+		maps = append(maps, m)
+	}
+	return maps, nil
+}
+
+// checkIssuer accepts an absolute https URL (http when allowHTTP).
+func checkIssuer(issuer string, allowHTTP bool) error {
+	u, err := url.Parse(issuer)
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		return invalid("issuer URL must be an absolute https URL")
+	}
+	if u.Scheme != "https" && (!allowHTTP || u.Scheme != "http") {
+		return invalid("issuer URL must use https")
 	}
 	return nil
 }

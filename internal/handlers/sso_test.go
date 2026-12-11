@@ -38,7 +38,7 @@ func ssoTestDB(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	defer admin.Close()
-	if _, err := admin.Exec(`DROP SCHEMA IF EXISTS sso_test CASCADE; CREATE SCHEMA sso_test`); err != nil {
+	if _, err = admin.ExecContext(context.Background(), `DROP SCHEMA IF EXISTS sso_test CASCADE; CREATE SCHEMA sso_test`); err != nil {
 		t.Fatal(err)
 	}
 	// lib/pq sends unknown parameters as run-time settings: every
@@ -75,7 +75,7 @@ func ssoTestDB(t *testing.T) *sql.DB {
 			domain_hint TEXT, enabled BOOLEAN NOT NULL DEFAULT true, UNIQUE (org_id, provider))`,
 		`INSERT INTO organizations (name) VALUES ('Acme'), ('Altro'), ('Legacy')`,
 	} {
-		if _, err := d.Exec(q); err != nil {
+		if _, err := d.ExecContext(context.Background(), q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
@@ -129,7 +129,7 @@ func newSSOFixture(t *testing.T) *ssoFixture {
 func (f *ssoFixture) signIn(t *testing.T, query string) string {
 	t.Helper()
 	w := httptest.NewRecorder()
-	f.router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/auth/sso/oidc/login?"+query, nil))
+	f.router.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/auth/sso/oidc/login?"+query, nil))
 	if w.Code != http.StatusFound {
 		t.Fatalf("login: %d %s", w.Code, w.Body.String())
 	}
@@ -150,7 +150,7 @@ func (f *ssoFixture) signIn(t *testing.T, query string) string {
 	if !strings.Contains(loc, url.QueryEscape("https://openedge.example/api/auth/sso/oidc/callback")) {
 		t.Fatalf("redirect_uri not in %s", loc)
 	}
-	req := httptest.NewRequest(http.MethodGet, "/api/auth/sso/oidc/callback?code="+url.QueryEscape(code)+"&state="+url.QueryEscape(state), nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/auth/sso/oidc/callback?code="+url.QueryEscape(code)+"&state="+url.QueryEscape(state), nil)
 	req.AddCookie(cookie)
 	w = httptest.NewRecorder()
 	f.router.ServeHTTP(w, req)
@@ -265,11 +265,11 @@ func TestSSOSignInRefusalsAgainstPostgres(t *testing.T) {
 
 	// A flow the browser did not start (no cookie, or another state).
 	w := httptest.NewRecorder()
-	f.router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/auth/sso/oidc/callback?code=x&state=1:abc", nil))
+	f.router.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/auth/sso/oidc/callback?code=x&state=1:abc", nil))
 	if w.Header().Get("Location") != "/login#sso_error=expired" {
 		t.Fatalf("no cookie: %s", w.Header().Get("Location"))
 	}
-	req := httptest.NewRequest(http.MethodGet, "/api/auth/sso/oidc/callback?code=x&state=1:abc", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/auth/sso/oidc/callback?code=x&state=1:abc", nil)
 	req.AddCookie(&http.Cookie{Name: ssoFlowCookie, Value: "1:other|n|v"})
 	w = httptest.NewRecorder()
 	f.router.ServeHTTP(w, req)
@@ -342,7 +342,7 @@ func TestSSOConfigAPIAgainstPostgres(t *testing.T) {
 		rd := strings.NewReader(body)
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
-		c.Request = httptest.NewRequest(method, path, rd)
+		c.Request = httptest.NewRequestWithContext(context.Background(), method, path, rd)
 		c.Request.Header.Set("Content-Type", "application/json")
 		c.Params = gin.Params{{Key: "id", Value: "1"}}
 		c.Set(middleware.UserKey, claims)
