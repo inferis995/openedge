@@ -19,6 +19,7 @@ toolchain go1.27.5
 require (
 	github.com/SherClockHolmes/webpush-go v1.4.0
 	github.com/boombuler/barcode v1.0.1-0.20190219062509-6c824513bacc
+	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/danomagnum/gologix v0.44.0-beta
 	github.com/docker/docker v28.5.2+incompatible
 	github.com/dop251/goja v0.0.0-20260917113740-793a2a65c13b
@@ -55,7 +56,10 @@ require (
 // Note: Current implementation uses JSON encoding for Sparkplug B payloads
 )
 
-require github.com/npat-efault/crc16 v0.0.0-20161013170008-4128ccbe47c3 // indirect
+require (
+	github.com/go-jose/go-jose/v4 v4.1.8 // indirect
+	github.com/npat-efault/crc16 v0.0.0-20161013170008-4128ccbe47c3 // indirect
+)
 
 require (
 	cloud.google.com/go/compute/metadata v0.9.0 // indirect

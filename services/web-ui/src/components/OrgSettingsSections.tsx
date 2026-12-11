@@ -10,12 +10,12 @@ import {
 import {
     Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
-import { Switch } from '@/components/ui/switch';
 import {
     Download, Key, UserPlus, WifiOff, Copy, Trash2, RefreshCw, Eye, EyeOff,
-    Webhook as WebhookIcon, Shield, Plus,
+    Webhook as WebhookIcon,
 } from 'lucide-react';
-import { organizationsApi, SSOProvider, SSOProviderInput } from '@/api/organizations';
+import { organizationsApi } from '@/api/organizations';
+import { OidcSettingsPanel } from '@/components/settings/OidcSettingsPanel';
 import EdgeBoxesPanel from '@/components/EdgeBoxesPanel';
 import { apiKeysApi, ApiKey } from '@/api/apiKeys';
 import { invitesApi } from '@/api/invites';
@@ -28,11 +28,6 @@ import { useTranslation } from 'react-i18next';
 import { EmptyState } from '@/components/ui/empty-state';
 import MqttClientsPanel from '@/components/MqttClientsPanel';
 import MqttForwardsPanel from '@/components/MqttForwardsPanel';
-
-const EMPTY_SSO: SSOProviderInput = {
-    provider: 'google', client_id: '', client_secret: '',
-    tenant_id: '', domain_hint: '', enabled: true,
-};
 
 /** The organization settings sections that are not about the organization
  * itself: edge boxes, API keys, invites, webhooks, MQTT logins and SSO. */
@@ -162,41 +157,6 @@ export default function OrgSettingsSections({ org, section }: Props) {
 
     const toggleWhEvent = (ev: WebhookEvent) => {
         setWhEvents(prev => prev.includes(ev) ? prev.filter(e => e !== ev) : [...prev, ev]);
-    };
-
-    // ── SSO Providers ─────────────────────────────────────────────────────────
-    const [ssoForm, setSSOForm] = useState<SSOProviderInput>(EMPTY_SSO);
-    const [ssoEditing, setSSOEditing] = useState(false);
-
-    const { data: ssoProviders = [], refetch: refetchSSO } = useQuery<SSOProvider[]>({
-        queryKey: ['sso-providers', org.id],
-        queryFn: () => organizationsApi.listSSOProviders(org.id),
-        enabled: section === 'sso',
-    });
-
-    const upsertSSOMutation = useMutation({
-        mutationFn: (data: SSOProviderInput) => organizationsApi.upsertSSOProvider(org.id, data),
-        onSuccess: () => {
-            refetchSSO();
-            setSSOForm(EMPTY_SSO);
-            setSSOEditing(false);
-            toast.success(t('orgInfra.sso_saved'));
-        },
-        onError: (e) => showApiError(e, t('orgInfra.sso_save_failed')),
-    });
-
-    const deleteSSOMutation = useMutation({
-        mutationFn: (provider: string) => organizationsApi.deleteSSOProvider(org.id, provider),
-        onSuccess: () => { refetchSSO(); toast.success(t('orgInfra.sso_removed')); },
-        onError: (e) => showApiError(e, t('orgInfra.sso_remove_failed')),
-    });
-
-    const startEditSSO = (p: SSOProvider) => {
-        setSSOForm({
-            provider: p.provider, client_id: p.client_id, client_secret: '',
-            tenant_id: p.tenant_id ?? '', domain_hint: p.domain_hint ?? '', enabled: p.enabled,
-        });
-        setSSOEditing(true);
     };
 
     const activeKeys = apiKeys.filter((k: ApiKey) => !k.revoked_at);
@@ -562,167 +522,7 @@ export default function OrgSettingsSections({ org, section }: Props) {
                     </div>)}
 
                     {/* ── SSO TAB ──────────────────────────────────────────── */}
-                    {section === 'sso' && (<div className="space-y-4">
-                        {/* Provider list */}
-                        {ssoProviders.length > 0 && (
-                            <div className="rounded-md border">
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>Provider</TableHead>
-                                            <TableHead>Client ID</TableHead>
-                                            <TableHead>{t('orgInfra.col_domain_hint')}</TableHead>
-                                            <TableHead>{t('orgInfra.col_enabled')}</TableHead>
-                                            <TableHead className="w-[80px]" />
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {ssoProviders.map(p => (
-                                            <TableRow key={p.provider}>
-                                                <TableCell className="font-medium text-sm capitalize">{p.provider}</TableCell>
-                                                <TableCell>
-                                                    <code className="text-xs bg-muted px-1.5 py-0.5 rounded">
-                                                        {p.client_id.length > 20 ? p.client_id.slice(0, 20) + '…' : p.client_id}
-                                                    </code>
-                                                </TableCell>
-                                                <TableCell className="text-xs text-muted-foreground">
-                                                    {p.domain_hint || '—'}
-                                                </TableCell>
-                                                <TableCell>
-                                                    <Badge variant={p.enabled ? 'default' : 'secondary'} className="text-[10px]">
-                                                        {p.enabled ? t('orgInfra.sso_active') : t('orgInfra.sso_disabled')}
-                                                    </Badge>
-                                                </TableCell>
-                                                <TableCell>
-                                                    <div className="flex gap-1">
-                                                        <Button variant="ghost" size="icon" className="h-9 sm:h-7 w-9 sm:w-7"
-                                                            onClick={() => startEditSSO(p)}>
-                                                            <Key size={13} />
-                                                        </Button>
-                                                        <Button variant="ghost" size="icon"
-                                                            className="h-9 sm:h-7 w-9 sm:w-7 text-destructive hover:text-destructive"
-                                                            onClick={async () => {
-                                                                if (await confirmAction({ title: i18n.t('ask.remove_sso', { provider: p.provider }), description: i18n.t('ask.remove_sso_desc'), confirmLabel: i18n.t('ask.remove'), destructive: true })) {
-                                                                    deleteSSOMutation.mutate(p.provider);
-                                                                }
-                                                            }}>
-                                                            <Trash2 size={13} />
-                                                        </Button>
-                                                    </div>
-                                                </TableCell>
-                                            </TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
-                            </div>
-                        )}
-
-                        {/* Add / Edit form */}
-                        {ssoEditing || ssoProviders.length === 0 ? (
-                            <div className="rounded-lg border bg-card p-4 space-y-3">
-                                <p className="text-sm font-medium flex items-center gap-2">
-                                    <Shield size={14} />
-                                    {ssoEditing ? t('orgInfra.sso_edit_title') : t('orgInfra.sso_add_title')}
-                                </p>
-
-                                <div className="grid max-w-xl gap-3">
-                                    <div className="space-y-1.5">
-                                        <Label className="text-xs">Provider</Label>
-                                        <Select
-                                            value={ssoForm.provider}
-                                            onValueChange={v => setSSOForm(f => ({ ...f, provider: v as 'google' | 'azure' }))}
-                                        >
-                                            <SelectTrigger>
-                                                <SelectValue />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="google">Google Workspace</SelectItem>
-                                                <SelectItem value="azure">Microsoft Azure AD</SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-
-                                    <div className="space-y-1.5">
-                                        <Label className="text-xs">Client ID</Label>
-                                        <Input
-                                            placeholder="OAuth 2.0 Client ID"
-                                            value={ssoForm.client_id}
-                                            onChange={e => setSSOForm(f => ({ ...f, client_id: e.target.value }))}
-                                        />
-                                    </div>
-
-                                    <div className="space-y-1.5">
-                                        <Label className="text-xs">
-                                            Client Secret {ssoEditing && <span className="text-muted-foreground">{t('orgInfra.sso_secret_keep')}</span>}
-                                        </Label>
-                                        <Input
-                                            type="password"
-                                            placeholder={ssoEditing ? '••••••••' : 'OAuth 2.0 Client Secret'}
-                                            value={ssoForm.client_secret}
-                                            onChange={e => setSSOForm(f => ({ ...f, client_secret: e.target.value }))}
-                                        />
-                                    </div>
-
-                                    {ssoForm.provider === 'azure' && (
-                                        <div className="space-y-1.5">
-                                            <Label className="text-xs">Tenant ID (Azure)</Label>
-                                            <Input
-                                                placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-                                                value={ssoForm.tenant_id}
-                                                onChange={e => setSSOForm(f => ({ ...f, tenant_id: e.target.value }))}
-                                            />
-                                        </div>
-                                    )}
-
-                                    <div className="space-y-1.5">
-                                        <Label className="text-xs">{t('orgInfra.sso_domain_hint')}</Label>
-                                        <Input
-                                            placeholder={t('orgInfra.sso_domain_placeholder')}
-                                            value={ssoForm.domain_hint}
-                                            onChange={e => setSSOForm(f => ({ ...f, domain_hint: e.target.value }))}
-                                        />
-                                    </div>
-
-                                    <div className="flex items-center gap-2">
-                                        <Switch
-                                            id="sso-enabled"
-                                            checked={ssoForm.enabled}
-                                            onCheckedChange={v => setSSOForm(f => ({ ...f, enabled: v }))}
-                                        />
-                                        <Label htmlFor="sso-enabled" className="text-xs cursor-pointer">
-                                            {t('orgInfra.sso_enable')}
-                                        </Label>
-                                    </div>
-
-                                    <div className="flex gap-2 pt-1">
-                                        <Button
-                                            onClick={() => upsertSSOMutation.mutate(ssoForm)}
-                                            disabled={upsertSSOMutation.isPending || !ssoForm.client_id || (!ssoEditing && !ssoForm.client_secret)}
-                                            size="sm"
-                                            className="gap-2"
-                                        >
-                                            <Shield size={13} />
-                                            {upsertSSOMutation.isPending ? t('orgInfra.saving') : t('orgInfra.sso_save')}
-                                        </Button>
-                                        {ssoEditing && (
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                onClick={() => { setSSOEditing(false); setSSOForm(EMPTY_SSO); }}
-                                            >
-                                                {t('common.cancel')}
-                                            </Button>
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-                        ) : (
-                            <Button variant="outline" size="sm" className="gap-2"
-                                onClick={() => setSSOEditing(true)}>
-                                <Plus size={14} /> {t('orgInfra.sso_add_another')}
-                            </Button>
-                        )}
-                    </div>)}
+                    {section === 'sso' && <OidcSettingsPanel orgId={org.id} />}
         </>
     );
 }

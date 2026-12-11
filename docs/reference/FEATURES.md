@@ -46,7 +46,7 @@ dice quali un'organizzazione può attivare e disattivare.
 - **Webhook**: callback HTTP firmate HMAC-SHA256 su 5 tipi di evento
 - **Log di audit**: registro completo delle azioni con IP, user-agent, dettagli JSON
 - **Tag shadow**: l'ultimo valore noto sempre disponibile (fonte: live/storico); l'edge può andare offline senza perdere l'ultimo stato
-- **SSO / OIDC**: single sign-on con Google e Azure AD (Microsoft Entra); creazione automatica degli utenti per dominio e-mail
+- **SSO / OIDC**: single sign-on OpenID Connect standard con qualsiasi provider (Keycloak, Microsoft Entra ID, Google Workspace, Okta, Authentik, Auth0) per organizzazione; creazione automatica degli utenti, ruoli dai gruppi, accesso solo SSO ([guida](../modules/SSO.md))
 - **RBAC granulare**: permessi per utente: write_tags, ack_alarms, export_data, manage_recipes, manage_shifts, view_audit, download_installer
 - **Inviti self-service**: flusso di invito via e-mail con link monouso (validità 7 giorni), senza bisogno dell'amministratore dopo la configurazione
 
@@ -67,7 +67,7 @@ dice quali un'organizzazione può attivare e disattivare.
 ## Sicurezza e compliance
 - **MFA / 2FA**: TOTP (Google Authenticator, Authy), configurazione con QR code, 8 codici di recupero, obbligo a livello di organizzazione (`mfa_required`)
 - **Autovalutazione della postura di sicurezza**: 12 controlli automatici sui dati dell'installazione stessa (MFA sugli amministratori, log di audit, MQTT su TLS, versioni degli edge), ognuno collegato a un punto dell'art. 21, par. 2 NIS2, con esportazione JSON. È un rapporto sulla postura, non una suite di compliance: non c'è registro degli asset, né flusso di notifica degli incidenti, né valutazione dei fornitori.
-- **SSO / OIDC**: single sign-on con Google e Azure AD e creazione automatica degli utenti
+- **SSO / OIDC**: Authorization Code con PKCE, verifica dell'ID token (firma JWKS, issuer, audience, scadenza, nonce), ruoli risincronizzati dai gruppi a ogni accesso, «solo SSO» con accesso d'emergenza per gli amministratori della piattaforma ([guida](../modules/SSO.md))
 - **RBAC granulare**: permessi per utente: write_tags, ack_alarms, export_data, manage_recipes, manage_shifts, view_audit, download_installer
 - **Blocco degli account**: blocco di 30 minuti dopo 5 tentativi falliti, tracciamento dell'IP dell'ultimo accesso, feed degli eventi di sicurezza
 - **Audit trail**: registro completo delle azioni con IP, user-agent, azione, esito: ogni accesso, ogni modifica fatta tramite le API e ogni esportazione

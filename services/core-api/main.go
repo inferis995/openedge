@@ -1592,11 +1592,15 @@ func main() {
 		// Enrolment at login, for an organization that requires MFA.
 		publicAuth.POST("/mfa/enroll/start", middleware.LoginRateLimit(), authHandler.MFAEnrollStart)
 		publicAuth.POST("/mfa/enroll/finish", middleware.LoginRateLimit(), authHandler.MFAEnrollFinish)
-		// SSO/OIDC — OAuth2 redirect and callback, no auth required.
-		publicAuth.GET("/sso/:provider/login", authHandler.SSOLogin)
-		publicAuth.GET("/sso/:provider/callback", authHandler.SSOCallback)
+		// Single sign-on over OpenID Connect (docs/modules/SSO.md): the
+		// browser's redirect and callback are public; the identity
+		// provider's logout URL needs the session.
+		ssoHandler := handlers.NewSSOHandler(database, authService)
+		publicAuth.GET("/sso/:provider/login", middleware.LoginRateLimit(), ssoHandler.Login)
+		publicAuth.GET("/sso/:provider/callback", ssoHandler.Callback)
+		api.GET("/auth/sso-logout", middleware.RequireAuth, ssoHandler.LogoutURL)
 
-		// Fleet, SSO, and RBAC — shared handler instance.
+		// Fleet and RBAC — shared handler instance.
 		fleetHandler := handlers.NewFleetHandler(database, mqttClient, redisClient)
 
 		// Edge heartbeat status + webhook management — org admin or global admin.
@@ -1613,10 +1617,11 @@ func main() {
 			orgMgmt.POST("/edge-restart", fleetHandler.RestartEdge)
 			orgMgmt.POST("/edge-update", fleetHandler.UpdateEdge)
 
-			// SSO provider configuration per-org (admin only).
-			orgMgmt.GET("/sso-providers", fleetHandler.GetSSOProviders)
-			orgMgmt.POST("/sso-providers", fleetHandler.UpsertSSOProvider)
-			orgMgmt.DELETE("/sso-providers/:provider", fleetHandler.DeleteSSOProvider)
+			// The organization's identity provider (OpenID Connect).
+			orgMgmt.GET("/sso", ssoHandler.GetConfig)
+			orgMgmt.PUT("/sso", ssoHandler.PutConfig)
+			orgMgmt.DELETE("/sso", ssoHandler.DeleteConfig)
+			orgMgmt.POST("/sso/test", ssoHandler.TestConfig)
 		}
 
 		// Fleet status (global admin only — spans all orgs).

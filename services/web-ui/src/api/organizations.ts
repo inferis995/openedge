@@ -7,25 +7,6 @@ export interface EdgeStatus {
     reason?: string;
 }
 
-export interface SSOProvider {
-    id: number;
-    provider: 'google' | 'azure';
-    client_id: string;
-    tenant_id?: string;
-    domain_hint?: string;
-    enabled: boolean;
-    created_at: string;
-}
-
-export interface SSOProviderInput {
-    provider: 'google' | 'azure';
-    client_id: string;
-    client_secret: string;
-    tenant_id?: string;
-    domain_hint?: string;
-    enabled: boolean;
-}
-
 export const organizationsApi = {
     // The organization's logo as a data URL, or null when it has none.
     getLogo: async (id: number): Promise<string | null> => {
@@ -106,18 +87,5 @@ export const organizationsApi = {
         link.click();
         link.remove();
         window.URL.revokeObjectURL(url);
-    },
-
-    listSSOProviders: async (orgId: number): Promise<SSOProvider[]> => {
-        const response = await api.get(`/organizations/${orgId}/sso-providers`);
-        return response.data ?? [];
-    },
-
-    upsertSSOProvider: async (orgId: number, data: SSOProviderInput): Promise<void> => {
-        await api.post(`/organizations/${orgId}/sso-providers`, data);
-    },
-
-    deleteSSOProvider: async (orgId: number, provider: string): Promise<void> => {
-        await api.delete(`/organizations/${orgId}/sso-providers/${provider}`);
     },
 };

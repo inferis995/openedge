@@ -2,17 +2,12 @@ package handlers
 
 import (
 	"bytes"
-	"crypto/rand"
-	"crypto/subtle"
 	"database/sql"
 	"encoding/base64"
-	"fmt"
+	"errors"
 	"image/png"
 	"log/slog"
 	"net/http"
-	"os"
-	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
@@ -22,7 +17,6 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"golang.org/x/crypto/bcrypt"
-	"golang.org/x/oauth2"
 )
 
 type AuthHandler struct {
@@ -158,6 +152,12 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	userAgent := c.GetHeader("User-Agent")
 
 	resp, err := h.service.LoginWithMeta(c.Request.Context(), req, ipAddress, userAgent)
+	if errors.Is(err, auth.ErrSSORequired) {
+		// The password was right, but the organization signs in with its
+		// identity provider: say so, so the login page offers it.
+		c.JSON(http.StatusForbidden, gin.H{"error": err.Error(), "code": "sso_required"})
+		return
+	}
 	if err != nil {
 		slog.Warn("login failed", "username", req.Username, "ip", ipAddress)
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid credentials"})
@@ -221,225 +221,6 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 	h.service.Logout(uid, username, ipAddress, userAgent)
 
 	c.JSON(http.StatusOK, gin.H{"message": "Logged out successfully"})
-}
-
-// Short-lived cookies that bind an SSO flow to the browser that started it.
-// Both are HttpOnly + SameSite=Lax: Lax is required (and sufficient) because the
-// provider sends the user back via a top-level GET navigation, which Lax allows.
-const (
-	ssoStateCookie    = "oe_sso_state"
-	ssoVerifierCookie = "oe_sso_verifier"
-	ssoCookiePath     = "/api/auth/sso"
-	ssoCookieMaxAge   = 600 // 10 min — long enough for an interactive login, short enough to limit replay
-)
-
-// isTLSRequest reports whether the browser reached us over HTTPS, either directly
-// or through the reverse proxy (Caddy/Traefik terminate TLS in the TLS deploy modes).
-// Marking the cookie Secure on a plain-HTTP on-prem install would make the browser
-// drop it and break SSO entirely, so the flag follows the actual scheme.
-func isTLSRequest(c *gin.Context) bool {
-	if c.Request.TLS != nil {
-		return true
-	}
-	return strings.EqualFold(c.GetHeader("X-Forwarded-Proto"), "https")
-}
-
-// setSSOFlowCookies stores the CSRF nonce and the PKCE verifier for the pending flow.
-func setSSOFlowCookies(c *gin.Context, nonce, verifier string) {
-	secure := isTLSRequest(c)
-	c.SetSameSite(http.SameSiteLaxMode)
-	c.SetCookie(ssoStateCookie, nonce, ssoCookieMaxAge, ssoCookiePath, "", secure, true)
-	c.SetCookie(ssoVerifierCookie, verifier, ssoCookieMaxAge, ssoCookiePath, "", secure, true)
-}
-
-// clearSSOFlowCookies expires both cookies so a flow can only ever be completed once.
-func clearSSOFlowCookies(c *gin.Context) {
-	secure := isTLSRequest(c)
-	c.SetSameSite(http.SameSiteLaxMode)
-	c.SetCookie(ssoStateCookie, "", -1, ssoCookiePath, "", secure, true)
-	c.SetCookie(ssoVerifierCookie, "", -1, ssoCookiePath, "", secure, true)
-}
-
-// SSOLogin handles GET /api/auth/sso/:provider/login?org_id=N (or ?email=user@company.com)
-// Redirects the browser to the OAuth2 provider's authorization page.
-func (h *AuthHandler) SSOLogin(c *gin.Context) {
-	provider := c.Param("provider")
-
-	orgIDStr := c.Query("org_id")
-	orgID, _ := strconv.Atoi(orgIDStr)
-
-	var ssoProvider *auth.SSOProvider
-	var err error
-
-	if orgID > 0 {
-		ssoProvider, err = auth.GetSSOProvider(h.db, provider, orgID)
-	} else {
-		// Accept email or domain for automatic org resolution.
-		email := c.Query("email")
-		if email == "" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "org_id or email required"})
-			return
-		}
-		domain := email
-		if idx := strings.LastIndex(email, "@"); idx >= 0 {
-			domain = email[idx+1:]
-		}
-		ssoProvider, err = auth.GetSSOProviderByDomain(h.db, provider, domain)
-		if err == nil {
-			orgID = ssoProvider.OrgID
-		}
-	}
-
-	if err != nil || ssoProvider == nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "SSO provider not configured for this org"})
-		return
-	}
-
-	redirectURL := fmt.Sprintf("https://%s/api/auth/sso/%s/callback", publicHost(), provider)
-	oauthCfg, err := ssoProvider.OAuth2Config(redirectURL)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	// CSRF: the state is "<orgID>:<nonce>", and the nonce is ALSO kept server-side in
-	// an HttpOnly cookie the attacker cannot write. The callback requires the two to
-	// match, which stops login-CSRF / session fixation: without it, an attacker can
-	// start their own flow, capture their authorization code, and lure a victim to the
-	// callback URL — the victim's browser would then hold a JWT for the ATTACKER.
-	stateRaw := make([]byte, 32)
-	if _, err := rand.Read(stateRaw); err != nil { // crypto/rand — must never be math/rand here
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to generate SSO state"})
-		return
-	}
-	nonce := base64.RawURLEncoding.EncodeToString(stateRaw)
-	state := fmt.Sprintf("%d:%s", orgID, nonce)
-
-	// PKCE (RFC 7636): binds the authorization code to this browser. The verifier only
-	// ever travels inside the HttpOnly cookie, so a code intercepted at the redirect
-	// (referrer leak, shared device, malicious proxy) cannot be redeemed by anyone else.
-	verifier := oauth2.GenerateVerifier()
-	setSSOFlowCookies(c, nonce, verifier)
-
-	url := oauthCfg.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier))
-	c.Redirect(http.StatusFound, url)
-}
-
-// SSOCallback handles GET /api/auth/sso/:provider/callback
-// Exchanges the code for a token, fetches user info, upserts the user, and returns a JWT.
-func (h *AuthHandler) SSOCallback(c *gin.Context) {
-	provider := c.Param("provider")
-	code := c.Query("code")
-	state := c.Query("state")
-
-	if code == "" || state == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "missing code or state"})
-		return
-	}
-
-	// Recover the flow secrets we planted in SSOLogin. A callback that arrives without
-	// them was not started by this browser — reject it rather than guess.
-	cookieNonce, nonceErr := c.Cookie(ssoStateCookie)
-	verifier, verifierErr := c.Cookie(ssoVerifierCookie)
-	if nonceErr != nil || verifierErr != nil || cookieNonce == "" || verifier == "" {
-		clearSSOFlowCookies(c)
-		c.JSON(http.StatusBadRequest, gin.H{"error": "missing or expired SSO state"})
-		return
-	}
-
-	// Extract orgID from state
-	parts := strings.SplitN(state, ":", 2)
-	if len(parts) != 2 {
-		clearSSOFlowCookies(c)
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid state"})
-		return
-	}
-
-	// Constant-time compare so the nonce cannot be recovered byte-by-byte via timing.
-	if subtle.ConstantTimeCompare([]byte(parts[1]), []byte(cookieNonce)) != 1 {
-		clearSSOFlowCookies(c)
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid state"})
-		return
-	}
-	// State is proven; burn the cookies so this flow can never be replayed, and so a
-	// failure below cannot leave a reusable nonce behind.
-	clearSSOFlowCookies(c)
-
-	// Only now is the org id trustworthy: it rode inside the state we just verified.
-	orgID, err := strconv.Atoi(parts[0])
-	if err != nil || orgID <= 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid state org_id"})
-		return
-	}
-
-	ssoProvider, err := auth.GetSSOProvider(h.db, provider, orgID)
-	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "SSO provider not configured"})
-		return
-	}
-
-	redirectURL := fmt.Sprintf("https://%s/api/auth/sso/%s/callback", publicHost(), provider)
-	oauthCfg, err := ssoProvider.OAuth2Config(redirectURL)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-
-	// VerifierOption completes PKCE — the provider rejects the code unless its S256
-	// challenge was derived from this verifier.
-	token, err := oauthCfg.Exchange(c.Request.Context(), code, oauth2.VerifierOption(verifier))
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "token exchange failed"})
-		return
-	}
-
-	userInfo, err := auth.FetchUserInfo(c.Request.Context(), provider, token, oauthCfg)
-	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
-		return
-	}
-
-	// Org binding policy: the org is whatever the CSRF-verified state said, NEVER
-	// something re-derived from the email claim here. Previously an unmatched domain
-	// silently left orgID at the unverified state value and provisioned a role='user'
-	// account there, so any personal Gmail account could join a target org.
-	// When the org's config pins a domain_hint, the authenticated email MUST live in
-	// that domain; when it does not, membership is governed solely by the fact that
-	// the flow was started against this org's own SSO provider.
-	emailDomain := ""
-	if idx := strings.LastIndex(userInfo.Email, "@"); idx >= 0 {
-		emailDomain = userInfo.Email[idx+1:]
-	}
-	if ssoProvider.DomainHint != "" && !strings.EqualFold(emailDomain, ssoProvider.DomainHint) {
-		c.JSON(http.StatusForbidden, gin.H{"error": "email domain is not allowed for this organization"})
-		return
-	}
-
-	userID, role, err := auth.UpsertSSOUser(h.db, userInfo, orgID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "user provisioning failed"})
-		return
-	}
-
-	jwt, err := h.service.GenerateTokenForUser(userID, userInfo.Email, role, orgID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "token generation failed"})
-		return
-	}
-
-	// Hand the token back in the URL *fragment*, not the query string.
-	// A fragment is never sent to a server, so the JWT stays out of access
-	// logs, proxy logs and the Referer header of any resource the landing
-	// page loads. The frontend reads it from location.hash and immediately
-	// scrubs it from the address bar.
-	c.Redirect(http.StatusFound, fmt.Sprintf("/#sso_token=%s", jwt))
-}
-
-func publicHost() string {
-	if h := os.Getenv("PUBLIC_HOST"); h != "" {
-		return h
-	}
-	return "localhost:8081"
 }
 
 // MFAVerify handles POST /api/auth/mfa/verify (public).

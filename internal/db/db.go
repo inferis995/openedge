@@ -1888,6 +1888,7 @@ func runAutoMigrations(db *sql.DB) error {
 	// and triggers (docs/modules/NIS2_INCIDENTS.md, docs/modules/SIEM.md).
 	MigrateNIS2Incidents(context.Background(), db)
 	MigrateSIEM(context.Background(), db)
+	MigrateSSO(context.Background(), db) // single sign-on over OpenID Connect (docs/modules/SSO.md)
 
 	log.Println("[DB] Auto-migrations completed successfully")
 	return nil

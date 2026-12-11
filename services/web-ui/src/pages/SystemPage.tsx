@@ -23,12 +23,11 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import {
     Download, AlertTriangle, CheckCircle, RefreshCw, Zap, ScrollText,
     ChevronDown, Settings2, Trash2, FileArchive,
-    HardDrive, Server, Network, Eye, EyeOff, User, Key, Shield, Plus, Copy, Bell, Target
+    HardDrive, Server, Network, Eye, EyeOff, User, Key, Bell, Target
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
-import apiClient from '@/api/client';
 import { showApiError } from '@/lib/api-error-handler';
 import MqttConnectGuide from '@/components/system/MqttConnectGuide';
 import MqttMaintenancePanel from '@/components/MqttMaintenancePanel';
@@ -43,6 +42,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { SettingsCard } from '@/components/settings/SettingsCard';
 import { SaveBar, SettingsField } from '@/components/settings/SettingsForm';
+import { OidcSettingsPanel } from '@/components/settings/OidcSettingsPanel';
 
 const PUBLISH_MODES = [
     {
@@ -166,22 +166,8 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
     const [historianRetentionDays, setHistorianRetentionDays] = useState<number>(365);
     const [historianRetentionSaving, setHistorianRetentionSaving] = useState(false);
 
-    // SSO providers state
-    interface SSOProvider {
-        id?: number;
-        provider: string;
-        client_id: string;
-        client_secret?: string;
-        tenant_id?: string;
-        domain_hint?: string;
-        enabled: boolean;
-        created_at?: string;
-    }
     const { selectedOrgId } = useNavigationStore();
     const { isGlobalAdmin } = useAuthStore();
-    const [ssoProviders, setSsoProviders] = useState<SSOProvider[]>([]);
-    // Starts true when there is an org: the mount effect fetches its providers.
-    const [ssoLoading, setSsoLoading] = useState(() => !!selectedOrgId);
 
     // When the org changes the effect below reloads everything; raise the
     // loading flags here, during render, so the effect only has to fetch.
@@ -189,68 +175,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
     if (selectedOrgId !== loadedOrgId) {
         setLoadedOrgId(selectedOrgId);
         setDbStatsLoading(true);
-        if (selectedOrgId) setSsoLoading(true);
     }
-    const [ssoEdit, setSsoEdit] = useState<SSOProvider | null>(null);
-    const [ssoSaving, setSsoSaving] = useState(false);
-    const [ssoMsg, setSsoMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-
-    // Fetches only; callers raise ssoLoading first.
-    const fetchSSOProviders = async (orgId: number) => {
-        try {
-            const token = useAuthStore.getState().token;
-            const r = await fetch(`/api/organizations/${orgId}/sso-providers`, {
-                headers: { Authorization: `Bearer ${token}` },
-            });
-            if (r.ok) setSsoProviders((await r.json()) ?? []);
-        } catch { /* ignore */ }
-        finally { setSsoLoading(false); }
-    };
-
-    const loadSSOProviders = () => {
-        const orgId = selectedOrgId;
-        if (!orgId) return;
-        setSsoLoading(true);
-        fetchSSOProviders(orgId);
-    };
-
-    const saveSSOProvider = async () => {
-        if (!ssoEdit || !selectedOrgId) return;
-        setSsoSaving(true);
-        setSsoMsg(null);
-        try {
-            const token = useAuthStore.getState().token;
-            const r = await fetch(`/api/organizations/${selectedOrgId}/sso-providers`, {
-                method: 'POST',
-                headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-                body: JSON.stringify(ssoEdit),
-            });
-            if (!r.ok) throw new Error('save failed');
-            setSsoMsg({ type: 'success', text: t('systemPage.sso_saved') });
-            setSsoEdit(null);
-            loadSSOProviders();
-        } catch {
-            setSsoMsg({ type: 'error', text: t('systemPage.sso_save_failed') });
-        } finally { setSsoSaving(false); }
-    };
-
-    const deleteSSOProvider = async (provider: string) => {
-        if (!selectedOrgId) return;
-        // Asked first, and a failure is shown: it used to delete on one click
-        // and ignore whatever the server answered.
-        if (!(await confirmAction({
-            title: i18n.t('ask.remove_sso', { provider }),
-            description: i18n.t('ask.remove_sso_desc'),
-            confirmLabel: i18n.t('ask.remove'),
-            destructive: true,
-        }))) return;
-        try {
-            await apiClient.delete(`/organizations/${selectedOrgId}/sso-providers/${provider}`);
-        } catch (e) {
-            showApiError(e);
-        }
-        loadSSOProviders();
-    };
 
     const loadSettings = async () => {
         try {
@@ -335,7 +260,6 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
         startLoad(loadSettings);
         startLoad(loadBackupList);
         startLoad(fetchDBStats);
-        if (selectedOrgId) startLoad(() => fetchSSOProviders(selectedOrgId));
         const dbStatsInterval = setInterval(loadDBStats, 60000);
         return () => clearInterval(dbStatsInterval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1524,164 +1448,9 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
 
                     {/* SSO / OIDC Tab */}
                     <TabsContent value="sso" className="space-y-6 mt-0">
-                        <Card className="border-border shadow-xs bg-card">
-                            <CardHeader className="pb-4 border-b border-border">
-                                <div className="flex items-center gap-3">
-                                    <div className="w-9 h-9 rounded-lg bg-muted border flex items-center justify-center shrink-0">
-                                        <Shield className="h-4 w-4 text-foreground" />
-                                    </div>
-                                    <div className="flex-1">
-                                        <CardTitle className="text-base text-foreground">{t('systemPage.sso_title')}</CardTitle>
-                                        <CardDescription className="text-xs mt-0.5">
-                                            {t('systemPage.sso_desc')}
-                                        </CardDescription>
-                                    </div>
-                                    <Button size="sm" variant="outline" onClick={() => setSsoEdit({
-                                        provider: 'google',
-                                        client_id: '',
-                                        client_secret: '',
-                                        tenant_id: '',
-                                        domain_hint: '',
-                                        enabled: true,
-                                    })}>
-                                        <Plus className="h-4 w-4 mr-1" /> {t('systemPage.sso_add')}
-                                    </Button>
-                                </div>
-                            </CardHeader>
-                            <CardContent className="pt-4 space-y-4">
-                                {ssoMsg && (
-                                    <div className={`flex items-center gap-2 text-sm px-3 py-2 rounded-md border ${ssoMsg.type === 'success' ? 'bg-status-good/10 border-status-good/30 text-status-good' : 'bg-destructive/10 border-destructive/30 text-destructive'}`}>
-                                        {ssoMsg.type === 'success' ? <CheckCircle className="h-4 w-4" /> : <AlertTriangle className="h-4 w-4" />}
-                                        {ssoMsg.text}
-                                    </div>
-                                )}
-
-                                {/* Callback URLs info */}
-                                <div className="rounded-md bg-muted/40 border border-border p-3 space-y-2">
-                                    <p className="text-xs font-semibold text-muted-foreground">{t('systemPage.sso_callbacks')}</p>
-                                    {(['google', 'azure'] as const).map(p => {
-                                        const url = `${window.location.origin}/api/auth/sso/${p}/callback`;
-                                        return (
-                                            <div key={p} className="flex items-center gap-2">
-                                                <span className="text-xs text-muted-foreground w-14 capitalize">{p}:</span>
-                                                <code className="text-xs flex-1 truncate text-foreground">{url}</code>
-                                                <Button size="sm" variant="ghost" className="h-9 sm:h-6 w-9 sm:w-6 p-0" onClick={() => navigator.clipboard.writeText(url)}>
-                                                    <Copy className="h-3 w-3" />
-                                                </Button>
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-
-                                {/* Configured providers list */}
-                                {ssoLoading ? (
-                                    <div className="text-center py-6 text-sm text-muted-foreground">{t('common.loading')}</div>
-                                ) : ssoProviders.length === 0 ? (
-                                    <div className="text-center py-6 text-sm text-muted-foreground">{t('systemPage.sso_empty')}</div>
-                                ) : ssoProviders.map(p => (
-                                    <div key={p.provider} className="flex items-center justify-between rounded-lg border border-border px-4 py-3">
-                                        <div className="flex items-center gap-3">
-                                            <Shield className="h-4 w-4 text-primary" />
-                                            <div>
-                                                <div className="font-medium capitalize text-sm">{p.provider === 'azure' ? 'Microsoft Azure AD' : 'Google'}</div>
-                                                <div className="text-xs text-muted-foreground">{t('systemPage.sso_client_id', { id: p.client_id })}</div>
-                                                {p.domain_hint && <div className="text-xs text-muted-foreground">{t('systemPage.sso_domain', { domain: p.domain_hint })}</div>}
-                                            </div>
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${p.enabled ? 'bg-status-good/10 text-status-good' : 'bg-muted text-muted-foreground'}`}>
-                                                {p.enabled ? t('systemPage.enabled') : t('systemPage.disabled')}
-                                            </span>
-                                            <Button size="sm" variant="outline" onClick={() => setSsoEdit({ ...p, client_secret: '' })}>{t('common.edit')}</Button>
-                                            <Button size="sm" variant="ghost" className="text-destructive" aria-label={t('common.delete')} onClick={() => void deleteSSOProvider(p.provider)}>
-                                                <Trash2 className="h-4 w-4" />
-                                            </Button>
-                                        </div>
-                                    </div>
-                                ))}
-
-                                {/* Edit form */}
-                                {ssoEdit && (
-                                    <div className="rounded-lg border border-primary/30 bg-primary/5 p-4 space-y-3">
-                                        <p className="text-sm font-semibold">
-                                            {ssoEdit.id ? t('systemPage.sso_edit_title') : t('systemPage.sso_add_title')}
-                                        </p>
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                            <div className="space-y-1">
-                                                <Label className="text-xs">{t('systemPage.sso_provider')}</Label>
-                                                <select
-                                                    className="w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm"
-                                                    value={ssoEdit.provider}
-                                                    onChange={e => setSsoEdit(s => s ? { ...s, provider: e.target.value } : s)}
-                                                    disabled={!!ssoEdit.id}
-                                                >
-                                                    <option value="google">Google</option>
-                                                    <option value="azure">Microsoft Azure AD</option>
-                                                </select>
-                                            </div>
-                                            <div className="space-y-1">
-                                                <Label className="text-xs">{t('systemPage.sso_enabled')}</Label>
-                                                <div className="flex items-center h-10 sm:h-8">
-                                                    <Switch
-                                                        checked={ssoEdit.enabled}
-                                                        onCheckedChange={v => setSsoEdit(s => s ? { ...s, enabled: v } : s)}
-                                                    />
-                                                </div>
-                                            </div>
-                                            <div className="space-y-1">
-                                                <Label className="text-xs">{t('systemPage.client_id')} <span className="text-destructive">*</span></Label>
-                                                <Input
-                                                    value={ssoEdit.client_id}
-                                                    onChange={e => setSsoEdit(s => s ? { ...s, client_id: e.target.value } : s)}
-                                                    placeholder={t('systemPage.client_id_ph')}
-                                                    className="h-10 sm:h-8 text-sm"
-                                                />
-                                            </div>
-                                            <div className="space-y-1">
-                                                <Label className="text-xs">{t('systemPage.client_secret')} <span className="text-destructive">*</span></Label>
-                                                <Input
-                                                    type="password"
-                                                    value={ssoEdit.client_secret ?? ''}
-                                                    onChange={e => setSsoEdit(s => s ? { ...s, client_secret: e.target.value } : s)}
-                                                    placeholder={ssoEdit.id ? t('systemPage.unchanged') : t('systemPage.client_secret_ph')}
-                                                    className="h-10 sm:h-8 text-sm"
-                                                />
-                                            </div>
-                                            {ssoEdit.provider === 'azure' && (
-                                                <div className="space-y-1">
-                                                    <Label className="text-xs">{t('systemPage.tenant_id')}</Label>
-                                                    <Input
-                                                        value={ssoEdit.tenant_id ?? ''}
-                                                        onChange={e => setSsoEdit(s => s ? { ...s, tenant_id: e.target.value } : s)}
-                                                        placeholder={t('systemPage.tenant_ph')}
-                                                        className="h-10 sm:h-8 text-sm"
-                                                    />
-                                                </div>
-                                            )}
-                                            <div className="space-y-1">
-                                                <Label className="text-xs">{t('systemPage.domain_hint')}</Label>
-                                                <Input
-                                                    value={ssoEdit.domain_hint ?? ''}
-                                                    onChange={e => setSsoEdit(s => s ? { ...s, domain_hint: e.target.value } : s)}
-                                                    placeholder={t('systemPage.domain_hint_ph')}
-                                                    className="h-10 sm:h-8 text-sm"
-                                                />
-                                            </div>
-                                        </div>
-                                        <div className="flex gap-2 justify-end pt-1">
-                                            <Button variant="outline" size="sm" onClick={() => setSsoEdit(null)}>{t('common.cancel')}</Button>
-                                            <Button
-                                                size="sm"
-                                                onClick={saveSSOProvider}
-                                                disabled={ssoSaving || !ssoEdit.client_id}
-                                            >
-                                                {ssoSaving ? t('systemPage.saving') : t('systemPage.sso_save')}
-                                            </Button>
-                                        </div>
-                                    </div>
-                                )}
-                            </CardContent>
-                        </Card>
+                        {selectedOrgId
+                            ? <OidcSettingsPanel orgId={selectedOrgId} />
+                            : <p className="text-sm text-muted-foreground">{t('oidc.select_org')}</p>}
                     </TabsContent>
                     </div>
                 </Tabs>
