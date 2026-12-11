@@ -1,158 +1,167 @@
-# OT risk assessment (IEC 62443-3-2) — Sicurezza OT pack
+# Analisi del rischio OT (IEC 62443-3-2) — pacchetto Sicurezza OT
 
-The module `ot_risk` (requires `ot_zones`) of the **Sicurezza OT e NIS2** pack
-([MODULES.md](../reference/MODULES.md)): the detailed risk assessment of the zones and
-conduits ([OT_ASSETS.md](OT_ASSETS.md)) that IEC 62443-3-2 asks for (ZCR 5),
-in a simple and explainable way, next to the assessments
-([ASSESSMENT.md](ASSESSMENT.md)) and the passive IDS ([OT_IDS.md](OT_IDS.md)).
+Il modulo `ot_risk` (richiede `ot_zones`) del pacchetto **Sicurezza OT e
+NIS2** ([MODULES.md](../reference/MODULES.md)): l'analisi del rischio
+dettagliata delle zone e dei condotti ([OT_ASSETS.md](OT_ASSETS.md)) richiesta
+da IEC 62443-3-2 (ZCR 5), in modo semplice e spiegabile, accanto agli
+assessment ([ASSESSMENT.md](ASSESSMENT.md)) e all'IDS passivo
+([OT_IDS.md](OT_IDS.md)).
 
-> **What this is not.** A method to make the reasoning explicit and
-> repeatable, not a certified one and not a quantitative analysis: the
-> numbers are ordinal levels a person chooses on the organization's own
-> scales; the SL-T is a suggestion with its reasons, the decision stays
-> with who knows the plant. Safety (IEC 61511 / HAZOP) is an input, not
-> something this replaces.
+> **Cosa non è.** Un metodo per rendere il ragionamento esplicito e
+> ripetibile, non un metodo certificato né un'analisi quantitativa: i numeri
+> sono livelli ordinali scelti da una persona sulle scale
+> dell'organizzazione; lo SL-T è un suggerimento con le sue motivazioni, la
+> decisione resta a chi conosce l'impianto. La sicurezza funzionale
+> (IEC 61511 / HAZOP) è un input, non qualcosa che questo sostituisce.
 
-Code: [`internal/otrisk`](../../internal/otrisk) (scales, the threat catalog
-[`catalog/threats.json`](../../internal/otrisk/catalog/threats.json), the computation,
-countermeasures, SL-T, reviews, report sections), handlers in
-[`internal/handlers/ot_risk.go`](../../internal/handlers/ot_risk.go), routes in
+Codice: [`internal/otrisk`](../../internal/otrisk) (scale, il catalogo delle
+minacce [`catalog/threats.json`](../../internal/otrisk/catalog/threats.json),
+il calcolo, contromisure, SL-T, riesami, sezioni di report), handler in
+[`internal/handlers/ot_risk.go`](../../internal/handlers/ot_risk.go), route in
 [`services/core-api/ot_ids_risk.go`](../../services/core-api/ot_ids_risk.go),
-UI under **Sicurezza OT › Analisi del rischio** and **Impostazioni › Moduli ›
+UI in **Sicurezza OT › Analisi del rischio** e **Impostazioni › Moduli ›
 Analisi del rischio OT**.
 
-## Who does what
+## Chi fa cosa
 
-As in the rest of the pack: an administrator of the organization, a global
-administrator and an assessor assigned to the organization write; the
-organization's other users read. **Accepting a risk** is a person's act in
-their own session: an electronic signature (`ot_risk.accept`, required by
-default) when the Compliance pack's `esignature` module is on, an approval
-recorded with name, time and note otherwise. The MCP server and API keys
-never accept a risk (403 `signature_not_interactive`), and no MCP tool exists for it.
+Come nel resto del pacchetto: un amministratore dell'organizzazione, un
+amministratore globale e un assessor assegnato all'organizzazione scrivono;
+gli altri utenti dell'organizzazione leggono. **Accettare un rischio** è un
+atto personale nella propria sessione: una firma elettronica
+(`ot_risk.accept`, richiesta per impostazione predefinita) quando il modulo
+`esignature` del pacchetto Compliance è attivo, altrimenti un'approvazione
+registrata con nome, ora e nota. Il server MCP e le chiavi API non accettano
+mai un rischio (403 `signature_not_interactive`), e non esiste alcuno
+strumento MCP per farlo.
 
-## The method
+## Il metodo
 
-For each **zone** or **conduit**, one risk per threat scenario:
+Per ogni **zona** o **condotto**, un rischio per scenario di minaccia:
 
-1. **Threat** — from the catalog (about twenty OT threats written for this
-   product: ransomware on the supervision, vendor remote access, PLC logic
-   changed, flooding, insider, removable media, default credentials, known
-   vulnerabilities, supply chain, forged commands on unauthenticated
-   protocols, ARP spoofing, wireless, physical access, the SIS, theft of
-   projects, cloud/IIoT, misconfiguration, obsolescence, time tampering,
-   monitoring gaps), each with a default likelihood and impacts, the
-   **attacker level** that would carry it out (1 casual … 4 extended
-   resources, as IEC 62443-3-3 defines the SLs), the foundational
-   requirements (FR1–FR7) it concerns and typical countermeasures. The
-   organization adds its own threats. A scenario can be written freely too.
-2. **Likelihood** 1–5 and **impact** 1–5 per category — safety,
-   environment, production, financial, reputation — on the organization's
-   **scales** (each level with a name and a description it rewrites in its
-   own words). The impact of a risk is its worst category.
-3. **Inherent risk** = likelihood × impact (1–25), in **bands** (low ≤ 4,
-   medium ≤ 9, high ≤ 16, critical ≤ 25 by default; renamed and moved by the
-   organization).
-4. **Countermeasures** lower the likelihood (prevention, detection) or the
-   impact (containment, recovery) by one or two levels, never below 1. Each
-   says whether it **counts now and why**:
+1. **Minaccia** — dal catalogo (una ventina di minacce OT scritte per questo
+   prodotto: ransomware sulla supervisione, accesso remoto dei fornitori,
+   logica PLC modificata, flooding, insider, supporti rimovibili, credenziali
+   predefinite, vulnerabilità note, supply chain, comandi falsificati su
+   protocolli non autenticati, ARP spoofing, wireless, accesso fisico, il
+   SIS, furto di progetti, cloud/IIoT, configurazione errata, obsolescenza,
+   manomissione dell'orario, lacune di monitoraggio), ciascuna con
+   probabilità e impatti predefiniti, il **livello dell'attaccante** che la
+   porterebbe a termine (1 occasionale … 4 risorse estese, come IEC 62443-3-3
+   definisce gli SL), i requisiti fondamentali (FR1–FR7) che riguarda e le
+   contromisure tipiche. L'organizzazione aggiunge le proprie minacce. Uno
+   scenario può anche essere scritto liberamente.
+2. **Probabilità** 1–5 e **impatto** 1–5 per categoria — sicurezza delle
+   persone, ambiente, produzione, finanziario, reputazione — sulle **scale**
+   dell'organizzazione (ogni livello con un nome e una descrizione che
+   l'organizzazione riscrive con parole proprie). L'impatto di un rischio è
+   la sua categoria peggiore.
+3. **Rischio intrinseco** = probabilità × impatto (1–25), in **fasce** (basso
+   ≤ 4, medio ≤ 9, alto ≤ 16, critico ≤ 25 per impostazione predefinita;
+   rinominabili e spostabili dall'organizzazione).
+4. Le **contromisure** abbassano la probabilità (prevenzione, rilevazione) o
+   l'impatto (contenimento, ripristino) di uno o due livelli, mai sotto 1.
+   Ciascuna indica se **conta ora e perché**:
 
-   | Kind | In effect when |
+   | Tipo | In vigore quando |
    |---|---|
-   | `assessment` | the linked answer of an assessment is "yes" (full credit); "partial" (one level less); otherwise not — the answers offered are those of the assessments whose zones refer to the zone, and the organization-wide answers of the latest assessment |
-   | `vulnerability` | the linked confirmed vulnerability's remediation action is done, or the match was dismissed |
-   | `ids` | the IDS module is on and a sensor saw an asset of the zone (or of a conduit's zones) in the last 24 hours |
-   | `manual` | always: a person declares it |
+   | `assessment` | la risposta collegata di un assessment è "sì" (credito pieno); "parziale" (un livello in meno); altrimenti no — le risposte proposte sono quelle degli assessment le cui zone fanno riferimento alla zona, e le risposte a livello di organizzazione dell'assessment più recente |
+   | `vulnerability` | l'azione di rientro della vulnerabilità confermata collegata è completata, oppure la corrispondenza è stata scartata |
+   | `ids` | il modulo IDS è attivo e un sensore ha visto un asset della zona (o delle zone di un condotto) nelle ultime 24 ore |
+   | `manual` | sempre: una persona la dichiara |
 
-5. **Residual risk** = the lowered likelihood × the lowered impact, compared
-   with the **tolerable** level (6 by default).
-6. **Aggravating factors**: confirmed vulnerabilities in the zone not yet
-   remediated, known exploited (KEV) or critical (CVSS ≥ 9), suggest one
-   level more of likelihood (shown, not applied).
-7. **Treatment**: reduce (with **treatment actions** in the pack's
-   remediation actions, `source = risk`, due in 30 days for a critical
-   residual, 90 high, 180 medium, 365 otherwise), accept, transfer, avoid.
-   A risk above the tolerable level with no open action and no valid
-   acceptance is **to be decided**.
-8. **Acceptance** holds for the residual risk as it was accepted, until a
-   date (the review period, 12 months by default): when the residual
-   changes (a countermeasure stops counting, a vulnerability appears), the
-   acceptance **lapses** and says so.
+5. **Rischio residuo** = la probabilità abbassata × l'impatto abbassato,
+   confrontato con il livello **tollerabile** (6 per impostazione
+   predefinita).
+6. **Fattori aggravanti**: vulnerabilità confermate nella zona non ancora
+   risolte, note come sfruttate (KEV) o critiche (CVSS ≥ 9), suggeriscono un
+   livello in più di probabilità (mostrato, non applicato).
+7. **Trattamento**: ridurre (con **azioni di trattamento** tra le azioni di
+   rientro del pacchetto, `source = risk`, scadenza a 30 giorni per un
+   residuo critico, 90 alto, 180 medio, 365 altrimenti), accettare,
+   trasferire, evitare. Un rischio sopra il livello tollerabile senza azioni
+   aperte né un'accettazione valida è **da decidere**.
+8. L'**accettazione** vale per il rischio residuo così com'era quando è
+   stato accettato, fino a una data (il periodo di riesame, 12 mesi per
+   impostazione predefinita): quando il residuo cambia (una contromisura
+   smette di contare, compare una vulnerabilità), l'accettazione **decade** e
+   lo segnala.
 
-Every risk shows how it was computed (`inherent = 4 × 5 = 20 (critical)`,
-`−1 likelihood: …`, `residual = 3 × 3 = 9 (medium)`).
+Ogni rischio mostra come è stato calcolato (`inherent = 4 × 5 = 20
+(critical)`, `−1 likelihood: …`, `residual = 3 × 3 = 9 (medium)`).
 
-## SL-T from risk
+## SL-T dal rischio
 
-For each zone (with the conduits that reach it), the SL-T its risks call
-for, from the **inherent** risk (the countermeasures are what the SL-T is
-meant to require) and the threat's attacker level:
+Per ogni zona (con i condotti che la raggiungono), lo SL-T richiesto dai suoi
+rischi, dal rischio **intrinseco** (le contromisure sono ciò che lo SL-T deve
+imporre) e dal livello dell'attaccante della minaccia:
 
-| Inherent band | SL-T |
+| Fascia intrinseca | SL-T |
 |---|---|
-| low | 1 |
-| medium | the attacker's level, up to 2 |
-| high | the attacker's level |
-| critical | the attacker's level, at least 3 |
+| basso | 1 |
+| medio | il livello dell'attaccante, fino a 2 |
+| alto | il livello dell'attaccante |
+| critico | il livello dell'attaccante, almeno 3 |
 
-The zone's suggestion is the highest of its risks, with the risk that
-drives it and each risk's reasoning; compared with the zone's SL-T it is
-*to be raised*, *consistent* or *above what the risk calls for*. A writer
-applies it to the zone in one click (the zone's SL-T then flows to the
-assessments' zones only on request, as in [OT_ASSETS.md](OT_ASSETS.md)).
-Custom bands map to the four by their position.
+Il suggerimento della zona è il più alto tra i suoi rischi, con il rischio
+che lo determina e il ragionamento di ciascun rischio; confrontato con lo
+SL-T della zona è *da alzare*, *coerente* o *sopra quanto richiesto dal
+rischio*. Chi ha permessi di scrittura lo applica alla zona con un clic (lo
+SL-T della zona passa poi alle zone degli assessment solo su richiesta, come
+in [OT_ASSETS.md](OT_ASSETS.md)). Le fasce personalizzate corrispondono alle
+quattro in base alla loro posizione.
 
-## Register, heat map, trend
+## Registro, mappa di calore, andamento
 
-- The **register**: every risk, worst residual first, with zone or conduit,
-  scenario, likelihood × impact, inherent and residual, treatment, actions,
-  acceptance (valid, lapsed) or *to be decided*.
-- The **heat map**: 5 × 5 (likelihood rows, impact columns), inherent and
-  residual side by side, each cell with its count and its risks.
-- **Reviews** freeze the register (each risk's scores, the counts by band,
-  the sums); the **trend** shows the sums of inherent and residual risk and
-  the risks above the tolerable level review after review, with the
-  register now as the last point.
+- Il **registro**: ogni rischio, a partire dal residuo peggiore, con zona o
+  condotto, scenario, probabilità × impatto, intrinseco e residuo,
+  trattamento, azioni, accettazione (valida, decaduta) o *da decidere*.
+- La **mappa di calore**: 5 × 5 (righe di probabilità, colonne di impatto),
+  intrinseco e residuo affiancati, ogni cella con il suo conteggio e i suoi
+  rischi.
+- I **riesami** congelano il registro (i punteggi di ogni rischio, i
+  conteggi per fascia, le somme); l'**andamento** mostra le somme del rischio
+  intrinseco e residuo e i rischi sopra il livello tollerabile riesame dopo
+  riesame, con il registro attuale come ultimo punto.
 
-## Reports
+## Report
 
-Through the report registry ([REPORTS.md](REPORTS.md)), with `params
-{"assessment_id": n, "limit": n}` (with an assessment: the risks of the
-inventory zones its zones refer to):
+Tramite il registro dei report ([REPORTS.md](REPORTS.md)), con `params
+{"assessment_id": n, "limit": n}` (con un assessment: i rischi delle zone di
+inventario a cui fanno riferimento le sue zone):
 
-| Section | What |
+| Sezione | Cosa |
 |---|---|
-| `ot_risk_heatmap` | the two heat maps (drawn in the PDF, coloured by band) and the SL-T suggested per zone with the driving risk |
-| `ot_risk_register` | tiles (risks, high or critical inherent, residual above tolerable, accepted) and the register |
+| `ot_risk_heatmap` | le due mappe di calore (disegnate nel PDF, colorate per fascia) e lo SL-T suggerito per zona con il rischio determinante |
+| `ot_risk_register` | riquadri (rischi, intrinseco alto o critico, residuo sopra il tollerabile, accettati) e il registro |
 
-The template **`ot-risk-assessment`** puts them together (landscape);
-`GET /api/ot-risk/report.pdf?lang=&format=` downloads it,
-`POST /api/ot-risk/report` keeps it in the archive with a signed link. The
-assessment's **technical report** (`assessment-technical`) carries both
-sections after the inventory's, before its annexes.
+Il modello **`ot-risk-assessment`** le riunisce (orizzontale);
+`GET /api/ot-risk/report.pdf?lang=&format=` lo scarica,
+`POST /api/ot-risk/report` lo conserva in archivio con un link firmato. Il
+**report tecnico** dell'assessment (`assessment-technical`) contiene entrambe
+le sezioni dopo quelle dell'inventario, prima dei suoi allegati.
 
 ## API
 
-`/api/ot-risk` (`RequireModule(ot_risk)`, `RequireAuth`, the assessments'
-organization context).
+`/api/ot-risk` (`RequireModule(ot_risk)`, `RequireAuth`, il contesto di
+organizzazione degli assessment).
 
-| Method | Path | What |
+| Metodo | Percorso | Cosa |
 |---|---|---|
-| GET | `/ot-risk/me` | writer |
-| GET / PUT | `/ot-risk/settings` | the scales: `likelihood` (5 levels), `impacts` (categories with 5 levels), `bands`, `tolerable`, `review_months` |
-| GET / POST / PUT / DELETE | `/ot-risk/threats[/:tid]` | the catalog and the organization's threats (`ORG-01`…) |
-| GET / POST | `/ot-risk/risks` | the register (`zone_id`, `conduit_id`, `band`, `status`, `q`) with its summary; create (`zone_id` or `conduit_id`, `threat_key`, `title`, `scenario`, `consequences`, `likelihood`, `impacts`, `countermeasures`, `treatment`, `owner_id`; what is missing comes from the threat) |
-| GET / PUT / DELETE | `/ot-risk/risks/:rid` | one risk with its computation and actions |
-| POST | `/ot-risk/risks/:rid/accept` | `{note, until}`: a person's acceptance (signature when required) |
-| POST | `/ot-risk/risks/:rid/revoke` | withdraw it |
-| POST | `/ot-risk/risks/:rid/actions` | `{title, owner_id, due_at}` → a remediation action |
-| GET | `/ot-risk/countermeasure-options` | `zone_id` or `conduit_id`: answers, vulnerabilities, IDS coverage to link |
-| GET | `/ot-risk/heatmap` | inherent and residual (`zone_id`) |
-| GET / POST | `/ot-risk/sl`, `/ot-risk/sl/:zid/apply` | the suggestions; apply one |
-| GET / POST / GET | `/ot-risk/reviews[/:vid]` | the trend; freeze a review; one review |
-| GET / POST | `/ot-risk/report.pdf`, `/ot-risk/report` | the report |
+| GET | `/ot-risk/me` | permesso di scrittura |
+| GET / PUT | `/ot-risk/settings` | le scale: `likelihood` (5 livelli), `impacts` (categorie con 5 livelli), `bands`, `tolerable`, `review_months` |
+| GET / POST / PUT / DELETE | `/ot-risk/threats[/:tid]` | il catalogo e le minacce dell'organizzazione (`ORG-01`…) |
+| GET / POST | `/ot-risk/risks` | il registro (`zone_id`, `conduit_id`, `band`, `status`, `q`) con il suo riepilogo; creazione (`zone_id` o `conduit_id`, `threat_key`, `title`, `scenario`, `consequences`, `likelihood`, `impacts`, `countermeasures`, `treatment`, `owner_id`; ciò che manca viene dalla minaccia) |
+| GET / PUT / DELETE | `/ot-risk/risks/:rid` | un rischio con il suo calcolo e le sue azioni |
+| POST | `/ot-risk/risks/:rid/accept` | `{note, until}`: l'accettazione di una persona (firma quando richiesta) |
+| POST | `/ot-risk/risks/:rid/revoke` | la ritira |
+| POST | `/ot-risk/risks/:rid/actions` | `{title, owner_id, due_at}` → un'azione di rientro |
+| GET | `/ot-risk/countermeasure-options` | `zone_id` o `conduit_id`: risposte, vulnerabilità, copertura IDS da collegare |
+| GET | `/ot-risk/heatmap` | intrinseco e residuo (`zone_id`) |
+| GET / POST | `/ot-risk/sl`, `/ot-risk/sl/:zid/apply` | i suggerimenti; applicarne uno |
+| GET / POST / GET | `/ot-risk/reviews[/:vid]` | l'andamento; congelare un riesame; un riesame |
+| GET / POST | `/ot-risk/report.pdf`, `/ot-risk/report` | il report |
 
-## CLI and MCP
+## CLI e MCP
 
 ```bash
 openedge ot risks --zone 4 | risk 7 | threats | heatmap | risk-sl
@@ -160,39 +169,40 @@ openedge ot risk-create --zone 4 --threat T03 --likelihood 2 --impacts "producti
 openedge ot risk-action 7 --owner 12 | risk-review --title "Riesame 2026" | risk-report --lang en -o rischio.pdf
 ```
 
-MCP tools: `list_ot_risks`, `list_ot_risk_threats`, `save_ot_risk`,
+Strumenti MCP: `list_ot_risks`, `list_ot_risk_threats`, `save_ot_risk`,
 `get_ot_risk_overview`, `create_ot_risk_action`, `export_ot_risk_report`.
-None accepts a risk.
+Nessuno accetta un rischio.
 
-## Limits
+## Limiti
 
-- Ordinal scales multiplied: a 4 × 2 and a 2 × 4 are the same score; the
-  bands, not the numbers, carry the meaning. Countermeasure credits are a
-  person's judgement (one or two levels), checked against facts only for
-  the linked kinds.
-- The SL-T rule is one reasonable reading of IEC 62443-3-2 ZCR 5, written
-  down so it can be argued with; it does not replace the standard's
-  requirement to document the reasoning for each zone.
-- An assessment answer counts as the answer is now, whatever assessment it
-  belongs to (a signed-off one included); IDS coverage says a sensor sees
-  the zone, not that every path into it is watched.
-- Scales are per organization; changing them recomputes every risk (the
-  reviews keep the scores they froze).
+- Scale ordinali moltiplicate: un 4 × 2 e un 2 × 4 hanno lo stesso
+  punteggio; il significato è dato dalle fasce, non dai numeri. I crediti
+  delle contromisure sono il giudizio di una persona (uno o due livelli),
+  verificati sui fatti solo per i tipi collegati.
+- La regola dello SL-T è una lettura ragionevole di IEC 62443-3-2 ZCR 5,
+  scritta in modo da poter essere discussa; non sostituisce il requisito
+  dello standard di documentare il ragionamento per ogni zona.
+- La risposta di un assessment conta per come è ora, a qualunque assessment
+  appartenga (anche uno firmato); la copertura IDS dice che un sensore vede
+  la zona, non che ogni percorso verso di essa sia sorvegliato.
+- Le scale sono per organizzazione; cambiarle ricalcola ogni rischio (i
+  riesami mantengono i punteggi che hanno congelato).
 
-## Tests
+## Test
 
-- `internal/otrisk` (unit): the catalog complete in both languages, the
-  scales' validation, bands and custom bands, inherent and residual with
-  countermeasures in and out of effect, never below 1, the SL-T rule, the
-  heat map, the zones' suggestions.
-- `internal/otrisk` (Postgres): a risk from a threat on a zone, a reader and
-  a zone-less risk refused, the countermeasure options (an assessment's
-  answer through the zone's reference, IDS coverage), the answer counting
-  then not ("partial"), acceptance then lapsed when the residual changes,
-  revoked, a treatment action in the remediation actions, the SL-T
-  suggested (SIS, attacker 4) and applied, a review and the trend, the
-  organization's own threat, a KEV vulnerability as aggravating factor and
-  its remediation as countermeasure, another organization kept out, the
-  PDF and Excel in both languages, the technical template's sections.
-- `services/web-ui`: the residual preview, custom bands, hour ranges
-  (`src/lib/otIdsRisk.test.ts`).
+- `internal/otrisk` (unitari): il catalogo completo in entrambe le lingue, la
+  validazione delle scale, fasce e fasce personalizzate, intrinseco e residuo
+  con contromisure in vigore e non, mai sotto 1, la regola dello SL-T, la
+  mappa di calore, i suggerimenti delle zone.
+- `internal/otrisk` (Postgres): un rischio da una minaccia su una zona, un
+  lettore e un rischio senza zona rifiutati, le opzioni di contromisura (la
+  risposta di un assessment tramite il riferimento della zona, la copertura
+  IDS), la risposta che conta e poi no ("parziale"), accettazione poi decaduta
+  quando il residuo cambia, revocata, un'azione di trattamento tra le azioni
+  di rientro, lo SL-T suggerito (SIS, attaccante 4) e applicato, un riesame e
+  l'andamento, la minaccia propria dell'organizzazione, una vulnerabilità KEV
+  come fattore aggravante e la sua risoluzione come contromisura, un'altra
+  organizzazione esclusa, PDF ed Excel in entrambe le lingue, le sezioni del
+  modello tecnico.
+- `services/web-ui`: l'anteprima del residuo, fasce personalizzate,
+  intervalli orari (`src/lib/otIdsRisk.test.ts`).
