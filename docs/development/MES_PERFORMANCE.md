@@ -1,57 +1,63 @@
-# MES at the size of a large plant: measured
+# Il MES alla scala di un grande stabilimento: le misure
 
-What the MES ([MES.md](../modules/MES.md) and its modules: scheduling, batch,
-non-conformities and CAPA, labor, custom fields) does with a year of a
-large plant behind it and fifty people using it at once, what was found
-slow or wrong, what was changed, and the numbers before and after.
+Cosa fa il MES ([MES.md](../modules/MES.md) e i suoi moduli: schedulazione,
+batch, non conformità e CAPA, tempi di lavoro, campi personalizzati) con alle
+spalle un anno di un grande stabilimento e cinquanta persone che lo usano
+contemporaneamente, cosa è risultato lento o sbagliato, cosa è stato
+cambiato, e i numeri prima e dopo.
 
-## The test
+## Il test
 
-`test/load/mes.sh` (the harness is `test/load/mesload`) runs the stack
-natively — Postgres, Redis, Mosquitto, core-api — seeds an organization and
-loads it:
+`test/load/mes.sh` (l'harness è `test/load/mesload`) esegue lo stack in modo
+nativo (Postgres, Redis, Mosquitto, core-api), crea un'organizzazione e la
+carica:
 
-| What | How much |
+| Cosa | Quanto |
 |---|---:|
-| Sites, areas, machines (+ batch reactors) | 5, 20, 200 (+ 10) |
-| Production orders, with five-operation routings and five custom fields | 50,000 (250,000 operations) |
-| Order and operation events | 660,000 |
-| Lots, genealogy links | 500,000, 952,000 |
-| Stops (80 % justified) | 200,000 |
-| SPC characteristics, subgroups | 400, 2,000,000 |
-| Non-conformities (defects, events), CAPA | 100,000, 5,000 |
-| Labor entries (200 operators) | 500,000 |
-| Batches with a complete, verifiable electronic batch record | 2,000 (32,000 record events) |
-| ERP imports, confirmations, runs | 30,000, 23,650, 5,000 |
+| Siti, aree, macchine (+ reattori batch) | 5, 20, 200 (+ 10) |
+| Ordini di produzione, con cicli di cinque operazioni e cinque campi personalizzati | 50.000 (250.000 operazioni) |
+| Eventi di ordini e operazioni | 660.000 |
+| Lotti, collegamenti di genealogia | 500.000, 952.000 |
+| Fermi (80 % giustificati) | 200.000 |
+| Caratteristiche SPC, sottogruppi | 400, 2.000.000 |
+| Non conformità (difetti, eventi), CAPA | 100.000, 5.000 |
+| Timbrature (200 operatori) | 500.000 |
+| Batch con un batch record elettronico completo e verificabile | 2.000 (32.000 eventi di record) |
+| Importazioni ERP, consuntivi, esecuzioni | 30.000, 23.650, 5.000 |
 
-The structure with rules (reason tree, defect catalog, custom fields,
-detectors, the ERP connector, one batch through the engine) is made through
-the API; the volume with `INSERT … SELECT generate_series`, the batch
-records chained with the engine's own hash (`batch.EventHash`). The
-database is 1.4 GB.
+La struttura con regole (albero delle causali, catalogo dei difetti, campi
+personalizzati, rilevatori, il connettore ERP, un batch passato dal motore) è
+creata tramite le API; il volume con `INSERT … SELECT generate_series`, i
+batch record concatenati con l'hash del motore stesso (`batch.EventHash`). Il
+database pesa 1,4 GB.
 
-Then, for three minutes: **50 users** opening the MES's pages — lists,
-details, dashboards and Paretos, the operator panel's calls, CSV exports,
-PDF reports — with a think time of 0.2–1 s each, while **200 machine
-counters** publish one to three pieces a second each on the Unified
-Namespace (good, total, scrap and run state, as drivers do; a machine in ten
-stops for a minute) and the runtime counts them on the running operations.
-Before the users, the **scheduler** plans the 2,500 released and planned
-orders (13,100 operations on 200 machines, earliest due date, forward)
-three times and publishes the plan.
+Poi, per tre minuti: **50 utenti** aprono le pagine del MES (elenchi,
+dettagli, dashboard e Pareto, le chiamate del pannello operatore,
+esportazioni CSV, report PDF) con un tempo di riflessione di 0,2–1 s
+ciascuno, mentre **200 contatori di macchina** pubblicano da uno a tre pezzi
+al secondo ciascuno sullo Unified Namespace (buoni, totali, scarti e stato di
+marcia, come fanno i driver; una macchina su dieci si ferma per un minuto) e
+il runtime li conta sulle operazioni in corso. Prima degli utenti, lo
+**schedulatore** pianifica i 2.500 ordini rilasciati e pianificati (13.100
+operazioni su 200 macchine, data di consegna più vicina, in avanti) tre volte
+e pubblica il piano.
 
-One 4-vCPU, 16 GB machine runs everything (Postgres with 256 MB of shared
-buffers, as `postgres/postgresql.conf`). Times in ms, p50 / p95 / p99.
+Un'unica macchina da 4 vCPU e 16 GB esegue tutto (Postgres con 256 MB di
+shared buffers, come in `postgres/postgresql.conf`). Tempi in ms, p50 / p95 /
+p99.
 
-## Before and after
+## Prima e dopo
 
-Before: the code as it was (master before this change); after: with the
-changes below. Same seeded database (a copy of it for each run), same
-load. The run before is without the two lot traces: with them, core-api
-was killed for lack of memory within a minute (each trace read the
-organization's whole genealogy, a million links, into memory).
+Prima: il codice com'era (master prima di questa modifica); dopo: con le
+modifiche descritte sotto. Stesso database popolato (una sua copia per ogni
+esecuzione), stesso carico. L'esecuzione "prima" è senza le due tracciature
+di lotto: con quelle, core-api veniva terminato per memoria insufficiente
+entro un minuto (ogni tracciatura leggeva in memoria l'intera genealogia
+dell'organizzazione, un milione di collegamenti).
 
-| Endpoint | Kind | Before | After |
+I nomi degli endpoint e i tipi sono quelli dell'harness (`-only`, `-skip`).
+
+| Endpoint | Tipo | Prima | Dopo |
 |---|---|---:|---:|
 | orders list | list | 619 / 894 / 1006 | 16 / 80 / 134 |
 | orders list running | list | 94 / 267 / 372 | 17 / 79 / 149 |
@@ -83,8 +89,8 @@ organization's whole genealogy, a million links, into memory).
 | lots list | list | 296 / 629 / 812 | 10 / 54 / 79 |
 | lots search | list | 590 / 835 / 1705 | 15 / 57 / 91 |
 | lot detail | detail | 63 / 234 / 432 | 8 / 52 / 103 |
-| lot trace forward | detail | out of memory | 138 / 388 / 492 |
-| lot trace backward | detail | out of memory | 102 / 404 / 482 |
+| lot trace forward | detail | memoria esaurita | 138 / 388 / 492 |
+| lot trace backward | detail | memoria esaurita | 102 / 404 / 482 |
 | nc list | list | 296 / 590 / 690 | 49 / 130 / 191 |
 | nc list open | list | 174 / 420 / 525 | 59 / 138 / 175 |
 | nc detail | detail | 127 / 412 / 582 | 20 / 105 / 186 |
@@ -104,125 +110,131 @@ organization's whole genealogy, a million links, into memory).
 | OEE overview | dashboard | 4431 / 6860 / 7688 | 4 / 36 / 148 |
 | ERP connectors | list | 42 / 133 / 150 | 6 / 46 / 78 |
 | ERP runs | list | 49 / 242 / 273 | 9 / 54 / 95 |
-| CSV orders export (50,000 orders, 2.8 MB) | export | 1476 / 2877 / 3646 | 585 / 1183 / 1286 |
-| CSV labor export (7 days) | export | 763 / 1274 / 1566 | 355 / 693 / 795 |
+| CSV orders export (50.000 ordini, 2,8 MB) | export | 1476 / 2877 / 3646 | 585 / 1183 / 1286 |
+| CSV labor export (7 giorni) | export | 763 / 1274 / 1566 | 355 / 693 / 795 |
 | ERP confirmations export | export | 3106 / 5189 / 6169 ² | 46 / 106 / 149 |
-| shift report (PDF: orders, stops, SPC, OEE) | report | 46085 / 52138 / 56609 | 1954 / 3440 / 3904 |
-| month report (PDF: orders, stops) | report | 1555 / 2159 / 2360 ³ | 573 / 1054 / 1115 |
+| shift report (PDF: ordini, fermi, SPC, OEE) | report | 46085 / 52138 / 56609 | 1954 / 3440 / 3904 |
+| month report (PDF: ordini, fermi) | report | 1555 / 2159 / 2360 ³ | 573 / 1054 / 1115 |
 | 8D (PDF) | report | 657 / 2154 / 2701 | 142 / 797 / 1184 |
 | batch record (PDF) | report | 503 / 1036 / 1269 | 71 / 170 / 220 |
 
-¹ and wrong: the Pareto read the newest 5,000 stops of the period, nine
-days of this plant's year. ² and wrong, see below. ³ and wrong: it listed
-none of the month's orders (see below).
+¹ e sbagliato: il Pareto leggeva i 5.000 fermi più recenti del periodo, nove
+giorni dell'anno di questo stabilimento. ² e sbagliato, vedi sotto. ³ e
+sbagliato: non elencava nessuno degli ordini del mese (vedi sotto).
 
-Throughput: 7,191 requests in three minutes before, 13,302 after — the same
-50 users wait less and do more.
+Throughput: 7.191 richieste in tre minuti prima, 13.302 dopo: gli stessi 50
+utenti aspettano meno e fanno di più.
 
-| | Before | After |
+| | Prima | Dopo |
 |---|---|---|
-| Scheduler: plan of 13,100 operations on 200 machines | 3.1–3.3 s, read 0.5 s | 3.0–3.2 s, read 0.4 s |
-| Plan published (planned times on 2,500 orders and 13,100 operations) | 1.0 s | 1.2 s |
-| Pieces published by the counters / counted on the running operations | 64,800 / not all ⁴ | 63,000 / 63,000 (100 %) |
+| Schedulatore: piano di 13.100 operazioni su 200 macchine | 3,1–3,3 s, lettura 0,5 s | 3,0–3,2 s, lettura 0,4 s |
+| Piano pubblicato (tempi pianificati su 2.500 ordini e 13.100 operazioni) | 1,0 s | 1,2 s |
+| Pezzi pubblicati dai contatori / contati sulle operazioni in corso | 64.800 / non tutti ⁴ | 63.000 / 63.000 (100 %) |
 
-⁴ Before, the runtime applied the readings one at a time on one goroutine
-and dropped those that did not fit its queue; at the end of a burst the
-last readings were dropped for good: 77 % of the pieces were counted in a
-run of the same load with the other fixes in.
+⁴ Prima, il runtime applicava le letture una alla volta su una sola goroutine
+e scartava quelle che non entravano nella sua coda; alla fine di una raffica
+le ultime letture andavano perse definitivamente: in un'esecuzione con lo
+stesso carico e le altre correzioni applicate veniva contato il 77 % dei
+pezzi.
 
-Targets: list and detail p95 under 300 ms, dashboards under 800 ms. Every
-list and detail is under 300 ms at p95 except the lot traces (388, 404 ms:
-a trace reads the process values of up to 50 orders from the history) and
-the CSV exports and PDF reports, which are downloads; every dashboard is
-under 800 ms.
+Obiettivi: elenchi e dettagli con p95 sotto i 300 ms, dashboard sotto gli
+800 ms. Ogni elenco e dettaglio è sotto i 300 ms al p95 tranne le
+tracciature di lotto (388, 404 ms: una tracciatura legge dallo storico i
+valori di processo di fino a 50 ordini) e le esportazioni CSV e i report PDF,
+che sono download; ogni dashboard è sotto gli 800 ms.
 
-## What was slow, and what changed
+## Cosa era lento, e cosa è cambiato
 
-- **Lot trace** read every link of the organization (lots and orders
-  joined) into memory at each request, then each lot and order reached one
-  query each: with a million links, seconds and hundreds of MB per trace,
-  and the server killed under a few at once. It now walks only the links it
-  crosses, a level at a time (`lot_links` by `lot_id`/`order_id`), loads the
-  lots and orders reached in one query each, stops at 20 links deep and
-  2,000 nodes by default (`truncated` says the genealogy goes on), and reads
-  process values for the first 50 orders.
-- **Orders list**: sorted every order of the organization (status rank,
-  planned start) at each request, and had no pagination (the newest 200,
-  nothing more reachable but by search). An index in the list's own order
-  (`idx_production_orders_list`) answers a page directly; a cursor
-  (`X-Next-Cursor`, `?cursor=`) continues it, read from the index however
-  deep. Trigram indexes on code, item, description and external reference
-  answer the search.
-- **Lists of stops, lots, NCs, CAPA, labor entries, batches**: indexes in
-  their newest-first order (`(org_id, time DESC, id DESC)`) and a cursor on
-  each; trigram indexes for the lots' and NCs' search (the lots' search read
-  500,000 rows).
-- **Downtime Pareto and MTBF/MTTR** read the period's stops with every join
-  and kept the newest 5,000 — a year of a large plant is 200,000: the
-  Pareto of a month or a year was wrong. They now sum every stop of the
-  period in the database, by machine, reason and shift (clipped to the
-  period as before), on an index of the stops by their end.
-- **OEE overview** computed every line's OEE from its window of history at
-  each request (4–7 s at this load), and every dashboard, kiosk and panel
-  polls it. It is now computed once for everybody at most every 10 s, and a
-  value up to a minute old is answered while the next one is computed
-  (`internal/memo`). The same for the **check of the published plan**
-  (`/api/scheduling/status`), which rebuilt the whole scheduling problem
-  each time; publishing a plan refreshes it at once. The machines' setup
-  state the scheduler reads (what each machine started last) sorted every
-  operation ever started; it now looks up each machine's last one by index.
-- **Operator panel**: `current` computed the order's whole page (events,
-  process values from the history, lots) every three seconds per tablet; it
-  now computes the OEE and the stops only.
-- **Reports**: the orders section listed the organization's newest 1,000
-  orders and kept those of the period — with a backlog planned ahead, a
-  month's report showed none — then computed each one's summary (twenty
-  queries each, process values included). It now reads the orders that ran
-  in the period and computes their OEE together in a fixed number of
-  queries (`mes.OrdersOEE`, checked equal to the order's own summary by the
-  tests).
-- **ERP confirmations**: the pending confirmations were the organization's
-  newest 1,000 closed orders filtered by connector in Go, with a query per
-  order: a connector's older orders were never confirmed once other orders
-  outnumbered them. They are now read by connector, oldest first, in one
-  query.
-- **Counters** (see ⁴): the readings of counter tags keep only the latest
-  per tag (a counter is cumulative: nothing is lost) and four workers apply
-  them, one tag at a time each.
-- **CSV export** of records with custom fields is streamed to the browser as
-  it is read instead of built in memory first.
-- **Logging**: core-api logged every message it published on the
-  namespace (the machines' orders, states and OEE, several a second each):
-  those are no longer logged one by one.
+- **Tracciatura dei lotti**: a ogni richiesta leggeva in memoria ogni
+  collegamento dell'organizzazione (lotti e ordini uniti), poi per ogni lotto
+  e ordine raggiunto una query ciascuno: con un milione di collegamenti,
+  secondi e centinaia di MB per tracciatura, e il server terminato con poche
+  richieste contemporanee. Ora percorre solo i collegamenti che attraversa,
+  un livello alla volta (`lot_links` per `lot_id`/`order_id`), carica lotti e
+  ordini raggiunti con una query ciascuno, si ferma per default a 20 livelli
+  di profondità e 2.000 nodi (`truncated` indica che la genealogia prosegue),
+  e legge i valori di processo dei primi 50 ordini.
+- **Elenco degli ordini**: a ogni richiesta ordinava ogni ordine
+  dell'organizzazione (rango di stato, inizio pianificato) e non aveva
+  paginazione (i 200 più recenti, il resto raggiungibile solo cercando). Un
+  indice nell'ordine stesso dell'elenco (`idx_production_orders_list`)
+  risponde direttamente a una pagina; un cursore (`X-Next-Cursor`,
+  `?cursor=`) la prosegue, letto dall'indice a qualsiasi profondità. Indici
+  trigram su codice, articolo, descrizione e riferimento esterno rispondono
+  alla ricerca.
+- **Elenchi di fermi, lotti, NC, CAPA, timbrature, batch**: indici nel loro
+  ordine dal più recente (`(org_id, time DESC, id DESC)`) e un cursore su
+  ciascuno; indici trigram per la ricerca di lotti e NC (la ricerca dei lotti
+  leggeva 500.000 righe).
+- **Pareto dei fermi e MTBF/MTTR**: leggevano i fermi del periodo con tutti i
+  join e tenevano i 5.000 più recenti; un anno di un grande stabilimento ne fa
+  200.000: il Pareto di un mese o di un anno era sbagliato. Ora sommano nel
+  database ogni fermo del periodo, per macchina, causale e turno (ritagliati
+  sul periodo come prima), su un indice dei fermi per data di fine.
+- **Panoramica OEE**: calcolava a ogni richiesta l'OEE di ogni linea dalla
+  sua finestra di storico (4–7 s con questo carico), e ogni dashboard, chiosco
+  e pannello la interroga periodicamente. Ora viene calcolata una volta per
+  tutti al massimo ogni 10 s, e un valore vecchio fino a un minuto viene
+  restituito mentre si calcola il successivo (`internal/memo`). Lo stesso per
+  il **controllo del piano pubblicato** (`/api/scheduling/status`), che
+  ricostruiva ogni volta l'intero problema di schedulazione; pubblicare un
+  piano lo aggiorna subito. Lo stato di setup delle macchine letto dallo
+  schedulatore (cosa ha avviato per ultimo ogni macchina) ordinava ogni
+  operazione mai avviata; ora cerca per indice l'ultima di ogni macchina.
+- **Pannello operatore**: `current` calcolava l'intera pagina dell'ordine
+  (eventi, valori di processo dallo storico, lotti) ogni tre secondi per
+  tablet; ora calcola solo l'OEE e i fermi.
+- **Report**: la sezione ordini elencava i 1.000 ordini più recenti
+  dell'organizzazione e teneva quelli del periodo (con un portafoglio
+  pianificato in anticipo, il report di un mese non ne mostrava nessuno), poi
+  calcolava il riepilogo di ciascuno (venti query ciascuno, valori di
+  processo compresi). Ora legge gli ordini eseguiti nel periodo e ne calcola
+  insieme l'OEE con un numero fisso di query (`mes.OrdersOEE`, verificato dai
+  test uguale al riepilogo del singolo ordine).
+- **Consuntivi ERP**: i consuntivi in attesa erano i 1.000 ordini chiusi più
+  recenti dell'organizzazione filtrati per connettore in Go, con una query per
+  ordine: gli ordini più vecchi di un connettore non venivano mai consuntivati
+  quando gli altri ordini li superavano di numero. Ora sono letti per
+  connettore, dal più vecchio, con una sola query.
+- **Contatori** (vedi ⁴): delle letture dei tag contatore si tiene solo
+  l'ultima per tag (un contatore è cumulativo: non si perde nulla) e quattro
+  worker le applicano, un tag alla volta ciascuno.
+- **Esportazione CSV** dei record con campi personalizzati: viene inviata al
+  browser in streaming man mano che viene letta, invece di essere costruita
+  prima in memoria.
+- **Log**: core-api scriveva nel log ogni messaggio pubblicato sul namespace
+  (ordini, stati e OEE delle macchine, diversi al secondo ciascuno): non
+  vengono più registrati uno per uno.
 
-The indexes are created at start (`db.MigrateMESPerformance`, idempotent):
-on an existing database the first start builds them, seconds each at this
-size.
+Gli indici sono creati all'avvio (`db.MigrateMESPerformance`, idempotente):
+su un database esistente li costruisce il primo avvio, pochi secondi
+ciascuno a questa dimensione.
 
-## Several core-api (high availability)
+## Più core-api (alta affidabilità)
 
-Every periodic job was checked for running twice when two core-api share
-the database (a pair switching over, several behind a balancer):
+Ogni job periodico è stato verificato contro la doppia esecuzione quando due
+core-api condividono il database (una coppia durante uno scambio, più istanze
+dietro un bilanciatore):
 
-| Job | How it runs once per item |
+| Job | Come gira una sola volta per elemento |
 |---|---|
-| NC due dates, escalations, effectiveness checks | one server a tick (advisory lock, `cluster.Exclusive`); each reminder a conditional update |
-| Labor entries stopped at shift end, warnings | one server a tick; each stop and warning conditional on the entry |
-| Maintenance plans' work orders | one server a tick — two made a plan's work order twice before |
-| Stops written to the OEE loss tree | one server a tick; upserts |
-| Automatic NCs (SPC, samples, quarantined lots) | a unique key per cause and open NC |
-| Batch engine | each batch under `FOR UPDATE SKIP LOCKED`, each download claimed |
-| ERP runs and confirmations | each run and each confirmation claimed in the database |
-| Counters, stops, SPC samples | row locks; one open stop per machine (unique index); one sample per slot |
-| Check of the published plan | read only |
+| Scadenze, escalation e verifiche di efficacia delle NC | un server per ciclo (advisory lock, `cluster.Exclusive`); ogni promemoria è un aggiornamento condizionale |
+| Timbrature chiuse a fine turno, avvisi | un server per ciclo; ogni chiusura e avviso è condizionato sulla timbratura |
+| Ordini di lavoro dei piani di manutenzione | un server per ciclo; prima, due istanze creavano due volte l'ordine di lavoro di un piano |
+| Fermi scritti nell'albero delle perdite OEE | un server per ciclo; upsert |
+| NC automatiche (SPC, campioni, lotti in quarantena) | una chiave univoca per causa e NC aperta |
+| Motore dei batch | ogni batch con `FOR UPDATE SKIP LOCKED`, ogni download rivendicato |
+| Esecuzioni e consuntivi ERP | ogni esecuzione e ogni consuntivo rivendicati nel database |
+| Contatori, fermi, campioni SPC | lock di riga; un solo fermo aperto per macchina (indice univoco); un campione per intervallo |
+| Controllo del piano pubblicato | sola lettura |
 
-## Reproduce
+## Riprodurre
 
 ```bash
-PGUSER=test PGPASSWORD=test test/load/mes.sh                       # full size, 50 users, 3 minutes
-SCALE=0.1 USERS=20 DURATION=1m test/load/mes.sh                     # a tenth
+PGUSER=test PGPASSWORD=test test/load/mes.sh                       # dimensione piena, 50 utenti, 3 minuti
+SCALE=0.1 USERS=20 DURATION=1m test/load/mes.sh                     # un decimo
 ```
 
-`mesload -dsn … -api … bench -only "lot trace"` runs part of the endpoints,
-`-skip` leaves some out; `mesload -dsn … explain` lists the statements that
-took the most time (pg_stat_statements).
+`mesload -dsn … -api … bench -only "lot trace"` esegue una parte degli
+endpoint, `-skip` ne esclude alcuni; `mesload -dsn … explain` elenca le
+istruzioni che hanno richiesto più tempo (pg_stat_statements).
