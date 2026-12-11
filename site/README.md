@@ -59,8 +59,7 @@ gli URL canonical, `hreflang` e Open Graph in entrambe le pagine, in
 
 - Tenere allineate le due lingue: ogni sezione di `index.html` ha la sua
   controparte in `en/index.html`.
-- Contatto: i pulsanti "Scrivici / Write to us" aprono una issue su GitHub.
-  Sostituirli con l'indirizzo o il modulo commerciale quando ci sarà (cercare
-  i commenti `Contatto` / `Contact`).
+- Contatto: i pulsanti "Scrivici / Write to us" aprono un'e-mail a
+  `giovanniaddeo95@gmail.com` (`mailto:`), in entrambe le lingue.
 - Nessun logo di terze parti: i nomi di protocolli e standard sono testo
   semplice.
