@@ -267,6 +267,11 @@ func (h *CalcHandler) checkAction(ctx context.Context, org int, set *calc.TagSet
 		if a.Type == calc.ActionWrite {
 			return h.checkWritable(ctx, a)
 		}
+	case calc.ActionSequence:
+		var o int
+		if err := h.db.QueryRowContext(ctx, `SELECT org_id FROM sequences WHERE id = $1`, a.SequenceID).Scan(&o); err != nil || o != org {
+			return fmt.Errorf("sequence %d is not a sequence of this organization", a.SequenceID)
+		}
 	case calc.ActionWebhook:
 		if a.WebhookID > 0 {
 			var o int

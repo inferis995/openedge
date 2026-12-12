@@ -37,23 +37,24 @@ func newEnergyService(db *sql.DB, node *cluster.Node) *energy.Service {
 			if err != nil {
 				return 0, err
 			}
-			energyAlarmFanout(ctx, db, org, tagID, id, "ACTIVE", severity, message, value, at)
+			alarmFanout(ctx, db, "energy_peak", org, tagID, id, "ACTIVE", severity, message, value, at)
 			return id, nil
 		},
 		Clear: func(ctx context.Context, org, tagID, eventID int, severity, message string, value float64, at time.Time) error {
 			if err := alarms.ClearEvent(ctx, db, eventID, at); err != nil {
 				return err
 			}
-			energyAlarmFanout(ctx, db, org, tagID, eventID, "CLEARED", severity, message, value, at)
+			alarmFanout(ctx, db, "energy_peak", org, tagID, eventID, "CLEARED", severity, message, value, at)
 			return nil
 		},
 	}
 	return svc
 }
 
-// energyAlarmFanout hands the peak alarm, already written, to the alarm
-// path every alarm takes (as a rule's alarm does).
-func energyAlarmFanout(ctx context.Context, db *sql.DB, org, tagID, eventID int, status, severity, message string, value float64, at time.Time) {
+// alarmFanout hands an alarm, already written (the energy peak, an
+// interlock's, a sequence's), to the path every alarm takes (as a rule's
+// alarm does).
+func alarmFanout(ctx context.Context, db *sql.DB, alarmType string, org, tagID, eventID int, status, severity, message string, value float64, at time.Time) {
 	var alias, site, area, gw string
 	var tagOrg int
 	if err := db.QueryRowContext(ctx, `
@@ -63,7 +64,7 @@ func energyAlarmFanout(ctx context.Context, db *sql.DB, org, tagID, eventID int,
 		return
 	}
 	payload, _ := json.Marshal(map[string]interface{}{
-		"event_id": eventID, "tag_id": tagID, "status": status, "alarm_type": "energy_peak", "severity": severity,
+		"event_id": eventID, "tag_id": tagID, "status": status, "alarm_type": alarmType, "severity": severity,
 		"message": message, "value_at_trigger": value, "tag_alias": alias, "timestamp": at.UnixMilli(),
 	})
 	topic := fmt.Sprintf("sys/alarms/%d/%s/%s/%s/%s", org, naming.Slug(site), naming.Slug(area), naming.Slug(gw), naming.Slug(alias))
