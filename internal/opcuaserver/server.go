@@ -181,7 +181,14 @@ func Start(ctx context.Context, cfgIn *Config) (*Server, error) {
 	if cfg.AllowAnonymous {
 		opts = append(opts, server.EnableAuthMode(ua.UserTokenTypeAnonymous))
 	}
-	for _, h := range cfg.Hostnames {
+	// The library listens on the first endpoint: the bind address, then
+	// the names clients use.
+	seen := map[string]bool{}
+	for _, h := range append([]string{cfg.ListenHost}, cfg.Hostnames...) {
+		if h == "" || seen[h] {
+			continue
+		}
+		seen[h] = true
 		opts = append(opts, server.EndPoint(h, cfg.Port))
 	}
 	lib := server.New(opts...)
@@ -203,9 +210,13 @@ func Start(ctx context.Context, cfgIn *Config) (*Server, error) {
 // Close stops the endpoint.
 func (s *Server) Close() error { return s.lib.Close() }
 
-// Endpoint is the first endpoint URL.
-func (s *Server) Endpoint() string {
-	return fmt.Sprintf("opc.tcp://%s:%d", s.cfg.Hostnames[0], s.cfg.Port)
+// Endpoints are the endpoint URLs clients are told to use.
+func (s *Server) Endpoints() []string {
+	out := make([]string, 0, len(s.cfg.Hostnames))
+	for _, h := range s.cfg.Hostnames {
+		out = append(out, fmt.Sprintf("opc.tcp://%s:%d", h, s.cfg.Port))
+	}
+	return out
 }
 
 // NodeID is a point's node id, as clients address it.

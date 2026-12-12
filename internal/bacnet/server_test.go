@@ -317,3 +317,11 @@ func TestServerValidatesObjects(t *testing.T) {
 		t.Error("two objects with one name accepted")
 	}
 }
+
+func TestUnitFromSymbol(t *testing.T) {
+	for sym, want := range map[string]uint32{"°C": 62, "kWh": 19, "%": 98, "%RH": 29, "m³/h": 135, "": 95, "furlongs": 95, "degrees-celsius": 62, "kW": 48} {
+		if got := UnitFromSymbol(sym); got != want {
+			t.Errorf("%q: %d, want %d", sym, got, want)
+		}
+	}
+}

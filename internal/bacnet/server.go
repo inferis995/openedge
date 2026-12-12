@@ -7,6 +7,7 @@ import (
 	"log"
 	"net"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -1427,3 +1428,36 @@ func (s *Server) notifyOne(k covKey) {
 	e.closing(4)
 	s.send(dst, confirmed, e.b)
 }
+
+// UnitFromSymbol is the BACnet engineering unit for a unit as OpenEdge
+// writes it ("°C", "kWh", "%RH", or a BACnet name such as
+// "degrees-celsius"); 95, no-units, when there is none.
+func UnitFromSymbol(sym string) uint32 {
+	sym = strings.TrimSpace(sym)
+	if sym == "" {
+		return 95
+	}
+	for name, s := range unitSymbols {
+		if s == sym {
+			if u, ok := unitByName[name]; ok {
+				return u
+			}
+		}
+	}
+	if u, ok := unitByName[kebab(sym)]; ok {
+		return u
+	}
+	switch strings.ToLower(sym) {
+	case "c", "degc", "°c":
+		return 62
+	case "rh", "%rh":
+		return 29
+	case "m3/h", "mc/h":
+		return 135
+	case "m3":
+		return 80
+	}
+	return 95
+}
+
+var unitByName = reverse(unitNames)

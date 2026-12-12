@@ -86,9 +86,9 @@ func channelSecurity(sc *uasc.SecureChannel) (ua.MessageSecurityMode, string, []
 // strongPolicies are the security policies a client may use.
 // Basic128Rsa15 and Basic256 are deprecated (SHA-1) and refused.
 var strongPolicies = map[string]bool{
-	ua.SecurityPolicyURIBasic256Sha256:       true,
-	ua.SecurityPolicyURIAes128Sha256RsaOaep:  true,
-	ua.SecurityPolicyURIAes256Sha256RsaPss:   true,
+	ua.SecurityPolicyURIBasic256Sha256:      true,
+	ua.SecurityPolicyURIAes128Sha256RsaOaep: true,
+	ua.SecurityPolicyURIAes256Sha256RsaPss:  true,
 }
 
 // session is what the guard knows of one session.
@@ -176,13 +176,13 @@ func (g *guard) register() {
 
 	// Read-only services of an activated session, done by the library.
 	for typ, h := range map[uint16]server.Handler{
-		id.CancelRequest_Encoding_DefaultBinary:                       g.sessionSvc.Cancel,
-		id.BrowseRequest_Encoding_DefaultBinary:                       g.viewSvc.Browse,
-		id.BrowseNextRequest_Encoding_DefaultBinary:                   g.viewSvc.BrowseNext,
+		id.CancelRequest_Encoding_DefaultBinary:                        g.sessionSvc.Cancel,
+		id.BrowseRequest_Encoding_DefaultBinary:                        g.viewSvc.Browse,
+		id.BrowseNextRequest_Encoding_DefaultBinary:                    g.viewSvc.BrowseNext,
 		id.TranslateBrowsePathsToNodeIDsRequest_Encoding_DefaultBinary: g.viewSvc.TranslateBrowsePathsToNodeIDs,
-		id.RegisterNodesRequest_Encoding_DefaultBinary:                g.viewSvc.RegisterNodes,
-		id.UnregisterNodesRequest_Encoding_DefaultBinary:              g.viewSvc.UnregisterNodes,
-		id.ReadRequest_Encoding_DefaultBinary:                         g.attrSvc.Read,
+		id.RegisterNodesRequest_Encoding_DefaultBinary:                 g.viewSvc.RegisterNodes,
+		id.UnregisterNodesRequest_Encoding_DefaultBinary:               g.viewSvc.UnregisterNodes,
+		id.ReadRequest_Encoding_DefaultBinary:                          g.attrSvc.Read,
 	} {
 		l.RegisterHandler(typ, g.activated(h))
 	}
