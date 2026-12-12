@@ -132,6 +132,13 @@ services:
       # reach the private networks behind it (internal/netguard).
       OPENEDGE_OUTBOUND_BLOCK_PRIVATE: ${OPENEDGE_OUTBOUND_BLOCK_PRIVATE:-true}
 
+  # ── Protocol servers (profile servers) — never on the internet ──────────────
+  # BACnet/IP has no authentication at all: on a shared server the BACnet and
+  # OPC UA ports are published by nobody. A BMS reaches them over a VPN
+  # (docs/modules/PROTOCOL_SERVERS.md).
+  protocol-server:
+    ports: !override []
+
   # ── PostgreSQL — never exposed to internet ───────────────────────────────────
   postgres:
     ports: !override []

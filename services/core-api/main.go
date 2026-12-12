@@ -1471,6 +1471,8 @@ func main() {
 		// OT asset inventory, vulnerabilities, zones and conduits (docs/modules/OT_ASSETS.md).
 		registerOTAssets(router, database, mqttClient, reportService)
 		registerOTIDSRisk(router, database, reportService) // passive IDS and risk assessment (docs/modules/OT_IDS.md, docs/modules/OT_RISK.md)
+		// OpenEdge as a BACnet/IP device and an OPC UA server (docs/modules/PROTOCOL_SERVERS.md).
+		registerProtocolServers(router, database, mqttClient, redisClient)
 
 		// Dashboard overview — un singolo endpoint che aggrega tutto
 		// quello che la pagina dashboard mostra (system / alarms / gateways

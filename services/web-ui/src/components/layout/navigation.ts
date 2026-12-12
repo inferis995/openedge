@@ -145,6 +145,7 @@ const SETTINGS: SettingsSection[] = [
             { key: 'settings.item.webhooks', path: '/settings/integrations/webhooks', icon: Webhook, hint: 'settings.hint.webhooks', scope: 'admin' },
             { key: 'settings.item.influxdb', path: '/settings/integrations/influxdb', icon: Database, hint: 'settings.hint.influxdb', scope: 'global' },
             { key: 'nav.i3x', path: '/settings/integrations/i3x', icon: Network, hint: 'settingsUx.hint.i3x_config', scope: 'all' },
+            { key: 'protocolServers.nav', path: '/settings/integrations/protocol-servers', icon: Server, hint: 'protocolServers.hint', scope: 'all' },
             { key: 'nav.connected_apps', path: '/settings/integrations/apps', icon: Plug, hint: 'nav.hint.connected_apps', scope: 'all' },
             { key: 'nav.erp_connectors', path: '/settings/integrations/erp', icon: ArrowLeftRight, hint: 'nav.hint.erp_connectors', scope: 'all' },
         ],

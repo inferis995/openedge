@@ -29,6 +29,7 @@ pagina Moduli della web UI, la CLI, il server MCP e il test delle route.
 | `mobile` | l'app installabile (PWA), notifiche push degli allarmi, preferiti ([MOBILE.md](../modules/MOBILE.md)) |
 | `i3x` | le API CESMII i3X (configurazione in Impostazioni › Integrazioni › i3X, l'explorer in Sistema › Strumenti sviluppatore) |
 | `integrations` | InfluxDB, app collegate (OAuth/MCP), API key, webhook |
+| `protocol_servers` | OpenEdge come dispositivo BACnet/IP e server OPC UA per altri supervisori e BMS, spenti finché un amministratore non li accende per l'organizzazione (Impostazioni › Integrazioni › Server BACnet e OPC UA; [PROTOCOL_SERVERS.md](../modules/PROTOCOL_SERVERS.md)) |
 | `users` | utenti, permessi, inviti, SSO, MFA |
 
 I moduli del core non sono mai bloccati. L'alta affidabilità è configurazione

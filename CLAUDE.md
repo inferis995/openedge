@@ -123,7 +123,7 @@ cd services/web-ui && npm run lint
 | `services/web-ui/src/App.tsx` | Frontend routes |
 | `services/web-ui/src/components/layout/Sidebar.tsx` | Nav items |
 | `.env.example` | All env vars documented |
-| `docker-compose.yml` | Main stack; profiles `drivers`, `tls` (Caddy), `monitoring`, `ot-sensor`, `forecast` |
+| `docker-compose.yml` | Main stack; profiles `drivers`, `tls` (Caddy), `monitoring`, `ot-sensor`, `forecast`, `servers` (BACnet/OPC UA servers) |
 | `docker-compose.{vps,coolify,ghcr,ha,serial}.yml` | Deployment overlays (customers reference these paths: do not move them) |
 | `scripts/backup.sh` | pg_dump + rotation |
 | `scripts/demo/seed` | Demo plant for screenshots and demos |

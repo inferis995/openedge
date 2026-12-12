@@ -142,6 +142,9 @@ jobs:
             dockerfile: services/core-api/Dockerfile
           - service: web-ui
             dockerfile: services/web-ui/Dockerfile
+          # Optional (compose profile "servers"), central like core-api.
+          - service: protocol-server
+            dockerfile: services/protocol-server/Dockerfile
 
     steps:
       - name: Checkout

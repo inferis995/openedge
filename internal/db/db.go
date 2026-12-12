@@ -1896,6 +1896,8 @@ func runAutoMigrations(db *sql.DB) error {
 	MigrateEngineering(context.Background(), db) // bulk engineering, EDE, Haystack (docs/modules/ENGINEERING.md)
 	// Shift logbook and sequence of events (docs/modules/SHIFT_LOG.md, docs/modules/SOE.md).
 	MigrateShiftLogSOE(context.Background(), db)
+	// OpenEdge as a BACnet/IP device and an OPC UA server (docs/modules/PROTOCOL_SERVERS.md).
+	MigrateProtocolServers(context.Background(), db)
 	// Tenant billing, occupancy, special systems (docs/modules/TENANT_BILLING.md,
 	// OCCUPANCY.md, SPECIAL_SYSTEMS.md); after the energy meters and automation.
 	MigrateTenantBilling(context.Background(), db)

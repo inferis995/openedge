@@ -198,6 +198,9 @@ services:
       # Proxies whose X-Forwarded-For is believed (IPs/CIDRs). Empty: loopback
       # and the docker private ranges, where Traefik/Caddy/nginx run.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      # Shared with protocol-server (profile servers): admits its writes on
+      # POST /api/protocol-servers/internal/write. Unset, they are refused.
+      PROTOCOL_SERVER_TOKEN: ${PROTOCOL_SERVER_TOKEN:-}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:3001}
       # Tag forecasting (docs/modules/FORECASTING.md). On by default with the built-in
       # statistical engine; FORECASTER_URL adds the model served by the
@@ -905,6 +908,66 @@ services:
     logging:
       driver: "json-file"
       options: {max-size: "10m", max-file: "3"}
+
+  # OpenEdge as a BACnet/IP device and an OPC UA server for other
+  # supervisors and BMS (docs/modules/PROTOCOL_SERVERS.md). Optional, off by
+  # default, and each organization's servers are off until an administrator
+  # turns them on (Impostazioni › Integrazioni › Server BACnet e OPC UA):
+  #   PROTOCOL_SERVER_TOKEN=$(openssl rand -hex 32) \
+  #   docker compose --profile servers up -d protocol-server
+  # The token (also given to core-api) lets the service hand writes to the
+  # platform's write path; without it every write is refused.
+  # One UDP port per organization's BACnet device and one TCP port per OPC UA
+  # endpoint: 47808 and 4840 are published here, add those of further
+  # organizations. BACnet discovery by broadcast does not cross Docker's
+  # bridge: for it, run the service with network_mode: host (and drop
+  # "ports"), or have the BMS address the device directly (directed Who-Is,
+  # static binding). Never publish these ports on the internet.
+  protocol-server:
+    profiles: ["servers"]
+    build:
+      context: .
+      dockerfile: services/protocol-server/Dockerfile
+    image: openedge-protocol-server:latest
+    container_name: openedge-protocol-server
+    mem_limit: ${PROTOCOL_SERVER_MEM_LIMIT:-256m}
+    cpus: ${PROTOCOL_SERVER_CPUS:-1.0}
+    pids_limit: 256
+    environment:
+      DB_HOST: postgres
+      DB_PORT: ${DB_PORT:-5432}
+      DB_USER: ${POSTGRES_USER:-industrial_user}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-}
+      DB_NAME: ${POSTGRES_DB:-industrial_edge}
+      # Seals the OPC UA server keys it stores, like the client keys.
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+      REDIS_HOST: redis
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      CORE_API_URL: http://core-api:${PORT:-8081}
+      PROTOCOL_SERVER_TOKEN: ${PROTOCOL_SERVER_TOKEN:-}
+      # The name OPC UA clients reach this machine by, when an organization
+      # sets none (endpoint URLs and the server certificate carry it).
+      PROTOCOL_SERVER_HOSTNAME: ${PROTOCOL_SERVER_HOSTNAME:-${PUBLIC_HOST:-localhost}}
+      # Active/standby pair: only the active server serves.
+      OPENEDGE_HA_MODE: ${OPENEDGE_HA_MODE:-}
+      OPENEDGE_NODE_NAME: ${OPENEDGE_NODE_NAME:-}
+    ports:
+      - "${PROTOCOL_SERVER_BACNET_PORT:-47808}:47808/udp"
+      - "${PROTOCOL_SERVER_OPCUA_PORT:-4840}:4840"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    restart: always
+    logging:
+      driver: "json-file"
+      options: {max-size: "10m", max-file: "3"}
+    networks:
+      - openedge-net
 
 networks:
   openedge-net:
