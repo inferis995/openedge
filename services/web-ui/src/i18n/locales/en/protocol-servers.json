@@ -1,0 +1,75 @@
+{
+    "protocolServers": {
+        "nav": "BACnet and OPC UA servers",
+        "hint": "OpenEdge as a BACnet/IP device and an OPC UA server for other supervisors and BMS",
+        "title": "BACnet and OPC UA servers",
+        "description": "Other supervisors and BMS read OpenEdge's points as from a BACnet/IP device or an OPC UA server, and command them only where you allow it.",
+        "security_note": "Off by default, writes off even with a server on. BACnet/IP has no authentication: expose it only on a segregated OT network (or over a VPN), never on the internet. OPC UA uses Basic256Sha256 Sign & Encrypt, its own users and a trust list of certificates.",
+        "save": "Save",
+        "saved": "Saved",
+        "tab": { "status": "Status", "settings": "Settings", "points": "Exposed points", "users": "OPC UA users", "certificates": "Certificates" },
+        "status": {
+            "off": "off", "running": "running", "not_running": "not running", "error": "error",
+            "not_reported": "No status from the protocol-server service: is it started (compose profile \"servers\")? A standby server serves nothing.",
+            "bacnet_line": "Device {{device}} on {{address}}, {{objects}} objects",
+            "bacnet_counts": "{{requests}} requests, {{errors}} errors, {{writes}} writes, {{writes_refused}} refused, {{cov_subscriptions}} COV subscriptions, {{rate_limited}} rate-limited",
+            "opcua_counts": "{{variables}} variables, {{reads}} reads, {{writes}} writes, {{writes_refused}} refused, {{login_failures}} failed logins",
+            "clients": "Clients", "sessions": "Sessions", "no_requests": "No recent requests",
+            "at": "Time", "from": "From", "service": "Service", "result": "Result",
+            "node": "Node {{node}}, role {{role}}"
+        },
+        "settings": {
+            "bacnet_hint": "A BACnet/IP device for this organization: its UDP port and device instance, apart from other organizations'.",
+            "opcua_hint": "An OPC UA endpoint for this organization: its TCP port, certificate and users.",
+            "enabled": "Server on",
+            "writes": "Writes allowed",
+            "writes_hint": "WriteProperty on writable points, with the priority array; they pass the interlocks, scaling and audit like any write.",
+            "writes_hint_opcua": "Write on writable variables, only for users allowed to write.",
+            "writes_confirm_title": "Allow writes from other systems?",
+            "writes_confirm": "Clients will be able to command the points exposed as writable. Every write passes the interlocks and is audited.",
+            "enable_writes": "Allow writes",
+            "udp_port": "UDP port", "tcp_port": "TCP port", "device_instance": "Device instance",
+            "device_name": "Device name", "location": "Location",
+            "allow_none": "None endpoint (lab only)",
+            "allow_none_hint": "No signing, no encryption: never on a plant.",
+            "allow_anonymous": "Anonymous read-only access",
+            "allow_anonymous_hint": "No user: anyone reaching the port reads the points.",
+            "hostnames": "Host names (comma separated)",
+            "updated": "Last changed by {{by}}"
+        },
+        "points": {
+            "from_machine": "Generate from the tags of",
+            "generate": "Generate",
+            "generated": "{{count}} points proposed: check them and save",
+            "nothing_new": "No new tag to expose",
+            "saved": "{{count}} points saved",
+            "fix_first": "Fix point {{alias}} before saving",
+            "hint": "Object type from the data type (BOOL binary, named values multi-state, otherwise analog); a value object when writable, an input when only read. Name and OPC UA path follow the namespace: site/area/line/machine/measure. Writable only if the gateway takes writes.",
+            "filter": "Filter",
+            "tag": "Tag", "object_name": "BACnet object name", "opcua_path": "OPC UA path", "units": "Units",
+            "writable": "Writable", "remove": "Remove", "empty": "No exposed points"
+        },
+        "problem": {
+            "name": "name missing", "path": "invalid path", "input_writable": "an input is not written",
+            "instance": "instance out of range", "duplicate": "object, name or path used twice"
+        },
+        "users": {
+            "title": "OPC UA endpoint users",
+            "hint": "Accounts for OPC UA clients, apart from OpenEdge's users: they do not open the web interface. Passwords of 12 characters at least; five failed attempts lock the user for 15 minutes.",
+            "username": "User", "password": "Password (empty: unchanged)",
+            "can_write": "can write", "read_only": "read-only",
+            "delete": "Delete", "delete_confirm": "Delete user {{name}}?"
+        },
+        "certs": {
+            "server": "Server certificate",
+            "none_yet": "Made at the endpoint's first start",
+            "download": "Download (PEM)",
+            "reset": "Regenerate",
+            "reset_confirm": "Regenerate the server certificate? Every client will have to trust the new one.",
+            "clients": "Client certificates",
+            "clients_hint": "An unknown client is refused and listed here as pending: trust only those you recognize.",
+            "trust": "Trust", "reject": "Reject", "forget": "Forget",
+            "status": { "pending": "pending", "trusted": "trusted", "rejected": "rejected" }
+        }
+    }
+}

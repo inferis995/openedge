@@ -73,6 +73,7 @@ import OperatorPanelPage from '@/pages/OperatorPanelPage';
 import OEEKioskPage from '@/pages/OEEKioskPage';
 import TvSynopticsPage from '@/pages/TvSynopticsPage';
 import I3XPage, { I3XSettingsPage } from '@/pages/I3XPage';
+import ProtocolServersPage from '@/pages/ProtocolServersPage';
 import SynopticsPage from '@/pages/SynopticsPage';
 import SynopticEditorPage from '@/pages/SynopticEditorPage';
 import AcceptInvitePage from '@/pages/AcceptInvitePage';
@@ -317,6 +318,7 @@ function App() {
                         <Route path="integrations/webhooks" element={<OrgSection section="webhooks" />} />
                         <Route path="integrations/influxdb" element={<SystemSection section="integrations" />} />
                         <Route path="integrations/i3x" element={<I3XSettingsPage />} />
+                        <Route path="integrations/protocol-servers" element={<ProtocolServersPage />} />
                         <Route path="integrations/apps" element={<ConnectedAppsPage />} />
                         <Route path="integrations/erp" element={<ErpConnectorsPage />} />
                         <Route path="system" element={<SystemSection section="mqtt" />} />

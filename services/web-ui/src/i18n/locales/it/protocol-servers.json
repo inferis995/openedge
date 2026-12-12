@@ -1,0 +1,75 @@
+{
+    "protocolServers": {
+        "nav": "Server BACnet e OPC UA",
+        "hint": "OpenEdge come dispositivo BACnet/IP e server OPC UA per altri supervisori e BMS",
+        "title": "Server BACnet e OPC UA",
+        "description": "Altri supervisori e BMS leggono i punti di OpenEdge come da un dispositivo BACnet/IP o da un server OPC UA, e li comandano solo dove lo permetti.",
+        "security_note": "Spenti per impostazione predefinita, scritture spente anche a server acceso. BACnet/IP non ha autenticazione: esponilo solo su una rete OT segregata (o via VPN), mai su internet. OPC UA usa Basic256Sha256 Sign & Encrypt, utenti propri e una lista di certificati attendibili.",
+        "save": "Salva",
+        "saved": "Salvato",
+        "tab": { "status": "Stato", "settings": "Impostazioni", "points": "Punti esposti", "users": "Utenti OPC UA", "certificates": "Certificati" },
+        "status": {
+            "off": "spento", "running": "in esecuzione", "not_running": "non in esecuzione", "error": "errore",
+            "not_reported": "Nessuno stato ricevuto dal servizio protocol-server: è avviato (profilo compose \"servers\")? Su un server di riserva non serve nulla.",
+            "bacnet_line": "Dispositivo {{device}} su {{address}}, {{objects}} oggetti",
+            "bacnet_counts": "{{requests}} richieste, {{errors}} errori, {{writes}} scritture, {{writes_refused}} rifiutate, {{cov_subscriptions}} sottoscrizioni COV, {{rate_limited}} limitate",
+            "opcua_counts": "{{variables}} variabili, {{reads}} letture, {{writes}} scritture, {{writes_refused}} rifiutate, {{login_failures}} accessi falliti",
+            "clients": "Client", "sessions": "Sessioni", "no_requests": "Nessuna richiesta recente",
+            "at": "Ora", "from": "Da", "service": "Servizio", "result": "Esito",
+            "node": "Nodo {{node}}, ruolo {{role}}"
+        },
+        "settings": {
+            "bacnet_hint": "Un dispositivo BACnet/IP per questa organizzazione: la sua porta UDP e la sua istanza, diverse da quelle delle altre organizzazioni.",
+            "opcua_hint": "Un endpoint OPC UA per questa organizzazione: la sua porta TCP, il suo certificato, i suoi utenti.",
+            "enabled": "Server acceso",
+            "writes": "Scritture permesse",
+            "writes_hint": "Write-Property sui punti scrivibili, con l'array delle priorità; passano dai blocchi, dalla scalatura e dall'audit come ogni scrittura.",
+            "writes_hint_opcua": "Write sulle variabili scrivibili, solo per gli utenti che possono scrivere.",
+            "writes_confirm_title": "Permettere le scritture da altri sistemi?",
+            "writes_confirm": "I client potranno comandare i punti esposti come scrivibili. Ogni scrittura passa dai blocchi (interlock) e resta nell'audit.",
+            "enable_writes": "Permetti le scritture",
+            "udp_port": "Porta UDP", "tcp_port": "Porta TCP", "device_instance": "Istanza del dispositivo",
+            "device_name": "Nome del dispositivo", "location": "Posizione",
+            "allow_none": "Endpoint None (solo laboratorio)",
+            "allow_none_hint": "Senza firma né cifratura: mai su un impianto.",
+            "allow_anonymous": "Accesso anonimo in sola lettura",
+            "allow_anonymous_hint": "Senza utente: chiunque raggiunga la porta legge i punti.",
+            "hostnames": "Nomi host (separati da virgola)",
+            "updated": "Ultima modifica di {{by}}"
+        },
+        "points": {
+            "from_machine": "Genera dai tag di",
+            "generate": "Genera",
+            "generated": "{{count}} punti proposti: controllali e salva",
+            "nothing_new": "Nessun tag nuovo da esporre",
+            "saved": "{{count}} punti salvati",
+            "fix_first": "Correggi il punto {{alias}} prima di salvare",
+            "hint": "Tipo di oggetto dal tipo di dato (BOOL binario, valori nominati multistato, altrimenti analogico); valore se scrivibile, ingresso se solo letto. Nome e percorso OPC UA seguono il namespace: sito/area/linea/macchina/misura. Scrivibile solo se il gateway accetta scritture.",
+            "filter": "Filtra",
+            "tag": "Tag", "object_name": "Nome oggetto BACnet", "opcua_path": "Percorso OPC UA", "units": "Unità",
+            "writable": "Scrivibile", "remove": "Togli", "empty": "Nessun punto esposto"
+        },
+        "problem": {
+            "name": "nome mancante", "path": "percorso non valido", "input_writable": "un ingresso non si scrive",
+            "instance": "istanza fuori campo", "duplicate": "oggetto, nome o percorso doppio"
+        },
+        "users": {
+            "title": "Utenti dell'endpoint OPC UA",
+            "hint": "Account per i client OPC UA, separati dagli utenti di OpenEdge: non aprono l'interfaccia web. Password di almeno 12 caratteri; cinque tentativi falliti bloccano l'utente per 15 minuti.",
+            "username": "Utente", "password": "Password (vuota: invariata)",
+            "can_write": "può scrivere", "read_only": "sola lettura",
+            "delete": "Elimina", "delete_confirm": "Eliminare l'utente {{name}}?"
+        },
+        "certs": {
+            "server": "Certificato del server",
+            "none_yet": "Creato al primo avvio dell'endpoint",
+            "download": "Scarica (PEM)",
+            "reset": "Rigenera",
+            "reset_confirm": "Rigenerare il certificato del server? Ogni client dovrà fidarsi di quello nuovo.",
+            "clients": "Certificati dei client",
+            "clients_hint": "Un client sconosciuto viene rifiutato e compare qui in attesa: fidati solo di quelli che riconosci.",
+            "trust": "Fidati", "reject": "Rifiuta", "forget": "Dimentica",
+            "status": { "pending": "in attesa", "trusted": "attendibile", "rejected": "rifiutato" }
+        }
+    }
+}
