@@ -107,7 +107,8 @@ func Generate(cands []Candidate, existing []Point, writable func(tagID int) bool
 	usedPath := map[string]bool{}
 	have := map[int]bool{}
 	next := map[string]int{}
-	for _, p := range existing {
+	for i := range existing {
+		p := &existing[i]
 		usedObj[fmt.Sprintf("%s:%d", p.BACnetType, p.BACnetInstance)] = true
 		usedName[p.BACnetName] = true
 		usedPath[p.OPCUAPath] = true

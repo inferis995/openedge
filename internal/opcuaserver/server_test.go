@@ -142,15 +142,11 @@ func (f *fixture) connect(t *testing.T, user, password string, id *opcua.Identit
 	return c, err
 }
 
-func TestBrowseReadWrite(t *testing.T) {
-	f := start(t, false)
-	c, err := f.connect(t, "bms", "secret-1", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Objects > OpenEdge > Plant > Hall > Line1 > AHU1 > the measures.
+// browseTo walks the folders from Objects and returns the last one's node.
+func browseTo(t *testing.T, c *opcua.Client, path ...string) string {
+	t.Helper()
 	node := "i=85"
-	for _, want := range []string{"OpenEdge", "Plant", "Hall", "Line1", "AHU1"} {
+	for _, want := range path {
 		children, berr := c.Browse(node)
 		if berr != nil {
 			t.Fatalf("browse %s: %v", node, berr)
@@ -166,6 +162,17 @@ func TestBrowseReadWrite(t *testing.T) {
 		}
 		node = next
 	}
+	return node
+}
+
+func TestBrowseReadWrite(t *testing.T) {
+	f := start(t, false)
+	c, err := f.connect(t, "bms", "secret-1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Objects > OpenEdge > Plant > Hall > Line1 > AHU1 > the measures.
+	node := browseTo(t, c, "OpenEdge", "Plant", "Hall", "Line1", "AHU1")
 	vars, err := c.Browse(node)
 	if err != nil || len(vars) != 3 {
 		t.Fatalf("AHU1: %+v %v", vars, err)
@@ -176,13 +183,13 @@ func TestBrowseReadWrite(t *testing.T) {
 	if err != nil || v != 21.5 || q != 0 || at.IsZero() {
 		t.Errorf("read %v q=%d at=%v %v", v, q, at, err)
 	}
-	if err := c.WriteValue(f.srv.NodeID(3), 22.5, "REAL"); err != nil {
-		t.Errorf("write: %v", err)
+	if werr := c.WriteValue(f.srv.NodeID(3), 22.5, "REAL"); werr != nil {
+		t.Errorf("write: %v", werr)
 	}
-	if err := c.WriteValue(f.srv.NodeID(1), 1.0, "REAL"); err == nil {
+	if werr := c.WriteValue(f.srv.NodeID(1), 1.0, "REAL"); werr == nil {
 		t.Error("a read-only point was written")
 	}
-	if err := c.WriteValue(f.srv.NodeID(3), 99.0, "REAL"); err == nil {
+	if werr := c.WriteValue(f.srv.NodeID(3), 99.0, "REAL"); werr == nil {
 		t.Error("a write the platform refused was reported done")
 	}
 	if got := strings.Join(f.be.writes, ","); got != "3=22.5 by bms" {
@@ -263,8 +270,8 @@ func TestSubscription(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.Connect(ctx); err != nil {
-		t.Fatal(err)
+	if cerr := c.Connect(ctx); cerr != nil {
+		t.Fatal(cerr)
 	}
 	defer c.Close(context.Background())
 	notes := make(chan *gopcua.PublishNotificationData, 16)

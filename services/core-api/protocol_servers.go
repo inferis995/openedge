@@ -70,9 +70,9 @@ func protocolServerWrite(c *gin.Context, database *sql.DB, mqttClient *mqtt.Clie
 	}
 	via := req.Protocol + "-server"
 	source := fmt.Sprintf("%s:org-%d", via, req.OrgID)
-	target, err := handlers.CheckProtocolWrite(c.Request.Context(), database, &req)
+	target, err := protocolserver.CheckWrite(c.Request.Context(), database, &req)
 	if err != nil {
-		if !errors.Is(err, handlers.ErrProtocolWriteRefused) {
+		if !errors.Is(err, protocolserver.ErrWriteRefused) {
 			log.Printf("[PROTOCOL-SERVERS] write check: %v", err)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "write check failed"})
 			return

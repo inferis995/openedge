@@ -27,11 +27,6 @@ import (
 // values for reading, the platform's write path (interlocks, scaling, audit)
 // for commanding. The server never talks to a device itself.
 
-// Services the server answers, beyond those the client already names.
-const (
-	serviceWhoHas = 7
-)
-
 // Property identifiers the server serves that the client does not use.
 const (
 	propAll                    = 8
@@ -1111,13 +1106,13 @@ func decodeWriteProperty(data []byte) (writeRequest, error) {
 		i := beUint(iraw)
 		w.index = &i
 	}
-	if err := d.expectOpening(3); err != nil {
+	if oerr := d.expectOpening(3); oerr != nil {
 		return w, errRejectParam
 	}
 	if w.value, err = d.appValue(); err != nil {
 		return w, errRejectParam
 	}
-	if err := d.expectClosing(3); err != nil {
+	if cerr := d.expectClosing(3); cerr != nil {
 		return w, errRejectParam
 	}
 	if d.isContext(4, false, false) {

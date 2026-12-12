@@ -531,7 +531,7 @@ func (s *Server) writeOne(from, user string, canWrite bool, w *ua.WriteValue) ua
 	s.mu.Lock()
 	p, ok := s.points[node]
 	s.mu.Unlock()
-	status := ua.StatusOK
+	var status ua.StatusCode
 	var value interface{}
 	switch {
 	case !ok:

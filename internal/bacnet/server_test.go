@@ -138,7 +138,11 @@ func serverReads(t *testing.T, c *Client, dev Device) {
 	if !errors.As(err, &be) || be.Code != CodeUnknownProp {
 		t.Errorf("an input has no priority array: %v", err)
 	}
+	serverReadsMultiple(t, c, dev)
+}
 
+func serverReadsMultiple(t *testing.T, c *Client, dev Device) {
+	ctx := context.Background()
 	pv := []PropertyRef{{Property: PropPresentValue}, {Property: PropStatusFlags}}
 	res, err := c.ReadPropertyMultiple(ctx, dev.Addr, []ReadRequest{
 		{Object: srvAI, Properties: pv},

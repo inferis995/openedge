@@ -144,12 +144,16 @@ func DeletePoints(ctx context.Context, db *sql.DB, orgID int, tagIDs []int) (int
 // account is typed once and kept in a configuration, so it can be long.
 const minPasswordLength = 12
 
-var usernameOK = func(s string) bool {
+func usernameRune(r rune) bool {
+	return r == '.' || r == '-' || r == '_' || r == '@' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z'
+}
+
+func usernameOK(s string) bool {
 	if s == "" || len(s) > 64 {
 		return false
 	}
 	for _, r := range s {
-		if !(r == '.' || r == '-' || r == '_' || r == '@' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z') {
+		if !usernameRune(r) {
 			return false
 		}
 	}

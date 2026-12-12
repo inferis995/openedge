@@ -171,9 +171,9 @@ func (h *ProtocolServersHandler) GeneratePoints(c *gin.Context) {
 	}
 	if want != nil {
 		sel := cands[:0]
-		for _, cd := range cands {
-			if want[cd.Tag.ID] {
-				sel = append(sel, cd)
+		for i := range cands {
+			if want[cands[i].Tag.ID] {
+				sel = append(sel, cands[i])
 			}
 		}
 		cands = sel
@@ -479,49 +479,3 @@ func RequireProtocolServerToken() gin.HandlerFunc {
 	}
 }
 
-// ProtocolWriteTarget is the tag a protocol server's write goes to.
-type ProtocolWriteTarget struct {
-	TagID     int
-	GatewayID int
-	Code      string
-	DataType  string
-}
-
-// ErrProtocolWriteRefused: the configuration does not allow the write.
-var ErrProtocolWriteRefused = errors.New("write refused")
-
-// CheckProtocolWrite decides, from the database and not from what the
-// service says, whether a protocol server may write this tag: the
-// organization's server for that protocol is on with writes on, the tag is
-// exposed writable on it, and the tag is the organization's.
-func CheckProtocolWrite(ctx context.Context, db *sql.DB, req *protocolserver.WriteRequest) (ProtocolWriteTarget, error) {
-	var t ProtocolWriteTarget
-	s, err := protocolserver.LoadSettings(ctx, db, req.OrgID)
-	if err != nil {
-		return t, err
-	}
-	var on bool
-	var column string
-	switch req.Protocol {
-	case protocolserver.ProtocolBACnet:
-		on, column = s.BACnetEnabled && s.BACnetWrites, "p.bacnet_enabled"
-	case protocolserver.ProtocolOPCUA:
-		on, column = s.OPCUAEnabled && s.OPCUAWrites, "p.opcua_enabled"
-	default:
-		return t, fmt.Errorf("%w: unknown protocol %q", ErrProtocolWriteRefused, req.Protocol)
-	}
-	if !on {
-		return t, fmt.Errorf("%w: writes over %s are off for this organization", ErrProtocolWriteRefused, req.Protocol)
-	}
-	err = db.QueryRowContext(ctx, `
-		SELECT t.id, t.gateway_id, t.code, t.data_type
-		FROM protocol_server_points p
-		JOIN tags t ON t.id = p.tag_id
-		JOIN gateways g ON g.id = t.gateway_id JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id
-		WHERE p.org_id = $1 AND s.org_id = $1 AND p.tag_id = $2 AND p.writable AND `+column,
-		req.OrgID, req.TagID).Scan(&t.TagID, &t.GatewayID, &t.Code, &t.DataType)
-	if errors.Is(err, sql.ErrNoRows) {
-		return t, fmt.Errorf("%w: tag %d is not exposed writable over %s", ErrProtocolWriteRefused, req.TagID, req.Protocol)
-	}
-	return t, err
-}
