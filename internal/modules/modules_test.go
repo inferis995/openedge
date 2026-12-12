@@ -76,10 +76,11 @@ func TestCoreAndPacks(t *testing.T) {
 		}
 	}
 	want := map[string][]string{
-		PackProduction: {OEE, Shifts, Recipes, Maintenance, KPIs, ProductionOrders, Downtime, Batch, Scheduling, CMMS, Labor},
+		PackProduction: {OEE, Shifts, Recipes, Maintenance, KPIs, ProductionOrders, Downtime, Batch, Scheduling, CMMS, Labor, ShiftLog},
 		PackQuality:    {Quality, Traceability, QualityNC},
 		PackBuildings:  {Equipment, Schedules, FDD, Sequences, BuildingAutomation, Engineering},
 		PackAirport:    {Airport},
+		PackUtility:    {Grid, Water, Renewables, SOE},
 		PackAnalytics:  {Forecast},
 		PackEnergy:     {Energy},
 		PackCompliance: {DataIntegrity, ESignature, HACCP},

@@ -61,6 +61,33 @@ How this file is kept (docs/development/RELEASES.md):
   Unified Namespace. Page **Ingegneria massiva**, `openedge engineering …`,
   six read-only and preview MCP tools (293 in all)
   ([docs/modules/ENGINEERING.md](docs/modules/ENGINEERING.md)).
+- **Shift logbook with shift handover** (module `shift_log`, Produzione pack;
+  [docs/modules/SHIFT_LOG.md](docs/modules/SHIFT_LOG.md)). Operator entries
+  per site by category (maintenance, alarm, event, handover, safety, note)
+  linked to alarms, tags, machines, work orders and NCs; automatic entries
+  that follow the audit trail and the alarms (critical alarms, acknowledgements,
+  interlock trips/bypasses/resets, sequences, schedule overrides and scenes,
+  manual writes), configurable per organization; the outgoing operator's
+  handover with open items, acknowledged by the incoming operator (not its
+  author, never through MCP, an API key or a delegated token). Entries are
+  append-only (a trigger refuses UPDATE/DELETE), corrections are new linked
+  entries, every entry is in a per-organization hash chain with a verify
+  endpoint and its hash in the audit trail. Timeline per shift and day,
+  filters, search, CSV and PDF export, report section `shift_log`. CLI
+  `openedge shift-log`, MCP tools `list_shift_log`, `get_shift_log_entry`,
+  `add_shift_log_entry` (notes and corrections, marked as the agent's).
+- **Sequence of events (SOE)** (module `soe`, Utility pack;
+  [docs/modules/SOE.md](docs/modules/SOE.md)). A per-tag `soe` flag; the state
+  changes of the flagged tags and the alarm transitions in one ordered list
+  at microsecond resolution, on the device's own time stamp where the
+  protocol gives one and flagged as arrival time otherwise, with bursts and
+  the first-out of each highlighted (configurable window). Viewer with
+  filters by site and tag, CSV and PDF export, report section `soe`, CLI
+  `openedge soe`, read-only MCP tool `list_soe_events`.
+- **Device time stamp on the namespace.** The value payload has an optional
+  `sts` field, the device's time in microseconds, sent by the IEC 104 (CP56Time2a),
+  DNP3 (event time) and OPC UA (SourceTimestamp) drivers. Omitted when absent:
+  older consumers and payloads from older drivers are unaffected.
 - **Supervisory interlocks and start/stop sequences** (module `sequences`,
   Edifici/BMS pack; [docs/modules/SEQUENCES.md](docs/modules/SEQUENCES.md)).
   An interlock protects a command tag with permissives (all true to write

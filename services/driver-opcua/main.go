@@ -681,6 +681,12 @@ func (d *Driver) getPublishMode() models.PublishMode {
 
 // publishTagValue publishes a tag value to MQTT with respect to publish mode
 func (d *Driver) publishTagValue(tag models.Tag, value interface{}, quality int) {
+	d.publishTagValueAt(&tag, value, quality, time.Time{})
+}
+
+// publishTagValueAt is publishTagValue with the server's SourceTimestamp of
+// the value (zero: none), carried as the payload's sts (the sequence of events).
+func (d *Driver) publishTagValueAt(tag *models.Tag, value interface{}, quality int, source time.Time) {
 	timestamp := time.Now().UnixMilli()
 	alias := tag.Alias
 	if alias == "" {
@@ -698,10 +704,14 @@ func (d *Driver) publishTagValue(tag models.Tag, value interface{}, quality int)
 	// Same conversion as publishDual, for the same reason: this is the other
 	// place a value leaves the driver. The tag row is in hand here, so the
 	// conversion is read straight off it.
-	sc := scaling.FromTag(&tag)
+	sc := scaling.FromTag(tag)
 	value = scaling.Apply(value, sc)
 
-	if err := d.pub.Publish(tag.ID, value, quality, timestamp, sc.Enabled); err != nil {
+	var sourceUs int64
+	if !source.IsZero() {
+		sourceUs = source.UnixMicro()
+	}
+	if err := d.pub.PublishSource(tag.ID, value, quality, timestamp, sc.Enabled, sourceUs); err != nil {
 		log.Printf("[OPC-UA Driver] Publish error for %s: %v", alias, err)
 	}
 }
@@ -859,7 +869,7 @@ func (d *Driver) pollLoop() {
 		}
 
 		for _, tag := range tags {
-			value, quality, err := client.ReadValue(tag.Code)
+			value, quality, source, err := client.ReadValueAt(tag.Code)
 			if err != nil {
 				log.Printf("[OPC-UA Driver] Read error for tag %d (NodeID: %s): %v", tag.ID, tag.Code, err)
 				// Publish bad quality if changed
@@ -915,7 +925,7 @@ func (d *Driver) pollLoop() {
 			if d.shouldPublish(tag.ID, value, publishQuality) {
 				log.Printf("[OPC-UA Driver] Tag %d (%s): value=%v, quality=%s (published as %d) - PUBLISHING",
 					tag.ID, tag.Alias, value, qualityStr, publishQuality)
-				d.publishTagValue(tag, value, publishQuality)
+				d.publishTagValueAt(&tag, value, publishQuality, source)
 				d.updateState(tag.ID, value, publishQuality)
 			}
 		}

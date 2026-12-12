@@ -406,7 +406,7 @@ func (d *Driver) onState(up bool, addr string, err error) {
 		now := time.Now()
 		for i := range cfg.Tags {
 			if ref, perr := iec104.ParsePointRef(cfg.Tags[i].Code); perr == nil && !ref.IsCommand() {
-				d.report(&cfg.Tags[i], nil, iec104.QualityBad, now, false)
+				d.report(&cfg.Tags[i], nil, iec104.QualityBad, now, false, false)
 			}
 		}
 	}
@@ -455,14 +455,15 @@ func (d *Driver) onUpdate(u *iec104.Update) {
 		if !p.ref.Accepts(u.Type) {
 			continue
 		}
-		d.report(p.tag, iec104.TagValue(u.Type, &u.Object, p.tag.DataType), quality, ts, event)
+		d.report(p.tag, iec104.TagValue(u.Type, &u.Object, p.tag.DataType), quality, ts, event, u.Object.HasTime())
 	}
 }
 
 // report publishes a tag's value: an event always (it happened, at its
 // time), a value read by interrogation when it changed (or its quality
-// did). The tag's alarms run on it.
-func (d *Driver) report(tag *models.Tag, value interface{}, quality int, ts time.Time, event bool) {
+// did). The tag's alarms run on it. sourced: ts is the station's own time
+// stamp, which travels as the payload's sts (the sequence of events).
+func (d *Driver) report(tag *models.Tag, value interface{}, quality int, ts time.Time, event, sourced bool) {
 	d.prevMu.Lock()
 	prev, seen := d.previous[tag.ID]
 	if value == nil {
@@ -495,7 +496,11 @@ func (d *Driver) report(tag *models.Tag, value interface{}, quality int, ts time
 	}
 	if publish {
 		sc := scaling.FromTag(tag)
-		if err := d.pub.Publish(tag.ID, scaling.Apply(value, sc), quality, ts.UnixMilli(), sc.Enabled); err != nil {
+		var sourceUs int64
+		if sourced {
+			sourceUs = ts.UnixMicro()
+		}
+		if err := d.pub.PublishSource(tag.ID, scaling.Apply(value, sc), quality, ts.UnixMilli(), sc.Enabled, sourceUs); err != nil {
 			log.Printf("%s publish %s: %v", logPrefix, tag.Alias, err)
 		}
 	}

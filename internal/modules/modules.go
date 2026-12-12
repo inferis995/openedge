@@ -155,6 +155,14 @@ const BuildingAutomation = "building_automation"
 // export and import (docs/modules/ENGINEERING.md).
 const Engineering = "engineering"
 
+// ShiftLog is the shift logbook with the shift handover of the Produzione
+// pack (docs/modules/SHIFT_LOG.md); SOE the high-resolution sequence of
+// events of the Utility pack (docs/modules/SOE.md).
+const (
+	ShiftLog = "shift_log"
+	SOE      = "soe"
+)
+
 // Packs in display order: the core first.
 var Packs = []Pack{
 	{Key: PackCore, Core: true,
@@ -357,6 +365,12 @@ var Catalog = []Module{
 			En: "Clocking on orders, operations and indirect activities (setup, cleaning, training, waiting, maintenance) from the panel, the phone and a badge or QR; several operators per operation and several machines per operator, stop at shift end, corrections with a reason, standard vs actual efficiency, cost per role, CSV and ERP export."},
 		NavPaths:    []string{"/labor", "/m/labor", "/settings/modules/labor"},
 		APIPrefixes: []string{"/api/labor"}},
+	{Key: ShiftLog, Pack: PackProduction,
+		Name: Name{It: "Giornale di turno", En: "Shift logbook"},
+		Description: Name{It: "Registro elettronico di turno per sito: annotazioni degli operatori per categoria con collegamenti ad allarmi, tag, apparecchiature, ordini di lavoro e NC, voci automatiche (allarmi, interblocchi, sequenze, forzature, scritture manuali), consegna turno con presa visione di chi subentra; voci solo in aggiunta, rettifiche collegate, catena di hash verificabile, PDF e CSV.",
+			En: "Electronic shift log per site: operator entries by category with links to alarms, tags, equipment, work orders and NCs, automatic entries (alarms, interlocks, sequences, overrides, manual writes), shift handover acknowledged by the incoming operator; append-only entries, linked corrections, verifiable hash chain, PDF and CSV."},
+		NavPaths:    []string{"/shift-log"},
+		APIPrefixes: []string{"/api/shift-log"}},
 
 	// ---- Edifici/BMS -------------------------------------------------------
 	{Key: Equipment, Pack: PackBuildings,
@@ -415,6 +429,12 @@ var Catalog = []Module{
 		Description: Name{It: "Inverter e contatori SunSpec scoperti sul Modbus, stazione meteo, Performance Ratio (IEC 61724), disponibilità e produzione specifica, report.", En: "SunSpec inverters and meters discovered over Modbus, weather station, Performance Ratio (IEC 61724), availability and specific yield, report."},
 		NavPaths:    []string{"/pv"},
 		APIPrefixes: []string{"/api/utility/pv", "/api/gateways/:id/sunspec"}},
+	{Key: SOE, Pack: PackUtility,
+		Name: Name{It: "Sequenza eventi (SOE)", En: "Sequence of events (SOE)"},
+		Description: Name{It: "Cambi di stato dei punti digitali marcati SOE e allarmi in ordine al millisecondo, con il tempo di origine del dispositivo (IEC 104, DNP3, OPC UA) o il tempo di arrivo segnalato, evidenza del primo evento di ogni raffica (first-out), CSV e PDF.",
+			En: "State changes of the digital points flagged SOE and alarms in millisecond order, with the device's source time (IEC 104, DNP3, OPC UA) or the arrival time flagged, the first event of each burst highlighted (first-out), CSV and PDF."},
+		NavPaths:    []string{"/soe"},
+		APIPrefixes: []string{"/api/soe"}},
 	// ---- Energia -----------------------------------------------------------
 	{Key: Energy, Pack: PackEnergy,
 		Name: Name{It: "Energia (ISO 50001)", En: "Energy (ISO 50001)"},

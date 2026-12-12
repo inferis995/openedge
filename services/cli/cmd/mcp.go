@@ -915,6 +915,7 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 	tools = append(tools, otIDSRiskTools()...)
 	tools = append(tools, sequenceTools()...)
 	tools = append(tools, engineeringTools()...)
+	tools = append(tools, shiftLogTools()...)
 	for i := range tools {
 		tools[i].Annotations = annotateTool(tools[i].Name)
 		addOrgArg(&tools[i])
@@ -1206,6 +1207,9 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		return out, err
 	}
 	if out, ok, err := s.sequenceTool(name, args); ok {
+		return out, err
+	}
+	if out, ok, err := s.shiftLogTool(name, args); ok {
 		return out, err
 	}
 	switch name {

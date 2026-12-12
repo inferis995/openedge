@@ -30,6 +30,7 @@ import RecipesPage from '@/pages/RecipesPage';
 import { batchRoutes } from '@/batchRoutes';
 import { sequencesRoutes } from '@/sequencesRoutes';
 import { engineeringRoutes } from '@/engineeringRoutes';
+import { shiftLogSoeRoutes } from '@/shiftLogSoeRoutes';
 import { automationRoutes } from '@/automationRoutes';
 import DiagnosticsPage from '@/pages/DiagnosticsPage';
 import ReportsPage from '@/pages/ReportsPage';
@@ -274,6 +275,7 @@ function App() {
                     {batchRoutes}
                     {sequencesRoutes}
                     {engineeringRoutes}
+                    {shiftLogSoeRoutes}
                     {automationRoutes}
                     <Route path="/compliance/audit" element={<AuditTrailPage />} />
                     <Route path="/compliance/signatures" element={<SignaturesPage />} />

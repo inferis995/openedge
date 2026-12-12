@@ -49,6 +49,7 @@ della piattaforma (`docs/deploy/HIGH_AVAILABILITY.md`), non un modulo.
 | | `scheduling` | `production_orders` | `/api/scheduling` | `/scheduling`, `/settings/modules/scheduling` ([SCHEDULING.md](../modules/SCHEDULING.md)) |
 | | `cmms` | `maintenance` | `/api/cmms` | `/cmms`, `/cmms/assets`, `/cmms/parts`, `/m/work-orders` ([CMMS.md](../modules/CMMS.md)) |
 | | `labor` | `production_orders` | `/api/labor` | `/labor`, `/m/labor`, `/settings/modules/labor` ([LABOR.md](../modules/LABOR.md)) |
+| | `shift_log` | | `/api/shift-log` | `/shift-log` ([SHIFT_LOG.md](../modules/SHIFT_LOG.md)) |
 | Edifici/BMS (`buildings`) | `equipment` | | `/api/equipment` | pulsanti nel pannello BACnet |
 | | `schedules` | | `/api/gateways/:id/bacnet/devices/:device/schedules` | pulsante nel pannello BACnet |
 | | `fdd` | `equipment` | `/api/fdd` | `/fdd`, `/fdd/equipment` ([BUILDINGS.md](../modules/BUILDINGS.md)) |
@@ -59,6 +60,7 @@ della piattaforma (`docs/deploy/HIGH_AVAILABILITY.md`), non un modulo.
 | Utility (`utility`, [UTILITY.md](../modules/UTILITY.md)) | `grid` | | `/api/utility/sites` | `/remote-sites` |
 | | `water` | | `/api/utility/water` | `/water` |
 | | `renewables` | | `/api/utility/pv`, `/api/gateways/:id/sunspec` | `/pv`, pulsante SunSpec su un gateway Modbus |
+| | `soe` | | `/api/soe` | `/soe` ([SOE.md](../modules/SOE.md)) |
 | Energia (`energy`) | `energy` | | `/api/energy` | `/energy`, `/energy/meters`, `/settings/modules/energy` ([ENERGY.md](../modules/ENERGY.md)) |
 | Qualità (`quality`) | `quality` | | `/api/quality` | `/spc` ([MES.md](../modules/MES.md)) |
 | | `traceability` | `production_orders` | `/api/traceability` | `/traceability` ([MES.md](../modules/MES.md)) |

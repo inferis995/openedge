@@ -28,4 +28,15 @@ type TagPayload struct {
 	// Omitted when false so an old consumer sees exactly the payload it used
 	// to see.
 	EUScaled bool `json:"eu,omitempty"`
+
+	// SourceUs is the moment the device itself stamped the value, in
+	// microseconds since the Unix epoch: an IEC 60870-5-104 CP56Time2a, a
+	// DNP3 event time, an OPC UA SourceTimestamp. Present only when the
+	// device sent one; Timestamp stays what it always was (milliseconds).
+	// The sequence of events (internal/soe, docs/modules/SOE.md) orders by
+	// it and flags every value without it as timed on arrival.
+	//
+	// Omitted when zero: an old consumer sees the payload it always saw, and
+	// a payload from an old driver parses with SourceUs = 0.
+	SourceUs int64 `json:"sts,omitempty"`
 }
