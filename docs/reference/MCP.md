@@ -2,7 +2,7 @@
 
 Lo stesso eseguibile parla il [Model Context Protocol](https://modelcontextprotocol.io),
 così Claude Code, o qualsiasi client MCP, può leggere i dati dell'impianto e
-agire su di essi. **Duecentonovantasette tool**, che coprono: tag, allarmi
+agire su di essi. **Duecentonovantanove tool**, che coprono: tag, allarmi
 (console per stato, conferma, shelving, KPI, reperibilità), gateway, siti,
 aree, sinottici e widget HTML, modelli di equipment (il sinottico di un'unità
 disegnato dai suoi punti), flotta, LoRaWAN, BACnet (scansione, importazione,
@@ -43,7 +43,9 @@ istanziazione, di import EDE e di griglie Haystack, rinomina in blocco, la
 vista Project Haystack con filtri; solo letture e anteprime: il server MCP non
 applica mai un piano), il giornale di turno (lettura, note e rettifiche, marcate come
 scritte dall'agente; il server MCP non scrive mai una consegna turno né ne
-prende visione), la sequenza eventi (sola lettura), il catalogo dei moduli e
+prende visione), la sequenza eventi (sola lettura), i server BACnet e OPC UA
+di OpenEdge (stato, impostazioni e punti esposti, in sola lettura: accenderli
+e permettere le scritture resta a un amministratore), il catalogo dei moduli e
 gli endpoint AI-Ops.
 
 **Locale: stdio.** Il client avvia il processo e comunica attraverso il suo
