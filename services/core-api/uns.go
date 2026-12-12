@@ -58,6 +58,7 @@ func handleUNSMessage(topic string, payload []byte, retained bool, shards *realt
 			handleDataUpdate(topic, payload, redisClient)
 			machineEventsNow().onValue(topic, payload)
 			mesOnValue(topic, payload)
+			soeObserve(payload, retained)
 		})
 	case topics.KindSet:
 		handleUNSSet(&a, topic, payload, retained, db, mqttClient)
