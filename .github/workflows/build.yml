@@ -121,7 +121,11 @@ jobs:
           } | tee -a "$GITHUB_OUTPUT"
 
           if ! grep -q "^## \[$version\]" CHANGELOG.md; then
-            echo "::warning::CHANGELOG.md has no '## [$version]' section: the release notes will be empty (docs/development/RELEASES.md, 'Cutting a release')"
+            if [ "$prerelease" = "true" ]; then
+              echo "::notice::CHANGELOG.md has no '## [$version]' section: the pre-release notes use '## [Unreleased]'"
+            else
+              echo "::warning::CHANGELOG.md has no '## [$version]' section: the release notes will be empty (docs/development/RELEASES.md, 'Preparare un rilascio')"
+            fi
           fi
 
   # ── Server images ───────────────────────────────────────────────────────────
@@ -414,17 +418,35 @@ jobs:
       - name: Release notes
         env:
           VERSION: ${{ needs.meta.outputs.version }}
+          PRERELEASE: ${{ needs.meta.outputs.prerelease }}
           REPO: ${{ github.repository }}
           OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
-          # The CHANGELOG section for this version, without its heading.
-          awk -v v="$VERSION" '
-            $0 ~ "^## \\[" v "\\]" { on = 1; next }
-            on && /^## \[/ { exit }
-            on { print }
-          ' CHANGELOG.md > notes.md
+          # The CHANGELOG section of a version, without its heading.
+          section() {
+            awk -v v="$1" '
+              $0 ~ "^## \\[" v "\\]" { on = 1; next }
+              on && /^## \[/ { exit }
+              on { print }
+            ' CHANGELOG.md
+          }
+          section "$VERSION" > notes.md
+          # A release candidate is cut before the version's own section
+          # exists: it ships what is under [Unreleased].
+          if [ ! -s notes.md ] && [ "$PRERELEASE" = "true" ]; then
+            { echo "Pre-release: the changes since the last release, from \`## [Unreleased]\` in CHANGELOG.md."
+              echo
+              section Unreleased; } > notes.md
+          fi
           [ -s notes.md ] || echo "See CHANGELOG.md." > notes.md
+          # GitHub refuses a release body over 125 000 characters: keep whole
+          # lines up to ~110 000 and point at the rest.
+          if [ "$(wc -c < notes.md)" -gt 110000 ]; then
+            head -c 110000 notes.md | sed '$d' > notes.cut
+            printf '\n…\n\nThe full list is in [CHANGELOG.md](https://github.com/%s/blob/v%s/CHANGELOG.md).\n' "$REPO" "$VERSION" >> notes.cut
+            mv notes.cut notes.md
+          fi
           cat >> notes.md <<EOF
 
           ---
@@ -432,7 +454,7 @@ jobs:
           ### Verify this release
 
           Images are signed keylessly by this repository's release workflow. See
-          [docs/development/RELEASES.md](https://github.com/${REPO}/blob/v${VERSION}/docs/development/RELEASES.md#verifying-a-release).
+          [docs/development/RELEASES.md](https://github.com/${REPO}/blob/v${VERSION}/docs/development/RELEASES.md#verificare-un-rilascio).
 
           \`\`\`bash
           cosign verify ghcr.io/${OWNER}/openedge-core-api:${VERSION} \\

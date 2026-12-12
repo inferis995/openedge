@@ -89,7 +89,10 @@ quando i suoi 12 mesi sono finiti.)
    (aggiungendo ` - LTS` per un rilascio LTS) e aggiungere sopra una nuova
    sezione vuota `## [Unreleased]`. Fare il commit tramite una pull request
    come per ogni modifica. Il workflow di rilascio pubblica quella sezione
-   come note di rilascio, e avvisa quando manca.
+   come note di rilascio, e avvisa quando manca. Una **pre-release**
+   (`vX.Y.Z-rc.N`) non ha bisogno della propria sezione: senza, le note
+   riportano `## [Unreleased]`. Note oltre i 110.000 caratteri vengono tagliate
+   con un rimando al CHANGELOG (GitHub ne accetta al massimo 125.000).
 2. **Master verde.** La CI sul commit da rilasciare deve essere verde, job di
    aggiornamento compreso (installa il rilascio precedente e lo aggiorna a
    questo: `test/upgrade/run.sh`).
