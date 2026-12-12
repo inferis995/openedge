@@ -23,6 +23,7 @@ import { otAssetsSettingsItems, withOtAssets } from './navOtAssets';
 import { otIdsRiskSettingsItems, withOtIdsRisk } from './navOtIdsRisk';
 import { schedulingNavItems, schedulingSettingsItems } from './navigation.scheduling';
 import { automationNavItems } from './navigation.automation';
+import { occupancySpecialNavItems, tenantBillingNavItems } from './navigation.tenants';
 import { engineeringNavItems } from './navigation.engineering';
 import {
     Activity, BarChart3, Bell, Building2, Calculator, ChefHat, ClipboardList, Clock, Cpu, Factory,
@@ -299,6 +300,7 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
             items: [
                 { key: 'nav.energy', path: '/energy', icon: Zap, hint: 'nav.hint.energy' },
                 { key: 'nav.energy_meters', path: '/energy/meters', icon: GitFork, hint: 'nav.hint.energy_meters' },
+                ...tenantBillingNavItems,
             ],
         },
         {
@@ -310,6 +312,7 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
                 ...sequencesNavItems,
                 ...automationNavItems,
                 ...engineeringNavItems,
+                ...occupancySpecialNavItems,
                 { key: 'nav.airport', path: '/airport', icon: Plane, hint: 'nav.hint.airport' },
                 { key: 'nav.airport_gates', path: '/airport/gates', icon: PlaneTakeoff, hint: 'nav.hint.airport_gates' },
                 { key: 'nav.airport_chargeback', path: '/airport/chargeback', icon: Receipt, hint: 'nav.hint.airport_chargeback' },

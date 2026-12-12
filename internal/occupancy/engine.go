@@ -93,7 +93,8 @@ func (e *Engine) step(ctx context.Context, sp *Space, booked bool, now time.Time
 		}
 		return e.Store.SaveState(ctx, sp.OrgID, sp.ID, &prev)
 	}
-	next, changed := Step(prev, raw, count, booked, now, time.Duration(sp.OnDelayS)*time.Second, time.Duration(sp.OffDelayS)*time.Second)
+	next := prev
+	changed := Step(&next, raw, count, booked, now, time.Duration(sp.OnDelayS)*time.Second, time.Duration(sp.OffDelayS)*time.Second)
 	if err := e.Store.SaveState(ctx, sp.OrgID, sp.ID, &next); err != nil {
 		return err
 	}

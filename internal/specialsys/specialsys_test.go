@@ -63,8 +63,8 @@ func TestSeverityAndAlarmActions(t *testing.T) {
 		t.Error("test and normal raise nothing")
 	}
 	prio := map[string]int{"critical": 1, "high": 2, "medium": 3, "low": 4}
-	if !(prio[Severity(KindFire, StateAlarm)] < prio[Severity(KindIntrusion, StateAlarm)] &&
-		prio[Severity(KindIntrusion, StateAlarm)] < prio[Severity(KindIntrusion, StateFault)]) {
+	if prio[Severity(KindFire, StateAlarm)] >= prio[Severity(KindIntrusion, StateAlarm)] ||
+		prio[Severity(KindIntrusion, StateAlarm)] >= prio[Severity(KindIntrusion, StateFault)] {
 		t.Error("fire > intrusion > fault")
 	}
 	for _, c := range []struct {
@@ -128,6 +128,7 @@ func (f *fakeAlarms) Clear(_ context.Context, id int, _ string, _ time.Time) err
 	return nil
 }
 
+//nolint:gocyclo // one scenario against Postgres, step by step
 func TestIngestAndWatch(t *testing.T) {
 	dsn := os.Getenv("OPENEDGE_TEST_DSN")
 	if dsn == "" {

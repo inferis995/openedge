@@ -103,9 +103,9 @@ func (st *Store) ListSystems(ctx context.Context, org, site int) ([]System, erro
 	out := []System{}
 	idx := map[int]int{}
 	for rows.Next() {
-		s, err := scanSystem(rows)
-		if err != nil {
-			return nil, err
+		s, serr := scanSystem(rows)
+		if serr != nil {
+			return nil, serr
 		}
 		s.Counts = map[string]int{}
 		idx[s.ID] = len(out)

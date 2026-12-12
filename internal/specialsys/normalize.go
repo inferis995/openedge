@@ -127,7 +127,7 @@ func containsWord(s, word string) bool {
 			return true
 		}
 		c := s[i-1]
-		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9') {
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') {
 			return true
 		}
 	}

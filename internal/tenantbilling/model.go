@@ -414,6 +414,14 @@ func (t *Tariff) Validate() error {
 	if _, ok := UtilityByKey(t.Utility); !ok {
 		return invalid("unknown utility %q", t.Utility)
 	}
+	if err := t.validatePrices(); err != nil {
+		return err
+	}
+	return checkDates(t.ValidFrom, t.ValidTo, "validity")
+}
+
+// validatePrices checks the prices, the fixed fee and the VAT.
+func (t *Tariff) validatePrices() error {
 	if len(t.Prices) == 0 || len(t.Prices) > 12 {
 		return invalid("give 1 to 12 prices")
 	}
@@ -433,7 +441,7 @@ func (t *Tariff) Validate() error {
 	if math.IsNaN(t.VATPct) || t.VATPct < 0 || t.VATPct > 100 {
 		return invalid("vat_pct is 0 to 100")
 	}
-	return checkDates(t.ValidFrom, t.ValidTo, "validity")
+	return nil
 }
 
 // Price is the price of one unit consumed in a band.

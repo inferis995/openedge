@@ -261,13 +261,13 @@ func ruleWeights(r *Rule, parties []Party, vacant float64, ownUse map[int]float6
 		in[id] = true
 	}
 	eligible := func(id int) bool { return len(in) == 0 || in[id] }
-	w := map[int]float64{}
 	switch r.Method {
 	case MethodShares:
 		present := map[int]bool{}
 		for _, p := range parties {
 			present[p.TenantID] = true
 		}
+		w := map[int]float64{}
 		for _, s := range r.Shares {
 			if present[s.TenantID] {
 				w[s.TenantID] = s.Pct / 100
@@ -275,40 +275,37 @@ func ruleWeights(r *Rule, parties []Party, vacant float64, ownUse map[int]float6
 		}
 		return w, ""
 	case MethodArea:
-		total := 0.0
-		for _, p := range parties {
-			if eligible(p.TenantID) && p.AreaM2 > 0 {
-				w[p.TenantID] = p.AreaM2
-				total += p.AreaM2
-			}
-		}
+		extra := 0.0
 		if r.IncludeVacant && len(in) == 0 {
-			total += vacant
+			extra = vacant
 		}
-		if total <= 0 {
-			return nil, "no tenant has an area: nothing to divide by"
-		}
-		for t := range w {
-			w[t] /= total
-		}
-		return w, ""
+		return proportional(parties, eligible, func(p Party) float64 { return p.AreaM2 }, extra,
+			"no tenant has an area: nothing to divide by")
 	case MethodConsumption:
-		total := 0.0
-		for _, p := range parties {
-			if v := ownUse[p.TenantID]; eligible(p.TenantID) && v > 0 {
-				w[p.TenantID] = v
-				total += v
-			}
-		}
-		if total <= 0 {
-			return nil, "no tenant has its own consumption of " + r.Utility + " (a rule by shares): nothing to divide by"
-		}
-		for t := range w {
-			w[t] /= total
-		}
-		return w, ""
+		return proportional(parties, eligible, func(p Party) float64 { return ownUse[p.TenantID] }, 0,
+			"no tenant has its own consumption of "+r.Utility+" (a rule by shares): nothing to divide by")
 	}
 	return nil, "unknown method"
+}
+
+// proportional is each eligible party's weight over the total (plus extra,
+// a share nobody is billed for); why when the total is zero.
+func proportional(parties []Party, eligible func(int) bool, weight func(Party) float64, extra float64, why string) (map[int]float64, string) {
+	w := map[int]float64{}
+	total := extra
+	for _, p := range parties {
+		if v := weight(p); eligible(p.TenantID) && v > 0 {
+			w[p.TenantID] = v
+			total += v
+		}
+	}
+	if len(w) == 0 || total <= 0 {
+		return nil, why
+	}
+	for t := range w {
+		w[t] /= total
+	}
+	return w, ""
 }
 
 // ---- pricing ---------------------------------------------------------------
@@ -434,7 +431,8 @@ func Total(lines []Line) Totals {
 func Difference(issued, now []Line) []Line {
 	old := map[string]Line{}
 	var keys []string
-	for _, l := range issued {
+	for i := range issued {
+		l := issued[i]
 		k := l.key()
 		if _, ok := old[k]; !ok {
 			keys = append(keys, k)
@@ -445,7 +443,8 @@ func Difference(issued, now []Line) []Line {
 		old[k] = l
 	}
 	cur := map[string]Line{}
-	for _, l := range now {
+	for i := range now {
+		l := now[i]
 		k := l.key()
 		if _, ok := cur[k]; !ok {
 			if _, inOld := old[k]; !inOld {

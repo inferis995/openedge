@@ -49,10 +49,10 @@ func Combine(sp *Space, values map[int]Value, booked bool) (raw bool, count int,
 	return raw, count, ok
 }
 
-// Step moves a space's state on: the raw signal must hold for the on delay
-// before the space is occupied, and for the off delay before it is vacant
-// again. changed says the space just became occupied or vacant.
-func Step(st State, raw bool, count int, booked bool, now time.Time, on, off time.Duration) (State, bool) {
+// Step moves a space's state on, in place: the raw signal must hold for the
+// on delay before the space is occupied, and for the off delay before it is
+// vacant again. It says whether the space just became occupied or vacant.
+func Step(st *State, raw bool, count int, booked bool, now time.Time, on, off time.Duration) bool {
 	if st.RawSince.IsZero() || raw != st.Raw {
 		st.Raw, st.RawSince = raw, now
 	}
@@ -64,12 +64,12 @@ func Step(st State, raw bool, count int, booked bool, now time.Time, on, off tim
 	switch {
 	case raw && !st.Occupied && held >= on:
 		st.Occupied, st.Since = true, now
-		return st, true
+		return true
 	case !raw && st.Occupied && held >= off:
 		st.Occupied, st.Since = false, now
-		return st, true
+		return true
 	}
-	return st, false
+	return false
 }
 
 // ---- analytics -------------------------------------------------------------

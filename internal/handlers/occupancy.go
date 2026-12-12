@@ -69,15 +69,8 @@ func (h *OccupancyHandler) SaveSpace(c *gin.Context) {
 		return
 	}
 	var sp occupancy.Space
-	if err := c.ShouldBindJSON(&sp); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if !bindSave(c, &sp, &sp.ID) {
 		return
-	}
-	sp.ID = 0
-	if c.Param("id") != "" {
-		if sp.ID, ok = intParam(c, "id"); !ok {
-			return
-		}
 	}
 	out, err := h.Store.SaveSpace(c.Request.Context(), org, &sp)
 	if err != nil {

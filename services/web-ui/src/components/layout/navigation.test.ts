@@ -83,7 +83,8 @@ describe('navigation', () => {
     });
 
     it('hides the entries of a switched-off module', () => {
-        const gate = (p: string) => !p.startsWith('/energy') && p !== '/settings/modules/energy';
+        // Energy off takes tenant billing (which requires it) with it.
+        const gate = (p: string) => !p.startsWith('/energy') && !p.startsWith('/tenant-billing') && p !== '/settings/modules/energy';
         const nav = navSections(everyone[1], gate).flatMap((s) => s.items.map((i) => i.path));
         const set = settingsSections(everyone[1], gate).flatMap((s) => s.items.map((i) => i.path));
         expect(nav).not.toContain('/energy');

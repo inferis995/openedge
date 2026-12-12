@@ -162,7 +162,8 @@ var keyOK = func(s string) bool {
 		return false
 	}
 	for _, r := range s {
-		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
+		letter := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z'
+		if !letter && (r < '0' || r > '9') && r != '-' && r != '_' {
 			return false
 		}
 	}
@@ -225,7 +226,7 @@ func validateRules(rules []StateRule) error {
 	return nil
 }
 
-// Point is a zone, a detector, a door, a camera, a lift…
+// Point is a zone, a detector, a door, a camera, a lift, a lamp.
 type Point struct {
 	ID       int    `json:"id"`
 	OrgID    int    `json:"org_id"`
@@ -301,7 +302,8 @@ func (c *Camera) Validate() error {
 		if err != nil || p.Host == "" || len(u) > 1000 {
 			return invalid("%s is not a URL", name)
 		}
-		if p.Scheme != "http" && p.Scheme != "https" && !(name == "stream_url" && (p.Scheme == "rtsp" || p.Scheme == "rtsps")) {
+		rtsp := name == "stream_url" && (p.Scheme == "rtsp" || p.Scheme == "rtsps")
+		if p.Scheme != "http" && p.Scheme != "https" && !rtsp {
 			return invalid("%s must be http or https", name)
 		}
 	}

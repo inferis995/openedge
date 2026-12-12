@@ -32,6 +32,7 @@ import { sequencesRoutes } from '@/sequencesRoutes';
 import { engineeringRoutes } from '@/engineeringRoutes';
 import { shiftLogSoeRoutes } from '@/shiftLogSoeRoutes';
 import { automationRoutes } from '@/automationRoutes';
+import { tenantsOccupancySpecialRoutes } from '@/tenantsOccupancySpecialRoutes';
 import DiagnosticsPage from '@/pages/DiagnosticsPage';
 import ReportsPage from '@/pages/ReportsPage';
 import ShiftsPage from '@/pages/ShiftsPage';
@@ -277,6 +278,7 @@ function App() {
                     {engineeringRoutes}
                     {shiftLogSoeRoutes}
                     {automationRoutes}
+                    {tenantsOccupancySpecialRoutes}
                     <Route path="/compliance/audit" element={<AuditTrailPage />} />
                     <Route path="/compliance/signatures" element={<SignaturesPage />} />
                     <Route path="/haccp" element={<HaccpPage />} />

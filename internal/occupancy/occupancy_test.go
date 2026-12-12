@@ -80,7 +80,7 @@ func TestDebounce(t *testing.T) {
 		{22 * time.Minute, false, false, false},
 	}
 	for i, s := range steps {
-		st, changed = Step(st, s.raw, 0, false, t0.Add(s.at), on, off)
+		changed = Step(&st, s.raw, 0, false, t0.Add(s.at), on, off)
 		if st.Occupied != s.occupied || changed != s.changed {
 			t.Fatalf("step %d (%s): occupied %v changed %v, want %v %v", i, s.at, st.Occupied, changed, s.occupied, s.changed)
 		}
@@ -89,12 +89,14 @@ func TestDebounce(t *testing.T) {
 		t.Errorf("vacant since %s", st.Since)
 	}
 	// No delay: the first tick that sees someone.
-	st, changed = Step(State{}, true, 3, false, t0, 0, 0)
+	st = State{}
+	changed = Step(&st, true, 3, false, t0, 0, 0)
 	if !st.Occupied || !changed || st.Count != 3 {
 		t.Errorf("immediate %+v %v", st, changed)
 	}
 }
 
+//nolint:gocyclo // one space's hours, figure by figure
 func TestAnalyze(t *testing.T) {
 	loc, err := time.LoadLocation("Europe/Rome")
 	if err != nil {
@@ -144,6 +146,7 @@ func TestAnalyze(t *testing.T) {
 
 // The engine against Postgres: a space whose PIR turns on, with the hooks
 // called once per change and the hours accounted.
+//nolint:gocyclo // one scenario against Postgres, step by step
 func TestEngineTicks(t *testing.T) {
 	dsn := os.Getenv("OPENEDGE_TEST_DSN")
 	if dsn == "" {

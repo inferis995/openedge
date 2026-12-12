@@ -568,7 +568,8 @@ func (sv *Service) Correct(ctx context.Context, org, id int, req *CorrectRequest
 		}
 		diff = Difference(base, now)
 	}
-	for _, a := range req.Adjustments {
+	for i := range req.Adjustments {
+		a := req.Adjustments[i]
 		a.Kind = LineAdjustment
 		a.Amount = round2(a.Amount)
 		if a.Text == "" || len(a.Text) > 500 || a.VATPct < 0 || a.VATPct > 100 {

@@ -179,15 +179,8 @@ func (h *SpecialSystemsHandler) SavePoint(c *gin.Context) {
 		return
 	}
 	var p specialsys.Point
-	if err := c.ShouldBindJSON(&p); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if !bindSave(c, &p, &p.ID) {
 		return
-	}
-	p.ID = 0
-	if c.Param("id") != "" {
-		if p.ID, ok = intParam(c, "id"); !ok {
-			return
-		}
 	}
 	out, err := h.Store.SavePoint(c.Request.Context(), org, &p)
 	if err != nil {
@@ -237,15 +230,8 @@ func (h *SpecialSystemsHandler) SaveCamera(c *gin.Context) {
 		return
 	}
 	var cam specialsys.Camera
-	if err := c.ShouldBindJSON(&cam); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if !bindSave(c, &cam, &cam.ID) {
 		return
-	}
-	cam.ID = 0
-	if c.Param("id") != "" {
-		if cam.ID, ok = intParam(c, "id"); !ok {
-			return
-		}
 	}
 	out, err := h.Store.SaveCamera(c.Request.Context(), org, &cam)
 	if err != nil {

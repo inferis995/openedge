@@ -82,9 +82,9 @@ func (st *Store) ListSpaces(ctx context.Context, org, site int) ([]Space, error)
 	defer func() { _ = rows.Close() }()
 	out := []Space{}
 	for rows.Next() {
-		s, err := scanSpace(rows)
-		if err != nil {
-			return nil, err
+		s, serr := scanSpace(rows)
+		if serr != nil {
+			return nil, serr
 		}
 		out = append(out, *s)
 	}

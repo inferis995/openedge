@@ -199,6 +199,7 @@ func TestBandsWithHolidaysAndDST(t *testing.T) {
 	}
 }
 
+//nolint:gocyclo // one period priced, then corrected, step by step
 func TestPricingTotalsAndNotes(t *testing.T) {
 	tou := &Tariff{Name: "Uffici", Utility: UtilElectricity, Calendar: "it-arera-f123", Prices: map[string]float64{"F1": 0.30, "F2": 0.25, "F3": 0.20},
 		FixedMonthly: 15, VATPct: 22}

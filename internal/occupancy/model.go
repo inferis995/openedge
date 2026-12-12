@@ -135,6 +135,14 @@ func (s *Space) Validate() error {
 	if s.CountMode != CountMax && s.CountMode != CountSum {
 		return invalid("count_mode is max or sum")
 	}
+	if err := s.validateHooks(); err != nil {
+		return err
+	}
+	return s.validateSources()
+}
+
+// validateHooks checks the automation hooks and the thresholds.
+func (s *Space) validateHooks() error {
 	if s.OverrideMaxMin <= 0 {
 		s.OverrideMaxMin = DefaultOverrideMin
 	}
@@ -150,6 +158,11 @@ func (s *Space) Validate() error {
 	if s.ScheduleID != nil && len(s.OverrideValue) == 0 {
 		return invalid("a program to override needs the value to force while occupied")
 	}
+	return nil
+}
+
+// validateSources checks the sources.
+func (s *Space) validateSources() error {
 	if len(s.Sources) > MaxSources {
 		return invalid("at most %d sources", MaxSources)
 	}

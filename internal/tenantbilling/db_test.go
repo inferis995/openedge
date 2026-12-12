@@ -73,6 +73,7 @@ func testDB(t *testing.T) *sql.DB {
 	return conn
 }
 
+//nolint:gocyclo // one scenario against Postgres, step by step
 func TestStatementLifecycle(t *testing.T) {
 	conn := testDB(t)
 	ctx := context.Background()

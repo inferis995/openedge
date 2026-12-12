@@ -45,6 +45,22 @@ func (h *TenantBillingHandler) Meta(c *gin.Context) {
 		"calendars": reports.Presets})
 }
 
+// bindSave reads a create or replace request: the body into v and, on a
+// PUT …/:id, the id into *id (0 on a POST). false: the answer is sent.
+func bindSave(c *gin.Context, v interface{}, id *int) bool {
+	if err := c.ShouldBindJSON(v); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return false
+	}
+	*id = 0
+	if c.Param("id") == "" {
+		return true
+	}
+	n, ok := intParam(c, "id")
+	*id = n
+	return ok
+}
+
 // ---- tenants and units ------------------------------------------------------
 
 // ListTenants GET /api/tenant-billing/tenants?site_id=.
@@ -68,15 +84,8 @@ func (h *TenantBillingHandler) SaveTenant(c *gin.Context) {
 		return
 	}
 	var t tenantbilling.Tenant
-	if err := c.ShouldBindJSON(&t); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if !bindSave(c, &t, &t.ID) {
 		return
-	}
-	t.ID = 0
-	if c.Param("id") != "" {
-		if t.ID, ok = intParam(c, "id"); !ok {
-			return
-		}
 	}
 	out, err := h.store().SaveTenant(c.Request.Context(), org, &t)
 	if err != nil {
@@ -126,15 +135,8 @@ func (h *TenantBillingHandler) SaveUnit(c *gin.Context) {
 		return
 	}
 	var u tenantbilling.Unit
-	if err := c.ShouldBindJSON(&u); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if !bindSave(c, &u, &u.ID) {
 		return
-	}
-	u.ID = 0
-	if c.Param("id") != "" {
-		if u.ID, ok = intParam(c, "id"); !ok {
-			return
-		}
 	}
 	out, err := h.store().SaveUnit(c.Request.Context(), org, &u)
 	if err != nil {
@@ -293,15 +295,8 @@ func (h *TenantBillingHandler) SaveRule(c *gin.Context) {
 		return
 	}
 	var r tenantbilling.Rule
-	if err := c.ShouldBindJSON(&r); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if !bindSave(c, &r, &r.ID) {
 		return
-	}
-	r.ID = 0
-	if c.Param("id") != "" {
-		if r.ID, ok = intParam(c, "id"); !ok {
-			return
-		}
 	}
 	out, err := h.store().SaveRule(c.Request.Context(), org, &r)
 	if err != nil {
@@ -351,15 +346,8 @@ func (h *TenantBillingHandler) SaveTariff(c *gin.Context) {
 		return
 	}
 	var t tenantbilling.Tariff
-	if err := c.ShouldBindJSON(&t); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	if !bindSave(c, &t, &t.ID) {
 		return
-	}
-	t.ID = 0
-	if c.Param("id") != "" {
-		if t.ID, ok = intParam(c, "id"); !ok {
-			return
-		}
 	}
 	out, err := h.store().SaveTariff(c.Request.Context(), org, &t)
 	if err != nil {
