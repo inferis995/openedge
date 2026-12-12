@@ -1454,6 +1454,8 @@ func main() {
 		registerSequences(router, database, mqttClient, redisClient, haNode)
 		// Time programs, calendars and scenes on points of any protocol (docs/modules/AUTOMATION.md).
 		registerAutomation(router, database, haNode)
+		// Bulk engineering: templates, EDE, Project Haystack (docs/modules/ENGINEERING.md).
+		registerEngineering(router, database, mqttClient)
 		// The Compliance pack: audit trail, signatures, retention, HACCP
 		// (docs/modules/COMPLIANCE.md).
 		registerCompliance(router, database, authService, redisClient)

@@ -1303,6 +1303,10 @@ openedge sites create "Stabilimento" --org 1
 openedge areas create <site-id> "Reparto A"
 openedge gateways create --area 3 --name PLC1 --driver MODBUS_TCP --config '{"ip":"192.168.1.10","port":502}'
 openedge tags import <gateway-id> foglio.csv [--apply]
+# Edifici grandi: N apparecchiature da un modello di punti (docs/modules/ENGINEERING.md)
+openedge engineering preview --template uta-px --sheet istanze.xlsx      # anteprima
+openedge engineering apply   --template uta-px --sheet istanze.xlsx      # tutto o niente
+openedge engineering ede import --gateway-id <id> ede.csv --states st.csv --machines --recognize [--apply]
 openedge users create --org 1 --username mario --password '<12+>' --role user
 openedge decoders test --preset mido --payload-file msg.txt --topic '<topic>'
 

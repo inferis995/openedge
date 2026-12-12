@@ -1,0 +1,179 @@
+{
+    "engineering": {
+        "nav": {
+            "engineering": "Ingegneria massiva",
+            "engineering_hint": "Centinaia di UTA e migliaia di punti da modelli, EDE BACnet e Project Haystack"
+        },
+        "title": "Ingegneria massiva",
+        "description": "Crea, rinomina ed elimina in blocco apparecchiature e punti: prima l'anteprima, poi l'applicazione in un'unica transazione.",
+        "step": { "source": "Sorgente", "preview": "Anteprima e verifica", "report": "Rapporto" },
+        "source": {
+            "template": "Da modello",
+            "ede": "EDE BACnet",
+            "scan": "Scansione BACnet",
+            "haystack": "Project Haystack",
+            "rename": "Rinomina / ritagga",
+            "delete": "Elimina"
+        },
+        "template": {
+            "help": "Un modello di punti elenca i punti di un'apparecchiatura con nome e indirizzo come schemi ({name}_TSu, {device}/AI:{offset+1}). Le istanze vengono da un foglio CSV/XLSX (una riga per istanza) o da un intervallo numerico.",
+            "label": "Modello",
+            "editor": "Modelli: bozza da un modello di apparecchiatura, modifica, salvataggio",
+            "model": "Modello di apparecchiatura",
+            "protocol": "Protocollo",
+            "draft": "Crea bozza",
+            "edit": "Modifica il modello scelto",
+            "save": "Salva modello",
+            "saved": "Modello {{key}} salvato"
+        },
+        "default_gateway": "Gateway predefinito",
+        "any_gateway": "— nessuno —",
+        "bacnet_gateway": "Gateway BACnet",
+        "target_gateway": "Gateway di destinazione",
+        "instances": "Istanze",
+        "mode": { "sheet": "Da foglio CSV/XLSX", "range": "Da intervallo numerico" },
+        "sheet": "Foglio delle istanze",
+        "sheet_hint": "Colonne: nome (obbligatoria), gateway, sito, area, linea, descrizione; ogni altra colonna è una variabile degli schemi.",
+        "range": {
+            "from": "Da",
+            "to": "A",
+            "name": "Nome (schema di n)",
+            "vars": "Variabili",
+            "vars_hint": "Una per riga: device={n+1000}"
+        },
+        "ede": {
+            "help": "File EDE B.I.G.-EU (separatore ; o ,): tipi di oggetto → tipi di dato, codici unità → unità, testi di stato → etichette, settable → scrivibile.",
+            "main": "File EDE principale",
+            "states": "Testi di stato (facoltativo)",
+            "units": "Unità (facoltativo)"
+        },
+        "scan": { "help": "L'ultima scansione del gateway BACnet (dispositivi e oggetti) importata come un EDE." },
+        "bacnet": {
+            "machines": "Un'apparecchiatura per dispositivo",
+            "recognize": "Riconosci modello e ruoli dai nomi",
+            "alarms": "Allarmi alto/basso da hi-limit e low-limit"
+        },
+        "haystack": {
+            "help": "Importa una griglia Haystack (Zinc o JSON/Hayson): le righe equip diventano apparecchiature, le righe point tag sul gateway. Oppure esporta l'impianto.",
+            "grid": "Griglia Haystack",
+            "filter": "Filtro per l'esportazione",
+            "filter_hint": "Es. point and siteRef==@s.1 — and, or, not, ==, !=, <, >"
+        },
+        "rename": {
+            "help": "Trova e sostituisci sui nomi dei tag o delle apparecchiature selezionate, e aggiungi o togli marker Haystack.",
+            "field": "Cosa rinominare",
+            "find": "Trova",
+            "replace": "Sostituisci con",
+            "add_markers": "Marker da aggiungere",
+            "remove_markers": "Marker da togliere",
+            "summary": "{{selected}} tag selezionati: {{update}} da modificare, {{invalid}} non validi"
+        },
+        "delete": {
+            "help": "Elimina i tag selezionati con il loro storico. Si conferma con il numero esatto mostrato nell'anteprima.",
+            "machines": "Elimina anche le apparecchiature che restano senza tag",
+            "summary": "Verranno eliminati {{count}} tag e {{machines}} apparecchiature, con il loro storico.",
+            "done": "{{count}} tag eliminati."
+        },
+        "sel": {
+            "gateway": "Gateway",
+            "machine": "Apparecchiatura (contiene)",
+            "template": "Modello",
+            "role": "Ruolo",
+            "alias": "Nome tag (contiene)",
+            "regex": "Espressione regolare"
+        },
+        "preview": "Anteprima",
+        "refresh": "Ricalcola anteprima",
+        "back": "Indietro",
+        "apply": "Applica",
+        "again": "Nuova operazione",
+        "applied": "Applicato",
+        "admin_only": "Solo un amministratore può applicare.",
+        "need_file": "Scegli un file",
+        "only_changes": "Mostra solo ciò che cambia",
+        "nothing": "Niente da mostrare",
+        "truncated": "L'anteprima mostra solo le prime righe; il riepilogo le conta tutte.",
+        "missing_variables": "Variabili che nessuna istanza fornisce: {{vars}}",
+        "problems_one": "{{count}} problema",
+        "problems_other": "{{count}} problemi",
+        "line": "riga {{line}}",
+        "confirm": {
+            "title": "Applicare le modifiche?",
+            "delete_title": "Eliminare i tag selezionati?",
+            "description": "Tutto in un'unica transazione: o tutto o niente. I driver dei gateway coinvolti ricaricano i tag."
+        },
+        "summary": {
+            "machines_create": "Apparecchiature nuove",
+            "machines_update": "Apparecchiature modificate",
+            "create": "Tag nuovi",
+            "update": "Tag modificati",
+            "unchanged": "Invariati",
+            "alarms": "Allarmi",
+            "invalid": "Non validi",
+            "skipped": "Oggetti saltati"
+        },
+        "col": {
+            "action": "Esito",
+            "line": "Riga",
+            "machine": "Apparecchiatura",
+            "role": "Ruolo",
+            "name": "Nome",
+            "address": "Indirizzo",
+            "type": "Tipo",
+            "changes": "Modifiche / problemi",
+            "kind": "Oggetto",
+            "before": "Prima",
+            "after": "Dopo",
+            "markers": "Marker"
+        },
+        "kind": { "tag": "Tag", "machine": "Apparecchiatura", "apply": "Applicazione", "rename": "Rinomina", "delete": "Eliminazione" },
+        "action": {
+            "create": "Nuovo",
+            "update": "Modifica",
+            "unchanged": "Invariato",
+            "invalid": "Non valido",
+            "delete": "Elimina"
+        },
+        "report": {
+            "result": "Fatto: {{machines}} apparecchiature, {{created}} tag creati, {{updated}} modificati, {{alarms}} allarmi.",
+            "runs": "Ultime operazioni",
+            "no_runs": "Nessuna operazione ancora.",
+            "when": "Quando",
+            "what": "Cosa",
+            "who": "Chi",
+            "outcome": "Esito"
+        },
+        "problem": {
+            "required": "obbligatorio",
+            "too_long": "troppo lungo",
+            "bad_type": "tipo non valido (BOOL, INT, DINT, REAL, STRING)",
+            "bad_address": "indirizzo non valido per il driver",
+            "duplicate_address": "indirizzo ripetuto (vedi la riga indicata)",
+            "duplicate_machine": "apparecchiatura ripetuta",
+            "machine_invalid": "l'apparecchiatura non è valida",
+            "unknown_gateway": "gateway sconosciuto",
+            "ambiguous_gateway": "più gateway con questo nome: indica il sito o l'id",
+            "unknown_area": "area sconosciuta",
+            "ambiguous_area": "più aree con questo nome: indica il sito o l'id",
+            "protocol_mismatch": "il gateway non usa il protocollo del modello",
+            "unknown_placeholder": "variabile non definita",
+            "not_a_number": "la variabile non è un numero intero",
+            "bad_placeholder": "segnaposto non valido",
+            "missing_value": "valore mancante per la variabile",
+            "missing_column": "colonna mancante",
+            "bad_column": "nome di colonna non utilizzabile come variabile",
+            "duplicate_column": "colonna ripetuta",
+            "no_rows": "nessuna riga",
+            "too_many_rows": "troppe righe",
+            "too_many_points": "troppi punti in un'operazione",
+            "unreadable_file": "file illeggibile",
+            "bad_instance": "istanza BACnet non valida",
+            "bad_object_type": "tipo di oggetto BACnet sconosciuto",
+            "bad_number": "numero non valido",
+            "unknown_state_text": "riferimento a testi di stato inesistente",
+            "no_address": "il punto non ha indirizzo (oeCode, bacnetCur)",
+            "unknown_equip": "equipRef verso un'apparecchiatura non presente nella griglia",
+            "scaling_range": "grezzo min e max uguali"
+        }
+    }
+}

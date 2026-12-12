@@ -1893,6 +1893,7 @@ func runAutoMigrations(db *sql.DB) error {
 	MigrateSequences(context.Background(), db)
 	// Building automation: schedules, calendars, scenes (docs/modules/AUTOMATION.md).
 	MigrateAutomation(context.Background(), db)
+	MigrateEngineering(context.Background(), db) // bulk engineering, EDE, Haystack (docs/modules/ENGINEERING.md)
 
 	log.Println("[DB] Auto-migrations completed successfully")
 	return nil

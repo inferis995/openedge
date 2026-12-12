@@ -150,6 +150,11 @@ const Sequences = "sequences"
 // on points of any protocol (docs/modules/AUTOMATION.md).
 const BuildingAutomation = "building_automation"
 
+// Engineering is bulk engineering of the Edifici/BMS pack: equipment made
+// from point templates in bulk, BACnet EDE import, Project Haystack tagging,
+// export and import (docs/modules/ENGINEERING.md).
+const Engineering = "engineering"
+
 // Packs in display order: the core first.
 var Packs = []Pack{
 	{Key: PackCore, Core: true,
@@ -380,6 +385,12 @@ var Catalog = []Module{
 			En: "Weekly time programs with holiday calendars and exceptions, scenes and operator overrides on points of any protocol (Modbus, KNX, OPC UA, MQTT, BACnet…), run by the server with a log of the writes."},
 		NavPaths:    []string{"/automation", "/automation/scenes", "/automation/calendars", "/automation/log"},
 		APIPrefixes: []string{"/api/automation"}},
+	{Key: Engineering, Pack: PackBuildings, Requires: []string{Equipment},
+		Name: Name{It: "Ingegneria massiva", En: "Bulk engineering"},
+		Description: Name{It: "Apparecchiature create in blocco da modelli di punti (foglio di istanze o intervallo numerico) con anteprima, applicazione in una transazione e riapplicazione idempotente; rinomina, ritaggatura ed eliminazione in blocco; import EDE BACnet; tag Project Haystack dai ruoli, export e import Zinc/JSON e API Haystack in lettura.",
+			En: "Equipment made in bulk from point templates (instance sheet or numeric range) with a preview, applied in one transaction and idempotent on re-apply; bulk rename, retag and delete; BACnet EDE import; Project Haystack tags from the roles, Zinc/JSON export and import and a read-only Haystack API."},
+		NavPaths:    []string{"/engineering"},
+		APIPrefixes: []string{"/api/engineering", "/api/haystack"}},
 
 	// ---- Analisi avanzata --------------------------------------------------
 	{Key: Forecast, Pack: PackAnalytics,

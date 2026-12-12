@@ -734,12 +734,12 @@ aapi() { # as the acceptance organization's operator
 		-H 'Content-Type: application/json' -H 'X-Organization-ID: 2' ${3:+-d "$3"}
 }
 mod_state() { python3 -c "import json; m={x['key']: x['enabled'] for x in json.load(open('$WORK/last.json'))['modules']}; print(' '.join(str(m[k]) for k in '$1'.split()))"; }
-check "the catalog, for any signed-in user" "200 buildings equipment schedules fdd sequences building_automation" \
+check "the catalog, for any signed-in user" "200 buildings equipment schedules fdd sequences building_automation engineering" \
 	"$(rapi GET /modules/catalog) $(python3 -c "import json; d=json.load(open('$WORK/last.json')); print('buildings', ' '.join(m['key'] for m in d['modules'] if m['pack']=='buildings'))")"
 check "a new organization has every module on" "True True True" "$(rapi GET "/organizations/$RIVAL/modules" > /dev/null; mod_state 'equipment schedules oee')"
 check "an organization's admin cannot switch its modules" 403 "$(rapi PUT "/organizations/$RIVAL/modules" '{"disable":["equipment"]}')"
 check "the core cannot be switched off" 400 "$(api PUT "/organizations/$RIVAL/modules" '{"disable":["trend"]}')"
-check "the global admin switches the buildings pack off for the rival (fdd needs equipment)" "200 ['equipment', 'schedules', 'fdd']" \
+check "the global admin switches the buildings pack off for the rival (fdd needs equipment)" "200 ['equipment', 'schedules', 'fdd', 'engineering']" \
 	"$(api PUT "/organizations/$RIVAL/modules" '{"disable":["equipment","schedules"]}') $(json '["disabled"]')"
 check "the rival's modules say so, its core stays on" "False False True True True" \
 	"$(rapi GET "/organizations/$RIVAL/modules" > /dev/null; mod_state 'equipment schedules trend synoptics i3x')"
