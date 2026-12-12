@@ -77,6 +77,10 @@ func ApplicationURI(name string) string {
 // valid for ten years: RSA 2048, the application URI and host names in the
 // subject alternative name, the key usages OPC UA requires.
 func GenerateIdentity(appURI string, hosts []string) (*Identity, error) {
+	return generateIdentity(appURI, hosts, "OpenEdge OPC UA client")
+}
+
+func generateIdentity(appURI string, hosts []string, commonName string) (*Identity, error) {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		return nil, err
@@ -91,7 +95,7 @@ func GenerateIdentity(appURI string, hosts []string) (*Identity, error) {
 	}
 	tmpl := x509.Certificate{
 		SerialNumber: serial,
-		Subject:      pkix.Name{CommonName: "OpenEdge OPC UA client", Organization: []string{"OpenEdge"}},
+		Subject:      pkix.Name{CommonName: commonName, Organization: []string{"OpenEdge"}},
 		NotBefore:    time.Now().Add(-time.Hour),
 		NotAfter:     time.Now().AddDate(10, 0, 0),
 		KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageContentCommitment |

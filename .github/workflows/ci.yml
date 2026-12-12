@@ -834,3 +834,21 @@ jobs:
               ghcr.io/inferis995/openedge/forecaster:latest
             cache-from: type=gha,scope=forecaster
             cache-to: type=gha,mode=max,scope=forecaster
+
+      # Optional too (compose profile "servers"): OpenEdge as a BACnet/IP
+      # device and an OPC UA server (docs/modules/PROTOCOL_SERVERS.md).
+      - name: Build protocol-server image
+        uses: Wandalen/wretry.action@v3
+        with:
+          attempt_limit: 4
+          attempt_delay: 120000
+          action: docker/build-push-action@v7
+          with: |
+            context: .
+            file: services/protocol-server/Dockerfile
+            push: ${{ github.ref == 'refs/heads/master' }}
+            tags: |
+              ghcr.io/inferis995/openedge/protocol-server:${{ github.sha }}
+              ghcr.io/inferis995/openedge/protocol-server:latest
+            cache-from: type=gha,scope=protocol-server
+            cache-to: type=gha,mode=max,scope=protocol-server
