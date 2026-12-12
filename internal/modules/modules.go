@@ -155,6 +155,19 @@ const BuildingAutomation = "building_automation"
 // export and import (docs/modules/ENGINEERING.md).
 const Engineering = "engineering"
 
+// Occupancy is the occupancy of spaces (people counters, presence, access
+// counts, bookings) with its automation hooks and utilization analytics, and
+// SpecialSystems the supervision of fire, intrusion, access, CCTV, elevators
+// and emergency lighting, both of the Edifici/BMS pack
+// (docs/modules/OCCUPANCY.md, docs/modules/SPECIAL_SYSTEMS.md); TenantBilling
+// the allocation of the meters' consumption to tenants with statements, of
+// the Energia pack (docs/modules/TENANT_BILLING.md).
+const (
+	Occupancy      = "occupancy"
+	SpecialSystems = "special_systems"
+	TenantBilling  = "tenant_billing"
+)
+
 // ShiftLog is the shift logbook with the shift handover of the Produzione
 // pack (docs/modules/SHIFT_LOG.md); SOE the high-resolution sequence of
 // events of the Utility pack (docs/modules/SOE.md).
@@ -173,7 +186,7 @@ var Packs = []Pack{
 		Description: Name{It: "OEE, turni, ricette, manutenzione programmata, KPI di produzione, ordini di produzione, pianificazione, fermi e batch ISA-88.", En: "OEE, shifts, recipes, planned maintenance, production KPIs, production orders, scheduling, downtime and ISA-88 batches."}},
 	{Key: PackBuildings,
 		Name:        Name{It: "Edifici/BMS", En: "Buildings/BMS"},
-		Description: Name{It: "Modelli di apparecchiatura, programmi orari BACnet e diagnostica dei guasti HVAC (FDD) per gli impianti degli edifici.", En: "Equipment templates, BACnet schedules and HVAC fault detection and diagnostics (FDD) for building services."}},
+		Description: Name{It: "Modelli di apparecchiatura, programmi orari BACnet e diagnostica dei guasti HVAC (FDD) per gli impianti degli edifici, occupazione degli spazi e sistemi speciali.", En: "Equipment templates, BACnet schedules and HVAC fault detection and diagnostics (FDD) for building services, space occupancy and special systems."}},
 	{Key: PackAnalytics,
 		Name:        Name{It: "Analisi avanzata", En: "Advanced analytics"},
 		Description: Name{It: "Previsioni dei tag e salute delle macchine.", En: "Tag forecasts and machine health."}},
@@ -182,8 +195,8 @@ var Packs = []Pack{
 		Description: Name{It: "Telecontrollo di siti remoti, reti idriche (bilancio, perdite notturne) e impianti rinnovabili (SunSpec, PR).", En: "Remote site telecontrol, water networks (balance, night leakage) and renewable plants (SunSpec, PR)."}},
 	{Key: PackEnergy,
 		Name: Name{It: "Energia", En: "Energy"},
-		Description: Name{It: "Gestione dell'energia ISO 50001: contatori, bilanci, fasce e costi, EnPI e baseline, CO₂, potenza di picco.",
-			En: "ISO 50001 energy management: meters, balances, bands and costs, EnPIs and baselines, CO₂, peak demand."}},
+		Description: Name{It: "Gestione dell'energia ISO 50001: contatori, bilanci, fasce e costi, EnPI e baseline, CO₂, potenza di picco; ripartizione dei consumi e addebito agli inquilini.",
+			En: "ISO 50001 energy management: meters, balances, bands and costs, EnPIs and baselines, CO₂, peak demand; tenant consumption allocation and billing."}},
 	{Key: PackQuality,
 		Name:        Name{It: "Qualità", En: "Quality"},
 		Description: Name{It: "Controllo statistico di processo (SPC) e tracciabilità dei lotti.", En: "Statistical process control (SPC) and lot traceability."}},
@@ -405,6 +418,18 @@ var Catalog = []Module{
 			En: "Equipment made in bulk from point templates (instance sheet or numeric range) with a preview, applied in one transaction and idempotent on re-apply; bulk rename, retag and delete; BACnet EDE import; Project Haystack tags from the roles, Zinc/JSON export and import and a read-only Haystack API."},
 		NavPaths:    []string{"/engineering"},
 		APIPrefixes: []string{"/api/engineering", "/api/haystack"}},
+	{Key: Occupancy, Pack: PackBuildings,
+		Name: Name{It: "Occupazione degli spazi", En: "Space occupancy"},
+		Description: Name{It: "Stato e conteggio delle persone per spazio da contapersone, presenza/PIR, controllo accessi, Wi-Fi/BLE e prenotazioni, con ritardi anti-rimbalzo; scenari e forzature dei programmi orari al cambio di stato; utilizzo, picchi, mappa giorno × ora, spazi sottoutilizzati e kWh per occupante.",
+			En: "State and people count per space from people counters, presence/PIR, access control, Wi-Fi/BLE and bookings, debounced; scenes and time program overrides on a change of state; utilization, peaks, weekday × hour heatmap, under-used spaces and kWh per occupant."},
+		NavPaths:    []string{"/occupancy", "/occupancy/analytics"},
+		APIPrefixes: []string{"/api/occupancy"}},
+	{Key: SpecialSystems, Pack: PackBuildings,
+		Name: Name{It: "Sistemi speciali", En: "Special systems"},
+		Description: Name{It: "Supervisione di rivelazione incendi, antintrusione, controllo accessi, TVCC, ascensori e illuminazione di emergenza: zone e dispositivi da tag di qualsiasi protocollo o da eventi (webhook con mappatura JSON), stati normalizzati, allarmi ISA-18.2 per priorità (incendio prima di intrusione prima di guasto), cruscotto per sito, telecamera collegata all'evento. Sola lettura salvo comandi abilitati e registrati; non sostituisce la centrale certificata EN 54.",
+			En: "Supervision of fire detection, intrusion, access control, CCTV, elevators and emergency lighting: zones and devices from tags of any protocol or from events (webhook with a JSON mapping), normalized states, ISA-18.2 alarms by priority (fire before intrusion before fault), dashboard per site, the related camera on each event. Read-only unless commands are enabled and audited; it does not replace the EN 54 certified panel."},
+		NavPaths:    []string{"/special-systems", "/special-systems/config"},
+		APIPrefixes: []string{"/api/special-systems"}},
 
 	// ---- Analisi avanzata --------------------------------------------------
 	{Key: Forecast, Pack: PackAnalytics,
@@ -442,6 +467,12 @@ var Catalog = []Module{
 			En: "Meter tree with balance and unmetered share, carriers and conversion factors, tariffs by band, cost centers, EnPIs and baselines (ISO 50006) with CUSUM, Scope 1 and 2 CO₂, quarter-hour forecast and peak demand alarm."},
 		NavPaths:    []string{"/energy", "/energy/meters", "/settings/modules/energy"},
 		APIPrefixes: []string{"/api/energy"}},
+	{Key: TenantBilling, Pack: PackEnergy, Requires: []string{Energy},
+		Name: Name{It: "Ripartizione consumi e addebito inquilini", En: "Tenant energy billing"},
+		Description: Name{It: "Inquilini e unità con superficie, contatori dell'Energia assegnati per quota o come contatore virtuale (generale meno sottocontatori), parti comuni per m² o in proporzione ai consumi, tariffe monorarie o F1/F2/F3 con festività, quote fisse e IVA, rendiconti PDF e CSV bloccati all'emissione con note di credito e debito, sostituzioni e giri del contatore, dati mancanti stimati e segnalati. Non è fatturazione elettronica.",
+			En: "Tenants and units with their area, Energy meters assigned by share or as a virtual meter (main minus sub-meters), common areas by m² or by consumption ratio, flat or F1/F2/F3 tariffs with holidays, fixed fees and VAT, PDF and CSV statements locked when issued with credit and debit notes, meter replacements and rollovers, missing data estimated and flagged. Not e-invoicing."},
+		NavPaths:    []string{"/tenant-billing", "/tenant-billing/setup"},
+		APIPrefixes: []string{"/api/tenant-billing"}},
 	// ---- Qualità -----------------------------------------------------------
 	{Key: Quality, Pack: PackQuality,
 		Name: Name{It: "SPC", En: "SPC"},

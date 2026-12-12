@@ -906,6 +906,7 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 	tools = append(tools, customFieldTools()...)
 	tools = append(tools, buildingsTools()...)
 	tools = append(tools, automationTools()...)
+	tools = append(tools, tenantsOccupancySpecialTools()...)
 	tools = append(tools, complianceTools()...)
 	tools = append(tools, qualityLaborTools()...)
 	tools = append(tools, batchTools()...)
@@ -1180,6 +1181,9 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		return out, err
 	}
 	if out, ok, err := s.automationTool(name, args); ok {
+		return out, err
+	}
+	if out, ok, err := s.tenantsOccupancySpecialTool(name, args); ok {
 		return out, err
 	}
 	if out, ok, err := s.complianceTool(name, args); ok {

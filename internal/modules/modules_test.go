@@ -78,11 +78,11 @@ func TestCoreAndPacks(t *testing.T) {
 	want := map[string][]string{
 		PackProduction: {OEE, Shifts, Recipes, Maintenance, KPIs, ProductionOrders, Downtime, Batch, Scheduling, CMMS, Labor, ShiftLog},
 		PackQuality:    {Quality, Traceability, QualityNC},
-		PackBuildings:  {Equipment, Schedules, FDD, Sequences, BuildingAutomation, Engineering},
+		PackBuildings:  {Equipment, Schedules, FDD, Sequences, BuildingAutomation, Engineering, Occupancy, SpecialSystems},
 		PackAirport:    {Airport},
 		PackUtility:    {Grid, Water, Renewables, SOE},
 		PackAnalytics:  {Forecast},
-		PackEnergy:     {Energy},
+		PackEnergy:     {Energy, TenantBilling},
 		PackCompliance: {DataIntegrity, ESignature, HACCP},
 		PackOTSecurity: {Assessment, NIS2Incidents, SIEMExport, OTAssets, OTZones, OTIDS, OTRisk},
 	}
@@ -130,6 +130,13 @@ func TestCoreAndPacks(t *testing.T) {
 	if got := Dependencies(ESignature); !reflect.DeepEqual(got, []string{DataIntegrity}) {
 		t.Errorf("esignature requires %v", got)
 	}
+	// Tenant billing allocates the Energia pack's meters.
+	if got := Dependencies(TenantBilling); !reflect.DeepEqual(got, []string{Energy}) {
+		t.Errorf("tenant_billing requires %v", got)
+	}
+	if got := Dependencies(Occupancy); len(got) != 0 {
+		t.Errorf("occupancy requires %v, want nothing (the automation hooks are optional)", got)
+	}
 	if got := Dependencies(HACCP); len(got) != 0 {
 		t.Errorf("haccp requires %v, want nothing (signatures are optional)", got)
 	}
@@ -162,6 +169,8 @@ func TestResolve(t *testing.T) {
 		{"fdd on brings equipment back", []string{Equipment, FDD}, []string{FDD}, nil, []string{}},
 		{"maintenance off takes the cmms", nil, nil, []string{Maintenance}, []string{Maintenance, CMMS}},
 		{"the Aeroporti pack off alone", nil, nil, []string{Airport}, []string{Airport}},
+		{"energy off takes tenant billing", nil, nil, []string{Energy}, []string{Energy, TenantBilling}},
+		{"tenant billing on brings energy back", []string{Energy, TenantBilling}, []string{TenantBilling}, nil, []string{}},
 		{"the audit trail off takes the signatures", nil, nil, []string{DataIntegrity}, []string{DataIntegrity, ESignature}},
 		{"signatures on bring the audit trail back", []string{DataIntegrity, ESignature}, []string{ESignature}, nil, []string{}},
 		{"unknown keys dropped", []string{"nope"}, []string{"nope"}, []string{"nope"}, []string{}},
@@ -192,6 +201,9 @@ func TestOwnerOfRoute(t *testing.T) {
 		"/api/organizations/:id/mqtt-forwards/:fid":                  "mqtt",
 		"/api/organizations/:id/modules":                             "platform",
 		"/api/energy/meters/:id":                                     Energy,
+		"/api/tenant-billing/statements/:id/issue":                   TenantBilling,
+		"/api/occupancy/ingest/bookings":                             Occupancy,
+		"/api/special-systems/ingest/:key":                           SpecialSystems,
 		"/api/production-orders/:id/actions":                         ProductionOrders,
 		"/api/erp/connectors/:id/export.csv":                         ProductionOrders,
 		"/api/downtime/pareto":                                       Downtime,
