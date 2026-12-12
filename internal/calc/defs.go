@@ -58,6 +58,11 @@ const (
 	ActionFDD = "fdd"
 )
 
+// ActionSequence starts or aborts a sequence (internal/sequences,
+// docs/modules/SEQUENCES.md): sequence_id, command (start, the default, or
+// abort). core-api runs it like the other actions.
+const ActionSequence = "sequence"
+
 // When an action runs.
 const (
 	WhenActive  = "active"
@@ -85,6 +90,9 @@ type Action struct {
 	Message   string      `json:"message,omitempty"`
 	Channels  []string    `json:"channels,omitempty"`
 	WebhookID int         `json:"webhook_id,omitempty"`
+	// SequenceID and Command: a sequence action's.
+	SequenceID int    `json:"sequence_id,omitempty"`
+	Command    string `json:"command,omitempty"`
 }
 
 // RunsOn says whether the action runs on a transition to state.
@@ -157,8 +165,16 @@ func ValidateAction(a *Action) error {
 		if a.WebhookID < 0 {
 			return fmt.Errorf("webhook_id is an id")
 		}
+	case ActionSequence:
+		a.Command = strings.ToLower(strings.TrimSpace(a.Command))
+		if a.SequenceID <= 0 {
+			return fmt.Errorf("a sequence action needs the sequence (sequence_id)")
+		}
+		if a.Command != "" && a.Command != "start" && a.Command != "abort" {
+			return fmt.Errorf("a sequence action's command is start or abort, not %q", a.Command)
+		}
 	default:
-		return fmt.Errorf("unknown action %q (write, alarm, notify, webhook)", a.Type)
+		return fmt.Errorf("unknown action %q (write, alarm, notify, webhook, sequence)", a.Type)
 	}
 	return nil
 }

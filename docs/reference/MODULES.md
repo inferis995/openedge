@@ -52,6 +52,7 @@ della piattaforma (`docs/deploy/HIGH_AVAILABILITY.md`), non un modulo.
 | Edifici/BMS (`buildings`) | `equipment` | | `/api/equipment` | pulsanti nel pannello BACnet |
 | | `schedules` | | `/api/gateways/:id/bacnet/devices/:device/schedules` | pulsante nel pannello BACnet |
 | | `fdd` | `equipment` | `/api/fdd` | `/fdd`, `/fdd/equipment` ([BUILDINGS.md](../modules/BUILDINGS.md)) |
+| | `sequences` | | `/api/interlocks`, `/api/sequences`, `/api/sequence-runs` | `/interlocks`, `/sequences` ([SEQUENCES.md](../modules/SEQUENCES.md)) |
 | Analisi avanzata (`analytics`) | `forecast` | | `/api/forecast`, `/api/tags/:id/forecast` | `/forecasts` |
 | Utility (`utility`, [UTILITY.md](../modules/UTILITY.md)) | `grid` | | `/api/utility/sites` | `/remote-sites` |
 | | `water` | | `/api/utility/water` | `/water` |

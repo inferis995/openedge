@@ -1450,6 +1450,8 @@ func main() {
 		// Advanced buildings: HVAC fault detection, the Aeroporti pack, the
 		// CMMS (docs/modules/BUILDINGS.md, docs/modules/AIRPORT.md, docs/modules/CMMS.md).
 		registerBuildings(router, database, mqttClient, haNode)
+		// Supervisory interlocks and start/stop sequences (docs/modules/SEQUENCES.md).
+		registerSequences(router, database, mqttClient, redisClient, haNode)
 		// The Compliance pack: audit trail, signatures, retention, HACCP
 		// (docs/modules/COMPLIANCE.md).
 		registerCompliance(router, database, authService, redisClient)
@@ -2370,6 +2372,13 @@ func sendWrite(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, value inter
 	if scaleErr != nil {
 		log.Printf("[WRITE CMD] REJECTED tag %d: %v", tag.ID, scaleErr)
 		return scaleErr
+	}
+	// The interlocks protecting the tag (docs/modules/SEQUENCES.md).
+	if ierr := handlers.CheckInterlocks(context.Background(), tag.ID, value, fmt.Sprintf("%s:org-%d", via, orgID)); ierr != nil {
+		log.Printf("[WRITE CMD] REJECTED tag %d: %v", tag.ID, ierr)
+		audit.LogSystem(db, fmt.Sprintf("%s:org-%d", via, orgID), audit.Entry{Action: "tag.write", Success: false, Details: map[string]interface{}{
+			"org_id": orgID, "tag_id": tag.ID, "code": tag.Code, "value": value, "via": via, "topic": topic, "error": ierr.Error()}})
+		return ierr
 	}
 
 	// The command keeps the moment the caller issued it, when the caller said

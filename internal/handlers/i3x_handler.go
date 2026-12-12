@@ -820,6 +820,10 @@ func (h *I3XHandler) WritePropertyValue(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"code": "OUT_OF_RANGE", "message": scaleErr.Error()})
 		return
 	}
+	if err := CheckInterlocks(c.Request.Context(), tagID, req.Value, writeSource(c, "i3x")); err != nil {
+		interlockRefused(c, err)
+		return
+	}
 
 	cmd := models.NewWriteCommand(tagID, code, deviceValue, dataType)
 
