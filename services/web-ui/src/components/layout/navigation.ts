@@ -16,6 +16,7 @@ import type { LucideIcon } from 'lucide-react';
 import { laborNavItems, qualityLaborSettingsItems, qualitySection } from './navQualityLabor';
 import { batchNavItems } from './navigation.batch';
 import { sequencesNavItems } from './navigation.sequences';
+import { shiftLogNavItem, soeNavItem } from './navigation.shiftlog';
 import { assessmentSettingsItems, otSecuritySection } from './navAssessment';
 import { nis2NavItems, nis2SettingsItems } from './navNis2';
 import { otAssetsSettingsItems, withOtAssets } from './navOtAssets';
@@ -272,6 +273,7 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
                 ...schedulingNavItems,
                 { key: 'nav.downtime', path: '/downtime', icon: PauseCircle, hint: 'nav.hint.downtime' },
                 ...laborNavItems,
+                shiftLogNavItem,
                 ...batchNavItems,
                 { key: 'nav.articles', path: '/articles', icon: PackageSearch, hint: 'nav.hint.articles' },
                 { key: 'nav.shifts', path: '/shifts', icon: Clock, hint: 'nav.hint.shifts' },
@@ -317,6 +319,7 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
                 { key: 'nav.remote_sites', path: '/remote-sites', icon: RadioTower, hint: 'nav.hint.remote_sites' },
                 { key: 'nav.water', path: '/water', icon: Droplets, hint: 'nav.hint.water' },
                 { key: 'nav.pv', path: '/pv', icon: Sun, hint: 'nav.hint.pv' },
+                soeNavItem,
             ],
         },
         {
