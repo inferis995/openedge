@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lib/pq"
+
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 )
@@ -334,6 +336,10 @@ func (e *Engine) operate(ctx context.Context, org, id int, by *int, kind string,
 // protects costs one indexed query.
 func (e *Engine) Check(ctx context.Context, tagID int, value interface{}, source string) error {
 	list, err := e.queryInterlocks(ctx, `i.target_tag_id = $1 AND i.enabled`, tagID)
+	var pe *pq.Error
+	if errors.As(err, &pe) && pe.Code == "42P01" {
+		return nil // no interlocks table yet: there can be no interlock
+	}
 	if err != nil {
 		// The check could not be made: refuse rather than write past it.
 		return &BlockedError{Interlock: "?", Condition: "?", Reason: "the interlocks could not be read: " + err.Error()}

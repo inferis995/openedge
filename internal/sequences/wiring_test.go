@@ -11,16 +11,20 @@ import (
 // The interlocks are enforced where each publisher of a write converts the
 // value, not in one function every write calls: there are several publishers
 // (the tag write, i3X, the recipe load, core-api's sendWrite). This test reads
-// them: a file that builds a write command with a value must call the check,
+// every internal package and core-api: a file that builds a write command with a value must call the check,
 // or a new path to the PLC would write past every permissive.
 
 var writeCommand = regexp.MustCompile(`NewWriteCommand\(([^,()]+(\([^()]*\))?),\s*([^,()]+(\([^()]*\))?),\s*([^,()]+)`)
 
 func TestEveryPublisherChecksTheInterlocks(t *testing.T) {
 	var files []string
-	for _, g := range []string{"../handlers/*.go", "../../services/core-api/*.go"} {
+	for _, g := range []string{"../*/*.go", "../../services/core-api/*.go"} {
 		m, _ := filepath.Glob(g)
-		files = append(files, m...)
+		for _, f := range m {
+			if !strings.Contains(f, "/models/") { // where the command is defined
+				files = append(files, f)
+			}
+		}
 	}
 	publishers := 0
 	for _, f := range files {

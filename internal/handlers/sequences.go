@@ -180,7 +180,7 @@ func (h *SequencesHandler) SaveInterlock(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var in sequences.Interlock
+	in := sequences.Interlock{Enabled: true, Latching: true} // what an absent field means
 	if err := c.ShouldBindJSON(&in); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -382,7 +382,7 @@ func (h *SequencesHandler) SaveSequence(c *gin.Context) {
 	if !ok {
 		return
 	}
-	var s sequences.Sequence
+	s := sequences.Sequence{Enabled: true}
 	if err := c.ShouldBindJSON(&s); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
