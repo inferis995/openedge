@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strconv"
 	"strings"
 	"time"
 
@@ -246,8 +247,8 @@ func (f *Follower) Follow(ctx context.Context, org int) error {
 	if err != nil {
 		return err
 	}
-	until := now.Add(-settle)
-	if err = f.followAlarms(ctx, org, &st, alarmCur.Time, until); err != nil {
+	until, err := f.followAlarms(ctx, org, &st, alarmCur.Time, now.Add(-settle))
+	if err != nil {
 		return err
 	}
 	_, err = db.ExecContext(ctx, `UPDATE shift_log_settings SET audit_cursor = $2, alarm_cursor = $3 WHERE org_id = $1`, org, lastSeq, until)
@@ -259,9 +260,14 @@ func (f *Follower) followAudit(ctx context.Context, org int, st *Settings, after
 	for k := range auditActions {
 		actions = append(actions, "'"+k+"'")
 	}
+	// The head first: what is written while this reads is read next time.
+	var head int64
+	if err := f.Store.DB.QueryRowContext(ctx, `SELECT COALESCE(MAX(chain_seq), 0) FROM audit_logs WHERE COALESCE(org_id, 0) = $1`, org).Scan(&head); err != nil {
+		return after, err
+	}
 	rows, err := f.Store.DB.QueryContext(ctx, `SELECT chain_seq, created_at, user_id, COALESCE(username, ''), action, details
-		FROM audit_logs WHERE COALESCE(org_id, 0) = $1 AND chain_seq > $2 AND success
-		AND action IN (`+strings.Join(actions, ",")+`) ORDER BY chain_seq LIMIT 500`, org, after)
+		FROM audit_logs WHERE COALESCE(org_id, 0) = $1 AND chain_seq > $2 AND chain_seq <= $3 AND success
+		AND action IN (`+strings.Join(actions, ",")+`) ORDER BY chain_seq LIMIT 500`, org, after, head)
 	if err != nil {
 		return after, err
 	}
@@ -291,19 +297,21 @@ func (f *Follower) followAudit(ctx context.Context, org int, st *Settings, after
 		}
 		last = recs[i].Seq
 	}
-	if len(recs) < 500 {
-		// Past the actions not followed too.
-		var head int64
-		if err := f.Store.DB.QueryRowContext(ctx, `SELECT COALESCE(MAX(chain_seq), 0) FROM audit_logs WHERE COALESCE(org_id, 0) = $1`, org).Scan(&head); err == nil && head > last {
-			last = head
-		}
+	if len(recs) < 500 && head > last {
+		// Past the actions not followed too, up to the head read before.
+		last = head
 	}
 	return last, nil
 }
 
-func (f *Follower) followAlarms(ctx context.Context, org int, st *Settings, from, until time.Time) error {
+// alarmBatch is the most alarm transitions read at a time.
+const alarmBatch = 1000
+
+// followAlarms writes the alarm entries in (from, until] and answers how far
+// it got: until, or the last transition read when there were more.
+func (f *Follower) followAlarms(ctx context.Context, org int, st *Settings, from, until time.Time) (time.Time, error) {
 	if !until.After(from) {
-		return nil
+		return from, nil
 	}
 	rows, err := f.Store.DB.QueryContext(ctx, `
 		SELECT e.id, e.tag_id, COALESCE(t.alias, ''), e.alarm_type, e.severity, COALESCE(e.message, ''), 'raise', e.trigger_time, '', ''
@@ -316,16 +324,16 @@ func (f *Follower) followAlarms(ctx context.Context, org int, st *Settings, from
 		FROM alarm_events e JOIN tags t ON t.id = e.tag_id JOIN gateways g ON g.id = t.gateway_id
 		JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id
 		WHERE s.org_id = $1 AND e.trigger_time > $2::timestamptz - INTERVAL '7 days' AND e.ack_time > $2 AND e.ack_time <= $3
-		ORDER BY 8 LIMIT 1000`, org, from, until)
+		ORDER BY 8 LIMIT `+strconv.Itoa(alarmBatch), org, from, until)
 	if err != nil {
-		return err
+		return from, err
 	}
 	var recs []AlarmRecord
 	for rows.Next() {
 		var r AlarmRecord
 		if serr := rows.Scan(&r.ID, &r.TagID, &r.Alias, &r.Type, &r.Severity, &r.Message, &r.Transition, &r.At, &r.By, &r.Comment); serr != nil {
 			_ = rows.Close()
-			return serr
+			return from, serr
 		}
 		recs = append(recs, r)
 	}
@@ -333,9 +341,12 @@ func (f *Follower) followAlarms(ctx context.Context, org int, st *Settings, from
 	for i := range recs {
 		if in := AutoFromAlarm(st, &recs[i]); in != nil {
 			if _, err := f.Store.Append(ctx, org, in); err != nil {
-				return err
+				return from, err
 			}
 		}
 	}
-	return nil
+	if len(recs) == alarmBatch {
+		return recs[len(recs)-1].At, nil
+	}
+	return until, nil
 }

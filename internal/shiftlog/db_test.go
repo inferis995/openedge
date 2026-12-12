@@ -219,3 +219,64 @@ func TestAutoEntriesFromAuditAndAlarms(t *testing.T) {
 		t.Fatalf("ack: %+v", in)
 	}
 }
+
+func TestFollowerWritesAutomaticEntriesOnce(t *testing.T) {
+	conn := testDB(t)
+	ctx := context.Background()
+	for _, q := range []string{
+		`CREATE TABLE audit_logs (id SERIAL PRIMARY KEY, org_id INT, chain_seq BIGINT, created_at TIMESTAMPTZ DEFAULT NOW(),
+			user_id INT, username TEXT, action TEXT, details JSONB, success BOOLEAN)`,
+		`CREATE TABLE alarm_events (id SERIAL, tag_id INT, alarm_type TEXT, severity TEXT, message TEXT, trigger_time TIMESTAMPTZ,
+			clear_time TIMESTAMPTZ, ack_time TIMESTAMPTZ, bg_ack_user TEXT, ack_comment TEXT NOT NULL DEFAULT '')`,
+		`INSERT INTO audit_logs (org_id, chain_seq, user_id, username, action, details, success) VALUES (1, 1, 3, 'mario', 'tag.write', '{"tag_id": 1}', true)`,
+	} {
+		if _, err := conn.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t0 := time.Now().Add(-time.Hour).Truncate(time.Second)
+	clock := t0
+	s := &Store{DB: conn, Now: func() time.Time { return clock }}
+	f := &Follower{Store: s}
+	// The first pass starts from here: the write already audited is not back-filled.
+	if err := f.Follow(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO audit_logs (org_id, chain_seq, user_id, username, action, details, success) VALUES
+			(1, 2, 3, 'mario', 'tag.write', '{"tag_id": 1, "code": "SP1", "value": 42}', true),
+			(1, 3, NULL, 'rule:org-1', 'tag.write', '{"tag_id": 1}', true),
+			(1, 4, 3, 'mario', 'interlock.bypass', '{"interlock_id": 2, "reason": "taratura"}', true),
+			(1, 5, 3, 'mario', 'user.login', '{}', true)`,
+	} {
+		if _, err := conn.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := conn.ExecContext(ctx, `INSERT INTO alarm_events (tag_id, alarm_type, severity, message, trigger_time, ack_time, bg_ack_user, ack_comment)
+		VALUES (1, 'high', 'critical', 'Pressione alta', $1, $2, 'luigi', 'visto'), (1, 'high', 'warning', 'lieve', $1, NULL, NULL, '')`,
+		t0.Add(time.Second), t0.Add(2*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	clock = t0.Add(10 * time.Second)
+	for i := 0; i < 2; i++ { // twice: nothing written again
+		if err := f.Follow(ctx, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, err := s.List(ctx, 1, &Filter{Kind: KindAuto, From: &time.Time{}, Ascending: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sources []string
+	for _, e := range list {
+		sources = append(sources, e.Source)
+	}
+	want := "alarm:1:raise alarm:1:ack audit:2 audit:4" // in the order they happened
+	if strings.Join(sources, " ") != want {
+		t.Fatalf("automatic entries %v, want %s", sources, want)
+	}
+	if res, _ := s.Verify(ctx, 1); !res.OK {
+		t.Fatalf("chain: %+v", res)
+	}
+}
