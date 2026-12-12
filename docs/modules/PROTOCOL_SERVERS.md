@@ -269,7 +269,16 @@ memoria ripartono vuote, i client OPC UA si riconnettono).
 - **Protezioni del dispositivo**: limite di richieste per indirizzo IP (50/s,
   raffiche fino a 100; oltre, `Abort out-of-resources`), al massimo 1000
   sottoscrizioni COV, scritture solo su `present-value` di punti scrivibili,
-  e su quelli passano comunque interblocchi, scalatura e audit.
+  e su quelli passano comunque interblocchi, scalatura e audit. Su UDP
+  l'indirizzo del mittente si può falsificare: una sottoscrizione COV fatta a
+  nome di un altro indirizzo gli manda le notifiche. È un limite del
+  protocollo, contenuto dal tetto alle sottoscrizioni e dalla segregazione
+  della rete.
+- **L'endpoint interno** `/api/protocol-servers/internal/write` sta sotto
+  `/api` come le altre API, quindi dietro il proxy è raggiungibile: lo
+  protegge solo il token (confronto a tempo costante, limite di richieste),
+  e anche con il token core-api esegue soltanto scritture che la
+  configurazione dell'organizzazione permette.
 - **OPC UA**: cifratura obbligatoria, utenti propri, lista dei certificati
   attendibili, blocco dei tentativi, limiti di sessioni e richieste (vedi
   sopra). Non abilitare None o l'accesso anonimo fuori dal laboratorio.
