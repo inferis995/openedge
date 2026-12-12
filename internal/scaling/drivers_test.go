@@ -78,7 +78,7 @@ func TestEveryDriverLoadsTagsThroughTheSharedColumnList(t *testing.T) {
 var publishEntryPoints = map[string][]string{
 	"driver-s7":      {"publishDual"},
 	"driver-modbus":  {"publishDual"},
-	"driver-opcua":   {"publishTagValue"},
+	"driver-opcua":   {"publishTagValueAt"},
 	"driver-mqtt":    {"publishDual"},
 	"driver-redis":   {"publishDual"},
 	"driver-lorawan": {"publishFields"},
@@ -137,7 +137,7 @@ func TestAnyFunctionBuildingTheWirePayloadKnowsAboutTheConversion(t *testing.T) 
 	}
 }
 
-var publishWithFlag = regexp.MustCompile(`\.Publish\([^\n]*sc\.Enabled\)`)
+var publishWithFlag = regexp.MustCompile(`\.Publish(Source)?\([^\n]*sc\.Enabled[,)]`)
 
 var publishDualBody = regexp.MustCompile(`(?s)func \(d \*Driver\) publishDual\(.*?\n\}\n`)
 

@@ -159,6 +159,13 @@ func (p *Publisher) SetTopics(t map[int]string) {
 // and as Sparkplug (unless the mode is legacy_only). euScaled says the value
 // is in engineering units already.
 func (p *Publisher) Publish(tagID int, value interface{}, quality int, ts int64, euScaled bool) error {
+	return p.PublishSource(tagID, value, quality, ts, euScaled, 0)
+}
+
+// PublishSource is Publish with the device's own time stamp of the value,
+// in microseconds (0: the device gave none). It travels on the namespace as
+// the payload's optional sts field (models.TagPayload.SourceUs).
+func (p *Publisher) PublishSource(tagID int, value interface{}, quality int, ts int64, euScaled bool, sourceUs int64) error {
 	if p == nil {
 		return fmt.Errorf("no publisher")
 	}
@@ -181,7 +188,7 @@ func (p *Publisher) Publish(tagID int, value interface{}, quality int, ts int64,
 		return fmt.Errorf("tag %d has no namespace topic yet", tagID)
 	}
 	return uns.PublishValue(p.mqtt, topic, models.TagPayload{
-		TagID: tagID, OrgID: org, Value: value, Timestamp: ts, Quality: quality, EUScaled: euScaled,
+		TagID: tagID, OrgID: org, Value: value, Timestamp: ts, Quality: quality, EUScaled: euScaled, SourceUs: sourceUs,
 	})
 }
 

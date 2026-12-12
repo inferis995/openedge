@@ -1893,6 +1893,8 @@ func runAutoMigrations(db *sql.DB) error {
 	MigrateSequences(context.Background(), db)
 	// Building automation: schedules, calendars, scenes (docs/modules/AUTOMATION.md).
 	MigrateAutomation(context.Background(), db)
+	// Shift logbook and sequence of events (docs/modules/SHIFT_LOG.md, docs/modules/SOE.md).
+	MigrateShiftLogSOE(context.Background(), db)
 
 	log.Println("[DB] Auto-migrations completed successfully")
 	return nil

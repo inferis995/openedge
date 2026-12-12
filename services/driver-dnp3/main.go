@@ -359,7 +359,7 @@ func (d *Driver) onState(up bool, addr string, err error) {
 		now := time.Now()
 		for i := range cfg.Tags {
 			if ref, perr := dnp3.ParsePointRef(cfg.Tags[i].Code); perr == nil && ref.Type != 0 {
-				d.report(&cfg.Tags[i], nil, dnp3.QualityBad, now, false)
+				d.report(&cfg.Tags[i], nil, dnp3.QualityBad, now, false, false)
 			}
 		}
 	}
@@ -414,7 +414,7 @@ func (d *Driver) onMeasurements(ms []dnp3.Measurement, unsolicited bool, receive
 			ts = m.Time
 		}
 		for _, p := range points[dnp3.MeasurementKey(m.Type, m.Index)] {
-			d.report(p.tag, dnp3.TagValue(m, p.tag.DataType), dnp3.QualityOf(m), ts, m.Event)
+			d.report(p.tag, dnp3.TagValue(m, p.tag.DataType), dnp3.QualityOf(m), ts, m.Event, !m.Time.IsZero())
 		}
 	}
 }
@@ -441,8 +441,9 @@ func kindOf(t dnp3.PointType) string {
 
 // report publishes a tag's value: an event always (it happened, at its
 // time), a value read by interrogation when it changed (or its quality
-// did). The tag's alarms run on it.
-func (d *Driver) report(tag *models.Tag, value interface{}, quality int, ts time.Time, event bool) {
+// did). The tag's alarms run on it. sourced: ts is the station's own time
+// stamp, which travels as the payload's sts (the sequence of events).
+func (d *Driver) report(tag *models.Tag, value interface{}, quality int, ts time.Time, event, sourced bool) {
 	d.prevMu.Lock()
 	prev, seen := d.previous[tag.ID]
 	if value == nil {
@@ -475,7 +476,11 @@ func (d *Driver) report(tag *models.Tag, value interface{}, quality int, ts time
 	}
 	if publish {
 		sc := scaling.FromTag(tag)
-		if err := d.pub.Publish(tag.ID, scaling.Apply(value, sc), quality, ts.UnixMilli(), sc.Enabled); err != nil {
+		var sourceUs int64
+		if sourced {
+			sourceUs = ts.UnixMicro()
+		}
+		if err := d.pub.PublishSource(tag.ID, scaling.Apply(value, sc), quality, ts.UnixMilli(), sc.Enabled, sourceUs); err != nil {
 			log.Printf("%s publish %s: %v", logPrefix, tag.Alias, err)
 		}
 	}

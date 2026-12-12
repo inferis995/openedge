@@ -114,7 +114,10 @@ Ogni valore è pubblicato **con retain**, QoS 1 (`uns.PublishValue`): un
 client che si collega legge subito il valore corrente di ogni misura. Il
 payload è il `models.TagPayload` della piattaforma come prima (`tag_id`,
 `org_id`, `v`, `ts`, `q`, `eu`), quindi la logica dell'historian e di
-core-api non cambia; l'unità e il resto stanno in `_meta`.
+core-api non cambia; l'unità e il resto stanno in `_meta`. Il campo
+facoltativo `sts` porta l'ora del dispositivo in microsecondi quando il
+protocollo la fornisce (IEC 104, DNP3, OPC UA): chi non lo conosce lo ignora,
+un payload senza `sts` vale come prima ([SOE.md](../modules/SOE.md)).
 
 Un messaggio con retain resta sul broker finché non viene cancellato, quindi
 i topic che non nominano più nulla vanno cancellati (un payload vuoto con

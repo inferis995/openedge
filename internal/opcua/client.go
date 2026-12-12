@@ -261,23 +261,33 @@ func (c *Client) Browse(parentNodeID string) ([]NodeInfo, error) {
 
 // ReadValue reads the current value of a node
 func (c *Client) ReadValue(nodeID string) (interface{}, int, error) {
+	v, q, _, err := c.ReadValueAt(nodeID)
+	return v, q, err
+}
+
+// ReadValueAt reads the current value of a node with the server's
+// SourceTimestamp: when the device (or the server on its behalf) last stamped
+// the value. The time is zero when the server returned none.
+func (c *Client) ReadValueAt(nodeID string) (interface{}, int, time.Time, error) {
+	var none time.Time
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	if !c.connected || c.client == nil {
-		return nil, 1, fmt.Errorf("not connected to OPC UA server")
+		return nil, 1, none, fmt.Errorf("not connected to OPC UA server")
 	}
 
 	nid, err := ua.ParseNodeID(nodeID)
 	if err != nil {
-		return nil, 1, fmt.Errorf("invalid node ID '%s': %w", nodeID, err)
+		return nil, 1, none, fmt.Errorf("invalid node ID '%s': %w", nodeID, err)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), c.config.Timeout)
 	defer cancel()
 
 	req := &ua.ReadRequest{
-		MaxAge: 2000,
+		MaxAge:             2000,
+		TimestampsToReturn: ua.TimestampsToReturnSource,
 		NodesToRead: []*ua.ReadValueID{
 			{
 				NodeID:      nid,
@@ -289,11 +299,11 @@ func (c *Client) ReadValue(nodeID string) (interface{}, int, error) {
 	resp, err := c.client.Read(ctx, req)
 	if err != nil {
 		c.handleConnectionError(err)
-		return nil, 1, fmt.Errorf("read failed: %w", err)
+		return nil, 1, none, fmt.Errorf("read failed: %w", err)
 	}
 
 	if len(resp.Results) == 0 {
-		return nil, 1, fmt.Errorf("no results returned")
+		return nil, 1, none, fmt.Errorf("no results returned")
 	}
 
 	result := resp.Results[0]
@@ -301,7 +311,7 @@ func (c *Client) ReadValue(nodeID string) (interface{}, int, error) {
 	// StatusBad* codes indicate a failed read. StatusUncertain* codes still
 	// carry a usable value and are propagated with quality=1 (UNCERTAIN).
 	if result.Status&ua.StatusBad == ua.StatusBad {
-		return nil, 1, fmt.Errorf("read returned status: %v", result.Status)
+		return nil, 1, none, fmt.Errorf("read returned status: %v", result.Status)
 	}
 
 	// Quality: 0 = good, 1 = uncertain
@@ -311,10 +321,14 @@ func (c *Client) ReadValue(nodeID string) (interface{}, int, error) {
 	}
 
 	if result.Value == nil {
-		return nil, 1, fmt.Errorf("read returned nil value (status: %v)", result.Status)
+		return nil, 1, none, fmt.Errorf("read returned nil value (status: %v)", result.Status)
 	}
 
-	return result.Value.Value(), quality, nil
+	src := none
+	if result.EncodingMask&ua.DataValueSourceTimestamp != 0 && !result.SourceTimestamp.IsZero() {
+		src = result.SourceTimestamp
+	}
+	return result.Value.Value(), quality, src, nil
 }
 
 // WriteValue writes a value to a node
