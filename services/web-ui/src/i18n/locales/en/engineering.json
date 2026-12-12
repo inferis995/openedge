@@ -1,0 +1,179 @@
+{
+    "engineering": {
+        "nav": {
+            "engineering": "Bulk engineering",
+            "engineering_hint": "Hundreds of AHUs and thousands of points from templates, BACnet EDE and Project Haystack"
+        },
+        "title": "Bulk engineering",
+        "description": "Create, rename and delete equipment and points in bulk: a preview first, then the apply in a single transaction.",
+        "step": { "source": "Source", "preview": "Preview and check", "report": "Report" },
+        "source": {
+            "template": "From a template",
+            "ede": "BACnet EDE",
+            "scan": "BACnet scan",
+            "haystack": "Project Haystack",
+            "rename": "Rename / retag",
+            "delete": "Delete"
+        },
+        "template": {
+            "help": "A point template lists the points of a unit, with name and address as patterns ({name}_TSu, {device}/AI:{offset+1}). The instances come from a CSV/XLSX sheet (one row per instance) or a numeric range.",
+            "label": "Template",
+            "editor": "Templates: draft from an equipment model, edit, save",
+            "model": "Equipment model",
+            "protocol": "Protocol",
+            "draft": "Make a draft",
+            "edit": "Edit the chosen template",
+            "save": "Save template",
+            "saved": "Template {{key}} saved"
+        },
+        "default_gateway": "Default gateway",
+        "any_gateway": "— none —",
+        "bacnet_gateway": "BACnet gateway",
+        "target_gateway": "Target gateway",
+        "instances": "Instances",
+        "mode": { "sheet": "From a CSV/XLSX sheet", "range": "From a numeric range" },
+        "sheet": "Instance sheet",
+        "sheet_hint": "Columns: name (required), gateway, site, area, line, description; any other column is a pattern variable.",
+        "range": {
+            "from": "From",
+            "to": "To",
+            "name": "Name (pattern of n)",
+            "vars": "Variables",
+            "vars_hint": "One per line: device={n+1000}"
+        },
+        "ede": {
+            "help": "B.I.G.-EU EDE files (; or , separator): object types → data types, unit codes → units, state texts → labels, settable → writable.",
+            "main": "EDE main file",
+            "states": "State texts (optional)",
+            "units": "Units (optional)"
+        },
+        "scan": { "help": "The BACnet gateway's last scan (devices and objects) imported as an EDE would be." },
+        "bacnet": {
+            "machines": "One unit per device",
+            "recognize": "Recognize model and roles from the names",
+            "alarms": "High/low alarms from hi-limit and low-limit"
+        },
+        "haystack": {
+            "help": "Import a Haystack grid (Zinc or JSON/Hayson): equip rows become units, point rows tags on the gateway. Or export the plant.",
+            "grid": "Haystack grid",
+            "filter": "Export filter",
+            "filter_hint": "E.g. point and siteRef==@s.1 — and, or, not, ==, !=, <, >"
+        },
+        "rename": {
+            "help": "Find and replace on the names of the selected tags or units, and add or remove Haystack markers.",
+            "field": "What to rename",
+            "find": "Find",
+            "replace": "Replace with",
+            "add_markers": "Markers to add",
+            "remove_markers": "Markers to remove",
+            "summary": "{{selected}} tags selected: {{update}} to change, {{invalid}} invalid"
+        },
+        "delete": {
+            "help": "Delete the selected tags with their history. Confirmed with the exact count shown in the preview.",
+            "machines": "Also delete the units left with no tag",
+            "summary": "{{count}} tags and {{machines}} units will be deleted, with their history.",
+            "done": "{{count}} tags deleted."
+        },
+        "sel": {
+            "gateway": "Gateway",
+            "machine": "Unit (contains)",
+            "template": "Template",
+            "role": "Role",
+            "alias": "Tag name (contains)",
+            "regex": "Regular expression"
+        },
+        "preview": "Preview",
+        "refresh": "Preview again",
+        "back": "Back",
+        "apply": "Apply",
+        "again": "New operation",
+        "applied": "Applied",
+        "admin_only": "Only an administrator can apply.",
+        "need_file": "Choose a file",
+        "only_changes": "Show only what changes",
+        "nothing": "Nothing to show",
+        "truncated": "The preview lists only the first rows; the summary counts them all.",
+        "missing_variables": "Variables no instance gives: {{vars}}",
+        "problems_one": "{{count}} problem",
+        "problems_other": "{{count}} problems",
+        "line": "line {{line}}",
+        "confirm": {
+            "title": "Apply the changes?",
+            "delete_title": "Delete the selected tags?",
+            "description": "All in one transaction: all of it or none of it. The drivers of the gateways involved reload their tags."
+        },
+        "summary": {
+            "machines_create": "New units",
+            "machines_update": "Changed units",
+            "create": "New tags",
+            "update": "Changed tags",
+            "unchanged": "Unchanged",
+            "alarms": "Alarms",
+            "invalid": "Invalid",
+            "skipped": "Objects skipped"
+        },
+        "col": {
+            "action": "Outcome",
+            "line": "Line",
+            "machine": "Unit",
+            "role": "Role",
+            "name": "Name",
+            "address": "Address",
+            "type": "Type",
+            "changes": "Changes / problems",
+            "kind": "Object",
+            "before": "Before",
+            "after": "After",
+            "markers": "Markers"
+        },
+        "kind": { "tag": "Tag", "machine": "Unit", "apply": "Apply", "rename": "Rename", "delete": "Delete" },
+        "action": {
+            "create": "New",
+            "update": "Change",
+            "unchanged": "Unchanged",
+            "invalid": "Invalid",
+            "delete": "Delete"
+        },
+        "report": {
+            "result": "Done: {{machines}} units, {{created}} tags created, {{updated}} changed, {{alarms}} alarms.",
+            "runs": "Last operations",
+            "no_runs": "No operation yet.",
+            "when": "When",
+            "what": "What",
+            "who": "Who",
+            "outcome": "Outcome"
+        },
+        "problem": {
+            "required": "required",
+            "too_long": "too long",
+            "bad_type": "invalid type (BOOL, INT, DINT, REAL, STRING)",
+            "bad_address": "address invalid for the driver",
+            "duplicate_address": "address repeated (see the line given)",
+            "duplicate_machine": "unit repeated",
+            "machine_invalid": "the unit is invalid",
+            "unknown_gateway": "unknown gateway",
+            "ambiguous_gateway": "several gateways have this name: give the site or the id",
+            "unknown_area": "unknown area",
+            "ambiguous_area": "several areas have this name: give the site or the id",
+            "protocol_mismatch": "the gateway does not use the template's protocol",
+            "unknown_placeholder": "undefined variable",
+            "not_a_number": "the variable is not a whole number",
+            "bad_placeholder": "invalid placeholder",
+            "missing_value": "missing value for the variable",
+            "missing_column": "missing column",
+            "bad_column": "column name unusable as a variable",
+            "duplicate_column": "column repeated",
+            "no_rows": "no rows",
+            "too_many_rows": "too many rows",
+            "too_many_points": "too many points in one operation",
+            "unreadable_file": "unreadable file",
+            "bad_instance": "invalid BACnet instance",
+            "bad_object_type": "unknown BACnet object type",
+            "bad_number": "invalid number",
+            "unknown_state_text": "reference to missing state texts",
+            "no_address": "the point has no address (oeCode, bacnetCur)",
+            "unknown_equip": "equipRef to a unit not in the grid",
+            "scaling_range": "raw min and max are equal"
+        }
+    }
+}

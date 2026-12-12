@@ -212,17 +212,21 @@ func (s *Sheet) Blocking() bool {
 // Parse reads a CSV or XLSX file. The format is taken from the content, not
 // the name: an .xlsx is a ZIP archive and starts with "PK".
 func Parse(data []byte) *Sheet {
-	var records [][]string
-	var err error
-	if bytes.HasPrefix(data, []byte("PK\x03\x04")) {
-		records, err = readXLSX(data)
-	} else {
-		records, err = readCSV(data)
-	}
+	records, err := ReadRecords(data)
 	if err != nil {
 		return &Sheet{Problems: []Problem{{Code: CodeUnreadableFile, Value: err.Error()}}}
 	}
 	return fromRecords(records)
+}
+
+// ReadRecords reads the cells of a CSV (any of the usual separators) or XLSX
+// file, one record per spreadsheet row, blank rows kept so that record i is
+// line i+1. Other importers (internal/engineering) read their sheets with it.
+func ReadRecords(data []byte) ([][]string, error) {
+	if bytes.HasPrefix(data, []byte("PK\x03\x04")) {
+		return readXLSX(data)
+	}
+	return readCSV(data)
 }
 
 // findHeader returns the index of the header row, or -1 for a sheet with

@@ -55,6 +55,7 @@ della piattaforma (`docs/deploy/HIGH_AVAILABILITY.md`), non un modulo.
 | | `fdd` | `equipment` | `/api/fdd` | `/fdd`, `/fdd/equipment` ([BUILDINGS.md](../modules/BUILDINGS.md)) |
 | | `sequences` | | `/api/interlocks`, `/api/sequences`, `/api/sequence-runs` | `/interlocks`, `/sequences` ([SEQUENCES.md](../modules/SEQUENCES.md)) |
 | | `building_automation` | | `/api/automation` | `/automation`, `/automation/scenes`, `/automation/calendars`, `/automation/log` ([AUTOMATION.md](../modules/AUTOMATION.md)) |
+| | `engineering` | `equipment` | `/api/engineering`, `/api/haystack` | `/engineering` ([ENGINEERING.md](../modules/ENGINEERING.md)) |
 | Analisi avanzata (`analytics`) | `forecast` | | `/api/forecast`, `/api/tags/:id/forecast` | `/forecasts` |
 | Utility (`utility`, [UTILITY.md](../modules/UTILITY.md)) | `grid` | | `/api/utility/sites` | `/remote-sites` |
 | | `water` | | `/api/utility/water` | `/water` |

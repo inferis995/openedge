@@ -42,6 +42,25 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Added
 
+- **Bulk engineering for large buildings and plants** (module `engineering`,
+  Edifici/BMS pack, needs `equipment`): point templates (role, name and
+  address patterns with `{name}`, `{device}`, `{n:03}`, `{offset+1}`, type,
+  unit, scaling, alarms, states, writable, Haystack markers; a draft from any
+  equipment model) instantiated on hundreds of units from a CSV/XLSX instance
+  sheet or a numeric range; BACnet EDE import (`;` or `,`, state texts, units,
+  hi/low limits as alarms, one unit per device with model and roles
+  recognized) and import of a gateway's last BACnet scan; Project Haystack 4
+  markers from the equipment roles through a mapping that is data
+  (overridable per organization, editable per point and unit), export as Zinc
+  or JSON (Hayson), import of a grid, and a read-only Haystack API (`about`,
+  `read` by filter). Every operation is previewed row by row (created,
+  changed, unchanged, invalid and why) and applied by an administrator in one
+  transaction; re-applying the same input changes nothing (tags are found by
+  gateway and address, units by name), and bulk rename, retag and delete have
+  their own preview. Units are the core's machines, so they land in the
+  Unified Namespace. Page **Ingegneria massiva**, `openedge engineering …`,
+  six read-only and preview MCP tools (293 in all)
+  ([docs/modules/ENGINEERING.md](docs/modules/ENGINEERING.md)).
 - **Shift logbook with shift handover** (module `shift_log`, Produzione pack;
   [docs/modules/SHIFT_LOG.md](docs/modules/SHIFT_LOG.md)). Operator entries
   per site by category (maintenance, alarm, event, handover, safety, note)

@@ -29,6 +29,7 @@ import UsersPage from '@/pages/UsersPage';
 import RecipesPage from '@/pages/RecipesPage';
 import { batchRoutes } from '@/batchRoutes';
 import { sequencesRoutes } from '@/sequencesRoutes';
+import { engineeringRoutes } from '@/engineeringRoutes';
 import { shiftLogSoeRoutes } from '@/shiftLogSoeRoutes';
 import { automationRoutes } from '@/automationRoutes';
 import DiagnosticsPage from '@/pages/DiagnosticsPage';
@@ -273,6 +274,7 @@ function App() {
                     {otIdsRiskRoutes()}
                     {batchRoutes}
                     {sequencesRoutes}
+                    {engineeringRoutes}
                     {shiftLogSoeRoutes}
                     {automationRoutes}
                     <Route path="/compliance/audit" element={<AuditTrailPage />} />
