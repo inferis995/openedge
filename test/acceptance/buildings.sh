@@ -364,7 +364,7 @@ check "MCP: list_fdd_faults and get_airport_chargeback" "1 1" \
 	"$(grep '"id":2' "$WORK/mcp-bld.out" | grep -c 'damper_stuck') $(grep '"id":3' "$WORK/mcp-bld.out" | grep -c 'AZ101')"
 check "rival: our fault, work order and gate plan are not found" "404 404 404" \
 	"$(rapi GET "/fdd/faults/$FILTER_FAULT") $(rapi GET "/cmms/work-orders/$WO") $(rapi GET "/airport/gates/$G1/plan")"
-check "the global admin switches fdd, airport and cmms off for the rival" "200 ['cmms', 'fdd', 'airport']" \
+check "the global admin switches fdd, airport and cmms off for the rival" "200 ['cmms', 'fdd', 'engineering', 'airport']" \
 	"$(api PUT "/organizations/$RIVAL/modules" '{"disable":["fdd","airport","cmms"]}') $(json '["disabled"]')"
 check "rival: the three APIs answer 403 module_disabled" "403 module_disabled 403 403" \
 	"$(rapi GET /fdd/faults) $(json '["code"]') $(rapi GET /airport/flights) $(rapi GET /cmms/work-orders)"
