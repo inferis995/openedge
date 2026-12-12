@@ -25,7 +25,7 @@ Si parte da **Primi passi**; ogni modulo ha la sua guida.
 
 | Pacchetto | Guide |
 |---|---|
-| Core | [Allarmi (ISA-18.2)](modules/ALARMS.md) · [Tag calcolati e regole](modules/CALCULATED_TAGS.md) · [Report](modules/REPORTS.md) · [Widget HTML](modules/HTML_WIDGETS.md) · [App mobile (PWA)](modules/MOBILE.md) · [Campi personalizzati](modules/CUSTOM_FIELDS.md) |
+| Core | [Allarmi (ISA-18.2)](modules/ALARMS.md) · [Tag calcolati e regole](modules/CALCULATED_TAGS.md) · [Report](modules/REPORTS.md) · [Widget HTML](modules/HTML_WIDGETS.md) · [App mobile (PWA)](modules/MOBILE.md) · [Campi personalizzati](modules/CUSTOM_FIELDS.md) · [Server BACnet e OPC UA](modules/PROTOCOL_SERVERS.md) |
 | Produzione / MES | [MES-lite](modules/MES.md) · [Schedulazione](modules/SCHEDULING.md) · [Batch (ISA-88)](modules/BATCH.md) · [Tempi di lavoro](modules/LABOR.md) · [Giornale di turno](modules/SHIFT_LOG.md) · [CMMS](modules/CMMS.md) · [GS1](modules/GS1.md) |
 | Qualità | [Non conformità e CAPA](modules/QUALITY_NC.md) · SPC e tracciabilità nel [MES](modules/MES.md) |
 | Edifici / BMS | [Diagnostica guasti HVAC](modules/BUILDINGS.md) · [Interblocchi e sequenze](modules/SEQUENCES.md) · [Programmi orari e scenari](modules/AUTOMATION.md) · [Ingegneria massiva (modelli, EDE, Haystack)](modules/ENGINEERING.md) |

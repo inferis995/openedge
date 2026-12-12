@@ -42,6 +42,26 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Added
 
+- **OpenEdge as a BACnet/IP device and an OPC UA server** (core module
+  `protocol_servers`, service `protocol-server`, compose profile `servers`):
+  other supervisors and BMS read the points an organization exposes, and
+  command them where an administrator allows it. Each organization has its
+  own BACnet device (instance, UDP port) and OPC UA endpoint (TCP port,
+  certificate, users, client trust list). BACnet: Who-Is/I-Am, ReadProperty,
+  ReadPropertyMultiple, WriteProperty on present-value with a priority array,
+  SubscribeCOV with confirmed and unconfirmed notifications. OPC UA:
+  Basic256Sha256 Sign & Encrypt (None only as a lab option), users of the
+  endpoint, folders following the Unified Namespace, value, quality and
+  source timestamp, subscriptions, Write. Points are generated from the tags'
+  data type, value names, engineering writable flag and namespace path.
+  Everything is off by default, writes off even with a server on; every
+  write takes the platform's write path (interlocks, scaling, signatures,
+  audit as `bacnet-server:org-N` / `opcua-server:org-N`) through
+  `PROTOCOL_SERVER_TOKEN`. Only the active server of an HA pair serves.
+  Settings › Integrations › BACnet and OPC UA servers; CLI
+  `openedge protocol-servers`; two read-only MCP tools (299 in all)
+  ([docs/modules/PROTOCOL_SERVERS.md](docs/modules/PROTOCOL_SERVERS.md)).
+
 - **Bulk engineering for large buildings and plants** (module `engineering`,
   Edifici/BMS pack, needs `equipment`): point templates (role, name and
   address patterns with `{name}`, `{device}`, `{n:03}`, `{offset+1}`, type,
