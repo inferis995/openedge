@@ -1409,6 +1409,41 @@ simboli unifilari IEC 60617 (interruttore, sezionatore, trasformatore,
 sbarra, linea, misura) colorati per stato (in tensione, fuori tensione,
 sconosciuto).
 
+## 15c. OpenEdge come server BACnet/IP e OPC UA (docs/modules/PROTOCOL_SERVERS.md)
+
+Il contrario del driver: un altro supervisore o BMS legge (e, se permesso,
+comanda) i punti di OpenEdge. Servizio `protocol-server` nel profilo compose
+`servers`; per ogni organizzazione tutto spento finché un admin non lo accende,
+scritture spente anche a server acceso. Ogni scrittura da un client passa dal
+percorso della piattaforma (gateway, scalatura, firma, interblocchi, audit
+`bacnet-server:org-N` / `opcua-server:org-N`).
+
+```
+GET  /api/protocol-servers/status        # girano? client, sessioni, ultime richieste
+GET  /api/protocol-servers/settings
+PUT  /api/protocol-servers/settings      # admin: accendere BACnet/OPC UA, porte, istanza, scritture
+GET  /api/protocol-servers/points
+POST /api/protocol-servers/points/generate   # proposta dai metadati (tipo, scrivibile, percorso UNS)
+PUT  /api/protocol-servers/points        # admin
+GET|POST /api/protocol-servers/users     # admin: utenti dell'endpoint OPC UA
+GET  /api/protocol-servers/certificates  # admin: certificati dei client (in attesa / fidati)
+PUT  /api/protocol-servers/certificates/{thumbprint}
+```
+
+CLI: `openedge protocol-servers status|settings|points`. MCP (sola lettura):
+`get_protocol_servers_status`, `list_protocol_server_points`. Accendere i server,
+permettere le scritture, utenti e certificati restano a un amministratore:
+l'agente non lo fa.
+
+- BACnet: Who-Is/I-Am, ReadProperty(Multiple), WriteProperty con priorità e
+  rilascio, SubscribeCOV. Nessuna autenticazione nel protocollo: rete separata.
+- OPC UA: Basic256Sha256 Sign & Encrypt (None solo in laboratorio), utenti
+  dell'endpoint (non sono utenti OpenEdge), certificato del client da accettare
+  al primo collegamento, `Objects › OpenEdge › sito › area › linea › macchina ›
+  misura`, sottoscrizioni. Niente HistoryRead.
+
+---
+
 ## 16. Tag Shadows (Digital Twin)
 
 Il shadow è l'ultimo valore noto di un tag — disponibile anche quando l'edge è offline.
@@ -1500,33 +1535,41 @@ Pubblica `sys/update/{org_id}` → il driver-manager fa `docker pull` + `docker 
 
 ---
 
-## 18. SSO / OIDC
+## 18. SSO / OpenID Connect (docs/modules/SSO.md)
 
-### Login con Google
+Un provider OpenID Connect per organizzazione (Keycloak, Microsoft Entra ID,
+Google Workspace, Okta, Authentik, Auth0): discovery, PKCE, state e nonce, ID
+token verificato sulle chiavi del provider. Gruppi → ruoli (`admin`, `assessor`,
+`user`) a ogni accesso; domini e-mail ammessi (un dominio appartiene a una sola
+organizzazione); "solo SSO" toglie la password agli utenti dell'organizzazione,
+mai all'amministratore globale.
 
-```
-GET /api/auth/sso/google/login   → redirect a Google OAuth
-GET /api/auth/sso/google/callback
-```
-
-### Login con Azure AD / Entra ID
-
-```
-GET /api/auth/sso/azure/login    → redirect a Microsoft
-GET /api/auth/sso/azure/callback
-```
-
-Dopo callback: l'utente viene creato automaticamente se non esiste (`role=user`).
-L'org viene assegnata per domain hint (configurabile da Global Admin).
-
-### Configurazione provider SSO (global admin)
+### Accesso
 
 ```
-GET  /api/sso/providers
-POST /api/sso/providers          # {"org_id":1,"provider":"google","client_id":"...","client_secret":"...","enabled":true}
-PUT  /api/sso/providers/{id}
-DELETE /api/sso/providers/{id}
+GET /api/auth/sso/oidc/login?email=mario@azienda.it   # oppure ?org=<codice organizzazione>
+GET /api/auth/sso/oidc/callback                        # redirect URI da registrare sul provider
+GET /api/auth/sso-logout                               # URL di logout del provider (sessione SSO)
 ```
+
+Errori: il browser torna a `/login#sso_error=<codice>`; i dettagli tecnici solo
+nell'audit (`sso_login`) e nei log.
+
+### Configurazione (admin dell'organizzazione)
+
+```
+GET    /api/organizations/{id}/sso
+PUT    /api/organizations/{id}/sso        # {"issuer_url":"https://kc.azienda.it/realms/fabbrica","client_id":"openedge",
+                                          #  "client_secret":"...","allowed_domains":["azienda.it"],"groups_claim":"realm_access.roles",
+                                          #  "role_mappings":[{"group":"oe-admin","role":"admin"}],"default_role":"user",
+                                          #  "auto_provision":true,"sso_required":false,"enabled":true}
+POST   /api/organizations/{id}/sso/test   # prova la discovery dell'issuer
+DELETE /api/organizations/{id}/sso
+```
+
+Il segreto richiede `ENCRYPTION_KEY`, è salvato cifrato e non viene mai
+restituito (`has_client_secret`). Dalla 4.0 le vecchie API `/api/organizations/{id}/sso-providers` non
+esistono più; le configurazioni Google/Azure sono state migrate (stesso redirect URI, es. `/api/auth/sso/google/callback`).
 
 ---
 

@@ -1,7 +1,7 @@
 ---
 name: openedge-ops
-description: OpenEdge Operations — installa, configura e gestisce OpenEdge in produzione. Chiede sempre all'utente cosa vuole fare prima di agire. Supporta self-hosted/on-prem (Linux+Windows), on-prem multi-tenant dietro VPN Tailscale, VPS con Traefik, Coolify, edge profile. Commissioning da CLI (org, siti, aree, gateway, import tag da foglio, decoder MQTT, utenti). Data logger MQTT con payload binari (preset MiDo, storico nel pacchetto). Include driver industriali (Modbus/S7/OPC-UA/MQTT/LoRaWAN/BACnet-IP), multi-tenant, backup, monitoring professionale (Prometheus+Grafana+AlertManager+Loki+4 exporter), OTA updates, security, MFA TOTP con recovery codes e mfa_required per org. Previsioni dei tag e salute delle macchine (motore statistico sempre attivo, Timestral su CPU opzionale con profilo compose forecast). ACL MQTT isolate per tenant.
-version: 9.1.0
+description: OpenEdge Operations — installa, configura e gestisce OpenEdge in produzione. Chiede sempre all'utente cosa vuole fare prima di agire. Supporta self-hosted/on-prem (Linux+Windows), on-prem multi-tenant dietro VPN Tailscale, VPS con Traefik, Coolify, edge profile. Commissioning da CLI (org, siti, aree, gateway, import tag da foglio, decoder MQTT, utenti). Data logger MQTT con payload binari (preset MiDo, storico nel pacchetto). Include driver industriali (Modbus/S7/OPC-UA/MQTT/LoRaWAN/BACnet-IP/KNX/M-Bus/IEC 104/DNP3), OpenEdge come server BACnet/IP e OPC UA (profilo servers), SSO OpenID Connect per organizzazione (Keycloak, Entra ID, Google, Okta), connettori ERP (SAP, Dynamics 365, Odoo, REST generico, preset Oracle/Infor/Epicor/Sage), moduli e pacchetti per organizzazione, checklist di go-live, multi-tenant, backup e ripristino, monitoring professionale (Prometheus+Grafana+AlertManager+Loki+4 exporter), OTA updates, security, MFA TOTP con recovery codes e mfa_required per org. Previsioni dei tag e salute delle macchine (motore statistico sempre attivo, Timestral su CPU opzionale con profilo compose forecast). ACL MQTT isolate per tenant.
+version: 10.0.0
 tags: [industrial, iot, commissioning, tailscale, vpn, mqtt-decoder, mido, data-logger, tag-import, devops, docker, deploy, coolify, traefik, vps, on-prem, self-hosted, multi-tenant, install, troubleshoot, mqtt, webhooks, backup, monitoring, health-checks, ota-updates, security, lorawan, mfa, totp, 2fa, recovery-codes, releases, sbom, cosign, cra, upgrade]
 requires: [docker, curl, git]
 ---
@@ -93,6 +93,10 @@ Vuoi abilitare il monitoring (Prometheus + Grafana + Loki)?
 Una volta raccolte le risposte, segui la sezione corrispondente qui sotto.
 
 ---
+
+> **Prima consegna a un cliente**: dopo l'installazione segui la checklist
+> `docs/deploy/GO-LIVE.md` (password di default, backup provato, ripristino,
+> monitoraggio, versione fissata su un tag `:X.Y.Z`).
 
 ## Deploy A — Self-hosted Linux (raccomandato per on-prem)
 
@@ -369,6 +373,16 @@ pubblicare nulla. `DRIVER_NETWORK=<nome>` la forza se serve.
 | `docker-compose.vps.yml` | VPS con Traefik + Let's Encrypt. Monitoring sempre attivo. Driver-manager con `--profile edge` (`make vps-up-edge`) |
 | `docker-compose.coolify.yml` | Coolify — standalone. Driver-manager con `--profile edge` |
 
+**Profili opzionali di `docker-compose.yml`** (nessuno parte senza il suo profilo):
+
+| Profilo | Cosa avvia | Quando |
+|---|---|---|
+| `tls` | Caddy con CA interna (HTTPS on-prem) | `make onprem-tls` |
+| `monitoring` | Prometheus, Grafana, AlertManager, Loki, exporter | `make monitoring-up` |
+| `forecast` | Timestral su CPU per le previsioni | modulo `forecast` |
+| `ot-sensor` | sensore IDS passivo (porta SPAN/mirror) | modulo `ot_ids` (docs/modules/OT_IDS.md) |
+| `servers` | OpenEdge come server BACnet/IP e OPC UA | vedi "Server BACnet e OPC UA" sotto |
+
 **Driver inclusi automaticamente** (nessun file extra necessario):
 Modbus TCP · Siemens S7 · OPC-UA · MQTT · Redis · **LoRaWAN** · **BACnet/IP** · **KNX/IP** · **M-Bus** · **SNMP** · **EtherNet/IP** · **wM-Bus** · **IEC 60870-5-104** · **DNP3** — tutti buildati con `make start`.
 Il driver-manager li spawna via Docker socket quando crei un Gateway nella UI.
@@ -484,6 +498,50 @@ dell'amministratore. Gli edge usano sempre il loro login locale.
 
 ---
 
+## Server BACnet e OPC UA (profilo `servers`)
+
+OpenEdge può farsi leggere (e, se permesso, comandare) da un altro supervisore o
+BMS: come dispositivo BACnet/IP e come server OPC UA. Tutto spento di default.
+Dettagli: `docs/modules/PROTOCOL_SERVERS.md`.
+
+```bash
+# .env (lo stesso token per core-api e protocol-server)
+PROTOCOL_SERVER_TOKEN=$(openssl rand -hex 32)
+PROTOCOL_SERVER_HOSTNAME=bms-gw.stabilimento.local   # nome con cui i client raggiungono la macchina
+PROTOCOL_SERVER_BACNET_PORT=47808
+PROTOCOL_SERVER_OPCUA_PORT=4840
+
+docker compose --profile servers up -d protocol-server
+openedge protocol-servers status
+```
+
+Poi, da admin dell'organizzazione: Impostazioni → Integrazioni → Server BACnet e
+OPC UA → accendi il server → Punti → "Genera" → Utenti (solo OPC UA, password ≥ 12
+caratteri) → al primo collegamento accetta il certificato del client in
+"Certificati". Le **scritture** si permettono a parte e solo sui punti
+scrivibili; passano da interblocchi, scalatura e audit.
+
+- Senza `PROTOCOL_SERVER_TOKEN` ogni scrittura dai client viene rifiutata.
+- Discovery BACnet in broadcast: serve `network_mode: host`; altrimenti il BMS
+  punta direttamente all'indirizzo del dispositivo.
+- Un dispositivo BACnet e un endpoint OPC UA per organizzazione, porte diverse;
+  le porte delle organizzazioni oltre la prima vanno aggiunte a mano al compose.
+- Sui compose VPS/Coolify le porte non sono pubblicate. BACnet/IP non ha
+  autenticazione: rete separata o firewall.
+- Alta affidabilità: serve solo il nodo attivo.
+
+## Connettori ERP
+
+SAP S/4HANA, Microsoft Dynamics 365 (Business Central, Finance & Operations),
+Odoo, REST generico (OAuth2 client credentials, basic, chiave API, paginazione)
+e CSV/cartella; preset per Oracle Fusion, Oracle NetSuite, Infor M3, Epicor
+Kinetic e Sage X3 (provati solo su simulatori). Si configurano dall'interfaccia
+(MES → Connettori ERP) o con `openedge mes erp presets|create -f connector.json`.
+I segreti richiedono `ENCRYPTION_KEY` (409 senza) e non vengono mai mostrati; gli
+URL seguono la policy delle connessioni in uscita. Dettagli: `docs/modules/MES.md`.
+
+---
+
 ## Variabili d'ambiente chiave
 
 ```bash
@@ -499,6 +557,11 @@ POSTGRES_USER=industrial_user
 # Host
 PUBLIC_HOST=app.tuazienda.com     # dominio o IP
 ACME_EMAIL=tua@email.com          # solo VPS/Coolify
+
+# Cifra i segreti nel DB (connettori ERP, OIDC, chiavi OPC UA, wM-Bus, push).
+# Senza, il salvataggio di un segreto risponde 409. Generala una volta e non
+# cambiarla: i segreti già salvati non si leggerebbero più.
+ENCRYPTION_KEY=<openssl rand -hex 16>
 
 # Admin iniziale (default: admin123 — cambia dopo il primo login)
 OPENEDGE_INITIAL_ADMIN_PASSWORD=<password>
@@ -606,6 +669,12 @@ make backup-to-usb
 make restore BACKUP=./backups/openedge_20260617_030000.sql.gz
 ```
 
+Il ripristino dall'interfaccia (Sistema → Backup) riavvia poi i container nell'ordine
+giusto, core-api per ultimo. Se i container hanno nomi diversi da quelli standard
+(`openedge-postgres`, `openedge-redis`, `openedge-mosquitto`, `openedge-driver-manager`,
+`openedge-engine-historian`, `openedge-web-ui`, `openedge-core-api`) impostare
+`OPENEDGE_RESTORE_CONTAINERS` (elenco separato da virgole, core-api per ultimo).
+
 ---
 
 ## Upgrade sicuro
@@ -616,6 +685,14 @@ make update-check    # mostra cosa cambia senza applicare
 ```
 
 Se l'health check fallisce dopo l'upgrade, lo script propone il rollback.
+
+**Aggiornamento alla 4.0** (versione maggiore, azione richiesta):
+- le vecchie API `sso-providers` sono sostituite da `/api/organizations/:id/sso`
+  (OpenID Connect). Le configurazioni Google/Azure esistenti migrano da sole con
+  lo stesso callback; un Azure senza tenant migra **spento** (va completato) e un
+  Google senza dominio migra con la creazione automatica degli utenti spenta;
+- leggere la sezione `Changed (action may be needed)` del CHANGELOG prima di
+  aggiornare un cliente.
 
 ---
 
@@ -685,11 +762,24 @@ dashboard: non presentarlo come separazione dei dati. La separazione garantita
 OpenEdge ha un **core sempre attivo** (edge, tutti i driver, impianto, allarmi,
 storico, trend, sinottici, report, MQTT, i3X, integrazioni, utenti) e
 **pacchetti verticali** da accendere o spegnere per organizzazione:
-Produzione (`oee`, `shifts`, `recipes`, `maintenance`, `kpis`), Edifici/BMS
-(`equipment`, `schedules`), Analisi avanzata (`forecast`). Niente licenze:
-tutto gratuito e tutto acceso per una nuova organizzazione. Spegnere conserva
-i dati; `oee` richiede `shifts` (accenderlo accende i turni, spegnere i turni
-spegne l'OEE). Dettagli: `docs/reference/MODULES.md`.
+
+| Pacchetto | Moduli (tra parentesi: richiede) |
+|---|---|
+| `production` | `oee`(shifts) `shifts` `recipes` `maintenance` `kpis` `production_orders` `downtime`(oee) `batch`(production_orders, traceability) `scheduling` `cmms`(maintenance) `labor` `shift_log` |
+| `buildings` | `equipment` `schedules` `fdd`(equipment) `sequences` `building_automation` `engineering`(equipment) `occupancy` `special_systems` |
+| `energy` | `energy` `tenant_billing`(energy) |
+| `utility` | `grid` `water` `renewables` `soe` |
+| `quality` | `quality` `traceability`(production_orders) `quality_nc` |
+| `compliance` | `data_integrity` `esignature`(data_integrity) `haccp` |
+| `ot_security` | `assessment` `nis2_incidents` `siem_export` `ot_assets` `ot_zones` `ot_ids` `ot_risk` |
+| `analytics` | `forecast` |
+| `airport` | `airport` |
+
+Il core comprende anche `automation` (regole) e `protocol_servers`. Niente
+licenze: tutto gratuito e tutto acceso per una nuova organizzazione. Spegnere
+conserva i dati; un modulo si spegne con quelli che richiede e accenderlo
+riaccende le sue dipendenze. Per un primo cliente conviene spegnere i pacchetti
+che non usa: menu più corto, meno superficie. Dettagli: `docs/reference/MODULES.md`.
 
 ```bash
 openedge modules catalog
@@ -727,7 +817,7 @@ curl -X PUT https://app.tuazienda.com/api/organizations/3/mfa-required \
 | `mfa_required=false` (default) | MFA opzionale per ogni utente |
 | `mfa_required=true` + utente ha TOTP | Login normale con codice OTP |
 | `mfa_required=true` + utente senza TOTP | Login bloccato, messaggio "configura MFA" |
-| SSO (Google/Azure AD) | MFA delegato al provider — TOTP OpenEdge non richiesto |
+| SSO (OpenID Connect) | MFA delegato al provider — TOTP OpenEdge non richiesto |
 
 ### Gestione MFA utente via API
 
@@ -763,6 +853,28 @@ curl -X DELETE $AUTH $BASE/api/auth/me/mfa/disable \
 - Funzionano sia dal browser che dalla CLI
 
 ---
+
+## Single sign-on (OpenID Connect)
+
+Un provider per organizzazione: Keycloak, Microsoft Entra ID, Google Workspace,
+Okta, Authentik, Auth0. Guida passo passo: `docs/modules/SSO.md`.
+
+1. Sul provider: crea un client "web" con redirect URI
+   `https://<OPENEDGE_PUBLIC_URL>/api/auth/sso/oidc/callback` (la pagina la mostra,
+   copiabile) e, per i ruoli, un mapper dei gruppi (Keycloak: `realm_access.roles`
+   o un mapper `groups`).
+2. In OpenEdge (admin dell'organizzazione): Impostazioni → Utenti → Accesso →
+   preset del provider, issuer, client id e segreto (richiede `ENCRYPTION_KEY`),
+   domini e-mail ammessi, gruppi → ruoli, creazione automatica degli utenti →
+   "Prova il provider" → salva.
+3. "Solo SSO" toglie la password agli utenti dell'organizzazione; l'amministratore
+   globale conserva sempre password + MFA per rientrare.
+
+- `OPENEDGE_PUBLIC_URL` deve essere impostato: il redirect URI deriva da lì.
+- Issuer condivisi (accounts.google.com, Entra `common`) richiedono i domini ammessi.
+- Un dominio e-mail appartiene a una sola organizzazione.
+- Chi entra solo con SSO non ha password locale: per le firme elettroniche serve
+  impostarne una.
 
 ## Edge Installer (deploy edge remoto)
 
