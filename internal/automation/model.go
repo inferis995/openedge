@@ -109,6 +109,7 @@ const (
 	TriggerManual     = "manual"     // written now from the API, the UI, the CLI or MCP
 	TriggerRule       = "rule"       // a rule's scene action
 	TriggerDeactivate = "deactivate" // a scene deactivated
+	TriggerOccupancy  = "occupancy"  // a space became occupied or vacant (internal/occupancy)
 
 	StatusOK      = "ok"
 	StatusPartial = "partial"

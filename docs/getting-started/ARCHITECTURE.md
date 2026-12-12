@@ -29,7 +29,7 @@ flowchart LR
         UI["web-ui<br/>PWA React"]
     end
 
-    CLI["CLI openedge<br/>server MCP (299 tool)"]
+    CLI["CLI openedge<br/>server MCP (306 tool)"]
     EXT["ERP · SAP · SIEM · webhook<br/>InfluxDB · Slack/Teams · e-mail"]
 
     DEV <--> DRV

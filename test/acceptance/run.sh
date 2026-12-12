@@ -734,7 +734,7 @@ aapi() { # as the acceptance organization's operator
 		-H 'Content-Type: application/json' -H 'X-Organization-ID: 2' ${3:+-d "$3"}
 }
 mod_state() { python3 -c "import json; m={x['key']: x['enabled'] for x in json.load(open('$WORK/last.json'))['modules']}; print(' '.join(str(m[k]) for k in '$1'.split()))"; }
-check "the catalog, for any signed-in user" "200 buildings equipment schedules fdd sequences building_automation engineering" \
+check "the catalog, for any signed-in user" "200 buildings equipment schedules fdd sequences building_automation engineering occupancy special_systems" \
 	"$(rapi GET /modules/catalog) $(python3 -c "import json; d=json.load(open('$WORK/last.json')); print('buildings', ' '.join(m['key'] for m in d['modules'] if m['pack']=='buildings'))")"
 check "a new organization has every module on" "True True True" "$(rapi GET "/organizations/$RIVAL/modules" > /dev/null; mod_state 'equipment schedules oee')"
 check "an organization's admin cannot switch its modules" 403 "$(rapi PUT "/organizations/$RIVAL/modules" '{"disable":["equipment"]}')"
@@ -2271,7 +2271,7 @@ check "org B: asking for org A by header is refused" 403 \
 	"$(curl -s -o /dev/null -w '%{http_code}' "$API/energy/meters" -H "Authorization: Bearer $RTOKEN" -H 'X-Organization-ID: 2')"
 check "the catalog: the Energia pack, its pages and its API" "energy /energy /api/energy" \
 	"$(rapi GET /modules/catalog > /dev/null; python3 -c "import json; m=next(x for x in json.load(open('$WORK/last.json'))['modules'] if x['key']=='energy'); print(m['pack'], m['nav_paths'][0], m['api_prefixes'][0])")"
-check "the global admin switches the energy module off for org B" "200 ['engineering', 'energy']" \
+check "the global admin switches the energy module off for org B (tenant billing needs it)" "200 ['engineering', 'energy', 'tenant_billing']" \
 	"$(api PUT "/organizations/$RIVAL/modules" '{"disable":["energy"]}') $(json '["disabled"]')"
 check "org B: its modules say so, the menu loses the energy pages" False "$(rapi GET "/organizations/$RIVAL/modules" > /dev/null; mod_state energy)"
 check "org B: the energy API answers 403 module_disabled" "403 module_disabled 403" \
@@ -2283,7 +2283,7 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
 	| OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL timeout 20 "$WORK/cli" mcp > "$WORK/mcp-en-off.out" 2> /dev/null
 check "MCP: get_energy_balance says the module is switched off" 1 "$(grep -c 'is switched off for this organization' "$WORK/mcp-en-off.out")"
 check "org A keeps its energy pages and API" 200 "$(aapi GET /energy/meters)"
-api PUT "/organizations/$RIVAL/modules" '{"enable":["energy"]}' > /dev/null
+api PUT "/organizations/$RIVAL/modules" '{"enable":["energy","tenant_billing"]}' > /dev/null
 . "$ROOT/test/acceptance/mes.sh"
 . "$ROOT/test/acceptance/customfields.sh"
 . "$ROOT/test/acceptance/scheduling.sh"

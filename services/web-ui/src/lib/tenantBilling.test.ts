@@ -1,0 +1,25 @@
+import { describe, expect, it } from 'vitest';
+
+import { periodOf, previousPeriod, sharesTotal, statementTone } from './tenantBilling';
+
+describe('tenant billing helpers', () => {
+    it('cuts the billing periods like the server', () => {
+        expect(periodOf('monthly', '2026-02-14')).toEqual({ from: '2026-02-01', to: '2026-02-28' });
+        expect(periodOf('bimonthly', '2026-04-30')).toEqual({ from: '2026-03-01', to: '2026-04-30' });
+        expect(periodOf('quarterly', '2026-12-12')).toEqual({ from: '2026-10-01', to: '2026-12-31' });
+        expect(periodOf('monthly', '2028-02-03').to).toBe('2028-02-29');
+    });
+    it('gives the period before', () => {
+        expect(previousPeriod('monthly', '2026-01-10')).toEqual({ from: '2025-12-01', to: '2025-12-31' });
+        expect(previousPeriod('bimonthly', '2026-03-05')).toEqual({ from: '2026-01-01', to: '2026-02-28' });
+    });
+    it('checks the shares', () => {
+        expect(sharesTotal([{ tenant_id: 1, pct: 60 }, { tenant_id: 2, pct: 40 }])).toEqual({ total: 100, ok: true });
+        expect(sharesTotal([{ tenant_id: 1, pct: 60 }, { tenant_id: 2, pct: 50 }]).ok).toBe(false);
+        expect(sharesTotal([]).ok).toBe(false);
+    });
+    it('tones a statement', () => {
+        expect(statementTone({ status: 'draft', kind: 'statement', estimated: true })).toBe('warning');
+        expect(statementTone({ status: 'issued', kind: 'credit_note', estimated: false })).toBe('info');
+    });
+});

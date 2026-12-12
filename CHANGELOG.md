@@ -42,6 +42,59 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Added
 
+- **Tenant energy billing** (module `tenant_billing`, Energia pack, needs
+  `energy`; [docs/modules/TENANT_BILLING.md](docs/modules/TENANT_BILLING.md)).
+  Tenants (VAT number, fiscal code, contract period, billing cycle) and their
+  units with the area in m²; the Energia pack's meters with the utility billed
+  (electricity, heating, cooling, water, gas) and the register's rollover
+  value; manual readings and meter replacements. Allocation rules are a
+  formula of meters (main minus sub-meters is a virtual meter) divided by
+  fixed shares, by area (vacant units optionally left to the owner) or by the
+  tenants' own consumption. Tariffs are flat or by band (F1/F2/F3 ARERA or any
+  report calendar) with the holidays of an automation calendar, a monthly
+  fixed fee prorated by calendar month, and VAT. Consumption comes from the
+  readings at the period's ends in the site's zone (rollovers and replacements
+  handled, a missing reading estimated from the 30 days before and flagged),
+  split by band from the interval data (or by the bands' hours). Statements
+  are previewed, stored as drafts, issued with a number (`R-2026-0001`) and
+  then frozen; a correction is a credit or debit note (`NC-`, `ND-`) with the
+  difference against a new computation, plus hand adjustments. PDF in Italian
+  (or English) and a CSV for accounting. **Not e-invoicing**: no FatturaPA,
+  no SdI. Pages **Addebiti inquilini** and **Inquilini e regole**,
+  `openedge tenants …`, MCP tools `list_tenants`, `list_tenant_statements`,
+  `preview_tenant_statements` (the agent never issues nor corrects).
+- **Space occupancy** (module `occupancy`, Edifici/BMS pack;
+  [docs/modules/OCCUPANCY.md](docs/modules/OCCUPANCY.md)). Spaces with
+  people counters, presence/PIR points, access-control counts and Wi-Fi/BLE
+  counts from tags of any protocol, and bookings pushed by calendars with an
+  API key (`/api/occupancy/ingest/bookings`); debounced occupied/vacant state
+  and people count; on a change of state a scene is activated (or
+  deactivated) and a time program overridden through building automation's
+  engine (trigger `occupancy`). Hours of state per space give the
+  utilization: occupancy over observed and working hours, average and peak
+  people against capacity, no-shows, a weekday × hour heatmap, under-used
+  spaces and kWh per occupant from an Energia meter. Pages **Occupazione
+  spazi** and **Utilizzo degli spazi**, `openedge occupancy …`, MCP tools
+  `get_occupancy`, `get_occupancy_analytics`.
+- **Special systems supervision** (module `special_systems`, Edifici/BMS
+  pack; [docs/modules/SPECIAL_SYSTEMS.md](docs/modules/SPECIAL_SYSTEMS.md)).
+  Fire detection, intrusion, access control, CCTV/VMS, elevators and
+  emergency lighting in one model: points (zones, detectors, doors, cameras,
+  lifts, lamps) whose state comes from a tag of any protocol or from events
+  pushed to a webhook with a JSON mapping (`/api/special-systems/ingest/:key`,
+  API key); states normalized to normal, alarm, fault, disabled, test,
+  isolated (rules by value, bit or wildcard, and the common Italian and
+  English words); ISA-18.2 alarms by priority (fire alarm critical, intrusion
+  high, faults lower); a dashboard per site (active alarms and faults,
+  excluded and isolated points, latest events) with each point's camera
+  (snapshot and links to the VMS; no video here). Read-only by default: a
+  panel command exists only when an administrator enables it, goes through
+  the platform's write path (interlocks, driver acknowledgement) and is
+  audited. Supervisory, not a certified fire system (EN 54 / UNI 9795 stay
+  with the panel). Pages **Sistemi speciali** and **Configura sistemi
+  speciali**, `openedge special-systems …`, MCP tools
+  `get_special_systems_dashboard`, `list_special_system_events` (304 tools in
+  all).
 - **OpenEdge as a BACnet/IP device and an OPC UA server** (core module
   `protocol_servers`, service `protocol-server`, compose profile `servers`):
   other supervisors and BMS read the points an organization exposes, and

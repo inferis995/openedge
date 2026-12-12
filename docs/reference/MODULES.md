@@ -57,12 +57,15 @@ della piattaforma (`docs/deploy/HIGH_AVAILABILITY.md`), non un modulo.
 | | `sequences` | | `/api/interlocks`, `/api/sequences`, `/api/sequence-runs` | `/interlocks`, `/sequences` ([SEQUENCES.md](../modules/SEQUENCES.md)) |
 | | `building_automation` | | `/api/automation` | `/automation`, `/automation/scenes`, `/automation/calendars`, `/automation/log` ([AUTOMATION.md](../modules/AUTOMATION.md)) |
 | | `engineering` | `equipment` | `/api/engineering`, `/api/haystack` | `/engineering` ([ENGINEERING.md](../modules/ENGINEERING.md)) |
+| | `occupancy` | | `/api/occupancy` | `/occupancy`, `/occupancy/analytics` ([OCCUPANCY.md](../modules/OCCUPANCY.md)) |
+| | `special_systems` | | `/api/special-systems` | `/special-systems`, `/special-systems/config` ([SPECIAL_SYSTEMS.md](../modules/SPECIAL_SYSTEMS.md)) |
 | Analisi avanzata (`analytics`) | `forecast` | | `/api/forecast`, `/api/tags/:id/forecast` | `/forecasts` |
 | Utility (`utility`, [UTILITY.md](../modules/UTILITY.md)) | `grid` | | `/api/utility/sites` | `/remote-sites` |
 | | `water` | | `/api/utility/water` | `/water` |
 | | `renewables` | | `/api/utility/pv`, `/api/gateways/:id/sunspec` | `/pv`, pulsante SunSpec su un gateway Modbus |
 | | `soe` | | `/api/soe` | `/soe` ([SOE.md](../modules/SOE.md)) |
 | Energia (`energy`) | `energy` | | `/api/energy` | `/energy`, `/energy/meters`, `/settings/modules/energy` ([ENERGY.md](../modules/ENERGY.md)) |
+| | `tenant_billing` | `energy` | `/api/tenant-billing` | `/tenant-billing`, `/tenant-billing/setup` ([TENANT_BILLING.md](../modules/TENANT_BILLING.md)) |
 | Qualità (`quality`) | `quality` | | `/api/quality` | `/spc` ([MES.md](../modules/MES.md)) |
 | | `traceability` | `production_orders` | `/api/traceability` | `/traceability` ([MES.md](../modules/MES.md)) |
 | | `quality_nc` | | `/api/nc`, `/api/capa` | `/quality/nc`, `/quality/capa`, `/quality/dashboard`, `/settings/modules/quality` ([QUALITY_NC.md](../modules/QUALITY_NC.md)) |

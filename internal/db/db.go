@@ -1898,6 +1898,11 @@ func runAutoMigrations(db *sql.DB) error {
 	MigrateShiftLogSOE(context.Background(), db)
 	// OpenEdge as a BACnet/IP device and an OPC UA server (docs/modules/PROTOCOL_SERVERS.md).
 	MigrateProtocolServers(context.Background(), db)
+	// Tenant billing, occupancy, special systems (docs/modules/TENANT_BILLING.md,
+	// OCCUPANCY.md, SPECIAL_SYSTEMS.md); after the energy meters and automation.
+	MigrateTenantBilling(context.Background(), db)
+	MigrateOccupancy(context.Background(), db)
+	MigrateSpecialSystems(context.Background(), db)
 
 	log.Println("[DB] Auto-migrations completed successfully")
 	return nil

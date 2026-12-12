@@ -177,6 +177,7 @@
         "day_thu": "Thu",
         "day_fri": "Fri",
         "day_sat": "Sat",
-        "day_sun": "Sun"
+        "day_sun": "Sun",
+        "trigger_occupancy": "occupancy"
     }
 }
