@@ -235,6 +235,7 @@ inactive ──condition true──▶ pending ──true for `for`──▶ act
 | `write` | `tag_id`, `value`, `when` | scrive il valore tramite il percorso di scrittura della piattaforma: il gateway del tag deve accettare scritture, il valore viene scalato per il dispositivo, la scrittura è registrata nell'audit come `rule:org-{id}` e scade come qualsiasi scrittura |
 | `notify` | `severity`, `message`, `channels`, `when` | invia ai canali di notifica (`email`, `telegram`, `slack`, `teams`, `pagerduty`; se nessuno è elencato: tutti quelli abilitati) |
 | `webhook` | `webhook_id`, `when` | invia `rule.active` / `rule.cleared` a uno dei webhook dell'organizzazione (firmato come ogni webhook); senza `webhook_id` a ogni webhook iscritto a quegli eventi |
+| `scene` | `scene_id`, `value`, `when` | attiva uno scenario dell'organizzazione (modulo `building_automation`, [Programmi orari e scenari](AUTOMATION.md)); con `value` `false` lo disattiva, ripristinando i valori precedenti se lo scenario li conserva |
 
 `when` è `active` (predefinito), `cleared` o `both`. Al massimo 10 azioni.
 

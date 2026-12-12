@@ -15,6 +15,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
+	"github.com/ralph/industrial-edge-middleware/internal/automation"
 	"github.com/ralph/industrial-edge-middleware/internal/calc"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 )
@@ -266,6 +267,10 @@ func (h *CalcHandler) checkAction(ctx context.Context, org int, set *calc.TagSet
 		}
 		if a.Type == calc.ActionWrite {
 			return h.checkWritable(ctx, a)
+		}
+	case calc.ActionScene:
+		if !automation.SceneOfOrg(ctx, h.db, org, a.SceneID) {
+			return fmt.Errorf("scene %d is not a scene of this organization", a.SceneID)
 		}
 	case calc.ActionWebhook:
 		if a.WebhookID > 0 {

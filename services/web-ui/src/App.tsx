@@ -28,6 +28,7 @@ import AlarmEscalationPage from '@/pages/AlarmEscalationPage';
 import UsersPage from '@/pages/UsersPage';
 import RecipesPage from '@/pages/RecipesPage';
 import { batchRoutes } from '@/batchRoutes';
+import { automationRoutes } from '@/automationRoutes';
 import DiagnosticsPage from '@/pages/DiagnosticsPage';
 import ReportsPage from '@/pages/ReportsPage';
 import ShiftsPage from '@/pages/ShiftsPage';
@@ -269,6 +270,7 @@ function App() {
                     {otAssetsRoutes()}
                     {otIdsRiskRoutes()}
                     {batchRoutes}
+                    {automationRoutes}
                     <Route path="/compliance/audit" element={<AuditTrailPage />} />
                     <Route path="/compliance/signatures" element={<SignaturesPage />} />
                     <Route path="/haccp" element={<HaccpPage />} />

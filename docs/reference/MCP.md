@@ -2,7 +2,7 @@
 
 Lo stesso eseguibile parla il [Model Context Protocol](https://modelcontextprotocol.io),
 così Claude Code, o qualsiasi client MCP, può leggere i dati dell'impianto e
-agire su di essi. **Duecentosettantacinque tool**, che coprono: tag, allarmi
+agire su di essi. **Duecentottantadue tool**, che coprono: tag, allarmi
 (console per stato, conferma, shelving, KPI, reperibilità), gateway, siti,
 aree, sinottici e widget HTML, modelli di equipment (il sinottico di un'unità
 disegnato dai suoi punti), flotta, LoRaWAN, BACnet (scansione, importazione,
@@ -12,7 +12,8 @@ importazione, trap), EtherNet/IP (caricamento ed importazione dell'elenco
 tag), wireless M-Bus (contatori, chiavi, importazione), IEC 104 e DNP3
 (interrogazione, punti, importazione), il pacchetto Utility (siti remoti,
 distretti idrici e portata notturna, prestazioni fotovoltaiche, SunSpec),
-diagnostica guasti HVAC, l'aeroporto (voli, climatizzazione dei gate, addebito
+diagnostica guasti HVAC, programmi orari e scenari (valore in vigore,
+forzature, attivazione, calendari, registro), l'aeroporto (voli, climatizzazione dei gate, addebito
 PCA e 400 Hz, KPI), ordini di lavoro e KPI di manutenzione, OEE e perdite,
 ordini di produzione, piani di produzione (calcolo, lettura, spostamento,
 pubblicazione, stato live), fermi, SPC e tracciabilità dei lotti, non

@@ -107,6 +107,12 @@
     "no_events": "Ancora nessuna transizione.",
     "when": "Quando",
     "transition": "Transizione",
-    "outcome": "Azioni"
+    "outcome": "Azioni",
+    "action_scene": "Scenario",
+    "summary_scene": "attiva lo scenario {{id}}",
+    "summary_scene_off": "disattiva lo scenario {{id}}",
+    "choose_scene": "Scegli uno scenario…",
+    "scene_activate": "Attiva",
+    "scene_deactivate": "Disattiva (ripristina)"
   }
 }

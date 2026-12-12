@@ -1450,6 +1450,8 @@ func main() {
 		// Advanced buildings: HVAC fault detection, the Aeroporti pack, the
 		// CMMS (docs/modules/BUILDINGS.md, docs/modules/AIRPORT.md, docs/modules/CMMS.md).
 		registerBuildings(router, database, mqttClient, haNode)
+		// Time programs, calendars and scenes on points of any protocol (docs/modules/AUTOMATION.md).
+		registerAutomation(router, database, haNode)
 		// The Compliance pack: audit trail, signatures, retention, HACCP
 		// (docs/modules/COMPLIANCE.md).
 		registerCompliance(router, database, authService, redisClient)

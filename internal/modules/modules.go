@@ -141,6 +141,11 @@ const (
 // (docs/modules/SCHEDULING.md).
 const Scheduling = "scheduling"
 
+// BuildingAutomation is the protocol-independent automation of the
+// Edifici/BMS pack: time programs, holiday calendars, scenes and overrides
+// on points of any protocol (docs/modules/AUTOMATION.md).
+const BuildingAutomation = "building_automation"
+
 // Packs in display order: the core first.
 var Packs = []Pack{
 	{Key: PackCore, Core: true,
@@ -359,6 +364,12 @@ var Catalog = []Module{
 			En: "Rule library for AHUs, fan coils, VAVs, chillers, boilers and zones on the rules engine, a detector that learns normal behavior, faults with an hourly energy cost, evidence and recommended action, ISA-18.2 alarms."},
 		NavPaths:    []string{"/fdd", "/fdd/equipment"},
 		APIPrefixes: []string{"/api/fdd"}},
+	{Key: BuildingAutomation, Pack: PackBuildings,
+		Name: Name{It: "Programmi orari e scenari", En: "Schedules and scenes"},
+		Description: Name{It: "Programmi orari settimanali con calendari delle festività ed eccezioni, scenari e forzature dell'operatore su punti di qualsiasi protocollo (Modbus, KNX, OPC UA, MQTT, BACnet…), eseguiti dal server con registro delle scritture.",
+			En: "Weekly time programs with holiday calendars and exceptions, scenes and operator overrides on points of any protocol (Modbus, KNX, OPC UA, MQTT, BACnet…), run by the server with a log of the writes."},
+		NavPaths:    []string{"/automation", "/automation/scenes", "/automation/calendars", "/automation/log"},
+		APIPrefixes: []string{"/api/automation"}},
 
 	// ---- Analisi avanzata --------------------------------------------------
 	{Key: Forecast, Pack: PackAnalytics,
