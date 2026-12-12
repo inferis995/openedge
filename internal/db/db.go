@@ -1891,6 +1891,8 @@ func runAutoMigrations(db *sql.DB) error {
 	MigrateSSO(context.Background(), db) // single sign-on over OpenID Connect (docs/modules/SSO.md)
 	// Interlocks and start/stop sequences (docs/modules/SEQUENCES.md).
 	MigrateSequences(context.Background(), db)
+	// Building automation: schedules, calendars, scenes (docs/modules/AUTOMATION.md).
+	MigrateAutomation(context.Background(), db)
 
 	log.Println("[DB] Auto-migrations completed successfully")
 	return nil

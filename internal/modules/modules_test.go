@@ -78,7 +78,7 @@ func TestCoreAndPacks(t *testing.T) {
 	want := map[string][]string{
 		PackProduction: {OEE, Shifts, Recipes, Maintenance, KPIs, ProductionOrders, Downtime, Batch, Scheduling, CMMS, Labor},
 		PackQuality:    {Quality, Traceability, QualityNC},
-		PackBuildings:  {Equipment, Schedules, FDD, Sequences},
+		PackBuildings:  {Equipment, Schedules, FDD, Sequences, BuildingAutomation},
 		PackAirport:    {Airport},
 		PackAnalytics:  {Forecast},
 		PackEnergy:     {Energy},

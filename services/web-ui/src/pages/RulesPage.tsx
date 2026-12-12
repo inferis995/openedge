@@ -8,6 +8,7 @@ import {
 } from '@/api/calc';
 import { tagsApi } from '@/api/tags';
 import { webhooksApi } from '@/api/webhooks';
+import { automationApi } from '@/api/automation';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -107,6 +108,7 @@ function actionSummary(a: RuleAction): string {
         case 'alarm': return t('rulesPage.summary_alarm', { tag: a.tag_id, severity: a.severity || '' });
         case 'notify': return t('rulesPage.summary_notify', { channels: (a.channels ?? []).join(', ') || t('rulesPage.all_channels') });
         case 'webhook': return t('rulesPage.summary_webhook', { id: a.webhook_id || t('rulesPage.all_webhooks') });
+        case 'scene': return t(a.value === false ? 'rulesPage.summary_scene_off' : 'rulesPage.summary_scene', { id: a.scene_id });
     }
     return a.type;
 }
@@ -125,6 +127,12 @@ const RulesPage = () => {
 
     const [open, setOpen] = useState(false);
     const [editing, setEditing] = useState<Rule | null>(null);
+    const { data: scenes = [] } = useQuery({
+        queryKey: ['automation-scenes', orgId],
+        queryFn: automationApi.scenes,
+        enabled: !!orgId && open,
+        retry: false,
+    });
     const [draft, setDraft] = useState<Draft>(emptyDraft);
     const [condOk, setCondOk] = useState(false);
     const [clearOk, setClearOk] = useState(true);
@@ -160,7 +168,8 @@ const RulesPage = () => {
     const throttleMs = parseDuration(draft.throttleText);
     const actionsValid = draft.actions.every((a) =>
         (a.type !== 'write' || (a.tag_id && a.value !== undefined && a.value !== null && !Number.isNaN(a.value)))
-        && (a.type !== 'alarm' || a.tag_id));
+        && (a.type !== 'alarm' || a.tag_id)
+        && (a.type !== 'scene' || a.scene_id));
     const valid = draft.name.trim() !== '' && draft.condition.trim() !== '' && condOk
         && (draft.clear_condition.trim() === '' || clearOk)
         && forMs !== null && clearForMs !== null && throttleMs !== null && actionsValid;
@@ -345,10 +354,10 @@ const RulesPage = () => {
                             {draft.actions.map((a, i) => (
                                 <div key={i} className="grid gap-2 rounded-md border p-3">
                                     <div className="flex items-center gap-2">
-                                        <Select value={a.type} onValueChange={(v) => setAction(i, { type: v as ActionType })}>
+                                        <Select value={a.type} onValueChange={(v) => setAction(i, { type: v as ActionType, ...(v === 'scene' ? { value: undefined } : {}) })}>
                                             <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
                                             <SelectContent>
-                                                {(['alarm', 'write', 'notify', 'webhook'] as ActionType[]).map((x) =>
+                                                {(['alarm', 'write', 'notify', 'webhook', 'scene'] as ActionType[]).map((x) =>
                                                     <SelectItem key={x} value={x}>{t(`rulesPage.action_${x}`)}</SelectItem>)}
                                             </SelectContent>
                                         </Select>
@@ -408,6 +417,23 @@ const RulesPage = () => {
                                                 </label>
                                             ))}
                                             <span className="text-xs text-muted-foreground">{t('rulesPage.channels_help')}</span>
+                                        </div>
+                                    )}
+                                    {a.type === 'scene' && (
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                            <Select value={a.scene_id ? String(a.scene_id) : ''} onValueChange={(v) => setAction(i, { scene_id: Number(v) })}>
+                                                <SelectTrigger><SelectValue placeholder={t('rulesPage.choose_scene')} /></SelectTrigger>
+                                                <SelectContent>
+                                                    {scenes.map((sc) => <SelectItem key={sc.id} value={String(sc.id)}>{sc.name}</SelectItem>)}
+                                                </SelectContent>
+                                            </Select>
+                                            <Select value={a.value === false ? 'off' : 'on'} onValueChange={(v) => setAction(i, { value: v === 'off' ? false : undefined })}>
+                                                <SelectTrigger><SelectValue /></SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectItem value="on">{t('rulesPage.scene_activate')}</SelectItem>
+                                                    <SelectItem value="off">{t('rulesPage.scene_deactivate')}</SelectItem>
+                                                </SelectContent>
+                                            </Select>
                                         </div>
                                     )}
                                     {a.type === 'webhook' && (

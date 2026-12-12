@@ -145,6 +145,11 @@ const Scheduling = "scheduling"
 // start/stop sequences of the Edifici/BMS pack (docs/modules/SEQUENCES.md).
 const Sequences = "sequences"
 
+// BuildingAutomation is the protocol-independent automation of the
+// Edifici/BMS pack: time programs, holiday calendars, scenes and overrides
+// on points of any protocol (docs/modules/AUTOMATION.md).
+const BuildingAutomation = "building_automation"
+
 // Packs in display order: the core first.
 var Packs = []Pack{
 	{Key: PackCore, Core: true,
@@ -369,6 +374,12 @@ var Catalog = []Module{
 			En: "Supervisory interlocks (permissives and trips with a safe value, latching, reset and timed bypass with an alarm) enforced on every platform write, and stepwise start/stop sequences with waits, timeouts and operator confirmations. Not a safety system."},
 		NavPaths:    []string{"/interlocks", "/sequences"},
 		APIPrefixes: []string{"/api/interlocks", "/api/sequences", "/api/sequence-runs"}},
+	{Key: BuildingAutomation, Pack: PackBuildings,
+		Name: Name{It: "Programmi orari e scenari", En: "Schedules and scenes"},
+		Description: Name{It: "Programmi orari settimanali con calendari delle festività ed eccezioni, scenari e forzature dell'operatore su punti di qualsiasi protocollo (Modbus, KNX, OPC UA, MQTT, BACnet…), eseguiti dal server con registro delle scritture.",
+			En: "Weekly time programs with holiday calendars and exceptions, scenes and operator overrides on points of any protocol (Modbus, KNX, OPC UA, MQTT, BACnet…), run by the server with a log of the writes."},
+		NavPaths:    []string{"/automation", "/automation/scenes", "/automation/calendars", "/automation/log"},
+		APIPrefixes: []string{"/api/automation"}},
 
 	// ---- Analisi avanzata --------------------------------------------------
 	{Key: Forecast, Pack: PackAnalytics,

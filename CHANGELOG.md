@@ -63,6 +63,22 @@ How this file is kept (docs/development/RELEASES.md):
   tools (280 in all; reads, start and abort — reset and bypass stay with
   people). **This is not a safety system**: safety functions stay in the PLC
   or the safety PLC.
+- **Schedules and scenes on points of any protocol** (module
+  `building_automation`, Edifici/BMS pack): weekly time programs run by the
+  server on Modbus, KNX, OPC UA, MQTT, BACnet… points, with holiday
+  calendars (Italian national holidays preset, Easter Monday computed),
+  exceptions with priorities, default value, effective dates and the site's
+  time zone (daylight saving changes handled); the operator's override for
+  some minutes, until the next event or until a time; scenes (ordered writes
+  with delays, optional restore of the previous values) activated from the
+  UI, the API, the CLI, MCP, a schedule or a rule (new rule action `scene`);
+  an execution log with the result per tag and a notification on failure.
+  Writes take the platform's write path (gateway check, scaling, driver
+  acknowledgement, audit as `schedule:org-{id}` / `scene:org-{id}`); each
+  event is claimed in the database so it is written once with several
+  core-api, and the value in force can be written again at start or
+  failover (`resync_on_start`). `openedge automation …`, 7 new MCP tools
+  ([docs/modules/AUTOMATION.md](docs/modules/AUTOMATION.md)).
 - **Enterprise single sign-on with any OpenID Connect provider** (Keycloak,
   Microsoft Entra ID, Google Workspace, Okta, Authentik, Auth0), one per
   organization, configured not coded: issuer with discovery, client secret

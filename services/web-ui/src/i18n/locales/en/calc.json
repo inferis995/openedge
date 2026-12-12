@@ -107,6 +107,12 @@
     "no_events": "No transition yet.",
     "when": "When",
     "transition": "Transition",
-    "outcome": "Actions"
+    "outcome": "Actions",
+    "action_scene": "Scene",
+    "summary_scene": "activate scene {{id}}",
+    "summary_scene_off": "deactivate scene {{id}}",
+    "choose_scene": "Choose a scene…",
+    "scene_activate": "Activate",
+    "scene_deactivate": "Deactivate (restore)"
   }
 }

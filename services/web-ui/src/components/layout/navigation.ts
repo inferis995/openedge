@@ -21,6 +21,7 @@ import { nis2NavItems, nis2SettingsItems } from './navNis2';
 import { otAssetsSettingsItems, withOtAssets } from './navOtAssets';
 import { otIdsRiskSettingsItems, withOtIdsRisk } from './navOtIdsRisk';
 import { schedulingNavItems, schedulingSettingsItems } from './navigation.scheduling';
+import { automationNavItems } from './navigation.automation';
 import {
     Activity, BarChart3, Bell, Building2, Calculator, ChefHat, ClipboardList, Clock, Cpu, Factory,
     FileText, FolderTree, Gauge, History, LayoutDashboard, LayoutTemplate, Map, MapPin,
@@ -304,6 +305,7 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
                 { key: 'nav.fdd', path: '/fdd', icon: Thermometer, hint: 'nav.hint.fdd' },
                 { key: 'nav.fdd_equipment', path: '/fdd/equipment', icon: AirVent, hint: 'nav.hint.fdd_equipment' },
                 ...sequencesNavItems,
+                ...automationNavItems,
                 { key: 'nav.airport', path: '/airport', icon: Plane, hint: 'nav.hint.airport' },
                 { key: 'nav.airport_gates', path: '/airport/gates', icon: PlaneTakeoff, hint: 'nav.hint.airport_gates' },
                 { key: 'nav.airport_chargeback', path: '/airport/chargeback', icon: Receipt, hint: 'nav.hint.airport_chargeback' },

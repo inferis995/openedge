@@ -56,6 +56,9 @@ const (
 	// ActionFDD: the rule is a fault rule of the FDD module (internal/fdd),
 	// which opens and clears the fault. Only the module writes it.
 	ActionFDD = "fdd"
+	// ActionScene activates a scene of the building automation module
+	// (internal/automation): value false deactivates it instead.
+	ActionScene = "scene"
 )
 
 // ActionSequence starts or aborts a sequence (internal/sequences,
@@ -81,6 +84,8 @@ const (
 //	         pagerduty; empty for every enabled one)
 //	webhook  webhook_id (one of the organization's webhooks; 0 for every
 //	         webhook subscribed to rule.active / rule.cleared)
+//	scene    scene_id (one of the organization's scenes): activated, or
+//	         deactivated when value is false
 type Action struct {
 	Type      string      `json:"type"`
 	When      string      `json:"when,omitempty"`
@@ -93,6 +98,7 @@ type Action struct {
 	// SequenceID and Command: a sequence action's.
 	SequenceID int    `json:"sequence_id,omitempty"`
 	Command    string `json:"command,omitempty"`
+	SceneID    int    `json:"scene_id,omitempty"`
 }
 
 // RunsOn says whether the action runs on a transition to state.
@@ -173,8 +179,17 @@ func ValidateAction(a *Action) error {
 		if a.Command != "" && a.Command != "start" && a.Command != "abort" {
 			return fmt.Errorf("a sequence action's command is start or abort, not %q", a.Command)
 		}
+	case ActionScene:
+		if a.SceneID <= 0 {
+			return fmt.Errorf("a scene action needs the scene (scene_id)")
+		}
+		switch a.Value.(type) {
+		case nil, bool:
+		default:
+			return fmt.Errorf("a scene action's value is true (activate, the default) or false (deactivate)")
+		}
 	default:
-		return fmt.Errorf("unknown action %q (write, alarm, notify, webhook, sequence)", a.Type)
+		return fmt.Errorf("unknown action %q (write, alarm, notify, webhook, sequence, scene)", a.Type)
 	}
 	return nil
 }

@@ -81,7 +81,7 @@ export interface DependencyGraph {
     order: number[];
 }
 
-export type ActionType = 'write' | 'alarm' | 'notify' | 'webhook';
+export type ActionType = 'write' | 'alarm' | 'notify' | 'webhook' | 'scene';
 export type ActionWhen = 'active' | 'cleared' | 'both';
 
 export interface RuleAction {
@@ -93,6 +93,8 @@ export interface RuleAction {
     message?: string;
     channels?: string[];
     webhook_id?: number;
+    /** scene: the scene to activate (value false deactivates it). */
+    scene_id?: number;
 }
 
 export type RuleStateName = 'inactive' | 'pending' | 'active' | 'cleared';

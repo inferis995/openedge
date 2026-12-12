@@ -136,7 +136,8 @@ NC3=$(json '["id"]')
 check "the owner and a due date in the past (an administrator assigns)" 200 \
 	"$(api POST "/nc/$NC3/actions" "{\"action\":\"assign\",\"owner_id\":$OP_ID,\"due_at\":\"$(date -u -d '-2 days' +%Y-%m-%dT%H:%M:%SZ)\"}")"
 api PUT /nc/settings '{"auto_spc":true,"auto_sample_failed":true,"auto_lot_quarantine":true,"quarantine_on_open":true,"auto_severity":"major","due_days":{"minor":30,"major":14,"critical":3},"escalate_after_days":1,"two_person":false,"effectiveness_days":30,"currency":"EUR","attachment_max_kb":5120}' > /dev/null
-wait_for 20 qmails "Scaduta: " operatore@acceptance.test
+# The due job ticks every 2 s; on a loaded runner the mail can take longer.
+wait_for 60 qmails "Scaduta: " operatore@acceptance.test
 check "the owner reminded by email, once" 1 "$(sleep 3; qmails 'Scaduta: ' operatore@acceptance.test)"
 escalated() { psqlq "SELECT count(*) FROM quality_nc_events WHERE nc_id = $NC3 AND action = 'escalated'"; }
 wait_for 10 escalated

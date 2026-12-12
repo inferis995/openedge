@@ -54,3 +54,19 @@ func interlockRefused(c *gin.Context, err error) {
 	}
 	c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "code": sequences.CodeBlocked, "message": err.Error()})
 }
+
+type writeSourceKey struct{}
+
+// WithWriteSource names who writes through WriteTagValues (a schedule, a
+// scene, a batch), for the interlocks' log; WriteSourceFrom reads it back.
+func WithWriteSource(ctx context.Context, source string) context.Context {
+	return context.WithValue(ctx, writeSourceKey{}, source)
+}
+
+// WriteSourceFrom is the source WithWriteSource set, or def.
+func WriteSourceFrom(ctx context.Context, def string) string {
+	if s, ok := ctx.Value(writeSourceKey{}).(string); ok && s != "" {
+		return s
+	}
+	return def
+}

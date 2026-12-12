@@ -184,6 +184,8 @@ func runRuleAction(ctx context.Context, db *sql.DB, mqttClient *mqtt.Client, org
 		return fddRuleAction(ctx, db, org, ruleID, to, at)
 	case calc.ActionSequence:
 		return sequenceRuleAction(ctx, org, ruleID, name, a.SequenceID, a.Command)
+	case calc.ActionScene:
+		return sceneRuleAction(ctx, db, org, ruleID, name, a)
 	case calc.ActionNotify:
 		if notifDispatcher == nil {
 			out.Detail = "notifications are not available"
