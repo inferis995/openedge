@@ -590,7 +590,7 @@ func (h *RecipesHandler) writeValues(ctx context.Context, values []RecipeValue, 
 			continue
 		}
 		// The interlocks protecting the tag (docs/modules/SEQUENCES.md).
-		if err := CheckInterlocks(ctx, v.TagID, v.Value, "recipe"); err != nil {
+		if err := CheckInterlocks(ctx, v.TagID, v.Value, WriteSourceFrom(ctx, "recipe")); err != nil {
 			results = append(results, result{TagID: v.TagID, TagAlias: v.TagAlias, OK: false, Error: err.Error()})
 			continue
 		}

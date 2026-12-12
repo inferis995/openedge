@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -130,7 +131,7 @@ func batchWrite(ctx context.Context, org int, writes []batch.TagWrite) []batch.W
 		list[i] = handlers.TagValue{TagID: w.TagID, Value: w.Value}
 		vals[w.TagID] = w.Value
 	}
-	for _, r := range rh.WriteTagValues(ctx, org, list) {
+	for _, r := range rh.WriteTagValues(handlers.WithWriteSource(ctx, "batch:org-"+strconv.Itoa(org)), org, list) {
 		out = append(out, batch.WriteResult{TagID: r.TagID, Alias: r.TagAlias, Value: vals[r.TagID], OK: r.OK, Error: r.Error})
 	}
 	return out

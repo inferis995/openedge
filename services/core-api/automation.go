@@ -166,7 +166,7 @@ func automationWriter(db *sql.DB) automation.Writer {
 		if len(list) == 0 {
 			return out
 		}
-		for _, r := range handlers.Recipes.WriteTagValues(ctx, org, list) {
+		for _, r := range handlers.Recipes.WriteTagValues(handlers.WithWriteSource(ctx, source), org, list) {
 			t := tags[r.TagID]
 			details := map[string]interface{}{"org_id": org, "tag_id": r.TagID, "code": t.code, "data_type": t.dataType,
 				"value": values[r.TagID], "gateway_id": t.gateway, "via": via, "topic": detail}
