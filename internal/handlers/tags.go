@@ -986,6 +986,11 @@ func (h *TagsHandler) Write(c *gin.Context) {
 		c.JSON(status, gin.H{"error": scaleErr.Error()})
 		return
 	}
+	// The interlocks protecting the tag (docs/modules/SEQUENCES.md).
+	if err := CheckInterlocks(c.Request.Context(), tag.ID, req.Value, writeSource(c, "api")); err != nil {
+		interlockRefused(c, err)
+		return
+	}
 
 	// 2. Publish write command to MQTT
 	if h.mqttClient == nil {

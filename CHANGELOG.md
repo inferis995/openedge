@@ -42,6 +42,27 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Added
 
+- **Supervisory interlocks and start/stop sequences** (module `sequences`,
+  Edifici/BMS pack; [docs/modules/SEQUENCES.md](docs/modules/SEQUENCES.md)).
+  An interlock protects a command tag with permissives (all true to write
+  anything but the safe value) and trips (held for their delay, they write
+  the safe value and raise an alarm), latching with an operator reset, and a
+  time-limited bypass with a reason that keeps an alarm open while it lasts.
+  Every platform write to the tag — screens, API, CLI and MCP, i3X, recipes
+  and batches, rules, the namespace's `_set`, MQTT, Sparkplug — is checked
+  and refused with `409 interlock_blocked` naming the failing condition. A
+  sequence is ordered steps (writes, delay, wait-until condition with a
+  timeout and hold / abort / continue, operator confirmation) with
+  start / hold / resume / abort, one run at a time, abort writes, an alarm on
+  a timeout or a refused write, and a run log with each step's timing and
+  results; runs are persisted and survive a restart or failover (hold, resume
+  or abort, per sequence). The engine runs in core-api on the active server;
+  writes are claimed under row locks and sent once. A new rule action
+  `sequence` starts or aborts a sequence. Pages **Interblocchi** and
+  **Sequenze**, CLI `openedge interlocks` / `openedge sequences`, five MCP
+  tools (280 in all; reads, start and abort — reset and bypass stay with
+  people). **This is not a safety system**: safety functions stay in the PLC
+  or the safety PLC.
 - **Schedules and scenes on points of any protocol** (module
   `building_automation`, Edifici/BMS pack): weekly time programs run by the
   server on Modbus, KNX, OPC UA, MQTT, BACnet… points, with holiday

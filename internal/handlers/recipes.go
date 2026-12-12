@@ -589,6 +589,11 @@ func (h *RecipesHandler) writeValues(ctx context.Context, values []RecipeValue, 
 			results = append(results, result{TagID: v.TagID, TagAlias: v.TagAlias, OK: false, Error: convErr.Error()})
 			continue
 		}
+		// The interlocks protecting the tag (docs/modules/SEQUENCES.md).
+		if err := CheckInterlocks(ctx, v.TagID, v.Value, "recipe"); err != nil {
+			results = append(results, result{TagID: v.TagID, TagAlias: v.TagAlias, OK: false, Error: err.Error()})
+			continue
+		}
 		if h.mqttClient == nil {
 			results = append(results, result{TagID: v.TagID, TagAlias: v.TagAlias, OK: false, Error: "MQTT client not available"})
 			continue

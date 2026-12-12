@@ -141,6 +141,10 @@ const (
 // (docs/modules/SCHEDULING.md).
 const Scheduling = "scheduling"
 
+// Sequences is the supervisory interlocks (permissives and trips) and the
+// start/stop sequences of the Edifici/BMS pack (docs/modules/SEQUENCES.md).
+const Sequences = "sequences"
+
 // BuildingAutomation is the protocol-independent automation of the
 // Edifici/BMS pack: time programs, holiday calendars, scenes and overrides
 // on points of any protocol (docs/modules/AUTOMATION.md).
@@ -364,6 +368,12 @@ var Catalog = []Module{
 			En: "Rule library for AHUs, fan coils, VAVs, chillers, boilers and zones on the rules engine, a detector that learns normal behavior, faults with an hourly energy cost, evidence and recommended action, ISA-18.2 alarms."},
 		NavPaths:    []string{"/fdd", "/fdd/equipment"},
 		APIPrefixes: []string{"/api/fdd"}},
+	{Key: Sequences, Pack: PackBuildings,
+		Name: Name{It: "Interblocchi e sequenze", En: "Interlocks and sequences"},
+		Description: Name{It: "Interblocchi di supervisione (permissivi e scatti con valore sicuro, ritenuta, reset e bypass a tempo con allarme) applicati a ogni scrittura della piattaforma, e sequenze di avvio e arresto a passi con attese, timeout e conferme dell'operatore. Non è un sistema di sicurezza.",
+			En: "Supervisory interlocks (permissives and trips with a safe value, latching, reset and timed bypass with an alarm) enforced on every platform write, and stepwise start/stop sequences with waits, timeouts and operator confirmations. Not a safety system."},
+		NavPaths:    []string{"/interlocks", "/sequences"},
+		APIPrefixes: []string{"/api/interlocks", "/api/sequences", "/api/sequence-runs"}},
 	{Key: BuildingAutomation, Pack: PackBuildings,
 		Name: Name{It: "Programmi orari e scenari", En: "Schedules and scenes"},
 		Description: Name{It: "Programmi orari settimanali con calendari delle festività ed eccezioni, scenari e forzature dell'operatore su punti di qualsiasi protocollo (Modbus, KNX, OPC UA, MQTT, BACnet…), eseguiti dal server con registro delle scritture.",

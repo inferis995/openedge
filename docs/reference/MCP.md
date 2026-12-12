@@ -2,7 +2,7 @@
 
 Lo stesso eseguibile parla il [Model Context Protocol](https://modelcontextprotocol.io),
 così Claude Code, o qualsiasi client MCP, può leggere i dati dell'impianto e
-agire su di essi. **Duecentottantadue tool**, che coprono: tag, allarmi
+agire su di essi. **Duecentottantasette tool**, che coprono: tag, allarmi
 (console per stato, conferma, shelving, KPI, reperibilità), gateway, siti,
 aree, sinottici e widget HTML, modelli di equipment (il sinottico di un'unità
 disegnato dai suoi punti), flotta, LoRaWAN, BACnet (scansione, importazione,
@@ -36,7 +36,9 @@ baseline, previsione dei picchi, CO₂, tariffe), il pacchetto Compliance
 (verifica della catena di audit, audit trail, firme e azioni che ne
 richiedono una, stato e deviazioni HACCP, conservazione, integrità dello
 storico, revisioni degli accessi; in sola lettura: il server MCP non firma
-mai), tag calcolati e regole, il catalogo dei moduli e gli endpoint AI-Ops.
+mai), tag calcolati e regole, interblocchi e sequenze (lettura, avvio e
+interruzione di una sequenza; il server MCP non fa mai reset né bypass di un
+interblocco), il catalogo dei moduli e gli endpoint AI-Ops.
 
 **Locale: stdio.** Il client avvia il processo e comunica attraverso il suo
 standard input e output. In Claude Code:

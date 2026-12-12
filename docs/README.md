@@ -28,7 +28,7 @@ Si parte da **Primi passi**; ogni modulo ha la sua guida.
 | Core | [Allarmi (ISA-18.2)](modules/ALARMS.md) · [Tag calcolati e regole](modules/CALCULATED_TAGS.md) · [Report](modules/REPORTS.md) · [Widget HTML](modules/HTML_WIDGETS.md) · [App mobile (PWA)](modules/MOBILE.md) · [Campi personalizzati](modules/CUSTOM_FIELDS.md) |
 | Produzione / MES | [MES-lite](modules/MES.md) · [Schedulazione](modules/SCHEDULING.md) · [Batch (ISA-88)](modules/BATCH.md) · [Tempi di lavoro](modules/LABOR.md) · [CMMS](modules/CMMS.md) · [GS1](modules/GS1.md) |
 | Qualità | [Non conformità e CAPA](modules/QUALITY_NC.md) · SPC e tracciabilità nel [MES](modules/MES.md) |
-| Edifici / BMS | [Diagnostica guasti HVAC](modules/BUILDINGS.md) · [Programmi orari e scenari](modules/AUTOMATION.md) |
+| Edifici / BMS | [Diagnostica guasti HVAC](modules/BUILDINGS.md) · [Interblocchi e sequenze](modules/SEQUENCES.md) · [Programmi orari e scenari](modules/AUTOMATION.md) |
 | Energia | [Energia (ISO 50001)](modules/ENERGY.md) |
 | Utility | [Telecontrollo, acqua, rinnovabili](modules/UTILITY.md) |
 | Aeroporti | [Aeroporti](modules/AIRPORT.md) |
@@ -50,7 +50,7 @@ IEC 60870-5-104, DNP3.
 | [Catalogo dei moduli](reference/MODULES.md) | Core, pacchetti verticali, cosa attiva ciascuno |
 | [API REST](reference/API.md) | Autenticazione, organizzazioni, webhook, i3X, endpoint; specifica Swagger in [reference/api/](reference/api/) |
 | [CLI e skill per agenti](reference/CLI.md) | La riga di comando `openedge` e le skill per Claude Code / OpenCode |
-| [Server MCP](reference/MCP.md) | 282 tool su stdio o Streamable HTTP, OAuth 2.1 |
+| [Server MCP](reference/MCP.md) | 287 tool su stdio o Streamable HTTP, OAuth 2.1 |
 | [Scalatura EU](reference/EU_SCALING.md) | Conversione in unità ingegneristiche e la revisione all'aggiornamento |
 
 ## Decisioni di architettura

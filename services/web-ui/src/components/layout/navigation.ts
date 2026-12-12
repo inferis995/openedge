@@ -15,6 +15,7 @@
 import type { LucideIcon } from 'lucide-react';
 import { laborNavItems, qualityLaborSettingsItems, qualitySection } from './navQualityLabor';
 import { batchNavItems } from './navigation.batch';
+import { sequencesNavItems } from './navigation.sequences';
 import { assessmentSettingsItems, otSecuritySection } from './navAssessment';
 import { nis2NavItems, nis2SettingsItems } from './navNis2';
 import { otAssetsSettingsItems, withOtAssets } from './navOtAssets';
@@ -303,6 +304,7 @@ export function navSections(access: NavAccess, pageAllowed?: ((path: string) => 
             items: [
                 { key: 'nav.fdd', path: '/fdd', icon: Thermometer, hint: 'nav.hint.fdd' },
                 { key: 'nav.fdd_equipment', path: '/fdd/equipment', icon: AirVent, hint: 'nav.hint.fdd_equipment' },
+                ...sequencesNavItems,
                 ...automationNavItems,
                 { key: 'nav.airport', path: '/airport', icon: Plane, hint: 'nav.hint.airport' },
                 { key: 'nav.airport_gates', path: '/airport/gates', icon: PlaneTakeoff, hint: 'nav.hint.airport_gates' },
