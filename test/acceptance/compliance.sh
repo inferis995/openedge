@@ -109,15 +109,13 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
 check "MCP: no tool signs, a GxP write is refused (signature required), the chain is verified" "0 1 True" \
 	"$(python3 -c "
 import json, re
-raw = open('$WORK/mcp-cmp.out', 'rb').read(); out = {}; i = 0
-while True:
-    m = re.compile(rb'Content-Length: (\d+)\r?\n\r?\n').search(raw, i)
-    if not m:
-        break
-    n = int(m.group(1)); msg = json.loads(raw[m.end():m.end() + n]); out[msg.get('id')] = msg; i = m.end() + n
+out = {}
+for line in open('$WORK/mcp-cmp.out', 'rb').read().splitlines():
+    if line.strip().startswith(b'{'):
+        msg = json.loads(line); out[msg.get('id')] = msg
 tools = [t['name'] for t in out[2]['result']['tools']]
 print(sum(1 for t in tools if t.startswith(('sign', 'approve'))), int('signature_required' in out[3]['result']['content'][0]['text']),
-      '\"ok\": true' in out[4]['result']['content'][0]['text'])")"
+      '\"ok\":true' in out[4]['result']['content'][0]['text'].replace(' ', ''))")"
 check "the GxP tag was not written" 4242 "$(sleep 2; current "$T_SP")"
 check "an MQTT write to the GxP tag is refused too, and audited" "4242 1" \
 	"$(pub -t sys/write/2/plant/line/mb/cmp_setpoint -m "{\"value\":1,\"timestamp\":$(now_ms)}"; sleep 2; current "$T_SP") $(psqlq "SELECT count(*) FROM audit_logs WHERE action = 'tag.write' AND NOT success AND details->>'error' LIKE '%electronic signature%'" | awk '{print ($1>0)}')"
