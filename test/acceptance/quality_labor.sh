@@ -260,12 +260,10 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
 check "MCP: the quality and labor tools, an NC read, the efficiency, an NC moved" "True True True True" \
 	"$(python3 -c "
 import json, re
-raw = open('$WORK/mcp-ql.out', 'rb').read(); out = {}; i = 0
-while True:
-    m = re.compile(rb'Content-Length: (\d+)\r?\n\r?\n').search(raw, i)
-    if not m:
-        break
-    n = int(m.group(1)); msg = json.loads(raw[m.end():m.end() + n]); out[msg.get('id')] = msg; i = m.end() + n
+out = {}
+for line in open('$WORK/mcp-ql.out', 'rb').read().splitlines():
+    if line.strip().startswith(b'{'):
+        msg = json.loads(line); out[msg.get('id')] = msg
 tools = {t['name'] for t in out[2]['result']['tools']}
 print({'list_nonconformities', 'create_capa', 'labor_clock', 'get_labor_efficiency'} <= tools, 'L-ACC-200' in out[3]['result']['content'][0]['text'],
       'Montaggio' in out[4]['result']['content'][0]['text'], '\"cancelled\"' in out[5]['result']['content'][0]['text'])")"

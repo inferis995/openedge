@@ -247,12 +247,10 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
 check "MCP: 13 batch tools, the batches, the record intact, a review submitted, an approval it cannot sign" "13 True True review True" \
 	"$(python3 -c "
 import json, re
-raw = open('$WORK/mcp-batch.out', 'rb').read(); out = {}; i = 0
-while True:
-    m = re.compile(rb'Content-Length: (\d+)\r?\n\r?\n').search(raw, i)
-    if not m:
-        break
-    n = int(m.group(1)); msg = json.loads(raw[m.end():m.end() + n]); out[msg.get('id')] = msg; i = m.end() + n
+out = {}
+for line in open('$WORK/mcp-batch.out', 'rb').read().splitlines():
+    if line.strip().startswith(b'{'):
+        msg = json.loads(line); out[msg.get('id')] = msg
 tools = [t['name'] for t in out[2]['result']['tools']]
 txt = lambda i: out[i]['result']['content'][0]['text']
 print(sum(1 for t in tools if 'batch' in t), 'B-ACC-1' in txt(3), json.loads(txt(4))['verification']['ok'],
