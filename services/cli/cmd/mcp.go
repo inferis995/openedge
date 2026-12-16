@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -9,7 +10,9 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ralph/industrial-edge-middleware/services/cli/internal/api"
 	"github.com/ralph/industrial-edge-middleware/services/cli/internal/config"
@@ -24,8 +27,9 @@ var mcpCmd = &cobra.Command{
 Two transports, same tools.
 
 STDIO (default) — a local process, one identity, taken from the environment.
-The server reads JSON-RPC 2.0 messages from stdin (Content-Length framed) and
-writes responses to stdout. All logging goes to stderr.
+The server reads JSON-RPC 2.0 messages from stdin, one per line (a
+Content-Length header is accepted too), and writes one JSON message per line
+to stdout, as the MCP stdio transport requires. All logging goes to stderr.
 
   {
     "mcpServers": {
@@ -50,7 +54,13 @@ caller's bearer token. This is the transport a remote MCP client needs.
     --header "Authorization: Bearer eyJ..."
 
 Add --auth-server to advertise an OAuth authorization server instead, so
-clients sign in rather than carrying a token you pasted for them.`,
+clients sign in rather than carrying a token you pasted for them.
+
+CODE MODE (--mode code) — two tools, search and execute, instead of one per
+operation: the agent finds what it needs and calls it from a JavaScript
+script that filters the data on the server. About 650 tokens of tool
+definitions instead of about 50,000. execute is read-only unless the server
+is started with --code-allow-writes. --mode all offers both sets.`,
 	Run: runMCPServer,
 }
 
@@ -81,11 +91,27 @@ type mcpInitResult struct {
 	ProtocolVersion string          `json:"protocolVersion"`
 	Capabilities    mcpCapabilities `json:"capabilities"`
 	ServerInfo      mcpServerInfo   `json:"serverInfo"`
+	Instructions    string          `json:"instructions,omitempty"`
 }
 
+// mcpCapabilities: an empty object is how a capability is declared, so these
+// must not be omitempty (an empty map would vanish and, with it, the
+// declaration: clients then never ask for the prompts).
 type mcpCapabilities struct {
 	Tools   map[string]interface{} `json:"tools"`
-	Prompts map[string]interface{} `json:"prompts,omitempty"`
+	Prompts map[string]interface{} `json:"prompts"`
+}
+
+// mcpDiscoverResult answers server/discover (protocol 2026-07-28), which a
+// server MUST implement and a stdio client sends first to tell a stateless
+// server from one that still wants the initialize handshake.
+type mcpDiscoverResult struct {
+	SupportedVersions []string               `json:"supportedVersions"`
+	Capabilities      mcpCapabilities        `json:"capabilities"`
+	Meta              map[string]interface{} `json:"_meta"`
+	Instructions      string                 `json:"instructions,omitempty"`
+	TTLMs             int64                  `json:"ttlMs"`
+	CacheScope        string                 `json:"cacheScope"`
 }
 
 type mcpServerInfo struct {
@@ -122,7 +148,10 @@ func annotateTool(name string) *mcpToolAnnotations {
 		verb = name[:j]
 	}
 	switch verb {
-	case "list", "get", "check", "detect", "test", "verify", "preview":
+	case "list", "get", "check", "detect", "test", "verify", "preview", "browse":
+		if notReadOnly[name] {
+			break
+		}
 		a.ReadOnlyHint = &t
 		a.IdempotentHint = &t
 	case "delete", "write", "fleet", "send", "release":
@@ -133,9 +162,24 @@ func annotateTool(name string) *mcpToolAnnotations {
 	return a
 }
 
+// notReadOnly names the tools whose verb says "read" but which act on the
+// world: they must not be annotated read-only, and code mode treats them as
+// writes.
+var notReadOnly = map[string]bool{
+	"test_siem_destination": true, // sends an event to the SIEM
+}
+
 type mcpToolsListResult struct {
 	Tools []mcpTool `json:"tools"`
+	// CacheableResult (2026-07-28). The list depends on the server's flags, not
+	// on the caller, but it is answered behind the caller's credential: private.
+	TTLMs      int64  `json:"ttlMs,omitempty"`
+	CacheScope string `json:"cacheScope,omitempty"`
 }
+
+// listTTLMs is how long a client may keep tools/list and prompts/list: they
+// change only when the server is upgraded or restarted with other flags.
+const listTTLMs = int64(time.Hour / time.Millisecond)
 
 type mcpCallParams struct {
 	Name      string                 `json:"name"`
@@ -149,6 +193,10 @@ type mcpContent struct {
 
 type mcpCallResult struct {
 	Content []mcpContent `json:"content"`
+	// IsError marks a tool execution error (an API refusal, a bad argument):
+	// the model reads it and can correct itself. Without it the error text
+	// looks like a successful result.
+	IsError bool `json:"isError,omitempty"`
 }
 
 // ---- Server -------------------------------------------------------------------
@@ -158,6 +206,13 @@ type mcpServer struct {
 	reader      *bufio.Reader
 	writer      *bufio.Writer
 	initialized bool
+
+	// mode is which tools the server offers: "tools" (one per operation),
+	// "code" (search + execute, see mcp_code.go) or "all".
+	mode string
+	// codeAllowWrites lets execute call tools that change the plant. Off by
+	// default: inside execute the client cannot see, or confirm, each call.
+	codeAllowWrites bool
 
 	// Set when the core API refused the caller's token. Over stdio this is
 	// nothing but a failed call; over HTTP it is the one failure the client can
@@ -171,18 +226,26 @@ func runMCPServer(cmd *cobra.Command, args []string) {
 	log.SetFlags(log.Ltime | log.Lmsgprefix)
 	log.SetPrefix("[openedge-mcp] ")
 
+	mode, allowWrites, err := mcpModeSettings()
+	if err != nil {
+		log.Fatal(err)
+	}
+
 	if flagMCPHTTP != "" {
-		runMCPOverHTTP(flagMCPHTTP)
+		runMCPOverHTTP(flagMCPHTTP, mode, allowWrites)
 		return
 	}
 
 	client, _ := getMCPClient()
 
 	srv := &mcpServer{
-		client: client,
-		reader: bufio.NewReader(os.Stdin),
-		writer: bufio.NewWriter(os.Stdout),
+		client:          client,
+		reader:          bufio.NewReader(os.Stdin),
+		writer:          bufio.NewWriter(os.Stdout),
+		mode:            mode,
+		codeAllowWrites: allowWrites,
 	}
+	log.Printf("tools mode: %s (execute may write: %v)", mode, allowWrites)
 
 	log.Println("OpenEdge MCP server started, waiting for messages...")
 	srv.serve()
@@ -239,6 +302,11 @@ func (s *mcpServer) serve() {
 		}
 
 		resp := s.handle(req)
+		// A notification (no id) MUST NOT be answered: a reply with a null id
+		// is an invalid message to a conforming client.
+		if req.ID == nil {
+			continue
+		}
 		if err := s.writeMessage(resp); err != nil {
 			log.Printf("write error: %v", err)
 			return
@@ -302,18 +370,20 @@ func (s *mcpServer) readMessage() (*jsonRPCRequest, error) {
 	return &req, nil
 }
 
-// writeMessage writes a Content-Length framed JSON-RPC response.
+// writeMessage writes one JSON-RPC message on one line. The MCP stdio
+// transport delimits messages by newlines; a Content-Length header (the LSP
+// framing this server once used) is read by no MCP client, which then never
+// sees the end of the first reply. json.Marshal escapes control characters
+// inside strings, so the encoded message never contains a raw newline.
 func (s *mcpServer) writeMessage(resp *jsonRPCResponse) error {
 	data, err := json.Marshal(resp)
 	if err != nil {
 		return err
 	}
-
-	header := fmt.Sprintf("Content-Length: %d\r\n\r\n", len(data))
-	if _, err := s.writer.WriteString(header); err != nil {
+	if _, err := s.writer.Write(data); err != nil {
 		return err
 	}
-	if _, err := s.writer.Write(data); err != nil {
+	if err := s.writer.WriteByte('\n'); err != nil {
 		return err
 	}
 	return s.writer.Flush()
@@ -336,6 +406,31 @@ func (s *mcpServer) okResponse(id interface{}, result interface{}) *jsonRPCRespo
 }
 
 func (s *mcpServer) handle(req *jsonRPCRequest) *jsonRPCResponse {
+	resp := s.dispatch(req)
+	if resp != nil && resp.Result != nil {
+		resp.Result = withResultType(resp.Result)
+	}
+	return resp
+}
+
+// withResultType adds resultType "complete" to a result object. Required on
+// every result from protocol 2026-07-28; older clients ignore the field.
+func withResultType(result interface{}) interface{} {
+	data, err := json.Marshal(result)
+	if err != nil {
+		return result
+	}
+	var m map[string]interface{}
+	if json.Unmarshal(data, &m) != nil || m == nil {
+		return result
+	}
+	if _, has := m["resultType"]; !has {
+		m["resultType"] = "complete"
+	}
+	return m
+}
+
+func (s *mcpServer) dispatch(req *jsonRPCRequest) *jsonRPCResponse {
 	log.Printf("→ method=%s id=%v", req.Method, req.ID)
 
 	switch req.Method {
@@ -353,6 +448,8 @@ func (s *mcpServer) handle(req *jsonRPCRequest) *jsonRPCResponse {
 	case "notifications/cancelled": //nolint:misspell
 		// Tool calls run to completion here, so there is nothing to cancel.
 		return s.okResponse(req.ID, map[string]interface{}{})
+	case "server/discover":
+		return s.handleDiscover(req)
 	case "tools/list":
 		return s.handleToolsList(req)
 	case "tools/call":
@@ -396,22 +493,96 @@ func negotiateProtocol(params json.RawMessage) string {
 	return supportedProtocolVersions[0]
 }
 
+var mcpServerIdentity = mcpServerInfo{Name: "openedge", Version: "1.2.0"}
+
+func mcpServerCapabilities() mcpCapabilities {
+	return mcpCapabilities{
+		Tools:   map[string]interface{}{},
+		Prompts: map[string]interface{}{},
+	}
+}
+
 func (s *mcpServer) handleInitialize(req *jsonRPCRequest) *jsonRPCResponse {
 	s.initialized = true
 	return s.okResponse(req.ID, mcpInitResult{
 		ProtocolVersion: negotiateProtocol(req.Params),
-		Capabilities: mcpCapabilities{
-			Tools:   map[string]interface{}{},
-			Prompts: map[string]interface{}{},
-		},
-		ServerInfo: mcpServerInfo{
-			Name:    "openedge",
-			Version: "1.1.0",
-		},
+		Capabilities:    mcpServerCapabilities(),
+		ServerInfo:      mcpServerIdentity,
+		Instructions:    s.instructions(),
 	})
 }
 
+func (s *mcpServer) handleDiscover(req *jsonRPCRequest) *jsonRPCResponse {
+	return s.okResponse(req.ID, mcpDiscoverResult{
+		SupportedVersions: supportedProtocolVersions,
+		Capabilities:      mcpServerCapabilities(),
+		Meta:              map[string]interface{}{"io.modelcontextprotocol/serverInfo": mcpServerIdentity},
+		Instructions:      s.instructions(),
+		TTLMs:             listTTLMs,
+		CacheScope:        "private",
+	})
+}
+
+// instructions is the guidance a client puts in front of the model once, in
+// place of repeating it in every tool description.
+func (s *mcpServer) instructions() string {
+	text := "OpenEdge industrial IoT platform: plants, gateways, tags, alarms, history, MES, CMMS, energy, compliance. " +
+		"Organization: every organization-scoped tool takes an optional org_id, sent as X-Organization-ID; " +
+		"without it the server's default organization applies. A global admin has no organization of its own: " +
+		"call list_organizations first and always pass org_id, otherwise some endpoints answer for every " +
+		"organization and others refuse. A stale or bad-quality value is never a good value. " +
+		"The agent never signs: electronic signatures are refused to this client."
+	if s.mode == mcpModeCode || s.mode == mcpModeAll {
+		text += " Code mode: call search to find the operations you need (by keywords, or with JavaScript over " +
+			"the catalog), then execute to run JavaScript that calls them with openedge.call(name, args) and " +
+			"returns only what you need. Prefer one execute that filters and aggregates over many calls."
+		if !s.codeAllowWrites {
+			text += " On this server execute is read-only: operations that change the plant are refused."
+		}
+	}
+	return text
+}
+
 func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
+	var tools []mcpTool
+	switch s.mode {
+	case mcpModeCode:
+		tools = codeModeTools(s.codeAllowWrites)
+	case mcpModeAll:
+		tools = append(codeModeTools(s.codeAllowWrites), classicTools()...)
+	default:
+		tools = classicTools()
+	}
+	return s.okResponse(req.ID, mcpToolsListResult{Tools: tools, TTLMs: listTTLMs, CacheScope: "private"})
+}
+
+var (
+	classicToolsOnce sync.Once
+	classicToolsList []mcpTool
+	classicToolsByID map[string]mcpTool
+)
+
+// classicTools is the catalog of one tool per operation, annotated and with
+// org_id added. It never changes while the process runs, so it is built once;
+// code mode searches it and checks execute's calls against it.
+func classicTools() []mcpTool {
+	classicToolsOnce.Do(func() {
+		classicToolsList = buildClassicTools()
+		classicToolsByID = make(map[string]mcpTool, len(classicToolsList))
+		for _, t := range classicToolsList {
+			classicToolsByID[t.Name] = t
+		}
+	})
+	return classicToolsList
+}
+
+func classicTool(name string) (mcpTool, bool) {
+	classicTools()
+	t, ok := classicToolsByID[name]
+	return t, ok
+}
+
+func buildClassicTools() []mcpTool {
 	tools := []mcpTool{
 		{
 			Name: "list_organizations",
@@ -922,7 +1093,7 @@ func (s *mcpServer) handleToolsList(req *jsonRPCRequest) *jsonRPCResponse {
 		tools[i].Annotations = annotateTool(tools[i].Name)
 		addOrgArg(&tools[i])
 	}
-	return s.okResponse(req.ID, mcpToolsListResult{Tools: tools})
+	return tools
 }
 
 // ---- Prompts --------------------------------------------------------------
@@ -982,7 +1153,9 @@ func openedgePrompts() []mcpPrompt {
 }
 
 func (s *mcpServer) handlePromptsList(req *jsonRPCRequest) *jsonRPCResponse {
-	return s.okResponse(req.ID, map[string]interface{}{"prompts": openedgePrompts()})
+	return s.okResponse(req.ID, map[string]interface{}{
+		"prompts": openedgePrompts(), "ttlMs": listTTLMs, "cacheScope": "private",
+	})
 }
 
 func (s *mcpServer) handlePromptsGet(req *jsonRPCRequest) *jsonRPCResponse {
@@ -1059,32 +1232,76 @@ func (s *mcpServer) handleToolsCall(req *jsonRPCRequest) *jsonRPCResponse {
 
 	log.Printf("tool call: %s args=%v", params.Name, params.Arguments)
 
-	result, err := s.executeTool(params.Name, params.Arguments)
+	var (
+		result string
+		err    error
+	)
+	switch {
+	case s.offersCodeMode() && params.Name == codeToolSearch:
+		result, err = s.codeSearch(params.Arguments)
+	case s.offersCodeMode() && params.Name == codeToolExecute:
+		result, err = s.codeExecute(params.Arguments)
+	case s.mode == mcpModeCode:
+		// Code mode lists two tools; the others are reached through execute.
+		err = fmt.Errorf("unknown tool: %s (in code mode, use search and execute)", params.Name)
+	default:
+		if params.Arguments == nil {
+			params.Arguments = map[string]interface{}{}
+		}
+		result, err = s.executeTool(params.Name, params.Arguments)
+	}
 	if err != nil {
 		if api.Unauthorized(err) {
 			s.upstreamUnauthorized = true
 		}
 		log.Printf("tool error: %s: %v", params.Name, err)
 		return s.okResponse(req.ID, mcpCallResult{
-			Content: []mcpContent{{
-				Type: "text",
-				Text: fmt.Sprintf("Error: %v", err),
-			}},
+			Content: []mcpContent{{Type: "text", Text: fmt.Sprintf("Error: %v", err)}},
+			IsError: true,
 		})
 	}
 
 	return s.okResponse(req.ID, mcpCallResult{
-		Content: []mcpContent{{
-			Type: "text",
-			Text: result,
-		}},
+		Content: []mcpContent{{Type: "text", Text: capOutput(compactJSON(result))}},
 	})
 }
 
+// mcpMaxOutputBytes caps one tool result: about 25k tokens. Past it a client
+// either cuts the text itself or fills the model's context with it.
+var mcpMaxOutputBytes = 100_000
+
+// compactJSON drops the indentation the API helpers add for humans: a third of
+// the bytes of a typical answer, and nothing a model needs.
+func compactJSON(s string) string {
+	t := strings.TrimSpace(s)
+	if t == "" || (t[0] != '{' && t[0] != '[') {
+		return s
+	}
+	var buf bytes.Buffer
+	if err := json.Compact(&buf, []byte(t)); err != nil {
+		return s
+	}
+	return buf.String()
+}
+
+// capOutput cuts a result at mcpMaxOutputBytes and says so, with what to do
+// instead, so the model narrows the request rather than trusting a fragment.
+func capOutput(s string) string {
+	if mcpMaxOutputBytes <= 0 || len(s) <= mcpMaxOutputBytes {
+		return s
+	}
+	cut := mcpMaxOutputBytes
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + fmt.Sprintf("\n\n[TRUNCATED: %d of %d bytes shown. Narrow the request (filters, limit, "+
+		"a shorter time range), or in code mode use execute to filter the data before it is returned.]", cut, len(s))
+}
+
 // orgArgHelp describes the org_id every organization-scoped tool takes.
-const orgArgHelp = "Organization to act on, sent as X-Organization-ID (optional: the server's default). " +
-	"A global admin should always pass one, from list_organizations: without it some endpoints " +
-	"answer for every organization and others refuse."
+// The full explanation is in the server instructions, said once: repeated in
+// all 300 tools it was a third of the whole tools/list.
+const orgArgHelp = "Organization ID (optional; default: the server's organization)"
 
 // Tools that are not about one organization.
 var orgFreeTools = map[string]bool{"list_organizations": true, "check_health": true, "get_fleet_status": true, "list_module_catalog": true}
@@ -1103,7 +1320,9 @@ func addOrgArg(t *mcpTool) {
 		return
 	}
 	if _, has := props["org_id"]; !has {
-		props["org_id"] = propInt(orgArgHelp)
+		// No description: what org_id means is said once, in the server
+		// instructions. Repeated on 300 tools it was a quarter of tools/list.
+		props["org_id"] = map[string]interface{}{"type": "integer"}
 	}
 }
 
