@@ -2,7 +2,8 @@
 
 Lo stesso eseguibile parla il [Model Context Protocol](https://modelcontextprotocol.io),
 così Claude Code, o qualsiasi client MCP, può leggere i dati dell'impianto e
-agire su di essi. **Trecentosei tool**, che coprono: tag, allarmi
+agire su di essi. **Trecentosei operazioni**, che per default l'agente
+raggiunge con due soli tool ([code mode](#due-modalità-tool-e-code-mode)), e che coprono: tag, allarmi
 (console per stato, conferma, shelving, KPI, reperibilità), gateway, siti,
 aree, sinottici e widget HTML, modelli di equipment (il sinottico di un'unità
 disegnato dai suoi punti), flotta, LoRaWAN, BACnet (scansione, importazione,
@@ -70,8 +71,8 @@ Con `--mode` (o `OPENEDGE_MCP_MODE`) si sceglie cosa vede l'agente.
 
 | Modalità | Tool offerti | Peso di `tools/list` |
 |---|---|---|
-| `tools` (predefinita) | un tool per operazione, circa 300 | circa 200 KB, 50.000 token |
-| `code` | `search` ed `execute` | circa 2,5 KB, 650 token |
+| `code` (predefinita) | `search` ed `execute` | circa 2,5 KB, 650 token |
+| `tools` | un tool per operazione, circa 300 | circa 200 KB, 50.000 token |
 | `all` | entrambi | la somma |
 
 **Code mode** segue l'approccio descritto da
@@ -106,8 +107,11 @@ operazione che non è di sola lettura viene rifiutata prima di arrivare alle
 API. Per permettere le scritture su un'installazione:
 
 ```bash
-openedge mcp --mode code --code-allow-writes
+openedge mcp --code-allow-writes
 ```
+
+Per tornare a un tool per operazione (per esempio con un client che non
+esegue bene gli script): `openedge mcp --mode tools`.
 
 In quel caso `execute` si annuncia come distruttivo e il client chiede
 conferma per ogni esecuzione.

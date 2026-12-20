@@ -35,9 +35,12 @@ clienti, oppure installarlo su un singolo PC in reparto.
 - **Sicurezza OT e compliance**: assessment NIS2 / IEC 62443, inventario degli
   asset OT con zone e condotti, un IDS passivo, gestione degli incidenti NIS2,
   esportazione verso SIEM, audit trail e firme elettroniche 21 CFR Part 11.
-- **Pronto per l'AI**: una CLI che è anche un server MCP con 306 tool, così un
-  agente può leggere l'impianto, e costruirlo, con le stesse API e gli stessi
-  permessi di una persona.
+- **Pronto per l'AI**: una CLI che è anche un server MCP in code mode. L'agente
+  vede due soli strumenti, `search` ed `execute`: cerca le operazioni che gli
+  servono tra le circa 300 disponibili e le chiama da un breve script, che
+  filtra i dati sul server. Circa 650 token di definizioni invece di 50.000,
+  in sola lettura per default, con le stesse API e gli stessi permessi di una
+  persona ([docs/reference/MCP.md](docs/reference/MCP.md)).
 
 ## Architettura
 

@@ -60,7 +60,7 @@
   <section class="hero" id="top" aria-labelledby="hero-h">
     <div class="hero-bg" aria-hidden="true"><div class="grid-bg"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
     <div class="wrap hero-inner">
-      <a class="pill" href="#ai"><span class="pill-badge">Nuovo</span> Server MCP con 306 strumenti per agenti AI <span aria-hidden="true">→</span></a>
+      <a class="pill" href="#ai"><span class="pill-badge">Nuovo</span> Server MCP in code mode: 2 strumenti, tutto l'impianto <span aria-hidden="true">→</span></a>
       <h1 id="hero-h">Dal PLC alla direzione, su un unico <span class="grad">Unified Namespace</span>.</h1>
       <p class="lead">OpenEdge legge PLC, contatori e BMS, ne conserva lo storico e lo trasforma in sinottici, allarmi, OEE, ordini di produzione, bilanci energetici e valutazioni NIS2. Per il system integrator che segue molti clienti e per lo stabilimento che vuole i dati in casa.</p>
       <div class="actions">
@@ -98,7 +98,7 @@
       <div class="facts" data-stagger>
         <div class="fact" data-reveal><strong><span class="grad" data-count="14">14</span></strong><span>protocolli di campo, da Modbus a DNP3</span></div>
         <div class="fact" data-reveal><strong><span class="grad" data-count="9">9</span></strong><span>pacchetti verticali attivabili per cliente</span></div>
-        <div class="fact" data-reveal><strong><span class="grad" data-count="306">306</span></strong><span>strumenti MCP per agenti AI</span></div>
+        <div class="fact" data-reveal><strong><span class="grad" data-count="2">2</span></strong><span>strumenti MCP per l'intero impianto</span></div>
         <div class="fact" data-reveal><strong><span class="grad">MIT</span></strong><span>licenza: nessun canone, nessun lock-in</span></div>
       </div>
     </div>
@@ -291,23 +291,25 @@
       <div data-reveal>
         <div class="eyebrow">AI e MCP</div>
         <h2 id="ai-h">Un agente che legge l'impianto, e lo costruisce</h2>
-        <div class="big-num"><span class="grad" data-count="306">306</span><small>strumenti MCP</small></div>
-        <p>La CLI <code>openedge</code> è anche un server MCP: tag, allarmi, OEE, ordini, energia, sicurezza OT. Un agente come Claude crea siti, aree, gateway e tag da un foglio di calcolo, imposta allarmi e sinottici, risponde alle domande sul turno.</p>
+        <div class="big-num"><span class="grad" data-count="2">2</span><small>strumenti MCP: search ed execute</small></div>
+        <p>La CLI <code>openedge</code> è anche un server MCP in code mode. L'agente non carica centinaia di strumenti: cerca le operazioni che gli servono (tag, allarmi, OEE, ordini, energia, sicurezza OT) e le chiama da un breve script, che filtra i dati sul server e gli restituisce solo la risposta.</p>
         <ul class="checklist">
+          <li><strong>Leggero per l'agente:</strong> circa 650 token di definizioni invece di 50.000, e i dati grezzi non passano dal suo contesto.</li>
+          <li><strong>In sola lettura per default:</strong> le scritture sull'impianto si accendono con un flag, installazione per installazione.</li>
           <li><strong>Gli stessi permessi di una persona:</strong> ogni richiesta porta il token di chi la fa, con OAuth 2.1 e ambiti di lettura e scrittura.</li>
           <li><strong>Le firme restano umane:</strong> l'agente non firma, non accetta rischi e non invia notifiche all'autorità.</li>
           <li><strong>Locale o remoto:</strong> stdio sul PC o Streamable HTTP per i client in rete.</li>
         </ul>
       </div>
-      <div class="terminal" role="img" aria-label="Esempio di conversazione con l'agente: crea l'impianto da un foglio di calcolo e spiega il calo di OEE notturno" data-reveal>
+      <div class="terminal" role="img" aria-label="Esempio di conversazione con l'agente: trova gli allarmi critici attivi e spiega il calo di OEE notturno" data-reveal>
         <div class="terminal-bar" aria-hidden="true"><i></i><i></i><i></i><span>openedge mcp</span></div>
         <div class="terminal-body" aria-hidden="true">
-          <span class="ln"><span class="p">›</span> Crea l'impianto dal foglio tag_linea1.xlsx e metti un allarme critico sotto 72 °C sulla pastorizzazione</span>
-          <span class="ln c">  create_site · create_area · create_gateway (S7) · create_tag ×11 · create_rule</span>
-          <span class="ln ok">  ✓ Impianto pronto: 11 tag, 1 regola di allarme</span>
+          <span class="ln"><span class="p">›</span> Quali allarmi critici sono attivi sulla linea 1, e da quando?</span>
+          <span class="ln c">  search "active alarms" · execute (1 script, 2 chiamate)</span>
+          <span class="ln ok">  ✓ 2 critici: pastorizzatore sotto 72 °C dalle 05:40, pompa P2 in blocco dalle 06:12</span>
           <span class="ln">&nbsp;</span>
           <span class="ln"><span class="p">›</span> Perché l'OEE della confezionatrice è calato stanotte?</span>
-          <span class="ln c">  get_oee_history · list_downtime · get_tag_history</span>
+          <span class="ln c">  search "oee downtime" · execute (get_oee_history, list_downtime, get_tag_history)</span>
           <span class="ln">  Due fermi meccanici alle 02:10 e 02:35 (41 min), disponibilità 81 %. <span class="cursor"></span></span>
         </div>
       </div>

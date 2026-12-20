@@ -56,11 +56,12 @@ caller's bearer token. This is the transport a remote MCP client needs.
 Add --auth-server to advertise an OAuth authorization server instead, so
 clients sign in rather than carrying a token you pasted for them.
 
-CODE MODE (--mode code) — two tools, search and execute, instead of one per
+CODE MODE (the default) — two tools, search and execute, instead of one per
 operation: the agent finds what it needs and calls it from a JavaScript
 script that filters the data on the server. About 650 tokens of tool
 definitions instead of about 50,000. execute is read-only unless the server
-is started with --code-allow-writes. --mode all offers both sets.`,
+is started with --code-allow-writes. --mode tools offers one tool per
+operation instead, --mode all both sets.`,
 	Run: runMCPServer,
 }
 

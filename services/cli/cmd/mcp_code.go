@@ -66,7 +66,7 @@ var (
 func init() {
 	mcpCmd.Flags().StringVar(&flagMCPMode, "mode", "",
 		"which tools to offer: tools (one per operation), code (search + execute), all "+
-			"(env OPENEDGE_MCP_MODE; default tools)")
+			"(env OPENEDGE_MCP_MODE; default code)")
 	mcpCmd.Flags().BoolVar(&flagMCPCodeAllowWrites, "code-allow-writes", false,
 		"let execute call operations that change the plant (env OPENEDGE_MCP_CODE_ALLOW_WRITES=true); "+
 			"off by default, because the client cannot confirm the calls made inside a script")
@@ -84,7 +84,9 @@ func mcpModeSettings() (mode string, allowWrites bool, err error) {
 	}
 	mode = strings.ToLower(strings.TrimSpace(mode))
 	if mode == "" {
-		mode = mcpModeTools
+		// Code mode by default: about 650 tokens of tool definitions instead
+		// of about 50,000. --mode tools brings back one tool per operation.
+		mode = mcpModeCode
 	}
 	switch mode {
 	case mcpModeTools, mcpModeCode, mcpModeAll:

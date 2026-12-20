@@ -98,7 +98,7 @@ check "CLI: the register" R-001 "$(python3 -c "import json; print(json.load(open
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
 	'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_ot_ids_detections","arguments":{"status":"whitelisted"}}}' \
 	'{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{}}' \
-	| OPENEDGE_TOKEN=$CONS_TOKEN OPENEDGE_ORG_ID=2 timeout 20 "$WORK/cli" mcp > "$WORK/mcp-ids.out" 2> "$WORK/mcp-ids.log"
+	| OPENEDGE_TOKEN=$CONS_TOKEN OPENEDGE_ORG_ID=2 timeout 20 "$WORK/cli" mcp --mode tools > "$WORK/mcp-ids.out" 2> "$WORK/mcp-ids.log"
 check "MCP: the accepted stop, and the 10 IDS and risk tools" "True 10" "$(python3 -c "
 import json, re
 raw = open('$WORK/mcp-ids.out').read()

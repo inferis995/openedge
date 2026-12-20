@@ -1735,11 +1735,12 @@ Il comando `openedge mcp` avvia un server MCP (Model Context Protocol) — su
 stdio per un agente locale (Claude Code, Cursor), o su HTTP con `--http` per un
 client remoto. Gli stessi 306 tool su entrambi i trasporti.
 
-Con `--mode code` (o `OPENEDGE_MCP_MODE=code`) il server offre solo due tool,
+Per default (code mode) il server offre solo due tool,
 `search` ed `execute`, invece dei 306: l'agente cerca le operazioni che gli
 servono e le chiama da uno script JavaScript (`openedge.call(nome, args)`),
 che filtra i dati sul server. Pesa circa 650 token invece di 50.000.
-`execute` è in sola lettura, salvo `--code-allow-writes`.
+`execute` è in sola lettura, salvo `--code-allow-writes`. Con `--mode tools`
+(o `OPENEDGE_MCP_MODE=tools`) tornano i 306 tool, uno per operazione.
 Dettagli in `docs/reference/MCP.md`.
 
 ### Configurazione in Claude Code
@@ -1761,8 +1762,10 @@ Dettagli in `docs/reference/MCP.md`.
 }
 ```
 
-Dopo la configurazione, Claude Code vede 306 tool nativi OpenEdge e 5 prompt guidati
+Dopo la configurazione, Claude Code vede i due tool del code mode (`search`, `execute`) e 5 prompt guidati
 (`daily-digest`, `offline-triage`, `forecast-review`, `forecast-setup`, `commission-gateway`).
+Con `"args": ["mcp", "--mode", "tools"]` vede invece i 306 tool nativi. I nomi qui sotto valgono in
+entrambi i casi: in code mode si chiamano da `execute` con `openedge.call(nome, argomenti)`.
 
 I primi 31 **leggono** un impianto (18 su stato, allarmi e storico, 4 su OEE e perdite, 9 su previsioni, macchine, produzione e configurazione). I restanti lo **costruiscono**: gerarchia,
 gateway con il loro driver, tag, tipi definiti dall'utente e pagine sinottiche.

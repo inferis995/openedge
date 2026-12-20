@@ -256,7 +256,7 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
 	"{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"list_nonconformities\",\"arguments\":{\"nc_id\":$NC}}}" \
 	"{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"get_labor_efficiency\",\"arguments\":{\"order_id\":$LORD}}}" \
 	"{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"act_on_nonconformity\",\"arguments\":{\"nc_id\":$NC3,\"action\":\"cancel\",\"note\":\"prova\"}}}" \
-	| OPENEDGE_TOKEN=$TOKEN OPENEDGE_ORG_ID=2 timeout 20 "$WORK/cli" mcp > "$WORK/mcp-ql.out" 2> /dev/null
+	| OPENEDGE_TOKEN=$TOKEN OPENEDGE_ORG_ID=2 timeout 20 "$WORK/cli" mcp --mode tools > "$WORK/mcp-ql.out" 2> /dev/null
 check "MCP: the quality and labor tools, an NC read, the efficiency, an NC moved" "True True True True" \
 	"$(python3 -c "
 import json, re

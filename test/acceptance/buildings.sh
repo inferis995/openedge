@@ -359,7 +359,7 @@ check "CLI: openedge airport flights" 1 "$("$WORK/cli" airport flights --from "$
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
 	'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_fdd_faults","arguments":{"equipment_id":'"$EQ"'}}}' \
 	'{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_airport_chargeback","arguments":{"from":"'"$(iso $((T0 - 120)))"'"}}}' \
-	| timeout 20 "$WORK/cli" mcp > "$WORK/mcp-bld.out" 2> "$WORK/mcp-bld.log"
+	| timeout 20 "$WORK/cli" mcp --mode tools > "$WORK/mcp-bld.out" 2> "$WORK/mcp-bld.log"
 check "MCP: list_fdd_faults and get_airport_chargeback" "1 1" \
 	"$(grep '"id":2' "$WORK/mcp-bld.out" | grep -c 'damper_stuck') $(grep '"id":3' "$WORK/mcp-bld.out" | grep -c 'AZ101')"
 check "rival: our fault, work order and gate plan are not found" "404 404 404" \
@@ -372,7 +372,7 @@ OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL "$WORK/cli" fdd faults > "$WORK/cl
 check "CLI: openedge fdd says the module is switched off, once" 1 "$(grep -c 'is switched off for this organization' "$WORK/cli-bld-off.log")"
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
 	'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_work_orders","arguments":{}}}' \
-	| OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL timeout 20 "$WORK/cli" mcp > "$WORK/mcp-bld-off.out" 2> /dev/null
+	| OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL timeout 20 "$WORK/cli" mcp --mode tools > "$WORK/mcp-bld-off.out" 2> /dev/null
 check "MCP: list_work_orders says the module is switched off" 1 "$(grep -c 'is switched off for this organization' "$WORK/mcp-bld-off.out")"
 check "our organization keeps the three" "200 200 200" "$(aapi GET /fdd/faults) $(aapi GET /airport/flights) $(aapi GET /cmms/work-orders)"
 api PUT "/organizations/$RIVAL/modules" '{"enable":["fdd","airport","cmms"]}' > /dev/null

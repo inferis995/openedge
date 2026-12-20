@@ -122,7 +122,7 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
 	"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"get_incident_draft\",\"arguments\":{\"incident_id\":$INC,\"stage\":\"notification\",\"lang\":\"en\"}}}" \
 	"{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"assess_incident_significance\",\"arguments\":{\"incident_id\":$INC,\"answers\":{\"op_disruption\":\"yes\"},\"significant\":false}}}" \
 	'{"jsonrpc":"2.0","id":4,"method":"tools/list","params":{}}' \
-	| OPENEDGE_TOKEN=$REF_TOKEN OPENEDGE_ORG_ID=2 timeout 20 "$WORK/cli" mcp > "$WORK/mcp-n2.out" 2> "$WORK/mcp-n2.log"
+	| OPENEDGE_TOKEN=$REF_TOKEN OPENEDGE_ORG_ID=2 timeout 20 "$WORK/cli" mcp --mode tools > "$WORK/mcp-n2.out" 2> "$WORK/mcp-n2.log"
 check "MCP: the draft in English; an agent's 'not significant' dropped; ten tools, none records or signs" "Incident notification True 10 0" \
 	"$(python3 -c "
 import json, re

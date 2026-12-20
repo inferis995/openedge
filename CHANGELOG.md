@@ -32,6 +32,12 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Changed (action may be needed)
 
+- **`openedge mcp` starts in code mode.** An agent now sees two tools,
+  `search` and `execute`, instead of about 300, and `execute` only reads.
+  To keep one tool per operation, run `openedge mcp --mode tools` (or set
+  `OPENEDGE_MCP_MODE=tools`); to let scripts write, add
+  `--code-allow-writes`.
+
 - **MCP tool results are compact JSON, capped, and flag their errors.** No
   indentation (about a third fewer tokens), cut at 100,000 bytes with a note
   (`--max-output` / `OPENEDGE_MCP_MAX_OUTPUT`), and `isError: true` on a
@@ -66,7 +72,7 @@ How this file is kept (docs/development/RELEASES.md):
   that calls them with `openedge.call` and returns only what the script
   returns. `tools/list` drops from about 50,000 tokens to about 650.
   `execute` is read-only unless the server runs with `--code-allow-writes`.
-  `--mode all` offers both sets; the default stays `tools`.
+  `--mode all` offers both sets.
 
 - **Tenant energy billing** (module `tenant_billing`, Energia pack, needs
   `energy`; [docs/modules/TENANT_BILLING.md](docs/modules/TENANT_BILLING.md)).

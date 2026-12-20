@@ -243,7 +243,7 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
 	"{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"get_batch_record\",\"arguments\":{\"batch_id\":$B1}}}" \
 	"{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"set_batch_recipe_status\",\"arguments\":{\"recipe_id\":$RCP,\"version\":2,\"action\":\"submit\"}}}" \
 	"{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"tools/call\",\"params\":{\"name\":\"set_batch_recipe_status\",\"arguments\":{\"recipe_id\":$RCP,\"version\":2,\"action\":\"approve\",\"signature\":{\"password\":\"Qualita-Pass-2026!\",\"meaning\":\"approved\"}}}}" \
-	| OPENEDGE_TOKEN=$TOKEN OPENEDGE_ORG_ID=2 timeout 30 "$WORK/cli" mcp > "$WORK/mcp-batch.out" 2> "$WORK/mcp-batch.log"
+	| OPENEDGE_TOKEN=$TOKEN OPENEDGE_ORG_ID=2 timeout 30 "$WORK/cli" mcp --mode tools > "$WORK/mcp-batch.out" 2> "$WORK/mcp-batch.log"
 check "MCP: 13 batch tools, the batches, the record intact, a review submitted, an approval it cannot sign" "13 True True review True" \
 	"$(python3 -c "
 import json, re
@@ -265,7 +265,7 @@ OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL "$WORK/cli" batch list > "$WORK/cl
 check "CLI: openedge batch says the module is switched off" 1 "$(grep -c 'is switched off for this organization' "$WORK/cli-batch-off.log" | awk '{print ($1>0)}')"
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
 	'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_batches","arguments":{}}}' \
-	| OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL timeout 20 "$WORK/cli" mcp > "$WORK/mcp-batch-off.out" 2> /dev/null
+	| OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL timeout 20 "$WORK/cli" mcp --mode tools > "$WORK/mcp-batch-off.out" 2> /dev/null
 check "MCP: list_batches says the module is switched off" 1 "$(grep -c 'is switched off for this organization' "$WORK/mcp-batch-off.out" | awk '{print ($1>0)}')"
 check "switched back on" 200 "$(api PUT "/organizations/$RIVAL/modules" '{"enable":["batch"]}')"
 check "rival: none of our batches, recipes, classes; ours not found by id" "0 0 0 404 404 404 404" \
