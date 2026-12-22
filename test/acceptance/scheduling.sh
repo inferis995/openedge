@@ -144,7 +144,7 @@ check "CLI: openedge mes schedule status" 1 "$("$WORK/cli" mes schedule status 2
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
 	"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"get_production_schedule\",\"arguments\":{\"asset_id\":$S1}}}" \
 	"{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"move_scheduled_operation\",\"arguments\":{\"plan_id\":$OPPLAN,\"key\":\"op:$OPA10\",\"asset_id\":$S2,\"start\":\"$LATER\"}}}" \
-	| timeout 20 "$WORK/cli" mcp > "$WORK/mcp-sched.out" 2> "$WORK/mcp-sched.log"
+	| timeout 20 "$WORK/cli" mcp --mode tools > "$WORK/mcp-sched.out" 2> "$WORK/mcp-sched.log"
 check "MCP: the published plan of S1, a move to a machine that cannot refused" "1 1" \
 	"$(grep '"id":2' "$WORK/mcp-sched.out" | grep -c 'SC-B') $(grep '"id":3' "$WORK/mcp-sched.out" | grep -c 'resource')"
 
@@ -153,7 +153,7 @@ check "the rival with scheduling off: 403 module_disabled" "200 403 module_disab
 	"$(api PUT "/organizations/$RIVAL/modules" '{"disable":["scheduling"]}') $(rapi GET /scheduling/plans) $(json '["code"]')"
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
 	'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_schedule_status","arguments":{}}}' \
-	| OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL timeout 20 "$WORK/cli" mcp > "$WORK/mcp-sched-off.out" 2> /dev/null
+	| OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL timeout 20 "$WORK/cli" mcp --mode tools > "$WORK/mcp-sched-off.out" 2> /dev/null
 check "MCP: a scheduling tool says the module is switched off" 1 "$(grep -c 'is switched off for this organization' "$WORK/mcp-sched-off.out")"
 api PUT "/organizations/$RIVAL/modules" '{"enable":["scheduling"]}' > /dev/null
 check "rival: our plans are not in its list, not found by id" "200 0 404" \

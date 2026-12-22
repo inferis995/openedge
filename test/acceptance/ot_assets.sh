@@ -166,7 +166,7 @@ check "CLI: the known exploited vulnerabilities" True "$(python3 -c "import json
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
 	'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"check_ot_conformance","arguments":{}}}' \
 	'{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{}}' \
-	| OPENEDGE_TOKEN=$CONS_TOKEN OPENEDGE_ORG_ID=2 timeout 20 "$WORK/cli" mcp > "$WORK/mcp-ot.out" 2> "$WORK/mcp-ot.log"
+	| OPENEDGE_TOKEN=$CONS_TOKEN OPENEDGE_ORG_ID=2 timeout 20 "$WORK/cli" mcp --mode tools > "$WORK/mcp-ot.out" 2> "$WORK/mcp-ot.log"
 check "MCP: the conformance findings, and the 14 inventory tools" "True 14" "$(python3 -c "
 import json, re
 raw = open('$WORK/mcp-ot.out').read()

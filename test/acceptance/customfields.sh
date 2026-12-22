@@ -113,7 +113,7 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
 	'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_custom_fields","arguments":{"entity":"production_order"}}}' \
 	"{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"set_custom_values\",\"arguments\":{\"entity\":\"lot\",\"record_id\":$CF_LOT,\"values\":{\"scadenza\":\"2027-04-30\"}}}}" \
 	"{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"list_production_orders\",\"arguments\":{\"q\":\"CF-\",\"filters\":{\"colore\":\"rosso\"}}}}" \
-	| timeout 20 "$WORK/cli" mcp > "$WORK/mcp-cf.out" 2> "$WORK/mcp-cf.log"
+	| timeout 20 "$WORK/cli" mcp --mode tools > "$WORK/mcp-cf.out" 2> "$WORK/mcp-cf.log"
 check "MCP: list_custom_fields, set_custom_values, list_production_orders filtered" "1 1 1" \
 	"$(grep '"id":2' "$WORK/mcp-cf.out" | grep -c 'commessa') $(grep '"id":3' "$WORK/mcp-cf.out" | grep -c '2027-04-30') $(grep '"id":4' "$WORK/mcp-cf.out" | grep -c 'CF-1')"
 

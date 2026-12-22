@@ -21,7 +21,31 @@ How this file is kept (docs/development/RELEASES.md):
 
 ## [Unreleased]
 
+### Fixed
+
+- **`openedge mcp` over stdio now works with standard MCP clients.** It wrote
+  each reply with an LSP-style `Content-Length` header, which MCP clients do
+  not read: the official SDKs never got past `initialize`. Replies are now one
+  JSON message per line, and notifications are no longer answered. The
+  server also declares the `prompts` capability, so clients see the five
+  guided prompts.
+
 ### Changed (action may be needed)
+
+- **`openedge mcp` starts in code mode.** An agent now sees two tools,
+  `search` and `execute`, instead of about 300, and `execute` only reads.
+  To keep one tool per operation, run `openedge mcp --mode tools` (or set
+  `OPENEDGE_MCP_MODE=tools`); to let scripts write, add
+  `--code-allow-writes`.
+
+- **MCP tool results are compact JSON, capped, and flag their errors.** No
+  indentation (about a third fewer tokens), cut at 100,000 bytes with a note
+  (`--max-output` / `OPENEDGE_MCP_MAX_OUTPUT`), and `isError: true` on a
+  failed call. `org_id` is explained once in the server's `instructions`
+  instead of in every tool. MCP protocol `2026-07-28`: `server/discover`,
+  `resultType` on every result, `ttlMs` / `cacheScope` on the lists.
+  `test_siem_destination` is no longer annotated read-only (it sends an
+  event).
 
 - **Single sign-on is now standard OpenID Connect.** The Google / Azure AD
   configurations are converted at start-up, keeping their callback URL
@@ -41,6 +65,14 @@ How this file is kept (docs/development/RELEASES.md):
   checked in CI; `/swagger` serves it as before.
 
 ### Added
+
+- **MCP code mode** (`openedge mcp --mode code`; docs/reference/MCP.md).
+  Two tools instead of about 300: `search` finds operations in the catalog,
+  `execute` runs JavaScript (goja, in process: no network, files or timers)
+  that calls them with `openedge.call` and returns only what the script
+  returns. `tools/list` drops from about 50,000 tokens to about 650.
+  `execute` is read-only unless the server runs with `--code-allow-writes`.
+  `--mode all` offers both sets.
 
 - **Tenant energy billing** (module `tenant_billing`, Energia pack, needs
   `energy`; [docs/modules/TENANT_BILLING.md](docs/modules/TENANT_BILLING.md)).

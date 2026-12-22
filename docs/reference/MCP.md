@@ -2,7 +2,8 @@
 
 Lo stesso eseguibile parla il [Model Context Protocol](https://modelcontextprotocol.io),
 così Claude Code, o qualsiasi client MCP, può leggere i dati dell'impianto e
-agire su di essi. **Trecentosei tool**, che coprono: tag, allarmi
+agire su di essi. **Trecentosei operazioni**, che per default l'agente
+raggiunge con due soli tool ([code mode](#due-modalità-tool-e-code-mode)), e che coprono: tag, allarmi
 (console per stato, conferma, shelving, KPI, reperibilità), gateway, siti,
 aree, sinottici e widget HTML, modelli di equipment (il sinottico di un'unità
 disegnato dai suoi punti), flotta, LoRaWAN, BACnet (scansione, importazione,
@@ -58,6 +59,81 @@ standard input e output. In Claude Code:
 ```bash
 claude mcp add openedge -- openedge mcp
 ```
+
+Un messaggio JSON per riga, come vuole il trasporto stdio di MCP. Fino a
+questa versione il server rispondeva con l'intestazione `Content-Length` (lo
+stile di LSP), che nessun client MCP legge: con gli SDK ufficiali la prima
+risposta non arrivava mai.
+
+## Due modalità: tool e code mode
+
+Con `--mode` (o `OPENEDGE_MCP_MODE`) si sceglie cosa vede l'agente.
+
+| Modalità | Tool offerti | Peso di `tools/list` |
+|---|---|---|
+| `code` (predefinita) | `search` ed `execute` | circa 2,5 KB, 650 token |
+| `tools` | un tool per operazione, circa 300 | circa 200 KB, 50.000 token |
+| `all` | entrambi | la somma |
+
+**Code mode** segue l'approccio descritto da
+[Cloudflare](https://blog.cloudflare.com/code-mode-mcp/) e da
+[Anthropic](https://www.anthropic.com/engineering/code-execution-with-mcp):
+invece di caricare tutte le definizioni, l'agente le cerca quando gli servono
+e scrive un piccolo programma che le chiama.
+
+- `search` trova le operazioni del catalogo: per parole chiave (`query`), per
+  nome (`names`, con la definizione completa) o con JavaScript eseguito sul
+  catalogo (`code`).
+- `execute` esegue JavaScript in cui `openedge.call(nome, argomenti)` chiama
+  un'operazione e restituisce il suo JSON. Filtri, unioni e conteggi avvengono
+  sul server: all'agente torna solo il risultato dello script.
+
+```js
+// Tag degli allarmi critici attivi, senza passare l'elenco intero al modello
+const a = openedge.call('list_active_alarms', {});
+a.filter(x => x.severity === 'critical').map(x => x.tag_name)
+```
+
+Lo script gira in [goja](https://github.com/dop251/goja), un interprete
+JavaScript dentro il processo: niente file, rete, `require` o timer. L'unica
+uscita è `openedge.call`, che passa dallo stesso percorso dei tool classici,
+con il token e l'organizzazione del chiamante: valgono tutti i controlli di
+core-api, scope compresi, e l'agente continua a non poter firmare. Al massimo
+100 chiamate e 60 secondi per esecuzione.
+
+**`execute` è in sola lettura per default.** Dentro uno script il client non
+vede le singole chiamate e non può farle confermare all'utente, quindi ogni
+operazione che non è di sola lettura viene rifiutata prima di arrivare alle
+API. Per permettere le scritture su un'installazione:
+
+```bash
+openedge mcp --code-allow-writes
+```
+
+Per tornare a un tool per operazione (per esempio con un client che non
+esegue bene gli script): `openedge mcp --mode tools`.
+
+In quel caso `execute` si annuncia come distruttivo e il client chiede
+conferma per ogni esecuzione.
+
+## Risposte dei tool
+
+- JSON compatto, senza indentazione (circa un terzo di byte in meno).
+- Oltre 100.000 byte la risposta viene tagliata con una nota che dice come
+  restringere la richiesta. Si cambia con `--max-output` o
+  `OPENEDGE_MCP_MAX_OUTPUT`.
+- Un errore (API che rifiuta, argomento sbagliato) ha `isError: true`, così
+  il modello lo riconosce e si corregge.
+- Il significato di `org_id`, comune a tutti i tool di un'organizzazione, è
+  spiegato una volta nelle `instructions` del server invece che in ogni tool.
+
+## Versioni del protocollo
+
+Il server parla le revisioni dalla `2024-11-05` alla `2026-07-28`. Per la
+`2026-07-28`, che è senza stato, risponde a `server/discover`, mette
+`resultType` in ogni risultato e `ttlMs` / `cacheScope` sugli elenchi di tool
+e prompt. Annuncia la capability `prompts`, che prima mancava: i cinque prompt
+guidati ora sono visibili ai client.
 
 **Remoto: Streamable HTTP.** Per un client che non è sulla stessa macchina:
 

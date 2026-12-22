@@ -387,7 +387,7 @@ check "CLI: openedge mes trace (backward, by code)" 1 "$("$WORK/cli" mes trace F
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
 	"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"get_production_order\",\"arguments\":{\"order_id\":$OB}}}" \
 	"{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"get_lot_trace\",\"arguments\":{\"lot\":\"ACC-2026-01\"}}}" \
-	| timeout 20 "$WORK/cli" mcp > "$WORK/mcp-mes.out" 2> "$WORK/mcp-mes.log"
+	| timeout 20 "$WORK/cli" mcp --mode tools > "$WORK/mcp-mes.out" 2> "$WORK/mcp-mes.log"
 check "MCP: get_production_order and get_lot_trace" "1 1" \
 	"$(grep -c 'OP-B' "$WORK/mcp-mes.out" | awk '{print ($1>0)}') $(grep '"id":3' "$WORK/mcp-mes.out" | grep -c 'FIN-01')"
 
@@ -401,7 +401,7 @@ OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL "$WORK/cli" mes orders list > "$WO
 check "CLI: openedge mes says the module is switched off" 1 "$(grep -c 'is switched off for this organization' "$WORK/cli-mes-off.log" | awk '{print ($1>0)}')"
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
 	'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_downtime_pareto","arguments":{}}}' \
-	| OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL timeout 20 "$WORK/cli" mcp > "$WORK/mcp-mes-off.out" 2> /dev/null
+	| OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL timeout 20 "$WORK/cli" mcp --mode tools > "$WORK/mcp-mes-off.out" 2> /dev/null
 check "MCP: a MES tool says the module is switched off" 1 "$(grep -c 'is switched off for this organization' "$WORK/mcp-mes-off.out")"
 # Labor and batch need the orders: they went off with them and come back with them.
 check "switched back on (labor and batch too)" 200 "$(api PUT "/organizations/$RIVAL/modules" '{"enable":["production_orders","downtime","quality","traceability","labor","batch"]}')"

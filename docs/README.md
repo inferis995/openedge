@@ -50,7 +50,7 @@ IEC 60870-5-104, DNP3.
 | [Catalogo dei moduli](reference/MODULES.md) | Core, pacchetti verticali, cosa attiva ciascuno |
 | [API REST](reference/API.md) | Autenticazione, organizzazioni, webhook, i3X, endpoint; specifica Swagger in [reference/api/](reference/api/) |
 | [CLI e skill per agenti](reference/CLI.md) | La riga di comando `openedge` e le skill per Claude Code / OpenCode |
-| [Server MCP](reference/MCP.md) | 306 tool su stdio o Streamable HTTP, OAuth 2.1 |
+| [Server MCP](reference/MCP.md) | code mode (search ed execute) o un tool per operazione, su stdio o Streamable HTTP, OAuth 2.1 |
 | [Scalatura EU](reference/EU_SCALING.md) | Conversione in unità ingegneristiche e la revisione all'aggiornamento |
 
 ## Decisioni di architettura

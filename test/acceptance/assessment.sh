@@ -93,7 +93,7 @@ MCP_ANSWERS=$(python3 -c "import json; print(json.dumps({'jsonrpc': '2.0', 'id':
 		{'framework': 'iec62443_3_3', 'question_id': 'SR5.2', 'zone': 'Rete di controllo', 'value': 'no'}]}}}))")
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
 	"$MCP_ANSWERS" '{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{}}' \
-	| OPENEDGE_TOKEN=$CONS_TOKEN OPENEDGE_ORG_ID=2 timeout 20 "$WORK/cli" mcp > "$WORK/mcp-asm.out" 2> "$WORK/mcp-asm.log"
+	| OPENEDGE_TOKEN=$CONS_TOKEN OPENEDGE_ORG_ID=2 timeout 20 "$WORK/cli" mcp --mode tools > "$WORK/mcp-asm.out" 2> "$WORK/mcp-asm.log"
 check "MCP: three answers per zone by the zone's name" 3 "$(psqlq "SELECT count(*) FROM assessment_answers WHERE assessment_id = $ASM AND framework = 'iec62443_3_3'")"
 check "MCP: the nine assessment tools, none of them signs" "9 0" "$(python3 -c "
 import json, re

@@ -313,7 +313,7 @@ export OPENEDGE_URL=http://127.0.0.1:18081 OPENEDGE_TOKEN=$TOKEN OPENEDGE_ORG_ID
 check "CLI out-of-range write refused" 1 "$("$WORK/cli" tags write 6 99999 2>&1 | grep -c 'out of range')"
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
 	'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"write_tag_value","arguments":{"tag_id":12,"value":19.5}}}' \
-	| timeout 20 "$WORK/cli" mcp > "$WORK/mcp.out" 2> "$WORK/mcp.log"
+	| timeout 20 "$WORK/cli" mcp --mode tools > "$WORK/mcp.out" 2> "$WORK/mcp.log"
 sleep 3
 check "CLI write reaches S7" 1111 "$(state 's["s7_db1_int_2"]')"
 check "MCP write reaches OPC UA" 19.5 "$(state 's["opcua"]["Flow"]')"
@@ -761,7 +761,7 @@ OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL "$WORK/cli" equipment templates > 
 check "CLI: a disabled module's command says it is switched off" 1 "$(grep -c 'is switched off for this organization' "$WORK/cli-mod.log")"
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
 	'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_equipment_templates","arguments":{}}}' \
-	| OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL timeout 20 "$WORK/cli" mcp > "$WORK/mcp-mod.out" 2> "$WORK/mcp-mod.log"
+	| OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL timeout 20 "$WORK/cli" mcp --mode tools > "$WORK/mcp-mod.out" 2> "$WORK/mcp-mod.log"
 check "MCP: a disabled module's tool says it is switched off" 1 "$(grep -c 'is switched off for this organization' "$WORK/mcp-mod.out")"
 check "switching shifts off takes OEE (and the downtime that feeds it) with it" "['oee', 'shifts', 'downtime', 'equipment', 'schedules', 'fdd', 'engineering']" \
 	"$(api PUT "/organizations/$RIVAL/modules" '{"disable":["shifts"]}' > /dev/null; json '["disabled"]')"
@@ -1022,7 +1022,7 @@ print(' '.join(e['to'] for e in ev if all(o['ok'] for o in (e['outcome'] or []))
 check "CLI: calc list" 1 "$(OPENEDGE_TOKEN=$TOKEN OPENEDGE_ORG_ID=2 "$WORK/cli" calc list 2>&1 | grep -c lora_per_dieci)"
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
 	'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"test_expression","arguments":{"expression":"lora_tag + 0.5"}}}' \
-	| OPENEDGE_TOKEN=$TOKEN OPENEDGE_ORG_ID=2 timeout 20 "$WORK/cli" mcp > "$WORK/mcp-calc.out" 2> /dev/null
+	| OPENEDGE_TOKEN=$TOKEN OPENEDGE_ORG_ID=2 timeout 20 "$WORK/cli" mcp --mode tools > "$WORK/mcp-calc.out" 2> /dev/null
 check "MCP: test_expression" 1 "$(grep -c '30.5' "$WORK/mcp-calc.out")"
 
 kill "$DATA_SUB" 2> /dev/null; wait "$DATA_SUB" 2> /dev/null
@@ -1354,7 +1354,7 @@ check "rival: nor its traps, nor a walk" "404 404" "$(rapi GET "/gateways/$SNMPG
 check "CLI: openedge gateways snmp objects" True "$("$WORK/cli" gateways snmp objects "$SNMPGW" --preset ups | grep -c upsOutputVoltage | found)"
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
 	"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"list_snmp_traps\",\"arguments\":{\"gateway_id\":$SNMPGW,\"limit\":2}}}" \
-	| timeout 20 "$WORK/cli" mcp > "$WORK/mcp-snmp.out" 2> "$WORK/mcp-snmp.log"
+	| timeout 20 "$WORK/cli" mcp --mode tools > "$WORK/mcp-snmp.out" 2> "$WORK/mcp-snmp.log"
 check "MCP: list_snmp_traps" True "$(grep -c 'upsAlarm' "$WORK/mcp-snmp.out" | found)"
 # Sparkplug B: the UPS is an edge node; its points are born with their unit.
 UPS_NODE=ups_$SNMPGW
@@ -1519,7 +1519,7 @@ check "explorer: another organization's tree is not reachable" 0 \
 check "CLI: openedge uns tree" 1 "$("$WORK/cli" uns tree plant/line/_unassigned/mb | grep -c 'mb-setpoint')"
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
 	'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"browse_uns","arguments":{"search":"pressa"}}}' \
-	| timeout 20 "$WORK/cli" mcp > "$WORK/mcp-uns.out" 2> "$WORK/mcp-uns.log"
+	| timeout 20 "$WORK/cli" mcp --mode tools > "$WORK/mcp-uns.out" 2> "$WORK/mcp-uns.log"
 check "MCP: browse_uns" 1 "$(grep -c 'linea-a/pressa-1/mb-dint' "$WORK/mcp-uns.out" | awk '{print ($1>0)}')"
 
 echo "== Mobile app: manifest, Web Push, acknowledgement with a comment, favorites"
@@ -1715,7 +1715,7 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol
 	"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"list_alarms_by_state\",\"arguments\":{\"state\":\"RTNUN\"}}}" \
 	"{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"acknowledge_alarms\",\"arguments\":{\"alarm_ids\":[$A2],\"comment\":\"visto dal turno\"}}}" \
 	'{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"get_oncall_now","arguments":{}}}' \
-	| timeout 20 "$WORK/cli" mcp > "$WORK/mcp-alarm.out" 2> "$WORK/mcp-alarm.log"
+	| timeout 20 "$WORK/cli" mcp --mode tools > "$WORK/mcp-alarm.out" 2> "$WORK/mcp-alarm.log"
 mcp_text() { # mcp_text ID: the text the MCP server answered to request ID
 	python3 -c "
 import json
@@ -2187,7 +2187,7 @@ check "an EnPI of kWh per degree-day, judged against the baseline" "201 200 True
 $(api GET "/energy/enpis/$(json '["id"]')/series?from=$BL_TRAIN_TO&to=$EN_TODAY") $(python3 -c "import json; r=json.load(open('$WORK/last.json')); print(r['value'] is not None and 9 <= r['improvement_pct'] <= 11)")"
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
 	"{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"get_baseline_cusum\",\"arguments\":{\"baseline_id\":$BL}}}" \
-	| OPENEDGE_TOKEN=$TOKEN OPENEDGE_ORG_ID=2 timeout 20 "$WORK/cli" mcp > "$WORK/mcp-energy.out" 2> "$WORK/mcp-energy.log"
+	| OPENEDGE_TOKEN=$TOKEN OPENEDGE_ORG_ID=2 timeout 20 "$WORK/cli" mcp --mode tools > "$WORK/mcp-energy.out" 2> "$WORK/mcp-energy.log"
 check "MCP: get_baseline_cusum" True "$(python3 -c "
 import json
 s = open('$WORK/mcp-energy.out').read()
@@ -2280,7 +2280,7 @@ OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL "$WORK/cli" energy meters > "$WORK
 check "CLI: openedge energy says the module is switched off" 1 "$(grep -c 'is switched off for this organization' "$WORK/cli-en-off.log")"
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"acceptance","version":"1"}}}' \
 	'{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_energy_balance","arguments":{}}}' \
-	| OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL timeout 20 "$WORK/cli" mcp > "$WORK/mcp-en-off.out" 2> /dev/null
+	| OPENEDGE_TOKEN=$RTOKEN OPENEDGE_ORG_ID=$RIVAL timeout 20 "$WORK/cli" mcp --mode tools > "$WORK/mcp-en-off.out" 2> /dev/null
 check "MCP: get_energy_balance says the module is switched off" 1 "$(grep -c 'is switched off for this organization' "$WORK/mcp-en-off.out")"
 check "org A keeps its energy pages and API" 200 "$(aapi GET /energy/meters)"
 api PUT "/organizations/$RIVAL/modules" '{"enable":["energy","tenant_billing"]}' > /dev/null

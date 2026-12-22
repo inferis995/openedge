@@ -73,6 +73,10 @@ type mcpHTTPServer struct {
 	publicURL      string
 	allowedOrigins map[string]bool
 
+	// Which tools to offer, and whether execute may write (mcp_code.go).
+	mode            string
+	codeAllowWrites bool
+
 	// The organization to assume when a caller names none. A global admin's
 	// token carries no org, and most of the API refuses to guess which tenant a
 	// request is about — so without this an operator running one MCP server for
@@ -81,7 +85,7 @@ type mcpHTTPServer struct {
 	defaultOrg int
 }
 
-func runMCPOverHTTP(addr string) {
+func runMCPOverHTTP(addr, mode string, codeAllowWrites bool) {
 	origins := make(map[string]bool, len(flagMCPAllowedOrigin))
 	for _, o := range flagMCPAllowedOrigin {
 		origins[strings.TrimRight(o, "/")] = true
@@ -89,11 +93,13 @@ func runMCPOverHTTP(addr string) {
 
 	base, defaultOrg := getMCPClient()
 	h := &mcpHTTPServer{
-		base:           base,
-		defaultOrg:     defaultOrg,
-		authServer:     strings.TrimRight(flagMCPAuthServer, "/"),
-		publicURL:      strings.TrimRight(flagMCPPublicURL, "/"),
-		allowedOrigins: origins,
+		base:            base,
+		defaultOrg:      defaultOrg,
+		authServer:      strings.TrimRight(flagMCPAuthServer, "/"),
+		publicURL:       strings.TrimRight(flagMCPPublicURL, "/"),
+		allowedOrigins:  origins,
+		mode:            mode,
+		codeAllowWrites: codeAllowWrites,
 	}
 	if h.publicURL == "" {
 		h.publicURL = "http://" + addr
@@ -202,8 +208,10 @@ func (h *mcpHTTPServer) handleMCP(w http.ResponseWriter, r *http.Request) {
 
 	// The caller's identity, not the process's.
 	srv := &mcpServer{
-		client:      h.base.WithToken(token, h.orgFor(r)),
-		initialized: true,
+		client:          h.base.WithToken(token, h.orgFor(r)),
+		initialized:     true,
+		mode:            h.mode,
+		codeAllowWrites: h.codeAllowWrites,
 	}
 
 	batch, isBatch, err := decodeRPC(body)
