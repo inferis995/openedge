@@ -167,7 +167,7 @@ Per un PC touchscreen fisso su cui l'operatore non deve mai vedere il desktop.
 | Il caricamento di una ricetta risulta "fallito" | La pubblicazione MQTT verso il gateway non è riuscita. Verificare che il broker sia attivo (Diagnostica) e che il container del driver del gateway sia in esecuzione. |
 | Gli allarmi non arrivano per e-mail | Impostazioni → Notifiche → "Invia una prova". L'errore per canale dice esattamente cosa non va (autenticazione, host, destinatario). |
 | Il container di backup è fermo | Controllare `docker compose ps`: probabilmente le credenziali del DB in `.env` non coincidono con quelle con cui è stato inizializzato Postgres. |
-| Il disco si riempie in fretta | Diagnostica → scheda Disco. Di solito la conservazione dell'historian non elimina abbastanza in fretta: controllare `db_retention_days` nelle Impostazioni. |
+| Il disco si riempie in fretta | Diagnostica → scheda Disco. Di solito la conservazione dell'historian non elimina abbastanza in fretta: controllare **Durata dello storico** (`historian_retention_days`) in Impostazioni → Sistema. |
 | Aggiornamento fallito, UI irraggiungibile | `make restore BACKUP=./backups/openedge-pre-update-...dump`. L'istantanea pre-aggiornamento ha preso il nome al momento dell'aggiornamento. |
 | L'operatore ha dimenticato la password | Amministrazione → Utenti → reset. In modalità on-prem non c'è il reset via e-mail (di proposito: SMTP non è garantito). |
 

@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/ralph/industrial-edge-middleware/internal/commands"
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
+	"github.com/ralph/industrial-edge-middleware/internal/db"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/netguard"
 	"github.com/ralph/industrial-edge-middleware/internal/settings"
@@ -41,20 +42,18 @@ func (h *SystemHandler) upsertSetting(key, value string) error {
 
 // SystemHandler handles system-level HTTP requests
 type SystemHandler struct {
-	db             *sql.DB
-	mqttClient     MQTTClient // Use same interface as GatewaysHandler
-	redisClient    RedisClient
-	settingsMgr    *settings.Manager
-	historyHandler *HistoryHandler
+	db          *sql.DB
+	mqttClient  MQTTClient // Use same interface as GatewaysHandler
+	redisClient RedisClient
+	settingsMgr *settings.Manager
 }
 
 // NewSystemHandler creates a new system handler
-func NewSystemHandler(db *sql.DB, mqttClient MQTTClient, settingsMgr *settings.Manager, historyHandler *HistoryHandler) *SystemHandler {
+func NewSystemHandler(db *sql.DB, mqttClient MQTTClient, settingsMgr *settings.Manager) *SystemHandler {
 	return &SystemHandler{
-		db:             db,
-		mqttClient:     mqttClient,
-		settingsMgr:    settingsMgr,
-		historyHandler: historyHandler,
+		db:          db,
+		mqttClient:  mqttClient,
+		settingsMgr: settingsMgr,
 	}
 }
 
@@ -280,13 +279,21 @@ type UpdateSettingsRequest struct {
 	MQTTUsername            *string `json:"mqtt_username"`
 	MQTTPassword            *string `json:"mqtt_password"`
 	MQTTClientID            *string `json:"mqtt_client_id"`
-	DBRetentionDays         *int    `json:"db_retention_days"`
-	CloudSyncEnabled        *bool   `json:"cloud_sync_enabled"`
-	CloudMqttHost           *string `json:"cloud_mqtt_host"`
-	CloudMqttPort           *int    `json:"cloud_mqtt_port"`
-	CloudMqttUsername       *string `json:"cloud_mqtt_username"`
-	CloudMqttPassword       *string `json:"cloud_mqtt_password"`
-	CloudMqttTopic          *string `json:"cloud_mqtt_topic"`
+	// How many days of process history are kept (0 = for ever), the only
+	// setting for it. A shorter window deletes data for good, so it is refused
+	// with 409 until ConfirmRetentionReduction says somebody meant it.
+	HistorianRetentionDays    *int `json:"historian_retention_days"`
+	ConfirmRetentionReduction bool `json:"confirm_retention_reduction"`
+	// Ignored. The System page used to send it with every save, and it cut the
+	// history to that many days; a page still open in a browser keeps sending
+	// it (internal/db/retention.go).
+	DBRetentionDays   *int    `json:"db_retention_days"`
+	CloudSyncEnabled  *bool   `json:"cloud_sync_enabled"`
+	CloudMqttHost     *string `json:"cloud_mqtt_host"`
+	CloudMqttPort     *int    `json:"cloud_mqtt_port"`
+	CloudMqttUsername *string `json:"cloud_mqtt_username"`
+	CloudMqttPassword *string `json:"cloud_mqtt_password"`
+	CloudMqttTopic    *string `json:"cloud_mqtt_topic"`
 	// Organizations that accept writes from the cloud broker; see
 	// CloudWriteOrgsSetting. Nil leaves the list as it is, [] empties it.
 	CloudWriteOrgIDs *[]int `json:"cloud_write_org_ids"`
@@ -341,6 +348,11 @@ func (h *SystemHandler) UpdateSettings(c *gin.Context) {
 	var req UpdateSettingsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid request body"})
+		return
+	}
+
+	// First of all, so that a refused retention leaves nothing half saved.
+	if !h.updateRetention(c, &req) {
 		return
 	}
 
@@ -493,23 +505,6 @@ func (h *SystemHandler) UpdateSettings(c *gin.Context) {
 		}
 	}
 
-	// Handle DB Retention Days setting
-	if req.DBRetentionDays != nil {
-		if *req.DBRetentionDays < 0 || *req.DBRetentionDays > 3650 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "db_retention_days must be between 0 and 3650"})
-			return
-		}
-		if err := h.upsertSetting("db_retention_days", fmt.Sprintf("%d", *req.DBRetentionDays)); err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update db_retention_days"})
-			return
-		}
-
-		// Apply the new retention policy immediately
-		if h.historyHandler != nil {
-			go h.historyHandler.InitializeRetentionPolicy()
-		}
-	}
-
 	// Handle Cloud Sync Enabled
 	if req.CloudSyncEnabled != nil {
 		val := "false"
@@ -613,6 +608,46 @@ func (h *SystemHandler) UpdateSettings(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Settings updated successfully"})
+}
+
+// updateRetention applies historian_retention_days when the request carries
+// it. false means the response has been written.
+func (h *SystemHandler) updateRetention(c *gin.Context, req *UpdateSettingsRequest) bool {
+	if req.DBRetentionDays != nil {
+		log.Printf("[SETTINGS] db_retention_days (%d) ignored: the history window is historian_retention_days", *req.DBRetentionDays)
+	}
+	if req.HistorianRetentionDays == nil {
+		return true
+	}
+	days := *req.HistorianRetentionDays
+	if days < 0 || days > db.MaxHistorianRetentionDays {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": fmt.Sprintf("historian_retention_days must be between 0 and %d", db.MaxHistorianRetentionDays),
+		})
+		return false
+	}
+	current, err := db.HistorianRetentionDays(c.Request.Context(), h.db)
+	if err != nil {
+		log.Printf("[SETTINGS] retention: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to read historian_retention_days"})
+		return false
+	}
+	if db.ShorterRetention(current, days) && !req.ConfirmRetentionReduction {
+		c.JSON(http.StatusConflict, gin.H{
+			"error": fmt.Sprintf("Keeping %d days instead of %d deletes the older history for good: "+
+				"repeat with confirm_retention_reduction", days, current),
+			"code":         "retention_reduction_unconfirmed",
+			"current_days": current,
+			"new_days":     days,
+		})
+		return false
+	}
+	if err := db.SetHistorianRetention(c.Request.Context(), h.db, days); err != nil {
+		log.Printf("[SETTINGS] retention: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update historian_retention_days"})
+		return false
+	}
+	return true
 }
 
 // GetMetrics returns publish metrics

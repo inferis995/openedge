@@ -23,6 +23,18 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Fixed
 
+- **History is no longer cut to 90 days by mistake.** Two settings drove the
+  same clean-up of `tag_history`. The **System** page sent the older one
+  (`db_retention_days`, 90 days by default) on every save, whatever had been
+  changed, and it was also applied for a moment at every start: in both cases
+  values older than 90 days could be deleted even with a retention of 365
+  days. There is now one setting, `historian_retention_days`. The first start
+  after the update keeps the longer of the two values. Making the retention
+  shorter now asks for confirmation, both in the page and in the API
+  (`409 retention_reduction_unconfirmed` without
+  `"confirm_retention_reduction": true`), because it deletes data. The 1-hour
+  averages are kept three times longer than the raw values.
+
 - **`openedge mcp` over stdio now works with standard MCP clients.** It wrote
   each reply with an LSP-style `Content-Length` header, which MCP clients do
   not read: the official SDKs never got past `initialize`. Replies are now one

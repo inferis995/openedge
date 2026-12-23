@@ -473,10 +473,7 @@ func main() {
 	// Create history handler with PostgreSQL (no InfluxDB)
 	historyHandler := handlers.NewHistoryHandler(database)
 
-	// Initialize TimescaleDB retention policies based on global settings
-	historyHandler.InitializeRetentionPolicy()
-
-	systemHandler := handlers.NewSystemHandler(database, mqttClient, settingsMgr, historyHandler)
+	systemHandler := handlers.NewSystemHandler(database, mqttClient, settingsMgr)
 	mqttClientsHandler := handlers.NewMQTTExternalClientsHandler(database, dynsecClient)
 	// Typed-nil guard: a nil *redis.Client inside the interface would pass
 	// the nil check and panic on first Get — attach only when connected.
@@ -1757,20 +1754,15 @@ func main() {
 	// Start background DB metrics collector (updates gauges every minute).
 	telemetry.StartDBMetricsCollector(database)
 
-	// Start historian retention worker
-	retentionDays := 365
-	var historianRetentionVal string
-	if err := database.QueryRowContext(context.Background(),
-		`SELECT value FROM global_settings WHERE key = 'historian_retention_days'`).Scan(&historianRetentionVal); err == nil {
-		if n, err := strconv.Atoi(historianRetentionVal); err == nil {
-			retentionDays = n
-		}
+	// Hand ageing and compression to TimescaleDB where it is available, on the
+	// configured window (internal/db/retention.go), at every start so that the
+	// policies always match the setting.
+	if days, err := db.ApplyHistorianRetention(context.Background(), database); err != nil {
+		slog.Error("history retention left as it is: the configured window could not be read", "error", err)
+	} else {
+		slog.Info("history retention applied", "days", days)
 	}
-	// Hand ageing and compression to TimescaleDB where it is available. Called
-	// after the retention window is read, because the policies encode it — and
-	// re-applied on every start so a changed setting actually takes effect.
-	db.EnsureRetentionPolicies(database, retentionDays)
-	db.StartHistorianRetentionWorker(database, retentionDays)
+	db.StartHistorianRetentionWorker(database)
 	db.StartOAuthCleanupWorker(database)
 
 	// Start InfluxDB v2 push connector (no-op if influx_enabled=false in settings).
