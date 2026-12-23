@@ -966,33 +966,61 @@ func (h *MESHandler) SaveLot(c *gin.Context) {
 			return
 		}
 	}
-	var l mes.Lot
-	if err := c.ShouldBindJSON(&l); err != nil {
+	body, err := c.GetRawData()
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})
+		return
+	}
+	l, err := mes.ParseLotChange(body)
+	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid body"})
 		return
 	}
 	l.Actor = cfActor(c)
-	var saved *mes.Lot
-	var from string
-	var err error
+	var saved, was *mes.Lot
 	status := http.StatusOK
 	if id == 0 {
 		status = http.StatusCreated
-		saved, err = h.Store.SaveLot(c.Request.Context(), org, 0, &l)
+		saved, err = h.Store.SaveLot(c.Request.Context(), org, 0, l)
 	} else {
-		saved, from, err = h.Store.ChangeLot(c.Request.Context(), org, id, &l, h.quality(c, org))
+		saved, was, err = h.Store.ChangeLot(c.Request.Context(), org, id, l, h.quality(c, org))
 	}
 	if err != nil {
 		mesError(c, err)
 		return
 	}
 	saved.Custom = h.cfVisible(c, org, customfields.Lot, saved.Custom)
-	details := map[string]interface{}{"lot_id": saved.ID, "code": saved.Code}
-	if from != saved.Status {
-		details["from"], details["to"] = from, saved.Status
-	}
-	mesAudit(c, h, "mes.lot.save", details)
+	mesAudit(c, h, "mes.lot.save", lotChanged(saved, was))
 	c.JSON(status, saved)
+}
+
+// lotChanged is what the audit trail keeps of a lot saved: its state, its
+// quantity, its expiry date and its code when they changed (was: nil for a
+// new one).
+func lotChanged(l, was *mes.Lot) map[string]interface{} {
+	details := map[string]interface{}{"lot_id": l.ID, "code": l.Code}
+	if was == nil {
+		return details
+	}
+	if was.Status != l.Status {
+		details["from"], details["to"] = was.Status, l.Status
+	}
+	if was.Code != l.Code {
+		details["was"] = was.Code
+	}
+	if was.Quantity != l.Quantity {
+		details["quantity"] = []float64{was.Quantity, l.Quantity}
+	}
+	date := func(d *string) string {
+		if d == nil {
+			return ""
+		}
+		return *d
+	}
+	if a, b := date(was.ExpiryDate), date(l.ExpiryDate); a != b {
+		details["expiry_date"] = []string{a, b}
+	}
+	return details
 }
 
 // DeleteLot DELETE /api/traceability/lots/:id.
@@ -1005,11 +1033,13 @@ func (h *MESHandler) DeleteLot(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.Store.DeleteLot(c.Request.Context(), org, id); err != nil {
+	l, links, err := h.Store.DeleteLot(c.Request.Context(), org, id)
+	if err != nil {
 		mesError(c, err)
 		return
 	}
-	mesAudit(c, h, "mes.lot.delete", map[string]interface{}{"lot_id": id})
+	mesAudit(c, h, "mes.lot.delete", map[string]interface{}{"lot_id": id, "code": l.Code, "item": l.Item, "quantity": l.Quantity, "uom": l.UOM,
+		"status": l.Status, "links": links})
 	c.Status(http.StatusNoContent)
 }
 

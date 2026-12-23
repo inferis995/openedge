@@ -6,6 +6,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/db"
 )
 
 func conflictCode(err error) string {
@@ -157,11 +159,28 @@ func TestConsumptionOfAnUnknownLot(t *testing.T) {
 		t.Errorf("the lot was made: %v", err)
 	}
 	in.CreateLot = true
-	_, err := st.AddLink(ctx, 1, &in, "op")
-	must(t, err)
+	for i := 0; i < 2; i++ {
+		// What was consumed first is not what the lot holds.
+		_, err := st.AddLink(ctx, 1, &in, "op")
+		must(t, err)
+	}
 	l, err := st.LotByCode(ctx, 1, "RAW-1")
-	if err != nil || l.Quantity != 10 || l.Kind != "raw" {
+	if err != nil || l.Quantity != 0 || l.Kind != "raw" {
 		t.Errorf("the lot made on request: %+v %v", l, err)
+	}
+	// Said, what it holds is checked.
+	in.LotCode, in.LotQuantity = "RAW-2", 15
+	_, err = st.AddLink(ctx, 1, &in, "op")
+	must(t, err)
+	if _, err = st.AddLink(ctx, 1, &in, "op"); conflictCode(err) != LotShort {
+		t.Errorf("10 and 10 out of 15: %v", err)
+	}
+	in.LotCode, in.LotQuantity = "RAW-3", 5
+	if _, err = st.AddLink(ctx, 1, &in, "op"); !IsValidation(err) {
+		t.Errorf("10 out of a new lot of 5: %v", err)
+	}
+	if _, err = st.LotByCode(ctx, 1, "RAW-3"); err != ErrNotFound {
+		t.Errorf("a lot made by a refused consumption: %v", err)
 	}
 }
 
@@ -184,6 +203,116 @@ func TestProducedLotAddsUp(t *testing.T) {
 	must(t, err)
 	if l, _ := st.LotByCode(ctx, 1, "PLAN"); l.Quantity != 100 {
 		t.Errorf("100 expected and 100 produced: %v", l.Quantity)
+	}
+}
+
+// What quality scrapped does not come back with the next pieces, and a
+// quantity recorded by mistake leaves with its link.
+func TestProducedLotKeepsWhatLeftIt(t *testing.T) {
+	st, _ := testStore(t)
+	ctx := context.Background()
+	order := lotOrder(t, st, "P")
+	produce := func(q float64) *LotLinkView {
+		t.Helper()
+		v, err := st.AddLink(ctx, 1, &LinkInput{Kind: LinkProduced, OrderID: order, LotCode: "FIN", Quantity: q}, "op")
+		must(t, err)
+		return v
+	}
+	has := func(when string, want float64) *Lot {
+		t.Helper()
+		l, err := st.LotByCode(ctx, 1, "FIN")
+		must(t, err)
+		if l.Quantity != want {
+			t.Errorf("%s: %v, want %v", when, l.Quantity, want)
+		}
+		return l
+	}
+	produce(200)
+	l := has("200 produced", 200)
+	l.Quantity = 160
+	_, err := st.SaveLot(ctx, 1, l.ID, l)
+	must(t, err)
+	produce(10)
+	has("40 scrapped, 10 more produced", 170)
+	wrong := produce(380)
+	has("380 typed for 38", 550)
+	_, err = st.DeleteLink(ctx, 1, wrong.ID)
+	must(t, err)
+	has("the wrong link removed", 170)
+	produce(38)
+	has("38 produced", 208)
+}
+
+// A change names what it changes: the rest stays as it is, also when it
+// was written by somebody else since the page was read.
+func TestLotChangeKeepsWhatItDoesNotName(t *testing.T) {
+	st, _ := testStore(t)
+	ctx := context.Background()
+	l, err := st.SaveLot(ctx, 1, 0, &Lot{Code: "L", Item: "ACC", Quantity: 38, UOM: "kg", Supplier: "S", Notes: "n"})
+	must(t, err)
+	change := func(body string) (*Lot, *Lot, error) {
+		t.Helper()
+		in, perr := ParseLotChange([]byte(body))
+		must(t, perr)
+		return st.ChangeLot(ctx, 1, l.ID, in, true)
+	}
+	got, was, err := change(`{"status":"quarantine","quantity":null}`)
+	must(t, err)
+	if got.Code != "L" || got.Item != "ACC" || got.Quantity != 38 || got.UOM != "kg" || got.Supplier != "S" || got.Notes != "n" ||
+		got.Status != "quarantine" || was.Status != "available" {
+		t.Errorf("only the state named: %+v (it was %+v)", got, was)
+	}
+	got, _, err = change(`{"quantity":0,"notes":""}`)
+	must(t, err)
+	if got.Quantity != 0 || got.Notes != "" || got.Status != "quarantine" {
+		t.Errorf("emptied: %+v", got)
+	}
+	// The state the page showed is not the lot's any more.
+	if _, _, err = change(`{"status":"released","seen_status":"available"}`); conflictCode(err) != LotMoved {
+		t.Errorf("released from a page that showed it available: %v", err)
+	}
+	if _, err = ParseLotChange([]byte(`{"quantity":"x"}`)); err == nil {
+		t.Error("a quantity that is no number")
+	}
+}
+
+// Before this version a lot made on the way by a consumption had as its
+// quantity what was first consumed, and one filled in several times what
+// was first produced: the check on what is left would refuse them. They
+// are put right once.
+func TestLotQuantitiesPutRightOnUpgrade(t *testing.T) {
+	st, conn := testStore(t)
+	ctx := context.Background()
+	order := lotOrder(t, st, "O")
+	at := func(code string, quantity float64, seconds int, links string) {
+		dbExec(t, conn, `INSERT INTO lots (org_id, code, quantity, created_at) VALUES (1, $1, $2, '2026-12-01T08:00:00Z')`, code, quantity)
+		if links != "" {
+			dbExec(t, conn, `INSERT INTO lot_links (org_id, kind, lot_id, order_id, quantity, at) SELECT 1, x.kind, l.id, $2, x.q,
+				l.created_at + make_interval(secs => $3 + x.n * 3600) FROM lots l, `+links+` WHERE l.code = $1`, code, order, seconds)
+		}
+	}
+	at("way", 10, 0, `(VALUES ('consumed', 10, 0), ('consumed', 7, 1)) AS x(kind, q, n)`)
+	at("received", 10, 60, `(VALUES ('consumed', 10, 0)) AS x(kind, q, n)`)
+	at("measured", 50, 0, `(VALUES ('consumed', 10, 0)) AS x(kind, q, n)`)
+	at("filled", 38, 0, `(VALUES ('produced', 38, 0), ('produced', 20, 1), ('consumed', 5, 2)) AS x(kind, q, n)`)
+	at("scrapped", 30, 0, `(VALUES ('produced', 38, 0), ('produced', 20, 1)) AS x(kind, q, n)`)
+	at("alone", 4, 0, "")
+	quantities := func() string {
+		var s string
+		must(t, conn.QueryRowContext(ctx, `SELECT string_agg(code || ' ' || quantity, ', ' ORDER BY id) FROM lots`).Scan(&s))
+		return s
+	}
+	want := "way 0, received 10, measured 50, filled 58, scrapped 30, alone 4"
+	dbExec(t, conn, `ALTER TABLE lot_links DROP COLUMN added`)
+	db.MigrateMES(ctx, conn)
+	if got := quantities(); got != want {
+		t.Errorf("after the upgrade: %s\nwant %s", got, want)
+	}
+	// Once: what is written since is as people want it.
+	dbExec(t, conn, `UPDATE lots SET quantity = 10 WHERE code = 'way'`)
+	db.MigrateMES(ctx, conn)
+	if got := quantities(); got != "way 10"+want[len("way 0"):] {
+		t.Errorf("started again: %s", got)
 	}
 }
 
@@ -216,5 +345,21 @@ func TestDeleteLink(t *testing.T) {
 	must(t, err)
 	if _, err = st.DeleteLink(ctx, 1, b.ID); conflictCode(err) != LinkInBatch {
 		t.Errorf("a link of a batch record: %v", err)
+	}
+	// Nor does it leave with its lot.
+	if _, _, err = st.DeleteLot(ctx, 1, b.LotID); conflictCode(err) != LinkInBatch {
+		t.Errorf("the lot of a batch record: %v", err)
+	}
+	dbExec(t, conn, `DELETE FROM batch_materials`)
+	if _, _, err = st.DeleteLot(ctx, 2, b.LotID); err != ErrNotFound {
+		t.Errorf("another organization deletes it: %v", err)
+	}
+	lot, links, err := st.DeleteLot(ctx, 1, b.LotID)
+	must(t, err)
+	if lot.Code != "M" || len(links) != 1 || links[0].OrderCode != "D" {
+		t.Errorf("what was deleted: %+v %+v", lot, links)
+	}
+	if _, err = st.GetLot(ctx, 1, b.LotID); err != ErrNotFound {
+		t.Errorf("still there: %v", err)
 	}
 }

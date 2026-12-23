@@ -205,7 +205,9 @@ type LotEffect struct {
 // the lot, which then is not released. A lot already consumed by an order
 // is not there any more: the disposition is recorded (its cost), the lot
 // stays consumed — released, it could be consumed a second time — and what
-// it went into is found with the genealogy forward.
+// it went into is found with the genealogy forward. A lot of quantity 0 is
+// one nobody gave a quantity to: it is scrapped (or returned) when nothing
+// of what was found is kept.
 func PlanLotEffect(lotQty float64, lotStatus string, lines []Line, otherOpen bool) LotEffect {
 	t := Totals(lines)
 	e := LotEffect{QtyBefore: lotQty, StatusBefore: lotStatus}
@@ -214,7 +216,10 @@ func PlanLotEffect(lotQty float64, lotStatus string, lines []Line, otherOpen boo
 		return e
 	}
 	removed := t[DecScrap] + t[DecReturn]
-	if removed > lotQty {
+	unknown := lotQty <= eps
+	if unknown {
+		e.Scrapped, e.Returned = t[DecScrap], t[DecReturn]
+	} else if removed > lotQty {
 		// More than the lot holds left it: what it held is what goes.
 		f := lotQty / removed
 		e.Scrapped, e.Returned = t[DecScrap]*f, t[DecReturn]*f
@@ -224,7 +229,7 @@ func PlanLotEffect(lotQty float64, lotStatus string, lines []Line, otherOpen boo
 	}
 	e.QtyAfter = math.Max(0, lotQty-removed)
 	switch {
-	case e.QtyAfter <= eps && removed > eps:
+	case removed > eps && e.QtyAfter <= eps && (!unknown || t[DecUseAsIs]+t[DecRework]+t[DecRepair] <= eps):
 		e.StatusAfter = lotScrapped
 		if e.Scrapped <= eps {
 			e.StatusAfter = lotReturned

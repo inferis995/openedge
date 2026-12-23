@@ -88,6 +88,11 @@ func TestPlanLotEffect(t *testing.T) {
 		{"more than the lot", 10, []Line{{Decision: DecScrap, Qty: 30}}, false, "0 scrapped false"},
 		{"as is, another NC open: held", 100, []Line{{Decision: DecUseAsIs, Qty: 10}}, true, "100 quarantine true"},
 		{"repair holds", 100, []Line{{Decision: DecRepair, Qty: 10}}, false, "100 quarantine true"},
+		// Nobody said how much the lot holds: what is scrapped does not come back.
+		{"unknown quantity, scrapped", 0, []Line{{Decision: DecScrap, Qty: 10}}, false, "0 scrapped false"},
+		{"unknown quantity, returned", 0, []Line{{Decision: DecReturn, Qty: 10}}, false, "0 returned false"},
+		{"unknown quantity, part kept", 0, []Line{{Decision: DecScrap, Qty: 10}, {Decision: DecUseAsIs, Qty: 5}}, false, "0 released false"},
+		{"unknown quantity, part to rework", 0, []Line{{Decision: DecScrap, Qty: 10}, {Decision: DecRework, Qty: 5}}, false, "0 quarantine true"},
 	}
 	for _, c := range cases {
 		e := PlanLotEffect(c.qty, "quarantine", c.lines, c.other)

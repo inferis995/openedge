@@ -201,6 +201,26 @@ func TestNonConformities(t *testing.T) {
 	expect(t, "namespace events", len(f.changes) > 5, "true")
 }
 
+// TestReworkOfALotOfUnknownQuantity: a lot nobody gave a quantity to is held
+// for its rework and released when the NC closes, as any other.
+func TestReworkOfALotOfUnknownQuantity(t *testing.T) {
+	f := newFixture(t)
+	ctx, st := f.ctx, f.st
+	unknown := f.lot("L-300", 0)
+	held, err := st.CreateNC(ctx, 1, &NCInput{Title: sp("Fuori quota"), LotID: &unknown.ID, QtyAffected: fp(5)}, bob)
+	must(t, err)
+	_, err = st.ProposeDisposition(ctx, 1, held.ID, &DispositionInput{Lines: []Line{{Decision: DecRework, Qty: 5}}}, manager)
+	must(t, err)
+	_, err = st.Act(ctx, 1, held.ID, &ActInput{Action: ActApprove}, carla)
+	must(t, err)
+	l5, _ := f.lots.GetLot(ctx, 1, unknown.ID)
+	expect(t, "held", fmt.Sprint(l5.Quantity, " ", l5.Status), "0 quarantine")
+	_, err = st.Act(ctx, 1, held.ID, &ActInput{Action: ActClose}, manager)
+	must(t, err)
+	l5, _ = f.lots.GetLot(ctx, 1, unknown.ID)
+	expect(t, "reworked", l5.Status, "released")
+}
+
 func (f *fixture) characteristic() int {
 	var id int
 	must(f.t, f.db.QueryRowContext(f.ctx, `INSERT INTO quality_characteristics (org_id, name, chart, subgroup_size, asset_id)

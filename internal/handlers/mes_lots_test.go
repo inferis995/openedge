@@ -120,8 +120,16 @@ func TestOnlyQualityReleasesALot(t *testing.T) {
 			t.Errorf("an operator takes it out as %s: %d %v", status, code, out)
 		}
 	}
-	// What is not its state stays theirs to correct.
-	if code, out := f.call(f.h.SaveLot, carla, id, map[string]any{"code": "L", "quantity": 9, "notes": "riga 2"}); code != http.StatusOK ||
+	// Nor by another way: from one hold to another (closing a
+	// non-conformity releases a quarantine), or under another code.
+	for _, change := range []map[string]any{{"status": "blocked"}, {"code": "L-old"}, {"quantity": 50}, {"item": "ALTRO"},
+		{"expiry_date": "2030-01-01"}} {
+		if code, out := f.call(f.h.SaveLot, carla, id, change); code != http.StatusForbidden || out["code"] != "quality_role" {
+			t.Errorf("an operator changes a held lot: %v: %d %v", change, code, out)
+		}
+	}
+	// Its notes stay theirs to correct.
+	if code, out := f.call(f.h.SaveLot, carla, id, map[string]any{"code": "L", "quantity": 10, "notes": "riga 2"}); code != http.StatusOK ||
 		out["status"] != "quarantine" || out["notes"] != "riga 2" {
 		t.Errorf("an operator corrects the notes: %d %v", code, out)
 	}
@@ -133,6 +141,47 @@ func TestOnlyQualityReleasesALot(t *testing.T) {
 		t.Errorf("an administrator releases it: %d", code)
 	}
 	f.audited(1, `action = 'mes.lot.save' AND details->>'from' = 'quarantine' AND details->>'to' = 'released'`)
+}
+
+// Once a lot has expired its date is for quality to move: with it goes
+// the check on what is consumed. Who changed what is in the audit trail.
+func TestOnlyQualityPostponesAnExpiredLot(t *testing.T) {
+	f := newLotsFix(t)
+	id := f.lot("E", "available")
+	expiry := func(user int, date string) int {
+		code, _ := f.call(f.h.SaveLot, user, id, map[string]any{"expiry_date": date})
+		return code
+	}
+	future := time.Now().AddDate(1, 0, 0).Format("2006-01-02")
+	if code := expiry(carla, "2026-01-31"); code != http.StatusOK {
+		t.Fatalf("an operator sets the date: %d", code)
+	}
+	for _, date := range []string{"", future} {
+		if code := expiry(carla, date); code != http.StatusForbidden {
+			t.Errorf("an operator moves the date of an expired lot to %q: %d", date, code)
+		}
+	}
+	if code, _ := f.call(f.h.SaveLot, carla, id, map[string]any{"code": "E-old"}); code != http.StatusForbidden {
+		t.Errorf("an operator gives its code to another lot: %d", code)
+	}
+	if code := expiry(carla, "2026-01-30"); code != http.StatusOK {
+		t.Errorf("an operator brings it forward: %d", code)
+	}
+	if code, _ := f.call(f.h.SaveLot, carla, id, map[string]any{"status": "quarantine"}); code != http.StatusOK {
+		t.Errorf("an operator holds it: %d", code)
+	}
+	if code := expiry(bob, future); code != http.StatusOK {
+		t.Errorf("quality postpones it: %d", code)
+	}
+	if code, _ := f.call(f.h.SaveLot, bob, id, map[string]any{"quantity": 7, "code": "E2"}); code != http.StatusOK {
+		t.Errorf("quality corrects it: %d", code)
+	}
+	f.audited(1, `action = 'mes.lot.save' AND details->'expiry_date'->>0 = '2026-01-30' AND details->'expiry_date'->>1 = '`+future+`'`)
+	f.audited(1, `action = 'mes.lot.save' AND details->'quantity' = '[10, 7]' AND details->'code' = '"E2"' AND details->>'was' = 'E'`)
+	if code, _ := f.call(f.h.DeleteLot, alice, id, nil); code != http.StatusNoContent {
+		t.Errorf("deleted: %d", code)
+	}
+	f.audited(1, `action = 'mes.lot.delete' AND details->>'code' = 'E2' AND details ? 'links'`)
 }
 
 // A lot an open non-conformity holds leaves with its disposition.

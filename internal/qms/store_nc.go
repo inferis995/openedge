@@ -1157,7 +1157,7 @@ func (s *Store) releaseLot(ctx context.Context, org int, n *NC, by Actor) map[st
 		return nil
 	}
 	l, err := s.Lots.GetLot(ctx, org, *n.LotID)
-	if err != nil || l.Status != lotHeld || l.Quantity <= eps {
+	if err != nil || l.Status != lotHeld {
 		return nil
 	}
 	if other, oerr := s.otherOpenOnLot(ctx, org, l.ID, n.ID); oerr != nil || other {
