@@ -53,7 +53,7 @@ services:
     restart: always
     logging:
       driver: "json-file"
-      options: {max-size: "10m", max-file: "3"}
+      options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}
     networks:
       - openedge-net
 
@@ -84,7 +84,7 @@ services:
     restart: always
     logging:
       driver: "json-file"
-      options: {max-size: "10m", max-file: "3"}
+      options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}
     networks:
       - openedge-net
 
@@ -138,7 +138,7 @@ services:
     restart: always
     logging:
       driver: "json-file"
-      options: {max-size: "10m", max-file: "3"}
+      options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}
     networks:
       - openedge-net
 
@@ -195,6 +195,8 @@ services:
       # 50) apply. Raised only by the acceptance suite, which is not a plant.
       API_RATE_LIMIT_PER_MINUTE: ${API_RATE_LIMIT_PER_MINUTE:-}
       API_RATE_LIMIT_BURST: ${API_RATE_LIMIT_BURST:-}
+      # When set, /metrics asks for it; Prometheus (below) sends it.
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
       # Proxies whose X-Forwarded-For is believed (IPs/CIDRs). Empty: loopback
       # and the docker private ranges, where Traefik/Caddy/nginx run.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
@@ -252,7 +254,7 @@ services:
     restart: always
     logging:
       driver: "json-file"
-      options: {max-size: "10m", max-file: "3"}
+      options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}
     networks:
       - openedge-net
 
@@ -285,7 +287,7 @@ services:
     restart: always
     logging:
       driver: "json-file"
-      options: {max-size: "10m", max-file: "3"}
+      options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}
     networks:
       - openedge-net
 
@@ -350,7 +352,7 @@ services:
     restart: always
     logging:
       driver: "json-file"
-      options: {max-size: "10m", max-file: "3"}
+      options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}
     networks:
       - openedge-net
 
@@ -393,7 +395,7 @@ services:
     restart: always
     logging:
       driver: "json-file"
-      options: {max-size: "10m", max-file: "3"}
+      options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}
     networks:
       - openedge-net
 
@@ -420,38 +422,66 @@ services:
     depends_on:
       web-ui:
         condition: service_healthy
+    logging:
+      driver: "json-file"
+      options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}
     networks:
       - openedge-net
 
   # ── Monitoring (profile: monitoring) ─────────────────────────────────────────
   # Enable with: make monitoring-up  (Grafana :3001, Prometheus :9090)
-  # Always-on in cloud: included without profile in docker-compose.vps.yml
+  # In the cloud: make vps-up-monitoring. docker-compose.vps.yml only adds what
+  # publishes Grafana; everything else is here, once.
+  # What each alert means and what to do: docs/deploy/MONITORING.md.
 
   prometheus:
     profiles: ["monitoring"]
     image: prom/prometheus:v3.16.0
+    mem_limit: ${PROMETHEUS_MEM_LIMIT:-1g}
+    cpus: ${PROMETHEUS_CPUS:-1.0}
+    pids_limit: 256
     security_opt:
       - no-new-privileges:true
     container_name: openedge-prometheus
+    environment:
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+    # core-api's METRICS_TOKEN goes into a file that only Prometheus reads:
+    # prometheus.yml cannot take it from the environment.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - 'umask 077; printf "%s" "$$METRICS_TOKEN" > /tmp/metrics_token; exec /bin/prometheus "$$@"'
+      - prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-30d}"
+      # Whichever comes first: the metrics must not fill the database's disk.
+      - "--storage.tsdb.retention.size=${PROMETHEUS_RETENTION_SIZE:-5GB}"
+      - "--web.enable-lifecycle"
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./monitoring/alert.rules.yml:/etc/prometheus/alert.rules.yml:ro
       - prometheus-data:/prometheus
-    command:
-      - "--config.file=/etc/prometheus/prometheus.yml"
-      - "--storage.tsdb.retention.time=30d"
-      - "--web.enable-lifecycle"
+    tmpfs:
+      - /tmp
     # Unauthenticated admin surface — loopback only. Grafana queries it as
     # prometheus:9090 over openedge-net.
     ports:
       - "${PROMETHEUS_BIND:-127.0.0.1}:9090:9090"
     restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}
     networks:
       - openedge-net
 
   grafana:
     profiles: ["monitoring"]
     image: grafana/grafana:12.4.17
+    mem_limit: ${GRAFANA_MEM_LIMIT:-512m}
+    cpus: ${GRAFANA_CPUS:-1.0}
+    pids_limit: 256
     security_opt:
       - no-new-privileges:true
     container_name: openedge-grafana
@@ -461,9 +491,12 @@ services:
       # docker-compose.vps.yml makes it mandatory rather than defaulted.
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GF_USERS_ALLOW_SIGN_UP: "false"
-      # Grafana 12 installs plugins at start from GF_PLUGINS_PREINSTALL;
-      # GF_INSTALL_PLUGINS is the older variable it replaces.
-      GF_PLUGINS_PREINSTALL: "grafana-clock-panel"
+      # A plant without internet: no statistics, no version checks, no plugin to
+      # download at start.
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
     volumes:
       - grafana-data:/var/lib/grafana
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
@@ -479,78 +512,160 @@ services:
     depends_on:
       - prometheus
     restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}
     networks:
       - openedge-net
 
   alertmanager:
     profiles: ["monitoring"]
     image: prom/alertmanager:v0.28.1
+    mem_limit: ${ALERTMANAGER_MEM_LIMIT:-256m}
+    cpus: 0.5
+    pids_limit: 128
     security_opt:
       - no-new-privileges:true
     container_name: openedge-alertmanager
-    volumes:
-      - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
-      - alertmanager-data:/alertmanager
+    # Alertmanager does not read environment variables: the entrypoint writes its
+    # configuration from these, checks it and starts it. With none set it runs
+    # without telling anybody, and says so (make monitoring-up prints it).
+    entrypoint: ["/bin/sh", "/etc/alertmanager/openedge/entrypoint.sh"]
     command:
-      - "--config.file=/etc/alertmanager/alertmanager.yml"
       - "--storage.path=/alertmanager"
+      # Tells the heartbeat's deliveries from the operators' in its metrics.
+      - "--enable-feature=receiver-name-in-metrics"
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:-}
+      ALERTMANAGER_SITE_NAME: ${ALERTMANAGER_SITE_NAME:-}
+      ALERTMANAGER_EMAIL_TO: ${ALERTMANAGER_EMAIL_TO:-}
+      ALERTMANAGER_EMAIL_FROM: ${ALERTMANAGER_EMAIL_FROM:-}
+      ALERTMANAGER_SMTP_HOST: ${ALERTMANAGER_SMTP_HOST:-}
+      ALERTMANAGER_SMTP_USER: ${ALERTMANAGER_SMTP_USER:-}
+      ALERTMANAGER_SMTP_PASS: ${ALERTMANAGER_SMTP_PASS:-}
+      ALERTMANAGER_SMTP_REQUIRE_TLS: ${ALERTMANAGER_SMTP_REQUIRE_TLS:-}
+      ALERTMANAGER_SMTP_TLS_SKIP_VERIFY: ${ALERTMANAGER_SMTP_TLS_SKIP_VERIFY:-}
+      ALERTMANAGER_SLACK_WEBHOOK: ${ALERTMANAGER_SLACK_WEBHOOK:-}
+      ALERTMANAGER_SLACK_CHANNEL: ${ALERTMANAGER_SLACK_CHANNEL:-}
+      ALERTMANAGER_TEAMS_WEBHOOK: ${ALERTMANAGER_TEAMS_WEBHOOK:-}
+      ALERTMANAGER_TELEGRAM_BOT_TOKEN: ${ALERTMANAGER_TELEGRAM_BOT_TOKEN:-}
+      ALERTMANAGER_TELEGRAM_CHAT_ID: ${ALERTMANAGER_TELEGRAM_CHAT_ID:-}
+      ALERTMANAGER_TELEGRAM_API_URL: ${ALERTMANAGER_TELEGRAM_API_URL:-}
+      ALERTMANAGER_WEBHOOK_URL: ${ALERTMANAGER_WEBHOOK_URL:-}
+      ALERTMANAGER_PAGERDUTY_KEY: ${ALERTMANAGER_PAGERDUTY_KEY:-}
+      ALERTMANAGER_HEARTBEAT_URL: ${ALERTMANAGER_HEARTBEAT_URL:-}
+    volumes:
+      - ./monitoring/alertmanager:/etc/alertmanager/openedge:ro
+      - alertmanager-data:/alertmanager
+    # The generated configuration and its secrets: in memory, never on disk.
+    tmpfs:
+      - /tmp
     # Unauthenticated admin surface — loopback only.
     ports:
       - "${ALERTMANAGER_BIND:-127.0.0.1}:9093:9093"
     restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}
     networks:
       - openedge-net
 
   loki:
     profiles: ["monitoring"]
     image: grafana/loki:3.7.11
+    mem_limit: ${LOKI_MEM_LIMIT:-512m}
+    cpus: ${LOKI_CPUS:-1.0}
+    pids_limit: 256
     security_opt:
       - no-new-privileges:true
     container_name: openedge-loki
-    command: -config.file=/etc/loki/local-config.yaml
+    environment:
+      LOKI_RETENTION: ${LOKI_RETENTION:-720h}
+    command:
+      - "-config.file=/etc/loki/openedge.yml"
+      - "-config.expand-env=true"
     # Unauthenticated log store — loopback only. Grafana reads it as loki:3100.
     ports:
       - "${LOKI_BIND:-127.0.0.1}:3100:3100"
     volumes:
+      - ./monitoring/loki.yml:/etc/loki/openedge.yml:ro
       - loki-data:/loki
     restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}
     networks:
       - openedge-net
 
-  promtail:
+  # Sends the containers' logs to Loki. It took the place of Promtail, which
+  # Grafana Labs no longer maintains (end of life: 2 March 2026).
+  alloy:
     profiles: ["monitoring"]
-    image: grafana/promtail:3.6.11
+    image: grafana/alloy:v1.23.0
+    mem_limit: ${ALLOY_MEM_LIMIT:-256m}
+    cpus: 0.5
+    pids_limit: 128
     security_opt:
       - no-new-privileges:true
-    container_name: openedge-promtail
+    container_name: openedge-alloy
+    command:
+      - run
+      - /etc/alloy/config.alloy
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - --disable-reporting
     volumes:
-      - /var/log:/var/log:ro
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
-      - ./monitoring/promtail.yml:/etc/promtail/config.yml:ro
-    command: -config.file=/etc/promtail/config.yml
+      - ./monitoring/config.alloy:/etc/alloy/config.alloy:ro
+      # How far each log has been read: without it every restart sends it again.
+      - alloy-data:/var/lib/alloy/data
     depends_on:
       - loki
     restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}
     networks:
       - openedge-net
 
   postgres-exporter:
     profiles: ["monitoring"]
     image: prometheuscommunity/postgres-exporter:v0.16.0
+    mem_limit: 128m
+    cpus: 0.25
+    pids_limit: 64
     security_opt:
       - no-new-privileges:true
     container_name: openedge-postgres-exporter
     environment:
-      DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER:-industrial_user}:${POSTGRES_PASSWORD:-}@postgres:5432/${POSTGRES_DB:-industrial_edge}?sslmode=disable"
+      # In parts and not as one address: a password with @ or / in it breaks that.
+      DATA_SOURCE_URI: "postgres:5432/${POSTGRES_DB:-industrial_edge}?sslmode=disable"
+      DATA_SOURCE_USER: ${POSTGRES_USER:-industrial_user}
+      DATA_SOURCE_PASS: ${POSTGRES_PASSWORD:-}
+    command:
+      - "--extend.query-path=/etc/postgres-exporter/queries.yml"
+      - "--collector.postmaster"
+      # Per-table statistics count every chunk of the history as a table: years
+      # of data would be hundreds of thousands of series.
+      - "--no-collector.stat_user_tables"
+      - "--no-collector.statio_user_tables"
+    volumes:
+      - ./monitoring/postgres-queries.yml:/etc/postgres-exporter/queries.yml:ro
     depends_on:
       - postgres
     restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}
     networks:
       - openedge-net
 
   redis-exporter:
     profiles: ["monitoring"]
     image: oliver006/redis_exporter:v1.67.0
+    mem_limit: 128m
+    cpus: 0.25
+    pids_limit: 64
     security_opt:
       - no-new-privileges:true
     container_name: openedge-redis-exporter
@@ -560,12 +675,18 @@ services:
     depends_on:
       - redis
     restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}
     networks:
       - openedge-net
 
   node-exporter:
     profiles: ["monitoring"]
     image: prom/node-exporter:v1.9.1
+    mem_limit: 128m
+    cpus: 0.25
+    pids_limit: 64
     security_opt:
       - no-new-privileges:true
     container_name: openedge-node-exporter
@@ -576,15 +697,24 @@ services:
     command:
       - "--path.procfs=/host/proc"
       - "--path.sysfs=/host/sys"
-      - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)"
+      # The host's disks, seen through /rootfs. Without it the sizes were those of
+      # the container's own paths: a separate /var or /data was never measured.
+      - "--path.rootfs=/rootfs"
+      - "--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|run|boot|snap|var/lib/docker/.+|var/lib/containerd/.+)($$|/)"
     pid: host
     restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}
     networks:
       - openedge-net
 
   mosquitto-exporter:
     profiles: ["monitoring"]
     image: sapcc/mosquitto-exporter:0.8.0
+    mem_limit: 128m
+    cpus: 0.25
+    pids_limit: 64
     security_opt:
       - no-new-privileges:true
     container_name: openedge-mosquitto-exporter
@@ -595,6 +725,9 @@ services:
     depends_on:
       - mosquitto
     restart: unless-stopped
+    logging:
+      driver: "json-file"
+      options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}
     networks:
       - openedge-net
 
@@ -865,7 +998,7 @@ services:
     restart: always
     logging:
       driver: "json-file"
-      options: {max-size: "10m", max-file: "3"}
+      options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}
     networks:
       - openedge-net
 
@@ -907,7 +1040,7 @@ services:
     restart: always
     logging:
       driver: "json-file"
-      options: {max-size: "10m", max-file: "3"}
+      options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}
 
   # OpenEdge as a BACnet/IP device and an OPC UA server for other
   # supervisors and BMS (docs/modules/PROTOCOL_SERVERS.md). Optional, off by
@@ -965,7 +1098,7 @@ services:
     restart: always
     logging:
       driver: "json-file"
-      options: {max-size: "10m", max-file: "3"}
+      options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}
     networks:
       - openedge-net
 
@@ -1022,6 +1155,8 @@ volumes:
   alertmanager-data:
     driver: local
   loki-data:
+    driver: local
+  alloy-data:
     driver: local
   forecaster-models:
     driver: local
