@@ -1,5 +1,5 @@
 // The counters of a machine: what an operation counts with when the plan
-// puts it there and neither its routing nor its order names some.
+// moves it there, or when it has none of its own.
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 

@@ -14,8 +14,18 @@ export function quantityEntry(good: number, scrap: number, reason = ''): Quantit
     return { good, scrap, reason, client_id: newClientId() };
 }
 
-/** The options of the mutation that sends one: only a lost answer is retried, never a refusal. */
+/** No answer about the entry: nobody replied, or the proxy did because the server is not there. */
+function isUnanswered(error: unknown): boolean {
+    const status = (error as { response?: { status?: number } } | null)?.response?.status;
+    return isNetworkError(error) || status === 502 || status === 503 || status === 504;
+}
+
+/**
+ * The options of the mutation that sends one. It is asked again until there
+ * is an answer, however long it takes: given up, the pieces may be recorded
+ * or not, and who presses again counts them twice. A refusal is an answer.
+ */
 export const untilAnswered = {
-    retry: (failures: number, error: unknown) => failures < 3 && isNetworkError(error),
-    retryDelay: (attempt: number) => 500 * 2 ** attempt,
+    retry: (_failures: number, error: unknown) => isUnanswered(error),
+    retryDelay: (attempt: number) => Math.min(500 * 2 ** attempt, 10_000),
 };

@@ -66,6 +66,13 @@ export function Figure({ label, value, unit, tone, help, period, size }: {
     return <KpiTile label={label} value={value} unit={unit} tone={tone ? figureTone[tone] : undefined} help={help} period={period} size={size} />;
 }
 
+/** Says that a quantity sent by hand has no answer yet, while it is sent again (untilAnswered). */
+export function Unanswered({ entry }: { entry: { isPending: boolean; isPaused: boolean; failureCount: number } }) {
+    const { t } = useTranslation();
+    if (!entry.isPending || (!entry.isPaused && entry.failureCount === 0)) return null;
+    return <p role="status" className="rounded-md border border-status-warning/50 bg-status-warning/10 px-3 py-2 text-sm">{t('mes.orders.quantity_unanswered')}</p>;
+}
+
 export function Field({ label, children }: { label: string; children: ReactNode }) {
     return <div className="grid gap-1"><Label>{label}</Label>{children}</div>;
 }

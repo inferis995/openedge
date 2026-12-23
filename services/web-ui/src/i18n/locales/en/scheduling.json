@@ -219,7 +219,7 @@
       "counters_set_one": "{{count}} counter",
       "counters_set_other": "{{count}} counters",
       "counters_of": "Counters of {{machine}}",
-      "counters_help": "What an operation the plan puts on this machine counts with, when neither its routing nor its order names a counter. Without them, pieces are entered by hand.",
+      "counters_help": "What an operation the plan moves to this machine counts with, or one that has no counters of its own: the routing's are valid on the routing's machine, the order's on the order's machine. Without them, pieces are entered by hand.",
       "counter_max": "The counter's highest value (0 = none)",
       "work_center_ph": "E.g. BENDING"
     },

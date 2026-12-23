@@ -533,11 +533,12 @@ export const mesApi = {
     lots: async (f: { q?: string; kind?: string } = {}, custom: CustomQuery = {}): Promise<Lot[]> =>
         (await api.get('/traceability/lots', { params: { ...q(f), ...custom } })).data ?? [],
     lot: async (id: number): Promise<{ lot: Lot; links: LotLink[] }> => (await api.get(`/traceability/lots/${id}`)).data,
-    saveLot: async (l: Partial<Lot>): Promise<Lot> =>
+    /** A change (id) keeps what it leaves out; seen_status: refused (lot_moved) when the lot has another state by now. */
+    saveLot: async (l: Partial<Lot> & { seen_status?: string }): Promise<Lot> =>
         l.id ? (await api.put(`/traceability/lots/${l.id}`, l)).data : (await api.post('/traceability/lots', l)).data,
     deleteLot: async (id: number) => { await api.delete(`/traceability/lots/${id}`); },
-    /** create_lot: a consumed code nobody received becomes a lot; override: why quality has a refused lot consumed. */
-    addLink: async (l: { kind: 'consumed' | 'produced'; order_id: number; lot_id?: number; lot_code?: string; item?: string; quantity: number; uom?: string; create_lot?: boolean; override?: string }): Promise<LotLink> =>
+    /** create_lot: a consumed code nobody received becomes a lot, of lot_quantity when it is known; override: why quality has a refused lot consumed. */
+    addLink: async (l: { kind: 'consumed' | 'produced'; order_id: number; lot_id?: number; lot_code?: string; item?: string; quantity: number; uom?: string; create_lot?: boolean; lot_quantity?: number; override?: string }): Promise<LotLink> =>
         (await api.post('/traceability/links', l)).data,
     deleteLink: async (id: number) => { await api.delete(`/traceability/links/${id}`); },
     trace: async (id: number, direction: 'forward' | 'backward'): Promise<TraceResponse> =>

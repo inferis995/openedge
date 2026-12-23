@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { Boxes, GitBranch, Plus, Search, ArrowRight, ArrowLeft, QrCode } from 'lucide-react';
+import { Boxes, GitBranch, Plus, Search, ArrowRight, ArrowLeft, Pencil, QrCode } from 'lucide-react';
 
 import { mesApi, type Lot } from '@/api/mes';
 import { showApiError } from '@/lib/api-error-handler';
@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field, NativeSelect, StatusBadge } from '@/components/mes/common';
+import { EditLotDialog } from '@/components/mes/EditLotDialog';
 import { RecordMovementDialog } from '@/components/mes/RecordMovementDialog';
 import { fmtNum, fmtTime } from '@/lib/mesFormat';
 import { PageHeader } from '@/components/ui/page-header';
@@ -39,6 +40,7 @@ const TraceabilityPage = () => {
     const [selected, setSelected] = useState<Lot | null>(null);
     const [direction, setDirection] = useState<'forward' | 'backward'>('forward');
     const [labelOf, setLabelOf] = useState<Lot | null>(null);
+    const [editing, setEditing] = useState<Lot | null>(null);
     const { isAdmin } = useAuthStore();
     // The lots' own fields: filters on the list, the card of the lot, the new lot's form.
     const custom = useCustomList('lot');
@@ -121,7 +123,8 @@ const TraceabilityPage = () => {
                                 <h2 className="text-lg font-semibold">{selected.code}</h2>
                                 <Button size="sm" variant={direction === 'forward' ? 'default' : 'outline'} className="gap-1" onClick={() => setDirection('forward')}><ArrowRight size={14} /> {t('mes.trace.forward')}</Button>
                                 <Button size="sm" variant={direction === 'backward' ? 'default' : 'outline'} className="gap-1" onClick={() => setDirection('backward')}><ArrowLeft size={14} /> {t('mes.trace.backward')}</Button>
-                                <Button size="sm" variant="outline" className="ml-auto gap-1" onClick={() => setLabelOf(lots.find((l) => l.id === selected.id) ?? selected)}><QrCode size={14} /> {t('gs1.label')}</Button>
+                                <Button size="sm" variant="outline" className="ml-auto gap-1" onClick={() => setEditing(lots.find((l) => l.id === selected.id) ?? selected)}><Pencil size={14} /> {t('common.edit')}</Button>
+                                <Button size="sm" variant="outline" className="gap-1" onClick={() => setLabelOf(lots.find((l) => l.id === selected.id) ?? selected)}><QrCode size={14} /> {t('gs1.label')}</Button>
                             </div>
                             {(() => {
                                 const cur = lots.find((l) => l.id === selected.id) ?? selected;
@@ -211,6 +214,8 @@ const TraceabilityPage = () => {
                 </DialogContent>
             </Dialog>
             {labelOf && <Gs1LabelDialog key={labelOf.id} target={{ kind: 'lot', lot: labelOf }} onClose={() => setLabelOf(null)} />}
+            {editing && <EditLotDialog key={editing.id} lot={editing} onClose={() => setEditing(null)}
+                onSaved={(l) => { setSelected(l); void qc.invalidateQueries({ queryKey: ['mes-lots'] }); void qc.invalidateQueries({ queryKey: ['mes-trace'] }); void qc.invalidateQueries({ queryKey: ['gs1-label'] }); }} />}
             {recording && <RecordMovementDialog onClose={() => setRecording(false)} />}
         </div>
     );

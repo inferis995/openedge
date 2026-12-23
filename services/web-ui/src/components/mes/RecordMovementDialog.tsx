@@ -28,13 +28,15 @@ export function RecordMovementDialog({ onClose }: { onClose: () => void }) {
     const [lot, setLot] = useState('');
     const [quantity, setQuantity] = useState('');
     const [create, setCreate] = useState(false);
+    const [received, setReceived] = useState('');
     const [override, setOverride] = useState('');
     // What material is recorded against: the orders on the floor or just done.
     const { data: orders = [] } = useQuery({ queryKey: ['mes-orders-active'], queryFn: () => mesApi.orders({ status: 'released,running,paused,completed' }) });
     const add = useMutation({
         mutationFn: () => mesApi.addLink({
             kind, order_id: Number(order), lot_code: lot.trim(), quantity: Number(quantity) || 0,
-            create_lot: kind === 'consumed' && create, override: override.trim() || undefined,
+            create_lot: kind === 'consumed' && create, lot_quantity: (kind === 'consumed' && create && Number(received)) || undefined,
+            override: override.trim() || undefined,
         }),
         onSuccess: () => {
             void qc.invalidateQueries({ queryKey: ['mes-lots'] });
@@ -68,12 +70,19 @@ export function RecordMovementDialog({ onClose }: { onClose: () => void }) {
                     </div>
                     <div className="grid gap-1">
                         <Label htmlFor="mv-lot">{kind === 'produced' ? t('mes.trace.lot_code_hint') : t('mes.trace.code')}</Label>
-                        <Input id="mv-lot" value={lot} onChange={(e) => change(() => setLot(e.target.value))} />
+                        <Input id="mv-lot" value={lot}
+                            onChange={(e) => change(() => { setLot(e.target.value); if (code === 'lot_not_found') setCreate(false); })} />
                     </div>
                     {kind === 'consumed' && (
                         <div className="flex items-center gap-2">
                             <Checkbox id="mv-new" checked={create} onCheckedChange={(v) => setCreate(v === true)} />
                             <Label htmlFor="mv-new" className="font-normal">{t('mes.trace.create_lot')}</Label>
+                        </div>
+                    )}
+                    {kind === 'consumed' && create && (
+                        <div className="grid gap-1">
+                            <Label htmlFor="mv-received">{t('mes.trace.lot_received')}</Label>
+                            <Input id="mv-received" type="number" min={0} step="any" value={received} onChange={(e) => change(() => setReceived(e.target.value))} />
                         </div>
                     )}
                     <div className="grid gap-1">

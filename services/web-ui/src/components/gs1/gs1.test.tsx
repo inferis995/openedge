@@ -39,11 +39,8 @@ describe('GS1 label', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Salva date' }));
         await waitFor(() => expect(save).toHaveBeenCalled());
         const body = save.mock.calls[0][0];
-        expect(body.expiry_date).toBe('2027-12-31');
-        expect(body.production_date).toBe('2026-12-01');
-        expect('custom' in body).toBe(false);
-        // Nor its state: the lot may have been held since the page read it.
-        expect('status' in body).toBe(false);
+        // Nothing else: the lot may have been held, or used, since the page read it.
+        expect(body).toEqual({ id: lot.id, production_date: '2026-12-01', expiry_date: '2027-12-31' });
     });
 
     it('explains why a lot has no label', async () => {

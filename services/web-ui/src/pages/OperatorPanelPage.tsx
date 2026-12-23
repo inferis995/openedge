@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
-import { Figure, MachineSelect, Progress, StatusBadge } from '@/components/mes/common';
+import { Figure, MachineSelect, Progress, StatusBadge, Unanswered } from '@/components/mes/common';
 import { fmtNum, fmtTime, pct } from '@/lib/mesFormat';
 import { quantityEntry, untilAnswered, type QuantityEntry } from '@/lib/quantityEntry';
 import { JustifyDialog } from '@/components/mes/JustifyDialog';
@@ -171,6 +171,7 @@ function OrderCard({ asset }: { asset: number }) {
             </div>
             {!routed && <div className="space-y-2">
                 <p className="text-sm font-medium">{t('vx.panel.count_title')}</p>
+                <Unanswered entry={qty} />
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {[1, 10].map((n) => (
                         <Button key={`g${n}`} size="lg" variant="outline" className="h-14 border-status-good/50 text-lg" disabled={busy}

@@ -10,7 +10,7 @@ import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { fmtNum } from '@/lib/mesFormat';
 import { quantityEntry, untilAnswered, type QuantityEntry } from '@/lib/quantityEntry';
 import { Button } from '@/components/ui/button';
-import { Progress } from '@/components/mes/common';
+import { Progress, Unanswered } from '@/components/mes/common';
 import { OperationActions, OperationStatusBadge } from '@/components/mes/OperationParts';
 
 export function CurrentOperationCard({ asset }: { asset: number }) {
@@ -71,6 +71,7 @@ export function CurrentOperationCard({ asset }: { asset: number }) {
                 <OperationActions status={op.status} last={op.last} name={op.name} busy={busy} size="lg"
                     onAction={(a) => act.mutate({ order: op.order_id, op: op.id, a })} />
             </div>
+            <Unanswered entry={qty} />
             <Progress value={op.progress} />
             <div className="flex flex-wrap items-center gap-2">
                 <span className="text-lg tabular-nums">{fmtNum(op.good_qty)} / {fmtNum(op.quantity)} · {t('mesRouting.scrap')} {fmtNum(op.scrap_qty)}</span>

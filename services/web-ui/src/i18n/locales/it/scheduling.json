@@ -219,7 +219,7 @@
       "counters_set_one": "{{count}} contatore",
       "counters_set_other": "{{count}} contatori",
       "counters_of": "Contatori di {{machine}}",
-      "counters_help": "Con cosa conta una fase che il piano mette su questa macchina, quando né il ciclo né l'ordine indicano un contatore. Senza, i pezzi si inseriscono a mano.",
+      "counters_help": "Con cosa conta una fase che il piano sposta su questa macchina, o che non ha contatori suoi: quelli del ciclo valgono sulla macchina del ciclo, quelli dell'ordine sulla macchina dell'ordine. Senza, i pezzi si inseriscono a mano.",
       "counter_max": "Valore massimo del contatore (0 = nessuno)",
       "work_center_ph": "Es. PIEGA"
     },

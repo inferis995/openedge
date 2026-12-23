@@ -33,8 +33,7 @@ export default function LotQualityBar({ lot }: { lot: Lot }) {
     const held = (open.data ?? []).length > 0;
     const quality = useIsQuality();
     const move = useMutation({
-        mutationFn: (status: string) => mesApi.saveLot({ id: lot.id, code: lot.code, item: lot.item, kind: lot.kind, quantity: lot.quantity, uom: lot.uom,
-            supplier: lot.supplier, notes: lot.notes, status }),
+        mutationFn: (status: string) => mesApi.saveLot({ id: lot.id, status, seen_status: lot.status }),
         onSuccess: () => { qc.invalidateQueries({ queryKey: ['mes-lots'] }); qc.invalidateQueries({ queryKey: ['qnc-list'] }); },
         onError: (e) => showApiError(e, t('qnc.lot.failed')),
     });
