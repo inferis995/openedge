@@ -308,4 +308,22 @@ func TestCounterStateSettle(t *testing.T) {
 			t.Errorf("%s: %v %v, want %v %v", c.name, d, reset, c.want, c.wantReset)
 		}
 	}
+	// With the counter's range known, a drop to zero in the middle of it is
+	// a machine switched off, not a rollover; one from its top is.
+	for _, c := range []struct{ last, low, want float64 }{{40010, 0, 0}, {40010, 3, 3}, {65530, 4, 10}, {65530, 0, 0}} {
+		if _, d, _ := (CounterState{Last: c.last, Suspect: f(c.low)}).Settle(f(c.low), 65535); d != c.want {
+			t.Errorf("stopped at %v after %v of 65535: %v, want %v", c.low, c.last, d, c.want)
+		}
+	}
+	// Started again on the false zero: the counter back where it was counts
+	// nothing, one that starts from there counts from there.
+	st, _, _ := CounterState{Last: 1010, Suspect: f(0)}.Settle(f(0), 0)
+	if _, d, _ := st.Next(1012, 0); d != 0 {
+		t.Errorf("back at 1012 after the stop: %v counted", d)
+	}
+	next, d, _ := st.Next(0, 0)
+	next, more, _ := next.Next(5, 0)
+	if _, last, _ := next.Next(1015, 0); d != 0 || more != 5 || last != 1010 {
+		t.Errorf("a real restart: %v, %v and %v counted, want 0, 5 and 1010", d, more, last)
+	}
 }

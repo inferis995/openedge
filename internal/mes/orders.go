@@ -114,6 +114,10 @@ type CounterState struct {
 	Last float64
 	// Suspect is the lower value read since, nil for none.
 	Suspect *float64
+	// Before is, when the counting stopped or started on a drop nothing had
+	// confirmed, the value ahead of it (nil: no such drop): the counter back
+	// there was only misread.
+	Before *float64
 }
 
 // Next is the state after a reading, what it counts, and whether it
@@ -122,12 +126,18 @@ func (c CounterState) Next(cur, max float64) (next CounterState, delta float64, 
 	switch {
 	case math.IsNaN(cur) || math.IsInf(cur, 0):
 		return c, 0, false
-	case math.IsNaN(c.Last):
+	case c.Before != nil && cur >= *c.Before:
 		return CounterState{Last: cur}, 0, false
-	case cur >= c.Last:
+	case math.IsNaN(c.Last), cur == c.Last:
+		next = CounterState{Last: cur}
+		if c.Before != nil && dropped(*c.Before, cur) {
+			next.Before = c.Before
+		}
+		return next, 0, false
+	case cur > c.Last:
 		return CounterState{Last: cur}, cur - c.Last, false
 	case c.Suspect == nil || cur <= *c.Suspect:
-		return CounterState{Last: c.Last, Suspect: &cur}, 0, false
+		return CounterState{Last: c.Last, Suspect: &cur, Before: c.Before}, 0, false
 	}
 	low := *c.Suspect
 	delta, reset = counterDrop(c.Last, low, max)
@@ -135,7 +145,10 @@ func (c CounterState) Next(cur, max float64) (next CounterState, delta float64, 
 }
 
 // Settle decides a drop nothing confirmed, because the counting ends: with
-// the counter's value now when there is one, as a real drop otherwise.
+// the counter's value now when there is one, as a restart otherwise (a
+// rollover only from the top of the range: the machine that stops with the
+// order may have been switched off). The value it dropped from is kept, for
+// a counting that starts again.
 func (c CounterState) Settle(now *float64, max float64) (next CounterState, delta float64, reset bool) {
 	if c.Suspect == nil {
 		return c, 0, false
@@ -145,18 +158,28 @@ func (c CounterState) Settle(now *float64, max float64) (next CounterState, delt
 		next, delta, reset = c.Next(*now, max)
 	}
 	if next.Suspect != nil {
-		low := *next.Suspect
-		delta, reset = counterDrop(next.Last, low, max)
+		last, low := next.Last, *next.Suspect
+		if low <= 0 || last < 0.9*max {
+			max = 0
+		}
+		delta, reset = counterDrop(last, low, max)
 		next = CounterState{Last: low}
+		if dropped(last, low) {
+			next.Before = &last
+		}
 	}
 	return next, delta, reset
 }
 
+// dropped tells a counter that started again from one corrected on the
+// machine: nobody starts again from a tenth below.
+func dropped(last, low float64) bool { return last-low > last/10 }
+
 // counterDrop is what a counter gone from last down to low counted. A drop
-// of at most a tenth is the value corrected on the machine: nobody starts
-// again from there, and nothing was made. Any other is CounterDelta's.
+// that is a value corrected on the machine made nothing; any other is
+// CounterDelta's.
 func counterDrop(last, low, max float64) (delta float64, reset bool) {
-	if last-low <= last/10 {
+	if !dropped(last, low) {
 		return 0, false
 	}
 	return CounterDelta(last, low, max)

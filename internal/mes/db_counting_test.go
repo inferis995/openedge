@@ -222,6 +222,73 @@ func TestManualScrapOutOfTheTotalCounter(t *testing.T) {
 	late, err = st.AddQuantity(ctx, 1, late.ID, 0, 2, "", "op")
 	must(t, err)
 	check("scrap before the first count", late.Good, late.Scrap, 0, 2)
+	for _, v := range []float64{100, 102, 105} {
+		_, err = st.ApplyCounter(ctx, CounterReading{OrderID: late.ID, Role: "total", TagID: 3, Value: v})
+		must(t, err)
+	}
+	late, _ = st.GetOrder(ctx, 1, late.ID)
+	check("5 made with those 2", late.Good, late.Scrap, 3, 2)
+	// 50 typed for 5, then corrected: the pieces made stay the pieces made.
+	for _, scrap := range []float64{50, -45} {
+		late, err = st.AddQuantity(ctx, 1, late.ID, 0, scrap, "", "op")
+		must(t, err)
+	}
+	check("a scrap corrected", late.Good, late.Scrap, 0, 7)
+	late, err = st.AddQuantity(ctx, 1, late.ID, 0, -7, "", "op")
+	must(t, err)
+	check("no scrap after all", late.Good, late.Scrap, 5, 0)
+	if _, err = st.AddQuantity(ctx, 1, late.ID, 0, -1, "", "op"); !IsValidation(err) {
+		t.Errorf("scrap below zero: %v", err)
+	}
+	if _, err = st.AddQuantity(ctx, 1, late.ID, -6, 0, "", "op"); !IsValidation(err) {
+		t.Errorf("good below zero: %v", err)
+	}
+}
+
+// Paused and resumed while the counter still reads a false zero: when it
+// comes back, it does not count all it shows.
+func TestResumeOnAFalseZero(t *testing.T) {
+	st, _ := testStore(t)
+	ctx := context.Background()
+	now := 1000.0
+	st.Hooks.CurrentValue = func(int) (float64, bool) { return now, true }
+	o := startedOrder(t, st, &OrderInput{Code: strp("Z"), AssetID: intp(1), TotalTagID: intp(1)})
+	reads := func(values ...float64) {
+		t.Helper()
+		for _, v := range values {
+			now = v
+			_, err := st.ApplyCounter(ctx, CounterReading{OrderID: o.ID, Role: "total", TagID: 1, Value: v})
+			must(t, err)
+		}
+	}
+	act := func(action string) {
+		t.Helper()
+		_, err := st.ApplyAction(ctx, 1, o.ID, action, "op", "")
+		must(t, err)
+	}
+	good := func(when string, want float64) {
+		t.Helper()
+		if got, _ := st.GetOrder(ctx, 1, o.ID); got.Good != want {
+			t.Errorf("%s: %v good, want %v", when, got.Good, want)
+		}
+	}
+	reads(1010, 0)
+	act(ActionPause)
+	act(ActionResume)
+	reads(1010, 1013)
+	good("the zero read before the pause", 13)
+	// It drops during the pause.
+	act(ActionPause)
+	now = 0
+	act(ActionResume)
+	reads(1013, 1014)
+	good("the zero read during the pause", 14)
+	// Switched off during the pause, it starts from zero.
+	act(ActionPause)
+	now = 0
+	act(ActionResume)
+	reads(0, 2, 5)
+	good("a real restart", 19)
 }
 
 // The ordered quantity changed while the order runs reaches the
@@ -257,15 +324,30 @@ func TestQuantityEntryOncePerClientID(t *testing.T) {
 			t.Errorf("entry sent %d times: %v good %v scrap", i+1, got.Good, got.Scrap)
 		}
 	}
+	// Closed meanwhile: what is recorded is answered, not refused.
+	done := startedOrder(t, st, &OrderInput{Code: strp("KD")})
+	in := &QuantityInput{Good: 5, ClientID: "k-d"}
+	_, err := st.RecordQuantity(ctx, 1, done.ID, in, "op")
+	must(t, err)
+	for _, a := range []string{ActionComplete, ActionClose} {
+		_, err = st.ApplyAction(ctx, 1, done.ID, a, "op", "")
+		must(t, err)
+	}
+	if again, failed := st.RecordQuantity(ctx, 1, done.ID, in, "op"); failed != nil || again.Good != 5 {
+		t.Errorf("sent again after the close: %v %+v", failed, again)
+	}
+	if _, err = st.RecordQuantity(ctx, 1, done.ID, &QuantityInput{Good: 1, ClientID: "k-e"}, "op"); !IsValidation(err) {
+		t.Errorf("a new entry on a closed order: %v", err)
+	}
 	var conflict *ConflictError
-	if _, err := st.RecordQuantity(ctx, 1, o.ID, &QuantityInput{Good: 6, ClientID: "k-1"}, "op"); !errors.As(err, &conflict) {
+	if _, err = st.RecordQuantity(ctx, 1, o.ID, &QuantityInput{Good: 6, ClientID: "k-1"}, "op"); !errors.As(err, &conflict) {
 		t.Errorf("the id of another entry: %v", err)
 	}
 	if _, err := st.RecordQuantity(ctx, 1, o.ID, &QuantityInput{Good: 1, ClientID: string(make([]byte, 200))}, "op"); !IsValidation(err) {
 		t.Errorf("an id too long: %v", err)
 	}
 	r, ops := routedOrder(t, st, &OrderInput{Code: strp("KR")}, `[{"operation":"piega","asset_id":2}]`)
-	_, err := st.ApplyOperationAction(ctx, 1, r.ID, ops[0].ID, ActionStart, "op", "")
+	_, err = st.ApplyOperationAction(ctx, 1, r.ID, ops[0].ID, ActionStart, "op", "")
 	must(t, err)
 	for i := 0; i < 2; i++ {
 		op, failed := st.RecordOperationQuantity(ctx, 1, r.ID, ops[0].ID, &QuantityInput{Good: 3, ClientID: "k-2"}, "op")
@@ -292,8 +374,8 @@ func TestQuantityEntryOncePerClientID(t *testing.T) {
 	}
 	var n int
 	must(t, conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM order_events WHERE kind = 'quantity'`).Scan(&n))
-	if n != 4 {
-		t.Errorf("%d entries recorded, want 4", n)
+	if n != 5 {
+		t.Errorf("%d entries recorded, want 5", n)
 	}
 }
 

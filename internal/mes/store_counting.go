@@ -49,7 +49,9 @@ func (k counted) tags(ctx context.Context, q querier, id int64) (*counterTags, e
 }
 
 // baseline sets where each counter starts counting: the tag's current
-// value, or the next reading without one.
+// value, or the next reading without one. A job that counted before and
+// finds its counter far below where it was keeps that value too: the
+// readings to come say whether the counter started again or was misread.
 func (s *Store) baseline(ctx context.Context, tx *sql.Tx, k counted, id int64) error {
 	tags, err := k.tags(ctx, tx, id)
 	if err != nil {
@@ -63,8 +65,10 @@ func (s *Store) baseline(ctx context.Context, tx *sql.Tx, k counted, id int64) e
 		if v := s.currentValue(int(tag.Int64)); v != nil {
 			last = *v
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO `+k.counters+` (`+k.key+`, role, tag_id, last_value) VALUES ($1, $2, $3, $4)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO `+k.counters+` AS c (`+k.key+`, role, tag_id, last_value) VALUES ($1, $2, $3, $4)
 			ON CONFLICT (`+k.key+`, role) DO UPDATE SET tag_id = EXCLUDED.tag_id, last_value = EXCLUDED.last_value, suspect_value = NULL,
+			before_value = CASE WHEN c.tag_id = EXCLUDED.tag_id AND (EXCLUDED.last_value IS NULL
+				OR EXCLUDED.last_value < 0.9 * COALESCE(c.before_value, c.last_value)) THEN COALESCE(c.before_value, c.last_value) END,
 			updated_at = NOW()`, id, role, tag.Int64, last); err != nil {
 			return err
 		}
@@ -85,9 +89,9 @@ func (s *Store) currentValue(tag int) *float64 {
 // advance applies a counter's reading to a job (its row locked) and reports
 // whether it counted pieces: the job's quantities are to be synced then.
 func (k counted) advance(ctx context.Context, tx *sql.Tx, id int64, role string, tag int, value, max float64) (bool, error) {
-	var last, suspect sql.NullFloat64
-	err := tx.QueryRowContext(ctx, `SELECT last_value, suspect_value FROM `+k.counters+` WHERE `+k.key+` = $1 AND role = $2`, id, role).
-		Scan(&last, &suspect)
+	var last, suspect, before sql.NullFloat64
+	err := tx.QueryRowContext(ctx, `SELECT last_value, suspect_value, before_value FROM `+k.counters+` WHERE `+k.key+` = $1 AND role = $2`, id, role).
+		Scan(&last, &suspect, &before)
 	if errors.Is(err, sql.ErrNoRows) {
 		_, err = tx.ExecContext(ctx, `INSERT INTO `+k.counters+` (`+k.key+`, role, tag_id, last_value) VALUES ($1, $2, $3, $4)`,
 			id, role, tag, value)
@@ -96,12 +100,12 @@ func (k counted) advance(ctx context.Context, tx *sql.Tx, id int64, role string,
 	if err != nil {
 		return false, err
 	}
-	next, delta, reset := counterState(last, suspect).Next(value, max)
+	next, delta, reset := counterState(last, suspect, before).Next(value, max)
 	return delta != 0, k.store(ctx, tx, id, role, tag, next, delta, reset)
 }
 
-func counterState(last, suspect sql.NullFloat64) CounterState {
-	c := CounterState{Last: math.NaN(), Suspect: floatPtr(suspect)}
+func counterState(last, suspect, before sql.NullFloat64) CounterState {
+	c := CounterState{Last: math.NaN(), Suspect: floatPtr(suspect), Before: floatPtr(before)}
 	if last.Valid {
 		c.Last = last.Float64
 	}
@@ -118,8 +122,8 @@ func (k counted) store(ctx context.Context, tx *sql.Tx, id int64, role string, t
 		resets = 1
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE `+k.counters+` SET last_value = $3, suspect_value = $4, accumulated = accumulated + $5,
-		resets = resets + $6, tag_id = $7, updated_at = NOW() WHERE `+k.key+` = $1 AND role = $2`,
-		id, role, last, c.Suspect, delta, resets, tag)
+		resets = resets + $6, tag_id = $7, before_value = $8, updated_at = NOW() WHERE `+k.key+` = $1 AND role = $2`,
+		id, role, last, c.Suspect, delta, resets, tag, c.Before)
 	return err
 }
 
@@ -135,7 +139,7 @@ func (s *Store) settle(ctx context.Context, tx *sql.Tx, k counted, id int64) err
 		tag  int
 		c    CounterState
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT role, tag_id, last_value, suspect_value FROM `+k.counters+`
+	rows, err := tx.QueryContext(ctx, `SELECT role, tag_id, last_value, suspect_value, before_value FROM `+k.counters+`
 		WHERE `+k.key+` = $1 AND suspect_value IS NOT NULL`, id)
 	if err != nil {
 		return err
@@ -143,11 +147,11 @@ func (s *Store) settle(ctx context.Context, tx *sql.Tx, k counted, id int64) err
 	var list []pending
 	for rows.Next() {
 		var p pending
-		var last, suspect sql.NullFloat64
-		if err = rows.Scan(&p.role, &p.tag, &last, &suspect); err != nil {
+		var last, suspect, before sql.NullFloat64
+		if err = rows.Scan(&p.role, &p.tag, &last, &suspect, &before); err != nil {
 			break
 		}
-		p.c = counterState(last, suspect)
+		p.c = counterState(last, suspect, before)
 		list = append(list, p)
 	}
 	_ = rows.Close()
@@ -164,7 +168,8 @@ func (s *Store) settle(ctx context.Context, tx *sql.Tx, k counted, id int64) err
 }
 
 // sync sets a job's good and scrap from what its counters accumulated (two
-// counters give the third, FromCounters) and what was entered by hand.
+// counters give the third, FromCounters) and what was entered by hand; more
+// scrap than pieces counted yet leaves no good piece.
 func (k counted) sync(ctx context.Context, tx *sql.Tx, id int64, tags *counterTags) error {
 	acc := map[string]*float64{}
 	for role, tag := range tags.byRole() {
@@ -195,7 +200,7 @@ func (k counted) sync(ctx context.Context, tx *sql.Tx, id int64, tags *counterTa
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE `+k.owner+` SET good_qty = $2, scrap_qty = $3, updated_at = NOW() WHERE id = $1`,
-		id, q.Good+good, q.Scrap+scrap)
+		id, math.Max(0, q.Good+good), math.Max(0, q.Scrap+scrap))
 	return err
 }
 
@@ -345,16 +350,16 @@ func (s *Store) RecordQuantity(ctx context.Context, org int, id int64, in *Quant
 // recordRouted records a quantity given on an order that runs a routing: its
 // quantities are its operations', the one active now.
 func (s *Store) recordRouted(ctx context.Context, org int, o *Order, in *QuantityInput, by string) (*Order, error) {
-	if o.Status == StatusClosed {
-		return nil, invalid("quantities are recorded on a running, paused or completed order")
-	}
-	// Sent again, it may find another operation active: it stays where it
-	// was recorded.
+	// Sent again, it may find another operation active, or the order closed:
+	// it stays where it was recorded.
 	op, err := s.recordedOn(ctx, org, o.ID, in)
 	if err != nil {
 		return nil, err
 	}
 	if op == 0 {
+		if o.Status == StatusClosed {
+			return nil, errNotCounting
+		}
 		if op, err = s.quantityTarget(ctx, org, o); err != nil {
 			return nil, err
 		}
@@ -431,30 +436,39 @@ func (s *Store) enter(ctx context.Context, org int, orderID, opID int64, in *Qua
 	if opID > 0 {
 		k, id = countedOperation, opID
 	}
-	haveGood, haveScrap, err := lockQuantities(ctx, tx, org, orderID, opID)
+	haveGood, haveScrap, refused, err := lockQuantities(ctx, tx, org, orderID, opID)
 	if err != nil {
 		return false, err
 	}
 	if done, derr := entryRecorded(ctx, tx, org, orderID, opID, in); done || derr != nil {
 		return false, derr
 	}
+	if refused != nil {
+		return false, refused
+	}
 	tags, err := k.tags(ctx, tx, id)
 	if err != nil {
 		return false, err
 	}
 	good, scrap := in.Good, in.Scrap
-	if good == 0 && tags.totalOnly() {
-		// The pieces were counted as good: the scrap is out of them.
-		good = -math.Min(scrap, haveGood)
-	}
 	if haveGood+good < 0 || haveScrap+scrap < 0 {
 		return false, invalid("the correction would take the quantities below zero")
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE `+k.owner+` SET good_qty = good_qty + $2, scrap_qty = scrap_qty + $3, updated_at = NOW()
-		WHERE id = $1`, id, good, scrap); err != nil {
-		return false, err
+	if good == 0 && tags.totalOnly() {
+		// The pieces are counted as good: the scrap is out of them, also of
+		// those the counter has still to show.
+		good = -scrap
 	}
 	if err = recordEntry(ctx, tx, org, orderID, opID, good, scrap, in, by, shift, now); err != nil {
+		return false, err
+	}
+	if tags.totalOnly() {
+		err = k.sync(ctx, tx, id, tags)
+	} else {
+		_, err = tx.ExecContext(ctx, `UPDATE `+k.owner+` SET good_qty = good_qty + $2, scrap_qty = scrap_qty + $3, updated_at = NOW()
+			WHERE id = $1`, id, good, scrap)
+	}
+	if err != nil {
 		return false, err
 	}
 	if opID > 0 {
@@ -465,33 +479,35 @@ func (s *Store) enter(ctx context.Context, org int, orderID, opID int64, in *Qua
 	return true, tx.Commit()
 }
 
+var errNotCounting = invalid("quantities are recorded on a running, paused or completed order")
+
 // lockQuantities locks an order (and its operation) and answers the pieces
-// it has; one that takes no quantities is refused.
-func lockQuantities(ctx context.Context, tx *sql.Tx, org int, orderID, opID int64) (good, scrap float64, err error) {
+// it has, and why it takes no more (refused), if it does not.
+func lockQuantities(ctx context.Context, tx *sql.Tx, org int, orderID, opID int64) (good, scrap float64, refused, err error) {
 	var status string
 	err = tx.QueryRowContext(ctx, `SELECT status, good_qty, scrap_qty FROM production_orders WHERE id = $1 AND org_id = $2 FOR UPDATE`,
 		orderID, org).Scan(&status, &good, &scrap)
 	if err != nil {
-		return 0, 0, notFound(err)
+		return 0, 0, nil, notFound(err)
 	}
 	if opID == 0 {
 		if status == StatusClosed || status == StatusPlanned || status == StatusReleased {
-			return 0, 0, invalid("quantities are recorded on a running, paused or completed order")
+			refused = errNotCounting
 		}
-		return good, scrap, nil
+		return good, scrap, refused, nil
 	}
 	if status == StatusClosed {
-		return 0, 0, invalid("the order is closed: its quantities are final")
+		refused = invalid("the order is closed: its quantities are final")
 	}
 	err = tx.QueryRowContext(ctx, `SELECT status, good_qty, scrap_qty FROM production_order_operations WHERE id = $1 AND order_id = $2 FOR UPDATE`,
 		opID, orderID).Scan(&status, &good, &scrap)
 	if err != nil {
-		return 0, 0, notFound(err)
+		return 0, 0, nil, notFound(err)
 	}
-	if status == OpPending || status == OpReady {
-		return 0, 0, invalid("quantities are recorded on a running, paused or completed operation")
+	if refused == nil && (status == OpPending || status == OpReady) {
+		refused = invalid("quantities are recorded on a running, paused or completed operation")
 	}
-	return good, scrap, nil
+	return good, scrap, refused, nil
 }
 
 func notFound(err error) error {
