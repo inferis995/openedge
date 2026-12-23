@@ -41,6 +41,10 @@ Una **risorsa** è una macchina (`assets`). Ogni macchina ha, in
 | efficienza | % della velocità standard: tempo ciclo ÷ efficienza |
 | centro di lavoro | le macchine dello stesso centro di lavoro sono alternative per le fasi di quel centro |
 | attiva | esclusa dalla pianificazione (una fase in corso la mantiene comunque) |
+| contatori | `counters`: i tag dei buoni, del totale e degli scarti della macchina e il valore massimo del contatore. Con questi conta una fase che arriva lì, quando né il suo ciclo né il suo ordine ne indicano |
+
+Cambiare i contatori di una macchina aggiorna le fasi in attesa su di essa
+che contavano con i precedenti, o con nessuno.
 
 Il **tempo di lavoro** di una macchina nella finestra del piano sono i suoi
 turni, letti sull'orologio del suo sito (altrimenti della sua organizzazione,
@@ -104,8 +108,9 @@ stato pubblicato alcun piano, poi mantenuta come data di consegna) e una
 **data di rilascio** (`release_at`, nulla inizia prima), modificate nella
 scheda Ordini, dall'API, dalla CLI. I **materiali** facoltativi
 (`sched_order_materials`: item e quantità) sono verificati rispetto ai lotti
-disponibili (disponibili o rilasciati, meno quanto consumato) nell'ordine in
-cui il piano avvia gli ordini: una mancanza è un **avviso**, mai un blocco
+disponibili (disponibili o rilasciati, non scaduti, meno quanto consumato)
+nell'ordine in cui il piano avvia gli ordini; ciò che un ordine ha già
+consumato non gli serve più. Una mancanza è un **avviso**, mai un blocco
 (il modulo `traceability` gestisce i lotti).
 
 ## Lo scheduler
@@ -174,9 +179,11 @@ massimo uno per organizzazione), **archiviato** (pubblicato in precedenza).
   entrambi.
 - **Pubblica** una bozza: rifiutato finché ha errori o pianifica lavoro in
   quello che ora è il passato (ricalcolarla); il piano pubblicato prima viene
-  archiviato; ogni fase riceve `planned_start`/`planned_end` (e una non
-  ancora avviata la macchina scelta dal piano), ogni ordine il suo primo
-  inizio e la sua ultima fine. Il pannello operatore mostra la coda della
+  archiviato; ogni fase riceve `planned_start`/`planned_end`, ogni ordine il
+  suo primo inizio e la sua ultima fine. Una fase non ancora avviata va sulla
+  macchina scelta dal piano e conta con i contatori di quella; la macchina
+  che lascia diventa una sua alternativa, così un piano successivo può
+  riportarcela. Il pannello operatore mostra la coda della
   macchina (`GET /machines/:id/queue`), `…/{machine}/_order` del namespace
   riporta `planned_start` e `planned_end` per l'ordine e la sua fase.
 - **Ripianifica da adesso**: una bozza dal piano pubblicato — le sue fasi
@@ -222,7 +229,7 @@ quando è spento).
 |---|---|---|
 | GET | `/me` | membri: `can_plan` |
 | GET, PUT | `/settings` | membri, admin |
-| GET | `/resources` · PUT `/resources/:asset_id` | membri · pianificatori |
+| GET | `/resources` · PUT `/resources/:asset_id` (`counters` assente: invariati) | membri · pianificatori |
 | GET, PUT | `/setup-matrix` (l'intera matrice) | membri, pianificatori |
 | GET, POST | `/blocks` · DELETE `/blocks/:id` | membri, pianificatori · pianificatori |
 | PUT | `/orders/:id` `{priority, due_at, release_at, clear_due, clear_release}` | pianificatori |

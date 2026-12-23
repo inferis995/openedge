@@ -114,12 +114,29 @@ essere negativa; i totali non scendono mai sotto zero). Due qualsiasi tra
 totale, buoni e scarti danno il terzo. Ogni avvio e ripresa prende il valore
 corrente dei contatori (la cache in tempo reale di core-api) come punto di
 partenza, così ciò che la macchina ha contato prima, o mentre l'ordine era
-in pausa, non appartiene all'ordine. Un contatore che scende è stato
-azzerato (un riavvio del PLC): ciò che mostra da quel momento viene contato.
-Con il valore massimo del contatore (`counter_max`, 65535 per un registro a
-16 bit) un calo di oltre metà del campo è un giro del contatore. Ogni
-lettura viene applicata sotto un lock di riga, così due core-api che leggono
-gli stessi valori contano ogni pezzo una sola volta.
+in pausa, non appartiene all'ordine. Ogni lettura viene applicata sotto un
+lock di riga, così due core-api che leggono gli stessi valori contano ogni
+pezzo una sola volta.
+
+Un contatore che **scende** resta in attesa della lettura successiva: se
+torna al valore di prima (una comunicazione caduta che ha letto zero) non è
+successo nulla; se riparte dal valore basso è stato azzerato (un riavvio del
+PLC) e ciò che mostra da lì in poi viene contato. Con il valore massimo del
+contatore (`counter_max`, 65535 per un registro a 16 bit) un calo di oltre
+metà del campo è un giro del contatore. Un calo fino a un decimo è un valore
+corretto sulla macchina: non conta nulla. Quando l'ordine va in pausa o
+finisce, un calo ancora in attesa viene deciso subito.
+
+Sulle **quantità inserite a mano**:
+
+- con il solo contatore del totale i pezzi sono già contati come buoni: uno
+  scarto inserito a mano li toglie dai buoni. Con gli altri contatori lo
+  scarto si aggiunge a ciò che la macchina conta;
+- `client_id` (facoltativo) dà un nome all'inserimento: rimandato con lo
+  stesso identificativo, perché la risposta si è persa, viene registrato una
+  volta sola. Lo stesso identificativo con altre quantità risponde 409. Il
+  pannello operatore e la pagina degli ordini lo usano, e ripetono da soli un
+  inserimento a cui la rete non ha risposto.
 
 **OEE di un ordine** (`GET /api/production-orders/:id`): sul tempo in cui è
 stato in corso (i suoi tratti di marcia, pause escluse), i fermi
@@ -152,7 +169,16 @@ sulla macchina dell'ordine che non ne ha legge quelli dell'ordine), e il
 numero di fase dell'ERP. I passi con lo stesso numero, o marcati
 `parallel`, formano uno **stadio** e vengono eseguiti affiancati. Il ciclo
 può cambiare finché l'ordine non viene avviato; poi viene eseguito e non può
-più cambiare.
+più cambiare. Cambiare l'ordine prima dell'avvio (la quantità, il ciclo)
+aggiorna le sue fasi sul posto: una fase che resta conserva la
+pianificazione, le macchine alternative, i campi personalizzati e la macchina
+scelta dal piano, salvo che il ciclo ne chieda un'altra.
+
+I **contatori di una fase** sono, nell'ordine: i suoi (`good_tag_id`, …),
+finché resta sulla macchina a cui appartengono; quelli dell'ordine, sulla
+macchina dell'ordine; quelli **della macchina** (Pianificazione → Macchine,
+[SCHEDULING.md](SCHEDULING.md)). Una fase che il piano sposta su una macchina
+senza contatori non conta da sola: i pezzi si inseriscono a mano.
 
 ```
 pending ──(previous stage completed)──▶ ready ──start──▶ running ◀──resume── paused
@@ -327,8 +353,34 @@ lo percorre **in avanti** (dove è andato un lotto: gli ordini che lo hanno
 usato e ciò che hanno prodotto, e così via) o **all'indietro** (di cosa è
 fatto un lotto), con un limite di profondità e i cicli interrotti. Ogni
 ordine raggiunto riporta i valori di processo della sua macchina durante
-l'esecuzione (i primi 50 ordini). Un collegamento può indicare un lotto per
-codice e crearlo strada facendo.
+l'esecuzione (i primi 50 ordini).
+
+Un collegamento indica il lotto per `lot_id` o per codice. Un lotto
+**prodotto** con un codice nuovo viene creato; riempito in più volte, la sua
+quantità è la somma. Un lotto **consumato** deve potersi usare:
+
+| `code` | Perché è rifiutato |
+|---|---|
+| `lot_not_found` (400) | nessun lotto con questo codice: di solito è un errore di battitura. `"create_lot": true` lo crea, per il materiale mai ricevuto a sistema |
+| `lot_not_available` (409) | in quarantena, bloccato, consumato, scartato o reso |
+| `lot_expired` (409) | scaduto (l'ultimo giorno è valido), secondo la data dell'organizzazione |
+| `lot_quantity` (409) | ne resta meno di quanto indicato; un lotto senza quantità, o in un'altra unità, non viene confrontato |
+
+Un responsabile qualità o un amministratore può farlo consumare lo stesso
+indicando il motivo in `override` (non per un codice sconosciuto): il motivo
+resta sul collegamento e nell'audit.
+
+**Stato di un lotto.** Modificare un lotto senza indicarne lo stato o il tipo
+li lascia come sono. Solo la qualità (il ruolo Responsabile qualità o un
+amministratore) porta un lotto fuori da quarantena, blocco, scarto o reso
+(`403`, `code` `quality_role`); con il modulo `quality_nc` un lotto trattenuto
+da una non conformità aperta esce solo con la sua disposizione (`409`,
+`lot_in_nc`). Se lo stato è cambiato nel frattempo la modifica è rifiutata
+(`409`, `lot_moved`). L'audit registra lo stato di partenza e di arrivo.
+
+Un collegamento cancellato resta leggibile nell'audit (lotto, ordine,
+quantità, chi lo aveva registrato); quello registrato da un batch non si
+cancella (`409`, `link_in_batch`).
 
 Il percorso legge solo i collegamenti che attraversa, un livello alla volta,
 e i lotti e gli ordini raggiunti con una query ciascuno. Senza `depth`
@@ -886,11 +938,11 @@ pagina dell'ordine (`GET /api/production-orders/:id`).
 | GET | `/api/production-orders/current?asset_id=` | membri |
 | GET, PUT, DELETE | `/api/production-orders/:id` | membri, admin, admin |
 | POST | `/api/production-orders/:id/actions` `{"action","reason"}` | membri |
-| POST | `/api/production-orders/:id/quantities` `{"good","scrap","reason"}` | membri |
+| POST | `/api/production-orders/:id/quantities` `{"good","scrap","reason","client_id"}` | membri |
 | GET | `/api/production-orders/:id/events` | membri |
 | GET | `/api/production-orders/:id/operations` | membri |
 | POST | `/api/production-orders/:id/operations/:op/actions` `{"action","reason"}` | membri |
-| POST | `/api/production-orders/:id/operations/:op/quantities` `{"good","scrap","reason"}` | membri |
+| POST | `/api/production-orders/:id/operations/:op/quantities` `{"good","scrap","reason","client_id"}` | membri |
 | GET | `/api/production-orders/current-operation?asset_id=` | membri: la fase attiva della macchina e quelle pronte |
 | GET, POST | `/api/downtime/events` | membri |
 | GET | `/api/downtime/events/:id` | membri |
@@ -904,9 +956,9 @@ pagina dell'ordine (`GET /api/production-orders/:id`).
 | POST | `/api/quality/characteristics/:id/samples` | membri |
 | POST | `/api/quality/characteristics/:id/baseline` | admin |
 | GET | `/api/quality/due?asset_id=` | membri |
-| GET, POST, PUT, DELETE | `/api/traceability/lots[/:id]` | membri (cancellazione: admin) |
+| GET, POST, PUT, DELETE | `/api/traceability/lots[/:id]` | membri (cancellazione: admin; rilascio: qualità) |
 | GET | `/api/traceability/lots/:id/trace?direction=&depth=&values=` | membri |
-| POST, DELETE | `/api/traceability/links[/:id]` | membri (cancellazione: admin) |
+| POST, DELETE | `/api/traceability/links[/:id]` `{"kind","order_id","lot_code"\|"lot_id","quantity","uom","create_lot","override"}` | membri (cancellazione: admin; `override`: qualità) |
 | GET | `/api/erp/fields`, `/api/erp/presets`, `/api/erp/connectors[/:id]`, `/api/erp/connectors/:id/runs` | membri |
 | POST, PUT, DELETE | `/api/erp/connectors[/:id]` | admin |
 | POST | `/api/erp/connectors/:id/run`, `/api/erp/connectors/:id/import` | admin |

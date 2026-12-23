@@ -112,10 +112,15 @@ oppure uno nuovo (codice = codice del batch, item = il prodotto della
 ricetta, origine `batch`; come un ordine dall'ERP, riceve i valori
 predefiniti dei campi personalizzati e i suoi campi obbligatori restano da
 compilare, [CUSTOM_FIELDS.md](CUSTOM_FIELDS.md)) — nella genealogia i lotti
-sono agganciati agli ordini, e l'ordine segue il batch (avviato con esso,
-completato quando termina, messo in pausa quando viene abortito;
-completarlo o chiuderlo a mano mentre il batch non è terminato è rifiutato,
-409). La ricetta di controllo — la procedura approvata con i tag delle unità
+sono agganciati agli ordini, e l'ordine segue i suoi batch: avviato (o
+ripreso) con un batch; completato quando i batch completi ne hanno fatto la
+quantità e non ne restano altri da eseguire, così un ordine può essere fatto
+in **più batch**; messo in pausa quando un batch viene fermato o abortito e
+nessun altro è in corso. Con la quantità dell'ordine in un'unità diversa da
+quella dei batch, o non ancora raggiunta, lo completa una persona. Creare o
+avviare un batch di un ordine completato o chiuso è rifiutato
+(`409 order_closed`); completare o chiudere l'ordine a mano mentre un batch
+non è terminato è rifiutato (409). La ricetta di controllo — la procedura approvata con i tag delle unità
 scelte — è conservata con il batch: modificare in seguito la ricetta master
 o le classi non modifica un batch.
 
@@ -185,8 +190,9 @@ aperta non può essere rilasciato.
 `POST /api/batches/:id/materials {"material","lot_code"|"lot_id","quantity","phase"}`
 registra un lotto per un materiale della ricetta: un **ingresso** deve
 essere un lotto in magazzino, dell'articolo del materiale
-(`409 wrong_material`) e disponibile (`409 lot_not_available` in
-quarantena, bloccato o consumato); un'**uscita** è il lotto prodotto (un
+(`409 wrong_material`), disponibile (`409 lot_not_available` in
+quarantena, bloccato o consumato), non scaduto (`409 lot_expired`) e con
+abbastanza materiale (`409 lot_quantity`); un'**uscita** è il lotto prodotto (un
 nuovo codice lo crea; se nessuno è indicato, il lotto proprio del batch
 `<batch code>[-<material>]`). Ciascuno è un collegamento dell'ordine del
 batch (`lot_links`, docs/modules/MES.md), così la genealogia va da un lotto

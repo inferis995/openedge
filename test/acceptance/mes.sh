@@ -155,12 +155,17 @@ check "exported again: nothing left" 1 "$(curl -s "$API/erp/connectors/$ERP/expo
 
 # The genealogy: steel into A, A makes the semi-finished lot, B uses it and
 # makes the finished one.
-link() { api POST /traceability/links "{\"kind\":\"$1\",\"order_id\":$2,\"lot_code\":\"$3\",\"quantity\":$4}" > /dev/null; }
-link consumed "$OA" ACC-2026-01 120
+# $5: a lot nobody received is made only when asked.
+link() { api POST /traceability/links "{\"kind\":\"$1\",\"order_id\":$2,\"lot_code\":\"$3\",\"quantity\":$4,\"create_lot\":${5:-false}}"; }
+check "a code nobody received is not consumed by mistake" "400 lot_not_found" "$(link consumed "$OA" ACC-2026-0I 120) $(json '["code"]')"
+{
+link consumed "$OA" ACC-2026-01 120 true
 link produced "$OA" SEMI-01 38
 link consumed "$OB" SEMI-01 30
 link produced "$OB" FIN-01 30
-link consumed "$OC" ACC-2026-02 50
+link consumed "$OC" ACC-2026-02 50 true
+} > /dev/null
+check "more than the lot has left is refused" "409 lot_quantity" "$(link consumed "$OC" SEMI-01 9) $(json '["code"]')"
 lot_of() { api GET "/traceability/lots?q=$1" > /dev/null; json '[0]["id"]'; }
 L_RAW=$(lot_of ACC-2026-01)
 L_FIN=$(lot_of FIN-01)

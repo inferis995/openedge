@@ -119,7 +119,9 @@ sulla NC come `lot_effect` e nelle note del lotto):
 | qualcosa, tutto usato tal quale | quantità meno scarti e resi, `released` |
 
 Chiudere la NC rilascia un lotto che teneva in quarantena, quando su di esso
-non resta aperta nessun'altra NC. Un lotto acquisisce gli stati `scrapped` e
+non resta aperta nessun'altra NC. A mano lo rilascia solo la qualità, e non
+finché una NC aperta lo trattiene ([MES.md](MES.md#tracciabilità)). Un lotto
+acquisisce gli stati `scrapped` e
 `returned` (la migrazione amplia il vincolo di controllo dei lotti).
 
 **Firma elettronica (pacchetto Compliance).** Approvare una disposizione è

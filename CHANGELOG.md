@@ -30,7 +30,57 @@ How this file is kept (docs/development/RELEASES.md):
   server also declares the `prompts` capability, so clients see the five
   guided prompts.
 
+- **MES: pieces are counted once.** A counter read as zero for a moment (a
+  link that drops) no longer counts everything it shows a second time: a drop
+  counts as a reset only when the next reading advances from it. A counter
+  corrected down on the machine by up to a tenth adds nothing. With the total
+  counter alone, scrap entered by hand comes out of the good pieces instead of
+  adding to the total. A quantity sent again with the same `client_id` is
+  recorded once, and the operator panel asks again by itself when the network
+  gave no answer.
+
+- **MES: one job per machine, also when two people start at the same moment.**
+  The second start answers 409.
+
+- **MES: a lot in quarantine stays there.** Saving a lot's notes, or its dates
+  from the label dialog, no longer made it available.
+
+- **Batches: an order made in several batches is no longer completed by the
+  first.** It is completed when its complete batches made its quantity and none
+  is left, and a batch stopped or aborted no longer pauses it while another
+  runs.
+
+- **MES: changing an order before its start keeps its plan.** Its operations
+  keep the planned times, the alternative machines, their custom fields and
+  the machine the plan chose; before, they were made again from the routing.
+
+- **Planning: an operation published on another machine counts with that
+  machine's counters**, not with those of the machine it left, and the machine
+  it left becomes one of its alternatives. The materials check no longer
+  counts what an order consumed already, nor expired lots.
+
 ### Changed (action may be needed)
+
+- **MES: a lot is checked before it is consumed.** Consuming a lot in
+  quarantine, blocked, used up or expired, or more than it has left, is
+  refused (409, `code` `lot_not_available`, `lot_expired`, `lot_quantity`), and
+  so is a code nobody received (400, `lot_not_found`): an integration that
+  relied on the lot being made on the way sends `"create_lot": true`. Quality
+  managers and administrators can record it all the same with the reason in
+  `override`. Batches check the expiry date and what is left too.
+
+- **MES: only quality releases a lot.** Taking a lot out of quarantine, blocked,
+  scrapped or returned needs the quality manager role or an administrator
+  (403), and a lot held by an open non-conformity leaves with its disposition
+  (409). A link recorded by a batch can no longer be deleted.
+
+- **Batches: some orders are completed by hand.** An order whose quantity is in
+  another unit than its batches, or not reached yet, no longer completes by
+  itself; a batch of a completed or closed order is refused.
+
+- **Planning: give the machines their counters** (Planning, Machines:
+  *Counters*) if the plan may move operations between machines. An operation
+  moved to a machine without counters is counted by hand.
 
 - **`openedge mcp` starts in code mode.** An agent now sees two tools,
   `search` and `execute`, instead of about 300, and `execute` only reads.
