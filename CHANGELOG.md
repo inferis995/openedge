@@ -290,6 +290,9 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Security
 
+- Web UI: es-toolkit 1.54.0 (via recharts), for GHSA-mc5p-3gj7-h877 (high,
+  code injection in `compat/template`). recharts does not import that
+  function, so the charts were not exposed.
 - **The monitoring profile ran images with known advisories.** Prometheus
   v3.4.0 → v3.16.0 (GHSA-8rm2-7qqf-34qm remote-read denial of service,
   GHSA-wg65-39gg-5wfj Azure AD OAuth secret exposed via the config API,
