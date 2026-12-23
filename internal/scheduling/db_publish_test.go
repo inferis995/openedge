@@ -63,6 +63,76 @@ func TestPublishOnAnAlternative(t *testing.T) {
 	}
 }
 
+// A counter reading that arrives while a plan is published waits for it:
+// both take the order before its operations.
+func TestPublishTakesTheOrdersFirst(t *testing.T) {
+	st, c := testStore(t)
+	ctx := context.Background()
+	now := utc("2026-12-07T04:00:00Z")
+	m := &mes.Store{DB: c}
+	routing := json.RawMessage(`[{"operation":"stampo","asset_id":1,"run_s":60}]`)
+	o, err := m.CreateOrder(ctx, 1, &mes.OrderInput{Code: sp("P"), Quantity: fp(10), Routing: &routing}, "t", "", 0, "")
+	must(t, err)
+	op := id64(t, c, `SELECT id FROM production_order_operations WHERE order_id = $1`, o.ID)
+	v, err := st.Create(ctx, 1, &CreateInput{Name: "p"}, "planner", now)
+	must(t, err)
+	tx, err := c.BeginTx(ctx, nil)
+	must(t, err)
+	defer func() { _ = tx.Rollback() }()
+	_, err = tx.ExecContext(ctx, `SELECT 1 FROM production_orders WHERE id = $1 FOR UPDATE`, o.ID)
+	must(t, err)
+	done := make(chan error, 1)
+	go func() {
+		_, failed := st.Publish(ctx, 1, v.Plan.ID, "planner", now)
+		done <- failed
+	}()
+	time.Sleep(200 * time.Millisecond)
+	if _, err = tx.ExecContext(ctx, `SELECT 1 FROM production_order_operations WHERE id = $1 FOR UPDATE NOWAIT`, op); err != nil {
+		t.Errorf("publishing holds the operation while it waits for the order: %v", err)
+	}
+	must(t, tx.Rollback())
+	must(t, <-done)
+}
+
+// Its routing gives a planned operation another machine: it leaves the
+// queue of the one it was planned on, and the next plan puts it on its own
+// even if it was pinned.
+func TestAnOperationGivenAnotherMachine(t *testing.T) {
+	st, c := testStore(t)
+	ctx := context.Background()
+	now := utc("2026-12-07T04:00:00Z")
+	m := &mes.Store{DB: c}
+	must(t, st.SaveResource(ctx, 1, 1, ResourceInput{}))
+	must(t, st.SaveResource(ctx, 1, 2, ResourceInput{}))
+	routing := func(asset int) *json.RawMessage {
+		r := json.RawMessage(fmt.Sprintf(`[{"operation":"stampo","asset_id":%d,"run_s":60}]`, asset))
+		return &r
+	}
+	o, err := m.CreateOrder(ctx, 1, &mes.OrderInput{Code: sp("P"), Quantity: fp(10), Routing: routing(1)}, "t", "", 0, "")
+	must(t, err)
+	op := id64(t, c, `SELECT id FROM production_order_operations WHERE order_id = $1`, o.ID)
+	v, err := st.Create(ctx, 1, &CreateInput{Name: "p"}, "planner", now)
+	must(t, err)
+	must(t, st.Pin(ctx, 1, v.Plan.ID, OpKey(op), true, now))
+	_, err = st.Publish(ctx, 1, v.Plan.ID, "planner", now)
+	must(t, err)
+	_, err = m.UpdateOrder(ctx, 1, o.ID, &mes.OrderInput{Routing: routing(2)})
+	must(t, err)
+	if q, failed := st.Queue(ctx, 1, 1, now, 10); failed != nil || len(q) != 0 {
+		t.Errorf("still in the queue of its old machine: %v %v", q, failed)
+	}
+	// (A row an earlier version left behind.)
+	exec(t, c, `INSERT INTO sched_plan_ops (plan_id, org_id, op_key, order_id, operation_id, asset_id, start_at, end_at, pinned)
+		VALUES ($1, 1, $2, $3, $4, 1, $5, $5::timestamptz + INTERVAL '10 minutes', true)`, v.Plan.ID, OpKey(op), o.ID, op, utc("2026-12-07T06:00:00Z"))
+	next, err := st.Create(ctx, 1, &CreateInput{Name: "q", Replan: true}, "planner", now)
+	must(t, err)
+	if got := opOf(next, OpKey(op)); got.Resource != 2 {
+		t.Errorf("planned again on machine %d", got.Resource)
+	}
+	_, err = st.Publish(ctx, 1, next.Plan.ID, "planner", now)
+	must(t, err)
+}
+
 // The machine's counters are settings of it like the others; left out,
 // they stay.
 func TestResourceCounters(t *testing.T) {

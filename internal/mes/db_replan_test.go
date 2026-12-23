@@ -137,10 +137,52 @@ func TestARoutingChangeKeepsWhatStays(t *testing.T) {
 			t.Errorf("%s is %s, want %s", now[i].Name, now[i].Status, want)
 		}
 	}
-	// The routing gives taglio another machine: the plan's no longer holds.
+	// The routing gives taglio another machine: the plan's no longer holds,
+	// and the machine is no longer an alternative of itself.
 	if now = change(`[{"step":10,"operation":"taglio","work_center":"LASER","asset_id":1}]`); now[0].AssetID == nil || *now[0].AssetID != 1 || len(now) != 1 {
 		t.Errorf("another work center: %+v", now)
 	}
+	if got := planned(t, conn, now[0].ID); got != "machine 1 at - alternatives [2] transfer 60 rows 0" {
+		t.Errorf("taglio taken away from its plan: %s", got)
+	}
+}
+
+// What an archived plan had stays, for who compares plans.
+func TestAnArchivedPlanKeepsItsRows(t *testing.T) {
+	st, conn := planStore(t)
+	o, ops := routedOrder(t, st, &OrderInput{Code: strp("P")}, `[{"operation":"taglio","asset_id":1}]`)
+	plan(t, conn, ops[0], 1)
+	dbExec(t, conn, `UPDATE sched_plans SET status = 'archived'`)
+	raw := json.RawMessage(`[{"operation":"taglio","asset_id":2}]`)
+	_, err := st.UpdateOrder(context.Background(), 1, o.ID, &OrderInput{Routing: &raw})
+	must(t, err)
+	if got := planned(t, conn, ops[0].ID); got != "machine 2 at - alternatives [] transfer 60 rows 1" {
+		t.Errorf("taglio: %s", got)
+	}
+}
+
+// A tag a step counts with was deleted (its gateway was replaced): the
+// order can still be planned and changed, it counts with what is left.
+func TestCountersThatWereDeleted(t *testing.T) {
+	st, conn := planStore(t)
+	ctx := context.Background()
+	o, ops := routedOrder(t, st, &OrderInput{Code: strp("P"), Quantity: floatp(100)}, `[{"operation":"taglio","asset_id":1,"good_tag_id":1,"scrap_tag_id":2},
+		{"operation":"piega","asset_id":1,"total_tag_id":1}]`)
+	must(t, st.SetMachineCounters(ctx, 1, 1, MachineCounters{TotalTagID: intp(3)}))
+	dbExec(t, conn, `DELETE FROM tags WHERE id = 1`)
+	counters := func(when string) {
+		t.Helper()
+		now, err := st.Operations(ctx, 1, o.ID)
+		must(t, err)
+		if now[0].GoodTagID != nil || now[0].ScrapTagID == nil || *now[0].ScrapTagID != 2 || now[1].TotalTagID == nil || *now[1].TotalTagID != 3 {
+			t.Errorf("%s: taglio %v/%v, piega %v", when, now[0].GoodTagID, now[0].ScrapTagID, now[1].TotalTagID)
+		}
+	}
+	move(t, conn, map[int64]int{ops[0].ID: 1, ops[1].ID: 1})
+	counters("planned")
+	_, err := st.UpdateOrder(ctx, 1, o.ID, &OrderInput{Quantity: floatp(120)})
+	must(t, err)
+	counters("changed")
 }
 
 // An operation counts with the counters of the machine it is on, never
@@ -188,6 +230,18 @@ func TestCountersFollowTheMachine(t *testing.T) {
 	_, err := st.UpdateOrder(ctx, 1, o.ID, &OrderInput{Quantity: floatp(120)})
 	must(t, err)
 	tags("after a change of quantity", "2/0/0 max 10", "2/0/0 max 10", "0/3/0 max 0", "2/0/0 max 10")
+	// Moved before counters followed the machine, an operation counts with
+	// those of where it was: planned again, or its machine's set, it is put
+	// right.
+	stale := func() {
+		dbExec(t, conn, `UPDATE production_order_operations SET good_tag_id = 4, counter_max = 7 WHERE id = $1`, ops[1].ID)
+	}
+	stale()
+	move(t, conn, all(2))
+	tags("published again", "2/0/0 max 10", "2/0/0 max 10", "0/3/0 max 0", "2/0/0 max 10")
+	stale()
+	must(t, st.SetMachineCounters(ctx, 1, 2, c))
+	tags("the counters set again", "2/0/0 max 10", "2/0/0 max 10", "0/3/0 max 0", "2/0/0 max 10")
 	move(t, conn, all(1))
 	tags("back", "1/0/0 max 999", "0/4/0 max 50", "0/3/0 max 0", "1/0/0 max 999")
 

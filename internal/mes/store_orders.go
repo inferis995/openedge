@@ -671,7 +671,7 @@ func (s *Store) orderTransition(ctx context.Context, tx *sql.Tx, org int, id int
 				AND status NOT IN ('complete','stopped','aborted') LIMIT 1`, id, org).Scan(&batch)
 		}
 		if berr == nil {
-			return "", "", nil, &ConflictError{Msg: fmt.Sprintf("batch %s of this order has not ended: the order completes with it", batch)}
+			return "", "", nil, &ConflictError{Msg: fmt.Sprintf("batch %s of this order has not ended: end it first", batch)}
 		}
 		if !errors.Is(berr, sql.ErrNoRows) {
 			return "", "", nil, berr

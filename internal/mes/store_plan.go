@@ -16,8 +16,9 @@ import (
 // plan, the alternatives, the custom values stay with an operation that
 // stays), and moved to the machine the published plan chose.
 
-// MachineCounters are the counters of a machine: what an operation counts
-// with when neither its routing nor its order gives it some.
+// MachineCounters are the counters of a machine: what an operation the plan
+// moved there counts with (its routing's are of the routing's machine, its
+// order's of the order's), or one that has none of its own.
 type MachineCounters struct {
 	GoodTagID  *int    `json:"good_tag_id"`
 	TotalTagID *int    `json:"total_tag_id"`
@@ -50,6 +51,44 @@ func countersOn(o *Order, st *RoutingStep, asset *int, machines map[int]MachineC
 	return machines[*asset]
 }
 
+// withLiveTags are the steps without the tags that were deleted since: a
+// routing keeps their numbers, no foreign key clears them there.
+func withLiveTags(ctx context.Context, q querier, steps []RoutingStep) ([]RoutingStep, error) {
+	named := []int{}
+	for i := range steps {
+		for _, tag := range []*int{steps[i].GoodTagID, steps[i].TotalTagID, steps[i].ScrapTagID} {
+			if tag != nil {
+				named = append(named, *tag)
+			}
+		}
+	}
+	if len(named) == 0 {
+		return steps, nil
+	}
+	rows, err := q.QueryContext(ctx, `SELECT id FROM tags WHERE id = ANY($1)`, pq.Array(named))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	live := map[int]bool{}
+	for rows.Next() {
+		var id int
+		if err = rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		live[id] = true
+	}
+	out := append([]RoutingStep(nil), steps...)
+	for i := range out {
+		for _, tag := range []**int{&out[i].GoodTagID, &out[i].TotalTagID, &out[i].ScrapTagID} {
+			if *tag != nil && !live[**tag] {
+				*tag = nil
+			}
+		}
+	}
+	return out, rows.Err()
+}
+
 // machineCounters reads the counters of the organization's machines.
 func machineCounters(ctx context.Context, q querier, org int) (map[int]MachineCounters, error) {
 	rows, err := q.QueryContext(ctx, `SELECT asset_id, good_tag_id, total_tag_id, scrap_tag_id, counter_max FROM machine_counters WHERE org_id = $1`, org)
@@ -77,7 +116,7 @@ func (s *Store) MachineCounters(ctx context.Context, org int) (map[int]MachineCo
 }
 
 // SetMachineCounters gives a machine its counters. The operations waiting
-// on it that count with the ones it had, or with none, take the new ones.
+// on it that count with the machine's take the new ones.
 func (s *Store) SetMachineCounters(ctx context.Context, org, asset int, c MachineCounters) error {
 	if err := s.assetOf(ctx, org, asset); err != nil {
 		return err
@@ -100,13 +139,10 @@ func (s *Store) SetMachineCounters(ctx context.Context, org, asset int, c Machin
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err = tx.ExecContext(ctx, `UPDATE production_order_operations op SET good_tag_id = $3, total_tag_id = $4, scrap_tag_id = $5,
-			counter_max = $6, updated_at = NOW()
-		WHERE op.org_id = $1 AND op.asset_id = $2 AND op.status IN ('pending','ready')
-		  AND ((op.good_tag_id IS NULL AND op.total_tag_id IS NULL AND op.scrap_tag_id IS NULL)
-		    OR EXISTS (SELECT 1 FROM machine_counters m WHERE m.asset_id = $2 AND m.good_tag_id IS NOT DISTINCT FROM op.good_tag_id
-		      AND m.total_tag_id IS NOT DISTINCT FROM op.total_tag_id AND m.scrap_tag_id IS NOT DISTINCT FROM op.scrap_tag_id))`,
-		org, asset, nullInt(c.GoodTagID), nullInt(c.TotalTagID), nullInt(c.ScrapTagID), c.CounterMax); err != nil {
+	// Orders, then operations, as everywhere.
+	const waitingThere = ` FROM production_order_operations WHERE org_id = $1 AND asset_id = $2 AND status IN ('pending','ready')`
+	if _, err = tx.ExecContext(ctx, `SELECT id FROM production_orders WHERE id IN (SELECT order_id`+waitingThere+`) ORDER BY id FOR UPDATE`,
+		org, asset); err != nil {
 		return err
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO machine_counters (asset_id, org_id, good_tag_id, total_tag_id, scrap_tag_id, counter_max)
@@ -115,18 +151,38 @@ func (s *Store) SetMachineCounters(ctx context.Context, org, asset int, c Machin
 		asset, org, nullInt(c.GoodTagID), nullInt(c.TotalTagID), nullInt(c.ScrapTagID), c.CounterMax); err != nil {
 		return err
 	}
+	rows, err := tx.QueryContext(ctx, `SELECT id`+waitingThere, org, asset)
+	if err != nil {
+		return err
+	}
+	there := map[int64]int{}
+	for rows.Next() {
+		var op int64
+		if err = rows.Scan(&op); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		there[op] = asset
+	}
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	if err = MoveOperations(ctx, tx, org, there); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
 // MoveOperations puts operations that have not started on the machines a
 // published plan chose, in its transaction: each counts with the counters
-// of where it goes, not of where it was.
+// of where it goes, not of where it was. One that is there already gets
+// them again: it may have been moved, or its tags deleted, before.
 func MoveOperations(ctx context.Context, tx *sql.Tx, org int, to map[int64]int) error {
 	ids := make([]int64, 0, len(to))
 	for id := range to {
 		ids = append(ids, id)
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT op.id, op.position, op.asset_id, o.id, o.asset_id, o.good_tag_id, o.total_tag_id, o.scrap_tag_id,
+	rows, err := tx.QueryContext(ctx, `SELECT op.id, op.position, o.id, o.asset_id, o.good_tag_id, o.total_tag_id, o.scrap_tag_id,
 			o.counter_max, o.routing
 		FROM production_order_operations op JOIN production_orders o ON o.id = op.order_id
 		WHERE op.org_id = $1 AND op.id = ANY($2) AND op.status IN ('pending','ready') ORDER BY op.id`, org, pq.Array(ids))
@@ -143,13 +199,10 @@ func MoveOperations(ctx context.Context, tx *sql.Tx, org int, to map[int64]int) 
 	for rows.Next() {
 		var m moving
 		var o Order
-		var from, asset, good, total, scrap sql.NullInt64
-		if err = rows.Scan(&m.op, &m.pos, &from, &o.ID, &asset, &good, &total, &scrap, &o.CounterMax, &o.Routing); err != nil {
+		var asset, good, total, scrap sql.NullInt64
+		if err = rows.Scan(&m.op, &m.pos, &o.ID, &asset, &good, &total, &scrap, &o.CounterMax, &o.Routing); err != nil {
 			_ = rows.Close()
 			return err
-		}
-		if from.Valid && int(from.Int64) == to[m.op] {
-			continue
 		}
 		if orders[o.ID] == nil {
 			o.AssetID, o.GoodTagID, o.TotalTagID, o.ScrapTagID = intPtr(asset), intPtr(good), intPtr(total), intPtr(scrap)
@@ -166,6 +219,11 @@ func MoveOperations(ctx context.Context, tx *sql.Tx, org int, to map[int64]int) 
 	if err != nil {
 		return err
 	}
+	for _, o := range orders {
+		if o.steps, err = withLiveTags(ctx, tx, o.steps); err != nil {
+			return err
+		}
+	}
 	for _, m := range list {
 		asset := to[m.op]
 		st := &RoutingStep{}
@@ -174,7 +232,8 @@ func MoveOperations(ctx context.Context, tx *sql.Tx, org int, to map[int64]int) 
 		}
 		c := countersOn(m.order, st, &asset, machines)
 		if _, err = tx.ExecContext(ctx, `UPDATE production_order_operations SET asset_id = $2, good_tag_id = $3, total_tag_id = $4,
-			scrap_tag_id = $5, counter_max = $6, updated_at = NOW() WHERE id = $1`,
+			scrap_tag_id = $5, counter_max = $6, updated_at = NOW()
+			WHERE id = $1 AND (asset_id, good_tag_id, total_tag_id, scrap_tag_id, counter_max) IS DISTINCT FROM ($2::int, $3::int, $4::int, $5::int, $6::float8)`,
 			m.op, asset, nullInt(c.GoodTagID), nullInt(c.TotalTagID), nullInt(c.ScrapTagID), c.CounterMax); err != nil {
 			return err
 		}
@@ -240,7 +299,8 @@ func madeOperations(ctx context.Context, q querier, order int64) ([]*madeOperati
 // makeOperations brings the operations of an order that has not started to
 // its routing (steps; before is what the routing was). An operation that
 // stays is changed in place: it keeps its plan, its alternatives and,
-// unless the step asks for another, the machine the plan chose.
+// unless the step asks for another, the machine the plan chose. One that
+// gets another machine is to be planned again.
 func makeOperations(ctx context.Context, q querier, o *Order, steps, before []RoutingStep) error {
 	made, err := madeOperations(ctx, q, o.ID)
 	if err != nil {
@@ -248,6 +308,9 @@ func makeOperations(ctx context.Context, q querier, o *Order, steps, before []Ro
 	}
 	machines, err := machineCounters(ctx, q, o.OrgID)
 	if err != nil {
+		return err
+	}
+	if steps, err = withLiveTags(ctx, q, steps); err != nil {
 		return err
 	}
 	match := matchOperations(made, steps)
@@ -258,9 +321,18 @@ func makeOperations(ctx context.Context, q querier, o *Order, steps, before []Ro
 	for i := range steps {
 		st, m := &steps[i], match[i]
 		asset := st.AssetID
-		if m != nil && m.position <= len(before) {
-			if was := &before[m.position-1]; sameInt(st.AssetID, was.AssetID) && st.WorkCenter == was.WorkCenter {
-				asset = m.asset
+		if m != nil {
+			was := &RoutingStep{}
+			if m.position <= len(before) {
+				was = &before[m.position-1]
+				if sameInt(st.AssetID, was.AssetID) && st.WorkCenter == was.WorkCenter {
+					asset = m.asset
+				}
+			}
+			if !sameInt(asset, m.asset) || (asset == nil && st.WorkCenter != was.WorkCenter) {
+				if err = unplan(ctx, q, m.id, asset, was.AssetID); err != nil {
+					return err
+				}
 			}
 		}
 		qty := o.Quantity
@@ -289,6 +361,24 @@ func makeOperations(ctx context.Context, q querier, o *Order, steps, before []Ro
 		}
 	}
 	return nil
+}
+
+// unplan takes an operation that goes to another machine out of the plans
+// that are not history: they have it where it cannot be done any more.
+// Neither its machine nor the one its routing named is an alternative.
+func unplan(ctx context.Context, q querier, op int64, asset, was *int) error {
+	if _, err := q.ExecContext(ctx, `UPDATE production_order_operations SET planned_start = NULL, planned_end = NULL,
+		alt_asset_ids = array_remove(array_remove(alt_asset_ids, $2::int), $3::int) WHERE id = $1`, op, nullInt(asset), nullInt(was)); err != nil {
+		return err
+	}
+	// (No plans: a database the scheduling module never touched.)
+	var plans bool
+	if err := q.QueryRowContext(ctx, `SELECT to_regclass('sched_plan_ops') IS NOT NULL`).Scan(&plans); err != nil || !plans {
+		return err
+	}
+	_, err := q.ExecContext(ctx, `DELETE FROM sched_plan_ops WHERE operation_id = $1
+		AND plan_id IN (SELECT id FROM sched_plans WHERE status <> 'archived')`, op)
+	return err
 }
 
 // clearOperations removes the operations no step is, and frees the

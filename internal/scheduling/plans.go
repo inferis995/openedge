@@ -688,6 +688,12 @@ func (s *Store) Publish(ctx context.Context, org int, id int64, by string, now t
 	if _, err = s.planRow(ctx, tx, org, id, true); err != nil {
 		return nil, err
 	}
+	// Its orders before their operations, as whatever counts or changes
+	// them does.
+	if _, err = tx.ExecContext(ctx, `SELECT id FROM production_orders WHERE org_id = $1
+		AND id IN (SELECT order_id FROM sched_plan_ops WHERE plan_id = $2) ORDER BY id FOR UPDATE`, org, id); err != nil {
+		return nil, err
+	}
 	if _, err = tx.ExecContext(ctx, `UPDATE sched_plans SET status = 'archived', updated_at = NOW() WHERE org_id = $1 AND status = 'published'`, org); err != nil {
 		return nil, err
 	}
@@ -731,11 +737,15 @@ func (s *Store) Publish(ctx context.Context, org int, id int64, by string, now t
 // chose. The machine one leaves becomes an alternative of it (the next plan
 // may bring it back), and it counts with those of the machine it goes to.
 func moveToPlan(ctx context.Context, tx *sql.Tx, org int, plan int64) error {
-	rows, err := tx.QueryContext(ctx, `UPDATE production_order_operations op SET alt_asset_ids =
+	if _, err := tx.ExecContext(ctx, `UPDATE production_order_operations op SET alt_asset_ids =
 			CASE WHEN op.asset_id IS NULL THEN array_remove(op.alt_asset_ids, p.asset_id)
 			ELSE array_append(array_remove(array_remove(op.alt_asset_ids, p.asset_id), op.asset_id), op.asset_id) END
 		FROM sched_plan_ops p WHERE p.plan_id = $1 AND p.operation_id = op.id AND op.org_id = $2
-		  AND op.status IN ('pending','ready') AND op.asset_id IS DISTINCT FROM p.asset_id RETURNING op.id, p.asset_id`, plan, org)
+		  AND op.status IN ('pending','ready') AND op.asset_id IS DISTINCT FROM p.asset_id`, plan, org); err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT op.id, p.asset_id FROM sched_plan_ops p JOIN production_order_operations op ON op.id = p.operation_id
+		WHERE p.plan_id = $1 AND op.org_id = $2 AND op.status IN ('pending','ready')`, plan, org)
 	if err != nil {
 		return err
 	}
