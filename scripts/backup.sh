@@ -1,90 +1,112 @@
 #!/usr/bin/env bash
-# OpenEdge database backup — usage: ./scripts/backup.sh [retention_days]
+# OpenEdge database backup.
 #
-# Guarantees:
-#   * the .gz that lands in backups/ is only ever a dump that pg_dump finished
-#     successfully AND that gzip -t accepts AND that is not suspiciously small;
-#   * old backups are rotated ONLY after a new good one exists — a failed run
-#     never destroys history;
-#   * the postgres container is matched exactly, so sibling containers such as
-#     openedge-postgres-exporter can never be picked instead.
+#   ./scripts/backup.sh [retention_days]        # default: BACKUP_RETENTION_DAYS or 30
+#
+#   --output DIR        write there instead of backups/ (a NAS mount, for example)
+#   --no-rotate         do not delete old backups
+#   --path-file FILE    write the path of the new backup into FILE (for scripts)
+#
+# Writes openedge_<database>_<YYYYmmdd_HHMMSS>.sql.gz (.sql.gz.age when
+# BACKUP_AGE_RECIPIENT is set) and its .sha256. It needs only the PostgreSQL
+# container, so it works with core-api stopped or broken. Restore it with
+# scripts/restore.sh or from the web UI. It holds the DATABASE only: `make backup-full`
+# adds .env, the broker's users and the certificates (docs/deploy/DISASTER_RECOVERY.md).
+#
+# What it promises:
+#   * a file with a backup's name is a dump that pg_dump finished and that reads
+#     back whole: it is written under a hidden name and renamed at the end;
+#   * nothing uncompressed touches the disk;
+#   * old backups are deleted only after a new good one exists.
 set -euo pipefail
+export OE_TAG=BACKUP
+# shellcheck source-path=SCRIPTDIR source=lib/common.sh
+. "$(cd "$(dirname "$0")" && pwd)/lib/common.sh"
 
-REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+RETENTION_DAYS="" OUT_DIR="" ROTATE=1 PATH_FILE=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --output)    OUT_DIR=${2:?--output needs a directory}; shift 2 ;;
+        --no-rotate) ROTATE=0; shift ;;
+        --path-file) PATH_FILE=${2:?--path-file needs a file}; shift 2 ;;
+        -h | --help) usage; exit 0 ;;
+        *[!0-9]* | "") die "unknown argument: $1 (see --help)" ;;
+        *) RETENTION_DAYS=$1; shift ;;
+    esac
+done
+RETENTION_DAYS=${RETENTION_DAYS:-$(env_get BACKUP_RETENTION_DAYS 30)}
+OUT_DIR=${OUT_DIR:-$(env_get BACKUP_DIR "${OE_ROOT}/backups")}
+RECIPIENT=$(env_get BACKUP_AGE_RECIPIENT)
 
-# Pick up POSTGRES_USER / POSTGRES_DB / POSTGRES_CONTAINER from .env when present,
-# so the defaults below match what docker-compose.yml actually started.
-if [ -f "${REPO_ROOT}/.env" ]; then
-  # shellcheck disable=SC1091
-  set -a; . "${REPO_ROOT}/.env"; set +a
+# Smaller than this is not a database: even an empty OpenEdge schema is tens of kB.
+MIN_BACKUP_BYTES=${MIN_BACKUP_BYTES:-1024}
+
+require_docker
+pg_connect
+pg_db_exists "$PGDB" || die "the database '${PGDB}' does not exist on this server."
+mkdir -p "$OUT_DIR" || die "cannot create ${OUT_DIR}."
+[ -w "$OUT_DIR" ] || die "${OUT_DIR} is not writable by $(id -un)."
+
+SUFFIX=.sql.gz
+if [ -n "$RECIPIENT" ]; then
+    age_require "BACKUP_AGE_RECIPIENT is set, so the backup must be encrypted"
+    SUFFIX=.sql.gz.age
 fi
 
-RETENTION_DAYS=${1:-${BACKUP_RETENTION_DAYS:-30}}
-BACKUP_DIR="${REPO_ROOT}/backups"
-TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-BACKUP_FILE="${BACKUP_DIR}/openedge_${TIMESTAMP}.sql.gz"
+# ── Room ─────────────────────────────────────────────────────────────────────
+# A dump that fills the disk stops PostgreSQL too, when they share it. The last
+# backup says best how large the next one is; without one, half the database.
+list_backups() { find "$OUT_DIR" -maxdepth 1 -type f \( -name 'openedge_*.sql.gz' -o -name 'openedge_*.sql.gz.age' \) "$@"; }
+DB_BYTES=$(pg_sql postgres "SELECT pg_database_size('${PGDB}')")
+LAST=$(list_backups -name "openedge_${PGDB}_*" | sort | tail -n 1)
+if [ -n "$LAST" ]; then NEED=$(($(file_bytes "$LAST") * 13 / 10)); else NEED=$((DB_BYTES / 2)); fi
+NEED=$((NEED + 100 * 1024 * 1024))
+FREE=$(free_bytes "$OUT_DIR")
+[ "$FREE" -ge "$NEED" ] || die "not enough space in ${OUT_DIR}: $(human "$FREE") free, about $(human "$NEED") needed.
+       Delete old backups there, or write elsewhere: ./scripts/backup.sh --output /mnt/nas"
 
-# Defaults must match docker-compose.yml (POSTGRES_USER=industrial_user,
-# POSTGRES_DB=industrial_edge). The previous "openedge" defaults meant every
-# unconfigured run authenticated as a role that does not exist.
-PGUSER="${POSTGRES_USER:-industrial_user}"
-PGDB="${POSTGRES_DB:-industrial_edge}"
-CONTAINER_NAME="${POSTGRES_CONTAINER:-openedge-postgres}"
+# ── Dump ─────────────────────────────────────────────────────────────────────
+STAMP=$(date +%Y%m%d_%H%M%S)
+FINAL="${OUT_DIR}/openedge_${PGDB}_${STAMP}${SUFFIX}"
+[ ! -e "$FINAL" ] || die "${FINAL} already exists."
+TMP="${OUT_DIR}/.$(basename "$FINAL").partial"
+ERRORS=$(mktemp)
+umask 077
+trap 'rm -f "$TMP" "$TMP.sha256" "$ERRORS"' EXIT
+# Leftovers of a run that was killed.
+find "$OUT_DIR" -maxdepth 1 -type f -name '.openedge_*.partial' -mmin +1440 -delete
 
-# A dump of even an empty OpenEdge schema is several KB gzipped; anything under
-# this is a truncated/aborted dump masquerading as a valid archive.
-MIN_BACKUP_BYTES="${MIN_BACKUP_BYTES:-1024}"
+log "Database '${PGDB}' ($(human "$DB_BYTES")) -> ${FINAL}"
+SECONDS=0
 
-mkdir -p "$BACKUP_DIR"
-echo "[BACKUP] Starting at $(date)"
+encrypt() { if [ -n "$RECIPIENT" ]; then age_encrypt "$RECIPIENT"; else cat; fi; }
+# pg_dump writes this line last. An encrypted file cannot be read back here, so the
+# check that the dump is whole is made on the way.
+whole() { LC_ALL=C awk '{ print } /^-- PostgreSQL database dump complete/ { ok = 1 } END { exit !ok }'; }
 
-# Exact match. Docker's --filter name= is a substring regex, so "name=postgres"
-# also matched openedge-postgres-exporter (and head -1 then picked whichever the
-# daemon listed first). Anchoring on the optional leading slash pins it.
-CONTAINER_ID=$(docker ps --filter "name=^/?${CONTAINER_NAME}$" --filter "status=running" -q)
-if [ -z "$CONTAINER_ID" ]; then
-  echo "[BACKUP] ERROR: no running container named '${CONTAINER_NAME}'" >&2
-  echo "[BACKUP] Set POSTGRES_CONTAINER if your deployment renames it." >&2
-  exit 1
+if ! docker exec "$PG" pg_dump -U "$PGUSER" -d "$PGDB" --no-owner --no-privileges 2> "$ERRORS" |
+    whole | gzip -6 | encrypt > "$TMP"; then
+    cat "$ERRORS" >&2
+    die "the dump did not complete. No backup was written and no old one was deleted."
 fi
-if [ "$(printf '%s\n' "$CONTAINER_ID" | wc -l)" -gt 1 ]; then
-  echo "[BACKUP] ERROR: '${CONTAINER_NAME}' matched more than one running container" >&2
-  exit 1
+# pg_dump always warns about the circular keys of TimescaleDB's own catalog.
+grep -vE 'circular foreign-key constraints|^pg_dump: (detail|hint): |^pg_dump: warning: You might not be able' "$ERRORS" >&2 || true
+
+[ -n "$RECIPIENT" ] || gzip -t "$TMP" || die "the file written does not read back: is the disk of ${OUT_DIR} failing?"
+BYTES=$(file_bytes "$TMP")
+[ "$BYTES" -ge "$MIN_BACKUP_BYTES" ] || die "the dump is only ${BYTES} bytes: treated as failed, nothing was kept or deleted."
+
+printf '%s  %s\n' "$(sha256_line "$TMP" | awk '{ print $1 }')" "$(basename "$FINAL")" > "$TMP.sha256"
+sync "$TMP" 2>/dev/null || true
+mv "$TMP.sha256" "$FINAL.sha256"
+mv "$TMP" "$FINAL"
+log "Created $(basename "$FINAL"): $(human "$BYTES") in ${SECONDS} s$([ -z "$RECIPIENT" ] || printf ', encrypted with age')"
+[ -z "$PATH_FILE" ] || printf '%s\n' "$FINAL" > "$PATH_FILE"
+
+# ── Rotation ─────────────────────────────────────────────────────────────────
+if [ "$ROTATE" = 1 ]; then
+    list_backups -mtime "+${RETENTION_DAYS}" -print | while IFS= read -r old; do
+        rm -f "$old" "$old.sha256"
+    done
+    log "$(list_backups | wc -l | tr -d ' ') backup(s) in ${OUT_DIR}, kept for ${RETENTION_DAYS} days."
 fi
-
-# Dump to a temp file next to the target (same filesystem => atomic mv) and only
-# publish it once we know it is good. Nothing writes to $BACKUP_FILE until then,
-# so a crash mid-dump cannot leave a valid-looking empty archive behind.
-TMP_FILE=$(mktemp "${BACKUP_DIR}/.openedge_${TIMESTAMP}.sql.gz.XXXXXX")
-cleanup() { rm -f "$TMP_FILE"; }
-trap cleanup EXIT
-
-if ! docker exec "$CONTAINER_ID" pg_dump -U "$PGUSER" "$PGDB" | gzip -9 > "$TMP_FILE"; then
-  echo "[BACKUP] ERROR: pg_dump failed — no backup written, nothing rotated." >&2
-  exit 1
-fi
-
-if ! gzip -t "$TMP_FILE" 2>/dev/null; then
-  echo "[BACKUP] ERROR: produced archive is not valid gzip — discarding." >&2
-  exit 1
-fi
-
-ACTUAL_BYTES=$(wc -c < "$TMP_FILE" | tr -d ' ')
-if [ "$ACTUAL_BYTES" -lt "$MIN_BACKUP_BYTES" ]; then
-  echo "[BACKUP] ERROR: dump is only ${ACTUAL_BYTES} bytes (< ${MIN_BACKUP_BYTES}) — treating as failed." >&2
-  echo "[BACKUP] Nothing was written and nothing was rotated." >&2
-  exit 1
-fi
-
-mv "$TMP_FILE" "$BACKUP_FILE"
-trap - EXIT
-chmod 600 "$BACKUP_FILE"
-
-SIZE=$(du -h "$BACKUP_FILE" | cut -f1)
-echo "[BACKUP] Created: $BACKUP_FILE ($SIZE)"
-
-# Rotation is reached only on the success path above, so a broken run can never
-# prune the last good backups.
-find "$BACKUP_DIR" -maxdepth 1 -name "openedge_*.sql.gz" -mtime "+${RETENTION_DAYS}" -delete
-COUNT=$(find "$BACKUP_DIR" -maxdepth 1 -name "openedge_*.sql.gz" | wc -l | tr -d ' ')
-echo "[BACKUP] Done. ${COUNT} backup(s) retained (keeping last ${RETENTION_DAYS} days)."
