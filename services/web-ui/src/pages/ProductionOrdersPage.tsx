@@ -19,6 +19,7 @@ import { StatusBadge as ToneBadge } from '@/components/ui/status-badge';
 import { confirmAction } from '@/lib/confirm';
 import { Field, Figure, MachineSelect, NativeSelect, Progress, StatusBadge, TagSelect } from '@/components/mes/common';
 import { fmtNum, fmtTime, fromLocalInput, pct } from '@/lib/mesFormat';
+import { quantityEntry, untilAnswered, type QuantityEntry } from '@/lib/quantityEntry';
 import { PageHeader } from '@/components/ui/page-header';
 import { OrderOperations } from '@/components/mes/OrderOperations';
 import { QueryState } from '@/components/ui/page-state';
@@ -205,7 +206,8 @@ function OrderDetail({ id }: { id: number }) {
         onError: (e) => showApiError(e, t('mes.orders.action_failed')),
     });
     const qty = useMutation({
-        mutationFn: () => mesApi.quantity(id, Number(good) || 0, Number(scrap) || 0),
+        ...untilAnswered,
+        mutationFn: (entry: QuantityEntry) => mesApi.quantity(id, entry),
         onSuccess: () => { setGood(''); setScrap(''); refresh(); },
         onError: (e) => showApiError(e, t('mes.orders.quantity_failed')),
     });
@@ -280,7 +282,7 @@ function OrderDetail({ id }: { id: number }) {
                         <div className="flex flex-wrap items-end gap-2">
                             <Field label={t('mes.orders.add_good')}><Input className="w-28" type="number" value={good} onChange={(e) => setGood(e.target.value)} /></Field>
                             <Field label={t('mes.orders.add_scrap')}><Input className="w-28" type="number" value={scrap} onChange={(e) => setScrap(e.target.value)} /></Field>
-                            <Button variant="outline" disabled={qty.isPending || (!good && !scrap)} onClick={() => qty.mutate()}>{t('mes.orders.record')}</Button>
+                            <Button variant="outline" disabled={qty.isPending || (!good && !scrap)} onClick={() => qty.mutate(quantityEntry(Number(good) || 0, Number(scrap) || 0))}>{t('mes.orders.record')}</Button>
                         </div>
                     )}
                 </section>

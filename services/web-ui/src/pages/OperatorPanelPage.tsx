@@ -17,6 +17,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { Figure, MachineSelect, Progress, StatusBadge } from '@/components/mes/common';
 import { fmtNum, fmtTime, pct } from '@/lib/mesFormat';
+import { quantityEntry, untilAnswered, type QuantityEntry } from '@/lib/quantityEntry';
 import { JustifyDialog } from '@/components/mes/JustifyDialog';
 import { SampleForm } from '@/components/mes/SampleForm';
 import { PageHeader } from '@/components/ui/page-header';
@@ -111,7 +112,8 @@ function OrderCard({ asset }: { asset: number }) {
         onError: (e) => showApiError(e, t('mes.orders.action_failed')),
     });
     const qty = useMutation({
-        mutationFn: ({ good, scrap }: { good: number; scrap: number }) => mesApi.quantity(cur!.order.id, good, scrap, t('mes.panel.title')),
+        ...untilAnswered,
+        mutationFn: ({ order, entry }: { order: number; entry: QuantityEntry }) => mesApi.quantity(order, entry),
         onSuccess: () => { setCustom(''); refresh(); },
         onError: (e) => showApiError(e, t('mes.orders.quantity_failed')),
     });
@@ -139,6 +141,7 @@ function OrderCard({ asset }: { asset: number }) {
     }
     const o = cur.order;
     const routed = (o.operations ?? 0) > 0;
+    const count = (good: number, scrap: number) => qty.mutate({ order: o.id, entry: quantityEntry(good, scrap, t('mes.panel.title')) });
     return (
         <section className={cn('space-y-4 rounded-xl border-2 bg-card p-4', o.status === 'running' ? 'border-status-good/60' : o.status === 'paused' ? 'border-status-warning/70' : 'border-border')}
             aria-labelledby="panel-order">
@@ -171,14 +174,14 @@ function OrderCard({ asset }: { asset: number }) {
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {[1, 10].map((n) => (
                         <Button key={`g${n}`} size="lg" variant="outline" className="h-14 border-status-good/50 text-lg" disabled={busy}
-                            onClick={() => qty.mutate({ good: n, scrap: 0 })}>+{n} {t('mes.orders.good').toLowerCase()}</Button>
+                            onClick={() => count(n, 0)}>+{n} {t('mes.orders.good').toLowerCase()}</Button>
                     ))}
                     {[1, 5].map((n) => (
                         <Button key={`s${n}`} size="lg" variant="outline" className="h-14 border-status-warning/60 text-lg text-status-warning" disabled={busy}
-                            onClick={() => qty.mutate({ good: 0, scrap: n })}>+{n} {t('mes.orders.scrap').toLowerCase()}</Button>
+                            onClick={() => count(0, n)}>+{n} {t('mes.orders.scrap').toLowerCase()}</Button>
                     ))}
                 </div>
-                <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (Number(custom) > 0) qty.mutate({ good: 0, scrap: Number(custom) }); }}>
+                <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (Number(custom) > 0) count(0, Number(custom)); }}>
                     <div className="grid gap-1">
                         <Label htmlFor="panel-scrap">{t('vx.panel.scrap_qty')}</Label>
                         <Input id="panel-scrap" className="h-14 w-32 text-lg" inputMode="numeric" value={custom} onChange={(e) => setCustom(e.target.value)} />

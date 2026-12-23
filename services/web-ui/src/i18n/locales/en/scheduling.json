@@ -214,6 +214,13 @@
       "all_shifts": "all shifts",
       "efficiency": "Efficiency %",
       "work_center": "Work center",
+      "counters": "Counters",
+      "counters_set_zero": "Set",
+      "counters_set_one": "{{count}} counter",
+      "counters_set_other": "{{count}} counters",
+      "counters_of": "Counters of {{machine}}",
+      "counters_help": "What an operation the plan puts on this machine counts with, when neither its routing nor its order names a counter. Without them, pieces are entered by hand.",
+      "counter_max": "The counter's highest value (0 = none)",
       "work_center_ph": "E.g. BENDING"
     },
     "matrix": {

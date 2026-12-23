@@ -42,6 +42,8 @@ describe('GS1 label', () => {
         expect(body.expiry_date).toBe('2027-12-31');
         expect(body.production_date).toBe('2026-12-01');
         expect('custom' in body).toBe(false);
+        // Nor its state: the lot may have been held since the page read it.
+        expect('status' in body).toBe(false);
     });
 
     it('explains why a lot has no label', async () => {

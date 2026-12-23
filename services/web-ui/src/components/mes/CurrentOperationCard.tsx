@@ -8,6 +8,7 @@ import { mesOperationsApi, type OperationAction } from '@/api/mesOperations';
 import { showApiError } from '@/lib/api-error-handler';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { fmtNum } from '@/lib/mesFormat';
+import { quantityEntry, untilAnswered, type QuantityEntry } from '@/lib/quantityEntry';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/mes/common';
 import { OperationActions, OperationStatusBadge } from '@/components/mes/OperationParts';
@@ -26,8 +27,8 @@ export function CurrentOperationCard({ asset }: { asset: number }) {
         onError: (e) => showApiError(e, t('mesRouting.action_failed')),
     });
     const qty = useMutation({
-        mutationFn: ({ order, op, good, scrap }: { order: number; op: number; good: number; scrap: number }) =>
-            mesOperationsApi.quantity(order, op, good, scrap, t('mes.panel.title')),
+        ...untilAnswered,
+        mutationFn: ({ order, op, entry }: { order: number; op: number; entry: QuantityEntry }) => mesOperationsApi.quantity(order, op, entry),
         onSuccess: () => qc.invalidateQueries({ queryKey: ['mes-panel'] }),
         onError: (e) => showApiError(e, t('mes.orders.quantity_failed')),
     });
@@ -56,6 +57,7 @@ export function CurrentOperationCard({ asset }: { asset: number }) {
             </section>
         );
     }
+    const count = (good: number, scrap: number) => qty.mutate({ order: op.order_id, op: op.id, entry: quantityEntry(good, scrap, t('mes.panel.title')) });
     return (
         <section className="space-y-4 rounded-xl border-2 border-status-good/60 bg-card p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -75,9 +77,9 @@ export function CurrentOperationCard({ asset }: { asset: number }) {
                 {op.status === 'running' && (
                     <>
                         <Button size="lg" variant="outline" className="h-12 text-base" disabled={busy}
-                            onClick={() => qty.mutate({ order: op.order_id, op: op.id, good: 1, scrap: 0 })}>+1 {t('mesRouting.good').toLowerCase()}</Button>
+                            onClick={() => count(1, 0)}>+1 {t('mesRouting.good').toLowerCase()}</Button>
                         <Button size="lg" variant="outline" className="h-12 border-status-warning/60 text-base text-status-warning" disabled={busy}
-                            onClick={() => qty.mutate({ order: op.order_id, op: op.id, good: 0, scrap: 1 })}>+1 {t('mesRouting.scrap').toLowerCase()}</Button>
+                            onClick={() => count(0, 1)}>+1 {t('mesRouting.scrap').toLowerCase()}</Button>
                     </>
                 )}
             </div>

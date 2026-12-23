@@ -234,6 +234,15 @@
       },
       "supplier": "Supplier",
       "lot_code_hint": "Lot code (created if new)",
+      "create_lot": "It is a new lot: create it",
+      "refused": {
+        "lot_not_found": "No lot with this code: check it, or say it is a new lot.",
+        "lot_not_available": "The lot is not available: in quarantine, blocked or used up.",
+        "lot_expired": "The lot has expired.",
+        "lot_quantity": "The lot has less left: if there is more, correct the lot's quantity."
+      },
+      "override": "Reason for the exception",
+      "by_override": "by exception: {{reason}}",
       "linked": "Movement recorded",
       "link_failed": "Movement not recorded",
       "lot_failed": "Lot not saved"

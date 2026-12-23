@@ -32,11 +32,13 @@ export default function Gs1LabelDialog({ target, onClose }: { target: Target; on
     const lot = target.kind === 'lot' ? (label?.lot ?? target.lot) : null;
     const [dates, setDates] = useState({ production: lot?.production_date ?? '', expiry: lot?.expiry_date ?? '' });
     const saveDates = useMutation({
-        // The other fields as they are; custom values untouched (absent).
+        // The other fields as they are; custom values untouched (absent), and
+        // its state, which may have changed since the page read it.
         mutationFn: () => {
             if (!lot) throw new Error('no lot');
-            const { custom: _custom, ...rest } = lot;
+            const { custom: _custom, status: _status, ...rest } = lot;
             void _custom;
+            void _status;
             return mesApi.saveLot({ ...rest, production_date: dates.production, expiry_date: dates.expiry });
         },
         onSuccess: () => {
