@@ -1636,7 +1636,7 @@ func main() {
 
 		// Fleet status (global admin only — spans all orgs).
 		fleetGlobal := api.Group("/fleet")
-		fleetGlobal.Use(middleware.RequireAuth, middleware.RequireRole(models.RoleAdmin))
+		fleetGlobal.Use(middleware.RequireAuth, middleware.RequireGlobalAdmin())
 		{
 			fleetGlobal.GET("/status", fleetHandler.GetFleetStatus)
 		}
@@ -2083,8 +2083,14 @@ func handleAlarmEvent(topic string, payload []byte, db *sql.DB) {
 	}
 
 	eventTime := time.UnixMilli(event.Timestamp)
+	ref, err := resolveAlarmRef(context.Background(), db, topic, event.TagID, event.DefinitionID, event.EventID)
+	if err != nil {
+		log.Printf("[ALARM] event on %s ignored: %v", topic, err)
+		return
+	}
+	event.DefinitionID = ref.definitionID
 	// alarmID is the alarm_events row this event refers to, whoever wrote it.
-	insertedID := event.EventID
+	insertedID := ref.eventID
 
 	// Two kinds of publishers land on sys/alarms and they must be persisted
 	// differently:
@@ -2100,7 +2106,7 @@ func handleAlarmEvent(topic string, payload []byte, db *sql.DB) {
 				INSERT INTO alarm_events
 					(tag_id, definition_id, status, alarm_type, severity, message, value_at_trigger, trigger_time)
 				VALUES
-					($1, $2, $3, $4, $5, $6, $7, $8)
+					($1, NULLIF($2, 0), $3, $4, $5, $6, $7, $8)
 				RETURNING id
 			`, event.TagID, event.DefinitionID, "ACTIVE", event.AlarmType, event.Severity, event.Message, event.ValueAtTrigger, eventTime).
 				Scan(&insertedID)

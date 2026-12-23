@@ -96,78 +96,90 @@ type ConfigExport struct {
 	Tags          []models.Tag          `json:"tags"`
 }
 
-// ExportConfig dumps the entire database configuration to JSON
+// ExportConfig dumps the configuration to JSON: the caller's organization, or
+// every organization for a global admin. Passwords and other secrets of the
+// gateways are masked, as everywhere in the API: a full copy of the
+// installation is a backup, not this file.
 func (h *SystemHandler) ExportConfig(c *gin.Context) {
+	org, ok := resolveTargetOrg(c)
+	if !ok {
+		return
+	}
+	ctx := c.Request.Context()
 	var config ConfigExport
-
-	// Fetch organizations
-	rows, err := h.db.Query("SELECT id, name, created_at FROM organizations ORDER BY id")
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch organizations"})
-		return
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var org models.Organization
-		if err := rows.Scan(&org.ID, &org.Name, &org.CreatedAt); err == nil {
-			config.Organizations = append(config.Organizations, org)
-		}
+	fail := func(what string, err error) {
+		log.Printf("[SYSTEM] config export: %s: %v", what, err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch " + what})
 	}
 
-	// Fetch sites
-	rows2, err := h.db.Query("SELECT id, org_id, name, created_at FROM sites ORDER BY id")
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch sites"})
-		return
-	}
-	defer rows2.Close()
-	for rows2.Next() {
-		var site models.Site
-		if err := rows2.Scan(&site.ID, &site.OrgID, &site.Name, &site.CreatedAt); err == nil {
-			config.Sites = append(config.Sites, site)
+	// each runs a query and hands every row to scan; a row that cannot be read
+	// fails the export: a file that silently misses a part is worse than none.
+	each := func(query string, scan func(*sql.Rows) error) error {
+		rows, err := h.db.QueryContext(ctx, query, org)
+		if err != nil {
+			return err
 		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			if err := scan(rows); err != nil {
+				return err
+			}
+		}
+		return rows.Err()
 	}
 
-	// Fetch areas
-	rows3, err := h.db.Query("SELECT id, site_id, name, created_at FROM areas ORDER BY id")
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch areas"})
+	if err := each(`SELECT id, name, created_at FROM organizations
+		WHERE ($1::int IS NULL OR id = $1) ORDER BY id`, func(r *sql.Rows) error {
+		var o models.Organization
+		err := r.Scan(&o.ID, &o.Name, &o.CreatedAt)
+		config.Organizations = append(config.Organizations, o)
+		return err
+	}); err != nil {
+		fail("organizations", err)
 		return
 	}
-	defer rows3.Close()
-	for rows3.Next() {
-		var area models.Area
-		if err := rows3.Scan(&area.ID, &area.SiteID, &area.Name, &area.CreatedAt); err == nil {
-			config.Areas = append(config.Areas, area)
-		}
-	}
-
-	// Fetch gateways
-	rows4, err := h.db.Query("SELECT id, area_id, name, driver_type, connection_config, scan_rate_ms, enabled, created_at FROM gateways ORDER BY id")
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch gateways"})
+	if err := each(`SELECT id, org_id, name, created_at FROM sites
+		WHERE ($1::int IS NULL OR org_id = $1) ORDER BY id`, func(r *sql.Rows) error {
+		var s models.Site
+		err := r.Scan(&s.ID, &s.OrgID, &s.Name, &s.CreatedAt)
+		config.Sites = append(config.Sites, s)
+		return err
+	}); err != nil {
+		fail("sites", err)
 		return
 	}
-	defer rows4.Close()
-	for rows4.Next() {
-		var gw models.Gateway
-		if err := rows4.Scan(&gw.ID, &gw.AreaID, &gw.Name, &gw.DriverType, &gw.ConnectionConfig, &gw.ScanRateMs, &gw.Enabled, &gw.CreatedAt); err == nil {
-			config.Gateways = append(config.Gateways, gw)
-		}
-	}
-
-	// Fetch tags (using correct column names from model)
-	rows5, err := h.db.Query("SELECT id, gateway_id, code, alias, data_type, historize, historize_deadband, created_at FROM tags ORDER BY id")
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch tags"})
+	if err := each(`SELECT a.id, a.site_id, a.name, a.created_at FROM areas a JOIN sites s ON s.id = a.site_id
+		WHERE ($1::int IS NULL OR s.org_id = $1) ORDER BY a.id`, func(r *sql.Rows) error {
+		var a models.Area
+		err := r.Scan(&a.ID, &a.SiteID, &a.Name, &a.CreatedAt)
+		config.Areas = append(config.Areas, a)
+		return err
+	}); err != nil {
+		fail("areas", err)
 		return
 	}
-	defer rows5.Close()
-	for rows5.Next() {
-		var tag models.Tag
-		if err := rows5.Scan(&tag.ID, &tag.GatewayID, &tag.Code, &tag.Alias, &tag.DataType, &tag.Historize, &tag.HistorizeDeadband, &tag.CreatedAt); err == nil {
-			config.Tags = append(config.Tags, tag)
-		}
+	if err := each(`SELECT g.id, g.area_id, g.name, g.driver_type, g.connection_config, g.scan_rate_ms, g.enabled, g.created_at
+		FROM gateways g JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id
+		WHERE ($1::int IS NULL OR s.org_id = $1) ORDER BY g.id`, func(r *sql.Rows) error {
+		var g models.Gateway
+		err := r.Scan(&g.ID, &g.AreaID, &g.Name, &g.DriverType, &g.ConnectionConfig, &g.ScanRateMs, &g.Enabled, &g.CreatedAt)
+		g.ConnectionConfig = g.ConnectionConfig.Masked()
+		config.Gateways = append(config.Gateways, g)
+		return err
+	}); err != nil {
+		fail("gateways", err)
+		return
+	}
+	if err := each(`SELECT t.id, t.gateway_id, t.code, t.alias, t.data_type, t.historize, t.historize_deadband, t.created_at
+		FROM tags t JOIN gateways g ON g.id = t.gateway_id JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id
+		WHERE ($1::int IS NULL OR s.org_id = $1) ORDER BY t.id`, func(r *sql.Rows) error {
+		var t models.Tag
+		err := r.Scan(&t.ID, &t.GatewayID, &t.Code, &t.Alias, &t.DataType, &t.Historize, &t.HistorizeDeadband, &t.CreatedAt)
+		config.Tags = append(config.Tags, t)
+		return err
+	}); err != nil {
+		fail("tags", err)
+		return
 	}
 
 	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=edge-config-%s.json", time.Now().Format("2006-01-02")))
