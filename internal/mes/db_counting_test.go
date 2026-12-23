@@ -150,8 +150,8 @@ func TestCounterRestartSettledWhenTheJobStops(t *testing.T) {
 	_, err = st.ApplyOperationAction(ctx, 1, r.ID, ops[0].ID, ActionStart, "op", "")
 	must(t, err)
 	reading := func(v float64) {
-		_, _, err := st.ApplyOperationCounter(ctx, OperationCounterReading{OperationID: ops[0].ID, Role: "total", TagID: 2, Value: v})
-		must(t, err)
+		_, _, failed := st.ApplyOperationCounter(ctx, OperationCounterReading{OperationID: ops[0].ID, Role: "total", TagID: 2, Value: v})
+		must(t, failed)
 	}
 	reading(1000)
 	reading(1010)
@@ -268,16 +268,16 @@ func TestQuantityEntryOncePerClientID(t *testing.T) {
 	_, err := st.ApplyOperationAction(ctx, 1, r.ID, ops[0].ID, ActionStart, "op", "")
 	must(t, err)
 	for i := 0; i < 2; i++ {
-		op, err := st.RecordOperationQuantity(ctx, 1, r.ID, ops[0].ID, &QuantityInput{Good: 3, ClientID: "k-2"}, "op")
-		must(t, err)
+		op, failed := st.RecordOperationQuantity(ctx, 1, r.ID, ops[0].ID, &QuantityInput{Good: 3, ClientID: "k-2"}, "op")
+		must(t, failed)
 		if op.Good != 3 {
 			t.Errorf("operation entry sent %d times: %v good", i+1, op.Good)
 		}
 	}
 	// Sent on the order, it reaches the operation, once too.
 	for i := 0; i < 2; i++ {
-		got, err := st.RecordQuantity(ctx, 1, r.ID, &QuantityInput{Good: 4, ClientID: "k-3"}, "op")
-		must(t, err)
+		got, failed := st.RecordQuantity(ctx, 1, r.ID, &QuantityInput{Good: 4, ClientID: "k-3"}, "op")
+		must(t, failed)
 		if got.Good != 7 {
 			t.Errorf("entry on the routed order sent %d times: %v good, want 7", i+1, got.Good)
 		}
@@ -305,11 +305,11 @@ func TestCorrectionsTogetherStayAboveZero(t *testing.T) {
 	_, err := st.AddQuantity(ctx, 1, o.ID, 5, 0, "", "op")
 	must(t, err)
 	err = whileUncommitted(t, conn, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `UPDATE production_orders SET good_qty = good_qty - 4 WHERE id = $1`, o.ID)
-		return err
+		_, failed := tx.ExecContext(ctx, `UPDATE production_orders SET good_qty = good_qty - 4 WHERE id = $1`, o.ID)
+		return failed
 	}, func() error {
-		_, err := st.AddQuantity(ctx, 1, o.ID, -4, 0, "", "op")
-		return err
+		_, failed := st.AddQuantity(ctx, 1, o.ID, -4, 0, "", "op")
+		return failed
 	})
 	if !IsValidation(err) {
 		t.Errorf("a second correction of 4 out of 5: %v", err)
@@ -328,8 +328,8 @@ func TestOperationCounterWaitsOnTheOrderFirst(t *testing.T) {
 	_, err := st.ApplyOperationAction(ctx, 1, r.ID, ops[0].ID, ActionStart, "op", "")
 	must(t, err)
 	reading := func(v float64) error {
-		_, _, err := st.ApplyOperationCounter(ctx, OperationCounterReading{OperationID: ops[0].ID, Role: "total", TagID: 2, Value: v})
-		return err
+		_, _, failed := st.ApplyOperationCounter(ctx, OperationCounterReading{OperationID: ops[0].ID, Role: "total", TagID: 2, Value: v})
+		return failed
 	}
 	must(t, reading(10))
 	tx, err := conn.BeginTx(ctx, nil)

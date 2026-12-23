@@ -722,22 +722,22 @@ func TestAnOrderOfSeveralBatches(t *testing.T) {
 	must(t, err)
 	batch := func(code string) int64 {
 		t.Helper()
-		b, err := p.st.CreateBatch(ctx, 1, &BatchInput{RecipeID: r.ID, Code: code, Size: 200, OrderID: &o.ID}, operator)
-		must(t, err)
+		b, failed := p.st.CreateBatch(ctx, 1, &BatchInput{RecipeID: r.ID, Code: code, Size: 200, OrderID: &o.ID}, operator)
+		must(t, failed)
 		return b.ID
 	}
 	command := func(id int64, cmd string) {
 		t.Helper()
-		_, err := p.st.Command(ctx, 1, id, cmd, "prova", operator, nil)
-		must(t, err)
+		_, failed := p.st.Command(ctx, 1, id, cmd, "prova", operator, nil)
+		must(t, failed)
 		if cmd != CmdStart {
 			must(t, p.st.Step(ctx, 1, id))
 		}
 	}
 	is := func(when, want string) {
 		t.Helper()
-		got, err := p.st.MES.GetOrder(ctx, 1, o.ID)
-		must(t, err)
+		got, failed := p.st.MES.GetOrder(ctx, 1, o.ID)
+		must(t, failed)
 		if got.Status != want {
 			t.Errorf("%s: the order is %s, want %s", when, got.Status, want)
 		}
@@ -775,7 +775,9 @@ func TestAnOrderOfSeveralBatches(t *testing.T) {
 }
 
 func TestOrderActionAfterABatch(t *testing.T) {
-	order := func(status string, qty float64, uom string) *mes.Order { return &mes.Order{Status: status, Quantity: qty, UOM: uom} }
+	order := func(status string, qty float64, uom string) *mes.Order {
+		return &mes.Order{Status: status, Quantity: qty, UOM: uom}
+	}
 	kg := orderBatches{made: 200, uoms: []string{"kg"}, complete: 1}
 	with := func(b orderBatches, f func(*orderBatches)) orderBatches { f(&b); return b }
 	for _, c := range []struct {

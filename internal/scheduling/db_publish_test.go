@@ -96,8 +96,8 @@ func TestMaterialsAlreadyTaken(t *testing.T) {
 	must(t, err)
 	warning := func() string {
 		t.Helper()
-		v, err := st.Create(ctx, 1, &CreateInput{Name: "p"}, "planner", now)
-		must(t, err)
+		v, failed := st.Create(ctx, 1, &CreateInput{Name: "p"}, "planner", now)
+		must(t, failed)
 		for _, x := range v.Conflicts {
 			if x.Kind == "material" {
 				return x.Message

@@ -131,11 +131,11 @@ func TestConsumptionsTogetherStayInTheLot(t *testing.T) {
 	l, err := st.SaveLot(ctx, 1, 0, &Lot{Code: "L", Quantity: 5})
 	must(t, err)
 	err = whileUncommitted(t, conn, func(tx *sql.Tx) error {
-		_, err := st.link(ctx, tx, 1, &LinkInput{Kind: LinkConsumed, OrderID: order, Quantity: 4}, l.ID, "2026-12-07", "op")
-		return err
+		_, failed := st.link(ctx, tx, 1, &LinkInput{Kind: LinkConsumed, OrderID: order, Quantity: 4}, l.ID, "2026-12-07", "op")
+		return failed
 	}, func() error {
-		_, err := st.AddLink(ctx, 1, &LinkInput{Kind: LinkConsumed, OrderID: order, LotID: l.ID, Quantity: 4}, "op")
-		return err
+		_, failed := st.AddLink(ctx, 1, &LinkInput{Kind: LinkConsumed, OrderID: order, LotID: l.ID, Quantity: 4}, "op")
+		return failed
 	})
 	if conflictCode(err) != LotShort {
 		t.Errorf("4 and 4 out of 5: %v", err)
