@@ -95,7 +95,9 @@ quando i suoi 12 mesi sono finiti.)
    con un rimando al CHANGELOG (GitHub ne accetta al massimo 125.000).
 2. **Master verde.** La CI sul commit da rilasciare deve essere verde, job di
    aggiornamento compreso (installa il rilascio precedente e lo aggiorna a
-   questo: `test/upgrade/run.sh`).
+   questo: `test/upgrade/run.sh`). Il workflow di rilascio lo controlla: un tag
+   su un commit che non è su `master` o su un branch `release/*`, o senza una CI
+   verde, si ferma prima di compilare. Se la CI è ancora in corso, aspetta.
 3. **Creare il tag, annotato:**
 
    ```bash
@@ -116,7 +118,8 @@ quando i suoi 12 mesi sono finiti.)
 
 4. **Il workflow fa il resto** (`.github/workflows/build.yml`, "Release"):
    compila ogni immagine per amd64 e arm64 con la versione incorporata,
-   pubblica i tag dei canali, firma ogni immagine, vi allega SBOM e
+   pubblica i tag dei canali, cerca vulnerabilità critiche nell'immagine
+   (se ne trova una con una correzione disponibile non la firma), firma ogni immagine, vi allega SBOM e
    provenance, e crea la release GitHub con gli SBOM e un file di checksum
    firmato. Per rieseguirlo su un tag esistente: Actions → Release → Run
    workflow, indicando il tag.
@@ -129,7 +132,7 @@ corregge con la patch release successiva.
 
 | Artefatto | Dove |
 |---|---|
-| Immagini di ogni servizio, `linux/amd64` + `linux/arm64` | `ghcr.io/inferis995/openedge-<service>:X.Y.Z` |
+| Immagini di ogni servizio, `linux/amd64` + `linux/arm64` (`forecaster`: solo amd64) | `ghcr.io/inferis995/openedge-<service>:X.Y.Z` |
 | Firma cosign keyless, per immagine | il registry, accanto all'immagine |
 | SBOM CycloneDX per immagine (syft), come attestazione cosign firmata | il registry; e `sbom-image-<service>.cdx.json` sulla release GitHub |
 | Provenance di build SLSA per immagine | il registry e le attestazioni GitHub |

@@ -1,8 +1,8 @@
 # Tenere aggiornate le dipendenze
 
-Quattro strati di questa piattaforma includono codice di terze parti, e
+Cinque strati di questa piattaforma includono codice di terze parti, e
 ciascuno invecchia in modo diverso. Qualcosa di automatico deve sorvegliarli
-tutti e quattro, perché il guasto tipico non è una build rotta: è una build
+tutti e cinque, perché il guasto tipico non è una build rotta: è una build
 che resta verde mentre il codice sottostante invecchia.
 
 | Strato | Manifesto | Sorvegliato da |
@@ -10,13 +10,14 @@ che resta verde mentre il codice sottostante invecchia.
 | Moduli Go + stdlib | `go.mod` / `go.sum` | controllo `govulncheck` |
 | Pacchetti del frontend | `services/web-ui/package.json` | controllo `npm audit` |
 | Userland dei container (Alpine, nginx) | righe `FROM` nei Dockerfile | Trivy |
-| GitHub Actions | `.github/workflows/*` | Dependabot |
+| Immagini di terzi (database, broker, cache, proxy, monitoraggio) | righe `image:` nei file compose e nell'installer edge | Trivy, ogni notte; Dependabot per i file compose |
+| GitHub Actions | `.github/workflows/*`, `.github/actions/*` | Dependabot; ogni azione è bloccata a un commit |
 
 A ogni pull request la CI esegue anche Trivy sui lockfile (Python compreso) e
 sulle immagini di core-api e web-ui: una CRITICAL con correzione disponibile
 fa fallire la pull request, tutto da MEDIUM in su viene stampato per il
 revisore (job "Vulnerability Scan"). Ogni rilascio pubblica gli SBOM
-CycloneDX di tutti e quattro gli strati, così un cliente può eseguire lo
+CycloneDX di ciò che pubblichiamo, così un cliente può eseguire lo
 stesso controllo su ciò che ha installato (docs/development/RELEASES.md).
 
 Lo strato dei container è quello che sorprende: una CVE di OpenSSL
@@ -41,10 +42,25 @@ che nessuno faccia push. Un advisory pubblicato stamattina su una dipendenza
 ferma da sei mesi è invisibile a ogni controllo avviato dal push, perché non
 c'è nessun push.
 
-Se la scansione notturna fallisce, apre una issue di tracciamento con
-l'etichetta `security-scan` e la commenta ogni notte successiva invece di
-crearne un duplicato. Chiuderla senza correggere la causa significa solo che
-si riapre.
+Se la scansione notturna fallisce, apre una issue con l'etichetta
+`security-scan` e l'elenco dei job falliti. La commenta solo quando
+quell'elenco cambia, e la chiude da sola la notte in cui la scansione torna
+verde: le date di apertura e chiusura dicono in quanto tempo si corregge, che è
+l'impegno di `SECURITY.md`. Chiuderla a mano senza correggere la causa ne apre
+una nuova la notte dopo.
+
+## Il codice nostro
+
+- **CodeQL** (`.github/workflows/codeql.yml`) analizza Go, TypeScript, Python e
+  i workflow a ogni pull request verso `master` e ogni lunedì. I risultati sono
+  in Security → Code scanning. Un risultato si corregge, oppure si chiude lì con
+  una motivazione scritta: è la traccia che un valutatore IEC 62443-4-1 o CRA
+  chiede.
+- **gosec** gira in `golangci-lint` sulle righe che una modifica aggiunge.
+- **gitleaks** (job "Secret Scan") ferma una password o una chiave scritta nel
+  repository, che è pubblico. Un risultato vero si tratta come una credenziale
+  rubata: prima si revoca, poi si toglie. Le eccezioni sono in `.gitleaks.toml`,
+  ciascuna con il motivo.
 
 ## Quando un controllo fallisce
 
@@ -71,6 +87,11 @@ codice:
 Di solito `npm audit fix` dentro `services/web-ui` è l'intera correzione,
 perché gli intervalli semver dichiarati ammettono già la versione corretta e
 solo il lockfile è vecchio.
+
+**Immagini di terzi**: aggiornare il tag nei file compose, e in
+`internal/handlers/edge_installer.go` se l'immagine gira anche sugli edge box.
+Le HIGH vengono stampate, le CRITICAL fanno fallire: sono immagini che solo i
+loro manutentori possono ricompilare.
 
 **Immagini di base**: aggiornare il tag `FROM`. La scansione gira con
 `--ignore-unfixed`, quindi tutto ciò che segnala ha un tag corretto

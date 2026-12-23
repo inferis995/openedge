@@ -5,7 +5,7 @@
 # plants, so a human approves it. What automation buys us is that the bump is
 # always ON OFFER and never silently missed.
 #
-# Grouping matters more than it looks: four ecosystems bumping individually
+# Grouping matters more than it looks: several ecosystems bumping individually
 # would open tens of PRs a week, everyone would stop reading them, and a real
 # security bump would arrive in a pile nobody triages. So patch+minor are
 # batched into one PR per ecosystem, and only majors — the ones that actually
@@ -111,6 +111,9 @@ updates:
       - /services/driver-wmbus
       - /services/driver-iec104
       - /services/driver-dnp3
+      - /services/protocol-server
+      - /services/ot-sensor
+      - /services/forecaster
     schedule:
       interval: weekly
       day: monday
@@ -141,12 +144,49 @@ updates:
       - dependency-name: "alpine"
         versions: [">= 3.25"]
 
+  # ── The images of others in the compose files ─────────────────────────────
+  #
+  # Broker, database, cache, proxy, monitoring. Every one of them is exposed to
+  # the plant's network or to the internet, and nothing offered their updates.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Rome
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps(compose)"
+    groups:
+      compose-images:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # ── Forecaster (Python) ───────────────────────────────────────────────────
+  - package-ecosystem: pip
+    directory: /services/forecaster
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Rome
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "deps(forecaster)"
+    groups:
+      forecaster:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
   # ── The workflows themselves ──────────────────────────────────────────────
   #
   # A pinned action that goes unmaintained is supply-chain exposure with commit
   # access to this repo, so it gets the same treatment as application code.
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/actions/*
     schedule:
       interval: weekly
       day: monday
