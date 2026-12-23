@@ -97,6 +97,21 @@ sudo systemctl restart openedge                     # riavvia tutto
 
 Per l'equivalente su Windows vedere `windows/README.md`.
 
+### Dietro un reverse proxy aziendale, o dentro un portale
+
+Due impostazioni nel file `.env`, da applicare con `docker compose up -d web-ui core-api`:
+
+- `TRUSTED_PROXIES`: serve se davanti a OpenEdge c'è un proxy o un bilanciatore
+  **su un'altra macchina**. Va scritto il suo indirizzo insieme alla rete docker,
+  per esempio `192.0.2.10,172.18.0.0/16` (la rete si legge con
+  `docker network inspect openedge-net`). Senza, tutti gli utenti che
+  passano dal proxy risultano un solo client: nel registro di audit compare
+  l'indirizzo del proxy e il limite sui tentativi di accesso vale per tutti
+  insieme. Con il solo HTTPS di OpenEdge (`make onprem-tls`) non serve nulla.
+- `FRAME_ANCESTORS`: serve se un altro sito (intranet, pagina di un chiosco)
+  mostra OpenEdge dentro una propria pagina, per esempio
+  `https://intranet.example.com`. Senza, quel riquadro resta vuoto.
+
 ---
 
 ## 5. Configurare le notifiche (e-mail o Telegram)

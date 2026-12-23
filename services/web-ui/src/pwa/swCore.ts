@@ -17,6 +17,8 @@ export interface PrecacheEntry {
  */
 const NETWORK_ONLY_PREFIXES = [
     '/api/', '/oauth/', '/.well-known/', '/mqtt', '/swagger', '/metrics', '/health', '/ready', '/nginx-health',
+    // The frame of the imported HTML widgets: a page of its own, not the app.
+    '/widget-frame.html',
 ];
 
 export function isNetworkOnly(pathname: string): boolean {

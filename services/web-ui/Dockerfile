@@ -31,9 +31,12 @@ RUN apk upgrade --no-cache
 
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY services/web-ui/nginx.conf /etc/nginx/conf.d/default.conf
+COPY services/web-ui/security-headers.conf /etc/nginx/openedge-security-headers.conf
+COPY --chmod=0755 services/web-ui/15-openedge-settings.sh /docker-entrypoint.d/15-openedge-settings.sh
 
 # Allow nginx to run as non-root (port 80 via setcap in base image)
-RUN chown -R nginx:nginx /usr/share/nginx/html /var/cache/nginx /var/log/nginx && \
+RUN mkdir -p /etc/nginx/openedge.d && chown nginx:nginx /etc/nginx/openedge.d && \
+    chown -R nginx:nginx /usr/share/nginx/html /var/cache/nginx /var/log/nginx && \
     touch /var/run/nginx.pid && chown nginx:nginx /var/run/nginx.pid
 
 USER nginx

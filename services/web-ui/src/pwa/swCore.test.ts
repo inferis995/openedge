@@ -10,7 +10,7 @@ const req = (url: string, mode = 'cors', method = 'GET', auth = false) => ({
 describe('service worker routing', () => {
     it('never answers the API or the server paths', () => {
         for (const p of ['/api/alarms/active', '/api/ws/x', '/oauth/authorize', '/.well-known/openid-configuration',
-            '/health', '/ready', '/mqtt', '/swagger/index.html', '/metrics']) {
+            '/health', '/ready', '/mqtt', '/swagger/index.html', '/metrics', '/widget-frame.html']) {
             expect(isNetworkOnly(p)).toBe(true);
             expect(routeRequest(req(ORIGIN + p, 'navigate'), ORIGIN, PRECACHED)).toBe('network');
         }

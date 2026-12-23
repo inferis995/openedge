@@ -196,7 +196,7 @@ services:
       API_RATE_LIMIT_PER_MINUTE: ${API_RATE_LIMIT_PER_MINUTE:-}
       API_RATE_LIMIT_BURST: ${API_RATE_LIMIT_BURST:-}
       # Proxies whose X-Forwarded-For is believed (IPs/CIDRs). Empty: loopback
-      # and the docker private ranges, where Traefik/Caddy/nginx run.
+      # and this container's networks, where Traefik/Caddy/nginx run.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       # Shared with protocol-server (profile servers): admits its writes on
       # POST /api/protocol-servers/internal/write. Unset, they are refused.
@@ -267,6 +267,11 @@ services:
     security_opt:
       - no-new-privileges:true
     container_name: openedge-web-ui
+    environment:
+      # A reverse proxy on another machine, in front of this one (.env.example).
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      # Other sites that may show OpenEdge inside their pages (.env.example).
+      FRAME_ANCESTORS: ${FRAME_ANCESTORS:-}
     ports:
       - "${WEB_UI_PORT:-3000}:80"
     depends_on:
