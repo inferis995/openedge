@@ -51,6 +51,7 @@ type subscriptions struct {
 
 	passMu sync.Mutex // one pass at a time
 	retry  *time.Timer
+	before []func()
 	onConn []func()
 }
 
@@ -215,6 +216,21 @@ func (c *Client) Unsubscribe(topic string) error {
 // there is no connection, those the broker has not acknowledged otherwise.
 func (c *Client) Unsubscribed() []string { return c.subs.missing(c.subs.current()) }
 
+// Refresh asks the broker again for subscriptions it already has, which makes
+// it send their retained messages again: for whoever lost what they had
+// received (a cache that came back empty). Without a connection there is
+// nothing to do: the next one brings them.
+func (c *Client) Refresh(filters ...string) {
+	c.subs.mu.Lock()
+	for _, f := range filters {
+		if sub, ok := c.subs.m[f]; ok {
+			sub.ackedOn = 0
+		}
+	}
+	c.subs.mu.Unlock()
+	c.subscribeMissing()
+}
+
 // OnConnected registers f to run, on a goroutine of its own, after every
 // connection once its subscriptions have been asked for. A client already
 // connected runs it now.
@@ -228,14 +244,28 @@ func (c *Client) OnConnected(f func()) {
 	}
 }
 
+// BeforeSubscribing registers f to run on every connection before its
+// subscriptions are asked for, and so before their first message: for who
+// needs to tell this connection's retained messages from the last one's.
+// f must not wait.
+func (c *Client) BeforeSubscribing(f func()) {
+	c.subs.mu.Lock()
+	defer c.subs.mu.Unlock()
+	c.subs.before = append(c.subs.before, f)
+}
+
 // connected is what every new connection starts with.
 func (c *Client) connected() {
+	c.subs.mu.RLock()
+	before := append([]func(){}, c.subs.before...)
+	hooks := append([]func(){}, c.subs.onConn...)
+	c.subs.mu.RUnlock()
+	for _, f := range before {
+		f()
+	}
 	c.subs.up()
 	c.gauges(true)
 	c.subscribeMissing()
-	c.subs.mu.RLock()
-	hooks := append([]func(){}, c.subs.onConn...)
-	c.subs.mu.RUnlock()
 	for _, f := range hooks {
 		bg.Go("mqtt connected", f)
 	}
