@@ -11,6 +11,7 @@ import (
 
 	mqtt "github.com/eclipse/paho.mqtt.golang"
 
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/logging"
 	"github.com/ralph/industrial-edge-middleware/internal/telemetry"
 )
@@ -62,6 +63,12 @@ type Config struct {
 	// OnLost, when set, is called when an established connection drops.
 	OnLost func(error)
 
+	// Secondary marks a connection that is not the one to the platform's own
+	// broker (a cloud broker, a customer's): it stays out of the
+	// openedge_mqtt_connected and openedge_mqtt_subscriptions_pending gauges,
+	// which are about the platform's.
+	Secondary bool
+
 	// SpoolPath turns on store-and-forward: when set, messages that fail to
 	// go out are written there and resent on reconnect. Empty keeps the old
 	// behavior — publish or lose — which is the right one for a
@@ -81,14 +88,11 @@ type RetainedHandler func(topic string, payload []byte, retained bool)
 
 // Client represents an MQTT client
 type Client struct {
-	config           Config
-	client           mqtt.Client
-	handlers         map[string]RetainedHandler // map of topic to handler
-	handlersMu       sync.RWMutex
-	subscribedTopics map[string]bool
-	subscribeMu      sync.Mutex
-	spool            *Spool
-	drainMu          sync.Mutex
+	config  Config
+	client  mqtt.Client
+	subs    subscriptions
+	spool   *Spool
+	drainMu sync.Mutex
 }
 
 // NewClient creates a new MQTT client with the given configuration
@@ -149,11 +153,7 @@ func NewClient(config Config) *Client {
 		opts.SetBinaryWill(config.LWTTopic, []byte(lwtPayload), config.LWTQoS, config.LWTRetained)
 	}
 
-	c := &Client{
-		config:           config,
-		handlers:         make(map[string]RetainedHandler),
-		subscribedTopics: make(map[string]bool),
-	}
+	c := &Client{config: config}
 
 	// A spool that will not open must not stop the driver from starting: with
 	// no buffer we are back to the old behavior, which is worse but works.
@@ -184,41 +184,40 @@ func NewClient(config Config) *Client {
 	return c
 }
 
-// handleIncomingMessage is the single default handler that dispatches to registered handlers
-func (c *Client) handleIncomingMessage(client mqtt.Client, msg mqtt.Message) {
-	topic := msg.Topic()
-	payload := msg.Payload()
+// handleIncomingMessage receives what no subscription's own callback took:
+// a message of a persistent session that arrives before this process has
+// subscribed again.
+func (c *Client) handleIncomingMessage(_ mqtt.Client, msg mqtt.Message) {
+	filter, handler := c.subs.find(msg.Topic(), c.topicMatch)
+	if handler == nil {
+		c.received(msg)
+		log.Printf("[MQTT] No handler found for topic: %s", msg.Topic())
+		return
+	}
+	c.dispatch(filter, handler, msg)
+}
 
+func (c *Client) received(msg mqtt.Message) {
 	// Counted here rather than in each subscriber, so it cannot drift as
 	// subscriptions are added. The label is the first topic segment — data,
 	// sys, spBv1.0 — which keeps cardinality at a handful of series instead of
 	// one per tag.
-	telemetry.MQTTMessagesReceived.WithLabelValues(topicPrefix(topic)).Inc()
+	telemetry.MQTTMessagesReceived.WithLabelValues(topicPrefix(msg.Topic())).Inc()
 
 	// One line per inbound message, payload included. Useful when tracing a
 	// device; ruinous at plant rates, where it both costs CPU and evicts the
 	// startup errors from the container's rotated logs. See internal/logging.
-	logging.Debugf("[MQTT-INcoming] Received message on topic: %s, payload: %s", topic, string(payload))
+	logging.Debugf("[MQTT-INcoming] Received message on topic: %s, payload: %s", msg.Topic(), string(msg.Payload()))
+}
 
-	// Find matching handler
-	c.handlersMu.RLock()
-	defer c.handlersMu.RUnlock()
-
-	// First, try exact match
-	if handler, ok := c.handlers[topic]; ok {
-		handler(topic, payload, msg.Retained())
-		return
+// dispatch runs a subscription's handler on a message. The handler runs on
+// the client's reading goroutine: a panic there would end the process, for
+// every organization, and again at every start when the message is retained.
+func (c *Client) dispatch(filter string, handler RetainedHandler, msg mqtt.Message) {
+	c.received(msg)
+	if bg.Guard("mqtt "+filter, func() { handler(msg.Topic(), msg.Payload(), msg.Retained()) }) {
+		log.Printf("[MQTT] the message on %s (%d bytes) was not processed: its handler panicked", msg.Topic(), len(msg.Payload()))
 	}
-
-	// Then, try wildcard match
-	for registeredTopic, handler := range c.handlers {
-		if c.topicMatch(registeredTopic, topic) {
-			handler(topic, payload, msg.Retained())
-			return
-		}
-	}
-
-	log.Printf("[MQTT] No handler found for topic: %s", topic)
 }
 
 // topicMatch checks if a subscribed topic matches a received topic
@@ -278,16 +277,19 @@ func (c *Client) Disconnect(timeout int) {
 	// Also cleared here: a deliberate shutdown never fires onConnectionLost, so
 	// without this the gauge would stay at 1 in the final scrape and the last
 	// thing Prometheus recorded about a stopped service would be "connected".
-	telemetry.MQTTConnected.Set(0)
+	c.subs.lost()
+	c.gauges(false)
 	log.Printf("[MQTT] Disconnected from broker")
 }
 
-// IsConnected returns whether the client is currently connected to the broker
+// IsConnected returns whether the client is connected to the broker now.
+// (paho's own IsConnected also answers true while it is still trying to
+// connect, which made "connected" out of a broker that was not there.)
 func (c *Client) IsConnected() bool {
 	if c.client == nil {
 		return false
 	}
-	return c.client.IsConnected()
+	return c.client.IsConnectionOpen()
 }
 
 // SpoolPending is the store-and-forward backlog: the bytes waiting on disk
@@ -298,69 +300,6 @@ func (c *Client) SpoolPending() int64 {
 	}
 	n, _, _ := c.spool.Stats()
 	return n
-}
-
-// Subscribe subscribes to a topic with a message handler
-func (c *Client) Subscribe(topic string, handler MessageHandler) error {
-	return c.SubscribeRetained(topic, func(t string, p []byte, _ bool) { handler(t, p) })
-}
-
-// SubscribeRetained subscribes to a topic with a handler that is told
-// whether each message is a retained replay.
-func (c *Client) SubscribeRetained(topic string, handler RetainedHandler) error {
-	c.handlersMu.Lock()
-	c.handlers[topic] = handler
-	c.handlersMu.Unlock()
-
-	// Create a wrapper that calls our default handler
-	// This ensures the default handler is properly registered with paho
-	// Record the topic BEFORE waiting for the SUBACK: if the ack arrives
-	// after the timeout the subscription is live on the broker, and it must
-	// be in subscribedTopics so onConnect re-subscribes it after reconnects.
-	c.subscribeMu.Lock()
-	c.subscribedTopics[topic] = true
-	c.subscribeMu.Unlock()
-
-	token := c.client.Subscribe(topic, 1, func(client mqtt.Client, msg mqtt.Message) {
-		c.handleIncomingMessage(client, msg)
-	})
-	if !token.WaitTimeout(opTimeout) {
-		// Keep the registration: a late SUBACK means the subscription exists;
-		// re-subscribing on the next reconnect is idempotent either way.
-		return fmt.Errorf("subscribe timeout on topic %s", topic)
-	}
-	if token.Error() != nil {
-		// Definitive rejection: undo the registration.
-		c.subscribeMu.Lock()
-		delete(c.subscribedTopics, topic)
-		c.subscribeMu.Unlock()
-		return token.Error()
-	}
-
-	log.Printf("[MQTT] Subscribed to topic: %s", topic)
-	return nil
-}
-
-// Unsubscribe unsubscribes from a topic
-func (c *Client) Unsubscribe(topic string) error {
-	c.handlersMu.Lock()
-	delete(c.handlers, topic)
-	c.handlersMu.Unlock()
-
-	token := c.client.Unsubscribe(topic)
-	if !token.WaitTimeout(opTimeout) {
-		return fmt.Errorf("unsubscribe timeout on topic %s", topic)
-	}
-	if token.Error() != nil {
-		return token.Error()
-	}
-
-	c.subscribeMu.Lock()
-	delete(c.subscribedTopics, topic)
-	c.subscribeMu.Unlock()
-
-	log.Printf("[MQTT] Unsubscribed from topic: %s", topic)
-	return nil
 }
 
 // Publish publishes a message to a topic
@@ -483,39 +422,39 @@ func (c *Client) drainSpool() {
 		sent, dropped, corrupt)
 }
 
-// onConnect is called when the client connects to the broker
-func (c *Client) onConnect(client mqtt.Client) {
+// onConnect is called when the client connects to the broker, the first time
+// and every time after.
+func (c *Client) onConnect(mqtt.Client) {
 	log.Println("[MQTT] Connection established")
-	telemetry.MQTTConnected.Set(1)
-
-	go c.drainSpool()
-
-	// Re-subscribe to all topics on reconnect
-	c.subscribeMu.Lock()
-	defer c.subscribeMu.Unlock()
-
-	for topic := range c.subscribedTopics {
-		// Use explicit handler instead of nil
-		token := client.Subscribe(topic, 1, func(cl mqtt.Client, msg mqtt.Message) {
-			c.handleIncomingMessage(cl, msg)
-		})
-		if !token.WaitTimeout(opTimeout) {
-			log.Printf("[MQTT] Re-subscribe timeout on %s", topic)
-		} else if token.Error() != nil {
-			log.Printf("[MQTT] Failed to re-subscribe to %s: %v", topic, token.Error())
-		} else {
-			log.Printf("[MQTT] Re-subscribed to topic: %s", topic)
-		}
-	}
+	bg.Go("mqtt store-and-forward", c.drainSpool)
+	bg.Guard("mqtt connected", c.connected)
 }
 
 // onConnectionLost is called when the connection to the broker is lost
-func (c *Client) onConnectionLost(client mqtt.Client, err error) {
+func (c *Client) onConnectionLost(_ mqtt.Client, err error) {
 	log.Printf("[MQTT] Connection lost: %v", err)
-	telemetry.MQTTConnected.Set(0)
+	// paho calls this on a goroutine of its own: after a very short drop the
+	// next connection can be open already, and it is not the one that was lost.
+	if !c.client.IsConnectionOpen() {
+		c.subs.lost()
+		c.gauges(false)
+	}
 	if c.config.OnLost != nil {
 		c.config.OnLost(err)
 	}
+}
+
+// gauges reports the state of the platform's connection.
+func (c *Client) gauges(connected bool) {
+	if c.config.Secondary {
+		return
+	}
+	v := 0.0
+	if connected {
+		v = 1
+	}
+	telemetry.MQTTConnected.Set(v)
+	telemetry.MQTTSubscriptionsPending.Set(float64(len(c.Unsubscribed())))
 }
 
 // Message is one message of a PublishBatch.
