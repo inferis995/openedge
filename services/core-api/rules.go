@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/calc"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
@@ -43,7 +44,7 @@ type ruleOutcome struct {
 // startRuleActions subscribes to the engine's transitions and sweeps the
 // ones a message did not bring.
 func startRuleActions(db *sql.DB, mqttClient *mqtt.Client) {
-	if err := mqttClient.Subscribe(calc.RuleEventFilter, func(topic string, payload []byte) {
+	_ = mqttClient.Subscribe(calc.RuleEventFilter, func(topic string, payload []byte) {
 		// sys/rules/{org}/event
 		parts := strings.Split(topic, "/")
 		if len(parts) != 4 || parts[3] != "event" {
@@ -57,17 +58,15 @@ func startRuleActions(db *sql.DB, mqttClient *mqtt.Client) {
 		if json.Unmarshal(payload, &m) != nil || m.EventID <= 0 {
 			return
 		}
-		go runRuleEvent(db, mqttClient, org, m.EventID)
-	}); err != nil {
-		log.Printf("[RULES] subscribe %s: %v", calc.RuleEventFilter, err)
-	}
-	go func() {
+		bg.Go("rule action", func() { runRuleEvent(db, mqttClient, org, m.EventID) })
+	})
+	bg.Loop(context.Background(), "rule actions", func(context.Context) {
 		t := time.NewTicker(15 * time.Second)
 		defer t.Stop()
 		for range t.C {
 			sweepRuleEvents(db, mqttClient)
 		}
-	}()
+	})
 }
 
 // sweepRuleEvents acts on the transitions no message brought, and expires

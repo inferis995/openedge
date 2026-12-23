@@ -5,12 +5,14 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
+	"reflect"
 	"sort"
 	"sync"
 	"time"
 
 	"github.com/lib/pq"
 
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
 )
@@ -96,6 +98,7 @@ type Syncer struct {
 	mu      sync.Mutex
 	pending map[int]bool
 	all     bool
+	held    map[string]string
 	kick    chan struct{}
 }
 
@@ -129,6 +132,65 @@ func (s *Syncer) Request(orgID int) {
 	case s.kick <- struct{}{}:
 	default:
 	}
+}
+
+// Held tells the Syncer which metadata the broker has, by topic, with the
+// Digest of each document. What uns_retained says was published and the
+// broker does not have is published again: the record is in the database, the
+// messages on a broker that may have lost them, or be another one.
+func (s *Syncer) Held(docs map[string]string) {
+	s.init()
+	s.mu.Lock()
+	s.held = docs
+	s.mu.Unlock()
+	s.Request(0)
+}
+
+// forgetLost strikes from the record the metadata the broker does not have,
+// so that the pass that follows publishes it. It reports whether there was
+// any.
+func (s *Syncer) forgetLost(ctx context.Context) (bool, error) {
+	s.mu.Lock()
+	held := s.held
+	s.mu.Unlock()
+	if held == nil {
+		return false, nil
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT topic, digest FROM uns_retained WHERE kind IN ('meta', 'machine') AND digest <> ''`)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = rows.Close() }()
+	var lost []string
+	for rows.Next() {
+		var topic, digest string
+		if err := rows.Scan(&topic, &digest); err != nil {
+			return false, err
+		}
+		if held[topic] != digest {
+			lost = append(lost, topic)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false, err
+	}
+	if len(lost) > 0 {
+		if _, err := s.DB.ExecContext(ctx, `UPDATE uns_retained SET digest = '' WHERE topic = ANY($1)`, pq.Array(lost)); err != nil {
+			return false, err
+		}
+		log.Printf("[UNS] the broker does not have %d of the metadata topics published before: publishing them again", len(lost))
+	}
+	s.mu.Lock()
+	// Only what was looked at: a newer connection may have reported since.
+	if sameMap(s.held, held) {
+		s.held = nil
+	}
+	s.mu.Unlock()
+	return len(lost) > 0, nil
+}
+
+func sameMap(a, b map[string]string) bool {
+	return reflect.ValueOf(a).Pointer() == reflect.ValueOf(b).Pointer()
 }
 
 // Run runs passes until ctx ends.
@@ -168,17 +230,18 @@ func (s *Syncer) Run(ctx context.Context) {
 					s.pending[o] = true
 				}
 				s.mu.Unlock()
-				go func() {
+				time.AfterFunc(5*time.Second, func() {
 					select {
-					case <-ctx.Done():
-					case <-time.After(5 * time.Second):
-						select {
-						case s.kick <- struct{}{}:
-						default:
-						}
+					case s.kick <- struct{}{}:
+					default:
 					}
-				}()
+				})
 				continue
+			}
+			if lost, err := s.forgetLost(ctx); err != nil {
+				log.Printf("[UNS] comparing with the broker: %v", err)
+			} else if lost {
+				all = true
 			}
 			if all {
 				if err := s.SyncAll(ctx); err != nil {
@@ -240,9 +303,10 @@ func (s *Syncer) ints(ctx context.Context, q string) ([]int, error) {
 	var out []int
 	for rows.Next() {
 		var v int
-		if rows.Scan(&v) == nil {
-			out = append(out, v)
+		if err := rows.Scan(&v); err != nil {
+			return nil, err
 		}
+		out = append(out, v)
 	}
 	return out, rows.Err()
 }
@@ -256,9 +320,10 @@ func (s *Syncer) strings(ctx context.Context, q string, args ...interface{}) ([]
 	var out []string
 	for rows.Next() {
 		var v string
-		if rows.Scan(&v) == nil {
-			out = append(out, v)
+		if err := rows.Scan(&v); err != nil {
+			return nil, err
 		}
+		out = append(out, v)
 	}
 	return out, rows.Err()
 }
@@ -562,29 +627,29 @@ func (s *Syncer) reclearLater(stale []string) {
 	if after <= 0 {
 		after = 10 * time.Second
 	}
-	time.AfterFunc(after, func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		rows, err := s.DB.QueryContext(ctx, `SELECT topic FROM uns_retained WHERE topic = ANY($1)`, pq.Array(stale))
-		if err != nil {
-			return
+	time.AfterFunc(after, func() { bg.Guard("namespace sync", func() { s.reclear(stale) }) })
+}
+
+func (s *Syncer) reclear(stale []string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	// Read whole or not at all: a topic missing from this list is cleared.
+	list, err := s.strings(ctx, `SELECT topic FROM uns_retained WHERE topic = ANY($1)`, pq.Array(stale))
+	if err != nil {
+		log.Printf("[UNS] clearing %d topics once more: %v", len(stale), err)
+		return
+	}
+	current := map[string]bool{}
+	for _, t := range list {
+		current[t] = true
+	}
+	var again []string
+	for _, t := range stale {
+		if !current[t] {
+			again = append(again, t)
 		}
-		current := map[string]bool{}
-		for rows.Next() {
-			var t string
-			if rows.Scan(&t) == nil {
-				current[t] = true
-			}
-		}
-		_ = rows.Close()
-		var again []string
-		for _, t := range stale {
-			if !current[t] {
-				again = append(again, t)
-			}
-		}
-		s.clear(again)
-	})
+	}
+	s.clear(again)
 }
 
 // limits are the enabled alarm rules of an organization's tags.

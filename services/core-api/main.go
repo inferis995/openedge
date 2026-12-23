@@ -26,6 +26,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/alarms/workflow"
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/auth"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/compliance/esign"
 	"github.com/ralph/industrial-edge-middleware/internal/connectors"
@@ -202,18 +203,10 @@ func main() {
 		DB:       redisDB,
 	}
 
+	// Kept whether or not Redis answers now: it may start after this process,
+	// and restart later. Until it does, what needs it fails at once.
 	redisClient := redis.NewClient(redisCfg)
-	if err := redisClient.Connect(); err != nil {
-		slog.Warn("failed to connect to Redis — realtime queries unavailable", "error", err)
-		redisClient = nil
-	} else {
-		slog.Info("Redis connected")
-		defer func() {
-			if redisClient != nil {
-				redisClient.Disconnect()
-			}
-		}()
-	}
+	defer func() { _ = redisClient.Disconnect() }()
 
 	// Historian uses PostgreSQL (tag_history table) - no InfluxDB needed
 	log.Println("Using PostgreSQL for historian storage")
@@ -236,153 +229,99 @@ func main() {
 		KeepAlive:     30 * time.Second,
 	}
 
+	// Everything core-api wants from the broker is declared here, before
+	// connecting (which happens last, once the handlers have what they need):
+	// the client subscribes on every connection, the first one whenever it
+	// comes. Subscribing only after a successful first connect left a core-api
+	// started before its broker deaf until somebody restarted it.
+	//
+	// So there is no error to handle at each Subscribe: what the broker does
+	// not grant is logged, asked for again, and shown by /ready and by
+	// openedge_mqtt_subscriptions_pending.
 	mqttClient := mqtt.NewClient(mqttCfg)
-	if err := mqttClient.Connect(); err != nil {
-		slog.Warn("failed to connect to MQTT broker — reload commands unavailable", "error", err)
-	} else {
-		slog.Info("MQTT connected")
-		defer mqttClient.Disconnect(250)
+	defer mqttClient.Disconnect(250)
 
-		// Subscribe to gateway health status updates
-		if err := mqttClient.Subscribe(topics.HealthFilter, func(topic string, payload []byte) {
+	// What arrives is worked on by queues of its own kind, never where it is
+	// received: see realtimeShards.
+	liveValues := newRealtimeShards("live values", 8, 10000)
+	alarmEvents := newRealtimeShards("alarms", 4, 5000)
+	commands := newRealtimeShards("commands", 1, 1000)
+	health := newRealtimeShards("gateway health", 2, 5000)
+
+	// Gateway health status updates
+	_ = mqttClient.Subscribe(topics.HealthFilter, func(topic string, payload []byte) {
+		health.run(topic[strings.LastIndexByte(topic, '/')+1:], func() {
 			handleGatewayHealthUpdate(topic, payload, redisClient, database)
-		}); err != nil {
-			slog.Error("CRITICAL: failed to subscribe to gateway health topic — edge status tracking disabled", "error", err)
-		} else {
-			log.Println("Subscribed to gateway health status updates")
-		}
+		})
+	})
 
-		// The Unified Namespace: values (one tag's on one worker, tags in
-		// parallel, each checked to be the topic's own tag), and the write
-		// requests of the logins an administrator allowed to write.
-		owners = uns.NewDirectory(database)
-		liveShards := newRealtimeShards(8, 10000)
-		if err := mqttClient.SubscribeRetained(topics.UNSFilter, func(topic string, payload []byte, retained bool) {
-			handleUNSMessage(topic, payload, retained, liveShards, redisClient, database, mqttClient)
-		}); err != nil {
-			slog.Error("CRITICAL: failed to subscribe to the namespace — all tag values will be lost", "error", err)
-		} else {
-			log.Println("Subscribed to the Unified Namespace")
-		}
-
-		// The retained part of the namespace (metadata, cleared topics)
-		// follows the configuration.
-		startUNSSync(database, mqttClient, redisClient)
-		// The rules' actions (engine-historian judges, core-api acts).
-		startRuleActions(database, mqttClient)
-		handlersHook(database)
-
-		// Subscribe to Alarm updates
-		if err := mqttClient.Subscribe("sys/alarms/#", func(topic string, payload []byte) {
-			handleAlarmEvent(topic, payload, database)
-		}); err != nil {
-			slog.Error("CRITICAL: failed to subscribe to alarms topic — alarm events will not be persisted", "error", err)
-		} else {
-			log.Println("Subscribed to alarm events")
-		}
-
-		// Sparkplug B commands (DCMD) of every organization: carried out on the
-		// same path as the namespace's _set (the values themselves are the
-		// historian's to read).
-		if err := mqttClient.SubscribeRetained(sparkplugCommandFilter, func(topic string, payload []byte, retained bool) {
-			handleSparkplugCommand(topic, payload, retained, database, mqttClient)
-		}); err != nil {
-			slog.Error("CRITICAL: failed to subscribe to Sparkplug commands — DCMD writes ignored", "error", err)
-		} else {
-			log.Println("Subscribed to Sparkplug B commands")
-		}
-
-		// Subscribe to write commands from external sources (cloud, mobile apps, etc.)
-		if err := mqttClient.Subscribe("sys/write/#", func(topic string, payload []byte) {
-			// Any login of the organization can publish here, the edge
-			// installer's included: only organizations the platform
-			// administrator enabled accept writes this way
-			// (handlers.MQTTWriteOrgsSetting, System > MQTT).
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			org, ok := handlers.MQTTWriteAllowed(ctx, database, topic)
-			cancel()
-			if !ok {
-				log.Printf("[WRITE CMD] REJECTED write on %q: organization %d does not accept writes over MQTT (System > MQTT)", topic, org)
-				audit.LogSystem(database, fmt.Sprintf("mqtt:org-%d", org), audit.Entry{
-					Action: "tag.write", Success: false,
-					Details: map[string]interface{}{"topic": topic, "error": "writes over MQTT not enabled for this organization"},
-				})
+	// The Unified Namespace: values (one tag's on one worker, tags in
+	// parallel, each checked to be the topic's own tag), and the write
+	// requests of the logins an administrator allowed to write.
+	owners = uns.NewDirectory(database)
+	_ = mqttClient.SubscribeRetained(topics.UNSFilter, func(topic string, payload []byte, retained bool) {
+		handleUNSMessage(topic, payload, retained, liveValues, commands, redisClient, database, mqttClient)
+	})
+	// The broker keeps every measure's last value: reading them again is how
+	// the live values recover from a Redis that lost them, or from a time when
+	// they came faster than they could be handled.
+	rereadValues := func() { mqttClient.Refresh(topics.UNSFilter, topics.HealthFilter) }
+	bg.Go("live values watch", func() { liveValues.watchDrops(30*time.Second, nil, rereadValues) })
+	bg.Loop(context.Background(), "redis watch", func(ctx context.Context) {
+		redisClient.Watch(ctx, func(up bool, err error) {
+			if !up {
+				telemetry.RedisConnected.Set(0)
+				slog.Warn("Redis is not reachable — live values and realtime updates are suspended until it is", "error", err)
 				return
 			}
-			handleWriteCommand(topic, payload, database, mqttClient, "mqtt")
-		}); err != nil {
-			log.Printf("Warning: Failed to subscribe to write command topic: %v", err)
-		} else {
-			log.Println("Subscribed to write commands from external sources")
-		}
+			telemetry.RedisConnected.Set(1)
+			slog.Info("Redis connected")
+			rereadValues()
+		})
+	})
 
-		// Subscribe to edge manager heartbeats: sys/edge/{org_id}/ping
-		// Edge manager publishes every 30 s; we store the timestamp in Redis
-		// with a 90 s TTL so the edge-status endpoint can detect offline edges.
-		if err := mqttClient.Subscribe("sys/edge/#", func(topic string, payload []byte) {
-			// topic format: sys/edge/{org_id}/ping
-			parts := strings.Split(topic, "/")
-			if len(parts) == 4 && parts[3] == "ping" {
-				handlers.HandleEdgePing(context.Background(), parts[2], redisClient)
-			}
-		}); err != nil {
-			log.Printf("Warning: Failed to subscribe to edge ping topic: %v", err)
-		} else {
-			log.Println("Subscribed to edge heartbeats")
-		}
-	}
+	// The retained part of the namespace (metadata, cleared topics)
+	// follows the configuration.
+	startUNSSync(database, mqttClient, redisClient)
+	// The rules' actions (engine-historian judges, core-api acts).
+	startRuleActions(database, mqttClient)
+	handlersHook(database)
 
-	// Connect to cloud MQTT broker for receiving write commands from cloud
-	// This is a SECOND connection specifically for cloud broker
-	cloudConfig := getCloudMQTTConfig(database)
+	// Alarm events: one rule's in order, rules in parallel.
+	_ = mqttClient.Subscribe("sys/alarms/#", func(topic string, payload []byte) {
+		alarmEvents.run(alarmKey(payload), func() { handleAlarmEvent(topic, payload, database) })
+	})
+
+	// Sparkplug B commands (DCMD) of every organization: carried out on the
+	// same path as the namespace's _set (the values themselves are the
+	// historian's to read).
+	_ = mqttClient.SubscribeRetained(sparkplugCommandFilter, func(topic string, payload []byte, retained bool) {
+		commands.run("", func() { handleSparkplugCommand(topic, payload, retained, database, mqttClient) })
+	})
+
+	// Write commands from external sources (cloud, mobile apps, etc.)
+	_ = mqttClient.Subscribe("sys/write/#", func(topic string, payload []byte) {
+		commands.run("", func() { handleMQTTWrite(topic, payload, database, mqttClient) })
+	})
+
+	// Edge manager heartbeats: sys/edge/{org_id}/ping
+	// Edge manager publishes every 30 s; we store the timestamp in Redis
+	// with a 90 s TTL so the edge-status endpoint can detect offline edges.
+	_ = mqttClient.Subscribe("sys/edge/#", func(topic string, payload []byte) {
+		// topic format: sys/edge/{org_id}/ping
+		parts := strings.Split(topic, "/")
+		if len(parts) == 4 && parts[3] == "ping" {
+			health.run(parts[2], func() { handlers.HandleEdgePing(context.Background(), parts[2], redisClient) })
+		}
+	})
+
+	// A SECOND connection, for the write commands that come from the cloud
+	// broker. It follows its own broker: that one being down changes nothing
+	// here, and it is there again when the broker is.
 	var cloudMqttClient *mqtt.Client
-	if cloudConfig != nil {
-		log.Printf("[CLOUD MQTT] Connecting to cloud broker: %s:%d", cloudConfig.Host, cloudConfig.Port)
-
-		cloudMqttCfg := mqtt.Config{
-			Host:          cloudConfig.Host,
-			Port:          cloudConfig.Port,
-			Scheme:        mqtt.SchemeForPort(cloudConfig.Port),
-			ClientID:      fmt.Sprintf("core-api-cloud-%d", time.Now().Unix()),
-			CleanSession:  true,
-			AutoReconnect: true,
-			KeepAlive:     30 * time.Second,
-			Username:      cloudConfig.Username,
-			Password:      cloudConfig.Password,
-		}
-
-		cloudMqttClient = mqtt.NewClient(cloudMqttCfg)
-		if err := cloudMqttClient.Connect(); err != nil {
-			log.Printf("[CLOUD MQTT] Failed to connect to cloud broker: %v", err)
-			log.Println("[CLOUD MQTT] Cloud write commands will not be available")
-			cloudMqttClient = nil
-		} else {
-			log.Println("[CLOUD MQTT] Connected to cloud broker successfully")
-			defer cloudMqttClient.Disconnect(250)
-
-			// Subscribe to write commands from cloud broker
-			cloudWriteTopic := fmt.Sprintf("%s/sys/write/#", cloudConfig.Prefix)
-			if err := cloudMqttClient.Subscribe(cloudWriteTopic, func(topic string, payload []byte) {
-				// {prefix}/sys/write/{org_id}/... -> sys/write/{org_id}/...
-				cleanTopic := strings.TrimPrefix(topic, cloudConfig.Prefix+"/")
-				log.Printf("[CLOUD MQTT] Received write command from cloud: %s -> %s", topic, cleanTopic)
-				// The organization comes from a topic anybody on the cloud
-				// broker can choose: only those the platform administrator
-				// enabled accept writes from it (handlers.CloudWriteOrgsSetting).
-				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-				org, ok := handlers.CloudWriteAllowed(ctx, database, cleanTopic)
-				cancel()
-				if !ok {
-					log.Printf("[CLOUD MQTT] REJECTED write on %q: organization %d does not accept writes from the cloud broker (System > Cloud sync)", topic, org)
-					return
-				}
-				handleWriteCommand(cleanTopic, payload, database, mqttClient, "cloud")
-			}); err != nil {
-				log.Printf("[CLOUD MQTT] Failed to subscribe to cloud write topic: %v", err)
-			} else {
-				log.Printf("[CLOUD MQTT] Subscribed to cloud write commands: %s", cloudWriteTopic)
-			}
-		}
+	if cloudConfig := getCloudMQTTConfig(database); cloudConfig != nil {
+		cloudMqttClient = newCloudClient(cloudConfig, commands, database, mqttClient)
+		defer cloudMqttClient.Disconnect(250)
 	} else {
 		log.Println("[CLOUD MQTT] Cloud sync disabled, cloud broker connection skipped")
 	}
@@ -451,11 +390,15 @@ func main() {
 		// Every organization's broker roles follow its sites and gateways, and
 		// are rebuilt once at start-up — so roles made by an older, wider ACL
 		// builder are corrected on the first restart. See MQTTRoleReconciler.
-		go handlers.NewMQTTRoleReconciler(database, dynsecClient).Run(context.Background(), time.Minute)
+		reconciler := handlers.NewMQTTRoleReconciler(database, dynsecClient)
+		bg.Loop(context.Background(), "mqtt roles", func(ctx context.Context) { reconciler.Run(ctx, time.Minute) })
+		// A broker just reached may have lost its logins, or be another one.
+		mqttClient.OnConnected(reconciler.Kick)
 	}
 
 	// Health check handler (declared early — used both in unauthenticated /health routes and inside api group)
 	healthH := handlers.NewHealthHandler(database, redisClient)
+	healthH.Broker = func() string { return brokerProblem(mqttClient) }
 
 	// Create handlers with MQTT client and Redis client
 	orgsHandler := handlers.NewOrganizationsHandler(database, mqttClient, dynsecClient)
@@ -475,11 +418,7 @@ func main() {
 
 	systemHandler := handlers.NewSystemHandler(database, mqttClient, settingsMgr)
 	mqttClientsHandler := handlers.NewMQTTExternalClientsHandler(database, dynsecClient)
-	// Typed-nil guard: a nil *redis.Client inside the interface would pass
-	// the nil check and panic on first Get — attach only when connected.
-	if redisClient != nil {
-		systemHandler.SetRedisClient(redisClient)
-	}
+	systemHandler.SetRedisClient(redisClient)
 	notificationsHandler := handlers.NewNotificationsHandler(notifDispatcher)
 	diagnosticsHandler := handlers.NewDiagnosticsHandler(database, redisClient)
 
@@ -1369,9 +1308,7 @@ func main() {
 		go runOEECronWorker(database, oeeHandler, notifDispatcher)
 
 		// The machines' state, OEE and shift on the namespace (_state, _oee).
-		if unsClient != nil {
-			startMachineEvents(database, quietPublisher{unsClient}, redisClient, oeeHandler)
-		}
+		startMachineEvents(database, unsPublisher, redisClient, oeeHandler)
 
 		// The Energia pack (internal/energy, docs/modules/ENERGY.md): meter tree and
 		// balance, carriers and factors, tariffs, EnPIs and baselines, CO₂,
@@ -1379,9 +1316,7 @@ func main() {
 		// alarm, the …/_energy summaries) run on the active server and skip
 		// the organizations that switched the module off.
 		energyService := newEnergyService(database, haNode)
-		if unsClient != nil {
-			energyService.Pub = unsClient
-		}
+		energyService.Pub = unsPublisher
 		go energyService.Start(context.Background())
 		energyHandler := handlers.NewEnergyHandler(energyService)
 		energyGrp := api.Group("/energy")
@@ -1775,12 +1710,16 @@ func main() {
 	// keepalived and load balancers (docs/deploy/HIGH_AVAILABILITY.md).
 	router.GET("/health/ha", haHandler.Role)
 
+	// Last, now that whoever handles the messages is ready for them. In the
+	// background: the API does not wait for a broker.
+	bg.Go("mqtt connect", func() { connectBroker("MQTT", mqttClient) })
+	if cloudMqttClient != nil {
+		bg.Go("cloud mqtt connect", func() { connectBroker("cloud MQTT", cloudMqttClient) })
+	}
+
 	// Start server with graceful shutdown
 	port := getEnv("PORT", "8080")
-	srv := &http.Server{
-		Addr:    ":" + port,
-		Handler: router,
-	}
+	srv := newHTTPServer(":"+port, router)
 
 	// Start server in a goroutine
 	go func() {
@@ -2577,6 +2516,11 @@ func getCloudMQTTConfig(db *sql.DB) *CloudMQTTConfig {
 	err = db.QueryRow("SELECT value FROM global_settings WHERE key = 'cloud_mqtt_password'").Scan(&password)
 	if err != nil {
 		password = ""
+	}
+	// Stored encrypted (SystemHandler.upsertSetting), except by an old version
+	// or without an ENCRYPTION_KEY.
+	if plain, decErr := crypto.Decrypt(password); decErr == nil {
+		password = plain
 	}
 
 	err = db.QueryRow("SELECT value FROM global_settings WHERE key = 'cloud_mqtt_topic'").Scan(&topic)
