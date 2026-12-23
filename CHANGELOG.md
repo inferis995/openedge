@@ -21,6 +21,27 @@ How this file is kept (docs/development/RELEASES.md):
 
 ## [Unreleased]
 
+### Security
+
+- **Stricter access checks.** The update is recommended for every
+  installation. The details are published with the release's advisory.
+
+- **Passwords of the gateways are no longer shown.** Passwords, passphrases,
+  tokens and SNMP communities of a gateway's connection come back from the API
+  as `********`, in the pages and in the configuration export. Saving them
+  back unchanged keeps the stored value. A configuration copied into a new
+  gateway needs its passwords typed again (`400` names the fields).
+
+- **The web pages have a Content Security Policy** and the usual protective
+  headers: scripts only from OpenEdge itself. Imported HTML widgets keep
+  working, in a frame of their own without access to the session. The
+  interface's font is now part of the application: browsers no longer ask
+  Google Fonts for it, which also makes it right on a plant without internet.
+
+- **Exports are text to a spreadsheet.** In every CSV, a cell that begins like
+  a formula gets a leading apostrophe; numbers are untouched, and the tag
+  import removes the apostrophe it wrote.
+
 ### Fixed
 
 - **History is no longer cut to 90 days by mistake.** Two settings drove the
@@ -43,6 +64,16 @@ How this file is kept (docs/development/RELEASES.md):
   guided prompts.
 
 ### Changed (action may be needed)
+
+- **A reverse proxy on another machine must be listed in `TRUSTED_PROXIES`.**
+  The client's address (login limit, audit log) is now the one that connects
+  to OpenEdge; `X-Forwarded-For` is believed only from the proxies of the
+  stack itself. With a company proxy or load balancer in front, set its
+  address, or every user counts as one client
+  ([docs/deploy/ONPREM_OPERATOR_GUIDE.md](docs/deploy/ONPREM_OPERATOR_GUIDE.md)).
+
+- **Other sites that show OpenEdge inside a page of theirs** (an intranet
+  portal, a kiosk) must be listed in `FRAME_ANCESTORS`.
 
 - **`openedge mcp` starts in code mode.** An agent now sees two tools,
   `search` and `execute`, instead of about 300, and `execute` only reads.
