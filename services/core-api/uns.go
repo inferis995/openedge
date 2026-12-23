@@ -208,7 +208,7 @@ func unsRelevant(path string) bool {
 	}
 	for _, p := range []string{
 		"/api/tags", "/api/gateways", "/api/sites", "/api/areas", "/api/organizations",
-		"/api/forecast/assets", "/api/alarms", "/api/equipment", "/api/system/restore", "/api/inventory",
+		"/api/forecast/assets", "/api/alarms", "/api/equipment", "/api/inventory",
 		"/api/calculated-tags",
 	} {
 		if path == p || strings.HasPrefix(path, p+"/") {

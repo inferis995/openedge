@@ -158,8 +158,8 @@ func runAutoMigrations(db *sql.DB) error {
 		('notif_min_severity', 'medium', 'Drop alarm events below this severity (low|medium|high|critical).'),
 		('notif_on_cleared', 'false', 'true -> also notify when an alarm clears, not only when it fires.'),
 		('notif_rate_limit_per_min', '60', 'Global cap (events per minute across all channels) to survive alarm storms.'),
-		('backup_enabled', 'true', 'When true, the nightly pg_dump runs on the configured schedule.'),
-		('backup_schedule', '0 3 * * *', 'Cron expression (UTC) for the nightly backup. Default: 03:00 every day.'),
+		('backup_enabled', 'true', 'When true, a backup runs on the configured schedule.'),
+		('backup_schedule', '0 3 * * *', 'Cron expression for the backup, in the server''s time zone (TZ in .env). Default: 03:00 every day.'),
 		('backup_retention_days', '30', 'Older dump files are auto-pruned after this many days.'),
 		('backup_age_recipient', '', 'age public key. When set, every dump is encrypted; safe to copy off-host. Leave empty for plaintext (acceptable on encrypted disks).'),
 		('kpi_target_alarms_per_day',  '5',   'Soglia massima allarmi/giorno (good_when=down). Sopra = rosso.'),
@@ -1294,6 +1294,7 @@ func runAutoMigrations(db *sql.DB) error {
 		`CREATE INDEX IF NOT EXISTS idx_backup_audit_created ON backup_audit (created_at DESC)`); err != nil {
 		log.Printf("Warning: failed to create backup_audit index: %v", err)
 	}
+	MigrateBackup(context.Background(), db)
 
 	// Removal: UDT tables dropped (feature removed). The tables were always
 	// empty in production; the drop is IF EXISTS so fresh installs and old

@@ -16,7 +16,8 @@ func TestNewestBackup(t *testing.T) {
 	recent := time.Now().Add(-2 * time.Hour).Truncate(time.Second)
 	files := map[string]time.Time{
 		"a.dump":                  old,
-		"openedge_x.sql.gz":       recent,
+		"openedge_x.sql.gz":       old,
+		"openedge_y.sql.gz.age":   recent,
 		"notes.txt":               time.Now(),
 		"pre-restore_y.sql.gz":    time.Now(), // a safety copy, not a backup
 		".openedge_z.sql.gz.tmp1": time.Now(), // a dump still being written
