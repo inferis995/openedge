@@ -206,6 +206,8 @@ func MigrateMES(ctx context.Context, db *sql.DB) {
 		// The dates a lot's GS1 label carries as AI (11) and (17) (docs/modules/GS1.md).
 		`ALTER TABLE lots ADD COLUMN IF NOT EXISTS production_date DATE`,
 		`ALTER TABLE lots ADD COLUMN IF NOT EXISTS expiry_date DATE`,
+		// Why quality had a lot consumed that the checks refuse.
+		`ALTER TABLE lot_links ADD COLUMN IF NOT EXISTS override_reason TEXT NOT NULL DEFAULT ''`,
 		`CREATE INDEX IF NOT EXISTS idx_lot_links_lot ON lot_links (lot_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_lot_links_order ON lot_links (order_id)`,
 
@@ -303,6 +305,14 @@ func MigrateMES(ctx context.Context, db *sql.DB) {
 			PRIMARY KEY (operation_id, role)
 		)`,
 		`ALTER TABLE order_events ADD COLUMN IF NOT EXISTS operation_id BIGINT REFERENCES production_order_operations(id) ON DELETE CASCADE`,
+		// A counter that went down, waiting for the reading that says
+		// whether it was reset or misread (mes.CounterState).
+		`ALTER TABLE production_order_counters ADD COLUMN IF NOT EXISTS suspect_value DOUBLE PRECISION`,
+		`ALTER TABLE production_operation_counters ADD COLUMN IF NOT EXISTS suspect_value DOUBLE PRECISION`,
+		// The id a client gave a quantity entered by hand: sent again (the
+		// answer was lost), it is recorded once.
+		`ALTER TABLE order_events ADD COLUMN IF NOT EXISTS client_id TEXT`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_order_events_client ON order_events (org_id, client_id) WHERE client_id IS NOT NULL`,
 		`CREATE INDEX IF NOT EXISTS idx_order_events_operation ON order_events (operation_id, at) WHERE operation_id IS NOT NULL`,
 		`ALTER TABLE downtime_events ADD COLUMN IF NOT EXISTS operation_id BIGINT REFERENCES production_order_operations(id) ON DELETE SET NULL`,
 		// The confirmations of single operations (once per operation), and

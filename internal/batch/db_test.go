@@ -392,6 +392,17 @@ func TestBatchLifecycle(t *testing.T) { //nolint:gocyclo // one batch from creat
 		conf.Code != "lot_not_available" {
 		t.Errorf("a lot in quarantine: %v", err)
 	}
+	past := "2020-01-01"
+	_, err = p.st.MES.SaveLot(ctx, 1, 0, &mes.Lot{Code: "M-OLD", Item: "ART-M", Quantity: 100, ExpiryDate: &past})
+	must(t, err)
+	if _, err = p.st.RecordMaterial(ctx, 1, b.ID, &MaterialInput{Material: "milk", LotCode: "M-OLD", Quantity: 10}, operator); !errors.As(err, &conf) ||
+		conf.Code != "lot_expired" {
+		t.Errorf("expired: %v", err)
+	}
+	if _, err = p.st.RecordMaterial(ctx, 1, b.ID, &MaterialInput{Material: "milk", LotCode: "M-OK", Quantity: 1e6}, operator); !errors.As(err, &conf) ||
+		conf.Code != "lot_quantity" {
+		t.Errorf("more than the lot has: %v", err)
+	}
 	b, err = p.st.RecordMaterial(ctx, 1, b.ID, &MaterialInput{Material: "milk", LotCode: "M-OK", Quantity: 150}, operator)
 	must(t, err)
 	b, err = p.st.RecordMaterial(ctx, 1, b.ID, &MaterialInput{Material: "milk", LotCode: "M-OK", Quantity: 65}, operator)
