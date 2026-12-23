@@ -343,7 +343,7 @@ func TestQuantityEntryOncePerClientID(t *testing.T) {
 	if _, err = st.RecordQuantity(ctx, 1, o.ID, &QuantityInput{Good: 6, ClientID: "k-1"}, "op"); !errors.As(err, &conflict) {
 		t.Errorf("the id of another entry: %v", err)
 	}
-	if _, err := st.RecordQuantity(ctx, 1, o.ID, &QuantityInput{Good: 1, ClientID: string(make([]byte, 200))}, "op"); !IsValidation(err) {
+	if _, err = st.RecordQuantity(ctx, 1, o.ID, &QuantityInput{Good: 1, ClientID: string(make([]byte, 200))}, "op"); !IsValidation(err) {
 		t.Errorf("an id too long: %v", err)
 	}
 	r, ops := routedOrder(t, st, &OrderInput{Code: strp("KR")}, `[{"operation":"piega","asset_id":2}]`)

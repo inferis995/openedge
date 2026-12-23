@@ -217,9 +217,7 @@ func PlanLotEffect(lotQty float64, lotStatus string, lines []Line, otherOpen boo
 	}
 	removed := t[DecScrap] + t[DecReturn]
 	unknown := lotQty <= eps
-	if unknown {
-		e.Scrapped, e.Returned = t[DecScrap], t[DecReturn]
-	} else if removed > lotQty {
+	if removed > lotQty && !unknown {
 		// More than the lot holds left it: what it held is what goes.
 		f := lotQty / removed
 		e.Scrapped, e.Returned = t[DecScrap]*f, t[DecReturn]*f
