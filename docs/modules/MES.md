@@ -125,7 +125,10 @@ PLC) e ciò che mostra da lì in poi viene contato. Con il valore massimo del
 contatore (`counter_max`, 65535 per un registro a 16 bit) un calo di oltre
 metà del campo è un giro del contatore. Un calo fino a un decimo è un valore
 corretto sulla macchina: non conta nulla. Quando l'ordine va in pausa o
-finisce, un calo ancora in attesa viene deciso subito.
+finisce, un calo ancora in attesa viene deciso subito: è un giro solo se il
+contatore era vicino al fondo del campo, altrimenti un azzeramento. Se alla
+ripresa il contatore torna al valore che aveva prima del calo, quel calo era
+una lettura sbagliata e non si riconta nulla.
 
 Sulle **quantità inserite a mano**:
 
@@ -134,9 +137,11 @@ Sulle **quantità inserite a mano**:
   scarto si aggiunge a ciò che la macchina conta;
 - `client_id` (facoltativo) dà un nome all'inserimento: rimandato con lo
   stesso identificativo, perché la risposta si è persa, viene registrato una
-  volta sola. Lo stesso identificativo con altre quantità risponde 409. Il
-  pannello operatore e la pagina degli ordini lo usano, e ripetono da soli un
-  inserimento a cui la rete non ha risposto.
+  volta sola, anche se intanto l'ordine è stato chiuso. Lo stesso
+  identificativo con altre quantità risponde 409. Il pannello operatore e la
+  pagina degli ordini lo usano: un inserimento a cui il server non ha
+  risposto viene rimandato da solo finché risponde, e intanto un avviso lo
+  dice e i pulsanti restano fermi.
 
 **OEE di un ordine** (`GET /api/production-orders/:id`): sul tempo in cui è
 stato in corso (i suoi tratti di marcia, pause escluse), i fermi
@@ -172,13 +177,15 @@ può cambiare finché l'ordine non viene avviato; poi viene eseguito e non può
 più cambiare. Cambiare l'ordine prima dell'avvio (la quantità, il ciclo)
 aggiorna le sue fasi sul posto: una fase che resta conserva la
 pianificazione, le macchine alternative, i campi personalizzati e la macchina
-scelta dal piano, salvo che il ciclo ne chieda un'altra.
+scelta dal piano, salvo che il ciclo ne chieda un'altra: allora esce dal
+piano pubblicato e dalle bozze, e va pianificata di nuovo.
 
 I **contatori di una fase** sono, nell'ordine: i suoi (`good_tag_id`, …),
 finché resta sulla macchina a cui appartengono; quelli dell'ordine, sulla
 macchina dell'ordine; quelli **della macchina** (Pianificazione → Macchine,
 [SCHEDULING.md](SCHEDULING.md)). Una fase che il piano sposta su una macchina
-senza contatori non conta da sola: i pezzi si inseriscono a mano.
+senza contatori non conta da sola: i pezzi si inseriscono a mano. Un tag
+cancellato nel frattempo viene ignorato.
 
 ```
 pending ──(previous stage completed)──▶ ready ──start──▶ running ◀──resume── paused
@@ -357,30 +364,42 @@ l'esecuzione (i primi 50 ordini).
 
 Un collegamento indica il lotto per `lot_id` o per codice. Un lotto
 **prodotto** con un codice nuovo viene creato; riempito in più volte, la sua
-quantità è la somma. Un lotto **consumato** deve potersi usare:
+quantità cresce di ciò che si aggiunge (quello che la qualità ha scartato, o
+una correzione al ribasso, non torna indietro). Un lotto **consumato** deve
+potersi usare:
 
 | `code` | Perché è rifiutato |
 |---|---|
-| `lot_not_found` (400) | nessun lotto con questo codice: di solito è un errore di battitura. `"create_lot": true` lo crea, per il materiale mai ricevuto a sistema |
+| `lot_not_found` (400) | nessun lotto con questo codice: di solito è un errore di battitura. `"create_lot": true` lo crea, per il materiale mai ricevuto a sistema, con la quantità ricevuta in `lot_quantity` se la si conosce |
 | `lot_not_available` (409) | in quarantena, bloccato, consumato, scartato o reso |
 | `lot_expired` (409) | scaduto (l'ultimo giorno è valido), secondo la data dell'organizzazione |
-| `lot_quantity` (409) | ne resta meno di quanto indicato; un lotto senza quantità, o in un'altra unità, non viene confrontato |
+| `lot_quantity` (409) | ne resta meno di quanto indicato: se ce n'è di più si corregge la quantità del lotto (**Modifica** nella pagina). Un lotto con quantità 0, cioè sconosciuta, o in un'altra unità, non viene confrontato |
 
 Un responsabile qualità o un amministratore può farlo consumare lo stesso
 indicando il motivo in `override` (non per un codice sconosciuto): il motivo
 resta sul collegamento e nell'audit.
 
-**Stato di un lotto.** Modificare un lotto senza indicarne lo stato o il tipo
-li lascia come sono. Solo la qualità (il ruolo Responsabile qualità o un
-amministratore) porta un lotto fuori da quarantena, blocco, scarto o reso
-(`403`, `code` `quality_role`); con il modulo `quality_nc` un lotto trattenuto
-da una non conformità aperta esce solo con la sua disposizione (`409`,
-`lot_in_nc`). Se lo stato è cambiato nel frattempo la modifica è rifiutata
-(`409`, `lot_moved`). L'audit registra lo stato di partenza e di arrivo.
+**Modificare un lotto.** `PUT /api/traceability/lots/:id` cambia solo i campi
+indicati: quelli assenti restano come sono (una data si toglie con `""`). Con
+`seen_status`, lo stato che si è letto, la modifica è rifiutata se nel
+frattempo è cambiato (`409`, `lot_moved`). Solo la qualità (il ruolo
+Responsabile qualità o un amministratore), altrimenti `403`, `code`
+`quality_role`:
 
-Un collegamento cancellato resta leggibile nell'audit (lotto, ordine,
-quantità, chi lo aveva registrato); quello registrato da un batch non si
-cancella (`409`, `link_in_batch`).
+- porta un lotto fuori da quarantena, blocco, scarto o reso, e ne cambia
+  codice, articolo, tipo, quantità, unità e date finché è fermo;
+- dà altro tempo a un lotto scaduto, o gli cambia codice.
+
+Fornitore, note e campi personalizzati restano a tutti. Con il modulo
+`quality_nc` un lotto trattenuto da una non conformità aperta esce solo con
+la sua disposizione (`409`, `lot_in_nc`). L'audit registra stato, quantità,
+scadenza e codice prima e dopo.
+
+Cancellare un collegamento toglie al lotto prodotto ciò che gli aveva
+aggiunto. Un collegamento, o un lotto con i suoi collegamenti, resta
+leggibile nell'audit quando viene cancellato (lotto, ordine, quantità, chi lo
+aveva registrato); quelli registrati da un batch non si cancellano (`409`,
+`link_in_batch`).
 
 Il percorso legge solo i collegamenti che attraversa, un livello alla volta,
 e i lotti e gli ordini raggiunti con una query ciascuno. Senza `depth`
@@ -956,9 +975,9 @@ pagina dell'ordine (`GET /api/production-orders/:id`).
 | POST | `/api/quality/characteristics/:id/samples` | membri |
 | POST | `/api/quality/characteristics/:id/baseline` | admin |
 | GET | `/api/quality/due?asset_id=` | membri |
-| GET, POST, PUT, DELETE | `/api/traceability/lots[/:id]` | membri (cancellazione: admin; rilascio: qualità) |
+| GET, POST, PUT, DELETE | `/api/traceability/lots[/:id]` | membri (cancellazione: admin; lotti fermi o scaduti: qualità) |
 | GET | `/api/traceability/lots/:id/trace?direction=&depth=&values=` | membri |
-| POST, DELETE | `/api/traceability/links[/:id]` `{"kind","order_id","lot_code"\|"lot_id","quantity","uom","create_lot","override"}` | membri (cancellazione: admin; `override`: qualità) |
+| POST, DELETE | `/api/traceability/links[/:id]` `{"kind","order_id","lot_code"\|"lot_id","quantity","uom","create_lot","lot_quantity","override"}` | membri (cancellazione: admin; `override`: qualità) |
 | GET | `/api/erp/fields`, `/api/erp/presets`, `/api/erp/connectors[/:id]`, `/api/erp/connectors/:id/runs` | membri |
 | POST, PUT, DELETE | `/api/erp/connectors[/:id]` | admin |
 | POST | `/api/erp/connectors/:id/run`, `/api/erp/connectors/:id/import` | admin |
@@ -1068,8 +1087,9 @@ Strumenti MCP: `list_production_orders`, `get_production_order`,
 
 - Un solo ordine attivo (o fase di un ciclo) per macchina.
 - Un ordine eseguito da un batch non può essere completato o chiuso a mano
-  finché il suo batch non è terminato (409): si completa con il batch
-  ([BATCH.md](BATCH.md)).
+  finché il suo batch non è terminato (409). Quando i batch hanno prodotto la
+  sua quantità si completa da solo; altrimenti si completa a mano dopo
+  l'ultimo ([BATCH.md](BATCH.md)).
 - La sezione ordini di un report elenca i primi 1.000 ordini eseguiti nel
   periodo (con i totali e l'OEE di quelli), segnalandolo quando ce ne sono
   di più.

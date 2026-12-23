@@ -41,10 +41,10 @@ Una **risorsa** è una macchina (`assets`). Ogni macchina ha, in
 | efficienza | % della velocità standard: tempo ciclo ÷ efficienza |
 | centro di lavoro | le macchine dello stesso centro di lavoro sono alternative per le fasi di quel centro |
 | attiva | esclusa dalla pianificazione (una fase in corso la mantiene comunque) |
-| contatori | `counters`: i tag dei buoni, del totale e degli scarti della macchina e il valore massimo del contatore. Con questi conta una fase che arriva lì, quando né il suo ciclo né il suo ordine ne indicano |
+| contatori | `counters`: i tag dei buoni, del totale e degli scarti della macchina e il valore massimo del contatore. Con questi conta una fase che il piano sposta lì, o che non ha contatori suoi: quelli del ciclo valgono sulla macchina del ciclo, quelli dell'ordine sulla macchina dell'ordine |
 
-Cambiare i contatori di una macchina aggiorna le fasi in attesa su di essa
-che contavano con i precedenti, o con nessuno.
+Cambiare i contatori di una macchina, o pubblicare un piano, aggiorna le fasi
+ancora in attesa: ognuna conta con i contatori della macchina su cui è.
 
 Il **tempo di lavoro** di una macchina nella finestra del piano sono i suoi
 turni, letti sull'orologio del suo sito (altrimenti della sua organizzazione,

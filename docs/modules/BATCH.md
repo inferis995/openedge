@@ -341,7 +341,7 @@ Gli errori portano un `code`: `recipe_invalid` (con `problems`),
 `unit_not_in_class`, `unit_tags_missing`, `parameter_out_of_limits`,
 `parameter_fixed`, `batch_transition`, `unit_busy`, `phase_not_waiting`,
 `record_invalid`, `lot_not_found`, `wrong_material`, `lot_not_available`,
-`open_deviations`, `batch_not_ended`, `batch_released`, `class_in_use`,
+`lot_expired`, `lot_quantity`, `order_closed`, `open_deviations`, `batch_not_ended`, `batch_released`, `class_in_use`,
 `recipe_in_use`.
 
 ## CLI e MCP
