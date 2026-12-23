@@ -21,6 +21,7 @@ type Config struct {
 type Client struct {
 	client *redis.Client
 	ctx    context.Context
+	state  *availability // see Watch
 }
 
 // NewClient creates a new Redis client with the given configuration
@@ -41,9 +42,12 @@ func NewClient(cfg Config) *Client {
 		ConnMaxIdleTime: 5 * time.Minute,
 	})
 
+	state := &availability{}
+	rdb.AddHook(gate{state})
 	return &Client{
 		client: rdb,
 		ctx:    context.Background(),
+		state:  state,
 	}
 }
 
