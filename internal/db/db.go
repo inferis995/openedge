@@ -54,6 +54,7 @@ func Connect(cfg Config) (*sql.DB, error) {
 	if cfg.SkipMigrations {
 		return db, nil
 	}
+	updateTimescale(connStr)
 	// Run auto-migrations
 	if err := runAutoMigrations(db); err != nil {
 		log.Printf("Warning: Auto-migration failed: %v", err)

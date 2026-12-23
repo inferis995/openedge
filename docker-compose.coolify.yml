@@ -157,6 +157,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # A new database image: core-api starts again and updates the extension.
+        restart: true
       redis:
         condition: service_healthy
       mosquitto:
