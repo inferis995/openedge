@@ -169,6 +169,11 @@ check "more than the lot has left is refused" "409 lot_quantity" "$(link consume
 lot_of() { api GET "/traceability/lots?q=$1" > /dev/null; json '[0]["id"]'; }
 L_RAW=$(lot_of ACC-2026-01)
 L_FIN=$(lot_of FIN-01)
+check "a lot made while it is consumed holds an unknown quantity" "0.0" "$(api GET "/traceability/lots?q=ACC-2026-01" > /dev/null; json '[0]["quantity"]+0.0')"
+check "a change of a lot keeps what it does not name" "200 ACC-2026-01 raw available 500.0" \
+	"$(api PUT "/traceability/lots/$L_RAW" '{"quantity":500,"seen_status":"available"}') $(json '["code"]') $(json '["kind"]') $(json '["status"]') $(json '["quantity"]+0.0')"
+check "changed on a state it no longer has: refused" "409 lot_moved" \
+	"$(api PUT "/traceability/lots/$L_RAW" '{"quantity":1,"seen_status":"quarantine"}') $(json '["code"]')"
 check "forward from the steel: the semi-finished and the finished lot, orders A and B" "ACC-2026-01 FIN-01 SEMI-01 | OP-A OP-B" \
 	"$(api GET "/traceability/lots/$L_RAW/trace?direction=forward" > /dev/null; python3 -c "
 import json; n = json.load(open('$WORK/last.json'))['nodes']
