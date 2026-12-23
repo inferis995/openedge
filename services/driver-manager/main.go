@@ -721,6 +721,8 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 			Config: map[string]string{
 				"max-size": "10m",
 				"max-file": "3",
+				// The container's name in each log line: monitoring/config.alloy.
+				"tag": "{{.Name}}",
 			},
 		},
 		Resources: container.Resources{
