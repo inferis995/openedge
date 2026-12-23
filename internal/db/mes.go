@@ -304,6 +304,18 @@ func MigrateMES(ctx context.Context, db *sql.DB) {
 			updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 			PRIMARY KEY (operation_id, role)
 		)`,
+		// The counters of a machine: what an operation counts with there
+		// when its routing and its order give none (a plan moved it).
+		`CREATE TABLE IF NOT EXISTS machine_counters (
+			asset_id     INT PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE,
+			org_id       INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+			good_tag_id  INT REFERENCES tags(id) ON DELETE SET NULL,
+			total_tag_id INT REFERENCES tags(id) ON DELETE SET NULL,
+			scrap_tag_id INT REFERENCES tags(id) ON DELETE SET NULL,
+			counter_max  DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (counter_max >= 0),
+			updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_machine_counters_org ON machine_counters (org_id)`,
 		`ALTER TABLE order_events ADD COLUMN IF NOT EXISTS operation_id BIGINT REFERENCES production_order_operations(id) ON DELETE CASCADE`,
 		// A counter that went down, waiting for the reading that says
 		// whether it was reset or misread (mes.CounterState).

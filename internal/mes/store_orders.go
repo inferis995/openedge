@@ -480,7 +480,7 @@ func (s *Store) CreateOrder(ctx context.Context, org int, in *OrderInput, by, so
 		VALUES ($1, $2, 'status', 'planned', $3, $4)`, org, id, source, by)
 	if len(o.steps) > 0 {
 		o.ID = id
-		if err := replaceOperations(ctx, s.DB, o, o.steps); err != nil {
+		if err := makeOperations(ctx, s.DB, o, o.steps, nil); err != nil {
 			_, _ = s.DB.ExecContext(ctx, `DELETE FROM production_orders WHERE id = $1`, id)
 			return nil, err
 		}
@@ -501,7 +501,8 @@ func (s *Store) UpdateOrder(ctx context.Context, org int, id int64, in *OrderInp
 	if err != nil {
 		return nil, err
 	}
-	notStarted := o.Status == StatusPlanned || o.Status == StatusReleased
+	before, _ := ParseRouting(o.Routing)
+	notStarted := waiting(o.Status)
 	if !notStarted {
 		if in.Code != nil || in.Item != nil || in.AssetID != nil || in.GoodTagID != nil || in.TotalTagID != nil ||
 			in.ScrapTagID != nil || in.CounterMax != nil || in.UOM != nil {
@@ -521,9 +522,17 @@ func (s *Store) UpdateOrder(ctx context.Context, org int, id int64, in *OrderInp
 			return nil, err
 		}
 	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err = holdOrder(ctx, tx, o); err != nil {
+		return nil, err
+	}
 	// The custom values are written only when given: a write that does
 	// not name them never overwrites one made meanwhile.
-	_, err = s.DB.ExecContext(ctx, `
+	_, err = tx.ExecContext(ctx, `
 		UPDATE production_orders SET code=$3, item=$4, item_description=$5, quantity=$6, uom=$7, asset_id=$8, line=$9,
 			routing=$10, good_tag_id=$11, total_tag_id=$12, scrap_tag_id=$13, counter_max=$14, ideal_cycle_s=$15,
 			planned_start=$16, planned_end=$17, notes=$18, custom = CASE WHEN $19 THEN $20::jsonb ELSE custom END, updated_at=NOW()
@@ -543,18 +552,27 @@ func (s *Store) UpdateOrder(ctx context.Context, org int, id int64, in *OrderInp
 		in.ScrapTagID != nil || in.CounterMax != nil) {
 		steps := o.steps
 		if !o.routingSet {
-			steps, _ = ParseRouting(o.Routing)
+			steps = before
 		}
 		if o.routingSet || len(steps) > 0 {
-			if err = s.rebuildOperations(ctx, org, o, steps); err != nil {
+			if err = makeOperations(ctx, tx, o, steps, before); err != nil {
 				return nil, err
+			}
+			// A released order's first stage is ready at once.
+			if o.Status == StatusReleased {
+				if _, err = s.advanceOperations(ctx, tx, org, o.ID, "routing", s.now()); err != nil {
+					return nil, err
+				}
 			}
 		}
 	}
 	if !notStarted && in.Quantity != nil {
-		if err = s.requantify(ctx, o); err != nil {
+		if err = requantify(ctx, tx, o, before); err != nil {
 			return nil, err
 		}
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, err
 	}
 	s.kick()
 	return s.GetOrder(ctx, org, id)
@@ -562,40 +580,17 @@ func (s *Store) UpdateOrder(ctx context.Context, org int, id int64, in *OrderInp
 
 // requantify gives the operations of a started order that are not completed
 // its new quantity, but those whose step has a quantity of its own.
-func (s *Store) requantify(ctx context.Context, o *Order) error {
-	steps, err := ParseRouting(o.Routing)
-	if err != nil {
-		return err
-	}
+func requantify(ctx context.Context, q querier, o *Order, steps []RoutingStep) error {
 	for i := range steps {
 		if steps[i].Quantity != nil {
 			continue
 		}
-		if _, err = s.DB.ExecContext(ctx, `UPDATE production_order_operations SET quantity = $3, updated_at = NOW()
+		if _, err := q.ExecContext(ctx, `UPDATE production_order_operations SET quantity = $3, updated_at = NOW()
 			WHERE order_id = $1 AND position = $2 AND status <> 'completed'`, o.ID, i+1, o.Quantity); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-// rebuildOperations makes a not-started order's operations again; a
-// released order's first stage is ready at once.
-func (s *Store) rebuildOperations(ctx context.Context, org int, o *Order, steps []RoutingStep) error {
-	tx, err := s.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if err = replaceOperations(ctx, tx, o, steps); err != nil {
-		return err
-	}
-	if o.Status == StatusReleased {
-		if _, err = s.advanceOperations(ctx, tx, org, o.ID, "routing", s.now()); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
 }
 
 // DeleteOrder deletes an order that never ran.

@@ -1,0 +1,229 @@
+package mes
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"testing"
+
+	"github.com/lib/pq"
+
+	"github.com/ralph/industrial-edge-middleware/internal/db"
+)
+
+// planStore is testStore with the scheduling tables, and a published plan.
+func planStore(t *testing.T) (*Store, *sql.DB) {
+	t.Helper()
+	st, conn := testStore(t)
+	db.MigrateScheduling(context.Background(), conn)
+	dbExec(t, conn, `INSERT INTO sched_plans (org_id, name, status, horizon_from, horizon_to) VALUES (1, 'piano', 'published', NOW(), NOW())`)
+	return st, conn
+}
+
+func dbExec(t *testing.T, conn *sql.DB, q string, args ...any) {
+	t.Helper()
+	if _, err := conn.ExecContext(context.Background(), q, args...); err != nil {
+		t.Fatalf("%s: %v", q, err)
+	}
+}
+
+// planned is what planning gave an operation.
+func planned(t *testing.T, conn *sql.DB, op int64) string {
+	t.Helper()
+	var asset sql.NullInt64
+	var start sql.NullTime
+	var alts pq.Int64Array
+	var transfer float64
+	var rows int
+	must(t, conn.QueryRowContext(context.Background(), `SELECT asset_id, planned_start, alt_asset_ids, transfer_s,
+		(SELECT COUNT(*) FROM sched_plan_ops p WHERE p.operation_id = op.id) FROM production_order_operations op WHERE id = $1`, op).
+		Scan(&asset, &start, &alts, &transfer, &rows))
+	at := "-"
+	if start.Valid {
+		at = start.Time.UTC().Format("02T15")
+	}
+	return fmt.Sprintf("machine %d at %s alternatives %v transfer %g rows %d", asset.Int64, at, []int64(alts), transfer, rows)
+}
+
+// plan places an operation on a machine as publishing a plan does.
+func plan(t *testing.T, conn *sql.DB, op Operation, asset int) { //nolint:gocritic // hugeParam: a test
+	t.Helper()
+	dbExec(t, conn, `UPDATE production_order_operations SET planned_start = '2026-12-07T10:00:00Z', planned_end = '2026-12-07T12:00:00Z',
+		alt_asset_ids = '{1,2}', transfer_s = 60 WHERE id = $1`, op.ID)
+	dbExec(t, conn, `INSERT INTO sched_plan_ops (plan_id, org_id, op_key, order_id, operation_id, asset_id, start_at, end_at)
+		VALUES (1, 1, $1, $2, $3, $4, '2026-12-07T10:00:00Z', '2026-12-07T12:00:00Z')`, fmt.Sprintf("op:%d", op.ID), op.OrderID, op.ID, asset)
+	move(t, conn, map[int64]int{op.ID: asset})
+}
+
+func move(t *testing.T, conn *sql.DB, to map[int64]int) {
+	t.Helper()
+	tx, err := conn.BeginTx(context.Background(), nil)
+	must(t, err)
+	defer func() { _ = tx.Rollback() }()
+	must(t, MoveOperations(context.Background(), tx, 1, to))
+	must(t, tx.Commit())
+}
+
+// A released order whose quantity changes keeps its plan: the operations
+// are the same, where and when they were put.
+func TestAQuantityChangeKeepsThePlan(t *testing.T) {
+	st, conn := planStore(t)
+	ctx := context.Background()
+	o, ops := routedOrder(t, st, &OrderInput{Code: strp("P"), Quantity: floatp(100)},
+		`[{"step":10,"operation":"taglio","asset_id":1,"custom":{}},{"step":20,"operation":"piega","asset_id":2}]`)
+	plan(t, conn, ops[0], 2)
+	dbExec(t, conn, `UPDATE production_order_operations SET custom = '{"attrezzo":"A7"}' WHERE id = $1`, ops[0].ID)
+	want := "machine 2 at 07T10 alternatives [1 2] transfer 60 rows 1"
+	_, err := st.UpdateOrder(ctx, 1, o.ID, &OrderInput{Quantity: floatp(150)})
+	must(t, err)
+	now, err := st.Operations(ctx, 1, o.ID)
+	must(t, err)
+	if len(now) != 2 || now[0].ID != ops[0].ID || now[1].ID != ops[1].ID || now[0].Quantity != 150 || now[0].Status != OpReady ||
+		now[1].Status != OpPending || now[0].Custom["attrezzo"] != "A7" {
+		t.Errorf("the operations after the change: %+v", now)
+	}
+	if got := planned(t, conn, ops[0].ID); got != want {
+		t.Errorf("the plan of taglio: %s\nwant %s", got, want)
+	}
+	var n int
+	must(t, conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM order_events WHERE order_id = $1 AND to_status = 'ready'`, o.ID).Scan(&n))
+	if n != 1 {
+		t.Errorf("taglio made ready %d times", n)
+	}
+}
+
+// The ERP sends the order again with another routing: what stays of it
+// stays planned, what is new is new, what is gone is gone.
+func TestARoutingChangeKeepsWhatStays(t *testing.T) {
+	st, conn := planStore(t)
+	ctx := context.Background()
+	o, ops := routedOrder(t, st, &OrderInput{Code: strp("P"), Quantity: floatp(100)}, `[{"step":10,"operation":"taglio","asset_id":1},
+		{"step":20,"operation":"piega","asset_id":1},{"step":30,"operation":"collaudo","asset_id":1},{"step":40,"operation":"imballo"}]`)
+	for i := range ops {
+		plan(t, conn, ops[i], 2)
+	}
+	kept := planned(t, conn, ops[0].ID)
+	change := func(routing string) []Operation {
+		t.Helper()
+		raw := json.RawMessage(routing)
+		_, err := st.UpdateOrder(ctx, 1, o.ID, &OrderInput{Routing: &raw})
+		must(t, err)
+		now, err := st.Operations(ctx, 1, o.ID)
+		must(t, err)
+		return now
+	}
+	// sbavatura goes before taglio, foratura takes the number of piega,
+	// which goes on with another; collaudo is given to machine 2 and then
+	// renamed; imballo is dropped.
+	now := change(`[{"step":5,"operation":"sbavatura","asset_id":2},{"step":10,"operation":"taglio","asset_id":1},
+		{"step":20,"operation":"foratura","asset_id":1},{"step":25,"operation":"piega","asset_id":1},{"step":30,"operation":"verifica","asset_id":2}]`)
+	if len(now) != 5 || now[1].ID != ops[0].ID || now[3].ID != ops[1].ID || now[4].ID != ops[2].ID {
+		t.Fatalf("the operations: %+v", now)
+	}
+	for _, i := range []int{1, 3} {
+		if got := planned(t, conn, now[i].ID); got != kept {
+			t.Errorf("%s: %s, want %s", now[i].Name, got, kept)
+		}
+	}
+	for _, i := range []int{0, 2} {
+		if got := planned(t, conn, now[i].ID); got != fmt.Sprintf("machine %d at - alternatives [] transfer 0 rows 0", []int{2, 0, 1}[i]) {
+			t.Errorf("%s is new: %s", now[i].Name, got)
+		}
+	}
+	for i, want := range []string{OpReady, OpPending, OpPending, OpPending, OpPending} {
+		if now[i].Status != want {
+			t.Errorf("%s is %s, want %s", now[i].Name, now[i].Status, want)
+		}
+	}
+	// The routing gives taglio another machine: the plan's no longer holds.
+	if now = change(`[{"step":10,"operation":"taglio","work_center":"LASER","asset_id":1}]`); now[0].AssetID == nil || *now[0].AssetID != 1 || len(now) != 1 {
+		t.Errorf("another work center: %+v", now)
+	}
+}
+
+// An operation counts with the counters of the machine it is on, never
+// with those of the machine it was moved from.
+func TestCountersFollowTheMachine(t *testing.T) {
+	st, conn := planStore(t)
+	ctx := context.Background()
+	o, ops := routedOrder(t, st, &OrderInput{Code: strp("P"), Quantity: floatp(100), AssetID: intp(1), GoodTagID: intp(1), CounterMax: floatp(999)},
+		`[{"operation":"taglio","asset_id":1},{"operation":"piega","asset_id":1,"total_tag_id":4,"counter_max":50},
+		{"operation":"imballo","total_tag_id":3},{"operation":"etichetta"}]`)
+	tags := func(when string, want ...string) {
+		t.Helper()
+		now, err := st.Operations(ctx, 1, o.ID)
+		must(t, err)
+		for i := range now {
+			g, tot, s := 0, 0, 0
+			for _, x := range []struct {
+				from *int
+				to   *int
+			}{{now[i].GoodTagID, &g}, {now[i].TotalTagID, &tot}, {now[i].ScrapTagID, &s}} {
+				if x.from != nil {
+					*x.to = *x.from
+				}
+			}
+			if got := fmt.Sprintf("%d/%d/%d max %g", g, tot, s, now[i].CounterMax); got != want[i] {
+				t.Errorf("%s, %s counts with %s, want %s", when, now[i].Name, got, want[i])
+			}
+		}
+	}
+	all := func(asset int) map[int64]int {
+		m := map[int64]int{}
+		for i := range ops {
+			m[ops[i].ID] = asset
+		}
+		return m
+	}
+	none := "0/0/0 max 0"
+	tags("made", "1/0/0 max 999", "0/4/0 max 50", "0/3/0 max 0", none)
+	move(t, conn, all(2))
+	tags("on a machine without counters", none, none, "0/3/0 max 0", none)
+	// Given to the machine later, they reach what waits on it.
+	c := MachineCounters{GoodTagID: intp(2), CounterMax: 10}
+	must(t, st.SetMachineCounters(ctx, 1, 2, c))
+	tags("the machine's counters set", "2/0/0 max 10", "2/0/0 max 10", "0/3/0 max 0", "2/0/0 max 10")
+	_, err := st.UpdateOrder(ctx, 1, o.ID, &OrderInput{Quantity: floatp(120)})
+	must(t, err)
+	tags("after a change of quantity", "2/0/0 max 10", "2/0/0 max 10", "0/3/0 max 0", "2/0/0 max 10")
+	move(t, conn, all(1))
+	tags("back", "1/0/0 max 999", "0/4/0 max 50", "0/3/0 max 0", "1/0/0 max 999")
+
+	for name, err := range map[string]error{
+		"another organization's machine": st.SetMachineCounters(ctx, 1, 3, c),
+		"another organization's tag":     st.SetMachineCounters(ctx, 1, 2, MachineCounters{GoodTagID: intp(5)}),
+		"a negative rollover":            st.SetMachineCounters(ctx, 1, 2, MachineCounters{CounterMax: -1}),
+	} {
+		if err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+}
+
+// An order started while its change was being saved: the change is
+// refused, what runs is not made again.
+func TestAChangeDoesNotUndoAStart(t *testing.T) {
+	st, conn := planStore(t)
+	ctx := context.Background()
+	o, ops := routedOrder(t, st, &OrderInput{Code: strp("P"), Quantity: floatp(100)}, `[{"operation":"taglio","asset_id":1}]`)
+	err := whileUncommitted(t, conn, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE production_orders SET status = 'running' WHERE id = $1`, o.ID)
+		return err
+	}, func() error {
+		_, err := st.UpdateOrder(ctx, 1, o.ID, &OrderInput{Item: strp("ALTRO"), Quantity: floatp(5)})
+		return err
+	})
+	var conflict *ConflictError
+	if !errors.As(err, &conflict) {
+		t.Errorf("changed while it started: %v", err)
+	}
+	got, err := st.GetOrder(ctx, 1, o.ID)
+	must(t, err)
+	now, err := st.Operations(ctx, 1, o.ID)
+	must(t, err)
+	if got.Item != "" || got.Quantity != 100 || len(now) != 1 || now[0].ID != ops[0].ID {
+		t.Errorf("the order after a refused change: %q %v, operations %+v", got.Item, got.Quantity, now)
+	}
+}

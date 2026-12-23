@@ -208,55 +208,6 @@ func orderHasOperations(ctx context.Context, q querier, orderID int64) bool {
 	return q.QueryRowContext(ctx, `SELECT 1 FROM production_order_operations WHERE order_id = $1 LIMIT 1`, orderID).Scan(&one) == nil
 }
 
-// replaceOperations makes an order's operations from its routing (the
-// order has not started): the previous ones are dropped. An operation on
-// the order's machine without counter tags of its own reads the order's.
-func replaceOperations(ctx context.Context, q querier, o *Order, steps []RoutingStep) error {
-	// The custom values an operation was given since (the values routes)
-	// stay with its position when the step brings none.
-	kept := map[int][]byte{}
-	if rows, err := q.QueryContext(ctx, `SELECT position, custom FROM production_order_operations WHERE order_id = $1 AND custom <> '{}'`, o.ID); err == nil {
-		for rows.Next() {
-			var pos int
-			var raw []byte
-			if rows.Scan(&pos, &raw) == nil {
-				kept[pos] = raw
-			}
-		}
-		_ = rows.Close()
-	}
-	if _, err := q.ExecContext(ctx, `DELETE FROM production_order_operations WHERE order_id = $1`, o.ID); err != nil {
-		return err
-	}
-	stages := Stages(steps)
-	for i := range steps {
-		st := &steps[i]
-		qty := o.Quantity
-		if st.Quantity != nil {
-			qty = *st.Quantity
-		}
-		good, total, scrap, max := st.GoodTagID, st.TotalTagID, st.ScrapTagID, st.CounterMax
-		if good == nil && total == nil && scrap == nil && st.AssetID != nil && o.AssetID != nil && *st.AssetID == *o.AssetID {
-			good, total, scrap = o.GoodTagID, o.TotalTagID, o.ScrapTagID
-			if max == 0 {
-				max = o.CounterMax
-			}
-		}
-		custom := customfields.Encode(st.Custom)
-		if len(st.Custom) == 0 && kept[i+1] != nil {
-			custom = kept[i+1]
-		}
-		if _, err := q.ExecContext(ctx, `INSERT INTO production_order_operations (org_id, order_id, position, seq, stage, name, work_center,
-			asset_id, setup_time_s, run_time_s, quantity, good_tag_id, total_tag_id, scrap_tag_id, counter_max, external_ref, custom)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
-			o.OrgID, o.ID, i+1, st.Step, stages[i], st.Operation, st.WorkCenter, nullInt(st.AssetID), st.SetupS, st.RunS, qty,
-			nullInt(good), nullInt(total), nullInt(scrap), max, st.ExternalRef, custom); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // opStates reads the stage logic's view of an order's operations.
 func opStates(ctx context.Context, q querier, orderID int64) ([]OpState, error) {
 	rows, err := q.QueryContext(ctx, `SELECT id, stage, status, good_qty, scrap_qty FROM production_order_operations
