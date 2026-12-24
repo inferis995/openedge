@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import i18n from '@/i18n';
 import {
-    buildChange, changesOf, decimalsIn, estimateSpace, formatBytes, mostPerDay, NEW_TAG_STORAGE, splitTime, storageErrors, storageState,
+    buildChange, changesOf, decimalsIn, estimateSpace, everyOneStored, formatBytes, mostPerDay, NEW_TAG_STORAGE, splitTime, storageErrors, storageState,
     storageWords, timeWords, withMode, type StorageValue,
 } from './storageSettings';
 
@@ -14,10 +14,10 @@ describe('the settings in words', () => {
     it('say when a value is stored', () => {
         expect(words({ deadband: 0.5, min_interval_ms: 1000 })).toBe('Salva quando cambia di almeno 0,5\u00a0°C, non più di una volta al secondo, e comunque ogni 10 minuti.');
         expect(words({})).toBe('Salva quando cambia, e comunque ogni 10 minuti.');
-        expect(words({ min_interval_ms: 5000, max_interval_s: 3600 })).toBe('Salva quando cambia, non più di una volta ogni 5 secondi, e comunque ogni 1 ora.');
+        expect(words({ min_interval_ms: 5000, max_interval_s: 3600 })).toBe('Salva quando cambia, non più di una volta ogni 5 secondi, e comunque ogni ora.');
         expect(words({ max_interval_s: 0 })).toBe('Salva quando cambia. Finché resta fermo non scrive niente.');
         expect(words({ mode: 'all' })).toBe('Salva ogni lettura che arriva.');
-        expect(words({ mode: 'interval', min_interval_ms: 60_000 })).toBe('Salva una lettura ogni 1 minuto, che il valore cambi o no.');
+        expect(words({ mode: 'interval', min_interval_ms: 60_000 })).toBe('Salva una lettura ogni minuto, che il valore cambi o no.');
         expect(words({ historize: false })).toBe('Non viene salvato: del tag si vede solo il valore attuale.');
         expect(storageWords(v({ deadband: 0.5 }), temp, 600, 'en', en)).toBe('Stores when it changes by at least 0.5\u00a0°C, and in any case every 10 minutes.');
     });
@@ -26,7 +26,7 @@ describe('the settings in words', () => {
     });
     it('follow the longest interval of the installation', () => {
         expect(words({}, temp, 0)).toBe('Salva quando cambia. Finché resta fermo non scrive niente.');
-        expect(words({ max_interval_s: 60 }, temp, 0)).toBe('Salva quando cambia, e comunque ogni 1 minuto.');
+        expect(words({ max_interval_s: 60 }, temp, 0)).toBe('Salva quando cambia, e comunque ogni minuto.');
     });
 });
 
@@ -71,13 +71,33 @@ describe('a change', () => {
 });
 
 describe('what a tag makes', () => {
+    const now = Date.UTC(2026, 11, 24), old = now - 3 * 86400e3;
+    const s = (o: Partial<Parameters<typeof storageState>[0]>, max = 600) =>
+        storageState({ historize: true, readings_24h: 3, last_at: now - 1000, mode: 'change', max_interval_s: null, ...o }, now, max);
     it('is worth a look when it is nothing, or far too much', () => {
-        const s = (readings_24h: number, last_at: number | null = 1, historize = true) => storageState({ historize, readings_24h, last_at });
-        expect(s(0, null)).toBe('never');
-        expect(s(0)).toBe('silent');
-        expect(s(3)).toBe('ok');
-        expect(s(500_000)).toBe('many');
-        expect(s(500_000, 1, false)).toBe('off');
+        expect(s({})).toBe('ok');
+        expect(s({ readings_24h: 0, last_at: null })).toBe('never');
+        expect(s({ readings_24h: 0, last_at: old })).toBe('silent');
+        expect(s({ readings_24h: 500_000 })).toBe('many');
+        expect(s({ readings_24h: 500_000, historize: false })).toBe('off');
+    });
+    it('is not silent when it has nothing to say', () => {
+        // Stored on change only, a valve that did not move wrote nothing.
+        expect(s({ readings_24h: 0, last_at: old, max_interval_s: 0 })).toBe('ok');
+        expect(s({ readings_24h: 0, last_at: old }, 0)).toBe('ok');
+        expect(s({ readings_24h: 0, last_at: old, max_interval_s: 0, mode: 'interval' })).toBe('silent');
+        // Written, but not in the hourly summaries yet.
+        expect(s({ readings_24h: 0 })).toBe('ok');
+    });
+    it('is all stored when it arrives every eight hours', () => {
+        const lab = { historize: true, readings_24h: 3 }, plc = { historize: true, readings_24h: 5000 };
+        expect(everyOneStored(lab, v({ deadband: 0.5 }), 600)).toBe(true);
+        expect(everyOneStored(lab, v({ mode: 'all' }), 600)).toBe(true);
+        expect(everyOneStored(plc, v({}), 600)).toBe(false);
+        // Only when it changes: one like the last is left out.
+        expect(everyOneStored(lab, v({ max_interval_s: 0 }), 600)).toBe(false);
+        expect(everyOneStored(lab, v({ mode: 'interval', min_interval_ms: 86_400_000 }), 600)).toBe(false);
+        expect(everyOneStored({ historize: true, readings_24h: 0 }, v({}), 600)).toBe(false);
     });
     it('takes about a hundred bytes a reading', () => {
         expect(estimateSpace(1_000_000, 90)).toEqual({ day: 1e8, kept: 9e9, days: 90, forever: false });

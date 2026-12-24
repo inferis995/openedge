@@ -53,6 +53,7 @@ const InventoryPage = lazyPage(() => import('@/pages/InventoryPage'));
 const TagsPage = lazyPage(() => import('@/pages/TagsPage'));
 const TrendPage = lazyPage(() => import('@/pages/TrendPage'));
 const HistoryPage = lazyPage(() => import('@/pages/HistoryPage'));
+const HistoryStoragePage = lazyPage(() => import('@/pages/HistoryStoragePage'));
 const MqttMonitorPage = lazyPage(() => import('@/pages/MqttMonitorPage'));
 const AlarmsPage = lazyPage(() => import('@/pages/AlarmsPage'));
 const AlarmKpiPage = lazyPage(() => import('@/pages/AlarmKpiPage'));
@@ -277,6 +278,7 @@ function App() {
                     <Route path="/energy" element={<EnergyDashboardPage />} />
                     <Route path="/energy/meters" element={<EnergyMetersPage />} />
                     <Route path="/history" element={<HistoryPage />} />
+                    <Route path="/history-storage" element={<HistoryStoragePage />} />
                     <Route path="/alarms" element={<AlarmsPage />} />
                     <Route path="/alarm-kpis" element={<AlarmKpiPage />} />
                     <Route path="/alarms/:id" element={<AlarmDetailPage />} />

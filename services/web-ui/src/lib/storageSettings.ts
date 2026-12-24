@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import type { StorageChange, StorageMode, TagStorage } from '@/api/history';
+import type { Tag } from '@/types';
 import { formatDuration, formatLocale, formatNumber, withUnit } from '@/lib/historyFormat';
 
 /**
@@ -22,6 +23,23 @@ export const DEFAULT_MAX_INTERVAL_S = 600;
 export const NEW_TAG_STORAGE: StorageValue = {
     historize: true, mode: 'change', deadband: 0, min_interval_ms: 0, max_interval_s: null, trend_line: 'auto',
 };
+
+type TagFields = Pick<Tag, 'historize' | 'historize_mode' | 'historize_deadband' | 'historize_min_interval_ms' | 'historize_max_interval_s' | 'trend_line'>;
+
+/** The settings as the tags' own API names them. */
+export const storageOfTag = (tag: Partial<TagFields>): StorageValue => ({
+    historize: tag.historize ?? false,
+    mode: tag.historize_mode ?? 'change',
+    deadband: tag.historize_deadband ?? 0,
+    min_interval_ms: tag.historize_min_interval_ms ?? 0,
+    max_interval_s: tag.historize_max_interval_s ?? null,
+    trend_line: tag.trend_line ?? 'auto',
+});
+
+export const tagFields = (v: StorageValue): TagFields => ({
+    historize: v.historize, historize_mode: v.mode, historize_deadband: v.deadband,
+    historize_min_interval_ms: v.min_interval_ms, historize_max_interval_s: v.max_interval_s, trend_line: v.trend_line,
+});
 
 /** A text or a state either changes or it does not: only a measure moves by an amount. */
 export const hasDeadband = (tag: TagKind) => tag.data_type !== 'BOOL' && tag.data_type !== 'STRING';
@@ -52,18 +70,24 @@ function rate(ms: number, lang: string, t: Translate): string {
     return n === 1 && unit !== 'ms' ? t(`historyStorage.words.once_${unit}`) : t('historyStorage.words.once_every', { time: timeWords(ms, lang, t) });
 }
 
+/** "ogni minuto", or "ogni 10 minuti". */
+function every(ms: number, lang: string, t: Translate): string {
+    const { n, unit } = splitTime(ms, ['ms', 's', 'min', 'h', 'd']);
+    return n === 1 && unit !== 'ms' ? t(`historyStorage.words.every_${unit}`) : t('historyStorage.words.once_every', { time: timeWords(ms, lang, t) });
+}
+
 /** What the settings do, in a sentence or two. */
 export function storageWords(v: StorageValue, tag: TagKind, defaultMaxS: number, lang: string, t: Translate): string {
     if (!v.historize) return t('historyStorage.words.off');
     const min = v.min_interval_ms;
-    if (v.mode === 'interval') return min > 0 ? t('historyStorage.words.interval', { time: timeWords(min, lang, t) }) : t('historyStorage.words.interval_missing');
+    if (v.mode === 'interval') return min > 0 ? t('historyStorage.words.interval', { every: every(min, lang, t) }) : t('historyStorage.words.interval_missing');
     if (v.mode === 'all') return min > 0 ? t('historyStorage.words.all_at_most', { rate: rate(min, lang, t) }) : t('historyStorage.words.all');
     const parts = [hasDeadband(tag) && v.deadband > 0
         ? t('historyStorage.words.change_by', { amount: withUnit(formatNumber(v.deadband, decimalsIn(v.deadband), lang), tag.unit) })
         : t('historyStorage.words.change')];
     if (min > 0) parts.push(t('historyStorage.words.at_most', { rate: rate(min, lang, t) }));
     const max = v.max_interval_s ?? defaultMaxS;
-    if (max > 0) parts.push(t('historyStorage.words.at_least', { time: timeWords(max * 1000, lang, t) }));
+    if (max > 0) parts.push(t('historyStorage.words.at_least', { every: every(max * 1000, lang, t) }));
     return `${parts.join(', ')}.${max > 0 ? '' : ` ${t('historyStorage.words.never_repeats')}`}`;
 }
 
@@ -86,6 +110,10 @@ export function storageErrors(v: StorageDraft): Partial<Record<'deadband' | 'min
     }
     return out;
 }
+
+/** Whether a tag of a form can be saved with the settings it has: what is not stored has none to be wrong. */
+export const storageReady = (tag: Partial<TagFields>): boolean =>
+    !tag.historize || Object.keys(storageErrors(storageOfTag(tag))).length === 0;
 
 /** Fits the other settings to a mode: "every reading" has no shortest interval, that is what "one each" is for. */
 export function withMode<T extends StorageDraft>(v: T, mode: StorageMode): T {
@@ -120,11 +148,16 @@ export type StorageState = 'off' | 'never' | 'silent' | 'many' | 'ok';
 export const MANY_PER_DAY = 90_000;
 
 /** What there is to look at about a tag: nothing stored though it should be, or far too much. */
-export function storageState(tag: Pick<TagStorage, 'historize' | 'readings_24h' | 'last_at'>): StorageState {
+export function storageState(
+    tag: Pick<TagStorage, 'historize' | 'readings_24h' | 'last_at' | 'mode' | 'max_interval_s'>, now: number, defaultMaxS: number,
+): StorageState {
     if (!tag.historize) return 'off';
     if (tag.last_at === null) return 'never';
-    if (tag.readings_24h === 0) return 'silent';
-    return tag.readings_24h > MANY_PER_DAY ? 'many' : 'ok';
+    if (tag.readings_24h > MANY_PER_DAY) return 'many';
+    if (now - tag.last_at < TIME_UNITS.d) return 'ok';
+    // Stored only when it changes, a day without a row says nothing.
+    const longest = tag.max_interval_s ?? defaultMaxS;
+    return tag.mode === 'change' && (longest === 0 || longest > 86_400) ? 'ok' : 'silent';
 }
 
 /** Of a reading on disk with its index, before TimescaleDB compresses it. */
@@ -147,3 +180,18 @@ export function formatBytes(bytes: number, lang: string): string {
 /** The most readings a day the settings let through, when they set a limit. */
 export const mostPerDay = (v: StorageValue): number | null =>
     (v.historize && v.min_interval_ms > 0 ? Math.floor(TIME_UNITS.d / v.min_interval_ms) : null);
+
+/**
+ * Whether the readings of a tag arrive so rarely that the settings store
+ * every one of them, the same or not. Arriving more often, a tag stored on
+ * change would have a row at least every longest interval: fewer rows than
+ * that means fewer readings.
+ */
+export function everyOneStored(now: Pick<TagStorage, 'historize' | 'readings_24h'>, v: StorageValue, defaultMaxS: number): boolean {
+    if (!now.historize || !v.historize || now.readings_24h <= 0) return false;
+    const apart = 86_400 / now.readings_24h;
+    if (apart < 1800 || apart * 1000 < v.min_interval_ms) return false;
+    if (v.mode !== 'change') return true;
+    const longest = v.max_interval_s ?? defaultMaxS;
+    return longest > 0 && apart >= 2 * longest;
+}

@@ -59,10 +59,13 @@ export interface Tag {
     // For MQTT tags whose payload is JSON: dotted path to the field to extract
     // (e.g. "temp" or "data.temperature"). Empty/undefined = whole payload.
     json_path?: string | null;
-    historize_interval_ms?: number;
+    // When its readings are stored: see lib/storageSettings.
+    historize_mode?: 'change' | 'all' | 'interval';
     historize_deadband?: number;
-    deadband_mode?: 'absolute' | 'percent';
-    deadband_value?: number;
+    historize_min_interval_ms?: number;
+    /** null: the installation's. */
+    historize_max_interval_s?: number | null;
+    trend_line?: 'auto' | 'linear' | 'step';
     // EU Scaling — raw-to-engineering-unit conversion applied at ingestion.
     scaling_enabled?: boolean;
     scaling_raw_min?: number;
@@ -128,7 +131,11 @@ export interface CreateTagDto {
     alias?: string;
     data_type: 'BOOL' | 'INT' | 'REAL' | 'DINT' | 'STRING';
     historize: boolean;
-    deadband_value?: number;
+    historize_mode?: Tag['historize_mode'];
+    historize_deadband?: number;
+    historize_min_interval_ms?: number;
+    historize_max_interval_s?: number | null;
+    trend_line?: Tag['trend_line'];
     json_path?: string; // MQTT only — empty = whole payload
     // EU Scaling
     scaling_enabled?: boolean;
