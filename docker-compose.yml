@@ -400,8 +400,6 @@ services:
     security_opt:
       - no-new-privileges:true
     container_name: openedge-engine-historian
-    # Time to write the values still in its queue.
-    stop_grace_period: 40s
     environment:
       DB_HOST: postgres
       DB_PORT: ${DB_PORT:-5432}

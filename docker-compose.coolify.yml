@@ -230,7 +230,6 @@ services:
       context: .
       dockerfile: services/engine-historian/Dockerfile
     image: openedge-engine-historian:latest
-    stop_grace_period: 40s
     security_opt:
       - no-new-privileges:true
     environment:
