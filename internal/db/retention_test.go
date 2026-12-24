@@ -34,26 +34,9 @@ type retentionDB struct {
 
 func newRetentionDB(t *testing.T) *retentionDB {
 	t.Helper()
-	dsn := os.Getenv("OPENEDGE_TEST_DSN")
-	if dsn == "" {
-		t.Skip("OPENEDGE_TEST_DSN not set")
-	}
-	db, err := sql.Open("postgres", dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
+	db := timescaleTestDB(t)
 	r := &retentionDB{T: t, db: db, ctx: context.Background()}
-	var available bool
-	if err := db.QueryRowContext(r.ctx,
-		`SELECT EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'timescaledb')`).Scan(&available); err != nil {
-		t.Fatal(err)
-	}
-	if !available {
-		t.Skip("this Postgres has no TimescaleDB")
-	}
 	for _, q := range []string{
-		`CREATE EXTENSION IF NOT EXISTS timescaledb`,
 		`DROP MATERIALIZED VIEW IF EXISTS tag_history_1h`,
 		`DROP MATERIALIZED VIEW IF EXISTS tag_history_1m`,
 		`DROP TABLE IF EXISTS tag_history, global_settings CASCADE`,
@@ -172,4 +155,32 @@ func TestHistorianRetentionAgainstTimescale(t *testing.T) {
 	if err := SetHistorianRetention(r.ctx, r.db, 3651); err == nil {
 		t.Error("a window over the maximum was accepted")
 	}
+}
+
+// timescaleTestDB is the test server's database with TimescaleDB on; a plain
+// Postgres skips.
+func timescaleTestDB(t *testing.T) *sql.DB {
+	t.Helper()
+	dsn := os.Getenv("OPENEDGE_TEST_DSN")
+	if dsn == "" {
+		t.Skip("OPENEDGE_TEST_DSN not set")
+	}
+	db, err := sql.Open("postgres", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	ctx := context.Background()
+	var available bool
+	if err := db.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'timescaledb')`).Scan(&available); err != nil {
+		t.Fatal(err)
+	}
+	if !available {
+		t.Skip("this Postgres has no TimescaleDB")
+	}
+	if _, err := db.ExecContext(ctx, `CREATE EXTENSION IF NOT EXISTS timescaledb`); err != nil {
+		t.Fatal(err)
+	}
+	return db
 }
