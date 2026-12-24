@@ -247,6 +247,8 @@ inhibit_rules:
     target_matchers: [alertname=~"HistorianDatabaseDown|HistorianStuck|HistorianQueueFilling|HistorianSilent|APIErrors|APIHighLatency|ReplicationBroken"]
   - source_matchers: [alertname="HistorianDown"]
     target_matchers: [alertname="HistorianSilent"]
+  - source_matchers: [alertname="HistorianDatabaseDown"]
+    target_matchers: [alertname=~"HistorianStuck|HistorianQueueFilling"]
   - source_matchers: [alertname="MQTTBrokerDown"]
     target_matchers: [alertname=~"CoreAPIDisconnectedFromBroker|HistorianDisconnectedFromBroker|HistorianSilent|AllGatewaysOffline|GatewaysOffline"]
   - source_matchers: [alertname="AllGatewaysOffline"]

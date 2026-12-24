@@ -468,14 +468,14 @@ groups:
           description: "The reason is in Settings → Backup and in core-api's log. The previous backups are still there."
           runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#backupfailed"
 
-      # One and a half times the configured interval when core-api exports it,
-      # otherwise 36 hours: the default schedule is one backup a day.
+      # One and a half times the longest wait in the configured schedule; 36
+      # hours (one backup a day) while core-api does not know it.
       - alert: BackupStale
         expr: |
           openedge_backup_enabled == 1
           and openedge_backup_last_success_timestamp_seconds > 0
           and time() - openedge_backup_last_success_timestamp_seconds
-            > (1.5 * openedge_backup_interval_seconds or openedge_backup_enabled * 0 + 36 * 3600)
+            > (1.5 * (openedge_backup_interval_seconds > 0) or openedge_backup_enabled * 0 + 36 * 3600)
         for: 30m
         labels:
           severity: warning

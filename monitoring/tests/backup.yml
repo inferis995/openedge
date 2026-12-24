@@ -27,6 +27,8 @@ tests:
         values: '1x600'
       - series: 'openedge_backup_last_run_failed{job="openedge-api"}'
         values: '0x288 1x312'
+      - series: 'openedge_backup_interval_seconds{job="openedge-api"}'
+        values: '0x600'
       - series: 'openedge_backup_last_success_timestamp_seconds{job="openedge-api"}'
         values: '300x600'
     promql_expr_test:
