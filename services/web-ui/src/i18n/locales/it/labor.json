@@ -29,7 +29,7 @@
     "stop": "Ferma",
     "stop_all": "Ferma tutto",
     "start_title": "Inizia",
-    "scan_placeholder": "Codice ordine, fase o ordine di lavoro",
+    "scan_placeholder": "Scansiona o scrivi il codice",
     "scan_target_first": "Prima scansiona l'ordine o la fase, poi scegli l'attività.",
     "badge_on_panel": "Il badge si usa sul pannello condiviso della macchina.",
     "scan_failed": "Codice non riconosciuto",

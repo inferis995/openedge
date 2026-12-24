@@ -155,7 +155,7 @@ function DefectCatalog({ manager }: { manager: boolean }) {
                         <TableBody>
                             {rows.map((d) => (
                                 <TableRow key={d.id}>
-                                    <TableCell className="font-mono text-xs">{d.code}</TableCell>
+                                    <TableCell><span className="font-mono text-xs">{d.code}</span></TableCell>
                                     <TableCell className={d.active ? 'font-medium' : 'text-muted-foreground'}><span>{d.name}{!d.active && <Badge variant="outline" className="ml-2">{t('qnc.settings.inactive')}</Badge>}</span></TableCell>
                                     <TableCell>{t(`qnc.six_m.${d.category}`)}</TableCell><TableCell>{t(`qnc.severity.${d.severity}`)}</TableCell>
                                     {manager && <TableCell className="text-right">

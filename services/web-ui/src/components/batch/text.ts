@@ -1,9 +1,14 @@
 // What the batch pages say in words: limits, conditions, how a phase ends,
-// the events of the record. Pure functions, no component here.
+// the events of the record, whether it exists. Pure functions, no component here.
+import { isAxiosError } from 'axios';
 import type { TFunction } from 'i18next';
 import type { Batch, BatchEvent, Condition, Phase, PhaseRun, Procedure, RecordField, Write } from '@/api/batch';
 import { formatDuration } from '@/lib/mes';
 import { fmtNum } from '@/lib/mesFormat';
+
+export const isMissing = (e: unknown) => isAxiosError(e) && e.response?.status === 404;
+/** The usual three tries, but none for what does not exist: it can be said at once. */
+export const retryUnlessMissing = (failures: number, e: Error) => failures < 3 && !isMissing(e);
 
 /** "4,2", as an Italian keypad writes it, with the dot the server reads. */
 export const typed = (s: string) => (/^\s*-?\d*,\d*$/.test(s) ? s.replace(',', '.') : s);
@@ -135,7 +140,7 @@ export function eventText(t: TFunction, e: BatchEvent, b: Batch): string {
             parts.push(`${s('name') || s('key')}: ${t('batch.was', { to: [shown(s('to')), s('unit')].filter(Boolean).join(' '), from: shown(s('from')) })}`, s('reason'));
             break;
         case 'material':
-            parts.push(s('name'), `${fmtNum(Number(s('quantity')), 3)} ${s('uom')}`.trim(), s('lot') && `${t('batch.lot')} ${s('lot')}`);
+            parts.push(s('name'), `${fmtNum(Number(s('quantity')), 3)} ${s('uom')}`.trim(), s('lot') && `${lowerFirst(t('batch.lot'))} ${s('lot')}`);
             break;
         default:
             parts.push(s('resolution'), s('text'), s('comment'), s('reason'));

@@ -283,7 +283,7 @@
             "sites_online": "Siti in linea",
             "n_of": "{{n}} di {{total}}"
         },
-        "now": "adesso",
+        "now": "Adesso",
         "fdd": {
             "help": "Guasti degli impianti HVAC trovati dalle regole e dal rilevatore che apprende, ordinati per quanto costano all'ora in energia sprecata.",
             "units_link": "Unità e regole",
@@ -453,7 +453,7 @@
             "kpi": {
                 "backlog": "Ordini aperti, assegnati, in corso o sospesi.",
                 "overdue": "Ordini aperti oltre la data di scadenza.",
-                "preventive": "Quota preventiva = ordini da piano / ordini completati. Sopra il 60 % la manutenzione è sotto controllo.",
+                "preventive": "Quanti degli ordini completati nascono da un piano. Sopra il 60 % la manutenzione è sotto controllo.",
                 "cost": "Manodopera (ore per tariffa) più i ricambi usati negli ordini completati."
             },
             "assets_help": "Ciò che va mantenuto, ogni quanto e quanto si guasta.",
@@ -573,8 +573,6 @@
             "steps_done": "{{done}} di {{total}} fatti",
             "start_first": "Inizia il lavoro per spuntare i passi.",
             "group": {"now": "In corso", "late": "In ritardo", "today": "Oggi", "later": "Prossimi", "none": "Senza scadenza"},
-            "worked": "Tempo di lavoro",
-            "logged": "Ore registrate",
             "less": "Mezz'ora in meno",
             "more": "Mezz'ora in più",
             "start": "Inizia il lavoro",

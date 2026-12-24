@@ -24,6 +24,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { TagSelect } from '@/components/mes/common';
 import { RowActions, type RowAction } from '@/components/table/RowActions';
 import { AddRow, FormSection, MissingNote, NotSafetyBanner, SeveritySelect, SwitchLine } from '@/components/sequences/common';
+import { useRunText } from '@/components/sequences/useRunText';
 import { useTagInfo } from '@/components/sequences/useTagInfo';
 import { formatTime } from '@/lib/sequences';
 import { cn } from '@/lib/utils';
@@ -51,12 +52,13 @@ function Cond({ c }: { c: CondState }) {
 function useEventDetail() {
     const { t, i18n } = useTranslation();
     const tag = useTagInfo();
+    const { writeError } = useRunText();
     return (ev: InterlockEvent, target: number | undefined): string => {
         const d = ev.detail ?? {};
         const num = (v: unknown) => (typeof v === 'number' ? tag.value(target, v) : String(v ?? ''));
         switch (ev.kind) {
             case 'trip': return t('sequences.interlocks.ev.trip', { condition: d.condition });
-            case 'safe_write': return d.ok ? num(d.value) : t('sequences.interlocks.safe_not_written', { error: d.error ?? '' });
+            case 'safe_write': return d.ok ? num(d.value) : t('sequences.interlocks.safe_not_written', { error: writeError(String(d.error ?? '')) });
             case 'blocked': return t('sequences.interlocks.ev.blocked', { value: num(d.value), condition: d.condition });
             case 'bypass': return t('sequences.interlocks.ev.bypass', { reason: d.reason, time: formatTime(String(d.until), i18n.language) });
             default: return Object.entries(d).map(([k, v]) => `${k}: ${String(v)}`).join(', ');
@@ -138,6 +140,7 @@ const InterlocksPage = () => {
     const canOperate = useCan('can_write_tags');
     const tag = useTagInfo();
     const eventDetail = useEventDetail();
+    const { writeError } = useRunText();
     const { data: list = [], isLoading, error, refetch } = useQuery({ queryKey: ['interlocks'], queryFn: interlocksApi.list, refetchInterval: 2000 });
 
     const [editing, setEditing] = useState<InterlockView | null>(null);
@@ -257,7 +260,7 @@ const InterlocksPage = () => {
                                     )}
                                     {bypassed && st.bypass_reason && <p>{t('sequences.interlocks.bypassed_for', { reason: st.bypass_reason })}</p>}
                                     {tripped && !st.safe_written && st.last_write_error && (
-                                        <p className="font-medium text-status-critical">{t('sequences.interlocks.safe_not_written', { error: st.last_write_error })}</p>
+                                        <p className="font-medium text-status-critical">{t('sequences.interlocks.safe_not_written', { error: writeError(st.last_write_error) })}</p>
                                     )}
                                 </div>
                                 <div className="flex flex-wrap items-start gap-2 lg:justify-end">
@@ -335,7 +338,7 @@ const InterlocksPage = () => {
                         <DialogDescription>{t('sequences.interlocks.bypass_warning')}</DialogDescription>
                     </DialogHeader>
                     <div className="grid gap-3">
-                        <Field label={t('sequences.interlocks.bypass_minutes')} htmlFor="bp-min" hint={t('sequences.interlocks.bypass_max', { hours: maxBypassHours })}>
+                        <Field label={t('sequences.interlocks.bypass_minutes')} htmlFor="bp-min" hint={t('sequences.interlocks.bypass_max', { count: maxBypassHours })}>
                             <Input id="bp-min" type="number" min={1} className="w-28 text-right" value={bypassMinutes} onChange={(e) => setBypassMinutes(Number(e.target.value))} />
                         </Field>
                         <Field label={t('sequences.interlocks.bypass_reason')} htmlFor="bp-why" hint={t('sequences.interlocks.bypass_reason_hint')}>

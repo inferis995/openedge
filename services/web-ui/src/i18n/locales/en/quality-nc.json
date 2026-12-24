@@ -25,7 +25,7 @@
     "load_failed": "Non-conformities not loaded",
     "action_failed": "Action not done",
     "title_field": "Title",
-    "title_placeholder": "E.g. burrs on the edge, dimension 12.5 out of tolerance",
+    "title_placeholder": "E.g. dimension 12.5 out of tolerance",
     "description": "Description",
     "source_field": "Source",
     "severity_field": "Severity",
@@ -73,7 +73,7 @@
     "days": "days",
     "last_days_one": "Last day",
     "last_days_other": "Last {{count}} days",
-    "search": "Search number, title, article, lot…",
+    "search": "Number, title, article or lot",
     "only_active": "Open",
     "mine": "Assigned to me",
     "all_sources": "All sources",
@@ -424,6 +424,7 @@
     "no_match_hint": "Remove a filter or change the search.",
     "times": "{{n}} times",
     "qty_from_defects": "Empty: the sum of the defects counts.",
-    "discard": "Discard"
+    "discard": "Discard",
+    "open_attachment_failed": "The attachment did not open"
   }
 }

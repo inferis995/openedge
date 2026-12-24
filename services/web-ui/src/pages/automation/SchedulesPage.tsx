@@ -348,7 +348,7 @@ function ScheduleRow({ s }: { s: Schedule }) {
             </TableCell>
             <TableCell>
                 <span className="block">
-                    {names.slice(0, 2).join(', ')}{names.length > 2 && ` ${t('auto.and_more', { n: names.length - 2 })}`}
+                    {names.slice(0, 2).join(', ')}{names.length > 2 && ` ${t('auto.and_more', { count: names.length - 2 })}`}
                     {s.scene_id ? <span className="block">{t('auto.a_scene')}</span> : names.length === 0 && '—'}
                 </span>
             </TableCell>

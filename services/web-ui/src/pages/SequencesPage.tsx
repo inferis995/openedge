@@ -10,6 +10,7 @@ import {
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { lasting } from '@/components/batch/text';
 import { useCan } from '@/components/batch/useCan';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
@@ -178,7 +179,7 @@ const SequencesPage = () => {
     };
     /** "2 di 5, Avvia il ventilatore" */
     const stepOf = (r: RunSummary) => t('sequences.seq.step_of', { n: Math.min(r.step + 1, r.steps), total: r.steps, name: r.step_name });
-    const elapsed = (r: RunSummary) => (r.ended_at ? formatDuration(Math.max(0, Math.round((Date.parse(r.ended_at) - Date.parse(r.started_at)) / 1000) * 1000)) : '—');
+    const elapsed = (r: RunSummary) => (r.ended_at ? lasting((Date.parse(r.ended_at) - Date.parse(r.started_at)) / 1000) : '—');
 
     return (
         <div className="space-y-6">

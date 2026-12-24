@@ -4,9 +4,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Check, CheckCircle2, Circle, CircleDot, Pause, Play, Square, XCircle } from '@/components/icons';
 
-import { formatDuration, RunCommand, sequencesApi, StepStatus } from '@/api/sequences';
+import { RunCommand, sequencesApi, StepStatus } from '@/api/sequences';
 import { showApiError } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
+import { lasting } from '@/components/batch/text';
 import { useCan } from '@/components/batch/useCan';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -14,6 +15,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { NotSafetyBanner } from '@/components/sequences/common';
+import { useRunText } from '@/components/sequences/useRunText';
 import { useTagInfo } from '@/components/sequences/useTagInfo';
 import { formatTime, RUN_TONE } from '@/lib/sequences';
 import { cn } from '@/lib/utils';
@@ -27,7 +29,7 @@ function StepIcon({ status }: { status: StepStatus }) {
     }
 }
 
-const span = (fromIso: string, to: number) => formatDuration(Math.max(0, Math.round((to - Date.parse(fromIso)) / 1000) * 1000));
+const span = (fromIso: string, to: number) => lasting((to - Date.parse(fromIso)) / 1000);
 
 /** A run of a sequence, live: each step, its phase, writes and timing; the
  * commands; the log. */
@@ -37,6 +39,7 @@ const SequenceRunPage = () => {
     const qc = useQueryClient();
     const canOperate = useCan('can_write_tags');
     const tag = useTagInfo();
+    const text = useRunText();
     const runId = Number(id);
     const { data: run, isLoading, error, refetch } = useQuery({
         queryKey: ['sequence-run', runId], queryFn: () => sequencesApi.run(runId), enabled: runId > 0,
@@ -69,23 +72,6 @@ const SequenceRunPage = () => {
     const current = run.definition.steps[run.step];
     const time = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleTimeString(i18n.language) : '');
     const waiting = run.status === 'running' && run.phase === 'confirm' && !!current;
-    /** A condition as people read it: the tags by name. */
-    const named = (expr: string) => expr.replace(/\bt(\d+)\b/g, (_, id: string) => tag.name(Number(id)));
-    const reason = (r: string) => {
-        if (r === 'operator') return t('sequences.run.by_operator');
-        const late = /^step "(.*)": "(.*)" not true within (\S+)$/.exec(r);
-        if (late) return t('sequences.run.not_true', { step: late[1], cond: named(late[2]), time: late[3] });
-        const refused = /^step "(.*)": write refused: (.*)$/.exec(r);
-        return refused ? t('sequences.run.refused', { step: refused[1], why: refused[2] }) : r;
-    };
-    // The engine writes its log in English: what is only a count or who did it is said again here.
-    const logDetail = (d: string) => {
-        const counts = d.match(/^(\d+) written, (\d+) refused$/);
-        if (counts) return t('sequences.run.counts', { written: counts[1], refused: counts[2] });
-        if (d.startsWith('api:user')) return t('sequences.run.by_operator');
-        if (d.startsWith('rule')) return t('sequences.run.by_rule');
-        return reason(d);
-    };
     const askAbort = async () => {
         if (await confirmAction({
             title: t('sequences.seq.abort_confirm', { name: run.definition.name }), description: t('sequences.seq.abort_confirm_desc'),
@@ -130,11 +116,11 @@ const SequenceRunPage = () => {
                 </Alert>
             )}
             {run.status === 'held' && run.held_reason && (
-                <Alert variant="warning"><Pause aria-hidden /><AlertDescription>{t('sequences.run.held', { reason: reason(run.held_reason) })}</AlertDescription></Alert>
+                <Alert variant="warning"><Pause aria-hidden /><AlertDescription>{text.outcome(run.held_reason, 'held')}</AlertDescription></Alert>
             )}
             {run.end_reason && (
                 <Alert variant={run.status === 'failed' ? 'destructive' : 'default'}>
-                    <XCircle aria-hidden /><AlertDescription>{t('sequences.run.ended', { reason: reason(run.end_reason) })}</AlertDescription>
+                    <XCircle aria-hidden /><AlertDescription>{text.outcome(run.end_reason, 'ended')}</AlertDescription>
                 </Alert>
             )}
 
@@ -167,14 +153,14 @@ const SequenceRunPage = () => {
                                         return (
                                             <li key={j} className={bad ? 'text-status-critical' : undefined}>
                                                 {bad
-                                                    ? t('sequences.run.write_failed', { tag: tag.name(w.tag_id), value: tag.value(w.tag_id, w.value), error: res.error ?? '' })
+                                                    ? t('sequences.run.write_failed', { tag: tag.name(w.tag_id), value: tag.value(w.tag_id, w.value), error: text.writeError(res.error ?? '') })
                                                     : t(res ? 'sequences.run.write_done' : 'sequences.run.write_todo', { tag: tag.name(w.tag_id), value: tag.value(w.tag_id, w.value) })}
                                             </li>
                                         );
                                     })}
-                                    {!!def?.delay_ms && <li>{t('sequences.run.then_wait', { d: formatDuration(def.delay_ms) })}</li>}
-                                    {def?.wait_until && <li>{t('sequences.seq.wait_until')} <span title={def.wait_until}>{named(def.wait_until)}</span></li>}
-                                    {s.detail && !s.writes.some((x) => !x.ok) && <li className="break-words text-foreground">{reason(s.detail)}</li>}
+                                    {!!def?.delay_ms && <li>{t('sequences.run.then_wait', { d: lasting(def.delay_ms / 1000) })}</li>}
+                                    {def?.wait_until && <li>{t('sequences.seq.wait_until')} <span title={def.wait_until}>{text.condition(def.wait_until)}</span></li>}
+                                    {s.detail && !s.writes.some((x) => !x.ok) && <li className="break-words text-foreground first-letter:uppercase">{text.stepReason(s.detail)?.why ?? s.detail}</li>}
                                 </ul>
                             </div>
                         </li>
@@ -186,16 +172,20 @@ const SequenceRunPage = () => {
                 <section className="space-y-3">
                     <h2 className="text-base font-semibold">{t('sequences.common.log')}</h2>
                     <ol className="divide-y rounded-lg border bg-card">
-                        {(run.log ?? []).map((ev) => (
-                            <li key={ev.id} className="flex flex-wrap gap-x-4 px-4 py-2 text-sm">
-                                <time dateTime={ev.at} title={formatTime(ev.at, i18n.language)} className="w-20 shrink-0 text-muted-foreground">{time(ev.at)}</time>
-                                <span className="min-w-0 flex-1 sm:w-64 sm:flex-none">
-                                    {ev.step >= 0 && <span className="text-muted-foreground">{t('sequences.run.step')} {ev.step + 1}: </span>}
-                                    {t(`sequences.run.kind.${ev.kind}`, { defaultValue: ev.kind.replace(/_/g, ' ') })}
-                                </span>
-                                <span className="min-w-0 break-words text-muted-foreground max-sm:basis-full max-sm:pl-24 sm:flex-1">{logDetail(ev.detail)}</span>
-                            </li>
-                        ))}
+                        {(run.log ?? []).map((ev) => {
+                            const step = ev.step >= 0 ? run.definition.steps[ev.step] : undefined;
+                            const detail = text.logDetail(ev, step?.name);
+                            return (
+                                <li key={ev.id} className="grid grid-cols-[5rem_minmax(0,1fr)] gap-x-4 px-4 py-2 text-sm sm:grid-cols-[5rem_15rem_minmax(0,1fr)]">
+                                    <time dateTime={ev.at} title={formatTime(ev.at, i18n.language)} className="text-muted-foreground">{time(ev.at)}</time>
+                                    <span>{t(`sequences.run.kind.${ev.kind}`, { defaultValue: ev.kind.replace(/_/g, ' ') })}</span>
+                                    <span className="break-words max-sm:col-start-2">
+                                        {step && <span className="block">{ev.step + 1}. {step.name}</span>}
+                                        {detail && <span className="block text-muted-foreground first-letter:uppercase">{detail}</span>}
+                                    </span>
+                                </li>
+                            );
+                        })}
                     </ol>
                 </section>
             )}

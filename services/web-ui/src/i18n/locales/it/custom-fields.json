@@ -158,7 +158,6 @@
       "line": "Riga {{n}}"
     },
     "options": {
-      "color": "Colore",
       "color_of": "Colore di {{what}}",
       "label": "Etichetta",
       "label_en": "Etichetta (inglese)",
@@ -187,7 +186,9 @@
       "added": "Aggiunti {{count}} campi",
       "skipped": "{{count}} erano già presenti e non sono stati toccati.",
       "failed": "Modello non aggiunto",
-      "add_one": "Aggiungi {{count}} campo"
+      "add_one": "Aggiungi {{count}} campo",
+      "added_one": "Aggiunto {{count}} campo",
+      "skipped_one": "{{count}} era già presente e non è stato toccato."
     },
     "settings": {
       "new": "Nuovo campo",
@@ -288,9 +289,14 @@
       "create": "Crea campo",
       "rules": "Regole",
       "look": "Nei moduli",
-      "section_help": "Raggruppa i campi sotto un titolo."
+      "section_help": "Raggruppa i campi sotto un titolo.",
+      "records_one": "{{count}} record con un valore",
+      "records_kept_one": "{{count}} record conserva il suo valore",
+      "deleted_kept_one": "Il valore di {{count}} record resta salvato.",
+      "delete_desc_used_one": "{{count}} record ha un valore in questo campo. Sparirà da moduli, elenchi e report."
     },
-    "color": {"red": "Rosso", "orange": "Arancione", "amber": "Ambra", "green": "Verde", "teal": "Petrolio", "blue": "Blu", "violet": "Viola", "magenta": "Magenta", "grey": "Grigio", "black": "Nero", "light": "Chiaro"}
+    "color": {"red": "Rosso", "orange": "Arancione", "amber": "Ambra", "green": "Verde", "teal": "Petrolio", "blue": "Blu", "violet": "Viola", "magenta": "Magenta", "grey": "Grigio", "black": "Nero", "light": "Chiaro"},
+    "email_placeholder": "nome@azienda.it"
   },
   "articles": {
     "title": "Articoli",

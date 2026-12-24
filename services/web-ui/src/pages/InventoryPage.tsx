@@ -180,7 +180,7 @@ export function InventoryPage() {
                                         <TableCell><StatusBadge tone={TONE[h]}>{t(`inventoryPage.health_${h}`)}</StatusBadge></TableCell>
                                         <TableCell className="whitespace-nowrap">{seen(d.health_seen_at)}</TableCell>
                                         <TableCell>{driverLabel(d.protocol)}</TableCell>
-                                        <TableCell className={d.endpoint && d.endpoint !== '—' ? 'font-mono text-xs' : 'text-muted-foreground'}>{d.endpoint || '—'}</TableCell>
+                                        <TableCell>{d.endpoint && d.endpoint !== '—' ? <span className="font-mono text-xs">{d.endpoint}</span> : <span className="text-muted-foreground">—</span>}</TableCell>
                                         <TableCell>
                                             <span className="block">{d.area}
                                                 <span className="block text-xs text-muted-foreground">{manyOrgs ? `${d.site}, ${d.organization}` : d.site}</span></span>

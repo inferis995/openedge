@@ -73,7 +73,7 @@ function costChart(months: QualityKpis['copq_by_month'], c: ChartTheme, name: (k
         ...base,
         tooltip: { ...base.tooltip, trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v: number) => money(v, currency, lang) },
         legend: { ...base.legend, show: used.length > 1, left: 0, top: 0, itemHeight: 10 },
-        grid: { left: 0, right: 8, top: used.length > 1 ? 36 : 12, bottom: 0, containLabel: true },
+        grid: { left: 0, right: 8, top: used.length > 1 ? 36 : 12, bottom: 0, outerBoundsMode: 'same', outerBoundsContain: 'axisLabel' },
         xAxis: themedAxis(c, { type: 'category', data: months.map((m) => month(m.month)), axisTick: { show: false } }),
         yAxis: themedAxis(c, { type: 'value', axisLabel: { formatter: (v: number) => new Intl.NumberFormat(lang, { style: 'currency', currency, maximumFractionDigits: 0 }).format(v) } }),
         series: used.map((k) => ({

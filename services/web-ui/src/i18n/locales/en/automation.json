@@ -167,9 +167,8 @@
         "day_fri": "Fri",
         "day_sat": "Sat",
         "day_sun": "Sun",
-        "trigger_occupancy": "occupancy",
+        "trigger_occupancy": "Occupancy",
         "activate_again": "Activate again",
-        "and_more": "and {{n}} more",
         "at_once": "At once",
         "inactive": "Not active",
         "clear_default": "Clear the default value",
@@ -212,7 +211,6 @@
         "missing_target": "at least one tag",
         "month": "Month",
         "more_tags": "First {{shown}} of {{total}} shown: type to narrow down.",
-        "more_written": "{{n}} more written",
         "never_written": "Nothing written yet",
         "remove_event": "Remove the change at {{at}}",
         "next_hint": "With the exceptions already applied.",
@@ -260,10 +258,16 @@
         "detail_forced": "Forced until {{until}}",
         "detail_forced_why": "Forced until {{until}}, reason: {{reason}}",
         "detail_held": "Held back by the override of {{by}} until {{until}}",
-        "detail_missed": "{{n}} changes not written: no server was running",
-        "detail_late": "Written late: {{n}} changes were due while no server was running",
         "error_timeout": "the driver did not respond",
         "easter_offset_unit": "days from Easter",
-        "more_days": "Several days"
+        "more_days": "Several days",
+        "and_more_one": "and one more",
+        "and_more_other": "and {{count}} more",
+        "detail_missed_one": "{{count}} change not written: no server was running",
+        "detail_missed_other": "{{count}} changes not written: no server was running",
+        "detail_late_one": "Written late: {{count}} change was due while no server was running",
+        "detail_late_other": "Written late: {{count}} changes were due while no server was running",
+        "more_written_one": "One more written",
+        "more_written_other": "{{count}} more written"
     }
 }

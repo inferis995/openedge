@@ -39,11 +39,14 @@ export function CapaStatusBadge({ status }: { status: Capa['status'] }) {
 }
 
 /** A due date: plain while there is time, a red box once it has passed. */
-export function DueDate({ at, overdue }: { at?: string; overdue?: boolean }) {
+/** inColumn: under a "Due" heading the date is enough, the sentence stays for who listens. */
+export function DueDate({ at, overdue, inColumn }: { at?: string; overdue?: boolean; inColumn?: boolean }) {
     const { t, i18n } = useTranslation();
     if (!at) return <span className="text-muted-foreground">—</span>;
     const date = new Date(at).toLocaleDateString(i18n.language);
-    return overdue ? <ToneBadge tone="critical">{t('qnc.overdue_on', { date })}</ToneBadge> : <>{date}</>;
+    if (!overdue) return <>{date}</>;
+    const said = t('qnc.overdue_on', { date });
+    return <ToneBadge tone="critical">{inColumn ? <><span aria-hidden>{date}</span><span className="sr-only">{said}</span></> : said}</ToneBadge>;
 }
 
 /**

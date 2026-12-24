@@ -25,7 +25,7 @@
     "load_failed": "Non conformità non caricate",
     "action_failed": "Azione non eseguita",
     "title_field": "Titolo",
-    "title_placeholder": "Es. bave sul bordo, quota 12,5 fuori tolleranza",
+    "title_placeholder": "Es. quota 12,5 fuori tolleranza",
     "description": "Descrizione",
     "source_field": "Origine",
     "severity_field": "Gravità",
@@ -73,7 +73,7 @@
     "days": "giorni",
     "last_days_one": "Ultimo giorno",
     "last_days_other": "Ultimi {{count}} giorni",
-    "search": "Cerca per numero, titolo, articolo, lotto…",
+    "search": "Numero, titolo, articolo o lotto",
     "only_active": "Aperte",
     "mine": "Assegnate a me",
     "all_sources": "Tutte le origini",
@@ -424,6 +424,7 @@
     "no_match_hint": "Togli un filtro o cambia la ricerca.",
     "times": "{{n}} volte",
     "qty_from_defects": "Vuota: vale la somma dei difetti.",
-    "discard": "Scarta"
+    "discard": "Scarta",
+    "open_attachment_failed": "L'allegato non si è aperto"
   }
 }
