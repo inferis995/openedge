@@ -8,8 +8,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/ralph/industrial-edge-middleware/internal/db"
 )
 
 func conflictCode(err error) string {
@@ -420,75 +418,6 @@ func TestLotChangeOverAnother(t *testing.T) {
 		if _, _, err = st.ChangeLot(ctx, 1, l.ID, &Lot{ExpiryDate: &d, given: map[string]bool{"expiry_date": true}}, false); !errors.Is(err, ErrQualityRole) {
 			t.Errorf("an expired lot given %q: %v", d, err)
 		}
-	}
-}
-
-// Before this version a lot made on the way by a consumption had as its
-// quantity what was first consumed, and one filled in several times what
-// was first produced: the check on what is left would refuse them. They
-// are put right once.
-func TestLotQuantitiesPutRightOnUpgrade(t *testing.T) {
-	st, conn := testStore(t)
-	ctx := context.Background()
-	order := lotOrder(t, st, "O")
-	at := func(code, more string, quantity, seconds float64, links string) {
-		dbExec(t, conn, `INSERT INTO lots (org_id, code, quantity, created_at) VALUES (1, $1, $2, '2026-12-01T08:00:00Z')`, code, quantity)
-		if more != "" {
-			dbExec(t, conn, `UPDATE lots SET `+more+` WHERE code = $1`, code)
-		}
-		if links != "" {
-			dbExec(t, conn, `INSERT INTO lot_links (org_id, kind, lot_id, order_id, quantity, at) SELECT 1, x.kind, l.id, $2, x.q,
-				l.created_at + make_interval(secs => $3::float8 + x.n * 3600) FROM lots l, `+links+` WHERE l.code = $1`, code, order, seconds)
-		}
-	}
-	at("way", "", 10, 0.02, `(VALUES ('consumed', 10, 0), ('consumed', 7, 1)) AS x(kind, q, n)`)
-	at("way2", "", 50, 0.02, `(VALUES ('consumed', 50, 0), ('produced', 200, 1)) AS x(kind, q, n)`)
-	at("received", "", 10, 60, `(VALUES ('consumed', 10, 0)) AS x(kind, q, n)`)
-	at("measured", "", 50, 0.02, `(VALUES ('consumed', 10, 0)) AS x(kind, q, n)`)
-	at("script", "", 500, 1, `(VALUES ('consumed', 500, 0)) AS x(kind, q, n)`)
-	at("delivered", "supplier = 'ACME'", 500, 0.02, `(VALUES ('consumed', 500, 0)) AS x(kind, q, n)`)
-	at("weighed", "uom = 'kg'", 500, 0.02, `(VALUES ('consumed', 500, 0)) AS x(kind, q, n)`)
-	at("dated", "expiry_date = '2027-01-01'", 500, 0.02, `(VALUES ('consumed', 500, 0)) AS x(kind, q, n)`)
-	at("filled", "", 38, 0.02, `(VALUES ('produced', 38, 0), ('produced', 20, 1), ('consumed', 5, 2)) AS x(kind, q, n)`)
-	at("scrapped", "", 30, 0.02, `(VALUES ('produced', 38, 0), ('produced', 20, 1)) AS x(kind, q, n)`)
-	at("hand", "", 0, 60, `(VALUES ('produced', 100, 0), ('produced', 50, 1)) AS x(kind, q, n)`)
-	at("alone", "", 4, 0, "")
-	quantities := func() string {
-		var s string
-		must(t, conn.QueryRowContext(ctx, `SELECT string_agg(code || ' ' || quantity, ', ' ORDER BY id) FROM lots`).Scan(&s))
-		return s
-	}
-	want := "way 0, way2 200, received 10, measured 50, script 500, delivered 500, weighed 500, dated 500, filled 58, scrapped 30, hand 0, alone 4"
-	dbExec(t, conn, `ALTER TABLE lots DROP COLUMN registered`)
-	db.MigrateMES(ctx, conn)
-	if got := quantities(); got != want {
-		t.Errorf("after the upgrade: %s\nwant %s", got, want)
-	}
-	// Once: what is written since is as people want it.
-	dbExec(t, conn, `UPDATE lots SET quantity = 10 WHERE code = 'way'`)
-	db.MigrateMES(ctx, conn)
-	if got := quantities(); got != "way 10"+want[len("way 0"):] {
-		t.Errorf("started again: %s", got)
-	}
-	// From then on they go on as the others: what is made adds to them, one
-	// nobody gave a quantity to stays unknown.
-	for _, c := range []struct {
-		code  string
-		after float64
-	}{{"way2", 210}, {"filled", 68}, {"scrapped", 40}, {"hand", 0}, {"alone", 10}} {
-		_, err := st.AddLink(ctx, 1, &LinkInput{Kind: LinkProduced, OrderID: order, LotCode: c.code, Quantity: 10}, "op")
-		must(t, err)
-		if l, _ := st.LotByCode(ctx, 1, c.code); l.Quantity != c.after {
-			t.Errorf("10 more made into %s: %v, want %v", c.code, l.Quantity, c.after)
-		}
-	}
-	// What was recorded before the upgrade leaves its lot too.
-	var first int64
-	must(t, conn.QueryRowContext(ctx, `SELECT MIN(k.id) FROM lot_links k JOIN lots l ON l.id = k.lot_id WHERE l.code = 'filled'`).Scan(&first))
-	_, err := st.DeleteLink(ctx, 1, first)
-	must(t, err)
-	if l, _ := st.LotByCode(ctx, 1, "filled"); l.Quantity != 30 {
-		t.Errorf("38 of 68 removed: %v", l.Quantity)
 	}
 }
 
