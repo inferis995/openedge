@@ -1023,6 +1023,10 @@ func main() {
 			dbWatcher := dbhealth.NewWatcher(database, dbAnnouncer{d: notifDispatcher},
 				dbhealth.DefaultThresholds())
 			go dbWatcher.Run(context.Background(), 5*time.Minute)
+
+			// And the server itself: database, broker, Redis, historian, disks,
+			// backups, clock.
+			startSelfCheck(system, database, mqttClient, redisClient, haNode, notifDispatcher)
 		}
 
 		config := api.Group("/config")

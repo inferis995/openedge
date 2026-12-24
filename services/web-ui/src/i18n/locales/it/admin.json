@@ -304,6 +304,21 @@
     "saving": "Salvataggio…"
   },
   "diagnosticsPage": {
+    "selfcheck": {
+      "title": "Autocontrollo",
+      "subtitle": "Quello che il server controlla di sé. I problemi arrivano anche sui canali di notifica, una volta quando iniziano e una quando finiscono.",
+      "database": "Database",
+      "broker": "Broker MQTT",
+      "redis": "Redis",
+      "historian": "Storico",
+      "historian_loss": "Valori persi dallo storico",
+      "disk": "Spazio libero su disco",
+      "backup": "Ultimo backup",
+      "clock": "Sincronizzazione dell'orologio",
+      "unknown": "non noto",
+      "since": "dal {{when}}",
+      "recent": "Ultimi problemi, ora rientrati"
+    },
     "dur_dh": "{{d}}g {{h}}h",
     "dur_hm": "{{h}}h {{m}}m",
     "dur_m": "{{m}}m",

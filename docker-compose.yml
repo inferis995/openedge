@@ -197,6 +197,10 @@ services:
       API_RATE_LIMIT_BURST: ${API_RATE_LIMIT_BURST:-}
       # When set, /metrics asks for it; Prometheus (below) sends it.
       METRICS_TOKEN: ${METRICS_TOKEN:-}
+      # core-api watches the server and tells the operators, also without the
+      # monitoring profile (docs/deploy/MONITORING.md).
+      HISTORIAN_URL: ${HISTORIAN_URL-http://engine-historian:9464}
+      OPENEDGE_SELFCHECK_SKIP: ${OPENEDGE_SELFCHECK_SKIP:-}
       # Proxies whose X-Forwarded-For is believed (IPs/CIDRs). Empty: loopback
       # and the docker private ranges, where Traefik/Caddy/nginx run.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}

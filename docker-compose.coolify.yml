@@ -119,6 +119,10 @@ services:
       MQTT_PUBLIC_PORT: 8883
       PORT: 8081
       BACKUP_PATH: /backups
+      # core-api watches the server and tells the operators
+      # (docs/deploy/MONITORING.md).
+      HISTORIAN_URL: ${HISTORIAN_URL-http://engine-historian:9464}
+      OPENEDGE_SELFCHECK_SKIP: ${OPENEDGE_SELFCHECK_SKIP:-}
       JWT_SECRET: ${JWT_SECRET}
       ALLOWED_ORIGINS: https://${PUBLIC_HOST}
       # Proxies whose X-Forwarded-For is believed. Empty: loopback and the

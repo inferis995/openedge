@@ -304,6 +304,21 @@
     "saving": "Saving…"
   },
   "diagnosticsPage": {
+    "selfcheck": {
+      "title": "Self-check",
+      "subtitle": "What the server checks about itself. Problems are also sent to the notification channels, once when they start and once when they are over.",
+      "database": "Database",
+      "broker": "MQTT broker",
+      "redis": "Redis",
+      "historian": "Historian",
+      "historian_loss": "Values lost by the historian",
+      "disk": "Free disk space",
+      "backup": "Last backup",
+      "clock": "Clock synchronisation",
+      "unknown": "not known",
+      "since": "since {{when}}",
+      "recent": "Latest problems, now over"
+    },
     "dur_dh": "{{d}}d {{h}}h",
     "dur_hm": "{{h}}h {{m}}m",
     "dur_m": "{{m}}m",
