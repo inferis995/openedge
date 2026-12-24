@@ -56,7 +56,35 @@ export interface Diagnostics {
     services: Record<string, ServiceHealth>;
 }
 
+export type SelfCheckLevel = 'ok' | 'warning' | 'critical' | 'unknown';
+
+/** One thing the server checks about itself; `key` is "disk:/backups", "broker"… */
+export interface SelfCheckStatus {
+    key: string;
+    level: SelfCheckLevel;
+    value: string;
+    since?: string;
+}
+
+export interface SystemProblem {
+    key: string;
+    severity: string;
+    value: string;
+    message: string;
+    started_at: string;
+    resolved_at?: string;
+}
+
+export interface SystemProblems {
+    checks: SelfCheckStatus[];
+    recent: SystemProblem[];
+}
+
 export const diagnosticsApi = {
+    problems: async (): Promise<SystemProblems> => {
+        const r = await api.get('/system/problems');
+        return r.data;
+    },
     get: async (): Promise<Diagnostics> => {
         const r = await api.get('/system/diagnostics');
         return r.data;

@@ -56,7 +56,8 @@ dice quali un'organizzazione può attivare e disattivare.
 - **Script cloud-init**: configurazione di un VPS con un solo comando (`bash deploy/cloud-init.sh`)
 - **Docker multi-architettura**: linux/amd64 + linux/arm64 (Raspberry Pi, PC industriali)
 - **Container rootless**: tutti i servizi girano come utente non root
-- **Prometheus + Grafana**: dashboard già pronta, aggregazione dei log con Loki
+- **Prometheus + Grafana**: dashboard già pronte, log con Loki e avvisi su email, Slack, Teams, Telegram, webhook e PagerDuty ([docs/deploy/MONITORING.md](../deploy/MONITORING.md))
+- **Autocontrollo**: core-api avvisa da solo quando si fermano database, broker o storico, quando il disco si riempie e quando i backup non si fanno
 - **API di accesso CESMII i3X**: interfaccia REST standard indipendente dal fornitore
 - **Profilo edge**: `--profile edge` nei compose per VPS e Coolify aggiunge driver-manager per le installazioni tutto in uno
 - **Slack / Teams / PagerDuty**: canali di notifica nativi oltre a e-mail e Telegram

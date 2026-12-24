@@ -336,12 +336,14 @@ func (c *Client) Disconnect(timeout int) {
 	log.Printf("[MQTT] Disconnected from broker")
 }
 
-// IsConnected returns whether the client is currently connected to the broker
+// IsConnected returns whether the client is connected to the broker now.
+// (paho's own IsConnected also answers true while it is still trying to
+// connect, which made "connected" out of a broker that was not there.)
 func (c *Client) IsConnected() bool {
 	if c.client == nil {
 		return false
 	}
-	return c.client.IsConnected()
+	return c.client.IsConnectionOpen()
 }
 
 // IsConnectionOpen returns whether there is a connection now. IsConnected is

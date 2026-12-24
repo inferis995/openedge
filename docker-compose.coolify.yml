@@ -50,6 +50,7 @@ services:
       timeout: 5s
       retries: 5
     restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}}
 
   redis:
     image: redis/redis-stack:latest
@@ -63,6 +64,7 @@ services:
       timeout: 5s
       retries: 5
     restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}}
 
   mosquitto:
     image: eclipse-mosquitto:2
@@ -91,6 +93,7 @@ services:
       timeout: 10s
       retries: 5
     restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}}
 
   core-api:
     image: ${CORE_API_IMAGE:-openedge-core-api:latest}
@@ -118,6 +121,10 @@ services:
       MQTT_PUBLIC_PORT: 8883
       PORT: 8081
       BACKUP_PATH: /backups
+      # core-api watches the server and tells the operators
+      # (docs/deploy/MONITORING.md).
+      HISTORIAN_URL: ${HISTORIAN_URL-http://engine-historian:9464}
+      OPENEDGE_SELFCHECK_SKIP: ${OPENEDGE_SELFCHECK_SKIP:-}
       JWT_SECRET: ${JWT_SECRET}
       ALLOWED_ORIGINS: https://${PUBLIC_HOST}
       # Proxies whose X-Forwarded-For is believed. Empty: loopback and
@@ -164,6 +171,7 @@ services:
       retries: 3
       start_period: 15s
     restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}}
 
   web-ui:
     image: ${WEB_UI_IMAGE:-openedge-web-ui:latest}
@@ -186,6 +194,7 @@ services:
       timeout: 10s
       retries: 3
     restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}}
     # Coolify sets domain and HTTPS in the UI.
     # These labels are picked up by Coolify's internal Traefik instance.
     labels:
@@ -254,6 +263,7 @@ services:
       mosquitto:
         condition: service_healthy
     restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}}
 
   driver-manager:
     profiles: ["edge"]
@@ -301,6 +311,7 @@ services:
       retries: 3
       start_period: 20s
     restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}}
 
 
   # ── Driver images (profile: edge) ─────────────────────────────────────────
@@ -456,6 +467,7 @@ services:
     volumes:
       - forecaster-models:/models
     restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}}
 
 volumes:
   postgres-data:

@@ -1,5 +1,5 @@
 .PHONY: forecast-up forecast-down forecast-status forecast-logs forecast-import-model
-.PHONY: build up start down restart logs clean help setup-env install-service uninstall-service onprem-tls onprem-tls-down backup-now backup-to-usb restore export-root-ca update update-check kiosk-linux lint lint-go lint-frontend test test-go test-frontend test-coverage swagger hooks-install version upgrade-test vps-up vps-up-edge vps-down vps-logs vps-status coolify-build coolify-up coolify-down monitoring-up monitoring-down monitoring-logs build-cli install-cli
+.PHONY: build up start down restart logs clean help setup-env install-service uninstall-service onprem-tls onprem-tls-down backup-now backup-to-usb restore export-root-ca update update-check kiosk-linux lint lint-go lint-frontend test test-go test-frontend test-coverage swagger hooks-install version upgrade-test vps-up vps-up-edge vps-down vps-logs vps-status coolify-build coolify-up coolify-down monitoring-up monitoring-down monitoring-logs monitoring-test-alert monitoring-check vps-up-monitoring build-cli install-cli
 
 # ── Version (docs/development/RELEASES.md) ───────────────────────────────────────────────
 # SemVer from the nearest vX.Y.Z tag; an untagged commit reads 3.20.1-315-gabc1234.
@@ -203,6 +203,7 @@ vps-up-monitoring: setup-env preflight-monitoring
 	@echo ""
 	@echo "OpenEdge VPS stack + monitoring started."
 	@echo "  Grafana: https://grafana.$$(grep ^PUBLIC_HOST .env 2>/dev/null | cut -d= -f2 || echo 'your-domain')"
+	@bash monitoring/after-up.sh
 
 ## Start the VPS stack + edge (driver-manager on the same VPS — all-in-one cloud)
 vps-up-edge: setup-env preflight
@@ -299,23 +300,36 @@ forecast-import-model:
 	@echo "Now set TIMESTRAL_MODEL=/models/$(notdir $(abspath $(DIR))) and HF_HUB_OFFLINE=1 in .env, then make forecast-up"
 
 # ── Observability (Prometheus + Grafana + Loki) ──────────────────────────────
-## Start full stack + monitoring (Prometheus, Grafana, AlertManager, Loki + 4 exporters)
+MONITORING_SERVICES = prometheus grafana alertmanager loki alloy postgres-exporter redis-exporter node-exporter mosquitto-exporter
+
+## Start full stack + monitoring (Prometheus, Grafana, Alertmanager, Loki, Alloy + 4 exporters)
 monitoring-up: setup-env
 	$(COMPOSE) --profile drivers --profile monitoring build
 	$(COMPOSE_MONITORING) up -d
 	@echo ""
 	@echo "Monitoring stack started."
-	@echo "  Grafana:      http://localhost:3001  (admin / $$(grep ^GRAFANA_ADMIN_PASSWORD .env 2>/dev/null | cut -d= -f2 || echo admin))"
+	@echo "  Grafana:      http://localhost:3001  (admin / GRAFANA_ADMIN_PASSWORD in .env)"
 	@echo "  Prometheus:   http://localhost:9090"
 	@echo "  AlertManager: http://localhost:9093"
+	@bash monitoring/after-up.sh
 
 ## Stop the monitoring stack (leaves core services running)
+# By name, not "down": with a profile that takes the whole project with it, the
+# plant's database, broker and drivers included.
 monitoring-down:
-	$(COMPOSE_MONITORING) down
+	$(COMPOSE_MONITORING) stop $(MONITORING_SERVICES)
 
 ## Follow monitoring logs
 monitoring-logs:
-	$(COMPOSE_MONITORING) logs -f prometheus grafana alertmanager loki
+	$(COMPOSE_MONITORING) logs -f prometheus grafana alertmanager loki alloy
+
+## Send a test alert through Alertmanager to every configured channel
+monitoring-test-alert:
+	@bash monitoring/test-alert.sh
+
+## Check the monitoring configuration and test every alert rule (needs Docker)
+monitoring-check:
+	@bash monitoring/tests/run.sh
 
 # ── Code quality ─────────────────────────────────────────────────────────────
 ## Run all linters (Go + frontend)
@@ -416,7 +430,9 @@ help:
 	@echo ""
 	@echo "  ── Monitoring ──────────────────────────────────────────────"
 	@echo "  make monitoring-up   Start Prometheus + Grafana + Loki"
-	@echo "  make monitoring-down Stop monitoring stack"
+	@echo "  make monitoring-down Stop monitoring stack (the plant keeps running)"
+	@echo "  make monitoring-test-alert  Send a test alert to every channel"
+	@echo "  make monitoring-check       Check configuration and alert rules"
 	@echo ""
 	@echo "  ── CLI ─────────────────────────────────────────────────────"
 	@echo "  make build-cli       Build openedge CLI → bin/openedge"

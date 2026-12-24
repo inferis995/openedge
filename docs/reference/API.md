@@ -205,6 +205,7 @@ GET  /api/history/stats                  # Statistiche aggregate
 GET  /api/system/settings                # Impostazioni di sistema
 PUT  /api/system/settings                # Aggiornamento delle impostazioni
 GET  /api/system/diagnostics             # Stato di CPU, disco, DB, Redis
+GET  /api/system/problems                # Autocontrollo del server: cosa è rotto e cosa è rientrato
 GET  /api/system/backup                  # Esportazione del backup
 POST /api/system/restore                 # Ripristino da backup
 

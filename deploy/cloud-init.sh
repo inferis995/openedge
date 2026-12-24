@@ -34,6 +34,13 @@ fi
 # ── 2. Install Docker ─────────────────────────────────────────────────────────
 if ! command -v docker &>/dev/null; then
   step "Installing Docker"
+  # Docker keeps a container's log for ever by default. The compose files rotate
+  # theirs; this covers every other container started on this server. Before the
+  # install, so that Docker starts with it.
+  if [ ! -e /etc/docker/daemon.json ]; then
+    mkdir -p /etc/docker
+    echo '{"log-driver": "json-file", "log-opts": {"max-size": "10m", "max-file": "3"}}' > /etc/docker/daemon.json
+  fi
   curl -fsSL https://get.docker.com | sh
   systemctl enable --now docker
   info "Docker installed"

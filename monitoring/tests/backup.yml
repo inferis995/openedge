@@ -1,0 +1,92 @@
+# See host.yml for how these tests are written.
+rule_files: [../alert.rules.yml]
+evaluation_interval: 5m
+
+tests:
+  - name: a daily backup that goes on working
+    interval: 5m
+    input_series:
+      - series: 'openedge_backup_enabled{job="openedge-api"}'
+        values: '1x864'
+      - series: 'openedge_backup_last_run_failed{job="openedge-api"}'
+        values: '0x864'
+      - series: 'openedge_backup_last_success_timestamp_seconds{job="openedge-api"}'
+        values: '300x288 86400x288 172800x288'
+    promql_expr_test:
+      - expr: &firing sum by (alertname) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 1430m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 4310m
+        exp_samples: []
+
+  - name: the backup fails, and the last good one gets old
+    interval: 5m
+    input_series:
+      - series: 'openedge_backup_enabled{job="openedge-api"}'
+        values: '1x600'
+      - series: 'openedge_backup_last_run_failed{job="openedge-api"}'
+        values: '0x288 1x312'
+      - series: 'openedge_backup_interval_seconds{job="openedge-api"}'
+        values: '0x600'
+      - series: 'openedge_backup_last_success_timestamp_seconds{job="openedge-api"}'
+        values: '300x600'
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 24h
+        exp_samples: []
+      - expr: *firing
+        eval_time: 25h
+        exp_samples: [{labels: '{alertname="BackupFailed"}', value: 1}]
+      - expr: *firing
+        eval_time: 37h
+        exp_samples:
+          - {labels: '{alertname="BackupFailed"}', value: 1}
+          - {labels: '{alertname="BackupStale"}', value: 1}
+
+  # When core-api says how often it makes one, that is the measure.
+  - name: a backup every six hours, and one every week
+    interval: 5m
+    input_series:
+      - series: 'openedge_backup_enabled{job="openedge-api", instance="six-hours"}'
+        values: '1x1200'
+      - series: 'openedge_backup_interval_seconds{job="openedge-api", instance="six-hours"}'
+        values: '21600x1200'
+      - series: 'openedge_backup_last_success_timestamp_seconds{job="openedge-api", instance="six-hours"}'
+        values: '300x1200'
+      - series: 'openedge_backup_enabled{job="openedge-api", instance="week"}'
+        values: '1x1200'
+      - series: 'openedge_backup_interval_seconds{job="openedge-api", instance="week"}'
+        values: '604800x1200'
+      - series: 'openedge_backup_last_success_timestamp_seconds{job="openedge-api", instance="week"}'
+        values: '300x1200'
+    promql_expr_test:
+      - expr: sum by (alertname, instance) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 9h
+        exp_samples: []
+      - expr: sum by (alertname, instance) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 10h
+        exp_samples: [{labels: '{alertname="BackupStale", instance="six-hours"}', value: 1}]
+      - expr: sum by (alertname, instance) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 99h
+        exp_samples: [{labels: '{alertname="BackupStale", instance="six-hours"}', value: 1}]
+
+  - name: backups switched off, and never made
+    interval: 5m
+    input_series:
+      - series: 'openedge_backup_enabled{job="openedge-api"}'
+        values: '0x400'
+      - series: 'openedge_backup_last_success_timestamp_seconds{job="openedge-api"}'
+        values: '0x400'
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 23h
+        exp_samples: []
+      - expr: *firing
+        eval_time: 25h
+        exp_samples: [{labels: '{alertname="BackupDisabled"}', value: 1}]
+      - expr: *firing
+        eval_time: 27h
+        exp_samples:
+          - {labels: '{alertname="BackupDisabled"}', value: 1}
+          - {labels: '{alertname="NoBackups"}', value: 1}

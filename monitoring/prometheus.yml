@@ -19,6 +19,21 @@ scrape_configs:
       - targets: ["core-api:8081"]
     metrics_path: /metrics
     scrape_interval: 10s
+    # METRICS_TOKEN from .env, written here at start (docker-compose.yml). Empty
+    # when unset, and core-api then asks for none.
+    authorization:
+      credentials_file: /tmp/metrics_token
+
+  # The service that writes the history (rows stored, rows lost, its queue).
+  - job_name: historian
+    static_configs:
+      - targets: ["engine-historian:9464"]
+    # It is linked with core-api's gauges too (gateways, alarms, backups), which
+    # stay at 0 here: "0 gateways online" would be believed.
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: "(openedge_historian|go|process)_.*"
+        action: keep
 
   - job_name: postgres
     static_configs:
@@ -36,6 +51,41 @@ scrape_configs:
     static_configs:
       - targets: ["mosquitto-exporter:9234"]
 
+  # Only on the cloud overlay (docker-compose.vps.yml), for the expiry of the
+  # certificate: found by name, so that on-prem there is simply no target.
+  - job_name: traefik
+    dns_sd_configs:
+      - names: ["traefik"]
+        type: A
+        port: 8082
+        refresh_interval: 5m
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: "traefik_(tls_certs_not_after|entrypoint_requests_total|open_connections)"
+        action: keep
+
+  # The monitoring itself.
   - job_name: prometheus
     static_configs:
       - targets: ["localhost:9090"]
+
+  - job_name: alertmanager
+    static_configs:
+      - targets: ["alertmanager:9093"]
+
+  # Only whether they answer, and how much they receive.
+  - job_name: loki
+    static_configs:
+      - targets: ["loki:3100"]
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: "loki_distributor_(bytes|lines)_received_total"
+        action: keep
+
+  - job_name: alloy
+    static_configs:
+      - targets: ["alloy:12345"]
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: "loki_write_(sent|dropped)_entries_total"
+        action: keep

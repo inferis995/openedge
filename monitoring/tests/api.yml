@@ -1,0 +1,109 @@
+# See host.yml for how these tests are written.
+rule_files: [../alert.rules.yml]
+evaluation_interval: 1m
+
+tests:
+  - name: core-api stops
+    interval: 1m
+    input_series:
+      - series: 'up{job="openedge-api", instance="core-api:8081"}'
+        values: '1x9 0x20'
+    promql_expr_test:
+      - expr: &firing sum by (alertname) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 9m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 12m
+        exp_samples: [{labels: '{alertname="CoreAPIDown"}', value: 1}]
+
+  # /ready answers 503 on a standby, and one request in fifty is not an outage.
+  - name: server errors
+    interval: 1m
+    input_series:
+      - series: 'openedge_http_requests_total{job="openedge-api", path="/api/tags", status="200"}'
+        values: '0+600x60'
+      - series: 'openedge_http_requests_total{job="openedge-api", path="/ready", status="503"}'
+        values: '0+600x60'
+      - series: 'openedge_http_requests_total{job="openedge-api", path="/api/tags", status="500"}'
+        values: '0+12x29 348+120x30'
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 29m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 45m
+        exp_samples: [{labels: '{alertname="APIErrors"}', value: 1}]
+
+  # Nobody at the keyboard and one failed request: 100% of nothing.
+  - name: one error on an idle server
+    interval: 1m
+    input_series:
+      - series: 'openedge_http_requests_total{job="openedge-api", path="/api/tags", status="500"}'
+        values: '0x9 1x20'
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 15m
+        exp_samples: []
+
+  # The live stream stays open for minutes by design; the tag list must not.
+  - name: slow answers
+    interval: 1m
+    input_series:
+      - series: 'openedge_http_request_duration_seconds_bucket{job="openedge-api", path="/api/ws/mcp", le="1"}'
+        values: '0x60'
+      - series: 'openedge_http_request_duration_seconds_bucket{job="openedge-api", path="/api/ws/mcp", le="+Inf"}'
+        values: '0+60x60'
+      - series: 'openedge_http_request_duration_seconds_bucket{job="openedge-api", path="/api/tags", le="1"}'
+        values: '0+60x29 1740x30'
+      - series: 'openedge_http_request_duration_seconds_bucket{job="openedge-api", path="/api/tags", le="5"}'
+        values: '0+60x60'
+      - series: 'openedge_http_request_duration_seconds_bucket{job="openedge-api", path="/api/tags", le="+Inf"}'
+        values: '0+60x60'
+      - series: 'openedge_http_request_duration_seconds_count{job="openedge-api", path="/api/tags"}'
+        values: '0+60x60'
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 29m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 50m
+        exp_samples: [{labels: '{alertname="APIHighLatency"}', value: 1}]
+
+  # Docker brings it back each time, so `up` never stays at 0 for a minute.
+  - name: a service that crashes and is restarted, and one restarted by hand
+    interval: 1m
+    input_series:
+      - series: 'process_start_time_seconds{job="openedge-api", instance="core-api:8081"}'
+        values: '100x9 700x4 1000x4 1300x4 1600x30'
+      - series: 'process_start_time_seconds{job="historian", instance="engine-historian:9464"}'
+        values: '100x9 700x60'
+      - series: 'pg_postmaster_start_time_seconds{job="postgres", server="postgres:5432"}'
+        values: '100x9 700x60'
+      - series: 'redis_uptime_in_seconds{job="redis", instance="redis-exporter:9121"}'
+        values: '0+60x9 0+60x60'
+      - series: 'broker_uptime{job="mosquitto", instance="mosquitto-exporter:9234"}'
+        values: '0+60x9 0+60x60'
+    promql_expr_test:
+      - expr: sum by (alertname, job) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 18m
+        exp_samples: []
+      - expr: sum by (alertname, job) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 25m
+        exp_samples: [{labels: '{alertname="ServiceRestarting", job="openedge-api"}', value: 1}]
+
+  - name: the database, Redis and the broker in a restart loop
+    interval: 1m
+    input_series:
+      - series: 'pg_postmaster_start_time_seconds{job="postgres", server="postgres:5432"}'
+        values: '100x4 400x4 700x4 1000x20'
+      - series: 'redis_uptime_in_seconds{job="redis", instance="redis-exporter:9121"}'
+        values: '0+60x4 0+60x4 0+60x4 0+60x20'
+      - series: 'broker_uptime{job="mosquitto", instance="mosquitto-exporter:9234"}'
+        values: '0+60x4 0+60x4 0+60x4 0+60x20'
+    promql_expr_test:
+      - expr: sum by (alertname, job) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 20m
+        exp_samples:
+          - {labels: '{alertname="ServiceRestarting", job="postgres"}', value: 1}
+          - {labels: '{alertname="ServiceRestarting", job="redis"}', value: 1}
+          - {labels: '{alertname="ServiceRestarting", job="mosquitto"}', value: 1}
