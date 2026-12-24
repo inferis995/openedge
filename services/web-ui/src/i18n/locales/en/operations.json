@@ -195,7 +195,7 @@
     "confirm_write": "Write {{value}} to the PLC?",
     "image_placeholder": "Image",
     "quality_bad": "bad",
-    "quality_uncertain": "uncert",
+    "quality_uncertain": "uncertain",
     "label_default": "Label",
     "type_value": "Value",
     "type_gauge": "Gauge",
@@ -236,7 +236,15 @@
     "type_meter": "Meter",
     "type_agl": "AGL (airfield lighting)",
     "type_bhs": "BHS (baggage belt)",
-    "release": "Release command"
+    "release": "Release command",
+    "running": "Running",
+    "stopped": "Stopped",
+    "on": "On",
+    "off": "Off",
+    "setpoint_short": "Set to {{value}}",
+    "new_value": "New value of {{name}}",
+    "send": "Send to the PLC",
+    "sent": "Command sent"
   },
   "dashboardPage": {
     "dur_dh": "{{d}}d {{h}}h",

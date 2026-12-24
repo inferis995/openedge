@@ -5,6 +5,8 @@ import { tagsApi } from '@/api/tags';
 import { SynopticWidgetView, type LiveValue } from './SynopticWidget';
 import { useRealtime } from '@/hooks/useRealtime';
 import { useNavigationStore } from '@/stores/useNavigationStore';
+import { cn } from '@/lib/utils';
+import { plantScreen } from './plantColors';
 
 // Every tag id a canvas reads: main tags, secondary bindings, html props.
 export function synopticTagIds(layout: SynopticWidget[] | undefined): Set<number> {
@@ -58,7 +60,7 @@ export default function PinnedSynopticCard({
     );
 
     // Initial snapshot: the socket only pushes new samples, so without this
-    // a pinned card showed "—" until the next transmission. Last-known
+    // a pinned card showed no value until the next transmission. Last-known
     // values fill in immediately; live updates override afterwards.
     const [shadows, setShadows] = useState<Map<number, LiveValue>>(new Map());
     useEffect(() => {
@@ -81,7 +83,7 @@ export default function PinnedSynopticCard({
         for (const [id, v] of liveValues) {
             m.set(id, { value: v.value, quality: v.quality, timestamp: v.timestamp });
         }
-        // Bound but silent: BAD-quality null, so widgets show "—", never a
+        // Bound but silent: BAD-quality null, so widgets show no value, never a
         // stale number that looks live.
         for (const id of tagIds) {
             if (!m.has(id)) m.set(id, { value: null, quality: 2 });
@@ -113,7 +115,7 @@ export default function PinnedSynopticCard({
                 </div>
             )}
             <div
-                className="relative overflow-hidden rounded-md border group-hover:border-primary/60 transition-colors"
+                className={cn('relative overflow-hidden rounded-md border transition-colors group-hover:border-primary/60', plantScreen(synoptic.background_color))}
                 style={{ width: w, height: h, background: synoptic.background_color }}
             >
                 <div style={{

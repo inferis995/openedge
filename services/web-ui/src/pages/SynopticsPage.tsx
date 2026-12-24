@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import { SynopticWidgetView } from '@/components/synoptics/SynopticWidget';
+import { PLANT_BACKGROUND, plantScreen } from '@/components/synoptics/plantColors';
 import { usePinnedSynoptics } from '@/hooks/usePinnedSynoptics';
 import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
@@ -69,7 +70,7 @@ function SynopticThumb({ s, h = 130 }: { s: Synoptic; h?: number }) {
     const w = h * (s.canvas_w / s.canvas_h);
     const scale = Math.min(w / s.canvas_w, h / s.canvas_h);
     return (
-        <div className="relative overflow-hidden rounded-md border" style={{ width: w, height: h, background: s.background_color }}>
+        <div className={cn('relative overflow-hidden rounded-sm border', plantScreen(s.background_color))} style={{ width: w, height: h, background: s.background_color }}>
             <div style={{ width: s.canvas_w, height: s.canvas_h, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
                 {(s.layout || []).map(wdg => (
                     <div key={wdg.id} className="absolute" style={{ left: wdg.x, top: wdg.y, width: wdg.w, height: wdg.h, transform: wdg.rotation ? `rotate(${wdg.rotation}deg)` : undefined }}>
@@ -170,7 +171,7 @@ const SynopticsPage = () => {
                 name: name.trim(), description,
                 site_id: formSiteId === 'none' ? null : Number(formSiteId),
                 area_id: formAreaId === 'none' ? null : Number(formAreaId),
-                background_color: '#0f172a', canvas_w: 1280, canvas_h: 720, layout: templateLayout(template),
+                background_color: PLANT_BACKGROUND, canvas_w: 1280, canvas_h: 720, layout: templateLayout(template),
             });
             setIsOpen(false);
             navigate(`/synoptics/${id}/edit`);

@@ -31,6 +31,7 @@ import {
 import { cn } from '@/lib/utils';
 import { SynopticWidgetView, LiveValue } from '@/components/synoptics/SynopticWidget';
 import { WIDGET_CATALOG } from '@/components/synoptics/widgetCatalog';
+import { PLANT_HEX, defaultColor, plantScreen } from '@/components/synoptics/plantColors';
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -1086,11 +1087,11 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                         onClick={() => isEdit && setSelectedIds([])}
                     >
                         <div
-                            className="absolute top-0 left-0 origin-top-left"
+                            className={cn('absolute top-0 left-0 origin-top-left', plantScreen(synoptic.background_color))}
                             style={{
                                 width: synoptic.canvas_w, height: synoptic.canvas_h, transform: `scale(${scale})`,
                                 background: synoptic.background_color,
-                                backgroundImage: isEdit ? `radial-gradient(circle, rgba(148,163,184,0.25) 1px, transparent 1px)` : undefined,
+                                backgroundImage: isEdit ? `radial-gradient(circle, hsl(var(--plant-idle) / 0.45) 1px, transparent 1px)` : undefined,
                                 backgroundSize: isEdit ? `${SNAP * 2}px ${SNAP * 2}px` : undefined,
                             }}
                             onPointerMove={onCanvasPointerMove}
@@ -1137,10 +1138,10 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                     {!isEdit && alarmTagIds.has(w.tagId ?? -1) && (
                                         <button
                                             onClick={e => { e.stopPropagation(); navigate('/alarms'); }}
-                                            style={{ position: 'absolute', top: 2, right: 2, zIndex: 10, cursor: 'pointer', border: 'none', padding: '1px 4px', borderRadius: 3, fontSize: 8, fontWeight: 700, lineHeight: 1.4, background: 'rgba(239,68,68,0.9)', color: 'white' }}
                                             title={tr('synopticEditor.alarm_badge')}
-                                            className="animate-pulse"
-                                        >⚠ ALM</button>
+                                            aria-label={tr('synopticEditor.alarm_badge')}
+                                            className="absolute -top-1 -right-1 z-10 flex size-6 items-center justify-center rounded-sm bg-destructive text-destructive-foreground"
+                                        ><AlertTriangle size={16} /></button>
                                     )}
                                 </div>
                             ))}
@@ -1157,8 +1158,8 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                             width: hs,
                                             height: hs,
                                             cursor: h.cursor,
-                                            background: 'white',
-                                            border: '1.5px solid #3b82f6',
+                                            background: 'hsl(var(--card))',
+                                            border: '1.5px solid hsl(var(--primary))',
                                             borderRadius: 2,
                                             zIndex: 50,
                                             pointerEvents: isEdit ? 'auto' : 'none',
@@ -1550,7 +1551,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                 {(selected.type === 'label' || selected.type === 'pipe' || selected.type === 'indicator' || selected.type === 'pump' || selected.type === 'valve' || selected.type === 'motor' || selected.type === 'button' || BINARY_SYMBOLS.includes(selected.type) || selected.type === 'bargraph') && (
                                     <div className="grid gap-1">
                                         <Label className="text-xs">{tr('synopticEditor.color')}</Label>
-                                        <input type="color" value={String(selected.config?.color ?? '#10b981')} onChange={e => patchConfig(selected.id, { color: e.target.value })} className="h-10 sm:h-8 w-full rounded border bg-transparent" />
+                                        <input type="color" value={String(selected.config?.color ?? defaultColor(selected.type))} onChange={e => patchConfig(selected.id, { color: e.target.value })} className="h-10 sm:h-8 w-full rounded border bg-transparent" />
                                     </div>
                                 )}
 
@@ -1566,11 +1567,11 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 border-t">
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.color_on')}</Label>
-                                            <input type="color" value={String(selected.config?.colorOn ?? '#10b981')} onChange={e => patchConfig(selected.id, { colorOn: e.target.value })} className="h-10 sm:h-8 w-full rounded border bg-transparent" />
+                                            <input type="color" value={String(selected.config?.colorOn ?? PLANT_HEX.running)} onChange={e => patchConfig(selected.id, { colorOn: e.target.value })} className="h-10 sm:h-8 w-full rounded border bg-transparent" />
                                         </div>
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.color_off')}</Label>
-                                            <input type="color" value={String(selected.config?.colorOff ?? '#475569')} onChange={e => patchConfig(selected.id, { colorOff: e.target.value })} className="h-10 sm:h-8 w-full rounded border bg-transparent" />
+                                            <input type="color" value={String(selected.config?.colorOff ?? PLANT_HEX.idle)} onChange={e => patchConfig(selected.id, { colorOff: e.target.value })} className="h-10 sm:h-8 w-full rounded border bg-transparent" />
                                         </div>
                                     </div>
                                 )}
@@ -1582,7 +1583,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                             <Label className="text-xs">{tr('synopticEditor.color_bands')}</Label>
                                             <Button variant="ghost" size="sm" className="sm:h-6"
                                                 onClick={() => {
-                                                    const bands = [...((selected.config?.colorBands as Array<{above:number;color:string}>) ?? []), { above: 0, color: '#10b981' }];
+                                                    const bands = [...((selected.config?.colorBands as Array<{above:number;color:string}>) ?? []), { above: 0, color: PLANT_HEX.running }];
                                                     patchConfig(selected.id, { colorBands: bands });
                                                 }}>+ {tr('common.add')}</Button>
                                         </div>
@@ -1627,7 +1628,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                         </div>
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.background')}</Label>
-                                            <input type="color" value={String(selected.config?.bgColor ?? '#0f172a')} onChange={e => patchConfig(selected.id, { bgColor: e.target.value })} className="h-10 sm:h-8 w-full rounded border bg-transparent" />
+                                            <input type="color" value={String(selected.config?.bgColor ?? PLANT_HEX.plate)} onChange={e => patchConfig(selected.id, { bgColor: e.target.value })} className="h-10 sm:h-8 w-full rounded border bg-transparent" />
                                         </div>
                                         <div className="flex items-center gap-2">
                                             <input type="checkbox" id="show-ts" checked={!!selected.config?.showTimestamp} onChange={e => patchConfig(selected.id, { showTimestamp: e.target.checked })} />
@@ -1866,7 +1867,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                         </div>
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.background')}</Label>
-                                            <input type="color" value={String(selected.config?.labelBgColor ?? '#00000000')} onChange={e => patchConfig(selected.id, { labelBgColor: e.target.value })} className="h-10 sm:h-8 w-full rounded border bg-transparent" />
+                                            <input type="color" value={String(selected.config?.labelBgColor ?? PLANT_HEX.plate)} onChange={e => patchConfig(selected.id, { labelBgColor: e.target.value })} className="h-10 sm:h-8 w-full rounded border bg-transparent" />
                                         </div>
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.label_tag', { placeholder: '{{value}}' })}</Label>
@@ -1902,7 +1903,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                                 </div>
                                                 <div className="grid gap-1">
                                                     <Label className="text-xs">{tr('synopticEditor.flow_color')}</Label>
-                                                    <input type="color" value={String(selected.config?.flowColor ?? '#ffffff')} onChange={e => patchConfig(selected.id, { flowColor: e.target.value })} className="h-10 sm:h-8 w-full rounded border bg-transparent" />
+                                                    <input type="color" value={String(selected.config?.flowColor ?? PLANT_HEX.flow)} onChange={e => patchConfig(selected.id, { flowColor: e.target.value })} className="h-10 sm:h-8 w-full rounded border bg-transparent" />
                                                 </div>
                                             </>
                                         )}
@@ -1974,8 +1975,8 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.text_color')}</Label>
                                             <div className="flex gap-2 items-center">
-                                                <input type="color" value={selected.config?.color ?? '#e2e8f0'} onChange={e => patchConfig(selected.id, { color: e.target.value })} className="h-10 sm:h-8 w-10 rounded border border-input cursor-pointer" />
-                                                <Input className="h-10 sm:h-8 flex-1" value={selected.config?.color ?? '#e2e8f0'} onChange={e => patchConfig(selected.id, { color: e.target.value })} />
+                                                <input type="color" value={selected.config?.color ?? PLANT_HEX.text} onChange={e => patchConfig(selected.id, { color: e.target.value })} className="h-10 sm:h-8 w-10 rounded border border-input cursor-pointer" />
+                                                <Input className="h-10 sm:h-8 flex-1" value={selected.config?.color ?? PLANT_HEX.text} onChange={e => patchConfig(selected.id, { color: e.target.value })} />
                                             </div>
                                         </div>
                                     </div>

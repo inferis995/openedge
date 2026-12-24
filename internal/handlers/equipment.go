@@ -203,7 +203,7 @@ func (h *EquipmentHandler) Synoptic(c *gin.Context) {
 	var id int
 	if err := h.db.QueryRowContext(ctx, `
 		INSERT INTO synoptics (org_id, site_id, area_id, name, description, background_color, canvas_w, canvas_h, layout, created_by)
-		VALUES ($1, $2, $3, $4, $5, '#0f172a', $6, $7, $8, $9) RETURNING id`,
+		VALUES ($1, $2, $3, $4, $5, '#D9DEDD', $6, $7, $8, $9) RETURNING id`,
 		org, site, area, name, t.Name, t.CanvasW, t.CanvasH, layout, createdBy).Scan(&id); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to save the synoptic"})
 		return

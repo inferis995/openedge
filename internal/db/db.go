@@ -1383,7 +1383,7 @@ func runAutoMigrations(db *sql.DB) error {
 			org_id           INT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
 			name             TEXT NOT NULL,
 			description      TEXT,
-			background_color VARCHAR(20) NOT NULL DEFAULT '#0f172a',
+			background_color VARCHAR(20) NOT NULL DEFAULT '#D9DEDD',
 			canvas_w         INT NOT NULL DEFAULT 1280 CHECK (canvas_w > 0),
 			canvas_h         INT NOT NULL DEFAULT 720 CHECK (canvas_h > 0),
 			layout           JSONB NOT NULL DEFAULT '[]',

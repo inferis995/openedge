@@ -236,7 +236,15 @@
     "type_meter": "Misura",
     "type_agl": "AGL (luci di pista)",
     "type_bhs": "BHS (nastro bagagli)",
-    "release": "Rilascia comando"
+    "release": "Rilascia comando",
+    "running": "In marcia",
+    "stopped": "Fermo",
+    "on": "Acceso",
+    "off": "Spento",
+    "setpoint_short": "Richiesto {{value}}",
+    "new_value": "Nuovo valore di {{name}}",
+    "send": "Invia al PLC",
+    "sent": "Comando inviato"
   },
   "dashboardPage": {
     "dur_dh": "{{d}}g {{h}}h",

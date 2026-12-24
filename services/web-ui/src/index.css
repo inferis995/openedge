@@ -237,7 +237,8 @@
 }
 
 @layer base {
-  :root {
+  :root,
+  .light {
     /* Day: the grey of an electrical cabinet (RAL 7035, lighter), white panels,
        lettering in anthracite (RAL 7016). */
     --background: 160 7% 93%;
@@ -294,6 +295,14 @@
     --chart-4: 265.8 46.7% 42%;
     --chart-5: 41.2 100% 25.7%;
     --chart-6: 322.9 42.9% 48%;
+
+    /* Plant drawings (components/synoptics): body and outline of a machine,
+       what stands still, what fills a tank, pipes. */
+    --plant-body: 170 12% 97%;
+    --plant-line: 202 13% 36%;
+    --plant-idle: 197 7% 60%;
+    --plant-level: 204 42% 55%;
+    --plant-pipe: 197 8% 56%;
   }
 
   .dark {
@@ -351,6 +360,56 @@
     --chart-4: 263.3 52.3% 61.4%;
     --chart-5: 44.1 98.7% 30%;
     --chart-6: 324.7 42.3% 49.6%;
+
+    --plant-body: 203 11% 23%;
+    --plant-line: 197 8% 60%;
+    --plant-idle: 200 7% 44%;
+    --plant-level: 206 44% 48%;
+    --plant-pipe: 199 8% 46%;
+  }
+
+  /* The moving part of a machine that runs. */
+  @keyframes plant-spin { to { transform: rotate(360deg); } }
+  @keyframes plant-turn { 50% { transform: scaleX(0.25); } }
+  @keyframes plant-belt { to { stroke-dashoffset: -24; } }
+  @keyframes plant-flow { from { stroke-dashoffset: 16; } to { stroke-dashoffset: 0; } }
+  @keyframes plant-drip { to { transform: translateY(14px); opacity: 0; } }
+
+  /* A plant drawing has its own background, light or dark, whatever the theme
+     around it: with .light or .dark next to it, what is drawn on it takes the
+     colours that can be read there. */
+  .plant-screen {
+    --color-border: hsl(var(--border));
+    --color-input: hsl(var(--input));
+    --color-ring: hsl(var(--ring));
+    --color-background: hsl(var(--background));
+    --color-foreground: hsl(var(--foreground));
+    --color-primary: hsl(var(--primary));
+    --color-primary-foreground: hsl(var(--primary-foreground));
+    --text-color-primary: hsl(var(--primary-text));
+    --color-secondary: hsl(var(--secondary));
+    --color-secondary-foreground: hsl(var(--secondary-foreground));
+    --color-destructive: hsl(var(--destructive));
+    --color-destructive-foreground: hsl(var(--destructive-foreground));
+    --color-muted: hsl(var(--muted));
+    --color-muted-foreground: hsl(var(--muted-foreground));
+    --color-accent: hsl(var(--accent));
+    --color-accent-foreground: hsl(var(--accent-foreground));
+    --color-popover: hsl(var(--popover));
+    --color-popover-foreground: hsl(var(--popover-foreground));
+    --color-card: hsl(var(--card));
+    --color-card-foreground: hsl(var(--card-foreground));
+    --color-status-good: hsl(var(--status-good));
+    --color-status-warning: hsl(var(--status-warning));
+    --color-status-critical: hsl(var(--status-critical));
+    --color-status-info: hsl(var(--status-info));
+    --color-status-neutral: hsl(var(--status-neutral));
+    --color-signal-good: hsl(var(--signal-good));
+    --color-signal-warning: hsl(var(--signal-warning));
+    --color-signal-critical: hsl(var(--signal-critical));
+    --color-signal-info: hsl(var(--signal-info));
+    --color-signal-neutral: hsl(var(--signal-neutral));
+    color: var(--color-foreground);
   }
 }
 
@@ -615,3 +674,15 @@
 .oe-toaster [data-sonner-toast][data-type='error'] [data-icon] { color: hsl(var(--status-critical)); }
 .oe-toaster [data-sonner-toast][data-type='warning'] [data-icon] { color: hsl(var(--status-warning)); }
 .oe-toaster [data-sonner-toast][data-type='info'] [data-icon] { color: hsl(var(--status-info)); }
+
+/* Who asks the system for less motion gets it, but a spinner that stands
+   still would say that nothing is being done. */
+@media (prefers-reduced-motion: reduce) {
+  *:not(.animate-spin),
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
