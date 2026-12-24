@@ -1,6 +1,10 @@
 package calc
 
-import "math"
+import (
+	"math"
+
+	"github.com/ralph/industrial-edge-middleware/internal/history"
+)
 
 // The window functions. Each gets the samples of a tag for (from, to], led by
 // the sample held when the window opens (Ts <= from) when there is one, and
@@ -136,19 +140,12 @@ func WindowDelta(s []Sample, from, to int64) (float64, int, bool) {
 	return s[last].V - s[first].V, lastQ(s), true
 }
 
-// Counters that wrap without being told how large they get.
-var autoRollover = []float64{65535, 4294967295}
-
 // WindowCounterDelta is how much a counter (an energy meter's register, a
 // piece counter) advanced over the window, across rollovers and resets.
 //
-// A counter that goes down either wrapped around or was reset:
-//   - with max given (the counter's largest value, 65535 for a 16-bit
-//     register, 999999 for a six-digit meter), it wrapped: it advanced by
-//     max − previous + 1 + current;
-//   - without, it wrapped when the previous value was within the last 10 % of
-//     a 16- or 32-bit counter (65535, 4294967295), and was reset to zero
-//     otherwise: it advanced by current.
+// max, when given, is the counter's largest value (65535 for a 16-bit
+// register, 999999 for a six-digit meter); history.Advance says what a
+// counter that goes down has counted.
 func WindowCounterDelta(s []Sample, from, to int64, max float64) (float64, int, bool) {
 	var sum float64
 	prev, have := 0.0, false
@@ -160,30 +157,11 @@ func WindowCounterDelta(s []Sample, from, to int64, max float64) (float64, int, 
 			prev, have = x.V, true
 			continue
 		}
-		sum += CounterIncrement(prev, x.V, max)
+		sum += history.Advance(prev, x.V, max)
 		prev = x.V
 	}
 	if !have {
 		return 0, Bad, false
 	}
 	return sum, lastQ(s), true
-}
-
-// CounterIncrement is how much a counter advanced from prev to cur.
-func CounterIncrement(prev, cur, max float64) float64 {
-	if cur >= prev {
-		return cur - prev
-	}
-	if max > 0 {
-		if prev <= max {
-			return max - prev + 1 + cur
-		}
-		return cur // above its own maximum: it was reset
-	}
-	for _, m := range autoRollover {
-		if prev <= m && prev >= 0.9*m {
-			return m - prev + 1 + cur
-		}
-	}
-	return cur
 }

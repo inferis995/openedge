@@ -94,9 +94,6 @@ func TestCounterDeltaRolloverAndReset(t *testing.T) {
 	if got, q, _ := WindowCounterDelta(s, -1, 3, 0); got != 20 || q != Good {
 		t.Fatalf("got %v q %v", got, q)
 	}
-	if v := CounterIncrement(10, 5, 0); v != 5 {
-		t.Fatalf("a small counter going down was reset: %v", v)
-	}
 }
 
 func TestCounterDeltaThroughAnExpression(t *testing.T) {

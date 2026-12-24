@@ -128,6 +128,15 @@ func (d *DB) Refresh() {
 		return
 	}
 	for _, v := range []string{"tag_history_1m", "tag_history_1h", "tag_history_1d"} {
-		d.Exec(`CALL refresh_continuous_aggregate('` + v + `', NULL, NULL)`)
+		var err error
+		for range 50 { // again when its own policy is refreshing it
+			if _, err = d.ExecContext(context.Background(), `CALL refresh_continuous_aggregate('`+v+`', NULL, NULL)`); err == nil {
+				break
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		if err != nil {
+			d.T.Fatalf("refreshing %s: %v", v, err)
+		}
 	}
 }

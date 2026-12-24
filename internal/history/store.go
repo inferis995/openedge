@@ -446,10 +446,10 @@ func increase(first, last, lo, hi float64) float64 {
 	switch {
 	case math.IsNaN(first) || math.IsNaN(last):
 		return hi - lo
-	case last < hi: // up to the highest, then again from zero
-		return (hi - first) + last
+	case last < hi: // up to the highest, then again from the start
+		return hi - first + Advance(hi, last, 0)
 	case lo < first: // reset, and past where it was
-		return last
+		return Advance(first, lo, 0) + last - lo
 	}
 	return last - first
 }

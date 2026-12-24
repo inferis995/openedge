@@ -83,6 +83,9 @@ type Bucket struct {
 	// or after now.
 	GoodMs, BadMs int64
 
+	// InMs is the part of GoodMs with the value inside the band asked for.
+	InMs int64
+
 	Min, Max     float64
 	MinAt, MaxAt int64
 	// At is the value at Start, Last the value when the interval ends (or
@@ -165,7 +168,7 @@ func (b *Bucket) see(v float64, at int64) {
 func (b *Bucket) merge(o *Bucket) {
 	b.End = o.End
 	b.Count, b.Bad, b.Uncertain = b.Count+o.Count, b.Bad+o.Bad, b.Uncertain+o.Uncertain
-	b.GoodMs, b.BadMs = b.GoodMs+o.GoodMs, b.BadMs+o.BadMs
+	b.GoodMs, b.BadMs, b.InMs = b.GoodMs+o.GoodMs, b.BadMs+o.BadMs, b.InMs+o.InMs
 	if o.has {
 		b.see(o.Min, o.MinAt)
 		b.see(o.Max, o.MaxAt)
@@ -205,6 +208,8 @@ type walker struct {
 	// every group of readings inside the bounds.
 	onPiece func(piece)
 	onGroup func(*group)
+	// band, when set, is the one whose time is measured.
+	band *Band
 }
 
 func newWalker(line Line, bounds []int64, now int64) *walker {
@@ -241,6 +246,9 @@ func (w *walker) add(g *group) {
 			if d := g.t1 - g.t0; d > 0 { // inside a rollup's bucket
 				avg, sq := g.means(w.line)
 				b.GoodMs += d
+				if w.band != nil {
+					b.InMs += int64(math.Round(w.band.inside(avg, avg) * float64(d)))
+				}
 				b.area += avg * float64(d)
 				b.area2 += sq * float64(d)
 				if w.onPiece != nil {
@@ -301,10 +309,7 @@ func (w *walker) connect(t int64, v float64) {
 // it is spread over the time between them (a meter read every eight hours has
 // used something in each of them); held values change at the reading.
 func (w *walker) count(t0, t1 int64, v0, v1 float64) {
-	up := v1 - v0
-	if up < 0 {
-		up = v1 // reset: what it counted since
-	}
+	up := Advance(v0, v1, 0)
 	if up <= 0 {
 		return
 	}
@@ -348,6 +353,9 @@ func (w *walker) stretch(t0, t1 int64, v0, v1 float64) {
 		}
 		p, q := at(a), at(z)
 		b.GoodMs += d
+		if w.band != nil {
+			b.InMs += int64(math.Round(w.band.inside(p, q) * float64(d)))
+		}
 		b.area += (p + q) / 2 * float64(d)
 		b.area2 += (p*p + p*q + q*q) / 3 * float64(d)
 		b.see(p, a)
