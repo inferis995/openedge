@@ -469,6 +469,9 @@ func (h *OEEHandler) legacyConfigFor(ctx context.Context, org *int) (*oeeConfig,
 		TargetPPH:     s.number("oee_target_pieces_per_hour"),
 		OrgID:         idOrZero(sole),
 	}
+	if sole == nil && cfg.RunTimeTagID+cfg.ProducedTagID+cfg.GoodTagID == 0 {
+		return nil, nil // nothing was set, and the tags of all the organizations together are no line
+	}
 	if w := int(s.number("oee_window_minutes")); w > 0 {
 		cfg.WindowMin = w
 	}

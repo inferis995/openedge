@@ -106,6 +106,14 @@ func (h *OEEHandler) historyFrom(ctx context.Context, org int, now time.Time) (t
 	if first := now.Add(-longestCatchUp); from.Before(first) {
 		from = first
 	}
+	// A night shift is of the day it began: that one is computed too.
+	list, err := shifts.Load(ctx, h.db, shifts.Scope{OrgID: org, All: org == 0})
+	if err != nil {
+		return now, fmt.Errorf("reading the shifts: %w", err)
+	}
+	if sh, start, _ := shifts.ActiveAtIn(list, from, h.zone(ctx, org)); sh != nil && start.Before(from) {
+		from = start
+	}
 	return from, nil
 }
 

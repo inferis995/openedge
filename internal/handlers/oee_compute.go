@@ -463,6 +463,11 @@ func scanSpans(rows *sql.Rows) ([]intervals.Span, error) {
 // together to find how long they were in their band.
 const bandRows = 2_000_000
 
+// bandTags is how many tags tell when a line runs: of a whole plant of
+// thousands, that many picked at random say the same (always the same ones,
+// or the figure would tremble).
+const bandTags = 200
+
 // runTimeOfValues takes the line to have run as long as the values of its area
 // were in the band each of them usually is in (tag_bands): the average over
 // the tags, all worth the same however often they are read. With no band
@@ -506,7 +511,7 @@ func (h *OEEHandler) bands(ctx context.Context, cfg *oeeConfig) ([]int, map[int]
 		WHERE ($1 = 0 OR s.org_id = $1)
 		  AND ($2 = 0 OR a.id = $2)
 		  AND ($3 = 0 OR g.id = $3)
-		ORDER BY t.id`, cfg.OrgID, cfg.AreaID, cfg.GatewayID)
+		ORDER BY md5(t.id::text) LIMIT $4`, cfg.OrgID, cfg.AreaID, cfg.GatewayID, bandTags)
 	if err != nil {
 		return nil, nil, fmt.Errorf("reading the tags' bands: %w", err)
 	}

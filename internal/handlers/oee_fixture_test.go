@@ -164,3 +164,5 @@ func near(t *testing.T, what string, got *float64, want float64) {
 		t.Errorf("%s: %v, want %v", what, *got, want)
 	}
 }
+
+func intRef(i int) *int { return &i }
