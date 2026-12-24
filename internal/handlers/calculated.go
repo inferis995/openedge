@@ -320,20 +320,21 @@ func respondError(c *gin.Context, err error) {
 	calcError(c, err)
 }
 
-// CalcRequest creates or changes a calculated tag.
+// CalcRequest creates or changes a calculated tag; settle fills what it
+// leaves out.
 type CalcRequest struct {
-	Alias       string  `json:"alias"`
-	AreaID      int     `json:"area_id"`
-	AssetID     *int    `json:"asset_id"`
-	Unit        string  `json:"unit"`
-	Decimals    *int    `json:"decimals"`
-	Historize   *bool   `json:"historize"`
-	Deadband    float64 `json:"deadband"`
-	Expression  string  `json:"expression"`
-	Trigger     string  `json:"trigger"`
-	PeriodMs    int64   `json:"period_ms"`
-	Enabled     *bool   `json:"enabled"`
-	Description string  `json:"description"`
+	Alias       string   `json:"alias"`
+	AreaID      int      `json:"area_id"`
+	AssetID     *int     `json:"asset_id"`
+	Unit        *string  `json:"unit"`
+	Decimals    *int     `json:"decimals"`
+	Historize   *bool    `json:"historize"`
+	Deadband    *float64 `json:"deadband"`
+	Expression  string   `json:"expression"`
+	Trigger     string   `json:"trigger"`
+	PeriodMs    int64    `json:"period_ms"`
+	Enabled     *bool    `json:"enabled"`
+	Description *string  `json:"description"`
 }
 
 // calcError answers an expression or definition error: 400 with a code the
@@ -374,10 +375,10 @@ func (r *CalcRequest) normalize() error {
 	if r.Decimals != nil && (*r.Decimals < 0 || *r.Decimals > 10) {
 		return fmt.Errorf("decimals is between 0 and 10")
 	}
-	if r.Deadband < 0 {
+	if r.Deadband != nil && *r.Deadband < 0 {
 		return fmt.Errorf("deadband cannot be negative")
 	}
-	if len(r.Unit) > 32 || len(r.Description) > 1000 {
+	if r.Unit != nil && len(*r.Unit) > 32 || r.Description != nil && len(*r.Description) > 1000 {
 		return fmt.Errorf("unit (32) or description (1000) too long")
 	}
 	return nil
@@ -385,21 +386,22 @@ func (r *CalcRequest) normalize() error {
 
 // settle fills what the request leaves out: from the tag being changed, or
 // the defaults of a new one.
-func (r *CalcRequest) settle(old *CalcTag) (decimals int, historize, enabled bool) {
-	decimals, historize, enabled = 2, true, true
-	if old != nil {
-		decimals, historize, enabled = old.Decimals, old.Historize, old.Enabled
+func (r *CalcRequest) settle(old *CalcTag) {
+	if old == nil {
+		old = &CalcTag{Decimals: 2, Historize: true, Enabled: true}
 	}
-	if r.Decimals != nil {
-		decimals = *r.Decimals
+	fill(&r.Unit, old.Unit)
+	fill(&r.Decimals, old.Decimals)
+	fill(&r.Historize, old.Historize)
+	fill(&r.Deadband, old.Deadband)
+	fill(&r.Enabled, old.Enabled)
+	fill(&r.Description, old.Description)
+}
+
+func fill[T any](p **T, v T) {
+	if *p == nil {
+		*p = &v
 	}
-	if r.Historize != nil {
-		historize = *r.Historize
-	}
-	if r.Enabled != nil {
-		enabled = *r.Enabled
-	}
-	return decimals, historize, enabled
 }
 
 func int64s(a []int) []int64 {
@@ -472,20 +474,20 @@ func (h *CalcHandler) create(ctx context.Context, org int, req *CalcRequest, by 
 	if err = aliasFree(ctx, tx, gw, req.Alias, 0); err != nil {
 		return 0, nil, err
 	}
-	decimals, historize, enabled := req.settle(nil)
+	req.settle(nil)
 	var tagID int
 	if err = tx.QueryRowContext(ctx, `
 		INSERT INTO tags (gateway_id, code, alias, data_type, historize, historize_deadband, eu_unit, eu_decimals)
 		VALUES ($1, 'calc', $2, 'REAL', $3, $4, $5, $6) RETURNING id`,
-		gw, req.Alias, historize, req.Deadband, req.Unit, decimals).Scan(&tagID); err != nil {
+		gw, req.Alias, *req.Historize, *req.Deadband, *req.Unit, *req.Decimals).Scan(&tagID); err != nil {
 		return 0, nil, failure(http.StatusInternalServerError, "failed to create the tag")
 	}
 	bindings, _ := json.Marshal(prog.Bindings)
 	if _, err = tx.ExecContext(ctx, `
 		INSERT INTO calculated_tags (tag_id, org_id, expression, inputs, bindings, trigger, period_ms, enabled, description, created_by)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-		tagID, org, prog.Source, pq.Array(int64s(prog.Inputs)), bindings, req.Trigger, req.PeriodMs, enabled,
-		req.Description, by); err != nil {
+		tagID, org, prog.Source, pq.Array(int64s(prog.Inputs)), bindings, req.Trigger, req.PeriodMs, *req.Enabled,
+		*req.Description, by); err != nil {
 		return 0, nil, failure(http.StatusInternalServerError, "failed to store the definition")
 	}
 	if err = bindMachine(ctx, tx, tagID, req.AssetID); err != nil {
@@ -633,10 +635,10 @@ func (h *CalcHandler) update(ctx context.Context, org int, old *CalcTag, req *Ca
 	if err = aliasFree(ctx, tx, old.GatewayID, req.Alias, old.TagID); err != nil {
 		return nil, err
 	}
-	decimals, historize, enabled := req.settle(old)
+	req.settle(old)
 	if _, err = tx.ExecContext(ctx, `
 		UPDATE tags SET alias = $2, historize = $3, historize_deadband = $4, eu_unit = $5, eu_decimals = $6 WHERE id = $1`,
-		old.TagID, req.Alias, historize, req.Deadband, req.Unit, decimals); err != nil {
+		old.TagID, req.Alias, *req.Historize, *req.Deadband, *req.Unit, *req.Decimals); err != nil {
 		return nil, failure(http.StatusInternalServerError, "failed to update the tag")
 	}
 	bindings, _ := json.Marshal(prog.Bindings)
@@ -644,8 +646,8 @@ func (h *CalcHandler) update(ctx context.Context, org int, old *CalcTag, req *Ca
 		UPDATE calculated_tags SET expression = $3, inputs = $4, bindings = $5, trigger = $6, period_ms = $7,
 			enabled = $8, description = $9, updated_at = now()
 		WHERE tag_id = $1 AND org_id = $2`,
-		old.TagID, org, prog.Source, pq.Array(int64s(prog.Inputs)), bindings, req.Trigger, req.PeriodMs, enabled,
-		req.Description); err != nil {
+		old.TagID, org, prog.Source, pq.Array(int64s(prog.Inputs)), bindings, req.Trigger, req.PeriodMs, *req.Enabled,
+		*req.Description); err != nil {
 		return nil, failure(http.StatusInternalServerError, "failed to update the definition")
 	}
 	if err = bindMachine(ctx, tx, old.TagID, req.AssetID); err != nil {
