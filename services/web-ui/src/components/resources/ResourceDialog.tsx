@@ -105,9 +105,9 @@ export function ResourceDialog({ resource, onClose }: { resource?: Resource; onC
                         <FormField id="rs-power_kw" label={t('res.form.power')} className="max-sm:col-span-2"><NumberInput {...text('power_kw')} placeholder="0" /></FormField>
                         <div role="group" aria-label={t('res.form.days')} className="col-span-full grid gap-1">
                             <span className="text-sm font-medium leading-5">{t('res.form.days')}</span>
-                            <div className="flex flex-wrap gap-1">
+                            <div className="grid grid-cols-7 gap-1 sm:flex">
                                 {WEEK.map((d) => (
-                                    <Button key={d} type="button" size="sm" className="min-w-11" variant={f.fixed_days.includes(d) ? 'secondary' : 'outline'} aria-pressed={f.fixed_days.includes(d)}
+                                    <Button key={d} type="button" size="sm" className="px-0 sm:min-w-12" variant={f.fixed_days.includes(d) ? 'default' : 'outline'} aria-pressed={f.fixed_days.includes(d)}
                                         onClick={() => set({ fixed_days: WEEK.filter((x) => (x === d) !== f.fixed_days.includes(x)) })}>
                                         {new Date(2023, 0, 1 + d).toLocaleDateString(i18n.language, { weekday: 'short' })}
                                     </Button>

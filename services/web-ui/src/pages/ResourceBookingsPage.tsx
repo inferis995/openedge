@@ -139,7 +139,7 @@ export default function ResourceBookingsPage() {
                                         <li key={b.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 p-3 md:grid-cols-[11rem_9rem_minmax(0,1fr)_11rem_auto]">
                                             <span className="text-sm tabular-nums">{spanText(b.from, b.to, lang, g.day)}</span>
                                             <span className="col-start-1 min-w-0 break-words text-sm font-medium md:col-start-auto">
-                                                {b.resource}
+                                                {b.resource}{' '}
                                                 {unknown(b) && <StatusBadge tone="warning" dot={false} className="whitespace-normal">{t('res.bk.unknown_mark')}</StatusBadge>}
                                             </span>
                                             <div className="col-start-1 min-w-0 md:col-start-auto">
