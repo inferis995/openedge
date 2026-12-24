@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/lib/pq"
+
+	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 )
 
 // Store reads and writes the module's tables, every query scoped by the
@@ -122,9 +124,14 @@ func settings(ctx context.Context, x querier, org int) (Settings, error) {
 }
 
 func (s *Settings) validate() error {
-	if _, err := time.LoadLocation(s.Timezone); err != nil || s.Timezone == "" {
-		return invalid("unknown time zone %q", s.Timezone)
+	zone, err := orgzone.Normalize(s.Timezone)
+	if err != nil {
+		return invalid("%v", err)
 	}
+	if zone == "" {
+		return invalid("the settings need a time zone")
+	}
+	s.Timezone = zone
 	for _, m := range []struct {
 		name string
 		v    float64

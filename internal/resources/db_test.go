@@ -138,6 +138,7 @@ func TestSettings(t *testing.T) {
 		{"another organization's tag", func(s *Settings) { s.EnergyTagID = intp(21) }},
 		{"an unknown zone", func(s *Settings) { s.Timezone = "Mars/Base" }},
 		{"no zone", func(s *Settings) { s.Timezone = "" }},
+		{"the server's zone", func(s *Settings) { s.Timezone = "Local" }},
 		{"a negative lead", func(s *Settings) { s.LeadMin = -1 }},
 		{"no default length", func(s *Settings) { s.DefaultMin = 0 }},
 		{"a negative price", func(s *Settings) { s.PriceKWh = -1 }},
@@ -518,6 +519,18 @@ func TestPlanTellsTheNextWindowOfNow(t *testing.T) {
 			t.Errorf("the plan of day %+d: next %+v, want tomorrow at 07:30", days, p.Next)
 		}
 	}
+}
+
+// The names to choose from are each customer once, the last to book first.
+func TestCustomers(t *testing.T) {
+	f := newFix(t)
+	f.book("A;SALA 1;Rossi;;"+f.t0(8, 0)+";;;", "B;SALA 1;Bianchi;;"+f.t0(12, 0)+";;;", "C;SALA 2;Rossi;;"+f.t0(10, 0)+";;;",
+		"D;SALA 1;;;"+f.t0(13, 0)+";;;", "E;SALA 1;Verdi;;"+f.t0(60, 0)+";;;")
+	_, err := f.st.SaveBooking(f.ctx, 2, Record{FExternalID: "A", FCustomer: "Rivale", FStart: f.t0(9, 0)}, "test")
+	f.must(err)
+	got, err := f.st.Customers(f.ctx, 1, f.day, f.day.Add(24*time.Hour))
+	f.must(err)
+	expect(t, "customers", words(got), "[Bianchi Rossi]")
 }
 
 // The tariff of the Energia pack counts when it is in the currency of the

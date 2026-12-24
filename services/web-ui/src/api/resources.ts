@@ -282,6 +282,8 @@ export const resourcesApi = {
     removeService: async (id: number) => { await api.delete(`${BASE}/services/${id}`); },
 
     bookings: async (p?: Period): Promise<Booking[]> => (await api.get(`${BASE}/bookings`, { params: p })).data,
+    /** The customers of a period's bookings, the last to book first. */
+    customers: async (p: Period): Promise<string[]> => (await api.get(`${BASE}/customers`, { params: p })).data,
     saveBooking: async (b: BookingInput, id?: number): Promise<SavedBooking> =>
         (id ? await api.put(`${BASE}/bookings/${id}`, b) : await api.post(`${BASE}/bookings`, b)).data,
     removeBooking: async (id: number) => { await api.delete(`${BASE}/bookings/${id}`); },

@@ -62,6 +62,7 @@ beforeEach(async () => {
     vi.spyOn(resourcesApi, 'list').mockResolvedValue([room]);
     vi.spyOn(resourcesApi, 'actions').mockResolvedValue([]);
     vi.spyOn(resourcesApi, 'bookings').mockResolvedValue([]);
+    vi.spyOn(resourcesApi, 'customers').mockResolvedValue([]);
     vi.spyOn(resourcesApi, 'services').mockResolvedValue([power]);
     vi.spyOn(resourcesApi, 'connectors').mockResolvedValue([portal]);
     vi.spyOn(resourcesApi, 'fields').mockResolvedValue(['external_id', 'title', 'resource', 'start', 'end', 'event', 'time', 'actual_start']);
@@ -223,11 +224,11 @@ describe('a booking', () => {
     });
 
     it('offers the customers of the last months, not only those on screen', async () => {
-        const read = vi.spyOn(resourcesApi, 'bookings').mockResolvedValue([booking(1, 'A', { customer: 'Acme Srl' }), booking(2, 'B', { customer: '' }), booking(3, 'C', { customer: 'Acme Srl' })]);
+        const read = vi.spyOn(resourcesApi, 'customers').mockResolvedValue(['Verdi', 'Acme Srl']);
         wrap(<BookingDialog customers={['Verdi']} onClose={nothing} />);
         const choices = () => [...document.querySelectorAll('#bk-customers option')].map((o) => o.getAttribute('value'));
         await waitFor(() => expect(choices()).toEqual(['Acme Srl', 'Verdi']));
-        expect(Date.now() - Date.parse(read.mock.calls[0][0]?.from ?? '')).toBeGreaterThan(80 * 24 * 3600_000);
+        expect(Date.now() - Date.parse(read.mock.calls[0][0].from)).toBeGreaterThan(80 * 24 * 3600_000);
     });
 });
 
@@ -433,5 +434,15 @@ describe('the pages', () => {
         expect(screen.queryByText('Riunione')).toBeNull();
         expect(screen.getByText('Senza prenotazione')).toBeTruthy();
         expect(await screen.findByText(/nessun comando ancora/)).toBeTruthy();
+    });
+
+    it('charge by the browser\'s days when it does not know the site\'s zone', async () => {
+        const read = vi.spyOn(resourcesApi, 'charges').mockReturnValue(new Promise(() => {}));
+        vi.spyOn(resourcesApi, 'savings').mockReturnValue(new Promise(() => {}));
+        vi.spyOn(resourcesApi, 'kpis').mockReturnValue(new Promise(() => {}));
+        vi.spyOn(resourcesApi, 'settings').mockResolvedValue({ timezone: 'Mars/Olympus', lead_min: 30, lag_min: 5, default_min: 60, merge_gap_min: 15, price_kwh: 0.2, energy_tag_id: null, currency: 'EUR' });
+        wrap(<ResourceChargesPage />);
+        await waitFor(() => expect(read).toHaveBeenCalled());
+        expect(screen.getByText(new RegExp(Intl.DateTimeFormat().resolvedOptions().timeZone))).toBeTruthy();
     });
 });

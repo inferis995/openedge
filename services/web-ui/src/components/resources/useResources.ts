@@ -1,7 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { resourcesApi, type Booking } from '@/api/resources';
-import { distinct } from '@/lib/resources';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 
 // What the pages of Risorse e prenotazioni read. Every key starts with
@@ -33,12 +32,11 @@ const byId = (list: Booking[]) => new Map(list.map((b) => [b.id, b]));
 export function useCustomers() {
     const { selectedOrgId } = useNavigationStore();
     return useQuery({
-        queryKey: ['resources', selectedOrgId, 'customers'], enabled: !!selectedOrgId, staleTime: 300_000, select: customersOf,
-        queryFn: () => resourcesApi.bookings({ from: new Date(Date.now() - 90 * DAY).toISOString(), to: new Date(Date.now() + 30 * DAY).toISOString() }),
+        queryKey: ['resources', selectedOrgId, 'customers'], enabled: !!selectedOrgId, staleTime: 300_000,
+        queryFn: () => resourcesApi.customers({ from: new Date(Date.now() - 90 * DAY).toISOString(), to: new Date(Date.now() + 30 * DAY).toISOString() }),
     });
 }
 const DAY = 86_400_000;
-const customersOf = (list: Booking[]) => distinct(list.map((b) => b.customer));
 
 export function useServices() {
     const { selectedOrgId } = useNavigationStore();

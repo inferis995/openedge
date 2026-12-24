@@ -266,8 +266,13 @@ yard() { curl -s -o "$WORK/last.json" -w '%{http_code}' -X POST "$API/resources/
 check "the bookings imported" "200 4 0" "$(yard "$WORK/yard1.csv") $(json '["created"]') $(json '["errors"]')"
 check "the same file again changes nothing (idempotent)" "200 0 4" "$(yard "$WORK/yard1.csv") $(json '["created"]') $(json '["unchanged"]')"
 check "P200 estimated 20 s late: one booking updated" "200 1 3" "$(yard "$WORK/yard2.csv") $(json '["updated"]') $(json '["unchanged"]')"
-check "rival: neither our resources nor our bookings are on its pages" "200 [] 200 []" \
-	"$(rapi GET /resources) $(json '') $(rapi GET /resources/bookings) $(json '')"
+tr ';' ',' < "$WORK/yard1.csv" > "$WORK/yard-comma.csv"
+check "the file with another separator refused, the columns it has told" "400 True" \
+	"$(yard "$WORK/yard-comma.csv") $(python3 -c "import json; e = json.load(open('$WORK/last.json'))['error']; print('no column \"Pratica\"' in e and 'Pratica,Banchina' in e)")"
+check "rival: neither our resources nor our bookings are on its pages" "200 [] 200 [] 200 []" \
+	"$(rapi GET /resources) $(json '') $(rapi GET /resources/bookings) $(json '') $(rapi GET /resources/customers) $(json '')"
+check "the customers to choose from, the last to book first" "200 ['Bianchi Freddo', 'Verdi Logistica', 'Rossi Trasporti']" \
+	"$(aapi GET /resources/customers) $(json '')"
 check "the bookings of a resource and a customer" "200 ['P100'] connector:Piazzale" \
 	"$(api GET '/resources/bookings?resource=baia1&customer=rossi%20trasporti') $(python3 -c "import json; print([b['external_id'] for b in json.load(open('$WORK/last.json'))])") $(json '[0]["source"]')"
 P100=$(json '[0]["id"]')

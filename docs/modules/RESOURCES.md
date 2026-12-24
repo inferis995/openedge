@@ -110,6 +110,15 @@ accesa non se ne cambia né toglie il tag di comando, e non la si cancella:
 nessuno spegnerebbe più il punto. Prima la si forza su spento, oppure la si salva
 con `enabled: false`, che lascia l'impianto com'è.
 
+Con `release` conta anche lo spento a mano: il modulo tiene il punto su
+`off_value` finché non lo rilascia, e senza la risorsa non lo rilascerebbe
+nessuno. La si rimette in automatico e si aspetta che sia spenta, cioè
+rilasciata, oppure la si sospende con `enabled: false` e si rilascia il punto dal
+suo tag.
+
+Una risorsa sospesa e poi riattivata riceve di nuovo il comando dovuto: nel
+frattempo il punto può essere stato cambiato a mano.
+
 Cambiare il codice di una risorsa porta con sé le sue prenotazioni. Il sistema
 esterno va aggiornato insieme: la lettura successiva rimetterebbe il codice
 vecchio. Cancellare una risorsa lascia le sue prenotazioni e cancella il
@@ -258,7 +267,8 @@ vuoto se il documento è già un elenco.
 restituito (`has_secret` dice se c'è). L'URL segue la policy delle connessioni in
 uscita ([MES.md](MES.md#connessioni-in-uscita)): mai questo server né i servizi
 di metadati del cloud, e le reti private solo se l'installazione le ammette. Se
-l'indirizzo rimanda a un altro server, la chiave non lo segue.
+l'indirizzo rimanda a un altro server, la chiave non lo segue. Lo stesso server
+che passa da `http` a `https` la riceve.
 
 ### La mappatura
 
@@ -328,11 +338,14 @@ impostazioni. `14/12` è sempre giorno e mese: una lista all'americana dichiara 
 suo formato (`01/02/2006 15:04`).
 
 La sola ora trova da sé il giorno giusto. Una fine alle 02:00 di una
-prenotazione che inizia alle 22:00 è del giorno dopo. Una stima alle 00:20 per
-le 23:50 anche.
+prenotazione che inizia alle 22:00 è del giorno dopo. L'ora di una stima o di un
+effettivo è del giorno previsto, qualunque sia `date`: una stima alle 00:20 per
+le 23:50 è del giorno dopo, una partenza alle 10:30 per le 11:00 del 17 è del 17.
 
 - **Solo la data.** Come inizio è la mezzanotte. Come fine il giorno è compreso:
-  dal 14 al 16 vuol dire fino alla mezzanotte tra il 16 e il 17.
+  dal 14 al 16 vuol dire fino alla mezzanotte tra il 16 e il 17. Arrivare alle
+  15:00 del 14 non è un ritardo, e la fine non slitta. Partire alle 10:30 è
+  alle 10:30 del 16.
 - **Nessun orario.** Anno 1, anno 1900, `1970-01-01` e `0000-00-00` sono i modi
   in cui molti programmi scrivono "vuoto", e valgono come una cella vuota.
 - **Orari impossibili.** Un orario a più di 5 anni da oggi è rifiutato, e così
@@ -364,7 +377,9 @@ le 23:50 anche.
 - Un record sbagliato non ferma gli altri: è contato negli errori, con il motivo
   nelle note (le prime 50). In un CSV il motivo dice la riga del file.
 - Un file vuoto, uno che non è UTF-8 e uno sopra i 20 MB sono rifiutati per
-  intero.
+  intero. Lo stesso un CSV senza la colonna dell'identificativo, di solito perché
+  il separatore è un altro, e una lista JSON in cui nessun elemento ha una chiave
+  della mappatura. L'errore elenca le colonne trovate.
 
 ## Inviare le prenotazioni con una chiave API
 
@@ -519,6 +534,7 @@ utente dell'organizzazione.
 | GET | `/bookings?from=&to=&resource=&customer=` | membro | predefinito −3 h … +24 h |
 | POST, PUT | `/bookings`, `/bookings/{id}` | membro | crea o cambia una prenotazione |
 | DELETE | `/bookings/{id}` | admin | |
+| GET | `/customers?from=&to=` | membro | i clienti delle prenotazioni, dall'ultimo che ha prenotato (predefinito −90 … +30 giorni) |
 | GET | `/fields` | membro | i campi di una mappatura |
 | GET; POST, PUT, DELETE | `/connectors`, `/connectors/{id}` | membro; admin | |
 | POST | `/connectors/{id}/run`, `/connectors/{id}/import` | admin | legge l'URL, importa un file |

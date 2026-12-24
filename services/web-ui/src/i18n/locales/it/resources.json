@@ -327,7 +327,7 @@
       "rows_booking": "una prenotazione, con inizio e fine",
       "rows_event": "un evento: una riga per l'inizio e una per la fine",
       "mapping": "Corrispondenza dei campi",
-      "mapping_help": "Per ogni dato, la colonna del file o la chiave del JSON. Più colonne si uniscono con +: data+ora. Vuoto: la colonna con il nome scritto in grigio.",
+      "mapping_help": "Per ogni dato, la colonna del file o la chiave del JSON. Per l'identificativo e gli orari più colonne si uniscono con +: data+ora. Vuoto: la colonna con il nome scritto in grigio.",
       "id_hint": "Obbligatorio nel file. Se una colonna sola non basta, uniscile con +: sala+data.",
       "more": "Mostra tutti i campi",
       "less": "Mostra i campi principali",

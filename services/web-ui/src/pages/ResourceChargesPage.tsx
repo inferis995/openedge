@@ -8,6 +8,7 @@ import { NativeSelect } from '@/components/mes/common';
 import { ChargesTable } from '@/components/resources/ChargesTable';
 import { FormField } from '@/components/resources/common';
 import { useResourceSettings } from '@/components/resources/useResources';
+import { isValidTimeZone } from '@/components/settings/timezones';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
@@ -31,7 +32,9 @@ export default function ResourceChargesPage() {
     const [kind, setKind] = useState<PeriodKind>('month');
     const settings = useResourceSettings();
     // The days and the months are the site's, as the monthly report's: from another country the figures are the same.
-    const zone = settings.data?.timezone ?? (settings.error ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined);
+    // A browser that does not know the zone counts by its own, which the page names.
+    const known = settings.data && isValidTimeZone(settings.data.timezone) ? settings.data.timezone : undefined;
+    const zone = known ?? (settings.data || settings.error ? Intl.DateTimeFormat().resolvedOptions().timeZone : undefined);
     const day = today(now, zone ?? 'UTC');
     const [chosen, setChosen] = useState<{ first?: string; last?: string }>({});
     const { first = monthOf(day), last = day } = chosen;

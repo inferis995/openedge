@@ -85,6 +85,26 @@ func (st *Store) ListBookings(ctx context.Context, org int, f *BookingFilter) ([
 	return bookings(ctx, st.DB, q, args...)
 }
 
+// Customers are the names the bookings of [from, to) are charged to, each
+// once, the last to book first.
+func (st *Store) Customers(ctx context.Context, org int, from, to time.Time) ([]string, error) {
+	rows, err := st.DB.QueryContext(ctx, `SELECT customer FROM resource_bookings WHERE org_id = $1 AND to_at > $2 AND from_at < $3 AND customer <> ''
+		GROUP BY customer ORDER BY max(from_at) DESC, customer LIMIT 2000`, org, from, to)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := []string{}
+	for rows.Next() {
+		var c string
+		if err := rows.Scan(&c); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
 // GetBooking reads one booking.
 func (st *Store) GetBooking(ctx context.Context, org int, id int64) (*Booking, error) {
 	return oneBooking(ctx, st.DB, `WHERE id = $1 AND org_id = $2`, id, org)

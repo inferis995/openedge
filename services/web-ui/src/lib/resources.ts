@@ -395,7 +395,9 @@ function dayStart(day: string, zone: string): number {
     const wall = Date.parse(`${day}T00:00:00Z`);
     if (Number.isNaN(wall)) return NaN;
     // The clocks may change between the guess and the answer: asked again there.
-    return wall - zoneAhead(wall - zoneAhead(wall, zone), zone);
+    const at = wall - zoneAhead(wall - zoneAhead(wall, zone), zone);
+    // A day whose midnight the change skips begins after it, not at 23:00 of the day before.
+    return today(at, zone) === day ? at : wall - zoneAhead(at, zone);
 }
 
 /**

@@ -64,6 +64,7 @@ func registerResources(router *gin.Engine, database *sql.DB, mqttClient *mqtt.Cl
 		resourcesGroup.POST("/bookings", h.SaveBooking)
 		resourcesGroup.PUT("/bookings/:id", h.SaveBooking)
 		resourcesGroup.DELETE("/bookings/:id", admin, h.DeleteBooking)
+		resourcesGroup.GET("/customers", h.Customers)
 		resourcesGroup.GET("/fields", h.Fields)
 		resourcesGroup.GET("/connectors", h.ListConnectors)
 		resourcesGroup.POST("/connectors", admin, h.SaveConnector)

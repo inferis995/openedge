@@ -293,6 +293,27 @@ func (h *ResourcesHandler) ListBookings(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
+// Customers GET /api/resources/customers?from=&to=: the customers of the
+// bookings of a period (default the last 90 days and the next 30), the last
+// to book first.
+func (h *ResourcesHandler) Customers(c *gin.Context) {
+	org, ok := orgOf(c)
+	if !ok {
+		return
+	}
+	now := time.Now()
+	from, to, ok := windowQuery(c, now.AddDate(0, 0, -90), now.AddDate(0, 0, 30))
+	if !ok {
+		return
+	}
+	out, err := h.Store.Customers(c.Request.Context(), org, from, to)
+	if err != nil {
+		h.fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, out)
+}
+
 // SaveBooking POST /api/resources/bookings, PUT /api/resources/bookings/:id:
 // one booking by its fields ({resource, start, end, customer, …}). A POST
 // that names a booking there (external_id), and a PUT, change the fields

@@ -327,7 +327,7 @@
       "rows_booking": "a booking, with its start and end",
       "rows_event": "an event: one row for the start and one for the end",
       "mapping": "Matching the fields",
-      "mapping_help": "For each datum, the file's column or the JSON's key. Several columns are joined with +: date+time. Empty: the column with the name shown in grey.",
+      "mapping_help": "For each datum, the file's column or the JSON's key. For the identifier and the times, several columns are joined with +: date+time. Empty: the column with the name shown in grey.",
       "id_hint": "Required in the file. When no single column is enough, join them with +: room+date.",
       "more": "Show every field",
       "less": "Show the main fields",
