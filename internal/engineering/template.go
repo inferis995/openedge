@@ -69,16 +69,17 @@ type Point struct {
 	Address  string `json:"address"`
 	JSONPath string `json:"json_path,omitempty"`
 	DataType string `json:"data_type"`
+	// From here to TrendLine, what is left out is as a new tag has it (no
+	// unit, no scaling, stored on change), and does not change a tag that
+	// exists: somebody may have set it there.
 	Unit     string `json:"unit,omitempty"`
 	Decimals *int   `json:"decimals,omitempty"`
-	// Scaling from raw to engineering units; nil for none.
+	// Scaling from raw to engineering units.
 	Scaling *Scaling `json:"scaling,omitempty"`
-	// Historize defaults to true: a point engineered for a building is worth
-	// keeping.
-	Historize *bool   `json:"historize,omitempty"`
-	Deadband  float64 `json:"deadband,omitempty"`
-	// How its readings are stored (models.Tag); what is left out is as a new
-	// tag has it, and does not change a tag that exists.
+	// Historize is true for a new tag.
+	Historize *bool    `json:"historize,omitempty"`
+	Deadband  *float64 `json:"deadband,omitempty"`
+	// How its readings are stored (models.Tag).
 	HistorizeMode string `json:"historize_mode,omitempty"`
 	MinIntervalMs *int   `json:"historize_min_interval_ms,omitempty"`
 	MaxIntervalS  *int   `json:"historize_max_interval_s,omitempty"`
@@ -241,7 +242,7 @@ func (p *Point) validate(add func(field, code, value string)) {
 	if p.Scaling != nil && p.Scaling.RawMin == p.Scaling.RawMax {
 		add("scaling", "scaling_range", "")
 	}
-	if p.Deadband < 0 {
+	if p.Deadband != nil && *p.Deadband < 0 {
 		add("deadband", "negative", "")
 	}
 	p.validateStoring(add)

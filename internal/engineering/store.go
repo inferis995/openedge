@@ -336,7 +336,13 @@ func writePoint(ctx context.Context, tx *sql.Tx, org int, d *Desired, dp *DPoint
 	id := pp.TagID
 	var err error
 	if pp.Action == ActCreate {
-		if id, err = tagsheet.InsertRow(ctx, tx, dp.GatewayID, r); err != nil {
+		created := *r
+		if created.Historize == nil {
+			// A point engineered for a building is worth keeping.
+			yes := true
+			created.Historize = &yes
+		}
+		if id, err = tagsheet.InsertRow(ctx, tx, dp.GatewayID, &created); err != nil {
 			return 0, err
 		}
 		pp.TagID = id

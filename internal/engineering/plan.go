@@ -408,6 +408,9 @@ func planPoint(dp *DPoint, snap *Snapshot, seen map[string]int) PointPlan {
 		}
 		et = snap.Tags[dp.GatewayID][key]
 	}
+	if et != nil && r.LacksInterval(&et.Tag) || et == nil && r.LacksInterval(nil) {
+		add(string(tagsheet.FLeast), "required", "")
+	}
 	if len(pp.Problems) > 0 {
 		pp.Action = ActInvalid
 		return pp
@@ -418,6 +421,9 @@ func planPoint(dp *DPoint, snap *Snapshot, seen map[string]int) PointPlan {
 		return pp
 	}
 	pp.TagID = et.ID
+	if r.Unit == nil {
+		pp.Unit = et.Tag.Unit
+	}
 	pp.Changes, pp.Alarms = pointChanges(dp, et)
 	if containsStr(pp.Changes, string(tagsheet.FAlias)) {
 		pp.OldAlias = et.Tag.Alias
