@@ -10,7 +10,7 @@ dettaglio dopo un rilascio vedi anche `docs/development/RELEASE-ACCEPTANCE.md`.
 
 | Cosa | Come | Verifica |
 |---|---|---|
-| Segreti del `.env` non di esempio | `make preflight` (o `make preflight-monitoring` se pubblichi Grafana) | esce senza errori: rifiuta segreti vuoti, segnaposto, `JWT_SECRET` < 32 caratteri, `ENCRYPTION_KEY` ≠ 32 byte |
+| Segreti del `.env` non di esempio | on-prem: `make preflight`; VPS: `make preflight-vps` (con `-monitoring` in fondo se pubblichi Grafana) | esce senza errori: rifiuta segreti vuoti, segnaposto, `JWT_SECRET` < 32 caratteri, `ENCRYPTION_KEY` ≠ 32 byte; su VPS anche dominio ed email mancanti |
 | Password admin cambiata | Profilo → Password | accesso con la nuova; quella vecchia non funziona più |
 | Nessuna password scritta in chat, email o ticket | se è successo, cambiala ora | — |
 | MFA per gli admin | Profilo → Verifica in due passaggi → attiva, **salva i codici di recupero** | uscire e rientrare: chiede il codice |
@@ -58,6 +58,11 @@ dettaglio dopo un rilascio vedi anche `docs/development/RELEASE-ACCEPTANCE.md`.
    ```
    Poi accedi e controlla che organizzazioni, tag e storico ci siano.
    Un backup mai ripristinato non è un backup.
+- **Archivio completo** fuori dal server: `make backup-full`, e la chiave (o la
+  passphrase) in due posti che non siano il server. Il solo database non basta a
+  ricostruirlo: senza `ENCRYPTION_KEY` le password salvate non si leggono più.
+- Date, tempi e firme nella tabella di
+  [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md#la-prova-mensile).
 
 ## 6. Monitoraggio e avvisi
 
@@ -107,7 +112,8 @@ installarlo presso un cliente grande.
 
 ```bash
 make update-check     # cosa cambierebbe
-make update           # snapshot → pull → riavvio → controllo salute
+make update           # backup → nuova versione → riavvio → controlli; se non funziona torna indietro da solo
+make update-rollback  # torna alla versione di prima, quando il problema si vede dopo
 ```
 
 Aggiorna prima un ambiente di prova, poi la produzione. Dopo ogni

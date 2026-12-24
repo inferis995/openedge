@@ -27,37 +27,37 @@ setup-env:
 	fi
 	@if ! grep -q "^JWT_SECRET=" .env || grep -q "^JWT_SECRET=CHANGE_ME" .env; then \
 		SECRET=$$(openssl rand -hex 32); \
-		grep -v "^JWT_SECRET=" .env > .env.tmp && mv .env.tmp .env; \
+		grep -v "^JWT_SECRET=" .env > .env.tmp && cat .env.tmp > .env; rm -f .env.tmp; \
 		printf "JWT_SECRET=$$SECRET\n" >> .env; \
 		echo "[setup] Generated JWT_SECRET"; \
 	fi
 	@if grep -q "^POSTGRES_PASSWORD=CHANGE_ME" .env; then \
 		PG_PASS=$$(openssl rand -hex 16); \
-		grep -v "^POSTGRES_PASSWORD=" .env > .env.tmp && mv .env.tmp .env; \
+		grep -v "^POSTGRES_PASSWORD=" .env > .env.tmp && cat .env.tmp > .env; rm -f .env.tmp; \
 		printf "POSTGRES_PASSWORD=$$PG_PASS\n" >> .env; \
 		echo "[setup] Generated POSTGRES_PASSWORD"; \
 	fi
 	@if grep -q "^MQTT_ADMIN_PASSWORD=CHANGE_ME" .env; then \
 		MQTT_PASS=$$(openssl rand -hex 16); \
-		grep -v "^MQTT_ADMIN_PASSWORD=" .env > .env.tmp && mv .env.tmp .env; \
+		grep -v "^MQTT_ADMIN_PASSWORD=" .env > .env.tmp && cat .env.tmp > .env; rm -f .env.tmp; \
 		printf "MQTT_ADMIN_PASSWORD=$$MQTT_PASS\n" >> .env; \
 		echo "[setup] Generated MQTT_ADMIN_PASSWORD"; \
 	fi
 	@if ! grep -q "^GRAFANA_ADMIN_PASSWORD=" .env || grep -q "^GRAFANA_ADMIN_PASSWORD=CHANGE_ME" .env; then \
 		GF_PASS=$$(openssl rand -hex 12); \
-		grep -v "^GRAFANA_ADMIN_PASSWORD=" .env > .env.tmp && mv .env.tmp .env; \
+		grep -v "^GRAFANA_ADMIN_PASSWORD=" .env > .env.tmp && cat .env.tmp > .env; rm -f .env.tmp; \
 		printf "GRAFANA_ADMIN_PASSWORD=$$GF_PASS\n" >> .env; \
 		echo "[setup] Generated GRAFANA_ADMIN_PASSWORD"; \
 	fi
 	@if ! grep -q "^ENCRYPTION_KEY=" .env || grep -q "^ENCRYPTION_KEY=CHANGE_ME" .env; then \
 		ENC_KEY=$$(openssl rand -hex 16); \
-		grep -v "^ENCRYPTION_KEY=" .env > .env.tmp && mv .env.tmp .env; \
+		grep -v "^ENCRYPTION_KEY=" .env > .env.tmp && cat .env.tmp > .env; rm -f .env.tmp; \
 		printf "ENCRYPTION_KEY=$$ENC_KEY\n" >> .env; \
 		echo "[setup] Generated ENCRYPTION_KEY (AES-256, exactly 32 bytes)"; \
 	fi
 	@if ! grep -q "^OPENEDGE_INITIAL_ADMIN_PASSWORD=" .env || grep -q "^OPENEDGE_INITIAL_ADMIN_PASSWORD=CHANGE_ME" .env; then \
 		ADMIN_PASS=$$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-20); \
-		grep -v "^OPENEDGE_INITIAL_ADMIN_PASSWORD=" .env > .env.tmp && mv .env.tmp .env; \
+		grep -v "^OPENEDGE_INITIAL_ADMIN_PASSWORD=" .env > .env.tmp && cat .env.tmp > .env; rm -f .env.tmp; \
 		printf "OPENEDGE_INITIAL_ADMIN_PASSWORD=$$ADMIN_PASS\n" >> .env; \
 		echo "[setup] Generated the initial admin password (shown by 'make start')"; \
 	fi

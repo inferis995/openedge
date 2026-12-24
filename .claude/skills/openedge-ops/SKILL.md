@@ -172,7 +172,7 @@ cd C:\OpenEdge
 
 # 2. Avvia (menu interattivo — no make richiesto)
 .\windows\openedge.bat
-# Seleziona "Start" dal menu
+# Seleziona "Start" dal menu (genera i segreti in .env, compila, avvia)
 
 # 3. Installa come Windows Service (auto-start al boot, prima del login)
 #    Da PowerShell elevato (Esegui come amministratore):
@@ -256,7 +256,8 @@ Note:
 
 **Prerequisiti**: VPS con IP pubblico, dominio puntato all'IP, porte 80/443/8883 aperte
 
-> **Prima di avviare qualsiasi cosa in produzione**: `make preflight`.
+> **Prima di avviare qualsiasi cosa in produzione**: `make preflight` (on-prem) o
+> `make preflight-vps`.
 > Rifiuta l'avvio se un segreto è ancora il segnaposto del repository, se
 > `ENCRYPTION_KEY` non è esattamente 32 byte (a qualsiasi altra lunghezza viene
 > ignorata e le credenziali dei broker finiscono in chiaro nel database), se
@@ -658,16 +659,27 @@ Password configurata in `.env` → `GRAFANA_ADMIN_PASSWORD` (auto-generata da `m
 make backup-now
 # oppure: ./scripts/backup.sh 30  (mantieni 30 giorni)
 
-# Backup schedulato — aggiungi al crontab
-echo "0 3 * * * /opt/openedge/scripts/backup.sh 30" | crontab -
+# Tutto il necessario per rifare il server (database, .env con le chiavi, broker,
+# certificati, Grafana): un archivio cifrato, con age o con una passphrase
+make backup-full                      # OUTPUT=/mnt/nas per scriverlo altrove
 
-# Copia backup su USB
-make backup-to-usb
-# oppure: make backup-to-usb USB=/media/chiavetta
+# Copia gli ultimi backup su USB o NAS montato, e li rilegge
+make backup-to-usb USB=/media/chiavetta
 
-# Restore (ATTENZIONE: sovrascrive tutto — 5 secondi di warning)
-make restore BACKUP=./backups/openedge_20260617_030000.sql.gz
+# Restore: con lo stack acceso, in un database nuovo; lo scambio avviene solo se la
+# copia è completa. Il database di prima resta fino a restore-drop-previous
+make restore-list
+make restore-test BACKUP=<file>       # prova soltanto, non tocca nulla
+make restore BACKUP=<file>            # IDENTITY=age-key.txt se cifrato
+make restore-undo                     # rimette il database di prima
+
+# Server perso: su una macchina nuova, repo alla stessa versione, senza .env
+./scripts/restore-full.sh openedge-full_<data>.tar.age --identity age-key.txt
 ```
+
+Runbook, tempi misurati, cron e prova mensile: `docs/deploy/DISASTER_RECOVERY.md`.
+Non esiste il ritorno a un istante preciso (nessun archivio dei WAL): si torna
+all'ora di un backup.
 
 Il ripristino dall'interfaccia (Sistema → Backup) riavvia poi i container nell'ordine
 giusto, core-api per ultimo. Se i container hanno nomi diversi da quelli standard
@@ -680,11 +692,16 @@ giusto, core-api per ultimo. Se i container hanno nomi diversi da quelli standar
 ## Upgrade sicuro
 
 ```bash
-make update          # snapshot → git pull → build → up → health check
 make update-check    # mostra cosa cambia senza applicare
+make update          # backup → nuova versione → riavvio → controlli (YES=1 per cron, TO=v4.0.1)
+make update-rollback # torna alla versione di prima dell'ultimo aggiornamento
 ```
 
-Se l'health check fallisce dopo l'upgrade, lo script propone il rollback.
+Se la nuova versione non diventa sana, o i valori non arrivano più nello storico, lo
+script torna da solo a quella di prima. Il database non torna indietro senza chiederlo.
+Rifiuta di partire se i file dell'installazione sono stati modificati a mano: le
+modifiche vanno in `.env` o `docker-compose.override.yml`. In una coppia HA, prima lo
+standby.
 
 **Aggiornamento alla 4.0** (versione maggiore, azione richiesta):
 - le vecchie API `sso-providers` sono sostituite da `/api/organizations/:id/sso`
@@ -925,9 +942,9 @@ Mai `:sha-…` o immagini del master in produzione: non sono firmate né su un c
 
 ### Aggiornare
 
-- **On-prem**: `make update-check` (cosa cambierebbe) → `make update`
-  (snapshot pg_dump, pull, riavvio, health check). Ripristino:
-  `make restore BACKUP=./backups/openedge-pre-update-<ts>.dump`.
+- **On-prem**: `make update-check` (cosa cambierebbe) → `make update`; indietro con
+  `make update-rollback`. Con le immagini firmate invece di compilare:
+  `OPENEDGE_IMAGE_TAG=X.Y.Z` in `.env` e l'overlay `docker-compose.ghcr.yml`.
 - **Box edge**: OTA (sezione sotto). Un box è legato alla versione del server
   che ha generato il suo installer (`DRIVER_IMAGE_TAG`).
 - Prima di un salto di più versioni: leggere in CHANGELOG le sezioni
@@ -1277,8 +1294,9 @@ make restart         # stop + start
 make logs            # tutti i log in real-time
 make install-service # systemd auto-start al boot
 make export-root-ca  # esporta CA per browser operatori
-make backup-now      # backup immediato
-make update          # upgrade sicuro
+make backup-now      # backup immediato del database
+make backup-full     # archivio cifrato per ricostruire il server
+make update          # upgrade, con ritorno automatico se non funziona
 make monitoring-up   # Prometheus + Grafana + Loki
 make vps-up          # VPS — server only (edge su macchine separate)
 make vps-up-edge     # VPS — all-in-one (server + driver-manager + immagini driver)
