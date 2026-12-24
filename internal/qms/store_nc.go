@@ -748,7 +748,7 @@ func (s *Store) open(ctx context.Context, org int, in *NCInput, by Actor) (*NC, 
 func (s *Store) afterOpen(ctx context.Context, org int, n *NC, st *Settings, by Actor) {
 	if n.LotID != nil && st.QuarantineOnOpen && s.Lots != nil && (n.LotStatus == "available" || n.LotStatus == "released") {
 		var prev string
-		l, err := s.Lots.MoveLot(ctx, org, *n.LotID, func(l *mes.Lot) error {
+		l, err := s.Lots.MoveLot(ctx, org, *n.LotID, func(_ *sql.Tx, l *mes.Lot) error {
 			if prev = l.Status; prev != "available" && prev != lotReleased {
 				return errLotLeft
 			}
@@ -961,6 +961,13 @@ func (s *Store) ProposeDisposition(ctx context.Context, org int, id int64, in *D
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	var proposer interface{}
+	if by.UserID > 0 {
+		proposer = by.UserID
+	}
+	if err = moveNC(ctx, tx, org, cur, to, `, proposed_by_id = $6`, proposer); err != nil {
+		return nil, err
+	}
 	if _, err = tx.ExecContext(ctx, `DELETE FROM quality_nc_dispositions WHERE nc_id = $1`, id); err != nil {
 		return nil, err
 	}
@@ -969,14 +976,6 @@ func (s *Store) ProposeDisposition(ctx context.Context, org int, id int64, in *D
 			VALUES ($1,$2,$3,$4,$5,$6,$7)`, id, org, l.Decision, l.Qty, l.Cost, strings.TrimSpace(l.Notes), by.Name); err != nil {
 			return nil, err
 		}
-	}
-	var proposer interface{}
-	if by.UserID > 0 {
-		proposer = by.UserID
-	}
-	if _, err = tx.ExecContext(ctx, `UPDATE quality_nc SET status = $3, proposed_by_id = $4, updated_at = NOW() WHERE id = $1 AND org_id = $2`,
-		id, org, to, proposer); err != nil {
-		return nil, err
 	}
 	if err = ncEvent(ctx, tx, org, id, by.Name, ActPropose, cur.Status, to, in.Note, map[string]interface{}{"lines": Totals(in.Lines)}); err != nil {
 		return nil, err
@@ -1052,8 +1051,8 @@ func (s *Store) Act(ctx context.Context, org int, id int64, in *ActInput, by Act
 		if in.DueAt != nil {
 			due = in.DueAt
 		}
-		if _, err = s.DB.ExecContext(ctx, `UPDATE quality_nc SET owner_id = $3, due_at = $4, notified_due_at = NULL, escalated_at = NULL,
-			updated_at = NOW() WHERE id = $1 AND org_id = $2`, id, org, *in.OwnerID, nullTime(due)); err != nil {
+		if err = moveNC(ctx, s.DB, org, cur, to, `, owner_id = $6, due_at = $7, notified_due_at = NULL, escalated_at = NULL`,
+			*in.OwnerID, nullTime(due)); err != nil {
 			return nil, err
 		}
 		details["owner_id"] = *in.OwnerID
@@ -1061,33 +1060,25 @@ func (s *Store) Act(ctx context.Context, org int, id int64, in *ActInput, by Act
 		if st.TwoPerson && cur.ProposedByID != nil && *cur.ProposedByID == by.UserID {
 			return nil, &ConflictError{Msg: "two-person rule: whoever proposed the disposition cannot approve it", ID: id}
 		}
-		effect, aerr := s.applyDisposition(ctx, org, cur, by)
+		effect, aerr := s.approve(ctx, org, cur, to, in, by)
 		if aerr != nil {
 			return nil, aerr
 		}
-		var eff interface{}
 		if effect != nil {
-			b, _ := json.Marshal(effect)
-			eff = b
 			details["lot_effect"] = effect
-		}
-		if _, err = s.DB.ExecContext(ctx, `UPDATE quality_nc SET approved_by = $3, approved_at = NOW(), approval_signature_id = $4,
-			lot_effect = $5, updated_at = NOW() WHERE id = $1 AND org_id = $2`, id, org, by.Name, in.SignatureID, eff); err != nil {
-			return nil, err
 		}
 		if in.SignatureID != nil {
 			details["signature_id"] = *in.SignatureID
 		}
 	case ActClose:
+		if err = moveNC(ctx, s.DB, org, cur, to, `, closed_by = $6, closed_at = NOW()`, by.Name); err != nil {
+			return nil, err
+		}
 		if rel := s.releaseLot(ctx, org, cur, by); rel != nil {
 			details["lot_released"] = rel
 		}
-		if _, err = s.DB.ExecContext(ctx, `UPDATE quality_nc SET closed_by = $3, closed_at = NOW() WHERE id = $1 AND org_id = $2`, id, org, by.Name); err != nil {
-			return nil, err
-		}
-	}
-	if to != cur.Status {
-		if _, err = s.DB.ExecContext(ctx, `UPDATE quality_nc SET status = $3, updated_at = NOW() WHERE id = $1 AND org_id = $2`, id, org, to); err != nil {
+	default:
+		if err = moveNC(ctx, s.DB, org, cur, to, ""); err != nil {
 			return nil, err
 		}
 	}
@@ -1111,28 +1102,57 @@ func (s *Store) Act(ctx context.Context, org int, id int64, in *ActInput, by Act
 // errLotLeft: the lot is not in the state to move it from (any more).
 var errLotLeft = errors.New("the lot has moved")
 
-// applyDisposition moves the NC's lot by its approved disposition, through
-// the traceability's lot logic (the lot's quantity and state).
-func (s *Store) applyDisposition(ctx context.Context, org int, n *NC, by Actor) (*LotEffect, error) {
+// moveNC gives an NC its new state (and set, what goes with it: ", col = $6"
+// and its args), if it still is as it was read (cur): what was decided on it
+// was decided on that. In one statement: a second one in a transaction would
+// wait for the lot (its foreign key) with the NC held.
+func moveNC(ctx context.Context, x execer, org int, cur *NC, to, set string, args ...interface{}) error {
+	res, err := x.ExecContext(ctx, `UPDATE quality_nc SET status = $5, updated_at = NOW()`+set+`
+		WHERE id = $1 AND org_id = $2 AND status = $3 AND updated_at = $4`,
+		append([]interface{}{cur.ID, org, cur.Status, cur.UpdatedAt, to}, args...)...)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return &ConflictError{Msg: cur.Number + " has changed: read it again", ID: cur.ID}
+	}
+	return nil
+}
+
+// approve approves the NC's disposition and moves its lot by it, through the
+// traceability's lot logic (the lot's quantity and state): both or neither.
+func (s *Store) approve(ctx context.Context, org int, n *NC, to string, in *ActInput, by Actor) (*LotEffect, error) {
+	approved := func(x execer, effect *LotEffect) error {
+		var eff interface{}
+		if effect != nil {
+			b, _ := json.Marshal(effect)
+			eff = b
+		}
+		return moveNC(ctx, x, org, n, to, `, approved_by = $6, approved_at = NOW(), approval_signature_id = $7, lot_effect = $8`,
+			by.Name, in.SignatureID, eff)
+	}
 	if n.LotID == nil || s.Lots == nil {
-		return nil, nil
+		return nil, approved(s.DB, nil)
 	}
 	other, err := s.otherOpenOnLot(ctx, org, *n.LotID, n.ID)
 	if err != nil {
 		return nil, err
 	}
 	var e LotEffect
-	_, err = s.Lots.MoveLot(ctx, org, *n.LotID, func(l *mes.Lot) error {
+	var conflict *ConflictError
+	_, err = s.Lots.MoveLot(ctx, org, *n.LotID, func(tx *sql.Tx, l *mes.Lot) error {
 		e = PlanLotEffect(l.Quantity, l.Status, n.Dispositions, other)
 		e.LotID, e.LotCode = l.ID, l.Code
 		l.Quantity, l.Status = e.QtyAfter, e.StatusAfter
 		l.Notes = appendNote(l.Notes, fmt.Sprintf("%s: %s", n.Number, effectNote(&e)))
-		return nil
+		return approved(tx, &e)
 	})
-	if errors.Is(err, mes.ErrNotFound) {
-		return nil, nil
-	}
-	if err != nil {
+	switch {
+	case errors.Is(err, mes.ErrNotFound):
+		return nil, approved(s.DB, nil)
+	case errors.As(err, &conflict):
+		return nil, err
+	case err != nil:
 		return nil, fmt.Errorf("lot %s: %w", n.LotCode, err)
 	}
 	return &e, nil
@@ -1166,7 +1186,7 @@ func (s *Store) releaseLot(ctx context.Context, org int, n *NC, by Actor) map[st
 	if other, err := s.otherOpenOnLot(ctx, org, *n.LotID, n.ID); err != nil || other {
 		return nil
 	}
-	l, err := s.Lots.MoveLot(ctx, org, *n.LotID, func(l *mes.Lot) error {
+	l, err := s.Lots.MoveLot(ctx, org, *n.LotID, func(_ *sql.Tx, l *mes.Lot) error {
 		if l.Status != lotHeld {
 			return errLotLeft
 		}

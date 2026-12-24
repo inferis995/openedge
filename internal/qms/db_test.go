@@ -292,6 +292,66 @@ func TestLotFilledWhileQualityMovesIt(t *testing.T) {
 	is("240 released")
 }
 
+// What is approved is approved once, as it was read: of two approvals that
+// arrive together one moves the lot, and a disposition proposed again (or a
+// cancelled NC) meanwhile is not what was approved.
+func TestADispositionIsApprovedOnce(t *testing.T) {
+	f := newFixture(t)
+	ctx, st := f.ctx, f.st
+	approve := func(id int64) error {
+		_, err := st.Act(ctx, 1, id, &ActInput{Action: ActApprove}, carla)
+		return err
+	}
+	propose := func(id int64, scrap float64) error {
+		_, err := st.ProposeDisposition(ctx, 1, id, &DispositionInput{Lines: []Line{{Decision: DecScrap, Qty: scrap},
+			{Decision: DecRework, Qty: 30 - scrap}}}, manager)
+		return err
+	}
+	for i, c := range []struct {
+		name      string
+		meanwhile func(id int64) error
+		lot, nc   string
+	}{
+		{"two approvals", approve, "80 quarantine", "approved"},
+		{"proposed again", func(id int64) error { return propose(id, 25) }, "100 quarantine", "disposition"},
+		{"cancelled", func(id int64) error {
+			_, err := st.Act(ctx, 1, id, &ActInput{Action: ActCancel, Note: "doppia"}, carla)
+			return err
+		}, "100 quarantine", "cancelled"},
+	} {
+		l := f.lot(fmt.Sprint("L-60", i), 100)
+		n, err := st.CreateNC(ctx, 1, &NCInput{Title: sp("Bave"), LotID: &l.ID, QtyAffected: fp(30)}, bob)
+		must(t, err)
+		must(t, propose(n.ID, 20))
+		// A movement being recorded holds the lot: the approval waits there.
+		tx, err := f.db.BeginTx(ctx, nil)
+		must(t, err)
+		_, err = tx.ExecContext(ctx, `SELECT 1 FROM lots WHERE id = $1 FOR UPDATE`, l.ID)
+		must(t, err)
+		done := make(chan error, 2)
+		go func() { done <- approve(n.ID) }()
+		time.Sleep(200 * time.Millisecond)
+		go func() { done <- c.meanwhile(n.ID) }()
+		time.Sleep(200 * time.Millisecond)
+		must(t, tx.Rollback())
+		refused := 0
+		for range 2 {
+			var conflict *ConflictError
+			if err = <-done; errors.As(err, &conflict) {
+				refused++
+			} else {
+				must(t, err)
+			}
+		}
+		now, err := f.lots.GetLot(ctx, 1, l.ID)
+		must(t, err)
+		n, err = st.GetNC(ctx, 1, n.ID)
+		must(t, err)
+		expect(t, c.name, fmt.Sprint(refused, " refused, lot ", now.Quantity, " ", now.Status, ", NC ", n.Status),
+			"1 refused, lot "+c.lot+", NC "+c.nc)
+	}
+}
+
 func (f *fixture) characteristic() int {
 	var id int
 	must(f.t, f.db.QueryRowContext(f.ctx, `INSERT INTO quality_characteristics (org_id, name, chart, subgroup_size, asset_id)
