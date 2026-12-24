@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/services/cli/internal/api"
-	"github.com/ralph/industrial-edge-middleware/services/cli/internal/config"
 	"github.com/spf13/cobra"
 )
 
@@ -256,39 +255,11 @@ func runMCPServer(cmd *cobra.Command, args []string) {
 	srv.serve()
 }
 
-// getMCPClient builds the API client for the MCP server, preferring env vars.
-// It also returns the configured organization, which the HTTP transport needs
-// separately: there it is only a default, applied when the caller names none.
+// getMCPClient builds the API client for the MCP server. It also returns the
+// configured organization, which the HTTP transport needs separately: there it
+// is only a default, applied when the caller names none.
 func getMCPClient() (*api.Client, int) {
-	cfg, _ := config.Load()
-
-	if v := os.Getenv("OPENEDGE_URL"); v != "" {
-		cfg.URL = v
-	}
-	if v := os.Getenv("OPENEDGE_TOKEN"); v != "" {
-		cfg.Token = v
-	}
-	if v := os.Getenv("OPENEDGE_ORG_ID"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			cfg.OrgID = n
-		}
-	}
-
-	// Allow CLI flags too
-	if flagURL != "" {
-		cfg.URL = flagURL
-	}
-	if flagToken != "" {
-		cfg.Token = flagToken
-	}
-	if flagOrg != 0 {
-		cfg.OrgID = flagOrg
-	}
-
-	if flagInsecure || os.Getenv("OPENEDGE_INSECURE") == "true" {
-		cfg.Insecure = true
-	}
-
+	cfg := settings()
 	if cfg.URL == "" {
 		log.Println("Warning: OPENEDGE_URL not set. Tool calls will fail.")
 	}

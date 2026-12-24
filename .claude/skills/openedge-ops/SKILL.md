@@ -1516,7 +1516,7 @@ openedge login --url https://app.miazienda.com
 ### Verifica connessione
 
 ```bash
-openedge whoami          # mostra utente, ruolo, org, URL, TLS mode
+openedge whoami          # utente, ruolo, organizzazione, URL, controllo del certificato
 openedge health          # verifica che API + DB + Redis siano up
 ```
 

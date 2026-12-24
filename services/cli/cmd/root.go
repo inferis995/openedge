@@ -146,12 +146,11 @@ func init() {
 	rootCmd.AddCommand(synopticsCmd)
 }
 
-// GetClient returns an API client built from config file → env vars → CLI flags.
+// settings are where the CLI connects and as whom.
 // Priority (highest wins): CLI flags > env vars > ~/.openedge/config.json
-func GetClient() *api.Client {
+func settings() config.Config {
 	cfg, _ := config.Load()
 
-	// Layer 2: environment variable overrides
 	if v := os.Getenv("OPENEDGE_URL"); v != "" {
 		cfg.URL = v
 	}
@@ -167,7 +166,6 @@ func GetClient() *api.Client {
 		cfg.Insecure = true
 	}
 
-	// Layer 3: CLI flag overrides (highest priority)
 	if flagURL != "" {
 		cfg.URL = flagURL
 	}
@@ -180,7 +178,12 @@ func GetClient() *api.Client {
 	if flagInsecure {
 		cfg.Insecure = true
 	}
+	return cfg
+}
 
+// GetClient returns an API client on the settings.
+func GetClient() *api.Client {
+	cfg := settings()
 	if cfg.URL == "" {
 		fmt.Fprintln(os.Stderr, ColorRed+"Error: no API URL configured."+ColorReset)
 		fmt.Fprintln(os.Stderr, "  Run:  openedge login --url <url>")
