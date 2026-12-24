@@ -12,9 +12,10 @@ import { Field } from '@/components/ui/field';
 import { Toolbar } from '@/components/ui/filters';
 import { NativeSelect } from '@/components/ui/native-select';
 import { PageHeader } from '@/components/ui/page-header';
+import { PageSkeleton } from '@/components/ui/page-state';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useCanExport } from '@/hooks/useCanExport';
-import { usePlantZone } from '@/hooks/usePlantZone';
+import { useKnownPlantZone } from '@/hooks/usePlantZone';
 import { formatLocale, isoDay, periodWords } from '@/lib/historyFormat';
 import { resolvePeriod, toWall, type TrendPeriod } from '@/lib/trendPeriod';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -37,6 +38,7 @@ const download = async (path: string, name: string, params: Record<string, strin
 export default function ReportsPage() {
     const { t } = useTranslation();
     const orgId = useNavigationStore((s) => s.selectedOrgId);
+    const tz = useKnownPlantZone();
     return (
         <div className="space-y-6">
             <PageHeader title={t('reportsPage.title')} description={t('reportsPage.subtitle')} />
@@ -45,17 +47,16 @@ export default function ReportsPage() {
                     <TabsTrigger value="exports">{t('scheduledReports.tabs.exports')}</TabsTrigger>
                     <TabsTrigger value="scheduled">{t('scheduledReports.tabs.scheduled')}</TabsTrigger>
                 </TabsList>
-                <TabsContent value="exports"><Exports key={orgId} /></TabsContent>
+                <TabsContent value="exports">{tz ? <Exports key={orgId} tz={tz} /> : <PageSkeleton variant="cards" rows={3} />}</TabsContent>
                 <TabsContent value="scheduled"><ScheduledReportsPanel /></TabsContent>
             </Tabs>
         </div>
     );
 }
 
-function Exports() {
+function Exports({ tz }: { tz: string }) {
     const { t, i18n } = useTranslation();
     const lang = i18n.language;
-    const tz = usePlantZone();
     const mayExport = useCanExport();
     const isAdmin = useAuthStore((s) => s.isAdmin());
     const ofAll = useAuthStore((s) => s.isGlobalAdmin());

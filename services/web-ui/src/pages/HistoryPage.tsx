@@ -11,8 +11,9 @@ import { PeriodPicker } from '@/components/trend/PeriodPicker';
 import { Toolbar } from '@/components/ui/filters';
 import { IconButton } from '@/components/ui/icon-button';
 import { PageHeader } from '@/components/ui/page-header';
+import { PageSkeleton } from '@/components/ui/page-state';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { usePlantZone } from '@/hooks/usePlantZone';
+import { useKnownPlantZone } from '@/hooks/usePlantZone';
 import { browserZone, periodWords, zoneDiffers } from '@/lib/historyFormat';
 import { decodeHistory, encodeHistory, HISTORY_TABS, rememberedHistory, rememberHistory, type HistoryTab, type HistoryView } from '@/lib/historyView';
 import { followsNow, resolvePeriod } from '@/lib/trendPeriod';
@@ -21,9 +22,19 @@ import { useNavigationStore } from '@/stores/useNavigationStore';
 
 /** What was stored, as numbers: the readings of some tags, when gateways came and went, what users did. */
 export default function HistoryPage() {
+    const { t } = useTranslation();
+    const tz = useKnownPlantZone();
+    return (
+        <div className="space-y-6">
+            <PageHeader title={t('historyPage.title')} description={t('historyPage.subtitle')} />
+            {tz ? <History tz={tz} /> : <PageSkeleton rows={8} />}
+        </div>
+    );
+}
+
+function History({ tz }: { tz: string }) {
     const { t, i18n } = useTranslation();
     const client = useQueryClient();
-    const tz = usePlantZone();
     const orgId = useNavigationStore((s) => s.selectedOrgId);
     const seesUsers = useAuthStore((s) => s.user?.role === 'admin' || s.user?.permissions?.can_view_audit === true);
     const [address, setAddress] = useSearchParams();
@@ -51,8 +62,7 @@ export default function HistoryPage() {
     });
 
     return (
-        <div className="space-y-6">
-            <PageHeader title={t('historyPage.title')} description={t('historyPage.subtitle')} />
+        <>
             <div className="space-y-2">
                 <Toolbar>
                     <PeriodPicker value={view.period} tz={tz} since={since.data?.first} onChange={(period) => { setNow(Date.now()); change({ period }); }} />
@@ -69,6 +79,6 @@ export default function HistoryPage() {
                 <TabsContent value="connections"><ConnectionsTab span={span} now={followsNow(view.period)} tz={tz} /></TabsContent>
                 {seesUsers && <TabsContent value="users"><UsersTab span={span} tz={tz} /></TabsContent>}
             </Tabs>
-        </div>
+        </>
     );
 }

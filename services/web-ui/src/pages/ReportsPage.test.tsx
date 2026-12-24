@@ -24,7 +24,7 @@ vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect()
 
 const get = vi.mocked(api.get);
 
-function open(user: object) {
+async function open(user: object) {
     useAuthStore.setState({ user: { id: 1, username: 'x', ...user } as never });
     useNavigationStore.setState({ selectedOrgId: 2 });
     render(
@@ -32,6 +32,7 @@ function open(user: object) {
             <MemoryRouter><ReportsPage /></MemoryRouter>
         </QueryClientProvider>,
     );
+    await screen.findByRole('heading', { name: 'Rapporto di servizio' });
 }
 const card = (title: string) => within(screen.getByRole('heading', { name: title }).closest('.rounded-lg') as HTMLElement);
 
@@ -48,7 +49,7 @@ describe('the reports page', () => {
 
     it('exports the history of the tags looked at before, or of others', async () => {
         localStorage.setItem('openedge.history.view.2', 'tags=1&range=7d');
-        open({ role: 'viewer', permissions: { can_export_data: true } });
+        await open({ role: 'viewer', permissions: { can_export_data: true } });
         fireEvent.click(await screen.findByRole('button', { name: 'Esporta 1 tag' }));
         expect(screen.getByText('file di forno, 24 ore')).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Togli forno' }));
@@ -56,8 +57,7 @@ describe('the reports page', () => {
     });
 
     it('asks for the alarms of the period and names the file after its days in the plant', async () => {
-        open({ role: 'admin', org_id: 2 });
-        await waitFor(() => expect(screen.getByText(/01\/01\/2027/)).toBeTruthy());
+        await open({ role: 'admin', org_id: 2 });
         fireEvent.click(card('Eventi di allarme').getByRole('button', { name: 'Scarica CSV' }));
         expect(await screen.findByText('Scaricato: allarmi-2026-12-31_2027-01-01.csv')).toBeTruthy();
         expect(get.mock.calls[0]).toEqual(['/reports/alarms.csv', expect.objectContaining({
@@ -68,7 +68,7 @@ describe('the reports page', () => {
     });
 
     it('says why a file did not come, beside its button', async () => {
-        open({ role: 'admin', org_id: 2 });
+        await open({ role: 'admin', org_id: 2 });
         get.mockRejectedValueOnce(new Error('il server è occupato'));
         fireEvent.click(card('Eventi di allarme').getByRole('button', { name: 'Scarica CSV' }));
         expect(await card('Eventi di allarme').findByText('Il file non è arrivato: il server è occupato')).toBeTruthy();
@@ -78,7 +78,7 @@ describe('the reports page', () => {
     });
 
     it('stops a file that takes too long, without an error', async () => {
-        open({ role: 'admin', org_id: 2 });
+        await open({ role: 'admin', org_id: 2 });
         get.mockImplementationOnce((_, o) => new Promise((_done, fail) => o?.signal?.addEventListener?.('abort', () => fail(new Error('canceled')))));
         fireEvent.click(card('Eventi di allarme').getByRole('button', { name: 'Scarica CSV' }));
         fireEvent.click(await screen.findByRole('button', { name: 'Annulla' }));
@@ -88,7 +88,7 @@ describe('the reports page', () => {
     });
 
     it('does not ask for more days of alarms than the server gives', async () => {
-        open({ role: 'admin', org_id: 2 });
+        await open({ role: 'admin', org_id: 2 });
         fireEvent.click(await screen.findByRole('button', { name: /Ultime 24 ore/ }));
         fireEvent.click(await screen.findByRole('button', { name: 'Ultimo anno' }));
         expect(card('Eventi di allarme').getByRole('button', { name: 'Scarica CSV' })).toHaveProperty('disabled', true);
@@ -96,8 +96,8 @@ describe('the reports page', () => {
     });
 
     it('offers the month that has just ended in the plant', async () => {
-        open({ role: 'viewer', permissions: {} });
-        await waitFor(() => expect(screen.getByRole('combobox', { name: 'Mese' })).toHaveProperty('value', '2026-12'));
+        await open({ role: 'viewer', permissions: {} });
+        expect(screen.getByRole('combobox', { name: 'Mese' })).toHaveProperty('value', '2026-12');
         expect(screen.getByRole('option', { name: 'gennaio 2027, fino a oggi' })).toBeTruthy();
         expect(screen.queryByRole('heading', { name: 'Eventi di allarme' })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Scarica il rapporto' }));
@@ -106,8 +106,7 @@ describe('the reports page', () => {
 
     it('makes the list of the security events', async () => {
         vi.mocked(securityApi.events).mockResolvedValue([{ id: 7, event_type: 'login_failed', severity: 'high', actor: 'anna', resource: null, created_at: '2026-12-31T23:10:00Z' }] as never);
-        open({ role: 'admin', org_id: 2 });
-        await waitFor(() => expect(screen.getByText(/01\/01\/2027/)).toBeTruthy());
+        await open({ role: 'admin', org_id: 2 });
         fireEvent.click(card('Eventi di sicurezza').getByRole('button', { name: 'Scarica CSV' }));
         expect(await screen.findByText('Scaricato: security-events-2027-01-01.csv')).toBeTruthy();
     });
