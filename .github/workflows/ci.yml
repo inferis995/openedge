@@ -152,8 +152,22 @@ jobs:
       - name: Tests against Postgres
         env:
           OPENEDGE_TEST_DSN: postgres://test:test@127.0.0.1:5432/postgres?sslmode=disable
+          OPENEDGE_TEST_MQTT: 127.0.0.1:18839
         # One package at a time: they share the database and wipe their tables.
-        run: go test -p 1 ./internal/... ./services/...
+        run: |
+          printf 'listener 18839 127.0.0.1\nallow_anonymous true\n' > "$RUNNER_TEMP/test-broker.conf"
+          mosquitto -d -c "$RUNNER_TEMP/test-broker.conf"
+          go test -p 1 ./internal/... ./services/...
+
+      # Postgres stopped, the broker restarted, the historian killed, under
+      # load: every value published is in the history, once.
+      - name: No value lost in an outage
+        env:
+          RATE: 500
+          TAGS: 2000
+          PG_DOWN: 30
+          WORK: ${{ runner.temp }}/outage
+        run: test/load/outage.sh
 
       - name: Write acceptance run
         env:
