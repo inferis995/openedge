@@ -47,6 +47,7 @@ func (f *fixture) tag(id int) *Tag {
 	return tags[0]
 }
 
+//nolint:gocritic // a query is a value
 func (f *fixture) ask(id int, q Query) *Series {
 	f.t.Helper()
 	out, err := f.Query(context.Background(), []*Tag{f.tag(id)}, q)
@@ -87,6 +88,8 @@ func TestTagsAreTheCallersOnly(t *testing.T) {
 }
 
 // The case the whole engine is for: a value that comes every eight hours.
+//
+//nolint:gocyclo // one tag, asked in every way
 func TestAReadingEveryEightHours(t *testing.T) {
 	f := testStore(t)
 	// 02:00, 10:00 and 18:00 for 60 days; the last one is now (10:00).
@@ -136,6 +139,8 @@ func TestAReadingEveryEightHours(t *testing.T) {
 }
 
 // A pump on change with an outage in the middle.
+//
+//nolint:gocyclo // one scenario, step by step
 func TestStatesAndOutages(t *testing.T) {
 	f := testStore(t)
 	at := func(h float64) time.Time { return testNow.Add(-10*time.Hour + time.Duration(h*float64(time.Hour))) }

@@ -49,13 +49,13 @@ func New(t testing.TB) *DB {
 	}
 	t.Cleanup(func() { _ = admin.Close() })
 	schema := fmt.Sprintf("hist_test_%d", time.Now().UnixNano())
-	if _, err := admin.ExecContext(ctx, `CREATE SCHEMA `+schema); err != nil {
+	if _, err = admin.ExecContext(ctx, `CREATE SCHEMA `+schema); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		// Again when it met a job of TimescaleDB that was using the tables.
 		for range 50 {
-			if _, err := admin.ExecContext(ctx, `DROP SCHEMA `+schema+` CASCADE`); err == nil {
+			if _, bad := admin.ExecContext(ctx, `DROP SCHEMA `+schema+` CASCADE`); bad == nil {
 				return
 			}
 			time.Sleep(100 * time.Millisecond)

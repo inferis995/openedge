@@ -256,11 +256,11 @@ func TestWhatIsNoValueIsBad(t *testing.T) {
 func TestADeadbandIsForQuantities(t *testing.T) {
 	for _, c := range []struct {
 		dataType string
-		labelled bool
+		labeled  bool
 		want     float64
 	}{{"REAL", false, 5}, {"INT", false, 5}, {"INT", true, 0}, {"BOOL", false, 0}, {"STRING", false, 0}} {
 		var tag TagInfo
-		tag.stored(models.Historizing{Deadband: 5}, c.dataType, "auto", c.labelled)
+		tag.stored(models.Historizing{Deadband: 5}, c.dataType, "auto", c.labeled)
 		if tag.HistorizeDeadband != c.want || tag.Linear != (c.dataType == "REAL") {
 			t.Errorf("%+v: deadband %g, straight line %v", c, tag.HistorizeDeadband, tag.Linear)
 		}

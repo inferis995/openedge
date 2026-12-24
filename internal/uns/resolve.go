@@ -43,10 +43,10 @@ type Tag struct {
 	Historize bool
 	// Historizing is how its readings are stored, when they are.
 	Historizing models.Historizing
-	// TrendLine and Labelled say how its value goes from one reading to the
+	// TrendLine and Labeled say how its value goes from one reading to the
 	// next (history.LineOf).
 	TrendLine string
-	Labelled  bool
+	Labeled   bool
 
 	ScalingEnabled bool
 	EuMin, EuMax   float64
@@ -118,7 +118,7 @@ func ResolveOrg(ctx context.Context, db *sql.DB, orgID int) ([]Tag, error) {
 			&t.GatewayName, &t.Protocol,
 			&t.Alias, &t.Code, &t.DataType, &t.Unit, &t.Historize,
 			&t.Historizing.Mode, &t.Historizing.Deadband, &t.Historizing.MinIntervalMs, &t.Historizing.MaxIntervalS,
-			&t.TrendLine, &t.Labelled, &t.ScalingEnabled,
+			&t.TrendLine, &t.Labeled, &t.ScalingEnabled,
 			&t.EuMin, &t.EuMax, &t.Decimals,
 			&t.AssetID, &eqName, &eqLine, &t.machineType, &t.machineDescription, &eqSite, &eqArea, &pin); err != nil {
 			return nil, fmt.Errorf("uns: reading a tag: %w", err)

@@ -203,13 +203,13 @@ func (d *tagDirectory) load(gateways func(context.Context) ([]int, error)) (tagM
 		var info TagInfo
 		var alias, dataType, line string
 		var h models.Historizing
-		var labelled bool
+		var labeled bool
 		if err := rows.Scan(&info.ID, &info.OrganizationID, &alias, &info.Historize, &info.SiteID, &info.AreaID, &info.GatewayID, &info.Unit,
-			&dataType, &h.Mode, &h.Deadband, &h.MinIntervalMs, &h.MaxIntervalS, &line, &labelled); err != nil {
+			&dataType, &h.Mode, &h.Deadband, &h.MinIntervalMs, &h.MaxIntervalS, &line, &labeled); err != nil {
 			return tagMaps{}, err
 		}
 		info.Alias = alias
-		info.stored(h, dataType, line, labelled)
+		info.stored(h, dataType, line, labeled)
 		m.byID[info.ID] = info
 		// The first by id wins, as the query it replaces did.
 		if k := naming.Slug(alias); bySlug[k] == (TagInfo{}) {

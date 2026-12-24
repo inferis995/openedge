@@ -28,13 +28,13 @@ func (s *Store) Spans(ctx context.Context, tags []*Tag) ([]*Span, error) {
 			return err
 		}
 		var first sql.NullTime
-		if err := s.db.QueryRowContext(ctx, `SELECT min(time) FROM tag_history WHERE tag_id = $1`, t.ID).Scan(&first); err != nil {
+		if err = s.db.QueryRowContext(ctx, `SELECT min(time) FROM tag_history WHERE tag_id = $1`, t.ID).Scan(&first); err != nil {
 			return err
 		}
 		if k.rollups {
 			// The rollups last longer than the readings.
 			var old sql.NullTime
-			if err := s.db.QueryRowContext(ctx, `SELECT min(first_time) FROM tag_history_1d WHERE tag_id = $1`, t.ID).Scan(&old); err != nil {
+			if err = s.db.QueryRowContext(ctx, `SELECT min(first_time) FROM tag_history_1d WHERE tag_id = $1`, t.ID).Scan(&old); err != nil {
 				return err
 			}
 			if old.Valid && (!first.Valid || old.Time.Before(first.Time)) {

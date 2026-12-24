@@ -117,7 +117,7 @@ func (b *baselines) get(tagID int, cache valueCache) baseline {
 		bl = baseline{}
 	}
 	bl.suspect = b.suspect
-	b.setLocked(tagID, bl)
+	b.setLocked(tagID, &bl)
 	return bl
 }
 
@@ -127,17 +127,21 @@ func readBaseline(tagID int, cache valueCache) (baseline, error) {
 		return baseline{}, err
 	}
 	var p savedBaseline
-	if err != nil || json.Unmarshal([]byte(raw), &p) != nil || p.Ts <= 0 {
-		return baseline{}, nil
+	if raw == "" {
+		return baseline{}, nil // never stored
+	}
+	if broken := json.Unmarshal([]byte(raw), &p); broken != nil || p.Ts <= 0 {
+		log.Printf("[HISTORIAN] tag %d: what Redis has of its last row (%.80s) cannot be read: the next reading is stored", tagID, raw)
+		return baseline{}, nil //nolint:nilerr // as good as never stored
 	}
 	return baseline{value: p.V, quality: p.Q, at: p.Ts, known: true, ended: p.Ended, held: p.Held}, nil
 }
 
-func (b *baselines) setLocked(tagID int, bl baseline) {
+func (b *baselines) setLocked(tagID int, bl *baseline) {
 	if b.m == nil {
 		b.m = map[int]baseline{}
 	}
-	b.m[tagID] = bl
+	b.m[tagID] = *bl
 	if bl.due != 0 {
 		if b.pending == nil {
 			b.pending = map[int]struct{}{}
@@ -148,18 +152,18 @@ func (b *baselines) setLocked(tagID int, bl baseline) {
 
 // stored: the row that left a tag in this state is safe, and Redis can be
 // told.
-func (b *baselines) stored(tagID int, state baseline) {
+func (b *baselines) stored(tagID int, state *baseline) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.storedLocked(tagID, state)
 }
 
-func (b *baselines) storedLocked(tagID int, state baseline) {
+func (b *baselines) storedLocked(tagID int, state *baseline) {
 	if b.unsaved == nil {
 		b.unsaved = map[int]baseline{}
 	}
 	if cur, ok := b.unsaved[tagID]; !ok || state.at >= cur.at {
-		b.unsaved[tagID] = state
+		b.unsaved[tagID] = *state
 	}
 }
 

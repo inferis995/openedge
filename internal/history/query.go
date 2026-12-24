@@ -313,6 +313,8 @@ func Each(ctx context.Context, tags []*Tag, f func(ctx context.Context, i int, t
 }
 
 // Query answers for each tag, in the order given.
+//
+//nolint:gocritic // a copy: what is missing in the request is filled in here
 func (s *Store) Query(ctx context.Context, tags []*Tag, q Query) ([]*Series, error) {
 	if err := q.Check(); err != nil {
 		return nil, err
