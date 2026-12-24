@@ -19,7 +19,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { KpiGrid, KpiTile, Section } from '@/components/verticals/kit';
-import { SLRadar, StatusPill } from '@/components/assessment/common';
+import { ScoreNote, SLRadar, StatusPill } from '@/components/assessment/common';
 import { useAssessmentOrg } from '@/hooks/useAssessmentOrg';
 import { domainChart, download } from '@/lib/assessmentUi';
 import { useChartTheme } from '@/hooks/useChartTheme';
@@ -318,6 +318,13 @@ export default function AssessmentDetailPage() {
                         <TabsContent value="overview" className="space-y-5 pt-3">
                             {(s?.frameworks ?? []).map((f) => (
                                 <Section key={f.key} title={tx(f.name, lang)} description={t('asm.fw_figures', { compliance: fmtPct(f.compliance, lang), coverage: fmtPct(f.coverage, lang) })}>
+                                    {f.requirements && (
+                                        <p className="text-sm" data-testid={`requirements-${f.key}`}>
+                                            <b>{t('asm.requirements.met', { met: f.requirements.met, total: f.requirements.total })}</b>
+                                            <span className="text-muted-foreground"> · {t('asm.requirements.rest', { partial: f.requirements.partial, not_met: f.requirements.not_met, na: f.requirements.na, open: f.requirements.open })}</span>
+                                        </p>
+                                    )}
+                                    <ScoreNote note={x.frameworks.find((k) => k.key === f.key)?.score_note} lang={lang} />
                                     {f.zones && f.zones.length > 0 ? (
                                         <div className="grid gap-4 xl:grid-cols-[2fr_3fr]">
                                             <SLRadar zones={f.zones} />
@@ -369,7 +376,7 @@ export default function AssessmentDetailPage() {
                                 <dt className="text-muted-foreground">{t('asm.scope')}</dt><dd>{[x.scope.description, ...(x.scope.lines ?? [])].filter(Boolean).join(' · ') || '—'}</dd>
                                 <dt className="text-muted-foreground">{t('asm.method')}</dt><dd className="whitespace-pre-line">{x.method}</dd>
                                 <dt className="text-muted-foreground">{t('asm.frameworks')}</dt>
-                                <dd>{x.frameworks.map((f) => <div key={f.key}>{tx(f.name, lang)} <span className="text-xs text-muted-foreground">v{f.version} · {t('asm.questions_count', { count: f.questions })}</span></div>)}</dd>
+                                <dd>{x.frameworks.map((f) => <div key={f.key}>{tx(f.name, lang)} <span className="text-xs text-muted-foreground">v{f.version} · {t('asm.questions_count', { count: f.questions })}{f.entity_type ? ` · ${t(`asm.entity.${f.entity_type}`)}` : ''}</span></div>)}</dd>
                                 {x.zones.length > 0 && <><dt className="text-muted-foreground">{t('asm.zones')}</dt><dd>{x.zones.map((z) => <div key={z.id}>{z.name} <span className="text-xs text-muted-foreground">SL-T {z.sl_target}</span></div>)}</dd></>}
                                 {x.submitted_at && <><dt className="text-muted-foreground">{t('asm.submitted')}</dt><dd>{new Date(x.submitted_at).toLocaleString(lang)} · {x.submitted_by}</dd></>}
                                 {x.frozen_at && <><dt className="text-muted-foreground">{t('asm.frozen_at')}</dt><dd>{new Date(x.frozen_at).toLocaleString(lang)} · {x.frozen_by}</dd></>}
