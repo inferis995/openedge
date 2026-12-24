@@ -8,6 +8,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/tagsheet"
 )
 
@@ -398,6 +399,16 @@ func instancePoint(p *Point, vars map[string]string, line, machine, gw int) (DPo
 	r.Historize = &hist
 	db := p.Deadband
 	r.Deadband = &db
+	r.MinIntervalMs = p.MinIntervalMs
+	r.MaxIntervalS = models.OptionalInt{Set: p.MaxIntervalS != nil, Value: p.MaxIntervalS}
+	if p.HistorizeMode != "" {
+		mode := p.HistorizeMode
+		r.Mode = &mode
+	}
+	if p.TrendLine != "" {
+		line := p.TrendLine
+		r.TrendLine = &line
+	}
 	unit := p.Unit
 	r.Unit = &unit
 	if p.Decimals != nil {

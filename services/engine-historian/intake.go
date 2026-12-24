@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
+	"github.com/ralph/industrial-edge-middleware/internal/topics"
 )
 
 // From the broker to the workers.
@@ -85,6 +86,7 @@ func (s *HistorianService) subscribe(c *mqtt.Client) {
 	c.Handle(mqttTopicHealth, s.intake.open(s.handleHealthMessage))
 	c.Handle(mqttTopicAlarms, s.intake.open(command(s.handleAlarmMessage)))
 	c.Handle("sys/command/settings-reload", s.intake.open(command(s.handleSystemSettingsReload)))
+	c.Handle(topics.TagsChanged, s.intake.open(command(s.handleTagsChanged)))
 }
 
 // park keeps a whole message for when the database can say what is in it.
@@ -110,6 +112,14 @@ func (s *HistorianService) rowsOf(m message) ([]historyRow, error) {
 		return s.sparkplugRows(m)
 	default:
 		return s.unsRows(m)
+	}
+}
+
+// storeWaiting stores the readings that were left out for coming too soon and
+// turned out to be the last (all of them, at a stop).
+func (s *HistorianService) storeWaiting(all bool) {
+	for _, r := range s.base.due(time.Now(), all) {
+		s.history.add(&r)
 	}
 }
 
@@ -194,6 +204,7 @@ func (s *HistorianService) stop() {
 		defer close(done)
 		<-s.eventsDone
 		s.shards.close()
+		s.storeWaiting(true)
 		s.history.close()
 		s.handOverBaselines()
 	}()

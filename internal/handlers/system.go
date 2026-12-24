@@ -170,11 +170,11 @@ func (h *SystemHandler) ExportConfig(c *gin.Context) {
 		fail("gateways", err)
 		return
 	}
-	if err := each(`SELECT t.id, t.gateway_id, t.code, t.alias, t.data_type, t.historize, t.historize_deadband, t.created_at
+	if err := each(`SELECT `+tagColumns+`
 		FROM tags t JOIN gateways g ON g.id = t.gateway_id JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id
 		WHERE ($1::int IS NULL OR s.org_id = $1) ORDER BY t.id`, func(r *sql.Rows) error {
 		var t models.Tag
-		err := r.Scan(&t.ID, &t.GatewayID, &t.Code, &t.Alias, &t.DataType, &t.Historize, &t.HistorizeDeadband, &t.CreatedAt)
+		err := scanTag(r, &t)
 		config.Tags = append(config.Tags, t)
 		return err
 	}); err != nil {

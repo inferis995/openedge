@@ -50,19 +50,28 @@ func NewDirectory(db *sql.DB) *Directory {
 // Check returns the tag a value on topic is for, when the topic is that
 // tag's own.
 func (d *Directory) Check(tagID int, topic string) (*Tag, bool) {
-	t, _ := d.Find(tagID, topic)
+	org, ok := topics.OrgOf(topic)
+	if !ok || tagID <= 0 {
+		return nil, false
+	}
+	t, _ := d.lookup(org, tagID, func(t *Tag) bool { return t.Topic == topic })
 	return t, t != nil
 }
 
-// Find is Check for a caller that must tell "not this tag's topic" (nil, no
-// error: the value is to be refused) from "the database could not be asked"
-// (an error: the value is to be kept, and asked about again).
-func (d *Directory) Find(tagID int, topic string) (*Tag, error) {
+// Owner is the tag a value on topic is for when the tag may not live there
+// any more, or not yet as far as this map knows: a value that waited on a
+// device or in a queue while its tag was renamed is still that tag's. What is
+// checked is what the broker does, that the topic is the tag's
+// organization's.
+//
+// Nil without an error is a value to be refused; an error says the database
+// could not be asked, and the value is to be kept and asked about again.
+func (d *Directory) Owner(tagID int, topic string) (*Tag, error) {
 	org, ok := topics.OrgOf(topic)
 	if !ok || tagID <= 0 {
 		return nil, nil
 	}
-	return d.lookup(org, tagID, func(t *Tag) bool { return t.Topic == topic })
+	return d.lookup(org, tagID, func(*Tag) bool { return true })
 }
 
 // ByTopic returns the tag whose value topic is topic.

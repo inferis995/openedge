@@ -11,7 +11,16 @@ type Tag struct {
 	DataType          string  `json:"data_type" db:"data_type"`
 	Historize         bool    `json:"historize" db:"historize"`
 	HistorizeDeadband float64 `json:"historize_deadband" db:"historize_deadband"`
-	SortOrder         float64 `json:"sort_order" db:"sort_order"`
+	// How its readings are stored (historize.go). HistorizeMaxIntervalS is
+	// nil for the installation's setting.
+	HistorizeMode          string `json:"historize_mode" db:"historize_mode"`
+	HistorizeMinIntervalMs int    `json:"historize_min_interval_ms" db:"historize_min_interval_ms"`
+	HistorizeMaxIntervalS  *int   `json:"historize_max_interval_s" db:"historize_max_interval_s"`
+	// TrendLine is how its value is drawn between two readings: auto, linear
+	// or step.
+	TrendLine string `json:"trend_line" db:"trend_line"`
+
+	SortOrder float64 `json:"sort_order" db:"sort_order"`
 	// JsonPath: for MQTT tags whose payload is JSON, extract this dotted path.
 	// Empty/NULL = whole payload is the value.
 	JsonPath *string `json:"json_path,omitempty" db:"json_path"`
