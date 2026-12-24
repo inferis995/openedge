@@ -23,7 +23,8 @@ nel database non si leggono più.
 - Un backup saltato perché il server era spento parte circa 5 minuti dopo
   l'avvio.
 - Un backup non riuscito viene ritentato dopo 30 minuti, poi dopo 2 ore, poi
-  all'orario normale.
+  all'orario normale. Uno interrotto (un blackout, core-api terminato) è un backup non
+  riuscito: al riavvio la pagina lo mostra, arriva una notifica e viene ritentato.
 - Un backup o un ripristino per volta. In una coppia ad alta affidabilità i
   backup li fa solo il server attivo, sul proprio disco: con una copia remota
   si trovano nello stesso posto quelli di tutti e due.
@@ -108,8 +109,8 @@ toccato** e la pagina dice perché.
 Serve spazio, sul disco di PostgreSQL, per una seconda copia del database: se
 non basta il ripristino non comincia e dice quanto ne serve. I database di prima
 di altri ripristini (qui sotto) occupano il loro spazio finché non si eliminano;
-la copia lasciata a metà da un ripristino interrotto viene eliminata prima di
-misurarlo.
+la copia lasciata a metà da un ripristino interrotto viene eliminata al riavvio di
+core-api, e comunque prima di misurarlo.
 
 Si fa un'operazione alla volta: `scripts/restore.sh` non parte mentre OpenEdge sta
 facendo un backup, un ripristino o una prova, e viceversa.
@@ -163,8 +164,8 @@ che NIS2 e le normative di settore chiedono (`GET /api/system/backup/runs`).
 
 - La pagina mostra l'ultimo backup riuscito, l'errore dell'ultimo non riuscito e
   l'esito dell'ultima prova.
-- Un backup automatico o una prova non riusciti arrivano sui canali di
-  Impostazioni → Notifiche.
+- Un backup automatico o una prova non riusciti, e un ripristino interrotto da un
+  arresto del server, arrivano sui canali di Impostazioni → Notifiche.
 - Per Prometheus, core-api espone:
 
 | Metrica | Significato |

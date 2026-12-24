@@ -82,9 +82,16 @@ func TestRestoreScriptKeepsThePreviousDatabases(t *testing.T) {
 		time.Sleep(time.Second) // another name
 	}
 	file := r.wait(r.e.Backup(KindManual, "")).Filename
+	// A database set aside by a restore from the page has that restore under
+	// way, as the dump has its own backup.
 	r.exec(`UPDATE users SET notes = 'after the last backup' WHERE username = 'op'`)
+	r.exec(`INSERT INTO backup_runs (kind, status, started_at) VALUES ('restore', 'running', NOW())`)
 	run(file, "--yes")
 	run(file, "--yes")
+	const ended = `SELECT count(*) FROM backup_runs WHERE status = 'ok' AND finished_at IS NOT NULL`
+	if n := r.count(ended); n != 1 {
+		t.Error("the restored database takes its backup for an interrupted one")
+	}
 	prev, err := r.e.PreviousDatabases(context.Background())
 	if err != nil || len(prev) != 2 {
 		t.Fatalf("previous databases: %+v, %v", prev, err)
@@ -93,6 +100,9 @@ func TestRestoreScriptKeepsThePreviousDatabases(t *testing.T) {
 	run("--undo", prev[1].Name, "--yes")
 	if n := r.count(`SELECT count(*) FROM users WHERE notes = 'after the last backup'`); n != 1 {
 		t.Error("the database put back is not the one asked for")
+	}
+	if n := r.count(ended); n != 2 {
+		t.Error("the database put back takes the restore that replaced it for an interrupted one")
 	}
 	run("--drop-previous", prev[0].Name)
 	left, err := r.e.PreviousDatabases(context.Background())

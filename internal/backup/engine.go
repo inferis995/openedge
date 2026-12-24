@@ -40,7 +40,8 @@ type Engine struct {
 	// Now is the clock (tests).
 	Now func() time.Time
 
-	base context.Context // ends with the process
+	base   context.Context // ends with the process
+	tidied bool            // closeInterrupted has been through (its goroutine's)
 
 	mu  sync.Mutex
 	job *Job

@@ -9,6 +9,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 
+	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
@@ -88,6 +89,7 @@ func (e *Engine) Start(ctx context.Context) {
 			log.Printf("[BACKUP] WARNING: %s is NOT WRITABLE (%v): every backup will fail until it is", e.Dir, err)
 			e.notify("critical", fmt.Sprintf("Cartella dei backup %s non scrivibile: %v. Finché non si risolve, questa installazione non ha copie di sicurezza.", e.Dir, err))
 		}
+		e.closeInterrupted(ctx)
 		e.observe(ctx)
 		t := time.NewTicker(tick)
 		defer t.Stop()
@@ -98,12 +100,55 @@ func (e *Engine) Start(ctx context.Context) {
 			case <-t.C:
 			}
 			e.followRestore(ctx)
+			e.closeInterrupted(ctx)
 			if e.now().Sub(started) >= startDelay {
 				e.tick(ctx)
 			}
 			e.observe(ctx)
 		}
 	}()
+}
+
+// closeInterrupted looks for what an operation stopped half way left: its line
+// among the runs, which would pass for a good backup, and the copy a restore was
+// loading, which is as large as the database. At the start and every minute: the
+// process that died may be the other server's, and the lock may be taken now.
+func (e *Engine) closeInterrupted(ctx context.Context) {
+	if !e.active() || e.running() {
+		return
+	}
+	var left bool
+	if err := e.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM backup_runs WHERE status = 'running')`).Scan(&left); err != nil {
+		log.Printf("[BACKUP] looking for interrupted operations: %v", err)
+		return
+	}
+	if e.tidied && !left {
+		return
+	}
+	lock, err := e.Conn.open(maintenanceDB) // one connection, and the lock keeps it
+	if err != nil {
+		return
+	}
+	defer func() { _ = lock.Close() }()
+	admin, err := e.Conn.open(maintenanceDB)
+	if err != nil {
+		return
+	}
+	defer func() { _ = admin.Close() }()
+	_, err = cluster.Exclusive(ctx, lock, e.lockName(), func(ctx context.Context) {
+		if err := e.failInterrupted(ctx); err != nil {
+			log.Printf("[BACKUP] closing the interrupted operations: %v", err)
+			return
+		}
+		if err := e.dropLeftovers(ctx, admin); err != nil {
+			log.Printf("[BACKUP] removing what an interrupted restore left: %v", err)
+			return
+		}
+		e.tidied = true
+	})
+	if err != nil {
+		log.Printf("[BACKUP] looking for interrupted operations: %v", err)
+	}
 }
 
 // followRestore makes the other server of an HA pair notice a restore. The new

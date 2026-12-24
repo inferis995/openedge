@@ -20,9 +20,7 @@ import (
 // them, backup_catalog the files, backup_audit who did what to them.
 
 func (e *Engine) insertRun(ctx context.Context, j *Job) (int64, error) {
-	// This caller holds the lock: whoever was "running" is not any more.
-	if _, err := e.DB.ExecContext(ctx, `UPDATE backup_runs SET status = 'failed', finished_at = NOW(),
-		message = 'interrupted: the server stopped before the end' WHERE status = 'running'`); err != nil {
+	if err := e.failInterrupted(ctx); err != nil {
 		return 0, err
 	}
 	var id int64
@@ -31,6 +29,32 @@ func (e *Engine) insertRun(ctx context.Context, j *Job) (int64, error) {
 		VALUES ($1, 'running', $2, $3, $4, $5) RETURNING id`,
 		j.Kind, j.StartedAt, j.Filename, e.Node, j.RequestedBy).Scan(&id)
 	return id, err
+}
+
+// failInterrupted closes the operations that a power cut, or a process killed,
+// stopped half way. The caller holds the lock: whoever was "running" is not any
+// more.
+func (e *Engine) failInterrupted(ctx context.Context) error {
+	rows, err := e.DB.QueryContext(ctx, `UPDATE backup_runs SET status = 'failed', finished_at = NOW(),
+		message = 'interrupted: the server stopped before the end' WHERE status = 'running' RETURNING kind, COALESCE(filename, '')`)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var kind, file string
+		if err := rows.Scan(&kind, &file); err != nil {
+			return err
+		}
+		log.Printf("[BACKUP] %s %s: interrupted, the server stopped before the end", kind, file)
+		switch kind {
+		case KindScheduled:
+			e.notify("critical", "Backup automatico INTERROTTO: il server si è fermato prima della fine. Viene ritentato da solo; finché non riesce, l'ultimo backup buono è quello precedente.")
+		case KindRestore:
+			e.notify("critical", fmt.Sprintf("Ripristino INTERROTTO: il server si è fermato mentre ripristinava %s. Il database in uso è rimasto quello di prima: il ripristino va ripetuto.", file))
+		}
+	}
+	return rows.Err()
 }
 
 func (e *Engine) finishRun(ctx context.Context, j *Job) {

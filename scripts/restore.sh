@@ -165,6 +165,10 @@ SQL
     fi
     pg_sql postgres "ALTER DATABASE \"${PGDB}\" ALLOW_CONNECTIONS true" >/dev/null
     pg_sql "$PGDB" 'SELECT _timescaledb_functions.start_background_workers()' >/dev/null 2>&1 || true
+    # This database was copied during its own backup, or set aside during a restore, and
+    # says so. Both ended well: core-api must not take them for interrupted ones. (The
+    # table is not in the backups of older versions.)
+    pg_sql "$PGDB" "UPDATE backup_runs SET status = 'ok', finished_at = started_at WHERE status = 'running'" >/dev/null 2>&1 || true
     # The replaced database stays closed to connections: otherwise TimescaleDB would go
     # on running its retention jobs there and delete from the copy we are keeping.
     [ "$live" = 0 ] || PREVIOUS=$old
