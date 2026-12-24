@@ -360,7 +360,7 @@ func TestEveryDocumentedEndpointIsARoute(t *testing.T) {
 // specification.
 func TestTheHistoryExamplesHaveRealParameters(t *testing.T) {
 	root := repoRoot(t)
-	body, err := os.ReadFile(filepath.Join(root, "docs/reference/api/swagger.json"))
+	body, err := os.ReadFile(filepath.Join(root, "docs", "reference", "api", "swagger.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
