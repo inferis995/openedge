@@ -1887,6 +1887,9 @@ func runAutoMigrations(db *sql.DB) error {
 	// NIS2 incidents and their reporting timeline, the SIEM export's queue
 	// and triggers (docs/modules/NIS2_INCIDENTS.md, docs/modules/SIEM.md).
 	MigrateNIS2Incidents(context.Background(), db)
+	// Duties, documents, suppliers, training and services shown to the
+	// authority (docs/modules/NIS2_REGISTERS.md).
+	MigrateNIS2Registers(context.Background(), db)
 	MigrateSIEM(context.Background(), db)
 	MigrateSSO(context.Background(), db) // single sign-on over OpenID Connect (docs/modules/SSO.md)
 	// Interlocks and start/stop sequences (docs/modules/SEQUENCES.md).
