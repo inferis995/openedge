@@ -97,12 +97,44 @@ func (e *Engine) Start(ctx context.Context) {
 				return
 			case <-t.C:
 			}
+			e.followRestore(ctx)
 			if e.now().Sub(started) >= startDelay {
 				e.tick(ctx)
 			}
 			e.observe(ctx)
 		}
 	}()
+}
+
+// followRestore makes the other server of an HA pair notice a restore. The new
+// names of the databases reach it with the replication, but no open connection
+// moves with them: its services would go on in the previous database, and write
+// there from the day this server becomes the active one. Closed, they connect
+// again by name; core-api starts again, as it does where the restore ran.
+func (e *Engine) followRestore(ctx context.Context) {
+	if e.Node == "" || e.running() {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	admin, err := e.Conn.open(maintenanceDB)
+	if err != nil {
+		return
+	}
+	defer func() { _ = admin.Close() }()
+	var n int
+	if err := admin.QueryRowContext(ctx, `SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE starts_with(datname, $1)`,
+		e.dbPrefix(beforeInfix)).Scan(&n); err != nil {
+		log.Printf("[BACKUP] looking for connections to the previous database: %v", err)
+		return
+	}
+	if n == 0 {
+		return
+	}
+	log.Printf("[BACKUP] the database was restored on the other server: %d connections to the previous one closed", n)
+	if e.Restored != nil {
+		e.Restored()
+	}
 }
 
 // tick does what is due, if anything. The settings are read every time: a

@@ -637,3 +637,53 @@ func TestRetentionAndCatalog(t *testing.T) {
 		}
 	}
 }
+
+// On a replica the databases change names under connections that stay open.
+func TestFollowRestore(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	previous := r.e.dbName(beforeInfix, time.Now())
+	admin, err := r.e.Conn.open(maintenanceDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = admin.Close() }()
+	if _, err := admin.ExecContext(ctx, `CREATE DATABASE `+quoteIdent(previous)+` TEMPLATE template0`); err != nil {
+		t.Fatal(err)
+	}
+	service, err := r.e.Conn.open(previous)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = service.Close() }()
+	var before, after int
+	pid := func(d *sql.DB, to *int) {
+		t.Helper()
+		if err := d.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	live := 0
+	pid(service, &before)
+	pid(r.db, &live)
+	told := 0
+	r.e.Restored = func() { told++ }
+
+	r.e.followRestore(ctx) // a single server: nothing of its business
+	if told != 0 {
+		t.Error("a server without a pair followed a restore")
+	}
+	r.e.Node = "b"
+	r.e.followRestore(ctx)
+	r.e.followRestore(ctx) // nobody there any more
+	if told != 1 {
+		t.Errorf("told %d times, want 1", told)
+	}
+	var alive int
+	if err := admin.QueryRowContext(ctx, `SELECT count(*) FROM pg_stat_activity WHERE pid = $1`, before).Scan(&alive); err != nil || alive != 0 {
+		t.Errorf("the connection to the previous database is still open (%v)", err)
+	}
+	if pid(r.db, &after); after != live {
+		t.Error("a connection to the live database was closed")
+	}
+}
