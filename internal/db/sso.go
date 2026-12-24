@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"log"
 	"strings"
@@ -174,21 +175,18 @@ func migrateLegacySSO(ctx context.Context, db Execer, l *legacySSO) error {
 		secret = l.secret
 	}
 
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO oidc_providers (org_id, enabled, issuer_url, client_id, client_secret_enc,
-			allowed_domains, auto_provision, require_verified_email, callback_name, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'migration')
-		ON CONFLICT (org_id) DO NOTHING`,
-		l.orgID, enabled, issuer, l.clientID, secret, pq.Array(domains), autoProvision, verified, l.provider); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM sso_providers WHERE org_id = $1`, l.orgID); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return inTx(ctx, db, "carry over the single sign-on provider", func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO oidc_providers (org_id, enabled, issuer_url, client_id, client_secret_enc,
+				allowed_domains, auto_provision, require_verified_email, callback_name, updated_by)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'migration')
+			ON CONFLICT (org_id) DO NOTHING`,
+			l.orgID, enabled, issuer, l.clientID, secret, pq.Array(domains), autoProvision, verified, l.provider); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM sso_providers WHERE org_id = $1`, l.orgID); err != nil {
+			return err
+		}
+		return nil
+	})
 }

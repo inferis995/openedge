@@ -1624,15 +1624,13 @@ func runAutoMigrations(db Execer) {
 		               WHERE table_name = 'edge_agents' AND column_name = 'scope')`).Scan(&scopeExists); err != nil {
 		log.Printf("Warning: checking edge_agents.scope: %v", err)
 	} else if !scopeExists {
-		for _, stmt := range []string{
-			`ALTER TABLE edge_agents ADD COLUMN IF NOT EXISTS scope TEXT NOT NULL DEFAULT 'assigned'
-			   CHECK (scope IN ('assigned', 'all'))`,
-			`UPDATE edge_agents SET scope = 'all'
-			 WHERE org_id IN (SELECT org_id FROM edge_agents GROUP BY org_id HAVING COUNT(*) = 1)`,
-		} {
-			if _, err := db.ExecContext(context.Background(), stmt); err != nil {
-				log.Printf("Warning: edge_agents.scope migration: %v", err)
-			}
+		// One statement: the column without the UPDATE would never get it.
+		if _, err := db.ExecContext(context.Background(), `
+			ALTER TABLE edge_agents ADD COLUMN IF NOT EXISTS scope TEXT NOT NULL DEFAULT 'assigned'
+			   CHECK (scope IN ('assigned', 'all'));
+			UPDATE edge_agents SET scope = 'all'
+			 WHERE org_id IN (SELECT org_id FROM edge_agents GROUP BY org_id HAVING COUNT(*) = 1)`); err != nil {
+			log.Printf("Warning: edge_agents.scope migration: %v", err)
 		}
 	}
 	// Two boxes that both take every unassigned gateway would poll the same

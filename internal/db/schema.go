@@ -93,8 +93,8 @@ type schemaTracker struct {
 	mu        sync.Mutex
 	st        SchemaStatus
 	whenReady []func()
-	// working is set while a goroutine is on the background jobs.
-	working bool
+	// worker is the database a goroutine is doing the background jobs on.
+	worker *sql.DB
 }
 
 var schema = &schemaTracker{st: SchemaStatus{State: SchemaUnmanaged}}
@@ -531,10 +531,10 @@ next:
 		}
 		schema.st.Background = append(schema.st.Background, run.jobs[i])
 	}
-	if schema.working {
+	if schema.worker == db {
 		return
 	}
-	schema.working = true
+	schema.worker = db // a service that reconnects comes here with a new one
 	go func() {
 		wait := time.Minute
 		for !runBackground(db) {
@@ -545,7 +545,9 @@ next:
 			wait = min(2*wait, time.Hour)
 		}
 		schema.mu.Lock()
-		schema.working = false
+		if schema.worker == db {
+			schema.worker = nil
+		}
 		schema.mu.Unlock()
 	}()
 }

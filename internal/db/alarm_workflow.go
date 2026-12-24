@@ -34,6 +34,54 @@ func MigrateAlarmWorkflow(ctx context.Context, db Execer) {
 		WHERE table_schema = current_schema() AND table_name = 'alarm_events' AND column_name = 'ack_required')`).Scan(&hadAckRequired)
 	_ = db.QueryRowContext(ctx, `SELECT to_regclass('alarm_transitions') IS NOT NULL`).Scan(&hadTransitions)
 
+	// What fills a new column or table goes in the same statement as the
+	// column or table: a start interrupted in between would find it there and
+	// leave it empty for good.
+	//
+	// ack_required: the alarms already there are finished under the old rules
+	// (the column arrives FALSE for them, without rewriting the table), except
+	// the ones still open.
+	ackRequired := `ALTER TABLE alarm_events ADD COLUMN IF NOT EXISTS ack_required BOOLEAN NOT NULL DEFAULT TRUE`
+	oldPriorities := "" // the trigger below gives the new ones theirs
+	if !hadAckRequired {
+		// Before ack_required, whose presence says that this is done.
+		oldPriorities = `UPDATE alarm_events SET priority = CASE lower(trim(COALESCE(severity, '')))
+			WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'warning' THEN 3 WHEN 'medium' THEN 3 ELSE 4 END
+			WHERE priority IS NULL`
+		ackRequired = `ALTER TABLE alarm_events ADD COLUMN ack_required BOOLEAN NOT NULL DEFAULT FALSE;
+			ALTER TABLE alarm_events ALTER COLUMN ack_required SET DEFAULT TRUE;
+			UPDATE alarm_events SET ack_required = TRUE WHERE clear_time IS NULL`
+	}
+	transitions := `CREATE TABLE IF NOT EXISTS alarm_transitions (
+			id            BIGSERIAL PRIMARY KEY,
+			org_id        INT NOT NULL,
+			event_id      INT,
+			tag_id        INT,
+			definition_id INT,
+			alarm_type    TEXT NOT NULL DEFAULT '',
+			action        TEXT NOT NULL,
+			from_state    TEXT NOT NULL DEFAULT '',
+			to_state      TEXT NOT NULL DEFAULT '',
+			by            TEXT NOT NULL DEFAULT '',
+			comment       TEXT NOT NULL DEFAULT '',
+			detail        JSONB,
+			at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		)`
+	if !hadTransitions {
+		// The log starts with the last 90 days of what alarm_events says.
+		transitions += `;
+			INSERT INTO alarm_transitions (org_id, event_id, tag_id, definition_id, alarm_type, action, from_state, to_state, by, comment, at)
+			SELECT s.org_id, e.id, e.tag_id, e.definition_id, e.alarm_type, x.action, x.f, x.t, x.by, '', x.at
+			FROM alarm_events e
+			JOIN tags tg ON tg.id = e.tag_id JOIN gateways g ON g.id = tg.gateway_id
+			JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id
+			CROSS JOIN LATERAL (VALUES
+				('raise', 'NORM', 'UNACK', 'process', e.trigger_time),
+				('ack', 'UNACK', 'ACKED', COALESCE(e.bg_ack_user, ''), e.ack_time),
+				('clear', 'UNACK', 'NORM', 'process', e.clear_time)) AS x(action, f, t, by, at)
+			WHERE e.trigger_time > NOW() - INTERVAL '90 days' AND x.at IS NOT NULL`
+	}
+
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS alarm_settings (
 			org_id     INT PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
@@ -97,31 +145,18 @@ func MigrateAlarmWorkflow(ctx context.Context, db Execer) {
 		`ALTER TABLE alarm_definitions ADD COLUMN IF NOT EXISTS suppress_rule_id INT REFERENCES automation_rules(id) ON DELETE SET NULL`,
 
 		`ALTER TABLE alarm_events ADD COLUMN IF NOT EXISTS priority SMALLINT`,
+		oldPriorities,
 		// The same column MigrateMobile adds (it runs first): one definition.
 		`ALTER TABLE alarm_events ADD COLUMN IF NOT EXISTS ack_comment TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE alarm_events ADD COLUMN IF NOT EXISTS cleared_by TEXT`,
 		`ALTER TABLE alarm_events ADD COLUMN IF NOT EXISTS clear_note TEXT`,
-		`ALTER TABLE alarm_events ADD COLUMN IF NOT EXISTS ack_required BOOLEAN NOT NULL DEFAULT TRUE`,
+		ackRequired,
 		`ALTER TABLE alarm_events ADD COLUMN IF NOT EXISTS hidden_by TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE alarm_events ADD COLUMN IF NOT EXISTS annunciated BOOLEAN NOT NULL DEFAULT TRUE`,
 		`CREATE INDEX IF NOT EXISTS idx_alarm_events_open_wf ON alarm_events (tag_id)
 			WHERE clear_time IS NULL OR (ack_time IS NULL AND ack_required)`,
 
-		`CREATE TABLE IF NOT EXISTS alarm_transitions (
-			id            BIGSERIAL PRIMARY KEY,
-			org_id        INT NOT NULL,
-			event_id      INT,
-			tag_id        INT,
-			definition_id INT,
-			alarm_type    TEXT NOT NULL DEFAULT '',
-			action        TEXT NOT NULL,
-			from_state    TEXT NOT NULL DEFAULT '',
-			to_state      TEXT NOT NULL DEFAULT '',
-			by            TEXT NOT NULL DEFAULT '',
-			comment       TEXT NOT NULL DEFAULT '',
-			detail        JSONB,
-			at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
-		)`,
+		transitions,
 		`CREATE INDEX IF NOT EXISTS idx_alarm_transitions_event ON alarm_transitions (event_id, id)`,
 		`CREATE INDEX IF NOT EXISTS idx_alarm_transitions_org ON alarm_transitions (org_id, at DESC)`,
 
@@ -244,6 +279,9 @@ func MigrateAlarmWorkflow(ctx context.Context, db Execer) {
 		END $$ LANGUAGE plpgsql`,
 	}
 	for _, q := range stmts {
+		if q == "" {
+			continue
+		}
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			log.Printf("Warning: alarm workflow migration: %v", err)
 		}
@@ -268,37 +306,6 @@ func MigrateAlarmWorkflow(ctx context.Context, db Execer) {
 			if _, err := db.ExecContext(ctx, def); err != nil {
 				log.Printf("Warning: alarm workflow trigger %s: %v", name, err)
 			}
-		}
-	}
-
-	// Existing rows, once: the column was just added.
-	if !hadAckRequired {
-		for _, q := range []string{
-			// Finished under the old rules: back to normal, never acknowledged.
-			`UPDATE alarm_events SET ack_required = FALSE WHERE clear_time IS NOT NULL AND ack_time IS NULL`,
-			`UPDATE alarm_events SET priority = CASE lower(trim(COALESCE(severity, '')))
-				WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'warning' THEN 3 WHEN 'medium' THEN 3 ELSE 4 END
-				WHERE priority IS NULL`,
-		} {
-			if _, err := db.ExecContext(ctx, q); err != nil {
-				log.Printf("Warning: alarm workflow migration of existing alarms: %v", err)
-			}
-		}
-	}
-	// The log starts with the last 90 days of what alarm_events says.
-	if !hadTransitions {
-		if _, err := db.ExecContext(ctx, `
-			INSERT INTO alarm_transitions (org_id, event_id, tag_id, definition_id, alarm_type, action, from_state, to_state, by, comment, at)
-			SELECT s.org_id, e.id, e.tag_id, e.definition_id, e.alarm_type, x.action, x.f, x.t, x.by, '', x.at
-			FROM alarm_events e
-			JOIN tags tg ON tg.id = e.tag_id JOIN gateways g ON g.id = tg.gateway_id
-			JOIN areas a ON a.id = g.area_id JOIN sites s ON s.id = a.site_id
-			CROSS JOIN LATERAL (VALUES
-				('raise', 'NORM', 'UNACK', 'process', e.trigger_time),
-				('ack', 'UNACK', 'ACKED', COALESCE(e.bg_ack_user, ''), e.ack_time),
-				('clear', 'UNACK', 'NORM', 'process', e.clear_time)) AS x(action, f, t, by, at)
-			WHERE e.trigger_time > NOW() - INTERVAL '90 days' AND x.at IS NOT NULL`); err != nil {
-			log.Printf("Warning: alarm workflow: transitions of existing alarms: %v", err)
 		}
 	}
 }
