@@ -47,7 +47,7 @@ func TestAvailabilityIsTimeAndNotReadings(t *testing.T) {
 	}
 	// Outside the shift nothing is planned: the same over the whole day, and
 	// the line being on all night does not count.
-	near(t, "availability of the day", f.over(cfg, day("00:00"), day("24:00")).Availability, 100*5.5/7.5)
+	near(t, "availability of the day", f.over(cfg, day("00:00"), rome(t, "2026-03-04 00:00")).Availability, 100*5.5/7.5)
 	// A stop that is half inside the break is lost for its other half.
 	f.Exec(`UPDATE downtime_events SET start_at = $1, end_at = $2`, day("12:30"), day("13:30"))
 	near(t, "a break over a stop", f.over(cfg, day("06:00"), day("14:00")).Availability, 100*5.5/7)

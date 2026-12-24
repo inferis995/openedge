@@ -221,26 +221,3 @@ func TestAlarmsOfBeforeTheWorkflow(t *testing.T) {
 		t.Fatalf("%+v", m.run.failed)
 	}
 }
-
-func TestTagBandsAreLearnedPerTag(t *testing.T) {
-	db := oldTrail(t, 1)
-	mustExec(t, db, tagBandsTable, `CREATE TABLE tag_history (time TIMESTAMPTZ, tag_id INT, value FLOAT8)`,
-		`CREATE TABLE alarm_events (tag_id INT, trigger_time TIMESTAMPTZ, clear_time TIMESTAMPTZ)`,
-		`INSERT INTO tags (gateway_id) VALUES (1), (1)`,
-		// Tag 1: 10 to 11, and a day in alarm at 0. Tag 2: too little.
-		`INSERT INTO tag_history SELECT now() - i * interval '1 minute', 1, 10 + (i % 11) / 10.0 FROM generate_series(1, 1000) i`,
-		`INSERT INTO tag_history SELECT now() - interval '3 days' - i * interval '1 minute', 1, 0 FROM generate_series(1, 1000) i`,
-		`INSERT INTO alarm_events VALUES (1, now() - interval '4 days', now() - interval '2 days')`,
-		`INSERT INTO tag_history SELECT now(), 2, 5 FROM generate_series(1, 10)`)
-	if err := learnTagBands(context.Background(), db, map[int]time.Time{}, false); err != nil {
-		t.Fatal(err)
-	}
-	var tags, samples int
-	var low, high float64
-	if err := db.QueryRowContext(t.Context(), `SELECT count(*), max(samples), max(band_low), max(band_high) FROM tag_bands`).Scan(&tags, &samples, &low, &high); err != nil {
-		t.Fatal(err)
-	}
-	if tags != 1 || samples != 1000 || low < 9 || low > 10 || high < 11 || high > 12 {
-		t.Fatalf("%d tags, %d samples, band %g to %g", tags, samples, low, high)
-	}
-}

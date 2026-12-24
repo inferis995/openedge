@@ -1283,7 +1283,7 @@ func main() {
 			oeeGrp.GET("/export/profiles.csv", exportPerm, exportHandler.ExportProfilesCSV)
 		}
 
-		// The OEE's history, losses, bands and alert rules.
+		// The OEE's history, losses and alert rules.
 		bg.Loop(context.Background(), "oee history", func(context.Context) { runOEECronWorker(database, oeeHandler, notifDispatcher) })
 
 		// The machines' state, OEE and shift on the namespace (_state, _oee).
@@ -2560,24 +2560,18 @@ func getCloudMQTTConfig(db *sql.DB) *CloudMQTTConfig {
 
 // runOEECronWorker keeps the history of the OEE. Every hour it computes the
 // last two days again (what a gateway kept while it was away arrives late)
-// and records the losses; every five minutes it evaluates the alert rules;
-// once a day it learns again which values the tags usually have. At the
-// start, whatever is missing since the last hour in the history.
+// and records the losses; every five minutes it evaluates the alert rules.
+// At the start, whatever is missing since the last hour in the history.
 func runOEECronWorker(database *sql.DB, oee *handlers.OEEHandler, dispatcher *notifications.Dispatcher) {
 	log.Println("[OEE-CRON] worker started")
 	// Not on top of the other services' start.
 	time.Sleep(time.Until(time.Now().Truncate(time.Minute).Add(time.Minute + 5*time.Second)))
 
-	var bands, hour time.Time
+	var hour time.Time
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for t := time.Now(); ; t = <-ticker.C {
 		ctx := context.Background()
-		// First: without the bands there is nothing to measure some lines by.
-		if t.Sub(bands) >= 24*time.Hour {
-			db.KeepTagBands(database)
-			bands = t
-		}
 		// By the clock and not by the minute: a tick that was missed while
 		// something took long must not skip an hour.
 		if at := t.Truncate(time.Hour); at.After(hour) {
