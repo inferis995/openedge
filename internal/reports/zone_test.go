@@ -2,6 +2,8 @@ package reports
 
 import (
 	"context"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/ralph/industrial-edge-middleware/internal/db"
@@ -37,6 +39,25 @@ func TestZoneOrChain(t *testing.T) {
 	// Zone is ZoneOr without fallbacks.
 	if a, _ := s.Zone("", 8); a.String() != "Europe/Paris" {
 		t.Errorf("Zone: %v", a)
+	}
+}
+
+// The server's zone has a name, also where nobody has set TZ.
+func TestServerZone(t *testing.T) {
+	t.Setenv("TZ", "Asia/Tokyo") // put back at the end
+	if got := ServerZone().String(); got != "Asia/Tokyo" {
+		t.Errorf("TZ: %s", got)
+	}
+	at, err := os.Readlink("/etc/localtime")
+	_, want, ok := strings.Cut(at, "zoneinfo/")
+	if err != nil || !ok {
+		t.Skip("the system does not say its zone")
+	}
+	if err := os.Unsetenv("TZ"); err != nil {
+		t.Fatal(err)
+	}
+	if got := ServerZone().String(); got != want {
+		t.Errorf("without TZ: %s, want %s", got, want)
 	}
 }
 

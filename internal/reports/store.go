@@ -202,9 +202,16 @@ func (s Settings) ZoneOr(scheduleZone string, siteID int, fallback ...string) (*
 }
 
 // ServerZone is the server's own zone, by name (TZ, Europe/Rome in the
-// shipped containers) so that a report says "Europe/Rome", not "Local".
+// shipped containers; without it the one the system is set to) so that a
+// report says "Europe/Rome", not "Local", which is no zone to a browser either.
 func ServerZone() *time.Location {
-	if tz := strings.TrimSpace(os.Getenv("TZ")); tz != "" {
+	tz, set := os.LookupEnv("TZ")
+	if !set {
+		if at, err := os.Readlink("/etc/localtime"); err == nil {
+			_, tz, _ = strings.Cut(at, "zoneinfo/")
+		}
+	}
+	if tz = strings.TrimSpace(tz); tz != "" {
 		if loc, err := time.LoadLocation(tz); err == nil {
 			return loc
 		}

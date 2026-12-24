@@ -90,7 +90,7 @@ func readingCells(r *Reading, loc *time.Location, lang string) (value, taken rep
 func Document(st *Statement, orgName, siteName, lang string) *reports.Document {
 	loc, err := time.LoadLocation(st.Zone)
 	if err != nil || st.Zone == "" {
-		loc = time.Local
+		loc = reports.ServerZone()
 	}
 	title := KindName(st.Kind, lang)
 	if st.Number != "" {
