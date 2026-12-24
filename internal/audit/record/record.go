@@ -139,7 +139,15 @@ func insert(db *sql.DB, r *Record) error {
 		_, err := db.ExecContext(ctx, `INSERT INTO audit_logs (`+columns+`) VALUES (`+values+`)`, args...)
 		return err
 	}
-	_, err := db.ExecContext(ctx, `INSERT INTO audit_logs (`+columns+`, org_id) VALUES (`+values+`, $9)`, append(args, org)...)
+	args = append(args, org)
+	_, err := db.ExecContext(ctx, `INSERT INTO audit_logs (`+columns+`, org_id) VALUES (`+values+`, $9)`, args...)
+	var pe *pq.Error
+	if errors.As(err, &pe) && pe.Code == "42703" {
+		// The upgrade that adds the column has not succeeded yet: the
+		// organization goes in the details rather than the record nowhere.
+		_, err = db.ExecContext(ctx, `INSERT INTO audit_logs (`+columns+`) VALUES (`+
+			strings.Replace(values, "$6", "jsonb_build_object('org_id', $9::int) || COALESCE($6::jsonb, '{}'::jsonb)", 1)+`)`, args...)
+	}
 	return err
 }
 

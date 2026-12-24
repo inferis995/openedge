@@ -265,7 +265,7 @@ func recordAuditGap(ctx context.Context, tx *sql.Tx) error {
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO audit_logs (org_id, username, action, ip_address, user_agent, details, success)
 		SELECT o, 'system', 'audit.gap', '0.0.0.0', 'openedge/migration', jsonb_build_object(
-			'note', 'an earlier upgrade was interrupted: what was done after the last record could not be recorded here; the server log has the lines marked AUDIT',
+			'note', 'an earlier upgrade was interrupted: some of what was done until this record may be missing here; the server log has the lines marked AUDIT',
 			'last_record', $1::text), false
 		FROM (SELECT id AS o FROM organizations UNION ALL SELECT NULL) t ORDER BY o NULLS FIRST`, from)
 	if err == nil {

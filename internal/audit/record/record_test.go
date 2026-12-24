@@ -104,6 +104,24 @@ func TestARecordSurvivesAnOutage(t *testing.T) {
 }
 
 // What cannot be stored is in the log whole, counted, and a security event.
+// Until the upgrade that adds audit_logs.org_id has succeeded.
+func TestARecordOfAnOrganizationWithoutTheColumn(t *testing.T) {
+	db := testDB(t)
+	if _, err := db.Exec(`ALTER TABLE audit_logs DROP COLUMN org_id`); err != nil {
+		t.Fatal(err)
+	}
+	Write(db, Record{Username: "alice", Action: "alarm.ack", Details: []byte(`{"alarm": 5}`), Success: true, Org: 7})
+	Write(db, Record{Username: "bob", Action: "login", Success: true, Org: 7})
+	pending.Wait()
+	var with, without string
+	if err := db.QueryRow(`SELECT (SELECT details::text FROM audit_logs WHERE username = 'alice'), (SELECT details::text FROM audit_logs WHERE username = 'bob')`).Scan(&with, &without); err != nil {
+		t.Fatal(err)
+	}
+	if with != `{"alarm": 5, "org_id": 7}` || without != `{"org_id": 7}` {
+		t.Fatalf("got %s and %s", with, without)
+	}
+}
+
 func TestARecordThatCannotBeStoredIsLoud(t *testing.T) {
 	db := testDB(t)
 	quickRetries(t)
