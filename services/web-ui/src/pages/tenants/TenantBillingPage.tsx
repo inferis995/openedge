@@ -32,6 +32,7 @@ import { fmtDay, fmtWhen } from '@/lib/mesFormat';
 import { money, periodOf, previousPeriod, statementTone } from '@/lib/tenantBilling';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
+import { bandName } from './bandName';
 
 // Tenant statements (docs/modules/TENANT_BILLING.md): preview a period,
 // store its drafts, issue them (numbered, frozen), correct an issued one
@@ -91,13 +92,17 @@ function StatementView({ st }: { st: Statement }) {
                                             <span className="block text-xs text-muted-foreground">
                                                 {[!l.text && l.rule ? t(`tb.utility.${l.utility}`) : '', l.method ? `${t(`tb.method_${l.method}`)}${l.share_pct !== undefined ? ` ${num(l.share_pct, 2)} %` : ''}` : ''].filter(Boolean).join(', ')}
                                             </span>
+                                            {/* A phone has two figures per item: how much and what it costs. */}
+                                            <span className="block text-xs text-muted-foreground sm:hidden">
+                                                {[l.band && bandName(t, l.band), t('tb.quantity_at', { q: `${num(l.quantity)} ${l.unit ?? ''}`.trim(), price: num(l.price, 5) })].filter(Boolean).join(', ')}
+                                            </span>
                                             {l.estimated && <StatusBadge tone="warning" dot={false}>{t('tb.estimated')}</StatusBadge>}
                                         </div>
                                     </TableCell>
-                                    <TableCell>{l.band === 'flat' ? t('tb.flat') : l.band}</TableCell>
-                                    <TableCell className="whitespace-nowrap text-right"><span>{num(l.quantity)} <span className="text-muted-foreground">{l.unit}</span></span></TableCell>
-                                    <TableCell className="text-right">{num(l.price, 5)}</TableCell>
-                                    <TableCell className="whitespace-nowrap text-right">{l.vat_pct} %</TableCell>
+                                    <TableCell className="max-sm:hidden!">{l.band && bandName(t, l.band)}</TableCell>
+                                    <TableCell className="whitespace-nowrap text-right max-sm:hidden!"><span>{num(l.quantity)} <span className="text-muted-foreground">{l.unit}</span></span></TableCell>
+                                    <TableCell className="text-right max-sm:hidden!">{num(l.price, 5)}</TableCell>
+                                    <TableCell className="whitespace-nowrap text-right max-sm:hidden!">{l.vat_pct} %</TableCell>
                                     <TableCell className="whitespace-nowrap text-right font-medium">{money(l.amount, st.currency, lang)}</TableCell>
                                 </TableRow>
                             ))}
@@ -241,14 +246,14 @@ export default function TenantBillingPage() {
                                 <SelectContent>{CYCLES.map((c) => <SelectItem key={c} value={c}>{t(`tb.cycle_${c}`)}</SelectItem>)}</SelectContent>
                             </Select>
                         </Field>
-                        <div className="grid grid-cols-2 gap-4 max-sm:w-full">
+                        <div className="grid gap-x-4 gap-y-3 max-sm:w-full sm:grid-cols-2">
                             <Field label={t('tb.from')} htmlFor="tb-from"><Input id="tb-from" type="date" className="min-w-0 sm:w-40" value={from} onChange={(e) => {
                                 setFrom(e.target.value);
                                 if (cycle !== 'custom' && e.target.value) setTo(periodOf(cycle, e.target.value).to);
                             }} /></Field>
                             <Field label={t('tb.to')} htmlFor="tb-to"><Input id="tb-to" type="date" className="min-w-0 sm:w-40" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
                         </div>
-                        <div className="flex flex-wrap gap-2 xl:ml-auto">
+                        <div className="flex flex-wrap gap-2 max-sm:flex-row-reverse max-sm:justify-end xl:ml-auto">
                             <Button variant="outline" onClick={() => void csv()}><Download size={16} aria-hidden />{t('tb.csv')}</Button>
                             <Button variant="outline" disabled={!ready || doPreview.isPending} onClick={() => doPreview.mutate()}>{t('tb.preview')}</Button>
                             {isAdmin && <Button disabled={!ready || generate.isPending} onClick={() => generate.mutate()}>{t('tb.generate')}</Button>}

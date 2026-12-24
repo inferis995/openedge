@@ -275,7 +275,7 @@
     "restart": "Riavvia",
     "write": "Scrivi",
     "revoke_key": "Revocare questa chiave API?",
-    "revoke_key_desc": "Le scatole edge che la usano perdono subito l'accesso.",
+    "revoke_key_desc": "Chi la usa perde subito l'accesso.",
     "remove_sso": "Rimuovere l'accesso con {{provider}}?",
     "remove_sso_desc": "Gli utenti non potranno più entrare con questo provider.",
     "delete_named": "Eliminare «{{name}}»?",

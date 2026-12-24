@@ -31,7 +31,7 @@
     "webhooks": "Webhooks",
     "desc_webhooks": "HTTP calls to your systems when something happens.",
     "identity_title": "Name and color",
-    "identity_desc": "The name shows in the menu and in reports; the color replaces the interface yellow for the organization's users.",
+    "identity_desc": "The name shows in the menu and in reports.",
     "color_default": "Default",
     "color_custom": "Custom color",
     "save_changes": "Save changes",

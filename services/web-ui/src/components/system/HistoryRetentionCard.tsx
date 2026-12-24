@@ -1,11 +1,10 @@
 import { useState } from 'react';
-import { AlertTriangle, CheckCircle, Settings2 } from '@/components/icons';
-import { Trans, useTranslation } from 'react-i18next';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 import { systemApi } from '@/api/system';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { SettingsCard } from '@/components/settings/SettingsCard';
+import { SaveBar, SettingsField } from '@/components/settings/SettingsForm';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 
@@ -59,54 +58,23 @@ const HistoryRetentionCard = ({ current, onSaved }: Props) => {
         }
     };
 
+    const shorter = saved !== undefined && valid && isShorter(saved, days);
+
     return (
-        <Card className="border-border shadow-xs bg-card">
-            <CardHeader className="pb-4 border-b border-border">
-                <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-lg bg-status-warning/10 border border-status-warning/20 flex items-center justify-center shrink-0">
-                        <Settings2 className="h-4 w-4 text-status-warning" />
-                    </div>
-                    <div>
-                        <CardTitle className="text-base text-foreground">{t('systemPage.hist_retention')}</CardTitle>
-                        <CardDescription className="text-xs mt-0.5">{t('systemPage.hist_retention_desc')}</CardDescription>
-                    </div>
-                </div>
-            </CardHeader>
-            <CardContent className="pt-5 space-y-4">
-                <div className="flex gap-3 items-center">
-                    <Input
-                        type="number"
-                        min={0}
-                        max={MAX_DAYS}
-                        value={text}
-                        disabled={saved === undefined}
-                        aria-label={t('systemPage.hist_retention')}
-                        aria-invalid={saved !== undefined && !valid}
-                        onChange={(e) => setText(e.target.value)}
-                        className="w-40 font-mono"
-                    />
+        <SettingsCard title={t('systemPage.hist_retention')} description={t('systemPage.hist_retention_desc')}
+            footer={<SaveBar className="w-full" dirty={saved !== undefined && text.trim() !== String(saved)} valid={valid && days !== saved} saving={saving}
+                onReset={() => setText(saved === undefined ? '' : String(saved))}
+                onSave={() => { if (shorter) setConfirming(true); else void save(false); }} />}>
+            <SettingsField id="hist-retention" label={t('systemPage.hist_retention_keep')} help={t('systemPage.hist_retention_hint')} className="py-0">
+                <div className="flex items-center gap-2">
+                    <Input id="hist-retention" type="number" min={0} max={MAX_DAYS} value={text} disabled={saved === undefined}
+                        aria-invalid={saved !== undefined && !valid} onChange={(e) => setText(e.target.value)} className="w-28" />
                     <span className="text-sm text-muted-foreground">{t('systemPage.days')}</span>
-                    <Button
-                        onClick={() => {
-                            if (saved !== undefined && isShorter(saved, days)) setConfirming(true);
-                            else void save(false);
-                        }}
-                        disabled={saving || saved === undefined || !valid || days === saved}
-                        size="sm"
-                       
-                    >
-                        <CheckCircle className="h-3.5 w-3.5" />
-                        {saving ? t('systemPage.saving') : t('common.save')}
-                    </Button>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                    <Trans i18nKey="systemPage.hist_retention_hint" components={{ code: <code /> }} />
-                </p>
-                <p className="text-xs text-destructive flex items-center gap-1.5">
-                    <AlertTriangle className="h-3 w-3 shrink-0" />
-                    {t('systemPage.hist_retention_warn')}
-                </p>
-            </CardContent>
+                {saved !== undefined && !valid && <p role="alert" className="mt-1 text-xs font-medium text-status-critical">{t('systemPage.err_retention')}</p>}
+                {shorter && <p role="alert" className="mt-1 text-xs font-medium text-status-warning">{t('systemPage.hist_retention_warn')}</p>}
+                {days === 0 && <p className="mt-1 text-xs font-medium text-status-warning">{t('systemPage.hist_retention_forever')}</p>}
+            </SettingsField>
             {saved !== undefined && (
                 <ConfirmDialog
                     open={confirming}
@@ -118,7 +86,7 @@ const HistoryRetentionCard = ({ current, onSaved }: Props) => {
                     onCancel={() => setConfirming(false)}
                 />
             )}
-        </Card>
+        </SettingsCard>
     );
 };
 

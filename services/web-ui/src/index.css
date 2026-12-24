@@ -625,7 +625,7 @@
 
     /* The bordered box a table sits in on a desktop would draw a second
        frame around the cards: the cards are the frame on a phone. */
-    .border:has(> div > table.responsive-table) {
+    .border:not([role="dialog"], [role="alertdialog"]):has(> div > table.responsive-table) {
         border-color: transparent;
         background: transparent;
     }

@@ -1,7 +1,6 @@
 {
     "vx": {
         "how_computed": "How it is computed",
-        "overview": "Overview",
         "advanced": "Advanced",
         "advanced_hint": "Technical view (JSON), for those who know the format. Changes made here replace the form's.",
         "json_invalid": "Invalid JSON: {{error}}",
@@ -14,21 +13,20 @@
             "actions": "Actions are not recorded until the connection is back."
         },
         "energy": {
-            "help": "The plant's consumption, costs, energy performance indicators (EnPI), CO₂ and power peaks, per ISO 50001.",
+            "help": "The plant's consumption, costs, power peaks and emissions, per ISO 50001.",
             "meters_link": "Meters",
             "settings_link": "Tariffs and factors",
-            "no_meters": "No meters: build the meter tree",
+            "no_meters": "No meters",
             "no_meters_hint": "Each meter reads a historized tag (an energy counter or a power). Start from the main meter and add the departments' sub-meters.",
             "create_tree": "Create the first meter",
             "load_failed": "The energy data did not load",
             "enpi": "Energy performance indicators (EnPI)",
             "enpi_help": "Energy used per unit produced or served, compared with the baseline.",
-            "no_enpi": "No EnPI defined: create one in Tariffs and factors → EnPI and baselines (for example kWh per piece produced).",
-            "vs_baseline": "{{pct}} % against the baseline",
+            "no_enpi": "No indicator: it measures energy per what is produced, for example kWh per piece.",
             "where": "Where the energy goes",
             "power": "Power and peaks",
             "no_peaks": "No peak recorded in the period.",
-            "co2_help": "Direct emissions (fuels) and indirect ones (purchased electricity).",
+            "co2_help": "From the fuels burnt on site and the electricity purchased.",
             "kpi": {
                 "energy": "Final energy = sum of the main meters in the period, converted to kWh with each carrier's heating value.",
                 "primary": "Primary energy = final energy × the carrier's primary energy factor (electricity 2.42; natural gas 1.05).",
@@ -174,7 +172,7 @@
             "data": "Order data"
         },
         "meters": {
-            "search": "Search meter, code, cost centre…",
+            "search": "Search name, code, cost centre",
             "load_failed": "The meters did not load",
             "mode_hint": "Counter: the tag is a running total (kWh, Sm³) and its growth is used. Power: the tag is an instantaneous value (kW) integrated over time.",
             "multiplier_hint": "Converts the tag's unit to the carrier's: 0.001 for a counter in Wh, the CT ratio for an indirect meter, otherwise 1."
@@ -235,24 +233,23 @@
         "state": "State",
         "last_24h": "last 24 hours",
         "water": {
-            "no_leak": "No leak",
+            "no_leak": "Night below the threshold",
             "delete_confirm": "Delete district {{name}}? Its history stays in the tags.",
             "mnf": "Minimum night flow",
             "night_of": "night of {{night}}",
-            "under": "Normal",
-            "no_nights_hint": "Nights are computed every morning; \"Compute the night\" does it now.",
+            "no_nights_hint": "They are worked out every morning. Compute the night does it now.",
             "empty": "No water districts",
             "empty_hint": "A district is a zone of the network with flow meters at its inlets and outlets: OpenEdge computes its balance and the minimum night flow, which reveals leaks.",
             "name_placeholder": "e.g. North district",
             "inputs": "Inlet meters",
-            "outputs": "Outlet meters (optional)",
+            "outputs": "Outlet meters",
             "inputs_hint": "Flow tags (m³/h) or totalisers (m³) of the water entering the district.",
             "threshold_hint": "Above this minimum night flow the leak alarm opens. Empty: no alarm.",
             "kpi": {
                 "input": "Volume that entered the district through the inlet meters.",
                 "output": "Volume that left to other districts or was delivered through the outlet meters.",
                 "loss": "Losses (non-revenue water) = input − output.",
-                "loss_pct": "Losses % = (input − output) / input × 100. Above 25 % red, above 15 % amber.",
+                "loss_pct": "Share lost = (supplied − delivered) / supplied × 100. Worth a look above 15 %, critical above 25 %.",
                 "mnf": "MNF (minimum night flow) = the lowest net flow in the night window, when consumption is almost nil: what remains is leakage."
             }
         },
@@ -263,7 +260,7 @@
             "empty_hint": "Link the inverter's energy counter and the pyranometer: OpenEdge computes the Performance Ratio, the specific yield and the availability.",
             "kwp": "Peak power (kWp)",
             "energy_tag": "Produced energy counter",
-            "power_tag": "Instantaneous power (optional)",
+            "power_tag": "Instantaneous power",
             "irradiance_tag": "Plane-of-array irradiance (W/m²)",
             "irradiance_hint": "Without irradiance the Performance Ratio cannot be computed.",
             "kpi": {

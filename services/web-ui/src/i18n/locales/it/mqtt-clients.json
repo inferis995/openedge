@@ -42,17 +42,25 @@
     "grant_write_desc": "Questa utenza potrà chiedere scritture sulle macchine di questa organizzazione pubblicando su uns/{org}/…/{misura}/_set. Ogni richiesta è verificata e registrata nel registro di audit."
   },
   "mqttMaintenance": {
-    "registry_title": "Login MQTT esterni — tutte le organizzazioni",
-    "registry_desc": "Ogni login creato per un sistema esterno, con stato sul broker. Creazione e rotazione restano nel dialogo infrastruttura della singola organizzazione.",
-    "empty_title": "Nessun login esterno",
-    "empty_desc": "Nessuna organizzazione ha ancora creato un accesso MQTT per app esterne.",
+    "registry_title": "Accessi MQTT dei sistemi esterni",
+    "registry_desc": "Di tutte le organizzazioni. Si creano, si spengono e si cambia la password in",
+    "empty_title": "Nessun accesso per sistemi esterni",
+    "empty_desc": "Qui compaiono gli accessi che ogni organizzazione crea per uno SCADA, Node-RED o un MES.",
     "manage_hint": "Per ruotare la password o abilitare/disabilitare un login, apri il dialogo infrastruttura della sua organizzazione.",
     "org": "Organizzazione",
     "all_orgs": "Tutte le organizzazioni",
-    "broker_title": "Riconciliazione broker",
-    "broker_desc": "Tutte le identità note al broker (driver, viewer, sistemi esterni). Serve a trovare login creati fuori dal registro.",
+    "broker_title": "Tutti gli accessi sul broker",
+    "broker_desc": "Quello che il broker conosce davvero: serve a trovare accessi creati a mano o rimasti da un'organizzazione eliminata.",
     "roles": "Ruoli",
     "orphans_title": "{count} identità sul broker senza riga di registro",
-    "orphans_desc": "Create fuori dalla piattaforma o resti di org eliminate. Rivale contro il registro prima di toccarle."
+    "orphans_desc": "Fatti a mano sul broker o rimasti da un'organizzazione eliminata. Controlla a chi servono prima di toglierli.",
+    "password_title": "Password di accesso MQTT",
+    "owner": "Di chi è",
+    "owner_login": "Sistema esterno",
+    "owner_drivers": "Driver di {{org}}",
+    "owner_ui": "Schermate di {{org}}",
+    "owner_unknown": "Sconosciuto",
+    "orphans_title_one": "1 accesso che OpenEdge non ha creato",
+    "orphans_title_other": "{{count}} accessi che OpenEdge non ha creato"
   }
 }

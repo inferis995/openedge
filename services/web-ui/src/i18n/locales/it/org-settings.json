@@ -31,7 +31,7 @@
     "webhooks": "Webhook",
     "desc_webhooks": "Chiamate HTTP verso i tuoi sistemi quando succede qualcosa.",
     "identity_title": "Nome e colore",
-    "identity_desc": "Il nome compare nel menu e nei report; il colore sostituisce il giallo dell'interfaccia per gli utenti dell'organizzazione.",
+    "identity_desc": "Il nome compare nel menu e nei report.",
     "color_default": "Predefinito",
     "color_custom": "Colore personalizzato",
     "save_changes": "Salva modifiche",

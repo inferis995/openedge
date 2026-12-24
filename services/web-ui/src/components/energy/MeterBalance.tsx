@@ -12,18 +12,21 @@ import { Qty } from './common';
 
 interface Line { key: string; name: string; depth: number; carrier: string; amount: Amount; share: number | null; unmetered: boolean }
 
+/** The heaviest consumers on top; a meter switched off that measured nothing is not in the balance. */
+const biggestFirst = (nodes: BalanceNode[]) => nodes.filter((n) => n.meter.enabled || n.amount.quantity > 0).sort((a, b) => b.amount.kwh - a.amount.kwh);
+
 /** The meter tree as lines: each with its share of the main meter, what no sub-meter saw after its children. */
 function linesOf(roots: BalanceNode[], unmetered: string): Line[] {
     const out: Line[] = [];
     const walk = (n: BalanceNode, depth: number, root: number) => {
         const share = (a: Amount) => (root > 0 ? (a.quantity / root) * 100 : null);
         out.push({ key: String(n.meter.id), name: n.meter.name, depth, carrier: n.meter.carrier, amount: n.amount, share: share(n.amount), unmetered: false });
-        for (const c of n.children ?? []) walk(c, depth + 1, root);
+        for (const c of biggestFirst(n.children ?? [])) walk(c, depth + 1, root);
         if (n.unmetered) {
             out.push({ key: `${n.meter.id}-rest`, name: unmetered, depth: depth + 1, carrier: n.meter.carrier, amount: n.unmetered, share: share(n.unmetered), unmetered: true });
         }
     };
-    for (const r of roots) walk(r, 0, r.amount.quantity);
+    for (const r of biggestFirst(roots)) walk(r, 0, r.amount.quantity);
     return out;
 }
 

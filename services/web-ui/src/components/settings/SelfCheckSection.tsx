@@ -1,16 +1,23 @@
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle, CircleHelp, XCircle } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 
-import { diagnosticsApi, SelfCheckLevel, SelfCheckStatus } from '@/api/diagnostics';
+import { diagnosticsApi, type SelfCheckLevel, type SelfCheckStatus } from '@/api/diagnostics';
+import { ErrorState } from '@/components/ui/page-state';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { Section } from '@/components/verticals/kit';
+import { when } from '@/lib/backup';
+import type { StatusTone } from '@/lib/status';
 
 const REFRESH_INTERVAL = 30_000;
 
-const LevelIcon = ({ level }: { level: SelfCheckLevel }) => {
-    if (level === 'ok') return <CheckCircle size={14} className="shrink-0 text-status-good" />;
-    if (level === 'warning') return <AlertTriangle size={14} className="shrink-0 text-status-warning" />;
-    if (level === 'critical') return <XCircle size={14} className="shrink-0 text-status-critical" />;
-    return <CircleHelp size={14} className="shrink-0 text-muted-foreground" />;
+const TONES: Record<SelfCheckLevel, StatusTone> = { ok: 'good', warning: 'warning', critical: 'critical', unknown: 'neutral' };
+const WORST_FIRST: SelfCheckLevel[] = ['critical', 'warning', 'unknown', 'ok'];
+
+const bad = (c: SelfCheckStatus) => c.level === 'warning' || c.level === 'critical';
+/** "2026-01-31 03:00 UTC", as the server writes the time of the last backup, in the reader's own time. */
+const local = (value: string) => {
+    const at = /^(\d{4}-\d\d-\d\d) (\d\d:\d\d) UTC$/.exec(value);
+    return at ? when(`${at[1]}T${at[2]}:00Z`) : value;
 };
 
 /**
@@ -18,55 +25,77 @@ const LevelIcon = ({ level }: { level: SelfCheckLevel }) => {
  * problems the operators are notified of. Global administrators only.
  */
 export const SelfCheckSection = () => {
-    const { t, i18n } = useTranslation();
-    const { data } = useQuery({
+    const { t } = useTranslation();
+    const { data, isError, error, refetch } = useQuery({
         queryKey: ['system-problems'],
         queryFn: diagnosticsApi.problems,
         refetchInterval: REFRESH_INTERVAL,
     });
-    if (!data || data.checks.length === 0) return null;
+    if (!data) {
+        return isError ? <ErrorState title={t('diagnosticsPage.selfcheck.load_failed')} error={error} onRetry={() => void refetch()} /> : null;
+    }
+    if (data.checks.length === 0) return null;
 
-    const when = (iso: string) => new Date(iso).toLocaleString(i18n.language);
+    const kindOf = (key: string) => key.split(':')[0];
     // "disk:/backups" is the disk of /backups.
     const name = (key: string) => {
         const [kind, ...rest] = key.split(':');
         return [t(`diagnosticsPage.selfcheck.${kind}`, { defaultValue: kind }), rest.join(':')].filter(Boolean).join(' ');
     };
-    const bad = (c: SelfCheckStatus) => c.level === 'warning' || c.level === 'critical';
+    const checks = [...data.checks].sort((a, b) => WORST_FIRST.indexOf(a.level) - WORST_FIRST.indexOf(b.level));
+    const problems = checks.filter(bad).length;
 
     return (
-        <div className="space-y-2">
-            <h3 className="text-sm font-semibold text-muted-foreground">{t('diagnosticsPage.selfcheck.title')}</h3>
-            <div className="rounded-md border bg-card p-4 space-y-3 text-sm">
-                <p className="text-xs text-muted-foreground">{t('diagnosticsPage.selfcheck.subtitle')}</p>
-                <ul className="grid gap-x-8 gap-y-2 md:grid-cols-2">
-                    {data.checks.map((c) => (
-                        <li key={c.key} className="flex items-center gap-2">
-                            <LevelIcon level={c.level} />
-                            <span className={bad(c) ? 'font-medium' : undefined}>{name(c.key)}</span>
-                            <span className="ml-auto text-right text-xs text-muted-foreground">
-                                {[
-                                    c.level === 'unknown' ? t('diagnosticsPage.selfcheck.unknown') : c.value,
-                                    c.since && t('diagnosticsPage.selfcheck.since', { when: when(c.since) }),
-                                ].filter(Boolean).join(' — ')}
-                            </span>
+        <Section title={t('diagnosticsPage.selfcheck.title')} description={t('diagnosticsPage.selfcheck.subtitle')}
+            actions={
+                <StatusBadge tone={checks.some((c) => c.level === 'critical') ? 'critical' : problems > 0 ? 'warning' : 'good'}>
+                    {problems > 0 ? t('diagnosticsPage.selfcheck.problems', { count: problems }) : t('diagnosticsPage.selfcheck.all_ok')}
+                </StatusBadge>
+            }>
+            <div className="rounded-lg border bg-card text-sm">
+                <ul className="divide-y">
+                    {checks.map((c) => (
+                        <li key={c.key} className="flex items-start justify-between gap-4 px-4 py-2.5">
+                            <div className="min-w-0">
+                                <div className={bad(c) ? 'font-semibold' : undefined}>{name(c.key)}</div>
+                                {bad(c) && (
+                                    <div className="text-xs text-muted-foreground">
+                                        {t(`diagnosticsPage.selfcheck.effect_${kindOf(c.key)}`, { defaultValue: '' })}
+                                    </div>
+                                )}
+                            </div>
+                            <div className="flex shrink-0 flex-col items-end gap-0.5 text-right sm:flex-row-reverse sm:items-center sm:gap-4">
+                                <StatusBadge tone={TONES[c.level]} className="sm:min-w-28 sm:justify-start">
+                                    {t(c.level === 'unknown' ? 'diagnosticsPage.selfcheck.unknown' : `diagnosticsPage.selfcheck.level_${c.level}`)}
+                                </StatusBadge>
+                                <span className="text-xs text-muted-foreground">
+                                    {[
+                                        c.level === 'unknown' ? '' : local(c.value),
+                                        c.since && t('diagnosticsPage.selfcheck.since', { when: when(c.since) }),
+                                    ].filter(Boolean).join(', ')}
+                                </span>
+                            </div>
                         </li>
                     ))}
                 </ul>
                 {data.recent.length > 0 && (
-                    <div className="border-t pt-3 space-y-1">
-                        <p className="text-xs font-medium text-muted-foreground">{t('diagnosticsPage.selfcheck.recent')}</p>
-                        {data.recent.map((p) => (
-                            <div key={p.key + p.started_at} className="flex justify-between gap-4 text-xs">
-                                <span>{name(p.key)}{p.value && ` (${p.value})`}</span>
-                                <span className="text-right text-muted-foreground">
-                                    {when(p.started_at)} – {p.resolved_at && when(p.resolved_at)}
-                                </span>
-                            </div>
-                        ))}
+                    <div className="border-t bg-muted/30 px-4 py-3">
+                        <h3 className="text-sm font-semibold">{t('diagnosticsPage.selfcheck.recent')}</h3>
+                        <ul className="mt-1 space-y-1">
+                            {data.recent.map((p) => (
+                                <li key={p.key + p.started_at} className="flex flex-wrap justify-between gap-x-4 text-xs">
+                                    <span>{name(p.key)}{p.value && ` (${local(p.value)})`}</span>
+                                    <span className="text-muted-foreground">
+                                        {p.resolved_at
+                                            ? t('diagnosticsPage.selfcheck.from_to', { from: when(p.started_at), to: when(p.resolved_at) })
+                                            : when(p.started_at)}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
                     </div>
                 )}
             </div>
-        </div>
+        </Section>
     );
 };

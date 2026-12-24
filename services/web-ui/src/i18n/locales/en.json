@@ -275,7 +275,7 @@
     "restart": "Restart",
     "write": "Write",
     "revoke_key": "Revoke this API key?",
-    "revoke_key_desc": "Edge boxes using it lose access immediately.",
+    "revoke_key_desc": "Whatever uses it loses access immediately.",
     "remove_sso": "Remove {{provider}} sign-in?",
     "remove_sso_desc": "Users will no longer be able to sign in with this provider.",
     "delete_named": "Delete “{{name}}”?",

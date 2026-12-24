@@ -1,7 +1,6 @@
 {
     "vx": {
         "how_computed": "Come si calcola",
-        "overview": "Panoramica",
         "advanced": "Avanzate",
         "advanced_hint": "Vista tecnica (JSON), per chi conosce il formato. Le modifiche qui valgono al posto di quelle del modulo.",
         "json_invalid": "JSON non valido: {{error}}",
@@ -14,21 +13,20 @@
             "actions": "Le azioni non vengono registrate finché la connessione non torna."
         },
         "energy": {
-            "help": "Consumi, costi, indicatori di prestazione (EnPI), CO₂ e picchi di potenza dello stabilimento, secondo ISO 50001.",
+            "help": "Consumi, costi, picchi di potenza ed emissioni dell'impianto, secondo ISO 50001.",
             "meters_link": "Contatori",
             "settings_link": "Tariffe e fattori",
-            "no_meters": "Nessun contatore: crea l'albero dei contatori",
+            "no_meters": "Nessun contatore",
             "no_meters_hint": "Ogni contatore legge un tag storicizzato (contatore di energia o potenza). Parti dal contatore generale e aggiungi i sottocontatori dei reparti.",
             "create_tree": "Crea il primo contatore",
             "load_failed": "I dati energetici non sono stati caricati",
             "enpi": "Indicatori di prestazione (EnPI)",
             "enpi_help": "Energia consumata per unità prodotta o servita, confrontata con la baseline.",
-            "no_enpi": "Nessun EnPI definito: crealo in Tariffe e fattori → EnPI e baseline (per esempio kWh per pezzo prodotto).",
-            "vs_baseline": "{{pct}} % rispetto alla baseline",
+            "no_enpi": "Nessun indicatore: misura l'energia per ciò che si produce, per esempio i kWh per pezzo.",
             "where": "Dove va l'energia",
             "power": "Potenza e picchi",
             "no_peaks": "Nessun picco registrato nel periodo.",
-            "co2_help": "Emissioni dirette (combustibili) e indirette (elettricità acquistata).",
+            "co2_help": "Dai combustibili bruciati in sito e dall'elettricità acquistata.",
             "kpi": {
                 "energy": "Energia finale = somma dei contatori generali nel periodo, convertita in kWh con il potere calorifico di ogni vettore.",
                 "primary": "Energia primaria = energia finale × fattore di energia primaria del vettore (elettricità 2,42; gas naturale 1,05).",
@@ -174,7 +172,7 @@
             "data": "Dati dell'ordine"
         },
         "meters": {
-            "search": "Cerca contatore, codice, centro di costo…",
+            "search": "Cerca nome, codice, centro di costo",
             "load_failed": "I contatori non sono stati caricati",
             "mode_hint": "Contatore: il tag è un totalizzatore (kWh, Sm³) e si usa la differenza. Potenza: il tag è un valore istantaneo (kW) e si integra nel tempo.",
             "multiplier_hint": "Converte l'unità del tag in quella del vettore: 0,001 per un contatore in Wh, il rapporto TA per un contatore indiretto, altrimenti 1."
@@ -235,24 +233,23 @@
         "state": "Stato",
         "last_24h": "ultime 24 ore",
         "water": {
-            "no_leak": "Nessuna perdita",
+            "no_leak": "Notte sotto la soglia",
             "delete_confirm": "Eliminare il distretto {{name}}? Il suo storico resta nei tag.",
             "mnf": "Portata minima notturna",
             "night_of": "notte del {{night}}",
-            "under": "Nella norma",
-            "no_nights_hint": "Le notti si calcolano da sole ogni mattina; «Calcola la notte» lo fa subito.",
+            "no_nights_hint": "Si calcolano da sole ogni mattina. Calcola la notte lo fa subito.",
             "empty": "Nessun distretto idrico",
             "empty_hint": "Un distretto è una zona della rete con i misuratori di portata agli ingressi e alle uscite: OpenEdge ne calcola il bilancio e la portata minima notturna, che rivela le perdite.",
             "name_placeholder": "es. Distretto Nord",
             "inputs": "Misuratori in ingresso",
-            "outputs": "Misuratori in uscita (facoltativi)",
+            "outputs": "Misuratori in uscita",
             "inputs_hint": "Tag di portata (m³/h) o totalizzatori (m³) dell'acqua che entra nel distretto.",
             "threshold_hint": "Sopra questa portata minima notturna si apre l'allarme di perdita. Vuoto: nessun allarme.",
             "kpi": {
                 "input": "Volume entrato nel distretto dai misuratori in ingresso.",
                 "output": "Volume uscito verso altri distretti o erogato ai misuratori in uscita.",
                 "loss": "Perdite (acqua non fatturata) = immesso − erogato.",
-                "loss_pct": "Perdite % = (immesso − erogato) / immesso × 100. Oltre il 25 % in rosso, oltre il 15 % in ambra.",
+                "loss_pct": "Quota persa = (immesso − erogato) / immesso × 100. Da guardare oltre il 15 %, critica oltre il 25 %.",
                 "mnf": "MNF (portata minima notturna) = la portata netta più bassa nella finestra notturna, quando i consumi sono quasi nulli: ciò che resta sono perdite."
             }
         },
@@ -263,7 +260,7 @@
             "empty_hint": "Collega il contatore di energia dell'inverter e il piranometro: OpenEdge calcola Performance Ratio, produzione specifica e disponibilità.",
             "kwp": "Potenza di picco (kWp)",
             "energy_tag": "Contatore di energia prodotta",
-            "power_tag": "Potenza istantanea (facoltativa)",
+            "power_tag": "Potenza istantanea",
             "irradiance_tag": "Irraggiamento sul piano dei moduli (W/m²)",
             "irradiance_hint": "Senza irraggiamento non si calcola il Performance Ratio.",
             "kpi": {

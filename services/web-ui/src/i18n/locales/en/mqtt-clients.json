@@ -42,17 +42,25 @@
     "grant_write_desc": "This login will be able to request writes to this organization's machines by publishing on uns/{org}/…/{measure}/_set. Every request is checked and recorded in the audit log."
   },
   "mqttMaintenance": {
-    "registry_title": "External MQTT logins — all organizations",
-    "registry_desc": "Every login created for an external system, with broker status. Creation and rotation stay in the single organization infrastructure dialog.",
-    "empty_title": "No external logins",
-    "empty_desc": "No organization has created MQTT access for external apps yet.",
+    "registry_title": "MQTT logins of external systems",
+    "registry_desc": "Of every organization. They are created, switched off and given a new password in",
+    "empty_title": "No logins for external systems",
+    "empty_desc": "The logins each organization creates for a SCADA, Node-RED or a MES appear here.",
     "manage_hint": "To rotate a password or enable/disable a login, open its organization infrastructure dialog.",
     "org": "Organization",
     "all_orgs": "All organizations",
-    "broker_title": "Broker reconciliation",
-    "broker_desc": "Every identity the broker knows (drivers, viewers, external systems). Finds logins created outside the registry.",
+    "broker_title": "Every login on the broker",
+    "broker_desc": "What the broker really knows: to find logins made by hand, or left by a deleted organization.",
     "roles": "Roles",
     "orphans_title": "{count} broker identities without a registry row",
-    "orphans_desc": "Created outside the platform or leftovers of deleted orgs. Check against the registry before touching them."
+    "orphans_desc": "Made by hand on the broker, or left by a deleted organization. Check who needs them before removing them.",
+    "password_title": "MQTT login password",
+    "owner": "Whose it is",
+    "owner_login": "External system",
+    "owner_drivers": "Drivers of {{org}}",
+    "owner_ui": "Screens of {{org}}",
+    "owner_unknown": "Unknown",
+    "orphans_title_one": "1 login OpenEdge did not create",
+    "orphans_title_other": "{{count}} logins OpenEdge did not create"
   }
 }

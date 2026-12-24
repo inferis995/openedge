@@ -5,7 +5,7 @@
     "core": "Core",
     "always_on": "Always on",
     "locked": "Locked: part of the core",
-    "core_desc": "The core is always on and cannot be switched off: edge with store-and-forward, every driver, plant, alarms, history, trend, synoptics, reports, MQTT, i3X, integrations and users.",
+    "core_desc": "{{count}} modules every organization has and that cannot be switched off.",
     "pack_count": "{{on}} of {{total}} on",
     "pack_switch": "The whole {{pack}} pack",
     "requires": "Requires: {{modules}}",
@@ -16,7 +16,11 @@
     "confirm_desc": "{{dependents}} does not work without {{modules}}: it will be switched off too. The data stays: switching the modules back on shows it again.",
     "confirm_ok": "Switch off",
     "confirm_cancel": "Cancel",
-    "keeps_data": "Switching a module off keeps its data: switching it back on shows it again. Every module is free and on for new organizations.",
-    "read_only": "Only a global administrator can switch an organization's modules on or off."
+    "keeps_data": "Switching a module off keeps its data: switching it back on shows it again.",
+    "read_only": "Only a global administrator can switch an organization's modules on or off.",
+    "search": "Search a module",
+    "no_match": "No module matches the search",
+    "core_title": "Core, always on",
+    "needed_by": "Needed by: {{modules}}"
   }
 }

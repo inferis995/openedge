@@ -1,15 +1,20 @@
 import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Cloud, Download, FileArchive, Loader2, RotateCcw, Trash2, Upload } from '@/components/icons';
+import { Download, FileArchive, History, Trash2, Upload } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 import { backupApi, type BackupFile } from '@/api/backup';
-import { SettingsCard } from '@/components/settings/SettingsCard';
 import RestoreDialog, { type RestoreChoice } from '@/components/system/RestoreDialog';
+import { RowActions } from '@/components/table/RowActions';
 import { Button } from '@/components/ui/button';
-import { StatusBadge } from '@/components/ui/status-badge';
-import { formatApiError, showApiError } from '@/lib/api-error-handler';
+import { DataTablePagination } from '@/components/ui/data-table';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { InfoTip, Section } from '@/components/verticals/kit';
+import { usePagination } from '@/hooks/useDataTable';
+import { showApiError } from '@/lib/api-error-handler';
 import { fileSize, when } from '@/lib/backup';
 import { confirmAction } from '@/lib/confirm';
 
@@ -35,7 +40,7 @@ const BackupFilesCard = ({ offsite, busy, onStarted }: Props) => {
         try { await backupApi.download(f.filename); } catch (e) { showApiError(e); }
     };
     const remove = async (f: BackupFile) => {
-        if (!(await confirmAction({ title: t('ask.delete_named', { name: f.filename }), description: t('ask.irreversible'), destructive: true }))) return;
+        if (!(await confirmAction({ title: t('backup.delete_ask', { when: when(f.created_at) }), description: `${f.filename}. ${t('ask.irreversible')}`, destructive: true }))) return;
         try {
             await backupApi.remove(f.filename);
             toast.success(t('backup.deleted'));
@@ -51,82 +56,112 @@ const BackupFilesCard = ({ offsite, busy, onStarted }: Props) => {
 
     const here = (files.data ?? []).filter((f) => f.here);
     const elsewhere = (files.data?.length ?? 0) - here.length;
+    const { visible, ...pagination } = usePagination(here, 10);
+
+    const restore = (f: Pick<BackupFile, 'filename' | 'size_bytes' | 'encrypted'>, kind: 'file' | 'remote') =>
+        setChoice({ kind, name: f.filename, size: f.size_bytes, encrypted: f.encrypted });
+
+    const upload = (
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => picker.current?.click()}>
+            <Upload size={16} aria-hidden />{t('backup.restore_upload')}
+        </Button>
+    );
 
     return (
-        <SettingsCard title={t('backup.files')} description={t('backup.files_desc')}>
-            <div className="space-y-3">
-                {files.isPending && <Loader2 size={16} className="animate-spin text-muted-foreground" aria-label={t('backup.loading')} />}
-                {files.isError && <p role="alert" className="text-sm text-destructive">{formatApiError(files.error).message}</p>}
-                {files.data && here.length === 0 && <p className="text-sm text-muted-foreground">{t('backup.files_none')}</p>}
-                {here.length > 0 && (
-                    <ul className="max-h-96 divide-y overflow-y-auto rounded-md border">
-                        {here.map((f) => (
-                            <li key={f.filename} className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between">
-                                <div className="min-w-0 space-y-1">
-                                    <p className="flex items-center gap-2 text-sm font-medium">
-                                        <FileArchive size={16} className="shrink-0 text-muted-foreground" aria-hidden />{when(f.created_at)}
-                                        <span className="font-normal text-muted-foreground">{fileSize(f.size_bytes)}</span>
-                                    </p>
-                                    <p className="break-all font-mono text-xs text-muted-foreground">{f.filename}</p>
-                                    <div className="flex flex-wrap gap-1">
-                                        {f.encrypted && <StatusBadge tone="info" dot={false}>{t('backup.tag_encrypted')}</StatusBadge>}
-                                        {f.s3_key && <StatusBadge tone="info" dot={false}>{t('backup.tag_offsite')}</StatusBadge>}
-                                        {f.tested_at && <StatusBadge tone="good">{t('backup.tag_tested')}</StatusBadge>}
-                                    </div>
-                                </div>
-                                <div className="flex shrink-0 gap-1">
-                                    <Button variant="outline" size="sm" disabled={busy}
-                                        onClick={() => setChoice({ kind: 'file', name: f.filename, size: f.size_bytes, encrypted: f.encrypted })}>
-                                        <RotateCcw size={14} className="mr-2" aria-hidden />{t('ask.restore_go')}
-                                    </Button>
-                                    <Button variant="ghost" size="sm" onClick={() => void download(f)} aria-label={t('backup.download_named', { name: f.filename })}>
-                                        <Download size={16} aria-hidden />
-                                    </Button>
-                                    <Button variant="ghost" size="sm" disabled={busy} onClick={() => void remove(f)} aria-label={t('backup.delete_named', { name: f.filename })}>
-                                        <Trash2 size={16} className="text-destructive" aria-hidden />
-                                    </Button>
-                                </div>
-                            </li>
-                        ))}
-                    </ul>
-                )}
-                {elsewhere > 0 && <p className="text-xs text-muted-foreground">{t('backup.files_elsewhere', { count: elsewhere })}</p>}
-
-                <div className="flex flex-wrap gap-2">
-                    <Button variant="outline" size="sm" disabled={busy} onClick={() => picker.current?.click()}>
-                        <Upload size={14} className="mr-2" aria-hidden />{t('backup.restore_upload')}
-                    </Button>
-                    <input ref={picker} type="file" accept=".gz,.age,.zip" className="hidden" aria-label={t('backup.restore_upload')} data-testid="restore-file"
-                        onChange={(e) => picked(e.target.files?.[0])} />
+        <Section title={t('backup.files')} description={t('backup.files_desc')}
+            actions={
+                <>
+                    <InfoTip label={t('backup.restore_upload')}>{t('backup.restore_upload_help')}</InfoTip>
                     {offsite && (
                         <Button variant="outline" size="sm" aria-expanded={showRemote} onClick={() => setShowRemote((v) => !v)}>
-                            <Cloud size={14} className="mr-2" aria-hidden />{t('backup.remote_show')}
+                            {showRemote ? t('backup.remote_hide') : t('backup.remote_show')}
                         </Button>
                     )}
+                    {upload}
+                    <input ref={picker} type="file" accept=".gz,.age,.zip" className="hidden" aria-label={t('backup.restore_upload')} data-testid="restore-file"
+                        onChange={(e) => picked(e.target.files?.[0])} />
+                </>
+            }>
+            {files.isPending && <PageSkeleton rows={2} />}
+            {files.isError && <ErrorState title={t('backup.files_failed')} error={files.error} onRetry={() => void files.refetch()} />}
+            {files.data && (
+                <div className="overflow-hidden rounded-lg border bg-card">
+                    {here.length === 0 ? <EmptyState icon={FileArchive} title={t('backup.files_none')} description={t('backup.files_none_desc')} /> : (
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>{t('backup.col_file')}</TableHead>
+                                    <TableHead>{t('backup.col_state')}</TableHead>
+                                    <TableHead className="text-right">{t('backup.col_size')}</TableHead>
+                                    <TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {visible.map((f) => (
+                                    <TableRow key={f.filename}>
+                                        <TableCell>
+                                            <div className="min-w-0">
+                                                <div className="font-medium">{when(f.created_at)}</div>
+                                                <div className="break-all font-mono text-xs text-muted-foreground">{f.filename}</div>
+                                            </div>
+                                        </TableCell>
+                                        <TableCell>
+                                            {f.tested_at || f.encrypted || f.s3_key
+                                                ? [f.tested_at && t('backup.tag_tested'), f.encrypted && t('backup.tag_encrypted'), f.s3_key && t('backup.tag_offsite')].filter(Boolean).join(', ')
+                                                : <span className="text-muted-foreground">–</span>}
+                                        </TableCell>
+                                        <TableCell className="whitespace-nowrap text-right">{fileSize(f.size_bytes)}</TableCell>
+                                        <TableCell>
+                                            <RowActions label={f.filename} actions={[
+                                                { id: 'restore', label: t('backup.restore_this'), icon: History, onSelect: () => restore(f, 'file'), primary: true, disabled: busy },
+                                                { id: 'download', label: t('backup.download'), icon: Download, onSelect: () => void download(f) },
+                                                { id: 'delete', label: t('common.delete'), icon: Trash2, onSelect: () => void remove(f), destructive: true, separatorBefore: true, disabled: busy },
+                                            ]} />
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    )}
                 </div>
-                <p className="text-xs text-muted-foreground">{t('backup.restore_upload_help')}</p>
+            )}
+            <DataTablePagination {...pagination} />
+            {elsewhere > 0 && <p className="text-sm text-muted-foreground">{t('backup.files_elsewhere', { count: elsewhere })}</p>}
 
-                {offsite && showRemote && (
-                    <div className="space-y-2 rounded-md border p-3">
-                        {remote.isFetching && <Loader2 size={16} className="animate-spin text-muted-foreground" aria-label={t('backup.loading')} />}
-                        {remote.isError && <p role="alert" className="break-words text-sm text-destructive">{formatApiError(remote.error).message}</p>}
-                        {remote.data?.length === 0 && <p className="text-sm text-muted-foreground">{t('backup.remote_none')}</p>}
-                        <ul className="max-h-72 divide-y overflow-y-auto">
-                            {remote.data?.map((f) => (
-                                <li key={f.filename} className="flex flex-col gap-2 py-2 sm:flex-row sm:items-center sm:justify-between">
-                                    <p className="min-w-0 break-all font-mono text-xs">{f.filename} <span className="text-muted-foreground">{fileSize(f.size_bytes)}</span></p>
-                                    <Button variant="outline" size="sm" disabled={busy}
-                                        onClick={() => setChoice({ kind: 'remote', name: f.filename, size: f.size_bytes, encrypted: f.encrypted })}>
-                                        <RotateCcw size={14} className="mr-2" aria-hidden />{t('ask.restore_go')}
-                                    </Button>
-                                </li>
-                            ))}
-                        </ul>
-                    </div>
-                )}
-            </div>
+            {offsite && showRemote && (
+                <div className="space-y-3 pt-3">
+                    <h3 className="text-sm font-semibold">{t('backup.remote_title')}</h3>
+                    {remote.isFetching && !remote.data && <PageSkeleton rows={2} />}
+                    {remote.isError && <ErrorState title={t('backup.remote_failed')} error={remote.error} onRetry={() => void remote.refetch()} />}
+                    {remote.data?.length === 0 && <p className="text-sm text-muted-foreground">{t('backup.remote_none')}</p>}
+                    {!!remote.data?.length && (
+                        <div className="max-h-96 overflow-y-auto rounded-lg border bg-card">
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>{t('backup.col_file')}</TableHead>
+                                        <TableHead className="text-right">{t('backup.col_size')}</TableHead>
+                                        <TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {remote.data.map((f) => (
+                                        <TableRow key={f.filename}>
+                                            <TableCell className="break-all font-mono text-xs">{f.filename}</TableCell>
+                                            <TableCell className="whitespace-nowrap text-right">{fileSize(f.size_bytes)}</TableCell>
+                                            <TableCell className="text-right">
+                                                <Button variant="outline" size="sm" disabled={busy} onClick={() => restore(f, 'remote')}>{t('backup.restore_this')}</Button>
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </div>
+                    )}
+                </div>
+            )}
             {choice && <RestoreDialog choice={choice} onClose={() => setChoice(null)} onStarted={onStarted} />}
-        </SettingsCard>
+        </Section>
     );
 };
 

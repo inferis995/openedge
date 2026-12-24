@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Input } from '@/components/ui/input';
@@ -87,3 +87,18 @@ export function PeriodPicker({ period, onPeriod, sites, siteId, onSite }: {
         </Toolbar>
     );
 }
+
+/** A group of fields of a dialog under its heading, two by two where there is room. */
+export function FieldGroup({ title, children }: { title?: ReactNode; children: ReactNode }) {
+    return (
+        <fieldset className="grid min-w-0 gap-x-4 gap-y-3 sm:grid-cols-2 [&:not(:first-of-type)]:border-t [&:not(:first-of-type)]:pt-4">
+            {title && <legend className="float-left mb-1 text-sm font-semibold sm:col-span-2">{title}</legend>}
+            {children}
+        </fieldset>
+    );
+}
+
+/** "" or not a number is no value. */
+export const numOrNull = (s: string): number | null => (s.trim() === '' || Number.isNaN(Number(s)) ? null : Number(s));
+
+export const CARRIERS = ['electricity', 'natural_gas', 'water', 'heat', 'compressed_air', 'steam'] as const;

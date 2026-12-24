@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { useQueries, useQuery } from '@tanstack/react-query';
+import { useMemo, useState, type ReactNode } from 'react';
+import { useQueries, useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { Download, Gauge, TriangleAlert } from '@/components/icons';
@@ -10,6 +10,7 @@ import { Card } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { Skeleton } from '@/components/ui/skeleton';
 import { KpiGrid, KpiTile, Section } from '@/components/verticals/kit';
 import { sitesApi } from '@/api/sites';
 import { energyApi, monthPeriod, saveBlob, type Period } from '@/api/energy';
@@ -22,6 +23,22 @@ import { changePct, previousPeriod } from '@/components/energy/period';
 import { apiError, fmt } from '@/lib/energyFormat';
 import { localDay } from '@/lib/automation';
 import { periodText } from '@/lib/verticals';
+
+/** A block of the page with its own data: "nothing here" is said only once the answer has come. */
+function Block({ of, children }: { of: Pick<UseQueryResult, 'data' | 'error' | 'refetch'>[]; children: ReactNode }) {
+    const { t } = useTranslation();
+    const failed = of.filter((q) => q.data === undefined && q.error);
+    if (failed.length > 0) {
+        return (
+            <Card role="alert" className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+                <span className="text-status-critical">{t('shell.state.error_title')}. {apiError(failed[0].error)}</span>
+                <Button variant="outline" size="sm" onClick={() => failed.forEach((q) => void q.refetch())}>{t('shell.state.retry')}</Button>
+            </Card>
+        );
+    }
+    if (of.some((q) => q.data === undefined)) return <Card className="p-4" aria-busy="true"><Skeleton className="h-16 w-full" /></Card>;
+    return children;
+}
 
 /** Energy, ISO 50001: what the plant used and what it cost in a period, where it goes, the peaks, the EnPIs, the CO₂. */
 export default function EnergyDashboardPage() {
@@ -41,11 +58,14 @@ export default function EnergyDashboardPage() {
         queryKey: ['energy-dashboard', before, siteId],
         queryFn: () => energyApi.dashboard({ ...before, site_id: siteId || undefined }),
     });
-    const { data: co2 } = useQuery({ queryKey: ['energy-co2', period], queryFn: () => energyApi.co2(period) });
-    const { data: forecasts = [] } = useQuery({ queryKey: ['energy-forecast'], queryFn: energyApi.forecast, refetchInterval: 10_000 });
-    const { data: peaks = [] } = useQuery({ queryKey: ['energy-peaks', period], queryFn: () => energyApi.peaks(period, 10) });
-    const { data: baselines = [] } = useQuery({ queryKey: ['energy-baselines'], queryFn: energyApi.baselines });
-    const { data: enpis = [] } = useQuery({ queryKey: ['energy-enpis'], queryFn: energyApi.enpis });
+    const co2Query = useQuery({ queryKey: ['energy-co2', period], queryFn: () => energyApi.co2(period) });
+    const co2 = co2Query.data;
+    const forecastQuery = useQuery({ queryKey: ['energy-forecast'], queryFn: energyApi.forecast, refetchInterval: 10_000 });
+    const peakQuery = useQuery({ queryKey: ['energy-peaks', period], queryFn: () => energyApi.peaks(period, 10) });
+    const baselineQuery = useQuery({ queryKey: ['energy-baselines'], queryFn: energyApi.baselines });
+    const enpiQuery = useQuery({ queryKey: ['energy-enpis'], queryFn: energyApi.enpis });
+    const forecasts = forecastQuery.data ?? [];
+    const enpis = enpiQuery.data ?? [];
     const enpiReports = useQueries({
         queries: enpis.filter((e) => e.id).map((e) => ({
             queryKey: ['energy-enpi-series', e.id, period],
@@ -150,41 +170,49 @@ export default function EnergyDashboardPage() {
             )}
 
             <Section title={t('vx.energy.power')} description={everySite}>
-                <PeakPower forecasts={forecasts} peaks={peaks} lang={lang}
-                    empty={<>{t('energy.peak_none')} <Link to="/energy/meters" className="font-medium text-primary hover:underline">{t('energy.open_meters')}</Link></>} />
+                <Block of={[forecastQuery, peakQuery]}>
+                    <PeakPower forecasts={forecasts} peaks={peakQuery.data ?? []} lang={lang}
+                        empty={<>{t('energy.peak_none')} <Link to="/energy/meters" className="font-medium text-primary hover:underline">{t('energy.open_meters')}</Link></>} />
+                </Block>
             </Section>
 
             <Section title={t('vx.energy.enpi')} description={everySite ?? t('vx.energy.enpi_help')}>
-                {enpis.length === 0 ? (
-                    <Card className="p-4 text-sm text-muted-foreground">
-                        {t('vx.energy.no_enpi')} <Link to="/settings/modules/energy?tab=enpi" className="font-medium text-primary hover:underline">{t('energy.create_enpi')}</Link>
-                    </Card>
-                ) : (
-                    <KpiGrid className="md:grid-cols-3 xl:grid-cols-4">
-                        {enpis.map((e, i) => {
-                            const r = enpiReports[i]?.data;
-                            return (
-                                <KpiTile key={e.id} label={e.name} value={fmt(r?.value, 3, lang)} unit={e.unit}
-                                    period={r && r.value === null ? t('energy.no_variable') : r?.improvement_pct != null ? againstBaseline(r.improvement_pct) : undefined}
-                                    help={t('vx.energy.kpi.enpi', { unit: e.unit || 'kWh' })} />
-                            );
-                        })}
-                    </KpiGrid>
-                )}
+                <Block of={[enpiQuery]}>
+                    {enpis.length === 0 ? (
+                        <Card className="p-4 text-sm text-muted-foreground">
+                            {t('vx.energy.no_enpi')} <Link to="/settings/modules/energy?tab=enpi" className="font-medium text-primary hover:underline">{t('energy.create_enpi')}</Link>
+                        </Card>
+                    ) : (
+                        <KpiGrid className="md:grid-cols-3 xl:grid-cols-4">
+                            {enpis.map((e, i) => {
+                                const r = enpiReports[i]?.data;
+                                return (
+                                    <KpiTile key={e.id} label={e.name} value={fmt(r?.value, 3, lang)} unit={r?.value == null ? undefined : e.unit}
+                                        period={r && r.value === null ? t('energy.no_variable') : r?.improvement_pct != null ? againstBaseline(r.improvement_pct) : undefined}
+                                        help={t('vx.energy.kpi.enpi', { unit: e.unit || 'kWh' })} />
+                                );
+                            })}
+                        </KpiGrid>
+                    )}
+                </Block>
             </Section>
 
-            <BaselineReport baselines={baselines} lang={lang} />
+            {baselineQuery.data ? <BaselineReport baselines={baselineQuery.data} lang={lang} /> : (
+                <Section title={t('energy.enpi_title')}><Block of={[baselineQuery]}>{null}</Block></Section>
+            )}
 
             <Section title={t('energy.co2_title')} description={everySite ?? t('vx.energy.co2_help')}
                 actions={<>
                     <Button variant="outline" size="sm" onClick={() => void exportCO2('csv')}><Download size={16} /> CSV</Button>
                     <Button variant="outline" size="sm" onClick={() => void exportCO2('xlsx')}><Download size={16} /> Excel</Button>
                 </>}>
-                <KpiGrid className="grid-cols-1 sm:grid-cols-3 md:grid-cols-3 xl:grid-cols-3">
-                    <KpiTile label={t('energy.scope1')} value={fmt(co2?.scope1_t, 2, lang)} unit="t CO₂" help={t('vx.energy.kpi.scope1')} />
-                    <KpiTile label={t('energy.scope2_location')} value={fmt(co2?.scope2_location_t, 2, lang)} unit="t CO₂" help={t('vx.energy.kpi.scope2_location')} />
-                    <KpiTile label={t('energy.scope2_market')} value={fmt(co2?.scope2_market_t, 2, lang)} unit="t CO₂" help={t('vx.energy.kpi.scope2_market')} />
-                </KpiGrid>
+                <Block of={[co2Query]}>
+                    <KpiGrid className="grid-cols-1 sm:grid-cols-3 md:grid-cols-3 xl:grid-cols-3">
+                        <KpiTile label={t('energy.scope1')} value={fmt(co2?.scope1_t, 2, lang)} unit="t CO₂" help={t('vx.energy.kpi.scope1')} />
+                        <KpiTile label={t('energy.scope2_location')} value={fmt(co2?.scope2_location_t, 2, lang)} unit="t CO₂" help={t('vx.energy.kpi.scope2_location')} />
+                        <KpiTile label={t('energy.scope2_market')} value={fmt(co2?.scope2_market_t, 2, lang)} unit="t CO₂" help={t('vx.energy.kpi.scope2_market')} />
+                    </KpiGrid>
+                </Block>
             </Section>
         </div>
     );

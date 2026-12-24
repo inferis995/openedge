@@ -74,7 +74,9 @@ export function BaselineReport({ baselines, lang }: { baselines: Baseline[]; lan
                         : isLoading || !data ? <Skeleton className="h-80 w-full" /> : (
                             <>
                                 <KpiGrid className="md:grid-cols-5 xl:grid-cols-5">
-                                    <KpiTile label={t('energy.savings')} value={fmt(data.savings_pct, 1, lang)} unit="%" help={t('vx.energy.kpi.savings')} />
+                                    <KpiTile label={t('energy.savings')} value={fmt(data.savings_pct, 1, lang)} unit="%" help={t('vx.energy.kpi.savings')}
+                                        // More than the model's own error over the expected: worth a look.
+                                        tone={model && (data.savings_pct ?? 0) < -model.cv_rmse * 100 ? 'warning' : undefined} />
                                     <KpiTile label={t('energy.actual')} value={fmt(data.actual, 0, lang)} unit={data.unit} />
                                     <KpiTile label={t('energy.expected')} value={fmt(data.expected, 0, lang)} unit={data.unit} />
                                     <KpiTile label="R²" value={fmt(model?.r2, 3, lang)} help={t('vx.energy.kpi.model')} />

@@ -122,9 +122,9 @@
       "no_devices": "Nessun dispositivo riceve le notifiche.",
       "unnamed": "Dispositivo",
       "this_one": "questo",
-      "last_ok": "ultima consegna {{ago}}",
-      "last_error": "errore: {{error}}",
-      "never": "ancora nessuna consegna",
+      "last_ok": "Ultima consegna {{ago}}",
+      "last_error": "Errore: {{error}}",
+      "never": "Ancora nessuna consegna",
       "remove_named": "Rimuovi {{name}}"
     }
   }

@@ -1,536 +1,417 @@
-import { useState, useCallback } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
-import {
-    Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@/components/ui/select';
-import {
-    Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table';
-import {
-    Download, Key, UserPlus, WifiOff, Copy, Trash2, RefreshCw, Eye, EyeOff,
-    Webhook as WebhookIcon,
-} from '@/components/icons';
-import { organizationsApi } from '@/api/organizations';
-import { OidcSettingsPanel } from '@/components/settings/OidcSettingsPanel';
-import EdgeBoxesPanel from '@/components/EdgeBoxesPanel';
-import { apiKeysApi, ApiKey } from '@/api/apiKeys';
-import { invitesApi } from '@/api/invites';
-import { webhooksApi, Webhook, WEBHOOK_EVENTS, WebhookEvent } from '@/api/webhooks';
-import { showApiSuccess, showApiError } from '@/lib/api-error-handler';
-import { toast } from 'sonner';
-import { confirmAction } from '@/lib/confirm';
-import i18n from '@/i18n';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
+import { Download, Key, Plus, RefreshCw, Webhook as WebhookIcon } from '@/components/icons';
+import { apiKeysApi, type ApiKey } from '@/api/apiKeys';
+import { invitesApi } from '@/api/invites';
+import { organizationsApi } from '@/api/organizations';
+import { webhooksApi, WEBHOOK_EVENTS, type Webhook, type WebhookEvent } from '@/api/webhooks';
+import EdgeBoxesPanel from '@/components/EdgeBoxesPanel';
+import { CopyField } from '@/components/settings/CopyField';
+import { SettingsCard } from '@/components/settings/SettingsCard';
+import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
+import { RowActions } from '@/components/table/RowActions';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
-import MqttClientsPanel from '@/components/MqttClientsPanel';
-import MqttForwardsPanel from '@/components/MqttForwardsPanel';
+import { Field } from '@/components/ui/field';
+import { IconButton } from '@/components/ui/icon-button';
+import { Input } from '@/components/ui/input';
+import { QueryState } from '@/components/ui/page-state';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
+import { confirmAction } from '@/lib/confirm';
+import { timeAgo } from '@/lib/relativeTime';
 
-/** The organization settings sections that are not about the organization
- * itself: edge boxes, API keys, invites, webhooks, MQTT logins and SSO. */
-export type OrgIntegrationSection = 'edge' | 'apikeys' | 'invites' | 'webhooks' | 'mqtt' | 'sso';
+/** The settings entries of an organization drawn here, each with its own header and actions. */
+export type OrgIntegrationSection = 'edge' | 'apikeys' | 'invites' | 'webhooks';
 
-interface Props {
-    org: { id: number; name: string };
-    section: OrgIntegrationSection;
+type Org = { id: number; name: string };
+
+/** Mounted per section (keyed by it), so a key or secret shown once is gone when the user moves on. */
+export default function OrgSettingsSections({ org, section }: { org: Org; section: OrgIntegrationSection }) {
+    switch (section) {
+        case 'edge': return <EdgeSection org={org} />;
+        case 'apikeys': return <ApiKeysSection org={org} />;
+        case 'invites': return <InvitesSection org={org} />;
+        case 'webhooks': return <WebhooksSection org={org} />;
+    }
 }
 
-/**
- * One section of the organization settings page. Mounted per section (keyed
- * by it), so a key or secret shown once is gone when the user moves on.
- */
-export default function OrgSettingsSections({ org, section }: Props) {
-    const { t } = useTranslation();
+const Panel = ({ children }: { children: ReactNode }) => <div className="rounded-lg border bg-card">{children}</div>;
+
+const ago = (iso: string, lang: string) => timeAgo(new Date(iso).getTime(), lang);
+
+// ── Edge boxes ──────────────────────────────────────────────────────────────
+
+function EdgeSection({ org }: { org: Org }) {
+    const { t, i18n } = useTranslation();
     const qc = useQueryClient();
-
-    // ── Edge Status ───────────────────────────────────────────────────────────
-    const { data: edgeStatus, refetch: refetchEdge, isFetching: edgeFetching } = useQuery({
-        queryKey: ['edge-status', org.id],
-        queryFn: () => organizationsApi.getEdgeStatus(org.id),
-        enabled: section === 'edge',
-        refetchInterval: section === 'edge' ? 30_000 : false,
-    });
-
-    // ── API Keys ──────────────────────────────────────────────────────────────
-    const { data: apiKeys = [], isFetching: keysFetching } = useQuery({
-        queryKey: ['api-keys', org.id],
-        queryFn: () => apiKeysApi.list(org.id),
-        enabled: section === 'apikeys',
-    });
-
-    const [newKeyName, setNewKeyName] = useState('');
-    const [shownKey, setShownKey] = useState<string | null>(null);
-    const [revealedKey, setRevealedKey] = useState(false);
-
-    const createKeyMutation = useMutation({
-        mutationFn: () => apiKeysApi.create(org.id, newKeyName || 'default'),
-        onSuccess: (data) => {
-            qc.invalidateQueries({ queryKey: ['api-keys', org.id] });
-            setShownKey(data.full_key);
-            setNewKeyName('');
-            setRevealedKey(false);
-        },
-        onError: (e) => showApiError(e, t('orgInfra.key_create_failed')),
-    });
-
-    const revokeKeyMutation = useMutation({
-        mutationFn: (keyId: number) => apiKeysApi.revoke(org.id, keyId),
-        onSuccess: () => {
-            qc.invalidateQueries({ queryKey: ['api-keys', org.id] });
-            showApiSuccess(t('orgInfra.key_revoked'));
-        },
-        onError: (e) => showApiError(e, t('orgInfra.key_revoke_failed')),
-    });
-
-    const copyToClipboard = useCallback((text: string) => {
-        navigator.clipboard.writeText(text);
-        toast.success(i18n.t('orgInfra.copied'));
-    }, []);
-
-    // ── Invites ───────────────────────────────────────────────────────────────
-    const [inviteEmail, setInviteEmail] = useState('');
-    const [inviteRole, setInviteRole] = useState<'user' | 'admin'>('user');
-    const [createdInvite, setCreatedInvite] = useState<{ token: string; email: string } | null>(null);
-
-    const createInviteMutation = useMutation({
-        mutationFn: () => invitesApi.create(org.id, { email: inviteEmail, role: inviteRole }),
-        onSuccess: (data) => {
-            setCreatedInvite({ token: data.token, email: data.email });
-            setInviteEmail('');
-            showApiSuccess(t('orgInfra.invite_created'), t('orgInfra.invite_created_desc', { email: data.email }));
-        },
-        onError: (e) => showApiError(e, t('orgInfra.invite_failed')),
-    });
-
-    const inviteLink = createdInvite
-        ? `${window.location.origin}/accept-invite?token=${createdInvite.token}`
-        : null;
-
-    // ── Download installer ────────────────────────────────────────────────────
     const [downloading, setDownloading] = useState(false);
     const [newBoxName, setNewBoxName] = useState('');
+    const { data: status, refetch, isFetching } = useQuery({
+        queryKey: ['edge-status', org.id],
+        queryFn: () => organizationsApi.getEdgeStatus(org.id),
+        refetchInterval: 30_000,
+    });
 
-    const handleDownload = async () => {
+    const download = async (e: FormEvent) => {
+        e.preventDefault();
         setDownloading(true);
         try {
             await organizationsApi.downloadEdgeInstaller(org.id, org.name, newBoxName.trim() || undefined);
             setNewBoxName('');
-            qc.invalidateQueries({ queryKey: ['edge-agents', org.id] });
+            void qc.invalidateQueries({ queryKey: ['edge-agents', org.id] });
             showApiSuccess(t('orgInfra.download_started'), t('orgInfra.download_started_desc'));
-        } catch (e) {
-            showApiError(e, t('orgInfra.download_failed'));
+        } catch (err) {
+            showApiError(err, t('orgInfra.download_failed'));
         } finally {
             setDownloading(false);
         }
     };
 
-    // ── Webhooks ──────────────────────────────────────────────────────────────
-    const [whURL, setWhURL] = useState('');
-    const [whEvents, setWhEvents] = useState<WebhookEvent[]>([]);
-    const [shownWhSecret, setShownWhSecret] = useState<string | null>(null);
-
-    const { data: webhooks = [], refetch: refetchWebhooks } = useQuery<Webhook[]>({
-        queryKey: ['webhooks', org.id],
-        queryFn: () => webhooksApi.list(org.id),
-        enabled: section === 'webhooks',
-    });
-
-    const createWebhookMutation = useMutation({
-        mutationFn: () => webhooksApi.create(org.id, { url: whURL, events: whEvents }),
-        onSuccess: (wh) => {
-            setShownWhSecret(wh.secret ?? null);
-            setWhURL(''); setWhEvents([]);
-            refetchWebhooks();
-            toast.success(t('orgInfra.wh_created'));
-        },
-        onError: (e) => showApiError(e, t('orgInfra.wh_create_failed')),
-    });
-
-    const deleteWebhookMutation = useMutation({
-        mutationFn: (id: number) => webhooksApi.delete(org.id, id),
-        onSuccess: () => { refetchWebhooks(); toast.success(t('orgInfra.wh_deleted')); },
-        onError: (e) => showApiError(e, t('orgInfra.wh_delete_failed')),
-    });
-
-    const toggleWhEvent = (ev: WebhookEvent) => {
-        setWhEvents(prev => prev.includes(ev) ? prev.filter(e => e !== ev) : [...prev, ev]);
-    };
-
-    const activeKeys = apiKeys.filter((k: ApiKey) => !k.revoked_at);
-
     return (
         <>
-                    {/* ── EDGE TAB ─────────────────────────────────────────── */}
-                    {section === 'edge' && (<div className="space-y-4">
-                        <div className="flex items-center justify-between rounded-lg border bg-card p-4">
-                            <div className="space-y-1">
-                                <p className="text-sm font-medium">{t('orgInfra.edge_status')}</p>
-                                {edgeStatus?.online ? (
-                                    <div className="flex items-center gap-2">
-                                        <span className="relative flex h-2.5 w-2.5">
-                                            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-status-good opacity-75" />
-                                            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-status-good" />
-                                        </span>
-                                        <Badge variant="outline" className="border-status-good/30 text-status-good">
-                                            {t('orgInfra.online')}
-                                        </Badge>
-                                        {edgeStatus.last_ping && (
-                                            <span className="text-xs text-muted-foreground">
-                                                {t('orgInfra.last_ping', { when: formatRelativeTime(edgeStatus.last_ping) })}
-                                            </span>
-                                        )}
-                                    </div>
-                                ) : (
-                                    <div className="flex items-center gap-2">
-                                        <WifiOff size={16} className="text-muted-foreground" />
-                                        <Badge variant="outline" className="border-muted-foreground text-muted-foreground">
-                                            {t('orgInfra.offline')}
-                                        </Badge>
-                                        <span className="text-xs text-muted-foreground">
-                                            {t('orgInfra.no_heartbeat')}
-                                        </span>
-                                    </div>
-                                )}
-                            </div>
-                            <Button variant="ghost" size="icon" onClick={() => refetchEdge()} disabled={edgeFetching}>
-                                <RefreshCw size={16} className={edgeFetching ? 'animate-spin' : ''} />
-                            </Button>
-                        </div>
+            <SettingsPageHeader />
+            <SettingsCard title={t('orgInfra.who_polls')} description={t('orgInfra.who_polls_desc')}
+                footer={(
+                    <div className="flex w-full items-center gap-3 text-sm">
+                        <span className="text-muted-foreground">{t('orgInfra.edge_status')}</span>
+                        <StatusBadge tone={status?.online ? 'good' : 'neutral'}>{status?.online ? t('orgInfra.online') : t('orgInfra.offline')}</StatusBadge>
+                        <span className="min-w-0 text-muted-foreground max-sm:hidden">
+                            {status?.last_ping ? t('orgInfra.last_ping', { when: ago(status.last_ping, i18n.language) }) : t('orgInfra.no_heartbeat')}
+                        </span>
+                        <IconButton icon={RefreshCw} size="sm" label={t('common.refresh')} spin={isFetching} disabled={isFetching} className="-my-1 ml-auto"
+                            onClick={() => void refetch()} />
+                    </div>
+                )}>
+                <EdgeBoxesPanel orgId={org.id} />
+            </SettingsCard>
 
-                        <div className="rounded-lg border bg-card p-4 space-y-3">
-                            <div>
-                                <p className="text-sm font-medium">{t('orgInfra.who_polls')}</p>
-                                <p className="text-xs text-muted-foreground mt-0.5">
-                                    {t('orgInfra.who_polls_desc')}
-                                </p>
-                            </div>
-                            <EdgeBoxesPanel orgId={org.id} />
-                        </div>
-
-                        <div className="rounded-lg border bg-card p-4 space-y-3">
-                            <div>
-                                <p className="text-sm font-medium">{t('orgInfra.install_box')}</p>
-                                <p className="text-xs text-muted-foreground mt-0.5">
-                                    {t('orgInfra.install_box_desc')}
-                                </p>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-2">
-                                <Input
-                                    value={newBoxName}
-                                    onChange={(e) => setNewBoxName(e.target.value)}
-                                    placeholder={t('orgInfra.box_name_placeholder')}
-                                    className="max-w-xs"
-                                    aria-label={t('orgInfra.box_name_aria')}
-                                />
-                                <Button onClick={handleDownload} disabled={downloading}>
-                                    <Download size={16} />
-                                    {downloading ? t('orgInfra.generating') : t('orgInfra.download')}
-                                </Button>
-                            </div>
-                        </div>
-                    </div>)}
-
-                    {/* ── API KEYS TAB ─────────────────────────────────────── */}
-                    {section === 'apikeys' && (<div className="space-y-4">
-                        {/* New key revealed after creation */}
-                        {shownKey && (
-                            <div className="rounded-lg border border-status-warning/30 bg-status-warning/10 p-4 space-y-2">
-                                <p className="text-sm font-semibold text-status-warning">
-                                    {t('orgInfra.key_save_now')}
-                                </p>
-                                <div className="flex items-center gap-2">
-                                    <code className="flex-1 rounded bg-background px-2 py-1 text-xs font-mono border">
-                                        {revealedKey ? shownKey : shownKey.replace(/./g, '•')}
-                                    </code>
-                                    <Button variant="ghost" size="icon" onClick={() => setRevealedKey(v => !v)}>
-                                        {revealedKey ? <EyeOff size={16} /> : <Eye size={16} />}
-                                    </Button>
-                                    <Button variant="ghost" size="icon" onClick={() => copyToClipboard(shownKey)}>
-                                        <Copy size={16} />
-                                    </Button>
-                                </div>
-                            </div>
-                        )}
-
-                        {/* Create new key */}
-                        <div className="rounded-lg border bg-card p-4 space-y-3">
-                            <p className="text-sm font-medium">{t('orgInfra.key_create_title')}</p>
-                            <div className="flex max-w-xl gap-2">
-                                <Input
-                                    placeholder={t('orgInfra.key_name_placeholder')}
-                                    value={newKeyName}
-                                    onChange={(e) => setNewKeyName(e.target.value)}
-                                    className="flex-1"
-                                />
-                                <Button
-                                    onClick={() => createKeyMutation.mutate()}
-                                    disabled={createKeyMutation.isPending}
-                                    className="shrink-0"
-                                >
-                                    <Key size={16} />
-                                    {createKeyMutation.isPending ? t('orgInfra.creating') : t('common.create')}
-                                </Button>
-                            </div>
-                        </div>
-
-                        {/* Active keys list */}
-                        {activeKeys.length > 0 && (
-                            <div className="rounded-md border">
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>{t('common.name')}</TableHead>
-                                            <TableHead>{t('orgInfra.col_prefix')}</TableHead>
-                                            <TableHead>{t('common.created_at')}</TableHead>
-                                            <TableHead>{t('orgInfra.col_last_used')}</TableHead>
-                                            <TableHead className="w-[60px]" />
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {activeKeys.map((k: ApiKey) => (
-                                            <TableRow key={k.id}>
-                                                <TableCell className="font-medium text-sm">{k.name}</TableCell>
-                                                <TableCell>
-                                                    <code className="text-xs bg-muted px-1.5 py-0.5 rounded">
-                                                        {k.key_prefix}…
-                                                    </code>
-                                                </TableCell>
-                                                <TableCell className="text-xs text-muted-foreground">
-                                                    {new Date(k.created_at).toLocaleDateString(i18n.language)}
-                                                </TableCell>
-                                                <TableCell className="text-xs text-muted-foreground">
-                                                    {k.last_used_at
-                                                        ? formatRelativeTime(k.last_used_at)
-                                                        : t('orgInfra.never')}
-                                                </TableCell>
-                                                <TableCell>
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="icon"
-                                                        className="h-9 sm:h-7 w-9 sm:w-7 text-status-critical hover:text-status-critical hover:bg-status-critical/10"
-                                                        onClick={async () => {
-                                                            if (await confirmAction({ title: i18n.t('ask.revoke_key'), description: i18n.t('ask.revoke_key_desc'), confirmLabel: i18n.t('ask.revoke'), destructive: true })) {
-                                                                revokeKeyMutation.mutate(k.id);
-                                                            }
-                                                        }}
-                                                    >
-                                                        <Trash2 size={16} />
-                                                    </Button>
-                                                </TableCell>
-                                            </TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
-                            </div>
-                        )}
-
-                        {!keysFetching && activeKeys.length === 0 && !shownKey && (
-                            <EmptyState icon={Key} className="rounded-lg border border-dashed"
-                                title={t('settingsUx.empty.keys_title')} description={t('settingsUx.empty.keys_desc')} />
-                        )}
-                    </div>)}
-
-                    {/* ── INVITES TAB ──────────────────────────────────────── */}
-                    {section === 'invites' && (<div className="space-y-4">
-                        {/* Show invite link after creation */}
-                        {inviteLink && (
-                            <div className="rounded-lg border border-status-info/30 bg-status-info/10 p-4 space-y-2">
-                                <p className="text-sm font-semibold text-status-info">
-                                    {t('orgInfra.invite_link_for', { email: createdInvite?.email })}
-                                </p>
-                                <div className="flex items-center gap-2">
-                                    <code className="flex-1 rounded bg-background px-2 py-1 text-xs font-mono border break-all">
-                                        {inviteLink}
-                                    </code>
-                                    <Button variant="ghost" size="icon" onClick={() => copyToClipboard(inviteLink)}>
-                                        <Copy size={16} />
-                                    </Button>
-                                </div>
-                                <p className="text-xs text-muted-foreground">
-                                    {t('orgInfra.invite_link_hint')}
-                                </p>
-                            </div>
-                        )}
-
-                        {/* Create invite form */}
-                        <div className="rounded-lg border bg-card p-4 space-y-3">
-                            <p className="text-sm font-medium">{t('orgInfra.invite_title')}</p>
-                            <div className="grid max-w-xl gap-3">
-                                <div className="space-y-1.5">
-                                    <Label htmlFor="invite-email" className="text-xs">{t('orgInfra.email')}</Label>
-                                    <Input
-                                        id="invite-email"
-                                        type="email"
-                                        placeholder={t('orgInfra.email_placeholder')}
-                                        value={inviteEmail}
-                                        onChange={(e) => setInviteEmail(e.target.value)}
-                                    />
-                                </div>
-                                <div className="space-y-1.5">
-                                    <Label htmlFor="invite-role" className="text-xs">{t('orgInfra.role')}</Label>
-                                    <Select value={inviteRole} onValueChange={(v) => setInviteRole(v as 'user' | 'admin')}>
-                                        <SelectTrigger id="invite-role">
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="user">{t('orgInfra.role_user')}</SelectItem>
-                                            <SelectItem value="admin">{t('orgInfra.role_admin')}</SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                </div>
-                                <Button
-                                    onClick={() => createInviteMutation.mutate()}
-                                    disabled={createInviteMutation.isPending || !inviteEmail}
-                                   
-                                >
-                                    <UserPlus size={16} />
-                                    {createInviteMutation.isPending ? t('orgInfra.creating') : t('orgInfra.invite_generate')}
-                                </Button>
-                            </div>
-                        </div>
-
-                        <p className="text-xs text-muted-foreground px-1">
-                            {t('orgInfra.invite_footer')}
-                        </p>
-                    </div>)}
-
-                    {/* ── WEBHOOKS TAB ─────────────────────────────────────── */}
-                    {section === 'webhooks' && (<div className="space-y-4">
-                        {shownWhSecret && (
-                            <div className="rounded-lg border border-status-warning/30 bg-status-warning/10 p-4 space-y-2">
-                                <p className="text-sm font-semibold text-status-warning flex items-center gap-2">
-                                    <WebhookIcon size={16} /> {t('orgInfra.wh_secret_title')}
-                                </p>
-                                <div className="flex items-center gap-2">
-                                    <code className="flex-1 rounded bg-background px-2 py-1 text-xs font-mono border break-all">
-                                        {shownWhSecret}
-                                    </code>
-                                    <Button variant="ghost" size="icon" onClick={() => {
-                                        navigator.clipboard.writeText(shownWhSecret);
-                                        toast.success(t('orgInfra.wh_secret_copied'));
-                                    }}>
-                                        <Copy size={16} />
-                                    </Button>
-                                </div>
-                                <p className="text-xs text-muted-foreground">
-                                    {t('orgInfra.wh_secret_hint_before')}<code>X-OpenEdge-Signature</code>{t('orgInfra.wh_secret_hint_after')}
-                                </p>
-                            </div>
-                        )}
-
-                        {/* Create webhook */}
-                        <div className="rounded-lg border bg-card p-4 space-y-3">
-                            <p className="text-sm font-medium">{t('orgInfra.wh_add_title')}</p>
-                            <div className="max-w-xl space-y-1.5">
-                                <Label className="text-xs">URL</Label>
-                                <Input
-                                    type="url"
-                                    placeholder={t('orgInfra.wh_url_placeholder')}
-                                    value={whURL}
-                                    onChange={e => setWhURL(e.target.value)}
-                                />
-                            </div>
-                            <div className="space-y-1.5">
-                                <Label className="text-xs">{t('orgInfra.wh_events')}</Label>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                                    {WEBHOOK_EVENTS.map(ev => (
-                                        <label key={ev.value} className="flex items-center gap-2 text-sm cursor-pointer">
-                                            <input
-                                                type="checkbox"
-                                                checked={whEvents.includes(ev.value)}
-                                                onChange={() => toggleWhEvent(ev.value)}
-                                                className="rounded"
-                                            />
-                                            {t(`orgInfra.wh_event.${ev.value.replace('.', '_')}`, { defaultValue: ev.label })}
-                                        </label>
-                                    ))}
-                                </div>
-                            </div>
-                            <Button
-                                onClick={() => createWebhookMutation.mutate()}
-                                disabled={createWebhookMutation.isPending || !whURL || whEvents.length === 0}
-                                size="sm"
-                               
-                            >
-                                <WebhookIcon size={16} />
-                                {createWebhookMutation.isPending ? t('orgInfra.creating') : t('orgInfra.wh_add')}
-                            </Button>
-                        </div>
-
-                        {/* List webhooks */}
-                        {webhooks.length > 0 && (
-                            <div className="rounded-md border"><Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead>URL</TableHead>
-                                        <TableHead>{t('orgInfra.col_events')}</TableHead>
-                                        <TableHead>{t('orgInfra.col_last_call')}</TableHead>
-                                        <TableHead className="w-[50px]" />
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {webhooks.map(wh => (
-                                        <TableRow key={wh.id}>
-                                            <TableCell className="font-mono text-xs max-w-[200px] truncate" title={wh.url}>
-                                                {wh.url}
-                                            </TableCell>
-                                            <TableCell>
-                                                <div className="flex flex-wrap gap-1">
-                                                    {wh.events.map(ev => (
-                                                        <Badge key={ev} variant="secondary" className="text-xs px-1 py-0">
-                                                            {ev}
-                                                        </Badge>
-                                                    ))}
-                                                </div>
-                                            </TableCell>
-                                            <TableCell className="text-xs text-muted-foreground">
-                                                {wh.last_triggered_at ? (
-                                                    <span className={wh.last_status_code && wh.last_status_code >= 200 && wh.last_status_code < 300
-                                                        ? 'text-status-good' : 'text-status-critical'}>
-                                                        {wh.last_status_code} · {formatRelativeTime(wh.last_triggered_at)}
-                                                    </span>
-                                                ) : '—'}
-                                            </TableCell>
-                                            <TableCell>
-                                                <Button variant="ghost" size="icon" className="h-9 sm:h-7 w-9 sm:w-7 text-destructive hover:text-destructive"
-                                                    aria-label={i18n.t('common.delete')}
-                                                    onClick={async () => {
-                                                        if (await confirmAction({ title: i18n.t('ask.delete_webhook'), description: wh.url, destructive: true })) {
-                                                            deleteWebhookMutation.mutate(wh.id);
-                                                        }
-                                                    }}>
-                                                    <Trash2 size={16} />
-                                                </Button>
-                                            </TableCell>
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table></div>
-                        )}
-                        {webhooks.length === 0 && (
-                            <EmptyState icon={WebhookIcon} className="rounded-lg border border-dashed"
-                                title={t('settingsUx.empty.webhooks_title')} description={t('settingsUx.empty.webhooks_desc')} />
-                        )}
-                    </div>)}
-                    {/* ── MQTT TAB ─────────────────────────────────────────── */}
-                    {section === 'mqtt' && (<div className="space-y-4">
-                        <MqttClientsPanel orgId={org.id} />
-                        <MqttForwardsPanel orgId={org.id} />
-                    </div>)}
-
-                    {/* ── SSO TAB ──────────────────────────────────────────── */}
-                    {section === 'sso' && <OidcSettingsPanel orgId={org.id} />}
+            <SettingsCard title={t('orgInfra.install_box')} description={t('orgInfra.install_box_desc')}>
+                <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={(e) => void download(e)}>
+                    <Field label={t('orgInfra.box_name_aria')} htmlFor="edge-box-name" optional className="w-full sm:w-80">
+                        <Input id="edge-box-name" value={newBoxName} onChange={(e) => setNewBoxName(e.target.value)} placeholder={t('orgInfra.box_name_placeholder')} />
+                    </Field>
+                    <Button type="submit" disabled={downloading}>
+                        <Download size={16} aria-hidden /> {downloading ? t('orgInfra.generating') : t('orgInfra.download')}
+                    </Button>
+                </form>
+            </SettingsCard>
         </>
     );
 }
 
-function formatRelativeTime(isoString: string): string {
-    const diff = Math.floor((Date.now() - new Date(isoString).getTime()) / 1000);
-    if (diff < 60) return i18n.t('orgInfra.ago_s', { n: diff });
-    if (diff < 3600) return i18n.t('orgInfra.ago_m', { n: Math.floor(diff / 60) });
-    if (diff < 86400) return i18n.t('orgInfra.ago_h', { n: Math.floor(diff / 3600) });
-    return i18n.t('orgInfra.ago_d', { n: Math.floor(diff / 86400) });
+// ── API keys ────────────────────────────────────────────────────────────────
+
+function ApiKeysSection({ org }: { org: Org }) {
+    const { t, i18n } = useTranslation();
+    const qc = useQueryClient();
+    const key = ['api-keys', org.id];
+    const list = useQuery({ queryKey: key, queryFn: () => apiKeysApi.list(org.id) });
+    const active = (list.data ?? []).filter((k: ApiKey) => !k.revoked_at);
+    const [creating, setCreating] = useState(false);
+
+    const revoke = useMutation({
+        mutationFn: (keyId: number) => apiKeysApi.revoke(org.id, keyId),
+        onSuccess: () => {
+            void qc.invalidateQueries({ queryKey: key });
+            showApiSuccess(t('orgInfra.key_revoked'));
+        },
+        onError: (e) => showApiError(e, t('orgInfra.key_revoke_failed')),
+    });
+    const askRevoke = async (k: ApiKey) => {
+        if (await confirmAction({ title: t('ask.revoke_key'), description: `${k.name}. ${t('ask.revoke_key_desc')}`, confirmLabel: t('ask.revoke'), destructive: true })) {
+            revoke.mutate(k.id);
+        }
+    };
+    const create = <Button onClick={() => setCreating(true)}><Plus size={16} aria-hidden /> {t('orgInfra.key_create_title')}</Button>;
+
+    return (
+        <>
+            <SettingsPageHeader actions={active.length > 0 ? create : undefined} />
+            <QueryState isLoading={list.isLoading} error={list.data ? undefined : list.error} onRetry={() => void list.refetch()}>
+                <Panel>
+                    {active.length === 0 ? (
+                        <EmptyState icon={Key} title={t('settingsUx.empty.keys_title')} description={t('settingsUx.empty.keys_desc')} action={create} />
+                    ) : (
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>{t('common.name')}</TableHead>
+                                    <TableHead>{t('orgInfra.col_prefix')}</TableHead>
+                                    <TableHead>{t('common.created_at')}</TableHead>
+                                    <TableHead>{t('orgInfra.col_last_used')}</TableHead>
+                                    <TableHead className="w-0"><span className="sr-only">{t('common.actions')}</span></TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {active.map((k) => (
+                                    <TableRow key={k.id}>
+                                        <TableCell className="font-medium">{k.name}</TableCell>
+                                        <TableCell className="font-mono text-xs">{k.key_prefix}…</TableCell>
+                                        <TableCell>{new Date(k.created_at).toLocaleDateString(i18n.language)}</TableCell>
+                                        <TableCell className={k.last_used_at ? undefined : 'text-muted-foreground'}>
+                                            {k.last_used_at ? ago(k.last_used_at, i18n.language) : t('orgInfra.never')}
+                                        </TableCell>
+                                        <TableCell>
+                                            <RowActions label={k.name} actions={[{ id: 'revoke', label: t('ask.revoke'), destructive: true, onSelect: () => void askRevoke(k) }]} />
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    )}
+                </Panel>
+            </QueryState>
+            {creating && <NewKeyDialog org={org} onClose={() => setCreating(false)} />}
+        </>
+    );
+}
+
+/** Asks the name, then shows the key once: only its button closes it, a click outside would lose it. */
+function NewKeyDialog({ org, onClose }: { org: Org; onClose: () => void }) {
+    const { t } = useTranslation();
+    const qc = useQueryClient();
+    const [name, setName] = useState('');
+    const create = useMutation({
+        mutationFn: () => apiKeysApi.create(org.id, name || 'default'),
+        onSuccess: () => qc.invalidateQueries({ queryKey: ['api-keys', org.id] }),
+        onError: (e) => showApiError(e, t('orgInfra.key_create_failed')),
+    });
+    const made = create.data?.full_key;
+    return (
+        <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
+            <DialogContent onInteractOutside={(e) => { if (made) e.preventDefault(); }}>
+                <DialogHeader>
+                    <DialogTitle>{made ? t('orgInfra.key_ready') : t('orgInfra.key_create_title')}</DialogTitle>
+                    <DialogDescription>{made ? t('orgInfra.key_save_now') : t('orgInfra.key_create_desc')}</DialogDescription>
+                </DialogHeader>
+                {made ? (
+                    <>
+                        <CopyField value={made} label={t('orgInfra.key_create_title')} secret />
+                        <DialogFooter><Button onClick={onClose}>{t('orgInfra.saved_it')}</Button></DialogFooter>
+                    </>
+                ) : (
+                    <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
+                        <Field label={t('common.name')} htmlFor="api-key-name" hint={t('orgInfra.key_name_hint')}>
+                            <Input id="api-key-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('orgInfra.key_name_placeholder')} autoFocus />
+                        </Field>
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
+                            <Button type="submit" disabled={create.isPending}>{create.isPending ? t('orgInfra.creating') : t('orgInfra.key_create')}</Button>
+                        </DialogFooter>
+                    </form>
+                )}
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+// ── Invites ─────────────────────────────────────────────────────────────────
+
+function InvitesSection({ org }: { org: Org }) {
+    const { t } = useTranslation();
+    const [email, setEmail] = useState('');
+    const [role, setRole] = useState<'user' | 'admin'>('user');
+    const [created, setCreated] = useState<{ token: string; email: string } | null>(null);
+    const create = useMutation({
+        mutationFn: () => invitesApi.create(org.id, { email, role }),
+        onSuccess: (data) => {
+            setCreated({ token: data.token, email: data.email });
+            setEmail('');
+            showApiSuccess(t('orgInfra.invite_created'), t('orgInfra.invite_created_desc', { email: data.email }));
+        },
+        onError: (e) => showApiError(e, t('orgInfra.invite_failed')),
+    });
+    return (
+        <>
+            <SettingsPageHeader />
+            <form noValidate onSubmit={(e) => { e.preventDefault(); if (email) create.mutate(); }}>
+                <SettingsCard title={t('orgInfra.invite_title')} description={t('orgInfra.invite_footer')}
+                    footer={(
+                        <Button type="submit" disabled={create.isPending || !email}>
+                            {create.isPending ? t('orgInfra.creating') : t('orgInfra.invite_generate')}
+                        </Button>
+                    )}>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <Field label={t('orgInfra.email')} htmlFor="invite-email">
+                            <Input id="invite-email" type="email" placeholder={t('orgInfra.email_placeholder')} value={email} onChange={(e) => setEmail(e.target.value)} />
+                        </Field>
+                        <Field label={t('orgInfra.role')} htmlFor="invite-role">
+                            <Select value={role} onValueChange={(v) => setRole(v as 'user' | 'admin')}>
+                                <SelectTrigger id="invite-role"><SelectValue /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="user">{t('orgInfra.role_user')}</SelectItem>
+                                    <SelectItem value="admin">{t('orgInfra.role_admin')}</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </Field>
+                    </div>
+                </SettingsCard>
+            </form>
+            {created && (
+                <SettingsCard title={t('orgInfra.invite_link_for', { email: created.email })} description={t('orgInfra.invite_link_hint')}>
+                    <CopyField value={`${window.location.origin}/accept-invite?token=${created.token}`} label={t('orgInfra.invite_link')} />
+                </SettingsCard>
+            )}
+        </>
+    );
+}
+
+// ── Webhooks ────────────────────────────────────────────────────────────────
+
+const EVENT_GROUPS = [
+    { key: 'alarms', events: WEBHOOK_EVENTS.filter((e) => e.value.startsWith('alarm.')) },
+    { key: 'rules', events: WEBHOOK_EVENTS.filter((e) => e.value.startsWith('rule.')) },
+    { key: 'plant', events: WEBHOOK_EVENTS.filter((e) => !/^(alarm|rule)\./.test(e.value)) },
+];
+
+function useEventName() {
+    const { t } = useTranslation();
+    return (ev: string) => t(`orgInfra.wh_event.${ev.replace('.', '_')}`, { defaultValue: WEBHOOK_EVENTS.find((e) => e.value === ev)?.label ?? ev });
+}
+
+function WebhooksSection({ org }: { org: Org }) {
+    const { t, i18n } = useTranslation();
+    const eventName = useEventName();
+    const [creating, setCreating] = useState(false);
+    const list = useQuery<Webhook[]>({ queryKey: ['webhooks', org.id], queryFn: () => webhooksApi.list(org.id) });
+    const webhooks = list.data ?? [];
+    const remove = useMutation({
+        mutationFn: (id: number) => webhooksApi.delete(org.id, id),
+        onSuccess: () => { void list.refetch(); toast.success(t('orgInfra.wh_deleted')); },
+        onError: (e) => showApiError(e, t('orgInfra.wh_delete_failed')),
+    });
+    const askRemove = async (wh: Webhook) => {
+        if (await confirmAction({ title: t('ask.delete_webhook'), description: wh.url, destructive: true })) remove.mutate(wh.id);
+    };
+    const create = <Button onClick={() => setCreating(true)}><Plus size={16} aria-hidden /> {t('orgInfra.wh_new')}</Button>;
+
+    return (
+        <>
+            <SettingsPageHeader actions={webhooks.length > 0 ? create : undefined} />
+            <QueryState isLoading={list.isLoading} error={list.data ? undefined : list.error} onRetry={() => void list.refetch()}>
+                <Panel>
+                    {webhooks.length === 0 ? (
+                        <EmptyState icon={WebhookIcon} title={t('settingsUx.empty.webhooks_title')} description={t('settingsUx.empty.webhooks_desc')} action={create} />
+                    ) : (
+                        <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>{t('orgInfra.wh_url')}</TableHead>
+                                    <TableHead>{t('orgInfra.col_events')}</TableHead>
+                                    <TableHead>{t('orgInfra.col_last_call')}</TableHead>
+                                    <TableHead className="w-0"><span className="sr-only">{t('common.actions')}</span></TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {webhooks.map((wh) => {
+                                    const ok = !!wh.last_status_code && wh.last_status_code >= 200 && wh.last_status_code < 300;
+                                    return (
+                                        <TableRow key={wh.id}>
+                                            <TableCell className="min-w-56 break-all align-top font-mono text-xs">{wh.url}</TableCell>
+                                            <TableCell className="min-w-48 align-top">{wh.events.map(eventName).join(', ')}</TableCell>
+                                            <TableCell className="align-top">
+                                                {wh.last_triggered_at ? (
+                                                    <div className="space-y-0.5">
+                                                        <StatusBadge tone={ok ? 'good' : 'critical'}>
+                                                            {ok ? t('orgInfra.wh_answered') : wh.last_status_code ? t('orgInfra.wh_refused', { code: wh.last_status_code }) : t('orgInfra.wh_no_answer')}
+                                                        </StatusBadge>
+                                                        <p className="text-xs text-muted-foreground">{ago(wh.last_triggered_at, i18n.language)}</p>
+                                                        {!ok && wh.last_error && <p className="break-words text-xs text-muted-foreground">{wh.last_error}</p>}
+                                                    </div>
+                                                ) : <span className="text-muted-foreground">{t('orgInfra.never')}</span>}
+                                            </TableCell>
+                                            <TableCell className="align-top">
+                                                <RowActions label={wh.url} className="-my-1"
+                                                    actions={[{ id: 'delete', label: t('common.delete'), destructive: true, onSelect: () => void askRemove(wh) }]} />
+                                            </TableCell>
+                                        </TableRow>
+                                    );
+                                })}
+                            </TableBody>
+                        </Table>
+                    )}
+                </Panel>
+            </QueryState>
+            {creating && <NewWebhookDialog org={org} onClose={() => setCreating(false)} onCreated={() => void list.refetch()} />}
+        </>
+    );
+}
+
+/** Asks where and what, then shows the signing secret once. */
+function NewWebhookDialog({ org, onClose, onCreated }: { org: Org; onClose: () => void; onCreated: () => void }) {
+    const { t } = useTranslation();
+    const eventName = useEventName();
+    const [url, setUrl] = useState('');
+    const [events, setEvents] = useState<WebhookEvent[]>([]);
+    const [secret, setSecret] = useState<string | null>(null);
+    const create = useMutation({
+        mutationFn: () => webhooksApi.create(org.id, { url, events }),
+        onSuccess: (wh) => {
+            onCreated();
+            toast.success(t('orgInfra.wh_created'));
+            if (wh.secret) setSecret(wh.secret); else onClose();
+        },
+        onError: (e) => showApiError(e, t('orgInfra.wh_create_failed')),
+    });
+    const toggle = (ev: WebhookEvent) => setEvents((prev) => (prev.includes(ev) ? prev.filter((e) => e !== ev) : [...prev, ev]));
+
+    if (secret) {
+        return (
+            <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
+                <DialogContent onInteractOutside={(e) => e.preventDefault()}>
+                    <DialogHeader>
+                        <DialogTitle>{t('orgInfra.wh_secret_title')}</DialogTitle>
+                        <DialogDescription>
+                            {t('orgInfra.wh_secret_hint_before')}<code className="font-mono">X-OpenEdge-Signature</code>{t('orgInfra.wh_secret_hint_after')}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <CopyField value={secret} label={t('orgInfra.wh_secret_title')} />
+                    <DialogFooter><Button onClick={onClose}>{t('orgInfra.saved_it')}</Button></DialogFooter>
+                </DialogContent>
+            </Dialog>
+        );
+    }
+    return (
+        <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
+            <DialogContent className="max-w-xl">
+                <DialogHeader>
+                    <DialogTitle>{t('orgInfra.wh_new')}</DialogTitle>
+                    <DialogDescription>{t('orgInfra.wh_new_desc')}</DialogDescription>
+                </DialogHeader>
+                <form className="space-y-6" noValidate onSubmit={(e) => { e.preventDefault(); if (url && events.length > 0) create.mutate(); }}>
+                    <Field label={t('orgInfra.wh_url')} htmlFor="wh-url">
+                        <Input id="wh-url" type="url" placeholder={t('orgInfra.wh_url_placeholder')} value={url} onChange={(e) => setUrl(e.target.value)} />
+                    </Field>
+                    <fieldset className="space-y-3">
+                        <legend className="text-sm font-medium">{t('orgInfra.wh_events')}</legend>
+                        <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+                            {EVENT_GROUPS.map((g) => (
+                                <div key={g.key} className={g.key === 'alarms' ? 'sm:row-span-2' : undefined}>
+                                    <p className="pb-1 text-sm text-muted-foreground">{t(`orgInfra.wh_group.${g.key}`)}</p>
+                                    {g.events.map((ev) => (
+                                        <label key={ev.value} className="flex cursor-pointer items-center gap-2 py-1 text-sm max-sm:py-2">
+                                            <Checkbox checked={events.includes(ev.value)} onCheckedChange={() => toggle(ev.value)} />{eventName(ev.value)}
+                                        </label>
+                                    ))}
+                                </div>
+                            ))}
+                        </div>
+                    </fieldset>
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
+                        <Button type="submit" disabled={create.isPending || !url || events.length === 0}>
+                            {create.isPending ? t('orgInfra.creating') : t('orgInfra.wh_add')}
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
 }

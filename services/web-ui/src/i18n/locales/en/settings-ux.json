@@ -29,7 +29,7 @@
       "err_color": "A colour is #rrggbb, for example #2f81f7."
     },
     "users": {
-      "search": "Search by name, username or organization",
+      "search": "Name, username or organization",
       "all_roles": "All roles",
       "all_states": "All states",
       "col_user": "User",
@@ -59,12 +59,13 @@
       "no_match_desc": "Change the search or clear the filters to see every user.",
       "empty_title": "No users yet",
       "empty_desc": "Create an account for each person who uses OpenEdge, or send them an invitation: they choose their own password.",
-      "create_desc": "The person logs in with username and password; at the first login they can turn on two-step verification.",
+      "create_desc": "They log in with username and password. Or send an invite: they choose their own password.",
       "err_username": "The username is required.",
       "err_password": "The password needs at least 12 characters.",
       "password_help": "At least 12 characters. Give it to the person over a safe channel.",
-      "write_help": "applies to commands from the APIs and the i3X explorer.",
-      "perms_desc": "A user sees the data of the sites assigned to them; these permissions open the actions. An administrator has them all."
+      "write_help": "Sends commands to the plant from the APIs and the i3X explorer. Off: read only.",
+      "perms_desc": "A user sees the data of the sites assigned to them; these permissions open the actions. An administrator has them all.",
+      "search_org": "Name or username"
     },
     "perm_group": {
       "plant": "Plant",
@@ -112,18 +113,22 @@
     },
     "notif": {
       "channels_title": "Channels",
-      "channels_desc": "Turn on the channels you use: each one gets the alarms that pass the rules above.",
+      "channels_desc": "Turn on the ones you use: each gets the alarms that pass the rules below.",
       "err_rate": "A whole number from 1 to 1000.",
       "test_title": "Test",
       "test_desc": "Sends a test message to every active channel.",
-      "test_save_first": "Save your changes before testing: the test uses the saved settings."
+      "test_save_first": "Save your changes before testing: the test uses the saved settings.",
+      "rules_desc": "They apply to every channel.",
+      "test_no_channel": "Turn on and save at least one channel to test."
     },
     "kpi": {
       "help_max": "The KPI is on target while it stays below this value. Empty: no target.",
       "help_min": "The KPI is on target from this value up. Empty: no target.",
       "no_tariffs": "No tariffs",
       "no_tariffs_desc": "Without a tariff energy costs are not computed. Add one per carrier (and per site if needed), with the price of each band.",
-      "err_number": "A number from 0 up."
+      "err_number": "A number from 0 up.",
+      "group_max": "No more than",
+      "group_min": "At least, in the last 24 hours"
     },
     "backup": {
       "cron_help": "A five-field cron expression: minute hour day month weekday."
@@ -146,13 +151,13 @@
     "energy": {
       "general_title": "Calculation",
       "general_desc": "Time-band calendar, degree days and the criteria of the consumption models.",
-      "calendar_help": "The time bands used by tariffs that name none.",
-      "hdd_help": "Temperature below which a heating degree day counts (°C).",
-      "cdd_help": "Temperature above which a cooling degree day counts (°C).",
-      "r2_help": "A consumption model is a baseline only from this R² up (0 to 1).",
-      "cv_help": "Largest error accepted for the model (CV-RMSE).",
-      "peak_help": "Warns when the forecast average of the current quarter-hour exceeds the meter's power threshold.",
-      "peak_elapsed_help": "The first seconds of a quarter-hour are too few for a reliable forecast: it warns only after these.",
+      "calendar_help": "The bands of the carriers that have no tariff.",
+      "hdd_help": "Degree days are counted below this temperature.",
+      "cdd_help": "Degree days are counted above this temperature.",
+      "r2_help": "A model is accepted from this value up (0 to 1).",
+      "cv_help": "Largest error of a model: 0.2 means 20 %.",
+      "peak_help": "Warns when the quarter hour is expected to go over the meter's power threshold.",
+      "peak_elapsed_help": "The first seconds of a quarter hour are too few for a reliable forecast.",
       "saved": "Energy settings saved",
       "err_r2": "A value from 0 to 1.",
       "err_positive": "A number above 0.",
@@ -188,9 +193,10 @@
       "keys_title": "No API keys",
       "keys_desc": "A key lets an edge box or an external system use the organization's API. Create one per system, so you can revoke it on its own.",
       "webhooks_title": "No webhooks",
-      "webhooks_desc": "A webhook calls an HTTP address of yours when something happens (an alarm, an edge box going offline). Add one above.",
+      "webhooks_desc": "A webhook calls an HTTP address of yours when something happens: an alarm, an edge box that disconnects.",
       "forwards_title": "No forwards",
       "forwards_desc": "A forward sends the organization's tag values to an external MQTT broker, for example a MES or an energy platform."
-    }
+    },
+    "copy_by_hand": "The browser does not allow copying from here: the text is selected, press Ctrl+C."
   }
 }

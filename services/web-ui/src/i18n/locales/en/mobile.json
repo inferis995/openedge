@@ -122,9 +122,9 @@
       "no_devices": "No device receives notifications.",
       "unnamed": "Device",
       "this_one": "this one",
-      "last_ok": "last delivered {{ago}}",
-      "last_error": "error: {{error}}",
-      "never": "nothing delivered yet",
+      "last_ok": "Last delivered {{ago}}",
+      "last_error": "Error: {{error}}",
+      "never": "Nothing delivered yet",
       "remove_named": "Remove {{name}}"
     }
   }
