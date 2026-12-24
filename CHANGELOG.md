@@ -30,6 +30,9 @@ How this file is kept (docs/development/RELEASES.md):
   server also declares the `prompts` capability, so clients see the five
   guided prompts.
 
+- **CLI: a refusal is said once.** Most commands printed the API's error
+  twice, with the whole usage in between; the usage now appears only when the
+  command itself was written wrongly.
 - **MES: pieces are counted once.** A counter read as zero for a moment (a
   link that drops) no longer counts everything it shows a second time: a drop
   counts as a reset only when the next reading advances from it. A counter
