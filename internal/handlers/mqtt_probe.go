@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
 	paho "github.com/eclipse/paho.mqtt.golang"
 	"github.com/gin-gonic/gin"
+	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
@@ -34,7 +36,7 @@ type MQTTProbeRequest struct {
 type MQTTProbeResult struct {
 	OK        bool   `json:"ok"`
 	Scheme    string `json:"scheme"`
-	Code      string `json:"code,omitempty"` // dns | refused | timeout | tls | auth | error
+	Code      string `json:"code,omitempty"` // dns | refused | timeout | tls | auth | password_needed | error
 	Message   string `json:"message,omitempty"`
 	LatencyMS int64  `json:"latency_ms"`
 }
@@ -55,19 +57,55 @@ func (h *SystemHandler) TestMQTTBroker(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	if req.Password == "" {
-		key := "cloud_mqtt_password"
-		if req.Target == "external" {
-			key = "mqtt_password"
+	if req.Password == "" && req.Username != "" {
+		saved, err := h.savedBroker(c.Request.Context(), req.Target)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "the saved settings could not be read"})
+			return
 		}
-		_ = h.db.QueryRowContext(c.Request.Context(),
-			`SELECT value FROM global_settings WHERE key = $1`, key).Scan(&req.Password)
-		// Stored encrypted: the platform's own connection decrypts it too.
-		if plain, err := crypto.Decrypt(req.Password); err == nil {
-			req.Password = plain
+		// The saved password goes only to the broker it was saved for.
+		if saved.Password != "" && (saved.Host != req.Host || saved.Port != req.Port || saved.Username != req.Username) {
+			c.JSON(http.StatusOK, MQTTProbeResult{Code: "password_needed"})
+			return
 		}
+		req.Password = saved.Password
 	}
 	c.JSON(http.StatusOK, probeBroker(c.Request.Context(), req))
+}
+
+// savedBroker is the broker of the settings, with its password.
+func (h *SystemHandler) savedBroker(ctx context.Context, target string) (MQTTProbeRequest, error) {
+	keys := []string{"cloud_mqtt_host", "cloud_mqtt_port", "cloud_mqtt_username", "cloud_mqtt_password"}
+	if target == "external" {
+		keys = []string{"mqtt_external_host", "mqtt_external_port", "mqtt_username", "mqtt_password"}
+	}
+	var out MQTTProbeRequest
+	rows, err := h.db.QueryContext(ctx, `SELECT key, COALESCE(value, '') FROM global_settings WHERE key = ANY($1)`,
+		pq.Array(keys))
+	if err != nil {
+		return out, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var k, v string
+		if err = rows.Scan(&k, &v); err != nil {
+			return out, err
+		}
+		switch k {
+		case keys[0]:
+			out.Host = v
+		case keys[1]:
+			out.Port, _ = strconv.Atoi(v)
+		case keys[2]:
+			out.Username = v
+		case keys[3]:
+			// Stored encrypted: the platform's own connection decrypts it too.
+			if out.Password, err = crypto.Decrypt(v); err != nil {
+				return out, err
+			}
+		}
+	}
+	return out, rows.Err()
 }
 
 func probeBroker(ctx context.Context, req MQTTProbeRequest) MQTTProbeResult {

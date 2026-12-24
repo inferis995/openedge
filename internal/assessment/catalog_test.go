@@ -149,18 +149,11 @@ func TestACNBaselineQuotesTheAnnexes(t *testing.T) {
 
 const acnTextSum = "4959adaadc28e44f972e537d96ca2d06c54098016feaca5e3e392c2688a54c06"
 
-// The evidence links name modules and pages of the product; nis2_registers is
-// a module that ships apart, and its links stay hidden without it.
+// The evidence links name modules and pages of the product.
 func TestEvidenceLinks(t *testing.T) {
 	for _, f := range Frameworks() {
 		for i := range f.Questions {
 			for _, e := range f.Questions[i].OpenEdgeEvidence {
-				if e.Module == "nis2_registers" {
-					if e.Page != "/nis2" {
-						t.Errorf("%s: %s", f.Questions[i].ID, e.Page)
-					}
-					continue
-				}
 				if e.Module == "" {
 					if owner := modules.OwnerOfRoute(e.Page); owner != "" && !modules.IsCore(owner) {
 						t.Errorf("%s: %s belongs to module %s", f.Questions[i].ID, e.Page, owner)

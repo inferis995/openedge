@@ -170,7 +170,10 @@ func (c *emailChannel) sendSMTP(ctx context.Context, addr string, auth smtp.Auth
 	if err := w.Close(); err != nil {
 		return err
 	}
-	return client.Quit()
+	// The relay has taken the message: how the goodbye goes changes nothing,
+	// and calling it a failure would send the same alarm again.
+	_ = client.Quit()
+	return nil
 }
 
 func renderText(e Event) string {

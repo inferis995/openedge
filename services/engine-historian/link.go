@@ -44,6 +44,9 @@ type links struct {
 	m  map[linkKey]link
 	// slept are the messages of a standby server, by topic.
 	slept map[string]message
+	// waiting is the last state of each gateway whose tags are not known, for
+	// lack of a database.
+	waiting map[linkKey]string
 }
 
 func (l *links) get(k linkKey) (link, bool) {
@@ -61,6 +64,7 @@ func (l *links) set(k linkKey, status string, at int64) {
 	if l.m == nil {
 		l.m = map[linkKey]link{}
 	}
+	delete(l.waiting, k)
 	was, ok := l.m[k]
 	if ok && at < was.at {
 		return
@@ -86,6 +90,26 @@ func (l *links) down() map[linkKey]link {
 	return out
 }
 
+// wait answers whether a message that could not be followed is to be kept
+// until it can. One that says the same again is not: every gateway does so
+// every few seconds, and all of it would have to be asked about before the
+// values behind it are written.
+func (l *links) wait(m message) bool {
+	org, gateway, _ := topics.ParseHealth(m.Topic)
+	status, _ := gatewayhealth.ParsePayload(m.Payload)
+	k := linkKey{org, gateway}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.waiting[k] == status {
+		return false
+	}
+	if l.waiting == nil {
+		l.waiting = map[linkKey]string{}
+	}
+	l.waiting[k] = status
+	return true
+}
+
 func (l *links) sleep(m message) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -104,7 +128,7 @@ func (l *links) wake() []message {
 	for _, m := range l.slept {
 		out = append(out, m)
 	}
-	l.m, l.slept = nil, nil
+	l.m, l.slept, l.waiting = nil, nil, nil
 	return out
 }
 
@@ -155,7 +179,9 @@ func (s *HistorianService) gatewayMessage(m message, t *ticket) {
 	}
 	rows, changed, err := s.linkChanged(m)
 	if err != nil {
-		s.park(m, t)
+		if s.links.wait(m) {
+			s.park(m, t)
+		}
 		return
 	}
 	s.addHeld(rows, t)

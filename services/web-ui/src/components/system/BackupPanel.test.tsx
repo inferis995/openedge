@@ -24,8 +24,8 @@ const overview = (over: Partial<BackupOverview> = {}): BackupOverview => ({
     test_schedule: 'monthly', job: null, last_backup: job({}), last_success: job({}), last_test: null, last_restore: null,
     previous_databases: [], free_bytes: 1e10, writable: true, ...over,
 });
-const settings = { backup_enabled: 'true', backup_schedule: '0 3 * * *', backup_s3_access_key: 'key', backup_s3_secret_key: '' } as GlobalSettings;
-const show = () => render(
+const stored = { backup_enabled: 'true', backup_schedule: '0 3 * * *', backup_s3_access_key: 'key', backup_s3_secret_key: '' } as GlobalSettings;
+const show = (settings: GlobalSettings = stored) => render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <BackupPanel settings={settings} onSaved={vi.fn()} />
     </QueryClientProvider>);
@@ -57,6 +57,22 @@ describe('backup section', () => {
         expect(screen.getByRole('button', { name: /fai un backup ora|back up now/i })).toHaveProperty('disabled', true);
     });
 
+    it('lists every database a restore replaced, and deletes the one chosen', async () => {
+        const old = (day: string, size: number) => ({ name: `plant_before_restore_202606${day}_100000`, size_bytes: size, replaced_at: `2026-06-${day}T08:00:00Z` });
+        vi.mocked(backupApi.overview).mockResolvedValue(overview({ previous_databases: [old('02', 3 * 2 ** 30), old('01', 2 ** 30)] }));
+        show();
+        const command = await screen.findByText('./scripts/restore.sh --undo plant_before_restore_20260601_100000');
+        const [last, first] = screen.getAllByRole('button', { name: /^(elimina|delete)$/i });
+        expect(last.parentElement?.textContent).toContain('3 GB');
+        expect(first.parentElement?.textContent).toContain('1 GB');
+        expect(first.parentElement?.contains(command)).toBe(true);
+        fireEvent.click(first);
+        await waitFor(() => expect(useConfirmStore.getState().request).toBeTruthy());
+        expect(useConfirmStore.getState().request?.title).toMatch(/1 giu 2026|Jun 1, 2026|1 Jun 2026/);
+        useConfirmStore.getState().settle(true);
+        await waitFor(() => expect(backupApi.dropPrevious).toHaveBeenCalledWith('plant_before_restore_20260601_100000'));
+    });
+
     it('offers to reload the page only when the server has started again', async () => {
         const running = job({ id: 7, kind: 'restore', status: 'running', phase: 'swap', percent: 0 });
         const done = job({ id: 3, kind: 'restore' });
@@ -79,7 +95,7 @@ describe('backup section', () => {
     }, 15_000);
 
     it('asks the private key of an encrypted backup, and does not upload twice when it is wrong', async () => {
-        vi.mocked(backupApi.upload).mockResolvedValue('u1');
+        vi.mocked(backupApi.upload).mockImplementation(async (file, up) => { Object.assign(up, { id: 'u1', sent: file.size }); });
         vi.mocked(backupApi.restore).mockRejectedValueOnce(new Error('this key does not open this backup')).mockResolvedValueOnce(job({ kind: 'restore', status: 'running' }));
         show();
         fireEvent.change(await screen.findByTestId('restore-file'), { target: { files: [new File(['x'], 'openedge_x_20260101_030000.sql.gz.age')] } });
@@ -112,5 +128,22 @@ describe('backup section', () => {
         expect(vi.mocked(systemApi.updateSettings).mock.calls[0][0].backup).toMatchObject({
             backup_schedule: '0 3 * * *', backup_test_schedule: 'weekly', backup_s3_bucket: 'plant', backup_s3_addressing: 'auto', backup_s3_secret_key: '',
         });
+    });
+
+    it('switches automatic backups off even when the schedule stored is wrong', async () => {
+        show({ ...stored, backup_schedule: '0 3 * *', backup_s3_enabled: 'true', backup_s3_bucket: 'plant', backup_s3_retention_days: 'x' });
+        const save = () => screen.getByRole('button', { name: /^(salva|save)/i });
+        expect((await screen.findAllByRole('alert')).length).toBe(2);
+        fireEvent.click(screen.getByRole('switch', { name: /automatic/i }));
+        expect(save()).toHaveProperty('disabled', true); // the storage's days are still there to see
+        fireEvent.click(screen.getByRole('switch', { name: /s3/i }));
+        expect(screen.queryByRole('alert')).toBeNull();
+        fireEvent.click(save());
+        await waitFor(() => expect(systemApi.updateSettings).toHaveBeenCalled());
+        const sent = vi.mocked(systemApi.updateSettings).mock.calls[0][0].backup;
+        expect(sent).toMatchObject({ backup_enabled: 'false', backup_s3_enabled: 'false' });
+        // The server refuses what is not right, whether it is used or not.
+        expect(sent).not.toHaveProperty('backup_schedule');
+        expect(sent).not.toHaveProperty('backup_s3_retention_days');
     });
 });

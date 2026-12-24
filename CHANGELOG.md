@@ -53,8 +53,8 @@ How this file is kept (docs/development/RELEASES.md):
 
 - **Mosquitto 2.1.4.** Versions 2.1.0 to 2.1.2 can be taken over without a
   password (CVE-2026-110486). `make update` says so when it finds one, and
-  replaces it. Every third-party image now has a precise version, which `.env`
-  can override.
+  replaces it. Every third-party image now has a precise version; `.env` can
+  override those of the database, the broker, Redis and the proxies.
 
 - **Backups can be encrypted.** With an age public key in the settings only
   your private key, which OpenEdge never stores, opens them. The secret of the
@@ -78,7 +78,9 @@ How this file is kept (docs/development/RELEASES.md):
   the historian's own disk and are written, in order and with their own time,
   when it is back. The broker keeps each value until it is stored, so a
   restart or an update of the historian loses nothing, and a value delivered
-  twice is stored once.
+  twice is stored once. A database server that loses power or hangs, and closes
+  no connection, is noticed within seconds: before, the services waited for it
+  for as long as it lasted.
 
 - **The drivers' offline buffer survives updates and restarts**, on a volume
   per gateway deleted with the gateway; `SPOOL_MAX_BYTES` in `.env` has an
@@ -92,7 +94,9 @@ How this file is kept (docs/development/RELEASES.md):
   history. A device with its clock ahead no longer puts values in the future.
   A value that changes and returns within a moment (5, 6, 5) is kept.
   Calculated tags lose their good quality when the gateway they read from
-  goes away.
+  goes away. The availability in the OEE goes by time, not by how many values
+  were stored: a machine that is off for half the shift is available for half
+  of it.
 
 - **Sparkplug devices of other makers** that send metrics by number after
   their birth are stored, with the values of the birth; a birth that was
@@ -102,15 +106,17 @@ How this file is kept (docs/development/RELEASES.md):
 - **Automatic backups now really run.** The System page showed them as
   active, but no installation ever made one. They run every night at 03:00
   (server time) unless you choose another time; one missed because the server
-  was off starts a few minutes after it is back, and a failed one is tried
-  again ([docs/deploy/BACKUP.md](docs/deploy/BACKUP.md)).
+  was off starts a few minutes after it is back, and a failed or interrupted
+  one is reported and tried again. The clean-up of the history waits for a
+  backup to end instead of stopping data collection. The last good backup
+  cannot be deleted ([docs/deploy/BACKUP.md](docs/deploy/BACKUP.md)).
 
 - **A failed restore no longer empties the database or says it succeeded.**
   From the browser and from `make restore`, the backup is loaded into a new
   database and checked while the plant keeps working on the current one, and
-  only then takes its place; the previous one is kept. Files over 1 MB are no
-  longer refused with error 413, and an upload continues after a dropped
-  connection. The `.zip` files of earlier versions, and backups from an older
+  only then takes its place; the previous one is kept until you delete it, on
+  the same page. Files over 1 MB are no longer refused with error 413, and an
+  upload continues after a dropped connection. The `.zip` files of earlier versions, and backups from an older
   TimescaleDB, restore too. Services reload by themselves afterwards.
 
 - **`make update` updates OpenEdge.** It always stopped at its first step. It
@@ -165,6 +171,19 @@ How this file is kept (docs/development/RELEASES.md):
 
 - **HA: a server whose database is down or full gives up the virtual
   address.**
+
+- **Photos and files over 1 MB are accepted** in incidents, assessments, work
+  orders, synoptics, tag sheets and the asset inventory. The web server in
+  front refused them with error 413, whatever limit the page showed.
+
+- **MQTT logins and permissions are checked against what the broker has** at
+  every connection. A broker brought back with older files gets the current
+  passwords and permissions within a minute, and a restart of core-api no
+  longer disconnects everybody to set them again.
+
+- **A tag that stops sending raises its "communication lost" alarm** also when
+  it stops while core-api is off or restarting, and not when it is the server
+  that was away.
 
 - **Web interface.** The map draws its areas and lines again. The energy
   settings no longer show the name of a string instead of its text. After an
@@ -225,7 +244,8 @@ How this file is kept (docs/development/RELEASES.md):
   is ready must use `/ready`.
 
 - **Changes are refused while an upgrade of the database is incomplete.**
-  Reading, signing in, acknowledging alarms, backup and restore keep working;
+  Reading, signing in, acknowledging alarms, what stops, holds, aborts or
+  releases something in the plant, backup and restore keep working;
   `OPENEDGE_ALLOW_INCOMPLETE_SCHEMA=true` accepts changes anyway. core-api does
   not start on a database migrated by a newer major version, unless
   `OPENEDGE_ALLOW_NEWER_SCHEMA=true`.
@@ -235,9 +255,10 @@ How this file is kept (docs/development/RELEASES.md):
 
 - **With your own `mosquitto.conf`**, copy the queue and autosave settings of
   the new one: with the old ones values can still be lost. The broker holds up
-  to 200,000 values for the historian (it was 1,000), so give it
+  to 50,000 values for the historian (it was 1,000), and as many for every
+  other client with a persistent session, so give it
   `MOSQUITTO_MEM_LIMIT=512m`; the historian's own buffer takes up to 2 GB of
-  disk. A client's persistent MQTT session is forgotten after 14 days of
+  disk. A client's persistent MQTT session is forgotten after a day of
   absence.
 
 - **`monitoring/alertmanager.yml` is no longer read.** Channels are set in
@@ -245,8 +266,21 @@ How this file is kept (docs/development/RELEASES.md):
   `monitoring/alertmanager/custom.yml`. If `METRICS_TOKEN` is set, `/metrics`
   requires it: give it to any Prometheus of your own.
 
-- **HA pairs**: install the new `keepalived.conf`, and update the standby
-  first.
+- **HA pairs**: install the new `keepalived.conf` and its two scripts, which
+  now go outside the checkout (`deploy/ha/keepalived.conf.example`): where
+  OpenEdge's folder belongs to an operator, keepalived was not running them.
+  Update the standby first, then stop keepalived on it while the active server
+  is updated.
+
+- **`make` and `make install-service` use the compose files the installation
+  runs with.** On a VPS, a pair or a server with a serial port, commands such as
+  `make monitoring-up` or a start at boot used `docker-compose.yml` alone.
+  `make vps-up` now writes `COMPOSE_FILE` in `.env`; on a pair add it by hand
+  ([docs/deploy/HIGH_AVAILABILITY.md](docs/deploy/HIGH_AVAILABILITY.md)).
+
+- **`backup-to-usb.sh` stops when the destination is on the server's own disk**,
+  which is what a NAS that is not mounted looks like (`--same-disk` allows it),
+  and deletes the copies older than `BACKUP_RETENTION_DAYS`.
 
 - **Report retention now takes effect**: archived reports older than the
   configured days (365 by default) are deleted after the update. Raise it
@@ -338,6 +372,12 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Added
 
+- **The server's own state from the command line and for agents.** `openedge
+  system problems`, `system backups` (`--files`), `system backup-now`, `system
+  schema` and `system notifications`; the same as the MCP tools
+  `get_server_state` and `run_backup`. For global administrators. Restoring
+  and deleting backups are not offered to agents.
+
 - **Backup status page**: last result, next run, list of files, progress of a
   backup or a restore. Off-site copy to S3-compatible storage with its own
   retention, a connection test and restore directly from the remote copy. Once
@@ -354,16 +394,18 @@ How this file is kept (docs/development/RELEASES.md):
 
 - **OpenEdge checks itself**, also without the monitoring stack: database,
   broker, Redis, historian, lost values, disk space, backups and clock. It
-  tells the operators on the alarm notification channels when a problem starts
-  and when it is over; the Diagnostics page shows the current state, and a
-  card for the last upgrade of the database.
+  tells the operators on the alarm notification channels when a problem starts,
+  again if at that moment nobody could be told (no channel yet, a maintenance
+  window), and when it is over if notices of recovery are on; the Diagnostics
+  page shows the current state, and a card for the last upgrade of the
+  database.
 
 - **Settings → System → Notifications shows what each channel delivered**:
   queued, sent, failed and the last error.
 
 - **Alerts of the monitoring stack by email, Slack, Teams, Telegram, PagerDuty
   or webhook**, set in `.env`, with a heartbeat to an outside service that
-  tells you when the whole server is down. 50 rules, each with its test and a
+  tells you when the whole server is down. 51 rules, each with its test and a
   guide of what to do ([docs/deploy/MONITORING.md](docs/deploy/MONITORING.md));
   `make monitoring-test-alert` says which channels received a test.
 
@@ -373,7 +415,15 @@ How this file is kept (docs/development/RELEASES.md):
   `HISTORIAN_SPOOL_MAX_DAYS` (7).
 
 - `test/load/outage.sh` stops the database, the broker and the historian under
-  load and counts every value: 114,937 of 114,937 arrived.
+  load, freezes the database, and counts every value: 319,859 of 319,859
+  arrived.
+
+- **`DB_MIGRATION_USER` and `DB_MIGRATION_PASSWORD`**: core-api can work with a
+  database role that reads and writes but cannot change a table or switch off
+  the triggers of the audit log; the owner's is used for upgrades and backups
+  ([docs/modules/COMPLIANCE.md](docs/modules/COMPLIANCE.md)). The PostgreSQL
+  extension `pg_trgm` is no longer required: without it some searches are
+  slower.
 
 - **Assessment catalog of the ACN baseline security measures** (`acn_base`,
   module `assessment`; [docs/modules/ASSESSMENT.md](docs/modules/ASSESSMENT.md)).
@@ -389,6 +439,31 @@ How this file is kept (docs/development/RELEASES.md):
   total, and measure › requirement › status › evidence. It is a
   self-assessment, not a statement of conformity. The NIS2 catalog and its
   reports now say that their score does not measure the ACN baseline.
+- **NIS2 registers** (pack Sicurezza OT e NIS2, module `nis2_registers`;
+  [docs/modules/NIS2_REGISTERS.md](docs/modules/NIS2_REGISTERS.md)). What the
+  Italian authority (ACN) can ask an entity to show, on one page with five
+  tabs. **Duties**: the ACN calendar as a versioned data file (registration,
+  annual update, categorisation of activities, changes within 14 days, CSIRT
+  referent, and the 9 and 18 months from the notice of listing, with the dates
+  set for the entities listed in 2026), each with its legal source, owner,
+  state and receipt; plus the organization's own duties. **Documents** the
+  management bodies approve: versions with SHA-256, approval with name, role
+  and date, next review; an approved version cannot change, and with the
+  Compliance pack its approval is an electronic signature (`record.approve`).
+  **Suppliers**: relevance (ICT, non-fungible) with the reason, remote access,
+  linked OT assets, contract clauses, risk reviews; CSV with the fields of the
+  annual update, import from CSV or XLSX. **Training** log with coverage per
+  role group. **Activities and services** with ACN macro-area, relevance
+  category, RTO/RPO and the expected service levels of the NIS2 settings. One
+  reminder a day with what falls due, to the incident team's contacts and to
+  the owners; on by default only for essential and important entities, and
+  nothing already overdue is sent after an upgrade.
+  `GET /api/nis2-registers/evidence` gives the facts per ACN measure code.
+  Report template `nis2-registers` (PDF/XLSX), `openedge nis2 …`, 13 MCP
+  tools: an agent never closes a duty, attaches a receipt or approves a
+  document. References not checked on an official text are marked "to be
+  verified"; not legal advice, and using the registers does not make anyone
+  compliant.
 
 - **MCP code mode** (`openedge mcp --mode code`; docs/reference/MCP.md).
   Two tools instead of about 300: `search` finds operations in the catalog,

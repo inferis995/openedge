@@ -13,6 +13,8 @@
 #   --no-fetch         the new code (or the new images, loaded with docker load) is
 #                      already on this server: for a plant without internet
 #   --no-backup        no backup first (NOT recommended)
+#   --standby-paused   on the active server of a pair: keepalived is stopped on the
+#                      standby, which would otherwise take over during the restart
 #   --timeout SECONDS  how long the new version may take to be ready (default 900: a
 #                      large database can need minutes for its migrations)
 #
@@ -28,7 +30,7 @@ export OE_TAG=UPDATE
 # shellcheck source-path=SCRIPTDIR source=lib/common.sh
 . "$(cd "$(dirname "$0")" && pwd)/lib/common.sh"
 
-CHECK=0 YES=0 BACKUP=1 FETCH=1 TO="" MODE=update ROLLBACK_DB=0 TIMEOUT=900
+CHECK=0 YES=0 BACKUP=1 FETCH=1 PAUSED=0 TO="" MODE=update ROLLBACK_DB=0 TIMEOUT=900
 STATE_DIR="${OE_ROOT}/backups/.update"
 STATE="${STATE_DIR}/state"
 STAMP=$(date +%Y%m%d%H%M%S)
@@ -42,6 +44,7 @@ parse_args() {
             --yes | -y)    YES=1; shift ;;
             --no-backup)   BACKUP=0; shift ;;
             --no-fetch)    FETCH=0; shift ;;
+            --standby-paused) PAUSED=1; shift ;;
             --to)          TO=${2:?--to needs a version}; shift 2 ;;
             --rollback)    MODE=rollback; shift ;;
             --rollback-db) ROLLBACK_DB=1; shift ;;
@@ -397,6 +400,7 @@ start_and_check() {
     [ $rc = 0 ] || "${COMPOSE[@]}" up -d --remove-orphans || return 1
     all_up "${SERVICES[@]}" || return 1
     log "core-api is ready and every service is up."
+    bash "${OE_ROOT}/monitoring/reload.sh" || true
     replace_drivers
     (pg_connect) || return 1
     pg_connect
@@ -527,6 +531,13 @@ ${answer}
     [ "$(pg_sql postgres 'SELECT pg_is_in_recovery()')" = f ] || STANDBY=1
     [ "$STANDBY" = 1 ] || [ "$(recent_values "$(pg_sql "$PGDB" "SELECT now() - interval '5 minutes'")")" = 0 ] || FLOWING=1
     mapfile -t SERVICES < <(project_ps --filter status=running --format '{{.Label "com.docker.compose.service"}}' | sort -u)
+    # One that is not well today (the forecaster without its model) says nothing about the
+    # new version: the update does not wait for it.
+    ILL=$(project_ps --filter health=unhealthy --format '{{.Label "com.docker.compose.service"}}' | sort -u)
+    if [ -n "$ILL" ]; then
+        warn "already not healthy before the update: $(tr '\n' ' ' <<< "$ILL")"
+        mapfile -t SERVICES < <(printf '%s\n' "${SERVICES[@]}" | grep -vxF -- "$ILL")
+    fi
 
     free=$(free_bytes "$(docker info -f '{{.DockerRootDir}}' 2>/dev/null)" 2>/dev/null) || free=""
     if [ -n "$free" ] && [ "$free" -lt $((6 * 1024 * 1024 * 1024)) ] && [ "${UPDATE_SKIP_SPACE_CHECK:-0}" != 1 ]; then
@@ -535,6 +546,14 @@ ${answer}
     fi
     [ "$YES" = 1 ] || ask "Update now? The web UI and the data collection stop for a minute or two." ||
         die "nothing was done (--yes to update without asking)."
+
+    # The database is restarted, and for longer than keepalived waits.
+    if [ "$STANDBY" = 0 ] && [ "$(docker exec "$(service_container core-api)" printenv OPENEDGE_HA_MODE 2>/dev/null)" = replica ] && [ "$PAUSED" = 0 ]; then
+        warn "this is the active server of a pair. While it restarts, the standby would take over and
+       this server would have to be rebuilt. On the standby: sudo systemctl stop keepalived
+       and when this has finished: sudo systemctl start keepalived"
+        ask "Is keepalived stopped on the standby?" || die "nothing was done (--standby-paused once it is stopped)."
+    fi
 
     if [ "$BACKUP" = 0 ]; then warn "no backup taken (--no-backup)."
     elif [ "$STANDBY" = 1 ]; then log "No backup: this is the standby, the database is backed up on the active server."

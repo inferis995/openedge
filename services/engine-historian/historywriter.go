@@ -78,6 +78,9 @@ type historyWriter struct {
 	// milliseconds each, and a batch that times out would time out forever.
 	chunk atomic.Int64
 
+	// insertTimeout is how long one INSERT may take. Until it is over nobody
+	// knows whether PostgreSQL is slow or gone, and what arrives meanwhile
+	// waits in memory and in the broker's queue.
 	insertTimeout time.Duration
 }
 
@@ -126,7 +129,7 @@ type message struct {
 
 func newHistoryWriter(db *sql.DB) *historyWriter {
 	w := &historyWriter{db: db, in: make(chan historyRow, 100000), maxBatch: 5000, maxDelay: 200 * time.Millisecond,
-		insertTimeout: 30 * time.Second, kick: make(chan struct{}, 1), health: newHealth()}
+		insertTimeout: 10 * time.Second, kick: make(chan struct{}, 1), health: newHealth()}
 	w.ctx, w.giveUp = context.WithCancel(context.Background())
 	w.replaying, w.stopReplaying = context.WithCancel(w.ctx)
 	return w
@@ -353,41 +356,39 @@ func (w *historyWriter) store(ctx context.Context, batch []historyRow) error {
 			rows = append(rows, &r.rows[j])
 		}
 	}
-	for len(rows) > 0 {
-		n := sameHour(rows)
-		if err := w.insertAll(ctx, rows[:n]); err != nil {
+	for _, hour := range byHour(rows) {
+		if err := w.insertAll(ctx, hour); err != nil {
 			return err
 		}
-		rows = rows[n:]
 	}
 	w.health.writeWorked()
 	return nil
 }
 
-// sameHour is how many rows, from the first, are within an hour of each other.
-// They share a transaction; others do not. The aggregates behind the charts
-// are recomputed over everything between the oldest and the newest row of a
-// transaction, so one late value committed with the live ones would have all
-// the time in between computed again.
-func sameHour(rows []*historyRow) int {
-	oldest, newest := rows[0].at, rows[0].at
-	for i, r := range rows {
-		if r.at.Before(oldest) {
-			oldest = r.at
+// byHour divides rows by the hour they are of, each part in the order they
+// came. The rows of an hour share a transaction; others do not. The aggregates
+// behind the charts are recomputed over everything between the oldest and the
+// newest row of a transaction, so one late value committed with the live ones
+// would have all the time in between computed again.
+func byHour(rows []*historyRow) [][]*historyRow {
+	var parts [][]*historyRow
+	part := map[int64]int{}
+	for _, r := range rows {
+		h := r.at.Unix() / 3600
+		i, ok := part[h]
+		if !ok {
+			i = len(parts)
+			part[h], parts = i, append(parts, nil)
 		}
-		if r.at.After(newest) {
-			newest = r.at
-		}
-		if newest.Sub(oldest) > time.Hour {
-			return i
-		}
+		parts[i] = append(parts[i], r)
 	}
-	return len(rows)
+	return parts
 }
 
 func (w *historyWriter) insertAll(ctx context.Context, rows []*historyRow) error {
 	for len(rows) > 0 {
 		n := min(len(rows), int(max(1, w.chunk.Load())))
+		began := time.Now()
 		err := w.insert(ctx, rows[:n])
 		if refused(err) {
 			err = w.insertGood(ctx, rows[:n], err)
@@ -398,7 +399,10 @@ func (w *historyWriter) insertAll(ctx context.Context, rows []*historyRow) error
 			}
 			return err
 		}
-		w.chunk.Store(int64(min(w.maxBatch, 2*max(n, int(w.chunk.Load())))))
+		// More at a time again, if as many could take twice as long and more.
+		if time.Since(began) < w.insertTimeout/4 {
+			w.chunk.Store(int64(min(w.maxBatch, 2*max(n, int(w.chunk.Load())))))
+		}
 		rows = rows[n:]
 	}
 	return nil

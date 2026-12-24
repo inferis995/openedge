@@ -6,6 +6,7 @@
         "fail_refused": "{{host}} answers, but there is no broker on port {{port}} (connection refused).",
         "fail_timeout": "No answer from {{host}}:{{port}}: a firewall blocks the port, or the address is wrong.",
         "fail_tls": "The broker wants different encryption: TLS failed or was not expected.",
+        "fail_password_needed": "The address or the user name is not the saved one, so the saved password was not sent: enter it to run the test.",
         "fail_auth": "The broker refused the user name or password.",
         "fail_error": "Connection failed.",
         "tls_hint": "TLS is used automatically on port 8883. If the broker requires it on another port, use 8883.",

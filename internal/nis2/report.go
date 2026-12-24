@@ -162,7 +162,7 @@ func renderReport(ctx context.Context, env *reports.SectionEnv, p SectionParams)
 	} else {
 		head = append(head, w.w("Bozza non inviata, preparata dal registro dell'incidente.", "Draft, not submitted, prepared from the incident record."))
 		if d.DueAt != nil {
-			head = append(head, w.w("Scadenza: ", "Deadline: ")+d.DueAt.Format("2006-01-02 15:04 UTC"))
+			head = append(head, w.w("Scadenza: ", "Deadline: ")+d.DueAt.UTC().Format("2006-01-02 15:04 UTC"))
 		}
 	}
 	b.Text = strings.Join(head, "\n")
@@ -176,7 +176,14 @@ func renderReport(ctx context.Context, env *reports.SectionEnv, p SectionParams)
 					v = w.w("— MANCANTE (obbligatorio)", "— MISSING (required)")
 				}
 			}
-			t.Rows = append(t.Rows, []reports.Cell{cellT(f.Label), cellT(v)})
+			// A row shows six lines at most: a long text takes several.
+			for i, part := range reports.CutParts(v, reports.WrappedCell) {
+				label := f.Label
+				if i > 0 {
+					label = ""
+				}
+				t.Rows = append(t.Rows, []reports.Cell{cellT(label), cellT(part)})
+			}
 		}
 		return t
 	}

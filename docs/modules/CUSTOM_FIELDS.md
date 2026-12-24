@@ -321,8 +321,10 @@ dell'organizzazione sono lette una volta, si tengono le prime 200). Ogni
 indice inizia con l'organizzazione, così i dati di un tenant non rallentano
 mai gli elenchi di un altro. `internal/customfields/db_test.go` verifica con
 `EXPLAIN` che ogni tipo di filtro sia risolvibile dal suo indice. Senza
-`pg_trgm` (l'immagine TimescaleDB e i pacchetti PostgreSQL lo includono) la
-ricerca funziona comunque, leggendo i valori dell'organizzazione.
+`pg_trgm` (l'immagine TimescaleDB e i pacchetti PostgreSQL lo includono;
+crearlo richiede il diritto `CREATE` sul database) la ricerca funziona
+comunque, leggendo i valori dell'organizzazione: l'aggiornamento del database
+lo segnala come avviso, non come errore.
 
 ## Test
 

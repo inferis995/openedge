@@ -136,7 +136,7 @@ export default function IncidentDetailPage() {
                         <TabsContent value="reports"><ReportsTab org={org} x={x} manager={manager} onDone={invalidate} /></TabsContent>
                         <TabsContent value="lessons"><LessonsTab key={x.updated_at} x={x} manager={manager} onSave={(b) => update.mutate(b)} saving={update.isPending} /></TabsContent>
                     </Tabs>
-                    <StatusDialog key={statusNote?.to ?? 'none'} to={statusNote?.to ?? null} onClose={() => setStatusNote(null)}
+                    <StatusDialog key={statusNote?.to ?? 'none'} to={statusNote?.to ?? null} owed={x.deadlines.filter((d) => d.required && !d.submitted_at && d.state !== 'condition').map((d) => d.stage)} onClose={() => setStatusNote(null)}
                         onConfirm={(note) => { if (statusNote) update.mutate({ status: statusNote.to, note }); setStatusNote(null); }} />
                     <ConfirmDialog open={confirmDelete} onCancel={() => setConfirmDelete(false)} title={t('nis2.delete_title')} description={t('nis2.delete_help')}
                         confirmLabel={t('common.delete')} destructive onConfirm={() => { setConfirmDelete(false); remove.mutate(); }} />
@@ -146,7 +146,7 @@ export default function IncidentDetailPage() {
     );
 }
 
-function StatusDialog({ to, onClose, onConfirm }: { to: IncidentStatus | null; onClose: () => void; onConfirm: (note: string) => void }) {
+function StatusDialog({ to, owed, onClose, onConfirm }: { to: IncidentStatus | null; owed: Stage[]; onClose: () => void; onConfirm: (note: string) => void }) {
     const { t } = useTranslation();
     const [note, setNote] = useState('');
     const needs = to === 'dismissed';
@@ -157,6 +157,11 @@ function StatusDialog({ to, onClose, onConfirm }: { to: IncidentStatus | null; o
                     <DialogTitle>{to ? t('nis2.status_to', { status: t(`nis2.status.${to}`) }) : ''}</DialogTitle>
                     <DialogDescription>{needs ? t('nis2.dismiss_help') : t('nis2.status_note_help')}</DialogDescription>
                 </DialogHeader>
+                {to === 'closed' && owed.length > 0 && (
+                    <p role="note" className="rounded-md bg-status-warning/10 p-2 text-sm">
+                        {t('nis2.close_owed', { list: [...new Set(owed)].map((s) => t(`nis2.stage.${s}`)).join(', ') })}
+                    </p>
+                )}
                 <Textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} aria-label={t('nis2.note')} />
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
@@ -354,9 +359,11 @@ function DetailsTab({ org, x, meta, manager, onSave, saving }: {
             affected: { services: f.services, description: f.affectedDesc }, impact,
             assets: f.assets.filter((a) => a.label.trim()), iocs: f.iocs.filter((i) => i.value.trim()), handler_user_id: f.handler,
         };
-        // The fields hold minutes: a time nobody touched keeps its seconds.
-        if (!sameTime('detected')) body.detected_at = fromLocalInput(f.detected);
-        if (!sameTime('aware') && !clockLocked) body.aware_at = fromLocalInput(f.aware);
+        // The fields hold minutes: a time nobody touched keeps its seconds, and
+        // two that show the same minute are the same time.
+        const together = f.aware === f.detected;
+        if (!sameTime('detected')) body.detected_at = together && sameTime('aware') ? x.aware_at : fromLocalInput(f.detected);
+        if (!sameTime('aware') && !clockLocked) body.aware_at = together && sameTime('detected') ? x.detected_at : fromLocalInput(f.aware);
         if (f.occurred) body.occurred_at = fromLocalInput(f.occurred);
         if (f.resolved) body.resolved_at = fromLocalInput(f.resolved);
         onSave(body);

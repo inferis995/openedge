@@ -69,6 +69,7 @@
     },
     "status_to": "Status: {{status}}",
     "status_note_help": "A note for the timeline (optional).",
+    "close_owed": "Still to be sent: {{list}}. Closing the incident does not cancel them: the reminders go on until you record them.",
     "dismiss_help": "Say why it is not an incident: it stays in the timeline.",
     "severity": {
       "low": "Low",
@@ -161,7 +162,7 @@
       "met": "sent on time",
       "late": "sent late",
       "waiting": "waiting",
-      "to_send": "send now",
+      "to_send": "send without delay",
       "condition": "to assess"
     },
     "send_now": "What to send now",
@@ -265,7 +266,7 @@
     },
     "rcp": {
       "question": "Tell the recipients of the services?",
-      "help": "When the incident can affect the services provided, their recipients are told without undue delay, with what they can do about it.",
+      "help": "When the incident can affect the services provided, their recipients are told without undue delay, with what they can do about it: where appropriate and possible, after hearing the CSIRT, or when the authority orders it.",
       "who": "Whom to tell",
       "advice": "What they can do to protect themselves"
     },

@@ -90,6 +90,12 @@ func (s *Store) ListReports(ctx context.Context, org int, id int64) ([]ReportRef
 
 // DraftOf builds a stage's draft of an incident from the database.
 func (s *Store) DraftOf(ctx context.Context, org int, id int64, stage, lang string, a *Actor) (*Draft, error) {
+	return s.draft(ctx, org, id, stage, lang, a, nil)
+}
+
+// draft is DraftOf, for a report already sent at sentAt when it is not nil:
+// recorded the day after, a notice sent in time was still in time.
+func (s *Store) draft(ctx context.Context, org int, id int64, stage, lang string, a *Actor, sentAt *time.Time) (*Draft, error) {
 	if !ValidStage(stage) {
 		return nil, invalid("stage: %s", strings.Join(Stages, ", "))
 	}
@@ -117,7 +123,7 @@ func (s *Store) DraftOf(ctx context.Context, org int, id int64, stage, lang stri
 		return nil, err
 	}
 	return BuildDraft(&DraftInput{Incident: x, Settings: st, Actions: actions, Events: events, Evidence: ev, Reports: x.Reports,
-		Stage: stage, Lang: lang, Loc: s.Location(ctx, org), Now: s.now()}), nil
+		Stage: stage, Lang: lang, Loc: s.Location(ctx, org), Now: s.now(), SentAt: sentAt}), nil
 }
 
 // SubmitInput records that a report was submitted to the authority.
@@ -183,7 +189,7 @@ func (s *Store) Submit(ctx context.Context, org int, id int64, in *SubmitInput, 
 	if at.Before(x.AwareAt) && (in.Stage != StageGDPR || x.Impact.PersonalDataAwareAt == nil || at.Before(*x.Impact.PersonalDataAwareAt)) {
 		return nil, invalid("submitted_at is before the incident's awareness time")
 	}
-	d, err := s.DraftOf(ctx, org, id, in.Stage, in.Language, a)
+	d, err := s.draft(ctx, org, id, in.Stage, in.Language, a, &at)
 	if err != nil {
 		return nil, err
 	}

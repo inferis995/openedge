@@ -9,9 +9,17 @@ import (
 )
 
 // spy records what the operators would have been told.
-type spy struct{ said []string }
+type spy struct {
+	said []string
+	away bool // nobody to tell
+}
 
-func (s *spy) Problem(p *Problem)  { s.said = append(s.said, p.Severity+" "+p.Key) }
+func (s *spy) Problem(p *Problem, done func(told bool)) {
+	if !s.away {
+		s.said = append(s.said, p.Severity+" "+p.Key)
+	}
+	done(!s.away)
+}
 func (s *spy) Resolved(p *Problem) { s.said = append(s.said, "resolved "+p.Key) }
 
 // memory is a Store that survives the Watcher, as the database does.
@@ -27,7 +35,7 @@ func (m *memory) Open(context.Context) ([]Problem, error) {
 	var out []Problem
 	for _, p := range m.rows {
 		if p.ResolvedAt == nil {
-			out = append(out, Problem{Key: p.Key, Severity: p.Severity, Message: p.Message, StartedAt: p.StartedAt})
+			out = append(out, Problem{Key: p.Key, Severity: p.Severity, Message: p.Message, StartedAt: p.StartedAt, told: p.told})
 		}
 	}
 	return out, nil
@@ -198,4 +206,31 @@ func TestACheckIsNotRunBeforeItsTime(t *testing.T) {
 	if len(w.Status()) != 1 {
 		t.Fatal("the page loses it between two looks")
 	}
+}
+
+// In a maintenance window, or before the first channel is set up, a problem
+// waits: it is told when somebody can be, once, also across a restart.
+func TestAProblemNobodyCouldBeToldOf(t *testing.T) {
+	var level Level
+	s, db := &spy{away: true}, &memory{}
+	w := New(one(&level, 1, 1), db, s)
+	at := scan(w, &level, start, Critical, Critical)
+	expect(t, s)
+
+	w = New(one(&level, 1, 1), db, s) // core-api restarts
+	at = scan(w, &level, at, Critical)
+	expect(t, s)
+	s.away = false
+	at = scan(w, &level, at, Critical, Critical, Critical)
+	expect(t, s, "critical x")
+	w = New(one(&level, 1, 1), db, s)
+	at = scan(w, &level, at, Critical, OK)
+	expect(t, s, "critical x", "resolved x")
+
+	// Over before anybody could be told: there is nothing to take back.
+	s.said, s.away = nil, true
+	at = scan(w, &level, at, Warning)
+	s.away = false
+	scan(w, &level, at, OK)
+	expect(t, s)
 }

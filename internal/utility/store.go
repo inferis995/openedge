@@ -350,12 +350,10 @@ type ArrivalTracker struct {
 type Arrival struct {
 	At     time.Time
 	Source time.Time
-	Good   time.Time // when the last good one arrived
 }
 
-// Observe records a value of tag id carrying ts (ms since the epoch), and
-// whether it is good.
-func (a *ArrivalTracker) Observe(id int, ts int64, good bool) {
+// Observe records a value of tag id carrying ts (ms since the epoch).
+func (a *ArrivalTracker) Observe(id int, ts int64) {
 	if a == nil {
 		return
 	}
@@ -363,13 +361,22 @@ func (a *ArrivalTracker) Observe(id int, ts int64, good bool) {
 	if ts > 0 {
 		src = time.UnixMilli(ts)
 	}
-	now := time.Now()
-	next := Arrival{At: now, Source: src, Good: now}
-	if !good {
-		last, _ := a.Get(id)
-		next.Good = last.Good
+	a.m.Store(id, Arrival{At: time.Now(), Source: src})
+}
+
+// Kept records a value the broker had kept: when it first arrived is not
+// known, and it says less than anything seen arriving. It counts as arrived at
+// the time it carries, never later than now.
+func (a *ArrivalTracker) Kept(id int, ts int64) {
+	if a == nil || ts <= 0 {
+		return
 	}
-	a.m.Store(id, next)
+	src := time.UnixMilli(ts)
+	at := src
+	if now := time.Now(); at.After(now) {
+		at = now
+	}
+	a.m.LoadOrStore(id, Arrival{At: at, Source: src})
 }
 
 // Get is a tag's last arrival.

@@ -16,7 +16,7 @@ type DBStore struct {
 
 const storeTimeout = 5 * time.Second
 
-const problemColumns = `key, severity, value, message, started_at, resolved_at`
+const problemColumns = `key, severity, value, message, started_at, resolved_at, told`
 
 // Open returns the problems not over yet.
 func (s *DBStore) Open(ctx context.Context) ([]Problem, error) {
@@ -41,7 +41,7 @@ func (s *DBStore) query(ctx context.Context, q string, args ...any) ([]Problem, 
 	out := []Problem{}
 	for rows.Next() {
 		var p Problem
-		if err := rows.Scan(&p.Key, &p.Severity, &p.Value, &p.Message, &p.StartedAt, &p.ResolvedAt); err != nil {
+		if err := rows.Scan(&p.Key, &p.Severity, &p.Value, &p.Message, &p.StartedAt, &p.ResolvedAt, &p.told); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -54,10 +54,10 @@ func (s *DBStore) Save(ctx context.Context, p *Problem) error {
 	ctx, cancel := context.WithTimeout(ctx, storeTimeout)
 	defer cancel()
 	_, err := s.DB.ExecContext(ctx, `
-		INSERT INTO system_problems (node, key, severity, value, message, started_at, resolved_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		INSERT INTO system_problems (node, key, severity, value, message, started_at, resolved_at, told)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		ON CONFLICT (node, key, started_at) DO UPDATE SET severity = EXCLUDED.severity,
-			value = EXCLUDED.value, message = EXCLUDED.message, resolved_at = EXCLUDED.resolved_at`,
-		s.Node, p.Key, p.Severity, p.Value, p.Message, p.StartedAt, p.ResolvedAt)
+			value = EXCLUDED.value, message = EXCLUDED.message, resolved_at = EXCLUDED.resolved_at, told = EXCLUDED.told`,
+		s.Node, p.Key, p.Severity, p.Value, p.Message, p.StartedAt, p.ResolvedAt, p.told)
 	return err
 }

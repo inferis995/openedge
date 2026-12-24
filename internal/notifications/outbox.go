@@ -47,10 +47,12 @@ const (
 	keepFailed  = "30 days"
 	memoryQueue = 500
 
-	// How many may wait in one channel. Critical ones have more room, so
-	// that a storm of warnings does not take their place.
+	// How many of one organization may wait in one channel. Critical ones
+	// have more room, so that a storm of warnings does not take their place.
 	maxPending         = 2000
 	maxPendingCritical = 10000
+	// Of all the organizations together: this many times as much.
+	maxPendingAll = 10
 )
 
 // queued is one notification for one channel.
@@ -135,9 +137,10 @@ func (d *Dispatcher) persist(e *Event, channels []string, attempts int, wait tim
 		INSERT INTO notification_outbox (org_id, channel, subject_key, critical, event, attempts, next_attempt_at)
 		SELECT $1, c, $3, $4, $5, $6, NOW() + make_interval(secs => $7)
 		FROM unnest($2::text[]) c
-		WHERE (SELECT COUNT(*) FROM notification_outbox p WHERE p.channel = c AND p.status = 'pending') < $8
+		WHERE (SELECT COUNT(*) FILTER (WHERE p.org_id = $1) < $8 AND COUNT(*) < $9
+		       FROM notification_outbox p WHERE p.channel = c AND p.status = 'pending')
 		RETURNING channel`,
-		e.OrgID, pq.Array(channels), dedupKey(e), isCritical(e), body, attempts, wait.Seconds(), limit)
+		e.OrgID, pq.Array(channels), dedupKey(e), isCritical(e), body, attempts, wait.Seconds(), limit, limit*maxPendingAll)
 	if err != nil {
 		return nil, err
 	}
@@ -218,6 +221,9 @@ func (d *Dispatcher) due(channel string) bool {
 
 // deliverNext sends the channel's next due notification. false: none.
 func (d *Dispatcher) deliverNext(channel string) bool {
+	if d.settingsUnread() {
+		return false // not the same as a channel that is not configured
+	}
 	q := d.claimMemory(channel)
 	if q == nil {
 		var err error

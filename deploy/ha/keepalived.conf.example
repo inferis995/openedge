@@ -1,6 +1,10 @@
 # /etc/keepalived/keepalived.conf on both servers (docs/deploy/HIGH_AVAILABILITY.md).
 # The virtual address is what users, edge boxes and DNS use. state BACKUP
 # and nopreempt on both: a repaired server does not take the address back.
+# The two scripts are run as root, and only if no other user can change them: install
+# them outside the checkout, and look for "disabling" in the log after the start.
+#   sudo install -D -o root -g root -m 755 -t /usr/local/libexec/openedge \
+#        deploy/ha/ha-check.sh deploy/ha/ha-notify.sh
 global_defs {
     script_user root
     enable_script_security
@@ -9,9 +13,10 @@ global_defs {
 vrrp_script openedge_alive {
     # The server can serve, whatever its role: core-api answers and its database is
     # a working standby or a primary that can write. Needs script_user root (or a user
-    # of the docker group) in global_defs. Three failures in a row, about 15 seconds,
-    # so that a restart of the database does not move the plant.
-    script "/opt/openedge/deploy/ha/ha-check.sh"
+    # of the docker group) in global_defs. Three failures in a row, about 15 seconds:
+    # an update of the active server takes longer, so stop keepalived on the standby
+    # meanwhile.
+    script "/usr/local/libexec/openedge/ha-check.sh"
     interval 5
     timeout 10
     fall 3
@@ -35,6 +40,6 @@ vrrp_instance OPENEDGE {
     track_script {
         openedge_alive
     }
-    notify_master "/opt/openedge/deploy/ha/ha-notify.sh master"
-    notify_backup "/opt/openedge/deploy/ha/ha-notify.sh backup"
+    notify_master "/usr/local/libexec/openedge/ha-notify.sh master"
+    notify_backup "/usr/local/libexec/openedge/ha-notify.sh backup"
 }

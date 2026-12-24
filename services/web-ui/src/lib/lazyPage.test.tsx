@@ -6,8 +6,14 @@ import { lazyPage, loadPart } from './lazyPage';
 
 const FLAG = 'openedge.chunk-reload';
 
-beforeEach(() => sessionStorage.clear());
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+const server = vi.fn();
+
+beforeEach(() => {
+    sessionStorage.clear();
+    server.mockReset().mockResolvedValue({ ok: true });
+    vi.stubGlobal('fetch', server);
+});
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('loadPart', () => {
     const gone = () => Promise.reject(new Error('Failed to fetch dynamically imported module'));
@@ -27,6 +33,17 @@ describe('loadPart', () => {
         sessionStorage.setItem(FLAG, String(Date.now() - 3_600_000));
         void loadPart(gone, reload);
         await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(2));
+    });
+
+    it('keeps the open application when the server does not answer', async () => {
+        const reload = vi.fn();
+        server.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce({ ok: false });
+        await expect(loadPart(gone, reload)).rejects.toThrow('Failed to fetch dynamically');
+        await expect(loadPart(gone, reload)).rejects.toThrow('Failed to fetch dynamically');
+        vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+        await expect(loadPart(gone, reload)).rejects.toThrow('Failed to fetch dynamically');
+        expect(reload).not.toHaveBeenCalled();
+        expect(sessionStorage.getItem(FLAG)).toBeNull(); // back at once when it answers
     });
 
     it('does not reload when nothing can remember that it did', async () => {

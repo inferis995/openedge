@@ -119,7 +119,7 @@ func TestDuties(t *testing.T) {
 		gdpr, recip string // states, "" = not listed
 	}{
 		{"nothing answered", "", "", nil, nil, DeadlineCondition, DeadlineCondition},
-		{"not significant, nothing answered", "", "", &no, nil, "", ""},
+		{"not significant, nothing answered", "", "", &no, nil, DeadlineCondition, ""},
 		// Personal data do not depend on NIS2.
 		{"not significant, personal data", AnsYes, "", &no, nil, DeadlinePending, ""},
 		{"not significant, not known yet", AnsUnknown, "", &no, nil, DeadlineCondition, ""},
@@ -195,6 +195,13 @@ func TestDraftsOfTheOtherNotices(t *testing.T) {
 	if d = draft(StageGDPR, aware.Add(73*time.Hour)); strings.Join(d.Missing, ",") != "delay" {
 		t.Errorf("after 72 hours: missing %v", d.Missing)
 	}
+	// Sent in time and recorded later: there is no delay to explain.
+	at := aware.Add(70 * time.Hour)
+	x.Deadlines = x.timeline(nil, time.UTC, aware.Add(80*time.Hour))
+	if d = BuildDraft(&DraftInput{Incident: x, Settings: st, Stage: StageGDPR, Lang: "it", Loc: time.UTC, Now: aware.Add(80 * time.Hour), SentAt: &at,
+		Actions: []Action{{Title: "Credenziali revocate", Status: "done", Phase: "containment"}}}); !d.Complete {
+		t.Errorf("sent after 70 hours, recorded after 80: missing %v", d.Missing)
+	}
 	d = draft(StageRecipients, aware.Add(time.Hour))
 	if got := strings.Join(d.Missing, ","); got != "affected,recipients,advice" {
 		t.Errorf("recipients: missing %s", got)
@@ -254,5 +261,26 @@ func TestImpactAndServiceLevelsAreChecked(t *testing.T) {
 	got, err := checkServiceLevels([]ServiceLevel{{Name: " Linea 2 ", Measure: "fermo", Threshold: "oltre 30 minuti"}})
 	if err != nil || got[0].Kind != "service" || got[0].Name != "Linea 2" {
 		t.Errorf("%+v (%v)", got, err)
+	}
+}
+
+// What the CSIRT has not been told yet: a notice to somebody else does not
+// count, a reminder of OpenEdge is not news, a long list keeps the latest.
+func TestUpdatesSinceTheLastReportToTheCSIRT(t *testing.T) {
+	t0 := time.Date(2026, 6, 1, 8, 0, 0, 0, time.UTC)
+	h := func(n int) time.Time { return t0.Add(time.Duration(n) * time.Hour) }
+	evs := []Event{{At: h(2), Kind: "note", Text: "prima della notifica"}, {At: h(10), Kind: "note", Text: "PLC ripuliti"},
+		{At: h(12), Kind: "alert", Text: "Promemoria"}, {At: h(20), Kind: "report", Text: "Garante"}}
+	reps := []ReportRef{{Stage: StageNotification, SubmittedAt: h(5)}, {Stage: StageGDPR, SubmittedAt: h(20)}, {Stage: StageRecipients, SubmittedAt: h(21)}}
+	if got := updatesText(evs, reps, time.UTC, wb{"it"}); got != "2026-06-01 18:00 — PLC ripuliti" {
+		t.Errorf("updates:\n%s", got)
+	}
+	for i := 0; i < 40; i++ {
+		evs = append(evs, Event{At: h(30 + i), Kind: "note", Text: "passo"})
+	}
+	evs = append(evs, Event{At: h(100), Kind: "note", Text: "linea ripartita"})
+	got := strings.Split(updatesText(evs, reps, time.UTC, wb{"it"}), "\n")
+	if len(got) != 31 || !strings.HasPrefix(got[0], "…") || !strings.HasSuffix(got[30], "linea ripartita") {
+		t.Errorf("%d lines, from %q to %q", len(got), got[0], got[len(got)-1])
 	}
 }
