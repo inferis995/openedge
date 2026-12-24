@@ -545,7 +545,7 @@ jobs:
       - name: Wait for the API
         run: |
           for i in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:8081/health >/dev/null 2>&1; then
+            if curl -fsS http://127.0.0.1:8081/ready >/dev/null 2>&1; then
               echo "API is up after ${i} attempts"; exit 0
             fi
             sleep 5
@@ -717,12 +717,12 @@ jobs:
         # beside it, instead of as sixty test failures further down.
         run: |
           for i in $(seq 1 60); do
-            if curl -fsSk "https://$PUBLIC_HOST/health" >/dev/null 2>&1; then
+            if curl -fsSk "https://$PUBLIC_HOST/ready" >/dev/null 2>&1; then
               echo "the stack answers through the proxy after ${i} attempts"; exit 0
             fi
             sleep 5
           done
-          echo "=== nothing answered https://$PUBLIC_HOST/health ==="
+          echo "=== nothing answered https://$PUBLIC_HOST/ready ==="
           echo "--- what is running, and what it publishes ---"
           docker compose ps
           # Access logs are one line per probe and would bury the routing

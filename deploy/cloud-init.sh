@@ -209,14 +209,14 @@ $COMPOSE_CMD up -d
 step "Waiting for services to be healthy"
 sleep 10
 ATTEMPTS=0
-until curl -fsSL "https://${PUBLIC_HOST}/health" &>/dev/null || [ $ATTEMPTS -ge 30 ]; do
+until curl -fsSL "https://${PUBLIC_HOST}/ready" &>/dev/null || [ $ATTEMPTS -ge 30 ]; do
   sleep 3
   ATTEMPTS=$((ATTEMPTS+1))
   echo -n "."
 done
 echo ""
 
-if curl -fsSL "https://${PUBLIC_HOST}/health" &>/dev/null; then
+if curl -fsSL "https://${PUBLIC_HOST}/ready" &>/dev/null; then
   info "Health check passed"
 else
   warn "Health check failed — check logs: docker compose -f docker-compose.yml -f docker-compose.vps.yml logs"

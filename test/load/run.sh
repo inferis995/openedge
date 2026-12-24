@@ -55,7 +55,7 @@ env "${COMMON[@]}" JWT_SECRET=load-test-secret-key-minimum-32-chars-ok OPENEDGE_
 	PORT=18082 FORECAST_ENABLED=false "$WORK/core-api" > "$WORK/core-api.log" 2>&1 &
 CORE=$!
 PIDS+=($CORE)
-for _ in $(seq 60); do curl -sf http://127.0.0.1:18082/health > /dev/null && break; sleep 1; done
+for _ in $(seq 60); do curl -sf http://127.0.0.1:18082/ready > /dev/null && break; sleep 1; done
 env "${COMMON[@]}" "$WORK/engine-historian" > "$WORK/historian.log" 2>&1 &
 HIST=$!
 PIDS+=($HIST)
