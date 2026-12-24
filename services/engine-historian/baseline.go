@@ -25,6 +25,10 @@ type baseline struct {
 	// 5 whose last stored value is 6, and a return to 5 would look like no
 	// change.
 	suspect bool
+	// The last sample stored that was older than this one: a backlog arrives
+	// in order, and the samples of a dead device in it are one gap too.
+	lateAt  int64
+	lateBad bool
 }
 
 // fromTheFuture: taken while a clock was wrong, the device's or this
@@ -117,6 +121,8 @@ func (b *baselines) accept(tagID int, value interface{}, quality int, at int64) 
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if cur, ok := b.m[tagID]; ok && cur.hasAt && at < cur.at {
+		cur.lateAt, cur.lateBad = at, quality >= 2
+		b.m[tagID] = cur
 		return func() {}
 	}
 	bl := baseline{value: value, quality: quality, at: at, hasValue: true, hasAt: true}

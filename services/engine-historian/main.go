@@ -77,7 +77,7 @@ type HistorianService struct {
 	// on disk for a database (baseline.go).
 	base, replayed baselines
 
-	topicLog, eventLog, cloudLog throttled
+	topicLog, eventLog, cloudLog, textLog throttled
 
 	// clockLog is when each gateway was last said to have a wrong clock.
 	clockMu  sync.Mutex
@@ -782,29 +782,46 @@ func (s *HistorianService) keep(tagInfo *TagInfo, v interface{}, ts int64, q int
 	s.history.add(&r)
 }
 
+// sourceUncertain marks a value the device doubts (UNCERTAIN: a sensor out of
+// its accuracy, a last usable value). The history has no quality column; the
+// value is there, and this is what says it is not a good one.
+const sourceUncertain = "uncertain"
+
 // row decides whether a value goes into the history, against the tag's last
-// one that did, and makes its row. If quality is BAD (>0) the row is an
-// explicit NULL, a gap in the chart.
+// one that did, and makes its row. If quality is BAD (2) the row is an
+// explicit NULL, a gap in the chart, whatever came as the value.
 func (s *HistorianService) row(b *baselines, cache valueCache, tagInfo *TagInfo, v interface{}, ts int64, q int, source string) (historyRow, bool) {
 	// Skip if historize is disabled
 	if !tagInfo.Historize {
 		return historyRow{}, false
 	}
-	ts = sampleTimestamp(time.Now, ts)
-	if !s.decide(b.get(tagInfo.ID, cache), tagInfo, v, q, ts) {
-		// Value within deadband, skip storing
-		return historyRow{}, false
-	}
-	floatValue, ok := historianFloat(v)
-	if !ok {
-		log.Printf("[HISTORIAN] tag %d: non-numeric value %v (%T) — not historised", tagInfo.ID, v, v)
-		return historyRow{}, false
+	if noReading(v) {
+		q = 2
 	}
 	r := historyRow{at: time.UnixMilli(ts), tagID: tagInfo.ID, source: source}
-	if q > 0 {
+	if q >= 2 {
 		r.source = "offline"
 	} else {
-		r.value = sql.NullFloat64{Float64: floatValue, Valid: true}
+		f, ok := historianFloat(v)
+		if !ok {
+			s.textLog.printf("[HISTORIAN] tag %d: non-numeric value %v (%T) — not historised", tagInfo.ID, v, v)
+			return historyRow{}, false
+		}
+		r.value = sql.NullFloat64{Float64: f, Valid: true}
+		if q == 1 {
+			r.source = sourceUncertain
+		}
+	}
+	last := b.get(tagInfo.ID, cache)
+	if !s.decide(last, tagInfo, v, q, ts) {
+		// Value within deadband, or one more of a gap that is there: skip
+		return historyRow{}, false
+	}
+	if last.hasAt && ts == last.at {
+		// Changed within the millisecond, or gone bad with the time of the
+		// last good reading. The same time would be taken for the same sample.
+		ts++
+		r.at = time.UnixMilli(ts)
 	}
 	stored := b.accept(tagInfo.ID, v, q, ts)
 	r.done = func(err error) {
@@ -1219,7 +1236,7 @@ func (s *HistorianService) getTagInfoByAlias(alias, groupID, edgeNodeID string) 
 
 // shouldStoreValue checks if the value should be stored based on quality and deadband filtering.
 // Quality codes: 0 = GOOD, 1 = UNCERTAIN, 2 = BAD
-// Logic: always store on BAD quality, quality change, or value change exceeding deadband.
+// Logic: always store on quality change, or value change exceeding deadband.
 // cacheOrRedis returns the substituted cache when there is one, and the real
 // client otherwise. Written this way rather than assigning cache at
 // construction because the service is built in several places and one of them
@@ -1250,16 +1267,27 @@ func (s *HistorianService) shouldStoreValueAt(tagInfo *TagInfo, newValue interfa
 }
 
 func (s *HistorianService) decide(last baseline, tagInfo *TagInfo, newValue interface{}, newQuality int, sampleMs int64) bool {
-	// Always store BAD/UNCERTAIN quality to create visible gaps in charts
-	if newQuality > 0 {
-		return true
+	late := last.hasAt && sampleMs < last.at
+	if newQuality >= 2 {
+		// One NULL row opens the gap in the chart, the next good value closes
+		// it. A device that is off says so at every poll: a thousand tags
+		// wrote a million and a half empty rows a day.
+		switch {
+		case last.quality >= 2 && sampleMs == last.at-1:
+			return false // this very one: row moved it by a millisecond
+		case late:
+			return !last.lateBad || sampleMs < last.lateAt
+		case last.suspect:
+			return !last.hasAt || sampleMs > last.at
+		}
+		return !last.hasValue || last.quality < 2
 	}
 	// A sample older than the last one written fills a gap behind it (a
 	// late batch, a replayed spool): it is history nobody has, so it is kept
 	// whatever the deadband says about the newer value it is compared with.
 	// If that very sample is already there (a device that resends its batch,
 	// a QoS 1 redelivery) the INSERT leaves it out.
-	if last.hasAt && sampleMs < last.at {
+	if late {
 		return true
 	}
 	// No previous value recorded yet — always store the first occurrence
@@ -1487,12 +1515,19 @@ func (s *HistorianService) deadTags(t *sparkplug.TopicInfo) []int {
 // 1. Updates Redis realtime value with BAD quality (frontend shows N/A)
 // 2. Makes a NULL-value "offline marker" for tag_history (trend shows gap)
 //
-// Duplicate protection: if the tag is already marked offline in Redis
-// (quality > 0), skip the DB marker to avoid flooding tag_history.
+// Not twice for the same outage: a tag whose last row is a gap already (its
+// driver said BAD before it died) gets no other.
 func (s *HistorianService) offlineMarkers(tagIDs []int, at int64) []historyRow {
 	rows := make([]historyRow, 0, len(tagIDs))
+	heard := at
 	for _, id := range tagIDs {
-		if s.markOffline(id, at) {
+		s.markOffline(id, heard)
+		last := s.base.get(id, s.cacheOrRedis())
+		at := heard
+		if last.hasAt && (last.at == at || last.at > time.Now().UnixMilli()) {
+			at = last.at + 1 // the device's clock is ahead: after its last value all the same
+		}
+		if !s.decide(last, nil, nil, 2, at) {
 			continue
 		}
 		r := historyRow{at: time.UnixMilli(at), tagID: id, source: "offline"}
@@ -1508,27 +1543,23 @@ func (s *HistorianService) offlineMarkers(tagIDs []int, at int64) []historyRow {
 	return rows
 }
 
-// markOffline gives a tag's live value BAD quality, and says whether it had it
-// already. A value read since (the event waited for the database, and the
-// gateway is back) is left alone.
-func (s *HistorianService) markOffline(tagID int, at int64) (already bool) {
+// markOffline gives a tag's live value BAD quality. A value read since (the
+// event waited for the database, and the gateway is back) is left alone.
+func (s *HistorianService) markOffline(tagID int, at int64) {
 	if s.redisAway() {
-		return false
+		return
 	}
 	realtimeKey := fmt.Sprintf("realtime:%d", tagID)
 	cached, err := s.redisClient.Get(realtimeKey)
 	if s.noteRedis(err) || err != nil || cached == "" {
-		return false
+		return
 	}
 	var rv RealtimeValue
 	if err := json.Unmarshal([]byte(cached), &rv); err != nil {
-		return false
+		return
 	}
-	if rv.Q > 0 {
-		return true
-	}
-	if rv.Ts > at {
-		return false
+	if rv.Q >= 2 || rv.Ts > at {
+		return
 	}
 	rv.Q = 2 // BAD — 1 is UNCERTAIN, and the synoptic widgets only
 	//          flag >= 2, so a dead device used to render as a normal
@@ -1539,7 +1570,6 @@ func (s *HistorianService) markOffline(tagID int, at int64) (already bool) {
 	// quality when the gateway comes back.
 	rvJSON, _ := json.Marshal(rv)
 	s.noteRedis(s.redisClient.Set(realtimeKey, string(rvJSON), time.Duration(realtimeCacheTTL)*time.Second))
-	return false
 }
 
 // getGatewayTagIDs returns all tag IDs belonging to a gateway.

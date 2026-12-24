@@ -78,6 +78,13 @@ func historianNumber(v interface{}) (float64, bool) {
 	}
 }
 
+// noReading: nothing was measured. A driver that has no value publishes null, a
+// transmitter in fault often NaN; the number may be missing, the fact is not.
+func noReading(v interface{}) bool {
+	f, ok := historianNumber(v)
+	return v == nil || ok && (math.IsNaN(f) || math.IsInf(f, 0))
+}
+
 // maxAhead is how far ahead of this server a sample's time may be
 // (HISTORIAN_MAX_FUTURE_SECONDS): clocks differ by seconds, and a clock that
 // is wrong is wrong by hours or years.

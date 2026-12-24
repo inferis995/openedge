@@ -893,8 +893,8 @@ func parseInterval(interval string) (string, error) {
 	}
 }
 
-// getSeedValue returns the last known GOOD quality value before the given
-// start time. This implements the "SEED" pattern used by SCADA historians:
+// getSeedValue returns the tag's state at the start of the range: the last row
+// before it. This implements the "SEED" pattern used by SCADA historians:
 // it ensures the chart always has an initial state at the beginning of the
 // requested time range, even when data is published only on change (RBE).
 //
@@ -902,23 +902,22 @@ func parseInterval(interval string) (string, error) {
 // the query range, it means the value hasn't changed - the seed represents the
 // actual current state and should be displayed as GOOD quality.
 //
-// Offline states are tracked separately via:
-//   - Gateway health events (markTagOffline in historian)
-//   - NULL value markers in tag_history with source='offline'
+// A tag that was offline then has a NULL marker (source='offline') as its last
+// row, one for the whole outage: the range starts with a gap, and not with the
+// value from before it.
 //
 // Works for all driver types: Sparkplug B, Modbus, OPC-UA, S7, Redis, MQTT.
 func (h *HistoryHandler) getSeedValue(tagID int, start time.Time) (*HistoryDataPoint, error) {
-	// Only seed with the last GOOD value — skip offline markers (NULL values).
 	query := `
 		SELECT EXTRACT(EPOCH FROM time)::BIGINT * 1000 as ts, value
 		FROM tag_history
-		WHERE tag_id = $1 AND time < $2 AND value IS NOT NULL
+		WHERE tag_id = $1 AND time < $2
 		ORDER BY time DESC
 		LIMIT 1
 	`
 
 	var ts int64
-	var value float64
+	var value sql.NullFloat64
 	err := h.db.QueryRow(query, tagID, start).Scan(&ts, &value)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -933,9 +932,12 @@ func (h *HistoryHandler) getSeedValue(tagID int, start time.Time) (*HistoryDataP
 	// For RBE data, if value didn't change, it should display normally.
 	// Only PLC disconnection should show N/A (handled by offline markers).
 	startMs := start.UnixMilli()
+	if !value.Valid {
+		return &HistoryDataPoint{Timestamp: startMs, Quality: QualityBad, Source: "seed"}, nil
+	}
 	return &HistoryDataPoint{
 		Timestamp:   startMs,
-		Value:       &value,
+		Value:       &value.Float64,
 		Quality:     QualityGood, // GOOD - valid tag state for RBE
 		Source:      "seed",
 		SampleCount: 0,

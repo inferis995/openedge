@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"testing"
 	"time"
 )
@@ -26,5 +27,31 @@ func TestTheBucketFollowsTheChartWidth(t *testing.T) {
 		if table, _ := aggregateSource(b); table != c.table {
 			t.Errorf("%v buckets read %s, want %s", b, table, c.table)
 		}
+	}
+}
+
+// A tag that was offline when the range starts has one marker, before it: the
+// chart starts with a gap, not with the value from before the outage.
+func TestTheChartStartsFromTheStateOfTheTag(t *testing.T) {
+	db := zonesDB(t)
+	ctx := context.Background()
+	if _, err := db.ExecContext(ctx, `CREATE TABLE tag_history (time TIMESTAMPTZ, tag_id INT, value FLOAT8, source TEXT)`); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now().Truncate(time.Hour)
+	if _, err := db.ExecContext(ctx, `INSERT INTO tag_history VALUES
+		($1::timestamptz - INTERVAL '3 hours', 1, 20, 'mqtt'), ($1::timestamptz - INTERVAL '2 hours', 1, NULL, 'offline'),
+		($1::timestamptz - INTERVAL '3 hours', 2, NULL, 'offline'), ($1::timestamptz - INTERVAL '2 hours', 2, 21, 'mqtt')`, start); err != nil {
+		t.Fatal(err)
+	}
+	h := NewHistoryHandler(db)
+	if p, err := h.getSeedValue(1, start); err != nil || p == nil || p.Value != nil || p.Quality != QualityBad {
+		t.Errorf("a tag offline at the start: %+v %v", p, err)
+	}
+	if p, err := h.getSeedValue(2, start); err != nil || p == nil || p.Value == nil || *p.Value != 21 || p.Quality != QualityGood {
+		t.Errorf("a tag read at the start: %+v %v", p, err)
+	}
+	if p, err := h.getSeedValue(3, start); err != nil || p != nil {
+		t.Errorf("a tag never heard of: %+v %v", p, err)
 	}
 }

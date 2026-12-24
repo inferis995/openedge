@@ -1,10 +1,13 @@
 package main
 
 import (
+	"math"
 	"reflect"
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/redis"
 )
 
 // What the history has of a sample that is not a plain good value: one nobody
@@ -51,6 +54,97 @@ func wantRows(t *testing.T, what string, got []string, want ...string) {
 	}
 }
 
+// A driver that cannot read says so with no value at all, at every poll. The
+// chart needs to know once.
+func TestATagThatCannotBeReadIsOneGap(t *testing.T) {
+	now := time.Now().UnixMilli()
+	for name, nothing := range map[string]interface{}{"null": nil, "the last value": 20.0, "text": "timeout"} {
+		f := newFeed(historian(t, nil), 5)
+		f.sample(20.0, now, 0)
+		for i := int64(1); i <= 100; i++ {
+			f.sample(nothing, now+i*1000, 2)
+		}
+		f.sample(20.0, now+200_000, 0)
+		wantRows(t, "bad with "+name, f.got(), "20 mqtt", "- offline", "20 mqtt")
+	}
+}
+
+// A transmitter in fault sends NaN and calls it good.
+func TestANumberThatIsNotOneIsAGap(t *testing.T) {
+	now := time.Now().UnixMilli()
+	f := newFeed(historian(t, nil), 0)
+	f.sample(20.0, now, 0)
+	f.sample(math.NaN(), now+1000, 0)
+	f.sample(math.Inf(1), now+2000, 0)
+	f.sample("NaN", now+3000, 0)
+	f.sample(21.0, now+4000, 0)
+	wantRows(t, "NaN", f.got(), "20 mqtt", "- offline", "21 mqtt")
+}
+
+// Some drivers send the last value again, with the time it was read at.
+func TestAGapAtTheTimeOfTheLastValueIsNotTakenForIt(t *testing.T) {
+	now := time.Now().UnixMilli()
+	f := newFeed(historian(t, nil), 0)
+	f.sample(20.0, now, 0)
+	f.sample(20.0, now, 2)
+	f.sample(20.0, now, 2)
+	wantRows(t, "bad at the same time", f.got(), "20 mqtt", "- offline")
+	if len(f.rows) == 2 && !f.rows[1].at.After(f.rows[0].at) {
+		t.Error("the gap has the time of the value: the INSERT would leave it out as the same sample")
+	}
+}
+
+// UNCERTAIN is a value, and it follows the deadband like one.
+func TestAnUncertainValueIsKeptAndSaysSo(t *testing.T) {
+	now := time.Now().UnixMilli()
+	f := newFeed(historian(t, nil), 1)
+	f.sample(20.0, now, 0)
+	f.sample(20.1, now+1000, 1) // the quality changed
+	f.sample(20.2, now+2000, 1) // within the deadband
+	f.sample(23.0, now+3000, 1)
+	f.sample(23.0, now+4000, 0)
+	wantRows(t, "uncertain", f.got(), "20 mqtt", "20.1 uncertain", "23 uncertain", "23 mqtt")
+}
+
+// A backlog older than what is stored already: its outage is one gap too.
+func TestTheGapOfABacklogIsOne(t *testing.T) {
+	now := time.Now().UnixMilli()
+	f := newFeed(historian(t, nil), 0)
+	f.sample(30.0, now, 0)
+	old := now - 3600_000
+	f.sample(20.0, old, 0)
+	f.sample(nil, old+1000, 2)
+	f.sample(nil, old+2000, 2)
+	f.sample(nil, old+3000, 2)
+	f.sample(21.0, old+4000, 0)
+	f.sample(nil, old+5000, 2)
+	wantRows(t, "backlog", f.got(), "30 mqtt", "20 mqtt", "- offline", "21 mqtt", "- offline")
+}
+
+// The historian is restarted while a device is off: no second marker. After
+// a crash nobody knows, and one more does no harm.
+func TestAGapGoesOnAcrossARestart(t *testing.T) {
+	store := &memStore{m: map[string]string{}}
+	now := time.Now().UnixMilli()
+	f := newFeed(&HistorianService{cache: store}, 0)
+	f.sample(20.0, now, 0)
+	f.sample(nil, now+1000, 2)
+	for _, r := range f.rows {
+		r.done(nil)
+	}
+	if err := f.s.base.save(store); err != nil {
+		t.Fatal(err)
+	}
+	next := newFeed(&HistorianService{cache: store}, 0)
+	next.sample(nil, now+2000, 2)
+	wantRows(t, "after a clean stop", next.got())
+	killed := newFeed(&HistorianService{cache: store}, 0)
+	killed.b.suspect = true
+	killed.sample(nil, now+2000, 2)
+	killed.sample(nil, now+3000, 2)
+	wantRows(t, "after a crash", killed.got(), "- offline")
+}
+
 // A clock years ahead: the value is kept at the time it arrived, counted, and
 // what comes after it is not "older".
 func TestASampleFromTheFuture(t *testing.T) {
@@ -95,4 +189,30 @@ func TestALastValueFromTheFutureIsForgotten(t *testing.T) {
 	f.sample(20.0, now+1000, 0)
 	f.sample(20.0, now+2000, 0)
 	wantRows(t, "unchanged values", f.got(), "20 mqtt")
+}
+
+// offline is a service that can mark tags offline, with a Redis that does not
+// answer: the history does not depend on it.
+func offline(t *testing.T) *HistorianService {
+	s := historian(t, nil)
+	s.redisClient = redis.NewClient(redis.Config{Host: "127.0.0.1", Port: 1})
+	return s
+}
+
+// The gateway goes away: a gap for each tag that had none, whatever the live
+// value says.
+func TestAGatewayThatGoesAwayIsOneGapPerTag(t *testing.T) {
+	s := offline(t)
+	now := time.Now().UnixMilli()
+	reading, dead := newFeed(s, 0), newFeed(s, 0)
+	dead.tag.ID = 43
+	reading.sample(20.0, now, 0)
+	dead.sample(nil, now, 2)
+	rows := s.offlineMarkers([]int{42, 43}, now+1000)
+	if len(rows) != 1 || rows[0].tagID != 42 || rows[0].value.Valid || rows[0].source != "offline" {
+		t.Errorf("one marker for the tag that was reading: %+v", rows)
+	}
+	if again := s.offlineMarkers([]int{42, 43}, now+11_000); len(again) != 0 {
+		t.Errorf("and none at the next heartbeat: %+v", again)
+	}
 }
