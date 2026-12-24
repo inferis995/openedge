@@ -283,10 +283,11 @@ check "BAIA2's follows the estimate, the cancelled booking told but not counted"
 	"$(python3 -c "$TS
 p = json.load(open('$WORK/last.json')); w = p['windows'][0]
 print(int(ts(w['start'])), int(ts(w['end'])), [b['external_id'] for b in p['bookings']], len(w['bookings']))")"
-# The air at BAIA1 during P100, the power at BAIA2 once P200 is there.
+# The air at BAIA1 from P100 into P101 (it is P101's from halfway between the
+# two, T0+20), the power at BAIA2 once P200 is there.
 until_t0 2
 bsim "set?type=binary-input&instance=11&value=active"; bsim "set?type=analog-input&instance=21&value=50"
-until_t0 20
+until_t0 30
 bsim "set?type=binary-input&instance=11&value=inactive"; bsim "set?type=analog-input&instance=21&value=0"
 until_t0 32
 bsim "set?type=binary-input&instance=22&value=active"; bsim "set?type=analog-input&instance=32&value=30"
@@ -329,32 +330,38 @@ check "Compliance: BAIA2's command tag needs signed writes" 200 \
 	"$(api PUT /compliance/signature-actions/tag.write "{\"required\":true,\"tag_ids\":[$BAY2TAG]}")"
 check "a resource on a tag with signed writes refused" 400 "$(api POST /resources "{\"code\":\"BAIA9\",\"command_tag_id\":$BAY2TAG}")"
 api PUT "/resources/$BAY2/mode" "{\"mode\":\"on\",\"until\":\"$(iso $(($(date +%s) + 4)))\"}" > /dev/null
-refused_bay2() { [ "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM audit_logs WHERE username = 'resources:org-2' AND action = 'tag.write'
-	AND NOT success AND details->>'tag_id' = '$BAY2TAG' AND details->>'error' LIKE '%electronic signature%'")" -ge 2 ] && echo 1; }
-wait_for 10 refused_bay2
-check "the override's command refused and audited, the device untouched" "1 inactive" "$(refused_bay2) $(bstate2 's["bays"]["BAY2"]["present_value"]')"
-check "the resource's log shows the refused command, tried again, as one line" "1 True" \
-	"$(api GET "/resources/actions?resource_id=$BAY2&from=$(iso $(($(date +%s) - 30)))" > /dev/null; python3 -c "
-import json; f = [x for x in json.load(open('$WORK/last.json')) if not x['ok'] and 'electronic signature' in x['detail']]; print(len(f), f[0]['attempts'] >= 2)")"
+refused_bay2() { # the refused commands in the resource's log and how often they were tried
+	api GET "/resources/actions?resource_id=$BAY2&from=$(iso $(($(date +%s) - 30)))" > /dev/null
+	python3 -c "
+import json; f = [x for x in json.load(open('$WORK/last.json')) if not x['ok'] and 'electronic signature' in x['detail']]
+print(len(f), sum(x['attempts'] for x in f) >= 2)"
+}
+refused_again() { [ "$(refused_bay2)" = "1 True" ] && echo 1; }
+wait_for 10 refused_again
+check "the override's command refused, tried again: one line in the resource's log" "1 True" "$(refused_bay2)"
+check "one in the audit log too, the device untouched" "1 inactive" \
+	"$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT count(*) FROM audit_logs WHERE username = 'resources:org-2' AND action = 'tag.write'
+		AND NOT success AND details->>'tag_id' = '$BAY2TAG' AND details->>'error' LIKE '%electronic signature%'") $(bstate2 's["bays"]["BAY2"]["present_value"]')"
 api PUT "/resources/$BAY2/mode" '{"mode":"auto"}' > /dev/null
 api PUT /compliance/signature-actions/tag.write '{"required":false}' > /dev/null
 sleep 3
 PERIOD="from=$(iso $((T0 - 120)))&to=$(iso $((T0 + 120)))"
 api GET "/resources/charges?$PERIOD" > /dev/null
-check "the air charged to P100, whose time it was, the power to P200" "ARIA P100 CORRENTE P200" \
+check "the air split between P100 and P101, the power charged to P200" "ARIA P100 ARIA P101 CORRENTE P200" \
 	"$(python3 -c "import json; print(' '.join(x['service'] + ' ' + x['booking'] for x in json.load(open('$WORK/last.json'))['sessions']))")"
-check "per customer and service: about 18 s at 50 kW and 10 s at 30 kW, Bianchi nothing" "Rossi Trasporti ['ARIA'] True Verdi Logistica ['CORRENTE'] True 2" \
+check "per customer and service: about 18 s and 10 s at 50 kW, 10 s at 30 kW" "['ARIA'] True ['ARIA'] True ['CORRENTE'] True 3" \
 	"$(python3 -c "
 import json; b = {c['customer']: c for c in json.load(open('$WORK/last.json'))['by_customer']}
-r, v = b['Rossi Trasporti'], b['Verdi Logistica']
-print(r['customer'], [l['service'] for l in r['lines']], 0.18 < r['kwh'] < 0.32, v['customer'], [l['service'] for l in v['lines']], 0.05 < v['kwh'] < 0.13, len(b))")"
+for who, low, high in (('Rossi Trasporti', 0.18, 0.32), ('Bianchi Freddo', 0.08, 0.22), ('Verdi Logistica', 0.05, 0.13)):
+	print([l['service'] for l in b[who]['lines']], low < b[who]['kwh'] < high, end=' ')
+print(len(b))")"
 check "each at its rates: the hours and the energy of the air, the energy of the power; the total adds up" "True True True True" \
 	"$(python3 -c "$TS
 d = json.load(open('$WORK/last.json')); b = {c['customer']: c for c in d['by_customer']}
 air, power, s = b['Rossi Trasporti'], b['Verdi Logistica'], d['sessions'][0]
 near = lambda x, y: abs(x - y) < 0.011
 print(near(air['time_cost'], (ts(s['end']) - ts(s['start'])) / 3600 * 360), near(air['energy_cost'], air['kwh'] * d['price_kwh']),
-      power['time_cost'] == 0 and near(power['energy_cost'], power['kwh'] * 10), near(d['total'], air['total'] + power['total']))")"
+      power['time_cost'] == 0 and near(power['energy_cost'], power['kwh'] * 10), abs(d['total'] - sum(c['total'] for c in b.values())) < 0.02)")"
 api GET "/resources/savings?$PERIOD" > /dev/null
 check "the savings: what the commands ran (about 61 s, and 33 s and the override) against all day" "commands commands True True True" \
 	"$(python3 -c "
@@ -438,7 +445,7 @@ check "report: the faults by cost, the filter among them" True "$(pdftext fdd-fa
 check "report: the resources' month, each customer charged for the service used" True \
 	"$(pdftext resources-monthly | python3 -c "
 import re, sys; t = ' '.join(sys.stdin.read().split())
-print(all(re.search(p, t) for p in ('Rossi Trasporti Aria clim[^ ]* 1 ', 'Verdi Logistica Corrente 1 ', 'BAIA1 .*BAIA2 ')))")"
+print(all(re.search(p, t) for p in ('Rossi Trasporti Aria clim[^ ]* 1 ', 'Bianchi Freddo Aria clim[^ ]* 1 ', 'Verdi Logistica Corrente 1 ', 'BAIA1 .*BAIA2 ')))")"
 check "report: the maintenance month, the asset's reliability" True "$(pdftext cmms-monthly | python3 -c "import sys; t=sys.stdin.read(); print('UTA 02' in t)")"
 check "CLI: openedge fdd faults" 1 "$("$WORK/cli" fdd faults 2>&1 | grep -c 'Filtro intasato')"
 check "CLI: openedge cmms work-orders" 1 "$("$WORK/cli" cmms work-orders 2>&1 | grep -c 'FDD: Filtro intasato')"
