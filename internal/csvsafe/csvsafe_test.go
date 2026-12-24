@@ -13,12 +13,21 @@ func TestCell(t *testing.T) {
 		"@SUM(A1)":           "'@SUM(A1)",
 		"+39 081 123":        "'+39 081 123",
 		"-cmd|' /C calc'!A0": "'-cmd|' /C calc'!A0",
-		"\t=1":               "'\t=1",
+		"\t=1":               "'\t'=1",
 		"-12.5":              "-12.5",
 		"-12,5":              "-12,5",
 		"+3":                 "+3",
 		"a=b":                "a=b",
 		"'quoted'":           "'quoted'",
+		// Opened with another separator than the file's.
+		"x;=1+1;y":      "x;'=1+1;y",
+		"x,@SUM(A1)":    "x,'@SUM(A1)",
+		"note\n=1+1":    "note\n'=1+1",
+		`x;"=1+1;y`:     `x;'"=1+1;y`,
+		"=1;=2":         "'=1;'=2",
+		"1;-2;+3":       "1;-2;+3",
+		"Linea; -5 °C":  "Linea; -5 °C",
+		"Vasca 1, 20 l": "Vasca 1, 20 l",
 	} {
 		if got := Cell(in); got != want {
 			t.Errorf("Cell(%q) = %q, want %q", in, got, want)

@@ -10,22 +10,62 @@ import (
 	"strings"
 )
 
-// Cell returns s, with a leading apostrophe when a spreadsheet would read it
-// as a formula. A number stays a number, with either decimal separator.
+// Cell returns s, with an apostrophe where a spreadsheet would read a formula:
+// at the start, and after a character that separates cells, because a file
+// opened with another separator than its own (a comma file where the system
+// uses the semicolon) is cut there. A number stays a number, with either
+// decimal separator.
 func Cell(s string) string {
-	if s == "" || !strings.ContainsRune("=+-@\t\r\n", rune(s[0])) {
+	if !strings.ContainsAny(s, "=+-@\t\r\n") || isNumber(s) {
 		return s
 	}
-	if _, err := strconv.ParseFloat(strings.ReplaceAll(s, ",", "."), 64); err == nil {
-		return s
+	var b strings.Builder
+	if strings.ContainsRune("\t\r\n", rune(s[0])) {
+		b.WriteByte('\'')
 	}
-	return "'" + s
+	start := 0
+	for i := 0; i <= len(s); i++ {
+		if i < len(s) && !isSeparator(s[i]) {
+			continue
+		}
+		part := s[start:i]
+		first := part
+		if start > 0 {
+			// The quotes of the value are doubled in the file: two of them
+			// at the start of a cell are an empty text, and what follows
+			// counts as its beginning.
+			first = strings.TrimLeft(part, `"`)
+		}
+		if first != "" && strings.ContainsRune("=+-@", rune(first[0])) && !isNumber(part) {
+			b.WriteByte('\'')
+		}
+		b.WriteString(part)
+		if i < len(s) {
+			b.WriteByte(s[i])
+		}
+		start = i + 1
+	}
+	return b.String()
+}
+
+func isSeparator(c byte) bool { return strings.IndexByte(";,\t\r\n", c) >= 0 }
+
+func isNumber(s string) bool {
+	_, err := strconv.ParseFloat(strings.ReplaceAll(s, ",", "."), 64)
+	return err == nil
 }
 
 // Raw undoes Cell: what an importer reads back from a file it wrote.
 func Raw(s string) string {
-	if len(s) > 1 && s[0] == '\'' && Cell(s[1:]) == s {
-		return s[1:]
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\'' && (i == 0 || isSeparator(s[i-1])) {
+			continue
+		}
+		b.WriteByte(s[i])
+	}
+	if raw := b.String(); raw != s && Cell(raw) == s {
+		return raw
 	}
 	return s
 }
