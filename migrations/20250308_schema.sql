@@ -126,12 +126,12 @@ CREATE TABLE IF NOT EXISTS tag_history (
 -- Convert to hypertable
 SELECT create_hypertable('tag_history', 'time',
     chunk_time_interval => INTERVAL '1 day',
+    create_default_indexes => FALSE,
     if_not_exists => TRUE
 );
 
--- Indexes for tag_history
+-- The one index beside the primary key (time, id), which serves the time alone.
 CREATE INDEX IF NOT EXISTS idx_tag_history_tag_time ON tag_history (tag_id, time DESC);
-CREATE INDEX IF NOT EXISTS idx_tag_history_time ON tag_history (time DESC);
 
 -- Enable compression
 ALTER TABLE tag_history SET (

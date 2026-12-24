@@ -485,9 +485,8 @@ func (h *BackupHandler) EnsureTimescaleDBStructures() error {
 			source    VARCHAR(20) DEFAULT 'mqtt',
 			PRIMARY KEY (time, id)
 		)`,
-		`SELECT create_hypertable('tag_history','time',if_not_exists=>TRUE)`,
-		`CREATE INDEX IF NOT EXISTS idx_tag_history_tag_id ON tag_history (tag_id, time DESC)`,
-		`CREATE INDEX IF NOT EXISTS idx_tag_history_time   ON tag_history (time DESC)`,
+		`SELECT create_hypertable('tag_history','time',chunk_time_interval=>INTERVAL '1 day',if_not_exists=>TRUE,create_default_indexes=>FALSE)`,
+		`CREATE INDEX IF NOT EXISTS idx_tag_history_tag_time ON tag_history (tag_id, time DESC)`,
 		`CREATE TABLE IF NOT EXISTS system_events (
 			id         BIGSERIAL,
 			time       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
