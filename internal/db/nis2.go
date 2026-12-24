@@ -190,6 +190,24 @@ var nis2Tables = []string{
 		result      TEXT NOT NULL DEFAULT '',
 		PRIMARY KEY (incident_id, stage, due_at, threshold)
 	)`,
+	// The CSIRT referent, the DPO, and the thresholds that say when a service
+	// or an access is out of the ordinary (measure DE.CM-01).
+	`ALTER TABLE nis2_settings
+		ADD COLUMN IF NOT EXISTS csirt_name        TEXT NOT NULL DEFAULT '',
+		ADD COLUMN IF NOT EXISTS csirt_email       TEXT NOT NULL DEFAULT '',
+		ADD COLUMN IF NOT EXISTS csirt_phone       TEXT NOT NULL DEFAULT '',
+		ADD COLUMN IF NOT EXISTS csirt_substitutes TEXT NOT NULL DEFAULT '',
+		ADD COLUMN IF NOT EXISTS dpo_contact       TEXT NOT NULL DEFAULT '',
+		ADD COLUMN IF NOT EXISTS service_levels    JSONB NOT NULL DEFAULT '[]'`,
+	// The notices that are not the CSIRT's (personal data, recipients).
+	`DO $$ BEGIN
+		IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'incident_reports'::regclass AND contype = 'c'
+			AND pg_get_constraintdef(oid) LIKE '%stage%' AND pg_get_constraintdef(oid) LIKE '%''gdpr''%') THEN
+			ALTER TABLE incident_reports DROP CONSTRAINT IF EXISTS incident_reports_stage_check;
+			ALTER TABLE incident_reports ADD CONSTRAINT incident_reports_stage_check
+				CHECK (stage IN ('early_warning','notification','intermediate','final','progress','gdpr','recipients'));
+		END IF;
+	END $$`,
 	// Containment, eradication, recovery and lessons-learned actions live
 	// in the generic remediation_actions table (source 'incident'). The
 	// source check is widened once, for the sources of the pack's modules.

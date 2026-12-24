@@ -783,17 +783,24 @@ Moduli `nis2_incidents` e `siem_export` del pacchetto Sicurezza OT e NIS2.
 Le scadenze contano da quando l'organizzazione è **venuta a conoscenza**
 dell'incidente: pre-notifica entro 24 h, notifica entro 72 h, relazione
 intermedia su richiesta del CSIRT, relazione finale entro un mese dalla
-notifica (sul calendario dell'organizzazione), relazione sui progressi se
-l'incidente è ancora in corso. OpenEdge prepara le bozze e conta il tempo;
-**l'invio al portale ACN lo fa una persona**, che poi registra data e
-protocollo (contenuto congelato con impronta nell'audit trail).
+notifica (sul calendario dell'organizzazione), relazione sui progressi
+**ogni mese** finché l'incidente è in corso. Accanto, due comunicazioni che
+non vanno al CSIRT: `gdpr` (violazione di dati personali, al Garante entro
+72 h, dovuta anche se l'incidente non è significativo) e `recipients`
+(avviso a chi riceve i servizi, senza ingiustificato ritardo). OpenEdge
+prepara le bozze e conta il tempo; **l'invio lo fa una persona** (portale
+ACN, portale del Garante), che poi registra data e protocollo (contenuto
+congelato con impronta nell'audit trail).
 
 ```bash
 openedge incidents list --status open
 openedge incidents create --title "PLC linea 2 riprogrammato" --severity high --category intrusions --aware "2026-12-08 09:40"
 openedge incidents from-alarm 4711                       # da un allarme della console
 openedge incidents deadlines 12
+openedge incidents update 12 --personal-data yes --personal-data-note "Badge di 40 dipendenti" --recipients yes --recipients-who "Clienti della linea 2"
 openedge incidents draft 12 --stage early_warning --lang it --format pdf -o prenotifica.pdf
+openedge incidents draft 12 --stage gdpr --lang it       # bozza per il Garante
+openedge incidents settings --set csirt_name="Mario Rossi" --set csirt_email=csirt@example.com --service-levels soglie.json
 openedge incidents submitted 12 --stage early_warning --protocol CSIRT-2026-0042   # solo l'utente, con il suo login
 openedge siem destinations
 openedge siem test 3
@@ -807,7 +814,11 @@ MCP: `list_incidents`, `create_incident` (con `alarm_event_id`),
 invii, non decide la significatività e non firma**: prepara, legge, avvisa.
 Quando un utente chiede "cosa devo inviare entro stasera?": `list_incidents`
 (scadenza più vicina), poi `get_incident_draft` della fase con i campi
-mancanti da completare.
+mancanti da completare. `update_incident` unisce i campi di `impact` a quelli
+già scritti (passa solo quelli nuovi). Se `gdpr` è in stato `condition`,
+chiedi all'utente se sono coinvolti dati personali: non dedurlo. I livelli di
+servizio attesi (IS-3) e i parametri di accesso anomalo (IS-4) si leggono
+con i criteri di significatività: se mancano, proponi di definirli.
 ## 9b-sexies. Sicurezza OT: inventario asset, vulnerabilità, zone e condotti (docs/modules/OT_ASSETS.md)
 
 Moduli `ot_assets` e `ot_zones` (richiede `ot_assets`) del pacchetto
