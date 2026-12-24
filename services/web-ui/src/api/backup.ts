@@ -106,7 +106,8 @@ export const backupApi = {
 
     run: async (): Promise<BackupJob> => (await api.post(`${BASE}/run?async=1`, null, SLOW)).data,
     test: async (): Promise<BackupJob> => (await api.post(`${BASE}/test?async=1`, null, SLOW)).data,
-    remove: async (filename: string): Promise<void> => { await api.delete(`${BASE}/files/${encodeURIComponent(filename)}`); },
+    /** The server may read the other backups first, to be sure that one is good. */
+    remove: async (filename: string): Promise<void> => { await api.delete(`${BASE}/files/${encodeURIComponent(filename)}`, { timeout: PIECE_TIMEOUT }); },
 
     /** The browser fetches the file by itself: gigabytes do not go through the page's memory. */
     download: async (filename: string): Promise<void> => {

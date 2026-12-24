@@ -51,7 +51,9 @@ docker compose exec -u root core-api chown openedge:openedge /backups/<file>   #
 ```
 
 Dopo ogni backup riuscito vengono eliminati quelli più vecchi dei giorni di
-conservazione. L'ultimo backup buono non viene mai eliminato, nemmeno a mano.
+conservazione. L'ultimo backup buono non viene mai eliminato, nemmeno a mano: gli
+altri file della cartella contano solo se sono stati verificati, o se lo sono prima
+di eliminare questo.
 
 ## Cifratura
 

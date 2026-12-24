@@ -407,6 +407,7 @@ func (h *BackupHandler) send(c *gin.Context, name, by string) {
 
 // DeleteBackup deletes a backup file.
 func (h *BackupHandler) DeleteBackup(c *gin.Context) {
+	long(c) // it may read the other backups
 	name := c.Param("filename")
 	if err := h.engine.Delete(c.Request.Context(), name); err != nil {
 		backupError(c, err)
