@@ -52,7 +52,8 @@ func (r *Reminder) line(d *Due) string {
 	if d.Detail != "" {
 		b += " (" + d.Detail + ")"
 	}
-	return b
+	// One line, whatever was typed: it is also a mail's subject.
+	return strings.Join(strings.Fields(b), " ")
 }
 
 // Subject is the reminder's one-line text.

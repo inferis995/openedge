@@ -49,9 +49,9 @@ func (h *IncidentsHandler) fail(c *gin.Context, err error) {
 	}
 }
 
-// actor is the caller in the organization. A caller who is neither a
-// member of the organization nor of its incident team is refused here.
-func (h *IncidentsHandler) actor(c *gin.Context, org int) (*nis2.Actor, bool) {
+// nis2Actor is the caller with its rights in the organization, for the
+// incidents and for the registers (one team for both).
+func nis2Actor(c *gin.Context, st *nis2.Store, org int) (*nis2.Actor, error) {
 	m := claimsOf(c)
 	a := &nis2.Actor{Global: middleware.IsGlobalAdmin(c)}
 	if m != nil {
@@ -64,7 +64,7 @@ func (h *IncidentsHandler) actor(c *gin.Context, org int) (*nis2.Actor, bool) {
 	a.Name = a.Username
 	if a.UserID > 0 {
 		var full string
-		if h.Store.DB.QueryRowContext(c.Request.Context(), `SELECT COALESCE(full_name, '') FROM users WHERE id = $1`, a.UserID).Scan(&full) == nil && full != "" {
+		if st.DB.QueryRowContext(c.Request.Context(), `SELECT COALESCE(full_name, '') FROM users WHERE id = $1`, a.UserID).Scan(&full) == nil && full != "" {
 			a.Name = full
 		}
 	}
@@ -72,7 +72,14 @@ func (h *IncidentsHandler) actor(c *gin.Context, org int) (*nis2.Actor, bool) {
 	if o, ok := middleware.OrgIDFromJWT(c); ok {
 		home = &o
 	}
-	if err := h.Store.Access(c.Request.Context(), org, a, home); err != nil {
+	return a, st.Access(c.Request.Context(), org, a, home)
+}
+
+// actor is the caller in the organization. A caller who is neither a
+// member of the organization nor of its incident team is refused here.
+func (h *IncidentsHandler) actor(c *gin.Context, org int) (*nis2.Actor, bool) {
+	a, err := nis2Actor(c, h.Store, org)
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
 		return nil, false
 	}

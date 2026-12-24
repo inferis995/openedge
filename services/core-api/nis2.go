@@ -138,20 +138,34 @@ func nis2Every(db *sql.DB, node *cluster.Node, name string, period time.Duration
 	}
 }
 
-// nis2Notify sends a deadline warning: by email to the contacts (the
+// nis2Notify sends an incident's deadline warning.
+func nis2Notify(ctx context.Context, db *sql.DB, al *nis2.Alert) error {
+	return nis2Send(ctx, db, &nis2Message{OrgID: al.OrgID, UserIDs: al.UserIDs, Channels: al.Channels, Subject: al.Subject(), Body: al.Body(), Urgent: al.Threshold <= 1})
+}
+
+// nis2Message is a warning of the incidents or of the registers.
+type nis2Message struct {
+	OrgID         int
+	UserIDs       []int
+	Channels      []string
+	Subject, Body string
+	Urgent        bool
+}
+
+// nis2Send sends a warning: by email to the people it names (the
 // platform's SMTP relay), and through the channels the organization chose
 // (Web Push to the contacts' phones; Telegram, Slack, Teams, PagerDuty as
 // configured in Impostazioni › Notifiche). A channel not configured is no
 // error; the others' errors are returned.
-func nis2Notify(ctx context.Context, db *sql.DB, al *nis2.Alert) error {
+func nis2Send(ctx context.Context, db *sql.DB, m *nis2Message) error {
 	want := map[string]bool{}
-	for _, c := range al.Channels {
+	for _, c := range m.Channels {
 		want[c] = true
 	}
 	var errs []string
-	if want["email"] && len(al.UserIDs) > 0 && notifications.SMTPConfigured(db) {
+	if want["email"] && len(m.UserIDs) > 0 && notifications.SMTPConfigured(db) {
 		var to []string
-		rows, err := db.QueryContext(ctx, `SELECT email FROM users WHERE id = ANY($1) AND COALESCE(email, '') <> ''`, pq.Array(al.UserIDs))
+		rows, err := db.QueryContext(ctx, `SELECT email FROM users WHERE id = ANY($1) AND COALESCE(email, '') <> ''`, pq.Array(m.UserIDs))
 		if err == nil {
 			for rows.Next() {
 				var e string
@@ -162,7 +176,7 @@ func nis2Notify(ctx context.Context, db *sql.DB, al *nis2.Alert) error {
 			_ = rows.Close()
 		}
 		if len(to) > 0 {
-			if err := notifications.SendMail(ctx, db, to, "OpenEdge · "+al.Subject(), al.Body(), nil); err != nil {
+			if err := notifications.SendMail(ctx, db, to, "OpenEdge · "+m.Subject, m.Body, nil); err != nil {
 				errs = append(errs, "email: "+err.Error())
 			}
 		}
@@ -175,11 +189,11 @@ func nis2Notify(ctx context.Context, db *sql.DB, al *nis2.Alert) error {
 	}
 	if len(chans) > 0 && notifDispatcher != nil {
 		sev := "warning"
-		if al.Threshold <= 1 {
+		if m.Urgent {
 			sev = "critical"
 		}
-		err := notifDispatcher.Escalate(ctx, &notifications.Event{TagAlias: al.Subject(), Severity: sev, Status: "ACTIVE",
-			Description: al.Body(), OccurredAt: time.Now().UTC(), OrgID: al.OrgID, Channels: chans, UserIDs: al.UserIDs})
+		err := notifDispatcher.Escalate(ctx, &notifications.Event{TagAlias: m.Subject, Severity: sev, Status: "ACTIVE",
+			Description: m.Body, OccurredAt: time.Now().UTC(), OrgID: m.OrgID, Channels: chans, UserIDs: m.UserIDs})
 		if err != nil {
 			for _, part := range strings.Split(err.Error(), "; ") {
 				if !strings.Contains(part, "not configured") && !strings.Contains(part, "no such channel") {
