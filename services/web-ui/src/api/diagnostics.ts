@@ -56,7 +56,28 @@ export interface Diagnostics {
     services: Record<string, ServiceHealth>;
 }
 
+export interface SchemaStatement {
+    statement: string;
+    error: string;
+    reason?: string;
+}
+
+export interface SchemaInfo {
+    schema: {
+        state: 'unmanaged' | 'migrating' | 'ready' | 'incomplete' | 'standby' | 'newer';
+        reason?: string;
+        version: string;
+        next_attempt?: string;
+        failed: SchemaStatement[];
+        warnings: SchemaStatement[];
+        background: { name: string; state: 'waiting' | 'running' | 'done' | 'failed'; detail?: string; error?: string }[];
+    };
+    runs: { app: string; version: string; host: string; started_at: string; finished_at?: string; result: string; executed: number; failed: SchemaStatement[] }[];
+}
+
 export const diagnosticsApi = {
+    /** Platform administrator only. */
+    schema: async (): Promise<SchemaInfo> => (await api.get('/system/schema')).data,
     get: async (): Promise<Diagnostics> => {
         const r = await api.get('/system/diagnostics');
         return r.data;

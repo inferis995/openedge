@@ -32,6 +32,7 @@ function eventTypeLabel(type: string): string {
         password_changed: i18n.t('securityPage.ev_password_changed'),
         permission_denied: i18n.t('securityPage.ev_permission_denied'),
         config_changed: i18n.t('securityPage.ev_config_changed'),
+        audit_write_failed: i18n.t('securityPage.ev_audit_write_failed'),
         user_created: i18n.t('securityPage.ev_user_created'),
         user_deleted: i18n.t('securityPage.ev_user_deleted'),
     };

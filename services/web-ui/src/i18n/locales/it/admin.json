@@ -304,6 +304,25 @@
     "saving": "Salvataggio…"
   },
   "diagnosticsPage": {
+    "schema": {
+      "title": "Schema del database",
+      "state_unmanaged": "Non controllato da questo server",
+      "state_migrating": "Aggiornamento in corso",
+      "state_ready": "Aggiornato",
+      "state_incomplete": "Aggiornamento incompleto: le modifiche non sono accettate",
+      "state_standby": "Replica in sola lettura: lo schema è quello del primario",
+      "state_newer": "Migrato da una versione più recente di OpenEdge",
+      "what_to_do": "Viene ritentato da solo. Se continua a fallire, rimuovi la causa indicata sotto; i dati raccolti dall'impianto continuano a essere registrati.",
+      "next_attempt": "Prossimo tentativo: {{at}}",
+      "last_run": "Ultima esecuzione: versione {{version}}, {{at}}",
+      "failed": "Istruzioni fallite ({{n}})",
+      "warnings": "Fallite, ma l'applicazione funziona comunque ({{n}})",
+      "background": "Lavori in background",
+      "job_waiting": "in attesa",
+      "job_running": "in corso",
+      "job_done": "completato",
+      "job_failed": "fallito, sarà ritentato"
+    },
     "dur_dh": "{{d}}g {{h}}h",
     "dur_hm": "{{h}}h {{m}}m",
     "dur_m": "{{m}}m",
@@ -362,6 +381,7 @@
     "ev_password_changed": "Password cambiata",
     "ev_permission_denied": "Permesso negato",
     "ev_config_changed": "Configurazione modificata",
+    "ev_audit_write_failed": "Record di audit non scritto",
     "ev_user_created": "Utente creato",
     "ev_user_deleted": "Utente eliminato",
     "bd_audit_logging": "Log di audit",
