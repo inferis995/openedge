@@ -13,9 +13,10 @@ import (
 func plant(t *testing.T) *historytest.DB {
 	t.Helper()
 	d := historytest.New(t)
-	d.Exec(`ALTER TABLE gateways ADD COLUMN connection_config JSONB, ADD COLUMN scan_rate_ms INT NOT NULL DEFAULT 1000,
-		ADD COLUMN enabled BOOL NOT NULL DEFAULT true, ADD COLUMN health_status TEXT, ADD COLUMN health_reported_at TIMESTAMPTZ,
-		ADD COLUMN agent_version TEXT, ADD COLUMN created_at TIMESTAMPTZ NOT NULL DEFAULT now()`)
+	d.Exec(`ALTER TABLE gateways ADD COLUMN IF NOT EXISTS connection_config JSONB,
+		ADD COLUMN IF NOT EXISTS scan_rate_ms INT NOT NULL DEFAULT 1000, ADD COLUMN IF NOT EXISTS enabled BOOL NOT NULL DEFAULT true,
+		ADD COLUMN IF NOT EXISTS health_status TEXT, ADD COLUMN IF NOT EXISTS health_reported_at TIMESTAMPTZ,
+		ADD COLUMN IF NOT EXISTS agent_version TEXT, ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT now()`)
 	d.Exec(`CREATE TABLE alarm_definitions (id SERIAL PRIMARY KEY, tag_id INT, enabled BOOL)`)
 	d.Exec(`CREATE TABLE alarm_events (id SERIAL PRIMARY KEY, tag_id INT, alarm_type TEXT, severity TEXT, trigger_time TIMESTAMPTZ,
 		clear_time TIMESTAMPTZ, ack_time TIMESTAMPTZ)`)
