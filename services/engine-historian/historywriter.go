@@ -63,6 +63,11 @@ type historyWriter struct {
 	resolve func(message) ([]historyRow, error)
 	health  *health
 
+	// closing guards closed: what comes after the queue is closed is not taken
+	// (and not acknowledged).
+	closing sync.RWMutex
+	closed  bool
+
 	// ctx ends with the time a stop allows; replaying ends when it begins.
 	ctx, replaying        context.Context
 	giveUp, stopReplaying context.CancelFunc
@@ -73,6 +78,9 @@ type historyWriter struct {
 	// milliseconds each, and a batch that times out would time out forever.
 	chunk atomic.Int64
 
+	// insertTimeout is how long one INSERT may take. Until it is over nobody
+	// knows whether PostgreSQL is slow or gone, and what arrives meanwhile
+	// waits in memory and in the broker's queue.
 	insertTimeout time.Duration
 }
 
@@ -112,11 +120,16 @@ type message struct {
 	At      int64  `json:"a"` // when it arrived (epoch ms)
 	// Names are the metrics it names by alias only (aliases.go).
 	Names map[uint64]string `json:"n,omitempty"`
+	// Retained: the broker's copy, sent on connecting.
+	Retained bool `json:"r,omitempty"`
+	// Done: a gateway's message whose rows were decided on when it arrived;
+	// what waits is the event (link.go).
+	Done bool `json:"d,omitempty"`
 }
 
 func newHistoryWriter(db *sql.DB) *historyWriter {
 	w := &historyWriter{db: db, in: make(chan historyRow, 100000), maxBatch: 5000, maxDelay: 200 * time.Millisecond,
-		insertTimeout: 30 * time.Second, kick: make(chan struct{}, 1), health: newHealth()}
+		insertTimeout: 10 * time.Second, kick: make(chan struct{}, 1), health: newHealth()}
 	w.ctx, w.giveUp = context.WithCancel(context.Background())
 	w.replaying, w.stopReplaying = context.WithCancel(w.ctx)
 	return w
@@ -136,7 +149,11 @@ func (w *historyWriter) start() {
 // holds the messages, which is better than dropping them.
 func (w *historyWriter) add(r *historyRow) {
 	r.at = r.at.Truncate(time.Millisecond) // what a payload's timestamp has, and the spool keeps
-	w.in <- *r
+	w.closing.RLock()
+	defer w.closing.RUnlock()
+	if !w.closed {
+		w.in <- *r
+	}
 }
 
 // close writes what is queued, to the database or to the spool, and stops.
@@ -146,7 +163,10 @@ func (w *historyWriter) close() {
 	w.stopReplaying()
 	t := time.AfterFunc(stopGrace, w.giveUp)
 	defer t.Stop()
+	w.closing.Lock()
+	w.closed = true
 	close(w.in)
+	w.closing.Unlock()
 	w.wg.Wait()
 	w.giveUp()
 	if w.disk != nil {
@@ -336,41 +356,39 @@ func (w *historyWriter) store(ctx context.Context, batch []historyRow) error {
 			rows = append(rows, &r.rows[j])
 		}
 	}
-	for len(rows) > 0 {
-		n := sameHour(rows)
-		if err := w.insertAll(ctx, rows[:n]); err != nil {
+	for _, hour := range byHour(rows) {
+		if err := w.insertAll(ctx, hour); err != nil {
 			return err
 		}
-		rows = rows[n:]
 	}
 	w.health.writeWorked()
 	return nil
 }
 
-// sameHour is how many rows, from the first, are within an hour of each other.
-// They share a transaction; others do not. The aggregates behind the charts
-// are recomputed over everything between the oldest and the newest row of a
-// transaction, so one late value committed with the live ones would have all
-// the time in between computed again.
-func sameHour(rows []*historyRow) int {
-	oldest, newest := rows[0].at, rows[0].at
-	for i, r := range rows {
-		if r.at.Before(oldest) {
-			oldest = r.at
+// byHour divides rows by the hour they are of, each part in the order they
+// came. The rows of an hour share a transaction; others do not. The aggregates
+// behind the charts are recomputed over everything between the oldest and the
+// newest row of a transaction, so one late value committed with the live ones
+// would have all the time in between computed again.
+func byHour(rows []*historyRow) [][]*historyRow {
+	var parts [][]*historyRow
+	part := map[int64]int{}
+	for _, r := range rows {
+		h := r.at.Unix() / 3600
+		i, ok := part[h]
+		if !ok {
+			i = len(parts)
+			part[h], parts = i, append(parts, nil)
 		}
-		if r.at.After(newest) {
-			newest = r.at
-		}
-		if newest.Sub(oldest) > time.Hour {
-			return i
-		}
+		parts[i] = append(parts[i], r)
 	}
-	return len(rows)
+	return parts
 }
 
 func (w *historyWriter) insertAll(ctx context.Context, rows []*historyRow) error {
 	for len(rows) > 0 {
 		n := min(len(rows), int(max(1, w.chunk.Load())))
+		began := time.Now()
 		err := w.insert(ctx, rows[:n])
 		if refused(err) {
 			err = w.insertGood(ctx, rows[:n], err)
@@ -381,7 +399,10 @@ func (w *historyWriter) insertAll(ctx context.Context, rows []*historyRow) error
 			}
 			return err
 		}
-		w.chunk.Store(int64(min(w.maxBatch, 2*max(n, int(w.chunk.Load())))))
+		// More at a time again, if as many could take twice as long and more.
+		if time.Since(began) < w.insertTimeout/4 {
+			w.chunk.Store(int64(min(w.maxBatch, 2*max(n, int(w.chunk.Load())))))
+		}
 		rows = rows[n:]
 	}
 	return nil
@@ -457,91 +478,173 @@ func (w *historyWriter) dropUnknownTags(ctx context.Context, rows []*historyRow,
 	return kept, nil
 }
 
-// insert writes rows in one statement, except those tag_history has: the
-// bounds on time keep that check to the chunks and the stretch of index the
-// batch is about.
-func (w *historyWriter) insert(ctx context.Context, rows []*historyRow) error {
+// columns are rows as the arguments of a statement.
+type columns struct {
+	times          []time.Time
+	tags           []int64
+	values         []sql.NullFloat64
+	texts          []sql.NullString
+	qualities      []int64
+	sources        []string
+	replaces       []bool
+	oldest, newest time.Time
+}
+
+// columnsOf leaves out a row for an instant its tag has one for already, or
+// lets it take that one's place.
+func columnsOf(rows []*historyRow) *columns {
 	type key struct {
 		tag int
 		ms  int64
 	}
-	var (
-		index     = make(map[key]int, len(rows))
-		times     = make([]time.Time, 0, len(rows))
-		tags      = make([]int64, 0, len(rows))
-		values    = make([]sql.NullFloat64, 0, len(rows))
-		texts     = make([]sql.NullString, 0, len(rows))
-		qualities = make([]int64, 0, len(rows))
-		sources   = make([]string, 0, len(rows))
-		oldest    = rows[0].at
-		newest    = rows[0].at
-		replace   bool
-	)
+	c := &columns{oldest: rows[0].at, newest: rows[0].at}
+	index := make(map[key]int, len(rows))
 	for _, r := range rows {
 		k := key{r.tagID, r.at.UnixMilli()}
 		i, twice := index[k]
-		if twice && !r.replace {
-			continue
+		switch {
+		case !twice:
+			index[k] = len(c.times)
+			c.add(r)
+		case r.replace:
+			c.values[i], c.texts[i], c.qualities[i], c.sources[i], c.replaces[i] = r.value, r.text, int64(r.quality), r.source, true
 		}
-		replace = replace || r.replace
-		if twice {
-			values[i], texts[i], qualities[i], sources[i] = r.value, r.text, int64(r.quality), r.source
-			continue
-		}
-		index[k] = len(times)
-		if r.at.Before(oldest) {
-			oldest = r.at
-		}
-		if r.at.After(newest) {
-			newest = r.at
-		}
-		times, tags = append(times, r.at), append(tags, int64(r.tagID))
-		values, texts = append(values, r.value), append(texts, r.text)
-		qualities, sources = append(qualities, int64(r.quality)), append(sources, r.source)
 	}
-	args := []interface{}{pq.Array(times), pq.Array(tags), pq.Array(values), pq.Array(texts), pq.Array(qualities), pq.Array(sources), oldest, newest}
+	return c
+}
+
+func (c *columns) add(r *historyRow) {
+	if r.at.Before(c.oldest) {
+		c.oldest = r.at
+	}
+	if r.at.After(c.newest) {
+		c.newest = r.at
+	}
+	c.times, c.tags = append(c.times, r.at), append(c.tags, int64(r.tagID))
+	c.values, c.texts = append(c.values, r.value), append(c.texts, r.text)
+	c.qualities, c.sources = append(c.qualities, int64(r.quality)), append(c.sources, r.source)
+	c.replaces = append(c.replaces, r.replace)
+}
+
+func (c *columns) args() []interface{} {
+	return []interface{}{pq.Array(c.times), pq.Array(c.tags), pq.Array(c.values), pq.Array(c.texts), pq.Array(c.qualities), pq.Array(c.sources),
+		c.oldest, c.newest}
+}
+
+// replacing is the rows that are to take the place of what is there, nil for
+// none.
+func (c *columns) replacing(is func(i int) bool) *columns {
+	var out *columns
+	for i := range c.times {
+		if !is(i) {
+			continue
+		}
+		if out == nil {
+			out = &columns{oldest: c.times[i], newest: c.times[i]}
+		}
+		out.add(&historyRow{at: c.times[i], tagID: int(c.tags[i]), value: c.values[i], text: c.texts[i], quality: int(c.qualities[i]), source: c.sources[i], replace: true})
+	}
+	return out
+}
+
+// fromColumns is them in SQL. The bounds on time and tag keep a statement to
+// the chunks, and to the parts of a compressed one, that the batch is about.
+const (
+	fromColumns = `unnest($1::timestamptz[], $2::int[], $3::float8[], $4::text[], $5::smallint[], $6::text[])
+		WITH ORDINALITY AS n(time, tag_id, value, text_value, quality, source, i)`
+	sameRow = `h.tag_id = n.tag_id AND h.time = n.time AND h.time >= $7 AND h.time <= $8 AND h.tag_id = ANY($2::int[])`
+)
+
+// writerLock is held by the transaction that writes: what looks whether a row
+// is there and what puts it there are two things, and a statement this process
+// has given up waiting for may still be at work in the server.
+const writerLock int64 = 0x0E_C1_A5_7F
+
+// insert writes rows in one transaction, except those tag_history has.
+func (w *historyWriter) insert(ctx context.Context, rows []*historyRow) error {
 	ctx, cancel := context.WithTimeout(ctx, w.insertTimeout)
 	defer cancel()
-	const batch = `unnest($1::timestamptz[], $2::int[], $3::float8[], $4::text[], $5::smallint[], $6::text[])
-			AS n(time, tag_id, value, text_value, quality, source)`
-	run := func(q string) (sql.Result, error) {
-		res, err := w.db.ExecContext(ctx, q, args...)
-		if err != nil && ctx.Err() == context.DeadlineExceeded {
-			err = fmt.Errorf("writing %d values took more than %v: %w", len(rows), w.insertTimeout, context.DeadlineExceeded)
-		}
-		return res, err
+	n, err := w.insertColumns(ctx, columnsOf(rows))
+	if err != nil && ctx.Err() == context.DeadlineExceeded {
+		return fmt.Errorf("writing %d values took more than %v: %w", len(rows), w.insertTimeout, context.DeadlineExceeded)
 	}
-	if replace {
-		// Rows that were there and say something else. Not in every batch:
-		// readings newer than the tag's last have nothing to replace.
-		if _, err := run(`
-			UPDATE tag_history h SET value = n.value, text_value = n.text_value, quality = n.quality, source = n.source
-			FROM ` + batch + `
-			WHERE h.tag_id = n.tag_id AND h.time = n.time AND h.time >= $7 AND h.time <= $8
-			  AND (h.value, h.text_value, h.quality) IS DISTINCT FROM (n.value, n.text_value, n.quality)`); err != nil {
-			return err
-		}
+	if err == nil {
+		w.health.written.Add(n)
 	}
-	res, err := run(`
+	return err
+}
+
+func (w *historyWriter) insertColumns(ctx context.Context, c *columns) (int64, error) {
+	tx, err := w.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	// The setting: rows are changed in compressed chunks too (a device that
+	// sends the log of a week ago), and by default not in more than a hundred
+	// tags at once.
+	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1),
+		set_config('timescaledb.max_tuples_decompressed_per_dml_transaction', '0', true)`, writerLock); err != nil {
+		return 0, err
+	}
+	if err = replaceRows(ctx, tx, c.replacing(func(i int) bool { return c.replaces[i] })); err != nil {
+		return 0, err
+	}
+	res, err := tx.ExecContext(ctx, `
 		INSERT INTO tag_history (time, tag_id, value, text_value, quality, source)
 		SELECT n.time, n.tag_id, n.value, n.text_value, n.quality, n.source
-		FROM ` + batch + `
-		WHERE NOT EXISTS (SELECT 1 FROM tag_history h
-			WHERE h.tag_id = n.tag_id AND h.time = n.time AND h.time >= $7 AND h.time <= $8)`)
+		FROM `+fromColumns+`
+		WHERE NOT EXISTS (SELECT 1 FROM tag_history h WHERE `+sameRow+`)`, c.args()...)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, err
+	}
+	return n, tx.Commit()
+}
+
+// replaceRows corrects the rows that are there and say something else: a
+// different value, or the same one with a better quality. They are looked for
+// first, which is cheap: nearly always there is none, and an UPDATE
+// decompresses what it has to look at.
+func replaceRows(ctx context.Context, tx *sql.Tx, c *columns) error {
+	if c == nil {
+		return nil
+	}
+	rows, err := tx.QueryContext(ctx, `
+		SELECT n.i FROM `+fromColumns+` JOIN tag_history h ON `+sameRow+`
+		WHERE (h.value, h.text_value) IS DISTINCT FROM (n.value, n.text_value) OR n.quality < h.quality`, c.args()...)
 	if err != nil {
 		return err
 	}
-	if n, err := res.RowsAffected(); err == nil {
-		w.health.written.Add(n)
+	differ := map[int]bool{}
+	for rows.Next() {
+		var i int
+		if err = rows.Scan(&i); err != nil {
+			break
+		}
+		differ[i-1] = true
 	}
-	return nil
+	_ = rows.Close()
+	if err = errors.Join(err, rows.Err()); err != nil {
+		return err
+	}
+	if c = c.replacing(func(i int) bool { return differ[i] }); c == nil {
+		return nil
+	}
+	_, err = tx.ExecContext(ctx, `
+		UPDATE tag_history h SET value = n.value, text_value = n.text_value, quality = n.quality, source = n.source
+		FROM `+fromColumns+` WHERE `+sameRow, c.args()...)
+	return err
 }
 
 // refused: the database does not want this data, now or later: a constraint
 // (class 23, a deleted tag), a bad value (22), a chunk that takes no more
-// writes (0A), a trigger's exception (P0). Anything else, a missing table
-// and a full disk included, is about the database and not about the data:
-// that is waited for.
+// writes (0A), a trigger's exception (P0), more than a limit of its
+// configuration allows (53400). Anything else, a missing table and a full disk
+// included, is about the database and not about the data: that is waited for.
 func refused(err error) bool {
 	var pqErr *pq.Error
 	if errors.As(err, &pqErr) && len(pqErr.Code) >= 2 {
@@ -549,6 +652,7 @@ func refused(err error) bool {
 		case "22", "23", "0A", "P0":
 			return true
 		}
+		return pqErr.Code == "53400"
 	}
 	return false
 }
@@ -561,9 +665,9 @@ func isCanceled(err error) bool {
 
 // ── What goes to disk ────────────────────────────────────────────────────────
 
-// A row on disk is "ms,tag,value,quality,source", with nothing for a NULL
-// value, and for a STRING tag its value after that, quoted; a message is a
-// JSON object. Some forty bytes a row: a gigabyte is seven hours of a
+// A row on disk is "ms,tag,value,quality,replace,source", with nothing for a
+// NULL value and an r in replace if it is to take the place of another, and
+// for a STRING tag its value after that, quoted; a message is a JSON object. Some forty bytes a row: a gigabyte is seven hours of a
 // thousand values a second.
 func encodeRows(batch []historyRow) [][]byte {
 	out := make([][]byte, 0, len(batch))
@@ -588,6 +692,10 @@ func encodeRows(batch []historyRow) [][]byte {
 		}
 		b = append(b, ',')
 		b = strconv.AppendInt(b, int64(r.quality), 10)
+		b = append(b, ',')
+		if r.replace {
+			b = append(b, 'r')
+		}
 		b = append(append(b, ','), r.source...)
 		if r.text.Valid {
 			b = strconv.AppendQuote(append(b, ','), r.text.String)
@@ -619,8 +727,8 @@ func decodeRow(l []byte) (historyRow, error) {
 		}
 		return historyRow{msg: &m}, nil
 	}
-	f := bytes.SplitN(l, []byte(","), 6)
-	if len(f) < 5 {
+	f := bytes.SplitN(l, []byte(","), 7)
+	if len(f) < 6 {
 		return historyRow{}, fmt.Errorf("%d fields", len(f))
 	}
 	ms, err := strconv.ParseInt(string(f[0]), 10, 64)
@@ -635,10 +743,7 @@ func decodeRow(l []byte) (historyRow, error) {
 	if err != nil {
 		return historyRow{}, err
 	}
-	// Whether it was to replace a row is not on disk; one that says the same
-	// changes nothing, and a gap's mark takes no reading's place.
-	r := historyRow{at: time.UnixMilli(ms), tagID: int(tag), quality: int(quality), source: string(f[4])}
-	r.replace = r.source != sourceOffline && r.source != sourceOff
+	r := historyRow{at: time.UnixMilli(ms), tagID: int(tag), quality: int(quality), replace: len(f[4]) > 0, source: string(f[5])}
 	if len(f[2]) > 0 {
 		v, err := strconv.ParseFloat(string(f[2]), 64)
 		if err != nil || math.IsNaN(v) {
@@ -646,10 +751,10 @@ func decodeRow(l []byte) (historyRow, error) {
 		}
 		r.value = sql.NullFloat64{Float64: v, Valid: true}
 	}
-	if len(f) > 5 {
-		text, err := strconv.Unquote(string(f[5]))
+	if len(f) > 6 {
+		text, err := strconv.Unquote(string(f[6]))
 		if err != nil {
-			return historyRow{}, fmt.Errorf("text %.40q: %w", f[5], err)
+			return historyRow{}, fmt.Errorf("text %.40q: %w", f[6], err)
 		}
 		r.text = sql.NullString{String: text, Valid: true}
 	}

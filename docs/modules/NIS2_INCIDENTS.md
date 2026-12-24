@@ -27,7 +27,9 @@ route e il job degli avvisi in
 [`services/cli/cmd/nis2.go`](../../services/cli/cmd/nis2.go), UI in
 **Sicurezza OT › Incidenti NIS2** e **Impostazioni › Moduli › Incidenti
 NIS2**. L'esportazione SIEM, l'altro modulo del pacchetto di questo blocco, è
-descritta in [SIEM.md](SIEM.md).
+descritta in [SIEM.md](SIEM.md); i registri da mostrare ad ACN (adempimenti,
+documenti, fornitori, formazione, servizi) in
+[NIS2_REGISTERS.md](NIS2_REGISTERS.md).
 
 ## Chi fa cosa
 
@@ -192,7 +194,7 @@ Accanto a queste, due comunicazioni che non vanno al CSIRT:
 | Comunicazione | Scadenza | Quando |
 |---|---|---|
 | **Notifica al Garante** (`gdpr`) | entro **72 ore** da quando si è venuti a conoscenza della violazione dei dati personali (GDPR art. 33(1)); oltre le 72 ore vanno indicati i motivi del ritardo | *Dati personali coinvolti* = sì. Vale **anche se l'incidente non è significativo** per la NIS2 (un portatile rubato con i cedolini). Se è improbabile un rischio per le persone (*sì, ma senza rischio*) non si notifica, ma il perché va documentato: il campo è obbligatorio. Se il rischio è elevato vanno informati anche gli interessati (art. 34) |
-| **Avviso ai destinatari dei servizi** (`recipients`) | **senza ingiustificato ritardo**, senza una data fissa | *Destinatari da informare* = sì, per un incidente significativo che può ripercuotersi sui servizi |
+| **Avviso ai destinatari dei servizi** (`recipients`) | **senza ingiustificato ritardo**, senza una data fissa | *Destinatari da informare* = sì, per un incidente significativo che può ripercuotersi sui servizi: se opportuno e possibile e **sentito prima il CSIRT Italia**, o quando lo ordina l'ACN |
 
 Finché alle due domande non si risponde, le due voci compaiono come *da
 valutare*: è il promemoria che la domanda va fatta. La violazione dei dati può
@@ -222,7 +224,12 @@ Come vengono calcolate le date (`internal/nis2/deadlines.go`):
   corso* e diventa dovuta (e scaduta) se l'incidente è ancora in gestione a
   quella data; la relazione finale attende allora la fine della gestione
   (*Fine della gestione*, registrata quando lo stato passa a ripristinato o
-  chiuso).
+  chiuso). Se dopo il ripristino l'incidente torna in gestione, quella data si
+  toglie e la serie delle relazioni riprende.
+- **Chiudere un incidente non annulla ciò che resta da inviare**: se è
+  significativo, o ha violato dati personali, le scadenze ancora aperte restano
+  in elenco e i promemoria continuano. Si fermano archiviandolo (*non è un
+  incidente*).
 - Le **relazioni sui progressi** sono una al mese, contate tutte dalla
   notifica (il 31 gennaio dà 28 febbraio, 31 marzo, 30 aprile): sono elencate
   quelle già dovute e la prossima. Una relazione risponde al mese in cui è
@@ -388,7 +395,8 @@ openedge incidents draft 12 --stage early_warning --lang it --format pdf -o pren
 openedge incidents submitted 12 --stage early_warning --protocol CSIRT-2026-0042 --at "2026-12-08 18:05"
 openedge incidents update 12 --personal-data yes --personal-data-note "42 dipendenti: cedolini"   # parte il conteggio verso il Garante
 openedge incidents submitted 12 --stage gdpr --protocol GPDP-0042
-openedge incidents update 12 --recipients yes --recipients-who "Clienti del portale ordini"
+openedge incidents update 12 --personal-data-consequences "Furto d'identità"
+openedge incidents update 12 --recipients yes --recipients-who "Clienti del portale ordini" --recipients-advice "Cambiare la password"
 openedge incidents update 12 --resolved "2026-12-20 18:00"        # finiscono le relazioni mensili
 openedge incidents settings --set csirt_name="Mario Rossi" --set csirt_email=csirt@azienda.example --service-levels livelli.json
 openedge incidents action-add 12 "Isolare la stazione di ingegneria" --phase containment --owner 7

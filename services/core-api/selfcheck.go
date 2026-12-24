@@ -57,18 +57,18 @@ type selfcheckAnnouncer struct {
 	server string // which one of a pair
 }
 
-func (a selfcheckAnnouncer) Problem(p *selfcheck.Problem) {
-	a.send(p, "ACTIVE", p.Message)
+func (a selfcheckAnnouncer) Problem(p *selfcheck.Problem, done func(told bool)) {
+	a.send(p, "ACTIVE", p.Message, done)
 }
 
 // Resolved keeps the severity of the problem: whoever was told of a critical
 // one is told that it is over, whatever the least severity they asked for.
 func (a selfcheckAnnouncer) Resolved(p *selfcheck.Problem) {
 	lasted := p.ResolvedAt.Sub(p.StartedAt).Round(time.Minute)
-	a.send(p, "CLEARED", "Rientrato dopo "+strings.TrimSuffix(max(lasted, time.Minute).String(), "0s")+". Era: "+p.Message)
+	a.send(p, "CLEARED", "Rientrato dopo "+strings.TrimSuffix(max(lasted, time.Minute).String(), "0s")+". Era: "+p.Message, func(bool) {})
 }
 
-func (a selfcheckAnnouncer) send(p *selfcheck.Problem, status, text string) {
+func (a selfcheckAnnouncer) send(p *selfcheck.Problem, status, text string, done func(told bool)) {
 	e := notifications.Event{
 		TagAlias:    "sistema/" + p.Key + a.server,
 		Severity:    p.Severity,
@@ -78,5 +78,5 @@ func (a selfcheckAnnouncer) send(p *selfcheck.Problem, status, text string) {
 	}
 	// On its own: with the database hanging, the look for a maintenance window
 	// takes its time, and the checks must go on.
-	bg.Go("self-check notice "+p.Key, func() { a.d.Dispatch(e) })
+	bg.Go("self-check notice "+p.Key, func() { done(a.d.Tell(&e)) })
 }

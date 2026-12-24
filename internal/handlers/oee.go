@@ -37,9 +37,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/lib/pq"
 
-	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/intervals"
 	"github.com/ralph/industrial-edge-middleware/internal/memo"
+	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
 	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 	"github.com/ralph/industrial-edge-middleware/internal/shifts"
@@ -569,14 +569,27 @@ func (h *OEEHandler) computeAvailabilityFromAlarms(ctx context.Context, start, e
 
 func (h *OEEHandler) computeAvailability(ctx context.Context, start, end time.Time, cfg *oeeConfig) (float64, string, float64) {
 	if cfg.RunTimeTagID > 0 {
-		var total, running int
+		// By time, not by rows: a value is stored when it changes, and an
+		// outage of eight hours is one row with no value. Each row counts
+		// until the next. With no row in the window only an outage that began
+		// before it says anything.
+		var total, running sql.NullFloat64
 		_ = h.db.QueryRowContext(ctx, `
-			SELECT COUNT(*), COUNT(*) FILTER (WHERE value > 0)
-			FROM tag_history WHERE tag_id = $1 AND time > $2 AND time <= $3`,
+			WITH r AS (
+				(SELECT time, value, value IS NULL AS says FROM tag_history
+				 WHERE tag_id = $1 AND time <= $2 ORDER BY time DESC LIMIT 1)
+				UNION ALL
+				SELECT time, value, true FROM tag_history WHERE tag_id = $1 AND time > $2 AND time <= $3
+			), held AS (
+				SELECT value, says, EXTRACT(EPOCH FROM
+					LEAD(time, 1, $3::timestamptz) OVER (ORDER BY time) - GREATEST(time, $2::timestamptz)) AS sec
+				FROM r
+			)
+			SELECT SUM(sec), COALESCE(SUM(sec) FILTER (WHERE value > 0), 0) FROM held HAVING bool_or(says)`,
 			cfg.RunTimeTagID, start, end,
 		).Scan(&total, &running)
-		if total > 0 {
-			return float64(running) / float64(total) * 100, "tag", 0
+		if total.Float64 > 0 {
+			return running.Float64 / total.Float64 * 100, "tag", 0
 		}
 	}
 
@@ -584,8 +597,8 @@ func (h *OEEHandler) computeAvailability(ctx context.Context, start, end time.Ti
 		return h.computeAvailabilityFromAlarms(ctx, start, end, cfg)
 	}
 
-	// Value-driven (default): the share of in-window readings inside each
-	// tag's learned band (tag_bands, learned again every day from 30 days
+	// Value-driven (default): the share of the window each tag spent inside
+	// its learned band (tag_bands, learned again every day from 30 days
 	// of alarm-free history). A reading out of band means that point was not
 	// producing — pressure collapsed, flow gone — regardless of whether any
 	// alarm rule fired.
@@ -596,11 +609,14 @@ func (h *OEEHandler) computeAvailability(ctx context.Context, start, end time.Ti
 	return valuesAvailability(tags, start, end)
 }
 
-// bandTagWindow is one banded tag's readings in an availability window.
+// bandTagWindow is what one banded tag did in an availability window.
 type bandTagWindow struct {
-	Readings, InBand int
-	// Only for a tag with no reading in the window: its last reading before
-	// it, and the median gap between its readings over the past week.
+	// Seconds its readings account for, each until the next one, and those of
+	// them inside the band; an outage's row has no value and is not inside.
+	// Zero with no reading in the window.
+	Covered, InBand float64
+	// Its last reading before the window, within a week, and, only for a tag
+	// with none in it, the median gap between its readings over that week.
 	LastBefore *time.Time
 	LastInBand bool
 	MedianGap  time.Duration
@@ -614,23 +630,24 @@ func silenceGrace(medianGap time.Duration) time.Duration { return 2 * medianGap 
 // valuesAvailability turns the per-tag windows into an availability.
 //
 // A tag silent in the window whose last reading is within its grace still
-// holds that reading's state: one reading, in band or not. A tag silent for
-// longer than that counts as stopped at the average reporting rate of the
-// tags that did report: silence is downtime, never absence of evidence.
+// holds that reading's state, in band or not. A tag silent for longer than that
+// counts as stopped, for as long as the tags that did report account for:
+// silence is downtime, never absence of evidence.
 func valuesAvailability(tags []bandTagWindow, start, end time.Time) (float64, string, float64) {
-	var total, inBand, reported, reporting, silent int
+	window := end.Sub(start).Seconds()
+	var total, inBand, reporting, silent float64
 	for i := range tags {
 		t := &tags[i]
 		switch {
-		case t.Readings > 0:
-			total += t.Readings
+		case t.Covered > 0:
+			total += t.Covered
 			inBand += t.InBand
-			reported += t.Readings
 			reporting++
 		case t.LastBefore != nil && t.MedianGap > 0 && end.Sub(*t.LastBefore) <= silenceGrace(t.MedianGap):
-			total++
+			total += window
+			reporting++
 			if t.LastInBand {
-				inBand++
+				inBand += window
 			}
 		default:
 			silent++
@@ -646,21 +663,15 @@ func valuesAvailability(tags []bandTagWindow, start, end time.Time) (float64, st
 		// Nothing reported in this window: no evidence either way.
 		return 100, "no-data", 0
 	}
-	if silent > 0 {
-		perTag := 1.0
-		if reporting > 0 {
-			perTag = float64(reported) / float64(reporting)
-		}
-		total += int(float64(silent)*perTag + 0.5)
-	}
-	availability := float64(inBand) / float64(total) * 100
-	downMin := float64(total-inBand) / float64(total) * end.Sub(start).Minutes()
+	total += silent * total / reporting
+	availability := inBand / total * 100
+	downMin := (total - inBand) / total * end.Sub(start).Minutes()
 	return availability, "values", downMin
 }
 
-// bandTagWindows reads, for every banded tag in the profile's scope, its
-// readings in (start, end]; for one with none, its last reading before the
-// window and its usual reporting gap.
+// bandTagWindows reads, for every banded tag in the profile's scope, what its
+// readings in (start, end] and the last before them account for; for one with
+// none, that last reading and its usual reporting gap.
 func (h *OEEHandler) bandTagWindows(ctx context.Context, start, end time.Time, cfg *oeeConfig) ([]bandTagWindow, error) {
 	rows, err := h.db.QueryContext(ctx, `
 		WITH scoped AS (
@@ -673,30 +684,39 @@ func (h *OEEHandler) bandTagWindows(ctx context.Context, start, end time.Time, c
 			WHERE ($3 = 0 OR s.org_id = $3)
 			  AND ($4 = 0 OR a.id = $4)
 			  AND ($5 = 0 OR g.id = $5)
-		), win AS (
-			SELECT h.tag_id, COUNT(*) AS n,
-				COUNT(*) FILTER (WHERE h.value BETWEEN sc.band_low AND sc.band_high) AS inb
+		), r AS (
+			SELECT sc.id, h.time, h.value BETWEEN sc.band_low AND sc.band_high AS inband, true AS here
 			FROM tag_history h
 			JOIN scoped sc ON sc.id = h.tag_id
 			WHERE h.time > $1 AND h.time <= $2
-			GROUP BY h.tag_id
+			UNION ALL
+			SELECT sc.id, last.time, last.inband, false
+			FROM scoped sc
+			CROSS JOIN LATERAL (
+				SELECT h.time, h.value BETWEEN sc.band_low AND sc.band_high AS inband
+				FROM tag_history h
+				WHERE h.tag_id = sc.id AND h.time > $1::timestamptz - INTERVAL '7 days' AND h.time <= $1
+				ORDER BY h.time DESC LIMIT 1
+			) last
+		), held AS (
+			SELECT *, EXTRACT(EPOCH FROM LEAD(time, 1, $2::timestamptz) OVER (PARTITION BY id ORDER BY time)
+				- GREATEST(time, $1::timestamptz)) AS sec
+			FROM r
+		), win AS (
+			SELECT id, bool_or(here) AS seen, SUM(sec) AS covered, SUM(sec) FILTER (WHERE inband) AS inb,
+				MIN(time) FILTER (WHERE NOT here) AS last_time, bool_or(inband) FILTER (WHERE NOT here) AS last_inband
+			FROM held GROUP BY id
 		)
-		SELECT COALESCE(w.n, 0), COALESCE(w.inb, 0),
-			last.time, COALESCE(last.inband, false), COALESCE(gap.median_sec, 0)
+		SELECT CASE WHEN w.seen THEN w.covered ELSE 0 END, CASE WHEN w.seen THEN COALESCE(w.inb, 0) ELSE 0 END,
+			w.last_time, COALESCE(w.last_inband, false), COALESCE(gap.median_sec, 0)
 		FROM scoped sc
-		LEFT JOIN win w ON w.tag_id = sc.id
-		LEFT JOIN LATERAL (
-			SELECT h.time, h.value BETWEEN sc.band_low AND sc.band_high AS inband
-			FROM tag_history h
-			WHERE w.n IS NULL AND h.tag_id = sc.id AND h.time <= $1
-			ORDER BY h.time DESC LIMIT 1
-		) last ON true
+		LEFT JOIN win w ON w.id = sc.id
 		LEFT JOIN LATERAL (
 			SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY d) AS median_sec
 			FROM (
 				SELECT EXTRACT(EPOCH FROM h.time - lag(h.time) OVER (ORDER BY h.time)) AS d
 				FROM tag_history h
-				WHERE w.n IS NULL AND h.tag_id = sc.id
+				WHERE w.seen IS NOT TRUE AND h.tag_id = sc.id
 				  AND h.time > $1 - INTERVAL '7 days' AND h.time <= $1
 			) gaps
 			WHERE d > 0
@@ -712,7 +732,7 @@ func (h *OEEHandler) bandTagWindows(ctx context.Context, start, end time.Time, c
 		var t bandTagWindow
 		var last sql.NullTime
 		var median float64
-		if err := rows.Scan(&t.Readings, &t.InBand, &last, &t.LastInBand, &median); err != nil {
+		if err := rows.Scan(&t.Covered, &t.InBand, &last, &t.LastInBand, &median); err != nil {
 			return nil, err
 		}
 		if last.Valid {
@@ -932,7 +952,7 @@ func (h *OEEHandler) loadProfile(id int, orgFilter *int) (OEEProfile, error) {
 		&p.TargetPiecesPerHour, &p.WindowMinutes, &p.TargetOEE,
 		&p.DisplayOrder, &p.Enabled,
 		&p.RespectShifts, &p.RespectMaintenance,
-			&p.AvailabilityMode,
+		&p.AvailabilityMode,
 	)
 	return p, err
 }

@@ -520,11 +520,17 @@ func (s *Store) complete(ctx context.Context, x *Incident, loc *time.Location) e
 		return err
 	}
 	x.Deadlines = x.timeline(subs, loc, s.now())
-	if x.Open() {
+	if x.Open() || x.owes() {
 		x.Next = Next(x.Deadlines)
 	}
 	x.Timezone = loc.String()
 	return nil
+}
+
+// owes tells that closing the incident does not end what has to be sent: it
+// was significant, or it breached personal data.
+func (x *Incident) owes() bool {
+	return x.Status == StatusClosed && (x.Significant != nil && *x.Significant || x.Impact.PersonalData == AnsYes)
 }
 
 // timeline works the reporting deadlines of an incident out.
@@ -960,6 +966,13 @@ func (s *Store) Update(ctx context.Context, org int, id int64, in *Input, a *Act
 	if in.Status != nil && *in.Status != x.Status {
 		if *in.Status == StatusDismissed && strings.TrimSpace(in.Note) == "" {
 			return nil, nil, invalid("say why the incident is dismissed (note)")
+		}
+		// Back to work after the recovery: it was not over, and the monthly
+		// reports and the final one count from the end that is still to come.
+		if ended := x.Status == StatusRecovered || x.Status == StatusClosed; ended && *in.Status != StatusRecovered &&
+			*in.Status != StatusClosed && *in.Status != StatusDismissed && in.ResolvedAt == nil && x.ResolvedAt != nil {
+			x.ResolvedAt = nil
+			changed = append(changed, "resolved_at")
 		}
 		x.Status = *in.Status
 		changed = append(changed, "status")

@@ -9,8 +9,10 @@ OE_ROOT="${OE_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 OE_TAG="${OE_TAG:-OPENEDGE}"
 
 # Git Bash on Windows rewrites arguments that look like paths ("/backups") before
-# docker sees them.
+# docker sees them. With that off, git and docker have to be given C:/OpenEdge, which
+# bash takes too, not /c/OpenEdge.
 export MSYS_NO_PATHCONV=1
+if command -v cygpath >/dev/null 2>&1; then OE_ROOT=$(cygpath -m "$OE_ROOT"); fi
 
 log()  { printf '[%s] %s\n' "$OE_TAG" "$*"; }
 warn() { printf '[%s] WARNING: %s\n' "$OE_TAG" "$*" >&2; }
@@ -85,6 +87,29 @@ pg_sql() {
     docker exec "$PG" psql -X -q -A -t -v ON_ERROR_STOP=1 -U "$PGUSER" -d "$1" -c "$2"
 }
 
+# pg_lock: takes the lock under which core-api makes and restores backups
+# (internal/backup), so that neither works on what the other is doing. A session of its
+# own holds it: its input is descriptor 9 of this script, and it ends with the script,
+# however that ends. Returns 1 when somebody else has it.
+pg_lock() {
+    local answer got="" i
+    answer=$(mktemp)
+    exec 9> >(docker exec -i "$PG" psql -X -q -A -t -U "$PGUSER" -d postgres > "$answer" 2>&1)
+    # 57611: internal/cluster, the class of the jobs one server does for all.
+    printf "SELECT pg_try_advisory_lock(57611, hashtext('backup:%s'));\n" "$PGDB" >&9
+    for ((i = 0; i < 100; i++)); do
+        got=$(tr -d '\r' < "$answer")
+        [ -z "$got" ] || break
+        sleep 0.1
+    done
+    rm -f "$answer"
+    case $got in
+        t) return 0 ;;
+        f) return 1 ;;
+        *) die "PostgreSQL does not say whether a backup is being made: ${got:-no answer}" ;;
+    esac
+}
+
 pg_db_exists() { [ "$(pg_sql postgres "SELECT 1 FROM pg_database WHERE datname = '$1'")" = 1 ]; }
 
 human() {
@@ -148,7 +173,7 @@ abspath() { printf '%s/%s' "$(cd "$(dirname "$1")" && pwd)" "$(basename "$1")"; 
 # started with (its files and project name, read from the running containers), so
 # a VPS, an HA pair or a serial overlay is not brought back up as something else.
 compose_init() {
-    local id files f only_default=1
+    local id files f chosen only_default=1
     COMPOSE=(docker compose)
     OE_PROJECT="" OE_FILES="" # OE_FILES: the compose files, when not the default ones
     docker compose version >/dev/null 2>&1 ||
@@ -157,7 +182,13 @@ compose_init() {
     [ -n "$id" ] || id=$(service_container postgres -a)
     [ -n "$id" ] || return 0
     OE_PROJECT=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$id")
-    [ -z "${COMPOSE_FILE:-}" ] || return 0
+    # COMPOSE_FILE says it, in the environment or in .env, and compose reads both.
+    chosen=$(env_get COMPOSE_FILE)
+    if [ -n "$chosen" ]; then
+        COMPOSE=(docker compose --project-directory "$OE_ROOT" -p "$OE_PROJECT")
+        [ "$chosen" = docker-compose.yml ] || OE_FILES=${chosen//:/,}
+        return 0
+    fi
     files=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.config_files"}}' "$id")
     COMPOSE=(docker compose --project-directory "$OE_ROOT" -p "$OE_PROJECT")
     local -a list=() args=()

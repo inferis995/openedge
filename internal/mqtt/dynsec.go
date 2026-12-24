@@ -2,7 +2,6 @@ package mqtt
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -56,10 +55,6 @@ type DynsecClient struct {
 	// The exchange this channel belongs to, so a reply that arrives after its
 	// own command gave up cannot be handed to the next one.
 	correlationID string
-
-	// The password each login was last given by this process (a hash of it):
-	// setting one disconnects the login, so it is only done when it changes.
-	passwords map[string][sha256.Size]byte
 }
 
 type dynsecCmd struct {
@@ -73,12 +68,13 @@ type dynsecEntry struct {
 	Data            struct {
 		Clients []struct {
 			Username string `json:"username"`
+			Text     string `json:"textdescription"`
 			Disabled bool   `json:"disabled"`
 			Roles    []struct {
 				Rolename string `json:"rolename"`
 			} `json:"roles"`
 		} `json:"clients"`
-		Roles []string `json:"roles"` // listRoles, not verbose
+		Roles []json.RawMessage `json:"roles"` // listRoles: names, or whole roles
 	} `json:"data,omitempty"`
 }
 
@@ -192,11 +188,10 @@ func (d *DynsecClient) exchange(commands []map[string]interface{}, correlationID
 
 // send carries out a batch of commands.
 func (d *DynsecClient) send(commands []map[string]interface{}, correlationID string) error {
-	resp, err := d.exchange(commands, correlationID)
+	resp, err := d.exchange(marked(commands), correlationID)
 	if err != nil {
 		return err
 	}
-	existed := map[string]bool{} // commands that found what they were to create
 	for _, r := range resp.Responses {
 		if r.Error == "" {
 			continue
@@ -209,12 +204,10 @@ func (d *DynsecClient) send(commands []map[string]interface{}, correlationID str
 		// exchange as failed. Treating that as an error would turn a silent
 		// failure into a loud one at the moment it started working.
 		if strings.Contains(strings.ToLower(r.Error), "already exists") {
-			existed[r.Command] = true
 			continue
 		}
 		return fmt.Errorf("dynsec %s: %s", r.Command, r.Error)
 	}
-	d.remember(commands, existed)
 	return nil
 }
 
@@ -836,6 +829,7 @@ type BrokerClient struct {
 	Username string   `json:"username"`
 	Disabled bool     `json:"disabled"`
 	Roles    []string `json:"roles"`
+	mark     string
 }
 
 // ListBrokerClients returns every client known to the broker (drivers, UI
@@ -861,7 +855,7 @@ func brokerClients(resp dynsecResponse) ([]BrokerClient, error) {
 	var out []BrokerClient
 	for _, r := range resp.Responses {
 		for _, c := range r.Data.Clients {
-			bc := BrokerClient{Username: c.Username, Disabled: c.Disabled}
+			bc := BrokerClient{Username: c.Username, Disabled: c.Disabled, mark: c.Text}
 			for _, rl := range c.Roles {
 				bc.Roles = append(bc.Roles, rl.Rolename)
 			}

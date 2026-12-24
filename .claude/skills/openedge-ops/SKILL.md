@@ -576,6 +576,17 @@ OPENEDGE_PUBLIC_URL=https://app.tuazienda.com
 
 `make setup-env` genera JWT_SECRET, POSTGRES_PASSWORD e MQTT_ADMIN_PASSWORD automaticamente con `openssl rand`.
 
+Altre, da impostare solo quando servono:
+
+| Variabile | A che cosa serve |
+|---|---|
+| `COMPOSE_FILE` | i file compose dell'installazione, separati da `:`. `make`, gli script e il servizio systemd usano quelli. `make vps-up` lo scrive da solo; su una coppia HA o con una porta seriale si aggiunge a mano |
+| `MOSQUITTO_MEM_LIMIT` | 512m di serie: il broker tiene fino a 50.000 valori per ogni client con una sessione persistente |
+| `HISTORIAN_SPOOL_MAX_BYTES`, `HISTORIAN_SPOOL_MAX_DAYS` | quanto lo storico tiene su disco mentre PostgreSQL non risponde: 2 GB (circa 14 ore a 1.000 valori/s), 7 giorni |
+| `REDIS_MAXMEMORY` | memoria di Redis, da alzare con decine di migliaia di tag |
+| `DB_MIGRATION_USER`, `DB_MIGRATION_PASSWORD` | il ruolo proprietario delle tabelle, quando core-api lavora con uno che non le può cambiare (`docs/modules/COMPLIANCE.md`): serve alle migrazioni e ai backup |
+| `TRUSTED_PROXIES` | gli indirizzi di un proxy su un'altra macchina: senza, tutti i suoi utenti contano come uno solo nei limiti di accesso |
+
 ---
 
 ## Monitoring
@@ -653,15 +664,18 @@ make backup-now
 # certificati, Grafana): un archivio cifrato, con age o con una passphrase
 make backup-full                      # OUTPUT=/mnt/nas per scriverlo altrove
 
-# Copia gli ultimi backup su USB o NAS montato, e li rilegge
+# Copia gli ultimi backup su USB o NAS montato, e li rilegge. Si ferma se la
+# destinazione è sul disco del server: di solito è un NAS che non è montato
 make backup-to-usb USB=/media/chiavetta
 
 # Restore: con lo stack acceso, in un database nuovo; lo scambio avviene solo se la
-# copia è completa. Il database di prima resta fino a restore-drop-previous
+# copia è completa. Il database di prima resta fino a restore-drop-previous, anche
+# dopo altri ripristini
 make restore-list
 make restore-test BACKUP=<file>       # prova soltanto, non tocca nulla
 make restore BACKUP=<file>            # IDENTITY=age-key.txt se cifrato
-make restore-undo                     # rimette il database di prima
+make restore-undo                     # rimette il database di prima (uno più vecchio:
+                                      # ./scripts/restore.sh --undo <database>)
 
 # Server perso: su una macchina nuova, repo alla stessa versione, senza .env
 ./scripts/restore-full.sh openedge-full_<data>.tar.age --identity age-key.txt
@@ -669,7 +683,10 @@ make restore-undo                     # rimette il database di prima
 
 Runbook, tempi misurati, cron e prova mensile: `docs/deploy/DISASTER_RECOVERY.md`.
 Non esiste il ritorno a un istante preciso (nessun archivio dei WAL): si torna
-all'ora di un backup.
+all'ora di un backup. Mentre OpenEdge fa un backup o una prova, `restore.sh`
+aspetta che finisca. I database di prima (`<db>_before_restore_…`) non si
+eliminano da soli: chiedi all'utente prima di farlo, uno per uno dalla pagina o
+tutti con `make restore-drop-previous`.
 
 I backup automatici si configurano nell'interfaccia (Impostazioni → Sistema →
 Backup, `docs/deploy/BACKUP.md`): attivi di serie alle 03:00 ora del server, con
@@ -693,7 +710,8 @@ Se la nuova versione non diventa sana, o i valori non arrivano più nello storic
 script torna da solo a quella di prima. Il database non torna indietro senza chiederlo.
 Rifiuta di partire se i file dell'installazione sono stati modificati a mano: le
 modifiche vanno in `.env` o `docker-compose.override.yml`. In una coppia HA, prima lo
-standby.
+standby; poi keepalived si ferma sullo standby e si aggiorna l'attivo con
+`./scripts/update-onprem.sh --standby-paused` (`docs/deploy/HIGH_AVAILABILITY.md`).
 
 **Aggiornamento alla 4.0** (versione maggiore, azione richiesta):
 - le vecchie API `sso-providers` sono sostituite da `/api/organizations/:id/sso`
@@ -780,7 +798,7 @@ storico, trend, sinottici, report, MQTT, i3X, integrazioni, utenti) e
 | `utility` | `grid` `water` `renewables` `soe` |
 | `quality` | `quality` `traceability`(production_orders) `quality_nc` |
 | `compliance` | `data_integrity` `esignature`(data_integrity) `haccp` |
-| `ot_security` | `assessment` `nis2_incidents` `siem_export` `ot_assets` `ot_zones` `ot_ids` `ot_risk` |
+| `ot_security` | `assessment` `nis2_incidents` `nis2_registers` `siem_export` `ot_assets` `ot_zones` `ot_ids` `ot_risk` |
 | `analytics` | `forecast` |
 | `airport` | `airport` |
 
@@ -1398,6 +1416,9 @@ openedge login --url https://app.miazienda.com
 ```bash
 openedge whoami          # mostra utente, ruolo, org, URL, TLS mode
 openedge health          # verifica che API + DB + Redis siano up
+openedge system problems # autocontrollo del server: database, broker, storico, dischi, backup, orologio
+openedge system backups  # esito delle ultime copie e prossima; backup-now ne fa partire una
+openedge system schema   # aggiornamento del database riuscito?
 ```
 
 ### Gestione configurazione

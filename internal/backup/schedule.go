@@ -9,6 +9,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 
+	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/reports"
 )
 
@@ -42,9 +43,9 @@ func nextBackup(s *Settings, last []attempt, loc *time.Location) (time.Time, err
 		return time.Time{}, err
 	}
 	if len(last) == 0 || s.ChangedAt.After(last[0].at) {
-		return c.Next(s.ChangedAt, loc), nil
+		return nextRun(c, s.ChangedAt, loc), nil
 	}
-	next := c.Next(last[0].at, loc)
+	next := nextRun(c, last[0].at, loc)
 	failed := 0
 	for failed < len(last) && !last[failed].ok && last[failed].at.After(s.ChangedAt) {
 		failed++
@@ -55,6 +56,31 @@ func nextBackup(s *Settings, last []attempt, loc *time.Location) (time.Time, err
 		}
 	}
 	return next, nil
+}
+
+// nextRun is the schedule's next time after a given one. reports.Cron leaves out
+// a time that does not exist, 02:00 on the night the clocks go forward: a report
+// can wait for the next day, a weekly backup would wait another week. It is made
+// at the first minute there is.
+func nextRun(c *reports.Cron, after time.Time, loc *time.Location) time.Time {
+	next := c.Next(after, loc)
+	for t := after; ; {
+		_, change := t.In(loc).ZoneBounds()
+		if change.IsZero() || !change.Before(next) {
+			return next
+		}
+		before := change.Add(-time.Minute)
+		_, was := before.In(loc).Zone()
+		_, is := change.In(loc).Zone()
+		if is > was {
+			// As if the clocks had not moved.
+			lost := c.Next(before, time.FixedZone("", was))
+			if lost.Before(change.Add(time.Duration(is-was) * time.Second)) {
+				return change
+			}
+		}
+		t = change
+	}
 }
 
 // testDue says whether a restore test should run now. backup is when the next
@@ -88,6 +114,7 @@ func (e *Engine) Start(ctx context.Context) {
 			log.Printf("[BACKUP] WARNING: %s is NOT WRITABLE (%v): every backup will fail until it is", e.Dir, err)
 			e.notify("critical", fmt.Sprintf("Cartella dei backup %s non scrivibile: %v. Finché non si risolve, questa installazione non ha copie di sicurezza.", e.Dir, err))
 		}
+		e.closeInterrupted(ctx)
 		e.observe(ctx)
 		t := time.NewTicker(tick)
 		defer t.Stop()
@@ -98,12 +125,54 @@ func (e *Engine) Start(ctx context.Context) {
 			case <-t.C:
 			}
 			e.followRestore(ctx)
+			e.closeInterrupted(ctx)
 			if e.now().Sub(started) >= startDelay {
 				e.tick(ctx)
 			}
 			e.observe(ctx)
 		}
 	}()
+}
+
+// closeInterrupted looks for what an operation stopped half way left: its line
+// among the runs, which would pass for a good backup, and the copy a restore was
+// loading, which is as large as the database. At the start and every minute: the
+// process that died may be the other server's, and the lock may be taken now.
+func (e *Engine) closeInterrupted(ctx context.Context) {
+	if !e.active() || e.running() {
+		return
+	}
+	var left bool
+	if err := e.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM backup_runs WHERE status = 'running')`).Scan(&left); err != nil {
+		log.Printf("[BACKUP] looking for interrupted operations: %v", err)
+		return
+	}
+	if e.tidied && !left {
+		return
+	}
+	lock, err := e.Conn.open(maintenanceDB) // one connection, and the lock keeps it
+	if err != nil {
+		return
+	}
+	defer func() { _ = lock.Close() }()
+	admin, err := e.Conn.open(maintenanceDB)
+	if err != nil {
+		return
+	}
+	defer func() { _ = admin.Close() }()
+	_, err = cluster.Exclusive(ctx, lock, e.lockName(), func(ctx context.Context) {
+		ferr := e.failInterrupted(ctx)
+		if ferr == nil {
+			ferr = e.dropLeftovers(ctx, admin)
+		}
+		if ferr != nil {
+			log.Printf("[BACKUP] closing the interrupted operations: %v", ferr)
+		}
+		e.tidied = ferr == nil
+	})
+	if err != nil {
+		log.Printf("[BACKUP] looking for interrupted operations: %v", err)
+	}
 }
 
 // followRestore makes the other server of an HA pair notice a restore. The new
@@ -339,9 +408,9 @@ func longestWait(schedule string, now time.Time, loc *time.Location) time.Durati
 		return 0
 	}
 	var longest time.Duration
-	at := c.Next(now, loc)
+	at := nextRun(c, now, loc)
 	for end := now.AddDate(0, 0, 35); !at.IsZero(); {
-		next := c.Next(at, loc)
+		next := nextRun(c, at, loc)
 		if next.IsZero() {
 			break
 		}

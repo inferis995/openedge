@@ -53,7 +53,7 @@ func TestACalculatedTagSeesItsInputGoAway(t *testing.T) {
 	if smp := next("the value"); smp.V != 42 || smp.Q != 0 {
 		t.Fatalf("21 * 2 = %+v", smp)
 	}
-	s.endValue(gatewayTag{id: 42}, time.UnixMilli(now+1000))
+	s.endValue(&TagInfo{ID: 42}, time.UnixMilli(now+1000))
 	if smp := next("its input is gone"); smp.Q != 2 {
 		t.Errorf("published as %+v, want bad quality", smp)
 	}

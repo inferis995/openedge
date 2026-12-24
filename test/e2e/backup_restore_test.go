@@ -226,7 +226,7 @@ func TestUSBBackupScriptMatchesTheBackupNaming(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		cmd := exec.Command("bash", "scripts/backup-to-usb.sh", usb)
+		cmd := exec.Command("bash", "scripts/backup-to-usb.sh", "--same-disk", usb)
 		cmd.Dir = root
 		cmd.Env = append(os.Environ(), "BACKUP_DIR="+backups)
 		if out, err := cmd.CombinedOutput(); err != nil {

@@ -3,13 +3,10 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"log"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/ralph/industrial-edge-middleware/internal/uns"
 )
 
 // What a change of the tags means here (topics.TagsChanged, from core-api):
@@ -66,7 +63,7 @@ func (s *HistorianService) handleTagsChanged(_ string, payload []byte) {
 }
 
 func (s *HistorianService) runTagChanges() {
-	defer s.wg.Done()
+	pause := 300 * time.Millisecond
 	for {
 		select {
 		case <-s.shutdown:
@@ -77,22 +74,18 @@ func (s *HistorianService) runTagChanges() {
 		select {
 		case <-s.shutdown:
 			return
-		case <-time.After(300 * time.Millisecond):
+		case <-time.After(pause):
 		}
-		orgs := s.changed.take()
-		if orgs[0] {
-			all, err := s.organizations()
-			if err != nil {
-				log.Printf("[HISTORIAN] reading the organizations: %v", err)
-				continue
-			}
-			for _, id := range all {
-				orgs[id] = true
-			}
-			delete(orgs, 0)
+		pause = 300 * time.Millisecond
+		if s.standby.Load() {
+			continue // gone through when this server takes over
 		}
-		for id := range orgs {
-			s.switchHistory(id)
+		for id := range s.changed.take() {
+			if err := s.switchHistory(id); err != nil {
+				s.eventLog.printf("[HISTORIAN] the tags of organization %d (0: all): %v", id, err)
+				s.changed.add(id)
+				pause = 5 * time.Second
+			}
 		}
 	}
 }
@@ -116,34 +109,66 @@ func (s *HistorianService) organizations() ([]int, error) {
 	return ids, rows.Err()
 }
 
-// switchHistory ends the history of the organization's tags that have one and
-// should not any more, and begins that of the ones that should and do not.
-func (s *HistorianService) switchHistory(org int) {
+// switchHistory ends the history of the organization's tags (of all of them,
+// for 0) that have one and should not any more, and begins that of the ones
+// that should and do not.
+func (s *HistorianService) switchHistory(org int) error {
+	if org == 0 {
+		all, err := s.organizations()
+		for _, id := range all {
+			s.changed.add(id)
+		}
+		return err
+	}
+	placed, err := s.uns.Tags(org)
+	if err != nil {
+		return err
+	}
+	tags := make([]TagInfo, len(placed))
+	for i := range placed {
+		tags[i] = *tagInfoOf(&placed[i])
+	}
 	cache := s.cacheOrRedis()
-	tags := s.uns.Org(org)
+	s.base.load(tags, cache)
+	longest, _ := s.storing()
 	for i := range tags {
 		t := &tags[i]
+		select {
+		case <-s.shutdown:
+			return nil
+		default:
+		}
 		if !t.Historize {
-			s.addAll(s.base.end(t.ID, cache, time.Now(), sourceOff))
+			s.addAll(s.base.end(t, cache, time.Now(), sourceOff, longest))
 			continue
 		}
 		if last := s.base.get(t.ID, cache); last.known && last.ended != sourceOff {
 			continue
 		}
-		if r, ok := s.liveReading(t); ok {
-			s.addAll(s.base.begin(t.ID, cache, r, time.Now()))
+		if r, _, ok := s.liveReading(t); ok {
+			s.addAll(s.base.begin(t, cache, r, time.Now()))
 		}
 	}
+	return nil
 }
 
-// liveReading is a tag's live value as a reading, false when it has none.
-func (s *HistorianService) liveReading(t *uns.Tag) (reading, bool) {
+// liveReading is a tag's live value as a reading, false when it has none. lost
+// is for one that has been given a bad quality for its gateway's link: it has
+// the value that was lost.
+func (s *HistorianService) liveReading(t *TagInfo) (r reading, lost, ok bool) {
 	raw, err := s.cacheOrRedis().Get(liveKey(t.ID))
-	var v MQTTPayload
-	if err != nil || json.Unmarshal([]byte(raw), &v) != nil {
-		return reading{}, false
+	var v struct {
+		MQTTPayload
+		Lost bool `json:"lost"`
 	}
-	r := reading{at: s.sampleTime(tagInfoOf(t), time.Now().UnixMilli(), v.Ts), source: "mqtt"}
+	if err != nil || json.Unmarshal([]byte(raw), &v) != nil {
+		return reading{}, false, false
+	}
+	if v.Lost {
+		v.Q = uncertain
+	}
+	at, _ := s.sampleTime(t, time.Now().UnixMilli(), v.Ts)
+	r = reading{at: at, source: "mqtt"}
 	r.value, r.quality = usable(v.V, v.Q, t.DataType)
-	return r, r.quality != bad
+	return r, v.Lost, r.quality != bad && !v.Lost
 }

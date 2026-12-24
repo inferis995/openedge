@@ -29,6 +29,9 @@ type Directory struct {
 	DB        *sql.DB
 	TTL       time.Duration
 	MissRetry time.Duration
+	// Changed, if set, is told of an organization with a tag whose history was
+	// switched on or off since it was last read. It must not call back.
+	Changed func(orgID int)
 
 	mu   sync.Mutex
 	orgs map[int]*orgTags
@@ -95,16 +98,38 @@ func (d *Directory) Tag(orgID, tagID int) (*Tag, bool) {
 // namespace explorer browses and a Sparkplug command is resolved against.
 // Loaded the first time, then refreshed in the background like the lookups.
 func (d *Directory) Org(orgID int) []Tag {
+	out, _ := d.Tags(orgID)
+	return out
+}
+
+// Tags is Org that says when the tags are not known, for the database could
+// not be asked: nothing, or no tags, are not the same to every caller.
+func (d *Directory) Tags(orgID int) ([]Tag, error) {
+	return d.list(orgID, func(*Tag) bool { return true })
+}
+
+// Gateway returns the tags of one gateway of an organization, none when it is
+// not of that organization.
+func (d *Directory) Gateway(orgID, gatewayID int) ([]Tag, error) {
+	return d.list(orgID, func(t *Tag) bool { return t.GatewayID == gatewayID })
+}
+
+func (d *Directory) list(orgID int, want func(*Tag) bool) ([]Tag, error) {
 	var out []Tag
-	_, _ = d.lookupWith(orgID, func(o *orgTags) *Tag {
-		out = make([]Tag, 0, len(o.byID))
+	_, err := d.lookupWith(orgID, func(o *orgTags) *Tag {
+		if o.byID == nil {
+			return nil
+		}
+		out = nil
 		for _, t := range o.byID {
-			out = append(out, *t)
+			if want(t) {
+				out = append(out, *t)
+			}
 		}
 		return &Tag{}
 	}, func(*Tag) bool { return true }, nil)
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	return out
+	return out, err
 }
 
 // Invalidate makes the next lookup of the organization (all, for 0) reload.
@@ -178,7 +203,7 @@ func (d *Directory) lookupWith(org int, find func(*orgTags) *Tag, good func(*Tag
 			bg.Guard("tag directory", func() { m, err = d.load(org) })
 			o.mu.Lock()
 			defer o.mu.Unlock()
-			o.apply(m, err)
+			d.applyLocked(o, org, m, err)
 			o.refreshing = false
 		}()
 	}
@@ -205,19 +230,26 @@ func (d *Directory) lookupWith(org int, find func(*orgTags) *Tag, good func(*Tag
 
 func (d *Directory) loadLocked(o *orgTags, org int) {
 	m, err := d.load(org)
-	o.apply(m, err)
+	d.applyLocked(o, org, m, err)
 }
 
-// apply installs a load; a failed one keeps the map it had.
-func (o *orgTags) apply(m map[int]*Tag, err error) {
+// applyLocked installs a load; a failed one keeps the map it had.
+func (d *Directory) applyLocked(o *orgTags, org int, m map[int]*Tag, err error) {
 	o.loaded = time.Now()
 	o.err = err
-	if err == nil {
-		o.byID = m
-		o.byTopic = make(map[string]*Tag, len(m))
-		for _, t := range m {
-			o.byTopic[t.Topic] = t
-		}
+	if err != nil {
+		return
+	}
+	switched := false
+	byTopic := make(map[string]*Tag, len(m))
+	for id, t := range m {
+		byTopic[t.Topic] = t
+		was := o.byID[id]
+		switched = switched || was != nil && was.Historize != t.Historize
+	}
+	o.byID, o.byTopic = m, byTopic
+	if switched && d.Changed != nil {
+		d.Changed(org)
 	}
 }
 

@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"math"
 	"sync"
 	"time"
 
@@ -15,11 +16,71 @@ import (
 // and not queued for a host that is away: who has missed it does not know
 // what the numbers are, and asks for another.
 
-// aliases are the names of the metrics, by device ("group/node/device").
+// aliases are the names of the metrics, by group and device
+// ("group/node/device").
 type aliases struct {
-	mu    sync.Mutex
-	names map[string]map[uint64]string
-	asked map[string]rebirthAsk // by node
+	mu     sync.Mutex
+	groups map[string]map[string]*deviceNames
+	clock  uint64
+	asked  map[string]rebirthAsk // by node
+}
+
+type deviceNames struct {
+	names map[uint64]string
+	used  uint64
+}
+
+const (
+	// A group is an organization's, and the ids of its nodes and devices are
+	// what its devices say: one that takes a new id at every start must not
+	// fill the memory of everybody's historian. The least recently heard goes.
+	maxGroupDevices = 2000
+	maxGroupNames   = 200000
+	maxAsked        = 20000
+)
+
+// learn keeps the names of a device, in place of the least recently heard
+// ones of its group when there is no more room.
+func (a *aliases) learn(group, device string, names map[uint64]string) {
+	if a.groups == nil {
+		a.groups = map[string]map[string]*deviceNames{}
+	}
+	g := a.groups[group]
+	if g == nil {
+		g = map[string]*deviceNames{}
+		a.groups[group] = g
+	}
+	delete(g, device)
+	total := len(names)
+	for _, d := range g {
+		total += len(d.names)
+	}
+	for len(g) > 0 && (len(g) >= maxGroupDevices || total > maxGroupNames) {
+		oldest, at := "", uint64(math.MaxUint64)
+		for id, d := range g {
+			if d.used < at {
+				oldest, at = id, d.used
+			}
+		}
+		total -= len(g[oldest].names)
+		delete(g, oldest)
+	}
+	if total > maxGroupNames {
+		return // more than there is room for, all by itself
+	}
+	a.clock++
+	g[device] = &deviceNames{names: names, used: a.clock}
+}
+
+// of are the names of a device, nil when its birth was missed.
+func (a *aliases) of(group, device string) map[uint64]string {
+	d := a.groups[group][device]
+	if d == nil {
+		return nil
+	}
+	a.clock++
+	d.used = a.clock
+	return d.names
 }
 
 // rebirthAsk paces the requests to a node: a birth is all its metrics at once,
@@ -49,6 +110,16 @@ func (a *aliases) may(node string, now time.Time) bool {
 	}
 	if a.asked == nil {
 		a.asked = map[string]rebirthAsk{}
+	}
+	if !asked && len(a.asked) >= maxAsked {
+		for n, r := range a.asked {
+			if !r.ours && now.Sub(r.next) >= r.wait {
+				delete(a.asked, n) // forgotten: the next time counts as the first
+			}
+		}
+		if len(a.asked) >= maxAsked {
+			return false
+		}
 	}
 	a.asked[node] = rebirthAsk{next: now.Add(wait), wait: wait, ours: last.ours}
 	return true
@@ -90,18 +161,16 @@ func (s *HistorianService) nameMetrics(t *sparkplug.TopicInfo, device string, me
 		if zeros > 1 {
 			delete(names, 0) // not a number: these have none
 		}
-		if a.names == nil {
-			a.names = map[string]map[uint64]string{}
-		}
-		a.names[device] = names
+		a.learn(t.GroupID, device, names)
 	}
+	known := a.of(t.GroupID, device)
 	var given map[uint64]string
 	unknown := 0
 	for i := range metrics {
 		if metrics[i].Name != "" {
 			continue
 		}
-		name := a.names[device][metrics[i].Alias]
+		name := known[metrics[i].Alias]
 		if name == "" {
 			unknown++
 			continue
@@ -172,12 +241,12 @@ func (s *HistorianService) metricSample(tagInfo *TagInfo, t *sparkplug.TopicInfo
 		p.V, p.Q = nil, bad
 	}
 	// Prefer the metric's own timestamp, then the payload's, then now.
-	p.Ts = s.sampleTime(tagInfo, arrived, metric.Timestamp, payloadTs)
+	p.Ts, _ = s.sampleTime(tagInfo, arrived, metric.Timestamp, payloadTs)
 	if isBirth(t) && p.Q < bad {
 		// The device is back with the value it had: read before it went, and
 		// good again from now on.
-		if last := s.base.get(tagInfo.ID, s.cacheOrRedis()); last.known && last.quality == bad && p.Ts <= last.at {
-			p.Ts = max(arrived, last.at+1)
+		if last := s.base.get(tagInfo.ID, s.cacheOrRedis()); last.known && last.quality == bad && p.Ts <= last.newest() {
+			p.Ts = max(arrived, last.newest()+1)
 		}
 	}
 	return p, true

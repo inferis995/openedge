@@ -662,7 +662,7 @@ func requirementsTable(env *reports.SectionEnv, d *reportData, f *Framework, fil
 		}
 		measure = q.Measure
 		st, ev := requirementStatus(env, q, d.answers[AnswerKey(f.Key, q.ID, 0)]), files[f.Key+"|"+q.ID]
-		parts := cutParts(q.ID[strings.LastIndex(q.ID, "-")+1:]+". "+q.Text.In(d.lang), requirementPart)
+		parts := reports.CutParts(q.ID[strings.LastIndex(q.ID, "-")+1:]+". "+q.Text.In(d.lang), reports.WrappedCell)
 		if len(ev) == 0 {
 			ev = []string{env.Word("non allegata", "none attached")}
 		}
@@ -691,42 +691,6 @@ func requirementStatus(env *reports.SectionEnv, q *Question, a *Answer) string {
 		return env.Word("Non soddisfatto", "Not met")
 	}
 	return env.Word("In parte", "Partly met")
-}
-
-// requirementPart is how much of a requirement fits in the six lines of a
-// wrapped row, with room to spare.
-const requirementPart = 200
-
-// cutParts cuts a text in parts of at most n characters, at the end of a line
-// when it can and of a word otherwise.
-func cutParts(s string, n int) []string {
-	var out []string
-	cur := ""
-	for _, line := range strings.Split(s, "\n") {
-		for len([]rune(line)) > n {
-			r := []rune(line)
-			at := strings.LastIndex(string(r[:n]), " ")
-			if at <= 0 {
-				at = len(string(r[:n]))
-			}
-			if cur != "" {
-				out, cur = append(out, cur), ""
-			}
-			out, line = append(out, line[:at]), strings.TrimSpace(line[at:])
-		}
-		// Every line of its own takes at least one line of the row.
-		if cur != "" && (len([]rune(cur))+len([]rune(line)) > n || strings.Count(cur, "\n") >= 3) {
-			out, cur = append(out, cur), ""
-		}
-		if cur != "" {
-			cur += "\n"
-		}
-		cur += line
-	}
-	if cur != "" {
-		out = append(out, cur)
-	}
-	return out
 }
 
 func renderSL(_ context.Context, env *reports.SectionEnv, d *reportData, _ Params) (reports.Block, error) {

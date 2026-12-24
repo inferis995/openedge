@@ -115,12 +115,19 @@ func (h *BackupHandler) AppendUpload(c *gin.Context) {
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	long(c)
 	offset, err := strconv.ParseInt(c.Query("offset"), 10, 64)
 	if err != nil || offset != u.received {
+		drain(c)
 		c.JSON(http.StatusConflict, gin.H{"error": "The piece is not the next one", "received": u.received})
 		return
 	}
-	long(c)
+	// There was room when it started, maybe hours ago.
+	if err = h.engine.Room(u.size - offset); err != nil {
+		drain(c)
+		backupError(c, err)
+		return
+	}
 	f, err := os.OpenFile(u.path, os.O_WRONLY, 0o600)
 	if err != nil {
 		backupError(c, err)
@@ -153,6 +160,10 @@ func (h *BackupHandler) AppendUpload(c *gin.Context) {
 	u.received += n
 	c.JSON(http.StatusOK, gin.H{"received": u.received})
 }
+
+// drain reads a piece that is refused: a browser still sending it takes the
+// closed connection for a network error, and never sees the answer.
+func drain(c *gin.Context) { _, _ = io.Copy(io.Discard, io.LimitReader(c.Request.Body, 4*chunkBytes)) }
 
 // CancelUpload forgets an upload.
 func (h *BackupHandler) CancelUpload(c *gin.Context) {
@@ -250,7 +261,7 @@ func (h *BackupHandler) ImportRestore(c *gin.Context) {
 			switch p.FormName() {
 			case "file":
 				name = uploadName(p.FileName())
-				err = receive(path, p)
+				_, _, err = backup.Receive(path, p)
 			case "identity":
 				var b []byte
 				b, err = io.ReadAll(io.LimitReader(p, 64<<10))
@@ -261,6 +272,10 @@ func (h *BackupHandler) ImportRestore(c *gin.Context) {
 			var tooLarge *http.MaxBytesError
 			if errors.As(err, &tooLarge) {
 				c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "The file is too large (BACKUP_UPLOAD_MAX_GB in .env)"})
+				return
+			}
+			if errors.Is(err, backup.ErrNoSpace) {
+				backupError(c, err)
 				return
 			}
 			log.Printf("[BACKUP] receiving a backup: %v", err)
@@ -278,18 +293,6 @@ func (h *BackupHandler) ImportRestore(c *gin.Context) {
 	if ended, ok := h.answer(c, job, done, err); ok {
 		c.JSON(http.StatusOK, gin.H{"message": "Restore completed successfully", "job": ended})
 	}
-}
-
-func receive(path string, r io.Reader) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600) // #nosec G304 -- a name this server made, never the client's
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(f, r); err != nil {
-		_ = f.Close()
-		return err
-	}
-	return f.Close()
 }
 
 // PostRestore makes the services read the database again and starts core-api

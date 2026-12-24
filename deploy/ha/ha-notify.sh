@@ -3,7 +3,7 @@
 # takes the virtual address promotes its database, which makes it the
 # active OpenEdge server. Promoting a database that is already a primary
 # does nothing.
-#   notify_master "/opt/openedge/deploy/ha/ha-notify.sh master"
+#   notify_master "/usr/local/libexec/openedge/ha-notify.sh master"
 state=${1:-}
 logger -t openedge-ha "keepalived: $state"
 if [ "$state" = master ]; then

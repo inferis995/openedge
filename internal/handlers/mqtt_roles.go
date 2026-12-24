@@ -119,17 +119,20 @@ func orgSiteNames(ctx context.Context, db *sql.DB, orgID int) ([]string, error) 
 // LoRaWAN discovery, a cascade from a deleted area), and a role that is not
 // rebuilt keeps the gateway topics of a gateway that moved, or lacks those of
 // a new one. So this compares each organization's scope with the one last
-// applied, and rebuilds what changed. At start-up nothing has been applied
-// yet, so every role is rebuilt once: an installation whose roles were made
-// by an older, wider builder is corrected on its first restart.
+// applied, and rebuilds what changed.
 //
-// A pass runs every minute and after every connection to the broker. On a
-// standby server it does everything that only reads the database.
+// A pass runs every minute and after every connection to the broker. After a
+// connection, the one at start-up included, what was applied before counts for
+// nothing: the broker may have come back with an older file. Then the marks on
+// its roles (internal/mqtt/dynsec_repair.go) say which ones are to be rebuilt,
+// among them those made by an older, wider builder. On a standby server a pass
+// does everything that only reads the database.
 type MQTTRoleReconciler struct {
 	db      *sql.DB
 	dynsec  *mqtt.DynsecClient
 	kick    chan struct{}
 	applied map[int]string
+	fresh   bool // connected since the last pass
 	lastErr map[string]string
 	// Logins found on the broker and not in the database by the previous
 	// pass. Two passes must agree: one being created is on the broker first.
@@ -139,7 +142,7 @@ type MQTTRoleReconciler struct {
 // NewMQTTRoleReconciler returns a reconciler; Run starts it.
 func NewMQTTRoleReconciler(db *sql.DB, dynsec *mqtt.DynsecClient) *MQTTRoleReconciler {
 	return &MQTTRoleReconciler{db: db, dynsec: dynsec, kick: make(chan struct{}, 1),
-		applied: map[int]string{}, lastErr: map[string]string{}, orphans: map[string]bool{}}
+		applied: map[int]string{}, fresh: true, lastErr: map[string]string{}, orphans: map[string]bool{}}
 }
 
 // Kick asks for a pass now: the broker was just reached, and may not be the
@@ -165,6 +168,7 @@ func (r *MQTTRoleReconciler) Run(ctx context.Context, every time.Duration) {
 			return
 		case <-t.C:
 		case <-r.kick:
+			r.fresh = true
 		}
 	}
 }
@@ -195,7 +199,8 @@ func (r *MQTTRoleReconciler) Once(ctx context.Context) {
 	}
 	// The broker before the database: a login made between the two is then in
 	// the database's list and at worst repaired for nothing.
-	state, err := r.dynsec.State()
+	fresh := r.fresh
+	state, err := r.dynsec.State(fresh)
 	r.problem("the broker", "could not read the broker's logins", err)
 	if err != nil {
 		return
@@ -210,6 +215,9 @@ func (r *MQTTRoleReconciler) Once(ctx context.Context) {
 		return
 	}
 
+	if fresh {
+		r.fresh, r.applied = false, map[int]string{}
+	}
 	known := map[string]bool{}
 	created := 0
 	for i := range orgs {
@@ -232,12 +240,15 @@ func (r *MQTTRoleReconciler) Once(ctx context.Context) {
 		// The role before its members, so that they are disconnected once.
 		fp := scopeFingerprint(scope)
 		if r.applied[o.id] != fp {
-			if err := r.rebuild(scope, state); err != nil {
+			n, err := r.dynsec.RepairRoles(scope, state)
+			if err != nil {
 				r.problem(about, "could not rebuild the roles", err)
 				continue
 			}
 			r.applied[o.id] = fp
-			slog.Info("mqtt roles: rebuilt", "org_id", o.id, "sites", len(scope.SiteNames), "gateways", len(scope.GatewayIDs))
+			if n > 0 {
+				slog.Info("mqtt roles: rebuilt", "org_id", o.id, "sites", len(scope.SiteNames), "gateways", len(scope.GatewayIDs))
+			}
 		}
 		var problem error
 		for _, l := range o.logins() {
@@ -298,22 +309,6 @@ func (o *orgLogins) logins() []mqtt.Login {
 		out = append(out, mqtt.Login{Username: o.viewer, Password: o.viewerPass, Viewer: true})
 	}
 	return append(out, o.external...)
-}
-
-// rebuild brings an organization's existing roles up to date; one that does
-// not exist yet is made with the login that needs it.
-func (r *MQTTRoleReconciler) rebuild(scope mqtt.TenantScope, state mqtt.BrokerState) error {
-	if state.Roles[fmt.Sprintf("org-%d-role", scope.OrgID)] {
-		if err := r.dynsec.UpdateOrgRole(scope); err != nil {
-			return fmt.Errorf("edge role: %w", err)
-		}
-	}
-	if state.Roles[fmt.Sprintf("org-%d-ui-role", scope.OrgID)] {
-		if err := r.dynsec.UpdateOrgViewerRole(scope); err != nil {
-			return fmt.Errorf("web UI role: %w", err)
-		}
-	}
-	return nil
 }
 
 // complete gives an organization the logins it has never had: one created

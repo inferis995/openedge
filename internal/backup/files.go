@@ -88,9 +88,24 @@ func readChecksum(path string) string {
 	return strings.ToLower(f[0])
 }
 
+// ErrUnreadable is a file that is in the list, but not for core-api to read.
+var ErrUnreadable = errors.New("core-api may not read this file")
+
+// openFile opens a file of the backup directory, found by its name in the list,
+// or one this server received. One that `docker compose cp` put there keeps the
+// mode it had on the server, 0600, and belongs to root.
+func openFile(path string) (*os.File, error) {
+	f, err := os.Open(path) // #nosec G304 -- see above
+	if errors.Is(err, os.ErrPermission) {
+		return nil, fmt.Errorf("%w (%w). One copied into the backup folder by hand must be given to its user, on the server: "+
+			"docker compose exec -u root core-api chown openedge:openedge %s", ErrUnreadable, err, path)
+	}
+	return f, err
+}
+
 // Checksum is the SHA-256 of a file.
 func Checksum(path string) (string, error) {
-	f, err := os.Open(path) // #nosec G304 -- a file of the backup directory, found by its name in the list
+	f, err := openFile(path)
 	if err != nil {
 		return "", err
 	}

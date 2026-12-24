@@ -20,19 +20,7 @@ const defaultInitialAdminPassword = "admin123"
 
 // Connect establishes a connection to PostgreSQL using the provided configuration
 func Connect(cfg Config) (*sql.DB, error) {
-	// statement_timeout=30s: any query running longer than 30 seconds is
-	// automatically cancelled by PostgreSQL. This protects the connection pool
-	// from slow/hung queries without requiring context plumbing in every handler.
-	connStr := fmt.Sprintf(
-		"host=%s port=%d user=%s password=%s dbname=%s sslmode=disable options='-c statement_timeout=30000'",
-		cfg.Host,
-		cfg.Port,
-		cfg.User,
-		cfg.Password,
-		cfg.Database,
-	)
-
-	db, err := sql.Open("postgres", connStr)
+	db, err := Open(cfg.dsn())
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %w", err)
 	}
@@ -55,9 +43,17 @@ func Connect(cfg Config) (*sql.DB, error) {
 	if cfg.SkipMigrations {
 		return db, nil
 	}
-	updateTimescale(connStr)
+	oc := cfg.Owner()
+	var owner *sql.DB
+	if oc.User != cfg.User {
+		if owner, err = Open(oc.dsn()); err != nil {
+			return nil, fmt.Errorf("%s: %w", EnvMigrationUser, err)
+		}
+		owner.SetMaxIdleConns(0) // used now and then: no session of its kept open
+	}
+	updateTimescale(oc.dsn())
 	// How it went is in Schema(), for /ready and whoever else asks.
-	migrate(db)
+	migrate(db, owner, cfg.User)
 
 	return db, nil
 }
@@ -1892,6 +1888,9 @@ func runAutoMigrations(db Execer) {
 	// NIS2 incidents and their reporting timeline, the SIEM export's queue
 	// and triggers (docs/modules/NIS2_INCIDENTS.md, docs/modules/SIEM.md).
 	MigrateNIS2Incidents(context.Background(), db)
+	// Duties, documents, suppliers, training and services shown to the
+	// authority (docs/modules/NIS2_REGISTERS.md).
+	MigrateNIS2Registers(context.Background(), db)
 	MigrateSIEM(context.Background(), db)
 	MigrateSSO(context.Background(), db) // single sign-on over OpenID Connect (docs/modules/SSO.md)
 	MigrateSelfcheck(context.Background(), db)
@@ -2266,7 +2265,7 @@ func StartHistorianRetentionWorker(db *sql.DB) {
 			case err != nil:
 				log.Printf("[HISTORIAN] cleanup skipped, the retention window is unknown: %v", err)
 			case days > 0:
-				runHistorianCleanup(db, days)
+				runHistorianCleanup(ownerOf(db), days)
 			}
 			time.Sleep(24 * time.Hour)
 		}

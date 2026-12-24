@@ -43,7 +43,7 @@ func silentGateway(ctx context.Context, db *sql.DB, rc *redis.Client, gatewayID 
 	if err != nil {
 		return false, err
 	}
-	last := lastHeardOf(rc, tags, since)
+	last := lastHeard(rc, tags, since)
 	if last.After(since) {
 		return false, nil
 	}
@@ -62,14 +62,16 @@ func silentGateway(ctx context.Context, db *sql.DB, rc *redis.Client, gatewayID 
 	return true, nil
 }
 
-// lastHeardOf is lastHeard over many tags: when the last good reading of any
-// of them came. Redis is asked for all of them at once, and only when nothing
-// came after since.
-func lastHeardOf(rc *redis.Client, tags []int64, since time.Time) (last time.Time) {
+// lastHeard is when the last good reading of any of the tags came: when it
+// arrived, or, from before this process and in the modes in which only the
+// historian sees the values, the time the live value carries. Zero when nobody
+// knows. Redis is asked for all of them at once, and only when nothing came
+// after since.
+func lastHeard(rc *redis.Client, tags []int64, since time.Time) (last time.Time) {
 	keys := make([]string, len(tags))
 	for i, id := range tags {
-		if a, _ := arrivals.Get(int(id)); a.Good.After(last) {
-			last = a.Good
+		if a, _ := goodArrivals.Get(int(id)); a.At.After(last) {
+			last = a.At
 		}
 		keys[i] = fmt.Sprintf("realtime:%d", id)
 	}

@@ -4,11 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,6 +26,8 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 )
 
+var ssoTests atomic.Int32
+
 // ssoTestDB is a database in a schema of its own (other tests of the
 // package drop and recreate organizations and users in public), with the
 // tables a sign-in touches and the real SSO migration.
@@ -38,7 +42,10 @@ func ssoTestDB(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	defer admin.Close()
-	if _, err = admin.ExecContext(context.Background(), `DROP SCHEMA IF EXISTS sso_test CASCADE; CREATE SCHEMA sso_test`); err != nil {
+	// Each test its own: a sign-in is recorded in the background, and the one
+	// of the test before may still be on its way to the tables dropped here.
+	schema := fmt.Sprintf("sso_test_%d", ssoTests.Add(1))
+	if _, err = admin.ExecContext(context.Background(), `DROP SCHEMA IF EXISTS `+schema+` CASCADE; CREATE SCHEMA `+schema); err != nil {
 		t.Fatal(err)
 	}
 	// lib/pq sends unknown parameters as run-time settings: every
@@ -48,9 +55,9 @@ func ssoTestDB(t *testing.T) *sql.DB {
 		if strings.Contains(dsn, "?") {
 			sep = "&"
 		}
-		dsn += sep + "search_path=sso_test"
+		dsn += sep + "search_path=" + schema
 	} else {
-		dsn += " search_path=sso_test"
+		dsn += " search_path=" + schema
 	}
 	d, err := sql.Open("postgres", dsn)
 	if err != nil {

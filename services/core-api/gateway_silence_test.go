@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/history/historytest"
+	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/utility"
 )
 
@@ -27,8 +28,8 @@ func TestAGatewayIsSilentWhenNothingArrives(t *testing.T) {
 	now := time.Now()
 	d.Put(1, now.Add(-9*time.Minute), 5)
 
-	kept, was := arrivals, plant
-	t.Cleanup(func() { arrivals, plant = kept, was })
+	kept, was := goodArrivals, plant
+	t.Cleanup(func() { goodArrivals, plant = kept, was })
 	status := func() (got string) {
 		t.Helper()
 		handleGatewayHealthUpdate("sys/health/1/1", []byte("online"), nil, d.DB)
@@ -67,9 +68,9 @@ func TestAGatewayIsSilentWhenNothingArrives(t *testing.T) {
 		if c.prepare != "" {
 			d.Exec(c.prepare)
 		}
-		arrivals, plant = &utility.ArrivalTracker{}, listeningFor(c.listens)
+		goodArrivals, plant = &utility.ArrivalTracker{}, listeningFor(c.listens)
 		if c.arrived {
-			arrivals.Observe(1, 0, true)
+			noteArrival(&models.TagPayload{TagID: 1, Value: 5.0}, false)
 		}
 		if got := status(); got != c.want {
 			t.Errorf("%s: %s, want %s", c.what, got, c.want)
@@ -84,9 +85,9 @@ func TestTheLiveValuesCountBeforeTheHistory(t *testing.T) {
 	d.Exec(`ALTER TABLE gateways ADD connection_config JSONB NOT NULL DEFAULT '{"stale_after_minutes": 5}', ADD health_status TEXT,
 		ADD created_at TIMESTAMPTZ NOT NULL DEFAULT now() - INTERVAL '1 year'`)
 	d.Put(1, time.Now().Add(-9*time.Minute), 5)
-	kept := arrivals
-	arrivals = &utility.ArrivalTracker{}
-	t.Cleanup(func() { arrivals = kept })
+	kept := goodArrivals
+	goodArrivals = &utility.ArrivalTracker{}
+	t.Cleanup(func() { goodArrivals = kept })
 	m, rc := newMemoryRedis(t)
 	live := func(tag int, ago time.Duration, quality int) {
 		m.mu.Lock()
@@ -107,6 +108,6 @@ func TestTheLiveValuesCountBeforeTheHistory(t *testing.T) {
 	live(2, time.Minute, 0)
 	is("another of its tags, a minute ago", false)
 	live(2, 8*time.Minute, 0)
-	arrivals.Observe(4, 0, true)
+	noteArrival(&models.TagPayload{TagID: 4, Value: 5.0}, false)
 	is("one that arrived here", false)
 }

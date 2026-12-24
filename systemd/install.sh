@@ -58,6 +58,20 @@ if [[ ! -f "$INSTALL_DIR/.env" ]]; then
   echo "Continuing — the service will fail to start until .env exists." >&2
 fi
 
+# A VPS, an active/standby pair, a serial port: this installation runs with more
+# files than docker-compose.yml. The unit finds them in .env, and so does every
+# command written without them.
+if systemctl is-enabled openedge-cloud.service >/dev/null 2>&1; then
+  echo "openedge-cloud.service already starts OpenEdge at boot on this server: nothing to install." >&2
+  exit 1
+fi
+# shellcheck disable=SC2016 # for the inner shell
+FILES=$(OE_ROOT="$INSTALL_DIR" bash -c '. "$OE_ROOT/scripts/lib/common.sh"; compose_init >/dev/null 2>&1; printf %s "$OE_FILES"') || FILES=""
+if [[ -n "$FILES" && -f "$INSTALL_DIR/.env" ]] && ! grep -q '^COMPOSE_FILE=' "$INSTALL_DIR/.env"; then
+  printf 'COMPOSE_FILE=%s\n' "${FILES//,/:}" >> "$INSTALL_DIR/.env"
+  echo "This installation runs with ${FILES//,/, }: COMPOSE_FILE added to .env."
+fi
+
 # Install --------------------------------------------------------------------
 # Customise WorkingDirectory + EnvironmentFile to the resolved install dir
 # so the unit works wherever the user cloned the repo.

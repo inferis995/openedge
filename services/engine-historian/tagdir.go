@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -65,6 +66,23 @@ func (d *tagDirectory) byNode(alias, group, node string) (*TagInfo, error) {
 func (d *tagDirectory) knowsNode(group, node string) bool {
 	_, err := d.ofNode(group, node, "", func(g *gatewayTags) (TagInfo, bool) { return TagInfo{}, len(g.byID) > 0 })
 	return err == nil
+}
+
+// allOf is every tag of an edge node's gateway, none for a node that is no
+// gateway here.
+func (d *tagDirectory) allOf(group, node string) ([]TagInfo, error) {
+	var out []TagInfo
+	_, err := d.ofNode(group, node, "", func(g *gatewayTags) (TagInfo, bool) {
+		out = out[:0]
+		for _, t := range g.byID {
+			out = append(out, t)
+		}
+		return TagInfo{}, len(out) > 0
+	})
+	if errors.Is(err, errUnavailable) {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (d *tagDirectory) ofNode(group, node, want string, find func(*gatewayTags) (TagInfo, bool)) (*TagInfo, error) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -70,6 +71,58 @@ func TestAllowedIncomplete(t *testing.T) {
 	}
 }
 
+// The plant's own logic goes on during an incomplete upgrade: what stops it goes
+// through, what starts it does not.
+func TestStopsThePlant(t *testing.T) {
+	for _, c := range []struct {
+		request, body string
+		want          bool
+	}{
+		{"POST /api/sequences/5/abort", "", true},
+		{"POST /api/sequence-runs/9/commands", `{"command":"hold"}`, true},
+		{"POST /api/sequence-runs/9/commands", `{"command":"abort"}`, true},
+		{"POST /api/sequence-runs/9/commands", `{"command":"resume"}`, false},
+		{"POST /api/sequence-runs/9/commands", `{"command":"confirm"}`, false},
+		{"POST /api/batches/3/commands", `{"command":"hold","reason":"leak"}`, true},
+		{"POST /api/batches/3/commands", `{"command":"pause"}`, true},
+		{"POST /api/batches/3/commands", `{"command":"stop"}`, true},
+		{"POST /api/batches/3/commands", `{"command":"abort"}`, true},
+		{"POST /api/batches/3/commands", `{"command":"start"}`, false},
+		{"POST /api/batches/3/commands", `{"command":"restart"}`, false},
+		// What the handler would understand is what counts.
+		{"POST /api/batches/3/commands", `{"command":"stop","Command":"start"}`, false},
+		{"POST /api/batches/3/commands", `{"reason":"stop"}`, false},
+		{"POST /api/batches/3/commands", `stop`, false},
+		{"POST /api/batches/3/commands", "", false},
+		{"POST /api/tags/7/release", "", true},
+		{"DELETE /api/interlocks/2/bypass", "", true},
+		{"DELETE /api/automation/schedules/4/override", "", true},
+		{"POST /api/automation/scenes/4/deactivate", "", true},
+		{"PUT /api/airport/gates/6/mode", `{"mode":"off"}`, true},
+		{"PUT /api/airport/gates/6/mode", `{"mode":"auto"}`, true},
+		{"PUT /api/airport/gates/6/mode", `{"mode":"on"}`, false},
+
+		{"POST /api/sequences/5/start", "", false},
+		{"POST /api/interlocks/2/bypass", "", false},
+		{"POST /api/interlocks/2/reset", "", false},
+		{"POST /api/automation/schedules/4/override", "", false},
+		{"POST /api/automation/scenes/4/activate", "", false},
+		{"POST /api/tags/7/write", "", false},
+		// Of a document, not of the plant.
+		{"POST /api/batches/3/release", "", false},
+		{"POST /api/compliance/retention/holds/3/release", "", false},
+	} {
+		method, path, _ := strings.Cut(c.request, " ")
+		r := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(c.body))
+		if got := stopsThePlant(r); got != c.want {
+			t.Errorf("%s %s: %v", c.request, c.body, got)
+		}
+		if left, err := io.ReadAll(r.Body); err != nil || string(left) != c.body {
+			t.Errorf("%s: the handler gets %q (%v)", c.request, left, err)
+		}
+	}
+}
+
 // A release that did not get its schema says so, and accepts no change.
 func TestIncompleteSchema(t *testing.T) {
 	dsn := os.Getenv("OPENEDGE_TEST_DSN")
@@ -104,6 +157,7 @@ func TestIncompleteSchema(t *testing.T) {
 	router.GET("/ready", handlers.NewHealthHandler(conn, nil).Ready)
 	router.POST("/api/tags", func(c *gin.Context) { c.Status(http.StatusCreated) })
 	router.GET("/api/tags", func(c *gin.Context) { c.Status(http.StatusOK) })
+	router.POST("/api/sequences/:id/abort", func(c *gin.Context) { c.Status(http.StatusOK) })
 	if code, body := get(router, "GET", "/ready"); code != 503 || !strings.Contains(body, "schema: ") {
 		t.Errorf("/ready %d %s", code, body)
 	}
@@ -112,6 +166,9 @@ func TestIncompleteSchema(t *testing.T) {
 	}
 	if code, _ := get(router, "GET", "/api/tags"); code != 200 {
 		t.Errorf("reading was refused: %d", code)
+	}
+	if code, body := get(router, "POST", "/api/sequences/5/abort"); code != 200 {
+		t.Errorf("an operator cannot abort a sequence: %d %s", code, body)
 	}
 	if refuseIncomplete("mqtt") == nil || refuseIncomplete("rule") != nil {
 		t.Error("the commands from outside are the ones to refuse")

@@ -40,7 +40,8 @@ type Engine struct {
 	// Now is the clock (tests).
 	Now func() time.Time
 
-	base context.Context // ends with the process
+	base   context.Context // ends with the process
+	tidied bool            // closeInterrupted has been through (its goroutine's)
 
 	mu  sync.Mutex
 	job *Job
@@ -452,7 +453,9 @@ func (e *Engine) restore(ctx context.Context, path, name string, ids []age.Ident
 }
 
 // settle finishes what the swap leaves: the application's pool, TimescaleDB's
-// jobs, the older previous databases, the catalog.
+// jobs, the catalog. The databases that earlier restores replaced stay, until
+// the administrator deletes them: after a wrong restore and a right one, the
+// plant's last hours are only in the first of them.
 func (e *Engine) settle(ctx context.Context, rep *Report) {
 	// Every connection of the pool is dead: closed here, or each of the next
 	// requests would find one.
@@ -460,22 +463,6 @@ func (e *Engine) settle(ctx context.Context, rep *Report) {
 	e.DB.SetMaxIdleConns(10)
 	if err := e.Conn.inDatabase(ctx, e.Conn.Database, func(d *sql.DB) error { setWorkers(ctx, d, true); return nil }); err != nil {
 		rep.Warnings = append(rep.Warnings, "TimescaleDB's background jobs were not started: restart the postgres container ("+err.Error()+")")
-	}
-	admin, err := e.Conn.open(maintenanceDB)
-	if err == nil {
-		// One step back is kept, not the whole history of steps.
-		var olds []Previous
-		if olds, err = e.previous(ctx, admin); err == nil {
-			for _, p := range olds {
-				if p.Name != rep.Previous {
-					e.drop(ctx, admin, p.Name)
-				}
-			}
-		}
-		_ = admin.Close()
-	}
-	if err != nil {
-		rep.Warnings = append(rep.Warnings, "the older previous databases were not removed: "+err.Error())
 	}
 	if err := e.Reconcile(ctx); err != nil {
 		log.Printf("[BACKUP] updating the catalog after the restore: %v", err)

@@ -14,6 +14,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
 	"github.com/ralph/industrial-edge-middleware/internal/scaling"
+	"github.com/ralph/industrial-edge-middleware/internal/utility"
 )
 
 // memoryRedis is a Redis that knows GET, MGET and SET, on a port of its own.
@@ -100,9 +101,9 @@ func (m *memoryRedis) answer(args []string) string {
 // the values of a gateway that is down stay bad.
 func TestAKeptMessageIsNotNews(t *testing.T) {
 	m, rc := newMemoryRedis(t)
-	kept := owners
+	kept, heard := owners, goodArrivals
 	owners = nil
-	t.Cleanup(func() { owners = kept })
+	t.Cleanup(func() { owners, goodArrivals = kept, heard })
 
 	now := time.Now().UnixMilli()
 	before := now - time.Hour.Milliseconds()
@@ -141,6 +142,7 @@ func TestAKeptMessageIsNotNews(t *testing.T) {
 			m.keys["realtime:1"] = c.stored
 		}
 		m.mu.Unlock()
+		goodArrivals = &utility.ArrivalTracker{}
 		handleDataUpdate("uns/1/s/a/l/m/t", []byte(c.message), c.retained, rc)
 		m.mu.Lock()
 		got := m.keys["realtime:1"]
@@ -148,6 +150,9 @@ func TestAKeptMessageIsNotNews(t *testing.T) {
 		m.mu.Unlock()
 		if (got != c.stored) != c.news || shadow != c.news {
 			t.Errorf("%s: %s", c.what, got)
+		}
+		if at, ok := goodArrivals.Get(1); ok && !c.news && time.Since(at.At) < time.Minute {
+			t.Errorf("%s: it counts as heard at %s", c.what, at.At)
 		}
 		var v liveValue
 		if err := json.Unmarshal([]byte(got), &v); err != nil || v.Timestamp > time.Now().UnixMilli() {

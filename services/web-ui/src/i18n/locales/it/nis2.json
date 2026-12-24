@@ -69,6 +69,7 @@
     },
     "status_to": "Stato: {{status}}",
     "status_note_help": "Una nota per la cronologia (facoltativa).",
+    "close_owed": "Restano da inviare: {{list}}. Chiudere l'incidente non le annulla: i promemoria continuano finché non le registri.",
     "dismiss_help": "Spiega perché non è un incidente: resta nella cronologia.",
     "severity": {
       "low": "Bassa",
@@ -161,7 +162,7 @@
       "met": "inviata in tempo",
       "late": "inviata in ritardo",
       "waiting": "in attesa",
-      "to_send": "da inviare subito",
+      "to_send": "da inviare senza ritardo",
       "condition": "da valutare"
     },
     "send_now": "Cosa inviare ora",
@@ -265,7 +266,7 @@
     },
     "rcp": {
       "question": "Avvisare chi riceve i servizi?",
-      "help": "Se l'incidente può avere effetti sulla fornitura dei servizi, i destinatari si avvisano senza ingiustificato ritardo, con quello che possono fare.",
+      "help": "Se l'incidente può avere effetti sulla fornitura dei servizi, i destinatari si avvisano senza ingiustificato ritardo, con quello che possono fare: se opportuno e possibile, e sentito prima il CSIRT Italia, o quando lo ordina l'ACN.",
       "who": "Chi avvisare",
       "advice": "Cosa possono fare per proteggersi"
     },

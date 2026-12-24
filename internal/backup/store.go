@@ -20,9 +20,7 @@ import (
 // them, backup_catalog the files, backup_audit who did what to them.
 
 func (e *Engine) insertRun(ctx context.Context, j *Job) (int64, error) {
-	// This caller holds the lock: whoever was "running" is not any more.
-	if _, err := e.DB.ExecContext(ctx, `UPDATE backup_runs SET status = 'failed', finished_at = NOW(),
-		message = 'interrupted: the server stopped before the end' WHERE status = 'running'`); err != nil {
+	if err := e.failInterrupted(ctx); err != nil {
 		return 0, err
 	}
 	var id int64
@@ -31,6 +29,32 @@ func (e *Engine) insertRun(ctx context.Context, j *Job) (int64, error) {
 		VALUES ($1, 'running', $2, $3, $4, $5) RETURNING id`,
 		j.Kind, j.StartedAt, j.Filename, e.Node, j.RequestedBy).Scan(&id)
 	return id, err
+}
+
+// failInterrupted closes the operations that a power cut, or a process killed,
+// stopped half way. The caller holds the lock: whoever was "running" is not any
+// more.
+func (e *Engine) failInterrupted(ctx context.Context) error {
+	rows, err := e.DB.QueryContext(ctx, `UPDATE backup_runs SET status = 'failed', finished_at = NOW(),
+		message = 'interrupted: the server stopped before the end' WHERE status = 'running' RETURNING kind, COALESCE(filename, '')`)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var kind, file string
+		if err := rows.Scan(&kind, &file); err != nil {
+			return err
+		}
+		log.Printf("[BACKUP] %s %s: interrupted, the server stopped before the end", kind, file)
+		switch kind {
+		case KindScheduled:
+			e.notify("critical", "Backup automatico INTERROTTO: il server si è fermato prima della fine. Viene ritentato da solo; finché non riesce, l'ultimo backup buono è quello precedente.")
+		case KindRestore:
+			e.notify("critical", fmt.Sprintf("Ripristino INTERROTTO: il server si è fermato mentre ripristinava %s. Il database in uso è rimasto quello di prima: il ripristino va ripetuto.", file))
+		}
+	}
+	return rows.Err()
 }
 
 func (e *Engine) finishRun(ctx context.Context, j *Job) {
@@ -198,7 +222,9 @@ func (e *Engine) Reconcile(ctx context.Context) error {
 		delete(known, f.name)
 		if _, err := e.DB.ExecContext(ctx, `
 			INSERT INTO backup_catalog (filename, size_bytes, sha256, encrypted, kind, node, created_at) VALUES ($1, $2, $3, $4, 'file', $5, $6)
-			ON CONFLICT (filename) DO UPDATE SET size_bytes = EXCLUDED.size_bytes, node = EXCLUDED.node, deleted_at = NULL`,
+			ON CONFLICT (filename) DO UPDATE SET size_bytes = EXCLUDED.size_bytes, node = EXCLUDED.node, deleted_at = NULL,
+				raw_bytes = CASE WHEN backup_catalog.size_bytes = EXCLUDED.size_bytes THEN backup_catalog.raw_bytes END,
+				tested_at = CASE WHEN backup_catalog.size_bytes = EXCLUDED.size_bytes THEN backup_catalog.tested_at END`,
 			f.name, f.size, readChecksum(filepath.Join(e.Dir, f.name)), isEncryptedName(f.name), e.Node, f.at); err != nil {
 			return err
 		}
@@ -265,8 +291,8 @@ func (e *Engine) Path(name string) (string, error) {
 	return p, nil
 }
 
-// ErrLastBackup is the refusal to delete the only backup there is.
-var ErrLastBackup = errors.New("this is the only backup: make another one before deleting it")
+// ErrLastBackup is the refusal to delete the only good backup there is.
+var ErrLastBackup = errors.New("no other backup here is known to be good: make another one before deleting this")
 
 // Delete removes a backup from the folder. The copy off site stays.
 func (e *Engine) Delete(ctx context.Context, name string) error {
@@ -274,14 +300,51 @@ func (e *Engine) Delete(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	files, err := e.files()
+	good, err := e.goodBesides(ctx, name)
 	if err != nil {
 		return err
 	}
-	if len(files) < 2 {
+	if !good {
 		return ErrLastBackup
 	}
 	return e.remove(ctx, p)
+}
+
+// goodBesides says whether the folder has another backup than name that can be
+// relied on. The name of a file is no proof: those this server verified are
+// known, the others are read, which takes as long as they are large.
+func (e *Engine) goodBesides(ctx context.Context, name string) (bool, error) {
+	files, err := e.files()
+	if err != nil {
+		return false, err
+	}
+	for _, f := range files {
+		if f.name == name {
+			continue
+		}
+		var verified bool
+		if err := e.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM backup_catalog WHERE filename = $1 AND size_bytes = $2 AND node = $3
+			AND deleted_at IS NULL AND (raw_bytes > 0 OR tested_at IS NOT NULL))`, f.name, f.size, e.Node).Scan(&verified); err != nil {
+			return false, err
+		}
+		if verified {
+			return true, nil
+		}
+	}
+	for _, f := range files {
+		if f.name == name {
+			continue
+		}
+		path := filepath.Join(e.Dir, f.name)
+		if want := readChecksum(path); want != "" { // written once the file was
+			if sum, err := Checksum(path); err == nil && sum == want {
+				return true, nil
+			}
+		} else if _, err := Inspect(path, ""); err == nil {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (e *Engine) remove(ctx context.Context, path string) error {

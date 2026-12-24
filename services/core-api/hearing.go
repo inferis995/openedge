@@ -22,12 +22,18 @@ type hearing struct {
 // plant is this process's.
 var plant = &hearing{}
 
+// from is since when, zero while it does not hear.
+func (h *hearing) from() time.Time {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.since
+}
+
 // forAtLeast is the rule for whoever is about to say that something is
 // silent, because nothing came from it for d.
 func (h *hearing) forAtLeast(d time.Duration) bool {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return !h.since.IsZero() && time.Since(h.since) >= d
+	since := h.from()
+	return !since.IsZero() && time.Since(since) >= d
 }
 
 // note says whether the server hears the plant now.
