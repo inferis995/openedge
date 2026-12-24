@@ -11,16 +11,14 @@
 package audit
 
 import (
-	"context"
 	"database/sql"
 	"encoding/json"
-	"log"
 	"strconv"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 
+	"github.com/ralph/industrial-edge-middleware/internal/audit/record"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 )
 
@@ -34,46 +32,31 @@ type Entry struct {
 }
 
 // Log inserts an audit_logs row, taking the actor + request metadata
-// from the gin.Context. Non-blocking — runs in a goroutine; failures
-// are logged centrally but never propagate to the caller (a failing
-// audit insert must not undo a successful tag write).
+// from the gin.Context. Non-blocking: a failure does not reach the caller (a
+// failing audit insert must not undo a successful tag write), package record
+// takes care of it.
 func Log(c *gin.Context, db *sql.DB, e Entry) {
 	if db == nil {
 		return
 	}
 	c.Set(loggedKey, true)
 	uid, uname := actor(c)
-	ip := c.ClientIP()
-	if ip == "" {
-		ip = "0.0.0.0"
-	}
-	ua := c.Request.UserAgent()
-	var details []byte
-	if len(e.Details) > 0 {
-		details, _ = json.Marshal(e.Details)
-	}
 	// The organization the action was taken in: the request's (a global
 	// admin acting inside an organization names it in the header). Without
 	// one the database works it out (the details' org_id, the user's).
-	var orgArg interface{}
-	if org := actionOrg(c); org > 0 {
-		orgArg = org
-	}
+	record.Write(db, record.Record{UserID: uid, Username: uname, Action: e.Action, IP: c.ClientIP(), UserAgent: c.Request.UserAgent(),
+		Details: marshal(e.Details), Success: e.Success, Org: actionOrg(c)})
+}
 
-	go func() {
-		var userIDArg interface{}
-		if uid > 0 {
-			userIDArg = uid
-		}
-		_, err := db.Exec(`
-			INSERT INTO audit_logs (user_id, username, action, ip_address, user_agent, details, success, org_id)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-			userIDArg, uname, e.Action, ip, ua, details, e.Success, orgArg,
-		)
-		if err != nil {
-			log.Printf("[AUDIT] insert failed (action=%s user=%s): %v", e.Action, uname, err)
-		}
-	}()
+func marshal(details map[string]interface{}) []byte {
+	if len(details) == 0 {
+		return nil
+	}
+	raw, err := json.Marshal(details)
+	if err != nil {
+		raw, _ = json.Marshal(map[string]string{"error": "details not recorded: " + err.Error()})
+	}
+	return raw
 }
 
 // LogSystem inserts an audit_logs row for an action no user took through the
@@ -83,22 +66,8 @@ func LogSystem(db *sql.DB, source string, e Entry) {
 	if db == nil {
 		return
 	}
-	var details []byte
-	if len(e.Details) > 0 {
-		details, _ = json.Marshal(e.Details)
-	}
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		_, err := db.ExecContext(ctx, `
-			INSERT INTO audit_logs (user_id, username, action, ip_address, user_agent, details, success)
-			VALUES (NULL, $1, $2, '0.0.0.0', $3, $4, $5)`,
-			source, e.Action, "openedge/"+source, details, e.Success,
-		)
-		if err != nil {
-			log.Printf("[AUDIT] insert failed (action=%s source=%s): %v", e.Action, source, err)
-		}
-	}()
+	record.Write(db, record.Record{Username: source, Action: e.Action, UserAgent: "openedge/" + source,
+		Details: marshal(e.Details), Success: e.Success})
 }
 
 // actor extracts (user_id, username) from JWT claims stashed in the
