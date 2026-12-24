@@ -153,6 +153,35 @@ OpenEdge. Per usarne un'altra senza toccare i file: `TIMESCALEDB_IMAGE`,
 avanti: un'immagine più vecchia della versione che è nel database non lo apre.
 
 
+## Esportazioni lunghe dietro un proxy
+
+Un'esportazione dello storico viene preparata per intero prima di essere
+inviata ([HISTORIAN.md](../modules/HISTORIAN.md#esportare)): milioni di righe
+sono minuti in cui sulla connessione non passa un byte. Il server web di
+OpenEdge aspetta 15 minuti su `/api/history/export`, un'ora su backup e
+ripristino; Traefik e Caddy, come li configura OpenEdge, non hanno un limite.
+Un altro proxy davanti, sì, e di solito è di 60 secondi: il download finisce
+con un `504`.
+
+```nginx
+# nginx del cliente davanti a OpenEdge
+location = /api/history/export {
+    proxy_pass         https://openedge.interno;
+    proxy_set_header   Host $host;
+    proxy_read_timeout 15m;
+    proxy_buffering    off;
+}
+```
+
+Su HAProxy è `timeout server 15m` nel backend, su un bilanciatore cloud
+l'*idle timeout*. Dove non si può alzare (alcune CDN si fermano a 100
+secondi) conviene esportare un periodo più breve o valori a intervalli, che
+sono molte meno righe, oppure usare `openedge history export` dalla rete
+interna.
+
+Il file sta nella cartella temporanea del container di core-api finché non è
+stato inviato: un CSV di 5 milioni di righe occupa circa 500 MB.
+
 ## Monitoraggio
 
 core-api controlla da solo il server e avvisa sui canali di Impostazioni →

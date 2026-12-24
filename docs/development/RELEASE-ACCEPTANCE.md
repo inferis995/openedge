@@ -152,6 +152,13 @@ Puntare Ignition, HiveMQ o l'host del cliente verso il broker.
    passato non venivano mai storicizzati, in silenzio.
 4. Fermare un driver per 2 minuti → il trend deve mostrare un **buco**, non
    una linea retta attraverso l'interruzione.
+5. Cambiare la storicizzazione di un tag (`openedge history storage set <tag>
+   --deadband 1`) → vale dalla lettura successiva, senza riavvii.
+6. La media di ieri dello stesso tag è la stessa ovunque: `openedge history
+   stats <tag> --start yesterday --end today`, la scheda Analisi del trend,
+   il riepilogo del file Excel, un report giornaliero.
+7. Esportare un mese in Excel e in CSV: il numero di righe è quello che la
+   CLI o la pagina dicono, il file si apre, gli orari sono dell'impianto.
 
 ---
 
