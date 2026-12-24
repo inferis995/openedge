@@ -88,7 +88,7 @@ export default function FddRuleDialog({ rule, def, canEdit, saving, onSave, onCl
                         <div className="flex items-center justify-between">
                             <h3 className="text-sm font-semibold">{t('vx.fdd.thresholds')}</h3>
                             {defs.length > 0 && (
-                                <Button type="button" variant="ghost" size="sm" className="gap-1" onClick={() => {
+                                <Button type="button" variant="ghost" size="sm" onClick={() => {
                                     if (!advanced) setJson(JSON.stringify(paramOverrides(defs, values), null, 2));
                                     setJsonError('');
                                     setAdvanced(!advanced);

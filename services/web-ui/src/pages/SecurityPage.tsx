@@ -161,11 +161,11 @@ const SecurityPage = () => {
                 actions={<>
                 <div className="flex gap-2">
                     <Button variant="outline" size="sm" onClick={downloadEventsCSV}>
-                        <Download className="size-4 mr-2" />
+                        <Download className="size-4" />
                         {t('securityPage.export_csv')}
                     </Button>
                     <Button size="sm" onClick={downloadPostureReport}>
-                        <FileText className="size-4 mr-2" />
+                        <FileText className="size-4" />
                         {t('securityPage.posture_report')}
                     </Button>
                 </div>

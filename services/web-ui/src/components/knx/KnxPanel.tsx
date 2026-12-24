@@ -158,7 +158,7 @@ function BusMonitor({ gatewayId, open, canImport, onMessage }: { gatewayId: numb
       <div className="flex items-center justify-between gap-2">
         <div className="text-sm font-medium">{t('knx.panel.monitor_title')}</div>
         <div className="flex gap-2">
-          <Input className="h-8 w-40" value={filter} placeholder="1/2/" onChange={(e) => setFilter(e.target.value)} />
+          <Input className="w-40" value={filter} placeholder="1/2/" onChange={(e) => setFilter(e.target.value)} />
           <Button variant="ghost" size="sm" onClick={() => void refetch()} disabled={isFetching}><RefreshCw size={16} /></Button>
         </div>
       </div>
@@ -188,12 +188,12 @@ function BusMonitor({ gatewayId, open, canImport, onMessage }: { gatewayId: numb
                     {s.tag_alias ? <Badge variant="outline">{s.tag_alias}</Badge> : canImport && (
                       <div className="flex items-center gap-1">
                         <Select value={dpts[s.address] ?? guessDpt(s)} onValueChange={(v) => setDpts((d) => ({ ...d, [s.address]: v }))}>
-                          <SelectTrigger className="h-7 w-44 text-xs"><SelectValue /></SelectTrigger>
+                          <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
                           <SelectContent>
                             {KNX_DPTS.map((d) => <SelectItem key={d.value} value={d.value}>{d.label}</SelectItem>)}
                           </SelectContent>
                         </Select>
-                        <Button size="sm" variant="outline" className="h-7" onClick={() => add.mutate(s)} disabled={add.isPending}>
+                        <Button size="sm" variant="outline" onClick={() => add.mutate(s)} disabled={add.isPending}>
                           {t('knx.panel.make_tag')}
                         </Button>
                       </div>

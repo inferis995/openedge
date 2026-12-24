@@ -26,11 +26,11 @@ export function PeriodPicker({ period, onPeriod, sites, siteId, onSite }: {
             <Button variant="outline" size="sm" onClick={() => onPeriod(monthPeriod(new Date(), -1))}>{t('energy.last_month')}</Button>
             <label className="grid gap-1 text-xs text-muted-foreground">
                 {t('energy.from')}
-                <Input type="date" className="h-9 w-40" value={period.from} onChange={(e) => e.target.value && onPeriod({ ...period, from: e.target.value })} />
+                <Input type="date" className="w-40" value={period.from} onChange={(e) => e.target.value && onPeriod({ ...period, from: e.target.value })} />
             </label>
             <label className="grid gap-1 text-xs text-muted-foreground">
                 {t('energy.to')}
-                <Input type="date" className="h-9 w-40" value={period.to} onChange={(e) => e.target.value && onPeriod({ ...period, to: e.target.value })} />
+                <Input type="date" className="w-40" value={period.to} onChange={(e) => e.target.value && onPeriod({ ...period, to: e.target.value })} />
             </label>
             {sites && onSite && (
                 <label className="grid gap-1 text-xs text-muted-foreground">

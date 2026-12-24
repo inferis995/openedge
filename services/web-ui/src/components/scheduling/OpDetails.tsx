@@ -67,7 +67,7 @@ export function OpDetails({ view, op, canEdit, onPin, onReassign, onClose }: {
             </div>
             {editable && (
                 <div className="space-y-2 border-t pt-3">
-                    <Button variant="outline" size="sm" className="w-full gap-2" onClick={() => onPin(op.key, !op.pinned)}>
+                    <Button variant="outline" size="sm" className="w-full" onClick={() => onPin(op.key, !op.pinned)}>
                         {op.pinned ? <PinOff className="size-4" /> : <Pin className="size-4" />} {op.pinned ? t('sched.unpin') : t('sched.pin')}
                     </Button>
                     {others.length > 0 && (
@@ -85,7 +85,7 @@ export function OpDetails({ view, op, canEdit, onPin, onReassign, onClose }: {
                 </div>
             )}
             <Button asChild variant="link" size="sm" className="h-auto px-0">
-                <Link to={`/production-orders/${op.order_id}`}><ExternalLink className="mr-1 size-4" />{t('sched.open_order')}</Link>
+                <Link to={`/production-orders/${op.order_id}`}><ExternalLink className="size-4" />{t('sched.open_order')}</Link>
             </Button>
         </aside>
     );

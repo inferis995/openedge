@@ -93,7 +93,7 @@ function TenantsTab({ site, isAdmin }: { site: number; isAdmin: boolean }) {
     const set = (p: Partial<Tenant>) => e && setE({ ...e, ...p });
     return (
         <Card><CardContent className="pt-4 space-y-2">
-            {isAdmin && <Button size="sm" className="gap-1" disabled={!site} onClick={() => setE({ site_id: site, name: '', vat_number: '', fiscal_code: '', contact_name: '', email: '', phone: '', address: '', contract_from: '', contract_to: '', billing_cycle: 'monthly', notes: '', active: true })}><Plus size={16} />{t('tb.new_tenant')}</Button>}
+            {isAdmin && <Button size="sm" disabled={!site} onClick={() => setE({ site_id: site, name: '', vat_number: '', fiscal_code: '', contact_name: '', email: '', phone: '', address: '', contract_from: '', contract_to: '', billing_cycle: 'monthly', notes: '', active: true })}><Plus size={16} />{t('tb.new_tenant')}</Button>}
             <Table>
                 <TableHeader><TableRow><TableHead>{t('tb.name')}</TableHead><TableHead>{t('tb.vat_number')}</TableHead><TableHead>{t('tb.contract')}</TableHead><TableHead className="text-right">m²</TableHead><TableHead /></TableRow></TableHeader>
                 <TableBody>
@@ -143,7 +143,7 @@ function UnitsTab({ site, isAdmin }: { site: number; isAdmin: boolean }) {
     const name = (id: number | null) => tenants.data?.find((x) => x.id === id)?.name ?? t('tb.vacant');
     return (
         <Card><CardContent className="pt-4 space-y-2">
-            {isAdmin && <Button size="sm" className="gap-1" disabled={!site} onClick={() => setE({ site_id: site, tenant_id: null, name: '', floor: '', area_m2: 0, notes: '' })}><Plus size={16} />{t('tb.new_unit')}</Button>}
+            {isAdmin && <Button size="sm" disabled={!site} onClick={() => setE({ site_id: site, tenant_id: null, name: '', floor: '', area_m2: 0, notes: '' })}><Plus size={16} />{t('tb.new_unit')}</Button>}
             <Table>
                 <TableHeader><TableRow><TableHead>{t('tb.name')}</TableHead><TableHead>{t('tb.floor')}</TableHead><TableHead>{t('tb.tenant')}</TableHead><TableHead className="text-right">m²</TableHead><TableHead /></TableRow></TableHeader>
                 <TableBody>
@@ -209,7 +209,7 @@ function MetersTab({ site, isAdmin }: { site: number; isAdmin: boolean }) {
             </Table>
             {open && (
                 <div className="rounded-md border p-2 space-y-2">
-                    {isAdmin && <Button size="sm" variant="outline" className="gap-1" onClick={() => setReading({ meter_id: open, at: new Date().toISOString().slice(0, 16), value: 0, kind: 'reading', note: '' })}><Plus size={16} />{t('tb.add_reading')}</Button>}
+                    {isAdmin && <Button size="sm" variant="outline" onClick={() => setReading({ meter_id: open, at: new Date().toISOString().slice(0, 16), value: 0, kind: 'reading', note: '' })}><Plus size={16} />{t('tb.add_reading')}</Button>}
                     <Table><TableBody>
                         {(readings.data ?? []).map((r) => (
                             <TableRow key={r.id}>
@@ -258,7 +258,7 @@ function RulesTab({ site, isAdmin }: { site: number; isAdmin: boolean }) {
     return (
         <Card><CardContent className="pt-4 space-y-2">
             <p className="text-xs text-muted-foreground">{t('tb.rules_hint')}</p>
-            {isAdmin && <Button size="sm" className="gap-1" disabled={!site} onClick={() => setE({ site_id: site, name: '', utility: 'electricity', plus: [], minus: [], method: 'shares', shares: [], tenant_ids: [], include_vacant: false, enabled: true, notes: '' })}><Plus size={16} />{t('tb.new_rule')}</Button>}
+            {isAdmin && <Button size="sm" disabled={!site} onClick={() => setE({ site_id: site, name: '', utility: 'electricity', plus: [], minus: [], method: 'shares', shares: [], tenant_ids: [], include_vacant: false, enabled: true, notes: '' })}><Plus size={16} />{t('tb.new_rule')}</Button>}
             <Table>
                 <TableHeader><TableRow><TableHead>{t('tb.name')}</TableHead><TableHead>{t('tb.formula')}</TableHead><TableHead>{t('tb.method')}</TableHead><TableHead /></TableRow></TableHeader>
                 <TableBody>
@@ -328,7 +328,7 @@ function TariffsTab({ isAdmin, site }: { isAdmin: boolean; site: number }) {
     const bands = (cal: string) => (cal === '' ? ['flat'] : cal === 'it-arera-f123' ? ['F1', 'F2', 'F3'] : ['peak', 'offpeak']);
     return (
         <Card><CardContent className="pt-4 space-y-2">
-            {isAdmin && <Button size="sm" className="gap-1" onClick={() => setE({ site_id: site || null, name: '', utility: 'electricity', calendar: 'it-arera-f123', holiday_calendar_id: null, prices: { F1: 0, F2: 0, F3: 0 }, fixed_monthly: 0, vat_pct: 22, valid_from: '', valid_to: '', currency: 'EUR' })}><Plus size={16} />{t('tb.new_tariff')}</Button>}
+            {isAdmin && <Button size="sm" onClick={() => setE({ site_id: site || null, name: '', utility: 'electricity', calendar: 'it-arera-f123', holiday_calendar_id: null, prices: { F1: 0, F2: 0, F3: 0 }, fixed_monthly: 0, vat_pct: 22, valid_from: '', valid_to: '', currency: 'EUR' })}><Plus size={16} />{t('tb.new_tariff')}</Button>}
             <Table>
                 <TableHeader><TableRow><TableHead>{t('tb.name')}</TableHead><TableHead>{t('tb.prices')}</TableHead><TableHead>{t('tb.fixed_monthly')}</TableHead><TableHead>{t('tb.validity')}</TableHead><TableHead /></TableRow></TableHeader>
                 <TableBody>

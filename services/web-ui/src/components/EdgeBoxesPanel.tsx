@@ -126,7 +126,7 @@ export default function EdgeBoxesPanel({ orgId }: Props) {
                                                 <Input
                                                     value={draftName}
                                                     onChange={(e) => setDraftName(e.target.value)}
-                                                    className="h-8"
+                                                   
                                                     aria-label={t('edgeBoxes.name_aria')}
                                                 />
                                                 <Button size="icon" variant="ghost" aria-label={t('edgeBoxes.save_name')}
@@ -165,7 +165,7 @@ export default function EdgeBoxesPanel({ orgId }: Props) {
                                             value={a.scope}
                                             onValueChange={(v) => update.mutate({ id: a.id, scope: v as EdgeAgentScope })}
                                         >
-                                            <SelectTrigger className="h-8" aria-label={t('edgeBoxes.scope_aria')}>
+                                            <SelectTrigger aria-label={t('edgeBoxes.scope_aria')}>
                                                 <SelectValue />
                                             </SelectTrigger>
                                             <SelectContent>

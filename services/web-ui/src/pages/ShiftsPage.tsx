@@ -175,7 +175,7 @@ const ShiftsPage = () => {
                             ))}
                         </SelectContent>
                     </Select>
-                    <Button onClick={openCreate} className="gap-2">
+                    <Button onClick={openCreate}>
                         <Plus size={16} /> {t('shiftsPage.new')}
                     </Button>
                 </div>
@@ -408,11 +408,11 @@ const AssignmentsDialog = ({ shift, onClose }: { shift: Shift | null; onClose: (
                         </div>
                         <div className="grid gap-1">
                             <Label htmlFor="asg-from" className="text-xs">{t('shiftsPage.from')}</Label>
-                            <Input id="asg-from" type="date" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} className="h-9" />
+                            <Input id="asg-from" type="date" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} />
                         </div>
                         <div className="grid gap-1">
                             <Label htmlFor="asg-to" className="text-xs">{t('shiftsPage.to_optional')}</Label>
-                            <Input id="asg-to" type="date" value={validTo} onChange={(e) => setValidTo(e.target.value)} className="h-9" />
+                            <Input id="asg-to" type="date" value={validTo} onChange={(e) => setValidTo(e.target.value)} />
                         </div>
                     </div>
                     <Button

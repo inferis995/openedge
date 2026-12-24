@@ -171,7 +171,7 @@ function LinkPicker({ def, value, onChange, disabled, invalid, id, describedBy }
                     <Button id={id} type="button" variant="outline" role="combobox" aria-expanded={open} aria-describedby={describedBy} disabled={disabled}
                         className={cn('h-10 w-full justify-between font-normal', !label && 'text-muted-foreground', invalid && 'border-status-critical')}>
                         <span className="truncate">{label || t('customFields.link_pick', { what: t(`customFields.entity.${entity}`) })}</span>
-                        <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" aria-hidden />
+                        <ChevronsUpDown className="size-4 shrink-0 opacity-50" aria-hidden />
                     </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-[--radix-popover-trigger-width] min-w-64 p-2" align="start">

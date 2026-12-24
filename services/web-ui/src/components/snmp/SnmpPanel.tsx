@@ -104,7 +104,7 @@ export function SnmpPanel({ gatewayId, gatewayName, open, onClose }: Props) {
                 <div className="flex items-center justify-between p-2 bg-muted/40 text-sm font-medium">
                   <span>{t(`snmp.preset.${p}`)}</span>
                   {isAdmin() && p !== 'custom' && (
-                    <Button size="sm" variant="outline" className="h-7" disabled={importTags.isPending}
+                    <Button size="sm" variant="outline" disabled={importTags.isPending}
                       onClick={() => importTags.mutate({ presets: [p] })}>
                       <Download size={16} /> {t('snmp.panel.import_preset')}
                     </Button>
@@ -127,7 +127,7 @@ export function SnmpPanel({ gatewayId, gatewayName, open, onClose }: Props) {
                         <td className="p-1 font-mono text-muted-foreground break-all">{o.code}</td>
                         <td className="p-1 text-right whitespace-nowrap">
                           {o.imported ? <Badge variant="outline">{t('snmp.panel.is_tag')}</Badge> : isAdmin() && (
-                            <Button size="sm" variant="ghost" className="h-6" disabled={importTags.isPending}
+                            <Button size="sm" variant="ghost" disabled={importTags.isPending}
                               onClick={() => importTags.mutate({ points: [{ oid: o.oid }] })}>
                               {t('snmp.panel.make_tag')}
                             </Button>

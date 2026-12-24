@@ -104,7 +104,7 @@ function DispositionEditor({ nc, onDone }: { nc: NonConformity; onDone: () => vo
                 </div>
             ))}
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <Button type="button" variant="outline" size="sm" className="gap-1" onClick={() => setLines((ls) => [...ls, { decision: 'use_as_is', qty: Math.max(0, check.missing), cost: 0 }])}>
+                <Button type="button" variant="outline" size="sm" onClick={() => setLines((ls) => [...ls, { decision: 'use_as_is', qty: Math.max(0, check.missing), cost: 0 }])}>
                     <Plus className="size-4" aria-hidden />{t('qnc.add_line')}
                 </Button>
                 <span className={`text-sm ${check.ok ? 'text-muted-foreground' : 'font-medium text-status-critical'}`} role="status">

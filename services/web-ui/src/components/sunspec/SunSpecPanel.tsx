@@ -50,7 +50,7 @@ export function SunSpecPanel({ gatewayId, gatewayName, open, onClose }: Props) {
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {dev && dev.manufacturer && <Badge variant="outline">{dev.manufacturer} {dev.model} · {dev.serial}</Badge>}
           {data?.discovery && <Badge variant="outline">{data.discovery.status}{data.discovery.error ? `: ${data.discovery.error}` : ''}</Badge>}
-          {isAdmin && <Button size="sm" onClick={() => discover.mutate()} disabled={discover.isPending}><Search className="size-4 mr-1" />{t('sunspec.discover')}</Button>}
+          {isAdmin && <Button size="sm" onClick={() => discover.mutate()} disabled={discover.isPending}><Search className="size-4" />{t('sunspec.discover')}</Button>}
           {message && <span className="text-muted-foreground">{message}</span>}
         </div>
         {(data?.models ?? []).length === 0 && <div className="text-sm text-muted-foreground">{t('sunspec.none')}</div>}
@@ -60,8 +60,8 @@ export function SunSpecPanel({ gatewayId, gatewayName, open, onClose }: Props) {
               {t('sunspec.model', { id: m.id })} {m.name && <span className="text-muted-foreground font-normal">{m.name}</span>}
               <span className="text-xs text-muted-foreground font-normal">@{m.address} · L {m.length}</span>
               {isAdmin && m.known && m.id !== 1 && (
-                <Button size="sm" variant="outline" className="ml-auto h-7 text-xs" onClick={() => importModel.mutate(m.id)}>
-                  <Download className="size-4 mr-1" />{t('sunspec.import')}
+                <Button size="sm" variant="outline" className="ml-auto" onClick={() => importModel.mutate(m.id)}>
+                  <Download className="size-4" />{t('sunspec.import')}
                 </Button>
               )}
             </div>

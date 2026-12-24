@@ -111,8 +111,8 @@ export default function CustomFieldsPage() {
     return (
         <>
             <SettingsPageHeader
-                secondaryActions={<Button variant="outline" className="gap-2" onClick={() => setPresetsOpen(true)}><Sparkles className="size-4" aria-hidden /> {t('customFields.presets.button')}</Button>}
-                actions={<Button className="gap-2" disabled={!entity} onClick={() => setEditor({ field: null })}><Plus className="size-4" aria-hidden /> {t('customFields.settings.new')}</Button>}
+                secondaryActions={<Button variant="outline" onClick={() => setPresetsOpen(true)}><Sparkles className="size-4" aria-hidden /> {t('customFields.presets.button')}</Button>}
+                actions={<Button disabled={!entity} onClick={() => setEditor({ field: null })}><Plus className="size-4" aria-hidden /> {t('customFields.settings.new')}</Button>}
             />
             <QueryState isLoading={entitiesQ.isLoading} error={entitiesQ.error} onRetry={() => void entitiesQ.refetch()} errorTitle={t('customFields.settings.load_failed')}>
                 <div className="grid gap-6 md:grid-cols-[240px_minmax(0,1fr)]">
@@ -154,8 +154,8 @@ export default function CustomFieldsPage() {
                                     title={t('customFields.settings.empty_title', { entity: name(entity).toLowerCase() })}
                                     description={t('customFields.settings.empty_desc')}
                                     action={<div className="flex flex-wrap justify-center gap-2">
-                                        <Button className="gap-2" onClick={() => setEditor({ field: null })}><Plus className="size-4" aria-hidden /> {t('customFields.settings.new')}</Button>
-                                        <Button variant="outline" className="gap-2" onClick={() => setPresetsOpen(true)}><Sparkles className="size-4" aria-hidden /> {t('customFields.presets.button')}</Button>
+                                        <Button onClick={() => setEditor({ field: null })}><Plus className="size-4" aria-hidden /> {t('customFields.settings.new')}</Button>
+                                        <Button variant="outline" onClick={() => setPresetsOpen(true)}><Sparkles className="size-4" aria-hidden /> {t('customFields.presets.button')}</Button>
                                     </div>} />
                             ) : (
                                 <>
@@ -213,7 +213,7 @@ export default function CustomFieldsPage() {
                                                     <span className="ml-2 font-mono text-xs text-muted-foreground">{f.key}</span>
                                                     <p className="text-xs text-muted-foreground">{t('customFields.settings.records_kept', { count: usage[f.key] ?? 0 })}</p>
                                                 </div>
-                                                <Button variant="outline" size="sm" className="gap-1" disabled={restore.isPending} onClick={() => restore.mutate(f.id)}>
+                                                <Button variant="outline" size="sm" disabled={restore.isPending} onClick={() => restore.mutate(f.id)}>
                                                     <RotateCcw className="size-4" aria-hidden /> {t('customFields.settings.restore')}
                                                 </Button>
                                             </li>

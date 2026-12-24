@@ -101,7 +101,7 @@ export function EquipmentSynopticDialog({ gatewayId, prefix, defaultName, open, 
                   </span>
                   <Select value={roles[role.id] != null ? String(roles[role.id]) : 'none'}
                     onValueChange={(v) => setRole(role.id, v === 'none' ? null : Number(v))}>
-                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="none">{t('equipment.none')}</SelectItem>
                       {tags.map(tag => (

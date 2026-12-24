@@ -126,7 +126,7 @@ function MeterRow({ meter: m, open, onToggle, canImport, importing, onImportMete
         {m.error && <span className="text-xs text-destructive">{m.error}</span>}
         <div className="flex-1" />
         {canImport && (
-          <Button size="sm" variant="outline" className="h-7" onClick={onImportMeter} disabled={importing}>
+          <Button size="sm" variant="outline" onClick={onImportMeter} disabled={importing}>
             <Download size={16} /> {t('mbus.panel.import_meter')}
           </Button>
         )}
@@ -149,7 +149,7 @@ function MeterRow({ meter: m, open, onToggle, canImport, importing, onImportMete
                 <td className="p-1 font-mono">{r.value === null ? '—' : String(r.value)} {r.unit}</td>
                 <td className="p-1 text-right">
                   {imported.has(r.index) ? <Badge variant="outline">{t('mbus.panel.is_tag')}</Badge> : canImport && (
-                    <Button size="sm" variant="ghost" className="h-6" onClick={() => onImportRecord(r.index)} disabled={importing}>
+                    <Button size="sm" variant="ghost" onClick={() => onImportRecord(r.index)} disabled={importing}>
                       {t('mbus.panel.make_tag')}
                     </Button>
                   )}

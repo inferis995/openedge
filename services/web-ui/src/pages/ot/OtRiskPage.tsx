@@ -49,14 +49,14 @@ export default function OtRiskPage() {
             <PageHeader title={t('otrisk.title')} icon={Flame} description={t('otrisk.help')} secondaryActions={<>
                 <OrgPicker />
                 <DropdownMenu>
-                    <DropdownMenuTrigger asChild><Button variant="outline" size="sm"><Download className="mr-1 size-4" aria-hidden />{t('otrisk.report')}</Button></DropdownMenuTrigger>
+                    <DropdownMenuTrigger asChild><Button variant="outline" size="sm"><Download className="size-4" aria-hidden />{t('otrisk.report')}</Button></DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                         <DropdownMenuItem onClick={() => void getReport('pdf', lang)}>PDF</DropdownMenuItem>
                         <DropdownMenuItem onClick={() => void getReport('xlsx', lang)}>Excel</DropdownMenuItem>
                         <DropdownMenuItem onClick={() => void getReport('pdf', lang === 'it' ? 'en' : 'it')}>PDF ({lang === 'it' ? 'English' : 'italiano'})</DropdownMenuItem>
                     </DropdownMenuContent>
                 </DropdownMenu>
-                {writer && <Button size="sm" onClick={() => setEditing('new')}><Plus className="mr-1 size-4" aria-hidden />{t('otrisk.new')}</Button>}
+                {writer && <Button size="sm" onClick={() => setEditing('new')}><Plus className="size-4" aria-hidden />{t('otrisk.new')}</Button>}
             </>} />
             <KpiGrid>
                 <KpiTile label={t('otrisk.kpi.risks')} value={sum?.risks ?? '—'} />
@@ -72,7 +72,7 @@ export default function OtRiskPage() {
                     <TabsTrigger value="trend">{t('otrisk.tab.trend')}</TabsTrigger>
                 </TabsList>
                 <TabsContent value="register" className="space-y-3">
-                    <Input className="h-8 w-64" placeholder={t('otrisk.search')} aria-label={t('otrisk.search')} value={q} onChange={(e) => setQ(e.target.value)} />
+                    <Input className="w-64" placeholder={t('otrisk.search')} aria-label={t('otrisk.search')} value={q} onChange={(e) => setQ(e.target.value)} />
                     <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()}>
                         {rows.length === 0 ? <EmptyState icon={Flame} title={t('otrisk.empty')} description={t('otrisk.empty_help')}
                             action={writer ? <Button size="sm" onClick={() => setEditing('new')}>{t('otrisk.new')}</Button> : undefined} /> : (
@@ -194,8 +194,8 @@ function TrendTab({ org, writer }: { org: number; writer: boolean }) {
             <p className="text-sm text-muted-foreground">{t('otrisk.trend_help')}</p>
             {writer && (
                 <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
-                    <Input className="h-8 w-64" placeholder={t('otrisk.review_title')} aria-label={t('otrisk.review_title')} value={title} onChange={(e) => setTitle(e.target.value)} />
-                    <Button size="sm" type="submit" disabled={create.isPending}><History className="mr-1 size-4" aria-hidden />{t('otrisk.make_review')}</Button>
+                    <Input className="w-64" placeholder={t('otrisk.review_title')} aria-label={t('otrisk.review_title')} value={title} onChange={(e) => setTitle(e.target.value)} />
+                    <Button size="sm" type="submit" disabled={create.isPending}><History className="size-4" aria-hidden />{t('otrisk.make_review')}</Button>
                 </form>
             )}
             <QueryState isLoading={data.isLoading} error={data.error} onRetry={() => void data.refetch()}>

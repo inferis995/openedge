@@ -82,8 +82,8 @@ const TraceabilityPage = () => {
                 description={t('mes.trace.subtitle')}
                 actions={<>
                 <div className="flex gap-2">
-                    <Button variant="outline" className="gap-2" onClick={() => setLink({ kind: 'consumed', order_id: '', lot_code: '', quantity: '' })}>{t('mes.trace.record')}</Button>
-                    <Button className="gap-2" onClick={() => { cf.reset(); setNewLot({ kind: 'raw', status: 'available' }); }}><Plus size={16} /> {t('mes.trace.new_lot')}</Button>
+                    <Button variant="outline" onClick={() => setLink({ kind: 'consumed', order_id: '', lot_code: '', quantity: '' })}>{t('mes.trace.record')}</Button>
+                    <Button onClick={() => { cf.reset(); setNewLot({ kind: 'raw', status: 'available' }); }}><Plus size={16} /> {t('mes.trace.new_lot')}</Button>
                 </div>
                 </>}
             />
@@ -134,9 +134,9 @@ const TraceabilityPage = () => {
                         <>
                             <div className="flex flex-wrap items-center gap-2">
                                 <h2 className="text-lg font-semibold">{selected.code}</h2>
-                                <Button size="sm" variant={direction === 'forward' ? 'default' : 'outline'} className="gap-1" onClick={() => setDirection('forward')}><ArrowRight size={16} /> {t('mes.trace.forward')}</Button>
-                                <Button size="sm" variant={direction === 'backward' ? 'default' : 'outline'} className="gap-1" onClick={() => setDirection('backward')}><ArrowLeft size={16} /> {t('mes.trace.backward')}</Button>
-                                <Button size="sm" variant="outline" className="ml-auto gap-1" onClick={() => setLabelOf(lots.find((l) => l.id === selected.id) ?? selected)}><QrCode size={16} /> {t('gs1.label')}</Button>
+                                <Button size="sm" variant={direction === 'forward' ? 'default' : 'outline'} onClick={() => setDirection('forward')}><ArrowRight size={16} /> {t('mes.trace.forward')}</Button>
+                                <Button size="sm" variant={direction === 'backward' ? 'default' : 'outline'} onClick={() => setDirection('backward')}><ArrowLeft size={16} /> {t('mes.trace.backward')}</Button>
+                                <Button size="sm" variant="outline" className="ml-auto" onClick={() => setLabelOf(lots.find((l) => l.id === selected.id) ?? selected)}><QrCode size={16} /> {t('gs1.label')}</Button>
                             </div>
                             {(() => {
                                 const cur = lots.find((l) => l.id === selected.id) ?? selected;

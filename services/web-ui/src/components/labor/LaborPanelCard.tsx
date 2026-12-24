@@ -67,10 +67,10 @@ export default function LaborPanelCard({ asset }: { asset: number }) {
                     <p className="text-sm text-muted-foreground">{target ? t('lab.panel.on', { what: label }) : t('lab.panel.nothing_running')}</p>
                 </div>
                 {mine ? (
-                    <Button size="lg" variant="outline" className="h-14 gap-2 text-lg" disabled={busy} onClick={() => clock.mutate({ action: 'out', entry_id: mine.entry_id, source: 'panel' })}>
+                    <Button size="lg" variant="outline" className="h-14 text-lg" disabled={busy} onClick={() => clock.mutate({ action: 'out', entry_id: mine.entry_id, source: 'panel' })}>
                         <LogOut className="size-5" aria-hidden />{t('lab.panel.clock_me_out')}</Button>
                 ) : (
-                    <Button size="lg" className="h-14 gap-2 text-lg" disabled={busy || !target} onClick={() => target && clock.mutate({ action: 'in', source: 'panel', ...target })}>
+                    <Button size="lg" className="h-14 text-lg" disabled={busy || !target} onClick={() => target && clock.mutate({ action: 'in', source: 'panel', ...target })}>
                         <LogIn className="size-5" aria-hidden />{t('lab.panel.clock_me_in')}</Button>
                 )}
             </div>

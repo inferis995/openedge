@@ -384,8 +384,8 @@ const NotificationsSettings = ({ initial, onSaved }: Props) => {
                 <div className="space-y-3">
                     <Button variant="outline" onClick={handleTest} disabled={testing || dirty || !anyChannel}>
                         {testing
-                            ? <><Loader2 size={16} className="mr-2 animate-spin" /> {t('notificationsSettings.sending')}</>
-                            : <><Send size={16} className="mr-2" /> {t('notificationsSettings.send_test')}</>}
+                            ? <><Loader2 size={16} className="animate-spin" /> {t('notificationsSettings.sending')}</>
+                            : <><Send size={16} /> {t('notificationsSettings.send_test')}</>}
                     </Button>
                     {testResult && (
                         <div role="status" className={`rounded-md border p-3 text-sm ${testResult.ok

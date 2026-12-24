@@ -32,7 +32,7 @@ function OpenEntry({ e, onStop, busy }: { e: Entry; onStop: () => void; busy: bo
                 <div className="flex items-center gap-1 text-sm tabular-nums"><Timer className="size-4" aria-hidden />{fmtHours(running)} {t('lab.since', { time: new Date(e.start_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })}</div>
                 {left !== null && <div className="flex items-center gap-1 text-sm font-medium text-status-warning"><AlarmClock className="size-4" aria-hidden />{t('lab.shift_ends_in', { count: left })}</div>}
             </div>
-            <Button size="lg" variant="outline" className="h-14 gap-2 text-lg" disabled={busy} onClick={onStop}><LogOut className="size-5" aria-hidden />{t('lab.stop')}</Button>
+            <Button size="lg" variant="outline" className="h-14 text-lg" disabled={busy} onClick={onStop}><LogOut className="size-5" aria-hidden />{t('lab.stop')}</Button>
         </li>
     );
 }

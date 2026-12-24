@@ -85,8 +85,8 @@ export function OptionListEditor({ options, onChange, lockedValues }: {
                 </div>
             ) : (
                 <div className="flex flex-wrap gap-2">
-                    <Button type="button" variant="outline" size="sm" className="gap-1" onClick={add}><Plus className="size-4" aria-hidden /> {t('customFields.options.add')}</Button>
-                    <Button type="button" variant="ghost" size="sm" className="gap-1" onClick={() => setPaste('')}><ClipboardPaste className="size-4" aria-hidden /> {t('customFields.options.paste')}</Button>
+                    <Button type="button" variant="outline" size="sm" onClick={add}><Plus className="size-4" aria-hidden /> {t('customFields.options.add')}</Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setPaste('')}><ClipboardPaste className="size-4" aria-hidden /> {t('customFields.options.paste')}</Button>
                 </div>
             )}
         </div>

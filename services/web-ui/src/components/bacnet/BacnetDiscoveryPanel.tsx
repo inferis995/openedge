@@ -271,7 +271,7 @@ function DeviceRow({ gatewayId, device, open, onToggle, onImportAll, importing, 
       {open && (
         <div className="p-3 pt-0 space-y-2">
           <div className="flex flex-wrap gap-2 items-center">
-            <Input className="h-8 max-w-xs" placeholder={t('bacnet.panel.filter')} value={filter} onChange={(e) => setFilter(e.target.value)} />
+            <Input className="max-w-xs" placeholder={t('bacnet.panel.filter')} value={filter} onChange={(e) => setFilter(e.target.value)} />
             {canImport && (
               <>
                 <Button size="sm" variant="outline" disabled={picked.length === 0 || importSelected.isPending}

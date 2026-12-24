@@ -91,14 +91,14 @@ export default function OtAssetsPage() {
                 <OrgPicker />
                 <ReportButton org={org} />
                 <Button variant="outline" size="sm" onClick={() => void otApi.exportCsv(org, lang.startsWith('en') ? 'en' : 'it').then((b) => download(b, 'ot-assets.csv'))}>
-                    <Download className="mr-1 size-4" aria-hidden />CSV</Button>
+                    <Download className="size-4" aria-hidden />CSV</Button>
                 {writer && <>
                     <Button variant="outline" size="sm" onClick={() => sync.mutate()} disabled={sync.isPending}>
-                        <RefreshCw className="mr-1 size-4" aria-hidden />{t('ota.sync')}</Button>
-                    <Button variant="outline" size="sm" onClick={() => setDialog('csv')}><FileSpreadsheet className="mr-1 size-4" aria-hidden />{t('ota.import_csv')}</Button>
-                    <Button variant="outline" size="sm" onClick={() => setDialog('zeek')}><Network className="mr-1 size-4" aria-hidden />{t('ota.import_zeek')}</Button>
+                        <RefreshCw className="size-4" aria-hidden />{t('ota.sync')}</Button>
+                    <Button variant="outline" size="sm" onClick={() => setDialog('csv')}><FileSpreadsheet className="size-4" aria-hidden />{t('ota.import_csv')}</Button>
+                    <Button variant="outline" size="sm" onClick={() => setDialog('zeek')}><Network className="size-4" aria-hidden />{t('ota.import_zeek')}</Button>
                 </>}
-            </>} actions={writer ? <Button size="sm" onClick={() => setDialog('new')}><Plus className="mr-1 size-4" aria-hidden />{t('ota.new')}</Button> : undefined} />
+            </>} actions={writer ? <Button size="sm" onClick={() => setDialog('new')}><Plus className="size-4" aria-hidden />{t('ota.new')}</Button> : undefined} />
             <KpiGrid>
                 <KpiTile label={t('ota.kpi.assets')} value={String(list.data?.total ?? 0)} />
                 <KpiTile label={t('ota.kpi.vulnerable')} value={String(rows.filter((a) => a.vulnerabilities + a.suggested_vulnerabilities > 0).length)}
@@ -128,7 +128,7 @@ export default function OtAssetsPage() {
             <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()}>
                 {rows.length === 0 ? (
                     <EmptyState icon={Boxes} title={t('ota.empty')} description={t('ota.empty_help')}
-                        action={writer ? <Button size="sm" onClick={() => sync.mutate()}><RefreshCw className="mr-1 size-4" aria-hidden />{t('ota.sync')}</Button> : undefined} />
+                        action={writer ? <Button size="sm" onClick={() => sync.mutate()}><RefreshCw className="size-4" aria-hidden />{t('ota.sync')}</Button> : undefined} />
                 ) : (
                     <div className="overflow-x-auto rounded-md border">
                         <Table>

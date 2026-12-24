@@ -593,7 +593,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                             value={mqttExternalHost}
                                                             onChange={(e) => setMqttExternalHost(e.target.value)}
                                                             placeholder="192.168.1.100"
-                                                            className="h-9"
+                                                           
                                                         />
                                                     </div>
                                                     <div className="space-y-2">
@@ -603,7 +603,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                             value={mqttExternalPort}
                                                             onChange={(e) => setMqttExternalPort(parseInt(e.target.value) || 1883)}
                                                             placeholder="1883"
-                                                            className="h-9"
+                                                           
                                                         />
                                                     </div>
                                                 </div>
@@ -624,7 +624,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                                 value={mqttUsername}
                                                                 onChange={(e) => setMqttUsername(e.target.value)}
                                                                 placeholder={t('systemPage.username_ph')}
-                                                                className="h-9"
+                                                               
                                                                 autoComplete="off"
                                                             />
                                                         </div>
@@ -636,7 +636,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                                     value={mqttPassword}
                                                                     onChange={(e) => setMqttPassword(e.target.value)}
                                                                     placeholder="••••••••"
-                                                                    className="h-9 pr-9"
+                                                                    className="pr-9"
                                                                     autoComplete="new-password"
                                                                 />
                                                                 <button
@@ -655,7 +655,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                             value={mqttClientId}
                                                             onChange={(e) => setMqttClientId(e.target.value)}
                                                             placeholder="industrial-edge"
-                                                            className="h-9"
+                                                           
                                                         />
                                                         <p className="text-xs text-muted-foreground">{t('systemPage.client_id_hint')}</p>
                                                     </div>
@@ -720,7 +720,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                 value={cloudMqttHost}
                                                 onChange={(e) => setCloudMqttHost(e.target.value)}
                                                 placeholder={t('systemPage.cloud_host_ph')}
-                                                className="h-9 font-mono text-sm"
+                                                className="font-mono"
                                             />
                                         </div>
                                         <div className="space-y-2">
@@ -730,7 +730,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                 value={cloudMqttPort}
                                                 onChange={(e) => setCloudMqttPort(parseInt(e.target.value) || 1883)}
                                                 placeholder="1883"
-                                                className="h-9 font-mono text-sm"
+                                                className="font-mono"
                                             />
                                         </div>
                                     </div>
@@ -742,7 +742,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                 value={cloudMqttUsername}
                                                 onChange={(e) => setCloudMqttUsername(e.target.value)}
                                                 placeholder="username-cloud"
-                                                className="h-9"
+                                               
                                                 autoComplete="off"
                                             />
                                         </div>
@@ -754,7 +754,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                     value={cloudMqttPassword}
                                                     onChange={(e) => setCloudMqttPassword(e.target.value)}
                                                     placeholder="••••••••••••••••"
-                                                    className="h-9 pr-10"
+                                                    className="pr-10"
                                                     autoComplete="off"
                                                 />
                                                 <Button
@@ -782,9 +782,9 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                 variant="ghost"
                                                 size="sm"
                                                 onClick={() => setCloudMqttTopic('')}
-                                                className="h-9 sm:h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
+                                                className="sm:h-6 text-muted-foreground hover:text-foreground"
                                             >
-                                                <Trash2 className="h-2.5 w-2.5 mr-1" />
+                                                <Trash2 className="h-2.5 w-2.5" />
                                                 {t('systemPage.cloud_no_prefix')}
                                             </Button>
                                         </div>
@@ -792,7 +792,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                             value={cloudMqttTopic}
                                             onChange={(e) => setCloudMqttTopic(e.target.value)}
                                             placeholder={t('systemPage.cloud_topic_ph')}
-                                            className="h-9 font-mono text-sm"
+                                            className="font-mono"
                                         />
                                         <p className="text-xs text-muted-foreground mt-1">
                                             {t('systemPage.cloud_topic_hint')}
@@ -980,7 +980,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                             type="button"
                                                             variant={heartbeat === 0 ? 'default' : 'outline'}
                                                             size="sm"
-                                                            className="h-9 sm:h-7 min-w-[44px] text-xs"
+                                                            className="sm:h-7 min-w-[44px]"
                                                             onClick={() => setHeartbeat(0)}
                                                         >
                                                             {t('systemPage.realtime')}
@@ -989,7 +989,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                             type="button"
                                                             variant={heartbeat === -1 ? 'default' : 'outline'}
                                                             size="sm"
-                                                            className="h-9 sm:h-7 min-w-[44px] text-xs"
+                                                            className="sm:h-7 min-w-[44px]"
                                                             onClick={() => setHeartbeat(-1)}
                                                         >
                                                             {t('systemPage.on_change')}
@@ -1000,7 +1000,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                                 type="button"
                                                                 variant={heartbeat === val ? 'default' : 'outline'}
                                                                 size="sm"
-                                                                className="h-9 sm:h-7 min-w-[44px] text-xs"
+                                                                className="sm:h-7 min-w-[44px]"
                                                                 onClick={() => setHeartbeat(val)}
                                                             >
                                                                 {val < 60 ? `${val}s` : `${val / 60}m`}
@@ -1082,7 +1082,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                     max={3650}
                                                     value={dbRetention}
                                                     onChange={(e) => setDbRetention(parseInt(e.target.value) || 0)}
-                                                    className="w-full text-sm font-mono"
+                                                    className="w-full font-mono"
                                                 />
                                             </div>
                                         </div>
@@ -1091,7 +1091,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                             <Button
                                                 onClick={handleSaveSettings}
                                                 disabled={loading}
-                                                className="gap-2 h-9 px-5"
+                                                className="px-5"
                                             >
                                                 <CheckCircle className="size-4" />
                                                 {t('systemPage.save_settings')}
@@ -1142,7 +1142,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                 onClick={() => handleBackup()}
                                 disabled={loading}
                                 variant="outline"
-                                className="w-full gap-2 h-9"
+                                className="w-full"
                             >
                                 <Download className="size-4" />
                                 {t('systemPage.download_backup')}
@@ -1172,14 +1172,14 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                 accept=".zip"
                                 onChange={handleRestore}
                                 disabled={loading}
-                                className="text-sm cursor-pointer h-9"
+                                className="cursor-pointer"
                             />
                             <div className="pt-2 border-t border-border">
                                 <Button
                                     onClick={handlePostRestore}
                                     disabled={postRestoreLoading || loading}
                                     variant="outline"
-                                    className="w-full gap-2 h-9"
+                                    className="w-full"
                                 >
                                     <RefreshCw className={`size-4 ${postRestoreLoading ? 'animate-spin' : ''}`} />
                                     {postRestoreLoading ? t('systemPage.restarting') : t('systemPage.restart_services')}
@@ -1392,14 +1392,14 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                         max={3650}
                                         value={historianRetentionDays}
                                         onChange={(e) => setHistorianRetentionDays(parseInt(e.target.value) || 0)}
-                                        className="w-40 font-mono text-sm"
+                                        className="w-40 font-mono"
                                     />
                                     <span className="text-sm text-muted-foreground">{t('systemPage.days')}</span>
                                     <Button
                                         onClick={handleSaveHistorianRetention}
                                         disabled={historianRetentionSaving}
                                         size="sm"
-                                        className="gap-2"
+                                       
                                     >
                                         <CheckCircle className="size-4" />
                                         {historianRetentionSaving ? t('systemPage.saving') : t('common.save')}

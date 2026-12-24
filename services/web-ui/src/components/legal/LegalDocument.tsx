@@ -40,7 +40,7 @@ export function LegalDocument({ doc }: { doc: 'privacy' | 'terms' }) {
     return (
         <div className="min-h-screen bg-background text-foreground">
             <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6 sm:py-12">
-                <Button variant="ghost" size="sm" className="mb-8 gap-2" onClick={() => navigate(-1)}>
+                <Button variant="ghost" size="sm" className="mb-8" onClick={() => navigate(-1)}>
                     <ArrowLeft className="size-4" aria-hidden /> {t('legal.back')}
                 </Button>
                 <h1 className="mb-2 text-3xl font-semibold">{t(`legal.${doc}.title`)}</h1>

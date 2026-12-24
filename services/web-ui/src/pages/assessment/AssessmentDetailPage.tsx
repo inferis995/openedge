@@ -61,7 +61,7 @@ function SignOff({ org, a, onClose }: { org: number; a: Assessment; onClose: (do
                     <Textarea id="so-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></div>
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onClose(false)}>{t('common.cancel')}</Button>
-                    <Button onClick={() => freeze.mutate()} disabled={freeze.isPending}><Lock className="mr-1 size-4" aria-hidden />{t('asm.signoff_confirm')}</Button>
+                    <Button onClick={() => freeze.mutate()} disabled={freeze.isPending}><Lock className="size-4" aria-hidden />{t('asm.signoff_confirm')}</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -101,7 +101,7 @@ function GapsTab({ org, a, writer }: { org: number; a: Assessment; writer: boole
                 <Section title={t('asm.gaps')} description={t('asm.gaps_help')}
                     actions={writer && free.length > 0 ? <>
                         <Button size="sm" variant="outline" disabled={picked.length === 0 || make.isPending} onClick={() => make.mutate(picked)}>
-                            <ListChecks className="mr-1 size-4" aria-hidden />{t('asm.actions_selected', { count: picked.length })}</Button>
+                            <ListChecks className="size-4" aria-hidden />{t('asm.actions_selected', { count: picked.length })}</Button>
                         <Button size="sm" disabled={make.isPending} onClick={() => make.mutate(free)}>{t('asm.actions_all', { count: free.length })}</Button>
                     </> : undefined}>
                     {rows.length === 0 ? <EmptyState icon={ShieldCheck} title={t('asm.no_gaps')} className="rounded-md border" /> : (
@@ -258,7 +258,7 @@ export default function AssessmentDetailPage() {
                         description={`${x.organization} · ${x.frameworks.map((f) => tx(f.name, lang).split(' — ')[0]).join(' · ')}`}
                         secondaryActions={<>
                             <DropdownMenu>
-                                <DropdownMenuTrigger asChild><Button size="sm" variant="outline"><Download className="mr-1 size-4" aria-hidden />{t('asm.reports')}</Button></DropdownMenuTrigger>
+                                <DropdownMenuTrigger asChild><Button size="sm" variant="outline"><Download className="size-4" aria-hidden />{t('asm.reports')}</Button></DropdownMenuTrigger>
                                 <DropdownMenuContent align="end" className="w-64">
                                     <DropdownMenuLabel>{t('asm.report_pdf')}</DropdownMenuLabel>
                                     <DropdownMenuItem onSelect={() => dl('executive', 'it')}><FileText className="mr-2 size-4" aria-hidden />{t('asm.report_exec')} · IT</DropdownMenuItem>
@@ -275,20 +275,20 @@ export default function AssessmentDetailPage() {
                             </DropdownMenu>
                             {x.can_write && x.status === 'in_progress' && <Button size="sm" variant="outline" disabled={act.isPending}
                                 onClick={async () => { if (await confirmAction({ title: t('asm.submit_confirm'), description: t('asm.submit_help') })) act.mutate('submit'); }}>
-                                <Send className="mr-1 size-4" aria-hidden />{t('asm.submit')}</Button>}
+                                <Send className="size-4" aria-hidden />{t('asm.submit')}</Button>}
                             {x.can_write && x.status === 'review' && <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate('reopen')}>
-                                <RotateCcw className="mr-1 size-4" aria-hidden />{t('asm.reopen')}</Button>}
+                                <RotateCcw className="size-4" aria-hidden />{t('asm.reopen')}</Button>}
                             {x.status === 'frozen' && writer && <Button size="sm" variant="outline" disabled={act.isPending}
                                 onClick={async () => { if (await confirmAction({ title: t('asm.reassess_confirm'), description: t('asm.reassess_help') })) act.mutate('reassess'); }}>
-                                <Copy className="mr-1 size-4" aria-hidden />{t('asm.reassess')}</Button>}
+                                <Copy className="size-4" aria-hidden />{t('asm.reassess')}</Button>}
                             {isAdmin && x.status !== 'frozen' && <Button size="sm" variant="ghost" aria-label={t('asm.delete')}
                                 onClick={async () => { if (await confirmAction({ title: t('asm.delete_confirm', { number: x.number }), destructive: true })) remove.mutate(); }}>
                                 <Trash2 className="size-4" aria-hidden /></Button>}
                         </>}
                         actions={x.status === 'in_progress' && x.can_write
-                            ? <Button size="sm" asChild><Link to={`/assessments/${x.id}/interview`}><Play className="mr-1 size-4" aria-hidden />{t('asm.interview')}</Link></Button>
+                            ? <Button size="sm" asChild><Link to={`/assessments/${x.id}/interview`}><Play className="size-4" aria-hidden />{t('asm.interview')}</Link></Button>
                             : x.status === 'review' && x.can_write
-                                ? <Button size="sm" onClick={() => setSigning(true)}><Lock className="mr-1 size-4" aria-hidden />{t('asm.signoff')}</Button>
+                                ? <Button size="sm" onClick={() => setSigning(true)}><Lock className="size-4" aria-hidden />{t('asm.signoff')}</Button>
                                 : undefined}>
                         <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-muted-foreground">
                             <span className="font-mono">{x.number}</span><StatusPill status={x.status} />
@@ -376,8 +376,8 @@ export default function AssessmentDetailPage() {
                                 {x.snapshot_hash && <><dt className="text-muted-foreground">SHA-256</dt><dd className="break-all font-mono text-xs">{x.snapshot_hash}</dd></>}
                             </dl>
                             <div className="flex flex-wrap gap-2">
-                                <Button asChild size="sm" variant="outline"><Link to={`/assessments/${x.id}/interview`}><ClipboardList className="mr-1 size-4" aria-hidden />{x.status === 'in_progress' && x.can_write ? t('asm.interview') : t('asm.answers_view')}</Link></Button>
-                                <Button asChild size="sm" variant="outline"><Link to={`/assessments/actions?assessment=${x.id}`}><MessageSquareText className="mr-1 size-4" aria-hidden />{t('asm.nav.actions')}</Link></Button>
+                                <Button asChild size="sm" variant="outline"><Link to={`/assessments/${x.id}/interview`}><ClipboardList className="size-4" aria-hidden />{x.status === 'in_progress' && x.can_write ? t('asm.interview') : t('asm.answers_view')}</Link></Button>
+                                <Button asChild size="sm" variant="outline"><Link to={`/assessments/actions?assessment=${x.id}`}><MessageSquareText className="size-4" aria-hidden />{t('asm.nav.actions')}</Link></Button>
                             </div>
                         </TabsContent>
                     </Tabs>

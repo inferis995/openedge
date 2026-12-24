@@ -66,9 +66,9 @@ export default function IncidentsPage() {
         <div className="space-y-4">
             <PageHeader title={t('nis2.title')} icon={ShieldAlert} description={t('nis2.help')}
                 secondaryActions={<div className="flex items-center gap-2"><OrgPicker />
-                    {manager && <Button variant="outline" size="sm" asChild><Link to="/settings/modules/nis2"><Settings2 className="mr-1 size-4" aria-hidden />{t('nis2.settings_link')}</Link></Button>}
+                    {manager && <Button variant="outline" size="sm" asChild><Link to="/settings/modules/nis2"><Settings2 className="size-4" aria-hidden />{t('nis2.settings_link')}</Link></Button>}
                 </div>}
-                actions={<Button onClick={() => setCreating(true)}><Plus className="mr-1 size-4" aria-hidden />{t('nis2.new')}</Button>} />
+                actions={<Button onClick={() => setCreating(true)}><Plus className="size-4" aria-hidden />{t('nis2.new')}</Button>} />
             {manager && identityMissing && (
                 <div role="status" className="flex items-start gap-2 rounded-md border border-status-warning/40 bg-status-warning/10 p-3 text-sm">
                     <AlertTriangle className="mt-0.5 size-4 shrink-0 text-status-warning" aria-hidden />

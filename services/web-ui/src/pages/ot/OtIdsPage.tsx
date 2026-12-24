@@ -105,13 +105,13 @@ export default function OtIdsPage() {
                             <option value="">{t('otids.f.any_kind')}</option>
                             {DETECTION_KINDS.map((x) => <option key={x} value={x}>{t(`otids.kind.${x}`)}</option>)}
                         </NativeSelect>
-                        <Input className="h-8 w-56" placeholder={t('otids.f.search')} aria-label={t('otids.f.search')} value={q} onChange={(e) => setQ(e.target.value)} />
+                        <Input className="w-56" placeholder={t('otids.f.search')} aria-label={t('otids.f.search')} value={q} onChange={(e) => setQ(e.target.value)} />
                         {writer && picked.length > 0 && (
                             <div className="ml-auto flex flex-wrap gap-2">
                                 <span className="self-center text-sm text-muted-foreground">{t('otids.picked', { count: picked.length })}</span>
-                                <Button size="sm" variant="outline" onClick={() => bulk.mutate({ action: 'acknowledge', ids: picked })}><Check className="mr-1 size-4" aria-hidden />{t('otids.act.acknowledge')}</Button>
-                                <Button size="sm" variant="outline" onClick={() => bulk.mutate({ action: 'whitelist', ids: picked })}><ShieldCheck className="mr-1 size-4" aria-hidden />{t('otids.act.whitelist')}</Button>
-                                <Button size="sm" variant="outline" onClick={() => bulk.mutate({ action: 'close', ids: picked })}><X className="mr-1 size-4" aria-hidden />{t('otids.act.close')}</Button>
+                                <Button size="sm" variant="outline" onClick={() => bulk.mutate({ action: 'acknowledge', ids: picked })}><Check className="size-4" aria-hidden />{t('otids.act.acknowledge')}</Button>
+                                <Button size="sm" variant="outline" onClick={() => bulk.mutate({ action: 'whitelist', ids: picked })}><ShieldCheck className="size-4" aria-hidden />{t('otids.act.whitelist')}</Button>
+                                <Button size="sm" variant="outline" onClick={() => bulk.mutate({ action: 'close', ids: picked })}><X className="size-4" aria-hidden />{t('otids.act.close')}</Button>
                             </div>
                         )}
                     </div>
@@ -219,10 +219,10 @@ function DetectionDialog({ org, d, writer, incidents, onClose, onDone }: {
                     <pre className="mt-1 max-h-56 overflow-auto rounded bg-muted p-2">{JSON.stringify(ev, null, 2)}</pre></details>
                 {writer && <Textarea placeholder={t('otids.note')} aria-label={t('otids.note')} value={note} onChange={(e) => setNote(e.target.value)} rows={2} />}
                 <DialogFooter className="flex-wrap gap-2">
-                    {writer && incidents && !d.incident_id && <Button variant="outline" onClick={() => incident.mutate()} disabled={incident.isPending}><Siren className="mr-1 size-4" aria-hidden />{t('otids.open_incident')}</Button>}
-                    {writer && d.status === 'open' && <Button variant="outline" onClick={() => act.mutate('acknowledge')}><Check className="mr-1 size-4" aria-hidden />{t('otids.act.acknowledge')}</Button>}
-                    {writer && active && d.kind !== 'sensor_offline' && <Button variant="outline" title={t('otids.act.whitelist_help')} onClick={() => act.mutate('whitelist')}><ShieldCheck className="mr-1 size-4" aria-hidden />{t('otids.act.whitelist')}</Button>}
-                    {writer && active && <Button variant="outline" onClick={() => act.mutate('close')}><CircleSlash className="mr-1 size-4" aria-hidden />{t('otids.act.close')}</Button>}
+                    {writer && incidents && !d.incident_id && <Button variant="outline" onClick={() => incident.mutate()} disabled={incident.isPending}><Siren className="size-4" aria-hidden />{t('otids.open_incident')}</Button>}
+                    {writer && d.status === 'open' && <Button variant="outline" onClick={() => act.mutate('acknowledge')}><Check className="size-4" aria-hidden />{t('otids.act.acknowledge')}</Button>}
+                    {writer && active && d.kind !== 'sensor_offline' && <Button variant="outline" title={t('otids.act.whitelist_help')} onClick={() => act.mutate('whitelist')}><ShieldCheck className="size-4" aria-hidden />{t('otids.act.whitelist')}</Button>}
+                    {writer && active && <Button variant="outline" onClick={() => act.mutate('close')}><CircleSlash className="size-4" aria-hidden />{t('otids.act.close')}</Button>}
                     {writer && !active && <Button variant="outline" onClick={() => act.mutate('reopen')}>{t('otids.act.reopen')}</Button>}
                     <Button onClick={onClose}>{t('common.close')}</Button>
                 </DialogFooter>
@@ -252,7 +252,7 @@ function BaselineTab({ org, writer }: { org: number; writer: boolean }) {
                     <option value="">{t('otids.f.any_origin')}</option>
                     <option value="learned">{t('otids.origin.learned')}</option><option value="accepted">{t('otids.origin.accepted')}</option>
                 </NativeSelect>
-                <Input className="h-8 w-56" placeholder={t('otids.f.search')} aria-label={t('otids.f.search')} value={q} onChange={(e) => setQ(e.target.value)} />
+                <Input className="w-56" placeholder={t('otids.f.search')} aria-label={t('otids.f.search')} value={q} onChange={(e) => setQ(e.target.value)} />
             </div>
             <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()}>
                 <div className="overflow-x-auto rounded-md border"><Table>

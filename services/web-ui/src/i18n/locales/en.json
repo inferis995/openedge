@@ -33,7 +33,8 @@
     "hide": "Hide",
     "show": "Show",
     "clear_search": "Clear the search",
-    "optional": "optional"
+    "optional": "optional",
+    "more_actions": "More actions"
   },
   "nav": {
     "dashboard": "Dashboard",

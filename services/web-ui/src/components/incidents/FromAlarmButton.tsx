@@ -28,7 +28,7 @@ export function IncidentFromAlarmButton({ alarmId, className }: { alarmId: numbe
     if (!org || !mods?.has('nis2_incidents') || !(alarmId > 0)) return null;
     return (
         <Button variant="outline" size="sm" className={className} onClick={() => open.mutate()} disabled={open.isPending}>
-            <ShieldAlert className="mr-1 size-4" aria-hidden />{t('nis2.from_alarm_button')}
+            <ShieldAlert className="size-4" aria-hidden />{t('nis2.from_alarm_button')}
         </Button>
     );
 }

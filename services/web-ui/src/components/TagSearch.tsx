@@ -62,7 +62,7 @@ export function TagSearch({ tags, onSelect, selectedTags, onSelectTags, onClear 
                     <span className="truncate">
                         {tags.length === 0 ? t('tagSearch.no_tags') : t('tagSearch.select_placeholder')}
                     </span>
-                    <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
+                    <ChevronsUpDown className="size-4 shrink-0 opacity-50" />
                 </Button>
             </PopoverTrigger>
             <PopoverContent className="w-[400px] p-0" align="start">
@@ -84,7 +84,7 @@ export function TagSearch({ tags, onSelect, selectedTags, onSelectTags, onClear 
                                 <Button
                                     variant="ghost"
                                     size="sm"
-                                    className="h-9 sm:h-6 text-xs"
+                                    className="sm:h-6"
                                     onClick={handleSelectAll}
                                     disabled={filteredTags.length === 0}
                                 >
@@ -95,7 +95,7 @@ export function TagSearch({ tags, onSelect, selectedTags, onSelectTags, onClear 
                                 <Button
                                     variant="ghost"
                                     size="sm"
-                                    className="h-9 sm:h-6 text-xs text-red-500 hover:text-red-600"
+                                    className="sm:h-6 text-red-500 hover:text-red-600"
                                     onClick={() => {
                                         onClear();
                                         setOpen(false);

@@ -43,9 +43,9 @@ const ValidationPackPage = () => {
                 {(['system', 'config', 'iq', 'oq', 'matrix', 'approval'] as const).map((k) => <li key={k}>{t(`compliance.validation.contents.${k}`)}</li>)}
             </ul>
             <div className="flex flex-wrap gap-2">
-                <Button className="gap-2" onClick={() => download('pdf')}><FileDown size={16} /> PDF</Button>
-                <Button variant="outline" className="gap-2" onClick={() => download('md')}><FileDown size={16} /> Markdown</Button>
-                <Button variant="outline" className="gap-2" onClick={() => approve.mutate()}><PenLine size={16} /> {t('compliance.validation.approve')}</Button>
+                <Button onClick={() => download('pdf')}><FileDown size={16} /> PDF</Button>
+                <Button variant="outline" onClick={() => download('md')}><FileDown size={16} /> Markdown</Button>
+                <Button variant="outline" onClick={() => approve.mutate()}><PenLine size={16} /> {t('compliance.validation.approve')}</Button>
             </div>
             <SignaturesList recordType="validation_pack" compact />
         </div>

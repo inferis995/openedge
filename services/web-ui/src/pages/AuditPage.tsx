@@ -107,7 +107,7 @@ export default function AuditPage() {
                 description={t('auditPage.subtitle')}
                 actions={<>
                 <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
-                    <RefreshCw className={`size-4 mr-2 ${isFetching ? 'animate-spin' : ''}`} />
+                    <RefreshCw className={`size-4 ${isFetching ? 'animate-spin' : ''}`} />
                     {t('auditPage.refresh')}
                 </Button>
                 </>}

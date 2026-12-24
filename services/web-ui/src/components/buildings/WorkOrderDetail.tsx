@@ -112,7 +112,7 @@ export default function WorkOrderDetail({ id, compact = false }: { id: number; c
                         <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden"
                             onChange={e => e.target.files?.[0] && photo.mutate(e.target.files[0])} />
                         <Button className={`w-full ${big}`} variant="outline" onClick={() => camera.current?.click()} disabled={photo.isPending || !online}>
-                            <Camera className="size-4 mr-1" />{t('bld.cmms.photo')}
+                            <Camera className="size-4" />{t('bld.cmms.photo')}
                         </Button>
                     </div>
                 </div>

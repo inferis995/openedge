@@ -41,7 +41,7 @@ export default function TagMultiPicker({ tags, value, onChange, max }: {
             </div>
             {!full && (
                 <>
-                    <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('scheduledReports.editor.search_tags')} className="h-8" />
+                    <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('scheduledReports.editor.search_tags')} />
                     {q.trim() !== '' && (
                         <div className="max-h-40 overflow-auto rounded-md border divide-y">
                             {matches.length === 0 ? (

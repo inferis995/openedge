@@ -65,10 +65,10 @@ export default function NonConformitiesPage() {
         <div className="space-y-4">
             <PageHeader title={t('qnc.title')} icon={ClipboardX} description={t('qnc.help')}
                 secondaryActions={<>
-                    <Button asChild size="sm" variant="outline" className="gap-1"><Link to="/quality/capa"><Wrench className="size-4" aria-hidden />CAPA</Link></Button>
-                    <Button asChild size="sm" variant="outline" className="gap-1"><Link to="/quality/dashboard"><BarChart3 className="size-4" aria-hidden />{t('qnc.nav.dashboard')}</Link></Button>
+                    <Button asChild size="sm" variant="outline"><Link to="/quality/capa"><Wrench className="size-4" aria-hidden />CAPA</Link></Button>
+                    <Button asChild size="sm" variant="outline"><Link to="/quality/dashboard"><BarChart3 className="size-4" aria-hidden />{t('qnc.nav.dashboard')}</Link></Button>
                 </>}
-                actions={<Button size="sm" onClick={() => setCreating(true)}><Plus className="mr-1 size-4" aria-hidden />{t('qnc.new')}</Button>} />
+                actions={<Button size="sm" onClick={() => setCreating(true)}><Plus className="size-4" aria-hidden />{t('qnc.new')}</Button>} />
             <KpiGrid>
                 <KpiTile label={t('qnc.kpi.open')} value={String(k?.open_now ?? '—')} period={t('qnc.now')} />
                 <KpiTile label={t('qnc.kpi.overdue')} value={String(k?.overdue_now ?? '—')} tone={k?.overdue_now ? 'critical' : undefined} period={t('qnc.now')} help={t('qnc.kpi.overdue_help')} />
@@ -98,7 +98,7 @@ export default function NonConformitiesPage() {
                 {rows.length === 0 ? (
                     <EmptyState icon={ClipboardX} title={search ? t('qnc.no_match') : onlyActive ? t('qnc.none_active') : t('qnc.empty')}
                         description={search ? undefined : t('qnc.empty_hint')}
-                        action={!search ? <Button size="sm" onClick={() => setCreating(true)}><Plus className="mr-1 size-4" aria-hidden />{t('qnc.new')}</Button> : undefined} />
+                        action={!search ? <Button size="sm" onClick={() => setCreating(true)}><Plus className="size-4" aria-hidden />{t('qnc.new')}</Button> : undefined} />
                 ) : (
                     <>
                         <div className="overflow-x-auto rounded-md border">

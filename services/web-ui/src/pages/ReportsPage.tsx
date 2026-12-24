@@ -62,7 +62,7 @@ const ExportCard = ({ icon, title, description, onExport, extraControls, busy, d
         <div className="flex items-center gap-2 text-sm font-semibold text-muted-foreground">{icon}{title}</div>
         <p className="text-sm">{description}</p>
         {extraControls}
-        <Button onClick={onExport} disabled={busy || disabled} className="gap-2">
+        <Button onClick={onExport} disabled={busy || disabled}>
             <Download size={16} /> {busy ? t('reportsPage.preparing') : (buttonLabel ?? t('reportsPage.download_csv'))}
         </Button>
     </div>
@@ -361,7 +361,7 @@ const ReportsPage = () => {
                             </div>
                             <p className="text-sm">{tr('reportsPage.score_desc')}</p>
                             <Button
-                                className="gap-2"
+                               
                                 onClick={async () => {
                                     try {
                                         const overview = await securityApi.overview();

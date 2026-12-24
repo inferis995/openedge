@@ -120,7 +120,7 @@ function MeterRow({ meter: m, open, onToggle, canEdit, keysStorable, busy, onImp
         <span className="text-xs text-muted-foreground">{t('wmbus.panel.seen', { n: m.telegrams, at: new Date(m.last_seen).toLocaleTimeString() })}</span>
         <div className="flex-1" />
         {canEdit && records.length > 0 && (
-          <Button size="sm" variant="outline" className="h-7" onClick={onImportMeter} disabled={busy}>
+          <Button size="sm" variant="outline" onClick={onImportMeter} disabled={busy}>
             <Download size={16} /> {t('wmbus.panel.import_meter')}
           </Button>
         )}
@@ -132,12 +132,12 @@ function MeterRow({ meter: m, open, onToggle, canEdit, keysStorable, busy, onImp
             <div className="flex flex-wrap items-center gap-2">
               <KeyRound size={16} className="text-muted-foreground" />
               <Input value={keyInput} onChange={(e) => setKeyInput(e.target.value)} placeholder={t('wmbus.panel.key_placeholder')}
-                className="h-7 max-w-md font-mono text-xs" autoComplete="off" disabled={!keysStorable} />
-              <Button size="sm" className="h-7" disabled={!key || busy || !keysStorable} onClick={() => { onKey(key); setKeyInput(''); }}>
+                className="max-w-md font-mono" autoComplete="off" disabled={!keysStorable} />
+              <Button size="sm" disabled={!key || busy || !keysStorable} onClick={() => { onKey(key); setKeyInput(''); }}>
                 {t('wmbus.panel.save_key')}
               </Button>
               {m.has_key && (
-                <Button size="sm" variant="ghost" className="h-7" disabled={busy} onClick={() => onKey(null)}>{t('wmbus.panel.delete_key')}</Button>
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => onKey(null)}>{t('wmbus.panel.delete_key')}</Button>
               )}
             </div>
           )}
@@ -150,7 +150,7 @@ function MeterRow({ meter: m, open, onToggle, canEdit, keysStorable, busy, onImp
                   <td className="p-1 font-mono">{r.value === null ? '—' : String(r.value)} {r.unit}</td>
                   <td className="p-1 text-right">
                     {imported.has(r.index) ? <Badge variant="outline">{t('wmbus.panel.is_tag')}</Badge> : canEdit && (
-                      <Button size="sm" variant="ghost" className="h-6" onClick={() => onImportRecord(r.index)} disabled={busy}>
+                      <Button size="sm" variant="ghost" onClick={() => onImportRecord(r.index)} disabled={busy}>
                         {t('wmbus.panel.make_tag')}
                       </Button>
                     )}

@@ -73,7 +73,7 @@ export default function AodbConnectors() {
 
     return (
         <Section title={t('vx.aodb.title')} description={t('vx.aodb.help')}
-            actions={<Button size="sm" variant="outline" className="gap-1" onClick={() => { setEdit(empty()); setJson(null); }}><Plus className="size-4" />{t('vx.aodb.new')}</Button>}>
+            actions={<Button size="sm" variant="outline" onClick={() => { setEdit(empty()); setJson(null); }}><Plus className="size-4" />{t('vx.aodb.new')}</Button>}>
             <input ref={file} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f && csvFor) upload.mutate({ id: csvFor, f });
@@ -108,11 +108,11 @@ export default function AodbConnectors() {
                                     </TableCell>
                                     <TableCell className="whitespace-nowrap text-right">
                                         {c.kind === 'csv' ? (
-                                            <Button size="sm" variant="outline" className="gap-1" disabled={upload.isPending} onClick={() => { setCsvFor(c.id); file.current?.click(); }}>
+                                            <Button size="sm" variant="outline" disabled={upload.isPending} onClick={() => { setCsvFor(c.id); file.current?.click(); }}>
                                                 <Upload className="size-4" />{t('bld.air.import_csv')}
                                             </Button>
                                         ) : (
-                                            <Button size="sm" variant="outline" className="gap-1" disabled={run.isPending} onClick={() => run.mutate(c.id)}>
+                                            <Button size="sm" variant="outline" disabled={run.isPending} onClick={() => run.mutate(c.id)}>
                                                 <RefreshCw className="size-4" />{t('vx.aodb.run')}
                                             </Button>
                                         )}
@@ -162,7 +162,7 @@ export default function AodbConnectors() {
                             <div className="space-y-2">
                                 <div className="flex items-center justify-between">
                                     <h3 className="text-sm font-semibold">{t('vx.aodb.mapping')}</h3>
-                                    <Button type="button" variant="ghost" size="sm" className="gap-1"
+                                    <Button type="button" variant="ghost" size="sm"
                                         onClick={() => setJson(json === null ? JSON.stringify(edit.mapping ?? {}, null, 2) : null)}>
                                         <Braces className="size-4" />{json === null ? t('vx.advanced') : t('vx.show_form')}
                                     </Button>
@@ -175,7 +175,7 @@ export default function AodbConnectors() {
                                         {[...MAIN_FIELDS, ...(showMore ? MORE_FIELDS : [])].map((f) => (
                                             <div key={f} className="grid grid-cols-[9rem_1fr] items-center gap-2">
                                                 <Label htmlFor={`map-${f}`} className="text-xs">{t(`vx.aodb.field.${f}`)}</Label>
-                                                <Input id={`map-${f}`} className="h-9" placeholder={f} value={edit.mapping?.[f] ?? ''} onChange={(e) => setMap(f, e.target.value)} />
+                                                <Input id={`map-${f}`} placeholder={f} value={edit.mapping?.[f] ?? ''} onChange={(e) => setMap(f, e.target.value)} />
                                             </div>
                                         ))}
                                         <Button type="button" variant="link" size="sm" className="justify-start px-0 sm:col-span-2" onClick={() => setShowMore(!showMore)}>

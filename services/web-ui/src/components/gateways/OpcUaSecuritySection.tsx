@@ -118,7 +118,7 @@ export function OpcUaSecuritySection({ gatewayId, mode, policy, authMode, server
                             <Button type="button" variant="outline" size="sm" onClick={showCert} disabled={busy}>
                                 {t('gatewaysPage.opcua_cert_show')}
                             </Button>
-                            <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={download}>
+                            <Button type="button" variant="outline" size="sm" onClick={download}>
                                 <Download className="size-4" />{t('gatewaysPage.opcua_cert_download')}
                             </Button>
                         </div>

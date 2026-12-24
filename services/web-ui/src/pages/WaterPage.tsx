@@ -62,7 +62,7 @@ function DistrictCard({ d, isAdmin }: { d: District; isAdmin: boolean }) {
                     {isAdmin && (
                         <span className="ml-auto flex gap-1">
                             <Button size="sm" variant="outline" onClick={() => evaluate.mutate()} disabled={evaluate.isPending}>
-                                <Play className="mr-1 size-4" />{t('utility.water.evaluate')}
+                                <Play className="size-4" />{t('utility.water.evaluate')}
                             </Button>
                             <Button size="sm" variant="ghost" aria-label={t('utility.delete')} onClick={async () => {
                                 if (await confirmAction({ title: t('vx.water.delete_confirm', { name: d.name }), destructive: true })) remove.mutate();
@@ -145,7 +145,7 @@ export default function WaterPage() {
         return <div className="p-6 text-sm text-muted-foreground">{t('utility.select_org')}</div>;
     }
     const list = districts.data ?? [];
-    const newButton = isAdmin ? <Button className="gap-1" onClick={() => setOpen(true)}><Plus className="size-4" />{t('utility.water.new')}</Button> : undefined;
+    const newButton = isAdmin ? <Button onClick={() => setOpen(true)}><Plus className="size-4" />{t('utility.water.new')}</Button> : undefined;
     return (
         <div className="space-y-6">
             <PageHeader title={t('utility.water.title')} icon={Droplets} description={t('utility.water.subtitle')} actions={newButton} />

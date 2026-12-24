@@ -55,9 +55,9 @@ function GateTimeline({ gate }: { gate: Gate }) {
                     <StatusBadge tone={gate.hvac_state === 'on' ? 'good' : 'neutral'}>{t('bld.air.hvac')}: {gate.hvac_state === 'on' ? t('vx.airport.on') : gate.hvac_state === 'off' ? t('vx.airport.off') : '—'}</StatusBadge>
                     {gate.mode !== 'auto' && <StatusBadge tone="warning" pulse>{t('bld.air.override', { mode: gate.mode })}</StatusBadge>}
                     <span className="ml-auto flex gap-1">
-                        <Button size="sm" variant={gate.mode === 'on' ? 'default' : 'outline'} className="gap-1" onClick={() => mode.mutate('on')} title={t('bld.air.on_1h')}><Power className="size-4" />{t('vx.airport.force_on')}</Button>
-                        <Button size="sm" variant={gate.mode === 'off' ? 'default' : 'outline'} className="gap-1" onClick={() => mode.mutate('off')} title={t('bld.air.off_1h')}><PowerOff className="size-4" />{t('vx.airport.force_off')}</Button>
-                        <Button size="sm" variant={gate.mode === 'auto' ? 'default' : 'outline'} className="gap-1" onClick={() => mode.mutate('auto')} title={t('bld.air.auto')}><RotateCcw className="size-4" />{t('vx.airport.auto')}</Button>
+                        <Button size="sm" variant={gate.mode === 'on' ? 'default' : 'outline'} onClick={() => mode.mutate('on')} title={t('bld.air.on_1h')}><Power className="size-4" />{t('vx.airport.force_on')}</Button>
+                        <Button size="sm" variant={gate.mode === 'off' ? 'default' : 'outline'} onClick={() => mode.mutate('off')} title={t('bld.air.off_1h')}><PowerOff className="size-4" />{t('vx.airport.force_off')}</Button>
+                        <Button size="sm" variant={gate.mode === 'auto' ? 'default' : 'outline'} onClick={() => mode.mutate('auto')} title={t('bld.air.auto')}><RotateCcw className="size-4" />{t('vx.airport.auto')}</Button>
                     </span>
                 </CardTitle>
             </CardHeader>

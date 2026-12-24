@@ -33,7 +33,7 @@ export function CustomFilterMenu({ list }: { list: ListState }) {
     return (
         <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
-                <Button variant="outline" size="sm" className="gap-2">
+                <Button variant="outline" size="sm">
                     <Filter className="size-4" aria-hidden /> {t('customFields.filter.button')}
                     {list.filters.length > 0 && <span className="rounded-full bg-primary px-1.5 text-xs text-primary-foreground">{list.filters.length}</span>}
                 </Button>

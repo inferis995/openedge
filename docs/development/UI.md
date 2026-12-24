@@ -109,8 +109,10 @@ tasto di sola icona è `IconButton` e ha sempre un nome (`label`).
 |---|---|
 | La testa della pagina | `PageHeader`: l'unico `h1`, una riga di spiegazione, le azioni a destra |
 | Un tasto | `Button`. Uno solo `default` per vista; gli altri `outline`; `ghost` nelle righe; `destructive` solo per la conferma di una cancellazione |
+| La misura di un tasto | Quella normale (36px) nella testa della pagina, nelle barre e nelle finestre; `size="sm"` (32px) solo dentro una riga o un riquadro. Altezza, spazi e carattere non si riscrivono |
 | Un tasto di sola icona | `IconButton` |
 | Più azioni su una riga | `RowActions` (menu dei tre punti) |
+| Più di tre azioni in testa | Le due più usate come tasti, le altre in `MoreActions` |
 | Cercare e filtrare | `Toolbar`, `SearchInput`, `FilterChip`, `Segmented` (`ui/filters`), oppure `DataTableToolbar` |
 | Un elenco | `Table` (diventa schede su telefono), `DataTablePagination` |
 | I dati di una cosa sola | `DetailList` e `DetailItem`: nome e valore, incolonnati |

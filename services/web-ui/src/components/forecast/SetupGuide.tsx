@@ -52,11 +52,11 @@ export function SetupGuide({ steps, onTab }: { steps: SetupStep[]; onTab: (tab: 
                         {s.action && (
                             <div className="shrink-0 pl-8 sm:pl-0">
                                 {s.action.to ? (
-                                    <Button asChild variant="outline" size="sm" className="gap-1.5">
+                                    <Button asChild variant="outline" size="sm">
                                         <Link to={s.action.to}>{s.action.label}<ArrowRight className="size-4" /></Link>
                                     </Button>
                                 ) : (
-                                    <Button variant={s.state === 'todo' ? 'default' : 'outline'} size="sm" className="gap-1.5" disabled={busy === s.key}
+                                    <Button variant={s.state === 'todo' ? 'default' : 'outline'} size="sm" disabled={busy === s.key}
                                         onClick={async () => {
                                             if (s.action?.tab) { onTab(s.action.tab); return; }
                                             setBusy(s.key);

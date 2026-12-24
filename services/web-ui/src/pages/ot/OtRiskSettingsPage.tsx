@@ -148,7 +148,7 @@ function ThreatsSection({ org, writer, threats, impacts, lang }: { org: number; 
                             onChange={(e) => { const v = Number(e.target.value); const m = { ...f.impacts }; if (v) m[c.key] = v; else delete m[c.key]; setF({ ...f, impacts: m }); }} /></label>
                     ))}
                     <Textarea className="sm:col-span-2" rows={2} placeholder={t('otrisk.set.cm_lines')} aria-label={t('otrisk.set.cm_lines')} value={f.countermeasures} onChange={(e) => setF({ ...f, countermeasures: e.target.value })} />
-                    <div className="sm:col-span-2"><Button size="sm" type="submit" disabled={!f.name.trim() || save.isPending}><Plus className="mr-1 size-4" aria-hidden />{t('common.add')}</Button></div>
+                    <div className="sm:col-span-2"><Button size="sm" type="submit" disabled={!f.name.trim() || save.isPending}><Plus className="size-4" aria-hidden />{t('common.add')}</Button></div>
                 </form>
             )}
         </section>

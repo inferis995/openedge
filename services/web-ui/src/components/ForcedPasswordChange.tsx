@@ -83,7 +83,7 @@ export default function ForcedPasswordChange() {
 
                 <div className="flex items-center justify-between gap-3">
                     <Button type="button" variant="ghost" onClick={logout} disabled={busy}>
-                        <LogOut className="size-4 mr-2" /> {t('forcedPassword.logout')}
+                        <LogOut className="size-4" /> {t('forcedPassword.logout')}
                     </Button>
                     <Button type="submit" disabled={busy || !token}>
                         {busy ? t('profilePage.updating') : t('forcedPassword.submit')}

@@ -83,8 +83,8 @@ export default function AirportPage() {
                 icon={Plane}
                 description={t('vx.airport.help')}
                 actions={<div className="flex flex-wrap gap-2">
-                    <Button asChild variant="outline" size="sm" className="gap-1"><Link to="/airport/gates"><DoorOpen className="size-4" />{t('bld.air.gates')}</Link></Button>
-                    <Button asChild variant="outline" size="sm" className="gap-1"><Link to="/airport/chargeback"><Receipt className="size-4" />{t('bld.air.chargeback')}</Link></Button>
+                    <Button asChild variant="outline" size="sm"><Link to="/airport/gates"><DoorOpen className="size-4" />{t('bld.air.gates')}</Link></Button>
+                    <Button asChild variant="outline" size="sm"><Link to="/airport/chargeback"><Receipt className="size-4" />{t('bld.air.chargeback')}</Link></Button>
                 </div>}
             />
             <KpiGrid className="xl:grid-cols-5">

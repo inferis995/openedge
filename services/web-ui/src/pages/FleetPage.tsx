@@ -127,7 +127,7 @@ const FleetPage = () => {
                 description={t('fleetPage.subtitle')}
                 actions={<>
                 <Button variant="outline" size="sm" onClick={load} disabled={loading}>
-                    <RefreshCw className={`size-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
+                    <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} />
                     {t('fleetPage.refresh')}
                 </Button>
                 </>}
@@ -265,7 +265,7 @@ const FleetPage = () => {
                                 onClick={handleUpdate}
                                 disabled={!updateVersion.trim() || actionLoading}
                             >
-                                {actionLoading ? <Loader2 className="size-4 animate-spin mr-2" /> : null}
+                                {actionLoading ? <Loader2 className="size-4 animate-spin" /> : null}
                                 {t('fleetPage.send_ota')}
                             </Button>
                         </div>

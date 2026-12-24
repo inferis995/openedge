@@ -79,7 +79,7 @@ export default function OtIdsSettingsPage() {
                                 <option value={0}>—</option>
                                 {(options.data?.zones ?? []).map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
                             </NativeSelect></div>
-                        <Button type="submit" size="sm" disabled={!name.trim() || create.isPending}><Plus className="mr-1 size-4" aria-hidden />{t('otids.add_sensor')}</Button>
+                        <Button type="submit" size="sm" disabled={!name.trim() || create.isPending}><Plus className="size-4" aria-hidden />{t('otids.add_sensor')}</Button>
                     </form>
                 )}
                 <QueryState isLoading={sensors.isLoading} error={sensors.error} onRetry={() => void sensors.refetch()}>
@@ -104,7 +104,7 @@ export default function OtIdsSettingsPage() {
                                         <Button size="sm" variant="outline" onClick={() => void (async () => {
                                             if (!(await confirmAction({ title: t('otids.set.rotate_q'), description: t('otids.set.rotate_help') }))) return;
                                             try { setToken(await idsApi.rotateToken(org, s.id)); refresh(); } catch (e) { showApiError(e, t('otids.set.save_failed')); }
-                                        })()}><KeyRound className="mr-1 size-4" aria-hidden />{t('otids.set.rotate')}</Button>
+                                        })()}><KeyRound className="size-4" aria-hidden />{t('otids.set.rotate')}</Button>
                                         <Button size="sm" variant="ghost" onClick={() => {
                                             const v = window.prompt(t('otids.set.cert_prompt'), s.cert_sha256);
                                             if (v !== null) upd(s.id, { cert_sha256: v });
@@ -131,7 +131,7 @@ export default function OtIdsSettingsPage() {
                         {writer && (
                             <div className="mt-2 flex flex-wrap items-center gap-2">
                                 <Label htmlFor="ld">{t('otids.set.learn_days')}</Label>
-                                <Input id="ld" type="number" min={1} max={90} className="h-8 w-20" value={learnDays} onChange={(e) => setLearnDays(Number(e.target.value))} />
+                                <Input id="ld" type="number" min={1} max={90} className="w-20" value={learnDays} onChange={(e) => setLearnDays(Number(e.target.value))} />
                                 <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={forget} onChange={(e) => setForget(e.target.checked)} />{t('otids.set.forget')}</label>
                                 <Button size="sm" variant="outline" onClick={() => learn.mutate()} disabled={learn.isPending}>{t('otids.set.learn')}</Button>
                             </div>

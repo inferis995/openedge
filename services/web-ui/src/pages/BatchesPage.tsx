@@ -52,7 +52,7 @@ function BatchList() {
     return (
         <div className="space-y-4">
             <PageHeader title={t('batch.title')} icon={FlaskConical} description={t('batch.description')}
-                actions={<Button onClick={() => setOpen(true)}><Plus className="mr-2 size-4" />{t('batch.new')}</Button>}
+                actions={<Button onClick={() => setOpen(true)}><Plus className="size-4" />{t('batch.new')}</Button>}
                 secondaryActions={<Button variant="outline" asChild><Link to="/batch-recipes">{t('batch.recipes.title')}</Link></Button>} />
             <div className="flex flex-wrap items-center gap-2">
                 <div className="inline-flex rounded-lg bg-muted p-1" role="tablist">
@@ -70,7 +70,7 @@ function BatchList() {
             <QueryState isLoading={isLoading} error={error} onRetry={() => void refetch()} errorTitle={t('batch.load_failed')}>
                 {data.length === 0 ? (
                     <EmptyState icon={FlaskConical} title={t('batch.empty')} description={t('batch.empty_hint')}
-                        action={<Button onClick={() => setOpen(true)}><Plus className="mr-2 size-4" />{t('batch.new')}</Button>} />
+                        action={<Button onClick={() => setOpen(true)}><Plus className="size-4" />{t('batch.new')}</Button>} />
                 ) : (
                     <div className="overflow-x-auto rounded-lg border">
                         <Table>
@@ -278,11 +278,11 @@ function BatchDetail({ id }: { id: number }) {
                         description={`${b.recipe_code} ${b.recipe_name} · v${b.version} · ${fmtNum(b.size, 3)} ${b.uom}${b.order_code ? ` · ${t('batch.order')} ${b.order_code}` : ''}`}
                         actions={<CommandBar batch={b} />}
                         secondaryActions={<>
-                            <Button variant="outline" onClick={() => pdf.mutate()} disabled={pdf.isPending}><FileDown className="mr-2 size-4" />{t('batch.pdf')}</Button>
+                            <Button variant="outline" onClick={() => pdf.mutate()} disabled={pdf.isPending}><FileDown className="size-4" />{t('batch.pdf')}</Button>
                             {(FINAL as string[]).includes(b.status) && !b.released_at && (
                                 <Button variant="outline" onClick={() => release.mutate()} disabled={release.isPending || b.open_deviations > 0}
                                     title={b.open_deviations > 0 ? t('batch.release_blocked') : undefined}>
-                                    <ShieldCheck className="mr-2 size-4" />{t('batch.release')}
+                                    <ShieldCheck className="size-4" />{t('batch.release')}
                                 </Button>
                             )}
                         </>}
@@ -365,7 +365,7 @@ function FormulaTab({ b }: { b: Batch }) {
                             <TableRow key={p.key}>
                                 <TableCell>{p.name}<div className="font-mono text-xs text-muted-foreground">{p.key}</div></TableCell>
                                 <TableCell>{editable && !p.fixed
-                                    ? <Input className="h-9 w-32" value={values[p.key] ?? p.value} onChange={(e) => setValues((s) => ({ ...s, [p.key]: e.target.value }))} aria-label={p.name} />
+                                    ? <Input className="w-32" value={values[p.key] ?? p.value} onChange={(e) => setValues((s) => ({ ...s, [p.key]: e.target.value }))} aria-label={p.name} />
                                     : <span className="tabular-nums">{p.value}</span>}</TableCell>
                                 <TableCell>{p.unit}</TableCell>
                                 <TableCell className="tabular-nums">{p.fixed ? t('batch.fixed') : `${p.min ?? '—'} … ${p.max ?? '—'}`}</TableCell>
@@ -406,7 +406,7 @@ function MaterialsTab({ b }: { b: Batch }) {
                         <div key={m.key} className="space-y-2 rounded-lg border p-3">
                             <div className="flex items-start justify-between gap-2">
                                 <div><div className="font-medium">{m.name}</div><div className="text-xs text-muted-foreground">{m.article} · {t(`batch.direction.${m.direction}`)}</div></div>
-                                {can && <Button size="sm" variant="outline" onClick={() => setForm({ material: m.key, lot: '', qty: '' })}><Plus className="mr-1 size-4" />{t('batch.record_lot')}</Button>}
+                                {can && <Button size="sm" variant="outline" onClick={() => setForm({ material: m.key, lot: '', qty: '' })}><Plus className="size-4" />{t('batch.record_lot')}</Button>}
                             </div>
                             <div className="flex items-center gap-2 text-sm tabular-nums">
                                 <span className={cn(over && 'font-semibold text-status-warning')}>{fmtNum(m.actual, 3)}</span> / {fmtNum(m.planned, 3)} {m.uom}
@@ -472,7 +472,7 @@ function DeviationsTab({ b }: { b: Batch }) {
     const tone = { minor: 'info', major: 'warning', critical: 'critical' } as const;
     return (
         <div className="space-y-3">
-            {!b.released_at && <Button variant="outline" onClick={() => setAdding(true)}><AlertTriangle className="mr-2 size-4" />{t('batch.add_deviation')}</Button>}
+            {!b.released_at && <Button variant="outline" onClick={() => setAdding(true)}><AlertTriangle className="size-4" />{t('batch.add_deviation')}</Button>}
             {(b.deviations ?? []).length === 0 ? <EmptyState icon={CheckCircle2} title={t('batch.no_deviations')} /> : (
                 <ul className="space-y-2">
                     {(b.deviations ?? []).map((d) => (

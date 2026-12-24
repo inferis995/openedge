@@ -49,8 +49,8 @@ function MaterialsDialog({ orderId, code, onClose, canEdit }: { orderId: number;
                     {list.length === 0 && <div className="text-sm text-muted-foreground">{t('sched.materials.none')}</div>}
                 </div>
                 <DialogFooter className="gap-2">
-                    {canEdit && <Button variant="outline" className="gap-1.5" onClick={() => setRows([...list, { item: '', quantity: 1, uom: '' }])}><Plus className="size-4" />{t('sched.materials.add')}</Button>}
-                    {canEdit && <Button className="gap-1.5" disabled={save.isPending} onClick={() => save.mutate()}><Save className="size-4" />{t('common.save')}</Button>}
+                    {canEdit && <Button variant="outline" onClick={() => setRows([...list, { item: '', quantity: 1, uom: '' }])}><Plus className="size-4" />{t('sched.materials.add')}</Button>}
+                    {canEdit && <Button disabled={save.isPending} onClick={() => save.mutate()}><Save className="size-4" />{t('common.save')}</Button>}
                 </DialogFooter>
             </DialogContent>
         </Dialog>

@@ -78,13 +78,13 @@ export function TelecontrolPanel({ gatewayId, gatewayName, open, onClose }: Prop
           ) : <span className="text-muted-foreground">{t('telecontrol.panel.no_link')}</span>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Input className="h-8 w-56" placeholder={t('telecontrol.panel.filter')} value={filter} onChange={(e) => setFilter(e.target.value)} />
-          <Button size="sm" variant="outline" onClick={() => refetch()} disabled={isFetching}><RefreshCw className="size-4 mr-1" />{t('utility.refresh')}</Button>
+          <Input className="w-56" placeholder={t('telecontrol.panel.filter')} value={filter} onChange={(e) => setFilter(e.target.value)} />
+          <Button size="sm" variant="outline" onClick={() => refetch()} disabled={isFetching}><RefreshCw className="size-4" />{t('utility.refresh')}</Button>
           {isAdmin && (
             <>
-              <Button size="sm" onClick={() => discover.mutate()} disabled={discover.isPending}><Search className="size-4 mr-1" />{t('telecontrol.panel.interrogate')}</Button>
+              <Button size="sm" onClick={() => discover.mutate()} disabled={discover.isPending}><Search className="size-4" />{t('telecontrol.panel.interrogate')}</Button>
               <Button size="sm" variant="outline" onClick={() => importAll.mutate(null)} disabled={importAll.isPending || points.length === 0}>
-                <Download className="size-4 mr-1" />{t('telecontrol.panel.import_all')}
+                <Download className="size-4" />{t('telecontrol.panel.import_all')}
               </Button>
             </>
           )}
@@ -114,7 +114,7 @@ export function TelecontrolPanel({ gatewayId, gatewayName, open, onClose }: Prop
                 <td>{when(p.source_time)}</td>
                 <td className="text-right">
                   {p.imported ? <Badge variant="outline">{t('telecontrol.panel.is_tag')}</Badge> : isAdmin && (
-                    <Button size="sm" variant="ghost" className="h-6 text-xs" onClick={() => importAll.mutate([p.address])}>{t('telecontrol.panel.import')}</Button>
+                    <Button size="sm" variant="ghost" onClick={() => importAll.mutate([p.address])}>{t('telecontrol.panel.import')}</Button>
                   )}
                 </td>
               </tr>

@@ -69,10 +69,10 @@ function ZoneEditor({ org, zone, writer, onDone }: { org: number; zone: Zone | n
                             {writer && l.status !== 'frozen' && (
                                 <div className="mt-1 flex flex-wrap gap-1">
                                     <Button size="sm" variant="outline" onClick={() => sync.mutate({ az: l.zone_id, dir: 'to_assessment' })} title={t('ota.zone.to_assessment_help')}>
-                                        <ArrowLeftRight className="mr-1 size-4" aria-hidden />{t('ota.zone.to_assessment', { sl: zone.sl_target })}</Button>
+                                        <ArrowLeftRight className="size-4" aria-hidden />{t('ota.zone.to_assessment', { sl: zone.sl_target })}</Button>
                                     <Button size="sm" variant="outline" onClick={() => sync.mutate({ az: l.zone_id, dir: 'from_assessment' })}>
                                         {t('ota.zone.from_assessment', { sl: l.sl_target })}</Button>
-                                    <Button size="sm" variant="ghost" onClick={() => linkZone.mutate({ az: l.zone_id, unlink: true })}><Unlink className="mr-1 size-4" aria-hidden />{t('ota.zone.unlink')}</Button>
+                                    <Button size="sm" variant="ghost" onClick={() => linkZone.mutate({ az: l.zone_id, unlink: true })}><Unlink className="size-4" aria-hidden />{t('ota.zone.unlink')}</Button>
                                 </div>
                             )}
                         </li>
@@ -189,12 +189,12 @@ export default function OtZonesPage() {
         <div className="space-y-4">
             <PageHeader title={t('ota.zone.title')} icon={Layers} description={t('ota.zone.help')} secondaryActions={<>
                 <OrgPicker /><ReportButton org={org} />
-                {writer && zones.length > 1 && <Button variant="outline" size="sm" onClick={() => setSel({ newConduit: true })}><Plus className="mr-1 size-4" aria-hidden />{t('ota.conduit.new')}</Button>}
-            </>} actions={writer ? <Button size="sm" onClick={() => setSel({ newZone: true })}><Plus className="mr-1 size-4" aria-hidden />{t('ota.zone.new')}</Button> : undefined} />
+                {writer && zones.length > 1 && <Button variant="outline" size="sm" onClick={() => setSel({ newConduit: true })}><Plus className="size-4" aria-hidden />{t('ota.conduit.new')}</Button>}
+            </>} actions={writer ? <Button size="sm" onClick={() => setSel({ newZone: true })}><Plus className="size-4" aria-hidden />{t('ota.zone.new')}</Button> : undefined} />
             <QueryState isLoading={d.isLoading} error={d.error} onRetry={() => void d.refetch()}>
                 {zones.length === 0 && !sel.newZone ? (
                     <EmptyState icon={Layers} title={t('ota.zone.empty')} description={t('ota.zone.empty_help')}
-                        action={writer ? <Button size="sm" onClick={() => setSel({ newZone: true })}><Plus className="mr-1 size-4" aria-hidden />{t('ota.zone.new')}</Button> : undefined} />
+                        action={writer ? <Button size="sm" onClick={() => setSel({ newZone: true })}><Plus className="size-4" aria-hidden />{t('ota.zone.new')}</Button> : undefined} />
                 ) : (
                     <div className="grid gap-4 xl:grid-cols-[1fr_22rem]">
                         <div className="min-w-0">

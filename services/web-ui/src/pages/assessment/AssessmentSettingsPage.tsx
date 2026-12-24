@@ -106,7 +106,7 @@ export default function AssessmentSettingsPage() {
                                 <option value="">—</option>
                                 {candidates.map((u) => <option key={u.id} value={u.id}>{u.full_name || u.username} ({u.username}{u.role === 'assessor' ? ` · ${t('asm.set.role_assessor')}` : ''})</option>)}
                             </NativeSelect></div>
-                        <Button size="sm" disabled={!pick || assign.isPending} onClick={() => pick && assign.mutate(pick)}><Plus className="mr-1 size-4" aria-hidden />{t('asm.set.assign_btn')}</Button>
+                        <Button size="sm" disabled={!pick || assign.isPending} onClick={() => pick && assign.mutate(pick)}><Plus className="size-4" aria-hidden />{t('asm.set.assign_btn')}</Button>
                     </div>
                 )}
             </Section>
@@ -146,7 +146,7 @@ export default function AssessmentSettingsPage() {
                         <div className="grid gap-1"><Label htmlFor="cq-g">{t('asm.iv.guidance')}</Label><Textarea id="cq-g" rows={2} value={cq.guidance} onChange={(e) => setCq({ ...cq, guidance: e.target.value })} /></div>
                         <div className="grid gap-1"><Label htmlFor="cq-r">{t('asm.remediation')}</Label><Textarea id="cq-r" rows={2} value={cq.remediation} onChange={(e) => setCq({ ...cq, remediation: e.target.value })} /></div>
                         <div className="md:col-span-2"><Button size="sm" type="submit" disabled={!cq.text.trim() || cq.id.trim().length < 3 || saveCustom.isPending}>
-                            <Plus className="mr-1 size-4" aria-hidden />{t('asm.set.custom_add')}</Button></div>
+                            <Plus className="size-4" aria-hidden />{t('asm.set.custom_add')}</Button></div>
                     </form>
                 )}
             </Section>

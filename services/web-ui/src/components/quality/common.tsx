@@ -107,7 +107,7 @@ export function Attachments({ path, list, queryKey, canRemove }: { path: string;
             <input ref={file} type="file" accept="image/*,application/pdf,text/plain" className="hidden"
                 onChange={(e) => { const f = e.target.files?.[0]; if (f) add.mutate(f); e.target.value = ''; }} />
             <div className="flex gap-2">
-                <Button type="button" variant="outline" size="sm" className="gap-1" disabled={add.isPending} onClick={() => file.current?.click()}>
+                <Button type="button" variant="outline" size="sm" disabled={add.isPending} onClick={() => file.current?.click()}>
                     <Camera className="size-4" aria-hidden />{t('qnc.add_photo')}
                 </Button>
                 <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Paperclip className="h-3 w-3" aria-hidden />{t('qnc.attach_hint')}</span>

@@ -486,7 +486,7 @@ export function TagFormDialog({
                                     value={formData.json_path || ''}
                                     onChange={(e) => handleInputChange('json_path', e.target.value)}
                                     placeholder={tr('tagsPage.json_path_placeholder')}
-                                    className="font-mono text-sm"
+                                    className="font-mono"
                                 />
                                 <p className="text-xs text-muted-foreground">
                                     {tr('tagsPage.json_path_help')}

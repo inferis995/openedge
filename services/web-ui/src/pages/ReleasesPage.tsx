@@ -128,13 +128,13 @@ const ReleasesPage = () => {
                 actions={<>
                 <div className="flex items-center gap-2">
                     <Button variant="outline" size="sm" onClick={loadData} disabled={loading}>
-                        <RefreshCw className={`size-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
+                        <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} />
                         {t('releasesPage.refresh')}
                     </Button>
                     <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
                         <DialogTrigger asChild>
                             <Button size="sm">
-                                <Plus className="size-4 mr-2" />
+                                <Plus className="size-4" />
                                 {t('releasesPage.publish_release')}
                             </Button>
                         </DialogTrigger>
@@ -170,7 +170,7 @@ const ReleasesPage = () => {
                                         placeholder={t('releasesPage.sha_ph')}
                                         value={form.sha256_checksum}
                                         onChange={e => setForm(f => ({ ...f, sha256_checksum: e.target.value }))}
-                                        className="font-mono text-xs"
+                                        className="font-mono"
                                     />
                                     {formErrors.sha256_checksum && <p className="text-xs text-status-critical">{formErrors.sha256_checksum}</p>}
                                 </div>
@@ -195,7 +195,7 @@ const ReleasesPage = () => {
                                 <div className="flex justify-end gap-2 pt-2">
                                     <Button variant="outline" onClick={() => setDialogOpen(false)}>{t('common.cancel')}</Button>
                                     <Button onClick={handlePublish} disabled={publishing}>
-                                        {publishing ? <RefreshCw className="size-4 mr-2 animate-spin" /> : <Plus className="size-4 mr-2" />}
+                                        {publishing ? <RefreshCw className="size-4 animate-spin" /> : <Plus className="size-4" />}
                                         {t('releasesPage.publish')}
                                     </Button>
                                 </div>
@@ -255,7 +255,7 @@ const ReleasesPage = () => {
                     <div className="flex items-center justify-between">
                         <CardTitle className="text-base">{t('releasesPage.fleet_status')}</CardTitle>
                         <Button variant="outline" size="sm" onClick={exportCSV}>
-                            <Download className="size-4 mr-2" />
+                            <Download className="size-4" />
                             {t('releasesPage.export_csv')}
                         </Button>
                     </div>

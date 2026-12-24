@@ -97,8 +97,8 @@ export default function CapaPage() {
     return (
         <div className="space-y-4">
             <PageHeader title={t('qnc.capa.title')} icon={Wrench} description={t('qnc.capa.help')}
-                secondaryActions={<Button asChild size="sm" variant="outline" className="gap-1"><Link to="/quality/nc"><ClipboardX className="size-4" aria-hidden />{t('qnc.nav.nc')}</Link></Button>}
-                actions={role.manager ? <Button size="sm" onClick={() => setCreating(true)}><Plus className="mr-1 size-4" aria-hidden />{t('qnc.capa.new')}</Button> : undefined} />
+                secondaryActions={<Button asChild size="sm" variant="outline"><Link to="/quality/nc"><ClipboardX className="size-4" aria-hidden />{t('qnc.nav.nc')}</Link></Button>}
+                actions={role.manager ? <Button size="sm" onClick={() => setCreating(true)}><Plus className="size-4" aria-hidden />{t('qnc.capa.new')}</Button> : undefined} />
             <KpiGrid>
                 <KpiTile label={t('qnc.kpi.capa_open')} value={String(k?.capa_open_now ?? '—')} period={t('qnc.now')} />
                 <KpiTile label={t('qnc.kpi.capa_overdue')} value={String(k?.capa_overdue_now ?? '—')} tone={k?.capa_overdue_now ? 'critical' : undefined} period={t('qnc.now')} />

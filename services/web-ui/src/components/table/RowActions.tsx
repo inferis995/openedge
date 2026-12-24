@@ -33,7 +33,7 @@ export function RowActions({ actions, label, className }: { actions: RowAction[]
     return (
         <div className={cn('flex items-center justify-end gap-1', className)} onClick={(e) => e.stopPropagation()}>
             {visible.map((a) => (
-                <Button key={a.id} variant="outline" size="sm" className="h-8 gap-1.5 px-2.5 text-xs" onClick={a.onSelect} disabled={a.disabled}>
+                <Button key={a.id} variant="outline" size="sm" onClick={a.onSelect} disabled={a.disabled}>
                     {a.icon && <a.icon className="size-4" aria-hidden />}
                     {a.label}
                 </Button>

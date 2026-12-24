@@ -363,8 +363,8 @@ export default function EngineeringPage() {
                                 <Field label={t('engineering.haystack.filter')} hint={t('engineering.haystack.filter_hint')}>
                                     <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="equip and ahu" className="min-w-64" />
                                 </Field>
-                                <Button variant="outline" onClick={() => void exportGrid('zinc')}><Download className="mr-1 size-4" />Zinc</Button>
-                                <Button variant="outline" onClick={() => void exportGrid('json')}><Download className="mr-1 size-4" />JSON (Hayson)</Button>
+                                <Button variant="outline" onClick={() => void exportGrid('zinc')}><Download className="size-4" />Zinc</Button>
+                                <Button variant="outline" onClick={() => void exportGrid('json')}><Download className="size-4" />JSON (Hayson)</Button>
                             </div>
                         </TabsContent>
 

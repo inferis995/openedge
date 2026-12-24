@@ -55,7 +55,7 @@ export function MobileAlarmList({ events, tagsMap, loading, empty, onAck }: {
                         </Link>
                         {onAck && e.status === 'ACTIVE' && (
                             <div className="flex items-center pr-3">
-                                <Button variant="outline" className="min-h-11 gap-1.5" onClick={() => onAck(e.id)}
+                                <Button variant="outline" className="min-h-11" onClick={() => onAck(e.id)}
                                     aria-label={t('mobile.alarm.ack_named', { name })}>
                                     <CheckCircle2 className="size-4" aria-hidden /> {t('alarmsPage.ack')}
                                 </Button>

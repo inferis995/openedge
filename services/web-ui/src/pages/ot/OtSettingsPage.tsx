@@ -72,7 +72,7 @@ export default function OtSettingsPage() {
                                 </NativeSelect></TableCell>
                                 <TableCell className="text-xs">{fmt(g.last_read_at)}{g.devices_read > 0 && ` · ${t('ota.set.devices', { count: g.devices_read })}`}
                                     {g.last_error && <div className="text-amber-700 dark:text-amber-400">{g.last_error}</div>}</TableCell>
-                                <TableCell>{writer && g.enabled && <Button size="sm" variant="outline" onClick={() => run.mutate(g.gateway_id)}><Play className="mr-1 size-4" aria-hidden />{t('ota.set.run')}</Button>}</TableCell>
+                                <TableCell>{writer && g.enabled && <Button size="sm" variant="outline" onClick={() => run.mutate(g.gateway_id)}><Play className="size-4" aria-hidden />{t('ota.set.run')}</Button>}</TableCell>
                             </TableRow>
                         ))}</TableBody>
                     </Table></div>
@@ -85,7 +85,7 @@ export default function OtSettingsPage() {
                     <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (url.trim()) addFeed.mutate(); }}>
                         <Input className="w-48" placeholder={t('ota.set.feed_name')} aria-label={t('ota.set.feed_name')} value={name} onChange={(e) => setName(e.target.value)} />
                         <Input className="min-w-72 flex-1" placeholder="https://…/csaf/…/feed-tlp-white.json" aria-label="URL" value={url} onChange={(e) => setUrl(e.target.value)} />
-                        <Button size="sm" type="submit" disabled={!url.trim() || addFeed.isPending}><Plus className="mr-1 size-4" aria-hidden />{t('common.add')}</Button>
+                        <Button size="sm" type="submit" disabled={!url.trim() || addFeed.isPending}><Plus className="size-4" aria-hidden />{t('common.add')}</Button>
                     </form>
                 )}
                 <div className="overflow-x-auto rounded-md border"><Table>
@@ -98,7 +98,7 @@ export default function OtSettingsPage() {
                                 onCheckedChange={(on) => void otApi.updateFeed(org, f.id, { enabled: on }).then(refresh).catch((e) => showApiError(e, t('ota.set.save_failed')))} /></TableCell>
                             <TableCell className="text-xs">{fmt(f.last_fetch_at)}<div className="text-muted-foreground">{f.last_status}</div></TableCell>
                             <TableCell className="whitespace-nowrap">{writer && <>
-                                <Button size="sm" variant="outline" onClick={() => fetchFeed.mutate(f.id)} disabled={fetchFeed.isPending}><RefreshCw className="mr-1 size-4" aria-hidden />{t('ota.set.fetch')}</Button>
+                                <Button size="sm" variant="outline" onClick={() => fetchFeed.mutate(f.id)} disabled={fetchFeed.isPending}><RefreshCw className="size-4" aria-hidden />{t('ota.set.fetch')}</Button>
                                 <Button size="icon" variant="ghost" aria-label={t('common.delete')} onClick={() => void (async () => {
                                     if (!(await confirmAction({ title: t('ota.set.feed_delete_q'), destructive: true }))) return;
                                     await otApi.removeFeed(org, f.id);

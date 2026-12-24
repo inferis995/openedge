@@ -94,7 +94,7 @@ function NewAssessment({ org, onClose }: { org: number; onClose: (id?: number) =
                             <InventoryZonePicker org={org} taken={zones.flatMap((z) => (z.zone_ref ? [z.zone_ref] : []))}
                                 onPick={(z) => setZones((zs) => [...zs.filter((x) => x.name.trim() && x.name !== t('asm.zone_default')), z])} />
                             <Button type="button" variant="outline" size="sm" onClick={() => setZones((zs) => [...zs, { name: '', sl_target: 2, description: '' }])}>
-                                <Plus className="mr-1 size-4" aria-hidden />{t('asm.zone_add')}</Button>
+                                <Plus className="size-4" aria-hidden />{t('asm.zone_add')}</Button>
                         </fieldset>
                     )}
                     <div className="grid gap-3 sm:grid-cols-2">
@@ -151,9 +151,9 @@ export default function AssessmentsPage() {
             <PageHeader title={t('asm.title')} icon={ShieldCheck} description={t('asm.help')}
                 secondaryActions={<>
                     <OrgPicker />
-                    <Button asChild size="sm" variant="outline" className="gap-1"><Link to="/assessments/actions"><ListChecks className="size-4" aria-hidden />{t('asm.nav.actions')}</Link></Button>
+                    <Button asChild size="sm" variant="outline"><Link to="/assessments/actions"><ListChecks className="size-4" aria-hidden />{t('asm.nav.actions')}</Link></Button>
                 </>}
-                actions={writer && org ? <Button size="sm" onClick={() => setCreating(true)}><Plus className="mr-1 size-4" aria-hidden />{t('asm.new')}</Button> : undefined} />
+                actions={writer && org ? <Button size="sm" onClick={() => setCreating(true)}><Plus className="size-4" aria-hidden />{t('asm.new')}</Button> : undefined} />
             {mine && (
                 <KpiGrid>
                     <KpiTile label={t('asm.kpi.assessments')} value={String(mine.assessments)} period={t('asm.kpi.in_progress', { count: mine.in_progress })} />
@@ -204,7 +204,7 @@ export default function AssessmentsPage() {
                     <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()} errorTitle={t('asm.load_failed')}>
                         {(list.data ?? []).length === 0 ? (
                             <EmptyState icon={ShieldCheck} title={t('asm.empty')} description={writer ? t('asm.empty_help') : undefined}
-                                action={writer ? <Button size="sm" onClick={() => setCreating(true)}><Plus className="mr-1 size-4" aria-hidden />{t('asm.new')}</Button> : undefined} />
+                                action={writer ? <Button size="sm" onClick={() => setCreating(true)}><Plus className="size-4" aria-hidden />{t('asm.new')}</Button> : undefined} />
                         ) : (
                             <div className="overflow-x-auto rounded-md border">
                                 <Table>

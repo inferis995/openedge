@@ -21,8 +21,8 @@ describe('push helpers', () => {
     });
 
     it('names a device from its browser', () => {
-        expect(defaultDeviceName(UA_IPHONE)).toBe('Safari · iPhone');
-        expect(defaultDeviceName(UA_PIXEL)).toBe('Chrome · Android');
+        expect(defaultDeviceName(UA_IPHONE)).toBe('Safari, iPhone');
+        expect(defaultDeviceName(UA_PIXEL)).toBe('Chrome, Android');
     });
 
     it('says push needs HTTPS, and the home screen on iOS', () => {

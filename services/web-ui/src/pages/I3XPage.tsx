@@ -507,7 +507,7 @@ export default function I3XPage() {
                     <Clock size={16} />
                     <span>{lastRefresh.toLocaleTimeString(i18n.language)}</span>
                     <Button variant="outline" size="sm" onClick={handleRefresh} className="ml-2">
-                        <RefreshCw size={16} className="mr-1" />
+                        <RefreshCw size={16} />
                         {t('i3xPage.refresh')}
                     </Button>
                 </div>
@@ -661,7 +661,7 @@ export default function I3XPage() {
                                                 placeholder={t('i3xPage.search_property')}
                                                 value={propSearch}
                                                 onChange={e => setPropSearch(e.target.value)}
-                                                className="pl-7 h-10 sm:h-8 text-xs rounded-md"
+                                                className="pl-7 h-10 sm:h-8 rounded-md"
                                             />
                                         </div>
                                     </CardHeader>
@@ -865,14 +865,14 @@ export default function I3XPage() {
                                                             <Button
                                                                 variant="outline"
                                                                 size="sm"
-                                                                className="h-9 sm:h-7 text-xs rounded-md"
+                                                                className="sm:h-7 rounded-md"
                                                                 onClick={() => acknowledgeAlarm(alarm)}
                                                                 disabled={ackingId === alarm.id}
                                                             >
                                                                 {ackingId === alarm.id ? (
-                                                                    <RefreshCw size={16} className="mr-1 animate-spin" />
+                                                                    <RefreshCw size={16} className="animate-spin" />
                                                                 ) : (
-                                                                    <Bell size={16} className="mr-1" />
+                                                                    <Bell size={16} />
                                                                 )}
                                                                 {t('i3xPage.ack')}
                                                             </Button>
@@ -1075,7 +1075,7 @@ export function I3XSettingsPage() {
             <SettingsPageHeader title="i3X" description={t('settingsUx.i3x.config_desc')}
                 secondaryActions={isAdmin() ? (
                     <Button variant="outline" size="sm" asChild>
-                        <Link to="/settings/system/developer"><Search className="mr-1.5 size-4" aria-hidden />{t('settingsUx.i3x.open_explorer')}</Link>
+                        <Link to="/settings/system/developer"><Search className=".5 size-4" aria-hidden />{t('settingsUx.i3x.open_explorer')}</Link>
                     </Button>
                 ) : undefined}
             />
@@ -1086,7 +1086,7 @@ export function I3XSettingsPage() {
                     </SettingsField>
                     <SettingsField id="i3x-base" label={t('settingsUx.i3x.base_url')} help={t('settingsUx.i3x.base_url_help')}>
                         <div className="flex items-center gap-2">
-                            <Input id="i3x-base" readOnly value={base} className="font-mono text-xs" />
+                            <Input id="i3x-base" readOnly value={base} className="font-mono" />
                             <Button variant="outline" size="sm" onClick={() => copy(base)}>{t('settingsUx.copy')}</Button>
                         </div>
                     </SettingsField>

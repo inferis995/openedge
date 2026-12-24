@@ -376,7 +376,7 @@ function ForecastChart({ tag }: { tag: ForecastOverviewTag }) {
         <section className="space-y-2">
             <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold">{t('forecast.chart_title')}</h3>
-                <Button variant="outline" size="sm" className="gap-1.5" asChild>
+                <Button variant="outline" size="sm" asChild>
                     <Link to={trendLink}><TrendingUp className="size-4" /> {t('forecast.open_trend')}</Link>
                 </Button>
             </div>

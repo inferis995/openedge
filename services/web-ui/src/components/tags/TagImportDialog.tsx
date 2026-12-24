@@ -210,10 +210,10 @@ export default function TagImportDialog({ open, onOpenChange, gatewayId, driverT
                                         {t('tagImport.template_desc', { driver: driverType ?? '' })}
                                     </p>
                                     <div className="flex flex-wrap gap-2">
-                                        <Button size="sm" variant="outline" className="gap-2" onClick={() => void download('xlsx')}>
+                                        <Button size="sm" variant="outline" onClick={() => void download('xlsx')}>
                                             <FileSpreadsheet size={16} /> {t('tagImport.template_xlsx')}
                                         </Button>
-                                        <Button size="sm" variant="ghost" className="gap-2" onClick={() => void download('csv')}>
+                                        <Button size="sm" variant="ghost" onClick={() => void download('csv')}>
                                             <FileText size={16} /> {t('tagImport.template_csv')}
                                         </Button>
                                     </div>
@@ -284,7 +284,7 @@ export default function TagImportDialog({ open, onOpenChange, gatewayId, driverT
 
                                 <DialogFooter className="gap-2">
                                     <Button variant="outline" onClick={reset} disabled={busy}>{t('tagImport.other_file')}</Button>
-                                    <Button onClick={() => void apply()} disabled={!canApply || busy} className="gap-2">
+                                    <Button onClick={() => void apply()} disabled={!canApply || busy}>
                                         {busy && <Loader2 size={16} className="animate-spin" />}
                                         {t('tagImport.apply', { count: toWrite })}
                                     </Button>

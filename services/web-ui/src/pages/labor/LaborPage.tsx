@@ -118,8 +118,8 @@ function Register() {
             <div className="flex flex-wrap items-end gap-2">
                 <div className="grid gap-1"><Label htmlFor="r-from">{t('lab.from')}</Label><Input id="r-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
                 <div className="grid gap-1"><Label htmlFor="r-to">{t('lab.to')}</Label><Input id="r-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></div>
-                <Button variant="outline" className="gap-1" disabled={exportCsv.isPending} onClick={() => exportCsv.mutate()}><Download className="size-4" aria-hidden />CSV</Button>
-                {canCorrect && <Button variant="outline" className="gap-1" onClick={() => setAdding(true)}><Plus className="size-4" aria-hidden />{t('lab.add_entry')}</Button>}
+                <Button variant="outline" disabled={exportCsv.isPending} onClick={() => exportCsv.mutate()}><Download className="size-4" aria-hidden />CSV</Button>
+                {canCorrect && <Button variant="outline" onClick={() => setAdding(true)}><Plus className="size-4" aria-hidden />{t('lab.add_entry')}</Button>}
                 <div className="ml-auto text-sm">{t('lab.total')} <b className="tabular-nums">{fmtHours(total)}</b>{me.data?.admin && <> · {money(cost, 'EUR', i18n.language)}</>}</div>
             </div>
             <p className="text-xs text-muted-foreground">{me.data?.admin ? t('lab.scope.admin') : me.data?.supervisor ? t('lab.scope.supervisor') : t('lab.scope.own')}</p>

@@ -214,7 +214,7 @@ const RulesPage = () => {
                 icon={Workflow}
                 description={t('rulesPage.subtitle')}
                 actions={isAdmin && (
-                    <Button onClick={openCreate} className="gap-2" data-testid="rule-new"><Plus size={16} aria-hidden /> {t('rulesPage.new')}</Button>
+                    <Button onClick={openCreate} data-testid="rule-new"><Plus size={16} aria-hidden /> {t('rulesPage.new')}</Button>
                 )}
             />
 
@@ -224,7 +224,7 @@ const RulesPage = () => {
                 <div className="rounded-lg border bg-card">
                     <EmptyState icon={Workflow} title={t('coreTables.rules.empty_title')} description={t('coreTables.rules.empty_desc')}
                         action={isAdmin ? (
-                            <Button onClick={openCreate} className="gap-2"><Wand2 size={16} aria-hidden /> {t('coreTables.rules.empty_cta')}</Button>
+                            <Button onClick={openCreate}><Wand2 size={16} aria-hidden /> {t('coreTables.rules.empty_cta')}</Button>
                         ) : undefined} />
                 </div>
             ) : (
@@ -345,7 +345,7 @@ const RulesPage = () => {
                         <div className="grid gap-2">
                             <div className="flex items-center justify-between">
                                 <Label>{t('rulesPage.actions')}</Label>
-                                <Button type="button" variant="outline" size="sm" className="gap-1"
+                                <Button type="button" variant="outline" size="sm"
                                     onClick={() => set('actions', [...draft.actions, { type: 'alarm', severity: draft.severity }])}>
                                     <Plus size={16} /> {t('rulesPage.add_action')}
                                 </Button>

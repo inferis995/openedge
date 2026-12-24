@@ -63,7 +63,7 @@ export default function CcpForm({ value, onChange }: { value: Partial<CCP>; onCh
             <section className="space-y-3">
                 <div className="flex items-center justify-between">
                     <h3 className="text-sm font-semibold">{t('vx.ccp.what')}</h3>
-                    <Button type="button" variant="ghost" size="sm" className="gap-1" onClick={() => { setJson(JSON.stringify(value, null, 2)); setJsonError(''); setAdvanced(true); }}>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => { setJson(JSON.stringify(value, null, 2)); setJsonError(''); setAdvanced(true); }}>
                         <Braces size={16} /> {t('vx.advanced')}
                     </Button>
                 </div>

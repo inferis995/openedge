@@ -86,7 +86,7 @@ export function CustomFieldsCard({ entity, id, title, className, onSaved, compac
             <header className="flex items-center justify-between gap-2 border-b px-4 py-3">
                 <h2 id={`cf-card-${entity}-${id}`} className="font-semibold">{title ?? t('customFields.card_title')}</h2>
                 {editable && !editing && (
-                    <Button variant="outline" size="sm" className="gap-1" onClick={startEdit}><Pencil className="size-4" aria-hidden /> {t('common.edit')}</Button>
+                    <Button variant="outline" size="sm" onClick={startEdit}><Pencil className="size-4" aria-hidden /> {t('common.edit')}</Button>
                 )}
             </header>
             <div className="p-4">

@@ -237,7 +237,7 @@ export default function ProfilePage() {
                 {!mfaEnabled && !mfaSetup && (
                     <div className="space-y-3">
                         <p className="text-sm text-muted-foreground">{t('profilePage.mfa_intro')}</p>
-                        <Button variant="outline" className="gap-2" onClick={startSetup}>
+                        <Button variant="outline" onClick={startSetup}>
                             <QrCode className="size-4" /> {t('profilePage.mfa_setup')}
                         </Button>
                     </div>
@@ -273,7 +273,7 @@ export default function ProfilePage() {
                                 className="font-mono text-center tracking-widest"
                                 autoComplete="one-time-code"
                             />
-                            <Button onClick={enableMFA} disabled={mfaCode.length !== 6} className="gap-2">
+                            <Button onClick={enableMFA} disabled={mfaCode.length !== 6}>
                                 <ShieldCheck className="size-4" /> {t('profilePage.mfa_enable')}
                             </Button>
                         </div>
@@ -300,7 +300,7 @@ export default function ProfilePage() {
                         <p className="text-sm text-muted-foreground">{t('profilePage.mfa_disable_hint')}</p>
                         <div className="flex flex-col gap-2 sm:flex-row">
                             <Input type="password" placeholder={t('profilePage.current_password')} value={disablePw} onChange={e => setDisablePw(e.target.value)} />
-                            <Button variant="destructive" onClick={disableMFA} disabled={!disablePw} className="gap-2 shrink-0">
+                            <Button variant="destructive" onClick={disableMFA} disabled={!disablePw} className="shrink-0">
                                 <ShieldOff className="size-4" /> {t('profilePage.mfa_disable')}
                             </Button>
                         </div>

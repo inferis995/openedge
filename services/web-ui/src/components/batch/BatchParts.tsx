@@ -79,7 +79,7 @@ export function CommandBar({ batch, size = 'default', onDone, disabled }: {
                         <Button variant="outline" onClick={() => setAsking(null)}>{t('common.cancel')}</Button>
                         <Button variant={style?.variant === 'destructive' ? 'destructive' : 'default'} disabled={run.isPending}
                             onClick={() => asking && run.mutate({ c: asking, r: reason.trim() })}>
-                            {run.isPending && <Loader2 className="mr-2 size-4 animate-spin" />}
+                            {run.isPending && <Loader2 className="size-4 animate-spin" />}
                             {asking && t(`batch.command.${asking}`)}
                         </Button>
                     </DialogFooter>
@@ -141,7 +141,7 @@ export function PhaseCard({ p, batch, params, compact, onConfirm }: {
                     {(c.prompt || p.definition.instructions) && <p className="text-sm">{c.prompt || p.definition.instructions}</p>}
                     {onConfirm && (batch.status === 'running' || batch.status === 'paused') && (
                         <Button size={compact ? 'lg' : 'sm'} className={cn('w-full', compact && 'h-14 text-lg')} onClick={() => onConfirm(p)} data-testid={`confirm-${p.key}`}>
-                            <PenLine className="mr-2 size-4" />{t('batch.confirm_phase')}
+                            <PenLine className="size-4" />{t('batch.confirm_phase')}
                         </Button>
                     )}
                 </div>
@@ -243,7 +243,7 @@ export function ConfirmDialog({ batch, phase, onClose }: { batch: Batch; phase: 
                     </div>
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
-                        <Button type="submit" disabled={missing || go.isPending}>{go.isPending && <Loader2 className="mr-2 size-4 animate-spin" />}{t('batch.confirm_phase')}</Button>
+                        <Button type="submit" disabled={missing || go.isPending}>{go.isPending && <Loader2 className="size-4 animate-spin" />}{t('batch.confirm_phase')}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>

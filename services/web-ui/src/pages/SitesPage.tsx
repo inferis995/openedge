@@ -126,7 +126,7 @@ const SitesPage = () => {
                     <>
                         <Dialog open={isOpen} onOpenChange={setIsOpen}>
                             <DialogTrigger asChild>
-                                <Button className="gap-2">
+                                <Button>
                                     <Plus size={16} /> {t('sites.add')}
                                 </Button>
                             </DialogTrigger>

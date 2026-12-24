@@ -82,7 +82,7 @@ function ActionsTab() {
                         {a.scoped && (
                             <div className="mt-2 flex items-center gap-2 text-sm">
                                 <span className="text-muted-foreground">{t('compliance.actions.gxp_tags')}</span>
-                                <Input className="h-8 max-w-xs" disabled={!isAdmin()} defaultValue={s.tag_ids.join(', ')} placeholder={t('compliance.actions.all_tags')}
+                                <Input className="max-w-xs" disabled={!isAdmin()} defaultValue={s.tag_ids.join(', ')} placeholder={t('compliance.actions.all_tags')}
                                     onBlur={(e) => {
                                         const ids = e.target.value.split(/[,\s]+/).filter(Boolean).map(Number).filter((n) => Number.isInteger(n) && n > 0);
                                         if (ids.join(',') !== s.tag_ids.join(',')) set({ tag_ids: ids });
@@ -135,7 +135,7 @@ function PolicyForm({ initial, sharedAccounts }: { initial: AccountPolicy; share
                 <Switch checked={p.forbid_shared_accounts} onCheckedChange={(v) => setP({ ...p, forbid_shared_accounts: v })} />
                 {t('compliance.policy.forbid_shared')}
             </label>
-            <Button className="gap-2" onClick={() => save.mutate()}><Save size={16} /> {t('common.save')}</Button>
+            <Button onClick={() => save.mutate()}><Save size={16} /> {t('common.save')}</Button>
             <div className="rounded-lg border p-3">
                 <div className="mb-2 font-medium">{t('compliance.policy.shared_accounts')}</div>
                 <p className="mb-2 text-sm text-muted-foreground">{t('compliance.policy.shared_help')}</p>
@@ -173,7 +173,7 @@ function ReviewsTab() {
         <div className="space-y-3">
             <div className="flex items-center justify-between">
                 <p className="text-sm text-muted-foreground">{t('compliance.reviews.help')}</p>
-                <Button variant="outline" className="gap-2" onClick={() => create.mutate()}><Plus size={16} /> {t('compliance.reviews.new')}</Button>
+                <Button variant="outline" onClick={() => create.mutate()}><Plus size={16} /> {t('compliance.reviews.new')}</Button>
             </div>
             {reviewsLoading ? <PageSkeleton variant="table" rows={3} /> : reviewsError ? <ErrorState error={reviewsError} onRetry={() => void refetchReviews()} /> : list.length === 0 ? <EmptyState icon={UserCheck} title={t('compliance.reviews.empty')} description={t('vx.reviews.empty_hint')} /> : (
                 <Table>
@@ -232,7 +232,7 @@ function ReviewsTab() {
                     )}
                     <DialogFooter>
                         {review?.status === 'open' && (
-                            <Button className="gap-2" onClick={() => sign.mutate()} disabled={sign.isPending}><PenLine size={16} /> {t('compliance.reviews.sign')}</Button>
+                            <Button onClick={() => sign.mutate()} disabled={sign.isPending}><PenLine size={16} /> {t('compliance.reviews.sign')}</Button>
                         )}
                     </DialogFooter>
                 </DialogContent>
@@ -259,7 +259,7 @@ const SignaturesPage = () => {
                 icon={PenLine}
                 description={t('compliance.signatures.subtitle')}
                 actions={<>
-                <Button variant="outline" className="gap-2" onClick={download}><Download size={16} /> CSV</Button>
+                <Button variant="outline" onClick={download}><Download size={16} /> CSV</Button>
                 </>}
             />
             <Tabs defaultValue="signatures">

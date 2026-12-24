@@ -189,8 +189,8 @@ export default function EnergyDashboardPage() {
             icon={Zap}
             description={t('vx.energy.help')}
             secondaryActions={<>
-                <Button asChild variant="outline" size="sm" className="gap-1"><Link to="/energy/meters"><Network size={16} /> {t('vx.energy.meters_link')}</Link></Button>
-                <Button asChild variant="ghost" size="sm" className="gap-1"><Link to="/settings/modules/energy"><Settings2 size={16} /> {t('vx.energy.settings_link')}</Link></Button>
+                <Button asChild variant="outline" size="sm"><Link to="/energy/meters"><Network size={16} /> {t('vx.energy.meters_link')}</Link></Button>
+                <Button asChild variant="ghost" size="sm"><Link to="/settings/modules/energy"><Settings2 size={16} /> {t('vx.energy.settings_link')}</Link></Button>
             </>}
         />
     );
@@ -396,8 +396,8 @@ export default function EnergyDashboardPage() {
 
                     <Section title={t('energy.co2_title')} description={t('vx.energy.co2_help')}
                         actions={<>
-                            <Button variant="outline" size="sm" className="gap-1" onClick={() => void exportCO2('csv')}><Download size={16} /> CSV</Button>
-                            <Button variant="outline" size="sm" className="gap-1" onClick={() => void exportCO2('xlsx')}><Download size={16} /> Excel</Button>
+                            <Button variant="outline" size="sm" onClick={() => void exportCO2('csv')}><Download size={16} /> CSV</Button>
+                            <Button variant="outline" size="sm" onClick={() => void exportCO2('xlsx')}><Download size={16} /> Excel</Button>
                         </>}>
                         <div className="grid gap-3 sm:grid-cols-3">
                             <Tile label={t('energy.scope1')} value={fmt(co2?.scope1_t, 2, lang)} unit="t CO₂" hint={periodLabel} help={t('vx.energy.kpi.scope1')} />

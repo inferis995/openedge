@@ -102,8 +102,8 @@ export default function OtAssetDetailPage() {
                 <div className="space-y-4">
                     <PageHeader title={a.name} icon={Boxes} breadcrumbs={[{ label: t('ota.title'), to: '/ot/assets' }, { label: a.name }]}
                         description={[t(`ota.role.${a.role}`, { defaultValue: a.role }), a.zone_name, a.ip].filter(Boolean).join(' · ')}
-                        secondaryActions={writer ? <Button variant="ghost" size="sm" onClick={() => void del()}><Trash2 className="mr-1 size-4" aria-hidden />{t('common.delete')}</Button> : undefined}
-                        actions={writer && !editing ? <Button size="sm" onClick={() => setEditing(true)}><Pencil className="mr-1 size-4" aria-hidden />{t('common.edit')}</Button> : undefined}>
+                        secondaryActions={writer ? <Button variant="ghost" size="sm" onClick={() => void del()}><Trash2 className="size-4" aria-hidden />{t('common.delete')}</Button> : undefined}
+                        actions={writer && !editing ? <Button size="sm" onClick={() => setEditing(true)}><Pencil className="size-4" aria-hidden />{t('common.edit')}</Button> : undefined}>
                         <div className="mt-2 flex flex-wrap items-center gap-2">
                             <StatusBadge tone={a.lifecycle === 'in_service' ? 'good' : 'neutral'}>{t(`ota.lifecycle.${a.lifecycle}`)}</StatusBadge>
                             <SourceBadges sources={a.sources} />
@@ -124,8 +124,8 @@ export default function OtAssetDetailPage() {
                                     <span>→ <b>{p.value}</b></span>
                                     <span className="text-xs text-muted-foreground">({t(`ota.source.${p.source}`, { defaultValue: p.source })}, {fmt(p.at)})</span>
                                     {writer && <>
-                                        <Button size="sm" variant="outline" onClick={() => resolve.mutate({ field: f, source: p.source, action: 'accept' })}><Check className="mr-1 size-4" aria-hidden />{t('ota.accept')}</Button>
-                                        <Button size="sm" variant="ghost" onClick={() => resolve.mutate({ field: f, source: p.source, action: 'dismiss' })}><X className="mr-1 size-4" aria-hidden />{t('ota.ignore')}</Button>
+                                        <Button size="sm" variant="outline" onClick={() => resolve.mutate({ field: f, source: p.source, action: 'accept' })}><Check className="size-4" aria-hidden />{t('ota.accept')}</Button>
+                                        <Button size="sm" variant="ghost" onClick={() => resolve.mutate({ field: f, source: p.source, action: 'dismiss' })}><X className="size-4" aria-hidden />{t('ota.ignore')}</Button>
                                     </>}
                                 </li>
                             )))}</ul>
@@ -161,7 +161,7 @@ export default function OtAssetDetailPage() {
                                                         {ROLES.map((r) => <option key={r} value={r}>{t(`ota.role.${r}`)}</option>)}
                                                     </NativeSelect>
                                                 ) : (
-                                                    <Input aria-label={fieldLabel(f)} className="h-8" value={String(val(f) ?? '')} onChange={(e) => setDraft((d) => ({ ...d, [f]: e.target.value }))} />
+                                                    <Input aria-label={fieldLabel(f)} value={String(val(f) ?? '')} onChange={(e) => setDraft((d) => ({ ...d, [f]: e.target.value }))} />
                                                 )) : <span className={f === 'ip' || f === 'mac' ? 'font-mono text-xs' : ''}>{f === 'role' ? t(`ota.role.${a.role}`) : String(a[f] || '—')}</span>}
                                             </dd>
                                         </div>
@@ -196,7 +196,7 @@ export default function OtAssetDetailPage() {
                                             {['in_service', 'spare', 'decommissioned'].map((l) => <option key={l} value={l}>{t(`ota.lifecycle.${l}`)}</option>)}
                                         </NativeSelect>) : t(`ota.lifecycle.${a.lifecycle}`)}</dd></div>
                                 <div><dt className="text-xs text-muted-foreground">{fieldLabel('end_of_support')}</dt><dd className="text-sm">
-                                    {editing ? <Input type="date" aria-label={fieldLabel('end_of_support')} className="h-8" value={String(val('end_of_support') ?? '')}
+                                    {editing ? <Input type="date" aria-label={fieldLabel('end_of_support')} value={String(val('end_of_support') ?? '')}
                                         onChange={(e) => setDraft((d) => ({ ...d, end_of_support: e.target.value }))} /> : (a.end_of_support ?? '—')}</dd></div>
                                 <div><dt className="text-xs text-muted-foreground">{t('ota.place')}</dt><dd className="text-sm">
                                     {editing ? (
