@@ -150,8 +150,10 @@ func (e *Engine) write(ctx context.Context, path string, recipients []age.Recipi
 	if err != nil {
 		return err
 	}
+	cmd.Env = append(cmd.Env, "PGAPPNAME="+dumpApp)
 	var words lastWords
 	cmd.Stderr = &words
+	defer e.giveWay(ctx)()
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("pg_dump: %w", err)
 	}

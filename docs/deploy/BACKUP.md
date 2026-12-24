@@ -27,6 +27,10 @@ nel database non si leggono più.
 - Un backup o un ripristino per volta. In una coppia ad alta affidabilità i
   backup li fa solo il server attivo, sul proprio disco: con una copia remota
   si trovano nello stesso posto quelli di tutti e due.
+- Mentre un backup legge il database, la conservazione e la compressione dello
+  storico aspettano e ripartono entro 10 minuti dalla fine: insieme a un backup
+  fermerebbero letture e scritture dei tag fino alla sua fine. Vale anche per
+  `scripts/backup.sh`.
 
 ## I file
 
