@@ -2,6 +2,7 @@ package equipment
 
 import (
 	"encoding/json"
+	"reflect"
 	"testing"
 )
 
@@ -258,4 +259,20 @@ func TestAPlainStateIsNoLightNorConveyor(t *testing.T) {
 			}
 		}
 	}
+}
+
+// A conveyor's symbol shows a warning and a fault only on the values it is
+// told: the state of a line drawn from the template has them.
+func TestConveyorStateHasItsWarningAndFault(t *testing.T) {
+	tpl, _ := Find("conveyor_line")
+	for _, x := range Layout(&tpl, map[string]Bound{"state": {TagID: 7}}, "Nastro 4") {
+		if x.Type != "conveyor" {
+			continue
+		}
+		if !reflect.DeepEqual(x.Config["warnValues"], []int{2}) || !reflect.DeepEqual(x.Config["faultValues"], []int{3}) {
+			t.Errorf("config %+v", x.Config)
+		}
+		return
+	}
+	t.Error("no conveyor drawn")
 }

@@ -204,7 +204,7 @@ func conveyorLine() Template {
 		Roles: []Role{
 			w(&Role{ID: "state", Label: "Stato linea", LabelEN: "Line state", Kinds: []Kind{MultiState, Binary, Analog}, Required: true,
 				Patterns: []string{conveyorName + `.{0,10}(stat[eou]|run|marcia)`, `stat[eou][a-z]*.{0,4}` + conveyorName}},
-				"conveyor", 80, 140, 300, 80, nil),
+				"conveyor", 80, 140, 300, 80, map[string]interface{}{"warnValues": []int{2}, "faultValues": []int{3}}),
 			w(&Role{ID: "rate", Label: "Pezzi all'ora", LabelEN: "Items per hour", Kinds: []Kind{Analog},
 				Patterns: []string{`(through.?put|cadenza|rate` + end + `)`, `(coll[io]|pacchi|pezzi|items?|parcels?|pallets?|pcs|pz).{0,5}[^a-z](h|hour|ora)` + end}},
 				"value", 460, 140, 140, 56, map[string]interface{}{"decimals": 0}),
