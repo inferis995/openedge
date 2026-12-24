@@ -351,6 +351,9 @@ func TestTotalBudget(t *testing.T) {
 	if math.Abs(*o.Q50-want) > 0.03*want || *o.Q10 >= *o.Q50 || *o.Q90 <= *o.Q50 {
 		t.Errorf("month: %.0f (%.0f to %.0f), want about %.0f", *o.Q50, *o.Q10, *o.Q90, want)
 	}
+	if n := len(o.Past); n < 2 || *o.Past[0].V != 0 || !o.Past[0].T.Equal(month) || math.Abs(*o.Past[n-1].V-*o.Ahead[0].Q50) > 1 || !o.Past[n-1].T.Equal(o.Ahead[0].T) {
+		t.Errorf("drawn from %+v to %+v", o.Past, o.Ahead[0])
+	}
 	if o.Previous == nil || math.Abs(*o.Previous-(22*100+9*30)) > 100 {
 		t.Errorf("October: %v", o.Previous)
 	}
@@ -409,4 +412,30 @@ func BenchmarkReach(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		h.Reach(ReachQuery{Target: -900})
 	}
+}
+
+// A level that swings every day gets to its target on a swing: the drawing
+// shows it there too, and not a day's end that is still short of it.
+func TestDrawingMeetsTheDate(t *testing.T) {
+	h, _ := known(func(_ *rand.Rand, _ time.Time, n int) []float64 {
+		v := make([]float64, n)
+		for i := range v {
+			v[i] = 100 + float64(i)/24 + 10*math.Sin(2*math.Pi*float64(i%24)/24)
+		}
+		return v
+	}, 1, 60, 0, false)
+	o := h.Reach(ReachQuery{Target: h.Values[len(h.Values)-1] + 40})
+	if o.P50 == nil {
+		t.Fatalf("%s", o.State)
+	}
+	for i := 1; i < len(o.Ahead); i++ {
+		if o.Ahead[i].T.Before(*o.P50) {
+			continue
+		}
+		if got := *o.Ahead[i].Q50; math.Abs(got-*o.Target) > 2.5 {
+			t.Errorf("on %v it is drawn at %.1f, the target is %.1f", o.Ahead[i].T, got, *o.Target)
+		}
+		return
+	}
+	t.Error("not drawn as far as the date")
 }

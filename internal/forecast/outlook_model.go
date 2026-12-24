@@ -439,6 +439,11 @@ type futures struct {
 	ends     [][]float64 // change so far, by path and day
 	hourly   [][]float64 // the same by hour, for the first fineDays
 	crossing []float64   // hours until the target, +Inf when never
+	// peak is the hour the day is usually nearest to the target, and peaks the
+	// change so far at that hour: a level that swings every day gets there on
+	// a swing, not at the end of a day.
+	peak  int
+	peaks [][]float64
 }
 
 // fineDays are drawn hour by hour in the chart.
@@ -464,7 +469,7 @@ func (h *habits) candidates(w time.Weekday) []int {
 func draw(p *past, h *habits, days int, shift, gap float64, dir Direction, seed int64) *futures {
 	f := &futures{p: p, h: h, days: days,
 		ends: make([][]float64, outlookPaths), hourly: make([][]float64, outlookPaths),
-		crossing: make([]float64, outlookPaths)}
+		crossing: make([]float64, outlookPaths), peak: h.peakHour(p, dir), peaks: make([][]float64, outlookPaths)}
 	var stand [7][]int
 	for w := range stand {
 		stand[w] = h.candidates(time.Weekday(w))
@@ -503,11 +508,35 @@ func draw(p *past, h *habits, days int, shift, gap float64, dir Direction, seed 
 					}
 				}
 			}
+			if f.peak < hoursPerDay-1 {
+				f.peaks[k] = append(f.peaks[k], x-h.off[pick]+d.at(f.peak, total, own, p.growing))
+			}
 			x += total
 			f.ends[k][j] = x
 		}
 	}
 	return f
+}
+
+// peakHour is the hour (0 to 23, from when the days are cut) the usual day is
+// nearest to a target in the direction dir.
+func (h *habits) peakHour(p *past, dir Direction) int {
+	best := hoursPerDay - 1
+	if p.growing || len(h.pool) == 0 {
+		return best
+	}
+	var usual [hoursPerDay]float64
+	for i := range h.pool {
+		for j, x := range h.pool[i].shape {
+			usual[j] += x * dir.sign()
+		}
+	}
+	for j, x := range usual {
+		if x > usual[best] {
+			best = j
+		}
+	}
+	return best
 }
 
 // at is the change by the end of hour i of a day like d, of which own was here

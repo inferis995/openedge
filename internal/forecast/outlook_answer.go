@@ -32,9 +32,8 @@ func (h *Hours) Reach(q ReachQuery) Outlook {
 	o := p.reach(q.Target, dir, q.Scale, h.Now)
 	lo, hi := spread(p.levels)
 	o.Low, o.High = finiteOrNil(lo), finiteOrNil(hi)
-	o.Skipped = p.skipped
-	if p.skipped > 0 {
-		o.LastSkipped = ptrTo(p.lastSkp)
+	if p.skipped > 0 && o.State != OutlookLearning {
+		o.Skipped, o.LastSkipped = p.skipped, ptrTo(p.lastSkp)
 	}
 	o.Past = p.drawLevels(h.Values[:n], o.lookBackHours())
 	return o
@@ -249,6 +248,7 @@ func (h *Hours) Total(q TotalQuery) Outlook {
 	soFar, _ := sum(q.From, p.end.Add(time.Hour))
 	o := p.total(q, soFar, soFar, h.Now)
 	o.Partial = p.start.After(q.From.Add(hoursPerDay * time.Hour))
+	o.Past = countUp(q.From, p.start, p.inc, func(i int) time.Time { return p.start.Add(time.Duration(i) * time.Hour) })
 	if before, whole := sum(periodBefore(q)); whole {
 		o.Previous = &before
 	}
@@ -280,10 +280,39 @@ func (d *Days) Total(q TotalQuery) Outlook {
 	done, _ := sum(q.From, p.end)
 	o := p.total(q, done, done+d.Today, d.Now)
 	o.Partial = first.After(q.From)
+	o.Past = countUp(q.From, first, d.Totals, func(i int) time.Time { return first.AddDate(0, 0, i) })
 	if before, whole := sum(periodBefore(q)); whole {
 		o.Previous = &before
 	}
 	return o
+}
+
+// chartPoints is about how many points a chart's past has.
+const chartPoints = 90
+
+// countUp is what was counted since the beginning of the period, drawn:
+// amounts[i] was added between at(i) and at(i+1).
+func countUp(from, start time.Time, amounts []float64, at func(i int) time.Time) []OutlookPoint {
+	if start.After(from) {
+		from = start
+	}
+	first := sort.Search(len(amounts), func(i int) bool { return !at(i).Before(from) })
+	if first == len(amounts) {
+		return nil
+	}
+	step := (len(amounts) - first + chartPoints - 1) / chartPoints
+	sum := 0.0
+	out := []OutlookPoint{{T: from, V: ptrTo(0.0)}}
+	for i := first; i < len(amounts); i++ {
+		if !math.IsNaN(amounts[i]) {
+			sum += amounts[i]
+		}
+		// Whole steps counted back from the latest one.
+		if (len(amounts)-1-i)%step == 0 {
+			out = append(out, OutlookPoint{T: at(i + 1), V: ptrTo(sum)})
+		}
+	}
+	return out
 }
 
 // periodBefore is the period before: the month before for a month, the same
@@ -417,22 +446,30 @@ func (f *futures) fan(o *Outlook, base, days float64) {
 	b := finiteOrNil(base)
 	o.Ahead = append(o.Ahead, OutlookPoint{T: f.p.end, Q10: b, Q50: b, Q90: b})
 	buf := make([]float64, len(f.ends))
+	// Day by day: at the hour of the day's swing towards the target.
+	early := float64(hoursPerDay - 1 - f.peak)
+	if fine {
+		early = 0
+	}
 	for x := step; ; x += step {
 		if x > hours {
-			if x-hours >= step {
+			if x-hours >= step || early > 0 {
 				break
 			}
 			x = hours
 		}
 		for k := range buf {
-			if i := int(x) - 1; fine && i < len(f.hourly[k]) {
+			switch i := int(x) - 1; {
+			case fine && i < len(f.hourly[k]):
 				buf[k] = base + f.hourly[k][i]
-			} else {
+			case early > 0:
+				buf[k] = base + f.peaks[k][int(x)/hoursPerDay-1]
+			default:
 				buf[k] = base + f.after(k, x)
 			}
 		}
 		sort.Float64s(buf)
-		o.Ahead = append(o.Ahead, OutlookPoint{T: f.p.end.Add(time.Duration(x) * time.Hour),
+		o.Ahead = append(o.Ahead, OutlookPoint{T: f.p.end.Add(time.Duration(x-early) * time.Hour),
 			Q10: finiteOrNil(quantile(buf, 0.1)), Q50: finiteOrNil(quantile(buf, 0.5)), Q90: finiteOrNil(quantile(buf, 0.9))})
 	}
 }
@@ -449,7 +486,7 @@ func (o *Outlook) lookBackHours() int {
 // drawLevels thins the last hours of a history to a chart's worth of points.
 func (p *past) drawLevels(v []float64, hours int) []OutlookPoint {
 	from := max(0, len(v)-hours)
-	step := max(1, (len(v)-from+89)/90)
+	step := max(1, (len(v)-from+chartPoints-1)/chartPoints)
 	var out []OutlookPoint
 	for i := len(v) - 1; i >= from; i -= step {
 		sum, n := 0.0, 0
