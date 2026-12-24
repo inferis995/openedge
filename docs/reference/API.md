@@ -181,7 +181,7 @@ GET /api/aiops/alarms/digest?hours=24
 
 ```
 GET  /health                              # Il processo è vivo (200 anche durante un aggiornamento del database)
-GET  /ready                              # Prontezza completa (schema del database, DB, Redis): 503 con il motivo finché le migrazioni non sono riuscite
+GET  /ready                              # 503 con il motivo senza database o Redis, o finché lo schema del database non è aggiornato; 200 con "degraded" e il motivo senza broker
 GET  /metrics                            # Metriche Prometheus
 
 # Tags
@@ -210,6 +210,8 @@ GET  /api/system/schema                  # Schema del database: stato, istruzion
 GET  /api/system/backup                  # Fa un backup e lo scarica
 GET  /api/system/backup/status           # Stato dei backup e operazione in corso
 POST /api/system/restore/start           # Ripristino (tutte le route: deploy/BACKUP.md)
+GET  /api/system/notifications/status    # Coda, invii ed errori di ogni canale di notifica
+POST /api/system/notifications/test      # Messaggio di prova su ogni canale attivo
 
 # Log di audit (solo amministratore globale)
 GET  /api/audit/logs                     # Registro delle azioni con filtri

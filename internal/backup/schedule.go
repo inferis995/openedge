@@ -279,6 +279,9 @@ var (
 	metricTestAt = promauto.NewGauge(prometheus.GaugeOpts{
 		Name: "openedge_backup_restore_test_last_success_timestamp_seconds", Help: "When a backup was last restored successfully in a test. 0: never.",
 	})
+	metricTestInterval = promauto.NewGauge(prometheus.GaugeOpts{
+		Name: "openedge_backup_restore_test_interval_seconds", Help: "How often a backup is restored in a test. 0: never.",
+	})
 	metricTestSeconds = promauto.NewGauge(prometheus.GaugeOpts{
 		Name: "openedge_backup_restore_test_duration_seconds", Help: "How long the last successful restore test took.",
 	})
@@ -289,6 +292,7 @@ func (e *Engine) observe(ctx context.Context) {
 	if s, err := LoadSettings(ctx, e.DB); err == nil {
 		metricEnabled.Set(b2f(s.Enabled))
 		metricInterval.Set(longestWait(s.Schedule, e.now(), Location()).Seconds())
+		metricTestInterval.Set(testInterval(s.Test).Seconds())
 		var missing float64
 		if s.S3.Enabled {
 			err = e.DB.QueryRowContext(ctx, `SELECT count(*) FROM backup_catalog
@@ -313,6 +317,18 @@ func (e *Engine) observe(ctx context.Context) {
 			metricTestSeconds.Set(test.Report.Seconds)
 		}
 	}
+}
+
+// testInterval is the longest wait between two restore tests, 0 when they are
+// off.
+func testInterval(every string) time.Duration {
+	switch every {
+	case TestWeekly:
+		return 7 * 24 * time.Hour
+	case TestMonthly:
+		return 31 * 24 * time.Hour
+	}
+	return 0
 }
 
 // longestWait is the longest gap of a schedule over the coming month: a day

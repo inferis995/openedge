@@ -160,6 +160,7 @@ che NIS2 e le normative di settore chiedono (`GET /api/system/backup/runs`).
 | `openedge_backup_last_run_failed` | 1 se l'ultimo backup non è riuscito |
 | `openedge_backup_interval_seconds` | l'attesa più lunga tra due backup prevista dall'orario |
 | `openedge_backup_offsite_missing` | backup degli ultimi 7 giorni senza copia remota |
+| `openedge_backup_restore_test_interval_seconds` | ogni quanto si fa la prova di ripristino (0: disattivata) |
 | `openedge_backup_restore_test_last_success_timestamp_seconds` | ultima prova di ripristino riuscita |
 | `openedge_backup_restore_test_duration_seconds` | quanto è durata |
 

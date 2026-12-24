@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
+	"github.com/ralph/industrial-edge-middleware/internal/configwatch"
 	"github.com/ralph/industrial-edge-middleware/internal/db"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
@@ -245,21 +246,17 @@ func main() {
 	driver.pub = sparkplug.NewPublisher(mqttClient, &sparkplug.Setup{MQTT: mqttCfg, Mode: driver.publishMode})
 
 	// Load initial configuration
+	watch := configwatch.New(database, gatewayID)
 	if err := driver.loadConfig(); err != nil {
 		log.Fatalf("Failed to load gateway configuration: %v", err)
 	}
 
 	// Subscribe to reload command
 	reloadTopic := fmt.Sprintf("sys/command/reload/%d", gatewayID)
-	if err := mqttClient.Subscribe(reloadTopic, driver.handleReloadCommand); err != nil {
+	if err := mqttClient.Subscribe(reloadTopic, watch.Start(driver.handleReloadCommand, driver.settingsManager.Load)); err != nil {
 		log.Fatalf("Failed to subscribe to reload topic: %v", err)
 	}
 	log.Printf("Subscribed to reload topic: %s", reloadTopic)
-
-	// Also subscribe to wildcard reload
-	if err := mqttClient.Subscribe("sys/command/reload/+", driver.handleReloadCommand); err != nil {
-		log.Printf("Warning: Failed to subscribe to wildcard reload topic: %v", err)
-	}
 
 	// Subscribe to write commands
 	writeTopic := fmt.Sprintf("cmd/write/%d", gatewayID)
@@ -364,6 +361,9 @@ func (d *Driver) loadConfig() error {
 			return fmt.Errorf("failed to scan tag: %w", err)
 		}
 		tags = append(tags, tag)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("failed to load tags: %w", err)
 	}
 
 	unsTopics, unsErr := d.pub.Load(context.Background(), d.database, d.gatewayID)

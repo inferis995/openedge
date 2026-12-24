@@ -280,6 +280,22 @@ quale; il suo log, appena prima dell'ultimo avvio, dice perché. Con
 `OOMKilled` vero (`docker inspect <container> --format '{{.State.OOMKilled}}'`)
 manca memoria: alzare il suo `*_MEM_LIMIT` in `.env`.
 
+#### SchemaIncomplete
+
+L'aggiornamento del database non è finito: i dati si leggono e si raccolgono,
+le modifiche sono rifiutate. core-api ritenta da solo. Impostazioni →
+Diagnostica, riquadro *Schema del database*, dice quali istruzioni sono fallite
+e perché: di solito un programma che tiene bloccata una tabella
+([LongTransaction](#longtransaction)) o il disco pieno. Vedere
+[DEPLOYMENT.md](DEPLOYMENT.md), "Schema del database e migrazioni".
+
+#### AuditRecordsNotStored
+
+Il database non ha accettato delle registrazioni di audit nemmeno dopo un
+minuto di tentativi. Sono intere nel log di core-api, e il log ruota: salvarle
+subito con `docker logs openedge-core-api 2>&1 | grep 'AUDIT RECORD NOT STORED' > audit-mancanti.log`.
+Poi guardare perché: database fermo o disco pieno.
+
 ### Storico
 
 #### HistorianDown
@@ -357,8 +373,8 @@ silenziare l'avviso in Alertmanager.
 
 #### BackupFailed
 
-Impostazioni → Backup dice perché: disco pieno, cartella non scrivibile, o la
-copia su un altro server che non è riuscita. Correggere e avviarne uno a mano.
+Impostazioni → Backup dice perché: di solito disco pieno o cartella non
+scrivibile. Correggere e avviarne uno a mano.
 
 #### BackupStale
 
@@ -371,6 +387,18 @@ pianificazione.
 Non è mai stato fatto un backup. Avviarne uno da Impostazioni → Backup e
 leggere l'esito. Gli script dal server (`make backup-now`) non contano: questo
 avviso guarda i backup automatici.
+
+#### BackupNotCopied
+
+I backup ci sono, la copia sullo spazio S3 no. Impostazioni → Backup, *Prova
+la connessione*, dice perché: chiavi scadute, spazio finito, rete. La copia
+viene ritentata per 7 giorni.
+
+#### RestoreTestOverdue
+
+La prova di ripristino automatica non riesce o viene saltata da troppo tempo.
+Impostazioni → Backup ne mostra l'esito; se manca spazio per una seconda copia
+del database, la si può fare altrove con `make restore-test`.
 
 ### Certificato (VPS)
 

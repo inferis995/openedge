@@ -338,6 +338,9 @@ func (s *Service) EnqueueDue(ctx context.Context) (int, error) {
 		}
 		list = append(list, d)
 	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
 	_ = rows.Close()
 	n := 0
 	for _, d := range list {
@@ -557,6 +560,9 @@ func (s *Service) recipientAddresses(ctx context.Context, orgID int, r Recipient
 				add(e)
 			}
 		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
 		_ = rows.Close()
 	}
 	for _, e := range r.Emails {
@@ -653,13 +659,13 @@ func humanSize(n int) string {
 func (s *Service) Cleanup(ctx context.Context) {
 	res, err := s.DB.ExecContext(ctx, `DELETE FROM report_archive a
 		USING organizations o LEFT JOIN report_settings rs ON rs.org_id = o.id
-		WHERE a.org_id = o.id AND a.created_at < $1 - make_interval(days => COALESCE(rs.retention_days, 365))`, s.now())
+		WHERE a.org_id = o.id AND a.created_at < $1::timestamptz - make_interval(days => COALESCE(rs.retention_days, 365))`, s.now())
 	if err != nil {
 		log.Printf("[REPORTS] archive retention: %v", err)
 	} else if n, _ := res.RowsAffected(); n > 0 {
 		log.Printf("[REPORTS] %d archived report(s) past retention removed", n)
 	}
-	if _, err := s.DB.ExecContext(ctx, `DELETE FROM report_jobs WHERE status IN ('done', 'failed') AND created_at < $1 - INTERVAL '90 days'`,
+	if _, err := s.DB.ExecContext(ctx, `DELETE FROM report_jobs WHERE status IN ('done', 'failed') AND created_at < $1::timestamptz - INTERVAL '90 days'`,
 		s.now()); err != nil {
 		log.Printf("[REPORTS] job cleanup: %v", err)
 	}

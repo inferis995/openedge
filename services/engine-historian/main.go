@@ -370,7 +370,7 @@ func main() {
 
 	h := service.history.health
 	h.disk = service.history.disk
-	h.connected = mqttClient.IsConnectionOpen
+	h.connected = mqttClient.IsConnected
 	h.queue = func() (int, int) {
 		n, c := service.shards.queued()
 		return n + len(service.history.in), c + cap(service.history.in)
@@ -913,12 +913,13 @@ func (s *HistorianService) setupCloudClient() {
 	// Build into a local first and publish it only once connected, so the
 	// forwarding path never observes a half-initialised client.
 	cloud := mqtt.NewClient(mqtt.Config{
-		Host:     host,
-		Port:     port,
-		Scheme:   mqtt.SchemeForPort(port),
-		Username: username,
-		Password: password,
-		ClientID: cloudClientID,
+		Host:      host,
+		Port:      port,
+		Scheme:    mqtt.SchemeForPort(port),
+		Username:  username,
+		Password:  password,
+		ClientID:  cloudClientID,
+		Secondary: true, // not the platform's own broker
 	})
 
 	// Try to connect with retry logic (use a shorter timeout for cloud connection)
@@ -987,12 +988,13 @@ func (s *HistorianService) maintainCloudConnection(host string, port int, userna
 
 			cloudClientID := fmt.Sprintf("edge-sync-%d", time.Now().Unix())
 			cloud := mqtt.NewClient(mqtt.Config{
-				Host:     host,
-				Port:     port,
-				Scheme:   mqtt.SchemeForPort(port),
-				Username: username,
-				Password: password,
-				ClientID: cloudClientID,
+				Host:      host,
+				Port:      port,
+				Scheme:    mqtt.SchemeForPort(port),
+				Username:  username,
+				Password:  password,
+				ClientID:  cloudClientID,
+				Secondary: true, // not the platform's own broker
 			})
 
 			if err := cloud.Connect(); err != nil {

@@ -11,6 +11,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/assessment"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
@@ -98,7 +99,7 @@ func registerNIS2(router *gin.Engine, database *sql.DB, rs *reports.Service, nod
 		siemRoutes.POST("/destinations/:id/purge", sh.Purge)
 	}
 
-	go sender.Run(context.Background(), envDuration("OPENEDGE_SIEM_TICK", time.Second))
+	bg.Loop(context.Background(), "siem", func(ctx context.Context) { sender.Run(ctx, envDuration("OPENEDGE_SIEM_TICK", time.Second)) })
 	go nis2Every(database, node, "nis2-deadlines", envDuration("OPENEDGE_NIS2_TICK", time.Minute), func(ctx context.Context) {
 		res, err := st.RunDeadlines(ctx, modules.OrgsWithout(ctx, database, modules.NIS2Incidents), func(ctx context.Context, al *nis2.Alert) error {
 			return nis2Notify(ctx, database, al)

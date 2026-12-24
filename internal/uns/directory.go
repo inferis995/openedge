@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/topics"
 )
 
@@ -163,7 +164,9 @@ func (d *Directory) lookupWith(org int, find func(*orgTags) *Tag, good func(*Tag
 	case now.Sub(o.loaded) > d.TTL && !o.refreshing:
 		o.refreshing = true
 		go func() {
-			m, err := d.load(org)
+			var m map[int]*Tag
+			err := errors.New("the tag directory could not be read")
+			bg.Guard("tag directory", func() { m, err = d.load(org) })
 			o.mu.Lock()
 			defer o.mu.Unlock()
 			o.apply(m, err)

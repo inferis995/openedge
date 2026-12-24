@@ -107,3 +107,40 @@ tests:
           - {labels: '{alertname="ServiceRestarting", job="postgres"}', value: 1}
           - {labels: '{alertname="ServiceRestarting", job="redis"}', value: 1}
           - {labels: '{alertname="ServiceRestarting", job="mosquitto"}', value: 1}
+
+  - name: an upgrade of the database that takes ten minutes, and one that does not finish
+    interval: 1m
+    input_series:
+      - series: 'openedge_schema_ready{job="openedge-api"}'
+        values: '0x9 1x20 0x30'
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 29m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 47m
+        exp_samples: [{labels: '{alertname="SchemaIncomplete"}', value: 1}]
+
+  - name: an audit record that could not be stored, the first after a start
+    interval: 1m
+    input_series:
+      - series: 'openedge_audit_write_failures_total{job="openedge-api"}'
+        values: '0x9 1x200'
+      - series: 'openedge_audit_write_failures_total{job="openedge-api", instance="restarted"}'
+        values: '_x99 1x110'
+    promql_expr_test:
+      - expr: sum by (alertname) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 5m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 12m
+        exp_samples: [{labels: '{alertname="AuditRecordsNotStored"}', value: 1}]
+      - expr: *firing
+        eval_time: 85m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 105m
+        exp_samples: [{labels: '{alertname="AuditRecordsNotStored"}', value: 1}]
+      - expr: *firing
+        eval_time: 170m
+        exp_samples: []

@@ -6,6 +6,7 @@ import {
     allSettingsItems, findSettingsItem, scopeAllows, settingsLanding, SETTINGS_ROOT,
 } from '@/components/layout/navigation';
 import { useNavigation } from '@/hooks/useNavigation';
+import { PageErrorBoundary } from '@/components/ErrorBoundary';
 import { SettingsAreaProvider } from '@/components/settings/SettingsPageHeader';
 
 /**
@@ -77,7 +78,9 @@ export default function SettingsLayout() {
                 comfortable line length, tables still get the room. */}
             <div className="min-w-0 max-w-6xl space-y-6" data-settings-content>
                 <SettingsAreaProvider>
-                    <Outlet />
+                    <PageErrorBoundary resetKey={pathname}>
+                        <Outlet />
+                    </PageErrorBoundary>
                 </SettingsAreaProvider>
             </div>
         </div>

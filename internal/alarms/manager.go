@@ -91,6 +91,7 @@ type Manager struct {
 	samples      map[int]*sampleState              // tag_id -> health state, only for tags with a health rule
 	pendingIO    []alarmIO                         // ordered queue drained outside the lock
 	ioDraining   bool                              // a goroutine is inside drainIO
+	restored     bool                              // the alarms still open were read back
 	mu           sync.RWMutex
 
 	// OnAlarmEvent is called whenever an alarm state changes (e.g. triggered or cleared)
@@ -116,8 +117,7 @@ func NewManager(db *sql.DB, mqttClient MQTTPublisher, gatewayID int) *Manager {
 		m.store = &sqlStore{db: db}
 	}
 	m.loadGatewayContext()
-	m.LoadDefinitions()
-	m.loadActiveAlarmsFromDB()
+	m.LoadDefinitions() // and the alarms still open
 
 	return m
 }
@@ -130,10 +130,11 @@ func (m *Manager) loadActiveAlarmsFromDB() {
 	}
 
 	query := `
-		SELECT ae.id, ae.tag_id, ae.definition_id, ae.value_at_trigger, ae.trigger_time
+		SELECT ae.id, ae.tag_id, ae.definition_id, COALESCE(ae.value_at_trigger, 0), ae.trigger_time
 		FROM alarm_events ae
 		JOIN tags t ON ae.tag_id = t.id
-		WHERE t.gateway_id = $1 AND ae.status = 'ACTIVE'
+		WHERE t.gateway_id = $1 AND ae.status IN ('ACTIVE', 'ACKNOWLEDGED') AND ae.clear_time IS NULL
+		  AND ae.definition_id IS NOT NULL
 	`
 	rows, err := m.db.Query(query, m.gatewayID)
 	if err != nil {
@@ -142,19 +143,38 @@ func (m *Manager) loadActiveAlarmsFromDB() {
 	}
 	defer rows.Close()
 
+	type openAlarm struct {
+		eventID, tagID, defID int
+		triggerValue          float64
+		triggerTime           time.Time
+	}
+	var open []openAlarm
+	for rows.Next() {
+		var o openAlarm
+		if err = rows.Scan(&o.eventID, &o.tagID, &o.defID, &o.triggerValue, &o.triggerTime); err != nil {
+			break
+		}
+		open = append(open, o)
+	}
+	if err == nil {
+		err = rows.Err()
+	}
+	if err != nil {
+		// All or nothing: an alarm left out would never be cleared. The next
+		// LoadDefinitions tries again.
+		log.Printf("[ALARM-MANAGER] Error loading active alarms from DB: %v", err)
+		return
+	}
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.restored = true
 
 	count := 0
-	for rows.Next() {
-		var eventID int
-		var tagID int
-		var defID int
-		var triggerValue float64
-		var triggerTime time.Time
-
-		if err := rows.Scan(&eventID, &tagID, &defID, &triggerValue, &triggerTime); err != nil {
-			continue
+	for _, o := range open {
+		eventID, tagID, defID, triggerValue, triggerTime := o.eventID, o.tagID, o.defID, o.triggerValue, o.triggerTime
+		if m.activeTracks[tagID][defID] != nil {
+			continue // it fired again meanwhile, on the same row
 		}
 
 		// Find the definition for this alarm
@@ -228,14 +248,21 @@ func (m *Manager) LoadDefinitions() {
 	count := 0
 	for rows.Next() {
 		var d models.AlarmDefinition
-		err := rows.Scan(
+		if serr := rows.Scan(
 			&d.ID, &d.TagID, &d.AlarmType, &d.Threshold, &d.Deadband, &d.DelaySeconds,
 			&d.Severity, &d.Message, &d.Enabled,
-		)
-		if err == nil {
-			newDefs[d.TagID] = append(newDefs[d.TagID], d)
-			count++
+		); serr != nil {
+			log.Printf("[ALARM-MANAGER] A definition is not complete and is left out: %v", serr)
+			continue
 		}
+		newDefs[d.TagID] = append(newDefs[d.TagID], d)
+		count++
+	}
+	if err := rows.Err(); err != nil {
+		// Never a part of them: the alarms of the missing rules would be
+		// cleared, and the rules not watched until the next change.
+		log.Printf("[ALARM-MANAGER] Error loading definitions, keeping the current ones: %v", err)
+		return
 	}
 
 	m.mu.Lock()
@@ -276,6 +303,13 @@ func (m *Manager) LoadDefinitions() {
 	m.mu.Unlock()
 
 	m.drainIO()
+
+	m.mu.Lock()
+	restored := m.restored
+	m.mu.Unlock()
+	if !restored {
+		m.loadActiveAlarmsFromDB()
+	}
 
 	log.Printf("[ALARM-MANAGER] Loaded %d active alarm rules for %d tags", count, len(newDefs))
 }

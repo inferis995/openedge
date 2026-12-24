@@ -116,6 +116,15 @@ api() { # api METHOD PATH [BODY] -> prints HTTP status
 		-H 'Content-Type: application/json' -H 'X-Organization-ID: 2' ${3:+-d "$3"}
 }
 json() { python3 -c "import sys,json; print(json.load(open('$WORK/last.json'))$1)"; }
+# The API answers before its audit record is stored: wait for it (5 s at most)
+# before a check that reads it.
+audited() { # audited "condition on audit_logs"
+	for _ in $(seq 20); do
+		[ "$(psql -h 127.0.0.1 -U "$PGUSER" -d "$DB" -tAc "SELECT EXISTS (SELECT 1 FROM audit_logs WHERE $1)")" = t ] && return 0
+		sleep 0.25
+	done
+	return 0
+}
 write() { api POST "/tags/$1/write" "{\"value\":$2}"; }
 
 # A leftover run on these ports would answer instead of this one.

@@ -201,6 +201,10 @@ func (h *AuditHandler) GetAuditLogs(c *gin.Context) {
 
 		logs = append(logs, al)
 	}
+	if err := rows.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to read the audit log"})
+		return
+	}
 
 	if logs == nil {
 		logs = []AuditLog{}

@@ -344,8 +344,9 @@ Dichiararli al cliente invece di lasciarglieli scoprire:
   Convalida l'immagine rispetto a un prefisso consentito
   (`OTA_IMAGE_PREFIX`); il poller di aggiornamento HTTP, che verifica uno
   SHA-256, è il meccanismo da preferire.
-- **Un OTA fallito non fa rollback.** Segnala `apply_failed` e lascia in
-  esecuzione la versione precedente; il ripristino è manuale.
+- **Un OTA fallito non fa rollback.** Segnala `failed` e lascia in
+  esecuzione la versione precedente; il ripristino è manuale. La box non
+  riprova da sola: la release va approvata di nuovo.
 - **Nulla nella CI installa una edge box.** Le immagini che scarica sono
   verificate rispetto a ciò che il rilascio pubblica, ma `install.sh` /
   `install.ps1` non vengono mai eseguiti: installare una edge box su una
