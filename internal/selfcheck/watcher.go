@@ -91,7 +91,10 @@ type Status struct {
 	Since *time.Time `json:"since,omitempty"` // when the open problem started
 }
 
-type counter struct{ bad, good int }
+type counter struct {
+	bad, good int
+	since     time.Time // the first of the bad looks
+}
 
 // Watcher runs the checks and keeps what is broken.
 type Watcher struct {
@@ -191,13 +194,16 @@ func (w *Watcher) judge(c *Check, s *State, now time.Time) {
 		return
 	case s.Level > w.level(s.Key):
 		n.good = 0
+		if n.bad == 0 {
+			n.since = now
+		}
 		if n.bad++; n.bad < c.Raise {
 			return
 		}
 		// New, or worse than what was said: a problem that eases stays at its
 		// worst until it is over.
 		if p == nil {
-			p = &Problem{Key: s.Key, StartedAt: now.UTC().Truncate(time.Second)}
+			p = &Problem{Key: s.Key, StartedAt: n.since.UTC().Truncate(time.Second)}
 			w.open[s.Key] = p
 		}
 		p.level, p.Severity, p.Value, p.Message, p.saved = s.Level, s.Level.String(), s.Value, s.Message, false

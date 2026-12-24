@@ -213,7 +213,7 @@ func TestStoreAndBackupSettings(t *testing.T) {
 	w.Scan(ctx, start.Add(3*time.Hour))
 	expect(t, again, "resolved redis")
 	recent, err := store.Recent(ctx, 10)
-	if err != nil || len(recent) != 1 || recent[0].Value != "connection refused" || recent[0].ResolvedAt == nil || !recent[0].StartedAt.Equal(start.Add(90*time.Second)) {
+	if err != nil || len(recent) != 1 || recent[0].Value != "connection refused" || recent[0].ResolvedAt == nil || !recent[0].StartedAt.Equal(start) {
 		t.Fatalf("recent: %+v, %v", recent, err)
 	}
 
