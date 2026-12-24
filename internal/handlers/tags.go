@@ -119,10 +119,14 @@ func scanTag(row interface{ Scan(...any) error }, t *models.Tag) error {
 }
 
 // checkStoring checks how a tag is to be stored; mode and least are what it has
-// where nothing is given.
+// where one of the two is not given. When neither is, they are not judged: a
+// change of the name is not refused for them.
 func checkStoring(newMode *string, deadband *float64, newLeast *int, most models.OptionalInt, line *string, mode string, least int) error {
 	if err := models.CheckHistorizing(newMode, deadband, newLeast, most.Value, line); err != nil {
 		return err
+	}
+	if newMode == nil && newLeast == nil {
+		return nil
 	}
 	if newMode != nil {
 		mode = *newMode
