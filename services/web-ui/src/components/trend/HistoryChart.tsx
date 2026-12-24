@@ -24,6 +24,9 @@ import { useForecasts } from './useForecasts';
 const PERIODS = ['1h', '8h', '24h', '7d'] as const;
 const NO_TAGS = new Map();
 
+/** A state is a band, not a curve: it needs no more than this, with its time axis. */
+const BAND_HEIGHT = 130;
+
 /** The last hours of one tag, followed live: the trend's chart, small, with the way to the trend. */
 export function HistoryChart({ tagId, name, period: given, height = 220, forecast = false, className }: {
     tagId: number;
@@ -59,6 +62,7 @@ export function HistoryChart({ tagId, name, period: given, height = 220, forecas
         pens: namedPens([newPen(tagId, 0)], data.tags, NO_TAGS), layout: 'unit', scales: {}, highlighted: null, tz, lang, theme, plain: true,
         words: { yes: t('trendPage.state_yes'), no: t('trendPage.state_no'), none: t('trendPage.no_data'), doubtful: t('trendPage.doubtful') },
     }), [tagId, data.tags, tz, lang, theme, t]);
+    const banded = !!answer?.series.some(isState);
     const go = (at: number) => setFound(around(at, at));
     const shown = answer ? formatWindow(answer.start, answer.end, tz, lang) : '';
     return (
@@ -69,11 +73,11 @@ export function HistoryChart({ tagId, name, period: given, height = 220, forecas
                     <Segmented label={t('trendPage.period')} value={found ? '' : preset} onValueChange={v => { setFound(null); if (v) setPreset(v); }}
                         options={PERIODS.map(value => ({ value, label: t(`trendPage.short_${value}`) }))} />
                 )}
-                <Button variant="outline" size="sm" asChild>
+                <Button variant="outline" size="sm" className="ml-auto" asChild>
                     <Link to={trendUrl({ pens: [tagId], period, forecast })}>{t('trendPage.open_in_trend')}</Link>
                 </Button>
             </div>
-            <div ref={box.ref} style={{ height }} className="flex flex-col">
+            <div ref={box.ref} style={{ height: banded ? Math.min(height, BAND_HEIGHT) : height }} className="flex flex-col">
                 <TrendChart className="flex-1" stage={stage} spec={spec} label={t('trendPage.chart_label', { period: shown, pens: name })}>
                     <ChartNotices orgId={orgId ?? 0} ids={ids} answer={answer} error={data.error} loading={data.loading} fetching={data.fetching}
                         offline={live && !data.connected} tz={tz} onRetry={data.refetch} onGo={go} />
