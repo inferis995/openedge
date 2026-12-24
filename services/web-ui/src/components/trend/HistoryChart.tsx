@@ -43,7 +43,7 @@ export function HistoryChart({ tagId, name, period: given, height = 220, forecas
     const orgs = useQuery({ queryKey: ['organizations'], queryFn: organizationsApi.getAll, staleTime: 5 * 60_000 });
     const zone = orgs.data?.find(o => o.id === orgId)?.timezone;
     const theme = useChartTheme();
-    const box = useChartBox();
+    const { ref, points } = useChartBox();
     const [preset, setPreset] = useState<(typeof PERIODS)[number]>('24h');
     const [found, setFound] = useState<TrendPeriod | null>(null);
     const period = useMemo<TrendPeriod>(() => found ?? given ?? { preset }, [found, given, preset]);
@@ -51,7 +51,7 @@ export function HistoryChart({ tagId, name, period: given, height = 220, forecas
     const pens = useMemo(() => [{ id: tagId }], [tagId]);
     const ids = useMemo(() => [tagId], [tagId]);
     const [ahead, setAhead] = useState(0);
-    const data = useTrendData({ orgId, pens, period, live, points: box.points, tz: zone, ahead });
+    const data = useTrendData({ orgId, pens, period, live, points, tz: zone, ahead });
     const { stage, answer } = data;
     const tag = data.tags.get(tagId);
     const { end } = useForecasts(stage, orgId ?? 0, ids, forecast && !!tag && !isState(tag), answer);
@@ -77,7 +77,7 @@ export function HistoryChart({ tagId, name, period: given, height = 220, forecas
                     <Link to={trendUrl({ pens: [tagId], period, forecast })}>{t('trendPage.open_in_trend')}</Link>
                 </Button>
             </div>
-            <div ref={box.ref} style={{ height: banded ? Math.min(height, BAND_HEIGHT) : height }} className="flex flex-col">
+            <div ref={ref} style={{ height: banded ? Math.min(height, BAND_HEIGHT) : height }} className="flex flex-col">
                 <TrendChart className="flex-1" stage={stage} spec={spec} label={t('trendPage.chart_label', { period: shown, pens: name })}>
                     <ChartNotices orgId={orgId ?? 0} ids={ids} answer={answer} error={data.error} loading={data.loading} fetching={data.fetching}
                         offline={live && !data.connected} tz={tz} onRetry={data.refetch} onGo={go} />

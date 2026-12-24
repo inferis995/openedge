@@ -116,13 +116,6 @@ export function eachSegment(tr: Trace, from: number, to: number, f: Segment): vo
     }
 }
 
-/** Whether some of the readings on screen are doubtful. */
-export function doubtsIn(tr: Trace, from: number, to: number): boolean {
-    const { t, q } = tr.r;
-    for (let i = Math.max(0, lastAt(t, from)); i < t.length && t[i] < to; i++) if (q[i] === 1) return true;
-    return false;
-}
-
 /** The intervals with a value, cut to [from, to]: where one begins and ends. */
 export function eachInterval(tr: Trace, from: number, to: number, f: (i: number, t0: number, t1: number) => void): void {
     const iv = tr.intervals;

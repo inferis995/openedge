@@ -131,23 +131,18 @@ export function useTrendData({ orgId, pens, period, live, compare = 'off', point
 
     useEffect(() => {
         const old = stage.traces;
-        stage.traces = new Map((answer?.series ?? []).map(s => {
+        stage.show(new Map((answer?.series ?? []).map(s => {
             const line = pens.find(p => p.id === s.id)?.line;
             return [s.id, renewed(traceOf(s, answer as HistoryAnswer, line), live ? old.get(s.id) : undefined, (answer as HistoryAnswer).now)];
-        }));
-        stage.live = live;
-        stage.now = serverNow();
-        stage.changed();
+        })), live, serverNow());
         // Only a new answer: pens are the ones it was asked for.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [answer, stage, live]);
 
     useEffect(() => {
-        stage.others = new Map((overlaid?.answer.series ?? []).map(s => [
+        stage.lay(new Map((overlaid?.answer.series ?? []).map(s => [
             s.id, laidOver(traceOf(s, overlaid?.answer as HistoryAnswer, pens.find(p => p.id === s.id)?.line), overlaid?.shift.place ?? (t => t)),
-        ]));
-        stage.under = overlaid?.shift.under ?? null;
-        stage.changed();
+        ])), overlaid?.shift.under ?? null);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [overlaid, stage]);
 

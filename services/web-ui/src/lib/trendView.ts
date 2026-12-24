@@ -66,6 +66,14 @@ export function freeSlot(pens: Pick<PenView, 'slot'>[]): number {
     return s;
 }
 
+/** The first place with a colour that no other pen has: the same colour twice gets another dash. */
+export function slotOf(color: number, pen: Pick<PenView, 'id' | 'slot'>, all: Pick<PenView, 'id' | 'slot'>[]): number {
+    if (pen.slot % PEN_COLORS === color) return pen.slot;
+    let slot = color;
+    while (all.some(p => p.id !== pen.id && p.slot === slot)) slot += PEN_COLORS;
+    return slot;
+}
+
 export const newPen = (id: number, slot: number): PenView => ({ id, slot, hidden: false, width: 2, own: false, limits: false });
 
 const isCompare = (s: string | null): s is Compare =>

@@ -10,13 +10,17 @@ export interface TrendState {
     forward: Stop[];
     /** What "live" goes back to: the last period that followed the clock. */
     resume: PeriodPreset;
+    /** The user's own view, remembered; not one somebody else's link opened. */
+    own: boolean;
 }
 
 /** A period that was on screen. */
 type Stop = Pick<TrendView, 'period' | 'live'>;
 
 export type TrendAction =
-    | { type: 'open'; view: TrendView }
+    | { type: 'open'; view: TrendView; own: boolean }
+    /** From here on it is the user's. */
+    | { type: 'keep' }
     | { type: 'add'; ids: number[] }
     | { type: 'remove'; ids: number[] }
     | { type: 'pen'; id: number; change: Partial<Omit<PenView, 'id'>> }
@@ -41,8 +45,8 @@ export const MIN_SPAN = 10;
 export const MAX_SPAN = 20 * 366 * 86400e3;
 const REMEMBERED = 50;
 
-export const initialState = (view: TrendView = emptyView()): TrendState => ({
-    view, back: [], forward: [], resume: 'preset' in view.period && followsNow(view.period) ? view.period.preset : '24h',
+export const initialState = (view: TrendView = emptyView(), own = true): TrendState => ({
+    view, own, back: [], forward: [], resume: 'preset' in view.period && followsNow(view.period) ? view.period.preset : '24h',
 });
 
 const same = (a: Stop, b: Stop) => a.live === b.live && JSON.stringify(a.period) === JSON.stringify(b.period);
@@ -51,7 +55,7 @@ function goTo(s: TrendState, next: Stop): TrendState {
     const { period, live } = s.view;
     if (same(s.view, next)) return s;
     return {
-        view: { ...s.view, ...next },
+        ...s, view: { ...s.view, ...next },
         back: [...s.back.slice(1 - REMEMBERED), { period, live }],
         forward: [],
         resume: 'preset' in next.period && followsNow(next.period) ? next.period.preset : s.resume,
@@ -98,7 +102,8 @@ export function trendReducer(s: TrendState, a: TrendAction): TrendState {
     const set = (change: Partial<TrendView>): TrendState => ({ ...s, view: { ...s.view, ...change } });
     const { view } = s;
     switch (a.type) {
-        case 'open': return { ...initialState(a.view), back: s.back, forward: [] };
+        case 'open': return { ...initialState(a.view, a.own), back: s.back };
+        case 'keep': return { ...s, own: true };
         case 'add': {
             const pens = [...view.pens];
             for (const id of a.ids) {

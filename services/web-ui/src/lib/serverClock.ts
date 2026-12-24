@@ -4,10 +4,15 @@
  */
 let offset = 0;
 
-/** An answer said what time it was there; asked and heard are this machine's. */
+/**
+ * An answer said what time it was there, at some moment between asked and heard
+ * (this machine's). Kept as it was while that can be true: how long an answer
+ * takes is the journey, not the clock.
+ */
 export function heardClock(now: number, asked: number, heard: number): void {
-    if (Number.isFinite(now) && now > 0) offset = now - (asked + heard) / 2;
+    if (!Number.isFinite(now) || now <= 0) return;
+    const least = now - heard, most = now - asked;
+    if (offset < least || offset > most) offset = Math.round((least + most) / 2);
 }
 
-/** A few hundred milliseconds are the journey, not the clock. */
-export const serverNow = (): number => Date.now() + (Math.abs(offset) < 500 ? 0 : Math.round(offset));
+export const serverNow = (): number => Date.now() + offset;

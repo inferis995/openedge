@@ -10,17 +10,9 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { isState } from '@/lib/trendData';
-import { PEN_COLORS, type PenView, type ScaleMode } from '@/lib/trendView';
+import { PEN_COLORS, slotOf, type PenView, type ScaleMode } from '@/lib/trendView';
 import { colorOf, type ChartPen } from './chart/scene';
 import { ScaleEditor } from './ScaleEditor';
-
-/** The first place with this colour that no other pen has: the same colour twice gets another dash. */
-export function slotOf(color: number, pen: PenView, all: PenView[]): number {
-    if (pen.slot % PEN_COLORS === color) return pen.slot;
-    let slot = color;
-    while (all.some(p => p.id !== pen.id && p.slot === slot)) slot += PEN_COLORS;
-    return slot;
-}
 
 export function PenSettings({ pen, pens, series, tagLine, scale, range, shown, sharesScale, onChange, onScale }: {
     pen: ChartPen;

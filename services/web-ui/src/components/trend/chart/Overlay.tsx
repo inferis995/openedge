@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
+import { useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { usePhone } from '@/hooks/usePhone';
 import { isState } from '@/lib/trendData';
@@ -43,10 +43,14 @@ export function Tooltip({ stage, scene, spec }: { stage: Stage; scene: Scene; sp
     const brief = usePhone();
     const { cursor } = useStage(stage);
     const box = useRef<HTMLDivElement>(null);
-    const [size, setSize] = useState({ w: 240, h: 100 });
+    // Beside the pointer and inside the chart: that takes its size, which is of what it says.
     useLayoutEffect(() => {
         const el = box.current;
-        if (el && (Math.abs(el.offsetWidth - size.w) > 1 || Math.abs(el.offsetHeight - size.h) > 1)) setSize({ w: el.offsetWidth, h: el.offsetHeight });
+        if (!el || !cursor) return;
+        const x = xOf(scene, cursor.at);
+        const left = x + 16 + el.offsetWidth <= scene.width ? x + 16 : Math.max(4, x - 16 - el.offsetWidth);
+        const top = Math.min(Math.max(4, cursor.y + 16), Math.max(4, scene.height - el.offsetHeight - 4));
+        el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
     });
     if (!cursor || cursor.at < scene.window.from || cursor.at > scene.window.to) return null;
 
@@ -56,12 +60,9 @@ export function Tooltip({ stage, scene, spec }: { stage: Stage; scene: Scene; sp
     const rows = near.slice(0, TOOLTIP_ROWS), rest = shown.length - rows.length;
     const span = scene.window.to - scene.window.from;
     const fine = fineness(span, span / Math.max(1, ...shown.map(p => stage.traces.get(p.id)?.r.t.length ?? 0)) * 10);
-    const x = xOf(scene, cursor.at);
-    const left = x + 16 + size.w <= scene.width ? x + 16 : Math.max(4, x - 16 - size.w);
-    const top = Math.min(Math.max(4, cursor.y + 16), Math.max(4, scene.height - size.h - 4));
     return (
-        <div ref={box} aria-hidden="true" style={{ left, top }}
-            className="pointer-events-none absolute z-20 max-w-[min(26rem,calc(100%-0.5rem))] rounded-lg border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md">
+        <div ref={box} aria-hidden="true"
+            className="pointer-events-none absolute left-0 top-0 z-20 max-w-[min(26rem,calc(100%-0.5rem))] rounded-lg border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md">
             <p className="font-semibold">{formatInstant(cursor.at, spec.tz, spec.lang, fine, stage.now)}</p>
             {stage.under && (
                 <p className="text-muted-foreground">{t('trendPage.compared_with', { time: formatInstant(stage.under(cursor.at), spec.tz, spec.lang, fine, stage.now) })}</p>

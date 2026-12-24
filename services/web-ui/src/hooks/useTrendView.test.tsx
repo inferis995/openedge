@@ -26,7 +26,7 @@ describe('the view of the trend page', () => {
         a.unmount();
         const b = open(trendUrl({ pens: [9] }));
         expect(pens(b)).toEqual([9]);
-        expect(b.result.current.page.own).toBe(false);
+        expect(b.result.current.page.state.own).toBe(false);
         act(() => b.result.current.page.dispatch({ type: 'add', ids: [10] }));
         b.unmount();
         const c = open('/trend');
@@ -38,7 +38,7 @@ describe('the view of the trend page', () => {
     });
     it('of a link becomes the user\'s when it is kept', () => {
         const b = open(trendUrl({ pens: [9] }));
-        act(() => b.result.current.page.keep());
+        act(() => b.result.current.page.dispatch({ type: 'keep' }));
         b.unmount();
         expect(pens(open('/trend'))).toEqual([9]);
     });
@@ -47,10 +47,10 @@ describe('the view of the trend page', () => {
         act(() => a.result.current.page.dispatch({ type: 'add', ids: [1] }));
         act(() => { void a.result.current.go(trendUrl({ pens: [7], period: { preset: '1h' } })); });
         expect(pens(a)).toEqual([7]);
-        expect(a.result.current.page.own).toBe(false);
+        expect(a.result.current.page.state.own).toBe(false);
         act(() => { void a.result.current.go('/trend'); });
         expect(pens(a)).toEqual([1]);
-        expect(a.result.current.page.own).toBe(true);
+        expect(a.result.current.page.state.own).toBe(true);
     });
     it('of one organization is never shown in another, not even from the address left there', () => {
         const a = open('/trend', 2);

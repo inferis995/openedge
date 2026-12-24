@@ -30,7 +30,8 @@ import { cn } from '@/lib/utils';
 import { AnalysisPanel } from './AnalysisPanel';
 import { BottomPanel, Divider } from './BottomPanel';
 import { ChartHelp } from './ChartHelp';
-import { ChartNotices, NotStored, useSpan } from './ChartNotices';
+import { ChartNotices, NotStored } from './ChartNotices';
+import { useSpan } from './readingsThere';
 import { within } from './chart/gestures';
 import { colorOf, type ChartPen, type ChartSpec } from './chart/scene';
 import { TrendChart } from './chart/TrendChart';
@@ -58,7 +59,8 @@ const NO_MEASURE: Measure = { a: null, b: null };
 export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; userId: number | undefined; orgZone: string | undefined }) {
     const { t, i18n } = useTranslation();
     const lang = i18n.language;
-    const { state, dispatch, own, keep, mine, query } = useTrendView(orgId, userId);
+    const { state, dispatch, mine, query } = useTrendView(orgId, userId);
+    const { own } = state, keep = () => dispatch({ type: 'keep' });
     const { view } = state;
     const theme = useChartTheme();
     const phone = usePhone(), wide = useWide();
@@ -69,7 +71,7 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
     const root = useRef<HTMLDivElement>(null);
     const [full, toggleFull] = useFullscreen();
     const room = useRoom(root, 560, `${own}`);
-    const box = useChartBox();
+    const { ref: chartBox, points, scene, onScene } = useChartBox();
     const [picker, setPicker] = useKept('openedge.trend.tags', !view.pens.length);
     const [panel, setPanel] = useKept('openedge.trend.panel', AS_NEEDED);
     const [sheet, setSheet] = useState<'tags' | 'options' | null>(null);
@@ -86,7 +88,7 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
     const asked = useMemo(() => view.pens.map(p => ({ id: p.id, line: p.line })), [view.pens]);
     const ids = useMemo(() => view.pens.map(p => p.id), [view.pens]);
     const [ahead, setAhead] = useState(0);
-    const data = useTrendData({ orgId, pens: asked, period: view.period, live: view.live, compare: view.compare, points: box.points, tz: orgZone, ahead });
+    const data = useTrendData({ orgId, pens: asked, period: view.period, live: view.live, compare: view.compare, points, tz: orgZone, ahead });
     const { stage, answer } = data;
     const tz = data.tz ?? orgZone ?? 'UTC';
 
@@ -215,7 +217,7 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
     const liveSwitch = <LiveSwitch live={view.live} connected={data.connected} onLive={() => dispatch({ type: 'live', on: !view.live, window: nowWindow() })} />;
     const savedViews = (
         <SavedViews orgId={orgId} query={query} opened={opened} onOpened={setOpened}
-            onOpen={v => { const next = decodeView(new URLSearchParams(v.query)); if (next) { dispatch({ type: 'open', view: next }); keep(); setOpened(v); } }} />
+            onOpen={v => { const next = decodeView(new URLSearchParams(v.query)); if (next) { dispatch({ type: 'open', view: next, own: true }); setOpened(v); } }} />
     );
     const more = (
         <MoreActions actions={[
@@ -230,7 +232,7 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
         ]} />
     );
     const table: PenTableProps = {
-        stage, spec, tags: data.tags, paths, stats: stats.stats, statsError: !!(stats.error ?? data.error), otherStats: otherStats.stats, measure, between: between.stats, scales: box.scene,
+        stage, spec, tags: data.tags, paths, stats: stats.stats, statsError: !!(stats.error ?? data.error), otherStats: otherStats.stats, measure, between: between.stats, scales: scene,
         onPen: changePen, onScale: (key, mode) => dispatch({ type: 'scale', key, mode }), onRemove: id => dispatch({ type: 'remove', ids: [id] }),
         onMove: (id, to) => dispatch({ type: 'move', id, to }), onHighlight: setHighlighted,
     };
@@ -299,9 +301,9 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
                     ) : (
                         <>
                             <NotStored names={pens.filter(p => data.tags.get(p.id)?.historize === false).map(p => p.label)} />
-                            <div ref={box.ref} className={cn('flex min-h-0 flex-col', phone ? 'h-[58dvh] min-h-80' : 'flex-1')}>
+                            <div ref={chartBox} className={cn('flex min-h-0 flex-col', phone ? 'h-[58dvh] min-h-80' : 'flex-1')}>
                                 <TrendChart className="flex-1" stage={stage} spec={spec} label={label} marks={marks} markRows={markRows} onMark={goMark} measure={measure} onMeasure={setMeasure}
-                                    hand={hand} until={until} onLook={look} onBack={() => dispatch({ type: 'back' })} onStep={step} onZoom={zoom} onNote={newNote} onScene={box.onScene}>
+                                    hand={hand} until={until} onLook={look} onBack={() => dispatch({ type: 'back' })} onStep={step} onZoom={zoom} onNote={newNote} onScene={onScene}>
                                     <ChartNotices orgId={orgId} ids={visible.map(p => p.id)} answer={answer} error={data.error} loading={data.loading} fetching={data.fetching}
                                         offline={view.live && !data.connected} tz={tz} onRetry={data.refetch} onGo={go} />
                                     {!visible.length && <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">{t('trendPage.all_hidden')}</p>}

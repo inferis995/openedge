@@ -1,5 +1,5 @@
 import type { PenView, ScaleMode, TrendLayout } from './trendView';
-import { valueTicks, type Ticks } from './trendAxis';
+import { valueTicks } from './trendAxis';
 
 /**
  * How the chart is divided. A lane is a strip with its own scale; states have
@@ -80,8 +80,6 @@ export function scaleRange(mode: ScaleMode | undefined, values: Extent | null, t
     if (hi <= 0 && up > 0) up = 0;
     return [Number(down.toPrecision(12)), Number(up.toPrecision(12))];
 }
-
-export interface AxisColumn { scale: string; ticks: Ticks; labels: string[]; width: number }
 
 /** The scales written beside the chart: all of them, or the ones that fit, first the ones that matter. */
 export function axesThatFit<T extends { scale: string; width: number }>(columns: T[], first: string | null, room: number): T[] {

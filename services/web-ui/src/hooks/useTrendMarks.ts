@@ -76,20 +76,21 @@ export function useTrendMarks({ orgId, ids, gateways, answer, show, names }: {
         enabled: on && show.includes('notes'),
     });
 
+    const some = ids.length > 0, whose = gateways.join();
     const marks = useMemo(() => {
         const out: Mark[] = [];
         const none: never[] = [];
-        for (const a of show.includes('alarms') && ids.length ? alarms.data ?? none : none) out.push(alarmMark(a, names));
+        for (const a of show.includes('alarms') && some ? alarms.data ?? none : none) out.push(alarmMark(a, names));
         for (const o of show.includes('outages') && window ? outagesOf((events.data ?? none).filter(e => gateways.includes(e.gateway_id)), window) : none) {
             out.push({
                 id: `outage-${o.gateway}-${o.from}`, kind: 'outage', from: o.from, to: o.to, open: o.to === null, tone: o.status === 'error' ? 'warning' : 'neutral',
                 title: t(o.status === 'error' ? 'trendPage.outage_error' : 'trendPage.outage', { name: o.source }), text: '',
             });
         }
-        for (const n of show.includes('notes') && ids.length ? notes.data ?? none : none) out.push(noteMark(n, names, t('trendPage.note_all')));
+        for (const n of show.includes('notes') && some ? notes.data ?? none : none) out.push(noteMark(n, names, t('trendPage.note_all')));
         return out;
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [alarms.data, events.data, notes.data, show, names, t, gateways.join(), ids.length > 0]);
+    }, [alarms.data, events.data, notes.data, show, names, t, whose, some]);
 
     return {
         marks,

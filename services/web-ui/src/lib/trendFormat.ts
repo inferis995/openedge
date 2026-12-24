@@ -85,13 +85,6 @@ export function formatInstant(ms: number, tz: string, lang: string, fine: Fine =
 
 export const formatClock = (ms: number, tz: string, lang: string, fine: Fine): string => clock(lang, tz, 'none', fine).format(ms);
 
-const day = cached((lang: string, tz: string, year: string) => new Intl.DateTimeFormat(lang, {
-    timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } as const : {}),
-}));
-/** "gio 24 dic"; with the year when it is not this one. */
-export const formatDay = (ms: number, tz: string, lang: string, now = Date.now()): string =>
-    day(lang, tz, toWall(ms, tz).year !== toWall(now, tz).year ? 'y' : '').format(ms);
-
 /** "24/12 00:10 – 06:10": both dates when they differ. */
 export function formatWindow(from: number, to: number, tz: string, lang: string, now = Date.now()): string {
     const span = to - from;
@@ -128,3 +121,16 @@ export function formatInterval(every: string, lang: string): string {
 
 /** How finely an instant of a window is told: to the ms when the window is short or the readings are close. */
 export const fineness = (span: number, apart = Infinity): Fine => (span < 120e3 || apart < 1000 ? 'ms' : span < 2 * 86400e3 ? 'second' : 'minute');
+
+const two = (n: number) => String(n).padStart(2, '0');
+/** An instant on the plant's clock, as a datetime field wants it. */
+export function toField(ms: number, tz: string): string {
+    const w = toWall(ms, tz);
+    return `${w.year}-${two(w.month)}-${two(w.day)}T${two(w.hour)}:${two(w.minute)}:${two(w.second)}`;
+}
+export function fromField(s: string, tz: string): number | null {
+    const m = /^(\d{4,})-(\d\d)-(\d\d)T(\d\d):(\d\d)(?::(\d\d))?/.exec(s);
+    if (!m) return null;
+    const [year, month, day, hour, minute, second] = m.slice(1).map(x => Number(x ?? 0));
+    return fromWall({ year, month, day, hour, minute, second }, tz);
+}

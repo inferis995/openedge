@@ -51,6 +51,26 @@ export class Stage {
         this.changed('cursor');
     }
 
+    /** Another answer took the place of what was there. */
+    show(traces: Map<number, Trace>, live: boolean, now: number): void {
+        this.traces = traces;
+        this.live = live;
+        this.now = now;
+        this.changed();
+    }
+
+    /** The other period, or none. */
+    lay(others: Map<number, Trace>, under: Stage['under']): void {
+        this.others = others;
+        this.under = under;
+        this.changed();
+    }
+
+    foresee(forecasts: Map<number, ForecastCurve>): void {
+        this.forecasts = forecasts;
+        this.changed();
+    }
+
     /** Values of the live channel. true: something new was drawn. */
     receive(batch: ReadonlyMap<number, { value: unknown; timestamp: number; quality: number }>): boolean {
         let any = false;
@@ -76,10 +96,11 @@ export class Stage {
         this.changed();
     }
 
-    /** The last instant there is a value for: the end of the window, or as far as anybody knows. */
+    /** The last instant there is a value for: the end of the window, or live as far as anybody knows. */
     latest(id: number): number {
-        const tr = this.traces.get(id), end = this.live ? this.now : Math.min(this.window.to, this.now);
-        return tr ? knownUntil(tr, end) : end;
+        const tr = this.traces.get(id), end = Math.min(this.window.to, this.now);
+        // Live, what just came may be a little after the last tick of the clock.
+        return tr ? knownUntil(tr, this.live ? Infinity : end) : end;
     }
 
     /** A pen's value where the cursor is, or the last one. */

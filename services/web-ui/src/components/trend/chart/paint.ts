@@ -1,5 +1,5 @@
 import { CHART_FONT } from '@/hooks/useChartTheme';
-import { common, doubtsIn, gapsOf } from '@/lib/trendData';
+import { common, gapsOf, hasUncertain } from '@/lib/trendData';
 import { drawCurve, drawForecast, drawLimit, type Pencil } from './paintCurves';
 import { drawStates } from './paintStates';
 import { colorOf, rangeOf, xOf, yOf, type ChartPen, type ChartSpec, type Scene, type SceneData, type SceneLane } from './scene';
@@ -127,7 +127,7 @@ function paintNames(ctx: CanvasRenderingContext2D, s: Scene, lane: SceneLane, sp
         ctx.fillStyle = colorOf(spec.theme, pen.slot);
         ctx.fillRect(x, y - 2, 12, 4);
         const trace = data.traces.get(id);
-        const about = !trace ? '' : nothingIn(data, id) ? spec.words.none : doubtsIn(trace, s.window.from, s.window.to) ? spec.words.doubtful : '';
+        const about = !trace ? '' : nothingIn(data, id) ? spec.words.none : hasUncertain(trace, s.window.from, s.window.to) ? spec.words.doubtful : '';
         const text = fitted(ctx, about ? `${pen.label}, ${about}` : pen.label, room - 18);
         ctx.fillStyle = id === spec.highlighted ? spec.theme.text : spec.theme.muted;
         ctx.font = id === spec.highlighted ? STRONG : FONT;

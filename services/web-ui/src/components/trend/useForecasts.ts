@@ -18,12 +18,11 @@ export function useForecasts(stage: Stage, orgId: number, ids: number[], on: boo
     useEffect(() => {
         // Joined to the last value on screen: again whenever there is a newer answer.
         const known = new Set(answer?.series.map(s => s.id));
-        stage.forecasts = new Map((on ? data : []).filter(isDrawable).filter(fc => known.has(fc.tag_id)).map(fc => {
+        stage.foresee(new Map((on ? data : []).filter(isDrawable).filter(fc => known.has(fc.tag_id)).map(fc => {
             const tr = stage.traces.get(fc.tag_id);
             const v = tr && valueAt(tr, tr.known);
             return [fc.tag_id, forecastCurve(fc, lastReading(tr) ?? (tr && v && v.value !== null ? { time: tr.known, value: v.value } : null))];
-        }));
-        stage.changed();
+        })));
     }, [stage, on, data, answer]);
     return useMemo(() => ({
         end: on ? forecastEnd(data) : 0, found: data.filter(isDrawable).length, settled,

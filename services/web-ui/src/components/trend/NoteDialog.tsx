@@ -10,23 +10,9 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { confirmAction } from '@/lib/confirm';
-import { fromWall, toWall } from '@/lib/trendPeriod';
-import { zoneOf } from '@/lib/trendFormat';
+import { fromField, toField, zoneOf } from '@/lib/trendFormat';
 
 export interface NoteDraft { note?: TrendNote; start: number; end: number | null; tagId: number | null }
-
-const two = (n: number) => String(n).padStart(2, '0');
-/** An instant on the plant's clock, as a datetime field wants it. */
-export function toField(ms: number, tz: string): string {
-    const w = toWall(ms, tz);
-    return `${w.year}-${two(w.month)}-${two(w.day)}T${two(w.hour)}:${two(w.minute)}:${two(w.second)}`;
-}
-export function fromField(s: string, tz: string): number | null {
-    const m = /^(\d{4,})-(\d\d)-(\d\d)T(\d\d):(\d\d)(?::(\d\d))?/.exec(s);
-    if (!m) return null;
-    const [year, month, day, hour, minute, second] = m.slice(1).map(x => Number(x ?? 0));
-    return fromWall({ year, month, day, hour, minute, second }, tz);
-}
 
 const LONGEST = 2000;
 

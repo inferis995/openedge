@@ -39,9 +39,6 @@ export function firstView(query: URLSearchParams, org: number | null, key: strin
 export function useTrendView(org: number | null, user: number | undefined): {
     state: TrendState;
     dispatch: (a: TrendAction) => void;
-    own: boolean;
-    /** From now on it is the user's. */
-    keep: () => void;
     /** Back to the user's own view; undefined when this is it or there is none. */
     mine: (() => void) | undefined;
     query: string;
@@ -49,8 +46,8 @@ export function useTrendView(org: number | null, user: number | undefined): {
     const [params, setParams] = useSearchParams();
     const key = viewKey(org, user);
     const [first] = useState(() => firstView(params, org, key));
-    const [state, dispatch] = useReducer(trendReducer, first.view, initialState);
-    const [own, setOwn] = useState(first.own);
+    const [state, dispatch] = useReducer(trendReducer, first, f => initialState(f.view, f.own));
+    const { own } = state;
     const query = encodeView(state.view);
     const written = useRef<string | null>(null);
 
@@ -71,23 +68,19 @@ export function useTrendView(org: number | null, user: number | undefined): {
         const asked = decodeView(new URLSearchParams(address));
         if (asked) {
             written.current = address;
-            setOwn(false);
-            dispatch({ type: 'open', view: asked });
+            dispatch({ type: 'open', view: asked, own: false });
         } else {
             // The menu's entry has no view in it: the user's own.
             written.current = null;
             const view = remembered(key);
-            setOwn(true);
-            if (view) dispatch({ type: 'open', view });
+            dispatch(view ? { type: 'open', view, own: true } : { type: 'keep' });
             setParams(new URLSearchParams(encodeView(view ?? emptyView())), { replace: true });
         }
     }, [address, key, setParams]);
 
-    const keep = useCallback(() => setOwn(true), []);
     const back = useCallback(() => {
         const view = remembered(key);
-        if (view) dispatch({ type: 'open', view });
-        setOwn(true);
+        dispatch(view ? { type: 'open', view, own: true } : { type: 'keep' });
     }, [key]);
-    return { state, dispatch, own, keep, mine: own || !remembered(key) ? undefined : back, query };
+    return { state, dispatch, mine: own || !remembered(key) ? undefined : back, query };
 }
