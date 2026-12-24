@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { CalendarOff, Factory, Plus, Save, Trash2 } from '@/components/icons';
 
-import { schedulingApi, type MachineRow, type MatrixEntry } from '@/api/scheduling';
+import { schedulingApi, type MachineCounters, type MachineRow, type MatrixEntry } from '@/api/scheduling';
 import { shiftsApi } from '@/api/shifts';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,6 +15,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { QueryState } from '@/components/ui/page-state';
 import { Field } from '@/components/mes/common';
 import { NativeSelect } from '@/components/ui/native-select';
+import { MachineCountersDialog } from '@/components/scheduling/MachineCountersDialog';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { fromLocalInput, toLocalInput } from '@/lib/mesFormat';
@@ -27,12 +28,24 @@ function MachineEditor({ m, canEdit, shifts }: { m: MachineRow; canEdit: boolean
     const d = draft ?? m;
     const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(m);
     const save = useMutation({
-        mutationFn: () => schedulingApi.saveMachine(m.id, d),
+        mutationFn: () => schedulingApi.saveMachine(m.id, { ...d, counters: undefined }),
         onSuccess: () => {
             setD(null);
             showApiSuccess(t('sched.saved'));
             void qc.invalidateQueries({ queryKey: ['sched-machines'] });
             void qc.invalidateQueries({ queryKey: ['sched-plan'] });
+        },
+        onError: (e) => showApiError(e),
+    });
+    // The counters are saved on their own, with the machine as the server has it.
+    const [counters, setCounters] = useState(false);
+    const counted = [m.counters.good_tag_id, m.counters.total_tag_id, m.counters.scrap_tag_id].filter(Boolean).length;
+    const saveCounters = useMutation({
+        mutationFn: (v: MachineCounters) => schedulingApi.saveMachine(m.id, { ...m, counters: v }),
+        onSuccess: () => {
+            setCounters(false);
+            showApiSuccess(t('sched.saved'));
+            void qc.invalidateQueries({ queryKey: ['sched-machines'] });
         },
         onError: (e) => showApiError(e),
     });
@@ -44,7 +57,7 @@ function MachineEditor({ m, canEdit, shifts }: { m: MachineRow; canEdit: boolean
                 <Switch checked={d.active} disabled={!canEdit} onCheckedChange={(v) => setD({ ...d, active: v })} aria-label={t('sched.res.active')} />
             </TableCell>
             <TableCell className="min-w-56">
-                <NativeSelect className="w-full" value={d.calendar} disabled={!canEdit} aria-label={t('sched.res.calendar')}
+                <NativeSelect value={d.calendar} disabled={!canEdit} aria-label={t('sched.res.calendar')}
                     onChange={(e) => setD({ ...d, calendar: e.target.value as MachineRow['calendar'] })}>
                     <option value="shifts">{t('sched.res.cal_shifts')}</option>
                     <option value="24x7">{t('sched.res.cal_247')}</option>
@@ -68,6 +81,11 @@ function MachineEditor({ m, canEdit, shifts }: { m: MachineRow; canEdit: boolean
             <TableCell className="w-44">
                 <Input value={d.work_center} disabled={!canEdit} placeholder={t('sched.res.work_center_ph')} aria-label={t('sched.res.work_center')}
                     onChange={(e) => setD({ ...d, work_center: e.target.value })} />
+            </TableCell>
+            <TableCell>
+                <Button size="sm" variant="ghost" disabled={!canEdit} onClick={() => setCounters(true)}>{t('sched.res.counters_set', { count: counted })}</Button>
+                {counters && <MachineCountersDialog machine={m.name} value={m.counters} saving={saveCounters.isPending}
+                    onSave={(v) => saveCounters.mutate(v)} onClose={() => setCounters(false)} />}
             </TableCell>
             <TableCell className="text-right">
                 {canEdit && <Button size="sm" disabled={!dirty || save.isPending} onClick={() => save.mutate()}><Save className="size-4" />{t('common.save')}</Button>}
@@ -94,6 +112,7 @@ export function ResourcesTab({ canEdit }: { canEdit: boolean }) {
                                     <TableHead>{t('sched.res.calendar')}</TableHead>
                                     <TableHead>{t('sched.res.efficiency')}</TableHead>
                                     <TableHead>{t('sched.res.work_center')}</TableHead>
+                                    <TableHead>{t('sched.res.counters')}</TableHead>
                                     <TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
                                 </TableRow>
                             </TableHeader>
@@ -147,7 +166,7 @@ export function MatrixTab({ canEdit }: { canEdit: boolean }) {
                             {rows.map((r, i) => (
                                 <TableRow key={i}>
                                     <TableCell className="min-w-44">
-                                        <NativeSelect className="w-full" value={r.asset_id ?? ''} disabled={!canEdit} aria-label={t('sched.col_machine')}
+                                        <NativeSelect value={r.asset_id ?? ''} disabled={!canEdit} aria-label={t('sched.col_machine')}
                                             onChange={(e) => set(i, { asset_id: e.target.value ? Number(e.target.value) : null })}>
                                             <option value="">{t('sched.matrix.any_machine')}</option>
                                             {(machines.data ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
@@ -204,7 +223,7 @@ export function BlocksTab({ canEdit }: { canEdit: boolean }) {
             {canEdit && (
                 <form className="grid gap-3 rounded-md border p-3 sm:grid-cols-2 lg:grid-cols-6" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
                     <Field label={t('sched.col_machine')}>
-                        <NativeSelect className="w-full" value={form.asset_id} onChange={(e) => setForm({ ...form, asset_id: e.target.value ? Number(e.target.value) : '' })}>
+                        <NativeSelect value={form.asset_id} onChange={(e) => setForm({ ...form, asset_id: e.target.value ? Number(e.target.value) : '' })}>
                             <option value="">{t('sched.blocks.all_machines')}</option>
                             {(machines.data ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                         </NativeSelect>
@@ -213,7 +232,7 @@ export function BlocksTab({ canEdit }: { canEdit: boolean }) {
                     <Field label={t('sched.blocks.to')}><Input type="datetime-local" value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} required /></Field>
                     <Field label={t('sched.blocks.title')}><Input value={form.title} maxLength={200} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
                     <Field label={t('sched.blocks.kind')}>
-                        <NativeSelect className="w-full" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as 'maintenance' | 'other' })}>
+                        <NativeSelect value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as 'maintenance' | 'other' })}>
                             <option value="maintenance">{t('sched.blocks.kind_maintenance')}</option>
                             <option value="other">{t('sched.blocks.kind_other')}</option>
                         </NativeSelect>

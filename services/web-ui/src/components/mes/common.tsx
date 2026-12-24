@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
 import type { OrderStatus } from '@/api/mes';
+import type { WaitingEntry } from '@/hooks/useQuantityEntry';
 import { tagsApi } from '@/api/tags';
 import { RangeBar } from '@/components/ui/range-bar';
 import { StatusBadge as ToneBadge } from '@/components/ui/status-badge';
@@ -61,6 +62,13 @@ export function Figure({ label, value, unit, tone, help, period, size }: {
     label: string; value: string; unit?: string; tone?: 'good' | 'bad' | 'warn'; help?: ReactNode; period?: ReactNode; size?: 'md' | 'lg';
 }) {
     return <KpiTile label={label} value={value} unit={unit} tone={tone ? figureTone[tone] : undefined} help={help} period={period} size={size} />;
+}
+
+/** Says that a quantity sent by hand has no answer yet, while it is sent again (useQuantityEntry). */
+export function Unanswered({ entry }: { entry?: WaitingEntry }) {
+    const { t } = useTranslation();
+    if (!entry || (!entry.isPaused && entry.failureCount === 0)) return null;
+    return <p role="status" className="rounded-md border border-status-warning/50 bg-status-warning/10 px-3 py-2 text-sm">{t('mes.orders.quantity_unanswered')}</p>;
 }
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {

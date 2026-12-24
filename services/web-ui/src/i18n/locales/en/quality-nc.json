@@ -186,6 +186,7 @@
       "quarantine_hint": "Its non-conformity opens, if the organization wants it and none is open already.",
       "release": "Release",
       "held_by_nc": "The non-conformity's disposition releases it.",
+      "quality_releases": "Quality releases it.",
       "failed": "Lot state not changed"
     },
     "kpi": {

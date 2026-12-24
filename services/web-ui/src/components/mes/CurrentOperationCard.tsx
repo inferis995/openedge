@@ -7,9 +7,10 @@ import { useTranslation } from 'react-i18next';
 import { mesOperationsApi, type OperationAction } from '@/api/mesOperations';
 import { showApiError } from '@/lib/api-error-handler';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import { useQuantityEntry } from '@/hooks/useQuantityEntry';
 import { fmtNum } from '@/lib/mesFormat';
 import { Button } from '@/components/ui/button';
-import { Progress } from '@/components/mes/common';
+import { Progress, Unanswered } from '@/components/mes/common';
 import { OperationActions, OperationStatusBadge } from '@/components/mes/OperationParts';
 
 export function CurrentOperationCard({ asset }: { asset: number }) {
@@ -25,15 +26,10 @@ export function CurrentOperationCard({ asset }: { asset: number }) {
         onSuccess: () => qc.invalidateQueries({ queryKey: ['mes-panel'] }),
         onError: (e) => showApiError(e, t('mesRouting.action_failed')),
     });
-    const qty = useMutation({
-        mutationFn: ({ order, op, good, scrap }: { order: number; op: number; good: number; scrap: number }) =>
-            mesOperationsApi.quantity(order, op, good, scrap, t('mes.panel.title')),
-        onSuccess: () => qc.invalidateQueries({ queryKey: ['mes-panel'] }),
-        onError: (e) => showApiError(e, t('mes.orders.quantity_failed')),
-    });
+    const pieces = useQuantityEntry(data?.operation?.order_id, () => void qc.invalidateQueries({ queryKey: ['mes-panel'] }));
     // Offline, nothing can be sent: the buttons wait, like the order's.
     const online = useOnlineStatus();
-    const busy = !online || act.isPending || qty.isPending;
+    const busy = !online || act.isPending || pieces.busy;
     const op = data?.operation;
     const ready = data?.ready ?? [];
     if (!op && ready.length === 0) return null;
@@ -56,6 +52,7 @@ export function CurrentOperationCard({ asset }: { asset: number }) {
             </section>
         );
     }
+    const count = (good: number, scrap: number) => pieces.enter(good, scrap, t('mes.panel.title'), op.id);
     return (
         <section className="space-y-4 rounded-lg border-2 border-status-good/60 bg-card p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -69,15 +66,16 @@ export function CurrentOperationCard({ asset }: { asset: number }) {
                 <OperationActions status={op.status} last={op.last} name={op.name} busy={busy} size="lg"
                     onAction={(a) => act.mutate({ order: op.order_id, op: op.id, a })} />
             </div>
+            <Unanswered entry={pieces.waiting} />
             <Progress value={op.progress} />
             <div className="flex flex-wrap items-center gap-2">
                 <span className="text-lg tabular-nums">{fmtNum(op.good_qty)} / {fmtNum(op.quantity)} · {t('mesRouting.scrap')} {fmtNum(op.scrap_qty)}</span>
                 {op.status === 'running' && (
                     <>
                         <Button size="lg" variant="outline" className="h-12 text-base" disabled={busy}
-                            onClick={() => qty.mutate({ order: op.order_id, op: op.id, good: 1, scrap: 0 })}>+1 {t('mesRouting.good').toLowerCase()}</Button>
+                            onClick={() => count(1, 0)}>+1 {t('mesRouting.good').toLowerCase()}</Button>
                         <Button size="lg" variant="outline" className="h-12 border-status-warning/60 text-base text-status-warning" disabled={busy}
-                            onClick={() => qty.mutate({ order: op.order_id, op: op.id, good: 0, scrap: 1 })}>+1 {t('mesRouting.scrap').toLowerCase()}</Button>
+                            onClick={() => count(0, 1)}>+1 {t('mesRouting.scrap').toLowerCase()}</Button>
                     </>
                 )}
             </div>

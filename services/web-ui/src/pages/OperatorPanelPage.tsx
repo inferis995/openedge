@@ -7,6 +7,7 @@ import { mesApi, type DowntimeEvent, type OrderAction } from '@/api/mes';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useOrgModules } from '@/hooks/useOrgModules';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import { useQuantityEntry } from '@/hooks/useQuantityEntry';
 import { useQueryHealth } from '@/hooks/useQueryHealth';
 import { showApiError } from '@/lib/api-error-handler';
 import { allowedActions, formatDuration } from '@/lib/mes';
@@ -15,7 +16,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
-import { Figure, MachineSelect, Progress, StatusBadge } from '@/components/mes/common';
+import { Figure, MachineSelect, Progress, StatusBadge, Unanswered } from '@/components/mes/common';
 import { fmtNum, fmtTime, pct } from '@/lib/mesFormat';
 import { JustifyDialog } from '@/components/mes/JustifyDialog';
 import { SampleForm } from '@/components/mes/SampleForm';
@@ -110,12 +111,8 @@ function OrderCard({ asset }: { asset: number }) {
         onSuccess: refresh,
         onError: (e) => showApiError(e, t('mes.orders.action_failed')),
     });
-    const qty = useMutation({
-        mutationFn: ({ good, scrap }: { good: number; scrap: number }) => mesApi.quantity(cur!.order.id, good, scrap, t('mes.panel.title')),
-        onSuccess: () => { setCustom(''); refresh(); },
-        onError: (e) => showApiError(e, t('mes.orders.quantity_failed')),
-    });
-    const busy = !online || act.isPending || qty.isPending;
+    const pieces = useQuantityEntry(cur?.order.id, () => { setCustom(''); void refresh(); });
+    const busy = !online || act.isPending || pieces.busy;
     if (isLoading) return <PageSkeleton variant="cards" rows={1} />;
     if (error && !cur) return <ErrorState title={t('vx.panel.order_failed')} error={error} onRetry={() => void refetch()} />;
     if (!cur) {
@@ -139,6 +136,7 @@ function OrderCard({ asset }: { asset: number }) {
     }
     const o = cur.order;
     const routed = (o.operations ?? 0) > 0;
+    const count = (good: number, scrap: number) => pieces.enter(good, scrap, t('mes.panel.title'));
     return (
         <section className={cn('space-y-4 rounded-lg border-2 bg-card p-4', o.status === 'running' ? 'border-status-good/60' : o.status === 'paused' ? 'border-status-warning/70' : 'border-border')}
             aria-labelledby="panel-order">
@@ -168,17 +166,18 @@ function OrderCard({ asset }: { asset: number }) {
             </div>
             {!routed && <div className="space-y-2">
                 <p className="text-sm font-medium">{t('vx.panel.count_title')}</p>
+                <Unanswered entry={pieces.waiting} />
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {[1, 10].map((n) => (
                         <Button key={`g${n}`} size="lg" variant="outline" className="h-14 border-status-good/50 text-lg" disabled={busy}
-                            onClick={() => qty.mutate({ good: n, scrap: 0 })}>+{n} {t('mes.orders.good').toLowerCase()}</Button>
+                            onClick={() => count(n, 0)}>+{n} {t('mes.orders.good').toLowerCase()}</Button>
                     ))}
                     {[1, 5].map((n) => (
                         <Button key={`s${n}`} size="lg" variant="outline" className="h-14 border-status-warning/60 text-lg text-status-warning" disabled={busy}
-                            onClick={() => qty.mutate({ good: 0, scrap: n })}>+{n} {t('mes.orders.scrap').toLowerCase()}</Button>
+                            onClick={() => count(0, n)}>+{n} {t('mes.orders.scrap').toLowerCase()}</Button>
                     ))}
                 </div>
-                <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (Number(custom) > 0) qty.mutate({ good: 0, scrap: Number(custom) }); }}>
+                <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (Number(custom) > 0) count(0, Number(custom)); }}>
                     <div className="grid gap-1">
                         <Label htmlFor="panel-scrap">{t('vx.panel.scrap_qty')}</Label>
                         <Input id="panel-scrap" className="h-14 w-32 text-lg" inputMode="numeric" value={custom} onChange={(e) => setCustom(e.target.value)} />

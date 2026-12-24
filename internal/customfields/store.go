@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -509,6 +510,26 @@ func Decode(raw []byte) map[string]interface{} {
 	out := map[string]interface{}{}
 	if len(raw) > 0 {
 		_ = json.Unmarshal(raw, &out)
+	}
+	return out
+}
+
+// Rebase makes on a document as it is now the change that was checked on one
+// read before: from was to next.
+func Rebase(now, was, next map[string]interface{}) map[string]interface{} {
+	out := map[string]interface{}{}
+	for k, v := range now {
+		out[k] = v
+	}
+	for k := range was {
+		if _, kept := next[k]; !kept {
+			delete(out, k)
+		}
+	}
+	for k, v := range next {
+		if w, had := was[k]; !had || !reflect.DeepEqual(v, w) {
+			out[k] = v
+		}
 	}
 	return out
 }

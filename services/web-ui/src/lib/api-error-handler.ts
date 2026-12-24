@@ -16,14 +16,14 @@ export interface ApiError {
  */
 export function formatApiError(error: unknown): ApiError {
     if (axios.isAxiosError(error)) {
-        const axiosError = error as AxiosError<{ message?: string; error?: string }>;
+        const axiosError = error as AxiosError<{ message?: string; error?: string; code?: string }>;
 
         if (axiosError.response) {
             const status = axiosError.response.status;
             const data = axiosError.response.data;
             const message = data?.message || data?.error || getDefaultErrorMessage(status);
 
-            return { message, status };
+            return { message, status, code: data?.code };
         }
 
         if (axiosError.request) {

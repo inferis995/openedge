@@ -101,7 +101,7 @@ func TestSchedulingTools(t *testing.T) {
 	if _, err := s.executeTool("get_schedule_status", nil); err == nil || !strings.Contains(err.Error(), `module "scheduling" is switched off`) {
 		t.Fatalf("switched-off module: %v", err)
 	}
-	// Six tools, annotated: reading is read-only.
+	// Eight tools, annotated: reading is read-only.
 	n := 0
 	for _, tool := range schedulingTools() {
 		n++
@@ -111,7 +111,7 @@ func TestSchedulingTools(t *testing.T) {
 			t.Errorf("%s read-only %v", tool.Name, ro)
 		}
 	}
-	if n != 6 {
+	if n != 8 {
 		t.Fatalf("%d tools", n)
 	}
 }
