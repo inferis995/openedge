@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 	"github.com/ralph/industrial-edge-middleware/internal/redis"
+	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
 )
 
 // What the history has of a sample that is not a plain good value: one nobody
@@ -267,4 +269,149 @@ func TestOnlyAChangeOfStatusIsAnEvent(t *testing.T) {
 	if want := []string{"online", "offline", "online"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("52 heartbeats are the events %q, want %q", got, want)
 	}
+}
+
+// ── Sparkplug from others ────────────────────────────────────────────────────
+
+// device is a third-party device under the gateway of testSchema.
+type device struct {
+	t    *testing.T
+	s    *HistorianService
+	sent []string // what the historian published: topic and metric
+}
+
+func newDevice(t *testing.T) *device {
+	d := &device{t: t, s: offline(t)}
+	db := testSchema(t)
+	d.s.db, d.s.tags = db, newTagDirectory(db)
+	d.s.history = testWriter(db, nil)
+	d.s.events, d.s.deviceTagMap = make(chan func(), 10), map[string]map[int]bool{}
+	d.s.send = func(topic string, payload []byte) error {
+		p, err := sparkplug.DecodePayloadProtobuf(payload)
+		if err != nil || len(p.Metrics) != 1 || p.Metrics[0].Value != true {
+			t.Errorf("not a request for a birth: %v %+v", err, p)
+			return nil
+		}
+		d.sent = append(d.sent, topic+" "+p.Metrics[0].Name)
+		return nil
+	}
+	return d
+}
+
+func (d *device) says(kind, node string, at int64, metrics ...sparkplug.Metric) []string {
+	d.t.Helper()
+	b, err := sparkplug.EncodePayload(&sparkplug.Payload{Timestamp: at, Metrics: metrics})
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	m := message{Topic: "spBv1.0/acme-spa-plant-1/" + kind + "/" + node + "/plc", Payload: b, At: at}
+	info, err := sparkplug.ParseTopic(m.Topic)
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	p, err := sparkplug.DecodePayloadProtobuf(b)
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	m.Names = d.s.nameMetrics(info, node+"/plc", p.Metrics)
+	rows, err := d.s.sparkplugRows(m)
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	for len(d.s.events) > 0 {
+		(<-d.s.events)()
+	}
+	return described(rows)
+}
+
+func metric(name string, alias uint64, v interface{}, at int64) sparkplug.Metric {
+	return sparkplug.Metric{Name: name, Alias: alias, DataType: sparkplug.DataTypeDouble, Timestamp: at,
+		Quality: sparkplug.QualityGood, Value: v, IsNull: v == nil}
+}
+
+const theirs = "line-a-bms-01"
+
+func TestADeviceThatSendsNumbersIsAskedForItsNames(t *testing.T) {
+	d := newDevice(t)
+	at := time.Now().Add(-time.Minute).UnixMilli()
+	wantRows(t, "a number nobody explained", d.says("DDATA", theirs, at, metric("", 5, 20.0, at)))
+	d.says("DDATA", theirs, at+1000, metric("", 5, 20.5, at+1000))
+	if want := []string{"spBv1.0/acme-spa-plant-1/NCMD/" + theirs + " Node Control/Rebirth"}; !reflect.DeepEqual(d.sent, want) {
+		t.Errorf("asked %q, want %q once", d.sent, want)
+	}
+	if n := d.s.history.health.unnamed.Load(); n != 2 {
+		t.Errorf("%d samples counted as lost, 2 were", n)
+	}
+
+	wantRows(t, "the values in the birth", d.says("DBIRTH", theirs, at+2000,
+		metric("Supply Temp", 5, 21.0, at+1500), metric("pump_on", 6, nil, at+2000)), "21 sparkplug_b")
+	wantRows(t, "numbers after it", d.says("DDATA", theirs, at+3000,
+		metric("", 5, 22.0, at+3000), metric("", 6, 1.0, at+3000)), "22 sparkplug_b", "1 sparkplug_b")
+	if len(d.sent) != 1 {
+		t.Errorf("asked again: %q", d.sent)
+	}
+}
+
+// The broker may be shared: a node that is no gateway here is not told what
+// to do, and what it sends is not ours to count.
+func TestTheNodeOfAnotherSystemIsLeftAlone(t *testing.T) {
+	d := newDevice(t)
+	at := time.Now().UnixMilli()
+	d.says("DDATA", "somebody-else", at, metric("", 5, 20.0, at))
+	if n := d.s.history.health.unnamed.Load(); len(d.sent) != 0 || n != 0 {
+		t.Errorf("asked %q, counted %d", d.sent, n)
+	}
+}
+
+func TestANodeThatDoesNotAnswerIsAskedLessAndLess(t *testing.T) {
+	var a aliases
+	now := time.Now()
+	asked := 0
+	for s := range 24 * 3600 {
+		if a.may("g/n", now.Add(time.Duration(s)*time.Second)) {
+			asked++
+		}
+	}
+	if asked < 24 || asked > 32 {
+		t.Errorf("asked %d times in a day", asked)
+	}
+	if !a.may("g/n", now.Add(72*time.Hour)) || a.may("g/n", now.Add(72*time.Hour+30*time.Second)) || !a.may("g/n", now.Add(72*time.Hour+61*time.Second)) {
+		t.Error("after days without a problem the first request waits a minute again")
+	}
+}
+
+// A device back from the dead births with the value it had, read before it
+// went: it is good again from now.
+func TestABirthEndsTheGap(t *testing.T) {
+	d := newDevice(t)
+	at := time.Now().Add(-time.Minute).UnixMilli()
+	d.says("DBIRTH", theirs, at, metric("Supply Temp", 5, 20.0, at))
+	wantRows(t, "a metric that cannot be read", d.says("DDATA", theirs, at+1000,
+		sparkplug.Metric{Alias: 5, DataType: sparkplug.DataTypeDouble, IsNull: true, Timestamp: at + 1000, Quality: sparkplug.QualityBad}), "- offline")
+	wantRows(t, "its birth", d.says("DBIRTH", theirs, at+9000, metric("Supply Temp", 5, 20.0, at)), "20 sparkplug_b")
+	if last := d.s.replayed.get(1, nil); last.quality != 0 || last.at != at+9000 {
+		t.Errorf("the tag is not good again from its birth: %+v", last)
+	}
+}
+
+// A message that waits for the database on disk takes along the names its
+// numbers had: the next process has not heard the birth.
+func TestAMessageOnDiskKnowsItsNames(t *testing.T) {
+	d := newDevice(t)
+	at := time.Now().Add(-time.Minute).UnixMilli()
+	b, err := sparkplug.EncodePayload(&sparkplug.Payload{Timestamp: at, Metrics: []sparkplug.Metric{metric("", 5, 20.0, at)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := received(mqtt.Delivery{Topic: "spBv1.0/acme-spa-plant-1/DDATA/" + theirs + "/plc", Payload: b})
+	m.Names = map[uint64]string{5: "Supply Temp"}
+	back, err := decodeRow(encodeRows([]historyRow{{msg: &m}})[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := d.s.sparkplugRows(*back.msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantRows(t, "from the disk", described(rows), "20 sparkplug_b")
 }

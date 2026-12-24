@@ -101,6 +101,8 @@ type message struct {
 	Topic   string `json:"t"`
 	Payload []byte `json:"p"`
 	At      int64  `json:"a"` // when it arrived (epoch ms)
+	// Names are the metrics it names by alias only (aliases.go).
+	Names map[uint64]string `json:"n,omitempty"`
 }
 
 func newHistoryWriter(db *sql.DB) *historyWriter {

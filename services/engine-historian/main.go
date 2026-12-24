@@ -83,6 +83,11 @@ type HistorianService struct {
 	clockMu  sync.Mutex
 	clockLog map[int]time.Time
 
+	// aliases names the metrics of the Sparkplug nodes of others.
+	aliases aliases
+	// send publishes a message at QoS 0, not retained.
+	send func(topic string, payload []byte) error
+
 	// tags finds a message's tag in memory; history writes tag_history in
 	// batches.
 	tags *tagDirectory
@@ -359,6 +364,7 @@ func main() {
 		shards:       newShardPool(8, 25000),
 		forwards:     forward.NewManager(database),
 	}
+	service.send = func(topic string, payload []byte) error { return mqttClient.PublishQuiet(topic, payload, 0, false) }
 	service.history.resolve = service.rowsOf
 	service.history.disk = openSpool()
 
@@ -1038,9 +1044,8 @@ func (s *HistorianService) handleSparkplugMessage(d mqtt.Delivery) {
 			t.release()
 		}
 		return
-	case sparkplug.MessageTypeDDATA:
+	case sparkplug.MessageTypeDDATA, sparkplug.MessageTypeDBIRTH:
 	default:
-		// Only process DDATA (data) messages from here on
 		return
 	}
 
@@ -1054,6 +1059,8 @@ func (s *HistorianService) handleSparkplugMessage(d mqtt.Delivery) {
 	// Device key for tracking which tags belong to this device
 	deviceKey := fmt.Sprintf("%s/%s/%s", topicInfo.GroupID, topicInfo.EdgeNodeID, topicInfo.DeviceID)
 
+	m.Names = s.nameMetrics(topicInfo, deviceKey, sparkplugPayload.Metrics)
+
 	// Process each metric - look up tags by alias directly
 	for i := range sparkplugPayload.Metrics {
 		metric := &sparkplugPayload.Metrics[i]
@@ -1063,7 +1070,7 @@ func (s *HistorianService) handleSparkplugMessage(d mqtt.Delivery) {
 		}
 		t.hold()
 		s.shards.run(key, func() {
-			s.handleMetric(resolve, deviceKey, metric, sparkplugPayload.Timestamp, m, t)
+			s.handleMetric(resolve, topicInfo, deviceKey, metric, sparkplugPayload.Timestamp, m, t)
 			t.release()
 		})
 	}
@@ -1108,7 +1115,8 @@ func (s *HistorianService) metricTag(topicInfo *sparkplug.TopicInfo, metric *spa
 }
 
 // handleMetric stores one Sparkplug metric (on its tag's worker).
-func (s *HistorianService) handleMetric(resolve func() (*TagInfo, error), deviceKey string, metric *sparkplug.Metric, payloadTs int64, m message, tk *ticket) {
+func (s *HistorianService) handleMetric(resolve func() (*TagInfo, error), topicInfo *sparkplug.TopicInfo, deviceKey string,
+	metric *sparkplug.Metric, payloadTs int64, m message, tk *ticket) {
 	// The metric's tag, in the publishing edge node's scope.
 	tagInfo, err := resolve()
 	if errors.Is(err, errUnavailable) {
@@ -1120,35 +1128,28 @@ func (s *HistorianService) handleMetric(resolve func() (*TagInfo, error), device
 		return
 	}
 
-	// Convert quality from Sparkplug to legacy format
-	legacyQuality := sparkplug.ConvertSparkplugToLegacyQuality(metric.Quality)
-	// Prefer the metric's own timestamp, then the payload's, then now.
-	timestamp := sampleTimestamp(time.Now, metric.Timestamp, payloadTs)
-
 	// Track this tag under its device for DEATH handling
 	s.trackDeviceTag(deviceKey, tagInfo.ID)
-	s.calc.observe(tagInfo.ID, metric.Value, timestamp, legacyQuality)
-	s.forward(tagInfo, metric.Value, timestamp, legacyQuality)
+	mqttPayload, ok := s.metricSample(&s.base, s.cacheOrRedis(), tagInfo, topicInfo, metric, payloadTs, m.At)
+	if !ok {
+		return
+	}
+	s.calc.observe(tagInfo.ID, mqttPayload.V, mqttPayload.Ts, mqttPayload.Q)
+	s.forward(tagInfo, mqttPayload.V, mqttPayload.Ts, mqttPayload.Q)
 
 	// Store in Redis for real-time queries
-	mqttPayload := MQTTPayload{
-		V:  metric.Value,
-		Ts: timestamp,
-		Q:  legacyQuality,
-	}
 	if s.storeRealtimeValue(tagInfo.ID, mqttPayload) {
 		s.broadcastRealtimeUpdate(tagInfo.OrganizationID, tagInfo.ID, mqttPayload)
 	}
 
-	// Bad/uncertain quality is NOT skipped: a NULL 'offline' gap is recorded —
-	// same behavior as the namespace path. (Previously this skipped on
-	// quality != 0, so in dual/sparkplug mode comms failures left no gap in the
-	// history chart.) The deadband comes AFTER Cloud Sync so the Cloud receives
-	// highly granular data and can decide locally.
-	s.keep(tagInfo, metric.Value, timestamp, legacyQuality, "sparkplug_b", tk)
+	// Bad quality is NOT skipped: it is a gap, as on the namespace path. The
+	// deadband comes AFTER Cloud Sync so the Cloud receives highly granular
+	// data and can decide locally.
+	s.keep(tagInfo, mqttPayload.V, mqttPayload.Ts, mqttPayload.Q, "sparkplug_b", tk)
 }
 
-// sparkplugRows is the rows of a DDATA that waited on disk (rowsOf).
+// sparkplugRows is the rows of a DDATA or a DBIRTH that waited on disk
+// (rowsOf).
 func (s *HistorianService) sparkplugRows(m message) ([]historyRow, error) {
 	topicInfo, err := sparkplug.ParseTopic(m.Topic)
 	if err != nil {
@@ -1161,6 +1162,9 @@ func (s *HistorianService) sparkplugRows(m message) ([]historyRow, error) {
 	var rows []historyRow
 	for i := range payload.Metrics {
 		metric := &payload.Metrics[i]
+		if metric.Name == "" {
+			metric.Name = m.Names[metric.Alias]
+		}
 		_, resolve := s.metricTag(topicInfo, metric)
 		if resolve == nil {
 			continue
@@ -1172,9 +1176,11 @@ func (s *HistorianService) sparkplugRows(m message) ([]historyRow, error) {
 		if err != nil || tagInfo == nil {
 			continue
 		}
-		ts := sampleTimestamp(time.Now, metric.Timestamp, payload.Timestamp, m.At)
-		if r, ok := s.row(&s.replayed, nil, tagInfo, metric.Value, ts,
-			sparkplug.ConvertSparkplugToLegacyQuality(metric.Quality), "sparkplug_b"); ok {
+		p, ok := s.metricSample(&s.replayed, nil, tagInfo, topicInfo, metric, payload.Timestamp, m.At)
+		if !ok {
+			continue
+		}
+		if r, ok := s.row(&s.replayed, nil, tagInfo, p.V, p.Ts, p.Q, "sparkplug_b"); ok {
 			rows = append(rows, r)
 		}
 	}
