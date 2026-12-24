@@ -229,8 +229,8 @@ func TestRestoreScriptAndEngineTakeTurns(t *testing.T) {
 				t.Errorf("scripts/restore.sh while the engine works: %s", out)
 			}
 			waiting, waited = r.script(t, "restore.sh", file, "--test")
-			if err := waiting.Start(); err != nil {
-				t.Error(err)
+			if serr := waiting.Start(); serr != nil {
+				t.Error(serr)
 			}
 			time.Sleep(3 * time.Second)
 		})

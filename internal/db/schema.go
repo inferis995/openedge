@@ -346,14 +346,7 @@ func (t *schemaTracker) migrateOnce(db *sql.DB) string {
 		log.Printf("[DB] migrations interrupted: %v", run.lost)
 		return finish(SchemaIncomplete, "the connection to the database was lost during the schema upgrade", run)
 	}
-	state, reason := SchemaReady, ""
-	if n := len(run.failed); n > 0 {
-		state = SchemaIncomplete
-		reason = fmt.Sprintf("the upgrade of the database to %s is incomplete (%d statements failed)", version.Get().Version, n)
-		if run.failed[0].Statement == baseSchema {
-			reason = "the database has no OpenEdge schema"
-		}
-	}
+	state, reason := run.outcome()
 	recordEnd(ctx, conn, id, state, run)
 	took := time.Since(started).Round(time.Millisecond)
 	for _, w := range run.warnings {
@@ -370,6 +363,18 @@ func (t *schemaTracker) migrateOnce(db *sql.DB) string {
 		startBackground(db, run)
 	}
 	return state
+}
+
+// outcome is the state a run that got to its end leaves the schema in.
+func (r *migrationRun) outcome() (state, reason string) {
+	switch n := len(r.failed); {
+	case n == 0:
+		return SchemaReady, ""
+	case r.failed[0].Statement == baseSchema:
+		return SchemaIncomplete, "the database has no OpenEdge schema"
+	default:
+		return SchemaIncomplete, fmt.Sprintf("the upgrade of the database to %s is incomplete (%d statements failed)", version.Get().Version, n)
+	}
 }
 
 // ── A service that does not own the tables ────────────────────────────────

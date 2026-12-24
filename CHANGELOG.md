@@ -372,6 +372,12 @@ How this file is kept (docs/development/RELEASES.md):
 
 ### Added
 
+- **The server's own state from the command line and for agents.** `openedge
+  system problems`, `system backups` (`--files`), `system backup-now`, `system
+  schema` and `system notifications`; the same as the MCP tools
+  `get_server_state` and `run_backup`. For global administrators. Restoring
+  and deleting backups are not offered to agents.
+
 - **Backup status page**: last result, next run, list of files, progress of a
   backup or a restore. Off-site copy to S3-compatible storage with its own
   retention, a connection test and restore directly from the remote copy. Once

@@ -521,8 +521,8 @@ func (s *HistorianService) handleHealthMessage(d mqtt.Delivery) {
 			s.unrecorded[m.Topic] = status
 			s.park(m, t)
 		}
-		for _, r := range rows {
-			s.history.add(&r)
+		for i := range rows {
+			s.history.add(&rows[i])
 		}
 		t.release()
 	}) {
@@ -1053,8 +1053,9 @@ func (s *HistorianService) handleSparkplugMessage(d mqtt.Delivery) {
 	case sparkplug.MessageTypeDDEATH, sparkplug.MessageTypeNDEATH:
 		t.hold()
 		if !s.later(func() {
-			for _, r := range s.offlineMarkers(s.deadTags(topicInfo), m.At) {
-				s.history.add(&r)
+			rows := s.offlineMarkers(s.deadTags(topicInfo), m.At)
+			for i := range rows {
+				s.history.add(&rows[i])
 			}
 			t.release()
 		}) {

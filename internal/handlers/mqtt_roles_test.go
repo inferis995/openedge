@@ -110,7 +110,7 @@ func startFakeDynsec(t *testing.T, b *mqtttest.Broker) *fakeDynsec {
 
 func mustJSON(v interface{}) string { b, _ := json.Marshal(v); return string(b) }
 
-func (f *fakeDynsec) do(cmd map[string]interface{}) (map[string]interface{}, string) {
+func (f *fakeDynsec) do(cmd map[string]interface{}) (map[string]interface{}, string) { //nolint:gocyclo // one case per command
 	str := func(k string) string { s, _ := cmd[k].(string); return s }
 	user, role := str("username"), str("rolename")
 	c := f.clients[user]
