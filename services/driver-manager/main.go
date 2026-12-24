@@ -22,6 +22,7 @@ import (
 
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/filters"
+	"github.com/docker/docker/api/types/mount"
 	"github.com/docker/docker/api/types/image"
 	"github.com/docker/docker/api/types/network"
 	"github.com/docker/docker/client"
@@ -145,6 +146,11 @@ type Manager struct {
 	// gateways. Guarded by pullMu (pre-pull runs outside m.mu).
 	pullMu       sync.Mutex
 	pullFailures map[string]pullFailState
+
+	// The spool volumes of deleted gateways, since when, and when that was
+	// last looked at (spool.go).
+	spoolsGone      map[string]time.Time
+	spoolsCheckedAt time.Time
 }
 
 type pullFailState struct {
@@ -706,6 +712,10 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 	if v := getEnv("DRIVER_DB_MAX_OPEN_CONNS", ""); v != "" {
 		env = append(env, "DB_MAX_OPEN_CONNS="+v)
 	}
+	// The same for how much a driver keeps on disk while the broker is away.
+	if v := getEnv("SPOOL_MAX_BYTES", ""); v != "" {
+		env = append(env, "SPOOL_MAX_BYTES="+v)
+	}
 
 	containerConfig := &container.Config{
 		Image: imageName,
@@ -729,6 +739,7 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 		},
 		NetworkMode: container.NetworkMode(m.networkID),
 		ExtraHosts:  []string{"host.docker.internal:host-gateway"},
+		Mounts:      []mount.Mount{spoolMount(gateway.ID)},
 	}
 	if hostNet {
 		hostConfig.NetworkMode = "host"
@@ -753,6 +764,9 @@ func (m *Manager) startGatewayContainer(gateway models.Gateway) error {
 		// Kept only if it is what this manager would create now (image,
 		// network, environment): see adoptMismatch.
 		why := adoptMismatch(&inspect, imageName, networkID, env)
+		if why == "" && !hasSpool(&inspect, gateway.ID) {
+			why = "no volume for its spool"
+		}
 		if why == "" {
 			m.gatewayStates[gateway.ID] = &GatewayState{
 				Gateway:     gateway,
@@ -907,6 +921,7 @@ func (m *Manager) syncGateways() error {
 
 	var gateways []models.Gateway
 	orgs := map[int]int{}
+	known := map[int]bool{} // every gateway there is, whoever polls it
 	for rows.Next() {
 		var g models.Gateway
 		var connConfigBytes []byte
@@ -927,6 +942,7 @@ func (m *Manager) syncGateways() error {
 		if err != nil {
 			return fmt.Errorf("failed to scan gateway: %w", err)
 		}
+		known[g.ID] = true
 		// The gateways of calculated tags have no driver: engine-historian
 		// evaluates them (internal/calc). Left out here they are never started,
 		// never reported in error, and stopped if an older version started one.
@@ -943,6 +959,11 @@ func (m *Manager) syncGateways() error {
 		orgs[g.ID] = orgOf
 
 		gateways = append(gateways, g)
+	}
+	if err := rows.Err(); err != nil {
+		// A list cut short would stop the drivers of the gateways it lacks.
+		m.consecutiveErrors++
+		return fmt.Errorf("%s: failed to read gateways: %w", ErrCodeDBQuery, err)
 	}
 
 	// On the server, poll only what no box is responsible for. A gateway that
@@ -1097,6 +1118,7 @@ func (m *Manager) syncGateways() error {
 		}
 		delete(m.gatewayStates, id)
 	}
+	m.cleanSpools(known)
 
 	return nil
 }

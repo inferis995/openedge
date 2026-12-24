@@ -141,27 +141,14 @@ type Driver struct {
 	tagsMu    sync.RWMutex   // guards tags and topics (reload goroutine vs paho handlers)
 	db        *sql.DB
 	lnsClient paho.Client // subscribes to LNS MQTT
-	sysClient paho.Client // publishes to OpenEdge internal MQTT
+	// sysClient is the platform's broker: like every driver's client it logs
+	// in and keeps on disk what the broker cannot take. A LoRaWAN device sends
+	// a reading once: nobody asks it again.
+	sysClient *mqtt.Client
 	stopChan  chan struct{}
 	// pub publishes every value: its namespace topic and, with Sparkplug B
 	// on (the default), this gateway's edge node.
 	pub *sparkplug.Publisher
-}
-
-// sysPublisher publishes with the driver's internal MQTT client, once it
-// is connected (the namespace's publisher interface).
-type sysPublisher struct{ d *Driver }
-
-func (p sysPublisher) PublishWithQoS(topic string, payload interface{}, qos byte, retained bool) error {
-	c := p.d.sysClient
-	if c == nil {
-		return fmt.Errorf("not connected to the broker")
-	}
-	tok := c.Publish(topic, qos, retained, payload)
-	if !tok.WaitTimeout(10 * time.Second) {
-		return fmt.Errorf("publish timeout on %s", topic)
-	}
-	return tok.Error()
 }
 
 func main() {
@@ -198,31 +185,33 @@ func run() error {
 	}()
 
 	d := &Driver{gatewayID: gatewayID, db: db, stopChan: make(chan struct{})}
-	d.pub = sparkplug.NewPublisher(sysPublisher{d}, &sparkplug.Setup{MQTT: mqtt.Config{
-		Host:     getEnv("MQTT_HOST", "mosquitto"),
-		Port:     getEnvInt("MQTT_PORT", 1883),
-		ClientID: fmt.Sprintf("driver-lorawan-%d", gatewayID),
-		Username: os.Getenv("MQTT_USERNAME"),
-		Password: os.Getenv("MQTT_PASSWORD"),
-	}})
+	mqttCfg := mqtt.Config{
+		Host:          getEnv("MQTT_HOST", "mosquitto"),
+		Port:          getEnvInt("MQTT_PORT", 1883),
+		ClientID:      fmt.Sprintf("driver-lorawan-%d", gatewayID),
+		Username:      os.Getenv("MQTT_USERNAME"),
+		Password:      os.Getenv("MQTT_PASSWORD"),
+		CleanSession:  true,
+		KeepAlive:     60 * time.Second,
+		LWTTopic:      topics.Health(orgID, gatewayID),
+		LWTPayload:    buildOfflineStatus(gatewayID),
+		LWTRetained:   true,
+		LWTQoS:        1,
+		SpoolPath:     fmt.Sprintf("%s/driver-lorawan-%d.jsonl", getEnv("SPOOL_DIR", "/var/lib/openedge/spool"), gatewayID),
+		SpoolMaxBytes: int64(getEnvInt("SPOOL_MAX_BYTES", 64<<20)),
+	}
+	d.sysClient = mqtt.NewClient(mqttCfg)
+	d.pub = sparkplug.NewPublisher(d.sysClient, &sparkplug.Setup{MQTT: mqttCfg})
 	if err = d.loadConfig(db); err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
 
-	// Internal OpenEdge MQTT (for publishing on the namespace and listening for downlink commands).
-	// Subscriptions are (re)established by the OnConnect handler so they survive
-	// auto-reconnects (broker drops them on a clean-session reconnect).
-	d.sysClient, err = connectMQTT(
-		getEnv("MQTT_HOST", "mosquitto"),
-		getEnvInt("MQTT_PORT", 1883),
-		fmt.Sprintf("driver-lorawan-%d", gatewayID),
-		"", "", false,
-		topics.Health(orgID, gatewayID),
-		buildOfflineStatus(gatewayID),
-		d.subscribeDownlink, // subscribe to downlink commands from core-api
-	)
-	if err != nil {
-		return fmt.Errorf("internal MQTT connect: %w", err)
+	// Internal OpenEdge MQTT (for publishing on the namespace and listening
+	// for downlink commands from core-api). A broker that is not there yet is
+	// waited for in the background: the uplinks are on another one.
+	d.handleDownlinks()
+	if err = d.sysClient.Connect(); err != nil {
+		log.Printf("Internal MQTT: %v (retried in the background)", err)
 	}
 	defer d.sysClient.Disconnect(500)
 
@@ -239,7 +228,6 @@ func run() error {
 		d.cfg.Username,
 		d.cfg.Password,
 		d.cfg.TLSEnabled,
-		"", "",
 		d.subscribeUplinks,
 	)
 	if err != nil {
@@ -376,25 +364,17 @@ func (d *Driver) subscribeUplinks(c paho.Client) {
 	d.publishHealth("online")
 }
 
-// subscribeDownlink listens on the internal MQTT bus for downlink commands
-// published by core-api and forwards them to the LNS. It runs as the internal
-// client's OnConnect handler, so the subscription is re-established after
-// every reconnect.
-func (d *Driver) subscribeDownlink(c paho.Client) {
-	topic := fmt.Sprintf("sys/lorawan/down/%d", d.gatewayID)
-	tok := c.Subscribe(topic, 1, func(_ paho.Client, msg paho.Message) {
+// handleDownlinks listens on the internal MQTT bus for downlink commands
+// published by core-api and forwards them to the LNS.
+func (d *Driver) handleDownlinks() {
+	d.sysClient.Handle(fmt.Sprintf("sys/lorawan/down/%d", d.gatewayID), func(m mqtt.Delivery) {
 		var cmd downlinkCmd
-		if err := json.Unmarshal(msg.Payload(), &cmd); err != nil {
+		if err := json.Unmarshal(m.Payload, &cmd); err != nil {
 			log.Printf("Downlink parse error: %v", err)
 			return
 		}
 		d.forwardDownlink(cmd)
 	})
-	if !tok.WaitTimeout(10*time.Second) || tok.Error() != nil {
-		log.Printf("Downlink subscribe failed on %s: %v", topic, tok.Error())
-		return
-	}
-	log.Printf("Subscribed to downlink commands on %s", topic)
 }
 
 // handleMessage dispatches incoming LNS uplinks to the correct parser.
@@ -677,7 +657,9 @@ func (d *Driver) publishHealth(status string) {
 		DriverType: "LORAWAN",
 		Timestamp:  time.Now().UnixMilli(),
 	})
-	d.sysClient.Publish(topics.Health(d.orgID, d.gatewayID), 1, true, payload)
+	if err := d.sysClient.PublishWithQoS(topics.Health(d.orgID, d.gatewayID), string(payload), 1, true); err != nil {
+		log.Printf("Health status %q: %v", status, err)
+	}
 }
 
 func buildOfflineStatus(gatewayID int) string {
@@ -698,7 +680,7 @@ func buildOfflineStatus(gatewayID int) string {
 
 // ─── MQTT helpers ─────────────────────────────────────────────────────────────
 
-func connectMQTT(host string, port int, clientID, user, pass string, useTLS bool, lwtTopic, lwtPayload string, onConnect paho.OnConnectHandler) (paho.Client, error) {
+func connectMQTT(host string, port int, clientID, user, pass string, useTLS bool, onConnect paho.OnConnectHandler) (paho.Client, error) {
 	scheme := "tcp"
 	if useTLS {
 		scheme = "tls"
@@ -723,9 +705,6 @@ func connectMQTT(host string, port int, clientID, user, pass string, useTLS bool
 	}
 	if useTLS {
 		opts.SetTLSConfig(&tls.Config{MinVersion: tls.VersionTLS12})
-	}
-	if lwtTopic != "" && lwtPayload != "" {
-		opts.SetWill(lwtTopic, lwtPayload, 1, true)
 	}
 	if onConnect != nil {
 		// Runs on the initial connect and after every auto-reconnect, so

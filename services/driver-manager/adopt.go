@@ -11,7 +11,7 @@ import (
 // optionalDriverEnv are variables the manager sets on a driver only when it is
 // configured to. A container that has one the manager would no longer set is
 // out of date just like one missing a variable.
-var optionalDriverEnv = []string{"DB_MAX_OPEN_CONNS"}
+var optionalDriverEnv = []string{"DB_MAX_OPEN_CONNS", "SPOOL_MAX_BYTES"}
 
 // adoptMismatch says why a driver container found on startup cannot be kept
 // as it is, or "" when it can.
