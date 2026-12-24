@@ -1800,22 +1800,11 @@ func handleGatewayHealthUpdate(topic string, payload []byte, redisClient *redis.
 	// looks alive from the link alone and nobody notices a silent device.
 	// New gateways get a grace period of one stale window from creation.
 	if status == gatewayhealth.StatusOnline && db != nil {
-		var staleMin sql.NullFloat64
-		var refAgeMin sql.NullFloat64
-		qerr := db.QueryRowContext(context.Background(), `
-			SELECT (g.connection_config->>'stale_after_minutes')::float,
-			       EXTRACT(EPOCH FROM (NOW() - COALESCE(
-			           (SELECT MAX(h.time) FROM tag_history h
-			            JOIN tags t ON t.id = h.tag_id
-			            WHERE t.gateway_id = g.id AND h.value IS NOT NULL),
-			           g.created_at))) / 60
-			FROM gateways g WHERE g.id = $1`, gatewayID,
-		).Scan(&staleMin, &refAgeMin)
+		limit, silent, qerr := gatewaySilent(context.Background(), db, redisClient, gatewayID)
 		if qerr != nil {
 			log.Printf("[HEALTH] could not check data freshness of gateway %d: %v", gatewayID, qerr)
-		} else if staleMin.Valid && staleMin.Float64 > 0 && refAgeMin.Valid && refAgeMin.Float64 >= staleMin.Float64 {
-			log.Printf("[HEALTH] gateway %d driver online but no data for %.0f min (limit %.0f): reporting offline",
-				gatewayID, refAgeMin.Float64, staleMin.Float64)
+		} else if silent {
+			log.Printf("[HEALTH] gateway %d driver online but no data for more than %.0f min: reporting offline", gatewayID, limit)
 			status = gatewayhealth.StatusOffline
 		}
 	}
