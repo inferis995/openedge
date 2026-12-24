@@ -1,37 +1,49 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Download, ShieldCheck } from '@/components/icons';
+import { Download } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { DetailItem, DetailList } from '@/components/ui/detail-list';
+import { Field, PasswordInput } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { confirmAction } from '@/lib/confirm';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { gatewaysApi, type OpcUaClientCertificate } from '@/api/gateways';
 import { showApiError } from '@/lib/api-error-handler';
+import { FieldGrid, FormSection } from './formParts';
 
 const MODES = ['None', 'Sign', 'SignAndEncrypt', 'Auto'] as const;
 const POLICIES = ['Auto', 'Basic256Sha256', 'Aes128_Sha256_RsaOaep', 'Aes256_Sha256_RsaPss', 'Basic256', 'Basic128Rsa15'] as const;
+const AUTH = ['Anonymous', 'Username', 'Certificate'] as const;
+
+export interface OpcUaSecurity {
+    security_mode: string;
+    security_policy: string;
+    /** A server certificate thumbprint to require; empty trusts the first one seen. */
+    server_thumbprint: string;
+    auth_mode: string;
+    username: string;
+    password: string;
+    cert_file: string;
+    key_file: string;
+}
 
 interface Props {
     /** The saved gateway, when editing: its client certificate can be shown. */
     gatewayId?: number | null;
-    mode: string;
-    policy: string;
-    authMode: string;
-    /** A server certificate thumbprint to require; empty trusts the first one seen. */
-    serverThumbprint: string;
-    onChange: (field: 'security_mode' | 'security_policy' | 'server_thumbprint', value: string) => void;
+    value: OpcUaSecurity;
+    onChange: (field: keyof OpcUaSecurity, value: string) => void;
 }
 
 /**
- * How the driver secures its connection to the OPC UA server, and the client
- * certificate the server must trust for a signed or encrypted channel.
+ * Who the driver says it is, how the channel to the OPC UA server is secured,
+ * and the client certificate the server must trust when it is.
  */
-export function OpcUaSecuritySection({ gatewayId, mode, policy, authMode, serverThumbprint, onChange }: Props) {
+export function OpcUaSecuritySection({ gatewayId, value, onChange }: Props) {
     const { t } = useTranslation();
     const [cert, setCert] = useState<OpcUaClientCertificate | null>(null);
     const [busy, setBusy] = useState(false);
-    const secured = (mode && mode !== 'None') || authMode === 'Certificate';
+    const signed = !!value.security_mode && value.security_mode !== 'None';
+    const secured = signed || value.auth_mode === 'Certificate';
 
     const showCert = async () => {
         if (!gatewayId) return;
@@ -68,85 +80,108 @@ export function OpcUaSecuritySection({ gatewayId, mode, policy, authMode, server
             showApiError(e, t('gatewaysPage.opcua_cert_failed'));
         }
     };
+    const file = (k: 'cert_file' | 'key_file', placeholder: string) => (
+        <Field label={t(`gatewaysPage.${k}`)} htmlFor={k} className="col-span-2">
+            <Input id={k} value={value[k]} onChange={(e) => onChange(k, e.target.value)} placeholder={placeholder} spellCheck={false} />
+        </Field>
+    );
 
     return (
-        <div className="grid gap-4 border-t pt-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="grid gap-2">
-                    <Label htmlFor="security_mode">{t('gatewaysPage.security_mode')}</Label>
-                    <Select value={mode || 'None'} onValueChange={(v) => onChange('security_mode', v)}>
-                        <SelectTrigger id="security_mode"><SelectValue /></SelectTrigger>
+        <FormSection title={t('gatewaysPage.section_security')}>
+            <FieldGrid>
+                <Field label={t('gatewaysPage.auth_mode')} htmlFor="auth_mode" className="col-span-2">
+                    <Select value={value.auth_mode || 'Anonymous'} onValueChange={(v) => onChange('auth_mode', v)}>
+                        <SelectTrigger id="auth_mode"><SelectValue placeholder={t('gatewaysPage.select_auth_mode')} /></SelectTrigger>
                         <SelectContent>
-                            {MODES.map(m => <SelectItem key={m} value={m}>{t(`gatewaysPage.security_mode_${m}`)}</SelectItem>)}
+                            {AUTH.map((a) => <SelectItem key={a} value={a}>{t(`gatewaysPage.auth_${a.toLowerCase()}`)}</SelectItem>)}
                         </SelectContent>
                     </Select>
-                </div>
-                {mode && mode !== 'None' && (
-                    <div className="grid gap-2">
-                        <Label htmlFor="security_policy">{t('gatewaysPage.security_policy')}</Label>
-                        <Select value={policy || 'Auto'} onValueChange={(v) => onChange('security_policy', v)}>
-                            <SelectTrigger id="security_policy"><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                                {POLICIES.map(p => (
-                                    <SelectItem key={p} value={p}>{p === 'Auto' ? t('gatewaysPage.security_policy_auto') : p}</SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                    </div>
+                </Field>
+                <Field label={t('gatewaysPage.security_mode')} htmlFor="security_mode" className="col-span-2">
+                    <Select value={value.security_mode || 'None'} onValueChange={(v) => onChange('security_mode', v)}>
+                        <SelectTrigger id="security_mode"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                            {MODES.map((m) => <SelectItem key={m} value={m}>{t(`gatewaysPage.security_mode_${m}`)}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                </Field>
+
+                {value.auth_mode === 'Username' && (
+                    <>
+                        <Field label={t('gatewaysPage.username')} htmlFor="username" className="col-span-2">
+                            <Input id="username" value={value.username} onChange={(e) => onChange('username', e.target.value)} autoComplete="off" />
+                        </Field>
+                        <Field label={t('gatewaysPage.password')} htmlFor="password" className="col-span-2">
+                            <PasswordInput id="password" value={value.password} onChange={(e) => onChange('password', e.target.value)} autoComplete="new-password" />
+                        </Field>
+                    </>
                 )}
-            </div>
-            {mode && mode !== 'None' && (
-                <div className="grid gap-2">
-                    <Label htmlFor="server_thumbprint">{t('gatewaysPage.opcua_server_thumbprint')}</Label>
-                    <Input
-                        id="server_thumbprint"
-                        value={serverThumbprint}
-                        onChange={(e) => onChange('server_thumbprint', e.target.value)}
-                        placeholder={t('gatewaysPage.opcua_server_thumbprint_placeholder')}
-                        className="font-mono"
-                    />
-                </div>
-            )}
+                {value.auth_mode === 'Certificate' && (
+                    <>
+                        {file('cert_file', '/app/certs/client.pem')}
+                        {file('key_file', '/app/certs/client.key')}
+                        <p className="col-span-2 text-xs text-muted-foreground sm:col-span-4">{t('gatewaysPage.cert_hint')}</p>
+                    </>
+                )}
+
+                {signed && (
+                    <>
+                        <Field label={t('gatewaysPage.security_policy')} htmlFor="security_policy" className="col-span-2">
+                            <Select value={value.security_policy || 'Auto'} onValueChange={(v) => onChange('security_policy', v)}>
+                                <SelectTrigger id="security_policy"><SelectValue /></SelectTrigger>
+                                <SelectContent>
+                                    {POLICIES.map((p) => <SelectItem key={p} value={p}>{p === 'Auto' ? t('gatewaysPage.security_policy_auto') : p}</SelectItem>)}
+                                </SelectContent>
+                            </Select>
+                        </Field>
+                        <Field label={t('gatewaysPage.opcua_server_thumbprint')} htmlFor="server_thumbprint" optional className="col-span-2"
+                            hint={t('gatewaysPage.opcua_server_thumbprint_hint')}>
+                            <Input id="server_thumbprint" value={value.server_thumbprint} spellCheck={false} className="font-mono"
+                                onChange={(e) => onChange('server_thumbprint', e.target.value)} />
+                        </Field>
+                    </>
+                )}
+            </FieldGrid>
+
             {secured && (
-                <div className="grid gap-2 rounded-md border bg-muted/50 p-3 text-sm">
-                    <div className="flex items-start gap-2">
-                        <ShieldCheck className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-                        <p className="text-muted-foreground">{t('gatewaysPage.opcua_cert_hint')}</p>
+                <div className="space-y-3 border-t pt-3">
+                    <div>
+                        <p className="text-sm font-medium">{t('gatewaysPage.opcua_cert_title')}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                            {t('gatewaysPage.opcua_cert_hint')}{!gatewayId && ` ${t('gatewaysPage.opcua_cert_after_save')}`}
+                        </p>
                     </div>
-                    {gatewayId ? (
+                    {gatewayId && (
                         <div className="flex flex-wrap items-center gap-2">
-                            <Button type="button" variant="outline" size="sm" onClick={showCert} disabled={busy}>
-                                {t('gatewaysPage.opcua_cert_show')}
-                            </Button>
                             <Button type="button" variant="outline" size="sm" onClick={download}>
-                                <Download className="size-4" />{t('gatewaysPage.opcua_cert_download')}
+                                <Download size={16} aria-hidden />{t('gatewaysPage.opcua_cert_download')}
                             </Button>
+                            {!cert && (
+                                <Button type="button" variant="ghost" size="sm" onClick={showCert} disabled={busy}>
+                                    {t('gatewaysPage.opcua_cert_show')}
+                                </Button>
+                            )}
                         </div>
-                    ) : (
-                        <p className="text-xs text-muted-foreground">{t('gatewaysPage.opcua_cert_after_save')}</p>
                     )}
                     {cert && (
-                        <dl className="grid gap-1 text-xs">
-                            <dt className="text-muted-foreground">{t('gatewaysPage.opcua_cert_thumbprint')}</dt>
-                            <dd className="break-all font-mono">{cert.thumbprint}</dd>
-                            <dt className="text-muted-foreground">{t('gatewaysPage.opcua_cert_uri')}</dt>
-                            <dd className="break-all font-mono">{cert.application_uri}</dd>
-                            <dt className="pt-1 text-muted-foreground">{t('gatewaysPage.opcua_server_trusted')}</dt>
-                            <dd className="break-all font-mono">
-                                {cert.server_thumbprint ?? t('gatewaysPage.opcua_server_none')}
-                                {cert.server_pinned && <span className="ml-1 font-sans text-muted-foreground">({t('gatewaysPage.opcua_server_pinned')})</span>}
-                            </dd>
+                        <>
+                            <DetailList>
+                                <DetailItem label={t('gatewaysPage.opcua_cert_thumbprint')}><span className="break-all font-mono text-xs">{cert.thumbprint}</span></DetailItem>
+                                <DetailItem label={t('gatewaysPage.opcua_cert_uri')}><span className="break-all font-mono text-xs">{cert.application_uri}</span></DetailItem>
+                                <DetailItem label={t('gatewaysPage.opcua_server_trusted')}>
+                                    {cert.server_thumbprint
+                                        ? <span className="break-all font-mono text-xs">{cert.server_thumbprint}</span>
+                                        : <span className="font-normal">{t('gatewaysPage.opcua_server_none')}</span>}
+                                    {cert.server_pinned && <span className="block text-xs font-normal text-muted-foreground">{t('gatewaysPage.opcua_server_pinned')}</span>}
+                                </DetailItem>
+                            </DetailList>
                             {cert.server_thumbprint && !cert.server_pinned && (
-                                <dd>
-                                    <Button type="button" variant="outline" size="sm" onClick={resetTrust}>
-                                        {t('gatewaysPage.opcua_server_reset')}
-                                    </Button>
-                                </dd>
+                                <Button type="button" variant="outline" size="sm" onClick={resetTrust}>{t('gatewaysPage.opcua_server_reset')}</Button>
                             )}
-                        </dl>
+                        </>
                     )}
                 </div>
             )}
-        </div>
+        </FormSection>
     );
 }

@@ -3,23 +3,28 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowUp, GitCompare, Package, Plus, Save, Search, Trash2 } from '@/components/icons';
+import { GitCompare, Package, Plus, Trash2 } from '@/components/icons';
 
 import { schedulingApi, type PlanRow, type PlanView } from '@/api/scheduling';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { DataTablePagination } from '@/components/ui/data-table';
+import { FilterChip, SearchInput, Toolbar } from '@/components/ui/filters';
+import { IconButton } from '@/components/ui/icon-button';
+import { Field } from '@/components/mes/common';
 import { usePagination } from '@/hooks/useDataTable';
 import { NativeSelect } from '@/components/ui/native-select';
-import { KpiTile } from '@/components/verticals/kit';
+import { InfoTip, KpiGrid, KpiTile } from '@/components/verticals/kit';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
-import { fromLocalInput, toLocalInput } from '@/lib/mesFormat';
+import { cn } from '@/lib/utils';
+import { fmtNum, fmtWhen, fromLocalInput, toLocalInput } from '@/lib/mesFormat';
 
-const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleString(undefined, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
+const None = () => <span className="text-muted-foreground">–</span>;
+const when = (iso?: string) => (iso ? fmtWhen(iso) : <None />);
 
 function MaterialsDialog({ orderId, code, onClose, canEdit }: { orderId: number; code: string; onClose: () => void; canEdit: boolean }) {
     const { t } = useTranslation();
@@ -35,22 +40,30 @@ function MaterialsDialog({ orderId, code, onClose, canEdit }: { orderId: number;
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
             <DialogContent className="max-w-lg">
-                <DialogHeader><DialogTitle>{t('sched.materials.title', { code })}</DialogTitle></DialogHeader>
-                <p className="text-sm text-muted-foreground">{t('sched.materials.help')}</p>
+                <DialogHeader>
+                    <DialogTitle>{t('sched.materials.title', { code })}</DialogTitle>
+                    <DialogDescription>{t('sched.materials.help')}</DialogDescription>
+                </DialogHeader>
                 <div className="space-y-2">
+                    {list.length > 0 && (
+                        <div aria-hidden className="grid grid-cols-[minmax(0,1fr)_6rem_4.5rem_2.25rem] gap-2 text-sm font-medium max-sm:hidden">
+                            <span>{t('sched.materials.item')}</span><span>{t('sched.materials.qty')}</span><span>{t('sched.materials.uom')}</span>
+                        </div>
+                    )}
                     {list.map((r, i) => (
-                        <div key={i} className="grid grid-cols-[1fr_6rem_4rem_auto] gap-2">
+                        <div key={i} className="grid grid-cols-[minmax(0,1fr)_6rem_4.5rem_2.25rem] items-center gap-2">
                             <Input value={r.item} placeholder={t('sched.materials.item')} aria-label={t('sched.materials.item')} disabled={!canEdit} onChange={(e) => set(i, { item: e.target.value })} />
                             <Input type="number" min={0} value={r.quantity} aria-label={t('sched.materials.qty')} disabled={!canEdit} onChange={(e) => set(i, { quantity: Number(e.target.value) })} />
                             <Input value={r.uom} placeholder="kg" aria-label={t('sched.materials.uom')} disabled={!canEdit} onChange={(e) => set(i, { uom: e.target.value })} />
-                            {canEdit && <Button variant="ghost" size="icon" aria-label={t('common.delete')} onClick={() => setRows(list.filter((_, k) => k !== i))}><Trash2 className="size-4" /></Button>}
+                            {canEdit && <IconButton size="sm" icon={Trash2} label={t('common.delete')} onClick={() => setRows(list.filter((_, k) => k !== i))} />}
                         </div>
                     ))}
-                    {list.length === 0 && <div className="text-sm text-muted-foreground">{t('sched.materials.none')}</div>}
+                    {list.length === 0 && <p className="text-sm text-muted-foreground">{t('sched.materials.none')}</p>}
+                    {canEdit && <Button variant="outline" size="sm" onClick={() => setRows([...list, { item: '', quantity: 1, uom: '' }])}><Plus className="size-4" />{t('sched.materials.add')}</Button>}
                 </div>
-                <DialogFooter className="gap-2">
-                    {canEdit && <Button variant="outline" onClick={() => setRows([...list, { item: '', quantity: 1, uom: '' }])}><Plus className="size-4" />{t('sched.materials.add')}</Button>}
-                    {canEdit && <Button disabled={save.isPending} onClick={() => save.mutate()}><Save className="size-4" />{t('common.save')}</Button>}
+                <DialogFooter>
+                    <Button variant="outline" onClick={onClose}>{canEdit ? t('common.cancel') : t('common.close')}</Button>
+                    {canEdit && <Button disabled={save.isPending} onClick={() => save.mutate()}>{t('common.save')}</Button>}
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -79,16 +92,13 @@ export function OrdersTab({ view, canEdit, onChanged, onShow }: { view: PlanView
     });
     return (
         <div className="space-y-3 pt-3">
-            <div className="flex flex-wrap items-center gap-3">
-                <div className="relative w-64">
-                    <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" aria-hidden />
-                    <Input className="pl-8" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('sched.orders.search')} aria-label={t('sched.orders.search')} />
-                </div>
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={onlyLate} onChange={(e) => setOnlyLate(e.target.checked)} /> {t('sched.orders.only_late')}</label>
-                {canEdit && <span className="text-xs text-muted-foreground">{t('sched.orders.terms_hint')}</span>}
-            </div>
-            {list.length === 0 ? <EmptyState icon={Package} title={t('sched.orders.empty')} /> : (
-                <div className="overflow-x-auto rounded-md border">
+            <Toolbar>
+                <SearchInput value={search} onValueChange={setSearch} placeholder={t('sched.orders.search')} aria-label={t('sched.orders.search')} />
+                <FilterChip pressed={onlyLate} onPressedChange={setOnlyLate}>{t('sched.orders.only_late')}</FilterChip>
+                {canEdit && <InfoTip>{t('sched.orders.terms_hint')}</InfoTip>}
+            </Toolbar>
+            {list.length === 0 ? <EmptyState className="rounded-lg border bg-card" icon={Package} title={t('sched.orders.empty')} description={search || onlyLate ? t('sched.orders.empty_hint') : undefined} /> : (
+                <div className="overflow-hidden rounded-lg border bg-card max-sm:overflow-visible max-sm:border-0 max-sm:bg-transparent">
                     <Table>
                         <TableHeader>
                             <TableRow>
@@ -96,8 +106,7 @@ export function OrdersTab({ view, canEdit, onChanged, onShow }: { view: PlanView
                                 <TableHead>{t('sched.priority')}</TableHead>
                                 <TableHead>{t('sched.due')}</TableHead>
                                 <TableHead>{t('sched.release')}</TableHead>
-                                <TableHead>{t('sched.start')}</TableHead>
-                                <TableHead>{t('sched.end')}</TableHead>
+                                <TableHead>{t('sched.orders.planned')}</TableHead>
                                 <TableHead>{t('sched.lateness')}</TableHead>
                                 <TableHead><span className="sr-only">{t('common.actions')}</span></TableHead>
                             </TableRow>
@@ -107,43 +116,43 @@ export function OrdersTab({ view, canEdit, onChanged, onShow }: { view: PlanView
                                 const d = detail.get(o.id);
                                 return (
                                     <TableRow key={o.id}>
-                                        <TableCell>
-                                            <button type="button" className="font-medium hover:underline" onClick={() => onShow(o.id)}>{o.code}</button>
-                                            <div className="text-xs text-muted-foreground">{o.item} · {o.quantity} {o.uom}</div>
-                                        </TableCell>
-                                        <TableCell className="w-24">
+                                        <TableCell><div className="min-w-0">
+                                            <button type="button" className="whitespace-nowrap font-medium text-primary hover:underline" onClick={() => onShow(o.id)}>{o.code}</button>
+                                            <div className="text-xs text-muted-foreground sm:whitespace-nowrap">{o.item}, {fmtNum(o.quantity)} {o.uom}</div>
+                                        </div></TableCell>
+                                        <TableCell className="w-34 min-w-34 pr-2">
                                             <NativeSelect className="w-full" value={o.priority} disabled={!canEdit} aria-label={t('sched.priority')}
                                                 onChange={(e) => terms.mutate({ id: o.id, body: { priority: Number(e.target.value) } })}>
-                                                {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((p) => <option key={p} value={p}>{p}{p === 1 ? ` · ${t('sched.orders.highest')}` : ''}</option>)}
+                                                {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((p) => <option key={p} value={p}>{p === 1 ? `1 (${t('sched.orders.highest')})` : p}</option>)}
                                             </NativeSelect>
                                         </TableCell>
-                                        <TableCell className="w-52">
-                                            <Input type="datetime-local" disabled={!canEdit} aria-label={t('sched.due')} defaultValue={o.due_at ? toLocalInput(new Date(o.due_at)) : ''}
+                                        <TableCell className="px-2">
+                                            <Input className="w-58 max-w-full max-sm:w-50" type="datetime-local" disabled={!canEdit} aria-label={t('sched.due')} defaultValue={o.due_at ? toLocalInput(new Date(o.due_at)) : ''}
                                                 onBlur={(e) => {
                                                     const v = e.target.value;
                                                     const cur = o.due_at ? toLocalInput(new Date(o.due_at)) : '';
                                                     if (v !== cur) terms.mutate({ id: o.id, body: v ? { due_at: fromLocalInput(v) } : { clear_due: true } });
                                                 }} />
                                         </TableCell>
-                                        <TableCell className="w-52">
-                                            <Input type="datetime-local" disabled={!canEdit} aria-label={t('sched.release')} defaultValue={o.release_at ? toLocalInput(new Date(o.release_at)) : ''}
+                                        <TableCell className="px-2">
+                                            <Input className="w-58 max-w-full max-sm:w-50" type="datetime-local" disabled={!canEdit} aria-label={t('sched.release')} defaultValue={o.release_at ? toLocalInput(new Date(o.release_at)) : ''}
                                                 onBlur={(e) => {
                                                     const v = e.target.value;
                                                     const cur = o.release_at ? toLocalInput(new Date(o.release_at)) : '';
                                                     if (v !== cur) terms.mutate({ id: o.id, body: v ? { release_at: fromLocalInput(v) } : { clear_release: true } });
                                                 }} />
                                         </TableCell>
-                                        <TableCell className="whitespace-nowrap">{fmt(d?.start)}</TableCell>
-                                        <TableCell className="whitespace-nowrap">{fmt(d?.end)}</TableCell>
+                                        <TableCell className="whitespace-nowrap"><div>
+                                            <div>{when(d?.start)}</div>
+                                            {d?.end && <div className="text-xs text-muted-foreground">{t('sched.orders.until', { at: fmtWhen(d.end) })}</div>}
+                                        </div></TableCell>
                                         <TableCell>
-                                            {d?.due ? (d.late ? <StatusBadge tone="critical">+{d.lateness_h.toFixed(1)} h</StatusBadge> : <StatusBadge tone="good">{t('sched.on_time')}</StatusBadge>) : '—'}
-                                            {!d?.complete && d && <StatusBadge tone="warning" className="ml-1">{t('sched.orders.incomplete')}</StatusBadge>}
+                                            {d?.due ? (d.late ? <StatusBadge tone="critical">{fmtNum(d.lateness_h, 1)} h</StatusBadge> : <span>{t('sched.on_time')}</span>) : <None />}
+                                            {!d?.complete && d && <StatusBadge tone="warning" className="mt-1">{t('sched.orders.incomplete')}</StatusBadge>}
                                         </TableCell>
-                                        <TableCell className="text-right">
-                                            <Button size="sm" variant={shortOf.has(o.id) ? 'outline' : 'ghost'} className={shortOf.has(o.id) ? 'gap-1.5 border-status-warning text-status-warning' : 'gap-1.5'}
-                                                onClick={() => setMaterials({ id: o.id, code: o.code })}>
-                                                <Package className="size-4" />{t('sched.materials.button')}
-                                            </Button>
+                                        <TableCell className="whitespace-nowrap text-right">
+                                            <Button size="sm" variant="ghost" className="text-primary" onClick={() => setMaterials({ id: o.id, code: o.code })}>{t('sched.materials.button')}</Button>
+                                            {shortOf.has(o.id) && <div><StatusBadge tone="warning">{t('sched.materials.short')}</StatusBadge></div>}
                                         </TableCell>
                                     </TableRow>
                                 );
@@ -165,89 +174,103 @@ export function CompareTab({ plans, current }: { plans: PlanRow[]; current?: num
     const [b, setB] = useState<number | ''>(current && current !== published?.id ? current : '');
     const q = useQuery({ queryKey: ['sched-compare', a, b], queryFn: () => schedulingApi.compare(Number(a), Number(b)), enabled: !!a && !!b && a !== b });
     const pick = (v: number | '', set: (v: number | '') => void, label: string) => (
-        <NativeSelect className="w-full" value={v} aria-label={label} onChange={(e) => set(e.target.value ? Number(e.target.value) : '')}>
-            <option value="">{label}</option>
+        <Field label={label} className="w-full sm:w-72"><NativeSelect value={v} onChange={(e) => set(e.target.value ? Number(e.target.value) : '')}>
+            <option value="">{t('sched.compare.pick')}</option>
             {plans.filter((p) => p.status !== 'archived' || p.id === v).map((p) => <option key={p.id} value={p.id}>{p.name} ({t(`sched.status.${p.status}`)})</option>)}
-        </NativeSelect>
+        </NativeSelect></Field>
     );
-    const cell = (x: number, y: number, better: 'low' | 'high', unit = '') => {
-        const d = y - x;
+    const change = (d: number, better: 'low' | 'high', unit: string) => {
+        if (Math.abs(d) < 0.05) return <span className="text-muted-foreground">{t('sched.compare.same')}</span>;
         const good = better === 'low' ? d < 0 : d > 0;
-        return (
-            <span className="tabular-nums">{y.toFixed(1)}{unit}
-                {Math.abs(d) > 1e-9 && <span className={`ml-1 inline-flex items-center text-xs ${good ? 'text-status-good' : 'text-status-critical'}`}>
-                    {d > 0 ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />}{Math.abs(d).toFixed(1)}</span>}
-            </span>
-        );
+        return <><span className="font-medium">{d > 0 ? '+' : '-'}{fmtNum(Math.abs(d), 1)}{unit}</span> <span className={good ? 'text-status-good' : 'text-status-critical'}>{t(good ? 'sched.compare.better' : 'sched.compare.worse')}</span></>;
     };
     const c = q.data;
+    const figures = c && ([
+        ['sched.kpi.on_time', c.a.kpi.on_time_pct, c.b.kpi.on_time_pct, 'high', ' %'],
+        ['sched.kpi.late_orders', c.a.kpi.late_orders, c.b.kpi.late_orders, 'low', ''],
+        ['sched.kpi.tardiness', c.a.kpi.tardiness_h, c.b.kpi.tardiness_h, 'low', ' h'],
+        ['sched.kpi.utilization', c.a.kpi.utilization_pct, c.b.kpi.utilization_pct, 'high', ' %'],
+        ['sched.compare.setup_h', c.a.kpi.setup_h, c.b.kpi.setup_h, 'low', ' h'],
+        ['sched.compare.length', c.a.kpi.makespan_h, c.b.kpi.makespan_h, 'low', ' h'],
+    ] as const);
     return (
-        <div className="space-y-4 pt-3">
-            <p className="text-sm text-muted-foreground">{t('sched.compare.help')}</p>
-            <div className="grid gap-3 sm:grid-cols-2">{pick(a, setA, t('sched.compare.a'))}{pick(b, setB, t('sched.compare.b'))}</div>
-            {!c ? <EmptyState icon={GitCompare} title={t('sched.compare.pick')} /> : (
+        <div className="space-y-6 pt-3">
+            <div className="space-y-3">
+                <p className="text-sm text-muted-foreground">{t('sched.compare.help')}</p>
+                <div className="flex flex-wrap gap-4">{pick(a, setA, t('sched.compare.a'))}{pick(b, setB, t('sched.compare.b'))}</div>
+            </div>
+            {!c || !figures ? <EmptyState className="rounded-lg border bg-card" icon={GitCompare} title={t('sched.compare.pick')} description={t('sched.compare.pick_hint')} /> : (
                 <>
-                    <div className="overflow-x-auto rounded-md border">
+                    <div className="overflow-hidden rounded-lg border bg-card">
                         <Table>
                             <TableHeader>
                                 <TableRow>
-                                    <TableHead />
-                                    <TableHead>{c.a.name}</TableHead>
-                                    <TableHead>{c.b.name}</TableHead>
+                                    <TableHead>{t('sched.compare.figure')}</TableHead>
+                                    <TableHead className="text-right">{c.a.name}</TableHead>
+                                    <TableHead className="text-right">{c.b.name}</TableHead>
+                                    <TableHead className="text-right">{t('sched.compare.delta')}</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                <TableRow><TableCell>{t('sched.kpi.on_time')}</TableCell><TableCell>{c.a.kpi.on_time_pct.toFixed(1)}%</TableCell><TableCell>{cell(c.a.kpi.on_time_pct, c.b.kpi.on_time_pct, 'high', '%')}</TableCell></TableRow>
-                                <TableRow><TableCell>{t('sched.kpi.late_orders')}</TableCell><TableCell>{c.a.kpi.late_orders}</TableCell><TableCell>{cell(c.a.kpi.late_orders, c.b.kpi.late_orders, 'low')}</TableCell></TableRow>
-                                <TableRow><TableCell>{t('sched.kpi.tardiness')}</TableCell><TableCell>{c.a.kpi.tardiness_h.toFixed(1)} h</TableCell><TableCell>{cell(c.a.kpi.tardiness_h, c.b.kpi.tardiness_h, 'low', ' h')}</TableCell></TableRow>
-                                <TableRow><TableCell>{t('sched.kpi.utilization')}</TableCell><TableCell>{c.a.kpi.utilization_pct.toFixed(1)}%</TableCell><TableCell>{cell(c.a.kpi.utilization_pct, c.b.kpi.utilization_pct, 'high', '%')}</TableCell></TableRow>
-                                <TableRow><TableCell>{t('sched.kpi.setups')}</TableCell><TableCell>{c.a.kpi.setups} · {c.a.kpi.setup_h.toFixed(1)} h</TableCell><TableCell>{cell(c.a.kpi.setup_h, c.b.kpi.setup_h, 'low', ' h')}</TableCell></TableRow>
-                                <TableRow><TableCell>{t('sched.kpi.makespan')}</TableCell><TableCell>{c.a.kpi.makespan_h.toFixed(1)} h</TableCell><TableCell>{cell(c.a.kpi.makespan_h, c.b.kpi.makespan_h, 'low', ' h')}</TableCell></TableRow>
-                            </TableBody>
-                        </Table>
-                    </div>
-                    <div className="overflow-x-auto rounded-md border">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>{t('sched.col_order')}</TableHead>
-                                    <TableHead>{t('sched.due')}</TableHead>
-                                    <TableHead>{t('sched.compare.end_a')}</TableHead>
-                                    <TableHead>{t('sched.compare.end_b')}</TableHead>
-                                    <TableHead>{t('sched.compare.delta')}</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {c.orders.map((o) => (
-                                    <TableRow key={o.order_id}>
-                                        <TableCell className="font-medium">{o.code}</TableCell>
-                                        <TableCell className="whitespace-nowrap">{fmt(o.due_at)}</TableCell>
-                                        <TableCell className={`whitespace-nowrap ${o.late_a ? 'text-status-critical' : ''}`}>{fmt(o.end_a)}</TableCell>
-                                        <TableCell className={`whitespace-nowrap ${o.late_b ? 'text-status-critical' : ''}`}>{fmt(o.end_b)}</TableCell>
-                                        <TableCell className={`tabular-nums ${o.delta_h < 0 ? 'text-status-good' : o.delta_h > 0 ? 'text-status-critical' : ''}`}>{o.delta_h > 0 ? '+' : ''}{o.delta_h.toFixed(1)} h</TableCell>
+                                {figures.map(([key, x, y, better, unit]) => (
+                                    <TableRow key={key}>
+                                        <TableCell>{t(key)}</TableCell>
+                                        <TableCell className="text-right">{fmtNum(x, 1)}{unit}</TableCell>
+                                        <TableCell className="text-right">{fmtNum(y, 1)}{unit}</TableCell>
+                                        <TableCell className="whitespace-nowrap text-right"><span>{change(y - x, better, unit)}</span></TableCell>
                                     </TableRow>
                                 ))}
                             </TableBody>
                         </Table>
                     </div>
+                    <section className="space-y-3">
+                        <h2 className="text-base font-semibold">{t('sched.compare.orders')}</h2>
+                        <div className="overflow-hidden rounded-lg border bg-card">
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>{t('sched.col_order')}</TableHead>
+                                        <TableHead>{t('sched.due')}</TableHead>
+                                        <TableHead>{t('sched.compare.end_a')}</TableHead>
+                                        <TableHead>{t('sched.compare.end_b')}</TableHead>
+                                        <TableHead className="text-right">{t('sched.compare.delta')}</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {c.orders.map((o) => (
+                                        <TableRow key={o.order_id}>
+                                            <TableCell className="whitespace-nowrap font-medium">{o.code}</TableCell>
+                                            <TableCell className="whitespace-nowrap">{when(o.due_at)}</TableCell>
+                                            <TableCell className={cn('whitespace-nowrap', o.late_a && 'text-status-critical')}>{when(o.end_a)}</TableCell>
+                                            <TableCell className={cn('whitespace-nowrap', o.late_b && 'text-status-critical')}>{when(o.end_b)}</TableCell>
+                                            <TableCell className="whitespace-nowrap text-right"><span>{change(o.delta_h, 'low', ' h')}</span></TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </div>
+                    </section>
                 </>
             )}
         </div>
     );
 }
 
-/** The plan's figures in a row of tiles. */
+/** An empty line under the figure, so that all stand at the same height. */
+const LEVEL = '\u00a0';
+
+/** The plan's figures, joined in one panel. */
 export function PlanKpis({ view }: { view: PlanView }) {
     const { t } = useTranslation();
     const k = view.kpi;
     return (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <KpiTile label={t('sched.kpi.on_time')} value={k.orders ? k.on_time_pct.toFixed(0) : '—'} unit="%" tone={k.late_orders ? 'warning' : 'good'} help={t('sched.kpi.on_time_help')} />
-            <KpiTile label={t('sched.kpi.late_orders')} value={`${k.late_orders} / ${k.orders}`} tone={k.late_orders ? 'critical' : undefined} period={k.tardiness_h > 0 ? t('sched.kpi.tardiness_short', { h: k.tardiness_h.toFixed(1) }) : undefined} />
-            <KpiTile label={t('sched.kpi.utilization')} value={k.utilization_pct.toFixed(0)} unit="%" help={t('sched.kpi.utilization_help')} />
-            <KpiTile label={t('sched.kpi.setups')} value={String(k.setups)} period={`${k.setup_h.toFixed(1)} h`} />
-            <KpiTile label={t('sched.kpi.makespan')} value={k.makespan_h.toFixed(0)} unit="h" period={k.end ? new Date(k.end).toLocaleString(undefined, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : undefined} />
-            <KpiTile label={t('sched.kpi.placed')} value={`${k.scheduled} / ${k.ops}`} tone={k.unscheduled ? 'warning' : undefined} help={t('sched.kpi.placed_help')} />
-        </div>
+        <KpiGrid>
+            <KpiTile label={t('sched.kpi.on_time')} value={k.orders ? fmtNum(k.on_time_pct) : '–'} unit="%" period={LEVEL} help={t('sched.kpi.on_time_help')} />
+            <KpiTile label={t('sched.kpi.late_orders')} value={fmtNum(k.late_orders)} unit={t('vx.panel.of', { total: fmtNum(k.orders) })} tone={k.late_orders ? 'critical' : undefined} period={k.tardiness_h > 0 ? t('sched.kpi.tardiness_short', { h: fmtNum(k.tardiness_h, 1) }) : LEVEL} />
+            <KpiTile label={t('sched.kpi.placed')} value={fmtNum(k.scheduled)} unit={t('vx.panel.of', { total: fmtNum(k.ops) })} tone={k.unscheduled ? 'warning' : undefined} period={LEVEL} help={t('sched.kpi.placed_help')} />
+            <KpiTile label={t('sched.kpi.makespan')} value={k.end ? fmtWhen(k.end) : '–'} period={t('sched.kpi.in_hours', { h: fmtNum(k.makespan_h) })} />
+            <KpiTile label={t('sched.kpi.utilization')} value={fmtNum(k.utilization_pct)} unit="%" period={LEVEL} help={t('sched.kpi.utilization_help')} />
+            <KpiTile label={t('sched.kpi.setups')} value={fmtNum(k.setups)} period={`${fmtNum(k.setup_h, 1)} h`} />
+        </KpiGrid>
     );
 }

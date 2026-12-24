@@ -2,20 +2,23 @@
     "wmbus": {
         "code_help": "Contatore/record: l'id a 8 cifre del contatore e l'indice del record, es. 12345678/0.",
         "config": {
-            "title": "Contatori wireless M-Bus tramite chiavetta USB",
-            "hint_stick": "Ricevitore IMST iM871A (HCI) sulla porta seriale del box, o dietro un server seriale-TCP.",
-            "hint_code": "Codice tag = contatore/record, es.",
-            "hint_keys": "I contatori cifrati (AES-128, modo 5 o ELL) si leggono con la loro chiave, inserita nel pannello Contatori e conservata cifrata.",
-            "transport": "Collegamento",
-            "transport_serial": "Porta seriale del box",
-            "transport_tcp": "Server seriale-TCP",
+            "hint_stick": "Il ricevitore è un IMST iM871A sulla porta USB della macchina, o dietro un server seriale di rete.",
+            "hint_code": "Il codice del tag è contatore/record, ad esempio:",
+            "hint_keys": "I contatori cifrati si leggono con la loro chiave: si scrive nel pannello Contatori e resta cifrata.",
+            "transport": "Tipo di collegamento",
+            "transport_serial": "Porta seriale",
+            "transport_tcp": "Server seriale di rete",
             "device": "Porta seriale",
             "host": "Indirizzo",
             "port": "Porta",
             "stick": "Ricevitore",
             "mode": "Modo radio",
-            "stale_s": "Contatore silente dopo (s)",
-            "mode_hint": "T1 per la maggior parte dei contatori d'acqua e di calore OMS, C1 per quelli che trasmettono in modo compatto, S1 per i contatori fissi. Un contatore che non trasmette per più del tempo indicato ha i tag in qualità cattiva."
+            "stale_s": "Contatore silenzioso dopo",
+            "mode_hint": "T1 va bene per quasi tutti i contatori d'acqua e di calore OMS, C1 per quelli che trasmettono in modo compatto, S1 per quelli fissi.",
+            "mode_T1": "T1, acqua e calore",
+            "mode_C1": "C1, compatto",
+            "mode_S1": "S1, contatori fissi",
+            "stale_hint": "Dopo questo tempo senza trasmissioni i suoi valori sono segnati come non validi."
         },
         "panel": {
             "button": "Contatori",

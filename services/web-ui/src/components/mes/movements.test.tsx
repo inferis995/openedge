@@ -258,7 +258,7 @@ describe('a lot that moves while its page is open', () => {
             fireEvent.click(screen.getByRole('button', { name: 'Salva date' }));
         };
         await give('Data di scadenza', '2027-01-31');
-        expect(await screen.findByText('2027-01-31')).toBeTruthy();
+        expect(await screen.findByText(/^31 gen 2027$/)).toBeTruthy();
         fireEvent.click(screen.getAllByRole('button', { name: 'Chiudi' })[0]);
         await give('Data di produzione', '2026-12-01');
         await waitFor(() => expect(save).toHaveBeenCalledTimes(2));

@@ -1,27 +1,26 @@
 {
     "knx": {
         "config": {
-            "title": "KNX bus through a KNX/IP interface or router",
             "hint_bus": "Tunnelling to a KNX/IP interface (port 3671), or routing on a KNX/IP router's multicast group.",
-            "hint_code": "Tag code = group address:datapoint type, with >command address when it differs from the status, e.g.",
-            "hint_ets": "Addresses are imported from the ETS export (Group Addresses → Export) or from the bus monitor.",
+            "hint_code": "A tag's code is group address:data type. When commands use another address, it follows a greater-than sign:",
+            "hint_ets": "Addresses are imported from the ETS group address export, or from the bus monitor.",
             "mode": "Mode",
-            "mode_tunnel": "Tunnelling (KNX/IP interface)",
-            "mode_routing": "Routing (KNX/IP router, multicast)",
+            "mode_tunnel": "Tunnelling, to a KNX/IP interface",
+            "mode_routing": "Multicast routing, with a KNX/IP router",
             "gateway_ip": "Interface IP address",
             "gateway_port": "Port",
             "individual_address": "Driver's individual address",
             "local_ip": "Local IP",
-            "optional": "optional",
-            "telegrams_per_s": "Telegrams per second (max)",
+            "telegrams_per_s": "Telegrams per second, at most",
             "route_back": "Answer to the sender's address (NAT)",
             "route_back_hint": "For a driver behind NAT: the interface answers where the request came from, not the declared address.",
             "read_on_start": "Read every value on connecting",
-            "read_on_start_hint": "Sends a GroupValueRead for each tag when the driver connects; then values come from the bus.",
+            "read_on_start_hint": "Asks for every tag's value as soon as it connects; after that the values come from the bus.",
             "monitor": "Bus monitor",
-            "monitor_hint": "Records the group addresses travelling on the bus, to find those missing from the ETS export.",
-            "writes": "Commands enabled",
-            "writes_hint": "Allows writing (GroupValueWrite) tags from the platform. Off by default."
+            "monitor_hint": "Notes the group addresses seen on the bus, to find those missing from the ETS export.",
+            "writes": "Commands",
+            "writes_hint": "Lets the platform write to the bus.",
+            "advanced_summary": "Local IP, NAT, read on start, bus monitor"
         },
         "panel": {
             "title": "KNX — {{name}}",

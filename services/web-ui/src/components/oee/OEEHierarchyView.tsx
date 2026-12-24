@@ -1,100 +1,116 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Building2, MapPin, Gauge, Loader2 } from '@/components/icons';
+import { Network } from '@/components/icons';
 
-import { oeeApi, OEEHierarchyNode } from '@/api/dashboard';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { oeeApi, OEEHierarchyNode, OEESource } from '@/api/dashboard';
+import { Card } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { RangeBar } from '@/components/ui/range-bar';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { cn } from '@/lib/utils';
+import { Factor, oeeTone, Pct } from './shared';
 
-// OEEHierarchyView — albero Site → Area → Profile con rollup OEE
-// per ogni livello. Read-only (la struttura si edita via Aree/Siti).
+// Site, area, profile, each with the OEE of what is under it. Read only: the
+// structure is edited in the Sites and Areas pages.
 
-const oeeBand = (v: number) => {
-    if (v >= 85) return { color: 'text-status-good', bg: 'bg-status-good/10' };
-    if (v >= 65) return { color: 'text-status-warning',   bg: 'bg-status-warning/10' };
-    if (v >= 40) return { color: 'text-status-warning',  bg: 'bg-status-warning/10' };
-    return { color: 'text-status-critical', bg: 'bg-status-critical/10' };
-};
+interface Line { node: OEEHierarchyNode; depth: number }
 
-const ICONS = {
-    site:    <Building2 size={16} />,
-    area:    <MapPin size={16} />,
-    profile: <Gauge size={16} />,
-};
+const flatten = (node: OEEHierarchyNode, depth = 0): Line[] =>
+    [{ node, depth }, ...(node.children ?? []).flatMap((c) => flatten(c, depth + 1))];
 
-const HierarchyNode = ({ node, level = 0 }: { node: OEEHierarchyNode; level?: number }) => {
-    const band = oeeBand(node.snapshot.oee);
-    const sizeClass =
-        node.node_type === 'site'    ? 'text-xl font-semibold'   :
-        node.node_type === 'area'    ? 'text-base font-semibold' :
-                                       'text-sm';
-    return (
-        <div className="space-y-1">
-            <div
-                className={`flex items-center gap-3 p-2 rounded border ${band.bg}`}
-                style={{ marginLeft: level * 20 }}
-            >
-                <span className={band.color}>{ICONS[node.node_type]}</span>
-                <span className={`flex-1 truncate ${sizeClass}`}>{node.name}</span>
-                <div className="flex items-center gap-3 font-mono text-xs">
-                    <span className={`text-base font-semibold ${band.color}`}>
-                        {node.snapshot.oee.toFixed(1)}%
-                    </span>
-                    <div className="hidden sm:flex items-center gap-2 text-muted-foreground">
-                        <span>A {node.snapshot.availability.toFixed(0)}</span>
-                        <span>P {node.snapshot.performance.toFixed(0)}</span>
-                        <span>Q {node.snapshot.quality.toFixed(0)}</span>
-                    </div>
-                </div>
-            </div>
-            {node.children && node.children.length > 0 && (
-                <div className="space-y-1">
-                    {node.children.map((c) => (
-                        <HierarchyNode key={`${c.node_type}-${c.id}`} node={c} level={level + 1} />
-                    ))}
-                </div>
-            )}
-        </div>
-    );
+const FACTORS = ['availability', 'performance', 'quality'] as const;
+
+/** The average of factors nobody measures is not a measure: the server sends 100 for it. */
+const sourceOf = (node: OEEHierarchyNode, f: typeof FACTORS[number]): OEESource => {
+    const own = node.snapshot[`${f}_source`];
+    const below = node.children ?? [];
+    return own !== 'none' && below.length > 0 && below.every((c) => sourceOf(c, f) === 'none') ? 'none' : own;
 };
 
 export const OEEHierarchyView = () => {
     const { t } = useTranslation();
-    const { data, isLoading } = useQuery({
+    const { data, isLoading, error, refetch } = useQuery({
         queryKey: ['oee-hierarchy'],
         queryFn: oeeApi.hierarchy,
         refetchInterval: 60_000,
     });
 
+    if (isLoading) return <PageSkeleton variant="table" rows={4} />;
+    if (error && !data) return <ErrorState error={error} onRetry={() => void refetch()} />;
+    if (!data || ((data.sites?.length ?? 0) === 0 && !data.unassigned)) {
+        return <Card><EmptyState icon={Network} title={t('oee.hierarchy_empty_title')} description={t('oee.hierarchy_empty')} /></Card>;
+    }
+    const lines = [
+        ...(data.sites ?? []).flatMap((s) => flatten(s)),
+        ...(data.unassigned ? flatten({ ...data.unassigned, name: t('oee.hierarchy_unassigned') }) : []),
+    ];
+
     return (
-        <Card>
-            <CardHeader className="pb-3">
-                <CardTitle className="text-base flex items-center gap-2">
-                    <Building2 size={16} /> {t('oee.hierarchy_title')}
-                </CardTitle>
-            </CardHeader>
-            <CardContent>
-                {isLoading ? (
-                    <div className="py-8 text-center text-sm text-muted-foreground">
-                        <Loader2 className="inline animate-spin mr-2" />{t('common.loading')}
-                    </div>
-                ) : !data || ((data.sites?.length ?? 0) === 0 && !data.unassigned) ? (
-                    <div className="py-12 text-center text-sm text-muted-foreground border border-dashed rounded-md">
-                        {t('oee.hierarchy_empty')}
-                    </div>
-                ) : (
-                    <div className="space-y-2">
-                        {(data.sites ?? []).map((s) => (
-                            <HierarchyNode key={s.id} node={s} />
-                        ))}
-                        {data.unassigned && (
-                            <>
-                                <div className="text-xs text-muted-foreground mt-4 mb-1">{t('oee.hierarchy_unassigned')}</div>
-                                <HierarchyNode node={data.unassigned} />
-                            </>
-                        )}
-                    </div>
-                )}
-            </CardContent>
+        <Card className="overflow-hidden">
+            <div className="max-sm:hidden">
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>{t('oee.hierarchy_place')}</TableHead>
+                            <TableHead className="text-right">OEE</TableHead>
+                            <TableHead className="w-[28%] max-sm:hidden" aria-hidden />
+                            {FACTORS.map((f) => <TableHead key={f} className="text-right">{t(`oee.${f}`)}</TableHead>)}
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {lines.map(({ node, depth }, i) => {
+                            const s = node.snapshot;
+                            return (
+                                <TableRow key={`${i}-${node.node_type}-${node.id}`}>
+                                    <TableCell className={depth === 0 ? 'font-semibold' : depth === 1 ? 'font-medium' : undefined}>
+                                        <span style={{ paddingLeft: depth * 20 }}>{node.name}</span>
+                                    </TableCell>
+                                    {s.unplanned ? (
+                                        <TableCell colSpan={5} className="text-muted-foreground">{t('dashboardPage.off_shift')}</TableCell>
+                                    ) : (
+                                        <>
+                                            <TableCell className={cn('whitespace-nowrap text-right font-semibold', depth === 0 && 'text-lg')}><Pct value={s.oee} digits={1} /></TableCell>
+                                            <TableCell className="max-sm:hidden"><RangeBar value={s.oee} target={s.target || undefined} tone={oeeTone(s.oee, s.target)} label={`OEE ${node.name}`} /></TableCell>
+                                            {FACTORS.map((f) => (
+                                                <TableCell key={f} className="text-right"><Factor value={s[f]} source={sourceOf(node, f)} /></TableCell>
+                                            ))}
+                                        </>
+                                    )}
+                                </TableRow>
+                            );
+                        })}
+                    </TableBody>
+                </Table>
+            </div>
+            <ul className="divide-y sm:hidden">
+                {lines.map(({ node, depth }, i) => {
+                    const s = node.snapshot;
+                    return (
+                        <li key={`${i}-${node.node_type}-${node.id}`} className="space-y-2 py-3 pr-4" style={{ paddingLeft: 16 + depth * 14 }}>
+                            <div className={cn('flex items-baseline justify-between gap-3', depth === 0 && 'text-lg')}>
+                                <span className={cn('min-w-0', depth === 0 ? 'font-semibold' : 'font-medium')}>{node.name}</span>
+                                {s.unplanned
+                                    ? <span className="text-sm text-muted-foreground">{t('dashboardPage.off_shift')}</span>
+                                    : <span className="font-semibold"><Pct value={s.oee} digits={1} /></span>}
+                            </div>
+                            {!s.unplanned && (
+                                <>
+                                    <RangeBar value={s.oee} target={s.target || undefined} tone={oeeTone(s.oee, s.target)} />
+                                    <dl className="grid grid-cols-3 gap-2 text-sm">
+                                        {FACTORS.map((f) => (
+                                            <div key={f}>
+                                                <dt className="text-xs text-muted-foreground">{t(`oee.${f}`)}</dt>
+                                                <dd><Factor value={s[f]} source={sourceOf(node, f)} /></dd>
+                                            </div>
+                                        ))}
+                                    </dl>
+                                </>
+                            )}
+                        </li>
+                    );
+                })}
+            </ul>
         </Card>
     );
 };

@@ -1,9 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-    Gauge, Plus, Pencil, Trash2, Sparkles, CheckCircle2, AlertCircle,
-    Loader2, X, Activity, Power, PowerOff, Monitor, Download,
-} from '@/components/icons';
+import { Download, Gauge, Loader2, Pencil, Plus, Power, PowerOff, Trash2 } from '@/components/icons';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -15,38 +12,39 @@ import { areasApi } from '@/api/areas';
 import { tagsApi } from '@/api/tags';
 import type { Tag } from '@/types';
 
+import { RowActions } from '@/components/table/RowActions';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
+import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { MoreActions } from '@/components/ui/more-actions';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { Switch } from '@/components/ui/switch';
-import { Badge } from '@/components/ui/badge';
 import {
     Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from '@/components/ui/dialog';
 import {
     Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { OEEHistoryChart } from '@/components/oee/OEEHistoryChart';
 import { OEEShiftMatrix } from '@/components/oee/OEEShiftMatrix';
 import { OEELossPareto } from '@/components/oee/OEELossPareto';
 import { OEEAlertRules } from '@/components/oee/OEEAlertRules';
 import { OEEHierarchyView } from '@/components/oee/OEEHierarchyView';
+import { num, Pct, ProfilePicker } from '@/components/oee/shared';
 import { confirmAction } from '@/lib/confirm';
+import { cn } from '@/lib/utils';
 import i18n from '@/i18n';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { InfoTip } from '@/components/verticals/kit';
 import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 
-// OEEProfilesPage — gestione multi-profilo OEE.
-// Vista a 2 livelli: lista profili (table) + dialog editor (wizard riusato
-// dal pannello System → OEE legacy).
-//
-// Concetto: ogni profilo è una "unità di misura OEE" indipendente — una
-// linea, una macchina, un reparto. La dashboard mostra una card per profilo
-// abilitato + un rollup di fabbrica.
+// The OEE profiles: each one is a unit of its own, a line, a machine or a
+// department, with its tags, its target and its analyses.
 
 // label = i18n key, resolved with tr() at render.
 const WINDOW_PRESETS = [
@@ -74,10 +72,35 @@ const autoDetect = (tags: Tag[], keywords: string[]): number => {
 };
 
 // ────────────────────────────────────────────────────────────────────────
-// Tag picker con verdetto live + auto-detect (replicato da OEESettings).
+// Editor
 // ────────────────────────────────────────────────────────────────────────
+
+/** A part of the form: its title and a line above, no box. */
+const Part = ({ title, children }: { title: string; children: ReactNode }) => (
+    <section className="space-y-3 border-t pt-4 first:border-t-0 first:pt-0">
+        <h3 className="text-sm font-semibold">{title}</h3>
+        {children}
+    </section>
+);
+
+const SwitchRow = ({ id, label, hint, checked, onChange }: {
+    id: string; label: string; hint: string; checked: boolean; onChange: (v: boolean) => void;
+}) => (
+    <div className="flex items-start justify-between gap-6 py-2.5 first:pt-0 last:pb-0">
+        <div className="min-w-0 space-y-0.5">
+            <Label htmlFor={id} className="cursor-pointer">{label}</Label>
+            <p className="text-xs text-muted-foreground">{hint}</p>
+        </div>
+        <Switch id={id} checked={checked} onCheckedChange={onChange} />
+    </div>
+);
+
+/**
+ * One tag of the machine: chosen from the area's, proposed by name when the
+ * list arrives, and tried at once to say whether it behaves as it should.
+ */
 const TagSlot = ({
-    title, hint, role, allTags, currentId, onChange, keywords, optional = false,
+    title, hint, role, allTags, currentId, onChange, keywords, optional = false, children,
 }: {
     title: string;
     hint: string;
@@ -87,11 +110,11 @@ const TagSlot = ({
     onChange: (v: number | null) => void;
     keywords: string[];
     optional?: boolean;
+    children?: ReactNode;
 }) => {
     const { t: tr } = useTranslation();
     const candidates = useMemo(() => candidatesFor(allTags, role), [allTags, role]);
 
-    // Auto-detect alla prima apertura senza tag.
     useEffect(() => {
         if (currentId !== null && currentId > 0) return;
         const guess = autoDetect(candidates, keywords);
@@ -106,49 +129,38 @@ const TagSlot = ({
         enabled: tagId > 0,
         refetchInterval: 15_000,
     });
+    const id = `oee-slot-${keywords[0]}`;
 
     return (
-        <div className="border border-border rounded-md p-3 space-y-2">
-            <div className="flex items-baseline justify-between gap-2">
-                <div>
-                    <p className="text-sm font-semibold">
-                        {title}
-                        {optional && <span className="text-xs text-muted-foreground ml-2 font-normal">{tr('oeeProfiles.optional')}</span>}
-                    </p>
-                    <p className="text-xs text-muted-foreground">{hint}</p>
-                </div>
-                {tagId > 0 && (
-                    <button
-                        type="button"
-                        onClick={() => onChange(null)}
-                        className="text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-1"
-                    >
-                        <X size={10} /> {tr('oeeProfiles.remove')}
-                    </button>
-                )}
+        <div className="grid gap-x-8 gap-y-2 py-3 first:pt-0 last:pb-0 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <div className="space-y-0.5">
+                <Label htmlFor={id}>
+                    {title}{optional && <span className="font-normal text-muted-foreground"> ({tr('common.optional')})</span>}
+                </Label>
+                <p className="text-xs text-muted-foreground">{hint}</p>
             </div>
-
-            <Select
-                value={tagId > 0 ? String(tagId) : 'none'}
-                onValueChange={(v) => onChange(v === 'none' ? null : parseInt(v, 10))}
-            >
-                <SelectTrigger>
-                    <SelectValue placeholder={role === 'running' ? tr('oeeProfiles.pick_tag_bool') : tr('oeeProfiles.pick_tag_numeric')} />
-                </SelectTrigger>
-                <SelectContent>
-                    <SelectItem value="none">
-                        <span className="text-muted-foreground">{tr('oeeProfiles.tag_not_configured')}</span>
-                    </SelectItem>
-                    {candidates.map((t) => (
-                        <SelectItem key={t.id} value={String(t.id)}>
-                            <span className="font-medium">{t.alias || t.code}</span>
-                            <span className="text-muted-foreground ml-2 text-xs">({t.data_type})</span>
+            <div className="min-w-0 space-y-2">
+                <Select
+                    value={tagId > 0 ? String(tagId) : 'none'}
+                    onValueChange={(v) => onChange(v === 'none' ? null : parseInt(v, 10))}
+                >
+                    <SelectTrigger id={id}>
+                        <SelectValue placeholder={role === 'running' ? tr('oeeProfiles.pick_tag_bool') : tr('oeeProfiles.pick_tag_numeric')} />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value="none">
+                            <span className="text-muted-foreground">{tr('oeeProfiles.tag_not_configured')}</span>
                         </SelectItem>
-                    ))}
-                </SelectContent>
-            </Select>
-
-            {tagId > 0 && <TagVerdict role={role} result={testRes} loading={isFetching} />}
+                        {candidates.map((t) => (
+                            <SelectItem key={t.id} value={String(t.id)}>
+                                {t.alias || t.code} <span className="ml-1 text-xs text-muted-foreground">{t.data_type}</span>
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+                {tagId > 0 && <TagVerdict role={role} result={testRes} loading={isFetching} />}
+                {children}
+            </div>
         </div>
     );
 };
@@ -156,49 +168,36 @@ const TagSlot = ({
 const TagVerdict = ({
     role, result, loading,
 }: { role: 'running' | 'counter'; result?: OEETagTestResult; loading: boolean }) => {
-    const { t: tr } = useTranslation();
+    const { t: tr, i18n: { language } } = useTranslation();
     if (loading && !result) {
         return (
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <p className="flex items-center gap-2 text-xs text-muted-foreground">
                 <Loader2 size={16} className="animate-spin" /> {tr('oeeProfiles.checking')}
-            </div>
+            </p>
         );
     }
     if (!result) return null;
-    const okClass   = 'border-status-good/40 bg-status-good/5 text-status-good';
-    const warnClass = 'border-status-warning/40 bg-status-warning/5 text-status-warning';
-    const errClass  = 'border-status-critical/40 bg-status-critical/5 text-status-critical';
-    const wrap = result.ok ? okClass : result.warnings.length > 0 ? warnClass : errClass;
+    const running = role === 'running';
+    const verdict = result.ok
+        ? tr(running ? 'oeeProfiles.verdict_bool_ok' : 'oeeProfiles.verdict_counter_ok')
+        : tr(running ? 'oeeProfiles.verdict_bool_bad' : 'oeeProfiles.verdict_counter_bad');
+    const facts = [
+        tr('oeeProfiles.now', { value: num(result.current_value, language, Number.isInteger(result.current_value) ? 0 : 1) }),
+        !running && `${result.delta >= 0 ? '+' : ''}${num(result.delta, language)}`,
+        tr('oeeProfiles.samples', { count: result.samples_count }),
+    ].filter(Boolean).join(', ');
 
     return (
-        <div className={`rounded border p-2 space-y-1 text-xs ${wrap}`}>
-            <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5">
-                    {result.ok ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
-                    <span className="font-semibold">
-                        {result.ok
-                            ? (role === 'running' ? tr('oeeProfiles.verdict_bool_ok') : tr('oeeProfiles.verdict_counter_ok'))
-                            : (role === 'running' ? tr('oeeProfiles.verdict_bool_bad') : tr('oeeProfiles.verdict_counter_bad'))}
-                    </span>
-                </div>
-                <span className="font-mono text-xs opacity-70">{tr('oeeProfiles.samples', { count: result.samples_count })}</span>
+        <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <StatusBadge tone={result.ok ? 'good' : result.warnings.length > 0 ? 'warning' : 'critical'}>{verdict}</StatusBadge>
+                <span className="text-xs text-muted-foreground">{facts}</span>
             </div>
-            <div className="flex items-center gap-3 text-xs font-mono opacity-90">
-                <span>{tr('oeeProfiles.now')} <strong>{result.current_value.toFixed(role === 'running' ? 0 : 1)}</strong></span>
-                {role === 'counter' && (
-                    <>
-                        <span>Δ: {result.delta >= 0 ? '+' : ''}{result.delta.toFixed(0)}</span>
-                    </>
-                )}
-            </div>
-            {result.warnings.map((w, i) => (<p key={i} className="text-xs opacity-85">⚠ {w}</p>))}
+            {result.warnings.map((w, i) => (<p key={i} className="text-xs text-muted-foreground">{w}</p>))}
         </div>
     );
 };
 
-// ────────────────────────────────────────────────────────────────────────
-// Editor dialog — create/edit di un profilo.
-// ────────────────────────────────────────────────────────────────────────
 const ProfileEditor = ({
     open, onClose, initial, areas, onSaved,
 }: {
@@ -299,172 +298,59 @@ const ProfileEditor = ({
         }
     };
 
-    const usingFallback = !runId && !prodId && !goodId;
+    const noTagRecognized = !runId && !prodId && !goodId && allTags.length > 0;
 
     return (
         <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+            <DialogContent className="max-w-3xl">
                 <DialogHeader>
-                    <DialogTitle className="flex items-center gap-2">
-                        <Gauge size={18} /> {initial ? tr('oeeProfiles.edit_title') : tr('oeeProfiles.new_title')}
-                    </DialogTitle>
-                    <DialogDescription>
-                        {tr('oeeProfiles.editor_desc')}
-                    </DialogDescription>
+                    <DialogTitle>{initial ? tr('oeeProfiles.edit_title') : tr('oeeProfiles.new_title')}</DialogTitle>
+                    <DialogDescription>{tr('oeeProfiles.editor_desc')}</DialogDescription>
                 </DialogHeader>
 
-                <div className="space-y-4 py-3">
-                    {/* Nome + area */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-1">
-                            <Label>{tr('oeeProfiles.name_required_label')}</Label>
-                            <Input
-                                value={name}
-                                onChange={(e) => setName(e.target.value)}
-                                placeholder={tr('oeeProfiles.name_placeholder')}
-                            />
+                <div className="space-y-5">
+                    <Part title={tr('oeeProfiles.part_unit')}>
+                        <div className="grid gap-4 md:grid-cols-2">
+                            <Field label={tr('common.name')} htmlFor="oee-name">
+                                <Input id="oee-name" value={name} onChange={(e) => setName(e.target.value)}
+                                    placeholder={tr('oeeProfiles.name_placeholder')} />
+                            </Field>
+                            <Field label={tr('common.area')} htmlFor="oee-area" optional>
+                                <Select value={areaId ? String(areaId) : 'none'}
+                                    onValueChange={(v) => setAreaId(v === 'none' ? null : parseInt(v, 10))}>
+                                    <SelectTrigger id="oee-area"><SelectValue placeholder={tr('oeeProfiles.no_area')} /></SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="none">{tr('oeeProfiles.no_area')}</SelectItem>
+                                        {areas.map((a) => (
+                                            <SelectItem key={a.id} value={String(a.id)}>{a.name}</SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </Field>
+                            <Field label={tr('oeeProfiles.description')} htmlFor="oee-desc" optional className="md:col-span-2">
+                                <Input id="oee-desc" value={description} onChange={(e) => setDescription(e.target.value)}
+                                    placeholder={tr('oeeProfiles.description_placeholder')} />
+                            </Field>
                         </div>
-                        <div className="space-y-1">
-                            <Label>{tr('oeeProfiles.area_optional')}</Label>
-                            <Select
-                                value={areaId ? String(areaId) : 'none'}
-                                onValueChange={(v) => setAreaId(v === 'none' ? null : parseInt(v, 10))}
-                            >
-                                <SelectTrigger><SelectValue placeholder={tr('oeeProfiles.none_f')} /></SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="none">{tr('oeeProfiles.no_area')}</SelectItem>
-                                    {areas.map((a) => (
-                                        <SelectItem key={a.id} value={String(a.id)}>{a.name}</SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                    </div>
+                        <SwitchRow id="oee-enabled" label={tr('oeeProfiles.active_profile')} hint={tr('oeeProfiles.active_hint')}
+                            checked={enabled} onChange={setEnabled} />
+                    </Part>
 
-                    <div className="space-y-1">
-                        <Label>{tr('oeeProfiles.description')}</Label>
-                        <Input
-                            value={description}
-                            onChange={(e) => setDescription(e.target.value)}
-                            placeholder={tr('oeeProfiles.description_placeholder')}
-                        />
-                    </div>
-
-                    {/* Window + target */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                        <div className="space-y-1">
-                            <Label>{tr('oeeProfiles.window')}</Label>
-                            <Select value={String(windowMin)} onValueChange={(v) => setWindowMin(parseInt(v, 10))}>
-                                <SelectTrigger><SelectValue /></SelectTrigger>
-                                <SelectContent>
-                                    {WINDOW_PRESETS.map((p) => (
-                                        <SelectItem key={p.value} value={String(p.value)}>{tr(p.label)}</SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <div className="space-y-1">
-                            <Label>{tr('oeeProfiles.target_oee')}</Label>
-                            <Input
-                                type="number" min={0} max={100} step={1}
-                                value={targetOEE}
-                                onChange={(e) => setTargetOEE(parseFloat(e.target.value) || 0)}
-                            />
-                        </div>
-                        <div className="flex items-end justify-between gap-2 pb-2">
-                            <div className="flex items-center gap-2">
-                                <Switch checked={enabled} onCheckedChange={setEnabled} />
-                                <Label className="cursor-pointer">{tr('oeeProfiles.active')}</Label>
-                            </div>
-                            <p className="text-xs text-muted-foreground text-right">
-                                {tr('oeeProfiles.active_hint')}
+                    <Part title={tr('oeeProfiles.production_tags')}>
+                        {(!areaId || noTagRecognized) && (
+                            <p className="text-sm text-muted-foreground">
+                                {tr(areaId ? 'oeeProfiles.autodetect_none' : 'oeeProfiles.pick_area_first')}
                             </p>
-                        </div>
-                    </div>
-
-                    {/* Fonte dei fermi: valori (bande apprese) o allarmi critici */}
-                    <div className="space-y-2 p-3 border border-dashed border-border rounded-md bg-muted/20">
-                        <Label>{tr('oeeProfiles.availability_mode')}</Label>
-                        <Select value={availMode} onValueChange={setAvailMode}>
-                            <SelectTrigger>
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="values">
-                                    {tr('oeeProfiles.availability_values')}
-                                </SelectItem>
-                                <SelectItem value="alarms">
-                                    {tr('oeeProfiles.availability_alarms')}
-                                </SelectItem>
-                            </SelectContent>
-                        </Select>
-                        <p className="text-xs text-muted-foreground">
-                            {tr(availMode === 'alarms' ? 'oeeProfiles.availability_alarms_hint' : 'oeeProfiles.availability_values_hint')}
-                        </p>
-                    </div>
-
-                    {/* Planned Production Time — toggles per Availability "vera"
-                        (esclude tempo fuori turno + finestre di manutenzione) */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-3 border border-dashed border-border rounded-md bg-muted/20">
-                        <div className="flex items-start gap-3">
-                            <Switch
-                                id="respect-shifts"
-                                checked={respectShifts}
-                                onCheckedChange={setRespectShifts}
-                            />
-                            <div>
-                                <Label htmlFor="respect-shifts" className="cursor-pointer">
-                                    {tr('oeeProfiles.respect_shifts')}
-                                </Label>
-                                <p className="text-xs text-muted-foreground">
-                                    {tr('oeeProfiles.respect_shifts_hint')}
-                                </p>
-                            </div>
-                        </div>
-                        <div className="flex items-start gap-3">
-                            <Switch
-                                id="respect-maint"
-                                checked={respectMaintenance}
-                                onCheckedChange={setRespectMaintenance}
-                            />
-                            <div>
-                                <Label htmlFor="respect-maint" className="cursor-pointer">
-                                    {tr('oeeProfiles.respect_maintenance')}
-                                </Label>
-                                <p className="text-xs text-muted-foreground">
-                                    {tr('oeeProfiles.respect_maintenance_hint')}
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Banner auto-detect quando tutto è ancora vuoto */}
-                    {usingFallback && allTags.length > 0 && (
-                        <div className="flex items-start gap-2 text-xs px-3 py-2 rounded border border-primary/20 bg-primary/5">
-                            <Sparkles size={16} className="text-primary mt-0.5 shrink-0" />
-                            <span>
-                                {tr('oeeProfiles.autodetect')}
-                                <code className="mx-1 px-1 bg-muted rounded">running</code> /
-                                <code className="mx-1 px-1 bg-muted rounded">counter</code> /
-                                <code className="mx-1 px-1 bg-muted rounded">good</code>.
-                            </span>
-                        </div>
-                    )}
-
-                    {/* 3 tag slot */}
-                    <div className="space-y-3 pt-2 border-t border-border">
-                        <h4 className="text-sm font-semibold flex items-center gap-2">
-                            <Activity size={16} /> {tr('oeeProfiles.production_tags')}
-                        </h4>
-
-                        <TagSlot
-                            title={tr('oeeProfiles.slot_running')}
-                            hint={tr('oeeProfiles.slot_running_hint')}
-                            role="running"
-                            allTags={allTags}
-                            currentId={runId}
-                            onChange={setRunId}
-                            keywords={[
+                        )}
+                        <div className="divide-y">
+                            <TagSlot
+                                title={tr('oeeProfiles.slot_running')}
+                                hint={tr('oeeProfiles.slot_running_hint')}
+                                role="running"
+                                allTags={allTags}
+                                currentId={runId}
+                                onChange={setRunId}
+                                keywords={[
                                 // IT — comuni in fabbriche italiane
                                 'marcia', 'in_marcia', 'macchina_on', 'linea_on', 'stato_macchina', 'stato', 'attiva', 'attivo', 'avvio', 'start',
                                 // EN — convenzioni internazionali
@@ -472,49 +358,39 @@ const ProfileEditor = ({
                                 // Abbreviazioni PLC
                                 's1', 's2', 'st1', 'st2', 'st_run', 'on_off',
                             ]}
-                        />
-
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                            <div className="md:col-span-2">
-                                <TagSlot
-                                    title={tr('oeeProfiles.slot_produced')}
-                                    hint={tr('oeeProfiles.slot_produced_hint')}
-                                    role="counter"
-                                    allTags={allTags}
-                                    currentId={prodId}
-                                    onChange={setProdId}
-                                    keywords={[
-                                        // IT
-                                        'pezzi_prodotti', 'totalizzatore', 'totale', 'produzione', 'prodotti', 'pz_tot', 'tot_pz', 'pz_prodotti',
-                                        // EN
-                                        'produced', 'production_count', 'pieces_count', 'piece_count', 'totalcount', 'total_pieces', 'pcs_produced',
-                                        // Abbreviazioni
-                                        'cont', 'counter', 'count', 'tot', 'pcs', 'pz', 'qty_tot',
-                                    ]}
-                                />
-                            </div>
-                            <div className="space-y-1">
-                                <Label>{tr('oeeProfiles.target_pph')}</Label>
-                                <Input
-                                    type="number" min={0} step={1}
-                                    value={pph}
-                                    onChange={(e) => setPph(parseFloat(e.target.value) || 0)}
-                                    placeholder={tr('oeeProfiles.target_pph_placeholder')}
-                                />
-                                <p className="text-xs text-muted-foreground">
-                                    {tr('oeeProfiles.target_pph_hint')}
-                                </p>
-                            </div>
-                        </div>
-
-                        <TagSlot
-                            title={tr('oeeProfiles.slot_good')}
-                            hint={tr('oeeProfiles.slot_good_hint')}
-                            role="counter"
-                            allTags={allTags}
-                            currentId={goodId}
-                            onChange={setGoodId}
-                            keywords={[
+                            />
+                            <TagSlot
+                                title={tr('oeeProfiles.slot_produced')}
+                                hint={tr('oeeProfiles.slot_produced_hint')}
+                                role="counter"
+                                allTags={allTags}
+                                currentId={prodId}
+                                onChange={setProdId}
+                                keywords={[
+                                // IT
+                                'pezzi_prodotti', 'totalizzatore', 'totale', 'produzione', 'prodotti', 'pz_tot', 'tot_pz', 'pz_prodotti',
+                                // EN
+                                'produced', 'production_count', 'pieces_count', 'piece_count', 'totalcount', 'total_pieces', 'pcs_produced',
+                                // Abbreviazioni
+                                'cont', 'counter', 'count', 'tot', 'pcs', 'pz', 'qty_tot',
+                            ]}
+                            >
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1">
+                                    <Label htmlFor="oee-pph" className="font-normal">{tr('oeeProfiles.target_pph')}</Label>
+                                    <Input id="oee-pph" type="number" min={0} step={1} className="w-28 text-right"
+                                        value={pph} onChange={(e) => setPph(parseFloat(e.target.value) || 0)}
+                                        placeholder={tr('oeeProfiles.target_pph_placeholder')} />
+                                    <span className="text-sm text-muted-foreground">{tr('oeeProfiles.pph_unit')}</span>
+                                </div>
+                            </TagSlot>
+                            <TagSlot
+                                title={tr('oeeProfiles.slot_good')}
+                                hint={tr('oeeProfiles.slot_good_hint')}
+                                role="counter"
+                                allTags={allTags}
+                                currentId={goodId}
+                                onChange={setGoodId}
+                                keywords={[
                                 // IT
                                 'pezzi_buoni', 'buoni', 'conformi', 'pz_ok', 'ok_pz', 'pz_buoni', 'buoni_ok', 'qualita_ok',
                                 // EN
@@ -522,9 +398,45 @@ const ProfileEditor = ({
                                 // Abbreviazioni
                                 'ok', 'pass',
                             ]}
-                            optional
-                        />
-                    </div>
+                                optional
+                            />
+                        </div>
+                    </Part>
+
+                    <Part title={tr('oeeProfiles.part_calc')}>
+                        <div className="grid gap-4 md:grid-cols-[1fr_9rem_2fr]">
+                            <Field label={tr('oeeProfiles.window')} htmlFor="oee-window">
+                                <Select value={String(windowMin)} onValueChange={(v) => setWindowMin(parseInt(v, 10))}>
+                                    <SelectTrigger id="oee-window"><SelectValue /></SelectTrigger>
+                                    <SelectContent>
+                                        {WINDOW_PRESETS.map((p) => (
+                                            <SelectItem key={p.value} value={String(p.value)}>{tr(p.label)}</SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </Field>
+                            <Field label={tr('oeeProfiles.target_oee')} htmlFor="oee-target">
+                                <Input id="oee-target" type="number" min={0} max={100} step={1} className="text-right"
+                                    value={targetOEE} onChange={(e) => setTargetOEE(parseFloat(e.target.value) || 0)} />
+                            </Field>
+                            <Field label={tr('oeeProfiles.availability_mode')} htmlFor="oee-avail"
+                                hint={tr(availMode === 'alarms' ? 'oeeProfiles.availability_alarms_hint' : 'oeeProfiles.availability_values_hint')}>
+                                <Select value={availMode} onValueChange={setAvailMode}>
+                                    <SelectTrigger id="oee-avail"><SelectValue /></SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="values">{tr('oeeProfiles.availability_values')}</SelectItem>
+                                        <SelectItem value="alarms">{tr('oeeProfiles.availability_alarms')}</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </Field>
+                        </div>
+                        <div className="divide-y">
+                            <SwitchRow id="respect-shifts" label={tr('oeeProfiles.respect_shifts')} hint={tr('oeeProfiles.respect_shifts_hint')}
+                                checked={respectShifts} onChange={setRespectShifts} />
+                            <SwitchRow id="respect-maint" label={tr('oeeProfiles.respect_maintenance')} hint={tr('oeeProfiles.respect_maintenance_hint')}
+                                checked={respectMaintenance} onChange={setRespectMaintenance} />
+                        </div>
+                    </Part>
                 </div>
 
                 <DialogFooter>
@@ -540,7 +452,7 @@ const ProfileEditor = ({
 };
 
 // ────────────────────────────────────────────────────────────────────────
-// Pagina principale: lista profili.
+// Page
 // ────────────────────────────────────────────────────────────────────────
 const OEEProfilesPage = () => {
     const { t: tr } = useTranslation();
@@ -584,12 +496,13 @@ const OEEProfilesPage = () => {
                 window_minutes: p.window_minutes,
                 target_oee: p.target_oee,
                 display_order: p.display_order,
-                // Sent back as they are: the server defaults an absent value
-                // to true, so switching a profile on or off used to turn
-                // "respect shifts/maintenance" back on for a profile that had
-                // them off.
+                // Sent back as they are: the server gives an absent field its
+                // default, so switching a profile on or off turned "respect
+                // shifts/maintenance" back on and the downtime source back to
+                // the sensor values.
                 respect_shifts: p.respect_shifts,
                 respect_maintenance: p.respect_maintenance,
+                availability_mode: p.availability_mode,
                 enabled: !p.enabled,
             });
             queryClient.invalidateQueries({ queryKey: ['oee-profiles'] });
@@ -604,33 +517,38 @@ const OEEProfilesPage = () => {
         queryClient.invalidateQueries({ queryKey: ['dashboard-overview'] });
     };
 
+    const list = profiles ?? [];
+    const exportFile = (kind: Parameters<typeof oeeApi.exportCSV>[0], params: Record<string, string>) =>
+        void oeeApi.exportCSV(kind, params).catch(() => toast.error(tr('oeeProfiles.export_failed')));
+    const openNew = () => { setEditing(null); setEditorOpen(true); };
+    const subtitle = tr('oeeProfiles.subtitle');
+    const lastWord = subtitle.lastIndexOf(' ') + 1; // the info button never goes to a new line alone
+    const newButton = <Button onClick={openNew}><Plus size={16} /> {tr('oeeProfiles.new_profile')}</Button>;
+
     return (
-        <div className="space-y-4">
+        <div className="space-y-5">
             <SettingsPageHeader
                 title={tr('oeeProfiles.title')}
-                icon={Gauge}
-                description={tr('oeeProfiles.subtitle')}
-                actions={<>
-                <div className="flex items-center gap-2 shrink-0">
-                    <Link to="/tv/oee" target="_blank">
-                        <Button variant="outline" size="sm" title={tr('oeeProfiles.tv_mode_hint')}>
-                            <Monitor size={16} className=".5" /> {tr('oeeProfiles.tv_mode')}
-                        </Button>
-                    </Link>
-                    <Button onClick={() => { setEditing(null); setEditorOpen(true); }} size="sm">
-                        <Plus size={16} className=".5" /> {tr('oeeProfiles.new_profile')}
-                    </Button>
-                </div>
+                description={<>
+                    {subtitle.slice(0, lastWord)}
+                    <span className="whitespace-nowrap">
+                        {subtitle.slice(lastWord)}
+                        <InfoTip label={tr('vx.oee.how')} className="ml-1 align-middle">{tr('vx.oee_formula')}</InfoTip>
+                    </span>
                 </>}
-            >
-                <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                    {tr('vx.oee.how')} <InfoTip label={tr('vx.oee.how')}>{tr('vx.oee_formula')}</InfoTip>
-                </div>
-            </SettingsPageHeader>
+                secondaryActions={<>
+                    <Button asChild variant="outline">
+                        <Link to="/tv/oee" target="_blank" title={tr('oeeProfiles.tv_mode_hint')}>{tr('oeeProfiles.tv_mode')}</Link>
+                    </Button>
+                    <MoreActions actions={[
+                        list.length > 0 && { id: 'export', label: tr('oeeProfiles.export_profiles'), icon: Download, onSelect: () => exportFile('profiles', {}) },
+                    ]} />
+                </>}
+                actions={newButton}
+            />
 
-            {/* A settings page now (/settings/modules/oee-profiles): the profiles first, then the analyses. */}
             <Tabs defaultValue="profiles">
-                <TabsList className="flex-wrap h-auto">
+                <TabsList>
                     <TabsTrigger value="profiles">{tr('oeeProfiles.tab_profiles')}</TabsTrigger>
                     <TabsTrigger value="history">{tr('oeeProfiles.tab_history')}</TabsTrigger>
                     <TabsTrigger value="by-shift">{tr('oeeProfiles.tab_by_shift')}</TabsTrigger>
@@ -639,69 +557,54 @@ const OEEProfilesPage = () => {
                     <TabsTrigger value="hierarchy">{tr('oeeProfiles.tab_hierarchy')}</TabsTrigger>
                 </TabsList>
 
-                <TabsContent value="profiles" className="space-y-4 mt-4">
-                    <Card>
-                        <CardHeader className="pb-3">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <CardTitle className="text-base">{tr('oeeProfiles.configured')}</CardTitle>
-                                    <CardDescription className="text-xs">
-                                        {tr('oeeProfiles.count', { count: profiles?.length ?? 0 })}
-                                        {(profiles?.length ?? 0) === 0 && ` ${tr('oeeProfiles.count_zero_hint')}`}
-                                    </CardDescription>
-                                </div>
-                                {(profiles?.length ?? 0) > 0 && (
-                                    <Button variant="outline" size="sm"
-                                        onClick={() => oeeApi.exportCSV('profiles', {}).catch(() => toast.error(tr('oeeProfiles.export_failed')))}>
-                                        <Download size={16} /> CSV
-                                    </Button>
-                                )}
-                            </div>
-                        </CardHeader>
-                        <CardContent>
-                            {isLoading ? (
-                                <PageSkeleton variant="table" rows={3} />
-                            ) : profilesError ? (
-                                <ErrorState error={profilesError} onRetry={() => void refetchProfiles()} />
-                            ) : (profiles?.length ?? 0) === 0 ? (
-                                <EmptyState icon={Gauge} title={tr('oeeProfiles.empty')} description={tr('oeeProfiles.empty_hint')} className="rounded-md border border-dashed"
-                                    action={<Button size="sm" onClick={() => { setEditing(null); setEditorOpen(true); }}><Plus size={16} className=".5" /> {tr('oeeProfiles.new_profile')}</Button>} />
+                <TabsContent value="profiles">
+                    {isLoading ? <PageSkeleton variant="table" rows={3} />
+                        : profilesError ? <ErrorState error={profilesError} onRetry={() => void refetchProfiles()} />
+                            : list.length === 0 ? (
+                                <Card>
+                                    <EmptyState icon={Gauge} title={tr('oeeProfiles.empty')} description={tr('oeeProfiles.empty_hint')}
+                                        action={<Button variant="outline" onClick={openNew}><Plus size={16} /> {tr('oeeProfiles.new_profile')}</Button>} />
+                                </Card>
                             ) : (
-                                <div className="space-y-2">
-                                    {(profiles ?? []).map((p) => (
-                                        <ProfileRow
-                                            key={p.id}
-                                            p={p}
-                                            onEdit={() => { setEditing(p); setEditorOpen(true); }}
-                                            onDelete={() => handleDelete(p)}
-                                            onToggle={() => handleToggle(p)}
-                                        />
-                                    ))}
-                                </div>
+                                <Card className="overflow-hidden">
+                                    <Table>
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead>{tr('oee.profile')}</TableHead>
+                                                <TableHead>{tr('common.area')}</TableHead>
+                                                <TableHead>{tr('oeeProfiles.col_measured')}</TableHead>
+                                                <TableHead>{tr('oeeProfiles.col_window')}</TableHead>
+                                                <TableHead className="text-right">{tr('oeeProfiles.col_rate')}</TableHead>
+                                                <TableHead className="text-right">{tr('oeeProfiles.col_target')}</TableHead>
+                                                <TableHead>{tr('oee.state')}</TableHead>
+                                                <TableHead><span className="sr-only">{tr('common.actions')}</span></TableHead>
+                                            </TableRow>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {list.map((p) => (
+                                                <ProfileRow
+                                                    key={p.id}
+                                                    p={p}
+                                                    onEdit={() => { setEditing(p); setEditorOpen(true); }}
+                                                    onDelete={() => handleDelete(p)}
+                                                    onToggle={() => handleToggle(p)}
+                                                />
+                                            ))}
+                                        </TableBody>
+                                    </Table>
+                                </Card>
                             )}
-                        </CardContent>
-                    </Card>
                 </TabsContent>
 
-                <TabsContent value="history" className="space-y-4 mt-4">
-                    <HistoryTab profiles={profiles ?? []} />
+                <TabsContent value="history"><HistoryTab profiles={list} exportFile={exportFile} /></TabsContent>
+                <TabsContent value="by-shift"><ByShiftTab profiles={list} exportFile={exportFile} /></TabsContent>
+                <TabsContent value="losses">
+                    {list.length === 0
+                        ? <Card><EmptyState icon={Gauge} title={tr('oeeProfiles.empty')} description={tr('oeeProfiles.losses_need_profile')} /></Card>
+                        : <LossesTab profiles={list} exportFile={exportFile} />}
                 </TabsContent>
-
-                <TabsContent value="by-shift" className="space-y-4 mt-4">
-                    <ByShiftTab profiles={profiles ?? []} />
-                </TabsContent>
-
-                <TabsContent value="losses" className="space-y-4 mt-4">
-                    <LossesTab profiles={profiles ?? []} />
-                </TabsContent>
-
-                <TabsContent value="alerts" className="space-y-4 mt-4">
-                    <OEEAlertRules profiles={profiles ?? []} />
-                </TabsContent>
-
-                <TabsContent value="hierarchy" className="space-y-4 mt-4">
-                    <OEEHierarchyView />
-                </TabsContent>
+                <TabsContent value="alerts"><OEEAlertRules profiles={list} /></TabsContent>
+                <TabsContent value="hierarchy"><OEEHierarchyView /></TabsContent>
             </Tabs>
 
             <ProfileEditor
@@ -715,221 +618,92 @@ const OEEProfilesPage = () => {
     );
 };
 
-// Tab Storia: selector profilo + chart storico via OEEHistoryChart.
-// Profilo "Rollup fabbrica" = profileId null (riga aggregata del cron).
-const HistoryTab = ({ profiles }: { profiles: OEEProfile[] }) => {
-    const { t: tr } = useTranslation();
+interface AnalysisProps {
+    profiles: OEEProfile[];
+    exportFile: (kind: Parameters<typeof oeeApi.exportCSV>[0], params: Record<string, string>) => void;
+}
+
+/** The last thirty days, as the export wants them. */
+const last30Days = () => {
+    const now = new Date();
+    const from = new Date(now); from.setDate(from.getDate() - 30);
+    return { from: from.toISOString().split('T')[0], to: now.toISOString().split('T')[0] };
+};
+
+// Without a profile the history and the shifts are the whole plant's (the
+// line the server saves for it).
+const HistoryTab = ({ profiles, exportFile }: AnalysisProps) => {
     const [selected, setSelected] = useState<number | null>(null);
-    const target = selected === null
-        ? undefined
-        : profiles.find((p) => p.id === selected)?.target_oee;
-
     return (
-        <div className="space-y-3">
-            <div className="flex items-center gap-3 flex-wrap">
-                <Label className="text-xs">{tr('oeeProfiles.profile_label')}</Label>
-                <Select
-                    value={selected === null ? 'rollup' : String(selected)}
-                    onValueChange={(v) => setSelected(v === 'rollup' ? null : parseInt(v, 10))}
-                >
-                    <SelectTrigger className="w-full sm:w-72"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="rollup">
-                            <span className="font-medium">{tr('oeeProfiles.overall')}</span>
-                            <span className="text-muted-foreground ml-2 text-xs">{tr('oeeProfiles.overall_avg')}</span>
-                        </SelectItem>
-                        {profiles.map((p) => (
-                            <SelectItem key={p.id} value={String(p.id)}>
-                                {p.name}
-                                {p.area_name && <span className="text-muted-foreground ml-2 text-xs">[{p.area_name}]</span>}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">
-                    {tr('oeeProfiles.history_hint')}
-                </p>
-                <Button variant="outline" size="sm" className="ml-auto"
-                    onClick={() => {
-                        const now = new Date();
-                        const from = new Date(now); from.setDate(from.getDate() - 30);
-                        oeeApi.exportCSV('history', {
-                            ...(selected ? { profile_id: String(selected) } : {}),
-                            from: from.toISOString().split('T')[0],
-                            to: now.toISOString().split('T')[0],
-                        }).catch(() => toast.error(tr('oeeProfiles.export_failed')));
-                    }}>
-                    <Download size={16} /> {tr('oeeProfiles.export_csv')}
-                </Button>
-            </div>
-
-            <OEEHistoryChart profileId={selected} target={target} />
-        </div>
+        <OEEHistoryChart profileId={selected} target={profiles.find((p) => p.id === selected)?.target_oee}
+            picker={<ProfilePicker profiles={profiles} value={selected} onChange={setSelected} overall />}
+            onExport={() => exportFile('history', { ...(selected ? { profile_id: String(selected) } : {}), ...last30Days() })} />
     );
 };
 
-// Tab Per turno: matrice turni × giorni con OEE colorato.
-const ByShiftTab = ({ profiles }: { profiles: OEEProfile[] }) => {
-    const { t: tr } = useTranslation();
+const ByShiftTab = ({ profiles, exportFile }: AnalysisProps) => {
     const [selected, setSelected] = useState<number | null>(null);
     return (
-        <div className="space-y-3">
-            <div className="flex items-center gap-3 flex-wrap">
-                <Label className="text-xs">{tr('oeeProfiles.profile_label')}</Label>
-                <Select
-                    value={selected === null ? 'rollup' : String(selected)}
-                    onValueChange={(v) => setSelected(v === 'rollup' ? null : parseInt(v, 10))}
-                >
-                    <SelectTrigger className="w-full sm:w-72"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="rollup">
-                            <span className="font-medium">{tr('oeeProfiles.overall')}</span>
-                        </SelectItem>
-                        {profiles.map((p) => (
-                            <SelectItem key={p.id} value={String(p.id)}>
-                                {p.name}
-                                {p.area_name && <span className="text-muted-foreground ml-2 text-xs">[{p.area_name}]</span>}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">
-                    {tr('oeeProfiles.by_shift_hint')}
-                </p>
-                <Button variant="outline" size="sm" className="ml-auto"
-                    onClick={() => {
-                        const now = new Date();
-                        const from = new Date(now); from.setDate(from.getDate() - 30);
-                        oeeApi.exportCSV('by-shift', {
-                            ...(selected ? { profile_id: String(selected) } : {}),
-                            from: from.toISOString().split('T')[0],
-                            to: now.toISOString().split('T')[0],
-                        }).catch(() => toast.error(tr('oeeProfiles.export_failed')));
-                    }}>
-                    <Download size={16} /> {tr('oeeProfiles.export_csv')}
-                </Button>
-            </div>
-
-            <OEEShiftMatrix profileId={selected} />
-        </div>
+        <OEEShiftMatrix profileId={selected} target={profiles.find((p) => p.id === selected)?.target_oee}
+            picker={<ProfilePicker profiles={profiles} value={selected} onChange={setSelected} overall />}
+            onExport={() => exportFile('by-shift', { ...(selected ? { profile_id: String(selected) } : {}), ...last30Days() })} />
     );
 };
 
-// Tab Loss & Pareto: richiede un profilo specifico (non rollup, perché
-// le perdite sono per profilo). Mostra MTBF/MTTR + Pareto delle 6 cause.
-const LossesTab = ({ profiles }: { profiles: OEEProfile[] }) => {
-    const { t: tr } = useTranslation();
-    const [picked, setSelected] = useState<number | null>(null);
-    // Until the user picks one, the first profile — whenever the list arrives.
-    // Initialising the state from profiles[0] only worked if the profiles had
-    // loaded before the tab mounted; otherwise nothing was ever selected.
-    const selected = picked ?? (profiles.length > 0 ? profiles[0].id : null);
-    const selectedProfile = profiles.find((p) => p.id === selected);
-
-    if (profiles.length === 0) {
-        return (
-            <div className="py-12 text-center text-sm text-muted-foreground border border-dashed rounded-md">
-                {tr('oeeProfiles.losses_need_profile')}
-            </div>
-        );
-    }
-
+// The losses are one profile's: until one is picked, the first of the list.
+const LossesTab = ({ profiles, exportFile }: AnalysisProps) => {
+    const [picked, setPicked] = useState<number | null>(null);
+    const selected = picked ?? profiles[0].id;
     return (
-        <div className="space-y-3">
-            <div className="flex items-center gap-3 flex-wrap">
-                <Label className="text-xs">{tr('oeeProfiles.profile_label')}</Label>
-                <Select
-                    value={selected !== null ? String(selected) : ''}
-                    onValueChange={(v) => setSelected(parseInt(v, 10))}
-                >
-                    <SelectTrigger className="w-full sm:w-72"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                        {profiles.map((p) => (
-                            <SelectItem key={p.id} value={String(p.id)}>
-                                {p.name}
-                                {p.area_name && <span className="text-muted-foreground ml-2 text-xs">[{p.area_name}]</span>}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">
-                    {tr('oeeProfiles.losses_hint')}
-                </p>
-                {selectedProfile && (
-                    <Button variant="outline" size="sm" className="ml-auto"
-                        onClick={() => {
-                            const now = new Date();
-                            const from = new Date(now); from.setDate(from.getDate() - 30);
-                            oeeApi.exportCSV('losses', {
-                                profile_id: String(selectedProfile.id),
-                                from: from.toISOString().split('T')[0],
-                                to: now.toISOString().split('T')[0],
-                            }).catch(() => toast.error(tr('oeeProfiles.export_failed')));
-                        }}>
-                        <Download size={16} /> {tr('oeeProfiles.export_csv')}
-                    </Button>
-                )}
-            </div>
-
-            {selectedProfile && (
-                <OEELossPareto profileId={selectedProfile.id} profileName={selectedProfile.name} />
-            )}
-        </div>
+        <OEELossPareto profileId={selected}
+            picker={<ProfilePicker profiles={profiles} value={selected} onChange={setPicked} />}
+            onExport={() => exportFile('losses', { profile_id: String(selected), ...last30Days() })} />
     );
 };
 
 const ProfileRow = ({
     p, onEdit, onDelete, onToggle,
 }: { p: OEEProfile; onEdit: () => void; onDelete: () => void; onToggle: () => void }) => {
-    const { t: tr } = useTranslation();
-    const tagsConfigured =
-        (p.run_time_tag_id ? 1 : 0) +
-        (p.produced_tag_id ? 1 : 0) +
-        (p.good_tag_id ? 1 : 0);
-    const allFallback = tagsConfigured === 0;
+    const { t: tr, i18n: { language } } = useTranslation();
+    const none = <span className="text-muted-foreground">–</span>;
+    // What the profile's tags really measure; the rest counts as 100%.
+    const measured = [
+        p.run_time_tag_id && tr('oee.availability'),
+        p.produced_tag_id && tr('oee.performance'),
+        p.good_tag_id && tr('oee.quality'),
+    ].filter(Boolean).map((x, i) => (i ? String(x).toLowerCase() : x)).join(', ');
+    const preset = WINDOW_PRESETS.find((w) => w.value === p.window_minutes);
 
     return (
-        <div className={`flex items-center gap-3 p-3 border rounded-md hover:bg-muted/30 transition-colors ${
-            !p.enabled ? 'opacity-50' : ''
-        }`}>
-            <div className={`p-2 rounded-md ${allFallback ? 'bg-status-warning/10' : 'bg-status-good/10'}`}>
-                <Gauge size={18} className={allFallback ? 'text-status-warning' : 'text-status-good'} />
-            </div>
-            <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-semibold">{p.name}</span>
-                    {p.area_name && (
-                        <Badge variant="outline" className="text-xs">{p.area_name}</Badge>
-                    )}
-                    {allFallback ? (
-                        <Badge variant="outline" className="text-xs border-status-warning/40 text-status-warning">{tr('oeeProfiles.fallback')}</Badge>
-                    ) : (
-                        <Badge variant="outline" className="text-xs border-status-good/40 text-status-good">
-                            {tr('oeeProfiles.tags_configured', { n: tagsConfigured })}
-                        </Badge>
-                    )}
-                    {!p.enabled && (
-                        <Badge variant="outline" className="text-xs border-muted">{tr('oeeProfiles.disabled')}</Badge>
-                    )}
+        <TableRow className={cn(!p.enabled && 'text-muted-foreground')}>
+            <TableCell>
+                <div className="min-w-0">
+                    <div className="font-medium">{p.name}</div>
+                    {p.description && <div className="text-xs text-muted-foreground">{p.description}</div>}
                 </div>
-                {p.description && <p className="text-xs text-muted-foreground truncate">{p.description}</p>}
-                <p className="text-xs text-muted-foreground mt-0.5">
-                    {tr('oeeProfiles.row_summary', { hours: (p.window_minutes / 60).toFixed(0), target: p.target_oee })}
-                    {p.target_pieces_per_hour > 0 && ` · ${tr('oeeProfiles.row_pph', { n: p.target_pieces_per_hour })}`}
-                </p>
-            </div>
-            <div className="flex items-center gap-1">
-                <Button variant="ghost" size="icon" onClick={onToggle} title={p.enabled ? tr('oee.disable') : tr('oee.enable')}>
-                    {p.enabled ? <Power size={16} /> : <PowerOff size={16} />}
-                </Button>
-                <Button variant="ghost" size="icon" onClick={onEdit}>
-                    <Pencil size={16} />
-                </Button>
-                <Button variant="ghost" size="icon" onClick={onDelete} className="text-status-critical hover:text-status-critical">
-                    <Trash2 size={16} />
-                </Button>
-            </div>
-        </div>
+            </TableCell>
+            <TableCell>{p.area_name || none}</TableCell>
+            <TableCell>{measured || <StatusBadge tone="warning">{tr('oeeProfiles.fallback')}</StatusBadge>}</TableCell>
+            <TableCell className="whitespace-nowrap">
+                {preset ? tr(preset.label) : tr('oeeProfiles.window_hours', { n: num(p.window_minutes / 60, language, p.window_minutes % 60 ? 1 : 0) })}
+            </TableCell>
+            <TableCell className="whitespace-nowrap text-right">
+                {p.target_pieces_per_hour > 0
+                    ? <span>{num(p.target_pieces_per_hour, language)} <span className="text-muted-foreground">{tr('oeeProfiles.pph_unit')}</span></span>
+                    : none}
+            </TableCell>
+            <TableCell className="whitespace-nowrap text-right"><Pct value={p.target_oee} /></TableCell>
+            <TableCell>
+                <StatusBadge tone={p.enabled ? 'good' : 'neutral'}>{tr(p.enabled ? 'oeeProfiles.active' : 'oeeProfiles.disabled')}</StatusBadge>
+            </TableCell>
+            <TableCell>
+                <RowActions label={p.name} actions={[
+                    { id: 'edit', label: tr('common.edit'), icon: Pencil, onSelect: onEdit },
+                    { id: 'toggle', label: tr(p.enabled ? 'oee.disable' : 'oee.enable'), icon: p.enabled ? PowerOff : Power, onSelect: onToggle },
+                    { id: 'delete', label: tr('common.delete'), icon: Trash2, onSelect: onDelete, destructive: true, separatorBefore: true },
+                ]} />
+            </TableCell>
+        </TableRow>
     );
 };
 

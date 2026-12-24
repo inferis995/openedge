@@ -43,9 +43,9 @@ export function SampleForm({ c, onDone }: { c: Characteristic; onDone?: () => vo
         onError: (e) => { if (!cf.serverErrors(e)) showApiError(e, t('mes.spc.sample_failed')); },
     });
     return (
-        <div className="space-y-2">
+        <div className="space-y-3">
             {variables ? (
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(5rem,1fr))] gap-2">
                     {cells.map((v, i) => (
                         <Input key={i} inputMode="decimal" className="h-12 text-lg" placeholder={`x${i + 1}`} aria-label={`${c.name} x${i + 1}`} value={v}
                             onChange={(e) => setCells(cells.map((x, j) => (j === i ? e.target.value : x)))} />
@@ -58,7 +58,7 @@ export function SampleForm({ c, onDone }: { c: Characteristic; onDone?: () => vo
                 </div>
             )}
             {cf.has && <CustomFieldsForm {...cf.formProps} idPrefix={`sample-cf-${c.id}`} columns={1} />}
-            <Button className="h-12 w-full text-base" disabled={send.isPending} onClick={() => { if (cf.validate()) send.mutate(); }}>{t('mes.spc.record_sample')}</Button>
+            <Button variant="outline" className="h-12 w-full text-base" disabled={send.isPending} onClick={() => { if (cf.validate()) send.mutate(); }}>{t('mes.spc.record_sample')}</Button>
         </div>
     );
 }

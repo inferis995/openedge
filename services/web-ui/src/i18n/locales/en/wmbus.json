@@ -2,20 +2,23 @@
     "wmbus": {
         "code_help": "Meter/record: the meter's eight-digit id and the record's index, e.g. 12345678/0.",
         "config": {
-            "title": "Wireless M-Bus meters through a USB stick",
-            "hint_stick": "An IMST iM871A receiver (HCI) on the box's serial port, or behind a serial-to-TCP server.",
-            "hint_code": "Tag code = meter/record, e.g.",
-            "hint_keys": "Encrypted meters (AES-128, mode 5 or ELL) are read with their key, entered in the Meters panel and stored encrypted.",
-            "transport": "Connection",
-            "transport_serial": "The box's serial port",
-            "transport_tcp": "Serial-to-TCP server",
+            "hint_stick": "The receiver is an IMST iM871A on the machine's USB port, or behind a network serial server.",
+            "hint_code": "A tag's code is meter/record, for example:",
+            "hint_keys": "Encrypted meters are read with their key: you enter it in the Meters panel, and it is stored encrypted.",
+            "transport": "Connection type",
+            "transport_serial": "Serial port",
+            "transport_tcp": "Network serial server",
             "device": "Serial port",
             "host": "Address",
             "port": "Port",
             "stick": "Receiver",
             "mode": "Radio mode",
-            "stale_s": "A meter is silent after (s)",
-            "mode_hint": "T1 for most OMS water and heat meters, C1 for those that send in compact mode, S1 for stationary ones. A meter that sends nothing for longer than this has its tags marked bad."
+            "stale_s": "Meter silent after",
+            "mode_hint": "T1 suits most OMS water and heat meters, C1 those that transmit in compact mode, S1 stationary ones.",
+            "mode_T1": "T1, water and heat",
+            "mode_C1": "C1, compact",
+            "mode_S1": "S1, stationary meters",
+            "stale_hint": "After this long without a transmission its values are marked as not valid."
         },
         "panel": {
             "button": "Meters",

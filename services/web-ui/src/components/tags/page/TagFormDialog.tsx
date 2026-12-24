@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { Database } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -14,8 +14,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TagAlarmsTab } from '@/components/tags/TagAlarmsTab';
 import { TagForecastTab } from '@/components/tags/TagForecastTab';
 import { confirmAction } from '@/lib/confirm';
+import { driverLabel } from '@/lib/gatewayDrivers';
+import { formatLiveValue } from '@/lib/format';
 import i18n from '@/i18n';
+import { cn } from '@/lib/utils';
 import type { CreateTagDto, Tag } from '@/types';
+import { WithUnit } from './WithUnit';
 
 const EMPTY_TAG_FORM: Partial<CreateTagDto> = {
     code: '',
@@ -35,6 +39,42 @@ const EMPTY_TAG_FORM: Partial<CreateTagDto> = {
     invert: false,
 };
 
+/** What an address looks like, by driver: the protocols' own notations, not translated. */
+const CODE_EXAMPLES: Record<string, string> = {
+    BACNET_IP: '1001/AI:3',
+    KNX_IP: '1/1/1:9.001',
+    MBUS: '5/0',
+    SNMP: '1.3.6.1.2.1.33.1.2.4.0',
+    ETHERNET_IP: 'Program:Main.Motor.Speed',
+    WMBUS: '12345678/0',
+    IEC_104: '1/1001:sp',
+    DNP3: '30/0',
+};
+const CODE_HELP: Record<string, string> = {
+    MODBUS_TCP: 'tagsPage.code_modbus_help',
+    MQTT: 'tagsPage.code_mqtt_help',
+    LORAWAN: 'tagsPage.code_lorawan_help',
+    BACNET_IP: 'tagsPage.code_bacnet_help',
+    KNX_IP: 'knx.code_help',
+    MBUS: 'mbus.code_help',
+    SNMP: 'snmp.code_help',
+    ETHERNET_IP: 'enip.code_help',
+    WMBUS: 'wmbus.code_help',
+    IEC_104: 'telecontrol.code_help_iec',
+    DNP3: 'telecontrol.code_help_dnp3',
+};
+
+const MODBUS_OFFSETS: Record<string, number> = { coil: 0, discrete: 10000, input: 30000, holding: 40000 };
+
+/** Register type, number and bit of a saved Modbus address (40005, 40010.3); null when written in another way. */
+function parseModbusCode(code: string): { type: string; address: number; bit: number } | null {
+    const m = /^(\d{5})(?:\.(\d{1,2}))?$/.exec(code.trim());
+    if (!m) return null;
+    const n = Number(m[1]);
+    const type = n < 10000 ? 'coil' : n < 20000 ? 'discrete' : n >= 30000 && n < 40000 ? 'input' : n >= 40000 && n < 50000 ? 'holding' : null;
+    return type && { type, address: n - MODBUS_OFFSETS[type], bit: m[2] ? Number(m[2]) : 0 };
+}
+
 interface Props {
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -42,10 +82,11 @@ interface Props {
     editing: Tag | null;
     /** A new tag's fields filled in advance (a node picked in the OPC UA browser). */
     prefill?: Partial<CreateTagDto>;
-    /** The gateway filter of the page: 'all' or an id. A new tag goes to that gateway. */
+    /** The gateway of the tag, or the one a new tag goes to. */
     selectedGatewayId: string;
     selectedGatewayDriverType: string | null | undefined;
-    /** The listed tags, for the next free Modbus address and the overlap check. */
+    gatewayName?: string;
+    /** That gateway's tags, for the next free Modbus address and the overlap check. */
     tags: Tag[];
     forecastAvailable: boolean;
     create: (data: CreateTagDto) => Promise<unknown>;
@@ -56,10 +97,9 @@ interface Props {
 /**
  * The form of a tag, new or edited: address (with the Modbus builder),
  * name, type, history, scaling, and for a saved tag its alarms and forecast.
- * Moved out of the tags page unchanged.
  */
 export function TagFormDialog({
-    open, onOpenChange, editing, prefill, selectedGatewayId, selectedGatewayDriverType, tags,
+    open, onOpenChange, editing, prefill, selectedGatewayId, selectedGatewayDriverType, gatewayName, tags,
     forecastAvailable, create, update, onAlarmsSaved,
 }: Props) {
     const { t: tr } = useTranslation();
@@ -69,7 +109,7 @@ export function TagFormDialog({
         alias: editing.alias,
         data_type: editing.data_type,
         historize: editing.historize,
-        deadband_value: editing.historize_deadband || 0.1,
+        deadband_value: editing.historize_deadband ?? 0.1,
         json_path: editing.json_path || '',
         scaling_enabled: editing.scaling_enabled ?? false,
         scaling_raw_min: editing.scaling_raw_min ?? 4,
@@ -82,10 +122,15 @@ export function TagFormDialog({
         invert: editing.invert ?? false,
     } : (prefill ?? { ...EMPTY_TAG_FORM }));
 
-    // Modbus builder state
-    const [modbusType, setModbusType] = useState<string>('holding');
-    const [modbusAddress, setModbusAddress] = useState<number>(1);
-    const [modbusBit, setModbusBit] = useState<number>(0);
+    // Modbus builder state: a saved tag's address taken apart, so that changing
+    // its type or bit starts from there and not from register 40001.
+    const [savedAddress] = useState(() => (editing ? parseModbusCode(editing.code) : null));
+    const [modbusType, setModbusType] = useState<string>(savedAddress?.type ?? 'holding');
+    const [modbusAddress, setModbusAddress] = useState<number>(savedAddress?.address ?? 1);
+    const [modbusBit, setModbusBit] = useState<number>(savedAddress?.bit ?? 0);
+    const [showMissing, setShowMissing] = useState(false);
+    const [tab, setTab] = useState('general');
+    const nameRef = useRef<HTMLInputElement>(null);
 
     const handleInputChange = (field: keyof CreateTagDto, value: CreateTagDto[keyof CreateTagDto]) => {
         setFormData(prev => ({ ...prev, [field]: value }));
@@ -98,9 +143,11 @@ export function TagFormDialog({
     // Editing a tag keeps its address: the builder only writes the code of a new one.
     const [prevCodeInputs, setPrevCodeInputs] = useState<typeof codeInputs | null>(() => (editing ? codeInputs : null));
     if (prevCodeInputs === null || codeInputs.some((v, i) => v !== prevCodeInputs[i])) {
+        const builderMoved = prevCodeInputs !== null && [0, 1, 2].some((i) => codeInputs[i] !== prevCodeInputs[i]);
         setPrevCodeInputs(codeInputs);
-        if (selectedGatewayDriverType === 'MODBUS_TCP') {
-            const offset = { coil: 0, discrete: 10000, input: 30000, holding: 40000 }[modbusType] ?? 0;
+        // An address the builder could not read is rewritten only from the builder itself.
+        if (selectedGatewayDriverType === 'MODBUS_TCP' && (!editing || savedAddress || builderMoved)) {
+            const offset = MODBUS_OFFSETS[modbusType] ?? 0;
             // Standard 5-digit format (e.g. 40001); address '1' is offset+1.
             let code = (offset + modbusAddress).toString().padStart(5, '0');
             // Bit offset for BOOL in registers
@@ -111,59 +158,21 @@ export function TagFormDialog({
         }
     }
 
-    const handleModbusTypeChange = (val: string) => setModbusType(val);
-    const handleModbusAddressChange = (val: number) => setModbusAddress(val);
-    const handleModbusBitChange = (val: number) => setModbusBit(val);
-
     const handleSave = async () => {
         try {
+            // The server knows the deadband by this name.
+            const data = { ...formData, historize_deadband: formData.historize ? formData.deadband_value : undefined };
             if (updatingTagId) {
-                // Update mode
-                await update({
-                    id: updatingTagId,
-                    data: {
-                        ...formData,
-                        // If selectedGatewayId is valid (not 'all'), use it. 
-                        // Otherwise, we rely on the backend not requiring gateway_id for updates unless we want to move it.
-                        // Actually, for updates, we might only want to update specific fields.
-                        // However, let's keep it simple: if we are filtering by specific gateway, use that.
-                        // If 'all', we should probably NOT change the gateway_id unless the user explicitly selected one in a dropdown in the modal (which doesn't exist yet).
-                        // Inspecting the UpdateTagRequest, gateway_id is NOT in the struct! It's immutable in the handler anyway for now (or at least not in the struct).
-                        // So we don't need to pass gateway_id for update.
-                    } as Partial<CreateTagDto>
-                });
+                // The gateway of a saved tag does not change: it is not sent.
+                await update({ id: updatingTagId, data: data as Partial<CreateTagDto> });
             } else {
-                // Create mode
                 if (!selectedGatewayId || selectedGatewayId === 'all') {
                     toast.warning(i18n.t('tags.pick_gateway'));
                     return;
                 }
-                if (!formData.code) return;
-                await create({
-                    ...formData,
-                    gateway_id: parseInt(selectedGatewayId),
-                } as CreateTagDto);
+                await create({ ...data, gateway_id: parseInt(selectedGatewayId) } as CreateTagDto);
             }
-
             onOpenChange(false);
-            // Reset form
-            setFormData({
-                code: '',
-                alias: '',
-                data_type: 'REAL',
-                historize: false,
-                deadband_value: 0.1,
-                json_path: '',
-                scaling_enabled: false,
-                scaling_raw_min: 4,
-                scaling_raw_max: 20,
-                scaling_eu_min: 0,
-                scaling_eu_max: 100,
-                scaling_clamp: true,
-                eu_unit: '',
-                eu_decimals: 2,
-                invert: false,
-            });
         } catch (error) {
             console.error('Failed to save tag', error);
         }
@@ -278,6 +287,12 @@ export function TagFormDialog({
 
     // Modified save handler with validation
     const handleSaveWithValidation = async () => {
+        // A new tag without an address or a name is refused by the server: say which.
+        if (!updatingTagId && (!formData.code || !formData.alias?.trim())) {
+            setShowMissing(true);
+            setTab('general');
+            return;
+        }
         // Overlap Check
         if (formData.code && formData.data_type) {
             const overlapError = checkAddressOverlap(formData.code, formData.data_type);
@@ -290,41 +305,85 @@ export function TagFormDialog({
         await handleSave();
     };
 
+    const driver = selectedGatewayDriverType ?? '';
+    const isModbus = driver === 'MODBUS_TCP';
+    const hasBit = isModbus && (modbusType === 'holding' || modbusType === 'input') && formData.data_type === 'BOOL';
+    const isNumber = formData.data_type !== 'BOOL' && formData.data_type !== 'STRING';
+    const unit = formData.eu_unit || undefined;
+    const numberInput = (field: 'scaling_raw_min' | 'scaling_raw_max' | 'scaling_eu_min' | 'scaling_eu_max', id: string, fallback: number, label: string) => (
+        <Input id={id} type="number" step="any" aria-label={label} className="text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" value={formData[field] ?? fallback}
+            onChange={(e) => handleInputChange(field, parseFloat(e.target.value) || 0)} />
+    );
+    const footer = (
+        <DialogFooter>
+            <Button variant="outline" onClick={() => onOpenChange(false)}>{tr('common.cancel')}</Button>
+            <Button onClick={() => void handleSaveWithValidation()}>{updatingTagId ? tr('tagsPage.update_submit') : tr('tagsPage.create_submit')}</Button>
+        </DialogFooter>
+    );
+
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-2xl">
-            <DialogHeader>
-                <DialogTitle>{updatingTagId ? tr('tagsPage.edit_title') : tr('tagsPage.create_title')}</DialogTitle>
-                <DialogDescription>
-                    {updatingTagId ? tr('tagsPage.edit_desc') : tr('tagsPage.create_desc')}
-                </DialogDescription>
-            </DialogHeader>
-            <Tabs defaultValue="general" className="w-full min-w-0 mt-4">
-                {/* Four tabs do not fit a phone: the row scrolls instead of
-                    widening the dialog past the screen. */}
-                <TabsList className="mb-4 max-w-full justify-start overflow-x-auto [scrollbar-width:none]">
-                    <TabsTrigger value="general">{tr('tagsPage.tab_general')}</TabsTrigger>
-                    <TabsTrigger value="scaling">{tr('tagsPage.tab_scaling')}</TabsTrigger>
-                    {updatingTagId && <TabsTrigger value="alarms">{tr('tagsPage.tab_alarms')}</TabsTrigger>}
-                    {updatingTagId && forecastAvailable && formData.data_type !== 'STRING' && <TabsTrigger value="forecast">{tr('forecast.tab')}</TabsTrigger>}
-                </TabsList>
-                <TabsContent value="general">
-                    <div className="grid gap-6 py-4">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            {/* Modbus Address Builder */}
-                            {selectedGatewayDriverType === 'MODBUS_TCP' && (
-                                <div className="col-span-2 space-y-4 p-4 bg-muted/50 rounded-md border">
-                                    <h3 className="text-sm font-medium">{tr('tagsPage.mb_builder')}</h3>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                        <div className="grid gap-2">
-                                            <Label htmlFor="mb-type">{tr('tagsPage.mb_register_type')}</Label>
-                                            <Select
-                                                value={modbusType}
-                                                onValueChange={handleModbusTypeChange}
-                                            >
-                                                <SelectTrigger>
-                                                    <SelectValue />
-                                                </SelectTrigger>
+            <DialogContent className="max-w-2xl content-start outline-none" onOpenAutoFocus={(e) => {
+                // A new tag starts from its name; a saved one opens to be read, not on the ring of the first tab.
+                e.preventDefault();
+                if (editing) (e.currentTarget as HTMLElement).focus();
+                else nameRef.current?.focus();
+            }}>
+                <DialogHeader>
+                    <DialogTitle>{updatingTagId ? (editing?.alias || editing?.code) : tr('tagsPage.create_title')}</DialogTitle>
+                    <DialogDescription>
+                        {tr('tagsPage.create_desc', { gateway: gatewayName ?? '', driver: driver === 'CALCULATED' ? tr('tagsPage.calculated') : driverLabel(driver) })}
+                    </DialogDescription>
+                </DialogHeader>
+                <Tabs value={tab} onValueChange={setTab} className="w-full min-w-0">
+                    <TabsList>
+                        <TabsTrigger value="general">{tr('tagsPage.tab_general')}</TabsTrigger>
+                        <TabsTrigger value="scaling">{tr('tagsPage.tab_scaling')}</TabsTrigger>
+                        {updatingTagId && <TabsTrigger value="alarms">{tr('tagsPage.tab_alarms')}</TabsTrigger>}
+                        {updatingTagId && forecastAvailable && formData.data_type !== 'STRING' && <TabsTrigger value="forecast">{tr('forecast.tab')}</TabsTrigger>}
+                    </TabsList>
+
+                    <TabsContent value="general" className="space-y-5">
+                        <div className="grid grid-cols-2 gap-4 sm:grid-cols-6">
+                            <Field label={tr('tagsPage.name_label')} htmlFor="alias" className="col-span-2 sm:col-span-6"
+                                error={showMissing && !formData.alias?.trim() ? tr('tagsPage.alias_required') : undefined}>
+                                <Input ref={nameRef} id="alias" aria-invalid={showMissing && !formData.alias?.trim()} value={formData.alias} placeholder={tr('tagsPage.alias_placeholder')}
+                                    onChange={(e) => handleInputChange('alias', e.target.value)} />
+                            </Field>
+                            <Field label={tr('tagsPage.data_type')} htmlFor="type" className="col-span-2">
+                                <Select value={formData.data_type}
+                                    onValueChange={(val) => {
+                                        handleInputChange('data_type', val);
+                                        if (val !== 'BOOL') setModbusBit(0);
+                                    }}>
+                                    <SelectTrigger id="type"><SelectValue placeholder={tr('tagsPage.data_type_placeholder')} /></SelectTrigger>
+                                    <SelectContent>
+                                        {['BOOL', 'INT', 'REAL', 'DINT', 'STRING'].map((type) => <SelectItem key={type} value={type}>{type}</SelectItem>)}
+                                    </SelectContent>
+                                </Select>
+                            </Field>
+                            {isNumber && (
+                                <>
+                                    <Field label={tr('tagsPage.eu_unit')} htmlFor="sc-unit" className="sm:col-span-2">
+                                        <Input id="sc-unit" value={formData.eu_unit ?? ''} placeholder={tr('tagsPage.eu_unit_placeholder')}
+                                            onChange={(e) => handleInputChange('eu_unit', e.target.value)} />
+                                    </Field>
+                                    <Field label={tr('tagsPage.decimals')} htmlFor="sc-dec" className="sm:col-span-2">
+                                        <Input id="sc-dec" type="number" min={0} max={6} value={formData.eu_decimals ?? 2}
+                                            onChange={(e) => handleInputChange('eu_decimals', parseInt(e.target.value) || 0)} />
+                                    </Field>
+                                </>
+                            )}
+                        </div>
+
+                        <section className="space-y-4 border-t pt-4">
+                            {isModbus && (
+                                <div className="space-y-3">
+                                    <h3 className="text-sm font-semibold">{tr('tagsPage.mb_builder')}</h3>
+                                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-6">
+                                        <Field label={tr('tagsPage.mb_register_type')} htmlFor="mb-type" className="col-span-2 sm:col-span-3">
+                                            <Select value={modbusType} onValueChange={setModbusType}>
+                                                <SelectTrigger id="mb-type"><SelectValue /></SelectTrigger>
                                                 <SelectContent>
                                                     <SelectItem value="coil">Coil Status (0xxxxx)</SelectItem>
                                                     <SelectItem value="discrete">Discrete Input (1xxxxx)</SelectItem>
@@ -332,362 +391,134 @@ export function TagFormDialog({
                                                     <SelectItem value="holding">Holding Register (4xxxxx)</SelectItem>
                                                 </SelectContent>
                                             </Select>
-                                        </div>
-                                        <div className="grid gap-2">
-                                            <Label htmlFor="mb-addr">{tr('tagsPage.mb_address')}</Label>
-                                            <Input
-                                                id="mb-addr"
-                                                type="number"
-                                                min="0"
-                                                value={modbusAddress}
-                                                onChange={(e) => handleModbusAddressChange(parseInt(e.target.value) || 0)}
-                                                placeholder="0"
-                                            />
-                                        </div>
-                                        {/* Bit offset for registers to BOOL */}
-                                        {(modbusType === 'holding' || modbusType === 'input') && formData.data_type === 'BOOL' && (
-                                            <div className="grid gap-2">
-                                                <Label htmlFor="mb-bit">{tr('tagsPage.mb_bit')}</Label>
-                                                <Input
-                                                    id="mb-bit"
-                                                    type="number"
-                                                    min="0"
-                                                    max="15"
-                                                    value={modbusBit}
-                                                    onChange={(e) => handleModbusBitChange(parseInt(e.target.value) || 0)}
-                                                />
-                                            </div>
+                                        </Field>
+                                        <Field label={tr('tagsPage.mb_address')} htmlFor="mb-addr" className={hasBit ? 'sm:col-span-2' : 'max-sm:col-span-2 sm:col-span-3'}>
+                                            <Input id="mb-addr" type="number" min="0" value={modbusAddress} placeholder="0"
+                                                onChange={(e) => setModbusAddress(parseInt(e.target.value) || 0)} />
+                                        </Field>
+                                        {hasBit && (
+                                            <Field label={tr('tagsPage.mb_bit')} htmlFor="mb-bit">
+                                                <Input id="mb-bit" type="number" min="0" max="15" value={modbusBit}
+                                                    onChange={(e) => setModbusBit(parseInt(e.target.value) || 0)} />
+                                            </Field>
                                         )}
                                     </div>
                                 </div>
                             )}
-
-                            <div className="grid gap-2">
-                                <Label htmlFor="code">
-                                    {selectedGatewayDriverType === 'MQTT' ? tr('tagsPage.code_mqtt') : selectedGatewayDriverType === 'LORAWAN' ? tr('tagsPage.code_lorawan') : tr('tagsPage.code')}
-                                </Label>
-                                <Input
-                                    id="code"
-                                    value={formData.code}
-                                    onChange={(e) => handleInputChange('code', e.target.value)}
-                                    placeholder={
-                                        selectedGatewayDriverType === 'MQTT' ? tr('tagsPage.code_mqtt_placeholder') :
-                                        selectedGatewayDriverType === 'LORAWAN' ? tr('tagsPage.code_lorawan_placeholder') :
-                                        selectedGatewayDriverType === 'BACNET_IP' ? '1001/AI:3' :
-                                        selectedGatewayDriverType === 'KNX_IP' ? '1/1/1:9.001' :
-                                        selectedGatewayDriverType === 'MBUS' ? '5/0' :
-                                        selectedGatewayDriverType === 'SNMP' ? '1.3.6.1.2.1.33.1.2.4.0' :
-                                        selectedGatewayDriverType === 'ETHERNET_IP' ? 'Program:Main.Motor.Speed' :
-                                        selectedGatewayDriverType === 'WMBUS' ? '12345678/0' :
-                                        selectedGatewayDriverType === 'IEC_104' ? '1/1001:sp' :
-                                        selectedGatewayDriverType === 'DNP3' ? '30/0' :
-                                        tr('tagsPage.code_placeholder')
-                                    }
-                                />
-                                {selectedGatewayDriverType === 'MODBUS_TCP' && (
-                                    <p className="text-xs text-muted-foreground">{tr('tagsPage.code_modbus_help')}</p>
-                                )}
-                                {selectedGatewayDriverType === 'MQTT' && (
-                                    <p className="text-xs text-emerald-600">{tr('tagsPage.code_mqtt_help')}</p>
-                                )}
-                                {selectedGatewayDriverType === 'BACNET_IP' && (
-                                    <p className="text-xs text-sky-600">{tr('tagsPage.code_bacnet_help')}</p>
-                                )}
-                                {selectedGatewayDriverType === 'KNX_IP' && (
-                                    <p className="text-xs text-emerald-600">{tr('knx.code_help')}</p>
-                                )}
-                                {selectedGatewayDriverType === 'SNMP' && (
-                                    <p className="text-xs text-sky-600">{tr('snmp.code_help')}</p>
-                                )}
-                                {selectedGatewayDriverType === 'ETHERNET_IP' && (
-                                    <p className="text-xs text-orange-600">{tr('enip.code_help')}</p>
-                                )}
-                                {selectedGatewayDriverType === 'WMBUS' && (
-                                    <p className="text-xs text-teal-600">{tr('wmbus.code_help')}</p>
-                                )}
-                                {(selectedGatewayDriverType === 'IEC_104' || selectedGatewayDriverType === 'DNP3') && (
-                                    <p className="text-xs text-sky-600">{tr(selectedGatewayDriverType === 'DNP3' ? 'telecontrol.code_help_dnp3' : 'telecontrol.code_help_iec')}</p>
-                                )}
-                                {selectedGatewayDriverType === 'MBUS' && (
-                                    <p className="text-xs text-amber-600">{tr('mbus.code_help')}</p>
-                                )}
-                                {selectedGatewayDriverType === 'LORAWAN' && (
-                                    <p className="text-xs text-violet-600">{tr('tagsPage.lorawan_help_format')} <code>device_id/field</code> — {tr('tagsPage.eg')} <code>sensor-01/temperature</code>. {tr('tagsPage.lorawan_help_special')} rssi, snr, f_port. {tr('tagsPage.lorawan_help_wildcard')} <code>*/temperature</code></p>
-                                )}
-                            </div>
-                            <div className="grid gap-2">
-                                <Label htmlFor="alias">{tr('tagsPage.alias_label')}</Label>
-                                <Input
-                                    id="alias"
-                                    value={formData.alias}
-                                    onChange={(e) => handleInputChange('alias', e.target.value)}
-                                    placeholder={tr('tagsPage.alias_placeholder')}
-                                />
-                            </div>
-                        </div>
-
-                        <div className="grid gap-2">
-                            <Label htmlFor="type">{tr('tagsPage.data_type')}</Label>
-                            <Select
-                                value={formData.data_type}
-                                onValueChange={(val) => {
-                                    handleInputChange('data_type', val);
-                                    if (val !== 'BOOL') setModbusBit(0);
-                                }}
-                            >
-                                <SelectTrigger>
-                                    <SelectValue placeholder={tr('tagsPage.data_type_placeholder')} />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="BOOL">BOOL</SelectItem>
-                                    <SelectItem value="INT">INT</SelectItem>
-                                    <SelectItem value="REAL">REAL</SelectItem>
-                                    <SelectItem value="DINT">DINT</SelectItem>
-                                    <SelectItem value="STRING">STRING</SelectItem>
-                                </SelectContent>
-                            </Select>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 border-t pt-4">
-                            <div className="space-y-4">
-                                <div className="flex items-center space-x-2">
-                                    <Switch
-                                        id="historize"
-                                        checked={formData.historize}
-                                        onCheckedChange={(checked) => handleInputChange('historize', checked)}
-                                    />
-                                    <Label htmlFor="historize" className="flex items-center gap-2">
-                                        <Database size={16} /> {tr('tagsPage.historize')}
-                                    </Label>
-                                </div>
-
-                                {formData.historize && (
-                                    <div className="grid gap-2 pl-6 border-l-2">
-                                        <Label htmlFor="deadband">{tr('tagsPage.deadband')}</Label>
-                                        <Input
-                                            id="deadband"
-                                            type="number"
-                                            step="0.01"
-                                            value={formData.deadband_value}
-                                            onChange={(e) => handleInputChange('deadband_value', parseFloat(e.target.value))}
-                                        />
-                                    </div>
-                                )}
-                            </div>
-
-                            {/* JSON path — MQTT only */}
-                            {selectedGatewayDriverType === 'MQTT' && (
-                            <div className="grid gap-2 border-t pt-3 mt-2">
-                                <Label htmlFor="json_path" className="text-sm flex items-center gap-2">
-                                    JSON path <span className="text-xs font-normal text-muted-foreground">{tr('tagsPage.optional')}</span>
-                                </Label>
-                                <Input
-                                    id="json_path"
-                                    value={formData.json_path || ''}
-                                    onChange={(e) => handleInputChange('json_path', e.target.value)}
-                                    placeholder={tr('tagsPage.json_path_placeholder')}
-                                    className="font-mono"
-                                />
-                                <p className="text-xs text-muted-foreground">
-                                    {tr('tagsPage.json_path_help')}
-                                </p>
-                            </div>
+                            <Field htmlFor="code"
+                                label={driver === 'MQTT' ? tr('tagsPage.code_mqtt') : driver === 'LORAWAN' ? tr('tagsPage.code_lorawan') : tr('tagsPage.address_label')}
+                                hint={CODE_HELP[driver] ? tr(CODE_HELP[driver]) : undefined}
+                                error={showMissing && !formData.code ? tr('tagsPage.code_required') : undefined}>
+                                <Input id="code" aria-invalid={showMissing && !formData.code} value={formData.code} className="font-mono" onChange={(e) => handleInputChange('code', e.target.value)}
+                                    placeholder={driver === 'MQTT' ? tr('tagsPage.code_mqtt_placeholder')
+                                        : driver === 'LORAWAN' ? tr('tagsPage.code_lorawan_placeholder')
+                                            : CODE_EXAMPLES[driver] ?? tr('tagsPage.code_placeholder')} />
+                            </Field>
+                            {driver === 'MQTT' && (
+                                <Field label={tr('tagsPage.json_path_label')} htmlFor="json_path" optional hint={tr('tagsPage.json_path_help')}>
+                                    <Input id="json_path" value={formData.json_path || ''} className="font-mono" placeholder={tr('tagsPage.json_path_placeholder')}
+                                        onChange={(e) => handleInputChange('json_path', e.target.value)} />
+                                </Field>
                             )}
-                        </div>
-                    </div>
-                    <DialogFooter>
-                        <Button onClick={handleSaveWithValidation}>{updatingTagId ? tr('tagsPage.update_submit') : tr('tagsPage.create_title')}</Button>
-                    </DialogFooter>
-                </TabsContent>
+                        </section>
 
-                <TabsContent value="scaling">
-                    <div className="space-y-6 py-2">
-                        {/* Enable toggle */}
-                        <div className="flex items-center justify-between p-4 rounded-lg border bg-muted/30">
-                            <div>
-                                <p className="font-medium text-sm">{tr('tagsPage.scaling_enabled')}</p>
-                                <p className="text-xs text-muted-foreground mt-0.5">
-                                    {tr('tagsPage.scaling_enabled_help')}
-                                </p>
-                            </div>
-                            <Switch
-                                checked={formData.scaling_enabled ?? false}
-                                onCheckedChange={v => handleInputChange('scaling_enabled', v)}
-                            />
-                        </div>
+                        <section className="grid gap-4 border-t pt-4 sm:grid-cols-2">
+                            <SwitchRow id="historize" label={tr('tagsPage.historize')} hint={tr('tagsPage.historize_help')}
+                                checked={!!formData.historize} onChange={(v) => handleInputChange('historize', v)} />
+                            {formData.historize && (
+                                <Field label={tr('tagsPage.deadband')} htmlFor="deadband" hint={tr('tagsPage.deadband_help')}>
+                                    <WithUnit unit={isNumber ? unit : undefined}>
+                                        <Input id="deadband" type="number" step="0.01" value={Number.isNaN(formData.deadband_value) ? '' : formData.deadband_value}
+                                            onChange={(e) => handleInputChange('deadband_value', parseFloat(e.target.value))} />
+                                    </WithUnit>
+                                </Field>
+                            )}
+                        </section>
+                        {footer}
+                    </TabsContent>
 
-                        {formData.scaling_enabled && (
+                    <TabsContent value="scaling" className="space-y-5">
+                        <SwitchRow id="scaling" label={tr('tagsPage.scaling_enabled')} hint={tr('tagsPage.scaling_enabled_help')}
+                            checked={formData.scaling_enabled ?? false} onChange={(v) => handleInputChange('scaling_enabled', v)} />
+
+                        {formData.scaling_enabled && (formData.data_type === 'BOOL' ? (
+                            <SwitchRow id="invert" className="border-t pt-4" label={tr('tagsPage.invert')} hint={tr('tagsPage.invert_help')}
+                                checked={formData.invert ?? false} onChange={(v) => handleInputChange('invert', v)} />
+                        ) : (
                             <>
-                                {/* Bool tag: only show invert */}
-                                {formData.data_type === 'BOOL' ? (
-                                    <div className="space-y-4">
-                                        <div className="flex items-center justify-between p-4 rounded-lg border">
-                                            <div>
-                                                <p className="font-medium text-sm">{tr('tagsPage.invert')}</p>
-                                                <p className="text-xs text-muted-foreground mt-0.5">
-                                                    true → false, false → true
-                                                </p>
-                                            </div>
-                                            <Switch
-                                                checked={formData.invert ?? false}
-                                                onCheckedChange={v => handleInputChange('invert', v)}
-                                            />
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <div className="space-y-5">
-                                        {/* Raw range */}
-                                        <div className="space-y-3">
-                                            <h4 className="text-sm font-semibold text-muted-foreground">{tr('tagsPage.raw_range')}</h4>
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                                <div className="grid gap-2">
-                                                    <Label htmlFor="sc-raw-min">{tr('tagsPage.raw_min')}</Label>
-                                                    <Input
-                                                        id="sc-raw-min"
-                                                        type="number"
-                                                        step="any"
-                                                        value={formData.scaling_raw_min ?? 4}
-                                                        onChange={e => handleInputChange('scaling_raw_min', parseFloat(e.target.value) || 0)}
-                                                        placeholder={tr('tagsPage.eg_value', { value: 4 })}
-                                                    />
-                                                    <p className="text-xs text-muted-foreground">{tr('tagsPage.raw_min_help')}</p>
-                                                </div>
-                                                <div className="grid gap-2">
-                                                    <Label htmlFor="sc-raw-max">{tr('tagsPage.raw_max')}</Label>
-                                                    <Input
-                                                        id="sc-raw-max"
-                                                        type="number"
-                                                        step="any"
-                                                        value={formData.scaling_raw_max ?? 20}
-                                                        onChange={e => handleInputChange('scaling_raw_max', parseFloat(e.target.value) || 0)}
-                                                        placeholder={tr('tagsPage.eg_value', { value: 20 })}
-                                                    />
-                                                    <p className="text-xs text-muted-foreground">{tr('tagsPage.raw_max_help')}</p>
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        {/* EU range */}
-                                        <div className="space-y-3">
-                                            <h4 className="text-sm font-semibold text-muted-foreground">{tr('tagsPage.eu_range')}</h4>
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                                <div className="grid gap-2">
-                                                    <Label htmlFor="sc-eu-min">EU Min</Label>
-                                                    <Input
-                                                        id="sc-eu-min"
-                                                        type="number"
-                                                        step="any"
-                                                        value={formData.scaling_eu_min ?? 0}
-                                                        onChange={e => handleInputChange('scaling_eu_min', parseFloat(e.target.value) || 0)}
-                                                        placeholder={tr('tagsPage.eg_value', { value: 0 })}
-                                                    />
-                                                </div>
-                                                <div className="grid gap-2">
-                                                    <Label htmlFor="sc-eu-max">EU Max</Label>
-                                                    <Input
-                                                        id="sc-eu-max"
-                                                        type="number"
-                                                        step="any"
-                                                        value={formData.scaling_eu_max ?? 100}
-                                                        onChange={e => handleInputChange('scaling_eu_max', parseFloat(e.target.value) || 0)}
-                                                        placeholder={tr('tagsPage.eg_value', { value: 100 })}
-                                                    />
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        {/* Unit + decimals */}
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                            <div className="grid gap-2">
-                                                <Label htmlFor="sc-unit">{tr('tagsPage.eu_unit')}</Label>
-                                                <Input
-                                                    id="sc-unit"
-                                                    value={formData.eu_unit ?? ''}
-                                                    onChange={e => handleInputChange('eu_unit', e.target.value)}
-                                                    placeholder={tr('tagsPage.eu_unit_placeholder')}
-                                                />
-                                            </div>
-                                            <div className="grid gap-2">
-                                                <Label htmlFor="sc-dec">{tr('tagsPage.decimals')}</Label>
-                                                <Input
-                                                    id="sc-dec"
-                                                    type="number"
-                                                    min={0}
-                                                    max={6}
-                                                    value={formData.eu_decimals ?? 2}
-                                                    onChange={e => handleInputChange('eu_decimals', parseInt(e.target.value) || 0)}
-                                                />
-                                            </div>
-                                        </div>
-
-                                        {/* Clamp toggle */}
-                                        <div className="flex items-center justify-between p-3 rounded-lg border">
-                                            <div>
-                                                <p className="font-medium text-sm">{tr('tagsPage.clamp')}</p>
-                                                <p className="text-xs text-muted-foreground mt-0.5">
-                                                    {tr('tagsPage.clamp_help')}
-                                                </p>
-                                            </div>
-                                            <Switch
-                                                checked={formData.scaling_clamp ?? true}
-                                                onCheckedChange={v => handleInputChange('scaling_clamp', v)}
-                                            />
-                                        </div>
-
-                                        {/* Live formula preview */}
-                                        <div className="p-4 rounded-lg bg-muted/50 border font-mono text-sm space-y-1">
-                                            <p className="text-muted-foreground text-xs font-sans font-semibold mb-2">{tr('tagsPage.formula_preview')}</p>
-                                            {(() => {
-                                                const rawMin = formData.scaling_raw_min ?? 4;
-                                                const rawMax = formData.scaling_raw_max ?? 20;
-                                                const euMin = formData.scaling_eu_min ?? 0;
-                                                const euMax = formData.scaling_eu_max ?? 100;
-                                                const unit = formData.eu_unit || 'EU';
-                                                const dec = formData.eu_decimals ?? 2;
-                                                const span = rawMax - rawMin;
-                                                const convert = (r: number) =>
-                                                    span === 0 ? euMin : ((r - rawMin) / span) * (euMax - euMin) + euMin;
-                                                const mid = rawMin + (rawMax - rawMin) / 2;
-                                                return (
-                                                    <div className="space-y-1 text-xs">
-                                                        <div className="flex justify-between"><span className="text-muted-foreground">Raw {rawMin}</span><span className="text-emerald-400">→ {convert(rawMin).toFixed(dec)} {unit}</span></div>
-                                                        <div className="flex justify-between"><span className="text-muted-foreground">Raw {mid.toFixed(1)}</span><span className="text-emerald-400">→ {convert(mid).toFixed(dec)} {unit}</span></div>
-                                                        <div className="flex justify-between"><span className="text-muted-foreground">Raw {rawMax}</span><span className="text-emerald-400">→ {convert(rawMax).toFixed(dec)} {unit}</span></div>
-                                                    </div>
-                                                );
-                                            })()}
-                                        </div>
-                                    </div>
-                                )}
+                                <ScalingTable
+                                    form={formData}
+                                    inputs={{
+                                        rawMin: numberInput('scaling_raw_min', 'sc-raw-min', 4, `${tr('tagsPage.raw_range')}, ${tr('tagsPage.range_min')}`),
+                                        rawMax: numberInput('scaling_raw_max', 'sc-raw-max', 20, `${tr('tagsPage.raw_range')}, ${tr('tagsPage.range_max')}`),
+                                        euMin: numberInput('scaling_eu_min', 'sc-eu-min', 0, `${tr('tagsPage.eu_range')}, ${tr('tagsPage.range_min')}`),
+                                        euMax: numberInput('scaling_eu_max', 'sc-eu-max', 100, `${tr('tagsPage.eu_range')}, ${tr('tagsPage.range_max')}`),
+                                    }}
+                                />
+                                <SwitchRow id="clamp" className="border-t pt-4" label={tr('tagsPage.clamp')} hint={tr('tagsPage.clamp_help')}
+                                    checked={formData.scaling_clamp ?? true} onChange={(v) => handleInputChange('scaling_clamp', v)} />
                             </>
-                        )}
-
-                        {!formData.scaling_enabled && (
-                            <div className="text-center py-8 text-muted-foreground text-sm">
-                                <p>{tr('tagsPage.scaling_off')}</p>
-                                <p className="mt-1 text-xs">{tr('tagsPage.scaling_off_example')}</p>
-                            </div>
-                        )}
-                    </div>
-                    {/* The conversion is part of the tag: it is saved here too,
-                        not only from the first tab. */}
-                    <DialogFooter>
-                        <Button onClick={handleSaveWithValidation}>{updatingTagId ? tr('tagsPage.update_submit') : tr('tagsPage.create_title')}</Button>
-                    </DialogFooter>
-                </TabsContent>
-
-                {updatingTagId && (
-                    <TabsContent value="alarms">
-                        <TagAlarmsTab tagId={updatingTagId} dataType={formData.data_type || 'REAL'} onSave={onAlarmsSaved} />
+                        ))}
+                        {/* The conversion is part of the tag: it is saved here too,
+                            not only from the first tab. */}
+                        {footer}
                     </TabsContent>
-                )}
-                {updatingTagId && forecastAvailable && formData.data_type !== 'STRING' && (
-                    <TabsContent value="forecast">
-                        <TagForecastTab tagId={updatingTagId} unit={formData.eu_unit || undefined} />
-                    </TabsContent>
-                )}
-            </Tabs>
-        </DialogContent>
+
+                    {updatingTagId && (
+                        <TabsContent value="alarms">
+                            <TagAlarmsTab tagId={updatingTagId} dataType={formData.data_type || 'REAL'} unit={unit} decimals={formData.eu_decimals} onSave={onAlarmsSaved} />
+                        </TabsContent>
+                    )}
+                    {updatingTagId && forecastAvailable && formData.data_type !== 'STRING' && (
+                        <TabsContent value="forecast">
+                            <TagForecastTab tagId={updatingTagId} unit={unit} />
+                        </TabsContent>
+                    )}
+                </Tabs>
+            </DialogContent>
         </Dialog>
+    );
+}
+
+function SwitchRow({ id, label, hint, checked, onChange, className }: {
+    id: string; label: string; hint: string; checked: boolean; onChange: (v: boolean) => void; className?: string;
+}) {
+    return (
+        <div className={cn('flex items-start gap-3', className)}>
+            <Switch id={id} checked={checked} onCheckedChange={onChange} aria-describedby={`${id}-hint`} />
+            <div className="min-w-0 space-y-1">
+                <Label htmlFor={id}>{label}</Label>
+                <p id={`${id}-hint`} className="max-w-prose text-xs text-muted-foreground">{hint}</p>
+            </div>
+        </div>
+    );
+}
+
+/** The two ends of the signal and what they are worth, with the middle worked out as a check. */
+function ScalingTable({ form, inputs }: { form: Partial<CreateTagDto>; inputs: { rawMin: ReactNode; rawMax: ReactNode; euMin: ReactNode; euMax: ReactNode } }) {
+    const { t } = useTranslation();
+    const rawMin = form.scaling_raw_min ?? 4;
+    const rawMax = form.scaling_raw_max ?? 20;
+    const euMin = form.scaling_eu_min ?? 0;
+    const euMax = form.scaling_eu_max ?? 100;
+    const span = rawMax - rawMin;
+    const mid = rawMin + span / 2;
+    const midValue = span === 0 ? euMin : ((mid - rawMin) / span) * (euMax - euMin) + euMin;
+    const row = 'grid grid-cols-[minmax(4.5rem,0.7fr)_1fr_1fr] items-center gap-3 px-3 py-2';
+    return (
+        <div className="divide-y rounded-md border text-sm">
+            <div className={cn(row, 'rounded-t-md bg-muted/70 text-right text-xs font-semibold text-muted-foreground')}>
+                <span />
+                <span>{t('tagsPage.raw_range')}</span>
+                <span>{t('tagsPage.eu_range')}{form.eu_unit ? ` (${form.eu_unit})` : ''}</span>
+            </div>
+            <div className={row}><span>{t('tagsPage.range_min')}</span>{inputs.rawMin}{inputs.euMin}</div>
+            <div className={cn(row, 'text-muted-foreground')}>
+                <span>{t('tagsPage.range_mid')}</span>
+                <span className="px-3 text-right">{formatLiveValue(mid)}</span>
+                <span className="px-3 text-right">{formatLiveValue(midValue, form.eu_decimals ?? 2)}</span>
+            </div>
+            <div className={row}><span>{t('tagsPage.range_max')}</span>{inputs.rawMax}{inputs.euMax}</div>
+        </div>
     );
 }

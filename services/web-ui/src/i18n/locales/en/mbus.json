@@ -2,19 +2,18 @@
     "mbus": {
         "code_help": "Meter/record: primary address and record index, e.g. 5/0 (meter 5's energy), or an eight-digit secondary address, e.g. 12345678/0.",
         "config": {
-            "title": "M-Bus meters through a level converter",
-            "hint_bus": "A serial-over-TCP M-Bus converter (usually port 10001) or the box's serial port (USB).",
-            "hint_code": "Tag code = meter/record, e.g.",
-            "hint_scan": "Meters are found by a scan (primary addresses and the secondary address search) and imported from the Meters panel.",
-            "transport": "Connection",
-            "transport_tcp": "Serial-over-TCP converter",
-            "transport_serial": "The box's serial port",
+            "hint_bus": "The bus is reached through an M-Bus network converter, usually on port 10001, or the machine's USB serial port.",
+            "hint_code": "A tag's code is meter/record, for example:",
+            "hint_scan": "A scan finds the meters, and the Meters panel imports them.",
+            "transport": "Connection type",
+            "transport_tcp": "Network converter",
+            "transport_serial": "Serial port",
             "host": "Converter address",
             "port": "Port",
             "device": "Serial port",
             "baud": "Speed (baud)",
-            "timeout_ms": "Answer wait (ms)",
-            "scan_rate_hint": "Each meter is read once per scan cycle (10 s at least): battery meters count their readouts, 15 minutes or more is wise."
+            "timeout_ms": "Reply timeout",
+            "scan_rate_hint": "Reads never go below 10 seconds. Battery meters count their reads: every 15 minutes (900000 ms) or more is better."
         },
         "panel": {
             "title": "M-Bus — {{name}}",

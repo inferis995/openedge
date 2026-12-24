@@ -1,17 +1,23 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { BookOpenText, CheckCheck, FileDown, Handshake, Pencil, Plus, Settings2, ShieldCheck } from '@/components/icons';
+import { BookOpenText, FileDown, Pencil, Plus, Settings2, ShieldCheck } from '@/components/icons';
 
 import { CATEGORIES, shiftLogApi, type LogEntry, type LogFilter, type LogSettings, type NewLogEntry } from '@/api/shiftlog';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Card } from '@/components/ui/card';
+import { DetailItem, DetailList } from '@/components/ui/detail-list';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Field } from '@/components/ui/field';
+import { SearchInput, Toolbar } from '@/components/ui/filters';
+import { IconButton } from '@/components/ui/icon-button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { MoreActions } from '@/components/ui/more-actions';
 import { PageHeader } from '@/components/ui/page-header';
-import { QueryState } from '@/components/ui/page-state';
+import { ErrorState, PageSkeleton, QueryState } from '@/components/ui/page-state';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Switch } from '@/components/ui/switch';
@@ -19,7 +25,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useSites } from '@/hooks/useSites';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { saveBlob } from '@/lib/download';
-import { groupByShift, parseItems, parseLinks } from '@/lib/shiftlog';
+import { groupByShift, parseItems, parseLinks, type ShiftGroup } from '@/lib/shiftlog';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 
@@ -29,59 +35,95 @@ import { useNavigationStore } from '@/stores/useNavigationStore';
 // corrects.
 
 const ALL = '__all';
-const today = () => new Date().toISOString().slice(0, 10);
-const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleString() : '');
+/** Today on the clock of who reads: toISOString() would say yesterday until one or two in the morning. */
+const today = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+const hour = (iso: string, lang: string) => new Date(iso).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' });
+const dateHour = (iso: string, lang: string) =>
+    new Date(iso).toLocaleString(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 type Draft = { mode: 'note' | 'correction' | 'handover'; ref?: LogEntry; category: string; site: string; text: string; links: string; items: string };
 
-function KindBadge({ e }: { e: LogEntry }) {
+const OpenItems = ({ items }: { items: string[] }) => {
     const { t } = useTranslation();
-    const tone = e.kind === 'handover' ? 'info' : e.kind === 'correction' ? 'warning' : e.kind === 'auto' ? 'neutral' : e.kind === 'ack' ? 'good' : 'neutral';
-    return <StatusBadge tone={tone} dot={false}>{t(`shiftlog.kind.${e.kind}`)}</StatusBadge>;
+    if (items.length === 0) return null;
+    return (
+        <div>
+            <p className="font-medium">{t('shiftlog.open_items_title')}</p>
+            <ul className="list-disc pl-5">{items.map((it, i) => <li key={i}>{it}</li>)}</ul>
+        </div>
+    );
+};
+
+/** The number of an entry; behind it, what proves it: when it was recorded and its print in the chain. */
+function EntryNumber({ e }: { e: LogEntry }) {
+    const { t, i18n } = useTranslation();
+    const full = (iso: string) => new Date(iso).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'medium' });
+    return (
+        <Popover>
+            <PopoverTrigger className="rounded-sm underline decoration-dotted underline-offset-4 hover:text-foreground">
+                {t('shiftlog.entry_no', { n: e.seq })}
+            </PopoverTrigger>
+            <PopoverContent className="w-96" align="start">
+                <DetailList>
+                    <DetailItem label={t('shiftlog.occurred')}>{full(e.occurred_at)}</DetailItem>
+                    <DetailItem label={t('shiftlog.recorded')}>{full(e.at)}</DetailItem>
+                    <DetailItem label={t('shiftlog.hash')}><span className="break-all font-mono text-xs font-normal">{e.hash}</span></DetailItem>
+                </DetailList>
+            </PopoverContent>
+        </Popover>
+    );
 }
 
-function EntryRow({ e, onCorrect, canWrite }: { e: LogEntry; onCorrect: (e: LogEntry) => void; canWrite: boolean }) {
-    const { t } = useTranslation();
+function EntryRow({ e, numberOf, onCorrect, canWrite }: {
+    e: LogEntry;
+    /** An entry is quoted by its number, not by the id the links carry. */
+    numberOf: (id: number) => string;
+    onCorrect: (e: LogEntry) => void;
+    canWrite: boolean;
+}) {
+    const { t, i18n } = useTranslation();
+    const title = e.kind === 'handover' ? t('shiftlog.handover')
+        : e.kind === 'correction' ? t('shiftlog.corrects', { n: e.ref_id ? numberOf(e.ref_id) : '–' })
+            : e.kind === 'ack' ? t('shiftlog.acknowledges', { n: e.ref_id ? numberOf(e.ref_id) : '–' }) : null;
     return (
-        <li className="flex gap-3 border-b py-2 last:border-b-0">
-            <div className="w-24 shrink-0 text-xs text-muted-foreground">
-                <div className="font-mono">{new Date(e.occurred_at).toLocaleTimeString()}</div>
-                <div>#{e.seq}</div>
-            </div>
-            <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                    <KindBadge e={e} />
-                    <StatusBadge tone="neutral" dot={false}>{t(`shiftlog.category.${e.category}`, e.category)}</StatusBadge>
-                    {e.site_name && <span className="text-xs text-muted-foreground">{e.site_name}</span>}
-                    {e.ref_id && <span className="text-xs text-muted-foreground">{t('shiftlog.refers_to', { id: e.ref_id })}</span>}
-                    {e.corrected_by?.length ? <StatusBadge tone="warning">{t('shiftlog.corrected_by', { ids: e.corrected_by.join(', ') })}</StatusBadge> : null}
+        <li className="grid grid-cols-[2.75rem_minmax(0,1fr)_auto] gap-x-3 px-4 py-2.5 text-sm sm:gap-x-5">
+            <time dateTime={e.occurred_at} className="text-muted-foreground">{hour(e.occurred_at, i18n.language)}</time>
+            <div className="min-w-0 space-y-1">
+                {title && <p className="font-semibold">{title}</p>}
+                <p className="whitespace-pre-wrap break-words">{e.text}</p>
+                <OpenItems items={e.open_items} />
+                {e.kind === 'handover' && (e.ack
+                    ? <p className="text-muted-foreground">{t('shiftlog.acked_by', { by: e.ack.by, at: dateHour(e.ack.at, i18n.language) })}{e.ack.comment ? `: ${e.ack.comment}` : ''}</p>
+                    : <StatusBadge tone="warning">{t('shiftlog.not_acked')}</StatusBadge>)}
+                {e.corrected_by?.length ? <StatusBadge tone="warning">{t('shiftlog.corrected_by', { ids: e.corrected_by.map(numberOf).join(', ') })}</StatusBadge> : null}
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                    {e.kind === 'auto' ? <span>{t('shiftlog.kind.auto')}</span> : <span className="font-medium text-foreground">{e.author}</span>}
+                    {e.via && e.via !== 'web' && e.kind !== 'auto' && <span>{t(`shiftlog.via.${e.via}`, e.via)}</span>}
+                    {e.kind !== 'handover' && e.kind !== 'ack' && <span>{t(`shiftlog.category.${e.category}`, e.category)}</span>}
+                    {e.site_name && <span>{e.site_name}</span>}
+                    {e.links.map((l) => <span key={`${l.type}:${l.id}`}>{t(`shiftlog.link.${l.type}`)} {l.id}</span>)}
+                    <EntryNumber e={e} />
                 </div>
-                <p className="whitespace-pre-wrap text-sm">{e.text}</p>
-                {e.open_items.length > 0 && (
-                    <ul className="list-disc pl-5 text-sm">
-                        {e.open_items.map((it, i) => <li key={i}>{it}</li>)}
-                    </ul>
-                )}
-                {e.links.length > 0 && (
-                    <div className="flex flex-wrap gap-1">
-                        {e.links.map((l) => <span key={`${l.type}:${l.id}`} className="rounded border px-1.5 text-xs">{t(`shiftlog.link.${l.type}`)} {l.id}</span>)}
-                    </div>
-                )}
-                {e.kind === 'handover' && (
-                    <p className="text-xs">
-                        {e.ack
-                            ? <span className="text-status-good">{t('shiftlog.acked_by', { by: e.ack.by, at: fmt(e.ack.at) })}{e.ack.comment ? ` — ${e.ack.comment}` : ''}</span>
-                            : <span className="text-status-warning">{t('shiftlog.not_acked')}</span>}
-                    </p>
-                )}
-                <p className="text-xs text-muted-foreground">
-                    {e.author}{e.via && e.via !== 'web' ? ` · ${t(`shiftlog.via.${e.via}`, e.via)}` : ''} · <span className="font-mono" title={e.hash}>{e.hash.slice(0, 12)}</span>
-                </p>
             </div>
-            {canWrite && e.kind !== 'ack' && (
-                <Button size="sm" variant="ghost" onClick={() => onCorrect(e)} title={t('shiftlog.correct')}><Pencil size={16} /></Button>
-            )}
+            {canWrite && e.kind !== 'ack' && <IconButton size="sm" icon={Pencil} label={t('shiftlog.correct')} onClick={() => onCorrect(e)} />}
         </li>
+    );
+}
+
+function GroupTitle({ g }: { g: ShiftGroup }) {
+    const { t, i18n } = useTranslation();
+    // A day without hours is read and written as UTC, or it would slip by one.
+    const day = g.start ? new Date(g.start).toLocaleDateString(i18n.language, { weekday: 'long', day: 'numeric', month: 'long', ...(g.shift ? {} : { timeZone: 'UTC' }) }) : '';
+    return (
+        <div className="flex flex-wrap items-baseline gap-x-3 border-b bg-muted/70 px-4 py-2">
+            <h2 className="text-base font-semibold">{g.shift ? t('shiftlog.group_shift', { name: g.shift }) : t('shiftlog.group_day')}</h2>
+            <span className="text-sm text-muted-foreground">{g.shift && g.start ? t('shiftlog.group_from', { day, start: hour(g.start, i18n.language) }) : day}</span>
+            <span className="text-sm text-muted-foreground sm:ml-auto">{t('shiftlog.entries', { count: g.entries.length })}</span>
+        </div>
     );
 }
 
@@ -157,122 +199,130 @@ export default function ShiftLogPage() {
             ref_id: draft.ref?.id, open_items: draft.mode === 'handover' ? parseItems(draft.items) : undefined });
     };
 
-    if (!selectedOrgId) return <p className="p-6 text-muted-foreground">{t('shiftlog.pick_org')}</p>;
+    if (!selectedOrgId) {
+        return (
+            <div className="space-y-6">
+                <PageHeader title={t('shiftlog.title')} />
+                <Card><EmptyState icon={BookOpenText} title={t('shiftlog.pick_org')} /></Card>
+            </div>
+        );
+    }
+    const lang = i18n.language;
     const pending = now.data?.pending_handovers ?? [];
+    const running = now.data?.shift;
+    const numbers = new Map([...(entries.data ?? []), ...pending].map((e) => [e.id, e.seq]));
+    const numberOf = (id: number) => (numbers.has(id) ? String(numbers.get(id)) : `id ${id}`);
     return (
-        <div className="space-y-4">
-            <PageHeader title={t('shiftlog.title')} icon={BookOpenText} description={t('shiftlog.hint')}
+        <div className="space-y-5">
+            <PageHeader title={t('shiftlog.title')} description={t('shiftlog.hint')}
                 secondaryActions={<>
-                    <Button variant="outline" size="sm" onClick={() => void exportAs('csv')}><FileDown size={16} />CSV</Button>
-                    <Button variant="outline" size="sm" onClick={() => void exportAs('pdf')}><FileDown size={16} />PDF</Button>
-                    {isAdmin && <Button variant="outline" size="sm" onClick={() => verify.mutate()} disabled={verify.isPending}><ShieldCheck size={16} />{t('shiftlog.verify')}</Button>}
-                    {isAdmin && <Button variant="outline" size="sm" onClick={() => setSettingsOpen(true)}><Settings2 size={16} />{t('shiftlog.settings')}</Button>}
-                    {canWrite && <Button variant="outline" size="sm" onClick={() => openDraft('handover')}><Handshake size={16} />{t('shiftlog.handover')}</Button>}
+                    {canWrite && <Button variant="outline" onClick={() => openDraft('handover')}>{t('shiftlog.handover')}</Button>}
+                    <MoreActions actions={[
+                        { id: 'pdf', label: t('shiftlog.export_pdf'), icon: FileDown, onSelect: () => void exportAs('pdf') },
+                        { id: 'csv', label: t('shiftlog.export_csv'), icon: FileDown, onSelect: () => void exportAs('csv') },
+                        isAdmin && { id: 'verify', label: t('shiftlog.verify'), icon: ShieldCheck, onSelect: () => verify.mutate(), disabled: verify.isPending, separatorBefore: true },
+                        isAdmin && { id: 'settings', label: t('shiftlog.settings'), icon: Settings2, onSelect: () => setSettingsOpen(true) },
+                    ]} />
                 </>}
                 actions={canWrite ? <Button onClick={() => openDraft('note')}><Plus size={16} />{t('shiftlog.new_entry')}</Button> : undefined} />
 
-            <Card>
-                <CardHeader className="pb-2"><CardTitle className="text-base">{t('shiftlog.current_shift')}</CardTitle></CardHeader>
-                <CardContent className="space-y-3 text-sm">
-                    <p>{now.data?.shift
-                        ? t('shiftlog.shift_running', { name: now.data.shift.name, start: fmt(now.data.shift.start), end: fmt(now.data.shift.end) })
-                        : t('shiftlog.no_shift')}</p>
-                    {pending.length === 0
-                        ? <p className="text-muted-foreground">{t('shiftlog.no_pending')}</p>
-                        : pending.map((h) => (
-                            <div key={h.id} className="rounded border border-status-warning/40 p-3">
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <span className="font-medium">{t('shiftlog.pending_from', { by: h.author, at: fmt(h.occurred_at), shift: h.shift_name || '—' })}</span>
-                                    {canWrite && (
-                                        <Button size="sm" onClick={() => { setAcking(h); setAckComment(''); }} disabled={h.author_id === user?.id}
-                                            title={h.author_id === user?.id ? t('shiftlog.self_ack') : undefined}>
-                                            <CheckCheck size={16} />{t('shiftlog.ack')}
-                                        </Button>
-                                    )}
-                                </div>
-                                <p className="mt-1 whitespace-pre-wrap">{h.text}</p>
-                                {h.open_items.length > 0 && <ul className="mt-1 list-disc pl-5">{h.open_items.map((it, i) => <li key={i}>{it}</li>)}</ul>}
-                            </div>
-                        ))}
-                </CardContent>
+            <Card className="divide-y overflow-hidden text-sm">
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-3">
+                    <span className="text-muted-foreground">{t('shiftlog.current_shift')}</span>
+                    {running
+                        ? <><span className="text-base font-semibold">{running.name}</span><span>{t('shiftlog.shift_running', { start: hour(running.start, lang), end: hour(running.end, lang) })}</span></>
+                        : <span>{now.isLoading ? '' : t('shiftlog.no_shift')}</span>}
+                    {now.data && pending.length === 0 && <span className="text-muted-foreground sm:ml-auto">{t('shiftlog.no_pending')}</span>}
+                </div>
+                {pending.map((h) => (
+                    <div key={h.id} className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-l-4 border-l-signal-warning py-3 pl-3 pr-4">
+                        <div className="min-w-0 max-w-[80ch] space-y-1.5">
+                            <p className="font-semibold">{t('shiftlog.pending_from', { by: h.author, at: dateHour(h.occurred_at, lang), shift: h.shift_name || '–' })}</p>
+                            <p className="whitespace-pre-wrap break-words">{h.text}</p>
+                            <OpenItems items={h.open_items} />
+                            {canWrite && h.author_id === user?.id && <p className="text-muted-foreground">{t('shiftlog.self_ack')}</p>}
+                        </div>
+                        {canWrite && (
+                            <Button variant="outline" onClick={() => { setAcking(h); setAckComment(''); }} disabled={h.author_id === user?.id}
+                                title={h.author_id === user?.id ? t('shiftlog.self_ack') : undefined}>
+                                {t('shiftlog.ack')}
+                            </Button>
+                        )}
+                    </div>
+                ))}
             </Card>
 
-            <Card>
-                <CardContent className="grid gap-3 pt-4 sm:grid-cols-2 lg:grid-cols-5">
-                    <div className="grid gap-1"><Label>{t('shiftlog.from')}</Label><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
-                    <div className="grid gap-1"><Label>{t('shiftlog.to')}</Label><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></div>
-                    <div className="grid gap-1"><Label>{t('shiftlog.site')}</Label>
-                        <Select value={site} onValueChange={setSite}>
-                            <SelectTrigger><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value={ALL}>{t('shiftlog.all')}</SelectItem>
-                                {sites.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>)}
-                            </SelectContent>
-                        </Select>
-                    </div>
-                    <div className="grid gap-1"><Label>{t('shiftlog.category_label')}</Label>
-                        <Select value={category} onValueChange={setCategory}>
-                            <SelectTrigger><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value={ALL}>{t('shiftlog.all')}</SelectItem>
-                                {CATEGORIES.map((c) => <SelectItem key={c} value={c}>{t(`shiftlog.category.${c}`)}</SelectItem>)}
-                            </SelectContent>
-                        </Select>
-                    </div>
-                    <div className="grid gap-1"><Label>{t('shiftlog.search')}</Label><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('shiftlog.search_hint')} /></div>
-                </CardContent>
-            </Card>
+            <Toolbar>
+                <SearchInput value={q} onValueChange={setQ} placeholder={t('shiftlog.search_hint')} />
+                <div className="flex items-center gap-2 max-sm:w-full">
+                    <Input type="date" aria-label={t('shiftlog.from')} value={from} onChange={(e) => setFrom(e.target.value)} className="min-w-0 flex-1 sm:w-40 sm:flex-none" />
+                    <span className="text-sm text-muted-foreground">{t('shiftlog.to').toLowerCase()}</span>
+                    <Input type="date" aria-label={t('shiftlog.to')} value={to} onChange={(e) => setTo(e.target.value)} className="min-w-0 flex-1 sm:w-40 sm:flex-none" />
+                </div>
+                <Select value={category} onValueChange={setCategory}>
+                    <SelectTrigger aria-label={t('shiftlog.category_label')} className="w-auto max-sm:min-w-0 max-sm:flex-1 sm:min-w-44"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value={ALL}>{t('shiftlog.all_categories')}</SelectItem>
+                        {CATEGORIES.map((c) => <SelectItem key={c} value={c}>{t(`shiftlog.category.${c}`)}</SelectItem>)}
+                    </SelectContent>
+                </Select>
+                <Select value={site} onValueChange={setSite}>
+                    <SelectTrigger aria-label={t('common.site')} className="w-auto max-sm:min-w-0 max-sm:flex-1 sm:min-w-44"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value={ALL}>{t('shiftlog.all_sites')}</SelectItem>
+                        {sites.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>)}
+                    </SelectContent>
+                </Select>
+            </Toolbar>
 
             <QueryState isLoading={entries.isLoading} error={entries.error} onRetry={() => void entries.refetch()}>
                 {groups.length === 0
-                    ? <EmptyState icon={BookOpenText} title={t('shiftlog.empty')} description={t('shiftlog.empty_hint')} />
+                    ? <Card><EmptyState icon={BookOpenText} title={t('shiftlog.empty')} description={t('shiftlog.empty_hint')} /></Card>
                     : groups.map((g) => (
-                        <Card key={g.key}>
-                            <CardHeader className="pb-1">
-                                <CardTitle className="text-sm">{g.shift ? t('shiftlog.group_shift', { name: g.shift, start: fmt(g.start) }) : t('shiftlog.group_day', { day: g.start })}</CardTitle>
-                            </CardHeader>
-                            <CardContent>
-                                <ul>{g.entries.map((e) => <EntryRow key={e.id} e={e} canWrite={canWrite} onCorrect={(x) => openDraft('correction', x)} />)}</ul>
-                            </CardContent>
+                        <Card key={g.key} className="overflow-hidden">
+                            <GroupTitle g={g} />
+                            <ul className="divide-y">{g.entries.map((e) => <EntryRow key={e.id} e={e} numberOf={numberOf} canWrite={canWrite} onCorrect={(x) => openDraft('correction', x)} />)}</ul>
                         </Card>
                     ))}
             </QueryState>
 
             <Dialog open={!!draft} onOpenChange={(o) => !o && setDraft(null)}>
-                <DialogContent className="max-w-lg">
-                    <DialogHeader><DialogTitle>{draft ? t(`shiftlog.draft_title.${draft.mode}`, { id: draft.ref?.id }) : ''}</DialogTitle></DialogHeader>
+                <DialogContent className="max-w-xl">
+                    <DialogHeader>
+                        <DialogTitle>{draft ? t(`shiftlog.draft_title.${draft.mode}`, { n: draft.ref?.seq }) : ''}</DialogTitle>
+                        <DialogDescription>{t('shiftlog.append_only')}</DialogDescription>
+                    </DialogHeader>
                     {draft && (
-                        <div className="grid gap-3">
-                            {draft.ref && <p className="rounded bg-muted p-2 text-xs whitespace-pre-wrap">#{draft.ref.seq} · {draft.ref.text}</p>}
-                            <div className="grid grid-cols-2 gap-3">
-                                <div className="grid gap-1"><Label>{t('shiftlog.category_label')}</Label>
-                                    <Select value={draft.category} onValueChange={(v) => setDraft({ ...draft, category: v })} disabled={draft.mode === 'handover'}>
-                                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            {draft.ref && <blockquote className="whitespace-pre-wrap border-l-2 border-input pl-3 text-sm text-muted-foreground sm:col-span-2">{draft.ref.text}</blockquote>}
+                            {draft.mode !== 'handover' && (
+                                <Field label={t('shiftlog.category_label')} htmlFor="sl-category">
+                                    <Select value={draft.category} onValueChange={(v) => setDraft({ ...draft, category: v })}>
+                                        <SelectTrigger id="sl-category"><SelectValue /></SelectTrigger>
                                         <SelectContent>{CATEGORIES.map((c) => <SelectItem key={c} value={c}>{t(`shiftlog.category.${c}`)}</SelectItem>)}</SelectContent>
                                     </Select>
-                                </div>
-                                <div className="grid gap-1"><Label>{t('shiftlog.site')}</Label>
-                                    <Select value={draft.site} onValueChange={(v) => setDraft({ ...draft, site: v })}>
-                                        <SelectTrigger><SelectValue /></SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value={ALL}>{t('shiftlog.no_site')}</SelectItem>
-                                            {sites.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>)}
-                                        </SelectContent>
-                                    </Select>
-                                </div>
-                            </div>
-                            <div className="grid gap-1"><Label>{t('shiftlog.text')}</Label>
-                                <Textarea rows={5} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
-                            </div>
-                            {draft.mode === 'handover' && (
-                                <div className="grid gap-1"><Label>{t('shiftlog.open_items')}</Label>
-                                    <Textarea rows={4} value={draft.items} onChange={(e) => setDraft({ ...draft, items: e.target.value })} placeholder={t('shiftlog.open_items_hint')} />
-                                </div>
+                                </Field>
                             )}
-                            <div className="grid gap-1"><Label>{t('shiftlog.links')}</Label>
-                                <Input value={draft.links} onChange={(e) => setDraft({ ...draft, links: e.target.value })} placeholder="tag:12 alarm:345 work_order:4 nc:2 equipment:3" />
-                            </div>
-                            <p className="text-xs text-muted-foreground">{t('shiftlog.append_only')}</p>
+                            <Field label={t('common.site')} htmlFor="sl-site">
+                                <Select value={draft.site} onValueChange={(v) => setDraft({ ...draft, site: v })}>
+                                    <SelectTrigger id="sl-site"><SelectValue /></SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value={ALL}>{t('shiftlog.no_site')}</SelectItem>
+                                        {sites.map((s) => <SelectItem key={s.id} value={String(s.id)}>{s.name}</SelectItem>)}
+                                    </SelectContent>
+                                </Select>
+                            </Field>
+                            <Field label={t(draft.mode === 'handover' ? 'shiftlog.handover_text' : 'shiftlog.text')} htmlFor="sl-text" className="sm:col-span-2">
+                                <Textarea id="sl-text" rows={5} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
+                            </Field>
+                            {draft.mode === 'handover' && (
+                                <Field label={t('shiftlog.open_items')} htmlFor="sl-items" hint={t('shiftlog.open_items_hint')} className="sm:col-span-2">
+                                    <Textarea id="sl-items" rows={4} value={draft.items} onChange={(e) => setDraft({ ...draft, items: e.target.value })} />
+                                </Field>
+                            )}
+                            <Field label={t('shiftlog.links')} htmlFor="sl-links" optional hint={t('shiftlog.links_hint')} className="sm:col-span-2">
+                                <Input id="sl-links" value={draft.links} onChange={(e) => setDraft({ ...draft, links: e.target.value })} placeholder="tag:12 alarm:345" className="font-mono" />
+                            </Field>
                         </div>
                     )}
                     <DialogFooter>
@@ -283,16 +333,21 @@ export default function ShiftLogPage() {
             </Dialog>
 
             <Dialog open={!!acking} onOpenChange={(o) => !o && setAcking(null)}>
-                <DialogContent className="max-w-lg">
-                    <DialogHeader><DialogTitle>{t('shiftlog.ack_title')}</DialogTitle></DialogHeader>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>{t('shiftlog.ack_title')}</DialogTitle>
+                        <DialogDescription>{t('shiftlog.ack_note', { user: user?.username })}</DialogDescription>
+                    </DialogHeader>
                     {acking && (
-                        <div className="grid gap-3 text-sm">
-                            <p className="whitespace-pre-wrap">{acking.text}</p>
-                            {acking.open_items.length > 0 && <ul className="list-disc pl-5">{acking.open_items.map((it, i) => <li key={i}>{it}</li>)}</ul>}
-                            <div className="grid gap-1"><Label>{t('shiftlog.ack_comment')}</Label>
-                                <Textarea rows={3} value={ackComment} onChange={(e) => setAckComment(e.target.value)} />
+                        <div className="grid gap-4 text-sm">
+                            <div className="space-y-1.5 border-l-2 border-input pl-3">
+                                <p className="font-medium">{t('shiftlog.pending_from', { by: acking.author, at: dateHour(acking.occurred_at, lang), shift: acking.shift_name || '–' })}</p>
+                                <p className="whitespace-pre-wrap">{acking.text}</p>
+                                <OpenItems items={acking.open_items} />
                             </div>
-                            <p className="text-xs text-muted-foreground">{t('shiftlog.ack_note', { user: user?.username })}</p>
+                            <Field label={t('shiftlog.ack_comment')} htmlFor="sl-ack" optional>
+                                <Textarea id="sl-ack" rows={3} value={ackComment} onChange={(e) => setAckComment(e.target.value)} />
+                            </Field>
                         </div>
                     )}
                     <DialogFooter>
@@ -323,18 +378,20 @@ function SettingsDialog({ onClose }: { onClose: () => void }) {
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
             <DialogContent className="max-w-md">
-                <DialogHeader><DialogTitle>{t('shiftlog.settings_title')}</DialogTitle></DialogHeader>
-                <p className="text-sm text-muted-foreground">{t('shiftlog.settings_hint')}</p>
-                {value && (
-                    <div className="grid gap-3">
+                <DialogHeader>
+                    <DialogTitle>{t('shiftlog.settings_title')}</DialogTitle>
+                    <DialogDescription>{t('shiftlog.settings_hint')}</DialogDescription>
+                </DialogHeader>
+                {value ? (
+                    <div className="divide-y">
                         {SETTING_KEYS.map((k) => (
-                            <label key={k} className="flex items-center justify-between gap-3 text-sm">
-                                <span>{t(`shiftlog.auto.${k}`)}</span>
-                                <Switch checked={value[k]} onCheckedChange={(v) => setEdit({ ...value, [k]: v })} />
-                            </label>
+                            <div key={k} className="flex items-center justify-between gap-4 py-2.5">
+                                <Label htmlFor={k} className="cursor-pointer font-normal">{t(`shiftlog.auto.${k}`)}</Label>
+                                <Switch id={k} checked={value[k]} onCheckedChange={(v) => setEdit({ ...value, [k]: v })} />
+                            </div>
                         ))}
                     </div>
-                )}
+                ) : settings.error ? <ErrorState error={settings.error} onRetry={() => void settings.refetch()} /> : <PageSkeleton variant="form" rows={3} />}
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
                     <Button onClick={() => value && save.mutate(value)} disabled={!value || save.isPending}>{t('common.save')}</Button>

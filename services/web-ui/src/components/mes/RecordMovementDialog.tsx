@@ -4,19 +4,19 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle } from '@/components/icons';
 
 import { mesApi } from '@/api/mes';
 import { formatApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { rereadLots } from '@/lib/lots';
 import { useIsQuality } from '@/hooks/useIsQuality';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
-
+import { Field } from '@/components/mes/common';
 
 const OVERRIDABLE = ['lot_not_available', 'lot_expired', 'lot_quantity'];
 const EXPLAINED = [...OVERRIDABLE, 'lot_not_found'];
@@ -59,54 +59,47 @@ export function RecordMovementDialog({ onClose }: { onClose: () => void }) {
     });
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
-            <DialogContent>
+            <DialogContent className="max-w-xl">
                 <DialogHeader><DialogTitle>{t('mes.trace.record')}</DialogTitle></DialogHeader>
-                <form id="movement" className="grid gap-3" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
-                    <div className="grid gap-1">
-                        <Label htmlFor="mv-kind">{t('mes.trace.movement')}</Label>
+                <form id="movement" className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
+                    <Field label={t('mes.trace.movement')}>
                         <NativeSelect id="mv-kind" value={kind} onChange={(e) => change(() => setKind(e.target.value as 'consumed' | 'produced'))}>
                             <option value="consumed">{t('mes.trace.consumed')}</option>
                             <option value="produced">{t('mes.trace.produced')}</option>
                         </NativeSelect>
-                    </div>
-                    <div className="grid gap-1">
-                        <Label htmlFor="mv-order">{t('mes.trace.order')}</Label>
+                    </Field>
+                    <Field label={t('mes.trace.order')}>
                         <NativeSelect id="mv-order" value={order} onChange={(e) => change(() => setOrder(e.target.value))}>
-                            <option value="">—</option>
-                            {orders.map((o) => <option key={o.id} value={o.id}>{o.code} · {o.item} ({t(`mes.status.${o.status}`)})</option>)}
+                            <option value="">{t('vx.trace.pick_order')}</option>
+                            {orders.map((o) => <option key={o.id} value={o.id}>{o.code}, {o.item} ({t(`mes.status.${o.status}`)})</option>)}
                         </NativeSelect>
-                    </div>
-                    <div className="grid gap-1">
-                        <Label htmlFor="mv-lot">{kind === 'produced' ? t('mes.trace.lot_code_hint') : t('mes.trace.code')}</Label>
+                    </Field>
+                    <Field label={kind === 'produced' ? t('mes.trace.lot_code_hint') : t('mes.trace.code')}>
                         <Input id="mv-lot" value={lot} onChange={(e) => changeLot(e.target.value)} />
-                    </div>
+                    </Field>
                     {kind === 'consumed' && (
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 sm:col-span-2">
                             <Checkbox id="mv-new" checked={create} onCheckedChange={(v) => setCreate(v === true)} />
                             <Label htmlFor="mv-new" className="font-normal">{t('mes.trace.create_lot')}</Label>
                         </div>
                     )}
                     {kind === 'consumed' && create && (
-                        <div className="grid gap-1">
-                            <Label htmlFor="mv-received">{t('mes.trace.lot_received')}</Label>
+                        <Field label={t('mes.trace.lot_received')}>
                             <Input id="mv-received" type="number" min={0} step="any" value={received} onChange={(e) => change(() => setReceived(e.target.value))} />
-                        </div>
+                        </Field>
                     )}
-                    <div className="grid gap-1">
-                        <Label htmlFor="mv-qty">{t('mes.orders.quantity')}</Label>
+                    <Field label={t('mes.orders.quantity')}>
                         <Input id="mv-qty" type="number" min={0} step="any" value={quantity} onChange={(e) => change(() => setQuantity(e.target.value))} />
-                    </div>
+                    </Field>
                     {refused && (
-                        <p role="alert" className="flex items-start gap-2 rounded-md border border-status-warning/50 bg-status-warning/10 px-3 py-2 text-sm">
-                            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-                            <span>{EXPLAINED.includes(code) ? t(`mes.trace.refused.${code}`) : t('mes.trace.link_failed')}<br /><span className="text-muted-foreground">{refused.message}</span></span>
-                        </p>
+                        <Alert variant="warning" className="sm:col-span-2">
+                            <AlertDescription>{EXPLAINED.includes(code) ? t(`mes.trace.refused.${code}`) : t('mes.trace.link_failed')}<br /><span className="text-muted-foreground">{refused.message}</span></AlertDescription>
+                        </Alert>
                     )}
                     {quality && OVERRIDABLE.includes(code) && (
-                        <div className="grid gap-1">
-                            <Label htmlFor="mv-override">{t('mes.trace.override')}</Label>
+                        <Field label={t('mes.trace.override')} className="sm:col-span-2">
                             <Input id="mv-override" value={override} maxLength={500} onChange={(e) => setOverride(e.target.value)} />
-                        </div>
+                        </Field>
                     )}
                 </form>
                 <DialogFooter>

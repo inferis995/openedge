@@ -288,18 +288,15 @@
   },
   "articles": {
     "title": "Articoli",
-    "subtitle": "L'anagrafica articoli: codice, descrizione, unità e i tuoi campi personalizzati.",
+    "subtitle": "Gli articoli che si producono e si usano, con unità, GTIN e i campi dell'azienda.",
     "new": "Nuovo articolo",
     "search": "Cerca codice, nome, campi…",
     "code": "Codice",
     "name": "Nome",
     "uom": "Unità",
-    "active": "Attivo",
+    "active": "Stato",
     "description": "Descrizione",
-    "yes": "Sì",
-    "no": "No",
     "edit": "Modifica {{code}}",
-    "delete": "Elimina {{code}}",
     "delete_confirm": "Eliminare l'articolo {{code}}?",
     "deleted": "Articolo eliminato",
     "created": "Articolo {{code}} creato",
@@ -307,9 +304,12 @@
     "save_failed": "Articolo non salvato",
     "load_failed": "Articoli non caricati",
     "empty": "Nessun articolo",
-    "empty_hint": "Crea gli articoli a mano o importali da un CSV (colonne codice, nome, unità e i tuoi campi).",
+    "empty_hint": "Crea gli articoli a mano o importali da un file CSV.",
     "no_match": "Nessun articolo corrisponde",
     "no_match_hint": "Cambia la ricerca o togli i filtri.",
-    "dialog_desc": "I campi personalizzati degli articoli si gestiscono in Impostazioni › Moduli › Campi personalizzati."
+    "dialog_desc": "Il codice è quello usato negli ordini e nei lotti.",
+    "create": "Crea articolo",
+    "in_use": "In uso",
+    "not_in_use": "Non in uso"
   }
 }

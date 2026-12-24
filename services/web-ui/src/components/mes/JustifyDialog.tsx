@@ -7,9 +7,9 @@ import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { formatDuration, selectableReasons } from '@/lib/mes';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field } from '@/components/mes/common';
-import { fmtTime } from '@/lib/mesFormat';
+import { fmtWhen } from '@/lib/mesFormat';
 import { CustomFieldsForm } from '@/components/custom-fields/CustomFieldsForm';
 import { useCustomForm } from '@/components/custom-fields/useCustomForm';
 
@@ -42,24 +42,36 @@ function JustifyBody({ event, onClose }: { event: DowntimeEvent; onClose: () => 
         onError: (e) => { if (!cf.serverErrors(e)) showApiError(e, t('mes.downtime.justify_failed')); },
     });
     return (
-            <DialogContent className="max-h-[92vh] max-w-xl overflow-y-auto">
-                <DialogHeader><DialogTitle>{t('mes.downtime.justify')}</DialogTitle></DialogHeader>
-                {<p className="text-sm text-muted-foreground">{event.asset_name} · {fmtTime(event.start_at)} · {formatDuration(event.seconds)}{event.state ? ` · ${event.state}` : ''}</p>}
-                <div className="grid max-h-72 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
-                    {leaves.map((r) => (
-                        <Button key={r.id} variant={reason === r.id ? 'default' : 'outline'} className="h-auto justify-start whitespace-normal py-3 text-left"
-                            onClick={() => setReason(r.id)}>
-                            <span>{r.name}<span className="block text-xs opacity-70">{t(`mes.category.${r.category}`)}</span></span>
-                        </Button>
-                    ))}
-                </div>
-                {leaves.length === 0 && <p className="text-sm text-muted-foreground">{t('mes.downtime.no_reasons')}</p>}
-                <Field label={t('mes.downtime.comment')}><Input value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
-                {cf.has && <CustomFieldsForm {...cf.formProps} idPrefix={`stop-cf-${event.id}`} columns={1} />}
-                <DialogFooter>
-                    <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
-                    <Button disabled={!reason || save.isPending} onClick={() => { if (cf.validate()) save.mutate(); }}>{t('common.save')}</Button>
-                </DialogFooter>
-            </DialogContent>
+        <DialogContent className="max-w-xl">
+            <DialogHeader>
+                <DialogTitle>{t('mes.downtime.justify')}</DialogTitle>
+                <DialogDescription>
+                    {event.asset_name}, {fmtWhen(event.start_at)}, {t('vx.downtime.lasted', { duration: formatDuration(event.seconds) })}
+                </DialogDescription>
+            </DialogHeader>
+            {(['unplanned', 'planned'] as const).map((category) => {
+                const list = leaves.filter((r) => r.category === category);
+                return list.length > 0 && (
+                    <section key={category} aria-label={t(`mes.category.${category}`)} className="space-y-2">
+                        <h3 className="text-sm font-semibold">{t(`mes.category.${category}`)}</h3>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                            {list.map((r) => (
+                                <Button key={r.id} variant={reason === r.id ? 'default' : 'outline'} aria-pressed={reason === r.id}
+                                    className="h-auto min-h-12 justify-start whitespace-normal py-2 text-left text-base" onClick={() => setReason(r.id)}>
+                                    {r.name}
+                                </Button>
+                            ))}
+                        </div>
+                    </section>
+                );
+            })}
+            {leaves.length === 0 && <p className="text-sm text-muted-foreground">{t('mes.downtime.no_reasons')}</p>}
+            <Field label={t('mes.downtime.comment')} optional><Input value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
+            {cf.has && <CustomFieldsForm {...cf.formProps} idPrefix={`stop-cf-${event.id}`} columns={1} />}
+            <DialogFooter>
+                <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
+                <Button disabled={!reason || save.isPending} onClick={() => { if (cf.validate()) save.mutate(); }}>{t('common.save')}</Button>
+            </DialogFooter>
+        </DialogContent>
     );
 }

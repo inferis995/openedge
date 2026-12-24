@@ -13,9 +13,8 @@ import { rereadLots } from '@/lib/lots';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
-
+import { Field } from '@/components/mes/common';
 
 const HELD = ['quarantine', 'blocked', 'scrapped', 'returned'];
 const FIELDS = ['item', 'kind', 'quantity', 'uom', 'supplier', 'notes'] as const;
@@ -42,36 +41,30 @@ export function EditLotDialog({ lot, onClose }: { lot: Lot; onClose: () => void 
     });
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
-            <DialogContent>
+            <DialogContent className="max-w-xl">
                 <DialogHeader><DialogTitle>{t('mes.trace.edit_lot', { code: lot.code })}</DialogTitle></DialogHeader>
-                <form id="edit-lot" className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
-                    <div className="grid gap-1">
-                        <Label htmlFor="el-qty">{t('mes.trace.total_quantity')}</Label>
-                        <Input id="el-qty" type="number" min={0} step="any" disabled={locked} value={form.quantity} onChange={(e) => set({ quantity: e.target.value })} />
-                    </div>
-                    <div className="grid gap-1">
-                        <Label htmlFor="el-uom">{t('mes.orders.uom')}</Label>
+                <form id="edit-lot" className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+                    <Field label={t('mes.trace.total_quantity')} className="sm:col-span-2" hint={locked ? undefined : t('mes.trace.unknown_quantity')}>
+                        <Input id="el-qty" className="sm:max-w-48" type="number" min={0} step="any" disabled={locked} value={form.quantity} onChange={(e) => set({ quantity: e.target.value })} />
+                    </Field>
+                    <Field label={t('mes.orders.uom')}>
                         <Input id="el-uom" disabled={locked} value={form.uom} onChange={(e) => set({ uom: e.target.value })} />
-                    </div>
-                    <div className="grid gap-1">
-                        <Label htmlFor="el-item">{t('mes.orders.item')}</Label>
+                    </Field>
+                    <Field label={t('mes.orders.item')}>
                         <Input id="el-item" disabled={locked} value={form.item} onChange={(e) => set({ item: e.target.value })} />
-                    </div>
-                    <div className="grid gap-1">
-                        <Label htmlFor="el-kind">{t('mes.trace.kind_label')}</Label>
+                    </Field>
+                    <Field label={t('mes.trace.kind_label')}>
                         <NativeSelect id="el-kind" disabled={locked} value={form.kind} onChange={(e) => set({ kind: e.target.value as Lot['kind'] })}>
                             {(['raw', 'intermediate', 'finished'] as const).map((k) => <option key={k} value={k}>{t(`mes.trace.kind.${k}`)}</option>)}
                         </NativeSelect>
-                    </div>
-                    <div className="grid gap-1">
-                        <Label htmlFor="el-supplier">{t('mes.trace.supplier')}</Label>
+                    </Field>
+                    <Field label={t('mes.trace.supplier')}>
                         <Input id="el-supplier" value={form.supplier} onChange={(e) => set({ supplier: e.target.value })} />
-                    </div>
-                    <div className="grid gap-1">
-                        <Label htmlFor="el-notes">{t('mes.trace.notes')}</Label>
+                    </Field>
+                    <Field label={t('mes.trace.notes')}>
                         <Input id="el-notes" value={form.notes} onChange={(e) => set({ notes: e.target.value })} />
-                    </div>
-                    <p className="text-xs text-muted-foreground sm:col-span-2">{t(locked ? 'mes.trace.held_lot' : 'mes.trace.unknown_quantity')}</p>
+                    </Field>
+                    {locked && <p className="text-sm text-muted-foreground sm:col-span-2">{t('mes.trace.held_lot')}</p>}
                 </form>
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>

@@ -288,18 +288,15 @@
   },
   "articles": {
     "title": "Articles",
-    "subtitle": "The item master: code, description, unit and your custom fields.",
+    "subtitle": "The items made and used, with unit, GTIN and the company's own fields.",
     "new": "New article",
     "search": "Search code, name, fields…",
     "code": "Code",
     "name": "Name",
     "uom": "Unit",
-    "active": "Active",
+    "active": "State",
     "description": "Description",
-    "yes": "Yes",
-    "no": "No",
     "edit": "Edit {{code}}",
-    "delete": "Delete {{code}}",
     "delete_confirm": "Delete article {{code}}?",
     "deleted": "Article deleted",
     "created": "Article {{code}} created",
@@ -307,9 +304,12 @@
     "save_failed": "Article not saved",
     "load_failed": "Articles not loaded",
     "empty": "No articles",
-    "empty_hint": "Create articles by hand or import them from a CSV (columns code, name, unit and your fields).",
+    "empty_hint": "Create the items by hand or import them from a CSV file.",
     "no_match": "No article matches",
     "no_match_hint": "Change the search or clear the filters.",
-    "dialog_desc": "Article custom fields are managed in Settings › Modules › Custom fields."
+    "dialog_desc": "The code is the one used in orders and lots.",
+    "create": "Create article",
+    "in_use": "In use",
+    "not_in_use": "Not in use"
   }
 }

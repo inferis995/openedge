@@ -1,30 +1,30 @@
 {
     "alarmTypes": {
         "bool_true": {
-            "label": "When it becomes TRUE (ON)",
-            "helper": "Fires on the rising edge 0 → 1."
+            "label": "When it becomes true (On)",
+            "helper": "Fires when the signal goes from 0 to 1."
         },
         "bool_false": {
-            "label": "When it becomes FALSE (OFF)",
-            "helper": "Fires on the falling edge 1 → 0."
+            "label": "When it becomes false (Off)",
+            "helper": "Fires when the signal goes from 1 to 0."
         },
         "high": {
             "label": "Value too high",
             "threshold": "High limit",
-            "helper": "Fires when value > high limit."
+            "helper": "Fires when the value goes above the limit."
         },
         "low": {
             "label": "Value too low",
             "threshold": "Low limit",
-            "helper": "Fires when value < low limit."
+            "helper": "Fires when the value goes below the limit."
         },
         "high_high": {
-            "label": "CRITICAL high value",
+            "label": "Critical high value",
             "threshold": "Critical high limit",
             "helper": "A limit beyond “too high”: for urgent alarms."
         },
         "low_low": {
-            "label": "CRITICAL low value",
+            "label": "Critical low value",
             "threshold": "Critical low limit",
             "helper": "A limit beyond “too low”: for urgent alarms."
         },

@@ -62,15 +62,16 @@ export function TagSearch({ tags, onSelect, selectedTags, onSelectTags, onClear 
                     <span className="truncate">
                         {tags.length === 0 ? t('tagSearch.no_tags') : t('tagSearch.select_placeholder')}
                     </span>
-                    <ChevronsUpDown className="size-4 shrink-0 opacity-50" />
+                    <ChevronsUpDown size={16} className="shrink-0 text-muted-foreground" />
                 </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-[400px] p-0" align="start">
-                <div className="flex flex-col max-h-[400px]">
+            <PopoverContent className="w-[min(25rem,calc(100vw-2rem))] p-0" align="start">
+                <div className="flex max-h-[25rem] flex-col">
                     <div className="flex items-center border-b px-3">
-                        <Search className="mr-2 size-4 shrink-0 opacity-50" />
+                        <Search size={16} className="mr-2 shrink-0 text-muted-foreground" />
                         <input
-                            className="flex h-11 w-full rounded-md bg-transparent py-3 text-sm outline-hidden placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                            className="h-11 w-full bg-transparent text-sm outline-hidden placeholder:text-muted-foreground max-sm:text-base"
+                            aria-label={t('tagSearch.search_placeholder')}
                             placeholder={t('tagSearch.search_placeholder')}
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
@@ -79,12 +80,11 @@ export function TagSearch({ tags, onSelect, selectedTags, onSelectTags, onClear 
                     </div>
 
                     {(onSelectTags || onClear) && (
-                        <div className="flex items-center justify-between px-2 py-1 border-b bg-muted/30">
+                        <div className="flex items-center justify-between border-b px-1 py-1">
                             {onSelectTags && (
                                 <Button
                                     variant="ghost"
                                     size="sm"
-                                    className="sm:h-6"
                                     onClick={handleSelectAll}
                                     disabled={filteredTags.length === 0}
                                 >
@@ -95,7 +95,7 @@ export function TagSearch({ tags, onSelect, selectedTags, onSelectTags, onClear 
                                 <Button
                                     variant="ghost"
                                     size="sm"
-                                    className="sm:h-6 text-red-500 hover:text-red-600"
+                                    className="ml-auto"
                                     onClick={() => {
                                         onClear();
                                         setOpen(false);
@@ -123,20 +123,23 @@ export function TagSearch({ tags, onSelect, selectedTags, onSelectTags, onClear 
                                 {filteredTags.map((tag) => {
                                     const isSelected = selectedTags.includes(tag.id)
                                     return (
-                                        <div
+                                        <button
                                             key={tag.id}
+                                            type="button"
+                                            aria-pressed={isSelected}
                                             onClick={() => handleSelect(tag)}
                                             className={cn(
-                                                "relative flex cursor-pointer select-none items-center rounded-sm px-2 py-1.5 text-sm outline-hidden hover:bg-accent hover:text-accent-foreground",
-                                                isSelected && "opacity-70"
+                                                "flex w-full items-center gap-3 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent max-sm:min-h-11",
+                                                isSelected && "bg-primary/8"
                                             )}
                                         >
-                                            <div className="flex flex-col flex-1 mr-2">
-                                                <span className="font-medium">{tag.alias || t('tagSearch.unnamed')}</span>
-                                                <span className="text-xs text-muted-foreground">{tag.code} • {tag.data_type}</span>
-                                            </div>
-                                            {isSelected && <Check className="size-4 ml-auto" />}
-                                        </div>
+                                            <span className="min-w-0 flex-1">
+                                                <span className="block truncate font-medium">{tag.alias || t('tagSearch.unnamed')}</span>
+                                                <span className="block truncate font-mono text-xs text-muted-foreground">{tag.code}</span>
+                                            </span>
+                                            <span className="shrink-0 text-xs text-muted-foreground">{tag.data_type}</span>
+                                            {isSelected && <Check size={16} className="shrink-0 text-primary" />}
+                                        </button>
                                     )
                                 })}
                             </div>

@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus } from '@/components/icons';
+import { ChevronRight, Folder, Tag as TagIcon } from '@/components/icons';
 import { useQuery } from '@tanstack/react-query';
 import { gatewaysApi } from '@/api/gateways';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { ErrorState } from '@/components/ui/page-state';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import type { CreateTagDto, OpcUaNode } from '@/types';
 
@@ -23,7 +24,7 @@ export function OpcUaBrowseDialog({ open, onOpenChange, gatewayId, onPick }: {
     const [browsePath, setBrowsePath] = useState<{ nodeId: string; name: string }[]>([{ nodeId: 'i=84', name: 'Root' }]);
     const nodeId = browsePath[browsePath.length - 1].nodeId;
     // The folder shown: the last of the path, read from the server.
-    const { data, isFetching: isBrowsing, error } = useQuery({
+    const { data, isFetching: isBrowsing, error, refetch } = useQuery({
         queryKey: ['opcua-browse', gatewayId, nodeId],
         queryFn: () => gatewaysApi.browseNodes(gatewayId, nodeId),
         enabled: open,
@@ -31,8 +32,8 @@ export function OpcUaBrowseDialog({ open, onOpenChange, gatewayId, onPick }: {
         staleTime: 30_000,
     });
     const browseNodes: OpcUaNode[] = data?.nodes ?? [];
-    const browseError = data?.error
-        || (error ? (error instanceof Error ? error.message : tr('tagsPage.browse_failed')) : null);
+    // The server answers 200 with its reason when the PLC does not let itself be read.
+    const browseError = error ?? (data?.error ? new Error(data.error) : null);
 
     const handleBrowseNavigate = (node: OpcUaNode) => {
         if (node.node_class === 'Object' && node.children_count > 0) {
@@ -71,97 +72,85 @@ export function OpcUaBrowseDialog({ open, onOpenChange, gatewayId, onPick }: {
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-3xl max-h-[80vh] flex flex-col">
+            <DialogContent className="max-w-3xl content-start">
                 <DialogHeader>
                     <DialogTitle>{tr('tagsPage.browse_title')}</DialogTitle>
-                    <DialogDescription>
-                        {tr('tagsPage.browse_desc')}
-                    </DialogDescription>
+                    <DialogDescription>{tr('tagsPage.browse_desc')}</DialogDescription>
                 </DialogHeader>
 
-                {/* Breadcrumb Navigation */}
-                <div className="flex items-center gap-1 text-sm flex-wrap">
-                    {browsePath.map((item, index) => (
-                        <div key={index} className="flex items-center">
-                            {index > 0 && <span className="mx-1 text-muted-foreground">/</span>}
-                            <button
-                                className={`hover:underline ${index === browsePath.length - 1 ? 'font-semibold text-[#4a5500] dark:text-[#c8e600]' : 'text-muted-foreground'}`}
-                                onClick={() => handleBrowseBack(index)}
-                                disabled={isBrowsing}
-                            >
-                                {item.name}
-                            </button>
-                        </div>
-                    ))}
-                </div>
+                <nav aria-label={tr('tagsPage.browse_path')} className="flex flex-wrap items-center gap-x-1 text-sm">
+                    {browsePath.map((item, index) => {
+                        const here = index === browsePath.length - 1;
+                        return (
+                            <span key={index} className="inline-flex min-w-0 items-center gap-1">
+                                {index > 0 && <ChevronRight size={16} aria-hidden className="shrink-0 text-muted-foreground" />}
+                                <button type="button" onClick={() => handleBrowseBack(index)} disabled={isBrowsing || here} aria-current={here ? 'location' : undefined}
+                                    className={here ? 'min-h-8 font-semibold' : 'min-h-8 text-primary hover:underline disabled:opacity-60'}>
+                                    {item.name}
+                                </button>
+                            </span>
+                        );
+                    })}
+                </nav>
 
-                {/* Error message */}
-                {browseError && (
-                    <div className="p-3 bg-red-50 border border-red-200 rounded-md text-sm text-red-700">
-                        {browseError}
+                {isBrowsing ? (
+                    <div className="min-h-72 divide-y rounded-md border" aria-busy="true">
+                        <span className="sr-only">{tr('tagsPage.browsing')}</span>
+                        {Array.from({ length: 5 }).map((_, i) => (
+                            <div key={i} className="flex h-14 items-center gap-3 px-4"><Skeleton className="h-4 w-48" /><Skeleton className="ml-auto h-4 w-20" /></div>
+                        ))}
+                    </div>
+                ) : browseError ? (
+                    <ErrorState title={tr('tagsPage.browse_failed')} error={browseError} onRetry={() => void refetch()} className="min-h-72" />
+                ) : browseNodes.length === 0 ? (
+                    <p className="min-h-72 rounded-md border py-12 text-center text-sm text-muted-foreground">{tr('tagsPage.browse_empty')}</p>
+                ) : (
+                    <div className="min-h-72 rounded-md border">
+                        <ul className="divide-y border-b">
+                            {browseNodes.map((node, index) => <NodeRow key={index} node={node} onOpen={handleBrowseNavigate} onAdd={handleAddNodeAsTag} />)}
+                        </ul>
                     </div>
                 )}
-
-                {/* Node List */}
-                <div className="flex-1 overflow-auto border rounded-md min-h-[300px]">
-                    {isBrowsing ? (
-                        <div className="flex items-center justify-center h-full text-muted-foreground">
-                            <div className="animate-spin rounded-full h-9 sm:h-6 w-9 sm:w-6 border-b-2 border-indigo-600 mr-2"></div>
-                            {tr('tagsPage.browsing')}
-                        </div>
-                    ) : browseNodes.length === 0 ? (
-                        <div className="flex items-center justify-center h-full text-muted-foreground">
-                            {tr('tagsPage.browse_empty')}
-                        </div>
-                    ) : (
-                        <div className="divide-y">
-                            {browseNodes.map((node, index) => (
-                                <div
-                                    key={index}
-                                    className={`flex items-center justify-between p-3 hover:bg-muted/50 ${node.node_class === 'Object' && node.children_count > 0 ? 'cursor-pointer' : ''}`}
-                                    onClick={() => handleBrowseNavigate(node)}
-                                >
-                                    <div className="flex items-center gap-3">
-                                        <div className={`w-8 h-8 rounded flex items-center justify-center text-xs font-mono ${node.node_class === 'Object'
-                                            ? 'bg-[#c8e600]/20 text-[#4a5500] dark:text-[#c8e600]'
-                                            : node.node_class === 'Variable'
-                                                ? 'bg-emerald-100 text-emerald-700'
-                                                : 'bg-muted text-muted-foreground'
-                                            }`}>
-                                            {node.node_class === 'Object' ? '📁' : node.node_class === 'Variable' ? '📊' : '⚡'}
-                                        </div>
-                                        <div>
-                                            <p className="font-medium text-sm">{node.display_name || node.name}</p>
-                                            <p className="text-xs text-muted-foreground font-mono">{node.node_id}</p>
-                                        </div>
-                                    </div>
-                                    <div className="flex items-center gap-3">
-                                        {node.node_class === 'Variable' && (
-                                            <>
-                                                <Badge variant="outline" className="text-xs">{node.data_type}</Badge>
-                                                <Button
-                                                    size="sm"
-                                                    variant="outline"
-                                                    className="border-[#c8e600]/50 text-[#4a5500] dark:text-[#c8e600] hover:bg-[#c8e600]/10"
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        handleAddNodeAsTag(node);
-                                                    }}
-                                                >
-                                                    <Plus size={16} /> {tr('tagsPage.add_as_tag')}
-                                                </Button>
-                                            </>
-                                        )}
-                                        {node.node_class === 'Object' && node.children_count > 0 && (
-                                            <span className="text-xs text-muted-foreground">{tr('tagsPage.children', { count: node.children_count })} →</span>
-                                        )}
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </div>
             </DialogContent>
         </Dialog>
+    );
+}
+
+/** A folder opens where it is touched; a variable has the button that makes it a tag. */
+function NodeRow({ node, onOpen, onAdd }: { node: OpcUaNode; onOpen: (n: OpcUaNode) => void; onAdd: (n: OpcUaNode) => void }) {
+    const { t } = useTranslation();
+    const opens = node.node_class === 'Object' && node.children_count > 0;
+    const variable = node.node_class === 'Variable';
+    const Icon = variable ? TagIcon : Folder;
+    const text = (
+        <>
+            <Icon size={16} aria-hidden className="shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">{node.display_name || node.name}</span>
+                <span className="block truncate font-mono text-xs text-muted-foreground">{node.node_id}</span>
+            </span>
+        </>
+    );
+    if (opens) {
+        return (
+            <li>
+                <button type="button" onClick={() => onOpen(node)} className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left hover:bg-muted/60 focus-visible:-outline-offset-2">
+                    {text}
+                    <span className="shrink-0 text-xs text-muted-foreground">{t('tagsPage.children', { count: node.children_count })}</span>
+                    <ChevronRight size={16} aria-hidden className="shrink-0 text-muted-foreground" />
+                </button>
+            </li>
+        );
+    }
+    return (
+        <li className="flex min-h-14 items-center gap-3 px-4 py-2">
+            {text}
+            {variable && (
+                <>
+                    <span className="shrink-0 text-xs text-muted-foreground">{node.data_type}</span>
+                    <Button size="sm" variant="outline" onClick={() => onAdd(node)}>{t('tagsPage.add_as_tag')}</Button>
+                </>
+            )}
+        </li>
     );
 }
