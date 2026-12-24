@@ -6,13 +6,10 @@
 // drawing is a stopped fan in the plant. Outlines keep their width whatever
 // the size of the symbol.
 
-import { useId, type CSSProperties, type ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import type { SynopticWidget } from '@/api/synoptics';
 import { PLANT } from './plantColors';
-
-/** Width of an outline, and of one that carries the state. */
-export const LINE = 2;
-export const STATE = 3;
+import { LINE, STATE, fixed, spin } from './symbolStyle';
 
 const clampPct = (p: number) => Math.max(0, Math.min(100, p));
 
@@ -25,12 +22,6 @@ export function Sym({ box, stretch, children, state }: { box: string; stretch?: 
         </svg>
     );
 }
-
-/** Attributes of an outline whose width does not follow the symbol's size. */
-export const fixed = { vectorEffect: 'non-scaling-stroke' } as const;
-
-export const spin = (on: boolean, seconds: number, origin = '50px 50px'): CSSProperties =>
-    on ? { transformOrigin: origin, animation: `plant-spin ${seconds}s linear infinite` } : {};
 
 /** The stubs that join a machine to its pipes, on the left and on the right. */
 function Stubs({ y = 44, h = 12, left = [0, 14], right = [86, 14] }: { y?: number; h?: number; left?: [number, number] | number[]; right?: [number, number] | number[] }) {

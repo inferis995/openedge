@@ -4,7 +4,8 @@
 // says: running or not, a position in percent, or both.
 
 import { PLANT } from './plantColors';
-import { LINE, STATE, Sym, fixed, spin } from './PlantSymbols';
+import { Sym } from './PlantSymbols';
+import { LINE, STATE, fixed, spin } from './symbolStyle';
 
 const clampPct = (p: number | null | undefined) => (p === null || p === undefined || Number.isNaN(p) ? null : Math.max(0, Math.min(100, p)));
 
