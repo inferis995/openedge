@@ -65,7 +65,7 @@ func TestMESTools(t *testing.T) {
 	for _, tool := range mesTools() {
 		names[tool.Name] = true
 	}
-	if len(names) != 16 {
+	if len(names) != 19 {
 		t.Errorf("%d MES tools", len(names))
 	}
 	// The routing's tools.

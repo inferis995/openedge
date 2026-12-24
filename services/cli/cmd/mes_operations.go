@@ -88,7 +88,7 @@ var mesOpsQtyCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		var out interface{}
 		if err := GetClient().Post("/api/production-orders/"+args[0]+"/operations/"+args[1]+"/quantities",
-			map[string]interface{}{"good": mesGood, "scrap": mesScrap, "reason": mesReason}, &out); err != nil {
+			quantityBody(), &out); err != nil {
 			return err
 		}
 		return printJSON(out)
@@ -99,6 +99,7 @@ func init() {
 	mesOpsQtyCmd.Flags().Float64Var(&mesGood, "good", 0, "good pieces")
 	mesOpsQtyCmd.Flags().Float64Var(&mesScrap, "scrap", 0, "scrap pieces")
 	mesOpsQtyCmd.Flags().StringVar(&mesReason, "reason", "", "why")
+	mesOpsQtyCmd.Flags().StringVar(&mesClientID, "client-id", "", clientIDHelp)
 	mesOpsCmd.AddCommand(mesOpsListCmd, mesOpsQtyCmd,
 		mesOpActionCmd("start", "Start a ready operation (the first one starts the order)"),
 		mesOpActionCmd("pause", "Pause a running operation"),
@@ -119,9 +120,10 @@ func mesOperationTools() []mcpTool {
 			InputSchema: jsonSchemaRequired(map[string]interface{}{"order_id": propInt("The order"), "operation_id": propInt("The operation"),
 				"action": propStr("start, pause, resume or complete"), "reason": propStr("A note")}, []string{"order_id", "operation_id", "action"})},
 		{Name: "add_operation_quantity", Description: "Record good and scrap pieces of an operation by hand (negative values correct a mistake); " +
-			"the order's quantities follow its operations.",
+			"the order's quantities follow its operations. Give client_id: if no answer comes, call again with the same one and the pieces are recorded once.",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{"order_id": propInt("The order"), "operation_id": propInt("The operation"),
-				"good": propAny("Good pieces"), "scrap": propAny("Scrap pieces"), "reason": propStr("Why")}, []string{"order_id", "operation_id"})},
+				"good": propAny("Good pieces"), "scrap": propAny("Scrap pieces"), "reason": propStr("Why"), "client_id": propStr("A unique name for this entry")},
+				[]string{"order_id", "operation_id"})},
 	}
 }
 
@@ -147,7 +149,7 @@ func (s *mcpServer) mesOperationTool(name string, args map[string]interface{}) (
 	if name == "set_operation_status" {
 		out, err = s.toolPost(fmt.Sprintf("/api/production-orders/%d/operations/%d/actions", id, op), pick(args, "action", "reason"))
 	} else {
-		out, err = s.toolPost(fmt.Sprintf("/api/production-orders/%d/operations/%d/quantities", id, op), pick(args, "good", "scrap", "reason"))
+		out, err = s.toolPost(fmt.Sprintf("/api/production-orders/%d/operations/%d/quantities", id, op), pick(args, "good", "scrap", "reason", "client_id"))
 	}
 	return out, true, err
 }
