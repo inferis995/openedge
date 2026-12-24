@@ -196,6 +196,146 @@
       "tags_not_found": "Alcuni tag non esistono più, o non li puoi vedere",
       "remove_missing": "Toglili dal file",
       "failed": "Esportazione non riuscita"
+    },
+    "analysis": {
+      "view": "Che cosa guardare",
+      "views": {
+        "stats": "Statistiche",
+        "distribution": "Distribuzione",
+        "states": "Stati",
+        "limits": "Soglie",
+        "compare": "Confronto"
+      },
+      "no_tags": "Nessun tag scelto",
+      "no_tags_help": "Aggiungi un tag: qui trovi medie, massimi, tempi e confronti del periodo.",
+      "failed": "L'analisi non è stata calcolata",
+      "first_only": "L'analisi riguarda i primi {{n}} tag.",
+      "hours": "ore",
+      "tag": "Tag",
+      "unit": "Unità",
+      "time": "Tempo",
+      "percent": "Del tempo",
+      "times": "Volte",
+      "longest": "La più lunga",
+      "min_at": "Quando il minimo",
+      "max_at": "Quando il massimo",
+      "meaning": "Che cosa vogliono dire",
+      "copy": "Copia tabella",
+      "copied": "Tabella copiata: si incolla in un foglio di calcolo",
+      "not_copied": "Il browser non ha permesso di copiare",
+      "show_instant": "Mostra {{time}} sul grafico",
+      "bad_one": "{{n}} non valida",
+      "bad_other": "{{n}} non valide",
+      "stat": {
+        "average": {
+          "name": "Media",
+          "help": "Ogni valore pesa per quanto è durato: una lettura rimasta otto ore conta otto ore."
+        },
+        "min": {
+          "name": "Minimo",
+          "help": "Il valore più basso e quando è stato toccato la prima volta."
+        },
+        "max": {
+          "name": "Massimo",
+          "help": "Il valore più alto e quando è stato toccato la prima volta."
+        },
+        "stddev": {
+          "name": "Deviazione",
+          "help": "Quanto il valore si è mosso intorno alla media: circa due terzi del tempo sta entro una deviazione."
+        },
+        "delta": {
+          "name": "Variazione",
+          "help": "Il valore alla fine del periodo meno quello all'inizio."
+        },
+        "increase": {
+          "name": "Incremento",
+          "help": "Per i contatori: quanto sono saliti, anche se nel mezzo sono ripartiti da zero."
+        },
+        "integral": {
+          "name": "Totale nel tempo",
+          "help": "Il valore moltiplicato per le ore: da kW a kWh, da m³/h a m³."
+        },
+        "slope": {
+          "name": "Pendenza all'ora",
+          "help": "Di quanto sale o scende in un'ora la retta che passa meglio tra i valori."
+        },
+        "percent_good": {
+          "name": "Tempo con dati",
+          "help": "La parte del periodo in cui c'era un valore valido. Se è bassa, le altre cifre parlano solo di quella parte."
+        },
+        "silence": {
+          "name": "Silenzio più lungo",
+          "help": "Il tempo più lungo passato senza una lettura."
+        },
+        "readings": {
+          "name": "Letture",
+          "help": "Quante letture sono state salvate."
+        }
+      },
+      "distribution": {
+        "none": "Nessuna misura da distribuire",
+        "none_help": "La distribuzione si calcola per le misure: per stati e testi guarda Stati.",
+        "intro": "Per quanto tempo ogni tag è stato a ogni valore.",
+        "help": "Ogni barra è un tratto di valori; più è alta, più ore il tag ci è rimasto. Le linee tratteggiate segnano il valore sotto cui è stato per il 5%, il 50% e il 95% del tempo.",
+        "half": "Per metà del tempo è stato tra {{from}} e {{to}}.",
+        "constant": "Sempre {{value}}, per {{time}}.",
+        "point": "Passa sulle barre per leggere le ore.",
+        "bin": "Tra {{from}} e {{to}}: {{time}}, {{percent}}% del tempo",
+        "p5": "5% del tempo sotto",
+        "p50": "Metà del tempo sotto",
+        "p95": "5% del tempo sopra"
+      },
+      "states": {
+        "none": "Nessuno dei tag scelti ha stati",
+        "none_help": "Gli stati si contano per i tag sì/no, per quelli con nomi dei valori e per quelli con pochi valori.",
+        "state": "Stato",
+        "partial": "Le percentuali sono del tempo con dati: per il {{percent}} del periodo non ce n'erano."
+      },
+      "limits": {
+        "none": "Nessuna soglia",
+        "none_help": "I tag scelti non hanno allarmi con una soglia. Scrivine una qui sotto per sapere quanto tempo è stata superata.",
+        "limit": "Soglia",
+        "beyond": "Tempo oltre",
+        "above": "sopra {{value}}",
+        "below": "sotto {{value}}",
+        "is_above": "Sopra",
+        "is_below": "Sotto",
+        "typed": "scritta qui",
+        "alarm": {
+          "high_high": "allarme altissimo",
+          "high": "allarme alto",
+          "low": "allarme basso",
+          "low_low": "allarme bassissimo"
+        },
+        "remove": "Togli {{value}} da {{name}}",
+        "add": "Aggiungi soglia",
+        "of": "Tag",
+        "when": "Quando è",
+        "value": "Valore",
+        "value_in": "Valore, {{unit}}",
+        "not_number": "Scrivi un numero"
+      },
+      "compare": {
+        "none": "Non si muovono insieme",
+        "x": "In orizzontale",
+        "y": "In verticale",
+        "swap": "Scambia gli assi",
+        "very_strong": "Si muovono insieme",
+        "strong": "Si muovono quasi sempre insieme",
+        "moderate": "Si somigliano abbastanza",
+        "weak": "Si somigliano poco",
+        "same_way": "Quando {{x}} sale, sale anche {{y}}.",
+        "other_way": "Quando {{x}} sale, {{y}} scende.",
+        "number": "Correlazione {{r}} su {{points}} punti, uno ogni {{interval}}.",
+        "delay": "Si somigliano di più ({{r}}) spostati di {{time}}: prima {{first}}, poi {{then}}.",
+        "no_delay": "Nessuno dei due viene chiaramente prima dell'altro.",
+        "unknown": "Non si può dire se si muovono insieme: uno dei due non è mai cambiato, o hanno troppo poco tempo in comune.",
+        "help": "Va da −1 a 1: a 1 salgono e scendono insieme, a −1 uno sale quando l'altro scende, a 0 non c'è legame. Due tag che si somigliano non sono per forza causa l'uno dell'altro.",
+        "no_points": "I due tag non hanno valori negli stessi momenti.",
+        "chart": "{{y}} in funzione di {{x}}, {{count}} punti",
+        "need_two": "Servono due tag",
+        "need_two_help": "Aggiungi un'altra misura o uno stato per vedere se si muovono insieme."
+      }
     }
   },
   "historyStorage": {

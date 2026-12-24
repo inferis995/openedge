@@ -196,6 +196,146 @@
       "tags_not_found": "Some tags no longer exist, or you may not see them",
       "remove_missing": "Leave them out",
       "failed": "Export failed"
+    },
+    "analysis": {
+      "view": "What to look at",
+      "views": {
+        "stats": "Statistics",
+        "distribution": "Distribution",
+        "states": "States",
+        "limits": "Thresholds",
+        "compare": "Comparison"
+      },
+      "no_tags": "No tag chosen",
+      "no_tags_help": "Add a tag: averages, maxima, times and comparisons of the period appear here.",
+      "failed": "The analysis was not calculated",
+      "first_only": "The analysis covers the first {{n}} tags.",
+      "hours": "hours",
+      "tag": "Tag",
+      "unit": "Unit",
+      "time": "Time",
+      "percent": "Of the time",
+      "times": "Times",
+      "longest": "Longest",
+      "min_at": "When the minimum",
+      "max_at": "When the maximum",
+      "meaning": "What they mean",
+      "copy": "Copy table",
+      "copied": "Table copied: paste it in a spreadsheet",
+      "not_copied": "The browser did not allow copying",
+      "show_instant": "Show {{time}} on the chart",
+      "bad_one": "{{n}} not valid",
+      "bad_other": "{{n}} not valid",
+      "stat": {
+        "average": {
+          "name": "Average",
+          "help": "Each value weighs as long as it lasted: a reading that stayed for eight hours counts for eight hours."
+        },
+        "min": {
+          "name": "Minimum",
+          "help": "The lowest value, and when it was first reached."
+        },
+        "max": {
+          "name": "Maximum",
+          "help": "The highest value, and when it was first reached."
+        },
+        "stddev": {
+          "name": "Deviation",
+          "help": "How much the value moved around the average: about two thirds of the time are within one deviation."
+        },
+        "delta": {
+          "name": "Change",
+          "help": "The value at the end of the period minus the one at the start."
+        },
+        "increase": {
+          "name": "Increase",
+          "help": "For counters: how much they went up, even if they started again from zero on the way."
+        },
+        "integral": {
+          "name": "Total over time",
+          "help": "The value times the hours: from kW to kWh, from m³/h to m³."
+        },
+        "slope": {
+          "name": "Slope per hour",
+          "help": "How much the line that best fits the values goes up or down in an hour."
+        },
+        "percent_good": {
+          "name": "Time with data",
+          "help": "The part of the period with a usable value. When it is low, the other figures speak only of that part."
+        },
+        "silence": {
+          "name": "Longest silence",
+          "help": "The longest time without a reading."
+        },
+        "readings": {
+          "name": "Readings",
+          "help": "How many readings were stored."
+        }
+      },
+      "distribution": {
+        "none": "No measure to distribute",
+        "none_help": "The distribution is worked out for measures: for states and texts look at States.",
+        "intro": "How long each tag was at each value.",
+        "help": "Each bar is a stretch of values; the higher it is, the more hours the tag spent there. The dashed lines mark the value it was below for 5%, 50% and 95% of the time.",
+        "half": "For half of the time it was between {{from}} and {{to}}.",
+        "constant": "Always {{value}}, for {{time}}.",
+        "point": "Point at the bars to read the hours.",
+        "bin": "Between {{from}} and {{to}}: {{time}}, {{percent}}% of the time",
+        "p5": "5% of the time below",
+        "p50": "Half of the time below",
+        "p95": "5% of the time above"
+      },
+      "states": {
+        "none": "None of the chosen tags has states",
+        "none_help": "States are counted for yes/no tags, for those whose values have names and for those with few values.",
+        "state": "State",
+        "partial": "Percentages are of the time with data: there was none for {{percent}} of the period."
+      },
+      "limits": {
+        "none": "No threshold",
+        "none_help": "The chosen tags have no alarm with a threshold. Type one below to know for how long it was exceeded.",
+        "limit": "Threshold",
+        "beyond": "Time beyond",
+        "above": "above {{value}}",
+        "below": "below {{value}}",
+        "is_above": "Above",
+        "is_below": "Below",
+        "typed": "typed here",
+        "alarm": {
+          "high_high": "very high alarm",
+          "high": "high alarm",
+          "low": "low alarm",
+          "low_low": "very low alarm"
+        },
+        "remove": "Remove {{value}} from {{name}}",
+        "add": "Add threshold",
+        "of": "Tag",
+        "when": "When it is",
+        "value": "Value",
+        "value_in": "Value, {{unit}}",
+        "not_number": "Type a number"
+      },
+      "compare": {
+        "none": "They do not move together",
+        "x": "Across",
+        "y": "Up",
+        "swap": "Swap the axes",
+        "very_strong": "They move together",
+        "strong": "They almost always move together",
+        "moderate": "They are fairly alike",
+        "weak": "They are a little alike",
+        "same_way": "When {{x}} goes up, {{y}} goes up too.",
+        "other_way": "When {{x}} goes up, {{y}} goes down.",
+        "number": "Correlation {{r}} on {{points}} points, one every {{interval}}.",
+        "delay": "They are more alike ({{r}}) moved by {{time}}: first {{first}}, then {{then}}.",
+        "no_delay": "Neither clearly comes before the other.",
+        "unknown": "There is no telling whether they move together: one of them never changed, or they have too little time in common.",
+        "help": "It goes from −1 to 1: at 1 they go up and down together, at −1 one goes up when the other goes down, at 0 there is no link. Two tags that are alike are not necessarily one the cause of the other.",
+        "no_points": "The two tags have no values at the same times.",
+        "chart": "{{y}} against {{x}}, {{count}} points",
+        "need_two": "Two tags are needed",
+        "need_two_help": "Add another measure or a state to see whether they move together."
+      }
     }
   },
   "historyStorage": {
