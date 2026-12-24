@@ -59,7 +59,7 @@ also says the format; -o - writes a CSV on the standard output.
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error { return runHistoryExport(cmd, args, &o) },
 	}
-	o.period.flags(c.Flags(), "24 hours before the end")
+	o.flags(c.Flags(), "24 hours before the end")
 	f := c.Flags()
 	f.StringVar(&o.interval, "interval", "", "Calculate over intervals of this length (default: every reading)")
 	f.StringVar(&o.functions, "functions", "", "What to calculate, separated by commas (default: average,min,max)")
@@ -115,7 +115,7 @@ func (o *exportFlags) free(path string) error {
 
 func (o *exportFlags) values(ids []int) url.Values {
 	q := url.Values{"tag_ids": {joinIDs(ids)}, "format": {o.format}}
-	o.period.into(q)
+	o.into(q)
 	setAll(q, "interval", o.interval, "functions", strings.ReplaceAll(o.functions, " ", ""), "line", o.line,
 		"layout", o.layout, "lang", o.lng, "separator", o.separator, "decimal", o.decimal, "times", o.times)
 	if o.numbers {
@@ -141,13 +141,13 @@ func runHistoryExport(cmd *cobra.Command, args []string, o *exportFlags) error {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if o.output == "-" {
-		_, err := io.Copy(cmd.OutOrStdout(), resp.Body)
+		_, err = io.Copy(cmd.OutOrStdout(), resp.Body)
 		return err
 	}
 	path := o.output
 	if path == "" {
 		path = serverName(resp.Header.Get("Content-Disposition"), o.format)
-		if err := o.free(path); err != nil {
+		if err = o.free(path); err != nil {
 			return err
 		}
 	}

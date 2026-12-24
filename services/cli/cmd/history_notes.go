@@ -70,8 +70,8 @@ func newNotesListCmd() *cobra.Command {
 			q := url.Values{}
 			p.into(q)
 			if len(args) > 0 {
-				ids, err := resolveTags(ctx, client, args)
-				if err != nil {
+				var ids []int
+				if ids, err = resolveTags(ctx, client, args); err != nil {
 					return err
 				}
 				q.Set("tag_ids", joinIDs(ids))
@@ -254,7 +254,7 @@ func noteDone(w io.Writer, data []byte, err error, what string) error {
 	var done struct {
 		ID int `json:"id"`
 	}
-	if err := json.Unmarshal(data, &done); err != nil {
+	if err = json.Unmarshal(data, &done); err != nil {
 		return fmt.Errorf("unreadable answer: %w", err)
 	}
 	_, err = fmt.Fprintf(w, "Note %d %s\n", done.ID, what)
@@ -286,7 +286,8 @@ func (o *noteFlags) fill(ctx context.Context, client *api.Client, n noteBody) (n
 	if err != nil {
 		return n, err
 	}
-	return n, o.when(&n, time.Now(), loc)
+	err = o.when(&n, time.Now(), loc)
+	return n, err
 }
 
 // when sets the beginning and the end. A note moved to another instant keeps

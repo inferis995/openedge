@@ -425,22 +425,27 @@ func TestHistoryRangeAndEvents(t *testing.T) {
 	}
 }
 
-func TestHistoryNotes(t *testing.T) {
-	core := newHistoryCore(t)
+// notesCore has one note, from 06:00 to 07:00 on tag 1, and gives what was
+// last written.
+func notesCore(t *testing.T) (core *historyCore, sent func() noteBody) {
+	t.Helper()
+	core = newHistoryCore(t)
 	at := rome(t, "2026-12-24 06:00").UnixMilli()
 	end, one := at+3600e3, 1
-	notes := []handlers.TrendNote{{ID: 5, TagID: &one, Start: at, End: &end, Body: "Cleaning\nof the line", CreatedBy: "anna"}}
-	core.reply["GET /api/history/notes"] = answerJSON(notes)
+	core.reply["GET /api/history/notes"] = answerJSON([]handlers.TrendNote{{ID: 5, TagID: &one, Start: at, End: &end, Body: "Cleaning\nof the line", CreatedBy: "anna"}})
 	core.reply["POST /api/history/notes"] = answerJSON(map[string]int{"id": 6})
 	core.reply["PUT /api/history/notes/5"] = answerJSON(map[string]int{"id": 5})
 	core.reply["DELETE /api/history/notes/5"] = func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }
-	sent := func() (b noteBody) {
+	return core, func() (b noteBody) {
 		if err := json.Unmarshal([]byte(core.sent[len(core.sent)-1]), &b); err != nil {
 			t.Fatal(err)
 		}
 		return b
 	}
+}
 
+func TestHistoryNotes(t *testing.T) {
+	core, sent := notesCore(t)
 	out, err := try(t, newHistoryNotesCmd(), "list")
 	if err != nil {
 		t.Fatal(err)
@@ -449,32 +454,37 @@ func TestHistoryNotes(t *testing.T) {
 	if q := core.last("/api/history/notes"); q.Get("start") != "now-30d" || q.Get("tz") != "Europe/Rome" {
 		t.Errorf("asked %v", q)
 	}
-
 	if out, err = try(t, newHistoryNotesCmd(), "add", "Filter changed", "--tag", "temperatura", "--at", "2026-12-24 06:00", "--until", "2026-12-24 07:00"); err != nil {
 		t.Fatal(err)
 	}
 	wants(t, out, "Note 6 written")
-	if b := sent(); *b.TagID != 1 || b.Start != at || *b.End != end || b.Body != "Filter changed" {
+	at := rome(t, "2026-12-24 06:00").UnixMilli()
+	if b := sent(); *b.TagID != 1 || b.Start != at || *b.End != at+3600e3 || b.Body != "Filter changed" {
 		t.Errorf("written %+v", b)
 	}
+	if out, err = try(t, newHistoryNotesCmd(), "delete", "5"); err != nil || !strings.Contains(out, "Note 5 deleted") {
+		t.Errorf("%q %v", out, err)
+	}
+}
+
+func TestHistoryNotesAreChanged(t *testing.T) {
+	_, sent := notesCore(t)
+	at := rome(t, "2026-12-24 06:00").UnixMilli()
 	// Moved an hour later: it keeps its length, its tag and its text.
-	if _, err = try(t, newHistoryNotesCmd(), "edit", "5", "--at", "2026-12-24 07:00"); err != nil {
+	if _, err := try(t, newHistoryNotesCmd(), "edit", "5", "--at", "2026-12-24 07:00"); err != nil {
 		t.Fatal(err)
 	}
-	if b := sent(); b.Start != end || *b.End != end+3600e3 || *b.TagID != 1 || b.Body != notes[0].Body {
+	if b := sent(); b.Start != at+3600e3 || *b.End != at+7200e3 || *b.TagID != 1 || b.Body != "Cleaning\nof the line" {
 		t.Errorf("moved %+v", b)
 	}
-	if _, err = try(t, newHistoryNotesCmd(), "edit", "5", "--tag", "none", "--until", "none", "--text", "x"); err != nil {
+	if _, err := try(t, newHistoryNotesCmd(), "edit", "5", "--tag", "none", "--until", "none", "--text", "x"); err != nil {
 		t.Fatal(err)
 	}
 	if b := sent(); b.Start != at || b.End != nil || b.TagID != nil || b.Body != "x" {
 		t.Errorf("emptied %+v", b)
 	}
-	if _, err = try(t, newHistoryNotesCmd(), "edit", "9", "--text", "x"); err == nil || !strings.Contains(err.Error(), "no note 9") {
+	if _, err := try(t, newHistoryNotesCmd(), "edit", "9", "--text", "x"); err == nil || !strings.Contains(err.Error(), "no note 9") {
 		t.Errorf("a note that is not there: %v", err)
-	}
-	if out, err = try(t, newHistoryNotesCmd(), "delete", "5"); err != nil || !strings.Contains(out, "Note 5 deleted") {
-		t.Errorf("%q %v", out, err)
 	}
 }
 

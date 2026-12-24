@@ -163,7 +163,8 @@ func printDigest(w io.Writer, d *alarmDigest) {
 		return
 	}
 	t := newTable("SINCE", "SEVERITY", "TAG", "TYPE", ">VALUE", "STATUS", "LASTED", "MESSAGE")
-	for _, a := range d.Alarms {
+	for i := range d.Alarms {
+		a := &d.Alarms[i]
 		value, lasted := "-", ""
 		if a.Value != nil {
 			value = fmt.Sprint(a.Value)

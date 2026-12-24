@@ -101,7 +101,7 @@ func TestTrendsCommands(t *testing.T) {
 		Name, Query string
 		Replace     bool
 	}
-	if err := json.Unmarshal([]byte(core.sent[len(core.sent)-1]), &sent); err != nil {
+	if err = json.Unmarshal([]byte(core.sent[len(core.sent)-1]), &sent); err != nil {
 		t.Fatal(err)
 	}
 	if q, _ := url.ParseQuery(sent.Query); q.Get("pens") != "1~c1,3~c2" || q.Get("range") != "week" || q.Get("live") != "1" || !sent.Replace {

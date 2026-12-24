@@ -248,7 +248,7 @@ func (s *mcpServer) historyTool(name string, args map[string]interface{}) (strin
 	if err != nil {
 		return "", true, err
 	}
-	out, err := marshalled(answer)
+	out, err := marshaled(answer)
 	return out, true, err
 }
 
@@ -597,8 +597,8 @@ func shapeSeries(x *history.Series, loc *time.Location) *toolSeries {
 
 func (t *toolSeries) shapeReadings(x *history.Series, loc *time.Location) {
 	t.Rows, t.Columns = "readings", []string{"time", "value"}
-	labelled := len(x.ValueLabels) > 0
-	if labelled {
+	labeled := len(x.ValueLabels) > 0
+	if labeled {
 		t.Columns = append(t.Columns, "state")
 	}
 	if len(x.Quality) > 0 {
@@ -609,7 +609,7 @@ func (t *toolSeries) shapeReadings(x *history.Series, loc *time.Location) {
 	for i, ms := range x.Times {
 		v := x.Columns["value"][i]
 		row := []interface{}{iso(ms, loc), valueOf(x.Tag, x.Texts, v)}
-		if labelled {
+		if labeled {
 			row = append(row, stateName(x.ValueLabels, v))
 		}
 		if len(x.Quality) > 0 {
@@ -727,7 +727,7 @@ func shapeAnalysis(t *history.Analysis, loc *time.Location, histogram bool) map[
 	if t.Text() {
 		delete(out, "last_reading") // its value is a number of ours
 	}
-	if !t.Tag.Discrete() {
+	if !t.Discrete() {
 		d := t.Decimals
 		for name, v := range map[string]history.Number{"average": t.Average, "average_of_readings": t.SampleAverage, "stddev": t.StdDev,
 			"min": t.Min, "max": t.Max, "change": t.Delta, "increase": t.Increase, "slope_per_hour": t.Slope} {
@@ -798,8 +798,8 @@ func toolExportHistory(ctx context.Context, client *api.Client, a askedArgs) (in
 	if a.str("interval") == "" {
 		// The file of every reading may have millions of rows: whether it is
 		// small is asked first.
-		many, err := moreReadings(ctx, client, ids, a.period(), rows)
-		if err != nil {
+		var many bool
+		if many, err = moreReadings(ctx, client, ids, a.period(), rows); err != nil {
 			return nil, err
 		}
 		if many {
@@ -876,7 +876,7 @@ func toolHistoryRange(ctx context.Context, client *api.Client, a askedArgs) (int
 	var ans struct {
 		Tags []*history.Span `json:"tags"`
 	}
-	if _, err := fetchInto(ctx, client, "/api/history/range?tag_ids="+joinIDs(ids), &ans); err != nil {
+	if _, err = fetchInto(ctx, client, "/api/history/range?tag_ids="+joinIDs(ids), &ans); err != nil {
 		return nil, err
 	}
 	tags, loc, err := describeTags(ctx, client, ids)

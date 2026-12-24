@@ -106,7 +106,7 @@ func toolSetStorage(ctx context.Context, client *api.Client, a askedArgs) (inter
 	if err != nil {
 		return nil, err
 	}
-	if _, err := putStorage(ctx, client, ids, change); err != nil {
+	if _, err = putStorage(ctx, client, ids, change); err != nil {
 		return nil, err
 	}
 	shown := ids[:min(len(ids), 100)]
@@ -131,14 +131,14 @@ func toolListNotes(ctx context.Context, client *api.Client, a askedArgs) (interf
 	q := url.Values{}
 	p.into(q)
 	if a.namesTags() {
-		ids, err := a.tags(ctx, client)
-		if err != nil {
+		var ids []int
+		if ids, err = a.tags(ctx, client); err != nil {
 			return nil, err
 		}
 		q.Set("tag_ids", joinIDs(ids))
 	}
 	var notes []trendNote
-	if _, err := fetchInto(ctx, client, "/api/history/notes?"+q.Encode(), &notes); err != nil {
+	if _, err = fetchInto(ctx, client, "/api/history/notes?"+q.Encode(), &notes); err != nil {
 		return nil, err
 	}
 	names, err := noteTags(ctx, client, notes)
@@ -246,7 +246,7 @@ func toolGetView(ctx context.Context, client *api.Client, a askedArgs) (interfac
 	if err != nil {
 		return nil, err
 	}
-	byID := map[int]tagRow{}
+	byID := map[int]*tagRow{}
 	for _, t := range rows.Tags {
 		byID[t.ID] = t
 	}

@@ -9,7 +9,7 @@ import (
 )
 
 // table prints rows in columns as wide as their widest cell. Width is counted
-// in characters, and colours have none: text/tabwriter counts both, and a red
+// in characters, and colors have none: text/tabwriter counts both, and a red
 // "bad" or a "°C" pushes the rest of the line aside.
 type table struct {
 	head  []string
@@ -30,9 +30,9 @@ func newTable(head ...string) *table {
 
 func (t *table) row(cells ...string) { t.rows = append(t.rows, cells) }
 
-var colours = regexp.MustCompile("\033\\[[0-9;]*m")
+var colors = regexp.MustCompile("\033\\[[0-9;]*m")
 
-func textWidth(s string) int { return utf8.RuneCountInString(colours.ReplaceAllString(s, "")) }
+func textWidth(s string) int { return utf8.RuneCountInString(colors.ReplaceAllString(s, "")) }
 
 // write prints the table, every line after the indent.
 func (t *table) write(w io.Writer, indent string) {

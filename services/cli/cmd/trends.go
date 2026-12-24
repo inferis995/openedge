@@ -321,7 +321,7 @@ func newTrendsListCmd() *cobra.Command {
 				return rawJSON(w, data)
 			}
 			if len(views) == 0 {
-				_, err := fmt.Fprintln(w, "No views are saved (openedge trends save).")
+				_, err = fmt.Fprintln(w, "No views are saved (openedge trends save).")
 				return err
 			}
 			loc, err := plantZone(ctx, client, "")
@@ -356,11 +356,7 @@ func newTrendsShowCmd() *cobra.Command {
 			}
 			w := cmd.OutOrStdout()
 			if flagJSON {
-				data, err := json.Marshal(row)
-				if err != nil {
-					return err
-				}
-				return rawJSON(w, data)
+				return json.NewEncoder(w).Encode(row)
 			}
 			view, err := readView(row.Query)
 			if err != nil {
@@ -380,12 +376,12 @@ func newTrendsShowCmd() *cobra.Command {
 	}
 }
 
-func printView(w io.Writer, row *trendViewRow, view *trendView, tags []tagRow, loc *time.Location) {
+func printView(w io.Writer, row *trendViewRow, view *trendView, tags []*tagRow, loc *time.Location) {
 	_, _ = fmt.Fprintf(w, "%s  (view %d, by %s)\nPeriod: %s\n", paint(ColorBold, row.Name), row.ID, row.Author, view.periodText(loc))
 	if cmp := view.values.Get("cmp"); cmp != "" {
 		_, _ = fmt.Fprintf(w, "Compared with: %s\n", cmp)
 	}
-	byID := map[int]tagRow{}
+	byID := map[int]*tagRow{}
 	for _, t := range tags {
 		byID[t.ID] = t
 	}
@@ -516,7 +512,7 @@ func newTrendsDeleteCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if _, _, err := client.Fetch(ctx, http.MethodDelete, "/api/trend-views/"+strconv.Itoa(row.ID), nil); err != nil {
+			if _, _, err = client.Fetch(ctx, http.MethodDelete, "/api/trend-views/"+strconv.Itoa(row.ID), nil); err != nil {
 				return err
 			}
 			if flagJSON {

@@ -61,7 +61,7 @@ func (p *period) flags(f *pflag.FlagSet, usual string) {
 
 func (p period) into(q url.Values) { setAll(q, "start", p.start, "end", p.end, "tz", p.tz) }
 
-// setAll sets the names that have a value: name, value, name, value…
+// setAll sets the names that have a value: name, value, and so on.
 func setAll(q url.Values, pairs ...string) {
 	for i := 0; i+1 < len(pairs); i += 2 {
 		if v := strings.TrimSpace(pairs[i+1]); v != "" {
@@ -131,7 +131,7 @@ func (o *queryFlags) howFlags(f *pflag.FlagSet) {
 
 func (o *queryFlags) values(ids []int) url.Values {
 	q := url.Values{"tag_ids": {joinIDs(ids)}}
-	o.period.into(q)
+	o.into(q)
 	setAll(q, "mode", o.mode, "interval", o.interval, "functions", strings.ReplaceAll(o.functions, " ", ""), "line", o.line)
 	points := o.points
 	if points == 0 && o.mode != string(history.Raw) && o.interval == "" {
@@ -191,7 +191,7 @@ counts for eight hours. A bad reading is a gap: it has no value.
 			return nil
 		},
 	}
-	o.period.flags(c.Flags(), "24 hours before the end")
+	o.flags(c.Flags(), "24 hours before the end")
 	o.howFlags(c.Flags())
 	return c
 }
@@ -321,7 +321,7 @@ func printReadings(w io.Writer, s *history.Series, loc *time.Location) {
 	last := int64(0)
 	if s.Before != nil {
 		b := s.Before
-		t.row(at(b.Time), valueText(s.Tag, s.Texts, float64(b.Value)), paint(qualityColour(b.Quality), qualityWord(b.Quality)), "", "the reading before the period")
+		t.row(at(b.Time), valueText(s.Tag, s.Texts, float64(b.Value)), paint(qualityColor(b.Quality), qualityWord(b.Quality)), "", "the reading before the period")
 		last = b.Time
 	}
 	for i, ms := range s.Times {
@@ -332,7 +332,7 @@ func printReadings(w io.Writer, s *history.Series, loc *time.Location) {
 		if last > 0 {
 			after = lasting(time.Duration(ms-last) * time.Millisecond)
 		}
-		t.row(at(ms), valueText(s.Tag, s.Texts, s.Columns["value"][i]), paint(qualityColour(q), qualityWord(q)), after, "")
+		t.row(at(ms), valueText(s.Tag, s.Texts, s.Columns["value"][i]), paint(qualityColor(q), qualityWord(q)), after, "")
 		last = ms
 	}
 	if len(t.rows) > 0 {
@@ -416,7 +416,7 @@ func printRange(w io.Writer, spans []*history.Span, tags map[int]*history.Tag, l
 				value = withUnit(valueText(tag, nil, float64(l.Value)), tag.Unit)
 			}
 			cells[3], cells[4], cells[5] = at(l.Time), ago(l.Time), value
-			cells[6] = paint(qualityColour(l.Quality), qualityWord(l.Quality))
+			cells[6] = paint(qualityColor(l.Quality), qualityWord(l.Quality))
 		}
 		t.row(cells...)
 	}
@@ -497,11 +497,11 @@ func printEvents(w io.Writer, events []historyEvent, loc *time.Location, more bo
 	}
 	t, at := newTable("TIME", ">GATEWAY", "NAME", "STATUS", "MESSAGE"), stamper(loc, times...)
 	for _, e := range events {
-		colour := ColorRed
+		color := ColorRed
 		if strings.EqualFold(e.Status, "online") {
-			colour = ColorGreen
+			color = ColorGreen
 		}
-		t.row(at(e.Timestamp), strconv.Itoa(e.GatewayID), e.Source, paint(colour, strings.ToLower(e.Status)), e.Message)
+		t.row(at(e.Timestamp), strconv.Itoa(e.GatewayID), e.Source, paint(color, strings.ToLower(e.Status)), e.Message)
 	}
 	t.write(w, "")
 	_, _ = fmt.Fprintf(w, "Times in %s\n", loc)

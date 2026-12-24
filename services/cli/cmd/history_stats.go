@@ -138,7 +138,7 @@ func usable(a *history.Analysis) string {
 func printComparison(w io.Writer, rep *history.Report) {
 	t := newTable("TAG", "UNIT", ">AVERAGE", ">MIN", ">MAX", ">STD DEV", ">CHANGE", ">READINGS", ">TIME WITH A VALUE")
 	for _, a := range rep.Tags {
-		if a.Tag.Discrete() {
+		if a.Discrete() {
 			continue // in its own table of states
 		}
 		d := a.Decimals
@@ -161,7 +161,7 @@ func printFigures(w io.Writer, a *history.Analysis, loc *time.Location) {
 			t.row(what, withUnit(figure(v, a.Decimals), unit), note)
 		}
 	}
-	if !a.Tag.Discrete() {
+	if !a.Discrete() {
 		u := a.Unit
 		line("Average", a.Average, u, "weighted by time")
 		if a.SampleAverage.Known() && figure(a.SampleAverage, a.Decimals) != figure(a.Average, a.Decimals) {
@@ -182,7 +182,7 @@ func printFigures(w io.Writer, a *history.Analysis, loc *time.Location) {
 	t.row("Longest silence", lasting(seconds(float64(a.LongestSilence))), "")
 	if l := a.Last; l != nil {
 		last := qualityWord(l.Quality)
-		if !a.Tag.Text() {
+		if !a.Text() {
 			last = withUnit(valueText(a.Tag, nil, float64(l.Value)), a.Unit) + ", " + last
 		}
 		t.row("Last reading", ago(l.Time)+" ago", at(l.Time)+": "+last)
@@ -242,7 +242,7 @@ func printStates(w io.Writer, a *history.Analysis, title bool) {
 		switch {
 		case name == "":
 			name = plain(float64(s.Value))
-		case !a.Tag.Text():
+		case !a.Text():
 			name += " (" + plain(float64(s.Value)) + ")"
 		}
 		t.row(name, lasting(seconds(s.Seconds)), percent(s.Percent), strconv.Itoa(s.Entries), lasting(seconds(s.Longest)))

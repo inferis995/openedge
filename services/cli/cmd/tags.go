@@ -123,7 +123,7 @@ func (s *tagShadow) quality() string {
 	if s.Value == nil || s.TS <= 0 {
 		return "none"
 	}
-	return paint(qualityColour(s.Quality), qualityWord(s.Quality))
+	return paint(qualityColor(s.Quality), qualityWord(s.Quality))
 }
 
 func runTags(cmd *cobra.Command, lastValues bool) error {

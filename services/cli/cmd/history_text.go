@@ -28,7 +28,7 @@ func qualityWord(q int) string {
 	}
 }
 
-func qualityColour(q int) string {
+func qualityColor(q int) string {
 	switch qualityWord(q) {
 	case "good":
 		return ColorGreen
@@ -39,7 +39,7 @@ func qualityColour(q int) string {
 	}
 }
 
-func paint(colour, s string) string { return colour + s + ColorReset }
+func paint(color, s string) string { return color + s + ColorReset }
 
 // zoneOf is the zone an answer was made in.
 func zoneOf(name string) *time.Location {

@@ -1,6 +1,7 @@
 package history
 
 import (
+	"bytes"
 	"encoding/json"
 	"math"
 	"reflect"
@@ -19,7 +20,7 @@ func TestAnswersAreReadBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out Series
-	if err := json.Unmarshal(b, &out); err != nil {
+	if err = json.Unmarshal(b, &out); err != nil {
 		t.Fatal(err)
 	}
 	v := out.Columns["value"]
@@ -33,7 +34,7 @@ func TestAnswersAreReadBack(t *testing.T) {
 		t.Errorf("got %+v", out)
 	}
 	again, err := json.Marshal(&out)
-	if err != nil || string(again) != string(b) {
+	if err != nil || !bytes.Equal(again, b) {
 		t.Errorf("written again it is another:\n%s\n%s (%v)", b, again, err)
 	}
 }

@@ -37,12 +37,12 @@ type tagRow struct {
 }
 
 type tagRows struct {
-	Tags               []tagRow `json:"tags"`
-	Total              int      `json:"total"`
-	DefaultMaxInterval int      `json:"default_max_interval_s"`
-	RetentionDays      int      `json:"retention_days"`
-	Readings24h        int64    `json:"readings_24h"`
-	Historized         int      `json:"historized"`
+	Tags               []*tagRow `json:"tags"`
+	Total              int       `json:"total"`
+	DefaultMaxInterval int       `json:"default_max_interval_s"`
+	RetentionDays      int       `json:"retention_days"`
+	Readings24h        int64     `json:"readings_24h"`
+	Historized         int       `json:"historized"`
 }
 
 const storagePage = 1000 // the most one answer lists
@@ -126,7 +126,7 @@ func resolveTag(ctx context.Context, client *api.Client, ref string) (int, error
 }
 
 // called are the tags with exactly this name or address.
-func called(rows []tagRow, name string) (out []tagRow) {
+func called(rows []*tagRow, name string) (out []*tagRow) {
 	for _, t := range rows {
 		if strings.EqualFold(t.Name, name) || strings.EqualFold(t.Code, name) {
 			out = append(out, t)
@@ -150,7 +150,7 @@ func splitPath(ref string) (dir []string, name string) {
 }
 
 // under are the tags whose path (site / area / gateway) ends with dir.
-func under(rows []tagRow, dir []string) (out []tagRow) {
+func under(rows []*tagRow, dir []string) (out []*tagRow) {
 	for _, t := range rows {
 		path := segments(t.Path)
 		if len(dir) > len(path) {
@@ -167,7 +167,7 @@ func under(rows []tagRow, dir []string) (out []tagRow) {
 	return out
 }
 
-func listed(rows []tagRow) string {
+func listed(rows []*tagRow) string {
 	const most = 10
 	var b strings.Builder
 	for i, t := range rows {

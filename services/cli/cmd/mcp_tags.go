@@ -64,7 +64,7 @@ func (s *mcpServer) toolTagValue(args map[string]interface{}) (string, error) {
 		return "", err
 	}
 	t := tags[id]
-	return marshalled(lastValue(shadow, t.Name, t.Unit, t.ValueLabels, loc))
+	return marshaled(lastValue(shadow, t.Name, t.Unit, t.ValueLabels, loc))
 }
 
 func (s *mcpServer) toolTagValues(gateway int) (string, error) {
@@ -96,12 +96,12 @@ func (s *mcpServer) toolTagValues(gateway int) (string, error) {
 		}
 		out[i] = lastValue(&shadows[i], t.name(), t.Unit, t.ValueLabels, loc)
 	}
-	return marshalled(out)
+	return marshaled(out)
 }
 
-// marshalled writes JSON with & and < as they are: addresses and commands are
+// marshaled writes JSON with & and < as they are: addresses and commands are
 // copied out of it.
-func marshalled(v interface{}) (string, error) {
+func marshaled(v interface{}) (string, error) {
 	var b strings.Builder
 	e := json.NewEncoder(&b)
 	e.SetEscapeHTML(false)
