@@ -159,6 +159,14 @@ func TestAResetIsWrittenOnTheInvoice(t *testing.T) {
 	}
 }
 
+// Two rules can read the same meter: the export says it once.
+func TestNotesOfTheExport(t *testing.T) {
+	st := Statement{Lines: []Line{{Note: "main: replaced; cold room: data for 40.0 % of the time"}, {}, {Note: "cold room: data for 40.0 % of the time"}}}
+	if got, want := lineNotes(&st), "main: replaced; cold room: data for 40.0 % of the time"; got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+}
+
 // Written down, a replacement says what the old meter counted after its last
 // reading, and is not told twice.
 func TestAResetSomebodyWroteDown(t *testing.T) {

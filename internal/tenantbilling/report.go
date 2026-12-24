@@ -266,12 +266,15 @@ func WriteCSV(w io.Writer, list []Statement) error {
 	return cw.Error()
 }
 
-// lineNotes are the notes of a statement's lines, each once.
+// lineNotes are the notes of a statement's lines, each once: two rules can
+// share a meter.
 func lineNotes(st *Statement) string {
 	var out []string
 	for i := range st.Lines {
-		if n := st.Lines[i].Note; n != "" && !slices.Contains(out, n) {
-			out = append(out, n)
+		for _, n := range strings.Split(st.Lines[i].Note, "; ") {
+			if n != "" && !slices.Contains(out, n) {
+				out = append(out, n)
+			}
 		}
 	}
 	return strings.Join(out, "; ")
