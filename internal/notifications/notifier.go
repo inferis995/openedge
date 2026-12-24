@@ -234,7 +234,12 @@ func (d *Dispatcher) refreshLoop() {
 // rather than silently disabling notifications. The admin sees the
 // stale value in the UI but doesn't lose alerts.
 func (d *Dispatcher) reload() {
-	cfg := loadSettings(d.db)
+	cfg, err := loadSettings(d.db)
+	if err != nil {
+		// Keep the channels: "the database is down" is sent on them.
+		log.Printf("[NOTIF] failed to load settings: %v", err)
+		return
+	}
 	d.mu.RLock()
 	pushSvc := d.push
 	d.mu.RUnlock()
@@ -292,13 +297,13 @@ func severityRank(s string) int {
 
 // loadSettings fetches every key under the notif_* prefix in one query.
 // Returns a map (possibly empty) — missing keys translate to empty
-// strings, which the channel constructors interpret as "disabled".
-func loadSettings(db *sql.DB) map[string]string {
+// strings, which the channel constructors interpret as "disabled". An error
+// means that they are not known, not that there are none.
+func loadSettings(db *sql.DB) (map[string]string, error) {
 	out := map[string]string{}
 	rows, err := db.Query(`SELECT key, value FROM global_settings WHERE key LIKE 'notif\_%' ESCAPE '\'`)
 	if err != nil {
-		log.Printf("[NOTIF] failed to load settings: %v", err)
-		return out
+		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
@@ -307,5 +312,5 @@ func loadSettings(db *sql.DB) map[string]string {
 			out[k] = v
 		}
 	}
-	return out
+	return out, rows.Err()
 }

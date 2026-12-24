@@ -195,8 +195,11 @@ func IsInMaintenance(db *sql.DB, orgID int) bool {
 	if orgID > 0 && !modules.Enabled(context.Background(), db, orgID, modules.Maintenance) {
 		return false
 	}
+	// A database that hangs must not hold back the notification that says so.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 	var n int
-	err := db.QueryRowContext(context.Background(), `
+	err := db.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM maintenance_windows
 		WHERE NOW() BETWEEN start_at AND end_at
 		  AND ($1 = 0 OR org_id = $1 OR org_id IS NULL)`, orgID).Scan(&n)
