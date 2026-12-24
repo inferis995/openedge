@@ -3,7 +3,7 @@
 # USAGE:
 #   make start          — build everything + start (HTTP on :3000)
 #   make onprem-tls     — same + HTTPS on :443 with internal CA
-#   make update         — pull latest + restart
+#   make update         — backup, new version, health check, rollback if it fails
 #
 # Cloud deployments:
 #   Coolify → docker-compose.coolify.yml
@@ -15,17 +15,32 @@
 # Drivers (modbus/s7/opcua/mqtt/redis/lorawan) are built via profile "drivers"
 # but NOT started automatically — driver-manager spawns them on demand via the
 # Docker socket when you create a Gateway in the UI.
+#
+# THIRD-PARTY IMAGES are pinned to a version: two servers with the same OpenEdge
+# release run the same database and the same broker, and a fix in one of them
+# reaches every server with `git pull` + `docker compose up -d` (a floating tag
+# stays whatever was downloaded on the day of the install). Dependabot proposes
+# the new versions. To move one earlier, or to hold it, set its variable in .env
+# (TIMESCALEDB_IMAGE, REDIS_IMAGE, MOSQUITTO_IMAGE, CADDY_IMAGE) and run
+# `docker compose up -d`.
+# TimescaleDB: stay on the same PostgreSQL major (-pg16) and never go back to an
+# older version: core-api updates the extension inside the database to the
+# image's version at start, and an older image cannot open it any more.
 
 services:
 
   # ── Infrastructure ───────────────────────────────────────────────────────────
 
   postgres:
-    image: timescale/timescaledb:latest-pg16
+    image: ${TIMESCALEDB_IMAGE:-timescale/timescaledb:2.32.3-pg16}
     mem_limit: ${POSTGRES_MEM_LIMIT:-4g}
     cpus: ${POSTGRES_CPUS:-4.0}
     pids_limit: 512
     container_name: openedge-postgres
+    # Docker kills a container after 10 s by default. A shutdown checkpoint on a
+    # busy historian takes longer, and a killed PostgreSQL has to replay its WAL
+    # at the next start.
+    stop_grace_period: 60s
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-industrial_edge}
       POSTGRES_USER: ${POSTGRES_USER:-industrial_user}
@@ -58,7 +73,7 @@ services:
       - openedge-net
 
   redis:
-    image: redis:7-alpine
+    image: ${REDIS_IMAGE:-redis:7.4.12-alpine}
     mem_limit: ${REDIS_MEM_LIMIT:-512m}
     cpus: ${REDIS_CPUS:-1.0}
     pids_limit: 128
@@ -89,7 +104,9 @@ services:
       - openedge-net
 
   mosquitto:
-    image: eclipse-mosquitto:2
+    # Never 2.1.0-2.1.2: their WebSocket listener (9001) has a pre-authentication
+    # remote code execution, CVE-2026-110486, fixed in 2.1.4.
+    image: ${MOSQUITTO_IMAGE:-eclipse-mosquitto:2.1.4-alpine}
     mem_limit: ${MOSQUITTO_MEM_LIMIT:-512m}
     cpus: ${MOSQUITTO_CPUS:-1.0}
     pids_limit: 256
@@ -155,6 +172,8 @@ services:
     cpus: ${CORE_API_CPUS:-2.0}
     pids_limit: 512
     container_name: openedge-core-api
+    # core-api allows itself 30 s to finish what it is doing.
+    stop_grace_period: 40s
     environment:
       # The plant's clock. Shift times ("06:00–14:00") are read on it; without
       # it the container runs on UTC and a shift starts an hour or two late.
@@ -247,6 +266,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # A new database image: core-api starts again and updates the extension.
+        restart: true
       redis:
         condition: service_healthy
       mosquitto:
@@ -379,6 +400,8 @@ services:
     security_opt:
       - no-new-privileges:true
     container_name: openedge-engine-historian
+    # Time to write the values still in its queue.
+    stop_grace_period: 40s
     environment:
       DB_HOST: postgres
       DB_PORT: ${DB_PORT:-5432}
@@ -433,7 +456,7 @@ services:
   # After first start: make export-root-ca → install on operator PCs once.
   caddy:
     profiles: ["tls"]
-    image: caddy:2
+    image: ${CADDY_IMAGE:-caddy:2.11.9}
     security_opt:
       - no-new-privileges:true
     container_name: openedge-caddy

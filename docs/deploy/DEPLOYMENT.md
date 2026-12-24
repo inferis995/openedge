@@ -6,6 +6,7 @@ go-live e guida quotidiana dell'operatore sono pagine separate:
 
 - [HIGH_AVAILABILITY.md](HIGH_AVAILABILITY.md): server attivo/standby
 - [GO-LIVE.md](GO-LIVE.md): la checklist prima che un impianto vada in produzione
+- [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md): backup, ripristino, server perso, aggiornamenti
 - [ONPREM_OPERATOR_GUIDE.md](ONPREM_OPERATOR_GUIDE.md): il riferimento da 10 minuti per l'operatore
 
 ## On-premise (consigliato per gli stabilimenti)
@@ -18,7 +19,7 @@ cloud.
 # 1. Clonare e configurare
 git clone https://github.com/inferis995/openedge.git /opt/openedge
 cd /opt/openedge
-make setup-env          # crea .env con un JWT_SECRET casuale
+make setup-env          # crea .env con tutti i segreti generati per questo server
 
 # 2. Primo avvio (compila le immagini, avvia i servizi)
 make start
@@ -35,10 +36,14 @@ sudo make install-service
 
 **Windows**
 ```powershell
+.\windows\openedge.bat start
+# crea .env con i segreti, compila le immagini, avvia
+
 # Da un PowerShell con privilegi elevati nella cartella del repository:
 .\windows\install-service.ps1
 # Registra OpenEdge come servizio Windows (avvio al boot, prima del login)
 ```
+Che cosa è supportato su Windows, e che cosa no: [windows/README.md](../../windows/README.md).
 
 ## Cloud / SaaS
 
@@ -125,6 +130,26 @@ make clean     # ferma + cancella tutti i dati (irreversibile)
 ```
 
 **Windows**: usare `windows/openedge.bat` (menu interattivo, `make` non serve).
+
+### Con le immagini pubblicate, senza compilare
+
+Le stesse immagini firmate del rilascio, su ogni server. In `.env` la versione,
+`OPENEDGE_IMAGE_TAG=4.0.0`, e la cartella alla stessa versione (`git checkout v4.0.0`):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.ghcr.yml pull
+docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up -d
+```
+
+Da lì in poi `make update` passa al rilascio più recente. Senza accesso a GitHub, un
+registro interno si indica con `OPENEDGE_IMAGE_REGISTRY=registro.interno/openedge-`.
+
+### Le immagini di PostgreSQL, Redis, Mosquitto e Caddy
+
+Hanno una versione precisa nei file compose e cambiano con gli aggiornamenti di
+OpenEdge. Per usarne un'altra senza toccare i file: `TIMESCALEDB_IMAGE`,
+`REDIS_IMAGE`, `MOSQUITTO_IMAGE`, `CADDY_IMAGE` in `.env`. TimescaleDB può solo andare
+avanti: un'immagine più vecchia della versione che è nel database non lo apre.
 
 
 ## Monitoraggio

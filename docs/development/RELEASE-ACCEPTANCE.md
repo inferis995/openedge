@@ -162,12 +162,14 @@ Un backup che nessuno ha ripristinato non è un backup.
 ```bash
 make backup-now
 ls -lh backups/                 # dimensione non banale, data recente
-gzip -t backups/<file>.sql.gz   # integrità
+make restore-test BACKUP=<file> # si ripristina davvero, in un database di prova
+make backup-full                # database, .env, certificati, broker: cifrato
 ```
 
 Poi, **su una macchina o VM usa e getta** (mai il sistema in produzione del
-cliente), ripristinare quell'archivio e confermare che tag, utenti e storico
-tornano.
+cliente), ricostruire il server dall'archivio completo
+([DISASTER_RECOVERY.md](../deploy/DISASTER_RECOVERY.md)) e confermare che tag,
+utenti e storico tornano.
 
 Confermare anche che il backup programmato giri davvero: controllare le date
 il giorno dopo l'installazione.

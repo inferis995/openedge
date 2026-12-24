@@ -28,10 +28,15 @@
 # Also in Coolify → Settings → Traefik → Port Mappings, add: 8883:8883
 # ─────────────────────────────────────────────────────────────
 
+# Third-party images are pinned to a version (see docker-compose.yml): redeploy to
+# get the ones of a new release, or set TIMESCALEDB_IMAGE, REDIS_STACK_IMAGE or
+# MOSQUITTO_IMAGE in the Coolify UI.
+
 services:
 
   postgres:
-    image: timescale/timescaledb:latest-pg16
+    image: ${TIMESCALEDB_IMAGE:-timescale/timescaledb:2.32.3-pg16}
+    stop_grace_period: 60s
     security_opt:
       - no-new-privileges:true
     environment:
@@ -53,7 +58,9 @@ services:
     logging: {driver: json-file, options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}}
 
   redis:
-    image: redis/redis-stack:latest
+    # Still redis-stack, although no module is used: a plain redis cannot load the
+    # data file an existing installation's redis-stack has written.
+    image: ${REDIS_STACK_IMAGE:-redis/redis-stack:7.4.0-v8}
     security_opt:
       - no-new-privileges:true
     volumes:
@@ -67,7 +74,7 @@ services:
     logging: {driver: json-file, options: {max-size: "10m", max-file: "3", tag: "{{.Name}}"}}
 
   mosquitto:
-    image: eclipse-mosquitto:2
+    image: ${MOSQUITTO_IMAGE:-eclipse-mosquitto:2.1.4-alpine}
     security_opt:
       - no-new-privileges:true
     # Same fix as docker-compose.yml: the bootstrap script lives at
@@ -97,6 +104,7 @@ services:
 
   core-api:
     image: ${CORE_API_IMAGE:-openedge-core-api:latest}
+    stop_grace_period: 40s
     security_opt:
       - no-new-privileges:true
     build:
@@ -160,6 +168,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        # A new database image: core-api starts again and updates the extension.
+        restart: true
       redis:
         condition: service_healthy
       mosquitto:
@@ -220,6 +230,7 @@ services:
       context: .
       dockerfile: services/engine-historian/Dockerfile
     image: openedge-engine-historian:latest
+    stop_grace_period: 40s
     security_opt:
       - no-new-privileges:true
     environment:

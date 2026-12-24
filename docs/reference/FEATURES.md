@@ -77,7 +77,7 @@ dice quali un'organizzazione può attivare e disattivare.
 - **Pronto per il GDPR**: banner per il consenso ai cookie, pagine Privacy Policy e Termini di servizio incluse
 
 ## Gestione della piattaforma
-- **Aggiornamenti OTA**: aggiornamenti over-the-air sicuri degli edge agent con verifica SHA256, approvazione dell'amministratore di organizzazione, rollback automatico
+- **Aggiornamenti OTA**: aggiornamenti over-the-air degli edge agent con verifica SHA256 e approvazione dell'amministratore di organizzazione (un aggiornamento non riuscito lascia in esecuzione la versione precedente)
 - **Monitoraggio della salute**: probe di liveness/readiness, watchdog MQTT con riconnessione automatica, heartbeat degli edge
 - **Gestione dei dati**: volumi Docker con nome, tuning di PostgreSQL, conservazione dello storico (configurabile), script di backup e ripristino
 - **Gestione della flotta**: vista flotta per l'amministratore globale: tutte le organizzazioni con stato online/offline degli edge, ultimo ping, versione dell'agent

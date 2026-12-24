@@ -201,7 +201,7 @@ info "Systemd service openedge-cloud installed and enabled"
 
 # ── 7b. Preflight ─────────────────────────────────────────────────────────────
 step "Checking the configuration is fit for production"
-if ! bash scripts/preflight.sh .env; then
+if ! bash scripts/preflight.sh .env --cloud; then
   error "Fix the problems above and run this script again."
 fi
 
