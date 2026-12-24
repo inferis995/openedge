@@ -300,10 +300,10 @@ func TestPreflightKnowsAnOnPremServerFromACloudOne(t *testing.T) {
 		t.Fatalf("writing env: %v", err)
 	}
 
-	if out, err := exec.Command("bash", script, path).CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(t.Context(), "bash", script, path).CombinedOutput(); err != nil {
 		t.Fatalf("preflight refused an on-prem server for what only a public one needs:\n%s", out)
 	}
-	out, err := exec.Command("bash", script, path, "--cloud").CombinedOutput()
+	out, err := exec.CommandContext(t.Context(), "bash", script, path, "--cloud").CombinedOutput()
 	if err == nil {
 		t.Fatalf("preflight --cloud accepted a server without a public name:\n%s", out)
 	}
@@ -315,7 +315,7 @@ func TestPreflightKnowsAnOnPremServerFromACloudOne(t *testing.T) {
 	if err := os.WriteFile(path, []byte(strings.Replace(env, strings.Repeat("d", 32), "short", 1)), 0o600); err != nil {
 		t.Fatalf("writing env: %v", err)
 	}
-	if out, err := exec.Command("bash", script, path).CombinedOutput(); err == nil {
+	if out, err := exec.CommandContext(t.Context(), "bash", script, path).CombinedOutput(); err == nil {
 		t.Fatalf("preflight accepted an on-prem server with a wrong ENCRYPTION_KEY:\n%s", out)
 	}
 }

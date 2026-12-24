@@ -19,7 +19,7 @@ func TestThirdPartyImagesArePinnedOnce(t *testing.T) {
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no compose files in %s (%v)", root, err)
 	}
-	files = append(files, filepath.Join(root, "internal/handlers/edgebox/docker-compose.yml"))
+	files = append(files, filepath.Join(root, "internal", "handlers", "edgebox", "docker-compose.yml"))
 
 	// image: name:tag, or image: ${VARIABLE:-name:tag}
 	line := regexp.MustCompile(`(?m)^\s+image:\s+(?:\$\{[A-Z_]+:-)?([^\s}]+):([^\s:}]+)\}?\s*$`)
@@ -64,7 +64,7 @@ func TestReleasedImagesOverlay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	build, err := os.ReadFile(filepath.Join(root, ".github/workflows/build.yml"))
+	build, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "build.yml"))
 	if err != nil {
 		t.Fatal(err)
 	}

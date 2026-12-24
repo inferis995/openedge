@@ -26,7 +26,7 @@ func TestConnectUpdatesTheTimescaleExtension(t *testing.T) {
 	ctx := context.Background()
 
 	var current, older sql.NullString
-	if err := admin.QueryRowContext(ctx, `
+	if err = admin.QueryRowContext(ctx, `
 		SELECT (SELECT default_version FROM pg_available_extensions WHERE name = 'timescaledb'),
 		       (SELECT max(v.version) FROM pg_available_extension_versions v, pg_available_extensions e
 		        WHERE v.name = 'timescaledb' AND e.name = 'timescaledb'
@@ -43,14 +43,14 @@ func TestConnectUpdatesTheTimescaleExtension(t *testing.T) {
 		`DROP DATABASE IF EXISTS ` + name + ` WITH (FORCE)`,
 		`CREATE DATABASE ` + name + ` TEMPLATE template0`,
 	} {
-		if _, err := admin.ExecContext(ctx, q); err != nil {
+		if _, err = admin.ExecContext(ctx, q); err != nil {
 			t.Fatal(err)
 		}
 	}
 	t.Cleanup(func() { _, _ = admin.ExecContext(ctx, `DROP DATABASE IF EXISTS `+name+` WITH (FORCE)`) })
 
 	if strings.HasPrefix(dsn, "postgres") {
-		if dsn, err = pq.ParseURL(dsn); err != nil {
+		if dsn, err = pq.ParseURL(dsn); err != nil { //nolint:staticcheck // Connect uses the key=value form
 			t.Fatal(err)
 		}
 	}
@@ -66,7 +66,7 @@ func TestConnectUpdatesTheTimescaleExtension(t *testing.T) {
 		`SELECT create_hypertable('h', 'time')`,
 		`INSERT INTO h VALUES (now(), 1)`,
 	} {
-		if _, err := setup.ExecContext(ctx, q); err != nil {
+		if _, err = setup.ExecContext(ctx, q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}

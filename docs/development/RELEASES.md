@@ -41,7 +41,8 @@ aggiornamento usano `git describe` (`3.20.1-315-ga938095`), un semplice
 ## Canali
 
 Le immagini sono pubblicate su `ghcr.io/inferis995/openedge-<service>`
-(`core-api`, `web-ui`, `driver-manager`, `engine-historian`, `driver-*`).
+(`core-api`, `web-ui`, `driver-manager`, `engine-historian`, `driver-*`,
+`protocol-server`, `ot-sensor`, `forecaster`).
 Ogni rilascio aggiunge questi tag:
 
 | Tag | Si sposta su | Da usare per |
@@ -129,7 +130,7 @@ corregge con la patch release successiva.
 
 | Artefatto | Dove |
 |---|---|
-| Immagini di ogni servizio, `linux/amd64` + `linux/arm64` | `ghcr.io/inferis995/openedge-<service>:X.Y.Z` |
+| Immagini di ogni servizio, `linux/amd64` + `linux/arm64` (`forecaster` solo `amd64`) | `ghcr.io/inferis995/openedge-<service>:X.Y.Z` |
 | Firma cosign keyless, per immagine | il registry, accanto all'immagine |
 | SBOM CycloneDX per immagine (syft), come attestazione cosign firmata | il registry; e `sbom-image-<service>.cdx.json` sulla release GitHub |
 | Provenance di build SLSA per immagine | il registry e le attestazioni GitHub |
