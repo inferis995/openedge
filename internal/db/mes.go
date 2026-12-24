@@ -211,6 +211,13 @@ func MigrateMES(ctx context.Context, db *sql.DB) {
 		// The quantity a lot was registered with: what is made fills it first,
 		// then adds to the lot.
 		`ALTER TABLE lots ADD COLUMN IF NOT EXISTS registered DOUBLE PRECISION NOT NULL DEFAULT 0`,
+		// What was taken out of a lot beyond what it held (pieces quality had
+		// scrapped already, of a production removed later): what is made into
+		// it next goes there first.
+		`ALTER TABLE lots ADD COLUMN IF NOT EXISTS owed DOUBLE PRECISION NOT NULL DEFAULT 0`,
+		// The movement was in the unit its lot had: it counts in the lot,
+		// whatever unit the lot is corrected to later.
+		`ALTER TABLE lot_links ADD COLUMN IF NOT EXISTS counts BOOLEAN NOT NULL DEFAULT TRUE`,
 		`CREATE INDEX IF NOT EXISTS idx_lot_links_lot ON lot_links (lot_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_lot_links_order ON lot_links (order_id)`,
 

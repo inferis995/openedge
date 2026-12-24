@@ -643,7 +643,8 @@ func requantify(ctx context.Context, q querier, o *Order, steps []RoutingStep) e
 }
 
 // DeleteOrder deletes an order that never ran, with its movements: what it
-// had put into a lot leaves the lot.
+// had put into a lot leaves the lot. One whose movements a batch recorded
+// stays: the batch record counts on them.
 func (s *Store) DeleteOrder(ctx context.Context, org int, id int64) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -658,6 +659,9 @@ func (s *Store) DeleteOrder(ctx context.Context, org int, id int64) error {
 		return invalid("only a planned or released order can be deleted; close it instead")
 	}
 	if _, err = tx.ExecContext(ctx, `SELECT 1 FROM lots WHERE id IN (SELECT lot_id FROM lot_links WHERE order_id = $1) ORDER BY id FOR UPDATE`, id); err != nil {
+		return err
+	}
+	if err = notInBatch(ctx, tx, `m.link_id IN (SELECT id FROM lot_links WHERE order_id = $1)`, id); err != nil {
 		return err
 	}
 	if err = takeOut(ctx, tx, `k.order_id = $1`, id); err != nil {

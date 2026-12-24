@@ -285,7 +285,7 @@ func TestLotQuantityFollowsItsProductions(t *testing.T) {
 	for i, c := range []struct {
 		name       string
 		registered float64 // -1: made on the way
-		steps      string  // +q produced, -n the n-th production removed, =q corrected
+		steps      string  // +q produced, -n the n-th production removed, =q corrected, xq scrapped by quality
 		want       []float64
 	}{
 		{"counted again, there was more", -1, "+100 =130 +20", []float64{100, 130, 150}},
@@ -298,6 +298,11 @@ func TestLotQuantityFollowsItsProductions(t *testing.T) {
 		{"registered with none, then filled", 0, "+100 +50 -1", []float64{100, 150, 50}},
 		{"nobody knows how much there is any more", -1, "+100 =0 +20 -1 =50 +5", []float64{100, 0, 0, 0, 50, 55}},
 		{"unknown, then all removed", -1, "+100 =0 -1 +20", []float64{100, 0, 0, 20}},
+		{"scrapped, then removed and recorded again", -1, "+100 x5 -1 +100", []float64{100, 95, 0, 95}},
+		{"scrapped more than what stays", -1, "+10 +900 x12 -2 +90 +50", []float64{10, 910, 898, 0, 88, 138}},
+		{"scrapped more than what stays, then all removed", -1, "+10 +900 x12 -2 -1 +20", []float64{10, 910, 898, 0, 0, 8}},
+		{"scrapped more than what stays, then counted", -1, "+10 +900 x12 -2 =9 +20 -3", []float64{10, 910, 898, 0, 9, 29, 9}},
+		{"scrapped of what was registered, then counted", 10, "+100 x95 -1 =20 +100", []float64{100, 5, 0, 20, 20}},
 	} {
 		order := lotOrder(t, st, "O"+strconv.Itoa(i))
 		code := "L" + strconv.Itoa(i)
@@ -316,6 +321,10 @@ func TestLotQuantityFollowsItsProductions(t *testing.T) {
 				made = append(made, v.ID)
 			case '-':
 				_, err = st.DeleteLink(ctx, 1, made[int(q)-1])
+				must(t, err)
+			case 'x':
+				l, _ := st.LotByCode(ctx, 1, code)
+				_, err = st.MoveLot(ctx, 1, l.ID, func(_ *sql.Tx, l *Lot) error { l.Quantity -= q; return nil })
 				must(t, err)
 			case '=':
 				l, _ := st.LotByCode(ctx, 1, code)
@@ -344,6 +353,70 @@ func TestLotQuantityFollowsItsProductions(t *testing.T) {
 		if l, _ := st.LotByCode(ctx, 1, c.code); l.Quantity != c.want {
 			t.Errorf("%v %s produced into %s: %v, want %v", c.q, c.uom, c.code, l.Quantity, c.want)
 		}
+	}
+}
+
+// A movement counts in its lot by the unit the lot had when it was recorded:
+// the lot's unit corrected later, it can still be taken out, and what is made
+// next goes on from it.
+func TestAMovementCountsByTheUnitItWasRecordedIn(t *testing.T) {
+	st, _ := testStore(t)
+	ctx := context.Background()
+	order := lotOrder(t, st, "U")
+	lot := func(code string) *Lot {
+		l, err := st.LotByCode(ctx, 1, code)
+		must(t, err)
+		return l
+	}
+	link := func(kind, code, uom string, q float64) (*LotLinkView, error) {
+		return st.AddLink(ctx, 1, &LinkInput{Kind: kind, OrderID: order, LotCode: code, Quantity: q, UOM: uom}, "op")
+	}
+	unit := func(code, uom string) {
+		_, _, err := st.ChangeLot(ctx, 1, lot(code).ID, &Lot{UOM: uom, given: map[string]bool{"uom": true}}, false)
+		must(t, err)
+	}
+	quantity := func(when, code string, want float64) {
+		t.Helper()
+		if l := lot(code); l.Quantity != want {
+			t.Errorf("%s: %v, want %v", when, l.Quantity, want)
+		}
+	}
+	wrong, err := link(LinkProduced, "C", "kg", 100)
+	must(t, err)
+	unit("C", "pz")
+	_, err = st.DeleteLink(ctx, 1, wrong.ID)
+	must(t, err)
+	quantity("made in kg, corrected, taken out", "C", 0)
+	_, err = link(LinkProduced, "C", "pz", 100)
+	must(t, err)
+	quantity("made again in pz", "C", 100)
+
+	_, err = st.SaveLot(ctx, 1, 0, &Lot{Code: "D", Quantity: 100, UOM: "kg"})
+	must(t, err)
+	_, err = link(LinkProduced, "D", "kg", 120)
+	must(t, err)
+	unit("D", "pz")
+	_, err = link(LinkProduced, "D", "pz", 50)
+	must(t, err)
+	quantity("120 made, corrected, 50 more", "D", 170)
+
+	// What was consumed of it, in the unit of then or in the one it has now.
+	_, err = link(LinkConsumed, "D", "pz", 30)
+	must(t, err)
+	unit("D", "kg")
+	if _, err = link(LinkConsumed, "D", "kg", 141); conflictCode(err) != LotShort {
+		t.Errorf("141 of the 140 left: %v", err)
+	}
+	unit("D", "l")
+	if _, err = link(LinkConsumed, "D", "l", 141); conflictCode(err) != LotShort {
+		t.Errorf("141 of the 140 left, corrected again: %v", err)
+	}
+	if _, err = link(LinkConsumed, "D", "kg", 5); err != nil {
+		t.Errorf("another unit: %v", err)
+	}
+	unit("D", "kg")
+	if _, err = link(LinkConsumed, "D", "kg", 136); conflictCode(err) != LotShort {
+		t.Errorf("136 of the 135 left: %v", err)
 	}
 }
 
@@ -454,6 +527,10 @@ func TestDeleteLink(t *testing.T) {
 	// Nor does it leave with its lot.
 	if _, _, err = st.DeleteLot(ctx, 1, b.LotID); conflictCode(err) != LinkInBatch {
 		t.Errorf("the lot of a batch record: %v", err)
+	}
+	// Nor with its order.
+	if err = st.DeleteOrder(ctx, 1, order); conflictCode(err) != LinkInBatch {
+		t.Errorf("the order of a batch record: %v", err)
 	}
 	dbExec(t, conn, `DELETE FROM batch_materials`)
 	if _, _, err = st.DeleteLot(ctx, 2, b.LotID); err != ErrNotFound {

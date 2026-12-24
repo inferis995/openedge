@@ -319,7 +319,7 @@ func (s *Store) changeLot(ctx context.Context, org int, cur, l *Lot, allow func(
 			return nil, nil, err
 		}
 	}
-	return s.writeLot(ctx, org, cur.ID, true, func(to *Lot) error {
+	return s.writeLot(ctx, org, cur.ID, true, func(_ *sql.Tx, to *Lot) error {
 		if to.Status != cur.Status {
 			return lotMoved(to.Status)
 		}
@@ -335,11 +335,12 @@ func (s *Store) changeLot(ctx context.Context, org int, cur, l *Lot, allow func(
 }
 
 // MoveLot changes a lot held until it is written: change gets it as it is
-// and alters what is to change (its state, its quantity, its notes).
-func (s *Store) MoveLot(ctx context.Context, org int, id int64, change func(l *Lot) error) (*Lot, error) {
-	saved, _, err := s.writeLot(ctx, org, id, false, func(l *Lot) error {
+// and alters what is to change (its state, its quantity, its notes). What it
+// writes with tx stands or falls with the lot.
+func (s *Store) MoveLot(ctx context.Context, org int, id int64, change func(tx *sql.Tx, l *Lot) error) (*Lot, error) {
+	saved, _, err := s.writeLot(ctx, org, id, false, func(tx *sql.Tx, l *Lot) error {
 		l.Custom = nil
-		if err := change(l); err != nil {
+		if err := change(tx, l); err != nil {
 			return err
 		}
 		return checkLot(l)
@@ -350,7 +351,7 @@ func (s *Store) MoveLot(ctx context.Context, org int, id int64, change func(l *L
 // writeLot writes a lot changed by change, which gets it as it is, held.
 // Custom values are written when change gives some. counted: somebody counted
 // the quantity given. was is the lot before.
-func (s *Store) writeLot(ctx context.Context, org int, id int64, counted bool, change func(l *Lot) error) (saved, was *Lot, err error) {
+func (s *Store) writeLot(ctx context.Context, org int, id int64, counted bool, change func(tx *sql.Tx, l *Lot) error) (saved, was *Lot, err error) {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, nil, err
@@ -361,14 +362,15 @@ func (s *Store) writeLot(ctx context.Context, org int, id int64, counted bool, c
 		return nil, nil, notFound(err)
 	}
 	l := *was
-	if err = change(&l); err != nil {
+	if err = change(tx, &l); err != nil {
 		return nil, nil, err
 	}
-	// A lot counted before all it was registered with is made: what is still
-	// to be made of it is what the count leaves.
+	// A lot counted owes nothing. Counted before all it was registered with
+	// is made: what is still to be made of it is what the count leaves.
 	if _, err = tx.ExecContext(ctx, `UPDATE lots l SET code=$2, item=$3, kind=$4, quantity=$5, uom=$6, supplier=$7, status=$8, notes=$9,
 		custom = CASE WHEN $10 THEN $11::jsonb ELSE custom END, production_date=$12::date, expiry_date=$13::date,
-		registered = CASE WHEN $14 AND `+madeInto+` < registered THEN GREATEST(0, registered + $5 - quantity) ELSE registered END
+		registered = CASE WHEN $14 AND `+madeInto+` < registered THEN GREATEST(0, registered + $5 - quantity + owed) ELSE registered END,
+		owed = CASE WHEN $14 THEN 0 ELSE owed END
 		WHERE id = $1`, id, l.Code, l.Item, l.Kind, l.Quantity, l.UOM, l.Supplier, l.Status, l.Notes,
 		l.Custom != nil, customfields.Encode(l.Custom), dateArg(l.ProductionDate), dateArg(l.ExpiryDate), counted); err != nil {
 		return nil, nil, lotSaved(err, l.Code)
@@ -381,8 +383,7 @@ func (s *Store) writeLot(ctx context.Context, org int, id int64, counted bool, c
 }
 
 // madeInto is what was produced into a lot l, in its unit.
-const madeInto = `(SELECT COALESCE(SUM(k.quantity), 0) FROM lot_links k WHERE k.lot_id = l.id AND k.kind = 'produced'
-	AND (k.uom = '' OR l.uom = '' OR LOWER(k.uom) = LOWER(l.uom)))`
+const madeInto = `(SELECT COALESCE(SUM(k.quantity), 0) FROM lot_links k WHERE k.lot_id = l.id AND k.kind = 'produced' AND k.counts)`
 
 // lotNow is a lot just written; who follows its state is told when it moved.
 func (s *Store) lotNow(ctx context.Context, org int, id int64, previous string) (*Lot, error) {
@@ -579,17 +580,17 @@ func (s *Store) link(ctx context.Context, tx *sql.Tx, org int, in *LinkInput, lo
 	if err != nil {
 		return 0, notFound(err)
 	}
-	var linked float64
-	if err = tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(quantity), 0) FROM lot_links WHERE lot_id = $1 AND kind = $2
-		AND (uom = '' OR $3 = '' OR LOWER(uom) = LOWER($3))`, lot.ID, in.Kind, lot.UOM).Scan(&linked); err != nil {
-		return 0, err
-	}
 	same := sameUnit(in.UOM, lot.UOM)
 	override := ""
 	if in.Kind == LinkConsumed {
-		left := lot.Quantity - linked
-		if lot.Quantity <= 0 || !same {
-			left = math.Inf(1) // nothing to compare with
+		left := math.Inf(1) // nothing to compare with
+		if lot.Quantity > 0 && same {
+			var used float64
+			if err = tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(quantity), 0) FROM lot_links WHERE lot_id = $1 AND kind = 'consumed'
+				AND (counts OR LOWER(uom) = LOWER($2))`, lot.ID, lot.UOM).Scan(&used); err != nil {
+				return 0, err
+			}
+			left = lot.Quantity - used
 		}
 		if err = consumable(lot, in.Quantity, left, today); err != nil {
 			if in.Override == "" || !in.Quality {
@@ -597,18 +598,14 @@ func (s *Store) link(ctx context.Context, tx *sql.Tx, org int, in *LinkInput, lo
 			}
 			override = in.Override
 		}
-	} else if same && (lot.Quantity > 0 || linked <= 0 || lot.Status == "scrapped" || lot.Status == "returned") {
-		// Filled in several times, a lot holds all of it: what is made goes
-		// into what it was registered with first, then adds to it. (One that
-		// had some and now has 0 is one nobody knows the quantity of.)
-		if _, err = tx.ExecContext(ctx, `UPDATE lots SET quantity = quantity + GREATEST(0, $2::float8 + $3 - registered) - GREATEST(0, $2 - registered)
-			WHERE id = $1`, lot.ID, linked, in.Quantity); err != nil {
+	} else if same {
+		if err = putIn(ctx, tx, lot.ID, in.Quantity); err != nil {
 			return 0, err
 		}
 	}
 	var id int64
-	err = tx.QueryRowContext(ctx, `INSERT INTO lot_links (org_id, kind, lot_id, order_id, quantity, uom, by_user, override_reason)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, org, in.Kind, lot.ID, in.OrderID, in.Quantity, in.UOM, by, override).Scan(&id)
+	err = tx.QueryRowContext(ctx, `INSERT INTO lot_links (org_id, kind, lot_id, order_id, quantity, uom, by_user, override_reason, counts)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`, org, in.Kind, lot.ID, in.OrderID, in.Quantity, in.UOM, by, override, same).Scan(&id)
 	return id, err
 }
 
@@ -743,14 +740,32 @@ func (s *Store) DeleteLink(ctx context.Context, org int, id int64) (*LotLinkView
 	return v, tx.Commit()
 }
 
+// putIn puts what is being produced into a lot, held, in its unit. Filled in
+// several times, it holds all of it: what is made goes into what it was
+// registered with first, then adds to it. One that had some and now has 0 is
+// one nobody knows the quantity of, unless quality took it all or it owes some.
+func putIn(ctx context.Context, tx *sql.Tx, lot int64, quantity float64) error {
+	return moveQuantity(ctx, tx, `SELECT l.id, GREATEST(0, m.made + $2::float8 - l.registered) - GREATEST(0, m.made - l.registered) AS more
+		FROM lots l, LATERAL (SELECT `+madeInto+` AS made) m
+		WHERE l.id = $1 AND (m.made <= 0 OR `+known+`)`, lot, quantity)
+}
+
 // takeOut takes productions about to be removed (where, of lot_links k) out
 // of their lots, which the caller holds: the reverse of recording them.
 func takeOut(ctx context.Context, tx *sql.Tx, where string, id int64) error {
-	_, err := tx.ExecContext(ctx, `UPDATE lots l SET quantity = GREATEST(0, l.quantity - GREATEST(0, m.made - l.registered) + GREATEST(0, m.made - m.gone - l.registered))
-		FROM (SELECT l.id, `+madeInto+` AS made, g.gone FROM lots l JOIN (SELECT k.lot_id, SUM(k.quantity) AS gone
-			FROM lot_links k JOIN lots l ON l.id = k.lot_id WHERE `+where+` AND k.kind = 'produced'
-			AND (k.uom = '' OR l.uom = '' OR LOWER(k.uom) = LOWER(l.uom)) GROUP BY k.lot_id) g ON g.lot_id = l.id) m
-		WHERE m.id = l.id`, id)
+	return moveQuantity(ctx, tx, `SELECT l.id, GREATEST(0, m.made - g.gone - l.registered) - GREATEST(0, m.made - l.registered) AS more
+		FROM (SELECT k.lot_id, SUM(k.quantity) AS gone FROM lot_links k WHERE `+where+` AND k.kind = 'produced' AND k.counts GROUP BY k.lot_id) g
+		JOIN lots l ON l.id = g.lot_id, LATERAL (SELECT `+madeInto+` AS made) m WHERE `+known, id)
+}
+
+// known: how much there is of a lot l is known.
+const known = `(l.quantity > 0 OR l.owed > 0 OR l.status IN ('scrapped','returned'))`
+
+// moveQuantity adds to lots what changes answers (id, more): below zero, the
+// lot owes it.
+func moveQuantity(ctx context.Context, tx *sql.Tx, changes string, args ...interface{}) error {
+	_, err := tx.ExecContext(ctx, `UPDATE lots l SET quantity = GREATEST(0, l.quantity - l.owed + c.more),
+		owed = GREATEST(0, l.owed - l.quantity - c.more) FROM (`+changes+`) c WHERE c.id = l.id`, args...)
 	return err
 }
 
