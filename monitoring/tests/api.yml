@@ -144,3 +144,51 @@ tests:
       - expr: *firing
         eval_time: 170m
         exp_samples: []
+
+  - name: notifications given up, waiting, and delivered
+    interval: 1m
+    input_series:
+      - series: 'openedge_notifications_total{job="openedge-api", channel="email", result="failed"}'
+        values: '0x29 1x200'
+      - series: 'openedge_notifications_total{job="openedge-api", channel="email", result="retry"}'
+        values: '0x9 5x220'
+      - series: 'openedge_notifications_total{job="openedge-api", channel="teams", result="sent"}'
+        values: '0+1x230'
+      - series: 'openedge_notifications_pending{job="openedge-api", channel="email"}'
+        values: '0x9 2x20 0x200'
+      - series: 'openedge_notifications_pending{job="openedge-api", channel="teams"}'
+        values: '0x9 3x5 0x215'
+    promql_expr_test:
+      - expr: &bychannel sum by (alertname, channel) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 20m
+        exp_samples: []
+      - expr: *bychannel
+        eval_time: 28m
+        exp_samples: [{labels: '{alertname="NotificationsWaiting", channel="email"}', value: 1}]
+      - expr: *bychannel
+        eval_time: 40m
+        exp_samples: [{labels: '{alertname="NotificationsNotDelivered", channel="email"}', value: 1}]
+      - expr: *bychannel
+        eval_time: 100m
+        exp_samples: []
+
+  - name: more live values than core-api can handle, and a defect it caught
+    interval: 1m
+    input_series:
+      - series: 'openedge_live_values_dropped_total{job="openedge-api"}'
+        values: '0x9 0+600x30 18000x200'
+      - series: 'openedge_panics_recovered_total{job="openedge-api", where="websocket"}'
+        values: '_x99 1x140'
+    promql_expr_test:
+      - expr: sum by (alertname, where) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 12m
+        exp_samples: []
+      - expr: sum by (alertname, where) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 30m
+        exp_samples: [{labels: '{alertname="LiveValuesDropped"}', value: 1}]
+      - expr: sum by (alertname, where) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 105m
+        exp_samples: [{labels: '{alertname="InternalErrorRecovered", where="websocket"}', value: 1}]
+      - expr: sum by (alertname, where) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 170m
+        exp_samples: []

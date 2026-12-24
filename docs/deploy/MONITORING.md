@@ -296,6 +296,33 @@ minuto di tentativi. Sono intere nel log di core-api, e il log ruota: salvarle
 subito con `docker logs openedge-core-api 2>&1 | grep 'AUDIT RECORD NOT STORED' > audit-mancanti.log`.
 Poi guardare perché: database fermo o disco pieno.
 
+#### NotificationsNotDelivered
+
+Notifiche di allarme di OpenEdge (email, Telegram, Teams…) abbandonate: dopo
+quattro ore di tentativi, o perché erano troppe in un minuto. L'etichetta
+`channel` dice il canale; Impostazioni → Sistema → Notifiche dice l'ultimo
+errore. Corretto il canale, provarlo con «Invia una prova» e controllare nella
+pagina degli allarmi quelli ancora aperti: chi doveva saperlo non lo sa.
+
+#### NotificationsWaiting
+
+Un canale non risponde da un quarto d'ora. Le notifiche restano in coda nel
+database e vengono ritentate per quattro ore: Impostazioni → Sistema →
+Notifiche dice l'errore. Di solito è il server di posta, una password scaduta
+o il server che non esce su Internet.
+
+#### LiveValuesDropped
+
+Arrivano più valori di quanti core-api ne riesca a mostrare: le pagine in tempo
+reale ne saltano alcuni, lo storico li ha tutti. Aumentare la CPU del server o
+gli intervalli di lettura dei gateway più veloci.
+
+#### InternalErrorRecovered
+
+Un errore di programmazione che prima avrebbe fermato core-api: il lavoro
+interrotto è ripartito da solo. È da segnalare con il suo dettaglio:
+`docker logs openedge-core-api 2>&1 | grep 'recovered from a panic' > errore.txt`.
+
 ### Storico
 
 #### HistorianDown

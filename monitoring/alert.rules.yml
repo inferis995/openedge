@@ -326,6 +326,50 @@ groups:
           description: "{{ $value | humanize }} records were not stored in the last hour. They are complete in core-api's log: save it before it is rotated away."
           runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#auditrecordsnotstored"
 
+      # OpenEdge's own notifications (email, Telegram, Teams…), the ones that
+      # carry the plant's alarms: not the ones Alertmanager sends.
+      - alert: NotificationsNotDelivered
+        expr: |
+          sum by (channel) (increase(openedge_notifications_total{result=~"failed|dropped"}[1h])) > 0
+          or sum by (channel) (openedge_notifications_total{result=~"failed|dropped"} > 0 unless openedge_notifications_total offset 1h) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "Alarm notifications were not delivered: {{ $labels.channel }}"
+          description: "{{ $value | humanize }} notifications of the last hour were given up. Settings → System → Notifications says why."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#notificationsnotdelivered"
+
+      - alert: NotificationsWaiting
+        expr: openedge_notifications_pending > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Alarm notifications are waiting: {{ $labels.channel }}"
+          description: "{{ $value | humanize }} notifications have been waiting for 15 minutes. They are tried again for four hours, then given up."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#notificationswaiting"
+
+      - alert: LiveValuesDropped
+        expr: rate(openedge_live_values_dropped_total[5m]) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Live pages are behind the plant"
+          description: "core-api leaves out {{ $value | humanize }} live values per second: more arrive than it can handle. The history is complete."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#livevaluesdropped"
+
+      - alert: InternalErrorRecovered
+        expr: |
+          sum by (where) (increase(openedge_panics_recovered_total[1h])) > 0
+          or sum by (where) (openedge_panics_recovered_total > 0 unless openedge_panics_recovered_total offset 1h) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "A defect of OpenEdge was caught: {{ $labels.where }}"
+          description: "The work it interrupted was started again. The details for a report are in core-api's log."
+          runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#internalerrorrecovered"
+
   # ── Historian ───────────────────────────────────────────────────────────────
   # The service that stores the plant's values. If it stops, nothing else looks
   # wrong: the hole is found weeks later, by whoever opens a trend.
