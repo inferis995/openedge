@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowDown, ArrowUp, Eye, EyeOff, Trash2 } from '@/components/icons';
 import { IconButton } from '@/components/ui/icon-button';
+import { NONE } from '@/lib/trendFormat';
 import { cn } from '@/lib/utils';
 import { PenStroke } from './chart/PenStroke';
 import { colorOf, type ChartPen } from './chart/scene';
@@ -66,7 +67,7 @@ function Measured({ pen, ...p }: PenTableProps & { pen: ChartPen }) {
             <Figure name="A" value={m.a} />
             <Figure name="B" value={m.b} />
             {both && <Figure name={t('trendPage.col_delta')} value={m.delta} />}
-            {both && <Figure name={t('trendPage.col_slope')} value={`${m.slope} ${pen.tag.unit}/h`} />}
+            {both && <Figure name={t('trendPage.col_slope')} value={m.slope === NONE ? NONE : `${m.slope} ${pen.tag.unit}/h`} />}
             {both && <Figure name={t('trendPage.col_between')} value={m.average} />}
         </dl>
     );

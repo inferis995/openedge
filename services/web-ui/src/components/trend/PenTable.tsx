@@ -30,6 +30,7 @@ export interface PenTableProps {
     measure: Measure;
     /** Between A and B, from the server. */
     between: ReadonlyMap<number, HistoryAnalysis> | undefined;
+    betweenError: boolean;
     scales: () => Scene | null;
     onPen: (id: number, c: Partial<Omit<PenView, 'id'>>) => void;
     onScale: (key: string, m: ScaleMode | null) => void;

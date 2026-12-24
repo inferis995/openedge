@@ -95,6 +95,7 @@
     "link_failed": "The link could not be copied: it is in the address bar",
     "save_picture": "Save as image",
     "print": "Print",
+    "picture_making": "Making the image…",
     "picture_failed": "The image could not be made",
     "made_at": "Made {{time}}",
     "full_on": "Full screen",

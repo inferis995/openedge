@@ -80,7 +80,7 @@ describe('the figures of a pen', () => {
         times: [T0, T0 + 4 * H], columns: { value: [20, 28] }, quality: [0, 0], known_until: T0 + 4 * H,
     }, { start: T0, end: T0 + 5 * H })]]);
     const props = (o: Partial<PenTableProps>) => ({
-        stage, spec: { lang: 'it', layout: 'unit', pens: [pen()], words: { on: 'acceso', off: 'spento' } }, measure: { a: null, b: null }, between: undefined, stats: undefined,
+        stage, spec: { lang: 'it', layout: 'unit', pens: [pen()], words: { on: 'acceso', off: 'spento' } }, measure: { a: null, b: null }, between: undefined, betweenError: false, stats: undefined,
         statsError: false, scales: () => null, ...o,
     }) as unknown as PenTableProps;
 
@@ -91,7 +91,9 @@ describe('the figures of a pen', () => {
     it('are not made up where there is no value, or for a state', () => {
         expect(measured(props({ measure: { a: T0 + H, b: T0 + 4.5 * H } }), pen())).toMatchObject({ a: '22,0', b: '–', delta: '–', slope: '–' });
         expect(measured(props({ measure: { a: T0, b: T0 + 4 * H } }), pen('INT'))).toMatchObject({ delta: '+8,0' });
-        expect(measured(props({ measure: { a: T0, b: null } }), pen())).toMatchObject({ a: '20,0', b: '–', delta: '–' });
+        expect(measured(props({ measure: { a: T0, b: null } }), pen())).toMatchObject({ a: '20,0', b: '–', delta: '–', average: '–' });
+        const measure = { a: T0, b: T0 + H };
+        expect([measured(props({ measure }), pen()).average, measured(props({ measure, betweenError: true }), pen()).average]).toEqual(['…', '–']);
         expect(penFigures(props({}), pen('BOOL')).window).toEqual({ min: '–', average: '–', max: '–' });
     });
     it('say when they are being asked for, and when they did not come', () => {
@@ -99,6 +101,7 @@ describe('the figures of a pen', () => {
         expect(penFigures(props({ statsError: true }), pen()).window.average).toBe('–');
         const stats = new Map([[1, { min: 1, average: 2.25, max: 3 }]]) as unknown as PenTableProps['stats'];
         expect(penFigures(props({ stats }), pen()).window).toEqual({ min: '1,0', average: '2,3', max: '3,0' });
+        expect(penFigures(props({ stats }), { ...pen(), id: 2 }).window.min).toBe('…'); // a pen just added
     });
     it('have the scale it is drawn on, and say when it is of others too', () => {
         const other = (o: Partial<ChartPen>) => penFigures(props({ spec: { ...props({}).spec, pens: [pen(), { ...pen(), id: 2, ...o }] } }), pen()).shares;

@@ -59,7 +59,7 @@ export function drawPicture(spec: ChartSpec, data: SceneData, shades: Shade[], s
     ctx.restore();
 
     const right = [WIDTH - MARGIN - 320, WIDTH - MARGIN - 180, WIDTH - MARGIN - 40];
-    [text.columns.min, text.columns.average, text.columns.max].forEach((s, i) => write(s, right[i], table, FONT, theme.muted, 'right'));
+    if (stats) [text.columns.min, text.columns.average, text.columns.max].forEach((s, i) => write(s, right[i], table, FONT, theme.muted, 'right'));
     pens.forEach((p, i) => {
         const y = table + ROW * (i + 1), s = stats?.get(p.id);
         ctx.strokeStyle = colorOf(theme, p.slot);
@@ -72,7 +72,7 @@ export function drawPicture(spec: ChartSpec, data: SceneData, shades: Shade[], s
         ctx.font = FONT;
         write(fitted(ctx, text.paths(p.id), right[0] - 90 - x), x, y, FONT, theme.muted);
         const figure = (v: number | null | undefined) => (isState(p.tag) || v === null || v === undefined ? NONE : `${formatValue(v, p.tag.decimals, spec.lang)} ${p.tag.unit}`);
-        [s?.min, s?.average, s?.max].forEach((v, k) => write(figure(v), right[k], y, FONT, theme.text, 'right'));
+        if (stats) [s?.min, s?.average, s?.max].forEach((v, k) => write(figure(v), right[k], y, FONT, theme.text, 'right'));
     });
     return canvas;
 }

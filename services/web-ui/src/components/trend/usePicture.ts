@@ -12,13 +12,16 @@ import { drawPicture, printPicture, toBlob } from './picture';
 
 /** The chart as a picture to keep, or on paper. */
 export function usePicture({ spec, stage, marks, stats, title, paths }: {
-    spec: ChartSpec; stage: Stage; marks: Mark[]; stats: ReadonlyMap<number, HistoryAnalysis> | undefined; title: string; paths: (id: number) => string;
+    spec: ChartSpec; stage: Stage; marks: Mark[]; stats: () => Promise<ReadonlyMap<number, HistoryAnalysis> | undefined>; title: string; paths: (id: number) => string;
 }) {
     const { t } = useTranslation();
     const { tz, lang } = spec;
-    const draw = () => {
+    /** Its figures are waited for: a picture is looked at when there is nobody left to ask. */
+    const draw = async () => {
+        const waiting = toast.loading(t('trendPage.picture_making'));
+        const figures = await stats().finally(() => toast.dismiss(waiting));
         const { from, to } = stage.window;
-        return drawPicture(spec, stage, marks.filter(m => m.kind === 'note' && m.to !== null).map(m => ({ from: m.from, to: m.to ?? m.from })), stats, {
+        return drawPicture(spec, stage, marks.filter(m => m.kind === 'note' && m.to !== null).map(m => ({ from: m.from, to: m.to ?? m.from })), figures, {
             title, paths, subtitle: `${formatWindow(from, to, tz, lang)}, ${tz} (${zoneOf(to, tz, lang)})`,
             made: t('trendPage.made_at', { time: formatInstant(serverNow(), tz, lang, 'minute') }),
             columns: { min: t('trendPage.col_min'), average: t('trendPage.col_average'), max: t('trendPage.col_max') },
@@ -30,9 +33,9 @@ export function usePicture({ spec, stage, marks, stats, title, paths }: {
             try {
                 const { year, month, day, hour, minute } = toWall(stage.window.to, tz);
                 const until = [year, month, day, hour, minute].map(n => String(n).padStart(2, '0')).join('-');
-                saveBlob(await toBlob(draw()), `${title.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}-${until}.png`);
+                saveBlob(await toBlob(await draw()), `${title.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}-${until}.png`);
             } catch { failed(); }
         },
-        print: () => { try { printPicture(draw(), title); } catch { failed(); } },
+        print: async () => { try { printPicture(await draw(), title); } catch { failed(); } },
     };
 }

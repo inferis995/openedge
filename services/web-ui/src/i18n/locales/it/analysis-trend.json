@@ -95,6 +95,7 @@
     "link_failed": "Il collegamento non si è potuto copiare: è nella barra degli indirizzi",
     "save_picture": "Salva come immagine",
     "print": "Stampa",
+    "picture_making": "Preparo l'immagine…",
     "picture_failed": "L'immagine non si è potuta creare",
     "made_at": "Creato {{time}}",
     "full_on": "Schermo intero",

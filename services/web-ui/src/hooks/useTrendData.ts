@@ -63,7 +63,7 @@ export async function ask(pens: TrendQuestion['pens'], w: Window, points: number
 const SILENCE = 5000;
 
 /** How often a live window is asked again, for the intervals to stay right. */
-const renewal = (span: number) => Math.min(600_000, Math.max(60_000, span / 500));
+export const renewal = (span: number) => Math.min(600_000, Math.max(60_000, span / 500));
 
 /** The readings of a trend: asked for, kept up to date, and followed live. */
 export function useTrendData({ orgId, pens, period, live, compare = 'off', points, tz: given, ahead = 0 }: TrendQuestion): TrendData {

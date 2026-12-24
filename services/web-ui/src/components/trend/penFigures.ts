@@ -22,7 +22,7 @@ export function penFigures(p: PenTableProps, pen: ChartPen) {
     const { spec, stats } = p, { lang } = spec, d = pen.tag.decimals;
     const state = isState(pen.tag);
     const s = stats?.get(pen.id), o = p.otherStats?.get(pen.id);
-    const number = (v: number | null | undefined) => (state ? NONE : v === undefined && !stats ? (p.statsError ? NONE : '…') : formatValue(v, d, lang));
+    const number = (v: number | null | undefined) => (state ? NONE : v === undefined && !p.statsError ? '…' : formatValue(v, d, lang));
     const all = (x: HistoryAnalysis | undefined) => ({ min: number(x?.min), average: number(x?.average), max: number(x?.max) });
     const own: [number, number] | null = pen.tag.range_min !== undefined && pen.tag.range_max !== undefined ? [pen.tag.range_min, pen.tag.range_max] : null;
     const keyOf = (x: ChartPen) => scaleKey({ id: x.id, unit: x.tag.unit, own: x.own }, spec.layout), key = keyOf(pen);
@@ -36,7 +36,7 @@ export function penFigures(p: PenTableProps, pen: ChartPen) {
 const HOUR = 3600e3;
 
 /** At the two measuring cursors: the values, how much it went from one to the other, how fast, and the server's average between them. */
-export function measured({ stage, spec, measure: { a, b }, between }: PenTableProps, pen: ChartPen) {
+export function measured({ stage, spec, measure: { a, b }, between, betweenError }: PenTableProps, pen: ChartPen) {
     const trace = stage.traces.get(pen.id), d = pen.tag.decimals;
     const at = (x: number | null) => (x === null ? null : valueAt(trace, x));
     const va = at(a), vb = at(b);
@@ -47,6 +47,6 @@ export function measured({ stage, spec, measure: { a, b }, between }: PenTablePr
         a: text(va), b: text(vb),
         delta: delta === null ? NONE : `${delta > 0 ? '+' : ''}${formatValue(delta, d, spec.lang)}`,
         slope: delta === null || !hours ? NONE : formatValue(delta / hours, d, spec.lang),
-        average: isState(pen.tag) ? NONE : formatValue(between?.get(pen.id)?.average, d, spec.lang),
+        average: isState(pen.tag) || !hours ? NONE : between || betweenError ? formatValue(between?.get(pen.id)?.average, d, spec.lang) : '…',
     };
 }

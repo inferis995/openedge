@@ -135,7 +135,7 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
     const { under } = data;
     const other = useMemo(() => (view.compare !== 'off' && under && answer ? { from: Math.round(under(answer.start)), to: Math.round(under(answer.end)) } : null), [view.compare, under, answer]);
     const otherStats = useTrendStats(orgId, asked, other, 'other');
-    const between = useTrendStats(orgId, asked, useSettled(measure.a, measure.b), 'between');
+    const between = useTrendStats(orgId, asked, useSettled(measure.a, measure.b), 'between', false);
     const span = useSpan(orgId, ids);
 
     // ── What is done ────────────────────────────────────────────────────────
@@ -193,7 +193,7 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
         const ok = await copyText(`${window.location.origin}${window.location.pathname}?${still}`);
         if (ok) toast.success(t('trendPage.link_copied')); else toast.error(t('trendPage.link_failed'));
     };
-    const picture = usePicture({ spec, stage, marks, stats: stats.stats, title: opened?.name ?? t('trendPage.title'), paths });
+    const picture = usePicture({ spec, stage, marks, stats: stats.exact, title: opened?.name ?? t('trendPage.title'), paths });
 
     // ── The page ────────────────────────────────────────────────────────────
     const empty = !view.pens.length;
@@ -231,12 +231,12 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
             { id: 'link', label: t('trendPage.copy_link'), icon: Link2, onSelect: () => void share(), disabled: empty },
             { id: 'note', label: t('trendPage.note_add'), icon: MessageSquarePlus, onSelect: () => newNote(), disabled: empty },
             { id: 'png', label: t('trendPage.save_picture'), icon: Picture, onSelect: () => void picture.save(), disabled: empty },
-            { id: 'print', label: t('trendPage.print'), icon: Printer, onSelect: picture.print, disabled: empty },
+            { id: 'print', label: t('trendPage.print'), icon: Printer, onSelect: () => void picture.print(), disabled: empty },
             !phone && { id: 'help', label: t('trendPage.help'), icon: HelpCircle, onSelect: () => setHelp(true) },
         ]} />
     );
     const table: PenTableProps = {
-        stage, spec, tags: data.tags, paths, stats: stats.stats, statsError: !!(stats.error ?? data.error), otherStats: otherStats.stats, measure, between: between.stats, scales: scene,
+        stage, spec, tags: data.tags, paths, stats: stats.stats, statsError: !!(stats.error ?? data.error), otherStats: otherStats.stats, measure, between: between.stats, betweenError: !!between.error, scales: scene,
         onPen: changePen, onScale: (key, mode) => dispatch({ type: 'scale', key, mode }), onRemove: id => dispatch({ type: 'remove', ids: [id] }),
         onMove: (id, to) => dispatch({ type: 'move', id, to }), onHighlight: setHighlighted,
     };
