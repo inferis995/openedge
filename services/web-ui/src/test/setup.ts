@@ -27,3 +27,12 @@ Object.defineProperty(window, 'matchMedia', {
         dispatchEvent: vi.fn(),
     })),
 })
+
+// The application waits for its strings before it draws (main.tsx); a test that
+// imports them finds both languages loaded.
+vi.mock('@/i18n', async (importOriginal) => {
+    const mod = await importOriginal<typeof import('@/i18n')>()
+    await mod.i18nReady
+    await mod.default.loadLanguages(['en', 'it'])
+    return mod
+})

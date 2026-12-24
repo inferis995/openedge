@@ -17,6 +17,11 @@ export type Level = 'high' | 'medium' | 'low';
 export interface Ref { source: string; ref: string; uncertain?: boolean; note?: string }
 export interface Source { key: string; title: string; url?: string; note?: Text; uncertain?: boolean }
 export interface Domain { key: string; name: Text; description?: Text }
+/** Entity types of D.Lgs. 138/2024: a catalog may ask some questions to one only (acn_base). */
+export type EntityType = 'important' | 'essential';
+export interface Measure { key: string; name: Text }
+/** Where in OpenEdge the evidence of a requirement is; module empty: a page that is always there. */
+export interface EvidenceLink { module?: string; page: string; label: Text }
 
 export interface Question {
     id: string;
@@ -33,6 +38,9 @@ export interface Question {
     cost: 'low' | 'medium' | 'high';
     uncertain?: boolean;
     custom?: boolean;
+    measure?: string;
+    applies_to?: EntityType[];
+    openedge_evidence?: EvidenceLink[];
 }
 
 export interface Framework {
@@ -45,11 +53,18 @@ export interface Framework {
     sources: Source[];
     domains: Domain[];
     questions: Question[];
+    measures?: Measure[];
+    score_note?: Text;
+    text_note?: Text;
+    entity_type?: EntityType;
 }
 
 export interface FrameworkSummary {
     key: string; version: string; name: Text; description: Text; zone_scoped: boolean; notes: Text;
     sources: Source[]; domains: Domain[]; questions: number; uncertain: number; custom: number;
+    measures?: number; score_note?: Text;
+    /** Questions per entity type, for a catalog whose questions depend on it. */
+    by_entity?: Record<EntityType, number>;
 }
 
 export interface Scope { site_ids: number[]; area_ids: number[]; lines: string[]; description?: string }
@@ -85,7 +100,9 @@ export interface Tally {
 export interface DomainScore extends Tally { key: string; name: Text }
 export interface FRLevel extends Tally { fr: string; name: Text; sl_target: number; sl_achieved: number }
 export interface ZoneScore extends Tally { zone_id: number; name: string; sl_target: number; frs: FRLevel[] }
-export interface FrameworkScore extends Tally { key: string; version: string; name: Text; domains: DomainScore[]; zones?: ZoneScore[] }
+/** The requirements of a baseline by their answer (acn_base): met out of 87 or 116. */
+export interface Requirements { total: number; met: number; partial: number; not_met: number; na: number; open: number }
+export interface FrameworkScore extends Tally { key: string; version: string; name: Text; domains: DomainScore[]; zones?: ZoneScore[]; requirements?: Requirements }
 
 export interface Gap {
     framework: string; question_id: string; zone_id: number; zone?: string; domain: string; domain_name: Text; text: Text; refs: Ref[];
@@ -133,7 +150,10 @@ export interface Assessment {
     snapshot_id?: number;
     snapshot_hash?: string;
     summary: SummaryFigures;
-    frameworks: { key: string; version: string; name: Text; zone_scoped: boolean; questions: number; latest: string }[];
+    frameworks: {
+        key: string; version: string; name: Text; zone_scoped: boolean; questions: number; latest: string;
+        entity_type?: EntityType; measures?: number; score_note?: Text;
+    }[];
     zones: Zone[];
     created_by: string;
     created_at: string;
@@ -147,6 +167,8 @@ export interface Interview {
     zones: Zone[];
     answers: Answer[];
     score: Score;
+    /** The modules named by the evidence links that are on for the organization (missing in a copy kept by an older version). */
+    evidence_modules?: string[];
 }
 
 export interface AnswerInput {
@@ -200,6 +222,8 @@ export interface OrgOverview {
 export interface Me {
     role: string; global_admin: boolean; home_org_id?: number; org_id?: number; writer?: boolean;
     organizations: { id: number; name: string }[]; assigned: { id: number; name: string }[];
+    /** The organization's entity type in its NIS2 profile; empty when nobody recorded it. */
+    entity_type?: EntityType | '';
 }
 
 export interface Assignment { user_id: number; username: string; full_name: string; role: string; home_org?: string; created_by: string; created_at: string }
@@ -214,6 +238,7 @@ export interface CreateInput {
     method?: string;
     language?: 'it' | 'en';
     assessors?: string[];
+    entity_type?: EntityType;
 }
 
 const h = (org: number | null | undefined) => (org ? { headers: { 'X-Organization-ID': String(org) } } : {});

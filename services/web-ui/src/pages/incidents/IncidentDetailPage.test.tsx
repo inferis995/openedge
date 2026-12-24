@@ -90,6 +90,50 @@ describe('incident page', () => {
         expect(submit.mock.calls[0][2]).toMatchObject({ stage: 'early_warning', protocol: 'CSIRT-42', channel: 'acn_portal', language: 'en' });
     });
 
+    it('asks about personal data and prepares the notification to their authority', async () => {
+        const due = new Date(Date.now() + 52 * 3600 * 1000).toISOString();
+        const x: Incident = { ...incident, significant: false, reports: [], deadlines: [{ stage: 'gdpr', due_at: due, state: 'condition', basis: '', required: false }] };
+        vi.spyOn(incidentsApi, 'get').mockResolvedValue(x);
+        const update = vi.spyOn(incidentsApi, 'update').mockResolvedValue(x);
+        renderPage();
+        expect(await screen.findByText(/Are personal data involved/)).toBeTruthy();
+        // Without an answer nothing asks what happened to them.
+        expect(screen.queryByLabelText('Likely consequences for the people')).toBeNull();
+        fireEvent.change(screen.getByLabelText('Personal data breach?'), { target: { value: 'yes' } });
+        fireEvent.change(screen.getByLabelText('Likely consequences for the people'), { target: { value: 'Identity theft' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(update).toHaveBeenCalled());
+        const body = update.mock.calls[0][2];
+        expect(body.impact).toMatchObject({ personal_data: 'yes', personal_data_consequences: 'Identity theft' });
+        // Times nobody touched are not sent: the fields hold minutes only.
+        expect(body.aware_at).toBeUndefined();
+        expect(body.detected_at).toBeUndefined();
+    });
+
+    it('records the notice to the data protection authority on its own channel', async () => {
+        const due = new Date(Date.now() + 52 * 3600 * 1000).toISOString();
+        vi.spyOn(incidentsApi, 'get').mockResolvedValue({ ...incident, significant: false, deadlines: [{ stage: 'gdpr', due_at: due, state: 'pending', basis: '', required: true }] });
+        const submit = vi.spyOn(incidentsApi, 'submit').mockResolvedValue({ id: 1, stage: 'gdpr', language: 'en', sha256: 'ab'.repeat(32),
+            submitted_at: '', submitted_by: 'Alice', channel: 'garante_portal', protocol: '', recipient: '', note: '', drill: false, created_at: '' });
+        renderPage();
+        await screen.findByRole('heading', { name: /What to send now: Data protection authority/ });
+        expect(screen.getByText(/sends nothing to the data protection authority/)).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: /Record the submission/ }));
+        fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Record' }));
+        await waitFor(() => expect(submit).toHaveBeenCalled());
+        expect(submit.mock.calls[0][2]).toMatchObject({ stage: 'gdpr', channel: 'garante_portal' });
+    });
+
+    it('shows the thresholds the organization set next to the criterion they decide', async () => {
+        const criterion = { ...meta.criteria[0], key: 'acn_service_levels', group: 'acn' as const, text: text('Expected service levels breached?') };
+        vi.spyOn(incidentsApi, 'meta').mockResolvedValue({ ...meta, criteria: [criterion],
+            service_levels: [{ kind: 'service', name: 'Line 1', measure: 'Stop', threshold: '4 hours' }, { kind: 'access', name: 'PLC admins', measure: '', threshold: 'one' }] });
+        renderPage();
+        fireEvent.click(await screen.findByRole('button', { name: 'Assess now' }));
+        expect(await screen.findByText('Line 1')).toBeTruthy();
+        expect(screen.queryByText('PLC admins')).toBeNull();
+    });
+
     it('lets a reporter read but not manage', async () => {
         vi.spyOn(incidentsApi, 'me').mockResolvedValue({ manager: false, member: true, user_id: 2, name: 'Bob' });
         renderPage();

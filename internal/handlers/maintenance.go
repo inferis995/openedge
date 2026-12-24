@@ -183,8 +183,9 @@ func (h *MaintenanceHandler) Delete(c *gin.Context) {
 // "fail open" è la convenzione industriale per i sistemi di alerting.
 //
 // orgID is the alarm's organization: its own windows and the platform's
-// count, another organization's do not. 0 (an event with no organization,
-// on-prem) is silenced by any window, as before.
+// count, another organization's do not. 0 is an event of the platform itself
+// (the database, a backup), or of an organization nobody could tell: only the
+// platform's windows silence it.
 //
 // An organization that switched the maintenance module off is never in
 // maintenance: its windows are kept, but silence nothing until it is back on.
@@ -195,11 +196,14 @@ func IsInMaintenance(db *sql.DB, orgID int) bool {
 	if orgID > 0 && !modules.Enabled(context.Background(), db, orgID, modules.Maintenance) {
 		return false
 	}
+	// A database that hangs must not hold back the notification that says so.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 	var n int
-	err := db.QueryRowContext(context.Background(), `
+	err := db.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM maintenance_windows
 		WHERE NOW() BETWEEN start_at AND end_at
-		  AND ($1 = 0 OR org_id = $1 OR org_id IS NULL)`, orgID).Scan(&n)
+		  AND (org_id = $1 OR org_id IS NULL)`, orgID).Scan(&n)
 	if err != nil {
 		return false
 	}

@@ -1,9 +1,13 @@
-import mqtt, { type MqttClient } from 'mqtt';
+import type { MqttClient } from 'mqtt';
 import { toast } from 'sonner';
 import { mqttCredentialsApi } from '@/api/mqttCredentials';
 import i18n from '@/i18n';
 
 const OFFLINE_TOAST = 'mqtt-offline';
+
+// A third of the application's code: downloaded beside the first page, not
+// before it.
+const loadMqtt = async () => (await import('mqtt')).default;
 
 class MQTTClientService {
     private offlineTimer: ReturnType<typeof setTimeout> | null = null;
@@ -26,7 +30,7 @@ class MQTTClientService {
      * on the broker; the API only issues them to an authenticated session.
      */
     async connect(): Promise<void> {
-        const creds = await mqttCredentialsApi.get();
+        const [creds, mqtt] = await Promise.all([mqttCredentialsApi.get(), loadMqtt()]);
 
         return new Promise((resolve, reject) => {
             const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -122,7 +126,7 @@ export async function connectAuthenticatedMqtt(
     clientIdPrefix: string,
     options: { reconnectPeriod?: number } = {},
 ): Promise<MqttClient> {
-    const creds = await mqttCredentialsApi.get();
+    const [creds, mqtt] = await Promise.all([mqttCredentialsApi.get(), loadMqtt()]);
     unsFilter = creds.uns_filter || '';
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const wsUrl = `${protocol}//${window.location.host}${creds.path}`;

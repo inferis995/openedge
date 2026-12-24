@@ -62,7 +62,15 @@ func (a *alarmSync) submit(job func()) {
 }
 
 func (a *alarmSync) run(stop <-chan struct{}) {
-	a.loadOpen()
+	// Without them, an alarm already filed would be filed again, and its
+	// first row never cleared: nothing is taken from the devices before.
+	for !a.loadOpen() {
+		select {
+		case <-stop:
+			return
+		case <-time.After(5 * time.Second):
+		}
+	}
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	var last time.Time
@@ -84,7 +92,7 @@ func (a *alarmSync) run(stop <-chan struct{}) {
 }
 
 // loadOpen takes back the alarms still open from before a restart.
-func (a *alarmSync) loadOpen() {
+func (a *alarmSync) loadOpen() bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	rows, err := a.d.database.QueryContext(ctx, `
@@ -94,7 +102,7 @@ func (a *alarmSync) loadOpen() {
 		WHERE b.gateway_id = $1 AND e.clear_time IS NULL`, a.d.gatewayID)
 	if err != nil {
 		log.Printf("%s open alarms: %v", logPrefix, err)
-		return
+		return false
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
@@ -106,6 +114,11 @@ func (a *alarmSync) loadOpen() {
 		}
 		a.open[alarmKey{uint32(dev), bacnet.ObjectID{Type: uint16(typ), Instance: uint32(inst)}}] = &o
 	}
+	if err := rows.Err(); err != nil {
+		log.Printf("%s open alarms: %v", logPrefix, err)
+		return false
+	}
+	return true
 }
 
 // onNotification takes an event notification (from the client goroutine).

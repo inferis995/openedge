@@ -52,6 +52,18 @@ func redisCurrent(rc *redis.Client) func(int) (int, int64, bool) {
 	}
 }
 
+// lastHeard is when the last good reading of a tag came: when it arrived, or,
+// from before this process, the time the live value carries.
+func lastHeard(current func(int) (int, int64, bool)) func(int) time.Time {
+	return func(id int) time.Time {
+		a, _ := arrivals.Get(id)
+		if q, ts, ok := current(id); ok && q == 0 && time.UnixMilli(ts).After(a.Good) {
+			return time.UnixMilli(ts)
+		}
+		return a.Good
+	}
+}
+
 // evaluateNight computes a district's night, stores it, and raises the
 // night flow alarm when it is over the threshold (clears it when it is
 // back under): an alarm_events row on the district's net inflow tag, in

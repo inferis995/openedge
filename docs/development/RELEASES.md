@@ -16,6 +16,9 @@ OpenEdge segue il [Semantic Versioning](https://semver.org): `MAJOR.MINOR.PATCH`
 - **PATCH**: solo correzioni. Le correzioni di sicurezza su una linea LTS sono
   patch release.
 
+core-api non si avvia su un database già migrato da una MAJOR più recente della
+sua; tra MINOR e PATCH della stessa MAJOR non fa controlli.
+
 La versione deriva da un **tag git annotato `vX.Y.Z`** su `master` (o su un
 branch LTS, per un backport). `vX.Y.Z-rc.N` è una pre-release: compilata,
 firmata, pubblicata solo con il proprio tag, mai su un canale.
@@ -41,7 +44,8 @@ aggiornamento usano `git describe` (`3.20.1-315-ga938095`), un semplice
 ## Canali
 
 Le immagini sono pubblicate su `ghcr.io/inferis995/openedge-<service>`
-(`core-api`, `web-ui`, `driver-manager`, `engine-historian`, `driver-*`).
+(`core-api`, `web-ui`, `driver-manager`, `engine-historian`, `driver-*`,
+`protocol-server`, `ot-sensor`, `forecaster`).
 Ogni rilascio aggiunge questi tag:
 
 | Tag | Si sposta su | Da usare per |
@@ -95,9 +99,11 @@ quando i suoi 12 mesi sono finiti.)
    con un rimando al CHANGELOG (GitHub ne accetta al massimo 125.000).
 2. **Master verde.** La CI sul commit da rilasciare deve essere verde, job di
    aggiornamento compreso (installa il rilascio precedente e lo aggiorna a
-   questo: `test/upgrade/run.sh`). Il workflow di rilascio lo controlla: un tag
-   su un commit che non è su `master` o su un branch `release/*`, o senza una CI
-   verde, si ferma prima di compilare. Se la CI è ancora in corso, aspetta.
+   questo, con i blocchi di un backup in corso e un log di audit lungo; una
+   sola istruzione di migrazione fallita lo ferma: `test/upgrade/run.sh`). Il
+   workflow di rilascio lo controlla: un tag su un commit che non è su `master`
+   o su un branch `release/*`, o senza una CI verde, si ferma prima di
+   compilare. Se la CI è ancora in corso, aspetta.
 3. **Creare il tag, annotato:**
 
    ```bash
@@ -249,7 +255,11 @@ Una rimozione voluta si dichiara nella pull request che la introduce, con
 `UPGRADE_ALLOW_DROP` / `UPGRADE_ALLOW_SHRINK` nel job di CI e una voce
 `Changed (action may be needed)` nel CHANGELOG.
 
-Aggiornare un'installazione: `make update` (on-prem: istantanea, pull,
-riavvio, controllo di salute; `scripts/update-onprem.sh`); le edge box tramite
+Aggiornare un'installazione: `make update` (`scripts/update-onprem.sh`): backup,
+nuova versione, riavvio, controlli, e ritorno automatico alla versione di prima se
+non funziona. Un server che compila dal codice segue il suo ramo, o l'ultimo tag se
+sta su un tag; uno che usa le immagini pubblicate (`docker-compose.ghcr.yml`, con la
+versione in `OPENEDGE_IMAGE_TAG`) passa all'ultimo rilascio, e se `cosign` è
+installato ne verifica le firme. Le edge box tramite
 OTA (`.claude/skills/openedge-ops/SKILL.md`, "Release, aggiornamenti e
 verifica").

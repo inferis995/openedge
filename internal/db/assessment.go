@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"log"
 )
 
@@ -26,7 +25,7 @@ import (
 // of the store filters on it. A frozen assessment's answers, comments,
 // evidence, zones and frameworks cannot be written (a trigger refuses it);
 // they go only with the assessment or its organization. Idempotent.
-func MigrateAssessment(ctx context.Context, db *sql.DB) {
+func MigrateAssessment(ctx context.Context, db Execer) {
 	for _, q := range assessmentTables {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			log.Printf("Warning: assessment migration: %v", err)

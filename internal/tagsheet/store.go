@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"reflect"
 	"strings"
 )
 
@@ -24,6 +25,10 @@ func Diff(old *Tag, row *Row) []string {
 	add(FDataType, row.DataType != old.DataType)
 	add(FHistorize, row.Historize != nil && *row.Historize != old.Historize)
 	add(FDeadband, row.Deadband != nil && *row.Deadband != old.Deadband)
+	add(FMode, row.Mode != nil && *row.Mode != old.Mode)
+	add(FLeast, row.MinIntervalMs != nil && *row.MinIntervalMs != old.MinIntervalMs)
+	add(FMost, row.MaxIntervalS.Set && !reflect.DeepEqual(row.MaxIntervalS.Value, old.MaxIntervalS))
+	add(FLine, row.TrendLine != nil && *row.TrendLine != old.TrendLine)
 	add(FUnit, row.Unit != nil && *row.Unit != old.Unit)
 	add(FDecimals, row.Decimals != nil && *row.Decimals != old.Decimals)
 	add(FScaling, row.Scaling != nil && *row.Scaling != old.Scaling)
@@ -71,13 +76,16 @@ func InsertRow(ctx context.Context, tx *sql.Tx, gatewayID int, r *Row) (int, err
 		INSERT INTO tags (gateway_id, code, alias, data_type, historize, historize_deadband,
 		                  eu_unit, eu_decimals, scaling_enabled, scaling_raw_min, scaling_raw_max,
 		                  scaling_eu_min, scaling_eu_max, scaling_clamp, invert, json_path,
+		                  historize_mode, historize_min_interval_ms, historize_max_interval_s, trend_line,
 		                  sort_order)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
+		        COALESCE($17, 'change'), COALESCE($18, 0), $19, COALESCE($20, 'auto'),
 		        COALESCE((SELECT MAX(sort_order) FROM tags WHERE gateway_id = $1), 0) + 1)
 		RETURNING id`,
 		gatewayID, r.Address, r.Alias, r.DataType, orBool(r.Historize, false), orFloat(r.Deadband, 0),
 		unit, decimals, orBool(r.Scaling, false), orFloat(r.RawMin, 0), orFloat(r.RawMax, 100),
-		orFloat(r.EuMin, 0), orFloat(r.EuMax, 100), orBool(r.Clamp, true), orBool(r.Invert, false), jsonPath).Scan(&id)
+		orFloat(r.EuMin, 0), orFloat(r.EuMax, 100), orBool(r.Clamp, true), orBool(r.Invert, false), jsonPath,
+		r.Mode, r.MinIntervalMs, r.MaxIntervalS.Value, r.TrendLine).Scan(&id)
 	return id, err
 }
 
@@ -95,6 +103,18 @@ func UpdateRow(ctx context.Context, tx *sql.Tx, id int, r *Row, present map[Fiel
 	}
 	if r.Deadband != nil {
 		set("historize_deadband", *r.Deadband)
+	}
+	if r.Mode != nil {
+		set("historize_mode", *r.Mode)
+	}
+	if r.MinIntervalMs != nil {
+		set("historize_min_interval_ms", *r.MinIntervalMs)
+	}
+	if r.MaxIntervalS.Set {
+		set("historize_max_interval_s", r.MaxIntervalS.Value)
+	}
+	if r.TrendLine != nil {
+		set("trend_line", *r.TrendLine)
 	}
 	if r.Unit != nil {
 		set("eu_unit", *r.Unit)

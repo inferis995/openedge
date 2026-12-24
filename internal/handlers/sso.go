@@ -467,7 +467,7 @@ func (h *SSOHandler) auditConfig(c *gin.Context, action string, details map[stri
 		uid = &id
 	}
 	username, _ := middleware.GetUsername(c)
-	_ = h.audit.LogAudit(uid, username, action, c.ClientIP(), c.Request.UserAgent(), details, true)
+	h.audit.LogAudit(uid, username, action, c.ClientIP(), c.Request.UserAgent(), details, true)
 }
 
 func truncateString(s string, n int) string {

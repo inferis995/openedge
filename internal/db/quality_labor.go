@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"log"
 )
 
@@ -22,7 +21,7 @@ import (
 // Idempotent: run at every start from runAutoMigrations, after the MES, the
 // CMMS and the custom fields (NCs and CAPA carry custom fields; lots get the
 // scrapped and returned states a disposition may leave them in).
-func MigrateQualityLabor(ctx context.Context, db *sql.DB) {
+func MigrateQualityLabor(ctx context.Context, db Execer) {
 	for _, q := range qualityTables {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			log.Printf("Warning: quality NC migration: %v", err)

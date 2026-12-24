@@ -585,7 +585,7 @@ func (h *OEEHandler) computeAvailability(ctx context.Context, start, end time.Ti
 	}
 
 	// Value-driven (default): the share of in-window readings inside each
-	// tag's learned band (tag_bands, re-learned every startup from 30 days
+	// tag's learned band (tag_bands, learned again every day from 30 days
 	// of alarm-free history). A reading out of band means that point was not
 	// producing — pressure collapsed, flow gone — regardless of whether any
 	// alarm rule fired.

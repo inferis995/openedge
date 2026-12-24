@@ -13,6 +13,8 @@ import (
 	"time"
 
 	webpush "github.com/SherClockHolmes/webpush-go"
+
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 )
 
 // MaxDevicesPerUser bounds the subscriptions one user keeps.
@@ -382,7 +384,8 @@ func (s *Service) sendAll(ctx context.Context, subs []StoredSubscription, p *Pay
 		sem <- struct{}{}
 		go func(i int) {
 			defer func() { <-sem; wg.Done() }()
-			out[i] = s.sendOne(ctx, &subs[i], body, p.Topic(), urgency)
+			out[i] = Result{SubscriptionID: subs[i].ID, Error: "internal error"}
+			bg.Guard("push", func() { out[i] = s.sendOne(ctx, &subs[i], body, p.Topic(), urgency) })
 		}(i)
 	}
 	wg.Wait()

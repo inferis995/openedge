@@ -14,19 +14,27 @@
 # customer. This script turns them into a failed start, which is the only
 # failure mode an operator actually sees.
 #
-#   bash scripts/preflight.sh [path-to-env]   # default: .env
+#   bash scripts/preflight.sh [path-to-env] [--cloud|--onprem] [--with-monitoring]
+#
+# Default: .env, and the kind of installation is read from it: a public domain and an
+# address for Let's Encrypt are asked only of a cloud .env (one with ACME_EMAIL in it).
 #
 # Exit 0 = safe to start. Exit 1 = a list of what to fix.
 
 set -uo pipefail
 
-ENV_FILE="${1:-.env}"
+ENV_FILE=.env
 # Grafana only exists when the monitoring profile is enabled. Demanding its
 # password from every deployment would be a check that cries wolf, and those
 # get ignored — including on the deployment where it does matter.
-WITH_MONITORING=0
+WITH_MONITORING=0 CLOUD=""
 for arg in "$@"; do
-    [ "$arg" = "--with-monitoring" ] && WITH_MONITORING=1
+    case "$arg" in
+        --with-monitoring) WITH_MONITORING=1 ;;
+        --cloud)  CLOUD=1 ;;
+        --onprem) CLOUD=0 ;;
+        *) ENV_FILE=$arg ;;
+    esac
 done
 PROBLEMS=()
 NOTES=()
@@ -38,17 +46,17 @@ note() { NOTES+=("$1"); }
 
 if [ ! -f "$ENV_FILE" ]; then
     echo -e "${RED}${BOLD}✗ $ENV_FILE does not exist.${NC}"
-    echo "  Create it first:  cp .env.cloud.example .env  (then fill in every CHANGE_ME)"
+    echo "  Create it first:  make setup-env    (cloud: cp .env.cloud.example .env, then fill in every CHANGE_ME)"
     exit 1
 fi
+[ -n "$CLOUD" ] || CLOUD=$(grep -c -m1 '^ACME_EMAIL=' "$ENV_FILE")
 
-# Read the file as a shell would, because that is what backup.sh does. A value
-# that breaks here breaks there.
-if ! SOURCE_OUT=$(set -a; . "$ENV_FILE" >/dev/null 2>&1; set +a; echo ok); then
-    fail "$ENV_FILE cannot be sourced by a shell. A value containing spaces needs quotes — \
-scripts/backup.sh sources this file under 'set -e' and will abort before dumping anything."
+# Read the file as a shell would, because some scripts do (deploy/ha, deploy/cloud-init.sh).
+# A value that breaks here breaks there.
+# shellcheck source=/dev/null
+if ! (set -ae; . "$ENV_FILE") >/dev/null 2>&1; then
+    fail "$ENV_FILE cannot be read by a shell. A value containing spaces needs quotes."
 fi
-[ "${SOURCE_OUT:-}" = "ok" ] || true
 
 # Read values without executing the file, so a broken line does not hide the rest.
 get() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -1 | sed 's/^"\(.*\)"$/\1/; s/^'\''\(.*\)'\''$/\1/'; }
@@ -92,17 +100,19 @@ fi
 
 # ── The domain, which everything public is derived from ──────────────────────
 HOST=$(get PUBLIC_HOST)
-case "$HOST" in
-    ""|app.yourcompany.com|app.yourdomain.com|openedge.local|localhost)
-        fail "PUBLIC_HOST is '$HOST' — set it to the domain whose DNS points at this server. \
+if [ "$CLOUD" = 1 ]; then
+    case "$HOST" in
+        ""|app.yourcompany.com|app.yourdomain.com|openedge.local|localhost)
+            fail "PUBLIC_HOST is '$HOST' — set it to the domain whose DNS points at this server. \
 It becomes the TLS certificate, the CORS origin, the MQTT endpoint published to every edge, \
 and the OAuth issuer." ;;
-esac
+    esac
 
-MAIL=$(get ACME_EMAIL)
-case "$MAIL" in
-    ""|ops@yourcompany.com) fail "ACME_EMAIL is '$MAIL' — Let's Encrypt requires a real address." ;;
-esac
+    MAIL=$(get ACME_EMAIL)
+    case "$MAIL" in
+        ""|ops@yourcompany.com) fail "ACME_EMAIL is '$MAIL' — Let's Encrypt requires a real address." ;;
+    esac
+fi
 
 ORIGINS=$(get ALLOWED_ORIGINS)
 # .env.cloud.example ships ALLOWED_ORIGINS=https://${PUBLIC_HOST}, and Compose
@@ -112,7 +122,7 @@ ORIGINS=$(get ALLOWED_ORIGINS)
 # it was not. Expand the reference the same way Compose does before comparing.
 ORIGINS=${ORIGINS//\$\{PUBLIC_HOST\}/$HOST}
 ORIGINS=${ORIGINS//\$PUBLIC_HOST/$HOST}
-if [ -n "$HOST" ] && [ -n "$ORIGINS" ] && [[ "$ORIGINS" != *"$HOST"* ]]; then
+if [ "$CLOUD" = 1 ] && [ -n "$HOST" ] && [ -n "$ORIGINS" ] && [[ "$ORIGINS" != *"$HOST"* ]]; then
     fail "ALLOWED_ORIGINS ($ORIGINS) does not mention PUBLIC_HOST ($HOST). The browser will \
 be refused by CORS on every API call."
 fi
@@ -149,9 +159,8 @@ fi
 
 SCHEDULE=$(sed -n 's/^BACKUP_SCHEDULE=//p' "$ENV_FILE" | tail -1)
 if [ -n "$SCHEDULE" ] && [[ "$SCHEDULE" != \"* ]] && [[ "$SCHEDULE" != \'* ]] && [[ "$SCHEDULE" == *" "* ]]; then
-    fail "BACKUP_SCHEDULE is not quoted. Sourced by backup.sh under 'set -e', \
-'0 3 * * *' reads as the command '0' with arguments — the script exits before pg_dump runs, \
-and no backup is ever written."
+    fail "BACKUP_SCHEDULE is not quoted. A shell that reads $ENV_FILE takes 0 3 * * * for a \
+command and stops there. Write BACKUP_SCHEDULE=\"0 3 * * *\"."
 fi
 
 if [ "$WITH_MONITORING" = "0" ] && [[ "$(get GRAFANA_ADMIN_PASSWORD)" == *CHANGE_ME* ]]; then
@@ -160,7 +169,11 @@ profile is off, and a public Grafana with a published password the moment you tu
 fi
 
 if [ "$WITH_MONITORING" = "1" ]; then
-    note "Grafana will be published at grafana.$(get PUBLIC_HOST) — it needs its own DNS A record."
+    [ "$CLOUD" = 0 ] || note "Grafana will be published at grafana.$(get PUBLIC_HOST) — it needs its own DNS A record."
+fi
+
+if [ -z "$(get BACKUP_AGE_RECIPIENT)" ]; then
+    note "BACKUP_AGE_RECIPIENT is empty — backups are not encrypted: whoever finds a copy reads the whole database."
 fi
 
 if [ -z "$(get REDIS_PASSWORD)" ]; then

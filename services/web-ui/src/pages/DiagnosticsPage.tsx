@@ -9,7 +9,10 @@ import i18n from '@/i18n';
 import {
     Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
+import { SelfCheckSection } from '@/components/settings/SelfCheckSection';
 import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
+import SchemaCard from '@/components/system/SchemaCard';
+import { useAuthStore } from '@/stores/useAuthStore';
 
 const REFRESH_INTERVAL = 5_000;
 const HEALTH_REFRESH_INTERVAL = 30_000;
@@ -130,6 +133,7 @@ const SystemHealthSection = ({ health }: { health: SystemHealth }) => {
 
 const DiagnosticsPage = () => {
     const { t } = useTranslation();
+    const isGlobalAdmin = useAuthStore((s) => s.isGlobalAdmin());
     const { data, isLoading, isError, error } = useQuery({
         queryKey: ['diagnostics'],
         queryFn: diagnosticsApi.get,
@@ -140,6 +144,13 @@ const DiagnosticsPage = () => {
         queryKey: ['health-detailed'],
         queryFn: healthApi.detailed,
         refetchInterval: HEALTH_REFRESH_INTERVAL,
+    });
+
+    const { data: schema } = useQuery({
+        queryKey: ['schema-status'],
+        queryFn: diagnosticsApi.schema,
+        refetchInterval: REFRESH_INTERVAL,
+        enabled: isGlobalAdmin,
     });
 
     if (isLoading) return <div className="p-8 text-muted-foreground">{t('common.loading')}</div>;
@@ -154,7 +165,11 @@ const DiagnosticsPage = () => {
                 description={t('diagnosticsPage.subtitle', { s: REFRESH_INTERVAL / 1000 })}
             />
 
+            {isGlobalAdmin && <SelfCheckSection />}
+
             {health && <SystemHealthSection health={health} />}
+
+            {schema && <SchemaCard info={schema} />}
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
 

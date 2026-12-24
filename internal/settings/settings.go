@@ -66,6 +66,9 @@ func (m *Manager) Load() error {
 		}
 		settings[key] = value
 	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
 
 	config := &models.GlobalSettings{
 		PublishMode:         models.PublishMode(settings["publish_mode"]),

@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { QueryState } from '@/components/ui/page-state';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { EvidenceLinks } from '@/components/assessment/common';
 import { useAssessmentOrg } from '@/hooks/useAssessmentOrg';
 import { applyPatch, buildItems, isAnswered, type Item, keyAction, nextUnanswered, progress, tx } from '@/lib/assessment';
 import { AnswerQueue, flushUploads, keepUpload, newClientId, pendingUploads } from '@/lib/assessmentQueue';
@@ -241,6 +242,7 @@ function InterviewBody({ org, id, interview }: { org: number; id: number; interv
     }, [item, answer, patch, step, go, items, answers, idx]);
 
     if (!item) return null;
+    const measure = item.framework.measures?.find((m) => m.key === item.question.measure);
     return (
                 <div className="mx-auto flex max-w-7xl flex-col gap-3" data-testid="interview">
             <InterviewHeader interview={interview} done={prog.done} total={prog.total} pct={prog.pct} flagged={prog.flagged}
@@ -268,7 +270,10 @@ function InterviewBody({ org, id, interview }: { org: number; id: number; interv
                                 {item.question.custom && <StatusBadge tone="neutral">{t('asm.iv.custom')}</StatusBadge>}
                                 {answer?.carried && <StatusBadge tone="info">{t('asm.iv.carried')}</StatusBadge>}
                             </div>
-                            <h2 id="iv-q" className="text-xl font-semibold leading-snug sm:text-2xl">{tx(item.question.text, lang)}</h2>
+                            {measure && <p className="text-sm text-muted-foreground"><span className="font-mono">{measure.key}</span> · {tx(measure.name, lang)}</p>}
+                            {/* The text of an act is long and has lettered points: smaller, line by line. */}
+                            <h2 id="iv-q" className={cn('whitespace-pre-line font-semibold', measure ? 'text-base leading-relaxed' : 'text-xl leading-snug sm:text-2xl')}>{tx(item.question.text, lang)}</h2>
+                            {measure && item.framework.text_note && <p className="text-xs text-muted-foreground">{tx(item.framework.text_note, lang)}</p>}
 
                             {item.question.answer === 'ynp' ? (
                                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup" aria-label={t('asm.answer')}>
@@ -330,6 +335,8 @@ function InterviewBody({ org, id, interview }: { org: number; id: number; interv
                                     <p className="mt-2 text-xs"><b>{t('asm.remediation')}:</b> {tx(item.question.remediation, lang)}</p>
                                 </details>
                             </div>
+
+                            <EvidenceLinks org={interview.assessment.org_id} links={item.question.openedge_evidence} modules={interview.evidence_modules} />
 
                             <NotesField key={item.key} initial={answer?.notes ?? ''} writable={writable} inputRef={notesRef} onSave={(notes) => patch({ notes })} />
 

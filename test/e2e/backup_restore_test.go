@@ -16,7 +16,7 @@ import (
 // A backup nobody has ever restored is not a backup.
 //
 // This repo had two restore scripts and shipped the wrong one. scripts/backup.sh
-// writes openedge_<ts>.sql.gz — plain SQL through gzip. scripts/restore-backup.sh,
+// writes openedge_<db>_<ts>.sql.gz — plain SQL through gzip. scripts/restore-backup.sh,
 // which `make restore` invoked, expected a .dump and ran pg_restore, a tool that
 // does not read plain SQL at all. No producer in the repo has ever written a
 // .dump file.
@@ -204,22 +204,37 @@ func TestBackupCanActuallyBeRestored(t *testing.T) {
 func TestUSBBackupScriptMatchesTheBackupNaming(t *testing.T) {
 	root := repoRoot(t)
 
-	script, err := os.ReadFile(filepath.Join(root, "scripts", "backup-to-usb.sh"))
-	if err != nil {
-		t.Fatalf("reading backup-to-usb.sh: %v", err)
-	}
 	produced, err := os.ReadFile(filepath.Join(root, "scripts", "backup.sh"))
 	if err != nil {
 		t.Fatalf("reading backup.sh: %v", err)
 	}
-
-	if !strings.Contains(string(produced), "openedge_${TIMESTAMP}.sql.gz") {
-		t.Fatal("backup.sh no longer writes openedge_<ts>.sql.gz — update this test and " +
+	if !strings.Contains(string(produced), "openedge_${PGDB}_${STAMP}") {
+		t.Fatal("backup.sh no longer writes openedge_<db>_<ts>.sql.gz: update this test and " +
 			"every consumer of that name")
 	}
-	if !strings.Contains(string(script), "openedge_*.sql.gz") {
-		t.Fatal("backup-to-usb.sh does not glob openedge_*.sql.gz — it will find none of " +
-			"the files backup.sh writes and copy nothing offsite")
+
+	// The newest of each kind reaches the disk: today's name, and the one of
+	// the versions before, which are still in the folders of existing sites.
+	for _, name := range []string{
+		"openedge_industrial_edge_20260102_030000.sql.gz",
+		"openedge_industrial_edge_20260102_030000.sql.gz.age",
+		"openedge_20260102_030000.sql.gz",
+	} {
+		backups, usb := t.TempDir(), t.TempDir()
+		for _, n := range []string{"openedge_20260101_030000.sql.gz", name} {
+			if err := os.WriteFile(filepath.Join(backups, n), []byte(n), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cmd := exec.Command("bash", "scripts/backup-to-usb.sh", usb)
+		cmd.Dir = root
+		cmd.Env = append(os.Environ(), "BACKUP_DIR="+backups)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("backup-to-usb.sh with %s: %v\n%s", name, err, out)
+		}
+		if got, err := os.ReadFile(filepath.Join(usb, "openedge-backups", name)); err != nil || string(got) != name {
+			t.Errorf("%s was not copied to the disk (err=%v)", name, err)
+		}
 	}
 }
 

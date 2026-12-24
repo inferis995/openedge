@@ -36,6 +36,52 @@ var (
 		Help: "1 if the broker connection is up, 0 otherwise.",
 	})
 
+	// Subscriptions the broker has not acknowledged on the current connection:
+	// 0 when core-api hears everything it should. Connected with subscriptions
+	// missing is the state in which nothing arrives and nothing looks wrong.
+	MQTTSubscriptionsPending = promauto.NewGauge(prometheus.GaugeOpts{
+		Name: "openedge_mqtt_subscriptions_pending",
+		Help: "MQTT subscriptions not (yet) acknowledged by the broker on the current connection; 0 when all are live.",
+	})
+
+	RedisConnected = promauto.NewGauge(prometheus.GaugeOpts{
+		Name: "openedge_redis_connected",
+		Help: "1 if Redis answers, 0 otherwise.",
+	})
+
+	// PanicsRecovered counts what internal/bg recovered: any increase is a
+	// defect to report, with its stack in the log.
+	PanicsRecovered = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "openedge_panics_recovered_total",
+		Help: "Panics recovered in background work and request handlers, by where they happened.",
+	}, []string{"where"})
+
+	LiveValuesDropped = promauto.NewCounter(prometheus.CounterOpts{
+		Name: "openedge_live_values_dropped_total",
+		Help: "Live values core-api did not process because its queue was full (the history is not affected: engine-historian stores it).",
+	})
+
+	WebSocketClients = promauto.NewGauge(prometheus.GaugeOpts{
+		Name: "openedge_websocket_clients",
+		Help: "Realtime WebSocket connections open.",
+	})
+	WebSocketMessagesDropped = promauto.NewCounter(prometheus.CounterOpts{
+		Name: "openedge_websocket_messages_dropped_total",
+		Help: "Realtime messages not sent to a client too slow to take them.",
+	})
+
+	// Notifications (email, Telegram, …) by channel. result: sent, retry (it
+	// will be tried again), failed (given up), dropped (rate limit or full
+	// queue).
+	NotificationsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "openedge_notifications_total",
+		Help: "Notification deliveries by channel and result (sent, retry, failed, dropped).",
+	}, []string{"channel", "result"})
+	NotificationsPending = promauto.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "openedge_notifications_pending",
+		Help: "Notifications waiting to be delivered, by channel.",
+	}, []string{"channel"})
+
 	// Resource gauges — updated every minute by CollectDBMetrics.
 	OrgsTotal = promauto.NewGauge(prometheus.GaugeOpts{
 		Name: "openedge_organizations_total",

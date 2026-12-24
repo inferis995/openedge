@@ -17,7 +17,7 @@ import (
 //
 // migrations/20250308_schema.sql declared add_compression_policy and
 // add_retention_policy on tag_history. Nothing ever executed that file — the
-// hypertables are created by EnsureTimescaleDBStructures, which called
+// hypertables were created by EnsureTimescaleDBStructures, which called
 // create_hypertable and stopped there. So on every real install the historian
 // was an uncompressed hypertable with no retention, and the only thing ageing
 // it was a Go worker issuing DELETE once a day: a statement that rewrites rows,

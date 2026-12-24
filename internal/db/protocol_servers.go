@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"log"
 )
 
@@ -25,7 +24,7 @@ import (
 //     clients presented that nobody has decided on yet.
 //
 // Idempotent: run at every start from runAutoMigrations.
-func MigrateProtocolServers(ctx context.Context, db *sql.DB) {
+func MigrateProtocolServers(ctx context.Context, db Execer) {
 	for _, q := range []string{
 		`CREATE TABLE IF NOT EXISTS protocol_server_settings (
 			org_id                 INT PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,

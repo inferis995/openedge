@@ -3,11 +3,13 @@
 // functions, not rendered as components: the router reads <Route> elements
 // (fragments included) among its children.
 import { Route } from 'react-router-dom';
-import AssessmentsPage from '@/pages/assessment/AssessmentsPage';
-import AssessmentDetailPage from '@/pages/assessment/AssessmentDetailPage';
-import InterviewPage from '@/pages/assessment/InterviewPage';
-import RemediationActionsPage from '@/pages/assessment/RemediationActionsPage';
-import AssessmentSettingsPage from '@/pages/assessment/AssessmentSettingsPage';
+import { lazyPage } from '@/lib/lazyPage';
+
+const AssessmentsPage = lazyPage(() => import('@/pages/assessment/AssessmentsPage'));
+const AssessmentDetailPage = lazyPage(() => import('@/pages/assessment/AssessmentDetailPage'));
+const InterviewPage = lazyPage(() => import('@/pages/assessment/InterviewPage'));
+const RemediationActionsPage = lazyPage(() => import('@/pages/assessment/RemediationActionsPage'));
+const AssessmentSettingsPage = lazyPage(() => import('@/pages/assessment/AssessmentSettingsPage'));
 
 /** The operational pages, inside the main layout. */
 export function assessmentRoutes() {

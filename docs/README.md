@@ -16,8 +16,11 @@ Si parte da **Primi passi**; ogni modulo ha la sua guida.
 
 | | |
 |---|---|
-| [Installazione](deploy/DEPLOYMENT.md) | On-prem (Linux, Windows), TLS, VPS con Traefik, Coolify, monitoraggio |
+| [Installazione](deploy/DEPLOYMENT.md) | On-prem (Linux, Windows), TLS, VPS con Traefik, Coolify |
+| [Monitoraggio e avvisi](deploy/MONITORING.md) | Chi viene avvisato quando qualcosa si rompe, e cosa fare per ogni avviso |
 | [Alta affidabilità](deploy/HIGH_AVAILABILITY.md) | Una coppia attivo/standby con replica in streaming; dove aspettano i valori quando il broker o il database si fermano |
+| [Disaster recovery](deploy/DISASTER_RECOVERY.md) | Ricostruire un server perso, tornare indietro da un aggiornamento, la prova mensile di ripristino (evidenza NIS2) |
+| [Backup e ripristino](deploy/BACKUP.md) | Backup automatici, cifratura, copia remota S3, ripristino, prova di ripristino |
 | [Checklist di go-live](deploy/GO-LIVE.md) | Cosa verificare prima che un impianto vada in produzione |
 | [Guida per l'operatore](deploy/ONPREM_OPERATOR_GUIDE.md) | Il riferimento da 10 minuti per il reparto |
 

@@ -111,6 +111,10 @@ func (h *ComplianceHandler) AuditExport(c *gin.Context) {
 	if !ok {
 		return
 	}
+	if chain.Sealing(c.Request.Context(), h.DB) {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "an upgrade is still sealing the older audit records: the export would be incomplete, try again when it is done (System > Diagnostics)"})
+		return
+	}
 	f.Limit = 1000
 	var all []chain.Entry
 	for len(all) < 100000 {
@@ -181,6 +185,9 @@ func (h *ComplianceHandler) AuditStatus(c *gin.Context) {
 		"signing_key": gin.H{"public_key": signer.PublicKey(), "fingerprint": signer.Fingerprint(), "source": signer.Source()}}
 	if len(anchors) > 0 {
 		out["last_anchor"] = anchors[0]
+	}
+	if chain.Sealing(ctx, h.DB) {
+		out["sealing"] = true
 	}
 	c.JSON(http.StatusOK, out)
 }

@@ -102,7 +102,7 @@ internal/      pacchetti Go condivisi: handlers, db (tutte le migrazioni), topic
 migrations/    schema di base per un database NUOVO (vedere migrations/README.md)
 docs/          questa documentazione
 deploy/        cloud-init per VPS, configurazione Traefik per Coolify, script HA
-monitoring/    Prometheus, Alertmanager, Grafana, Loki, Promtail (profilo "monitoring")
+monitoring/    Prometheus, Alertmanager, Grafana, Loki, Alloy (profilo "monitoring")
 mosquitto/ postgres/ caddy/   configurazione dei servizi
 scripts/       backup/ripristino, aggiornamento, preflight, controlli dipendenze, seed demo
 windows/       servizio Windows, chiosco e menu di gestione

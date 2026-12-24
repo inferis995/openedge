@@ -1,0 +1,58 @@
+# See host.yml for how these tests are written.
+rule_files: [../alert.rules.yml]
+evaluation_interval: 1m
+
+tests:
+  - name: one gateway offline, then all of them
+    interval: 1m
+    input_series:
+      - series: 'openedge_gateways_enabled{job="openedge-api"}'
+        values: '3x120'
+      - series: 'openedge_gateways_offline{job="openedge-api"}'
+        values: '0x9 1x49 3x60'
+    promql_expr_test:
+      - expr: &firing sum by (alertname) (ALERTS{alertstate="firing", alertname!="Watchdog"})
+        eval_time: 30m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 45m
+        exp_samples: [{labels: '{alertname="GatewaysOffline"}', value: 1}]
+      - expr: *firing
+        eval_time: 75m
+        exp_samples:
+          - {labels: '{alertname="GatewaysOffline"}', value: 1}
+          - {labels: '{alertname="AllGatewaysOffline"}', value: 1}
+    alert_rule_test:
+      - alertname: AllGatewaysOffline
+        eval_time: 75m
+        exp_alerts:
+          - exp_labels: {severity: critical, job: openedge-api}
+            exp_annotations:
+              summary: "Every gateway is offline"
+              description: "None of the 3 enabled gateways is reporting within its timeout. Historian and alarms are blind: check the driver containers, the broker and the plant network."
+              runbook_url: "https://github.com/inferis995/openedge/blob/master/docs/deploy/MONITORING.md#allgatewaysoffline"
+
+  - name: an installation with no gateway yet
+    interval: 1m
+    input_series:
+      - series: 'openedge_gateways_enabled{job="openedge-api"}'
+        values: '0x60'
+      - series: 'openedge_gateways_offline{job="openedge-api"}'
+        values: '0x60'
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 1h
+        exp_samples: []
+
+  - name: alarms nobody clears
+    interval: 1m
+    input_series:
+      - series: 'openedge_active_alarms_total{job="openedge-api"}'
+        values: '20x9 150x60'
+    promql_expr_test:
+      - expr: *firing
+        eval_time: 30m
+        exp_samples: []
+      - expr: *firing
+        eval_time: 45m
+        exp_samples: [{labels: '{alertname="ActiveAlarmsPileUp"}', value: 1}]

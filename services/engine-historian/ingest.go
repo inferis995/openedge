@@ -5,7 +5,6 @@ import (
 	"math"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // This file holds the parts of the broker-to-database path that are pure
@@ -20,7 +19,7 @@ import (
 // The second return is what matters. Falling through with 0 — as both handlers
 // once did — writes a GOOD-quality 0.0 that an operator cannot tell apart from
 // a real zero reading: 0 bar, 0 °C, valve shut. A value that is not a number
-// is not history; it is dropped and logged instead.
+// is no value: usable (storepolicy.go) makes a bad reading of it.
 //
 // NaN and the infinities are refused for a different reason. tag_history.value
 // is FLOAT8, which accepts them happily, so there is no error to notice; but
@@ -75,20 +74,4 @@ func historianNumber(v interface{}) (float64, bool) {
 		f, err := strconv.ParseFloat(fmt.Sprintf("%v", n), 64)
 		return f, err == nil
 	}
-}
-
-// sampleTimestamp picks the first usable timestamp from the candidates a
-// payload offers, in order of preference, and falls back to now.
-//
-// "Usable" means strictly positive. Zero and negative both land the row before
-// 1970, where it is invisible on every trend and is swept by the retention
-// worker on its next pass — the sample is accepted, written, and gone. The
-// Sparkplug path only rejected zero, so a negative timestamp went through.
-func sampleTimestamp(now func() time.Time, candidates ...int64) int64 {
-	for _, ts := range candidates {
-		if ts > 0 {
-			return ts
-		}
-	}
-	return now().UnixMilli()
 }
