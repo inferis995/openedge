@@ -398,7 +398,7 @@ export function TagFormDialog({
                                     <p className="text-xs text-muted-foreground">{tr('tagsPage.lorawan_help_format')} <code>device_id/field</code> — {tr('tagsPage.eg')} <code>sensor-01/temperature</code>. {tr('tagsPage.lorawan_help_special')} rssi, snr, f_port. {tr('tagsPage.lorawan_help_wildcard')} <code>*/temperature</code></p>
                                 )}
                             </div>
-                            <div className="grid gap-2">
+                            <div className="grid content-start gap-2">
                                 <Label htmlFor="alias">{tr('tagsPage.alias_label')}</Label>
                                 <Input
                                     id="alias"
