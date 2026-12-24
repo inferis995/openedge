@@ -1874,9 +1874,7 @@ func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *
 	// A time that cannot be true (a clock ahead, or in another unit) would
 	// hold the live value: nothing that follows is newer than next year.
 	ts, own := uns.ReadingTime(time.Now(), 0, update.Timestamp)
-	if !own && retained && olderThanStored(redisClient, key, 1) {
-		return // seen when it arrived, and given that time then
-	}
+	timed := own && update.Timestamp != 0
 	fixed := ts != update.Timestamp
 	update.Timestamp = ts
 	// The tag must be the topic's, and the organization is the tag's, not
@@ -1917,19 +1915,24 @@ func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *
 		}
 	}
 
+	stored := readLive(redisClient, key)
+	if retained && stored.knows(&update, timed) {
+		return
+	}
+
 	// 3. InfluxDB v2 push (if enabled in global_settings). Every sample is
 	// history, whatever its age, so this comes before the ordering check.
 	if influxWriter != nil {
 		influxWriter.Write(update.TagID, update.OrgID, "", update.Value, update.Quality, update.Timestamp)
 	}
 
-	// A sample older than the current value (a batch of past readings, a late
-	// message) is history only: it must not replace what the screens show.
 	// When it arrived, and the time it carries: the remote sites view.
 	if !retained {
 		arrivals.Observe(update.TagID, update.Timestamp, update.Quality == 0)
 	}
-	if olderThanStored(redisClient, key, update.Timestamp) {
+	// A sample older than the current value (a batch of past readings, a late
+	// message) is history only: it must not replace what the screens show.
+	if stored.Timestamp > update.Timestamp {
 		return
 	}
 
@@ -1964,28 +1967,6 @@ func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *
 	if err := redisClient.Set(shadowKey, string(shadowPayload), 0); err != nil {
 		log.Printf("Error storing tag shadow for tag %d: %v", update.TagID, err)
 	}
-}
-
-// olderThanStored reports whether the current value under key was taken
-// after ts. A device that sends hours of readings in one message, or a
-// message that arrives late, carries samples older than what is already on
-// screen: written over it, they made the current value jump back in time.
-// Without a time on either side it answers false (the old behaviour).
-func olderThanStored(redisClient *redis.Client, key string, ts int64) bool {
-	if ts <= 0 {
-		return false
-	}
-	cur, err := redisClient.Get(key)
-	if err != nil || cur == "" {
-		return false
-	}
-	var stored struct {
-		Ts int64 `json:"ts"`
-	}
-	if json.Unmarshal([]byte(cur), &stored) != nil {
-		return false
-	}
-	return stored.Ts > ts
 }
 
 // handleAlarmEvent processes alarm state changes from MQTT drivers.
