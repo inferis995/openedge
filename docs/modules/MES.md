@@ -374,8 +374,10 @@ Un collegamento indica il lotto per `lot_id` o per codice. Un lotto
 **prodotto** con un codice nuovo viene creato e contiene ciò che vi è stato
 prodotto, anche in più volte. Se invece il lotto era già registrato con una
 quantità, ciò che si produce prima la riempie, poi la fa crescere. Quello che
-la qualità ha scartato, o una correzione al ribasso, non torna indietro. Un
-lotto **consumato** deve potersi usare:
+la qualità ha scartato, o una correzione al ribasso, non torna indietro,
+nemmeno se la produzione viene cancellata e registrata di nuovo. Un movimento
+conta nell'unità che il lotto aveva quando è stato registrato, anche se poi
+l'unità del lotto viene corretta. Un lotto **consumato** deve potersi usare:
 
 | `code` | Perché è rifiutato |
 |---|---|
@@ -405,10 +407,11 @@ la sua disposizione (`409`, `lot_in_nc`). L'audit registra stato, quantità,
 scadenza e codice prima e dopo.
 
 Cancellare un collegamento toglie al lotto prodotto ciò che gli aveva
-aggiunto, e così cancellare l'ordine che l'aveva prodotto. Un collegamento, o un lotto con i suoi collegamenti, resta
-leggibile nell'audit quando viene cancellato (lotto, ordine, quantità, chi lo
-aveva registrato); quelli registrati da un batch non si cancellano (`409`,
-`link_in_batch`).
+aggiunto, e così cancellare l'ordine che l'aveva prodotto. Un collegamento, o
+un lotto con i suoi collegamenti, resta leggibile nell'audit quando viene
+cancellato (lotto, ordine, quantità, chi lo aveva registrato); quelli
+registrati da un batch non si cancellano, né con il lotto né con l'ordine
+(`409`, `link_in_batch`).
 
 Il percorso legge solo i collegamenti che attraversa, un livello alla volta,
 e i lotti e gli ordini raggiunti con una query ciascuno. Senza `depth`
@@ -984,7 +987,7 @@ pagina dell'ordine (`GET /api/production-orders/:id`).
 | POST | `/api/quality/characteristics/:id/samples` | membri |
 | POST | `/api/quality/characteristics/:id/baseline` | admin |
 | GET | `/api/quality/due?asset_id=` | membri |
-| GET, POST, PUT, DELETE | `/api/traceability/lots[/:id]` | membri (cancellazione: admin; lotti fermi o scaduti: qualità) |
+| GET, POST, PUT, DELETE | `/api/traceability/lots[/:id]` (elenco: `?q=` un testo, `?code=` il codice esatto, `?kind=`) | membri (cancellazione: admin; lotti fermi o scaduti: qualità) |
 | GET | `/api/traceability/lots/:id/trace?direction=&depth=&values=` | membri |
 | POST, DELETE | `/api/traceability/links[/:id]` `{"kind","order_id","lot_code"\|"lot_id","quantity","uom","create_lot","lot_quantity","override"}` | membri (cancellazione: admin; `override`: qualità) |
 | GET | `/api/erp/fields`, `/api/erp/presets`, `/api/erp/connectors[/:id]`, `/api/erp/connectors/:id/runs` | membri |
@@ -1013,8 +1016,8 @@ openedge mes spc list | chart <id> | sample <id> --values 10.02,9.98,10.01
 openedge mes lots list [-q RESINA] [--kind raw|intermediate|finished]
 openedge mes lots consume <lot-code> --order <id> --qty 40 [--uom kg] [--create --received 500] [--override "…"]
 openedge mes lots produce <lot-code> --order <id> --qty 100 [--item ART-42] [--kind finished]
-openedge mes lots set <lot-id|lot-code> [--qty 500] [--status quarantine] [--expiry 2027-03-31] [--seen-status available] …
-openedge mes trace <lot-id|lot-code> [--backward]
+openedge mes lots set <lot-code> [--qty 500] [--status quarantine] [--expiry 2027-03-31] [--seen-status available] …
+openedge mes trace <lot-code> [--backward]        # con --id, il lotto è indicato dal suo id
 openedge mes erp list | presets | run <id> | import <id> orders.csv | export <id> [--mark]
 openedge mes erp create -f connettore.json   # anche con "config": {"preset": …} e "preset_params"
 ```
@@ -1025,7 +1028,9 @@ Strumenti MCP: `list_production_orders`, `get_production_order`,
 `add_operation_quantity`, `list_downtime`, `justify_downtime`,
 `get_downtime_pareto` (con MTBF/MTTR), `list_downtime_reasons`,
 `list_quality_characteristics`, `get_spc_chart`, `add_quality_sample`,
-`get_lot_trace`, `list_lots`, `record_lot_movement`, `update_lot`.
+`get_lot_trace`, `list_lots`, `record_lot_movement`, `update_lot` (il lotto si
+indica con il suo codice, `lot`, anche se è fatto di sole cifre, o con
+`lot_id`).
 
 ## Test
 

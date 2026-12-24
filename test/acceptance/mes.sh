@@ -398,6 +398,9 @@ check "CLI: openedge mes lots list" 1 "$("$WORK/cli" mes lots list -q FIN-01 2>&
 check "CLI: a lot nobody received is not consumed by mistake" 1 "$("$WORK/cli" mes lots consume FIN-0I --order "$OC" --qty 1 2>&1 | grep -c 'lot_not_found')"
 check "CLI: a lot corrected keeps what is not named" "available 40.0 pz" "$("$WORK/cli" mes lots set FIN-01 --qty 40 --uom pz --seen-status available 2>&1 | python3 -c "
 import json, sys; l = json.load(sys.stdin); print(l['status'], l['quantity'] + 0.0, l['uom'])")"
+check "CLI: a number names a lot by its code, not by its id" 1 "$("$WORK/cli" mes lots set "$(lot_of FIN-01)" --notes x 2>&1 | grep -c 'no lot with code')"
+check "CLI: with --id it is the id" "FIN-01" "$("$WORK/cli" mes lots set "$(lot_of FIN-01)" --id --notes x 2>&1 | python3 -c "
+import json, sys; print(json.load(sys.stdin)['code'])")"
 machine_is() { api GET /scheduling/resources > /dev/null; python3 -c "
 import json; m = [x for x in json.load(open('$WORK/last.json')) if x['id'] == $CELL][0]
 print(m['calendar'], m['efficiency_pct'] + 0.0, m['counters']['scrap_tag_id'])"; }

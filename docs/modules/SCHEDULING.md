@@ -45,8 +45,9 @@ Una **risorsa** è una macchina (`assets`). Ogni macchina ha, in
 
 Cambiare i contatori di una macchina, o pubblicare un piano, aggiorna le fasi
 ancora in attesa: ognuna conta con i contatori della macchina su cui è. Un
-ordine o una fase che esce dal piano pubblicato perde le date che il piano gli
-aveva dato; restano quelle indicate insieme alla modifica.
+ordine o una fase che esce dal piano pubblicato (perché cambia macchina o
+ciclo, o perché il piano nuovo non gli trova posto) perde le date che il piano
+gli aveva dato; restano quelle indicate insieme alla modifica.
 
 Il **tempo di lavoro** di una macchina nella finestra del piano sono i suoi
 turni, letti sull'orologio del suo sito (altrimenti della sua organizzazione,
@@ -106,8 +107,9 @@ ciò che ha prodotto per ultimo.
 
 Ogni ordine ha una **priorità** (1 la più alta … 9, predefinita 5), una
 **data di consegna** (`due_at`; la fine pianificata dall'ERP finché non è
-stato pubblicato alcun piano, poi mantenuta come data di consegna) e una
-**data di rilascio** (`release_at`, nulla inizia prima), modificate nella
+stato pubblicato alcun piano, poi mantenuta come data di consegna: una fine
+nuova inviata dall'ERP, o indicata da sola, sposta la consegna e non le date
+del piano) e una **data di rilascio** (`release_at`, nulla inizia prima), modificate nella
 scheda Ordini, dall'API, dalla CLI. I **materiali** facoltativi
 (`sched_order_materials`: item e quantità) sono verificati rispetto ai lotti
 disponibili (disponibili o rilasciati, non scaduti, meno quanto consumato)

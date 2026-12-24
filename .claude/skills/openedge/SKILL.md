@@ -694,7 +694,7 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" -
   "$OPENEDGE_URL/api/production-orders/12/quantities" -d '{"good":10,"scrap":2,"client_id":"turno-A-0912-1"}'
 
 # Lotti: elenco, consumo (rifiutato con un code se il lotto non si può usare), correzione dei soli campi indicati
-curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/traceability/lots?q=RESINA"
+curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/traceability/lots?q=RESINA"   # ?code= per il codice esatto
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" -H 'Content-Type: application/json' \
   "$OPENEDGE_URL/api/traceability/links" -d '{"kind":"consumed","order_id":12,"lot_code":"RESINA-7","quantity":40,"uom":"kg"}'
 curl -s -X PUT -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" -H 'Content-Type: application/json' \
@@ -718,7 +718,7 @@ CLI: `openedge mes orders|ops|downtime|spc|lots|trace|erp …`. MCP: `list_produ
 `add_operation_quantity`, `list_downtime`, `justify_downtime`, `get_downtime_pareto`,
 `list_downtime_reasons`, `list_quality_characteristics`, `get_spc_chart`,
 `add_quality_sample`, `get_lot_trace`, `list_lots`, `record_lot_movement`,
-`update_lot`. Sul namespace: `…/{machine}/_order`
+`update_lot` (il lotto è `lot`, il suo codice, o `lot_id`). Sul namespace: `…/{machine}/_order`
 (retained, con la fase corrente) e `…/_events/order` (anche `operation.start`,
 `operation.complete`, …). Il routing di un ordine è eseguito fase per fase
 (pronta → in corso ⇄ in pausa → completata; l'ultima completa l'ordine).

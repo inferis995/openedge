@@ -52,7 +52,13 @@ How this file is kept (docs/development/RELEASES.md):
   again. A lot made while it was being consumed no longer holds just what was
   consumed: it has the quantity received, asked when it is made, or an unknown
   one (0). A lot's quantity (received or made in all), unit and item can now
-  be corrected on the Traceability page.
+  be corrected on the Traceability page. What quality scrapped of it stays
+  scrapped when a movement is deleted and recorded again. An order whose
+  movements a batch recorded can no longer be deleted.
+
+- **Quality: a disposition is applied to its lot once.** Two approvals at the
+  same moment took the scrap out twice; an action on a non-conformity that
+  changed meanwhile is now refused (409).
 
 - **Batches: an order made in several batches is no longer completed by the
   first.** It is completed when its complete batches made its quantity and none
@@ -63,7 +69,10 @@ How this file is kept (docs/development/RELEASES.md):
   keep the planned times, the alternative machines, their custom fields and
   the machine the plan chose; before, they were made again from the routing.
   An operation its routing gives to another machine leaves the plan, with the
-  dates the plan gave it.
+  dates the plan gave it; so does an order without a routing, and what the next
+  plan has no place for. The end an ERP sends of an order already planned is
+  its due date: it no longer overwrites the plan's dates, nor is it refused
+  when the order is planned late.
 
 - **Planning: an operation published on another machine counts with that
   machine's counters**, not with those of the machine it left, and the machine

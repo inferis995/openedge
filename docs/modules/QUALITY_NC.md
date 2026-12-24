@@ -118,6 +118,10 @@ sulla NC come `lot_effect` e nelle note del lotto):
 | qualcosa, con rilavorazione o riparazione da fare, o un'altra NC aperta sul lotto | quantità meno scarti e resi, resta `quarantine` |
 | qualcosa, tutto usato tal quale | quantità meno scarti e resi, `released` |
 
+NC e lotto cambiano insieme, una volta sola: se nel frattempo la NC è
+cambiata (già approvata, riproposta, annullata), l'azione è rifiutata (`409`)
+e va riletta.
+
 Un lotto di quantità sconosciuta (0) segue le righe della disposizione: è
 scartato o reso quando di ciò che si è trovato non si tiene nulla.
 
