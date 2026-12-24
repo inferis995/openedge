@@ -32,6 +32,10 @@ func TestOEEToolsAlwaysSendThePeriod(t *testing.T) {
 	if _, _, err := oeeToolRequest("get_oee_history", map[string]interface{}{"from": "2026-11-13", "to": "2026-11-12"}, oeeNow); err == nil {
 		t.Error("from after to was accepted")
 	}
+	// Half past midnight of the 13th in Rome: only the server knows the plant's clock.
+	if _, _, err := oeeToolRequest("get_oee_history", map[string]interface{}{"from": "2026-11-13", "to": "2026-11-12T23:30:00Z"}, oeeNow); err != nil {
+		t.Errorf("a day of the plant to an instant in it: %v", err)
+	}
 }
 
 // history and by-shift: no profile is the whole plant.

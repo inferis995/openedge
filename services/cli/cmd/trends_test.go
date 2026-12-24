@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -89,7 +90,7 @@ func TestTrendsCommands(t *testing.T) {
 	if out, err = try(t, newTrendsShowCmd(), "boiler ROOM"); err != nil {
 		t.Fatal(err)
 	}
-	wants(t, out, "Period: yesterday", "1  Sede / Reparto / plc1 / temperatura  °C  yes", "switched off", "/trend?pens=1~c1,3~h&range=yesterday")
+	wants(t, out, "(view 4, by anna)", "Period: yesterday", "1  Sede / Reparto / plc1 / temperatura  °C  yes", "switched off", "/trend?pens=1~c1,3~h&range=yesterday")
 
 	if _, err = try(t, newTrendsSaveCmd(), "Boiler room", "temperatura"); err == nil || !strings.Contains(err.Error(), "--replace") {
 		t.Errorf("a name that is taken: %v", err)
@@ -109,6 +110,25 @@ func TestTrendsCommands(t *testing.T) {
 	}
 	if _, err = try(t, newTrendsSaveCmd(), "Other", "1", "--range", "9h"); err == nil || !strings.Contains(err.Error(), "lastweek") {
 		t.Errorf("a period that is not there: %v", err)
+	}
+	before := len(core.seen)
+	many := []string{"Other"}
+	for id := 1; id <= maxPens+1; id++ {
+		many = append(many, strconv.Itoa(id))
+	}
+	for _, args := range [][]string{
+		many, // the page would draw some of them only
+		{"Other", "1", "--live", "--start", "today"}, {"Other", "1", "--live", "--range", "lastweek"},
+		{"Other", "--query", "pens=1", "--range", "8h"}, {"Other", "--query", "pens=1", "--live"}, {"Other", "--query", "pens=1", "--start", "today"},
+	} {
+		if _, err = try(t, newTrendsSaveCmd(), args...); err == nil {
+			t.Errorf("saved %v", args)
+		}
+	}
+	for _, r := range core.seen[before:] {
+		if r.Method != http.MethodGet {
+			t.Errorf("%s %s", r.Method, r.URL.Path)
+		}
 	}
 	core.reply["DELETE /api/trend-views/4"] = answerJSON(map[string]string{})
 	if out, err = try(t, newTrendsDeleteCmd(), "4"); err != nil || !strings.Contains(out, "Boiler room") {

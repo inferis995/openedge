@@ -95,7 +95,10 @@ var rolling = map[string]time.Duration{
 	"90d": 90 * 24 * time.Hour, "365d": 365 * 24 * time.Hour,
 }
 
-var calendarPeriods = []string{"today", "yesterday", "week", "lastweek", "month", "lastmonth"}
+var (
+	calendarPeriods = []string{"today", "yesterday", "week", "lastweek", "month", "lastmonth"}
+	pastPeriods     = []string{"yesterday", "lastweek", "lastmonth"} // they do not end now
+)
 
 func knownPeriod(name string) bool {
 	return rolling[name] > 0 || slices.Contains(calendarPeriods, name)
@@ -377,7 +380,11 @@ func newTrendsShowCmd() *cobra.Command {
 }
 
 func printView(w io.Writer, row *trendViewRow, view *trendView, tags []*tagRow, loc *time.Location) {
-	_, _ = fmt.Fprintf(w, "%s  (view %d, by %s)\nPeriod: %s\n", paint(ColorBold, row.Name), row.ID, row.Author, view.periodText(loc))
+	by := ""
+	if row.Author != "" {
+		by = ", by " + row.Author
+	}
+	_, _ = fmt.Fprintf(w, "%s  (view %d%s)\nPeriod: %s\n", paint(ColorBold, row.Name), row.ID, by, view.periodText(loc))
 	if cmp := view.values.Get("cmp"); cmp != "" {
 		_, _ = fmt.Fprintf(w, "Compared with: %s\n", cmp)
 	}
@@ -426,6 +433,9 @@ A name that is taken is refused unless --replace is given.
 			if (query == "") == (len(args) == 1) {
 				return badUsage("name some tags, or give a --query")
 			}
+			if query != "" && (rng != "" || live || (period{start, end, tz}) != (period{})) {
+				return badUsage("--query says the period too: leave out the other options")
+			}
 			if query = viewQuery(query); query == "" {
 				ids, err := resolveTags(ctx, client, args[1:])
 				if err != nil {
@@ -454,21 +464,30 @@ A name that is taken is refused unless --replace is given.
 	f.StringVar(&start, "start", "", "Beginning of a fixed period")
 	f.StringVar(&end, "end", "", "End of a fixed period (default: now)")
 	f.StringVar(&tz, "tz", "", "IANA time zone of local times (default: the organization's)")
-	f.BoolVar(&live, "live", false, "Follow the new readings")
+	f.BoolVar(&live, "live", false, "Follow the new readings (with a --range that ends now)")
 	f.StringVar(&query, "query", "", "The address of the trend page, after /trend?")
 	f.BoolVar(&replace, "replace", false, "Replace the view with this name")
 	return c
 }
 
+// maxPens is what the trend page shows: it leaves out the tags after these.
+const maxPens = 30
+
 // composeView writes the query of a view of some tags.
 func composeView(ctx context.Context, client *api.Client, ids []int, rng string, p period, live bool) (string, error) {
+	if len(ids) > maxPens {
+		return "", badUsage("a view has up to %d tags, not %d", maxPens, len(ids))
+	}
 	pens := make([]string, len(ids))
 	for i, id := range ids {
 		pens[i] = fmt.Sprintf("%d~c%d", id, i+1)
 	}
 	query := "pens=" + strings.Join(pens, ",")
+	fixed := p.start != "" || p.end != ""
 	switch {
-	case p.start == "" && p.end == "":
+	case live && (fixed || slices.Contains(pastPeriods, rng)):
+		return "", badUsage("only a period that ends now is followed live")
+	case !fixed:
 		if rng == "" {
 			rng = "24h"
 		}

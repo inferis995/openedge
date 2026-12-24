@@ -22,7 +22,7 @@ const (
 // server's to say, which knows the plant's clock.
 func oeePeriod(args map[string]interface{}, now time.Time) (from, to string, err error) {
 	from, to = strings.TrimSpace(strArg(args, "from")), strings.TrimSpace(strArg(args, "to"))
-	begin, _, err := oeeInstant("from", from)
+	begin, fromDate, err := oeeInstant("from", from)
 	if err != nil {
 		return "", "", err
 	}
@@ -33,7 +33,7 @@ func oeePeriod(args map[string]interface{}, now time.Time) (from, to string, err
 	switch {
 	case to == "":
 		end, to = now, now.UTC().Format(time.RFC3339)
-	case from != "" && !begin.Before(end):
+	case from != "" && fromDate == isDate && !begin.Before(end): // a date and an instant are the server's to compare
 		return "", "", fmt.Errorf("from must be before to")
 	}
 	if from == "" && isDate {
