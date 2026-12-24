@@ -72,6 +72,9 @@ func (e *StatusError) Error() string {
 	if code != "" {
 		head += " (" + code + ")"
 	}
+	if msg == "organization context required" { // a global administrator belongs to none
+		msg += ": say which one, with --org or the org_id of a tool"
+	}
 	return head + ": " + msg + e.details()
 }
 

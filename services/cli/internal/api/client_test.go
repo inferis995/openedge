@@ -14,6 +14,7 @@ func TestStatusErrorSaysWhyOnce(t *testing.T) {
 	for body, want := range map[string]string{
 		`{"error":"a view with this name exists","code":"name_taken"}`: "API error 409 (name_taken): a view with this name exists",
 		`{"error":"Tag not found"}`:                                    "API error 409: Tag not found",
+		`{"error":"organization context required"}`:                    "API error 409: organization context required: say which one, with --org or the org_id of a tool",
 		`{"error":"too many rows","code":"file_too_big","rows":9}`:     `API error 409 (file_too_big): too many rows {"rows":9}`,
 		"<html>Bad gateway</html>\n":                                   "API error 409: <html>Bad gateway</html>",
 	} {
