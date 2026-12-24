@@ -1096,8 +1096,8 @@ func (s *Store) processValues(ctx context.Context, org, asset int, from, to time
 	out := make([]ProcessValue, len(tags))
 	for i, t := range tags {
 		b := &runs[i][0]
-		p := ProcessValue{TagID: t.ID, Alias: t.Name, Unit: t.Unit, Samples: int(b.Count),
-			Coverage: reports.Coverage(time.Duration(b.GoodMs)*time.Millisecond, to.Sub(from))}
+		known := reports.Coverage(time.Duration(b.GoodMs)*time.Millisecond, to.Sub(from))
+		p := ProcessValue{TagID: t.ID, Alias: t.Name, Unit: t.Unit, Samples: int(b.Count), Coverage: math.Round(known*1e4) / 1e4}
 		if !t.Text() {
 			p.Min, p.Avg, p.Max = figure(history.Min.Of(b)), figure(history.Average.Of(b)), figure(history.Max.Of(b))
 		}
