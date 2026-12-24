@@ -29,6 +29,7 @@ import {
 } from '@/components/icons';
 import { Input } from '@/components/ui/input';
 import i18n from '@/i18n';
+import { formatNumber } from '@/lib/historyFormat';
 import { showApiError } from '@/lib/api-error-handler';
 import HistoryRetentionCard from '@/components/system/HistoryRetentionCard';
 import MqttConnectGuide from '@/components/system/MqttConnectGuide';
@@ -993,7 +994,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                         <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                                             <div className="bg-muted/40 rounded-lg p-3 space-y-1">
                                                 <p className="text-xs text-muted-foreground">{t('systemPage.db_size')}</p>
-                                                <p className="text-lg font-semibold text-foreground font-mono">{(dbStats.db_size_mb ?? 0).toFixed(1)} MB</p>
+                                                <p className="text-lg font-semibold text-foreground font-mono">{formatNumber(dbStats.db_size_mb ?? 0, 1, i18n.language)} MB</p>
                                             </div>
                                             <div className="bg-muted/40 rounded-lg p-3 space-y-1">
                                                 <p className="text-xs text-muted-foreground">{t('systemPage.historian_rows')}</p>
@@ -1001,7 +1002,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                             </div>
                                             <div className="bg-muted/40 rounded-lg p-3 space-y-1">
                                                 <p className="text-xs text-muted-foreground">{t('systemPage.historian_size')}</p>
-                                                <p className="text-lg font-semibold text-foreground font-mono">{(dbStats.historian_size_mb ?? 0).toFixed(1)} MB</p>
+                                                <p className="text-lg font-semibold text-foreground font-mono">{formatNumber(dbStats.historian_size_mb ?? 0, 1, i18n.language)} MB</p>
                                             </div>
                                             {dbStats.oldest_ts && (
                                                 <div className="bg-muted/40 rounded-lg p-3 space-y-1">
