@@ -147,6 +147,15 @@ func (p *pdfWriter) shrink(s string, width float64, bold bool, size float64) flo
 	return size
 }
 
+// width is how wide a text is in the font in use.
+func (p *pdfWriter) width(s string) float64 {
+	w, err := p.pdf.MeasureTextWidth(s)
+	if err != nil {
+		return 0
+	}
+	return w
+}
+
 func (p *pdfWriter) fit(s string, width float64) string {
 	if width <= 0 {
 		return ""
@@ -373,8 +382,9 @@ func columnWidths(cw float64, t *Table) []float64 {
 	return widths
 }
 
-// widen gives the columns of numbers the room their longest number needs,
-// taking it from the names in the first one, down to a fifth of the table.
+// widen gives the columns of numbers the room their longest number needs, and
+// the others that do not wrap what their texts need, up to twice their share.
+// It is taken from the names in the first one, down to a fifth of the table.
 // The font is the one the rows are written in.
 func (p *pdfWriter) widen(widths []float64, t *Table, numeric []bool) {
 	if len(widths) < 2 || t.Text {
@@ -383,16 +393,15 @@ func (p *pdfWriter) widen(widths []float64, t *Table, numeric []bool) {
 	need, total := make([]float64, len(widths)), 0.0
 	for i := 1; i < len(widths); i++ {
 		need[i] = widths[i]
-		if numeric[i] {
-			need[i] = 24
-			if w, err := p.pdf.MeasureTextWidth(t.Columns[i]); err == nil {
-				need[i] = math.Max(24, math.Min(w*1.1+6, 72))
+		if numeric[i] || !t.Wrap {
+			most := math.Inf(1)
+			if !numeric[i] {
+				most = 2 * widths[i]
 			}
+			need[i] = math.Max(24, math.Min(p.width(t.Columns[i])*1.1+6, 72))
 			for _, r := range t.Rows {
 				if i < len(r) {
-					if w, err := p.pdf.MeasureTextWidth(r[i].Text); err == nil {
-						need[i] = math.Max(need[i], w+6)
-					}
+					need[i] = math.Max(need[i], math.Min(p.width(r[i].Text)+6, most))
 				}
 			}
 		}

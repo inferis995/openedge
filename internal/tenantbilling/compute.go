@@ -165,14 +165,15 @@ func TimeShares(iv []reports.Interval) map[string]float64 {
 	return s
 }
 
-// SplitQuantity divides q by the shares (nil: all under the flat band).
+// SplitQuantity divides q by the shares (nil: all under the flat band), to a
+// millionth: the lines are rounded to thousandths.
 func SplitQuantity(q float64, shares map[string]float64) map[string]float64 {
 	if len(shares) == 0 {
 		return map[string]float64{FlatBand: q}
 	}
 	out := make(map[string]float64, len(shares))
 	for k, s := range shares {
-		out[k] = q * s
+		out[k] = math.Round(q*s*1e6) / 1e6
 	}
 	return out
 }

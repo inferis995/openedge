@@ -352,6 +352,19 @@ func TestHeadingsAreNotCut(t *testing.T) {
 	}
 }
 
+// A word among eight numbers has the room it needs.
+func TestAShortTextAmongNumbersIsNotCut(t *testing.T) {
+	v := 1234.5
+	cols, row := []string{"Contatore", "Vettore"}, []Cell{{Text: "Generale"}, {Text: "Energia elettrica"}}
+	for range 8 {
+		cols, row = append(cols, "Totale"), append(row, Cell{Text: "1.234,50", Num: &v})
+	}
+	text := pdfText(t, &Document{Title: "x", Language: "it", Blocks: []Block{{Type: SectionTable, Tables: []Table{{Columns: cols, Rows: [][]Cell{row}}}}}})
+	if !strings.Contains(text, "Energia elettrica") {
+		t.Errorf("cut:\n%s", text)
+	}
+}
+
 // pdfText is what is written in the document's PDF, line by line.
 func pdfText(t *testing.T, doc *Document) string {
 	t.Helper()

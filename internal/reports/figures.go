@@ -115,7 +115,10 @@ func FiguresOf(tag *history.Tag, parts []history.Bucket, meters []history.Meter)
 	}
 	if meters != nil {
 		m := history.AddMeters(meters)
-		f.Delta, f.Drops, f.Counted = m.Increase, m.Drops, time.Duration(m.CoveredMs())*time.Millisecond
+		f.Delta, f.Counted = m.Increase, time.Duration(m.CoveredMs())*time.Millisecond
+		if !tag.Discrete() { // a pump that stops is no counter that was reset
+			f.Drops = m.Drops
+		}
 	}
 	if tag.Text() {
 		return f

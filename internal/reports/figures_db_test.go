@@ -74,7 +74,7 @@ func TestFiguresByTime(t *testing.T) {
 
 	whole := Stretch{{From: at(0, 0), To: at(24, 0)}}
 	morning := Stretch{{From: at(8, 0), To: at(10, 0)}, {From: at(14, 30), To: at(16, 0)}} // a band of two parts
-	got, err := src.Figures(context.Background(), []int{2, 3, 4, 6}, []Stretch{whole, morning}, map[int]bool{4: true})
+	got, err := src.Figures(context.Background(), []int{2, 3, 4, 6}, []Stretch{whole, morning}, map[int]bool{3: true, 4: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,6 +104,10 @@ func TestFiguresByTime(t *testing.T) {
 	pump[0].check(t, "pump", AggAvg, 23.5/24)
 	pump[1].check(t, "pump, band", AggIntegral, 3.5)
 	pump[1].check(t, "pump, band", AggMin, 1)
+	pump[0].check(t, "pump, how many starts", AggDelta, 1)
+	if len(pump[0].Drops) != 0 {
+		t.Errorf("a pump that stopped is told as a counter that was reset: %+v", pump[0].Drops)
+	}
 
 	// A tag of whole numbers is held, so each step counts when it is read: 580
 	// from the 990 before midnight to the 1570 of 9:30, 5 since the reset at
