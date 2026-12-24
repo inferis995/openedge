@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -222,6 +224,23 @@ func trendTools() []mcpTool {
 	}
 }
 
+// knownArguments refuses an argument that a tool does not have. One that is
+// left aside in silence gives the answer to another question: from in place of
+// start, and the last 24 hours pass for the week that was asked.
+func knownArguments(name string, args askedArgs) error {
+	tool, _ := classicTool(name)
+	schema, _ := tool.InputSchema.(map[string]interface{})
+	props, _ := schema["properties"].(map[string]interface{})
+	for given := range args {
+		if _, known := props[given]; known || props["tags"] != nil && slices.Contains(tagsNames, given) {
+			continue
+		}
+		names := slices.Sorted(maps.Keys(props))
+		return fmt.Errorf("%s has no argument %q: it takes %s", name, given, strings.Join(names, ", "))
+	}
+	return nil
+}
+
 // historyTool runs one of historyTools.
 func (s *mcpServer) historyTool(name string, args map[string]interface{}) (string, bool, error) {
 	run, ok := map[string]func(context.Context, *api.Client, askedArgs) (interface{}, error){
@@ -244,7 +263,12 @@ func (s *mcpServer) historyTool(name string, args map[string]interface{}) (strin
 	if !ok {
 		return "", false, nil
 	}
-	answer, err := run(context.Background(), s.client.WithTimeout(mcpHistoryTimeout), askedArgs(args))
+	if err := knownArguments(name, args); err != nil {
+		return "", true, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), mcpHistoryTimeout) // for all its requests
+	defer cancel()
+	answer, err := run(ctx, s.client.WithTimeout(mcpHistoryTimeout), args)
 	if err != nil {
 		return "", true, err
 	}
@@ -304,10 +328,13 @@ func (a askedArgs) numbers(name string) ([]float64, error) {
 
 func (a askedArgs) period() period { return period{a.str("start"), a.str("end"), a.str("tz")} }
 
-// tags resolves the tags asked for. tag_id and tag_ids are what other tools
-// call them: an agent that writes them is understood.
+// tagsNames: tag_id and tag_ids are what other tools call them, and an agent
+// that writes them is understood.
+var tagsNames = []string{"tags", "tag_ids", "tag_id", "tag"}
+
+// tags resolves the tags asked for.
 func (a askedArgs) tags(ctx context.Context, client *api.Client) ([]int, error) {
-	for _, name := range []string{"tags", "tag_ids", "tag_id", "tag"} {
+	for _, name := range tagsNames {
 		if refs := a.list(name); len(refs) > 0 {
 			return resolveTags(ctx, client, refs)
 		}
@@ -316,7 +343,7 @@ func (a askedArgs) tags(ctx context.Context, client *api.Client) ([]int, error) 
 }
 
 func (a askedArgs) namesTags() bool {
-	return len(a.list("tags"))+len(a.list("tag_ids"))+len(a.list("tag_id")) > 0
+	return slices.ContainsFunc(tagsNames, func(name string) bool { return len(a.list(name)) > 0 })
 }
 
 // rows is how many rows of a tag to answer.
@@ -397,8 +424,9 @@ type toolSeries struct {
 	Next      string `json:"next_start,omitempty"`
 	Note      string `json:"note,omitempty"`
 
-	times []int64 // of the rows, for the next_start of a cut one
-	next  int64
+	times  []int64 // of the rows, for the next_start of a cut one
+	next   int64
+	states string // the names of a state's numbers
 }
 
 type toolHistory struct {
@@ -592,7 +620,7 @@ func (t *toolSeries) cut(rows int, loc *time.Location) {
 	}
 	t.Next = iso(t.next, loc)
 	t.Holds = ""
-	t.Note = fmt.Sprintf("Only the first %d rows: the next ones with start = next_start, or a longer interval for the whole period.", len(t.Data))
+	t.Note = strings.TrimSpace(fmt.Sprintf("Only the first %d rows: the next ones with start = next_start, or a longer interval for the whole period. %s", len(t.Data), t.states))
 }
 
 func shapeSeries(x *history.Series, loc *time.Location) *toolSeries {
@@ -670,7 +698,8 @@ func (t *toolSeries) shapeIntervals(x *history.Series, loc *time.Location) {
 		t.Data = append(t.Data, row)
 	}
 	if len(x.ValueLabels) > 0 {
-		t.Note = "States: " + labelsText(x.ValueLabels)
+		t.states = "States: " + labelsText(x.ValueLabels)
+		t.Note = t.states
 	}
 }
 
@@ -730,7 +759,7 @@ func toolAnalyzeHistory(ctx context.Context, client *api.Client, a askedArgs) (i
 		pairs := make([]map[string]interface{}, len(rep.Correlations))
 		for i, c := range rep.Correlations {
 			pairs[i] = map[string]interface{}{"a": names[c.A], "b": names[c.B], "r": number(c.R, 0), "best_r": number(c.BestR, 0),
-				"best_when": lagWords(names[c.A], names[c.B], c.BestLag)}
+				"best_when": lagWords(names[c.A], names[c.B], c)}
 		}
 		out["correlations"] = pairs
 	}

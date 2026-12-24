@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"math"
 	"net/http"
@@ -203,6 +204,15 @@ func TestTagsAreFoundByNameAndPath(t *testing.T) {
 		}
 		wants(t, err.Error(), want...)
 	}
+	const slashed = 30
+	allTags = append(allTags, &history.Tag{ID: slashed, Name: "Forno 1/2 temp", Code: "DB1/4", Path: "Sede / Reparto / plc1", DataType: "REAL"})
+	defer func() { allTags = allTags[:len(allTags)-1] }()
+	for _, ref := range []string{"Forno 1/2 temp", "plc1/Forno 1/2 temp", "Sede / Reparto / plc1 / Forno 1/2 temp", "reparto/plc1/DB1/4"} {
+		if id, err := resolveTag(t.Context(), client, ref); err != nil || id != slashed {
+			t.Errorf("%s: %d %v, want %d", ref, id, err, slashed)
+		}
+	}
+
 	core.seen = nil
 	ids, err := resolveTags(t.Context(), client, []string{"3", "1", "3"})
 	if err != nil || len(ids) != 2 || ids[0] != 3 || ids[1] != 1 || len(core.seen) != 0 {
@@ -265,6 +275,54 @@ func TestHistoryQueryPrintsIntervals(t *testing.T) {
 	}
 }
 
+// The API leaves these aside without a word: the command does not.
+func TestOptionsThatContradictEachOther(t *testing.T) {
+	core := newHistoryCore(t)
+	for args, want := range map[string]string{
+		"--mode raw --interval 1h":     "mode raw",
+		"--mode raw --functions max":   "mode raw",
+		"--limit 10":                   "--limit is for --mode raw",
+		"--mode raw --points 10":       "give --limit",
+		"--interval 1h --points 10":    "not both",
+		"--mode interval --limit 1000": "--limit is for --mode raw",
+	} {
+		for name, c := range map[string]*cobra.Command{"query": newHistoryQueryCmd("query"), "trends data": newTrendsDataCmd()} {
+			_, err := try(t, c, append([]string{"1"}, strings.Fields(args)...)...)
+			var usage usageError
+			if !errors.As(err, &usage) || !strings.Contains(err.Error(), want) {
+				t.Errorf("%s %s: %v, want %q", name, args, err, want)
+			}
+		}
+	}
+	if len(core.seen) != 0 {
+		t.Errorf("asked %v", core.calls())
+	}
+	core.reply["/api/history/query"] = answerJSON(historyAnswer{TZ: "UTC", Series: []*history.Series{}})
+	if _, err := try(t, newHistoryQueryCmd("query"), "1", "--mode", "auto", "--interval", "1h"); err != nil {
+		t.Fatal(err)
+	}
+	if q := core.last("/api/history/query"); q.Has("mode") || q.Get("interval") != "1h" {
+		t.Errorf("auto with an interval asks %v", q)
+	}
+}
+
+// The average of a text does not exist: a table of empty rows says nothing.
+func TestFiguresOfATextTag(t *testing.T) {
+	core := newHistoryCore(t)
+	core.reply["/api/history/query"] = answerJSON(historyAnswer{TZ: "UTC", Series: []*history.Series{
+		{Tag: ricetta, Mode: history.Intervals, Interval: "1h", Source: "raw", Times: []int64{1766500000000}, Columns: map[string]history.Column{}}}})
+	out, err := try(t, newHistoryQueryCmd("query"), "7", "--interval", "1h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wants(t, out, noFigures)
+	var got struct{ Series []series }
+	askTool(t, "query_history", map[string]interface{}{"tags": 7.0, "interval": "1h"}, &got)
+	if s := got.Series[0]; s.Note != noFigures || len(s.Rows) != 0 {
+		t.Errorf("the tool: %+v", s)
+	}
+}
+
 // `tags history` is the same command, not another one.
 func TestTagsHistoryIsHistoryQuery(t *testing.T) {
 	alias, _, err := rootCmd.Find([]string{"tags", "history"})
@@ -313,6 +371,19 @@ func TestHistoryStats(t *testing.T) {
 		t.Errorf("a read-only token cannot make a %s", got)
 	}
 
+	report := history.Report{TZ: "UTC", Tags: []*history.Analysis{
+		{Tag: temperatura, PercentGood: 100, Average: 20},
+		{Tag: pompa, PercentGood: 75, States: []history.State{{Value: 1, Label: "In marcia", Seconds: 9000, Percent: 13.89, Entries: 3, Longest: 3600}}}},
+		Correlations: []history.Correlation{{A: 1, B: 3, R: history.None, BestR: history.None}}}
+	core.reply["/api/history/analysis"] = answerJSON(report)
+	if out, err = try(t, newHistoryStatsCmd(), "1", "3"); err != nil {
+		t.Fatal(err)
+	}
+	wants(t, out, "Known for 75 % of the time, and the percentages are of that")
+	if strings.Contains(out, "at the same time") {
+		t.Errorf("a correlation that is not known has no lag:\n%s", out)
+	}
+
 	if _, err := try(t, newHistoryStatsCmd(), "1", "--above", "80,90", "--below", "-5"); err != nil {
 		t.Fatal(err)
 	}
@@ -355,7 +426,8 @@ func TestHistoryExport(t *testing.T) {
 	}
 
 	before := len(core.seen)
-	for _, args := range [][]string{{"1", "-o", "temperatura.csv"}, {"1", "-o", "x.xlsx", "--format", "csv"}} {
+	for _, args := range [][]string{{"1", "-o", "temperatura.csv"}, {"1", "-o", "x.xlsx", "--format", "csv"},
+		{"1", "-o", "nowhere/x.csv"}, {"1", "-o", "nowhere/x.csv", "--force"}, {"1", "-o", "temperatura.csv/x.csv"}} {
 		if _, err := try(t, newHistoryExportCmd(), args...); err == nil {
 			t.Errorf("%v is accepted", args)
 		}
@@ -389,6 +461,7 @@ func TestHistoryExportThatFailsLeavesNoFile(t *testing.T) {
 	}{
 		{refuse(422, `{"error":"9000000 rows","code":"file_too_big","rows":9000000,"max":5000000}`), "--interval"},
 		{refuse(503, `{"error":"two exports are running","code":"busy"}`), "Try again"},
+		{refuse(403, `{"error":"permission denied"}`), "can_export_data"},
 		{refuse(504, `<html>504</html>`), "the proxy in front of OpenEdge"},
 		{func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Length", "1000")

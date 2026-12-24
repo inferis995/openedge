@@ -114,6 +114,49 @@ func TestQueryHistoryCoversThePeriod(t *testing.T) {
 	}
 }
 
+// An argument that a tool does not have is refused: left aside in silence, it
+// gives the answer to another question.
+func TestUnknownArgumentsAreRefused(t *testing.T) {
+	core := newHistoryCore(t)
+	for name, args := range map[string]map[string]interface{}{
+		"query_history":        {"tags": 1.0, "from": "now-7d", "to": "now"},
+		"analyze_history":      {"tags": 1.0, "high": 80},
+		"set_storage_settings": {"tags": 1.0, "mode": "all", "min_interval_s": 5},
+		"save_trend_note":      {"text": "x", "tag": 1.0, "note": "y"},
+		"list_trend_views":     {"name": "x"},
+	} {
+		if msg := toolError(t, name, args); !strings.Contains(msg, "has no argument") || !strings.Contains(msg, "it takes ") {
+			t.Errorf("%s: %s", name, msg)
+		}
+	}
+	if len(core.seen) != 0 {
+		t.Errorf("asked %v", core.calls())
+	}
+	core.reply["/api/history/query"] = answerJSON(historyAnswer{TZ: "UTC", Series: []*history.Series{readings(temperatura, 1)}})
+	for _, name := range tagsNames {
+		var any interface{}
+		askTool(t, "query_history", map[string]interface{}{name: 1.0, "org_id": 2.0}, &any)
+	}
+	var stored struct{ Tags []map[string]interface{} }
+	askTool(t, "get_storage_settings", map[string]interface{}{"tag": "temperatura"}, &stored)
+	if len(stored.Tags) != 1 {
+		t.Errorf("the settings of one tag, not of %d", len(stored.Tags))
+	}
+}
+
+// The names of the states are needed to read the rows, cut or not.
+func TestCutRowsKeepTheNamesOfTheStates(t *testing.T) {
+	core := newHistoryCore(t)
+	x := readings(pompa, 100)
+	x.Mode, x.Interval = history.Intervals, "1m"
+	core.reply["/api/history/query"] = answerJSON(historyAnswer{TZ: "UTC", Series: []*history.Series{x}})
+	var got struct{ Series []series }
+	askTool(t, "query_history", map[string]interface{}{"tags": 3.0, "interval": "1m", "max_rows": 10}, &got)
+	if s := got.Series[0]; len(s.Rows) >= 100 || !strings.Contains(s.Note, "next_start") || !strings.Contains(s.Note, `"1":"In marcia"`) {
+		t.Errorf("%d rows: %s", len(s.Rows), s.Note)
+	}
+}
+
 func TestQueryHistoryFitsTheOutput(t *testing.T) {
 	core := newHistoryCore(t)
 	core.reply["/api/history/query"] = answerJSON(historyAnswer{TZ: "Europe/Rome", Series: []*history.Series{readings(temperatura, 4000), readings(pompa, 10)}})
@@ -186,12 +229,31 @@ func TestExportHistoryTool(t *testing.T) {
 		t.Errorf("a small one: %v", got)
 	}
 	n, core.seen = 900, nil
+	core.reply["/api/history/query"] = func(w http.ResponseWriter, r *http.Request) {
+		start := rome(t, "2026-03-29 00:00") // a day of 23 hours
+		answerJSON(historyAnswer{Start: start.UnixMilli(), End: rome(t, "2026-03-30 00:00").UnixMilli(), TZ: "Europe/Rome",
+			Series: []*history.Series{readings(temperatura, n)}})(w, r)
+	}
 	askTool(t, "export_history", map[string]interface{}{"tags": []interface{}{1}, "start": "today-7d", "lang": "it"}, &got)
 	if text, _ := json.Marshal(got); !strings.Contains(string(text), `openedge history export 1 --start \"today-7d\" --lang \"it\"`) {
 		t.Errorf("a large one says how to download it: %s", text)
 	}
+	got = nil
+	askTool(t, "export_history", map[string]interface{}{"tags": []interface{}{1}, "interval": "1h", "max_rows": 22}, &got)
+	if got["csv"] != nil {
+		t.Errorf("23 hours are more than 22: %v", got)
+	}
 	if slices.Contains(core.calls(), "GET /api/history/export") {
 		t.Error("a large file is made for nothing")
+	}
+	n = 23
+	got = nil
+	askTool(t, "export_history", map[string]interface{}{"tags": []interface{}{1}, "interval": "1h", "max_rows": 23}, &got)
+	if got["csv"] == nil {
+		t.Errorf("23 hours are not more than 23: %v", got)
+	}
+	if msg := toolError(t, "export_history", map[string]interface{}{"tags": []interface{}{1}, "functions": "max"}); !strings.Contains(msg, "interval") {
+		t.Errorf("functions of no interval: %s", msg)
 	}
 }
 
@@ -279,6 +341,9 @@ func TestTrendNotesAndViewsTools(t *testing.T) {
 	if msg := toolError(t, "save_trend_view", map[string]interface{}{"name": "Boiler room", "tags": []interface{}{1}}); !strings.Contains(msg, "replace=true") {
 		t.Errorf("a name that is taken: %s", msg)
 	}
+	if msg := toolError(t, "save_trend_view", map[string]interface{}{"name": "x", "query": "pens=1", "range": "8h"}); !strings.Contains(msg, "leave out") {
+		t.Errorf("two periods: %s", msg)
+	}
 	askTool(t, "save_trend_view", map[string]interface{}{"name": "Boiler room", "query": "/trend?pens=1&range=8h", "replace": true}, &got)
 	if sent := core.sent[len(core.sent)-1]; !strings.Contains(sent, `"query":"pens=1\u0026range=8h"`) {
 		t.Errorf("sent %s", sent)
@@ -295,7 +360,6 @@ func TestReadOnlyHistoryToolsOnlyRead(t *testing.T) {
 	core.reply["/api/history/query"] = answerJSON(historyAnswer{TZ: "UTC", Series: []*history.Series{readings(temperatura, 2)}})
 	core.reply["/api/history/analysis"] = answerJSON(history.Report{TZ: "UTC", Tags: []*history.Analysis{{Tag: temperatura}}})
 	core.reply["/api/history/export"] = answerJSON("")
-	args := map[string]interface{}{"tags": []interface{}{1}, "view": "v"}
 	read := 0
 	for _, tool := range historyTools() {
 		full, ok := classicTool(tool.Name)
@@ -306,6 +370,13 @@ func TestReadOnlyHistoryToolsOnlyRead(t *testing.T) {
 			continue
 		}
 		read++
+		args := map[string]interface{}{}
+		props := full.InputSchema.(map[string]interface{})["properties"].(map[string]interface{})
+		for name, v := range map[string]interface{}{"tags": []interface{}{1}, "view": "v"} {
+			if props[name] != nil {
+				args[name] = v
+			}
+		}
 		var any interface{}
 		askTool(t, tool.Name, args, &any)
 	}

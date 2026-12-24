@@ -233,6 +233,9 @@ func printStates(w io.Writer, a *history.Analysis, title bool) {
 	}
 	if title {
 		_, _ = fmt.Fprintf(w, "\n%s\n", tagTitle(a.Tag))
+		if float64(a.PercentGood) < 100 {
+			_, _ = fmt.Fprintf(w, "  Known for %s of the time, and the percentages are of that\n", usable(a))
+		}
 	} else {
 		_, _ = fmt.Fprintln(w)
 	}
@@ -273,7 +276,7 @@ func printCorrelations(w io.Writer, rep *history.Report) {
 	}
 	t := newTable("CORRELATION", ">R", ">BEST R", "WHEN")
 	for _, c := range rep.Correlations {
-		t.row(names[c.A]+" ~ "+names[c.B], ratio(c.R), ratio(c.BestR), lagWords(names[c.A], names[c.B], c.BestLag))
+		t.row(names[c.A]+" ~ "+names[c.B], ratio(c.R), ratio(c.BestR), lagWords(names[c.A], names[c.B], c))
 	}
 	_, _ = fmt.Fprintln(w)
 	t.write(w, "")
@@ -287,13 +290,16 @@ func ratio(v history.Number) string {
 	return strconv.FormatFloat(float64(v), 'f', 2, 64)
 }
 
-// lagWords says which of two tags moves first.
-func lagWords(a, b string, lag int64) string {
-	if lag == 0 {
+// lagWords says which of two tags moves first; nothing when they have too
+// little in common to tell.
+func lagWords(a, b string, c history.Correlation) string {
+	d := lasting(seconds(math.Abs(float64(c.BestLag))))
+	switch {
+	case !c.BestR.Known():
+		return ""
+	case c.BestLag == 0:
 		return "at the same time"
-	}
-	d := lasting(seconds(math.Abs(float64(lag))))
-	if lag > 0 {
+	case c.BestLag > 0:
 		return b + " follows " + a + " by " + d
 	}
 	return a + " follows " + b + " by " + d

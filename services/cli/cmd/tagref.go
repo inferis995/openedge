@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -100,13 +101,13 @@ func resolveTag(ctx context.Context, client *api.Client, ref string) (int, error
 	}
 	near := rows.Tags
 	found := called(rows.Tags, ref)
-	if len(found) == 0 && strings.Contains(ref, "/") {
-		dir, name := splitPath(ref)
+	if path := segments(ref); len(found) == 0 && len(path) > 1 {
+		name := path[len(path)-1]
 		if rows, err = listTagRows(ctx, client, url.Values{"q": {name}}); err != nil {
 			return 0, err
 		}
 		near = append(near, called(rows.Tags, name)...)
-		found = under(called(rows.Tags, name), dir)
+		found = at(rows.Tags, path)
 		if len(found) == 0 {
 			id, err := unsTag(ctx, client, ref)
 			if err != nil || id > 0 {
@@ -143,28 +144,19 @@ func segments(path string) []string {
 	return parts
 }
 
-// splitPath separates the last segment of a path from those before it.
-func splitPath(ref string) (dir []string, name string) {
-	parts := segments(ref)
-	return parts[:len(parts)-1], parts[len(parts)-1]
-}
-
-// under are the tags whose path (site / area / gateway) ends with dir.
-func under(rows []*tagRow, dir []string) (out []*tagRow) {
+// at are the tags whose place (site / area / gateway / name or address) ends
+// with path. A name may have slashes of its own.
+func at(rows []*tagRow, path []string) (out []*tagRow) {
 	for _, t := range rows {
-		path := segments(t.Path)
-		if len(dir) > len(path) {
-			continue
-		}
-		same := true
-		for i, d := range path[len(path)-len(dir):] {
-			same = same && strings.EqualFold(d, dir[i])
-		}
-		if same {
+		if endsWith(segments(t.Path+"/"+t.Name), path) || endsWith(segments(t.Path+"/"+t.Code), path) {
 			out = append(out, t)
 		}
 	}
 	return out
+}
+
+func endsWith(path, end []string) bool {
+	return len(end) <= len(path) && slices.EqualFunc(path[len(path)-len(end):], end, strings.EqualFold)
 }
 
 func listed(rows []*tagRow) string {

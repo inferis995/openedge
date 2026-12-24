@@ -273,6 +273,9 @@ func toolSaveView(ctx context.Context, client *api.Client, a askedArgs) (interfa
 	if name == "" {
 		return nil, errors.New("name is required")
 	}
+	if query != "" && (a.namesTags() || a.str("range") != "" || a.period() != (period{}) || boolArg(a, "live")) {
+		return nil, errors.New("query says the tags and the period too: leave out the others")
+	}
 	if query == "" {
 		ids, err := a.tags(ctx, client)
 		if err != nil {
