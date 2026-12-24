@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { systemApi, GlobalSettings, UpdateSettingsRequest, BackupFileInfo, ServiceStatus } from '@/api/system';
 import { healthApi } from '@/api/health';
 import NotificationsSettings from '@/components/system/NotificationsSettings';
+import NotificationDelivery from '@/components/system/NotificationDelivery';
 import BackupConfig from '@/components/system/BackupConfig';
 import KPITargets from '@/components/system/KPITargets';
 import { DBStatsResponse } from '@/api/health';
@@ -1215,7 +1216,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                 )}
                     </TabsContent>
 
-                    <TabsContent value="notifications" className="mt-0">
+                    <TabsContent value="notifications" className="mt-0 space-y-6">
                         {/* Notifications panel — email + Telegram, severity
                             filter, rate limit, "send test" per-channel.
                             Self-contained: gestisce il proprio save/state. */}
@@ -1223,6 +1224,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                             initial={settings ?? undefined}
                             onSaved={loadSettings}
                         />
+                        <NotificationDelivery />
                     </TabsContent>
 
                     <TabsContent value="kpi" className="mt-0">

@@ -283,7 +283,17 @@
     "sending": "Sending test…",
     "send_test": "Send test",
     "test_ok": "Test message delivered to every enabled channel.",
-    "test_failed": "One or more channels failed:"
+    "test_failed": "One or more channels failed:",
+    "delivery": "Delivery",
+    "delivery_desc": "Notifications wait in a queue and each channel has its own: a slow or broken one does not hold up the others. A temporary error is retried for four hours.",
+    "delivery_unknown": "The delivery status is not available.",
+    "delivery_ok": "Working",
+    "delivery_waiting": "Waiting",
+    "delivery_failing": "Not delivering",
+    "delivery_off": "Off",
+    "delivery_counts": "Last 24 hours: {{sent}} sent, {{failed}} not delivered",
+    "delivery_last": "last one {{when}}",
+    "delivery_pending": "Queued: {{n}}, the oldest {{when}}."
   },
   "kpiTargets": {
     "alarms_per_day": "Alarms per day",
