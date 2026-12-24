@@ -27,7 +27,9 @@ route e il job degli avvisi in
 [`services/cli/cmd/nis2.go`](../../services/cli/cmd/nis2.go), UI in
 **Sicurezza OT › Incidenti NIS2** e **Impostazioni › Moduli › Incidenti
 NIS2**. L'esportazione SIEM, l'altro modulo del pacchetto di questo blocco, è
-descritta in [SIEM.md](SIEM.md).
+descritta in [SIEM.md](SIEM.md); i registri da mostrare ad ACN (adempimenti,
+documenti, fornitori, formazione, servizi) in
+[NIS2_REGISTERS.md](NIS2_REGISTERS.md).
 
 ## Chi fa cosa
 

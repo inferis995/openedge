@@ -236,7 +236,7 @@ Firme elettroniche → Azioni con firma**,
 | `batch.release` | il batch record elettronico fino al rilascio (lunghezza e hash di testa); regola dei quattro occhi: non chi ha avviato il batch | **richiesta**, regola dei quattro occhi attiva |
 | `haccp.corrective_action` | la deviazione e l'azione intrapresa | **richiesta** |
 | `assessment.approve` | l'approvazione di un assessment di sicurezza OT: framework, zone, lo SHA-256 delle sue risposte, conformità e carenze ([ASSESSMENT.md](ASSESSMENT.md)); regola dei quattro occhi disponibile (non il lead assessor) | **richiesta** |
-| `record.approve` | un report, il registro HACCP di un giorno, il pacchetto di convalida, una revisione degli accessi… | **richiesta**, regola dei quattro occhi attiva |
+| `record.approve` | un report, il registro HACCP di un giorno, il pacchetto di convalida, una revisione degli accessi, un documento dei registri NIS2 ([NIS2_REGISTERS.md](NIS2_REGISTERS.md))… | **richiesta**, regola dei quattro occhi attiva |
 | `access_review.sign` | l'istantanea della revisione | **richiesta** |
 
 Ogni impostazione elenca i **significati** consentiti (approvato,

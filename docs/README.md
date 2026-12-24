@@ -34,7 +34,7 @@ Si parte da **Primi passi**; ogni modulo ha la sua guida.
 | Aeroporti | [Aeroporti](modules/AIRPORT.md) |
 | Analisi avanzata | [Previsioni](modules/FORECASTING.md) |
 | Compliance | [Audit trail, firme elettroniche, conservazione, HACCP](modules/COMPLIANCE.md) |
-| Sicurezza OT e NIS2 | [Assessment](modules/ASSESSMENT.md) · [Asset OT e zone](modules/OT_ASSETS.md) · [IDS passivo](modules/OT_IDS.md) · [Valutazione del rischio](modules/OT_RISK.md) · [Incidenti NIS2](modules/NIS2_INCIDENTS.md) · [Esportazione SIEM](modules/SIEM.md) |
+| Sicurezza OT e NIS2 | [Assessment](modules/ASSESSMENT.md) · [Asset OT e zone](modules/OT_ASSETS.md) · [IDS passivo](modules/OT_IDS.md) · [Valutazione del rischio](modules/OT_RISK.md) · [Incidenti NIS2](modules/NIS2_INCIDENTS.md) · [Registri NIS2](modules/NIS2_REGISTERS.md) · [Esportazione SIEM](modules/SIEM.md) |
 
 ## Driver
 

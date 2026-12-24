@@ -771,7 +771,7 @@ storico, trend, sinottici, report, MQTT, i3X, integrazioni, utenti) e
 | `utility` | `grid` `water` `renewables` `soe` |
 | `quality` | `quality` `traceability`(production_orders) `quality_nc` |
 | `compliance` | `data_integrity` `esignature`(data_integrity) `haccp` |
-| `ot_security` | `assessment` `nis2_incidents` `siem_export` `ot_assets` `ot_zones` `ot_ids` `ot_risk` |
+| `ot_security` | `assessment` `nis2_incidents` `nis2_registers` `siem_export` `ot_assets` `ot_zones` `ot_ids` `ot_risk` |
 | `analytics` | `forecast` |
 | `airport` | `airport` |
 
