@@ -15,6 +15,7 @@ import (
 type RealtimeHandler struct {
 	redisClient    RedisClient
 	allowedOrigins map[string]struct{}
+	pingEvery      time.Duration
 }
 
 // NewRealtimeHandler creates a new real-time handler.
@@ -23,6 +24,7 @@ func NewRealtimeHandler(redisClient RedisClient, allowedOrigins []string) *Realt
 	h := &RealtimeHandler{
 		redisClient:    redisClient,
 		allowedOrigins: make(map[string]struct{}, len(allowedOrigins)),
+		pingEvery:      30 * time.Second,
 	}
 	for _, o := range allowedOrigins {
 		h.allowedOrigins[o] = struct{}{}
@@ -81,23 +83,10 @@ func (h *RealtimeHandler) HandleRealtime(c *gin.Context) {
 
 	ch := pubsub.Channel()
 
-	// Keep-alive/ping loop (optional but recommended)
-	stop := make(chan struct{})
-	go func() {
-		for {
-			select {
-			case <-stop:
-				return
-			case <-time.After(30 * time.Second):
-				if err := conn.WriteMessage(websocket.PingMessage, nil); err != nil {
-					return
-				}
-			}
-		}
-	}()
-	defer close(stop)
-
-	// Pump messages from Redis to WebSocket
+	// One loop writes both the updates and the keep-alive pings: a websocket
+	// connection takes one writer at a time, and a second one panics.
+	ping := time.NewTicker(h.pingEvery)
+	defer ping.Stop()
 	for {
 		select {
 		case msg, ok := <-ch:
@@ -108,10 +97,12 @@ func (h *RealtimeHandler) HandleRealtime(c *gin.Context) {
 				log.Printf("[WS] Error writing message: %v", err)
 				return
 			}
+		case <-ping.C:
+			if err := conn.WriteMessage(websocket.PingMessage, nil); err != nil {
+				return
+			}
 		case <-c.Request.Context().Done():
 			return
 		}
 	}
 }
-
-// Note: I will need to update the RedisClient interface to support PubSub
