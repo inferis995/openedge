@@ -10,8 +10,8 @@ import (
 
 // bldPeriodProps adds a tool's from and to.
 func bldPeriodProps(p map[string]interface{}) map[string]interface{} {
-	p["from"] = propStr("Start, RFC 3339 or YYYY-MM-DD")
-	p["to"] = propStr("End, RFC 3339 or YYYY-MM-DD")
+	p["from"] = propStr("Start, RFC 3339 with its offset; a date alone is midnight UTC")
+	p["to"] = propStr("End, RFC 3339 with its offset; a date alone is midnight UTC")
 	return p
 }
 

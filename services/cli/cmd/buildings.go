@@ -59,8 +59,8 @@ func putPrint(path string, body interface{}) error {
 
 // bldPeriodFlags gives a command its --from and --to.
 func bldPeriodFlags(c *cobra.Command) {
-	c.Flags().StringVar(&bldFrom, "from", "", "start, RFC 3339 or YYYY-MM-DD")
-	c.Flags().StringVar(&bldTo, "to", "", "end, RFC 3339 or YYYY-MM-DD")
+	c.Flags().StringVar(&bldFrom, "from", "", "start, RFC 3339 or YYYY-MM-DD (midnight UTC)")
+	c.Flags().StringVar(&bldTo, "to", "", "end, RFC 3339 or YYYY-MM-DD (midnight UTC)")
 }
 
 // bldPeriod is ?from=&to= from the flags, with the other keys and values

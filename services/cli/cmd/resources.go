@@ -159,6 +159,9 @@ func resourceModeCommand() *cobra.Command {
 	c := &cobra.Command{
 		Use: "mode <resource-code> <auto|on|off>", Args: cobra.ExactArgs(2),
 		Short: "Switch a resource by hand (--until), or give it back to its bookings (auto): the command goes at once",
+		Long: "Switch a resource by hand, until --until or until put back, or give it back to its bookings (auto). The command goes at\n" +
+			"once. Off by hand holds the resource's off value, also where the end of a booking releases the point. It takes the\n" +
+			"permission to write tags.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := idNamed(args[0], byID, "resource", resourceByCode)
 			if err != nil {
@@ -183,7 +186,11 @@ func resourceSaveCommand() *cobra.Command {
 		Use: "save -f resource.json [--id N]", Args: cobra.NoArgs,
 		Short: "Create a resource from JSON ({code, name, kind, command_tag_id, on_value, off_value, services, …}), or replace --id",
 		Long: "Create a resource from JSON, or replace the one with --id. A replaced resource is the one given, whole: start from what\n" +
-			"openedge resources list --json says of it.",
+			"openedge resources list --json says of it.\n\n" +
+			"One point is switched by one resource. off_mode release is for BACnet points: at the end of a booking the command is\n" +
+			"released, and off by hand still writes off_value. fixed_start, fixed_end and fixed_days (0 Sunday … 6 Saturday, none:\n" +
+			"every day) are the hours it would keep without bookings. While a resource is on, its command tag stays: put it off by\n" +
+			"hand first, or save it with enabled false to leave the plant as it is.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			body, err := readJSONFile(path)
 			if err != nil {
@@ -379,6 +386,7 @@ var bookedServiceRes = resource{
 		{"name", "name", "str", "Name"},
 		{"rate_per_hour", "rate", "float", "Charged for each hour it runs"},
 		{"price_kwh", "price", "float", `Charged for each kWh ("" the organization's price)`},
+		{"run_threshold_kw", "run-threshold", "float", "Power, in kW, over which it counts as running where only its power is metered (default 0.5)"},
 	},
 	required: []string{"code"},
 }
@@ -387,7 +395,7 @@ func bookedServicesCommand() *cobra.Command {
 	c := &cobra.Command{Use: "services", Short: "What the resources offer and the platform meters and charges (power, air, …)"}
 	list := &cobra.Command{Use: "list", Short: "The services and their prices", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return listPrint(bookedServiceRes.path, "id", "code", "name", "rate_per_hour", "price_kwh")
+			return listPrint(bookedServiceRes.path, "id", "code", "name", "rate_per_hour", "price_kwh", "run_threshold_kw")
 		}}
 	var id int
 	save := &cobra.Command{
@@ -442,6 +450,9 @@ func bookingConnectorsCommand() *cobra.Command {
 			}},
 		&cobra.Command{Use: "import <connector-id> <file>", Args: cobra.ExactArgs(2),
 			Short: "Import the bookings of a file, CSV or JSON as the connector's kind says, with its mapping (the same file again changes nothing)",
+			Long: "Import the bookings of a file, CSV or JSON as the connector's kind says, with its mapping. The same file again changes\n" +
+				"nothing. The answer counts the records read, new, changed and refused, says why in notes, and lists in\n" +
+				"unknown_resources the codes no resource has: those bookings are kept, and wait for a resource with that code.",
 			RunE: func(cmd *cobra.Command, args []string) error {
 				b, err := os.ReadFile(args[1])
 				if err != nil {
@@ -478,25 +489,27 @@ func bookedResourceTools() []mcpTool {
 			"given change and null empties a field; otherwise it is a new one, which needs a start or an end. cancelled true cancels it. " +
 			"Times are RFC3339 with their offset. A resource with a command tag is made ready before the booking and shut down after it, so a " +
 			"booking for now switches it on. The answer has overlaps, the other bookings of the resource in the same time: they are told, " +
-			"not refused, so tell the person.",
+			"not refused, so tell the person; unknown_resource is true when no resource has that code, so nothing will be switched or charged.",
 			InputSchema: jsonSchema(booking)},
 		{Name: "list_resources", Description: "The booked resources (module resources): code, name, kind, state (the last command sent: on, off, " +
 			"empty for none), desired (the state its bookings, or the override by hand, call for now), mode (auto, on or off, with mode_until " +
 			"and mode_by), window (the one it is in, with the ids of its bookings) and next one within a day, command tag, minutes of lead " +
-			"and lag, services offered. With resource or resource_id: that resource's plan over from and to (default from 6 hours ago to 24 " +
+			"and lag, the hours and days it would keep without bookings (fixed_start, fixed_end, fixed_days: 0 Sunday, none every day), " +
+			"services offered. With resource or resource_id: that resource's plan over from and to (default from 6 hours ago to 24 " +
 			"hours ahead), that is its bookings, its windows and the commands sent, with why and how they went.",
 			InputSchema: jsonSchema(bldPeriodProps(map[string]interface{}{"resource": propStr("One resource's plan: its code"),
 				"resource_id": propInt("Or its id")}))},
 		{Name: "set_resource_mode", Description: "Switch a booked resource by hand, on or off, until a time or until put back, or give it back to " +
 			"its bookings (auto). This writes to the plant: the command goes at once to the resource's command tag, through the platform's " +
-			"write path, audited.",
+			"write path, audited. Off holds the resource's off value. It takes the permission to write tags.",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{"resource": propStr("The resource's code"), "resource_id": propInt("Or its id"),
 				"mode": propStr("auto, on or off"), "until": propStr("When the override ends, RFC3339 (default: when put back to auto)")},
 				[]string{"mode"})},
 		{Name: "get_resource_charges", Description: "What the customers owe for the services used at the booked resources (power, air, anything " +
 			"with a running tag or a power tag) over a period, default the last 30 days: by customer and by booking, with each service's " +
-			"sessions, hours, kWh, energy cost (kWh × price) and time cost (hours × rate); the single sessions; the total. An empty customer " +
-			"is use nobody had booked.",
+			"sessions, hours, kWh, energy cost (kWh × price) and time cost (hours × rate); the single sessions; the total. A use that spans " +
+			"several bookings is split at their edges, so each customer pays for its own part. An empty customer is a booking without one, or " +
+			"use nobody had booked: in by_booking that is one row per resource, without a booking_id.",
 			InputSchema: jsonSchema(bldPeriodProps(map[string]interface{}{}))},
 		{Name: "get_resource_savings", Description: "What running the resources by their bookings saved against the fixed hours each would keep " +
 			"without them, over a period (default the last 30 days): hours run, fixed and saved, kWh, cost and % per resource and in all. " +

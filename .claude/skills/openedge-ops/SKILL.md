@@ -1422,8 +1422,8 @@ openedge engineering ede import --gateway-id <id> ede.csv --states st.csv --mach
 # una risorsa è comandata appena salvata: "enabled": false nel JSON finché le prenotazioni non ci sono
 openedge api PUT /api/resources/settings '{"timezone":"Europe/Rome","lead_min":30,"lag_min":10,"price_kwh":0.2}'
 openedge resources services save --code POWER --name Corrente --price 0.3   # poi il suo id nel JSON delle risorse
-openedge resources save -f sala.json                       # --id N: la sostituisce per intero
-openedge resources connectors import <id> prenotazioni.csv  # le prenotazioni di un altro sistema (il connettore si crea dalla UI o via API)
+openedge resources save -f sala.json                       # --id N: la sostituisce per intero; un tag di comando per risorsa
+openedge resources connectors import <id> prenotazioni.csv  # le prenotazioni di un altro sistema (il connettore si crea dalla UI o via API); unknown_resources: codici senza risorsa
 openedge resources list                                    # stato dovuto e perché
 openedge resources actions                                 # i comandi inviati e il loro esito
 openedge users create --org 1 --username mario --password '<12+>' --role user

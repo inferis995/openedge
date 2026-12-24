@@ -172,7 +172,7 @@ const lightName = `(light|luc[ei]` + wordEnd + `|illumin|circuit)`
 func lightingCircuit() Template {
 	return Template{
 		ID: "lighting_circuit", Name: "Circuito di illuminazione", NameEN: "Lighting circuit",
-		Description: "Stato del circuito, gradino di luminosità, lampade guaste: in sola lettura",
+		Description: "Stato del circuito, livello di luminosità, lampade guaste: in sola lettura",
 		CanvasW:     960, CanvasH: 360,
 		Static: []Static{
 			{Widget: "label", Label: "Illuminazione", X: 40, Y: 24, W: 500, H: 40, Config: map[string]interface{}{"fontSize": 24, "color": "#e2e8f0"}},
@@ -181,7 +181,7 @@ func lightingCircuit() Template {
 			w(&Role{ID: "state", Label: "Stato circuito", LabelEN: "Circuit state", Kinds: []Kind{MultiState, Binary, Analog}, Required: true,
 				Patterns: []string{lightName + `.{0,10}(stat[eou]|on` + end + `|acces)`, `stat[eou][a-z]*.{0,4}` + lightName}},
 				"lighting", 80, 120, 120, 120, nil),
-			w(&Role{ID: "step", Label: "Gradino di luminosità", LabelEN: "Brightness step", Kinds: []Kind{Analog, MultiState},
+			w(&Role{ID: "step", Label: "Livello di luminosità", LabelEN: "Brightness level", Kinds: []Kind{Analog, MultiState},
 				Patterns: []string{`(step|gradin|bright|luminos|dimm)`}},
 				"value", 300, 120, 120, 56, map[string]interface{}{"decimals": 0}),
 			w(&Role{ID: "lamps_failed", Label: "Lampade guaste", LabelEN: "Failed lamps", Kinds: []Kind{Analog},

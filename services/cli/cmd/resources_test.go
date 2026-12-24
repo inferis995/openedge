@@ -48,7 +48,7 @@ func newResourcesCore(t *testing.T) (*resourcesCore, *mcpServer) {
 			"GET /api/resources":            threeResources,
 			"GET /api/resources/bookings":   `[` + oneBooking + `]`,
 			"POST /api/resources/bookings":  strings.TrimSuffix(oneBooking, "}") + `,"new":true,"overlaps":[{"id":13,"title":"Colloquio"}]}`,
-			"GET /api/resources/services":   `[{"id":2,"code":"POWER","name":"Corrente","rate_per_hour":1.5,"price_kwh":0.3}]`,
+			"GET /api/resources/services":   `[{"id":2,"code":"POWER","name":"Corrente","rate_per_hour":1.5,"price_kwh":0.3,"run_threshold_kw":0.5}]`,
 			"GET /api/resources/connectors": `[{"id":3,"name":"PMS","kind":"csv","enabled":true,"last_status":"ok: 4 new"}]`,
 			"GET /api/resources/actions": `[{"id":1,"resource":"SALA-1","action":"on","reason":"manual:mario","ok":false,"detail":"no broker",
 				"attempts":3,"at":"2026-12-07T07:30:00Z"}]`,
@@ -143,9 +143,11 @@ func TestResourcesCommands(t *testing.T) {
 			map[string]interface{}{"code": "AIR", "rate_per_hour": 2.0}, "/api/resources/services"},
 		// The fields not given stay; no price is the organization's.
 		{[]string{"services", "save", "--id", "2", "--rate", "3"}, "PUT /api/resources/services/2",
-			map[string]interface{}{"code": "POWER", "name": "Corrente", "rate_per_hour": 3.0, "price_kwh": 0.3}, "/api/resources/services/2"},
+			map[string]interface{}{"code": "POWER", "name": "Corrente", "rate_per_hour": 3.0, "price_kwh": 0.3, "run_threshold_kw": 0.5}, "/api/resources/services/2"},
 		{[]string{"services", "save", "--id", "2", "--price", ""}, "PUT /api/resources/services/2",
-			map[string]interface{}{"code": "POWER", "name": "Corrente", "rate_per_hour": 1.5, "price_kwh": nil}, "/api/resources/services/2"},
+			map[string]interface{}{"code": "POWER", "name": "Corrente", "rate_per_hour": 1.5, "price_kwh": nil, "run_threshold_kw": 0.5}, "/api/resources/services/2"},
+		{[]string{"services", "save", "--id", "2", "--run-threshold", "0"}, "PUT /api/resources/services/2",
+			map[string]interface{}{"code": "POWER", "name": "Corrente", "rate_per_hour": 1.5, "price_kwh": 0.3, "run_threshold_kw": 0.0}, "/api/resources/services/2"},
 		{[]string{"services", "delete", "2"}, "DELETE /api/resources/services/2", nil, "Service 2 deleted"},
 
 		{[]string{"connectors", "list"}, "GET /api/resources/connectors", nil, "ok: 4 new"},
@@ -319,6 +321,12 @@ func TestResourcesTools(t *testing.T) {
 	for _, name := range []string{"save_booking", "set_resource_mode"} {
 		if tool, ok := classicTool(name); !ok || isReadOnlyTool(tool) {
 			t.Errorf("%s changes something", name)
+		}
+	}
+	// What acts on the plant at once is told as a write to it, whatever its verb.
+	for _, name := range []string{"set_resource_mode", "activate_scene", "override_schedule", "set_bacnet_schedule", "confirm_batch_phase"} {
+		if tool, ok := classicTool(name); !ok || !isDestructiveTool(tool) {
+			t.Errorf("%s writes to the plant", name)
 		}
 	}
 	// Code mode, the default, tells that a field may be null.

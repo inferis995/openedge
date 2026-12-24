@@ -1063,15 +1063,15 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "
 
 # Risorse prenotate: stato, stato dovuto (desired) e finestra di ognuna; le prenotazioni di un giorno
 curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/resources"
-curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/resources/bookings?from=2026-12-07&to=2026-12-08&resource=SALA-1"
-# Una prenotazione (201 nuova, 200 cambiata: stesso external_id, solo i campi dati, null svuota). Dire all'utente gli overlaps
+curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/resources/bookings?from=2026-12-07T00:00:00%2B01:00&to=2026-12-08T00:00:00%2B01:00&resource=SALA-1"
+# Una prenotazione (201 nuova, 200 cambiata: stesso external_id, solo i campi dati, null svuota). Dire all'utente gli overlaps e unknown_resource (nessuna risorsa ha quel codice)
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" -H 'Content-Type: application/json' \
   "$OPENEDGE_URL/api/resources/bookings" -d '{"resource":"SALA-1","title":"Riunione","customer":"Rossi","start":"2026-12-07T09:00:00+01:00","end":"2026-12-07T11:00:00+01:00"}'
-# Forzatura a mano: scrive subito sull'impianto (auto la toglie)
+# Forzatura a mano: scrive subito sull'impianto (auto la toglie; serve il permesso di scrivere i tag)
 curl -s -X PUT -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" -H 'Content-Type: application/json' \
   "$OPENEDGE_URL/api/resources/3/mode" -d '{"mode":"off","until":"2026-12-08T06:00:00Z"}'
-# Servizi usati (corrente, aria…) per cliente e prenotazione; anche /savings e /kpis
-curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/resources/charges?from=2026-11-01&to=2026-12-01"
+# Servizi usati (corrente, aria…) per cliente e prenotazione; anche /savings e /kpis. Una data sola è la mezzanotte UTC
+curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/resources/charges?from=2026-11-01T00:00:00%2B01:00&to=2026-12-01T00:00:00%2B01:00"
 
 # Manutenzione: i miei interventi, avanzamento, KPI MTBF/MTTR
 curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/cmms/work-orders?mine=1"
@@ -1085,15 +1085,28 @@ ormeggio…) ed è nominata dal suo codice. È accesa prima di ogni prenotazione
 spenta dopo; una prenotazione che comincia adesso la accende. Chi c'è *ora* in
 uno spazio, visto dai sensori, è il modulo `occupancy`.
 
+- Un punto è comandato da una sola risorsa. `off_mode: release` vale solo per
+  i punti BACnet; la forzatura su `off` scrive comunque `off_value`.
+- Finché una risorsa è accesa non si cambia il suo tag di comando e non la si
+  cancella: prima la si forza su `off`, o la si salva con `enabled: false`.
+- `fixed_start`, `fixed_end` e `fixed_days` (0 domenica … 6 sabato; vuoto: ogni
+  giorno) sono l'orario che terrebbe senza prenotazioni, la base del risparmio.
+- Un servizio misurato dalla sola potenza è in uso sopra `run_threshold_kw`
+  (0,5 kW se non detto).
+- Un uso a cavallo di due prenotazioni è diviso al confine: ogni cliente paga la
+  sua parte. In `by_booking` le righe senza `booking_id` sono uso che nessuno
+  aveva prenotato, una per risorsa.
+
 ```bash
 openedge resources list                              # stato, stato dovuto e perché, prossima finestra
 openedge resources plan SALA-1                       # prenotazioni, finestre e comandi (--id: per id)
 openedge resources mode SALA-1 on --until 2h         # auto: torna alle prenotazioni
-openedge resources bookings list --from 2026-12-07 --to 2026-12-08 --customer Rossi
+openedge resources bookings list --from 2026-12-07T00:00:00+01:00 --to 2026-12-08T00:00:00+01:00 --customer Rossi
 openedge resources bookings save --resource SALA-1 --title "Riunione" --start "2026-12-07 09:00" --end "2026-12-07 11:00"
 openedge resources bookings save --id 12 --estimated-end "2026-12-07 12:00" --clear customer   # cancel 12: annullata
-openedge resources connectors import 3 prenotazioni.csv
-openedge resources charges --from 2026-11-01 --to 2026-12-01
+openedge resources connectors import 3 prenotazioni.csv   # guardare errors, notes e unknown_resources
+openedge resources services save --id 2 --run-threshold 0.2   # kW oltre i quali è in uso
+openedge resources charges --from 2026-11-01T00:00:00+01:00 --to 2026-12-01T00:00:00+01:00
 ```
 
 CLI: `openedge fdd|cmms …`,
