@@ -184,6 +184,13 @@ function intervalAt(tr: Trace, x: number): ValueAt {
     };
 }
 
+/** The latest instant something is known of, up to now: where contact was lost, just before it. */
+export function knownUntil(tr: Trace, now: number): number {
+    const { t } = tr.r;
+    const last = t.length ? t[t.length - 1] : 0;
+    return tr.lost?.includes(last) ? Math.min(now, last - 1) : Math.min(now, Math.max(tr.known, last));
+}
+
 export type Span = [from: number, to: number];
 
 /** Where in [from, to] nothing usable is known, up to now. */

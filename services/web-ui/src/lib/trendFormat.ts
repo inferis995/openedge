@@ -116,5 +116,15 @@ export function formatSpan(ms: number, lang: string): string {
     return out.join(' ');
 }
 
+const PARTS: Record<string, number> = { ms: 1, s: 1000, m: 60e3, h: 3600e3, d: 86400e3, w: 7 * 86400e3 };
+const months = cached((lang: string, n: number) => new Intl.NumberFormat(lang, { style: 'unit', unit: 'month', unitDisplay: 'long' }).format(n));
+
+/** An interval as the server writes it (500ms, 2m, 1h, 1mo), in words. */
+export function formatInterval(every: string, lang: string): string {
+    const m = /^(\d+)(ms|mo|[smhdw])$/.exec(every);
+    if (!m) return every;
+    return m[2] === 'mo' ? months(lang, Number(m[1])) : formatSpan(Number(m[1]) * PARTS[m[2]], lang);
+}
+
 /** How finely an instant of a window is told: to the ms when the window is short or the readings are close. */
 export const fineness = (span: number, apart = Infinity): Fine => (span < 120e3 || apart < 1000 ? 'ms' : span < 2 * 86400e3 ? 'second' : 'minute');

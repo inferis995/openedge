@@ -39,6 +39,22 @@ export function drawCurve(p: Pencil, tr: Trace, style: { width: number; slot: nu
             ctx.rect(a, h < 1 ? top - 0.5 : top, Math.max(x(t1) - a, 0.75), Math.max(h, 1));
         });
         ctx.fill();
+        // Its edge too: a spike that lasted an instant is a hair wide, and a pale one is not seen.
+        ctx.globalAlpha = alpha * (style.other ? 0.2 : 0.5);
+        ctx.lineWidth = 1;
+        for (const edge of [iv.max, iv.min]) {
+            ctx.beginPath();
+            let until = -Infinity;
+            eachInterval(tr, from, to, (i, t0, t1) => {
+                const v = edge[i];
+                if (v === null) return;
+                if (t0 === until) ctx.lineTo(x(t0), y(v)); else ctx.moveTo(x(t0), y(v));
+                ctx.lineTo(x(t1), y(v));
+                until = t1;
+            });
+            ctx.stroke();
+        }
+        ctx.lineWidth = style.width;
     }
 
     ctx.globalAlpha = alpha;

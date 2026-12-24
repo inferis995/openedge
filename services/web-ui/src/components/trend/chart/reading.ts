@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next';
 import { forecastAt } from '@/lib/forecastTrend';
 import { isState, valueAt, type ValueAt } from '@/lib/trendData';
-import { formatInstant, formatValue, NONE, stateName, type Fine } from '@/lib/trendFormat';
+import { formatInstant, formatInterval, formatValue, NONE, stateName, type Fine } from '@/lib/trendFormat';
 import type { ChartPen, ChartSpec } from './scene';
 import type { Stage } from './stage';
 
@@ -15,6 +15,9 @@ export interface PenReading {
     /** In the other period. */
     other?: string;
 }
+
+/** Live, and not heard of for this long: the figure says of when it is. */
+const STALE = 15_000;
 
 type Spec = Pick<ChartSpec, 'words' | 'lang' | 'tz'>;
 
@@ -36,11 +39,13 @@ export function readPen(stage: Stage, pen: ChartPen, at: number | null, spec: Sp
         }
         if (trace) out.note = t(v.why === 'bad' ? 'trendPage.read_bad' : v.why === 'after' ? 'trendPage.read_after' : 'trendPage.read_none');
     } else if (v.until !== undefined && at !== null) {
-        const every = trace?.intervals?.every ?? '';
+        const every = formatInterval(trace?.intervals?.every ?? '', spec.lang);
         if (!state) out.note = t('trendPage.read_average', { every, lo: number(v.min), hi: number(v.max) });
         else if (v.min !== v.max) out.note = t('trendPage.read_changed', { every });
     } else if (v.quality === 1) {
         out.note = t('trendPage.read_uncertain');
+    } else if (at === null && stage.live && stage.now - stage.latest(pen.id) > STALE) {
+        out.note = t('trendPage.read_known', { time: formatInstant(stage.latest(pen.id), spec.tz, spec.lang, fine) });
     } else if (at !== null && !v.between && at - v.at > (stage.window.to - stage.window.from) / 50) {
         // The value is right, and it is good to know that nobody read it just then.
         out.note = t('trendPage.read_at', { time: formatInstant(v.at, spec.tz, spec.lang, fine) });

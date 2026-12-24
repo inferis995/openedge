@@ -1,5 +1,5 @@
 import type { ForecastCurve } from '@/lib/forecastTrend';
-import { append, liveReading, lostContact, valueAt, type Trace, type ValueAt } from '@/lib/trendData';
+import { append, knownUntil, liveReading, lostContact, valueAt, type Trace, type ValueAt } from '@/lib/trendData';
 
 export interface Window { from: number; to: number }
 
@@ -76,9 +76,14 @@ export class Stage {
         this.changed();
     }
 
+    /** The last instant there is a value for: the end of the window, or as far as anybody knows. */
+    latest(id: number): number {
+        const tr = this.traces.get(id), end = this.live ? this.now : Math.min(this.window.to, this.now);
+        return tr ? knownUntil(tr, end) : end;
+    }
+
     /** A pen's value where the cursor is, or the last one. */
     valueAt(id: number, at: number | null): ValueAt {
-        const tr = this.traces.get(id);
-        return valueAt(tr, at ?? (this.live ? this.now : Math.min(this.window.to, tr?.known || this.window.to)));
+        return valueAt(this.traces.get(id), at ?? this.latest(id));
     }
 }

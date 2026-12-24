@@ -15,6 +15,7 @@ export function paint(ctx: CanvasRenderingContext2D, scene: Scene, spec: ChartSp
     ctx.save();
     ctx.font = FONT;
     ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
     ctx.lineJoin = 'round';
     const pens = new Map(spec.pens.map(p => [p.id, p]));
     ctx.save();
@@ -162,11 +163,12 @@ function paintScales(ctx: CanvasRenderingContext2D, s: Scene, lane: SceneLane, s
         ctx.fillStyle = spec.theme.muted;
         if (r.unit) ctx.fillText(r.unit, x - 8, lane.y + (spec.plain ? 0 : lane.plotTop / 2 + 1) + (spec.plain ? 8 : 0));
         let last = Infinity;
+        const highest = lane.y + (r.unit || !spec.plain ? 24 : 8);
         r.ticks.at.forEach((v, i) => {
             const y = yOf(lane, r, v);
             // Under the unit, and never one over the other.
-            const at = Math.min(y, lane.y + lane.height - 8);
-            if (at < lane.y + (r.unit || !spec.plain ? 24 : 8) || last - at < 14) return;
+            const at = Math.min(Math.max(y, highest), lane.y + lane.height - 8);
+            if (Math.abs(at - y) > 7 || last - at < 14) return;
             last = at;
             ctx.fillText(r.labels[i], x - 8, at);
         });
@@ -219,7 +221,7 @@ function paintTimeAxis(ctx: CanvasRenderingContext2D, s: Scene, spec: ChartSpec)
         const x = xOf(s, g.from);
         if (g !== s.groups[0]) {
             ctx.strokeStyle = theme.muted;
-            line(ctx, Math.round(x) + 0.5, y, Math.round(x) + 0.5, y + 40);
+            line(ctx, Math.round(x) + 0.5, y + 24, Math.round(x) + 0.5, y + 42);
         }
         const alone = !roomy.length && g === s.groups[s.groups.length - 1];
         if (!roomy.includes(g) && !alone) continue;

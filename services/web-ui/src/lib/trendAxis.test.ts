@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { tickLabels, timeAxis, valueTicks } from './trendAxis';
-import { fineness, formatInstant, formatSpan, formatValue, formatWindow, isRepeatedHour, parseNumber, stateName } from './trendFormat';
+import { fineness, formatInstant, formatInterval, formatSpan, formatValue, formatWindow, isRepeatedHour, parseNumber, stateName } from './trendFormat';
 
 const ROME = 'Europe/Rome';
 const at = (s: string) => Date.parse(s);
@@ -19,8 +19,8 @@ describe('the numbers of a scale', () => {
     it('have the decimals of their step, and no thousands left out', () => {
         expect(l(123456, 123477)).toEqual(['123.460', '123.465', '123.470', '123.475']);
         expect(l(0.0002, 0.0008)[0]).toBe('0,0002');
-        expect(l(0, 1, 100)).toEqual(['0,0', '0,5', '1,0']);
-        expect(tickLabels(valueTicks(0, 1, 100), 'en')).toEqual(['0.0', '0.5', '1.0']);
+        expect(l(0, 1, 100)).toEqual(['0,00', '0,25', '0,50', '0,75', '1,00']);
+        expect(tickLabels(valueTicks(0, 1, 60), 'en')).toEqual(['0.0', '0.5', '1.0']);
     });
     it('are none for a scale that is none', () => {
         expect(valueTicks(5, 5, 100).at).toEqual([]);
@@ -112,6 +112,7 @@ describe('figures and times', () => {
         expect(formatSpan(45e3, 'it')).toBe('45 s');
         expect(formatSpan(120, 'it')).toBe('120 ms');
         expect(formatSpan(-2 * 86400e3 - 3 * 3600e3, 'it')).toMatch(/^2 .+ 3 h$/);
+        expect(['500ms', '2m', '1h', '1d', '1mo', '?'].map(x => formatInterval(x, 'it'))).toEqual(['500 ms', '2 min', '1 h', '1 giorno', '1 mese', '?']);
         expect(fineness(60e3)).toBe('ms');
         expect(fineness(8 * 3600e3)).toBe('second');
         expect(fineness(8 * 3600e3, 100)).toBe('ms');

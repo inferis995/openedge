@@ -68,6 +68,7 @@ export interface SceneData {
 export const AXIS_HEIGHT = 44;
 export const RIGHT = 12;
 const EMPTY_GUTTER = 26;
+const NO_TICKS: Ticks = { at: [], step: 0, minor: 0, decimals: 0 };
 const TICK_GAP = 8;
 
 /** Fewer names than lines of the same colour: the seventh pen has the first one's colour and another dash. */
@@ -102,7 +103,8 @@ export function layScene(spec: ChartSpec, data: SceneData, size: { width: number
             ]));
             const tagRange = widest(own.map(p => (p.tag.range_min !== undefined && p.tag.range_max !== undefined ? [p.tag.range_min, p.tag.range_max] : null)));
             const [min, max] = scaleRange(mode, values, tagRange, plotHeight);
-            const ticks = valueTicks(min, max, plotHeight);
+            // Nothing to measure yet: a scale would be an invention.
+            const ticks = values || typeof mode === 'object' || (mode === 'range' && tagRange) ? valueTicks(min, max, plotHeight) : NO_TICKS;
             return { key, min, max, ticks, labels: tickLabels(ticks, spec.lang), unit: byId.get(own[0].id)?.unit ?? '', pens: own.map(p => p.id) };
         });
         return { ...l, y: l.top - size.scroll, plotTop, plotHeight, ranges };

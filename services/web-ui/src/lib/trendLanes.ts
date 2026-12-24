@@ -61,7 +61,7 @@ export type Extent = [min: number, max: number];
 export const widest = (list: (Extent | null)[]): Extent | null =>
     list.reduce((a, b) => (!a ? b : !b ? a : [Math.min(a[0], b[0]), Math.max(a[1], b[1])]), null);
 
-/** The scale of some values: it begins and ends on a round number, so that it stays put while they move. */
+/** The scale of some values: it begins and ends on a round part of a step, so that it stays put while they move and wastes little. */
 export function scaleRange(mode: ScaleMode | undefined, values: Extent | null, tagRange: Extent | null, px: number): Extent {
     if (mode && typeof mode === 'object') return [mode.min, mode.max];
     if (mode === 'range' && tagRange) return tagRange;
@@ -72,7 +72,7 @@ export function scaleRange(mode: ScaleMode | undefined, values: Extent | null, t
         const around = Math.abs(lo) * 0.05 || 1;
         if (mode !== 'zero' || lo === 0) { lo -= around; hi += around; }
     }
-    const { step } = valueTicks(lo, hi, Math.max(px, 60));
+    const { minor: step } = valueTicks(lo, hi, Math.max(px, 60));
     const pad = (hi - lo) * 0.03;
     const down = mode === 'zero' && lo === 0 ? 0 : Math.floor((lo - pad) / step + 1e-9) * step;
     const up = mode === 'zero' && hi === 0 ? 0 : Math.ceil((hi + pad) / step - 1e-9) * step;

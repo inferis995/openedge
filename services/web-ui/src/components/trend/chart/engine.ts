@@ -30,7 +30,7 @@ export class Engine {
         this.u = new uPlot({
             width: 100, height: 100, ms: 1, padding: [0, 0, 0, 0],
             scales: { x: { time: false, auto: false, range: () => [this.stage.window.from, this.stage.window.to] } },
-            series: [{}], axes: [], legend: { show: false }, cursor: { show: false },
+            series: [{}], axes: [{ show: false }], legend: { show: false }, cursor: { show: false },
             hooks: { draw: [() => this.paint()] },
         }, [[w.from, w.to]], host);
         this.off = stage.subscribe('data', () => this.later());

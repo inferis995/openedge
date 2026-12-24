@@ -3,22 +3,33 @@ import { formatClock, formatTick, isRepeatedHour, zoneOf } from './trendFormat';
 
 /** Where the numbers of a scale and the times of the axis are written. Pure: the chart draws them. */
 
-export interface Ticks { at: number[]; step: number; decimals: number }
+export interface Ticks {
+    at: number[];
+    step: number;
+    /** A round part of the step: where the ends of a scale may be. */
+    minor: number;
+    decimals: number;
+}
+
+/** How far apart the numbers of a scale are, at least: closer in a low lane, where two of them say more than one. */
+const roomOf = (px: number) => (px < 150 ? 24 : 40);
+const MANTISSAS = [1, 2, 2.5, 5, 10];
 
 /** Round values, as many as fit with minPx between one and the next. */
-export function valueTicks(min: number, max: number, px: number, minPx = 34): Ticks {
+export function valueTicks(min: number, max: number, px: number, minPx = roomOf(px)): Ticks {
     const span = max - min;
-    if (!(span > 0) || !Number.isFinite(span)) return { at: [], step: 0, decimals: 0 };
+    if (!(span > 0) || !Number.isFinite(span)) return { at: [], step: 0, minor: 0, decimals: 0 };
     const rough = span / Math.max(1, Math.floor(px / minPx));
     const mag = 10 ** Math.floor(Math.log10(rough));
-    const step = ([1, 2, 5, 10].find(m => m * mag >= rough * (1 - 1e-9)) ?? 10) * mag;
-    const decimals = Math.max(0, -Math.floor(Math.log10(step) + 1e-9));
+    const m = MANTISSAS.find(x => x * mag >= rough * (1 - 1e-9)) ?? 10;
+    const step = m * mag;
+    const decimals = Math.max(0, -Math.floor(Math.log10(step) + 1e-9) + (m === 2.5 ? 1 : 0));
     const at: number[] = [];
     // By index, not by adding: 0.1 added thirty times is not 3.
     for (let k = Math.ceil(min / step - 1e-9); k * step <= max + step * 1e-9 && at.length < 100; k++) {
         at.push(Number((k * step).toPrecision(15)));
     }
-    return { at, step, decimals };
+    return { at, step, minor: m === 2 ? step / 4 : step / 5, decimals };
 }
 
 export const tickLabels = (t: Ticks, lang: string): string[] => t.at.map(v => formatTick(v, t.decimals, lang));

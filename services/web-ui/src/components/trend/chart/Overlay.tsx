@@ -75,16 +75,18 @@ export function Tooltip({ stage, scene, spec }: { stage: Stage; scene: Scene; sp
 function Row({ pen, stage, spec, at, marked }: { pen: ChartPen; stage: Stage; spec: ChartSpec; at: number; marked: boolean }) {
     const { t } = useTranslation();
     const r = readPen(stage, pen, at, spec, t, 'second');
+    const note = r.value === null && !r.unit ? undefined : r.note; // it is in place of the value
     return (
         <>
             <PenStroke color={colorOf(spec.theme, pen.slot)} slot={pen.slot} className="self-center" />
             <span className={cn('truncate', marked ? 'font-semibold' : 'text-muted-foreground')}>{pen.label}</span>
             <span className="max-w-48 truncate text-right font-semibold">
-                {r.text}{r.unit && <span className="font-normal text-muted-foreground"> {r.unit}</span>}
+                {r.value === null && !r.unit ? <span className="font-normal text-muted-foreground">{r.note ?? r.text}</span>
+                    : <>{r.text}{r.unit && <span className="font-normal text-muted-foreground"> {r.unit}</span>}</>}
             </span>
-            {(r.note || r.other !== undefined) && (
+            {(note || r.other !== undefined) && (
                 <span className="col-span-2 col-start-2 -mt-0.5 text-right text-muted-foreground">
-                    {r.note}{r.note && r.other !== undefined && ', '}{r.other !== undefined && t('trendPage.other_value', { value: r.other })}
+                    {note}{note && r.other !== undefined && ', '}{r.other !== undefined && t('trendPage.other_value', { value: r.other })}
                 </span>
             )}
         </>

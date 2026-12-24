@@ -59,6 +59,9 @@ export async function ask(pens: TrendQuestion['pens'], w: Window, points: number
     return joined(answers);
 }
 
+/** The live channel may be away this long before the page says so. */
+const SILENCE = 5000;
+
 /** How often a live window is asked again, for the intervals to stay right. */
 const renewal = (span: number) => Math.min(600_000, Math.max(60_000, span / 500));
 
@@ -177,8 +180,12 @@ export function useTrendData({ orgId, pens, period, live, compare = 'off', point
     const updated = query.dataUpdatedAt;
     const updatedAt = useRef(updated);
     useEffect(() => { updatedAt.current = updated; }, [updated]);
+    const silent = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    useEffect(() => () => clearTimeout(silent.current), []);
     const onConnected = useCallback((on: boolean) => {
-        setConnected(on);
+        clearTimeout(silent.current);
+        // Opening it takes a moment, and so does opening it again: only a silence is worth a warning.
+        if (on) setConnected(true); else silent.current = setTimeout(() => setConnected(false), SILENCE);
         if (listening.current === on) return;
         listening.current = on;
         if (!on) stage.lost(serverNow());

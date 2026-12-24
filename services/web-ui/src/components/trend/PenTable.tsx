@@ -12,7 +12,7 @@ import { scaleKey } from '@/lib/trendLanes';
 import { PenSettings } from './PenSettings';
 import { PenStroke } from './chart/PenStroke';
 import { penText, readPen } from './chart/reading';
-import { colorOf, type ChartPen, type ChartSpec, type Scene } from './chart/scene';
+import { colorOf, type ChartPen, type ChartSpec, type Scene, type SceneScale } from './chart/scene';
 import type { Stage } from './chart/stage';
 import type { Measure } from './chart/types';
 import { useStage } from './chart/useStage';
@@ -84,7 +84,9 @@ export function PenTable(p: PenTableProps) {
     );
 }
 
-const figure = 'py-1.5 text-right';
+const figure = 'py-1 text-right';
+/** The ends of a scale are on parts of its step: they may need a figure more than its numbers. */
+const scaleDecimals = (r: SceneScale) => (Number(r.min.toFixed(r.ticks.decimals)) === r.min && Number(r.max.toFixed(r.ticks.decimals)) === r.max ? r.ticks.decimals : r.ticks.decimals + 1);
 
 function PenRow({ pen, index, measuring, both, ...p }: PenTableProps & { pen: ChartPen; index: number; measuring: boolean; both: boolean }) {
     const { t } = useTranslation();
@@ -101,7 +103,7 @@ function PenRow({ pen, index, measuring, both, ...p }: PenTableProps & { pen: Ch
     );
     return (
         <>
-            <TableCell className="py-1.5">
+            <TableCell className="py-1">
                 <span className="flex items-center gap-1">
                     <span draggable role="button" tabIndex={0} aria-label={t('trendPage.order_pen', { name: pen.label })} title={t('trendPage.drag_to_order')}
                         className="hidden cursor-grab rounded-sm py-2 text-muted-foreground outline-hidden focus-visible:ring-2 focus-visible:ring-ring lg:block"
@@ -117,21 +119,23 @@ function PenRow({ pen, index, measuring, both, ...p }: PenTableProps & { pen: Ch
                     <PenStroke color={colorOf(spec.theme, pen.slot)} slot={pen.slot} width={pen.width + 1} className={cn(pen.hidden && 'opacity-30')} />
                 </span>
             </TableCell>
-            <TableCell className="min-w-40 max-w-80 py-1.5">
-                <button type="button" aria-pressed={spec.highlighted === pen.id} title={t('trendPage.highlight', { name: pen.label })}
-                    onClick={() => p.onHighlight(spec.highlighted === pen.id ? null : pen.id)}
-                    className={cn('block max-w-full truncate text-left font-medium', pen.hidden && 'text-muted-foreground')}>{pen.label}</button>
-                <span className="block truncate text-xs text-muted-foreground" title={p.paths(pen.id)}>{p.paths(pen.id)}</span>
+            <TableCell className="py-1 sm:w-full sm:max-w-0">
+                <span className="flex min-w-0 items-baseline gap-3 max-sm:flex-col max-sm:items-end max-sm:gap-0">
+                    <button type="button" aria-pressed={spec.highlighted === pen.id} title={t('trendPage.highlight', { name: pen.label })}
+                        onClick={() => p.onHighlight(spec.highlighted === pen.id ? null : pen.id)}
+                        className={cn('max-w-full shrink-0 truncate text-left font-medium max-sm:min-h-11', pen.hidden && 'text-muted-foreground')}>{pen.label}</button>
+                    <span className="min-w-0 truncate text-xs text-muted-foreground" title={p.paths(pen.id)}>{p.paths(pen.id)}</span>
+                </span>
             </TableCell>
-            <TableCell className={cn(figure, 'min-w-28 font-semibold')}><LiveValue pen={pen} stage={p.stage} spec={spec} /></TableCell>
+            <TableCell className={cn(figure, 'min-w-28 whitespace-nowrap font-semibold')}><LiveValue pen={pen} stage={p.stage} spec={spec} /></TableCell>
             <TableCell className={figure}><Pair a={number(s?.min)} b={o && number(o.min)} /></TableCell>
             <TableCell className={figure}><Pair a={number(s?.average)} b={o && number(o.average)} /></TableCell>
             <TableCell className={figure}><Pair a={number(s?.max)} b={o && number(o.max)} /></TableCell>
             {measuring && <MeasureCells pen={pen} both={both} mid={state ? undefined : mid} {...p} />}
-            <TableCell className="hidden py-1.5 text-right text-muted-foreground xl:table-cell">
-                {range ? `${range.labels[0] ?? formatValue(range.min, pen.tag.decimals, spec.lang)} – ${range.labels[range.labels.length - 1] ?? ''} ${pen.tag.unit}` : NONE}
+            <TableCell className="hidden whitespace-nowrap py-1 text-right text-muted-foreground xl:table-cell">
+                {range?.ticks.at.length ? `${formatValue(range.min, scaleDecimals(range), spec.lang)} – ${formatValue(range.max, scaleDecimals(range), spec.lang)}` : NONE}
             </TableCell>
-            <TableCell className="py-1.5">
+            <TableCell className="py-1">
                 <span className="flex justify-end">
                     <IconButton icon={ArrowUp} size="sm" className="max-sm:size-11 lg:hidden" disabled={index === 0} label={t('trendPage.move_up', { name: pen.label })} onClick={() => p.onMove(pen.id, index - 1)} />
                     <IconButton icon={ArrowDown} size="sm" className="max-sm:size-11 lg:hidden" disabled={index === spec.pens.length - 1} label={t('trendPage.move_down', { name: pen.label })} onClick={() => p.onMove(pen.id, index + 1)} />
