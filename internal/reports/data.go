@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/lib/pq"
@@ -20,6 +19,8 @@ import (
 type DBSource struct {
 	DB    *sql.DB
 	OrgID int
+	// Now is the clock (time.Now when nil): nothing is known after it.
+	Now func() time.Time
 }
 
 const orgTagJoin = `
@@ -50,122 +51,6 @@ func (d *DBSource) Tags(ctx context.Context, ids []int) (map[int]TagInfo, error)
 		out[t.ID] = t
 	}
 	return out, rows.Err()
-}
-
-// The historian's continuous aggregates exist on TimescaleDB and not on a
-// plain Postgres (the acceptance run, an edge box without the extension).
-// Which ones exist does not change while the process runs.
-var (
-	aggOnce  sync.Once
-	aggViews = map[time.Duration]string{}
-)
-
-func (d *DBSource) aggregateView(ctx context.Context, width time.Duration) string {
-	aggOnce.Do(func() {
-		for w, name := range map[time.Duration]string{time.Hour: "tag_history_1h", time.Minute: "tag_history_1m"} {
-			var reg sql.NullString
-			if err := d.DB.QueryRowContext(ctx, `SELECT to_regclass($1)::text`, name).Scan(&reg); err == nil && reg.Valid {
-				aggViews[w] = name
-			}
-		}
-	})
-	return aggViews[width]
-}
-
-// Series implements DataSource: buckets of the given width (an hour or a
-// minute) from the continuous aggregate when there is one, else straight
-// from tag_history. Both give the same numbers: the aggregates are made of
-// the same AVG/MIN/MAX/LAST over the same buckets.
-func (d *DBSource) Series(ctx context.Context, ids []int, from, to time.Time, width time.Duration) (map[int]*Series, error) {
-	out := map[int]*Series{}
-	if len(ids) == 0 {
-		return out, nil
-	}
-	var q string
-	if view := d.aggregateView(ctx, width); view != "" {
-		q = `SELECT h.tag_id, h.bucket, h.avg_value, h.min_value, h.max_value, h.last_value, h.sample_count
-			FROM ` + view + ` h
-			JOIN tags t ON t.id = h.tag_id` + orgTagJoin + `
-			WHERE s.org_id = $1 AND h.tag_id = ANY($2) AND h.bucket >= $3 AND h.bucket < $4
-			  AND h.avg_value IS NOT NULL
-			ORDER BY h.tag_id, h.bucket`
-	} else {
-		step := "1 hour"
-		if width == time.Minute {
-			step = "1 minute"
-		}
-		// NULL readings are the historian's offline markers: not a value.
-		q = `SELECT h.tag_id, date_bin('` + step + `', h.time, TIMESTAMPTZ '2000-01-01 00:00:00+00') AS b,
-			       AVG(h.value), MIN(h.value), MAX(h.value),
-			       (ARRAY_AGG(h.value ORDER BY h.time DESC))[1], COUNT(h.value)
-			FROM tag_history h
-			JOIN tags t ON t.id = h.tag_id` + orgTagJoin + `
-			WHERE s.org_id = $1 AND h.tag_id = ANY($2) AND h.time >= $3 AND h.time < $4
-			  AND h.value IS NOT NULL
-			GROUP BY h.tag_id, b
-			ORDER BY h.tag_id, b`
-	}
-	rows, err := d.DB.QueryContext(ctx, q, d.OrgID, pq.Array(ids), from, to)
-	if err != nil {
-		return nil, fmt.Errorf("reading the history: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var (
-			id                int
-			b                 Bucket
-			avg, mn, mx, last sql.NullFloat64
-		)
-		if serr := rows.Scan(&id, &b.Start, &avg, &mn, &mx, &last, &b.Count); serr != nil {
-			return nil, serr
-		}
-		if !avg.Valid {
-			continue
-		}
-		b.Avg, b.Min, b.Max, b.Last = avg.Float64, mn.Float64, mx.Float64, last.Float64
-		if !last.Valid {
-			b.Last = b.Avg
-		}
-		s := out[id]
-		if s == nil {
-			s = &Series{Width: width}
-			out[id] = s
-		}
-		s.Buckets = append(s.Buckets, b)
-	}
-	if err = rows.Err(); err != nil {
-		return nil, err
-	}
-	// The reading before the period, for counters. Looked up within 35 days:
-	// a counter silent for longer starts from its first reading instead.
-	brows, err := d.DB.QueryContext(ctx, `
-		SELECT x.id, b.value
-		FROM unnest($1::int[]) AS x(id)
-		CROSS JOIN LATERAL (
-			SELECT h.value FROM tag_history h
-			WHERE h.tag_id = x.id AND h.time < $2 AND h.time >= $2 - INTERVAL '35 days' AND h.value IS NOT NULL
-			ORDER BY h.time DESC LIMIT 1) b
-		WHERE x.id IN (SELECT t.id FROM tags t`+orgTagJoin+` WHERE s.org_id = $3)`,
-		pq.Array(ids), from, d.OrgID)
-	if err != nil {
-		return nil, fmt.Errorf("reading the counters' start: %w", err)
-	}
-	defer func() { _ = brows.Close() }()
-	for brows.Next() {
-		var id int
-		var v float64
-		if err := brows.Scan(&id, &v); err != nil {
-			return nil, err
-		}
-		s := out[id]
-		if s == nil {
-			s = &Series{Width: width}
-			out[id] = s
-		}
-		vv := v
-		s.Baseline = &vv
-	}
-	return out, brows.Err()
 }
 
 // AlarmKPI implements DataSource: the figures of the alarm workflow

@@ -21,14 +21,14 @@ const (
 // Aggregates a table, a chart or a tile can show for a tag over a stretch of
 // time.
 const (
-	AggAvg      = "avg"      // mean of the samples
-	AggMin      = "min"      // lowest sample
-	AggMax      = "max"      // highest sample
-	AggLast     = "last"     // last sample
-	AggSum      = "sum"      // sum of the samples
-	AggCount    = "count"    // number of samples
-	AggDelta    = "delta"    // growth of a counter (energy meter, pieces): resets count from zero
-	AggIntegral = "integral" // time integral per hour: kW in, kWh out
+	AggAvg      = "avg"      // mean over the time
+	AggMin      = "min"      // lowest value
+	AggMax      = "max"      // highest value
+	AggLast     = "last"     // value at the end
+	AggSum      = "sum"      // sum of the readings
+	AggCount    = "count"    // number of readings
+	AggDelta    = "delta"    // growth of a counter (energy meter, pieces), through its resets
+	AggIntegral = "integral" // value × hours: kW in, kWh out; of a BOOL, the hours it was on
 )
 
 // Aggregates is every aggregate, in display order.
