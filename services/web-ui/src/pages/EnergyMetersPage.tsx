@@ -26,6 +26,7 @@ import { QueryState } from '@/components/ui/page-state';
 import { DataTableToolbar } from '@/components/ui/data-table';
 import { chartBase, themedAxis, useChartTheme } from '@/hooks/useChartTheme';
 import { NativeSelect } from '@/components/ui/native-select';
+import { formatClock } from '@/lib/historyFormat';
 
 const CARRIERS = ['electricity', 'natural_gas', 'water', 'heat', 'compressed_air', 'steam'] as const;
 
@@ -39,9 +40,10 @@ const numOrNull = (s: string): number | null => (s.trim() === '' || Number.isNaN
 function ProfileDialog({ meter, onClose }: { meter: Meter; onClose: () => void }) {
     const { t, i18n } = useTranslation();
     const lang = i18n.language?.startsWith('en') ? 'en' : 'it';
-    const [day, setDay] = useState(() => new Date().toISOString().slice(0, 10));
+    // Until one is chosen it is today at the meter's site, which the server knows.
+    const [picked, setDay] = useState('');
     const ct = useChartTheme();
-    const { data } = useQuery({ queryKey: ['energy-profile', meter.id, day], queryFn: () => energyApi.profile(meter.id, day) });
+    const { data } = useQuery({ queryKey: ['energy-profile', meter.id, picked], queryFn: () => energyApi.profile(meter.id, picked || undefined) });
     const option = useMemo<EChartsOption>(() => {
         const pts = data?.points ?? [];
         const kw = meter.carrier === 'electricity';
@@ -49,7 +51,7 @@ function ProfileDialog({ meter, onClose }: { meter: Meter; onClose: () => void }
             ...chartBase(ct),
             tooltip: { ...chartBase(ct).tooltip, trigger: 'axis' },
             grid: { left: 50, right: 16, top: 20, bottom: 30 },
-            xAxis: themedAxis(ct, { type: 'category' as const, data: pts.map((p) => new Date(p.start).toLocaleTimeString(lang === 'it' ? 'it-IT' : 'en-GB', { hour: '2-digit', minute: '2-digit' })) }),
+            xAxis: themedAxis(ct, { type: 'category' as const, data: pts.map((p) => formatClock(Date.parse(p.start), data?.timezone ?? 'UTC', lang, 'minute')) }),
             yAxis: themedAxis(ct, { type: 'value' as const, name: kw ? 'kW' : '' }),
             series: [{ type: 'bar', data: pts.map((p) => (kw ? p.average_kw : p.quantity)), itemStyle: { color: ct.series[0] } }],
         };
@@ -60,7 +62,7 @@ function ProfileDialog({ meter, onClose }: { meter: Meter; onClose: () => void }
                 <DialogHeader><DialogTitle>{t('energy.meters.profile')} · {meter.name}</DialogTitle></DialogHeader>
                 <label className="grid gap-1 text-xs text-muted-foreground w-44">
                     {t('energy.meters.profile_day')}
-                    <Input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
+                    <Input type="date" value={picked || (data?.day ?? '')} onChange={(e) => e.target.value && setDay(e.target.value)} />
                 </label>
                 <ReactECharts option={option} style={{ height: 320 }} notMerge />
                 <p className="text-xs text-muted-foreground">{data?.timezone} · Σ {fmt((data?.points ?? []).reduce((s, p) => s + (p.quantity ?? 0), 0), 2, lang)}</p>
