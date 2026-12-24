@@ -33,10 +33,12 @@ type nightKey struct {
 	night    string
 }
 
-// look is what the days around a night held when it was worked out last.
+// look is what the days around a night held when it was worked out last, and
+// whether it still waited for a meter that is silent (waitForOne).
 type look struct {
-	at    time.Time
-	marks []tagDay
+	at      time.Time
+	waiting bool
+	marks   []tagDay
 }
 
 type tagDay struct {
@@ -78,11 +80,14 @@ func (n *Nights) Due(ctx context.Context, d *District) ([]time.Time, error) {
 	for _, night := range nights {
 		key := nightKey{d.ID, night.Format(dayFormat)}
 		here := around(marks, d, night)
+		_, end := d.NightWindow(night)
+		waiting := now.Sub(end) < waitForOne
 		last, before := n.looked[key]
-		if before && (slices.EqualFunc(last.marks, here, sameMark) || stored[key.night] && now.Sub(last.at) < n.Every) {
+		same := (stored[key.night] || last.waiting == waiting) && slices.EqualFunc(last.marks, here, sameMark)
+		if before && (same || stored[key.night] && now.Sub(last.at) < n.Every) {
 			continue
 		}
-		n.looked[key] = look{now, here}
+		n.looked[key] = look{now, waiting, here}
 		due = append(due, night)
 	}
 	n.forget(d.ID, nights[len(nights)-1].Format(dayFormat))

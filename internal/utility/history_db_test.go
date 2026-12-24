@@ -150,7 +150,7 @@ func TestBalanceOfTotalizers(t *testing.T) {
 }
 
 func TestNight(t *testing.T) {
-	now := at(30, 0)
+	now := at(24, 0)
 	db, h := waterworks(t, &now)
 	limit := 10.0
 	d := &District{ID: 5, OrgID: 1, Inputs: []int{1}, Outputs: []int{2}, Measure: "flow", NightStart: 120, NightEnd: 240, BucketMin: 15,
@@ -296,6 +296,38 @@ func TestNightsWaitForTheirReadings(t *testing.T) {
 	}
 	if got = s.look(at(8, 10)); len(got) == 0 {
 		t.Error("an hour later nothing is due")
+	}
+}
+
+// A closed valve, whose zero is stored when it changes only: it is waited for a
+// day, and then it is what it was.
+func TestAMeterThatStandsStill(t *testing.T) {
+	s := newNightShift(t)
+	s.d.Outputs = []int{2}
+	s.Put(2, at(-9*24, 0), 0)
+	s.flow(at(-2, 0), at(5, 0), 12)
+	if got := s.look(at(6, 0)); !errors.Is(got["2026-12-21"], ErrNightNotIn) || got["2026-12-20"] != nil {
+		t.Errorf("in the morning: %v", got)
+	}
+	if got := s.look(at(20, 0)); len(got) != 0 {
+		t.Errorf("in the evening: %v", got)
+	}
+	got := s.look(at(28, 5))
+	if err, ok := got["2026-12-21"]; !ok || err != nil {
+		t.Errorf("after a day: %v", got)
+	}
+	if mnf, _ := s.stored("2026-12-21"); mnf != 12 {
+		t.Errorf("the night: %v", mnf)
+	}
+
+	// Nobody is heard of any more: after a week the night is what the history
+	// holds.
+	s.Exec(`DELETE FROM tag_history WHERE time >= $1`, at(-2, 0))
+	for days, want := range map[int]error{6: ErrNightNotIn, 8: nil} {
+		s.now = at(days*24, 0)
+		if nf, err := s.d.Night(context.Background(), s.h, day); !errors.Is(err, want) || err == nil && nf.MNF != 5 {
+			t.Errorf("after %d days: %+v, %v", days, nf, err)
+		}
 	}
 }
 

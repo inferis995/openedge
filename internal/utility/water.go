@@ -120,8 +120,8 @@ func (n *NightFlow) Enough() bool { return 2*n.Buckets >= n.Expected }
 
 // Why a night has no figure.
 var (
-	// ErrNightNotIn: the meters have been heard of last before the night
-	// ended. What they showed in the evening is not what flowed at three.
+	// ErrNightNotIn: a meter has been heard of last before the night ended.
+	// What it showed in the evening is not what flowed at three.
 	ErrNightNotIn = errors.New("the meters have not sent the night's readings yet")
 	// ErrNoNightData: no interval of the night has every meter known.
 	ErrNoNightData = errors.New("no complete night data: every meter needs values through the night window")
@@ -155,6 +155,16 @@ func (d *District) nightWindows(from, to time.Time) []history.Window {
 	return out
 }
 
+// How long a night waits for the readings of a meter that is silent. One whose
+// value is stored only when it changes says nothing as long as it stands still,
+// a closed valve for weeks: the others are heard of, and after a day it is
+// taken to have stood still. When none is heard of the site is away, and only
+// after a week nobody will send its night any more.
+const (
+	waitForOne = 24 * time.Hour
+	waitForAll = 7 * 24 * time.Hour
+)
+
 // Night is the minimum night flow of a local date: the lowest average net
 // inflow (inputs − outputs, in m³/h) of an interval of the night. What flows in
 // while nobody draws water is mostly leakage. The flow of a totalizer is what
@@ -165,8 +175,16 @@ func (d *District) Night(ctx context.Context, h *history.Store, night time.Time)
 	if len(windows) == 0 {
 		return NightFlow{}, ErrNoNightData
 	}
-	if err := d.heard(ctx, h, windows[len(windows)-1].From); err != nil {
+	heard, of, err := d.heard(ctx, h, windows[len(windows)-1].From)
+	if err != nil {
 		return NightFlow{}, err
+	}
+	wait := waitForOne
+	if heard == 0 {
+		wait = waitForAll
+	}
+	if heard < of && h.Now().Sub(to) < wait {
+		return NightFlow{}, ErrNightNotIn
 	}
 	list, err := d.readMeters(ctx, h, windows)
 	if err != nil {
@@ -202,27 +220,27 @@ func (d *District) Night(ctx context.Context, h *history.Store, night time.Time)
 	return nf, nil
 }
 
-// heard says whether every meter has been heard of since an instant, good
+// heard is how many of the meters have been heard of since an instant, good
 // news or bad.
-func (d *District) heard(ctx context.Context, h *history.Store, since time.Time) error {
+func (d *District) heard(ctx context.Context, h *history.Store, since time.Time) (n, of int, err error) {
 	ids := append(append([]int{}, d.Inputs...), d.Outputs...)
 	tags, missing, err := h.Tags(ctx, history.Caller{Org: d.OrgID}, ids)
 	if err != nil {
-		return err
+		return 0, 0, err
 	}
 	if len(missing) > 0 || len(tags) == 0 {
-		return ErrNoNightData
+		return 0, 0, ErrNoNightData
 	}
 	spans, err := h.Spans(ctx, tags)
 	if err != nil {
-		return err
+		return 0, 0, err
 	}
 	for _, s := range spans {
-		if s.Last == nil || s.Last.Time < since.UnixMilli() {
-			return ErrNightNotIn
+		if s.Last != nil && s.Last.Time >= since.UnixMilli() {
+			n++
 		}
 	}
-	return nil
+	return n, len(spans), nil
 }
 
 // Recorded is a night that was worked out and stored.
