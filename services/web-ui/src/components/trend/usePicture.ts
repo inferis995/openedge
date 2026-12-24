@@ -1,0 +1,36 @@
+import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
+import type { HistoryAnalysis } from '@/api/history';
+import { saveBlob } from '@/lib/download';
+import { serverNow } from '@/lib/serverClock';
+import { formatInstant, formatWindow, zoneOf } from '@/lib/trendFormat';
+import type { ChartSpec } from './chart/scene';
+import type { Stage } from './chart/stage';
+import type { Mark } from './chart/types';
+import { drawPicture, printPicture, toBlob } from './picture';
+
+/** The chart as a picture to keep, or on paper. */
+export function usePicture({ spec, stage, marks, stats, title, paths }: {
+    spec: ChartSpec; stage: Stage; marks: Mark[]; stats: ReadonlyMap<number, HistoryAnalysis> | undefined; title: string; paths: (id: number) => string;
+}) {
+    const { t } = useTranslation();
+    const { tz, lang } = spec;
+    const draw = () => {
+        const { from, to } = stage.window;
+        return drawPicture(spec, stage, marks.filter(m => m.kind === 'note' && m.to !== null).map(m => ({ from: m.from, to: m.to ?? m.from })), stats, {
+            title, paths, subtitle: `${formatWindow(from, to, tz, lang)}, ${tz} (${zoneOf(to, tz, lang)})`,
+            made: t('trendPage.made_at', { time: formatInstant(serverNow(), tz, lang, 'minute') }),
+            columns: { min: t('trendPage.col_min'), average: t('trendPage.col_average'), max: t('trendPage.col_max') },
+        });
+    };
+    const failed = () => { toast.error(t('trendPage.picture_failed')); };
+    return {
+        save: async () => {
+            try {
+                const day = new Date(stage.window.to).toISOString().slice(0, 16).replace(/[:T]/g, '-');
+                saveBlob(await toBlob(draw()), `${title.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}-${day}.png`);
+            } catch { failed(); }
+        },
+        print: () => { try { printPicture(draw(), title); } catch { failed(); } },
+    };
+}

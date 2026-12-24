@@ -327,7 +327,8 @@ export function renewed(fresh: Trace, old: Trace | undefined, now: number): Trac
     if (!old || old.tag.id !== fresh.tag.id) return fresh;
     const { t, v, q } = old.r;
     const newest = fresh.r.t.length ? fresh.r.t[fresh.r.t.length - 1] : -Infinity;
-    const from = Math.max(newest, now - NOT_YET_WRITTEN);
+    // Of a tag that is not stored there is only what came live.
+    const from = fresh.tag.historize ? Math.max(newest, now - NOT_YET_WRITTEN) : newest;
     const texts = fresh.tag.data_type === 'STRING';
     for (let i = lastAt(t, from) + 1; i < t.length; i++) {
         if (old.lost?.includes(t[i])) continue; // it was asked for again

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
@@ -13,10 +13,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { SettingsCard } from '@/components/settings/SettingsCard';
-import { UPlotChart, type PenSeries } from '@/components/historian/UPlotChart';
+import { HistoryChart } from '@/components/trend/HistoryChart';
 import { ForecastProfileForm } from '@/components/forecast/ForecastProfileForm';
 import { TagForecastTab } from '@/components/tags/TagForecastTab';
-import { SHOWN_STATUS_VARIANT, forecastProfileKey, isSerious, shownStatus, tagForecastKey } from '@/lib/forecastUi';
+import { SHOWN_STATUS_VARIANT, forecastProfileKey, isSerious, shownStatus } from '@/lib/forecastUi';
 import { ForecastRiskList } from '@/components/forecast/ForecastRisks';
 import { MachinesSection } from '@/components/forecast/MachinesSection';
 import { ProductionSection } from '@/components/forecast/ProductionSection';
@@ -25,15 +25,12 @@ import { setupProgress, useSetupSteps } from '@/hooks/useForecastSetup';
 import {
     forecastApi, forecastOverviewApi, type ForecastOverviewTag, type ForecastScope, type ForecastStatus,
 } from '@/api/forecast';
-import { historyApi } from '@/api/history';
 import { tagsApi } from '@/api/tags';
-import { alignPens } from '@/lib/trendAlign';
-import { forecastEnd, forecastPenId, forecastPoints, isDrawable, lastReading } from '@/lib/forecastTrend';
 import { formatLiveValue } from '@/lib/format';
+import type { TrendPeriod } from '@/lib/trendPeriod';
 import { timeAgo } from '@/lib/relativeTime';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
-import type { TrendDataPoint } from '@/types/trend';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState as UiEmptyState } from '@/components/ui/empty-state';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
@@ -341,47 +338,14 @@ function Expected({ tag }: { tag: ForecastOverviewTag }) {
 /** The tag's recent history with its forecast after now. */
 function ForecastChart({ tag }: { tag: ForecastOverviewTag }) {
     const { t } = useTranslation();
-    const [window] = useState(() => {
-        const now = Date.now();
-        const span = Math.min(30, Math.max(1, (tag.horizon_hours * 3) / 24)) * 86400e3;
-        return { from: now - span, to: now };
-    });
-    const { data: fc } = useQuery({
-        queryKey: tagForecastKey(tag.tag_id),
-        queryFn: () => forecastApi.getTagForecast(tag.tag_id),
-    });
-    const { data: hist } = useQuery({
-        queryKey: ['forecast-history', tag.tag_id, window.from],
-        queryFn: () => historyApi.batchQuery({
-            tag_ids: [tag.tag_id], start: new Date(window.from).toISOString(), end: new Date(window.to).toISOString(),
-            agg: 'mean', points: 400,
-        }),
-    });
-    const color = '#2563eb';
-    const { pens, timestamps, values, bands, ahead } = useMemo(() => {
-        const series = (hist as Record<number, TrendDataPoint[]> | undefined)?.[tag.tag_id] ?? [];
-        const data: Record<number, TrendDataPoint[]> = { [tag.tag_id]: series };
-        const ps: PenSeries[] = [{ tagId: tag.tag_id, label: tag.alias, unit: tag.unit, color, visible: true, step: tag.data_type === 'BOOL' }];
-        let ahd = 0;
-        if (isDrawable(fc)) {
-            data[forecastPenId(tag.tag_id)] = forecastPoints(fc, lastReading(series));
-            ps.push({ tagId: forecastPenId(tag.tag_id), label: `${tag.alias} (${t('trendPage.forecast_suffix')})`, unit: tag.unit, color, visible: true, ghost: true });
-            ahd = Math.max(0, forecastEnd([fc]) - window.to);
-        }
-        return { pens: ps, ahead: ahd, ...alignPens(ps, data) };
-    }, [hist, fc, tag, t, window.to]);
-
-    const trendLink = `/trend?pens=${tag.tag_id}:${color.slice(1)}&range=${tag.horizon_hours > 48 ? '7d' : '24h'}&live=1&fc=1`;
+    // Three times what is forecast: how it went before says how much to believe it.
+    const days = (tag.horizon_hours * 3) / 24;
+    const period = useMemo<TrendPeriod>(() => ({ preset: days <= 1 ? '24h' : days <= 3 ? '3d' : days <= 7 ? '7d' : '30d' }), [days]);
     return (
         <section className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold">{t('forecast.chart_title')}</h3>
-                <Button variant="outline" size="sm" asChild>
-                    <Link to={trendLink}><TrendingUp className="size-4" /> {t('forecast.open_trend')}</Link>
-                </Button>
-            </div>
-            <div className="h-64 rounded-lg border bg-card p-2">
-                <UPlotChart timestamps={timestamps} values={values} bands={bands} pens={pens} range={window} ahead={ahead} />
+            <h3 className="text-sm font-semibold">{t('forecast.chart_title')}</h3>
+            <div className="rounded-lg border bg-card p-2">
+                <HistoryChart tagId={tag.tag_id} name={tag.alias} period={period} forecast height={240} />
             </div>
         </section>
     );

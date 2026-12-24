@@ -21,7 +21,8 @@ import { gatewaysApi } from '@/api/gateways';
 import { areasApi } from '@/api/areas';
 import { parseCoords, formatCoord, searchPlace, type PlaceResult } from '@/lib/coords';
 import { Battery, History, Loader2, MapPin, Search } from '@/components/icons';
-import TagHistoryChart from '@/components/TagHistoryChart';
+import { HistoryChart } from '@/components/trend/HistoryChart';
+import { MAX_PENS, trendUrl } from '@/lib/trendView';
 import { PageHeader } from '@/components/ui/page-header';
 import { PageSkeleton } from '@/components/ui/page-state';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -731,8 +732,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                                 tagsById={tagsById}
                                 tagLive={liveSnapshot}
                                 onClose={() => setSelectedGwId(null)}
-                                onOpenTrend={(gid, tid) => navigate(`/trend?gateway=${gid}${tid ? `&tag=${tid}` : ''}`)}
-                                onOpenTrendPens={(pens) => navigate(`/trend?${pens}`)}
+                                onOpenTrend={(ids) => navigate(trendUrl({ pens: ids }))}
                                 canEdit={canEdit}
                                 predicted={selectedGw.predicted}
                                 onConfirm={() => {
@@ -762,7 +762,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                                 tag={openTag}
                                 live={openTagLive}
                                 onClose={() => setOpenTagId(null)}
-                                onOpenTrend={(_gid, tid) => navigate(`/trend?pens=${tid}`)}
+                                onOpenTrend={(ids) => navigate(trendUrl({ pens: ids }))}
                             />
                         </Popup>
                     )}
@@ -815,7 +815,7 @@ const MapPage = ({ gatewaysOverride, areasOverride }: MapPageProps) => {
                     tagsById={tagsById}
                     tagLive={liveSnapshot}
                     onClose={() => setListGwId(null)}
-                    onOpenTrend={(_gid, tid) => navigate(`/trend?pens=${tid}`)}
+                    onOpenTrend={(ids) => navigate(trendUrl({ pens: ids }))}
                 />
             )}
 
@@ -961,8 +961,7 @@ interface GatewayPopupProps {
     tagsById: Map<number, Tag>;
     tagLive: Map<number, TagLive>;
     onClose: () => void;
-    onOpenTrend: (gatewayId: number, tagId?: number) => void;
-    onOpenTrendPens: (query: string) => void;
+    onOpenTrend: (tagIds: number[]) => void;
     canEdit: boolean;
     onPlace: () => void;
     /** Shown where it probably is, not where someone put it. */
@@ -971,7 +970,7 @@ interface GatewayPopupProps {
 }
 
 // Popup del gateway cliccato: nome, stato, batteria, valori live dei tag.
-function GatewayPopup({ gateway, tagsById, tagLive, onClose, onOpenTrend, onOpenTrendPens, canEdit, onPlace, predicted, onConfirm }: GatewayPopupProps) {
+function GatewayPopup({ gateway, tagsById, tagLive, onClose, onOpenTrend, canEdit, onPlace, predicted, onConfirm }: GatewayPopupProps) {
     const { t } = useTranslation();
     const battery = extractBattery(gateway.connection_config);
     const tags = [...tagsById.values()].filter((tg) => tg.gateway_id === gateway.id);
@@ -1035,11 +1034,8 @@ function GatewayPopup({ gateway, tagsById, tagLive, onClose, onOpenTrend, onOpen
                     type="button"
                     className="h-8 px-3 rounded-md bg-primary text-primary-foreground text-xs font-medium hover:bg-primary/90"
                     onClick={() => {
-                        // Open the trend with THIS gateway's pens preloaded:
-                        // ?pens=<ids> is the format the trend page understands.
-                        const ids = tags.map((tg) => tg.id).join(',');
-                        if (ids) onOpenTrendPens(`pens=${ids}`);
-                        else onOpenTrend(gateway.id);
+                        // As many of its tags as a trend can hold.
+                        onOpenTrend(tags.slice(0, MAX_PENS).map((tg) => tg.id));
                         onClose();
                     }}
                 >
@@ -1071,7 +1067,7 @@ interface TagDetailProps {
     tag: Tag;
     live: TagLive;
     onClose: () => void;
-    onOpenTrend: (gatewayId: number, tagId: number) => void;
+    onOpenTrend: (tagIds: number[]) => void;
 }
 
 // Dettaglio di un tag dal click sulla pill: valore grande, unità, aggiornamento.
@@ -1114,7 +1110,7 @@ function TagDetailPopup({ tag, live, onClose, onOpenTrend }: TagDetailProps) {
                 <button
                     type="button"
                     className="h-8 px-3 rounded-md bg-primary text-primary-foreground text-xs font-medium hover:bg-primary/90"
-                    onClick={() => { onOpenTrend(tag.gateway_id, tag.id); onClose(); }}
+                    onClick={() => { onOpenTrend([tag.id]); onClose(); }}
                 >
                     {t('map.open_trend')}
                 </button>
@@ -1136,7 +1132,7 @@ function TagDetailPopup({ tag, live, onClose, onOpenTrend }: TagDetailProps) {
             </div>
             {showHistory && (
                 <div className="pt-2 w-[280px] max-w-[72vw] overflow-hidden">
-                    <TagHistoryChart tagId={tag.id} tagName={tag.alias || tag.code || `#${tag.id}`} height={120} />
+                    <HistoryChart tagId={tag.id} name={tag.alias || tag.code || `#${tag.id}`} height={170} />
                 </div>
             )}
         </div>
@@ -1148,7 +1144,7 @@ interface GatewayListProps {
     tagsById: Map<number, Tag>;
     tagLive: Map<number, TagLive>;
     onClose: () => void;
-    onOpenTrend: (gatewayId: number, tagId?: number) => void;
+    onOpenTrend: (tagIds: number[]) => void;
 }
 
 // Lista scrollabile di tutti i tag del gateway (da «+N altri»).
@@ -1186,7 +1182,7 @@ function GatewayListDialog({ gateway, tagsById, tagLive, onClose, onOpenTrend }:
                                 <button
                                     type="button"
                                     className="px-2 py-0.5 rounded border border-border text-xs hover:bg-muted"
-                                    onClick={() => { onOpenTrend(gateway.id, tg.id); onClose(); }}
+                                    onClick={() => { onOpenTrend([tg.id]); onClose(); }}
                                 >
                                     {t('map.open_trend')}
                                 </button>

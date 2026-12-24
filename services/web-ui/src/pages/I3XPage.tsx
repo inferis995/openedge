@@ -41,7 +41,7 @@ import {
 } from '@/api/i3x';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { toast } from 'sonner';
-import { HistoryPanel, type HistoryPoint } from '@/components/TagHistoryChart';
+import { HistoryChart } from '@/components/trend/HistoryChart';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
@@ -234,35 +234,13 @@ function EquipmentTree({
 }
 
 
-// Property history, rendered with the shared HistoryPanel: byte-for-byte the
-// same chrome as the Tags table and the Map popup (header, samples, ranges,
-// refresh, dots). Only the source differs — I3X property history.
+/** A property is a tag: its history is the one of every other page. */
 function PropertyHistoryPanel({ property }: { property: I3XProperty }) {
-    const fetchData = useCallback(
-        async (rangeHours: number): Promise<HistoryPoint[]> => {
-            const to = new Date();
-            const from = new Date(to.getTime() - rangeHours * 3600_000);
-            const res = await i3xApi.getPropertyHistory(
-                property.id,
-                from.toISOString(),
-                to.toISOString(),
-                500,
-            );
-            return (res.items ?? []).map(p => ({
-                t: new Date(p.timestamp).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }),
-                v: p.value,
-            }));
-        },
-        [property.id],
-    );
+    const tagId = Number(property.id.replace(/^tag-/, ''));
+    if (!Number.isSafeInteger(tagId) || tagId <= 0) return null;
     return (
         <div className="border-t bg-muted/30 p-4">
-            <HistoryPanel
-                title={property.name}
-                fetchData={fetchData}
-                chartId={`i3xHist-${property.id}`}
-                height={140}
-            />
+            <HistoryChart tagId={tagId} name={property.name} />
         </div>
     );
 }

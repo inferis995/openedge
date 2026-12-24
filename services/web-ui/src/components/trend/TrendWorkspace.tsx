@@ -1,0 +1,320 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
+import type { SavedTrendView } from '@/api/trendViews';
+import { Download, Link2, Maximize2, MessageSquarePlus, Minimize2, Printer, Image as Picture, SlidersHorizontal, Tags, Trend } from '@/components/icons';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { EmptyState } from '@/components/ui/empty-state';
+import { IconButton } from '@/components/ui/icon-button';
+import { MoreActions } from '@/components/ui/more-actions';
+import { PageHeader } from '@/components/ui/page-header';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { useCanExport } from '@/hooks/useCanExport';
+import { useChartTheme } from '@/hooks/useChartTheme';
+import { useOrgModules } from '@/hooks/useOrgModules';
+import { usePhone } from '@/hooks/usePhone';
+import { useTrendData } from '@/hooks/useTrendData';
+import { useLimits, useTrendMarks, limitLines } from '@/hooks/useTrendMarks';
+import { useSettled, useTrendStats } from '@/hooks/useTrendStats';
+import { namedPens, useTrendTags } from '@/hooks/useTrendTags';
+import { useTrendView } from '@/hooks/useTrendView';
+import { copyText } from '@/lib/clipboard';
+import { serverNow } from '@/lib/serverClock';
+import { isState } from '@/lib/trendData';
+import { formatInstant, formatValue, formatWindow, zoneOf } from '@/lib/trendFormat';
+import { followsNow, resolvePeriod, ROLLING, toWall, type RollingPreset } from '@/lib/trendPeriod';
+import { zoomed } from '@/lib/trendState';
+import { around, decodeView, MAX_PENS } from '@/lib/trendView';
+import { cn } from '@/lib/utils';
+import { AnalysisPanel } from './AnalysisPanel';
+import { BottomPanel, Divider } from './BottomPanel';
+import { ChartNotices, NotStored, useSpan } from './ChartNotices';
+import { within } from './chart/gestures';
+import { colorOf, type ChartPen, type ChartSpec } from './chart/scene';
+import { TrendChart } from './chart/TrendChart';
+import type { Mark, Measure } from './chart/types';
+import { EventsPanel } from './EventsPanel';
+import { ExportDialog } from './ExportDialog';
+import { LiveFeed } from './LiveFeed';
+import { NoteDialog, type NoteDraft } from './NoteDialog';
+import type { PenTableProps } from './PenTable';
+import { ReadingsTable } from './ReadingsTable';
+import { SavedViews } from './SavedViews';
+import { TAG_DRAG, TagPicker } from './TagPicker';
+import { HandTools, PeriodTools } from './TrendToolbar';
+import { useChartBox, useFullscreen, useKept, useWide } from './useChartBox';
+import { useForecasts } from './useForecasts';
+import { usePicture } from './usePicture';
+import { useRoom } from './useRoom';
+import { ViewOptions } from './ViewOptions';
+
+const NO_MEASURE: Measure = { a: null, b: null };
+
+/** The trend of one organization, for one user: with another of either it begins again. */
+export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; userId: number | undefined; orgZone: string | undefined }) {
+    const { t, i18n } = useTranslation();
+    const lang = i18n.language;
+    const { state, dispatch, own, keep, mine, query } = useTrendView(orgId, userId);
+    const { view } = state;
+    const theme = useChartTheme();
+    const phone = usePhone(), wide = useWide();
+    const canExport = useCanExport();
+    const modules = useOrgModules(orgId);
+    const forecasting = modules === null || modules.has('forecast');
+
+    const root = useRef<HTMLDivElement>(null);
+    const [full, toggleFull] = useFullscreen();
+    const room = useRoom(root, 560, `${own}`);
+    const box = useChartBox();
+    const [picker, setPicker] = useKept('openedge.trend.tags', true);
+    const [panel, setPanel] = useKept('openedge.trend.panel', 260);
+    const [sheet, setSheet] = useState<'tags' | 'options' | null>(null);
+    const [exporting, setExporting] = useState(false);
+    const [note, setNote] = useState<NoteDraft | null>(null);
+    const [hand, setHand] = useState(false);
+    const [measure, setMeasure] = useState<Measure>(NO_MEASURE);
+    const [highlighted, setHighlighted] = useState<number | null>(null);
+    const [opened, setOpened] = useState<SavedTrendView | null>(null);
+
+    // ── Data ────────────────────────────────────────────────────────────────
+    const listed = useTrendTags(orgId);
+    const asked = useMemo(() => view.pens.map(p => ({ id: p.id, line: p.line })), [view.pens]);
+    const ids = useMemo(() => view.pens.map(p => p.id), [view.pens]);
+    const [ahead, setAhead] = useState(0);
+    const data = useTrendData({ orgId, pens: asked, period: view.period, live: view.live, compare: view.compare, points: box.points, tz: orgZone, ahead });
+    const { stage, answer } = data;
+    const tz = data.tz ?? orgZone ?? 'UTC';
+
+    const curves = useMemo(() => (answer?.series ?? []).filter(s => !isState(s) && ids.includes(s.id)).map(s => s.id), [answer, ids]);
+    const forecasts = useForecasts(stage, orgId, curves, view.forecast && forecasting, answer);
+    const until = forecasts.end;
+    // A third of what is on screen at most: the past is what is looked at.
+    const future = answer && followsNow(view.period) && until > answer.now ? Math.min(until - answer.now, (answer.end - answer.start) / 2) : 0;
+    const further = Math.round(future / 60_000) * 60_000;
+    if (further !== ahead) setAhead(further);
+
+    const { missing } = data;
+    useEffect(() => {
+        if (!missing.length) return;
+        dispatch({ type: 'remove', ids: missing });
+        toast.warning(t('trendPage.pens_gone', { count: missing.length }));
+    }, [missing, dispatch, t]);
+
+    // ── What is drawn ───────────────────────────────────────────────────────
+    const allLimits = view.show.includes('limits');
+    const limited = useMemo(() => view.pens.filter(p => (p.limits || allLimits) && curves.includes(p.id)).map(p => p.id), [view.pens, allLimits, curves]);
+    const rules = useLimits(orgId, limited);
+    const pens = useMemo<ChartPen[]>(() => namedPens(view.pens, data.tags, listed.byId).map(p => {
+        const lines = limitLines(rules.get(p.id) ?? [], v => formatValue(v, p.tag.decimals, lang));
+        return { ...p, limits: p.limits || allLimits, lines };
+    }), [view.pens, data.tags, listed.byId, rules, allLimits, lang]);
+    const spec = useMemo<ChartSpec>(() => ({
+        pens, layout: view.layout, scales: view.scales, highlighted: ids.includes(highlighted ?? 0) ? highlighted : null, tz, lang, theme,
+        words: { yes: t('trendPage.state_yes'), no: t('trendPage.state_no'), none: t('trendPage.no_data') },
+    }), [pens, view.layout, view.scales, highlighted, ids, tz, lang, theme, t]);
+
+    const names = useCallback((id: number) => pens.find(p => p.id === id)?.label ?? `#${id}`, [pens]);
+    const paths = useCallback((id: number) => data.tags.get(id)?.path ?? listed.byId.get(id)?.path ?? '', [data.tags, listed.byId]);
+    const gateways = useMemo(() => [...new Set(ids.flatMap(id => listed.byId.get(id)?.gatewayId ?? []))], [ids, listed.byId]);
+    const events = useTrendMarks({ orgId, ids, gateways, answer, show: view.show, names });
+    const { marks } = events;
+    const markRows = (['alarm', 'outage', 'note'] as const).filter(k => marks.some(m => m.kind === k));
+
+    const shown = answer && { from: answer.start, to: answer.end };
+    const stats = useTrendStats(orgId, asked, shown ?? null, 'window');
+    const { under } = data;
+    const other = useMemo(() => (view.compare !== 'off' && under && answer ? { from: Math.round(under(answer.start)), to: Math.round(under(answer.end)) } : null), [view.compare, under, answer]);
+    const otherStats = useTrendStats(orgId, asked, other, 'other');
+    const between = useTrendStats(orgId, asked, useSettled(measure.a, measure.b), 'between');
+    const span = useSpan(orgId, ids);
+
+    // ── What is done ────────────────────────────────────────────────────────
+    const nowWindow = () => ({ ...stage.window });
+    const look = useCallback((w: { from: number; to: number }) => dispatch({ type: 'look', ...within(w, Math.max(serverNow(), until)) }), [dispatch, until]);
+    const zoom = (factor: number, at?: number) => {
+        const w = nowWindow();
+        // Followed live it stays live, with the next period there is.
+        if (view.live && at === undefined) {
+            const rolling = Object.entries(ROLLING) as [RollingPreset, number][], now = w.to - w.from - ahead;
+            const next = factor < 1 ? rolling.filter(([, s]) => s < now * 0.99).pop() : rolling.find(([, s]) => s > now * 1.01);
+            if (next) { dispatch({ type: 'period', period: { preset: next[0] } }); return; }
+        }
+        look(zoomed(w, factor, at));
+    };
+    const step = (by: -1 | 1) => dispatch({ type: 'step', by, window: { from: stage.window.from, to: stage.window.to - (view.live ? ahead : 0) }, now: serverNow(), tz });
+    const go = (at: number) => {
+        const s = stage.window.to - stage.window.from;
+        look({ from: at - s * 0.8, to: at + s * 0.2 });
+    };
+    const goMark = (m: Mark) => { if (m.note?.editable) setNote({ note: m.note, start: m.from, end: m.to, tagId: m.note.tag_id }); else look(around(m.from, m.to ?? (m.open ? null : m.from), serverNow())); };
+    const newNote = () => {
+        const { a, b } = measure;
+        const two = a !== null && b !== null && a !== b;
+        setNote({ start: two ? Math.min(a, b) : a ?? b ?? stage.cursor?.at ?? Math.min(stage.window.to, serverNow()), end: two ? Math.max(a, b) : null, tagId: spec.highlighted });
+    };
+    const toggleMeasure = () => {
+        const w = stage.window, third = (Math.min(w.to, serverNow()) - w.from) / 3;
+        setMeasure(measure.a !== null || measure.b !== null ? NO_MEASURE : { a: Math.round(w.from + third), b: Math.round(w.from + 2 * third) });
+    };
+    const add = (more: number[]) => {
+        const fresh = more.filter(id => !ids.includes(id));
+        if (ids.length + fresh.length > MAX_PENS) toast.warning(t('trendPage.pens_limit', { max: MAX_PENS }));
+        dispatch({ type: 'add', ids: fresh });
+    };
+    const drop = (e: DragEvent) => {
+        const dragged = e.dataTransfer.getData(TAG_DRAG);
+        if (!dragged) return;
+        e.preventDefault();
+        add(dragged.split(',').map(Number).filter(n => Number.isSafeInteger(n) && n > 0));
+    };
+    const changePen: PenTableProps['onPen'] = (id, change) => {
+        if (change.limits === false && allLimits) {
+            // They were on for all: now for all the others.
+            for (const p of view.pens) if (p.id !== id) dispatch({ type: 'pen', id: p.id, change: { limits: true } });
+            dispatch({ type: 'layer', layer: 'limits', on: false });
+        }
+        dispatch({ type: 'pen', id, change });
+    };
+    const share = async () => {
+        // Whoever opens it sees these instants, and not their own last hour.
+        const ok = await copyText(window.location.href);
+        if (ok) toast.success(t('trendPage.link_copied')); else toast.error(t('trendPage.link_failed'));
+    };
+    const picture = usePicture({ spec, stage, marks, stats: stats.stats, title: opened?.name ?? t('trendPage.title'), paths });
+
+    // ── The page ────────────────────────────────────────────────────────────
+    const colors = pens.map(p => ({ id: p.id, color: colorOf(theme, p.slot) }));
+    const period = view.live || !shown ? resolvedWindow(view.period, tz, shown) : shown;
+    const visible = pens.filter(p => !p.hidden);
+    const label = t('trendPage.chart_label', { period: formatWindow(period.from, period.to, tz, lang), pens: visible.map(p => p.label).join(', ') });
+    const today = (() => { const w = toWall(serverNow(), tz); return `${w.year}-${String(w.month).padStart(2, '0')}-${String(w.day).padStart(2, '0')}`; })();
+    const foreign = tz !== Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const options = (
+        <ViewOptions view={view} dispatch={dispatch} today={today} forecast={forecasting} allLimits={allLimits} onAllLimits={on => dispatch({ type: 'layer', layer: 'limits', on })}
+            forecastNote={forecasts.settled ? (forecasts.found ? t('trendPage.forecast_hint') : t('trendPage.forecast_none')) : undefined} />
+    );
+    const tagPicker = (className?: string) => (
+        <TagPicker orgId={orgId} tags={listed.tags} loading={listed.isLoading} error={listed.error} onRetry={() => void listed.refetch()} chosen={ids}
+            onAdd={add} onRemove={id => dispatch({ type: 'remove', ids: [id] })} className={className} />
+    );
+    const showTags = () => (wide ? setPicker(!picker) : setSheet('tags'));
+    const hands = (
+        <HandTools canBack={state.back.length > 0} canForward={state.forward.length > 0} hand={hand} measuring={measure.a !== null || measure.b !== null}
+            dispatch={dispatch} onZoom={zoom} onHand={() => setHand(!hand)} onMeasure={toggleMeasure} />
+    );
+    const table: PenTableProps = {
+        stage, spec, tags: data.tags, paths, stats: stats.stats, statsError: !!stats.error, otherStats: otherStats.stats, measure, between: between.stats, scales: box.scene,
+        onPen: changePen, onScale: (key, mode) => dispatch({ type: 'scale', key, mode }), onRemove: id => dispatch({ type: 'remove', ids: [id] }),
+        onMove: (id, to) => dispatch({ type: 'move', id, to }), onHighlight: setHighlighted,
+    };
+    const empty = !view.pens.length;
+    const panelHeight = Math.min(panel, Math.max(0, (full ? window.innerHeight : room) - 330));
+
+    return (
+        <div ref={root} style={phone ? undefined : { height: full ? '100dvh' : room }}
+            className={cn('flex flex-col gap-3', full && 'fixed inset-0 z-40 overflow-auto bg-background p-3')}>
+            {view.live && !empty && <LiveFeed orgId={orgId} ids={ids} feed={data.feed} />}
+            <PageHeader className="shrink-0 items-center" title={t('trendPage.title')}
+                actions={(
+                    <>
+                        <SavedViews orgId={orgId} query={query} opened={opened} onOpened={setOpened}
+                            onOpen={v => { const next = decodeView(new URLSearchParams(v.query)); if (next) { dispatch({ type: 'open', view: next }); keep(); setOpened(v); } }} />
+                        {canExport && <Button variant="outline" disabled={empty} onClick={() => setExporting(true)}><Download size={16} />{t('trendPage.export')}</Button>}
+                        <MoreActions actions={[
+                            { id: 'link', label: t('trendPage.copy_link'), icon: Link2, onSelect: () => void share(), disabled: empty },
+                            { id: 'note', label: t('trendPage.note_add'), icon: MessageSquarePlus, onSelect: newNote, disabled: empty },
+                            { id: 'png', label: t('trendPage.save_picture'), icon: Picture, onSelect: () => void picture.save(), disabled: empty },
+                            { id: 'print', label: t('trendPage.print'), icon: Printer, onSelect: picture.print, disabled: empty },
+                        ]} />
+                        {!phone && <IconButton variant="outline" icon={full ? Minimize2 : Maximize2} label={t(full ? 'trendPage.full_off' : 'trendPage.full_on')} onClick={toggleFull} />}
+                    </>
+                )}>
+                {!own && (
+                    <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
+                        {t('trendPage.from_link')}
+                        {mine && <button type="button" className="font-medium text-primary underline-offset-4 hover:underline max-sm:min-h-11" onClick={mine}>{t('trendPage.my_view')}</button>}
+                        <button type="button" className="font-medium text-primary underline-offset-4 hover:underline max-sm:min-h-11" onClick={keep}>{t('trendPage.keep_view')}</button>
+                    </p>
+                )}
+            </PageHeader>
+
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <PeriodTools period={view.period} live={view.live} connected={data.connected} tz={tz} since={span.data?.first} dispatch={dispatch} onStep={step}
+                    atNow={view.live || stage.window.to >= serverNow() - 1000} onLive={() => dispatch({ type: 'live', on: !view.live, window: nowWindow() })} />
+                {!phone && hands}
+                {!phone && <span className="ml-auto" />}
+                {foreign && !phone && <span className="text-xs text-muted-foreground">{t('trendPage.zone_note', { zone: tz })}</span>}
+                <Button variant="outline" aria-pressed={wide ? picker : undefined} onClick={showTags} className="max-sm:flex-1"><Tags size={16} />{t('trendPage.tags')}</Button>
+                {phone ? (
+                    <Button variant="outline" className="flex-1" onClick={() => setSheet('options')}><SlidersHorizontal size={16} />{t('trendPage.options')}</Button>
+                ) : (
+                    <Popover>
+                        <PopoverTrigger asChild><Button variant="outline"><SlidersHorizontal size={16} />{t('trendPage.options')}</Button></PopoverTrigger>
+                        <PopoverContent align="end" className="max-h-[var(--radix-popover-content-available-height)] w-96 overflow-y-auto">{options}</PopoverContent>
+                    </Popover>
+                )}
+            </div>
+
+            <div className="flex min-h-0 flex-1 gap-3">
+                {wide && picker && <aside aria-label={t('trendPage.tags')} className="flex w-80 shrink-0 flex-col overflow-hidden rounded-lg border bg-card">{tagPicker('flex-1')}</aside>}
+                <section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border bg-card max-sm:-mx-4 max-sm:rounded-none max-sm:border-x-0"
+                    onDragOver={e => { if (e.dataTransfer.types.includes(TAG_DRAG)) e.preventDefault(); }} onDrop={drop}>
+                    {empty ? (
+                        <div className="flex flex-1 items-center justify-center p-6">
+                            <EmptyState icon={Trend} title={t('trendPage.empty_title')} description={t(wide && picker ? 'trendPage.empty_text_beside' : 'trendPage.empty_text')}
+                                action={wide && picker ? undefined : <Button onClick={showTags}>{t('trendPage.choose_tags')}</Button>} />
+                        </div>
+                    ) : (
+                        <>
+                            <NotStored names={pens.filter(p => data.tags.get(p.id)?.historize === false).map(p => p.label)} />
+                            <div ref={box.ref} className={cn('flex min-h-0 flex-col', phone ? 'h-[58dvh] min-h-80' : 'flex-1')}>
+                                <TrendChart className="flex-1" stage={stage} spec={spec} label={label} marks={marks} markRows={markRows} onMark={goMark} measure={measure} onMeasure={setMeasure}
+                                    hand={hand} until={until} onLook={look} onBack={() => dispatch({ type: 'back' })} onStep={step} onZoom={zoom} onScene={box.onScene}>
+                                    <ChartNotices orgId={orgId} ids={visible.map(p => p.id)} answer={answer} error={data.error} loading={data.loading} fetching={data.fetching}
+                                        offline={view.live && !data.connected} tz={tz} onRetry={data.refetch} onGo={go} />
+                                    {!visible.length && <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">{t('trendPage.all_hidden')}</p>}
+                                </TrendChart>
+                            </div>
+                            {phone && <div className="flex justify-center border-t">{hands}</div>}
+                            {!phone && <Divider height={panelHeight} max={Math.max(0, room - 330)} onHeight={setPanel} />}
+                            <div className="flex flex-col overflow-hidden" style={phone ? undefined : { height: panelHeight }}>
+                                <BottomPanel tab={view.tab} onTab={tab => dispatch({ type: 'tab', tab })} measure={measure} onMeasure={setMeasure} onLook={look} table={table} phone={phone} tz={tz}
+                                    analysis={v => (shown ? (
+                                        <AnalysisPanel pens={colors} period={shown} tz={tz} view={v} onViewChange={tab => dispatch({ type: 'tab', tab })}
+                                            xy={view.xy} onXyChange={xy => dispatch({ type: 'xy', xy })} onInstant={go} />
+                                    ) : null)}
+                                    readings={() => (shown ? <ReadingsTable pens={colors} period={shown} tz={tz} onInstant={go} /> : null)}
+                                    events={() => (
+                                        <EventsPanel marks={marks} now={serverNow()} tz={tz} loading={events.loading} error={events.error} tooMany={events.tooMany}
+                                            onRetry={() => { events.renewAlarms(); events.renewNotes(); data.refetch(); }} onAdd={newNote}
+                                            onGo={m => look(around(m.from, m.to ?? (m.open ? null : m.from), serverNow()))} onNote={goMark} />
+                                    )} />
+                            </div>
+                        </>
+                    )}
+                </section>
+            </div>
+
+            <Dialog open={sheet !== null} onOpenChange={o => { if (!o) setSheet(null); }}>
+                <DialogContent className={cn(sheet === 'tags' && 'h-[85dvh] grid-rows-[auto_minmax(0,1fr)] p-0 max-sm:p-0')}>
+                    <DialogHeader className={cn(sheet === 'tags' && 'px-4 pt-4')}>
+                        <DialogTitle>{t(sheet === 'tags' ? 'trendPage.tags' : 'trendPage.options')}</DialogTitle>
+                        <DialogDescription className="sr-only">{t(sheet === 'tags' ? 'trendPage.empty_text' : 'trendPage.options')}</DialogDescription>
+                    </DialogHeader>
+                    {sheet === 'tags' ? tagPicker() : options}
+                </DialogContent>
+            </Dialog>
+            {exporting && shown && (
+                <ExportDialog open onOpenChange={setExporting} period={{ start: shown.from, end: shown.to }} tz={tz} tags={answer?.series.filter(s => ids.includes(s.id)) ?? []} />
+            )}
+            {note && <NoteDialog draft={note} tz={tz} pens={pens} onClose={() => setNote(null)} onSaved={events.renewNotes} />}
+            <p className="sr-only" role="status">{answer ? t('trendPage.updated', { time: formatInstant(answer.now, tz, lang, 'minute'), zone: zoneOf(answer.now, tz, lang) }) : ''}</p>
+        </div>
+    );
+}
+
+/** The window of a period that follows now, for the words that describe it. */
+function resolvedWindow(period: Parameters<typeof resolvePeriod>[0], tz: string, shown: { from: number; to: number } | undefined) {
+    return shown ?? resolvePeriod(period, serverNow(), tz);
+}

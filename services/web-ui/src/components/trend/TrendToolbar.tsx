@@ -1,198 +1,64 @@
-import React from 'react';
-import { Button } from '@/components/ui/button';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
-import {
-    Play,
-    Pause,
-    RefreshCw,
-    Download,
-    Plus,
-    Table,
-    PanelLeft,
-    Activity,
-} from '@/components/icons';
-import { TimePicker } from './TimePicker';
-import { useTrendStore } from '@/stores/useTrendStore';
-import { AggregationType } from '@/types/trend';
 import { useTranslation } from 'react-i18next';
+import { ChevronLeft, ChevronRight, Hand, Pause, Play, Redo, Ruler, Undo, ZoomIn, ZoomOut } from '@/components/icons';
+import { Button } from '@/components/ui/button';
+import { IconButton } from '@/components/ui/icon-button';
+import { cn } from '@/lib/utils';
+import type { TrendAction } from '@/lib/trendState';
+import type { TrendPeriod } from '@/lib/trendPeriod';
+import { PeriodPicker } from './PeriodPicker';
 
-interface TrendToolbarProps {
-    onRefresh: () => void;
-    onExportCSV: () => void;
-    onAddChart: () => void;
-    isLoading?: boolean;
-    dataPointsCount?: number;
-    tagsCount?: number;
-    isMqttConnected?: boolean;
-}
-
-const AGGREGATION_OPTIONS: { value: AggregationType; labelKey: string }[] = [
-    { value: 'max', labelKey: 'trend.agg_max_bool' },
-    { value: 'mean', labelKey: 'trend.agg_mean' },
-    { value: 'min', labelKey: 'trend.agg_min' },
-    { value: 'first', labelKey: 'trend.agg_first' },
-    { value: 'last', labelKey: 'trend.agg_last' },
-];
-
-export const TrendToolbar: React.FC<TrendToolbarProps> = ({
-    onRefresh,
-    onExportCSV,
-    onAddChart,
-    isLoading = false,
-    dataPointsCount = 0,
-    tagsCount = 0,
-    isMqttConnected = false,
-}) => {
-    const { t, i18n } = useTranslation();
-    const {
-        timeRange,
-        setTimeRange,
-        liveMode,
-        setLiveMode,
-        aggregation,
-        setAggregation,
-        sidebarOpen,
-        toggleSidebar,
-        dataTableOpen,
-        toggleDataTable,
-    } = useTrendStore();
-
-    const isLiveCapable = timeRange.preset !== 'custom' && timeRange.preset !== 'yesterday' && timeRange.preset !== 'previousShift';
-
+/** Which period, and whether it moves. */
+export function PeriodTools({ period, live, connected, tz, since, atNow, dispatch, onStep, onLive }: {
+    period: TrendPeriod;
+    live: boolean;
+    /** Values are arriving; when they are not, live is not what it says. */
+    connected: boolean;
+    tz: string;
+    since?: number | null;
+    /** The window ends now: there is nothing after it. */
+    atNow: boolean;
+    dispatch: (a: TrendAction) => void;
+    onStep: (by: -1 | 1) => void;
+    onLive: () => void;
+}) {
+    const { t } = useTranslation();
     return (
-        <div className="bg-card border-b px-4 py-2">
-            {/* Top Row - Title and Actions */}
-            <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center gap-3">
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-9 sm:h-7 w-9 sm:w-7 hover:bg-muted hover:text-foreground"
-                        onClick={toggleSidebar}
-                        title={t('trend.toggle_tags')}
-                        aria-label={t('trend.toggle_tags')}
-                    >
-                        <PanelLeft className={`size-4 ${sidebarOpen ? 'text-primary' : 'text-muted-foreground'}`} />
-                    </Button>
-                    <div className="p-1.5 bg-primary/10 rounded">
-                        <Activity className="size-4 text-primary" />
-                    </div>
-                    <div>
-                        <h1 className="text-base font-semibold text-foreground">{t('trend.title')}</h1>
-                        <p className="text-xs text-muted-foreground">
-                            {t('trend.points_count', { count: dataPointsCount, formatted: dataPointsCount.toLocaleString(i18n.language) })} | {t('trend.tags_count', { count: tagsCount })}
-                            {liveMode && isLiveCapable && isMqttConnected && (
-                                <span className="ml-2 inline-flex items-center gap-1 text-green-600">
-                                    <span className="w-1.5 h-1.5 rounded-full animate-pulse bg-green-500" />
-                                    {t('trend.live_badge')}
-                                </span>
-                            )}
-                        </p>
-                    </div>
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                    {/* Aggregation */}
-                    <Select value={aggregation} onValueChange={(v) => setAggregation(v as AggregationType)}>
-                        <SelectTrigger className="w-28 h-9 sm:h-7 text-xs">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {AGGREGATION_OPTIONS.map((opt) => (
-                                <SelectItem key={opt.value} value={opt.value}>
-                                    {t(opt.labelKey)}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-
-                    {/* Live Toggle */}
-                    <Button
-                        onClick={() => setLiveMode(!liveMode)}
-                        variant={liveMode ? 'default' : 'outline'}
-                        size="sm"
-                        className="gap-1 h-9 sm:h-7 text-xs"
-                        disabled={!isLiveCapable}
-                    >
-                        {liveMode ? (
-                            <>
-                                <Pause className="w-3 h-3" />
-                                {t('trend.stop')}
-                            </>
-                        ) : (
-                            <>
-                                <Play className="w-3 h-3" />
-                                {t('trend.live')}
-                            </>
-                        )}
-                    </Button>
-
-                    {/* Refresh */}
-                    <Button
-                        onClick={onRefresh}
-                        variant="outline"
-                        size="icon"
-                        className="h-9 sm:h-7 w-9 sm:w-7"
-                        disabled={isLoading}
-                        title={t('trend.refresh')}
-                        aria-label={t('trend.refresh')}
-                    >
-                        <RefreshCw className={`w-3 h-3 ${isLoading ? 'animate-spin' : ''}`} />
-                    </Button>
-
-                    {/* Add Chart */}
-                    <Button
-                        onClick={onAddChart}
-                        variant="outline"
-                        size="sm"
-                        className="gap-1 h-9 sm:h-7 text-xs"
-                    >
-                        <Plus className="w-3 h-3" />
-                        {t('trend.add_chart')}
-                    </Button>
-
-                    {/* Data Table Toggle */}
-                    <Button
-                        onClick={toggleDataTable}
-                        variant={dataTableOpen ? 'default' : 'outline'}
-                        size="icon"
-                        className="h-9 sm:h-7 w-9 sm:w-7"
-                        title={t('trend.toggle_table')}
-                        aria-label={t('trend.toggle_table')}
-                    >
-                        <Table className="w-3 h-3" />
-                    </Button>
-
-                    {/* Export */}
-                    <Button
-                        onClick={onExportCSV}
-                        variant="outline"
-                        size="sm"
-                        className="gap-1 h-9 sm:h-7 text-xs"
-                        disabled={dataPointsCount === 0}
-                    >
-                        <Download className="w-3 h-3" />
-                        CSV
-                    </Button>
-                </div>
+        <div className="flex min-w-0 items-center gap-2 max-sm:w-full">
+            <div className="flex min-w-0 items-center max-sm:flex-1">
+                <IconButton icon={ChevronLeft} label={t('trendPage.step_back')} onClick={() => onStep(-1)} />
+                <PeriodPicker value={period} onChange={p => dispatch({ type: 'period', period: p })} tz={tz} since={since} className="min-w-0 max-sm:flex-1" />
+                <IconButton icon={ChevronRight} label={t('trendPage.step_forward')} disabled={atNow} onClick={() => onStep(1)} />
             </div>
-
-            {/* Time Range Row */}
-            <div className="flex items-center gap-2">
-                <TimePicker
-                    value={timeRange}
-                    onChange={setTimeRange}
-                    liveMode={liveMode}
-                />
-            </div>
+            <Button variant="outline" aria-pressed={live} onClick={onLive} title={t(live ? 'trendPage.live_stop' : 'trendPage.live_start')} className="shrink-0">
+                <span className={cn('size-2 rounded-full', live ? (connected ? 'bg-signal-good' : 'bg-signal-warning') : 'bg-signal-neutral')} />
+                {t(live ? 'trendPage.live_on' : 'trendPage.live_off')}
+                {live ? <Pause size={16} className="text-muted-foreground" /> : <Play size={16} className="text-muted-foreground" />}
+            </Button>
         </div>
     );
-};
+}
 
-export default TrendToolbar;
+/** The tools of the hand: views gone through, zoom, moving, measuring. */
+export function HandTools({ canBack, canForward, hand, measuring, dispatch, onZoom, onHand, onMeasure }: {
+    canBack: boolean;
+    canForward: boolean;
+    hand: boolean;
+    measuring: boolean;
+    dispatch: (a: TrendAction) => void;
+    onZoom: (factor: number) => void;
+    onHand: () => void;
+    onMeasure: () => void;
+}) {
+    const { t } = useTranslation();
+    const on = 'bg-accent text-primary';
+    return (
+        <div className="flex items-center" role="group" aria-label={t('trendPage.toolbar')}>
+            <IconButton icon={Undo} label={t('trendPage.view_back')} disabled={!canBack} onClick={() => dispatch({ type: 'back' })} />
+            <IconButton icon={Redo} label={t('trendPage.view_forward')} disabled={!canForward} onClick={() => dispatch({ type: 'forward' })} />
+            <IconButton icon={ZoomIn} label={t('trendPage.zoom_in')} onClick={() => onZoom(0.5)} />
+            <IconButton icon={ZoomOut} label={t('trendPage.zoom_out')} onClick={() => onZoom(2)} />
+            <IconButton icon={Hand} label={t('trendPage.hand')} aria-pressed={hand} onClick={onHand} className={cn('max-sm:hidden', hand && on)} />
+            <IconButton icon={Ruler} label={t(measuring ? 'trendPage.measure_off' : 'trendPage.measure')} aria-pressed={measuring} onClick={onMeasure} className={cn(measuring && on)} />
+        </div>
+    );
+}

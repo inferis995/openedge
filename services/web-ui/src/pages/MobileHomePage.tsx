@@ -17,6 +17,7 @@ import { useFavorites } from '@/hooks/useFavorites';
 import { useRealtime } from '@/hooks/useRealtime';
 import { formatLiveValue } from '@/lib/format';
 import { timeAgo } from '@/lib/relativeTime';
+import { trendUrl } from '@/lib/trendView';
 import { cn } from '@/lib/utils';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { useOrgModules } from '@/hooks/useOrgModules';
@@ -173,7 +174,7 @@ function FavoriteValues({ favorites }: { favorites: { id: number; tag: FavoriteT
                     const bad = v?.quality !== undefined && v.quality !== 0;
                     return (
                         <li key={f.id} className="bg-card last:odd:col-span-2 sm:last:odd:col-span-1">
-                            <Link to={`/trend?pens=${tag.id}:0074b9&range=1h`}
+                            <Link to={trendUrl({ pens: [tag.id], period: { preset: '1h' } })}
                                 className="flex h-full min-h-24 flex-col justify-between p-3 hover:bg-accent/60">
                                 <span className="line-clamp-2 text-sm text-muted-foreground">{tag.name}</span>
                                 <span className={cn('mt-1 text-3xl font-semibold', bad && 'text-muted-foreground')}>
