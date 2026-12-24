@@ -25,6 +25,7 @@ export function meanwhile(old: Stats, was: { who: string; window: Window }, now:
 /** Figures of the server over a window, for each pen. Never worked out from what is on screen. follows: the window moves with the clock. */
 export function useTrendStats(orgId: number | null | undefined, pens: Pen[], window: Window | null, name: string, follows = true) {
     const who = pens.map(part).sort().join();
+    const enabled = !!orgId && pens.length > 0 && !!window && window.to > window.from;
     const query = useQuery({
         queryKey: ['trend-stats', name, orgId, who, window],
         queryFn: async ({ signal }): Promise<Stats> => {
@@ -34,7 +35,7 @@ export function useTrendStats(orgId: number | null | undefined, pens: Pen[], win
                 historyApi.analysis({ tag_ids, start: window?.from ?? 0, end: window?.to ?? 0, line }, signal)));
             return new Map<number, HistoryAnalysis>(reports.flatMap(r => r.tags).map(x => [x.id, x]));
         },
-        enabled: !!orgId && pens.length > 0 && !!window && window.to > window.from,
+        enabled,
         placeholderData: (old: Stats | undefined, q) => {
             const [, , org, was, then] = q?.queryKey ?? [];
             return old && window && then && org === orgId ? meanwhile(old, { who: was as string, window: then as Window }, { pens, window }, follows) : undefined;
@@ -45,7 +46,7 @@ export function useTrendStats(orgId: number | null | undefined, pens: Pen[], win
     return {
         stats: window && pens.length ? data : undefined, error,
         /** Those of this very window, waited for: undefined when they cannot be had. */
-        exact: async (): Promise<Stats | undefined> => (data && !isPlaceholderData ? data : (await refetch({ cancelRefetch: false })).data),
+        exact: async (): Promise<Stats | undefined> => (!enabled || (data && !isPlaceholderData) ? data : (await refetch({ cancelRefetch: false })).data),
     };
 }
 

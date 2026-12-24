@@ -230,8 +230,8 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
             phone && canExport && { id: 'export', label: t('trendPage.export'), icon: Download, onSelect: () => setExporting(true), disabled: empty },
             { id: 'link', label: t('trendPage.copy_link'), icon: Link2, onSelect: () => void share(), disabled: empty },
             { id: 'note', label: t('trendPage.note_add'), icon: MessageSquarePlus, onSelect: () => newNote(), disabled: empty },
-            { id: 'png', label: t('trendPage.save_picture'), icon: Picture, onSelect: () => void picture.save(), disabled: empty },
-            { id: 'print', label: t('trendPage.print'), icon: Printer, onSelect: () => void picture.print(), disabled: empty },
+            { id: 'png', label: t('trendPage.save_picture'), icon: Picture, onSelect: () => void picture.save(), disabled: empty || !answer },
+            { id: 'print', label: t('trendPage.print'), icon: Printer, onSelect: () => void picture.print(), disabled: empty || !answer },
             !phone && { id: 'help', label: t('trendPage.help'), icon: HelpCircle, onSelect: () => setHelp(true) },
         ]} />
     );
