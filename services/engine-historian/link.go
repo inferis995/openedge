@@ -185,7 +185,7 @@ func (s *HistorianService) endValue(t gatewayTag, at time.Time) []historyRow {
 		if v.quality >= bad || v.ts > at.UnixMilli() {
 			return false
 		}
-		v.quality, v.reason = bad, reasonLinkLost
+		v.quality, v.reason, v.lost = bad, reasonLost, true
 		return true
 	})
 	if !t.historized {
@@ -223,10 +223,10 @@ func (s *HistorianService) resumeValues(gatewayID int, at time.Time) error {
 	}
 	for _, t := range tags {
 		s.markLive(t.id, func(v *liveValue) bool {
-			if v.reason != reasonLinkLost {
+			if !v.lost {
 				return false
 			}
-			v.quality, v.reason = uncertain, reasonHeld
+			v.quality, v.reason, v.lost = uncertain, reasonStale, false
 			return true
 		})
 		if t.historized {
@@ -264,8 +264,8 @@ func (s *HistorianService) gatewayTags(ctx context.Context, gatewayID int) ([]ga
 // Why a live value has the quality it has, when it is this service that gave
 // it: the payload's "qr", as the drivers fill it.
 const (
-	reasonLinkLost = "link_lost"
-	reasonHeld     = "held"
+	reasonLost  = "comm_failure"
+	reasonStale = "stale"
 )
 
 // liveValue is the part of a tag's live value this service may change.
@@ -273,6 +273,10 @@ type liveValue struct {
 	ts      int64
 	quality int
 	reason  string
+	// lost says it was given a bad quality here, for its gateway's link: a
+	// device its driver cannot reach has the same reason, and is not back when
+	// the gateway is.
+	lost bool
 }
 
 // markLive changes the quality of a tag's live value, and leaves the rest of
@@ -291,19 +295,24 @@ func (s *HistorianService) markLive(tagID int, change func(*liveValue) bool) {
 	}
 	var all map[string]json.RawMessage
 	var now struct {
-		Ts int64  `json:"ts"`
-		Q  int    `json:"q"`
-		Qr string `json:"qr"`
+		Ts   int64  `json:"ts"`
+		Q    int    `json:"q"`
+		Qr   string `json:"qr"`
+		Lost bool   `json:"lost"`
 	}
 	if json.Unmarshal([]byte(raw), &all) != nil || json.Unmarshal([]byte(raw), &now) != nil {
 		return
 	}
-	v := liveValue{ts: now.Ts, quality: now.Q, reason: now.Qr}
+	v := liveValue{ts: now.Ts, quality: now.Q, reason: now.Qr, lost: now.Lost}
 	if !change(&v) {
 		return
 	}
 	all["q"], _ = json.Marshal(v.quality)
 	all["qr"], _ = json.Marshal(v.reason)
+	delete(all, "lost")
+	if v.lost {
+		all["lost"] = json.RawMessage("true")
+	}
 	marked, err := json.Marshal(all)
 	if err != nil {
 		return
