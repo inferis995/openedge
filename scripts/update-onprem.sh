@@ -111,6 +111,9 @@ find_target() {
             [ -n "$TARGET" ] || die "the list of releases could not be read. Is there internet? You can say the version: --to 4.0.1"
         fi
         TARGET_NAME="release ${TARGET}"
+        [ "$FETCH" = 1 ] && is_git || return 0
+        git_ fetch --quiet --tags origin || die "git fetch failed. Without internet, bring the new images and code here yourself and use --no-fetch."
+        git_ rev-parse --verify --quiet "refs/tags/v${TARGET}^{commit}" >/dev/null || die "there is no release ${TARGET}."
         return 0
     fi
     is_git || {
@@ -413,7 +416,6 @@ get_code() {
         edit_env OPENEDGE_IMAGE_TAG= "OPENEDGE_IMAGE_TAG=${TARGET}"
         # The compose files belong to the version too.
         if is_git && [ "$FETCH" = 1 ]; then
-            git_ fetch --quiet --tags origin || return 1
             with_broker_config move_code "refs/tags/v${TARGET}" "" || return 1
         elif [ "$FETCH" = 1 ]; then
             warn "this folder is not a git checkout: its compose files stay as they are. Copy those of
@@ -432,7 +434,7 @@ get_code() {
         line=$(grep "^${key}=." "${STATE}.new.env" | tail -n 1) || line=""
         if [ -n "$line" ] && ! grep -qxF -- "$line" "${OE_ROOT}/.env"; then
             edit_env "${key}=" "$line"
-            warn "${key} is still the example value that anybody can read in the source code: change it (docs/deploy/DISASTER_RECOVERY.md)."
+            warn "${key} is still the example value that anybody can read in the source code: change it (docs/deploy/ONPREM_OPERATOR_GUIDE.md)."
         fi
     done
     if grep -q "^# ${PIN_NOTE}" "${OE_ROOT}/.env"; then edit_env "TIMESCALEDB_IMAGE=|# ${PIN_NOTE}"; fi
