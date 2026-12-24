@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The same question TestTheInAppBackupContainsTheHistory answers for the button
@@ -119,23 +120,37 @@ func TestTheBackupCanBeRestored(t *testing.T) {
 	if status != 200 {
 		t.Fatalf("POST /api/system/backup/run returned %d: %s", status, truncate(body))
 	}
-	status, body = admin.do("POST", "/api/system/backup/test", nil)
-	if status != 200 {
-		t.Fatalf("the newest backup does not restore (%d): %s", status, truncate(body))
+	status, body = admin.do("POST", "/api/system/backup/test?async=1", nil)
+	if status != 202 {
+		t.Fatalf("starting the restore test returned %d: %s", status, truncate(body))
 	}
-	var result struct {
+	var now struct {
 		Job struct {
-			Status string `json:"status"`
-			Report struct {
+			Kind    string `json:"kind"`
+			Status  string `json:"status"`
+			Message string `json:"message"`
+			Report  struct {
 				Counts map[string]int64 `json:"counts"`
 			} `json:"report"`
 		} `json:"job"`
 	}
-	if err := json.Unmarshal(body, &result); err != nil {
-		t.Fatalf("not JSON: %v: %s", err, truncate(body))
+	for deadline := time.Now().Add(10 * time.Minute); ; time.Sleep(time.Second) {
+		status, body = admin.do("GET", "/api/system/backup/status", nil)
+		if status != 200 {
+			t.Fatalf("GET /api/system/backup/status returned %d: %s", status, truncate(body))
+		}
+		if err := json.Unmarshal(body, &now); err != nil {
+			t.Fatalf("not JSON: %v: %s", err, truncate(body))
+		}
+		if now.Job.Kind == "test" && now.Job.Status != "running" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the restore test does not end: %s", truncate(body))
+		}
 	}
-	if c := result.Job.Report.Counts; result.Job.Status != "ok" || c["users"] == 0 || c["tag_history_chunks"] == 0 {
-		t.Fatalf("the restored copy is not complete: %s", truncate(body))
+	if c := now.Job.Report.Counts; now.Job.Status != "ok" || c["users"] == 0 || c["tag_history_chunks"] == 0 {
+		t.Fatalf("the newest backup does not restore: %s %s %v", now.Job.Status, now.Job.Message, c)
 	}
 	var left int
 	if err := db.QueryRow(`SELECT count(*) FROM pg_database WHERE datname LIKE '%\_restoretest\_%'`).Scan(&left); err != nil || left != 0 {
