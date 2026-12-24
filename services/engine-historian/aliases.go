@@ -1,0 +1,180 @@
+package main
+
+import (
+	"log"
+	"sync"
+	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/sparkplug"
+)
+
+// The Sparkplug nodes that are not OpenEdge drivers.
+//
+// A device declares its metrics in its birth, with a name and a number each,
+// and most of them send only the number after that. A birth is not retained
+// and not queued for a host that is away: who has missed it does not know
+// what the numbers are, and asks for another.
+
+// aliases are the names of the metrics, by device ("group/node/device").
+type aliases struct {
+	mu    sync.Mutex
+	names map[string]map[uint64]string
+	asked map[string]rebirthAsk // by node
+}
+
+// rebirthAsk paces the requests to a node: a birth is all its metrics at once,
+// and one that never says a name would be asked for ever.
+type rebirthAsk struct {
+	next time.Time
+	wait time.Duration
+	ours bool // a gateway of the platform: others may share the broker
+}
+
+const (
+	rebirthWait    = time.Minute
+	rebirthMaxWait = time.Hour
+)
+
+// may says whether a node can be asked now, and counts it as asked.
+func (a *aliases) may(node string, now time.Time) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	last, asked := a.asked[node]
+	if asked && now.Before(last.next) {
+		return false
+	}
+	wait := rebirthWait
+	if asked && now.Sub(last.next) < last.wait {
+		wait = min(2*last.wait, rebirthMaxWait) // it did not help
+	}
+	if a.asked == nil {
+		a.asked = map[string]rebirthAsk{}
+	}
+	a.asked[node] = rebirthAsk{next: now.Add(wait), wait: wait, ours: last.ours}
+	return true
+}
+
+func (a *aliases) isOurs(node string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.asked[node].ours
+}
+
+func (a *aliases) setOurs(node string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	ask := a.asked[node]
+	ask.ours = true
+	a.asked[node] = ask
+}
+
+// nameMetrics learns the names in a birth, and gives them to the metrics that
+// come without. It returns the names it gave: a message that has to wait for
+// the database takes them along.
+func (s *HistorianService) nameMetrics(t *sparkplug.TopicInfo, device string, metrics []sparkplug.Metric) map[uint64]string {
+	if isOpenEdgeNode(t) {
+		return nil // the number is the tag's id
+	}
+	a := &s.aliases
+	a.mu.Lock()
+	if t.MessageType == sparkplug.MessageTypeDBIRTH {
+		names, zeros := map[uint64]string{}, 0
+		for i := range metrics {
+			if metrics[i].Alias == 0 {
+				zeros++
+			}
+			if metrics[i].Name != "" {
+				names[metrics[i].Alias] = metrics[i].Name
+			}
+		}
+		if zeros > 1 {
+			delete(names, 0) // not a number: these have none
+		}
+		if a.names == nil {
+			a.names = map[string]map[uint64]string{}
+		}
+		a.names[device] = names
+	}
+	var given map[uint64]string
+	unknown := 0
+	for i := range metrics {
+		if metrics[i].Name != "" {
+			continue
+		}
+		name := a.names[device][metrics[i].Alias]
+		if name == "" {
+			unknown++
+			continue
+		}
+		if given == nil {
+			given = map[uint64]string{}
+		}
+		metrics[i].Name, given[metrics[i].Alias] = name, name
+	}
+	a.mu.Unlock()
+	if unknown > 0 {
+		s.askRebirth(t.GroupID, t.EdgeNodeID, unknown)
+	}
+	return given
+}
+
+// askRebirth counts the metrics of a node that could not be named, and asks it
+// for its births again, if it is a gateway of ours.
+func (s *HistorianService) askRebirth(group, node string, unnamed int) {
+	key := group + "/" + node
+	if s.aliases.isOurs(key) {
+		s.history.health.unnamed.Add(int64(unnamed))
+		unnamed = 0
+	}
+	if !s.aliases.may(key, time.Now()) {
+		return
+	}
+	s.later(func() {
+		if !s.tags.knowsNode(group, node) {
+			return
+		}
+		s.aliases.setOurs(key)
+		s.history.health.unnamed.Add(int64(unnamed))
+		now := sparkplug.GetTimestamp()
+		b, err := sparkplug.EncodePayload(&sparkplug.Payload{Timestamp: now, NoSeq: true, Metrics: []sparkplug.Metric{{
+			Name: sparkplug.MetricRebirth, DataType: sparkplug.DataTypeBoolean, Timestamp: now, Quality: sparkplug.QualityGood, Value: true}}})
+		if err == nil {
+			err = s.send(sparkplug.Topic(group, sparkplug.MessageTypeNCMD, node, ""), b)
+		}
+		if err != nil {
+			log.Printf("[HISTORIAN] asking %s/%s for its births: %v", group, node, err)
+			return
+		}
+		log.Printf("[HISTORIAN] %s/%s sends metrics by number and its birth was missed: asked for it again", group, node)
+	})
+}
+
+// isOpenEdgeNode: the edge node of an OpenEdge driver.
+func isOpenEdgeNode(t *sparkplug.TopicInfo) bool {
+	_, isOrg := sparkplug.ParseGroupID(t.GroupID)
+	_, isGateway := sparkplug.ParseEdgeNodeID(t.EdgeNodeID)
+	return isOrg && isGateway
+}
+
+// metricSample is the value a metric brings; false when it brings none.
+func (s *HistorianService) metricSample(b *baselines, cache valueCache, tagInfo *TagInfo, t *sparkplug.TopicInfo,
+	metric *sparkplug.Metric, payloadTs, arrived int64) (MQTTPayload, bool) {
+	p := MQTTPayload{V: metric.Value, Q: sparkplug.ConvertSparkplugToLegacyQuality(metric.Quality)}
+	birth := t.MessageType == sparkplug.MessageTypeDBIRTH
+	if metric.IsNull || metric.Value == nil {
+		if birth && p.Q == 0 {
+			return p, false // declared, and never read yet
+		}
+		p.V, p.Q = nil, 2
+	}
+	// Prefer the metric's own timestamp, then the payload's, then now.
+	p.Ts = s.sampleTime(tagInfo, arrived, metric.Timestamp, payloadTs)
+	if birth && p.Q < 2 {
+		// The device is back with the value it had: read before it went, and
+		// good again from now on.
+		if last := b.get(tagInfo.ID, cache); last.quality >= 2 && last.hasAt && p.Ts <= last.at {
+			p.Ts = max(arrived, last.at+1)
+		}
+	}
+	return p, true
+}

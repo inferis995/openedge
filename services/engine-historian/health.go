@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/ralph/industrial-edge-middleware/internal/spool"
@@ -24,6 +25,8 @@ import (
 // storing looks like a quiet plant.
 type health struct {
 	written, rejected, corrupt atomic.Int64
+	// samples that were not as they should be, and what was done about it
+	future, unnamed atomic.Int64
 
 	mu           sync.Mutex
 	dbUp         bool
@@ -114,6 +117,8 @@ var (
 		"Values written to tag_history.", nil, nil)
 	descDropped = prometheus.NewDesc("openedge_historian_rows_dropped_total",
 		"Values that will never be in tag_history: rejected (the database refused the value, its tag was deleted), spool_full and spool_age (the disk spool reached its limit of size or age), spool_corrupt (a line of the spool could not be read).", []string{"reason"}, nil)
+	descFaults = prometheus.NewDesc("openedge_historian_sample_faults_total",
+		"Samples that did not come as they should: future_timestamp (stamped by a clock that is ahead, stored at the server's time), unknown_alias (a Sparkplug metric whose name the birth was missed of: not stored, the node is asked for its birth again).", []string{"reason"}, nil)
 	descQueue = prometheus.NewDesc("openedge_historian_queue_length",
 		"Values in memory, waiting to be written.", nil, nil)
 	descQueueCap = prometheus.NewDesc("openedge_historian_queue_capacity",
@@ -134,7 +139,7 @@ var (
 
 // Describe implements prometheus.Collector.
 func (h *health) Describe(ch chan<- *prometheus.Desc) {
-	for _, d := range []*prometheus.Desc{descWritten, descDropped, descQueue, descQueueCap, descLastWrite, descDBUp,
+	for _, d := range []*prometheus.Desc{descWritten, descDropped, descFaults, descQueue, descQueueCap, descLastWrite, descDBUp,
 		descMQTT, descSpoolRows, descSpoolBytes, descSpoolMax} {
 		ch <- d
 	}
@@ -159,6 +164,8 @@ func (h *health) Collect(ch chan<- prometheus.Metric) {
 	counter(descDropped, st.DroppedFull, "spool_full")
 	counter(descDropped, st.DroppedAge, "spool_age")
 	counter(descDropped, h.corrupt.Load(), "spool_corrupt")
+	counter(descFaults, h.future.Load(), "future_timestamp")
+	counter(descFaults, h.unnamed.Load(), "unknown_alias")
 	if h.queue != nil {
 		n, c := h.queue()
 		gauge(descQueue, float64(n))
@@ -179,14 +186,19 @@ func (h *health) Collect(ch chan<- prometheus.Metric) {
 	gauge(descSpoolMax, float64(limit))
 }
 
+// registry is this service's own: the default one also has the gauges of
+// core-api, linked in with the packages they share, at 0 for ever here.
+func (h *health) registry() *prometheus.Registry {
+	r := prometheus.NewRegistry()
+	r.MustRegister(h, collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
+	return r
+}
+
 // serve answers on addr until ctx ends. A port that cannot be had costs the
 // metrics, not the history.
 func (h *health) serve(ctx context.Context, addr string) {
-	if err := prometheus.Register(h); err != nil {
-		log.Printf("[HISTORIAN] metrics: %v", err)
-	}
 	mux := http.NewServeMux()
-	mux.Handle("GET /metrics", promhttp.Handler())
+	mux.Handle("GET /metrics", promhttp.HandlerFor(h.registry(), promhttp.HandlerOpts{}))
 	mux.HandleFunc("GET /health", h.serveHealth)
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", addr)

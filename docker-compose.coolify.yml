@@ -258,6 +258,7 @@ services:
       # from there to the database when it is back (.env.example).
       HISTORIAN_SPOOL_MAX_BYTES: ${HISTORIAN_SPOOL_MAX_BYTES:-2147483648}
       HISTORIAN_SPOOL_MAX_DAYS: ${HISTORIAN_SPOOL_MAX_DAYS:-7}
+      HISTORIAN_MAX_FUTURE_SECONDS: ${HISTORIAN_MAX_FUTURE_SECONDS:-60}
     volumes:
       - historian-spool:/var/lib/openedge/historian
     # A stop writes what is in memory first, for at most 30 seconds.

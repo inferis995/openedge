@@ -264,6 +264,21 @@ docker inspect -f '{{.State.Health.Status}}' openedge-engine-historian
 docker compose exec engine-historian wget -qO- http://127.0.0.1:9464/health
 ```
 
+### Che cosa resta di un campione che non è buono
+
+| Campione | Nello storico (`tag_history`) |
+|---|---|
+| qualità cattiva, senza valore (null, NaN), gateway o dispositivo non più collegato | una riga vuota (`source` = `offline`) quando comincia, e nessun'altra finché il valore non torna: il grafico si interrompe lì |
+| qualità incerta | il valore, con `source` = `uncertain` |
+| orario più avanti di 60 secondi rispetto al server (`HISTORIAN_MAX_FUTURE_SECONDS`) | il valore, all'ora in cui è arrivato |
+| orario nel passato | il valore, al suo orario |
+
+Un orario nel futuro vuol dire che l'orologio del dispositivo, o il suo fuso
+orario, è sbagliato: il log dell'historian dice quale gateway (al massimo una
+volta all'ora) e `openedge_historian_sample_faults_total{reason="future_timestamp"}`
+conta i campioni. In `system_events` c'è una riga per ogni cambio di stato di un
+gateway, non per ogni heartbeat; restano 90 giorni.
+
 ### La prova
 
 `test/load/outage.sh` (circa due minuti, serve Docker) pubblica 1.000 valori al

@@ -157,7 +157,7 @@ SELECT add_compression_policy('tag_history', INTERVAL '7 days', if_not_exists =>
 -- policy here.
 
 COMMENT ON TABLE tag_history IS 'TimescaleDB hypertable: Time-series historian with automatic compression';
-COMMENT ON COLUMN tag_history.value IS 'Actual tag value. NULL = offline/bad-quality marker (source=''offline'') that the query layer turns into a chart gap.';
+COMMENT ON COLUMN tag_history.value IS 'Actual tag value. NULL = offline/bad-quality marker (source=''offline''), one per outage, that the query layer turns into a chart gap. source=''uncertain'': a value the device itself doubts.';
 
 -- ============================================================================
 -- CONTINUOUS AGGREGATES (Trend Performance)

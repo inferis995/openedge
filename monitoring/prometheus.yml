@@ -28,12 +28,6 @@ scrape_configs:
   - job_name: historian
     static_configs:
       - targets: ["engine-historian:9464"]
-    # It is linked with core-api's gauges too (gateways, alarms, backups), which
-    # stay at 0 here: "0 gateways online" would be believed.
-    metric_relabel_configs:
-      - source_labels: [__name__]
-        regex: "(openedge_historian|go|process)_.*"
-        action: keep
 
   - job_name: postgres
     static_configs:
