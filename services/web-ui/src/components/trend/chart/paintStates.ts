@@ -46,7 +46,7 @@ export function drawStates(
         if (h < 14 || room < 14 || x.mixed) continue;
         const name = stateName(pen.tag, x.value, trace.texts, spec.words, spec.lang);
         const text = fitted(ctx, name, room);
-        if (text.length < 3 && text !== name) continue;
+        if (text.length < 6 && text !== name) continue;
         ctx.fillStyle = theme.text;
         ctx.fillText(text, from + 6, top + h / 2);
     }

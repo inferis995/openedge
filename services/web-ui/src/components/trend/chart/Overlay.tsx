@@ -138,7 +138,7 @@ export function MeasureLines({ scene, spec, measure, onMeasure, plot }: {
                         onPointerDown={e => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); }}
                         onPointerMove={drag(which)} onKeyDown={key(which, at)} onDoubleClick={e => e.stopPropagation()}>
                         <span className="h-full w-0.5 bg-foreground" />
-                        <span className="absolute top-0 flex size-5 items-center justify-center rounded-b-md bg-foreground text-xs font-semibold text-background group-focus-visible:ring-2 group-focus-visible:ring-ring group-focus-visible:ring-offset-2">
+                        <span className="absolute bottom-0 flex size-5 items-center justify-center rounded-t-md bg-foreground text-xs font-semibold text-background group-focus-visible:ring-2 group-focus-visible:ring-ring group-focus-visible:ring-offset-2">
                             {name}
                         </span>
                     </div>

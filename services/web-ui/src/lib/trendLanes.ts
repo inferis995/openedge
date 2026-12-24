@@ -74,8 +74,10 @@ export function scaleRange(mode: ScaleMode | undefined, values: Extent | null, t
     }
     const { minor: step } = valueTicks(lo, hi, Math.max(px, 60));
     const pad = (hi - lo) * 0.03;
-    const down = mode === 'zero' && lo === 0 ? 0 : Math.floor((lo - pad) / step + 1e-9) * step;
-    const up = mode === 'zero' && hi === 0 ? 0 : Math.ceil((hi + pad) / step - 1e-9) * step;
+    let down = Math.floor((lo - pad) / step + 1e-9) * step, up = Math.ceil((hi + pad) / step - 1e-9) * step;
+    // What was never negative does not look as if it could be, and the other way round.
+    if (lo >= 0 && down < 0) down = 0;
+    if (hi <= 0 && up > 0) up = 0;
     return [Number(down.toPrecision(12)), Number(up.toPrecision(12))];
 }
 

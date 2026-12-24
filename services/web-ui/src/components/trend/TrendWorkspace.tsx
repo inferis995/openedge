@@ -49,6 +49,8 @@ import { usePicture } from './usePicture';
 import { useRoom } from './useRoom';
 import { ViewOptions } from './ViewOptions';
 
+/** The panel under the chart is as high as what is in it, until somebody moves its edge. */
+const AS_NEEDED = -1;
 const NO_MEASURE: Measure = { a: null, b: null };
 
 /** The trend of one organization, for one user: with another of either it begins again. */
@@ -67,8 +69,8 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
     const [full, toggleFull] = useFullscreen();
     const room = useRoom(root, 560, `${own}`);
     const box = useChartBox();
-    const [picker, setPicker] = useKept('openedge.trend.tags', true);
-    const [panel, setPanel] = useKept('openedge.trend.panel', 260);
+    const [picker, setPicker] = useKept('openedge.trend.tags', !view.pens.length);
+    const [panel, setPanel] = useKept('openedge.trend.panel', AS_NEEDED);
     const [sheet, setSheet] = useState<'tags' | 'options' | null>(null);
     const [exporting, setExporting] = useState(false);
     const [note, setNote] = useState<NoteDraft | null>(null);
@@ -209,7 +211,8 @@ export function TrendWorkspace({ orgId, userId, orgZone }: { orgId: number; user
         onMove: (id, to) => dispatch({ type: 'move', id, to }), onHighlight: setHighlighted,
     };
     const empty = !view.pens.length;
-    const panelHeight = Math.min(panel, Math.max(0, (full ? window.innerHeight : room) - 330));
+    const needed = view.tab === 'pens' ? 84 + (view.compare === 'off' ? 41 : 48) * Math.min(5, pens.length) + (measure.a !== null || measure.b !== null ? 41 : 0) : 300;
+    const panelHeight = Math.min(panel === AS_NEEDED ? needed : panel, Math.max(0, (full ? window.innerHeight : room) - 330));
 
     return (
         <div ref={root} style={phone ? undefined : { height: full ? '100dvh' : room }}

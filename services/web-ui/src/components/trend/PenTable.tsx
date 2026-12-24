@@ -64,7 +64,7 @@ export function PenTable(p: PenTableProps) {
                     {measuring && <TableHead className="text-right">B</TableHead>}
                     {both && <TableHead className="text-right">{t('trendPage.col_delta')}</TableHead>}
                     {both && <TableHead className="text-right">{t('trendPage.col_slope')}</TableHead>}
-                    {both && <TableHead className="text-right">{t('trendPage.col_between')}</TableHead>}
+                    {both && <TableHead className="text-right"><abbr title={t('trendPage.col_between_long')} className="no-underline">{t('trendPage.col_between')}</abbr></TableHead>}
                     <TableHead className="hidden text-right xl:table-cell">{t('trendPage.col_scale')}</TableHead>
                     <TableHead className="w-28"><span className="sr-only">{t('common.actions')}</span></TableHead>
                 </TableRow>
@@ -84,7 +84,7 @@ export function PenTable(p: PenTableProps) {
     );
 }
 
-const figure = 'py-1 text-right';
+const figure = 'whitespace-nowrap py-1 text-right';
 /** The ends of a scale are on parts of its step: they may need a figure more than its numbers. */
 const scaleDecimals = (r: SceneScale) => (Number(r.min.toFixed(r.ticks.decimals)) === r.min && Number(r.max.toFixed(r.ticks.decimals)) === r.max ? r.ticks.decimals : r.ticks.decimals + 1);
 
@@ -93,7 +93,7 @@ function PenRow({ pen, index, measuring, both, ...p }: PenTableProps & { pen: Ch
     const { spec, stats, otherStats } = p;
     const state = isState(pen.tag);
     const s = stats?.get(pen.id), o = otherStats?.get(pen.id), mid = p.between?.get(pen.id);
-    const number = (v: number | null | undefined) => (state ? NONE : formatValue(v, pen.tag.decimals, spec.lang));
+    const number = (v: number | null | undefined) => (state ? NONE : v === undefined && !stats ? (p.statsError ? NONE : '…') : formatValue(v, pen.tag.decimals, spec.lang));
     const tag = p.tags.get(pen.id);
     const key = scaleKey({ id: pen.id, unit: pen.tag.unit, own: pen.own }, spec.layout);
     const range = p.scales()?.lanes.flatMap(l => l.ranges).find(r => r.pens.includes(pen.id));

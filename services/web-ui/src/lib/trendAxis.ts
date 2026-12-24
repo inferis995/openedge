@@ -21,15 +21,28 @@ export function valueTicks(min: number, max: number, px: number, minPx = roomOf(
     if (!(span > 0) || !Number.isFinite(span)) return { at: [], step: 0, minor: 0, decimals: 0 };
     const rough = span / Math.max(1, Math.floor(px / minPx));
     const mag = 10 ** Math.floor(Math.log10(rough));
-    const m = MANTISSAS.find(x => x * mag >= rough * (1 - 1e-9)) ?? 10;
+    let i = MANTISSAS.findIndex(x => x * mag >= rough * (1 - 1e-9));
+    if (i < 0) i = MANTISSAS.length - 1;
+    let ticks = stepped(min, max, MANTISSAS[i], mag);
+    // One or two numbers do not make a scale: closer, as long as they can be read.
+    while (ticks.at.length < 3 && --i >= 0 && (MANTISSAS[i] * mag * px) / span >= TIGHT) ticks = stepped(min, max, MANTISSAS[i], mag);
+    return ticks;
+}
+
+/** Closer than this, one number touches the next. */
+const TIGHT = 18;
+
+function stepped(min: number, max: number, m: number, mag: number): Ticks {
     const step = m * mag;
-    const decimals = Math.max(0, -Math.floor(Math.log10(step) + 1e-9) + (m === 2.5 ? 1 : 0));
     const at: number[] = [];
     // By index, not by adding: 0.1 added thirty times is not 3.
     for (let k = Math.ceil(min / step - 1e-9); k * step <= max + step * 1e-9 && at.length < 100; k++) {
         at.push(Number((k * step).toPrecision(15)));
     }
-    return { at, step, minor: m === 2 ? step / 4 : step / 5, decimals };
+    return {
+        at, step, minor: m === 2 ? step / 4 : step / 5,
+        decimals: Math.max(0, -Math.floor(Math.log10(step) + 1e-9) + (m === 2.5 ? 1 : 0)),
+    };
 }
 
 export const tickLabels = (t: Ticks, lang: string): string[] => t.at.map(v => formatTick(v, t.decimals, lang));
@@ -51,7 +64,7 @@ const STEPS: Step[] = [
     ...[1, 2, 5, 10, 15, 30].map(n => ms(n * S, 78)),
     ...[1, 2, 5, 10, 15, 30, 60].map(n => ms(n * M, 60)),
     ...[2, 3, 6, 12].map((n): Step => ({ unit: 'hour', n, approx: n * H, px: 60 })),
-    ...[1, 2, 7, 14].map((n): Step => ({ unit: 'day', n, approx: n * D, px: 62 })),
+    ...[1, 2, 3, 7, 14].map((n): Step => ({ unit: 'day', n, approx: n * D, px: 62 })),
     ...[1, 2, 3, 6, 12].map((n): Step => ({ unit: 'month', n, approx: n * 30 * D, px: 54 })),
 ];
 
