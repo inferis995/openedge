@@ -104,6 +104,7 @@ const versionCols = `v.id, v.document_id, v.version, v.state, v.title, v.locatio
 	v.approver_name, v.approver_role, `
 
 func (s *Store) versions(ctx context.Context, org int, doc int64) (map[int64][]Version, error) {
+	//nolint:gosec // G202: fixed column names, no text from outside
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+versionCols+day("v.approved_on")+`, v.approval_note, v.approval_kind, v.signature_id, v.signature_name,
 		v.signature_meaning, v.recorded_by, v.recorded_at FROM nis2_document_versions v
 		WHERE v.org_id = $1 AND ($2 = 0 OR v.document_id = $2) ORDER BY v.id DESC`, org, doc)
@@ -162,6 +163,7 @@ func (s *Store) Document(ctx context.Context, org int, id int64, a *Actor) (*Doc
 }
 
 func (s *Store) documents(ctx context.Context, org int, id int64) ([]Document, error) {
+	//nolint:gosec // G202: fixed column names, no text from outside
 	rows, err := s.DB.QueryContext(ctx, `SELECT d.id, d.doc_type, d.type_label, d.title, d.owner_user_id, COALESCE(NULLIF(u.full_name, ''), u.username, ''),
 		d.measure_codes, `+day("d.next_review_on")+`, d.note, d.retired, d.created_by, d.created_at, d.updated_by, d.updated_at
 		FROM nis2_documents d LEFT JOIN users u ON u.id = d.owner_user_id WHERE d.org_id = $1 AND ($2 = 0 OR d.id = $2) ORDER BY d.title, d.id`, org, id)

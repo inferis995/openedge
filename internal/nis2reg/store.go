@@ -357,6 +357,7 @@ func addFile(ctx context.Context, q querier, org int, owner string, id int64, fi
 
 // filesOf reads the files of the rows of a kind, by row.
 func (s *Store) filesOf(ctx context.Context, org int, owner string) (map[int64][]File, error) {
+	//nolint:gosec // G202: fixed column names, no text from outside
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+fileCols+`, f.`+owner+` FROM nis2_register_files f
 		WHERE f.org_id = $1 AND f.`+owner+` IS NOT NULL ORDER BY f.id`, org)
 	if err != nil {

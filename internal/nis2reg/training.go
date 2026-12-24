@@ -61,6 +61,7 @@ func (s *Store) Trainings(ctx context.Context, org int, a *Actor) ([]Training, e
 }
 
 func (s *Store) trainings(ctx context.Context, org int, id int64) ([]Training, error) {
+	//nolint:gosec // G202: fixed column names, no text from outside
 	rows, err := s.DB.QueryContext(ctx, `SELECT t.id, t.user_id, t.person_name, t.role_group, t.course, t.provider, `+day("t.held_on")+`, `+day("t.expires_on")+`,
 		t.hours, t.verified, t.note, t.left_org, t.created_by, t.updated_by, t.updated_at FROM nis2_training t WHERE t.org_id = $1 AND ($2 = 0 OR t.id = $2)
 		ORDER BY t.held_on DESC, t.id DESC`, org, id)

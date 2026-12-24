@@ -116,6 +116,7 @@ func (s *Store) Supplier(ctx context.Context, org int, id int64, a *Actor) (*Sup
 }
 
 func (s *Store) suppliers(ctx context.Context, org int, id int64) ([]Supplier, error) {
+	//nolint:gosec // G202: fixed column names, no text from outside
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+supplierCols+day("s.contract_end")+`, s.clauses, s.owner_user_id, `+day("s.next_review_on")+`, s.note, s.ended,
 		s.created_by, s.updated_by, s.updated_at, COALESCE(NULLIF(u.full_name, ''), u.username, ''), r.id, `+day("r.reviewed_on")+`,
 		COALESCE(r.outcome, ''), COALESCE(r.note, ''), COALESCE(r.reviewed_by, ''), r.created_at
@@ -428,6 +429,7 @@ func (s *Store) Reviews(ctx context.Context, org int, id int64, a *Actor) ([]Rev
 	if _, err := s.Supplier(ctx, org, id, a); err != nil {
 		return nil, err
 	}
+	//nolint:gosec // G202: fixed column names, no text from outside
 	rows, err := s.DB.QueryContext(ctx, `SELECT id, `+day("reviewed_on")+`, outcome, note, reviewed_by, created_at FROM nis2_supplier_reviews
 		WHERE org_id = $1 AND supplier_id = $2 ORDER BY reviewed_on DESC, id DESC`, org, id)
 	if err != nil {

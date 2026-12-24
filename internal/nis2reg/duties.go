@@ -322,6 +322,7 @@ func (s *Store) names(ctx context.Context, org int) (map[int]string, error) {
 }
 
 func (s *Store) customDuties(ctx context.Context, org int) ([]CustomDuty, error) {
+	//nolint:gosec // G202: fixed column names, no text from outside
 	rows, err := s.DB.QueryContext(ctx, `SELECT id, title, description, reference, recurrence, `+day("start_on")+`, `+day("due_on")+`, owner_user_id, ended
 		FROM nis2_custom_duties WHERE org_id = $1 ORDER BY id`, org)
 	if err != nil {
@@ -340,6 +341,7 @@ func (s *Store) customDuties(ctx context.Context, org int) ([]CustomDuty, error)
 }
 
 func (s *Store) records(ctx context.Context, org int) ([]record, error) {
+	//nolint:gosec // G202: fixed column names, no text from outside
 	rows, err := s.DB.QueryContext(ctx, `SELECT r.id, r.duty_key, r.occurrence, `+day("r.event_on")+`, r.event_note, r.status, r.reason, r.owner_user_id,
 		COALESCE(NULLIF(u.full_name, ''), u.username, ''), `+day("r.done_on")+`, r.done_by, r.note, r.reference, r.updated_by
 		FROM nis2_duty_records r LEFT JOIN users u ON u.id = r.owner_user_id WHERE r.org_id = $1 ORDER BY r.id`, org)
