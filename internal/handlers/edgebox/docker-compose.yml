@@ -1,0 +1,11 @@
+# The third-party images of an edge box, with their versions: internal/handlers/edge_installer.go
+# reads them from here into the installer it generates. In a file of its own, in this form,
+# so that Dependabot moves them together with those of the server's docker-compose.yml
+# (test/config checks that they are the same).
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.1.4-alpine
+  redis:
+    image: redis:7.4.12-alpine
+  postgres:
+    image: timescale/timescaledb:2.32.3-pg16
