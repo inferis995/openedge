@@ -286,7 +286,7 @@
     "previous": "The database from before the restore is still on the server ({{when}}, {{size}})",
     "previous_desc": "Once you have checked that the restored data is right, delete it to free the space. To go back instead, run on the server:",
     "previous_free": "Delete",
-    "previous_delete": "Delete the database from before the restore?",
+    "previous_delete": "Delete the database from before the restore of {{when}}?",
     "previous_delete_desc": "There will be no way back after this. The database in use does not change.",
     "previous_deleted": "Database deleted.",
     "files": "Backup files",

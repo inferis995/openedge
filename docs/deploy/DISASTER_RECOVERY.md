@@ -154,7 +154,9 @@ Dopo:
 2. accedere e controllare valori, trend e allarmi;
 3. se il backup era quello sbagliato: `make restore-undo`;
 4. quando è tutto a posto: `make restore-drop-previous` libera lo spazio del
-   database di prima, che fino ad allora resta sul server.
+   database di prima, che fino ad allora resta sul server. Restano anche quelli di
+   ripristini precedenti: `./scripts/restore.sh --undo <database>` ne rimette uno
+   preciso.
 
 Serve spazio per una seconda copia del database: lo script lo controlla prima.
 

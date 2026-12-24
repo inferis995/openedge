@@ -4,8 +4,10 @@
 #   ./scripts/restore.sh <file> --yes-i-have-a-recent-backup
 #   ./scripts/restore.sh <file> --test     # restore into a scratch database, check, delete it
 #   ./scripts/restore.sh --list            # the backups on this server
-#   ./scripts/restore.sh --undo            # put back the database replaced by the last restore
-#   ./scripts/restore.sh --drop-previous   # free the space of that database
+#   ./scripts/restore.sh --undo [database] # put back the database replaced by the last restore,
+#                                          # or by an earlier one
+#   ./scripts/restore.sh --drop-previous [database]
+#                                          # free the space of that database, or of all of them
 #
 #   --identity FILE   age private key, for a .age file (or BACKUP_AGE_IDENTITY)
 #   --no-restart      do not stop and start the services (you do it)
@@ -18,8 +20,8 @@
 # database while the plant keeps running on the current one. Only when the copy is
 # complete and passes the checks are the two swapped, by renaming, which takes a
 # moment. Any failure before that leaves everything as it was. The previous database
-# stays on the server as <name>_before_restore_<date> until --drop-previous or the
-# next successful restore.
+# stays on the server as <name>_before_restore_<date> until --drop-previous, whatever is
+# restored next: after a wrong restore and a right one, the first of them is the plant's.
 set -euo pipefail
 export OE_TAG=RESTORE
 # shellcheck source-path=SCRIPTDIR source=lib/common.sh
@@ -70,6 +72,17 @@ pg_sql postgres "ALTER DATABASE \"${PGDB}\" ALLOW_CONNECTIONS true" >/dev/null 2
 STAMP=$(date +%Y%m%d_%H%M%S)
 BASE=${PGDB:0:32} # PostgreSQL cuts names at 63 characters: room for the suffix
 previous_databases() { pg_sql postgres "SELECT datname FROM pg_database WHERE datname LIKE '${BASE}\\_before\\_restore\\_%' ORDER BY datname"; }
+print_previous() { # the databases on stdin, with their sizes
+    local db
+    while read -r db; do printf '  %s  %s\n' "$db" "$(human "$(pg_sql postgres "SELECT pg_database_size('${db}')" < /dev/null)")"; done
+}
+# asked_previous: the databases --undo and --drop-previous are about: the one they
+# name, or all of them.
+asked_previous() {
+    if [ -z "$FILE" ]; then previous_databases; return 0; fi
+    previous_databases | grep -xF -- "$FILE" || die "'${FILE}' is not a database replaced by a restore. There are:
+$(previous_databases | print_previous)"
+}
 
 # ── Stop the clients, swap, start them again ─────────────────────────────────
 STOPPED=()
@@ -154,7 +167,8 @@ SQL
 # ── --drop-previous, --undo ──────────────────────────────────────────────────
 if [ "$MODE" = drop ]; then
     found=0
-    for db in $(previous_databases); do
+    LIST=$(asked_previous)
+    for db in $LIST; do
         found=1
         size=$(pg_sql postgres "SELECT pg_database_size('${db}')")
         pg_sql postgres "DROP DATABASE \"${db}\" WITH (FORCE)" >/dev/null
@@ -165,10 +179,10 @@ if [ "$MODE" = drop ]; then
 fi
 PREVIOUS=""
 if [ "$MODE" = undo ]; then
-    LAST=$(previous_databases | tail -n 1)
+    LAST=$(asked_previous | tail -n 1)
     [ -n "$LAST" ] || die "there is no database from a previous restore on this server."
     [ "$CONFIRMED" = 1 ] || die "this puts back ${LAST}: what was written after that restore stays in the database it replaces.
-       To go on: $0 --undo --yes"
+       To go on: $0 --undo ${FILE:+${FILE} }--yes"
     trap 'start_clients' EXIT
     stop_clients
     swap_in "$LAST" || die "the swap failed: nothing changed."
@@ -287,9 +301,10 @@ NEED=$((BYTES * 2 + 500 * 1024 * 1024))
 FREE=$(pg_free_bytes)
 if [ "$FREE" -lt "$NEED" ]; then
     MSG="the database disk has $(human "$FREE") free and the restore needs about $(human "$NEED") next to the current database."
-    PREV=$(previous_databases | tr '\n' ' ')
+    PREV=$(previous_databases)
     [ -z "$PREV" ] || MSG="${MSG}
-       A previous restore left ${PREV% }: --drop-previous deletes it."
+       Previous restores left these, which --drop-previous <database> deletes:
+$(print_previous <<< "$PREV")"
     [ "${RESTORE_SKIP_SPACE_CHECK:-0}" = 1 ] || die "${MSG}
        To go on anyway: RESTORE_SKIP_SPACE_CHECK=1"
     warn "$MSG"
@@ -401,9 +416,6 @@ stop_clients
 swap_in "$NEW" || die "the swap failed and was undone: '${PGDB}' is still the current database."
 TARGET=""
 start_clients
-for db in $OLD_PREVIOUS; do
-    pg_sql postgres "DROP DATABASE \"${db}\" WITH (FORCE)" >/dev/null 2>&1 && log "Deleted ${db}, kept by the restore before this one."
-done
 
 log "RESTORED: '${PGDB}' is now $(basename "$FILE")."
 if [ -n "$PREVIOUS" ]; then
@@ -411,10 +423,14 @@ if [ -n "$PREVIOUS" ]; then
 
 The database of before is kept as ${PREVIOUS}
 ($(human "$(pg_sql postgres "SELECT pg_database_size('${PREVIOUS}')")")). When you are sure the restore is right, free the space:
-  ./scripts/restore.sh --drop-previous
+  ./scripts/restore.sh --drop-previous ${PREVIOUS}
 To go back to it instead:
   ./scripts/restore.sh --undo --yes
 EOT
+    if [ -n "$OLD_PREVIOUS" ]; then
+        printf '\nThose of the restores before this one are kept too:\n'
+        print_previous <<< "$OLD_PREVIOUS"
+    fi
 fi
 [ "$RESTART" = 1 ] || [ -z "$(service_container core-api --filter status=running)" ] || warn "restart the services now, they still hold data of the old database:
   docker compose restart core-api engine-historian driver-manager"

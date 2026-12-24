@@ -286,7 +286,7 @@
     "previous": "Il database di prima del ripristino è ancora sul server ({{when}}, {{size}})",
     "previous_desc": "Quando hai controllato che i dati ripristinati vanno bene, eliminalo per liberare lo spazio. Se invece vuoi tornare indietro, sul server esegui:",
     "previous_free": "Elimina",
-    "previous_delete": "Eliminare il database di prima del ripristino?",
+    "previous_delete": "Eliminare il database di prima del ripristino del {{when}}?",
     "previous_delete_desc": "Dopo non si potrà più tornare indietro. Il database in uso non cambia.",
     "previous_deleted": "Database eliminato.",
     "files": "File di backup",

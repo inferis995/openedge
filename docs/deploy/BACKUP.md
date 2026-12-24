@@ -106,15 +106,20 @@ Se qualcosa va storto prima dello scambio, **il database in uso non è stato
 toccato** e la pagina dice perché.
 
 Serve spazio, sul disco di PostgreSQL, per una seconda copia del database: se
-non basta il ripristino non comincia e dice quanto ne serve.
+non basta il ripristino non comincia e dice quanto ne serve. I database di prima
+di altri ripristini (qui sotto) occupano il loro spazio finché non si eliminano.
 
 ### Dopo il ripristino
 
-Il database di prima resta sul server come `<database>_before_restore_<data>`.
-Quando i dati ripristinati sono stati controllati, si elimina dalla pagina (oppure
-con `./scripts/restore.sh --drop-previous`). Per tornare indietro:
-`./scripts/restore.sh --undo`. Il ripristino successivo elimina comunque quello
-più vecchio.
+Il database di prima resta sul server come `<database>_before_restore_<data>`,
+finché non lo elimina l'amministratore: anche dopo altri ripristini. Dopo un
+ripristino sbagliato e uno giusto, quello scritto dopo l'ultimo backup è solo nel
+primo dei due. La pagina li elenca tutti con lo spazio che occupano.
+
+Quando i dati ripristinati sono stati controllati, si eliminano dalla pagina
+(oppure con `./scripts/restore.sh --drop-previous <database>`; senza nome, tutti).
+Per tornare indietro: `./scripts/restore.sh --undo`, che rimette l'ultimo, o
+`--undo <database>` per uno preciso.
 
 I servizi si ricollegano da soli e rileggono la configurazione. Se qualcosa
 mostra ancora dati vecchi: «riavvia i servizi» nella pagina, o

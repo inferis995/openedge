@@ -57,6 +57,22 @@ describe('backup section', () => {
         expect(screen.getByRole('button', { name: /fai un backup ora|back up now/i })).toHaveProperty('disabled', true);
     });
 
+    it('lists every database a restore replaced, and deletes the one chosen', async () => {
+        const old = (day: string, size: number) => ({ name: `plant_before_restore_202606${day}_100000`, size_bytes: size, replaced_at: `2026-06-${day}T08:00:00Z` });
+        vi.mocked(backupApi.overview).mockResolvedValue(overview({ previous_databases: [old('02', 3 * 2 ** 30), old('01', 2 ** 30)] }));
+        show();
+        const command = await screen.findByText('./scripts/restore.sh --undo plant_before_restore_20260601_100000');
+        const [last, first] = screen.getAllByRole('button', { name: /^(elimina|delete)$/i });
+        expect(last.parentElement?.textContent).toContain('3 GB');
+        expect(first.parentElement?.textContent).toContain('1 GB');
+        expect(first.parentElement?.contains(command)).toBe(true);
+        fireEvent.click(first);
+        await waitFor(() => expect(useConfirmStore.getState().request).toBeTruthy());
+        expect(useConfirmStore.getState().request?.title).toMatch(/1 giu 2026|Jun 1, 2026|1 Jun 2026/);
+        useConfirmStore.getState().settle(true);
+        await waitFor(() => expect(backupApi.dropPrevious).toHaveBeenCalledWith('plant_before_restore_20260601_100000'));
+    });
+
     it('offers to reload the page only when the server has started again', async () => {
         const running = job({ id: 7, kind: 'restore', status: 'running', phase: 'swap', percent: 0 });
         const done = job({ id: 3, kind: 'restore' });
