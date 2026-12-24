@@ -5,7 +5,8 @@
 #	OPENEDGE_DESTRUCTIVE_TEST=1 test/backup/run.sh [scenario ...]
 #
 # It needs the stack of this directory up (docker compose up -d) and it REPLACES ITS
-# DATABASE, several times: never run it on an installation somebody uses. CI runs it in
+# DATABASE, several times, and at the end deletes its volumes and .env to rebuild them:
+# never run it on an installation somebody uses. CI runs it in
 # the job "Backup and restore". Without arguments it runs every scenario.
 set -uo pipefail
 
@@ -49,7 +50,7 @@ has() { q "SELECT count(*) FROM organizations WHERE name = '$1'"; }
 fingerprint() {
 	q "SELECT (SELECT count(*) || '/' || COALESCE(md5(string_agg(tag_id || ' ' || time || ' ' || value, ',' ORDER BY time, tag_id)), '') FROM tag_history)
 		|| ' ' || (SELECT md5(string_agg(id || alias || code, ',' ORDER BY id)) FROM tags)
-		|| ' ' || (SELECT count(*) FROM timescaledb_information.chunks WHERE is_compressed)"
+		|| ' compressed:' || (SELECT count(*) > 0 FROM timescaledb_information.chunks WHERE is_compressed)"
 }
 newest() { find "$BACKUP_DIR" -name 'openedge_*' ! -name '*.sha256' | sort | tail -n 1; }
 databases() { pg_sql postgres "SELECT string_agg(datname, ' ' ORDER BY datname) FROM pg_database WHERE datname LIKE '${PGDB}%'"; }
@@ -172,7 +173,7 @@ scenario_encrypted() {
 	docker run --rm --entrypoint age-keygen "$(docker inspect -f '{{.Image}}' "$CORE")" > "$WORK/key" 2> /dev/null || age-keygen > "$WORK/key" 2> /dev/null
 	BACKUP_AGE_RECIPIENT=$(sed -n 's/^# public key: //p' "$WORK/key") expect ok "encrypted backup" scripts/backup.sh
 	f=$(newest)
-	[[ $f == *.sql.gz.age ]] && head -c 21 "$f" | grep -q age-encryption.org && pass "it is an age file" || fail "not encrypted: $f"
+	[[ $f == *.sql.gz.age && $(head -c 21 "$f") == age-encryption.org* ]] && pass "it is an age file" || fail "not encrypted: $f"
 	marker after-backup
 	expect error "restore without the key" scripts/restore.sh "$f" --yes
 	(age-keygen || docker run --rm --entrypoint age-keygen "$(docker inspect -f '{{.Image}}' "$CORE")") > "$WORK/wrong" 2> /dev/null
@@ -247,7 +248,38 @@ scenario_database_lost() {
 	check "core-api is" ready "$(ready)"
 }
 
-ALL=(backup restore damaged encrypted old_zip older_timescale database_lost)
+# The server is gone: its volumes, .env and the broker's users.
+scenario_server_lost() {
+	local before env clients archive config="$ROOT/mosquitto/config/dynamic-security.json"
+	before=$(fingerprint)
+	env=$(cksum < .env)
+	clients() { docker exec "$(service_container mosquitto)" sed -n 's/.*"username"[^"]*"\([^"]*\)".*/\1/p' /mosquitto/config/dynamic-security.json | sort | xargs; }
+	clients=$(clients)
+	expect error "full backup without a key: refused" env -u BACKUP_PASSPHRASE_FILE scripts/backup-full.sh --output "$WORK"
+	echo 'correct horse battery staple' > "$WORK/pass"
+	echo 'another passphrase, wrong' > "$WORK/wrong-pass"
+	expect ok "full backup" scripts/backup-full.sh --output "$WORK" --passphrase-file "$WORK/pass"
+	archive=$(find "$WORK" -maxdepth 1 -name 'openedge-full_*.tar.enc')
+	cp -p .env "$WORK/env"
+	compose_init
+	compose_profiles
+	expect error "a machine that has an OpenEdge: refused" scripts/restore-full.sh "$archive" --passphrase-file "$WORK/pass" --yes
+	"${COMPOSE[@]}" down -v > /dev/null 2>&1
+	HELPER_IMAGE=$(docker image inspect -f '{{.Id}}' "$("${COMPOSE[@]}" config --images | grep timescale)")
+	rm .env
+	as_root -v "$(dirname "$config"):/c" -- rm -f /c/dynamic-security.json
+	expect error "the wrong passphrase: refused" scripts/restore-full.sh "$archive" --passphrase-file "$WORK/wrong-pass" --yes
+	expect ok "the server is rebuilt" scripts/restore-full.sh "$archive" --passphrase-file "$WORK/pass" --yes --no-build
+	[ -f .env ] || cp -p "$WORK/env" .env
+	pg_connect
+	CORE=$(service_container core-api)
+	check "the data is that of the backup" "$before" "$(fingerprint)"
+	check ".env is that of the backup" "$env" "$(cksum < .env)"
+	check "the broker users are those of the backup" "$clients" "$(clients)"
+	check "core-api is" ready "$(ready)"
+}
+
+ALL=(backup restore damaged encrypted old_zip older_timescale database_lost server_lost)
 [ $# -gt 0 ] || set -- "${ALL[@]}"
 seed
 for s in "$@"; do

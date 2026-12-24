@@ -328,6 +328,94 @@ jobs:
           sudo tail -n 60 "${{ runner.temp }}"/upgrade/*.log || true
           sudo tail -n 40 /var/lib/postgresql/openedge-upgrade-test/postgres.log || true
 
+  # ── What the operator runs on the server ────────────────────────────────────
+  # The scripts for backup, restore, update and failover are written for the
+  # worst day of a plant: a typo in them is found that day. Shell errors and
+  # compose files that do not resolve are cheap to find here.
+  host-scripts:
+    name: Host Scripts and Compose Files
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: shellcheck
+        run: |
+          sudo apt-get install -y -q shellcheck
+          find scripts deploy systemd test/backup -name '*.sh' ! -name '*-gate.sh' -print0 |
+            xargs -0 shellcheck -x -S warning
+
+      - name: Windows scripts
+        shell: pwsh
+        run: |
+          Get-ChildItem windows -Filter *.ps1 | ForEach-Object {
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errors)
+            if ($errors) { $errors | Out-String | Write-Host; exit 1 }
+          }
+          # The settings of a Windows PC: no example secret may be left in them.
+          ./windows/setup-env.ps1 -Path "$env:RUNNER_TEMP/windows.env"
+          if (Select-String -Path "$env:RUNNER_TEMP/windows.env" -Pattern "=CHANGE_ME" -Quiet) { exit 1 }
+          docker compose --env-file "$env:RUNNER_TEMP/windows.env" config -q
+          exit $LASTEXITCODE
+
+      - name: Every combination of compose files resolves
+        env:
+          OPENEDGE_IMAGE_TAG: "0.0.0"
+          PUBLIC_HOST: openedge.example.com
+          ACME_EMAIL: ops@example.com
+          POSTGRES_PASSWORD: ci
+          MQTT_ADMIN_PASSWORD: ci
+          ENCRYPTION_KEY: ci-encryption-key-of-32-bytes-ok
+          OPENEDGE_INITIAL_ADMIN_PASSWORD: ci
+          GRAFANA_ADMIN_PASSWORD: ci
+          OPENEDGE_NODE_NAME: a
+          HA_PEER_IP: 192.0.2.2
+          HA_REPLICATION_PASSWORD: ci
+        run: |
+          check() {
+            local args=()
+            for f in "$@"; do args+=(-f "$f"); done
+            echo "== $*"
+            docker compose "${args[@]}" --profile '*' config -q
+          }
+          check docker-compose.yml
+          check docker-compose.yml docker-compose.vps.yml
+          check docker-compose.yml docker-compose.ghcr.yml
+          check docker-compose.yml docker-compose.vps.yml docker-compose.ghcr.yml
+          check docker-compose.yml docker-compose.serial.yml
+          check docker-compose.yml docker-compose.ha.yml
+          check docker-compose.coolify.yml
+
+  # A backup is worth what its restore is worth. This one is taken and restored
+  # by the scripts an operator runs, on the real stack: with core-api stopped,
+  # from damaged and encrypted files, from an older TimescaleDB, with the
+  # database gone and with the whole server gone.
+  backup-restore:
+    name: Backup and Restore
+    runs-on: ubuntu-latest
+    needs: [go-test]
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Start the stack
+        run: |
+          cp .env.example .env
+          printf '%s\n' "JWT_SECRET=$JWT_SECRET" OPENEDGE_INITIAL_ADMIN_PASSWORD=ci-admin-password \
+            MQTT_ADMIN_USER=core-api MQTT_ADMIN_PASSWORD=ci-mqtt-password ENCRYPTION_KEY=ci-encryption-key-of-32-bytes-ok \
+            POSTGRES_CPUS=1.0 POSTGRES_MEM_LIMIT=2g REDIS_CPUS=0.5 MOSQUITTO_CPUS=0.5 CORE_API_CPUS=1.0 >> .env
+          docker compose build
+          docker compose up -d --wait --wait-timeout 300
+
+      - name: Backup, restore, rebuild
+        env:
+          OPENEDGE_DESTRUCTIVE_TEST: "1"
+        run: test/backup/run.sh
+
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --tail=200
+
   # ── Workflows ───────────────────────────────────────────────────────────────
   # The release workflow runs only on a tag, so a mistake in it would surface
   # on release day. actionlint checks every workflow (and the shell inside)

@@ -1,166 +1,194 @@
 @echo off
-setlocal enabledelayedexpansion
-cd /d "%~dp0"
+setlocal
+rem  The console must show the accents of the names in the output.
+chcp 65001 >nul
+cd /d "%~dp0.."
 
-:: ─────────────────────────────────────────────────────────────────────────────
-::  OpenEdge Industrial Edge Middleware — Windows management script
-::  Usage:  openedge.bat [start|stop|restart|logs|status|clean]
-::          Double-click to open the interactive menu.
-:: ─────────────────────────────────────────────────────────────────────────────
+rem  OpenEdge: management script for Windows.
+rem  Usage:  openedge.bat [start|stop|restart|logs|status|backup|backup-full|restore|update|rollback|clean]
+rem          Double-click to open the menu.
+rem
+rem  backup, restore and update run the same scripts as on Linux (scripts\*.sh)
+rem  with the bash of Git for Windows. See windows\README.md.
 
-if "%~1"==""         goto :menu
-if /i "%~1"=="start"   goto :do_start
-if /i "%~1"=="stop"    goto :do_stop
-if /i "%~1"=="restart" goto :do_restart
-if /i "%~1"=="logs"    goto :do_logs
-if /i "%~1"=="status"  goto :do_status
-if /i "%~1"=="clean"   goto :do_clean
+if "%~1"=="" goto :menu
+call :run %*
+exit /b %errorlevel%
+
+:run
+if /i "%~1"=="start"       goto :do_start
+if /i "%~1"=="stop"        goto :do_stop
+if /i "%~1"=="restart"     goto :do_restart
+if /i "%~1"=="logs"        goto :do_logs
+if /i "%~1"=="status"      goto :do_status
+if /i "%~1"=="backup"      goto :do_backup
+if /i "%~1"=="backup-full" goto :do_backup_full
+if /i "%~1"=="restore"     goto :do_restore
+if /i "%~1"=="update"      goto :do_update
+if /i "%~1"=="rollback"    goto :do_rollback
+if /i "%~1"=="clean"       goto :do_clean
 echo Unknown command: %~1
-goto :usage
-
-:: ── Interactive menu ────────────────────────────────────────────────────────
+echo Usage: openedge.bat [start^|stop^|restart^|logs^|status^|backup^|backup-full^|restore^|update^|rollback^|clean]
+exit /b 1
 
 :menu
 cls
 echo.
-echo   ╔══════════════════════════════════════════════╗
-echo   ║     OpenEdge Industrial Edge Middleware      ║
-echo   ╠══════════════════════════════════════════════╣
-echo   ║  1. Start    (build + launch all services)   ║
-echo   ║  2. Stop                                     ║
-echo   ║  3. Restart                                  ║
-echo   ║  4. Logs     (live, Ctrl+C to exit)          ║
-echo   ║  5. Status                                   ║
-echo   ║  6. Clean    (WARNING: deletes all data)     ║
-echo   ║  7. Exit                                     ║
-echo   ╚══════════════════════════════════════════════╝
+echo   OpenEdge
+echo   --------------------------------------------
+echo    1. Start         (build and start everything)
+echo    2. Stop
+echo    3. Restart
+echo    4. Logs          (live, Ctrl+C to leave)
+echo    5. Status
+echo    6. Backup        (database)
+echo    7. Full backup   (everything, encrypted, to rebuild the PC)
+echo    8. Restore       (the database, from a backup)
+echo    9. Update        (with a backup first)
+echo   10. Clean         (WARNING: deletes all data)
+echo    0. Exit
 echo.
-set /p "choice=  Select [1-7]: "
-if "%choice%"=="1" goto :do_start
-if "%choice%"=="2" goto :do_stop
-if "%choice%"=="3" goto :do_restart
-if "%choice%"=="4" goto :do_logs
-if "%choice%"=="5" goto :do_status
-if "%choice%"=="6" goto :do_clean
-if "%choice%"=="7" exit /b 0
+set "choice="
+set /p "choice=  Select [0-10]: "
+if "%choice%"=="1" call :do_start
+if "%choice%"=="2" call :do_stop
+if "%choice%"=="3" call :do_restart
+if "%choice%"=="4" call :do_logs
+if "%choice%"=="5" call :do_status
+if "%choice%"=="6" call :do_backup
+if "%choice%"=="7" call :do_backup_full
+if "%choice%"=="8" call :do_restore
+if "%choice%"=="9" call :do_update
+if "%choice%"=="10" call :do_clean
+if "%choice%"=="0" exit /b 0
+echo.
+pause
 goto :menu
-
-:: ── Helpers ─────────────────────────────────────────────────────────────────
 
 :check_docker
 docker info >nul 2>&1
 if errorlevel 1 (
-    echo.
-    echo  ERROR: Docker is not running.
-    echo         Please start Docker Desktop and try again.
-    echo.
-    pause
+    echo  ERROR: Docker is not running. Start Docker Desktop and try again.
+    exit /b 1
+)
+docker compose version >nul 2>&1
+if errorlevel 1 (
+    echo  ERROR: this Docker has no "docker compose". Update Docker Desktop.
     exit /b 1
 )
 exit /b 0
 
 :setup_env
-:: Uses PowerShell (built into Windows 7+) only for cryptographic random generation.
-:: Creates .env from .env.example if missing; generates JWT_SECRET if unset or placeholder.
-powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-    "$envFile = '.env'; $envExample = '.env.example';" ^
-    "if (-not (Test-Path $envFile)) { Copy-Item $envExample $envFile; Write-Host '[setup] Created .env from .env.example' };" ^
-    "$content = Get-Content $envFile -Raw;" ^
-    "$needsSecret = (-not ($content -match '(?m)^JWT_SECRET=')) -or ($content -match '(?m)^JWT_SECRET=CHANGE_ME');" ^
-    "if ($needsSecret) {" ^
-    "  $bytes = New-Object byte[] 32;" ^
-    "  [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes);" ^
-    "  $secret = ($bytes | ForEach-Object { $_.ToString('x2') }) -join '';" ^
-    "  $lines = Get-Content $envFile | Where-Object { $_ -notmatch '^JWT_SECRET=' };" ^
-    "  ($lines + \"JWT_SECRET=$secret\") | Set-Content $envFile;" ^
-    "  Write-Host '[setup] Generated JWT_SECRET and saved to .env'" ^
-    "}"
-exit /b 0
+powershell -NoProfile -ExecutionPolicy Bypass -File "windows\setup-env.ps1"
+exit /b %errorlevel%
 
-:: ── Commands ────────────────────────────────────────────────────────────────
+rem  Not the "bash" of the PATH: that one can be WSL, with other paths and another Docker.
+:find_bash
+set "GIT_BASH="
+for /f "delims=" %%i in ('where git 2^>nul') do if not defined GIT_BASH if exist "%%~dpi..\bin\bash.exe" set "GIT_BASH=%%~dpi..\bin\bash.exe"
+if not defined GIT_BASH if exist "%ProgramFiles%\Git\bin\bash.exe" set "GIT_BASH=%ProgramFiles%\Git\bin\bash.exe"
+if not defined GIT_BASH (
+    echo  ERROR: this needs Git for Windows ^(https://git-scm.com/download/win^), which brings bash.
+    exit /b 1
+)
+rem  Paths inside the containers must reach Docker as they are written.
+set "MSYS_NO_PATHCONV=1"
+exit /b 0
 
 :do_start
 call :check_docker || exit /b 1
+echo  [1/3] Settings...
+call :setup_env || exit /b 1
+echo  [2/3] Building the images (the first time takes several minutes)...
+docker compose --profile drivers build
+if errorlevel 1 (
+    echo  ERROR: the build failed. Look at the output above.
+    exit /b 1
+)
+echo  [3/3] Starting...
+docker compose up -d
+if errorlevel 1 (
+    echo  ERROR: the services did not start.
+    exit /b 1
+)
 echo.
-echo  [1/3] Configuring environment...
-call :setup_env
-if errorlevel 1 ( echo  ERROR: Environment setup failed. & pause & exit /b 1 )
-echo.
-echo  [2/3] Building images (first run may take several minutes)...
-docker-compose -f docker-compose.yml -f docker-compose.build.yml build
-if errorlevel 1 ( echo  ERROR: Build failed. Check the output above. & pause & exit /b 1 )
-echo.
-echo  [3/3] Starting services...
-docker-compose up -d
-if errorlevel 1 ( echo  ERROR: Failed to start services. & pause & exit /b 1 )
-echo.
-echo  ┌─────────────────────────────────────────────┐
-echo  │  OpenEdge is running!                       │
-echo  │                                             │
-echo  │  Web UI:   http://localhost:3000            │
-echo  │  Core API: http://localhost:8081            │
-echo  │  Login:    admin / admin123                 │
-echo  │                                             │
-echo  │  Wait ~30s for all services to be healthy.  │
-echo  │  You will be asked to change it at login.   │
-echo  └─────────────────────────────────────────────┘
-echo.
-pause
+echo  OpenEdge is running.
+echo    Web UI:   http://localhost:3000
+echo    Core API: http://localhost:8081
+echo    Login:    admin, with the password that .env has here (first start only):
+findstr /b "OPENEDGE_INITIAL_ADMIN_PASSWORD=" .env
 exit /b 0
 
 :do_stop
 call :check_docker || exit /b 1
-echo  Stopping all services...
-docker-compose down
-echo  Done.
-echo.
-pause
-exit /b 0
+docker compose down
+exit /b %errorlevel%
 
 :do_restart
 call :check_docker || exit /b 1
-echo  Restarting services...
-call :setup_env
-docker-compose down
-docker-compose up -d
-if errorlevel 1 ( echo  ERROR: Failed to restart services. & pause & exit /b 1 )
-echo  Done. Services are back up.
-echo.
-pause
-exit /b 0
+docker compose down
+docker compose up -d
+exit /b %errorlevel%
 
 :do_logs
-docker-compose logs -f
+docker compose logs -f --tail 200
 exit /b 0
 
 :do_status
-echo.
-docker-compose ps
-echo.
-pause
-exit /b 0
+docker compose ps
+exit /b %errorlevel%
+
+:do_backup
+call :check_docker || exit /b 1
+call :find_bash || exit /b 1
+"%GIT_BASH%" ./scripts/backup.sh
+exit /b %errorlevel%
+
+:do_backup_full
+call :check_docker || exit /b 1
+call :find_bash || exit /b 1
+"%GIT_BASH%" ./scripts/backup-full.sh
+exit /b %errorlevel%
+
+:do_restore
+call :check_docker || exit /b 1
+call :find_bash || exit /b 1
+"%GIT_BASH%" ./scripts/restore.sh --list
+set "file=%~2"
+if not defined file set /p "file=  Backup to restore (the file name): "
+if not defined file exit /b 1
+echo  The database of this PC is replaced by that backup. The current one is kept aside.
+set "confirm="
+set /p "confirm=  Type YES to confirm: "
+if not "%confirm%"=="YES" (
+    echo  Nothing was done.
+    exit /b 0
+)
+"%GIT_BASH%" ./scripts/restore.sh "%file%" --yes-i-have-a-recent-backup
+exit /b %errorlevel%
+
+:do_update
+call :check_docker || exit /b 1
+call :find_bash || exit /b 1
+"%GIT_BASH%" ./scripts/update-onprem.sh
+exit /b %errorlevel%
+
+:do_rollback
+call :check_docker || exit /b 1
+call :find_bash || exit /b 1
+"%GIT_BASH%" ./scripts/update-onprem.sh --rollback
+exit /b %errorlevel%
 
 :do_clean
 call :check_docker || exit /b 1
 echo.
-echo  ╔══════════════════════════════════════════════╗
-echo  ║  WARNING — This will DELETE all data:        ║
-echo  ║  database, tag history, alarms, backups.     ║
-echo  ║  This action is IRREVERSIBLE.                ║
-echo  ╚══════════════════════════════════════════════╝
-echo.
+echo  WARNING: this DELETES ALL DATA: database, history, alarms, and the backups
+echo  made from the web page. It cannot be undone.
+set "confirm="
 set /p "confirm=  Type YES to confirm: "
-if not "%confirm%"=="YES" ( echo  Aborted. & pause & exit /b 0 )
-docker-compose down -v
-echo  All data deleted. Run 'openedge.bat start' to begin fresh.
-echo.
-pause
-exit /b 0
-
-:usage
-echo.
-echo  Usage: openedge.bat [start^|stop^|restart^|logs^|status^|clean]
-echo         Run without arguments to open the interactive menu.
-echo.
-pause
-exit /b 0
+if not "%confirm%"=="YES" (
+    echo  Nothing was done.
+    exit /b 0
+)
+docker compose down -v
+exit /b %errorlevel%

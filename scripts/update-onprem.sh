@@ -408,6 +408,7 @@ start_and_check() {
 
 # get_code / build: nothing here touches what is running.
 get_code() {
+    local key line
     if [ "$SOURCE" = images ]; then
         edit_env OPENEDGE_IMAGE_TAG= "OPENEDGE_IMAGE_TAG=${TARGET}"
         # The compose files belong to the version too.
@@ -422,8 +423,18 @@ get_code() {
         if [ -n "$BRANCH" ] && [ -z "$TO" ]; then with_broker_config git_ merge --quiet --ff-only "$TARGET" || return 1
         else with_broker_config move_code "$TARGET" "" || return 1; fi
     fi
-    # Settings a new version needs, with generated secrets. Those already there stay.
-    if command -v make >/dev/null 2>&1; then make -s -C "$OE_ROOT" setup-env || return 1; fi
+    # Settings a new version needs, with generated secrets.
+    if command -v make >/dev/null 2>&1; then make -s -C "$OE_ROOT" setup-env || return 1
+    elif command -v powershell.exe >/dev/null 2>&1; then powershell.exe -NoProfile -ExecutionPolicy Bypass -File windows/setup-env.ps1 || return 1; fi
+    # It also replaces the example passwords, but here they are already those of the
+    # database and of the broker: a new one in .env alone would lock everybody out.
+    for key in POSTGRES_PASSWORD MQTT_ADMIN_PASSWORD GRAFANA_ADMIN_PASSWORD OPENEDGE_INITIAL_ADMIN_PASSWORD; do
+        line=$(grep "^${key}=." "${STATE}.new.env" | tail -n 1) || line=""
+        if [ -n "$line" ] && ! grep -qxF -- "$line" "${OE_ROOT}/.env"; then
+            edit_env "${key}=" "$line"
+            warn "${key} is still the example value that anybody can read in the source code: change it (docs/deploy/DISASTER_RECOVERY.md)."
+        fi
+    done
     if grep -q "^# ${PIN_NOTE}" "${OE_ROOT}/.env"; then edit_env "TIMESCALEDB_IMAGE=|# ${PIN_NOTE}"; fi
     "${COMPOSE[@]}" config -q
 }
