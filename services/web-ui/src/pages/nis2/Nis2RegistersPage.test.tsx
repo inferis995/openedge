@@ -111,7 +111,7 @@ describe('NIS2 registers', () => {
         fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
         await waitFor(() => expect(save).toHaveBeenCalled());
         expect(save.mock.calls[0][1]).toMatchObject({ key: 'annual_update', occurrence: '2026' });
-        expect(save.mock.calls[0][2]).toEqual({ status: 'done', owner_id: 0, note: '', reference: 'PROT-1', done_on: today(), done_by: '' });
+        expect(save.mock.calls[0][2]).toEqual({ status: 'done', owner_id: 0, note: '', reference: 'PROT-1', done_on: today(), done_by: 'Alice' });
         await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     });
 

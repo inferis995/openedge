@@ -12,7 +12,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { Check, DueBadge, Field, FileList, FilterGroup, RecordDialog, UploadButton } from './common';
-import { SELECT, today, useDay, useText, useWrite, type TabProps } from './shared';
+import { SELECT, SELECT_FILTER, today, useDay, useText, useWrite, type TabProps } from './shared';
 
 type Filter = 'all' | 'valid' | 'expired' | 'left';
 
@@ -53,7 +53,7 @@ export function TrainingTab({ org, manager, meta, open, setOpen }: TabProps) {
             <div className="flex flex-wrap items-center gap-2">
                 <FilterGroup label={t('nis2reg.filter')} value={filter} onChange={setFilter}
                     options={(['all', 'valid', 'expired', 'left'] as const).map((k) => ({ key: k, label: t(`nis2reg.tr.filter_${k}`), n: by[k].length }))} />
-                <select aria-label={t('nis2reg.tr.group')} className={`${SELECT} w-auto`} value={group} onChange={(e) => setGroup(e.target.value)}>
+                <select aria-label={t('nis2reg.tr.group')} className={SELECT_FILTER} value={group} onChange={(e) => setGroup(e.target.value)}>
                     <option value="">{t('nis2reg.tr.all_groups')}</option>
                     {meta.catalog.role_groups.map((g) => <option key={g.key} value={g.key}>{tx(g.title)}</option>)}
                 </select>

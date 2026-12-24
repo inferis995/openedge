@@ -12,6 +12,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import type { StatusTone } from '@/lib/status';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { DueBadge, Field, FileList, FilterGroup, OwnerSelect, RecordDialog, Refs, UploadButton } from './common';
 import { SELECT, today, useDay, useText, useWrite, type TabProps } from './shared';
 
@@ -87,6 +88,7 @@ function DutyDialog({ org, manager, meta, duty: d, onClose }: { org: number; man
     const { t } = useTranslation();
     const tx = useText();
     const day = useDay();
+    const user = useAuthStore((x) => x.user);
     const [f, setF] = useState({ status: d.status, reason: d.reason, owner_id: d.owner_id, done_on: d.done_on, done_by: d.done_by, note: d.note, reference: d.reference });
     const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
     const [own, setOwn] = useState(false);
@@ -122,12 +124,13 @@ function DutyDialog({ org, manager, meta, duty: d, onClose }: { org: number; man
             <div className="grid gap-3 sm:grid-cols-2">
                 <Field label={t('nis2reg.state')}>{(i) => <select id={i} className={SELECT} value={f.status} onChange={(e) => {
                     const v = e.target.value as Duty['status'];
-                    setF((x) => ({ ...x, status: v, done_on: v === 'done' && !x.done_on ? today() : x.done_on }));
+                    setF((x) => ({ ...x, status: v, done_on: v === 'done' ? x.done_on || today() : x.done_on,
+                        done_by: v === 'done' ? x.done_by || user?.full_name || user?.username || '' : x.done_by }));
                 }}>{(['todo', 'done', 'not_applicable'] as const).map((s) => <option key={s} value={s}>{t(`nis2reg.duty.status.${s}`)}</option>)}</select>}</Field>
                 <Field label={t('nis2reg.owner')}>{(i) => <OwnerSelect id={i} people={meta.people} value={f.owner_id} onChange={(v) => set('owner_id', v)} />}</Field>
                 {f.status === 'done' && <>
                     <Field label={t('nis2reg.duty.done_on')}>{(i) => <Input id={i} type="date" required max={today()} value={f.done_on} onChange={(e) => set('done_on', e.target.value)} />}</Field>
-                    <Field label={t('nis2reg.duty.done_by')} help={t('nis2reg.duty.done_by_help')}>{(i) => <Input id={i} value={f.done_by} onChange={(e) => set('done_by', e.target.value)} />}</Field>
+                    <Field label={t('nis2reg.duty.done_by')}>{(i) => <Input id={i} required value={f.done_by} onChange={(e) => set('done_by', e.target.value)} />}</Field>
                 </>}
             </div>
             {f.status === 'not_applicable' && <Field label={t('nis2reg.duty.reason')}>{(i) => <Textarea id={i} required rows={2} value={f.reason} onChange={(e) => set('reason', e.target.value)} />}</Field>}

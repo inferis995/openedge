@@ -238,7 +238,7 @@ func renderDocuments(r *registers, env *reports.SectionEnv) reports.Block {
 		rows = append(rows, row(d.Title, strings.Join(d.MeasureCodes, ", "), version, approval, review, d.OwnerName, sha))
 	}
 	table(env, &b, "", []string{w("Documento", "Document"), w("Misure", "Measures"), w("Versione", "Version"), w("Approvazione", "Approval"),
-		w("Prossima revisione", "Next review"), w("Responsabile", "Owner"), w("Impronta SHA-256 o posizione", "SHA-256 fingerprint or place")}, rows,
+		w("Prossimo riesame", "Next review"), w("Responsabile", "Owner"), w("Impronta SHA-256 o posizione", "SHA-256 fingerprint or place")}, rows,
 		"Nessun documento nel registro.", "No documents in the register.")
 	return b
 }

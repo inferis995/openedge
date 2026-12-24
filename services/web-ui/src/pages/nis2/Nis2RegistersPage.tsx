@@ -19,7 +19,7 @@ import { DocumentsTab } from './DocumentsTab';
 import { DutiesTab } from './DutiesTab';
 import { ServicesTab } from './ServicesTab';
 import { SettingsDialog } from './SettingsDialog';
-import { useLang, useText } from './shared';
+import { useDay, useLang, useText } from './shared';
 import { SuppliersTab } from './SuppliersTab';
 import { TrainingTab } from './TrainingTab';
 
@@ -109,7 +109,7 @@ function DueList({ items, onOpen }: { items: Deadline[]; onOpen: (d: Deadline) =
     const { t } = useTranslation();
     const tx = useText();
     const [all, setAll] = useState(false);
-    const shown = all ? items : items.slice(0, 5);
+    const shown = all ? items : items.slice(0, 3);
     return (
         <section className="space-y-2 rounded-md border p-3" aria-label={t('nis2reg.due.title')}>
             <h2 className="text-sm font-semibold">{t('nis2reg.due.title')}</h2>
@@ -123,7 +123,7 @@ function DueList({ items, onOpen }: { items: Deadline[]; onOpen: (d: Deadline) =
                     </li>
                 ))}
             </ul>
-            {items.length > 5 && <Button variant="ghost" size="sm" onClick={() => setAll(!all)}>{all ? t('nis2reg.due.less') : t('nis2reg.due.more', { count: items.length - 5 })}</Button>}
+            {items.length > 3 && <Button variant="ghost" size="sm" onClick={() => setAll(!all)}>{all ? t('nis2reg.due.less') : t('nis2reg.due.more', { count: items.length - 3 })}</Button>}
         </section>
     );
 }
@@ -131,5 +131,6 @@ function DueList({ items, onOpen }: { items: Deadline[]; onOpen: (d: Deadline) =
 function DisclaimerText({ text, version, updated }: { text: { it: string; en: string }; version: string; updated: string }) {
     const { t } = useTranslation();
     const tx = useText();
-    return <p className="text-xs text-muted-foreground">{tx(text)} {t('nis2reg.catalog_version', { version, updated })}</p>;
+    const day = useDay();
+    return <p className="text-xs text-muted-foreground">{tx(text)} {t('nis2reg.catalog_version', { version, updated: day(updated) })}</p>;
 }

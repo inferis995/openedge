@@ -6,7 +6,10 @@ import type { Text } from '@/api/incidents';
 import type { Day, Meta } from '@/api/nis2Registers';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 
-export const SELECT = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm disabled:opacity-60';
+const SELECT_BASE = 'h-9 rounded-md border border-input bg-background px-2 text-sm disabled:opacity-60';
+export const SELECT = `${SELECT_BASE} w-full`;
+/** A select among the filters of a list. */
+export const SELECT_FILTER = `${SELECT_BASE} max-w-full`;
 
 /**
  * What every tab works with. open is the record shown in a dialog ('new' for
@@ -41,13 +44,16 @@ export function daysTo(day: Day): number {
     return Math.round((new Date(`${day}T12:00:00`).getTime() - new Date(`${today()}T12:00:00`).getTime()) / 86_400_000);
 }
 
+/** Who may do what and the catalog do not change with a write. */
+const FIXED = ['me', 'meta'];
+
 /** A write to the registers: every list is read again, an error is shown. */
 export function useWrite<A = void, R = unknown>(fn: (a: A) => Promise<R>, onDone?: (r: R, a: A) => void) {
     const { t } = useTranslation();
     const qc = useQueryClient();
     return useMutation({
         mutationFn: fn,
-        onSuccess: (r, a) => { void qc.invalidateQueries({ queryKey: ['nis2reg'] }); showApiSuccess(t('nis2reg.saved')); onDone?.(r, a); },
+        onSuccess: (r, a) => { void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'nis2reg' && !FIXED.includes(String(q.queryKey[1])) }); showApiSuccess(t('nis2reg.saved')); onDone?.(r, a); },
         onError: (e) => showApiError(e, t('nis2reg.save_failed')),
     });
 }

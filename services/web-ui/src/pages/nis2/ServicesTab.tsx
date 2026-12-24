@@ -17,10 +17,11 @@ import { showApiError } from '@/lib/api-error-handler';
 import { download } from '@/lib/otAssets';
 import type { StatusTone } from '@/lib/status';
 import { Check, Field, RecordDialog, Refs } from './common';
-import { SELECT, useLang, useText, useWrite, type TabProps } from './shared';
+import { SELECT, SELECT_FILTER, useLang, useText, useWrite, type TabProps } from './shared';
 
 const TONE: Record<Category, StatusTone> = { high: 'critical', medium: 'warning', low: 'info', minimal: 'neutral' };
 const NEW_LEVEL = '__new__';
+const hours = (n: number | null) => (n === null ? '—' : `${n} h`);
 
 /** Servizi e attività: the entity's activities by ACN macro-area, with how much an interruption matters. */
 export function ServicesTab({ org, manager, meta, open, setOpen, settings }: TabProps & { settings: Settings }) {
@@ -43,7 +44,7 @@ export function ServicesTab({ org, manager, meta, open, setOpen, settings }: Tab
             <p className="text-sm text-muted-foreground">{t('nis2reg.srv.intro')}</p>
             <Refs refs={[meta.catalog.macro_ref]} catalog={meta.catalog} />
             <div className="flex flex-wrap items-center gap-2">
-                <select aria-label={t('nis2reg.srv.category')} className={`${SELECT} w-auto`} value={cat} onChange={(e) => setCat(e.target.value)}>
+                <select aria-label={t('nis2reg.srv.category')} className={SELECT_FILTER} value={cat} onChange={(e) => setCat(e.target.value)}>
                     <option value="">{t('nis2reg.srv.all_categories')}</option>
                     {meta.catalog.categories.map((c) => <option key={c.key} value={c.key}>{tx(c.title)}</option>)}
                 </select>
@@ -75,7 +76,7 @@ export function ServicesTab({ org, manager, meta, open, setOpen, settings }: Tab
                                     <TableCell className="text-sm">{tx(meta.catalog.macro_areas.find((m) => m.key === s.macro_area)?.title) || '—'}</TableCell>
                                     <TableCell>{c ? <StatusBadge tone={TONE[c]}>{catName(c)}</StatusBadge> : '—'}
                                         {s.category && s.preassigned && s.category !== s.preassigned && <div className="text-xs text-muted-foreground">{t('nis2reg.srv.changed_from', { category: catName(s.preassigned) })}</div>}</TableCell>
-                                    <TableCell className="hidden text-sm tabular-nums md:table-cell">{s.rto_hours ?? '—'} h / {s.rpo_hours ?? '—'} h</TableCell>
+                                    <TableCell className="hidden text-sm tabular-nums md:table-cell">{hours(s.rto_hours)} / {hours(s.rpo_hours)}</TableCell>
                                     <TableCell className="hidden text-sm md:table-cell">{s.level ? `${s.level.measure} ${s.level.threshold}` : '—'}</TableCell>
                                     <TableCell className="hidden text-sm lg:table-cell">{s.sites.map((x) => x.name).join(', ') || '—'}</TableCell>
                                 </TableRow>

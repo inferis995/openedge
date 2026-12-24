@@ -455,7 +455,7 @@ func init() {
 	nrSuppliersImportCmd.Flags().BoolVar(&nrApply, "apply", false, "write the rows (without it: only a check)")
 	nrReportCmd.Flags().StringVar(&nrFormat, "format", "pdf", "pdf or xlsx")
 	for _, c := range []*cobra.Command{nrSuppliersExportCmd, nrServicesExportCmd} {
-		c.Flags().StringVar(&nrColumns, "columns", "", "acn (default) or full")
+		c.Flags().StringVar(&nrColumns, "columns", "", "acn or full (default)")
 	}
 	for _, c := range []*cobra.Command{nrSuppliersExportCmd, nrServicesExportCmd, nrReportCmd} {
 		c.Flags().StringVar(&nrLang, "lang", "", "it or en (default: the organization's)")

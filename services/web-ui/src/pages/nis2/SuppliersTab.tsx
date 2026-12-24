@@ -82,7 +82,7 @@ export function SuppliersTab({ org, manager, meta, open, setOpen }: TabProps) {
                                 <TableCell className="hidden text-sm tabular-nums md:table-cell">{isRelevant(s) ? `${s.clauses_done}/${clauses}` : '—'}</TableCell>
                                 <TableCell className="hidden lg:table-cell"><DueBadge day={s.contract_end} /></TableCell>
                                 <TableCell className="text-sm">{s.last_review ? <>{day(s.last_review.reviewed_on)} <StatusBadge tone={OUTCOME_TONE[s.last_review.outcome]}>{t(`nis2reg.sup.outcome.${s.last_review.outcome}`)}</StatusBadge></> : '—'}</TableCell>
-                                <TableCell>{s.ended ? '—' : <DueBadge day={s.next_review_on} />}</TableCell>
+                                <TableCell>{s.ended ? '—' : s.review_overdue && !s.next_review_on ? <StatusBadge tone="warning">{t('nis2reg.sup.never_reviewed')}</StatusBadge> : <DueBadge day={s.next_review_on} />}</TableCell>
                             </TableRow>
                         ))}</TableBody>
                     </Table></div>
@@ -190,7 +190,7 @@ function Reviews({ org, manager, supplier }: { org: number; manager: boolean; su
                     <Field label={t('nis2reg.sup.reviewed_by')} help={t('nis2reg.sup.reviewed_by_help')}>{(i) => <Input id={i} value={f.reviewed_by} onChange={(e) => setF({ ...f, reviewed_by: e.target.value })} />}</Field>
                     <Field label={t('nis2reg.next_review')}>{(i) => <Input id={i} type="date" value={f.next_review_on} onChange={(e) => setF({ ...f, next_review_on: e.target.value })} />}</Field>
                 </div>
-                <Field label={t('nis2reg.note')}>{(i) => <Textarea id={i} rows={2} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />}</Field>
+                <Field label={t('nis2reg.note')} help={f.outcome === 'acceptable' ? undefined : t('nis2reg.sup.outcome_note_help')}>{(i) => <Textarea id={i} rows={2} required={f.outcome !== 'acceptable'} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />}</Field>
                 <div className="flex justify-end gap-2">
                     <Button type="button" size="sm" variant="outline" onClick={() => setAdding(false)}>{t('common.cancel')}</Button>
                     <Button type="submit" size="sm" disabled={save.isPending}>{t('common.save')}</Button>
