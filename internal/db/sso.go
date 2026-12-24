@@ -27,7 +27,7 @@ import (
 // are carried over once into oidc_providers and then removed from the old
 // table, so a configuration an administrator later deletes does not come
 // back at the next start. Idempotent.
-func MigrateSSO(ctx context.Context, db *sql.DB) {
+func MigrateSSO(ctx context.Context, db Execer) {
 	for _, q := range ssoTables {
 		if _, err := db.ExecContext(ctx, q); err != nil {
 			log.Printf("Warning: sso migration: %v", err)
@@ -98,7 +98,7 @@ type legacySSO struct {
 //   - Azure AD without a tenant ("common", any tenant in the world) cannot be
 //     verified against a single issuer: carried over disabled, to be completed
 //     by an administrator.
-func migrateLegacySSOProviders(ctx context.Context, db *sql.DB) error {
+func migrateLegacySSOProviders(ctx context.Context, db Execer) error {
 	var exists bool
 	if err := db.QueryRowContext(ctx, `SELECT to_regclass('sso_providers') IS NOT NULL`).Scan(&exists); err != nil || !exists {
 		return err
@@ -139,7 +139,7 @@ func migrateLegacySSOProviders(ctx context.Context, db *sql.DB) error {
 	return nil
 }
 
-func migrateLegacySSO(ctx context.Context, db *sql.DB, l *legacySSO) error {
+func migrateLegacySSO(ctx context.Context, db Execer, l *legacySSO) error {
 	issuer := ""
 	enabled := l.enabled
 	autoProvision := true
@@ -175,21 +175,18 @@ func migrateLegacySSO(ctx context.Context, db *sql.DB, l *legacySSO) error {
 		secret = l.secret
 	}
 
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO oidc_providers (org_id, enabled, issuer_url, client_id, client_secret_enc,
-			allowed_domains, auto_provision, require_verified_email, callback_name, updated_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'migration')
-		ON CONFLICT (org_id) DO NOTHING`,
-		l.orgID, enabled, issuer, l.clientID, secret, pq.Array(domains), autoProvision, verified, l.provider); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM sso_providers WHERE org_id = $1`, l.orgID); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return inTx(ctx, db, "carry over the single sign-on provider", func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO oidc_providers (org_id, enabled, issuer_url, client_id, client_secret_enc,
+				allowed_domains, auto_provision, require_verified_email, callback_name, updated_by)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'migration')
+			ON CONFLICT (org_id) DO NOTHING`,
+			l.orgID, enabled, issuer, l.clientID, secret, pq.Array(domains), autoProvision, verified, l.provider); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM sso_providers WHERE org_id = $1`, l.orgID); err != nil {
+			return err
+		}
+		return nil
+	})
 }

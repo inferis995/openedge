@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"log"
 )
 
@@ -13,7 +12,7 @@ import (
 // enables them), their points with the normalized live state, the cameras
 // of the VMS (links only), and the log of state changes. Every table
 // carries org_id. Idempotent.
-func MigrateSpecialSystems(ctx context.Context, db *sql.DB) {
+func MigrateSpecialSystems(ctx context.Context, db Execer) {
 	for _, q := range []string{
 		`CREATE TABLE IF NOT EXISTS special_systems (
 			id               SERIAL PRIMARY KEY,

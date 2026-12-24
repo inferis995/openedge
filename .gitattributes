@@ -1,0 +1,7 @@
+# cmd.exe can lose its place in a batch file with Unix line ends; the shell scripts and
+# the configuration mounted into the containers break with Windows ones.
+*.bat  text eol=crlf
+*.sh   text eol=lf
+*.conf text eol=lf
+*.sql  text eol=lf
+Makefile text eol=lf

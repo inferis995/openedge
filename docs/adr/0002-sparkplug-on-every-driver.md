@@ -143,6 +143,15 @@ dell'edge node e all'organizzazione del group. Gli edge node che non sono di
 OpenEdge (un'altra forma di group) vengono letti per nome della metrica come
 prima.
 
+Un dispositivo di terzi di solito dice i nomi solo nella birth, e poi manda
+numeri (gli alias). L'historian impara i nomi dalla DBIRTH, di cui salva anche i
+valori con il loro orario. Se la birth è passata mentre era fermo, la chiede
+(NCMD `Node Control/Rebirth`), solo ai nodi che corrispondono a un gateway della
+piattaforma: dopo un minuto se non arriva, poi sempre più di rado, fino a una
+volta all'ora. Quello che il dispositivo manda per numero prima della nuova birth
+non è salvato, ed è contato in
+`openedge_historian_sample_faults_total{reason="unknown_alias"}`.
+
 ### Tag calcolati
 
 Un gateway di tag calcolati (tipo di driver `CALCULATED`,

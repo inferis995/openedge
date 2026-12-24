@@ -675,6 +675,12 @@ func (h *RecipesHandler) WriteTagValues(ctx context.Context, orgID int, list []T
 		}
 	}
 	_ = rows.Close()
+	if err := rows.Err(); err != nil {
+		for _, v := range list {
+			out = append(out, tagWriteResult{TagID: v.TagID, Error: "reading the tag: " + err.Error()})
+		}
+		return out
+	}
 	var values []RecipeValue
 	for i := range list {
 		v := &list[i]
@@ -773,6 +779,9 @@ func (h *RecipesHandler) loadValues(recipeID int) ([]RecipeValue, error) {
 			return nil, err
 		}
 		out = append(out, rv)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

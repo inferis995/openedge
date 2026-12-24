@@ -1,9 +1,10 @@
 // The routes of ISA-88 batch control (docs/modules/BATCH.md), mounted by App.tsx.
 import { Route } from 'react-router-dom';
+import { lazyPage } from '@/lib/lazyPage';
 
-import BatchesPage from '@/pages/BatchesPage';
-import BatchRecipesPage from '@/pages/BatchRecipesPage';
-import BatchEquipmentPage from '@/pages/BatchEquipmentPage';
+const BatchesPage = lazyPage(() => import('@/pages/BatchesPage'));
+const BatchRecipesPage = lazyPage(() => import('@/pages/BatchRecipesPage'));
+const BatchEquipmentPage = lazyPage(() => import('@/pages/BatchEquipmentPage'));
 
 export const batchRoutes = (
     <>

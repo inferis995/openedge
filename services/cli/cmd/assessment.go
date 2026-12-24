@@ -20,18 +20,18 @@ import (
 // web UI (with an electronic signature when the Compliance pack asks).
 
 var (
-	asTitle, asFrameworks, asLang, asStatus, asFile, asFramework, asQuestion, asValue, asNotes, asZone, asKind, asFormat, asWhat string
-	asZones                                                                                                                      []string
-	asSL, asMaturity, asOwner                                                                                                    int
-	asAssessment                                                                                                                 int64
-	asMinRisk                                                                                                                    float64
+	asTitle, asFrameworks, asLang, asStatus, asFile, asFramework, asQuestion, asValue, asNotes, asZone, asKind, asFormat, asWhat, asEntity string
+	asZones                                                                                                                                []string
+	asSL, asMaturity, asOwner                                                                                                              int
+	asAssessment                                                                                                                           int64
+	asMinRisk                                                                                                                              float64
 )
 
 var assessmentCmd = &cobra.Command{Use: "assessment", Aliases: []string{"assessments"},
 	Short: "NIS2 / IEC 62443 assessments: frameworks, answers, scores, gaps, reports, remediation actions"}
 
 var asFrameworksCmd = &cobra.Command{
-	Use: "frameworks [key]", Short: "The catalogs (NIS2, IEC 62443-3-3, quick check): versions, domains, sources; with a key its questions",
+	Use: "frameworks [key]", Short: "The catalogs (NIS2, ACN baseline measures, IEC 62443-3-3, quick check): versions, domains, sources; with a key its questions",
 	Args: cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if len(args) == 1 {
@@ -72,7 +72,7 @@ func parseZones(in []string) ([]map[string]interface{}, error) {
 
 var asCreateCmd = &cobra.Command{
 	Use:   "create",
-	Short: "Start an assessment (--title, --frameworks nis2,iec62443_3_3,quickcheck, --zone \"Cella robot:2\" repeated, --sl 2, --lang it|en)",
+	Short: "Start an assessment (--title, --frameworks nis2,acn_base,iec62443_3_3,quickcheck, --entity important|essential, --zone \"Cella robot:2\" repeated, --sl 2, --lang it|en)",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		zones, err := parseZones(asZones)
 		if err != nil {
@@ -81,6 +81,9 @@ var asCreateCmd = &cobra.Command{
 		body := map[string]interface{}{"title": asTitle, "frameworks": strings.Split(asFrameworks, ","), "language": asLang, "sl_target": asSL}
 		if len(zones) > 0 {
 			body["zones"] = zones
+		}
+		if asEntity != "" {
+			body["entity_type"] = asEntity
 		}
 		return postPrint("/api/assessments", body)
 	},
@@ -343,7 +346,8 @@ var asAssignCmd = &cobra.Command{Use: "assign <user-id>", Short: "Assign a user 
 func init() {
 	asListCmd.Flags().StringVar(&asStatus, "status", "", "in_progress, review, frozen (comma-separated)")
 	asCreateCmd.Flags().StringVar(&asTitle, "title", "", "title")
-	asCreateCmd.Flags().StringVar(&asFrameworks, "frameworks", "quickcheck", "nis2, iec62443_3_3, quickcheck (comma-separated)")
+	asCreateCmd.Flags().StringVar(&asFrameworks, "frameworks", "quickcheck", "nis2, acn_base, iec62443_3_3, quickcheck (comma-separated)")
+	asCreateCmd.Flags().StringVar(&asEntity, "entity", "", "acn_base: important (87 requirements) or essential (116); default the organization's NIS2 profile, else important")
 	asCreateCmd.Flags().StringArrayVar(&asZones, "zone", nil, "a zone and its target security level, name:SL (repeat)")
 	asCreateCmd.Flags().IntVar(&asSL, "sl", 2, "the SL-T of the default zone when IEC 62443 is chosen without --zone")
 	asCreateCmd.Flags().StringVar(&asLang, "lang", "it", "it or en")
@@ -386,19 +390,21 @@ func init() {
 func assessmentTools() []mcpTool {
 	return []mcpTool{
 		{Name: "list_assessment_frameworks", Description: "OT security assessment catalogs (module assessment): NIS2 (Art. 20/21/23, " +
-			"D.Lgs. 138/2024), IEC 62443-3-3 (FR1–FR7, SR/RE per security level, answered per zone) and the 30-question quick check: " +
+			"D.Lgs. 138/2024), the ACN baseline measures (acn_base: one question per requirement of determination 379907/2025, 87 for important and " +
+			"116 for essential entities), IEC 62443-3-3 (FR1–FR7, SR/RE per security level, answered per zone) and the 30-question quick check: " +
 			"version, domains, sources, how many questions are marked uncertain. With framework: its questions (id, domain, references, " +
 			"weight, answer type, guidance, evidence expected, remediation, effort/cost), the organization's own included.",
-			InputSchema: jsonSchema(map[string]interface{}{"framework": propStr("nis2, iec62443_3_3 or quickcheck")})},
+			InputSchema: jsonSchema(map[string]interface{}{"framework": propStr("nis2, acn_base, iec62443_3_3 or quickcheck")})},
 		{Name: "list_assessments", Description: "The organization's assessments: number, title, status (in_progress, review, frozen), " +
-			"frameworks, zones with SL-T, compliance %, maturity, coverage, gaps. With assessment_id: one assessment.",
+			"frameworks (with the entity type of acn_base), zones with SL-T, compliance %, maturity, coverage, gaps. With assessment_id: one assessment.",
 			InputSchema: jsonSchema(map[string]interface{}{"assessment_id": propInt("One assessment"), "status": propStr("States, comma-separated")})},
-		{Name: "create_assessment", Description: "Start an assessment: title, frameworks (nis2, iec62443_3_3, quickcheck), zones " +
+		{Name: "create_assessment", Description: "Start an assessment: title, frameworks (nis2, acn_base, iec62443_3_3, quickcheck), zones " +
 			"([{name, sl_target 1-4, description}]; IEC 62443 is answered per zone, a default zone at sl_target when none), language " +
-			"(it, en), method, scope ({site_ids, area_ids, lines, description}).",
+			"(it, en), method, scope ({site_ids, area_ids, lines, description}). acn_base takes the requirements of entity_type " +
+			"(important, essential), by default the organization's NIS2 profile's, important when it has none.",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{"title": propStr("Title"), "frameworks": propAny("Array of framework keys"),
 				"zones": propAny("Array of {name, sl_target, description}"), "sl_target": propInt("SL-T of the default zone"),
-				"language": propStr("it or en"), "method": propStr("How it is run"), "scope": propAny("{site_ids, area_ids, lines, description}")},
+				"language": propStr("it or en"), "entity_type": propStr("acn_base: important or essential"), "method": propStr("How it is run"), "scope": propAny("{site_ids, area_ids, lines, description}")},
 				[]string{"title", "frameworks"})},
 		{Name: "answer_assessment_questions", Description: "Answer questions of an assessment in progress, in bulk: answers " +
 			"[{framework, question_id, zone (name, IEC 62443 only) or zone_id, value yes|partial|no|na, maturity 0-5, notes, flagged, skipped}]. " +
@@ -406,7 +412,7 @@ func assessmentTools() []mcpTool {
 			InputSchema: jsonSchemaRequired(map[string]interface{}{"assessment_id": propInt("The assessment"),
 				"answers": propAny("Array of answers")}, []string{"assessment_id", "answers"})},
 		{Name: "get_assessment_score", Description: "An assessment's figures: overall and per framework/domain compliance % (Σ weight×score / " +
-			"Σ weight) and maturity 0–5, coverage, SL-A against SL-T per zone and FR (IEC 62443-3-3), roadmap (quick wins, 3 and 12 months, " +
+			"Σ weight) and maturity 0–5, coverage, requirements met out of 87 or 116 (acn_base; the NIS2 score does not measure them), SL-A against SL-T per zone and FR (IEC 62443-3-3), roadmap (quick wins, 3 and 12 months, " +
 			"person-days). With delta: the comparison with the assessment it re-assesses.",
 			InputSchema: jsonSchemaRequired(map[string]interface{}{"assessment_id": propInt("The assessment"),
 				"delta": propBool("Also what changed since the previous assessment")}, []string{"assessment_id"})},
@@ -451,7 +457,7 @@ func (s *mcpServer) assessmentTool(name string, args map[string]interface{}) (st
 		out, err := s.toolGet("/api/assessments" + qlQuery("status", strArg(args, "status")))
 		return out, true, err
 	case "create_assessment":
-		out, err := s.toolPost("/api/assessments", pick(args, "title", "frameworks", "zones", "sl_target", "language", "method", "scope"))
+		out, err := s.toolPost("/api/assessments", pick(args, "title", "frameworks", "zones", "sl_target", "language", "method", "scope", "entity_type"))
 		return out, true, err
 	case "answer_assessment_questions":
 		id, err := needID(args, "assessment_id")

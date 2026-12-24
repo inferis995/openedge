@@ -267,6 +267,11 @@ func (m *Manager) load(ctx context.Context) {
 		d.sites, d.areas, d.gateways = toSet(sites), toSet(areas), toSet(gws)
 		defs[d.id] = d
 	}
+	if err := rows.Err(); err != nil {
+		log.Printf("[FORWARD] reading the forwards: %v", err)
+		_ = rows.Close()
+		return
+	}
 	_ = rows.Close()
 	var blockPrivate string
 	_ = m.db.QueryRowContext(ctx, `SELECT value FROM global_settings WHERE key = 'mqtt_forward_block_private'`).Scan(&blockPrivate)

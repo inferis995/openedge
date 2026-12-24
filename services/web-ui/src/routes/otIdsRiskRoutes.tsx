@@ -3,10 +3,12 @@
 // each. Called as functions: the router reads <Route> elements among its
 // children.
 import { Route } from 'react-router-dom';
-import OtIdsPage from '@/pages/ot/OtIdsPage';
-import OtIdsSettingsPage from '@/pages/ot/OtIdsSettingsPage';
-import OtRiskPage from '@/pages/ot/OtRiskPage';
-import OtRiskSettingsPage from '@/pages/ot/OtRiskSettingsPage';
+import { lazyPage } from '@/lib/lazyPage';
+
+const OtIdsPage = lazyPage(() => import('@/pages/ot/OtIdsPage'));
+const OtIdsSettingsPage = lazyPage(() => import('@/pages/ot/OtIdsSettingsPage'));
+const OtRiskPage = lazyPage(() => import('@/pages/ot/OtRiskPage'));
+const OtRiskSettingsPage = lazyPage(() => import('@/pages/ot/OtRiskSettingsPage'));
 
 /** The operational pages, inside the main layout. */
 export function otIdsRiskRoutes() {

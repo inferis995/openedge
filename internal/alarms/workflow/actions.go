@@ -270,6 +270,9 @@ func (s *Service) refreshOverlay(ctx context.Context, where string, args []inter
 			changes = append(changes, c)
 		}
 	}
+	if err := rows.Err(); err != nil {
+		log.Printf("[ALARM-WF] overlay: %v", err)
+	}
 	_ = rows.Close()
 	now := s.now()
 	for _, c := range changes {
@@ -593,6 +596,9 @@ func (s *Service) endShelves(ctx context.Context, where string, args []interface
 			}
 			list = append(list, x)
 		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 	_ = rows.Close()
 	var ids []int

@@ -6,6 +6,7 @@ go-live e guida quotidiana dell'operatore sono pagine separate:
 
 - [HIGH_AVAILABILITY.md](HIGH_AVAILABILITY.md): server attivo/standby
 - [GO-LIVE.md](GO-LIVE.md): la checklist prima che un impianto vada in produzione
+- [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md): backup, ripristino, server perso, aggiornamenti
 - [ONPREM_OPERATOR_GUIDE.md](ONPREM_OPERATOR_GUIDE.md): il riferimento da 10 minuti per l'operatore
 
 ## On-premise (consigliato per gli stabilimenti)
@@ -18,7 +19,7 @@ cloud.
 # 1. Clonare e configurare
 git clone https://github.com/inferis995/openedge.git /opt/openedge
 cd /opt/openedge
-make setup-env          # crea .env con un JWT_SECRET casuale
+make setup-env          # crea .env con tutti i segreti generati per questo server
 
 # 2. Primo avvio (compila le immagini, avvia i servizi)
 make start
@@ -29,16 +30,21 @@ make onprem-tls         # Caddy con CA interna, HTTPS su :443
 # 4. Installare come servizio di sistema (avvio automatico al boot)
 sudo make install-service
 
-# 5. Backup (da aggiungere a cron)
+# 5. Backup: quelli automatici sono già attivi (ogni notte alle 03:00, docs/deploy/BACKUP.md).
+#    Una seconda copia in ./backups, da aggiungere a cron:
 ./scripts/backup.sh 30  # conserva 30 giorni
 ```
 
 **Windows**
 ```powershell
+.\windows\openedge.bat start
+# crea .env con i segreti, compila le immagini, avvia
+
 # Da un PowerShell con privilegi elevati nella cartella del repository:
 .\windows\install-service.ps1
 # Registra OpenEdge come servizio Windows (avvio al boot, prima del login)
 ```
+Che cosa è supportato su Windows, e che cosa no: [windows/README.md](../../windows/README.md).
 
 ## Cloud / SaaS
 
@@ -126,43 +132,77 @@ make clean     # ferma + cancella tutti i dati (irreversibile)
 
 **Windows**: usare `windows/openedge.bat` (menu interattivo, `make` non serve).
 
+### Con le immagini pubblicate, senza compilare
+
+Le stesse immagini firmate del rilascio, su ogni server. In `.env` la versione,
+`OPENEDGE_IMAGE_TAG=4.0.0`, e la cartella alla stessa versione (`git checkout v4.0.0`):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.ghcr.yml pull
+docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up -d
+```
+
+Da lì in poi `make update` passa al rilascio più recente. Senza accesso a GitHub, un
+registro interno si indica con `OPENEDGE_IMAGE_REGISTRY=registro.interno/openedge-`.
+
+### Le immagini di PostgreSQL, Redis, Mosquitto e Caddy
+
+Hanno una versione precisa nei file compose e cambiano con gli aggiornamenti di
+OpenEdge. Per usarne un'altra senza toccare i file: `TIMESCALEDB_IMAGE`,
+`REDIS_IMAGE`, `MOSQUITTO_IMAGE`, `CADDY_IMAGE` in `.env`. TimescaleDB può solo andare
+avanti: un'immagine più vecchia della versione che è nel database non lo apre.
+
 
 ## Monitoraggio
 
-### On-prem
-```bash
-make monitoring-up     # avvia Prometheus + Grafana + AlertManager + Loki + 4 exporter
-make monitoring-down   # ferma
-make monitoring-logs   # segue i log
-```
-
-### VPS / cloud
-Il monitoraggio è **su richiesta**, esattamente come on-prem: i sette servizi
-stanno dietro `profiles: ["monitoring"]`, quindi `make vps-up` non li avvia.
+core-api controlla da solo il server e avvisa sui canali di Impostazioni →
+Notifiche. Il profilo `monitoring` aggiunge misure, grafici, log e una
+quarantina di regole di avviso:
 
 ```bash
-make vps-up-monitoring   # aggiunge --profile monitoring e verifica i requisiti aggiuntivi
+make monitoring-up           # on-prem: Prometheus, Grafana, Alertmanager, Loki, Alloy e 4 exporter
+make vps-up-monitoring       # VPS: lo stesso, con i requisiti aggiuntivi
+make monitoring-test-alert   # manda un avviso di prova ai canali configurati
+make monitoring-down         # ferma il monitoraggio, non l'impianto
 ```
 
-Con il profilo attivo, Grafana è pubblicato su `https://grafana.YOUR_DOMAIN`,
-che richiede **un proprio record DNS A** e un vero `GRAFANA_ADMIN_PASSWORD` in
-`.env`: `scripts/preflight.sh --with-monitoring` rifiuta il segnaposto, perché
-quel Grafana è raggiungibile da internet e può interrogare il datasource.
+Dove arrivano gli avvisi si decide con le variabili `ALERTMANAGER_*` di `.env`:
+[Monitoraggio e avvisi](MONITORING.md), che dice anche cosa fare per ognuno.
 
-| Servizio | URL on-prem | Credenziali |
-|---------|-------------|-------------|
-| Grafana | http://localhost:3001 | admin / `GRAFANA_ADMIN_PASSWORD` |
-| Prometheus | http://localhost:9090 | — |
-| AlertManager | http://localhost:9093 | — |
+Sul VPS il monitoraggio è **su richiesta** come on-prem: `make vps-up` non lo
+avvia. Con il profilo attivo, Grafana è pubblicato su
+`https://grafana.YOUR_DOMAIN`, che richiede **un proprio record DNS A** e un
+vero `GRAFANA_ADMIN_PASSWORD` in `.env`: `scripts/preflight.sh
+--with-monitoring` rifiuta il segnaposto, perché quel Grafana è raggiungibile
+da internet e può interrogare il datasource.
 
-**Regole di allarme (10 attive)**:
-- CoreAPIDown, APIHighLatency (p99 >2s), DBConnectionsHigh
-- PostgresDown, RedisDown, MQTTBrokerDown
-- DiskSpaceLow (<15%), DiskSpaceCritical (<5%), HighMemoryUsage (>90%), RedisEvictingKeys
+Metriche di core-api (`/metrics`) che dicono se qualcosa intorno non risponde:
 
-Dashboard predisposte automaticamente:
-- **OpenEdge Operations**: frequenza/latenza/errori delle API, connessioni al DB, Redis, messaggi MQTT/s, log
-- **Infrastructure**: CPU, RAM, disco, rete, I/O del disco, dimensioni delle tabelle PostgreSQL
+| Metrica | |
+|---|---|
+| `openedge_mqtt_connected`, `openedge_redis_connected` | 1 quando il collegamento c'è |
+| `openedge_mqtt_subscriptions_pending` | iscrizioni che il broker non ha ancora confermato: 0 a regime |
+| `openedge_live_values_dropped_total` | valori in tempo reale scartati perché ne arrivavano più di quanti se ne trattino (lo storico non ne risente) |
+| `openedge_websocket_messages_dropped_total` | messaggi non inviati a browser troppo lenti |
+| `openedge_notifications_total{channel,result}`, `openedge_notifications_pending` | notifiche inviate, ritentate, fallite, in attesa |
+| `openedge_panics_recovered_total{where}` | errori interni che non hanno fermato il processo: sono difetti, da segnalare |
+
+## Quando il broker o Redis non rispondono
+
+core-api si avvia e lavora anche senza: API, storico e configurazione restano
+disponibili. Al ritorno del broker iscrizioni, metadati dello Unified Namespace,
+allarmi e comandi riprendono da soli, senza riavvii.
+
+- **Senza broker** `/ready` risponde 200 con `"status":"degraded"` e il motivo.
+- **Senza Redis** `/ready` risponde 503 e i gateway risultano *sconosciuti*, non
+  fuori linea; i valori in tempo reale tornano da soli quando Redis risponde di
+  nuovo.
+- **Volume di Mosquitto perso o broker nuovo**: i login MQTT di organizzazioni,
+  interfaccia web e sistemi esterni, con password e permessi, vengono ricreati
+  dal database entro un minuto. Il database e la `ENCRYPTION_KEY` bastano.
+- **Modifiche alla configurazione fatte senza broker**: ogni driver confronta la
+  propria configurazione con il database una volta al minuto e si aggiorna da
+  solo.
 
 ## Schema del database e migrazioni
 
@@ -171,3 +211,35 @@ Ogni modifica allo schema viene applicata all'avvio da core-api
 quelli esistenti: non serve SQL manuale per aggiornare. `migrations/*.sql` è
 solo lo schema di base che PostgreSQL carica una volta su una cartella dati
 vuota; vedere [migrations/README.md](../../migrations/README.md).
+
+Durante un aggiornamento:
+
+- `GET /health` risponde 200 appena il processo è avviato; `GET /ready`
+  risponde 503, con il motivo, finché le migrazioni non sono finite. **Per
+  sapere se un aggiornamento è riuscito si guarda `/ready`**, non `/health`.
+- Le migrazioni girano su una connessione dedicata, una sola istanza alla
+  volta, senza limite di durata per istruzione. Se una tabella è bloccata (per
+  esempio da un `pg_dump` in corso) aspettano pochi secondi alla volta, per non
+  fermare gli altri, e riprovano; il log dice quale sessione tiene il blocco.
+- Gli indici sulle tabelle grandi e la sigillatura di un lungo log di audit
+  proseguono in background dopo l'avvio.
+
+**Se un'istruzione fallisce** le altre vengono eseguite comunque e
+l'aggiornamento risulta *incompleto*: `/ready` resta 503, il log del server
+elenca le istruzioni fallite e core-api riprova da solo (dopo 30 secondi, poi
+fino a ogni 5 minuti). Nel frattempo si può accedere, leggere i dati,
+confermare gli allarmi, fare e ripristinare un backup; la raccolta dei dati
+continua. Ogni altra modifica viene rifiutata con 503
+(`"code": "schema_incomplete"`), perché potrebbe perdersi o non lasciare
+traccia nel log di audit. L'amministratore di piattaforma vede istruzioni ed
+errori in **Impostazioni → Sistema → Diagnostica**, scheda *Schema del database*
+(`GET /api/system/schema`); lo storico delle esecuzioni è nella tabella
+`schema_migrations`. `OPENEDGE_ALLOW_INCOMPLETE_SCHEMA=true` nel `.env`
+accetta comunque le modifiche.
+
+**Tornare a una versione precedente**: core-api non si avvia su un database già
+migrato da una versione **major** più recente, e lo dice nel log. Rimettere la
+versione più recente, oppure ripristinare il backup fatto prima
+dell'aggiornamento. `OPENEDGE_ALLOW_NEWER_SCHEMA=true` lo avvia lo stesso, a
+proprio rischio. Le versioni che non registrano ancora `schema_migrations`
+(fino alla 4.0.0-rc.1) non fanno questo controllo.

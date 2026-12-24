@@ -1,0 +1,18 @@
+{{/* The texts of the notifications. "openedge.site" (a space and the plant's
+     name, or nothing) is written by entrypoint.sh. */}}
+
+{{ define "openedge.title" -}}
+[{{ if eq .Status "resolved" }}RESOLVED{{ else }}{{ .CommonLabels.severity | toUpper }}{{ end }}] OpenEdge{{ template "openedge.site" . }}: {{ if .CommonAnnotations.summary }}{{ .CommonAnnotations.summary }}{{ else }}{{ .GroupLabels.alertname }} ({{ len .Alerts }}){{ end }}
+{{- end }}
+
+{{ define "openedge.text" -}}
+{{ range .Alerts -}}
+{{ if eq .Status "resolved" }}Resolved: {{ end }}{{ .Annotations.summary }}
+{{ .Annotations.description }}
+{{ if .Annotations.runbook_url }}What to do: {{ .Annotations.runbook_url }}
+{{ end -}}
+Since: {{ .StartsAt.Format "2006-01-02 15:04 MST" }}{{ if eq .Status "resolved" }}, until {{ .EndsAt.Format "2006-01-02 15:04 MST" }}{{ end }}
+{{ if .Labels.instance }}Seen on: {{ .Labels.instance }}
+{{ end }}
+{{ end -}}
+{{- end }}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/ralph/industrial-edge-middleware/internal/audit/record"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 )
 
@@ -36,26 +37,15 @@ func NewAuditHandler(db *sql.DB) *AuditHandler {
 }
 
 // LogAudit writes an audit log entry to the database
-func (h *AuditHandler) LogAudit(userID *int, username, action, ipAddress, userAgent string, details map[string]interface{}, success bool) error {
-	var detailsJSON []byte
-	var err error
+func (h *AuditHandler) LogAudit(userID *int, username, action, ipAddress, userAgent string, details map[string]interface{}, success bool) {
+	r := record.Record{Username: username, Action: action, IP: ipAddress, UserAgent: userAgent, Success: success}
 	if details != nil {
-		detailsJSON, err = json.Marshal(details)
-		if err != nil {
-			detailsJSON = nil
-		}
+		r.Details, _ = json.Marshal(details)
 	}
-
-	query := `
-		INSERT INTO audit_logs (user_id, username, action, ip_address, user_agent, details, success)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
-	`
-	_, err = h.db.Exec(query, userID, username, action, ipAddress, userAgent, detailsJSON, success)
-	if err != nil {
-		log.Printf("[AUDIT] Failed to write audit log: %v", err)
-		return err
+	if userID != nil {
+		r.UserID = *userID
 	}
-	return nil
+	record.Write(h.db, r)
 }
 
 // GetAuditLogs handles GET /api/audit/logs
@@ -210,6 +200,10 @@ func (h *AuditHandler) GetAuditLogs(c *gin.Context) {
 		}
 
 		logs = append(logs, al)
+	}
+	if err := rows.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to read the audit log"})
+		return
 	}
 
 	if logs == nil {

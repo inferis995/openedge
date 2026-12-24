@@ -63,8 +63,8 @@ func backupDir() string {
 }
 
 // newestBackup is the modification time of the newest backup file in dir —
-// those scripts/backup.sh writes (openedge_*.sql.gz) and the backup service
-// and the UI write (.dump, .dump.age, .zip) — or the zero time. The safety
+// openedge_*.sql.gz[.age], and those earlier releases wrote (.dump,
+// .dump.age, .zip) — or the zero time. The safety
 // copies taken before a restore (pre-restore_*) are not backups.
 func newestBackup(dir string) time.Time {
 	var newest time.Time
@@ -88,7 +88,7 @@ func newestBackup(dir string) time.Time {
 }
 
 func isBackupFile(name string) bool {
-	for _, ext := range []string{".sql.gz", ".dump", ".dump.age", ".zip"} {
+	for _, ext := range []string{".sql.gz", ".sql.gz.age", ".dump", ".dump.age", ".zip"} {
 		if strings.HasSuffix(name, ext) {
 			return true
 		}

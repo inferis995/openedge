@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"log"
 	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 )
 
 // StartCommLossSweep opens and closes comm_loss events every interval. The
@@ -23,7 +25,7 @@ import (
 // stored again until its longest interval, a tag may not be stored at all,
 // and neither is silence.
 func StartCommLossSweep(db *sql.DB, heard func(tagID int) time.Time, interval time.Duration, stop <-chan struct{}) {
-	go func() {
+	bg.Loop(context.Background(), "comm loss sweep", func(context.Context) {
 		t := time.NewTicker(interval)
 		defer t.Stop()
 		for {
@@ -36,7 +38,7 @@ func StartCommLossSweep(db *sql.DB, heard func(tagID int) time.Time, interval ti
 			case <-t.C:
 			}
 		}
-	}()
+	})
 }
 
 func commLossSweep(db *sql.DB, heard func(tagID int) time.Time) error {

@@ -40,10 +40,10 @@ check "the catalog: the Sicurezza OT pack with its assessment module" "ot_securi
 	"$(api GET /modules/catalog > /dev/null; python3 -c "
 import json; m = {x['key']: x for x in json.load(open('$WORK/last.json'))['modules']}
 print(m['assessment']['pack'], m['assessment']['api_prefixes'])")"
-check "three catalogs, versioned, with what they mark uncertain" "iec62443_3_3:100 nis2:39 quickcheck:30 True" \
+check "four catalogs, versioned, with what they mark uncertain" "acn_base:116 iec62443_3_3:100 nis2:39 quickcheck:30 True" \
 	"$(api GET /assessments/frameworks > /dev/null; python3 -c "
 import json; d = json.load(open('$WORK/last.json'))
-print(' '.join(f\"{f['key']}:{f['questions']}\" for f in d), all(f['version'] for f in d) and d[1]['uncertain'] > 0)")"
+print(' '.join(f\"{f['key']}:{f['questions']}\" for f in d), all(f['version'] for f in d) and d[2]['uncertain'] > 0)")"
 
 # ── The consultant: assessor role, no organization of its own ──────────
 check "a user with the assessor role and no organization" 201 \
@@ -162,6 +162,7 @@ check "signed with the password: frozen, with its snapshot's hash" "200 frozen s
 	"$(capi POST "/assessments/$ASM/freeze" "{\"note\":\"Approvato con il cliente\",\"signature\":{\"password\":\"$CONS_PASS\",\"meaning\":\"approved\",\"reason\":\"chiusura assessment\"}}") \
 $(json '["status"]') $(json '["approval"]["kind"]') $(python3 -c "import json; print(len(json.load(open('$WORK/last.json'))['snapshot_hash']))")"
 H1=$(json '["snapshot_hash"]')
+audited "org_id = 2 AND action = 'assessment.freeze' AND details->>'hash' = '$H1'"
 check "the audit trail carries the snapshot's hash in its own chain" "1 True" \
 	"$(psqlq "SELECT count(*) FROM audit_logs WHERE org_id = 2 AND action = 'assessment.freeze' AND details->>'hash' = '$H1' AND hash IS NOT NULL") \
 $(api POST /compliance/audit/verify > /dev/null; json '["result"]["ok"]')"
@@ -183,6 +184,7 @@ check "executive PDF (en): summary, security levels, gaps, roadmap, limits, sign
 		'Marco Consulente')"
 check "the operator downloads its results too" 200 \
 	"$(curl -s -o /dev/null -w '%{http_code}' "$API/assessments/$ASM/report.pdf?kind=executive" -H "Authorization: Bearer $USER_TOKEN" -H 'X-Organization-ID: 2')"
+audited "org_id = 2 AND action = 'report.generate' AND details->>'template' = 'assessment-technical'"
 check "the report generation is audited with its hash" t \
 	"$(psqlq "SELECT count(*) > 0 FROM audit_logs WHERE org_id = 2 AND action = 'report.generate' AND details->>'template' = 'assessment-technical'" )"
 curl -s -o "$WORK/asm-gaps.csv" "$API/assessments/$ASM/export.csv?what=gaps" -H "Authorization: Bearer $CONS_TOKEN" -H 'X-Organization-ID: 2'

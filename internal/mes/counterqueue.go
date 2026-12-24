@@ -3,6 +3,8 @@ package mes
 import (
 	"context"
 	"sync"
+
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 )
 
 // counterWorkers is how many counters are applied at once. Each reading is
@@ -93,7 +95,8 @@ func (r *Runtime) counterWorker(ctx context.Context) {
 		if !ok || ctx.Err() != nil {
 			return
 		}
-		r.applyCounters(ctx, m)
+		// A tag left in flight would never be counted again.
+		bg.Guard("production counters", func() { r.applyCounters(ctx, m) })
 		r.counterQ.done(m.tag)
 	}
 }

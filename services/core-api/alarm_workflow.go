@@ -11,6 +11,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
 	"github.com/ralph/industrial-edge-middleware/internal/alarms/workflow"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 	"github.com/ralph/industrial-edge-middleware/internal/notifications"
@@ -69,7 +70,8 @@ func startAlarmWorkflow(db *sql.DB, rc *redis.Client, node *cluster.Node) *workf
 		role, err := node.Observe(ctx)
 		return err == nil && role != cluster.Standby
 	}}
-	go w.Run(context.Background())
+	bg.Loop(context.Background(), "alarm workflow", w.Run)
+	watchMissedAlarms(db, w.Active)
 	return f
 }
 
@@ -78,6 +80,9 @@ func startAlarmWorkflow(db *sql.DB, rc *redis.Client, node *cluster.Node) *workf
 type alarmNotifier struct{ db *sql.DB }
 
 func (n alarmNotifier) Email(ctx context.Context, to []string, subject, body string) error {
+	if notifDispatcher != nil {
+		return notifDispatcher.Mail(ctx, to, subject, body)
+	}
 	return notifications.SendMail(ctx, n.db, to, subject, body, nil)
 }
 
@@ -142,11 +147,12 @@ func publishWorkflowTransition(db *sql.DB, t *workflow.Transition) {
 		alarms.ActUnshelve: "alarm.unshelved", alarms.ActReturnToService: "alarm.unshelved", alarms.ActEscalate: "alarm.escalated",
 	}[t.Action]
 	if hook != "" {
-		go handlers.DeliverWebhookEvent(db, t.OrgID, hook, map[string]interface{}{
+		payload := map[string]interface{}{
 			"alarm_id": t.EventID, "tag_id": t.TagID, "state": t.State, "previous_state": t.Previous, "transition": t.Action,
 			"priority": t.Priority, "severity": t.Severity, "message": t.Message, "by": t.By, "comment": t.Comment,
 			"escalation_level": t.Level, "occurred_at": t.At.UTC(),
-		})
+		}
+		bg.Go("webhook", func() { handlers.DeliverWebhookEvent(db, t.OrgID, hook, payload) })
 	}
 }
 

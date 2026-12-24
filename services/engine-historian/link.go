@@ -177,7 +177,8 @@ func (s *HistorianService) gatewayEvent(m message) ([]historyRow, error) {
 }
 
 // endValue gives a tag's live value a bad quality and ends its value in the
-// history, if it has one.
+// history, if it has one. The calculated tags that read it are told either
+// way: nothing arrives that would say so.
 func (s *HistorianService) endValue(t gatewayTag, at time.Time) []historyRow {
 	s.markLive(t.id, func(v *liveValue) bool {
 		// A value read since (the event waited for the database, and the
@@ -188,10 +189,16 @@ func (s *HistorianService) endValue(t gatewayTag, at time.Time) []historyRow {
 		v.quality, v.reason, v.lost = bad, reasonLost, true
 		return true
 	})
-	if !t.historized {
-		return nil
+	ended := at
+	var rows []historyRow
+	if t.historized {
+		rows = s.base.end(t.id, s.cacheOrRedis(), at, sourceOffline)
 	}
-	return s.base.end(t.id, s.cacheOrRedis(), at, sourceOffline)
+	if n := len(rows); n > 0 {
+		ended = rows[n-1].at // after the last value, whatever the device's clock
+	}
+	s.calc.observe(t.id, nil, ended.UnixMilli(), bad)
+	return rows
 }
 
 // resumeLater takes up again the values of a gateway that is back, when it
@@ -227,6 +234,7 @@ func (s *HistorianService) resumeValues(gatewayID int, at time.Time) error {
 				return false
 			}
 			v.quality, v.reason, v.lost = uncertain, reasonStale, false
+			s.calc.observe(t.id, v.value, at.UnixMilli(), uncertain)
 			return true
 		})
 		if t.historized {
@@ -270,6 +278,7 @@ const (
 
 // liveValue is the part of a tag's live value this service may change.
 type liveValue struct {
+	value   interface{}
 	ts      int64
 	quality int
 	reason  string
@@ -295,15 +304,16 @@ func (s *HistorianService) markLive(tagID int, change func(*liveValue) bool) {
 	}
 	var all map[string]json.RawMessage
 	var now struct {
-		Ts   int64  `json:"ts"`
-		Q    int    `json:"q"`
-		Qr   string `json:"qr"`
-		Lost bool   `json:"lost"`
+		V    interface{} `json:"v"`
+		Ts   int64       `json:"ts"`
+		Q    int         `json:"q"`
+		Qr   string      `json:"qr"`
+		Lost bool        `json:"lost"`
 	}
 	if json.Unmarshal([]byte(raw), &all) != nil || json.Unmarshal([]byte(raw), &now) != nil {
 		return
 	}
-	v := liveValue{ts: now.Ts, quality: now.Q, reason: now.Qr, lost: now.Lost}
+	v := liveValue{value: now.V, ts: now.Ts, quality: now.Q, reason: now.Qr, lost: now.Lost}
 	if !change(&v) {
 		return
 	}
