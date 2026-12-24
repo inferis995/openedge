@@ -75,11 +75,12 @@ func (h *HistoryHandler) ListNotes(c *gin.Context) {
 		badHistory(c, "time_zone", err)
 		return
 	}
-	if err := a.window(24 * time.Hour); err != nil {
+	if err = a.window(24 * time.Hour); err != nil {
 		badHistory(c, "period", err)
 		return
 	}
 	user, _ := middleware.GetUsername(c)
+	//nolint:gosec // history.Visible is a constant; every value is an argument
 	rows, err := h.db.QueryContext(c.Request.Context(), `
 		SELECT n.id, n.tag_id, n.start_time, n.end_time, n.body, n.created_by, n.updated_at
 		FROM trend_notes n

@@ -89,7 +89,7 @@ func (h *ReportsHandler) csvReport(c *gin.Context, name string, header []string,
 		return
 	}
 	defer func() { _ = f.Close(); _ = os.Remove(f.Name()) }()
-	if err := h.writeCSV(ctx, f, header, query, args, row); err != nil {
+	if err = h.writeCSV(ctx, f, header, query, args, row); err != nil {
 		fail(err)
 		return
 	}
@@ -112,7 +112,7 @@ func (h *ReportsHandler) writeCSV(ctx context.Context, f io.Writer, header []str
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`SET LOCAL statement_timeout = %d`, reportTimeout.Milliseconds())); err != nil {
+	if _, err = tx.ExecContext(ctx, fmt.Sprintf(`SET LOCAL statement_timeout = %d`, reportTimeout.Milliseconds())); err != nil {
 		return err
 	}
 	rows, err := tx.QueryContext(ctx, query, args...)

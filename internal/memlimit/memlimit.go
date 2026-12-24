@@ -22,7 +22,7 @@ func FromContainer() {
 		return
 	}
 	for _, f := range files {
-		b, err := os.ReadFile(f)
+		b, err := os.ReadFile(f) //nolint:gosec // one of the two paths of cgroups, above
 		if err != nil {
 			continue
 		}

@@ -132,6 +132,8 @@ const (
 )
 
 // Analyze reports on each tag, and on how they move together.
+//
+//nolint:gocritic // a copy: what is missing in the request is filled in here
 func (s *Store) Analyze(ctx context.Context, tags []*Tag, q AnalysisQuery) (*Report, error) {
 	if q.Loc == nil {
 		q.Loc = time.UTC

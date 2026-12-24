@@ -109,6 +109,8 @@ func TestCounterResets(t *testing.T) {
 }
 
 // Against a value looked up every minute: random readings, intervals and gaps.
+//
+//nolint:gocyclo // every figure of a bucket against the slow way
 func TestAgainstBruteForce(t *testing.T) {
 	const minute = int64(60_000)
 	rng := rand.New(rand.NewSource(1)) // #nosec G404 -- test data

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -65,6 +66,23 @@ func (d *tagDirectory) byNode(alias, group, node string) (*TagInfo, error) {
 func (d *tagDirectory) knowsNode(group, node string) bool {
 	_, err := d.ofNode(group, node, "", func(g *gatewayTags) (TagInfo, bool) { return TagInfo{}, len(g.byID) > 0 })
 	return err == nil
+}
+
+// allOf is every tag of an edge node's gateway, none for a node that is no
+// gateway here.
+func (d *tagDirectory) allOf(group, node string) ([]TagInfo, error) {
+	var out []TagInfo
+	_, err := d.ofNode(group, node, "", func(g *gatewayTags) (TagInfo, bool) {
+		out = out[:0]
+		for _, t := range g.byID {
+			out = append(out, t)
+		}
+		return TagInfo{}, len(out) > 0
+	})
+	if errors.Is(err, errUnavailable) {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (d *tagDirectory) ofNode(group, node, want string, find func(*gatewayTags) (TagInfo, bool)) (*TagInfo, error) {
@@ -203,13 +221,13 @@ func (d *tagDirectory) load(gateways func(context.Context) ([]int, error)) (tagM
 		var info TagInfo
 		var alias, dataType, line string
 		var h models.Historizing
-		var labelled bool
+		var labeled bool
 		if err := rows.Scan(&info.ID, &info.OrganizationID, &alias, &info.Historize, &info.SiteID, &info.AreaID, &info.GatewayID, &info.Unit,
-			&dataType, &h.Mode, &h.Deadband, &h.MinIntervalMs, &h.MaxIntervalS, &line, &labelled); err != nil {
+			&dataType, &h.Mode, &h.Deadband, &h.MinIntervalMs, &h.MaxIntervalS, &line, &labeled); err != nil {
 			return tagMaps{}, err
 		}
 		info.Alias = alias
-		info.stored(h, dataType, line, labelled)
+		info.stored(h, dataType, line, labeled)
 		m.byID[info.ID] = info
 		// The first by id wins, as the query it replaces did.
 		if k := naming.Slug(alias); bySlug[k] == (TagInfo{}) {

@@ -98,7 +98,30 @@ func (s *HistorianService) park(m message, t *ticket) {
 }
 
 func received(d mqtt.Delivery) message {
-	return message{Topic: d.Topic, Payload: d.Payload, At: time.Now().UnixMilli()}
+	return message{Topic: d.Topic, Payload: d.Payload, At: time.Now().UnixMilli(), Retained: d.Retained}
+}
+
+func (s *HistorianService) addAll(rows []historyRow) {
+	for i := range rows {
+		s.history.add(&rows[i])
+	}
+}
+
+// addHeld queues rows that came out of a message, which is acknowledged once
+// they are safe.
+func (s *HistorianService) addHeld(rows []historyRow, t *ticket) {
+	for i := range rows {
+		r := &rows[i]
+		stored := r.done
+		t.hold()
+		r.done = func(err error) {
+			if stored != nil {
+				stored(err)
+			}
+			t.release()
+		}
+		s.history.add(r)
+	}
 }
 
 // rowsOf turns a parked message into its rows, when there is a database again.
@@ -112,14 +135,6 @@ func (s *HistorianService) rowsOf(m message) ([]historyRow, error) {
 		return s.sparkplugRows(m)
 	default:
 		return s.unsRows(m)
-	}
-}
-
-// storeWaiting stores the readings that were left out for coming too soon and
-// turned out to be the last (all of them, at a stop).
-func (s *HistorianService) storeWaiting(all bool) {
-	for _, r := range s.base.due(time.Now(), all) {
-		s.history.add(&r)
 	}
 }
 
@@ -204,7 +219,9 @@ func (s *HistorianService) stop() {
 		defer close(done)
 		<-s.eventsDone
 		s.shards.close()
-		s.storeWaiting(true)
+		// What else stores rows, or tells Redis of them.
+		s.keepers.Wait()
+		s.addAll(s.base.all())
 		s.history.close()
 		s.handOverBaselines()
 	}()

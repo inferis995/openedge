@@ -14,7 +14,7 @@ var registers = [...]float64{math.MaxUint16, math.MaxUint32}
 // shows. Without the largest value it is taken to have wrapped when it was
 // within a tenth of the end of a 16- or 32-bit register. One that goes down
 // by less than a hundredth has done neither: somebody corrected it, or it is
-// a totalizer that comes as an analogue value and trembles.
+// a totalizer that comes as an analog value and trembles.
 func Advance(prev, cur, largest float64) float64 {
 	switch {
 	case math.IsNaN(prev) || math.IsNaN(cur):

@@ -22,6 +22,7 @@ var rome = func() *time.Location {
 	return l
 }()
 
+//nolint:gocritic // a query is a value
 func (f *fixture) file(ids []int, q ExportQuery) (string, Done) {
 	f.t.Helper()
 	tags, missing, err := f.Tags(context.Background(), Caller{Org: 1}, ids)
@@ -92,7 +93,7 @@ func TestCSVForAProgram(t *testing.T) {
 	}
 	for i := range want {
 		for j := range want[i] {
-			if got := rows[i][j]; got != want[i][j] && !(i == 2 && j == 1) {
+			if got := rows[i][j]; got != want[i][j] && (i != 2 || j != 1) {
 				t.Errorf("row %d column %d: %q, want %q", i, j, got, want[i][j])
 			}
 		}
@@ -105,6 +106,7 @@ func TestCSVForAProgram(t *testing.T) {
 	}
 }
 
+//nolint:gocyclo // one file, sheet by sheet
 func TestWorkbook(t *testing.T) {
 	f, from, to := exportFixture(t)
 	f.exec(`INSERT INTO tags (gateway_id, code, alias, data_type, eu_decimals) VALUES (1, '7', 'level', 'REAL', 3)`)
@@ -125,11 +127,11 @@ func TestWorkbook(t *testing.T) {
 	}
 	// (The library does not show the milliseconds; they are in the number.)
 	exact, _ := x.GetRows("Data", excelize.Options{RawCellValue: true})
-	if v, err := strconv.ParseFloat(exact[4][0], 64); err != nil || int64(math.Round(math.Mod(v, 1)*86_400_000)) != 36_000_100 {
+	if v, bad := strconv.ParseFloat(exact[4][0], 64); bad != nil || int64(math.Round(math.Mod(v, 1)*86_400_000)) != 36_000_100 {
 		t.Errorf("%s is not 10:00:00.100", exact[4][0])
 	}
-	if p, err := x.GetPanes("Data"); err != nil || !p.Freeze || p.YSplit != 1 {
-		t.Errorf("%+v %v", p, err)
+	if p, bad := x.GetPanes("Data"); bad != nil || !p.Freeze || p.YSplit != 1 {
+		t.Errorf("%+v %v", p, bad)
 	}
 	gaps, _ := x.GetRows("Gaps")
 	if len(gaps) != 3 || gaps[1][0] != "pump" || gaps[1][2] != "2026-12-23 10:00:20.000" || gaps[1][3] != "2026-12-23 10:01:00.000" || gaps[2][0] != "recipe" {

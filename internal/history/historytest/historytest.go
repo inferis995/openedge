@@ -49,13 +49,13 @@ func New(t testing.TB) *DB {
 	}
 	t.Cleanup(func() { _ = admin.Close() })
 	schema := fmt.Sprintf("hist_test_%d", time.Now().UnixNano())
-	if _, err := admin.ExecContext(ctx, `CREATE SCHEMA `+schema); err != nil {
+	if _, err = admin.ExecContext(ctx, `CREATE SCHEMA `+schema); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		// Again when it met a job of TimescaleDB that was using the tables.
 		for range 50 {
-			if _, err := admin.ExecContext(ctx, `DROP SCHEMA `+schema+` CASCADE`); err == nil {
+			if _, bad := admin.ExecContext(ctx, `DROP SCHEMA `+schema+` CASCADE`); bad == nil {
 				return
 			}
 			time.Sleep(100 * time.Millisecond)
@@ -75,7 +75,10 @@ func New(t testing.TB) *DB {
 	d.Exec(`CREATE TABLE organizations (id SERIAL PRIMARY KEY, name TEXT, timezone TEXT)`)
 	d.Exec(`CREATE TABLE sites (id SERIAL PRIMARY KEY, org_id INT, name TEXT, timezone TEXT)`)
 	d.Exec(`CREATE TABLE areas (id SERIAL PRIMARY KEY, site_id INT, name TEXT)`)
-	d.Exec(`CREATE TABLE gateways (id SERIAL PRIMARY KEY, area_id INT, name TEXT, driver_type TEXT NOT NULL DEFAULT 'S7')`)
+	d.Exec(`CREATE TABLE gateways (id SERIAL PRIMARY KEY, area_id INT, name TEXT, driver_type TEXT NOT NULL DEFAULT 'S7', scan_rate_ms INT NOT NULL DEFAULT 1000)`)
+	d.Exec(`CREATE TABLE assets (id SERIAL PRIMARY KEY, org_id INT, area_id INT, name TEXT, line TEXT, equipment_type TEXT, description TEXT)`)
+	d.Exec(`CREATE TABLE asset_tags (asset_id INT, tag_id INT)`)
+	d.Exec(`CREATE TABLE uns_topic_pins (tag_id INT, topic TEXT)`)
 	d.Exec(`CREATE TABLE user_sites (user_id INT, site_id INT)`)
 	d.Exec(`CREATE TABLE user_areas (user_id INT, area_id INT)`)
 	d.Exec(`CREATE TABLE global_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, description TEXT)`)

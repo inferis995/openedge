@@ -172,12 +172,12 @@ func (s *HistorianService) metricSample(tagInfo *TagInfo, t *sparkplug.TopicInfo
 		p.V, p.Q = nil, bad
 	}
 	// Prefer the metric's own timestamp, then the payload's, then now.
-	p.Ts = s.sampleTime(tagInfo, arrived, metric.Timestamp, payloadTs)
+	p.Ts, _ = s.sampleTime(tagInfo, arrived, metric.Timestamp, payloadTs)
 	if isBirth(t) && p.Q < bad {
 		// The device is back with the value it had: read before it went, and
 		// good again from now on.
-		if last := s.base.get(tagInfo.ID, s.cacheOrRedis()); last.known && last.quality == bad && p.Ts <= last.at {
-			p.Ts = max(arrived, last.at+1)
+		if last := s.base.get(tagInfo.ID, s.cacheOrRedis()); last.known && last.quality == bad && p.Ts <= last.newest() {
+			p.Ts = max(arrived, last.newest()+1)
 		}
 	}
 	return p, true

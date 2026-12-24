@@ -110,10 +110,9 @@ type Done struct {
 
 // record is one row of a file: an instant and the values of its columns.
 type record struct {
-	at     int64
-	tag    int // of a long layout, its index; -1 in a wide one
-	cells  []cell
-	number int64
+	at    int64
+	tag   int // of a long layout, its index; -1 in a wide one
+	cells []cell
 }
 
 // cell is a value to write: a number, a name, or nothing.
@@ -144,6 +143,8 @@ type sheet interface {
 }
 
 // words of the headings.
+//
+//nolint:dupl // the same words in two languages
 var words = map[string]map[string]string{
 	"it": {
 		"time": "Data e ora", "offset": "UTC", "tag": "Tag", "path": "Posizione", "unit": "Unità", "value": "Valore", "state": "Stato", "quality": "Qualità",
@@ -201,6 +202,8 @@ func headings(tags []*Tag) []string {
 
 // Export writes the file. Nothing is left out in silence: what does not fit
 // is an error before the first byte.
+//
+//nolint:gocritic // a copy: what is missing in the request is filled in here
 func (s *Store) Export(ctx context.Context, w io.Writer, tags []*Tag, q ExportQuery) (Done, error) {
 	if err := q.Check(); err != nil {
 		return Done{}, err
@@ -296,78 +299,98 @@ func (s *Store) writeIntervals(ctx context.Context, out sheet, tags []*Tag, q *E
 	if err != nil {
 		return Done{}, err
 	}
-	var (
-		done  Done
-		names = headings(tags)
-		at    = func(sr *Series, f Function, i int) cell {
-			c := sr.Columns[string(f)]
-			if i >= len(c) {
-				return cell{}
-			}
-			if f == First || f == Last || f == Min || f == Max {
-				return sr.Tag.cell(c[i], sr.Texts, q.Labels)
-			}
-			return numberCell(c[i])
-		}
-		times []int64
-	)
+	v := &intervals{out: out, q: q, series: series}
 	for _, sr := range series {
-		if len(sr.Times) > len(times) {
-			times = sr.Times
+		if len(sr.Times) > len(v.times) {
+			v.times = sr.Times
 		}
 	}
 	if q.Layout == "wide" {
-		var cols []column
-		for i, t := range tags {
-			for _, f := range q.Functions {
-				title := names[i]
-				if u := f.Unit(t.Unit); u != "" {
-					title += " [" + u + "]"
-				}
-				if len(q.Functions) > 1 || f != Average {
-					title += " · " + q.word(string(f))
-				}
-				cols = append(cols, column{title: title, decimals: f.decimals(t), numeric: true})
+		err = v.wide(headings(tags))
+	} else {
+		err = v.long()
+	}
+	if err == nil {
+		err = ctx.Err()
+	}
+	return Done{Rows: v.rows}, err
+}
+
+// intervals of a file: the functions of each tag, one row per interval (wide)
+// or per interval and tag (long).
+type intervals struct {
+	out    sheet
+	q      *ExportQuery
+	series []*Series
+	times  []int64
+	rows   int64
+}
+
+func (v *intervals) cell(sr *Series, f Function, i int) cell {
+	c := sr.Columns[string(f)]
+	if i >= len(c) {
+		return cell{}
+	}
+	if f == First || f == Last || f == Min || f == Max {
+		return sr.cell(c[i], sr.Texts, v.q.Labels)
+	}
+	return numberCell(c[i])
+}
+
+func (v *intervals) wide(names []string) error {
+	var cols []column
+	for i, sr := range v.series {
+		for _, f := range v.q.Functions {
+			title := names[i]
+			if u := f.Unit(sr.Unit); u != "" {
+				title += " [" + u + "]"
+			}
+			if len(v.q.Functions) > 1 || f != Average {
+				title += " · " + v.q.word(string(f))
+			}
+			cols = append(cols, column{title: title, decimals: f.decimals(sr.Tag), numeric: true})
+		}
+	}
+	if err := v.out.begin(cols); err != nil {
+		return err
+	}
+	r := &record{tag: -1, cells: make([]cell, len(cols))}
+	for i, t := range v.times {
+		r.at, r.cells = t, r.cells[:0]
+		for _, sr := range v.series {
+			for _, f := range v.q.Functions {
+				r.cells = append(r.cells, v.cell(sr, f, i))
 			}
 		}
-		if err := out.begin(cols); err != nil {
-			return done, err
+		if err := v.out.row(r); err != nil {
+			return err
 		}
-		r := &record{tag: -1, cells: make([]cell, len(cols))}
-		for i, t := range times {
-			r.at, r.cells = t, r.cells[:0]
-			for _, sr := range series {
-				for _, f := range q.Functions {
-					r.cells = append(r.cells, at(sr, f, i))
-				}
-			}
-			if err := out.row(r); err != nil {
-				return done, err
-			}
-			done.Rows++
-		}
-		return done, ctx.Err()
+		v.rows++
 	}
-	cols := []column{{title: q.word("path")}, {title: q.word("tag")}, {title: q.word("unit")}}
-	for _, f := range q.Functions {
-		cols = append(cols, column{title: q.word(string(f)), decimals: -1, numeric: true})
+	return nil
+}
+
+func (v *intervals) long() error {
+	cols := []column{{title: v.q.word("path")}, {title: v.q.word("tag")}, {title: v.q.word("unit")}}
+	for _, f := range v.q.Functions {
+		cols = append(cols, column{title: v.q.word(string(f)), decimals: -1, numeric: true})
 	}
-	if err := out.begin(cols); err != nil {
-		return done, err
+	if err := v.out.begin(cols); err != nil {
+		return err
 	}
-	for i, t := range times {
-		for k, sr := range series {
+	for i, t := range v.times {
+		for k, sr := range v.series {
 			r := &record{at: t, tag: k, cells: []cell{{text: sr.Path, kind: 't'}, {text: sr.Name, kind: 't'}, {text: sr.Unit, kind: 't'}}}
-			for _, f := range q.Functions {
-				r.cells = append(r.cells, at(sr, f, i))
+			for _, f := range v.q.Functions {
+				r.cells = append(r.cells, v.cell(sr, f, i))
 			}
-			if err := out.row(r); err != nil {
-				return done, err
+			if err := v.out.row(r); err != nil {
+				return err
 			}
-			done.Rows++
+			v.rows++
 		}
 	}
-	return done, ctx.Err()
+	return nil
 }
 
 // decimals to show a function's values of a tag with.
@@ -453,116 +476,134 @@ func scanTagged(rows *sql.Rows, tags []*Tag, index map[int]int, x *texts) (int, 
 }
 
 func (s *Store) writeReadings(ctx context.Context, out sheet, tags []*Tag, q *ExportQuery) (Done, error) {
-	var (
-		done  Done
-		x     texts
-		names = headings(tags)
-	)
+	v := &stored{out: out, q: q, tags: tags}
 	// The reading each tag begins the period with.
 	first := make([]*group, len(tags))
 	for i, t := range tags {
-		b, err := s.before(ctx, t, q.Start.UnixMilli(), &x)
+		b, err := s.before(ctx, t, q.Start.UnixMilli(), &v.x)
 		if err != nil {
-			return done, err
+			return v.done, err
 		}
 		first[i] = b
 	}
-	value := func(i int, g *group) cell {
-		if math.IsNaN(g.last) {
-			return cell{kind: 'b'}
-		}
-		return tags[i].cell(g.last, x.names, q.Labels)
-	}
-
+	emit := v.wide
 	if q.Layout == "long" {
-		if err := out.begin([]column{{title: q.word("path")}, {title: q.word("tag")}, {title: q.word("unit")},
-			{title: q.word("value"), decimals: -1, numeric: true}, {title: q.word("state")}, {title: q.word("quality")}}); err != nil {
-			return done, err
-		}
-		emit := func(i int, g *group) error {
-			t := tags[i]
-			r := record{at: g.t1, tag: i, cells: []cell{{text: t.Path, kind: 't'}, {text: t.Name, kind: 't'}, {text: t.Unit, kind: 't'}, {}, {}, {kind: 't'}}}
-			switch {
-			case math.IsNaN(g.last):
-				r.cells[5].text = q.word("bad")
-			case g.uncertain > 0:
-				r.cells[5].text = q.word("uncertain")
-			default:
-				r.cells[5].text = q.word("good")
-			}
-			if !math.IsNaN(g.last) {
-				done.Readings++
-				if !t.Text() {
-					r.cells[3] = numberCell(g.last)
-				}
-				if l := t.label(g.last, x.names); l != "" {
-					r.cells[4] = cell{text: l, kind: 't'}
-				}
-			}
-			done.Rows++
-			return out.row(&r)
+		emit = v.long
+	}
+	if err := v.begin(first); err != nil {
+		return v.done, err
+	}
+	if err := s.eachReading(ctx, tags, q.Start, q.End, &v.x, emit); err != nil {
+		return v.done, err
+	}
+	return v.done, v.flush()
+}
+
+// stored is the readings of a file, as they were stored: one row each (long),
+// or one per instant with a column per tag (wide).
+type stored struct {
+	out     sheet
+	q       *ExportQuery
+	tags    []*Tag
+	x       texts
+	done    Done
+	r       record // of a wide layout, the row being filled
+	pending bool
+}
+
+// begin writes the headings, and the reading each tag begins the period with.
+func (v *stored) begin(first []*group) error {
+	if v.q.Layout == "long" {
+		if err := v.out.begin([]column{{title: v.q.word("path")}, {title: v.q.word("tag")}, {title: v.q.word("unit")},
+			{title: v.q.word("value"), decimals: -1, numeric: true}, {title: v.q.word("state")}, {title: v.q.word("quality")}}); err != nil {
+			return err
 		}
 		for i, g := range first {
 			if g != nil {
-				if err := emit(i, g); err != nil {
-					return done, err
+				if err := v.long(i, g); err != nil {
+					return err
 				}
 			}
 		}
-		return done, s.eachReading(ctx, tags, q.Start, q.End, &x, emit)
+		return nil
 	}
-
-	cols := make([]column, len(tags))
-	for i, t := range tags {
+	cols, names := make([]column, len(v.tags)), headings(v.tags)
+	for i, t := range v.tags {
 		cols[i] = column{title: names[i], decimals: t.Decimals, numeric: !t.Text()}
 		if t.Unit != "" {
 			cols[i].title += " [" + t.Unit + "]"
 		}
 	}
-	if err := out.begin(cols); err != nil {
-		return done, err
-	}
-	// One row per instant, and another one when a tag has two readings in the
-	// same millisecond.
-	r := record{tag: -1, cells: make([]cell, len(tags))}
-	pending := false
-	flush := func() error {
-		if !pending {
-			return nil
-		}
-		done.Rows++
-		if err := out.row(&r); err != nil {
-			return err
-		}
-		clear(r.cells)
-		pending = false
-		return nil
+	if err := v.out.begin(cols); err != nil {
+		return err
 	}
 	// The values the period begins with, all in its first row.
-	r.at = q.Start.UnixMilli()
+	v.r = record{at: v.q.Start.UnixMilli(), tag: -1, cells: make([]cell, len(v.tags))}
 	for i, g := range first {
 		if g != nil {
-			r.cells[i], pending = value(i, g), true
+			v.r.cells[i], v.pending = v.cell(i, g), true
 		}
 	}
-	if err := flush(); err != nil {
-		return done, err
+	return v.flush()
+}
+
+func (v *stored) cell(i int, g *group) cell {
+	if math.IsNaN(g.last) {
+		return cell{kind: 'b'}
 	}
-	if err := s.eachReading(ctx, tags, q.Start, q.End, &x, func(i int, g *group) error {
-		if g.t0 != r.at || r.cells[i].kind != 0 {
-			if err := flush(); err != nil {
-				return err
-			}
+	return v.tags[i].cell(g.last, v.x.names, v.q.Labels)
+}
+
+func (v *stored) long(i int, g *group) error {
+	t := v.tags[i]
+	r := record{at: g.t1, tag: i, cells: []cell{{text: t.Path, kind: 't'}, {text: t.Name, kind: 't'}, {text: t.Unit, kind: 't'}, {}, {}, {kind: 't'}}}
+	switch {
+	case math.IsNaN(g.last):
+		r.cells[5].text = v.q.word("bad")
+	case g.uncertain > 0:
+		r.cells[5].text = v.q.word("uncertain")
+	default:
+		r.cells[5].text = v.q.word("good")
+	}
+	if !math.IsNaN(g.last) {
+		v.done.Readings++
+		if !t.Text() {
+			r.cells[3] = numberCell(g.last)
 		}
-		r.at, r.cells[i], pending = g.t0, value(i, g), true
-		if !math.IsNaN(g.last) {
-			done.Readings++
+		if l := t.label(g.last, v.x.names); l != "" {
+			r.cells[4] = cell{text: l, kind: 't'}
 		}
+	}
+	v.done.Rows++
+	return v.out.row(&r)
+}
+
+// wide adds a reading to the row of its instant, and begins another row when a
+// tag has two readings in the same millisecond.
+func (v *stored) wide(i int, g *group) error {
+	if g.t0 != v.r.at || v.r.cells[i].kind != 0 {
+		if err := v.flush(); err != nil {
+			return err
+		}
+	}
+	v.r.at, v.r.cells[i], v.pending = g.t0, v.cell(i, g), true
+	if !math.IsNaN(g.last) {
+		v.done.Readings++
+	}
+	return nil
+}
+
+func (v *stored) flush() error {
+	if !v.pending {
 		return nil
-	}); err != nil {
-		return done, err
 	}
-	return done, flush()
+	v.done.Rows++
+	if err := v.out.row(&v.r); err != nil {
+		return err
+	}
+	clear(v.r.cells)
+	v.pending = false
+	return nil
 }
 
 // csvFile writes comma separated values, or whatever separates them where the

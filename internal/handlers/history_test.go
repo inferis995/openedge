@@ -47,7 +47,7 @@ func newHistoryAPI(t *testing.T) *historyAPI {
 	d := historytest.New(t)
 	d.Exec(`CREATE TABLE alarm_definitions (id SERIAL PRIMARY KEY, tag_id INT, alarm_type TEXT, threshold FLOAT8, enabled BOOL DEFAULT true)`)
 	d.Exec(`CREATE TABLE system_events (id BIGSERIAL, time TIMESTAMPTZ NOT NULL, gateway_id INT, status TEXT, message TEXT)`)
-	d.Exec(`CREATE TABLE audit_logs (user_id INT, username TEXT, action TEXT, ip_address TEXT, user_agent TEXT, details JSONB, success BOOL, org_id INT)`)
+	d.Exec(`CREATE TABLE audit_logs (user_id INT, username TEXT, action TEXT, ip_address TEXT, user_agent TEXT, details JSONB, success BOOL, org_id INT, created_at TIMESTAMP)`)
 	d.Exec(`CREATE TABLE users (id INT PRIMARY KEY, username TEXT, full_name TEXT)`)
 	d.Exec(`CREATE TABLE trend_views (id SERIAL PRIMARY KEY, org_id INT, name TEXT, query TEXT, created_by INT, updated_at TIMESTAMPTZ DEFAULT now(), UNIQUE (org_id, name))`)
 	d.Exec(`UPDATE organizations SET timezone = 'Europe/Rome' WHERE id = 1`)
@@ -188,7 +188,7 @@ func TestHistoryRefusals(t *testing.T) {
 		a.refused(anna, "GET", p+"?tag_ids=1&tz=Europe/Roma", nil, http.StatusBadRequest, "time_zone")
 		a.refused(anna, "GET", p+"?tag_ids=1&start=soon", nil, http.StatusBadRequest, "period")
 		a.refused(anna, "GET", p+"?tag_ids=1&start=now&end=now-1h", nil, http.StatusBadRequest, "period")
-		a.refused(anna, "GET", p+"?tag_ids=1&strat=now-1h", nil, http.StatusBadRequest, "bad_request")
+		a.refused(anna, "GET", p+"?tag_ids=1&begin=now-1h", nil, http.StatusBadRequest, "bad_request")
 	}
 	a.refused(anna, "GET", "/api/history/query?tag_ids=1&mode=interval&functions=count(*)", nil, http.StatusBadRequest, "bad_request")
 	a.refused(anna, "GET", "/api/history/query?tag_ids=1&interval=1s&start=now-30d", nil, http.StatusBadRequest, "too_many_intervals")
@@ -257,7 +257,7 @@ func TestExportFiles(t *testing.T) {
 
 	var n int
 	for range 50 { // the record is written beside the answer
-		if err := a.QueryRow(`SELECT count(*) FROM audit_logs WHERE action = 'history.export' AND username = 'anna' AND org_id = 1`).Scan(&n); err != nil {
+		if err := a.QueryRowContext(t.Context(), `SELECT count(*) FROM audit_logs WHERE action = 'history.export' AND username = 'anna' AND org_id = 1`).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		if n == 3 {

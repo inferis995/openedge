@@ -15,6 +15,8 @@ import (
 
 // How a tag is stored is written through the tag API and a sheet, and goes to
 // a box, without losing any of it.
+//
+//nolint:gocyclo // one tag, setting by setting
 func TestHowATagIsStored(t *testing.T) {
 	a := newHistoryAPI(t)
 	h := NewTagsHandler(a.DB.DB, nil, nil)

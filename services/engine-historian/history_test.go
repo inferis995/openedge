@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ralph/industrial-edge-middleware/internal/history/historytest"
+	"github.com/ralph/industrial-edge-middleware/internal/uns"
 )
 
 // The rows in the database.
@@ -103,7 +104,7 @@ func TestTheLinkOfAGateway(t *testing.T) {
 	from := time.Now().Add(-time.Hour).Truncate(time.Second)
 	start := func(cache valueCache) *HistorianService {
 		s := historian(t, nil)
-		s.cache, s.db, s.shutdown = cache, d.DB, make(chan struct{})
+		s.cache, s.db, s.uns, s.shutdown = cache, d.DB, uns.NewDirectory(d.DB), make(chan struct{})
 		s.history = testWriter(d.DB, nil)
 		s.history.start()
 		return s
@@ -120,7 +121,7 @@ func TestTheLinkOfAGateway(t *testing.T) {
 	}
 	for id := 1; id <= 3; id++ {
 		tag := &TagInfo{ID: id, Historize: id != 2, DataType: "REAL"}
-		s.addAll(s.offer(tag, MQTTPayload{V: 5.0, Ts: from.UnixMilli(), Q: 0}, "mqtt", from.UnixMilli()))
+		s.addAll(s.offer(tag, MQTTPayload{V: 5.0, Ts: from.UnixMilli(), Q: 0}, "mqtt", &message{At: from.UnixMilli()}))
 	}
 	health("sys/health/1/1", "online", 1)
 	health("sys/health/1/1", "offline", 10)
@@ -128,9 +129,11 @@ func TestTheLinkOfAGateway(t *testing.T) {
 	health("sys/health/1/1", "error", 25)
 	health("sys/health/2/1", "online", 26) // of an organization that is not the gateway's
 	health("sys/health/1/1", "online", 30)
-	if err := s.resumeValues(1, from.Add(30*time.Second)); err != nil {
+	rows, err := s.resumeValues(linkKey{1, 1}, from.Add(30*time.Second))
+	if err != nil {
 		t.Fatal(err)
 	}
+	s.addAll(rows)
 	health("sys/health/1/1", "online", 90)
 	s.history.close()
 	if err := s.base.save(store); err != nil {
