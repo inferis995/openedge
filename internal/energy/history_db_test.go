@@ -168,6 +168,45 @@ func TestLongestDay(t *testing.T) {
 	near(t, "the evening before", amounts(t, svc, "2026-10-24", "2026-10-25")[power].Quantity, 20, 1e-9)
 }
 
+// A day of half past, in Kolkata (+05:30): a power, a meter read every eight
+// hours and a setpoint nobody has touched for a week.
+func TestDayInAHalfHourZone(t *testing.T) {
+	loc, err := time.LoadLocation("Asia/Kolkata")
+	if err != nil {
+		t.Skip("no tzdata")
+	}
+	day := time.Date(2026, 12, 21, 0, 0, 0, 0, loc) // a Monday
+	at := func(hour float64) time.Time { return day.Add(time.Duration(hour * float64(time.Hour))) }
+	h, svc := plant(t, &clock{at(60)})
+	h.Exec(`UPDATE report_settings SET timezone = 'Asia/Kolkata'`)
+	power := saveMeter(t, svc, &Meter{Name: "power", TagID: ip(3), Mode: ModePower, Multiplier: 4})
+	count := saveMeter(t, svc, &Meter{Name: "counter", TagID: ip(1)})
+	setpoint := 2
+	v, err := svc.Store.SaveVariable(context.Background(), 1, &Variable{Name: "setpoint", Source: VarTag, TagID: &setpoint, Aggregate: "avg"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Put(2, at(-7*24), 75)
+	h.Put(3, at(-3), 1)
+	h.Put(3, at(19.25), 0) // F1 ends at 19
+	for x := -2.0; x <= 30; x += 8 {
+		h.Put(1, at(x), 1000+10*(x+2))
+	}
+	h.Refresh()
+	compute(t, svc, "2026-12-21", "2026-12-21")
+	a := amounts(t, svc, "2026-12-21", "2026-12-22")
+	near(t, "power", a[power].Quantity, 19.25*4, 1e-9)
+	near(t, "power, F1", a[power].ByBand["F1"], 11*4, 1e-9)
+	near(t, "power, F2", a[power].ByBand["F2"], 1.25*4, 1e-9)
+	near(t, "counter", a[count].Quantity, 240, 1e-9)
+	near(t, "counter, F1", a[count].ByBand["F1"], 110, 1e-9)
+	series, err := svc.Store.variableSeries(context.Background(), 1, []int{v.ID}, Period{From: "2026-12-21", To: "2026-12-22"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	near(t, "the setpoint", series[v.ID]["2026-12-21"], 75, 1e-9)
+}
+
 // Readings that arrive late, and readings that are no longer there.
 func TestLateAndGone(t *testing.T) {
 	loc := rome(t)
