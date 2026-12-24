@@ -56,7 +56,7 @@ const SequenceRunPage = () => {
     return (
         <div className="space-y-4">
             <PageHeader title={t('sequences.run.title', { id: run.id, name: run.definition.name })} icon={ListOrdered}
-                secondaryActions={<Button variant="ghost" asChild><Link to="/sequences"><ArrowLeft size={16} className="mr-1" />{t('sequences.run.back')}</Link></Button>}>
+                secondaryActions={<Button variant="ghost" asChild><Link to="/sequences"><ArrowLeft size={16} />{t('sequences.run.back')}</Link></Button>}>
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                     <StatusBadge tone={RUN_TONE[run.status]} pulse={run.status === 'running'}>{t(`sequences.run.status.${run.status}`)}</StatusBadge>
                     <span className="text-muted-foreground">{t('sequences.run.started')} {formatTime(run.started_at, i18n.language)} · {run.source}</span>
@@ -70,15 +70,15 @@ const SequenceRunPage = () => {
                 <div className="flex flex-wrap gap-2">
                     {run.status === 'running' && run.phase === 'confirm' && (
                         <Button onClick={() => command.mutate('confirm')} disabled={command.isPending}>
-                            <CheckCircle2 size={16} className="mr-1" />{t('sequences.run.confirm')}</Button>
+                            <CheckCircle2 size={16} />{t('sequences.run.confirm')}</Button>
                     )}
                     {run.status === 'running' && <Button variant="outline" onClick={() => command.mutate('hold')} disabled={command.isPending}>
-                        <Pause size={16} className="mr-1" />{t('sequences.run.hold')}</Button>}
+                        <Pause size={16} />{t('sequences.run.hold')}</Button>}
                     {run.status === 'held' && <Button onClick={() => command.mutate('resume')} disabled={command.isPending}>
-                        <Play size={16} className="mr-1" />{t('sequences.run.resume')}</Button>}
+                        <Play size={16} />{t('sequences.run.resume')}</Button>}
                     <Button variant="destructive" disabled={command.isPending} onClick={async () => {
                         if (await confirmAction({ title: t('sequences.seq.abort_confirm', { name: run.definition.name }), destructive: true })) command.mutate('abort');
-                    }}><Square size={16} className="mr-1" />{t('sequences.run.abort')}</Button>
+                    }}><Square size={16} />{t('sequences.run.abort')}</Button>
                 </div>
             )}
             {run.status === 'running' && run.phase === 'confirm' && current && (

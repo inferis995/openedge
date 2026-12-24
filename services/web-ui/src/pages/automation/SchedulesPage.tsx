@@ -156,18 +156,18 @@ function ScheduleDetail({ id }: { id: number }) {
                         breadcrumbs={[{ label: t('auto.schedules_title'), to: '/automation' }, { label: s.name }]}
                         secondaryActions={isAdmin && (
                             <>
-                                <Button variant="outline" size="sm" className="gap-1" onClick={() => setEditing(true)}><Pencil size={16} />{t('common.edit')}</Button>
-                                <Button variant="outline" size="sm" className="gap-1" onClick={async () => {
+                                <Button variant="outline" size="sm" onClick={() => setEditing(true)}><Pencil size={16} />{t('common.edit')}</Button>
+                                <Button variant="outline" size="sm" onClick={async () => {
                                     if (await confirmAction({ title: t('auto.delete_schedule', { name: s.name }), destructive: true })) del.mutate();
                                 }}><Trash2 size={16} />{t('common.delete')}</Button>
                             </>
                         )}
                         actions={
                             <div className="flex gap-2">
-                                <Button variant="outline" className="gap-1" onClick={() => apply.mutate()} disabled={apply.isPending || !s.now.in_force}><Play size={16} />{t('auto.apply_now')}</Button>
+                                <Button variant="outline" onClick={() => apply.mutate()} disabled={apply.isPending || !s.now.in_force}><Play size={16} />{t('auto.apply_now')}</Button>
                                 {s.override
-                                    ? <Button className="gap-1" onClick={() => cancel.mutate()} disabled={cancel.isPending}><RotateCcw size={16} />{t('auto.override_cancel')}</Button>
-                                    : <Button className="gap-1" onClick={() => setOverriding(true)}><Hand size={16} />{t('auto.override')}</Button>}
+                                    ? <Button onClick={() => cancel.mutate()} disabled={cancel.isPending}><RotateCcw size={16} />{t('auto.override_cancel')}</Button>
+                                    : <Button onClick={() => setOverriding(true)}><Hand size={16} />{t('auto.override')}</Button>}
                             </div>
                         }>
                         <div className="flex flex-wrap gap-2 text-sm">
@@ -258,7 +258,7 @@ export default function SchedulesPage() {
     return (
         <div className="space-y-4">
             <PageHeader title={t('auto.schedules_title')} icon={CalendarClock} description={t('auto.schedules_hint')}
-                actions={isAdmin && <Button className="gap-1" onClick={() => setCreating(true)}><Plus size={16} />{t('auto.new_schedule')}</Button>} />
+                actions={isAdmin && <Button onClick={() => setCreating(true)}><Plus size={16} />{t('auto.new_schedule')}</Button>} />
             <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()} skeleton="cards">
                 {rows.length === 0 ? <EmptyState icon={CalendarClock} title={t('auto.no_schedules')} description={t('auto.no_schedules_hint')} /> : (
                     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">

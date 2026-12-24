@@ -530,7 +530,7 @@ const ProfileEditor = ({
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose} disabled={saving}>{tr('common.cancel')}</Button>
                     <Button onClick={handleSave} disabled={saving}>
-                        {saving && <Loader2 size={16} className="mr-1 animate-spin" />}
+                        {saving && <Loader2 size={16} className="animate-spin" />}
                         {initial ? tr('oeeProfiles.save_changes') : tr('oeeProfiles.create_profile')}
                     </Button>
                 </DialogFooter>
@@ -614,11 +614,11 @@ const OEEProfilesPage = () => {
                 <div className="flex items-center gap-2 shrink-0">
                     <Link to="/tv/oee" target="_blank">
                         <Button variant="outline" size="sm" title={tr('oeeProfiles.tv_mode_hint')}>
-                            <Monitor size={16} className="mr-1.5" /> {tr('oeeProfiles.tv_mode')}
+                            <Monitor size={16} className=".5" /> {tr('oeeProfiles.tv_mode')}
                         </Button>
                     </Link>
                     <Button onClick={() => { setEditing(null); setEditorOpen(true); }} size="sm">
-                        <Plus size={16} className="mr-1.5" /> {tr('oeeProfiles.new_profile')}
+                        <Plus size={16} className=".5" /> {tr('oeeProfiles.new_profile')}
                     </Button>
                 </div>
                 </>}
@@ -653,7 +653,7 @@ const OEEProfilesPage = () => {
                                 {(profiles?.length ?? 0) > 0 && (
                                     <Button variant="outline" size="sm"
                                         onClick={() => oeeApi.exportCSV('profiles', {}).catch(() => toast.error(tr('oeeProfiles.export_failed')))}>
-                                        <Download size={16} className="mr-1" /> CSV
+                                        <Download size={16} /> CSV
                                     </Button>
                                 )}
                             </div>
@@ -665,7 +665,7 @@ const OEEProfilesPage = () => {
                                 <ErrorState error={profilesError} onRetry={() => void refetchProfiles()} />
                             ) : (profiles?.length ?? 0) === 0 ? (
                                 <EmptyState icon={Gauge} title={tr('oeeProfiles.empty')} description={tr('oeeProfiles.empty_hint')} className="rounded-md border border-dashed"
-                                    action={<Button size="sm" onClick={() => { setEditing(null); setEditorOpen(true); }}><Plus size={16} className="mr-1.5" /> {tr('oeeProfiles.new_profile')}</Button>} />
+                                    action={<Button size="sm" onClick={() => { setEditing(null); setEditorOpen(true); }}><Plus size={16} className=".5" /> {tr('oeeProfiles.new_profile')}</Button>} />
                             ) : (
                                 <div className="space-y-2">
                                     {(profiles ?? []).map((p) => (
@@ -759,7 +759,7 @@ const HistoryTab = ({ profiles }: { profiles: OEEProfile[] }) => {
                             to: now.toISOString().split('T')[0],
                         }).catch(() => toast.error(tr('oeeProfiles.export_failed')));
                     }}>
-                    <Download size={16} className="mr-1" /> {tr('oeeProfiles.export_csv')}
+                    <Download size={16} /> {tr('oeeProfiles.export_csv')}
                 </Button>
             </div>
 
@@ -806,7 +806,7 @@ const ByShiftTab = ({ profiles }: { profiles: OEEProfile[] }) => {
                             to: now.toISOString().split('T')[0],
                         }).catch(() => toast.error(tr('oeeProfiles.export_failed')));
                     }}>
-                    <Download size={16} className="mr-1" /> {tr('oeeProfiles.export_csv')}
+                    <Download size={16} /> {tr('oeeProfiles.export_csv')}
                 </Button>
             </div>
 
@@ -866,7 +866,7 @@ const LossesTab = ({ profiles }: { profiles: OEEProfile[] }) => {
                                 to: now.toISOString().split('T')[0],
                             }).catch(() => toast.error(tr('oeeProfiles.export_failed')));
                         }}>
-                        <Download size={16} className="mr-1" /> {tr('oeeProfiles.export_csv')}
+                        <Download size={16} /> {tr('oeeProfiles.export_csv')}
                     </Button>
                 )}
             </div>

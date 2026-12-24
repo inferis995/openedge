@@ -241,12 +241,12 @@ export default function SetupWizardPage() {
     const grouped = useMemo(() => FAMILIES.map((f) => [f, DRIVERS.filter((d) => d.family === f)] as const), []);
 
     const nextButton = (label: string, onClick: () => void, enabled: boolean) => (
-        <Button onClick={onClick} disabled={!enabled || busy} className="gap-2" data-testid="wizard-next">
+        <Button onClick={onClick} disabled={!enabled || busy} data-testid="wizard-next">
             {busy && <Loader2 size={16} className="animate-spin" aria-hidden />} {label}
         </Button>
     );
     const backButton = idx > 0 && step !== 'done' && (
-        <Button variant="ghost" onClick={back} disabled={busy} className="gap-2">
+        <Button variant="ghost" onClick={back} disabled={busy}>
             <ArrowLeft size={16} aria-hidden /> {t('common.back')}
         </Button>
     );
@@ -406,7 +406,7 @@ export default function SetupWizardPage() {
                             {backButton}
                             <div className="flex flex-wrap gap-2">
                                 {info?.test && (
-                                    <Button variant="outline" onClick={() => void saveAndTest()} disabled={!gatewayReady || busy} className="gap-2">
+                                    <Button variant="outline" onClick={() => void saveAndTest()} disabled={!gatewayReady || busy}>
                                         {busy && <Loader2 size={16} className="animate-spin" aria-hidden />}
                                         {gateway && savedSig === sig ? t('setup.retest') : t('setup.connect')}
                                     </Button>

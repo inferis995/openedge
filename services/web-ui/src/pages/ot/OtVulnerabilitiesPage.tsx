@@ -78,8 +78,8 @@ export default function OtVulnerabilitiesPage() {
             <PageHeader title={t('ota.vuln.title')} icon={ShieldAlert} description={t('ota.vuln.help')} secondaryActions={<>
                 <OrgPicker />
                 <ReportButton org={org} />
-                {writer && <Button variant="outline" size="sm" onClick={() => rematch.mutate()} disabled={rematch.isPending}><RefreshCw className="mr-1 size-4" aria-hidden />{t('ota.vuln.rematch')}</Button>}
-            </>} actions={writer ? <Button size="sm" onClick={() => setImporting(true)}><FileJson className="mr-1 size-4" aria-hidden />{t('ota.adv.import')}</Button> : undefined} />
+                {writer && <Button variant="outline" size="sm" onClick={() => rematch.mutate()} disabled={rematch.isPending}><RefreshCw className="size-4" aria-hidden />{t('ota.vuln.rematch')}</Button>}
+            </>} actions={writer ? <Button size="sm" onClick={() => setImporting(true)}><FileJson className="size-4" aria-hidden />{t('ota.adv.import')}</Button> : undefined} />
             <KpiGrid>
                 <KpiTile label={t('ota.vuln.kpi_suggested')} value={String(all.filter((m) => m.status === 'suggested').length)} help={t('ota.vuln.kpi_suggested_help')} />
                 <KpiTile label={t('ota.vuln.kpi_confirmed')} value={String(all.filter((m) => m.status === 'confirmed').length)} />

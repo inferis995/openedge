@@ -16,10 +16,10 @@ export default function NotFoundPage() {
                 </p>
             </div>
             <div className="flex gap-3">
-                <Button variant="outline" onClick={() => navigate(-1)} className="gap-2">
+                <Button variant="outline" onClick={() => navigate(-1)}>
                     <MoveLeft className="size-4" /> {t('common.back')}
                 </Button>
-                <Button onClick={() => navigate('/')} className="gap-2">
+                <Button onClick={() => navigate('/')}>
                     <Home className="size-4" /> {t('nav.dashboard')}
                 </Button>
             </div>

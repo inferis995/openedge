@@ -75,7 +75,7 @@ export function ReportButton({ org }: { org: number }) {
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" disabled={busy}><Download className="mr-1 size-4" aria-hidden />{t('ota.report')}</Button>
+                <Button variant="outline" size="sm" disabled={busy}><Download className="size-4" aria-hidden />{t('ota.report')}</Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
                 <DropdownMenuItem onClick={() => void get('pdf', lang)}>PDF</DropdownMenuItem>

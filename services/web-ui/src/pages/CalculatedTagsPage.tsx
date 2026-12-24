@@ -143,7 +143,7 @@ const CalculatedTagsPage = () => {
                 icon={Calculator}
                 description={t('calcPage.subtitle')}
                 actions={isAdmin && (
-                    <Button onClick={openCreate} className="gap-2" disabled={areas.length === 0} data-testid="calc-new"
+                    <Button onClick={openCreate} disabled={areas.length === 0} data-testid="calc-new"
                         title={areas.length === 0 ? t('coreTables.calc.need_area') : undefined}>
                         <Plus size={16} aria-hidden /> {t('calcPage.new')}
                     </Button>
@@ -156,7 +156,7 @@ const CalculatedTagsPage = () => {
                 <div className="rounded-lg border bg-card">
                     <EmptyState icon={Calculator} title={t('coreTables.calc.empty_title')} description={t('coreTables.calc.empty_desc')}
                         action={isAdmin && areas.length > 0 ? (
-                            <Button onClick={openCreate} className="gap-2"><Wand2 size={16} aria-hidden /> {t('coreTables.calc.empty_cta')}</Button>
+                            <Button onClick={openCreate}><Wand2 size={16} aria-hidden /> {t('coreTables.calc.empty_cta')}</Button>
                         ) : undefined} />
                 </div>
             ) : (

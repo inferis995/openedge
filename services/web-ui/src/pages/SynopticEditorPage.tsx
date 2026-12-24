@@ -82,7 +82,7 @@ function TagCombobox({
         <div className="grid gap-1">
             <Input
                 placeholder={tr('synopticEditor.search_tag')}
-                className="h-10 sm:h-8 text-xs"
+                className="h-10 sm:h-8"
                 value={filter}
                 onChange={e => setFilter(e.target.value)}
             />
@@ -946,7 +946,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                 <div className="flex items-center gap-2">
                     {isEdit ? (
                         <>
-                            <Button variant="outline" size="sm" className="gap-1" onClick={() => navigate(`/synoptics/${synoptic.id}`)}>
+                            <Button variant="outline" size="sm" onClick={() => navigate(`/synoptics/${synoptic.id}`)}>
                                 <Monitor size={16} /> {tr('synopticEditor.preview')}
                             </Button>
                             {saveStatus === 'ok' && (
@@ -965,7 +965,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                     >{tr('synopticEditor.reload')}</button>
                                 </div>
                             )}
-                            <Button size="sm" className="gap-1" onClick={handleSave} disabled={isSaving}>
+                            <Button size="sm" onClick={handleSave} disabled={isSaving}>
                                 {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />} {tr('common.save')}
                             </Button>
                         </>
@@ -981,7 +981,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                 {wsConnected ? tr('synopticEditor.live') : tr('synopticEditor.offline')}
                             </span>
                             <Button variant="outline" size="sm"
-                                className="sm:hidden gap-1"
+                                className="sm:hidden"
                                 onClick={() => setMobileList(v => !v)}>
                                 {mobileList ? <LayoutTemplate size={16} /> : <ListIcon size={16} />}
                                 {mobileList ? tr('synopticEditor.show_diagram') : tr('synopticEditor.show_values')}
@@ -1003,7 +1003,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                 <Maximize2 size={16} />
                             </Button>
                             {isAdmin() && (
-                                <Button variant="outline" size="sm" className="gap-1" onClick={() => navigate(`/synoptics/${synoptic.id}/edit`)}>
+                                <Button variant="outline" size="sm" onClick={() => navigate(`/synoptics/${synoptic.id}/edit`)}>
                                     <Pencil size={16} /> {tr('common.edit')}
                                 </Button>
                             )}
@@ -1236,7 +1236,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                                 return sorted.map(w => { const r = { ...w, y: Math.round(cur) }; cur += w.h + gap; return r; });
                                             }},
                                         ].map(({ icon, title, distribute }) => (
-                                            <Button key={title} variant="outline" size="sm" className="h-9 sm:h-7 text-xs gap-1 w-full" title={title}
+                                            <Button key={title} variant="outline" size="sm" className="sm:h-7 w-full" title={title}
                                                 disabled={selectedIds.length < 3}
                                                 onClick={() => {
                                                     const sel = widgets.filter(w => selectedIds.includes(w.id));
@@ -1253,7 +1253,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                         ))}
                                     </div>
                                 </div>
-                                <Button variant="destructive" size="sm" className="w-full gap-1"
+                                <Button variant="destructive" size="sm" className="w-full"
                                     onClick={() => removeWidgets(selectedIds)}>
                                     <Trash2 size={16} /> {tr('synopticEditor.delete_selected')}
                                 </Button>
@@ -1263,7 +1263,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                 <p className="text-xs text-muted-foreground">{tr('synopticEditor.select_hint')}</p>
                                 <div className="grid gap-2">
                                     <Label className="text-xs">{tr('synopticEditor.page_name')}</Label>
-                                    <Input className="h-10 sm:h-8 text-xs" value={synoptic.name}
+                                    <Input className="h-10 sm:h-8" value={synoptic.name}
                                         onChange={e => setSynoptic({ ...synoptic, name: e.target.value })} />
                                 </div>
                                 <div className="grid gap-2">
@@ -1418,7 +1418,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                             ))}
                                         </div>
                                         <Input
-                                            className="h-10 sm:h-8 text-xs"
+                                            className="h-10 sm:h-8"
                                             placeholder={tr('synopticEditor.html_new_prop')}
                                             onKeyDown={e => {
                                                 if (e.key !== 'Enter') return;
@@ -1437,18 +1437,18 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
 
                                 <div className="grid gap-1">
                                     <Label className="text-xs">{tr('synopticEditor.label')}</Label>
-                                    <Input className="h-10 sm:h-8 text-xs" value={selected.label || ''} onChange={e => patchWidget(selected.id, { label: e.target.value })} />
+                                    <Input className="h-10 sm:h-8" value={selected.label || ''} onChange={e => patchWidget(selected.id, { label: e.target.value })} />
                                 </div>
 
                                 {(selected.type === 'value') && (
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.unit')}</Label>
-                                            <Input className="h-10 sm:h-8 text-xs" value={String(selected.config?.unit ?? '')} onChange={e => patchConfig(selected.id, { unit: e.target.value })} />
+                                            <Input className="h-10 sm:h-8" value={String(selected.config?.unit ?? '')} onChange={e => patchConfig(selected.id, { unit: e.target.value })} />
                                         </div>
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.decimals')}</Label>
-                                            <Input className="h-10 sm:h-8 text-xs" type="number" value={selected.config?.decimals ?? 1} onChange={e => patchConfig(selected.id, { decimals: Math.min(10, Math.max(0, Math.trunc(numOr(e.target.value, 0)))) })} />
+                                            <Input className="h-10 sm:h-8" type="number" value={selected.config?.decimals ?? 1} onChange={e => patchConfig(selected.id, { decimals: Math.min(10, Math.max(0, Math.trunc(numOr(e.target.value, 0)))) })} />
                                         </div>
                                     </div>
                                 )}
@@ -1456,7 +1456,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                 {selected.type === 'value' && (
                                     <div className="grid gap-1">
                                         <Label className="text-xs">{tr('synopticEditor.font_size_px')}</Label>
-                                        <Input className="h-10 sm:h-8 text-xs" type="number" value={selected.config?.fontSize ?? 22}
+                                        <Input className="h-10 sm:h-8" type="number" value={selected.config?.fontSize ?? 22}
                                             onChange={e => patchConfig(selected.id, { fontSize: parseInt(e.target.value) || 22 })} />
                                     </div>
                                 )}
@@ -1465,11 +1465,11 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                         <div className="grid gap-1">
                                             <Label className="text-xs">Min</Label>
-                                            <Input className="h-10 sm:h-8 text-xs" type="number" value={selected.config?.min ?? 0} onChange={e => patchConfig(selected.id, { min: numOr(e.target.value, 0) })} />
+                                            <Input className="h-10 sm:h-8" type="number" value={selected.config?.min ?? 0} onChange={e => patchConfig(selected.id, { min: numOr(e.target.value, 0) })} />
                                         </div>
                                         <div className="grid gap-1">
                                             <Label className="text-xs">Max</Label>
-                                            <Input className="h-10 sm:h-8 text-xs" type="number" value={selected.config?.max ?? 100} onChange={e => patchConfig(selected.id, { max: numOr(e.target.value, 100) })} />
+                                            <Input className="h-10 sm:h-8" type="number" value={selected.config?.max ?? 100} onChange={e => patchConfig(selected.id, { max: numOr(e.target.value, 100) })} />
                                         </div>
                                     </div>
                                 )}
@@ -1487,7 +1487,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                         <Label className="text-xs">{tr('synopticEditor.shape')}</Label>
                                         <Select value={String(selected.config?.pipeShape ?? 'straight')}
                                             onValueChange={v => patchConfig(selected.id, { pipeShape: v })}>
-                                            <SelectTrigger className="h-10 sm:h-8 text-xs"><SelectValue /></SelectTrigger>
+                                            <SelectTrigger className="h-10 sm:h-8"><SelectValue /></SelectTrigger>
                                             <SelectContent>
                                                 <SelectItem value="straight">{tr('synopticEditor.pipe_straight')}</SelectItem>
                                                 <SelectItem value="corner">{tr('synopticEditor.pipe_corner')}</SelectItem>
@@ -1502,11 +1502,11 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.value_on')}</Label>
-                                            <Input className="h-10 sm:h-8 text-xs" type="number" value={selected.config?.writeValue ?? 1} onChange={e => patchConfig(selected.id, { writeValue: parseFloat(e.target.value) })} />
+                                            <Input className="h-10 sm:h-8" type="number" value={selected.config?.writeValue ?? 1} onChange={e => patchConfig(selected.id, { writeValue: parseFloat(e.target.value) })} />
                                         </div>
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.value_off')}</Label>
-                                            <Input className="h-10 sm:h-8 text-xs" type="number" value={selected.config?.writeOffValue ?? 0} onChange={e => patchConfig(selected.id, { writeOffValue: parseFloat(e.target.value) })} />
+                                            <Input className="h-10 sm:h-8" type="number" value={selected.config?.writeOffValue ?? 0} onChange={e => patchConfig(selected.id, { writeOffValue: parseFloat(e.target.value) })} />
                                         </div>
                                     </div>
                                 )}
@@ -1531,11 +1531,11 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.warn_above')}</Label>
-                                            <Input className="h-10 sm:h-8 text-xs" type="number" value={selected.config?.warnAbove ?? ''} onChange={e => patchConfig(selected.id, { warnAbove: e.target.value === '' ? undefined : parseFloat(e.target.value) })} />
+                                            <Input className="h-10 sm:h-8" type="number" value={selected.config?.warnAbove ?? ''} onChange={e => patchConfig(selected.id, { warnAbove: e.target.value === '' ? undefined : parseFloat(e.target.value) })} />
                                         </div>
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.crit_above')}</Label>
-                                            <Input className="h-10 sm:h-8 text-xs" type="number" value={selected.config?.critAbove ?? ''} onChange={e => patchConfig(selected.id, { critAbove: e.target.value === '' ? undefined : parseFloat(e.target.value) })} />
+                                            <Input className="h-10 sm:h-8" type="number" value={selected.config?.critAbove ?? ''} onChange={e => patchConfig(selected.id, { critAbove: e.target.value === '' ? undefined : parseFloat(e.target.value) })} />
                                         </div>
                                     </div>
                                 )}
@@ -1543,7 +1543,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                 {(selected.type === 'indicator' || selected.type === 'pump' || selected.type === 'valve' || selected.type === 'motor' || selected.type === 'button' || BINARY_SYMBOLS.includes(selected.type)) && (
                                     <div className="grid gap-1">
                                         <Label className="text-xs">{tr('synopticEditor.on_value')}</Label>
-                                        <Input className="h-10 sm:h-8 text-xs" type="number" value={selected.config?.onValue ?? 1} onChange={e => patchConfig(selected.id, { onValue: numOr(e.target.value, 1) })} />
+                                        <Input className="h-10 sm:h-8" type="number" value={selected.config?.onValue ?? 1} onChange={e => patchConfig(selected.id, { onValue: numOr(e.target.value, 1) })} />
                                     </div>
                                 )}
 
@@ -1557,7 +1557,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                 {selected.type === 'label' && (
                                     <div className="grid gap-1">
                                         <Label className="text-xs">{tr('synopticEditor.font_size')}</Label>
-                                        <Input className="h-10 sm:h-8 text-xs" type="number" value={selected.config?.fontSize ?? 16} onChange={e => patchConfig(selected.id, { fontSize: parseInt(e.target.value) || 16 })} />
+                                        <Input className="h-10 sm:h-8" type="number" value={selected.config?.fontSize ?? 16} onChange={e => patchConfig(selected.id, { fontSize: parseInt(e.target.value) || 16 })} />
                                     </div>
                                 )}
 
@@ -1580,7 +1580,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                     <div className="space-y-1 pt-1 border-t">
                                         <div className="flex items-center justify-between">
                                             <Label className="text-xs">{tr('synopticEditor.color_bands')}</Label>
-                                            <Button variant="ghost" size="sm" className="h-9 sm:h-6 px-1 text-xs"
+                                            <Button variant="ghost" size="sm" className="sm:h-6"
                                                 onClick={() => {
                                                     const bands = [...((selected.config?.colorBands as Array<{above:number;color:string}>) ?? []), { above: 0, color: '#10b981' }];
                                                     patchConfig(selected.id, { colorBands: bands });
@@ -1596,7 +1596,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                                         patchConfig(selected.id, { colorBands: bands });
                                                     }} />
                                                 <span className="text-xs text-muted-foreground">≥</span>
-                                                <Input type="number" className="h-9 sm:h-6 text-xs flex-1" value={band.above}
+                                                <Input type="number" className="sm:h-6 flex-1" value={band.above}
                                                     onChange={e => {
                                                         const bands = [...((selected.config?.colorBands as Array<{above:number;color:string}>) ?? [])];
                                                         bands[i] = { ...bands[i], above: parseFloat(e.target.value) || 0 };
@@ -1618,11 +1618,11 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                             <div className="grid gap-1">
                                                 <Label className="text-xs">{tr('synopticEditor.prefix')}</Label>
-                                                <Input className="h-10 sm:h-8 text-xs" value={String(selected.config?.prefix ?? '')} onChange={e => patchConfig(selected.id, { prefix: e.target.value || undefined })} />
+                                                <Input className="h-10 sm:h-8" value={String(selected.config?.prefix ?? '')} onChange={e => patchConfig(selected.id, { prefix: e.target.value || undefined })} />
                                             </div>
                                             <div className="grid gap-1">
                                                 <Label className="text-xs">{tr('synopticEditor.no_data_text')}</Label>
-                                                <Input className="h-10 sm:h-8 text-xs" value={String(selected.config?.noDataText ?? '')} placeholder="—" onChange={e => patchConfig(selected.id, { noDataText: e.target.value || undefined })} />
+                                                <Input className="h-10 sm:h-8" value={String(selected.config?.noDataText ?? '')} placeholder="—" onChange={e => patchConfig(selected.id, { noDataText: e.target.value || undefined })} />
                                             </div>
                                         </div>
                                         <div className="grid gap-1">
@@ -1649,7 +1649,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                     <div className="space-y-2 pt-1 border-t">
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.arc_width')}</Label>
-                                            <Input className="h-10 sm:h-8 text-xs" type="number" value={selected.config?.arcWidth ?? 9} onChange={e => patchConfig(selected.id, { arcWidth: parseInt(e.target.value) || 9 })} />
+                                            <Input className="h-10 sm:h-8" type="number" value={selected.config?.arcWidth ?? 9} onChange={e => patchConfig(selected.id, { arcWidth: parseInt(e.target.value) || 9 })} />
                                         </div>
                                         <div className="flex items-center gap-2">
                                             <input type="checkbox" id="show-ticks" checked={!!selected.config?.showTicks} onChange={e => patchConfig(selected.id, { showTicks: e.target.checked })} />
@@ -1672,7 +1672,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.orientation')}</Label>
                                             <Select value={String(selected.config?.tankOrientation ?? 'vertical')} onValueChange={v => patchConfig(selected.id, { tankOrientation: v })}>
-                                                <SelectTrigger className="h-10 sm:h-8 text-xs"><SelectValue /></SelectTrigger>
+                                                <SelectTrigger className="h-10 sm:h-8"><SelectValue /></SelectTrigger>
                                                 <SelectContent>
                                                     <SelectItem value="vertical">{tr('synopticEditor.vertical')}</SelectItem>
                                                     <SelectItem value="horizontal">{tr('synopticEditor.horizontal')}</SelectItem>
@@ -1701,7 +1701,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                             <div className="grid gap-1">
                                                 <Label className="text-xs">{tr('synopticEditor.spin_speed')}</Label>
                                                 <Select value={String(selected.config?.spinSpeed ?? 'normal')} onValueChange={v => patchConfig(selected.id, { spinSpeed: v })}>
-                                                    <SelectTrigger className="h-10 sm:h-8 text-xs"><SelectValue /></SelectTrigger>
+                                                    <SelectTrigger className="h-10 sm:h-8"><SelectValue /></SelectTrigger>
                                                     <SelectContent>
                                                         <SelectItem value="slow">{tr('synopticEditor.speed_slow')}</SelectItem>
                                                         <SelectItem value="normal">{tr('synopticEditor.speed_normal')}</SelectItem>
@@ -1719,7 +1719,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.valve_type')}</Label>
                                             <Select value={String(selected.config?.valveType ?? 'butterfly')} onValueChange={v => patchConfig(selected.id, { valveType: v })}>
-                                                <SelectTrigger className="h-10 sm:h-8 text-xs"><SelectValue /></SelectTrigger>
+                                                <SelectTrigger className="h-10 sm:h-8"><SelectValue /></SelectTrigger>
                                                 <SelectContent>
                                                     <SelectItem value="butterfly">{tr('synopticEditor.valve_butterfly')}</SelectItem>
                                                     <SelectItem value="gate">{tr('synopticEditor.valve_gate')}</SelectItem>
@@ -1745,7 +1745,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                             <div className="grid gap-1">
                                                 <Label className="text-xs">{tr('synopticEditor.coil_type')}</Label>
                                                 <Select value={String(selected.config?.coilType ?? 'heating')} onValueChange={v => patchConfig(selected.id, { coilType: v })}>
-                                                    <SelectTrigger className="h-10 sm:h-8 text-xs"><SelectValue /></SelectTrigger>
+                                                    <SelectTrigger className="h-10 sm:h-8"><SelectValue /></SelectTrigger>
                                                     <SelectContent>
                                                         <SelectItem value="heating">{tr('synopticEditor.coil_heating')}</SelectItem>
                                                         <SelectItem value="cooling">{tr('synopticEditor.coil_cooling')}</SelectItem>
@@ -1769,7 +1769,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.duct_type')}</Label>
                                             <Select value={String(selected.config?.ductType ?? 'supply')} onValueChange={v => patchConfig(selected.id, { ductType: v })}>
-                                                <SelectTrigger className="h-10 sm:h-8 text-xs"><SelectValue /></SelectTrigger>
+                                                <SelectTrigger className="h-10 sm:h-8"><SelectValue /></SelectTrigger>
                                                 <SelectContent>
                                                     <SelectItem value="supply">{tr('synopticEditor.duct_supply')}</SelectItem>
                                                     <SelectItem value="extract">{tr('synopticEditor.duct_extract')}</SelectItem>
@@ -1799,7 +1799,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.shape')}</Label>
                                             <Select value={String(selected.config?.buttonShape ?? 'rounded')} onValueChange={v => patchConfig(selected.id, { buttonShape: v })}>
-                                                <SelectTrigger className="h-10 sm:h-8 text-xs"><SelectValue /></SelectTrigger>
+                                                <SelectTrigger className="h-10 sm:h-8"><SelectValue /></SelectTrigger>
                                                 <SelectContent>
                                                     <SelectItem value="rounded">{tr('synopticEditor.shape_rounded')}</SelectItem>
                                                     <SelectItem value="rect">{tr('synopticEditor.shape_rect')}</SelectItem>
@@ -1810,7 +1810,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.icon')}</Label>
                                             <Select value={String(selected.config?.buttonIcon ?? '')} onValueChange={v => patchConfig(selected.id, { buttonIcon: v || undefined })}>
-                                                <SelectTrigger className="h-10 sm:h-8 text-xs"><SelectValue placeholder={tr('synopticEditor.icon_none')} /></SelectTrigger>
+                                                <SelectTrigger className="h-10 sm:h-8"><SelectValue placeholder={tr('synopticEditor.icon_none')} /></SelectTrigger>
                                                 <SelectContent>
                                                     <SelectItem value="">{tr('synopticEditor.icon_none')}</SelectItem>
                                                     <SelectItem value="play">{tr('synopticEditor.icon_play')}</SelectItem>
@@ -1822,13 +1822,13 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                         </div>
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.confirm_text')}</Label>
-                                            <Input className="h-10 sm:h-8 text-xs" value={String(selected.config?.confirmText ?? '')} placeholder={tr('synopticWidget.confirm_default')} onChange={e => patchConfig(selected.id, { confirmText: e.target.value || undefined })} />
+                                            <Input className="h-10 sm:h-8" value={String(selected.config?.confirmText ?? '')} placeholder={tr('synopticWidget.confirm_default')} onChange={e => patchConfig(selected.id, { confirmText: e.target.value || undefined })} />
                                         </div>
                                         <div className="grid gap-1 pt-1 border-t">
                                             <Label className="text-xs">{tr('synopticEditor.navigate_to')}</Label>
                                             <Select value={String(selected.config?.navigateSynopticId ?? 'none')}
                                                 onValueChange={v => patchConfig(selected.id, { navigateSynopticId: v === 'none' ? undefined : Number(v) })}>
-                                                <SelectTrigger className="h-10 sm:h-8 text-xs"><SelectValue placeholder={tr('synopticEditor.navigate_none')} /></SelectTrigger>
+                                                <SelectTrigger className="h-10 sm:h-8"><SelectValue placeholder={tr('synopticEditor.navigate_none')} /></SelectTrigger>
                                                 <SelectContent>
                                                     <SelectItem value="none">{tr('synopticEditor.navigate_none')}</SelectItem>
                                                     {synopticList.filter(s => s.id !== Number(id)).map(s => (
@@ -1846,7 +1846,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.text_align')}</Label>
                                             <Select value={String(selected.config?.textAlign ?? 'center')} onValueChange={v => patchConfig(selected.id, { textAlign: v })}>
-                                                <SelectTrigger className="h-10 sm:h-8 text-xs"><SelectValue /></SelectTrigger>
+                                                <SelectTrigger className="h-10 sm:h-8"><SelectValue /></SelectTrigger>
                                                 <SelectContent>
                                                     <SelectItem value="left">{tr('synopticEditor.align_left')}</SelectItem>
                                                     <SelectItem value="center">{tr('synopticEditor.text_center')}</SelectItem>
@@ -1891,7 +1891,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                                 <div className="grid gap-1">
                                                     <Label className="text-xs">{tr('synopticEditor.flow_direction')}</Label>
                                                     <Select value={String(selected.config?.flowDirection ?? 'right')} onValueChange={v => patchConfig(selected.id, { flowDirection: v })}>
-                                                        <SelectTrigger className="h-10 sm:h-8 text-xs"><SelectValue /></SelectTrigger>
+                                                        <SelectTrigger className="h-10 sm:h-8"><SelectValue /></SelectTrigger>
                                                         <SelectContent>
                                                             <SelectItem value="right">{tr('synopticEditor.dir_right')}</SelectItem>
                                                             <SelectItem value="left">{tr('synopticEditor.dir_left')}</SelectItem>
@@ -1908,7 +1908,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                         )}
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.pipe_width')}</Label>
-                                            <Input className="h-10 sm:h-8 text-xs" type="number" value={selected.config?.strokeWidth ?? 20} onChange={e => patchConfig(selected.id, { strokeWidth: parseInt(e.target.value) || 20 })} />
+                                            <Input className="h-10 sm:h-8" type="number" value={selected.config?.strokeWidth ?? 20} onChange={e => patchConfig(selected.id, { strokeWidth: parseInt(e.target.value) || 20 })} />
                                         </div>
                                     </div>
                                 )}
@@ -1930,12 +1930,12 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                         </div>
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.image_url')}</Label>
-                                            <Input className="h-10 sm:h-8 text-xs" placeholder="https://..." value={String(selected.config?.imageUrl ?? '')} onChange={e => patchConfig(selected.id, { imageUrl: e.target.value || undefined })} />
+                                            <Input className="h-10 sm:h-8" placeholder="https://..." value={String(selected.config?.imageUrl ?? '')} onChange={e => patchConfig(selected.id, { imageUrl: e.target.value || undefined })} />
                                         </div>
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.image_fit')}</Label>
                                             <Select value={String(selected.config?.imageObjectFit ?? 'fill')} onValueChange={v => patchConfig(selected.id, { imageObjectFit: v })}>
-                                                <SelectTrigger className="h-10 sm:h-8 text-xs"><SelectValue /></SelectTrigger>
+                                                <SelectTrigger className="h-10 sm:h-8"><SelectValue /></SelectTrigger>
                                                 <SelectContent>
                                                     <SelectItem value="fill">{tr('synopticEditor.fit_fill')}</SelectItem>
                                                     <SelectItem value="contain">{tr('synopticEditor.fit_contain')}</SelectItem>
@@ -1945,7 +1945,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                         </div>
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.opacity')}</Label>
-                                            <Input className="h-10 sm:h-8 text-xs" type="number" min={0} max={100} value={selected.config?.opacity ?? 100} onChange={e => patchConfig(selected.id, { opacity: parseInt(e.target.value) || 100 })} />
+                                            <Input className="h-10 sm:h-8" type="number" min={0} max={100} value={selected.config?.opacity ?? 100} onChange={e => patchConfig(selected.id, { opacity: parseInt(e.target.value) || 100 })} />
                                         </div>
                                     </div>
                                 )}
@@ -1955,12 +1955,12 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                     <div className="grid gap-2">
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.font_size_px')}</Label>
-                                            <Input className="h-10 sm:h-8 text-xs" type="number" value={selected.config?.fontSize ?? 22} onChange={e => patchConfig(selected.id, { fontSize: parseInt(e.target.value) || 22 })} />
+                                            <Input className="h-10 sm:h-8" type="number" value={selected.config?.fontSize ?? 22} onChange={e => patchConfig(selected.id, { fontSize: parseInt(e.target.value) || 22 })} />
                                         </div>
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.clock_format')}</Label>
                                             <Select value={selected.config?.clockFormat ?? '24h'} onValueChange={v => patchConfig(selected.id, { clockFormat: v })}>
-                                                <SelectTrigger className="h-10 sm:h-8 text-xs"><SelectValue /></SelectTrigger>
+                                                <SelectTrigger className="h-10 sm:h-8"><SelectValue /></SelectTrigger>
                                                 <SelectContent>
                                                     <SelectItem value="24h">{tr('synopticEditor.clock_24h')}</SelectItem>
                                                     <SelectItem value="12h">{tr('synopticEditor.clock_12h')}</SelectItem>
@@ -1975,7 +1975,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                             <Label className="text-xs">{tr('synopticEditor.text_color')}</Label>
                                             <div className="flex gap-2 items-center">
                                                 <input type="color" value={selected.config?.color ?? '#e2e8f0'} onChange={e => patchConfig(selected.id, { color: e.target.value })} className="h-10 sm:h-8 w-10 rounded border border-input cursor-pointer" />
-                                                <Input className="h-10 sm:h-8 text-xs flex-1" value={selected.config?.color ?? '#e2e8f0'} onChange={e => patchConfig(selected.id, { color: e.target.value })} />
+                                                <Input className="h-10 sm:h-8 flex-1" value={selected.config?.color ?? '#e2e8f0'} onChange={e => patchConfig(selected.id, { color: e.target.value })} />
                                             </div>
                                         </div>
                                     </div>
@@ -1986,29 +1986,29 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                     <div className="grid gap-2">
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.font_size_px')}</Label>
-                                            <Input className="h-10 sm:h-8 text-xs" type="number" value={selected.config?.fontSize ?? 22} onChange={e => patchConfig(selected.id, { fontSize: parseInt(e.target.value) || 22 })} />
+                                            <Input className="h-10 sm:h-8" type="number" value={selected.config?.fontSize ?? 22} onChange={e => patchConfig(selected.id, { fontSize: parseInt(e.target.value) || 22 })} />
                                         </div>
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.unit_long')}</Label>
-                                            <Input className="h-10 sm:h-8 text-xs" placeholder={tr('synopticEditor.unit_placeholder')} value={selected.config?.unit ?? ''} onChange={e => patchConfig(selected.id, { unit: e.target.value })} />
+                                            <Input className="h-10 sm:h-8" placeholder={tr('synopticEditor.unit_placeholder')} value={selected.config?.unit ?? ''} onChange={e => patchConfig(selected.id, { unit: e.target.value })} />
                                         </div>
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.decimals')}</Label>
-                                            <Input className="h-10 sm:h-8 text-xs" type="number" min={0} max={6} value={selected.config?.decimals ?? 2} onChange={e => { const d = parseInt(e.target.value, 10); patchConfig(selected.id, { decimals: Number.isNaN(d) ? 2 : Math.min(6, Math.max(0, d)) }); }} />
+                                            <Input className="h-10 sm:h-8" type="number" min={0} max={6} value={selected.config?.decimals ?? 2} onChange={e => { const d = parseInt(e.target.value, 10); patchConfig(selected.id, { decimals: Number.isNaN(d) ? 2 : Math.min(6, Math.max(0, d)) }); }} />
                                         </div>
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                             <div className="grid gap-1">
                                                 <Label className="text-xs">Min</Label>
-                                                <Input className="h-10 sm:h-8 text-xs" type="number" placeholder="—" value={selected.config?.spMin ?? ''} onChange={e => patchConfig(selected.id, { spMin: e.target.value === '' ? undefined : parseFloat(e.target.value) })} />
+                                                <Input className="h-10 sm:h-8" type="number" placeholder="—" value={selected.config?.spMin ?? ''} onChange={e => patchConfig(selected.id, { spMin: e.target.value === '' ? undefined : parseFloat(e.target.value) })} />
                                             </div>
                                             <div className="grid gap-1">
                                                 <Label className="text-xs">Max</Label>
-                                                <Input className="h-10 sm:h-8 text-xs" type="number" placeholder="—" value={selected.config?.spMax ?? ''} onChange={e => patchConfig(selected.id, { spMax: e.target.value === '' ? undefined : parseFloat(e.target.value) })} />
+                                                <Input className="h-10 sm:h-8" type="number" placeholder="—" value={selected.config?.spMax ?? ''} onChange={e => patchConfig(selected.id, { spMax: e.target.value === '' ? undefined : parseFloat(e.target.value) })} />
                                             </div>
                                         </div>
                                         <div className="grid gap-1">
                                             <Label className="text-xs">{tr('synopticEditor.sp_step')}</Label>
-                                            <Input className="h-10 sm:h-8 text-xs" type="number" min={0} step="any" placeholder="1" value={selected.config?.spStep ?? ''} onChange={e => patchConfig(selected.id, { spStep: e.target.value === '' ? undefined : parseFloat(e.target.value) })} />
+                                            <Input className="h-10 sm:h-8" type="number" min={0} step="any" placeholder="1" value={selected.config?.spStep ?? ''} onChange={e => patchConfig(selected.id, { spStep: e.target.value === '' ? undefined : parseFloat(e.target.value) })} />
                                         </div>
                                         <div className="flex items-center gap-2">
                                             <input type="checkbox" id="sp-confirm-write" checked={!!selected.config?.confirmWrite} onChange={e => patchConfig(selected.id, { confirmWrite: e.target.checked })} />
@@ -2027,7 +2027,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
 
                                 {/* Z-order */}
                                 <div className="flex gap-1 pt-1 border-t">
-                                    <Button variant="outline" size="sm" className="flex-1 h-9 sm:h-7 text-xs"
+                                    <Button variant="outline" size="sm" className="flex-1 sm:h-7"
                                         onClick={() => setWidgets(prev => {
                                             const idx = prev.findIndex(w => w.id === selected.id);
                                             if (idx <= 0) return prev;
@@ -2036,7 +2036,7 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                             // Undoable, like every other edit.
                                             return next;
                                         })}>↓ {tr('synopticEditor.send_backward')}</Button>
-                                    <Button variant="outline" size="sm" className="flex-1 h-9 sm:h-7 text-xs"
+                                    <Button variant="outline" size="sm" className="flex-1 sm:h-7"
                                         onClick={() => setWidgets(prev => {
                                             const idx = prev.findIndex(w => w.id === selected.id);
                                             if (idx >= prev.length - 1) return prev;
@@ -2049,23 +2049,23 @@ const SynopticEditorPage = ({ mode }: { mode: 'view' | 'edit' }) => {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                     <div className="grid gap-1">
                                         <Label className="text-xs">{tr('synopticEditor.width')}</Label>
-                                        <Input className="h-10 sm:h-8 text-xs" type="number" value={selected.w} onChange={e => patchWidget(selected.id, { w: Math.max(SNAP, Math.round(numOr(e.target.value, selected.w))) })} />
+                                        <Input className="h-10 sm:h-8" type="number" value={selected.w} onChange={e => patchWidget(selected.id, { w: Math.max(SNAP, Math.round(numOr(e.target.value, selected.w))) })} />
                                     </div>
                                     <div className="grid gap-1">
                                         <Label className="text-xs">{tr('synopticEditor.height')}</Label>
-                                        <Input className="h-10 sm:h-8 text-xs" type="number" value={selected.h} onChange={e => patchWidget(selected.id, { h: Math.max(SNAP, Math.round(numOr(e.target.value, selected.h))) })} />
+                                        <Input className="h-10 sm:h-8" type="number" value={selected.h} onChange={e => patchWidget(selected.id, { h: Math.max(SNAP, Math.round(numOr(e.target.value, selected.h))) })} />
                                     </div>
                                     <div className="grid gap-1">
                                         <Label className="text-xs">X</Label>
-                                        <Input className="h-10 sm:h-8 text-xs" type="number" value={selected.x} onChange={e => patchWidget(selected.id, { x: parseInt(e.target.value) || 0 })} />
+                                        <Input className="h-10 sm:h-8" type="number" value={selected.x} onChange={e => patchWidget(selected.id, { x: parseInt(e.target.value) || 0 })} />
                                     </div>
                                     <div className="grid gap-1">
                                         <Label className="text-xs">Y</Label>
-                                        <Input className="h-10 sm:h-8 text-xs" type="number" value={selected.y} onChange={e => patchWidget(selected.id, { y: parseInt(e.target.value) || 0 })} />
+                                        <Input className="h-10 sm:h-8" type="number" value={selected.y} onChange={e => patchWidget(selected.id, { y: parseInt(e.target.value) || 0 })} />
                                     </div>
                                     <div className="grid gap-1 col-span-2">
                                         <Label className="text-xs">{tr('synopticEditor.rotation')}</Label>
-                                        <Input className="h-10 sm:h-8 text-xs" type="number" value={selected.rotation ?? 0} onChange={e => patchWidget(selected.id, { rotation: parseInt(e.target.value) || 0 })} />
+                                        <Input className="h-10 sm:h-8" type="number" value={selected.rotation ?? 0} onChange={e => patchWidget(selected.id, { rotation: parseInt(e.target.value) || 0 })} />
                                     </div>
                                 </div>
                             </div>

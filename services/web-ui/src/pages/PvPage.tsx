@@ -53,7 +53,7 @@ function PlantCard({ p, isAdmin }: { p: Plant; isAdmin: boolean }) {
                     <span className="text-xs font-normal text-muted-foreground">{n(p.peak_power_kwp, 2)} kWp</span>
                     <span className="ml-auto flex items-center gap-2">
                         <Select value={period} onValueChange={setPeriod}>
-                            <SelectTrigger className="h-9 w-32" aria-label={t('vx.period')}><SelectValue /></SelectTrigger>
+                            <SelectTrigger className="w-32" aria-label={t('vx.period')}><SelectValue /></SelectTrigger>
                             <SelectContent>{Object.keys(DAYS).map(k => <SelectItem key={k} value={k}>{t(`utility.pv.period.${k}`)}</SelectItem>)}</SelectContent>
                         </Select>
                         {isAdmin && (
@@ -135,7 +135,7 @@ export default function PvPage() {
         return <div className="p-6 text-sm text-muted-foreground">{t('utility.select_org')}</div>;
     }
     const list = plants.data ?? [];
-    const newButton = isAdmin ? <Button className="gap-1" onClick={() => setOpen(true)}><Plus className="size-4" />{t('utility.pv.new')}</Button> : undefined;
+    const newButton = isAdmin ? <Button onClick={() => setOpen(true)}><Plus className="size-4" />{t('utility.pv.new')}</Button> : undefined;
     return (
         <div className="space-y-6">
             <PageHeader title={t('utility.pv.title')} icon={Sun} description={t('utility.pv.subtitle')} actions={newButton} />

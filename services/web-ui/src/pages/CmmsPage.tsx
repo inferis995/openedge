@@ -126,10 +126,10 @@ export default function CmmsPage() {
                 icon={ClipboardList}
                 description={t('vx.cmms.help')}
                 secondaryActions={<>
-                    <Button asChild size="sm" variant="outline" className="gap-1"><Link to="/cmms/assets"><Wrench className="size-4" />{t('bld.cmms.assets')}</Link></Button>
-                    <Button asChild size="sm" variant="outline" className="gap-1"><Link to="/cmms/parts"><Package className="size-4" />{t('bld.cmms.parts')}</Link></Button>
+                    <Button asChild size="sm" variant="outline"><Link to="/cmms/assets"><Wrench className="size-4" />{t('bld.cmms.assets')}</Link></Button>
+                    <Button asChild size="sm" variant="outline"><Link to="/cmms/parts"><Package className="size-4" />{t('bld.cmms.parts')}</Link></Button>
                 </>}
-                actions={<Button size="sm" onClick={() => setCreating(true)}><Plus className="mr-1 size-4" />{t('bld.cmms.new')}</Button>}
+                actions={<Button size="sm" onClick={() => setCreating(true)}><Plus className="size-4" />{t('bld.cmms.new')}</Button>}
             />
             <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
                 <Tile label={t('bld.cmms.backlog')} value={String(k?.backlog.open ?? '—')} period={t('vx.now')} help={t('vx.cmms.kpi.backlog')} />
@@ -153,7 +153,7 @@ export default function CmmsPage() {
                 {rows.length === 0 ? (
                     <EmptyState icon={ClipboardList} title={search ? t('vx.cmms.no_match') : onlyActive ? t('vx.cmms.none_active') : t('vx.cmms.empty')}
                         description={search ? undefined : t('vx.cmms.empty_hint')}
-                        action={!search ? <Button size="sm" onClick={() => setCreating(true)}><Plus className="mr-1 size-4" />{t('bld.cmms.new')}</Button> : undefined} />
+                        action={!search ? <Button size="sm" onClick={() => setCreating(true)}><Plus className="size-4" />{t('bld.cmms.new')}</Button> : undefined} />
                 ) : (
                     <>
                         <div className="overflow-x-auto rounded-md border">

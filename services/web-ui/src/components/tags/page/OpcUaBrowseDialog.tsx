@@ -142,13 +142,13 @@ export function OpcUaBrowseDialog({ open, onOpenChange, gatewayId, onPick }: {
                                                 <Button
                                                     size="sm"
                                                     variant="outline"
-                                                    className="text-xs border-[#c8e600]/50 text-[#4a5500] dark:text-[#c8e600] hover:bg-[#c8e600]/10"
+                                                    className="border-[#c8e600]/50 text-[#4a5500] dark:text-[#c8e600] hover:bg-[#c8e600]/10"
                                                     onClick={(e) => {
                                                         e.stopPropagation();
                                                         handleAddNodeAsTag(node);
                                                     }}
                                                 >
-                                                    <Plus size={16} className="mr-1" /> {tr('tagsPage.add_as_tag')}
+                                                    <Plus size={16} /> {tr('tagsPage.add_as_tag')}
                                                 </Button>
                                             </>
                                         )}

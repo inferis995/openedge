@@ -173,7 +173,7 @@ export function TagAlarmsTab({ tagId, dataType, onSave }: Props) {
                 <p className="text-sm text-muted-foreground">
                     {t('tagAlarms.intro')}
                 </p>
-                <Button onClick={addAlarm} size="sm" variant="outline" className="gap-2 shrink-0 self-start sm:self-auto">
+                <Button onClick={addAlarm} size="sm" variant="outline" className="shrink-0 self-start sm:self-auto">
                     <Plus size={16} /> {t('tagAlarms.add')}
                 </Button>
             </div>

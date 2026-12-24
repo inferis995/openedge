@@ -125,7 +125,7 @@ function DefectCatalog({ manager }: { manager: boolean }) {
                                         {SIX_M.map((m) => <option key={m} value={m}>{t(`qnc.six_m.${m}`)}</option>)}</NativeSelect></TableCell>
                                     <TableCell><NativeSelect aria-label={t('qnc.severity_field')} value={draft.severity} onChange={(e) => setDraft({ ...draft, severity: e.target.value as Severity })}>
                                         {SEVERITIES.map((m) => <option key={m} value={m}>{t(`qnc.severity.${m}`)}</option>)}</NativeSelect></TableCell>
-                                    <TableCell className="text-right"><Button size="sm" className="gap-1" disabled={!draft.code || !draft.name || save.isPending} onClick={() => save.mutate(draft)}>
+                                    <TableCell className="text-right"><Button size="sm" disabled={!draft.code || !draft.name || save.isPending} onClick={() => save.mutate(draft)}>
                                         <Plus className="size-4" aria-hidden />{t('qnc.add')}</Button></TableCell>
                                 </TableRow>
                             )}

@@ -377,10 +377,10 @@ const TagsPage = () => {
             action={isAdmin() ? (
                 gatewayPicked ? (
                     <div className="flex flex-wrap justify-center gap-2">
-                        <Button className="gap-2" onClick={() => setIsImportOpen(true)}>
+                        <Button onClick={() => setIsImportOpen(true)}>
                             <FileSpreadsheet size={16} aria-hidden /> {tr('coreTables.tags.import_first')}
                         </Button>
-                        <Button variant="outline" className="gap-2" onClick={() => openForm(null)}>
+                        <Button variant="outline" onClick={() => openForm(null)}>
                             <Plus size={16} aria-hidden /> {tr('tagsPage.add')}
                         </Button>
                     </div>
@@ -405,7 +405,7 @@ const TagsPage = () => {
                     <>
                         <Popover>
                             <PopoverTrigger asChild>
-                                <Button variant="outline" className="gap-2" disabled={!gatewayPicked} title={pickFirst ?? tr('common.export')} aria-label={tr('common.export')}>
+                                <Button variant="outline" disabled={!gatewayPicked} title={pickFirst ?? tr('common.export')} aria-label={tr('common.export')}>
                                     <Download size={16} aria-hidden /> <span className="hidden sm:inline">{tr('common.export')}</span>
                                 </Button>
                             </PopoverTrigger>
@@ -422,18 +422,18 @@ const TagsPage = () => {
                                 ))}
                             </PopoverContent>
                         </Popover>
-                        <Button variant="outline" className="gap-2" onClick={() => setIsImportOpen(true)} disabled={!gatewayPicked} title={pickFirst ?? tr('common.import')} aria-label={tr('common.import')}>
+                        <Button variant="outline" onClick={() => setIsImportOpen(true)} disabled={!gatewayPicked} title={pickFirst ?? tr('common.import')} aria-label={tr('common.import')}>
                             <Upload size={16} aria-hidden /> <span className="hidden sm:inline">{tr('common.import')}</span>
                         </Button>
                         {selectedGatewayDriverType === 'OPC_UA' && (
-                            <Button variant="outline" className="gap-2" onClick={() => setIsBrowseOpen(true)}>
+                            <Button variant="outline" onClick={() => setIsBrowseOpen(true)}>
                                 <Database size={16} aria-hidden /> {tr('tagsPage.browse_server')}
                             </Button>
                         )}
                     </>
                 )}
                 actions={canExport && (
-                    <Button className="gap-2" onClick={() => openForm(null)} disabled={!gatewayPicked} title={pickFirst}>
+                    <Button onClick={() => openForm(null)} disabled={!gatewayPicked} title={pickFirst}>
                         <Plus size={16} aria-hidden /> {tr('tagsPage.add')}
                     </Button>
                 )}
@@ -445,7 +445,7 @@ const TagsPage = () => {
                 searchPlaceholder={tr('tagsPage.search_placeholder')}
                 filters={<>
                     <Select value={selectedGatewayId} onValueChange={setSelectedGatewayId}>
-                        <SelectTrigger className="h-9 w-[calc(50vw-1.5rem)] sm:w-56" aria-label={tr('tagsPage.filter_gateway')}>
+                        <SelectTrigger className="w-[calc(50vw-1.5rem)] sm:w-56" aria-label={tr('tagsPage.filter_gateway')}>
                             <SelectValue placeholder={tr('tagsPage.filter_gateway')} />
                         </SelectTrigger>
                         <SelectContent>
@@ -454,7 +454,7 @@ const TagsPage = () => {
                         </SelectContent>
                     </Select>
                     <Select value={filterDriverType} onValueChange={setFilterDriverType}>
-                        <SelectTrigger className="h-9 w-[calc(50vw-1.5rem)] sm:w-44" aria-label={tr('tagsPage.all_drivers')}>
+                        <SelectTrigger className="w-[calc(50vw-1.5rem)] sm:w-44" aria-label={tr('tagsPage.all_drivers')}>
                             <SelectValue placeholder={tr('tagsPage.all_drivers')} />
                         </SelectTrigger>
                         <SelectContent>
@@ -492,7 +492,7 @@ const TagsPage = () => {
                     );
                 })}
                 {filtersActive && (
-                    <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={clearFilters}>
+                    <Button variant="ghost" size="sm" onClick={clearFilters}>
                         <X size={16} aria-hidden /> {tr('tagsPage.clear_filters')}
                     </Button>
                 )}
@@ -502,11 +502,11 @@ const TagsPage = () => {
             {selectedTagIds.length > 0 && (
                 <div role="region" aria-label={tr('coreTables.tags.bulk')} className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/60 p-2">
                     <span className="px-2 text-sm font-medium">{tr('tagsPage.selected', { count: selectedTagIds.length })}</span>
-                    <Button variant="outline" size="sm" onClick={() => void handleBatchDelete()} className="gap-1 text-destructive hover:text-destructive">
+                    <Button variant="outline" size="sm" onClick={() => void handleBatchDelete()} className="text-destructive hover:text-destructive">
                         <Trash2 size={16} aria-hidden /> {tr('tagsPage.delete_selected')}
                     </Button>
                     <div className="flex-1" />
-                    <Button variant="ghost" size="sm" onClick={() => setSelectedTagIds([])} className="gap-1">
+                    <Button variant="ghost" size="sm" onClick={() => setSelectedTagIds([])}>
                         <X size={16} aria-hidden /> {tr('coreTables.tags.clear_selection')}
                     </Button>
                 </div>

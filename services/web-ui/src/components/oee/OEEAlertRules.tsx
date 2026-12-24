@@ -86,7 +86,7 @@ export const OEEAlertRules = ({ profiles }: Props) => {
                     </p>
                 </div>
                 <Button onClick={() => { setEditing(null); setEditorOpen(true); }} size="sm">
-                    <Plus size={16} className="mr-1" /> {t('oee.new_rule')}
+                    <Plus size={16} /> {t('oee.new_rule')}
                 </Button>
             </div>
 
@@ -372,7 +372,7 @@ const AlertRuleEditor = ({
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose} disabled={saving}>{t('common.cancel')}</Button>
                     <Button onClick={handleSave} disabled={saving}>
-                        {saving && <Loader2 size={16} className="mr-1 animate-spin" />}
+                        {saving && <Loader2 size={16} className="animate-spin" />}
                         {t('common.save')}
                     </Button>
                 </DialogFooter>

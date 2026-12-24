@@ -199,7 +199,7 @@ const RecipesPage = () => {
                 description={tr('recipes.subtitle')}
                 actions={<>
                 {isAdmin() && (
-                    <Button className="gap-2" onClick={openCreate}>
+                    <Button onClick={openCreate}>
                         <Plus size={16} /> {tr('recipes.new')}
                     </Button>
                 )}

@@ -156,9 +156,9 @@ export function RiskDialog({ org, risk, scales, threats, writer, onClose, onSave
                                 <option value="">{t('otrisk.link_cm')}</option>
                                 {(opts.data ?? []).map((o, i) => <option key={`${o.kind}${o.ref}`} value={i}>{t(`otrisk.cmkind.${o.kind}`)}: {o.label} {o.detail ? `(${o.detail})` : ''} · {o.status}</option>)}
                             </NativeSelect>
-                            <Input className="h-9 w-64" placeholder={t('otrisk.manual_cm')} aria-label={t('otrisk.manual_cm')} value={newCm} onChange={(e) => setNewCm(e.target.value)} />
+                            <Input className="w-64" placeholder={t('otrisk.manual_cm')} aria-label={t('otrisk.manual_cm')} value={newCm} onChange={(e) => setNewCm(e.target.value)} />
                             <Button size="sm" variant="outline" disabled={!newCm.trim()} onClick={() => { addCm({ kind: 'manual', label: newCm.trim(), reduces: 'likelihood', levels: 1 }); setNewCm(''); }}>
-                                <Plus className="mr-1 size-4" aria-hidden />{t('common.add')}</Button>
+                                <Plus className="size-4" aria-hidden />{t('common.add')}</Button>
                         </div>
                     )}
                     {!ro && th && th.countermeasures.length > 0 && (
@@ -196,18 +196,18 @@ export function RiskDialog({ org, risk, scales, threats, writer, onClose, onSave
                         ) : <p className="text-muted-foreground">{risk.needs_decision ? t('otrisk.needs_decision') : t('otrisk.no_acceptance')}</p>}
                         {writer && (
                             <div className="flex flex-wrap items-center gap-2">
-                                <Input className="h-8 min-w-60 flex-1" placeholder={t('otrisk.accept_note')} aria-label={t('otrisk.accept_note')} value={note} onChange={(e) => setNote(e.target.value)} />
+                                <Input className="min-w-60 flex-1" placeholder={t('otrisk.accept_note')} aria-label={t('otrisk.accept_note')} value={note} onChange={(e) => setNote(e.target.value)} />
                                 <Button size="sm" variant="outline" disabled={accept.isPending} onClick={() => void (async () => {
                                     if (await confirmAction({ title: t('otrisk.accept_q', { residual: risk.result.residual }), description: t('otrisk.accept_help') })) accept.mutate();
-                                })()}><BadgeCheck className="mr-1 size-4" aria-hidden />{t('otrisk.accept')}</Button>
-                                {risk.acceptance && <Button size="sm" variant="ghost" onClick={() => revoke.mutate()}><Undo2 className="mr-1 size-4" aria-hidden />{t('otrisk.revoke')}</Button>}
+                                })()}><BadgeCheck className="size-4" aria-hidden />{t('otrisk.accept')}</Button>
+                                {risk.acceptance && <Button size="sm" variant="ghost" onClick={() => revoke.mutate()}><Undo2 className="size-4" aria-hidden />{t('otrisk.revoke')}</Button>}
                             </div>
                         )}
                         <h3 className="pt-2 font-semibold">{t('otrisk.actions')}</h3>
                         {risk.actions.length === 0 ? <p className="text-muted-foreground">{t('otrisk.no_actions')}</p> : (
                             <ul className="list-disc pl-5">{risk.actions.map((a) => <li key={a.id}>{a.title} — {t(`otrisk.ast.${a.status}`, { defaultValue: a.status })}{a.owner_name && `, ${a.owner_name}`}{a.due_at && `, ${a.due_at}`}</li>)}</ul>
                         )}
-                        {writer && <Button size="sm" variant="outline" onClick={() => action.mutate()} disabled={action.isPending}><ListPlus className="mr-1 size-4" aria-hidden />{t('otrisk.add_action')}</Button>}
+                        {writer && <Button size="sm" variant="outline" onClick={() => action.mutate()} disabled={action.isPending}><ListPlus className="size-4" aria-hidden />{t('otrisk.add_action')}</Button>}
                         {(risk.result.explanation ?? []).length > 0 && (
                             <details className="text-xs"><summary className="cursor-pointer text-muted-foreground">{t('otrisk.how')}</summary>
                                 <ul className="mt-1 list-disc pl-5">{risk.result.explanation.map((x) => <li key={x}>{x}</li>)}</ul></details>
@@ -219,7 +219,7 @@ export function RiskDialog({ org, risk, scales, threats, writer, onClose, onSave
                     {writer && risk && <Button variant="ghost" className="mr-auto text-destructive" onClick={() => void (async () => {
                         if (!(await confirmAction({ title: t('otrisk.delete_q'), destructive: true }))) return;
                         try { await riskApi.remove(org, risk.id); onSaved(null); } catch (e) { showApiError(e, t('otrisk.save_failed')); }
-                    })()}><Trash2 className="mr-1 size-4" aria-hidden />{t('common.delete')}</Button>}
+                    })()}><Trash2 className="size-4" aria-hidden />{t('common.delete')}</Button>}
                     <Button variant="outline" onClick={onClose}>{t('common.close')}</Button>
                     {writer && <Button disabled={!where || !title.trim() || Object.keys(impacts).length === 0 || save.isPending} onClick={() => save.mutate()}>{t('common.save')}</Button>}
                 </DialogFooter>

@@ -33,7 +33,8 @@
     "hide": "Nascondi",
     "show": "Mostra",
     "clear_search": "Svuota la ricerca",
-    "optional": "facoltativo"
+    "optional": "facoltativo",
+    "more_actions": "Altre azioni"
   },
   "nav": {
     "dashboard": "Dashboard",

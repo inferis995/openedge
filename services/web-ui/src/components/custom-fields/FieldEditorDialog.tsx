@@ -308,7 +308,7 @@ export function FieldEditorDialog({ open, onOpenChange, entity, field, usage, se
 
                         {editing && (
                             <div className="space-y-2">
-                                <Button type="button" variant="ghost" size="sm" className="gap-1 px-0" onClick={() => setShowHistory((v) => !v)} aria-expanded={showHistory}>
+                                <Button type="button" variant="ghost" size="sm" className="px-0" onClick={() => setShowHistory((v) => !v)} aria-expanded={showHistory}>
                                     <History className="size-4" aria-hidden /> {t('customFields.settings.history', { n: field?.version })}
                                 </Button>
                                 {showHistory && (

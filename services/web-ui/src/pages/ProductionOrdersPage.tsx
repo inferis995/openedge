@@ -93,9 +93,9 @@ function OrdersList() {
                 title={t('mes.orders.title')}
                 icon={ClipboardList}
                 description={t('mes.orders.subtitle')}
-                secondaryActions={isAdmin() && (!modules || modules.has('production_orders')) ? <Button asChild variant="outline" className="gap-2"><Link to="/settings/integrations/erp"><FileInput size={16} /> {t('vx.orders.import_erp')}</Link></Button> : undefined}
+                secondaryActions={isAdmin() && (!modules || modules.has('production_orders')) ? <Button asChild variant="outline"><Link to="/settings/integrations/erp"><FileInput size={16} /> {t('vx.orders.import_erp')}</Link></Button> : undefined}
                 actions={<>
-                {isAdmin() && <Button className="gap-2" onClick={() => { setForm({ uom: 'pz' }); cf.reset(); setOpen(true); }}><Plus size={16} /> {t('mes.orders.new')}</Button>}
+                {isAdmin() && <Button onClick={() => { setForm({ uom: 'pz' }); cf.reset(); setOpen(true); }}><Plus size={16} /> {t('mes.orders.new')}</Button>}
                 </>}
             />
             <DataTableToolbar search={text} onSearch={setText} searchPlaceholder={t('mes.orders.search')}
@@ -118,8 +118,8 @@ function OrdersList() {
                     ) : (
                         <EmptyState icon={ClipboardList} title={t('vx.orders.empty')} description={t('vx.orders.empty_hint')}
                             action={isAdmin() ? <div className="flex flex-wrap justify-center gap-2">
-                                <Button className="gap-2" onClick={() => { setForm({ uom: 'pz' }); cf.reset(); setOpen(true); }}><Plus size={16} /> {t('mes.orders.new')}</Button>
-                                <Button asChild variant="outline" className="gap-2"><Link to="/settings/integrations/erp"><FileInput size={16} /> {t('vx.orders.import_erp')}</Link></Button>
+                                <Button onClick={() => { setForm({ uom: 'pz' }); cf.reset(); setOpen(true); }}><Plus size={16} /> {t('mes.orders.new')}</Button>
+                                <Button asChild variant="outline"><Link to="/settings/integrations/erp"><FileInput size={16} /> {t('vx.orders.import_erp')}</Link></Button>
                             </div> : undefined} />
                     )
                 ) : (
@@ -233,7 +233,7 @@ function OrderDetail({ id }: { id: number }) {
                 breadcrumbs={[{ label: t('mes.orders.title'), to: '/production-orders' }, { label: o.code }]}
                 description={<>{o.item}{o.item_description && ` — ${o.item_description}`} · {o.asset_name || t('mes.no_machine')} · {sourceLabel(t, o.source)}</>}
                 secondaryActions={isAdmin() && (o.status === 'planned' || o.status === 'released') ? (
-                    <Button variant="ghost" className="gap-1 text-status-critical" onClick={async () => {
+                    <Button variant="ghost" className="text-status-critical" onClick={async () => {
                         if (await confirmAction({ title: t('mes.orders.delete_confirm', { code: o.code }), destructive: true })) del.mutate();
                     }}><Trash2 size={16} /> {t('common.delete')}</Button>
                 ) : undefined}

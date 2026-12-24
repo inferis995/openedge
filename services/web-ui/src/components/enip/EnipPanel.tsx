@@ -90,7 +90,7 @@ export function EnipPanel({ gatewayId, gatewayName, open, onClose }: Props) {
         </div>
         <p className="text-xs text-muted-foreground">{t('enip.panel.upload_hint')}</p>
         {message && <div className="text-sm rounded-md border p-2 bg-muted/40">{message}</div>}
-        <Input value={filter} placeholder={t('enip.panel.filter')} onChange={(e) => setFilter(e.target.value)} className="h-8" />
+        <Input value={filter} placeholder={t('enip.panel.filter')} onChange={(e) => setFilter(e.target.value)} />
         {tags.length === 0 ? (
           <p className="text-sm text-muted-foreground py-6 text-center">{t('enip.panel.no_tags')}</p>
         ) : (
@@ -133,7 +133,7 @@ function TagRow({ tag, open, onToggle, canImport, importing, onImportTag, onImpo
         <span className="text-xs text-muted-foreground">{t('enip.panel.leaves', { n: tag.leaves.length, tags: imported })}</span>
         <div className="flex-1" />
         {canImport && tag.leaves.length > 0 && (
-          <Button size="sm" variant="outline" className="h-7" onClick={onImportTag} disabled={importing}>
+          <Button size="sm" variant="outline" onClick={onImportTag} disabled={importing}>
             <Download size={16} /> {tag.leaves.length > 1 ? t('enip.panel.import_members') : t('enip.panel.make_tag')}
           </Button>
         )}
@@ -147,7 +147,7 @@ function TagRow({ tag, open, onToggle, canImport, importing, onImportTag, onImpo
                 <td className="p-1">{l.type} → {l.data_type}</td>
                 <td className="p-1 text-right">
                   {l.imported ? <Badge variant="outline">{t('enip.panel.is_tag')}</Badge> : canImport && (
-                    <Button size="sm" variant="ghost" className="h-6" onClick={() => onImportLeaf(l.path)} disabled={importing}>
+                    <Button size="sm" variant="ghost" onClick={() => onImportLeaf(l.path)} disabled={importing}>
                       {t('enip.panel.make_tag')}
                     </Button>
                   )}

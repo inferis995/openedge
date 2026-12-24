@@ -104,9 +104,9 @@ export function ZoneDiagram({ diagram, writer, selected, onSelect, onMoveAsset, 
     return (
         <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-                {writer && <Button size="sm" variant="outline" onClick={auto}><LayoutGrid className="mr-1 size-4" aria-hidden />{t('ota.diagram.auto')}</Button>}
-                <Button size="sm" variant="outline" onClick={exportSvg}><Download className="mr-1 size-4" aria-hidden />SVG</Button>
-                <Button size="sm" variant="outline" onClick={() => void exportPng()}><Download className="mr-1 size-4" aria-hidden />PNG</Button>
+                {writer && <Button size="sm" variant="outline" onClick={auto}><LayoutGrid className="size-4" aria-hidden />{t('ota.diagram.auto')}</Button>}
+                <Button size="sm" variant="outline" onClick={exportSvg}><Download className="size-4" aria-hidden />SVG</Button>
+                <Button size="sm" variant="outline" onClick={() => void exportPng()}><Download className="size-4" aria-hidden />PNG</Button>
                 <div className="ml-auto flex items-center gap-1">
                     <Button size="icon" variant="ghost" aria-label={t('ota.diagram.zoom_out')} onClick={() => setZoom((z) => Math.max(0.4, z - 0.2))}><Minus className="size-4" /></Button>
                     <span className="w-12 text-center text-xs tabular-nums">{Math.round(zoom * 100)} %</span>

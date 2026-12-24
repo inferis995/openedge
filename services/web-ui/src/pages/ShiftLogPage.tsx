@@ -163,13 +163,13 @@ export default function ShiftLogPage() {
         <div className="space-y-4">
             <PageHeader title={t('shiftlog.title')} icon={BookOpenText} description={t('shiftlog.hint')}
                 secondaryActions={<>
-                    <Button variant="outline" size="sm" onClick={() => void exportAs('csv')}><FileDown size={16} className="mr-1" />CSV</Button>
-                    <Button variant="outline" size="sm" onClick={() => void exportAs('pdf')}><FileDown size={16} className="mr-1" />PDF</Button>
-                    {isAdmin && <Button variant="outline" size="sm" onClick={() => verify.mutate()} disabled={verify.isPending}><ShieldCheck size={16} className="mr-1" />{t('shiftlog.verify')}</Button>}
-                    {isAdmin && <Button variant="outline" size="sm" onClick={() => setSettingsOpen(true)}><Settings2 size={16} className="mr-1" />{t('shiftlog.settings')}</Button>}
-                    {canWrite && <Button variant="outline" size="sm" onClick={() => openDraft('handover')}><Handshake size={16} className="mr-1" />{t('shiftlog.handover')}</Button>}
+                    <Button variant="outline" size="sm" onClick={() => void exportAs('csv')}><FileDown size={16} />CSV</Button>
+                    <Button variant="outline" size="sm" onClick={() => void exportAs('pdf')}><FileDown size={16} />PDF</Button>
+                    {isAdmin && <Button variant="outline" size="sm" onClick={() => verify.mutate()} disabled={verify.isPending}><ShieldCheck size={16} />{t('shiftlog.verify')}</Button>}
+                    {isAdmin && <Button variant="outline" size="sm" onClick={() => setSettingsOpen(true)}><Settings2 size={16} />{t('shiftlog.settings')}</Button>}
+                    {canWrite && <Button variant="outline" size="sm" onClick={() => openDraft('handover')}><Handshake size={16} />{t('shiftlog.handover')}</Button>}
                 </>}
-                actions={canWrite ? <Button onClick={() => openDraft('note')}><Plus size={16} className="mr-1" />{t('shiftlog.new_entry')}</Button> : undefined} />
+                actions={canWrite ? <Button onClick={() => openDraft('note')}><Plus size={16} />{t('shiftlog.new_entry')}</Button> : undefined} />
 
             <Card>
                 <CardHeader className="pb-2"><CardTitle className="text-base">{t('shiftlog.current_shift')}</CardTitle></CardHeader>
@@ -186,7 +186,7 @@ export default function ShiftLogPage() {
                                     {canWrite && (
                                         <Button size="sm" onClick={() => { setAcking(h); setAckComment(''); }} disabled={h.author_id === user?.id}
                                             title={h.author_id === user?.id ? t('shiftlog.self_ack') : undefined}>
-                                            <CheckCheck size={16} className="mr-1" />{t('shiftlog.ack')}
+                                            <CheckCheck size={16} />{t('shiftlog.ack')}
                                         </Button>
                                     )}
                                 </div>

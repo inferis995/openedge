@@ -159,9 +159,9 @@ export default function MqttDecoderSection({ value, onChange }: {
                 <div className="space-y-2 border-t pt-3">
                     <p className="text-xs font-semibold flex items-center gap-1.5"><FlaskConical size={16} /> {t('decoder.test_title')}</p>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        <Input className="sm:col-span-2 text-xs" placeholder={t('decoder.test_topic')} value={topic} onChange={(e) => setTopic(e.target.value)} />
+                        <Input className="sm:col-span-2" placeholder={t('decoder.test_topic')} value={topic} onChange={(e) => setTopic(e.target.value)} />
                         <Select value={encoding} onValueChange={(v) => setEncoding(v as PayloadEncoding)}>
-                            <SelectTrigger className="text-xs"><SelectValue /></SelectTrigger>
+                            <SelectTrigger><SelectValue /></SelectTrigger>
                             <SelectContent>
                                 <SelectItem value="text">{t('decoder.enc_text')}</SelectItem>
                                 <SelectItem value="hex">{t('decoder.enc_hex')}</SelectItem>
@@ -171,7 +171,7 @@ export default function MqttDecoderSection({ value, onChange }: {
                     </div>
                     <Textarea className="font-mono text-xs min-h-[80px]" spellCheck={false}
                         placeholder={t('decoder.test_payload')} value={payload} onChange={(e) => setPayload(e.target.value)} />
-                    <Button type="button" size="sm" className="gap-1" disabled={testing || !payload.trim()} onClick={runTest}>
+                    <Button type="button" size="sm" disabled={testing || !payload.trim()} onClick={runTest}>
                         {testing ? <Loader2 size={16} className="animate-spin" /> : <FlaskConical size={16} />} {t('decoder.test_run')}
                     </Button>
                     {result?.error && <p role="alert" className="text-xs text-destructive break-words">{result.error}</p>}

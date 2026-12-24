@@ -67,10 +67,10 @@ export function MachinesSection({ tags }: { tags: ForecastOverviewTag[] }) {
                 <p className="max-w-2xl text-sm text-muted-foreground">{t('forecast.machines_intro')}</p>
                 {isAdmin() && (
                     <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
-                        <Button variant="outline" className="gap-1.5" disabled={busy} onClick={() => void fromGateways()}>
+                        <Button variant="outline" disabled={busy} onClick={() => void fromGateways()}>
                             <Wand2 className="size-4" /> {t('forecast.machines_from_gateways')}
                         </Button>
-                        <Button className="gap-1.5" onClick={() => setEditing('new')}>
+                        <Button onClick={() => setEditing('new')}>
                             <Plus className="size-4" /> {t('forecast.machines_new')}
                         </Button>
                     </div>
@@ -100,11 +100,11 @@ export function MachinesSection({ tags }: { tags: ForecastOverviewTag[] }) {
                         <CustomFieldsCard entity="machine" id={open.id} onSaved={() => void refresh()} />
                         {isAdmin() && (
                             <DialogFooter>
-                                <Button variant="ghost" className="gap-1.5 text-destructive" onClick={async () => {
+                                <Button variant="ghost" className="text-destructive" onClick={async () => {
                                     if (!(await confirmAction({ title: t('forecast.machine_delete_q', { name: open.name }), destructive: true }))) return;
                                     try { await assetsApi.remove(open.id); setOpen(null); await refresh(); } catch (e) { showApiError(e, t('forecast.failed')); }
                                 }}><Trash2 className="size-4" /> {t('forecast.machine_delete')}</Button>
-                                <Button className="gap-1.5" onClick={() => { setEditing(open); setOpen(null); }}>
+                                <Button onClick={() => { setEditing(open); setOpen(null); }}>
                                     <Pencil className="size-4" /> {t('forecast.machine_edit')}
                                 </Button>
                             </DialogFooter>

@@ -48,12 +48,12 @@ export function OrgLogoField({ orgId }: { orgId: number }) {
                 </div>
                 <div className="flex flex-wrap gap-2">
                     <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => input.current?.click()}>
-                        <ImagePlus className="size-4 mr-1" /> {logo ? t('organizationsPage.logo_change') : t('organizationsPage.logo_upload')}
+                        <ImagePlus className="size-4" /> {logo ? t('organizationsPage.logo_change') : t('organizationsPage.logo_upload')}
                     </Button>
                     {logo && (
                         <Button type="button" size="sm" variant="ghost" disabled={busy} className="text-destructive"
                             onClick={() => void run(() => organizationsApi.deleteLogo(orgId), t('organizationsPage.logo_removed'))}>
-                            <Trash2 className="size-4 mr-1" /> {t('organizationsPage.logo_remove')}
+                            <Trash2 className="size-4" /> {t('organizationsPage.logo_remove')}
                         </Button>
                     )}
                 </div>

@@ -131,7 +131,7 @@ function OidcForm({ orgId, data }: { orgId: number; data: Awaited<ReturnType<typ
                         onClick={async () => {
                             if (await confirmAction({ title: t('oidc.remove_title'), description: t('oidc.remove_desc'), confirmLabel: t('oidc.remove'), destructive: true })) remove.mutate();
                         }}>
-                        <Trash2 className="mr-1 size-4" />{t('oidc.remove')}
+                        <Trash2 className="size-4" />{t('oidc.remove')}
                     </Button>
                 )}
                 <Button variant="outline" disabled={runTest.isPending || !form.issuer_url || !form.client_id} onClick={() => runTest.mutate()}>
@@ -233,7 +233,7 @@ function OidcForm({ orgId, data }: { orgId: number; data: Awaited<ReturnType<typ
                         </div>
                     ))}
                     <Button size="sm" variant="outline" onClick={() => set('role_mappings', [...form.role_mappings, { group: '', role: 'user' }])}>
-                        <Plus className="mr-1 size-4" />{t('oidc.add_mapping')}
+                        <Plus className="size-4" />{t('oidc.add_mapping')}
                     </Button>
                     <div className="space-y-1.5 sm:max-w-sm">
                         <Label htmlFor="oidc-default-role" className="text-xs">{t('oidc.default_role')}</Label>

@@ -165,13 +165,13 @@ const HistoryPage = () => {
 
             {/* Tab Buttons */}
             <div className="flex gap-2">
-                <Button variant={logType === 'plc' ? 'default' : 'outline'} onClick={() => setLogType('plc')} className="gap-2">
+                <Button variant={logType === 'plc' ? 'default' : 'outline'} onClick={() => setLogType('plc')}>
                     <Activity className="size-4" /> {t('historyPage.tab_plc')}
                     {filteredEvents.length > 0 && logType === 'plc' && (
                         <Badge variant="secondary" className="ml-1">{filteredEvents.length}</Badge>
                     )}
                 </Button>
-                <Button variant={logType === 'users' ? 'default' : 'outline'} onClick={() => setLogType('users')} className="gap-2">
+                <Button variant={logType === 'users' ? 'default' : 'outline'} onClick={() => setLogType('users')}>
                     <Users className="size-4" /> {t('historyPage.tab_users')}
                     {auditLogs && auditLogs.length > 0 && logType === 'users' && (
                         <Badge variant="secondary" className="ml-1">{auditLogs.length}</Badge>
@@ -191,7 +191,7 @@ const HistoryPage = () => {
                                 <CardTitle>{t('historyPage.plc_title')}</CardTitle>
                                 <CardDescription>{t('historyPage.plc_desc')}</CardDescription>
                             </div>
-                            <Button variant="outline" size="sm" className="gap-2" onClick={exportEventsCSV}
+                            <Button variant="outline" size="sm" onClick={exportEventsCSV}
                                 disabled={filteredEvents.length === 0}>
                                 <Download className="size-4" /> {t('historyPage.export_csv')}
                             </Button>
@@ -269,7 +269,7 @@ const HistoryPage = () => {
                                         <SelectItem value="logout">{t('historyPage.action_logout')}</SelectItem>
                                     </SelectContent>
                                 </Select>
-                                <Button variant="outline" size="sm" className="gap-2" onClick={exportAuditCSV}
+                                <Button variant="outline" size="sm" onClick={exportAuditCSV}
                                     disabled={!auditLogs || auditLogs.length === 0}>
                                     <Download className="size-4" /> {t('historyPage.export_csv')}
                                 </Button>

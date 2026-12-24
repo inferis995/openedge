@@ -257,7 +257,7 @@ export function LoRaWANDevicesPanel({ gatewayId, gatewayName, open, onClose }: P
                                     <Input
                                       value={fs.alias}
                                       onChange={e => updateField(dev.device_id, field, 'alias', e.target.value)}
-                                      className="h-9 sm:h-6 text-xs mt-0.5"
+                                      className="sm:h-6 mt-0.5"
                                       disabled={!fs.selected || alreadyTag}
                                     />
                                   </div>
@@ -265,7 +265,7 @@ export function LoRaWANDevicesPanel({ gatewayId, gatewayName, open, onClose }: P
                                     value={fs.data_type}
                                     onValueChange={v => updateField(dev.device_id, field, 'data_type', v as 'REAL')}
                                     disabled={!fs.selected || alreadyTag}>
-                                    <SelectTrigger className="h-9 sm:h-7 text-xs"><SelectValue /></SelectTrigger>
+                                    <SelectTrigger className="sm:h-7"><SelectValue /></SelectTrigger>
                                     <SelectContent>
                                       <SelectItem value="REAL">REAL</SelectItem>
                                       <SelectItem value="INT">INT</SelectItem>
@@ -295,7 +295,7 @@ export function LoRaWANDevicesPanel({ gatewayId, gatewayName, open, onClose }: P
                             <Button
                               variant="outline"
                               size="sm"
-                              className="h-9 sm:h-7 text-xs gap-1"
+                              className="sm:h-7"
                               onClick={() => setDownlinkDevice(dev)}>
                               <Send size={16} />
                               {t('lorawan.send_downlink')}
@@ -318,7 +318,7 @@ export function LoRaWANDevicesPanel({ gatewayId, gatewayName, open, onClose }: P
           )}
 
           <DialogFooter className="bottom-0 mx-0 mb-0 mt-0 px-6 py-4 border-t gap-2">
-            <Button variant="ghost" size="sm" onClick={() => refetch()} className="gap-1 mr-auto">
+            <Button variant="ghost" size="sm" onClick={() => refetch()} className="mr-auto">
               <RefreshCw size={16} />
               {t('lorawan.refresh')}
             </Button>
@@ -326,7 +326,7 @@ export function LoRaWANDevicesPanel({ gatewayId, gatewayName, open, onClose }: P
             <Button
               onClick={() => { setImportResult(null); importMutation.mutate(); }}
               disabled={totalSelected === 0 || importMutation.isPending}
-              className="gap-1 bg-violet-600 hover:bg-violet-700 text-white">
+              className="bg-violet-600 hover:bg-violet-700 text-white">
               {importMutation.isPending ? <RefreshCw size={16} className="animate-spin" /> : <Download size={16} />}
               {totalSelected > 0 ? t('lorawan.import_n', { count: totalSelected }) : t('lorawan.import_selected')}
             </Button>
@@ -350,7 +350,7 @@ export function LoRaWANDevicesPanel({ gatewayId, gatewayName, open, onClose }: P
                 value={dlPayload}
                 onChange={e => setDlPayload(e.target.value.replace(/[^0-9a-fA-F\s]/g, ''))}
                 placeholder={t('lorawan.payload_placeholder')}
-                className="font-mono text-sm"
+                className="font-mono"
               />
               <p className="text-xs text-muted-foreground">{t('lorawan.payload_help')} <code>0101</code> = {t('lorawan.payload_help_bytes', { count: 2 })}</p>
             </div>
@@ -382,7 +382,7 @@ export function LoRaWANDevicesPanel({ gatewayId, gatewayName, open, onClose }: P
             <Button
               disabled={!dlPayload.trim() || downlinkMutation.isPending}
               onClick={() => downlinkMutation.mutate()}
-              className="gap-1 bg-violet-600 hover:bg-violet-700 text-white">
+              className="bg-violet-600 hover:bg-violet-700 text-white">
               {downlinkMutation.isPending ? <RefreshCw size={16} className="animate-spin" /> : <Send size={16} />}
               {t('lorawan.send')}
             </Button>

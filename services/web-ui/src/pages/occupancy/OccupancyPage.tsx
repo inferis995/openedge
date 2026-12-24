@@ -98,7 +98,7 @@ function SpaceEditor({ initial, onClose }: { initial: Space; onClose: () => void
                             <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={t('common.delete')} onClick={() => set({ sources: s.sources.filter((_, j) => j !== i) })}><X size={16} /></Button>
                         </div>
                     ))}
-                    <Button type="button" variant="outline" size="sm" className="w-fit gap-1" onClick={() => set({ sources: [...s.sources, { kind: 'presence', tag_id: 0, invert: false, scale: 1 }] })}><Plus size={16} />{t('occ.add_source')}</Button>
+                    <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => set({ sources: [...s.sources, { kind: 'presence', tag_id: 0, invert: false, scale: 1 }] })}><Plus size={16} />{t('occ.add_source')}</Button>
                     <Label className="mt-2">{t('occ.hooks')}</Label>
                     <p className="text-xs text-muted-foreground -mt-2">{t('occ.hooks_hint')}</p>
                     <div className="grid gap-3 sm:grid-cols-2">
@@ -141,7 +141,7 @@ export default function OccupancyPage() {
         <div className="space-y-4">
             <PageHeader title={t('occ.title')} icon={Users} description={t('occ.hint')}
                 actions={<div className="flex gap-2"><SiteSelect value={site} onChange={setSite} allowAll />
-                    {isAdmin && <Button className="gap-1" onClick={() => setEditing(emptySpace(site))}><Plus size={16} />{t('occ.new_space')}</Button>}</div>} />
+                    {isAdmin && <Button onClick={() => setEditing(emptySpace(site))}><Plus size={16} />{t('occ.new_space')}</Button>}</div>} />
             <QueryState isLoading={spaces.isLoading} error={spaces.error} onRetry={() => void spaces.refetch()} skeleton="cards">
                 {rows.length === 0 ? <EmptyState icon={Users} title={t('occ.no_spaces')} description={t('occ.no_spaces_hint')} /> : (
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

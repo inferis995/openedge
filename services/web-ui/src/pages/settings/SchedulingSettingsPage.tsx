@@ -52,7 +52,7 @@ export default function SchedulingSettingsPage() {
     return (
         <div className="space-y-6">
             <SettingsPageHeader title={t('sched.settings.title')} icon={CalendarRange} description={t('sched.settings.description')}
-                actions={admin ? <Button className="gap-2" disabled={!s || save.isPending} onClick={() => s && save.mutate(s)}><Save className="size-4" />{t('common.save')}</Button> : undefined} />
+                actions={admin ? <Button disabled={!s || save.isPending} onClick={() => s && save.mutate(s)}><Save className="size-4" />{t('common.save')}</Button> : undefined} />
             <QueryState isLoading={q.isLoading} error={q.error} onRetry={() => void q.refetch()} skeleton="form">
                 {s && (
                     <>

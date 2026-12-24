@@ -126,10 +126,10 @@ export function InventoryPage() {
                 description={t('inventoryPage.subtitle')}
                 actions={<>
                 <div className="flex gap-2">
-                    <Button variant="outline" onClick={() => void load()} disabled={loading} className="gap-2">
+                    <Button variant="outline" onClick={() => void load()} disabled={loading}>
                         <RefreshCw size={16} className={loading ? 'animate-spin' : ''} /> {t('inventoryPage.refresh')}
                     </Button>
-                    <Button onClick={() => void handleExport()} disabled={exporting || loading} className="gap-2">
+                    <Button onClick={() => void handleExport()} disabled={exporting || loading}>
                         <Download size={16} /> {exporting ? t('inventoryPage.exporting') : t('inventoryPage.export_csv')}
                     </Button>
                 </div>

@@ -73,7 +73,7 @@ export default function QuickSearch() {
         const tagHits = tags
             .filter((tg) => matchesQuery(`${tg.alias ?? ''} ${tg.code}`, q))
             .slice(0, MAX)
-            .map((tg) => ({ id: tg.id, label: tg.alias || tg.code, detail: [tg.code, gwName.get(tg.gateway_id)].filter(Boolean).join(' · ') }));
+            .map((tg) => ({ id: tg.id, label: tg.alias || tg.code, detail: [tg.code, gwName.get(tg.gateway_id)].filter(Boolean).join(', ') }));
         const gwHits = gateways.filter((g) => matchesQuery(`${g.name} ${g.driver_type}`, q)).slice(0, MAX);
         const alarmHits = alarms
             .filter((a) => matchesQuery(`${alarmName(a)} ${a.message ?? ''}`, q))
@@ -157,7 +157,7 @@ export default function QuickSearch() {
                     </CommandGroup>
                 )}
                 {[...nav, ...settings.map((s) => ({ ...s, key: s.key, settings: true }))].map((section) => (
-                    <CommandGroup key={section.key} heading={'settings' in section ? `${t('nav.settings')} · ${t(section.key)}` : t(section.key)}>
+                    <CommandGroup key={section.key} heading={'settings' in section ? `${t('nav.settings')}: ${t(section.key)}` : t(section.key)}>
                         {section.items.map((item) => {
                             const label = t(item.key);
                             const hint = item.hint ? t(item.hint) : '';

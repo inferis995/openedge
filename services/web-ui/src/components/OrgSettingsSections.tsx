@@ -225,7 +225,7 @@ export default function OrgSettingsSections({ org, section }: Props) {
                                     className="max-w-xs"
                                     aria-label={t('orgInfra.box_name_aria')}
                                 />
-                                <Button onClick={handleDownload} disabled={downloading} className="gap-2">
+                                <Button onClick={handleDownload} disabled={downloading}>
                                     <Download size={16} />
                                     {downloading ? t('orgInfra.generating') : t('orgInfra.download')}
                                 </Button>
@@ -268,7 +268,7 @@ export default function OrgSettingsSections({ org, section }: Props) {
                                 <Button
                                     onClick={() => createKeyMutation.mutate()}
                                     disabled={createKeyMutation.isPending}
-                                    className="gap-2 shrink-0"
+                                    className="shrink-0"
                                 >
                                     <Key size={16} />
                                     {createKeyMutation.isPending ? t('orgInfra.creating') : t('common.create')}
@@ -384,7 +384,7 @@ export default function OrgSettingsSections({ org, section }: Props) {
                                 <Button
                                     onClick={() => createInviteMutation.mutate()}
                                     disabled={createInviteMutation.isPending || !inviteEmail}
-                                    className="gap-2"
+                                   
                                 >
                                     <UserPlus size={16} />
                                     {createInviteMutation.isPending ? t('orgInfra.creating') : t('orgInfra.invite_generate')}
@@ -453,7 +453,7 @@ export default function OrgSettingsSections({ org, section }: Props) {
                                 onClick={() => createWebhookMutation.mutate()}
                                 disabled={createWebhookMutation.isPending || !whURL || whEvents.length === 0}
                                 size="sm"
-                                className="gap-2"
+                               
                             >
                                 <WebhookIcon size={16} />
                                 {createWebhookMutation.isPending ? t('orgInfra.creating') : t('orgInfra.wh_add')}

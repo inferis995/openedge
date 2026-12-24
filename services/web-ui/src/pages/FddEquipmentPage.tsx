@@ -92,12 +92,12 @@ function UnitForm({ unit, onClose }: { unit?: FddEquipment; onClose: () => void 
                                 {(gateways.data ?? []).map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
                             </NativeSelect></div>
                         <div className="flex-1"><Label>{t('bld.fdd.prefix')}</Label><Input value={prefix} onChange={e => setPrefix(e.target.value)} placeholder="1001/" /></div>
-                        <Button variant="outline" onClick={() => match.mutate()} disabled={!gw || match.isPending}><Search className="size-4 mr-1" />{t('bld.fdd.recognize')}</Button>
+                        <Button variant="outline" onClick={() => match.mutate()} disabled={!gw || match.isPending}><Search className="size-4" />{t('bld.fdd.recognize')}</Button>
                     </div>
                     <div className="col-span-2 space-y-2">
                         <div className="flex items-center justify-between">
                             <Label>{t('bld.fdd.roles')}</Label>
-                            <Button type="button" variant="ghost" size="sm" className="gap-1" onClick={() => {
+                            <Button type="button" variant="ghost" size="sm" onClick={() => {
                                 if (rolesText === null) setRolesText(Object.entries(roles).map(([k, v]) => `${k}=${v}`).join('\n'));
                                 else { setRoles(parseRoles(rolesText)); setRolesText(null); }
                             }}><Braces className="size-4" /> {rolesText === null ? t('vx.advanced') : t('vx.show_form')}</Button>
@@ -172,8 +172,8 @@ function UnitDetail({ id, isAdmin }: { id: number; isAdmin: boolean }) {
                     {u.name} <Badge variant="outline">{u.template}</Badge>
                     {u.model && <Badge variant="secondary">{t('bld.fdd.model', { r2: num(u.model.r2, i18n.language, 2) })}</Badge>}
                     <span className="ml-auto flex gap-1">
-                        <Button size="sm" variant="outline" onClick={() => replay.mutate()} disabled={replay.isPending}><History className="size-4 mr-1" />{t('bld.fdd.replay')}</Button>
-                        {isAdmin && <Button size="sm" variant="outline" onClick={() => learn.mutate()} disabled={learn.isPending}><Brain className="size-4 mr-1" />{t('bld.fdd.learn')}</Button>}
+                        <Button size="sm" variant="outline" onClick={() => replay.mutate()} disabled={replay.isPending}><History className="size-4" />{t('bld.fdd.replay')}</Button>
+                        {isAdmin && <Button size="sm" variant="outline" onClick={() => learn.mutate()} disabled={learn.isPending}><Brain className="size-4" />{t('bld.fdd.learn')}</Button>}
                         {isAdmin && <Button size="sm" variant="outline" onClick={() => setEdit(true)}>{t('bld.edit')}</Button>}
                         {isAdmin && <Button size="sm" variant="ghost" aria-label={t('bld.delete')} onClick={async () => {
                             if (await confirmAction({ title: t('vx.fdd.delete_unit', { name: u.name }), destructive: true })) remove.mutate();
@@ -206,7 +206,7 @@ function UnitDetail({ id, isAdmin }: { id: number; isAdmin: boolean }) {
                                 </TableCell>
                                 <TableCell>{r.state ? t(`bld.fdd.rule_state.${r.state}`, { defaultValue: r.state }) : '—'}</TableCell>
                                 <TableCell className="text-right">
-                                    <Button size="sm" variant="outline" className="gap-1" onClick={() => setRuleOpen(r)}>
+                                    <Button size="sm" variant="outline" onClick={() => setRuleOpen(r)}>
                                         <SlidersHorizontal className="size-4" /> {isAdmin ? t('vx.fdd.params') : t('vx.fdd.view')}
                                     </Button>
                                 </TableCell>
@@ -256,7 +256,7 @@ export default function FddEquipmentPage() {
                 description={t('vx.fdd.units_help')}
                 breadcrumbs={[{ label: t('bld.fdd.title'), to: '/fdd' }, { label: t('bld.fdd.units_title') }]}
                 actions={<>
-                {isAdmin && <Button className="ml-auto" onClick={() => setCreating(true)}><Plus className="size-4 mr-1" />{t('bld.fdd.new_unit')}</Button>}
+                {isAdmin && <Button className="ml-auto" onClick={() => setCreating(true)}><Plus className="size-4" />{t('bld.fdd.new_unit')}</Button>}
                 </>}
             />
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -275,7 +275,7 @@ export default function FddEquipmentPage() {
             <p className="text-xs text-muted-foreground">{t('bld.fdd.price_hint')}</p>
             {units.isLoading ? <PageSkeleton variant="table" rows={3} /> : listError ? <ErrorState error={listError} onRetry={() => void units.refetch()} /> : list.length === 0 ? (
                 <EmptyState icon={Settings2} title={t('vx.fdd.no_units')} description={t('vx.fdd.no_units_hint')}
-                    action={isAdmin ? <Button onClick={() => setCreating(true)}><Plus className="mr-1 size-4" />{t('bld.fdd.new_unit')}</Button> : undefined} />
+                    action={isAdmin ? <Button onClick={() => setCreating(true)}><Plus className="size-4" />{t('bld.fdd.new_unit')}</Button> : undefined} />
             ) : (
             <Card>
                 <CardContent className="pt-4">

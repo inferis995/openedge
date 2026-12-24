@@ -59,7 +59,7 @@ export function ReportCustomParams({ type, value, onChange }: { type: 'custom_re
             {shown.length > 0 && (
                 <div className="grid gap-1">
                     <Label className="text-xs" htmlFor={`rcp-filter-${type}`}>{t('customFields.report.filters')}</Label>
-                    <Input id={`rcp-filter-${type}`} className="font-mono text-xs" placeholder={`${shown[0].key}=…`}
+                    <Input id={`rcp-filter-${type}`} className="font-mono" placeholder={`${shown[0].key}=…`}
                         defaultValue={Object.entries(filters).map(([k, v]) => `${k}=${v}`).join('; ')}
                         onBlur={(e) => {
                             const out: Record<string, string> = {};

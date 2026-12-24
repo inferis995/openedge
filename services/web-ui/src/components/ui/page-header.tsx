@@ -36,13 +36,13 @@ interface PageHeaderProps {
  * Pages were written in parallel and each drew its own — h1 or h2, bold or
  * semibold, icon or not, buttons wrapping under the title on a phone. This is
  * the one header: the title is the page's only h1, actions sit on the right
- * from sm upwards and under the title on a phone.
+ * when there is room for both, and under the title otherwise.
  */
 export function PageHeader({ title, description, breadcrumbs, actions, secondaryActions, children, className }: PageHeaderProps) {
     const { t } = useTranslation();
     return (
-        <div className={cn('flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between', className)} data-slot="page-header">
-            <div className="min-w-0 space-y-1">
+        <div className={cn('flex flex-wrap items-start justify-between gap-x-6 gap-y-3', className)} data-slot="page-header">
+            <div className="min-w-0 grow basis-full space-y-1 sm:basis-96">
                 {breadcrumbs && breadcrumbs.length > 0 && (
                     <nav aria-label={t('shell.breadcrumb')} className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
                         {breadcrumbs.map((c, i) => (
@@ -58,7 +58,7 @@ export function PageHeader({ title, description, breadcrumbs, actions, secondary
                 {children}
             </div>
             {(actions || secondaryActions) && (
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <div className="flex max-w-full flex-wrap items-center gap-2">
                     {secondaryActions}
                     {actions}
                 </div>

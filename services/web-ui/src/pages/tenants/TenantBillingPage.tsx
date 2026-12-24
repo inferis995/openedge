@@ -160,7 +160,7 @@ export default function TenantBillingPage() {
     return (
         <div className="space-y-4">
             <PageHeader title={t('tb.title')} icon={FileText} description={t('tb.hint')}
-                actions={<Button variant="outline" className="gap-1" onClick={() => void csv()}><Download size={16} />{t('tb.csv')}</Button>} />
+                actions={<Button variant="outline" onClick={() => void csv()}><Download size={16} />{t('tb.csv')}</Button>} />
             <p className="text-xs text-muted-foreground">{t('tb.not_einvoice')}</p>
             <Card>
                 <CardHeader className="pb-2"><CardTitle className="text-base">{t('tb.period_title')}</CardTitle></CardHeader>
@@ -176,8 +176,8 @@ export default function TenantBillingPage() {
                         if (cycle !== 'custom' && e.target.value) setTo(periodOf(cycle, e.target.value).to);
                     }} /></div>
                     <div className="grid gap-1"><Label htmlFor="tb-to">{t('tb.to')}</Label><Input id="tb-to" type="date" className="w-40" value={to} onChange={(e) => setTo(e.target.value)} /></div>
-                    <Button variant="outline" className="gap-1" disabled={!site || !from || !to || doPreview.isPending} onClick={() => doPreview.mutate()}><Eye size={16} />{t('tb.preview')}</Button>
-                    {isAdmin && <Button className="gap-1" disabled={!site || !from || !to || generate.isPending} onClick={() => generate.mutate()}><Calculator size={16} />{t('tb.generate')}</Button>}
+                    <Button variant="outline" disabled={!site || !from || !to || doPreview.isPending} onClick={() => doPreview.mutate()}><Eye size={16} />{t('tb.preview')}</Button>
+                    {isAdmin && <Button disabled={!site || !from || !to || generate.isPending} onClick={() => generate.mutate()}><Calculator size={16} />{t('tb.generate')}</Button>}
                 </CardContent>
             </Card>
             {preview && (

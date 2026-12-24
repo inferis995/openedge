@@ -58,7 +58,7 @@ function TariffsTab({ admin }: { admin: boolean }) {
             <CardContent className="p-0">
                 {admin && (
                     <div className="p-3 border-b">
-                        <Button size="sm" className="gap-1" onClick={() => setEdit({ name: '', site_id: null, carrier: 'electricity', calendar: 'it-arera-f123', valid_from: '', valid_to: '', prices: {}, fixed_per_unit: 0, currency: 'EUR' })}>
+                        <Button size="sm" onClick={() => setEdit({ name: '', site_id: null, carrier: 'electricity', calendar: 'it-arera-f123', valid_from: '', valid_to: '', prices: {}, fixed_per_unit: 0, currency: 'EUR' })}>
                             <Plus size={16} /> {t('energy.settings.tariff')}
                         </Button>
                     </div>
@@ -282,7 +282,7 @@ function VariablesTab({ admin }: { admin: boolean }) {
             <CardContent className="p-0">
                 {admin && (
                     <div className="p-3 border-b">
-                        <Button size="sm" className="gap-1" onClick={() => setEdit({ name: '', unit: '', source: 'manual', tag_id: null, aggregate: 'delta', base_temp: null })}>
+                        <Button size="sm" onClick={() => setEdit({ name: '', unit: '', source: 'manual', tag_id: null, aggregate: 'delta', base_temp: null })}>
                             <Plus size={16} /> {t('energy.settings.variable')}
                         </Button>
                     </div>
@@ -416,7 +416,7 @@ function EnPITab({ admin }: { admin: boolean }) {
         <div className="space-y-4">
             <Card>
                 <CardContent className="p-0">
-                    {admin && <div className="p-3 border-b"><Button size="sm" className="gap-1" onClick={() => setEnpi({ name: '', description: '', meter_ids: [], variable_id: null, unit: '', baseline_id: null })}><Plus size={16} /> {t('energy.settings.enpi')}</Button></div>}
+                    {admin && <div className="p-3 border-b"><Button size="sm" onClick={() => setEnpi({ name: '', description: '', meter_ids: [], variable_id: null, unit: '', baseline_id: null })}><Plus size={16} /> {t('energy.settings.enpi')}</Button></div>}
                     <Table>
                         <TableHeader><TableRow>
                             <TableHead>{t('energy.settings.enpi')}</TableHead><TableHead>{t('energy.settings.enpi_meters')}</TableHead>
@@ -446,7 +446,7 @@ function EnPITab({ admin }: { admin: boolean }) {
             </Card>
             <Card>
                 <CardContent className="p-0">
-                    {admin && <div className="p-3 border-b"><Button size="sm" className="gap-1" onClick={() => setBl({ name: '', meter_ids: [], variable_ids: [], train_from: '', train_to: '', report_from: '' })}><Plus size={16} /> {t('energy.baseline')}</Button></div>}
+                    {admin && <div className="p-3 border-b"><Button size="sm" onClick={() => setBl({ name: '', meter_ids: [], variable_ids: [], train_from: '', train_to: '', report_from: '' })}><Plus size={16} /> {t('energy.baseline')}</Button></div>}
                     <Table>
                         <TableHeader><TableRow>
                             <TableHead>{t('energy.baseline')}</TableHead><TableHead>{t('energy.settings.train_from')}</TableHead>
@@ -604,7 +604,7 @@ function GeneralForm({ admin, initial }: { admin: boolean; initial: EnergySettin
                         <div className="flex flex-wrap gap-2 items-end">
                             <label className="grid gap-1 text-xs">{t('energy.from')}<Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
                             <label className="grid gap-1 text-xs">{t('energy.settings.valid_to')}<Input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-                            <Button className="gap-1" disabled={busy} onClick={async () => {
+                            <Button disabled={busy} onClick={async () => {
                                 setBusy(true);
                                 try {
                                     const r = await energyApi.backfill(from, to);

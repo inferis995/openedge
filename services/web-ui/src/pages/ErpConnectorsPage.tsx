@@ -92,7 +92,7 @@ const ErpConnectorsPage = () => {
                 icon={ArrowLeftRight}
                 description={t('mes.erp.subtitle')}
                 actions={<>
-                {isAdmin() && <Button className="gap-2" onClick={() => setEdit({ kind: 'csv', enabled: true, interval_s: 0, config: { delimiter: ';', confirm_on: 'closed' }, mapping: { orders: {}, confirmations: {} } })}><Plus size={16} /> {t('mes.erp.new')}</Button>}
+                {isAdmin() && <Button onClick={() => setEdit({ kind: 'csv', enabled: true, interval_s: 0, config: { delimiter: ';', confirm_on: 'closed' }, mapping: { orders: {}, confirmations: {} } })}><Plus size={16} /> {t('mes.erp.new')}</Button>}
                 </>}
             />
             <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => {
@@ -101,7 +101,7 @@ const ErpConnectorsPage = () => {
                 e.target.value = '';
             }} />
             {list.length === 0 ? <EmptyState icon={ArrowLeftRight} className="rounded-lg border bg-card" title={t('mes.erp.empty')} description={t('mes.erp.empty_hint')}
-                action={isAdmin() ? <Button size="sm" className="gap-2" onClick={() => setEdit({ kind: 'csv', enabled: true, interval_s: 0, config: { delimiter: ';', confirm_on: 'closed' }, mapping: { orders: {}, confirmations: {} } })}><Plus size={16} /> {t('mes.erp.new')}</Button> : undefined} /> : (
+                action={isAdmin() ? <Button size="sm" onClick={() => setEdit({ kind: 'csv', enabled: true, interval_s: 0, config: { delimiter: ';', confirm_on: 'closed' }, mapping: { orders: {}, confirmations: {} } })}><Plus size={16} /> {t('mes.erp.new')}</Button> : undefined} /> : (
                 <div className="overflow-x-auto rounded-md border">
                     <Table>
                         <TableHeader>
@@ -345,7 +345,7 @@ const ErpConnectorsPage = () => {
                                         {(fields?.[side] ?? []).map((f) => (
                                             <div key={f} className="grid grid-cols-2 items-center gap-2">
                                                 <span className="font-mono text-xs">{f}</span>
-                                                <Input className="h-8" placeholder={f} value={mapping(side, f)} onChange={(e) => setMapping(side, f, e.target.value)} />
+                                                <Input placeholder={f} value={mapping(side, f)} onChange={(e) => setMapping(side, f, e.target.value)} />
                                             </div>
                                         ))}
                                         {(fields?.custom_orders ?? []).length > 0 && (
@@ -354,7 +354,7 @@ const ErpConnectorsPage = () => {
                                                 {(fields?.custom_orders ?? []).map((f) => (
                                                     <div key={f.field} className="grid grid-cols-2 items-center gap-2">
                                                         <span className="min-w-0 text-xs"><span className="block truncate">{f.label}</span><span className="block truncate font-mono text-muted-foreground">{f.field}</span></span>
-                                                        <Input className="h-8" placeholder={side === 'orders' ? t('customFields.erp_ph_in') : t('customFields.erp_ph_out')}
+                                                        <Input placeholder={side === 'orders' ? t('customFields.erp_ph_in') : t('customFields.erp_ph_out')}
                                                             aria-label={`${f.label} — ${t(`mes.erp.mapping_${side}`)}`}
                                                             value={mapping(side, f.field)} onChange={(e) => setMapping(side, f.field, e.target.value)} />
                                                     </div>

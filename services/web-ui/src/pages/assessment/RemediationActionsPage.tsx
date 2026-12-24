@@ -72,7 +72,7 @@ export default function RemediationActionsPage() {
                 {writer && (
                     <form className="ml-auto flex gap-2" onSubmit={(e) => { e.preventDefault(); if (newTitle.trim()) create.mutate(); }}>
                         <Input value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder={t('asm.act.new_placeholder')} aria-label={t('asm.act.new')} className="w-64" />
-                        <Button size="sm" type="submit" disabled={!newTitle.trim() || create.isPending}><Plus className="mr-1 size-4" aria-hidden />{t('asm.act.new')}</Button>
+                        <Button size="sm" type="submit" disabled={!newTitle.trim() || create.isPending}><Plus className="size-4" aria-hidden />{t('asm.act.new')}</Button>
                     </form>
                 )}
             </div>
@@ -108,7 +108,7 @@ export default function RemediationActionsPage() {
                                             ) : (r.owner || '—')}
                                         </TableCell>
                                         <TableCell>
-                                            {writer ? <Input type="date" className="h-8 w-40" value={r.due_at ?? ''} aria-label={t('asm.act.due')}
+                                            {writer ? <Input type="date" className="w-40" value={r.due_at ?? ''} aria-label={t('asm.act.due')}
                                                 onChange={(e) => update.mutate({ id: r.id, body: { due_at: e.target.value } })} />
                                                 : <span className="text-sm">{r.due_at ?? '—'}</span>}
                                             {r.overdue && <StatusBadge tone="critical" className="mt-1">{t('asm.act.late')}</StatusBadge>}

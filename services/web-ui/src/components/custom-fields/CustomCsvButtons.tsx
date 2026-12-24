@@ -43,12 +43,12 @@ export function CustomCsvButtons({ entity, query, canImport, onImported }: {
     });
     return (
         <>
-            <Button variant="outline" size="sm" className="gap-2" disabled={exp.isPending} onClick={() => exp.mutate()}>
+            <Button variant="outline" size="sm" disabled={exp.isPending} onClick={() => exp.mutate()}>
                 <Download className="size-4" aria-hidden /> {t('customFields.csv.export')}
             </Button>
             {canImport && (
                 <>
-                    <Button variant="outline" size="sm" className="gap-2" disabled={imp.isPending} onClick={() => file.current?.click()}>
+                    <Button variant="outline" size="sm" disabled={imp.isPending} onClick={() => file.current?.click()}>
                         <Upload className="size-4" aria-hidden /> {imp.isPending ? t('customFields.csv.importing') : t('customFields.csv.import')}
                     </Button>
                     <input ref={file} type="file" accept=".csv,text/csv" className="hidden" aria-hidden tabIndex={-1}

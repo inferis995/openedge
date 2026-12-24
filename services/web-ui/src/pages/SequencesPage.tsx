@@ -159,7 +159,7 @@ const SequencesPage = () => {
         <div className="space-y-4">
             <PageHeader title={t('sequences.seq.title')} description={t('sequences.seq.description')} icon={ListOrdered}
                 actions={isAdmin ? <Button onClick={() => { setEditing(null); setDraft(emptyDraft); setOpen(true); }}>
-                    <Plus size={16} className="mr-1" />{t('sequences.seq.new')}</Button> : undefined} />
+                    <Plus size={16} />{t('sequences.seq.new')}</Button> : undefined} />
             <NotSafetyBanner />
             {list.length === 0 ? (
                 <EmptyState icon={ListOrdered} title={t('sequences.seq.empty')} description={t('sequences.seq.empty_hint')} />
@@ -190,12 +190,12 @@ const SequencesPage = () => {
                                     <TableCell className="text-right">
                                         <div className="flex justify-end gap-1">
                                             {canOperate && s.enabled && (s.active_runs.length === 0 || s.allow_concurrent) && (
-                                                <Button size="sm" onClick={() => start.mutate(s)} disabled={start.isPending}><Play size={16} className="mr-1" />{t('sequences.seq.start')}</Button>
+                                                <Button size="sm" onClick={() => start.mutate(s)} disabled={start.isPending}><Play size={16} />{t('sequences.seq.start')}</Button>
                                             )}
                                             {canOperate && s.active_runs.length > 0 && (
                                                 <Button size="sm" variant="destructive" disabled={abort.isPending} onClick={async () => {
                                                     if (await confirmAction({ title: t('sequences.seq.abort_confirm', { name: s.name }), destructive: true })) abort.mutate(s);
-                                                }}><Square size={16} className="mr-1" />{t('sequences.seq.abort')}</Button>
+                                                }}><Square size={16} />{t('sequences.seq.abort')}</Button>
                                             )}
                                             {isAdmin && <Button size="sm" variant="ghost" aria-label={t('sequences.common.edit')}
                                                 onClick={() => { setEditing(s); setDraft(toDraft(s)); setOpen(true); }}><Pencil size={16} /></Button>}

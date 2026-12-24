@@ -195,11 +195,11 @@ const SchedulingPage = () => {
                 icon={GanttChart}
                 description={t('sched.description')}
                 secondaryActions={canPlan && published ? (
-                    <Button variant="outline" className="gap-2" disabled={create.isPending} onClick={() => create.mutate({ replan: true })}>
+                    <Button variant="outline" disabled={create.isPending} onClick={() => create.mutate({ replan: true })}>
                         <RefreshCw className="size-4" />{t('sched.replan')}
                     </Button>
                 ) : undefined}
-                actions={canPlan ? <Button className="gap-2" onClick={() => setCreating(true)}><Plus className="size-4" />{t('sched.new_plan')}</Button> : undefined}
+                actions={canPlan ? <Button onClick={() => setCreating(true)}><Plus className="size-4" />{t('sched.new_plan')}</Button> : undefined}
             />
 
             {h && h.plan_id > 0 && !h.feasible && (
@@ -210,7 +210,7 @@ const SchedulingPage = () => {
                         <ul className="list-disc pl-4 text-sm">
                             {h.issues.filter((i) => i.severity === 'error').slice(0, 5).map((i, k) => <li key={k}>{describe(i)}</li>)}
                         </ul>
-                        {canPlan && <Button size="sm" variant="outline" className="gap-2" onClick={() => create.mutate({ replan: true })} disabled={create.isPending}><RefreshCw className="size-4" />{t('sched.replan')}</Button>}
+                        {canPlan && <Button size="sm" variant="outline" onClick={() => create.mutate({ replan: true })} disabled={create.isPending}><RefreshCw className="size-4" />{t('sched.replan')}</Button>}
                     </AlertDescription>
                 </Alert>
             )}
@@ -225,7 +225,7 @@ const SchedulingPage = () => {
             <QueryState isLoading={plans.isLoading} error={plans.error} onRetry={() => void plans.refetch()} skeleton="cards">
                 {planList.length === 0 ? (
                     <EmptyState icon={CalendarRange} title={t('sched.empty.title')} description={t('sched.empty.description')}
-                        action={canPlan ? <Button className="gap-2" onClick={() => setCreating(true)}><Play className="size-4" />{t('sched.empty.action')}</Button> : undefined} />
+                        action={canPlan ? <Button onClick={() => setCreating(true)}><Play className="size-4" />{t('sched.empty.action')}</Button> : undefined} />
                 ) : (
                     <>
                         <div className="flex flex-wrap items-end gap-3">
@@ -245,19 +245,19 @@ const SchedulingPage = () => {
                             )}
                             {view && canEdit && (
                                 <div className="ml-auto flex flex-wrap gap-2">
-                                    <NativeSelect className="h-9 w-48" aria-label={t('sched.rule_label')} value={view.plan.rule}
+                                    <NativeSelect className="w-48" aria-label={t('sched.rule_label')} value={view.plan.rule}
                                         onChange={(e) => rerun.mutate({ rule: e.target.value as Rule })}>
                                         {(['edd', 'priority', 'setup'] as Rule[]).map((r) => <option key={r} value={r}>{t(`sched.rule.${r}`)}</option>)}
                                     </NativeSelect>
-                                    <NativeSelect className="h-9 w-40" aria-label={t('sched.direction_label')} value={view.plan.direction}
+                                    <NativeSelect className="w-40" aria-label={t('sched.direction_label')} value={view.plan.direction}
                                         onChange={(e) => rerun.mutate({ direction: e.target.value as Direction })}>
                                         {(['forward', 'backward'] as Direction[]).map((d) => <option key={d} value={d}>{t(`sched.direction.${d}`)}</option>)}
                                     </NativeSelect>
-                                    <Button variant="outline" className="gap-2" disabled={rerun.isPending} onClick={() => rerun.mutate({})}><RefreshCw className={cn('size-4', rerun.isPending && 'animate-spin')} />{t('sched.rerun')}</Button>
+                                    <Button variant="outline" disabled={rerun.isPending} onClick={() => rerun.mutate({})}><RefreshCw className={cn('size-4', rerun.isPending && 'animate-spin')} />{t('sched.rerun')}</Button>
                                     <Button variant="ghost" size="icon" aria-label={t('sched.delete_plan')} onClick={async () => {
                                         if (await confirmAction({ title: t('sched.delete_q', { name: view.plan.name }), destructive: true })) remove.mutate();
                                     }}><Trash2 className="size-4" /></Button>
-                                    <Button className="gap-2" disabled={publish.isPending || errors.length > 0} title={errors.length ? t('sched.publish_blocked') : undefined}
+                                    <Button disabled={publish.isPending || errors.length > 0} title={errors.length ? t('sched.publish_blocked') : undefined}
                                         onClick={async () => {
                                             if (await confirmAction({ title: t('sched.publish_q'), description: t('sched.publish_desc') })) publish.mutate();
                                         }}><Send className="size-4" />{t('sched.publish')}</Button>
@@ -293,14 +293,14 @@ const SchedulingPage = () => {
                                                         <Button key={z} size="sm" variant={zoom === z ? 'secondary' : 'ghost'} aria-pressed={zoom === z} onClick={() => setZoom(z)}>{t(`sched.zoom.${z}`)}</Button>
                                                     ))}
                                                 </div>
-                                                <NativeSelect className="h-9 w-52" aria-label={t('sched.color_label')} value={colorBy} onChange={(e) => setColorBy(e.target.value as ColorBy)}>
+                                                <NativeSelect className="w-52" aria-label={t('sched.color_label')} value={colorBy} onChange={(e) => setColorBy(e.target.value as ColorBy)}>
                                                     <option value="order">{t('sched.color.order')}</option>
                                                     <option value="status">{t('sched.color.status')}</option>
                                                     {choiceFields.map((d) => <option key={d.key} value={`cf:${d.key}`}>{t('sched.color.field', { field: i18n.language.startsWith('en') && d.label_en ? d.label_en : d.label })}</option>)}
                                                 </NativeSelect>
-                                                <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setNowSignal((n) => n + 1)}><CalendarClock className="size-4" />{t('sched.today')}</Button>
+                                                <Button size="sm" variant="outline" onClick={() => setNowSignal((n) => n + 1)}><CalendarClock className="size-4" />{t('sched.today')}</Button>
                                                 <form className="flex gap-1.5" onSubmit={(e) => { e.preventDefault(); findOrder(); }}>
-                                                    <Input className="h-9 w-40" value={find} onChange={(e) => setFind(e.target.value)} placeholder={t('sched.find')} aria-label={t('sched.find')} />
+                                                    <Input className="w-40" value={find} onChange={(e) => setFind(e.target.value)} placeholder={t('sched.find')} aria-label={t('sched.find')} />
                                                     <Button size="sm" variant="ghost" type="submit" aria-label={t('sched.find')}><Crosshair className="size-4" /></Button>
                                                 </form>
                                                 {canEdit && <span className="text-xs text-muted-foreground">{t('sched.drag_hint')}</span>}
@@ -398,7 +398,7 @@ function NewPlanDialog({ open, onClose, onCreate, pending, defaults, basedOn }: 
                     )}
                     <DialogFooter>
                         <Button type="button" variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
-                        <Button type="submit" className="gap-2" disabled={pending}><Play className="size-4" />{pending ? t('sched.running') : t('sched.run')}</Button>
+                        <Button type="submit" disabled={pending}><Play className="size-4" />{pending ? t('sched.running') : t('sched.run')}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>

@@ -98,7 +98,7 @@ function PolicyDialog({ policy, onClose, schedules }: {
                             <div className="flex items-center gap-3">
                                 <Badge variant="info">{t('alarmwf.esc.level', { n: i + 1 })}</Badge>
                                 <Label className="text-sm">{t('alarmwf.esc.after_minutes')}</Label>
-                                <Input type="number" min={0} className="w-24 h-8" value={l.delay_s / 60}
+                                <Input type="number" min={0} className="w-24" value={l.delay_s / 60}
                                     onChange={e => setLevel(i, { delay_s: Math.round(Number(e.target.value) * 60) })} />
                                 {p.levels.length > 1 && <Button size="icon" variant="ghost" className="ml-auto size-8" onClick={() => setP({ ...p, levels: p.levels.filter((_, j) => j !== i) })}><X size={16} /></Button>}
                             </div>
@@ -130,7 +130,7 @@ function PolicyDialog({ policy, onClose, schedules }: {
                                 onChange={e => setLevel(i, { emails: e.target.value.split(',').map(x => x.trim()).filter(Boolean) })} />
                         </div>
                     ))}
-                    <Button size="sm" variant="outline" className="gap-1" onClick={() => {
+                    <Button size="sm" variant="outline" onClick={() => {
                         const last = p.levels[p.levels.length - 1]?.delay_s ?? 0;
                         setP({ ...p, levels: [...p.levels, { delay_s: last + 900, user_ids: [], schedule_ids: [], channels: [], emails: [] }] });
                     }}><Plus size={16} /> {t('alarmwf.esc.add_level')}</Button>
@@ -159,7 +159,7 @@ function PoliciesTab({ admin }: { admin: boolean }) {
     ].join(', ');
     return (
         <div className="space-y-3">
-            {admin && <Button size="sm" className="gap-1" onClick={() => setEdit(emptyPolicy())}><Plus size={16} /> {t('alarmwf.esc.new')}</Button>}
+            {admin && <Button size="sm" onClick={() => setEdit(emptyPolicy())}><Plus size={16} /> {t('alarmwf.esc.new')}</Button>}
             {policies.length === 0 && <EmptyState icon={Siren} title={t('alarmwf.esc.empty')} description={t('alarmwf.esc.empty_desc')} />}
             {policies.map(p => (
                 <Card key={p.id} className={p.enabled ? '' : 'opacity-60'}>
@@ -283,13 +283,13 @@ function OverrideForm({ schedule }: { schedule: OnCallSchedule }) {
     return (
         <div className="flex flex-wrap items-end gap-2 pt-2 border-t">
             <Select value={user} onValueChange={setUser}>
-                <SelectTrigger className="w-40 h-8"><SelectValue placeholder={t('alarmwf.oncall.who')} /></SelectTrigger>
+                <SelectTrigger className="w-40"><SelectValue placeholder={t('alarmwf.oncall.who')} /></SelectTrigger>
                 <SelectContent>{users.filter(u => u.org_id !== null).map(u => <SelectItem key={u.id} value={String(u.id)}>{u.full_name || u.username}</SelectItem>)}</SelectContent>
             </Select>
-            <Input type="datetime-local" className="w-52 h-8" value={from} onChange={e => setFrom(e.target.value)} />
-            <Input type="datetime-local" className="w-52 h-8" value={to} onChange={e => setTo(e.target.value)} />
-            <Input className="w-40 h-8" placeholder={t('alarmwf.reason')} value={reason} onChange={e => setReason(e.target.value)} />
-            <Button size="sm" variant="outline" className="h-8" disabled={!user || !from || !to} onClick={add}>{t('alarmwf.oncall.add_override')}</Button>
+            <Input type="datetime-local" className="w-52" value={from} onChange={e => setFrom(e.target.value)} />
+            <Input type="datetime-local" className="w-52" value={to} onChange={e => setTo(e.target.value)} />
+            <Input className="w-40" placeholder={t('alarmwf.reason')} value={reason} onChange={e => setReason(e.target.value)} />
+            <Button size="sm" variant="outline" disabled={!user || !from || !to} onClick={add}>{t('alarmwf.oncall.add_override')}</Button>
         </div>
     );
 }
@@ -317,7 +317,7 @@ function OnCallTab({ admin }: { admin: boolean }) {
                     ))}
                 </CardContent>
             </Card>
-            {admin && <Button size="sm" className="gap-1" onClick={() => setEdit(emptySchedule())}><Plus size={16} /> {t('alarmwf.oncall.new')}</Button>}
+            {admin && <Button size="sm" onClick={() => setEdit(emptySchedule())}><Plus size={16} /> {t('alarmwf.oncall.new')}</Button>}
             {schedules.length === 0 && <EmptyState icon={CalendarClock} title={t('alarmwf.oncall.empty')} description={t('alarmwf.oncall.empty_desc')} />}
             {schedules.map(s => (
                 <Card key={s.id} className={s.enabled ? '' : 'opacity-60'}>

@@ -484,12 +484,12 @@ const UsersPage = () => {
                 title={t('usersPage.title')}
                 description={t('usersPage.subtitle')}
                 secondaryActions={
-                    <Button variant="outline" asChild className="gap-2">
+                    <Button variant="outline" asChild>
                         <Link to="/settings/users/invites"><UserPlus size={16} aria-hidden /> {t('settingsUx.users.invite')}</Link>
                     </Button>
                 }
                 actions={
-                    <Button className="gap-2" onClick={() => { resetCreateForm(); setIsCreateOpen(true); }}>
+                    <Button onClick={() => { resetCreateForm(); setIsCreateOpen(true); }}>
                         <Plus size={16} aria-hidden /> {t('usersPage.add')}
                     </Button>
                 }
@@ -502,7 +502,7 @@ const UsersPage = () => {
                         search={search} onSearch={setSearch} searchPlaceholder={t('settingsUx.users.search')}
                         filters={<>
                             <Select value={roleFilter} onValueChange={(v) => setRoleFilter(v as RoleFilter)}>
-                                <SelectTrigger className="h-9 w-40" aria-label={t('usersPage.role')}><SelectValue /></SelectTrigger>
+                                <SelectTrigger className="w-40" aria-label={t('usersPage.role')}><SelectValue /></SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value="all">{t('settingsUx.users.all_roles')}</SelectItem>
                                     <SelectItem value="admin">{t('nav.admin_role')}</SelectItem>
@@ -511,7 +511,7 @@ const UsersPage = () => {
                                 </SelectContent>
                             </Select>
                             <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as StatusFilter)}>
-                                <SelectTrigger className="h-9 w-48" aria-label={t('settingsUx.users.col_status')}><SelectValue /></SelectTrigger>
+                                <SelectTrigger className="w-48" aria-label={t('settingsUx.users.col_status')}><SelectValue /></SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value="all">{t('settingsUx.users.all_states')}</SelectItem>
                                     <SelectItem value="locked">{t('settingsUx.users.locked')}</SelectItem>

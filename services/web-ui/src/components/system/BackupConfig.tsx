@@ -212,7 +212,7 @@ const BackupConfig = ({ initial, onSaved }: Props) => {
                                     </NativeSelect>
                                     {preset === 'custom' && (
                                         <Input value={customCron} onChange={e => setCustomCron(e.target.value)} aria-label={t('backup.sched_custom')}
-                                            placeholder="0 3 * * *" className="max-w-sm font-mono text-xs" aria-invalid={!!errCron} />
+                                            placeholder="0 3 * * *" className="max-w-sm font-mono" aria-invalid={!!errCron} />
                                     )}
                                     {err(errCron)}
                                 </div>
@@ -225,7 +225,7 @@ const BackupConfig = ({ initial, onSaved }: Props) => {
                             <SettingsField id="bk-age" label={t('backup.encryption')}
                                 help={<><Trans i18nKey="backup.encryption_hint" components={{ code: <code /> }} /> {t('backup.encryption_empty')}</>}>
                                 <Input id="bk-age" value={ageRecipient} onChange={e => setAgeRecipient(e.target.value)}
-                                    placeholder="age1..." className="font-mono text-xs" />
+                                    placeholder="age1..." className="font-mono" />
                             </SettingsField>
                             <SettingsField id="bk-s3" label={t('backup.offsite')} help={<Trans i18nKey="backup.offsite_hint" components={{ code: <code /> }} />}>
                                 <div className="space-y-3">
@@ -235,29 +235,29 @@ const BackupConfig = ({ initial, onSaved }: Props) => {
                                             <div className="grid gap-1">
                                                 <Label htmlFor="bk-bucket" className="text-xs">{t('backup.bucket')}</Label>
                                                 <Input id="bk-bucket" value={s3Bucket} onChange={e => setS3Bucket(e.target.value)}
-                                                    placeholder="my-openedge-backups" className="text-xs" aria-invalid={!!errBucket} />
+                                                    placeholder="my-openedge-backups" aria-invalid={!!errBucket} />
                                                 {err(errBucket)}
                                             </div>
                                             <div className="grid gap-1">
                                                 <Label htmlFor="bk-region" className="text-xs">{t('backup.region')}</Label>
                                                 <Input id="bk-region" value={s3Region} onChange={e => setS3Region(e.target.value)}
-                                                    placeholder="us-east-1" className="text-xs" />
+                                                    placeholder="us-east-1" />
                                             </div>
                                             <div className="grid gap-1 md:col-span-2">
                                                 <Label htmlFor="bk-endpoint" className="text-xs">{t('backup.endpoint')}</Label>
                                                 <Input id="bk-endpoint" value={s3Endpoint} onChange={e => setS3Endpoint(e.target.value)}
-                                                    placeholder="http://minio:9000" className="text-xs" />
+                                                    placeholder="http://minio:9000" />
                                             </div>
                                             <div className="grid gap-1">
                                                 <Label htmlFor="bk-ak" className="text-xs">{t('backup.access_key')}</Label>
                                                 <Input id="bk-ak" value={s3AccessKey} onChange={e => setS3AccessKey(e.target.value)}
-                                                    placeholder="AKIA..." className="font-mono text-xs" />
+                                                    placeholder="AKIA..." className="font-mono" />
                                             </div>
                                             <div className="grid gap-1">
                                                 <Label htmlFor="bk-sk" className="text-xs">{t('backup.secret_key')}</Label>
                                                 <Input id="bk-sk" type="password" value={s3SecretKey}
                                                     onChange={e => setS3SecretKey(e.target.value)}
-                                                    placeholder="••••••••" className="font-mono text-xs" />
+                                                    placeholder="••••••••" className="font-mono" />
                                             </div>
                                         </div>
                                     )}
@@ -273,7 +273,7 @@ const BackupConfig = ({ initial, onSaved }: Props) => {
 
             <SettingsCard title={t('backup.run_now')} description={t('settingsUx.backup.run_desc')}>
                 <Button variant="outline" onClick={() => void handleRunNow()} disabled={saving || running || dirty}>
-                    {running ? <Loader2 size={16} className="mr-2 animate-spin" /> : <PlayCircle size={16} className="mr-2" />}
+                    {running ? <Loader2 size={16} className="animate-spin" /> : <PlayCircle size={16} />}
                     {running ? t('backup.running') : t('backup.run_now')}
                 </Button>
                 {dirty && <p className="mt-2 text-xs text-muted-foreground">{t('settingsUx.backup.save_first')}</p>}

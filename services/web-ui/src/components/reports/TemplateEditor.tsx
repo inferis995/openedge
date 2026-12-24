@@ -178,7 +178,7 @@ export default function TemplateEditor({ draft, onChange, tags, sites, presets, 
                     <div key={i} className="rounded-md border p-3 space-y-3 bg-muted/20">
                         <div className="flex items-center gap-2">
                             <span className="text-xs font-semibold uppercase text-muted-foreground w-24">{t(`scheduledReports.section.${s.type}`)}</span>
-                            <Input className="h-8 flex-1" value={s.title ?? ''} placeholder={t('scheduledReports.editor.section_title')}
+                            <Input className="flex-1" value={s.title ?? ''} placeholder={t('scheduledReports.editor.section_title')}
                                 onChange={(e) => setSection(i, { title: e.target.value })} />
                             <Button variant="ghost" size="icon" className="size-7" disabled={i === 0} onClick={() => move(i, -1)} title={t('scheduledReports.editor.up')}><ArrowUp size={16} /></Button>
                             <Button variant="ghost" size="icon" className="size-7" disabled={i === def.sections.length - 1} onClick={() => move(i, 1)} title={t('scheduledReports.editor.down')}><ArrowDown size={16} /></Button>
@@ -211,7 +211,7 @@ export default function TemplateEditor({ draft, onChange, tags, sites, presets, 
                                 </label>
                                 <label className="flex items-center gap-1">
                                     {t('scheduledReports.editor.decimals')}
-                                    <Input type="number" min={0} max={6} className="h-8 w-16" value={s.decimals ?? ''}
+                                    <Input type="number" min={0} max={6} className="w-16" value={s.decimals ?? ''}
                                         onChange={(e) => setSection(i, { decimals: e.target.value === '' ? undefined : Number(e.target.value) })} />
                                 </label>
                             </div>
@@ -247,7 +247,7 @@ export default function TemplateEditor({ draft, onChange, tags, sites, presets, 
                                         setSection(i, { tiles: (s.tiles ?? []).map((x, j) => (j === k ? { ...x, ...p } : x)) });
                                     return (
                                         <div key={k} className="grid grid-cols-2 md:grid-cols-6 gap-2 items-center">
-                                            <Input className="h-8 md:col-span-2" placeholder={t('scheduledReports.editor.tile_label')} value={tile.label}
+                                            <Input className="md:col-span-2" placeholder={t('scheduledReports.editor.tile_label')} value={tile.label}
                                                 onChange={(e) => setTile({ label: e.target.value })} />
                                             <NativeSelect value={tile.tag_id} onChange={(e) => setTile({ tag_id: Number(e.target.value) })}>
                                                 <option value={0}>{t('scheduledReports.editor.pick_tag')}</option>
@@ -262,7 +262,7 @@ export default function TemplateEditor({ draft, onChange, tags, sites, presets, 
                                                 {bands.map((b) => <option key={b} value={b}>{b}</option>)}
                                             </NativeSelect>
                                             <div className="flex gap-1">
-                                                <Input className="h-8" placeholder={t('scheduledReports.editor.unit')} value={tile.unit ?? ''}
+                                                <Input placeholder={t('scheduledReports.editor.unit')} value={tile.unit ?? ''}
                                                     onChange={(e) => setTile({ unit: e.target.value })} />
                                                 <Button variant="ghost" size="icon" className="size-8" title={t('common.delete')}
                                                     onClick={() => setSection(i, { tiles: (s.tiles ?? []).filter((_, j) => j !== k) })}><Trash2 size={16} /></Button>
@@ -270,7 +270,7 @@ export default function TemplateEditor({ draft, onChange, tags, sites, presets, 
                                         </div>
                                     );
                                 })}
-                                <Button variant="outline" size="sm" className="gap-1"
+                                <Button variant="outline" size="sm"
                                     onClick={() => setSection(i, { tiles: [...(s.tiles ?? []), { label: '', tag_id: 0, aggregate: 'avg' }] })}>
                                     <Plus size={16} /> {t('scheduledReports.editor.add_tile')}
                                 </Button>
@@ -292,7 +292,7 @@ export default function TemplateEditor({ draft, onChange, tags, sites, presets, 
                                 <span className="text-xs text-muted-foreground">{t('scheduledReports.editor.severities_hint')}</span>
                                 <label className="flex items-center gap-1">
                                     {t('scheduledReports.editor.top')}
-                                    <Input type="number" min={0} max={100} className="h-8 w-16" value={s.top ?? 10} onChange={(e) => setSection(i, { top: Number(e.target.value) })} />
+                                    <Input type="number" min={0} max={100} className="w-16" value={s.top ?? 10} onChange={(e) => setSection(i, { top: Number(e.target.value) })} />
                                 </label>
                                 <label className="flex items-center gap-2">
                                     <Switch checked={!!s.list} onCheckedChange={(v) => setSection(i, { list: v })} />
@@ -301,7 +301,7 @@ export default function TemplateEditor({ draft, onChange, tags, sites, presets, 
                                 {s.list && (
                                     <label className="flex items-center gap-1">
                                         {t('scheduledReports.editor.limit')}
-                                        <Input type="number" min={1} max={1000} className="h-8 w-20" value={s.limit ?? 50} onChange={(e) => setSection(i, { limit: Number(e.target.value) })} />
+                                        <Input type="number" min={1} max={1000} className="w-20" value={s.limit ?? 50} onChange={(e) => setSection(i, { limit: Number(e.target.value) })} />
                                     </label>
                                 )}
                             </div>
@@ -321,7 +321,7 @@ export default function TemplateEditor({ draft, onChange, tags, sites, presets, 
                 ))}
                 <div className="flex flex-wrap gap-2">
                     {sectionTypes.map((ty) => (
-                        <Button key={ty} variant="outline" size="sm" className="gap-1" onClick={() => setDef({ sections: [...def.sections, newSection(ty)] })}>
+                        <Button key={ty} variant="outline" size="sm" onClick={() => setDef({ sections: [...def.sections, newSection(ty)] })}>
                             <Plus size={16} /> {t(`scheduledReports.section.${ty}`)}
                         </Button>
                     ))}
@@ -330,10 +330,10 @@ export default function TemplateEditor({ draft, onChange, tags, sites, presets, 
 
             <div className="flex flex-wrap items-center gap-2 border-t pt-3">
                 <span className="text-xs text-muted-foreground">{t('scheduledReports.editor.preview_hint')}</span>
-                <Button variant="outline" size="sm" className="gap-1" disabled={previewing !== null} onClick={() => void preview('pdf')}>
+                <Button variant="outline" size="sm" disabled={previewing !== null} onClick={() => void preview('pdf')}>
                     <Eye size={16} /> {previewing === 'pdf' ? t('reportsPage.preparing') : t('scheduledReports.preview_pdf')}
                 </Button>
-                <Button variant="outline" size="sm" className="gap-1" disabled={previewing !== null} onClick={() => void preview('xlsx')}>
+                <Button variant="outline" size="sm" disabled={previewing !== null} onClick={() => void preview('xlsx')}>
                     <Eye size={16} /> {previewing === 'xlsx' ? t('reportsPage.preparing') : t('scheduledReports.preview_xlsx')}
                 </Button>
             </div>

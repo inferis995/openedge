@@ -479,19 +479,19 @@ const MqttMonitorPage = () => {
                     <div className="flex flex-wrap items-center gap-2 sm:gap-4">
                         {/* Pause/Resume */}
                         {isPaused ? (
-                            <Button onClick={handleResume} variant="default" className="gap-2">
+                            <Button onClick={handleResume} variant="default">
                                 <Play className="size-4" />
                                 {t('mqttMonitor.resume')}
                             </Button>
                         ) : (
-                            <Button onClick={() => setIsPaused(true)} variant="outline" className="gap-2">
+                            <Button onClick={() => setIsPaused(true)} variant="outline">
                                 <Pause className="size-4" />
                                 {t('mqttMonitor.pause')}
                             </Button>
                         )}
 
                         {/* Clear */}
-                        <Button onClick={handleClear} variant="outline" className="gap-2">
+                        <Button onClick={handleClear} variant="outline">
                             <Trash2 className="size-4" />
                             {t('mqttMonitor.clear')}
                         </Button>
@@ -500,7 +500,7 @@ const MqttMonitorPage = () => {
                         <Button
                             onClick={() => setAutoScroll(!autoScroll)}
                             variant={autoScroll ? 'default' : 'outline'}
-                            className="gap-2"
+                           
                         >
                             <ArrowDown className="size-4" />
                             {t('mqttMonitor.autoscroll')}
@@ -511,7 +511,7 @@ const MqttMonitorPage = () => {
                             <Button
                                 size="sm"
                                 variant={view === 'live' ? 'default' : 'ghost'}
-                                className="h-7 text-xs gap-1"
+                               
                                 onClick={() => setView('live')}
                             >
                                 <Radio className="h-3 w-3" />
@@ -520,7 +520,7 @@ const MqttMonitorPage = () => {
                             <Button
                                 size="sm"
                                 variant={view === 'last' ? 'default' : 'ghost'}
-                                className="h-7 text-xs gap-1"
+                               
                                 onClick={() => setView('last')}
                             >
                                 <Zap className="h-3 w-3" />

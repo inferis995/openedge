@@ -177,7 +177,7 @@ export default function IncidentSettingsPage() {
                             <option value={0}>{t('nis2.set.pick_member')}</option>
                             {(people.data ?? []).filter((p) => !inTeam.has(p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                         </NativeSelect>
-                        <Button type="submit" disabled={!newMember}><Plus className="mr-1 size-4" aria-hidden />{t('common.add')}</Button>
+                        <Button type="submit" disabled={!newMember}><Plus className="size-4" aria-hidden />{t('common.add')}</Button>
                     </form>
                 )}
                 <p className="text-xs text-muted-foreground">{t('nis2.set.team_assessor')}</p>

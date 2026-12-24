@@ -61,10 +61,10 @@ export default function ArticlesPage() {
         <div className="space-y-6">
             <PageHeader title={t('articles.title')} icon={PackageSearch} description={t('articles.subtitle')}
                 secondaryActions={isAdmin() ? <>
-                    <Button variant="outline" className="gap-2" onClick={() => setGs1Settings(true)}><Barcode className="size-4" aria-hidden /> {t('gs1.settings')}</Button>
-                    <Button asChild variant="outline" className="gap-2"><Link to="/settings/modules/custom-fields?entity=article"><SlidersHorizontal className="size-4" aria-hidden /> {t('customFields.manage')}</Link></Button>
+                    <Button variant="outline" onClick={() => setGs1Settings(true)}><Barcode className="size-4" aria-hidden /> {t('gs1.settings')}</Button>
+                    <Button asChild variant="outline"><Link to="/settings/modules/custom-fields?entity=article"><SlidersHorizontal className="size-4" aria-hidden /> {t('customFields.manage')}</Link></Button>
                 </> : undefined}
-                actions={isAdmin() ? <Button className="gap-2" onClick={() => setEditing('new')}><Plus className="size-4" aria-hidden /> {t('articles.new')}</Button> : undefined} />
+                actions={isAdmin() ? <Button onClick={() => setEditing('new')}><Plus className="size-4" aria-hidden /> {t('articles.new')}</Button> : undefined} />
             <DataTableToolbar search={text} onSearch={setText} searchPlaceholder={t('articles.search')}
                 filters={<CustomFilterMenu list={list} />}
                 actions={<>
@@ -76,7 +76,7 @@ export default function ArticlesPage() {
                 {rows.length === 0 ? (
                     filtered ? <EmptyState icon={Search} title={t('articles.no_match')} description={t('articles.no_match_hint')} />
                         : <EmptyState icon={PackageSearch} title={t('articles.empty')} description={t('articles.empty_hint')}
-                            action={isAdmin() ? <Button className="gap-2" onClick={() => setEditing('new')}><Plus className="size-4" aria-hidden /> {t('articles.new')}</Button> : undefined} />
+                            action={isAdmin() ? <Button onClick={() => setEditing('new')}><Plus className="size-4" aria-hidden /> {t('articles.new')}</Button> : undefined} />
                 ) : (
                     <>
                         <div className="overflow-x-auto rounded-md border">

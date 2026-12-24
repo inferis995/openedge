@@ -77,7 +77,7 @@ export default function IncidentDetailPage() {
                         breadcrumbs={[{ label: t('nis2.title'), to: '/incidents' }, { label: x.number }]}
                         secondaryActions={<div className="flex flex-wrap items-center gap-2">
                             <Button variant="outline" size="sm" onClick={() => void incidentsApi.exportJson(org, id).then((b) => saveBlob(b, `${x.number.toLowerCase()}.json`))}>
-                                <FileJson className="mr-1 size-4" aria-hidden />{t('nis2.export_json')}
+                                <FileJson className="size-4" aria-hidden />{t('nis2.export_json')}
                             </Button>
                             {manager && (x.reports ?? []).length === 0 && (
                                 <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(true)} aria-label={t('common.delete')}><Trash2 className="size-4" aria-hidden /></Button>
@@ -201,19 +201,19 @@ function SendNowPanel({ org, x, stage, now, manager, meta, onSent }: {
             <div className="mt-3 flex flex-wrap gap-2">
                 <Button variant="outline" size="sm" onClick={() => void incidentsApi.draftPdf(org, x.id, stage, lang).then((b) => saveBlob(b, `${x.number.toLowerCase()}-${stage}-${lang}.pdf`))
                     .catch((e) => showApiError(e, t('nis2.pdf_failed')))}>
-                    <FileText className="mr-1 size-4" aria-hidden />{t('nis2.download_pdf')}
+                    <FileText className="size-4" aria-hidden />{t('nis2.download_pdf')}
                 </Button>
                 <Button variant="outline" size="sm" disabled={!draft.data}
                     onClick={() => draft.data && saveBlob(new Blob([JSON.stringify(draft.data, null, 2)], { type: 'application/json' }), `${x.number.toLowerCase()}-${stage}-${lang}.json`)}>
-                    <Download className="mr-1 size-4" aria-hidden />{t('nis2.download_json')}
+                    <Download className="size-4" aria-hidden />{t('nis2.download_json')}
                 </Button>
                 <Button variant="outline" size="sm" disabled={!draft.data}
                     onClick={() => { if (draft.data) void navigator.clipboard?.writeText(draftText(draft.data)).then(() => toast.success(t('nis2.copied'))); }}>
-                    <ClipboardCopy className="mr-1 size-4" aria-hidden />{t('nis2.copy_text')}
+                    <ClipboardCopy className="size-4" aria-hidden />{t('nis2.copy_text')}
                 </Button>
                 {manager && (
                     <Button size="sm" className="ml-auto" onClick={() => setSubmitting(true)}>
-                        <Send className="mr-1 size-4" aria-hidden />{t('nis2.record_submission')}
+                        <Send className="size-4" aria-hidden />{t('nis2.record_submission')}
                     </Button>
                 )}
             </div>
@@ -474,7 +474,7 @@ function RowsEditor<T>({ label, help, rows, onChange, blank, render, ro }: {
                     {!ro && <Button type="button" variant="ghost" size="sm" aria-label={t('common.delete')} onClick={() => onChange(rows.filter((_, j) => j !== i))}><Trash2 className="size-4" aria-hidden /></Button>}
                 </div>
             ))}
-            {!ro && <Button type="button" variant="outline" size="sm" onClick={() => onChange([...rows, { ...blank }])}><Plus className="mr-1 size-4" aria-hidden />{t('common.add')}</Button>}
+            {!ro && <Button type="button" variant="outline" size="sm" onClick={() => onChange([...rows, { ...blank }])}><Plus className="size-4" aria-hidden />{t('common.add')}</Button>}
         </div>
     );
 }
@@ -565,7 +565,7 @@ function TimelineTab({ org, x, meta }: { org: number; x: Incident; meta: Meta })
                 </NativeSelect>
                 <Input aria-label={t('nis2.when')} type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} className="w-52" />
                 <Input aria-label={t('nis2.what_happened')} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('nis2.what_happened')} className="min-w-64 flex-1" />
-                <Button type="submit" disabled={!text.trim() || add.isPending}><Plus className="mr-1 size-4" aria-hidden />{t('common.add')}</Button>
+                <Button type="submit" disabled={!text.trim() || add.isPending}><Plus className="size-4" aria-hidden />{t('common.add')}</Button>
             </form>
             <QueryState isLoading={tl.isLoading} error={tl.error}>
                 <ol className="relative space-y-3 border-l pl-4">
@@ -605,7 +605,7 @@ function ActionsTab({ org, x, manager, me }: { org: number; x: Incident; manager
                         {(['containment', 'eradication', 'recovery', 'lessons'] as Phase[]).map((p) => <option key={p} value={p}>{t(`nis2.act.phases.${p}`)}</option>)}
                     </NativeSelect>
                     <Input aria-label={t('nis2.act.title')} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('nis2.act.placeholder')} className="min-w-64 flex-1" />
-                    <Button type="submit" disabled={!title.trim() || save.isPending}><Plus className="mr-1 size-4" aria-hidden />{t('common.add')}</Button>
+                    <Button type="submit" disabled={!title.trim() || save.isPending}><Plus className="size-4" aria-hidden />{t('common.add')}</Button>
                 </form>
             )}
             <QueryState isLoading={list.isLoading} error={list.error}>
@@ -630,7 +630,7 @@ function ActionsTab({ org, x, manager, me }: { org: number; x: Incident; manager
                                         ) : (a.owner || '—')}
                                     </TableCell>
                                     <TableCell>
-                                        {manager ? <Input type="date" className="h-8 w-40" value={a.due_at ?? ''} aria-label={t('nis2.act.due')}
+                                        {manager ? <Input type="date" className="w-40" value={a.due_at ?? ''} aria-label={t('nis2.act.due')}
                                             onChange={(e) => save.mutate({ aid: a.id, body: { due_at: e.target.value } })} /> : <span className="text-sm">{a.due_at ?? '—'}</span>}
                                         {a.overdue && <StatusBadge tone="critical" className="mt-1">{t('nis2.act.late')}</StatusBadge>}
                                     </TableCell>

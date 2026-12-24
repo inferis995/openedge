@@ -90,7 +90,7 @@ function SignatureForm() {
                     </p>
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => settle(null)}>{t('common.cancel')}</Button>
-                        <Button type="submit" disabled={!ready} className="gap-2"><PenLine size={16} /> {t('compliance.sign.submit')}</Button>
+                        <Button type="submit" disabled={!ready}><PenLine size={16} /> {t('compliance.sign.submit')}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>

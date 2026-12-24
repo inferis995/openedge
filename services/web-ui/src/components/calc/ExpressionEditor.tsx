@@ -115,7 +115,7 @@ export function ExpressionEditor({ id, value, onChange, test, excludeTagId, plac
             <div className="flex flex-wrap items-center gap-2">
                 <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
                     <PopoverTrigger asChild>
-                        <Button type="button" variant="outline" size="sm" className="gap-1">
+                        <Button type="button" variant="outline" size="sm">
                             <Plus size={16} /> {t('calcPage.insert_tag')}
                         </Button>
                     </PopoverTrigger>
@@ -151,7 +151,7 @@ export function ExpressionEditor({ id, value, onChange, test, excludeTagId, plac
                     </PopoverContent>
                 </Popover>
                 {SNIPPETS.map((s) => (
-                    <Button key={s.label} type="button" variant="ghost" size="sm" className="h-7 px-2 font-mono text-xs"
+                    <Button key={s.label} type="button" variant="ghost" size="sm" className="font-mono"
                         onClick={() => insert(s.text)}>
                         {s.label}
                     </Button>

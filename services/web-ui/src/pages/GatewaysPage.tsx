@@ -191,12 +191,12 @@ const GatewaysPage = () => {
                 title={t('nav.gateways')}
                 description={t('gatewaysPage.subtitle')}
                 secondaryActions={isAdmin() && (
-                    <Button variant="outline" asChild className="gap-2">
+                    <Button variant="outline" asChild>
                         <Link to="/setup"><Rocket size={16} aria-hidden /> {t('plantWizard.cta')}</Link>
                     </Button>
                 )}
                 actions={isAdmin() && (
-                    <Button className="gap-2" onClick={() => openForm(null)}>
+                    <Button onClick={() => openForm(null)}>
                         <Plus size={16} aria-hidden /> {t('gatewaysPage.add')}
                     </Button>
                 )}
@@ -209,7 +209,7 @@ const GatewaysPage = () => {
                     searchPlaceholder={t('gatewaysPage.search_placeholder')}
                     filters={<>
                         <Select value={driverFilter} onValueChange={setDriverFilter}>
-                            <SelectTrigger className="h-9 w-[180px]" aria-label={t('coreTables.gw.filter_driver')}>
+                            <SelectTrigger className="w-[180px]" aria-label={t('coreTables.gw.filter_driver')}>
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -218,7 +218,7 @@ const GatewaysPage = () => {
                             </SelectContent>
                         </Select>
                         <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as 'all' | GwStatus)}>
-                            <SelectTrigger className="h-9 w-[170px]" aria-label={t('coreTables.gw.filter_status')}>
+                            <SelectTrigger className="w-[170px]" aria-label={t('coreTables.gw.filter_status')}>
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -265,13 +265,13 @@ const GatewaysPage = () => {
                                             action={isAdmin() ? (
                                                 <div className="flex flex-wrap justify-center gap-2">
                                                     {areas.length > 0 ? (
-                                                        <Button className="gap-2" onClick={() => openForm(null)}>
+                                                        <Button onClick={() => openForm(null)}>
                                                             <Plus size={16} aria-hidden /> {t('coreTables.gw.add_first')}
                                                         </Button>
                                                     ) : (
                                                         <Button variant="outline" onClick={() => navigate('/areas')}>{t('empty.go_areas')}</Button>
                                                     )}
-                                                    <Button variant={areas.length > 0 ? 'outline' : 'default'} asChild className="gap-2">
+                                                    <Button variant={areas.length > 0 ? 'outline' : 'default'} asChild>
                                                         <Link to="/setup"><Rocket size={16} aria-hidden /> {t('plantWizard.cta')}</Link>
                                                     </Button>
                                                 </div>

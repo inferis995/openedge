@@ -72,10 +72,10 @@ const AuditTrailPage = () => {
                 description={t('compliance.audit.subtitle')}
                 actions={<>
                 <div className="flex flex-wrap gap-2">
-                    <Button className="gap-2" onClick={() => verify.mutate()} disabled={verify.isPending}><ShieldCheck size={16} /> {t('compliance.audit.verify')}</Button>
-                    {isAdmin() && <Button variant="outline" className="gap-2" onClick={() => anchor.mutate()} disabled={anchor.isPending}><AnchorIcon size={16} /> {t('compliance.audit.anchor_now')}</Button>}
-                    <Button variant="outline" className="gap-2" onClick={() => exportAudit('csv')}><Download size={16} /> CSV</Button>
-                    <Button variant="outline" className="gap-2" onClick={() => exportAudit('jsonl')}><Download size={16} /> JSON</Button>
+                    <Button onClick={() => verify.mutate()} disabled={verify.isPending}><ShieldCheck size={16} /> {t('compliance.audit.verify')}</Button>
+                    {isAdmin() && <Button variant="outline" onClick={() => anchor.mutate()} disabled={anchor.isPending}><AnchorIcon size={16} /> {t('compliance.audit.anchor_now')}</Button>}
+                    <Button variant="outline" onClick={() => exportAudit('csv')}><Download size={16} /> CSV</Button>
+                    <Button variant="outline" onClick={() => exportAudit('jsonl')}><Download size={16} /> JSON</Button>
                 </div>
                 </>}
             />

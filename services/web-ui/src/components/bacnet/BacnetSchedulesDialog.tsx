@@ -192,8 +192,8 @@ function TimeValues({ values, boolean, onChange }: { values: ScheduleTimeValue[]
           <button type="button" aria-label={t('common.delete')} onClick={() => onChange(values.filter((x) => x.time !== tv.time))}><X size={10} /></button>
         </span>
       ))}
-      <Input className="h-6 w-20 text-xs" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
-      <Input className="h-6 w-20 text-xs" placeholder={t('bacnet.schedules.value_ph')} value={value} onChange={(e) => setValue(e.target.value)}
+      <Input className="h-6 w-20" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+      <Input className="h-6 w-20" placeholder={t('bacnet.schedules.value_ph')} value={value} onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter') add(); }} />
       <button type="button" className="p-1 text-muted-foreground hover:text-foreground" aria-label={t('bacnet.schedules.add')} onClick={add}><Plus size={16} /></button>
     </>
@@ -204,8 +204,8 @@ function AddDate({ label, onAdd }: { label: string; onAdd: (date: string) => voi
   const [date, setDate] = useState('');
   return (
     <span className="inline-flex items-center gap-1 text-xs">
-      <Input className="h-6 w-36 text-xs" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-      <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" disabled={!date} onClick={() => { onAdd(date); setDate(''); }}>
+      <Input className="h-6 w-36" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+      <Button size="sm" variant="ghost" disabled={!date} onClick={() => { onAdd(date); setDate(''); }}>
         <Plus size={16} /> {label}
       </Button>
     </span>

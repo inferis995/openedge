@@ -49,7 +49,7 @@ function StatusTab({ onAction }: { onAction: (d: Deviation) => void }) {
                     {data.actions_required.map((d) => (
                         <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-1 text-sm">
                             <span><strong>{d.ccp_name}</strong> — {t('haccp.since', { at: fmtTime(d.started_at) })} — {t('haccp.peak')} {d.peak_value}</span>
-                            <Button size="sm" className="gap-1" onClick={() => onAction(d)}><Wrench size={16} /> {t('haccp.corrective.record')}</Button>
+                            <Button size="sm" onClick={() => onAction(d)}><Wrench size={16} /> {t('haccp.corrective.record')}</Button>
                         </div>
                     ))}
                 </div>
@@ -99,7 +99,7 @@ function DeviationsTab({ onAction }: { onAction: (d: Deviation) => void }) {
                         </div>
                         <div className="flex items-center gap-2">
                             <StatusBadge tone={d.status === 'open' ? 'critical' : d.status === 'closed' ? 'good' : 'warning'}>{t(`haccp.dev_status.${d.status}`)}</StatusBadge>
-                            {d.status !== 'closed' && <Button size="sm" className="gap-1" onClick={() => onAction(d)}><Wrench size={16} /> {t('haccp.corrective.record')}</Button>}
+                            {d.status !== 'closed' && <Button size="sm" onClick={() => onAction(d)}><Wrench size={16} /> {t('haccp.corrective.record')}</Button>}
                         </div>
                     </div>
                     {d.corrective_actions?.map((a) => (
@@ -128,7 +128,7 @@ function CCPsTab() {
         <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="max-w-3xl text-sm text-muted-foreground">{t('vx.ccp.help')}</p>
-                {isAdmin() && <Button className="gap-2" onClick={() => setEdit({ kind: 'cold_room', unit: '°C', limit_max: 4, interval_minutes: 15, deviation_delay_s: 300, enabled: true })}><Plus size={16} /> {t('haccp.new')}</Button>}
+                {isAdmin() && <Button onClick={() => setEdit({ kind: 'cold_room', unit: '°C', limit_max: 4, interval_minutes: 15, deviation_delay_s: 300, enabled: true })}><Plus size={16} /> {t('haccp.new')}</Button>}
             </div>
             <Table>
                 <TableHeader><TableRow>
@@ -233,7 +233,7 @@ function CorrectiveDialog({ deviation, onClose }: { deviation: Deviation | null;
                     </Field>
                     <Field label={t('haccp.corrective.note')}><Input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
                 </div>
-                <DialogFooter><Button className="gap-2" disabled={!what.trim()} onClick={() => save.mutate()}><ClipboardPen size={16} /> {t('haccp.corrective.save')}</Button></DialogFooter>
+                <DialogFooter><Button disabled={!what.trim()} onClick={() => save.mutate()}><ClipboardPen size={16} /> {t('haccp.corrective.save')}</Button></DialogFooter>
             </DialogContent>
         </Dialog>
     );
@@ -250,7 +250,7 @@ const HaccpPage = () => {
                 icon={Thermometer}
                 description={t('haccp.subtitle')}
                 actions={<>
-                <Button asChild variant="outline" className="gap-2"><Link to="/haccp/reading"><Smartphone size={16} /> {t('haccp.reading.open')}</Link></Button>
+                <Button asChild variant="outline"><Link to="/haccp/reading"><Smartphone size={16} /> {t('haccp.reading.open')}</Link></Button>
                 </>}
             />
             <Tabs defaultValue="status">

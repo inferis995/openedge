@@ -120,7 +120,7 @@ export default function EnergyMetersPage() {
                 breadcrumbs={[{ label: t('energy.title'), to: '/energy' }, { label: t('energy.meters.title') }]}
                 actions={<>
                 {isAdmin && (
-                    <Button className="gap-1" onClick={() => setEdit({ ...empty(), site_id: sites[0]?.id })}><Plus size={16} /> {t('energy.meters.add')}</Button>
+                    <Button onClick={() => setEdit({ ...empty(), site_id: sites[0]?.id })}><Plus size={16} /> {t('energy.meters.add')}</Button>
                 )}
                 </>}
             />
@@ -128,7 +128,7 @@ export default function EnergyMetersPage() {
             <QueryState isLoading={isLoading} error={error} onRetry={() => void refetch()} errorTitle={t('vx.meters.load_failed')}>
                 {meters.length === 0 ? (
                     <EmptyState icon={GitFork} title={t('vx.energy.no_meters')} description={t('vx.energy.no_meters_hint')}
-                        action={isAdmin ? <Button className="gap-1" onClick={() => setEdit({ ...empty(), site_id: sites[0]?.id, kind: 'general' })}><Plus size={16} /> {t('vx.energy.create_tree')}</Button> : undefined} />
+                        action={isAdmin ? <Button onClick={() => setEdit({ ...empty(), site_id: sites[0]?.id, kind: 'general' })}><Plus size={16} /> {t('vx.energy.create_tree')}</Button> : undefined} />
                 ) : (
                 <Card>
                     <CardContent className="p-0 overflow-x-auto">

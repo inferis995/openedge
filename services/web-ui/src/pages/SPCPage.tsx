@@ -57,7 +57,7 @@ const SPCPage = () => {
                 icon={Activity}
                 description={t('mes.spc.subtitle')}
                 actions={<>
-                {isAdmin() && <Button className="gap-2" onClick={() => setEdit({ chart: 'xbar_r', subgroup_size: 5, sampling: 'manual', enabled: true, decimals: 3, alarm_severity: 'warning', rule_set: 'nelson', interval_s: 0 })}><Plus size={16} /> {t('mes.spc.new')}</Button>}
+                {isAdmin() && <Button onClick={() => setEdit({ chart: 'xbar_r', subgroup_size: 5, sampling: 'manual', enabled: true, decimals: 3, alarm_severity: 'warning', rule_set: 'nelson', interval_s: 0 })}><Plus size={16} /> {t('mes.spc.new')}</Button>}
                 </>}
             />
             <QueryState isLoading={isLoading} error={error} onRetry={() => void refetch()} errorTitle={t('vx.spc.load_failed')} skeleton="cards">

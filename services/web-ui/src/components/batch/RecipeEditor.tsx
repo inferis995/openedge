@@ -235,7 +235,7 @@ function PhaseForm({ ph, onChange, readOnly, tagKeys, formula, phaseKeys }: {
                         {!readOnly && <Button type="button" variant="ghost" size="sm" onClick={() => set({ condition: null })}>{t('common.delete')}</Button>}
                     </div>
                 ) : !readOnly && (
-                    <Button type="button" variant="outline" size="sm" onClick={() => set({ condition: { tag: tagKeys[0] ?? '', op: '>=', value: '' } })}><Plus className="mr-1 size-4" />{t('batch.editor.add_condition')}</Button>
+                    <Button type="button" variant="outline" size="sm" onClick={() => set({ condition: { tag: tagKeys[0] ?? '', op: '>=', value: '' } })}><Plus className="size-4" />{t('batch.editor.add_condition')}</Button>
                 )}
             </Block>
             <button type="button" className="flex items-center gap-1 text-sm text-primary" onClick={() => setAdvanced(!advanced)} aria-expanded={advanced}>
@@ -298,7 +298,7 @@ export function WritesEditor({ writes, onChange, tagKeys, formula, readOnly }: {
                     {!readOnly && <Button type="button" size="icon" variant="ghost" onClick={() => onChange(writes.filter((_, j) => j !== i))} aria-label={t('common.delete')}><Trash2 className="size-4" /></Button>}
                 </div>
             ))}
-            {!readOnly && <Button type="button" variant="outline" size="sm" onClick={() => onChange([...writes, { tag: tagKeys[0] ?? '', value: '' }])}><Plus className="mr-1 size-4" />{t('batch.editor.add_write')}</Button>}
+            {!readOnly && <Button type="button" variant="outline" size="sm" onClick={() => onChange([...writes, { tag: tagKeys[0] ?? '', value: '' }])}><Plus className="size-4" />{t('batch.editor.add_write')}</Button>}
         </div>
     );
 }
@@ -336,7 +336,7 @@ function RecordEditor({ fields, onChange, readOnly }: { fields: RecordField[]; o
                     {!readOnly && <Button type="button" size="icon" variant="ghost" onClick={() => onChange(fields.filter((_, j) => j !== i))} aria-label={t('common.delete')}><Trash2 className="size-4" /></Button>}
                 </div>
             ))}
-            {!readOnly && <Button type="button" variant="outline" size="sm" onClick={() => onChange([...fields, { key: keyOf('valore', fields.map((f) => f.key)), name: '', required: true }])}><Plus className="mr-1 size-4" />{t('batch.editor.add_record')}</Button>}
+            {!readOnly && <Button type="button" variant="outline" size="sm" onClick={() => onChange([...fields, { key: keyOf('valore', fields.map((f) => f.key)), name: '', required: true }])}><Plus className="size-4" />{t('batch.editor.add_record')}</Button>}
         </div>
     );
 }
@@ -366,7 +366,7 @@ export function FormulaEditor({ value, onChange, readOnly }: { value: FormulaPar
                 </div>
             ))}
             {!readOnly && <Button type="button" variant="outline" size="sm" onClick={() => onChange([...value, { key: keyOf('parametro', value.map((f) => f.key)), name: '', type: 'number', default: '0' }])}>
-                <Plus className="mr-1 size-4" />{t('batch.editor.add_param')}</Button>}
+                <Plus className="size-4" />{t('batch.editor.add_param')}</Button>}
         </fieldset>
     );
 }
@@ -398,7 +398,7 @@ export function MaterialsEditor({ value, onChange, phaseKeys, readOnly }: { valu
                 </div>
             ))}
             {!readOnly && <Button type="button" variant="outline" size="sm" onClick={() => onChange([...value, { key: keyOf('materiale', value.map((m) => m.key)), name: '', article: '', direction: 'input', quantity: 0, uom: 'kg' }])}>
-                <Plus className="mr-1 size-4" />{t('batch.editor.add_material')}</Button>}
+                <Plus className="size-4" />{t('batch.editor.add_material')}</Button>}
         </fieldset>
     );
 }

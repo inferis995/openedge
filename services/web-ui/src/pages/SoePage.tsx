@@ -73,11 +73,11 @@ export default function SoePage() {
         <div className="space-y-4">
             <PageHeader title={t('soe.title')} icon={ListOrdered} description={t('soe.hint')}
                 secondaryActions={<>
-                    <Button variant="outline" size="sm" onClick={() => void exportAs('csv')}><FileDown size={16} className="mr-1" />CSV</Button>
-                    <Button variant="outline" size="sm" onClick={() => void exportAs('pdf')}><FileDown size={16} className="mr-1" />PDF</Button>
-                    {isAdmin && <Button variant="outline" size="sm" onClick={() => setConfig(!config)}><Settings2 size={16} className="mr-1" />{t('soe.tags_title')}</Button>}
+                    <Button variant="outline" size="sm" onClick={() => void exportAs('csv')}><FileDown size={16} />CSV</Button>
+                    <Button variant="outline" size="sm" onClick={() => void exportAs('pdf')}><FileDown size={16} />PDF</Button>
+                    {isAdmin && <Button variant="outline" size="sm" onClick={() => setConfig(!config)}><Settings2 size={16} />{t('soe.tags_title')}</Button>}
                 </>}
-                actions={<Button onClick={() => setQuery(build())}><Search size={16} className="mr-1" />{t('soe.show')}</Button>} />
+                actions={<Button onClick={() => setQuery(build())}><Search size={16} />{t('soe.show')}</Button>} />
 
             {config && isAdmin && <SoeTagsCard />}
 

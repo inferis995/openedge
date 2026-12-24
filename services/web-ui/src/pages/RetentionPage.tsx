@@ -48,7 +48,7 @@ function PoliciesTab({ groups }: { groups: TagGroup[] }) {
                         <span className="text-status-warning"> {t('compliance.retention.global_warning', { days: data.historian_retention_days })}</span>
                     )}
                 </p>
-                <Button className="gap-2" onClick={() => setEdit({ data_class: 'history', retain_days: 1825, enabled: true })}><Plus size={16} /> {t('compliance.retention.new')}</Button>
+                <Button onClick={() => setEdit({ data_class: 'history', retain_days: 1825, enabled: true })}><Plus size={16} /> {t('compliance.retention.new')}</Button>
             </div>
             {!data?.policies.length ? <EmptyState icon={ArchiveIcon} title={t('compliance.retention.empty')} /> : (
                 <Table>
@@ -124,7 +124,7 @@ function HoldsTab() {
         <div className="space-y-3">
             <div className="flex items-center justify-between">
                 <p className="text-sm text-muted-foreground">{t('compliance.holds.help')}</p>
-                <Button className="gap-2" onClick={() => setEdit({ data_class: 'history' })}><Lock size={16} /> {t('compliance.holds.new')}</Button>
+                <Button onClick={() => setEdit({ data_class: 'history' })}><Lock size={16} /> {t('compliance.holds.new')}</Button>
             </div>
             {list.length === 0 ? <EmptyState icon={Lock} title={t('compliance.holds.empty')} /> : (
                 <Table>
@@ -190,7 +190,7 @@ function GroupsTab({ groups }: { groups: TagGroup[] }) {
         <div className="space-y-3">
             <div className="flex items-center justify-between">
                 <p className="text-sm text-muted-foreground">{t('compliance.groups.help')}</p>
-                <Button className="gap-2" onClick={() => setEdit({})}><Plus size={16} /> {t('compliance.groups.new')}</Button>
+                <Button onClick={() => setEdit({})}><Plus size={16} /> {t('compliance.groups.new')}</Button>
             </div>
             {groups.map((g) => (
                 <div key={g.id} className="flex items-center justify-between rounded border p-2">
@@ -288,7 +288,7 @@ function ProofsTab() {
                 <p className="max-w-2xl text-sm text-muted-foreground">{t('compliance.proofs.help')}</p>
                 <div className="flex items-end gap-2">
                     <Input type="date" value={day} max={yesterday} onChange={(e) => setDay(e.target.value)} />
-                    <Button variant="outline" className="gap-2" onClick={() => compute.mutate()}><Fingerprint size={16} /> {t('compliance.proofs.compute')}</Button>
+                    <Button variant="outline" onClick={() => compute.mutate()}><Fingerprint size={16} /> {t('compliance.proofs.compute')}</Button>
                 </div>
             </div>
             {list.length === 0 ? <EmptyState icon={Fingerprint} title={t('compliance.proofs.empty')} /> : (

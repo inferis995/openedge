@@ -117,7 +117,7 @@ const CustomKPIsPage = () => {
                 icon={Target}
                 description={tr('customKpis.subtitle')}
                 actions={<>
-                <Button onClick={openCreate} className="gap-2">
+                <Button onClick={openCreate}>
                     <Plus size={16} /> {tr('customKpis.new')}
                 </Button>
                 </>}

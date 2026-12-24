@@ -118,14 +118,14 @@ const OrganizationsPage = () => {
                 actions={<>
                 <div className="flex flex-col gap-2 sm:flex-row">
                 {isGlobalAdmin() && (
-                    <Button variant="outline" className="gap-2" asChild>
+                    <Button variant="outline" asChild>
                         <Link to="/fleet"><Radar size={16} /> {t('orgSettings.fleet')}</Link>
                     </Button>
                 )}
                 {isAdmin() && (
                     <Dialog open={isOpen} onOpenChange={setIsOpen}>
                         <DialogTrigger asChild>
-                            <Button className="gap-2">
+                            <Button>
                                 <Plus size={16} /> {t('organizationsPage.new')}
                             </Button>
                         </DialogTrigger>
@@ -166,7 +166,7 @@ const OrganizationsPage = () => {
                     <Building2 size={40} className="mx-auto text-muted-foreground/40" />
                     <p className="text-muted-foreground">{t('organizationsPage.empty')}</p>
                     {isAdmin() && (
-                        <Button variant="outline" onClick={() => setIsOpen(true)} className="gap-2">
+                        <Button variant="outline" onClick={() => setIsOpen(true)}>
                             <Plus size={16} /> {t('organizationsPage.create_first')}
                         </Button>
                     )}
@@ -204,7 +204,7 @@ const OrganizationsPage = () => {
                                         <>
                                             {/* All the organization's settings: name, colour, logo,
                                                 pages, security, edge boxes, keys, invites… */}
-                                            <Button variant="outline" size="sm" className="gap-1.5 text-xs h-10 sm:h-8" asChild>
+                                            <Button variant="outline" size="sm" className="h-10 sm:h-8" asChild>
                                                 <Link to={`/organizations/${org.id}/settings`}>
                                                     <Settings size={16} />
                                                     {t('orgSettings.open')}
@@ -228,7 +228,7 @@ const OrganizationsPage = () => {
                                     <Button
                                         variant="default"
                                         size="sm"
-                                        className="gap-1.5 text-xs h-10 sm:h-8"
+                                        className="h-10 sm:h-8"
                                         onClick={() => handleSelect(org.id)}
                                     >
                                         {t('organizationsPage.enter')}

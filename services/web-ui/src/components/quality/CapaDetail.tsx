@@ -93,7 +93,7 @@ function NewAction({ capa, kind }: { capa: Capa; kind: ActionKind }) {
                 value={desc} onChange={(e) => setDesc(e.target.value)} />
             <PersonSelect value={owner} onChange={setOwner} />
             <Input type="date" aria-label={t('qnc.due')} value={due} onChange={(e) => setDue(e.target.value)} />
-            <Button type="submit" size="sm" className="h-10 gap-1" disabled={!desc.trim() || add.isPending}><Plus className="size-4" aria-hidden />{t('qnc.add')}</Button>
+            <Button type="submit" size="sm" className="h-10" disabled={!desc.trim() || add.isPending}><Plus className="size-4" aria-hidden />{t('qnc.add')}</Button>
         </form>
     );
 }
@@ -153,7 +153,7 @@ export default function CapaDetail({ id }: { id: number }) {
                     <div className="flex flex-wrap gap-1"><CapaStatusBadge status={c.status} />{c.overdue && <ToneBadge tone="critical">{t('qnc.overdue')}</ToneBadge>}</div>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                    <Button size="sm" variant="outline" className="gap-1" disabled={pdf.isPending} onClick={() => pdf.mutate()}><FileDown className="size-4" aria-hidden />{t('qnc.capa.pdf')}</Button>
+                    <Button size="sm" variant="outline" disabled={pdf.isPending} onClick={() => pdf.mutate()}><FileDown className="size-4" aria-hidden />{t('qnc.capa.pdf')}</Button>
                     {next && (next !== 'close' || role.manager) && (role.manager || c.owner_id === role.userId) && (
                         <Button size="sm" disabled={move.isPending || dirty} title={dirty ? t('qnc.capa.save_first') : undefined} onClick={runNext}>{t(`qnc.capa.next.${next}`)}</Button>
                     )}

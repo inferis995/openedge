@@ -142,7 +142,7 @@ export default function BandCalendarEditor({ value, onChange }: { value: Calenda
             <section className="space-y-2">
                 <div className="flex items-center justify-between">
                     <h4 className="text-sm font-semibold">{t('vx.cal.bands')}</h4>
-                    <Button type="button" variant="ghost" size="sm" className="gap-1" onClick={openAdvanced}><Braces size={16} /> {t('vx.advanced')}</Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={openAdvanced}><Braces size={16} /> {t('vx.advanced')}</Button>
                 </div>
                 <div className="space-y-2">
                     {value.bands.map((b, i) => (
@@ -156,7 +156,7 @@ export default function BandCalendarEditor({ value, onChange }: { value: Calenda
                             <Button type="button" variant="ghost" size="icon" aria-label={t('common.delete')} disabled={value.bands.length <= 1} onClick={() => removeBand(i)}><Trash2 size={16} /></Button>
                         </div>
                     ))}
-                    <Button type="button" variant="outline" size="sm" className="gap-1" onClick={addBand} disabled={value.bands.length >= 12}><Plus size={16} /> {t('vx.cal.add_band')}</Button>
+                    <Button type="button" variant="outline" size="sm" onClick={addBand} disabled={value.bands.length >= 12}><Plus size={16} /> {t('vx.cal.add_band')}</Button>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                     <div className="grid gap-1">

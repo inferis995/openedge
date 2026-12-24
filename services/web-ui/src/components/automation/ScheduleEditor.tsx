@@ -50,7 +50,7 @@ function EventsEditor({ events, program, onChange }: { events: ProgramEvent[]; p
                 </div>
             ))}
             <div className="flex items-center gap-2">
-                <Button type="button" variant="outline" size="sm" className="gap-1"
+                <Button type="button" variant="outline" size="sm"
                     onClick={() => onChange([...events, { time: '08:00', value: program.value_type === 'bool' ? true : program.value_type === 'text' ? '' : (program.options?.[0]?.value ?? 0) }])}>
                     <Plus size={16} />{t('auto.add_event')}
                 </Button>
@@ -140,7 +140,7 @@ export function ScheduleEditor({ open, onOpenChange, schedule }: { open: boolean
                                         onClick={() => set('options', (d.options ?? []).filter((_, j) => j !== i))}><X size={16} /></Button>
                                 </div>
                             ))}
-                            <Button type="button" variant="outline" size="sm" className="w-fit gap-1"
+                            <Button type="button" variant="outline" size="sm" className="w-fit"
                                 onClick={() => set('options', [...(d.options ?? []), { value: (d.options?.length ?? 0), label: '' }])}><Plus size={16} />{t('auto.add_option')}</Button>
                         </div>
                     )}
@@ -182,7 +182,7 @@ export function ScheduleEditor({ open, onOpenChange, schedule }: { open: boolean
                                     {t(`auto.day_${w}`)}
                                 </label>
                             ))}
-                            <Button type="button" size="sm" variant="outline" className="gap-1" disabled={copyTo.length === 0}
+                            <Button type="button" size="sm" variant="outline" disabled={copyTo.length === 0}
                                 onClick={() => { set('weekly', copyDay(d.weekly, day, copyTo)); setCopyTo([]); }}><Copy size={16} />{t('auto.copy')}</Button>
                         </div>
                     </div>
@@ -190,7 +190,7 @@ export function ScheduleEditor({ open, onOpenChange, schedule }: { open: boolean
                     <div className="grid gap-2">
                         <div className="flex items-center justify-between">
                             <Label>{t('auto.exceptions')}</Label>
-                            <Button type="button" variant="outline" size="sm" className="gap-1"
+                            <Button type="button" variant="outline" size="sm"
                                 onClick={() => set('exceptions', [...d.exceptions, { name: '', priority: 10, events: [], calendar_id: calendars.data?.[0]?.id }])}>
                                 <Plus size={16} />{t('auto.add_exception')}
                             </Button>
@@ -212,7 +212,7 @@ export function ScheduleEditor({ open, onOpenChange, schedule }: { open: boolean
                                         <Label className="text-xs whitespace-nowrap">{t('auto.priority')}</Label>
                                         <Input type="number" min={1} max={16} value={x.priority} onChange={(e) => setException(i, { priority: Number(e.target.value) })} />
                                     </div>
-                                    <Button type="button" variant="ghost" size="sm" className="justify-self-end gap-1"
+                                    <Button type="button" variant="ghost" size="sm" className="justify-self-end"
                                         onClick={() => set('exceptions', d.exceptions.filter((_, j) => j !== i))}><X size={16} />{t('common.delete')}</Button>
                                 </div>
                                 {!x.calendar_id && (

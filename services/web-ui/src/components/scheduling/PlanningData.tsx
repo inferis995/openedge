@@ -70,7 +70,7 @@ function MachineEditor({ m, canEdit, shifts }: { m: MachineRow; canEdit: boolean
                     onChange={(e) => setD({ ...d, work_center: e.target.value })} />
             </TableCell>
             <TableCell className="text-right">
-                {canEdit && <Button size="sm" disabled={!dirty || save.isPending} onClick={() => save.mutate()} className="gap-1.5"><Save className="size-4" />{t('common.save')}</Button>}
+                {canEdit && <Button size="sm" disabled={!dirty || save.isPending} onClick={() => save.mutate()}><Save className="size-4" />{t('common.save')}</Button>}
             </TableCell>
         </TableRow>
     );
@@ -167,8 +167,8 @@ export function MatrixTab({ canEdit }: { canEdit: boolean }) {
                 </div>
                 {canEdit && (
                     <div className="flex gap-2">
-                        <Button variant="outline" className="gap-1.5" onClick={() => setRows([...rows, { asset_id: null, from_family: '*', to_family: '', setup_s: 1800 }])}><Plus className="size-4" />{t('sched.matrix.add')}</Button>
-                        <Button className="gap-1.5" disabled={save.isPending} onClick={() => save.mutate()}><Save className="size-4" />{t('common.save')}</Button>
+                        <Button variant="outline" onClick={() => setRows([...rows, { asset_id: null, from_family: '*', to_family: '', setup_s: 1800 }])}><Plus className="size-4" />{t('sched.matrix.add')}</Button>
+                        <Button disabled={save.isPending} onClick={() => save.mutate()}><Save className="size-4" />{t('common.save')}</Button>
                     </div>
                 )}
             </QueryState>
@@ -218,7 +218,7 @@ export function BlocksTab({ canEdit }: { canEdit: boolean }) {
                             <option value="other">{t('sched.blocks.kind_other')}</option>
                         </NativeSelect>
                     </Field>
-                    <div className="flex items-end"><Button type="submit" className="w-full gap-1.5" disabled={add.isPending}><Plus className="size-4" />{t('sched.blocks.add')}</Button></div>
+                    <div className="flex items-end"><Button type="submit" className="w-full" disabled={add.isPending}><Plus className="size-4" />{t('sched.blocks.add')}</Button></div>
                 </form>
             )}
             <QueryState isLoading={blocks.isLoading} error={blocks.error} onRetry={() => void blocks.refetch()}>

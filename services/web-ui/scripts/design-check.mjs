@@ -15,7 +15,7 @@ const SRC = join(ROOT, 'src');
 // pen, drawn as they picked it.
 const COLOUR_IS_DATA = [
     'components/synoptics/', 'pages/SynopticEditorPage.tsx', 'types/', 'lib/color.ts', 'hooks/useChartTheme.ts',
-    'components/ui/priority-mark.tsx', 'components/icons/', 'components/historian/PenPanel.tsx',
+    'hooks/useOrgTheme.ts', 'components/icons/', 'components/historian/PenPanel.tsx',
 ];
 const PALETTE = 'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose';
 
@@ -24,7 +24,7 @@ const RULES = [
         say: 'a raw Tailwind colour: use the tokens (status-*, signal-*, primary, muted, chart-*)' },
     { id: 'hex', re: /['"`(:\s]#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/, skip: COLOUR_IS_DATA,
         say: 'a colour written by hand: use a token, or useChartTheme() on a canvas' },
-    { id: 'dark', re: /['"`\s]dark:/, say: 'dark: is not needed, the tokens change with the theme' },
+    { id: 'dark', re: /['"`\s]dark:[a-z[]/, say: 'dark: is not needed, the tokens change with the theme' },
     { id: 'caps', re: /['"`\s](?:uppercase|tracking-(?:wide|wider|widest))\b/, say: 'no capitals and no spaced letters for labels' },
     { id: 'weight', re: /\bfont-(?:black|extrabold|bold|light|thin)\b/, say: 'weights are font-medium and font-semibold' },
     { id: 'tiny', re: /\btext-\[(?:[0-9]|1[0-2])px\]|\btext-\[0\.[0-6]\d*rem\]/, say: 'nothing smaller than text-xs (13px)' },
@@ -52,8 +52,11 @@ for (const file of files) {
     const name = relative(SRC, file).split(sep).join('/');
     if (name.startsWith('test/')) continue;
     const lines = readFileSync(file, 'utf8').split('\n');
+    let comment = false;
     lines.forEach((line, i) => {
-        if (/^\s*(?:\/\/|\*|\/\*|\{\/\*)/.test(line)) return; // a comment is not style
+        // A comment is not style.
+        if (comment) { comment = !line.includes('*/'); return; }
+        if (/^\s*(?:\/\/|\{?\/\*)/.test(line)) { comment = !line.trim().startsWith('//') && !line.includes('*/'); return; }
         const code = line.replace(/\s\/\/ .*$/, '');
         if (/design-ok:/.test(line) || (i > 0 && /design-ok:/.test(lines[i - 1]))) return;
         for (const r of RULES) {

@@ -112,7 +112,7 @@ export default function Gs1LabelDialog({ target, onClose }: { target: Target; on
                 )}
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose}>{t('common.close')}</Button>
-                    <Button className="gap-2" disabled={!label} onClick={() => label && printLabel(label, title, lines(label))}>
+                    <Button disabled={!label} onClick={() => label && printLabel(label, title, lines(label))}>
                         <Printer className="size-4" aria-hidden /> {t('gs1.print')}
                     </Button>
                 </DialogFooter>

@@ -137,7 +137,7 @@ export function CalcBuilder({ test, excludeTagId, onApply }: {
                     </div>
                 ))}
                 {refs.length < max && (
-                    <Button type="button" variant="outline" size="sm" className="w-fit gap-1" onClick={() => setRefs((r) => [...r, ''])}>
+                    <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => setRefs((r) => [...r, ''])}>
                         <Plus size={16} aria-hidden /> {t('exprBuilder.add_tag')}
                     </Button>
                 )}
@@ -160,7 +160,7 @@ export function CalcBuilder({ test, excludeTagId, onApply }: {
             )}
             <Preview expression={result?.expression ?? null} test={test} />
             <div className="flex justify-end">
-                <Button type="button" className="gap-2" disabled={!result} onClick={() => result && onApply(result)} data-testid="builder-apply">
+                <Button type="button" disabled={!result} onClick={() => result && onApply(result)} data-testid="builder-apply">
                     <Wand2 size={16} aria-hidden /> {t('exprBuilder.apply')}
                 </Button>
             </div>
@@ -226,7 +226,7 @@ export function RuleBuilder({ test, onApply }: {
             )}
             <Preview expression={result?.condition ?? null} test={test} />
             <div className="flex justify-end">
-                <Button type="button" className="gap-2" disabled={!result} onClick={() => result && onApply(result)} data-testid="builder-apply">
+                <Button type="button" disabled={!result} onClick={() => result && onApply(result)} data-testid="builder-apply">
                     <Wand2 size={16} aria-hidden /> {t('exprBuilder.apply')}
                 </Button>
             </div>

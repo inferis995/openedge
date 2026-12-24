@@ -72,7 +72,7 @@ export default function SiemSettingsPage() {
                         <Button size="sm" variant={platform ? 'secondary' : 'ghost'} aria-pressed={platform} onClick={() => setPlatform(true)}>{t('siem.scope_platform')}</Button>
                     </div>
                 ) : undefined}
-                actions={<Button onClick={() => setEditing('new')}><Plus className="mr-1 size-4" aria-hidden />{t('siem.new')}</Button>} />
+                actions={<Button onClick={() => setEditing('new')}><Plus className="size-4" aria-hidden />{t('siem.new')}</Button>} />
             {platform && <p className="rounded-md border border-status-info/40 bg-status-info/10 p-3 text-sm">{t('siem.platform_help')}</p>}
             <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()}>
                 {(list.data ?? []).length === 0 ? <EmptyState icon={RadioTower} title={t('siem.empty')} description={t('siem.empty_help')} /> : (
@@ -101,8 +101,8 @@ export default function SiemSettingsPage() {
                                     {d.categories.length ? d.categories.map((c) => t(`siem.cat.${c}`)).join(', ') : t('siem.all_categories')} · {t('siem.min_severity_short', { n: d.min_severity })}
                                 </p>
                                 <div className="flex flex-wrap gap-2">
-                                    <Button size="sm" variant="outline" onClick={() => test.mutate(d)} disabled={test.isPending}><Send className="mr-1 size-4" aria-hidden />{t('siem.test')}</Button>
-                                    {d.status.queued > 0 && <Button size="sm" variant="outline" onClick={() => retry.mutate(d)} disabled={retry.isPending}><RefreshCw className="mr-1 size-4" aria-hidden />{t('siem.retry')}</Button>}
+                                    <Button size="sm" variant="outline" onClick={() => test.mutate(d)} disabled={test.isPending}><Send className="size-4" aria-hidden />{t('siem.test')}</Button>
+                                    {d.status.queued > 0 && <Button size="sm" variant="outline" onClick={() => retry.mutate(d)} disabled={retry.isPending}><RefreshCw className="size-4" aria-hidden />{t('siem.retry')}</Button>}
                                     <Button size="sm" variant="outline" onClick={() => toggle.mutate(d)}>{d.enabled ? t('siem.disable') : t('siem.enable')}</Button>
                                     <Button size="sm" variant="ghost" aria-label={t('common.edit')} onClick={() => setEditing(d)}><Pencil className="size-4" aria-hidden /></Button>
                                     <Button size="sm" variant="ghost" aria-label={t('common.delete')} onClick={() => setDeleting(d)}><Trash2 className="size-4" aria-hidden /></Button>

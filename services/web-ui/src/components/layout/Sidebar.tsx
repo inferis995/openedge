@@ -136,7 +136,7 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
             <aside
                 aria-label={t('shell.main_menu')}
                 className={cn(
-                    "h-screen bg-sidebar text-sidebar-foreground flex flex-col dark:border-r dark:border-sidebar-border transition-transform duration-200 ease-out",
+                    "h-screen bg-sidebar text-sidebar-foreground flex flex-col border-r border-sidebar-border transition-transform duration-200 ease-out",
                     // Phone: a panel laid over the page, off-screen until asked for.
                     // z-60: above the cookie banner (z-50).
                     "fixed inset-y-0 left-0 z-60 w-72 max-w-[85vw]",

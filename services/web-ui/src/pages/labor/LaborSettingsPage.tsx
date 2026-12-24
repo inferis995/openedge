@@ -111,7 +111,7 @@ function Activities({ admin }: { admin: boolean }) {
                                     {(['direct', 'setup', 'indirect'] as ActivityKind[]).map((k) => <option key={k} value={k}>{t(`lab.kind_name.${k}`)}</option>)}</NativeSelect></TableCell>
                                 <TableCell><NativeSelect aria-label={t('lab.settings.target')} value={d.target} onChange={(e) => setD({ ...d, target: e.target.value as ActivityTarget })}>
                                     {(['operation', 'order', 'work_order', 'none'] as ActivityTarget[]).map((k) => <option key={k} value={k}>{t(`lab.target.${k}`)}</option>)}</NativeSelect></TableCell>
-                                <TableCell className="text-right"><Button size="sm" className="gap-1" disabled={!d.code || !d.name || save.isPending} onClick={() => save.mutate(d)}><Plus className="size-4" aria-hidden />{t('lab.add')}</Button></TableCell>
+                                <TableCell className="text-right"><Button size="sm" disabled={!d.code || !d.name || save.isPending} onClick={() => save.mutate(d)}><Plus className="size-4" aria-hidden />{t('lab.add')}</Button></TableCell>
                             </TableRow>
                         )}
                     </TableBody>
@@ -174,7 +174,7 @@ function Operators({ admin }: { admin: boolean }) {
                                     <TableCell><NativeSelect aria-label={t('lab.settings.area')} value={d.area_id ?? ''} onChange={(e) => setD({ ...d, area_id: e.target.value ? Number(e.target.value) : undefined })}>
                                         <option value="">—</option>{(areas.data ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</NativeSelect></TableCell>
                                     <TableCell><Input aria-label={t('lab.settings.rate')} className="w-24" type="number" value={d.hourly_rate ?? ''} onChange={(e) => setD({ ...d, hourly_rate: e.target.value ? Number(e.target.value) : null })} /></TableCell>
-                                    <TableCell className="text-right"><Button size="sm" className="gap-1" disabled={(!d.name && !d.user_id) || (!d.user_id && !d.badge) || save.isPending} onClick={() => save.mutate(d)}><Plus className="size-4" aria-hidden />{t('lab.add')}</Button></TableCell>
+                                    <TableCell className="text-right"><Button size="sm" disabled={(!d.name && !d.user_id) || (!d.user_id && !d.badge) || save.isPending} onClick={() => save.mutate(d)}><Plus className="size-4" aria-hidden />{t('lab.add')}</Button></TableCell>
                                 </TableRow>
                             )}
                         </TableBody>

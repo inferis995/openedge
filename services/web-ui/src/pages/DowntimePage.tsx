@@ -236,7 +236,7 @@ function ReasonsTab() {
                 {isAdmin() && (
                     <div className="flex gap-2">
                         {rows.length === 0 && <Button variant="outline" onClick={() => seed.mutate()} disabled={seed.isPending}>{t('mes.downtime.seed')}</Button>}
-                        <Button className="gap-2" onClick={() => setEdit({ category: 'unplanned', active: true, sort_order: nextSort() })}><Plus size={16} /> {t('mes.downtime.new_reason')}</Button>
+                        <Button onClick={() => setEdit({ category: 'unplanned', active: true, sort_order: nextSort() })}><Plus size={16} /> {t('mes.downtime.new_reason')}</Button>
                     </div>
                 )}
             </div>

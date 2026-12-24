@@ -40,7 +40,7 @@ export default function MqttProbeButton({ target, host, port, username, password
 
     return (
         <div className="space-y-2">
-            <Button type="button" variant="outline" size="sm" className="gap-2" onClick={() => void run()} disabled={busy || !host.trim()}>
+            <Button type="button" variant="outline" size="sm" onClick={() => void run()} disabled={busy || !host.trim()}>
                 {busy ? <Loader2 className="size-4 animate-spin" /> : <PlugZap className="size-4" />}
                 {t('mqttSettings.test')}
             </Button>

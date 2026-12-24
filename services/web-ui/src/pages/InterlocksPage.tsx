@@ -167,7 +167,7 @@ const InterlocksPage = () => {
     return (
         <div className="space-y-4">
             <PageHeader title={t('sequences.interlocks.title')} description={t('sequences.interlocks.description')} icon={ShieldCheck}
-                actions={isAdmin ? <Button onClick={openCreate}><Plus size={16} className="mr-1" />{t('sequences.interlocks.new')}</Button> : undefined} />
+                actions={isAdmin ? <Button onClick={openCreate}><Plus size={16} />{t('sequences.interlocks.new')}</Button> : undefined} />
             <NotSafetyBanner />
             {list.length === 0 ? (
                 <EmptyState icon={ShieldCheck} title={t('sequences.interlocks.empty')} description={t('sequences.interlocks.empty_hint')} />
@@ -210,27 +210,27 @@ const InterlocksPage = () => {
                                     <div className="flex flex-wrap gap-2">
                                         {canOperate && st.status === 'tripped' && (
                                             <Button size="sm" onClick={() => act.mutate({ kind: 'reset', v })} disabled={act.isPending}>
-                                                <RotateCcw size={16} className="mr-1" />{t('sequences.interlocks.reset')}
+                                                <RotateCcw size={16} />{t('sequences.interlocks.reset')}
                                             </Button>
                                         )}
                                         {canOperate && (bypassed ? (
                                             <Button size="sm" variant="outline" onClick={() => act.mutate({ kind: 'end_bypass', v })} disabled={act.isPending}>
-                                                <ShieldCheck size={16} className="mr-1" />{t('sequences.interlocks.end_bypass')}
+                                                <ShieldCheck size={16} />{t('sequences.interlocks.end_bypass')}
                                             </Button>
                                         ) : (
                                             <Button size="sm" variant="outline" onClick={() => { setBypassFor(v); setBypassReason(''); setBypassMinutes(60); }}>
-                                                <ShieldOff size={16} className="mr-1" />{t('sequences.interlocks.bypass')}
+                                                <ShieldOff size={16} />{t('sequences.interlocks.bypass')}
                                             </Button>
                                         ))}
                                         <Button size="sm" variant="ghost" onClick={() => setLogFor(v)}>
-                                            <History size={16} className="mr-1" />{t('sequences.common.log')}
+                                            <History size={16} />{t('sequences.common.log')}
                                         </Button>
                                         {isAdmin && (
                                             <>
-                                                <Button size="sm" variant="ghost" onClick={() => openEdit(v)}><Pencil size={16} className="mr-1" />{t('sequences.common.edit')}</Button>
+                                                <Button size="sm" variant="ghost" onClick={() => openEdit(v)}><Pencil size={16} />{t('sequences.common.edit')}</Button>
                                                 <Button size="sm" variant="ghost" onClick={async () => {
                                                     if (await confirmAction({ title: t('sequences.common.confirm_delete', { name: v.name }), destructive: true })) act.mutate({ kind: 'delete', v });
-                                                }}><Trash2 size={16} className="mr-1" />{t('sequences.common.delete')}</Button>
+                                                }}><Trash2 size={16} />{t('sequences.common.delete')}</Button>
                                             </>
                                         )}
                                     </div>

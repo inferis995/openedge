@@ -37,12 +37,12 @@ const BatchEquipmentPage = () => {
     return (
         <div className="space-y-4">
             <PageHeader title={t('batch.equipment.title')} icon={Wrench} description={t('batch.equipment.description')}
-                actions={isAdmin && <Button onClick={() => setEditing({ name: '', description: '', tag_keys: [], units: [] })}><Plus className="mr-2 size-4" />{t('batch.equipment.new')}</Button>}
+                actions={isAdmin && <Button onClick={() => setEditing({ name: '', description: '', tag_keys: [], units: [] })}><Plus className="size-4" />{t('batch.equipment.new')}</Button>}
                 secondaryActions={<Button variant="outline" asChild><Link to="/batch-recipes">{t('batch.recipes.title')}</Link></Button>} />
             <QueryState isLoading={isLoading} error={error} onRetry={() => void refetch()} errorTitle={t('batch.load_failed')} skeleton="cards">
                 {data.length === 0 ? (
                     <EmptyState icon={Boxes} title={t('batch.equipment.empty')} description={t('batch.equipment.empty_hint')}
-                        action={isAdmin ? <Button onClick={() => setEditing({ name: '', description: '', tag_keys: [], units: [] })}><Plus className="mr-2 size-4" />{t('batch.equipment.new')}</Button> : undefined} />
+                        action={isAdmin ? <Button onClick={() => setEditing({ name: '', description: '', tag_keys: [], units: [] })}><Plus className="size-4" />{t('batch.equipment.new')}</Button> : undefined} />
                 ) : (
                     <div className="grid gap-3 md:grid-cols-2">
                         {data.map((c) => (
@@ -125,7 +125,7 @@ function ClassDialog({ value, onClose }: { value: Partial<EquipmentClass>; onClo
                     <div className="flex flex-wrap items-end gap-2">
                         <div className="w-72"><Field label={t('batch.equipment.add_unit')}><MachineSelect value={adding} onChange={setAdding} /></Field></div>
                         <Button variant="outline" disabled={!adding || units.some((u) => u.asset_id === adding)}
-                            onClick={() => { if (adding) { setUnits([...units, { asset_id: adding, asset_name: machines.find((m) => m.id === adding)?.name, tags: {} }]); setAdding(''); } }}><Plus className="mr-1 size-4" />{t('batch.equipment.add')}</Button>
+                            onClick={() => { if (adding) { setUnits([...units, { asset_id: adding, asset_name: machines.find((m) => m.id === adding)?.name, tags: {} }]); setAdding(''); } }}><Plus className="size-4" />{t('batch.equipment.add')}</Button>
                     </div>
                 </div>
                 <DialogFooter>

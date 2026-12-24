@@ -244,7 +244,7 @@ function SettingsForm({ stored, readOnly }: { stored: ProtocolServerSettings; re
             </Card>
             {!readOnly && (
                 <div className="lg:col-span-2">
-                    <Button onClick={() => void save()}><Save className="mr-2 size-4" />{t('protocolServers.save')}</Button>
+                    <Button onClick={() => void save()}><Save className="size-4" />{t('protocolServers.save')}</Button>
                     {s.updated_by && <span className="ml-3 text-xs text-muted-foreground">{t('protocolServers.settings.updated', { by: s.updated_by })}</span>}
                 </div>
             )}
@@ -317,8 +317,8 @@ function PointsEditor({ stored, readOnly, refetch }: { stored: ExposedPoint[]; r
                 <div className="flex flex-wrap items-end gap-2">
                     <div className="w-64"><Label htmlFor="ps-machine">{t('protocolServers.points.from_machine')}</Label>
                         <MachineSelect id="ps-machine" value={machine} onChange={setMachine} allowAll /></div>
-                    <Button variant="outline" onClick={() => void generate()}><Wand2 className="mr-2 size-4" />{t('protocolServers.points.generate')}</Button>
-                    <Button onClick={() => void save()} disabled={!rows.length}><Save className="mr-2 size-4" />{t('protocolServers.save')}</Button>
+                    <Button variant="outline" onClick={() => void generate()}><Wand2 className="size-4" />{t('protocolServers.points.generate')}</Button>
+                    <Button onClick={() => void save()} disabled={!rows.length}><Save className="size-4" />{t('protocolServers.save')}</Button>
                     <Button variant="ghost" onClick={refetch}><RefreshCw className="size-4" /></Button>
                 </div>
             )}

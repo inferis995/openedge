@@ -31,7 +31,7 @@ export function FiveWhys({ value, onChange, readOnly }: { value: Why[]; onChange
                 </li>
             ))}
             {!readOnly && steps.length < 7 && (
-                <Button type="button" variant="outline" size="sm" className="gap-1"
+                <Button type="button" variant="outline" size="sm"
                     onClick={() => onChange([...steps, { question: steps[steps.length - 1].answer ? t('qnc.rca.why_q', { answer: steps[steps.length - 1].answer }) : '', answer: '' }])}>
                     <Plus className="size-4" aria-hidden />{t('qnc.rca.add_why')}
                 </Button>
@@ -60,9 +60,9 @@ function Bone({ cat, causes, onChange, readOnly }: { cat: SixM; causes: string[]
             </ul>
             {!readOnly && (
                 <form className="mt-1 flex gap-1" onSubmit={(e) => { e.preventDefault(); add(); }}>
-                    <Input className="h-8 text-sm" value={text} aria-label={t('qnc.rca.add_cause_to', { cat: t(`qnc.six_m.${cat}`) })}
+                    <Input value={text} aria-label={t('qnc.rca.add_cause_to', { cat: t(`qnc.six_m.${cat}`) })}
                         placeholder={t('qnc.rca.add_cause')} onChange={(e) => setText(e.target.value)} />
-                    <Button type="submit" size="sm" variant="outline" className="h-8 px-2" aria-label={t('qnc.rca.add_cause')}><Plus className="size-4" aria-hidden /></Button>
+                    <Button type="submit" size="sm" variant="outline" aria-label={t('qnc.rca.add_cause')}><Plus className="size-4" aria-hidden /></Button>
                 </form>
             )}
         </div>

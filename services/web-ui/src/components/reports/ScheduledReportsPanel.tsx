@@ -205,11 +205,11 @@ export default function ScheduledReportsPanel() {
                 <TabsContent value="templates" className="space-y-3 pt-3">
                     {canManage && (
                         <div className="flex flex-wrap gap-2">
-                            <Button size="sm" className="gap-1" onClick={() => setDraft({ name: '', description: '', definition: blankDefinition() })}>
+                            <Button size="sm" onClick={() => setDraft({ name: '', description: '', definition: blankDefinition() })}>
                                 <Plus size={16} /> {t('scheduledReports.new_template')}
                             </Button>
                             {Object.entries(meta?.shipped_templates ?? {}).map(([key, d]) => (
-                                <Button key={key} size="sm" variant="outline" className="gap-1"
+                                <Button key={key} size="sm" variant="outline"
                                     onClick={() => setDraft({ name: d.title, description: '', definition: JSON.parse(JSON.stringify(d)) as Definition })}>
                                     <Copy size={16} /> {d.title}
                                 </Button>
@@ -240,7 +240,7 @@ export default function ScheduledReportsPanel() {
                                     </Button>
                                     {canManage && (
                                         <>
-                                            <Button variant="outline" size="sm" className="gap-1" onClick={() => setRunFor({ tpl, period: { kind: 'day', offset: -1 }, emails: '' })}>
+                                            <Button variant="outline" size="sm" onClick={() => setRunFor({ tpl, period: { kind: 'day', offset: -1 }, emails: '' })}>
                                                 <Play size={16} /> {t('scheduledReports.run_now')}
                                             </Button>
                                             <Button variant="ghost" size="icon" className="size-7" title={t('common.edit')} aria-label={t('common.edit')}
@@ -258,14 +258,14 @@ export default function ScheduledReportsPanel() {
 
                 <TabsContent value="schedules" className="space-y-3 pt-3">
                     {canManage && (
-                        <Button size="sm" className="gap-1" disabled={templates.length === 0} onClick={() => setSched(newSchedule())}>
+                        <Button size="sm" disabled={templates.length === 0} onClick={() => setSched(newSchedule())}>
                             <Plus size={16} /> {t('scheduledReports.new_schedule')}
                         </Button>
                     )}
                     {schedules.length === 0 ? (
                         <EmptyState icon={CalendarClock} title={t('scheduledReports.no_schedules')} className="rounded-md border"
                             action={canManage && templates.length > 0 ? (
-                                <Button size="sm" className="gap-1" onClick={() => setSched(newSchedule())}><Plus size={16} aria-hidden /> {t('scheduledReports.new_schedule')}</Button>
+                                <Button size="sm" onClick={() => setSched(newSchedule())}><Plus size={16} aria-hidden /> {t('scheduledReports.new_schedule')}</Button>
                             ) : undefined} />
                     ) : (
                         <ul className="divide-y rounded-md border">
@@ -290,7 +290,7 @@ export default function ScheduledReportsPanel() {
                                     </div>
                                     {canManage && (
                                         <>
-                                            <Button variant="outline" size="sm" className="gap-1" onClick={() => runSchedule.mutate(sc.id)}>
+                                            <Button variant="outline" size="sm" onClick={() => runSchedule.mutate(sc.id)}>
                                                 <Play size={16} /> {t('scheduledReports.run_now')}
                                             </Button>
                                             <Switch checked={sc.enabled} onCheckedChange={() => toggleSchedule.mutate(sc)} title={t('scheduledReports.enabled')} aria-label={t('scheduledReports.enabled')} />
@@ -333,7 +333,7 @@ export default function ScheduledReportsPanel() {
                                                 <div className="flex justify-end gap-1">
                                                     {a.files.map((f) => (
                                                         <span key={f.format} className="inline-flex">
-                                                            <Button variant="outline" size="sm" className="gap-1 h-7" onClick={() => void download(a, f.format)}>
+                                                            <Button variant="outline" size="sm" onClick={() => void download(a, f.format)}>
                                                                 <Download size={16} /> {f.format.toUpperCase()} <span className="text-muted-foreground">{humanSize(f.size)}</span>
                                                             </Button>
                                                             <Button variant="ghost" size="icon" className="size-7" title={t('scheduledReports.copy_link')}
@@ -386,7 +386,7 @@ export default function ScheduledReportsPanel() {
                                     {sites.map((site) => (
                                         <div key={site.id} className="flex items-center gap-2">
                                             <span className="w-48 text-sm truncate">{site.name}</span>
-                                            <Input className="h-8 max-w-xs" value={s.site_timezones[String(site.id)] ?? ''} disabled={!canManage}
+                                            <Input className="max-w-xs" value={s.site_timezones[String(site.id)] ?? ''} disabled={!canManage}
                                                 placeholder={s.timezone || meta?.server_timezone}
                                                 onChange={(e) => {
                                                     const z = { ...s.site_timezones };
@@ -414,7 +414,7 @@ export default function ScheduledReportsPanel() {
                                     <span className="flex-1">{p.name} <Badge variant="outline">{t('scheduledReports.settings.preset')}</Badge></span>
                                     <span className="text-xs text-muted-foreground">{p.calendar.bands.map((b) => b.key).join(' / ')}</span>
                                     {canManage && (
-                                        <Button variant="ghost" size="sm" className="gap-1"
+                                        <Button variant="ghost" size="sm"
                                             onClick={() => setCalDraft({ name: `${p.name} (${t('scheduledReports.settings.copy')})`, json: JSON.stringify(p.calendar, null, 2) })}>
                                             <Copy size={16} /> {t('scheduledReports.settings.copy')}
                                         </Button>

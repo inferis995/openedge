@@ -115,7 +115,7 @@ const MaintenancePage = () => {
                 icon={Wrench}
                 description={t('maintenancePage.subtitle')}
                 actions={<>
-                <Button onClick={openCreate} className="gap-2">
+                <Button onClick={openCreate}>
                     <Plus size={16} /> {t('maintenancePage.new')}
                 </Button>
                 </>}

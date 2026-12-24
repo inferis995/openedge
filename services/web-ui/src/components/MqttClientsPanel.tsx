@@ -121,7 +121,7 @@ export default function MqttClientsPanel({ orgId }: { orgId: number }) {
                         placeholder={t('mqttClients.password_opt_ph')}
                     />
                 </div>
-                <Button className="gap-2" onClick={() => create.mutate()} disabled={!description.trim() || create.isPending}>
+                <Button onClick={() => create.mutate()} disabled={!description.trim() || create.isPending}>
                     <Plus size={16} /> {t('mqttClients.create')}
                 </Button>
             </div>

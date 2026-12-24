@@ -60,8 +60,8 @@ function RecipeList() {
     return (
         <div className="space-y-4">
             <PageHeader title={t('batch.recipes.title')} icon={BookOpenCheck} description={t('batch.recipes.description')}
-                actions={canEdit && <Button onClick={() => setOpen(true)}><Plus className="mr-2 size-4" />{t('batch.recipes.new')}</Button>}
-                secondaryActions={<Button variant="outline" asChild><Link to="/batch-equipment"><Wrench className="mr-2 size-4" />{t('batch.equipment.title')}</Link></Button>} />
+                actions={canEdit && <Button onClick={() => setOpen(true)}><Plus className="size-4" />{t('batch.recipes.new')}</Button>}
+                secondaryActions={<Button variant="outline" asChild><Link to="/batch-equipment"><Wrench className="size-4" />{t('batch.equipment.title')}</Link></Button>} />
             <div className="relative w-full sm:w-72">
                 <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" aria-hidden />
                 <Input className="pl-8" placeholder={t('batch.recipes.search')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('batch.recipes.search')} />
@@ -69,7 +69,7 @@ function RecipeList() {
             <QueryState isLoading={isLoading} error={error} onRetry={() => void refetch()} errorTitle={t('batch.load_failed')}>
                 {data.length === 0 ? (
                     <EmptyState icon={BookOpenCheck} title={t('batch.recipes.empty')} description={t('batch.recipes.empty_hint')}
-                        action={canEdit ? <Button onClick={() => setOpen(true)}><Plus className="mr-2 size-4" />{t('batch.recipes.new')}</Button> : undefined} />
+                        action={canEdit ? <Button onClick={() => setOpen(true)}><Plus className="size-4" />{t('batch.recipes.new')}</Button> : undefined} />
                 ) : (
                     <div className="overflow-x-auto rounded-lg border">
                         <Table>
@@ -139,11 +139,11 @@ function RecipeDetail({ id }: { id: number }) {
                     <PageHeader title={`${recipe.code} — ${recipe.name}`} icon={BookOpenCheck}
                         breadcrumbs={[{ label: t('batch.recipes.title'), to: '/batch-recipes' }, { label: recipe.code }]}
                         description={recipe.product ? `${t('batch.recipes.product')}: ${recipe.product}` : recipe.description}
-                        actions={recipe.approved && canRun && <Button onClick={() => setRunning(true)}><FlaskConical className="mr-2 size-4" />{t('batch.new')}</Button>}
+                        actions={recipe.approved && canRun && <Button onClick={() => setRunning(true)}><FlaskConical className="size-4" />{t('batch.new')}</Button>}
                         secondaryActions={canEdit && !recipe.approved && versions.every((v) => v.status !== 'obsolete') && (
                             <Button variant="outline" onClick={async () => {
                                 if (await confirmAction({ title: t('batch.recipes.delete_title', { code: recipe.code }), destructive: true })) del.mutate();
-                            }}><Trash2 className="mr-2 size-4" />{t('common.delete')}</Button>
+                            }}><Trash2 className="size-4" />{t('common.delete')}</Button>
                         )} />
                     <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label={t('batch.recipes.versions')}>
                         {versions.map((v) => (
@@ -230,13 +230,13 @@ function VersionBody({ v, recipeId, version, canEdit, versions, openVersion, onN
                             <div className="truncate font-mono text-xs text-muted-foreground" title={v.content_hash}>sha256 {v.content_hash}</div>
                         </div>
                         <div className="flex flex-wrap gap-2">
-                            {editable && <Button onClick={() => save.mutate()} disabled={!dirty || save.isPending}><Save className="mr-2 size-4" />{t('common.save')}</Button>}
+                            {editable && <Button onClick={() => save.mutate()} disabled={!dirty || save.isPending}><Save className="size-4" />{t('common.save')}</Button>}
                             {actions.map((a) => (
                                 <Button key={a} variant={a === 'approve' || a === 'submit' ? 'default' : 'outline'} disabled={dirty || act.isPending}
                                     title={dirty ? t('batch.recipes.save_first') : undefined} onClick={() => setActing(a)}>{t(`batch.recipes.action.${a}`)}</Button>
                             ))}
                             {canEdit && !openVersion && (v.status === 'approved' || v.status === 'obsolete') && (
-                                <Button variant="outline" onClick={() => newVersion.mutate()} disabled={newVersion.isPending}><CopyPlus className="mr-2 size-4" />{t('batch.recipes.new_version')}</Button>
+                                <Button variant="outline" onClick={() => newVersion.mutate()} disabled={newVersion.isPending}><CopyPlus className="size-4" />{t('batch.recipes.new_version')}</Button>
                             )}
                         </div>
                     </div>

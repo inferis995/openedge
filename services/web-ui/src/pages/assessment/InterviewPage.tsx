@@ -340,9 +340,9 @@ function InterviewBody({ org, id, interview }: { org: number; id: number; interv
                             <div className="sticky bottom-0 -mx-4 flex items-center gap-2 border-t bg-card/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
                                 <Button variant="outline" onClick={() => step(-1)} aria-label={t('asm.iv.prev')}><ChevronLeft className="size-4" aria-hidden /><span className="hidden sm:inline">{t('asm.iv.prev')}</span></Button>
                                 <Button variant={answer?.flagged ? 'default' : 'outline'} disabled={!writable} aria-pressed={!!answer?.flagged} onClick={() => patch({ flagged: !answer?.flagged })}>
-                                    <Flag className="size-4 sm:mr-1" aria-hidden /><span className="sr-only sm:not-sr-only">{t('asm.iv.flag')}</span></Button>
+                                    <Flag className="size-4 sm:" aria-hidden /><span className="sr-only sm:not-sr-only">{t('asm.iv.flag')}</span></Button>
                                 <Button variant={answer?.skipped ? 'default' : 'outline'} disabled={!writable} aria-pressed={!!answer?.skipped} onClick={() => patch({ skipped: !answer?.skipped }, !answer?.skipped)}>
-                                    <SkipForward className="size-4 sm:mr-1" aria-hidden /><span className="sr-only sm:not-sr-only">{t('asm.iv.skip')}</span></Button>
+                                    <SkipForward className="size-4 sm:" aria-hidden /><span className="sr-only sm:not-sr-only">{t('asm.iv.skip')}</span></Button>
                                 <Button variant="ghost" className="hidden sm:inline-flex" onClick={() => { const n = nextUnanswered(items, answers, idx); if (n >= 0) go(n); }}>{t('asm.iv.next_open')}</Button>
                                 <Button className="ml-auto" onClick={() => step(1)} aria-label={t('asm.iv.next')}><span className="hidden sm:inline">{t('asm.iv.next')}</span><ChevronRight className="size-4" aria-hidden /></Button>
                             </div>
@@ -392,7 +392,7 @@ function InterviewHeader({ interview, done, total, pct, flagged, sync, online, u
     return (
         <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-                <Button asChild variant="ghost" size="sm"><Link to={`/assessments/${a.id}`}><ArrowLeft className="mr-1 size-4" aria-hidden />{a.number}</Link></Button>
+                <Button asChild variant="ghost" size="sm"><Link to={`/assessments/${a.id}`}><ArrowLeft className="size-4" aria-hidden />{a.number}</Link></Button>
                 <h1 className="min-w-0 flex-1 truncate text-lg font-semibold">{a.title}</h1>
                 <span role="status" aria-live="polite" data-testid="sync-state" className="flex items-center gap-1 text-xs text-muted-foreground">
                     {!online || sync.failing ? <><CloudOff className="size-4 text-status-warning" aria-hidden />{t('asm.iv.offline', { count: waiting })}</>
@@ -400,7 +400,7 @@ function InterviewHeader({ interview, done, total, pct, flagged, sync, online, u
                             : waiting > 0 ? <>{t('asm.iv.waiting', { count: waiting })}</>
                                 : <><Check className="size-4 text-status-good" aria-hidden />{t('asm.iv.saved')}</>}
                 </span>
-                <Button variant="outline" size="sm" className="lg:hidden" onClick={onList}><List className="mr-1 size-4" aria-hidden />{t('asm.iv.list')}</Button>
+                <Button variant="outline" size="sm" className="lg:hidden" onClick={onList}><List className="size-4" aria-hidden />{t('asm.iv.list')}</Button>
                 <Button variant="ghost" size="icon" className="hidden sm:inline-flex" onClick={onHelp} aria-label={t('asm.iv.shortcuts')}><Keyboard className="size-4" aria-hidden /></Button>
             </div>
             {!writable && <p className="rounded-md border border-status-info/40 bg-status-info/10 px-3 py-2 text-sm">{a.status === 'in_progress' ? t('asm.iv.read_only') : t('asm.iv.closed', { status: t(`asm.status.${a.status}`) })}</p>}
@@ -522,8 +522,8 @@ function EvidencePanel({ org, id, item, writable, online, onKept }: { org: numbe
                     <input ref={camRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { void add(e.target.files); e.target.value = ''; }} />
                     <input ref={fileRef} type="file" multiple accept="image/*,application/pdf,text/plain,text/csv,.csv,.docx,.xlsx,.pptx,.zip" className="hidden" data-testid="evidence-input"
                         onChange={(e) => { void add(e.target.files); e.target.value = ''; }} />
-                    <Button size="sm" variant="outline" disabled={busy} onClick={() => camRef.current?.click()}><Camera className="mr-1 size-4" aria-hidden />{t('asm.iv.photo')}</Button>
-                    <Button size="sm" variant="outline" disabled={busy} onClick={() => fileRef.current?.click()}><Paperclip className="mr-1 size-4" aria-hidden />{t('asm.iv.file')}</Button>
+                    <Button size="sm" variant="outline" disabled={busy} onClick={() => camRef.current?.click()}><Camera className="size-4" aria-hidden />{t('asm.iv.photo')}</Button>
+                    <Button size="sm" variant="outline" disabled={busy} onClick={() => fileRef.current?.click()}><Paperclip className="size-4" aria-hidden />{t('asm.iv.file')}</Button>
                     {busy && <Loader2 className="size-4 animate-spin" aria-label={t('asm.iv.saving')} />}
                 </>}
             </div>

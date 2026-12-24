@@ -220,7 +220,7 @@ const SynopticsPage = () => {
                 description={t('synopticsPage.subtitle')}
                 actions={<>
                 {isAdmin() && (
-                    <Button className="gap-2" onClick={openCreate}><Plus size={16} /> {t('synopticsPage.new')}</Button>
+                    <Button onClick={openCreate}><Plus size={16} /> {t('synopticsPage.new')}</Button>
                 )}
                 </>}
             />
@@ -271,7 +271,7 @@ const SynopticsPage = () => {
                         <span className="font-medium text-foreground">{scopeTitle()}</span>
                         <span>· {t('synopticsPage.page_count', { count: visibleItems.length })}</span>
                         {isAdmin() && (
-                            <Button variant="ghost" size="sm" className="ml-auto h-9 sm:h-7 gap-1 text-xs" onClick={openCreate}>
+                            <Button variant="ghost" size="sm" className="ml-auto sm:h-7" onClick={openCreate}>
                                 <Plus size={16} /> {t('synopticsPage.add_here')}
                             </Button>
                         )}
@@ -283,7 +283,7 @@ const SynopticsPage = () => {
                                 title={items.length === 0 ? t('coreTables.synoptics.empty_title') : t('synopticsPage.empty')}
                                 description={t('coreTables.synoptics.empty_desc')}
                                 action={isAdmin() ? (
-                                    <Button className="gap-2" onClick={openCreate}><Plus size={16} aria-hidden /> {t('coreTables.synoptics.empty_cta')}</Button>
+                                    <Button onClick={openCreate}><Plus size={16} aria-hidden /> {t('coreTables.synoptics.empty_cta')}</Button>
                                 ) : undefined} />
                         </Card>
                     ) : (

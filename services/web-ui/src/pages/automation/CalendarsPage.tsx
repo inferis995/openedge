@@ -94,7 +94,7 @@ function CalendarEditor({ cal, open, onOpenChange }: { cal?: AutomationCalendar 
                             <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={t('common.delete')} onClick={() => setEntries(entries.filter((_, j) => j !== i))}><X size={16} /></Button>
                         </div>
                     ))}
-                    <Button type="button" variant="outline" size="sm" className="w-fit gap-1" onClick={() => setEntries([...entries, { kind: 'yearly', date: '' }])}><Plus size={16} />{t('auto.add_entry')}</Button>
+                    <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => setEntries([...entries, { kind: 'yearly', date: '' }])}><Plus size={16} />{t('auto.add_entry')}</Button>
                 </div>
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
@@ -122,7 +122,7 @@ function CalendarCard({ c, isAdmin, onEdit }: { c: AutomationCalendar; isAdmin: 
                     {c.name}
                     <span className="text-xs font-normal text-muted-foreground">{t('auto.used_by', { n: c.used_by })}</span>
                     <span className="ml-auto flex items-center gap-1">
-                        <Input type="number" className="h-8 w-24" value={year} aria-label={t('auto.year')} onChange={(e) => setYear(Number(e.target.value))} />
+                        <Input type="number" className="w-24" value={year} aria-label={t('auto.year')} onChange={(e) => setYear(Number(e.target.value))} />
                         {isAdmin && <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={t('common.edit')} onClick={onEdit}><Pencil size={16} /></Button>}
                         {isAdmin && <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={t('common.delete')} disabled={c.used_by > 0} onClick={async () => {
                             if (await confirmAction({ title: t('auto.delete_calendar', { name: c.name }), destructive: true })) del.mutate();
@@ -156,7 +156,7 @@ export default function CalendarsPage() {
         <div className="space-y-4">
             <PageHeader title={t('auto.calendars_title')} icon={CalendarDays} description={t('auto.calendars_hint')}
                 breadcrumbs={[{ label: t('auto.schedules_title'), to: '/automation' }, { label: t('auto.calendars_title') }]}
-                actions={isAdmin && <Button className="gap-1" onClick={() => setEditing(null)}><Plus size={16} />{t('auto.new_calendar')}</Button>} />
+                actions={isAdmin && <Button onClick={() => setEditing(null)}><Plus size={16} />{t('auto.new_calendar')}</Button>} />
             <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()} skeleton="cards">
                 {rows.length === 0 ? <EmptyState icon={CalendarDays} title={t('auto.no_calendars')} description={t('auto.no_calendars_hint')} /> : (
                     <div className="grid gap-3 lg:grid-cols-2">

@@ -68,7 +68,7 @@ export function PresetsDialog({ open, onOpenChange, entities, existing }: {
                                         );
                                     })}
                                 </ul>
-                                <Button size="sm" className="gap-1 self-start" disabled={missing === 0 || apply.isPending} onClick={() => apply.mutate(p.key)}>
+                                <Button size="sm" className="self-start" disabled={missing === 0 || apply.isPending} onClick={() => apply.mutate(p.key)}>
                                     {missing === 0 ? <><Check className="size-4" aria-hidden /> {t('customFields.presets.all_there')}</>
                                         : <><Plus className="size-4" aria-hidden /> {t('customFields.presets.add', { count: missing })}</>}
                                 </Button>

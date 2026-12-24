@@ -246,7 +246,7 @@ function UserMenu() {
             <DropdownMenuContent align="end" className="w-60">
                 <DropdownMenuLabel className="font-normal">
                     <p className="truncate text-sm font-semibold text-foreground">{user?.full_name || user?.username}</p>
-                    <p className="truncate text-xs text-muted-foreground">{user?.username} · {role}</p>
+                    <p className="truncate text-xs text-muted-foreground">{user?.username}, {role}</p>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => navigate('/profile')}>
@@ -261,7 +261,7 @@ function UserMenu() {
                 <DropdownMenuSub>
                     <DropdownMenuSubTrigger>
                         <Globe aria-hidden /> {t('language.label')}
-                        <span className="ml-auto text-xs uppercase text-muted-foreground">{lang}</span>
+                        <span className="ml-auto text-xs text-muted-foreground">{lang === 'it' ? 'Italiano' : 'English'}</span>
                     </DropdownMenuSubTrigger>
                     <DropdownMenuSubContent>
                         <DropdownMenuRadioGroup value={lang} onValueChange={(v) => void i18n.changeLanguage(v)}>

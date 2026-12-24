@@ -54,7 +54,7 @@ export function TagForecastTab({ tagId, unit, sticky = true }: { tagId: number; 
                         // Show the result of the new settings straight away.
                         onSaved={() => refresh(true).catch(() => undefined)}
                         extraActions={(busy, setBusy) => (
-                            <Button variant="outline" disabled={busy} className="gap-1.5" onClick={async () => {
+                            <Button variant="outline" disabled={busy} onClick={async () => {
                                 setBusy(true);
                                 try { await refresh(); } catch (e) { showApiError(e, t('forecast.failed')); } finally { setBusy(false); }
                             }}>
