@@ -190,7 +190,7 @@ func BuildDraft(in *DraftInput) *Draft {
 	if st.Subsector != "" {
 		sector += " / " + st.Subsector
 	}
-	csirt := strings.TrimSpace(strings.Join(nonEmpty(st.CSIRTName, st.CSIRTEmail, st.CSIRTPhone), " · "))
+	csirt := strings.TrimSpace(strings.Join(nonEmpty(st.CSIRTName, st.CSIRTEmail, st.CSIRTPhone), ", "))
 	d.Entity = []Field{
 		{Key: "entity_name", Label: w.w("Denominazione", "Entity name"), Value: st.Name(), Required: true, Hint: "settings.legal_name"},
 		{Key: "entity_type", Label: w.w("Tipo di soggetto NIS2", "NIS2 entity type"), Value: entityType, Required: true, Hint: "settings.entity_type"},
@@ -243,13 +243,13 @@ func BuildDraft(in *DraftInput) *Draft {
 	for _, a := range x.Assets {
 		assets = append(assets, a.Label)
 	}
-	affected := strings.Join(nonEmpty(x.Affected.Services, strings.Join(assets, "; "), x.Affected.Description), " — ")
+	affected := strings.Join(nonEmpty(x.Affected.Services, strings.Join(assets, "; "), x.Affected.Description), "; ")
 	impact := impactText(x, w)
 	actions := actionsText(in.Actions, "", w)
 	iocs := iocText(x.IOCs)
 
 	if ToCSIRT(in.Stage) && x.Impact.ACNClass != "" {
-		catName = strings.Join(nonEmpty(catName, "TC-ACN: "+x.Impact.ACNClass), " · ")
+		catName = strings.Join(nonEmpty(catName, "TC-ACN: "+x.Impact.ACNClass), ", ")
 	}
 
 	switch in.Stage {
@@ -261,7 +261,7 @@ func BuildDraft(in *DraftInput) *Draft {
 		gdprFields(add, x, d.DueAt, sent, actions, w, loc)
 	case StageRecipients:
 		add("description", "Che cosa è successo", "What happened", x.Description, true, "description")
-		add("affected", "Servizi coinvolti", "Services affected", strings.Join(nonEmpty(x.Affected.Services, x.Impact.ServicesDisrupted), " — "), true, "affected")
+		add("affected", "Servizi coinvolti", "Services affected", strings.Join(nonEmpty(x.Affected.Services, x.Impact.ServicesDisrupted), "; "), true, "affected")
 		add("recipients", "Destinatari da informare", "Recipients to tell", x.Impact.RecipientsWho, true, "impact.recipients_who")
 		add("advice", "Che cosa possono fare", "What they can do", x.Impact.RecipientsAdvice, true, "impact.recipients_advice")
 		add("measures", "Misure adottate e in corso", "Measures applied and ongoing", actions, false, "actions")

@@ -59,7 +59,7 @@ func SendPasswordResetEmail(db *sql.DB, recipientEmail, username, resetURL strin
 		return
 	}
 
-	subject := "OpenEdge — password reset request"
+	subject := "OpenEdge: password reset request"
 	body := fmt.Sprintf(`Hello %s,
 
 A password reset was requested for your OpenEdge account.

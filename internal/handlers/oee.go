@@ -314,7 +314,7 @@ func (h *OEEHandler) TestTag(c *gin.Context) {
 	}
 	out.SamplesCount = len(vals)
 	if len(vals) == 0 {
-		out.Warnings = append(out.Warnings, "Nessun campione nelle ultime ore — il tag riceve dati?")
+		out.Warnings = append(out.Warnings, "Nessun campione nelle ultime ore: il tag riceve dati?")
 		out.Ok = false
 		c.JSON(http.StatusOK, out)
 		return

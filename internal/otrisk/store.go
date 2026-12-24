@@ -1060,7 +1060,7 @@ func (s *Store) AddAction(ctx context.Context, org int, id int64, in *ActionInpu
 	}
 	desc := in.Description
 	if desc == "" {
-		desc = fmt.Sprintf("%s — %s\n%s\nRischio iniziale %d, residuo %d (%s).", r.Number, r.Title, r.Scenario, r.Result.Inherent, r.Result.Residual,
+		desc = fmt.Sprintf("%s, %s\n%s\nRischio iniziale %d, residuo %d (%s).", r.Number, r.Title, r.Scenario, r.Result.Inherent, r.Result.Residual,
 			r.Result.ResidualBand)
 	}
 	var aid int64
@@ -1122,7 +1122,7 @@ func (s *Store) Options(ctx context.Context, org int, zone, conduit int64, lang 
 		label := q
 		if f, ok := assessment.Get(fw); ok {
 			if qq, ok := f.Question(q); ok {
-				label = q + " — " + qq.Text.In(lang)
+				label = q + ", " + qq.Text.In(lang)
 			}
 		}
 		detail := num
@@ -1149,7 +1149,7 @@ func (s *Store) Options(ctx context.Context, org int, zone, conduit int64, lang 
 		if act != "" {
 			st += " / " + act
 		}
-		out = append(out, Option{Kind: CMVulnerability, Ref: id, Label: cve + " — " + asset, Status: st})
+		out = append(out, Option{Kind: CMVulnerability, Ref: id, Label: cve + ", " + asset, Status: st})
 	}
 	_ = rows.Close()
 	if modules.Enabled(ctx, s.DB, org, modules.OTIDS) {

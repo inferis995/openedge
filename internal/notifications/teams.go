@@ -45,7 +45,7 @@ func (t *teamsChannel) Send(ctx context.Context, e *Event) error {
 		"@type":      "MessageCard",
 		"@context":   "http://schema.org/extensions",
 		"themeColor": themeColor,
-		"summary":    fmt.Sprintf("OpenEdge Alarm — %s — %s", e.TagAlias, statusText),
+		"summary":    fmt.Sprintf("OpenEdge Alarm: %s, %s", e.TagAlias, statusText),
 		"sections": []map[string]interface{}{
 			{
 				"activityTitle":    fmt.Sprintf("OpenEdge Alarm: %s", strings.ToUpper(e.Severity)),

@@ -329,7 +329,7 @@ func renderOverview(ctx context.Context, env *reports.SectionEnv, d *reportData,
 	for _, f := range d.fws {
 		x := f.Name.In(d.lang) + " (" + f.Version + ")"
 		if f.EntityType != "" {
-			x += " — " + entityName(f.EntityType, d.lang)
+			x += ", " + entityName(f.EntityType, d.lang)
 		}
 		fw = append(fw, x)
 	}

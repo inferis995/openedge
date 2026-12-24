@@ -180,7 +180,7 @@ func render8D(ctx context.Context, env *reports.SectionEnv, s *reports.Section) 
 				if a.Kind != k {
 					continue
 				}
-				line := "• " + a.Description + " — " + dash(a.Owner)
+				line := "• " + a.Description + ", " + dash(a.Owner)
 				if a.DueAt != nil {
 					line += ", " + w("scadenza", "due") + " " + day(a.DueAt.In(env.Zone))
 				}
@@ -225,7 +225,7 @@ func render8D(ctx context.Context, env *reports.SectionEnv, s *reports.Section) 
 				for _, d := range n.Defects {
 					defects = append(defects, fmt.Sprintf("%s ×%g", d.Code, d.Qty))
 				}
-				line := fmt.Sprintf("• %s %s — %s", n.Number, n.Title, n.Source)
+				line := fmt.Sprintf("• %s %s: %s", n.Number, n.Title, n.Source)
 				if n.Article != "" {
 					line += ", " + w("articolo", "article") + " " + n.Article
 				}

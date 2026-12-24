@@ -208,7 +208,7 @@ func (e *Engine) stepInterlock(ctx context.Context, org, id int) error {
 // commit: the alarm, the safe value, the alarms to clear.
 func (e *Engine) interlockEffects(ctx context.Context, in *Interlock, fx *Effects) {
 	if fx.Trip != "" && e.Hooks.Alarm != nil {
-		msg := fmt.Sprintf("Interblocco %q scattato: %s — scritto il valore sicuro %v", in.Name, fx.Trip, in.SafeValue)
+		msg := fmt.Sprintf("Interblocco %q scattato: %s. Scritto il valore sicuro %v", in.Name, fx.Trip, in.SafeValue)
 		if aid, err := e.Hooks.Alarm(ctx, in.OrgID, in.TargetTagID, in.Severity, msg, in.SafeValue); err == nil {
 			e.setInterlockField(ctx, in.ID, "trip_alarm_id", aid)
 		} else {

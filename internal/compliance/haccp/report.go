@@ -310,7 +310,7 @@ func (v *logView) actionLine(d *Deviation, a *CorrectiveAction, sigs map[int64]e
 	}
 	sig := env.Word("non firmata", "not signed")
 	if g, ok := sigs[a.ID]; ok {
-		sig = fmt.Sprintf("%s (%s) — %s — %s UTC / %s %s", g.PrintedName, g.Username, g.Meaning,
+		sig = fmt.Sprintf("%s (%s), %s, %s UTC / %s %s", g.PrintedName, g.Username, g.Meaning,
 			g.SignedAt.UTC().Format("2006-01-02 15:04:05"), g.LocalTime, g.TimeZone)
 	}
 	line := fmt.Sprintf("%s %s, %s %s: %s. %s: %s", env.Word("Azione correttiva", "Corrective action"), d.CCPName,

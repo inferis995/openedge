@@ -157,7 +157,7 @@ func renderReport(ctx context.Context, env *reports.SectionEnv, p SectionParams)
 		if !sent.Valid {
 			state = w.w("ATTENZIONE: il contenuto non corrisponde più all'impronta", "WARNING: the content no longer matches its fingerprint")
 		}
-		head = append(head, fmt.Sprintf(w.w("Inviata il %s da %s (%s), protocollo %s. Impronta SHA-256 %s — %s.", "Submitted on %s by %s (%s), protocol %s. SHA-256 fingerprint %s — %s."),
+		head = append(head, fmt.Sprintf(w.w("Inviata il %s da %s (%s), protocollo %s. Impronta SHA-256 %s, %s.", "Submitted on %s by %s (%s), protocol %s. SHA-256 fingerprint %s, %s."),
 			sent.SubmittedAt.UTC().Format("2006-01-02 15:04 UTC"), sent.SubmittedBy, sent.Channel, orDash(sent.Protocol), sent.SHA256, state))
 	} else {
 		head = append(head, w.w("Bozza non inviata, preparata dal registro dell'incidente.", "Draft, not submitted, prepared from the incident record."))

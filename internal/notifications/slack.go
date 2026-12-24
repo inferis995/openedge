@@ -52,7 +52,7 @@ func (s *slackChannel) Send(ctx context.Context, e *Event) error {
 						"text": map[string]string{
 							"type": "mrkdwn",
 							"text": fmt.Sprintf(
-								"%s *OpenEdge Alarm — %s*\n*Tag*: %s\n*Status*: %s\n*Severity*: %s\n*Message*: %s\n*Value*: %.4g (threshold: %.4g)\n*Time*: %s",
+								"%s *OpenEdge Alarm: %s*\n*Tag*: %s\n*Status*: %s\n*Severity*: %s\n*Message*: %s\n*Value*: %.4g (threshold: %.4g)\n*Time*: %s",
 								emoji,
 								strings.ToUpper(e.Severity),
 								e.TagAlias,

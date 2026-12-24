@@ -179,7 +179,7 @@ func linesBlock(st *Statement, lang string) reports.Block {
 		l := &st.Lines[i]
 		item := l.Text
 		if item == "" {
-			item = utilityName(l.Utility, lang) + " — " + l.Rule
+			item = utilityName(l.Utility, lang) + ", " + l.Rule
 		}
 		if l.Estimated {
 			item += word(lang, " (stima)", " (estimate)")
