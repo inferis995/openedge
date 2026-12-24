@@ -157,11 +157,11 @@ func testDB(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	schema := fmt.Sprintf("notif_test_%d", time.Now().UnixNano())
-	if _, err := admin.Exec(`CREATE SCHEMA ` + schema); err != nil {
+	if _, err = admin.ExecContext(context.Background(), `CREATE SCHEMA `+schema); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_, _ = admin.Exec(`DROP SCHEMA ` + schema + ` CASCADE`)
+		_, _ = admin.ExecContext(context.Background(), `DROP SCHEMA `+schema+` CASCADE`)
 		_ = admin.Close()
 	})
 	sep := "?"
@@ -178,7 +178,7 @@ func testDB(t *testing.T) *sql.DB {
 		`CREATE TABLE alarm_events (id SERIAL PRIMARY KEY, status TEXT)`,
 		`INSERT INTO alarm_events (status) VALUES ('ACTIVE')`,
 	} {
-		if _, err := conn.Exec(q); err != nil {
+		if _, err := conn.ExecContext(context.Background(), q); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -192,10 +192,10 @@ func testDB(t *testing.T) *sql.DB {
 func TestTheQueueSurvivesARestart(t *testing.T) {
 	conn := testDB(t)
 	var attended bool
-	if err := conn.QueryRow(`SELECT attended_at IS NOT NULL FROM alarm_events WHERE id = 1`).Scan(&attended); err != nil || !attended {
+	if err := conn.QueryRowContext(context.Background(), `SELECT attended_at IS NOT NULL FROM alarm_events WHERE id = 1`).Scan(&attended); err != nil || !attended {
 		t.Errorf("an alarm from before the upgrade counts as not notified: %v %v", attended, err)
 	}
-	if err := conn.QueryRow(`INSERT INTO alarm_events (status) VALUES ('ACTIVE') RETURNING attended_at IS NOT NULL`).Scan(&attended); err != nil || attended {
+	if err := conn.QueryRowContext(context.Background(), `INSERT INTO alarm_events (status) VALUES ('ACTIVE') RETURNING attended_at IS NOT NULL`).Scan(&attended); err != nil || attended {
 		t.Errorf("a new alarm counts as notified: %v %v", attended, err)
 	}
 
@@ -217,7 +217,7 @@ func TestTheQueueSurvivesARestart(t *testing.T) {
 	}
 	eventually(t, "the rows are done", func() bool {
 		var n int
-		return conn.QueryRow(`SELECT COUNT(*) FROM notification_outbox WHERE status = 'sent' AND attempts = 1`).Scan(&n) == nil && n == 2
+		return conn.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM notification_outbox WHERE status = 'sent' AND attempts = 1`).Scan(&n) == nil && n == 2
 	})
 	st, err := next.Status(ctx)
 	if err != nil || len(st) != 1 || st[0].Pending != 0 || st[0].Sent24h != 2 || st[0].LastSent == nil {
@@ -266,7 +266,7 @@ func TestSettings(t *testing.T) {
 	}
 	for k, v := range map[string]string{"notif_email_enabled": "true", "notif_email_smtp_host": "h", "notif_email_from": "a@b.c",
 		"notif_email_to": "d@e.f", "notif_email_password": enc} {
-		if _, err := conn.Exec(`INSERT INTO global_settings VALUES ($1, $2)`, k, v); err != nil {
+		if _, err := conn.ExecContext(context.Background(), `INSERT INTO global_settings VALUES ($1, $2)`, k, v); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -279,7 +279,7 @@ func TestSettings(t *testing.T) {
 	if c, err := readSMTPCfg(conn); err != nil || c.password != "relay-secret" {
 		t.Errorf("SendMail's relay: %+v %v", c, err)
 	}
-	if _, err := conn.Exec(`ALTER TABLE global_settings RENAME TO gone`); err != nil {
+	if _, err := conn.ExecContext(context.Background(), `ALTER TABLE global_settings RENAME TO gone`); err != nil {
 		t.Fatal(err)
 	}
 	d.reload()

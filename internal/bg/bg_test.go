@@ -14,7 +14,7 @@ import (
 func TestGuardRecoversAndCounts(t *testing.T) {
 	c := telemetry.PanicsRecovered.WithLabelValues("test-guard")
 	before := testutil.ToFloat64(c)
-	if !Guard("test-guard", func() { var m map[string]int; m["x"] = 1 }) {
+	if !Guard("test-guard", func() { panic("boom") }) {
 		t.Fatal("a panic must be reported")
 	}
 	if Guard("test-guard", func() {}) {

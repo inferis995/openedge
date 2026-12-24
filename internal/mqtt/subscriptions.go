@@ -195,7 +195,7 @@ func (c *Client) SubscribeRetained(topic string, handler RetainedHandler) error 
 	return c.subs.lastErr(topic)
 }
 
-// Unsubscribe unsubscribes from a topic
+// Unsubscribe unsubscribes from a topic.
 func (c *Client) Unsubscribe(topic string) error {
 	c.subs.drop(topic)
 	if !c.client.IsConnectionOpen() {

@@ -390,7 +390,7 @@ func (r *MQTTRoleReconciler) read(ctx context.Context) ([]orgLogins, error) {
 		var enc string
 		var enabled bool
 		l := mqtt.Login{Viewer: true}
-		if err := ext.Scan(&org, &l.Username, &enc, &enabled, &l.CanWrite); err != nil {
+		if err = ext.Scan(&org, &l.Username, &enc, &enabled, &l.CanWrite); err != nil {
 			return nil, err
 		}
 		l.Disabled = !enabled

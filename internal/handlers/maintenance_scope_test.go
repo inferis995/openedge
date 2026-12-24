@@ -1,6 +1,9 @@
 package handlers
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 // An organization's maintenance window silences its own alarms: not another
 // organization's, nor the platform's own events (organization 0).
@@ -15,7 +18,7 @@ func TestMaintenanceWindowsSilenceTheirOwnOrganization(t *testing.T) {
 			t.Errorf("organization %d in maintenance: %v", org, got)
 		}
 	}
-	if _, err := db.Exec(`INSERT INTO maintenance_windows (start_at, end_at) VALUES (NOW() - INTERVAL '1 hour', NOW() + INTERVAL '1 hour')`); err != nil {
+	if _, err := db.ExecContext(context.Background(), `INSERT INTO maintenance_windows (start_at, end_at) VALUES (NOW() - INTERVAL '1 hour', NOW() + INTERVAL '1 hour')`); err != nil {
 		t.Fatal(err)
 	}
 	for _, org := range []int{0, 1, 2} {

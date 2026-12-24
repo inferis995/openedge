@@ -186,21 +186,21 @@ func TestHTTPServerTimeouts(t *testing.T) {
 		t.Fatalf("header %s idle %s read %s write %s", srv.ReadHeaderTimeout, srv.IdleTimeout, srv.ReadTimeout, srv.WriteTimeout)
 	}
 	srv.ReadHeaderTimeout = 300 * time.Millisecond
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	go func() { _ = srv.Serve(ln) }()
 	defer func() { _ = srv.Shutdown(context.Background()) }()
 
-	slow, err := net.Dial("tcp", ln.Addr().String())
+	slow, err := (&net.Dialer{}).DialContext(context.Background(), "tcp", ln.Addr().String())
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = slow.Close() }()
 	_, _ = slow.Write([]byte("GET / HTTP/1.1\r\nHost: x\r\nX-Slow: "))
 	_ = slow.SetReadDeadline(time.Now().Add(5 * time.Second))
-	if _, err := bufio.NewReader(slow).ReadByte(); errors.Is(err, os.ErrDeadlineExceeded) {
+	if _, err = bufio.NewReader(slow).ReadByte(); errors.Is(err, os.ErrDeadlineExceeded) {
 		t.Error("a connection with half a header is still open")
 	}
 
@@ -229,7 +229,7 @@ func TestAPanicInAHandlerIsCounted(t *testing.T) {
 	r.Use(recoverRequests())
 	r.GET("/api/broken/:id", func(*gin.Context) { panic("boom") })
 	w := httptest.NewRecorder()
-	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/broken/7", nil))
+	r.ServeHTTP(w, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/broken/7", nil))
 	n := testutil.ToFloat64(telemetry.PanicsRecovered.WithLabelValues("http GET /api/broken/:id"))
 	if w.Code != http.StatusInternalServerError || n != 1 {
 		t.Fatalf("answered %d, counted %v", w.Code, n)

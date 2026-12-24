@@ -27,7 +27,7 @@ func NewNotificationsHandler(d *notifications.Dispatcher) *NotificationsHandler 
 // "email: OK, telegram: chat not found" report. Admin-only.
 func (h *NotificationsHandler) SendTest(c *gin.Context) {
 	if h.dispatcher == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "notifier not initialised"})
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "notifier not initialized"})
 		return
 	}
 	errs := h.dispatcher.TestSend(c.Request.Context())
@@ -48,7 +48,7 @@ func (h *NotificationsHandler) SendTest(c *gin.Context) {
 // last error. GET /api/system/notifications/status, global administrator only.
 func (h *NotificationsHandler) Status(c *gin.Context) {
 	if h.dispatcher == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "notifier not initialised"})
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "notifier not initialized"})
 		return
 	}
 	channels, err := h.dispatcher.Status(c.Request.Context())

@@ -40,7 +40,7 @@ func TestOrganizationAdministratorsUseTheirOwnRoutes(t *testing.T) {
 	box.POST("/update-status", up.EdgeUpdateStatus)
 	call := func(method, path, body string) (int, string) {
 		w := httptest.NewRecorder()
-		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req := httptest.NewRequestWithContext(context.Background(), method, path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		r.ServeHTTP(w, req)
 		return w.Code, w.Body.String()
@@ -107,7 +107,7 @@ func TestStatementFilterRefusesWhatIsNotADate(t *testing.T) {
 	for query, want := range map[string]bool{"": true, "from=2026-01-01&to=2026-02-01": true, `from=1'"`: false, "to=yesterday": false} {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
-		c.Request = httptest.NewRequest(http.MethodGet, "/x", nil)
+		c.Request = httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/x", nil)
 		c.Request.URL.RawQuery = query
 		if _, ok := statementFilter(c); ok != want || (!want && w.Code != http.StatusBadRequest) {
 			t.Errorf("%q: %v, HTTP %d", query, ok, w.Code)

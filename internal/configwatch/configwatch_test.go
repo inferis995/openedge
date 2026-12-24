@@ -1,6 +1,7 @@
 package configwatch
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"os"
@@ -23,11 +24,11 @@ func testDB(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	schema := fmt.Sprintf("configwatch_test_%d", time.Now().UnixNano())
-	if _, err := admin.Exec(`CREATE SCHEMA ` + schema); err != nil {
+	if _, err = admin.ExecContext(context.Background(), `CREATE SCHEMA `+schema); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_, _ = admin.Exec(`DROP SCHEMA ` + schema + ` CASCADE`)
+		_, _ = admin.ExecContext(context.Background(), `DROP SCHEMA `+schema+` CASCADE`)
 		_ = admin.Close()
 	})
 	sep := "?"
@@ -56,7 +57,7 @@ func testDB(t *testing.T) *sql.DB {
 		`INSERT INTO alarm_definitions VALUES (1, 1, 80)`, `INSERT INTO assets VALUES (1, 'press', 'L1', 1)`,
 		`INSERT INTO global_settings VALUES ('publish_mode', 'dual'), ('something_else', 'x')`,
 	} {
-		if _, err := db.Exec(q); err != nil {
+		if _, err := db.ExecContext(context.Background(), q); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
@@ -73,7 +74,7 @@ func TestAChangeIsNoticedWithoutTheMessage(t *testing.T) {
 	step := func(what, change string, wantReloads, wantSettings int32) {
 		t.Helper()
 		if change != "" {
-			if _, err := db.Exec(change); err != nil {
+			if _, err := db.ExecContext(context.Background(), change); err != nil {
 				t.Fatalf("%s: %v", change, err)
 			}
 		}
@@ -99,7 +100,7 @@ func TestAChangeIsNoticedWithoutTheMessage(t *testing.T) {
 	step("the publish mode", `UPDATE global_settings SET value = 'sparkplug' WHERE key = 'publish_mode'`, 0, 1)
 
 	// Told by the message, the watch does not reload a second time.
-	if _, err := db.Exec(`UPDATE tags SET alias = 'temperature' WHERE id = 1`); err != nil {
+	if _, err := db.ExecContext(context.Background(), `UPDATE tags SET alias = 'temperature' WHERE id = 1`); err != nil {
 		t.Fatal(err)
 	}
 	onMessage("sys/command/reload/1", nil)
@@ -109,7 +110,7 @@ func TestAChangeIsNoticedWithoutTheMessage(t *testing.T) {
 	step("after the message", "", 0, 0)
 
 	// A message while the database does not answer: again when it does.
-	if _, err := db.Exec(`ALTER TABLE tags RENAME TO tags_away`); err != nil {
+	if _, err := db.ExecContext(context.Background(), `ALTER TABLE tags RENAME TO tags_away`); err != nil {
 		t.Fatal(err)
 	}
 	onMessage("sys/command/reload/1", nil)

@@ -572,8 +572,9 @@ func (r *Runtime) applyDetector(ctx context.Context, actions []detAction) {
 // active a moment during a switchover, or several behind a balancer) the
 // first stored wins and the other is dropped.
 func (r *Runtime) tickSamples(ctx context.Context, now time.Time) {
-	for _, d := range r.dueSamples(now) {
-		d := d
+	due := r.dueSamples(now)
+	for i := range due {
+		d := &due[i]
 		if _, err := r.Store.AddSample(ctx, d.org, d.id, &d.in, "auto", "auto"); err != nil && !errors.Is(err, ErrSlotTaken) {
 			log.Printf("[MES] characteristic %d sample: %v", d.id, err)
 		}

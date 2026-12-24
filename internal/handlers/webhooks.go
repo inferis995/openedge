@@ -185,7 +185,7 @@ func DeliverWebhookEvent(db *sql.DB, orgID int, event string, payload interface{
 			hooks = append(hooks, h)
 		}
 	}
-	if err := rows.Err(); err != nil {
+	if err = rows.Err(); err != nil {
 		slog.Error("reading the webhooks: some may not be called", "org", orgID, "err", err)
 	}
 

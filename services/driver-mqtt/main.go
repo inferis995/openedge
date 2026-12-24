@@ -237,8 +237,9 @@ func main() {
 
 	// Subscribe to reload commands
 	reloadTopic := fmt.Sprintf("sys/command/reload/%d", gatewayID)
-	mqttClient.Subscribe(reloadTopic, watch.Start(driver.handleReloadCommand, nil))
-	log.Printf("[DRIVER-MQTT] Subscribed to reload topic: %s", reloadTopic)
+	if err := mqttClient.Subscribe(reloadTopic, watch.Start(driver.handleReloadCommand, nil)); err != nil {
+		log.Printf("[DRIVER-MQTT] reload topic %s: %v", reloadTopic, err)
+	}
 
 	// Subscribe to write commands
 	writeTopic := fmt.Sprintf("cmd/write/%d", gatewayID)

@@ -272,9 +272,9 @@ func sendAll(ctx context.Context, to []Channel, e *Event) []error {
 			defer wg.Done()
 			errs[i] = errors.New("internal error (see the log)")
 			bg.Guard("notification "+ch.Name(), func() {
-				ctx, cancel := context.WithTimeout(ctx, attemptTimeout)
+				actx, cancel := context.WithTimeout(ctx, attemptTimeout)
 				defer cancel()
-				errs[i] = ch.Send(ctx, e)
+				errs[i] = ch.Send(actx, e)
 			})
 		}()
 	}

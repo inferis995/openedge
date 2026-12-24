@@ -112,7 +112,7 @@ func (s *Store) RunDeadlines(ctx context.Context, skipOrgs map[int]bool, notify 
 		}
 		list = append(list, *x)
 	}
-	if err := rows.Err(); err != nil {
+	if err = rows.Err(); err != nil {
 		return res, err
 	}
 	if err = rows.Close(); err != nil {

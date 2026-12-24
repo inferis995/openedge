@@ -113,7 +113,7 @@ func (h *SystemHandler) ExportConfig(c *gin.Context) {
 			config.Organizations = append(config.Organizations, org)
 		}
 	}
-	if err := rows.Err(); err != nil {
+	if err = rows.Err(); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch organizations"})
 		return
 	}
@@ -131,7 +131,7 @@ func (h *SystemHandler) ExportConfig(c *gin.Context) {
 			config.Sites = append(config.Sites, site)
 		}
 	}
-	if err := rows2.Err(); err != nil {
+	if err = rows2.Err(); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch sites"})
 		return
 	}
@@ -149,7 +149,7 @@ func (h *SystemHandler) ExportConfig(c *gin.Context) {
 			config.Areas = append(config.Areas, area)
 		}
 	}
-	if err := rows3.Err(); err != nil {
+	if err = rows3.Err(); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch areas"})
 		return
 	}
@@ -167,7 +167,7 @@ func (h *SystemHandler) ExportConfig(c *gin.Context) {
 			config.Gateways = append(config.Gateways, gw)
 		}
 	}
-	if err := rows4.Err(); err != nil {
+	if err = rows4.Err(); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch gateways"})
 		return
 	}

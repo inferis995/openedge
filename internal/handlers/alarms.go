@@ -350,7 +350,7 @@ func (h *AlarmHandler) SaveTagAlarmConfig(c *gin.Context) {
 			existing[id] = true
 		}
 	}
-	if err := idRows.Err(); err != nil {
+	if err = idRows.Err(); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to read alarm definitions"})
 		return
 	}

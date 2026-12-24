@@ -240,8 +240,9 @@ func main() {
 
 	// Subscribe to reload commands
 	reloadTopic := fmt.Sprintf("sys/command/reload/%d", gatewayID)
-	mqttClient.Subscribe(reloadTopic, watch.Start(driver.handleReloadCommand, driver.settingsManager.Load))
-	log.Printf("[OPC-UA Driver] Subscribed to reload topic: %s", reloadTopic)
+	if err := mqttClient.Subscribe(reloadTopic, watch.Start(driver.handleReloadCommand, driver.settingsManager.Load)); err != nil {
+		log.Printf("[OPC-UA Driver] reload topic %s: %v", reloadTopic, err)
+	}
 
 	// Subscribe to settings-reload commands for hot-reload of publish mode
 	mqttClient.Subscribe("sys/command/settings-reload", driver.handleSettingsReloadCommand)
