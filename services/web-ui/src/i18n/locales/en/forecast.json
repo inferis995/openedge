@@ -177,7 +177,7 @@
     "oee_availability": "Availability",
     "oee_performance": "Performance",
     "oee_quality": "Quality",
-    "oee_not_forecast": "not forecast · 100%",
+    "oee_not_forecast": "not forecast, left out",
     "oee_pieces": "{{value}} pieces expected",
     "oee_good": "{{value}} good",
     "oee_no_pieces": "Needs a reliable forecast on the profile's pieces counter (and a pieces-per-hour target).",

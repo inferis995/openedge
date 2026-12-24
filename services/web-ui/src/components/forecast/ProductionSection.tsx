@@ -181,15 +181,15 @@ function OEECard({ o }: { o: OEEForecast }) {
 
 function Factor({ label, b, missing }: { label: string; b?: Band; missing?: boolean }) {
     const { t } = useTranslation();
-    if (!b) return null;
+    if (!b && !missing) return null;
     return (
         <div className="space-y-1">
             <div className="flex items-baseline justify-between gap-2 text-xs">
                 <span className="text-muted-foreground">{label}</span>
-                <span className="tabular-nums">{missing ? <span className="text-muted-foreground">{t('forecast.oee_not_forecast')}</span> : pct(b.q50)}</span>
+                <span className="tabular-nums">{b ? pct(b.q50) : <span className="text-muted-foreground">{t('forecast.oee_not_forecast')}</span>}</span>
             </div>
             <div className="relative h-1.5 overflow-hidden rounded-full bg-muted">
-                {!missing && <>
+                {b && <>
                     <div className="absolute inset-y-0 left-0 bg-primary/25" style={{ width: `${b.q90}%` }} />
                     <div className="absolute inset-y-0 left-0 bg-primary" style={{ width: `${b.q50}%` }} />
                 </>}
