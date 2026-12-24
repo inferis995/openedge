@@ -39,6 +39,9 @@ func newRemote(s *S3Settings) (*remote, error) {
 	if s.Bucket == "" {
 		return nil, errors.New("the bucket's name is missing")
 	}
+	if s.unreadable && s.SecretKey == "" {
+		return nil, errors.New("the saved secret key cannot be read, ENCRYPTION_KEY in .env has changed: enter the secret key again")
+	}
 	if s.AccessKey == "" || s.SecretKey == "" {
 		return nil, errors.New("the access key and its secret are missing")
 	}

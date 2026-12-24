@@ -326,3 +326,51 @@ func TestBackupOffSiteAndBack(t *testing.T) {
 		t.Errorf("left behind: %v", left)
 	}
 }
+
+// The secret must survive any number of starts, whatever its length, and one
+// an earlier release left in clear is encrypted at the first.
+func TestStoredSecret(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	const key = "0123456789abcdef0123456789abcdef"
+	for _, secret := range []string{"short", "a-secret-of-20-bytes", strings.Repeat("wJalrXUt", 5), strings.Repeat("x", 90)} {
+		for _, clear := range []bool{false, true} {
+			t.Setenv("ENCRYPTION_KEY", key)
+			stored := secret
+			if !clear {
+				kv, err := Normalize(map[string]string{KeyS3SecretKey: secret})
+				if err != nil {
+					t.Fatal(err)
+				}
+				stored = kv[KeyS3SecretKey]
+			}
+			if err := SaveSettings(ctx, r.db, map[string]string{KeyS3SecretKey: stored}); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("ENCRYPTION_KEY", "another-key-of-32-bytes-in-total")
+			if !clear {
+				// A start with the wrong key must not spoil what the right one opens.
+				ProtectStoredSecret(ctx, r.db)
+			}
+			t.Setenv("ENCRYPTION_KEY", key)
+			for i := 0; i < 3; i++ {
+				ProtectStoredSecret(ctx, r.db)
+			}
+			if s, err := LoadSettings(ctx, r.db); err != nil || s.S3.SecretKey != secret {
+				t.Errorf("%q (in clear: %v) reads %q after three starts (%v)", secret, clear, s.S3.SecretKey, err)
+			}
+			if n := r.count(`SELECT count(*) FROM global_settings WHERE key = 'backup_s3_secret_key' AND position('` + secret + `' IN value) > 0`); n != 0 {
+				t.Errorf("%q is stored in clear", secret)
+			}
+		}
+	}
+	t.Setenv("ENCRYPTION_KEY", "ANOTHER-KEY-OF-32-BYTES-IN-TOTAL")
+	s, err := LoadSettings(ctx, r.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.S3.Bucket, s.S3.AccessKey = "b", "k"
+	if _, err := newRemote(&s.S3); err == nil || !strings.Contains(err.Error(), "ENCRYPTION_KEY") {
+		t.Errorf("with another key: %v", err)
+	}
+}

@@ -12,7 +12,6 @@ package backup
 import (
 	"context"
 	"database/sql"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"log"
@@ -85,6 +84,24 @@ type S3Settings struct {
 	SecretKey     string
 	Addressing    string
 	RetentionDays int // 0: as the local files
+
+	unreadable bool // a secret is stored, and ENCRYPTION_KEY does not open it
+}
+
+// sealed marks an encrypted secret. Earlier releases stored it in clear, and
+// the look of a value does not tell the two apart.
+const sealed = "enc:"
+
+func readSecret(v string) (plain string, unreadable bool) {
+	enc, ok := strings.CutPrefix(v, sealed)
+	if !ok {
+		return v, false
+	}
+	// Decrypt gives back what it cannot decrypt.
+	if plain, err := crypto.Decrypt(enc); err == nil && plain != enc {
+		return plain, false
+	}
+	return "", true
 }
 
 // Location is the time zone the schedule is read in: TZ, UTC when it is not
@@ -154,9 +171,7 @@ func LoadSettings(ctx context.Context, db *sql.DB) (Settings, error) {
 		case KeyS3AccessKey:
 			s.S3.AccessKey = v
 		case KeyS3SecretKey:
-			if plain, err := crypto.Decrypt(v); err == nil {
-				s.S3.SecretKey = plain
-			}
+			s.S3.SecretKey, s.S3.unreadable = readSecret(v)
 		case KeyS3Addressing:
 			s.S3.Addressing = v
 		case KeyS3Retention:
@@ -251,7 +266,7 @@ func Normalize(in map[string]string) (map[string]string, error) {
 			if err != nil {
 				return nil, invalid("the S3 secret key cannot be saved: ENCRYPTION_KEY (32 characters) is not set in the server's .env")
 			}
-			v = enc
+			v = sealed + enc
 		default:
 			return nil, invalid("unknown setting %q", k)
 		}
@@ -289,21 +304,15 @@ func SaveSettings(ctx context.Context, db *sql.DB, kv map[string]string) error {
 // release.
 func ProtectStoredSecret(ctx context.Context, db *sql.DB) {
 	var v string
-	if err := db.QueryRowContext(ctx, `SELECT value FROM global_settings WHERE key = $1`, KeyS3SecretKey).Scan(&v); err != nil || v == "" || !crypto.KeyConfigured() {
-		return
-	}
-	// Decrypt gives back what it cannot decrypt, and that is also what an
-	// encrypted value looks like while the wrong ENCRYPTION_KEY is set: one as
-	// long as a ciphertext is left alone, or the right key could not read it
-	// any more.
-	if raw, err := base64.URLEncoding.DecodeString(v); err == nil && len(raw) >= 48 {
+	if err := db.QueryRowContext(ctx, `SELECT value FROM global_settings WHERE key = $1`, KeyS3SecretKey).Scan(&v); err != nil ||
+		v == "" || strings.HasPrefix(v, sealed) || !crypto.KeyConfigured() {
 		return
 	}
 	enc, err := crypto.Encrypt(v)
 	if err != nil {
 		return
 	}
-	if _, err := db.ExecContext(ctx, `UPDATE global_settings SET value = $2 WHERE key = $1 AND value = $3`, KeyS3SecretKey, enc, v); err != nil {
+	if _, err := db.ExecContext(ctx, `UPDATE global_settings SET value = $2 WHERE key = $1 AND value = $3`, KeyS3SecretKey, sealed+enc, v); err != nil {
 		log.Printf("[BACKUP] encrypting the stored S3 secret: %v", err)
 	}
 }
