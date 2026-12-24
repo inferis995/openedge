@@ -70,8 +70,8 @@ linters:
         - occupato
         - controllore
         - attribuito
-        # The AODB's flight status (CANCELLED) and the work order's state,
-        # as the aviation and maintenance systems spell them.
+        # A booking's `cancelled` and the work order's state, as the booking
+        # and maintenance systems spell them.
         - cancelled
         - responsabile
         - applicabile

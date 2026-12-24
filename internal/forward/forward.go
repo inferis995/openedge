@@ -33,7 +33,7 @@ import (
 // ReloadTopic is where core-api says the forwards changed.
 const ReloadTopic = "sys/forward/reload"
 
-// NormalizePrefix checks a topic prefix ("aeroporto/bms") and ends it with a
+// NormalizePrefix checks a topic prefix ("sede/bms") and ends it with a
 // slash; "" stays "".
 func NormalizePrefix(p string) (string, error) {
 	p = strings.Trim(strings.TrimSpace(p), "/")

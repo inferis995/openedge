@@ -160,8 +160,8 @@ const Resources = "resources"
 
 // Occupancy is the occupancy of spaces (people counters, presence, access
 // counts, bookings) with its automation hooks and utilization analytics, and
-// SpecialSystems the supervision of fire, intrusion, access, CCTV, elevators
-// and emergency lighting, both of the Edifici/BMS pack
+// SpecialSystems the supervision of fire, intrusion, access, CCTV, elevators,
+// emergency lighting and other systems, both of the Edifici/BMS pack
 // (docs/modules/OCCUPANCY.md, docs/modules/SPECIAL_SYSTEMS.md); TenantBilling
 // the allocation of the meters' consumption to tenants with statements, of
 // the Energia pack (docs/modules/TENANT_BILLING.md).
@@ -437,8 +437,8 @@ var Catalog = []Module{
 		APIPrefixes: []string{"/api/resources"}},
 	{Key: SpecialSystems, Pack: PackBuildings,
 		Name: Name{It: "Sistemi speciali", En: "Special systems"},
-		Description: Name{It: "Supervisione di rivelazione incendi, antintrusione, controllo accessi, TVCC, ascensori e illuminazione di emergenza: zone e dispositivi da tag di qualsiasi protocollo o da eventi (webhook con mappatura JSON), stati normalizzati, allarmi ISA-18.2 per priorità (incendio prima di intrusione prima di guasto), cruscotto per sito, telecamera collegata all'evento. Sola lettura salvo comandi abilitati e registrati; non sostituisce la centrale certificata EN 54.",
-			En: "Supervision of fire detection, intrusion, access control, CCTV, elevators and emergency lighting: zones and devices from tags of any protocol or from events (webhook with a JSON mapping), normalized states, ISA-18.2 alarms by priority (fire before intrusion before fault), dashboard per site, the related camera on each event. Read-only unless commands are enabled and audited; it does not replace the EN 54 certified panel."},
+		Description: Name{It: "Supervisione di rivelazione incendi, antintrusione, controllo accessi, TVCC, ascensori, illuminazione di emergenza e altri impianti: zone e dispositivi da tag di qualsiasi protocollo o da eventi (webhook con mappatura JSON), stati normalizzati, allarmi ISA-18.2 per priorità (incendio prima di intrusione prima di guasto), cruscotto per sito, telecamera collegata all'evento. Sola lettura salvo comandi abilitati e registrati; non sostituisce la centrale certificata EN 54.",
+			En: "Supervision of fire detection, intrusion, access control, CCTV, elevators, emergency lighting and other systems: zones and devices from tags of any protocol or from events (webhook with a JSON mapping), normalized states, ISA-18.2 alarms by priority (fire before intrusion before fault), dashboard per site, the related camera on each event. Read-only unless commands are enabled and audited; it does not replace the EN 54 certified panel."},
 		NavPaths:    []string{"/special-systems", "/special-systems/config"},
 		APIPrefixes: []string{"/api/special-systems"}},
 

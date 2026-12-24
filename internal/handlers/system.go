@@ -293,7 +293,7 @@ type UpdateSettingsRequest struct {
 	// Organizations that accept writes published on sys/write/{org_id}/...
 	// on the local broker; see MQTTWriteOrgsSetting.
 	MQTTWriteOrgIDs *[]int `json:"mqtt_write_org_ids"`
-	// The outbound connectors (ERP, SAP, AODB, webhooks, notifications)
+	// The outbound connectors (ERP, SAP, bookings, webhooks, notifications)
 	// may not reach private networks either (internal/netguard).
 	OutboundBlockPrivate *bool `json:"outbound_block_private"`
 	// Notification channel config — flat key→value map of notif_* keys.

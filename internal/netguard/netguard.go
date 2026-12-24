@@ -1,9 +1,10 @@
 // Package netguard is the policy of every outbound HTTP request whose
 // address an organization (or an administrator) configures: the ERP and SAP
-// connectors, the AODB pull, the webhooks, the Slack and Teams notifications,
-// the InfluxDB export. Without it such a URL can make the server call itself
-// (loopback), the cloud's metadata service (169.254.169.254) or, on a shared
-// server, the LAN behind it: server-side request forgery.
+// connectors, the bookings pull, the webhooks, the Slack and Teams
+// notifications, the InfluxDB export. Without it such a URL can make the
+// server call itself (loopback), the cloud's metadata service
+// (169.254.169.254) or, on a shared server, the LAN behind it: server-side
+// request forgery.
 //
 // The policy (docs/modules/MES.md "Outbound connections"):
 //
