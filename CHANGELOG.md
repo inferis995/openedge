@@ -389,6 +389,31 @@ How this file is kept (docs/development/RELEASES.md):
   total, and measure › requirement › status › evidence. It is a
   self-assessment, not a statement of conformity. The NIS2 catalog and its
   reports now say that their score does not measure the ACN baseline.
+- **NIS2 registers** (pack Sicurezza OT e NIS2, module `nis2_registers`;
+  [docs/modules/NIS2_REGISTERS.md](docs/modules/NIS2_REGISTERS.md)). What the
+  Italian authority (ACN) can ask an entity to show, on one page with five
+  tabs. **Duties**: the ACN calendar as a versioned data file (registration,
+  annual update, categorisation of activities, changes within 14 days, CSIRT
+  referent, and the 9 and 18 months from the notice of listing, with the dates
+  set for the entities listed in 2026), each with its legal source, owner,
+  state and receipt; plus the organization's own duties. **Documents** the
+  management bodies approve: versions with SHA-256, approval with name, role
+  and date, next review; an approved version cannot change, and with the
+  Compliance pack its approval is an electronic signature (`record.approve`).
+  **Suppliers**: relevance (ICT, non-fungible) with the reason, remote access,
+  linked OT assets, contract clauses, risk reviews; CSV with the fields of the
+  annual update, import from CSV or XLSX. **Training** log with coverage per
+  role group. **Activities and services** with ACN macro-area, relevance
+  category, RTO/RPO and the expected service levels of the NIS2 settings. One
+  reminder a day with what falls due, to the incident team's contacts and to
+  the owners; on by default only for essential and important entities, and
+  nothing already overdue is sent after an upgrade.
+  `GET /api/nis2-registers/evidence` gives the facts per ACN measure code.
+  Report template `nis2-registers` (PDF/XLSX), `openedge nis2 …`, 13 MCP
+  tools: an agent never closes a duty, attaches a receipt or approves a
+  document. References not checked on an official text are marked "to be
+  verified"; not legal advice, and using the registers does not make anyone
+  compliant.
 
 - **MCP code mode** (`openedge mcp --mode code`; docs/reference/MCP.md).
   Two tools instead of about 300: `search` finds operations in the catalog,
