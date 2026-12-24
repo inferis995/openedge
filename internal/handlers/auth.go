@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/base64"
 	"errors"
@@ -14,6 +15,7 @@ import (
 	"github.com/pquerna/otp"
 	totpLib "github.com/pquerna/otp/totp"
 	"github.com/ralph/industrial-edge-middleware/internal/auth"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"golang.org/x/crypto/bcrypt"
@@ -179,7 +181,9 @@ func (h *AuthHandler) ForgotPassword(c *gin.Context) {
 		return
 	}
 	// Non-blocking — user lookup + token insert + email send all happen in background.
-	go h.service.RequestPasswordReset(c.Request.Context(), req.Email)
+	// It outlives the request, whose context ends with the answer.
+	ctx := context.WithoutCancel(c.Request.Context())
+	bg.Go("password reset", func() { h.service.RequestPasswordReset(ctx, req.Email) })
 	c.JSON(http.StatusOK, gin.H{"message": "If the email is registered you will receive a reset link shortly."})
 }
 

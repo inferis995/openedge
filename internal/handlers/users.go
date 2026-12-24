@@ -128,6 +128,10 @@ func (h *UsersHandler) List(c *gin.Context) {
 		u.AreaIDs = int64SliceToInt(areaIDs)
 		users = append(users, u)
 	}
+	if err := rows.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch users"})
+		return
+	}
 
 	if users == nil {
 		users = []userWithScope{}

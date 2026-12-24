@@ -114,6 +114,19 @@
     "download_failed": "The file was not downloaded",
     "person_days": "person-days",
     "tab": { "overview": "Scores", "gaps": "Gaps and roadmap", "delta": "Comparison", "evidence": "Evidence", "scope": "Scope" },
+    "entity": {
+      "label": "Entity type (D.Lgs. 138/2024)",
+      "important": "Important entity",
+      "essential": "Essential entity",
+      "requirements_one": "{{count}} requirement",
+      "requirements_other": "{{count}} requirements",
+      "from_profile": "Proposed from the organization's NIS2 profile. The assessment holds only the requirements of the chosen type.",
+      "not_recorded": "The organization's NIS2 profile does not state the entity type: choose the one ACN notified. The assessment holds only the requirements of the chosen type."
+    },
+    "requirements": {
+      "met": "Requirements met: {{met}} of {{total}}",
+      "rest": "partly {{partial}} · not met {{not_met}} · not applicable {{na}} · to assess {{open}}"
+    },
     "fw_figures": "Compliance {{compliance}} % · coverage {{coverage}} %",
     "domain": "Domain",
     "domain_chart": "Compliance per domain",
@@ -233,7 +246,9 @@
       "comment_add": "Add a comment",
       "comment_placeholder": "A question for the customer, a note for a colleague",
       "comment_send": "Send",
-      "comment_failed": "The comment was not sent"
+      "comment_failed": "The comment was not sent",
+      "openedge_evidence": "Evidence in OpenEdge",
+      "openedge_evidence_help": "Pages that may hold evidence for the part OpenEdge manages."
     },
     "act": {
       "title": "Remediation actions",

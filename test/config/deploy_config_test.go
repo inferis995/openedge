@@ -279,3 +279,43 @@ func TestPreflightAsksForTheGrafanaPasswordOnlyWithMonitoring(t *testing.T) {
 		t.Fatalf("preflight --with-monitoring accepted the placeholder Grafana password:\n%s", out)
 	}
 }
+
+// A server on a plant's network has no public name, no Let's Encrypt and no
+// Traefik. Held to the rules of a public one, preflight refused every on-prem
+// installation, and the go-live checklist asks to run it.
+func TestPreflightKnowsAnOnPremServerFromACloudOne(t *testing.T) {
+	root := repoRoot(t)
+	script := filepath.Join(root, "scripts", "preflight.sh")
+
+	env := strings.Join([]string{
+		"JWT_SECRET=" + strings.Repeat("a", 64),
+		"POSTGRES_PASSWORD=" + strings.Repeat("b", 32),
+		"MQTT_ADMIN_PASSWORD=" + strings.Repeat("c", 32),
+		"ENCRYPTION_KEY=" + strings.Repeat("d", 32),
+		"OPENEDGE_INITIAL_ADMIN_PASSWORD=" + strings.Repeat("f", 20),
+		`BACKUP_SCHEDULE="0 3 * * *"`, "",
+	}, "\n")
+	path := filepath.Join(t.TempDir(), "onprem.env")
+	if err := os.WriteFile(path, []byte(env), 0o600); err != nil {
+		t.Fatalf("writing env: %v", err)
+	}
+
+	if out, err := exec.CommandContext(t.Context(), "bash", script, path).CombinedOutput(); err != nil {
+		t.Fatalf("preflight refused an on-prem server for what only a public one needs:\n%s", out)
+	}
+	out, err := exec.CommandContext(t.Context(), "bash", script, path, "--cloud").CombinedOutput()
+	if err == nil {
+		t.Fatalf("preflight --cloud accepted a server without a public name:\n%s", out)
+	}
+	if !strings.Contains(string(out), "PUBLIC_HOST") {
+		t.Errorf("the refusal does not mention PUBLIC_HOST:\n%s", out)
+	}
+
+	// The secrets are checked on both.
+	if err := os.WriteFile(path, []byte(strings.Replace(env, strings.Repeat("d", 32), "short", 1)), 0o600); err != nil {
+		t.Fatalf("writing env: %v", err)
+	}
+	if out, err := exec.CommandContext(t.Context(), "bash", script, path).CombinedOutput(); err == nil {
+		t.Fatalf("preflight accepted an on-prem server with a wrong ENCRYPTION_KEY:\n%s", out)
+	}
+}

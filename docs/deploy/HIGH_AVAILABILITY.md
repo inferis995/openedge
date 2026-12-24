@@ -8,10 +8,15 @@ Postgres) e subentra quando il server attivo si guasta.
 Cosa offre, e cosa no:
 
 - **Sopravvive** alla perdita di un server (hardware, sistema operativo,
-  alimentazione, rete): lo standby diventa attivo in pochi secondi con ogni
-  scrittura confermata, e i driver partono lì. Le edge box bufferizzano su
+  alimentazione, rete): lo standby diventa attivo in pochi secondi (una
+  ventina quando a guastarsi è solo il database), e i driver partono lì. La replica è **asincrona**: di norma lo standby è indietro
+  di meno di un secondo, ma le ultime scritture prima del guasto possono
+  mancare, anche se confermate all'utente. Le edge box bufferizzano su
   disco (store-and-forward) finché nessun server risponde, e inviano gli
   arretrati appena uno risponde.
+- **Non** sostituisce i backup: una cancellazione sbagliata o un'azione
+  malevola si replicano subito anche sullo standby. Servono anche quelli:
+  [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md).
 - **Non** offre due server attivi. Solo uno comanda l'impianto: due server
   che interrogano gli stessi PLC raddoppierebbero ogni comando.
 - **Non** decide da solo quando si interrompe la rete tra i due server ma
@@ -41,6 +46,11 @@ dello standby (`pg_promote()`) rende attivo quel server.
   lo stato della replica e il suo ritardo. `openedge system ha` lo stampa.
 - Il core-api dello standby lavora sul suo database in sola lettura: le
   dashboard si possono consultare, non si può modificare nulla.
+- I backup automatici ([BACKUP.md](BACKUP.md)) li fa solo il server attivo, sul
+  proprio disco: configurare la copia remota, così restano disponibili quando
+  si perde quel server. Un ripristino si fa sul server attivo; allo standby
+  arriva con la replica, e il suo core-api entro un minuto chiude i
+  collegamenti rimasti sul database precedente e si riavvia.
 - `engine-historian` valuta i tag calcolati e le regole
   (docs/modules/CALCULATED_TAGS.md) solo sul server attivo. Lo standby tiene
   aggiornati gli ultimi valori in ingresso; quando diventa attivo legge dal
@@ -82,6 +92,14 @@ la sua sessione termina e lo standby prende il lock.
 
 ## Configurazione (modalità replica, Docker)
 
+I due server devono avere gli **stessi segreti**: copiare il `.env` del primo sul
+secondo, e cambiare solo le righe qui sotto. Con un `JWT_SECRET` diverso gli utenti
+vengono scollegati al subentro; con una `ENCRYPTION_KEY` diversa il nuovo server
+attivo non legge le password salvate nel database; con un `MQTT_ADMIN_PASSWORD`
+diverso i dispositivi non si collegano. Gli utenti del broker non sono nel
+database: copiare anche `mosquitto/config/dynamic-security.json`, a broker fermo,
+quando si crea la coppia e quando si aggiungono dispositivi con credenziali proprie.
+
 Su entrambi i server, oltre al solito `.env`:
 
 ```env
@@ -106,16 +124,25 @@ deploy/ha/primary-init.sh
 ```
 
 Sullo **standby**, trasformare il suo database in una replica del primario
-(questo svuota il volume del database dello standby):
+(i dati che contiene vengono sostituiti, ma solo quando la copia è completa: se il
+primario non risponde, resta tutto com'era):
 
 ```bash
 deploy/ha/standby-init.sh
+HA_DISCARD_FIRST=1 deploy/ha/standby-init.sh   # quando il disco non contiene due copie
 ```
 
 Poi installare keepalived su entrambi gli host con
 `deploy/ha/keepalived.conf.example` (l'indirizzo virtuale usato da utenti ed
 edge box) e `deploy/ha/ha-notify.sh`: quando un server prende l'indirizzo
 virtuale promuove il proprio database, e questo lo rende il server attivo.
+
+keepalived tiene l'indirizzo sul server il cui controllo, `deploy/ha/ha-check.sh`,
+riesce: core-api risponde, il database risponde e, sul server attivo, **si riesce
+anche a scriverci** e c'è spazio sul disco. Fallito tre volte di fila (15 secondi)
+il server cede l'indirizzo. Chi ha installato keepalived con una versione
+precedente, che guardava solo core-api, deve aggiornare `keepalived.conf` dal nuovo
+esempio: un server con il database fermo o il disco pieno si teneva l'impianto.
 
 ## Failover e ritorno
 
@@ -124,11 +151,48 @@ virtuale promuove il proprio database, e questo lo rende il server attivo.
    standby.
 2. Entro una sincronizzazione di driver-manager (pochi secondi) i driver
    partono sul nuovo server attivo; le edge box si ricollegano all'indirizzo
-   virtuale e inviano ciò che hanno bufferizzato.
+   virtuale e inviano ciò che hanno bufferizzato. I loro login MQTT ci sono
+   già: core-api tiene allineato al database il broker del proprio server.
 3. Quando il server guasto è riparato, ricostruirlo come nuovo standby:
    `deploy/ha/standby-init.sh` su di esso (i suoi vecchi dati vengono scartati
    e ricopiati dal nuovo primario). Keepalived è configurato `nopreempt`: non
    si riprende l'indirizzo.
+
+## Aggiornare la coppia
+
+Prima lo **standby**, poi il server attivo, senza subentri nel mezzo:
+
+1. sullo standby: `make update`. Il controllo sui valori nuovi viene saltato, perché
+   lo standby non scrive lo storico;
+2. verificare che la replica sia ripresa: `openedge system ha`, o
+   `GET /api/system/ha`;
+3. sul server attivo: `make update`. Il suo backup automatico è quello che conta.
+
+L'ordine è obbligato: quando il server attivo aggiorna TimescaleDB dentro il
+database, lo standby riceve la modifica e deve già avere un'immagine che contiene
+quella versione. Una coppia non si aggiorna da cron.
+
+Se dopo un subentro si ricostruisce un server, dargli la stessa versione dell'altro
+prima di `standby-init.sh`.
+
+## Provare il subentro
+
+Alla consegna e almeno due volte l'anno, in un momento concordato con l'impianto:
+staccare il server attivo dalla rete (non solo fermare un container), misurare dopo
+quanto i valori riprendono, ricostruirlo come standby. Annotare data, tempi ed esito
+nella tabella di [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md#la-prova-mensile).
+
+## Limiti noti
+
+- Le ultime scritture possono andare perse (replica asincrona, vedi sopra). Chi non
+  lo può accettare può configurare `synchronous_standby_names` in PostgreSQL, ma
+  allora uno standby spento ferma le scritture dell'impianto. Non è una
+  configurazione che proviamo.
+- Con due soli server nessuno fa da arbitro: se si interrompe solo la rete tra i
+  due, possono credersi entrambi attivi finché non si rivedono. Mettere i due
+  server sullo stesso switch dell'impianto, o su due collegamenti, e impostare
+  `OPENEDGE_HA_PEER_DSN`.
+- Redis, i file del broker e i certificati di Caddy non sono replicati.
 
 ## Carico
 
@@ -199,6 +263,22 @@ secondi, altrimenti 503 con i motivi. Docker lo interroga ogni 30 secondi:
 docker inspect -f '{{.State.Health.Status}}' openedge-engine-historian
 docker compose exec engine-historian wget -qO- http://127.0.0.1:9464/health
 ```
+
+### Che cosa resta di un campione che non è buono
+
+| Campione | Nello storico (`tag_history`) |
+|---|---|
+| qualità cattiva, senza valore (null, NaN) | una riga vuota (`quality` = 2) quando comincia, e nessun'altra finché il valore non torna: il grafico si interrompe lì |
+| gateway o dispositivo non più collegato | la stessa riga vuota, con `source` = `offline`; quando il collegamento torna, se dopo 15 secondi non è arrivata una lettura nuova, l'ultimo valore ripreso (`source` = `held`, `quality` = 1) |
+| qualità incerta | il valore, con `quality` = 1 |
+| orario più avanti di 5 minuti rispetto al server, prima del 2000 o prima di quanto lo storico conserva | il valore, all'ora in cui è arrivato |
+| orario nel passato | il valore, al suo orario |
+
+Un orario che non può essere vuol dire che l'orologio del dispositivo, o il suo
+fuso orario, è sbagliato: il log dell'historian dice quale gateway (al massimo una
+volta all'ora) e `openedge_historian_sample_faults_total{reason="wrong_clock"}`
+conta i campioni. In `system_events` c'è una riga per ogni cambio di stato di un
+gateway, non per ogni heartbeat; restano 90 giorni.
 
 ### La prova
 

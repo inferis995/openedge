@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"strconv"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/automation"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/calc"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
@@ -108,7 +110,7 @@ func registerAutomation(router *gin.Engine, database *sql.DB, node *cluster.Node
 		automationGrp.GET("/runs", h.Runs)
 	}
 
-	go eng.Run(context.Background(), envDuration("OPENEDGE_AUTOMATION_TICK", 10*time.Second))
+	bg.Loop(context.Background(), "automation", func(ctx context.Context) { eng.Run(ctx, envDuration("OPENEDGE_AUTOMATION_TICK", 10*time.Second)) })
 }
 
 // automationWriter writes through the recipe load's path, one audit
@@ -214,14 +216,16 @@ func sceneRuleAction(ctx context.Context, db *sql.DB, org, ruleID int, name stri
 	// background and its log has the result.
 	done := make(chan result, 1)
 	go func() {
-		sctx, cancel := context.WithTimeout(context.Background(), automation.MaxSceneTotal+time.Minute)
-		defer cancel()
-		var r result
-		if b, ok := a.Value.(bool); ok && !b {
-			r.run, r.err = automationRT.DeactivateScene(sctx, org, a.SceneID, automation.TriggerRule, actor)
-		} else {
-			r.run, r.err = automationRT.ActivateScene(sctx, org, a.SceneID, automation.TriggerRule, actor)
-		}
+		r := result{err: errors.New("the scene stopped on an internal error")}
+		bg.Guard("automation scene", func() {
+			sctx, cancel := context.WithTimeout(context.Background(), automation.MaxSceneTotal+time.Minute)
+			defer cancel()
+			if b, ok := a.Value.(bool); ok && !b {
+				r.run, r.err = automationRT.DeactivateScene(sctx, org, a.SceneID, automation.TriggerRule, actor)
+			} else {
+				r.run, r.err = automationRT.ActivateScene(sctx, org, a.SceneID, automation.TriggerRule, actor)
+			}
+		})
 		done <- r
 	}()
 	select {

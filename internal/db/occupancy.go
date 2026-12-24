@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"log"
 )
 
@@ -11,7 +10,7 @@ import (
 // hooks, each space's live state, the hours of state the analytics read,
 // the log of changes of state, and the bookings pushed by calendars. Every
 // table carries org_id. Idempotent.
-func MigrateOccupancy(ctx context.Context, db *sql.DB) {
+func MigrateOccupancy(ctx context.Context, db Execer) {
 	for _, q := range []string{
 		`CREATE TABLE IF NOT EXISTS occupancy_spaces (
 			id                SERIAL PRIMARY KEY,

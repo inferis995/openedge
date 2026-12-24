@@ -97,7 +97,8 @@ func TestIncidentLifecycle(t *testing.T) {
 	}
 	hours := []int{6, 1}
 	if _, err := st.SaveSettings(ctx, 1, &SettingsInput{LegalName: sp("Acme S.p.A."), EntityType: sp("important"), Sector: sp("Fabbricazione"),
-		ACNCode: sp("IT-NIS-000123"), ContactName: sp("Ufficio sicurezza"), ContactEmail: sp("sec@acme.example"), AlertHours: &hours}, ad); err != nil {
+		ACNCode: sp("IT-NIS-000123"), ContactName: sp("Ufficio sicurezza"), ContactEmail: sp("sec@acme.example"), CSIRTName: sp("Mario Rossi"),
+		AlertHours: &hours}, ad); err != nil {
 		t.Fatal(err)
 	}
 

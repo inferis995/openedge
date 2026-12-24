@@ -1,0 +1,49 @@
+# What postgres-exporter does not measure by itself, read by monitoring/alert.rules.yml.
+# A metric is named after the query and its column: openedge_pg_job_last_run_failed.
+
+# TimescaleDB's scheduled jobs (compression, retention, continuous aggregates).
+# Below 1000 are the extension's own. A job that never finished has -infinity
+# as its last success: 0 here.
+openedge_pg_job:
+  master: true
+  cache_seconds: 60
+  query: |
+    SELECT j.job_id::text AS job_id,
+           j.proc_name::text AS job_name,
+           COALESCE(j.hypertable_name::text, '') AS hypertable,
+           COALESCE((s.last_run_status = 'Failed')::int, 0) AS last_run_failed,
+           CASE WHEN isfinite(s.last_successful_finish)
+                THEN EXTRACT(EPOCH FROM s.last_successful_finish) ELSE 0 END AS last_success_timestamp_seconds,
+           EXTRACT(EPOCH FROM j.schedule_interval) AS schedule_interval_seconds
+    FROM timescaledb_information.jobs j
+    LEFT JOIN timescaledb_information.job_stats s ON s.job_id = j.job_id
+    WHERE j.job_id >= 1000 AND j.scheduled
+  metrics:
+    - job_id: {usage: LABEL, description: "Job number"}
+    - job_name: {usage: LABEL, description: "What the job runs"}
+    - hypertable: {usage: LABEL, description: "The table it works on"}
+    - last_run_failed: {usage: GAUGE, description: "1 when the last run failed"}
+    - last_success_timestamp_seconds: {usage: GAUGE, description: "End of the last good run (unix seconds); 0 when there has been none"}
+    - schedule_interval_seconds: {usage: GAUGE, description: "How often the job is scheduled"}
+
+# Active/standby pairs. The exporter's own pg_replication_lag_seconds is 0 on a
+# standby whose connection is gone, so it cannot tell a healthy pair from a
+# broken one. "expected" is the replication login deploy/ha/primary-init.sh creates.
+openedge_pg_replication:
+  master: true
+  query: |
+    SELECT pg_is_in_recovery()::int AS is_standby,
+           (SELECT count(*) FROM pg_roles WHERE rolname = 'replicator' AND rolreplication) AS expected,
+           (SELECT count(*) FROM pg_stat_replication WHERE state = 'streaming' AND application_name <> 'pg_basebackup') AS streaming_standbys,
+           (SELECT count(*) FROM pg_stat_wal_receiver WHERE status = 'streaming') AS receiving,
+           COALESCE((SELECT EXTRACT(EPOCH FROM max(replay_lag)) FROM pg_stat_replication WHERE state = 'streaming'), 0) AS lag_seconds,
+           CASE WHEN pg_is_in_recovery() THEN 0
+                ELSE COALESCE((SELECT max(pg_wal_lsn_diff(pg_current_wal_lsn(), replay_lsn)) FROM pg_stat_replication), 0)
+           END AS lag_bytes
+  metrics:
+    - is_standby: {usage: GAUGE, description: "1 when this database is a standby"}
+    - expected: {usage: GAUGE, description: "1 when this server is set up as one of a pair"}
+    - streaming_standbys: {usage: GAUGE, description: "Standbys attached to this primary"}
+    - receiving: {usage: GAUGE, description: "1 when this standby is receiving from its primary"}
+    - lag_seconds: {usage: GAUGE, description: "Delay of the slowest standby, seconds"}
+    - lag_bytes: {usage: GAUGE, description: "Delay of the slowest standby, bytes of WAL"}

@@ -94,7 +94,7 @@ Risposta: `{id, username, role, org_id, full_name, email}`
 
 ```
 GET /health   → {"status": "ok"}
-GET /ready    → {"status": "ready", "db": "ok", "redis": "ok"}
+GET /ready    → {"status": "ready", "db": "ok", "redis": "ok", "mqtt": "ok"}
 ```
 
 ### Metriche Prometheus
@@ -746,7 +746,10 @@ CLI: `openedge nc …`, `openedge capa …`, `openedge labor …`. MCP:
 
 Modulo `assessment` del pacchetto Sicurezza OT e NIS2 (`ot_security`).
 Cataloghi versionati: `nis2` (art. 20/21/23, D.Lgs. 138/2024; i riferimenti
-non verificati sono marcati incerti), `iec62443_3_3` (SR/RE per zona fino allo
+non verificati sono marcati incerti), `acn_base` (misure di sicurezza di base
+ACN, determinazione 379907/2025: una domanda per requisito con il testo
+dell'allegato, 87 per un soggetto importante e 116 per uno essenziale; il
+punteggio di `nis2` non le misura), `iec62443_3_3` (SR/RE per zona fino allo
 SL-T), `quickcheck` (30 domande per il primo incontro). Il ruolo `assessor`
 lavora nelle organizzazioni a cui è assegnato, solo sulle rotte degli
 assessment.
@@ -755,6 +758,8 @@ assessment.
 # I cataloghi; un assessment con due zone; le risposte da un CSV
 openedge assessment frameworks
 openedge assessment create --title "NIS2 Nola" --frameworks nis2,iec62443_3_3 --zone "Cella robot:2" --zone "Rete di controllo:3"
+# Misure di base ACN: il tipo di soggetto è quello del profilo NIS2 se --entity manca
+openedge assessment create --title "Misure di base ACN" --frameworks acn_base --entity essential   # o important
 openedge assessment answer 12 -f risposte.csv      # framework;question_id;zone;value;maturity;notes
 # Punteggi, SL-A per FR e zona, carenze per rischio, piano di rientro
 curl -s -H "Authorization: Bearer $TOKEN" -H "X-Organization-ID: $ORG" "$OPENEDGE_URL/api/assessments/12/score"
@@ -772,8 +777,9 @@ richieste MCP). Il congelamento scrive un'istantanea il cui hash è nella
 catena dell'audit trail. Rivalutazione con le risposte riportate e il
 confronto (`/delta`). Le carenze diventano azioni di rientro (responsabile,
 scadenza, stato). MCP: `list_assessment_frameworks`, `list_assessments`,
-`create_assessment`, `answer_assessment_questions` (zone per nome),
-`get_assessment_score`, `list_assessment_gaps`, `export_assessment_report`
+`create_assessment` (`entity_type` `important`|`essential` per `acn_base`),
+`answer_assessment_questions` (zone per nome), `get_assessment_score` (per
+`acn_base` guarda `requirements`: soddisfatti sul totale), `list_assessment_gaps`, `export_assessment_report`
 (pdf/xlsx nell'archivio con link, json, csv), `create_remediation_actions`,
 `list_remediation_actions`. Non è un parere legale né una certificazione.
 
@@ -783,17 +789,24 @@ Moduli `nis2_incidents` e `siem_export` del pacchetto Sicurezza OT e NIS2.
 Le scadenze contano da quando l'organizzazione è **venuta a conoscenza**
 dell'incidente: pre-notifica entro 24 h, notifica entro 72 h, relazione
 intermedia su richiesta del CSIRT, relazione finale entro un mese dalla
-notifica (sul calendario dell'organizzazione), relazione sui progressi se
-l'incidente è ancora in corso. OpenEdge prepara le bozze e conta il tempo;
-**l'invio al portale ACN lo fa una persona**, che poi registra data e
-protocollo (contenuto congelato con impronta nell'audit trail).
+notifica (sul calendario dell'organizzazione), relazione sui progressi
+**ogni mese** finché l'incidente è in corso. Accanto, due comunicazioni che
+non vanno al CSIRT: `gdpr` (violazione di dati personali, al Garante entro
+72 h, dovuta anche se l'incidente non è significativo) e `recipients`
+(avviso a chi riceve i servizi, senza ingiustificato ritardo). OpenEdge
+prepara le bozze e conta il tempo; **l'invio lo fa una persona** (portale
+ACN, portale del Garante), che poi registra data e protocollo (contenuto
+congelato con impronta nell'audit trail).
 
 ```bash
 openedge incidents list --status open
 openedge incidents create --title "PLC linea 2 riprogrammato" --severity high --category intrusions --aware "2026-12-08 09:40"
 openedge incidents from-alarm 4711                       # da un allarme della console
 openedge incidents deadlines 12
+openedge incidents update 12 --personal-data yes --personal-data-note "Badge di 40 dipendenti" --recipients yes --recipients-who "Clienti della linea 2"
 openedge incidents draft 12 --stage early_warning --lang it --format pdf -o prenotifica.pdf
+openedge incidents draft 12 --stage gdpr --lang it       # bozza per il Garante
+openedge incidents settings --set csirt_name="Mario Rossi" --set csirt_email=csirt@example.com --service-levels soglie.json
 openedge incidents submitted 12 --stage early_warning --protocol CSIRT-2026-0042   # solo l'utente, con il suo login
 openedge siem destinations
 openedge siem test 3
@@ -807,7 +820,11 @@ MCP: `list_incidents`, `create_incident` (con `alarm_event_id`),
 invii, non decide la significatività e non firma**: prepara, legge, avvisa.
 Quando un utente chiede "cosa devo inviare entro stasera?": `list_incidents`
 (scadenza più vicina), poi `get_incident_draft` della fase con i campi
-mancanti da completare.
+mancanti da completare. `update_incident` unisce i campi di `impact` a quelli
+già scritti (passa solo quelli nuovi). Se `gdpr` è in stato `condition`,
+chiedi all'utente se sono coinvolti dati personali: non dedurlo. I livelli di
+servizio attesi (IS-3) e i parametri di accesso anomalo (IS-4) si leggono
+con i criteri di significatività: se mancano, proponi di definirli.
 ## 9b-sexies. Sicurezza OT: inventario asset, vulnerabilità, zone e condotti (docs/modules/OT_ASSETS.md)
 
 Moduli `ot_assets` e `ot_zones` (richiede `ot_assets`) del pacchetto
@@ -1219,7 +1236,9 @@ GET /api/audit/actions
 ```
 GET /api/security/overview     # punteggio, NIS2 passed/total, eventi 24h
 GET /api/security/events       # feed eventi di sicurezza (?limit=50)
-GET /api/security/compliance   # checklist NIS2 a 12 punti
+GET /api/security/compliance   # 12 controlli: rischio, incidenti, fornitori e vulnerabilità
+                               # restano not_assessed, ma dicono che cosa risulta nei
+                               # moduli dell'organizzazione, con `link` alla pagina
 
 GET /api/infrastructure        # tutti i gateway: IP, porta, TLS, stato online
 GET /api/db/stats              # dimensione DB, righe historian, dimensioni tabelle
@@ -1235,7 +1254,7 @@ GET /api/organizations/:id/update  # aggiornamento pending per questa org
 
 ```
 GET /health           # liveness: sempre 200 {"status":"ok","ts":...}
-GET /ready            # readiness: 200 se DB+Redis ok, 503 se non ok
+GET /ready            # readiness: 200 se DB+Redis ok ("degraded" senza broker MQTT), 503 se non ok
 GET /api/health/detailed   # diagnostica completa (richiede auth)
 ```
 

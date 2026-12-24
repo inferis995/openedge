@@ -13,7 +13,9 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
+	"github.com/ralph/industrial-edge-middleware/internal/audit/record"
 	"github.com/ralph/industrial-edge-middleware/internal/auth"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/compliance/chain"
 	"github.com/ralph/industrial-edge-middleware/internal/compliance/esign"
@@ -152,8 +154,8 @@ func registerCompliance(router *gin.Engine, database *sql.DB, authService *auth.
 		hgrp.POST("/verifications", hh.AddVerification)
 	}
 
-	go runComplianceJobs(database, ret, nightFlowNode, h.AnchorDir)
-	go runHACCPMonitor(hs, nightFlowNode)
+	bg.Loop(context.Background(), "compliance", func(context.Context) { runComplianceJobs(database, ret, nightFlowNode, h.AnchorDir) })
+	bg.Loop(context.Background(), "haccp", func(context.Context) { runHACCPMonitor(hs, nightFlowNode) })
 }
 
 // active reports whether this server runs the jobs (not a standby).
@@ -264,8 +266,7 @@ func (j *complianceJobs) retention(ctx context.Context, off map[int]bool) {
 		}
 		details, _ := json.Marshal(map[string]interface{}{"org_id": p.OrgID, "policy_id": p.ID, "data_class": p.DataClass,
 			"archived": res.Archived, "deleted": res.Deleted, "archive_id": res.ArchiveID, "cutoff": res.Cutoff})
-		_, _ = j.db.ExecContext(ctx, `INSERT INTO audit_logs (org_id, username, action, ip_address, user_agent, details, success)
-			VALUES ($1, 'retention', 'retention.run', '0.0.0.0', 'openedge/retention', $2, true)`, p.OrgID, details)
+		record.Write(j.db, record.Record{Org: p.OrgID, Username: "retention", Action: "retention.run", UserAgent: "openedge/retention", Details: details, Success: true})
 	}
 }
 

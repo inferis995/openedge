@@ -42,6 +42,7 @@
       "anchor_now": "Ancora ora",
       "chain_state": "Stato della catena",
       "never_verified": "Mai verificata",
+      "sealing": "I record scritti prima dell'ultimo aggiornamento sono ancora in fase di sigillatura nella catena: verifica ed esportazione sono complete quando finisce.",
       "state_ok": "Integra",
       "state_broken": "Catena interrotta",
       "first_broken": "Primo anello rotto: record #{{seq}} ({{kind}})",

@@ -5,7 +5,8 @@ import { serviceWorker } from './vite-sw-plugin.ts'
 
 const VENDOR_CHUNKS: Record<string, string[]> = {
     vendor: ['react', 'react-dom', 'scheduler'],
-    charts: ['echarts', 'zrender', 'recharts'],
+    // Not the chart libraries: only the pages with a chart download them, and a
+    // chunk of their own would take in helpers that every page needs.
     ui: ['@radix-ui/react-dialog', '@radix-ui/react-select', '@radix-ui/react-tabs'],
 }
 

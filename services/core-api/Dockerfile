@@ -22,7 +22,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
 # Deliberately held at 3.24 while the other images move to 3.25.
 #
 # The runtime stage installs postgresql16-client for pg_dump, and 16 is not a
-# free choice: docker-compose runs timescale/timescaledb:latest-pg16, and a
+# free choice: docker-compose runs TimescaleDB on PostgreSQL 16, and a
 # pg_dump older than the server refuses to run. Checked against the Alpine
 # package indexes (APKINDEX, community/x86_64): 3.24 carries
 # postgresql16-client, 3.25 only postgresql17-client. A 17 client would dump a
@@ -53,7 +53,7 @@ RUN apk upgrade --no-cache
 
 WORKDIR /app
 
-RUN apk add --no-cache ca-certificates tzdata wget postgresql16-client && \
+RUN apk add --no-cache ca-certificates tzdata wget postgresql16-client age && \
     addgroup -S openedge && adduser -S -G openedge openedge && \
     chown openedge:openedge /app && \
     mkdir -p /backups && chown openedge:openedge /backups

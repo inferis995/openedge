@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/assessment"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
@@ -107,7 +108,7 @@ func registerOTIDSRisk(router *gin.Engine, database *sql.DB, rs *reports.Service
 	// The NIS2 incident module opens the detections' incidents (docs/modules/OT_IDS.md).
 	otids.SetIncidentOpener(nis2.IDSIncidentOpener(database))
 
-	go otIDSJobs(context.Background(), database, ids)
+	bg.Loop(context.Background(), "ot monitoring", func(ctx context.Context) { otIDSJobs(ctx, database, ids) })
 }
 
 // otIDSJobs runs the IDS's periodic work.

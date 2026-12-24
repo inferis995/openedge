@@ -267,6 +267,7 @@ func (f *Follower) followAudit(ctx context.Context, org int, st *Settings, after
 	}
 	rows, err := f.Store.DB.QueryContext(ctx, `SELECT chain_seq, created_at, user_id, COALESCE(username, ''), action, details
 		FROM audit_logs WHERE COALESCE(org_id, 0) = $1 AND chain_seq > $2 AND chain_seq <= $3 AND success
+		AND NOT pre_existing -- sealed by an upgrade, not done now
 		AND action IN (`+strings.Join(actions, ",")+`) ORDER BY chain_seq LIMIT 500`, org, after, head)
 	if err != nil {
 		return after, err

@@ -10,7 +10,7 @@ dettaglio dopo un rilascio vedi anche `docs/development/RELEASE-ACCEPTANCE.md`.
 
 | Cosa | Come | Verifica |
 |---|---|---|
-| Segreti del `.env` non di esempio | `make preflight` (o `make preflight-monitoring` se pubblichi Grafana) | esce senza errori: rifiuta segreti vuoti, segnaposto, `JWT_SECRET` < 32 caratteri, `ENCRYPTION_KEY` ≠ 32 byte |
+| Segreti del `.env` non di esempio | on-prem: `make preflight`; VPS: `make preflight-vps` (con `-monitoring` in fondo se pubblichi Grafana) | esce senza errori: rifiuta segreti vuoti, segnaposto, `JWT_SECRET` < 32 caratteri, `ENCRYPTION_KEY` ≠ 32 byte; su VPS anche dominio ed email mancanti |
 | Password admin cambiata | Profilo → Password | accesso con la nuova; quella vecchia non funziona più |
 | Nessuna password scritta in chat, email o ticket | se è successo, cambiala ora | — |
 | MFA per gli admin | Profilo → Verifica in due passaggi → attiva, **salva i codici di recupero** | uscire e rientrare: chiede il codice |
@@ -50,14 +50,23 @@ dettaglio dopo un rilascio vedi anche `docs/development/RELEASE-ACCEPTANCE.md`.
 
 1. Impostazioni → Backup: backup automatici **attivi**, orario e
    conservazione, chiave di cifratura `age` se i backup escono dal server,
-   copia remota S3/MinIO se possibile.
-2. **Prova di ripristino**, almeno una volta, su una macchina di prova:
+   copia remota S3/MinIO se possibile («Prova la connessione» prima di
+   salvare). Dettagli in [BACKUP.md](BACKUP.md).
+2. Nella stessa pagina: **Fai un backup ora**, poi **Prova un ripristino
+   ora**. Devono riuscire tutti e due; la durata della prova è il tempo di
+   ripristino da scrivere nel piano di continuità.
+3. **Ripristino vero**, almeno una volta, su una macchina di prova:
    ```bash
    make backup-now                                   # backup a mano (host)
    make restore BACKUP=./backups/openedge_<data>.sql.gz
    ```
    Poi accedi e controlla che organizzazioni, tag e storico ci siano.
    Un backup mai ripristinato non è un backup.
+- **Archivio completo** fuori dal server: `make backup-full`, e la chiave (o la
+  passphrase) in due posti che non siano il server. Il solo database non basta a
+  ricostruirlo: senza `ENCRYPTION_KEY` le password salvate non si leggono più.
+- Date, tempi e firme nella tabella di
+  [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md#la-prova-mensile).
 
 ## 6. Monitoraggio e avvisi
 
@@ -67,15 +76,19 @@ make vps-up-monitoring        # VPS
 make monitoring-up
 ```
 
-Configura in `monitoring/alertmanager.yml` dove arrivano gli avvisi (email,
-Telegram…). Gli avvisi che contano per una messa in produzione:
+Configura in `.env` dove arrivano gli avvisi (`ALERTMANAGER_*`: email,
+Telegram, Teams, Slack…), poi `make monitoring-test-alert`: dice canale per
+canale se l'avviso è stato consegnato. Tutto il resto, e cosa fare quando ne
+arriva uno: [Monitoraggio e avvisi](MONITORING.md). Gli avvisi che contano per
+una messa in produzione:
 
 | Avviso | Quando |
 |---|---|
 | `AllGatewaysOffline` (critico) | nessun gateway dà dati entro il **proprio** timeout per 10 min |
 | `GatewaysOffline` | qualche gateway offline da 30 min (la pagina Gateway dice quali) |
 | `BackupStale` / `NoBackups` | ultimo backup automatico più vecchio di 36 h / nessun backup dopo il primo giorno |
-| `DiskSpaceLow` / `DiskSpaceCritical` | disco sotto il 20 % / 10 % |
+| `HistorianDown`, `HistorianDroppingRows` | i valori non vengono salvati / vengono persi |
+| `DiskSpaceLow` / `DiskSpaceCritical` | disco sotto il 15 % / 5 % |
 | `PostgresDown`, `CoreAPIDown`, `MQTTBrokerDown` | un servizio è giù |
 
 Gli avvisi sui gateway seguono il `stale_after_minutes` di ciascuno: un logger
@@ -83,8 +96,12 @@ che trasmette ogni 8 ore non fa scattare niente tra un invio e l'altro.
 `BackupStale` guarda i backup **automatici** (quelli di Impostazioni →
 Backup): se usi solo lo script dal server, attiva anche quelli.
 
-Prova un avviso: ferma un driver (`docker stop <container>`) e aspetta che
-`GatewaysOffline` arrivi dove l'hai configurato.
+Un server spento non può avvisare: imposta anche `ALERTMANAGER_HEARTBEAT_URL`
+(il [segnale di vita](MONITORING.md#il-server-spento-segnale-di-vita)).
+
+Anche senza il profilo, core-api avvisa sui canali di Impostazioni → Notifiche
+se si fermano database, broker o storico, se il disco si riempie o se i backup
+non si fanno. Configura almeno un canale e usa il pulsante di prova.
 
 ## 6b. Previsioni (opzionale)
 
@@ -107,7 +124,8 @@ installarlo presso un cliente grande.
 
 ```bash
 make update-check     # cosa cambierebbe
-make update           # snapshot → pull → riavvio → controllo salute
+make update           # backup → nuova versione → riavvio → controlli; se non funziona torna indietro da solo
+make update-rollback  # torna alla versione di prima, quando il problema si vede dopo
 ```
 
 Aggiorna prima un ambiente di prova, poi la produzione. Dopo ogni

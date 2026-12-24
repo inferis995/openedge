@@ -3,8 +3,8 @@
 package e2e
 
 import (
-	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"database/sql"
 	"fmt"
 	"io"
@@ -13,23 +13,16 @@ import (
 	"time"
 )
 
-// The backup button in the web UI takes a different route from the script, and
-// nothing was checking that the history comes out of it.
-//
-// scripts/backup.sh dumps the whole database and scripts/restore.sh replays it
-// between timescaledb_pre_restore() and post_restore(); TestBackupCanActuallyBeRestored
-// covers that pair end to end. GET /api/system/backup does something else: it
-// runs pg_dump with --exclude-table=_timescaledb_internal.*, and in TimescaleDB
-// the rows of a hypertable physically live in chunk tables under exactly that
-// schema.
+// The backup of the web UI once left the history out: it ran pg_dump with
+// --exclude-table=_timescaledb_internal.*, and in TimescaleDB the rows of a
+// hypertable physically live in chunk tables under exactly that schema.
 //
 // So the question this test exists to answer is narrow and worth answering
 // before a customer answers it for us: does an operator who presses the backup
 // button get their history, or a schema with the data missing?
 //
-// It answers it without restoring anything. Restoring into the live database to
-// find out would be a destructive test of a destructive path; reading the dump
-// out of the ZIP and looking for the rows says the same thing and costs nothing.
+// It answers it without restoring anything, by looking for the rows in the
+// dump. TestTheBackupCanBeRestored does the rest.
 func TestTheInAppBackupContainsTheHistory(t *testing.T) {
 	admin, _ := adminSession(t)
 	db := openDB(t)
@@ -45,8 +38,8 @@ func TestTheInAppBackupContainsTheHistory(t *testing.T) {
 		t.Fatal("the backup endpoint returned an empty body")
 	}
 
-	dump := readOnlyEntryOfZip(t, body)
-	t.Logf("dump extracted from the ZIP: %d bytes", len(dump))
+	dump := readDump(t, body)
+	t.Logf("dump: %d bytes", len(dump))
 
 	// The schema always makes it: it is at the top of the file and lands long
 	// before any data does. Checking for it separately is what tells a failure
@@ -59,8 +52,7 @@ func TestTheInAppBackupContainsTheHistory(t *testing.T) {
 	if !dumpCarriesHistoryRows(dump, marker) {
 		t.Fatalf("the dump contains the tag_history SCHEMA but not the row seeded for "+
 			"this run (value %v). An operator pressing the backup button in the web UI "+
-			"gets a file that restores an empty historian, and validateRestoreIntegrity "+
-			"used to call that success. The script path (scripts/backup.sh) is unaffected.",
+			"gets a file that restores an empty historian.",
 			marker)
 	}
 }
@@ -139,27 +131,20 @@ func seedOneHistoryRow(t *testing.T, db *sql.DB, admin *apiClient) (int, float64
 	return tagID, marker
 }
 
-func readOnlyEntryOfZip(t *testing.T, payload []byte) string {
+// readDump decompresses a backup (the installation under test does not encrypt
+// them) and fails the test when it is not whole.
+func readDump(t *testing.T, payload []byte) string {
 	t.Helper()
-	zr, err := zip.NewReader(bytes.NewReader(payload), int64(len(payload)))
+	zr, err := gzip.NewReader(bytes.NewReader(payload))
 	if err != nil {
-		t.Fatalf("the backup endpoint did not return a readable ZIP: %v", err)
+		t.Fatalf("the backup is not a gzip file: %v", err)
 	}
-	if len(zr.File) != 1 {
-		names := make([]string, 0, len(zr.File))
-		for _, f := range zr.File {
-			names = append(names, f.Name)
-		}
-		t.Fatalf("expected exactly one entry in the backup ZIP, found %d: %v", len(zr.File), names)
-	}
-	rc, err := zr.File[0].Open()
+	content, err := io.ReadAll(zr)
 	if err != nil {
-		t.Fatalf("opening %s inside the ZIP: %v", zr.File[0].Name, err)
+		t.Fatalf("the backup is damaged: %v", err)
 	}
-	defer rc.Close()
-	content, err := io.ReadAll(rc)
-	if err != nil {
-		t.Fatalf("reading %s inside the ZIP: %v", zr.File[0].Name, err)
+	if !strings.Contains(string(content[max(0, len(content)-200):]), "PostgreSQL database dump complete") {
+		t.Fatal("pg_dump did not get to the end of this backup")
 	}
 	return string(content)
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/lib/pq"
+	schemadb "github.com/ralph/industrial-edge-middleware/internal/db"
 	"github.com/ralph/industrial-edge-middleware/internal/edgesync"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	internalredis "github.com/ralph/industrial-edge-middleware/internal/redis"
@@ -22,6 +23,10 @@ var processStart = time.Now()
 type HealthHandler struct {
 	db    *sql.DB
 	redis *internalredis.Client
+
+	// Broker reports what is wrong with the connection to the MQTT broker,
+	// "" when nothing is (nil: not checked).
+	Broker func() string
 }
 
 // NewHealthHandler creates a HealthHandler. redis may be nil if Redis is unavailable.
@@ -34,7 +39,10 @@ func (h *HealthHandler) Live(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"status": "ok", "ts": time.Now().Unix()})
 }
 
-// Ready handles GET /ready — readiness probe. Checks DB and Redis.
+// Ready handles GET /ready — readiness probe. Checks DB and Redis: without
+// them it answers 503. Without the MQTT broker the API still serves everything
+// it stores, so taking it out of rotation would only add to the outage: the
+// answer stays 200, with status "degraded" and what is wrong.
 func (h *HealthHandler) Ready(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 3*time.Second)
 	defer cancel()
@@ -44,6 +52,13 @@ func (h *HealthHandler) Ready(c *gin.Context) {
 			"status": "not_ready",
 			"error":  "db: " + err.Error(),
 		})
+		return
+	}
+
+	// The upgrade of the database: 503 until every statement this release
+	// needs has gone through (internal/db/schema.go).
+	if ok, reason := schemadb.SchemaUsable(); !ok {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"status": "not_ready", "error": "schema: " + reason})
 		return
 	}
 
@@ -57,7 +72,17 @@ func (h *HealthHandler) Ready(c *gin.Context) {
 		}
 	}
 
-	c.JSON(http.StatusOK, gin.H{"status": "ready"})
+	out := gin.H{"status": "ready", "db": "ok"}
+	if h.redis != nil {
+		out["redis"] = "ok"
+	}
+	if h.Broker != nil {
+		out["mqtt"] = "ok"
+		if problem := h.Broker(); problem != "" {
+			out["status"], out["mqtt"] = "degraded", problem
+		}
+	}
+	c.JSON(http.StatusOK, out)
 }
 
 // Detailed handles GET /api/health/detailed — full diagnostics (requires auth).
@@ -90,6 +115,12 @@ func (h *HealthHandler) Detailed(c *gin.Context) {
 		}
 	}
 
+	var mqttInfo interface{}
+	if h.Broker != nil {
+		problem := h.Broker()
+		mqttInfo = gin.H{"ok": problem == "", "problem": problem}
+	}
+
 	// Memory stats
 	var mem runtime.MemStats
 	runtime.ReadMemStats(&mem)
@@ -103,6 +134,7 @@ func (h *HealthHandler) Detailed(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"db":             dbInfo,
 		"redis":          redisInfo,
+		"mqtt":           mqttInfo,
 		"memory":         memInfo,
 		"goroutines":     runtime.NumGoroutine(),
 		"uptime_seconds": int64(time.Since(processStart).Seconds()),

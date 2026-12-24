@@ -245,6 +245,9 @@ func (st *Store) CheckDefinition(ctx context.Context, orgID int, d *Definition) 
 				ok[id] = true
 			}
 		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
 		_ = rows.Close()
 		for _, id := range ids {
 			if !ok[id] {

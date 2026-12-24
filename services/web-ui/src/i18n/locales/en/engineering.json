@@ -169,6 +169,8 @@
             "unreadable_file": "unreadable file",
             "bad_instance": "invalid BACnet instance",
             "bad_object_type": "unknown BACnet object type",
+            "bad_choice": "not one of the choices",
+            "interval_range": "interval out of range",
             "bad_number": "invalid number",
             "unknown_state_text": "reference to missing state texts",
             "no_address": "the point has no address (oeCode, bacnetCur)",

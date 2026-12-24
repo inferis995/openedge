@@ -91,7 +91,7 @@ func (s *Store) ListReports(ctx context.Context, org int, id int64) ([]ReportRef
 // DraftOf builds a stage's draft of an incident from the database.
 func (s *Store) DraftOf(ctx context.Context, org int, id int64, stage, lang string, a *Actor) (*Draft, error) {
 	if !ValidStage(stage) {
-		return nil, invalid("stage: early_warning, notification, intermediate, final or progress")
+		return nil, invalid("stage: %s", strings.Join(Stages, ", "))
 	}
 	x, err := s.Get(ctx, org, id, a)
 	if err != nil {
@@ -134,13 +134,14 @@ type SubmitInput struct {
 }
 
 // Channels a report is sent through.
-var Channels = []string{"acn_portal", "pec", "email", "phone", "other"}
+var Channels = []string{"acn_portal", "garante_portal", "pec", "email", "phone", "other"}
 
 // Submit records that a person submitted a stage's report: the draft as it
 // is now is frozen (canonical JSON and SHA-256), an audit record naming the
 // hash is written in the same transaction (so the hash enters the audit
 // trail's chain), and the timeline says so. An undecided incident becomes
-// significant: reporting it is treating it so.
+// significant: reporting it to the CSIRT is treating it so. The other
+// notices (personal data, recipients) say nothing about that.
 //
 //nolint:gocyclo // checks, then one transaction
 func (s *Store) Submit(ctx context.Context, org int, id int64, in *SubmitInput, a *Actor) (*ReportRef, error) {
@@ -150,7 +151,10 @@ func (s *Store) Submit(ctx context.Context, org int, id int64, in *SubmitInput, 
 	in.Protocol = strings.TrimSpace(in.Protocol)
 	in.Note = strings.TrimSpace(in.Note)
 	if in.Channel == "" {
-		in.Channel = "acn_portal"
+		in.Channel = map[string]string{StageGDPR: "garante_portal", StageRecipients: "email"}[in.Stage]
+		if in.Channel == "" {
+			in.Channel = "acn_portal"
+		}
 	}
 	if !oneOf(in.Channel, Channels) {
 		return nil, invalid("channel: %s", strings.Join(Channels, ", "))
@@ -165,7 +169,7 @@ func (s *Store) Submit(ctx context.Context, org int, id int64, in *SubmitInput, 
 	if x.Status == StatusDismissed {
 		return nil, &StateError{Msg: "the incident is dismissed"}
 	}
-	if x.Significant != nil && !*x.Significant {
+	if x.Significant != nil && !*x.Significant && in.Stage != StageGDPR {
 		return nil, &StateError{Msg: "the incident was judged not significant: change the assessment first"}
 	}
 	now := s.now()
@@ -176,7 +180,7 @@ func (s *Store) Submit(ctx context.Context, org int, id int64, in *SubmitInput, 
 	if at.After(now.Add(5 * time.Minute)) {
 		return nil, invalid("submitted_at is in the future")
 	}
-	if at.Before(x.AwareAt) {
+	if at.Before(x.AwareAt) && (in.Stage != StageGDPR || x.Impact.PersonalDataAwareAt == nil || at.Before(*x.Impact.PersonalDataAwareAt)) {
 		return nil, invalid("submitted_at is before the incident's awareness time")
 	}
 	d, err := s.DraftOf(ctx, org, id, in.Stage, in.Language, a)
@@ -212,7 +216,7 @@ func (s *Store) Submit(ctx context.Context, org int, id int64, in *SubmitInput, 
 		a.Name, in.Channel, in.Protocol, recipient, in.Note, x.Drill, seq, ah).Scan(&rid); err != nil {
 		return nil, err
 	}
-	if x.Significant == nil {
+	if x.Significant == nil && ToCSIRT(in.Stage) {
 		if _, err := tx.ExecContext(ctx, `UPDATE incidents SET significant = TRUE, significance_by = $3, significance_at = $4 WHERE id = $1 AND org_id = $2`,
 			id, org, a.Name, now); err != nil {
 			return nil, err

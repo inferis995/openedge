@@ -73,6 +73,10 @@ func TestAssessmentTools(t *testing.T) {
 		map[string]interface{}{"question_id": "SR1.1", "zone": "Altrove", "value": "yes"}}}); err == nil {
 		t.Error("an unknown zone accepted")
 	}
+	if _, err := s.executeTool("create_assessment", map[string]interface{}{"title": "Misure di base", "frameworks": []interface{}{"acn_base"},
+		"entity_type": "essential"}); err != nil || !strings.HasPrefix(body, "POST /api/assessments ") || !strings.Contains(body, `"entity_type":"essential"`) {
+		t.Errorf("the entity type is not sent: %v %s", err, body)
+	}
 }
 
 func TestReadAnswerFile(t *testing.T) {

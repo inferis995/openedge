@@ -153,6 +153,9 @@ func (e *Engine) tickInterlocks(ctx context.Context, off map[int]bool) {
 		}
 	}
 	_ = rows.Close()
+	if err = rows.Err(); err != nil {
+		log.Printf("[SEQUENCES] interlocks: some are not evaluated until the next round: %v", err)
+	}
 	for _, x := range ids {
 		if err := e.stepInterlock(ctx, x[1], x[0]); err != nil && !errors.Is(err, ErrNotFound) {
 			log.Printf("[SEQUENCES] interlock %d: %v", x[0], err)

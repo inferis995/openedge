@@ -49,10 +49,18 @@ func hostNetworkEndpoints() (dbHost, dbPort, mqttHost, mqttPort string) {
 
 // serialDevice is the serial port a gateway's driver needs in its container
 // (an M-Bus level converter on USB, /dev/ttyUSB0; a wireless M-Bus stick,
-// serial unless it says tcp), or "".
+// serial unless it says tcp; Modbus RTU), or "".
 func serialDevice(g *models.Gateway) string {
-	t, _ := g.ConnectionConfig["transport"].(string)
-	t = strings.ToLower(strings.TrimSpace(t))
+	setting := func(keys ...string) string {
+		for _, k := range keys {
+			if v, _ := g.ConnectionConfig[k].(string); strings.TrimSpace(v) != "" {
+				return strings.TrimSpace(v)
+			}
+		}
+		return ""
+	}
+	t := strings.ToLower(setting("transport"))
+	dev := setting("device")
 	switch g.DriverType {
 	case "MBUS":
 		if t != "serial" {
@@ -62,11 +70,15 @@ func serialDevice(g *models.Gateway) string {
 		if t != "" && t != "serial" {
 			return ""
 		}
+	case "MODBUS_TCP":
+		// The names internal/modbus takes them by.
+		if strings.ToLower(setting("transport", "mode")) != "rtu" {
+			return ""
+		}
+		dev = setting("device", "serial_port", "port_name")
 	default:
 		return ""
 	}
-	dev, _ := g.ConnectionConfig["device"].(string)
-	dev = strings.TrimSpace(dev)
 	if !strings.HasPrefix(dev, "/dev/") || strings.Contains(dev, "..") {
 		return ""
 	}

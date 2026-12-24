@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/batch"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 	"github.com/ralph/industrial-edge-middleware/internal/mes"
@@ -111,7 +112,7 @@ func registerBatch(router *gin.Engine, database *sql.DB, rs *reports.Service) {
 	if d, err := time.ParseDuration(os.Getenv("OPENEDGE_BATCH_TICK")); err == nil && d >= 100*time.Millisecond {
 		interval = d
 	}
-	go st.Run(context.Background(), interval, kick)
+	bg.Loop(context.Background(), "batch", func(ctx context.Context) { st.Run(ctx, interval, kick) })
 }
 
 // batchWrite downloads a phase's values through the recipe load's path:

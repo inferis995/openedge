@@ -171,6 +171,9 @@ func (d *Driver) dropMissingSchedules(ctx context.Context, dev uint32, seen map[
 			}
 		}
 	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	_ = rows.Close()
 	for _, o := range gone {
 		_, _ = d.database.ExecContext(ctx, `DELETE FROM bacnet_schedules WHERE gateway_id = $1 AND device_instance = $2

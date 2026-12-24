@@ -10,6 +10,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -19,6 +20,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
+	"github.com/ralph/industrial-edge-middleware/internal/redis"
 	"github.com/ralph/industrial-edge-middleware/internal/shifts"
 )
 
@@ -383,6 +385,10 @@ func (h *DashboardHandler) gateways(sc dashScope) GatewaysBlock {
 		raw, err := h.Redis.Get(fmt.Sprintf("gateway_health:%d", g.ID))
 		if err == nil && json.Unmarshal([]byte(raw), &health) == nil && health.Status == "online" {
 			out.Online++
+			continue
+		}
+		if errors.Is(err, redis.ErrUnavailable) {
+			out.Unknown++ // Redis is away: nothing can be said of the gateway
 			continue
 		}
 		// No health at all reads as offline, as on the gateways page: a

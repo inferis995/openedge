@@ -2,7 +2,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"log"
 )
 
@@ -21,7 +20,7 @@ import (
 //   - eng_runs: every applied operation, for the report.
 //
 // Idempotent: run at every start from runAutoMigrations.
-func MigrateEngineering(ctx context.Context, db *sql.DB) {
+func MigrateEngineering(ctx context.Context, db Execer) {
 	for _, q := range []string{
 		`CREATE TABLE IF NOT EXISTS eng_templates (
 			id         SERIAL PRIMARY KEY,

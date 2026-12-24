@@ -80,6 +80,8 @@ const AuditTrailPage = () => {
                 </>}
             />
 
+            {status?.sealing && <div className="rounded-lg border border-status-warning bg-status-warning/5 p-3 text-sm" role="status">{t('compliance.audit.sealing')}</div>}
+
             <div className="grid gap-3 md:grid-cols-3">
                 <div className={`rounded-lg border p-4 ${last && !last.ok ? 'border-status-critical bg-status-critical/5' : ''}`}>
                     <div className="flex items-center gap-1 text-xs text-muted-foreground">{t('compliance.audit.chain_state')}<InfoTip>{t('vx.audit.chain_help')}</InfoTip></div>
