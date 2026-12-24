@@ -47,7 +47,7 @@ func newHistoryAPI(t *testing.T) *historyAPI {
 	d := historytest.New(t)
 	d.Exec(`CREATE TABLE alarm_definitions (id SERIAL PRIMARY KEY, tag_id INT, alarm_type TEXT, threshold FLOAT8, enabled BOOL DEFAULT true)`)
 	d.Exec(`CREATE TABLE system_events (id BIGSERIAL, time TIMESTAMPTZ NOT NULL, gateway_id INT, status TEXT, message TEXT)`)
-	d.Exec(`CREATE TABLE audit_logs (user_id INT, username TEXT, action TEXT, ip_address TEXT, user_agent TEXT, details JSONB, success BOOL, org_id INT)`)
+	d.Exec(`CREATE TABLE audit_logs (user_id INT, username TEXT, action TEXT, ip_address TEXT, user_agent TEXT, details JSONB, success BOOL, org_id INT, created_at TIMESTAMP)`)
 	d.Exec(`CREATE TABLE users (id INT PRIMARY KEY, username TEXT, full_name TEXT)`)
 	d.Exec(`CREATE TABLE trend_views (id SERIAL PRIMARY KEY, org_id INT, name TEXT, query TEXT, created_by INT, updated_at TIMESTAMPTZ DEFAULT now(), UNIQUE (org_id, name))`)
 	d.Exec(`UPDATE organizations SET timezone = 'Europe/Rome' WHERE id = 1`)
