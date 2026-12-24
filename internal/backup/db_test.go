@@ -451,6 +451,9 @@ func TestDamagedFilesLeaveTheLiveDatabaseAlone(t *testing.T) {
 
 func TestEncryptedBackup(t *testing.T) {
 	r := newRig(t)
+	// A clock that stands still: two backups in one second get two names.
+	at := time.Now()
+	r.e.Now = func() time.Time { return at }
 	id, err := age.GenerateX25519Identity() //nolint:staticcheck // what age-keygen makes
 	if err != nil {
 		t.Fatal(err)
