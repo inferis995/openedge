@@ -2174,7 +2174,7 @@ Prompt guidati: `forecast-review` (tag che usciranno dalle soglie, tag in degrad
 `forecast-setup` (configura passo per passo, chiede conferma prima di scrivere).
 
 **OEE e perdite** (sola lettura). Il periodo è sempre inviato: senza `from`/`to`
-le ultime 24 ore. Una data senza ora vale come mezzanotte, quindi esclude quel
+le ultime 24 ore. Una data senza ora è la mezzanotte dell'impianto, quindi esclude quel
 giorno (per includere il 10 novembre: `to=2026-11-11`).
 
 | Tool MCP | Equivalente REST |
