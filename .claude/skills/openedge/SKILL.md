@@ -609,7 +609,7 @@ supera un limite.
 ```
 GET    /api/forecast/upcoming                          # cosa è in arrivo, dal più vicino (niente da configurare)
 GET    /api/forecast/questions/suggestions?tag_id=42   # (o meter_id) cosa si può chiedere, con valori già pronti
-POST   /api/forecast/questions/preview                 # la risposta, senza salvare
+GET    /api/forecast/questions/preview?kind=reach&tag_id=42&target=10   # la risposta, senza salvare (basta la sola lettura)
 GET    /api/forecast/questions                         # domande salvate con l'ultima risposta
 POST   /api/forecast/questions                         # salva: {"kind":"reach","tag_id":42,"target":10,"notify":true,"notify_days":5}
 PUT    /api/forecast/questions/7                       # sostituisce (autore o admin)
@@ -617,12 +617,15 @@ DELETE /api/forecast/questions/7
 ```
 
 Totale: `{"kind":"total","meter_id":3,"metric":"cost","period":"month","target":2000}`;
-`period` = `week`, `month`, `quarter`, `year` o `custom` con `from`/`to`.
+`period` = `week`, `month`, `quarter`, `year` o `custom` con `from`/`to`
+(passato o futuro, entro un anno da oggi). Di un periodo concluso `current` è il
+totale definitivo (`at` = `period_end`).
 
 `upcoming` unisce soglie d'allarme che si avvicinano, manutenzioni a ore o
 cicli, ricambi verso la scorta minima, fine degli ordini in corso
 (`facts.late_hours` = ritardo sul piano), energia e costo a fine mese, domande
-salvate. `attention: true` = c'è da fare qualcosa.
+salvate con qualcosa in arrivo (tutte: `GET /api/forecast/questions`).
+`attention: true` = c'è da fare qualcosa.
 
 Come presentare `answer`:
 
@@ -634,13 +637,14 @@ Come presentare `answer`:
 | `recurrent` | «ci arriva ogni `every_days` giorni»: nessuna data |
 | `reached` | c'è già; per un totale, limite già superato |
 | `estimated` | il totale `q50`, tra `q10` e `q90` |
-| `learning` | servono altri giorni di storia: **non** è una previsione |
+| `learning` | **non** è una previsione. `reason`: `short_history` = servono `needed_days` giorni di storia in tutto e ce ne sono `history_days`; `stale` = le letture si sono fermate (`at`): aspettare non serve, controllare dispositivo o gateway; `no_data` = storico vuoto; `changed` = il tag è cambiato, domanda da rifare |
 
 Dire sempre la fiducia (`trust`: `high`, `medium`, `low`) e, se c'è,
 `typical_error`: è l'errore misurato sul passato. Con `low` la data è solo
 indicativa. `reason: paused` (ordine in pausa, con qualsiasi stato): la data vale
 se riparte adesso. `skipped` = salti esclusi (rabbocchi, azzeramenti): «vale se non ce
-ne sono altri». Non conosce festivi e chiusure, e non dà probabilità di guasto:
+ne sono altri». `partial` = in parte del periodo mancano le letture: il totale
+vero è più alto. Non conosce festivi e chiusure, e non dà probabilità di guasto:
 non inventarle.
 
 **Macchine** (asset): gruppi di tag della stessa macchina, per qualunque impianto.
@@ -1745,9 +1749,10 @@ openedge forecast upcoming                                      # cosa è in arr
 openedge forecast ask --tag 42                                  # cosa si può chiedere di questo tag
 openedge forecast ask --tag 42 --reach 10                       # quando arriva a 10?
 openedge forecast ask --meter 3 --cost --limit 2000             # la bolletta del mese supera 2.000?
+openedge forecast ask --meter 3 --from 2027-01-01 --to 2027-03-31   # quanto in un periodo, anche futuro
 openedge forecast ask --tag 42 --reach 10 --save --name "Ordinare il sale" --notify --notify-days 5
 openedge forecast questions list
-openedge forecast questions update --id 7 --reach 15            # solo i campi dati
+openedge forecast questions update --id 7 --reach 15            # solo i campi dati; un limite che cambia unità viene tolto, e lo dice
 openedge forecast questions delete --id 7
 openedge shifts list
 openedge shifts create --name Mattino --start 06:00 --end 14:00 --days 1,2,3,4,5
@@ -1911,9 +1916,9 @@ salvarla; un ciclo di dipendenze è rifiutato (400 `dependency_cycle`).
 | `get_production_forecast` (filtro `site`) | GET /api/forecast/oee + periods di /api/forecast/overview |
 | `get_upcoming_predictions` (filtro `source`) | GET /api/forecast/upcoming |
 | `get_forecast_suggestions` (`tag_id` o `meter_id`) | GET /api/forecast/questions/suggestions |
-| `preview_forecast_question` (risponde senza salvare; `kind` si può omettere) | POST /api/forecast/questions/preview |
+| `preview_forecast_question` (risponde senza salvare; `kind` si può omettere) | GET /api/forecast/questions/preview |
 | `list_forecast_questions` | GET /api/forecast/questions |
-| `save_forecast_question` (senza `question_id` salva; con, cambia solo i campi dati) | POST / PUT /api/forecast/questions |
+| `save_forecast_question` (senza `question_id` salva; con, cambia solo i campi dati; `note` = limite tolto) | POST / PUT /api/forecast/questions |
 | `delete_forecast_question` | DELETE /api/forecast/questions/{id} |
 | `list_machines` | GET /api/forecast/assets |
 | `get_machine` | GET /api/forecast/assets/{id} |

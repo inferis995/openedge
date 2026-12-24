@@ -1,7 +1,7 @@
 import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Outlook, OutlookPoint } from '@/api/outlook';
-import { amount, dayText, exactly } from '@/lib/outlookUi';
+import { amount, dayText, exactly, lastMoment } from '@/lib/outlookUi';
 import { cn } from '@/lib/utils';
 
 interface XY { x: number; y: number }
@@ -31,10 +31,10 @@ export function OutlookChart({ answer, unit, now, compact, className }: {
     const joint = ahead.length ? Date.parse(ahead[0].t) : t1;
     // The likely date, on the target line.
     const mark = target !== undefined && answer.p50 && Date.parse(answer.p50) <= t1 ? { x: x(answer.p50), y: y(target) } : undefined;
-    const label = t('outlook.chart_label', {
-        from: dayText(new Date(t0).toISOString(), lang, now), to: dayText(new Date(t1).toISOString(), lang, now),
-        value: amount(answer.current, unit, lang),
-    });
+    // What a day added is drawn at the midnight that ends it: it is still that day's.
+    const daily = (ms: number) => ms > t0 && !!answer.period_end && (ms === Date.parse(answer.period_end) || new Date(ms).getHours() + new Date(ms).getMinutes() === 0);
+    const day = (ms: number) => dayText(daily(ms) ? lastMoment(new Date(ms).toISOString()) : new Date(ms).toISOString(), lang, now);
+    const label = t(past.length ? 'outlook.chart_label' : 'outlook.chart_label_ahead', { from: day(t0), to: day(t1), value: amount(answer.current, unit, lang) });
     const value = (p: OutlookPoint) => (p.v !== undefined ? amount(p.v, unit, lang)
         : `${amount(p.q50, unit, lang)} (${amount(p.q10, '', lang)}–${amount(p.q90, '', lang)})`);
 
@@ -57,7 +57,7 @@ export function OutlookChart({ answer, unit, now, compact, className }: {
                         {target !== undefined && (
                             <line x1="0" x2="100" y1={y(target)} y2={y(target)} className="text-foreground/60" strokeWidth={1} strokeDasharray="2 3" vectorEffect="non-scaling-stroke" />
                         )}
-                        {ahead.length > 0 && <line x1={x(joint)} x2={x(joint)} y1="0" y2="100" className="text-muted-foreground/40" strokeWidth={1} vectorEffect="non-scaling-stroke" />}
+                        {ahead.length > 0 && past.length > 0 && <line x1={x(joint)} x2={x(joint)} y1="0" y2="100" className="text-muted-foreground/40" strokeWidth={1} vectorEffect="non-scaling-stroke" />}
                         <path d={path(past.map(p => ({ x: x(p.t), y: y(p.v ?? 0) })))} vectorEffect="non-scaling-stroke" />
                         <path d={path(ahead.map(p => ({ x: x(p.t), y: y(p.q50 ?? 0) })))} strokeDasharray="5 5" vectorEffect="non-scaling-stroke" />
                         {near && <line x1={x(near.t)} x2={x(near.t)} y1="0" y2="100" className="text-foreground/50" strokeWidth={1} vectorEffect="non-scaling-stroke" />}
@@ -72,15 +72,15 @@ export function OutlookChart({ answer, unit, now, compact, className }: {
                 {near && (
                     <div className="pointer-events-none absolute top-1 z-10 whitespace-nowrap rounded-md border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-sm"
                         style={x(near.t) > 50 ? { right: `calc(${100 - x(near.t)}% + 10px)` } : { left: `calc(${x(near.t)}% + 10px)` }}>
-                        <div className="text-muted-foreground">{dayText(near.t, lang, now)}</div>
+                        <div className="text-muted-foreground">{day(Date.parse(near.t))}</div>
                         <div className="font-medium tabular-nums">{value(near)}</div>
                     </div>
                 )}
             </div>
             <figcaption className="relative mt-1 h-4 text-[11px] text-muted-foreground" aria-hidden="true">
-                <span className="absolute left-0">{x(joint) > 18 ? dayText(new Date(t0).toISOString(), lang, now) : ''}</span>
+                <span className="absolute left-0">{x(joint) > 18 || !past.length ? day(t0) : ''}</span>
                 {x(joint) > 2 && x(joint) < 80 && <span className="absolute -translate-x-1/2" style={{ left: `${x(joint)}%` }}>{t('outlook.today')}</span>}
-                <span className="absolute right-0">{ahead.length > 0 || now - t1 > 2 * 86400e3 ? dayText(new Date(t1).toISOString(), lang, now) : t('outlook.today')}</span>
+                <span className="absolute right-0">{ahead.length > 0 || now - t1 > 2 * 86400e3 ? day(t1) : t('outlook.today')}</span>
             </figcaption>
         </figure>
     );

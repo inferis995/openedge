@@ -16,8 +16,7 @@ import { Switch } from '@/components/ui/switch';
 import { useNow } from '@/hooks/useNow';
 import { useOrgModules } from '@/hooks/useOrgModules';
 import { formatApiError, showApiError } from '@/lib/api-error-handler';
-import { parseNumber } from '@/lib/customFields';
-import { amount, asked, draftOf, emptyDraft, exactly, type Draft } from '@/lib/outlookUi';
+import { amount, asked, askText, draftOf, emptyDraft, exactly, mistake, type Draft } from '@/lib/outlookUi';
 import { cn } from '@/lib/utils';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 
@@ -66,7 +65,9 @@ export function AskDialog({ start, edit, onClose }: { start?: Partial<Draft>; ed
     const only = about && about.can_reach !== about.can_total ? (about.can_reach ? 'reach' : 'total') : undefined;
     const kind = draft.kind && about && (draft.kind === 'reach' ? about.can_reach : about.can_total) ? draft.kind : only;
     const full: Draft = { ...draft, kind };
-    const input = about ? asked(full, parseNumber) : undefined;
+    const input = about ? asked(full, lang, now) : undefined;
+    const wrong = about ? mistake(full, lang, now) : undefined;
+    const carrier = (id?: number) => meters.find(m => m.id === id)?.carrier;
 
     const settled = useSettled(input ? JSON.stringify(input) : '', 400);
     const { data: preview, error, isFetching } = useQuery({
@@ -122,7 +123,9 @@ export function AskDialog({ start, edit, onClose }: { start?: Partial<Draft>; ed
                     {draft.about === 'tag'
                         ? <TagPicker value={draft.tagId} onChange={id => set({ tagId: id, target: '', direction: undefined, keepJumps: false })} placeholder={t('outlook.choose_tag')} />
                         : (
-                            <Select value={draft.meterId ? String(draft.meterId) : ''} onValueChange={v => set({ meterId: Number(v), kind: 'total' })}>
+                            <Select value={draft.meterId ? String(draft.meterId) : ''} 
+                                // A limit of electricity is not one of gas.
+                                onValueChange={v => set({ meterId: Number(v), kind: 'total', ...(carrier(draft.meterId) !== carrier(Number(v)) && { target: '' }) })}>
                                 <SelectTrigger aria-label={t('outlook.about_meter')}><SelectValue placeholder={t('outlook.choose_meter')} /></SelectTrigger>
                                 <SelectContent>{measured.map(m => <SelectItem key={m.id} value={String(m.id)}>{m.name}</SelectItem>)}</SelectContent>
                             </Select>
@@ -149,6 +152,7 @@ export function AskDialog({ start, edit, onClose }: { start?: Partial<Draft>; ed
                                         onChange={e => set({ target: e.target.value, direction: undefined })} />
                                     <span className="text-sm text-muted-foreground">{about.unit}</span>
                                 </div>
+                                <Mistake what={wrong} />
                                 {suggested.length > 0 && (
                                     <div className="flex flex-wrap items-center gap-1.5">
                                         {suggested.map(s => (
@@ -172,7 +176,7 @@ export function AskDialog({ start, edit, onClose }: { start?: Partial<Draft>; ed
                                 {draft.about === 'meter' && (
                                     <div className="space-y-2">
                                         <Label>{t('outlook.metric')}</Label>
-                                        <Select value={draft.metric} onValueChange={v => set({ metric: v as Draft['metric'] })}>
+                                        <Select value={draft.metric} onValueChange={v => set({ metric: v as Draft['metric'], target: '' })}>
                                             <SelectTrigger aria-label={t('outlook.metric')}><SelectValue /></SelectTrigger>
                                             <SelectContent>
                                                 <SelectItem value="quantity">{t('outlook.metric_quantity', { unit: about.total_unit })}</SelectItem>
@@ -194,6 +198,7 @@ export function AskDialog({ start, edit, onClose }: { start?: Partial<Draft>; ed
                                         <span className="shrink-0 text-sm text-muted-foreground">{draft.metric === 'cost' && draft.about === 'meter' ? preview?.unit : about.total_unit}</span>
                                     </div>
                                 </div>
+                                <div className="sm:col-span-2 empty:hidden"><Mistake what={wrong} /></div>
                             </div>
                         )}
                     </Step>
@@ -204,6 +209,8 @@ export function AskDialog({ start, edit, onClose }: { start?: Partial<Draft>; ed
                         <p className="mb-2 flex items-center gap-2 text-xs font-medium text-muted-foreground">
                             {t('outlook.answer')}{waiting && <Loader2 className="size-3.5 animate-spin" />}
                         </p>
+                        {/* The question as it was understood: 10.000 is ten thousand here and ten elsewhere. */}
+                        {preview && !error && <p className="mb-2 text-sm">{askText(preview, t, lang)}</p>}
                         {error && !waiting ? <p className="text-sm text-destructive">{formatApiError(error).message}</p>
                             : preview?.answer
                                 ? <div className={cn('transition-opacity', waiting && 'opacity-50')}><OutlookAnswer kind={preview.kind} answer={preview.answer} unit={preview.unit} now={now} /></div>
@@ -255,6 +262,11 @@ function Step({ label, children }: { label: string; children: ReactNode }) {
             {children}
         </section>
     );
+}
+
+function Mistake({ what }: { what: ReturnType<typeof mistake> }) {
+    const { t } = useTranslation();
+    return what ? <p role="alert" className="text-sm text-destructive">{t(`outlook.${what}`)}</p> : null;
 }
 
 function Choice({ icon: Icon, title, hint, active, onClick }: { icon: typeof Sigma; title: string; hint: string; active: boolean; onClick: () => void }) {

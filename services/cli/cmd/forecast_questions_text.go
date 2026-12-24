@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -88,7 +89,12 @@ func learningText(o *outlookOut) string {
 	case "no_data":
 		return "still learning: no values in the history yet"
 	case "stale":
-		return "still learning: the readings stopped"
+		if o.At == nil {
+			return "no answer: the readings stopped"
+		}
+		return "no answer: the readings stopped, the last one was on " + dayOf(o.At)
+	case "changed":
+		return "no answer: the tag has changed and the question no longer fits it"
 	}
 	return fmt.Sprintf("still learning: %d days of history, it takes at least %d", o.HistoryDays, o.NeededDays)
 }
@@ -123,14 +129,28 @@ func reachText(o *outlookOut, unit string) string {
 	return fmt.Sprintf("not within %d days: further than that nobody can tell", o.LookAheadDays)
 }
 
+// over: the period of a total has ended, and the answer is what it came to.
+func (o *outlookOut) over() bool {
+	return o.PeriodEnd != nil && o.At != nil && !o.At.Before(*o.PeriodEnd)
+}
+
 func totalText(o *outlookOut, unit string) string {
+	if o.over() {
+		s := amountText(o.Current, unit) + " in all: the period is over"
+		if o.Target != nil {
+			limit := map[bool]string{true: "over", false: "under"}[o.State == "reached"]
+			s += ", " + limit + " the limit of " + amountText(o.Target, unit)
+		}
+		return s
+	}
 	s := "about " + amountText(o.Q50, unit)
 	if o.Q10 != nil && o.Q90 != nil && *o.Q90 > *o.Q10 {
 		s += fmt.Sprintf(", between %s and %s 8 times in 10", amountText(o.Q10, unit), amountText(o.Q90, unit))
 	}
 	if o.PeriodEnd != nil {
 		// The period ends at midnight: its last day is the one before.
-		s += " by the end of " + o.PeriodEnd.Add(-time.Second).Local().Format("Mon 2006-01-02")
+		// It is a day of the plant's, wherever this runs.
+		s += " by the end of " + o.PeriodEnd.Add(-time.Second).Format("Mon 2006-01-02")
 	}
 	if l := limitText(o, unit); l != "" {
 		s += ": " + l
@@ -163,11 +183,16 @@ func answerNotes(kind string, o *outlookOut, unit string) []string {
 	}
 	var out []string
 	if kind == "total" {
-		line := "So far " + amountText(o.Current, unit)
-		if o.Previous != nil {
-			line += ", the period before " + amountText(o.Previous, unit)
+		var line []string
+		if o.Current != nil && !o.over() {
+			line = append(line, "So far "+amountText(o.Current, unit))
 		}
-		out = append(out, line)
+		if o.Previous != nil {
+			line = append(line, "the period before "+amountText(o.Previous, unit))
+		}
+		if len(line) > 0 {
+			out = append(out, strings.Join(line, ", "))
+		}
 	} else if o.Current != nil && o.PerDay != nil && o.State != "reached" {
 		out = append(out, fmt.Sprintf("Now %s, usually %s a day", amountText(o.Current, unit), paceText(*o.PerDay, unit)))
 	}
@@ -176,7 +201,7 @@ func answerNotes(kind string, o *outlookOut, unit string) []string {
 			o.Skipped, dayOf(o.LastSkipped)))
 	}
 	if o.Partial {
-		out = append(out, "The history starts after the period did: the first part is missing")
+		out = append(out, "Part of the period has no readings: the true total is higher")
 	}
 	how := fmt.Sprintf("%d days of history", o.HistoryDays)
 	if o.TypicalError != nil && o.Tests > 0 {
@@ -204,7 +229,11 @@ func askedText(q *questionOut) string {
 	return fmt.Sprintf("How much for %s this %s?", q.Subject, q.Period)
 }
 
-func printQuestion(raw []byte) {
+// printQuestion prints a question and its answer; note is what else to say.
+func printQuestion(raw []byte, note string) {
+	if note != "" {
+		fmt.Fprintln(os.Stderr, "Note: "+note)
+	}
 	if flagJSON {
 		fmt.Println(prettyJSON(raw))
 		return

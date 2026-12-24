@@ -143,6 +143,7 @@ func (q *Question) checkReach() error {
 
 func (q *Question) checkTotal() error {
 	q.Direction, q.KeepJumps = "", false
+	q.Notify = q.Notify && q.Target != nil // without a limit there is nothing to tell
 	if q.Target != nil && *q.Target <= 0 {
 		return badQuestion("a total's target must be greater than zero")
 	}

@@ -16,9 +16,9 @@ import (
 // What is asked can be said by half: the rest is worked out, and a change
 // keeps what is not mentioned.
 func TestQuestionBody(t *testing.T) {
-	tag, meter, fifteen, limit := 101, 3, 15.0, 2000.0
+	tag, meter, fifteen, limit, fifty := 101, 3, 15.0, 2000.0, 50.0
 	reach := &questionOut{ID: 7, Name: "Salt", Kind: "reach", TagID: &tag, Target: &fifteen, Direction: "down", Notify: true, NotifyDays: 5,
-		Subject: "Tank", Unit: "%", Author: "ann", Answer: &outlookOut{State: "expected"}}
+		Subject: "Tank", Unit: "%", Author: "ann", Answer: &outlookOut{State: "expected", Current: &fifty}}
 	bill := &questionOut{ID: 8, Kind: "total", MeterID: &meter, Metric: "cost", Target: &limit, Period: "month", NotifyDays: 7}
 	type m = map[string]interface{}
 	for name, c := range map[string]struct {
@@ -32,7 +32,8 @@ func TestQuestionBody(t *testing.T) {
 		"two days":              {nil, m{"tag_id": 88, "from": "2026-12-01", "to": "2026-12-05"}, m{"kind": "total", "tag_id": 88, "period": "custom", "from": "2026-12-01", "to": "2026-12-05"}},
 		"no limit":              {nil, m{"meter_id": 3, "target": 0.0}, m{"kind": "total", "meter_id": 3}},
 		"zero is a value":       {nil, m{"tag_id": 101, "target": 0.0}, m{"kind": "reach", "tag_id": 101, "target": 0.0}},
-		"another value":         {reach, m{"target": 90.0}, m{"kind": "reach", "tag_id": 101.0, "target": 90.0, "direction": "down", "name": "Salt", "notify": true, "notify_days": 5.0}},
+		"another value":         {reach, m{"target": 10.0}, m{"kind": "reach", "tag_id": 101.0, "target": 10.0, "direction": "down", "name": "Salt", "notify": true, "notify_days": 5.0}},
+		"on the other side":     {reach, m{"target": 90.0}, m{"kind": "reach", "tag_id": 101.0, "target": 90.0, "name": "Salt", "notify": true, "notify_days": 5.0}},
 		"only the name":         {reach, m{"name": "Soda"}, m{"kind": "reach", "tag_id": 101.0, "target": 15.0, "direction": "down", "name": "Soda", "notify": true, "notify_days": 5.0}},
 		"the limit goes":        {bill, m{"target": 0.0}, m{"kind": "total", "meter_id": 3.0, "metric": "cost", "period": "month", "notify": false, "notify_days": 7.0}},
 		"from a meter to a tag": {bill, m{"tag_id": 88.0}, m{"kind": "total", "tag_id": 88.0, "period": "month", "notify": false, "notify_days": 7.0}},
@@ -43,6 +44,12 @@ func TestQuestionBody(t *testing.T) {
 		got, err := questionBody(c.cur, c.given)
 		if err != nil || !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: %v %v, want %v", name, got, err, c.want)
+		}
+		if c.cur != nil {
+			gone := name == "from a meter to a tag" || name == "from euros to kWh" || name == "from a date to a sum"
+			if note := c.cur.droppedLimit(c.given, got); (note != "") != gone {
+				t.Errorf("%s: it says %q", name, note)
+			}
 		}
 	}
 }
@@ -60,13 +67,19 @@ func TestAnswerText(t *testing.T) {
 		[]string{"Now 120,000 pz, usually +1,234 pz a day", "Trust low: average error 130% in 4 tests on the past, 30 days of history"}) {
 		t.Errorf("notes: %q", got)
 	}
-	month := time.Date(2030, 2, 1, 0, 0, 0, 0, time.Local)
+	// Midnight at the plant, which is another hour where this runs.
+	month := time.Date(2030, 2, 1, 0, 0, 0, 0, time.FixedZone("", -5*3600))
+	ended := time.Date(2025, 2, 1, 0, 0, 0, 0, time.UTC)
+	noon := ended.Add(12 * time.Hour)
 	for want, c := range map[string]struct {
 		kind string
 		o    *outlookOut
 	}{
 		"no answer yet": {"reach", nil},
 		"still learning: 2 days of history, it takes at least 3":                          {"reach", &outlookOut{State: "learning", Reason: "short_history", HistoryDays: 2, NeededDays: 3}},
+		"no answer: the readings stopped, the last one was on Sat 2025-02-01":             {"reach", &outlookOut{State: "learning", Reason: "stale", At: &noon}},
+		"no answer: the tag has changed and the question no longer fits it":               {"reach", &outlookOut{State: "learning", Reason: "changed"}},
+		"4.5 bar in all: the period is over, under the limit of 5 bar":                    {"total", &outlookOut{State: "not_expected", Current: num(4.5), Q50: num(4.5), Target: num(5), At: &ended, PeriodEnd: &ended}},
 		"already there, now 4.5 bar":                                                      {"reach", &outlookOut{State: "reached", Current: num(4.5)}},
 		"unlikely: 3 chances in 10 within 60 days":                                        {"reach", &outlookOut{State: "unlikely", Probability: num(0.27), LookAheadDays: 60}},
 		"not expected: it moves between 1 bar and 2 bar with no trend":                    {"reach", &outlookOut{State: "not_expected", Reason: "stable", Low: num(1), High: num(2)}},
@@ -96,10 +109,18 @@ func fakeQuestions(t *testing.T) (url string, sent *map[string]interface{}) {
 			*sent = nil
 			_ = json.Unmarshal(body, sent)
 		}
+		if r.URL.Path == "/api/forecast/questions/preview" && r.Method == http.MethodGet {
+			*sent = map[string]interface{}{}
+			for k, v := range r.URL.Query() {
+				(*sent)[k] = v[0]
+			}
+			_, _ = w.Write([]byte(saved))
+			return
+		}
 		switch r.Method + " " + r.URL.RequestURI() {
 		case "GET /api/forecast/questions":
 			_, _ = w.Write([]byte("[" + saved + "]"))
-		case "POST /api/forecast/questions/preview", "PUT /api/forecast/questions/7", "POST /api/forecast/questions":
+		case "PUT /api/forecast/questions/7", "POST /api/forecast/questions":
 			_, _ = w.Write([]byte(saved))
 		case "DELETE /api/forecast/questions/7":
 			_, _ = w.Write([]byte(`{"message":"question deleted"}`))
@@ -134,7 +155,7 @@ func TestForecastQuestionTools(t *testing.T) {
 	if strings.Contains(out, "ahead") || strings.Contains(out, "past") || !strings.Contains(out, `"trust": "high"`) {
 		t.Errorf("preview answered %s", out)
 	}
-	if (*sent)["kind"] != "reach" || (*sent)["target"] != 15.0 {
+	if (*sent)["kind"] != "reach" || (*sent)["target"] != "15" || (*sent)["tag_id"] != "101" {
 		t.Errorf("preview asked %v", *sent)
 	}
 

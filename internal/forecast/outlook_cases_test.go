@@ -13,12 +13,12 @@ import (
 // padded puts empty hours before a history, as the historian does for a tag
 // younger than the look back.
 func padded(h *Hours, days int) Hours {
-	v := make([]float64, days*24, days*24+len(h.Values))
-	for i := range v {
-		v[i] = math.NaN()
-	}
 	out := *h
-	out.Values = append(v, h.Values...)
+	out.Values = make([]float64, days*24, days*24+len(h.Values))
+	for i := range out.Values {
+		out.Values[i] = math.NaN()
+	}
+	out.Values = append(out.Values, h.Values...)
 	out.Start = h.Start.AddDate(0, 0, -days)
 	return out
 }

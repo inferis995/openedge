@@ -10,7 +10,7 @@ import api from './client';
  * with. learning: not enough history yet.
  */
 export type OutlookState = 'expected' | 'unlikely' | 'not_expected' | 'recurrent' | 'reached' | 'estimated' | 'learning';
-export type OutlookReason = 'short_history' | 'no_data' | 'stale' | 'stable' | 'away' | 'beyond' | 'paused';
+export type OutlookReason = 'short_history' | 'no_data' | 'stale' | 'stable' | 'away' | 'beyond' | 'paused' | 'changed';
 export type OutlookTrust = 'high' | 'medium' | 'low';
 
 export interface OutlookPoint {
@@ -153,7 +153,7 @@ export const outlookApi = {
         (await api.get('/forecast/questions/suggestions', { params: about })).data,
     /** The answer, without saving the question. */
     preview: async (q: QuestionInput, signal?: AbortSignal): Promise<Question> =>
-        (await api.post('/forecast/questions/preview', q, { signal })).data,
+        (await api.get('/forecast/questions/preview', { params: q, signal })).data,
     create: async (q: QuestionInput): Promise<Question> => (await api.post('/forecast/questions', q)).data,
     update: async (id: number, q: QuestionInput): Promise<Question> => (await api.put(`/forecast/questions/${id}`, q)).data,
     remove: async (id: number): Promise<void> => { await api.delete(`/forecast/questions/${id}`); },

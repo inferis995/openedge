@@ -35,10 +35,13 @@ far the same calculation was off on the past.
   openedge forecast ask --tag 120 --reach 10           when does it get to 10?
   openedge forecast ask --tag 88 --period month        how much by the end of the month?
   openedge forecast ask --meter 3 --cost --limit 2000  does the bill go over 2,000 this month?
+  openedge forecast ask --meter 3 --from 2027-01-01 --to 2027-03-31
+                                                       how much in a period, past or to come?
   openedge forecast ask --tag 120 --reach 10 --save --name "Order the salt" --notify
 
---save keeps the question: its answer stays up to date and shows in
-"openedge forecast upcoming" and in the web UI, "Forecasts > Coming up".`,
+--save keeps the question: its answer stays up to date in "openedge forecast
+questions list" and in the web UI, "Forecasts > Coming up"; "openedge forecast
+upcoming" shows it while there is something on its way.`,
 	Run: runForecastAsk,
 }
 
@@ -86,8 +89,8 @@ func init() {
 		f.String("direction", "", "Reach it going up or down (default: from where the value is now)")
 		f.Bool("keep-jumps", false, "Count sudden jumps (refills, resets) as part of how the tag moves")
 		f.String("period", "", "How much in this week, month, quarter or year")
-		f.String("from", "", "How much from this day (YYYY-MM-DD)…")
-		f.String("to", "", "… to this day, included")
+		f.String("from", "", "How much from this day (YYYY-MM-DD), past or to come…")
+		f.String("to", "", "… to this day, included: within a year from now")
 		f.Float64("limit", 0, "Limit the total should not exceed (0 = none)")
 		f.Bool("cost", false, "What the meter costs, instead of how much it measures")
 		f.String("name", "", "Name of the saved question")
@@ -160,6 +163,8 @@ type questionOut struct {
 	Place      string      `json:"place,omitempty"`
 	Answer     *outlookOut `json:"answer,omitempty"`
 	AnsweredAt *time.Time  `json:"answered_at,omitempty"`
+	// Note is what a change took away with it.
+	Note string `json:"note,omitempty"`
 }
 
 type comingOut struct {
@@ -223,8 +228,9 @@ func questionBody(cur *questionOut, given map[string]interface{}) (map[string]in
 	if has("meter_id") {
 		delete(body, "tag_id")
 	}
-	if has("tag_id") && !sameNumber(given["tag_id"], body["tag_id"]) {
-		// The side it was reached from was about the other tag.
+	if cur != nil && ((has("tag_id") && !sameNumber(given["tag_id"], body["tag_id"])) || !cur.stillThatWay(given["target"])) {
+		// The side it was reached from was about the other tag, or about a
+		// target on the other side of where the value is: worked out again.
 		delete(body, "direction")
 	}
 	for k, v := range given {
@@ -251,6 +257,28 @@ func questionBody(cur *questionOut, given map[string]interface{}) (map[string]in
 		}
 	}
 	return body, nil
+}
+
+// stillThatWay says whether a new target (nil: the same) is on the side the
+// saved question was already looking to.
+func (q *questionOut) stillThatWay(target interface{}) bool {
+	if target == nil || q.Target == nil || sameNumber(target, *q.Target) {
+		return true
+	}
+	to, ok := toFloat(target)
+	if !ok || q.Answer == nil || q.Answer.Current == nil {
+		return false
+	}
+	return (to < *q.Answer.Current) == (q.Direction == "down")
+}
+
+// droppedLimit is what to say when a change took the target away (it meant
+// something else, or was in another unit) without anybody asking.
+func (q *questionOut) droppedLimit(given, body map[string]interface{}) string {
+	if _, ok := given["target"]; ok || q.Target == nil || body["target"] != nil {
+		return ""
+	}
+	return "the target of " + amountText(q.Target, q.Unit) + " was removed, it meant something else: give a new one, or there is nothing to notify"
 }
 
 // changesMeaning says whether the target of the saved question means something else in
@@ -299,7 +327,7 @@ func questionFields(q *questionOut) (map[string]interface{}, error) {
 	if err = json.Unmarshal(raw, &body); err != nil {
 		return nil, err
 	}
-	for _, k := range []string{"id", "author", "subject", "unit", "place", "answer", "answered_at"} {
+	for _, k := range []string{"id", "author", "subject", "unit", "place", "answer", "answered_at", "note"} {
 		delete(body, k)
 	}
 	return body, nil
@@ -379,24 +407,42 @@ func savedQuestion(raw func(string) ([]byte, error), id int) (*questionOut, erro
 type sender func(string, interface{}) ([]byte, error)
 
 // saveQuestion creates a question (id 0) or changes one, keeping the fields
-// not given.
-func saveQuestion(raw func(string) ([]byte, error), post, put sender, id int, given map[string]interface{}) ([]byte, error) {
+// not given. note is what the change took away with it.
+func saveQuestion(raw func(string) ([]byte, error), post, put sender, id int, given map[string]interface{}) (saved []byte, note string, err error) {
 	if id == 0 {
-		body, err := questionBody(nil, given)
-		if err != nil {
-			return nil, err
+		body, bodyErr := questionBody(nil, given)
+		if bodyErr != nil {
+			return nil, "", bodyErr
 		}
-		return post(questionsPath, body)
+		saved, err = post(questionsPath, body)
+		return saved, "", err
 	}
 	cur, err := savedQuestion(raw, id)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	body, err := questionBody(cur, given)
 	if err != nil {
+		return nil, "", err
+	}
+	saved, err = put(fmt.Sprintf("%s/%d", questionsPath, id), body)
+	return saved, cur.droppedLimit(given, body), err
+}
+
+// previewQuestion asks without saving: a read, with the question in the query.
+func previewQuestion(raw func(string) ([]byte, error), given map[string]interface{}) ([]byte, error) {
+	body, err := questionBody(nil, given)
+	if err != nil {
 		return nil, err
 	}
-	return put(fmt.Sprintf("%s/%d", questionsPath, id), body)
+	v := url.Values{}
+	for k, x := range body {
+		if n, ok := toFloat(x); ok {
+			x = strconv.FormatFloat(n, 'f', -1, 64)
+		}
+		v.Set(k, fmt.Sprint(x))
+	}
+	return raw(questionsPath + "/preview?" + v.Encode())
 }
 
 func suggestionsPath(tag, meter int) string {
@@ -430,17 +476,14 @@ func runForecastAsk(cmd *cobra.Command, _ []string) {
 		return
 	}
 	if fqSave {
-		raw, err = saveQuestion(c.RawGet, c.RawPost, nil, 0, given)
+		raw, _, err = saveQuestion(c.RawGet, c.RawPost, nil, 0, given)
 	} else {
-		var body map[string]interface{}
-		if body, err = questionBody(nil, given); err == nil {
-			raw, err = c.RawPost(questionsPath+"/preview", body)
-		}
+		raw, err = previewQuestion(c.RawGet, given)
 	}
 	if err != nil {
 		PrintError("%v", err)
 	}
-	printQuestion(raw)
+	printQuestion(raw, "")
 }
 
 func printSuggestions(raw []byte, tag, meter int) {
@@ -626,7 +669,7 @@ func runQuestionsUpdate(cmd *cobra.Command, _ []string) {
 		PrintError("say what to change (see --help)")
 	}
 	c := GetClient()
-	raw, err := saveQuestion(c.RawGet, c.RawPost, func(path string, body interface{}) ([]byte, error) {
+	raw, note, err := saveQuestion(c.RawGet, c.RawPost, func(path string, body interface{}) ([]byte, error) {
 		var out interface{}
 		if perr := c.Put(path, body, &out); perr != nil {
 			return nil, perr
@@ -636,7 +679,7 @@ func runQuestionsUpdate(cmd *cobra.Command, _ []string) {
 	if err != nil {
 		PrintError("%v", err)
 	}
-	printQuestion(raw)
+	printQuestion(raw, note)
 }
 
 func runQuestionsDelete(_ *cobra.Command, _ []string) {

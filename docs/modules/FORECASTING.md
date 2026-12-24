@@ -217,8 +217,8 @@ domande più lontane, senza scegliere un modello né un parametro:
 - **quando arriva a un valore?** Il serbatoio vuoto, il filtro intasato, la
   batteria scarica, 10.000 ore di marcia;
 - **quanto farà in un periodo?** Energia, acqua, pezzi, ore di marcia o costo
-  a fine settimana, mese, trimestre, anno o tra due date, e se supera un
-  limite.
+  a fine settimana, mese, trimestre, anno o tra due date (passate o ancora da
+  venire, entro un anno), e se supera un limite.
 
 **Pagina Previsioni → In arrivo.** Si sceglie un tag o un contatore di energia,
 si scrive il valore o il periodo, e la risposta compare subito, prima di
@@ -240,8 +240,14 @@ della data, o quando il limite sarà superato più probabilmente che no.
 | Le domande salvate | | |
 
 Ogni riga compare solo se il modulo da cui viene (CMMS, Ordini di produzione,
-Energia) è attivo. Si ricalcolano ogni 30 minuti; le domande ogni ora, o ogni
-15 minuti quando la data è a meno di due giorni.
+Energia) è attivo, e solo se c'è una data da dare: un piano il cui contatore ha
+smesso di leggere, o si legge da troppo poco, resta nella pagina delle
+manutenzioni. Allo stesso modo una domanda salvata compare qui finché qualcosa è
+in arrivo; tra le domande c'è sempre. Si ricalcolano ogni 30 minuti; le domande
+ogni ora, o ogni 15 minuti quando la data è a meno di due giorni.
+
+Un avviso parte una volta sola: non si ripete se le letture si fermano e
+riprendono, e se cade in una finestra di manutenzione aspetta che finisca.
 
 #### Come si arriva alla risposta
 
@@ -250,9 +256,18 @@ tolgono quelli che non contano: buchi, azzeramenti, e i salti nel verso opposto
 all'obiettivo (un rabbocco, una sostituzione), dichiarati nella risposta: «la
 data vale se non ce ne sono altri». Dai giorni rimasti si compongono 400 futuri
 possibili, pescando ogni giorno della settimana dai suoi simili quando la
-settimana conta. La risposta è quello che dicono questi futuri: la data su cui
+settimana conta, e a gruppi di giorni di fila quando vanno insieme (una campagna,
+un fermo, un lavoro ogni dieci giorni). La risposta è quello che dicono questi futuri: la data su cui
 metà di loro è d'accordo, la fascia in cui ne cadono 8 su 10. A parità di dati
 la risposta è sempre la stessa.
+
+Per un totale conta quello che è già misurato, oggi fin dove è stato letto, più
+quello che manca alla fine del periodo; di un periodo concluso la risposta è il
+totale definitivo. Quello che un contatore ha contato mentre nessuno lo leggeva
+si ricava dalle letture prima e dopo; di una potenza o di una portata no, e la
+risposta lo dice (`partial`: il totale vero è più alto). Un salto enorme e
+isolato di un contatore (al massimo tre nella storia) è una sostituzione, non un
+consumo; poche ore molto pesanti alla settimana invece sono consumo.
 
 **Quanto fidarsi è misurato, non dichiarato.** Lo stesso calcolo viene rifatto
 in fino a 12 momenti del passato di cui si conosce l'esito: l'errore medio che
@@ -274,7 +289,7 @@ Le risposte possibili:
 | `recurrent` | ci arriva di continuo (`every_days`): una data non vorrebbe dire niente |
 | `reached` | c'è già; per un totale: limite già superato |
 | `estimated` | un totale senza limite da confrontare |
-| `learning` | servono altri dati: almeno 3 giorni di storia (`needed_days`) |
+| `learning` | nessuna previsione; `reason`: `short_history` (servono `needed_days` giorni di storia in tutto, almeno 3, e ce ne sono `history_days`), `stale` (le letture si sono fermate: `at` è l'ultima), `no_data` (storico vuoto), `changed` (il tag è cambiato e la domanda non gli si adatta più) |
 
 Con `reason: paused`, accanto a qualsiasi stato, l'ordine è in pausa: la data
 vale se riparte adesso.
@@ -300,7 +315,7 @@ vale se riparte adesso.
 |---|---|---|---|
 | Cosa è in arrivo | `GET /api/forecast/upcoming` | `openedge forecast upcoming` | `get_upcoming_predictions` |
 | Cosa si può chiedere di un tag o di un contatore | `GET /api/forecast/questions/suggestions?tag_id=` (o `meter_id=`) | `openedge forecast ask --tag N` | `get_forecast_suggestions` |
-| Chiedere, senza salvare | `POST /api/forecast/questions/preview` | `openedge forecast ask --tag N --reach 10` | `preview_forecast_question` |
+| Chiedere, senza salvare | `GET /api/forecast/questions/preview?kind=reach&tag_id=120&target=10` | `openedge forecast ask --tag N --reach 10` | `preview_forecast_question` |
 | Domande salvate | `GET /api/forecast/questions` | `openedge forecast questions list` | `list_forecast_questions` |
 | Salvare | `POST /api/forecast/questions` | `openedge forecast ask … --save` | `save_forecast_question` |
 | Cambiare | `PUT /api/forecast/questions/:id` | `openedge forecast questions update --id N` | `save_forecast_question` con `question_id` |
@@ -313,6 +328,8 @@ vale se riparte adesso.
 { "kind": "total", "tag_id": 88, "period": "custom", "from": "2027-01-01", "to": "2027-03-15" }
 ```
 
+Chiedere senza salvare è una lettura, con i campi della domanda nell'indirizzo:
+può farlo anche un assistente collegato al server MCP in sola lettura.
 Chiunque nell'organizzazione può chiedere, salvare e leggere; una domanda
 salvata la cambia o la cancella chi l'ha scritta, o un amministratore. Fino a
 200 domande per organizzazione. `keep_jumps: true` conta i salti come parte

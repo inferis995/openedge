@@ -20,7 +20,7 @@ import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { useNow } from '@/hooks/useNow';
 import { showApiError } from '@/lib/api-error-handler';
 import { RISK_VARIANT } from '@/lib/forecastUi';
-import { BUCKETS, amount, askText, bucketOf, dayText, inWords, outlookKeys, rangeText, tell, type Draft } from '@/lib/outlookUi';
+import { BUCKETS, amount, askText, bucketOf, dayText, inWords, money, outlookKeys, rangeText, tell, type Draft } from '@/lib/outlookUi';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
@@ -232,7 +232,7 @@ function ComingRow({ c, now }: { c: Coming; now: number }) {
                     <TrustBadge trust={c.trust} />
                 </span>
                 <span className="pl-7 sm:w-52 sm:pl-0 sm:text-right">
-                    <span className="block text-sm font-medium">{c.state === 'unlikely' && c.source !== 'alarm' ? t('outlook.unlikely') : c.due ? inWords(c.due, lang, now) : '—'}</span>
+                    <span className="block text-sm font-medium">{c.state === 'unlikely' && c.source !== 'alarm' ? t('outlook.unlikely') : c.due ? inWords(c.due, lang, now) : t('outlook.not_expected')}</span>
                     <span className="block text-xs text-muted-foreground">{range || (c.due && dayText(c.due, lang, now))}</span>
                 </span>
                 <ChevronRight className="hidden size-4 shrink-0 text-muted-foreground sm:block" />
@@ -261,7 +261,7 @@ function EnergyTile({ c, now }: { c: Coming; now: number }) {
             </div>
             <p className="mt-3 text-xl font-semibold tabular-nums">{told.headline}</p>
             {cost?.q50 !== undefined && (
-                <p className="text-sm tabular-nums">{t('outlook.about_cost', { value: cost.q50.toLocaleString(lang, { style: 'currency', currency, maximumFractionDigits: 0 }) })}</p>
+                <p className="text-sm tabular-nums">{t('outlook.about_cost', { value: money(cost.q50, currency, lang) })}</p>
             )}
             <ul className="mt-2 space-y-0.5 text-xs text-muted-foreground">{told.details.map(d => <li key={d}>{d}</li>)}</ul>
         </Link>

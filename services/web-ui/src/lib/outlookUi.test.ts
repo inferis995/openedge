@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TFunction } from 'i18next';
 import type { Outlook } from '@/api/outlook';
-import { amount, asked, bucketOf, dayText, emptyDraft, inWords, rangeText, tell, trustText } from './outlookUi';
-import { parseNumber } from './customFields';
+import { amount, asked, bucketOf, dayText, emptyDraft, inWords, mistake, money, rangeText, readNumber, tell, trustText } from './outlookUi';
 
 // The key and its values: what a sentence says, not how it is worded.
 const t = ((key: string, vars?: Record<string, unknown>) => (vars ? `${key.replace('outlook.', '')}(${Object.values(vars).join('|')})` : key.replace('outlook.', ''))) as unknown as TFunction;
@@ -56,6 +55,20 @@ describe('an answer in words', () => {
             details: ['between_amounts(2,900 kWh|3,100 kWh)', 'over_on(2,500 kWh|Nov 26)', 'so_far(1,700 kWh)', 'previous(3,100 kWh) (−3%)'] });
         expect(tell('total', { ...base, state: 'not_expected', q50: 3000, target: 9000 }, '', t, 'en', now).tone).toBe('plain');
     });
+    it('says what a period that is over came to', () => {
+        const over: Outlook = { ...base, state: 'not_expected', q10: 3000, q50: 3000, q90: 3000, current: 3000, target: 3200, at: after(-18), period_end: after(-18) };
+        expect(tell('total', over, 'kWh', t, 'en', now)).toEqual({ headline: '3,000 kWh', tone: 'plain', details: ['ended', 'ended_within(3,200 kWh)'] });
+    });
+    it('says that the readings stopped, and when if it knows', () => {
+        expect(tell('reach', { ...base, state: 'learning', reason: 'stale', at: after(-10) }, '', t, 'it', now)).toEqual({ headline: 'no_answer', details: ['why_stale(8 nov)'], tone: 'quiet' });
+        expect(tell('reach', { ...base, state: 'learning', reason: 'stale' }, '', t, 'it', now).details[0]).toContain('why_stale_unknown');
+        expect(tell('total', { ...base, state: 'learning', reason: 'changed' }, '', t, 'it', now).details).toEqual(['why_changed']);
+    });
+    it('writes money whatever the tariff calls it', () => {
+        expect(money(1234.4, 'EUR', 'en')).toBe('€1,234');
+        expect(money(1234.4, '€', 'en')).toBe('1,234 €');
+        expect(money(1234.4, 'Euro', 'it')).toBe('1234 Euro');
+    });
     it('says how far it can be trusted', () => {
         expect(trustText({ ...base, typical_error: 0.123, tests: 20 }, t, 'it')).toBe('error(12|20) · history(60)');
     });
@@ -65,13 +78,28 @@ describe('an answer in words', () => {
 });
 
 describe('the guided question', () => {
-    const ask = (over: Parameters<typeof emptyDraft>[0]) => asked(emptyDraft(over), parseNumber);
+    const ask = (over: Parameters<typeof emptyDraft>[0]) => asked(emptyDraft(over), 'it', now);
     it('waits for what is missing', () => {
         expect(ask({ kind: 'reach', target: '10' })).toBeUndefined();
         expect(ask({ kind: 'reach', tagId: 1 })).toBeUndefined();
         expect(ask({ kind: 'reach', tagId: 1, target: 'x' })).toBeUndefined();
         expect(ask({ kind: 'total', tagId: 1, period: 'custom', from: '2026-11-10', to: '2026-11-01' })).toBeUndefined();
         expect(ask({ kind: 'total', tagId: 1, target: '0' })).toBeUndefined();
+    });
+    it('says what is wrong', () => {
+        const wrong = (over: Parameters<typeof emptyDraft>[0]) => mistake(emptyDraft(over), 'it', now);
+        expect(wrong({ kind: 'reach', target: 'x' })).toBe('not_a_number');
+        expect(wrong({ kind: 'reach', target: '-5' })).toBeUndefined();
+        expect(wrong({ kind: 'total', target: '-5' })).toBe('limit_positive');
+        expect(wrong({ kind: 'total', period: 'custom', from: '2026-11-10', to: '2026-11-01' })).toBe('dates_backwards');
+        expect(wrong({ kind: 'total', period: 'custom', from: '2027-01-01', to: '2027-03-31' })).toBeUndefined();
+        expect(wrong({ kind: 'total', period: 'custom', from: '2028-01-01', to: '2028-03-31' })).toBe('dates_too_far');
+    });
+    it('tells thousands from decimals by the language', () => {
+        const read = (lang: string, ...v: string[]) => v.map(x => readNumber(x, lang));
+        expect(read('it', '10.000', '1.234.567', '1.234,5', '12,5', '12.5', '0.500', '10 000')).toEqual([10000, 1234567, 1234.5, 12.5, 12.5, 0.5, 10000]);
+        expect(read('en', '10,000', '1,234,567', '1,234.5', '12.5', '12,5', '0,500', '1000.250')).toEqual([10000, 1234567, 1234.5, 12.5, 12.5, 0.5, 1000.25]);
+        expect(read('it', '-3', '+3', ',5', '5,', '1.23.456', '1e5', '-', '')).toEqual([-3, 3, 0.5, 5, null, null, null, null]);
     });
     it('reads numbers as people write them', () => {
         expect(ask({ kind: 'reach', tagId: 1, target: '12,5' })).toMatchObject({ kind: 'reach', tag_id: 1, target: 12.5 });

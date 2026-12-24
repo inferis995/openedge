@@ -8,9 +8,12 @@ import (
 
 const answerHelp = "An answer's state: expected (p50 is the likely date, between p10 and p90 8 times in 10), unlikely (probability), " +
 	"not_expected (reason: stable, away = going the other way, beyond = not within look_ahead_days), recurrent (it gets there " +
-	"regularly, every_days: no date to give), reached, estimated (a total with no limit), learning (needed_days of history are missing: " +
-	"NOT a prediction). reason paused, with any state: the order is on hold and the date holds only if it starts again now. For totals q50 is the likely amount at period_end, between q10 and q90; current is what is measured so far, " +
-	"previous the period before. trust (high, medium, low) and typical_error come from trying the same calculation on the past: " +
+	"regularly, every_days: no date to give), reached, estimated (a total with no limit), learning (NOT a prediction; reason: " +
+	"short_history = it takes needed_days of history in all and there are history_days; stale = the readings stopped at `at`: waiting " +
+	"does not help, the device or the gateway is to be checked; no_data = nothing recorded; changed = the tag no longer fits the question). " +
+	"reason paused, with any state: the order is on hold and the date holds only if it starts again now. For totals q50 is the likely " +
+	"amount at period_end, between q10 and q90; current is what is measured so far (none for a period still to start; the final total when " +
+	"`at` is period_end), previous the period before, partial = part of the period has no readings and the true total is higher. trust (high, medium, low) and typical_error come from trying the same calculation on the past: " +
 	"always say them, and never give a low-trust date as certain"
 
 func questionProps(extra map[string]interface{}) map[string]interface{} {
@@ -22,8 +25,8 @@ func questionProps(extra map[string]interface{}) map[string]interface{} {
 		"direction":  propStr("reach: up or down (default: from where the value is now)"),
 		"keep_jumps": propBool("reach: count sudden jumps as usual changes. By default they are left out as refills or resets, and the answer is 'if there are no more'"),
 		"period":     propStr("total: week, month (default), quarter, year, or custom with from and to"),
-		"from":       propStr("total, custom period: first day, YYYY-MM-DD"),
-		"to":         propStr("total, custom period: last day included, YYYY-MM-DD"),
+		"from":       propStr("total, custom period: first day, YYYY-MM-DD; it may be past or still to come"),
+		"to":         propStr("total, custom period: last day included, YYYY-MM-DD, within a year from now"),
 		"metric":     propStr("meters: quantity (default) or cost, from the tariffs"),
 	}
 	for k, v := range extra {
@@ -53,7 +56,8 @@ func forecastQuestionTools() []mcpTool {
 		{Name: "list_forecast_questions", Description: "The saved questions about the weeks ahead, each with its latest answer and its notification",
 			InputSchema: jsonSchema(map[string]interface{}{})},
 		{Name: "save_forecast_question", Description: "Save a question (no question_id) or change one (its author or an admin): fields not given keep " +
-			"their value. Its answer keeps itself up to date and shows with get_upcoming_predictions. With notify, the organization's alarm " +
+			"their value (note says when a limit was removed because it was in another unit). Its answer keeps itself up to date: " +
+			"list_forecast_questions shows it, get_upcoming_predictions only while something is on its way. With notify, the organization's alarm " +
 			"channels are told once, notify_days before the date or when the limit is going to be exceeded",
 			InputSchema: jsonSchema(questionProps(map[string]interface{}{
 				"question_id": propInt("The question to change; omit to save a new one"),
@@ -126,13 +130,11 @@ func (s *mcpServer) forecastQuestionTool(name string, args map[string]interface{
 			return done("", err)
 		}
 		var raw []byte
+		var q questionOut
 		if name == "preview_forecast_question" {
-			var body map[string]interface{}
-			if body, err = questionBody(nil, given); err == nil {
-				raw, err = s.client.RawPost(questionsPath+"/preview", body)
-			}
+			raw, err = previewQuestion(s.client.RawGet, given)
 		} else {
-			raw, err = saveQuestion(s.client.RawGet, s.client.RawPost, func(path string, body interface{}) ([]byte, error) {
+			raw, q.Note, err = saveQuestion(s.client.RawGet, s.client.RawPost, func(path string, body interface{}) ([]byte, error) {
 				out, perr := s.toolPut(path, body)
 				return []byte(out), perr
 			}, intArg(args, "question_id"), given)
@@ -140,7 +142,7 @@ func (s *mcpServer) forecastQuestionTool(name string, args map[string]interface{
 		if err != nil {
 			return done("", err)
 		}
-		return done(withoutCharts(raw, &questionOut{}))
+		return done(withoutCharts(raw, &q))
 	case "delete_forecast_question":
 		id := intArg(args, "question_id")
 		if id == 0 {
