@@ -556,7 +556,10 @@ func (s *HistorianService) handleAlarmMessage(topic string, payload []byte) {
 		return
 	}
 
-	// Extract components (org_id is parts[2] but we use it for validation only)
+	if err := s.alarmOfOrg(parts[2], payload); err != nil {
+		log.Printf("[CLOUD SYNC] Alarm on %s not forwarded: %v", topic, err)
+		return
+	}
 	site := parts[3]
 	area := parts[4]
 	gateway := parts[5]
@@ -589,6 +592,33 @@ func (s *HistorianService) handleAlarmMessage(topic string, payload []byte) {
 			log.Printf("[CLOUD SYNC] Forwarded alarm to cloud: %s", cloudTopic)
 		}
 	}
+}
+
+// alarmOfOrg is nil when the alarm's tag belongs to the organization in the
+// topic, the part of the message the broker checks: the forwarded topic names
+// the site and the gateway, and the cloud believes them.
+func (s *HistorianService) alarmOfOrg(topicOrg string, payload []byte) error {
+	var ev struct {
+		TagID int `json:"tag_id"`
+	}
+	if err := json.Unmarshal(payload, &ev); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	var owner int
+	if err := s.db.QueryRowContext(ctx, `
+		SELECT s.org_id FROM tags t
+		JOIN gateways g ON g.id = t.gateway_id
+		JOIN areas a ON a.id = g.area_id
+		JOIN sites s ON s.id = a.site_id
+		WHERE t.id = $1`, ev.TagID).Scan(&owner); err != nil {
+		return fmt.Errorf("tag %d: %w", ev.TagID, err)
+	}
+	if strconv.Itoa(owner) != topicOrg {
+		return fmt.Errorf("tag %d is not of organization %s", ev.TagID, topicOrg)
+	}
+	return nil
 }
 
 // dispatchDataMessage hands a value from the Unified Namespace to its tag's

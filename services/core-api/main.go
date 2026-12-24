@@ -1848,7 +1848,7 @@ func handleGatewayHealthUpdate(topic string, payload []byte, redisClient *redis.
 	// sys/health/{org}/{gateway} at once; understanding only the newer one
 	// would show every not-yet-updated gateway as never having reported, which
 	// looks exactly like a plant that has gone dark.
-	_, gatewayID, ok := topics.ParseHealth(topic)
+	orgID, gatewayID, ok := topics.ParseHealth(topic)
 	if !ok {
 		log.Printf("Invalid health topic format: %s", topic)
 		return
@@ -1858,6 +1858,15 @@ func handleGatewayHealthUpdate(topic string, payload []byte, redisClient *redis.
 	if !ok {
 		log.Printf("Invalid health status payload: %s", string(payload))
 		return
+	}
+
+	// The organization is the part of the topic the broker checks: a gateway
+	// reports only under its own.
+	if orgID > 0 && db != nil {
+		if err := gatewayOfOrg(context.Background(), db, gatewayID, orgID); err != nil {
+			log.Printf("[HEALTH] %s ignored: %v", topic, err)
+			return
+		}
 	}
 
 	// Data freshness gates the dot the inventory paints: a driver that is
@@ -2114,17 +2123,11 @@ func handleAlarmEvent(topic string, payload []byte, db *sql.DB) {
 				log.Printf("[ALARM] Failed to insert trigger event: %v", err)
 			}
 		} else if event.Status == "CLEARED" {
-			err := db.QueryRowContext(context.Background(), `
-				UPDATE alarm_events
-				SET status = 'CLEARED', clear_time = $1
-				WHERE definition_id = $2
-				  AND tag_id = $3
-				  AND clear_time IS NULL
-				RETURNING id
-			`, eventTime, event.DefinitionID, event.TagID).Scan(&insertedID)
-			if err != nil && err != sql.ErrNoRows {
+			id, err := clearAlarm(context.Background(), db, event.TagID, event.DefinitionID, event.AlarmType, eventTime)
+			if err != nil {
 				log.Printf("[ALARM] Failed to update clear event: %v", err)
 			}
+			insertedID = id
 		}
 	}
 

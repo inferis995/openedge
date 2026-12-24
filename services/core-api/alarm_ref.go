@@ -57,3 +57,49 @@ func resolveAlarmRef(ctx context.Context, db *sql.DB, topic string, tagID, defin
 	}
 	return ref, nil
 }
+
+// clearAlarm closes the open alarm an event without a row of its own refers to
+// and returns its id, 0 when none is open. An alarm without a rule is told
+// apart by its type.
+func clearAlarm(ctx context.Context, db *sql.DB, tagID, definitionID int, alarmType string, at time.Time) (int, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	var id int
+	err := db.QueryRowContext(ctx, `
+		WITH cleared AS (
+			UPDATE alarm_events
+			SET status = 'CLEARED', clear_time = $1
+			WHERE tag_id = $2
+			  AND definition_id IS NOT DISTINCT FROM NULLIF($3::int, 0)
+			  AND ($3::int <> 0 OR alarm_type = $4)
+			  AND clear_time IS NULL
+			RETURNING id
+		)
+		SELECT id FROM cleared ORDER BY id DESC LIMIT 1`, at, tagID, definitionID, alarmType).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return id, err
+}
+
+// gatewayOfOrg is nil when the gateway belongs to the organization.
+func gatewayOfOrg(ctx context.Context, db *sql.DB, gatewayID, orgID int) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	var owner int
+	err := db.QueryRowContext(ctx, `
+		SELECT s.org_id FROM gateways g
+		JOIN areas a ON a.id = g.area_id
+		JOIN sites s ON s.id = a.site_id
+		WHERE g.id = $1`, gatewayID).Scan(&owner)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("gateway %d does not exist", gatewayID)
+	}
+	if err != nil {
+		return fmt.Errorf("gateway %d: %w", gatewayID, err)
+	}
+	if owner != orgID {
+		return fmt.Errorf("gateway %d is not of organization %d", gatewayID, orgID)
+	}
+	return nil
+}
