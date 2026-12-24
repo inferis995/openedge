@@ -1,9 +1,11 @@
 package backup
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -216,19 +218,30 @@ func TestRestoreScriptAndEngineTakeTurns(t *testing.T) {
 	}
 	defer func() { _ = admin.Close() }()
 	// Its session ends a moment after the script.
+	var waiting *exec.Cmd
+	var waited *bytes.Buffer
 	got := false
 	for end := time.Now().Add(10 * time.Second); !got && time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
 		got, err = cluster.Exclusive(context.Background(), admin, r.e.lockName(), func(context.Context) {
 			cmd, out := r.script(t, "restore.sh", file, "--test")
-			if cmd.Run() == nil || !strings.Contains(out.String(), "right now") {
+			cmd.Env = append(cmd.Env, "RESTORE_WAIT_SECONDS=6")
+			if cmd.Run() == nil || !strings.Contains(out.String(), "right now") || !strings.Contains(out.String(), "has not ended") {
 				t.Errorf("scripts/restore.sh while the engine works: %s", out)
 			}
+			waiting, waited = r.script(t, "restore.sh", file, "--test")
+			if err := waiting.Start(); err != nil {
+				t.Error(err)
+			}
+			time.Sleep(3 * time.Second)
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
 	if !got {
-		t.Error("scripts/restore.sh did not give the lock back")
+		t.Fatal("scripts/restore.sh did not give the lock back")
+	}
+	if err := waiting.Wait(); err != nil {
+		t.Errorf("scripts/restore.sh after the engine: %v\n%s", err, waited)
 	}
 }

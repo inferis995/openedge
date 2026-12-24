@@ -66,10 +66,15 @@ pg_connect
 [ "$(pg_sql postgres 'SELECT pg_is_in_recovery()')" = f ] ||
     die "this server's database is the standby of a pair: it is a read-only copy. Run the restore on the active server."
 # One at a time, with core-api too: its next restore, or restore test, would take the copy
-# being loaded here for one left by an interrupted restore, and delete it.
-if [ "$MODE" != drop ]; then
-    pg_lock || die "OpenEdge is making or restoring a backup right now, or another restore.sh is running:
-       wait for it to end (the web UI shows it under Impostazioni > Backup)."
+# being loaded here for one left by an interrupted restore, and delete it. Whoever goes
+# back to an earlier version (update-onprem.sh) must not find the way closed: it waits.
+if [ "$MODE" != drop ] && ! pg_lock; then
+    WAIT=${RESTORE_WAIT_SECONDS:-1800}
+    log "OpenEdge is making or restoring a backup right now, or another restore.sh is running (the web UI
+       shows it under Impostazioni > Backup). Waiting for it to end, at most $((WAIT / 60)) minutes..."
+    while sleep 5 && ! pg_lock; do
+        [ "$SECONDS" -lt "$WAIT" ] || die "it has not ended: nothing was done."
+    done
 fi
 
 # A restore stopped by a power cut in the moment of the swap leaves it closed.

@@ -231,16 +231,22 @@ func inRecovery(db *sql.DB) bool {
 // one attempt: a backup that has just been loaded and is not in use yet. The
 // state of the process (Schema, /ready) is not about it and does not move. What
 // a run leaves for the background is done by the service that will open the
-// database, at its start.
+// database, at its start. cfg is the service's own: the migrations run as the
+// owner of the tables, and a role that is not gets its rights, which a backup
+// does not have in it.
 func MigrateOther(cfg Config) error { //nolint:gocritic // a copy is wanted: the caller's is not changed
-	cfg.SkipMigrations = true
-	other, err := Connect(cfg)
+	owner := cfg.Owner()
+	owner.SkipMigrations = true
+	other, err := Connect(owner)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = other.Close() }()
 	t := &schemaTracker{}
 	if t.migrateOnce(other) == SchemaReady {
+		if cfg.User != owner.User {
+			grantServer(context.Background(), other, cfg.User)
+		}
 		return nil
 	}
 	if len(t.st.Failed) > 0 {

@@ -114,4 +114,23 @@ func TestAServerThatDoesNotOwnTheTables(t *testing.T) {
 	says("no access to part of the tables", "role "+server, "added_later")
 	db = start(u.User.Username(), pass, SchemaReady)
 	mustExec(t, db, `INSERT INTO added_later VALUES (1)`)
+
+	// A backup on its way to the place of the database: whoever loaded it is
+	// the owner, and nobody else has rights on it.
+	loaded, dsn := testDatabase(t)
+	baseSchemaIn(t, loaded)
+	name := dsn[strings.LastIndex(dsn, "/")+1:]
+	cfg := Config{Host: u.Hostname(), Port: port, User: server, Password: "test", Database: strings.SplitN(name, "?", 2)[0], SkipMigrations: true}
+	if err := MigrateOther(cfg); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := Connect(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = restored.Close() }()
+	mustExec(t, restored, `INSERT INTO organizations (name) VALUES ('Prova')`)
+	if _, err := restored.ExecContext(t.Context(), `DROP TABLE tags`); pgCode(err) != "42501" {
+		t.Errorf("the server's role owns the tables of a restored database: %v", err)
+	}
 }

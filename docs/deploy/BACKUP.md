@@ -118,8 +118,10 @@ core-api, e comunque prima di misurarlo. Una copia remota o un file del proprio
 computer passano dalla cartella dei backup: se lì non ci stanno il ripristino si
 ferma e lo dice, prima di riempire il disco.
 
-Si fa un'operazione alla volta: `scripts/restore.sh` non parte mentre OpenEdge sta
-facendo un backup, un ripristino o una prova, e viceversa.
+Si fa un'operazione alla volta: mentre OpenEdge sta facendo un backup, un
+ripristino o una prova, `scripts/restore.sh` aspetta che finisca, al massimo 30
+minuti (`RESTORE_WAIT_SECONDS`); mentre lavora lo script, OpenEdge risponde che
+un'altra operazione è in corso.
 
 ### Dopo il ripristino
 

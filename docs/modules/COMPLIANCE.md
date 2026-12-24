@@ -152,7 +152,8 @@ proprietario delle tabelle.
 3. `docker compose up -d`, e controllare che `GET /ready` risponda 200.
 
 `DB_MIGRATION_USER` si usa per le migrazioni e per la durata dello storico,
-che PostgreSQL lascia cambiare solo al proprietario; per nient'altro. A ogni
+che PostgreSQL lascia cambiare solo al proprietario, e per i backup: il
+salvataggio, il ripristino e la sua prova; per nient'altro. A ogni
 avvio dà a `openedge_app` i permessi sulle tabelle su cui non ne ha ancora:
 tutte la prima volta, quelle nuove dopo un aggiornamento. Sulle tabelle in sola
 aggiunta (`audit_logs`, firme, registrazioni HACCP, ancore) non dà `UPDATE`. I
@@ -191,10 +192,10 @@ REVOKE UPDATE, TRUNCATE ON audit_logs, esign_signatures, haccp_records,
 
 In questo caso i driver usano il ruolo di `driver-manager`, e la durata dello
 storico scelta nelle impostazioni non si applica: resta quella impostata prima.
-
-`openedge_app` non può creare un database: il ripristino di un backup si fa con
-`scripts/restore.sh`, che lavora come proprietario, e la prova di ripristino
-mensile va disattivata ([BACKUP.md](../deploy/BACKUP.md)). Il backup funziona.
+`openedge_app` non può creare un database: il backup funziona, ma il ripristino
+si fa con `scripts/restore.sh`, che lavora come proprietario, e la prova di
+ripristino mensile va disattivata ([BACKUP.md](../deploy/BACKUP.md)); dopo il
+ripristino i permessi si ridanno come sopra.
 
 ### Verifica
 

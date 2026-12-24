@@ -106,15 +106,17 @@ How this file is kept (docs/development/RELEASES.md):
 - **Automatic backups now really run.** The System page showed them as
   active, but no installation ever made one. They run every night at 03:00
   (server time) unless you choose another time; one missed because the server
-  was off starts a few minutes after it is back, and a failed one is tried
-  again ([docs/deploy/BACKUP.md](docs/deploy/BACKUP.md)).
+  was off starts a few minutes after it is back, and a failed or interrupted
+  one is reported and tried again. The clean-up of the history waits for a
+  backup to end instead of stopping data collection. The last good backup
+  cannot be deleted ([docs/deploy/BACKUP.md](docs/deploy/BACKUP.md)).
 
 - **A failed restore no longer empties the database or says it succeeded.**
   From the browser and from `make restore`, the backup is loaded into a new
   database and checked while the plant keeps working on the current one, and
-  only then takes its place; the previous one is kept. Files over 1 MB are no
-  longer refused with error 413, and an upload continues after a dropped
-  connection. The `.zip` files of earlier versions, and backups from an older
+  only then takes its place; the previous one is kept until you delete it, on
+  the same page. Files over 1 MB are no longer refused with error 413, and an
+  upload continues after a dropped connection. The `.zip` files of earlier versions, and backups from an older
   TimescaleDB, restore too. Services reload by themselves afterwards.
 
 - **`make update` updates OpenEdge.** It always stopped at its first step. It
@@ -242,7 +244,8 @@ How this file is kept (docs/development/RELEASES.md):
   is ready must use `/ready`.
 
 - **Changes are refused while an upgrade of the database is incomplete.**
-  Reading, signing in, acknowledging alarms, backup and restore keep working;
+  Reading, signing in, acknowledging alarms, what stops, holds, aborts or
+  releases something in the plant, backup and restore keep working;
   `OPENEDGE_ALLOW_INCOMPLETE_SCHEMA=true` accepts changes anyway. core-api does
   not start on a database migrated by a newer major version, unless
   `OPENEDGE_ALLOW_NEWER_SCHEMA=true`.
@@ -406,7 +409,15 @@ How this file is kept (docs/development/RELEASES.md):
   `HISTORIAN_SPOOL_MAX_DAYS` (7) and `HISTORIAN_MAX_FUTURE_SECONDS` (60).
 
 - `test/load/outage.sh` stops the database, the broker and the historian under
-  load and counts every value: 114,937 of 114,937 arrived.
+  load, freezes the database, and counts every value: 319,859 of 319,859
+  arrived.
+
+- **`DB_MIGRATION_USER` and `DB_MIGRATION_PASSWORD`**: core-api can work with a
+  database role that reads and writes but cannot change a table or switch off
+  the triggers of the audit log; the owner's is used for upgrades and backups
+  ([docs/modules/COMPLIANCE.md](docs/modules/COMPLIANCE.md)). The PostgreSQL
+  extension `pg_trgm` is no longer required: without it some searches are
+  slower.
 
 - **Assessment catalog of the ACN baseline security measures** (`acn_base`,
   module `assessment`; [docs/modules/ASSESSMENT.md](docs/modules/ASSESSMENT.md)).
