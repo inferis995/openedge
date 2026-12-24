@@ -112,7 +112,12 @@ byte per ogni record salvato.
   GRANT CONNECT ON DATABASE openedge TO openedge_app;
   GRANT USAGE ON SCHEMA public TO openedge_app;
   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO openedge_app;
-  GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO openedge_app;
+  GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO openedge_app;
+  -- the tables a future version will create
+  ALTER DEFAULT PRIVILEGES IN SCHEMA public
+         GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO openedge_app;
+  ALTER DEFAULT PRIVILEGES IN SCHEMA public
+         GRANT USAGE, SELECT ON SEQUENCES TO openedge_app;
   REVOKE UPDATE, TRUNCATE ON audit_logs, esign_signatures, haccp_records,
          haccp_corrective_actions, haccp_verifications, audit_anchors FROM openedge_app;
   ```

@@ -199,6 +199,27 @@ func TestAnAttemptBlockedByALockIsNotAGap(t *testing.T) {
 	intact(t, db, 11) // ten, one, and no audit.gap
 }
 
+// The server may be a role that does not own the tables, granted its rights
+// under an earlier release: what the trigger uses is newer than those.
+func TestAServerRoleKeepsWritingItsRecords(t *testing.T) {
+	db := oldTrail(t, 10)
+	role := testRole(t, db)
+	mustExec(t, db, `GRANT SELECT, INSERT ON ALL TABLES IN SCHEMA public TO `+role, `GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO `+role)
+	smallBatches(t, 5, 5) // the first record is written while the old ones wait
+	m := newRun(t, db)
+	MigrateCompliance(context.Background(), m)
+	if len(m.run.failed) != 0 || len(m.run.jobs) != 1 {
+		t.Fatalf("failed %+v, jobs %+v", m.run.failed, m.run.jobs)
+	}
+	write := `SET ROLE ` + role + `; INSERT INTO audit_logs (username, action, org_id) VALUES ('alice', 'tag.write', 1); RESET ROLE`
+	mustExec(t, db, write)
+	if err := m.run.jobs[0].run(context.Background(), m.run.conn, func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db, write)
+	intact(t, db, 12)
+}
+
 // An older release started on the database puts its own functions back; this
 // one notices and installs its own again.
 func TestTheChainIsReinstalledWhenSomeoneElseChangedIt(t *testing.T) {

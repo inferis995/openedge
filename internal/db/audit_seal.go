@@ -159,6 +159,19 @@ const auditSealFunction = `CREATE OR REPLACE FUNCTION audit_seal_batch(p_rows in
 		RETURN CASE WHEN n < p_rows THEN 0 ELSE n END;
 	END $$`
 
+// auditChainGrants: whoever may write a record may do what the trigger does in
+// their name. A server that does not own the tables was granted its rights on
+// the ones there were at the time, and these two may be newer.
+const auditChainGrants = `DO $$ DECLARE r record; BEGIN
+		FOR r IN SELECT DISTINCT CASE a.grantee WHEN 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(a.grantee)) END AS who
+			FROM pg_class c, aclexplode(c.relacl) a
+			WHERE c.oid = 'audit_logs'::regclass AND a.privilege_type = 'INSERT' AND a.grantee <> c.relowner
+		LOOP
+			EXECUTE 'GRANT SELECT, INSERT, UPDATE ON audit_chain_heads TO ' || r.who;
+			EXECUTE 'GRANT SELECT, UPDATE ON audit_seal_state TO ' || r.who;
+		END LOOP;
+	END $$`
+
 // auditInstalled fingerprints the chain's functions as they are in the
 // database: an older release started on it after this one puts its own back.
 const auditInstalled = `SELECT COALESCE(md5(string_agg(p.proname || p.prosrc, '' ORDER BY p.proname)), '')
@@ -212,7 +225,7 @@ func migrateAuditChain(ctx context.Context, db Execer) error {
 
 // auditDDLVersion changes whenever the DDL does.
 func auditDDLVersion() string {
-	sum := md5.Sum([]byte(strings.Join(auditSealDDL, "") + strings.Join(auditChainDDL, "") + auditSealFunction)) //nolint:gosec // see the import
+	sum := md5.Sum([]byte(strings.Join(auditSealDDL, "") + strings.Join(auditChainDDL, "") + auditSealFunction + auditChainGrants)) //nolint:gosec // see the import
 	return hex.EncodeToString(sum[:])
 }
 
@@ -244,7 +257,8 @@ func installAuditChain(ctx context.Context, tx *sql.Tx) error {
 	if err := tx.QueryRowContext(ctx, auditGap).Scan(&gap); err != nil {
 		return err
 	}
-	ddl := append(append(append([]string{}, auditSealDDL...), auditChainDDL...), auditSealFunction, `DROP FUNCTION IF EXISTS audit_seal_legacy()`)
+	ddl := append(append(append([]string{}, auditSealDDL...), auditChainDDL...),
+		auditSealFunction, auditChainGrants, `DROP FUNCTION IF EXISTS audit_seal_legacy()`)
 	for _, q := range ddl {
 		if _, err := tx.ExecContext(ctx, q); err != nil {
 			return fmt.Errorf("%s: %w", firstLine(q), err)
