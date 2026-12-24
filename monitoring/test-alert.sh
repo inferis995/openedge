@@ -19,15 +19,37 @@ if [ -z "$channels" ]; then
     exit 1
 fi
 
-# One line per channel: name, notifications sent, notifications failed. Without
-# the heartbeat's, which leave every few minutes on their own.
+# One line per channel: name, requests that were accepted, requests that failed.
+# Requests, not alertmanager_notifications_total: that one goes up when a
+# notification is started, before anybody has answered. Without the
+# heartbeat's, which leave every few minutes on their own.
 counters() {
     docker exec "$AM" wget -qO- http://127.0.0.1:9093/metrics | grep 'receiver_name="operators"' | awk '
         { match($0, /integration="[^"]*"/); name = substr($0, RSTART + 13, RLENGTH - 14) }
-        /^alertmanager_notifications_total\{/        { sent[name] += $NF }
-        /^alertmanager_notifications_failed_total\{/ { failed[name] += $NF }
-        END { for (i in sent) print i, sent[i], failed[i] + 0 }' | sort
+        /^alertmanager_notification_requests_total\{/        { sent[name] += $NF }
+        /^alertmanager_notification_requests_failed_total\{/ { failed[name] += $NF }
+        END { for (i in sent) print i, sent[i] - failed[i], failed[i] + 0 }' | sort
 }
+
+# outcome CHANNEL: delivered, FAILED, or nothing while there is no answer yet.
+outcome() {
+    local old new
+    old=$(grep "^$1 " <<< "$before" || echo "$1 0 0")
+    new=$(grep "^$1 " <<< "$after" || echo "$1 0 0")
+    if [ "$(cut -d' ' -f2 <<< "$new")" != "$(cut -d' ' -f2 <<< "$old")" ]; then
+        echo delivered
+    elif [ "$(cut -d' ' -f3 <<< "$new")" != "$(cut -d' ' -f3 <<< "$old")" ]; then
+        echo FAILED
+    fi
+}
+
+# Alertmanager's names for the channels. Those of a custom.yml are not known
+# here: whatever answers is reported.
+names=
+case "$channels" in
+    *custom.yml*) ;;
+    *) names=$(sed 's/, */ /g; s/teams/msteamsv2/' <<< "$channels") ;;
+esac
 
 before=$(counters)
 # The label "test" is new each time, or a second test within minutes would be
@@ -37,37 +59,34 @@ docker exec "$AM" amtool --alertmanager.url=http://127.0.0.1:9093 alert add \
     --annotation='summary="Test alert"' \
     --annotation='description="Sent by hand with make monitoring-test-alert. If you read this, alerts reach you."'
 echo "Test alert sent to: $channels"
-echo "Waiting for Alertmanager to deliver it (it groups alerts for 30 seconds)..."
+echo "Waiting for the channels to take it (alerts are grouped for 30 seconds)..."
 
-after=$before
-for _ in $(seq 24); do
+# A minute and a half: thirty seconds of grouping, and a channel that does not
+# answer is given up after some time only.
+for _ in $(seq 18); do
     sleep 5
     after=$(counters)
-    if [ "$after" != "$before" ]; then break; fi
+    waiting=0
+    for name in ${names:-none-known}; do
+        [ -n "$(outcome "$name")" ] || waiting=1
+    done
+    [ "$waiting" = 1 ] || break
 done
-if [ "$after" = "$before" ]; then
-    echo "Nothing left Alertmanager in 2 minutes. Its log: docker logs $AM" >&2
-    exit 1
-fi
-# The channels are served side by side: give the slower ones time to answer.
-sleep 10
-after=$(counters)
 
 bad=0
-while read -r name sent failed; do
-    old=$(grep "^$name " <<< "$before" || echo "$name 0 0")
-    old_sent=$(cut -d' ' -f2 <<< "$old")
-    old_failed=$(cut -d' ' -f3 <<< "$old")
-    if [ "$failed" != "$old_failed" ]; then
-        echo "  $name: FAILED"
-        bad=1
-    elif [ "$sent" != "$old_sent" ]; then
-        echo "  $name: delivered"
-    fi
-done <<< "$after"
+seen=0
+for name in ${names:-$(cut -d' ' -f1 <<< "$after")}; do
+    result=$(outcome "$name")
+    if [ -z "$result" ] && [ -z "$names" ]; then continue; fi
+    seen=1
+    [ "$result" = delivered ] || bad=1
+    echo "  ${name/msteamsv2/teams}: ${result:-NO ANSWER}"
+done
+[ "$seen" = 1 ] || bad=1
 
 if [ "$bad" = 1 ]; then
-    echo "Why, from Alertmanager's log:" >&2
-    docker logs --since 5m "$AM" 2>&1 | grep -i 'level=warn\|level=error' | tail -5 | sed 's/^/  /' >&2
+    echo "Why, from Alertmanager's log (docker logs $AM):" >&2
+    docker logs --since 3m "$AM" 2>&1 | grep -iE 'level=(warn|error)' | tail -6 |
+        sed 's/^/  /; s#/bot[^/]*/#/bot…/#g' >&2 # Telegram's address has the token in it
     exit 1
 fi
