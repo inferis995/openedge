@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"math"
 	"reflect"
 	"strconv"
@@ -214,5 +215,56 @@ func TestAGatewayThatGoesAwayIsOneGapPerTag(t *testing.T) {
 	}
 	if again := s.offlineMarkers([]int{42, 43}, now+11_000); len(again) != 0 {
 		t.Errorf("and none at the next heartbeat: %+v", again)
+	}
+}
+
+// ── Gateway events ───────────────────────────────────────────────────────────
+
+// The status of a gateway every ten seconds is not an event every ten seconds.
+func TestOnlyAChangeOfStatusIsAnEvent(t *testing.T) {
+	db := testSchema(t)
+	if _, err := db.ExecContext(context.Background(), `CREATE TABLE system_events
+		(id BIGSERIAL, time TIMESTAMPTZ NOT NULL DEFAULT NOW(), gateway_id INT, status VARCHAR(50) NOT NULL, message TEXT)`); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now().Add(-time.Hour).UnixMilli()
+	send := func(s *HistorianService, i int, status string) {
+		t.Helper()
+		if _, err := s.gatewayEvent(message{Topic: "sys/health/1/1", Payload: []byte(status), At: start + int64(i)*10_000}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	service := func() *HistorianService { s := offline(t); s.db = db; return s }
+	s := service()
+	for i := range 20 {
+		send(s, i, "online")
+	}
+	s = service() // restarted
+	for i := 20; i < 40; i++ {
+		send(s, i, "online")
+	}
+	for i := 40; i < 50; i++ {
+		send(s, i, "offline")
+	}
+	send(s, 50, "online")
+	send(s, 51, "online")
+	rows, err := db.QueryContext(context.Background(), `SELECT status FROM system_events ORDER BY time`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var status string
+		if err := rows.Scan(&status); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, status)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"online", "offline", "online"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("52 heartbeats are the events %q, want %q", got, want)
 	}
 }

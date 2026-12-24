@@ -584,11 +584,15 @@ func (s *HistorianService) gatewayEvent(m message) ([]historyRow, error) {
 		text = "Gateway disconnected"
 	}
 
-	// Store system event in PostgreSQL, at the time it was heard of.
+	// Store system event in PostgreSQL, at the time it was heard of, when it is
+	// one: drivers repeat their status every ten seconds. The table itself says
+	// what the status was, so a restart of this service is not an event.
 	// Table schema: (id, time, gateway_id, status, message) — no gateway_name column
 	_, err = s.db.ExecContext(ctx, `
 		INSERT INTO system_events (time, gateway_id, status, message)
-		VALUES ($1, $2, $3, $4)
+		SELECT $1, $2, $3::text, $4
+		WHERE $3::text IS DISTINCT FROM (
+			SELECT status::text FROM system_events WHERE gateway_id = $2 AND time <= $1 ORDER BY time DESC LIMIT 1)
 	`, time.UnixMilli(m.At), gatewayID, status, fmt.Sprintf("%s (%s)", text, gatewayName))
 	if err != nil && !refused(err) {
 		return nil, err
