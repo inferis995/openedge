@@ -105,7 +105,7 @@ func (h *HistoryHandler) Export(c *gin.Context) {
 	audit.Log(c, h.db, audit.Entry{Action: "history.export", Success: true, Details: map[string]interface{}{
 		"tag_ids": ids, "start": a.start.UTC().Format(time.RFC3339), "end": a.end.UTC().Format(time.RFC3339), "format": q.Format, "rows": done.Rows,
 	}})
-	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, a.fileName(&q)))
+	c.Header("Content-Disposition", fmt.Sprintf("attachment; filename=%q", a.fileName(&q)))
 	c.Header("Cache-Control", "no-store")
 	c.Header("X-Rows", fmt.Sprint(done.Rows))
 	kind := "text/csv; charset=utf-8"
@@ -163,7 +163,8 @@ func (a *asked) export() (history.ExportQuery, error) {
 	if q.Interval.IsZero() && len(q.Functions) > 0 {
 		return q, errors.New("functions are calculated over an interval: add one (15m, 1h, 1d)")
 	}
-	return q, q.Check()
+	err = q.Check()
+	return q, err
 }
 
 // fileName says what is in the file, with letters every system accepts.

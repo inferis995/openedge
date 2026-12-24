@@ -188,7 +188,7 @@ func TestHistoryRefusals(t *testing.T) {
 		a.refused(anna, "GET", p+"?tag_ids=1&tz=Europe/Roma", nil, http.StatusBadRequest, "time_zone")
 		a.refused(anna, "GET", p+"?tag_ids=1&start=soon", nil, http.StatusBadRequest, "period")
 		a.refused(anna, "GET", p+"?tag_ids=1&start=now&end=now-1h", nil, http.StatusBadRequest, "period")
-		a.refused(anna, "GET", p+"?tag_ids=1&strat=now-1h", nil, http.StatusBadRequest, "bad_request")
+		a.refused(anna, "GET", p+"?tag_ids=1&begin=now-1h", nil, http.StatusBadRequest, "bad_request")
 	}
 	a.refused(anna, "GET", "/api/history/query?tag_ids=1&mode=interval&functions=count(*)", nil, http.StatusBadRequest, "bad_request")
 	a.refused(anna, "GET", "/api/history/query?tag_ids=1&interval=1s&start=now-30d", nil, http.StatusBadRequest, "too_many_intervals")
@@ -257,7 +257,7 @@ func TestExportFiles(t *testing.T) {
 
 	var n int
 	for range 50 { // the record is written beside the answer
-		if err := a.QueryRow(`SELECT count(*) FROM audit_logs WHERE action = 'history.export' AND username = 'anna' AND org_id = 1`).Scan(&n); err != nil {
+		if err := a.QueryRowContext(t.Context(), `SELECT count(*) FROM audit_logs WHERE action = 'history.export' AND username = 'anna' AND org_id = 1`).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		if n == 3 {
