@@ -253,7 +253,7 @@ const GatewaysPage = () => {
                             </Select>
                         )}
                         {states.length > 0 && (
-                            <Segmented value={statusFilter} onValueChange={setStatusFilter} label={t('coreTables.gw.filter_status')} className="[&>button]:flex-auto" options={[
+                            <Segmented value={statusFilter} onValueChange={setStatusFilter} label={t('coreTables.gw.filter_status')} options={[
                                 { value: 'all', label: <>{t('coreTables.gw.status_all')} <span className="opacity-70">{gateways.length}</span></> },
                                 ...states.map((s) => ({ value: s, label: <>{t(`coreTables.gw.status_${s}`)} <span className="opacity-70">{counts[s]}</span></> })),
                             ]} />

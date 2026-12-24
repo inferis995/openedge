@@ -183,7 +183,6 @@
             "compare": "Compare",
             "compare_none": "There is only one version",
             "compare_from": "Differences from",
-            "compare_to": "to v{{v}}",
             "no_changes": "The two versions have the same content.",
             "change": { "added": "Added", "removed": "Removed", "changed": "Changed" },
             "change_group": { "batch_size": "Batch size", "uom": "Unit", "formula": "Formula", "materials": "Materials", "unit_procedures": "Procedure" },
@@ -206,7 +205,9 @@
             "change_what": "What",
             "change_where": "Where",
             "signed": "with an electronic signature",
-            "content_hash": "SHA-256 hash of the content"
+            "content_hash": "SHA-256 hash of the content",
+            "missing": "This recipe does not exist",
+            "all": "All recipes"
         },
         "editor": {
             "tree": "Procedure",
@@ -226,12 +227,10 @@
             "class": "Equipment class",
             "class_help": "Each batch chooses one of its units. Available tags: {{keys}}",
             "parallel": "Starts together with the element before it",
-            "parallel_help": "Starts with the element before it instead of after it.",
             "instructions": "Instructions for the operator",
             "after": "Starts after",
             "after_auto": "The order of the procedure",
             "parameters": "Values written to the unit",
-            "parameters_help": "Written to the unit's tags through the drivers, each acknowledged.",
             "completion": "End",
             "mode": "How it ends",
             "prompt": "What the operator confirms",
@@ -241,7 +240,6 @@
             "timeout": "Time limit",
             "none": "None",
             "condition": "Condition to wait for",
-            "condition_help": "The phase starts only once this holds.",
             "add_condition": "Add condition",
             "advanced": "Values on hold, restart, stop and abort",
             "on_hold": "On hold",
@@ -281,8 +279,6 @@
             "description": "The machines recipes run on, grouped by class. A recipe calls their tags by the keys of the class.",
             "new": "New class",
             "help": "For each unit, choose which of its tags each key is.",
-            "tag_keys": "Tag keys (comma-separated)",
-            "units": "Units",
             "add_unit": "Add a machine",
             "add": "Add",
             "no_units": "No unit yet.",
@@ -344,6 +340,9 @@
         "sheet": {"after": "After", "starts": "Starts when", "writes": "Writes", "ends": "Ends", "records": "Records", "timeout": "Time limit", "end_confirm": "When the operator confirms", "end_prompt": "When the operator confirms: {{prompt}}", "end_timer": "After {{time}}", "end_param": "After the time in the formula: {{name}}", "end_tag": "When {{condition}}", "end_download": "Once the values are written"},
         "said": {"phase_failed": "a phase failed", "download_failed": "parameters not taken by the unit", "from_version": "From version {{v}}", "outside": "{{what}}, the limit is {{limits}}", "material": "{{name}}: {{done}} recorded, {{planned}} planned with a tolerance of {{pct}} %", "timeout": "Phase {{name}} is over its maximum time of {{time}}", "not_taken": "The unit did not take the values: {{what}}"},
         "abort_yes": "Abort the batch",
-        "abort_no": "Go back"
+        "abort_no": "Go back",
+        "missing": "This batch does not exist",
+        "missing_hint": "The address is wrong, or it has been deleted.",
+        "all": "All batches"
     }
 }

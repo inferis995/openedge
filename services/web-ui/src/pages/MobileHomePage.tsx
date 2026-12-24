@@ -16,6 +16,7 @@ import { severityPriority, type StatusTone } from '@/lib/status';
 import { useFavorites } from '@/hooks/useFavorites';
 import { useRealtime } from '@/hooks/useRealtime';
 import { formatLiveValue } from '@/lib/format';
+import { alarmTypeBadgeLabel } from '@/lib/alarmTypes';
 import { timeAgo } from '@/lib/relativeTime';
 import { cn } from '@/lib/utils';
 import { useNavigationStore } from '@/stores/useNavigationStore';
@@ -127,7 +128,7 @@ function AlarmSummary() {
                             <Link to={`/alarms/${a.id}`} className="flex min-h-14 items-center gap-3 px-3 py-2 hover:bg-accent/60">
                                 <PriorityMark level={severityPriority(a.severity)} label={t(`alarmsPage.severity_${a.severity}`, { defaultValue: a.severity })} className="size-6" />
                                 <span className="min-w-0 flex-1">
-                                    <span className="line-clamp-2 text-sm font-medium">{a.message || a.alarm_type}</span>
+                                    <span className="line-clamp-2 text-sm font-medium">{a.message || alarmTypeBadgeLabel(a.alarm_type)}</span>
                                     <span className="block text-xs text-muted-foreground">
                                         {timeAgo(Date.parse(a.trigger_time), i18n.language)}{a.status === 'ACKNOWLEDGED' && `, ${t('mobile.home.acked')}`}
                                     </span>

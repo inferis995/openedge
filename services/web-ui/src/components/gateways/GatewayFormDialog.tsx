@@ -545,7 +545,7 @@ export function GatewayFormDialog({ open, onOpenChange, editing, areas, defaultA
                             <>
                                 <Field label={t('gatewaysPage.transport')} hint={t(`gatewaysPage.transport_hint_${formData.modbus_transport || 'tcp'}`)}>
                                     <Segmented value={formData.modbus_transport || 'tcp'} onValueChange={(v) => handleInputChange('modbus_transport', v)}
-                                        label={t('gatewaysPage.transport')} className="w-full sm:w-fit [&>button]:flex-auto" options={[
+                                        label={t('gatewaysPage.transport')} className="w-full sm:w-fit" options={[
                                             { value: 'tcp', label: t('gatewaysPage.transport_tcp') },
                                             { value: 'rtu', label: t('gatewaysPage.transport_rtu') },
                                             { value: 'rtuovertcp', label: t('gatewaysPage.transport_rtuovertcp') },
@@ -617,7 +617,7 @@ export function GatewayFormDialog({ open, onOpenChange, editing, areas, defaultA
                             <>
                                 <Field label={t('gatewaysPage.lora_server')}>
                                     <Segmented value={formData.lora_server_type || 'ttn_v3'} onValueChange={(v) => handleInputChange('lora_server_type', v)}
-                                        label={t('gatewaysPage.lora_server')} className="w-full sm:w-fit [&>button]:flex-auto" options={[
+                                        label={t('gatewaysPage.lora_server')} className="w-full sm:w-fit" options={[
                                             { value: 'ttn_v3', label: 'The Things Network v3' }, { value: 'chirpstack', label: 'ChirpStack v4' },
                                         ]} />
                                 </Field>

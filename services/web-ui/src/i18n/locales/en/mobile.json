@@ -33,9 +33,6 @@
       "ack_named": "Acknowledge {{name}}",
       "comment_label_required": "Comment (required)",
       "type": "Condition",
-      "type_rule": "Rule",
-      "type_fdd": "Fault diagnosis",
-      "type_ot_ids": "OT network security",
       "still_to_ack": "It cleared by itself and still needs acknowledging."
     },
     "home": {

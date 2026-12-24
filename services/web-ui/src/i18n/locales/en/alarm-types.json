@@ -2,11 +2,13 @@
     "alarmTypes": {
         "bool_true": {
             "label": "When it becomes true (On)",
-            "helper": "Fires when the signal goes from 0 to 1."
+            "helper": "Fires when the signal goes from 0 to 1.",
+            "badge": "Signal at 1"
         },
         "bool_false": {
             "label": "When it becomes false (Off)",
-            "helper": "Fires when the signal goes from 1 to 0."
+            "helper": "Fires when the signal goes from 1 to 0.",
+            "badge": "Signal at 0"
         },
         "high": {
             "label": "Value too high",
@@ -37,6 +39,51 @@
             "label": "Value frozen (sensor or PLC stuck)",
             "helper": "Readings arrive but the value does not move for the time set below. Useful on a watchdog counter.",
             "badge": "Value frozen"
+        },
+        "rule": {
+            "badge": "Rule"
+        },
+        "fdd": {
+            "badge": "Fault diagnostics"
+        },
+        "ot_ids": {
+            "badge": "OT network security"
+        },
+        "spc": {
+            "badge": "Control chart"
+        },
+        "energy_peak": {
+            "badge": "Energy peak"
+        },
+        "interlock": {
+            "badge": "Interlock"
+        },
+        "mnf_leak": {
+            "badge": "Water leak at night"
+        },
+        "haccp_ccp": {
+            "badge": "HACCP critical point"
+        },
+        "snmp_trap": {
+            "badge": "SNMP trap"
+        },
+        "special_fire": {
+            "badge": "Fire detection"
+        },
+        "special_intrusion": {
+            "badge": "Intrusion detection"
+        },
+        "special_access": {
+            "badge": "Access control"
+        },
+        "special_cctv": {
+            "badge": "Video surveillance"
+        },
+        "special_elevator": {
+            "badge": "Lifts"
+        },
+        "special_emergency_lighting": {
+            "badge": "Emergency lighting"
         }
     }
 }

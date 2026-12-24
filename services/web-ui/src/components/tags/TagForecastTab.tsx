@@ -17,7 +17,7 @@ import { showApiError } from '@/lib/api-error-handler';
 import { useAuthStore } from '@/stores/useAuthStore';
 
 const STATUS_TONE: Record<ShownStatus, StatusTone> = {
-    ok: 'good', stable: 'good', unreliable: 'warning', learning: 'info', pending: 'info', disabled: 'neutral', error: 'critical',
+    ok: 'good', stable: 'good', unreliable: 'neutral', learning: 'neutral', pending: 'info', disabled: 'neutral', error: 'critical',
 };
 
 /**

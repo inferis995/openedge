@@ -76,7 +76,7 @@ export function RuleFormDialog({ editing, onClose }: { editing: Rule | null; onC
     const save = useMutation({
         mutationFn: async () => {
             const body: RuleRequest = {
-                name: draft.name.trim(), description: draft.description, condition: draft.condition,
+                name: draft.name.trim(), template: editing?.template, description: draft.description, condition: draft.condition,
                 clear_condition: draft.clear_condition, for_ms: forMs ?? 0, clear_for_ms: clearForMs ?? 0,
                 throttle_ms: throttleMs ?? 0, severity: draft.severity, enabled: draft.enabled, actions: draft.actions,
             };

@@ -96,7 +96,7 @@ export function CustomFieldInput({ def, value, onChange, disabled, invalid, id, 
             );
         }
         case 'link':
-            return <LinkPicker def={def} value={value} onChange={onChange} disabled={disabled} invalid={invalid} id={id} describedBy={describedBy} />;
+            return <LinkPicker entity={(def.link_entity || 'lot') as CustomEntity} value={value} onChange={onChange} disabled={disabled} invalid={invalid} id={id} describedBy={describedBy} />;
         case 'url':
             return <Input {...aria} className={ring} type="url" inputMode="url" placeholder="https://" value={(value as string) ?? ''} onChange={(e) => onChange(e.target.value)} />;
         case 'email':
@@ -138,11 +138,10 @@ function NumberInput({ def, value, onChange, aria, className }: {
 }
 
 /** A record of another entity, searched by its code. */
-function LinkPicker({ def, value, onChange, disabled, invalid, id, describedBy }: {
-    def: CustomFieldDef; value: unknown; onChange: (v: unknown) => void; disabled?: boolean; invalid?: boolean; id?: string; describedBy?: string;
+export function LinkPicker({ entity, value, onChange, disabled, invalid, id, describedBy }: {
+    entity: CustomEntity; value: unknown; onChange: (v: unknown) => void; disabled?: boolean; invalid?: boolean; id?: string; describedBy?: string;
 }) {
     const { t } = useTranslation();
-    const entity = (def.link_entity || 'lot') as CustomEntity;
     const [open, setOpen] = useState(false);
     const [q, setQ] = useState('');
     const [debounced, setDebounced] = useState('');

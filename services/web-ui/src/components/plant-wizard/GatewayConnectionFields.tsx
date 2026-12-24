@@ -67,7 +67,7 @@ export function GatewayConnectionFields({ driver, value, onChange }: {
                 <>
                     <Field label={t('gatewaysPage.lora_server')}>
                         <Segmented value={String(value.server_type ?? 'ttn_v3')} onValueChange={(v) => f.set('server_type', v)} label={t('gatewaysPage.lora_server')}
-                            className="w-full sm:w-fit [&>button]:flex-auto" options={[
+                            className="w-full sm:w-fit" options={[
                                 { value: 'ttn_v3', label: 'The Things Network v3' }, { value: 'chirpstack', label: 'ChirpStack v4' },
                             ]} />
                     </Field>

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { unsApi, type UNSDetails as Data, type UNSNode } from '@/api/uns';
 import i18n from '@/i18n';
-import { ALARM_TYPE_LABELS } from '@/lib/alarmTypes';
+import { alarmTypeBadgeLabel } from '@/lib/alarmTypes';
 import { showApiError } from '@/lib/api-error-handler';
 import { driverLabel } from '@/lib/gatewayDrivers';
 import type { StatusTone } from '@/lib/status';
@@ -24,7 +24,6 @@ import { formatUnsValue, useMeasureValue, useRegisterMeasures } from './live';
 
 const when = (v: string | number) => new Date(v).toLocaleString(i18n.language, { dateStyle: 'short', timeStyle: 'medium' });
 const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ');
-const alarmType = (type: string) => ALARM_TYPE_LABELS[type.toLowerCase()]?.label ?? sentence(type);
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
     return (
@@ -107,7 +106,7 @@ function Measure({ data }: { data: Data }) {
                     <DetailItem label={t('uns.meta.limits')}>
                         {(m.limits ?? []).length > 0 && (m.limits ?? []).map((l, i) => (
                             <span key={i} className="block">
-                                {alarmType(l.type)}{l.threshold !== undefined && ` ${formatUnsValue(l.threshold)} ${m.unit ?? ''}`}
+                                {alarmTypeBadgeLabel(l.type)}{l.threshold !== undefined && ` ${formatUnsValue(l.threshold)} ${m.unit ?? ''}`}
                                 {l.severity && <span className="font-normal text-muted-foreground">, {t(`alarmsPage.severity_${l.severity.toLowerCase()}`, { defaultValue: l.severity })}</span>}
                             </span>
                         ))}
@@ -234,7 +233,7 @@ function Alarms({ data }: { data: Data }) {
                             <AlarmStatusBadge status={a.status} />
                             <span className="min-w-0">
                                 {a.message || a.measure}
-                                <span className="block text-xs text-muted-foreground">{a.message ? `${a.measure}, ${alarmType(a.alarm_type)}` : alarmType(a.alarm_type)}</span>
+                                <span className="block text-xs text-muted-foreground">{a.message ? `${a.measure}, ${alarmTypeBadgeLabel(a.alarm_type)}` : alarmTypeBadgeLabel(a.alarm_type)}</span>
                             </span>
                             <span className="text-right text-xs text-muted-foreground">{when(a.triggered_at)}</span>
                         </li>

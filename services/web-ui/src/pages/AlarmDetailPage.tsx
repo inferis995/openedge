@@ -18,7 +18,7 @@ import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { Textarea } from '@/components/ui/textarea';
 import { ConnectionBanner } from '@/components/verticals/kit';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
-import { ALARM_TYPE_LABELS } from '@/lib/alarmTypes';
+import { alarmTypeBadgeLabel } from '@/lib/alarmTypes';
 import { formatLiveValue } from '@/lib/format';
 import { timeAgo } from '@/lib/relativeTime';
 import { cn } from '@/lib/utils';
@@ -103,8 +103,7 @@ export default function AlarmDetailPage() {
     const commentRequired = !!alarm.comment_required;
     const value = alarm.value_at_trigger != null
         ? `${formatLiveValue(alarm.value_at_trigger, 2)}${alarm.unit ? ' ' + alarm.unit : ''}` : '—';
-    const type = (alarm.alarm_type || '').toLowerCase();
-    const typeName = ALARM_TYPE_LABELS[type]?.label || t(`mobile.alarm.type_${type}`, { defaultValue: '' });
+    const typeName = alarm.alarm_type ? alarmTypeBadgeLabel(alarm.alarm_type) : '';
     const side = ackable || !!alarm.ack_time;
 
     return (

@@ -2,11 +2,13 @@
     "alarmTypes": {
         "bool_true": {
             "label": "Quando diventa vero (On)",
-            "helper": "Scatta quando il segnale passa da 0 a 1."
+            "helper": "Scatta quando il segnale passa da 0 a 1.",
+            "badge": "Segnale a 1"
         },
         "bool_false": {
             "label": "Quando diventa falso (Off)",
-            "helper": "Scatta quando il segnale passa da 1 a 0."
+            "helper": "Scatta quando il segnale passa da 1 a 0.",
+            "badge": "Segnale a 0"
         },
         "high": {
             "label": "Valore troppo alto",
@@ -37,6 +39,51 @@
             "label": "Valore bloccato (sensore o PLC fermo)",
             "helper": "Le letture arrivano ma il valore non si muove per il tempo indicato. Utile su un contatore watchdog.",
             "badge": "Valore bloccato"
+        },
+        "rule": {
+            "badge": "Regola"
+        },
+        "fdd": {
+            "badge": "Diagnosi guasti"
+        },
+        "ot_ids": {
+            "badge": "Sicurezza della rete OT"
+        },
+        "spc": {
+            "badge": "Carta di controllo"
+        },
+        "energy_peak": {
+            "badge": "Picco di energia"
+        },
+        "interlock": {
+            "badge": "Interblocco"
+        },
+        "mnf_leak": {
+            "badge": "Perdita notturna di acqua"
+        },
+        "haccp_ccp": {
+            "badge": "Punto critico HACCP"
+        },
+        "snmp_trap": {
+            "badge": "Trap SNMP"
+        },
+        "special_fire": {
+            "badge": "Antincendio"
+        },
+        "special_intrusion": {
+            "badge": "Antintrusione"
+        },
+        "special_access": {
+            "badge": "Controllo accessi"
+        },
+        "special_cctv": {
+            "badge": "Videosorveglianza"
+        },
+        "special_elevator": {
+            "badge": "Ascensori"
+        },
+        "special_emergency_lighting": {
+            "badge": "Luci di emergenza"
         }
     }
 }

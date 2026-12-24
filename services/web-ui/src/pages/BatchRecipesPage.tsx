@@ -27,6 +27,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { FormulaEditor, MaterialsEditor, ProcedureEditor } from '@/components/batch/RecipeEditor';
 import { FormulaSheet, MaterialsSheet, ProcedureDocument } from '@/components/batch/RecipeDocument';
 import { NumInput } from '@/components/batch/NumInput';
+import { LoadState } from '@/components/batch/LoadState';
 import { serverText, typed } from '@/components/batch/text';
 import { useCan } from '@/components/batch/useCan';
 import { NewBatchDialog } from '@/pages/BatchesPage';
@@ -149,7 +150,7 @@ function RecipeDetail({ id }: { id: number }) {
         return (
             <div className="space-y-6">
                 <PageHeader title={t('batch.recipes.one')} breadcrumbs={[{ label: t('batch.recipes.title'), to: '/batch-recipes' }, { label: `#${id}` }]} />
-                <QueryState isLoading={isLoading} error={error} onRetry={() => void refetch()} errorTitle={t('batch.load_failed')} skeleton="form"><span /></QueryState>
+                <LoadState isLoading={isLoading} error={error} onRetry={() => void refetch()} missing={t('batch.recipes.missing')} back={{ to: '/batch-recipes', label: t('batch.recipes.all') }} skeleton="form" />
             </div>
         );
     }

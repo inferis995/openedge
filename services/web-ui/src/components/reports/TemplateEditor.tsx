@@ -26,8 +26,7 @@ import { AGGREGATES, sectionName } from './shared';
 import TagMultiPicker from './TagMultiPicker';
 
 // The server's own section on how the alarm system behaves (ISA-18.2): it has no settings.
-const ALARM_KPI = 'alarm_kpi' as SectionType;
-const sectionOf = (type: SectionType): Section => (type === ALARM_KPI ? { type, title: '' } : newSection(type));
+const sectionOf = (type: SectionType): Section => (type === 'alarm_kpi' ? { type, title: '' } : newSection(type));
 
 export interface TemplateDraft {
     id?: number;
@@ -251,7 +250,7 @@ export default function TemplateEditor({ draft, onChange, tags, sites, presets, 
     const orgModules = useOrgModules(user?.org_id);
     const groups: { key: string; types: SectionType[] }[] = [
         { key: 'data', types: ['table', 'chart', 'kpi', 'text', 'custom_records'] },
-        { key: 'alarms', types: ['alarms', ALARM_KPI] },
+        { key: 'alarms', types: ['alarms', 'alarm_kpi'] },
         { key: 'production', types: [...MES_SECTIONS] },
         { key: 'energy', types: !orgModules || orgModules.has('energy') ? [...ENERGY_SECTION_TYPES] : [] },
         { key: 'buildings', types: BUILDINGS_SECTIONS.filter((b) => !orgModules || orgModules.has(b.module)).map((b) => b.type) },

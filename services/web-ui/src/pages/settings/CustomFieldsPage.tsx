@@ -2,14 +2,13 @@ import { useMemo, useState, type DragEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
-import {
-    ArrowDown, ArrowUp, GripVertical, Lock, Pencil, Plus, RotateCcw, Sparkles, SlidersHorizontal, Trash2, Users,
-} from '@/components/icons';
+import { ArrowDown, ArrowUp, GripVertical, Pencil, Plus, SlidersHorizontal, Trash2 } from '@/components/icons';
 import { customFieldsApi, type CustomEntity, type CustomEntityInfo, type CustomFieldDef } from '@/api/customFields';
 import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { IconButton } from '@/components/ui/icon-button';
 import { QueryState } from '@/components/ui/page-state';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { FieldEditorDialog } from '@/components/custom-fields/FieldEditorDialog';
@@ -19,9 +18,12 @@ import { fieldLabel } from '@/lib/customFields';
 import { cn } from '@/lib/utils';
 import { NativeSelect } from '@/components/ui/native-select';
 
+/** A name inside a sentence: "Lotti" becomes "lotti", an acronym stays as it is. */
+const inSentence = (s: string) => (/^[A-Z]{2}/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
+
 /**
  * Impostazioni › Moduli › Campi personalizzati: per entity type, the
- * organization's own fields — create and change them with a live preview,
+ * organization's own fields: create and change them with a live preview,
  * drag them in order, delete them (their values are kept), restore them;
  * starting sets for a kind of plant.
  */
@@ -111,29 +113,29 @@ export default function CustomFieldsPage() {
     return (
         <>
             <SettingsPageHeader
-                secondaryActions={<Button variant="outline" onClick={() => setPresetsOpen(true)}><Sparkles className="size-4" aria-hidden /> {t('customFields.presets.button')}</Button>}
+                secondaryActions={<Button variant="outline" onClick={() => setPresetsOpen(true)}>{t('customFields.presets.button')}</Button>}
                 actions={<Button disabled={!entity} onClick={() => setEditor({ field: null })}><Plus className="size-4" aria-hidden /> {t('customFields.settings.new')}</Button>}
             />
             <QueryState isLoading={entitiesQ.isLoading} error={entitiesQ.error} onRetry={() => void entitiesQ.refetch()} errorTitle={t('customFields.settings.load_failed')}>
-                <div className="grid gap-6 md:grid-cols-[240px_minmax(0,1fr)]">
-                    <div className="md:hidden">
+                <div className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
+                    <div className="lg:hidden">
                         <label htmlFor="cf-entity" className="mb-1 block text-sm font-medium">{t('customFields.settings.entity')}</label>
                         <NativeSelect id="cf-entity" className="w-full" value={selected} onChange={(e) => pick(e.target.value)}>
                             {entities.map((e) => <option key={e.key} value={e.key}>{name(e)} ({e.fields})</option>)}
                         </NativeSelect>
                     </div>
-                    <nav aria-label={t('customFields.settings.entity')} className="hidden md:block">
+                    <nav aria-label={t('customFields.settings.entity')} className="hidden lg:block">
                         <ul className="space-y-px">
                             {entities.map((e) => (
                                 <li key={e.key}>
                                     <button type="button" onClick={() => pick(e.key)} aria-current={e.key === selected ? 'true' : undefined}
                                         className={cn('flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors',
-                                            e.key === selected ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground')}>
+                                            e.key === selected ? 'bg-primary/10 font-medium' : 'hover:bg-muted')}>
                                         <span className="min-w-0">
                                             <span className="block truncate">{name(e)}</span>
                                             {!e.enabled && <span className="block text-xs text-muted-foreground">{t('customFields.settings.module_off')}</span>}
                                         </span>
-                                        <span className="rounded-full bg-background px-2 text-xs tabular-nums text-muted-foreground">{e.fields}</span>
+                                        <span className="text-muted-foreground">{e.fields}</span>
                                     </button>
                                 </li>
                             ))}
@@ -150,72 +152,64 @@ export default function CustomFieldsPage() {
                         </div>
                         <QueryState isLoading={fieldsQ.isLoading} error={fieldsQ.error} onRetry={() => void fieldsQ.refetch()} errorTitle={t('customFields.settings.load_failed')}>
                             {ordered.length === 0 ? (
-                                <EmptyState icon={SlidersHorizontal} className="rounded-lg border bg-card"
-                                    title={t('customFields.settings.empty_title', { entity: name(entity).toLowerCase() })}
+                                <div className="rounded-lg border bg-card"><EmptyState icon={SlidersHorizontal}
+                                    title={t('customFields.settings.empty_title', { entity: inSentence(name(entity)) })}
                                     description={t('customFields.settings.empty_desc')}
-                                    action={<div className="flex flex-wrap justify-center gap-2">
-                                        <Button onClick={() => setEditor({ field: null })}><Plus className="size-4" aria-hidden /> {t('customFields.settings.new')}</Button>
-                                        <Button variant="outline" onClick={() => setPresetsOpen(true)}><Sparkles className="size-4" aria-hidden /> {t('customFields.presets.button')}</Button>
-                                    </div>} />
+                                    action={<Button variant="outline" onClick={() => setPresetsOpen(true)}>{t('customFields.presets.button')}</Button>} /></div>
                             ) : (
                                 <>
-                                    <p className="text-xs text-muted-foreground">{t('customFields.settings.order_help')}</p>
                                     <ul className="divide-y rounded-lg border bg-card" data-testid="custom-field-list">
                                         {ordered.map((f, i) => (
                                             <li key={f.id} draggable onDragStart={() => setDragging(f.id)} onDragEnd={() => setDragging(null)}
                                                 onDragOver={(e) => e.preventDefault()} onDrop={(e) => onDrop(e, i)}
-                                                className={cn('flex items-center gap-3 px-3 py-3 sm:px-4', dragging === f.id && 'opacity-50')}>
-                                                <GripVertical className="hidden size-4 shrink-0 cursor-grab text-muted-foreground sm:block" aria-hidden />
-                                                <div className="min-w-0 flex-1">
-                                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                                                        <span className="font-medium">{fieldLabel(f, lang)}</span>
-                                                        {f.required && <span className="text-xs text-status-critical">{t('customFields.settings.required_short')}</span>}
-                                                        <span className="rounded border px-1.5 text-xs text-muted-foreground">{t(`customFields.type.${f.type}`)}{f.unit ? ` · ${f.unit}` : ''}</span>
-                                                        {f.section && <span className="rounded bg-muted px-1.5 text-xs text-muted-foreground">{f.section}</span>}
+                                                className={cn('flex items-start gap-3 px-4 py-3 text-sm', dragging === f.id && 'opacity-50')}>
+                                                <GripVertical className="mt-0.5 hidden size-4 shrink-0 cursor-grab text-muted-foreground sm:block" aria-hidden />
+                                                <div className="grid min-w-0 flex-1 gap-x-4 gap-y-1 sm:grid-cols-3">
+                                                    <div className="min-w-0">
+                                                        <p className="font-medium">{fieldLabel(f, lang)}</p>
+                                                        <p className="truncate font-mono text-xs text-muted-foreground">{f.key}</p>
                                                     </div>
-                                                    <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                                                        <span className="font-mono">{f.key}</span>
-                                                        <span>{t('customFields.settings.records', { count: usage[f.key] ?? 0 })}</span>
-                                                        {f.visible_roles.length === 1 && f.visible_roles[0] === 'admin' && (
-                                                            <span className="inline-flex items-center gap-1"><Users className="size-3" aria-hidden />{t('customFields.settings.visible_admin')}</span>
-                                                        )}
+                                                    <div className="min-w-0">
+                                                        <p>{t(`customFields.type.${f.type}`)}{f.unit && <span className="text-muted-foreground"> ({f.unit})</span>}</p>
+                                                        {f.section && <p className="text-muted-foreground">{f.section}</p>}
+                                                    </div>
+                                                    <div className="min-w-0 text-muted-foreground">
+                                                        <p>{t('customFields.settings.records', { count: usage[f.key] ?? 0 })}</p>
+                                                        {f.required && <p>{t('customFields.settings.required_short')}</p>}
+                                                        {f.visible_roles.length === 1 && f.visible_roles[0] === 'admin' && <p>{t('customFields.settings.visible_admin')}</p>}
                                                         {f.locked_states.length > 0 && (
-                                                            <span className="inline-flex items-center gap-1"><Lock className="size-3" aria-hidden />
-                                                                {t('customFields.settings.locked_short', { states: f.locked_states.map((s) => entity?.states.find((x) => x.key === s)?.name[en ? 'en' : 'it'] ?? s).join(', ') })}
-                                                            </span>
+                                                            <p>{t('customFields.settings.locked_short', { states: f.locked_states.map((s) => entity?.states.find((x) => x.key === s)?.name[en ? 'en' : 'it'] ?? s).join(', ') })}</p>
                                                         )}
                                                     </div>
                                                 </div>
-                                                <div className="flex shrink-0 items-center gap-0.5">
-                                                    <Button variant="ghost" size="icon" className="size-9" disabled={i === 0 || reorder.isPending} onClick={() => move(i, i - 1)}
-                                                        aria-label={t('customFields.settings.move_up', { label: f.label })}><ArrowUp className="size-4" /></Button>
-                                                    <Button variant="ghost" size="icon" className="size-9" disabled={i === ordered.length - 1 || reorder.isPending} onClick={() => move(i, i + 1)}
-                                                        aria-label={t('customFields.settings.move_down', { label: f.label })}><ArrowDown className="size-4" /></Button>
-                                                    <Button variant="ghost" size="icon" className="size-9" onClick={() => setEditor({ field: f })}
-                                                        aria-label={t('customFields.settings.edit', { label: f.label })}><Pencil className="size-4" /></Button>
-                                                    <Button variant="ghost" size="icon" className="size-9 text-status-critical" onClick={() => setToDelete(f)}
-                                                        aria-label={t('customFields.settings.delete', { label: f.label })}><Trash2 className="size-4" /></Button>
+                                                <div className="-my-1 flex shrink-0 items-center max-sm:-mr-2 max-sm:flex-col">
+                                                    <span className="flex">
+                                                        <IconButton icon={ArrowUp} label={t('customFields.settings.move_up', { label: f.label })} disabled={i === 0 || reorder.isPending} onClick={() => move(i, i - 1)} />
+                                                        <IconButton icon={ArrowDown} label={t('customFields.settings.move_down', { label: f.label })} disabled={i === ordered.length - 1 || reorder.isPending} onClick={() => move(i, i + 1)} />
+                                                    </span>
+                                                    <span className="flex">
+                                                        <IconButton icon={Pencil} label={t('customFields.settings.edit', { label: f.label })} onClick={() => setEditor({ field: f })} />
+                                                        <IconButton icon={Trash2} label={t('customFields.settings.delete', { label: f.label })} onClick={() => setToDelete(f)} />
+                                                    </span>
                                                 </div>
                                             </li>
                                         ))}
                                     </ul>
+                                    {ordered.length > 1 && <p className="text-sm text-muted-foreground">{t('customFields.settings.order_help')}</p>}
                                 </>
                             )}
                             {deleted.length > 0 && (
                                 <details className="rounded-lg border bg-card">
                                     <summary className="cursor-pointer px-4 py-3 text-sm font-medium">{t('customFields.settings.deleted_title', { count: deleted.length })}</summary>
-                                    <p className="px-4 text-xs text-muted-foreground">{t('customFields.settings.deleted_help')}</p>
-                                    <ul className="divide-y">
+                                    <p className="px-4 pb-3 text-sm text-muted-foreground">{t('customFields.settings.deleted_help')}</p>
+                                    <ul className="divide-y border-t">
                                         {deleted.map((f) => (
-                                            <li key={f.id} className="flex items-center gap-3 px-4 py-3">
-                                                <div className="min-w-0 flex-1">
-                                                    <span className="text-sm">{fieldLabel(f, lang)}</span>
-                                                    <span className="ml-2 font-mono text-xs text-muted-foreground">{f.key}</span>
-                                                    <p className="text-xs text-muted-foreground">{t('customFields.settings.records_kept', { count: usage[f.key] ?? 0 })}</p>
+                                            <li key={f.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+                                                <div className="grid min-w-0 flex-1 gap-x-4 sm:grid-cols-2">
+                                                    <div><p className="font-medium">{fieldLabel(f, lang)}</p><p className="font-mono text-xs text-muted-foreground">{f.key}</p></div>
+                                                    <p className="text-muted-foreground">{t('customFields.settings.records_kept', { count: usage[f.key] ?? 0 })}</p>
                                                 </div>
-                                                <Button variant="outline" size="sm" disabled={restore.isPending} onClick={() => restore.mutate(f.id)}>
-                                                    <RotateCcw className="size-4" aria-hidden /> {t('customFields.settings.restore')}
-                                                </Button>
+                                                <Button variant="outline" size="sm" disabled={restore.isPending} onClick={() => restore.mutate(f.id)}>{t('customFields.settings.restore')}</Button>
                                             </li>
                                         ))}
                                     </ul>

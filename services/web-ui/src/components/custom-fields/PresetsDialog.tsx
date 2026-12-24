@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Check, Plus } from '@/components/icons';
 import { customFieldsApi, type CustomEntityInfo } from '@/api/customFields';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { QueryState } from '@/components/ui/page-state';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { fieldLabel } from '@/lib/customFields';
 
@@ -23,7 +23,7 @@ export function PresetsDialog({ open, onOpenChange, entities, existing }: {
     const lang = i18n.language || 'it';
     const en = lang.startsWith('en');
     const qc = useQueryClient();
-    const { data: presets = [] } = useQuery({ queryKey: ['custom-field-presets'], queryFn: customFieldsApi.presets, enabled: open, staleTime: 3_600_000 });
+    const presets = useQuery({ queryKey: ['custom-field-presets'], queryFn: customFieldsApi.presets, enabled: open, staleTime: 3_600_000 });
     const apply = useMutation({
         mutationFn: (key: string) => customFieldsApi.applyPreset(key),
         onSuccess: (r) => {
@@ -41,41 +41,43 @@ export function PresetsDialog({ open, onOpenChange, entities, existing }: {
     };
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+            <DialogContent className="max-w-2xl">
                 <DialogHeader>
                     <DialogTitle>{t('customFields.presets.title')}</DialogTitle>
                     <DialogDescription>{t('customFields.presets.desc')}</DialogDescription>
                 </DialogHeader>
-                <ul className="grid gap-3 sm:grid-cols-2">
-                    {presets.map((p) => {
-                        const missing = p.fields.filter((f) => !existing.has(`${f.entity}.${f.key}`)).length;
-                        return (
-                            <li key={p.key} className="flex flex-col gap-3 rounded-lg border p-4" data-testid={`preset-${p.key}`}>
-                                <div>
-                                    <h3 className="font-semibold">{en ? p.name.en : p.name.it}</h3>
-                                    <p className="text-sm text-muted-foreground">{en ? p.description.en : p.description.it}</p>
-                                </div>
-                                <ul className="flex-1 space-y-1 text-sm">
-                                    {p.fields.map((f) => {
-                                        const has = existing.has(`${f.entity}.${f.key}`);
-                                        return (
-                                            <li key={`${f.entity}.${f.key}`} className="flex items-baseline gap-2">
-                                                {has ? <Check className="size-4 shrink-0 text-status-good" aria-label={t('customFields.presets.have')} />
-                                                    : <span className="size-4 shrink-0" />}
-                                                <span className={has ? 'text-muted-foreground' : ''}>{fieldLabel(f, lang)}</span>
-                                                <span className="truncate text-xs text-muted-foreground">· {entityName(f.entity)} · {t(`customFields.type.${f.type}`)}</span>
-                                            </li>
-                                        );
-                                    })}
-                                </ul>
-                                <Button size="sm" className="self-start" disabled={missing === 0 || apply.isPending} onClick={() => apply.mutate(p.key)}>
-                                    {missing === 0 ? <><Check className="size-4" aria-hidden /> {t('customFields.presets.all_there')}</>
-                                        : <><Plus className="size-4" aria-hidden /> {t('customFields.presets.add', { count: missing })}</>}
-                                </Button>
-                            </li>
-                        );
-                    })}
-                </ul>
+                <QueryState isLoading={presets.isLoading} error={presets.error} onRetry={() => void presets.refetch()}>
+                    <ul className="divide-y border-t">
+                        {(presets.data ?? []).map((p) => {
+                            const missing = p.fields.filter((f) => !existing.has(`${f.entity}.${f.key}`)).length;
+                            return (
+                                <li key={p.key} className="space-y-3 py-5" data-testid={`preset-${p.key}`}>
+                                    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+                                        <div className="min-w-0 flex-1 basis-64">
+                                            <h3 className="font-semibold">{en ? p.name.en : p.name.it}</h3>
+                                            <p className="text-sm text-muted-foreground">{en ? p.description.en : p.description.it}</p>
+                                        </div>
+                                        <Button variant="outline" disabled={missing === 0 || apply.isPending} onClick={() => apply.mutate(p.key)}>
+                                            {missing === 0 ? t('customFields.presets.all_there') : t('customFields.presets.add', { count: missing })}
+                                        </Button>
+                                    </div>
+                                    <ul className="text-sm">
+                                        {p.fields.map((f) => {
+                                            const has = existing.has(`${f.entity}.${f.key}`);
+                                            return (
+                                                <li key={`${f.entity}.${f.key}`} className="grid gap-x-4 py-1 sm:grid-cols-3">
+                                                    <span className={has ? 'text-muted-foreground' : 'font-medium'}>{fieldLabel(f, lang)}</span>
+                                                    <span className="text-muted-foreground">{entityName(f.entity)}</span>
+                                                    <span className="text-muted-foreground">{has ? t('customFields.presets.have') : t(`customFields.type.${f.type}`)}</span>
+                                                </li>
+                                            );
+                                        })}
+                                    </ul>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                </QueryState>
             </DialogContent>
         </Dialog>
     );

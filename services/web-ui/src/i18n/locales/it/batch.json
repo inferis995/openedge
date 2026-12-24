@@ -183,7 +183,6 @@
             "compare": "Confronta",
             "compare_none": "C'è una sola versione",
             "compare_from": "Differenze rispetto alla",
-            "compare_to": "a v{{v}}",
             "no_changes": "Le due versioni hanno lo stesso contenuto.",
             "change": { "added": "Aggiunto", "removed": "Rimosso", "changed": "Modificato" },
             "change_group": { "batch_size": "Quantità del batch", "uom": "U.M.", "formula": "Formula", "materials": "Materiali", "unit_procedures": "Procedura" },
@@ -206,7 +205,9 @@
             "change_what": "Cosa",
             "change_where": "Dove",
             "signed": "con firma elettronica",
-            "content_hash": "Impronta SHA-256 del contenuto"
+            "content_hash": "Impronta SHA-256 del contenuto",
+            "missing": "Questa ricetta non esiste",
+            "all": "Tutte le ricette"
         },
         "editor": {
             "tree": "Procedura",
@@ -226,12 +227,10 @@
             "class": "Classe di apparecchiature",
             "class_help": "Ogni batch sceglie una delle sue unità. Tag disponibili: {{keys}}",
             "parallel": "Parte insieme all'elemento che la precede",
-            "parallel_help": "Parte con l'elemento che la precede invece che dopo.",
             "instructions": "Istruzioni per l'operatore",
             "after": "Parte dopo",
             "after_auto": "L'ordine della procedura",
             "parameters": "Valori scritti sull'unità",
-            "parameters_help": "Scritti sui tag dell'unità tramite i driver, ognuno con la sua conferma.",
             "completion": "Fine",
             "mode": "Come finisce",
             "prompt": "Cosa conferma l'operatore",
@@ -241,7 +240,6 @@
             "timeout": "Tempo massimo",
             "none": "Nessuno",
             "condition": "Condizione da attendere",
-            "condition_help": "La fase parte solo quando è vera.",
             "add_condition": "Aggiungi condizione",
             "advanced": "Valori in sospensione, ripresa, arresto e annullamento",
             "on_hold": "Alla sospensione",
@@ -281,8 +279,6 @@
             "description": "Le macchine su cui girano le ricette, raccolte per classe. Una ricetta chiama i loro tag con le chiavi della classe.",
             "new": "Nuova classe",
             "help": "Per ogni unità, scegli quale dei suoi tag corrisponde a ogni chiave.",
-            "tag_keys": "Chiavi dei tag (separate da virgola)",
-            "units": "Unità",
             "add_unit": "Aggiungi una macchina",
             "add": "Aggiungi",
             "no_units": "Ancora nessuna unità.",
@@ -344,6 +340,9 @@
         "sheet": {"after": "Dopo", "starts": "Parte quando", "writes": "Scrive", "ends": "Finisce", "records": "Registra", "timeout": "Tempo massimo", "end_confirm": "Con la conferma dell'operatore", "end_prompt": "Con la conferma dell'operatore: {{prompt}}", "end_timer": "Dopo {{time}}", "end_param": "Dopo il tempo in formula: {{name}}", "end_tag": "Quando {{condition}}", "end_download": "Quando i valori sono scritti"},
         "said": {"phase_failed": "una fase non è riuscita", "download_failed": "parametri non accettati dall'unità", "from_version": "Dalla versione {{v}}", "outside": "{{what}}, il limite è {{limits}}", "material": "{{name}}: registrati {{done}}, previsti {{planned}} con tolleranza {{pct}} %", "timeout": "La fase {{name}} supera il tempo massimo di {{time}}", "not_taken": "L'unità non ha accettato i valori: {{what}}"},
         "abort_yes": "Annulla il batch",
-        "abort_no": "Torna indietro"
+        "abort_no": "Torna indietro",
+        "missing": "Questo batch non esiste",
+        "missing_hint": "L'indirizzo è sbagliato, o è stato eliminato.",
+        "all": "Tutti i batch"
     }
 }

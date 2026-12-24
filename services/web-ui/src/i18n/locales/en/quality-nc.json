@@ -174,8 +174,8 @@
       "environment": "Environment"
     },
     "panel": {
-      "title_one": "Quality · {{count}} open non-conformity",
-      "title_other": "Quality · {{count}} open non-conformities",
+      "title_one": "Quality: {{count}} open non-conformity",
+      "title_other": "Quality: {{count}} open non-conformities",
       "report": "Report a non-conformity"
     },
     "lot": {

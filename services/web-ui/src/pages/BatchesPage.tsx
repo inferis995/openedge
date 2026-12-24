@@ -28,6 +28,7 @@ import { Field, FieldGroup } from '@/components/mes/common';
 import { NativeSelect } from '@/components/ui/native-select';
 import { BatchNow } from '@/components/batch/BatchNow';
 import { BatchStateBadge, CommandBar, ConfirmDialog, ProcedureView } from '@/components/batch/BatchParts';
+import { LoadState } from '@/components/batch/LoadState';
 import { eventText, outOf, rangeText, serverText, shown, typed } from '@/components/batch/text';
 import { cn } from '@/lib/utils';
 
@@ -286,7 +287,7 @@ function BatchDetail({ id }: { id: number }) {
         return (
             <div className="space-y-6">
                 <PageHeader title={t('batch.one')} breadcrumbs={[{ label: t('batch.title'), to: '/batches' }, { label: `#${id}` }]} />
-                <QueryState isLoading={isLoading} error={error} onRetry={() => void refetch()} errorTitle={t('batch.load_failed')} skeleton="cards"><span /></QueryState>
+                <LoadState isLoading={isLoading} error={error} onRetry={() => void refetch()} missing={t('batch.missing')} back={{ to: '/batches', label: t('batch.all') }} skeleton="cards" />
             </div>
         );
     }

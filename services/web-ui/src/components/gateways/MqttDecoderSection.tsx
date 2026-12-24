@@ -94,7 +94,7 @@ export default function MqttDecoderSection({ value, onChange }: {
                 {t('decoder.title')}<InfoTip label={t('decoder.title')} className="font-normal">{t('decoder.hint')}</InfoTip>
             </span>
         }>
-            <Segmented value={mode} onValueChange={setMode} label={t('decoder.mode')} className="[&>button]:flex-auto" options={[
+            <Segmented value={mode} onValueChange={setMode} label={t('decoder.mode')} options={[
                 { value: 'none', label: t('decoder.mode_none') },
                 { value: 'preset', label: t('decoder.mode_preset'), disabled: presets.length === 0 },
                 { value: 'custom', label: t('decoder.mode_custom') },

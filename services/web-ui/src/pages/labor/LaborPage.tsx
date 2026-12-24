@@ -23,6 +23,7 @@ import { usePagination } from '@/hooks/useDataTable';
 import { useCursorList } from '@/hooks/useCursorList';
 import { StatusBadge as ToneBadge } from '@/components/ui/status-badge';
 import { InfoTip, KpiGrid, KpiTile } from '@/components/verticals/kit';
+import { LinkPicker } from '@/components/custom-fields/CustomFieldInput';
 import LaborClock from '@/components/labor/LaborClock';
 import { showApiError } from '@/lib/api-error-handler';
 import { decHours, efficiencyTone, fmtHours } from '@/lib/labor';
@@ -48,12 +49,12 @@ function CorrectDialog({ entry, creating, onClose }: { entry?: Entry; creating?:
     const [end, setEnd] = useState(entry?.end_at ? toLocalInput(new Date(entry.end_at)) : '');
     const [activity, setActivity] = useState(entry?.activity ?? 'production');
     const [operator, setOperator] = useState<number | ''>('');
-    const [order, setOrder] = useState(entry?.order_id ? String(entry.order_id) : '');
+    const [order, setOrder] = useState<number | null>(entry?.order_id ?? null);
     const [reason, setReason] = useState('');
     const save = useMutation({
         mutationFn: (voiding: boolean) => {
             const body: CorrectInput = { reason, start_at: fromLocalInput(start), end_at: fromLocalInput(end), activity };
-            if (order) body.order_id = Number(order);
+            if (order) body.order_id = order;
             if (voiding) return laborApi.correct(entryId, { reason, void: true });
             if (creating) return laborApi.addEntry({ ...body, operator_id: operator || undefined });
             return laborApi.correct(entryId, body);
@@ -84,7 +85,7 @@ function CorrectDialog({ entry, creating, onClose }: { entry?: Entry; creating?:
                             {(acts.data ?? []).map((a) => <option key={a.id} value={a.code}>{a.name}</option>)}
                         </NativeSelect>
                     </Field>
-                    <Field label={t('lab.order_id')} htmlFor="c-order" optional><Input id="c-order" inputMode="numeric" value={order} onChange={(e) => setOrder(e.target.value)} /></Field>
+                    <Field label={t('lab.order_id')} htmlFor="c-order" optional><LinkPicker id="c-order" entity="production_order" value={order} onChange={(v) => setOrder(v == null ? null : Number(v))} /></Field>
                     <Field label={t('lab.reason')} htmlFor="c-reason" hint={t('lab.reason_hint')} className="sm:col-span-2">
                         <Textarea id="c-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t('lab.reason_placeholder')} />
                     </Field>
