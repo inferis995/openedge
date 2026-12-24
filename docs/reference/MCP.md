@@ -2,8 +2,10 @@
 
 Lo stesso eseguibile parla il [Model Context Protocol](https://modelcontextprotocol.io),
 così Claude Code, o qualsiasi client MCP, può leggere i dati dell'impianto e
-agire su di essi. **Trecentosei operazioni**, che per default l'agente
-raggiunge con due soli tool ([code mode](#due-modalità-tool-e-code-mode)), e che coprono: tag, allarmi
+agire su di essi. **320 tool**, uno per operazione, che per default l'agente
+raggiunge con due soli tool ([code mode](#due-modalità-tool-e-code-mode)), e che coprono: tag, storico
+(letture, medie e statistiche pesate nel tempo, file, note, impostazioni di
+salvataggio) e viste salvate del trend, allarmi
 (console per stato, conferma, shelving, KPI, reperibilità), gateway, siti,
 aree, sinottici e widget HTML, modelli di equipment (il sinottico di un'unità
 disegnato dai suoi punti), flotta, LoRaWAN, BACnet (scansione, importazione,
@@ -60,10 +62,8 @@ standard input e output. In Claude Code:
 claude mcp add openedge -- openedge mcp
 ```
 
-Un messaggio JSON per riga, come vuole il trasporto stdio di MCP. Fino a
-questa versione il server rispondeva con l'intestazione `Content-Length` (lo
-stile di LSP), che nessun client MCP legge: con gli SDK ufficiali la prima
-risposta non arrivava mai.
+Un messaggio JSON per riga, come vuole il trasporto stdio di MCP. In entrata
+è accettata anche l'intestazione `Content-Length`.
 
 ## Due modalità: tool e code mode
 
@@ -71,8 +71,8 @@ Con `--mode` (o `OPENEDGE_MCP_MODE`) si sceglie cosa vede l'agente.
 
 | Modalità | Tool offerti | Peso di `tools/list` |
 |---|---|---|
-| `code` (predefinita) | `search` ed `execute` | circa 2,5 KB, 650 token |
-| `tools` | un tool per operazione, circa 300 | circa 200 KB, 50.000 token |
+| `code` (predefinita) | `search` ed `execute` | circa 2,6 KB, 650 token |
+| `tools` | un tool per operazione, 320 tool | circa 210 KB, 53.000 token |
 | `all` | entrambi | la somma |
 
 **Code mode** segue l'approccio descritto da
@@ -110,32 +110,67 @@ API. Per permettere le scritture su un'installazione:
 openedge mcp --code-allow-writes
 ```
 
-Per tornare a un tool per operazione (per esempio con un client che non
-esegue bene gli script): `openedge mcp --mode tools`.
-
 In quel caso `execute` si annuncia come distruttivo e il client chiede
 conferma per ogni esecuzione.
+
+Per avere un tool per operazione (per esempio con un client che non esegue
+bene gli script): `openedge mcp --mode tools`.
 
 ## Risposte dei tool
 
 - JSON compatto, senza indentazione (circa un terzo di byte in meno).
-- Oltre 100.000 byte la risposta viene tagliata con una nota che dice come
-  restringere la richiesta. Si cambia con `--max-output` o
-  `OPENEDGE_MCP_MAX_OUTPUT`.
+- Oltre 100.000 byte (`--max-output` o `OPENEDGE_MCP_MAX_OUTPUT`) la risposta
+  viene accorciata e **resta JSON valido**: gli elenchi più lunghi perdono
+  elementi interi in fondo, e la risposta diventa `{"truncated": {"note":
+  "…", "cut": [{"list": "$.series[0].rows", "shown": 1200, "of": 5000}]},
+  "result": …}`. Chi legge sa che cosa manca e quanto.
+- Le stesse parole ovunque: la qualità è `good`, `uncertain`, `bad`; gli
+  orari di valori e storico sono ISO 8601 con il fuso dell'impianto
+  (`2026-12-24T08:30:00+01:00`); un valore che non è noto è `null`, mai 0.
 - Un errore (API che rifiuta, argomento sbagliato) ha `isError: true`, così
   il modello lo riconosce e si corregge.
 - Il significato di `org_id`, comune a tutti i tool di un'organizzazione, è
   spiegato una volta nelle `instructions` del server invece che in ogni tool.
+
+## Storico e trend
+
+| Tool | |
+|---|---|
+| `get_tag_value` | l'ultimo valore di un tag con unità, qualità, ora ed età |
+| `get_tag_shadows` | lo stesso di tutti i tag |
+| `query_history` | letture (`mode: "raw"`) o valori a intervalli di uno o più tag; senza `interval` sceglie da sé che cosa serve per vedere l'andamento |
+| `analyze_history` | statistiche del periodo, tempo in ogni stato e oltre le soglie, correlazioni |
+| `export_history` | un CSV piccolo come testo, o il comando e l'indirizzo per scaricare quello grande |
+| `get_history_range` | prima e ultima lettura di ogni tag |
+| `list_history_events` | collegamenti e scollegamenti dei gateway |
+| `get_storage_settings`, `set_storage_settings` | come viene salvato ogni tag e quante letture fa al giorno; la modifica richiede un amministratore |
+| `list_trend_notes`, `save_trend_note`, `delete_trend_note` | note sul trend |
+| `list_trend_views`, `get_trend_view`, `save_trend_view`, `delete_trend_view` | viste salvate |
+| `get_trend_data` | i valori delle penne di una vista nel suo periodo |
+
+I tag si indicano per numero, nome o percorso. Una domanda ha una risposta di
+dimensione limitata: 100 righe predefinite, 500 per letture e intervalli, al
+massimo 5000 (`max_rows`); quando ce ne sono altre la risposta dice da dove
+ripartire o quale intervallo usare.
+
+```js
+// Ore sopra 70 °C e percentuale di tempo con dati, per ogni temperatura
+const t = openedge.call('get_storage_settings', {search: 'temp'}).tags;
+openedge.call('analyze_history', {tags: t.map(x => x.tag_id), start: 'yesterday', end: 'today', above: [70]})
+```
+
+Come si calcola e che cosa è un buco: [HISTORIAN.md](../modules/HISTORIAN.md).
 
 ## Versioni del protocollo
 
 Il server parla le revisioni dalla `2024-11-05` alla `2026-07-28`. Per la
 `2026-07-28`, che è senza stato, risponde a `server/discover`, mette
 `resultType` in ogni risultato e `ttlMs` / `cacheScope` sugli elenchi di tool
-e prompt. Annuncia la capability `prompts`, che prima mancava: i cinque prompt
-guidati ora sono visibili ai client.
+e prompt. Offre cinque prompt guidati.
 
-**Remoto: Streamable HTTP.** Per un client che non è sulla stessa macchina:
+## Server remoto (Streamable HTTP)
+
+Per un client che non è sulla stessa macchina:
 
 ```bash
 openedge mcp --http 127.0.0.1:9090 \
@@ -155,8 +190,8 @@ un token già ruotato revoca l'intera famiglia. Due scope:
 
 | Scope | Concede |
 |---|---|
-| `openedge:read` | tutti i tool di lettura |
-| `openedge:write` | scrittura dei valori dei tag, conferma degli allarmi, creazione ed eliminazione di oggetti |
+| `openedge:read` | tutto ciò che si legge con una `GET`: valori, storico, statistiche, esportazioni, allarmi, report, configurazione |
+| `openedge:write` | scrittura dei valori dei tag, conferma degli allarmi, creazione ed eliminazione di oggetti; e i pochi calcoli che passano da una `POST` senza salvare niente: la prova di un'espressione o di una regola, le anteprime dell'ingegneria massiva, il link di un report, soglie proprie (`above`, `below`) in `analyze_history` |
 
 Un token senza `openedge:write` riceve `403 insufficient_scope` su qualsiasi
 richiesta che modifica dati: il controllo è nel middleware delle API, non
