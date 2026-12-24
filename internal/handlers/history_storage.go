@@ -248,43 +248,23 @@ func (h *StorageHandler) activity(ctx context.Context, out *storageAnswer, all, 
 
 // storageChange is what to change: what is left out stays as it is.
 type storageChange struct {
-	TagIDs        []int           `json:"tag_ids"`
-	Historize     *bool           `json:"historize"`
-	Mode          *string         `json:"mode"`
-	Deadband      *float64        `json:"deadband"`
-	MinIntervalMs *int            `json:"min_interval_ms"`
-	MaxIntervalS  json.RawMessage `json:"max_interval_s" swaggertype:"integer"` // null: the installation's
-	TrendLine     *string         `json:"trend_line"`
+	TagIDs        []int              `json:"tag_ids"`
+	Historize     *bool              `json:"historize"`
+	Mode          *string            `json:"mode"`
+	Deadband      *float64           `json:"deadband"`
+	MinIntervalMs *int               `json:"min_interval_ms"`
+	MaxIntervalS  models.OptionalInt `json:"max_interval_s" swaggertype:"integer"` // null: the installation's
+	TrendLine     *string            `json:"trend_line"`
 }
 
-// check refuses what the database would refuse, saying why.
-func (r *storageChange) check() (most *int, err error) {
+func (r *storageChange) check() error {
 	if len(r.TagIDs) == 0 || len(r.TagIDs) > 1000 {
-		return nil, errors.New("tag_ids: between 1 and 1000 tags")
+		return errors.New("tag_ids: between 1 and 1000 tags")
 	}
-	if r.Mode != nil && !models.ValidHistorizeMode(*r.Mode) {
-		return nil, errors.New("mode must be change, all or interval")
+	if r.Historize == nil && r.Mode == nil && r.Deadband == nil && r.MinIntervalMs == nil && !r.MaxIntervalS.Set && r.TrendLine == nil {
+		return errors.New("nothing to change")
 	}
-	if r.Deadband != nil && (*r.Deadband < 0 || math.IsNaN(*r.Deadband) || math.IsInf(*r.Deadband, 0)) {
-		return nil, errors.New("deadband must be 0 or more")
-	}
-	if r.MinIntervalMs != nil && (*r.MinIntervalMs < 0 || *r.MinIntervalMs > models.MaxHistorizeMinIntervalMs) {
-		return nil, errors.New("min_interval_ms must be between 0 and 86400000 (a day)")
-	}
-	if r.TrendLine != nil && !models.ValidTrendLine(*r.TrendLine) {
-		return nil, errors.New("trend_line must be auto, linear or step")
-	}
-	if s := string(r.MaxIntervalS); s != "" && s != "null" {
-		var n int
-		if err := json.Unmarshal(r.MaxIntervalS, &n); err != nil || n < 0 || n > models.MaxHistorizeMaxIntervalS {
-			return nil, errors.New("max_interval_s must be null, or between 0 and 31536000 (a year)")
-		}
-		most = &n
-	}
-	if r.Historize == nil && r.Mode == nil && r.Deadband == nil && r.MinIntervalMs == nil && r.MaxIntervalS == nil && r.TrendLine == nil {
-		return nil, errors.New("nothing to change")
-	}
-	return most, nil
+	return models.CheckHistorizing(r.Mode, r.Deadband, r.MinIntervalMs, r.MaxIntervalS.Value, r.TrendLine)
 }
 
 // Update changes how some tags are stored, all or none.
@@ -312,8 +292,7 @@ func (h *StorageHandler) Update(c *gin.Context) {
 		badHistory(c, "bad_request", fmt.Errorf("the request is not valid: %w", err))
 		return
 	}
-	most, err := r.check()
-	if err != nil {
+	if err := r.check(); err != nil {
 		badHistory(c, "bad_request", err)
 		return
 	}
@@ -342,7 +321,7 @@ func (h *StorageHandler) Update(c *gin.Context) {
 			historize_max_interval_s = CASE WHEN $6 THEN $7::int ELSE historize_max_interval_s END,
 			trend_line = COALESCE($8, trend_line)
 		WHERE id = ANY($1)`,
-		pq.Array(r.TagIDs), r.Historize, r.Mode, r.Deadband, r.MinIntervalMs, r.MaxIntervalS != nil, most, r.TrendLine); err != nil {
+		pq.Array(r.TagIDs), r.Historize, r.Mode, r.Deadband, r.MinIntervalMs, r.MaxIntervalS.Set, r.MaxIntervalS.Value, r.TrendLine); err != nil {
 		historyFailed(c, "storage", err)
 		return
 	}
@@ -353,7 +332,7 @@ func (h *StorageHandler) Update(c *gin.Context) {
 		return
 	}
 	if without > 0 {
-		badHistory(c, "bad_request", errors.New("mode interval needs min_interval_ms: how often a reading is stored"))
+		badHistory(c, "bad_request", models.ErrIntervalWithoutLength)
 		return
 	}
 	if err := tx.Commit(); err != nil {
@@ -369,7 +348,7 @@ func (h *StorageHandler) Update(c *gin.Context) {
 			delete(details, k)
 		}
 	}
-	if r.MaxIntervalS == nil {
+	if !r.MaxIntervalS.Set {
 		delete(details, "max_interval_s")
 	}
 	audit.Log(c, h.db, audit.Entry{Action: "history.storage", Success: true, Details: details})

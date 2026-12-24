@@ -56,7 +56,7 @@ func handleUNSMessage(topic string, payload []byte, retained bool, shards *realt
 	switch a.Kind {
 	case topics.KindValue:
 		shards.run(topic, func() {
-			handleDataUpdate(topic, payload, redisClient)
+			handleDataUpdate(topic, payload, retained, redisClient)
 			machineEventsNow().onValue(topic, payload)
 			mesOnValue(topic, payload)
 			soeObserve(payload, retained)

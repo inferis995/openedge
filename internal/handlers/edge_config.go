@@ -214,12 +214,7 @@ func (h *EdgeConfigHandler) loadTree(ctx context.Context, orgID int, cfg *edgesy
 	}
 
 	tags, err := h.db.QueryContext(ctx, `
-		SELECT t.id, t.gateway_id, t.code, t.alias, t.data_type, t.historize,
-		       COALESCE(t.historize_deadband, 0), COALESCE(t.sort_order, 0), t.json_path,
-		       COALESCE(t.scaling_enabled, false), COALESCE(t.scaling_raw_min, 0),
-		       COALESCE(t.scaling_raw_max, 0), COALESCE(t.scaling_eu_min, 0),
-		       COALESCE(t.scaling_eu_max, 0), COALESCE(t.scaling_clamp, false),
-		       COALESCE(t.eu_unit, ''), COALESCE(t.eu_decimals, 0), COALESCE(t.invert, false)
+		SELECT `+tagColumns+`
 		FROM tags t
 		JOIN gateways g ON g.id = t.gateway_id
 		JOIN areas a ON a.id = g.area_id
@@ -231,11 +226,7 @@ func (h *EdgeConfigHandler) loadTree(ctx context.Context, orgID int, cfg *edgesy
 	defer func() { _ = tags.Close() }()
 	for tags.Next() {
 		var t models.Tag
-		if scanErr := tags.Scan(&t.ID, &t.GatewayID, &t.Code, &t.Alias, &t.DataType,
-			&t.Historize, &t.HistorizeDeadband, &t.SortOrder, &t.JsonPath,
-			&t.ScalingEnabled, &t.ScalingRawMin, &t.ScalingRawMax,
-			&t.ScalingEuMin, &t.ScalingEuMax, &t.ScalingClamp,
-			&t.EuUnit, &t.EuDecimals, &t.Invert); scanErr != nil {
+		if scanErr := scanTag(tags, &t); scanErr != nil {
 			return fmt.Errorf("reading a tag: %w", scanErr)
 		}
 		cfg.Tags = append(cfg.Tags, t)

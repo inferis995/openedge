@@ -36,6 +36,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/forecast"
 	"github.com/ralph/industrial-edge-middleware/internal/gatewayhealth"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
+	"github.com/ralph/industrial-edge-middleware/internal/memlimit"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
 	"github.com/ralph/industrial-edge-middleware/internal/models"
 	"github.com/ralph/industrial-edge-middleware/internal/modules"
@@ -122,6 +123,7 @@ func main() {
 		fmt.Println(version.String())
 		return
 	}
+	memlimit.FromContainer()
 
 	// Structured logging — LOG_FORMAT=json for production (machine-parseable),
 	// default is text (human-readable for local dev).
@@ -185,10 +187,6 @@ func main() {
 		}
 	}()
 
-	// Comm_loss from the database clock (survives driver restarts): open and
-	// close silence events every 5 minutes.
-	alarms.StartCommLossSweep(database, 5*time.Minute, make(chan struct{}))
-
 	// Load Redis configuration (needed before MQTT for health tracking)
 	redisHost := getEnv("REDIS_HOST", "localhost")
 	redisPort := getEnvInt("REDIS_PORT", 6379)
@@ -214,6 +212,9 @@ func main() {
 			}
 		}()
 	}
+
+	// Silent tags, judged here too: it survives a driver's restart.
+	alarms.StartCommLossSweep(database, lastHeard(redisCurrent(redisClient)), 5*time.Minute, make(chan struct{}))
 
 	// Historian uses PostgreSQL (tag_history table) - no InfluxDB needed
 	log.Println("Using PostgreSQL for historian storage")
@@ -1945,8 +1946,9 @@ func handleGatewayHealthUpdate(topic string, payload []byte, redisClient *redis.
 }
 
 // handleDataUpdate processes tag data updates from MQTT
-// Payload: TagPayload JSON
-func handleDataUpdate(topic string, payload []byte, redisClient *redis.Client) {
+// Payload: TagPayload JSON; retained says the broker kept the message from
+// before: it is not news.
+func handleDataUpdate(topic string, payload []byte, retained bool, redisClient *redis.Client) {
 	if redisClient == nil {
 		return
 	}
@@ -1961,6 +1963,15 @@ func handleDataUpdate(topic string, payload []byte, redisClient *redis.Client) {
 	if update.TagID == 0 {
 		return
 	}
+	key := fmt.Sprintf("realtime:%d", update.TagID)
+	// A time that cannot be true (a clock ahead, or in another unit) would
+	// hold the live value: nothing that follows is newer than next year.
+	ts, own := uns.ReadingTime(time.Now(), 0, update.Timestamp)
+	if !own && retained && olderThanStored(redisClient, key, 1) {
+		return // seen when it arrived, and given that time then
+	}
+	fixed := ts != update.Timestamp
+	update.Timestamp = ts
 	// The tag must be the topic's, and the organization is the tag's, not
 	// what the payload says.
 	if owners != nil {
@@ -1969,9 +1980,11 @@ func handleDataUpdate(topic string, payload []byte, redisClient *redis.Client) {
 			rejectedLive.Add(1)
 			return
 		}
-		update.OrgID = t.OrgID
-		if fixed, err := json.Marshal(update); err == nil {
-			payload = fixed
+		update.OrgID, fixed = t.OrgID, true
+	}
+	if fixed {
+		if p, err := json.Marshal(update); err == nil {
+			payload = p
 		}
 	}
 
@@ -2006,8 +2019,9 @@ func handleDataUpdate(topic string, payload []byte, redisClient *redis.Client) {
 	// A sample older than the current value (a batch of past readings, a late
 	// message) is history only: it must not replace what the screens show.
 	// When it arrived, and the time it carries: the remote sites view.
-	arrivals.Observe(update.TagID, update.Timestamp)
-	key := fmt.Sprintf("realtime:%d", update.TagID)
+	if !retained {
+		arrivals.Observe(update.TagID, update.Timestamp, update.Quality == 0)
+	}
 	if olderThanStored(redisClient, key, update.Timestamp) {
 		return
 	}

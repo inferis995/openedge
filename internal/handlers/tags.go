@@ -49,6 +49,12 @@ type CreateTagRequest struct {
 	DataType          string   `json:"data_type" binding:"required"`
 	Historize         *bool    `json:"historize"`
 	HistorizeDeadband *float64 `json:"historize_deadband"`
+	// How its readings are stored: see models.Tag.
+	HistorizeMode          *string            `json:"historize_mode"`
+	HistorizeMinIntervalMs *int               `json:"historize_min_interval_ms"`
+	HistorizeMaxIntervalS  models.OptionalInt `json:"historize_max_interval_s" swaggertype:"integer"` // null: the installation's
+	TrendLine              *string            `json:"trend_line"`
+
 	// JsonPath: for MQTT tags whose payload is JSON, extract this dotted path
 	// (e.g. "temp" from {"temp":22}). Empty/omitted = whole payload as value.
 	JsonPath *string `json:"json_path"`
@@ -72,7 +78,13 @@ type UpdateTagRequest struct {
 	DataType          *string  `json:"data_type"`
 	Historize         *bool    `json:"historize"`
 	HistorizeDeadband *float64 `json:"historize_deadband"`
-	JsonPath          *string  `json:"json_path"`
+	// How its readings are stored: see models.Tag.
+	HistorizeMode          *string            `json:"historize_mode"`
+	HistorizeMinIntervalMs *int               `json:"historize_min_interval_ms"`
+	HistorizeMaxIntervalS  models.OptionalInt `json:"historize_max_interval_s" swaggertype:"integer"` // null: the installation's
+	TrendLine              *string            `json:"trend_line"`
+
+	JsonPath *string `json:"json_path"`
 
 	// EU Scaling
 	ScalingEnabled *bool    `json:"scaling_enabled"`
@@ -87,6 +99,38 @@ type UpdateTagRequest struct {
 
 	// ValueLabels replaces the tag's value names; {} clears them.
 	ValueLabels *models.ValueLabels `json:"value_labels"`
+}
+
+// tagColumns are the columns of a models.Tag, from tags as t, in the order
+// scanTag reads them.
+const tagColumns = `t.id, t.gateway_id, t.code, t.alias, t.data_type, COALESCE(t.historize, false), COALESCE(t.historize_deadband, 0),
+	t.historize_mode, t.historize_min_interval_ms, t.historize_max_interval_s, t.trend_line, t.sort_order, t.json_path,
+	t.scaling_enabled, t.scaling_raw_min, t.scaling_raw_max, t.scaling_eu_min, t.scaling_eu_max,
+	t.scaling_clamp, t.eu_unit, t.eu_decimals, t.invert, t.created_at, t.value_labels`
+
+func scanTag(row interface{ Scan(...any) error }, t *models.Tag) error {
+	return row.Scan(&t.ID, &t.GatewayID, &t.Code, &t.Alias, &t.DataType, &t.Historize, &t.HistorizeDeadband,
+		&t.HistorizeMode, &t.HistorizeMinIntervalMs, &t.HistorizeMaxIntervalS, &t.TrendLine, &t.SortOrder, &t.JsonPath,
+		&t.ScalingEnabled, &t.ScalingRawMin, &t.ScalingRawMax, &t.ScalingEuMin, &t.ScalingEuMax,
+		&t.ScalingClamp, &t.EuUnit, &t.EuDecimals, &t.Invert, &t.CreatedAt, &t.ValueLabels)
+}
+
+// checkStoring checks how a tag is to be stored; mode and least are what it has
+// where nothing is given.
+func checkStoring(newMode *string, deadband *float64, newLeast *int, most models.OptionalInt, line *string, mode string, least int) error {
+	if err := models.CheckHistorizing(newMode, deadband, newLeast, most.Value, line); err != nil {
+		return err
+	}
+	if newMode != nil {
+		mode = *newMode
+	}
+	if newLeast != nil {
+		least = *newLeast
+	}
+	if mode == models.HistorizeInterval && least == 0 {
+		return models.ErrIntervalWithoutLength
+	}
+	return nil
 }
 
 // validateDataType checks if the data_type is valid
@@ -155,6 +199,12 @@ func (h *TagsHandler) Create(c *gin.Context) {
 		return
 	}
 
+	if err := checkStoring(req.HistorizeMode, req.HistorizeDeadband, req.HistorizeMinIntervalMs, req.HistorizeMaxIntervalS, req.TrendLine,
+		models.HistorizeOnChange, 0); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
 	// Set defaults
 	historize := false
 	if req.Historize != nil {
@@ -204,25 +254,21 @@ func (h *TagsHandler) Create(c *gin.Context) {
 	}
 
 	var tag models.Tag
-	err = h.db.QueryRow(
-		`INSERT INTO tags (gateway_id, code, alias, data_type, historize, historize_deadband, json_path, sort_order,
+	err = scanTag(h.db.QueryRow(
+		`INSERT INTO tags AS t (gateway_id, code, alias, data_type, historize, historize_deadband, json_path, sort_order,
 		                   scaling_enabled, scaling_raw_min, scaling_raw_max, scaling_eu_min, scaling_eu_max,
-		                   scaling_clamp, eu_unit, eu_decimals, invert)
+		                   scaling_clamp, eu_unit, eu_decimals, invert,
+		                   historize_mode, historize_min_interval_ms, historize_max_interval_s, trend_line)
 		 VALUES ($1, $2, $3, $4, $5, $6, $7,
 		         (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM tags WHERE gateway_id = $1),
-		         $8, $9, $10, $11, $12, $13, $14, $15, $16)
-		 RETURNING id, gateway_id, code, alias, data_type, historize, historize_deadband, sort_order, json_path,
-		           scaling_enabled, scaling_raw_min, scaling_raw_max, scaling_eu_min, scaling_eu_max,
-		           scaling_clamp, eu_unit, eu_decimals, invert, created_at, value_labels`,
+		         $8, $9, $10, $11, $12, $13, $14, $15, $16,
+		         COALESCE($17, 'change'), COALESCE($18, 0), $19, COALESCE($20, 'auto'))
+		 RETURNING `+tagColumns,
 		req.GatewayID, req.Code, req.Alias, req.DataType, historize, historizeDeadband, req.JsonPath,
 		scalingEnabled, scalingRawMin, scalingRawMax, scalingEuMin, scalingEuMax,
 		scalingClamp, euUnit, euDecimals, invert,
-	).Scan(
-		&tag.ID, &tag.GatewayID, &tag.Code, &tag.Alias, &tag.DataType,
-		&tag.Historize, &tag.HistorizeDeadband, &tag.SortOrder, &tag.JsonPath,
-		&tag.ScalingEnabled, &tag.ScalingRawMin, &tag.ScalingRawMax, &tag.ScalingEuMin, &tag.ScalingEuMax,
-		&tag.ScalingClamp, &tag.EuUnit, &tag.EuDecimals, &tag.Invert, &tag.CreatedAt, &tag.ValueLabels,
-	)
+		req.HistorizeMode, req.HistorizeMinIntervalMs, req.HistorizeMaxIntervalS.Value, req.TrendLine,
+	), &tag)
 
 	if err != nil {
 		log.Printf("[API] Tag Creation DB Error: %v (gateway_id=%d, code=%s, alias=%s, data_type=%s)", err, req.GatewayID, req.Code, req.Alias, req.DataType)
@@ -318,10 +364,8 @@ func (h *TagsHandler) List(c *gin.Context) {
 		}
 
 		rows, err = h.db.Query(
-			`SELECT id, gateway_id, code, alias, data_type, historize, historize_deadband, sort_order, json_path,
-			        scaling_enabled, scaling_raw_min, scaling_raw_max, scaling_eu_min, scaling_eu_max,
-			        scaling_clamp, eu_unit, eu_decimals, invert, created_at, value_labels
-			 FROM tags WHERE gateway_id = $1 ORDER BY sort_order ASC, id ASC`,
+			`SELECT `+tagColumns+`
+			 FROM tags t WHERE gateway_id = $1 ORDER BY sort_order ASC, id ASC`,
 			gatewayID,
 		)
 	} else if areaIDStr != "" {
@@ -344,9 +388,7 @@ func (h *TagsHandler) List(c *gin.Context) {
 			}
 		}
 		rows, err = h.db.Query(
-			`SELECT t.id, t.gateway_id, t.code, t.alias, t.data_type, t.historize, t.historize_deadband, t.sort_order, t.json_path,
-			        t.scaling_enabled, t.scaling_raw_min, t.scaling_raw_max, t.scaling_eu_min, t.scaling_eu_max,
-			        t.scaling_clamp, t.eu_unit, t.eu_decimals, t.invert, t.created_at, t.value_labels
+			`SELECT `+tagColumns+`
 			 FROM tags t
 			 JOIN gateways g ON t.gateway_id = g.id
 			 WHERE g.area_id = $1
@@ -360,18 +402,14 @@ func (h *TagsHandler) List(c *gin.Context) {
 		if orgFilter == nil {
 			// Global admin - get all tags across all organizations
 			rows, err = h.db.Query(
-				`SELECT t.id, t.gateway_id, t.code, t.alias, t.data_type, t.historize, t.historize_deadband, t.sort_order, t.json_path,
-				        t.scaling_enabled, t.scaling_raw_min, t.scaling_raw_max, t.scaling_eu_min, t.scaling_eu_max,
-				        t.scaling_clamp, t.eu_unit, t.eu_decimals, t.invert, t.created_at, t.value_labels
+				`SELECT ` + tagColumns + `
 				 FROM tags t
 				 ORDER BY t.sort_order ASC, t.id ASC`,
 			)
 		} else {
 			// Regular user - filter by their organization
 			rows, err = h.db.Query(
-				`SELECT t.id, t.gateway_id, t.code, t.alias, t.data_type, t.historize, t.historize_deadband, t.sort_order, t.json_path,
-				        t.scaling_enabled, t.scaling_raw_min, t.scaling_raw_max, t.scaling_eu_min, t.scaling_eu_max,
-				        t.scaling_clamp, t.eu_unit, t.eu_decimals, t.invert, t.created_at, t.value_labels
+				`SELECT `+tagColumns+`
 				 FROM tags t
 				 JOIN gateways g ON t.gateway_id = g.id
 				 JOIN areas a ON g.area_id = a.id
@@ -393,12 +431,7 @@ func (h *TagsHandler) List(c *gin.Context) {
 	var tags []models.Tag
 	for rows.Next() {
 		var tag models.Tag
-		if err := rows.Scan(
-			&tag.ID, &tag.GatewayID, &tag.Code, &tag.Alias, &tag.DataType,
-			&tag.Historize, &tag.HistorizeDeadband, &tag.SortOrder, &tag.JsonPath,
-			&tag.ScalingEnabled, &tag.ScalingRawMin, &tag.ScalingRawMax, &tag.ScalingEuMin, &tag.ScalingEuMax,
-			&tag.ScalingClamp, &tag.EuUnit, &tag.EuDecimals, &tag.Invert, &tag.CreatedAt, &tag.ValueLabels,
-		); err != nil {
+		if err := scanTag(rows, &tag); err != nil {
 			log.Printf("[API] Scan error: %v", err)
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to scan tag"})
 			return
@@ -443,18 +476,11 @@ func (h *TagsHandler) Get(c *gin.Context) {
 	id := c.Param("id")
 
 	var tag models.Tag
-	err := h.db.QueryRow(
-		`SELECT id, gateway_id, code, alias, data_type, historize, historize_deadband, sort_order, json_path,
-		        scaling_enabled, scaling_raw_min, scaling_raw_max, scaling_eu_min, scaling_eu_max,
-		        scaling_clamp, eu_unit, eu_decimals, invert, created_at, value_labels
-		 FROM tags WHERE id = $1`,
+	err := scanTag(h.db.QueryRow(
+		`SELECT `+tagColumns+`
+		 FROM tags t WHERE id = $1`,
 		id,
-	).Scan(
-		&tag.ID, &tag.GatewayID, &tag.Code, &tag.Alias, &tag.DataType,
-		&tag.Historize, &tag.HistorizeDeadband, &tag.SortOrder, &tag.JsonPath,
-		&tag.ScalingEnabled, &tag.ScalingRawMin, &tag.ScalingRawMax, &tag.ScalingEuMin, &tag.ScalingEuMax,
-		&tag.ScalingClamp, &tag.EuUnit, &tag.EuDecimals, &tag.Invert, &tag.CreatedAt, &tag.ValueLabels,
-	)
+	), &tag)
 
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -597,16 +623,17 @@ func (h *TagsHandler) Update(c *gin.Context) {
 	}
 
 	// Verify tag ownership first
-	var tagOrgID int
+	var tagOrgID, least int
+	var mode string
 	err = h.db.QueryRow(
-		`SELECT s.org_id
+		`SELECT s.org_id, t.historize_mode, t.historize_min_interval_ms
 		 FROM tags t
 		 JOIN gateways g ON t.gateway_id = g.id
 		 JOIN areas a ON g.area_id = a.id
 		 JOIN sites s ON a.site_id = s.id
 		 WHERE t.id = $1`,
 		id,
-	).Scan(&tagOrgID)
+	).Scan(&tagOrgID, &mode, &least)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Tag not found"})
@@ -633,6 +660,12 @@ func (h *TagsHandler) Update(c *gin.Context) {
 	// Validate data_type if provided
 	if req.DataType != nil && !validateDataType(*req.DataType) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "data_type must be 'INT', 'REAL', 'BOOL', or 'DINT'"})
+		return
+	}
+
+	if err := checkStoring(req.HistorizeMode, req.HistorizeDeadband, req.HistorizeMinIntervalMs, req.HistorizeMaxIntervalS, req.TrendLine,
+		mode, least); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
@@ -664,6 +697,26 @@ func (h *TagsHandler) Update(c *gin.Context) {
 	if req.HistorizeDeadband != nil {
 		updates = append(updates, "historize_deadband = $"+strconv.Itoa(argPos))
 		args = append(args, *req.HistorizeDeadband)
+		argPos++
+	}
+	if req.HistorizeMode != nil {
+		updates = append(updates, "historize_mode = $"+strconv.Itoa(argPos))
+		args = append(args, *req.HistorizeMode)
+		argPos++
+	}
+	if req.HistorizeMinIntervalMs != nil {
+		updates = append(updates, "historize_min_interval_ms = $"+strconv.Itoa(argPos))
+		args = append(args, *req.HistorizeMinIntervalMs)
+		argPos++
+	}
+	if req.HistorizeMaxIntervalS.Set {
+		updates = append(updates, "historize_max_interval_s = $"+strconv.Itoa(argPos))
+		args = append(args, req.HistorizeMaxIntervalS.Value)
+		argPos++
+	}
+	if req.TrendLine != nil {
+		updates = append(updates, "trend_line = $"+strconv.Itoa(argPos))
+		args = append(args, *req.TrendLine)
 		argPos++
 	}
 	if req.JsonPath != nil {
@@ -739,22 +792,15 @@ func (h *TagsHandler) Update(c *gin.Context) {
 
 	// Add WHERE parameter
 	args = append(args, id)
-	query := "UPDATE tags SET " + updates[0]
+	query := "UPDATE tags t SET " + updates[0]
 	for i := 1; i < len(updates); i++ {
 		query += ", " + updates[i]
 	}
 	query += ` WHERE id = $` + strconv.Itoa(argPos) +
-		` RETURNING id, gateway_id, code, alias, data_type, historize, historize_deadband, sort_order, json_path,
-		            scaling_enabled, scaling_raw_min, scaling_raw_max, scaling_eu_min, scaling_eu_max,
-		            scaling_clamp, eu_unit, eu_decimals, invert, created_at, value_labels`
+		` RETURNING ` + tagColumns
 
 	var tag models.Tag
-	err = h.db.QueryRow(query, args...).Scan(
-		&tag.ID, &tag.GatewayID, &tag.Code, &tag.Alias, &tag.DataType,
-		&tag.Historize, &tag.HistorizeDeadband, &tag.SortOrder, &tag.JsonPath,
-		&tag.ScalingEnabled, &tag.ScalingRawMin, &tag.ScalingRawMax, &tag.ScalingEuMin, &tag.ScalingEuMax,
-		&tag.ScalingClamp, &tag.EuUnit, &tag.EuDecimals, &tag.Invert, &tag.CreatedAt, &tag.ValueLabels,
-	)
+	err = scanTag(h.db.QueryRow(query, args...), &tag)
 
 	if err != nil {
 		if err == sql.ErrNoRows {
