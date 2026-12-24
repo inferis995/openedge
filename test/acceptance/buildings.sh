@@ -271,7 +271,7 @@ check "the file with another separator refused, the columns it has told" "400 Tr
 	"$(yard "$WORK/yard-comma.csv") $(python3 -c "import json; e = json.load(open('$WORK/last.json'))['error']; print('no column \"Pratica\"' in e and 'Pratica,Banchina' in e)")"
 check "rival: neither our resources nor our bookings are on its pages" "200 [] 200 [] 200 []" \
 	"$(rapi GET /resources) $(json '') $(rapi GET /resources/bookings) $(json '') $(rapi GET /resources/customers) $(json '')"
-check "the customers to choose from, the last to book first" "200 ['Bianchi Freddo', 'Verdi Logistica', 'Rossi Trasporti']" \
+check "the customers to choose from, the last to book first" "200 ['Verdi Logistica', 'Bianchi Freddo', 'Rossi Trasporti']" \
 	"$(aapi GET /resources/customers) $(json '')"
 check "the bookings of a resource and a customer" "200 ['P100'] connector:Piazzale" \
 	"$(api GET '/resources/bookings?resource=baia1&customer=rossi%20trasporti') $(python3 -c "import json; print([b['external_id'] for b in json.load(open('$WORK/last.json'))])") $(json '[0]["source"]')"

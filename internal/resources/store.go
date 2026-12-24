@@ -697,7 +697,7 @@ func updateResource(ctx context.Context, tx *sql.Tx, org, id int, r *Resource, a
 		return err
 	}
 	if tag != nil && (r.CommandTagID == nil || *r.CommandTagID != *tag) {
-		if err := was.undo("before giving it another command tag"); err != nil {
+		if err = was.undo("before giving it another command tag"); err != nil {
 			return err
 		}
 	}
@@ -771,7 +771,7 @@ func (st *Store) DeleteResource(ctx context.Context, org, id int) error {
 		if err != nil {
 			return err
 		}
-		if err := h.undo("before deleting it"); err != nil {
+		if err = h.undo("before deleting it"); err != nil {
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `DELETE FROM resources WHERE id = $1`, id)
