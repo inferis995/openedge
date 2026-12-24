@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter } from 'react-router-dom'
 import './index.css'
-import './i18n'
+import { i18nReady } from './i18n'
 import App from './App.tsx'
 import { ErrorBoundary } from './components/ErrorBoundary.tsx'
 import { consumeSSOToken } from './lib/ssoBootstrap'
@@ -28,14 +28,18 @@ const queryClient = new QueryClient({
 
 const rootEl = document.getElementById('root');
 if (!rootEl) throw new Error('missing #root element');
-createRoot(rootEl).render(
-    <StrictMode>
-        <ErrorBoundary>
-            <QueryClientProvider client={queryClient}>
-                <BrowserRouter>
-                    <App />
-                </BrowserRouter>
-            </QueryClientProvider>
-        </ErrorBoundary>
-    </StrictMode>,
-)
+// The strings of the interface are a file of their own (src/i18n). Without them,
+// the page is still better than a blank one.
+void i18nReady.finally(() => {
+    createRoot(rootEl).render(
+        <StrictMode>
+            <ErrorBoundary>
+                <QueryClientProvider client={queryClient}>
+                    <BrowserRouter>
+                        <App />
+                    </BrowserRouter>
+                </QueryClientProvider>
+            </ErrorBoundary>
+        </StrictMode>,
+    );
+});

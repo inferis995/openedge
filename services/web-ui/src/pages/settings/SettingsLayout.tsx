@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
@@ -7,6 +7,7 @@ import {
 } from '@/components/layout/navigation';
 import { useNavigation } from '@/hooks/useNavigation';
 import { PageErrorBoundary } from '@/components/ErrorBoundary';
+import PageLoading from '@/components/PageLoading';
 import { SettingsAreaProvider } from '@/components/settings/SettingsPageHeader';
 
 /**
@@ -79,7 +80,9 @@ export default function SettingsLayout() {
             <div className="min-w-0 max-w-6xl space-y-6" data-settings-content>
                 <SettingsAreaProvider>
                     <PageErrorBoundary resetKey={pathname}>
-                        <Outlet />
+                        <Suspense fallback={<PageLoading />}>
+                            <Outlet />
+                        </Suspense>
                     </PageErrorBoundary>
                 </SettingsAreaProvider>
             </div>
