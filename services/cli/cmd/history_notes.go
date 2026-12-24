@@ -99,7 +99,7 @@ func newNotesListCmd() *cobra.Command {
 
 // noteTags are the names of the tags some notes are about.
 func noteTags(ctx context.Context, client *api.Client, notes []trendNote) (map[int]string, error) {
-	seen, names := map[int]bool{}, map[int]string{}
+	seen := map[int]bool{}
 	var ids []int
 	for _, n := range notes {
 		if n.TagID != nil && !seen[*n.TagID] {
@@ -108,16 +108,17 @@ func noteTags(ctx context.Context, client *api.Client, notes []trendNote) (map[i
 		}
 	}
 	if len(ids) == 0 {
-		return names, nil
+		return nil, nil
 	}
 	rows, err := listTagRows(ctx, client, url.Values{"tag_ids": {joinIDs(ids)}})
 	if err != nil {
 		return nil, err
 	}
-	for _, t := range rows.Tags {
-		names[t.ID] = t.Name
+	tags := make([]*history.Tag, len(rows.Tags))
+	for i, t := range rows.Tags {
+		tags[i] = &history.Tag{ID: t.ID, Name: t.Name, Path: t.Path}
 	}
-	return names, nil
+	return shortNames(tags), nil
 }
 
 func printNotes(w io.Writer, notes []trendNote, names map[int]string, loc *time.Location) {

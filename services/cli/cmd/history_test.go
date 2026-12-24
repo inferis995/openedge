@@ -383,6 +383,12 @@ func TestHistoryStats(t *testing.T) {
 	if strings.Contains(out, "at the same time") {
 		t.Errorf("a correlation that is not known has no lag:\n%s", out)
 	}
+	core.reply["/api/history/analysis"] = answerJSON(history.Report{TZ: "UTC", Tags: []*history.Analysis{{Tag: livelloA}, {Tag: livelloB}},
+		Correlations: []history.Correlation{{A: 20, B: 21, R: 1, BestR: 1}}})
+	if out, err = try(t, newHistoryStatsCmd(), "20", "21"); err != nil {
+		t.Fatal(err)
+	}
+	wants(t, out, "Sede / Reparto / plc1 / livello ~ Sede / Reparto / plc2 / livello")
 
 	if _, err := try(t, newHistoryStatsCmd(), "1", "--above", "80,90", "--below", "-5"); err != nil {
 		t.Fatal(err)

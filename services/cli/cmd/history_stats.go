@@ -110,10 +110,10 @@ func fetchReport(ctx context.Context, client *api.Client, ids []int, p period, l
 }
 
 func printReport(w io.Writer, rep *history.Report, details bool) {
-	loc := zoneOf(rep.TZ)
+	loc, names := zoneOf(rep.TZ), reportNames(rep)
 	_, _ = fmt.Fprintln(w, periodLine(rep.Start, rep.End, loc))
 	if !details {
-		printComparison(w, rep)
+		printComparison(w, rep, names)
 	}
 	for _, a := range rep.Tags {
 		if details {
@@ -121,8 +121,8 @@ func printReport(w io.Writer, rep *history.Report, details bool) {
 		}
 		printStates(w, a, !details)
 	}
-	printLimits(w, rep.Tags)
-	printCorrelations(w, rep)
+	printLimits(w, rep.Tags, names)
+	printCorrelations(w, rep, names)
 }
 
 // usable is the part of the time with a value, the first thing to look at: an
@@ -135,14 +135,14 @@ func usable(a *history.Analysis) string {
 	return s
 }
 
-func printComparison(w io.Writer, rep *history.Report) {
+func printComparison(w io.Writer, rep *history.Report, names map[int]string) {
 	t := newTable("TAG", "UNIT", ">AVERAGE", ">MIN", ">MAX", ">STD DEV", ">CHANGE", ">READINGS", ">TIME WITH A VALUE")
 	for _, a := range rep.Tags {
 		if a.Discrete() {
 			continue // in its own table of states
 		}
 		d := a.Decimals
-		t.row(a.Name, a.Unit, figure(a.Average, d), figure(a.Min, d), figure(a.Max, d), figure(a.StdDev, d), figure(a.Delta, d),
+		t.row(names[a.ID], a.Unit, figure(a.Average, d), figure(a.Min, d), figure(a.Max, d), figure(a.StdDev, d), figure(a.Delta, d),
 			strconv.FormatInt(a.Readings, 10), usable(a))
 	}
 	if len(t.rows) > 0 {
@@ -253,11 +253,11 @@ func printStates(w io.Writer, a *history.Analysis, title bool) {
 	t.write(w, "  ")
 }
 
-func printLimits(w io.Writer, tags []*history.Analysis) {
+func printLimits(w io.Writer, tags []*history.Analysis, names map[int]string) {
 	t := newTable("TAG", "LIMIT", ">VALUE", ">TIME BEYOND", ">%", ">TIMES", ">LONGEST")
 	for _, a := range tags {
 		for _, l := range a.Limits {
-			t.row(a.Name, l.Name, withUnit(plain(l.Value), a.Unit), lasting(seconds(l.Seconds)), percent(l.Percent), strconv.Itoa(l.Times), lasting(seconds(l.Longest)))
+			t.row(names[a.ID], l.Name, withUnit(plain(l.Value), a.Unit), lasting(seconds(l.Seconds)), percent(l.Percent), strconv.Itoa(l.Times), lasting(seconds(l.Longest)))
 		}
 	}
 	if len(t.rows) > 0 {
@@ -266,13 +266,9 @@ func printLimits(w io.Writer, tags []*history.Analysis) {
 	}
 }
 
-func printCorrelations(w io.Writer, rep *history.Report) {
+func printCorrelations(w io.Writer, rep *history.Report, names map[int]string) {
 	if len(rep.Correlations) == 0 {
 		return
-	}
-	names := map[int]string{}
-	for _, a := range rep.Tags {
-		names[a.ID] = a.Name
 	}
 	t := newTable("CORRELATION", ">R", ">BEST R", "WHEN")
 	for _, c := range rep.Correlations {

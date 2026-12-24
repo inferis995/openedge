@@ -750,13 +750,12 @@ func toolAnalyzeHistory(ctx context.Context, client *api.Client, a askedArgs) (i
 	}
 	loc := zoneOf(rep.TZ)
 	tags := make([]map[string]interface{}, len(rep.Tags))
-	names := map[int]string{}
 	for i, t := range rep.Tags {
-		tags[i], names[t.ID] = shapeAnalysis(t, loc, boolArg(a, "histogram")), t.Name
+		tags[i] = shapeAnalysis(t, loc, boolArg(a, "histogram"))
 	}
 	out := map[string]interface{}{"start": iso(rep.Start, loc), "end": iso(rep.End, loc), "tz": rep.TZ, "tags": tags}
 	if len(rep.Correlations) > 0 {
-		pairs := make([]map[string]interface{}, len(rep.Correlations))
+		names, pairs := reportNames(rep), make([]map[string]interface{}, len(rep.Correlations))
 		for i, c := range rep.Correlations {
 			pairs[i] = map[string]interface{}{"a": names[c.A], "b": names[c.B], "r": number(c.R, 0), "best_r": number(c.BestR, 0),
 				"best_when": lagWords(names[c.A], names[c.B], c)}

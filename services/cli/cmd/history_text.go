@@ -200,6 +200,29 @@ func sourceWords(source string) string {
 	return source
 }
 
+// shortNames are the names of some tags; those that share one, as the same
+// measure of two machines, have their path too.
+func shortNames(tags []*history.Tag) map[int]string {
+	same, names := map[string]int{}, make(map[int]string, len(tags))
+	for _, t := range tags {
+		same[t.Name]++
+	}
+	for _, t := range tags {
+		if names[t.ID] = t.Name; same[t.Name] > 1 {
+			names[t.ID] = t.Path + " / " + t.Name
+		}
+	}
+	return names
+}
+
+func reportNames(rep *history.Report) map[int]string {
+	tags := make([]*history.Tag, len(rep.Tags))
+	for i, a := range rep.Tags {
+		tags[i] = a.Tag
+	}
+	return shortNames(tags)
+}
+
 // tagTitle names a tag: name, id, unit, where it is.
 func tagTitle(t *history.Tag) string {
 	s := ColorBold + t.Name + ColorReset + "  (tag " + strconv.Itoa(t.ID)
