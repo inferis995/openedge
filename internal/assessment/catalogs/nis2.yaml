@@ -5,9 +5,11 @@
 # Art. 21(2)); the National Framework (FNCS 2025, aligned to NIST CSF 2.0) is
 # referenced by category only: the ACN determinations organize their baseline
 # measures by function, category and subcategory of that framework, and their
-# requirement codes are not reproduced here (see notes and sources).
+# requirements have a catalog of their own, acn_base.yaml.
+#
+# 2026.2: score_note says that the score does not measure the ACN baseline.
 key: nis2
-version: "2026.1"
+version: "2026.2"
 zone_scoped: false
 name:
   it: "NIS2 — misure di gestione del rischio e notifica (Dir. UE 2022/2555, D.Lgs. 138/2024)"
@@ -16,8 +18,11 @@ description:
   it: "Governance (art. 20), le dieci misure dell'art. 21(2) lettere a)–j), la notifica degli incidenti significativi (art. 23) e gli adempimenti del recepimento italiano, lette per un'azienda con impianti industriali."
   en: "Governance (Art. 20), the ten measures of Art. 21(2)(a)–(j), significant-incident reporting (Art. 23) and the Italian transposition's duties, read for a company running industrial plants."
 notes:
-  it: "Strumento di supporto all'assessment, non parere legale. I riferimenti agli articoli della Direttiva sono verificati sul testo ufficiale; la numerazione dei commi del D.Lgs. 138/2024 e la corrispondenza puntuale con i requisiti delle determinazioni ACN (n. 164179/2025, sostituita/affinata dalla n. 379907/2025, applicabile dal 15/01/2026) vanno verificate sul testo vigente: dove il catalogo non è certo lo segnala come «da verificare». Il Framework nazionale è citato per categoria (codici NIST CSF 2.0)."
-  en: "An assessment aid, not legal advice. References to the Directive's articles were checked against the official text; the paragraph numbering of D.Lgs. 138/2024 and the exact correspondence with the requirements of the ACN determinations (no. 164179/2025, refined by no. 379907/2025, applicable from 15 Jan 2026) must be checked against the text in force: where the catalog is not certain it says «to verify». The National Framework is cited by category (NIST CSF 2.0 codes)."
+  it: "Strumento di supporto all'assessment, non parere legale. I riferimenti agli articoli della Direttiva sono verificati sul testo ufficiale; la numerazione dei commi del D.Lgs. 138/2024 e la corrispondenza puntuale con i requisiti delle determinazioni ACN (n. 164179/2025, sostituita/affinata dalla n. 379907/2025, applicabile dal 15/01/2026) vanno verificate sul testo vigente: dove il catalogo non è certo lo segnala come «da verificare». I requisiti delle misure di base ACN, uno per uno, sono nel catalogo «acn_base». Il Framework nazionale è citato per categoria (codici NIST CSF 2.0)."
+  en: "An assessment aid, not legal advice. References to the Directive's articles were checked against the official text; the paragraph numbering of D.Lgs. 138/2024 and the exact correspondence with the requirements of the ACN determinations (no. 164179/2025, refined by no. 379907/2025, applicable from 15 Jan 2026) must be checked against the text in force: where the catalog is not certain it says «to verify». The requirements of the ACN baseline measures, one by one, are in the catalog «acn_base». The National Framework is cited by category (NIST CSF 2.0 codes)."
+score_note:
+  it: "Il punteggio NIS2 riassume le risposte a questo questionario: non misura il rispetto delle misure di sicurezza di base ACN (determinazione n. 379907/2025). Per quello c'è il catalogo «ACN — misure di sicurezza di base», un requisito per domanda."
+  en: "The NIS2 score sums up the answers to this questionnaire: it does not measure compliance with the ACN baseline security measures (determination no. 379907/2025). For that there is the catalog «ACN — baseline security measures», one question per requirement."
 sources:
   - key: nis2
     title: "Directive (EU) 2022/2555 (NIS2), OJ L 333, 27.12.2022"

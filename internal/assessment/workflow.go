@@ -372,9 +372,17 @@ func (s *Store) Reassess(ctx context.Context, org int, id int64, a *Actor) (*Ass
 	}
 	in := &CreateInput{Title: reassessTitle(prev.Title, prev.Language), Scope: prev.Scope, Method: prev.Method, Language: prev.Language,
 		Assessors: prev.Assessors, LeadUserID: prev.LeadUserID}
+	// The entity type is the one the organization records now (it may have
+	// been classified again since); without one, the previous assessment's.
+	if in.EntityType, err = s.EntityType(ctx, org); err != nil {
+		return nil, err
+	}
 	for _, f := range oldFws {
 		if _, ok := Get(f.Key); ok {
 			in.Frameworks = append(in.Frameworks, f.Key)
+		}
+		if in.EntityType == "" {
+			in.EntityType = f.EntityType
 		}
 	}
 	for zi := range oldZones {
