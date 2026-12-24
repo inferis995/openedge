@@ -130,6 +130,8 @@ CREATE TABLE IF NOT EXISTS tag_history (
     tag_id INT NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
     value FLOAT8,
     source VARCHAR(20) DEFAULT 'mqtt',
+    quality SMALLINT NOT NULL DEFAULT 0,
+    text_value TEXT,
     PRIMARY KEY (time, id)
 );
 
@@ -167,11 +169,15 @@ SELECT add_compression_policy('tag_history', INTERVAL '7 days', if_not_exists =>
 -- policy here.
 
 COMMENT ON TABLE tag_history IS 'TimescaleDB hypertable: Time-series historian with automatic compression';
-COMMENT ON COLUMN tag_history.value IS 'Actual tag value. NULL = offline/bad-quality marker (source=''offline'') that the query layer turns into a chart gap.';
+COMMENT ON COLUMN tag_history.value IS 'The reading, in engineering units. NULL when it was bad (or the gateway offline): the last good value ends there.';
+COMMENT ON COLUMN tag_history.quality IS '0 good, 1 uncertain, 2 bad';
+COMMENT ON COLUMN tag_history.text_value IS 'The value of a STRING tag';
 
 -- ============================================================================
 -- CONTINUOUS AGGREGATES (Trend Performance)
 -- ============================================================================
+-- Their columns are also in internal/db/history.go, which makes them on a
+-- database that has older ones. Keep the two alike.
 
 -- 1-minute aggregate
 CREATE MATERIALIZED VIEW IF NOT EXISTS tag_history_1m
@@ -182,9 +188,14 @@ SELECT
     AVG(value) AS avg_value,
     MIN(value) AS min_value,
     MAX(value) AS max_value,
+    FIRST(value, time) AS first_value,
     LAST(value, time) AS last_value,
+    MIN(time) AS first_time,
+    MAX(time) AS last_time,
     COUNT(*) AS sample_count,
-    0 AS quality
+    COUNT(value) AS good_count,
+    COUNT(*) FILTER (WHERE quality = 1) AS uncertain_count,
+    SUM(value * value) AS sum_sq
 FROM tag_history
 GROUP BY bucket, tag_id
 WITH NO DATA;
@@ -208,9 +219,14 @@ SELECT
     AVG(value) AS avg_value,
     MIN(value) AS min_value,
     MAX(value) AS max_value,
+    FIRST(value, time) AS first_value,
     LAST(value, time) AS last_value,
+    MIN(time) AS first_time,
+    MAX(time) AS last_time,
     COUNT(*) AS sample_count,
-    0 AS quality
+    COUNT(value) AS good_count,
+    COUNT(*) FILTER (WHERE quality = 1) AS uncertain_count,
+    SUM(value * value) AS sum_sq
 FROM tag_history
 GROUP BY bucket, tag_id
 WITH NO DATA;
@@ -234,9 +250,14 @@ SELECT
     AVG(value) AS avg_value,
     MIN(value) AS min_value,
     MAX(value) AS max_value,
+    FIRST(value, time) AS first_value,
     LAST(value, time) AS last_value,
+    MIN(time) AS first_time,
+    MAX(time) AS last_time,
     COUNT(*) AS sample_count,
-    0 AS quality
+    COUNT(value) AS good_count,
+    COUNT(*) FILTER (WHERE quality = 1) AS uncertain_count,
+    SUM(value * value) AS sum_sq
 FROM tag_history
 GROUP BY bucket, tag_id
 WITH NO DATA;
