@@ -175,6 +175,39 @@ func TestRedirectRechecked(t *testing.T) {
 	}
 }
 
+// The same server answered on https, or by the port it already had, is not
+// another one.
+func TestARedirectToHTTPSKeepsTheKey(t *testing.T) {
+	for _, c := range []struct {
+		from, to string
+		kept     bool
+	}{
+		{"http://pms.example.com/api", "https://pms.example.com/api", true},
+		{"http://pms.example.com:80/api", "https://PMS.example.com:443/api", true},
+		{"https://pms.example.com/api", "https://pms.example.com:443/v2", true},
+		{"https://pms.example.com/api", "http://pms.example.com/api", false},
+		{"http://pms.example.com:8080/api", "https://pms.example.com/api", false},
+		{"https://pms.example.com/api", "https://pms.example.com:8443/api", false},
+		{"https://pms.example.com/api", "https://pms.example.net/api", false},
+	} {
+		first, err := http.NewRequestWithContext(context.Background(), http.MethodGet, c.from, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		next, err := http.NewRequestWithContext(context.Background(), http.MethodGet, c.to, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		next.Header.Set("Authorization", "Bearer k3y")
+		if err := checkRedirect(next, []*http.Request{first}); err != nil {
+			t.Fatal(err)
+		}
+		if kept := next.Header.Get("Authorization") != ""; kept != c.kept {
+			t.Errorf("%s to %s: key kept %v, want %v", c.from, c.to, kept, c.kept)
+		}
+	}
+}
+
 // A redirect to another server goes without what was for the first one: a
 // key in a header of its own is not dropped by net/http.
 func TestRedirectElsewhereWithoutTheSecret(t *testing.T) {

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -207,15 +208,32 @@ func readAll(r io.Reader) ([]byte, error) {
 	return doc, err
 }
 
-// ParseCSV reads records from a CSV with a header row. bad are the lines that
-// cannot be read, each with its number: the others are.
-func ParseCSV(r io.Reader, delim rune, m Mapping) (out []Record, bad []error, err error) {
+// Sheet is what was read of a document: its records, the line each begins on
+// (in a CSV) and the lines that cannot be read, each with its number.
+type Sheet struct {
+	Records []Record
+	Lines   []int
+	Bad     []error
+}
+
+// place is where to look for a record.
+func (s *Sheet) place(i int) string {
+	if i < len(s.Lines) {
+		return fmt.Sprintf("line %d", s.Lines[i])
+	}
+	return fmt.Sprintf("record %d", i+1)
+}
+
+// ParseCSV reads records from a CSV with a header row. A file without the
+// column that names the bookings is refused: it is another file, or its
+// delimiter is another.
+func ParseCSV(r io.Reader, delim rune, m Mapping) (*Sheet, error) {
 	doc, err := readAll(r)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if !utf8.Valid(doc) {
-		return nil, nil, errors.New("the file is not in UTF-8: save it as \"CSV UTF-8\"")
+		return nil, errors.New("the file is not in UTF-8: save it as \"CSV UTF-8\"")
 	}
 	cr := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(doc, []byte("\ufeff"))))
 	cr.Comma = delim
@@ -224,27 +242,36 @@ func ParseCSV(r io.Reader, delim rune, m Mapping) (out []Record, bad []error, er
 	cr.TrimLeadingSpace = delim != '\t'
 	header, err := cr.Read()
 	if err != nil {
-		return nil, nil, fmt.Errorf("no header row: %w", err)
+		return nil, fmt.Errorf("no header row: %w", err)
 	}
 	idx := map[string]int{}
 	for i, h := range header {
 		idx[strings.ToLower(strings.TrimSpace(h))] = i
 	}
+	if id := m.record(func(col string) string {
+		if _, ok := idx[strings.ToLower(col)]; ok {
+			return col
+		}
+		return ""
+	}); id[FExternalID] == "" {
+		return nil, fmt.Errorf("no column %q (%s): the columns are %s. Check the mapping and the delimiter", m.col(FExternalID), FExternalID, quoted(header))
+	}
+	out := &Sheet{}
 	for {
 		row, err := cr.Read()
 		if errors.Is(err, io.EOF) {
-			return out, bad, nil
+			return out, nil
 		}
-		if len(out)+len(bad) >= MaxRecords {
-			return nil, nil, fmt.Errorf("more than %d records", MaxRecords)
+		if len(out.Records)+len(out.Bad) >= MaxRecords {
+			return nil, fmt.Errorf("more than %d records", MaxRecords)
 		}
 		var pe *csv.ParseError
 		if errors.As(err, &pe) {
-			bad = append(bad, fmt.Errorf("line %d: %w", pe.StartLine, pe.Err))
+			out.Bad = append(out.Bad, fmt.Errorf("line %d: %w", pe.StartLine, pe.Err))
 			continue
 		}
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		rec := m.record(func(col string) string {
 			i, ok := idx[strings.ToLower(col)]
@@ -254,12 +281,28 @@ func ParseCSV(r io.Reader, delim rune, m Mapping) (out []Record, bad []error, er
 			return strings.TrimSpace(row[i])
 		})
 		if len(rec) > 0 {
-			out = append(out, rec)
+			line, _ := cr.FieldPos(0)
+			out.Records, out.Lines = append(out.Records, rec), append(out.Lines, line)
 		}
 	}
 }
 
-// ParseJSON reads records from the array at itemsPath of a JSON document.
+// quoted is a list of names for a message, the first ones when they are many.
+func quoted(names []string) string {
+	const most = 20
+	out := make([]string, 0, most+1)
+	for i, n := range names {
+		if i == most {
+			out = append(out, "…")
+			break
+		}
+		out = append(out, strconv.Quote(truncate(strings.TrimSpace(n), 60)))
+	}
+	return strings.Join(out, ", ")
+}
+
+// ParseJSON reads records from the array at itemsPath of a JSON document. A
+// list in which no item has anything of the mapping's is refused.
 func ParseJSON(doc []byte, itemsPath string, m Mapping) ([]Record, error) {
 	var v interface{}
 	dec := json.NewDecoder(bytes.NewReader(doc))
@@ -290,6 +333,13 @@ func ParseJSON(doc []byte, itemsPath string, m Mapping) ([]Record, error) {
 		if len(rec) > 0 {
 			out = append(out, rec)
 		}
+	}
+	if len(list) > 0 && len(out) == 0 {
+		has := ""
+		if first, ok := list[0].(map[string]interface{}); ok && len(first) > 0 {
+			has = ": the first has " + quoted(slices.Sorted(maps.Keys(first)))
+		}
+		return nil, fmt.Errorf("none of the %d items has a key of the mapping%s", len(list), has)
 	}
 	return out, nil
 }
@@ -357,6 +407,8 @@ type Change struct {
 	// Set are the booking's fields the record carried: the others stay as
 	// they were.
 	Set map[string]bool
+	// startsThatDay: the planned start is a day alone.
+	startsThatDay bool
 }
 
 // Change reads the record, its local times in loc.
@@ -406,7 +458,7 @@ func (r Record) texts(c *Change, f *Format, _ *time.Location) error {
 			b.People = &n
 		}
 	}
-	if c.Set[FStatus] {
+	if b.Status != "" {
 		b.Cancelled = oneOf(b.Status, f.CancelValues, cancelled)
 		c.Set[FCancelled] = true
 	}
@@ -451,6 +503,7 @@ func (r Record) times(c *Change, f *Format, loc *time.Location) error {
 		{FStart, FEstimatedStart, FActualStart, &b.Start, &b.EstimatedStart, &b.ActualStart, nil},
 		{FEnd, FEstimatedEnd, FActualEnd, &b.End, &b.EstimatedEnd, &b.ActualEnd, &b.Start},
 	} {
+		planDay := false // all that is planned is a day
 		for _, t := range []struct {
 			field string
 			dest  **time.Time
@@ -463,21 +516,37 @@ func (r Record) times(c *Change, f *Format, loc *time.Location) error {
 				c.Set[t.field] = true
 				continue
 			}
-			on := around{date: date, near: *side.plan, end: side.after != nil}
-			if on.near == nil && on.end {
+			on := around{date: date, plan: *side.plan, planDay: planDay, end: side.after != nil}
+			if on.plan == nil && on.end {
 				on.after = *side.after
 			}
-			at, err := f.readTime(v, &on, loc)
+			at, day, err := f.readTime(v, &on, loc)
 			if err != nil {
 				return fmt.Errorf("%s: %v", fields[t.field], err)
 			}
 			if !at.IsZero() {
 				c.Set[t.field] = true
 				*t.dest = &at
+				planDay = planDay || day && t.field == side.planned
 			}
 		}
+		if planDay && side.after == nil {
+			c.startsThatDay = true
+		}
 	}
+	c.keepEnd()
 	return nil
+}
+
+// keepEnd has a booking planned to start on a day, at no hour, end when it is
+// planned to: arriving at an hour of that day is not being late, which would
+// put off its end.
+func (c *Change) keepEnd() {
+	b := &c.Booking
+	if c.startsThatDay && first(b.ActualStart, b.EstimatedStart) != nil && b.End != nil && first(b.ActualEnd, b.EstimatedEnd) == nil {
+		b.EstimatedEnd = b.End
+		c.Set[FEstimatedEnd] = true
+	}
 }
 
 // sides says which of the record's fields fills each of the booking's times:
@@ -591,51 +660,74 @@ func none(t time.Time) bool {
 }
 
 // around is what a time of the day, or a day alone, is read by: the
-// record's date, the planned time it belongs near to, the start it comes
-// after, and whether it is an end.
+// record's date, the planned time it belongs to (planDay: planned as a day
+// alone), the start it comes after, and whether it is an end.
 type around struct {
-	date, near, after *time.Time
-	end               bool
+	date, plan, after *time.Time
+	planDay, end      bool
+}
+
+// day is the one a time of the day is read on: the planned time's, else the
+// record's date.
+func (on *around) day(loc *time.Location) *time.Time {
+	switch {
+	case on.plan == nil:
+		return on.date
+	case !on.planDay:
+		d := on.plan.In(loc)
+		return &d
+	}
+	// A day alone is the midnight it begins or, for an end, ends with: its
+	// noon is surely in it.
+	half := 12 * time.Hour
+	if on.end {
+		half = -half
+	}
+	d := on.plan.Add(half).In(loc)
+	return &d
 }
 
 // readTime reads a time (the zero one: the cell says there is none): a full
 // date and time, a Unix time, a day alone, or a time of the day on the
-// record's date. A day alone is its midnight, for an end the midnight after
-// (to the 12th is the 12th included). A time of the day belongs to the day
-// that brings it within 12 hours of near, when given (an estimate of 00:20
-// for a start planned at 23:50 is the next day's), else to the day after when
-// it is not after after (a booking from 22:00 to 02:00).
-func (f *Format) readTime(s string, on *around, loc *time.Location) (time.Time, error) {
+// record's date. A day alone (day says so) is its midnight, for an end the
+// midnight after (to the 12th is the 12th included). A time of the day beside
+// a planned one belongs to the day that brings it within 12 hours of it (an
+// estimate of 00:20 for a start planned at 23:50 is the next day's), or to the
+// day planned when that is all there is; without one, to the record's date or
+// to the day after when it is not after after (a booking from 22:00 to 02:00).
+func (f *Format) readTime(s string, on *around, loc *time.Location) (at time.Time, day bool, _ error) {
 	own := []string{f.TimeLayout}
 	if f.DateLayout != "" {
 		own = append(own, f.DateLayout, f.DateLayout+" 15:04", f.DateLayout+" 15:04:05")
 	}
 	t, as, err := parseTime(s, own, loc)
 	if err != nil {
-		return time.Time{}, err
+		return time.Time{}, false, err
 	}
 	t = t.Truncate(time.Microsecond) // as they are stored
+	base := on.day(loc)
 	switch {
 	case as == aDay && on.end:
-		return time.Date(t.Year(), t.Month(), t.Day()+1, 0, 0, 0, 0, loc), nil
+		return time.Date(t.Year(), t.Month(), t.Day()+1, 0, 0, 0, 0, loc), true, nil
 	case as != aClock:
-		return t, nil
-	case on.date == nil:
-		return time.Time{}, fmt.Errorf("time %q without a date", s)
+		return t, as == aDay, nil
+	case base == nil:
+		return time.Time{}, false, fmt.Errorf("time %q without a date", s)
 	}
 	clock := func(days int) time.Time {
-		return time.Date(on.date.Year(), on.date.Month(), on.date.Day()+days, t.Hour(), t.Minute(), t.Second(), 0, loc)
+		return time.Date(base.Year(), base.Month(), base.Day()+days, t.Hour(), t.Minute(), t.Second(), 0, loc)
 	}
-	at := clock(0)
+	at = clock(0)
 	switch {
-	case on.near != nil && at.Before(on.near.Add(-12*time.Hour)):
+	case on.planDay:
+	case on.plan != nil && at.Before(on.plan.Add(-12*time.Hour)):
 		at = clock(1)
-	case on.near != nil && at.After(on.near.Add(12*time.Hour)):
+	case on.plan != nil && at.After(on.plan.Add(12*time.Hour)):
 		at = clock(-1)
 	case on.after != nil && !at.After(*on.after):
 		at = clock(1)
 	}
-	return at, nil
+	return at, false, nil
 }
 
 // Merge copies into b what the record carried. A side planned at another

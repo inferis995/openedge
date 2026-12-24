@@ -96,9 +96,9 @@ func (f *fix) state(id int) string {
 // book imports CSV lines under the fields' own names.
 func (f *fix) book(lines ...string) *ImportResult {
 	f.t.Helper()
-	recs, _, err := ParseCSV(strings.NewReader("external_id;resource;customer;people;start;end;estimated_start;cancelled\n"+strings.Join(lines, "\n")), ';', nil)
+	sheet, err := ParseCSV(strings.NewReader("external_id;resource;customer;people;start;end;estimated_start;cancelled\n"+strings.Join(lines, "\n")), ';', nil)
 	f.must(err)
-	res, err := f.st.Import(f.ctx, 1, recs, &Format{}, "test")
+	res, err := f.st.Import(f.ctx, 1, sheet.Records, &Format{}, "test")
 	f.must(err)
 	return res
 }
@@ -255,6 +255,24 @@ func TestImportAgainAfterAnotherLength(t *testing.T) {
 }
 
 // The codes no resource has are told: bookings for them switch nothing on.
+// The note on a wrong row says where it is in the file, in a list from a
+// program which one it is.
+func TestTheNotesSayWhichRow(t *testing.T) {
+	f := newFix(t)
+	c, err := f.st.SaveConnector(f.ctx, 1, 0, &ConnectorInput{Name: "Lista", Kind: "csv", Config: ConnectorConfig{Delimiter: ";"}})
+	f.must(err)
+	res, err := f.st.ImportCSV(f.ctx, 1, c, strings.NewReader("external_id;title;start\nA;x;"+f.t0(8, 0)+"\nB;il \"solito\";"+f.t0(9, 0)+"\n;;\nC;x;domani\n"))
+	f.must(err)
+	if len(res.Notes) != 2 || !strings.HasPrefix(res.Notes[0], "line 3: ") || !strings.HasPrefix(res.Notes[1], "line 5: C: start: ") {
+		t.Errorf("notes %q", res.Notes)
+	}
+	res, err = f.st.ImportJSON(f.ctx, 1, c, []byte(`[{"external_id":"A","start":"`+f.t0(8, 0)+`"},{"external_id":"C","start":"domani"}]`))
+	f.must(err)
+	if len(res.Notes) != 1 || !strings.HasPrefix(res.Notes[0], "record 2: C: start: ") {
+		t.Errorf("notes %q", res.Notes)
+	}
+}
+
 func TestImportNamesUnknownResources(t *testing.T) {
 	f := newFix(t)
 	f.resource(&Resource{Code: "SALA 1"})

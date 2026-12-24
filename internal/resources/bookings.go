@@ -128,27 +128,27 @@ const chunk = 1000
 // Import stores records as bookings: new ones created, known ones updated in
 // the fields the records carry, the same records again changing nothing.
 func (st *Store) Import(ctx context.Context, org int, recs []Record, f *Format, source string) (*ImportResult, error) {
-	return st.importAll(ctx, org, recs, nil, f, source)
+	return st.importAll(ctx, org, &Sheet{Records: recs}, f, source)
 }
 
-// importAll is Import, with the records that could not be read told in
-// the result.
-func (st *Store) importAll(ctx context.Context, org int, recs []Record, unread []error, f *Format, source string) (*ImportResult, error) {
+// importAll is Import, with the lines that could not be read told in the
+// result.
+func (st *Store) importAll(ctx context.Context, org int, sheet *Sheet, f *Format, source string) (*ImportResult, error) {
 	s, err := st.GetSettings(ctx, org)
 	if err != nil {
 		return nil, err
 	}
-	res := &ImportResult{Records: len(recs) + len(unread)}
-	for _, e := range unread {
+	res := &ImportResult{Records: len(sheet.Records) + len(sheet.Bad)}
+	for _, e := range sheet.Bad {
 		res.fail("%v", e)
 	}
 	byID := map[string][]*Change{}
 	named := map[string]bool{}
 	var ids []string
-	for i, r := range recs {
+	for i, r := range sheet.Records {
 		c, bad := r.Change(f, s.Location())
 		if bad != nil {
-			res.fail("record %d: %v", i+1, bad)
+			res.fail("%s: %v", sheet.place(i), bad)
 			continue
 		}
 		id := c.Booking.ExternalID

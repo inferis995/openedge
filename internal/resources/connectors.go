@@ -238,12 +238,12 @@ func (st *Store) ImportCSV(ctx context.Context, org int, c *Connector, body io.R
 	if err != nil {
 		return nil, invalid("%v", err)
 	}
-	recs, bad, err := ParseCSV(body, delim, c.Mapping)
+	sheet, err := ParseCSV(body, delim, c.Mapping)
 	if err != nil {
 		st.logRun(ctx, c, nil, err)
 		return nil, invalid("%v", err)
 	}
-	res, err := st.importAll(ctx, org, recs, bad, &c.Config.Format, c.source())
+	res, err := st.importAll(ctx, org, sheet, &c.Config.Format, c.source())
 	st.logRun(ctx, c, res, err)
 	return res, err
 }

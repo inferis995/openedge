@@ -498,7 +498,7 @@ func checkRedirect(req *http.Request, via []*http.Request) error {
 	if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
 		return &BlockedError{Host: req.URL.Host, Reason: "a redirect to a URL that is not http(s)"}
 	}
-	if from := via[0].URL; req.URL.Scheme != from.Scheme || req.URL.Host != from.Host {
+	if !sameServer(via[0].URL, req.URL) {
 		for h := range req.Header {
 			if !public[h] {
 				req.Header.Del(h)
@@ -506,6 +506,22 @@ func checkRedirect(req *http.Request, via []*http.Request) error {
 		}
 	}
 	return nil
+}
+
+// sameServer says whether a redirect stays on the server it was asked: the
+// same host and port, or the same host's https in place of its http.
+func sameServer(from, to *url.URL) bool {
+	port := func(u *url.URL) string {
+		if p := u.Port(); p != "" {
+			return p
+		}
+		return map[string]string{"http": "80", "https": "443"}[u.Scheme]
+	}
+	if !strings.EqualFold(from.Hostname(), to.Hostname()) {
+		return false
+	}
+	return from.Scheme == to.Scheme && port(from) == port(to) ||
+		from.Scheme == "http" && port(from) == "80" && to.Scheme == "https" && port(to) == "443"
 }
 
 // public are the headers a redirect to another server keeps. Any other may

@@ -210,13 +210,13 @@ func TestFixedScheduleDays(t *testing.T) {
 // read turns a CSV into bookings through a mapping and a format.
 func read(t *testing.T, csv string, m Mapping, f *Format) ([]*Change, []error) {
 	t.Helper()
-	recs, bad, err := ParseCSV(strings.NewReader(csv), ';', m)
+	sheet, err := ParseCSV(strings.NewReader(csv), ';', m)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var out []*Change
-	errs := bad
-	for _, r := range recs {
+	errs := sheet.Bad
+	for _, r := range sheet.Records {
 		c, err := r.Change(f, rome)
 		if err != nil {
 			errs = append(errs, err)
@@ -435,7 +435,7 @@ func TestUnixTimes(t *testing.T) {
 		{"1785571200000", "", "2026-08-01T08:00:00Z"},
 		{"2026080110", "2006010215", "2026-08-01T08:00:00Z"},
 	} {
-		at, err := (&Format{TimeLayout: c.layout}).readTime(c.value, &around{}, rome)
+		at, _, err := (&Format{TimeLayout: c.layout}).readTime(c.value, &around{}, rome)
 		expect(t, c.value, words(at.UTC().Format(time.RFC3339), err), c.want+" <nil>")
 	}
 }
@@ -484,6 +484,27 @@ func TestTimesAsFeedsWriteThem(t *testing.T) {
 	}
 }
 
+// An hour beside a planned time is of the planned time's day, whatever the
+// row's date is and even when all that is planned is a day.
+func TestAnHourBesideThePlannedTime(t *testing.T) {
+	m := Mapping{FExternalID: "id", FDate: "g", FStart: "s", FEnd: "e", FEstimatedStart: "es", FActualEnd: "ae"}
+	for _, c := range []struct{ what, row, want string }{
+		{"a day planned, the hour of arrival", "14/12/2026;14/12/2026;16/12/2026;15:00;", "14/12 15:00 17/12 00:00"},
+		{"to a day included, gone in its morning", "16/12/2026;14/12/2026;16/12/2026;;10:30", "14/12 00:00 16/12 10:30"},
+		{"days after the row's date", "14/12/2026;14/12/2026 14:00;17/12/2026 11:00;;10:30", "14/12 14:00 17/12 10:30"},
+		{"no date in the row", ";14/12/2026 23:50;15/12/2026 08:00;00:20;07:55", "15/12 00:20 15/12 07:55"},
+		{"past midnight", "14/12/2026;14/12/2026 09:00;14/12/2026 23:30;;00:10", "14/12 09:00 15/12 00:10"},
+	} {
+		cs, errs := read(t, "id;g;s;e;es;ae\nA;"+c.row+"\n", m, &Format{})
+		if len(errs) > 0 || len(cs) != 1 {
+			t.Errorf("%s: %v", c.what, errs)
+			continue
+		}
+		from, to := cs[0].Booking.Occupied(time.Hour)
+		expect(t, c.what, from.In(rome).Format("02/01 15:04 ")+to.In(rome).Format("02/01 15:04"), c.want)
+	}
+}
+
 // What another system writes for "no time" is an empty cell.
 func TestTimesThatMeanNone(t *testing.T) {
 	for _, v := range []string{"0001-01-01T00:00:00Z", "0001-01-01T00:00:00", "1900-01-01 00:00:00", "01/01/1900", "1970-01-01T00:00:00Z",
@@ -528,6 +549,50 @@ func TestTimesOutOfReach(t *testing.T) {
 	}
 }
 
+// A document whose columns are not the mapping's is refused, not read as one
+// without bookings.
+func TestTheWrongDocumentIsRefused(t *testing.T) {
+	joined := Mapping{FExternalID: "targa+data"}
+	for _, c := range []struct {
+		what, csv string
+		m         Mapping
+		want      string
+	}{
+		{"the wrong delimiter", "external_id,resource,start\nA,SALA 1,2026-06-10 09:00\n", nil, `no column "external_id" (external_id): the columns are "external_id,resource,start"`},
+		{"a line before the header", "sep=;\nexternal_id;start\nA;2026-06-10 09:00\n", nil, `no column "external_id"`},
+		{"one of the columns joined", "Targa;Giorno\nAB123;2026-06-10\n", joined, `no column "targa+data"`},
+		{"both, in capitals", "TARGA;DATA\nAB123;2026-06-10\n", joined, ""},
+		{"nothing but the header", "external_id;start\n", nil, ""},
+	} {
+		_, err := ParseCSV(strings.NewReader(c.csv), ';', c.m)
+		if got := fmt.Sprint(err); c.want == "" && err != nil || !strings.Contains(got, c.want) {
+			t.Errorf("%s: %v, want %q", c.what, err, c.want)
+		}
+	}
+	for doc, want := range map[string]string{
+		`[{"Code":"A","From":"2026-06-10"},{"Code":"B"}]`: `none of the 2 items has a key of the mapping: the first has "Code", "From"`,
+		`["A"]`: "none of the 1 items", `[]`: "", `[{"x":1},{"code":"B"}]`: "",
+	} {
+		_, err := ParseJSON([]byte(doc), "", Mapping{FExternalID: "code", FStart: "from"})
+		if got := fmt.Sprint(err); want == "" && err != nil || !strings.Contains(got, want) {
+			t.Errorf("%s: %v, want %q", doc, err, want)
+		}
+	}
+}
+
+// Emptying the status says nothing of the cancellation.
+func TestAnEmptyStatusCancelsNothingAndGivesNothingBack(t *testing.T) {
+	for v, want := range map[string]string{"": "true", "confermata": "false", "annullata": "true"} {
+		c, err := Record{FExternalID: "A", FStart: "2026-06-10 09:00", FStatus: v}.Change(&Format{}, rome)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := Booking{ExternalID: "A", Status: "disdetta", Cancelled: true}
+		c.Merge(&b)
+		expect(t, "a cancelled booking, status now \""+v+"\"", words(b.Cancelled, b.Status == v), want+" true")
+	}
+}
+
 // A cancelled column says yes or no in the usual words: any other word is
 // told, not taken for a yes.
 func TestCancelledWords(t *testing.T) {
@@ -545,19 +610,20 @@ func TestCancelledWords(t *testing.T) {
 // A file is read line by line: one that cannot be is told with its number,
 // the others go in, and an empty cell of a tab-separated file stays empty.
 func TestCSVLines(t *testing.T) {
-	recs, bad, err := ParseCSV(strings.NewReader("\ufeff\"id\";title;start\nA;Riunione;2026-06-10 09:00\nB;il \"solito\" gruppo;2026-06-10 10:00\nC;x;2026-06-10 11:00\n"), ';',
+	sheet, err := ParseCSV(strings.NewReader("\ufeff\"id\";title;start\nA;Riunione;2026-06-10 09:00\nB;il \"solito\" gruppo;2026-06-10 10:00\n;;\nC;x;2026-06-10 11:00\n"), ';',
 		Mapping{FExternalID: "id"})
-	if err != nil || len(recs) != 2 || len(bad) != 1 {
-		t.Fatalf("%v %v %v", recs, bad, err)
+	if err != nil || len(sheet.Records) != 2 || len(sheet.Bad) != 1 {
+		t.Fatalf("%+v %v", sheet, err)
 	}
-	expect(t, "the first and the last", words(recs[0][FExternalID], recs[1][FExternalID]), "A C")
-	expect(t, "the bad line", strings.HasPrefix(bad[0].Error(), "line 3: "), "true")
-	recs, _, err = ParseCSV(strings.NewReader("external_id\ttitle\tcustomer\tstart\nA\t\tRossi\t2026-06-10 09:00\n"), '\t', nil)
+	expect(t, "the first and the last", words(sheet.Records[0][FExternalID], sheet.Records[1][FExternalID], sheet.Lines), "A C [2 5]")
+	expect(t, "the bad line", strings.HasPrefix(sheet.Bad[0].Error(), "line 3: "), "true")
+	sheet, err = ParseCSV(strings.NewReader("external_id\ttitle\tcustomer\tstart\nA\t\tRossi\t2026-06-10 09:00\n"), '\t', nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	expect(t, "tabs", words(recs[0][FTitle] == "", recs[0][FCustomer], recs[0][FStart]), "true Rossi 2026-06-10 09:00")
-	_, _, err = ParseCSV(strings.NewReader("external_id;customer\nA;Universit\xe0\n"), ';', nil)
+	tabs := sheet.Records[0]
+	expect(t, "tabs", words(tabs[FTitle] == "", tabs[FCustomer], tabs[FStart]), "true Rossi 2026-06-10 09:00")
+	_, err = ParseCSV(strings.NewReader("external_id;customer\nA;Universit\xe0\n"), ';', nil)
 	expect(t, "Latin-1", strings.Contains(fmt.Sprint(err), "UTF-8"), "true")
 	if _, err = (Record{FExternalID: "A\x00", FStart: "2026-06-10 09:00"}).Change(&Format{}, rome); err == nil {
 		t.Error("a zero byte: accepted")
