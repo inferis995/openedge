@@ -478,7 +478,7 @@ func runAutoMigrations(db *sql.DB) error {
 			code TEXT NOT NULL UNIQUE,
 			loss_pillar TEXT NOT NULL CHECK (loss_pillar IN ('availability','performance','quality')),
 			display_label TEXT NOT NULL,
-			color TEXT DEFAULT '#888888'
+			color TEXT DEFAULT '#8A9598'
 		)`,
 	}
 	for _, stmt := range oeeHistoryTables {
@@ -552,12 +552,12 @@ func runAutoMigrations(db *sql.DB) error {
 	// del commit 3 ma le creiamo già ora — niente downside e schema completo.
 	lossSeed := `
 	INSERT INTO oee_loss_categories (code, loss_pillar, display_label, color) VALUES
-		('breakdown',         'availability', 'Guasti / fermi non pianificati', '#dc2626'),
-		('setup',             'availability', 'Cambio formato / setup',         '#f59e0b'),
-		('minor_stop',        'performance',  'Micro-fermi (< 5 min)',          '#fbbf24'),
-		('reduced_speed',     'performance',  'Velocità ridotta / rallentamenti', '#f97316'),
-		('startup_defect',    'quality',      'Scarti di avvio',                '#a855f7'),
-		('production_defect', 'quality',      'Scarti di produzione',           '#ec4899')
+		('breakdown',         'availability', 'Guasti / fermi non pianificati', '#0074B9'),
+		('setup',             'availability', 'Cambio formato / setup',         '#D57113'),
+		('minor_stop',        'performance',  'Micro-fermi (< 5 min)',          '#00A692'),
+		('reduced_speed',     'performance',  'Velocità ridotta / rallentamenti', '#64399D'),
+		('startup_defect',    'quality',      'Scarti di avvio',                '#835A00'),
+		('production_defect', 'quality',      'Scarti di produzione',           '#AF4687')
 	ON CONFLICT (code) DO NOTHING;`
 	if _, err := db.Exec(lossSeed); err != nil {
 		log.Printf("Warning: failed to seed loss categories: %v", err)
