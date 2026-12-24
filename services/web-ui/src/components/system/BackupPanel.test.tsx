@@ -95,7 +95,7 @@ describe('backup section', () => {
     }, 15_000);
 
     it('asks the private key of an encrypted backup, and does not upload twice when it is wrong', async () => {
-        vi.mocked(backupApi.upload).mockResolvedValue('u1');
+        vi.mocked(backupApi.upload).mockImplementation(async (file, up) => { Object.assign(up, { id: 'u1', sent: file.size }); });
         vi.mocked(backupApi.restore).mockRejectedValueOnce(new Error('this key does not open this backup')).mockResolvedValueOnce(job({ kind: 'restore', status: 'running' }));
         show();
         fireEvent.change(await screen.findByTestId('restore-file'), { target: { files: [new File(['x'], 'openedge_x_20260101_030000.sql.gz.age')] } });

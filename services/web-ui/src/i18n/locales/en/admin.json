@@ -310,6 +310,8 @@
     "identity": "age private key",
     "identity_help": "Used for this restore only: it is not stored anywhere.",
     "uploading": "Sending the file",
+    "upload_waiting": "The connection to the server is lost: trying again. What has been sent is kept.",
+    "upload_continue": "Continue sending",
     "schedule_zone": "Server time, zone {{zone}}.",
     "test_schedule": "Automatic restore test",
     "test_schedule_help": "At night the last backup is restored into a temporary database, checked and deleted: that proves it works, and tells how long a real restore would take. It is not run when there is not enough space.",

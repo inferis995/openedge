@@ -310,6 +310,8 @@
     "identity": "Chiave privata age",
     "identity_help": "Serve solo per questo ripristino: non viene salvata da nessuna parte.",
     "uploading": "Invio del file",
+    "upload_waiting": "Connessione con il server interrotta: riprovo. Quello già inviato non si perde.",
+    "upload_continue": "Continua l'invio",
     "schedule_zone": "Ora del server, fuso {{zone}}.",
     "test_schedule": "Prova di ripristino automatica",
     "test_schedule_help": "Di notte l'ultimo backup viene ripristinato in un database temporaneo, controllato ed eliminato: è la prova che funziona, e dice quanto durerebbe un ripristino vero. Se non c'è abbastanza spazio non viene eseguita.",
