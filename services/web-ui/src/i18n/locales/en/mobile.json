@@ -72,7 +72,6 @@
       "add_tag": "Add a tag",
       "search_placeholder": "Search a tag by name or address",
       "no_match": "No tag found.",
-      "machines_hint": "Machines: open the plant explorer and tap the star",
       "add": "Add to favorites",
       "remove": "Remove from favorites",
       "remove_named": "Remove {{name}} from favorites",

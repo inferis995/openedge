@@ -7,12 +7,13 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SearchInput } from '@/components/ui/filters';
-import { QueryState } from '@/components/ui/page-state';
+import { ErrorState, QueryState } from '@/components/ui/page-state';
 import { RangeBar } from '@/components/ui/range-bar';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { oeeForecastApi, type Band, type ForecastOverviewTag, type OEEForecast, type PeriodTotal } from '@/api/forecast';
 import { PeriodName, PeriodValue } from '@/components/forecast/PeriodTotals';
 import { InfoTip, Section } from '@/components/verticals/kit';
+import { gatewayText } from '@/lib/forecastUi';
 import { formatLiveValue } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useNavigationStore } from '@/stores/useNavigationStore';
@@ -23,7 +24,12 @@ const PERIODS: PeriodTotal['period'][] = ['shift', 'day', 'month'];
  * Production: where the counters and the OEE will be at the end of the shift,
  * the day and the month — measured so far, forecast for the rest.
  */
-export function ProductionSection({ tags }: { tags: ForecastOverviewTag[] }) {
+export function ProductionSection({ tags, tagsError, onRetryTags }: {
+    tags: ForecastOverviewTag[];
+    /** Why the tags are missing, when they did not load. */
+    tagsError?: unknown;
+    onRetryTags?: () => void;
+}) {
     const { t } = useTranslation();
     const { selectedOrgId } = useNavigationStore();
     const { data: oee = [], isLoading, error, refetch } = useQuery({
@@ -54,7 +60,8 @@ export function ProductionSection({ tags }: { tags: ForecastOverviewTag[] }) {
 
             <Section title={t('forecast.totals_title')} description={t('forecast.totals_intro')}
                 actions={anyTotals && <SearchInput value={query} onValueChange={setQuery} placeholder={t('forecast.search')} aria-label={t('forecast.search')} className="sm:w-72" />}>
-                {!anyTotals ? <EmptyState icon={TrendingUp} title={t('forecast.totals_empty')} description={t('forecast.totals_empty_desc')} />
+                {tagsError ? <ErrorState error={tagsError} onRetry={onRetryTags} />
+                    : !anyTotals ? <EmptyState icon={TrendingUp} title={t('forecast.totals_empty')} description={t('forecast.totals_empty_desc')} />
                     : totals.length === 0 ? <EmptyState icon={TrendingUp} title={t('forecast.empty_filtered')} />
                         : (
                             <Card className="overflow-hidden max-sm:border-0 max-sm:bg-transparent">
@@ -71,7 +78,7 @@ export function ProductionSection({ tags }: { tags: ForecastOverviewTag[] }) {
                                                 <TableCell data-label={t('forecast.col_tag')}>
                                                     <div className="min-w-0 max-sm:text-right">
                                                         <div className="break-words font-medium">{tg.alias}</div>
-                                                        <div className="text-xs text-muted-foreground">{tg.site_name}, {tg.gateway_name}</div>
+                                                        <div className="text-xs text-muted-foreground">{tg.site_name}, {gatewayText(tg.gateway_name)}</div>
                                                     </div>
                                                 </TableCell>
                                                 {cols.map(c => {

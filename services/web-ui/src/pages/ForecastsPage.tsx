@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Building2, ChevronRight, TrendingUp } from '@/components/icons';
+import { Building2, TrendingUp } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -25,7 +25,7 @@ import { TagForecastTab } from '@/components/tags/TagForecastTab';
 import { InfoTip, Section } from '@/components/verticals/kit';
 import { useChartTheme } from '@/hooks/useChartTheme';
 import { setupProgress, useSetupSteps } from '@/hooks/useForecastSetup';
-import { forecastProfileKey, isSerious, shownStatus, tagForecastKey } from '@/lib/forecastUi';
+import { forecastProfileKey, gatewayText, isSerious, shownStatus, tagForecastKey } from '@/lib/forecastUi';
 import {
     forecastApi, forecastOverviewApi, type ForecastOverviewTag, type ForecastScope, type ForecastStatus,
 } from '@/api/forecast';
@@ -96,7 +96,7 @@ export default function ForecastsPage() {
             ),
         },
         { id: 'machines', label: t('forecast.tab_machines'), content: <MachinesSection tags={tags} /> },
-        { id: 'production', label: t('forecast.tab_production'), content: <ProductionSection tags={tags} /> },
+        { id: 'production', label: t('forecast.tab_production'), content: <ProductionSection tags={tags} tagsError={data ? undefined : error} onRetryTags={() => void refetch()} /> },
         {
             id: 'settings', label: t('forecast.tab_settings'), content: (
                 <div className="space-y-8">
@@ -166,7 +166,7 @@ function TagsSection({ tags, engines }: { tags: ForecastOverviewTag[]; engines: 
         { key: 'anomalous', label: t('forecast.tile_anomalous') },
         ...STATUSES.map(s => ({ key: s, label: t(`forecast.status_${s}`) })),
     ];
-    const place = (tg: ForecastOverviewTag) => [sites.length > 1 && tg.site_name, tg.area_name, tg.gateway_name].filter(Boolean).join(', ');
+    const place = (tg: ForecastOverviewTag) => [sites.length > 1 && tg.site_name, tg.area_name, gatewayText(tg.gateway_name)].filter(Boolean).join(', ');
     const statistical = engines.length > 0 && engines.every(e => e === 'statistical');
 
     return (
@@ -195,14 +195,17 @@ function TagsSection({ tags, engines }: { tags: ForecastOverviewTag[]; engines: 
                         {shown.map(tg => (
                             <li key={tg.tag_id}>
                                 <button type="button" onClick={() => setOpen(tg)} className="grid w-full gap-2 px-4 py-3 text-left text-sm active:bg-muted/60">
-                                    <span className="flex items-start justify-between gap-3">
-                                        <span className="min-w-0">
-                                            <span className="block break-words font-medium">{tg.alias}</span>
-                                            <span className="block text-xs text-muted-foreground">{place(tg)}</span>
+                                    <span className="min-w-0">
+                                        <span className="flex items-baseline justify-between gap-3">
+                                            <span className="min-w-0 break-words font-medium">{tg.alias}</span>
+                                            <span className="shrink-0">{isExpected(tg) ? <ExpectedValue tag={tg} /> : <StatusCell tag={tg} />}</span>
                                         </span>
-                                        <span className="shrink-0 text-right">{tg.status === 'ok' ? <Expected tag={tg} /> : <StatusCell tag={tg} />}</span>
+                                        <span className="flex items-baseline justify-between gap-3 text-xs text-muted-foreground">
+                                            <span className="min-w-0 truncate">{place(tg)}</span>
+                                            {isExpected(tg) && <span className="shrink-0"><ExpectedBand tag={tg} /></span>}
+                                        </span>
                                     </span>
-                                    {(isAnomalous(tg) || (tg.risks ?? []).length > 0) && <RiskCell tag={tg} />}
+                                    {(isAnomalous(tg) || (tg.risks ?? []).length > 0) && <span><RiskCell tag={tg} /></span>}
                                 </button>
                             </li>
                         ))}
@@ -212,13 +215,12 @@ function TagsSection({ tags, engines }: { tags: ForecastOverviewTag[]; engines: 
                             <TableHeader>
                                 <TableRow>
                                     <TableHead>{t('forecast.col_tag')}</TableHead>
-                                    <TableHead>{t('forecast.col_risk')}</TableHead>
+                                    <TableHead className="min-w-60">{t('forecast.col_risk')}</TableHead>
                                     <TableHead className="text-right">{t('forecast.col_expected')}</TableHead>
-                                    <TableHead className="w-44"><span className="inline-flex items-center gap-1">{t('forecast.col_skill')}<InfoTip className="-my-2">{t('forecast.skill_help')}</InfoTip></span></TableHead>
+                                    <TableHead className="w-40"><span className="inline-flex items-center gap-1">{t('forecast.col_skill')}<InfoTip className="-my-2">{t('forecast.skill_help')}</InfoTip></span></TableHead>
                                     <TableHead>{t('forecast.col_status')}</TableHead>
                                     <TableHead>{t('forecast.col_kind')}</TableHead>
-                                    <TableHead className="max-lg:hidden">{t('forecast.col_generated')}</TableHead>
-                                    <TableHead className="w-8" aria-hidden />
+                                    <TableHead className="max-2xl:hidden">{t('forecast.col_generated')}</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
@@ -229,12 +231,13 @@ function TagsSection({ tags, engines }: { tags: ForecastOverviewTag[]; engines: 
                                             <div className="text-xs text-muted-foreground">{place(tg)}</div>
                                         </TableCell>
                                         <TableCell><RiskCell tag={tg} /></TableCell>
-                                        <TableCell className="whitespace-nowrap text-right"><Expected tag={tg} /></TableCell>
+                                        <TableCell className="whitespace-nowrap text-right">
+                                            {isExpected(tg) ? <><ExpectedValue tag={tg} /><div className="text-xs text-muted-foreground"><ExpectedBand tag={tg} /></div></> : <span className="text-muted-foreground">—</span>}
+                                        </TableCell>
                                         <TableCell><Skill skill={tg.skill} /></TableCell>
                                         <TableCell><StatusCell tag={tg} /></TableCell>
                                         <TableCell className="text-muted-foreground">{tg.kind ? t(`forecast.kind_short_${tg.kind}`) : '—'}</TableCell>
-                                        <TableCell className="whitespace-nowrap text-muted-foreground max-lg:hidden">{tg.generated_at ? timeAgo(Date.parse(tg.generated_at), i18n.language) : '—'}</TableCell>
-                                        <TableCell><ChevronRight className="size-4 text-muted-foreground" aria-hidden /></TableCell>
+                                        <TableCell className="whitespace-nowrap text-muted-foreground max-2xl:hidden">{tg.generated_at ? timeAgo(Date.parse(tg.generated_at), i18n.language) : '—'}</TableCell>
                                     </TableRow>
                                 ))}
                             </TableBody>
@@ -254,7 +257,7 @@ function TagsSection({ tags, engines }: { tags: ForecastOverviewTag[]; engines: 
                     <DialogContent className="max-w-3xl">
                         <DialogHeader>
                             <DialogTitle>{open.alias}</DialogTitle>
-                            <DialogDescription>{[open.site_name, open.area_name, open.gateway_name].join(', ')}</DialogDescription>
+                            <DialogDescription>{[open.site_name, open.area_name, gatewayText(open.gateway_name)].join(', ')}</DialogDescription>
                         </DialogHeader>
                         <ForecastChart tag={open} />
                         <TagForecastTab tagId={open.tag_id} unit={open.unit} sticky />
@@ -294,23 +297,28 @@ function Skill({ skill }: { skill?: number }) {
     const p = Math.round(skill * 100);
     return (
         <span className="flex items-center gap-3">
-            <RangeBar value={p} className="w-20" />
+            {p > 0 ? <RangeBar value={p} className="w-16" /> : <span className="w-16" />}
             <span className={cn('w-12 text-right', p <= 0 && 'text-muted-foreground')}>{Math.max(0, p)} <span className="text-muted-foreground">%</span></span>
         </span>
     );
 }
 
-function Expected({ tag }: { tag: ForecastOverviewTag }) {
-    const { t, i18n } = useTranslation();
-    const e = tag.end;
-    if (tag.status !== 'ok' || !e || e.q50 === null) return <span className="text-muted-foreground">—</span>;
-    const fmt = (v: number | null) => (v === null ? '—' : formatLiveValue(v, undefined, i18n.language));
+const isExpected = (tg: ForecastOverviewTag) => tg.status === 'ok' && !!tg.end && tg.end.q50 !== null;
+
+/** The value the tag is expected to have at the end of the horizon. */
+function ExpectedValue({ tag }: { tag: ForecastOverviewTag }) {
+    const { i18n } = useTranslation();
     return (
-        <span className="inline-flex flex-col items-end">
-            <span className="font-semibold">{fmt(e.q50)}{tag.unit && <span className="ml-1 font-normal text-muted-foreground">{tag.unit}</span>}</span>
-            <span className="text-xs text-muted-foreground">{t('forecast.expected_band', { low: fmt(e.q10), high: fmt(e.q90), h: tag.horizon_hours })}</span>
+        <span className="font-semibold">
+            {formatLiveValue(tag.end?.q50 ?? null, undefined, i18n.language)}{tag.unit && <span className="ml-1 font-normal text-muted-foreground">{tag.unit}</span>}
         </span>
     );
+}
+
+function ExpectedBand({ tag }: { tag: ForecastOverviewTag }) {
+    const { t, i18n } = useTranslation();
+    const fmt = (v: number | null | undefined) => (v == null ? '—' : formatLiveValue(v, undefined, i18n.language));
+    return <>{t('forecast.expected_band', { low: fmt(tag.end?.q10), high: fmt(tag.end?.q90), h: tag.horizon_hours })}</>;
 }
 
 /** The tag's recent history with its forecast after now. */
@@ -364,6 +372,8 @@ function ForecastChart({ tag }: { tag: ForecastOverviewTag }) {
 
 // ── Settings by level ──────────────────────────────────────────────────────────
 
+const byName = <T extends { name: string }>(list?: T[] | null) => [...(list ?? [])].sort((a, b) => a.name.localeCompare(b.name));
+
 interface Level {
     scope: ForecastScope;
     id: number;
@@ -385,12 +395,13 @@ function SettingsSection({ orgId, tags }: { orgId: number; tags: ForecastOvervie
         const org = hier?.organizations?.find(o => o.id === orgId) ?? hier?.organizations?.[0];
         if (!org) return [];
         const out: Level[] = [{ scope: 'org', id: org.id, name: org.name, depth: 0, path: [] }];
-        for (const s of org.sites ?? []) {
+        // The server's order changes at every call.
+        for (const s of byName(org.sites)) {
             out.push({ scope: 'site', id: s.id, name: s.name, depth: 1, path: [org.name] });
-            for (const a of s.areas ?? []) {
+            for (const a of byName(s.areas)) {
                 out.push({ scope: 'area', id: a.id, name: a.name, depth: 2, path: [org.name, s.name] });
-                for (const g of a.gateways ?? []) {
-                    out.push({ scope: 'gateway', id: g.id, name: g.name, depth: 3, path: [org.name, s.name, a.name] });
+                for (const g of byName(a.gateways)) {
+                    out.push({ scope: 'gateway', id: g.id, name: gatewayText(g.name), depth: 3, path: [org.name, s.name, a.name] });
                 }
             }
         }

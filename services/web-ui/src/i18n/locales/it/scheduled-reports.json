@@ -18,8 +18,6 @@
     "new_template": "Nuovo modello",
     "edit_template": "Modifica modello",
     "no_templates": "Nessun modello",
-    "n_sections_one": "{{count}} sezione",
-    "n_sections_other": "{{count}} sezioni",
     "delete_template": "Eliminare il modello \"{{name}}\"?",
     "delete_template_desc": "Si eliminano anche le sue programmazioni. I report già generati restano nell'archivio.",
     "new_schedule": "Nuova programmazione",

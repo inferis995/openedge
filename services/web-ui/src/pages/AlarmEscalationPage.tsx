@@ -539,7 +539,7 @@ function SettingsForm({ admin, initial }: { admin: boolean; initial: AlarmSettin
                 <label className="flex items-center gap-2 text-sm"><Switch disabled={!admin} checked={s.rtn_ack_required} onCheckedChange={v => setS({ ...s, rtn_ack_required: v })} />{t('alarmwf.settings.rtn_ack')}</label>
             </Group>
             <Group title={t('alarmwf.settings.by_priority')} description={t('alarmwf.settings.by_priority_desc')}>
-                <div className="grid w-fit grid-cols-[auto_auto_auto] items-center gap-x-8 gap-y-2 text-sm max-sm:gap-x-3">
+                <div className="grid w-fit grid-cols-[auto_auto_auto] items-center gap-x-8 gap-y-2 text-sm max-sm:gap-x-2">
                     <span className="self-end text-muted-foreground">{t('alarmwf.esc.priorities')}</span>
                     <span className="self-end font-medium">{t('alarmwf.settings.response_target')}</span>
                     <span className="self-end font-medium max-sm:max-w-28">{t('alarmwf.settings.max_shelve')}</span>
@@ -549,12 +549,12 @@ function SettingsForm({ admin, initial }: { admin: boolean; initial: AlarmSettin
                             <Fragment key={p}>
                                 <PriorityLabel level={level}>{t(`alarmwf.priority.${p}`)}</PriorityLabel>
                                 <Unit unit="min">
-                                    <Input type="number" min={0} className="w-24 max-sm:w-20" disabled={!admin} value={(s.response_targets_s[p] ?? 0) / 60}
+                                    <Input type="number" min={0} className="w-24 max-sm:w-[4.5rem]" disabled={!admin} value={(s.response_targets_s[p] ?? 0) / 60}
                                         aria-label={`${t('alarmwf.settings.response_target')}, ${t(`alarmwf.priority.${p}`)}`}
                                         onChange={e => setS({ ...s, response_targets_s: { ...s.response_targets_s, [p]: Math.round(Number(e.target.value) * 60) } })} />
                                 </Unit>
                                 <Unit unit="min">
-                                    <Input type="number" min={0} className="w-24 max-sm:w-20" disabled={!admin} value={s.max_shelve_minutes[p] ?? 0}
+                                    <Input type="number" min={0} className="w-24 max-sm:w-[4.5rem]" disabled={!admin} value={s.max_shelve_minutes[p] ?? 0}
                                         aria-label={`${t('alarmwf.settings.max_shelve')}, ${t(`alarmwf.priority.${p}`)}`}
                                         onChange={e => setS({ ...s, max_shelve_minutes: { ...s.max_shelve_minutes, [p]: Number(e.target.value) } })} />
                                 </Unit>

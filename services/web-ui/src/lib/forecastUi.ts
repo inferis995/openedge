@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 import type { ForecastKind, ForecastRisk, ForecastScope, ForecastStatus, HealthLevel, RiskLikelihood } from '@/api/forecast';
 import type { StatusTone } from '@/lib/status';
 
@@ -27,6 +28,9 @@ export const isSerious = (r: ForecastRisk) => r.likelihood === 'likely' || r.lik
 export const HEALTH_TONE: Record<HealthLevel, StatusTone> = {
     good: 'neutral', watch: 'warning', critical: 'critical', unknown: 'neutral',
 };
+
+/** The gateway that holds the calculated tags has a technical name: people read its own. */
+export const gatewayText = (name: string) => (name === 'calculated' ? i18n.t('gatewaysPage.calculated_name') : name);
 
 /** "h" for a state's hours on, the tag's unit for a counter. */
 export const totalUnit = (kind: ForecastKind | undefined, unit?: string) => (kind === 'state' ? 'h' : (unit ?? ''));

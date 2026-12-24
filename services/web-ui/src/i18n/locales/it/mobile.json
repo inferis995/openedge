@@ -72,7 +72,6 @@
       "add_tag": "Aggiungi un tag",
       "search_placeholder": "Cerca un tag per nome o indirizzo",
       "no_match": "Nessun tag trovato.",
-      "machines_hint": "Macchine: apri l'esploratore dell'impianto e tocca la stella",
       "add": "Aggiungi ai preferiti",
       "remove": "Togli dai preferiti",
       "remove_named": "Togli {{name}} dai preferiti",

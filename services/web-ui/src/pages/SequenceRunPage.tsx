@@ -10,7 +10,6 @@ import { confirmAction } from '@/lib/confirm';
 import { useCan } from '@/components/batch/useCan';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { PageHeader } from '@/components/ui/page-header';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -70,7 +69,23 @@ const SequenceRunPage = () => {
     const current = run.definition.steps[run.step];
     const time = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleTimeString(i18n.language) : '');
     const waiting = run.status === 'running' && run.phase === 'confirm' && !!current;
-    const reason = (r: string) => (r === 'operator' ? t('sequences.run.by_operator') : r);
+    /** A condition as people read it: the tags by name. */
+    const named = (expr: string) => expr.replace(/\bt(\d+)\b/g, (_, id: string) => tag.name(Number(id)));
+    const reason = (r: string) => {
+        if (r === 'operator') return t('sequences.run.by_operator');
+        const late = /^step "(.*)": "(.*)" not true within (\S+)$/.exec(r);
+        if (late) return t('sequences.run.not_true', { step: late[1], cond: named(late[2]), time: late[3] });
+        const refused = /^step "(.*)": write refused: (.*)$/.exec(r);
+        return refused ? t('sequences.run.refused', { step: refused[1], why: refused[2] }) : r;
+    };
+    // The engine writes its log in English: what is only a count or who did it is said again here.
+    const logDetail = (d: string) => {
+        const counts = d.match(/^(\d+) written, (\d+) refused$/);
+        if (counts) return t('sequences.run.counts', { written: counts[1], refused: counts[2] });
+        if (d.startsWith('api:user')) return t('sequences.run.by_operator');
+        if (d.startsWith('rule')) return t('sequences.run.by_rule');
+        return reason(d);
+    };
     const askAbort = async () => {
         if (await confirmAction({
             title: t('sequences.seq.abort_confirm', { name: run.definition.name }), description: t('sequences.seq.abort_confirm_desc'),
@@ -158,8 +173,8 @@ const SequenceRunPage = () => {
                                         );
                                     })}
                                     {!!def?.delay_ms && <li>{t('sequences.run.then_wait', { d: formatDuration(def.delay_ms) })}</li>}
-                                    {def?.wait_until && <li>{t('sequences.seq.wait_until')} <span className="font-mono text-xs">{def.wait_until}</span></li>}
-                                    {s.detail && <li className="break-words text-foreground">{s.detail}</li>}
+                                    {def?.wait_until && <li>{t('sequences.seq.wait_until')} <span title={def.wait_until}>{named(def.wait_until)}</span></li>}
+                                    {s.detail && !s.writes.some((x) => !x.ok) && <li className="break-words text-foreground">{reason(s.detail)}</li>}
                                 </ul>
                             </div>
                         </li>
@@ -170,26 +185,18 @@ const SequenceRunPage = () => {
             {(run.log ?? []).length > 0 && (
                 <section className="space-y-3">
                     <h2 className="text-base font-semibold">{t('sequences.common.log')}</h2>
-                    <div className="rounded-lg border bg-card">
-                        <Table>
-                            <TableHeader><TableRow>
-                                <TableHead className="w-40">{t('sequences.common.at')}</TableHead>
-                                <TableHead className="w-16 text-right">{t('sequences.run.step')}</TableHead>
-                                <TableHead>{t('sequences.common.event')}</TableHead>
-                                <TableHead>{t('sequences.common.detail')}</TableHead>
-                            </TableRow></TableHeader>
-                            <TableBody>
-                                {(run.log ?? []).map((ev) => (
-                                    <TableRow key={ev.id}>
-                                        <TableCell className="whitespace-nowrap">{formatTime(ev.at, i18n.language)}</TableCell>
-                                        <TableCell className="text-right text-muted-foreground">{ev.step >= 0 ? ev.step + 1 : '—'}</TableCell>
-                                        <TableCell>{t(`sequences.run.kind.${ev.kind}`, { defaultValue: ev.kind.replace(/_/g, ' ') })}</TableCell>
-                                        <TableCell className="text-muted-foreground">{ev.detail === 'operator' ? t('sequences.run.by_operator') : ev.detail || '—'}</TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
-                    </div>
+                    <ol className="divide-y rounded-lg border bg-card">
+                        {(run.log ?? []).map((ev) => (
+                            <li key={ev.id} className="flex flex-wrap gap-x-4 px-4 py-2 text-sm">
+                                <time dateTime={ev.at} title={formatTime(ev.at, i18n.language)} className="w-20 shrink-0 text-muted-foreground">{time(ev.at)}</time>
+                                <span className="min-w-0 flex-1 sm:w-64 sm:flex-none">
+                                    {ev.step >= 0 && <span className="text-muted-foreground">{t('sequences.run.step')} {ev.step + 1}: </span>}
+                                    {t(`sequences.run.kind.${ev.kind}`, { defaultValue: ev.kind.replace(/_/g, ' ') })}
+                                </span>
+                                <span className="min-w-0 break-words text-muted-foreground max-sm:basis-full max-sm:pl-24 sm:flex-1">{logDetail(ev.detail)}</span>
+                            </li>
+                        ))}
+                    </ol>
                 </section>
             )}
             <NotSafetyBanner />

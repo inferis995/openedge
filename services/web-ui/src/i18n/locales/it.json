@@ -35,7 +35,8 @@
     "clear_search": "Svuota la ricerca",
     "optional": "facoltativo",
     "more_actions": "Altre azioni",
-    "previous": "Precedente"
+    "previous": "Precedente",
+    "all_f": "Tutte"
   },
   "nav": {
     "dashboard": "Dashboard",
@@ -253,16 +254,14 @@
   },
   "recipes": {
     "title": "Ricette macchina",
-    "subtitle": "Insiemi denominati di coppie (tag, valore). L'operatore ne carica una con un click e il sistema scrive tutti i valori sui PLC in un'unica operazione. Ogni caricamento è tracciato nell'audit.",
+    "subtitle": "Valori pronti da scrivere sui PLC tutti insieme. Ogni caricamento resta registrato con il nome di chi lo fa.",
     "new": "Nuova ricetta",
-    "load": "Carica questa ricetta",
-    "history": "Vedi cronologia",
     "value_count": "Valori",
     "load_confirm": "Verranno scritti {{count}} valori sui PLC.",
-    "load_pending": "Scrittura in corso...",
+    "load_pending": "Scrittura in corso…",
     "load_success": "Ricetta caricata",
     "load_partial": "Ricetta caricata parzialmente",
-    "load_failed": "Caricamento ricetta fallito"
+    "load_failed": "Ricetta non caricata"
   },
   "language": {
     "label": "Lingua",
@@ -373,7 +372,6 @@
     "tags_title": "Nessun tag",
     "recipes_title": "Nessuna ricetta",
     "recipes_desc": "Una ricetta è un insieme di valori (velocità, temperatura, quota…) che l'operatore scrive sui PLC con un solo click.",
-    "recipes_create": "Crea la prima ricetta",
     "shifts_title": "Nessun turno",
     "shifts_desc": "I turni dicono quando si lavora: servono per l'OEE per turno, i report e le assegnazioni degli operatori.",
     "shifts_create": "Crea il primo turno"

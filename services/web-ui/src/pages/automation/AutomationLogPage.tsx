@@ -3,13 +3,17 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ScrollText } from '@/components/icons';
 
-import { automationApi } from '@/api/automation';
-import { Card, CardContent } from '@/components/ui/card';
+import { automationApi, type Run } from '@/api/automation';
+import { RunsTable } from '@/components/automation/common';
+import { DataTablePagination } from '@/components/ui/data-table';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Segmented, Toolbar } from '@/components/ui/filters';
 import { PageHeader } from '@/components/ui/page-header';
 import { QueryState } from '@/components/ui/page-state';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { RunsTable } from '@/components/automation/common';
+import { usePagination } from '@/hooks/useDataTable';
 import { useNavigationStore } from '@/stores/useNavigationStore';
+
+const NONE: Run[] = [];
 
 // The execution log of schedules and scenes (docs/modules/AUTOMATION.md): what
 // was written, to what, with what result, who or what triggered it.
@@ -23,23 +27,24 @@ export default function AutomationLogPage() {
         enabled: !!selectedOrgId,
         refetchInterval: 15_000,
     });
-    if (!selectedOrgId) return <p className="p-6 text-muted-foreground">{t('auto.pick_org')}</p>;
+    const pager = usePagination(runs.data ?? NONE, 50);
+    if (!selectedOrgId) return <EmptyState icon={ScrollText} title={t('auto.log_title')} description={t('auto.pick_org')} />;
     return (
         <div className="space-y-4">
-            <PageHeader title={t('auto.log_title')} icon={ScrollText} description={t('auto.log_hint')}
-                breadcrumbs={[{ label: t('auto.schedules_title'), to: '/automation' }, { label: t('auto.log_title') }]}
-                actions={
-                    <Select value={kind} onValueChange={(v) => setKind(v as typeof kind)}>
-                        <SelectTrigger className="w-44"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all">{t('auto.kind_all')}</SelectItem>
-                            <SelectItem value="schedule">{t('auto.kind_schedule')}</SelectItem>
-                            <SelectItem value="scene">{t('auto.kind_scene')}</SelectItem>
-                        </SelectContent>
-                    </Select>
-                } />
-            <QueryState isLoading={runs.isLoading} error={runs.error} onRetry={() => void runs.refetch()}>
-                <Card><CardContent className="pt-4"><RunsTable runs={runs.data ?? []} showRef /></CardContent></Card>
+            <PageHeader title={t('auto.log_title')} description={t('auto.log_hint')}
+                breadcrumbs={[{ label: t('auto.schedules_title'), to: '/automation' }, { label: t('auto.log_title') }]} />
+            <Toolbar>
+                <Segmented label={t('auto.log_what')} value={kind} onValueChange={setKind} options={[
+                    { value: 'all', label: t('auto.kind_all') }, { value: 'schedule', label: t('auto.schedules_title') }, { value: 'scene', label: t('auto.scenes_title') },
+                ]} />
+            </Toolbar>
+            <QueryState isLoading={runs.isLoading} error={runs.data ? null : runs.error} onRetry={() => void runs.refetch()}>
+                <div className="rounded-lg border bg-card">
+                    {(runs.data ?? NONE).length === 0
+                        ? <EmptyState icon={ScrollText} title={t('auto.log_none')} description={t('auto.log_none_hint')} />
+                        : <RunsTable runs={pager.visible} showRef />}
+                </div>
+                <DataTablePagination {...pager} />
             </QueryState>
         </div>
     );

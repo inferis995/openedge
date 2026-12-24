@@ -18,8 +18,6 @@
     "new_template": "New template",
     "edit_template": "Edit template",
     "no_templates": "No templates",
-    "n_sections_one": "{{count}} section",
-    "n_sections_other": "{{count}} sections",
     "delete_template": "Delete the template \"{{name}}\"?",
     "delete_template_desc": "Its schedules are deleted too. Reports already generated stay in the archive.",
     "new_schedule": "New schedule",

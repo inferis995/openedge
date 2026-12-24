@@ -23,7 +23,7 @@ import { sitesApi } from '@/api/sites';
 import { equipmentApi } from '@/api/equipment';
 import { ForecastRiskList } from '@/components/forecast/ForecastRisks';
 import { InfoTip, Section } from '@/components/verticals/kit';
-import { HEALTH_TONE } from '@/lib/forecastUi';
+import { HEALTH_TONE, gatewayText } from '@/lib/forecastUi';
 import { showApiError } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { cn } from '@/lib/utils';
@@ -231,7 +231,7 @@ function MachineDetail({ asset }: { asset: Asset }) {
                         <li key={m.tag_id} className="grid gap-x-6 gap-y-1 px-4 py-2.5 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] sm:items-center">
                             <div className="min-w-0">
                                 <div className="break-words font-medium">{m.alias}</div>
-                                <div className="text-xs text-muted-foreground">{m.gateway_name}</div>
+                                <div className="text-xs text-muted-foreground">{gatewayText(m.gateway_name)}</div>
                             </div>
                             <div className="min-w-0">
                                 {(m.risks ?? []).length > 0
@@ -371,7 +371,7 @@ function MachineForm({ asset, tags, lines, onDone, onCancel }: {
                                     <Checkbox checked={members.has(tg.tag_id)} onCheckedChange={v => toggle(tg.tag_id, v === true)} />
                                     <span className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-3">
                                         <span className="block truncate sm:flex-1">{tg.alias}</span>
-                                        <span className="block truncate text-xs text-muted-foreground sm:max-w-[45%]">{tg.gateway_name}</span>
+                                        <span className="block truncate text-xs text-muted-foreground sm:max-w-[45%]">{gatewayText(tg.gateway_name)}</span>
                                     </span>
                                 </label>
                             </li>
@@ -382,7 +382,7 @@ function MachineForm({ asset, tags, lines, onDone, onCancel }: {
                             <SelectTrigger id="m-state"><SelectValue /></SelectTrigger>
                             <SelectContent>
                                 <SelectItem value={NONE}>{t('forecast.machine_state_none')}</SelectItem>
-                                {bools.map(tg => <SelectItem key={tg.tag_id} value={String(tg.tag_id)}>{tg.alias} ({tg.gateway_name})</SelectItem>)}
+                                {bools.map(tg => <SelectItem key={tg.tag_id} value={String(tg.tag_id)}>{tg.alias} ({gatewayText(tg.gateway_name)})</SelectItem>)}
                             </SelectContent>
                         </Select>
                     </Field>

@@ -71,7 +71,8 @@ describe('the custom fields renderer', () => {
             <CustomFieldValue def={def({ type: 'url' })} value="https://example.com/disegno.pdf" lang="it" />
             <CustomFieldValue def={defs[0]} value={null} lang="it" />
         </>);
-        expect(screen.getByText('Rosso').style.background).toMatch(/rgb\(220, 38, 38\)|#dc2626/);
+        // The saved colour is a name: the swatch beside the label draws the theme's own hue.
+        expect((screen.getByText('Rosso').previousElementSibling as HTMLElement).getAttribute('style')).toContain('--signal-critical');
         expect(container.querySelector('a[href="https://example.com/disegno.pdf"]')).not.toBeNull();
         expect(screen.getByText('—')).toBeTruthy();
     });

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { clockMinutes, copyDay, dayBlocks, dayProblem, formatValue, valueFromInput, weekBlocks } from './automation';
+import {
+    clockMinutes, copyDay, dayBlocks, dayProblem, dayRuns, formatValue, previewDays, programValues, runNote, sameDays, valueClass, valueFromInput, weekBlocks, zonedNow,
+} from './automation';
 
 describe('automation helpers', () => {
     it('reads times of day', () => {
@@ -40,5 +42,54 @@ describe('automation helpers', () => {
         expect(formatValue(true, { value_type: 'bool' }, 'Acceso', 'Spento')).toBe('Acceso');
         expect(valueFromInput('21.5', 'number')).toBe(21.5);
         expect(valueFromInput('true', 'bool')).toBe(true);
+    });
+
+    it('orders the values of a program and fills them by their place', () => {
+        const p = { value_type: 'number' as const, weekly: [[{ time: '06:00', value: 21 }, { time: '22:00', value: 16 }], [], [], [], [], [], []], exceptions: [], default_value: 10 };
+        const values = programValues(p);
+        expect(values).toEqual([10, 16, 21]);
+        expect(valueClass(21, values)).toContain('bg-chart-1 ');
+        expect(valueClass(10, values)).toContain('bg-chart-1/15');
+        expect(valueClass(false, [false, true])).toContain('bg-muted');
+    });
+
+    it('groups the days that are alike', () => {
+        const a = [{ time: '06:00', value: true }, { time: '22:00', value: false }];
+        const g = sameDays([a, [...a].reverse(), a, a, a, [], []]);
+        expect(g.map((x) => x.days)).toEqual([[0, 1, 2, 3, 4], [5, 6]]);
+        expect(g[0].events[0].time).toBe('06:00');
+    });
+
+    it('tells the time of the program, not of the browser', () => {
+        const at = new Date('2026-12-24T23:30:00Z'); // a Thursday
+        expect(zonedNow('Europe/Rome', at)).toEqual({ day: 4, minutes: 30 });
+        expect(zonedNow('UTC', at)).toEqual({ day: 3, minutes: 1410 });
+    });
+
+    it('lays the next days on their dates, with the exceptions', () => {
+        const days = previewDays({
+            zone: 'Europe/Rome', from: '2026-12-24T11:00:00+01:00', to: '2026-12-31T11:00:00+01:00',
+            start: { in_force: true, value: 4 },
+            transitions: [
+                { at: '2026-12-24T22:00:00+01:00', value: 6, source: 'weekly', day: '2026-12-24' },
+                { at: '2026-12-25T00:00:00+01:00', value: 8, source: 'exception:Natale', day: '2026-12-25' },
+            ],
+        }, 3);
+        expect(days[0]).toEqual({ date: '2026-12-24', blocks: [{ from: 660, to: 1320, value: 4 }, { from: 1320, to: 1440, value: 6 }], exception: undefined });
+        expect(days[1]).toEqual({ date: '2026-12-25', blocks: [{ from: 0, to: 1440, value: 8 }], exception: 'Natale' });
+        expect(days[2].blocks).toEqual([{ from: 0, to: 1440, value: 8 }]);
+    });
+
+    it('joins consecutive days with one name', () => {
+        expect(dayRuns([{ date: '2026-08-31', name: 'Ferie' }, { date: '2026-09-01', name: 'Ferie' }, { date: '2026-12-25', name: 'Natale' }]))
+            .toEqual([{ from: '2026-08-31', to: '2026-09-01', name: 'Ferie' }, { from: '2026-12-25', to: '2026-12-25', name: 'Natale' }]);
+    });
+
+    it('reads the notes of the log', () => {
+        expect(runNote('weekly')).toBeNull();
+        expect(runNote('the value in force, written on request')).toBeNull();
+        expect(runNote('forced until 2026-12-24T15:50:34+01:00: Cleaning: line 2')).toEqual({ key: 'detail_forced', params: { until: '2026-12-24T15:50:34+01:00', reason: 'Cleaning: line 2' } });
+        expect(runNote('forced until 2026-12-24T15:50:34+01:00')).toEqual({ key: 'detail_forced', params: { until: '2026-12-24T15:50:34+01:00', reason: '' } });
+        expect(runNote('something new')).toBe('something new');
     });
 });
