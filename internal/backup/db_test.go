@@ -254,6 +254,10 @@ func TestBackupAndRestore(t *testing.T) {
 	if !strings.Contains(migrated, restoreInfix) || !told {
 		t.Errorf("migrated %q before the swap, services told: %v", migrated, told)
 	}
+	// The dump holds the record of its own backup, still running.
+	if last, err := r.e.lastRun(context.Background(), `kind = 'manual'`); err != nil || last == nil || last.Status != StatusOK || last.Filename != list[0].Filename {
+		t.Errorf("after the restore the backup it came from is %+v (%v)", last, err)
+	}
 	if n := r.count(`SELECT count(*) FROM backup_runs WHERE kind = 'restore' AND status = 'ok' AND requested_by = 'admin'`); n != 1 {
 		t.Error("the restore is not recorded in the restored database")
 	}

@@ -432,6 +432,12 @@ func (e *Engine) restore(ctx context.Context, path, name string, ids []age.Ident
 	// This operation was recorded in the database that is no longer live.
 	j := e.Current()
 	j.Report = rep
+	// The dump was taken while its own backup ran, and says so: that one ended
+	// well, or there would be no file.
+	if _, err := e.DB.ExecContext(ctx, `UPDATE backup_runs SET status = 'ok', finished_at = started_at, filename = $1, size_bytes = NULLIF($2, 0)
+		WHERE status = 'running' AND kind IN ('scheduled', 'manual')`, name, j.SizeBytes); err != nil {
+		log.Printf("[BACKUP] recording the backup this database came from: %v", err)
+	}
 	id, err := e.insertRun(ctx, j)
 	if err != nil {
 		rep.Warnings = append(rep.Warnings, "the restore could not be recorded in the restored database: "+err.Error())
