@@ -24,8 +24,8 @@ const overview = (over: Partial<BackupOverview> = {}): BackupOverview => ({
     test_schedule: 'monthly', job: null, last_backup: job({}), last_success: job({}), last_test: null, last_restore: null,
     previous_databases: [], free_bytes: 1e10, writable: true, ...over,
 });
-const settings = { backup_enabled: 'true', backup_schedule: '0 3 * * *', backup_s3_access_key: 'key', backup_s3_secret_key: '' } as GlobalSettings;
-const show = () => render(
+const stored = { backup_enabled: 'true', backup_schedule: '0 3 * * *', backup_s3_access_key: 'key', backup_s3_secret_key: '' } as GlobalSettings;
+const show = (settings: GlobalSettings = stored) => render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <BackupPanel settings={settings} onSaved={vi.fn()} />
     </QueryClientProvider>);
@@ -128,5 +128,22 @@ describe('backup section', () => {
         expect(vi.mocked(systemApi.updateSettings).mock.calls[0][0].backup).toMatchObject({
             backup_schedule: '0 3 * * *', backup_test_schedule: 'weekly', backup_s3_bucket: 'plant', backup_s3_addressing: 'auto', backup_s3_secret_key: '',
         });
+    });
+
+    it('switches automatic backups off even when the schedule stored is wrong', async () => {
+        show({ ...stored, backup_schedule: '0 3 * *', backup_s3_enabled: 'true', backup_s3_bucket: 'plant', backup_s3_retention_days: 'x' });
+        const save = () => screen.getByRole('button', { name: /^(salva|save)/i });
+        expect((await screen.findAllByRole('alert')).length).toBe(2);
+        fireEvent.click(screen.getByRole('switch', { name: /automatic/i }));
+        expect(save()).toHaveProperty('disabled', true); // the storage's days are still there to see
+        fireEvent.click(screen.getByRole('switch', { name: /s3/i }));
+        expect(screen.queryByRole('alert')).toBeNull();
+        fireEvent.click(save());
+        await waitFor(() => expect(systemApi.updateSettings).toHaveBeenCalled());
+        const sent = vi.mocked(systemApi.updateSettings).mock.calls[0][0].backup;
+        expect(sent).toMatchObject({ backup_enabled: 'false', backup_s3_enabled: 'false' });
+        // The server refuses what is not right, whether it is used or not.
+        expect(sent).not.toHaveProperty('backup_schedule');
+        expect(sent).not.toHaveProperty('backup_s3_retention_days');
     });
 });
