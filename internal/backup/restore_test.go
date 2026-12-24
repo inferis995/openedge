@@ -3,9 +3,12 @@ package backup
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 )
 
 // notesOf reads a database a restore replaced: it is closed to connections.
@@ -102,5 +105,113 @@ func TestRestoreScriptKeepsThePreviousDatabases(t *testing.T) {
 	run("--drop-previous")
 	if got := r.databases(); got != "" {
 		t.Errorf("databases left: %q", got)
+	}
+}
+
+// leftover makes a database as a restore that was interrupted leaves it.
+func (r *rig) leftover(infix string, at time.Time) string {
+	r.t.Helper()
+	name := r.e.dbName(infix, at)
+	r.exec(`CREATE DATABASE ` + quoteIdent(name) + ` TEMPLATE template0`)
+	return strings.TrimPrefix(name, r.e.Conn.Database)
+}
+
+// What an interrupted restore left takes the space the next one needs: it goes
+// before the space is measured, not after.
+func TestLeftoversGoBeforeTheSpaceIsMeasured(t *testing.T) {
+	r := newRig(t)
+	file := r.wait(r.e.Backup(KindManual, "")).Filename
+	r.exec(`UPDATE backup_catalog SET db_bytes = 1::bigint << 60`)
+	r.leftover(restoreInfix, time.Now().Add(-time.Hour))
+	r.leftover(testInfix, time.Now().Add(-time.Hour))
+	j := r.wait(r.e.Restore(Source{File: file}, "", ""))
+	if j.Report.FreeBytes == 0 {
+		t.Skip("the free space of this server is not readable")
+	}
+	if j.Status != StatusFailed || !strings.Contains(j.Message, ErrNoSpace.Error()) {
+		t.Fatalf("%+v", j)
+	}
+	if got := r.databases(); got != "" {
+		t.Errorf("databases left: %q", got)
+	}
+
+	if !r.timescale {
+		return
+	}
+	r.leftover(restoreInfix, time.Now().Add(-time.Hour))
+	cmd, out := r.script(t, "restore.sh", file, "--yes")
+	cmd.Env = append(cmd.Env, "FAKE_FREE_KB=1000")
+	if cmd.Run() == nil || !strings.Contains(out.String(), "the restore needs about") {
+		t.Fatalf("%s", out)
+	}
+	if got := r.databases(); got != "" {
+		t.Errorf("databases left by scripts/restore.sh: %q", got)
+	}
+}
+
+// A restore done by hand, or by a scripts/restore.sh of before the lock, works
+// in a database with the same kind of name.
+func TestLeftoversInUseStay(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	r.wait(r.e.Backup(KindManual, ""))
+	used := r.leftover(restoreInfix, time.Now())
+	r.leftover(restoreInfix, time.Now().Add(-time.Hour))
+	somebody, err := r.e.Conn.open(r.e.Conn.Database + used)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = somebody.Close() }()
+	for _, q := range []string{`SET application_name = 'psql'`, `CREATE TABLE half_loaded (x INT)`} {
+		if _, err = somebody.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if j := r.wait(r.e.Test("")); j.Status != StatusOK {
+		t.Fatalf("%+v", j)
+	}
+	if got := r.databases(); got != used {
+		t.Errorf("databases left: %q, want %q", got, used)
+	}
+	if _, err = somebody.ExecContext(ctx, `INSERT INTO half_loaded VALUES (1)`); err != nil {
+		t.Errorf("who was loading it: %v", err)
+	}
+}
+
+// One at a time, whoever starts it.
+func TestRestoreScriptAndEngineTakeTurns(t *testing.T) {
+	r := newRig(t)
+	if !r.timescale {
+		t.Skip("scripts/restore.sh needs TimescaleDB")
+	}
+	file := r.wait(r.e.Backup(KindManual, "")).Filename
+	cmd, out := r.script(t, "restore.sh", file, "--test")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	started := false
+	for end := time.Now().Add(30 * time.Second); !started && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		started = strings.HasPrefix(r.databases(), restoreInfix)
+	}
+	if _, _, err := r.e.Test(""); !started || !errors.Is(err, ErrBusy) {
+		t.Errorf("a restore test while scripts/restore.sh restores (it started: %v): %v", started, err)
+	}
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+
+	admin, err := r.e.Conn.open(maintenanceDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = admin.Close() }()
+	got, err := cluster.Exclusive(context.Background(), admin, r.e.lockName(), func(context.Context) {
+		cmd, out := r.script(t, "restore.sh", file, "--test")
+		if cmd.Run() == nil || !strings.Contains(out.String(), "right now") {
+			t.Errorf("scripts/restore.sh while the engine works: %s", out)
+		}
+	})
+	if err != nil || !got {
+		t.Errorf("scripts/restore.sh did not give the lock back: %v", err)
 	}
 }

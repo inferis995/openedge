@@ -65,6 +65,12 @@ if [ "$MODE" = list ]; then list_all; exit 0; fi
 pg_connect
 [ "$(pg_sql postgres 'SELECT pg_is_in_recovery()')" = f ] ||
     die "this server's database is the standby of a pair: it is a read-only copy. Run the restore on the active server."
+# One at a time, with core-api too: its next restore, or restore test, would take the copy
+# being loaded here for one left by an interrupted restore, and delete it.
+if [ "$MODE" != drop ]; then
+    pg_lock || die "OpenEdge is making or restoring a backup right now, or another restore.sh is running:
+       wait for it to end (the web UI shows it under Impostazioni > Backup)."
+fi
 
 # A restore stopped by a power cut in the moment of the swap leaves it closed.
 pg_sql postgres "ALTER DATABASE \"${PGDB}\" ALLOW_CONNECTIONS true" >/dev/null 2>&1 || true
@@ -294,6 +300,15 @@ fi
          TIMESCALEDB_IMAGE=timescale/timescaledb:${DUMP_TS}-pg${SERVER_PG%%.*}"
 log "  $(human "$BYTES") of SQL, ${DUMP_ROWS} rows, PostgreSQL ${DUMP_PG:-?}, TimescaleDB ${DUMP_TS}. Read in ${SECONDS} s."
 
+# Copies left by a restore that was killed, unless somebody is using them. (openedge-backup
+# is core-api, which is not restoring anything now.)
+for db in $(pg_sql postgres "SELECT datname FROM pg_database d WHERE datname ~ '^${BASE}_restore(test)?_[0-9_]+$'
+        AND NOT EXISTS (SELECT 1 FROM pg_stat_activity a WHERE a.datname = d.datname AND backend_type = 'client backend'
+            AND application_name <> 'openedge-backup')"); do
+    log "Deleting ${db}, left by an interrupted restore."
+    pg_sql postgres "DROP DATABASE \"${db}\" WITH (FORCE)" >/dev/null
+done
+
 # ── 2. Room ──────────────────────────────────────────────────────────────────
 # Twice the SQL: tables, indexes and the WAL written while loading. The live
 # database stays, so this is on top of it.
@@ -326,18 +341,12 @@ EOT
 fi
 if [ "$MODE" = restore ] && [ -t 0 ]; then
     printf 'Type the database name to confirm (%s): ' "$PGDB" >&2
-    read -r typed
+    # Not for ever: meanwhile core-api makes no backup.
+    read -r -t 600 typed || die "no answer: nothing was done."
     [ "$typed" = "$PGDB" ] || die "'${typed}' is not '${PGDB}': nothing was done."
 fi
 
 # ── 4. Restore into a new database ───────────────────────────────────────────
-# Copies left by a restore that was killed, unless somebody is using them.
-for db in $(pg_sql postgres "SELECT datname FROM pg_database d WHERE datname ~ '^${BASE}_restore_[0-9_]+$'
-        AND NOT EXISTS (SELECT 1 FROM pg_stat_activity a WHERE a.datname = d.datname AND backend_type = 'client backend')"); do
-    log "Deleting ${db}, left by an interrupted restore."
-    pg_sql postgres "DROP DATABASE \"${db}\" WITH (FORCE)" >/dev/null
-done
-
 NEW="${BASE}_restore_${STAMP}"
 log "Restoring into '${NEW}'. The current database keeps working meanwhile."
 SECONDS=0

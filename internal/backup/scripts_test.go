@@ -24,6 +24,9 @@ case $1 in
 			shift
 		done
 		shift
+		case "$*" in *"df -Pk"*)
+			[ -z "${FAKE_FREE_KB:-}" ] || { printf 'x\nx 0 0 %s 0%% /\n' "$FAKE_FREE_KB"; exit; } ;;
+		esac
 		exec "$@" ;;
 	*) echo "docker $*: not in this test" >&2; exit 1 ;;
 esac

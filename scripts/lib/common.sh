@@ -85,6 +85,29 @@ pg_sql() {
     docker exec "$PG" psql -X -q -A -t -v ON_ERROR_STOP=1 -U "$PGUSER" -d "$1" -c "$2"
 }
 
+# pg_lock: takes the lock under which core-api makes and restores backups
+# (internal/backup), so that neither works on what the other is doing. A session of its
+# own holds it: its input is descriptor 9 of this script, and it ends with the script,
+# however that ends. Returns 1 when somebody else has it.
+pg_lock() {
+    local answer got="" i
+    answer=$(mktemp)
+    exec 9> >(docker exec -i "$PG" psql -X -q -A -t -U "$PGUSER" -d postgres > "$answer" 2>&1)
+    # 57611: internal/cluster, the class of the jobs one server does for all.
+    printf "SELECT pg_try_advisory_lock(57611, hashtext('backup:%s'));\n" "$PGDB" >&9
+    for ((i = 0; i < 100; i++)); do
+        got=$(tr -d '\r' < "$answer")
+        [ -z "$got" ] || break
+        sleep 0.1
+    done
+    rm -f "$answer"
+    case $got in
+        t) return 0 ;;
+        f) return 1 ;;
+        *) die "PostgreSQL does not say whether a backup is being made: ${got:-no answer}" ;;
+    esac
+}
+
 pg_db_exists() { [ "$(pg_sql postgres "SELECT 1 FROM pg_database WHERE datname = '$1'")" = 1 ]; }
 
 human() {

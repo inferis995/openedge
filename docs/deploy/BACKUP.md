@@ -107,7 +107,12 @@ toccato** e la pagina dice perché.
 
 Serve spazio, sul disco di PostgreSQL, per una seconda copia del database: se
 non basta il ripristino non comincia e dice quanto ne serve. I database di prima
-di altri ripristini (qui sotto) occupano il loro spazio finché non si eliminano.
+di altri ripristini (qui sotto) occupano il loro spazio finché non si eliminano;
+la copia lasciata a metà da un ripristino interrotto viene eliminata prima di
+misurarlo.
+
+Si fa un'operazione alla volta: `scripts/restore.sh` non parte mentre OpenEdge sta
+facendo un backup, un ripristino o una prova, e viceversa.
 
 ### Dopo il ripristino
 

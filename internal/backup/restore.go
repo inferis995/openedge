@@ -97,10 +97,14 @@ func (e *Engine) load(ctx context.Context, t *target) (rep *Report, err error) {
 	}
 	defer func() { _ = admin.Close() }()
 
-	// 2. What this server can take.
+	// 2. What this server can take. What an interrupted restore left goes
+	// first: it is the size of the database, and this one needs the room.
 	report(PhaseSpace, 0)
 	installed, err := e.checkServer(ctx, admin, info)
 	if err != nil {
+		return rep, err
+	}
+	if err = e.dropLeftovers(ctx, admin); err != nil {
 		return rep, err
 	}
 	rep.NeedBytes = info.restoredBytes() + spaceMargin
@@ -117,9 +121,6 @@ func (e *Engine) load(ctx context.Context, t *target) (rep *Report, err error) {
 
 	// 3. A new, empty database.
 	report(PhaseCreate, 0)
-	if err = e.dropLeftovers(ctx, admin); err != nil {
-		return rep, err
-	}
 	if err = e.createLike(ctx, admin, t.name); err != nil {
 		return rep, fmt.Errorf("creating the new database: %w", err)
 	}
@@ -645,7 +646,9 @@ func (e *Engine) DropPrevious(ctx context.Context, name string) error {
 }
 
 // dropLeftovers removes what an interrupted restore or restore test left. The
-// caller holds the lock: nobody is using them.
+// caller holds the lock, which scripts/restore.sh takes too: a session of ours
+// in one of them is a dead one. Anybody else's is a person at work, or a
+// restore.sh of before it took the lock.
 func (e *Engine) dropLeftovers(ctx context.Context, admin *sql.DB) error {
 	for _, infix := range []string{restoreInfix, testInfix} {
 		names, err := databasesLike(ctx, admin, e.dbPrefix(infix))
@@ -653,6 +656,15 @@ func (e *Engine) dropLeftovers(ctx context.Context, admin *sql.DB) error {
 			return err
 		}
 		for _, n := range names {
+			var used bool
+			if err := admin.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+				WHERE datname = $1 AND backend_type = 'client backend' AND application_name <> $2)`, n, appName).Scan(&used); err != nil {
+				return err
+			}
+			if used {
+				log.Printf("[BACKUP] %s looks left by an interrupted restore, but somebody is connected to it: not removed", n)
+				continue
+			}
 			log.Printf("[BACKUP] removing %s, left by an interrupted restore", n)
 			e.drop(ctx, admin, n)
 		}
