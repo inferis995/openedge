@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log"
 	"log/slog"
-	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
@@ -157,12 +156,16 @@ func main() {
 		Database: dbName,
 	}
 
+	// Answering from here on: "starting", until the router below is complete.
+	front := openFrontDoor(getEnv("PORT", "8080"))
+
 	database, err := db.Connect(cfg)
 	if err != nil {
 		slog.Error("failed to connect to database", "error", err)
 		os.Exit(1)
 	}
 	defer database.Close()
+	refuseNewerSchema()
 	database.SetMaxOpenConns(25)
 	database.SetMaxIdleConns(10)
 	database.SetConnMaxLifetime(5 * time.Minute)
@@ -173,7 +176,7 @@ func main() {
 	// — usually driver-manager, whose container has no
 	// OPENEDGE_INITIAL_ADMIN_PASSWORD, so the default password was used no
 	// matter what the operator configured.
-	db.BootstrapAdmin(database)
+	db.WhenSchemaReady(func() { db.BootstrapAdmin(database) })
 
 	// Load EU scaling config once at startup, then refresh every 30 s.
 	go func() {
@@ -400,6 +403,9 @@ func main() {
 	// Request metrics — registered first so the observed latency includes every
 	// other middleware, which is what a client actually waits for.
 	router.Use(middleware.Metrics())
+	// No change to the configuration while the upgrade of the database is
+	// incomplete (schema.go).
+	router.Use(schemaGate())
 
 	// A change to the plant's configuration asks the Unified Namespace sync
 	// for a pass: metadata republished, topics of what moved or went cleared.
@@ -975,6 +981,8 @@ func main() {
 			// Diagnostics page so an operator can see disk fill, CPU load,
 			// link errors and the postgres/redis ping in one place.
 			system.GET("/diagnostics", diagnosticsHandler.Get)
+			// The state of the database schema: what the last upgrades did.
+			system.GET("/schema", middleware.RequireGlobalAdmin(), handlers.SchemaStatus(database))
 
 			// Backup & Restore
 			backupHandler := handlers.NewBackupHandler(database, mqttClient)
@@ -985,7 +993,6 @@ func main() {
 			system.POST("/restore/restart", middleware.RequireGlobalAdmin(), backupHandler.PostRestore)
 
 			// Automatic backup settings
-			backupHandler.EnsureTimescaleDBStructures()
 			// Answered at startup rather than at three in the morning by a
 			// backup that is not there.
 			backupHandler.CheckBackupPathWritable()
@@ -1757,13 +1764,17 @@ func main() {
 	// Hand ageing and compression to TimescaleDB where it is available, on the
 	// configured window (internal/db/retention.go), at every start so that the
 	// policies always match the setting.
-	if days, err := db.ApplyHistorianRetention(context.Background(), database); err != nil {
-		slog.Error("history retention left as it is: the configured window could not be read", "error", err)
-	} else {
-		slog.Info("history retention applied", "days", days)
-	}
+	// Beside the start, not in it: it waits for locks on the history.
+	go db.WhenSchemaReady(func() {
+		if days, err := db.ApplyHistorianRetention(context.Background(), database); err != nil {
+			slog.Error("history retention left as it is: the configured window could not be read", "error", err)
+		} else {
+			slog.Info("history retention applied", "days", days)
+		}
+	})
 	db.StartHistorianRetentionWorker(database)
 	db.StartOAuthCleanupWorker(database)
+	db.StartTagBandLearner(database)
 
 	// Start InfluxDB v2 push connector (no-op if influx_enabled=false in settings).
 	influxWriter = connectors.NewInfluxDBConnector(database)
@@ -1775,20 +1786,7 @@ func main() {
 	// keepalived and load balancers (docs/deploy/HIGH_AVAILABILITY.md).
 	router.GET("/health/ha", haHandler.Role)
 
-	// Start server with graceful shutdown
-	port := getEnv("PORT", "8080")
-	srv := &http.Server{
-		Addr:    ":" + port,
-		Handler: router,
-	}
-
-	// Start server in a goroutine
-	go func() {
-		log.Printf("Starting server on port %s", port)
-		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("Failed to start server: %v", err)
-		}
-	}()
+	srv := front.open(router)
 
 	// Wait for interrupt signal for graceful shutdown
 	quit := make(chan os.Signal, 1)
@@ -2353,6 +2351,10 @@ type writeTarget struct {
 // caller issued it, so a write that sat in a queue upstream expires like any
 // other.
 func sendWrite(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, value interface{}, issuedAt int64, via string, orgID int, topic string) error {
+	if err := refuseIncomplete(via); err != nil {
+		log.Printf("[WRITE CMD] REJECTED tag %d: %v", tag.ID, err)
+		return err
+	}
 	// Convert the engineering-unit value the caller sent into what the device
 	// expects, exactly as the web UI, recipes and i3X do. This path used to
 	// skip it, so "50" for a tag scaled 0..27648 → 0..100 reached the register
