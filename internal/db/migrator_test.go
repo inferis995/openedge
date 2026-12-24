@@ -409,3 +409,34 @@ func TestMigrateOnce(t *testing.T) {
 		}
 	})
 }
+
+// A service that reconnects starts over with another pool while the job it had
+// in the background goes on, on the connection it has, and reports.
+func TestAReconnectionDuringABackgroundJob(t *testing.T) {
+	db, dsn := testDatabase(t)
+	t.Cleanup(func() { schema.update(func(st *SchemaStatus) { *st = SchemaStatus{State: SchemaUnmanaged} }) })
+	began, goOn := make(chan struct{}), make(chan struct{})
+	startBackground(db, &migrationRun{jobs: []BackgroundJob{{Name: "long", State: "waiting",
+		run: func(_ context.Context, _ *sql.Conn, progress func(string)) error {
+			close(began)
+			<-goOn
+			progress("half way")
+			return nil
+		}}}})
+	<-began
+	_ = db.Close()
+	again, err := sql.Open("postgres", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = again.Close() }()
+	migrate(again)
+	close(goOn)
+	for range 100 {
+		if jobs := Schema().Background; len(jobs) == 1 && jobs[0].State == "done" && jobs[0].Detail == "half way" {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("the job is lost: %+v", Schema().Background)
+}

@@ -155,7 +155,9 @@ var baseTables = []string{"organizations", "sites", "areas", "gateways", "tags",
 // background until one succeeds.
 func migrate(db *sql.DB) {
 	schema.update(func(st *SchemaStatus) {
-		*st = SchemaStatus{State: SchemaMigrating, Reason: "the database is being upgraded"}
+		// The background jobs stay: the goroutine that is on one of them
+		// outlives the pool it started with, and reports on it.
+		*st = SchemaStatus{State: SchemaMigrating, Reason: "the database is being upgraded", Background: st.Background}
 	})
 	state := schema.migrateOnce(db)
 	if state == SchemaIncomplete || state == SchemaStandby {
