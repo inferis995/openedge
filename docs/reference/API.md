@@ -287,7 +287,7 @@ Periodo e `tag_ids` (fino a 200), più:
 | Parametro | |
 |---|---|
 | `format` | `csv` (predefinito) o `xlsx` |
-| `interval`, `functions` | come sopra; senza `interval` il file ha le letture |
+| `interval`, `functions`, `line` | come sopra; senza `interval` il file ha le letture |
 | `layout` | `long`, una riga per tag e istante (predefinito per le letture); `wide`, una colonna per tag (predefinito per gli intervalli) |
 | `labels` | `true` (predefinito): i nomi degli stati; `false`: i numeri |
 | `lang` | `en` o `it`: `it` è il CSV che Excel in italiano apre da solo |

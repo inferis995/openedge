@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -289,7 +290,7 @@ func TestEveryCLICallHasARoute(t *testing.T) {
 // "GET /api/x", with {id}, <id>, $ID or :id for a parameter.
 func docCalls(t *testing.T, root string) []call {
 	t.Helper()
-	endpointRe := regexp.MustCompile(`\b(GET|POST|PUT|PATCH|DELETE)((?:/(?:GET|POST|PUT|PATCH|DELETE))*) +(/api/[^\s`+"`"+`"'|,;)]*)`)
+	endpointRe := regexp.MustCompile(`\b(GET|POST|PUT|PATCH|DELETE)((?:/(?:GET|POST|PUT|PATCH|DELETE))*) +(/api/[^\s` + "`" + `"'|,;)]*)`)
 	placeholderRe := regexp.MustCompile(`^(\{.*\}|<.*>|\$.*|:.*|[0-9]+|…|\.\.\.)$`)
 	var calls []call
 	for _, dir := range []string{"docs", ".claude/skills", "README.md"} {
@@ -351,5 +352,58 @@ func TestEveryDocumentedEndpointIsARoute(t *testing.T) {
 		}
 		sort.Strings(list)
 		t.Fatalf("%d documented endpoint(s) the server does not have:\n  %s", len(list), strings.Join(list, "\n  "))
+	}
+}
+
+// The history refuses a parameter it does not know, so an example that has a
+// wrong one is an error for who copies it. What they are is in the Swagger
+// specification.
+func TestTheHistoryExamplesHaveRealParameters(t *testing.T) {
+	root := repoRoot(t)
+	body, err := os.ReadFile(filepath.Join(root, "docs/reference/api/swagger.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spec struct {
+		Paths map[string]map[string]struct {
+			Parameters []struct{ Name, In string }
+		}
+	}
+	if err := json.Unmarshal(body, &spec); err != nil {
+		t.Fatal(err)
+	}
+	example := regexp.MustCompile(`(/api/history/[a-z]+)\?([^\s"'` + "`" + `)|]+)`)
+	checked := 0
+	for _, dir := range []string{"docs", ".claude/skills", "README.md"} {
+		err := filepath.Walk(filepath.Join(root, dir), func(path string, info os.FileInfo, err error) error {
+			if err != nil || info.IsDir() || filepath.Ext(path) != ".md" {
+				return err
+			}
+			text, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			rel, _ := filepath.Rel(root, path)
+			for _, m := range example.FindAllStringSubmatch(string(text), -1) {
+				known := map[string]bool{}
+				for _, p := range spec.Paths[m[1]]["get"].Parameters {
+					known[p.Name] = p.In == "query"
+				}
+				for _, pair := range strings.Split(m[2], "&") {
+					name, _, _ := strings.Cut(pair, "=")
+					checked++
+					if !known[name] {
+						t.Errorf("%s: %s has no parameter %q", rel, m[1], name)
+					}
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("walking %s: %v", dir, err)
+		}
+	}
+	if checked < 20 {
+		t.Errorf("only %d parameters found: the extractor is broken", checked)
 	}
 }

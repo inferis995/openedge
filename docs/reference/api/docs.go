@@ -1490,6 +1490,12 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
+                        "description": "linear or step, in place of the tag's own",
+                        "name": "line",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "wide (a column per tag) or long (a row per tag and instant)",
                         "name": "layout",
                         "in": "query"
@@ -1637,6 +1643,12 @@ const docTemplate = `{
                         "type": "string",
                         "description": "As in /api/history/query",
                         "name": "functions",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "linear or step, in place of the tag's own",
+                        "name": "line",
                         "in": "query"
                     },
                     {

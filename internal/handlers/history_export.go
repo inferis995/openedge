@@ -35,6 +35,7 @@ import (
 // @Param format query string false "csv or xlsx"
 // @Param interval query string false "15m, 1h, 1d…: calculated values; left out: the readings"
 // @Param functions query string false "As in /api/history/query"
+// @Param line query string false "linear or step, in place of the tag's own"
 // @Param layout query string false "wide (a column per tag) or long (a row per tag and instant)"
 // @Param labels query bool false "Names of the states in place of their numbers (default true)"
 // @Param separator query string false "comma, semicolon or tab"
