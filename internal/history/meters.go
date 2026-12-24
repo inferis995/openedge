@@ -29,12 +29,11 @@ type Register struct {
 // Drop is a counter going back: it was replaced or set to zero, or it
 // reached its largest value and began again.
 type Drop struct {
-	At       time.Time `json:"at"` // of the first reading after it
+	Since    time.Time `json:"since"` // the last reading before it
+	At       time.Time `json:"at"`    // the first one after it
 	From     float64   `json:"from"`
 	To       float64   `json:"to"`
 	Rollover bool      `json:"rollover"`
-
-	since int64 // the last reading before it
 }
 
 // Meter is what a counter did in a window.
@@ -249,7 +248,7 @@ func (m *metered) step(a, b *shown) (float64, *Drop) {
 	if a.v < 0.9*m.largest {
 		up = reset
 	}
-	return up, &Drop{At: ts(b.t), From: a.v, To: b.v, Rollover: up != reset, since: a.t}
+	return up, &Drop{Since: ts(a.t), At: ts(b.t), From: a.v, To: b.v, Rollover: up != reset}
 }
 
 func (m *metered) drop(d *Drop) {
@@ -336,7 +335,7 @@ func (m *metered) window(from, to int64) Meter {
 	}
 	for _, d := range m.drops {
 		at := d.At.UnixMilli()
-		if m.line == Step && at >= from && at < to || m.line == Linear && at > from && d.since < to {
+		if m.line == Step && at >= from && at < to || m.line == Linear && at > from && d.Since.UnixMilli() < to {
 			out.Drops = append(out.Drops, d)
 		}
 	}
