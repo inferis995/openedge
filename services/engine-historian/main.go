@@ -623,17 +623,23 @@ func (s *HistorianService) handleAlarmMessage(topic string, payload []byte) {
 		return
 	}
 
-	if err := s.alarmOfOrg(parts[2], payload); err != nil {
-		log.Printf("[CLOUD SYNC] Alarm on %s not forwarded: %v", topic, err)
+	if c := s.getCloudClient(); c == nil || !c.IsConnected() {
 		return
 	}
-	site := parts[3]
-	area := parts[4]
-	gateway := parts[5]
-	tag := parts[6]
+	// The check asks the database: not on the goroutine that reads the broker.
+	s.later(func() {
+		if err := s.alarmOfOrg(parts[2], payload); err != nil {
+			log.Printf("[CLOUD SYNC] Alarm on %s not forwarded: %v", topic, err)
+			return
+		}
+		site := parts[3]
+		area := parts[4]
+		gateway := parts[5]
+		tag := parts[6]
 
-	// Format: {baseTopic}alarms/{site}/{area}/{gateway}/{tag}
-	s.toCloud(fmt.Sprintf("alarms/%s/%s/%s/%s", site, area, gateway, tag), payload)
+		// Format: {baseTopic}alarms/{site}/{area}/{gateway}/{tag}
+		s.toCloud(fmt.Sprintf("alarms/%s/%s/%s/%s", site, area, gateway, tag), payload)
+	})
 }
 
 // alarmOfOrg is nil when the alarm's tag belongs to the organization in the
