@@ -74,7 +74,7 @@ func (st *Store) openAlarm(ctx context.Context, sys *System, p *Point, state, te
 			return nil
 		}
 	}
-	msg := fmt.Sprintf("%s · %s · %s: %s", kindIt[sys.Kind], sys.Name, p.Name, stateIt[state])
+	msg := fmt.Sprintf("%s, %s, %s: %s", kindIt[sys.Kind], sys.Name, p.Name, stateIt[state])
 	if text != "" && !strings.EqualFold(text, state) {
 		msg += " (" + text + ")"
 	}

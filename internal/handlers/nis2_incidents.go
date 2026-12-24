@@ -700,8 +700,8 @@ func (h *IncidentsHandler) render(c *gin.Context, org int, x *nis2.Incident, sta
 		lang = st.Language
 	}
 	def := nis2.TemplateFor(x.ID, stage, reportID, lang)
-	def.Title = map[string]string{"it": "Incidente NIS2 — " + nis2.StageInfos[stage].Name.It, "en": "NIS2 incident — " + nis2.StageInfos[stage].Name.En}[lang]
-	def.Header.Subtitle = x.Number + " · " + x.Title
+	def.Title = map[string]string{"it": "Incidente NIS2, " + nis2.StageInfos[stage].Name.It, "en": "NIS2 incident, " + nis2.StageInfos[stage].Name.En}[lang]
+	def.Header.Subtitle = x.Number + ", " + x.Title
 	svc := h.svc()
 	loc, err := svc.Zone(ctx, org, "", def)
 	if err != nil {
@@ -775,7 +775,7 @@ func (h *IncidentsHandler) ArchiveDraft(c *gin.Context) {
 		return
 	}
 	svc := h.svc()
-	aid, err := svc.ArchiveRecord(ctx, org, g.Doc.Title+" · "+x.Number, g.Doc.From, g.Doc.To, g, a.Username)
+	aid, err := svc.ArchiveRecord(ctx, org, g.Doc.Title+", "+x.Number, g.Doc.From, g.Doc.To, g, a.Username)
 	if err != nil {
 		h.fail(c, err)
 		return

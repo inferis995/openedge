@@ -28,6 +28,7 @@ import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
 import { PageHeader } from '@/components/ui/page-header';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
+import { KpiGrid } from '@/components/verticals/kit';
 
 // Local wall-clock time. toISOString() gave UTC: a 06:00–14:00 shift read
 // 04:00–12:00 in Italy in summer.
@@ -142,7 +143,7 @@ const StatusStrip = ({ data, withShift }: { data: Overview; withShift: boolean }
     const totalMin = shift ? Math.max(1, Math.round((Date.parse(shift.ends_at) - Date.parse(shift.started_at)) / 60_000)) : 1;
 
     return (
-        <Card className={cn('grid grid-cols-2 gap-px overflow-hidden bg-border', withShift ? 'xl:grid-cols-4' : 'xl:grid-cols-3')}>
+        <Card className={cn('grid grid-cols-2 overflow-hidden *:-ml-px *:-mt-px *:border-l *:border-t', withShift ? 'xl:grid-cols-4' : 'xl:grid-cols-3')}>
             <Cell to="/alarms" label={t('dashboardPage.active_alarms')}>
                 <Figure>{active}</Figure>
                 <div className="mt-1.5 flex h-5 items-center gap-3.5 text-sm">
@@ -395,7 +396,7 @@ const KPICell = ({ k }: { k: KPIWidget }) => {
                     </span>
                 )}
             </p>
-            <p className="mt-0.5 h-[1.125rem] text-xs text-muted-foreground">
+            <p className="mt-0.5 min-h-[1.125rem] text-xs text-muted-foreground">
                 {k.target !== undefined && judged && !(k.good_when === 'up' && k.target === 0)
                     && t(k.good_when === 'down' ? 'dashboardPage.target_max' : 'dashboardPage.target_min', { value: `${decimal(k.target, Number.isInteger(k.target) ? 0 : 2)}${k.unit}` })}
             </p>
@@ -643,9 +644,9 @@ const DashboardPage = () => {
             {data.oee && modOn('oee') && <OEEPanel overview={data.oee} />}
 
             {modOn('kpis') && data.kpi.length > 0 && (
-                <Card className="grid grid-cols-2 gap-px overflow-hidden bg-border md:grid-cols-3 xl:grid-cols-6">
+                <KpiGrid>
                     {data.kpi.map((k) => <KPICell key={k.key} k={k} />)}
-                </Card>
+                </KpiGrid>
             )}
 
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">

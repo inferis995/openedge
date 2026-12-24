@@ -230,7 +230,7 @@ func (rt *qualityLabor) notify(ctx context.Context, org int, userIDs []int, subj
 				if link != "" {
 					msg += "\n\n" + link
 				}
-				if err := notifications.SendMail(ctx, rt.db, to, "OpenEdge · "+subject, msg, nil); err != nil {
+				if err := notifications.SendMail(ctx, rt.db, to, "OpenEdge: "+subject, msg, nil); err != nil {
 					log.Printf("[QUALITY/LABOR] email to %d users: %v", len(to), err)
 				}
 			}

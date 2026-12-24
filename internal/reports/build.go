@@ -495,7 +495,7 @@ func (b *builder) tiles(s *Section) []TileValue {
 		}
 		label := tl.Label
 		if label == "" {
-			label = b.tagName(tl.TagID) + " · " + AggregateLabel(tl.Aggregate, b.doc.Language)
+			label = b.tagName(tl.TagID) + ", " + AggregateLabel(tl.Aggregate, b.doc.Language)
 		}
 		out = append(out, TileValue{Label: label, Value: c.Text, Num: c.Num, Unit: unit, Band: tl.Band, Decimals: c.Decimals})
 	}

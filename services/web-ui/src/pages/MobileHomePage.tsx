@@ -167,13 +167,13 @@ function FavoriteValues({ favorites }: { favorites: { id: number; tag: FavoriteT
     return (
         <>
             {!connected && <StatusBadge tone="warning">{t('mobile.home.not_live')}</StatusBadge>}
-            <ul className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-3">
+            <ul className="grid grid-cols-2 overflow-hidden rounded-lg border bg-card sm:grid-cols-3">
                 {favorites.map((f, i) => {
                     const tag = f.tag;
                     const v = live.get(tag.id) ?? initial[i]?.data;
                     const bad = v?.quality !== undefined && v.quality !== 0;
                     return (
-                        <li key={f.id} className="bg-card last:odd:col-span-2 sm:last:odd:col-span-1">
+                        <li key={f.id} className="-ml-px -mt-px border-l border-t last:odd:col-span-2 sm:last:odd:col-span-1">
                             <Link to={`/trend?pens=${tag.id}:0074b9&range=1h`}
                                 className="flex h-full min-h-24 flex-col justify-between p-3 hover:bg-accent/60">
                                 <span className="line-clamp-2 text-sm text-muted-foreground">{tag.name}</span>

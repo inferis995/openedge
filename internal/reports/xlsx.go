@@ -137,7 +137,7 @@ func (x *xlsxWriter) header() {
 	x.set(1, x.doc.Title, title)
 	x.row++
 	if x.doc.Organization != "" || x.doc.Site != "" {
-		x.set(1, strings.Trim(x.doc.Organization+" · "+x.doc.Site, " ·"), mutedS)
+		x.set(1, strings.Trim(x.doc.Organization+", "+x.doc.Site, " ,"), mutedS)
 		x.row++
 	}
 	if x.doc.Subtitle != "" {

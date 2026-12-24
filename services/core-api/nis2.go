@@ -162,7 +162,7 @@ func nis2Notify(ctx context.Context, db *sql.DB, al *nis2.Alert) error {
 			_ = rows.Close()
 		}
 		if len(to) > 0 {
-			if err := notifications.SendMail(ctx, db, to, "OpenEdge · "+al.Subject(), al.Body(), nil); err != nil {
+			if err := notifications.SendMail(ctx, db, to, "OpenEdge: "+al.Subject(), al.Body(), nil); err != nil {
 				errs = append(errs, "email: "+err.Error())
 			}
 		}

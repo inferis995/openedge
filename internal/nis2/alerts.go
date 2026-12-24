@@ -42,7 +42,7 @@ func (al *Alert) Subject() string {
 
 // Body is the alert's text.
 func (al *Alert) Body() string {
-	b := fmt.Sprintf("Incidente %s — %s (gravità %s)\n%s: scadenza %s.\n", al.Number, al.Title, al.Severity, al.StageName,
+	b := fmt.Sprintf("Incidente %s: %s (gravità %s)\n%s: scadenza %s.\n", al.Number, al.Title, al.Severity, al.StageName,
 		al.DueAt.In(al.Timezone).Format("2006-01-02 15:04 MST"))
 	if al.Threshold == 0 {
 		b += "La scadenza è passata e la comunicazione non risulta inviata.\n"

@@ -230,7 +230,7 @@ func renderInventory(ctx context.Context, env *reports.SectionEnv, s *Store, p R
 	for _, r := range keys {
 		parts = append(parts, fmt.Sprintf("%s %d", roleName(r, env), roles[r]))
 	}
-	b.Text = env.Word("Per ruolo: ", "By role: ") + strings.Join(parts, " · ") + ". " +
+	b.Text = env.Word("Per ruolo: ", "By role: ") + strings.Join(parts, ", ") + ". " +
 		env.Word("Fonti: OpenEdge (gateway e driver), identità lette dai dispositivi, file CSV/XLSX, log Zeek/ICSNPP; i valori corretti a mano non vengono sovrascritti.",
 			"Sources: OpenEdge (gateways and drivers), identities read from the devices, CSV/XLSX files, Zeek/ICSNPP logs; values corrected by hand are never overwritten.")
 	limit := p.Limit
@@ -455,10 +455,10 @@ func renderZones(ctx context.Context, env *reports.SectionEnv, s *Store, p Repor
 		z := &zones[iZ]
 		l := boxes[z.ID]
 		box := reports.DiagramBox{ID: strconv.FormatInt(z.ID, 10), X: l.X, Y: l.Y, W: l.W, H: l.H, Title: z.Name,
-			Subtitle: fmt.Sprintf("SL-T %d · %d %s", z.SLTarget, z.Assets, env.Word("asset", "assets")), Alert: alertZones[z.ID]}
+			Subtitle: fmt.Sprintf("SL-T %d, %d %s", z.SLTarget, z.Assets, env.Word("asset", "assets")), Alert: alertZones[z.ID]}
 		for _, a := range d.Assets {
 			if a.ZoneID != nil && *a.ZoneID == z.ID {
-				box.Items = append(box.Items, a.Name+" · "+roleName(a.Role, env))
+				box.Items = append(box.Items, a.Name+", "+roleName(a.Role, env))
 			}
 		}
 		dg.Boxes = append(dg.Boxes, box)

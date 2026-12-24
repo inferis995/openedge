@@ -1127,7 +1127,7 @@ func (s *Store) Options(ctx context.Context, org int, zone, conduit int64, lang 
 		}
 		detail := num
 		if zname != "" {
-			detail += " · " + zname
+			detail += ", " + zname
 		}
 		out = append(out, Option{Kind: CMAssessment, Ref: id, Label: label, Detail: detail, Status: v})
 	}

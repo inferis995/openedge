@@ -117,7 +117,7 @@ func init() {
 		},
 	})
 	reports.RegisterTemplate(TemplateReport, &reports.Definition{
-		Title: "Incidente NIS2 — comunicazione", Language: "it", Vertical: modules.NIS2Incidents,
+		Title: "Incidente NIS2, comunicazione", Language: "it", Vertical: modules.NIS2Incidents,
 		Header:   reports.Header{ShowOrganization: true, ShowLogo: true, HidePeriod: true},
 		Sections: []reports.Section{{Type: SectionReport}},
 	})
@@ -146,7 +146,7 @@ func renderReport(ctx context.Context, env *reports.SectionEnv, p SectionParams)
 		}
 	}
 	w := wb{d.Language}
-	b := reports.Block{Title: d.StageName + " — " + d.Number}
+	b := reports.Block{Title: d.StageName + ", " + d.Number}
 	var head []string
 	if d.Drill {
 		head = append(head, w.w("ESERCITAZIONE: incidente simulato, da non inviare all'autorità.", "DRILL: simulated incident, not to be submitted to the authority."))
