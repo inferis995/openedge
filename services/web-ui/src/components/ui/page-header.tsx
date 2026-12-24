@@ -1,7 +1,7 @@
-import type { LucideIcon } from 'lucide-react';
+import type { IconType } from '@/components/icons';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 
@@ -14,7 +14,8 @@ interface PageHeaderProps {
     title: ReactNode;
     /** One line: what the page is for. */
     description?: ReactNode;
-    icon?: LucideIcon;
+    /** Accepted and not drawn: the menu already shows it, and half the pages had none. */
+    icon?: IconType;
     /**
      * Where the page sits, for detail pages and settings (the header's trail
      * already names the page; this is for a trail inside the page).
@@ -37,7 +38,7 @@ interface PageHeaderProps {
  * the one header: the title is the page's only h1, actions sit on the right
  * from sm upwards and under the title on a phone.
  */
-export function PageHeader({ title, description, icon: Icon, breadcrumbs, actions, secondaryActions, children, className }: PageHeaderProps) {
+export function PageHeader({ title, description, breadcrumbs, actions, secondaryActions, children, className }: PageHeaderProps) {
     const { t } = useTranslation();
     return (
         <div className={cn('flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between', className)} data-slot="page-header">
@@ -52,11 +53,8 @@ export function PageHeader({ title, description, icon: Icon, breadcrumbs, action
                         ))}
                     </nav>
                 )}
-                <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
-                    {Icon && <Icon className="size-6 shrink-0" aria-hidden />}
-                    <span className="min-w-0">{title}</span>
-                </h1>
-                {description && <p className="text-sm text-muted-foreground">{description}</p>}
+                <h1 className="min-w-0 text-2xl font-semibold">{title}</h1>
+                {description && <p className="max-w-[72ch] text-sm text-muted-foreground">{description}</p>}
                 {children}
             </div>
             {(actions || secondaryActions) && (

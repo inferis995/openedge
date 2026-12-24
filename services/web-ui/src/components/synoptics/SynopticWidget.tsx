@@ -544,7 +544,7 @@ function ButtonWidget({ widget, active, color, preview, stateKnown, onWrite, onN
                 : <>
                     {iconChar && <span style={{ fontSize: '1.2em' }}>{iconChar}</span>}
                     <span className="truncate px-1 leading-tight">{widget.label || t('synopticWidget.button_default')}</span>
-                    {!isPreview && onWrite && <span className="text-[9px] opacity-60 leading-tight">{stateKnown ? (active ? 'ON' : 'OFF') : '?'}</span>}
+                    {!isPreview && onWrite && <span className="text-xs opacity-60 leading-tight">{stateKnown ? (active ? 'ON' : 'OFF') : '?'}</span>}
                 </>}
         </button>
     );
@@ -662,22 +662,22 @@ function SetpointWidget({ widget, live, preview, onWrite, onRelease }: {
         <div className="relative w-full h-full flex flex-col items-center justify-center gap-1 bg-slate-900/80 border border-slate-700 rounded-md px-2 overflow-hidden">
             {confirmPending !== null && (
                 <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 bg-slate-950/95 rounded-md px-2">
-                    <span className="text-[10px] text-amber-400 text-center">{t('synopticWidget.confirm_write', { value: `${confirmPending}${cfg.unit ? ` ${cfg.unit}` : ''}` })}</span>
+                    <span className="text-xs text-amber-400 text-center">{t('synopticWidget.confirm_write', { value: `${confirmPending}${cfg.unit ? ` ${cfg.unit}` : ''}` })}</span>
                     <div className="flex gap-1">
-                        <button type="button" disabled={sending} onClick={() => void doWrite(confirmPending)} className="h-5 px-2 text-[10px] rounded bg-green-600 text-white disabled:opacity-50">✓ {t('common.yes')}</button>
-                        <button type="button" onClick={() => setConfirmPending(null)} className="h-5 px-2 text-[10px] rounded bg-slate-600 text-white">✗ {t('common.no')}</button>
+                        <button type="button" disabled={sending} onClick={() => void doWrite(confirmPending)} className="h-5 px-2 text-xs rounded bg-green-600 text-white disabled:opacity-50">✓ {t('common.yes')}</button>
+                        <button type="button" onClick={() => setConfirmPending(null)} className="h-5 px-2 text-xs rounded bg-slate-600 text-white">✗ {t('common.no')}</button>
                     </div>
                 </div>
             )}
-            {widget.label && <span className="text-[10px] text-slate-400 truncate w-full text-center">{widget.label}</span>}
+            {widget.label && <span className="text-xs text-slate-400 truncate w-full text-center">{widget.label}</span>}
             <span className="text-xs text-slate-400">
                 PV: <span className="text-slate-200 font-mono">
                     {current !== null ? current.toFixed(dp(cfg.decimals)) : '—'}{cfg.unit ? ` ${cfg.unit}` : ''}
                 </span>
             </span>
             {feedback === 'err' && errMsg
-                ? <span className="text-[9px] text-red-400 truncate w-full text-center" title={errMsg}>{errMsg}</span>
-                : rangeHint && <span className="text-[9px] text-slate-500">{rangeHint}</span>}
+                ? <span className="text-xs text-red-400 truncate w-full text-center" title={errMsg}>{errMsg}</span>
+                : rangeHint && <span className="text-xs text-slate-500">{rangeHint}</span>}
             <div className="flex gap-1 w-full">
                 <input type="number"
                     value={input}
@@ -705,7 +705,7 @@ function SetpointWidget({ widget, live, preview, onWrite, onRelease }: {
                             setFeedback('err');
                         }).finally(() => { setSending(false); setTimeout(() => setFeedback(null), 1500); });
                     }}
-                    className="text-[9px] text-slate-400 hover:text-slate-200 underline disabled:opacity-40">
+                    className="text-xs text-slate-400 hover:text-slate-200 underline disabled:opacity-40">
                     {t('synopticWidget.release')}
                 </button>
             )}
@@ -821,7 +821,7 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
             return (
                 <div className={cn('w-full h-full flex flex-col items-center justify-center rounded-md border border-slate-700 px-2 overflow-hidden', blinkClass)}
                     style={{ background: bgColor ?? 'rgba(15,23,42,0.8)', borderColor }}>
-                    {widget.label && <span className="text-[10px] text-slate-400 truncate w-full text-center leading-tight">{widget.label}</span>}
+                    {widget.label && <span className="text-xs text-slate-400 truncate w-full text-center leading-tight">{widget.label}</span>}
                     <span className="font-mono font-bold tabular-nums leading-none whitespace-nowrap"
                         style={{
                             color,
@@ -838,9 +838,9 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
                         {prefix ? <span className="text-slate-400 text-[0.6em] mr-0.5">{prefix}</span> : null}
                         {txt}{cfg.unit ? <span className="text-slate-400 text-[0.6em] ml-0.5">{cfg.unit}</span> : null}
                     </span>
-                    {n2 !== null && <span className="text-[9px] text-slate-500 font-mono">SP: {n2.toFixed(decimals)}</span>}
-                    {badQuality && <span className="text-[11px] text-red-500">{t('synopticWidget.quality_bad')}</span>}
-                    {uncertainQuality && <span className="text-[11px] text-amber-500">{t('synopticWidget.quality_uncertain')}</span>}
+                    {n2 !== null && <span className="text-xs text-slate-500 font-mono">SP: {n2.toFixed(decimals)}</span>}
+                    {badQuality && <span className="text-xs text-red-500">{t('synopticWidget.quality_bad')}</span>}
+                    {uncertainQuality && <span className="text-xs text-amber-500">{t('synopticWidget.quality_uncertain')}</span>}
                     {cfg.showTimestamp && live !== undefined && (
                         // The SAMPLE's timestamp, not the wall clock. This used
                         // to render new Date(), so it ticked forward even while
@@ -869,14 +869,14 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
                 return (
                     <div className={cn('w-full h-full flex items-center gap-2 px-2', blinkClass)}>
                         {dot}
-                        {widget.label && <span className="text-[9px] text-slate-300 truncate">{widget.label}</span>}
+                        {widget.label && <span className="text-xs text-slate-300 truncate">{widget.label}</span>}
                     </div>
                 );
             }
             if (labelPos === 'left') {
                 return (
                     <div className={cn('w-full h-full flex items-center gap-2 px-2', blinkClass)}>
-                        {widget.label && <span className="text-[9px] text-slate-300 truncate">{widget.label}</span>}
+                        {widget.label && <span className="text-xs text-slate-300 truncate">{widget.label}</span>}
                         {dot}
                     </div>
                 );
@@ -884,7 +884,7 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
             return (
                 <div className={cn('w-full h-full flex flex-col items-center justify-center gap-1', blinkClass)}>
                     {dot}
-                    {widget.label && <span className="text-[9px] text-slate-300 truncate w-full text-center">{widget.label}</span>}
+                    {widget.label && <span className="text-xs text-slate-300 truncate w-full text-center">{widget.label}</span>}
                 </div>
             );
         }
@@ -916,7 +916,7 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
                             </span>
                         )}
                     </div>
-                    {widget.label && <span className="text-[9px] text-slate-300 text-center truncate -mt-1">{widget.label}</span>}
+                    {widget.label && <span className="text-xs text-slate-300 text-center truncate -mt-1">{widget.label}</span>}
                 </div>
             );
         }
@@ -926,7 +926,7 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
             return (
                 <div className={cn('w-full h-full flex flex-col', blinkClass)}>
                     <div className="flex-1"><PumpSymbol on={on} color={color} spinSpeed={cfg.spinSpeed as string | undefined} /></div>
-                    {cfg.showStatus && <span className="text-[9px] text-center" style={{ color }}>{on ? 'RUN' : 'STOP'}</span>}
+                    {cfg.showStatus && <span className="text-xs text-center" style={{ color }}>{on ? 'RUN' : 'STOP'}</span>}
                 </div>
             );
         }
@@ -941,7 +941,7 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
                             positionPct={cfg.tagPosition != null ? posTag : null} />
                     </div>
                     {cfg.showPosition && posTag !== null && (
-                        <span className="text-[9px] text-center text-slate-300">{posTag.toFixed(0)}%</span>
+                        <span className="text-xs text-center text-slate-300">{posTag.toFixed(0)}%</span>
                     )}
                 </div>
             );
@@ -967,7 +967,7 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
                 <div className={cn('w-full h-full flex flex-col', blinkClass)}>
                     <div className="flex-1 min-h-0"><Sym on={on} color={color} /></div>
                     {(cfg.showStatus || widget.label) && (
-                        <span className="text-[9px] text-center truncate" style={{ color: cfg.showStatus ? color : '#cbd5e1' }}>
+                        <span className="text-xs text-center truncate" style={{ color: cfg.showStatus ? color : '#cbd5e1' }}>
                             {widget.label}{widget.label && cfg.showStatus ? ' · ' : ''}{cfg.showStatus ? (on ? 'RUN' : 'STOP') : ''}
                         </span>
                     )}
@@ -993,7 +993,7 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
                             : <CoilSymbol on={on} coilType={cfg.coilType as string | undefined} positionPct={pos} />}
                     </div>
                     {(widget.label || (cfg.showPosition && pos !== null)) && (
-                        <span className="text-[9px] text-center truncate text-slate-300">
+                        <span className="text-xs text-center truncate text-slate-300">
                             {widget.label}{widget.label && cfg.showPosition && pos !== null ? ' · ' : ''}{cfg.showPosition && pos !== null ? `${pos.toFixed(0)}%` : ''}
                         </span>
                     )}
@@ -1013,7 +1013,7 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
                 <div className={cn('w-full h-full flex flex-col', blinkClass)}>
                     <div className="flex-1 min-h-0"><Sym on={on} color={color} /></div>
                     {(cfg.showStatus || widget.label) && (
-                        <span className="text-[9px] text-center truncate" style={{ color: cfg.showStatus ? color : '#cbd5e1' }}>
+                        <span className="text-xs text-center truncate" style={{ color: cfg.showStatus ? color : '#cbd5e1' }}>
                             {widget.label}{widget.label && cfg.showStatus ? ' · ' : ''}{cfg.showStatus ? (state ?? (on ? 'ON' : 'OFF')) : ''}
                         </span>
                     )}
@@ -1043,7 +1043,7 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
                 <div className={cn('w-full h-full flex flex-col', blinkClass)} title={widget.label}>
                     <div className="flex-1 min-h-0"><Sym state={state} color={color} /></div>
                     {widget.label && (widget.type === 'breaker' || widget.type === 'disconnector' || widget.type === 'transformer') && (
-                        <span className="text-[9px] text-center truncate text-slate-300">{widget.label}</span>
+                        <span className="text-xs text-center truncate text-slate-300">{widget.label}</span>
                     )}
                 </div>
             );
@@ -1058,7 +1058,7 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
                 <div className={cn('w-full h-full flex flex-col', blinkClass)} title={widget.label}>
                     <div className="flex-1 min-h-0"><Sym state={state} color={AIRPORT_COLORS[state]} /></div>
                     {(widget.label || text) && (
-                        <span className="text-[9px] text-center truncate" style={{ color: AIRPORT_COLORS[state] }}>
+                        <span className="text-xs text-center truncate" style={{ color: AIRPORT_COLORS[state] }}>
                             {widget.label}{widget.label && text ? ' · ' : ''}{text ?? ''}
                         </span>
                     )}
@@ -1090,7 +1090,7 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
                             </span>
                         )}
                     </div>
-                    {widget.label && <span className="text-[9px] text-slate-300 text-center truncate">{widget.label}</span>}
+                    {widget.label && <span className="text-xs text-slate-300 text-center truncate">{widget.label}</span>}
                 </div>
             );
         }
@@ -1142,7 +1142,7 @@ function WidgetBody({ widget, live, liveMap, onWrite, inAlarm, liveSecondary, on
                     <BargraphSymbol pct={pct} color={color} vertical={!!cfg.vertical}
                         showBarValue={cfg.showBarValue as boolean | undefined}
                         value={n} decimals={cfg.decimals ?? 1} unit={cfg.unit as string | undefined} />
-                    {widget.label && <span className="text-[9px] text-slate-300 text-center truncate">{widget.label}</span>}
+                    {widget.label && <span className="text-xs text-slate-300 text-center truncate">{widget.label}</span>}
                 </div>
             );
         }

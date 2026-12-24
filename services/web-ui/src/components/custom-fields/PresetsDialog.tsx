@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Check, Plus } from 'lucide-react';
+import { Check, Plus } from '@/components/icons';
 import { customFieldsApi, type CustomEntityInfo } from '@/api/customFields';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -60,8 +60,8 @@ export function PresetsDialog({ open, onOpenChange, entities, existing }: {
                                         const has = existing.has(`${f.entity}.${f.key}`);
                                         return (
                                             <li key={`${f.entity}.${f.key}`} className="flex items-baseline gap-2">
-                                                {has ? <Check className="size-3.5 shrink-0 text-status-good" aria-label={t('customFields.presets.have')} />
-                                                    : <span className="size-3.5 shrink-0" />}
+                                                {has ? <Check className="size-4 shrink-0 text-status-good" aria-label={t('customFields.presets.have')} />
+                                                    : <span className="size-4 shrink-0" />}
                                                 <span className={has ? 'text-muted-foreground' : ''}>{fieldLabel(f, lang)}</span>
                                                 <span className="truncate text-xs text-muted-foreground">· {entityName(f.entity)} · {t(`customFields.type.${f.type}`)}</span>
                                             </li>

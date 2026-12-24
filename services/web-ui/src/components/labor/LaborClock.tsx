@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { AlarmClock, LogIn, LogOut, Timer } from 'lucide-react';
+import { AlarmClock, LogIn, LogOut, Timer } from '@/components/icons';
 import { toast } from 'sonner';
 import { clockToast } from './clockToast';
 import { useNow } from './useNow';
@@ -29,10 +29,10 @@ function OpenEntry({ e, onStop, busy }: { e: Entry; onStop: () => void; busy: bo
             <div className="min-w-0">
                 <div className="font-semibold">{e.operation_name || e.order_code || e.work_order || e.activity_name}</div>
                 <div className="text-sm text-muted-foreground">{e.activity_name}{e.order_code && e.operation_name ? ` · ${e.order_code}` : ''}{e.asset ? ` · ${e.asset}` : ''}</div>
-                <div className="flex items-center gap-1 text-sm tabular-nums"><Timer className="h-4 w-4" aria-hidden />{fmtHours(running)} {t('lab.since', { time: new Date(e.start_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })}</div>
-                {left !== null && <div className="flex items-center gap-1 text-sm font-medium text-status-warning"><AlarmClock className="h-4 w-4" aria-hidden />{t('lab.shift_ends_in', { count: left })}</div>}
+                <div className="flex items-center gap-1 text-sm tabular-nums"><Timer className="size-4" aria-hidden />{fmtHours(running)} {t('lab.since', { time: new Date(e.start_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })}</div>
+                {left !== null && <div className="flex items-center gap-1 text-sm font-medium text-status-warning"><AlarmClock className="size-4" aria-hidden />{t('lab.shift_ends_in', { count: left })}</div>}
             </div>
-            <Button size="lg" variant="outline" className="h-14 gap-2 text-lg" disabled={busy} onClick={onStop}><LogOut className="h-5 w-5" aria-hidden />{t('lab.stop')}</Button>
+            <Button size="lg" variant="outline" className="h-14 gap-2 text-lg" disabled={busy} onClick={onStop}><LogOut className="size-5" aria-hidden />{t('lab.stop')}</Button>
         </li>
     );
 }
@@ -98,7 +98,7 @@ export default function LaborClock({ source = 'mobile' }: { source?: string }) {
             )}
             {open.length > 1 && <Button variant="outline" className="h-12 w-full" disabled={busy} onClick={() => clock.mutate({ action: 'out' })}>{t('lab.stop_all')}</Button>}
             <section className="space-y-2 rounded-lg border p-3" aria-labelledby="lab-start">
-                <h2 id="lab-start" className="flex items-center gap-2 font-semibold"><LogIn className="h-5 w-5" aria-hidden />{t('lab.start_title')}</h2>
+                <h2 id="lab-start" className="flex items-center gap-2 font-semibold"><LogIn className="size-5" aria-hidden />{t('lab.start_title')}</h2>
                 <ScanInput onCode={(c) => scan.mutate(c)} disabled={busy} placeholder={t('lab.scan_placeholder')} autoFocus={false} />
                 {target && (
                     <div className="space-y-2 rounded-md bg-muted/40 p-2">

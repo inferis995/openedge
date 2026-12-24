@@ -146,7 +146,7 @@
       "read_failed": "The file could not be read",
       "preview": "{{file}}: {{total}} rows. The first rows:",
       "map_column": "Field of column {{column}}",
-      "skip": "— do not import —",
+      "skip": "Do not import",
       "overwrite": "Also replace the values entered by hand",
       "overwrite_help": "Without this choice, a value that differs from one entered by hand waits to be checked on the asset's page.",
       "need_identity": "Map at least the name, IP, MAC, hostname or serial number.",

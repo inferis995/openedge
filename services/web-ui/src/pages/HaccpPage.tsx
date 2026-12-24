@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, CheckCircle2, ClipboardPen, Pencil, Plus, Smartphone, Thermometer, Trash2, Wrench } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ClipboardPen, Pencil, Plus, Smartphone, Thermometer, Trash2, Wrench } from '@/components/icons';
 
 import { haccpApi, DISPOSITIONS, type CCP, type Deviation, type PointStatus } from '@/api/compliance';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -18,7 +18,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Field, NativeSelect } from '@/components/mes/common';
+import { Field } from '@/components/mes/common';
+import { NativeSelect } from '@/components/ui/native-select';
 import SignaturesList from '@/components/compliance/SignaturesList';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -48,7 +49,7 @@ function StatusTab({ onAction }: { onAction: (d: Deviation) => void }) {
                     {data.actions_required.map((d) => (
                         <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-1 text-sm">
                             <span><strong>{d.ccp_name}</strong> — {t('haccp.since', { at: fmtTime(d.started_at) })} — {t('haccp.peak')} {d.peak_value}</span>
-                            <Button size="sm" className="gap-1" onClick={() => onAction(d)}><Wrench size={14} /> {t('haccp.corrective.record')}</Button>
+                            <Button size="sm" className="gap-1" onClick={() => onAction(d)}><Wrench size={16} /> {t('haccp.corrective.record')}</Button>
                         </div>
                     ))}
                 </div>
@@ -98,7 +99,7 @@ function DeviationsTab({ onAction }: { onAction: (d: Deviation) => void }) {
                         </div>
                         <div className="flex items-center gap-2">
                             <StatusBadge tone={d.status === 'open' ? 'critical' : d.status === 'closed' ? 'good' : 'warning'}>{t(`haccp.dev_status.${d.status}`)}</StatusBadge>
-                            {d.status !== 'closed' && <Button size="sm" className="gap-1" onClick={() => onAction(d)}><Wrench size={14} /> {t('haccp.corrective.record')}</Button>}
+                            {d.status !== 'closed' && <Button size="sm" className="gap-1" onClick={() => onAction(d)}><Wrench size={16} /> {t('haccp.corrective.record')}</Button>}
                         </div>
                     </div>
                     {d.corrective_actions?.map((a) => (
@@ -144,10 +145,10 @@ function CCPsTab() {
                             <TableCell className="tabular-nums">{t('vx.ccp.every', { n: c.interval_minutes })}</TableCell>
                             <TableCell className="whitespace-nowrap text-right">{isAdmin() && (
                                 <>
-                                    <Button size="icon" variant="ghost" aria-label={t('common.edit')} onClick={() => setEdit(c)}><Pencil size={14} /></Button>
+                                    <Button size="icon" variant="ghost" aria-label={t('common.edit')} onClick={() => setEdit(c)}><Pencil size={16} /></Button>
                                     <Button size="icon" variant="ghost" aria-label={t('common.delete')} onClick={async () => {
                                         if (await confirmAction({ title: t('haccp.delete_confirm', { name: c.name }), destructive: true })) del.mutate(c.id);
-                                    }}><Trash2 size={14} /></Button>
+                                    }}><Trash2 size={16} /></Button>
                                 </>
                             )}</TableCell>
                         </TableRow>
@@ -226,7 +227,7 @@ function CorrectiveDialog({ deviation, onClose }: { deviation: Deviation | null;
                     <p className="text-sm text-muted-foreground">{t('haccp.corrective.help')}</p>
                     <Field label={t('haccp.corrective.what')}><Textarea rows={3} value={what} onChange={(e) => setWhat(e.target.value)} /></Field>
                     <Field label={t('haccp.corrective.disposition')}>
-                        <NativeSelect value={disp} onChange={(e) => setDisp(e.target.value)}>
+                        <NativeSelect className="w-full" value={disp} onChange={(e) => setDisp(e.target.value)}>
                             {DISPOSITIONS.map((d) => <option key={d} value={d}>{t(`haccp.disposition.${d}`)}</option>)}
                         </NativeSelect>
                     </Field>

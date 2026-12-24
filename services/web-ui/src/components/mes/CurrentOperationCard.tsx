@@ -39,7 +39,7 @@ export function CurrentOperationCard({ asset }: { asset: number }) {
     if (!op && ready.length === 0) return null;
     if (!op) {
         return (
-            <section className="space-y-3 rounded-xl border bg-card p-4">
+            <section className="space-y-3 rounded-lg border bg-card p-4">
                 <h2 className="text-lg font-semibold">{t('mesRouting.panel.ready', { count: ready.length })}</h2>
                 <div className="grid gap-3 sm:grid-cols-2">
                     {ready.map((r) => (
@@ -57,11 +57,11 @@ export function CurrentOperationCard({ asset }: { asset: number }) {
         );
     }
     return (
-        <section className="space-y-4 rounded-xl border-2 border-status-good/60 bg-card p-4">
+        <section className="space-y-4 rounded-lg border-2 border-status-good/60 bg-card p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <div className="text-sm text-muted-foreground">{t('mesRouting.panel.current')}</div>
-                    <div className="flex flex-wrap items-center gap-3 text-2xl font-bold">
+                    <div className="flex flex-wrap items-center gap-3 text-2xl font-semibold">
                         {op.order_code} · {op.name} <OperationStatusBadge status={op.status} />
                     </div>
                     <div className="text-muted-foreground">{t('mesRouting.seq')} {op.external_ref || op.seq}{op.work_center && ` · ${op.work_center}`}</div>

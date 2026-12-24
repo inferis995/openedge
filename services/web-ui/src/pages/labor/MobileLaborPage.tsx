@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Timer } from 'lucide-react';
+import { Timer } from '@/components/icons';
 import { PageHeader } from '@/components/ui/page-header';
 import { ConnectionBanner } from '@/components/verticals/kit';
 import { useQueryHealth } from '@/hooks/useQueryHealth';

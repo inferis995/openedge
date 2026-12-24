@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, ChevronRight, Download, KeyRound, Radio, RefreshCw } from 'lucide-react';
+import { ChevronDown, ChevronRight, Download, KeyRound, Radio, RefreshCw } from '@/components/icons';
 
 import { recordLabel } from '@/api/mbus';
 import { wmbusApi, WmbusMeter } from '@/api/wmbus';
@@ -65,7 +65,7 @@ export function WmbusPanel({ gatewayId, gatewayName, open, onClose }: Props) {
         </DialogHeader>
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <p className="text-xs text-muted-foreground">{t('wmbus.panel.hint')}</p>
-          <Button variant="ghost" size="sm" onClick={() => void refetch()} disabled={isFetching}><RefreshCw size={14} /></Button>
+          <Button variant="ghost" size="sm" onClick={() => void refetch()} disabled={isFetching}><RefreshCw size={16} /></Button>
         </div>
         {data && !data.keys_storable && <div className="text-xs rounded-md border border-amber-300 p-2 text-amber-700">{t('wmbus.panel.no_encryption_key')}</div>}
         {message && <div className="text-sm rounded-md border p-2 bg-muted/40">{message}</div>}
@@ -111,7 +111,7 @@ function MeterRow({ meter: m, open, onToggle, canEdit, keysStorable, busy, onImp
     <div className="p-2">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <button type="button" onClick={onToggle} className="flex items-center gap-1 font-medium font-mono">
-          {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
           {m.id}
         </button>
         <span className="text-muted-foreground">{m.manufacturer} · {m.medium_name}</span>
@@ -121,7 +121,7 @@ function MeterRow({ meter: m, open, onToggle, canEdit, keysStorable, busy, onImp
         <div className="flex-1" />
         {canEdit && records.length > 0 && (
           <Button size="sm" variant="outline" className="h-7" onClick={onImportMeter} disabled={busy}>
-            <Download size={12} /> {t('wmbus.panel.import_meter')}
+            <Download size={16} /> {t('wmbus.panel.import_meter')}
           </Button>
         )}
       </div>
@@ -130,7 +130,7 @@ function MeterRow({ meter: m, open, onToggle, canEdit, keysStorable, busy, onImp
           {m.error && <p className="text-xs text-destructive">{m.error}</p>}
           {canEdit && m.encrypted && (
             <div className="flex flex-wrap items-center gap-2">
-              <KeyRound size={14} className="text-muted-foreground" />
+              <KeyRound size={16} className="text-muted-foreground" />
               <Input value={keyInput} onChange={(e) => setKeyInput(e.target.value)} placeholder={t('wmbus.panel.key_placeholder')}
                 className="h-7 max-w-md font-mono text-xs" autoComplete="off" disabled={!keysStorable} />
               <Button size="sm" className="h-7" disabled={!key || busy || !keysStorable} onClick={() => { onKey(key); setKeyInput(''); }}>

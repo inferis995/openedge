@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { BookOpen, Radio } from 'lucide-react';
+import { BookOpen, Radio } from '@/components/icons';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 interface Props {
@@ -29,11 +29,11 @@ export default function MqttConnectGuide({ brokerMode, externalHost, externalPor
     const port = brokerMode === 'external' ? externalPort : 1883;
 
     return (
-        <Card className="border-border shadow-xs bg-card">
+        <Card className="border-border bg-card">
             <CardHeader className="pb-3 border-b border-border">
                 <div className="flex items-center gap-3">
                     <div className="w-9 h-9 rounded-lg bg-muted border flex items-center justify-center shrink-0">
-                        <BookOpen className="h-4 w-4 text-foreground" />
+                        <BookOpen className="size-4 text-foreground" />
                     </div>
                     <div>
                         <CardTitle className="text-base">{t('mqttSettings.guide_title')}</CardTitle>
@@ -73,7 +73,7 @@ export default function MqttConnectGuide({ brokerMode, externalHost, externalPor
                 </Row>
                 <div className="pt-3">
                     <Link to="/mqtt-monitor" className="inline-flex items-center gap-1.5 text-sm text-primary hover:underline">
-                        <Radio className="h-3.5 w-3.5" /> {t('mqttSettings.guide_monitor')}
+                        <Radio className="size-4" /> {t('mqttSettings.guide_monitor')}
                     </Link>
                 </div>
             </CardContent>

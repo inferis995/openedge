@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, CheckCircle2, Circle, CircleDot, ListOrdered, Pause, Play, Square, XCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Circle, CircleDot, ListOrdered, Pause, Play, Square, XCircle } from '@/components/icons';
 
 import { RunCommand, sequencesApi, StepStatus } from '@/api/sequences';
 import { showApiError } from '@/lib/api-error-handler';
@@ -56,7 +56,7 @@ const SequenceRunPage = () => {
     return (
         <div className="space-y-4">
             <PageHeader title={t('sequences.run.title', { id: run.id, name: run.definition.name })} icon={ListOrdered}
-                secondaryActions={<Button variant="ghost" asChild><Link to="/sequences"><ArrowLeft size={14} className="mr-1" />{t('sequences.run.back')}</Link></Button>}>
+                secondaryActions={<Button variant="ghost" asChild><Link to="/sequences"><ArrowLeft size={16} className="mr-1" />{t('sequences.run.back')}</Link></Button>}>
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                     <StatusBadge tone={RUN_TONE[run.status]} pulse={run.status === 'running'}>{t(`sequences.run.status.${run.status}`)}</StatusBadge>
                     <span className="text-muted-foreground">{t('sequences.run.started')} {formatTime(run.started_at, i18n.language)} · {run.source}</span>

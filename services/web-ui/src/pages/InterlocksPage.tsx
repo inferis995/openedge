@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { History, Pencil, Plus, RotateCcw, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react';
+import { History, Pencil, Plus, RotateCcw, ShieldCheck, ShieldOff, Trash2 } from '@/components/icons';
 
 import {
     Condition, CondState, formatDuration, InterlockRequest, InterlockView, interlocksApi, parseDuration,
@@ -22,7 +22,8 @@ import { PageHeader } from '@/components/ui/page-header';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { NativeSelect, TagSelect } from '@/components/mes/common';
+import { TagSelect } from '@/components/mes/common';
+import { NativeSelect } from '@/components/ui/native-select';
 import { NotSafetyBanner } from '@/components/sequences/common';
 import { formatTime, SEVERITIES, useTagNames } from '@/lib/sequences';
 import type { StatusTone } from '@/lib/status';
@@ -92,7 +93,7 @@ function ConditionsEditor({ list, onChange, withDelay, addLabel }: {
                     ) : <span />}
                     <Button type="button" variant="ghost" size="icon" aria-label={t('sequences.common.remove')}
                         onClick={() => onChange(list.filter((_, j) => j !== i))}>
-                        <Trash2 size={14} />
+                        <Trash2 size={16} />
                     </Button>
                 </div>
             ))}
@@ -209,27 +210,27 @@ const InterlocksPage = () => {
                                     <div className="flex flex-wrap gap-2">
                                         {canOperate && st.status === 'tripped' && (
                                             <Button size="sm" onClick={() => act.mutate({ kind: 'reset', v })} disabled={act.isPending}>
-                                                <RotateCcw size={14} className="mr-1" />{t('sequences.interlocks.reset')}
+                                                <RotateCcw size={16} className="mr-1" />{t('sequences.interlocks.reset')}
                                             </Button>
                                         )}
                                         {canOperate && (bypassed ? (
                                             <Button size="sm" variant="outline" onClick={() => act.mutate({ kind: 'end_bypass', v })} disabled={act.isPending}>
-                                                <ShieldCheck size={14} className="mr-1" />{t('sequences.interlocks.end_bypass')}
+                                                <ShieldCheck size={16} className="mr-1" />{t('sequences.interlocks.end_bypass')}
                                             </Button>
                                         ) : (
                                             <Button size="sm" variant="outline" onClick={() => { setBypassFor(v); setBypassReason(''); setBypassMinutes(60); }}>
-                                                <ShieldOff size={14} className="mr-1" />{t('sequences.interlocks.bypass')}
+                                                <ShieldOff size={16} className="mr-1" />{t('sequences.interlocks.bypass')}
                                             </Button>
                                         ))}
                                         <Button size="sm" variant="ghost" onClick={() => setLogFor(v)}>
-                                            <History size={14} className="mr-1" />{t('sequences.common.log')}
+                                            <History size={16} className="mr-1" />{t('sequences.common.log')}
                                         </Button>
                                         {isAdmin && (
                                             <>
-                                                <Button size="sm" variant="ghost" onClick={() => openEdit(v)}><Pencil size={14} className="mr-1" />{t('sequences.common.edit')}</Button>
+                                                <Button size="sm" variant="ghost" onClick={() => openEdit(v)}><Pencil size={16} className="mr-1" />{t('sequences.common.edit')}</Button>
                                                 <Button size="sm" variant="ghost" onClick={async () => {
                                                     if (await confirmAction({ title: t('sequences.common.confirm_delete', { name: v.name }), destructive: true })) act.mutate({ kind: 'delete', v });
-                                                }}><Trash2 size={14} className="mr-1" />{t('sequences.common.delete')}</Button>
+                                                }}><Trash2 size={16} className="mr-1" />{t('sequences.common.delete')}</Button>
                                             </>
                                         )}
                                     </div>
@@ -255,7 +256,7 @@ const InterlocksPage = () => {
                             <div className="grid gap-1"><Label>{t('sequences.interlocks.safe_value')}</Label>
                                 <Input type="number" value={draft.safe_value} onChange={(e) => set('safe_value', Number(e.target.value))} /></div>
                             <div className="grid gap-1"><Label>{t('sequences.common.severity')}</Label>
-                                <NativeSelect value={draft.severity} onChange={(e) => set('severity', e.target.value)}>
+                                <NativeSelect className="w-full" value={draft.severity} onChange={(e) => set('severity', e.target.value)}>
                                     {SEVERITIES.map((s) => <option key={s} value={s}>{s}</option>)}
                                 </NativeSelect></div>
                             <div className="grid gap-1"><Label>{t('sequences.interlocks.max_bypass_hours')}</Label>

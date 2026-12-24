@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Copy, Plus, Trash2 } from 'lucide-react';
+import { Copy, Plus, Trash2 } from '@/components/icons';
 
 import { ssoApi, type SSOConfig, type SSOConfigInput, type SSORole, type SSOTestResult } from '@/api/sso';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { NativeSelect } from '@/components/ui/native-select';
 
 type Preset = 'keycloak' | 'entra' | 'google' | 'okta' | 'generic';
 
@@ -119,7 +120,6 @@ function OidcForm({ orgId, data }: { orgId: number; data: Awaited<ReturnType<typ
         </div>
     );
     const roleLabel = (r: SSORole) => t(`oidc.role_${r}`);
-    const selectCls = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm';
 
     return (
         <SettingsCard
@@ -131,7 +131,7 @@ function OidcForm({ orgId, data }: { orgId: number; data: Awaited<ReturnType<typ
                         onClick={async () => {
                             if (await confirmAction({ title: t('oidc.remove_title'), description: t('oidc.remove_desc'), confirmLabel: t('oidc.remove'), destructive: true })) remove.mutate();
                         }}>
-                        <Trash2 className="mr-1 h-4 w-4" />{t('oidc.remove')}
+                        <Trash2 className="mr-1 size-4" />{t('oidc.remove')}
                     </Button>
                 )}
                 <Button variant="outline" disabled={runTest.isPending || !form.issuer_url || !form.client_id} onClick={() => runTest.mutate()}>
@@ -163,7 +163,7 @@ function OidcForm({ orgId, data }: { orgId: number; data: Awaited<ReturnType<typ
                         <code className="flex-1 truncate rounded bg-muted px-2 py-1.5 text-xs">{data.redirect_uri}</code>
                         <Button size="icon" variant="ghost" aria-label={t('oidc.copy')}
                             onClick={() => { void navigator.clipboard?.writeText(data.redirect_uri); showApiSuccess(t('oidc.copied')); }}>
-                            <Copy className="h-4 w-4" />
+                            <Copy className="size-4" />
                         </Button>
                     </div>
                 </div>
@@ -222,26 +222,26 @@ function OidcForm({ orgId, data }: { orgId: number; data: Awaited<ReturnType<typ
                         <div key={i} className="flex flex-col gap-2 sm:flex-row sm:items-center">
                             <Input aria-label={t('oidc.group')} placeholder={t('oidc.group')} value={m.group}
                                 onChange={e => set('role_mappings', form.role_mappings.map((x, j) => j === i ? { ...x, group: e.target.value } : x))} />
-                            <select aria-label={t('oidc.role')} className={`${selectCls} sm:w-64`} value={m.role}
+                            <NativeSelect aria-label={t('oidc.role')} className={`w-full sm:w-64`} value={m.role}
                                 onChange={e => set('role_mappings', form.role_mappings.map((x, j) => j === i ? { ...x, role: e.target.value as SSORole } : x))}>
                                 {ROLES.map(r => <option key={r} value={r}>{roleLabel(r)}</option>)}
-                            </select>
+                            </NativeSelect>
                             <Button size="icon" variant="ghost" aria-label={t('oidc.remove')}
                                 onClick={() => set('role_mappings', form.role_mappings.filter((_, j) => j !== i))}>
-                                <Trash2 className="h-4 w-4" />
+                                <Trash2 className="size-4" />
                             </Button>
                         </div>
                     ))}
                     <Button size="sm" variant="outline" onClick={() => set('role_mappings', [...form.role_mappings, { group: '', role: 'user' }])}>
-                        <Plus className="mr-1 h-4 w-4" />{t('oidc.add_mapping')}
+                        <Plus className="mr-1 size-4" />{t('oidc.add_mapping')}
                     </Button>
                     <div className="space-y-1.5 sm:max-w-sm">
                         <Label htmlFor="oidc-default-role" className="text-xs">{t('oidc.default_role')}</Label>
-                        <select id="oidc-default-role" className={selectCls} value={form.default_role}
+                        <NativeSelect id="oidc-default-role" className="w-full" value={form.default_role}
                             onChange={e => set('default_role', e.target.value as SSORole | '')}>
                             {ROLES.map(r => <option key={r} value={r}>{roleLabel(r)}</option>)}
                             <option value="">{t('oidc.default_role_deny')}</option>
-                        </select>
+                        </NativeSelect>
                     </div>
                 </div>
 

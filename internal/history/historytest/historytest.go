@@ -52,7 +52,16 @@ func New(t testing.TB) *DB {
 	if _, err := admin.ExecContext(ctx, `CREATE SCHEMA `+schema); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = admin.ExecContext(ctx, `DROP SCHEMA `+schema+` CASCADE`) })
+	t.Cleanup(func() {
+		// Again when it met a job of TimescaleDB that was using the tables.
+		for range 50 {
+			if _, err := admin.ExecContext(ctx, `DROP SCHEMA `+schema+` CASCADE`); err == nil {
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		t.Errorf("schema %s was left behind", schema)
+	})
 	sep := "?"
 	if strings.Contains(dsn, "?") {
 		sep = "&"

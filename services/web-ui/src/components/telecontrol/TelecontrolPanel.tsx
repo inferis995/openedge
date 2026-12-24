@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Download, RefreshCw, Search } from 'lucide-react';
+import { Download, RefreshCw, Search } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -79,12 +79,12 @@ export function TelecontrolPanel({ gatewayId, gatewayName, open, onClose }: Prop
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Input className="h-8 w-56" placeholder={t('telecontrol.panel.filter')} value={filter} onChange={(e) => setFilter(e.target.value)} />
-          <Button size="sm" variant="outline" onClick={() => refetch()} disabled={isFetching}><RefreshCw className="h-3.5 w-3.5 mr-1" />{t('utility.refresh')}</Button>
+          <Button size="sm" variant="outline" onClick={() => refetch()} disabled={isFetching}><RefreshCw className="size-4 mr-1" />{t('utility.refresh')}</Button>
           {isAdmin && (
             <>
-              <Button size="sm" onClick={() => discover.mutate()} disabled={discover.isPending}><Search className="h-3.5 w-3.5 mr-1" />{t('telecontrol.panel.interrogate')}</Button>
+              <Button size="sm" onClick={() => discover.mutate()} disabled={discover.isPending}><Search className="size-4 mr-1" />{t('telecontrol.panel.interrogate')}</Button>
               <Button size="sm" variant="outline" onClick={() => importAll.mutate(null)} disabled={importAll.isPending || points.length === 0}>
-                <Download className="h-3.5 w-3.5 mr-1" />{t('telecontrol.panel.import_all')}
+                <Download className="size-4 mr-1" />{t('telecontrol.panel.import_all')}
               </Button>
             </>
           )}

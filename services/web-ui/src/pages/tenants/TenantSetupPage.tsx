@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Pencil, Plus, Settings2, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Settings2, Trash2 } from '@/components/icons';
 
 import { automationApi } from '@/api/automation';
 import {
@@ -79,7 +79,7 @@ function DeleteButton({ what, onDelete }: { what: string; onDelete: () => void }
     return (
         <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('common.delete')} onClick={async () => {
             if (await confirmAction({ title: t('tb.confirm_delete', { what }), destructive: true })) onDelete();
-        }}><Trash2 size={12} /></Button>
+        }}><Trash2 size={16} /></Button>
     );
 }
 
@@ -93,7 +93,7 @@ function TenantsTab({ site, isAdmin }: { site: number; isAdmin: boolean }) {
     const set = (p: Partial<Tenant>) => e && setE({ ...e, ...p });
     return (
         <Card><CardContent className="pt-4 space-y-2">
-            {isAdmin && <Button size="sm" className="gap-1" disabled={!site} onClick={() => setE({ site_id: site, name: '', vat_number: '', fiscal_code: '', contact_name: '', email: '', phone: '', address: '', contract_from: '', contract_to: '', billing_cycle: 'monthly', notes: '', active: true })}><Plus size={14} />{t('tb.new_tenant')}</Button>}
+            {isAdmin && <Button size="sm" className="gap-1" disabled={!site} onClick={() => setE({ site_id: site, name: '', vat_number: '', fiscal_code: '', contact_name: '', email: '', phone: '', address: '', contract_from: '', contract_to: '', billing_cycle: 'monthly', notes: '', active: true })}><Plus size={16} />{t('tb.new_tenant')}</Button>}
             <Table>
                 <TableHeader><TableRow><TableHead>{t('tb.name')}</TableHead><TableHead>{t('tb.vat_number')}</TableHead><TableHead>{t('tb.contract')}</TableHead><TableHead className="text-right">m²</TableHead><TableHead /></TableRow></TableHeader>
                 <TableBody>
@@ -104,7 +104,7 @@ function TenantsTab({ site, isAdmin }: { site: number; isAdmin: boolean }) {
                             <TableCell className="text-xs">{x.contract_from || '…'} – {x.contract_to || '…'} · {t(`tb.cycle_${x.billing_cycle}`)}</TableCell>
                             <TableCell className="text-right tabular-nums">{x.area_m2}</TableCell>
                             <TableCell className="text-right">{isAdmin && <>
-                                <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('common.edit')} onClick={() => setE(x)}><Pencil size={12} /></Button>
+                                <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('common.edit')} onClick={() => setE(x)}><Pencil size={16} /></Button>
                                 <DeleteButton what={x.name} onDelete={() => x.id && del.mutate(x.id)} /></>}</TableCell>
                         </TableRow>
                     ))}
@@ -143,7 +143,7 @@ function UnitsTab({ site, isAdmin }: { site: number; isAdmin: boolean }) {
     const name = (id: number | null) => tenants.data?.find((x) => x.id === id)?.name ?? t('tb.vacant');
     return (
         <Card><CardContent className="pt-4 space-y-2">
-            {isAdmin && <Button size="sm" className="gap-1" disabled={!site} onClick={() => setE({ site_id: site, tenant_id: null, name: '', floor: '', area_m2: 0, notes: '' })}><Plus size={14} />{t('tb.new_unit')}</Button>}
+            {isAdmin && <Button size="sm" className="gap-1" disabled={!site} onClick={() => setE({ site_id: site, tenant_id: null, name: '', floor: '', area_m2: 0, notes: '' })}><Plus size={16} />{t('tb.new_unit')}</Button>}
             <Table>
                 <TableHeader><TableRow><TableHead>{t('tb.name')}</TableHead><TableHead>{t('tb.floor')}</TableHead><TableHead>{t('tb.tenant')}</TableHead><TableHead className="text-right">m²</TableHead><TableHead /></TableRow></TableHeader>
                 <TableBody>
@@ -152,7 +152,7 @@ function UnitsTab({ site, isAdmin }: { site: number; isAdmin: boolean }) {
                             <TableCell className="text-sm">{x.name}</TableCell><TableCell className="text-xs">{x.floor}</TableCell>
                             <TableCell className="text-xs">{name(x.tenant_id)}</TableCell><TableCell className="text-right tabular-nums">{x.area_m2}</TableCell>
                             <TableCell className="text-right">{isAdmin && <>
-                                <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('common.edit')} onClick={() => setE(x)}><Pencil size={12} /></Button>
+                                <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('common.edit')} onClick={() => setE(x)}><Pencil size={16} /></Button>
                                 <DeleteButton what={x.name} onDelete={() => x.id && del.mutate(x.id)} /></>}</TableCell>
                         </TableRow>
                     ))}
@@ -201,7 +201,7 @@ function MetersTab({ site, isAdmin }: { site: number; isAdmin: boolean }) {
                             <TableCell className="text-xs tabular-nums">{m.rollover_at ?? '—'}</TableCell>
                             <TableCell className="text-right whitespace-nowrap">
                                 <Button size="sm" variant="ghost" onClick={() => setOpen(open === m.meter_id ? null : m.meter_id)}>{t('tb.readings')}</Button>
-                                {isAdmin && <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('common.edit')} onClick={() => setE(m)}><Pencil size={12} /></Button>}
+                                {isAdmin && <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('common.edit')} onClick={() => setE(m)}><Pencil size={16} /></Button>}
                             </TableCell>
                         </TableRow>
                     ))}
@@ -209,7 +209,7 @@ function MetersTab({ site, isAdmin }: { site: number; isAdmin: boolean }) {
             </Table>
             {open && (
                 <div className="rounded-md border p-2 space-y-2">
-                    {isAdmin && <Button size="sm" variant="outline" className="gap-1" onClick={() => setReading({ meter_id: open, at: new Date().toISOString().slice(0, 16), value: 0, kind: 'reading', note: '' })}><Plus size={14} />{t('tb.add_reading')}</Button>}
+                    {isAdmin && <Button size="sm" variant="outline" className="gap-1" onClick={() => setReading({ meter_id: open, at: new Date().toISOString().slice(0, 16), value: 0, kind: 'reading', note: '' })}><Plus size={16} />{t('tb.add_reading')}</Button>}
                     <Table><TableBody>
                         {(readings.data ?? []).map((r) => (
                             <TableRow key={r.id}>
@@ -258,7 +258,7 @@ function RulesTab({ site, isAdmin }: { site: number; isAdmin: boolean }) {
     return (
         <Card><CardContent className="pt-4 space-y-2">
             <p className="text-xs text-muted-foreground">{t('tb.rules_hint')}</p>
-            {isAdmin && <Button size="sm" className="gap-1" disabled={!site} onClick={() => setE({ site_id: site, name: '', utility: 'electricity', plus: [], minus: [], method: 'shares', shares: [], tenant_ids: [], include_vacant: false, enabled: true, notes: '' })}><Plus size={14} />{t('tb.new_rule')}</Button>}
+            {isAdmin && <Button size="sm" className="gap-1" disabled={!site} onClick={() => setE({ site_id: site, name: '', utility: 'electricity', plus: [], minus: [], method: 'shares', shares: [], tenant_ids: [], include_vacant: false, enabled: true, notes: '' })}><Plus size={16} />{t('tb.new_rule')}</Button>}
             <Table>
                 <TableHeader><TableRow><TableHead>{t('tb.name')}</TableHead><TableHead>{t('tb.formula')}</TableHead><TableHead>{t('tb.method')}</TableHead><TableHead /></TableRow></TableHeader>
                 <TableBody>
@@ -268,7 +268,7 @@ function RulesTab({ site, isAdmin }: { site: number; isAdmin: boolean }) {
                             <TableCell className="text-xs">{r.plus.map(mName).join(' + ')}{r.minus.length > 0 && ` − (${r.minus.map(mName).join(' + ')})`}</TableCell>
                             <TableCell className="text-xs">{t(`tb.method_${r.method}`)}{r.method === 'shares' && `: ${r.shares.map((s) => `${tenants.data?.find((x) => x.id === s.tenant_id)?.name ?? s.tenant_id} ${s.pct}%`).join(', ')}`}</TableCell>
                             <TableCell className="text-right">{isAdmin && <>
-                                <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('common.edit')} onClick={() => setE(r)}><Pencil size={12} /></Button>
+                                <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('common.edit')} onClick={() => setE(r)}><Pencil size={16} /></Button>
                                 <DeleteButton what={r.name} onDelete={() => r.id && del.mutate(r.id)} /></>}</TableCell>
                         </TableRow>
                     ))}
@@ -328,7 +328,7 @@ function TariffsTab({ isAdmin, site }: { isAdmin: boolean; site: number }) {
     const bands = (cal: string) => (cal === '' ? ['flat'] : cal === 'it-arera-f123' ? ['F1', 'F2', 'F3'] : ['peak', 'offpeak']);
     return (
         <Card><CardContent className="pt-4 space-y-2">
-            {isAdmin && <Button size="sm" className="gap-1" onClick={() => setE({ site_id: site || null, name: '', utility: 'electricity', calendar: 'it-arera-f123', holiday_calendar_id: null, prices: { F1: 0, F2: 0, F3: 0 }, fixed_monthly: 0, vat_pct: 22, valid_from: '', valid_to: '', currency: 'EUR' })}><Plus size={14} />{t('tb.new_tariff')}</Button>}
+            {isAdmin && <Button size="sm" className="gap-1" onClick={() => setE({ site_id: site || null, name: '', utility: 'electricity', calendar: 'it-arera-f123', holiday_calendar_id: null, prices: { F1: 0, F2: 0, F3: 0 }, fixed_monthly: 0, vat_pct: 22, valid_from: '', valid_to: '', currency: 'EUR' })}><Plus size={16} />{t('tb.new_tariff')}</Button>}
             <Table>
                 <TableHeader><TableRow><TableHead>{t('tb.name')}</TableHead><TableHead>{t('tb.prices')}</TableHead><TableHead>{t('tb.fixed_monthly')}</TableHead><TableHead>{t('tb.validity')}</TableHead><TableHead /></TableRow></TableHeader>
                 <TableBody>
@@ -339,7 +339,7 @@ function TariffsTab({ isAdmin, site }: { isAdmin: boolean; site: number }) {
                             <TableCell className="text-xs">{x.fixed_monthly} {x.currency}</TableCell>
                             <TableCell className="text-xs">{x.valid_from || '…'} – {x.valid_to || '…'}</TableCell>
                             <TableCell className="text-right">{isAdmin && <>
-                                <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('common.edit')} onClick={() => setE(x)}><Pencil size={12} /></Button>
+                                <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('common.edit')} onClick={() => setE(x)}><Pencil size={16} /></Button>
                                 <DeleteButton what={x.name} onDelete={() => x.id && del.mutate(x.id)} /></>}</TableCell>
                         </TableRow>
                     ))}

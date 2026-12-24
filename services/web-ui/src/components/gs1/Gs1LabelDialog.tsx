@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, Copy, Printer } from 'lucide-react';
+import { AlertTriangle, Copy, Printer } from '@/components/icons';
 import { gs1Api, type Gs1Label } from '@/api/gs1';
 import { mesApi, type Lot } from '@/api/mes';
 import { formatApiError, showApiError, showApiSuccess } from '@/lib/api-error-handler';

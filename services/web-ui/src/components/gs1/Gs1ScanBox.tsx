@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ScanLine } from 'lucide-react';
+import { ScanLine } from '@/components/icons';
 import { gs1Api, type Gs1Scan } from '@/api/gs1';
 import type { Lot } from '@/api/mes';
 import { formatApiError } from '@/lib/api-error-handler';
@@ -29,7 +29,7 @@ export default function Gs1ScanBox({ onLot }: { onLot: (lot: Lot) => void }) {
     return (
         <div className="space-y-1">
             <div className="relative">
-                <ScanLine className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" aria-hidden />
+                <ScanLine className="absolute left-3 top-3 size-4 text-muted-foreground" aria-hidden />
                 <Input className="pl-9" value={code} placeholder={t('gs1.scan_placeholder')} aria-label={t('gs1.scan_label')}
                     onChange={(e) => setCode(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Enter' && code.trim()) { e.preventDefault(); read.mutate(code); } }} />

@@ -40,7 +40,7 @@ export default function SettingsLayout() {
         <div className="grid gap-6 lg:grid-cols-[224px_minmax(0,1fr)] lg:items-start lg:gap-10">
             <nav data-settings-nav aria-label={t('nav.settings')}
                 className="-mx-4 min-w-0 px-4 lg:sticky lg:top-0 lg:mx-0 lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto lg:px-0 [scrollbar-width:thin]">
-                <h2 className="mb-2 hidden px-3 text-base font-semibold tracking-tight lg:block">{t('nav.settings')}</h2>
+                <h2 className="mb-2 hidden px-3 text-base font-semibold lg:block">{t('nav.settings')}</h2>
                 {/* Two levels, told apart by weight and not by icons: the
                     section is a quiet label, its entries the links (the
                     section's icon used to repeat on its first entry). */}

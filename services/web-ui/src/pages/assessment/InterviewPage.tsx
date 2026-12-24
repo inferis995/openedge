@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
     ArrowLeft, Camera, Check, ChevronLeft, ChevronRight, CircleHelp, CloudOff, Flag, Keyboard, List, Loader2, MessageSquare, Paperclip, SkipForward, X,
-} from 'lucide-react';
+} from '@/components/icons';
 import { assessmentApi, type Answer, type AnswerInput, type AnswerValue, type Comment, type Evidence, type Interview } from '@/api/assessment';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -16,6 +16,7 @@ import { AnswerQueue, flushUploads, keepUpload, newClientId, pendingUploads } fr
 import { showApiError, showApiInfo } from '@/lib/api-error-handler';
 import { cn } from '@/lib/utils';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import { NativeSelect } from '@/components/ui/native-select';
 
 const VALUES: { v: AnswerValue; key: string; tone: string }[] = [
     { v: 'yes', key: 'Y', tone: 'border-status-good bg-status-good/15 text-status-good' },
@@ -250,7 +251,7 @@ function InterviewBody({ org, id, interview }: { org: number; id: number; interv
                     <div className="grid gap-4 lg:grid-cols-[18rem_1fr]">
                         <QuestionList items={items} answers={answers} current={idx} visible={visible} lang={lang}
                             className={cn(showList ? 'block' : 'hidden', 'lg:block')} onPick={(i) => { go(i); setShowList(false); }} />
-                        <article className="min-w-0 space-y-4 rounded-xl border bg-card p-4 sm:p-6" aria-labelledby="iv-q">
+                        <article className="min-w-0 space-y-4 rounded-lg border bg-card p-4 sm:p-6" aria-labelledby="iv-q">
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                                 <span className="font-medium">{tx(item.framework.name, lang).split(' — ')[0]}</span>
                                 {item.zone && <StatusBadge tone="info">{item.zone.name} · SL-T {item.zone.sl_target}</StatusBadge>}
@@ -261,7 +262,7 @@ function InterviewBody({ org, id, interview }: { org: number; id: number; interv
                                 <span className="rounded bg-muted px-2 py-0.5 font-mono text-sm">{item.question.id}</span>
                                 {item.question.sl ? <span className="text-xs text-muted-foreground">SL {item.question.sl}</span> : null}
                                 {item.question.refs.map((r) => (
-                                    <span key={r.source + r.ref} title={r.note ?? ''} className={cn('rounded border px-1.5 py-0.5 text-[11px]', r.uncertain && 'border-dashed border-status-warning text-status-warning')}>
+                                    <span key={r.source + r.ref} title={r.note ?? ''} className={cn('rounded border px-1.5 py-0.5 text-xs', r.uncertain && 'border-dashed border-status-warning text-status-warning')}>
                                         {r.ref}{r.uncertain ? ` · ${t('asm.iv.to_verify')}` : ''}</span>
                                 ))}
                                 {item.question.custom && <StatusBadge tone="neutral">{t('asm.iv.custom')}</StatusBadge>}
@@ -279,7 +280,7 @@ function InterviewBody({ org, id, interview }: { org: number; id: number; interv
                                                 className={cn('flex min-h-16 flex-col items-center justify-center rounded-lg border-2 px-3 py-2 text-base font-semibold transition-colors disabled:opacity-60',
                                                     on ? x.tone : 'border-border hover:bg-muted')}>
                                                 {t(`asm.value.${x.v}`)}
-                                                <kbd className="mt-0.5 text-[10px] font-normal text-muted-foreground">{x.key}</kbd>
+                                                <kbd className="mt-0.5 text-xs font-normal text-muted-foreground">{x.key}</kbd>
                                             </button>
                                         );
                                     })}
@@ -294,7 +295,7 @@ function InterviewBody({ org, id, interview }: { org: number; id: number; interv
                                                     onClick={() => patch({ maturity: on ? -1 : m }, !on)}
                                                     className={cn('flex min-h-16 flex-col items-center justify-center rounded-lg border-2 text-lg font-semibold disabled:opacity-60',
                                                         on ? 'border-primary bg-primary/10' : 'border-border hover:bg-muted')}>
-                                                    {m}<span className="text-[10px] font-normal text-muted-foreground">{t(`asm.iv.m${m}`)}</span>
+                                                    {m}<span className="text-xs font-normal text-muted-foreground">{t(`asm.iv.m${m}`)}</span>
                                                 </button>
                                             );
                                         })}
@@ -302,7 +303,7 @@ function InterviewBody({ org, id, interview }: { org: number; id: number; interv
                                             onClick={() => patch({ value: answer?.value === 'na' ? '' : 'na' }, answer?.value !== 'na')}
                                             className={cn('flex min-h-16 flex-col items-center justify-center rounded-lg border-2 font-semibold disabled:opacity-60',
                                                 answer?.value === 'na' ? VALUES[3].tone : 'border-border hover:bg-muted')}>
-                                            {t('asm.value.na')}<kbd className="text-[10px] font-normal text-muted-foreground">X</kbd>
+                                            {t('asm.value.na')}<kbd className="text-xs font-normal text-muted-foreground">X</kbd>
                                         </button>
                                     </div>
                                 </div>
@@ -372,7 +373,7 @@ function NotesField({ initial, writable, inputRef, onSave }: {
     }, [notes, writable]);
     return (
         <div className="grid gap-1">
-            <label htmlFor="iv-notes" className="text-sm font-medium">{t('asm.iv.notes')} <kbd className="text-[10px] text-muted-foreground">E</kbd></label>
+            <label htmlFor="iv-notes" className="text-sm font-medium">{t('asm.iv.notes')} <kbd className="text-xs text-muted-foreground">E</kbd></label>
             <Textarea id="iv-notes" ref={inputRef} rows={3} value={notes} disabled={!writable} onChange={(e) => setNotes(e.target.value)}
                 onBlur={() => { if (writable && notes !== saved.current) { saved.current = notes; save.current(notes); } }}
                 placeholder={t('asm.iv.notes_placeholder')} />
@@ -409,9 +410,9 @@ function InterviewHeader({ interview, done, total, pct, flagged, sync, online, u
                 </div>
                 <span className="text-sm tabular-nums" data-testid="progress">{t('asm.iv.progress', { done, total, pct })}</span>
                 {flagged > 0 && <span className="text-xs text-status-warning">{t('asm.iv.flagged', { count: flagged })}</span>}
-                <select aria-label={t('asm.iv.filter')} className="h-8 rounded-md border border-input bg-background px-2 text-xs" value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
+                <NativeSelect aria-label={t('asm.iv.filter')} value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
                     <option value="all">{t('asm.iv.filter_all')}</option><option value="open">{t('asm.iv.filter_open')}</option><option value="flagged">{t('asm.iv.filter_flagged')}</option>
-                </select>
+                </NativeSelect>
                 <label className="flex items-center gap-1 text-xs"><input type="checkbox" checked={autoAdvance} onChange={(e) => setAutoAdvance(e.target.checked)} />{t('asm.iv.auto_advance')}</label>
             </div>
         </div>
@@ -447,7 +448,7 @@ function QuestionList({ items, answers, current, visible, lang, className, onPic
         if (n === 0 || g(i) !== g(visible[n - 1])) heads.add(i);
     });
     return (
-        <nav aria-label={t('asm.iv.list')} className={cn('max-h-[calc(100vh-12rem)] overflow-y-auto rounded-xl border bg-card p-2 lg:sticky lg:top-4', className)}>
+        <nav aria-label={t('asm.iv.list')} className={cn('max-h-[calc(100vh-12rem)] overflow-y-auto rounded-lg border bg-card p-2 lg:sticky lg:top-4', className)}>
             <ul className="space-y-0.5">
                 {visible.map((i) => {
                     const it = items[i];
@@ -457,7 +458,7 @@ function QuestionList({ items, answers, current, visible, lang, className, onPic
                     const tone = a?.value === 'yes' ? 'bg-status-good' : a?.value === 'partial' ? 'bg-status-warning' : a?.value === 'no' ? 'bg-status-critical' : done ? 'bg-status-neutral' : 'border border-muted-foreground/40';
                     return (
                         <li key={it.key}>
-                            {head && <div className="mt-2 px-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                            {head && <div className="mt-2 px-2 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                                 {it.zone ? `${it.zone.name} · ` : ''}{tx(it.framework.domains.find((d) => d.key === it.domain)?.name, lang)}</div>}
                             <button ref={i === current ? ref : undefined} type="button" onClick={() => onPick(i)} aria-current={i === current ? 'step' : undefined}
                                 className={cn('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-muted', i === current && 'bg-muted font-semibold')}>

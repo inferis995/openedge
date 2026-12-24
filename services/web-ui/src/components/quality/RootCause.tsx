@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, Plus, X } from 'lucide-react';
+import { ArrowRight, Plus, X } from '@/components/icons';
 import { SIX_M, type SixM, type Why } from '@/api/qualityNc';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,14 +26,14 @@ export function FiveWhys({ value, onChange, readOnly }: { value: Why[]; onChange
                         onChange={(e) => set(i, { answer: e.target.value })} />
                     {!readOnly && (
                         <Button type="button" variant="ghost" size="icon" aria-label={t('qnc.rca.remove_step', { n: i + 1 })} disabled={steps.length === 1}
-                            onClick={() => onChange(steps.filter((_, j) => j !== i))}><X className="h-4 w-4" aria-hidden /></Button>
+                            onClick={() => onChange(steps.filter((_, j) => j !== i))}><X className="size-4" aria-hidden /></Button>
                     )}
                 </li>
             ))}
             {!readOnly && steps.length < 7 && (
                 <Button type="button" variant="outline" size="sm" className="gap-1"
                     onClick={() => onChange([...steps, { question: steps[steps.length - 1].answer ? t('qnc.rca.why_q', { answer: steps[steps.length - 1].answer }) : '', answer: '' }])}>
-                    <Plus className="h-4 w-4" aria-hidden />{t('qnc.rca.add_why')}
+                    <Plus className="size-4" aria-hidden />{t('qnc.rca.add_why')}
                 </Button>
             )}
         </ol>
@@ -53,7 +53,7 @@ function Bone({ cat, causes, onChange, readOnly }: { cat: SixM; causes: string[]
                         <span className="min-w-0 break-words">• {c}</span>
                         {!readOnly && (
                             <button type="button" className="text-muted-foreground hover:text-status-critical" aria-label={t('qnc.rca.remove_cause', { cause: c })}
-                                onClick={() => onChange(causes.filter((_, j) => j !== i))}><X className="h-3.5 w-3.5" aria-hidden /></button>
+                                onClick={() => onChange(causes.filter((_, j) => j !== i))}><X className="size-4" aria-hidden /></button>
                         )}
                     </li>
                 ))}
@@ -62,7 +62,7 @@ function Bone({ cat, causes, onChange, readOnly }: { cat: SixM; causes: string[]
                 <form className="mt-1 flex gap-1" onSubmit={(e) => { e.preventDefault(); add(); }}>
                     <Input className="h-8 text-sm" value={text} aria-label={t('qnc.rca.add_cause_to', { cat: t(`qnc.six_m.${cat}`) })}
                         placeholder={t('qnc.rca.add_cause')} onChange={(e) => setText(e.target.value)} />
-                    <Button type="submit" size="sm" variant="outline" className="h-8 px-2" aria-label={t('qnc.rca.add_cause')}><Plus className="h-4 w-4" aria-hidden /></Button>
+                    <Button type="submit" size="sm" variant="outline" className="h-8 px-2" aria-label={t('qnc.rca.add_cause')}><Plus className="size-4" aria-hidden /></Button>
                 </form>
             )}
         </div>

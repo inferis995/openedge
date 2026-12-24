@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { ExternalLink, Lock, Pin, PinOff, X } from 'lucide-react';
+import { ExternalLink, Lock, Pin, PinOff, X } from '@/components/icons';
 
 import type { PlanView, SchedOp } from '@/api/scheduling';
 import { Button } from '@/components/ui/button';
@@ -85,7 +85,7 @@ export function OpDetails({ view, op, canEdit, onPin, onReassign, onClose }: {
                 </div>
             )}
             <Button asChild variant="link" size="sm" className="h-auto px-0">
-                <Link to={`/production-orders/${op.order_id}`}><ExternalLink className="mr-1 size-3.5" />{t('sched.open_order')}</Link>
+                <Link to={`/production-orders/${op.order_id}`}><ExternalLink className="mr-1 size-4" />{t('sched.open_order')}</Link>
             </Button>
         </aside>
     );

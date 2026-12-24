@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Boxes, Pencil, Plus, Trash2, Wrench } from 'lucide-react';
+import { Boxes, Pencil, Plus, Trash2, Wrench } from '@/components/icons';
 
 import { batchApi, type EquipmentClass, type Unit } from '@/api/batch';
 import { useAuthStore } from '@/stores/useAuthStore';

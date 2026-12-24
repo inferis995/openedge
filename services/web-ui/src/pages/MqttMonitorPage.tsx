@@ -27,7 +27,7 @@ import {
     ArrowDown,
     Wifi,
     Zap
-} from 'lucide-react';
+} from '@/components/icons';
 import { type MqttClient } from 'mqtt';
 import { connectAuthenticatedMqtt, currentUnsFilter } from '@/lib/mqtt-client';
 import { decodeSparkplugB, isProtobufData, convertSparkplugQuality } from '@/utils/sparkplugDecoder';
@@ -480,19 +480,19 @@ const MqttMonitorPage = () => {
                         {/* Pause/Resume */}
                         {isPaused ? (
                             <Button onClick={handleResume} variant="default" className="gap-2">
-                                <Play className="h-4 w-4" />
+                                <Play className="size-4" />
                                 {t('mqttMonitor.resume')}
                             </Button>
                         ) : (
                             <Button onClick={() => setIsPaused(true)} variant="outline" className="gap-2">
-                                <Pause className="h-4 w-4" />
+                                <Pause className="size-4" />
                                 {t('mqttMonitor.pause')}
                             </Button>
                         )}
 
                         {/* Clear */}
                         <Button onClick={handleClear} variant="outline" className="gap-2">
-                            <Trash2 className="h-4 w-4" />
+                            <Trash2 className="size-4" />
                             {t('mqttMonitor.clear')}
                         </Button>
 
@@ -502,7 +502,7 @@ const MqttMonitorPage = () => {
                             variant={autoScroll ? 'default' : 'outline'}
                             className="gap-2"
                         >
-                            <ArrowDown className="h-4 w-4" />
+                            <ArrowDown className="size-4" />
                             {t('mqttMonitor.autoscroll')}
                         </Button>
 
@@ -545,7 +545,7 @@ const MqttMonitorPage = () => {
 
                         {/* Filter */}
                         <div className="w-full sm:w-auto sm:flex-1 flex items-center gap-2 sm:ml-4">
-                            <Filter className="h-4 w-4 text-muted-foreground shrink-0" />
+                            <Filter className="size-4 text-muted-foreground shrink-0" />
                             <Input
                                 placeholder={t('mqttMonitor.filter_ph')}
                                 value={filter}
@@ -632,7 +632,7 @@ const MqttMonitorPage = () => {
                                                                 <span className={`font-semibold ${isDeath ? 'text-status-critical' : 'text-status-good'}`}>
                                                                     {msg.tagAlias}
                                                                 </span>
-                                                                <span className="text-muted-foreground ml-1 text-[10px]">({msg.topic})</span>
+                                                                <span className="text-muted-foreground ml-1 text-xs">({msg.topic})</span>
                                                             </span>
                                                         ) : msg.tagAlias && msg.tagAlias !== msg.topic.split('/').pop() ? (
                                                             <span>

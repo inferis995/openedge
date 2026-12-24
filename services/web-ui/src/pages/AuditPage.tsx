@@ -8,7 +8,7 @@ import {
     ChevronRight,
     RefreshCw,
     Filter,
-} from 'lucide-react';
+} from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -107,7 +107,7 @@ export default function AuditPage() {
                 description={t('auditPage.subtitle')}
                 actions={<>
                 <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
-                    <RefreshCw className={`h-4 w-4 mr-2 ${isFetching ? 'animate-spin' : ''}`} />
+                    <RefreshCw className={`size-4 mr-2 ${isFetching ? 'animate-spin' : ''}`} />
                     {t('auditPage.refresh')}
                 </Button>
                 </>}
@@ -115,27 +115,27 @@ export default function AuditPage() {
 
             {/* Summary cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                <div className="rounded-xl border bg-card p-4">
+                <div className="rounded-lg border bg-card p-4">
                     <p className="text-sm text-muted-foreground">{t('auditPage.total')}</p>
-                    <p className="text-3xl font-bold mt-1">{logs.length}</p>
+                    <p className="text-3xl font-semibold mt-1">{logs.length}</p>
                 </div>
-                <div className="rounded-xl border bg-card p-4">
+                <div className="rounded-lg border bg-card p-4">
                     <p className="text-sm text-muted-foreground flex items-center gap-1.5">
-                        <CheckCircle2 className="h-4 w-4 text-status-good" /> {t('auditPage.successful')}
+                        <CheckCircle2 className="size-4 text-status-good" /> {t('auditPage.successful')}
                     </p>
-                    <p className="text-3xl font-bold mt-1 text-status-good">{successCount}</p>
+                    <p className="text-3xl font-semibold mt-1 text-status-good">{successCount}</p>
                 </div>
-                <div className="rounded-xl border bg-card p-4">
+                <div className="rounded-lg border bg-card p-4">
                     <p className="text-sm text-muted-foreground flex items-center gap-1.5">
-                        <XCircle className="h-4 w-4 text-status-critical" /> {t('auditPage.failed')}
+                        <XCircle className="size-4 text-status-critical" /> {t('auditPage.failed')}
                     </p>
-                    <p className="text-3xl font-bold mt-1 text-status-critical">{failCount}</p>
+                    <p className="text-3xl font-semibold mt-1 text-status-critical">{failCount}</p>
                 </div>
             </div>
 
             {/* Filters */}
-            <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4">
-                <Filter className="h-4 w-4 text-muted-foreground" />
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-4">
+                <Filter className="size-4 text-muted-foreground" />
                 <Select value={String(rangeHours)} onValueChange={v => setRangeHours(Number(v))}>
                     <SelectTrigger className="w-36">
                         <SelectValue />
@@ -176,7 +176,7 @@ export default function AuditPage() {
             </div>
 
             {/* Table */}
-            <div className="rounded-xl border bg-card overflow-hidden">
+            <div className="rounded-lg border bg-card overflow-hidden">
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                         <thead>

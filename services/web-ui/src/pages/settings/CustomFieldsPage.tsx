@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import {
     ArrowDown, ArrowUp, GripVertical, Lock, Pencil, Plus, RotateCcw, Sparkles, SlidersHorizontal, Trash2, Users,
-} from 'lucide-react';
+} from '@/components/icons';
 import { customFieldsApi, type CustomEntity, type CustomEntityInfo, type CustomFieldDef } from '@/api/customFields';
 import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 import { Button } from '@/components/ui/button';
@@ -16,8 +16,8 @@ import { FieldEditorDialog } from '@/components/custom-fields/FieldEditorDialog'
 import { PresetsDialog } from '@/components/custom-fields/PresetsDialog';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { fieldLabel } from '@/lib/customFields';
-import { selectClass } from '@/lib/mesFormat';
 import { cn } from '@/lib/utils';
+import { NativeSelect } from '@/components/ui/native-select';
 
 /**
  * Impostazioni › Moduli › Campi personalizzati: per entity type, the
@@ -118,9 +118,9 @@ export default function CustomFieldsPage() {
                 <div className="grid gap-6 md:grid-cols-[240px_minmax(0,1fr)]">
                     <div className="md:hidden">
                         <label htmlFor="cf-entity" className="mb-1 block text-sm font-medium">{t('customFields.settings.entity')}</label>
-                        <select id="cf-entity" className={selectClass} value={selected} onChange={(e) => pick(e.target.value)}>
+                        <NativeSelect id="cf-entity" className="w-full" value={selected} onChange={(e) => pick(e.target.value)}>
                             {entities.map((e) => <option key={e.key} value={e.key}>{name(e)} ({e.fields})</option>)}
-                        </select>
+                        </NativeSelect>
                     </div>
                     <nav aria-label={t('customFields.settings.entity')} className="hidden md:block">
                         <ul className="space-y-px">

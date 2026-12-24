@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertTriangle, CheckCircle, Settings2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle, Settings2 } from '@/components/icons';
 import { Trans, useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 

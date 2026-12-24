@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Pause, Pencil, Play, Plus, Send, Share2, Trash2 } from 'lucide-react';
+import { Pause, Pencil, Play, Plus, Send, Share2, Trash2 } from '@/components/icons';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useInSettings } from '@/components/settings/settings-area';
 import { toast } from 'sonner';
@@ -70,12 +70,12 @@ export default function MqttForwardsPanel({ orgId }: { orgId: number }) {
                     {!inSettings && <div className="font-medium">{t('mqttForwards.title')}</div>}
                     <p className="text-sm text-muted-foreground">{t('mqttForwards.intro')}</p>
                 </div>
-                <Button size="sm" onClick={() => setEditing({ f: empty() })}><Plus size={14} /> {t('mqttForwards.add')}</Button>
+                <Button size="sm" onClick={() => setEditing({ f: empty() })}><Plus size={16} /> {t('mqttForwards.add')}</Button>
             </div>
             {forwards.length === 0 ? (
                 <EmptyState icon={Share2} className="rounded-lg border border-dashed"
                     title={t('settingsUx.empty.forwards_title')} description={t('settingsUx.empty.forwards_desc')}
-                    action={<Button size="sm" variant="outline" onClick={() => setEditing({ f: empty() })}><Plus size={14} /> {t('mqttForwards.add')}</Button>} />
+                    action={<Button size="sm" variant="outline" onClick={() => setEditing({ f: empty() })}><Plus size={16} /> {t('mqttForwards.add')}</Button>} />
             ) : (
                 <ul className="divide-y rounded-md border">
                     {forwards.map((f) => (
@@ -92,17 +92,17 @@ export default function MqttForwardsPanel({ orgId }: { orgId: number }) {
                             {f.last_error && f.enabled && <span className="text-xs text-destructive">{f.last_error}</span>}
                             <div className="flex-1" />
                             <Button variant="ghost" size="icon" className="size-7" title={t('mqttForwards.test')}
-                                onClick={() => test.mutate({ id: f.id, f: toInput(f) })}><Send size={14} /></Button>
+                                onClick={() => test.mutate({ id: f.id, f: toInput(f) })}><Send size={16} /></Button>
                             <Button variant="ghost" size="icon" className="size-7" onClick={() => toggle.mutate(f)}
                                 title={f.enabled ? t('mqttForwards.pause') : t('mqttForwards.resume')}>
-                                {f.enabled ? <Pause size={14} /> : <Play size={14} />}
+                                {f.enabled ? <Pause size={16} /> : <Play size={16} />}
                             </Button>
                             <Button variant="ghost" size="icon" className="size-7" title={t('common.edit')}
-                                onClick={() => setEditing({ id: f.id, f: toInput(f) })}><Pencil size={14} /></Button>
+                                onClick={() => setEditing({ id: f.id, f: toInput(f) })}><Pencil size={16} /></Button>
                             <Button variant="ghost" size="icon" className="size-7" title={t('common.delete')}
                                 onClick={() => void confirmAction({ title: t('mqttForwards.delete_title', { name: f.name }),
                                     description: t('mqttForwards.delete_desc') }).then((ok) => ok && remove.mutate(f.id))}>
-                                <Trash2 size={14} />
+                                <Trash2 size={16} />
                             </Button>
                         </li>
                     ))}
@@ -117,7 +117,7 @@ export default function MqttForwardsPanel({ orgId }: { orgId: number }) {
                         onChange={(f) => setEditing({ ...editing, f })} />}
                     <DialogFooter className="gap-2">
                         <Button variant="outline" disabled={!editing || test.isPending}
-                            onClick={() => editing && test.mutate(editing)}><Send size={14} /> {t('mqttForwards.test')}</Button>
+                            onClick={() => editing && test.mutate(editing)}><Send size={16} /> {t('mqttForwards.test')}</Button>
                         <Button disabled={!editing || save.isPending || !editing.f.name.trim() || !editing.f.host.trim()}
                             onClick={() => editing && save.mutate(editing)}>{t('common.save')}</Button>
                     </DialogFooter>
@@ -172,11 +172,11 @@ function ForwardForm({ value, onChange, sites, hasPassword }: {
             <div className="grid gap-1">
                 <Label htmlFor="fw-prefix">{t('mqttForwards.prefix')}</Label>
                 <Input id="fw-prefix" value={value.topic_prefix ?? ''} placeholder="aeroporto/bms" onChange={(e) => set('topic_prefix', e.target.value)} />
-                <p className="text-[11px] text-muted-foreground font-mono">{forwardTopicExample(value.topic_prefix ?? '')}</p>
+                <p className="text-xs text-muted-foreground font-mono">{forwardTopicExample(value.topic_prefix ?? '')}</p>
             </div>
             <div className="grid gap-1">
                 <Label>{t('mqttForwards.sites')}</Label>
-                <p className="text-[11px] text-muted-foreground">{t('mqttForwards.sites_hint')}</p>
+                <p className="text-xs text-muted-foreground">{t('mqttForwards.sites_hint')}</p>
                 <div className="flex flex-wrap gap-3">
                     {sites.map((s) => (
                         <label key={s.id} className="flex items-center gap-1">

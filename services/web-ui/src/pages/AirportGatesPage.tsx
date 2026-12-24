@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { DoorOpen, Power, PowerOff, RotateCcw } from 'lucide-react';
+import { DoorOpen, Power, PowerOff, RotateCcw } from '@/components/icons';
 import { toast } from 'sonner';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -55,9 +55,9 @@ function GateTimeline({ gate }: { gate: Gate }) {
                     <StatusBadge tone={gate.hvac_state === 'on' ? 'good' : 'neutral'}>{t('bld.air.hvac')}: {gate.hvac_state === 'on' ? t('vx.airport.on') : gate.hvac_state === 'off' ? t('vx.airport.off') : '—'}</StatusBadge>
                     {gate.mode !== 'auto' && <StatusBadge tone="warning" pulse>{t('bld.air.override', { mode: gate.mode })}</StatusBadge>}
                     <span className="ml-auto flex gap-1">
-                        <Button size="sm" variant={gate.mode === 'on' ? 'default' : 'outline'} className="gap-1" onClick={() => mode.mutate('on')} title={t('bld.air.on_1h')}><Power className="h-4 w-4" />{t('vx.airport.force_on')}</Button>
-                        <Button size="sm" variant={gate.mode === 'off' ? 'default' : 'outline'} className="gap-1" onClick={() => mode.mutate('off')} title={t('bld.air.off_1h')}><PowerOff className="h-4 w-4" />{t('vx.airport.force_off')}</Button>
-                        <Button size="sm" variant={gate.mode === 'auto' ? 'default' : 'outline'} className="gap-1" onClick={() => mode.mutate('auto')} title={t('bld.air.auto')}><RotateCcw className="h-4 w-4" />{t('vx.airport.auto')}</Button>
+                        <Button size="sm" variant={gate.mode === 'on' ? 'default' : 'outline'} className="gap-1" onClick={() => mode.mutate('on')} title={t('bld.air.on_1h')}><Power className="size-4" />{t('vx.airport.force_on')}</Button>
+                        <Button size="sm" variant={gate.mode === 'off' ? 'default' : 'outline'} className="gap-1" onClick={() => mode.mutate('off')} title={t('bld.air.off_1h')}><PowerOff className="size-4" />{t('vx.airport.force_off')}</Button>
+                        <Button size="sm" variant={gate.mode === 'auto' ? 'default' : 'outline'} className="gap-1" onClick={() => mode.mutate('auto')} title={t('bld.air.auto')}><RotateCcw className="size-4" />{t('vx.airport.auto')}</Button>
                     </span>
                 </CardTitle>
             </CardHeader>
@@ -65,7 +65,7 @@ function GateTimeline({ gate }: { gate: Gate }) {
                 <div className="relative h-14 overflow-hidden rounded border bg-muted/30" role="img" aria-label={t('bld.air.timeline')}>
                     {hours.map((h, i) => (
                         <div key={h} className="absolute top-0 bottom-0 border-l border-border/50" style={{ left: `${(100 * i) / 24}%` }}>
-                            {i % 3 === 0 && <span className="text-[9px] text-muted-foreground pl-0.5">{new Date(h).toLocaleTimeString(i18n.language, { hour: '2-digit' })}</span>}
+                            {i % 3 === 0 && <span className="text-xs text-muted-foreground pl-0.5">{new Date(h).toLocaleTimeString(i18n.language, { hour: '2-digit' })}</span>}
                         </div>
                     ))}
                     {windows.map((s, i) => (

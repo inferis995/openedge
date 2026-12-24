@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { Pencil, Plus, RadioTower, RefreshCw, Send, Trash2 } from 'lucide-react';
+import { Pencil, Plus, RadioTower, RefreshCw, Send, Trash2 } from '@/components/icons';
 import { siemApi, type Destination, type DestinationInput, type Format, type Transport } from '@/api/siem';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,8 +18,7 @@ import { InfoTip } from '@/components/verticals/kit';
 import { useAssessmentOrg } from '@/hooks/useAssessmentOrg';
 import { showApiError } from '@/lib/api-error-handler';
 import type { StatusTone } from '@/lib/status';
-
-const SELECT = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
+import { NativeSelect } from '@/components/ui/native-select';
 const STATE_TONE: Record<Destination['status']['state'], StatusTone> = {
     ok: 'good', retrying: 'warning', failing: 'critical', overflow: 'critical', idle: 'neutral', disabled: 'neutral',
 };
@@ -181,15 +180,15 @@ function DestinationDialog({ dest, categories, onClose, onSave }: {
                     </div>
                     <div className="space-y-1">
                         <Label htmlFor="sd-tr">{t('siem.transport_label')}</Label>
-                        <select id="sd-tr" className={SELECT} value={f.transport} onChange={(e) => setTransport(e.target.value as Transport)}>
+                        <NativeSelect id="sd-tr" className="w-full" value={f.transport} onChange={(e) => setTransport(e.target.value as Transport)}>
                             {(['syslog_tls', 'syslog_tcp', 'syslog_udp', 'https'] as Transport[]).map((v) => <option key={v} value={v}>{t(`siem.transport.${v}`)}</option>)}
-                        </select>
+                        </NativeSelect>
                     </div>
                     <div className="space-y-1">
                         <Label htmlFor="sd-fmt">{t('siem.format_label')}</Label>
-                        <select id="sd-fmt" className={SELECT} value={f.format} onChange={(e) => set('format', e.target.value as Format)}>
+                        <NativeSelect id="sd-fmt" className="w-full" value={f.format} onChange={(e) => set('format', e.target.value as Format)}>
                             {(syslog ? ['rfc5424', 'cef', 'leef', 'json'] : ['json_lines', 'splunk_hec', 'elastic_bulk']).map((v) => <option key={v} value={v}>{t(`siem.format.${v}`)}</option>)}
-                        </select>
+                        </NativeSelect>
                     </div>
                     {syslog ? (<>
                         <div className="space-y-1">
@@ -203,9 +202,9 @@ function DestinationDialog({ dest, categories, onClose, onSave }: {
                         {f.transport !== 'syslog_udp' && (
                             <div className="space-y-1">
                                 <Label htmlFor="sd-fr">{t('siem.framing')}</Label>
-                                <select id="sd-fr" className={SELECT} value={f.framing} onChange={(e) => set('framing', e.target.value as 'octet' | 'lf')}>
+                                <NativeSelect id="sd-fr" className="w-full" value={f.framing} onChange={(e) => set('framing', e.target.value as 'octet' | 'lf')}>
                                     <option value="octet">{t('siem.framing_octet')}</option><option value="lf">{t('siem.framing_lf')}</option>
-                                </select>
+                                </NativeSelect>
                             </div>
                         )}
                     </>) : (<>

@@ -1,15 +1,82 @@
-/* Served with the application: no browser calls a font service, and a plant
-   without internet gets the same type. */
-@import '@fontsource-variable/inter' layer(base);
+/*
+  The look of OpenEdge. The why of every choice is in docs/development/UI.md.
 
+  In one line: a control cabinet. Grey panels, dark lettering, and colour only
+  on what needs a person: the signal colours of IEC 60073 (red, amber, green,
+  blue) mean the same thing on every page, and nothing else on the page uses
+  them.
+*/
 @import 'tailwindcss';
 
 @plugin 'tailwindcss-animate';
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+  Fonts are served by the app itself: a plant without internet gets the same
+  letters, and no page view is told to a third party.
+  Sofia Sans: the drawing of the DIN plates on machines, narrow enough for
+  Italian labels in a table, with a tail on the l so it is not an I or a 1.
+  Iosevka: a narrow monospace, so a whole topic fits on a line; only for what
+  is typed exactly as it is: tag addresses, topics, code. Never for figures.
+*/
+@font-face {
+  font-family: 'Sofia Sans';
+  font-style: normal;
+  font-weight: 1 1000;
+  font-display: swap;
+  src: url('./assets/fonts/sofia-sans-latin-wght-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Sofia Sans';
+  font-style: normal;
+  font-weight: 1 1000;
+  font-display: swap;
+  src: url('./assets/fonts/sofia-sans-latin-ext-wght-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F,
+    U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Iosevka';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./assets/fonts/iosevka-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Iosevka';
+  font-style: normal;
+  font-weight: 600 700;
+  font-display: swap;
+  src: url('./assets/fonts/iosevka-latin-600-normal.woff2') format('woff2');
+}
+
 @theme {
-  --font-sans: 'Inter Variable', Inter, sans-serif;
+  --font-sans: 'Sofia Sans', 'DIN Alternate', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Iosevka', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+
+  --font-weight-medium: 540;
+  --font-weight-semibold: 660;
+  --font-weight-bold: 720;
+
+  /* The scale. Sofia Sans is drawn small on its body: one point up from the
+     usual sizes, and nothing under 13px, which an operator reads standing. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.3125rem;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.1875rem;
+  --text-lg--line-height: 1.5rem;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.625rem;
+  --text-2xl--line-height: 2rem;
+  --text-3xl: 2rem;
+  --text-3xl--line-height: 2.25rem;
 
   --color-border: hsl(var(--border));
   --color-input: hsl(var(--input));
@@ -19,6 +86,9 @@
 
   --color-primary: hsl(var(--primary));
   --color-primary-foreground: hsl(var(--primary-foreground));
+  /* text-primary: links and marks. An organization may pick a yellow or a
+     white as its colour; as text it takes the shade that can be read. */
+  --text-color-primary: hsl(var(--primary-text));
 
   --color-secondary: hsl(var(--secondary));
   --color-secondary-foreground: hsl(var(--secondary-foreground));
@@ -38,108 +108,67 @@
   --color-card: hsl(var(--card));
   --color-card-foreground: hsl(var(--card-foreground));
 
-  /* Status tones (StatusBadge, state dots): one meaning, one colour. */
+  /* Status as text and tint (StatusBadge, messages): readable on the panel. */
   --color-status-good: hsl(var(--status-good));
   --color-status-warning: hsl(var(--status-warning));
   --color-status-critical: hsl(var(--status-critical));
   --color-status-info: hsl(var(--status-info));
   --color-status-neutral: hsl(var(--status-neutral));
 
-  --radius-lg: var(--radius);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-sm: calc(var(--radius) - 4px);
+  /* The same four as a lamp (dots, bars, priority marks): the full signal
+     colour, never used for text. */
+  --color-signal-good: hsl(var(--signal-good));
+  --color-signal-warning: hsl(var(--signal-warning));
+  --color-signal-critical: hsl(var(--signal-critical));
+  --color-signal-info: hsl(var(--signal-info));
+  --color-signal-neutral: hsl(var(--signal-neutral));
 
-  --animate-spin-slow: spin-hex 3s linear infinite;
-  --animate-bounce-delay-1: bounce-hex 1s infinite 0.1s;
-  --animate-bounce-delay-2: bounce-hex 1s infinite 0.2s;
-  --animate-bounce-delay-3: bounce-hex 1s infinite 0.3s;
-  --animate-pulse-hex: pulse-hex 2s infinite;
-  --animate-reveal: reveal-scale 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  /* Series of a chart, in the order they are assigned (useChartTheme). */
+  --color-chart-1: hsl(var(--chart-1));
+  --color-chart-2: hsl(var(--chart-2));
+  --color-chart-3: hsl(var(--chart-3));
+  --color-chart-4: hsl(var(--chart-4));
+  --color-chart-5: hsl(var(--chart-5));
+  --color-chart-6: hsl(var(--chart-6));
+
+  --color-sidebar: hsl(var(--sidebar-bg));
+  --color-sidebar-foreground: hsl(var(--sidebar-fg));
+  --color-sidebar-muted: hsl(var(--sidebar-muted));
+  --color-sidebar-accent: hsl(var(--sidebar-accent));
+  --color-sidebar-border: hsl(var(--sidebar-border));
+  --color-sidebar-primary: hsl(var(--sidebar-primary));
+
+  /* Corners: controls 4px, panels 6px, sheets on a phone 12px. */
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 6px;
+  --radius-2xl: 12px;
+  --radius-3xl: 12px;
+
+  /* Panels lie flat on the page; only what floats over it casts a shadow. */
+  --shadow-2xs: 0 0 #0000;
+  --shadow-xs: 0 0 #0000;
+  --shadow-sm: 0 0 #0000;
+  --shadow-md: 0 4px 14px -2px rgb(16 24 28 / 0.18), 0 0 0 1px rgb(16 24 28 / 0.04);
+  --shadow-lg: 0 12px 32px -6px rgb(16 24 28 / 0.28), 0 0 0 1px rgb(16 24 28 / 0.05);
+  --shadow-xl: var(--shadow-lg);
+  --shadow-2xl: var(--shadow-lg);
+
   --animate-shake: shake-error 0.4s ease-in-out;
-  --animate-morph: morph-hex-square 3s ease-in-out infinite;
-  --animate-dash-draw: dash-draw 2s linear infinite;
 
-  @keyframes spin-hex {
-    0% {
-      transform: rotate(0deg);
-    }
-    100% {
-      transform: rotate(360deg);
-    }
-  }
-  @keyframes bounce-hex {
-    0%,
-    100% {
-      transform: translateY(0);
-    }
-    50% {
-      transform: translateY(-5px);
-    }
-  }
-  @keyframes pulse-hex {
-    0% {
-      transform: scale(1);
-      opacity: 1;
-    }
-    100% {
-      transform: scale(1.5);
-      opacity: 0;
-    }
-  }
-  @keyframes reveal-scale {
-    0% {
-      transform: scale(0);
-      opacity: 0;
-    }
-    100% {
-      transform: scale(1);
-      opacity: 1;
-    }
-  }
-  @keyframes ripple-out {
-    0% {
-      transform: scale(1);
-      opacity: 0.8;
-      stroke-width: 2px;
-    }
-    100% {
-      transform: scale(1.6);
-      opacity: 0;
-      stroke-width: 0px;
-    }
-  }
   @keyframes shake-error {
     0%,
     100% {
       transform: translateX(0);
     }
-    20% {
-      transform: translateX(-4px);
-    }
-    40% {
-      transform: translateX(4px);
-    }
+    20%,
     60% {
-      transform: translateX(-2px);
+      transform: translateX(-3px);
     }
+    40%,
     80% {
-      transform: translateX(2px);
-    }
-  }
-  @keyframes morph-hex-square {
-    0%,
-    100% {
-      clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
-      background-color: var(--brand, #e0ff00);
-    }
-    50% {
-      clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 100%, 0% 0%);
-      background-color: #ffffff;
-    }
-  }
-  @keyframes dash-draw {
-    to {
-      stroke-dashoffset: 0;
+      transform: translateX(3px);
     }
   }
 }
@@ -207,115 +236,121 @@
   }
 }
 
-@utility clip-hex {
-  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
-}
-
-@utility clip-hex-flat {
-  clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%);
-}
-
-@utility clip-hex-right {
-  clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%, 15% 50%);
-}
-
-/*
-  The chamfer was a clip-path: it cut corners off badges, buttons and cards
-  and, with them, the first and last letters of short labels and the edge of
-  any border. Kept as names (they are used across the app), now soft radii.
-*/
-@utility clip-chamfer {
-  border-radius: 0.625rem;
-}
-
-@utility clip-chamfer-sm {
-  border-radius: 0.375rem;
-}
-
 @layer base {
   :root {
-    /* Light Mode */
-    --background: 0 0% 98%;      /* #FAFAFA */
-    --foreground: 0 0% 2%;       /* #050505 */
-    --card: 0 0% 100%;           /* #FFFFFF */
-    --card-foreground: 0 0% 2%;  /* #050505 */
-    --popover: 0 0% 100%;        /* #FFFFFF */
-    --popover-foreground: 0 0% 2%;
-    
-    --primary: 0 0% 2%;          /* Black buttons */
-    --primary-foreground: 67 100% 50%; /* #E0FF00 text */
-    
-    --secondary: 0 0% 94%;       /* #F0F0F0 */
-    --secondary-foreground: 0 0% 2%;
-    
-    --muted: 0 0% 94%;
-    --muted-foreground: 0 0% 40%;
-    
-    --accent: 0 0% 90%;
-    --accent-foreground: 0 0% 2%;
-    
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 0 0% 98%;
-    
-    --border: 0 0% 85%;
-    --input: 0 0% 85%;
-    --ring: 0 0% 2%;
-    --radius: 0.5rem;
-    
-    --sidebar-bg: 0 0% 94%;
-    --sidebar-fg: 0 0% 2%;
-    --sidebar-muted: 0 0% 40%;
-    --sidebar-accent: 0 0% 90%;
-    --sidebar-border: 0 0% 85%;
+    /* Day: the grey of an electrical cabinet (RAL 7035, lighter), white panels,
+       lettering in anthracite (RAL 7016). */
+    --background: 160 7% 93%;
+    --foreground: 202 20% 13%;
+    --card: 0 0% 100%;
+    --card-foreground: 202 20% 13%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 202 20% 13%;
 
-    /* Status tones: AA contrast as text on the card and on their own 10 % tint. */
-    --status-good: 152 75% 26%;
-    --status-warning: 30 95% 30%;
-    --status-critical: 0 75% 42%;
-    --status-info: 205 85% 33%;
-    --status-neutral: 0 0% 38%;
+    --primary: 205 85% 29%;              /* signal blue, RAL 5005 */
+    --primary-foreground: 0 0% 100%;
+    --primary-text: 205 85% 29%;
+
+    --secondary: 165 7% 90%;
+    --secondary-foreground: 202 20% 13%;
+
+    --muted: 165 8% 95%;
+    --muted-foreground: 200 9% 36%;
+
+    --accent: 175 8% 91%;
+    --accent-foreground: 202 20% 13%;
+
+    --destructive: 3 74% 41%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 170 7% 82%;
+    --input: 190 7% 62%;
+    --ring: 205 85% 38%;
+
+    --sidebar-bg: 203 16% 17%;
+    --sidebar-fg: 180 8% 95%;
+    --sidebar-muted: 195 9% 73%;
+    --sidebar-accent: 203 14% 25%;
+    --sidebar-border: 203 12% 27%;
+    --sidebar-primary: 204 82% 66%;
+
+    --status-good: 150 76% 24%;
+    --status-warning: 32 100% 28%;
+    --status-critical: 3 78% 40%;
+    --status-info: 205 85% 32%;
+    --status-neutral: 200 8% 38%;
+
+    --signal-good: 150 58% 36%;
+    --signal-warning: 38 100% 47%;
+    --signal-critical: 3 80% 47%;
+    --signal-info: 205 80% 44%;
+    --signal-neutral: 195 7% 60%;
+
+    /* In this order, neighbours stay apart for who does not see red or green
+       (checked: deltaE 14 and more), and none is one of the signal colours. */
+    --chart-1: 202.4 100% 36.3%;
+    --chart-2: 29.1 83.6% 45.5%;
+    --chart-3: 172.8 100% 32.5%;
+    --chart-4: 265.8 46.7% 42%;
+    --chart-5: 41.2 100% 25.7%;
+    --chart-6: 322.9 42.9% 48%;
   }
 
   .dark {
-    /* Dark Mode (HexOS Core) */
-    --background: 0 0% 2%;       /* #050505 Deep Black */
-    --foreground: 0 0% 90%;      /* #E5E5E5 */
-    --card: 0 0% 6%;             /* #0F0F0F Surface */
-    --card-foreground: 0 0% 90%;
-    --popover: 0 0% 6%;
-    --popover-foreground: 0 0% 90%;
-    
-    --primary: 67 100% 50%;      /* #E0FF00 Lime */
-    --primary-foreground: 0 0% 2%; /* #050505 */
-    
-    --secondary: 0 0% 11%;       /* #1B2124 Layer */
-    --secondary-foreground: 0 0% 90%;
-    
-    --muted: 0 0% 11%;
-    --muted-foreground: 0 0% 60%;
-    
-    --accent: 67 100% 50%;
-    --accent-foreground: 0 0% 2%;
-    
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 0 0% 98%;
-    
-    --border: 0 0% 15%;          /* white/15 */
-    --input: 0 0% 15%;
-    --ring: 67 100% 50%;
-    --radius: 0.5rem;
-    
-    --sidebar-bg: 0 0% 4%;       /* Extremely dark for sidebar edge */
-    --sidebar-fg: 0 0% 90%;
-    --sidebar-muted: 0 0% 50%;
-    --sidebar-accent: 0 0% 11%;
-    --sidebar-border: 0 0% 10%;
+    /* Night: a control room with the lights down. Graphite, not black: panels
+       still separate from the page, and a lamp still looks lit. */
+    --background: 203 13% 11%;
+    --foreground: 180 9% 91%;
+    --card: 203 12% 15%;
+    --card-foreground: 180 9% 91%;
+    --popover: 203 12% 18%;
+    --popover-foreground: 180 9% 91%;
 
-    --status-good: 152 60% 55%;
-    --status-warning: 40 95% 60%;
-    --status-critical: 0 90% 70%;
-    --status-info: 200 85% 65%;
-    --status-neutral: 0 0% 65%;
+    --primary: 204 78% 63%;
+    --primary-foreground: 205 60% 9%;
+    --primary-text: 204 82% 69%;
+
+    --secondary: 203 10% 23%;
+    --secondary-foreground: 180 9% 91%;
+
+    --muted: 203 11% 19%;
+    --muted-foreground: 195 9% 68%;
+
+    --accent: 203 11% 25%;
+    --accent-foreground: 180 9% 95%;
+
+    --destructive: 3 72% 52%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 203 9% 26%;
+    --input: 202 8% 45%;
+    --ring: 204 82% 66%;
+
+    --sidebar-bg: 203 15% 8%;
+    --sidebar-fg: 180 8% 95%;
+    --sidebar-muted: 195 8% 68%;
+    --sidebar-accent: 203 13% 18%;
+    --sidebar-border: 203 11% 18%;
+    --sidebar-primary: 204 82% 66%;
+
+    --status-good: 150 48% 60%;
+    --status-warning: 40 92% 62%;
+    --status-critical: 5 92% 73%;
+    --status-info: 204 82% 71%;
+    --status-neutral: 195 8% 68%;
+
+    --signal-good: 150 50% 46%;
+    --signal-warning: 41 100% 53%;
+    --signal-critical: 4 86% 58%;
+    --signal-info: 204 80% 58%;
+    --signal-neutral: 197 7% 55%;
+
+    --chart-1: 211.7 58.1% 63.5%;
+    --chart-2: 29.7 76.8% 51%;
+    --chart-3: 168.7 54.5% 45.7%;
+    --chart-4: 263.3 52.3% 61.4%;
+    --chart-5: 44.1 98.7% 30%;
+    --chart-6: 324.7 42.3% 49.6%;
   }
 }
 
@@ -323,32 +358,106 @@
   * {
     @apply border-border;
   }
-  /* Keyboard focus is always visible, in both themes (the ring token is
-     black on light, lime on dark). Mouse clicks do not draw it. */
+  /* Keyboard focus is always visible, in both themes. Mouse clicks do not
+     draw it. */
   :focus-visible {
     outline: 2px solid hsl(var(--ring));
     outline-offset: 2px;
   }
   body {
-    @apply bg-background text-foreground font-sans antialiased;
-    font-feature-settings: "rlig" 1, "calt" 1;
-  }
-  /* Figures in tables line up by column, as on an instrument. */
-  td, th {
+    @apply bg-background text-foreground font-sans text-sm antialiased;
+    /* Figures keep the same width everywhere: a value that changes every
+       second must not shake the words next to it. */
     font-variant-numeric: tabular-nums;
   }
+  h1, h2, h3, h4 {
+    text-wrap: balance;
+  }
 
-  /* Custom Scrollbar - HexOS Geometric */
-  ::-webkit-scrollbar { 
-    width: 6px; 
-    height: 6px; 
+  /* A native select looks like the Select component: many forms use one,
+     because a phone opens its own wheel for it. */
+  select:not([multiple]):not([size]) {
+    appearance: none;
+    padding-right: 1.875rem;
+    background-image: var(--select-chevron);
+    background-repeat: no-repeat;
+    background-position: right 0.5rem center;
+    background-size: 1rem;
+    text-overflow: ellipsis;
+  }
+  :root {
+    --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='%2354626a'%3E%3Cpath d='M16 22 6 12 7.4 10.6 16 19.2 24.6 10.6 26 12z'/%3E%3C/svg%3E");
+  }
+  .dark {
+    --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='%23a5b1b5'%3E%3Cpath d='M16 22 6 12 7.4 10.6 16 19.2 24.6 10.6 26 12z'/%3E%3C/svg%3E");
+    color-scheme: dark;
+  }
+  input[type='range'] {
+    accent-color: hsl(var(--primary));
+  }
+  /* Boxes and rounds are drawn here, so they are the same in every browser
+     and in both themes, wherever a form has one. */
+  input[type='checkbox']:not([role='switch']),
+  input[type='radio'] {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    flex-shrink: 0;
+    width: 1.125rem;
+    height: 1.125rem;
+    vertical-align: middle;
+    border: 1.5px solid hsl(var(--input));
+    border-radius: 3px;
+    background-color: hsl(var(--card));
+    cursor: pointer;
+  }
+  input[type='radio'] {
+    border-radius: 50%;
+  }
+  input[type='checkbox']:not([role='switch']):is(:checked, :indeterminate),
+  input[type='radio']:checked {
+    border-color: hsl(var(--primary));
+    background-color: hsl(var(--primary));
+  }
+  input[type='checkbox']:not([role='switch'])::before,
+  input[type='radio']::before {
+    content: '';
+    width: 0.75rem;
+    height: 0.75rem;
+    transform: scale(0);
+    background-color: hsl(var(--primary-foreground));
+  }
+  input[type='checkbox']:not([role='switch'])::before {
+    clip-path: polygon(14% 47%, 4% 58%, 39% 91%, 97% 24%, 86% 14%, 38% 69%);
+  }
+  input[type='checkbox']:not([role='switch']):indeterminate::before {
+    clip-path: inset(42% 8%);
+  }
+  input[type='radio']::before {
+    width: 0.4375rem;
+    height: 0.4375rem;
+    border-radius: 50%;
+  }
+  input[type='checkbox']:not([role='switch']):is(:checked, :indeterminate)::before,
+  input[type='radio']:checked::before {
+    transform: scale(1);
+  }
+  input:is([type='checkbox'], [type='radio']):disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* Scrollbars: thin, there when needed. */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
   }
   ::-webkit-scrollbar-track { 
     background: transparent; 
   }
   ::-webkit-scrollbar-thumb { 
-    background: hsl(var(--border) / 0.5); 
-    border-radius: 9999px; 
+    background: hsl(var(--input) / 0.55);
+    border-radius: 4px;
   }
   ::-webkit-scrollbar-thumb:hover { 
     background: hsl(var(--muted-foreground)); 
@@ -360,19 +469,17 @@
     color: hsl(var(--foreground));
     border: 1px solid hsl(var(--border));
     padding: 4px 12px;
-    border-radius: 0;
+    border-radius: 4px;
     cursor: pointer;
-    border-radius: 0.375rem;
   }
   input[type="file"]::-webkit-file-upload-button {
     background-color: hsl(var(--muted));
     color: hsl(var(--foreground));
     border: 1px solid hsl(var(--border));
     padding: 4px 12px;
-    border-radius: 0;
+    border-radius: 4px;
     cursor: pointer;
     margin-right: 8px;
-    border-radius: 0.375rem;
   }
   input[type="file"]::file-selector-button:hover,
   input[type="file"]::-webkit-file-upload-button:hover {
@@ -415,8 +522,8 @@
 
     table.responsive-table tbody tr {
         border: 1px solid hsl(var(--border));
-        border-radius: 0.5rem;
-        padding: 0.5rem 0.75rem;
+        border-radius: 6px;
+        padding: 0.375rem 0.875rem;
         margin-bottom: 0.625rem;
         background: hsl(var(--card));
     }
@@ -481,3 +588,30 @@
         text-align: center;
     }
 }
+
+/* Toasts (sonner): a panel with a signal edge, like every other message. */
+.oe-toaster [data-sonner-toast] {
+    --normal-bg: hsl(var(--popover));
+    --normal-text: hsl(var(--popover-foreground));
+    --normal-border: hsl(var(--border));
+    --border-radius: 6px;
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
+    box-shadow: var(--shadow-lg);
+}
+.oe-toaster [data-sonner-toast][data-type='success'] {
+    border-left: 4px solid hsl(var(--signal-good));
+}
+.oe-toaster [data-sonner-toast][data-type='error'] {
+    border-left: 4px solid hsl(var(--signal-critical));
+}
+.oe-toaster [data-sonner-toast][data-type='warning'] {
+    border-left: 4px solid hsl(var(--signal-warning));
+}
+.oe-toaster [data-sonner-toast][data-type='info'] {
+    border-left: 4px solid hsl(var(--signal-info));
+}
+.oe-toaster [data-sonner-toast][data-type='success'] [data-icon] { color: hsl(var(--status-good)); }
+.oe-toaster [data-sonner-toast][data-type='error'] [data-icon] { color: hsl(var(--status-critical)); }
+.oe-toaster [data-sonner-toast][data-type='warning'] [data-icon] { color: hsl(var(--status-warning)); }
+.oe-toaster [data-sonner-toast][data-type='info'] [data-icon] { color: hsl(var(--status-info)); }

@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, Activity } from 'lucide-react';
+import { AlertTriangle, Activity } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import type { ForecastAnomaly, ForecastRisk } from '@/api/forecast';
 import { formatLiveValue } from '@/lib/format';

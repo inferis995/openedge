@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Plus, Timer, Trash2 } from 'lucide-react';
+import { Plus, Timer, Trash2 } from '@/components/icons';
 import { toast } from 'sonner';
 import { laborApi, type Activity, type ActivityKind, type ActivityTarget, type LaborSettings, type Operator, type SplitRule } from '@/api/labor';
 import { areasApi } from '@/api/areas';
@@ -17,8 +17,7 @@ import { PersonSelect } from '@/components/quality/common';
 import { showApiError } from '@/lib/api-error-handler';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
-
-const sel = 'h-10 rounded-md border border-input bg-background px-2 text-sm';
+import { NativeSelect } from '@/components/ui/native-select';
 
 function Rules({ admin }: { admin: boolean }) {
     const { t } = useTranslation();
@@ -101,18 +100,18 @@ function Activities({ admin }: { admin: boolean }) {
                             <TableRow key={a.id} className={a.active ? '' : 'opacity-60'}>
                                 <TableCell className="font-mono text-xs">{a.code}</TableCell><TableCell>{a.name}</TableCell>
                                 <TableCell>{t(`lab.kind_name.${a.kind}`)}</TableCell><TableCell>{t(`lab.target.${a.target}`)}</TableCell>
-                                <TableCell className="text-right">{admin && <Button size="icon" variant="ghost" aria-label={t('lab.settings.delete', { name: a.name })} onClick={() => del.mutate(a.id)}><Trash2 className="h-4 w-4" aria-hidden /></Button>}</TableCell>
+                                <TableCell className="text-right">{admin && <Button size="icon" variant="ghost" aria-label={t('lab.settings.delete', { name: a.name })} onClick={() => del.mutate(a.id)}><Trash2 className="size-4" aria-hidden /></Button>}</TableCell>
                             </TableRow>
                         ))}
                         {admin && (
                             <TableRow>
                                 <TableCell><Input aria-label={t('lab.settings.code')} className="w-32" value={d.code ?? ''} onChange={(e) => setD({ ...d, code: e.target.value.toLowerCase() })} /></TableCell>
                                 <TableCell><Input aria-label={t('lab.settings.name')} value={d.name ?? ''} onChange={(e) => setD({ ...d, name: e.target.value })} /></TableCell>
-                                <TableCell><select aria-label={t('lab.settings.kind')} className={sel} value={d.kind} onChange={(e) => setD({ ...d, kind: e.target.value as ActivityKind })}>
-                                    {(['direct', 'setup', 'indirect'] as ActivityKind[]).map((k) => <option key={k} value={k}>{t(`lab.kind_name.${k}`)}</option>)}</select></TableCell>
-                                <TableCell><select aria-label={t('lab.settings.target')} className={sel} value={d.target} onChange={(e) => setD({ ...d, target: e.target.value as ActivityTarget })}>
-                                    {(['operation', 'order', 'work_order', 'none'] as ActivityTarget[]).map((k) => <option key={k} value={k}>{t(`lab.target.${k}`)}</option>)}</select></TableCell>
-                                <TableCell className="text-right"><Button size="sm" className="gap-1" disabled={!d.code || !d.name || save.isPending} onClick={() => save.mutate(d)}><Plus className="h-4 w-4" aria-hidden />{t('lab.add')}</Button></TableCell>
+                                <TableCell><NativeSelect aria-label={t('lab.settings.kind')} value={d.kind} onChange={(e) => setD({ ...d, kind: e.target.value as ActivityKind })}>
+                                    {(['direct', 'setup', 'indirect'] as ActivityKind[]).map((k) => <option key={k} value={k}>{t(`lab.kind_name.${k}`)}</option>)}</NativeSelect></TableCell>
+                                <TableCell><NativeSelect aria-label={t('lab.settings.target')} value={d.target} onChange={(e) => setD({ ...d, target: e.target.value as ActivityTarget })}>
+                                    {(['operation', 'order', 'work_order', 'none'] as ActivityTarget[]).map((k) => <option key={k} value={k}>{t(`lab.target.${k}`)}</option>)}</NativeSelect></TableCell>
+                                <TableCell className="text-right"><Button size="sm" className="gap-1" disabled={!d.code || !d.name || save.isPending} onClick={() => save.mutate(d)}><Plus className="size-4" aria-hidden />{t('lab.add')}</Button></TableCell>
                             </TableRow>
                         )}
                     </TableBody>
@@ -162,7 +161,7 @@ function Operators({ admin }: { admin: boolean }) {
                                     <TableCell className="font-medium">{o.name}</TableCell><TableCell>{o.username || '—'}</TableCell><TableCell className="font-mono text-xs">{o.badge || '—'}</TableCell>
                                     <TableCell>{o.role || '—'}</TableCell><TableCell>{o.area || '—'}</TableCell>
                                     {admin && <TableCell className="text-right tabular-nums">{o.rate ?? '—'}</TableCell>}
-                                    <TableCell className="text-right">{admin && <Button size="icon" variant="ghost" aria-label={t('lab.settings.delete', { name: o.name })} onClick={() => del.mutate(o.id)}><Trash2 className="h-4 w-4" aria-hidden /></Button>}</TableCell>
+                                    <TableCell className="text-right">{admin && <Button size="icon" variant="ghost" aria-label={t('lab.settings.delete', { name: o.name })} onClick={() => del.mutate(o.id)}><Trash2 className="size-4" aria-hidden /></Button>}</TableCell>
                                 </TableRow>
                             ))}
                             {admin && (
@@ -170,12 +169,12 @@ function Operators({ admin }: { admin: boolean }) {
                                     <TableCell><Input aria-label={t('lab.settings.name')} value={d.name ?? ''} onChange={(e) => setD({ ...d, name: e.target.value })} /></TableCell>
                                     <TableCell><PersonSelect value={d.user_id ?? ''} onChange={(v) => setD({ ...d, user_id: v || undefined })} /></TableCell>
                                     <TableCell><Input aria-label={t('lab.settings.badge')} className="w-32" value={d.badge ?? ''} onChange={(e) => setD({ ...d, badge: e.target.value })} /></TableCell>
-                                    <TableCell><select aria-label={t('lab.settings.role')} className={sel} value={d.role_id ?? ''} onChange={(e) => setD({ ...d, role_id: e.target.value ? Number(e.target.value) : undefined })}>
-                                        <option value="">—</option>{(roles.data ?? []).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></TableCell>
-                                    <TableCell><select aria-label={t('lab.settings.area')} className={sel} value={d.area_id ?? ''} onChange={(e) => setD({ ...d, area_id: e.target.value ? Number(e.target.value) : undefined })}>
-                                        <option value="">—</option>{(areas.data ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></TableCell>
+                                    <TableCell><NativeSelect aria-label={t('lab.settings.role')} value={d.role_id ?? ''} onChange={(e) => setD({ ...d, role_id: e.target.value ? Number(e.target.value) : undefined })}>
+                                        <option value="">—</option>{(roles.data ?? []).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</NativeSelect></TableCell>
+                                    <TableCell><NativeSelect aria-label={t('lab.settings.area')} value={d.area_id ?? ''} onChange={(e) => setD({ ...d, area_id: e.target.value ? Number(e.target.value) : undefined })}>
+                                        <option value="">—</option>{(areas.data ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</NativeSelect></TableCell>
                                     <TableCell><Input aria-label={t('lab.settings.rate')} className="w-24" type="number" value={d.hourly_rate ?? ''} onChange={(e) => setD({ ...d, hourly_rate: e.target.value ? Number(e.target.value) : null })} /></TableCell>
-                                    <TableCell className="text-right"><Button size="sm" className="gap-1" disabled={(!d.name && !d.user_id) || (!d.user_id && !d.badge) || save.isPending} onClick={() => save.mutate(d)}><Plus className="h-4 w-4" aria-hidden />{t('lab.add')}</Button></TableCell>
+                                    <TableCell className="text-right"><Button size="sm" className="gap-1" disabled={(!d.name && !d.user_id) || (!d.user_id && !d.badge) || save.isPending} onClick={() => save.mutate(d)}><Plus className="size-4" aria-hidden />{t('lab.add')}</Button></TableCell>
                                 </TableRow>
                             )}
                         </TableBody>
@@ -201,13 +200,13 @@ function Supervisors({ admin }: { admin: boolean }) {
         <Section title={t('lab.settings.supervisors')} description={t('lab.settings.supervisors_help')}>
             <ul className="space-y-1">{(q.data ?? []).map((s) => (
                 <li key={s.id} className="flex items-center justify-between rounded-md border px-3 py-2 text-sm">{s.name} · {s.area || t('lab.settings.whole_org')}
-                    {admin && <Button size="icon" variant="ghost" aria-label={t('lab.settings.delete', { name: s.name })} onClick={() => del.mutate(s.id)}><Trash2 className="h-4 w-4" aria-hidden /></Button>}</li>
+                    {admin && <Button size="icon" variant="ghost" aria-label={t('lab.settings.delete', { name: s.name })} onClick={() => del.mutate(s.id)}><Trash2 className="size-4" aria-hidden /></Button>}</li>
             ))}{(q.data ?? []).length === 0 && <li className="text-sm text-muted-foreground">{t('lab.settings.no_supervisors')}</li>}</ul>
             {admin && (
                 <div className="flex flex-wrap gap-2">
                     <div className="w-56"><PersonSelect value={user} onChange={setUser} allowNone={false} /></div>
-                    <select aria-label={t('lab.settings.area')} className={sel} value={area} onChange={(e) => setArea(e.target.value ? Number(e.target.value) : '')}>
-                        <option value="">{t('lab.settings.whole_org')}</option>{(areas.data ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+                    <NativeSelect aria-label={t('lab.settings.area')} value={area} onChange={(e) => setArea(e.target.value ? Number(e.target.value) : '')}>
+                        <option value="">{t('lab.settings.whole_org')}</option>{(areas.data ?? []).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</NativeSelect>
                     <Button disabled={!user || add.isPending} onClick={() => add.mutate()}>{t('lab.add')}</Button>
                 </div>
             )}

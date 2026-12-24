@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Pencil, Trash2, PlayCircle, History as HistoryIcon, ChefHat, Search, PenLine } from 'lucide-react';
+import { Plus, Pencil, Trash2, PlayCircle, History as HistoryIcon, ChefHat, Search, PenLine } from '@/components/icons';
 
 import { recipesApi, Recipe, RecipeRun, LoadResult } from '@/api/recipes';
 import { complianceApi } from '@/api/compliance';
@@ -24,7 +24,7 @@ import {
 import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
 import { EmptyState } from '@/components/ui/empty-state';
-import { ChefHat as ChefHatIcon } from 'lucide-react';
+import { ChefHat as ChefHatIcon } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 import { PageHeader } from '@/components/ui/page-header';
 import { TableStateRow } from '@/components/verticals/kit';
@@ -327,7 +327,7 @@ const RecipesPage = () => {
                                                     <TableCell>
                                                         <Button variant="ghost" size="icon" className="h-9 sm:h-7 w-9 sm:w-7 text-status-critical"
                                                             onClick={() => removeTag(row.tag_id)}>
-                                                            <Trash2 size={14} />
+                                                            <Trash2 size={16} />
                                                         </Button>
                                                     </TableCell>
                                                 </TableRow>
@@ -341,7 +341,7 @@ const RecipesPage = () => {
                         <div className="space-y-2">
                             <Label>{tr('recipesPage.add_tags')}</Label>
                             <div className="relative">
-                                <Search size={14} className="absolute left-3 top-3 text-muted-foreground" />
+                                <Search size={16} className="absolute left-3 top-3 text-muted-foreground" />
                                 <Input className="pl-8" placeholder={tr('recipesPage.filter_placeholder')}
                                     value={filter} onChange={(e) => setFilter(e.target.value)} />
                             </div>

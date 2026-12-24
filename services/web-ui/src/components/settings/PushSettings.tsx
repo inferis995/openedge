@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { Bell, BellOff, Loader2, Send, Smartphone, Trash2 } from 'lucide-react';
+import { Bell, BellOff, Loader2, Send, Smartphone, Trash2 } from '@/components/icons';
 import { pushApi, type PushPreferences } from '@/api/push';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,6 +15,7 @@ import {
     setUnsubscribeOnLogout, unsubscribeOnLogout,
 } from '@/pwa/push';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { NativeSelect } from '@/components/ui/native-select';
 
 const SEVERITIES = ['info', 'warning', 'critical'] as const;
 
@@ -129,7 +130,7 @@ export default function PushSettings() {
         : config.data && !config.data.enabled ? t('mobile.push.server_off_reason', { reason: config.data.reason }) : '';
 
     return (
-        <section className="rounded-xl border bg-card p-4 sm:p-6 space-y-5" aria-labelledby="push-title">
+        <section className="rounded-lg border bg-card p-4 sm:p-6 space-y-5" aria-labelledby="push-title">
             <div className="flex items-center gap-2">
                 <Bell className="size-5" aria-hidden />
                 <h2 id="push-title" className="font-semibold">{t('mobile.push.title')}</h2>
@@ -173,11 +174,11 @@ export default function PushSettings() {
                     <SwitchRow id="push-enabled" label={t('mobile.push.pref_enabled')} checked={prefs.enabled} onChange={(v) => set('enabled', v)} />
                     <div className="grid gap-1 py-1">
                         <Label htmlFor="push-min-sev">{t('mobile.push.pref_min_severity')}</Label>
-                        <select id="push-min-sev" value={prefs.min_severity}
+                        <NativeSelect id="push-min-sev" value={prefs.min_severity}
                             onChange={(e) => set('min_severity', e.target.value as PushPreferences['min_severity'])}
-                            className="h-11 rounded-md border border-input bg-background px-3 text-base md:text-sm">
+                            className="md:text-sm">
                             {SEVERITIES.map((s) => <option key={s} value={s}>{t(`mobile.push.severity_${s}`)}</option>)}
-                        </select>
+                        </NativeSelect>
                     </div>
                     <SwitchRow id="push-cleared" label={t('mobile.push.pref_cleared')} checked={prefs.include_cleared} onChange={(v) => set('include_cleared', v)} />
                     <SwitchRow id="push-quiet" label={t('mobile.push.pref_quiet')} hint={t('mobile.push.pref_quiet_hint')}

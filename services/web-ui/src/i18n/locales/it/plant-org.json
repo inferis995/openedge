@@ -12,10 +12,7 @@
     "username": "Nome utente",
     "password": "Password",
     "sign_in": "Accedi",
-    "forgot": "Password dimenticata?",
-    "sso_divider": "oppure accesso aziendale (SSO)",
-    "work_email": "Email aziendale",
-    "work_email_placeholder": "nome@azienda.it"
+    "forgot": "Password dimenticata?"
   },
   "acceptInvite": {
     "missing_token": "Link di invito non valido: manca il codice.",

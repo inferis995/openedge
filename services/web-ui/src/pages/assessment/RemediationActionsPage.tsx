@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ListChecks, Plus } from 'lucide-react';
+import { ListChecks, Plus } from '@/components/icons';
 import { assessmentApi, type ActionStatus, type RemediationAction } from '@/api/assessment';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,6 +16,7 @@ import { OrgPicker } from '@/components/assessment/common';
 import { useAssessmentOrg } from '@/hooks/useAssessmentOrg';
 import { showApiError } from '@/lib/api-error-handler';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { NativeSelect } from '@/components/ui/native-select';
 
 const STATUSES: ActionStatus[] = ['open', 'in_progress', 'done', 'cancelled'];
 
@@ -99,11 +100,11 @@ export default function RemediationActionsPage() {
                                         </TableCell>
                                         <TableCell className="text-sm">
                                             {writer ? (
-                                                <select aria-label={t('asm.act.owner')} className="h-8 max-w-48 rounded-md border border-input bg-background px-2 text-sm"
+                                                <NativeSelect aria-label={t('asm.act.owner')} className="max-w-48"
                                                     value={r.owner_id ?? 0} onChange={(e) => update.mutate({ id: r.id, body: { owner_id: Number(e.target.value) } })}>
                                                     <option value={0}>—</option>
                                                     {(people.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                                                </select>
+                                                </NativeSelect>
                                             ) : (r.owner || '—')}
                                         </TableCell>
                                         <TableCell>
@@ -113,10 +114,10 @@ export default function RemediationActionsPage() {
                                             {r.overdue && <StatusBadge tone="critical" className="mt-1">{t('asm.act.late')}</StatusBadge>}
                                         </TableCell>
                                         <TableCell>
-                                            <select aria-label={t('asm.act.status')} disabled={!canMove} className="h-8 rounded-md border border-input bg-background px-2 text-sm"
+                                            <NativeSelect aria-label={t('asm.act.status')} disabled={!canMove} 
                                                 value={r.status} onChange={(e) => update.mutate({ id: r.id, body: { status: e.target.value as ActionStatus } })}>
                                                 {STATUSES.map((s) => <option key={s} value={s}>{t(`asm.action_status.${s}`)}</option>)}
-                                            </select>
+                                            </NativeSelect>
                                         </TableCell>
                                         <TableCell className="text-right tabular-nums">{new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(r.risk)}</TableCell>
                                         <TableCell className="hidden text-xs md:table-cell">{r.horizon ? t(`asm.horizon.${r.horizon}`) : '—'}</TableCell>

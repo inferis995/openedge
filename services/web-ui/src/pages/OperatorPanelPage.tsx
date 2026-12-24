@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, CheckCircle2, ClipboardList, Factory, MonitorSmartphone } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ClipboardList, Factory, MonitorSmartphone } from '@/components/icons';
 
 import { mesApi, type DowntimeEvent, type OrderAction } from '@/api/mes';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -69,7 +69,7 @@ const OperatorPanelPage = () => {
             />
             <ConnectionBanner errors={health.errors} lastUpdate={health.lastUpdate} />
             {!machine ? (
-                <EmptyState icon={Factory} title={t('vx.panel.no_machine')} description={t('mes.panel.pick_machine')} className="rounded-xl border" />
+                <EmptyState icon={Factory} title={t('vx.panel.no_machine')} description={t('mes.panel.pick_machine')} className="rounded-lg border" />
             ) : (
                 <>
                     {/* What asks the operator something now comes first (each
@@ -120,7 +120,7 @@ function OrderCard({ asset }: { asset: number }) {
     if (error && !cur) return <ErrorState title={t('vx.panel.order_failed')} error={error} onRetry={() => void refetch()} />;
     if (!cur) {
         return (
-            <section className="space-y-3 rounded-xl border bg-card p-4" aria-labelledby="panel-next">
+            <section className="space-y-3 rounded-lg border bg-card p-4" aria-labelledby="panel-next">
                 <h2 id="panel-next" className="text-lg font-semibold">{t('mes.panel.no_order')}</h2>
                 {next.length === 0 ? (
                     <EmptyState icon={ClipboardList} title={t('mes.panel.nothing_to_start')} description={t('vx.panel.nothing_hint')} className="py-6" />
@@ -140,11 +140,11 @@ function OrderCard({ asset }: { asset: number }) {
     const o = cur.order;
     const routed = (o.operations ?? 0) > 0;
     return (
-        <section className={cn('space-y-4 rounded-xl border-2 bg-card p-4', o.status === 'running' ? 'border-status-good/60' : o.status === 'paused' ? 'border-status-warning/70' : 'border-border')}
+        <section className={cn('space-y-4 rounded-lg border-2 bg-card p-4', o.status === 'running' ? 'border-status-good/60' : o.status === 'paused' ? 'border-status-warning/70' : 'border-border')}
             aria-labelledby="panel-order">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                    <h2 id="panel-order" className="flex flex-wrap items-center gap-3 text-2xl font-bold">
+                    <h2 id="panel-order" className="flex flex-wrap items-center gap-3 text-2xl font-semibold">
                         {o.code} <StatusBadge status={o.status} />
                     </h2>
                     <p className="text-muted-foreground">{o.item} {o.item_description}</p>
@@ -210,7 +210,7 @@ function StopsCard({ asset }: { asset: number }) {
         );
     }
     return (
-        <section className={cn('space-y-3 rounded-xl border-2 bg-card p-4', stops.length ? 'border-status-warning/70' : 'border-border')} aria-labelledby="panel-stops">
+        <section className={cn('space-y-3 rounded-lg border-2 bg-card p-4', stops.length ? 'border-status-warning/70' : 'border-border')} aria-labelledby="panel-stops">
             <h2 id="panel-stops" className="flex items-center gap-2 text-lg font-semibold">
                 {stops.length > 0 ? <AlertTriangle className="text-status-warning" size={22} aria-hidden /> : <CheckCircle2 className="text-status-good" size={22} aria-hidden />}
                 {stops.length > 0 ? t('mes.panel.stops_to_justify', { count: stops.length }) : t('vx.panel.no_stops')}
@@ -234,7 +234,7 @@ function SamplesCard({ asset }: { asset: number }) {
     const { data: due = [] } = useQuery({ queryKey: ['mes-panel', 'due', asset], queryFn: () => mesApi.due(asset), refetchInterval: 30_000 });
     if (due.length === 0) return null;
     return (
-        <section className="space-y-3 rounded-xl border-2 border-status-info/50 bg-card p-4" aria-labelledby="panel-samples">
+        <section className="space-y-3 rounded-lg border-2 border-status-info/50 bg-card p-4" aria-labelledby="panel-samples">
             <h2 id="panel-samples" className="text-lg font-semibold">{t('mes.panel.samples_due', { count: due.length })}</h2>
             <div className="grid gap-4 md:grid-cols-2">
                 {due.map((c) => (

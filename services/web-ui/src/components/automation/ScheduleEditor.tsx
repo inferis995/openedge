@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Copy, Plus, X } from 'lucide-react';
+import { Copy, Plus, X } from '@/components/icons';
 
 import { automationApi, type Program, type ProgramEvent, type ProgramException, type Schedule, type ScheduleInput, type ValueType } from '@/api/automation';
 import { Button } from '@/components/ui/button';
@@ -46,13 +46,13 @@ function EventsEditor({ events, program, onChange }: { events: ProgramEvent[]; p
                         onChange={(ev) => set(i, { time: ev.target.value.slice(0, 5) })} />
                     <ValueInput type={program.value_type} options={program.options} value={e.value} className="w-40" onChange={(v) => set(i, { value: v })} />
                     <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={t('common.delete')}
-                        onClick={() => onChange(events.filter((_, j) => j !== i))}><X size={14} /></Button>
+                        onClick={() => onChange(events.filter((_, j) => j !== i))}><X size={16} /></Button>
                 </div>
             ))}
             <div className="flex items-center gap-2">
                 <Button type="button" variant="outline" size="sm" className="gap-1"
                     onClick={() => onChange([...events, { time: '08:00', value: program.value_type === 'bool' ? true : program.value_type === 'text' ? '' : (program.options?.[0]?.value ?? 0) }])}>
-                    <Plus size={14} />{t('auto.add_event')}
+                    <Plus size={16} />{t('auto.add_event')}
                 </Button>
                 {problem && <span className="text-xs text-status-critical">{t(`auto.problem_${problem.split(':')[0]}`, { at: problem.split(':').slice(1).join(':') })}</span>}
             </div>
@@ -137,11 +137,11 @@ export function ScheduleEditor({ open, onOpenChange, schedule }: { open: boolean
                                         onChange={(e) => set('options', (d.options ?? []).map((x, j) => (j === i ? { ...x, value: Number(e.target.value) } : x)))} />
                                     <Input value={o.label} onChange={(e) => set('options', (d.options ?? []).map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
                                     <Button type="button" variant="ghost" size="icon" aria-label={t('common.delete')}
-                                        onClick={() => set('options', (d.options ?? []).filter((_, j) => j !== i))}><X size={14} /></Button>
+                                        onClick={() => set('options', (d.options ?? []).filter((_, j) => j !== i))}><X size={16} /></Button>
                                 </div>
                             ))}
                             <Button type="button" variant="outline" size="sm" className="w-fit gap-1"
-                                onClick={() => set('options', [...(d.options ?? []), { value: (d.options?.length ?? 0), label: '' }])}><Plus size={14} />{t('auto.add_option')}</Button>
+                                onClick={() => set('options', [...(d.options ?? []), { value: (d.options?.length ?? 0), label: '' }])}><Plus size={16} />{t('auto.add_option')}</Button>
                         </div>
                     )}
 
@@ -183,7 +183,7 @@ export function ScheduleEditor({ open, onOpenChange, schedule }: { open: boolean
                                 </label>
                             ))}
                             <Button type="button" size="sm" variant="outline" className="gap-1" disabled={copyTo.length === 0}
-                                onClick={() => { set('weekly', copyDay(d.weekly, day, copyTo)); setCopyTo([]); }}><Copy size={12} />{t('auto.copy')}</Button>
+                                onClick={() => { set('weekly', copyDay(d.weekly, day, copyTo)); setCopyTo([]); }}><Copy size={16} />{t('auto.copy')}</Button>
                         </div>
                     </div>
 
@@ -192,7 +192,7 @@ export function ScheduleEditor({ open, onOpenChange, schedule }: { open: boolean
                             <Label>{t('auto.exceptions')}</Label>
                             <Button type="button" variant="outline" size="sm" className="gap-1"
                                 onClick={() => set('exceptions', [...d.exceptions, { name: '', priority: 10, events: [], calendar_id: calendars.data?.[0]?.id }])}>
-                                <Plus size={14} />{t('auto.add_exception')}
+                                <Plus size={16} />{t('auto.add_exception')}
                             </Button>
                         </div>
                         <p className="text-xs text-muted-foreground">{t('auto.exceptions_hint')}</p>
@@ -213,7 +213,7 @@ export function ScheduleEditor({ open, onOpenChange, schedule }: { open: boolean
                                         <Input type="number" min={1} max={16} value={x.priority} onChange={(e) => setException(i, { priority: Number(e.target.value) })} />
                                     </div>
                                     <Button type="button" variant="ghost" size="sm" className="justify-self-end gap-1"
-                                        onClick={() => set('exceptions', d.exceptions.filter((_, j) => j !== i))}><X size={14} />{t('common.delete')}</Button>
+                                        onClick={() => set('exceptions', d.exceptions.filter((_, j) => j !== i))}><X size={16} />{t('common.delete')}</Button>
                                 </div>
                                 {!x.calendar_id && (
                                     <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -235,7 +235,7 @@ export function ScheduleEditor({ open, onOpenChange, schedule }: { open: boolean
                             <div className="flex gap-1">
                                 <ValueInput type={d.value_type} options={d.options} value={d.default_value} onChange={(v) => set('default_value', v)} />
                                 {d.default_value !== undefined && d.default_value !== null && (
-                                    <Button type="button" variant="ghost" size="icon" aria-label={t('common.delete')} onClick={() => set('default_value', null)}><X size={14} /></Button>
+                                    <Button type="button" variant="ghost" size="icon" aria-label={t('common.delete')} onClick={() => set('default_value', null)}><X size={16} /></Button>
                                 )}
                             </div>
                             <p className="text-xs text-muted-foreground">{t('auto.default_hint')}</p>

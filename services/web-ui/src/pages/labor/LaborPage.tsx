@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Download, History, Pencil, Plus, Timer } from 'lucide-react';
+import { Download, History, Pencil, Plus, Timer } from '@/components/icons';
 import { toast } from 'sonner';
 import { laborApi, type CorrectInput, type Entry } from '@/api/labor';
 import { Button } from '@/components/ui/button';
@@ -28,6 +28,7 @@ import { saveBlob } from '@/lib/download';
 import { fmtNum, fmtTime, fromLocalInput, toLocalInput } from '@/lib/mesFormat';
 import { daysAgoIso } from '@/lib/verticals';
 import { useNavigationStore } from '@/stores/useNavigationStore';
+import { NativeSelect } from '@/components/ui/native-select';
 
 const GROUPS = ['operator', 'activity', 'order', 'machine', 'area', 'day'] as const;
 
@@ -67,22 +68,22 @@ function CorrectDialog({ entry, creating, onClose }: { entry?: Entry; creating?:
                 <div className="grid gap-3 sm:grid-cols-2">
                     {creating && (
                         <div className="grid gap-1 sm:col-span-2"><Label htmlFor="c-op">{t('lab.operator')}</Label>
-                            <select id="c-op" className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={operator} onChange={(e) => setOperator(e.target.value ? Number(e.target.value) : '')}>
+                            <NativeSelect id="c-op" value={operator} onChange={(e) => setOperator(e.target.value ? Number(e.target.value) : '')}>
                                 <option value="">—</option>{(ops.data ?? []).filter((o) => o.active).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-                            </select></div>
+                            </NativeSelect></div>
                     )}
                     <div className="grid gap-1"><Label htmlFor="c-start">{t('lab.start')}</Label><Input id="c-start" type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} /></div>
                     <div className="grid gap-1"><Label htmlFor="c-end">{t('lab.end')}</Label><Input id="c-end" type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} /></div>
                     <div className="grid gap-1"><Label htmlFor="c-act">{t('lab.activity')}</Label>
-                        <select id="c-act" className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={activity} onChange={(e) => setActivity(e.target.value)}>
+                        <NativeSelect id="c-act" value={activity} onChange={(e) => setActivity(e.target.value)}>
                             {(acts.data ?? []).map((a) => <option key={a.id} value={a.code}>{a.name}</option>)}
-                        </select></div>
+                        </NativeSelect></div>
                     <div className="grid gap-1"><Label htmlFor="c-order">{t('lab.order_id')}</Label><Input id="c-order" inputMode="numeric" value={order} onChange={(e) => setOrder(e.target.value)} /></div>
                     <div className="grid gap-1 sm:col-span-2"><Label htmlFor="c-reason">{t('lab.reason')}</Label>
                         <Textarea id="c-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t('lab.reason_placeholder')} /></div>
                 </div>
                 {(detail.data?.changes ?? []).length > 0 && (
-                    <div className="space-y-1"><div className="flex items-center gap-1 text-sm font-medium"><History className="h-4 w-4" aria-hidden />{t('lab.changes')}</div>
+                    <div className="space-y-1"><div className="flex items-center gap-1 text-sm font-medium"><History className="size-4" aria-hidden />{t('lab.changes')}</div>
                         <ul className="space-y-1 text-xs">{(detail.data?.changes ?? []).map((c, i) => <li key={i}>{fmtTime(c.at)} · {c.by} · {t(`lab.change.${c.action}`)}: {c.reason}</li>)}</ul></div>
                 )}
                 <DialogFooter className="gap-2">
@@ -117,8 +118,8 @@ function Register() {
             <div className="flex flex-wrap items-end gap-2">
                 <div className="grid gap-1"><Label htmlFor="r-from">{t('lab.from')}</Label><Input id="r-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
                 <div className="grid gap-1"><Label htmlFor="r-to">{t('lab.to')}</Label><Input id="r-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></div>
-                <Button variant="outline" className="gap-1" disabled={exportCsv.isPending} onClick={() => exportCsv.mutate()}><Download className="h-4 w-4" aria-hidden />CSV</Button>
-                {canCorrect && <Button variant="outline" className="gap-1" onClick={() => setAdding(true)}><Plus className="h-4 w-4" aria-hidden />{t('lab.add_entry')}</Button>}
+                <Button variant="outline" className="gap-1" disabled={exportCsv.isPending} onClick={() => exportCsv.mutate()}><Download className="size-4" aria-hidden />CSV</Button>
+                {canCorrect && <Button variant="outline" className="gap-1" onClick={() => setAdding(true)}><Plus className="size-4" aria-hidden />{t('lab.add_entry')}</Button>}
                 <div className="ml-auto text-sm">{t('lab.total')} <b className="tabular-nums">{fmtHours(total)}</b>{me.data?.admin && <> · {money(cost, 'EUR', i18n.language)}</>}</div>
             </div>
             <p className="text-xs text-muted-foreground">{me.data?.admin ? t('lab.scope.admin') : me.data?.supervisor ? t('lab.scope.supervisor') : t('lab.scope.own')}</p>
@@ -147,7 +148,7 @@ function Register() {
                                             <TableCell className="text-right tabular-nums">{fmtHours(e.credited_s)}</TableCell>
                                             {me.data?.admin && <TableCell className="text-right tabular-nums">{money(e.cost ?? 0, 'EUR', i18n.language)}</TableCell>}
                                             <TableCell className="text-right">{canCorrect && (
-                                                <Button size="icon" variant="ghost" aria-label={t('lab.correct_title', { who: e.operator })} onClick={() => setCorrecting(e)}><Pencil className="h-4 w-4" aria-hidden /></Button>)}</TableCell>
+                                                <Button size="icon" variant="ghost" aria-label={t('lab.correct_title', { who: e.operator })} onClick={() => setCorrecting(e)}><Pencil className="size-4" aria-hidden /></Button>)}</TableCell>
                                         </TableRow>
                                     ))}
                                 </TableBody>
@@ -170,17 +171,16 @@ function Summary() {
     const [days, setDays] = useState(7);
     const q = useQuery({ queryKey: ['lab-summary', selectedOrgId, group, days], queryFn: () => laborApi.summary(group, daysAgoIso(days)), enabled: !!selectedOrgId });
     const rows = q.data?.rows ?? [];
-    const sel = 'h-9 rounded-md border border-input bg-background px-2 text-sm';
     const tot = rows.reduce((a, r) => ({ d: a.d + r.direct_s, s: a.s + r.setup_s, i: a.i + r.indirect_s }), { d: 0, s: 0, i: 0 });
     return (
         <div className="space-y-3">
             <div className="flex flex-wrap gap-2">
-                <select aria-label={t('lab.group_by')} className={sel} value={group} onChange={(e) => setGroup(e.target.value as (typeof GROUPS)[number])}>
+                <NativeSelect aria-label={t('lab.group_by')} value={group} onChange={(e) => setGroup(e.target.value as (typeof GROUPS)[number])}>
                     {GROUPS.map((g) => <option key={g} value={g}>{t(`lab.by.${g}`)}</option>)}
-                </select>
-                <select aria-label={t('lab.period')} className={sel} value={days} onChange={(e) => setDays(Number(e.target.value))}>
+                </NativeSelect>
+                <NativeSelect aria-label={t('lab.period')} value={days} onChange={(e) => setDays(Number(e.target.value))}>
                     {[1, 7, 30, 90].map((d) => <option key={d} value={d}>{t('qnc.last_days', { count: d })}</option>)}
-                </select>
+                </NativeSelect>
             </div>
             <KpiGrid className="xl:grid-cols-4">
                 <KpiTile label={t('lab.direct')} value={fmtNum(decHours(tot.d), 1)} unit="h" />
@@ -218,9 +218,9 @@ function Efficiency() {
     return (
         <div className="space-y-3">
             <p className="text-sm text-muted-foreground">{t('lab.eff_help')}</p>
-            <select aria-label={t('lab.period')} className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+            <NativeSelect aria-label={t('lab.period')} value={days} onChange={(e) => setDays(Number(e.target.value))}>
                 {[7, 30, 90].map((d) => <option key={d} value={d}>{t('qnc.last_days', { count: d })}</option>)}
-            </select>
+            </NativeSelect>
             <QueryState isLoading={q.isLoading} error={q.error} onRetry={() => void q.refetch()}>
                 {rows.length === 0 ? <EmptyState icon={Timer} title={t('lab.no_orders')} className="rounded-md border" /> : (
                     <div className="overflow-x-auto rounded-md border">

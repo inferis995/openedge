@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Shield, AlertTriangle, CheckCircle2, XCircle, Lock, Key, Wifi, Server, Eye, FileText, Download, MinusCircle } from 'lucide-react';
+import { Shield, AlertTriangle, CheckCircle2, XCircle, Lock, Key, Wifi, Server, Eye, FileText, Download, MinusCircle } from '@/components/icons';
 import { securityApi, SecurityOverview, SecurityEvent, ComplianceCheck } from '@/api/security';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -56,14 +56,14 @@ function scoreColor(score: number): string {
 }
 
 const breakdownLabels: Record<string, { label: string; icon: React.ReactNode }> = {
-    audit_logging: { label: 'securityPage.bd_audit_logging', icon: <Eye className="h-4 w-4" /> },
-    rbac_enabled: { label: 'securityPage.bd_rbac_enabled', icon: <Lock className="h-4 w-4" /> },
-    backup_fresh: { label: 'securityPage.bd_backup_fresh', icon: <Server className="h-4 w-4" /> },
-    rate_limiting: { label: 'securityPage.bd_rate_limiting', icon: <Shield className="h-4 w-4" /> },
-    mfa_any_admin: { label: 'securityPage.bd_mfa_any_admin', icon: <Key className="h-4 w-4" /> },
-    account_lockout_active: { label: 'securityPage.bd_account_lockout_active', icon: <Lock className="h-4 w-4" /> },
-    strong_password_policy: { label: 'securityPage.bd_strong_password_policy', icon: <Key className="h-4 w-4" /> },
-    mqtt_tls: { label: 'securityPage.bd_mqtt_tls', icon: <Wifi className="h-4 w-4" /> },
+    audit_logging: { label: 'securityPage.bd_audit_logging', icon: <Eye className="size-4" /> },
+    rbac_enabled: { label: 'securityPage.bd_rbac_enabled', icon: <Lock className="size-4" /> },
+    backup_fresh: { label: 'securityPage.bd_backup_fresh', icon: <Server className="size-4" /> },
+    rate_limiting: { label: 'securityPage.bd_rate_limiting', icon: <Shield className="size-4" /> },
+    mfa_any_admin: { label: 'securityPage.bd_mfa_any_admin', icon: <Key className="size-4" /> },
+    account_lockout_active: { label: 'securityPage.bd_account_lockout_active', icon: <Lock className="size-4" /> },
+    strong_password_policy: { label: 'securityPage.bd_strong_password_policy', icon: <Key className="size-4" /> },
+    mqtt_tls: { label: 'securityPage.bd_mqtt_tls', icon: <Wifi className="size-4" /> },
 };
 
 const SecurityPage = () => {
@@ -162,11 +162,11 @@ const SecurityPage = () => {
                 actions={<>
                 <div className="flex gap-2">
                     <Button variant="outline" size="sm" onClick={downloadEventsCSV}>
-                        <Download className="h-4 w-4 mr-2" />
+                        <Download className="size-4 mr-2" />
                         {t('securityPage.export_csv')}
                     </Button>
                     <Button size="sm" onClick={downloadPostureReport}>
-                        <FileText className="h-4 w-4 mr-2" />
+                        <FileText className="size-4 mr-2" />
                         {t('securityPage.posture_report')}
                     </Button>
                 </div>
@@ -179,7 +179,7 @@ const SecurityPage = () => {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <Card>
                     <CardContent className="pt-6 text-center">
-                        <div className={cn('text-5xl font-bold', overview ? scoreColor(overview.score) : 'text-muted-foreground')}>
+                        <div className={cn('text-5xl font-semibold', overview ? scoreColor(overview.score) : 'text-muted-foreground')}>
                             {overview?.score ?? '-'}
                         </div>
                         <div className="text-sm text-muted-foreground mt-1">{t('securityPage.score')}</div>
@@ -187,19 +187,19 @@ const SecurityPage = () => {
                 </Card>
                 <Card>
                     <CardContent className="pt-6 text-center">
-                        <div className="text-3xl font-bold text-status-critical">{overview?.failed_logins_24h ?? 0}</div>
+                        <div className="text-3xl font-semibold text-status-critical">{overview?.failed_logins_24h ?? 0}</div>
                         <div className="text-sm text-muted-foreground mt-1">{t('securityPage.failed_logins')}</div>
                     </CardContent>
                 </Card>
                 <Card>
                     <CardContent className="pt-6 text-center">
-                        <div className="text-3xl font-bold text-status-warning">{overview?.locked_accounts ?? 0}</div>
+                        <div className="text-3xl font-semibold text-status-warning">{overview?.locked_accounts ?? 0}</div>
                         <div className="text-sm text-muted-foreground mt-1">{t('securityPage.locked')}</div>
                     </CardContent>
                 </Card>
                 <Card>
                     <CardContent className="pt-6 text-center">
-                        <div className="text-3xl font-bold text-status-info">
+                        <div className="text-3xl font-semibold text-status-info">
                             {overview?.checks_passed ?? 0}/{overview?.checks_evaluated ?? 0}
                         </div>
                         <div className="text-sm text-muted-foreground mt-1">{t('securityPage.checks_passed')}</div>
@@ -237,8 +237,8 @@ const SecurityPage = () => {
                                         </div>
                                     </div>
                                     {value
-                                        ? <CheckCircle2 className="h-4 w-4 text-status-good shrink-0" />
-                                        : <XCircle className="h-4 w-4 text-status-critical shrink-0" />
+                                        ? <CheckCircle2 className="size-4 text-status-good shrink-0" />
+                                        : <XCircle className="size-4 text-status-critical shrink-0" />
                                     }
                                 </div>
                             );
@@ -262,10 +262,10 @@ const SecurityPage = () => {
                         {compliance.map(check => (
                             <div key={check.id} className="flex items-start gap-2 py-1">
                                 {check.state === 'pass'
-                                    ? <CheckCircle2 className="h-4 w-4 text-status-good mt-0.5 shrink-0" />
+                                    ? <CheckCircle2 className="size-4 text-status-good mt-0.5 shrink-0" />
                                     : check.state === 'fail'
-                                        ? <XCircle className="h-4 w-4 text-status-critical mt-0.5 shrink-0" />
-                                        : <MinusCircle className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />
+                                        ? <XCircle className="size-4 text-status-critical mt-0.5 shrink-0" />
+                                        : <MinusCircle className="size-4 text-muted-foreground mt-0.5 shrink-0" />
                                 }
                                 <div className="flex-1 min-w-0">
                                     <div className="flex items-center gap-2">
@@ -287,7 +287,7 @@ const SecurityPage = () => {
                 <Card>
                     <CardHeader>
                         <CardTitle className="text-base flex items-center gap-2">
-                            <AlertTriangle className="h-4 w-4 text-status-warning" />
+                            <AlertTriangle className="size-4 text-status-warning" />
                             {t('securityPage.events')}
                         </CardTitle>
                     </CardHeader>

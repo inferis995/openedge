@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ClipboardList, Package, Plus, Wrench } from 'lucide-react';
+import { ClipboardList, Package, Plus, Wrench } from '@/components/icons';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -28,6 +28,7 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { apiError, lastDays, money, num, PRIORITY_ORDER } from '@/lib/buildings';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { PageHeader } from '@/components/ui/page-header';
+import { NativeSelect } from '@/components/ui/native-select';
 
 // The work orders: active first by priority, the backlog and the month's
 // figures; a new one by hand; one in full in a dialog.
@@ -61,16 +62,16 @@ function NewWorkOrder({ onClose }: { onClose: (id?: number) => void }) {
                     <div className="col-span-2"><Label>{t('bld.cmms.description')}</Label><Textarea rows={3} value={description} onChange={e => setDescription(e.target.value)} /></div>
                     <div>
                         <Label>{t('bld.cmms.asset')}</Label>
-                        <select className="w-full rounded-md border bg-background p-2" value={asset} onChange={e => setAsset(e.target.value)}>
+                        <NativeSelect className="w-full" value={asset} onChange={e => setAsset(e.target.value)}>
                             <option value="">—</option>
                             {(assets.data ?? []).map(a => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}
-                        </select>
+                        </NativeSelect>
                     </div>
                     <div>
                         <Label>{t('bld.cmms.priority_field')}</Label>
-                        <select className="w-full rounded-md border bg-background p-2" value={priority} onChange={e => setPriority(e.target.value as WOPriority)}>
+                        <NativeSelect className="w-full" value={priority} onChange={e => setPriority(e.target.value as WOPriority)}>
                             {PRIORITY_ORDER.map(p => <option key={p} value={p}>{t(`bld.cmms.priority.${p}`)}</option>)}
-                        </select>
+                        </NativeSelect>
                     </div>
                     <div className="col-span-2"><Label>{t('bld.cmms.assignee')}</Label><Input value={assignee} onChange={e => setAssignee(e.target.value)} /></div>
                     <div className="col-span-2"><Label>{t('bld.cmms.checklist_lines')}</Label><Textarea rows={3} value={steps} placeholder={t('vx.cmms.steps_placeholder')} onChange={e => setSteps(e.target.value)} /></div>
@@ -125,10 +126,10 @@ export default function CmmsPage() {
                 icon={ClipboardList}
                 description={t('vx.cmms.help')}
                 secondaryActions={<>
-                    <Button asChild size="sm" variant="outline" className="gap-1"><Link to="/cmms/assets"><Wrench className="h-4 w-4" />{t('bld.cmms.assets')}</Link></Button>
-                    <Button asChild size="sm" variant="outline" className="gap-1"><Link to="/cmms/parts"><Package className="h-4 w-4" />{t('bld.cmms.parts')}</Link></Button>
+                    <Button asChild size="sm" variant="outline" className="gap-1"><Link to="/cmms/assets"><Wrench className="size-4" />{t('bld.cmms.assets')}</Link></Button>
+                    <Button asChild size="sm" variant="outline" className="gap-1"><Link to="/cmms/parts"><Package className="size-4" />{t('bld.cmms.parts')}</Link></Button>
                 </>}
-                actions={<Button size="sm" onClick={() => setCreating(true)}><Plus className="mr-1 h-4 w-4" />{t('bld.cmms.new')}</Button>}
+                actions={<Button size="sm" onClick={() => setCreating(true)}><Plus className="mr-1 size-4" />{t('bld.cmms.new')}</Button>}
             />
             <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
                 <Tile label={t('bld.cmms.backlog')} value={String(k?.backlog.open ?? '—')} period={t('vx.now')} help={t('vx.cmms.kpi.backlog')} />
@@ -152,7 +153,7 @@ export default function CmmsPage() {
                 {rows.length === 0 ? (
                     <EmptyState icon={ClipboardList} title={search ? t('vx.cmms.no_match') : onlyActive ? t('vx.cmms.none_active') : t('vx.cmms.empty')}
                         description={search ? undefined : t('vx.cmms.empty_hint')}
-                        action={!search ? <Button size="sm" onClick={() => setCreating(true)}><Plus className="mr-1 h-4 w-4" />{t('bld.cmms.new')}</Button> : undefined} />
+                        action={!search ? <Button size="sm" onClick={() => setCreating(true)}><Plus className="mr-1 size-4" />{t('bld.cmms.new')}</Button> : undefined} />
                 ) : (
                     <>
                         <div className="overflow-x-auto rounded-md border">

@@ -191,7 +191,7 @@ function tooltipPlugin(pens: PenSeries[], getEvents: () => ChartEvent[] = () => 
                 tooltip.className = [
                     'absolute z-50 pointer-events-none hidden',
                     'bg-popover border border-border rounded-md shadow-lg',
-                    'text-[11px] text-popover-foreground px-2.5 py-2 min-w-[140px] max-w-[260px]',
+                    'text-xs text-popover-foreground px-2.5 py-2 min-w-[140px] max-w-[260px]',
                 ].join(' ');
                 u.over.appendChild(tooltip);
             },
@@ -250,7 +250,7 @@ function tooltipPlugin(pens: PenSeries[], getEvents: () => ChartEvent[] = () => 
                     const lo = j >= 0 ? u.data[n + 2 + 2 * i]?.[j] : undefined;
                     if (hi !== undefined && hi !== null && lo !== undefined && lo !== null) {
                         const ext = document.createElement('div');
-                        ext.className = 'pl-[16px] text-[10px] text-muted-foreground font-mono';
+                        ext.className = 'pl-[16px] text-xs text-muted-foreground font-mono';
                         ext.textContent = `min ${fmtValue(lo, pen.decimals)} · max ${fmtValue(hi, pen.decimals)}`;
                         tooltip.appendChild(ext);
                     }
@@ -266,7 +266,7 @@ function tooltipPlugin(pens: PenSeries[], getEvents: () => ChartEvent[] = () => 
                     dot.style.background = severityColor(ev.severity);
                     row.appendChild(dot);
                     const text = document.createElement('span');
-                    text.className = 'text-[10px]';
+                    text.className = 'text-xs';
                     text.textContent = ev.label;
                     row.appendChild(text);
                     tooltip.appendChild(row);

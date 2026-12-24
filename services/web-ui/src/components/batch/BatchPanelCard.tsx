@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { FlaskConical } from 'lucide-react';
+import { FlaskConical } from '@/components/icons';
 
 import { batchApi, type PhaseRun } from '@/api/batch';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
@@ -22,10 +22,10 @@ export function BatchPanelCard({ asset }: { asset: number }) {
     return (
         <>
             {data.map((b) => (
-                <section key={b.id} className={cn('space-y-3 rounded-xl border-2 p-4', STATE_CARD[b.status])} aria-labelledby={`panel-batch-${b.id}`}>
+                <section key={b.id} className={cn('space-y-3 rounded-lg border-2 p-4', STATE_CARD[b.status])} aria-labelledby={`panel-batch-${b.id}`}>
                     <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0">
-                            <h2 id={`panel-batch-${b.id}`} className="flex flex-wrap items-center gap-3 text-2xl font-bold">
+                            <h2 id={`panel-batch-${b.id}`} className="flex flex-wrap items-center gap-3 text-2xl font-semibold">
                                 <FlaskConical className="size-6" aria-hidden />{b.code} <BatchStateBadge state={b.status} />
                             </h2>
                             <p className="text-muted-foreground">{b.recipe_code} {b.recipe_name} · v{b.version} · <Link className="underline" to={`/batches/${b.id}`}>{t('batch.panel.open')}</Link></p>

@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Timer } from 'lucide-react';
+import { ChevronRight, Timer } from '@/components/icons';
 import { useOrgModules } from '@/hooks/useOrgModules';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 

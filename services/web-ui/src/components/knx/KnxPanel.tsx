@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { FileUp, Network, RefreshCw } from 'lucide-react';
+import { FileUp, Network, RefreshCw } from '@/components/icons';
 
 import { knxApi, KNX_DPTS, fileToBase64, guessDpt, KnxImportResult, KnxSeen } from '@/api/knx';
 import { Button } from '@/components/ui/button';
@@ -81,12 +81,12 @@ function EtsImport({ gatewayId, onMessage }: { gatewayId: number; onMessage: (m:
       <div className="text-sm font-medium">{t('knx.panel.ets_title')}</div>
       <p className="text-xs text-muted-foreground">{t('knx.panel.ets_hint')}</p>
       <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
-        <FileUp size={14} />
+        <FileUp size={16} />
         <span className="underline">{t('knx.panel.ets_pick')}</span>
         <input type="file" accept=".csv,.xml,.txt" className="hidden"
           onChange={(e) => { const f = e.target.files?.[0]; if (f) load.mutate(f); e.target.value = ''; }} />
       </label>
-      {load.isPending && <RefreshCw size={14} className="animate-spin" />}
+      {load.isPending && <RefreshCw size={16} className="animate-spin" />}
       {preview && (
         <div className="space-y-2">
           <div className="text-xs">
@@ -159,7 +159,7 @@ function BusMonitor({ gatewayId, open, canImport, onMessage }: { gatewayId: numb
         <div className="text-sm font-medium">{t('knx.panel.monitor_title')}</div>
         <div className="flex gap-2">
           <Input className="h-8 w-40" value={filter} placeholder="1/2/" onChange={(e) => setFilter(e.target.value)} />
-          <Button variant="ghost" size="sm" onClick={() => void refetch()} disabled={isFetching}><RefreshCw size={14} /></Button>
+          <Button variant="ghost" size="sm" onClick={() => void refetch()} disabled={isFetching}><RefreshCw size={16} /></Button>
         </div>
       </div>
       <p className="text-xs text-muted-foreground">{t('knx.panel.monitor_hint')}</p>

@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft } from '@/components/icons';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -41,9 +41,9 @@ export function LegalDocument({ doc }: { doc: 'privacy' | 'terms' }) {
         <div className="min-h-screen bg-background text-foreground">
             <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6 sm:py-12">
                 <Button variant="ghost" size="sm" className="mb-8 gap-2" onClick={() => navigate(-1)}>
-                    <ArrowLeft className="h-4 w-4" aria-hidden /> {t('legal.back')}
+                    <ArrowLeft className="size-4" aria-hidden /> {t('legal.back')}
                 </Button>
-                <h1 className="mb-2 text-3xl font-bold">{t(`legal.${doc}.title`)}</h1>
+                <h1 className="mb-2 text-3xl font-semibold">{t(`legal.${doc}.title`)}</h1>
                 <p className="mb-8 text-sm text-muted-foreground">{t('legal.updated', { date: t(`legal.${doc}.updated`) })}</p>
                 <div className="max-w-none space-y-6 text-sm leading-relaxed text-foreground/80">
                     {list.map((s, i) => (

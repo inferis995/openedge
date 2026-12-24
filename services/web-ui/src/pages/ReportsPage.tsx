@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Download, FileText, BellRing, ShieldCheck, Shield, Server, FileSignature } from 'lucide-react';
+import { Download, FileText, BellRing, ShieldCheck, Shield, Server, FileSignature } from '@/components/icons';
 
 import api from '@/api/client';
 import { tagsApi } from '@/api/tags';
@@ -204,7 +204,7 @@ const ReportsPage = () => {
                                 max={thisMonth()}
                                 onChange={(e) => setReportMonth(e.target.value)}
                             />
-                            <p className="text-[11px] text-muted-foreground">
+                            <p className="text-xs text-muted-foreground">
                                 {tr('reportsPage.month_hint')}
                             </p>
                         </div>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, Copy, Download, FileText, Link2, Pencil, Play, Plus, Trash2 } from 'lucide-react';
+import { CalendarClock, Copy, Download, FileText, Link2, Pencil, Play, Plus, Trash2 } from '@/components/icons';
 import { toast } from 'sonner';
 
 import { Badge } from '@/components/ui/badge';
@@ -27,7 +27,7 @@ import { useNavigationStore } from '@/stores/useNavigationStore';
 import { showApiError } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import TemplateEditor, { type TemplateDraft } from './TemplateEditor';
-import { selectClass } from './shared';
+import { NativeSelect } from '@/components/ui/native-select';
 
 const blankDefinition = (): Definition => ({ title: '', language: 'it', orientation: 'portrait', header: { show_organization: true, show_logo: true }, sections: [] });
 
@@ -37,19 +37,19 @@ function PeriodFields({ value, onChange }: { value: PeriodSpec; onChange: (p: Pe
     const { t } = useTranslation();
     return (
         <div className="grid grid-cols-2 gap-2">
-            <select className={selectClass} value={value.kind} onChange={(e) => onChange({ ...value, kind: e.target.value as PeriodSpec['kind'] })}>
+            <NativeSelect value={value.kind} onChange={(e) => onChange({ ...value, kind: e.target.value as PeriodSpec['kind'] })}>
                 {(['day', 'week', 'month', 'custom'] as const).map((k) => <option key={k} value={k}>{t(`scheduledReports.period.${k}`)}</option>)}
-            </select>
+            </NativeSelect>
             {value.kind === 'custom' ? (
                 <div className="col-span-2 grid grid-cols-2 gap-2">
                     <Input type="date" value={value.from ?? ''} onChange={(e) => onChange({ ...value, from: e.target.value })} />
                     <Input type="date" value={value.to ?? ''} onChange={(e) => onChange({ ...value, to: e.target.value })} />
                 </div>
             ) : (
-                <select className={selectClass} value={value.offset} onChange={(e) => onChange({ ...value, offset: Number(e.target.value) })}>
+                <NativeSelect value={value.offset} onChange={(e) => onChange({ ...value, offset: Number(e.target.value) })}>
                     <option value={-1}>{t('scheduledReports.period.previous')}</option>
                     <option value={0}>{t('scheduledReports.period.current')}</option>
-                </select>
+                </NativeSelect>
             )}
         </div>
     );
@@ -206,12 +206,12 @@ export default function ScheduledReportsPanel() {
                     {canManage && (
                         <div className="flex flex-wrap gap-2">
                             <Button size="sm" className="gap-1" onClick={() => setDraft({ name: '', description: '', definition: blankDefinition() })}>
-                                <Plus size={14} /> {t('scheduledReports.new_template')}
+                                <Plus size={16} /> {t('scheduledReports.new_template')}
                             </Button>
                             {Object.entries(meta?.shipped_templates ?? {}).map(([key, d]) => (
                                 <Button key={key} size="sm" variant="outline" className="gap-1"
                                     onClick={() => setDraft({ name: d.title, description: '', definition: JSON.parse(JSON.stringify(d)) as Definition })}>
-                                    <Copy size={14} /> {d.title}
+                                    <Copy size={16} /> {d.title}
                                 </Button>
                             ))}
                         </div>
@@ -241,13 +241,13 @@ export default function ScheduledReportsPanel() {
                                     {canManage && (
                                         <>
                                             <Button variant="outline" size="sm" className="gap-1" onClick={() => setRunFor({ tpl, period: { kind: 'day', offset: -1 }, emails: '' })}>
-                                                <Play size={14} /> {t('scheduledReports.run_now')}
+                                                <Play size={16} /> {t('scheduledReports.run_now')}
                                             </Button>
                                             <Button variant="ghost" size="icon" className="size-7" title={t('common.edit')} aria-label={t('common.edit')}
-                                                onClick={() => setDraft({ id: tpl.id, name: tpl.name, description: tpl.description, definition: tpl.definition })}><Pencil size={14} /></Button>
+                                                onClick={() => setDraft({ id: tpl.id, name: tpl.name, description: tpl.description, definition: tpl.definition })}><Pencil size={16} /></Button>
                                             <Button variant="ghost" size="icon" className="size-7" title={t('common.delete')} aria-label={t('common.delete')}
                                                 onClick={() => void confirmAction({ title: t('scheduledReports.delete_template', { name: tpl.name }), description: t('scheduledReports.delete_template_desc'), destructive: true })
-                                                    .then((ok) => ok && removeTemplate.mutate(tpl.id))}><Trash2 size={14} /></Button>
+                                                    .then((ok) => ok && removeTemplate.mutate(tpl.id))}><Trash2 size={16} /></Button>
                                         </>
                                     )}
                                 </li>
@@ -259,13 +259,13 @@ export default function ScheduledReportsPanel() {
                 <TabsContent value="schedules" className="space-y-3 pt-3">
                     {canManage && (
                         <Button size="sm" className="gap-1" disabled={templates.length === 0} onClick={() => setSched(newSchedule())}>
-                            <Plus size={14} /> {t('scheduledReports.new_schedule')}
+                            <Plus size={16} /> {t('scheduledReports.new_schedule')}
                         </Button>
                     )}
                     {schedules.length === 0 ? (
                         <EmptyState icon={CalendarClock} title={t('scheduledReports.no_schedules')} className="rounded-md border"
                             action={canManage && templates.length > 0 ? (
-                                <Button size="sm" className="gap-1" onClick={() => setSched(newSchedule())}><Plus size={14} aria-hidden /> {t('scheduledReports.new_schedule')}</Button>
+                                <Button size="sm" className="gap-1" onClick={() => setSched(newSchedule())}><Plus size={16} aria-hidden /> {t('scheduledReports.new_schedule')}</Button>
                             ) : undefined} />
                     ) : (
                         <ul className="divide-y rounded-md border">
@@ -291,14 +291,14 @@ export default function ScheduledReportsPanel() {
                                     {canManage && (
                                         <>
                                             <Button variant="outline" size="sm" className="gap-1" onClick={() => runSchedule.mutate(sc.id)}>
-                                                <Play size={14} /> {t('scheduledReports.run_now')}
+                                                <Play size={16} /> {t('scheduledReports.run_now')}
                                             </Button>
                                             <Switch checked={sc.enabled} onCheckedChange={() => toggleSchedule.mutate(sc)} title={t('scheduledReports.enabled')} aria-label={t('scheduledReports.enabled')} />
                                             <Button variant="ghost" size="icon" className="size-7" title={t('common.edit')} aria-label={t('common.edit')}
-                                                onClick={() => setSched({ ...sc, emailsText: sc.recipients.emails.join(', ') })}><Pencil size={14} /></Button>
+                                                onClick={() => setSched({ ...sc, emailsText: sc.recipients.emails.join(', ') })}><Pencil size={16} /></Button>
                                             <Button variant="ghost" size="icon" className="size-7" title={t('common.delete')} aria-label={t('common.delete')}
                                                 onClick={() => void confirmAction({ title: t('scheduledReports.delete_schedule', { name: sc.name }), destructive: true })
-                                                    .then((ok) => ok && removeSchedule.mutate(sc.id))}><Trash2 size={14} /></Button>
+                                                    .then((ok) => ok && removeSchedule.mutate(sc.id))}><Trash2 size={16} /></Button>
                                         </>
                                     )}
                                 </li>
@@ -334,16 +334,16 @@ export default function ScheduledReportsPanel() {
                                                     {a.files.map((f) => (
                                                         <span key={f.format} className="inline-flex">
                                                             <Button variant="outline" size="sm" className="gap-1 h-7" onClick={() => void download(a, f.format)}>
-                                                                <Download size={12} /> {f.format.toUpperCase()} <span className="text-muted-foreground">{humanSize(f.size)}</span>
+                                                                <Download size={16} /> {f.format.toUpperCase()} <span className="text-muted-foreground">{humanSize(f.size)}</span>
                                                             </Button>
                                                             <Button variant="ghost" size="icon" className="size-7" title={t('scheduledReports.copy_link')}
-                                                                onClick={() => void copyLink(a, f.format)}><Link2 size={12} /></Button>
+                                                                onClick={() => void copyLink(a, f.format)}><Link2 size={16} /></Button>
                                                         </span>
                                                     ))}
                                                     {canManage && (
                                                         <Button variant="ghost" size="icon" className="size-7" title={t('common.delete')} aria-label={t('common.delete')}
                                                             onClick={() => void confirmAction({ title: t('scheduledReports.delete_archive'), destructive: true })
-                                                                .then((ok) => ok && removeArchive.mutate(a.id))}><Trash2 size={12} /></Button>
+                                                                .then((ok) => ok && removeArchive.mutate(a.id))}><Trash2 size={16} /></Button>
                                                     )}
                                                 </div>
                                             </td>
@@ -416,7 +416,7 @@ export default function ScheduledReportsPanel() {
                                     {canManage && (
                                         <Button variant="ghost" size="sm" className="gap-1"
                                             onClick={() => setCalDraft({ name: `${p.name} (${t('scheduledReports.settings.copy')})`, json: JSON.stringify(p.calendar, null, 2) })}>
-                                            <Copy size={12} /> {t('scheduledReports.settings.copy')}
+                                            <Copy size={16} /> {t('scheduledReports.settings.copy')}
                                         </Button>
                                     )}
                                 </li>
@@ -428,10 +428,10 @@ export default function ScheduledReportsPanel() {
                                     {canManage && (
                                         <>
                                             <Button variant="ghost" size="icon" className="size-7" title={t('common.edit')} aria-label={t('common.edit')}
-                                                onClick={() => setCalDraft({ id: c.id, name: c.name, json: JSON.stringify(c.definition, null, 2) })}><Pencil size={12} /></Button>
+                                                onClick={() => setCalDraft({ id: c.id, name: c.name, json: JSON.stringify(c.definition, null, 2) })}><Pencil size={16} /></Button>
                                             <Button variant="ghost" size="icon" className="size-7" title={t('common.delete')} aria-label={t('common.delete')}
                                                 onClick={() => void confirmAction({ title: t('scheduledReports.settings.delete_calendar', { name: c.name }), destructive: true })
-                                                    .then((ok) => ok && removeCalendar.mutate(c.id))}><Trash2 size={12} /></Button>
+                                                    .then((ok) => ok && removeCalendar.mutate(c.id))}><Trash2 size={16} /></Button>
                                         </>
                                     )}
                                 </li>
@@ -463,9 +463,9 @@ export default function ScheduledReportsPanel() {
                             </div>
                             <div className="grid gap-1">
                                 <Label>{t('scheduledReports.schedule.template')}</Label>
-                                <select className={selectClass} value={sched.template_id} onChange={(e) => setSched({ ...sched, template_id: Number(e.target.value) })}>
+                                <NativeSelect value={sched.template_id} onChange={(e) => setSched({ ...sched, template_id: Number(e.target.value) })}>
                                     {templates.map((tpl) => <option key={tpl.id} value={tpl.id}>{tpl.name}</option>)}
-                                </select>
+                                </NativeSelect>
                             </div>
                             <div className="grid gap-1">
                                 <Label>{t('scheduledReports.schedule.when')}</Label>

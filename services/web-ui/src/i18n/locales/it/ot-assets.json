@@ -146,7 +146,7 @@
       "read_failed": "Impossibile leggere il file",
       "preview": "{{file}}: {{total}} righe. Le prime righe:",
       "map_column": "Campo della colonna {{column}}",
-      "skip": "— non importare —",
+      "skip": "Non importare",
       "overwrite": "Sostituisci anche i valori inseriti a mano",
       "overwrite_help": "Senza questa scelta, un valore diverso da quello inserito a mano resta da verificare nella scheda dell'asset.",
       "need_identity": "Mappate almeno nome, IP, MAC, hostname o numero di serie.",

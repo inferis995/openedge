@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Copy, Download, Check } from 'lucide-react';
+import { Copy, Download, Check } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 
 /**
@@ -37,10 +37,10 @@ export function RecoveryCodes({ codes }: { codes: string[] }) {
             </ul>
             <div className="flex gap-2">
                 <Button type="button" variant="outline" size="sm" onClick={() => void copy()}>
-                    {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? t('mfa.copied') : t('mfa.copy')}
+                    {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? t('mfa.copied') : t('mfa.copy')}
                 </Button>
                 <Button type="button" variant="outline" size="sm" onClick={download}>
-                    <Download size={14} /> {t('mfa.download')}
+                    <Download size={16} /> {t('mfa.download')}
                 </Button>
             </div>
         </div>

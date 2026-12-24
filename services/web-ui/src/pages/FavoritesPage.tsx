@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { ArrowDown, ArrowUp, Cog, FolderTree, Gauge, Plus, Search, Star, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Cog, FolderTree, Gauge, Plus, Search, Star, Trash2 } from '@/components/icons';
 import { tagsApi } from '@/api/tags';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -83,7 +83,7 @@ export default function FavoritesPage() {
                     )}
                     {q.trim().length >= 2 && results.length === 0 && <p className="text-sm text-muted-foreground">{t('mobile.favorites.no_match')}</p>}
                     <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <FolderTree className="size-3.5" aria-hidden />
+                        <FolderTree className="size-4" aria-hidden />
                         <Link to="/uns" className="underline underline-offset-2">{t('mobile.favorites.machines_hint')}</Link>
                     </p>
                 </CardContent>

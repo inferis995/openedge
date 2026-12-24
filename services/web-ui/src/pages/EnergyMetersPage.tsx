@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import ReactECharts from 'echarts-for-react';
 import type { EChartsOption } from 'echarts';
-import { BarChart3, GitFork, Pencil, Plus, Trash2 } from 'lucide-react';
+import { BarChart3, GitFork, Pencil, Plus, Trash2 } from '@/components/icons';
 import { toast } from 'sonner';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -17,7 +17,7 @@ import { sitesApi } from '@/api/sites';
 import { areasApi } from '@/api/areas';
 import { tagsApi } from '@/api/tags';
 import { energyApi, flattenTree, type Meter } from '@/api/energy';
-import { apiError, fmt, selectClass } from '@/lib/energyFormat';
+import { apiError, fmt } from '@/lib/energyFormat';
 import { confirmAction } from '@/lib/confirm';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { PageHeader } from '@/components/ui/page-header';
@@ -25,6 +25,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { QueryState } from '@/components/ui/page-state';
 import { DataTableToolbar } from '@/components/ui/data-table';
 import { chartBase, themedAxis, useChartTheme } from '@/hooks/useChartTheme';
+import { NativeSelect } from '@/components/ui/native-select';
 
 const CARRIERS = ['electricity', 'natural_gas', 'water', 'heat', 'compressed_air', 'steam'] as const;
 
@@ -160,11 +161,11 @@ export default function EnergyMetersPage() {
                                         <TableCell>{m.cost_center}</TableCell>
                                         <TableCell className="text-right tabular-nums">{m.peak_threshold_kw ?? m.contracted_kw ?? ''}</TableCell>
                                         <TableCell className="text-right whitespace-nowrap">
-                                            <Button variant="ghost" size="icon" className="size-8" title={t('energy.meters.profile')} aria-label={t('energy.meters.profile')} onClick={() => setProfile(m)}><BarChart3 size={14} /></Button>
+                                            <Button variant="ghost" size="icon" className="size-8" title={t('energy.meters.profile')} aria-label={t('energy.meters.profile')} onClick={() => setProfile(m)}><BarChart3 size={16} /></Button>
                                             {isAdmin && (
                                                 <>
-                                                    <Button variant="ghost" size="icon" className="size-8" title={t('common.edit')} aria-label={t('common.edit')} onClick={() => setEdit({ ...m })}><Pencil size={14} /></Button>
-                                                    <Button variant="ghost" size="icon" className="size-8" title={t('common.delete')} aria-label={t('common.delete')} onClick={() => void remove(m)}><Trash2 size={14} /></Button>
+                                                    <Button variant="ghost" size="icon" className="size-8" title={t('common.edit')} aria-label={t('common.edit')} onClick={() => setEdit({ ...m })}><Pencil size={16} /></Button>
+                                                    <Button variant="ghost" size="icon" className="size-8" title={t('common.delete')} aria-label={t('common.delete')} onClick={() => void remove(m)}><Trash2 size={16} /></Button>
                                                 </>
                                             )}
                                         </TableCell>
@@ -186,48 +187,48 @@ export default function EnergyMetersPage() {
                             <div className="grid gap-1"><Label>{t('energy.meters.code')}</Label><Input value={edit.code ?? ''} onChange={(e) => set({ code: e.target.value })} /></div>
                             <div className="grid gap-1">
                                 <Label>{t('energy.site')}</Label>
-                                <select className={selectClass} value={edit.site_id ?? ''} onChange={(e) => set({ site_id: Number(e.target.value), area_id: null, parent_id: null })}>
+                                <NativeSelect value={edit.site_id ?? ''} onChange={(e) => set({ site_id: Number(e.target.value), area_id: null, parent_id: null })}>
                                     {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                                </select>
+                                </NativeSelect>
                             </div>
                             <div className="grid gap-1">
                                 <Label>{t('energy.meters.area')}</Label>
-                                <select className={selectClass} value={edit.area_id ?? ''} onChange={(e) => set({ area_id: numOrNull(e.target.value) })}>
+                                <NativeSelect value={edit.area_id ?? ''} onChange={(e) => set({ area_id: numOrNull(e.target.value) })}>
                                     <option value="">{t('energy.meters.no_area')}</option>
                                     {areas.filter((a) => a.site_id === edit.site_id).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                                </select>
+                                </NativeSelect>
                             </div>
                             <div className="grid gap-1">
                                 <Label>{t('energy.carrier')}</Label>
-                                <select className={selectClass} value={edit.carrier} onChange={(e) => set({ carrier: e.target.value as Meter['carrier'], parent_id: null })}>
+                                <NativeSelect value={edit.carrier} onChange={(e) => set({ carrier: e.target.value as Meter['carrier'], parent_id: null })}>
                                     {CARRIERS.map((c) => <option key={c} value={c}>{t(`energy.carriers.${c}`)}</option>)}
-                                </select>
+                                </NativeSelect>
                             </div>
                             <div className="grid gap-1">
                                 <Label>{t('energy.meters.kind')}</Label>
-                                <select className={selectClass} value={edit.kind} onChange={(e) => set({ kind: e.target.value as Meter['kind'] })}>
+                                <NativeSelect value={edit.kind} onChange={(e) => set({ kind: e.target.value as Meter['kind'] })}>
                                     {(['general', 'sub', 'virtual'] as const).map((k) => <option key={k} value={k}>{t(`energy.meters.kinds.${k}`)}</option>)}
-                                </select>
+                                </NativeSelect>
                             </div>
                             <div className="grid gap-1">
                                 <Label>{t('energy.meters.parent')}</Label>
-                                <select className={selectClass} value={edit.parent_id ?? ''} onChange={(e) => set({ parent_id: numOrNull(e.target.value) })}>
+                                <NativeSelect value={edit.parent_id ?? ''} onChange={(e) => set({ parent_id: numOrNull(e.target.value) })}>
                                     <option value="">{t('energy.meters.no_parent')}</option>
                                     {parents.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                                </select>
+                                </NativeSelect>
                             </div>
                             <div className="grid gap-1">
                                 <Label>{t('energy.meters.tag')}</Label>
-                                <select className={selectClass} value={edit.tag_id ?? ''} onChange={(e) => set({ tag_id: numOrNull(e.target.value) })}>
+                                <NativeSelect value={edit.tag_id ?? ''} onChange={(e) => set({ tag_id: numOrNull(e.target.value) })}>
                                     <option value="">{t('energy.meters.no_tag')}</option>
                                     {tags.map((x) => <option key={x.id} value={x.id}>{x.alias ?? x.code} (#{x.id})</option>)}
-                                </select>
+                                </NativeSelect>
                             </div>
                             <div className="grid gap-1">
                                 <Label>{t('energy.meters.mode')}</Label>
-                                <select className={selectClass} value={edit.mode} onChange={(e) => set({ mode: e.target.value as Meter['mode'] })}>
+                                <NativeSelect value={edit.mode} onChange={(e) => set({ mode: e.target.value as Meter['mode'] })}>
                                     {(['counter', 'power'] as const).map((k) => <option key={k} value={k}>{t(`energy.meters.modes.${k}`)}</option>)}
-                                </select>
+                                </NativeSelect>
                                 <p className="text-xs text-muted-foreground">{t('vx.meters.mode_hint')}</p>
                             </div>
                             <div className="grid gap-1"><Label>{t('energy.meters.multiplier')}</Label>
@@ -238,10 +239,10 @@ export default function EnergyMetersPage() {
                                 <>
                                     <div className="grid gap-1">
                                         <Label>{t('energy.meters.power_tag')}</Label>
-                                        <select className={selectClass} value={edit.power_tag_id ?? ''} onChange={(e) => set({ power_tag_id: numOrNull(e.target.value) })}>
+                                        <NativeSelect value={edit.power_tag_id ?? ''} onChange={(e) => set({ power_tag_id: numOrNull(e.target.value) })}>
                                             <option value="">{t('energy.meters.no_tag')}</option>
                                             {tags.map((x) => <option key={x.id} value={x.id}>{x.alias ?? x.code} (#{x.id})</option>)}
-                                        </select>
+                                        </NativeSelect>
                                     </div>
                                     <div className="grid gap-1"><Label>{t('energy.meters.contracted_kw')}</Label>
                                         <Input type="number" step="any" value={edit.contracted_kw ?? ''} onChange={(e) => set({ contracted_kw: numOrNull(e.target.value) })} /></div>

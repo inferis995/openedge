@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, Building2, LayoutGrid } from 'lucide-react';
+import { ArrowRight, Building2, LayoutGrid } from '@/components/icons';
 import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 import { PageSkeleton } from '@/components/ui/page-state';
 import { EmptyState } from '@/components/ui/empty-state';

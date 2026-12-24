@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { Database } from 'lucide-react';
+import { Database } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -385,34 +385,34 @@ export function TagFormDialog({
                                     }
                                 />
                                 {selectedGatewayDriverType === 'MODBUS_TCP' && (
-                                    <p className="text-[10px] text-muted-foreground">{tr('tagsPage.code_modbus_help')}</p>
+                                    <p className="text-xs text-muted-foreground">{tr('tagsPage.code_modbus_help')}</p>
                                 )}
                                 {selectedGatewayDriverType === 'MQTT' && (
-                                    <p className="text-[10px] text-emerald-600">{tr('tagsPage.code_mqtt_help')}</p>
+                                    <p className="text-xs text-emerald-600">{tr('tagsPage.code_mqtt_help')}</p>
                                 )}
                                 {selectedGatewayDriverType === 'BACNET_IP' && (
-                                    <p className="text-[10px] text-sky-600">{tr('tagsPage.code_bacnet_help')}</p>
+                                    <p className="text-xs text-sky-600">{tr('tagsPage.code_bacnet_help')}</p>
                                 )}
                                 {selectedGatewayDriverType === 'KNX_IP' && (
-                                    <p className="text-[10px] text-emerald-600">{tr('knx.code_help')}</p>
+                                    <p className="text-xs text-emerald-600">{tr('knx.code_help')}</p>
                                 )}
                                 {selectedGatewayDriverType === 'SNMP' && (
-                                    <p className="text-[10px] text-sky-600">{tr('snmp.code_help')}</p>
+                                    <p className="text-xs text-sky-600">{tr('snmp.code_help')}</p>
                                 )}
                                 {selectedGatewayDriverType === 'ETHERNET_IP' && (
-                                    <p className="text-[10px] text-orange-600">{tr('enip.code_help')}</p>
+                                    <p className="text-xs text-orange-600">{tr('enip.code_help')}</p>
                                 )}
                                 {selectedGatewayDriverType === 'WMBUS' && (
-                                    <p className="text-[10px] text-teal-600">{tr('wmbus.code_help')}</p>
+                                    <p className="text-xs text-teal-600">{tr('wmbus.code_help')}</p>
                                 )}
                                 {(selectedGatewayDriverType === 'IEC_104' || selectedGatewayDriverType === 'DNP3') && (
-                                    <p className="text-[10px] text-sky-600">{tr(selectedGatewayDriverType === 'DNP3' ? 'telecontrol.code_help_dnp3' : 'telecontrol.code_help_iec')}</p>
+                                    <p className="text-xs text-sky-600">{tr(selectedGatewayDriverType === 'DNP3' ? 'telecontrol.code_help_dnp3' : 'telecontrol.code_help_iec')}</p>
                                 )}
                                 {selectedGatewayDriverType === 'MBUS' && (
-                                    <p className="text-[10px] text-amber-600">{tr('mbus.code_help')}</p>
+                                    <p className="text-xs text-amber-600">{tr('mbus.code_help')}</p>
                                 )}
                                 {selectedGatewayDriverType === 'LORAWAN' && (
-                                    <p className="text-[10px] text-violet-600">{tr('tagsPage.lorawan_help_format')} <code>device_id/field</code> — {tr('tagsPage.eg')} <code>sensor-01/temperature</code>. {tr('tagsPage.lorawan_help_special')} rssi, snr, f_port. {tr('tagsPage.lorawan_help_wildcard')} <code>*/temperature</code></p>
+                                    <p className="text-xs text-violet-600">{tr('tagsPage.lorawan_help_format')} <code>device_id/field</code> — {tr('tagsPage.eg')} <code>sensor-01/temperature</code>. {tr('tagsPage.lorawan_help_special')} rssi, snr, f_port. {tr('tagsPage.lorawan_help_wildcard')} <code>*/temperature</code></p>
                                 )}
                             </div>
                             <div className="grid gap-2">
@@ -457,7 +457,7 @@ export function TagFormDialog({
                                         onCheckedChange={(checked) => handleInputChange('historize', checked)}
                                     />
                                     <Label htmlFor="historize" className="flex items-center gap-2">
-                                        <Database size={14} /> {tr('tagsPage.historize')}
+                                        <Database size={16} /> {tr('tagsPage.historize')}
                                     </Label>
                                 </div>
 
@@ -479,7 +479,7 @@ export function TagFormDialog({
                             {selectedGatewayDriverType === 'MQTT' && (
                             <div className="grid gap-2 border-t pt-3 mt-2">
                                 <Label htmlFor="json_path" className="text-sm flex items-center gap-2">
-                                    JSON path <span className="text-[10px] font-normal text-muted-foreground">{tr('tagsPage.optional')}</span>
+                                    JSON path <span className="text-xs font-normal text-muted-foreground">{tr('tagsPage.optional')}</span>
                                 </Label>
                                 <Input
                                     id="json_path"
@@ -488,7 +488,7 @@ export function TagFormDialog({
                                     placeholder={tr('tagsPage.json_path_placeholder')}
                                     className="font-mono text-sm"
                                 />
-                                <p className="text-[10px] text-muted-foreground">
+                                <p className="text-xs text-muted-foreground">
                                     {tr('tagsPage.json_path_help')}
                                 </p>
                             </div>

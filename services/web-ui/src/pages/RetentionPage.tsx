@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Archive as ArchiveIcon, Download, Fingerprint, Lock, Pencil, Play, Plus, ShieldCheck, Trash2, Unlock } from 'lucide-react';
+import { Archive as ArchiveIcon, Download, Fingerprint, Lock, Pencil, Play, Plus, ShieldCheck, Trash2, Unlock } from '@/components/icons';
 
 import { complianceApi, type DataClass, type LegalHold, type RetentionPolicy, type TagGroup } from '@/api/compliance';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
@@ -16,7 +16,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Field, NativeSelect } from '@/components/mes/common';
+import { Field } from '@/components/mes/common';
+import { NativeSelect } from '@/components/ui/native-select';
 import { SettingsPageHeader } from '@/components/settings/SettingsPageHeader';
 
 const ids = (s: string) => s.split(/[,\s]+/).filter(Boolean).map(Number).filter((n) => Number.isInteger(n) && n > 0);
@@ -65,11 +66,11 @@ function PoliciesTab({ groups }: { groups: TagGroup[] }) {
                                 <TableCell className="whitespace-nowrap text-right">
                                     <Button size="icon" variant="ghost" title={t('compliance.retention.run')} onClick={async () => {
                                         if (await confirmAction({ title: t('compliance.retention.run_confirm', { name: p.name }), destructive: true })) run.mutate(p.id);
-                                    }}><Play size={14} /></Button>
-                                    <Button size="icon" variant="ghost" title={t('common.edit')} onClick={() => setEdit(p)}><Pencil size={14} /></Button>
+                                    }}><Play size={16} /></Button>
+                                    <Button size="icon" variant="ghost" title={t('common.edit')} onClick={() => setEdit(p)}><Pencil size={16} /></Button>
                                     <Button size="icon" variant="ghost" title={t('common.delete')} onClick={async () => {
                                         if (await confirmAction({ title: t('compliance.retention.delete_confirm', { name: p.name }), destructive: true })) del.mutate(p.id);
-                                    }}><Trash2 size={14} /></Button>
+                                    }}><Trash2 size={16} /></Button>
                                 </TableCell>
                             </TableRow>
                         ))}
@@ -83,13 +84,13 @@ function PoliciesTab({ groups }: { groups: TagGroup[] }) {
                         <div className="grid gap-3">
                             <Field label={t('compliance.name')}><Input value={edit.name ?? ''} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
                             <Field label={t('compliance.retention.class')}>
-                                <NativeSelect value={edit.data_class} onChange={(e) => setEdit({ ...edit, data_class: e.target.value as DataClass })}>
+                                <NativeSelect className="w-full" value={edit.data_class} onChange={(e) => setEdit({ ...edit, data_class: e.target.value as DataClass })}>
                                     {CLASSES.map((c) => <option key={c} value={c}>{t(`compliance.class.${c}`)}</option>)}
                                 </NativeSelect>
                             </Field>
                             {edit.data_class === 'history' && (
                                 <Field label={t('compliance.retention.group')}>
-                                    <NativeSelect value={edit.tag_group_id ?? ''} onChange={(e) => setEdit({ ...edit, tag_group_id: e.target.value ? Number(e.target.value) : null })}>
+                                    <NativeSelect className="w-full" value={edit.tag_group_id ?? ''} onChange={(e) => setEdit({ ...edit, tag_group_id: e.target.value ? Number(e.target.value) : null })}>
                                         <option value="">{t('compliance.retention.all_tags')}</option>
                                         {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
                                     </NativeSelect>
@@ -141,7 +142,7 @@ function HoldsTab() {
                                 <TableCell className="text-right">{!h.released_at && (
                                     <Button size="icon" variant="ghost" title={t('compliance.holds.release')} onClick={async () => {
                                         if (await confirmAction({ title: t('compliance.holds.release_confirm', { name: h.name }) })) release.mutate(h.id);
-                                    }}><Unlock size={14} /></Button>
+                                    }}><Unlock size={16} /></Button>
                                 )}</TableCell>
                             </TableRow>
                         ))}
@@ -155,7 +156,7 @@ function HoldsTab() {
                         <div className="grid gap-3">
                             <Field label={t('compliance.name')}><Input value={edit.name ?? ''} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
                             <Field label={t('compliance.retention.class')}>
-                                <NativeSelect value={edit.data_class} onChange={(e) => setEdit({ ...edit, data_class: e.target.value as LegalHold['data_class'] })}>
+                                <NativeSelect className="w-full" value={edit.data_class} onChange={(e) => setEdit({ ...edit, data_class: e.target.value as LegalHold['data_class'] })}>
                                     {[...CLASSES, 'all'].map((c) => <option key={c} value={c}>{t(`compliance.class.${c}`)}</option>)}
                                 </NativeSelect>
                             </Field>
@@ -195,8 +196,8 @@ function GroupsTab({ groups }: { groups: TagGroup[] }) {
                 <div key={g.id} className="flex items-center justify-between rounded border p-2">
                     <div><div className="font-medium">{g.name}</div><div className="text-xs text-muted-foreground">tag {g.tag_ids.join(', ')}</div></div>
                     <div>
-                        <Button size="icon" variant="ghost" onClick={() => setEdit({ ...g, tags: g.tag_ids.join(', ') })}><Pencil size={14} /></Button>
-                        <Button size="icon" variant="ghost" onClick={() => del.mutate(g.id)}><Trash2 size={14} /></Button>
+                        <Button size="icon" variant="ghost" onClick={() => setEdit({ ...g, tags: g.tag_ids.join(', ') })}><Pencil size={16} /></Button>
+                        <Button size="icon" variant="ghost" onClick={() => del.mutate(g.id)}><Trash2 size={16} /></Button>
                     </div>
                 </div>
             ))}
@@ -251,8 +252,8 @@ function ArchivesTab() {
                         <TableCell>{a.rows} / {a.deleted_rows}</TableCell>
                         <TableCell className="font-mono text-xs" title={a.sha256}>{a.sha256.slice(0, 16)}…</TableCell>
                         <TableCell className="whitespace-nowrap text-right">
-                            <Button size="icon" variant="ghost" title={t('compliance.archives.verify')} onClick={() => verify(a.id)}><ShieldCheck size={14} /></Button>
-                            <Button size="icon" variant="ghost" title={t('compliance.archives.download')} onClick={() => download(a.id, a.data_class)}><Download size={14} /></Button>
+                            <Button size="icon" variant="ghost" title={t('compliance.archives.verify')} onClick={() => verify(a.id)}><ShieldCheck size={16} /></Button>
+                            <Button size="icon" variant="ghost" title={t('compliance.archives.download')} onClick={() => download(a.id, a.data_class)}><Download size={16} /></Button>
                         </TableCell>
                     </TableRow>
                 ))}
@@ -301,7 +302,7 @@ function ProofsTab() {
                             <TableRow key={p.id}>
                                 <TableCell>{p.day}</TableCell><TableCell>{p.group_key}</TableCell><TableCell>{p.tags}</TableCell><TableCell>{p.rows}</TableCell>
                                 <TableCell className="font-mono text-xs" title={p.digest}>{p.digest.slice(0, 16)}…</TableCell>
-                                <TableCell className="text-right"><Button size="icon" variant="ghost" title={t('compliance.proofs.verify')} onClick={() => verify(p.id)}><ShieldCheck size={14} /></Button></TableCell>
+                                <TableCell className="text-right"><Button size="icon" variant="ghost" title={t('compliance.proofs.verify')} onClick={() => verify(p.id)}><ShieldCheck size={16} /></Button></TableCell>
                             </TableRow>
                         ))}
                     </TableBody>

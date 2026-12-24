@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import ReactECharts from 'echarts-for-react';
 import type { EChartsOption } from 'echarts';
-import { Download, Gauge, Network, Settings2, Zap } from 'lucide-react';
+import { Download, Gauge, Network, Settings2, Zap } from '@/components/icons';
 import { toast } from 'sonner';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -15,7 +15,7 @@ import {
     type Amount, type BalanceNode, type CarrierKey, type Period,
 } from '@/api/energy';
 import { PeriodPicker, Tile } from '@/components/energy/common';
-import { apiError, fmt, money, selectClass } from '@/lib/energyFormat';
+import { apiError, fmt, money } from '@/lib/energyFormat';
 import { cn } from '@/lib/utils';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -24,6 +24,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { KpiGrid, Section } from '@/components/verticals/kit';
 import { chartBase, themedAxis, useChartTheme } from '@/hooks/useChartTheme';
 import { periodText } from '@/lib/verticals';
+import { NativeSelect } from '@/components/ui/native-select';
 
 function BalanceRows({ node, depth, bands, lang }: { node: BalanceNode; depth: number; bands: string[]; lang: string }) {
     const { t } = useTranslation();
@@ -188,8 +189,8 @@ export default function EnergyDashboardPage() {
             icon={Zap}
             description={t('vx.energy.help')}
             secondaryActions={<>
-                <Button asChild variant="outline" size="sm" className="gap-1"><Link to="/energy/meters"><Network size={14} /> {t('vx.energy.meters_link')}</Link></Button>
-                <Button asChild variant="ghost" size="sm" className="gap-1"><Link to="/settings/modules/energy"><Settings2 size={14} /> {t('vx.energy.settings_link')}</Link></Button>
+                <Button asChild variant="outline" size="sm" className="gap-1"><Link to="/energy/meters"><Network size={16} /> {t('vx.energy.meters_link')}</Link></Button>
+                <Button asChild variant="ghost" size="sm" className="gap-1"><Link to="/settings/modules/energy"><Settings2 size={16} /> {t('vx.energy.settings_link')}</Link></Button>
             </>}
         />
     );
@@ -255,10 +256,10 @@ export default function EnergyDashboardPage() {
                             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-2">
                                 <CardTitle className="text-base">{t('energy.enpi_title')}</CardTitle>
                                 {baselines.length > 0 && (
-                                    <select className={selectClass} value={chosenBaseline ?? ''} aria-label={t('energy.baseline')} onChange={(e) => setBaselineId(Number(e.target.value) || null)}>
+                                    <NativeSelect value={chosenBaseline ?? ''} aria-label={t('energy.baseline')} onChange={(e) => setBaselineId(Number(e.target.value) || null)}>
                                         <option value="">{t('energy.choose_baseline')}</option>
                                         {baselines.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-                                    </select>
+                                    </NativeSelect>
                                 )}
                             </CardHeader>
                             <CardContent>
@@ -395,8 +396,8 @@ export default function EnergyDashboardPage() {
 
                     <Section title={t('energy.co2_title')} description={t('vx.energy.co2_help')}
                         actions={<>
-                            <Button variant="outline" size="sm" className="gap-1" onClick={() => void exportCO2('csv')}><Download size={14} /> CSV</Button>
-                            <Button variant="outline" size="sm" className="gap-1" onClick={() => void exportCO2('xlsx')}><Download size={14} /> Excel</Button>
+                            <Button variant="outline" size="sm" className="gap-1" onClick={() => void exportCO2('csv')}><Download size={16} /> CSV</Button>
+                            <Button variant="outline" size="sm" className="gap-1" onClick={() => void exportCO2('xlsx')}><Download size={16} /> Excel</Button>
                         </>}>
                         <div className="grid gap-3 sm:grid-cols-3">
                             <Tile label={t('energy.scope1')} value={fmt(co2?.scope1_t, 2, lang)} unit="t CO₂" hint={periodLabel} help={t('vx.energy.kpi.scope1')} />

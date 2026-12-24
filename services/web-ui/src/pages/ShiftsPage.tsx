@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Clock, Pencil, Plus, Trash2, UserPlus, Users } from 'lucide-react';
+import { Clock, Pencil, Plus, Trash2, UserPlus, Users } from '@/components/icons';
 
 import {
     shiftsApi, Shift, ShiftAssignment, CreateShiftDto, WEEKDAY_LABELS,
@@ -22,13 +22,14 @@ import {
 import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Clock as ClockIcon } from 'lucide-react';
+import { Clock as ClockIcon } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '@/stores/useAuthStore';
 import ShiftCalendar from '@/components/shifts/ShiftCalendar';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PageHeader } from '@/components/ui/page-header';
 import { TableStateRow } from '@/components/verticals/kit';
+import { NativeSelect } from '@/components/ui/native-select';
 
 // Mostra "Lun-Ven" se i weekdays sono 1..5, "Sab-Dom" se 0+6, altrimenti
 // la lista esplicita. Più leggibile dei badge singoli quando i pattern
@@ -213,7 +214,7 @@ const ShiftsPage = () => {
                                 <TableCell className="font-semibold">
                                     {s.name}
                                     {s.platform && (
-                                        <Badge variant="secondary" className="ml-2 text-[10px]" title={t('shiftsPage.platform_hint')}>
+                                        <Badge variant="secondary" className="ml-2 text-xs" title={t('shiftsPage.platform_hint')}>
                                             {t('shiftsPage.platform')}
                                         </Badge>
                                     )}
@@ -388,22 +389,22 @@ const AssignmentsDialog = ({ shift, onClose }: { shift: Shift | null; onClose: (
                 {/* Form nuovo assegnamento */}
                 <div className="rounded-md border bg-muted/30 p-3 space-y-3">
                     <div className="flex items-center gap-2 text-sm font-semibold">
-                        <UserPlus size={14} /> {t('shiftsPage.add_operator')}
+                        <UserPlus size={16} /> {t('shiftsPage.add_operator')}
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 items-end">
                         <div className="grid gap-1">
                             <Label htmlFor="asg-user" className="text-xs">{t('shiftsPage.user')}</Label>
-                            <select
+                            <NativeSelect
                                 id="asg-user"
                                 value={selectedUserID}
                                 onChange={(e) => setSelectedUserID(e.target.value)}
-                                className="flex h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                                className="w-full"
                             >
                                 <option value="">{t('shiftsPage.select_placeholder')}</option>
                                 {users.map((u) => (
                                     <option key={u.id} value={u.id}>{u.username} {u.full_name ? `(${u.full_name})` : ''}</option>
                                 ))}
-                            </select>
+                            </NativeSelect>
                         </div>
                         <div className="grid gap-1">
                             <Label htmlFor="asg-from" className="text-xs">{t('shiftsPage.from')}</Label>
@@ -448,7 +449,7 @@ const AssignmentsDialog = ({ shift, onClose }: { shift: Shift | null; onClose: (
                                         <Button variant="ghost" size="icon"
                                             className="h-10 sm:h-8 w-10 sm:w-8 text-status-critical"
                                             onClick={() => removeMutation.mutate(a.id)}>
-                                            <Trash2 size={14} />
+                                            <Trash2 size={16} />
                                         </Button>
                                     </TableCell>
                                 </TableRow>

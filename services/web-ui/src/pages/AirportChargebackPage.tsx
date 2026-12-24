@@ -10,7 +10,7 @@ import { lastDays, money, num } from '@/lib/buildings';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { PageHeader } from '@/components/ui/page-header';
 import { ErrorState } from '@/components/ui/page-state';
-import { Receipt } from 'lucide-react';
+import { Receipt } from '@/components/icons';
 
 // PCA and 400 Hz billed to the airlines, and what the flight-driven HVAC
 // saved against the fixed schedule, over the last 7 or 30 days.

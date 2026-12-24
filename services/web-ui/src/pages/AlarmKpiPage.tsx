@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw } from '@/components/icons';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -27,7 +27,7 @@ function Tile({ label, value, hint, tone = 'none' }: { label: string; value: str
             <CardContent className="p-4">
                 <div className="text-xs text-muted-foreground">{label}</div>
                 <div className={cn('text-2xl font-semibold tabular-nums mt-1', TONE[tone])}>{value}</div>
-                {hint && <div className="text-[11px] text-muted-foreground mt-0.5">{hint}</div>}
+                {hint && <div className="text-xs text-muted-foreground mt-0.5">{hint}</div>}
             </CardContent>
         </Card>
     );
@@ -102,7 +102,7 @@ export default function AlarmKpiPage() {
                         </SelectContent>
                     </Select>
                     <Button variant="outline" size="icon" onClick={() => refetch()} title={t('alarmsPage.refresh')}>
-                        <RefreshCw className={cn('h-4 w-4', isFetching && 'animate-spin')} />
+                        <RefreshCw className={cn('size-4', isFetching && 'animate-spin')} />
                     </Button>
                 </div>
                 </>}

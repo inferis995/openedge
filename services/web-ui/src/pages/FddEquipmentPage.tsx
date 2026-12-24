@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Brain, Braces, History, Plus, Search, Settings2, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { Brain, Braces, History, Plus, Search, Settings2, SlidersHorizontal, Trash2 } from '@/components/icons';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -26,6 +26,7 @@ import { apiError, money, num, parseRoles } from '@/lib/buildings';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { PageHeader } from '@/components/ui/page-header';
+import { NativeSelect } from '@/components/ui/native-select';
 
 // The units FDD watches: template, roles bound to tags, nominal power; each
 // rule of the template on the unit (on/off, severity, persistence, status in
@@ -77,21 +78,21 @@ function UnitForm({ unit, onClose }: { unit?: FddEquipment; onClose: () => void 
                     <div className="col-span-2"><Label>{t('bld.name')}</Label><Input value={name} onChange={e => setName(e.target.value)} /></div>
                     <div>
                         <Label>{t('bld.fdd.template')}</Label>
-                        <select className="w-full rounded-md border bg-background p-2" value={template} onChange={e => setTemplate(e.target.value)}>
+                        <NativeSelect className="w-full" value={template} onChange={e => setTemplate(e.target.value)}>
                             {(templates.data ?? []).map(x => <option key={x.id} value={x.id}>{en ? x.en : x.it}</option>)}
-                        </select>
+                        </NativeSelect>
                     </div>
                     <div><Label>{t('bld.fdd.machine')}</Label><MachineSelect value={asset ? Number(asset) : ''} onChange={v => setAsset(v === '' ? '' : String(v))} /></div>
                     <div><Label>{t('bld.fdd.nominal_kw')}</Label><Input type="number" value={nominal} onChange={e => setNominal(e.target.value)} /></div>
                     <div><Label>{t('bld.fdd.fan_kw')}</Label><Input type="number" value={fan} onChange={e => setFan(e.target.value)} /></div>
                     <div className="col-span-2 flex items-end gap-2">
                         <div className="flex-1"><Label>{t('bld.fdd.gateway')}</Label>
-                            <select className="h-9 w-full rounded-md border bg-background px-2" value={gw} onChange={e => setGw(e.target.value)}>
+                            <NativeSelect className="w-full" value={gw} onChange={e => setGw(e.target.value)}>
                                 <option value="">—</option>
                                 {(gateways.data ?? []).map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-                            </select></div>
+                            </NativeSelect></div>
                         <div className="flex-1"><Label>{t('bld.fdd.prefix')}</Label><Input value={prefix} onChange={e => setPrefix(e.target.value)} placeholder="1001/" /></div>
-                        <Button variant="outline" onClick={() => match.mutate()} disabled={!gw || match.isPending}><Search className="h-4 w-4 mr-1" />{t('bld.fdd.recognize')}</Button>
+                        <Button variant="outline" onClick={() => match.mutate()} disabled={!gw || match.isPending}><Search className="size-4 mr-1" />{t('bld.fdd.recognize')}</Button>
                     </div>
                     <div className="col-span-2 space-y-2">
                         <div className="flex items-center justify-between">
@@ -99,7 +100,7 @@ function UnitForm({ unit, onClose }: { unit?: FddEquipment; onClose: () => void 
                             <Button type="button" variant="ghost" size="sm" className="gap-1" onClick={() => {
                                 if (rolesText === null) setRolesText(Object.entries(roles).map(([k, v]) => `${k}=${v}`).join('\n'));
                                 else { setRoles(parseRoles(rolesText)); setRolesText(null); }
-                            }}><Braces className="h-3.5 w-3.5" /> {rolesText === null ? t('vx.advanced') : t('vx.show_form')}</Button>
+                            }}><Braces className="size-4" /> {rolesText === null ? t('vx.advanced') : t('vx.show_form')}</Button>
                         </div>
                         {rolesText !== null ? (
                             <>
@@ -171,12 +172,12 @@ function UnitDetail({ id, isAdmin }: { id: number; isAdmin: boolean }) {
                     {u.name} <Badge variant="outline">{u.template}</Badge>
                     {u.model && <Badge variant="secondary">{t('bld.fdd.model', { r2: num(u.model.r2, i18n.language, 2) })}</Badge>}
                     <span className="ml-auto flex gap-1">
-                        <Button size="sm" variant="outline" onClick={() => replay.mutate()} disabled={replay.isPending}><History className="h-4 w-4 mr-1" />{t('bld.fdd.replay')}</Button>
-                        {isAdmin && <Button size="sm" variant="outline" onClick={() => learn.mutate()} disabled={learn.isPending}><Brain className="h-4 w-4 mr-1" />{t('bld.fdd.learn')}</Button>}
+                        <Button size="sm" variant="outline" onClick={() => replay.mutate()} disabled={replay.isPending}><History className="size-4 mr-1" />{t('bld.fdd.replay')}</Button>
+                        {isAdmin && <Button size="sm" variant="outline" onClick={() => learn.mutate()} disabled={learn.isPending}><Brain className="size-4 mr-1" />{t('bld.fdd.learn')}</Button>}
                         {isAdmin && <Button size="sm" variant="outline" onClick={() => setEdit(true)}>{t('bld.edit')}</Button>}
                         {isAdmin && <Button size="sm" variant="ghost" aria-label={t('bld.delete')} onClick={async () => {
                             if (await confirmAction({ title: t('vx.fdd.delete_unit', { name: u.name }), destructive: true })) remove.mutate();
-                        }}><Trash2 className="h-4 w-4" /></Button>}
+                        }}><Trash2 className="size-4" /></Button>}
                     </span>
                 </CardTitle>
             </CardHeader>
@@ -206,7 +207,7 @@ function UnitDetail({ id, isAdmin }: { id: number; isAdmin: boolean }) {
                                 <TableCell>{r.state ? t(`bld.fdd.rule_state.${r.state}`, { defaultValue: r.state }) : '—'}</TableCell>
                                 <TableCell className="text-right">
                                     <Button size="sm" variant="outline" className="gap-1" onClick={() => setRuleOpen(r)}>
-                                        <SlidersHorizontal className="h-3.5 w-3.5" /> {isAdmin ? t('vx.fdd.params') : t('vx.fdd.view')}
+                                        <SlidersHorizontal className="size-4" /> {isAdmin ? t('vx.fdd.params') : t('vx.fdd.view')}
                                     </Button>
                                 </TableCell>
                             </TableRow>
@@ -255,7 +256,7 @@ export default function FddEquipmentPage() {
                 description={t('vx.fdd.units_help')}
                 breadcrumbs={[{ label: t('bld.fdd.title'), to: '/fdd' }, { label: t('bld.fdd.units_title') }]}
                 actions={<>
-                {isAdmin && <Button className="ml-auto" onClick={() => setCreating(true)}><Plus className="h-4 w-4 mr-1" />{t('bld.fdd.new_unit')}</Button>}
+                {isAdmin && <Button className="ml-auto" onClick={() => setCreating(true)}><Plus className="size-4 mr-1" />{t('bld.fdd.new_unit')}</Button>}
                 </>}
             />
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -274,7 +275,7 @@ export default function FddEquipmentPage() {
             <p className="text-xs text-muted-foreground">{t('bld.fdd.price_hint')}</p>
             {units.isLoading ? <PageSkeleton variant="table" rows={3} /> : listError ? <ErrorState error={listError} onRetry={() => void units.refetch()} /> : list.length === 0 ? (
                 <EmptyState icon={Settings2} title={t('vx.fdd.no_units')} description={t('vx.fdd.no_units_hint')}
-                    action={isAdmin ? <Button onClick={() => setCreating(true)}><Plus className="mr-1 h-4 w-4" />{t('bld.fdd.new_unit')}</Button> : undefined} />
+                    action={isAdmin ? <Button onClick={() => setCreating(true)}><Plus className="mr-1 size-4" />{t('bld.fdd.new_unit')}</Button> : undefined} />
             ) : (
             <Card>
                 <CardContent className="pt-4">

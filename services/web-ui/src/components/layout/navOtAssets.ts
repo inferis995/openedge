@@ -2,7 +2,7 @@
 // (Sicurezza OT pack, docs/modules/OT_ASSETS.md), added to the pack's section so
 // that navigation.ts changes by one line each. The module catalog's
 // nav_paths hide them when the organization switched the modules off.
-import { Boxes, Layers, ShieldAlert } from 'lucide-react';
+import { Boxes, Layers, ShieldAlert } from '@/components/icons';
 import type { NavSection, SettingsItem } from './navigation';
 
 /** The pack's section with the inventory, the vulnerabilities and the zones. */

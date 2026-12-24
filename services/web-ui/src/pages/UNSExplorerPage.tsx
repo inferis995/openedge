@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import {
     ChevronDown, ChevronRight, Cog, Copy, Factory, FolderTree, Gauge, GitBranch, MapPin, Search,
-} from 'lucide-react';
+} from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -224,7 +224,7 @@ function TreeNode({ orgId, node, depth, selected, onSelect }: {
                     <span className="truncate font-medium">{node.name}</span>
                     {node.label && node.label !== node.name && <span className="hidden truncate text-xs text-muted-foreground sm:inline">{node.label}</span>}
                     {!leaf && <span className="ml-1 shrink-0 text-xs text-muted-foreground">{t('uns.measures_count', { count: node.count })}</span>}
-                    {node.kind === 'machine' && node.type && <Badge variant="outline" className="ml-1 shrink-0 text-[10px]">{node.type}</Badge>}
+                    {node.kind === 'machine' && node.type && <Badge variant="outline" className="ml-1 shrink-0 text-xs">{node.type}</Badge>}
                 </button>
                 {leaf && (
                     <span className="flex shrink-0 items-center gap-1.5 font-mono text-xs">
@@ -245,7 +245,7 @@ function CopyButton({ text, className }: { text: string; className?: string }) {
     return (
         <Button type="button" variant="ghost" size="icon" className={cn('size-7 shrink-0', className)}
             onClick={e => { e.stopPropagation(); copy(text); }} title={t('uns.copy_topic')} aria-label={t('uns.copy_topic')}>
-            <Copy className="size-3.5" />
+            <Copy className="size-4" />
         </Button>
     );
 }

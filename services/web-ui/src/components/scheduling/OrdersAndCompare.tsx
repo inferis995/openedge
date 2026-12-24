@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowUp, GitCompare, Package, Plus, Save, Search, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, GitCompare, Package, Plus, Save, Search, Trash2 } from '@/components/icons';
 
 import { schedulingApi, type PlanRow, type PlanView } from '@/api/scheduling';
 import { Button } from '@/components/ui/button';
@@ -14,7 +14,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { DataTablePagination } from '@/components/ui/data-table';
 import { usePagination } from '@/hooks/useDataTable';
-import { NativeSelect } from '@/components/mes/common';
+import { NativeSelect } from '@/components/ui/native-select';
 import { KpiTile } from '@/components/verticals/kit';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { fromLocalInput, toLocalInput } from '@/lib/mesFormat';
@@ -112,7 +112,7 @@ export function OrdersTab({ view, canEdit, onChanged, onShow }: { view: PlanView
                                             <div className="text-xs text-muted-foreground">{o.item} · {o.quantity} {o.uom}</div>
                                         </TableCell>
                                         <TableCell className="w-24">
-                                            <NativeSelect value={o.priority} disabled={!canEdit} aria-label={t('sched.priority')}
+                                            <NativeSelect className="w-full" value={o.priority} disabled={!canEdit} aria-label={t('sched.priority')}
                                                 onChange={(e) => terms.mutate({ id: o.id, body: { priority: Number(e.target.value) } })}>
                                                 {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((p) => <option key={p} value={p}>{p}{p === 1 ? ` · ${t('sched.orders.highest')}` : ''}</option>)}
                                             </NativeSelect>
@@ -165,7 +165,7 @@ export function CompareTab({ plans, current }: { plans: PlanRow[]; current?: num
     const [b, setB] = useState<number | ''>(current && current !== published?.id ? current : '');
     const q = useQuery({ queryKey: ['sched-compare', a, b], queryFn: () => schedulingApi.compare(Number(a), Number(b)), enabled: !!a && !!b && a !== b });
     const pick = (v: number | '', set: (v: number | '') => void, label: string) => (
-        <NativeSelect value={v} aria-label={label} onChange={(e) => set(e.target.value ? Number(e.target.value) : '')}>
+        <NativeSelect className="w-full" value={v} aria-label={label} onChange={(e) => set(e.target.value ? Number(e.target.value) : '')}>
             <option value="">{label}</option>
             {plans.filter((p) => p.status !== 'archived' || p.id === v).map((p) => <option key={p.id} value={p.id}>{p.name} ({t(`sched.status.${p.status}`)})</option>)}
         </NativeSelect>

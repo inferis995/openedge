@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Plus, Sun, Trash2 } from 'lucide-react';
+import { Plus, Sun, Trash2 } from '@/components/icons';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -59,7 +59,7 @@ function PlantCard({ p, isAdmin }: { p: Plant; isAdmin: boolean }) {
                         {isAdmin && (
                             <Button size="sm" variant="ghost" aria-label={t('utility.delete')} onClick={async () => {
                                 if (await confirmAction({ title: t('vx.pv.delete_confirm', { name: p.name }), destructive: true })) remove.mutate();
-                            }}><Trash2 className="h-4 w-4" /></Button>
+                            }}><Trash2 className="size-4" /></Button>
                         )}
                     </span>
                 </CardTitle>
@@ -135,7 +135,7 @@ export default function PvPage() {
         return <div className="p-6 text-sm text-muted-foreground">{t('utility.select_org')}</div>;
     }
     const list = plants.data ?? [];
-    const newButton = isAdmin ? <Button className="gap-1" onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{t('utility.pv.new')}</Button> : undefined;
+    const newButton = isAdmin ? <Button className="gap-1" onClick={() => setOpen(true)}><Plus className="size-4" />{t('utility.pv.new')}</Button> : undefined;
     return (
         <div className="space-y-6">
             <PageHeader title={t('utility.pv.title')} icon={Sun} description={t('utility.pv.subtitle')} actions={newButton} />

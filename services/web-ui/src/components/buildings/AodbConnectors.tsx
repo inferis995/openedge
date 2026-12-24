@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Braces, Pencil, Plus, RefreshCw, Upload } from 'lucide-react';
+import { Braces, Pencil, Plus, RefreshCw, Upload } from '@/components/icons';
 import { toast } from 'sonner';
 import { airportApi, type AodbConnector, type ImportResult } from '@/api/buildings';
 import { Button } from '@/components/ui/button';
@@ -14,11 +14,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Section } from '@/components/verticals/kit';
 import { apiError } from '@/lib/buildings';
+import { NativeSelect } from '@/components/ui/native-select';
 
 /** The fields a connector maps (internal/airport/ingest.go), the main ones first. */
 const MAIN_FIELDS = ['flight', 'direction', 'scheduled', 'estimated', 'actual', 'gate', 'passengers', 'status'];
 const MORE_FIELDS = ['date', 'airline', 'stand', 'aircraft_type', 'sta', 'std', 'eta', 'etd', 'ata', 'atd'];
-const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
 
 type Draft = Partial<AodbConnector> & { secret?: string };
 
@@ -73,7 +73,7 @@ export default function AodbConnectors() {
 
     return (
         <Section title={t('vx.aodb.title')} description={t('vx.aodb.help')}
-            actions={<Button size="sm" variant="outline" className="gap-1" onClick={() => { setEdit(empty()); setJson(null); }}><Plus className="h-4 w-4" />{t('vx.aodb.new')}</Button>}>
+            actions={<Button size="sm" variant="outline" className="gap-1" onClick={() => { setEdit(empty()); setJson(null); }}><Plus className="size-4" />{t('vx.aodb.new')}</Button>}>
             <input ref={file} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => {
                 const f = e.target.files?.[0];
                 if (f && csvFor) upload.mutate({ id: csvFor, f });
@@ -109,14 +109,14 @@ export default function AodbConnectors() {
                                     <TableCell className="whitespace-nowrap text-right">
                                         {c.kind === 'csv' ? (
                                             <Button size="sm" variant="outline" className="gap-1" disabled={upload.isPending} onClick={() => { setCsvFor(c.id); file.current?.click(); }}>
-                                                <Upload className="h-3.5 w-3.5" />{t('bld.air.import_csv')}
+                                                <Upload className="size-4" />{t('bld.air.import_csv')}
                                             </Button>
                                         ) : (
                                             <Button size="sm" variant="outline" className="gap-1" disabled={run.isPending} onClick={() => run.mutate(c.id)}>
-                                                <RefreshCw className="h-3.5 w-3.5" />{t('vx.aodb.run')}
+                                                <RefreshCw className="size-4" />{t('vx.aodb.run')}
                                             </Button>
                                         )}
-                                        <Button size="icon" variant="ghost" aria-label={t('common.edit')} onClick={() => { setEdit({ ...c }); setJson(null); }}><Pencil className="h-4 w-4" /></Button>
+                                        <Button size="icon" variant="ghost" aria-label={t('common.edit')} onClick={() => { setEdit({ ...c }); setJson(null); }}><Pencil className="size-4" /></Button>
                                     </TableCell>
                                 </TableRow>
                             ))}
@@ -133,18 +133,18 @@ export default function AodbConnectors() {
                                 <div className="grid gap-1"><Label htmlFor="aodb-name">{t('compliance.name')}</Label>
                                     <Input id="aodb-name" value={edit.name ?? ''} placeholder="AODB" onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></div>
                                 <div className="grid gap-1"><Label htmlFor="aodb-kind">{t('vx.aodb.kind')}</Label>
-                                    <select id="aodb-kind" className={selectClass} value={edit.kind} onChange={(e) => setEdit({ ...edit, kind: e.target.value as AodbConnector['kind'] })}>
+                                    <NativeSelect id="aodb-kind" className="w-full" value={edit.kind} onChange={(e) => setEdit({ ...edit, kind: e.target.value as AodbConnector['kind'] })}>
                                         <option value="csv">{t('vx.aodb.kinds.csv')}</option>
                                         <option value="rest">{t('vx.aodb.kinds.rest')}</option>
-                                    </select></div>
+                                    </NativeSelect></div>
                                 {edit.kind === 'csv' ? (
                                     <div className="grid gap-1"><Label htmlFor="aodb-delim">{t('vx.aodb.delimiter')}</Label>
-                                        <select id="aodb-delim" className={selectClass} value={edit.config?.delimiter ?? ';'} onChange={(e) => setEdit({ ...edit, config: { ...edit.config, delimiter: e.target.value } })}>
+                                        <NativeSelect id="aodb-delim" className="w-full" value={edit.config?.delimiter ?? ';'} onChange={(e) => setEdit({ ...edit, config: { ...edit.config, delimiter: e.target.value } })}>
                                             <option value=";">{t('vx.aodb.delim.semicolon')}</option>
                                             <option value=",">{t('vx.aodb.delim.comma')}</option>
                                             <option value={'\t'}>{t('vx.aodb.delim.tab')}</option>
                                             <option value="|">|</option>
-                                        </select></div>
+                                        </NativeSelect></div>
                                 ) : (
                                     <>
                                         <div className="grid gap-1 sm:col-span-2"><Label htmlFor="aodb-url">URL</Label>
@@ -164,7 +164,7 @@ export default function AodbConnectors() {
                                     <h3 className="text-sm font-semibold">{t('vx.aodb.mapping')}</h3>
                                     <Button type="button" variant="ghost" size="sm" className="gap-1"
                                         onClick={() => setJson(json === null ? JSON.stringify(edit.mapping ?? {}, null, 2) : null)}>
-                                        <Braces className="h-3.5 w-3.5" />{json === null ? t('vx.advanced') : t('vx.show_form')}
+                                        <Braces className="size-4" />{json === null ? t('vx.advanced') : t('vx.show_form')}
                                     </Button>
                                 </div>
                                 <p className="text-xs text-muted-foreground">{t('vx.aodb.mapping_hint')}</p>

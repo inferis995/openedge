@@ -72,7 +72,7 @@ export function BacnetConfigSection({ value, onChange }: Props) {
           className="w-full rounded-md border bg-background px-3 py-2 text-sm font-mono"
           value={str('discovery_targets')} placeholder={'10.20.0.15\n10.20.1.0:47808'}
           onChange={(e) => set('discovery_targets', e.target.value)} />
-        <p className="text-[11px] text-muted-foreground">{t('bacnet.config.targets_hint')}</p>
+        <p className="text-xs text-muted-foreground">{t('bacnet.config.targets_hint')}</p>
       </div>
       <div className="grid gap-2">
         <Label htmlFor="bacnet-static">{t('bacnet.config.static')}</Label>
@@ -80,13 +80,13 @@ export function BacnetConfigSection({ value, onChange }: Props) {
           className="w-full rounded-md border bg-background px-3 py-2 text-sm font-mono"
           value={str('device_addresses')} placeholder={'1001=10.20.0.15\n2002=10.20.0.1@5:0a'}
           onChange={(e) => set('device_addresses', e.target.value)} />
-        <p className="text-[11px] text-muted-foreground">{t('bacnet.config.static_hint')}</p>
+        <p className="text-xs text-muted-foreground">{t('bacnet.config.static_hint')}</p>
       </div>
       <div className="rounded-md border p-3 space-y-3">
         <div className="flex items-center justify-between">
           <div>
             <Label>{t('bacnet.config.alarms')}</Label>
-            <p className="text-[11px] text-muted-foreground">{t('bacnet.config.alarms_hint')}</p>
+            <p className="text-xs text-muted-foreground">{t('bacnet.config.alarms_hint')}</p>
           </div>
           <Switch checked={value.alarms_enabled !== false} onCheckedChange={(v) => set('alarms_enabled', v)} />
         </div>
@@ -108,7 +108,7 @@ export function BacnetConfigSection({ value, onChange }: Props) {
         <div className="flex items-center justify-between">
           <div>
             <Label>{t('bacnet.config.writes')}</Label>
-            <p className="text-[11px] text-muted-foreground">{t('bacnet.config.writes_hint')}</p>
+            <p className="text-xs text-muted-foreground">{t('bacnet.config.writes_hint')}</p>
           </div>
           <Switch checked={value.writes_enabled === true} onCheckedChange={(v) => set('writes_enabled', v)} />
         </div>
@@ -129,7 +129,7 @@ export function BacnetConfigSection({ value, onChange }: Props) {
       <div className="flex items-center justify-between rounded-md border p-3">
         <div>
           <Label>{t('bacnet.config.cov')}</Label>
-          <p className="text-[11px] text-muted-foreground">{t('bacnet.config.cov_hint')}</p>
+          <p className="text-xs text-muted-foreground">{t('bacnet.config.cov_hint')}</p>
         </div>
         <Switch checked={value.cov_enabled === true} onCheckedChange={(v) => set('cov_enabled', v)} />
       </div>

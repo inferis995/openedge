@@ -80,7 +80,7 @@ export function WmbusConfigSection({ value, onChange }: Props) {
           <Input id="wmbus-stale" type="number" value={str('stale_s')} placeholder="900" onChange={(e) => num('stale_s', e.target.value)} />
         </div>
       </div>
-      <p className="text-[11px] text-muted-foreground">{t('wmbus.config.mode_hint')}</p>
+      <p className="text-xs text-muted-foreground">{t('wmbus.config.mode_hint')}</p>
     </div>
   );
 }

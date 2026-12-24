@@ -2,7 +2,7 @@
 // machine, standards, state, quantities and OEE of each, and its actions.
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { SlidersHorizontal } from 'lucide-react';
+import { SlidersHorizontal } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 
 import { mesOperationsApi, type OperationAction, type RoutedOrder } from '@/api/mesOperations';

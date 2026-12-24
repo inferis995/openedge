@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { FileDown, ListOrdered, Search, Settings2, X } from 'lucide-react';
+import { FileDown, ListOrdered, Search, Settings2, X } from '@/components/icons';
 
 import { soeApi, type SoeEvent, type SoeQuery } from '@/api/shiftlog';
 import { TagPicker, TagsField } from '@/components/automation/common';
@@ -73,9 +73,9 @@ export default function SoePage() {
         <div className="space-y-4">
             <PageHeader title={t('soe.title')} icon={ListOrdered} description={t('soe.hint')}
                 secondaryActions={<>
-                    <Button variant="outline" size="sm" onClick={() => void exportAs('csv')}><FileDown size={14} className="mr-1" />CSV</Button>
-                    <Button variant="outline" size="sm" onClick={() => void exportAs('pdf')}><FileDown size={14} className="mr-1" />PDF</Button>
-                    {isAdmin && <Button variant="outline" size="sm" onClick={() => setConfig(!config)}><Settings2 size={14} className="mr-1" />{t('soe.tags_title')}</Button>}
+                    <Button variant="outline" size="sm" onClick={() => void exportAs('csv')}><FileDown size={16} className="mr-1" />CSV</Button>
+                    <Button variant="outline" size="sm" onClick={() => void exportAs('pdf')}><FileDown size={16} className="mr-1" />PDF</Button>
+                    {isAdmin && <Button variant="outline" size="sm" onClick={() => setConfig(!config)}><Settings2 size={16} className="mr-1" />{t('soe.tags_title')}</Button>}
                 </>}
                 actions={<Button onClick={() => setQuery(build())}><Search size={16} className="mr-1" />{t('soe.show')}</Button>} />
 
@@ -182,7 +182,7 @@ function SoeTagsCard() {
                         <span key={tg.id} className="inline-flex items-center gap-1.5 rounded border px-2 py-1 text-xs">
                             {tg.alias || tg.code} · {tg.gateway} ({tg.protocol})
                             <StatusBadge tone={tg.source_time ? 'good' : 'warning'} dot={false}>{tg.source_time ? t('soe.device') : t('soe.received')}</StatusBadge>
-                            <button type="button" aria-label={t('common.delete')} onClick={() => set.mutate({ id: tg.id, on: false })}><X size={12} /></button>
+                            <button type="button" aria-label={t('common.delete')} onClick={() => set.mutate({ id: tg.id, on: false })}><X size={16} /></button>
                         </span>
                     ))}
                     {flagged.data?.length === 0 && <span className="text-sm text-muted-foreground">{t('soe.no_tags')}</span>}

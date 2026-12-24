@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, Boxes, FileSpreadsheet, Network, Plus, RefreshCw, Download } from 'lucide-react';
+import { AlertTriangle, Boxes, FileSpreadsheet, Network, Plus, RefreshCw, Download } from '@/components/icons';
 import { otApi, type AssetFilter } from '@/api/otAssets';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,6 +20,7 @@ import { CsvImportDialog, ZeekImportDialog } from '@/components/ot/ImportDialogs
 import { useOtOrg } from '@/hooks/useOtOrg';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { download, ROLES } from '@/lib/otAssets';
+import { NativeSelect } from '@/components/ui/native-select';
 
 function NewAsset({ org, onClose }: { org: number; onClose: (id?: number) => void }) {
     const { t } = useTranslation();
@@ -43,9 +44,9 @@ function NewAsset({ org, onClose }: { org: number; onClose: (id?: number) => voi
                     <div className="grid gap-3 sm:grid-cols-2">
                         <div className="grid gap-1"><Label htmlFor="ota-ip">{t('ota.field.ip')}</Label><Input id="ota-ip" value={ip} onChange={(e) => setIp(e.target.value)} placeholder="192.168.10.11" /></div>
                         <div className="grid gap-1"><Label htmlFor="ota-r">{t('ota.field.role')}</Label>
-                            <select id="ota-r" className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={role} onChange={(e) => setRole(e.target.value)}>
+                            <NativeSelect id="ota-r" value={role} onChange={(e) => setRole(e.target.value)}>
                                 {ROLES.map((r) => <option key={r} value={r}>{t(`ota.role.${r}`)}</option>)}
-                            </select></div>
+                            </NativeSelect></div>
                         <div className="grid gap-1"><Label htmlFor="ota-v">{t('ota.field.vendor')}</Label><Input id="ota-v" value={vendor} onChange={(e) => setVendor(e.target.value)} /></div>
                         <div className="grid gap-1"><Label htmlFor="ota-m">{t('ota.field.model')}</Label><Input id="ota-m" value={model} onChange={(e) => setModel(e.target.value)} /></div>
                     </div>
@@ -107,20 +108,20 @@ export default function OtAssetsPage() {
             </KpiGrid>
             <div className="flex flex-wrap items-end gap-2">
                 <Input className="w-64" placeholder={t('ota.search')} aria-label={t('ota.search')} value={f.q ?? ''} onChange={(e) => set({ q: e.target.value })} />
-                <select aria-label={t('ota.field.role')} className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={f.role ?? ''} onChange={(e) => set({ role: e.target.value })}>
+                <NativeSelect aria-label={t('ota.field.role')} value={f.role ?? ''} onChange={(e) => set({ role: e.target.value })}>
                     <option value="">{t('ota.all_roles')}</option>
                     {ROLES.map((r) => <option key={r} value={r}>{t(`ota.role.${r}`)}</option>)}
-                </select>
-                <select aria-label={t('ota.field.zone')} className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+                </NativeSelect>
+                <NativeSelect aria-label={t('ota.field.zone')} 
                     value={f.no_zone ? 'none' : String(f.zone_id ?? '')} onChange={(e) => set(e.target.value === 'none' ? { no_zone: true, zone_id: undefined } : { no_zone: false, zone_id: Number(e.target.value) || undefined })}>
                     <option value="">{t('ota.all_zones')}</option>
                     <option value="none">{t('ota.no_zone')}</option>
                     {(zones.data?.zones ?? []).map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
-                </select>
-                <select aria-label={t('ota.field.lifecycle')} className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={f.lifecycle ?? ''} onChange={(e) => set({ lifecycle: e.target.value })}>
+                </NativeSelect>
+                <NativeSelect aria-label={t('ota.field.lifecycle')} value={f.lifecycle ?? ''} onChange={(e) => set({ lifecycle: e.target.value })}>
                     <option value="">{t('ota.all_lifecycles')}</option>
                     {['in_service', 'spare', 'decommissioned'].map((l) => <option key={l} value={l}>{t(`ota.lifecycle.${l}`)}</option>)}
-                </select>
+                </NativeSelect>
                 <label className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" checked={!!f.vulnerable} onChange={(e) => set({ vulnerable: e.target.checked })} />{t('ota.only_vulnerable')}</label>
                 <label className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" checked={!!f.pending} onChange={(e) => set({ pending: e.target.checked })} />{t('ota.only_pending')}</label>
             </div>
@@ -143,7 +144,7 @@ export default function OtAssetsPage() {
                                     <TableCell className="min-w-44">
                                         <Link to={`/ot/assets/${a.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{a.name}</Link>
                                         {a.lifecycle !== 'in_service' && <span className="ml-2 text-xs text-muted-foreground">{t(`ota.lifecycle.${a.lifecycle}`)}</span>}
-                                        {Object.keys(a.pending).length > 0 && <AlertTriangle className="ml-1 inline size-3.5 text-amber-600" aria-label={t('ota.has_pending')} />}
+                                        {Object.keys(a.pending).length > 0 && <AlertTriangle className="ml-1 inline size-4 text-amber-600" aria-label={t('ota.has_pending')} />}
                                     </TableCell>
                                     <TableCell className="text-sm">{t(`ota.role.${a.role}`, { defaultValue: a.role })}</TableCell>
                                     <TableCell className="text-sm">{[a.vendor, a.model].filter(Boolean).join(' · ') || '—'}</TableCell>

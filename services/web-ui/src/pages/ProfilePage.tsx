@@ -2,7 +2,7 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { showApiError } from '@/lib/api-error-handler';
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
-import { User, KeyRound, CheckCircle2, Eye, EyeOff, ShieldCheck, ShieldOff, QrCode } from 'lucide-react';
+import { User, KeyRound, CheckCircle2, Eye, EyeOff, ShieldCheck, ShieldOff, QrCode } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -127,7 +127,7 @@ export default function ProfilePage() {
             />
 
             {/* Profile info */}
-            <div className="rounded-xl border bg-card p-6 space-y-4">
+            <div className="rounded-lg border bg-card p-6 space-y-4">
                 <h2 className="font-semibold text-sm text-muted-foreground">{t('profilePage.account')}</h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
                     <div>
@@ -152,9 +152,9 @@ export default function ProfilePage() {
             </div>
 
             {/* Change password */}
-            <div className="rounded-xl border bg-card p-6 space-y-4">
+            <div className="rounded-lg border bg-card p-6 space-y-4">
                 <div className="flex items-center gap-2">
-                    <KeyRound className="h-4 w-4 text-muted-foreground" />
+                    <KeyRound className="size-4 text-muted-foreground" />
                     <h2 className="font-semibold text-sm text-muted-foreground">{t('profilePage.change_password')}</h2>
                 </div>
 
@@ -172,7 +172,7 @@ export default function ProfilePage() {
                             />
                             <button type="button" onClick={() => setShowOld(v => !v)}
                                 className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" tabIndex={-1}>
-                                {showOld ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                {showOld ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                             </button>
                         </div>
                     </div>
@@ -191,7 +191,7 @@ export default function ProfilePage() {
                             />
                             <button type="button" onClick={() => setShowNew(v => !v)}
                                 className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground" tabIndex={-1}>
-                                {showNew ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                {showNew ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                             </button>
                         </div>
                     </div>
@@ -211,7 +211,7 @@ export default function ProfilePage() {
                     {pwError && <p className="text-sm text-destructive">{pwError}</p>}
                     {pwSuccess && (
                         <div className="flex items-center gap-2 text-green-600 dark:text-green-400 text-sm">
-                            <CheckCircle2 className="h-4 w-4" /> {t('profilePage.pw_updated')}
+                            <CheckCircle2 className="size-4" /> {t('profilePage.pw_updated')}
                         </div>
                     )}
 
@@ -222,7 +222,7 @@ export default function ProfilePage() {
             </div>
 
             {/* MFA Section */}
-            <div className="rounded-xl border bg-card p-6 space-y-4">
+            <div className="rounded-lg border bg-card p-6 space-y-4">
                 <div className="flex items-center gap-3">
                     <h2 className="font-semibold text-sm text-muted-foreground flex-1">{t('profilePage.mfa_title')}</h2>
                     <Badge variant={mfaEnabled ? 'default' : 'secondary'}>
@@ -238,7 +238,7 @@ export default function ProfilePage() {
                     <div className="space-y-3">
                         <p className="text-sm text-muted-foreground">{t('profilePage.mfa_intro')}</p>
                         <Button variant="outline" className="gap-2" onClick={startSetup}>
-                            <QrCode className="h-4 w-4" /> {t('profilePage.mfa_setup')}
+                            <QrCode className="size-4" /> {t('profilePage.mfa_setup')}
                         </Button>
                     </div>
                 )}
@@ -274,7 +274,7 @@ export default function ProfilePage() {
                                 autoComplete="one-time-code"
                             />
                             <Button onClick={enableMFA} disabled={mfaCode.length !== 6} className="gap-2">
-                                <ShieldCheck className="h-4 w-4" /> {t('profilePage.mfa_enable')}
+                                <ShieldCheck className="size-4" /> {t('profilePage.mfa_enable')}
                             </Button>
                         </div>
                         <button className="text-xs text-muted-foreground hover:text-foreground" onClick={() => { setMfaSetup(null); setMfaCode(''); }}>{t('common.cancel')}</button>
@@ -284,7 +284,7 @@ export default function ProfilePage() {
                 {mfaEnabled && (
                     <div className="space-y-3">
                         <div className="flex items-center gap-2 text-green-600 dark:text-green-400 text-sm">
-                            <ShieldCheck className="h-4 w-4" /> {t('profilePage.mfa_protected')}
+                            <ShieldCheck className="size-4" /> {t('profilePage.mfa_protected')}
                         </div>
                         {recoveryCodes ? (
                             <div className="rounded-lg border p-4 space-y-3">
@@ -301,7 +301,7 @@ export default function ProfilePage() {
                         <div className="flex flex-col gap-2 sm:flex-row">
                             <Input type="password" placeholder={t('profilePage.current_password')} value={disablePw} onChange={e => setDisablePw(e.target.value)} />
                             <Button variant="destructive" onClick={disableMFA} disabled={!disablePw} className="gap-2 shrink-0">
-                                <ShieldOff className="h-4 w-4" /> {t('profilePage.mfa_disable')}
+                                <ShieldOff className="size-4" /> {t('profilePage.mfa_disable')}
                             </Button>
                         </div>
                     </div>

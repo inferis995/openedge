@@ -2,7 +2,7 @@
 // input of the program's type, the log's table.
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Search, X } from 'lucide-react';
+import { Search, X } from '@/components/icons';
 
 import type { EnumOption, ProgramValue, Run, ValueType } from '@/api/automation';
 import { useOrgTags } from './useOrgTags';
@@ -34,7 +34,7 @@ export function TagPicker({ value, onChange, placeholder }: { value?: number; on
             </PopoverTrigger>
             <PopoverContent className="w-[360px] p-2" align="start">
                 <div className="relative mb-2">
-                    <Search size={14} className="absolute left-2 top-3 text-muted-foreground" />
+                    <Search size={16} className="absolute left-2 top-3 text-muted-foreground" />
                     <Input autoFocus className="pl-7" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('auto.search_tag')} />
                 </div>
                 <div className="max-h-64 overflow-y-auto">
@@ -65,7 +65,7 @@ export function TagsField({ value, onChange }: { value: number[]; onChange: (ids
                     return (
                         <span key={id} className="inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs">
                             {tg ? `${tg.alias || tg.code} · ${tg.data_type}` : `t${id}`}
-                            <button type="button" aria-label={t('common.delete')} onClick={() => onChange(value.filter((x) => x !== id))}><X size={12} /></button>
+                            <button type="button" aria-label={t('common.delete')} onClick={() => onChange(value.filter((x) => x !== id))}><X size={16} /></button>
                         </span>
                     );
                 })}

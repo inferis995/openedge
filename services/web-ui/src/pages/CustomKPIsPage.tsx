@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Target, Plus, Pencil, Trash2 } from 'lucide-react';
+import { Target, Plus, Pencil, Trash2 } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -24,6 +24,7 @@ import {
 import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
 import { PageHeader } from '@/components/ui/page-header';
+import { NativeSelect } from '@/components/ui/native-select';
 
 const CustomKPIsPage = () => {
     const { t: tr } = useTranslation();
@@ -201,34 +202,34 @@ const CustomKPIsPage = () => {
                         </div>
                         <div className="grid gap-1">
                             <Label htmlFor="ck-tag">{tr('customKpis.source_tag')}</Label>
-                            <select id="ck-tag" value={tagID} onChange={(e) => setTagID(e.target.value === '' ? '' : Number(e.target.value))}
-                                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+                            <NativeSelect id="ck-tag" value={tagID} onChange={(e) => setTagID(e.target.value === '' ? '' : Number(e.target.value))}
+                                className="w-full">
                                 <option value="">{tr('customKpis.select_placeholder')}</option>
                                 {tags.map((t) => (
                                     <option key={t.id} value={t.id}>
                                         {t.alias ?? t.code} ({t.gateway_name ?? 'gw?'})
                                     </option>
                                 ))}
-                            </select>
+                            </NativeSelect>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div className="grid gap-1">
                                 <Label htmlFor="ck-agg">{tr('customKpis.aggregation')}</Label>
-                                <select id="ck-agg" value={aggregation} onChange={(e) => setAggregation(e.target.value as AggregationType)}
-                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+                                <NativeSelect id="ck-agg" value={aggregation} onChange={(e) => setAggregation(e.target.value as AggregationType)}
+                                    className="w-full">
                                     {Object.entries(AGGREGATION_LABELS).map(([k, v]) => (
                                         <option key={k} value={k}>{tr(`customKpis.agg_${k}`, { defaultValue: v })}</option>
                                     ))}
-                                </select>
+                                </NativeSelect>
                             </div>
                             <div className="grid gap-1">
                                 <Label htmlFor="ck-win">{tr('customKpis.window')}</Label>
-                                <select id="ck-win" value={windowMinutes} onChange={(e) => setWindowMinutes(Number(e.target.value))}
-                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+                                <NativeSelect id="ck-win" value={windowMinutes} onChange={(e) => setWindowMinutes(Number(e.target.value))}
+                                    className="w-full">
                                     {WINDOW_PRESETS.map((p) => (
                                         <option key={p.value} value={p.value}>{tr(`customKpis.window_${p.value}`, { defaultValue: p.label })}</option>
                                     ))}
-                                </select>
+                                </NativeSelect>
                             </div>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -245,11 +246,11 @@ const CustomKPIsPage = () => {
                             </div>
                             <div className="grid gap-1">
                                 <Label htmlFor="ck-good">{tr('customKpis.good_when')}</Label>
-                                <select id="ck-good" value={goodWhen} onChange={(e) => setGoodWhen(e.target.value as 'up' | 'down')}
-                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+                                <NativeSelect id="ck-good" value={goodWhen} onChange={(e) => setGoodWhen(e.target.value as 'up' | 'down')}
+                                    className="w-full">
                                     <option value="up">↑ {tr('customKpis.good_up')}</option>
                                     <option value="down">↓ {tr('customKpis.good_down')}</option>
-                                </select>
+                                </NativeSelect>
                             </div>
                         </div>
                         <div className="grid gap-1">

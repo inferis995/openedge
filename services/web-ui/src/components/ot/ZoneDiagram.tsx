@@ -6,7 +6,7 @@
 // dark) and are written into the exported file.
 import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Download, LayoutGrid, Minus, Plus } from 'lucide-react';
+import { Download, LayoutGrid, Minus, Plus } from '@/components/icons';
 import type { Diagram, DiagramAsset, Layout } from '@/api/otAssets';
 import { Button } from '@/components/ui/button';
 import {

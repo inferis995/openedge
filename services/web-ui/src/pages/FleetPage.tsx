@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import {
     Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
-import { RefreshCw, RotateCcw, Upload, Wifi, WifiOff, Loader2 } from 'lucide-react';
+import { RefreshCw, RotateCcw, Upload, Wifi, WifiOff, Loader2 } from '@/components/icons';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
@@ -127,7 +127,7 @@ const FleetPage = () => {
                 description={t('fleetPage.subtitle')}
                 actions={<>
                 <Button variant="outline" size="sm" onClick={load} disabled={loading}>
-                    <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
+                    <RefreshCw className={`size-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
                     {t('fleetPage.refresh')}
                 </Button>
                 </>}
@@ -137,15 +137,15 @@ const FleetPage = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div className="rounded-lg border bg-card p-4">
                     <div className="text-sm text-muted-foreground font-semibold mb-1">{t('fleetPage.total_orgs')}</div>
-                    <div className="text-3xl font-bold">{fleet.length}</div>
+                    <div className="text-3xl font-semibold">{fleet.length}</div>
                 </div>
                 <div className="rounded-lg border bg-card p-4">
                     <div className="text-sm text-muted-foreground font-semibold mb-1">{t('fleetPage.online')}</div>
-                    <div className="text-3xl font-bold text-status-good">{fleet.filter(f => f.online).length}</div>
+                    <div className="text-3xl font-semibold text-status-good">{fleet.filter(f => f.online).length}</div>
                 </div>
                 <div className="rounded-lg border bg-card p-4">
                     <div className="text-sm text-muted-foreground font-semibold mb-1">{t('fleetPage.offline')}</div>
-                    <div className="text-3xl font-bold text-destructive">{fleet.filter(f => !f.online).length}</div>
+                    <div className="text-3xl font-semibold text-destructive">{fleet.filter(f => !f.online).length}</div>
                 </div>
             </div>
 
@@ -178,12 +178,12 @@ const FleetPage = () => {
                                 <TableCell>
                                     {org.online ? (
                                         <div className="flex items-center gap-2">
-                                            <Wifi className="h-4 w-4 text-status-good" />
+                                            <Wifi className="size-4 text-status-good" />
                                             <span className="text-xs font-semibold text-status-good">{t('fleetPage.online')}</span>
                                         </div>
                                     ) : (
                                         <div className="flex items-center gap-2">
-                                            <WifiOff className="h-4 w-4 text-destructive" />
+                                            <WifiOff className="size-4 text-destructive" />
                                             <span className="text-xs font-semibold text-destructive">{t('fleetPage.offline')}</span>
                                         </div>
                                     )}
@@ -207,9 +207,9 @@ const FleetPage = () => {
                                             disabled={actionLoading && actionOrgId === org.org_id}
                                         >
                                             {actionLoading && actionOrgId === org.org_id ? (
-                                                <Loader2 className="h-4 w-4 animate-spin" />
+                                                <Loader2 className="size-4 animate-spin" />
                                             ) : (
-                                                <RotateCcw className="h-4 w-4" />
+                                                <RotateCcw className="size-4" />
                                             )}
                                             <span className="ml-1">{t('fleetPage.restart')}</span>
                                         </Button>
@@ -222,7 +222,7 @@ const FleetPage = () => {
                                                 setUpdateImage('');
                                             }}
                                         >
-                                            <Upload className="h-4 w-4" />
+                                            <Upload className="size-4" />
                                             <span className="ml-1">{t('fleetPage.update')}</span>
                                         </Button>
                                     </div>
@@ -265,7 +265,7 @@ const FleetPage = () => {
                                 onClick={handleUpdate}
                                 disabled={!updateVersion.trim() || actionLoading}
                             >
-                                {actionLoading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+                                {actionLoading ? <Loader2 className="size-4 animate-spin mr-2" /> : null}
                                 {t('fleetPage.send_ota')}
                             </Button>
                         </div>

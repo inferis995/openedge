@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { CalendarRange, Plus, Save, X } from 'lucide-react';
+import { CalendarRange, Plus, Save, X } from '@/components/icons';
 
 import { schedulingApi, type Direction, type Rule, type SchedSettings } from '@/api/scheduling';
 import { usersApi } from '@/api/users';
@@ -14,7 +14,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { QueryState } from '@/components/ui/page-state';
-import { Field, NativeSelect } from '@/components/mes/common';
+import { Field } from '@/components/mes/common';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Section } from '@/components/verticals/kit';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 
@@ -58,13 +59,13 @@ export default function SchedulingSettingsPage() {
                         <Section title={t('sched.settings.defaults')}>
                             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                                 <Field label={t('sched.rule_label')}>
-                                    <NativeSelect value={s.default_rule} disabled={!admin} onChange={(e) => setS({ ...s, default_rule: e.target.value as Rule })}>
+                                    <NativeSelect className="w-full" value={s.default_rule} disabled={!admin} onChange={(e) => setS({ ...s, default_rule: e.target.value as Rule })}>
                                         {(['edd', 'priority', 'setup'] as Rule[]).map((r) => <option key={r} value={r}>{t(`sched.rule.${r}`)}</option>)}
                                     </NativeSelect>
                                     <span className="text-xs text-muted-foreground">{t(`sched.rule_help.${s.default_rule}`)}</span>
                                 </Field>
                                 <Field label={t('sched.direction_label')}>
-                                    <NativeSelect value={s.default_direction} disabled={!admin} onChange={(e) => setS({ ...s, default_direction: e.target.value as Direction })}>
+                                    <NativeSelect className="w-full" value={s.default_direction} disabled={!admin} onChange={(e) => setS({ ...s, default_direction: e.target.value as Direction })}>
                                         {(['forward', 'backward'] as Direction[]).map((d) => <option key={d} value={d}>{t(`sched.direction.${d}`)}</option>)}
                                     </NativeSelect>
                                     <span className="text-xs text-muted-foreground">{t(`sched.direction_help.${s.default_direction}`)}</span>
@@ -78,7 +79,7 @@ export default function SchedulingSettingsPage() {
                         <Section title={t('sched.settings.setups')}>
                             <div className="grid gap-4 sm:grid-cols-2">
                                 <Field label={t('sched.settings.family')}>
-                                    <NativeSelect value={s.family_source} disabled={!admin} onChange={(e) => setS({ ...s, family_source: e.target.value })}>
+                                    <NativeSelect className="w-full" value={s.family_source} disabled={!admin} onChange={(e) => setS({ ...s, family_source: e.target.value })}>
                                         <option value="item">{t('sched.settings.family_item')}</option>
                                         <option value="none">{t('sched.settings.family_none')}</option>
                                         {fields.defs.map((d) => <option key={d.key} value={`custom:${d.key}`}>{t('sched.settings.family_field', { field: d.label })}</option>)}

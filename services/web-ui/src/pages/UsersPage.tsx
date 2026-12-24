@@ -36,7 +36,7 @@ import {
 import {
     Users, Plus, Trash2, Pencil, Shield, ShieldCheck, User as UserIcon, Building2, Network, MapPin, Layers, KeyRound,
     Lock, LockOpen, Search, UserPlus,
-} from 'lucide-react';
+} from '@/components/icons';
 import { Switch } from '@/components/ui/switch';
 import { Site, Area } from '@/types';
 import { confirmAction } from '@/lib/confirm';
@@ -127,7 +127,7 @@ const ScopeSelector = ({
             {/* Site scope */}
             <div>
                 <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <MapPin size={13} className="text-muted-foreground" />
+                    <MapPin size={16} className="text-muted-foreground" />
                     <span className="text-sm font-medium">{t('usersPage.scope_sites')}</span>
                     {allSites && (
                         <span className="w-full text-xs text-muted-foreground sm:ml-auto sm:w-auto">{t('usersPage.scope_all_sites')}</span>
@@ -156,7 +156,7 @@ const ScopeSelector = ({
             {selectedSiteIds.length > 0 && (
                 <div className="border-t border-border pt-3">
                     <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                        <Layers size={13} className="text-muted-foreground" />
+                        <Layers size={16} className="text-muted-foreground" />
                         <span className="text-sm font-medium">{t('usersPage.scope_areas')}</span>
                         {allAreas && (
                             <span className="w-full text-xs text-muted-foreground sm:ml-auto sm:w-auto">{t('usersPage.scope_all_areas')}</span>
@@ -472,7 +472,7 @@ const UsersPage = () => {
         <div className="flex items-start gap-3 rounded-md border p-3">
             <Switch id="i3x-write" checked={value} onCheckedChange={onChange} />
             <div className="space-y-0.5">
-                <Label htmlFor="i3x-write" className="flex items-center gap-1.5"><Network size={13} className="text-muted-foreground" />{t('usersPage.write_permission')}</Label>
+                <Label htmlFor="i3x-write" className="flex items-center gap-1.5"><Network size={16} className="text-muted-foreground" />{t('usersPage.write_permission')}</Label>
                 <p className="text-xs text-muted-foreground">{value ? t('usersPage.read_write') : t('usersPage.read_only')} — {t('settingsUx.users.write_help')}</p>
             </div>
         </div>
@@ -530,7 +530,7 @@ const UsersPage = () => {
                                     action={<Button variant="outline" size="sm" onClick={() => { setSearch(''); setRoleFilter('all'); setStatusFilter('all'); }}>{t('settingsUx.clear_filters')}</Button>} />
                             ) : (
                                 <EmptyState icon={Users} title={t('settingsUx.users.empty_title')} description={t('settingsUx.users.empty_desc')}
-                                    action={<Button size="sm" onClick={() => { resetCreateForm(); setIsCreateOpen(true); }}><Plus size={14} /> {t('usersPage.add')}</Button>} />
+                                    action={<Button size="sm" onClick={() => { resetCreateForm(); setIsCreateOpen(true); }}><Plus size={16} /> {t('usersPage.add')}</Button>} />
                             )
                         ) : (
                             <Table>
@@ -565,29 +565,29 @@ const UsersPage = () => {
                                                 <TableCell>
                                                     <div className="space-y-1">
                                                         <StatusBadge tone={user.role === 'admin' ? 'info' : 'neutral'} dot={false}>
-                                                            {user.role === 'admin' ? <Shield size={11} aria-hidden /> : <UserIcon size={11} aria-hidden />}
+                                                            {user.role === 'admin' ? <Shield size={16} aria-hidden /> : <UserIcon size={16} aria-hidden />}
                                                             {user.role === 'admin' ? t('nav.admin_role') : user.role === 'assessor' ? t('asm.role_assessor') : t('nav.user_role')}
                                                         </StatusBadge>
                                                         {user.role !== 'admin' && (
                                                             <p className="text-xs text-muted-foreground">{user.i3x_write ? t('usersPage.read_write') : t('usersPage.read_only')}</p>
                                                         )}
-                                                        {!showOrg && scope && <p className="flex items-center gap-1 text-xs text-muted-foreground"><MapPin size={11} aria-hidden />{scope}</p>}
+                                                        {!showOrg && scope && <p className="flex items-center gap-1 text-xs text-muted-foreground"><MapPin size={16} aria-hidden />{scope}</p>}
                                                     </div>
                                                 </TableCell>
                                                 {showOrg && <TableCell className="hidden md:table-cell">
                                                     <p className="flex items-center gap-1.5 text-sm">
-                                                        <Building2 size={13} className="shrink-0 text-muted-foreground" aria-hidden />
+                                                        <Building2 size={16} className="shrink-0 text-muted-foreground" aria-hidden />
                                                         {user.org_id ? (user.org_name || t('usersPage.org_fallback', { id: user.org_id })) : t('usersPage.global_admin')}
                                                     </p>
-                                                    {scope && <p className="flex items-center gap-1 text-xs text-muted-foreground"><MapPin size={11} aria-hidden />{scope}</p>}
+                                                    {scope && <p className="flex items-center gap-1 text-xs text-muted-foreground"><MapPin size={16} aria-hidden />{scope}</p>}
                                                 </TableCell>}
                                                 <TableCell>
                                                     <div className="flex flex-wrap gap-1">
                                                         {locked
-                                                            ? <StatusBadge tone="critical"><Lock size={11} aria-hidden />{t('settingsUx.users.locked')}</StatusBadge>
+                                                            ? <StatusBadge tone="critical"><Lock size={16} aria-hidden />{t('settingsUx.users.locked')}</StatusBadge>
                                                             : <StatusBadge tone="good">{t('settingsUx.users.active')}</StatusBadge>}
                                                         {user.mfa_enabled
-                                                            ? <StatusBadge tone="good" dot={false}><ShieldCheck size={11} aria-hidden />MFA</StatusBadge>
+                                                            ? <StatusBadge tone="good" dot={false}><ShieldCheck size={16} aria-hidden />MFA</StatusBadge>
                                                             : <StatusBadge tone="neutral" dot={false}>{t('settingsUx.users.no_mfa')}</StatusBadge>}
                                                     </div>
                                                     {locked && user.locked_until && (

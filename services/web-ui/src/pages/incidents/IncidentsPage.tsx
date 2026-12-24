@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, Plus, Settings2, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, Plus, Settings2, ShieldAlert } from '@/components/icons';
 import { incidentsApi, type Incident, type IncidentInput, type Severity } from '@/api/incidents';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,6 +21,7 @@ import { useNow } from '@/hooks/useNow';
 import { useAssessmentOrg } from '@/hooks/useAssessmentOrg';
 import { showApiError } from '@/lib/api-error-handler';
 import { formatCountdown, fromLocalInput, liveState, remainingSeconds, toLocalInput } from '@/lib/incidents';
+import { NativeSelect } from '@/components/ui/native-select';
 
 const SEVERITIES: Severity[] = ['low', 'medium', 'high', 'critical'];
 
@@ -170,18 +171,18 @@ export function NewIncidentDialog({ org, open, onOpenChange, onCreated, manager 
                     <div className="grid gap-3 sm:grid-cols-2">
                         <div className="space-y-1">
                             <Label htmlFor="nis2-sev">{t('nis2.severity_label')}</Label>
-                            <select id="nis2-sev" className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={form.severity}
+                            <NativeSelect id="nis2-sev" className="w-full" value={form.severity}
                                 onChange={(e) => set('severity', e.target.value as Severity)}>
                                 {SEVERITIES.map((s) => <option key={s} value={s}>{t(`nis2.severity.${s}`)}</option>)}
-                            </select>
+                            </NativeSelect>
                         </div>
                         <div className="space-y-1">
                             <Label htmlFor="nis2-cat">{t('nis2.f.category')}</Label>
-                            <select id="nis2-cat" className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm" value={form.category}
+                            <NativeSelect id="nis2-cat" className="w-full" value={form.category}
                                 onChange={(e) => set('category', e.target.value)}>
                                 <option value="">{t('nis2.f.category_unknown')}</option>
                                 {(meta.data?.taxonomy.categories ?? []).map((c) => <option key={c.key} value={c.key}>{c.name[lang]}</option>)}
-                            </select>
+                            </NativeSelect>
                         </div>
                         <div className="space-y-1">
                             <Label htmlFor="nis2-det">{t('nis2.detected_at')}</Label>

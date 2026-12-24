@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
     Building2, ChevronRight, Cpu, Factory, ListChecks, Lock, MapPin, Search, Sparkles, TrendingUp,
-} from 'lucide-react';
+} from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -77,7 +77,7 @@ export default function ForecastsPage() {
                 {data && (
                     <div className="flex h-8 w-fit items-center gap-2 rounded-full border bg-card px-3 text-xs text-muted-foreground"
                         title={hasModel ? undefined : t('forecast.no_model')}>
-                        <Sparkles className="size-3.5" />
+                        <Sparkles className="size-4" />
                         {t('forecast.engines')}: {data.engines.map(e => t(`forecast.engine_${e}`, { defaultValue: e })).join(' · ') || '—'}
                     </div>
                 )}
@@ -491,7 +491,7 @@ function SettingsSection({ orgId, tags }: { orgId: number; tags: ForecastOvervie
                     </>}
                 >
                     {!isAdmin() && (
-                        <p className="mb-4 flex items-center gap-2 text-xs text-muted-foreground"><Lock className="size-3.5" />{t('forecast.readonly')}</p>
+                        <p className="mb-4 flex items-center gap-2 text-xs text-muted-foreground"><Lock className="size-4" />{t('forecast.readonly')}</p>
                     )}
                     {profile
                         ? <ForecastProfileForm key={`${sel.scope}:${sel.id}:${JSON.stringify(profile.settings)}`}

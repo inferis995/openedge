@@ -38,7 +38,7 @@ export function EnipConfigSection({ value, onChange }: Props) {
         <div className="grid gap-2">
           <Label htmlFor="enip-path">{t('enip.config.path')}</Label>
           <Input id="enip-path" value={str('path')} placeholder="1,0" onChange={(e) => set('path', e.target.value)} />
-          <p className="text-[11px] text-muted-foreground">{t('enip.config.path_hint')}</p>
+          <p className="text-xs text-muted-foreground">{t('enip.config.path_hint')}</p>
         </div>
         <div className="grid gap-2">
           <Label htmlFor="enip-timeout">{t('enip.config.timeout_ms')}</Label>
@@ -48,7 +48,7 @@ export function EnipConfigSection({ value, onChange }: Props) {
       <div className="flex items-center justify-between rounded-md border p-3">
         <div>
           <Label>{t('enip.config.writes')}</Label>
-          <p className="text-[11px] text-muted-foreground">{t('enip.config.writes_hint')}</p>
+          <p className="text-xs text-muted-foreground">{t('enip.config.writes_hint')}</p>
         </div>
         <Switch checked={value.writes_enabled === true} onCheckedChange={(v) => set('writes_enabled', v)} />
       </div>

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { PenLine, ShieldCheck } from 'lucide-react';
+import { PenLine, ShieldCheck } from '@/components/icons';
 
 import { complianceApi } from '@/api/compliance';
 import { useOrgModules } from '@/hooks/useOrgModules';
@@ -45,8 +45,8 @@ export default function SignaturesList({ recordType, recordId, compact }: { reco
                 <TableBody>
                     {list.map((s) => (
                         <TableRow key={s.id}>
-                            <TableCell className="whitespace-nowrap"><PenLine size={12} className="mr-1 inline" /><strong>{s.printed_name}</strong> <span className="text-muted-foreground">({s.username})</span>
-                                {s.mfa && <ShieldCheck size={12} className="ml-1 inline text-status-good" aria-label="MFA" />}</TableCell>
+                            <TableCell className="whitespace-nowrap"><PenLine size={16} className="mr-1 inline" /><strong>{s.printed_name}</strong> <span className="text-muted-foreground">({s.username})</span>
+                                {s.mfa && <ShieldCheck size={16} className="ml-1 inline text-status-good" aria-label="MFA" />}</TableCell>
                             <TableCell><Badge variant="outline">{t(`compliance.meaning.${s.meaning}`)}</Badge></TableCell>
                             <TableCell className="whitespace-nowrap font-mono text-xs">{s.signed_at.replace('T', ' ').replace(/\.\d+Z$|Z$/, '')}</TableCell>
                             <TableCell className="whitespace-nowrap font-mono text-xs">{s.local_time} {s.time_zone}</TableCell>

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { X } from 'lucide-react';
+import { X } from '@/components/icons';
 
 import { Input } from '@/components/ui/input';
 import type { TagWithHierarchy } from '@/types/trend';
@@ -34,7 +34,7 @@ export default function TagMultiPicker({ tags, value, onChange, max }: {
                     <span key={id} className="inline-flex items-center gap-1 rounded-md border bg-muted px-2 py-0.5 text-xs font-mono">
                         {tagLabel(tags, id)}
                         <button type="button" aria-label={t('common.delete')} onClick={() => onChange(value.filter((v) => v !== id))}>
-                            <X size={12} />
+                            <X size={16} />
                         </button>
                     </span>
                 ))}

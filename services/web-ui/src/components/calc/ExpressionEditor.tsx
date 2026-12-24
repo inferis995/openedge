@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { AlertCircle, CheckCircle2, Loader2, Plus, Search } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, Plus, Search } from '@/components/icons';
 
 import { tagsApi } from '@/api/tags';
 import { tagReference, TestResult } from '@/api/calc';
@@ -116,12 +116,12 @@ export function ExpressionEditor({ id, value, onChange, test, excludeTagId, plac
                 <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
                     <PopoverTrigger asChild>
                         <Button type="button" variant="outline" size="sm" className="gap-1">
-                            <Plus size={14} /> {t('calcPage.insert_tag')}
+                            <Plus size={16} /> {t('calcPage.insert_tag')}
                         </Button>
                     </PopoverTrigger>
                     <PopoverContent className="w-[420px] p-2" align="start">
                         <div className="relative mb-2">
-                            <Search size={14} className="absolute left-2 top-3 text-muted-foreground" />
+                            <Search size={16} className="absolute left-2 top-3 text-muted-foreground" />
                             <Input autoFocus className="pl-7" value={search} placeholder={t('calcPage.search_tag')}
                                 onChange={(e) => setSearch(e.target.value)} />
                         </div>
@@ -158,18 +158,18 @@ export function ExpressionEditor({ id, value, onChange, test, excludeTagId, plac
                 ))}
             </div>
             <div className="rounded-md border bg-muted/30 p-2 text-sm min-h-[2.5rem]" aria-live="polite">
-                {busy && <span className="flex items-center gap-2 text-muted-foreground"><Loader2 size={14} className="animate-spin" /> {t('calcPage.evaluating')}</span>}
+                {busy && <span className="flex items-center gap-2 text-muted-foreground"><Loader2 size={16} className="animate-spin" /> {t('calcPage.evaluating')}</span>}
                 {!busy && error && (
                     <pre className="flex items-start gap-2 whitespace-pre-wrap font-mono text-xs text-red-500">
-                        <AlertCircle size={14} className="mt-0.5 shrink-0" />{error}
+                        <AlertCircle size={16} className="mt-0.5 shrink-0" />{error}
                     </pre>
                 )}
                 {!busy && !error && result && (
                     <div className="grid gap-1">
                         <div className="flex items-center gap-2">
                             {result.quality === 0
-                                ? <CheckCircle2 size={14} className="text-emerald-500" />
-                                : <AlertCircle size={14} className="text-amber-500" />}
+                                ? <CheckCircle2 size={16} className="text-emerald-500" />
+                                : <AlertCircle size={16} className="text-amber-500" />}
                             <span>{t('calcPage.preview_now')}</span>
                             <span className="font-mono font-semibold">
                                 {result.value === null ? '—' : result.is_bool ? String(result.value !== 0) : result.value}

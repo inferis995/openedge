@@ -1,11 +1,7 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import {
-    Activity, AlertTriangle, Bell, BellOff, ChefHat, CheckCircle2, Clock, Cpu,
-    Database, FileText, Gauge, LogIn, Mail, MessageCircle, Pencil, Radio, ShieldAlert,
-    TrendingDown, TrendingUp, UserCircle, Users, Wifi, Wrench, XCircle, ArrowUpRight, Rocket, Tv,
-} from 'lucide-react';
+import { ArrowDown, ArrowUp, ChefHat, ChevronRight, LogIn, Pencil, Tv, Wrench } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useOrgModules } from '@/hooks/useOrgModules';
@@ -13,17 +9,19 @@ import { gatewaysApi } from '@/api/gateways';
 import { sitesApi } from '@/api/sites';
 import { useNavigationStore } from '@/stores/useNavigationStore';
 import { StatusBadge } from '@/components/ui/status-badge';
-import type { StatusTone } from '@/lib/status';
+import { severityPriority, type StatusTone } from '@/lib/status';
 import { cn } from '@/lib/utils';
 
 import {
     dashboardApi, oeeApi,
     ActivityEvent, AlarmSummary, KPIWidget,
-    OEESnapshot, OEEHistoryPoint, OEEOverview, OEEProfileSnapshot, type OEESource } from '@/api/dashboard';
+    OEESnapshot, OEEOverview, type OEESource } from '@/api/dashboard';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { SeverityBadge } from '@/components/alarms/SeverityBadge';
-import { Badge } from '@/components/ui/badge';
+import { PriorityMark, type PriorityLevel } from '@/components/ui/priority-mark';
+import { MiniColumns, RangeBar } from '@/components/ui/range-bar';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import PinnedSynopticCard from '@/components/synoptics/PinnedSynopticCard';
 import { usePinnedSynoptics } from '@/hooks/usePinnedSynoptics';
 import { useTranslation } from 'react-i18next';
@@ -53,6 +51,8 @@ const KPI_DESTINATION: Record<string, string | undefined> = {
     bad_quality_1h: '/tags',
 };
 
+type Overview = NonNullable<ReturnType<typeof useDashboard>['data']>;
+
 const formatDuration = (sec: number): string => {
     if (!sec || sec < 0) return '—';
     const d = Math.floor(sec / 86400);
@@ -65,30 +65,19 @@ const formatDuration = (sec: number): string => {
 
 const formatRelative = (iso: string): string => {
     const diffSec = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
+    if (diffSec < 5) return i18n.t('dashboardPage.ago_now');
     if (diffSec < 60) return i18n.t('dashboardPage.ago_s', { n: diffSec });
     if (diffSec < 3600) return i18n.t('dashboardPage.ago_m', { n: Math.floor(diffSec / 60) });
     if (diffSec < 86400) return i18n.t('dashboardPage.ago_h', { n: Math.floor(diffSec / 3600) });
     return i18n.t('dashboardPage.ago_d', { n: Math.floor(diffSec / 86400) });
 };
 
-// The tone classes of the status tokens (--status-*), for boxes that are not a
-// StatusBadge: the same four colours in every page and in both themes.
-const TONE_BOX: Record<StatusTone, string> = {
-    good: 'border-status-good/30 bg-status-good/10 text-status-good',
-    warning: 'border-status-warning/30 bg-status-warning/10 text-status-warning',
-    critical: 'border-status-critical/30 bg-status-critical/10 text-status-critical',
-    info: 'border-status-info/30 bg-status-info/10 text-status-info',
-    neutral: 'border-border bg-muted/40 text-muted-foreground',
-};
-const TONE_TEXT: Record<StatusTone, string> = {
-    good: 'text-status-good', warning: 'text-status-warning', critical: 'text-status-critical',
-    info: 'text-status-info', neutral: 'text-muted-foreground',
-};
-const TONE_BAR: Record<StatusTone, string> = {
-    good: 'bg-status-good', warning: 'bg-status-warning', critical: 'bg-status-critical',
-    info: 'bg-status-info', neutral: 'bg-status-neutral',
-};
-const LEVEL_TONE: Record<string, StatusTone> = { critical: 'critical', high: 'critical', medium: 'warning', low: 'info' };
+const decimal = (v: number, digits: number) =>
+    v.toLocaleString(i18n.language, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+/** "gio 24": the bucket is a UTC day, read as such. */
+const dayLabel = (iso: string) => new Date(iso).toLocaleDateString(i18n.language, { weekday: 'short', timeZone: 'UTC' });
+const dayTitle = (iso: string) => new Date(iso).toLocaleDateString(i18n.language, { dateStyle: 'medium', timeZone: 'UTC' });
 
 // The server writes the KPI labels and the activity titles in Italian; the
 // page says them in the user's language from the KPI key and the event type.
@@ -103,232 +92,368 @@ const activityTitle = (e: ActivityEvent): string => {
     }
 };
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Clickable wrapper — applica hover state + cursor pointer quando c'è una
-// destinazione di drill-down. Centralizzato qui per coerenza visiva.
-// ─────────────────────────────────────────────────────────────────────────────
-const Clickable = ({
-    to, children, className = '',
-}: { to?: string; children: React.ReactNode; className?: string }) => {
-    const navigate = useNavigate();
-    if (!to) return <div className={className}>{children}</div>;
-    return (
-        <button
-            type="button"
-            onClick={() => navigate(to)}
-            className={`text-left w-full hover:bg-muted/40 hover:shadow-md transition-all cursor-pointer rounded-md ${className}`}
-        >
-            {children}
-        </button>
-    );
-};
+/** A block that opens the page behind it, when there is one. */
+const Opens = ({ to, children, className }: { to?: string; children: ReactNode; className?: string }) => (
+    to
+        ? <Link to={to} className={cn('block hover:bg-accent/60 focus-visible:-outline-offset-2', className)}>{children}</Link>
+        : <div className={className}>{children}</div>
+);
+
+const PanelLink = ({ to, children }: { to: string; children: ReactNode }) => (
+    <Link to={to} className="inline-flex shrink-0 items-center gap-0.5 text-sm font-medium text-primary hover:underline max-sm:min-h-10">
+        {children}<ChevronRight size={16} />
+    </Link>
+);
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Status bar — riga compatta sempre in alto, alto contrasto per la lettura
-// a distanza dal monitor industriale.
+// The first line of the page: is something wrong, is the plant connected, who
+// is on shift, is the system well. Four gauges of one panel, each opens its page.
 // ─────────────────────────────────────────────────────────────────────────────
-const StatusBar = ({ data }: { data: NonNullable<ReturnType<typeof useDashboard>['data']> }) => {
+const Cell = ({ to, label, children }: { to?: string; label: string; children: ReactNode }) => (
+    <Opens to={to} className="min-w-0 bg-card px-4 py-3.5 max-sm:px-3">
+        <p className="text-sm text-muted-foreground">{label}</p>
+        {children}
+    </Opens>
+);
+const Figure = ({ children, className }: { children: ReactNode; className?: string }) => (
+    <p className={cn('mt-0.5 truncate text-2xl font-semibold', className)}>{children}</p>
+);
+
+const PRIORITIES: PriorityLevel[] = [1, 2, 3, 4];
+const PRIORITY_WORD: Record<PriorityLevel, string> = { 1: 'critical', 2: 'high', 3: 'medium', 4: 'low' };
+
+/** Open alarms by priority. The rules write severities by several names (warning, medium): one count for each priority. */
+const alarmsByPriority = (byLevel: Record<string, number>): Record<PriorityLevel, number> => {
+    const n: Record<PriorityLevel, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
+    for (const [sev, count] of Object.entries(byLevel)) n[severityPriority(sev)] += count;
+    return n;
+};
+
+const StatusStrip = ({ data, withShift }: { data: Overview; withShift: boolean }) => {
     const { t } = useTranslation();
-    const navigate = useNavigate();
+    // The diagnostics belong to the server, not to an organization.
+    const seesServer = useAuthStore((s) => s.user?.role === 'admin' && !s.user?.org_id);
+    const prio = alarmsByPriority(data.alarms.active_by_level);
+    const active = data.alarms.active_total ?? PRIORITIES.reduce((a, p) => a + prio[p], 0);
+    const g = data.gateways;
+    const gateways = g.online + g.offline + g.unknown;
     const sysOk = data.system.ready && data.system.db_ok;
-    const totalGw = data.gateways.online + data.gateways.offline + data.gateways.unknown;
-    const offlineGw = data.gateways.offline;
-    const crit = data.alarms.active_by_level.critical ?? 0;
-    const high = data.alarms.active_by_level.high ?? 0;
-    const medium = data.alarms.active_by_level.medium ?? 0;
-    const low = data.alarms.active_by_level.low ?? 0;
-    const activeTotal = data.alarms.active_total ?? (crit + high + medium + low);
-
-    // Pill cliccabile — porta alla pagina di drill-down corrispondente.
-    const pill = (ok: boolean, label: string, to?: string) => (
-        <button
-            type="button"
-            onClick={() => to && navigate(to)}
-            disabled={!to}
-            className={cn('inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border transition-all',
-                to ? 'hover:shadow-sm cursor-pointer' : 'cursor-default', TONE_BOX[ok ? 'good' : 'critical'])}
-        >
-            <span aria-hidden className={cn('w-1.5 h-1.5 rounded-full', ok ? 'bg-status-good' : 'bg-status-critical animate-pulse')} />
-            {label}
-        </button>
-    );
-
-    const alarmsToneClass = TONE_BOX[crit > 0 ? 'critical' : activeTotal > 0 ? 'warning' : 'good'];
+    const shift = data.shift;
+    const totalMin = shift ? Math.max(1, Math.round((Date.parse(shift.ends_at) - Date.parse(shift.started_at)) / 60_000)) : 1;
 
     return (
-        <div className="flex flex-wrap items-center gap-3 px-4 py-3 rounded-md border bg-card">
-            {pill(sysOk, sysOk ? t('dashboardPage.system_ok') : t('dashboardPage.system_error'), '/diagnostics')}
-            <button
-                type="button"
-                onClick={() => navigate('/diagnostics')}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border border-border bg-background hover:shadow-sm cursor-pointer transition-all">
-                <Activity size={12} /> {t('dashboardPage.uptime', { value: formatDuration(data.system.api_uptime_sec) })}
-            </button>
-            <button
-                type="button"
-                onClick={() => navigate('/alarms')}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border hover:shadow-sm cursor-pointer transition-all ${alarmsToneClass}`}>
-                <Bell size={12} />
-                {activeTotal > 0 ? t('dashboardPage.n_active', { count: activeTotal }) : t('dashboardPage.no_active_alarms')}
-            </button>
-            <button
-                type="button"
-                onClick={() => navigate('/gateways')}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border hover:shadow-sm cursor-pointer transition-all ${
-                    offlineGw > 0 ? TONE_BOX.critical : 'border-border text-foreground bg-background'
-                }`}>
-                <Wifi size={12} /> {totalGw > 0 ? t('dashboardPage.gateways_online', { online: data.gateways.online, total: totalGw }) : t('dashboardPage.no_gateways')}
-            </button>
-            <span className="ml-auto text-xs text-muted-foreground">
-                {t('dashboardPage.updated', { when: formatRelative(data.generated_at) })}
-            </span>
-        </div>
-    );
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
-// KPI card — il widget "professionale intuitivo": numero grande, etichetta,
-// freccia colorata + delta % vs periodo precedente. Stesso layout per tutti i
-// KPI così l'occhio si abitua a leggere in 1s.
-// ─────────────────────────────────────────────────────────────────────────────
-const KPICard = ({ k }: { k: KPIWidget }) => {
-    const { t } = useTranslation();
-    const isImprovement =
-        (k.trend === 'up'   && k.good_when === 'up')   ||
-        (k.trend === 'down' && k.good_when === 'down');
-    const isWorsening =
-        (k.trend === 'up'   && k.good_when === 'down') ||
-        (k.trend === 'down' && k.good_when === 'up');
-
-    const trendColor = TONE_TEXT[isImprovement ? 'good' : isWorsening ? 'critical' : 'neutral'];
-    const Arrow = k.trend === 'up' ? TrendingUp : k.trend === 'down' ? TrendingDown : null;
-
-    const valueStr = Number.isInteger(k.value) ? k.value.toString() : k.value.toFixed(2);
-    const destination = KPI_DESTINATION[k.key];
-
-    // Colore del valore principale: target_met (se definito) prende
-    // precedenza sul trend. Se nessun target è configurato, il valore
-    // resta neutro (foreground) e si lascia parlare solo la freccia trend.
-    const valueColor = k.target_met === true
-        ? TONE_TEXT.good
-        : k.target_met === false
-        ? TONE_TEXT.critical
-        : 'text-foreground';
-
-    // Label del target: ≤ N (good_when=down) / ≥ N (good_when=up).
-    const targetLabel = k.target !== undefined
-        ? `${k.good_when === 'down' ? '≤' : '≥'} ${k.target}${k.unit}`
-        : null;
-
-    return (
-        <Clickable to={destination}>
-            <Card className="border-border h-full">
-                <CardContent className="p-4 space-y-2">
-                    <div className="flex items-center justify-between">
-                        <p className="text-xs text-muted-foreground font-medium">{kpiLabel(k)}</p>
-                        {destination && <ArrowUpRight size={12} className="text-muted-foreground opacity-60" />}
-                    </div>
-                    <div className="flex items-baseline gap-2">
-                        <span className={`text-3xl font-bold tracking-tight ${valueColor}`}>{valueStr}</span>
-                        {k.unit && <span className="text-sm text-muted-foreground">{k.unit}</span>}
-                    </div>
-                    <div className="flex items-center justify-between text-xs">
-                        {Arrow ? (
-                            <div className={`flex items-center gap-1 ${trendColor}`}>
-                                <Arrow size={12} />
-                                <span>{Math.abs(k.delta_pct).toFixed(0)}%</span>
-                            </div>
-                        ) : <span className="text-muted-foreground">—</span>}
-                        {targetLabel && (
-                            <span className={`tabular-nums ${k.target_met ? TONE_TEXT.good : TONE_TEXT.critical}`}>
-                                {t('dashboardPage.target', { value: targetLabel })}
+        <Card className={cn('grid grid-cols-2 gap-px overflow-hidden bg-border', withShift ? 'xl:grid-cols-4' : 'xl:grid-cols-3')}>
+            <Cell to="/alarms" label={t('dashboardPage.active_alarms')}>
+                <Figure>{active}</Figure>
+                <div className="mt-1.5 flex h-5 items-center gap-3.5 text-sm">
+                    {active === 0
+                        ? <span className="text-muted-foreground">{t('dashboardPage.no_active_alarms')}</span>
+                        : PRIORITIES.filter((p) => prio[p] > 0).map((p) => (
+                            <span key={p} className="inline-flex items-center gap-1.5 font-medium">
+                                <PriorityMark level={p} label={t(`alarmsPage.severity_${PRIORITY_WORD[p]}`)} />{prio[p]}
                             </span>
-                        )}
-                    </div>
-                </CardContent>
-            </Card>
-        </Clickable>
+                        ))}
+                </div>
+            </Cell>
+            <Cell to="/gateways" label={t('dashboardPage.gateways_connected')}>
+                <Figure>{gateways > 0 ? t('dashboardPage.n_of_m', { n: g.online, m: gateways }) : '—'}</Figure>
+                <div className="mt-1.5 flex h-5 items-center text-sm text-muted-foreground">
+                    {gateways === 0 ? t('dashboardPage.no_gateways')
+                        : g.offline > 0
+                            ? <StatusBadge tone="critical" className="min-w-0"><span className="truncate">{(g.offline_list ?? []).map((x) => x.name).join(', ') || t('dashboardPage.n_not_answering', { count: g.offline })}</span></StatusBadge>
+                            : g.unknown > 0 ? <StatusBadge tone="neutral">{t('dashboardPage.n_no_data', { count: g.unknown })}</StatusBadge>
+                                : <StatusBadge tone="good">{t('dashboardPage.all_answering')}</StatusBadge>}
+                </div>
+            </Cell>
+            {withShift && (
+                <Cell to="/shifts" label={t('coreDash.current_shift')}>
+                    {shift ? (
+                        <>
+                            <Figure>{shift.name}</Figure>
+                            <RangeBar value={totalMin - shift.time_left_min} max={totalMin} className="mt-2.5 h-1.5" />
+                            <div className="mt-1.5 flex justify-between gap-2 text-xs text-muted-foreground">
+                                <span className="whitespace-nowrap">{hhmm(shift.started_at)}–{hhmm(shift.ends_at)}</span>
+                                <span className="truncate" title={shift.operators.join(', ')}>
+                                    {shift.operators.length > 0 ? shift.operators.join(', ') : t('dashboardPage.no_operators')}
+                                </span>
+                            </div>
+                        </>
+                    ) : (
+                        <>
+                            <Figure className="text-muted-foreground">—</Figure>
+                            <p className="mt-1.5 text-sm text-muted-foreground">{t('dashboardPage.no_shift')}</p>
+                        </>
+                    )}
+                </Cell>
+            )}
+            <Cell to={seesServer ? '/settings/system/diagnostics' : undefined} label={t('coreDash.system_health')}>
+                <Figure>{sysOk ? t('dashboardPage.system_ok') : t('dashboardPage.system_error')}</Figure>
+                <div className="mt-1.5 flex h-5 items-center text-sm text-muted-foreground">
+                    {sysOk
+                        ? <StatusBadge tone="good">{t('dashboardPage.uptime', { value: formatDuration(data.system.api_uptime_sec) })}</StatusBadge>
+                        : <StatusBadge tone="critical">{t(data.system.db_ok ? 'dashboardPage.not_ready' : 'dashboardPage.db_down')}</StatusBadge>}
+                </div>
+            </Cell>
+        </Card>
     );
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Sparkline allarmi 7gg — SVG manuale (no library). Pochi punti, basta.
+// OEE — one row per line, the total on top: where it is, where it should be
+// (the notch), and which of the three factors holds it back. A bar stays grey
+// on target and turns amber under it; red is for alarms.
 // ─────────────────────────────────────────────────────────────────────────────
-const AlarmsSparkline = ({ data }: { data: { count: number }[] }) => {
-    if (!data.length) return null;
-    const max = Math.max(1, ...data.map((d) => d.count));
-    const w = 140, h = 36, step = w / (data.length - 1 || 1);
-    const points = data.map((d, i) => {
-        const x = i * step;
-        const y = h - (d.count / max) * (h - 4) - 2;
-        return `${x},${y}`;
-    }).join(' ');
-    return (
-        <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-9">
-            <polyline fill="none" stroke="currentColor" strokeWidth="1.5" points={points} className="text-primary" />
-            <polyline fill="currentColor" opacity="0.1" points={`0,${h} ${points} ${w},${h}`} className="text-primary" />
-        </svg>
-    );
+const WORLD_CLASS = 85; // ISO 22400 reference, used when no target is set
+const oeeTone = (o: OEESnapshot): StatusTone => (o.oee >= (o.target ?? 65) ? 'neutral' : 'warning');
+
+/** The factor that costs the most, when something is lost at all. */
+const worstFactor = (o: OEESnapshot): 'availability' | 'performance' | 'quality' | null => {
+    const f = (['availability', 'performance', 'quality'] as const).filter((k) => o[`${k}_source`] !== 'none');
+    const low = f.sort((a, b) => o[a] - o[b])[0];
+    return low && o[low] < 95 ? low : null;
 };
 
-const AlarmsCard = ({ data }: { data: NonNullable<ReturnType<typeof useDashboard>['data']> }) => {
+const Factor = ({ value, source, worst }: { value: number; source: OEESource; worst: boolean }) => {
     const { t } = useTranslation();
-    const a = data.alarms;
+    // Not measured: the 100 behind it is a neutral factor, not a reading.
+    if (source === 'none') return <span className="text-muted-foreground" title={t('dashboardPage.source_none_hint')}>{t('dashboardPage.source_none')}</span>;
+    return (
+        <span className={cn(worst ? 'font-semibold' : 'text-muted-foreground')} title={source === 'fallback' ? t('dashboardPage.source_auto_hint') : undefined}>
+            {decimal(value, 0)}%{source === 'fallback' && <span className="font-normal text-muted-foreground"> {t('dashboardPage.source_auto')}</span>}
+        </span>
+    );
+};
+
+interface OEELine { key: string; name: string; area?: string; o: OEESnapshot; total?: boolean }
+
+const OEEFigure = ({ o, className }: { o: OEESnapshot; className?: string }) => (
+    <span className={cn('font-semibold', className)}>{decimal(o.oee, 1)}<span className="ml-0.5 text-[0.7em] font-medium text-muted-foreground">%</span></span>
+);
+
+const OEEPanel = ({ overview }: { overview: OEEOverview }) => {
+    const { t } = useTranslation();
+    const profiles = overview.mode === 'profiles' ? overview.profiles ?? [] : [];
+    const total = overview.mode === 'legacy' ? overview.legacy : overview.rollup;
+    const { data: history } = useQuery({
+        queryKey: ['oee-history'],
+        queryFn: oeeApi.history,
+        refetchInterval: 5 * 60_000,
+        placeholderData: (prev) => prev,
+    });
+    if (!total && profiles.length === 0) return null;
+
+    const lines: OEELine[] = [
+        ...(total ? [{ key: 'total', name: profiles.length > 0 ? t('dashboardPage.oee_overall') : t('dashboardPage.oee_plant'), o: total, total: true }] : []),
+        ...profiles.map((p) => ({ key: String(p.profile_id), name: p.name, area: p.area_name, o: p.snapshot })),
+    ];
+    const windowMin = lines[0].o.window_minutes;
+    const windowH = windowMin / 60;
+    const target = total?.target;
+    const estimated = overview.mode === 'legacy' && !!total
+        && [total.availability_source, total.performance_source, total.quality_source].every((s) => s !== 'tag');
+
     return (
         <Card>
-            <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
-                <CardTitle className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
-                    <ShieldAlert size={14} /> {t('dashboardPage.active_alarms')}
-                </CardTitle>
-                <span className="text-xs text-muted-foreground">{t('dashboardPage.fired_24h', { count: a.last_24h_fired })}</span>
+            <CardHeader className="flex-row items-center justify-between gap-3 space-y-0">
+                <CardTitle>{t('dashboardPage.oee_title', { count: windowH, hours: windowH.toLocaleString(i18n.language, { maximumFractionDigits: 1 }) })}</CardTitle>
+                <PanelLink to="/oee-profiles">{t('dashboardPage.oee_configure')}</PanelLink>
             </CardHeader>
-            <CardContent className="space-y-3">
-                <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-                    {(['critical', 'high', 'medium', 'low'] as const).map((sev) => {
-                        const n = a.active_by_level[sev] ?? 0;
-                        // A level with nothing active stays grey: colour only where there is something.
-                        return (
-                            <div key={sev} className={cn('rounded-lg border p-2.5', TONE_BOX[n > 0 ? LEVEL_TONE[sev] : 'neutral'])}>
-                                <p className="text-2xl font-semibold tabular-nums leading-none">{n}</p>
-                                <p className="mt-1 text-xs capitalize">{t(`alarmsPage.severity_${sev}`)}</p>
-                            </div>
-                        );
-                    })}
-                </div>
+            <CardContent className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
                 <div>
-                    <p className="text-xs text-muted-foreground mb-1">{t('dashboardPage.trend_7d')}</p>
-                    <AlarmsSparkline data={a.trend_7d} />
+                    {/* A table where there is room for one, blocks on a phone. */}
+                    <div className="hidden sm:block">
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>{t('dashboardPage.oee_line')}</TableHead>
+                                <TableHead className="pr-0">OEE</TableHead>
+                                <TableHead className="w-[38%]" aria-hidden />
+                                <TableHead className="text-right">{t('dashboardPage.availability')}</TableHead>
+                                <TableHead className="text-right">{t('dashboardPage.performance')}</TableHead>
+                                <TableHead className="text-right">{t('dashboardPage.quality')}</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {lines.map((l) => {
+                                const worst = worstFactor(l.o);
+                                return (
+                                    <TableRow key={l.key}>
+                                        <TableCell>
+                                            <div className={cn('font-medium', l.total && 'font-semibold')}>{l.name}</div>
+                                            {l.area && <div className="text-xs text-muted-foreground">{l.area}</div>}
+                                        </TableCell>
+                                        {l.o.unplanned
+                                            ? <TableCell colSpan={5} className="text-muted-foreground">{t('dashboardPage.off_shift')}</TableCell>
+                                            : (
+                                                <>
+                                                    <TableCell className="whitespace-nowrap pr-0"><OEEFigure o={l.o} className={l.total ? 'text-2xl' : 'text-lg'} /></TableCell>
+                                                    <TableCell><RangeBar value={l.o.oee} target={l.o.target ?? WORLD_CLASS} tone={oeeTone(l.o)} label={`OEE ${l.name}`} className={l.total ? 'h-3' : undefined} /></TableCell>
+                                                    {(['availability', 'performance', 'quality'] as const).map((k) => (
+                                                        <TableCell key={k} className="text-right"><Factor value={l.o[k]} source={l.o[`${k}_source`]} worst={worst === k} /></TableCell>
+                                                    ))}
+                                                </>
+                                            )}
+                                    </TableRow>
+                                );
+                            })}
+                        </TableBody>
+                    </Table>
+                    </div>
+                    <ul className="divide-y sm:hidden">
+                        {lines.map((l) => {
+                            const worst = worstFactor(l.o);
+                            return (
+                                <li key={l.key} className="py-3 first:pt-0 last:pb-0">
+                                    <div className="flex items-baseline justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <p className={cn('truncate font-medium', l.total && 'text-base font-semibold')}>{l.name}</p>
+                                            {l.area && <p className="truncate text-xs text-muted-foreground">{l.area}</p>}
+                                        </div>
+                                        {!l.o.unplanned && <OEEFigure o={l.o} className={l.total ? 'text-3xl' : 'text-xl'} />}
+                                    </div>
+                                    {l.o.unplanned
+                                        ? <p className="mt-1 text-sm text-muted-foreground">{t('dashboardPage.off_shift')}</p>
+                                        : (
+                                            <>
+                                                <RangeBar value={l.o.oee} target={l.o.target ?? WORLD_CLASS} tone={oeeTone(l.o)} label={`OEE ${l.name}`} className="my-2.5" />
+                                                <dl className="grid grid-cols-3 gap-2 text-sm">
+                                                    {(['availability', 'performance', 'quality'] as const).map((k) => (
+                                                        <div key={k}>
+                                                            <dt className="truncate text-xs text-muted-foreground">{t(`dashboardPage.${k}`)}</dt>
+                                                            <dd><Factor value={l.o[k]} source={l.o[`${k}_source`]} worst={worst === k} /></dd>
+                                                        </div>
+                                                    ))}
+                                                </dl>
+                                            </>
+                                        )}
+                                </li>
+                            );
+                        })}
+                    </ul>
+                    <p className="mt-3 text-xs text-muted-foreground">
+                        {target !== undefined
+                            ? t('dashboardPage.oee_notch_target', { value: decimal(target, 0) })
+                            : t('dashboardPage.oee_notch_reference', { value: WORLD_CLASS })}
+                    </p>
+                    {estimated && (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                            {t('dashboardPage.nudge_before')} <Link to="/oee-profiles" className="font-medium text-primary underline underline-offset-2">{t('nav.oee_profiles')}</Link> {t('dashboardPage.nudge_after')}
+                        </p>
+                    )}
+                </div>
+                <div className="xl:border-l xl:pl-6">
+                    <p className="mb-2 text-sm font-medium">{t('dashboardPage.last_7_days')}</p>
+                    <MiniColumns
+                        height={112} max={100} target={target ?? WORLD_CLASS}
+                        format={(v) => decimal(v, 0)}
+                        items={(history ?? []).map((d) => ({
+                            key: d.bucket, label: dayLabel(d.bucket), value: d.unplanned ? null : d.oee,
+                            title: `${dayTitle(d.bucket)}: ${d.unplanned ? t('dashboardPage.off_shift') : `${decimal(d.oee, 1)}%`}`,
+                        }))}
+                    />
+                    {total && (total.critical_downtime_min > 0 || !!total.pieces_produced || !!total.pieces_good) && (
+                        <dl className="mt-4 space-y-1 text-sm">
+                            {total.critical_downtime_min > 0 && <Pair label={t('dashboardPage.critical_downtime')}>{decimal(total.critical_downtime_min, 0)} min</Pair>}
+                            {!!total.pieces_produced && <Pair label={t('dashboardPage.pieces_produced')}>{decimal(total.pieces_produced, 0)}</Pair>}
+                            {!!total.pieces_good && <Pair label={t('dashboardPage.pieces_good')}>{decimal(total.pieces_good, 0)}</Pair>}
+                        </dl>
+                    )}
                 </div>
             </CardContent>
         </Card>
     );
 };
 
-const OperationsCard = ({ data }: { data: NonNullable<ReturnType<typeof useDashboard>['data']> }) => {
+const Pair = ({ label, children }: { label: ReactNode; children: ReactNode }) => (
+    <div className="flex items-baseline justify-between gap-3">
+        <dt className="text-muted-foreground">{label}</dt>
+        <dd className="text-right font-medium">{children}</dd>
+    </div>
+);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// KPIs — a strip of gauges. The figure is black while it is on target.
+// ─────────────────────────────────────────────────────────────────────────────
+const KPICell = ({ k }: { k: KPIWidget }) => {
     const { t } = useTranslation();
-    const o = data.operations;
-    const row = (icon: React.ReactNode, label: string, value: React.ReactNode) => (
-        <div className="flex items-center justify-between text-sm py-1.5">
-            <span className="flex items-center gap-2 text-muted-foreground">{icon} {label}</span>
-            <span>{value}</span>
-        </div>
+    const good = k.trend === k.good_when;
+    const judged = k.good_when === 'up' || k.good_when === 'down';
+    const Arrow = k.trend === 'up' ? ArrowUp : k.trend === 'down' ? ArrowDown : null;
+    const missed = k.target_met === false;
+    const value = decimal(k.value, Number.isInteger(k.value) ? 0 : 2);
+    return (
+        <Opens to={KPI_DESTINATION[k.key]} className="flex flex-col bg-card px-4 py-3">
+            <p className="text-sm leading-snug text-muted-foreground">{kpiLabel(k)}</p>
+            <p className="mt-auto flex items-baseline gap-2 pt-1.5">
+                <span className={cn('text-2xl font-semibold', missed && (k.key === 'open_critical' ? 'text-status-critical' : 'text-status-warning'))}>
+                    {value}{k.unit && <span className="ml-0.5 text-sm font-medium text-muted-foreground">{k.unit}</span>}
+                </span>
+                {Arrow && (
+                    <span className={cn('inline-flex items-center gap-0.5 text-xs', judged && !good ? 'text-status-warning' : 'text-muted-foreground')}
+                        title={t('dashboardPage.vs_previous')}>
+                        <Arrow size={16} />{Math.abs(k.delta_pct).toFixed(0)}%
+                    </span>
+                )}
+            </p>
+            <p className="mt-0.5 h-[1.125rem] text-xs text-muted-foreground">
+                {k.target !== undefined && judged && !(k.good_when === 'up' && k.target === 0)
+                    && t(k.good_when === 'down' ? 'dashboardPage.target_max' : 'dashboardPage.target_min', { value: `${decimal(k.target, Number.isInteger(k.target) ? 0 : 2)}${k.unit}` })}
+            </p>
+        </Opens>
     );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+const RecentAlarmsCard = ({ alarms }: { alarms: AlarmSummary[] }) => {
+    const { t } = useTranslation();
+    return (
+        <Card className="flex flex-col">
+            <CardHeader className="flex-row items-center justify-between gap-3 space-y-0">
+                <CardTitle>{t('dashboardPage.latest_alarms')}</CardTitle>
+                <PanelLink to="/alarms">{t('dashboardPage.all_alarms')}</PanelLink>
+            </CardHeader>
+            {alarms.length === 0
+                ? <CardContent className="text-sm text-muted-foreground">{t('dashboardPage.no_recent_alarms')}</CardContent>
+                : (
+                    <ul className="divide-y border-t">
+                        {alarms.map((a) => {
+                            const open = a.status !== 'CLEARED';
+                            return (
+                                <li key={a.id}>
+                                    <Opens to="/alarms" className="flex items-center gap-3 px-4 py-2.5">
+                                        <SeverityBadge severity={a.severity} active={open} className="w-24 shrink-0" />
+                                        <div className="min-w-0 flex-1">
+                                            <p className={cn('truncate', open ? 'font-medium' : 'text-muted-foreground')}>{a.message || a.tag_alias || t('dashboardPage.alarm_n', { id: a.id })}</p>
+                                            <p className="truncate text-xs text-muted-foreground">{[a.tag_alias, a.gateway_name].filter(Boolean).join(', ')}</p>
+                                        </div>
+                                        <div className="shrink-0 text-right text-xs text-muted-foreground">
+                                            <p>{formatRelative(a.trigger_time)}</p>
+                                            <p>{t(open ? 'dashboardPage.alarm_open' : 'dashboardPage.alarm_over')}</p>
+                                        </div>
+                                    </Opens>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                )}
+        </Card>
+    );
+};
+
+const AlarmsWeekCard = ({ data }: { data: Overview }) => {
+    const { t } = useTranslation();
+    const a = data.alarms;
     return (
         <Card>
-            <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
-                    <Activity size={14} /> {t('dashboardPage.operations_24h')}
-                </CardTitle>
-            </CardHeader>
-            <CardContent className="divide-y divide-border">
-                {row(<ChefHat size={14} />, t('dashboardPage.recipe_loads'), <span className="tabular-nums">{o.recipe_loads_24h}</span>)}
-                {row(<Pencil size={14} />, t('dashboardPage.plc_writes'), <span className="tabular-nums">{o.writes_24h}</span>)}
-                {row(<LogIn size={14} />, t('dashboardPage.logins'), <span className="tabular-nums">{o.logins_24h}</span>)}
-                {row(<Mail size={14} />, t('dashboardPage.email_alerts'),
-                    <StatusBadge tone={o.notif_email_enabled ? 'good' : 'neutral'}>{t(o.notif_email_enabled ? 'coreDash.on' : 'coreDash.off')}</StatusBadge>)}
-                {row(<MessageCircle size={14} />, t('dashboardPage.telegram_alerts'),
-                    <StatusBadge tone={o.notif_telegram_enabled ? 'good' : 'neutral'}>{t(o.notif_telegram_enabled ? 'coreDash.on' : 'coreDash.off')}</StatusBadge>)}
-                {row(<BellOff size={14} />, t('dashboardPage.min_severity'), <span className="text-xs">{t(`alarmsPage.severity_${o.notif_min_severity}`, { defaultValue: o.notif_min_severity })}</span>)}
+            <CardHeader><CardTitle>{t('dashboardPage.alarms_7d')}</CardTitle></CardHeader>
+            <CardContent>
+                <MiniColumns height={128} items={a.trend_7d.map((d) => ({
+                    key: d.bucket, label: dayLabel(d.bucket), value: d.count, title: `${dayTitle(d.bucket)}: ${d.count}`,
+                }))} />
+                <dl className="mt-4 space-y-1 text-sm">
+                    <Pair label={t('dashboardPage.last_24h')}>{a.last_24h_fired}</Pair>
+                    {data.shift && <Pair label={t('dashboardPage.alarms_this_shift')}>{data.shift.alarms_this_shift}</Pair>}
+                </dl>
             </CardContent>
         </Card>
     );
@@ -342,469 +467,57 @@ const ACTIVITY_DESTINATION: Record<string, string | undefined> = {
     login: undefined,
 };
 
-const ActivityRow = ({ e }: { e: ActivityEvent }) => {
-    const icon: Record<string, React.ReactNode> = {
-        alarm:  <AlertTriangle size={14} className={TONE_TEXT[e.severity ? (LEVEL_TONE[e.severity.toLowerCase()] ?? 'warning') : 'warning']} />,
-        recipe: <ChefHat       size={14} className="text-muted-foreground" />,
-        write:  <Pencil        size={14} className={TONE_TEXT.info} />,
-        login:  <LogIn         size={14} className="text-muted-foreground" />,
-    };
-    return (
-        <Clickable to={ACTIVITY_DESTINATION[e.type]} className="block">
-            <div className="flex items-start gap-3 py-2 px-1 text-sm">
-                <div className="mt-0.5">{icon[e.type] ?? <Radio size={14} />}</div>
-                <div className="flex-1 min-w-0">
-                    <p className="truncate">{activityTitle(e)}</p>
-                    {e.details && <p className="text-xs text-muted-foreground truncate">{e.details}</p>}
-                </div>
-                <span className="text-xs text-muted-foreground whitespace-nowrap">{formatRelative(e.timestamp)}</span>
-            </div>
-        </Clickable>
-    );
+const ActivityMark = ({ e }: { e: ActivityEvent }) => {
+    if (e.type === 'alarm') return <PriorityMark level={severityPriority(e.severity)} className="size-4" />;
+    const Icon = e.type === 'recipe' ? ChefHat : e.type === 'login' ? LogIn : Pencil;
+    return <Icon size={16} className="shrink-0 text-muted-foreground" />;
 };
 
 const ActivityCard = ({ events }: { events: ActivityEvent[] }) => {
     const { t } = useTranslation();
     return (
-        <Card>
-            <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
-                    <Activity size={14} /> {t('dashboardPage.recent_activity')}
-                </CardTitle>
-            </CardHeader>
-            <CardContent className="divide-y divide-border max-h-96 overflow-auto">
-                {events.length === 0
-                    ? <p className="text-sm text-muted-foreground py-6 text-center">{t('dashboardPage.no_recent_activity')}</p>
-                    : events.map((e, i) => <ActivityRow key={i} e={e} />)}
-            </CardContent>
-        </Card>
-    );
-};
-
-const RecentAlarmsCard = ({ alarms }: { alarms: AlarmSummary[] }) => {
-    const { t } = useTranslation();
-    const navigate = useNavigate();
-    return (
-        <Card>
-            <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
-                <CardTitle className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
-                    <ShieldAlert size={14} /> {t('dashboardPage.latest_alarms')}
-                </CardTitle>
-                <button onClick={() => navigate('/alarms')}
-                    className="text-xs text-primary hover:underline flex items-center gap-1">
-                    {t('dashboardPage.all')} <ArrowUpRight size={12} />
-                </button>
-            </CardHeader>
-            <CardContent className="divide-y divide-border">
-                {alarms.length === 0
-                    ? <p className="text-sm text-muted-foreground py-6 text-center">{t('dashboardPage.no_recent_alarms')}</p>
-                    : alarms.map((a) => (
-                        <Clickable to="/alarms" key={a.id}>
-                            <div className="py-2 px-1 text-sm">
-                                <div className="flex items-center gap-2">
-                                    <SeverityBadge severity={a.severity} className="shrink-0" />
-                                    <span className="truncate">{a.tag_alias || a.message || t('dashboardPage.alarm_n', { id: a.id })}</span>
-                                    <span className="ml-auto text-xs text-muted-foreground">{formatRelative(a.trigger_time)}</span>
-                                </div>
-                                {a.gateway_name && <p className="text-xs text-muted-foreground mt-0.5 ml-1">{a.gateway_name}</p>}
-                            </div>
-                        </Clickable>
-                    ))}
-            </CardContent>
-        </Card>
-    );
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Shift card — turno corrente con countdown e operatori in servizio.
-// Card grande in alto perché è la prima cosa che l'operatore deve vedere
-// quando apre la dashboard ("sono nel mio turno? quanto manca? chi è con me?").
-// ─────────────────────────────────────────────────────────────────────────────
-const ShiftCard = ({ data }: { data: NonNullable<ReturnType<typeof useDashboard>['data']> }) => {
-    const { t } = useTranslation();
-    if (!data.shift) {
-        return (
-            <Card className="border-dashed">
-                <CardHeader className="pb-2">
-                    <CardTitle className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
-                        <Clock size={14} /> {t('coreDash.current_shift')}
-                    </CardTitle>
-                </CardHeader>
-                <CardContent className="text-sm text-muted-foreground py-4 text-center">
-                    {t('dashboardPage.no_shift')}
-                </CardContent>
-            </Card>
-        );
-    }
-    const s = data.shift;
-    const totalMin = Math.max(1, Math.round((new Date(s.ends_at).getTime() - new Date(s.started_at).getTime()) / 60_000));
-    const passedMin = Math.max(0, totalMin - s.time_left_min);
-    const progress = Math.min(100, Math.round((passedMin / totalMin) * 100));
-    const leftHours = Math.floor(s.time_left_min / 60);
-    const leftMins = s.time_left_min % 60;
-    const leftLabel = leftHours > 0 ? `${leftHours}h ${leftMins}m` : `${leftMins}m`;
-
-    return (
-        <Card>
-            <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
-                <CardTitle className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
-                    <Clock size={14} /> {t('coreDash.current_shift')}
-                </CardTitle>
-                <StatusBadge tone="good">{t('dashboardPage.in_progress')}</StatusBadge>
-            </CardHeader>
-            <CardContent className="space-y-3">
-                <div className="flex items-baseline justify-between">
-                    <span className="text-xl font-bold tracking-tight">{s.name}</span>
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                        {hhmm(s.started_at)}–{hhmm(s.ends_at)}
-                    </span>
-                </div>
-                {/* progress bar */}
-                <div className="space-y-1">
-                    <div className="w-full h-2 bg-muted rounded">
-                        <div className="h-2 rounded bg-primary" style={{ width: `${progress}%` }} />
-                    </div>
-                    <div className="flex justify-between text-xs text-muted-foreground">
-                        <span>{t('dashboardPage.shift_progress', { pct: progress })}</span>
-                        <span>{t('dashboardPage.time_left', { value: leftLabel })}</span>
-                    </div>
-                </div>
-                <div className="flex items-center gap-2 text-sm">
-                    <Users size={14} className="text-muted-foreground" />
-                    {s.operators.length === 0
-                        ? <span className="text-muted-foreground">{t('dashboardPage.no_operators')}</span>
-                        : s.operators.map((u) => (
-                            <span key={u} className="inline-flex items-center gap-1">
-                                <UserCircle size={14} /> {u}
-                            </span>
+        <Card className="flex flex-col">
+            <CardHeader><CardTitle>{t('dashboardPage.recent_activity')}</CardTitle></CardHeader>
+            {events.length === 0
+                ? <CardContent className="text-sm text-muted-foreground">{t('dashboardPage.no_recent_activity')}</CardContent>
+                : (
+                    <ul className="max-h-72 divide-y overflow-auto border-t">
+                        {events.map((e, i) => (
+                            <li key={i}>
+                                <Opens to={ACTIVITY_DESTINATION[e.type]} className="flex items-center gap-3 px-4 py-2 text-sm">
+                                    <ActivityMark e={e} />
+                                    <span className="min-w-0 flex-1 truncate">
+                                        <span>{activityTitle(e)}</span>
+                                        {e.details && e.type !== 'alarm' && <span className="text-muted-foreground">, {e.details}</span>}
+                                    </span>
+                                    <span className="shrink-0 text-xs text-muted-foreground">{formatRelative(e.timestamp)}</span>
+                                </Opens>
+                            </li>
                         ))}
-                </div>
-                <div className="flex items-center justify-between text-xs pt-1 border-t">
-                    <span className="text-muted-foreground">{t('dashboardPage.alarms_this_shift')}</span>
-                    <span className={`font-semibold ${TONE_TEXT[s.alarms_this_shift > 0 ? 'warning' : 'good']}`}>
-                        {s.alarms_this_shift}
-                    </span>
-                </div>
-            </CardContent>
+                    </ul>
+                )}
         </Card>
     );
 };
 
-const SystemCard = ({ data }: { data: NonNullable<ReturnType<typeof useDashboard>['data']> }) => {
+const OperationsCard = ({ data }: { data: Overview }) => {
     const { t } = useTranslation();
-    const s = data.system;
-    const dot = (ok: boolean) => (
-        <span aria-hidden className={`inline-block w-2 h-2 rounded-full ${ok ? 'bg-status-good' : 'bg-status-critical'}`} />
-    );
+    const o = data.operations;
+    const onOff = (on: boolean) => <StatusBadge tone={on ? 'good' : 'neutral'}>{t(on ? 'coreDash.on' : 'coreDash.off')}</StatusBadge>;
     return (
         <Card>
-            <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
-                    <Cpu size={14} /> {t('coreDash.system_health')}
-                </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-sm">
-                <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-2 text-muted-foreground">
-                        {dot(s.db_ok)} <Database size={14} /> Postgres
-                    </span>
-                    <span className={TONE_TEXT[s.db_ok ? 'good' : 'critical']}>
-                        {s.db_ok ? <CheckCircle2 size={16} aria-label={t('common.yes')} /> : <XCircle size={16} aria-label={t('common.no')} />}
-                    </span>
-                </div>
-                <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-2 text-muted-foreground">
-                        {dot(s.ready)} <Activity size={14} /> {t('dashboardPage.ready')}
-                    </span>
-                    <span className={TONE_TEXT[s.ready ? 'good' : 'critical']}>{s.ready ? t('common.yes') : t('common.no')}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-2 text-muted-foreground">
-                        <FileText size={14} /> {t('dashboardPage.api_uptime')}
-                    </span>
-                    <span className="tabular-nums text-xs">{formatDuration(s.api_uptime_sec)}</span>
-                </div>
-            </CardContent>
-        </Card>
-    );
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
-// OEE card — la "lampante" del cruscotto. ISO 22400 dice: 85%+ world-class,
-// 60-85% accettabile, <60% problemi. Coloriamo l'OEE in base a queste fasce
-// e mostriamo le tre componenti A/P/Q come barre con il proprio numerino.
-// La sparkline 7g sotto la card è caricata via /api/oee/history (separato dal
-// dashboard overview per non pesare ogni 30s su 7 calcoli OEE giornalieri).
-// ─────────────────────────────────────────────────────────────────────────────
-const oeeTone = (v: number): StatusTone => (v >= 85 ? 'good' : v >= 65 ? 'info' : v >= 40 ? 'warning' : 'critical');
-const oeeBand = (v: number): { tone: string; ring: string; label: string } => {
-    const tone = oeeTone(v);
-    const label = { good: 'band_world_class', info: 'band_typical', warning: 'band_improve', critical: 'band_critical', neutral: 'band_critical' }[tone];
-    return { tone: TONE_TEXT[tone], ring: TONE_BOX[tone].replace(/text-\S+/, ''), label: i18n.t(`dashboardPage.${label}`) };
-};
-
-const OEEHistorySpark = ({ data }: { data: OEEHistoryPoint[] }) => {
-    if (!data.length) return null;
-    const max = 100;
-    const w = 280, h = 48, step = w / (data.length - 1 || 1);
-    // A day with no shift has no OEE: the line breaks there instead of
-    // dropping to 0.
-    const segments: string[][] = [[]];
-    data.forEach((d, i) => {
-        if (d.unplanned) {
-            if (segments[segments.length - 1].length) segments.push([]);
-            return;
-        }
-        const y = h - (d.oee / max) * (h - 4) - 2;
-        segments[segments.length - 1].push(`${i * step},${y}`);
-    });
-    return (
-        <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-12">
-            {/* Riferimento 85% (world-class) */}
-            <line x1="0" y1={h - 0.85 * (h - 4) - 2} x2={w} y2={h - 0.85 * (h - 4) - 2}
-                  stroke="currentColor" strokeWidth="0.5" strokeDasharray="2,2" className="text-status-good/40" />
-            {segments.filter((seg) => seg.length).map((seg, k) => (
-                <polyline key={k} fill="none" stroke="currentColor" strokeWidth="1.5" points={seg.join(' ')} className="text-primary" />
-            ))}
-        </svg>
-    );
-};
-
-const OEEComponentBar = ({
-    label, value, source,
-}: { label: string; value: number; source: OEESource }) => {
-    const { t } = useTranslation();
-    const band = oeeBand(value);
-    if (source === 'none') {
-        // Not measured: the 100 behind it is a neutral factor, not a reading.
-        return (
-            <div className="space-y-1" title={t('dashboardPage.source_none_hint')}>
-                <div className="flex items-baseline justify-between text-xs">
-                    <span className="text-muted-foreground font-medium">{label}</span>
-                    <div className="flex items-center gap-1.5">
-                        <span className="tabular-nums font-bold text-base text-muted-foreground">—</span>
-                        <Badge variant="outline" className="text-[9px] font-normal h-4 px-1 leading-none">
-                            {t('dashboardPage.source_none')}
-                        </Badge>
-                    </div>
-                </div>
-                <div className="w-full h-2 bg-muted rounded" />
-            </div>
-        );
-    }
-    return (
-        <div className="space-y-1">
-            <div className="flex items-baseline justify-between text-xs">
-                <span className="text-muted-foreground font-medium">{label}</span>
-                <div className="flex items-center gap-1.5">
-                    <span className={`tabular-nums font-bold text-base ${band.tone}`}>{value.toFixed(1)}%</span>
-                    <Badge variant="outline" className="text-[9px] font-normal h-4 px-1 leading-none">
-                        {source === 'tag' ? t('dashboardPage.source_tag') : t('dashboardPage.source_auto')}
-                    </Badge>
-                </div>
-            </div>
-            <div className="w-full h-2 bg-muted rounded overflow-hidden">
-                <div className={`h-2 rounded transition-all ${TONE_BAR[oeeTone(value)]}`} style={{ width: `${Math.min(100, Math.max(0, value))}%` }} />
-            </div>
-        </div>
-    );
-};
-
-// OEEWrapper — decide tra legacy (1 card) e profiles (rollup + griglia).
-const OEEWrapper = ({ overview }: { overview: OEEOverview }) => {
-    if (overview.mode === 'legacy' && overview.legacy) {
-        return <OEECard o={overview.legacy} title="OEE" subtitle="" showNudge />;
-    }
-    if (overview.mode === 'profiles' && overview.profiles && overview.profiles.length > 0) {
-        return <OEEProfilesView profiles={overview.profiles} rollup={overview.rollup} />;
-    }
-    return null;
-};
-
-// Vista multi-profilo: rollup grande in cima + griglia di card compatte per
-// ogni profilo. Click su una card → /oee/profili (drill-down futuro).
-const OEEProfilesView = ({
-    profiles, rollup,
-}: { profiles: OEEProfileSnapshot[]; rollup?: OEESnapshot }) => {
-    const { t } = useTranslation();
-    return (
-        <div className="space-y-3">
-            {rollup && (
-                <OEECard
-                    o={rollup}
-                    title={t('dashboardPage.oee_overall')}
-                    subtitle={t('dashboardPage.average_of', { count: profiles.length })}
-                />
-            )}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                {profiles.map((p) => (
-                    <OEEProfileCard key={p.profile_id} p={p} />
-                ))}
-            </div>
-        </div>
-    );
-};
-
-// Card compatta per singolo profilo. Mostra nome, area, OEE numerico,
-// 3 mini-barre A/P/Q. Click → pagina di gestione profili.
-const OEEProfileCard = ({ p }: { p: OEEProfileSnapshot }) => {
-    const navigate = useNavigate();
-    const s = p.snapshot;
-    const band = oeeBand(s.oee);
-    const targetMet = s.target !== undefined ? s.oee >= s.target : null;
-
-    return (
-        <button
-            type="button"
-            onClick={() => navigate('/oee-profiles')}
-            className={`text-left rounded-md border-2 p-3 hover:shadow-md transition-all ${band.ring}`}
-        >
-            <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                    <p className="font-semibold truncate">{p.name}</p>
-                    {p.area_name && (
-                        <p className="text-[11px] text-muted-foreground truncate">{p.area_name}</p>
-                    )}
-                </div>
-                <Gauge size={18} className={band.tone} />
-            </div>
-            <div className="mt-2 flex items-baseline gap-1">
-                <span className={`text-3xl font-bold tracking-tight ${band.tone}`}>{s.oee.toFixed(1)}</span>
-                <span className="text-base font-semibold text-muted-foreground">%</span>
-                {s.target !== undefined && (
-                    <span className={`ml-auto text-[10px] ${TONE_TEXT[targetMet ? 'good' : 'critical']}`}>
-                        {targetMet ? '✓' : '✗'} ≥ {s.target}%
-                    </span>
-                )}
-            </div>
-            <div className="mt-2 space-y-1">
-                <MiniBar label="A" v={s.availability} />
-                <MiniBar label="P" v={s.performance} />
-                <MiniBar label="Q" v={s.quality} />
-            </div>
-        </button>
-    );
-};
-
-const MiniBar = ({ label, v }: { label: string; v: number }) => {
-    const color = TONE_BAR[oeeTone(v)];
-    return (
-        <div className="flex items-center gap-2 text-[11px]">
-            <span className="text-muted-foreground tabular-nums w-3">{label}</span>
-            <div className="flex-1 h-1.5 bg-muted rounded overflow-hidden">
-                <div className={`h-1.5 ${color}`} style={{ width: `${Math.min(100, Math.max(0, v))}%` }} />
-            </div>
-            <span className="tabular-nums w-10 text-right">{v.toFixed(0)}%</span>
-        </div>
-    );
-};
-
-const OEECard = ({
-    o, title = 'OEE', subtitle, showNudge = false,
-}: { o: OEESnapshot; title?: string; subtitle?: string; showNudge?: boolean }) => {
-    const { t } = useTranslation();
-    const navigate = useNavigate();
-    const band = oeeBand(o.oee);
-    const windowH = (o.window_minutes / 60).toFixed(o.window_minutes % 60 === 0 ? 0 : 1);
-
-    // History sparkline — query separata (più lenta del refresh dashboard).
-    const { data: history } = useQuery({
-        queryKey: ['oee-history'],
-        queryFn: oeeApi.history,
-        refetchInterval: 5 * 60_000,
-        placeholderData: (prev) => prev,
-    });
-
-    const targetMet = o.target !== undefined ? o.oee >= o.target : null;
-    const allFallback =
-        o.availability_source !== 'tag' &&
-        o.performance_source  !== 'tag' &&
-        o.quality_source      !== 'tag';
-
-    return (
-        <Card className={`border-2 ${band.ring}`}>
-            <CardContent className="p-5">
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-                    {/* Sinistra: OEE grande + label fascia */}
-                    <div className="lg:col-span-4 flex items-center gap-4">
-                        <div className={`p-3 rounded-xl ${band.ring} border`}>
-                            <Gauge size={36} className={band.tone} />
-                        </div>
-                        <div>
-                            <div className="flex items-center gap-2 flex-wrap">
-                                <span className="text-xs text-muted-foreground font-medium">{title} {windowH}h</span>
-                                <Badge variant="outline" className={`text-[10px] ${band.tone} border-current`}>
-                                    {band.label}
-                                </Badge>
-                                {subtitle && (
-                                    <span className="text-[10px] text-muted-foreground">{subtitle}</span>
-                                )}
-                            </div>
-                            {o.unplanned ? (
-                                <p className="mt-2 text-sm text-muted-foreground">{t('dashboardPage.off_shift')}</p>
-                            ) : (
-                                <div className="flex items-baseline gap-1 mt-1">
-                                    <span className={`text-5xl font-bold tracking-tight ${band.tone}`}>{o.oee.toFixed(1)}</span>
-                                    <span className="text-2xl font-semibold text-muted-foreground">%</span>
-                                </div>
-                            )}
-                            {o.target !== undefined && (
-                                <p className={`text-xs mt-1 ${TONE_TEXT[targetMet ? 'good' : 'critical']}`}>
-                                    {t('dashboardPage.target', { value: `≥ ${o.target}%` })}  {targetMet ? '✓' : '✗'}
-                                </p>
-                            )}
-                        </div>
-                    </div>
-
-                    {/* Centro: 3 barre A/P/Q */}
-                    <div className="lg:col-span-5 space-y-3">
-                        <OEEComponentBar label={t('dashboardPage.availability')} value={o.availability} source={o.availability_source} />
-                        <OEEComponentBar label={t('dashboardPage.performance')}  value={o.performance}  source={o.performance_source} />
-                        <OEEComponentBar label={t('dashboardPage.quality')}      value={o.quality}      source={o.quality_source} />
-                    </div>
-
-                    {/* Destra: sparkline 7g + numeri di diagnostica */}
-                    <div className="lg:col-span-3 space-y-2">
-                        <div>
-                            <p className="text-xs text-muted-foreground font-medium mb-1">{t('dashboardPage.trend_7d')}</p>
-                            <OEEHistorySpark data={history ?? []} />
-                        </div>
-                        <div className="text-xs space-y-0.5 text-muted-foreground">
-                            {o.critical_downtime_min > 0 && (
-                                <div className="flex justify-between">
-                                    <span>{t('dashboardPage.critical_downtime')}</span>
-                                    <span className="tabular-nums">{o.critical_downtime_min.toFixed(0)} min</span>
-                                </div>
-                            )}
-                            {o.pieces_produced !== undefined && o.pieces_produced > 0 && (
-                                <div className="flex justify-between">
-                                    <span>{t('dashboardPage.pieces_produced')}</span>
-                                    <span className="tabular-nums">{o.pieces_produced.toFixed(0)}</span>
-                                </div>
-                            )}
-                            {o.pieces_good !== undefined && o.pieces_good > 0 && (
-                                <div className="flex justify-between">
-                                    <span>{t('dashboardPage.pieces_good')}</span>
-                                    <span className="tabular-nums">{o.pieces_good.toFixed(0)}</span>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                </div>
-
-                {/* Nudge configurazione — solo per OEE legacy (no profili) e
-                    quando tutto è in fallback. */}
-                {showNudge && allFallback && (
-                    <button
-                        type="button"
-                        onClick={() => navigate('/oee-profiles')}
-                        className="mt-4 w-full text-xs text-muted-foreground hover:text-foreground transition-colors text-left flex items-center gap-2 px-3 py-2 rounded border border-dashed border-border hover:border-primary/40">
-                        <ArrowUpRight size={12} />
-                        {t('dashboardPage.nudge_before')}
-                        <span className="text-primary underline ml-1">{t('nav.oee_profiles')}</span>
-                        {t('dashboardPage.nudge_after')}
-                    </button>
-                )}
+            <CardHeader><CardTitle>{t('dashboardPage.operations_24h')}</CardTitle></CardHeader>
+            <CardContent>
+                <dl className="space-y-1.5 text-sm">
+                    <Pair label={t('dashboardPage.recipe_loads')}>{o.recipe_loads_24h}</Pair>
+                    <Pair label={t('dashboardPage.plc_writes')}>{o.writes_24h}</Pair>
+                    <Pair label={t('dashboardPage.logins')}>{o.logins_24h}</Pair>
+                </dl>
+                <dl className="mt-3 space-y-1.5 border-t pt-3 text-sm">
+                    <Pair label={t('dashboardPage.email_alerts')}>{onOff(o.notif_email_enabled)}</Pair>
+                    <Pair label={t('dashboardPage.telegram_alerts')}>{onOff(o.notif_telegram_enabled)}</Pair>
+                    <Pair label={t('dashboardPage.min_severity')}>{t(`alarmsPage.severity_${o.notif_min_severity}`, { defaultValue: o.notif_min_severity })}</Pair>
+                </dl>
             </CardContent>
         </Card>
     );
@@ -833,14 +546,14 @@ const PinnedSection = () => {
 
     if (pins.length === 0) return null;
     return (
-        <div className="space-y-2">
+        <section className="space-y-2">
             <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold">{t('dashboardPage.pinned')}</h3>
-                <Button variant="ghost" size="sm" className="gap-1 h-8 text-xs" onClick={() => navigate('/tv/synoptics')}>
-                    <Tv size={14} /> {t('dashboardPage.tv_mode')}
+                <h2 className="text-base font-semibold">{t('dashboardPage.pinned')}</h2>
+                <Button variant="ghost" size="sm" onClick={() => navigate('/tv/synoptics')}>
+                    <Tv size={16} /> {t('dashboardPage.tv_mode')}
                 </Button>
             </div>
-            <div className="flex gap-3 overflow-x-auto pb-1">
+            <div className="flex gap-4 overflow-x-auto pb-1">
                 {pins.map(id => (
                     <PinnedSynopticCard key={id} synopticId={id} height={200} onOpen={() => setOpenId(id)} />
                 ))}
@@ -853,7 +566,7 @@ const PinnedSection = () => {
                     )}
                 </DialogContent>
             </Dialog>
-        </div>
+        </section>
     );
 };
 
@@ -890,75 +603,56 @@ const DashboardPage = () => {
     }
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-4">
             <PageHeader
                 title={t('nav.dashboard')}
-                description={t('dashboardPage.subtitle')}
+                description={t('dashboardPage.updated', { when: formatRelative(data.generated_at) })}
             />
 
             {empty && (
-                <Card className="border-primary/40 bg-primary/5" data-testid="onboarding-banner">
-                    <CardContent className="py-5 flex flex-col sm:flex-row sm:items-center gap-4">
-                        <Rocket className="text-primary shrink-0" size={28} aria-hidden />
-                        <div className="flex-1">
-                            <p className="font-semibold">{t('setup.dash_title')}</p>
-                            <p className="text-sm text-muted-foreground">
-                                {plant && plant.sites > 0 ? t('coreDash.onboarding_has_sites', { count: plant.sites }) : t('setup.dash_desc')}
-                            </p>
-                        </div>
-                        <Button asChild className="gap-2"><Link to="/setup"><Rocket size={16} aria-hidden /> {t('plantWizard.cta')}</Link></Button>
-                    </CardContent>
+                <Card className="flex flex-col gap-4 border-l-4 border-l-primary p-4 sm:flex-row sm:items-center" data-testid="onboarding-banner">
+                    <div className="min-w-0 flex-1">
+                        <p className="text-base font-semibold">{t('setup.dash_title')}</p>
+                        <p className="text-sm text-muted-foreground">
+                            {plant && plant.sites > 0 ? t('coreDash.onboarding_has_sites', { count: plant.sites }) : t('setup.dash_desc')}
+                        </p>
+                    </div>
+                    <Button asChild><Link to="/setup">{t('plantWizard.cta')}</Link></Button>
                 </Card>
             )}
 
-            <StatusBar data={data} />
+            {/* Manutenzione in corso — sopra a tutto: spiega anche perché le
+                notifiche potrebbero non arrivare. */}
+            {data.maintenance && (
+                <Link to="/maintenance" className="flex items-start gap-3 rounded-lg border border-l-4 border-l-signal-warning bg-card px-4 py-3 hover:bg-accent/60">
+                    <Wrench size={20} className="mt-0.5 shrink-0 text-status-warning" />
+                    <div className="min-w-0 flex-1">
+                        <p className="font-semibold">{t('dashboardPage.maintenance_active', { title: data.maintenance.title })}</p>
+                        <p className="text-sm text-muted-foreground">
+                            {t('dashboardPage.maintenance_muted', { until: new Date(data.maintenance.ends_at).toLocaleString(i18n.language) })}
+                            {data.maintenance.reason && ` (${data.maintenance.reason})`}
+                        </p>
+                    </div>
+                </Link>
+            )}
+
+            <StatusStrip data={data} withShift={modOn('shifts')} />
 
             <PinnedSection />
 
-            {/* Banner manutenzione in corso — sopra ai KPI così è
-                impossibile non vederla: spiega anche perché le notifiche
-                potrebbero non arrivare. */}
-            {data.maintenance && (
-                <Clickable to="/maintenance">
-                    <div className={cn('rounded-md border px-4 py-3 flex items-start gap-3', TONE_BOX.warning)}>
-                        <Wrench size={20} className="mt-0.5" aria-hidden />
-                        <div className="flex-1">
-                            <p className="font-semibold">
-                                {t('dashboardPage.maintenance_active', { title: data.maintenance.title })}
-                            </p>
-                            <p className="text-xs text-muted-foreground mt-0.5">
-                                {t('dashboardPage.maintenance_muted', { until: new Date(data.maintenance.ends_at).toLocaleString(i18n.language) })}
-                                {data.maintenance.reason && ` — ${data.maintenance.reason}`}
-                            </p>
-                        </div>
-                    </div>
-                </Clickable>
+            {data.oee && modOn('oee') && <OEEPanel overview={data.oee} />}
+
+            {modOn('kpis') && data.kpi.length > 0 && (
+                <Card className="grid grid-cols-2 gap-px overflow-hidden bg-border md:grid-cols-3 xl:grid-cols-6">
+                    {data.kpi.map((k) => <KPICell key={k.key} k={k} />)}
+                </Card>
             )}
 
-            {/* OEE — "lampante": prima cosa che l'operatore vede dopo lo
-                status bar. Due modalità: legacy (1 card) o profili
-                (rollup + griglia di card linea/reparto). */}
-            {data.oee && modOn('oee') && <OEEWrapper overview={data.oee} />}
-
-            {modOn('kpis') && (
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-                {data.kpi.map((k) => <KPICard key={k.key} k={k} />)}
-            </div>
-            )}
-
-            {/* Turno corrente — riga a sé sopra le 3 card metriche, perché è
-                l'informazione più "operativa" che l'operatore vuole vedere subito. */}
-            {modOn('shifts') && <ShiftCard data={data} />}
-
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                <AlarmsCard      data={data} />
-                <OperationsCard  data={data} />
-                <SystemCard      data={data} />
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
                 <RecentAlarmsCard alarms={data.alarms.recent_top5} />
-                <ActivityCard     events={data.activity} />
+                <AlarmsWeekCard data={data} />
+                <ActivityCard events={data.activity} />
+                <OperationsCard data={data} />
             </div>
         </div>
     );

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Camera as CameraIcon, ExternalLink, ShieldAlert } from 'lucide-react';
+import { Camera as CameraIcon, ExternalLink, ShieldAlert } from '@/components/icons';
 
 import { specialSystemsApi, type Camera, type PointView } from '@/api/specialSystems';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -30,7 +30,7 @@ function CameraLinks({ cam }: { cam?: Camera }) {
         <div className="flex flex-col gap-1">
             {snap && <img src={snap} alt={t('ss.snapshot_of', { name: cam.name })} className="max-h-28 w-auto rounded border" loading="lazy" referrerPolicy="no-referrer" />}
             <span className="flex flex-wrap items-center gap-2 text-xs">
-                <CameraIcon size={12} aria-hidden />{cam.name}
+                <CameraIcon size={16} aria-hidden />{cam.name}
                 {vms && <a className="inline-flex items-center gap-1 underline" href={vms} target="_blank" rel="noopener noreferrer">{t('ss.open_vms')}<ExternalLink size={10} aria-hidden /></a>}
                 {stream && <a className="inline-flex items-center gap-1 underline" href={stream} target="_blank" rel="noopener noreferrer">{t('ss.live')}<ExternalLink size={10} aria-hidden /></a>}
             </span>

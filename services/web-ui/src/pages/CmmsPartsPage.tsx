@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Minus, Package, Plus } from 'lucide-react';
+import { Minus, Package, Plus } from '@/components/icons';
 import { toast } from 'sonner';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -81,8 +81,8 @@ export default function CmmsPartsPage() {
                                     <TableCell className="text-right">
                                         {isAdmin && (
                                             <span className="flex justify-end gap-1">
-                                                <Button size="sm" variant="ghost" onClick={() => stock.mutate({ id: p.id, delta: -1 })} aria-label={t('vx.cmms.stock_minus', { name: p.name })}><Minus className="h-4 w-4" /></Button>
-                                                <Button size="sm" variant="ghost" onClick={() => stock.mutate({ id: p.id, delta: 1 })} aria-label={t('vx.cmms.stock_plus', { name: p.name })}><Plus className="h-4 w-4" /></Button>
+                                                <Button size="sm" variant="ghost" onClick={() => stock.mutate({ id: p.id, delta: -1 })} aria-label={t('vx.cmms.stock_minus', { name: p.name })}><Minus className="size-4" /></Button>
+                                                <Button size="sm" variant="ghost" onClick={() => stock.mutate({ id: p.id, delta: 1 })} aria-label={t('vx.cmms.stock_plus', { name: p.name })}><Plus className="size-4" /></Button>
                                             </span>
                                         )}
                                     </TableCell>
@@ -99,7 +99,7 @@ export default function CmmsPartsPage() {
                             {field('stock', t('bld.cmms.stock'), 'number')}
                             {field('unit_cost', t('bld.cmms.unit_cost'), 'number')}
                             {field('min_stock', t('bld.cmms.min_stock'), 'number')}
-                            <Button onClick={() => add.mutate()} disabled={!form.code || !form.name} aria-label={t('vx.cmms.add_part')}><Plus className="h-4 w-4" /></Button>
+                            <Button onClick={() => add.mutate()} disabled={!form.code || !form.name} aria-label={t('vx.cmms.add_part')}><Plus className="size-4" /></Button>
                         </div></div>
                     )}
                 </CardContent>

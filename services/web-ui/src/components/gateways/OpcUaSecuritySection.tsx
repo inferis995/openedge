@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Download, ShieldCheck } from 'lucide-react';
+import { Download, ShieldCheck } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -119,7 +119,7 @@ export function OpcUaSecuritySection({ gatewayId, mode, policy, authMode, server
                                 {t('gatewaysPage.opcua_cert_show')}
                             </Button>
                             <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={download}>
-                                <Download className="size-3.5" />{t('gatewaysPage.opcua_cert_download')}
+                                <Download className="size-4" />{t('gatewaysPage.opcua_cert_download')}
                             </Button>
                         </div>
                     ) : (

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus } from 'lucide-react';
+import { Plus } from '@/components/icons';
 import { useQuery } from '@tanstack/react-query';
 import { gatewaysApi } from '@/api/gateways';
 import { Badge } from '@/components/ui/badge';
@@ -148,7 +148,7 @@ export function OpcUaBrowseDialog({ open, onOpenChange, gatewayId, onPick }: {
                                                         handleAddNodeAsTag(node);
                                                     }}
                                                 >
-                                                    <Plus size={14} className="mr-1" /> {tr('tagsPage.add_as_tag')}
+                                                    <Plus size={16} className="mr-1" /> {tr('tagsPage.add_as_tag')}
                                                 </Button>
                                             </>
                                         )}

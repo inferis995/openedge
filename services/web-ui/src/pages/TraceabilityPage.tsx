@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { Boxes, GitBranch, Plus, Search, ArrowRight, ArrowLeft, QrCode } from 'lucide-react';
+import { Boxes, GitBranch, Plus, Search, ArrowRight, ArrowLeft, QrCode } from '@/components/icons';
 
 import { mesApi, type Lot } from '@/api/mes';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
@@ -12,7 +12,8 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Field, NativeSelect, StatusBadge } from '@/components/mes/common';
+import { Field, StatusBadge } from '@/components/mes/common';
+import { NativeSelect } from '@/components/ui/native-select';
 import { fmtNum, fmtTime } from '@/lib/mesFormat';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -90,7 +91,7 @@ const TraceabilityPage = () => {
                 <div className="space-y-2">
                     <Gs1ScanBox onLot={setSelected} />
                     <div className="relative">
-                        <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                        <Search className="absolute left-3 top-3 size-4 text-muted-foreground" />
                         <Input className="pl-9" placeholder={t('mes.trace.search')} value={text} onChange={(e) => setText(e.target.value)} />
                     </div>
                     {custom.defs.length > 0 && (
@@ -133,9 +134,9 @@ const TraceabilityPage = () => {
                         <>
                             <div className="flex flex-wrap items-center gap-2">
                                 <h2 className="text-lg font-semibold">{selected.code}</h2>
-                                <Button size="sm" variant={direction === 'forward' ? 'default' : 'outline'} className="gap-1" onClick={() => setDirection('forward')}><ArrowRight size={14} /> {t('mes.trace.forward')}</Button>
-                                <Button size="sm" variant={direction === 'backward' ? 'default' : 'outline'} className="gap-1" onClick={() => setDirection('backward')}><ArrowLeft size={14} /> {t('mes.trace.backward')}</Button>
-                                <Button size="sm" variant="outline" className="ml-auto gap-1" onClick={() => setLabelOf(lots.find((l) => l.id === selected.id) ?? selected)}><QrCode size={14} /> {t('gs1.label')}</Button>
+                                <Button size="sm" variant={direction === 'forward' ? 'default' : 'outline'} className="gap-1" onClick={() => setDirection('forward')}><ArrowRight size={16} /> {t('mes.trace.forward')}</Button>
+                                <Button size="sm" variant={direction === 'backward' ? 'default' : 'outline'} className="gap-1" onClick={() => setDirection('backward')}><ArrowLeft size={16} /> {t('mes.trace.backward')}</Button>
+                                <Button size="sm" variant="outline" className="ml-auto gap-1" onClick={() => setLabelOf(lots.find((l) => l.id === selected.id) ?? selected)}><QrCode size={16} /> {t('gs1.label')}</Button>
                             </div>
                             {(() => {
                                 const cur = lots.find((l) => l.id === selected.id) ?? selected;
@@ -206,7 +207,7 @@ const TraceabilityPage = () => {
                             <Field label={t('mes.trace.code')}><Input value={newLot.code ?? ''} onChange={(e) => setNewLot({ ...newLot, code: e.target.value })} /></Field>
                             <Field label={t('mes.orders.item')}><Input value={newLot.item ?? ''} onChange={(e) => setNewLot({ ...newLot, item: e.target.value })} /></Field>
                             <Field label={t('mes.trace.kind_label')}>
-                                <NativeSelect value={newLot.kind} onChange={(e) => setNewLot({ ...newLot, kind: e.target.value as Lot['kind'] })}>
+                                <NativeSelect className="w-full" value={newLot.kind} onChange={(e) => setNewLot({ ...newLot, kind: e.target.value as Lot['kind'] })}>
                                     {(['raw', 'intermediate', 'finished'] as const).map((k) => <option key={k} value={k}>{t(`mes.trace.kind.${k}`)}</option>)}
                                 </NativeSelect>
                             </Field>
@@ -231,13 +232,13 @@ const TraceabilityPage = () => {
                     {link && (
                         <div className="grid gap-3">
                             <Field label={t('mes.trace.movement')}>
-                                <NativeSelect value={link.kind} onChange={(e) => setLink({ ...link, kind: e.target.value as 'consumed' | 'produced' })}>
+                                <NativeSelect className="w-full" value={link.kind} onChange={(e) => setLink({ ...link, kind: e.target.value as 'consumed' | 'produced' })}>
                                     <option value="consumed">{t('mes.trace.consumed')}</option>
                                     <option value="produced">{t('mes.trace.produced')}</option>
                                 </NativeSelect>
                             </Field>
                             <Field label={t('mes.trace.order')}>
-                                <NativeSelect value={link.order_id} onChange={(e) => setLink({ ...link, order_id: e.target.value ? Number(e.target.value) : '' })}>
+                                <NativeSelect className="w-full" value={link.order_id} onChange={(e) => setLink({ ...link, order_id: e.target.value ? Number(e.target.value) : '' })}>
                                     <option value="">—</option>
                                     {orders.map((o) => <option key={o.id} value={o.id}>{o.code} · {o.item} ({t(`mes.status.${o.status}`)})</option>)}
                                 </NativeSelect>

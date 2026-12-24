@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import ReactECharts from 'echarts-for-react';
-import { ClipboardCheck, ListChecks, Plus, ShieldCheck, Trash2 } from 'lucide-react';
+import { ClipboardCheck, ListChecks, Plus, ShieldCheck, Trash2 } from '@/components/icons';
 import { assessmentApi, type CreateInput } from '@/api/assessment';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,6 +21,7 @@ import { chartBase, useChartTheme } from '@/hooks/useChartTheme';
 import { complianceTone, fmtPct, tx } from '@/lib/assessment';
 import { InventoryZonePicker } from '@/components/ot/common';
 import { showApiError } from '@/lib/api-error-handler';
+import { NativeSelect } from '@/components/ui/native-select';
 
 interface ZoneDraft { name: string; sl_target: number; description: string; zone_ref?: number }
 
@@ -82,10 +83,10 @@ function NewAssessment({ org, onClose }: { org: number; onClose: (id?: number) =
                                     <div className="grid gap-1"><Label htmlFor={`z-n-${i}`} className="text-xs">{t('asm.zone_name')}</Label>
                                         <Input id={`z-n-${i}`} value={z.name} onChange={(e) => setZones((zs) => zs.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} /></div>
                                     <div className="grid gap-1"><Label htmlFor={`z-s-${i}`} className="text-xs">SL-T</Label>
-                                        <select id={`z-s-${i}`} className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={z.sl_target}
+                                        <NativeSelect id={`z-s-${i}`} value={z.sl_target}
                                             onChange={(e) => setZones((zs) => zs.map((x, j) => (j === i ? { ...x, sl_target: Number(e.target.value) } : x)))}>
                                             {[1, 2, 3, 4].map((s) => <option key={s} value={s}>SL {s}</option>)}
-                                        </select></div>
+                                        </NativeSelect></div>
                                     <Button type="button" variant="ghost" size="icon" aria-label={t('asm.zone_remove')} disabled={zones.length < 2}
                                         onClick={() => setZones((zs) => zs.filter((_, j) => j !== i))}><Trash2 className="size-4" aria-hidden /></Button>
                                 </div>
@@ -100,9 +101,9 @@ function NewAssessment({ org, onClose }: { org: number; onClose: (id?: number) =
                         <div className="grid gap-1"><Label htmlFor="asm-lines">{t('asm.lines')}</Label>
                             <Input id="asm-lines" value={lines} onChange={(e) => setLines(e.target.value)} placeholder={t('asm.lines_placeholder')} /></div>
                         <div className="grid gap-1"><Label htmlFor="asm-lang">{t('asm.language')}</Label>
-                            <select id="asm-lang" className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={lang} onChange={(e) => setLang(e.target.value as 'it' | 'en')}>
+                            <NativeSelect id="asm-lang" value={lang} onChange={(e) => setLang(e.target.value as 'it' | 'en')}>
                                 <option value="it">Italiano</option><option value="en">English</option>
-                            </select></div>
+                            </NativeSelect></div>
                     </div>
                     <div className="grid gap-1"><Label htmlFor="asm-scope">{t('asm.scope')}</Label>
                         <Textarea id="asm-scope" rows={2} value={scope} onChange={(e) => setScope(e.target.value)} placeholder={t('asm.scope_placeholder')} /></div>

@@ -113,7 +113,7 @@
             "outdent": "Take out of the group",
             "add_child": "Add a sub-item to {{name}}",
             "moved": "Reason tree updated",
-            "root": "— none (top item) —",
+            "root": "None (top item)",
             "name_placeholder": "e.g. Mechanical failure",
             "color": "Colour",
             "active_hint": "Active: the operator can pick it",

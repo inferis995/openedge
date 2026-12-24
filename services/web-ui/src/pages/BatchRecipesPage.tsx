@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, BookOpenCheck, CopyPlus, FlaskConical, GitCompare, History, Plus, Save, Search, Trash2, Wrench } from 'lucide-react';
+import { AlertTriangle, BookOpenCheck, CopyPlus, FlaskConical, GitCompare, History, Plus, Save, Search, Trash2, Wrench } from '@/components/icons';
 
 import { batchApi, type Procedure, type Version, type VersionAction, type VersionStatus } from '@/api/batch';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
@@ -19,7 +19,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { QueryState } from '@/components/ui/page-state';
 import { StatusBadge as ToneBadge } from '@/components/ui/status-badge';
-import { Field, NativeSelect } from '@/components/mes/common';
+import { Field } from '@/components/mes/common';
+import { NativeSelect } from '@/components/ui/native-select';
 import { FormulaEditor, MaterialsEditor, ProcedureEditor } from '@/components/batch/RecipeEditor';
 import { useCan } from '@/components/batch/useCan';
 import { NewBatchDialog } from '@/pages/BatchesPage';
@@ -226,7 +227,7 @@ function VersionBody({ v, recipeId, version, canEdit, versions, openVersion, onN
                             <span className="font-medium">v{v.version}</span> <VersionBadge status={v.status} />
                             <span className="ml-2 text-muted-foreground">{t('batch.recipes.by', { who: v.created_by, at: fmtTime(v.updated_at) })}</span>
                             {v.approved_by && <span className="ml-2 text-status-good">{t('batch.recipes.approved_by', { who: v.approved_by, at: fmtTime(v.approved_at) })}</span>}
-                            <div className="truncate font-mono text-[10px] text-muted-foreground" title={v.content_hash}>sha256 {v.content_hash}</div>
+                            <div className="truncate font-mono text-xs text-muted-foreground" title={v.content_hash}>sha256 {v.content_hash}</div>
                         </div>
                         <div className="flex flex-wrap gap-2">
                             {editable && <Button onClick={() => save.mutate()} disabled={!dirty || save.isPending}><Save className="mr-2 size-4" />{t('common.save')}</Button>}

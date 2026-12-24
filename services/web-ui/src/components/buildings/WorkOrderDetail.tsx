@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CustomFieldsCard } from '@/components/custom-fields/CustomFieldsCard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Camera, CheckCircle2, Circle } from 'lucide-react';
+import { Camera, CheckCircle2, Circle } from '@/components/icons';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,6 +13,7 @@ import { PriorityBadge, StatusBadge } from '@/components/buildings/common';
 import { apiError, money, num, openSteps } from '@/lib/buildings';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import { NativeSelect } from '@/components/ui/native-select';
 
 // One work order in full, as the office and the technician's phone show it:
 // the actions its state allows, the checklist, spare parts, hours, photos
@@ -81,7 +82,7 @@ export default function WorkOrderDetail({ id, compact = false }: { id: number; c
                         <button key={c.id} type="button" role="checkbox" aria-checked={c.done}
                             className={`flex w-full items-center gap-3 rounded-md border text-left disabled:opacity-70 ${compact ? 'min-h-12 p-3' : 'p-2'} ${c.done ? 'border-status-good/40 bg-status-good/5' : ''}`}
                             disabled={w.status !== 'in_progress' || !online} onClick={() => check.mutate({ item: c.id, done: !c.done })}>
-                            {c.done ? <CheckCircle2 className="h-5 w-5 text-status-good" /> : <Circle className="h-5 w-5" />}
+                            {c.done ? <CheckCircle2 className="size-5 text-status-good" /> : <Circle className="size-5" />}
                             <span className={c.done ? 'line-through text-muted-foreground' : ''}>{c.text}</span>
                         </button>
                     ))}
@@ -98,10 +99,10 @@ export default function WorkOrderDetail({ id, compact = false }: { id: number; c
                         <div className="flex items-end gap-2">
                             <div className="flex-1">
                                 <Label>{t('bld.cmms.part')}</Label>
-                                <select className="w-full rounded-md border bg-background p-2" value={part} onChange={e => setPart(e.target.value)}>
+                                <NativeSelect className="w-full" value={part} onChange={e => setPart(e.target.value)}>
                                     <option value="">—</option>
                                     {(parts.data ?? []).map(p => <option key={p.id} value={p.id}>{p.code} · {p.name} ({num(p.stock, lang)} {p.unit})</option>)}
-                                </select>
+                                </NativeSelect>
                             </div>
                             <Input className="w-20" type="number" value={qty} onChange={e => setQty(e.target.value)} />
                             <Button variant="outline" onClick={() => use.mutate()} disabled={!part}>{t('bld.cmms.use_part')}</Button>
@@ -111,7 +112,7 @@ export default function WorkOrderDetail({ id, compact = false }: { id: number; c
                         <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden"
                             onChange={e => e.target.files?.[0] && photo.mutate(e.target.files[0])} />
                         <Button className={`w-full ${big}`} variant="outline" onClick={() => camera.current?.click()} disabled={photo.isPending || !online}>
-                            <Camera className="h-4 w-4 mr-1" />{t('bld.cmms.photo')}
+                            <Camera className="size-4 mr-1" />{t('bld.cmms.photo')}
                         </Button>
                     </div>
                 </div>

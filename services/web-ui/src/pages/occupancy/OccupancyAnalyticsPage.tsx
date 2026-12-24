@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { BarChart3 } from 'lucide-react';
+import { BarChart3 } from '@/components/icons';
 
 import { occupancyApi, type Utilization } from '@/api/occupancy';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -27,7 +27,7 @@ function Heatmap({ u }: { u: Utilization }) {
     const days = t('occ.weekdays').split(',');
     return (
         <div className="overflow-x-auto">
-            <table className="text-[10px] border-separate border-spacing-px" aria-label={t('occ.heatmap_of', { name: u.name })}>
+            <table className="text-xs border-separate border-spacing-px" aria-label={t('occ.heatmap_of', { name: u.name })}>
                 <thead><tr><th />{Array.from({ length: 24 }, (_, h) => <th key={h} className="font-normal text-muted-foreground w-6">{h}</th>)}</tr></thead>
                 <tbody>
                     {u.heatmap.map((row, d) => (

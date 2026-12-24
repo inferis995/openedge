@@ -30,13 +30,13 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { Factory, Plus, Trash2, ChevronRight, Building2 } from 'lucide-react';
+import { Factory, Plus, Trash2, ChevronRight, Building2 } from '@/components/icons';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Factory as FactoryIcon } from 'lucide-react';
+import { Factory as FactoryIcon } from '@/components/icons';
 import { PageHeader } from '@/components/ui/page-header';
 import { TimezoneField } from '@/components/settings/TimezoneField';
 import { isValidTimeZone } from '@/components/settings/timezones';
@@ -249,7 +249,7 @@ const SitesPage = () => {
                                         </TableCell>
                                         <TableCell>
                                             <div className="flex items-center gap-2 text-muted-foreground text-xs">
-                                                <Building2 size={12} />
+                                                <Building2 size={16} />
                                                 {orgName}
                                             </div>
                                         </TableCell>

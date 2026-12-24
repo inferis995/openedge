@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Activity, CheckCircle2, ClipboardPlus, Settings2, Thermometer } from 'lucide-react';
+import { Activity, CheckCircle2, ClipboardPlus, Settings2, Thermometer } from '@/components/icons';
 import { toast } from 'sonner';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
@@ -77,7 +77,7 @@ function FaultDialog({ fault, onClose, cmmsOn }: { fault: FddFault; onClose: () 
                     <div className="flex justify-end gap-2">
                         {fault.work_order_id
                             ? <Button asChild variant="outline"><Link to={`/cmms?wo=${fault.work_order_id}`}>{t('bld.fdd.open_wo')}</Link></Button>
-                            : cmmsOn && <Button onClick={() => wo.mutate()} disabled={wo.isPending}><ClipboardPlus className="h-4 w-4 mr-1" />{t('bld.fdd.create_wo')}</Button>}
+                            : cmmsOn && <Button onClick={() => wo.mutate()} disabled={wo.isPending}><ClipboardPlus className="size-4 mr-1" />{t('bld.fdd.create_wo')}</Button>}
                     </div>
                 </div>
             </DialogContent>
@@ -107,7 +107,7 @@ export default function FddPage() {
                 title={t('bld.fdd.title')}
                 icon={Thermometer}
                 description={t('vx.fdd.help')}
-                actions={<Button asChild variant="outline" size="sm" className="gap-1"><Link to="/fdd/equipment"><Settings2 className="h-4 w-4" />{t('vx.fdd.units_link')}</Link></Button>}
+                actions={<Button asChild variant="outline" size="sm" className="gap-1"><Link to="/fdd/equipment"><Settings2 className="size-4" />{t('vx.fdd.units_link')}</Link></Button>}
             />
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <Tile label={t('bld.fdd.active')} value={String(active.length)} tone={active.length ? 'bad' : 'good'} period={t('vx.now')} />
@@ -117,7 +117,7 @@ export default function FddPage() {
             </div>
             <Card>
                 <CardHeader className="pb-2 flex flex-row items-center gap-3">
-                    <CardTitle className="text-base flex items-center gap-2"><Activity className="h-4 w-4" />{t('bld.fdd.faults_by_cost')}</CardTitle>
+                    <CardTitle className="text-base flex items-center gap-2"><Activity className="size-4" />{t('bld.fdd.faults_by_cost')}</CardTitle>
                     <label className="ml-auto flex min-h-9 items-center gap-2 text-sm"><Switch checked={all} onCheckedChange={setAll} />{t('bld.fdd.show_cleared')}</label>
                 </CardHeader>
                 <CardContent>

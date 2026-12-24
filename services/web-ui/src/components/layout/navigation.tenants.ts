@@ -1,7 +1,7 @@
 // The menu entries of tenant billing (Energia section), occupancy and the
 // special systems (Edifici/BMS section); the module catalog hides them when
 // the module is off.
-import { BarChart3, FileText, Settings2, ShieldAlert, SlidersHorizontal, Users } from 'lucide-react';
+import { BarChart3, FileText, Settings2, ShieldAlert, SlidersHorizontal, Users } from '@/components/icons';
 
 import type { NavItem } from './navigation';
 

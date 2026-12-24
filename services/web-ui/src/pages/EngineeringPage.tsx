@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Check, Download, Layers } from 'lucide-react';
+import { Check, Download, Layers } from '@/components/icons';
 
 import {
     canApply, DeletePlan, engineeringApi, fileToBase64, InstantiateRequest, Plan, RenamePlan, Template,
@@ -18,7 +18,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader } from '@/components/ui/page-header';
-import { NativeSelect } from '@/components/mes/common';
+import { NativeSelect } from '@/components/ui/native-select';
 import { DeleteView, PlanView, RenameView, RunsTable } from '@/components/engineering/views';
 
 type Source = 'template' | 'ede' | 'scan' | 'haystack' | 'rename' | 'delete';
@@ -36,7 +36,7 @@ function Stepper({ step }: { step: Step }) {
                 <li key={label} className="flex items-center gap-2">
                     <span className={cn('flex size-6 items-center justify-center rounded-full border text-xs',
                         i < step && 'border-primary bg-primary text-primary-foreground', i === step && 'border-primary text-primary')}>
-                        {i < step ? <Check className="size-3.5" /> : i + 1}
+                        {i < step ? <Check className="size-4" /> : i + 1}
                     </span>
                     <span className={i === step ? 'font-medium' : 'text-muted-foreground'}>{label}</span>
                     {i < steps.length - 1 && <span className="text-muted-foreground">→</span>}
@@ -248,7 +248,7 @@ export default function EngineeringPage() {
     }
 
     const gatewaySelect = (list = gateways.data ?? [], allowNone = true) => (
-        <NativeSelect value={gatewayId} onChange={(e) => setGatewayId(e.target.value ? Number(e.target.value) : '')}>
+        <NativeSelect className="w-full" value={gatewayId} onChange={(e) => setGatewayId(e.target.value ? Number(e.target.value) : '')}>
             <option value="">{allowNone ? t('engineering.any_gateway') : '—'}</option>
             {list.map((g) => <option key={g.id} value={g.id}>{g.name} ({g.driver_type})</option>)}
         </NativeSelect>
@@ -283,14 +283,14 @@ export default function EngineeringPage() {
                             <p className="text-sm text-muted-foreground">{t('engineering.template.help')}</p>
                             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                                 <Field label={t('engineering.template.label')}>
-                                    <NativeSelect value={template} onChange={(e) => setTemplate(e.target.value)}>
+                                    <NativeSelect className="w-full" value={template} onChange={(e) => setTemplate(e.target.value)}>
                                         <option value="">—</option>
                                         {(templates.data ?? []).map((tp) => <option key={tp.key} value={tp.key}>{tp.name} ({tp.key})</option>)}
                                     </NativeSelect>
                                 </Field>
                                 <Field label={t('engineering.default_gateway')}>{gatewaySelect()}</Field>
                                 <Field label={t('engineering.instances')}>
-                                    <NativeSelect value={mode} onChange={(e) => setMode(e.target.value as 'sheet' | 'range')}>
+                                    <NativeSelect className="w-full" value={mode} onChange={(e) => setMode(e.target.value as 'sheet' | 'range')}>
                                         <option value="sheet">{t('engineering.mode.sheet')}</option>
                                         <option value="range">{t('engineering.mode.range')}</option>
                                     </NativeSelect>
@@ -315,7 +315,7 @@ export default function EngineeringPage() {
                                 <div className="mt-3 space-y-3">
                                     <div className="flex flex-wrap items-end gap-2">
                                         <Field label={t('engineering.template.model')}>
-                                            <NativeSelect value={model} onChange={(e) => setModel(e.target.value)}>
+                                            <NativeSelect className="w-full" value={model} onChange={(e) => setModel(e.target.value)}>
                                                 {MODELS.map((m) => <option key={m} value={m}>{m}</option>)}
                                             </NativeSelect>
                                         </Field>
@@ -373,7 +373,7 @@ export default function EngineeringPage() {
                             {selectorFields}
                             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                                 <Field label={t('engineering.rename.field')}>
-                                    <NativeSelect value={field} onChange={(e) => setField(e.target.value as 'alias' | 'machine')}>
+                                    <NativeSelect className="w-full" value={field} onChange={(e) => setField(e.target.value as 'alias' | 'machine')}>
                                         <option value="alias">{t('engineering.kind.tag')}</option>
                                         <option value="machine">{t('engineering.kind.machine')}</option>
                                     </NativeSelect>

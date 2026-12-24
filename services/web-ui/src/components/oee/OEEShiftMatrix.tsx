@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Loader2 } from 'lucide-react';
+import { Loader2 } from '@/components/icons';
 
 import { oeeApi, OEEShiftRow } from '@/api/dashboard';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -153,7 +153,7 @@ export const OEEShiftMatrix = ({ profileId }: Props) => {
                                                 >
                                                     {row ? (
                                                         <div className={`rounded border px-2 py-1.5 ${bandColor(v)}`}>
-                                                            <span className="font-mono font-bold text-sm">{v.toFixed(0)}</span>
+                                                            <span className="font-mono font-semibold text-sm">{v.toFixed(0)}</span>
                                                         </div>
                                                     ) : (
                                                         <span className="text-muted-foreground">—</span>
@@ -165,7 +165,7 @@ export const OEEShiftMatrix = ({ profileId }: Props) => {
                                 ))}
                             </tbody>
                         </table>
-                        <p className="text-[11px] text-muted-foreground mt-3">
+                        <p className="text-xs text-muted-foreground mt-3">
                             {t('oee.shift_matrix_legend')}
                         </p>
                     </div>

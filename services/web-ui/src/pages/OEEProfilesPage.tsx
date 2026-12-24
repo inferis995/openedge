@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
     Gauge, Plus, Pencil, Trash2, Sparkles, CheckCircle2, AlertCircle,
     Loader2, X, Activity, Power, PowerOff, Monitor, Download,
-} from 'lucide-react';
+} from '@/components/icons';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -113,15 +113,15 @@ const TagSlot = ({
                 <div>
                     <p className="text-sm font-semibold">
                         {title}
-                        {optional && <span className="text-[10px] text-muted-foreground ml-2 font-normal">{tr('oeeProfiles.optional')}</span>}
+                        {optional && <span className="text-xs text-muted-foreground ml-2 font-normal">{tr('oeeProfiles.optional')}</span>}
                     </p>
-                    <p className="text-[11px] text-muted-foreground">{hint}</p>
+                    <p className="text-xs text-muted-foreground">{hint}</p>
                 </div>
                 {tagId > 0 && (
                     <button
                         type="button"
                         onClick={() => onChange(null)}
-                        className="text-[10px] text-muted-foreground hover:text-foreground inline-flex items-center gap-1"
+                        className="text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-1"
                     >
                         <X size={10} /> {tr('oeeProfiles.remove')}
                     </button>
@@ -160,7 +160,7 @@ const TagVerdict = ({
     if (loading && !result) {
         return (
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <Loader2 size={12} className="animate-spin" /> {tr('oeeProfiles.checking')}
+                <Loader2 size={16} className="animate-spin" /> {tr('oeeProfiles.checking')}
             </div>
         );
     }
@@ -174,16 +174,16 @@ const TagVerdict = ({
         <div className={`rounded border p-2 space-y-1 text-xs ${wrap}`}>
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
-                    {result.ok ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />}
+                    {result.ok ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
                     <span className="font-semibold">
                         {result.ok
                             ? (role === 'running' ? tr('oeeProfiles.verdict_bool_ok') : tr('oeeProfiles.verdict_counter_ok'))
                             : (role === 'running' ? tr('oeeProfiles.verdict_bool_bad') : tr('oeeProfiles.verdict_counter_bad'))}
                     </span>
                 </div>
-                <span className="font-mono text-[10px] opacity-70">{tr('oeeProfiles.samples', { count: result.samples_count })}</span>
+                <span className="font-mono text-xs opacity-70">{tr('oeeProfiles.samples', { count: result.samples_count })}</span>
             </div>
-            <div className="flex items-center gap-3 text-[11px] font-mono opacity-90">
+            <div className="flex items-center gap-3 text-xs font-mono opacity-90">
                 <span>{tr('oeeProfiles.now')} <strong>{result.current_value.toFixed(role === 'running' ? 0 : 1)}</strong></span>
                 {role === 'counter' && (
                     <>
@@ -191,7 +191,7 @@ const TagVerdict = ({
                     </>
                 )}
             </div>
-            {result.warnings.map((w, i) => (<p key={i} className="text-[11px] opacity-85">⚠ {w}</p>))}
+            {result.warnings.map((w, i) => (<p key={i} className="text-xs opacity-85">⚠ {w}</p>))}
         </div>
     );
 };
@@ -376,7 +376,7 @@ const ProfileEditor = ({
                                 <Switch checked={enabled} onCheckedChange={setEnabled} />
                                 <Label className="cursor-pointer">{tr('oeeProfiles.active')}</Label>
                             </div>
-                            <p className="text-[10px] text-muted-foreground text-right">
+                            <p className="text-xs text-muted-foreground text-right">
                                 {tr('oeeProfiles.active_hint')}
                             </p>
                         </div>
@@ -398,7 +398,7 @@ const ProfileEditor = ({
                                 </SelectItem>
                             </SelectContent>
                         </Select>
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                             {tr(availMode === 'alarms' ? 'oeeProfiles.availability_alarms_hint' : 'oeeProfiles.availability_values_hint')}
                         </p>
                     </div>
@@ -416,7 +416,7 @@ const ProfileEditor = ({
                                 <Label htmlFor="respect-shifts" className="cursor-pointer">
                                     {tr('oeeProfiles.respect_shifts')}
                                 </Label>
-                                <p className="text-[11px] text-muted-foreground">
+                                <p className="text-xs text-muted-foreground">
                                     {tr('oeeProfiles.respect_shifts_hint')}
                                 </p>
                             </div>
@@ -431,7 +431,7 @@ const ProfileEditor = ({
                                 <Label htmlFor="respect-maint" className="cursor-pointer">
                                     {tr('oeeProfiles.respect_maintenance')}
                                 </Label>
-                                <p className="text-[11px] text-muted-foreground">
+                                <p className="text-xs text-muted-foreground">
                                     {tr('oeeProfiles.respect_maintenance_hint')}
                                 </p>
                             </div>
@@ -441,7 +441,7 @@ const ProfileEditor = ({
                     {/* Banner auto-detect quando tutto è ancora vuoto */}
                     {usingFallback && allTags.length > 0 && (
                         <div className="flex items-start gap-2 text-xs px-3 py-2 rounded border border-primary/20 bg-primary/5">
-                            <Sparkles size={14} className="text-primary mt-0.5 shrink-0" />
+                            <Sparkles size={16} className="text-primary mt-0.5 shrink-0" />
                             <span>
                                 {tr('oeeProfiles.autodetect')}
                                 <code className="mx-1 px-1 bg-muted rounded">running</code> /
@@ -454,7 +454,7 @@ const ProfileEditor = ({
                     {/* 3 tag slot */}
                     <div className="space-y-3 pt-2 border-t border-border">
                         <h4 className="text-sm font-semibold flex items-center gap-2">
-                            <Activity size={14} /> {tr('oeeProfiles.production_tags')}
+                            <Activity size={16} /> {tr('oeeProfiles.production_tags')}
                         </h4>
 
                         <TagSlot
@@ -501,7 +501,7 @@ const ProfileEditor = ({
                                     onChange={(e) => setPph(parseFloat(e.target.value) || 0)}
                                     placeholder={tr('oeeProfiles.target_pph_placeholder')}
                                 />
-                                <p className="text-[10px] text-muted-foreground">
+                                <p className="text-xs text-muted-foreground">
                                     {tr('oeeProfiles.target_pph_hint')}
                                 </p>
                             </div>
@@ -530,7 +530,7 @@ const ProfileEditor = ({
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose} disabled={saving}>{tr('common.cancel')}</Button>
                     <Button onClick={handleSave} disabled={saving}>
-                        {saving && <Loader2 size={14} className="mr-1 animate-spin" />}
+                        {saving && <Loader2 size={16} className="mr-1 animate-spin" />}
                         {initial ? tr('oeeProfiles.save_changes') : tr('oeeProfiles.create_profile')}
                     </Button>
                 </DialogFooter>
@@ -614,7 +614,7 @@ const OEEProfilesPage = () => {
                 <div className="flex items-center gap-2 shrink-0">
                     <Link to="/tv/oee" target="_blank">
                         <Button variant="outline" size="sm" title={tr('oeeProfiles.tv_mode_hint')}>
-                            <Monitor size={14} className="mr-1.5" /> {tr('oeeProfiles.tv_mode')}
+                            <Monitor size={16} className="mr-1.5" /> {tr('oeeProfiles.tv_mode')}
                         </Button>
                     </Link>
                     <Button onClick={() => { setEditing(null); setEditorOpen(true); }} size="sm">
@@ -653,7 +653,7 @@ const OEEProfilesPage = () => {
                                 {(profiles?.length ?? 0) > 0 && (
                                     <Button variant="outline" size="sm"
                                         onClick={() => oeeApi.exportCSV('profiles', {}).catch(() => toast.error(tr('oeeProfiles.export_failed')))}>
-                                        <Download size={14} className="mr-1" /> CSV
+                                        <Download size={16} className="mr-1" /> CSV
                                     </Button>
                                 )}
                             </div>
@@ -746,7 +746,7 @@ const HistoryTab = ({ profiles }: { profiles: OEEProfile[] }) => {
                         ))}
                     </SelectContent>
                 </Select>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                     {tr('oeeProfiles.history_hint')}
                 </p>
                 <Button variant="outline" size="sm" className="ml-auto"
@@ -759,7 +759,7 @@ const HistoryTab = ({ profiles }: { profiles: OEEProfile[] }) => {
                             to: now.toISOString().split('T')[0],
                         }).catch(() => toast.error(tr('oeeProfiles.export_failed')));
                     }}>
-                    <Download size={14} className="mr-1" /> {tr('oeeProfiles.export_csv')}
+                    <Download size={16} className="mr-1" /> {tr('oeeProfiles.export_csv')}
                 </Button>
             </div>
 
@@ -793,7 +793,7 @@ const ByShiftTab = ({ profiles }: { profiles: OEEProfile[] }) => {
                         ))}
                     </SelectContent>
                 </Select>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                     {tr('oeeProfiles.by_shift_hint')}
                 </p>
                 <Button variant="outline" size="sm" className="ml-auto"
@@ -806,7 +806,7 @@ const ByShiftTab = ({ profiles }: { profiles: OEEProfile[] }) => {
                             to: now.toISOString().split('T')[0],
                         }).catch(() => toast.error(tr('oeeProfiles.export_failed')));
                     }}>
-                    <Download size={14} className="mr-1" /> {tr('oeeProfiles.export_csv')}
+                    <Download size={16} className="mr-1" /> {tr('oeeProfiles.export_csv')}
                 </Button>
             </div>
 
@@ -852,7 +852,7 @@ const LossesTab = ({ profiles }: { profiles: OEEProfile[] }) => {
                         ))}
                     </SelectContent>
                 </Select>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                     {tr('oeeProfiles.losses_hint')}
                 </p>
                 {selectedProfile && (
@@ -866,7 +866,7 @@ const LossesTab = ({ profiles }: { profiles: OEEProfile[] }) => {
                                 to: now.toISOString().split('T')[0],
                             }).catch(() => toast.error(tr('oeeProfiles.export_failed')));
                         }}>
-                        <Download size={14} className="mr-1" /> {tr('oeeProfiles.export_csv')}
+                        <Download size={16} className="mr-1" /> {tr('oeeProfiles.export_csv')}
                     </Button>
                 )}
             </div>
@@ -899,21 +899,21 @@ const ProfileRow = ({
                 <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-semibold">{p.name}</span>
                     {p.area_name && (
-                        <Badge variant="outline" className="text-[10px]">{p.area_name}</Badge>
+                        <Badge variant="outline" className="text-xs">{p.area_name}</Badge>
                     )}
                     {allFallback ? (
-                        <Badge variant="outline" className="text-[10px] border-status-warning/40 text-status-warning">{tr('oeeProfiles.fallback')}</Badge>
+                        <Badge variant="outline" className="text-xs border-status-warning/40 text-status-warning">{tr('oeeProfiles.fallback')}</Badge>
                     ) : (
-                        <Badge variant="outline" className="text-[10px] border-status-good/40 text-status-good">
+                        <Badge variant="outline" className="text-xs border-status-good/40 text-status-good">
                             {tr('oeeProfiles.tags_configured', { n: tagsConfigured })}
                         </Badge>
                     )}
                     {!p.enabled && (
-                        <Badge variant="outline" className="text-[10px] border-muted">{tr('oeeProfiles.disabled')}</Badge>
+                        <Badge variant="outline" className="text-xs border-muted">{tr('oeeProfiles.disabled')}</Badge>
                     )}
                 </div>
                 {p.description && <p className="text-xs text-muted-foreground truncate">{p.description}</p>}
-                <p className="text-[10px] text-muted-foreground mt-0.5">
+                <p className="text-xs text-muted-foreground mt-0.5">
                     {tr('oeeProfiles.row_summary', { hours: (p.window_minutes / 60).toFixed(0), target: p.target_oee })}
                     {p.target_pieces_per_hour > 0 && ` · ${tr('oeeProfiles.row_pph', { n: p.target_pieces_per_hour })}`}
                 </p>

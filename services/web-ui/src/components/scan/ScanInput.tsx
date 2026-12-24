@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Camera, ScanLine, X } from 'lucide-react';
+import { Camera, ScanLine, X } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
@@ -75,7 +75,7 @@ export function ScanInput({ onCode, placeholder, autoFocus = true, disabled, id,
         <div className={className}>
             <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); submit(value); }}>
                 <div className="relative flex-1">
-                    <ScanLine className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                    <ScanLine className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" aria-hidden />
                     <Input ref={input} id={id} value={value} onChange={(e) => setValue(e.target.value)} autoFocus={autoFocus} disabled={disabled}
                         autoComplete="off" autoCapitalize="off" spellCheck={false} enterKeyHint="go"
                         placeholder={placeholder ?? t('lab.scan.placeholder')} className="h-12 pl-10 text-base" aria-label={placeholder ?? t('lab.scan.placeholder')} />
@@ -84,7 +84,7 @@ export function ScanInput({ onCode, placeholder, autoFocus = true, disabled, id,
                 {canScan && (
                     <Button type="button" variant="outline" className="h-12" onClick={() => { setCamError(''); setCamera((c) => !c); }}
                         aria-pressed={camera} aria-label={t('lab.scan.camera')} title={t('lab.scan.camera')} disabled={disabled}>
-                        {camera ? <X className="h-5 w-5" aria-hidden /> : <Camera className="h-5 w-5" aria-hidden />}
+                        {camera ? <X className="size-5" aria-hidden /> : <Camera className="size-5" aria-hidden />}
                     </Button>
                 )}
             </form>

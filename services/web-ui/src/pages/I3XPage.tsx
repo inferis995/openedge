@@ -31,7 +31,7 @@ import {
     MapPin,
     Bell,
     BellOff,
-} from 'lucide-react';
+} from '@/components/icons';
 import { cn } from '@/lib/utils';
 import {
     i3xApi,
@@ -191,13 +191,13 @@ function EquipmentTree({
                         >
                             {hasChildren ? (
                                 isExpanded
-                                    ? <ChevronDown size={13} className="shrink-0 text-muted-foreground" />
-                                    : <ChevronRight size={13} className="shrink-0 text-muted-foreground" />
+                                    ? <ChevronDown size={16} className="shrink-0 text-muted-foreground" />
+                                    : <ChevronRight size={16} className="shrink-0 text-muted-foreground" />
                             ) : (
                                 <span className="w-[13px] shrink-0" />
                             )}
                             <Icon
-                                size={14}
+                                size={16}
                                 className={cn(
                                     'shrink-0',
                                     isEquipment
@@ -207,12 +207,12 @@ function EquipmentTree({
                             />
                             <span className="truncate">{node.name}</span>
                             {isEquipment && node.attributes?.driver_type && (
-                                <Badge variant="outline" className="ml-auto shrink-0 text-[10px] font-mono py-0 px-1 bg-status-info/10 text-status-info border-status-info/20">
+                                <Badge variant="outline" className="ml-auto shrink-0 text-xs font-mono py-0 px-1 bg-status-info/10 text-status-info border-status-info/20">
                                     {node.attributes.driver_type}
                                 </Badge>
                             )}
                             {isEquipment && node.attributes?.enabled === false && (
-                                <Badge variant="outline" className="ml-1 shrink-0 text-[10px] py-0 px-1 text-muted-foreground">
+                                <Badge variant="outline" className="ml-1 shrink-0 text-xs py-0 px-1 text-muted-foreground">
                                     OFF
                                 </Badge>
                             )}
@@ -504,10 +504,10 @@ export default function I3XPage() {
                 description={t('settingsUx.i3x.explorer_desc')}
                 actions={
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Clock size={12} />
+                    <Clock size={16} />
                     <span>{lastRefresh.toLocaleTimeString(i18n.language)}</span>
                     <Button variant="outline" size="sm" onClick={handleRefresh} className="ml-2">
-                        <RefreshCw size={14} className="mr-1" />
+                        <RefreshCw size={16} className="mr-1" />
                         {t('i3xPage.refresh')}
                     </Button>
                 </div>
@@ -516,51 +516,51 @@ export default function I3XPage() {
 
             {/* ── Stats bar ── */}
             <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <Card className="clip-chamfer-sm">
+                <Card className="rounded-md">
                     <CardContent className="p-4 flex items-center gap-3">
                         <div className="p-2 rounded-lg bg-status-info/10">
                             <Cpu size={18} className="text-status-info" />
                         </div>
                         <div>
-                            <p className="text-2xl font-bold">{equipmentCount}</p>
+                            <p className="text-2xl font-semibold">{equipmentCount}</p>
                             <p className="text-xs text-muted-foreground">{t('i3xPage.stat_equipment')}</p>
                         </div>
                     </CardContent>
                 </Card>
-                <Card className="clip-chamfer-sm">
+                <Card className="rounded-md">
                     <CardContent className="p-4 flex items-center gap-3">
                         <div className="p-2 rounded-lg bg-muted">
                             <Network size={18} className="text-muted-foreground" />
                         </div>
                         <div>
-                            <p className="text-2xl font-bold">{allEquipment.filter(e => e.type === 'Assembly').length}</p>
+                            <p className="text-2xl font-semibold">{allEquipment.filter(e => e.type === 'Assembly').length}</p>
                             <p className="text-xs text-muted-foreground">{t('i3xPage.stat_assembly')}</p>
                         </div>
                     </CardContent>
                 </Card>
-                <Card className="clip-chamfer-sm">
+                <Card className="rounded-md">
                     <CardContent className="p-4 flex items-center gap-3">
                         <div className="p-2 rounded-lg bg-status-info/10">
                             <Tag size={18} className="text-status-info" />
                         </div>
                         <div>
-                            <p className="text-2xl font-bold">{selectedEq?.type === 'Equipment' ? properties.length : '—'}</p>
+                            <p className="text-2xl font-semibold">{selectedEq?.type === 'Equipment' ? properties.length : '—'}</p>
                             <p className="text-xs text-muted-foreground">
                                 {selectedEq?.type === 'Equipment' ? t('i3xPage.stat_properties_of', { name: selectedEq.name }) : t('i3xPage.stat_properties_pick')}
                             </p>
                         </div>
                     </CardContent>
                 </Card>
-                <Card className="clip-chamfer-sm">
+                <Card className="rounded-md">
                     <CardContent className="p-4 flex items-center gap-3">
                         <div className={cn('p-2 rounded-lg', activeAlarmCount > 0 ? 'bg-status-critical/10' : 'bg-status-good/10')}>
                             <AlertTriangle size={18} className={activeAlarmCount > 0 ? 'text-status-critical' : 'text-status-good'} />
                         </div>
                         <div>
-                            <p className="text-2xl font-bold">{activeAlarmCount}</p>
+                            <p className="text-2xl font-semibold">{activeAlarmCount}</p>
                             <p className="text-xs text-muted-foreground">{t('i3xPage.stat_active_alarms')}</p>
                             {ackedAlarmCount > 0 && (
-                                <p className="text-[11px] text-muted-foreground">{t('i3xPage.stat_acked_alarms', { count: ackedAlarmCount })}</p>
+                                <p className="text-xs text-muted-foreground">{t('i3xPage.stat_acked_alarms', { count: ackedAlarmCount })}</p>
                             )}
                         </div>
                     </CardContent>
@@ -569,13 +569,13 @@ export default function I3XPage() {
 
             {/* ── Main tabs ── */}
             <Tabs defaultValue="browser">
-                <TabsList className="clip-chamfer-sm">
-                    <TabsTrigger value="browser" className="clip-chamfer-sm">
-                        <Cpu size={14} className="mr-2" />
+                <TabsList className="rounded-md">
+                    <TabsTrigger value="browser" className="rounded-md">
+                        <Cpu size={16} className="mr-2" />
                         {t('i3xPage.tab_browser')}
                     </TabsTrigger>
-                    <TabsTrigger value="alarms" className="clip-chamfer-sm">
-                        <AlertTriangle size={14} className="mr-2" />
+                    <TabsTrigger value="alarms" className="rounded-md">
+                        <AlertTriangle size={16} className="mr-2" />
                         {t('i3xPage.tab_alarms')}
                         {activeAlarmCount > 0 && (
                             <Badge className="ml-2 bg-status-critical/20 text-status-critical text-xs">{activeAlarmCount}</Badge>
@@ -587,10 +587,10 @@ export default function I3XPage() {
                 <TabsContent value="browser" className="mt-4">
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
                         {/* Tree navigator */}
-                        <Card className="col-span-2 clip-chamfer-sm">
+                        <Card className="col-span-2 rounded-md">
                             <CardHeader className="pb-2 border-b">
                                 <CardTitle className="text-sm flex items-center gap-2">
-                                    <Network size={14} className="text-primary" />
+                                    <Network size={16} className="text-primary" />
                                     {t('i3xPage.hierarchy')}
                                     <Badge variant="outline" className="text-xs ml-auto">{allEquipment.length}</Badge>
                                 </CardTitle>
@@ -621,26 +621,26 @@ export default function I3XPage() {
                         {/* Properties panel */}
                         <div className="col-span-3 space-y-0">
                             {!selectedEq ? (
-                                <Card className="clip-chamfer-sm h-full flex items-center justify-center min-h-[400px]">
+                                <Card className="rounded-md h-full flex items-center justify-center min-h-[400px]">
                                     <CardContent className="text-center text-muted-foreground p-8">
                                         <Network size={40} className="mx-auto mb-3 opacity-20" />
                                         <p className="text-sm">{t('i3xPage.pick_equipment')}</p>
                                     </CardContent>
                                 </Card>
                             ) : selectedEq.type === 'Assembly' ? (
-                                <Card className="clip-chamfer-sm h-full min-h-[400px]">
+                                <Card className="rounded-md h-full min-h-[400px]">
                                     <CardContent className="pt-8 text-center text-muted-foreground p-8">
                                         <Network size={40} className="mx-auto mb-3 opacity-20" />
                                         <p className="text-sm font-medium">{selectedEq.name}</p>
                                         <p className="text-xs mt-2 max-w-xs mx-auto">
                                             {t('i3xPage.assembly_node')} <Badge variant="outline" className="text-xs mx-1">Assembly</Badge> — {t('i3xPage.assembly_hint')} <Badge variant="outline" className="text-xs mx-1">Equipment</Badge>.
                                         </p>
-                                        <code className="text-[10px] mt-3 block text-muted-foreground/60 font-mono">{selectedEq.id}</code>
+                                        <code className="text-xs mt-3 block text-muted-foreground/60 font-mono">{selectedEq.id}</code>
                                         <p className="text-xs mt-4 text-muted-foreground/60 italic">{selectedEq.path}</p>
                                     </CardContent>
                                 </Card>
                             ) : (
-                                <Card className="clip-chamfer-sm">
+                                <Card className="rounded-md">
                                     <CardHeader className="pb-3 border-b">
                                         <div className="flex items-center justify-between gap-2">
                                             <div className="min-w-0">
@@ -649,19 +649,19 @@ export default function I3XPage() {
                                                     <span className="truncate">{selectedEq.name}</span>
                                                     <span className="text-muted-foreground font-normal text-sm shrink-0">— {t('i3xPage.properties')}</span>
                                                 </CardTitle>
-                                                <p className="text-[10px] text-muted-foreground mt-0.5 font-mono">{selectedEq.path}</p>
+                                                <p className="text-xs text-muted-foreground mt-0.5 font-mono">{selectedEq.path}</p>
                                             </div>
                                             <Badge variant="outline" className="text-xs shrink-0">
                                                 {loadingProps ? '…' : filteredProps.length} / {properties.length}
                                             </Badge>
                                         </div>
                                         <div className="mt-2 relative">
-                                            <Search size={13} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                                            <Search size={16} className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
                                             <Input
                                                 placeholder={t('i3xPage.search_property')}
                                                 value={propSearch}
                                                 onChange={e => setPropSearch(e.target.value)}
-                                                className="pl-7 h-10 sm:h-8 text-xs clip-chamfer-sm"
+                                                className="pl-7 h-10 sm:h-8 text-xs rounded-md"
                                             />
                                         </div>
                                     </CardHeader>
@@ -669,7 +669,7 @@ export default function I3XPage() {
                                         {loadingProps ? (
                                             <div className="p-4 space-y-2">
                                                 {[1, 2, 3, 4].map(i => (
-                                                    <div key={i} className="h-10 bg-muted animate-pulse clip-chamfer-sm" />
+                                                    <div key={i} className="h-10 bg-muted animate-pulse rounded-md" />
                                                 ))}
                                             </div>
                                         ) : properties.length === 0 ? (
@@ -711,7 +711,7 @@ export default function I3XPage() {
                                                                             <div className="flex items-center gap-1.5">
                                                                                 {prop.name}
                                                                                 {prop.historize && (
-                                                                                    <Badge variant="outline" className="text-[10px] py-0 px-1 text-status-info border-status-info/40 bg-status-info/10">
+                                                                                    <Badge variant="outline" className="text-xs py-0 px-1 text-status-info border-status-info/40 bg-status-info/10">
                                                                                         {t('i3xPage.hist_badge')}
                                                                                     </Badge>
                                                                                 )}
@@ -734,7 +734,7 @@ export default function I3XPage() {
                                                                                             : prop.dataType === 'Int32' ? '0'
                                                                                             : t('i3xPage.text_placeholder')
                                                                                         }
-                                                                                        className="h-9 sm:h-7 text-xs font-mono w-28 clip-chamfer-sm"
+                                                                                        className="h-9 sm:h-7 text-xs font-mono w-28 rounded-md"
                                                                                         disabled={writing}
                                                                                     />
                                                                                     <Button
@@ -742,14 +742,14 @@ export default function I3XPage() {
                                                                                         className="h-9 sm:h-7 w-9 sm:w-7 text-status-good hover:bg-status-good/10"
                                                                                         onClick={() => confirmWrite(prop)} disabled={writing}
                                                                                     >
-                                                                                        {writing ? <Send size={12} className="animate-pulse" /> : <Check size={12} />}
+                                                                                        {writing ? <Send size={16} className="animate-pulse" /> : <Check size={16} />}
                                                                                     </Button>
                                                                                     <Button
                                                                                         size="icon" variant="ghost"
                                                                                         className="h-9 sm:h-7 w-9 sm:w-7 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                                                                                         onClick={cancelEdit} disabled={writing}
                                                                                     >
-                                                                                        <X size={12} />
+                                                                                        <X size={16} />
                                                                                     </Button>
                                                                                 </div>
                                                                             ) : (
@@ -773,7 +773,7 @@ export default function I3XPage() {
                                                                                         onClick={() => setSelectedProp(isHistory ? null : prop)}
                                                                                         title={t('i3xPage.history')}
                                                                                     >
-                                                                                        <History size={12} />
+                                                                                        <History size={16} />
                                                                                     </Button>
                                                                                 )}
                                                                                 {writeAllowed && !isEditing && (
@@ -783,7 +783,7 @@ export default function I3XPage() {
                                                                                         onClick={() => startEdit(prop)}
                                                                                         title={t('i3xPage.write_to', { name: prop.name })}
                                                                                     >
-                                                                                        <Pencil size={12} />
+                                                                                        <Pencil size={16} />
                                                                                     </Button>
                                                                                 )}
                                                                             </div>
@@ -808,10 +808,10 @@ export default function I3XPage() {
 
                 {/* ── Alarms ── */}
                 <TabsContent value="alarms" className="mt-4 space-y-4">
-                    <Card className="clip-chamfer-sm">
+                    <Card className="rounded-md">
                         <CardHeader className="pb-3 border-b">
                             <CardTitle className="text-sm flex items-center gap-2">
-                                <Zap size={15} className="text-status-critical" />
+                                <Zap size={16} className="text-status-critical" />
                                 {t('i3xPage.active_alarms')}
                                 <Badge className="bg-status-critical/15 text-status-critical border-status-critical/30 text-xs">{activeAlarmCount}</Badge>
                             </CardTitle>
@@ -819,7 +819,7 @@ export default function I3XPage() {
                         <CardContent className="p-0">
                             {loadingAlarms ? (
                                 <div className="p-4 space-y-2">
-                                    {[1, 2].map(i => <div key={i} className="h-10 bg-muted animate-pulse clip-chamfer-sm" />)}
+                                    {[1, 2].map(i => <div key={i} className="h-10 bg-muted animate-pulse rounded-md" />)}
                                 </div>
                             ) : openAlarms.length === 0 ? (
                                 <div className="p-8 text-center flex flex-col items-center gap-2">
@@ -865,20 +865,20 @@ export default function I3XPage() {
                                                             <Button
                                                                 variant="outline"
                                                                 size="sm"
-                                                                className="h-9 sm:h-7 text-xs clip-chamfer-sm"
+                                                                className="h-9 sm:h-7 text-xs rounded-md"
                                                                 onClick={() => acknowledgeAlarm(alarm)}
                                                                 disabled={ackingId === alarm.id}
                                                             >
                                                                 {ackingId === alarm.id ? (
-                                                                    <RefreshCw size={11} className="mr-1 animate-spin" />
+                                                                    <RefreshCw size={16} className="mr-1 animate-spin" />
                                                                 ) : (
-                                                                    <Bell size={11} className="mr-1" />
+                                                                    <Bell size={16} className="mr-1" />
                                                                 )}
                                                                 {t('i3xPage.ack')}
                                                             </Button>
                                                         )}
                                                         {alarm.status === 'Acknowledged' && (
-                                                            <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
+                                                            <div className="flex items-center gap-1 text-xs text-muted-foreground">
                                                                 <BellOff size={10} />
                                                                 {alarm.ackUser && <span>{alarm.ackUser}</span>}
                                                             </div>
@@ -893,10 +893,10 @@ export default function I3XPage() {
                         </CardContent>
                     </Card>
 
-                    <Card className="clip-chamfer-sm">
+                    <Card className="rounded-md">
                         <CardHeader className="pb-3 border-b">
                             <CardTitle className="text-sm flex items-center gap-2">
-                                <Clock size={15} className="text-muted-foreground" />
+                                <Clock size={16} className="text-muted-foreground" />
                                 {t('i3xPage.alarm_history')}
                                 <Badge variant="outline" className="text-xs">{alarmHistory.length}</Badge>
                             </CardTitle>
@@ -953,10 +953,10 @@ function I3XReference() {
     const { t } = useTranslation();
     return (
         <div className="space-y-4">
-            <Card className="clip-chamfer-sm">
+            <Card className="rounded-md">
                 <CardHeader className="pb-3 border-b">
                     <CardTitle className="text-sm flex items-center gap-2">
-                        <BookOpen size={15} className="text-primary" />
+                        <BookOpen size={16} className="text-primary" />
                         {t('i3xPage.endpoints_title')}
                     </CardTitle>
                     <p className="text-xs text-muted-foreground mt-1">
@@ -991,10 +991,10 @@ function I3XReference() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* ID mapping */}
-                <Card className="clip-chamfer-sm">
+                <Card className="rounded-md">
                     <CardHeader className="pb-3 border-b">
                         <CardTitle className="text-sm flex items-center gap-2">
-                            <ArrowRight size={15} className="text-primary" />
+                            <ArrowRight size={16} className="text-primary" />
                             {t('i3xPage.id_mapping')}
                         </CardTitle>
                     </CardHeader>
@@ -1007,7 +1007,7 @@ function I3XReference() {
                             { from: 'Tag (id: 42)',         to: 'Property "tag-42"', color: 'text-status-info'},
                             { from: 'AlarmEvent (id: 7)',   to: 'Alarm "alarm-7"',   color: 'text-status-critical'   },
                         ].map(m => (
-                            <div key={m.from} className="flex items-center gap-2 text-xs p-2 bg-muted/40 clip-chamfer-sm">
+                            <div key={m.from} className="flex items-center gap-2 text-xs p-2 bg-muted/40 rounded-md">
                                 <code className="text-muted-foreground shrink-0">{m.from}</code>
                                 <ArrowRight size={10} className="text-muted-foreground shrink-0" />
                                 <code className={cn('font-semibold', m.color)}>{m.to}</code>
@@ -1018,10 +1018,10 @@ function I3XReference() {
 
                 {/* Quality codes + auth notes */}
                 <div className="space-y-4">
-                    <Card className="clip-chamfer-sm">
+                    <Card className="rounded-md">
                         <CardHeader className="pb-3 border-b">
                             <CardTitle className="text-sm flex items-center gap-2">
-                                <Tag size={15} className="text-primary" />
+                                <Tag size={16} className="text-primary" />
                                 {t('i3xPage.quality_codes')}
                             </CardTitle>
                         </CardHeader>
@@ -1039,10 +1039,10 @@ function I3XReference() {
                         </CardContent>
                     </Card>
 
-                    <Card className="clip-chamfer-sm">
+                    <Card className="rounded-md">
                         <CardHeader className="pb-3 border-b">
                             <CardTitle className="text-sm flex items-center gap-2">
-                                <CheckCircle2 size={15} className="text-status-good" />
+                                <CheckCircle2 size={16} className="text-status-good" />
                                 {t('i3xPage.permissions')}
                             </CardTitle>
                         </CardHeader>

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { FileJson, RefreshCw, ShieldAlert, Trash2 } from 'lucide-react';
+import { FileJson, RefreshCw, ShieldAlert, Trash2 } from '@/components/icons';
 import { otApi, type MatchStatus, type VulnMatch } from '@/api/otAssets';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -19,6 +19,7 @@ import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { exposureTone } from '@/lib/otAssets';
 import { cn } from '@/lib/utils';
+import { NativeSelect } from '@/components/ui/native-select';
 
 interface ZoneRow { id: number | null; name: string; sl: number | null; confirmed: number; suggested: number; kev: number; critical: number; maxExposure: number; assets: Set<number> }
 
@@ -90,18 +91,18 @@ export default function OtVulnerabilitiesPage() {
                     <TabsTrigger value="advisories">{t('ota.vuln.tab_advisories')}</TabsTrigger></TabsList>
                 <TabsContent value="matches" className="space-y-3">
                     <div className="flex flex-wrap items-center gap-2">
-                        <select aria-label={t('ota.vuln.status')} className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={status} onChange={(e) => setStatus(e.target.value)}>
+                        <NativeSelect aria-label={t('ota.vuln.status')} value={status} onChange={(e) => setStatus(e.target.value)}>
                             <option value="suggested,confirmed">{t('ota.vuln.open')}</option>
                             <option value="suggested">{t('ota.vuln.st.suggested')}</option>
                             <option value="confirmed">{t('ota.vuln.st.confirmed')}</option>
                             <option value="dismissed">{t('ota.vuln.st.dismissed')}</option>
                             <option value="">{t('ota.vuln.every')}</option>
-                        </select>
-                        <select aria-label={t('ota.field.zone')} className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={String(zone)}
+                        </NativeSelect>
+                        <NativeSelect aria-label={t('ota.field.zone')} value={String(zone)}
                             onChange={(e) => setZone(e.target.value === '' ? '' : e.target.value === 'none' ? 'none' : Number(e.target.value))}>
                             <option value="">{t('ota.all_zones')}</option><option value="none">{t('ota.no_zone')}</option>
                             {(zones.data ?? []).map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
-                        </select>
+                        </NativeSelect>
                         <label className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" checked={kev} onChange={(e) => setKev(e.target.checked)} />{t('ota.vuln.only_kev')}</label>
                     </div>
                     <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()}>
@@ -118,7 +119,7 @@ export default function OtVulnerabilitiesPage() {
                                         <TableCell><div className="flex flex-wrap gap-1"><SeverityBadge severity={m.severity} score={m.score} />{m.kev && <KevBadge />}</div></TableCell>
                                         <TableCell><ExposureBadge value={m.exposure} /></TableCell>
                                         <TableCell><ConfidenceBadge value={m.confidence} />
-                                            <div className="mt-1 max-w-48 text-[11px] text-muted-foreground">{m.reasons.map((r) => t(`ota.reason.${r.code}`, { defaultValue: r.code })).join(' · ')}</div></TableCell>
+                                            <div className="mt-1 max-w-48 text-xs text-muted-foreground">{m.reasons.map((r) => t(`ota.reason.${r.code}`, { defaultValue: r.code })).join(' · ')}</div></TableCell>
                                         <TableCell className="hidden max-w-72 text-xs lg:table-cell">{m.remediations.slice(0, 2).map((r, i) => <div key={i}>{r.details}</div>)}</TableCell>
                                         <TableCell className="text-xs">{t(`ota.vuln.st.${m.status}`)}{m.decided_by && <div className="text-muted-foreground">{m.decided_by}</div>}
                                             {m.action_id && <div><Link className="hover:underline" to="/assessments/actions">{t('ota.vuln.has_action')}</Link></div>}</TableCell>

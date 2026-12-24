@@ -1,9 +1,9 @@
 // The pieces the vertical pages (production, energy, utility, buildings,
 // airport, maintenance, compliance) and the mobile pages share: a KPI tile
 // with its unit, period and formula, a help bubble, the connection banner.
-import type { LucideIcon } from 'lucide-react';
+import type { IconType } from '@/components/icons';
 import type { ReactNode } from 'react';
-import { Info, ServerOff, WifiOff } from 'lucide-react';
+import { Info, ServerOff, WifiOff } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -25,8 +25,8 @@ export function InfoTip({ children, label, className }: { children: ReactNode; l
         <Popover>
             <PopoverTrigger asChild>
                 <button type="button" aria-label={label ?? t('vx.how_computed')}
-                    className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}>
-                    <Info className="size-3.5" aria-hidden />
+                    className={cn('inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground', className)}>
+                    <Info className="size-4" aria-hidden />
                 </button>
             </PopoverTrigger>
             <PopoverContent className="w-80 text-sm leading-relaxed" align="start">{children}</PopoverContent>
@@ -35,7 +35,7 @@ export function InfoTip({ children, label, className }: { children: ReactNode; l
 }
 
 const TONE_TEXT: Record<StatusTone, string> = {
-    good: 'text-status-good',
+    good: '', // on target is the normal state: the figure stays black
     warning: 'text-status-warning',
     critical: 'text-status-critical',
     info: 'text-status-info',
@@ -47,7 +47,7 @@ const TONE_TEXT: Record<StatusTone, string> = {
  * behind the "i" — the formula. The tone colours the figure only when it
  * means something (scrap above zero, a fault, a target missed).
  */
-export function KpiTile({ label, value, unit, period, help, tone, icon: Icon, className, size = 'md' }: {
+export function KpiTile({ label, value, unit, period, help, tone, className, size = 'md' }: {
     label: ReactNode;
     value: ReactNode;
     unit?: ReactNode;
@@ -56,23 +56,23 @@ export function KpiTile({ label, value, unit, period, help, tone, icon: Icon, cl
     /** The formula or the meaning, shown in a popover. */
     help?: ReactNode;
     tone?: StatusTone;
-    icon?: LucideIcon;
+    /** Accepted and not drawn: the name says what it is, and a row of six little drawings says nothing. */
+    icon?: IconType;
     className?: string;
     /** 'lg' for the operator panel and the phone: bigger figure. */
     size?: 'md' | 'lg';
 }) {
     return (
-        <div className={cn('min-w-0 rounded-lg border bg-card p-3', className)} data-slot="kpi-tile">
-            <div className="flex h-5 items-center gap-1">
-                {Icon && <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
-                <div className="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground">{label}</div>
+        <div className={cn('min-w-0 flex flex-col rounded-lg border bg-card px-4 py-3', className)} data-slot="kpi-tile">
+            <div className="flex min-h-5 items-start gap-1">
+                <div className="min-w-0 flex-1 text-sm leading-5 text-muted-foreground">{label}</div>
                 {help && <InfoTip className="-my-1 -mr-1">{help}</InfoTip>}
             </div>
-            <div className={cn('mt-0.5 font-semibold tabular-nums leading-tight', size === 'lg' ? 'text-3xl' : 'text-2xl', tone && TONE_TEXT[tone])}>
+            <div className={cn('mt-auto pt-1 font-semibold leading-tight', size === 'lg' ? 'text-3xl' : 'text-2xl', tone && TONE_TEXT[tone])}>
                 <span className="break-words">{value}</span>
-                {unit && <span className="ml-1 text-sm font-normal text-muted-foreground">{unit}</span>}
+                {unit && <span className="ml-1 text-sm font-medium text-muted-foreground">{unit}</span>}
             </div>
-            {period && <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{period}</div>}
+            {period && <div className="mt-0.5 truncate text-xs text-muted-foreground">{period}</div>}
         </div>
     );
 }
@@ -106,9 +106,12 @@ export function TableStateRow({ colSpan, loading, error, onRetry, rows = 3 }: {
     );
 }
 
-/** A row of KPI tiles that wraps on narrow screens. */
+/**
+ * The KPIs of a page as one strip of gauges, divided by thin lines, not as
+ * loose cards. It wraps on narrow screens; `className` sets how many per row.
+ */
 export function KpiGrid({ children, className }: { children: ReactNode; className?: string }) {
-    return <div className={cn('grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6', className)}>{children}</div>;
+    return <div className={cn('grid grid-cols-2 overflow-hidden rounded-lg border bg-card *:-mb-px *:-mr-px *:rounded-none *:border-0 *:border-b *:border-r md:grid-cols-3 xl:grid-cols-6', className)}>{children}</div>;
 }
 
 /** A titled block of a page: overview, lists, configuration. */
@@ -154,11 +157,11 @@ export function ConnectionBanner({ errors = [], lastUpdate, className }: {
     const at = lastUpdate ? new Date(lastUpdate).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }) : null;
     return (
         <div role="alert" data-testid="connection-banner" data-state={state}
-            className={cn('flex items-start gap-3 rounded-lg border-2 border-status-warning bg-status-warning/10 p-3 text-sm', className)}>
+            className={cn('flex items-start gap-3 rounded-lg border border-status-warning/40 bg-status-warning/10 px-4 py-3 text-sm', className)}>
             <Icon className="mt-0.5 size-5 shrink-0 text-status-warning" aria-hidden />
             <div className="min-w-0">
-                <p className="font-semibold text-status-warning">{state === 'offline' ? t('vx.conn.offline') : t('vx.conn.unreachable')}</p>
-                <p className="text-foreground/80">
+                <p className="font-semibold">{state === 'offline' ? t('vx.conn.offline') : t('vx.conn.unreachable')}</p>
+                <p className="text-muted-foreground">
                     {at ? t('vx.conn.last_data', { at }) : t('vx.conn.stale')} {t('vx.conn.actions')}
                 </p>
             </div>

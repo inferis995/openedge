@@ -13,7 +13,7 @@ import {
 import {
     Download, Key, UserPlus, WifiOff, Copy, Trash2, RefreshCw, Eye, EyeOff,
     Webhook as WebhookIcon,
-} from 'lucide-react';
+} from '@/components/icons';
 import { organizationsApi } from '@/api/organizations';
 import { OidcSettingsPanel } from '@/components/settings/OidcSettingsPanel';
 import EdgeBoxesPanel from '@/components/EdgeBoxesPanel';
@@ -185,7 +185,7 @@ export default function OrgSettingsSections({ org, section }: Props) {
                                     </div>
                                 ) : (
                                     <div className="flex items-center gap-2">
-                                        <WifiOff size={14} className="text-muted-foreground" />
+                                        <WifiOff size={16} className="text-muted-foreground" />
                                         <Badge variant="outline" className="border-muted-foreground text-muted-foreground">
                                             {t('orgInfra.offline')}
                                         </Badge>
@@ -196,7 +196,7 @@ export default function OrgSettingsSections({ org, section }: Props) {
                                 )}
                             </div>
                             <Button variant="ghost" size="icon" onClick={() => refetchEdge()} disabled={edgeFetching}>
-                                <RefreshCw size={15} className={edgeFetching ? 'animate-spin' : ''} />
+                                <RefreshCw size={16} className={edgeFetching ? 'animate-spin' : ''} />
                             </Button>
                         </div>
 
@@ -226,7 +226,7 @@ export default function OrgSettingsSections({ org, section }: Props) {
                                     aria-label={t('orgInfra.box_name_aria')}
                                 />
                                 <Button onClick={handleDownload} disabled={downloading} className="gap-2">
-                                    <Download size={15} />
+                                    <Download size={16} />
                                     {downloading ? t('orgInfra.generating') : t('orgInfra.download')}
                                 </Button>
                             </div>
@@ -246,10 +246,10 @@ export default function OrgSettingsSections({ org, section }: Props) {
                                         {revealedKey ? shownKey : shownKey.replace(/./g, '•')}
                                     </code>
                                     <Button variant="ghost" size="icon" onClick={() => setRevealedKey(v => !v)}>
-                                        {revealedKey ? <EyeOff size={14} /> : <Eye size={14} />}
+                                        {revealedKey ? <EyeOff size={16} /> : <Eye size={16} />}
                                     </Button>
                                     <Button variant="ghost" size="icon" onClick={() => copyToClipboard(shownKey)}>
-                                        <Copy size={14} />
+                                        <Copy size={16} />
                                     </Button>
                                 </div>
                             </div>
@@ -270,7 +270,7 @@ export default function OrgSettingsSections({ org, section }: Props) {
                                     disabled={createKeyMutation.isPending}
                                     className="gap-2 shrink-0"
                                 >
-                                    <Key size={14} />
+                                    <Key size={16} />
                                     {createKeyMutation.isPending ? t('orgInfra.creating') : t('common.create')}
                                 </Button>
                             </div>
@@ -317,7 +317,7 @@ export default function OrgSettingsSections({ org, section }: Props) {
                                                             }
                                                         }}
                                                     >
-                                                        <Trash2 size={13} />
+                                                        <Trash2 size={16} />
                                                     </Button>
                                                 </TableCell>
                                             </TableRow>
@@ -346,7 +346,7 @@ export default function OrgSettingsSections({ org, section }: Props) {
                                         {inviteLink}
                                     </code>
                                     <Button variant="ghost" size="icon" onClick={() => copyToClipboard(inviteLink)}>
-                                        <Copy size={14} />
+                                        <Copy size={16} />
                                     </Button>
                                 </div>
                                 <p className="text-xs text-muted-foreground">
@@ -386,7 +386,7 @@ export default function OrgSettingsSections({ org, section }: Props) {
                                     disabled={createInviteMutation.isPending || !inviteEmail}
                                     className="gap-2"
                                 >
-                                    <UserPlus size={14} />
+                                    <UserPlus size={16} />
                                     {createInviteMutation.isPending ? t('orgInfra.creating') : t('orgInfra.invite_generate')}
                                 </Button>
                             </div>
@@ -402,7 +402,7 @@ export default function OrgSettingsSections({ org, section }: Props) {
                         {shownWhSecret && (
                             <div className="rounded-lg border border-status-warning/30 bg-status-warning/10 p-4 space-y-2">
                                 <p className="text-sm font-semibold text-status-warning flex items-center gap-2">
-                                    <WebhookIcon size={14} /> {t('orgInfra.wh_secret_title')}
+                                    <WebhookIcon size={16} /> {t('orgInfra.wh_secret_title')}
                                 </p>
                                 <div className="flex items-center gap-2">
                                     <code className="flex-1 rounded bg-background px-2 py-1 text-xs font-mono border break-all">
@@ -412,7 +412,7 @@ export default function OrgSettingsSections({ org, section }: Props) {
                                         navigator.clipboard.writeText(shownWhSecret);
                                         toast.success(t('orgInfra.wh_secret_copied'));
                                     }}>
-                                        <Copy size={14} />
+                                        <Copy size={16} />
                                     </Button>
                                 </div>
                                 <p className="text-xs text-muted-foreground">
@@ -455,7 +455,7 @@ export default function OrgSettingsSections({ org, section }: Props) {
                                 size="sm"
                                 className="gap-2"
                             >
-                                <WebhookIcon size={14} />
+                                <WebhookIcon size={16} />
                                 {createWebhookMutation.isPending ? t('orgInfra.creating') : t('orgInfra.wh_add')}
                             </Button>
                         </div>
@@ -480,7 +480,7 @@ export default function OrgSettingsSections({ org, section }: Props) {
                                             <TableCell>
                                                 <div className="flex flex-wrap gap-1">
                                                     {wh.events.map(ev => (
-                                                        <Badge key={ev} variant="secondary" className="text-[10px] px-1 py-0">
+                                                        <Badge key={ev} variant="secondary" className="text-xs px-1 py-0">
                                                             {ev}
                                                         </Badge>
                                                     ))}
@@ -502,7 +502,7 @@ export default function OrgSettingsSections({ org, section }: Props) {
                                                             deleteWebhookMutation.mutate(wh.id);
                                                         }
                                                     }}>
-                                                    <Trash2 size={13} />
+                                                    <Trash2 size={16} />
                                                 </Button>
                                             </TableCell>
                                         </TableRow>

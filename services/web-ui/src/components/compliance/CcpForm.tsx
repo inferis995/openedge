@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Braces } from 'lucide-react';
+import { Braces } from '@/components/icons';
 import { CCP_KINDS, type CCP, type CCPKind } from '@/api/compliance';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { NativeSelect, TagSelect } from '@/components/mes/common';
+import { TagSelect } from '@/components/mes/common';
+import { NativeSelect } from '@/components/ui/native-select';
 import { CCP_PRESETS, CCP_UNITS, limitsSentence, numOrNull } from '@/lib/haccp';
 
 /** A number field that lets one type "-", "4," on the way to a number; empty is null. */
@@ -63,14 +64,14 @@ export default function CcpForm({ value, onChange }: { value: Partial<CCP>; onCh
                 <div className="flex items-center justify-between">
                     <h3 className="text-sm font-semibold">{t('vx.ccp.what')}</h3>
                     <Button type="button" variant="ghost" size="sm" className="gap-1" onClick={() => { setJson(JSON.stringify(value, null, 2)); setJsonError(''); setAdvanced(true); }}>
-                        <Braces size={14} /> {t('vx.advanced')}
+                        <Braces size={16} /> {t('vx.advanced')}
                     </Button>
                 </div>
                 <div className="grid gap-3 md:grid-cols-2">
                     <div className="grid content-start gap-1"><Label htmlFor="ccp-name">{t('compliance.name')}</Label>
                         <Input id="ccp-name" value={value.name ?? ''} placeholder={t('vx.ccp.name_placeholder')} onChange={(e) => set({ name: e.target.value })} /></div>
                     <div className="grid content-start gap-1"><Label htmlFor="ccp-kind">{t('haccp.kind_label')}</Label>
-                        <NativeSelect id="ccp-kind" value={value.kind} onChange={(e) => {
+                        <NativeSelect className="w-full" id="ccp-kind" value={value.kind} onChange={(e) => {
                             const kind = e.target.value as CCPKind;
                             const p = CCP_PRESETS[kind];
                             // A new point takes the usual limits of its kind; an existing one keeps its own.

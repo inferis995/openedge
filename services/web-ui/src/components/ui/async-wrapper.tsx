@@ -1,9 +1,9 @@
 import { ReactNode } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2 } from '@/components/icons';
 import { Skeleton } from './skeleton';
 import { Button } from './button';
 import { Alert, AlertDescription, AlertTitle } from './alert';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle } from '@/components/icons';
 import i18n from '@/i18n';
 
 interface AsyncWrapperProps {

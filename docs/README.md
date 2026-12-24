@@ -63,6 +63,7 @@ IEC 60870-5-104, DNP3.
 | | |
 |---|---|
 | [Contribuire](../CONTRIBUTING.md) | Ambiente, controlli, pull request |
+| [Grafica dell'interfaccia](development/UI.md) | Colori, caratteri, componenti e regole di ogni schermata |
 | [Rilasci](development/RELEASES.md) | Canali, preparare un rilascio, verificare le firme |
 | [Collaudo del rilascio](development/RELEASE-ACCEPTANCE.md) | Il giro di collaudo on-prem |
 | [Sicurezza delle dipendenze](development/DEPENDENCY-SECURITY.md) | Tenere aggiornate le dipendenze |

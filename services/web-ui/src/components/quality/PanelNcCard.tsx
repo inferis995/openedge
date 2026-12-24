@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ClipboardX } from 'lucide-react';
+import { ClipboardX } from '@/components/icons';
 import { qualityApi } from '@/api/qualityNc';
 import { mesOperationsApi } from '@/api/mesOperations';
 import { mesApi } from '@/api/mes';
@@ -22,9 +22,9 @@ export default function PanelNcCard({ asset }: { asset: number }) {
     const order = useQuery({ queryKey: ['mes-panel', 'order', asset], queryFn: () => mesApi.current(asset) });
     const list = ncs.data ?? [];
     return (
-        <section className="space-y-3 rounded-xl border-2 bg-card p-4" aria-labelledby="panel-nc">
+        <section className="space-y-3 rounded-lg border-2 bg-card p-4" aria-labelledby="panel-nc">
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 id="panel-nc" className="flex items-center gap-2 text-lg font-semibold"><ClipboardX className="h-5 w-5" aria-hidden />{t('qnc.panel.title', { count: list.length })}</h2>
+                <h2 id="panel-nc" className="flex items-center gap-2 text-lg font-semibold"><ClipboardX className="size-5" aria-hidden />{t('qnc.panel.title', { count: list.length })}</h2>
                 <Button size="lg" variant="outline" className="h-14 border-status-warning/60 text-lg" disabled={!online} onClick={() => setOpen(true)}>{t('qnc.panel.report')}</Button>
             </div>
             {list.length > 0 && (

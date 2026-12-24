@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound } from 'lucide-react';
+import { KeyRound } from '@/components/icons';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { mqttMaintenanceApi } from '@/api/mqttClients';
 import { Button } from '@/components/ui/button';
-import { Eye } from 'lucide-react';
+import { Eye } from '@/components/icons';
 import { organizationsApi } from '@/api/organizations';
 
 /**
@@ -56,7 +56,7 @@ export default function MqttMaintenancePanel() {
 
     return (
         <div className="space-y-6">
-            <Card className="border-border shadow-xs bg-card">
+            <Card className="border-border bg-card">
                 <CardHeader className="pb-4 border-b border-border">
                     <div className="flex flex-wrap items-center gap-3 justify-between">
                         <div>
@@ -116,7 +116,7 @@ export default function MqttMaintenancePanel() {
                                         <TableCell>{c.description}</TableCell>
                                         <TableCell className="font-mono text-xs">{c.username}</TableCell>
                                         <TableCell>
-                                            <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium ${!c.on_broker ? 'bg-status-critical/10 text-status-critical' : c.enabled ? 'bg-status-good/10 text-status-good' : 'bg-muted text-muted-foreground'}`}>
+                                            <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium ${!c.on_broker ? 'bg-status-critical/10 text-status-critical' : c.enabled ? 'bg-status-good/10 text-status-good' : 'bg-muted text-muted-foreground'}`}>
                                                 {!c.on_broker ? t('mqttClients.stale') : c.enabled ? t('mqttClients.active') : t('mqttClients.disabled')}
                                             </span>
                                         </TableCell>
@@ -140,7 +140,7 @@ export default function MqttMaintenancePanel() {
                                                     }
                                                 }}
                                             >
-                                                <Eye size={14} />
+                                                <Eye size={16} />
                                             </Button>
                                         </TableCell>
                                     </TableRow>
@@ -152,7 +152,7 @@ export default function MqttMaintenancePanel() {
                 </CardContent>
             </Card>
 
-            <Card className="border-border shadow-xs bg-card">
+            <Card className="border-border bg-card">
                 <CardHeader className="pb-4 border-b border-border">
                     <div className="flex flex-wrap items-center gap-3 justify-between">
                         <div>
@@ -201,7 +201,7 @@ export default function MqttMaintenancePanel() {
                                                 <TableCell className="font-mono text-xs">{b.username}</TableCell>
                                                 <TableCell className="text-xs text-muted-foreground">{b.roles.join(', ') || '—'}</TableCell>
                                                 <TableCell>
-                                                    <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-medium ${b.disabled ? 'bg-muted text-muted-foreground' : 'bg-status-good/10 text-status-good'}`}>
+                                                    <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium ${b.disabled ? 'bg-muted text-muted-foreground' : 'bg-status-good/10 text-status-good'}`}>
                                                         {b.disabled ? t('mqttClients.disabled') : t('mqttClients.active')}
                                                     </span>
                                                 </TableCell>

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { Barcode, PackageSearch, Pencil, Plus, QrCode, Search, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { Barcode, PackageSearch, Pencil, Plus, QrCode, Search, SlidersHorizontal, Trash2 } from '@/components/icons';
 import { articlesApi, type Article } from '@/api/articles';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Gauge, ArrowLeft } from 'lucide-react';
+import { Gauge, ArrowLeft } from '@/components/icons';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 
@@ -99,7 +99,7 @@ const OEEKioskPage = () => {
                 <div className="flex items-center justify-between mb-6">
                     <div className="flex items-center gap-3">
                         <Gauge size={32} className={night ? 'text-emerald-400' : 'text-emerald-600'} />
-                        <span className="text-2xl font-bold tracking-tight">OEE LIVE</span>
+                        <span className="text-2xl font-semibold">OEE LIVE</span>
                         <span className={`text-sm ${night ? 'text-slate-400' : 'text-slate-500'}`}>
                             {new Date(data.generated_at).toLocaleString(i18n.language)}
                         </span>
@@ -110,7 +110,7 @@ const OEEKioskPage = () => {
                             night ? 'hover:bg-slate-800' : 'hover:bg-slate-200'
                         }`}
                     >
-                        <ArrowLeft size={14} /> {t('oeeKiosk.exit')}
+                        <ArrowLeft size={16} /> {t('oeeKiosk.exit')}
                     </Link>
                 </div>
 
@@ -150,7 +150,7 @@ const OEEKioskPage = () => {
                                             : 'border-slate-300 text-slate-500'
                                 }`}
                             >
-                                <span className="font-bold">{p.name}</span>
+                                <span className="font-semibold">{p.name}</span>
                                 <span className={`ml-2 font-mono ${oeeColor(p.snapshot.oee)}`}>
                                     {p.snapshot.oee.toFixed(0)}%
                                 </span>
@@ -170,15 +170,15 @@ const KioskRollup = ({
     const color = oeeColor(snapshot.oee);
     const bg = oeeBg(snapshot.oee);
     return (
-        <div className={`lg:col-span-5 rounded-3xl border-4 p-12 flex flex-col justify-center ${bg}`}>
-            <div className="text-2xl font-bold tracking-widest opacity-70 mb-2">{label}</div>
+        <div className={`lg:col-span-5 rounded-lg border-4 p-12 flex flex-col justify-center ${bg}`}>
+            <div className="text-2xl font-semibold tracking-widest opacity-70 mb-2">{label}</div>
             <div className={`flex items-baseline gap-3 ${color}`}>
-                <span className="text-[12rem] leading-none font-black tracking-tighter">
+                <span className="text-[12rem] leading-none font-semibold tracking-tighter">
                     {snapshot.oee.toFixed(0)}
                 </span>
-                <span className="text-6xl font-bold opacity-70">%</span>
+                <span className="text-6xl font-semibold opacity-70">%</span>
             </div>
-            <div className={`text-3xl font-bold tracking-widest mt-4 ${color}`}>
+            <div className={`text-3xl font-semibold tracking-widest mt-4 ${color}`}>
                 {oeeBand(snapshot.oee)}
             </div>
 
@@ -193,7 +193,7 @@ const KioskRollup = ({
                         <div className={`text-xs uppercase tracking-widest ${night ? 'text-slate-400' : 'text-slate-500'}`}>
                             {m.label === 'A' ? t('oee.availability') : m.label === 'P' ? t('oee.performance') : t('oee.quality')}
                         </div>
-                        <div className={`text-5xl font-bold ${oeeColor(m.value)}`}>
+                        <div className={`text-5xl font-semibold ${oeeColor(m.value)}`}>
                             {m.value.toFixed(0)}<span className="text-2xl opacity-70">%</span>
                         </div>
                     </div>
@@ -210,11 +210,11 @@ const KioskProfile = ({
     const color = oeeColor(profile.snapshot.oee);
     const bg = oeeBg(profile.snapshot.oee);
     return (
-        <div className={`lg:col-span-7 rounded-3xl border-4 p-10 flex flex-col ${bg}`}>
+        <div className={`lg:col-span-7 rounded-lg border-4 p-10 flex flex-col ${bg}`}>
             <div className="flex items-baseline justify-between mb-2">
                 <div>
-                    <div className="text-2xl font-bold tracking-wide opacity-70">{t('oeeKiosk.profile')}</div>
-                    <div className={`text-5xl font-black tracking-tight ${night ? 'text-white' : 'text-slate-900'}`}>
+                    <div className="text-2xl font-semibold tracking-wide opacity-70">{t('oeeKiosk.profile')}</div>
+                    <div className={`text-5xl font-semibold ${night ? 'text-white' : 'text-slate-900'}`}>
                         {profile.name}
                     </div>
                     {profile.area_name && (
@@ -227,10 +227,10 @@ const KioskProfile = ({
             </div>
 
             <div className={`flex items-baseline gap-3 mt-4 ${color}`}>
-                <span className="text-[10rem] leading-none font-black tracking-tighter">
+                <span className="text-[10rem] leading-none font-semibold tracking-tighter">
                     {profile.snapshot.oee.toFixed(0)}
                 </span>
-                <span className="text-5xl font-bold opacity-70">%</span>
+                <span className="text-5xl font-semibold opacity-70">%</span>
             </div>
 
             {/* A/P/Q a barre orizzontali */}
@@ -242,10 +242,10 @@ const KioskProfile = ({
                 ].map((m) => (
                     <div key={m.label}>
                         <div className="flex items-baseline justify-between mb-1">
-                            <span className={`text-lg font-bold tracking-widest ${night ? 'text-slate-400' : 'text-slate-600'}`}>
+                            <span className={`text-lg font-semibold tracking-widest ${night ? 'text-slate-400' : 'text-slate-600'}`}>
                                 {t(`oeeKiosk.${m.label.toLowerCase()}`)}
                             </span>
-                            <span className={`text-3xl font-bold ${oeeColor(m.value)}`}>
+                            <span className={`text-3xl font-semibold ${oeeColor(m.value)}`}>
                                 {m.value.toFixed(0)}%
                             </span>
                         </div>

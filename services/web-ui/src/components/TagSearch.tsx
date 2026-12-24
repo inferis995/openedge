@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Check, ChevronsUpDown, Search } from "lucide-react"
+import { Check, ChevronsUpDown, Search } from "@/components/icons"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -62,13 +62,13 @@ export function TagSearch({ tags, onSelect, selectedTags, onSelectTags, onClear 
                     <span className="truncate">
                         {tags.length === 0 ? t('tagSearch.no_tags') : t('tagSearch.select_placeholder')}
                     </span>
-                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                    <ChevronsUpDown className="ml-2 size-4 shrink-0 opacity-50" />
                 </Button>
             </PopoverTrigger>
             <PopoverContent className="w-[400px] p-0" align="start">
                 <div className="flex flex-col max-h-[400px]">
                     <div className="flex items-center border-b px-3">
-                        <Search className="mr-2 h-4 w-4 shrink-0 opacity-50" />
+                        <Search className="mr-2 size-4 shrink-0 opacity-50" />
                         <input
                             className="flex h-11 w-full rounded-md bg-transparent py-3 text-sm outline-hidden placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
                             placeholder={t('tagSearch.search_placeholder')}
@@ -135,7 +135,7 @@ export function TagSearch({ tags, onSelect, selectedTags, onSelectTags, onClear 
                                                 <span className="font-medium">{tag.alias || t('tagSearch.unnamed')}</span>
                                                 <span className="text-xs text-muted-foreground">{tag.code} • {tag.data_type}</span>
                                             </div>
-                                            {isSelected && <Check className="h-4 w-4 ml-auto" />}
+                                            {isSelected && <Check className="size-4 ml-auto" />}
                                         </div>
                                     )
                                 })}

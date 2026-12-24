@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { confirmAction } from '@/lib/confirm';
 import { toast } from 'sonner';
-import { CalendarClock, Pencil, Phone, Plus, Siren, Trash2, X } from 'lucide-react';
+import { CalendarClock, Pencil, Phone, Plus, Siren, Trash2, X } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -81,7 +81,7 @@ function PolicyDialog({ policy, onClose, schedules }: {
                                 </label>
                             ))}
                         </div>
-                        <p className="text-[11px] text-muted-foreground">{t('alarmwf.esc.priorities_help')}</p>
+                        <p className="text-xs text-muted-foreground">{t('alarmwf.esc.priorities_help')}</p>
                     </div>
                     <div className="flex flex-col gap-2 pt-5">
                         <label className="flex items-center gap-2 text-sm"><Switch checked={p.enabled} onCheckedChange={v => setP({ ...p, enabled: v })} />{t('alarmwf.enabled')}</label>
@@ -100,7 +100,7 @@ function PolicyDialog({ policy, onClose, schedules }: {
                                 <Label className="text-sm">{t('alarmwf.esc.after_minutes')}</Label>
                                 <Input type="number" min={0} className="w-24 h-8" value={l.delay_s / 60}
                                     onChange={e => setLevel(i, { delay_s: Math.round(Number(e.target.value) * 60) })} />
-                                {p.levels.length > 1 && <Button size="icon" variant="ghost" className="ml-auto size-8" onClick={() => setP({ ...p, levels: p.levels.filter((_, j) => j !== i) })}><X size={14} /></Button>}
+                                {p.levels.length > 1 && <Button size="icon" variant="ghost" className="ml-auto size-8" onClick={() => setP({ ...p, levels: p.levels.filter((_, j) => j !== i) })}><X size={16} /></Button>}
                             </div>
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
                                 <div>
@@ -133,7 +133,7 @@ function PolicyDialog({ policy, onClose, schedules }: {
                     <Button size="sm" variant="outline" className="gap-1" onClick={() => {
                         const last = p.levels[p.levels.length - 1]?.delay_s ?? 0;
                         setP({ ...p, levels: [...p.levels, { delay_s: last + 900, user_ids: [], schedule_ids: [], channels: [], emails: [] }] });
-                    }}><Plus size={14} /> {t('alarmwf.esc.add_level')}</Button>
+                    }}><Plus size={16} /> {t('alarmwf.esc.add_level')}</Button>
                 </div>
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
@@ -159,7 +159,7 @@ function PoliciesTab({ admin }: { admin: boolean }) {
     ].join(', ');
     return (
         <div className="space-y-3">
-            {admin && <Button size="sm" className="gap-1" onClick={() => setEdit(emptyPolicy())}><Plus size={14} /> {t('alarmwf.esc.new')}</Button>}
+            {admin && <Button size="sm" className="gap-1" onClick={() => setEdit(emptyPolicy())}><Plus size={16} /> {t('alarmwf.esc.new')}</Button>}
             {policies.length === 0 && <EmptyState icon={Siren} title={t('alarmwf.esc.empty')} description={t('alarmwf.esc.empty_desc')} />}
             {policies.map(p => (
                 <Card key={p.id} className={p.enabled ? '' : 'opacity-60'}>
@@ -168,8 +168,8 @@ function PoliciesTab({ admin }: { admin: boolean }) {
                         {(p.priorities.length ? p.priorities : [1, 2, 3, 4]).map(pr => <Badge key={pr} variant="outline">P{pr}</Badge>)}
                         {!p.enabled && <Badge variant="muted">{t('alarmwf.disabled')}</Badge>}
                         {admin && <div className="ml-auto flex gap-1">
-                            <Button size="icon" variant="ghost" className="size-8" onClick={() => setEdit(p)}><Pencil size={14} /></Button>
-                            <Button size="icon" variant="ghost" className="size-8 text-status-critical" onClick={() => setDel(p)}><Trash2 size={14} /></Button>
+                            <Button size="icon" variant="ghost" className="size-8" onClick={() => setEdit(p)}><Pencil size={16} /></Button>
+                            <Button size="icon" variant="ghost" className="size-8 text-status-critical" onClick={() => setDel(p)}><Trash2 size={16} /></Button>
                         </div>}
                     </CardHeader>
                     <CardContent className="text-sm space-y-1">
@@ -251,7 +251,7 @@ function ScheduleDialog({ schedule, onClose }: { schedule: Omit<OnCallSchedule, 
                                 );
                             })}
                         </div>
-                        <p className="text-[11px] text-muted-foreground">{t('alarmwf.oncall.participants_help')}</p>
+                        <p className="text-xs text-muted-foreground">{t('alarmwf.oncall.participants_help')}</p>
                     </div>
                     <label className="flex items-center gap-2 text-sm"><Switch checked={s.enabled} onCheckedChange={v => setS({ ...s, enabled: v })} />{t('alarmwf.enabled')}</label>
                 </div>
@@ -317,7 +317,7 @@ function OnCallTab({ admin }: { admin: boolean }) {
                     ))}
                 </CardContent>
             </Card>
-            {admin && <Button size="sm" className="gap-1" onClick={() => setEdit(emptySchedule())}><Plus size={14} /> {t('alarmwf.oncall.new')}</Button>}
+            {admin && <Button size="sm" className="gap-1" onClick={() => setEdit(emptySchedule())}><Plus size={16} /> {t('alarmwf.oncall.new')}</Button>}
             {schedules.length === 0 && <EmptyState icon={CalendarClock} title={t('alarmwf.oncall.empty')} description={t('alarmwf.oncall.empty_desc')} />}
             {schedules.map(s => (
                 <Card key={s.id} className={s.enabled ? '' : 'opacity-60'}>
@@ -326,11 +326,11 @@ function OnCallTab({ admin }: { admin: boolean }) {
                         <Badge variant="outline">{t(`alarmwf.oncall.${s.rotation}`)}</Badge>
                         <span className="text-xs text-muted-foreground">{s.rotation === 'weekly' ? `${t(`alarmwf.oncall.day_${s.handoff_weekday}`)} ` : ''}{s.handoff_time} · {s.timezone}</span>
                         {admin && <div className="ml-auto flex gap-1">
-                            <Button size="icon" variant="ghost" className="size-8" aria-label={t('common.edit')} onClick={() => setEdit(s)}><Pencil size={14} /></Button>
+                            <Button size="icon" variant="ghost" className="size-8" aria-label={t('common.edit')} onClick={() => setEdit(s)}><Pencil size={16} /></Button>
                             <Button size="icon" variant="ghost" className="size-8 text-status-critical" aria-label={t('common.delete')} onClick={async () => {
                                 if (!(await confirmAction({ title: `${t('common.delete')} ${s.name}?`, destructive: true }))) return;
                                 try { await alarmWorkflowApi.deleteSchedule(s.id); void qc.invalidateQueries({ queryKey: ['alarm-schedules'] }); } catch (e) { showApiError(e); }
-                            }}><Trash2 size={14} /></Button>
+                            }}><Trash2 size={16} /></Button>
                         </div>}
                     </CardHeader>
                     <CardContent className="text-sm space-y-2">
@@ -343,7 +343,7 @@ function OnCallTab({ admin }: { admin: boolean }) {
                                         {admin && <Button size="icon" variant="ghost" className="size-6" aria-label={t('common.delete')} onClick={async () => {
                                             if (!(await confirmAction({ title: `${t('common.delete')}: ${t('alarmwf.oncall.override')} ${o.username}?`, destructive: true }))) return;
                                             try { await alarmWorkflowApi.deleteOverride(s.id, o.id); void qc.invalidateQueries({ queryKey: ['alarm-schedules'] }); } catch (e) { showApiError(e); }
-                                        }}><X size={12} /></Button>}
+                                        }}><X size={16} /></Button>}
                                     </li>
                                 ))}
                             </ul>
@@ -372,7 +372,7 @@ function SettingsForm({ admin, initial }: { admin: boolean; initial: AlarmSettin
         <div className="space-y-1">
             <Label>{label}</Label>
             <Input type="number" min={0} disabled={!admin} value={s[key] as number} onChange={e => setS({ ...s, [key]: Number(e.target.value) })} />
-            {help && <p className="text-[11px] text-muted-foreground">{help}</p>}
+            {help && <p className="text-xs text-muted-foreground">{help}</p>}
         </div>
     );
     const save = async () => {

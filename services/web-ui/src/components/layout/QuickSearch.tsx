@@ -2,7 +2,7 @@ import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, Cog, Cpu, Tag as TagIcon } from 'lucide-react';
+import { Cog, Cpu, Tag as TagIcon } from '@/components/icons';
 import {
     CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
 } from '@/components/ui/command';
@@ -12,8 +12,8 @@ import { tagsApi } from '@/api/tags';
 import { gatewaysApi } from '@/api/gateways';
 import { alarmsApi } from '@/api/alarms';
 import { unsApi } from '@/api/uns';
-import { StatusBadge } from '@/components/ui/status-badge';
-import { severityTone } from '@/lib/status';
+import { PriorityMark } from '@/components/ui/priority-mark';
+import { severityPriority } from '@/lib/status';
 
 // cmdk identifies an entry by its value; two pages can share a label, so the
 // value is "label␟id" and the filter scores the label only.
@@ -108,12 +108,11 @@ export default function QuickSearch() {
                     <CommandGroup heading={t('shell.search.alarms')}>
                         {found.alarmHits.map((a) => (
                             <CommandItem key={`a${a.id}`} value={`${a.name} ${a.message ?? ''}${SEP}a${a.id}`} onSelect={() => go(`/alarms/${a.id}`)} className="gap-3">
-                                <Bell size={16} className="shrink-0 text-muted-foreground" aria-hidden />
+                                <PriorityMark level={severityPriority(a.severity)} label={t(`alarmsPage.severity_${a.severity}`, { defaultValue: a.severity })} />
                                 <div className="min-w-0 flex-1">
                                     <div className="truncate font-medium">{a.name}</div>
                                     <div className="truncate text-xs text-muted-foreground">{a.message}</div>
                                 </div>
-                                <StatusBadge tone={severityTone(a.severity)}>{a.severity}</StatusBadge>
                             </CommandItem>
                         ))}
                     </CommandGroup>
@@ -181,7 +180,7 @@ export default function QuickSearch() {
                     </CommandGroup>
                 ))}
             </CommandList>
-            <div className="hidden items-center gap-3 border-t px-3 py-2 text-[11px] text-muted-foreground sm:flex" aria-hidden>
+            <div className="hidden items-center gap-3 border-t px-3 py-2 text-xs text-muted-foreground sm:flex" aria-hidden>
                 <span><kbd className="rounded border px-1">↑</kbd> <kbd className="rounded border px-1">↓</kbd> {t('shell.search.kbd_move')}</span>
                 <span><kbd className="rounded border px-1">↵</kbd> {t('shell.search.kbd_open')}</span>
                 <span><kbd className="rounded border px-1">Esc</kbd> {t('shell.search.kbd_close')}</span>

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Check, ExternalLink, Minus } from 'lucide-react';
+import { Check, ExternalLink, Minus } from '@/components/icons';
 import { customFieldsApi, type CustomEntity, type CustomFieldDef } from '@/api/customFields';
 import { formatValue, isEmpty, optionLabel } from '@/lib/customFields';
 import { OptionChip } from './CustomFieldInput';

@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { PackageOpen, Plus, Download, RefreshCw, CheckCircle2, Clock, AlertCircle, XCircle } from 'lucide-react';
+import { PackageOpen, Plus, Download, RefreshCw, CheckCircle2, Clock, AlertCircle, XCircle } from '@/components/icons';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import i18n from '@/i18n';
@@ -129,13 +129,13 @@ const ReleasesPage = () => {
                 actions={<>
                 <div className="flex items-center gap-2">
                     <Button variant="outline" size="sm" onClick={loadData} disabled={loading}>
-                        <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
+                        <RefreshCw className={`size-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
                         {t('releasesPage.refresh')}
                     </Button>
                     <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
                         <DialogTrigger asChild>
                             <Button size="sm">
-                                <Plus className="h-4 w-4 mr-2" />
+                                <Plus className="size-4 mr-2" />
                                 {t('releasesPage.publish_release')}
                             </Button>
                         </DialogTrigger>
@@ -196,7 +196,7 @@ const ReleasesPage = () => {
                                 <div className="flex justify-end gap-2 pt-2">
                                     <Button variant="outline" onClick={() => setDialogOpen(false)}>{t('common.cancel')}</Button>
                                     <Button onClick={handlePublish} disabled={publishing}>
-                                        {publishing ? <RefreshCw className="h-4 w-4 mr-2 animate-spin" /> : <Plus className="h-4 w-4 mr-2" />}
+                                        {publishing ? <RefreshCw className="size-4 mr-2 animate-spin" /> : <Plus className="size-4 mr-2" />}
                                         {t('releasesPage.publish')}
                                     </Button>
                                 </div>
@@ -256,7 +256,7 @@ const ReleasesPage = () => {
                     <div className="flex items-center justify-between">
                         <CardTitle className="text-base">{t('releasesPage.fleet_status')}</CardTitle>
                         <Button variant="outline" size="sm" onClick={exportCSV}>
-                            <Download className="h-4 w-4 mr-2" />
+                            <Download className="size-4 mr-2" />
                             {t('releasesPage.export_csv')}
                         </Button>
                     </div>

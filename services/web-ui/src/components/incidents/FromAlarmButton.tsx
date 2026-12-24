@@ -5,7 +5,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { ShieldAlert } from 'lucide-react';
+import { ShieldAlert } from '@/components/icons';
 import { incidentsApi } from '@/api/incidents';
 import { Button } from '@/components/ui/button';
 import { useAssessmentOrg } from '@/hooks/useAssessmentOrg';

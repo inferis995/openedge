@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Check, ChevronsUpDown, Lock, X } from 'lucide-react';
+import { Check, ChevronsUpDown, Lock, X } from '@/components/icons';
 import { customFieldsApi, type CustomEntity, type CustomFieldDef } from '@/api/customFields';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { fromLocalDateTime, inkFor, isEmpty, optionLabel, parseNumber, toLocalDateTime } from '@/lib/customFields';
-import { selectClass } from '@/lib/mesFormat';
+import { NativeSelect } from '@/components/ui/native-select';
 
 /**
  * The control of one custom field, by its type: a text, a number with its
@@ -64,11 +64,11 @@ export function CustomFieldInput({ def, value, onChange, disabled, invalid, id, 
                         const o = def.options?.find((x) => x.value === value);
                         return o?.color ? <span aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-3 -translate-y-1/2 rounded-full border" style={{ background: o.color }} /> : null;
                     })()}
-                    <select {...aria} className={cn(selectClass, ring, def.options?.some((o) => o.color) && 'pl-8')} value={(value as string) ?? ''}
+                    <NativeSelect {...aria} className={cn('w-full', ring, def.options?.some((o) => o.color) && 'pl-8')} value={(value as string) ?? ''}
                         onChange={(e) => onChange(e.target.value || null)}>
                         <option value="">{def.required ? t('customFields.choose') : t('customFields.none')}</option>
                         {def.options?.map((o) => <option key={o.value} value={o.value}>{optionLabel(o, lang)}</option>)}
-                    </select>
+                    </NativeSelect>
                 </div>
             );
         case 'multi_choice': {
@@ -87,7 +87,7 @@ export function CustomFieldInput({ def, value, onChange, disabled, invalid, id, 
                                 className={cn('inline-flex items-center gap-1.5 rounded-full border px-3 text-sm transition-colors disabled:opacity-60',
                                     compact ? 'h-8' : 'min-h-10', on ? 'border-primary bg-primary/10 font-medium text-foreground' : 'text-muted-foreground hover:bg-muted')}>
                                 {o.color && <span aria-hidden className="size-2.5 rounded-full border" style={{ background: o.color }} />}
-                                {on && <Check className="size-3.5" aria-hidden />}
+                                {on && <Check className="size-4" aria-hidden />}
                                 {optionLabel(o, lang)}
                             </button>
                         );

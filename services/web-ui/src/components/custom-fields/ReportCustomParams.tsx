@@ -5,7 +5,7 @@ import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { useCustomFields } from '@/hooks/useCustomFields';
 import { fieldLabel } from '@/lib/customFields';
-import { selectClass } from '@/lib/mesFormat';
+import { NativeSelect } from '@/components/ui/native-select';
 
 type Params = Record<string, unknown>;
 
@@ -35,10 +35,10 @@ export function ReportCustomParams({ type, value, onChange }: { type: 'custom_re
             {records && (
                 <div className="grid gap-1 sm:w-1/2">
                     <Label className="text-xs" htmlFor={`rcp-entity-${type}`}>{t('customFields.report.entity')}</Label>
-                    <select id={`rcp-entity-${type}`} className={selectClass} value={entity}
+                    <NativeSelect id={`rcp-entity-${type}`} className="w-full" value={entity}
                         onChange={(e) => onChange({ ...p, entity: e.target.value, columns: [], filters: {} })}>
                         {(ents?.entities ?? []).map((e) => <option key={e.key} value={e.key}>{en ? e.name.en : e.name.it}</option>)}
-                    </select>
+                    </NativeSelect>
                 </div>
             )}
             <div className="space-y-1">

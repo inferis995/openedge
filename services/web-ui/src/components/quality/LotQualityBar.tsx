@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ShieldAlert, ShieldCheck } from 'lucide-react';
+import { ShieldAlert, ShieldCheck } from '@/components/icons';
 import { mesApi, type Lot } from '@/api/mes';
 import { qualityApi } from '@/api/qualityNc';
 import { Button } from '@/components/ui/button';
@@ -44,10 +44,10 @@ export default function LotQualityBar({ lot }: { lot: Lot }) {
         <div className="flex flex-wrap items-center gap-2 rounded-md border p-2 text-sm">
             <ToneBadge tone={TONE[status] ?? 'neutral'}>{t(`customFields.state.${status}`, { defaultValue: status })}</ToneBadge>
             {(status === 'available' || status === 'released') && (
-                <Button size="sm" variant="outline" className="gap-1" disabled={move.isPending} onClick={() => void quarantine()}><ShieldAlert className="h-4 w-4" aria-hidden />{t('qnc.lot.quarantine')}</Button>
+                <Button size="sm" variant="outline" className="gap-1" disabled={move.isPending} onClick={() => void quarantine()}><ShieldAlert className="size-4" aria-hidden />{t('qnc.lot.quarantine')}</Button>
             )}
             {(status === 'quarantine' || status === 'blocked') && !held && (
-                <Button size="sm" variant="outline" className="gap-1" disabled={move.isPending} onClick={() => move.mutate('released')}><ShieldCheck className="h-4 w-4" aria-hidden />{t('qnc.lot.release')}</Button>
+                <Button size="sm" variant="outline" className="gap-1" disabled={move.isPending} onClick={() => move.mutate('released')}><ShieldCheck className="size-4" aria-hidden />{t('qnc.lot.release')}</Button>
             )}
             {nc && (open.data ?? []).map((n) => (
                 <Link key={n.id} className="underline" to={`/quality/nc?nc=${n.id}`}>{n.number}</Link>

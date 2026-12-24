@@ -1,13 +1,15 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SearchInput, Toolbar } from '@/components/ui/filters';
+import { IconButton } from '@/components/ui/icon-button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { AlertTriangle, BarChart3, BellOff, Info, RefreshCw, Search, Download, Trash2, Siren } from 'lucide-react';
+import { BarChart3, BellOff, RefreshCw, Download, History, Trash2, Siren } from '@/components/icons';
 import { useNavigate } from 'react-router-dom';
 import type { AxiosError } from 'axios';
 import AlarmConsole from '@/components/alarms/AlarmConsole';
@@ -205,12 +207,12 @@ export default function AlarmsPage() {
     };
 
 
-    // Tag and what happened, on two lines: the type and message under the name.
+    // What happened, and where: the message, with the tag and the type under it.
     const TagCell = ({ event, tagName }: { event: AlarmEvent; tagName: string }) => (
         <div className="min-w-0">
-            <Link to={`/alarms/${event.id}`} className="block truncate font-medium hover:underline">{tagName}</Link>
-            <div className="truncate text-xs text-muted-foreground" title={event.message}>
-                {event.alarm_type ? <>{alarmTypeBadgeLabel(event.alarm_type)} · </> : null}{event.message}
+            <Link to={`/alarms/${event.id}`} className="block truncate font-medium hover:underline" title={event.message}>{event.message || tagName}</Link>
+            <div className="truncate text-xs text-muted-foreground">
+                {[event.message ? tagName : '', event.alarm_type ? alarmTypeBadgeLabel(event.alarm_type) : ''].filter(Boolean).join(', ')}
             </div>
         </div>
     );
@@ -220,7 +222,7 @@ export default function AlarmsPage() {
             <TableHeader>
                 <TableRow>
                     <TableHead className="w-[110px]">{tr('alarmsPage.col_severity')}</TableHead>
-                    <TableHead>Tag</TableHead>
+                    <TableHead>{tr('alarmwf.col_alarm')}</TableHead>
                     <TableHead className="w-[90px] text-right">{tr('alarmsPage.col_value')}</TableHead>
                     <TableHead className="w-[170px]">{tr('alarmsPage.col_trigger_time')}</TableHead>
                     <TableHead className="hidden xl:table-cell w-[170px]">{tr('alarmsPage.col_clear_time')}</TableHead>
@@ -234,14 +236,9 @@ export default function AlarmsPage() {
                     <TableSkeletonRows cols={isAdmin() ? 10 : 9} />
                 ) : filteredHistory.length === 0 ? (
                     <TableRow>
-                        <TableCell colSpan={10} className="text-center py-12">
-                            <div className="flex flex-col items-center gap-2 text-muted-foreground">
-                                <Info className="w-10 sm:w-8 h-10 sm:h-8 opacity-30" />
-                                <p className="font-medium">{tr('alarmsPage.no_history')}</p>
-                                {(searchQuery || dateFrom || dateTo) && (
-                                    <p className="text-xs">{tr('alarmsPage.no_history_filtered')}</p>
-                                )}
-                            </div>
+                        <TableCell colSpan={10}>
+                            <EmptyState icon={History} title={tr('alarmsPage.no_history')}
+                                description={searchQuery || dateFrom || dateTo ? tr('alarmsPage.no_history_filtered') : undefined} />
                         </TableCell>
                     </TableRow>
                 ) : filteredHistory.map((event, idx) => {
@@ -249,7 +246,7 @@ export default function AlarmsPage() {
                     const tagName = tag ? (tag.alias || tag.code) : `ID: ${event.tag_id}`;
                     return (
                         <TableRow key={`${event.id}-${idx}`}>
-                            <TableCell><SeverityBadge severity={event.severity} /></TableCell>
+                            <TableCell><SeverityBadge severity={event.severity} active={event.status !== 'CLEARED'} /></TableCell>
                             <TableCell className="max-w-0"><TagCell event={event} tagName={tagName} /></TableCell>
                             <TableCell className="text-right font-semibold tabular-nums">{event.value_at_trigger != null ? formatLiveValue(event.value_at_trigger, 2) : '—'}</TableCell>
                             <TableCell className="text-sm tabular-nums">{formatTime(event.trigger_time)}</TableCell>
@@ -263,15 +260,8 @@ export default function AlarmsPage() {
                             <TableCell><AlarmStatusBadge status={event.status} /></TableCell>
                             {isAdmin() && (
                                 <TableCell className="text-right">
-                                    <Button
-                                        size="icon" variant="ghost"
-                                        onClick={() => setConfirmDelete(event.id)}
-                                        className="size-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                                        title={tr('common.delete')}
-                                        aria-label={tr('common.delete')}
-                                    >
-                                        <Trash2 size={14} />
-                                    </Button>
+                                    <IconButton size="sm" icon={Trash2} label={tr('common.delete')}
+                                        onClick={() => setConfirmDelete(event.id)} className="text-muted-foreground hover:text-destructive" />
                                 </TableCell>
                             )}
                         </TableRow>
@@ -282,7 +272,7 @@ export default function AlarmsPage() {
     );
 
     return (
-        <div className="h-full flex flex-col overflow-hidden">
+        <div className="flex h-full flex-col gap-4 overflow-hidden">
             {/* Confirm dialogs */}
             <ConfirmDialog
                 open={confirmDelete !== null}
@@ -305,48 +295,30 @@ export default function AlarmsPage() {
             <PageHeader
                 title={tr('alarmsPage.title')}
                 description={tr('alarmsPage.subtitle')}
-                actions={<>
-                <div className="flex items-center gap-2">
-                    <Button variant="outline" size="sm" asChild className="gap-1.5">
-                        <Link to="/alarm-kpis"><BarChart3 size={14} /> {tr('alarmwf.kpi_link')}</Link>
+                secondaryActions={<>
+                    <Button variant="outline" asChild>
+                        <Link to="/alarm-kpis"><BarChart3 size={16} /> {tr('alarmwf.kpi_link')}</Link>
                     </Button>
-                    <Button variant="outline" size="sm" asChild className="gap-1.5">
-                        <Link to="/alarm-escalation"><Siren size={14} /> {tr('alarmwf.escalation_link')}</Link>
+                    <Button variant="outline" asChild>
+                        <Link to="/alarm-escalation"><Siren size={16} /> {tr('alarmwf.escalation_link')}</Link>
                     </Button>
-                    <Button variant="outline" size="icon" onClick={loadData} disabled={isLoading} title={tr('alarmsPage.refresh')} aria-label={tr('alarmsPage.refresh')}>
-                        <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
-                    </Button>
-                </div>
+                    <IconButton variant="outline" icon={RefreshCw} spin={isLoading} label={tr('alarmsPage.refresh')} onClick={loadData} disabled={isLoading} />
                 </>}
             />
 
             {loadError != null && !isLoading && (
-                <ErrorState className="mb-4 py-6" title={tr('alarmsPage.load_failed')} error={loadError} onRetry={() => void loadData()} />
+                <ErrorState className="py-6" title={tr('alarmsPage.load_failed')} error={loadError} onRetry={() => void loadData()} />
             )}
             <Card className="flex-1 overflow-hidden flex flex-col">
                 <Tabs defaultValue="active" className="h-full flex flex-col">
-                    <CardHeader className="pb-3 flex flex-row items-center justify-between space-y-0 shrink-0">
-                        <TabsList className="bg-muted w-full sm:w-auto">
-                            <TabsTrigger value="active" className="flex-1 sm:flex-none gap-2 px-3 sm:px-6">
-                                <AlertTriangle size={16} className="text-status-critical" aria-hidden />
-                                {tr('alarmsPage.tab_active')}
-                                {activeAlarms.length > 0 && (
-                                    <Badge variant="destructive" className="ml-1 px-1.5 py-0 h-5 text-xs rounded-full">
-                                        {activeAlarms.length}
-                                    </Badge>
-                                )}
-                            </TabsTrigger>
-                            <TabsTrigger value="history" className="flex-1 sm:flex-none gap-2 px-3 sm:px-6">
-                                <Info size={16} />
-                                {tr('alarmsPage.tab_history')}
-                                {history.length > 0 && (
-                                    <Badge variant="secondary" className="ml-1 px-1.5 py-0 h-5 text-xs rounded-full">
-                                        {history.length}
-                                    </Badge>
-                                )}
-                            </TabsTrigger>
-                        </TabsList>
-                    </CardHeader>
+                    <TabsList className="shrink-0 px-2 sm:px-3">
+                        <TabsTrigger value="active" className="max-sm:flex-1">
+                            {tr('alarmsPage.tab_active')} <span className="text-muted-foreground">{activeAlarms.length}</span>
+                        </TabsTrigger>
+                        <TabsTrigger value="history" className="max-sm:flex-1">
+                            {tr('alarmsPage.tab_history')} <span className="text-muted-foreground">{history.length}</span>
+                        </TabsTrigger>
+                    </TabsList>
 
                     <CardContent className="flex-1 overflow-auto p-0">
                         {/* Active tab */}
@@ -354,57 +326,37 @@ export default function AlarmsPage() {
                             {/* Phones: cards with a quick acknowledgement; from md: the console. */}
                             <div className="md:hidden">
                                 <MobileAlarmList events={activeAlarms} tagsMap={tagsMap} loading={isLoading} onAck={handleAcknowledge}
-                                    empty={<div className="flex flex-col items-center gap-2 text-muted-foreground">
-                                        <BellOff className="w-10 h-10 opacity-30" />
-                                        <p className="font-medium">{tr('alarmsPage.no_active')}</p>
-                                        <p className="text-xs">{tr('alarmsPage.no_active_desc')}</p>
-                                    </div>} />
+                                    empty={<EmptyState icon={BellOff} title={tr('alarmsPage.no_active')} description={tr('alarmsPage.no_active_desc')} />} />
                             </div>
                             <div className="hidden md:flex md:flex-col h-full"><AlarmConsole /></div>
                         </TabsContent>
 
                         {/* History tab */}
                         <TabsContent value="history" className="mt-0">
-                            <div className="flex items-center gap-3 p-4 border-b bg-muted/30 flex-wrap">
-                                <div className="relative flex-1 min-w-[200px] max-w-sm">
-                                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                                    <Input
-                                        placeholder={tr('alarmsPage.search_placeholder')}
-                                        value={searchQuery}
-                                        onChange={e => setSearchQuery(e.target.value)}
-                                        className="pl-9 h-9"
-                                    />
-                                </div>
-                                <div className="flex items-center gap-2 text-sm text-muted-foreground flex-wrap">
-                                    <span>{tr('alarmsPage.date_from')}</span>
-                                    <Input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} className="h-9 w-40" />
-                                    <span>{tr('alarmsPage.date_to')}</span>
-                                    <Input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} className="h-9 w-40" />
-                                    {(searchQuery || dateFrom || dateTo) && (
-                                        <Button variant="ghost" size="sm" className="h-9 px-2"
-                                            onClick={() => { setSearchQuery(''); setDateFrom(''); setDateTo(''); }}>
-                                            {tr('alarmsPage.reset_filters')}
-                                        </Button>
-                                    )}
-                                </div>
-                                <div className="flex items-center gap-2 ml-auto">
-                                    <span className="text-xs text-muted-foreground">{tr('alarmsPage.results', { count: filteredHistory.length })}</span>
-                                    <Button variant="outline" size="sm" className="h-9 gap-2"
-                                        onClick={handleExportCSV} disabled={filteredHistory.length === 0}>
-                                        <Download size={16} /> {tr('alarmsPage.download_csv')}
+                            <Toolbar className="border-b px-4 py-3">
+                                <SearchInput value={searchQuery} onValueChange={setSearchQuery} placeholder={tr('alarmsPage.search_placeholder')} />
+                                <label className="flex items-center gap-2 text-sm text-muted-foreground max-sm:flex-1">
+                                    {tr('alarmsPage.date_from')} <Input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} className="w-40 max-sm:w-full" />
+                                </label>
+                                <label className="flex items-center gap-2 text-sm text-muted-foreground max-sm:flex-1">
+                                    {tr('alarmsPage.date_to')} <Input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} className="w-40 max-sm:w-full" />
+                                </label>
+                                {(searchQuery || dateFrom || dateTo) && (
+                                    <Button variant="ghost" onClick={() => { setSearchQuery(''); setDateFrom(''); setDateTo(''); }}>{tr('alarmsPage.reset_filters')}</Button>
+                                )}
+                                <span className="ml-auto text-sm text-muted-foreground">{tr('alarmsPage.results', { count: filteredHistory.length })}</span>
+                                <Button variant="outline" onClick={handleExportCSV} disabled={filteredHistory.length === 0}>
+                                    <Download size={16} /> {tr('alarmsPage.download_csv')}
+                                </Button>
+                                {isAdmin() && (
+                                    <Button variant="outline" className="text-destructive hover:text-destructive" onClick={() => setConfirmClear(true)} disabled={history.length === 0}>
+                                        <Trash2 size={16} /> {tr('alarmsPage.delete_all')}
                                     </Button>
-                                    {isAdmin() && (
-                                        <Button variant="outline" size="sm"
-                                            className="h-9 gap-2 text-destructive hover:text-destructive hover:bg-destructive/10"
-                                            onClick={() => setConfirmClear(true)} disabled={history.length === 0}>
-                                            <Trash2 size={16} /> {tr('alarmsPage.delete_all')}
-                                        </Button>
-                                    )}
-                                </div>
-                            </div>
+                                )}
+                            </Toolbar>
                             <div className="md:hidden">
                                 <MobileAlarmList events={filteredHistory} tagsMap={tagsMap} loading={isLoading}
-                                    empty={<p className="text-center text-sm text-muted-foreground">{tr('alarmsPage.no_history')}</p>} />
+                                    empty={<EmptyState icon={History} title={tr('alarmsPage.no_history')} />} />
                             </div>
                             <div className="hidden md:block">{renderHistoryTable()}</div>
                         </TabsContent>

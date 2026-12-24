@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Check, CircleSlash, Eye, Radar, ShieldCheck, Siren, Trash2, X } from 'lucide-react';
+import { Check, CircleSlash, Eye, Radar, ShieldCheck, Siren, Trash2, X } from '@/components/icons';
 import { idsApi, type Detection, type DetectionAction } from '@/api/otIdsRisk';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -21,8 +21,7 @@ import { useOtOrg } from '@/hooks/useOtOrg';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { BASELINE_KINDS, DETECTION_KINDS, detectionParams, healthTone, hostLabel, hoursText, severityTone } from '@/lib/otIdsRisk';
-
-const sel = 'h-8 rounded-md border border-input bg-background px-2 text-sm';
+import { NativeSelect } from '@/components/ui/native-select';
 
 /**
  * Sicurezza OT › Rilevamenti di rete: what the passive sensors saw depart
@@ -95,17 +94,17 @@ export default function OtIdsPage() {
                 </TabsList>
                 <TabsContent value="detections" className="space-y-3">
                     <div className="flex flex-wrap items-center gap-2">
-                        <select aria-label={t('otids.f.status')} className={sel} value={status} onChange={(e) => { setStatus(e.target.value); setPicked([]); }}>
+                        <NativeSelect aria-label={t('otids.f.status')} value={status} onChange={(e) => { setStatus(e.target.value); setPicked([]); }}>
                             {['active', 'open', 'acknowledged', 'whitelisted', 'closed', 'all'].map((x) => <option key={x} value={x}>{t(`otids.status.${x}`)}</option>)}
-                        </select>
-                        <select aria-label={t('otids.f.severity')} className={sel} value={severity} onChange={(e) => setSeverity(e.target.value)}>
+                        </NativeSelect>
+                        <NativeSelect aria-label={t('otids.f.severity')} value={severity} onChange={(e) => setSeverity(e.target.value)}>
                             <option value="">{t('otids.f.any_severity')}</option>
                             {['warning', 'high', 'critical'].map((x) => <option key={x} value={x}>{t('otids.f.at_least', { s: t(`otids.sev.${x}`) })}</option>)}
-                        </select>
-                        <select aria-label={t('otids.f.kind')} className={sel} value={kind} onChange={(e) => setKind(e.target.value)}>
+                        </NativeSelect>
+                        <NativeSelect aria-label={t('otids.f.kind')} value={kind} onChange={(e) => setKind(e.target.value)}>
                             <option value="">{t('otids.f.any_kind')}</option>
                             {DETECTION_KINDS.map((x) => <option key={x} value={x}>{t(`otids.kind.${x}`)}</option>)}
-                        </select>
+                        </NativeSelect>
                         <Input className="h-8 w-56" placeholder={t('otids.f.search')} aria-label={t('otids.f.search')} value={q} onChange={(e) => setQ(e.target.value)} />
                         {writer && picked.length > 0 && (
                             <div className="ml-auto flex flex-wrap gap-2">
@@ -245,14 +244,14 @@ function BaselineTab({ org, writer }: { org: number; writer: boolean }) {
         <div className="space-y-3">
             <p className="text-sm text-muted-foreground">{t('otids.baseline_help')}</p>
             <div className="flex flex-wrap gap-2">
-                <select aria-label={t('otids.f.kind')} className={sel} value={kind} onChange={(e) => setKind(e.target.value)}>
+                <NativeSelect aria-label={t('otids.f.kind')} value={kind} onChange={(e) => setKind(e.target.value)}>
                     <option value="">{t('otids.f.any_kind')}</option>
                     {BASELINE_KINDS.map((x) => <option key={x} value={x}>{t(`otids.bkind.${x}`)}</option>)}
-                </select>
-                <select aria-label={t('otids.f.origin')} className={sel} value={origin} onChange={(e) => setOrigin(e.target.value)}>
+                </NativeSelect>
+                <NativeSelect aria-label={t('otids.f.origin')} value={origin} onChange={(e) => setOrigin(e.target.value)}>
                     <option value="">{t('otids.f.any_origin')}</option>
                     <option value="learned">{t('otids.origin.learned')}</option><option value="accepted">{t('otids.origin.accepted')}</option>
-                </select>
+                </NativeSelect>
                 <Input className="h-8 w-56" placeholder={t('otids.f.search')} aria-label={t('otids.f.search')} value={q} onChange={(e) => setQ(e.target.value)} />
             </div>
             <QueryState isLoading={list.isLoading} error={list.error} onRetry={() => void list.refetch()}>

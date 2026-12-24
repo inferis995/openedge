@@ -1,6 +1,6 @@
 // The menu entry of bulk engineering (docs/modules/ENGINEERING.md), in the
 // Edifici/BMS section; the module catalog hides it when the module is off.
-import { Layers } from 'lucide-react';
+import { Layers } from '@/components/icons';
 
 import type { NavItem } from './navigation';
 

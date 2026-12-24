@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeftRight, Layers, Link2, Plus, Trash2, Unlink } from 'lucide-react';
+import { ArrowLeftRight, Layers, Link2, Plus, Trash2, Unlink } from '@/components/icons';
 import { otApi, type Conduit, type Direction, type Layout, type Rule, type Zone } from '@/api/otAssets';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,8 +21,7 @@ import { useOtOrg } from '@/hooks/useOtOrg';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { parseRule, ruleText, rulesText } from '@/lib/otAssets';
-
-const SELECT = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
+import { NativeSelect } from '@/components/ui/native-select';
 
 function ZoneEditor({ org, zone, writer, onDone }: { org: number; zone: Zone | null; writer: boolean; onDone: () => void }) {
     const { t } = useTranslation();
@@ -51,9 +50,9 @@ function ZoneEditor({ org, zone, writer, onDone }: { org: number; zone: Zone | n
         <div className="space-y-3">
             <div className="grid gap-1"><Label htmlFor="otz-n">{t('ota.zone.name')}</Label><Input id="otz-n" value={name} disabled={!writer} onChange={(e) => setName(e.target.value)} /></div>
             <div className="grid gap-1"><Label htmlFor="otz-s">SL-T</Label>
-                <select id="otz-s" className={SELECT} value={sl} disabled={!writer} onChange={(e) => setSl(Number(e.target.value))}>
+                <NativeSelect id="otz-s" className="w-full" value={sl} disabled={!writer} onChange={(e) => setSl(Number(e.target.value))}>
                     {[1, 2, 3, 4].map((s) => <option key={s} value={s}>SL {s} · {t(`ota.zone.sl.${s}`)}</option>)}
-                </select></div>
+                </NativeSelect></div>
             <div className="grid gap-1"><Label htmlFor="otz-d">{t('ota.zone.description')}</Label><Textarea id="otz-d" rows={2} value={desc} disabled={!writer} onChange={(e) => setDesc(e.target.value)} /></div>
             {writer && <Button size="sm" onClick={() => save.mutate()} disabled={!name.trim() || save.isPending}>{zone ? t('common.save') : t('common.create')}</Button>}
             {zone && (
@@ -70,20 +69,20 @@ function ZoneEditor({ org, zone, writer, onDone }: { org: number; zone: Zone | n
                             {writer && l.status !== 'frozen' && (
                                 <div className="mt-1 flex flex-wrap gap-1">
                                     <Button size="sm" variant="outline" onClick={() => sync.mutate({ az: l.zone_id, dir: 'to_assessment' })} title={t('ota.zone.to_assessment_help')}>
-                                        <ArrowLeftRight className="mr-1 size-3.5" aria-hidden />{t('ota.zone.to_assessment', { sl: zone.sl_target })}</Button>
+                                        <ArrowLeftRight className="mr-1 size-4" aria-hidden />{t('ota.zone.to_assessment', { sl: zone.sl_target })}</Button>
                                     <Button size="sm" variant="outline" onClick={() => sync.mutate({ az: l.zone_id, dir: 'from_assessment' })}>
                                         {t('ota.zone.from_assessment', { sl: l.sl_target })}</Button>
-                                    <Button size="sm" variant="ghost" onClick={() => linkZone.mutate({ az: l.zone_id, unlink: true })}><Unlink className="mr-1 size-3.5" aria-hidden />{t('ota.zone.unlink')}</Button>
+                                    <Button size="sm" variant="ghost" onClick={() => linkZone.mutate({ az: l.zone_id, unlink: true })}><Unlink className="mr-1 size-4" aria-hidden />{t('ota.zone.unlink')}</Button>
                                 </div>
                             )}
                         </li>
                     ))}</ul>
                     {writer && free.length > 0 && (
                         <label className="flex items-center gap-2 text-sm"><Link2 className="size-4 text-muted-foreground" aria-hidden />
-                            <select aria-label={t('ota.zone.link')} className={SELECT} value="" onChange={(e) => e.target.value && linkZone.mutate({ az: Number(e.target.value), unlink: false })}>
+                            <NativeSelect aria-label={t('ota.zone.link')} className="w-full" value="" onChange={(e) => e.target.value && linkZone.mutate({ az: Number(e.target.value), unlink: false })}>
                                 <option value="">{t('ota.zone.link')}</option>
                                 {free.map((x) => <option key={x.id} value={x.id}>{x.assessment_number} · {x.name} (SL {x.sl_target})</option>)}
-                            </select></label>
+                            </NativeSelect></label>
                     )}
                 </div>
             )}
@@ -114,9 +113,9 @@ function ConduitEditor({ org, conduit, zones, assets, writer, onDone }: {
         onError: (e) => showApiError(e, t('ota.conduit.save_failed')),
     });
     const zoneSelect = (id: string, v: number, set: (n: number) => void) => (
-        <select id={id} className={SELECT} value={v} disabled={!writer} onChange={(e) => set(Number(e.target.value))}>
+        <NativeSelect id={id} className="w-full" value={v} disabled={!writer} onChange={(e) => set(Number(e.target.value))}>
             {zones.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
-        </select>
+        </NativeSelect>
     );
     const firewalls = assets.filter((x) => ['firewall', 'router', 'switch', 'gateway'].includes(x.role));
     return (
@@ -127,21 +126,21 @@ function ConduitEditor({ org, conduit, zones, assets, writer, onDone }: {
                 <div className="grid gap-1"><Label htmlFor="otc-b">{t('ota.conduit.zone_b')}</Label>{zoneSelect('otc-b', b, setB)}</div>
             </div>
             <div className="grid gap-1"><Label htmlFor="otc-d">{t('ota.conduit.direction')}</Label>
-                <select id="otc-d" className={SELECT} value={dir} disabled={!writer} onChange={(e) => setDir(e.target.value as Direction)}>
+                <NativeSelect id="otc-d" className="w-full" value={dir} disabled={!writer} onChange={(e) => setDir(e.target.value as Direction)}>
                     <option value="a_to_b">{t('ota.conduit.dir_a_to_b')}</option><option value="b_to_a">{t('ota.conduit.dir_b_to_a')}</option><option value="both">{t('ota.conduit.dir_both')}</option>
-                </select><p className="text-xs text-muted-foreground">{t('ota.conduit.direction_help')}</p></div>
+                </NativeSelect><p className="text-xs text-muted-foreground">{t('ota.conduit.direction_help')}</p></div>
             <div className="grid gap-1"><Label htmlFor="otc-r">{t('ota.conduit.rules')}</Label>
                 <Input id="otc-r" value={rules} disabled={!writer} onChange={(e) => setRules(e.target.value)} placeholder="s7comm:102/tcp, https, 161/udp" aria-invalid={bad} />
                 <p className={bad ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>{bad ? t('ota.conduit.rules_bad') : t('ota.conduit.rules_help')}</p></div>
             <div className="grid grid-cols-2 gap-2">
                 <div className="grid gap-1"><Label htmlFor="otc-e">{t('ota.conduit.enforced_by')}</Label>
-                    <select id="otc-e" className={SELECT} value={enf} disabled={!writer} onChange={(e) => setEnf(Number(e.target.value))}>
+                    <NativeSelect id="otc-e" className="w-full" value={enf} disabled={!writer} onChange={(e) => setEnf(Number(e.target.value))}>
                         <option value={0}>—</option>{(firewalls.length ? firewalls : assets).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-                    </select></div>
+                    </NativeSelect></div>
                 <div className="grid gap-1"><Label htmlFor="otc-s">SL-T</Label>
-                    <select id="otc-s" className={SELECT} value={sl} disabled={!writer} onChange={(e) => setSl(Number(e.target.value))}>
+                    <NativeSelect id="otc-s" className="w-full" value={sl} disabled={!writer} onChange={(e) => setSl(Number(e.target.value))}>
                         <option value={0}>—</option>{[1, 2, 3, 4].map((s) => <option key={s} value={s}>SL {s}</option>)}
-                    </select></div>
+                    </NativeSelect></div>
             </div>
             {a === b && <p className="text-xs text-destructive">{t('ota.conduit.same_zone')}</p>}
             {writer && <Button size="sm" type="submit" disabled={bad || a === b || save.isPending}>{conduit ? t('common.save') : t('common.create')}</Button>}

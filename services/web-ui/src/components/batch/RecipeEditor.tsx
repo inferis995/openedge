@@ -4,7 +4,7 @@
 // draft.
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowDown, ArrowUp, Boxes, ChevronRight, Cog, Hand, Layers, Plus, Trash2, Workflow } from 'lucide-react';
+import { ArrowDown, ArrowUp, Boxes, ChevronRight, Cog, Hand, Layers, Plus, Trash2, Workflow } from '@/components/icons';
 
 import type { Condition, EquipmentClass, FormulaParam, Material, Operation, Phase, Procedure, RecordField, UnitProcedure, Write } from '@/api/batch';
 import { move, newOperation, newPhase, newUnitProcedure, keyOf, allPhaseKeys } from '@/lib/batch';
@@ -12,7 +12,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Field, NativeSelect } from '@/components/mes/common';
+import { Field } from '@/components/mes/common';
+import { NativeSelect } from '@/components/ui/native-select';
 import { cn } from '@/lib/utils';
 
 type Sel = { up: number; op?: number; ph?: number };
@@ -103,7 +104,7 @@ export function ProcedureEditor({ value, onChange, classes, readOnly }: {
                             <Field label={t('batch.editor.name')}><Input value={curUP.name} onChange={(e) => setUP(sel.up, { ...curUP, name: e.target.value })} /></Field>
                             <Field label={t('batch.editor.key')}><Input value={curUP.key} className="font-mono" onChange={(e) => setUP(sel.up, { ...curUP, key: e.target.value })} /></Field>
                             <Field label={t('batch.editor.class')}>
-                                <NativeSelect value={curUP.equipment_class_id || ''} onChange={(e) => setUP(sel.up, { ...curUP, equipment_class_id: Number(e.target.value) })}>
+                                <NativeSelect className="w-full" value={curUP.equipment_class_id || ''} onChange={(e) => setUP(sel.up, { ...curUP, equipment_class_id: Number(e.target.value) })}>
                                     <option value="">—</option>
                                     {classes.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.units.length})</option>)}
                                 </NativeSelect>
@@ -128,7 +129,7 @@ function TreeRow({ icon: Icon, label, sub, parallel, active, onClick, actions }:
                 <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1">
                         <span className="truncate">{label}</span>
-                        {parallel && <span className="shrink-0 rounded bg-status-info/15 px-1 text-[10px] text-status-info" title={t('batch.editor.parallel_help')}>∥</span>}
+                        {parallel && <span className="shrink-0 rounded bg-status-info/15 px-1 text-xs text-status-info" title={t('batch.editor.parallel_help')}>∥</span>}
                     </span>
                     {sub && <span className="block truncate text-xs text-muted-foreground">{sub}</span>}
                 </span>
@@ -142,9 +143,9 @@ function RowActions({ onUp, onDown, onDelete }: { onUp: () => void; onDown: () =
     const { t } = useTranslation();
     return (
         <span className="flex shrink-0 opacity-60 group-hover:opacity-100">
-            <Button type="button" size="icon" variant="ghost" className="size-7" onClick={onUp} aria-label={t('batch.editor.move_up')}><ArrowUp className="size-3.5" /></Button>
-            <Button type="button" size="icon" variant="ghost" className="size-7" onClick={onDown} aria-label={t('batch.editor.move_down')}><ArrowDown className="size-3.5" /></Button>
-            <Button type="button" size="icon" variant="ghost" className="size-7" onClick={onDelete} aria-label={t('common.delete')}><Trash2 className="size-3.5" /></Button>
+            <Button type="button" size="icon" variant="ghost" className="size-7" onClick={onUp} aria-label={t('batch.editor.move_up')}><ArrowUp className="size-4" /></Button>
+            <Button type="button" size="icon" variant="ghost" className="size-7" onClick={onDown} aria-label={t('batch.editor.move_down')}><ArrowDown className="size-4" /></Button>
+            <Button type="button" size="icon" variant="ghost" className="size-7" onClick={onDelete} aria-label={t('common.delete')}><Trash2 className="size-4" /></Button>
         </span>
     );
 }
@@ -152,7 +153,7 @@ function RowActions({ onUp, onDown, onDelete }: { onUp: () => void; onDown: () =
 function AddRow({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
     return (
         <button type="button" disabled={disabled} className="flex w-full items-center gap-1 rounded-md px-1 py-1.5 text-left text-xs text-primary hover:bg-primary/5 disabled:opacity-50" onClick={onClick}>
-            <Plus className="size-3.5" />{label}
+            <Plus className="size-4" />{label}
         </button>
     );
 }
@@ -196,7 +197,7 @@ function PhaseForm({ ph, onChange, readOnly, tagKeys, formula, phaseKeys }: {
             <Block title={t('batch.editor.completion')}>
                 <div className="grid gap-3 sm:grid-cols-2">
                     <Field label={t('batch.editor.mode')}>
-                        <NativeSelect value={c.mode} onChange={(e) => set({ complete: { mode: e.target.value as Phase['complete']['mode'] } })}>
+                        <NativeSelect className="w-full" value={c.mode} onChange={(e) => set({ complete: { mode: e.target.value as Phase['complete']['mode'] } })}>
                             {(['confirm', 'tag', 'timer', 'download'] as const).map((m) => <option key={m} value={m}>{t(`batch.mode.${m}`)}</option>)}
                         </NativeSelect>
                     </Field>
@@ -206,7 +207,7 @@ function PhaseForm({ ph, onChange, readOnly, tagKeys, formula, phaseKeys }: {
                             <div className="flex gap-2">
                                 <Input inputMode="decimal" className="w-28" value={c.seconds ?? ''} disabled={!!c.seconds_param}
                                     onChange={(e) => set({ complete: { ...c, seconds: Number(e.target.value) || 0 } })} />
-                                <NativeSelect value={c.seconds_param ?? ''} onChange={(e) => set({ complete: { ...c, seconds_param: e.target.value || undefined } })} aria-label={t('batch.editor.from_formula')}>
+                                <NativeSelect className="w-full" value={c.seconds_param ?? ''} onChange={(e) => set({ complete: { ...c, seconds_param: e.target.value || undefined } })} aria-label={t('batch.editor.from_formula')}>
                                     <option value="">{t('batch.editor.fixed_value')}</option>
                                     {formula.filter((f) => f.type === 'number').map((f) => <option key={f.key} value={f.key}>= {f.name}</option>)}
                                 </NativeSelect>
@@ -354,7 +355,7 @@ export function FormulaEditor({ value, onChange, readOnly }: { value: FormulaPar
                     <Input value={f.name} aria-label={t('batch.editor.name')} onChange={(e) => set(i, { name: e.target.value })} />
                     <Input value={f.key} className="font-mono" aria-label={t('batch.editor.key')} onChange={(e) => set(i, { key: e.target.value })} />
                     <Input value={f.unit ?? ''} aria-label={t('batch.unit_of_measure')} onChange={(e) => set(i, { unit: e.target.value })} />
-                    <NativeSelect value={f.type} aria-label={t('batch.editor.type')} onChange={(e) => set(i, { type: e.target.value as FormulaParam['type'] })}>
+                    <NativeSelect className="w-full" value={f.type} aria-label={t('batch.editor.type')} onChange={(e) => set(i, { type: e.target.value as FormulaParam['type'] })}>
                         <option value="number">{t('batch.editor.number')}</option><option value="text">{t('batch.editor.text')}</option><option value="bool">{t('batch.editor.bool')}</option>
                     </NativeSelect>
                     <Input value={f.default} aria-label={t('batch.default')} onChange={(e) => set(i, { default: e.target.value })} />
@@ -381,14 +382,14 @@ export function MaterialsEditor({ value, onChange, phaseKeys, readOnly }: { valu
                     <Field label={t('batch.editor.key')}><Input value={m.key} className="font-mono" onChange={(e) => set(i, { key: e.target.value })} /></Field>
                     <Field label={t('batch.article')}><Input value={m.article} onChange={(e) => set(i, { article: e.target.value })} /></Field>
                     <Field label={t('batch.direction_label')}>
-                        <NativeSelect value={m.direction} onChange={(e) => set(i, { direction: e.target.value as Material['direction'] })}>
+                        <NativeSelect className="w-full" value={m.direction} onChange={(e) => set(i, { direction: e.target.value as Material['direction'] })}>
                             <option value="input">{t('batch.direction.input')}</option><option value="output">{t('batch.direction.output')}</option>
                         </NativeSelect>
                     </Field>
                     <Field label={t('batch.quantity')}><Input inputMode="decimal" value={m.quantity} onChange={(e) => set(i, { quantity: Number(e.target.value) || 0 })} /></Field>
                     <Field label={t('batch.unit_of_measure')}><Input value={m.uom} onChange={(e) => set(i, { uom: e.target.value })} /></Field>
                     <Field label={t('batch.phase')}>
-                        <NativeSelect value={m.phase ?? ''} onChange={(e) => set(i, { phase: e.target.value || undefined })}>
+                        <NativeSelect className="w-full" value={m.phase ?? ''} onChange={(e) => set(i, { phase: e.target.value || undefined })}>
                             <option value="">—</option>{phaseKeys.map((k) => <option key={k} value={k}>{k}</option>)}
                         </NativeSelect>
                     </Field>

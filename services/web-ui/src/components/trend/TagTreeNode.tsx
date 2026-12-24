@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronRight, ChevronDown, Tag as TagIcon, Building2, MapPin, Server, Star } from 'lucide-react';
+import { ChevronRight, ChevronDown, Tag as TagIcon, Building2, MapPin, Server, Star } from '@/components/icons';
 import { TagWithHierarchy, GatewayHierarchy, AreaHierarchy, SiteHierarchy, OrganizationHierarchy } from '@/types/trend';
 import { cn } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
@@ -26,7 +26,7 @@ const TagNode: React.FC<TagNodeProps> = ({ tag, onSelect, isSelected, isFavorite
             <div className="flex items-center gap-1.5 flex-1 min-w-0 pr-2">
                 <TagIcon className="w-3 h-3 text-muted-foreground shrink-0" />
                 <span className={cn("text-xs truncate", isSelected ? 'text-primary font-medium' : 'text-foreground')}>{tag.alias || tag.code}</span>
-                <span className="text-[10px] text-muted-foreground shrink-0">{tag.data_type}</span>
+                <span className="text-xs text-muted-foreground shrink-0">{tag.data_type}</span>
             </div>
             <button
                 onClick={(e) => {
@@ -41,7 +41,7 @@ const TagNode: React.FC<TagNodeProps> = ({ tag, onSelect, isSelected, isFavorite
             >
                 <Star
                     className={cn(
-                        'w-3.5 h-3.5',
+                        'size-4',
                         isFavorite ? 'fill-amber-400 text-amber-400' : 'text-gray-500 hover:text-amber-400'
                     )}
                 />
@@ -91,9 +91,9 @@ const GatewayNode: React.FC<GatewayNodeProps> = ({
                 ) : (
                     <ChevronRight className="w-3 h-3 text-muted-foreground shrink-0" />
                 )}
-                <Server className="w-3.5 h-3.5 text-purple-500 shrink-0" />
+                <Server className="size-4 text-purple-500 shrink-0" />
                 <span className="text-xs font-medium text-foreground truncate flex-1 min-w-0">{gateway.name}</span>
-                <span className="text-[10px] text-muted-foreground ml-auto shrink-0">{gateway.tags.length}</span>
+                <span className="text-xs text-muted-foreground ml-auto shrink-0">{gateway.tags.length}</span>
             </div>
             {isOpen && (
                 <div className="ml-4 border-l border-border pl-1">
@@ -153,9 +153,9 @@ const AreaNode: React.FC<AreaNodeProps> = ({
                 ) : (
                     <ChevronRight className="w-3 h-3 text-muted-foreground shrink-0" />
                 )}
-                <MapPin className="w-3.5 h-3.5 text-green-500 shrink-0" />
+                <MapPin className="size-4 text-green-500 shrink-0" />
                 <span className="text-xs font-medium text-foreground truncate flex-1 min-w-0">{area.name}</span>
-                <span className="text-[10px] text-muted-foreground ml-auto shrink-0">
+                <span className="text-xs text-muted-foreground ml-auto shrink-0">
                     {area.gateways.reduce((sum, g) => sum + g.tags.length, 0)}
                 </span>
             </div>
@@ -220,9 +220,9 @@ const SiteNode: React.FC<SiteNodeProps> = ({
                 ) : (
                     <ChevronRight className="w-3 h-3 text-muted-foreground shrink-0" />
                 )}
-                <Building2 className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                <Building2 className="size-4 text-blue-500 shrink-0" />
                 <span className="text-xs font-medium text-foreground truncate flex-1 min-w-0">{site.name}</span>
-                <span className="text-[10px] text-muted-foreground ml-auto shrink-0">
+                <span className="text-xs text-muted-foreground ml-auto shrink-0">
                     {site.areas.reduce((sum, a) => sum + a.gateways.reduce((s, g) => s + g.tags.length, 0), 0)}
                 </span>
             </div>
@@ -285,13 +285,13 @@ export const OrganizationNode: React.FC<OrganizationNodeProps> = ({
                 onClick={() => setIsOpen(!isOpen)}
             >
                 {isOpen ? (
-                    <ChevronDown className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                    <ChevronDown className="size-4 text-muted-foreground shrink-0" />
                 ) : (
-                    <ChevronRight className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                    <ChevronRight className="size-4 text-muted-foreground shrink-0" />
                 )}
-                <Building2 className="w-4 h-4 text-indigo-500 shrink-0" />
+                <Building2 className="size-4 text-indigo-500 shrink-0" />
                 <span className="text-sm font-semibold text-foreground truncate flex-1 min-w-0">{org.name}</span>
-                <span className="text-[10px] text-muted-foreground ml-auto shrink-0">
+                <span className="text-xs text-muted-foreground ml-auto shrink-0">
                     {org.sites.reduce((sum, s) => sum + s.areas.reduce((ss, a) => ss + a.gateways.reduce((sss, g) => sss + g.tags.length, 0), 0), 0)}
                 </span>
             </div>

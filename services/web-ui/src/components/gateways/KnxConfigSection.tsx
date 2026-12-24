@@ -77,7 +77,7 @@ export function KnxConfigSection({ value, onChange }: Props) {
         <div className="flex items-center justify-between rounded-md border p-3">
           <div>
             <Label>{t('knx.config.route_back')}</Label>
-            <p className="text-[11px] text-muted-foreground">{t('knx.config.route_back_hint')}</p>
+            <p className="text-xs text-muted-foreground">{t('knx.config.route_back_hint')}</p>
           </div>
           <Switch checked={value.route_back === true} onCheckedChange={(v) => set('route_back', v)} />
         </div>
@@ -85,21 +85,21 @@ export function KnxConfigSection({ value, onChange }: Props) {
       <div className="flex items-center justify-between rounded-md border p-3">
         <div>
           <Label>{t('knx.config.read_on_start')}</Label>
-          <p className="text-[11px] text-muted-foreground">{t('knx.config.read_on_start_hint')}</p>
+          <p className="text-xs text-muted-foreground">{t('knx.config.read_on_start_hint')}</p>
         </div>
         <Switch checked={value.read_on_start !== false} onCheckedChange={(v) => set('read_on_start', v)} />
       </div>
       <div className="flex items-center justify-between rounded-md border p-3">
         <div>
           <Label>{t('knx.config.monitor')}</Label>
-          <p className="text-[11px] text-muted-foreground">{t('knx.config.monitor_hint')}</p>
+          <p className="text-xs text-muted-foreground">{t('knx.config.monitor_hint')}</p>
         </div>
         <Switch checked={value.monitor !== false} onCheckedChange={(v) => set('monitor', v)} />
       </div>
       <div className="flex items-center justify-between rounded-md border p-3">
         <div>
           <Label>{t('knx.config.writes')}</Label>
-          <p className="text-[11px] text-muted-foreground">{t('knx.config.writes_hint')}</p>
+          <p className="text-xs text-muted-foreground">{t('knx.config.writes_hint')}</p>
         </div>
         <Switch checked={value.writes_enabled === true} onCheckedChange={(v) => set('writes_enabled', v)} />
       </div>

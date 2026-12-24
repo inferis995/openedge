@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ChevronLeft, ChevronRight, Tv } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Tv } from '@/components/icons';
 import { useTranslation } from 'react-i18next';
 
 import PinnedSynopticCard from '@/components/synoptics/PinnedSynopticCard';
@@ -39,7 +39,7 @@ export default function TvSynopticsPage() {
         <div className="min-h-screen bg-black text-white flex flex-col">
             <div className="flex items-center justify-between px-4 py-2 text-slate-400">
                 <Link to="/" className="flex items-center gap-1 text-xs hover:text-white">
-                    <ArrowLeft size={14} /> {t('tvSynoptics.exit')}
+                    <ArrowLeft size={16} /> {t('tvSynoptics.exit')}
                 </Link>
                 <span className="text-xs tabular-nums">{safeIdx + 1} / {pins.length}</span>
             </div>

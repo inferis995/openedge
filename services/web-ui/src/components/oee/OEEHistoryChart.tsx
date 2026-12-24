@@ -5,7 +5,7 @@ import {
     LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
     Legend, ReferenceLine,
 } from 'recharts';
-import { Loader2 } from 'lucide-react';
+import { Loader2 } from '@/components/icons';
 
 import { oeeApi, OEEHistoryRow } from '@/api/dashboard';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';

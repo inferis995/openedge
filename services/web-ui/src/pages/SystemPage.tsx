@@ -11,6 +11,7 @@ import { useNavigationStore } from '@/stores/useNavigationStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 
 import { Button } from '@/components/ui/button';
+import { Logo } from '@/components/Logo';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -24,7 +25,7 @@ import {
     Download, AlertTriangle, CheckCircle, RefreshCw, Zap, ScrollText,
     ChevronDown, Settings2, Trash2, FileArchive,
     HardDrive, Server, Network, Eye, EyeOff, User, Key, Bell, Target
-} from 'lucide-react';
+} from '@/components/icons';
 import { Input } from '@/components/ui/input';
 import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
@@ -451,7 +452,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                     <p className={`hidden px-3 pb-1 text-xs font-medium text-muted-foreground lg:block ${gi === 0 ? '' : 'pt-5'}`}>{t(group.key)}</p>
                                     {group.items.map(({ value, icon: Icon, label }) => (
                                         <TabsTrigger key={value} value={value}
-                                            className="shrink-0 justify-start gap-2.5 rounded-lg border border-transparent px-3 py-2 text-sm font-medium text-muted-foreground shadow-none hover:bg-muted hover:text-foreground data-[state=active]:border-border data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-xs lg:w-full">
+                                            className="shrink-0 justify-start gap-2.5 rounded-lg border border-transparent px-3 py-2 text-sm font-medium text-muted-foreground shadow-none hover:bg-muted hover:text-foreground data-[state=active]:border-border data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:lg:w-full">
                                             <Icon className="size-4 shrink-0" />
                                             {label}
                                         </TabsTrigger>
@@ -477,11 +478,11 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                             externalPort={mqttExternalPort}
                         />
                         {/* MQTT Broker Configuration */}
-                        <Card className="border-border shadow-xs bg-card">
+                        <Card className="border-border bg-card">
                             <CardHeader className="pb-4 border-b border-border">
                                 <div className="flex items-center gap-3">
                                     <div className="w-9 h-9 rounded-lg bg-muted border flex items-center justify-center shrink-0">
-                                        <Server className="h-4 w-4 text-foreground" />
+                                        <Server className="size-4 text-foreground" />
                                     </div>
                                     <div>
                                         <CardTitle className="text-base text-foreground">{t('systemPage.broker_title')}</CardTitle>
@@ -504,7 +505,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                             {/* Internal Broker Option */}
                                             <label
                                                 htmlFor="broker-internal"
-                                                className={`flex items-start gap-3 p-3.5 clip-chamfer border cursor-pointer transition-all ${mqttBrokerMode === 'internal'
+                                                className={`flex items-start gap-3 p-3.5 rounded-lg border cursor-pointer transition-all ${mqttBrokerMode === 'internal'
                                                     ? 'border-primary bg-primary/5'
                                                     : 'border-border bg-card hover:border-primary/30'
                                                     }`}
@@ -512,7 +513,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                 <RadioGroupItem value="internal" id="broker-internal" className="mt-0.5 shrink-0" />
                                                 <div className="flex-1 min-w-0">
                                                     <div className="flex items-center gap-2">
-                                                        <Network className={`h-3.5 w-3.5 shrink-0 ${mqttBrokerMode === 'internal' ? 'text-primary' : 'text-muted-foreground'}`} />
+                                                        <Network className={`size-4 shrink-0 ${mqttBrokerMode === 'internal' ? 'text-primary' : 'text-muted-foreground'}`} />
                                                         <span className={`text-sm font-medium ${mqttBrokerMode === 'internal' ? 'text-foreground' : 'text-foreground'}`}>
                                                             {t('systemPage.broker_internal')}
                                                         </span>
@@ -531,7 +532,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                             {/* External Broker Option */}
                                             <label
                                                 htmlFor="broker-external"
-                                                className={`flex items-start gap-3 p-3.5 clip-chamfer border cursor-pointer transition-all ${mqttBrokerMode === 'external'
+                                                className={`flex items-start gap-3 p-3.5 rounded-lg border cursor-pointer transition-all ${mqttBrokerMode === 'external'
                                                     ? 'border-primary bg-primary/5'
                                                     : 'border-border bg-card hover:border-primary/30'
                                                     }`}
@@ -539,7 +540,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                 <RadioGroupItem value="external" id="broker-external" className="mt-0.5 shrink-0" />
                                                 <div className="flex-1 min-w-0">
                                                     <div className="flex items-center gap-2">
-                                                        <Server className={`h-3.5 w-3.5 shrink-0 ${mqttBrokerMode === 'external' ? 'text-primary' : 'text-muted-foreground'}`} />
+                                                        <Server className={`size-4 shrink-0 ${mqttBrokerMode === 'external' ? 'text-primary' : 'text-muted-foreground'}`} />
                                                         <span className={`text-sm font-medium ${mqttBrokerMode === 'external' ? 'text-foreground' : 'text-foreground'}`}>
                                                             {t('systemPage.broker_external')}
                                                         </span>
@@ -581,9 +582,9 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                 </div>
 
                                                 {/* Authentication Settings */}
-                                                <div className="bg-muted/50 clip-chamfer p-3 space-y-3">
+                                                <div className="bg-muted/50 rounded-lg p-3 space-y-3">
                                                     <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground mb-2">
-                                                        <Key className="h-3.5 w-3.5" />
+                                                        <Key className="size-4" />
                                                         {t('systemPage.auth_optional')}
                                                     </div>
                                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -616,7 +617,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                                     onClick={() => setShowPassword(!showPassword)}
                                                                     className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                                                                 >
-                                                                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                                                    {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                                                                 </button>
                                                             </div>
                                                         </div>
@@ -653,12 +654,12 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                         </Card>
 
                         {/* Cloud Sync (Forwarder) Card */}
-                        <Card className="border-border shadow-xs bg-card">
+                        <Card className="border-border bg-card">
                             <CardHeader className="pb-4 border-b border-border">
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-3">
                                         <div className="w-9 h-9 rounded-lg bg-status-info/10 border border-status-info/20 flex items-center justify-center shrink-0">
-                                            <Server className="h-4 w-4 text-status-info" />
+                                            <Server className="size-4 text-status-info" />
                                         </div>
                                         <div>
                                             <CardTitle className="text-base text-foreground flex items-center gap-2">
@@ -737,9 +738,9 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                     onClick={() => setShowCloudPassword(!showCloudPassword)}
                                                 >
                                                     {showCloudPassword ? (
-                                                        <EyeOff className="h-4 w-4 text-muted-foreground" />
+                                                        <EyeOff className="size-4 text-muted-foreground" />
                                                     ) : (
-                                                        <Eye className="h-4 w-4 text-muted-foreground" />
+                                                        <Eye className="size-4 text-muted-foreground" />
                                                     )}
                                                 </Button>
                                             </div>
@@ -754,7 +755,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                 variant="ghost"
                                                 size="sm"
                                                 onClick={() => setCloudMqttTopic('')}
-                                                className="h-9 sm:h-6 px-2 text-[10px] text-muted-foreground hover:text-foreground"
+                                                className="h-9 sm:h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
                                             >
                                                 <Trash2 className="h-2.5 w-2.5 mr-1" />
                                                 {t('systemPage.cloud_no_prefix')}
@@ -766,7 +767,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                             placeholder={t('systemPage.cloud_topic_ph')}
                                             className="h-9 font-mono text-sm"
                                         />
-                                        <p className="text-[10px] text-muted-foreground mt-1">
+                                        <p className="text-xs text-muted-foreground mt-1">
                                             {t('systemPage.cloud_topic_hint')}
                                             {cloudMqttTopic ? (
                                                 <>{t('systemPage.example')} <code>{cloudMqttTopic}spBv1.0/DDATA/...</code></>
@@ -778,7 +779,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
 
                                     <div className="space-y-2 pt-3">
                                         <Label className="text-xs text-muted-foreground">{t('systemPage.cloud_write_title')}</Label>
-                                        <p className="text-[10px] text-muted-foreground">{t('systemPage.cloud_write_hint')}</p>
+                                        <p className="text-xs text-muted-foreground">{t('systemPage.cloud_write_hint')}</p>
                                         {allOrgs.length === 0 ? (
                                             <p className="text-xs text-muted-foreground italic">{t('systemPage.cloud_write_no_orgs')}</p>
                                         ) : (
@@ -791,12 +792,12 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                                 on ? [...ids, o.id] : ids.filter((id) => id !== o.id))}
                                                         />
                                                         <span className="truncate">{o.name}</span>
-                                                        <span className="text-[10px] text-muted-foreground font-mono">#{o.id}</span>
+                                                        <span className="text-xs text-muted-foreground font-mono">#{o.id}</span>
                                                     </label>
                                                 ))}
                                             </div>
                                         )}
-                                        <p className="text-[10px] text-muted-foreground">
+                                        <p className="text-xs text-muted-foreground">
                                             {cloudWriteOrgIds.length === 0
                                                 ? t('systemPage.cloud_write_none')
                                                 : t('systemPage.cloud_write_some', { count: cloudWriteOrgIds.length })}
@@ -806,7 +807,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
 
                                     <div className="space-y-2 pt-3 border-t">
                                         <Label className="text-xs text-muted-foreground">{t('systemPage.mqtt_write_title')}</Label>
-                                        <p className="text-[10px] text-muted-foreground">{t('systemPage.mqtt_write_hint')}</p>
+                                        <p className="text-xs text-muted-foreground">{t('systemPage.mqtt_write_hint')}</p>
                                         {allOrgs.length > 0 && (
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                                 {allOrgs.map((o) => (
@@ -817,12 +818,12 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                                 on ? [...ids, o.id] : ids.filter((id) => id !== o.id))}
                                                         />
                                                         <span className="truncate">{o.name}</span>
-                                                        <span className="text-[10px] text-muted-foreground font-mono">#{o.id}</span>
+                                                        <span className="text-xs text-muted-foreground font-mono">#{o.id}</span>
                                                     </label>
                                                 ))}
                                             </div>
                                         )}
-                                        <p className="text-[10px] text-muted-foreground">
+                                        <p className="text-xs text-muted-foreground">
                                             {mqttWriteOrgIds.length === 0
                                                 ? t('systemPage.mqtt_write_none')
                                                 : t('systemPage.mqtt_write_some', { count: mqttWriteOrgIds.length })}
@@ -843,11 +844,11 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                         </Card>
 
                         {/* MQTT Publish Mode Configuration */}
-                        <Card className="border-border shadow-xs bg-card">
+                        <Card className="border-border bg-card">
                             <CardHeader className="pb-4 border-b border-border">
                                 <div className="flex items-center gap-3">
                                     <div className="w-9 h-9 rounded-lg bg-muted border flex items-center justify-center shrink-0">
-                                        <RefreshCw className="h-4 w-4 text-foreground" />
+                                        <RefreshCw className="size-4 text-foreground" />
                                     </div>
                                     <div>
                                         <CardTitle className="text-base text-foreground">{t('systemPage.publish_title')}</CardTitle>
@@ -874,7 +875,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                     <label
                                                         key={mode.value}
                                                         htmlFor={mode.value}
-                                                        className={`flex items-start gap-3 p-3.5 clip-chamfer border cursor-pointer transition-all ${isSelected
+                                                        className={`flex items-start gap-3 p-3.5 rounded-lg border cursor-pointer transition-all ${isSelected
                                                             ? 'border-primary bg-primary/5'
                                                             : 'border-border bg-card hover:border-primary/30'
                                                             }`}
@@ -882,7 +883,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                         <RadioGroupItem value={mode.value} id={mode.value} className="mt-0.5 shrink-0" />
                                                         <div className="flex-1 min-w-0">
                                                             <div className="flex items-center gap-2">
-                                                                <Icon className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-primary' : 'text-muted-foreground'}`} />
+                                                                <Icon className={`size-4 shrink-0 ${isSelected ? 'text-primary' : 'text-muted-foreground'}`} />
                                                                 <span className={`text-sm font-medium ${isSelected ? 'text-foreground' : 'text-foreground'}`}>
                                                                     {t(mode.label)}
                                                                 </span>
@@ -899,7 +900,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
 
                                         {/* The Unified Namespace is always retained: late subscribers
                                             immediately read the freshest known value. No switch any more. */}
-                                        <div className="flex items-start gap-3 p-3.5 clip-chamfer border border-border bg-card mt-2">
+                                        <div className="flex items-start gap-3 p-3.5 rounded-lg border border-border bg-card mt-2">
                                             <div className="flex-1 min-w-0">
                                                 <p className="text-sm font-medium">
                                                     {t('systemPage.retain_title')}
@@ -935,9 +936,9 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                         {/* Advanced RBE options */}
                                         <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
                                             <CollapsibleTrigger className="flex items-center gap-2 text-xs font-medium text-muted-foreground hover:text-foreground w-full py-2 border-t border-border mt-1">
-                                                <Settings2 className="h-3.5 w-3.5" />
+                                                <Settings2 className="size-4" />
                                                 {t('systemPage.rbe_advanced')}
-                                                <ChevronDown className={`h-3.5 w-3.5 ml-auto transition-transform ${advancedOpen ? 'rotate-180' : ''}`} />
+                                                <ChevronDown className={`size-4 ml-auto transition-transform ${advancedOpen ? 'rotate-180' : ''}`} />
                                             </CollapsibleTrigger>
                                             <CollapsibleContent className="space-y-5 pt-4">
                                                 <div className="space-y-3">
@@ -1040,7 +1041,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                 disabled={loading || !settings}
                                                 className="gap-2 h-9 px-5"
                                             >
-                                                <CheckCircle className="h-4 w-4" />
+                                                <CheckCircle className="size-4" />
                                                 {t('systemPage.save_settings')}
                                             </Button>
                                             {settings && settings.publish_mode === publishMode && !loading && (
@@ -1070,11 +1071,11 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                         {/* Backup manuale + ripristino, riga a 2 colonne */}
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     {/* Manual Backup */}
-                    <Card className="border-border shadow-xs bg-card">
+                    <Card className="border-border bg-card">
                         <CardHeader className="pb-4 border-b border-border">
                             <div className="flex items-center gap-3">
                                 <div className="w-9 h-9 rounded-lg bg-muted border flex items-center justify-center shrink-0">
-                                    <Download className="h-4 w-4 text-foreground" />
+                                    <Download className="size-4 text-foreground" />
                                 </div>
                                 <div>
                                     <CardTitle className="text-base text-foreground">{t('systemPage.manual_backup')}</CardTitle>
@@ -1091,18 +1092,18 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                 variant="outline"
                                 className="w-full gap-2 h-9"
                             >
-                                <Download className="h-4 w-4" />
+                                <Download className="size-4" />
                                 {t('systemPage.download_backup')}
                             </Button>
                         </CardContent>
                     </Card>
 
                     {/* Restore */}
-                    <Card className="border-border shadow-xs bg-card">
+                    <Card className="border-border bg-card">
                         <CardHeader className="pb-4 border-b border-border">
                             <div className="flex items-center gap-3">
                                 <div className="w-9 h-9 rounded-lg bg-muted border flex items-center justify-center shrink-0">
-                                    <HardDrive className="h-4 w-4 text-foreground" />
+                                    <HardDrive className="size-4 text-foreground" />
                                 </div>
                                 <div>
                                     <CardTitle className="text-base text-foreground">{t('systemPage.restore_title')}</CardTitle>
@@ -1128,7 +1129,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                     variant="outline"
                                     className="w-full gap-2 h-9"
                                 >
-                                    <RefreshCw className={`h-4 w-4 ${postRestoreLoading ? 'animate-spin' : ''}`} />
+                                    <RefreshCw className={`size-4 ${postRestoreLoading ? 'animate-spin' : ''}`} />
                                     {postRestoreLoading ? t('systemPage.restarting') : t('systemPage.restart_services')}
                                 </Button>
                                 {postRestoreResults && (
@@ -1159,11 +1160,11 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
 
                 {/* Backup Files List */}
                 {backupList.length > 0 && (
-                    <Card className="border-border shadow-xs bg-card">
+                    <Card className="border-border bg-card">
                         <CardHeader className="pb-4 border-b border-border">
                             <div className="flex items-center gap-3">
                                 <div className="w-9 h-9 rounded-lg bg-muted border border-border flex items-center justify-center shrink-0">
-                                    <FileArchive className="h-4 w-4 text-muted-foreground" />
+                                    <FileArchive className="size-4 text-muted-foreground" />
                                 </div>
                                 <div>
                                     <CardTitle className="text-base text-foreground">{t('systemPage.backups_available')}</CardTitle>
@@ -1178,7 +1179,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                 {backupList.map((backup) => (
                                     <div key={backup.filename} className="flex items-center justify-between p-3 bg-muted/50 rounded-lg border border-border">
                                         <div className="flex items-center gap-3">
-                                            <FileArchive className="h-4 w-4 text-muted-foreground" />
+                                            <FileArchive className="size-4 text-muted-foreground" />
                                             <div>
                                                 <p className="text-sm font-medium text-foreground">{backup.filename}</p>
                                                 <p className="text-xs text-muted-foreground">
@@ -1196,7 +1197,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                 className="h-10 sm:h-8 w-10 sm:w-8 p-0"
                                                 onClick={() => handleDownloadBackup(backup.filename)}
                                             >
-                                                <Download className="h-4 w-4 text-muted-foreground" />
+                                                <Download className="size-4 text-muted-foreground" />
                                             </Button>
                                             <Button
                                                 variant="ghost"
@@ -1204,7 +1205,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                                 className="h-10 sm:h-8 w-10 sm:w-8 p-0"
                                                 onClick={() => handleDeleteBackup(backup.filename)}
                                             >
-                                                <Trash2 className="h-4 w-4 text-destructive" />
+                                                <Trash2 className="size-4 text-destructive" />
                                             </Button>
                                         </div>
                                     </div>
@@ -1240,18 +1241,18 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
 
                     <TabsContent value="database" className="space-y-6 mt-0">
                         {/* DB Stats Card */}
-                        <Card className="border-border shadow-xs bg-card">
+                        <Card className="border-border bg-card">
                             <CardHeader className="pb-4 border-b border-border">
                                 <div className="flex items-center gap-3">
                                     <div className="w-9 h-9 rounded-lg bg-muted border flex items-center justify-center shrink-0">
-                                        <HardDrive className="h-4 w-4 text-foreground" />
+                                        <HardDrive className="size-4 text-foreground" />
                                     </div>
                                     <div>
                                         <CardTitle className="text-base text-foreground">{t('systemPage.db_stats')}</CardTitle>
                                         <CardDescription className="text-xs mt-0.5">{t('systemPage.db_stats_desc')}</CardDescription>
                                     </div>
                                     <Button variant="ghost" size="icon" className="ml-auto h-10 sm:h-8 w-10 sm:w-8" onClick={loadDBStats} disabled={dbStatsLoading}>
-                                        <RefreshCw className={`h-4 w-4 ${dbStatsLoading ? 'animate-spin' : ''}`} />
+                                        <RefreshCw className={`size-4 ${dbStatsLoading ? 'animate-spin' : ''}`} />
                                     </Button>
                                 </div>
                             </CardHeader>
@@ -1321,11 +1322,11 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                         <HistoryRetentionCard current={settings?.historian_retention_days} onSaved={() => void loadSettings()} />
 
                         {/* CLI Backup Card */}
-                        <Card className="border-border shadow-xs bg-card">
+                        <Card className="border-border bg-card">
                             <CardHeader className="pb-4 border-b border-border">
                                 <div className="flex items-center gap-3">
                                     <div className="w-9 h-9 rounded-lg bg-muted border border-border flex items-center justify-center shrink-0">
-                                        <FileArchive className="h-4 w-4 text-muted-foreground" />
+                                        <FileArchive className="size-4 text-muted-foreground" />
                                     </div>
                                     <div>
                                         <CardTitle className="text-base text-foreground">{t('systemPage.cli_title')}</CardTitle>
@@ -1363,7 +1364,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
 
                 {/* Footer: on the standalone page only, not under every settings entry */}
                 {!embedded && <div className="pt-6 border-t border-border flex flex-col items-center gap-3">
-                    <img src="/avatar.png" alt="OpenEdge" className="h-12 w-12 rounded-xl object-cover" />
+                    <Logo className="text-lg" markClassName="size-6" />
                     <p className="text-center text-xs text-muted-foreground">
                         {t('systemPage.footer_by')}{' '}
                         <span className="font-semibold text-foreground">Giovanni Addeo</span>

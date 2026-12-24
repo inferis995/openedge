@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/dialog';
 import {
     Building2, Plus, Trash2, ChevronRight, Settings, WifiOff, Radar,
-} from 'lucide-react';
+} from '@/components/icons';
 import { Link, useNavigate } from 'react-router-dom';
 import { organizationsApi } from '@/api/organizations';
 import { Organization } from '@/types';
@@ -51,7 +51,7 @@ function EdgeBadge({ orgId }: { orgId: number }) {
         </Badge>
     ) : (
         <Badge variant="muted" className="gap-1.5">
-            <WifiOff size={11} />
+            <WifiOff size={16} />
             {t('organizationsPage.edge_offline')}
         </Badge>
     );
@@ -167,7 +167,7 @@ const OrganizationsPage = () => {
                     <p className="text-muted-foreground">{t('organizationsPage.empty')}</p>
                     {isAdmin() && (
                         <Button variant="outline" onClick={() => setIsOpen(true)} className="gap-2">
-                            <Plus size={14} /> {t('organizationsPage.create_first')}
+                            <Plus size={16} /> {t('organizationsPage.create_first')}
                         </Button>
                     )}
                 </div>
@@ -206,7 +206,7 @@ const OrganizationsPage = () => {
                                                 pages, security, edge boxes, keys, invites… */}
                                             <Button variant="outline" size="sm" className="gap-1.5 text-xs h-10 sm:h-8" asChild>
                                                 <Link to={`/organizations/${org.id}/settings`}>
-                                                    <Settings size={13} />
+                                                    <Settings size={16} />
                                                     {t('orgSettings.open')}
                                                 </Link>
                                             </Button>
@@ -219,7 +219,7 @@ const OrganizationsPage = () => {
                                                 aria-label={t('common.delete')}
                                                 onClick={(e) => handleDelete(e, org.id)}
                                             >
-                                                <Trash2 size={14} />
+                                                <Trash2 size={16} />
                                             </Button>
                                         </>
                                     )}
@@ -232,7 +232,7 @@ const OrganizationsPage = () => {
                                         onClick={() => handleSelect(org.id)}
                                     >
                                         {t('organizationsPage.enter')}
-                                        <ChevronRight size={13} />
+                                        <ChevronRight size={16} />
                                     </Button>
                                 </div>
                             </div>

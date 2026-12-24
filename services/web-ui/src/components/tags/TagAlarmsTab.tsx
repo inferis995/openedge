@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Trash2, Plus, Activity, AlertTriangle } from 'lucide-react';
+import { Trash2, Plus, Activity, AlertTriangle } from '@/components/icons';
 import { tagsApi } from '@/api/tags';
 import { Textarea } from '@/components/ui/textarea';
 import { alarmWorkflowApi } from '@/api/alarmWorkflow';
@@ -163,10 +163,10 @@ export function TagAlarmsTab({ tagId, dataType, onSave }: Props) {
             {/* Riferimento valore corrente — sempre visibile in cima */}
             <div className="flex items-center justify-between gap-3 px-3 py-2 rounded-md border bg-muted/30 text-sm">
                 <div className="flex items-center gap-2 text-muted-foreground">
-                    <Activity size={14} />
+                    <Activity size={16} />
                     <span>{t('tagAlarms.current_value')}</span>
                 </div>
-                <span className="font-mono font-bold text-base">{currentValueDisplay}</span>
+                <span className="font-mono font-semibold text-base">{currentValueDisplay}</span>
             </div>
 
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -191,7 +191,7 @@ export function TagAlarmsTab({ tagId, dataType, onSave }: Props) {
                         const needsThreshold = !NO_THRESHOLD_TYPES.has(alarm.alarm_type);
                         const isHealth = HEALTH_TYPES.has(alarm.alarm_type);
                         return (
-                            <div key={idx} className="p-4 border rounded-md shadow-xs space-y-3 bg-card relative">
+                            <div key={idx} className="p-4 border rounded-md space-y-3 bg-card relative">
                                 <Button
                                     variant="ghost"
                                     size="icon"
@@ -199,7 +199,7 @@ export function TagAlarmsTab({ tagId, dataType, onSave }: Props) {
                                     onClick={() => removeAlarm(idx)}
                                     aria-label={t('tagAlarms.remove')}
                                 >
-                                    <Trash2 size={14} />
+                                    <Trash2 size={16} />
                                 </Button>
 
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-6 sm:pt-0 sm:pr-8">
@@ -233,7 +233,7 @@ export function TagAlarmsTab({ tagId, dataType, onSave }: Props) {
                                             </SelectContent>
                                         </Select>
                                         {meta?.helper && (
-                                            <p className="text-[11px] text-muted-foreground">{meta.helper}</p>
+                                            <p className="text-xs text-muted-foreground">{meta.helper}</p>
                                         )}
                                     </div>
 
@@ -250,7 +250,7 @@ export function TagAlarmsTab({ tagId, dataType, onSave }: Props) {
                                                 placeholder={t('tagAlarms.threshold_placeholder')}
                                             />
                                             {typeof current?.value === 'number' && (
-                                                <p className="text-[11px] text-muted-foreground">
+                                                <p className="text-xs text-muted-foreground">
                                                     {t('tagAlarms.current_value_short')} <span className="font-mono">{current.value.toFixed(2)}</span>
                                                 </p>
                                             )}
@@ -265,7 +265,7 @@ export function TagAlarmsTab({ tagId, dataType, onSave }: Props) {
                                             value={alarm.delay_seconds}
                                             onChange={(e) => updateAlarm(idx, 'delay_seconds', parseInt(e.target.value || '0'))}
                                         />
-                                        <p className="text-[11px] text-muted-foreground">
+                                        <p className="text-xs text-muted-foreground">
                                             {isHealth
                                                 ? (alarm.alarm_type === 'comm_loss'
                                                     ? t('tagAlarms.delay_help_comm_loss', { seconds: alarm.delay_seconds || 60 })
@@ -286,7 +286,7 @@ export function TagAlarmsTab({ tagId, dataType, onSave }: Props) {
                                                 onChange={(e) => updateAlarm(idx, 'deadband', parseFloat(e.target.value || '0'))}
                                                 placeholder={t('tagAlarms.deadband_placeholder')}
                                             />
-                                            <p className="text-[11px] text-muted-foreground">
+                                            <p className="text-xs text-muted-foreground">
                                                 {alarm.alarm_type === 'frozen'
                                                     ? t('tagAlarms.deadband_help_frozen', { value: alarm.deadband || 0 })
                                                     : t('tagAlarms.deadband_help', { value: alarm.deadband || 0 })}
@@ -318,7 +318,7 @@ export function TagAlarmsTab({ tagId, dataType, onSave }: Props) {
                                             placeholder={t('tagAlarms.message_placeholder')}
                                             onChange={(e) => updateAlarm(idx, 'message', e.target.value)}
                                         />
-                                        <p className="text-[11px] text-muted-foreground">
+                                        <p className="text-xs text-muted-foreground">
                                             {t('tagAlarms.message_help')}
                                         </p>
                                     </div>

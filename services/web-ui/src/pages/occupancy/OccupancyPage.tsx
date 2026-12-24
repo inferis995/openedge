@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Pencil, Plus, Trash2, Users, X } from 'lucide-react';
+import { Pencil, Plus, Trash2, Users, X } from '@/components/icons';
 
 import { automationApi } from '@/api/automation';
 import { energyApi } from '@/api/energy';
@@ -95,10 +95,10 @@ function SpaceEditor({ initial, onClose }: { initial: Space; onClose: () => void
                             <TagPicker value={src.tag_id || undefined} onChange={(id) => setSrc(i, { tag_id: id })} />
                             <Input aria-label={t('occ.scale')} type="number" step={0.1} min={0} value={src.scale} disabled={src.kind === 'presence'} onChange={(e) => setSrc(i, { scale: Number(e.target.value) })} />
                             <label className="flex items-center gap-1 text-xs"><Switch checked={src.invert} disabled={src.kind !== 'presence'} onCheckedChange={(v) => setSrc(i, { invert: v })} />{t('occ.invert')}</label>
-                            <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={t('common.delete')} onClick={() => set({ sources: s.sources.filter((_, j) => j !== i) })}><X size={14} /></Button>
+                            <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={t('common.delete')} onClick={() => set({ sources: s.sources.filter((_, j) => j !== i) })}><X size={16} /></Button>
                         </div>
                     ))}
-                    <Button type="button" variant="outline" size="sm" className="w-fit gap-1" onClick={() => set({ sources: [...s.sources, { kind: 'presence', tag_id: 0, invert: false, scale: 1 }] })}><Plus size={14} />{t('occ.add_source')}</Button>
+                    <Button type="button" variant="outline" size="sm" className="w-fit gap-1" onClick={() => set({ sources: [...s.sources, { kind: 'presence', tag_id: 0, invert: false, scale: 1 }] })}><Plus size={16} />{t('occ.add_source')}</Button>
                     <Label className="mt-2">{t('occ.hooks')}</Label>
                     <p className="text-xs text-muted-foreground -mt-2">{t('occ.hooks_hint')}</p>
                     <div className="grid gap-3 sm:grid-cols-2">
@@ -141,7 +141,7 @@ export default function OccupancyPage() {
         <div className="space-y-4">
             <PageHeader title={t('occ.title')} icon={Users} description={t('occ.hint')}
                 actions={<div className="flex gap-2"><SiteSelect value={site} onChange={setSite} allowAll />
-                    {isAdmin && <Button className="gap-1" onClick={() => setEditing(emptySpace(site))}><Plus size={14} />{t('occ.new_space')}</Button>}</div>} />
+                    {isAdmin && <Button className="gap-1" onClick={() => setEditing(emptySpace(site))}><Plus size={16} />{t('occ.new_space')}</Button>}</div>} />
             <QueryState isLoading={spaces.isLoading} error={spaces.error} onRetry={() => void spaces.refetch()} skeleton="cards">
                 {rows.length === 0 ? <EmptyState icon={Users} title={t('occ.no_spaces')} description={t('occ.no_spaces_hint')} /> : (
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -161,10 +161,10 @@ export default function OccupancyPage() {
                                         {s.state && <p className="text-xs text-muted-foreground">{t('occ.since', { n: ago.n, unit: t(`occ.unit_${ago.unit}`) })}{s.state.booked ? ` · ${t('occ.booked_now')}` : ''}</p>}
                                         <p className="text-xs text-muted-foreground">{s.sources.map((x) => `${t(`occ.src.${x.kind}`)}: ${x.alias || x.tag_id}`).join(' · ') || t('occ.bookings_only')}</p>
                                         {isAdmin && <div className="flex justify-end gap-1">
-                                            <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('common.edit')} onClick={() => setEditing(s)}><Pencil size={12} /></Button>
+                                            <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('common.edit')} onClick={() => setEditing(s)}><Pencil size={16} /></Button>
                                             <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={t('common.delete')} onClick={async () => {
                                                 if (s.id && await confirmAction({ title: t('occ.delete_space', { name: s.name }), destructive: true })) del.mutate(s.id);
-                                            }}><Trash2 size={12} /></Button>
+                                            }}><Trash2 size={16} /></Button>
                                         </div>}
                                     </CardContent>
                                 </Card>

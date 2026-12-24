@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { AlertCircle, CheckCircle2, Loader2, Plus, Wand2, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, Plus, Wand2, X } from '@/components/icons';
 import { tagsApi } from '@/api/tags';
 import { tagReference, type TestResult } from '@/api/calc';
 import { formatApiError } from '@/lib/api-error-handler';
@@ -13,8 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
-
-const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
+import { NativeSelect } from '@/components/ui/native-select';
 
 /** The organization's tags as the expression names them, for a plain select. */
 function useTagOptions(excludeTagId?: number) {
@@ -35,10 +34,10 @@ function TagSelect({ value, onChange, options, label }: {
 }) {
     const { t } = useTranslation();
     return (
-        <select className={selectClass} value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} data-testid="builder-tag-pick">
+        <NativeSelect className="w-full" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} data-testid="builder-tag-pick">
             <option value="">{t('exprBuilder.pick_tag')}</option>
             {options.map((o) => <option key={o.ref} value={o.ref}>{o.label}</option>)}
-        </select>
+        </NativeSelect>
     );
 }
 
@@ -62,14 +61,14 @@ function Preview({ expression, test }: { expression: string | null; test: (e: st
             <code className="block break-all text-sm">{expression}</code>
             <div role="status" className="flex items-center gap-1.5 text-xs">
                 {isFetching ? (
-                    <><Loader2 size={12} className="animate-spin" aria-hidden /> {t('exprBuilder.testing')}</>
+                    <><Loader2 size={16} className="animate-spin" aria-hidden /> {t('exprBuilder.testing')}</>
                 ) : waiting ? (
-                    <span className="flex items-center gap-1.5 text-status-warning"><AlertCircle size={12} aria-hidden /> {t('exprBuilder.waiting')}</span>
+                    <span className="flex items-center gap-1.5 text-status-warning"><AlertCircle size={16} aria-hidden /> {t('exprBuilder.waiting')}</span>
                 ) : failed ? (
-                    <span className="flex items-center gap-1.5 text-status-critical"><AlertCircle size={12} aria-hidden /> {failed}</span>
+                    <span className="flex items-center gap-1.5 text-status-critical"><AlertCircle size={16} aria-hidden /> {failed}</span>
                 ) : data ? (
                     <span className="flex items-center gap-1.5 text-status-good">
-                        <CheckCircle2 size={12} aria-hidden />
+                        <CheckCircle2 size={16} aria-hidden />
                         {t('exprBuilder.now', { value: data.value === null ? '—' : data.is_bool ? (data.value ? t('common.yes') : t('common.no')) : String(Math.round(data.value * 1000) / 1000) })}
                     </span>
                 ) : null}
@@ -133,13 +132,13 @@ export function CalcBuilder({ test, excludeTagId, onApply }: {
                             onChange={(v) => setRefs((r) => r.map((x, j) => (j === i ? v : x)))} />
                         {refs.length > min && (
                             <Button type="button" variant="ghost" size="icon" className="size-8 shrink-0" aria-label={t('exprBuilder.remove_tag')}
-                                onClick={() => setRefs((r) => r.filter((_, j) => j !== i))}><X size={14} /></Button>
+                                onClick={() => setRefs((r) => r.filter((_, j) => j !== i))}><X size={16} /></Button>
                         )}
                     </div>
                 ))}
                 {refs.length < max && (
                     <Button type="button" variant="outline" size="sm" className="w-fit gap-1" onClick={() => setRefs((r) => [...r, ''])}>
-                        <Plus size={14} aria-hidden /> {t('exprBuilder.add_tag')}
+                        <Plus size={16} aria-hidden /> {t('exprBuilder.add_tag')}
                     </Button>
                 )}
             </div>
@@ -162,7 +161,7 @@ export function CalcBuilder({ test, excludeTagId, onApply }: {
             <Preview expression={result?.expression ?? null} test={test} />
             <div className="flex justify-end">
                 <Button type="button" className="gap-2" disabled={!result} onClick={() => result && onApply(result)} data-testid="builder-apply">
-                    <Wand2 size={14} aria-hidden /> {t('exprBuilder.apply')}
+                    <Wand2 size={16} aria-hidden /> {t('exprBuilder.apply')}
                 </Button>
             </div>
         </div>
@@ -198,9 +197,9 @@ export function RuleBuilder({ test, onApply }: {
                 </div>
                 <div className="grid gap-1">
                     <Label htmlFor="builder-op">{t('exprBuilder.rule_op')}</Label>
-                    <select id="builder-op" className={selectClass} value={op} onChange={(e) => setOp(e.target.value as Comparator)}>
+                    <NativeSelect id="builder-op" className="w-full" value={op} onChange={(e) => setOp(e.target.value as Comparator)}>
                         {COMPARATORS.map((c) => <option key={c} value={c}>{t(`exprBuilder.op_${{ '>': 'gt', '>=': 'ge', '<': 'lt', '<=': 'le' }[c]}`)}</option>)}
-                    </select>
+                    </NativeSelect>
                 </div>
                 <div className="grid gap-1">
                     <Label htmlFor="builder-threshold">{t('exprBuilder.threshold')}{unit ? ` (${unit})` : ''}</Label>
@@ -228,7 +227,7 @@ export function RuleBuilder({ test, onApply }: {
             <Preview expression={result?.condition ?? null} test={test} />
             <div className="flex justify-end">
                 <Button type="button" className="gap-2" disabled={!result} onClick={() => result && onApply(result)} data-testid="builder-apply">
-                    <Wand2 size={14} aria-hidden /> {t('exprBuilder.apply')}
+                    <Wand2 size={16} aria-hidden /> {t('exprBuilder.apply')}
                 </Button>
             </div>
         </div>

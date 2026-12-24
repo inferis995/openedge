@@ -5,7 +5,7 @@
 // is done from the keyboard. Colours from the design tokens, both themes.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AlertTriangle, Lock, Pin } from 'lucide-react';
+import { AlertTriangle, Lock, Pin } from '@/components/icons';
 
 import type { Band, Conflict, PlanView, SchedOp } from '@/api/scheduling';
 import { checkMove, makeScale, ms, snap, ticks, MINUTE, ZOOMS, type LiveCheck, type PlanIndex, type Zoom } from '@/lib/scheduling/gantt';
@@ -320,7 +320,7 @@ export function Gantt({ view, idx, mode, zoom, colorOf, canEdit, selected, onSel
                 aria-label={ariaOf(op)}
                 title={ariaOf(op)}
                 className={cn(
-                    'absolute flex items-center gap-1 overflow-hidden rounded-md px-1.5 text-[11px] font-medium leading-none text-white shadow-sm select-none',
+                    'absolute flex items-center gap-1 overflow-hidden rounded-md px-1.5 text-xs font-medium leading-none text-white select-none',
                     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background',
                     canEdit && !op.locked ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer',
                     isSel && 'ring-2 ring-foreground ring-offset-1 ring-offset-background',
@@ -424,7 +424,7 @@ export function Gantt({ view, idx, mode, zoom, colorOf, canEdit, selected, onSel
                         </div>
                         <div className="relative border-b bg-card" style={{ width: scale.width }}>
                             {visibleTicks.map((tk) => (
-                                <div key={tk.t} className={cn('absolute bottom-0 border-l pl-1 text-[11px] whitespace-nowrap',
+                                <div key={tk.t} className={cn('absolute bottom-0 border-l pl-1 text-xs whitespace-nowrap',
                                     tk.major ? 'top-1 border-border font-medium text-foreground' : 'top-6 border-border/60 text-muted-foreground')}
                                     style={{ left: scale.x(tk.t) }}>
                                     {tk.label}
@@ -445,10 +445,10 @@ export function Gantt({ view, idx, mode, zoom, colorOf, canEdit, selected, onSel
                                 <div className="sticky left-0 z-10 flex flex-col justify-center border-r bg-card px-3" style={{ width: LABEL_W, minWidth: LABEL_W }}>
                                     <span className={cn('flex items-center gap-1.5 truncate text-sm font-medium', row.late && 'text-status-critical')}>
                                         {row.stopped && <span className="size-2 shrink-0 rounded-full bg-status-critical" title={t('sched.stopped')} />}
-                                        {row.late && <AlertTriangle aria-hidden className="size-3.5 shrink-0" />}
+                                        {row.late && <AlertTriangle aria-hidden className="size-4 shrink-0" />}
                                         <span className="truncate">{row.label}</span>
                                     </span>
-                                    {row.sub && <span className="truncate text-[11px] text-muted-foreground">{row.sub}</span>}
+                                    {row.sub && <span className="truncate text-xs text-muted-foreground">{row.sub}</span>}
                                 </div>
                                 <div className="relative" style={{ width: scale.width }}>
                                     {renderBands(row)}
