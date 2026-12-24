@@ -443,15 +443,15 @@ func (st *Store) resources(ctx context.Context, org int, where string, args ...i
 	at := map[int]int{}
 	var ids []int64
 	for rows.Next() {
-		r, err := scanResource(rows)
-		if err != nil {
+		var r Resource
+		if r, err = scanResource(rows); err != nil {
 			return nil, err
 		}
 		at[r.ID] = len(out)
 		ids = append(ids, int64(r.ID))
 		out = append(out, r)
 	}
-	if err := rows.Err(); err != nil || len(out) == 0 {
+	if err = rows.Err(); err != nil || len(out) == 0 {
 		return out, err
 	}
 	points, err := st.DB.QueryContext(ctx, `SELECT p.resource_id, p.service_id, s.code, s.name, p.run_tag_id, p.power_tag_id
@@ -526,11 +526,16 @@ func (r *Resource) validate() error {
 	if !r.Fixed().Valid() {
 		return invalid("fixed_start and fixed_end are HH:MM")
 	}
-	if len(r.Services) > MaxServices {
+	return offered(r.Services)
+}
+
+// offered checks a resource's services.
+func offered(services []ServicePoint) error {
+	if len(services) > MaxServices {
 		return invalid("at most %d services", MaxServices)
 	}
 	seen := map[int]bool{}
-	for _, p := range r.Services {
+	for _, p := range services {
 		if seen[p.ServiceID] {
 			return invalid("the same service twice")
 		}
@@ -616,7 +621,7 @@ func updateResource(ctx context.Context, tx *sql.Tx, org, id int, args []interfa
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `
+	if _, err = tx.ExecContext(ctx, `
 		UPDATE resources SET code = $2, name = $3, kind = $4, site_id = $5, command_tag_id = $6, on_value = $7, off_value = $8,
 			off_mode = $9, lead_min = $10, lag_min = $11, power_kw = $12, fixed_start = $13, fixed_end = $14, avail_tag_id = $15,
 			enabled = $16, state = CASE WHEN command_tag_id IS DISTINCT FROM $6 THEN '' ELSE state END

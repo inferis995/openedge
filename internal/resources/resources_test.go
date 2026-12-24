@@ -359,3 +359,16 @@ func TestChargesAddUp(t *testing.T) {
 	}
 	expect(t, "customer = its bookings", fmt.Sprintf("%.2f", byCustomer[0].Total), fmt.Sprintf("%.2f", sum))
 }
+
+// A Unix time is read as one, unless the feed has a layout of its own: ten
+// digits are then a date and an hour.
+func TestUnixTimes(t *testing.T) {
+	for _, c := range []struct{ value, layout, want string }{
+		{"1785571200", "", "2026-08-01T08:00:00Z"},
+		{"1785571200000", "", "2026-08-01T08:00:00Z"},
+		{"2026080110", "2006010215", "2026-08-01T08:00:00Z"},
+	} {
+		at, err := (&Format{TimeLayout: c.layout}).readTime(c.value, nil, nil, nil, rome)
+		expect(t, c.value, words(at.UTC().Format(time.RFC3339), err), c.want+" <nil>")
+	}
+}

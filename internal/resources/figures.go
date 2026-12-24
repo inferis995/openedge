@@ -101,10 +101,11 @@ func (st *Store) sessions(ctx context.Context, org int, r *Resource, s *Settings
 		if err != nil {
 			return nil, err
 		}
-		for _, one := range Sessions(run, power, from, to) {
-			one.Resource, one.Service = r.Code, p.Code
-			out = append(out, one)
+		used := Sessions(run, power, from, to)
+		for i := range used {
+			used[i].Resource, used[i].Service = r.Code, p.Code
 		}
+		out = append(out, used...)
 	}
 	if len(out) == 0 {
 		return nil, nil
@@ -200,8 +201,8 @@ func (st *Store) running(ctx context.Context, org int, r *Resource, s *Settings,
 	if prior != "" {
 		cs = append(cs, Command{On: prior == ModeOn, At: from})
 	}
-	for _, a := range acts {
-		if a.OK {
+	for i := range acts {
+		if a := &acts[i]; a.OK {
 			cs = append(cs, Command{On: a.Action == ModeOn, At: a.At})
 		}
 	}

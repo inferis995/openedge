@@ -149,7 +149,7 @@ func TestServicesAndResources(t *testing.T) {
 	} {
 		bad := Resource{Code: "X"}
 		c.change(&bad)
-		_, err := f.st.SaveResource(f.ctx, 1, 0, &bad)
+		_, err = f.st.SaveResource(f.ctx, 1, 0, &bad)
 		f.refused(c.what, err)
 	}
 	_, err = f.st.SaveResource(f.ctx, 2, r.ID, &Resource{Code: "MIA"})

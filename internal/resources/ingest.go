@@ -473,12 +473,12 @@ func epoch(s string) (time.Time, bool) {
 }
 
 // readTime reads a time: a full date and time, a Unix time, or a time of
-// the day on the record's date. A time of the day belongs to the day that brings it within
-// 12 hours of near, when given (an estimate of 00:20 for a start planned at
-// 23:50 is the next day's), else to the day after when it is not after
-// after (a booking from 22:00 to 02:00).
+// the day on the record's date. A time of the day belongs to the day that
+// brings it within 12 hours of near, when given (an estimate of 00:20 for a
+// start planned at 23:50 is the next day's), else to the day after when it
+// is not after after (a booking from 22:00 to 02:00).
 func (f *Format) readTime(s string, date, near, after *time.Time, loc *time.Location) (time.Time, error) {
-	if t, ok := epoch(s); ok {
+	if t, ok := epoch(s); ok && f.TimeLayout == "" {
 		return t, nil
 	}
 	h, m, ok := clockOnly(s)

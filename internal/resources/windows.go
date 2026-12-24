@@ -1,6 +1,6 @@
 // Package resources is the module "Risorse e prenotazioni"
 // (docs/modules/RESOURCES.md): the things a site books — a meeting room, a
-// loading bay, a hotel room, an operating theatre, a berth, a gate — made
+// loading bay, a hotel room, a laboratory, a berth, a gate — made
 // ready before each booking and shut down after it, the services used
 // meanwhile charged to the booking's customer, and their figures. Nothing in
 // it belongs to one trade: what a resource is, what its services are called
