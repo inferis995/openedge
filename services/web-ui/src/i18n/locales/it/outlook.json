@@ -9,7 +9,7 @@
     "auto_title": "In arrivo",
     "auto_intro": "Quello che i dati dell'impianto dicono da soli: soglie d'allarme a rischio, manutenzioni a ore di marcia, ricambi che stanno finendo, ordini di produzione in corso.",
     "auto_empty": "Niente in arrivo, per ora",
-    "auto_empty_hint": "Qui compaiono da soli i piani di manutenzione a ore o a cicli con il loro contatore, i ricambi prelevati almeno tre volte, gli ordini in lavorazione e le soglie che le previsioni vedono avvicinarsi.",
+    "auto_empty_hint": "Qui compaiono da soli i piani di manutenzione a ore o a cicli con il loro contatore, i ricambi prelevati almeno cinque volte, gli ordini in lavorazione e le soglie che le previsioni vedono avvicinarsi.",
     "bucket_now": "Ci siamo",
     "bucket_today": "Oggi",
     "bucket_week": "Nei prossimi 7 giorni",

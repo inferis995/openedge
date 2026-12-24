@@ -9,7 +9,7 @@
     "auto_title": "Coming up",
     "auto_intro": "What the plant's own data says by itself: alarm limits at risk, maintenance by running hours, spare parts running out, production orders in progress.",
     "auto_empty": "Nothing coming up for now",
-    "auto_empty_hint": "Maintenance plans by hours or cycles with their counter, parts withdrawn at least three times, orders in progress and limits the forecasts see getting close show up here by themselves.",
+    "auto_empty_hint": "Maintenance plans by hours or cycles with their counter, parts withdrawn at least five times, orders in progress and limits the forecasts see getting close show up here by themselves.",
     "bucket_now": "Now",
     "bucket_today": "Today",
     "bucket_week": "In the next 7 days",

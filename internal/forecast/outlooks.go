@@ -12,6 +12,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/ralph/industrial-edge-middleware/internal/energy"
 	"github.com/ralph/industrial-edge-middleware/internal/orgzone"
 )
 
@@ -77,10 +78,10 @@ func (a *Outlooks) subject(ctx context.Context, org int, q *Question) (*subject,
 	return &s, nil
 }
 
-// carrierUnits are what an energy meter counts in, by carrier (as in
-// internal/energy).
-var carrierUnits = map[string]string{
-	"electricity": "kWh", "natural_gas": "Sm³", "water": "m³", "heat": "kWh", "compressed_air": "Nm³", "steam": "kg",
+// carrierUnit is what an energy meter of a carrier counts in.
+func carrierUnit(key string) string {
+	c, _ := energy.CarrierByKey(key)
+	return c.Unit
 }
 
 // rate says whether a unit is an amount per time, which adds up to amount over
@@ -114,7 +115,7 @@ func (s *subject) unitFor(q *Question) string {
 	case s.dataType == "" && q.Metric == MetricCost:
 		return s.currency
 	case s.dataType == "":
-		return carrierUnits[s.carrier]
+		return carrierUnit(s.carrier)
 	case q.Kind != AskTotal:
 		return s.unit
 	case s.dataType == "BOOL":

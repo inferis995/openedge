@@ -331,7 +331,7 @@ func (a *Outlooks) energy(ctx context.Context, org int) ([]Prediction, error) {
 			_ = rows.Close()
 			return nil, err
 		}
-		x.p.Source, x.p.Unit = SourceEnergy, carrierUnits[carrier]
+		x.p.Source, x.p.Unit = SourceEnergy, carrierUnit(carrier)
 		x.p.Facts = map[string]any{"carrier": carrier}
 		meters = append(meters, x)
 	}

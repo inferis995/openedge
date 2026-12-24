@@ -21,6 +21,22 @@ How this file is kept (docs/development/RELEASES.md):
 
 ## [Unreleased]
 
+### Added
+
+- **Forecasts weeks and months ahead, in plain words.** *Forecasts → Coming
+  up* answers two questions about any tag or energy meter: when it gets to a
+  value (the tank empty, the filter clogged, 10,000 running hours) and how much
+  it adds up to in a week, month, quarter, year or between two dates, with an
+  optional limit. The answer shows before saving, with its range and how far
+  off the same calculation was on the past; a saved question stays up to date
+  and can notify the alarm channels once. It also lists what the plant's data
+  predicts by itself: when production orders finish and how late, maintenance
+  due by running hours, spare parts reaching their minimum stock, energy and
+  its cost at the end of the month, alarm limits getting close. Also in the
+  API (`/api/forecast/upcoming`, `/api/forecast/questions`), the CLI
+  (`openedge forecast upcoming`, `ask`, `questions`) and the MCP server (six
+  tools). See docs/modules/FORECASTING.md.
+
 ### Fixed
 
 - **`openedge mcp` over stdio now works with standard MCP clients.** It wrote

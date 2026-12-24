@@ -440,7 +440,7 @@ var Catalog = []Module{
 	// ---- Analisi avanzata --------------------------------------------------
 	{Key: Forecast, Pack: PackAnalytics,
 		Name:        Name{It: "Previsioni", En: "Forecasts"},
-		Description: Name{It: "Previsioni dei tag, allarmi previsti e salute delle macchine.", En: "Tag forecasts, predicted alarms and machine health."},
+		Description: Name{It: "Previsioni dei tag, allarmi previsti, salute delle macchine e cosa è in arrivo nelle prossime settimane.", En: "Tag forecasts, predicted alarms, machine health and what is coming in the next weeks."},
 		NavPaths:    []string{"/forecasts"},
 		APIPrefixes: []string{"/api/forecast", "/api/tags/:id/forecast"}},
 
