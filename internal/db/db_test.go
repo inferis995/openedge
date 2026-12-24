@@ -25,9 +25,15 @@ func TestConfig_Fields(t *testing.T) {
 		Password: "secret",
 		Database: "openedge_db",
 	}
-	if cfg.Host != "localhost" { t.Errorf("Host = %q", cfg.Host) }
-	if cfg.Port != 5432        { t.Errorf("Port = %d", cfg.Port) }
-	if cfg.User != "openedge"  { t.Errorf("User = %q", cfg.User) }
+	if cfg.Host != "localhost" {
+		t.Errorf("Host = %q", cfg.Host)
+	}
+	if cfg.Port != 5432 {
+		t.Errorf("Port = %d", cfg.Port)
+	}
+	if cfg.User != "openedge" {
+		t.Errorf("User = %q", cfg.User)
+	}
 }
 
 // ---------------------------------------------------------------------------
