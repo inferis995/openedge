@@ -125,6 +125,7 @@ func scanLot(sc interface{ Scan(...interface{}) error }) (*Lot, error) {
 // LotFilter narrows a list of lots.
 type LotFilter struct {
 	Query, Kind string
+	Code        string // the whole code of one lot
 	Limit       int
 	// Custom filters and sorts by custom fields; Role is whose fields.
 	Custom customfields.Query
@@ -172,13 +173,17 @@ func (s *Store) FindLots(ctx context.Context, org int, f *LotFilter) ([]Lot, err
 	}
 	args := append([]interface{}{org, q, f.Kind, limit}, cl.Args...)
 	after := ""
+	if f.Code != "" {
+		args = append(args, f.Code)
+		after = ` AND l.code = $` + strconv.Itoa(len(args))
+	}
 	if f.Cursor != "" && cl.Order == "" {
 		at, id, ok := pagecursor.Decode(f.Cursor)
 		if !ok {
 			return nil, invalid("cursor: not one this list gave")
 		}
 		args = append(args, at, id)
-		after = ` AND (l.created_at, l.id) < ($` + strconv.Itoa(len(args)-1) + `, $` + strconv.Itoa(len(args)) + `)`
+		after += ` AND (l.created_at, l.id) < ($` + strconv.Itoa(len(args)-1) + `, $` + strconv.Itoa(len(args)) + `)`
 	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+lotCols+` FROM lots l WHERE l.org_id = $1
 		AND (`+search+`) AND ($3 = '' OR l.kind = $3)`+cl.Where+after+` ORDER BY `+order+` LIMIT $4`, args...)

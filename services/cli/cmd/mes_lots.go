@@ -10,6 +10,8 @@ import (
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
+
+	"github.com/ralph/industrial-edge-middleware/services/cli/internal/api"
 )
 
 // The lots of the traceability (docs/modules/MES.md "Tracciabilità"):
@@ -20,8 +22,39 @@ var (
 	lotNotes, lotMade, lotExpiry, lotOverride                           string
 	lotOrder, lotLimit                                                  int
 	lotQty, lotReceived                                                 float64
-	lotCreate                                                           bool
+	lotCreate, lotByID                                                  bool
 )
+
+const lotIDHelp = "the lot is named by its id, not by its code"
+
+// lotNamed is the id of the lot a command names: by its code, which may well
+// be a number, or with --id by its id.
+func lotNamed(arg string) (string, error) {
+	if !lotByID {
+		return lotByCode(GetClient(), arg)
+	}
+	if n, err := strconv.ParseInt(arg, 10, 64); err != nil || n <= 0 {
+		return "", fmt.Errorf("--id: %q is not a lot's id", arg)
+	}
+	return arg, nil
+}
+
+// lotByCode is the id of the lot with a code.
+func lotByCode(c *api.Client, code string) (string, error) {
+	var list []struct {
+		ID   int64  `json:"id"`
+		Code string `json:"code"`
+	}
+	if err := c.Get("/api/traceability/lots?code="+url.QueryEscape(code), &list); err != nil {
+		return "", err
+	}
+	for _, l := range list {
+		if l.Code == code {
+			return strconv.FormatInt(l.ID, 10), nil
+		}
+	}
+	return "", fmt.Errorf("no lot with code %q", code)
+}
 
 var mesLotsCmd = &cobra.Command{Use: "lots", Short: "The lots: list, consume, produce, correct"}
 
@@ -113,7 +146,7 @@ func mesLotMoveCmd(use, kind, short string) *cobra.Command {
 }
 
 var mesLotsSetCmd = &cobra.Command{
-	Use:   "set <lot-id|lot-code>",
+	Use:   "set <lot-code>",
 	Short: "Correct a lot: only the fields given change",
 	Long: "Correct a lot: only the fields given change. The quantity is what was received or produced in all: what was consumed\n" +
 		"is taken off by itself, and 0 means that nobody knows. Taking a lot out of quarantine is quality's.",
@@ -135,7 +168,7 @@ var mesLotsSetCmd = &cobra.Command{
 		if lotSeen != "" {
 			body["seen_status"] = lotSeen
 		}
-		id, err := lotID(args[0])
+		id, err := lotNamed(args[0])
 		if err != nil {
 			return err
 		}
@@ -171,6 +204,9 @@ func init() {
 	f.StringVar(&lotMade, "made", "", `production date, YYYY-MM-DD ("" clears it)`)
 	f.StringVar(&lotExpiry, "expiry", "", `expiry date, YYYY-MM-DD ("" clears it)`)
 
+	f.BoolVar(&lotByID, "id", false, lotIDHelp)
+	mesTraceCmd.Flags().BoolVar(&lotByID, "id", false, lotIDHelp)
+
 	mesLotsCmd.AddCommand(mesLotsListCmd, consume, produce, mesLotsSetCmd)
 	mesCmd.AddCommand(mesLotsCmd)
 }
@@ -197,13 +233,13 @@ func mesLotTools() []mcpTool {
 		{Name: "update_lot", Description: "Correct a lot: only the fields given change. quantity is what was received or produced in all (what was " +
 			"consumed is taken off by itself; 0: unknown). Taking a lot out of quarantine, blocked, scrapped or returned, or changing what a held " +
 			"lot is, is quality's (403); a lot held by an open non-conformity leaves with its disposition (409).",
-			InputSchema: jsonSchemaRequired(map[string]interface{}{"lot": propStr("Lot id or lot code"),
+			InputSchema: jsonSchema(map[string]interface{}{"lot": propStr("The lot's code"), "lot_id": propInt("Or its id (list_lots)"),
 				"status": propStr("available, quarantine, released, blocked, consumed, scrapped or returned"),
 				"item":   propStr("Item code"), "kind": propStr("raw, intermediate or finished"), "quantity": propAny("Quantity received or produced in all"),
 				"uom": propStr("Unit of measure"), "supplier": propStr("Supplier"), "notes": propStr("Notes"),
 				"production_date": propStr("YYYY-MM-DD (\"\" clears it)"), "expiry_date": propStr("YYYY-MM-DD (\"\" clears it)"),
 				"custom":      propAny("Custom values to change, key → value"),
-				"seen_status": propStr("The state you read: refused (lot_moved) if somebody moved the lot meanwhile")}, []string{"lot"})},
+				"seen_status": propStr("The state you read: refused (lot_moved) if somebody moved the lot meanwhile")})},
 	}
 }
 
@@ -236,14 +272,18 @@ func (s *mcpServer) mesLotTool(name string, args map[string]interface{}) (string
 	return "", false, nil
 }
 
-// lotArg is the id of the lot a tool names, by id or by code.
+// lotArg is the id of the lot a tool names: lot, its code (which an agent may
+// well give as a number), or lot_id.
 func (s *mcpServer) lotArg(args map[string]interface{}) (string, error) {
-	lot := strings.TrimSpace(strArg(args, "lot"))
-	if n := intArg(args, "lot"); n > 0 {
-		lot = strconv.Itoa(n)
+	if id := intArg(args, "lot_id"); id > 0 {
+		return strconv.Itoa(id), nil
 	}
-	if lot == "" {
-		return "", fmt.Errorf("lot is required")
+	code := strings.TrimSpace(strArg(args, "lot"))
+	if n, number := args["lot"].(float64); number {
+		code = strconv.FormatFloat(n, 'f', -1, 64)
 	}
-	return s.lotByCode(lot)
+	if code == "" {
+		return "", fmt.Errorf("lot (its code) or lot_id is required")
+	}
+	return lotByCode(s.client, code)
 }

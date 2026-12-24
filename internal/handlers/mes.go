@@ -908,13 +908,13 @@ func (h *MESHandler) DueSamples(c *gin.Context) {
 
 // ── Traceability ─────────────────────────────────────────────────────────
 
-// ListLots GET /api/traceability/lots?q=&kind=&limit=&cf.<key>=&sort=cf.<key>.
+// ListLots GET /api/traceability/lots?q=&code=&kind=&limit=&cf.<key>=&sort=cf.<key>.
 func (h *MESHandler) ListLots(c *gin.Context) {
 	org, ok := mesOrg(c)
 	if !ok {
 		return
 	}
-	f := &mes.LotFilter{Query: c.Query("q"), Kind: c.Query("kind"),
+	f := &mes.LotFilter{Query: c.Query("q"), Kind: c.Query("kind"), Code: c.Query("code"),
 		Limit: intQuery(c, "limit"), Custom: cfQuery(c, ""), Role: cfRole(c), Cursor: c.Query("cursor")}
 	list, err := h.Store.FindLots(c.Request.Context(), org, f)
 	if err != nil {

@@ -29,7 +29,9 @@ func newLotsCore(t *testing.T) (*lotsCore, *mcpServer) {
 		}
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/api/traceability/lots":
-			_, _ = w.Write([]byte(`[{"id":7,"code":"RAW-1"},{"id":8,"code":"RAW-10"}]`))
+			// As the server does: code is the whole code.
+			lots := map[string]string{"RAW-1": `{"id":7,"code":"RAW-1"}`, "1042": `{"id":8,"code":"1042"}`, "0042": `{"id":9,"code":"0042"}`}
+			_, _ = w.Write([]byte(`[` + lots[r.URL.Query().Get("code")] + `]`))
 		case r.Method == http.MethodPost && r.URL.Path == "/api/traceability/links" && k.body["lot_code"] == "HELD":
 			w.WriteHeader(http.StatusConflict)
 			_, _ = w.Write([]byte(`{"error":"lot HELD is in quarantine","code":"lot_not_available"}`))
@@ -91,6 +93,30 @@ func TestLotTools(t *testing.T) {
 	k.want(t, "PUT /api/traceability/lots/7", map[string]interface{}{"quantity": 120.0, "expiry_date": "", "seen_status": "available"})
 	if err := run("update_lot", map[string]interface{}{"lot": "RAW-1"}); err == nil {
 		t.Error("a change that changes nothing accepted")
+	}
+	// A code made of digits is a code; an id is given as one.
+	for _, c := range []struct {
+		lot  map[string]interface{}
+		call string
+	}{
+		{map[string]interface{}{"lot": "1042"}, "PUT /api/traceability/lots/8"},
+		{map[string]interface{}{"lot": float64(1042)}, "PUT /api/traceability/lots/8"},
+		{map[string]interface{}{"lot": "0042"}, "PUT /api/traceability/lots/9"},
+		{map[string]interface{}{"lot_id": float64(1042)}, "PUT /api/traceability/lots/1042"},
+		{map[string]interface{}{"lot": "7"}, ""},
+		{map[string]interface{}{}, ""},
+	} {
+		c.lot["status"] = "blocked"
+		k.calls = []string{""}
+		err := run("update_lot", c.lot)
+		if (err != nil) != (c.call == "") {
+			t.Errorf("%v: %v", c.lot, err)
+		}
+		if c.call != "" {
+			k.want(t, c.call, map[string]interface{}{"status": "blocked"})
+		} else if strings.HasPrefix(k.last(), "PUT") {
+			t.Errorf("%v: %s", c.lot, k.last())
+		}
 	}
 	if ro := annotateTool("list_lots").ReadOnlyHint; ro == nil || !*ro {
 		t.Error("list_lots is read-only")

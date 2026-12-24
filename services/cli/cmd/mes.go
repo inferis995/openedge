@@ -369,32 +369,12 @@ var mesSPCSampleCmd = &cobra.Command{
 	},
 }
 
-// lotID reads a lot id, or finds the lot by its code.
-func lotID(arg string) (string, error) {
-	if _, err := strconv.Atoi(arg); err == nil {
-		return arg, nil
-	}
-	var list []struct {
-		ID   int64  `json:"id"`
-		Code string `json:"code"`
-	}
-	if err := GetClient().Get("/api/traceability/lots?q="+url.QueryEscape(arg), &list); err != nil {
-		return "", err
-	}
-	for _, l := range list {
-		if l.Code == arg {
-			return strconv.FormatInt(l.ID, 10), nil
-		}
-	}
-	return "", fmt.Errorf("no lot %q", arg)
-}
-
 var mesTraceCmd = &cobra.Command{
-	Use:   "trace <lot-id|lot-code>",
+	Use:   "trace <lot-code>",
 	Short: "Lot genealogy: where a lot went (forward) or what it is made of (--backward)",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		id, err := lotID(args[0])
+		id, err := lotNamed(args[0])
 		if err != nil {
 			return err
 		}
@@ -650,8 +630,8 @@ func mesTools() []mcpTool {
 				[]string{"characteristic_id"})},
 		{Name: "get_lot_trace", Description: "Lot genealogy (module traceability): forward, where a lot went (orders that consumed it, lots they made); " +
 			"backward, what a lot is made of. Each order comes with its machine's process values over its run.",
-			InputSchema: jsonSchemaRequired(map[string]interface{}{"lot": propStr("Lot id or lot code"),
-				"direction": propStr("forward (default) or backward")}, []string{"lot"})},
+			InputSchema: jsonSchema(map[string]interface{}{"lot": propStr("The lot's code"), "lot_id": propInt("Or its id"),
+				"direction": propStr("forward (default) or backward")})},
 	}, append(mesOperationTools(), mesLotTools()...)...)
 }
 
@@ -803,24 +783,4 @@ func (s *mcpServer) mesTraceTool(name string, args map[string]interface{}) (stri
 	}
 	out, err := s.toolGet("/api/traceability/lots/" + id + "/trace?direction=" + url.QueryEscape(dir))
 	return out, true, err
-}
-
-// lotByCode reads a lot id, or finds the lot by its code.
-func (s *mcpServer) lotByCode(lot string) (string, error) {
-	if _, err := strconv.Atoi(lot); err == nil {
-		return lot, nil
-	}
-	var list []struct {
-		ID   int64  `json:"id"`
-		Code string `json:"code"`
-	}
-	if err := s.client.Get("/api/traceability/lots?q="+url.QueryEscape(lot), &list); err != nil {
-		return "", err
-	}
-	for _, l := range list {
-		if l.Code == lot {
-			return strconv.FormatInt(l.ID, 10), nil
-		}
-	}
-	return "", fmt.Errorf("no lot %q", lot)
 }

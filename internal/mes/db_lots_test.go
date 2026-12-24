@@ -44,6 +44,23 @@ func TestLotKeepsTheStateNotGiven(t *testing.T) {
 	}
 }
 
+// A lot is found by its whole code, whatever others look like it.
+func TestLotsByCode(t *testing.T) {
+	st, _ := testStore(t)
+	ctx := context.Background()
+	for _, code := range []string{"42", "142", "0042"} {
+		_, err := st.SaveLot(ctx, 1, 0, &Lot{Code: code, Item: "42"})
+		must(t, err)
+	}
+	for code, want := range map[string]int{"42": 1, "4": 0, "": 3} {
+		list, err := st.FindLots(ctx, 1, &LotFilter{Code: code})
+		must(t, err)
+		if len(list) != want || (want == 1 && list[0].Code != code) {
+			t.Errorf("code %q: %+v", code, list)
+		}
+	}
+}
+
 // What may go into an order: material that is there, not held, not expired.
 func TestConsumptionChecksTheLot(t *testing.T) {
 	st, conn := testStore(t)
