@@ -42,7 +42,7 @@ func NewBackupHandler(db *sql.DB, engine *backup.Engine) *BackupHandler {
 func backupError(c *gin.Context, err error) {
 	status := http.StatusInternalServerError
 	switch {
-	case errors.Is(err, backup.ErrBusy), errors.Is(err, backup.ErrLastBackup):
+	case errors.Is(err, backup.ErrBusy), errors.Is(err, backup.ErrLastBackup), errors.Is(err, backup.ErrUnreadable):
 		status = http.StatusConflict
 	case errors.Is(err, backup.ErrNoBackup), errors.Is(err, backup.ErrNoSuchPrevious):
 		status = http.StatusNotFound

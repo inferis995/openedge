@@ -301,7 +301,7 @@
     "delete_named": "Delete {{name}}",
     "deleted": "Backup deleted.",
     "restore_upload": "Restore from a file",
-    "restore_upload_help": "Takes the files of this page, those of scripts/backup.sh and the .zip files of earlier releases. A very large file can also be copied into the backup folder on the server: it appears in the list.",
+    "restore_upload_help": "Takes the files of this page, those of scripts/backup.sh and the .zip files of earlier releases. A very large file can also be copied into the backup folder on the server (the commands are in docs/deploy/BACKUP.md): it appears in the list.",
     "remote_show": "Off-site copies",
     "remote_none": "No backups in the off-site storage.",
     "restore_step_copy": "The backup is loaded into a new database and checked. If anything is wrong it stops there and nothing changes.",

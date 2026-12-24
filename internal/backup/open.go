@@ -37,7 +37,7 @@ func (o *opened) Close() error {
 // or without age), the older in-app .zip, or the bare SQL. tee, when set, sees
 // the bytes of the file itself (for its checksum).
 func openBackup(path string, ids []age.Identity, tee io.Writer) (*opened, error) {
-	f, err := os.Open(path) // #nosec G304 -- a file of the backup directory, or one this server received
+	f, err := openFile(path)
 	if err != nil {
 		return nil, err
 	}

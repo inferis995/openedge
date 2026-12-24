@@ -46,6 +46,7 @@ Stanno nel volume Docker `backups` (`/backups` dentro core-api), non in
 docker compose exec core-api ls -lh /backups                  # elenco
 docker compose cp core-api:/backups/<file> .                  # portarne uno fuori
 docker compose cp <file> core-api:/backups/                   # metterne uno dentro: compare nella pagina
+docker compose exec -u root core-api chown openedge:openedge /backups/<file>   # e core-api lo può leggere
 ```
 
 Dopo ogni backup riuscito vengono eliminati quelli più vecchi dei giorni di
