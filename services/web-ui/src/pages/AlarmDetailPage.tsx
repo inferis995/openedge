@@ -13,6 +13,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { ErrorState, PageSkeleton } from '@/components/ui/page-state';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { AlarmTrendLink } from '@/components/alarms/AlarmTrendLink';
 import { AlarmStatusBadge, SeverityBadge } from '@/components/alarms/SeverityBadge';
 import { FavoriteStar } from '@/components/mobile/FavoriteStar';
 import { alarmTypeBadgeLabel } from '@/lib/alarmTypes';
@@ -100,7 +101,13 @@ export default function AlarmDetailPage() {
                 breadcrumbs={crumbs}
                 title={<span className="break-words">{alarm.tag_name}</span>}
                 description={alarm.message || undefined}
-                actions={<div className="flex items-center gap-2"><IncidentFromAlarmButton alarmId={alarmId} /><FavoriteStar tagId={alarm.tag_id} /></div>}
+                actions={(
+                    <div className="flex flex-wrap items-center gap-2">
+                        <AlarmTrendLink tagId={alarm.tag_id} from={alarm.trigger_time} to={alarm.clear_time} />
+                        <IncidentFromAlarmButton alarmId={alarmId} />
+                        <FavoriteStar tagId={alarm.tag_id} />
+                    </div>
+                )}
             >
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                     <SeverityBadge severity={alarm.severity} />

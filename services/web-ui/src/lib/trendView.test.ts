@@ -65,6 +65,7 @@ describe('a link from another page', () => {
         expect(trendUrl({ pens: [4], period: { preset: 'yesterday' } })).toBe('/trend?pens=4~c1&range=yesterday');
         expect(trendUrl({ pens: [4], period: { from: '2026-12-23T20:00:00Z', to: '2026-12-23T21:00:00Z' } }))
             .toBe('/trend?pens=4~c1&from=2026-12-23T20:00:00.000Z&to=2026-12-23T21:00:00.000Z');
+        expect(trendUrl({ pens: [4], limits: true })).toBe('/trend?pens=4~c1.t&range=24h&live=1');
         expect(decode(trendUrl({ pens: [4], period: { from: Date.now() - 1000 } }).split('?')[1])?.period).toHaveProperty('from');
     });
     it('of an alarm shows what came before and after it', () => {

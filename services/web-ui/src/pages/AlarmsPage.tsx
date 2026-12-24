@@ -18,6 +18,7 @@ import { tagsApi } from '@/api/tags';
 import { Tag } from '@/types';
 import { toast } from 'sonner';
 import { alarmTypeBadgeLabel } from '@/lib/alarmTypes';
+import { AlarmTrendLink } from '@/components/alarms/AlarmTrendLink';
 import { SeverityBadge, AlarmStatusBadge } from '@/components/alarms/SeverityBadge';
 import { formatLiveValue } from '@/lib/format';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -228,15 +229,15 @@ export default function AlarmsPage() {
                     <TableHead className="hidden xl:table-cell w-[170px]">{tr('alarmsPage.col_clear_time')}</TableHead>
                     <TableHead className="hidden lg:table-cell w-[150px]">{tr('alarmsPage.col_ack_by')}</TableHead>
                     <TableHead className="w-[120px]">{tr('alarmsPage.col_status')}</TableHead>
-                    {isAdmin() && <TableHead className="w-[56px] text-right"><span className="sr-only">{tr('common.actions')}</span></TableHead>}
+                    <TableHead className="w-[96px] text-right"><span className="sr-only">{tr('common.actions')}</span></TableHead>
                 </TableRow>
             </TableHeader>
             <TableBody>
                 {isLoading ? (
-                    <TableSkeletonRows cols={isAdmin() ? 10 : 9} />
+                    <TableSkeletonRows cols={8} />
                 ) : filteredHistory.length === 0 ? (
                     <TableRow>
-                        <TableCell colSpan={10}>
+                        <TableCell colSpan={8}>
                             <EmptyState icon={History} title={tr('alarmsPage.no_history')}
                                 description={searchQuery || dateFrom || dateTo ? tr('alarmsPage.no_history_filtered') : undefined} />
                         </TableCell>
@@ -258,12 +259,13 @@ export default function AlarmsPage() {
                                 </div>
                             </TableCell>
                             <TableCell><AlarmStatusBadge status={event.status} /></TableCell>
-                            {isAdmin() && (
-                                <TableCell className="text-right">
+                            <TableCell className="whitespace-nowrap text-right">
+                                <AlarmTrendLink iconOnly tagId={event.tag_id} from={event.trigger_time} to={event.clear_time} />
+                                {isAdmin() && (
                                     <IconButton size="sm" icon={Trash2} label={tr('common.delete')}
                                         onClick={() => setConfirmDelete(event.id)} className="text-muted-foreground hover:text-destructive" />
-                                </TableCell>
-                            )}
+                                )}
+                            </TableCell>
                         </TableRow>
                     );
                 })}

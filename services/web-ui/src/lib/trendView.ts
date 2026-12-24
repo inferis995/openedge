@@ -186,11 +186,13 @@ export function decodeView(q: URLSearchParams, now = Date.now()): TrendView | nu
  * period: a preset, or two instants (epoch ms, or what Date.parse reads); without
  * an end, until now. A preset that ends now is opened live.
  */
-export function trendUrl({ pens, period = { preset: '24h' }, live = true, forecast = false }: {
+export function trendUrl({ pens, period = { preset: '24h' }, live = true, forecast = false, limits = false }: {
     pens: number[];
     period?: TrendPeriod | { from: number | string; to?: number | string | null };
     live?: boolean;
     forecast?: boolean;
+    /** With the alarm thresholds of the tags. */
+    limits?: boolean;
 }): string {
     const at = (t: number | string) => (typeof t === 'number' ? t : Date.parse(t));
     let p: TrendPeriod;
@@ -200,7 +202,7 @@ export function trendUrl({ pens, period = { preset: '24h' }, live = true, foreca
         p = to > from ? { from, to } : emptyView().period;
     }
     const slots: PenView[] = [];
-    for (const id of [...new Set(pens)].slice(0, MAX_PENS)) slots.push(newPen(id, slots.length));
+    for (const id of [...new Set(pens)].slice(0, MAX_PENS)) slots.push({ ...newPen(id, slots.length), limits });
     return `/trend?${encodeView({ ...emptyView(), pens: slots, period: p, live: live && followsNow(p), forecast })}`;
 }
 
