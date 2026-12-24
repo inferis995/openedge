@@ -70,13 +70,17 @@ func (c *Client) Set(key string, value interface{}, ttl time.Duration) error {
 	return nil
 }
 
+// ErrNotFound is in the error of a Get for a key that does not exist, and not
+// in that of a Redis that did not answer.
+var ErrNotFound = redis.Nil
+
 // Get retrieves a value by key
 // Returns the value as a string, or an error if the key doesn't exist
 func (c *Client) Get(key string) (string, error) {
 	val, err := c.client.Get(c.ctx, key).Result()
 	if err != nil {
 		if err == redis.Nil {
-			return "", fmt.Errorf("key %s does not exist", key)
+			return "", fmt.Errorf("key %s does not exist: %w", key, ErrNotFound)
 		}
 		return "", fmt.Errorf("failed to get key %s: %w", key, err)
 	}
