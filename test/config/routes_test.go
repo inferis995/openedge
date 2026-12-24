@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -336,12 +337,7 @@ func TestEveryDocumentedEndpointIsARoute(t *testing.T) {
 	routes := backendRoutes(t, root)
 	missing := map[string]bool{}
 	for _, c := range calls {
-		found := false
-		for _, r := range routes[c.method] {
-			// A documented group ("GET /api/oee") stands for what is under it.
-			found = found || matches(c.path, r)
-		}
-		if !found {
+		if !slices.ContainsFunc(routes[c.method], func(route string) bool { return matches(c.path, route) }) {
 			missing[c.method+" "+c.path+"   ("+c.file+")"] = true
 		}
 	}
