@@ -113,6 +113,32 @@ func TestAnExportedGridSaysNoHistory(t *testing.T) {
 	}
 }
 
+// A grid knows a Number and not its width: the type of a tag that exists,
+// which is how its registers are read, is changed only by another kind.
+func TestAGridDoesNotChangeTheWidthOfANumber(t *testing.T) {
+	for _, c := range []struct{ has, kind, want string }{
+		{"DINT", `"Number"`, "DINT"}, {"INT", `"Number"`, "INT"}, {"BOOL", `"Number"`, "REAL"}, {"STRING", `"Number"`, "REAL"},
+		{"DINT", "", "DINT"}, {"BOOL", "", "BOOL"}, {"DINT", `"Bool"`, "BOOL"}, {"DINT", `"Str"`, "STRING"},
+	} {
+		g, err := hs.ParseZinc("ver:\"3.0\"\nid,dis,point,kind,oeCode\n@x,\"flow\",M," + c.kind + ",\"DB1.DBD0\"\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		snap := testSnapshot()
+		snap.Gateways[2].Driver = "S7"
+		d := HaystackDesired(g, NewMapping(nil), snap.Gateways[2], &HaystackOptions{GatewayID: 2})
+		if pp := MakePlan(d, snap).Points[0]; pp.Action != ActCreate || pp.DataType != d.Points[0].Row.DataType {
+			t.Errorf("a new tag: %+v", pp)
+		}
+		snap.Tags[2][snap.Gateways[2].Key("DB1.DBD0", "")] = &ExistingTag{ID: 9, GatewayID: 2,
+			Tag: tagsheet.Tag{Alias: "flow", Address: "DB1.DBD0", DataType: c.has}}
+		pp := MakePlan(d, snap).Points[0]
+		if changed := containsStr(pp.Changes, "data_type"); pp.DataType != c.want || changed != (c.has != c.want) {
+			t.Errorf("a %s, imported as %s: %s %v", c.has, c.kind, pp.DataType, pp.Changes)
+		}
+	}
+}
+
 // On the database: new tags have a history, and applying the template again
 // to add a unit leaves alone what was set on the ones there.
 func TestApplyingAgainKeepsHowTagsAreStored(t *testing.T) {
@@ -134,6 +160,53 @@ func TestApplyingAgainKeepsHowTagsAreStored(t *testing.T) {
 		`SELECT count(*) FROM tags WHERE historize`: 83,
 		`SELECT count(*) FROM tags WHERE alias = 'AHU07_Hum' AND NOT historize AND historize_deadband = 0.5 AND historize_mode = 'interval'
 			AND eu_unit = 'K' AND scaling_enabled`: 1,
+	})
+}
+
+// The export of an organization, imported again, changes nothing; with a name
+// changed in it, it changes that name.
+func TestOurOwnGridComesBackAsItWas(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	applied(t, db)
+	if _, err := db.ExecContext(ctx, `UPDATE tags SET data_type = 'INT', historize = false, historize_deadband = 3 WHERE alias = 'AHU07_TSu'`); err != nil {
+		t.Fatal(err)
+	}
+	inv, err := LoadInventory(ctx, db, 1, Scope{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := NewMapping(nil)
+	again := func() *Plan {
+		t.Helper()
+		z, zerr := hs.WriteZinc(hs.NewGrid(hs.Dict{"ver": "3.0"}, inv.Rows(m)))
+		if zerr != nil {
+			t.Fatal(zerr)
+		}
+		g, zerr := hs.ParseZinc(z)
+		if zerr != nil {
+			t.Fatal(zerr)
+		}
+		gw := inv.Points[0].GatewayID
+		snap, zerr := LoadSnapshot(ctx, db, 1, []int{gw})
+		if zerr != nil {
+			t.Fatal(zerr)
+		}
+		return MakePlan(HaystackDesired(g, m, snap.Gateways[gw], &HaystackOptions{GatewayID: gw}), snap)
+	}
+	if p := again(); p.Blocking() || p.Summary.Create+p.Summary.Update != 0 || p.Summary.Unchanged != 80 {
+		t.Errorf("%+v %+v", p.Summary, p.Problems)
+	}
+	for i := range inv.Points {
+		if inv.Points[i].Alias == "AHU07_TSu" {
+			inv.Points[i].Alias = "supply_7"
+		}
+	}
+	if res, aerr := Apply(ctx, db, 1, again(), "tester"); aerr != nil || res.Updated != 1 || res.Created != 0 {
+		t.Fatalf("%+v %v", res, aerr)
+	}
+	expectCounts(t, db, map[string]int{
+		`SELECT count(*) FROM tags WHERE alias = 'supply_7' AND data_type = 'INT' AND NOT historize AND historize_deadband = 3`: 1,
 	})
 }
 

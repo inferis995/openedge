@@ -44,12 +44,27 @@ type DPoint struct {
 	Role        string            `json:"role,omitempty"`
 	GatewayID   int               `json:"gateway_id"`
 	Row         tagsheet.Row      `json:"-"`
+	Kind        valueKind         `json:"-"`
 	Writable    bool              `json:"writable,omitempty"`
 	States      map[string]string `json:"states,omitempty"`
 	Alarms      []Alarm           `json:"alarms,omitempty"`
 	Haystack    []string          `json:"haystack,omitempty"`
 	Description string            `json:"description,omitempty"`
 	Problems    []Problem         `json:"problems,omitempty"`
+}
+
+// valueKind is what a source without data types says of a point's values.
+// Row.DataType is then a guess, for a new tag only: one that exists keeps its
+// own, when it is of that kind. Zero: the source names the data type.
+type valueKind int
+
+const (
+	kindNotGiven valueKind = iota + 1 // it says nothing of them
+	kindNumber                        // numbers, of any width
+)
+
+func (k valueKind) has(dataType string) bool {
+	return k == kindNotGiven || k == kindNumber && dataType != "BOOL" && dataType != "STRING"
 }
 
 // Gateway is a gateway of the organization, as plans see it.
@@ -374,7 +389,8 @@ func jsonPathOf(r *tagsheet.Row) string {
 }
 
 func planPoint(dp *DPoint, snap *Snapshot, seen map[string]int) PointPlan {
-	r := &dp.Row
+	row := dp.Row
+	r := &row
 	pp := PointPlan{Line: dp.Line, Role: dp.Role, GatewayID: dp.GatewayID, Address: r.Address, Alias: r.Alias,
 		DataType: r.DataType, Problems: append([]Problem(nil), dp.Problems...)}
 	if r.Unit != nil {
@@ -421,10 +437,13 @@ func planPoint(dp *DPoint, snap *Snapshot, seen map[string]int) PointPlan {
 		return pp
 	}
 	pp.TagID = et.ID
+	if dp.Kind.has(et.Tag.DataType) {
+		r.DataType, pp.DataType = et.Tag.DataType, et.Tag.DataType
+	}
 	if r.Unit == nil {
 		pp.Unit = et.Tag.Unit
 	}
-	pp.Changes, pp.Alarms = pointChanges(dp, et)
+	pp.Changes, pp.Alarms = pointChanges(dp, r, et)
 	if containsStr(pp.Changes, string(tagsheet.FAlias)) {
 		pp.OldAlias = et.Tag.Alias
 	}
@@ -438,8 +457,8 @@ func planPoint(dp *DPoint, snap *Snapshot, seen map[string]int) PointPlan {
 
 // pointChanges lists what a desired point changes on its tag, and how many
 // alarms it would create or change.
-func pointChanges(dp *DPoint, et *ExistingTag) ([]string, int) {
-	out := tagsheet.Diff(&et.Tag, &dp.Row)
+func pointChanges(dp *DPoint, r *tagsheet.Row, et *ExistingTag) ([]string, int) {
+	out := tagsheet.Diff(&et.Tag, r)
 	if dp.States != nil && !reflect.DeepEqual(dp.States, et.Labels) && (len(dp.States) > 0 || len(et.Labels) > 0) {
 		out = append(out, "states")
 	}

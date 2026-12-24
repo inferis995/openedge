@@ -332,21 +332,21 @@ func orEmpty(s []string) []string {
 // writePoint writes one tag, its labels, its machine, its metadata and its
 // alarms; it returns the alarms written.
 func writePoint(ctx context.Context, tx *sql.Tx, org int, d *Desired, dp *DPoint, pp *PointPlan, machine int) (int, error) {
-	r := &dp.Row
+	row := dp.Row
+	row.DataType = pp.DataType // settled by the plan
 	id := pp.TagID
 	var err error
 	if pp.Action == ActCreate {
-		created := *r
-		if created.Historize == nil {
+		if row.Historize == nil {
 			// A point engineered for a building is worth keeping.
 			yes := true
-			created.Historize = &yes
+			row.Historize = &yes
 		}
-		if id, err = tagsheet.InsertRow(ctx, tx, dp.GatewayID, &created); err != nil {
+		if id, err = tagsheet.InsertRow(ctx, tx, dp.GatewayID, &row); err != nil {
 			return 0, err
 		}
 		pp.TagID = id
-	} else if err = tagsheet.UpdateRow(ctx, tx, id, r, map[tagsheet.Field]bool{tagsheet.FJSONPath: r.JSONPath != nil}); err != nil {
+	} else if err = tagsheet.UpdateRow(ctx, tx, id, &row, map[tagsheet.Field]bool{tagsheet.FJSONPath: row.JSONPath != nil}); err != nil {
 		return 0, err
 	}
 	if dp.States != nil {

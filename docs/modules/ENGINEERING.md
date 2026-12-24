@@ -277,7 +277,8 @@ Le righe `equip` diventano macchine (nome da `navName` o `dis`, modello da
 macchina del loro `equipRef`. L'indirizzo viene da `oeCode`, altrimenti da
 `bacnetCur` (con `bacnetDevice` o `device`), altrimenti dal tag indicato da
 `address_tag`; un punto senza indirizzo è un errore della sua riga. Il tipo
-viene da `kind`, le etichette da `oeStates` o da `enum`, il ruolo da `oeRole`
+viene da `kind` (un tag numerico che esiste tiene il suo: una griglia dice
+`Number`, non quale numero), le etichette da `oeStates` o da `enum`, il ruolo da `oeRole`
 o, in mancanza, dal ruolo della mappatura i cui marker il punto ha tutti
 (il più specifico, tra quelli del modello della macchina). `his` attiva la
 storicizzazione e `oeHis` `F` la spegne; senza nessuno dei due, un tag nuovo è

@@ -270,7 +270,8 @@ func haystackPoint(r hs.Dict, line int, d *Desired, machineOf map[string]int, m 
 	if alias == "" {
 		alias = refID(r["id"])
 	}
-	row := tagsheet.Row{Line: line, Alias: alias, Historize: haystackHistory(r), DataType: kindType(r.Str("kind"))}
+	row := tagsheet.Row{Line: line, Alias: alias, Historize: haystackHistory(r)}
+	row.DataType, dp.Kind = kindType(r.Str("kind"))
 	if unit := r.Str("unit"); unit != "" {
 		row.Unit = &unit
 	}
@@ -297,14 +298,18 @@ func haystackHistory(r hs.Dict) *bool {
 	return &yes
 }
 
-func kindType(kind string) string {
+// kindType is the data type of a new tag for a Haystack kind, and what the
+// kind says of one that exists.
+func kindType(kind string) (string, valueKind) {
 	switch kind {
 	case "Bool":
-		return "BOOL"
+		return "BOOL", 0
 	case "Str":
-		return "STRING"
+		return "STRING", 0
+	case "":
+		return "REAL", kindNotGiven
 	}
-	return "REAL"
+	return "REAL", kindNumber
 }
 
 // haystackStates are a point's value labels: oeStates, or a Bool's enum
