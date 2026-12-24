@@ -126,9 +126,7 @@
       "err_number": "A number from 0 up."
     },
     "backup": {
-      "cron_help": "A five-field cron expression: minute hour day month weekday.",
-      "run_desc": "Runs the scheduled backup now, with the same settings.",
-      "save_first": "Save your changes first: the backup uses the saved settings."
+      "cron_help": "A five-field cron expression: minute hour day month weekday."
     },
     "influx": {
       "saved": "InfluxDB settings saved",

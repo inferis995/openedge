@@ -133,6 +133,7 @@ services:
       # (docs/deploy/MONITORING.md).
       HISTORIAN_URL: ${HISTORIAN_URL-http://engine-historian:9464}
       OPENEDGE_SELFCHECK_SKIP: ${OPENEDGE_SELFCHECK_SKIP:-}
+      BACKUP_UPLOAD_MAX_GB: ${BACKUP_UPLOAD_MAX_GB:-}
       JWT_SECRET: ${JWT_SECRET}
       ALLOWED_ORIGINS: https://${PUBLIC_HOST}
       # Proxies whose X-Forwarded-For is believed. Empty: loopback and

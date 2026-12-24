@@ -99,7 +99,8 @@ sudo journalctl -u openedge -f                      # segue i log (Linux/systemd
 sudo systemctl restart openedge                     # riavvia tutto
 ```
 
-Per l'equivalente su Windows vedere `windows/README.md`.
+Per l'equivalente su Windows vedere `windows/README.md`. Backup automatici e
+ripristino dall'interfaccia: [BACKUP.md](BACKUP.md).
 
 ### Dietro un reverse proxy aziendale, o dentro un portale
 
@@ -205,7 +206,7 @@ Per un PC touchscreen fisso su cui l'operatore non deve mai vedere il desktop.
 | I valori live si muovono ma i grafici storici sono fermi | `docker compose exec engine-historian wget -qO- http://127.0.0.1:9464/health` dice che cosa manca (broker o database). I valori intanto sono sul disco e vengono scritti quando il database torna. |
 | Il caricamento di una ricetta risulta "fallito" | La pubblicazione MQTT verso il gateway non è riuscita. Verificare che il broker sia attivo (Diagnostica) e che il container del driver del gateway sia in esecuzione. |
 | Gli allarmi non arrivano per e-mail | Impostazioni → Notifiche → "Invia una prova". L'errore per canale dice esattamente cosa non va (autenticazione, host, destinatario). |
-| Il container di backup è fermo | Controllare `docker compose ps`: probabilmente le credenziali del DB in `.env` non coincidono con quelle con cui è stato inizializzato Postgres. |
+| L'ultimo backup non è riuscito | Impostazioni → Sistema → Backup: la pagina dice perché (di solito lo spazio sul disco). Risolto il problema, **Fai un backup ora**. Vedere [BACKUP.md](BACKUP.md). |
 | Il disco si riempie in fretta | Diagnostica → scheda Disco. Di solito la conservazione dell'historian non elimina abbastanza in fretta: controllare **Durata dello storico** (`historian_retention_days`) in Impostazioni → Sistema. |
 | Dopo un aggiornamento qualcosa non va | `make update-rollback`: torna alla versione di prima, senza perdere dati. Se l'aggiornamento non è partito, l'ha già fatto da solo. |
 | Server perso, o database rovinato | [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md), un passo alla volta. |

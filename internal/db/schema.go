@@ -157,7 +157,7 @@ func migrate(db *sql.DB) {
 	schema.update(func(st *SchemaStatus) {
 		*st = SchemaStatus{State: SchemaMigrating, Reason: "the database is being upgraded"}
 	})
-	state := migrateOnce(db)
+	state := schema.migrateOnce(db)
 	if state == SchemaIncomplete || state == SchemaStandby {
 		go migrateUntilDone(db, state)
 	}
@@ -178,7 +178,7 @@ func migrateUntilDone(db *sql.DB, state string) {
 		if state == SchemaStandby && inRecovery(db) {
 			continue
 		}
-		state = migrateOnce(db)
+		state = schema.migrateOnce(db)
 		if state != SchemaIncomplete && state != SchemaStandby {
 			return
 		}
@@ -196,23 +196,45 @@ func inRecovery(db *sql.DB) bool {
 	return db.QueryRowContext(context.Background(), `SELECT pg_is_in_recovery()`).Scan(&standby) == nil && standby
 }
 
+// MigrateOther brings another database than this process's to this release, in
+// one attempt: a backup that has just been loaded and is not in use yet. The
+// state of the process (Schema, /ready) is not about it and does not move. What
+// a run leaves for the background is done by the service that will open the
+// database, at its start.
+func MigrateOther(cfg Config) error {
+	cfg.SkipMigrations = true
+	other, err := Connect(cfg)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = other.Close() }()
+	t := &schemaTracker{}
+	if t.migrateOnce(other) == SchemaReady {
+		return nil
+	}
+	if len(t.st.Failed) > 0 {
+		return fmt.Errorf("%s: %s: %s", t.st.Reason, t.st.Failed[0].Statement, t.st.Failed[0].Error)
+	}
+	return errors.New(t.st.Reason)
+}
+
 // migrateOnce is one run, start to end, and answers the state it leaves.
-func migrateOnce(db *sql.DB) string {
+func (t *schemaTracker) migrateOnce(db *sql.DB) string {
 	started := time.Now()
 	finish := func(state, reason string, run *migrationRun) string {
 		now := time.Now()
-		schema.mu.Lock()
-		jobs := schema.st.Background
-		schema.st = SchemaStatus{State: state, Reason: reason, StartedAt: &started, FinishedAt: &now, Background: jobs,
+		t.mu.Lock()
+		jobs := t.st.Background
+		t.st = SchemaStatus{State: state, Reason: reason, StartedAt: &started, FinishedAt: &now, Background: jobs,
 			Overridden: state == SchemaIncomplete && envTrue(EnvAllowIncompleteSchema)}
 		if run != nil {
-			schema.st.Failed, schema.st.Warnings = run.failed, run.warnings
+			t.st.Failed, t.st.Warnings = run.failed, run.warnings
 		}
 		var ready []func()
 		if state == SchemaReady {
-			ready, schema.whenReady = schema.whenReady, nil
+			ready, t.whenReady = t.whenReady, nil
 		}
-		schema.mu.Unlock()
+		t.mu.Unlock()
 		for _, fn := range ready {
 			fn()
 		}
@@ -237,7 +259,7 @@ func migrateOnce(db *sql.DB) string {
 		log.Printf("[DB] migrations: preparing the session: %v", err)
 		return finish(SchemaIncomplete, "the database could not be prepared for the schema upgrade", nil)
 	}
-	if err := takeLock(ctx, conn, migrationLock, "another OpenEdge service is upgrading the schema"); err != nil {
+	if err := t.takeLock(ctx, conn, migrationLock, "another OpenEdge service is upgrading the schema"); err != nil {
 		log.Printf("[DB] migrations: waiting for the other service: %v", err)
 		return finish(SchemaIncomplete, "the database could not be reached to upgrade its schema", nil)
 	}
@@ -252,10 +274,10 @@ func migrateOnce(db *sql.DB) string {
 	}
 
 	run := &migrationRun{conn: conn, onStatement: func(stmt string) {
-		schema.update(func(st *SchemaStatus) { st.Statement = shortSQL(stmt) })
+		t.update(func(st *SchemaStatus) { st.Statement = shortSQL(stmt) })
 	}}
 	m := &migrator{run: run}
-	stopWatch := watchLongStatement()
+	stopWatch := t.watchLongStatement()
 	id := recordStart(ctx, m, started)
 	if missing := missingTables(ctx, conn, baseTables); len(missing) > 0 {
 		run.failed = append(run.failed, StatementFailure{
@@ -295,7 +317,9 @@ func migrateOnce(db *sql.DB) string {
 			"the schema_migrations table has the details", took, len(run.failed))
 	}
 	finish(state, reason, run)
-	startBackground(db, run)
+	if t == schema {
+		startBackground(db, run)
+	}
 	return state
 }
 
@@ -337,7 +361,7 @@ func longSession(ctx context.Context, db *sql.DB) (*sql.Conn, error) {
 
 // takeLock waits for an advisory lock for as long as another service holds it.
 // It asks again and again instead of queueing, which lock_timeout would end.
-func takeLock(ctx context.Context, conn *sql.Conn, key int64, waiting string) error {
+func (t *schemaTracker) takeLock(ctx context.Context, conn *sql.Conn, key int64, waiting string) error {
 	for said := false; ; {
 		var got bool
 		if err := conn.QueryRowContext(ctx, `SELECT pg_try_advisory_lock($1)`, key).Scan(&got); err != nil {
@@ -350,7 +374,7 @@ func takeLock(ctx context.Context, conn *sql.Conn, key int64, waiting string) er
 			said = true
 			log.Printf("[DB] waiting: %s", waiting)
 			if key == migrationLock {
-				schema.update(func(st *SchemaStatus) { st.Statement = "waiting: " + waiting })
+				t.update(func(st *SchemaStatus) { st.Statement = "waiting: " + waiting })
 			}
 		}
 		select {
@@ -370,17 +394,20 @@ func missingTables(ctx context.Context, conn *sql.Conn, tables []string) []strin
 
 // watchLongStatement writes to the log, once a minute, what a long migration is
 // doing: silence is what makes people switch the machine off half way.
-func watchLongStatement() (stop func()) {
+func (t *schemaTracker) watchLongStatement() (stop func()) {
 	done := make(chan struct{})
 	go func() {
-		t := time.NewTicker(time.Minute)
-		defer t.Stop()
+		tick := time.NewTicker(time.Minute)
+		defer tick.Stop()
 		for began := time.Now(); ; {
 			select {
 			case <-done:
 				return
-			case <-t.C:
-				log.Printf("[DB] the schema upgrade is still running after %s: %s", time.Since(began).Round(time.Second), Schema().Statement)
+			case <-tick.C:
+				t.mu.Lock()
+				doing := t.st.Statement
+				t.mu.Unlock()
+				log.Printf("[DB] the schema upgrade is still running after %s: %s", time.Since(began).Round(time.Second), doing)
 			}
 		}
 	}()
@@ -565,7 +592,7 @@ func runBackground(db *sql.DB) bool {
 		return false
 	}
 	defer discard(conn)
-	if takeLock(ctx, conn, backgroundLock, "another OpenEdge service is finishing the upgrade in the background") != nil {
+	if schema.takeLock(ctx, conn, backgroundLock, "another OpenEdge service is finishing the upgrade in the background") != nil {
 		return false
 	}
 	all := true

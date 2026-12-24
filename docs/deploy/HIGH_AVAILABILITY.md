@@ -46,6 +46,11 @@ dello standby (`pg_promote()`) rende attivo quel server.
   lo stato della replica e il suo ritardo. `openedge system ha` lo stampa.
 - Il core-api dello standby lavora sul suo database in sola lettura: le
   dashboard si possono consultare, non si può modificare nulla.
+- I backup automatici ([BACKUP.md](BACKUP.md)) li fa solo il server attivo, sul
+  proprio disco: configurare la copia remota, così restano disponibili quando
+  si perde quel server. Un ripristino si fa sul server attivo; allo standby
+  arriva con la replica, e il suo core-api entro un minuto chiude i
+  collegamenti rimasti sul database precedente e si riavvia.
 - `engine-historian` valuta i tag calcolati e le regole
   (docs/modules/CALCULATED_TAGS.md) solo sul server attivo. Lo standby tiene
   aggiornati gli ultimi valori in ingresso; quando diventa attivo legge dal

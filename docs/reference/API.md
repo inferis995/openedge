@@ -207,8 +207,9 @@ PUT  /api/system/settings                # Aggiornamento delle impostazioni
 GET  /api/system/diagnostics             # Stato di CPU, disco, DB, Redis
 GET  /api/system/problems                # Autocontrollo del server: cosa è rotto e cosa è rientrato
 GET  /api/system/schema                  # Schema del database: stato, istruzioni fallite, lavori in background, ultime esecuzioni (amministratore di piattaforma)
-GET  /api/system/backup                  # Esportazione del backup
-POST /api/system/restore                 # Ripristino da backup
+GET  /api/system/backup                  # Fa un backup e lo scarica
+GET  /api/system/backup/status           # Stato dei backup e operazione in corso
+POST /api/system/restore/start           # Ripristino (tutte le route: deploy/BACKUP.md)
 
 # Log di audit (solo amministratore globale)
 GET  /api/audit/logs                     # Registro delle azioni con filtri

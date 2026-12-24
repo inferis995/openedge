@@ -985,31 +985,9 @@ func main() {
 			// The state of the database schema: what the last upgrades did.
 			system.GET("/schema", middleware.RequireGlobalAdmin(), handlers.SchemaStatus(database))
 
-			// Backup & Restore
-			backupHandler := handlers.NewBackupHandler(database, mqttClient)
-			// A failed backup has to reach the operator, not just the log.
-			backupHandler.SetNotifier(notifDispatcher)
-			system.GET("/backup", middleware.RequireGlobalAdmin(), backupHandler.ExportBackup)
-			system.POST("/restore", middleware.RequireGlobalAdmin(), backupHandler.ImportRestore)
-			system.POST("/restore/restart", middleware.RequireGlobalAdmin(), backupHandler.PostRestore)
-
-			// Automatic backup settings
-			// Answered at startup rather than at three in the morning by a
-			// backup that is not there.
-			backupHandler.CheckBackupPathWritable()
-			system.GET("/backup/settings", middleware.RequireGlobalAdmin(), backupHandler.GetBackupSettings)
-			system.PUT("/backup/settings", middleware.RequireGlobalAdmin(), backupHandler.UpdateBackupSettings)
-			system.GET("/backup/list", middleware.RequireGlobalAdmin(), backupHandler.ListBackups)
-			system.GET("/backup/files/:filename", middleware.RequireGlobalAdmin(), backupHandler.DownloadBackup)
-			system.DELETE("/backup/files/:filename", middleware.RequireGlobalAdmin(), backupHandler.DeleteBackup)
-			system.GET("/backup/catalog", middleware.RequireGlobalAdmin(), backupHandler.GetCatalog)
-			system.GET("/backup/audit", middleware.RequireGlobalAdmin(), backupHandler.GetAudit)
-			// Runs the scheduled backup on demand: the only way to find out
-			// whether the unattended one works without waiting for the night.
-			system.POST("/backup/run", middleware.RequireGlobalAdmin(), backupHandler.RunBackupNow)
-
-			// Start backup scheduler
-			go startBackupScheduler(backupHandler)
+			// Backup & Restore. A failed backup reaches the operator, not just
+			// the log.
+			startBackups(api, system, database, &cfg, haNode, mqttClient, notifDispatcher)
 
 			// Watch the gateways. The drivers have always published their link
 			// state on sys/health/{id}; until now the only thing that read it
@@ -1811,6 +1789,7 @@ func main() {
 	record.Flush(5 * time.Second)
 
 	log.Println("Server exited")
+	restartIfWanted()
 }
 
 func getEnv(key, defaultValue string) string {
@@ -2436,23 +2415,6 @@ func sendWrite(db *sql.DB, mqttClient *mqtt.Client, tag writeTarget, value inter
 
 	log.Printf("[WRITE CMD] Successfully sent write command to driver on topic: %s, payload: %s", driverTopic, string(cmdPayload))
 	return nil
-}
-
-// startBackupScheduler runs a background goroutine that checks for scheduled backups
-func startBackupScheduler(backupHandler *handlers.BackupHandler) {
-	ticker := time.NewTicker(1 * time.Hour) // Check every hour
-	defer ticker.Stop()
-
-	log.Println("[BACKUP-SCHEDULER] Started - checking every hour")
-
-	for range ticker.C {
-		// The error is already logged, audited and notified inside; what must
-		// not happen again is what happened here before, which was discarding
-		// it entirely and leaving the scheduler looking like it had succeeded.
-		if err := backupHandler.RunScheduledBackup(); err != nil {
-			log.Printf("[BACKUP-SCHEDULER] backup failed: %v", err)
-		}
-	}
 }
 
 // gatewayAnnouncer turns a gateway going down into the same kind of message an

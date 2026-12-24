@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/ralph/industrial-edge-middleware/internal/backup"
 	"github.com/ralph/industrial-edge-middleware/internal/commands"
 	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/db"
@@ -363,7 +364,12 @@ func (h *SystemHandler) UpdateSettings(c *gin.Context) {
 		return
 	}
 
-	// First of all, so that a refused retention leaves nothing half saved.
+	// First of all, so that a refused value leaves nothing half saved.
+	backupSettings, err := backup.Normalize(req.Backup)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
 	if !h.updateRetention(c, &req) {
 		return
 	}
@@ -596,7 +602,9 @@ func (h *SystemHandler) UpdateSettings(c *gin.Context) {
 	if err := h.applyPrefixedSettings(c, "notif_", req.Notifications); err != nil {
 		return
 	}
-	if err := h.applyPrefixedSettings(c, "backup_", req.Backup); err != nil {
+	if err := backup.SaveSettings(c.Request.Context(), h.db, backupSettings); err != nil {
+		log.Printf("[SETTINGS] saving the backup settings: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update the backup settings"})
 		return
 	}
 	if err := h.applyPrefixedSettings(c, "kpi_target_", req.KPITargets); err != nil {

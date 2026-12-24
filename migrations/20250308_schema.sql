@@ -109,16 +109,6 @@ CREATE TABLE IF NOT EXISTS global_settings (
     updated_by INT REFERENCES users(id) ON DELETE SET NULL
 );
 
-CREATE TABLE IF NOT EXISTS backup_settings (
-    id INTEGER PRIMARY KEY DEFAULT 1,
-    enabled BOOLEAN DEFAULT FALSE,
-    interval_hours VARCHAR(10) DEFAULT '24h',
-    backup_type VARCHAR(10) DEFAULT 'config',
-    retention_days INTEGER DEFAULT 7,
-    last_run TIMESTAMPTZ,
-    last_status VARCHAR(20)
-);
-
 -- ============================================================================
 -- TIME-SERIES HISTORIAN (TimescaleDB)
 -- ============================================================================
@@ -423,8 +413,3 @@ INSERT INTO global_settings (key, value, description) VALUES
     ('cloud_mqtt_password', '', 'Cloud MQTT password'),
     ('cloud_mqtt_topic', '', 'Cloud MQTT base topic prefix')
 ON CONFLICT (key) DO NOTHING;
-
--- Backup settings
-INSERT INTO backup_settings (id, enabled, interval_hours, backup_type, retention_days)
-VALUES (1, FALSE, '24h', 'config', 7)
-ON CONFLICT (id) DO NOTHING;

@@ -1,10 +1,10 @@
 import { useState, useEffect, type ChangeEvent } from 'react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
-import { systemApi, GlobalSettings, UpdateSettingsRequest, BackupFileInfo, ServiceStatus } from '@/api/system';
+import { systemApi, GlobalSettings, UpdateSettingsRequest } from '@/api/system';
 import { healthApi } from '@/api/health';
 import NotificationsSettings from '@/components/system/NotificationsSettings';
-import BackupConfig from '@/components/system/BackupConfig';
+import BackupPanel from '@/components/system/BackupPanel';
 import KPITargets from '@/components/system/KPITargets';
 import { DBStatsResponse } from '@/api/health';
 import { useNavigationStore } from '@/stores/useNavigationStore';
@@ -21,12 +21,11 @@ import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 
 import {
-    Download, AlertTriangle, CheckCircle, RefreshCw, Zap, ScrollText,
+    AlertTriangle, CheckCircle, RefreshCw, Zap, ScrollText,
     ChevronDown, Settings2, Trash2, FileArchive,
     HardDrive, Server, Network, Eye, EyeOff, User, Key, Bell, Target
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import { confirmAction } from '@/lib/confirm';
 import i18n from '@/i18n';
 import { showApiError } from '@/lib/api-error-handler';
 import HistoryRetentionCard from '@/components/system/HistoryRetentionCard';
@@ -68,14 +67,6 @@ const PUBLISH_MODES = [
         tooltip: 'systemPage.mode_legacy_tip'
     }
 ];
-
-const formatBytes = (bytes: number): string => {
-    if (bytes === 0) return '0 B';
-    const k = 1024;
-    const sizes = ['B', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
-};
 
 const formatDate = (dateStr: string): string => {
     if (!dateStr) return '-';
@@ -151,14 +142,6 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
     // browser holding an old bundle after an update shows the two differ.
     const { data: serverVersion } = useQuery({ queryKey: ['system-version'], queryFn: healthApi.version, staleTime: 5 * 60_000 });
 
-    // Backup file list (la config automatic backup vive in BackupConfig
-    // component che persiste via flat-passthrough nei backup_* settings).
-    const [backupList, setBackupList] = useState<BackupFileInfo[]>([]);
-
-    // Post-restore state
-    const [postRestoreLoading, setPostRestoreLoading] = useState<boolean>(false);
-    const [postRestoreResults, setPostRestoreResults] = useState<ServiceStatus[] | null>(null);
-
     // Database stats
     const [dbStats, setDbStats] = useState<DBStatsResponse | null>(null);
     // True from the start: the mount effect fetches the stats straight away.
@@ -231,21 +214,10 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
         fetchDBStats();
     };
 
-    const loadBackupList = async () => {
-        try {
-            const data = await systemApi.listBackups();
-            setBackupList(data || []);
-        } catch (error) {
-            console.error('Failed to load backup list:', error);
-            setBackupList([]);
-        }
-    };
-
     // Loading flags are already true here (initial state, or raised during
     // render when the org changed), so this effect only starts the fetches.
     useEffect(() => {
         startLoad(loadSettings);
-        startLoad(loadBackupList);
         startLoad(fetchDBStats);
         const dbStatsInterval = setInterval(loadDBStats, 60000);
         return () => clearInterval(dbStatsInterval);
@@ -290,99 +262,6 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
             setMessage({ type: 'error', text: t('systemPage.settings_save_failed') });
         } finally {
             setLoading(false);
-        }
-    };
-
-    const handleBackup = async () => {
-        setLoading(true);
-        setMessage({ type: 'success', text: t('systemPage.backup_running') });
-        try {
-            const blob = await systemApi.exportBackup();
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `backup-${new Date().toISOString().replace(/[:.]/g, '-')}.zip`;
-            document.body.appendChild(a);
-            a.click();
-            window.URL.revokeObjectURL(url);
-            document.body.removeChild(a);
-            setMessage({ type: 'success', text: t('systemPage.backup_done') });
-            loadBackupList();
-        } catch (error) {
-            console.error(error);
-            setMessage({ type: 'error', text: t('systemPage.backup_failed') });
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const handleRestore = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        if (!e.target.files || !e.target.files[0]) return;
-        const file = e.target.files[0];
-        if (await confirmAction({ title: i18n.t('ask.restore'), description: i18n.t('ask.restore_desc'), confirmLabel: i18n.t('ask.restore_go'), destructive: true })) {
-            setLoading(true);
-            setMessage({ type: 'success', text: t('systemPage.restore_running') });
-            try {
-                await systemApi.restoreBackup(file);
-                setMessage({ type: 'success', text: t('systemPage.restore_done') });
-                setTimeout(() => window.location.reload(), 2000);
-            } catch (error) {
-                console.error(error);
-                setMessage({ type: 'error', text: t('systemPage.restore_failed') });
-            } finally {
-                setLoading(false);
-            }
-        } else {
-            e.target.value = '';
-        }
-    };
-
-    const handlePostRestore = async () => {
-        if (!(await confirmAction({ title: i18n.t('ask.restart_services'), description: i18n.t('ask.restart_services_desc'), confirmLabel: i18n.t('ask.restart') }))) return;
-
-        setPostRestoreLoading(true);
-        setPostRestoreResults(null);
-        setMessage({ type: 'success', text: t('systemPage.restart_running') });
-
-        try {
-            const response = await systemApi.postRestoreRestart();
-            setPostRestoreResults(response.steps);
-            setMessage({ type: 'success', text: response.message });
-        } catch (error) {
-            console.error(error);
-            setMessage({ type: 'error', text: t('systemPage.restart_failed') });
-        } finally {
-            setPostRestoreLoading(false);
-        }
-    };
-
-    const handleDownloadBackup = async (filename: string) => {
-        try {
-            const blob = await systemApi.downloadBackup(filename);
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = filename;
-            document.body.appendChild(a);
-            a.click();
-            window.URL.revokeObjectURL(url);
-            document.body.removeChild(a);
-        } catch (error) {
-            console.error(error);
-            setMessage({ type: 'error', text: t('systemPage.download_failed') });
-        }
-    };
-
-    const handleDeleteBackup = async (filename: string) => {
-        if (await confirmAction({ title: i18n.t('ask.delete_named', { name: filename }), description: i18n.t('ask.irreversible'), destructive: true })) {
-            try {
-                await systemApi.deleteBackup(filename);
-                setBackupList(backupList.filter(b => b.filename !== filename));
-                setMessage({ type: 'success', text: t('systemPage.backup_deleted') });
-            } catch (error) {
-                console.error(error);
-                setMessage({ type: 'error', text: t('systemPage.backup_delete_failed') });
-            }
         }
     };
 
@@ -1057,162 +936,8 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                         {isGlobalAdmin() && <MqttMaintenancePanel />}
                     </TabsContent>
 
-                    <TabsContent value="backup" className="space-y-6 mt-0">
-                        {/* Backup panel — schedule, retention, age encryption.
-                            Settings persist via flat-passthrough nei backup_*
-                            di global_settings. Unica fonte di verità per la
-                            configurazione del backup automatico. */}
-                        <BackupConfig
-                            initial={settings}
-                            onSaved={loadSettings}
-                        />
-
-                        {/* Backup manuale + ripristino, riga a 2 colonne */}
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    {/* Manual Backup */}
-                    <Card className="border-border shadow-xs bg-card">
-                        <CardHeader className="pb-4 border-b border-border">
-                            <div className="flex items-center gap-3">
-                                <div className="w-9 h-9 rounded-lg bg-muted border flex items-center justify-center shrink-0">
-                                    <Download className="h-4 w-4 text-foreground" />
-                                </div>
-                                <div>
-                                    <CardTitle className="text-base text-foreground">{t('systemPage.manual_backup')}</CardTitle>
-                                    <CardDescription className="text-xs mt-0.5">
-                                        {t('systemPage.manual_backup_desc')}
-                                    </CardDescription>
-                                </div>
-                            </div>
-                        </CardHeader>
-                        <CardContent className="pt-5 space-y-3">
-                            <Button
-                                onClick={() => handleBackup()}
-                                disabled={loading}
-                                variant="outline"
-                                className="w-full gap-2 h-9"
-                            >
-                                <Download className="h-4 w-4" />
-                                {t('systemPage.download_backup')}
-                            </Button>
-                        </CardContent>
-                    </Card>
-
-                    {/* Restore */}
-                    <Card className="border-border shadow-xs bg-card">
-                        <CardHeader className="pb-4 border-b border-border">
-                            <div className="flex items-center gap-3">
-                                <div className="w-9 h-9 rounded-lg bg-muted border flex items-center justify-center shrink-0">
-                                    <HardDrive className="h-4 w-4 text-foreground" />
-                                </div>
-                                <div>
-                                    <CardTitle className="text-base text-foreground">{t('systemPage.restore_title')}</CardTitle>
-                                    <CardDescription className="text-xs mt-0.5">
-                                        {t('systemPage.restore_desc')}
-                                    </CardDescription>
-                                </div>
-                            </div>
-                        </CardHeader>
-                        <CardContent className="pt-5 space-y-3">
-                            <Input
-                                id="restore-file"
-                                type="file"
-                                accept=".zip"
-                                onChange={handleRestore}
-                                disabled={loading}
-                                className="text-sm cursor-pointer h-9"
-                            />
-                            <div className="pt-2 border-t border-border">
-                                <Button
-                                    onClick={handlePostRestore}
-                                    disabled={postRestoreLoading || loading}
-                                    variant="outline"
-                                    className="w-full gap-2 h-9"
-                                >
-                                    <RefreshCw className={`h-4 w-4 ${postRestoreLoading ? 'animate-spin' : ''}`} />
-                                    {postRestoreLoading ? t('systemPage.restarting') : t('systemPage.restart_services')}
-                                </Button>
-                                {postRestoreResults && (
-                                    <div className="mt-3 p-3 bg-muted rounded text-xs space-y-1">
-                                        <div className="font-medium mb-2">{t('systemPage.services_status')}</div>
-                                        {postRestoreResults.map((service, idx) => (
-                                            <div key={idx} className="flex items-center gap-2">
-                                                {service.status === 'healthy' || service.status === 'restarting' ? (
-                                                    <CheckCircle className="h-3 w-3 text-status-good" />
-                                                ) : (
-                                                    <AlertTriangle className="h-3 w-3 text-status-critical" />
-                                                )}
-                                                <span className={service.status === 'healthy' || service.status === 'restarting' ? 'text-status-good' : 'text-status-critical'}>
-                                                    {service.name}
-                                                </span>
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-                            <p className="text-xs text-destructive flex items-center gap-1.5">
-                                <AlertTriangle className="h-3 w-3 shrink-0" />
-                                {t('systemPage.restore_warn')}
-                            </p>
-                        </CardContent>
-                    </Card>
-                </div>
-
-                {/* Backup Files List */}
-                {backupList.length > 0 && (
-                    <Card className="border-border shadow-xs bg-card">
-                        <CardHeader className="pb-4 border-b border-border">
-                            <div className="flex items-center gap-3">
-                                <div className="w-9 h-9 rounded-lg bg-muted border border-border flex items-center justify-center shrink-0">
-                                    <FileArchive className="h-4 w-4 text-muted-foreground" />
-                                </div>
-                                <div>
-                                    <CardTitle className="text-base text-foreground">{t('systemPage.backups_available')}</CardTitle>
-                                    <CardDescription className="text-xs mt-0.5">
-                                        {t('systemPage.backups_count', { count: backupList.length })}
-                                    </CardDescription>
-                                </div>
-                            </div>
-                        </CardHeader>
-                        <CardContent className="pt-4">
-                            <div className="space-y-2">
-                                {backupList.map((backup) => (
-                                    <div key={backup.filename} className="flex items-center justify-between p-3 bg-muted/50 rounded-lg border border-border">
-                                        <div className="flex items-center gap-3">
-                                            <FileArchive className="h-4 w-4 text-muted-foreground" />
-                                            <div>
-                                                <p className="text-sm font-medium text-foreground">{backup.filename}</p>
-                                                <p className="text-xs text-muted-foreground">
-                                                    {formatBytes(backup.size)} • {formatDate(backup.created_at)} •
-                                                    <span className="ml-1 text-primary">
-                                                        {t('systemPage.full_only')}
-                                                    </span>
-                                                </p>
-                                            </div>
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                className="h-10 sm:h-8 w-10 sm:w-8 p-0"
-                                                onClick={() => handleDownloadBackup(backup.filename)}
-                                            >
-                                                <Download className="h-4 w-4 text-muted-foreground" />
-                                            </Button>
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                className="h-10 sm:h-8 w-10 sm:w-8 p-0"
-                                                onClick={() => handleDeleteBackup(backup.filename)}
-                                            >
-                                                <Trash2 className="h-4 w-4 text-destructive" />
-                                            </Button>
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
-                        </CardContent>
-                    </Card>
-                )}
+                    <TabsContent value="backup" className="mt-0">
+                        <BackupPanel settings={settings} onSaved={() => void loadSettings()} />
                     </TabsContent>
 
                     <TabsContent value="notifications" className="mt-0">
@@ -1341,7 +1066,7 @@ const SystemPage = ({ section }: { section?: string } = {}) => {
                                     </div>
                                     <div className="border-t border-border pt-3">
                                         <p className="text-muted-foreground mb-1">{t('systemPage.cli_restore')}</p>
-                                        <code className="text-foreground">./scripts/restore.sh backups/openedge_YYYYMMDD_HHMMSS.sql.gz</code>
+                                        <code className="text-foreground">./scripts/restore.sh backups/openedge_industrial_edge_YYYYmmdd_HHMMSS.sql.gz</code>
                                     </div>
                                     <div className="border-t border-border pt-3">
                                         <p className="text-muted-foreground mb-1">{t('systemPage.cli_location')}</p>

@@ -171,8 +171,10 @@ cliente), ricostruire il server dall'archivio completo
 ([DISASTER_RECOVERY.md](../deploy/DISASTER_RECOVERY.md)) e confermare che tag,
 utenti e storico tornano.
 
-Confermare anche che il backup programmato giri davvero: controllare le date
-il giorno dopo l'installazione.
+Confermare anche i backup dell'applicazione (Impostazioni → Sistema → Backup,
+[BACKUP.md](../deploy/BACKUP.md)): **Fai un backup ora** e **Prova un ripristino
+ora** devono riuscire, e il giorno dopo l'installazione la pagina deve mostrare
+il backup della notte.
 
 ---
 

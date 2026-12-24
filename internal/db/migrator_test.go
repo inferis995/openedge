@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -316,7 +317,7 @@ func TestMigrateOnce(t *testing.T) {
 	t.Run("without the base schema", func(t *testing.T) {
 		release(t, "3.21.0")
 		db, _ := testDatabase(t)
-		if got := migrateOnce(db); got != SchemaIncomplete {
+		if got := schema.migrateOnce(db); got != SchemaIncomplete {
 			t.Fatalf("state %s", got)
 		}
 		ok, reason := SchemaUsable()
@@ -324,7 +325,7 @@ func TestMigrateOnce(t *testing.T) {
 			t.Fatalf("usable %v: %q %+v", ok, reason, Schema().Failed)
 		}
 		t.Setenv(EnvAllowIncompleteSchema, "true")
-		migrateOnce(db)
+		schema.migrateOnce(db)
 		if ok, _ := SchemaUsable(); !ok {
 			t.Fatal("the operator's override is ignored")
 		}
@@ -336,9 +337,9 @@ func TestMigrateOnce(t *testing.T) {
 	t.Run("migrated by a newer major release", func(t *testing.T) {
 		release(t, "4.1.0")
 		db, _ := testDatabase(t)
-		migrateOnce(db)
+		schema.migrateOnce(db)
 		version.Version = "3.99.0"
-		if got := migrateOnce(db); got != SchemaNewer {
+		if got := schema.migrateOnce(db); got != SchemaNewer {
 			t.Fatalf("state %s", got)
 		}
 		if _, reason := SchemaUsable(); !strings.Contains(reason, "4.1.0") || !strings.Contains(reason, "3.99.0") {
@@ -348,13 +349,39 @@ func TestMigrateOnce(t *testing.T) {
 			t.Fatalf("an older release touched the database: %q", got)
 		}
 		t.Setenv(EnvAllowNewerSchema, "true")
-		if got := migrateOnce(db); got == SchemaNewer {
+		if got := schema.migrateOnce(db); got == SchemaNewer {
 			t.Fatal("the operator's override is ignored")
 		}
 		version.Version = "4.0.3" // a minor back is what a rollback is
 		t.Setenv(EnvAllowNewerSchema, "")
-		if got := migrateOnce(db); got == SchemaNewer {
+		if got := schema.migrateOnce(db); got == SchemaNewer {
 			t.Fatal("refused within the same major")
+		}
+	})
+
+	// A backup being restored next to the live database.
+	t.Run("another database than the process's", func(t *testing.T) {
+		release(t, "4.1.0")
+		db, dsn := testDatabase(t)
+		u, err := url.Parse(dsn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		port, _ := strconv.Atoi(u.Port())
+		pass, _ := u.User.Password()
+		other := Config{Host: u.Hostname(), Port: port, User: u.User.Username(), Password: pass, Database: strings.TrimPrefix(u.Path, "/")}
+		schema.update(func(st *SchemaStatus) { *st = SchemaStatus{State: SchemaReady} })
+		if err := MigrateOther(other); err == nil || !strings.Contains(err.Error(), "no OpenEdge schema") {
+			t.Fatalf("a database without the base schema: %v", err)
+		}
+		schema.migrateOnce(db)
+		schema.update(func(st *SchemaStatus) { *st = SchemaStatus{State: SchemaReady} })
+		version.Version = "3.99.0"
+		if err := MigrateOther(other); err == nil || !strings.Contains(err.Error(), "4.1.0") {
+			t.Fatalf("a backup of a newer major release: %v", err)
+		}
+		if ok, reason := SchemaUsable(); !ok || Schema().State != SchemaReady {
+			t.Fatalf("the state of the process moved: %s", reason)
 		}
 	})
 
@@ -365,12 +392,12 @@ func TestMigrateOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := takeLock(context.Background(), conn, migrationLock, ""); err != nil {
+		if err := schema.takeLock(context.Background(), conn, migrationLock, ""); err != nil {
 			t.Fatal(err)
 		}
 		var wg sync.WaitGroup
 		wg.Add(1)
-		go func() { defer wg.Done(); migrateOnce(db) }()
+		go func() { defer wg.Done(); schema.migrateOnce(db) }()
 		time.Sleep(time.Second)
 		if st := Schema(); st.FinishedAt != nil || !strings.Contains(st.Statement, "another OpenEdge service") {
 			t.Errorf("did not wait for the other service: %+v", st)
