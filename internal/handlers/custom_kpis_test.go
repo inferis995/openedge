@@ -15,6 +15,8 @@ import (
 	appdb "github.com/ralph/industrial-edge-middleware/internal/db"
 	"github.com/ralph/industrial-edge-middleware/internal/history/historytest"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
+
+	"github.com/ralph/industrial-edge-middleware/internal/history"
 )
 
 // newKPIs is the custom KPIs over a database of their own: Acme's plant is in
@@ -145,7 +147,7 @@ func TestKPIAfterAGap(t *testing.T) {
 	api.Put(4, now.Add(-30*time.Minute), 140)
 	api.ok(boss, http.MethodPost, "/api/custom-kpis", map[string]any{"name": "a", "tag_id": 4, "aggregation": "increase", "window_minutes": 60}, nil)
 	list, err := h.widgets(context.Background(), dashScope{org: 1})
-	if err != nil || len(list) != 1 || list[0].DeltaPct != nil {
+	if err != nil || len(list) != 1 || list[0].DeltaPct != nil || list[0].Trend != "flat" {
 		t.Errorf("%v %+v", err, list)
 	}
 	api.Put(4, now.Add(-120*time.Minute), 80)
@@ -300,5 +302,30 @@ func TestKPIRefusals(t *testing.T) {
 	}
 	if w := api.do(boss, http.MethodDelete, path, nil); w.Code != http.StatusNoContent {
 		t.Errorf("deleting: %d", w.Code)
+	}
+}
+
+// A figure of whole numbers is written as one.
+func TestKPIDecimals(t *testing.T) {
+	low := 0.0
+	counter, scaled := history.Tag{DataType: "DINT", Decimals: 2}, history.Tag{DataType: "INT", Decimals: 1, RangeMin: &low}
+	measure := history.Tag{DataType: "REAL", Decimals: 2}
+	for _, c := range []struct {
+		name, aggregation string
+		multiplier        float64
+		tag               *history.Tag
+		want              int
+	}{
+		{"pieces", "increase", 1, &counter, 0},
+		{"pieces in thousands", "increase", 0.001, &counter, 2},
+		{"the average of a counter", "avg", 1, &counter, 2},
+		{"a scaled integer", "max", 1, &scaled, 1},
+		{"a measure", "max", 1, &measure, 2},
+		{"readings of a measure", "count", 1, &measure, 0},
+	} {
+		k := CustomKPI{Aggregation: c.aggregation, Multiplier: c.multiplier}
+		if got := k.decimals(c.tag); got != c.want {
+			t.Errorf("%s: %d decimals, want %d", c.name, got, c.want)
+		}
 	}
 }

@@ -108,6 +108,8 @@ type KPIFigure struct {
 	// Note: no_data (nothing was read in the period), offline (the tag has no
 	// usable value now, or had none in the whole period), error.
 	Note string `json:"note,omitempty"`
+
+	comparable bool // enough is known of the previous stretch
 }
 
 // The reasons a KPI has no value.
@@ -356,7 +358,9 @@ func (h *CustomKPIsHandler) widgets(ctx context.Context, sc dashScope) ([]KPIWid
 		if f := figures[k.ID]; f != nil {
 			w.Value, w.DeltaPct, w.Unit, w.Decimals, w.Note, w.Coverage = f.Value, f.DeltaPct, f.Unit, &f.Decimals, f.Note, f.Coverage
 			w.From, w.To = &f.From, &f.To
-			w.Trend = trendOf(f.Value, f.Previous)
+			if f.comparable {
+				w.Trend = trendOf(f.Value, f.Previous)
+			}
 		}
 		w.judge()
 		out = append(out, w)
@@ -417,13 +421,10 @@ func (h *CustomKPIsHandler) evaluate(ctx context.Context, sc dashScope) (map[int
 // figure works out one KPI.
 func (h *CustomKPIsHandler) figure(ctx context.Context, k *CustomKPI, tag *history.Tag, loc *time.Location) *KPIFigure {
 	now, before := k.periods(h.now().In(loc))
-	f := &KPIFigure{Unit: k.Unit, Decimals: tag.Decimals, From: now.From, To: now.To}
+	f := &KPIFigure{Unit: k.Unit, Decimals: k.decimals(tag), From: now.From, To: now.To}
 	fn := kpiFunctions[k.Aggregation]
 	if f.Unit == "" && k.Multiplier == 1 {
 		f.Unit = fn.Unit(tag.Unit)
-	}
-	if fn == history.Count {
-		f.Decimals = 0
 	}
 	windows := []history.Window{now, before}
 	if fn == history.Last {
@@ -439,7 +440,8 @@ func (h *CustomKPIsHandler) figure(ctx context.Context, k *CustomKPI, tag *histo
 	}
 	cur, prev := &b[0][0], &b[0][1]
 	f.Value, f.Previous = k.value(fn, cur), k.value(fn, prev)
-	if 2*prev.GoodMs >= cur.GoodMs { // else it would be the gaps that are compared
+	// Else it would be the gaps that are compared.
+	if f.comparable = 2*prev.GoodMs >= cur.GoodMs; f.comparable {
 		f.DeltaPct = deltaPct(f.Value, f.Previous)
 	}
 	if fn != history.Last {
@@ -453,6 +455,22 @@ func (h *CustomKPIsHandler) figure(ctx context.Context, k *CustomKPI, tag *histo
 		f.Note = kpiNoData
 	}
 	return f
+}
+
+// decimals is how many the figure is written with: those of the tag, and none
+// where whole numbers make a whole number.
+func (k *CustomKPI) decimals(tag *history.Tag) int {
+	whole := tag.DataType != "REAL" && tag.DataType != "LREAL" && tag.RangeMin == nil
+	switch k.Aggregation {
+	case "count":
+		whole = true
+	case "avg", "integral":
+		whole = false
+	}
+	if whole && k.Multiplier == math.Trunc(k.Multiplier) {
+		return 0
+	}
+	return tag.Decimals
 }
 
 // value is the function of a stretch of history, times the KPI's factor; nil

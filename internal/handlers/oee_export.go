@@ -69,6 +69,11 @@ type oeeCSV struct {
 	cells []string
 }
 
+// fileOf is the name of a file about a period.
+func fileOf(what string, from, to time.Time) string {
+	return fmt.Sprintf("%s_%s_%s.csv", what, from.Format(time.DateOnly), to.Format(time.DateOnly))
+}
+
 // newOEECSV begins the file of a request. Its times are on the clock of loc.
 func newOEECSV(c *gin.Context, name string, loc *time.Location) *oeeCSV {
 	words, ok := oeeWords[strings.ToLower(c.DefaultQuery("lang", "it"))]
@@ -196,7 +201,7 @@ func (h *OEEExportHandler) ExportHistoryCSV(c *gin.Context) {
 		oeeFailed(c, "OEE history", err)
 		return
 	}
-	f := newOEECSV(c, "oee_history.csv", loc)
+	f := newOEECSV(c, fileOf("oee_history", from, to), loc)
 	f.word("line", "period").moments("start", "end").word("shift").figures(nil)
 	for i := range rows {
 		r := &rows[i]
@@ -222,7 +227,7 @@ func (h *OEEExportHandler) ExportByShiftCSV(c *gin.Context) {
 		oeeFailed(c, "OEE history", err)
 		return
 	}
-	f := newOEECSV(c, "oee_by_shift.csv", loc)
+	f := newOEECSV(c, fileOf("oee_by_shift", from, to), loc)
 	f.word("line", "date", "shift").moments("start", "end").figures(nil)
 	for i := range rows {
 		r := &rows[i]
@@ -249,7 +254,7 @@ func (h *OEEExportHandler) ExportLossTreeCSV(c *gin.Context) {
 		oeeFailed(c, "OEE losses", err)
 		return
 	}
-	f := newOEECSV(c, "oee_losses.csv", loc)
+	f := newOEECSV(c, fileOf("oee_losses", from, to), loc)
 	f.word("category", "pillar").moments("start", "end").word("duration", "source", "notes").end()
 	for i := range events {
 		e := &events[i]
