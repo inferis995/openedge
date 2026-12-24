@@ -59,13 +59,13 @@ function ProfileDialog({ meter, onClose }: { meter: Meter; onClose: () => void }
     return (
         <Dialog open onOpenChange={(v) => !v && onClose()}>
             <DialogContent className="max-w-4xl">
-                <DialogHeader><DialogTitle>{t('energy.meters.profile')} · {meter.name}</DialogTitle></DialogHeader>
+                <DialogHeader><DialogTitle>{t('energy.meters.profile')}, {meter.name}</DialogTitle></DialogHeader>
                 <label className="grid gap-1 text-xs text-muted-foreground w-44">
                     {t('energy.meters.profile_day')}
                     <Input type="date" value={picked || (data?.day ?? '')} onChange={(e) => e.target.value && setDay(e.target.value)} />
                 </label>
                 <ReactECharts option={option} style={{ height: 320 }} notMerge />
-                <p className="text-xs text-muted-foreground">{data?.timezone} · Σ {fmt((data?.points ?? []).reduce((s, p) => s + (p.quantity ?? 0), 0), 2, lang)}</p>
+                <p className="text-xs text-muted-foreground">{data?.timezone}, Σ {fmt((data?.points ?? []).reduce((s, p) => s + (p.quantity ?? 0), 0), 2, lang)}</p>
             </DialogContent>
         </Dialog>
     );
