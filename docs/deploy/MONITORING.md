@@ -286,7 +286,10 @@ L'aggiornamento del database non è finito: i dati si leggono e si raccolgono,
 le modifiche sono rifiutate. core-api ritenta da solo. Impostazioni →
 Diagnostica, riquadro *Schema del database*, dice quali istruzioni sono fallite
 e perché: di solito un programma che tiene bloccata una tabella
-([LongTransaction](#longtransaction)) o il disco pieno. Vedere
+([LongTransaction](#longtransaction)) o il disco pieno. Se il server usa un
+ruolo di database che non possiede le tabelle, manca quello del proprietario o
+la sua password non va più bene
+([COMPLIANCE.md](../modules/COMPLIANCE.md#il-server-con-un-ruolo-suo)). Vedere
 [DEPLOYMENT.md](DEPLOYMENT.md), "Schema del database e migrazioni".
 
 #### AuditRecordsNotStored

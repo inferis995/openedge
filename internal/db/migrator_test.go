@@ -457,7 +457,7 @@ func TestAReconnectionDuringABackgroundJob(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = again.Close() }()
-	migrate(again)
+	migrate(again, nil, "")
 	close(goOn)
 	for range 100 {
 		if jobs := Schema().Background; len(jobs) == 1 && jobs[0].State == "done" && jobs[0].Detail == "half way" {

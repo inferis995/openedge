@@ -237,6 +237,11 @@ errori in **Impostazioni → Sistema → Diagnostica**, scheda *Schema del datab
 `schema_migrations`. `OPENEDGE_ALLOW_INCOMPLETE_SCHEMA=true` nel `.env`
 accetta comunque le modifiche.
 
+**Un ruolo di database che non possiede le tabelle** non può eseguire le
+migrazioni: lo fa il proprietario, indicato in `DB_MIGRATION_USER` e
+`DB_MIGRATION_PASSWORD`. Vedere
+[COMPLIANCE.md](../modules/COMPLIANCE.md#il-server-con-un-ruolo-suo).
+
 **Tornare a una versione precedente**: core-api non si avvia su un database già
 migrato da una versione **major** più recente, e lo dice nel log. Rimettere la
 versione più recente, oppure ripristinare il backup fatto prima
