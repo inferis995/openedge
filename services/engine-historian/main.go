@@ -363,13 +363,13 @@ func main() {
 
 	// Neither PostgreSQL nor Redis has to be there for values to be kept.
 	// They nearly always are, and with them the calculated tags see the
-	// first values; so they are waited for, for a while.
+	// first values; so they are waited for, a moment.
 	databaseUp := make(chan struct{})
 	go service.watchDatabase(ctx, databaseUp)
 	select {
 	case <-databaseUp:
 		log.Println("Connected to PostgreSQL")
-	case <-time.After(15 * time.Second):
+	case <-time.After(3 * time.Second):
 		log.Println("[HISTORIAN] PostgreSQL does not answer: values go to disk until it does")
 	}
 	if err := redisClient.Connect(); err != nil {
