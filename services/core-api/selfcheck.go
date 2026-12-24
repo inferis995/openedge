@@ -3,13 +3,13 @@ package main
 import (
 	"context"
 	"database/sql"
-	"log"
 	"os"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
@@ -47,7 +47,7 @@ func startSelfCheck(system *gin.RouterGroup, db *sql.DB, mqttClient *mqtt.Client
 	}
 	w := selfcheck.New(selfcheck.Checks(cfg), store, selfcheckAnnouncer{d: d, server: server})
 	system.GET("/problems", middleware.RequireGlobalAdmin(), handlers.SystemProblems(w, store))
-	go w.Run(context.Background(), 30*time.Second)
+	bg.Loop(context.Background(), "self-check", func(ctx context.Context) { w.Run(ctx, 30*time.Second) })
 }
 
 // selfcheckAnnouncer sends the problems on the alarms' channels, in the
@@ -78,12 +78,5 @@ func (a selfcheckAnnouncer) send(p *selfcheck.Problem, status, text string) {
 	}
 	// On its own: with the database hanging, the look for a maintenance window
 	// takes its time, and the checks must go on.
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				log.Printf("[SELFCHECK] notification of %s: %v", p.Key, r)
-			}
-		}()
-		a.d.Dispatch(e)
-	}()
+	bg.Go("self-check notice "+p.Key, func() { a.d.Dispatch(e) })
 }

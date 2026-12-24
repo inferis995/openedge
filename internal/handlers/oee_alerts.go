@@ -18,6 +18,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -324,6 +325,9 @@ func EvaluateAlertRules(db *sql.DB, dispatcher *notifications.Dispatcher, now ti
 			rules = append(rules, r)
 		}
 	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	rows.Close()
 	// Rules of organizations that switched OEE off are not evaluated.
 	off := modules.OrgsWithout(ctx, db, modules.OEE)
@@ -376,6 +380,10 @@ func EvaluateAlertRules(db *sql.DB, dispatcher *notifications.Dispatcher, now ti
 			if evalCondition(v, r.op, r.threshold) {
 				violations++
 			}
+		}
+		if err := dbRows.Err(); err != nil {
+			slog.Error("oee alert rule not judged", "rule", r.id, "err", err)
+			continue
 		}
 		dbRows.Close()
 

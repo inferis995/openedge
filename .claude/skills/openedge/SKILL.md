@@ -94,7 +94,7 @@ Risposta: `{id, username, role, org_id, full_name, email}`
 
 ```
 GET /health   → {"status": "ok"}
-GET /ready    → {"status": "ready", "db": "ok", "redis": "ok"}
+GET /ready    → {"status": "ready", "db": "ok", "redis": "ok", "mqtt": "ok"}
 ```
 
 ### Metriche Prometheus
@@ -1246,7 +1246,7 @@ GET /api/organizations/:id/update  # aggiornamento pending per questa org
 
 ```
 GET /health           # liveness: sempre 200 {"status":"ok","ts":...}
-GET /ready            # readiness: 200 se DB+Redis ok, 503 se non ok
+GET /ready            # readiness: 200 se DB+Redis ok ("degraded" senza broker MQTT), 503 se non ok
 GET /api/health/detailed   # diagnostica completa (richiede auth)
 ```
 

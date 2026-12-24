@@ -435,9 +435,17 @@ func (h *TenantBillingHandler) Generate(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"statements": list, "skipped_issued": skipped})
 }
 
-func statementFilter(c *gin.Context) *tenantbilling.StatementFilter {
-	return &tenantbilling.StatementFilter{SiteID: queryInt(c, "site_id"), TenantID: queryInt(c, "tenant_id"), Status: c.Query("status"),
+// statementFilter reads the filters. false: one is wrong, the answer is sent.
+func statementFilter(c *gin.Context) (*tenantbilling.StatementFilter, bool) {
+	f := &tenantbilling.StatementFilter{SiteID: queryInt(c, "site_id"), TenantID: queryInt(c, "tenant_id"), Status: c.Query("status"),
 		Kind: c.Query("kind"), From: c.Query("from"), To: c.Query("to")}
+	for name, v := range map[string]string{"from": f.From, "to": f.To} {
+		if _, err := time.Parse(time.DateOnly, v); v != "" && err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": name + " must be a date, YYYY-MM-DD"})
+			return nil, false
+		}
+	}
+	return f, true
 }
 
 // ListStatements GET /api/tenant-billing/statements?site_id=&tenant_id=&status=&kind=&from=&to=.
@@ -446,7 +454,11 @@ func (h *TenantBillingHandler) ListStatements(c *gin.Context) {
 	if !ok {
 		return
 	}
-	list, err := h.store().ListStatements(c.Request.Context(), org, statementFilter(c))
+	f, ok := statementFilter(c)
+	if !ok {
+		return
+	}
+	list, err := h.store().ListStatements(c.Request.Context(), org, f)
 	if err != nil {
 		h.fail(c, err)
 		return
@@ -462,7 +474,10 @@ func (h *TenantBillingHandler) ExportCSV(c *gin.Context) {
 	if !ok {
 		return
 	}
-	f := statementFilter(c)
+	f, ok := statementFilter(c)
+	if !ok {
+		return
+	}
 	if f.Status == "" {
 		f.Status = tenantbilling.StatusIssued
 	}

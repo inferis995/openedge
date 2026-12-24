@@ -9,11 +9,13 @@ import (
 	"log"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/lib/pq"
 
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 )
 
 // ── Policies ────────────────────────────────────────────────────────────
@@ -174,6 +176,9 @@ func (s *Service) policyFor(ctx context.Context, e *event) *alarms.EscalationPol
 			return p
 		}
 	}
+	if err := rows.Err(); err != nil {
+		log.Printf("[ALARM-WF] the escalation policy of alarm %d: %v", e.ID, err)
+	}
 	return nil
 }
 
@@ -240,6 +245,9 @@ func (s *Service) escalate(ctx context.Context) {
 		if rows.Scan(&d.event, &d.org, &d.policy, &d.start, &d.done.Cycle, &d.done.Level) == nil {
 			list = append(list, d)
 		}
+	}
+	if err := rows.Err(); err != nil {
+		log.Printf("[ALARM-WF] escalations due: %v", err)
 	}
 	_ = rows.Close()
 	var jobs []sendJob
@@ -354,22 +362,32 @@ func (s *Service) send(ctx context.Context, j sendJob) {
 	msg := s.message(ctx, j)
 	if s.Notify != nil {
 		sctx, cancel := context.WithTimeout(ctx, time.Minute)
+		// At the same time: a mail relay that does not answer must not use up
+		// the time of the others.
+		var mu sync.Mutex
+		var wg sync.WaitGroup
+		send := func(prefix string, fn func() error) {
+			wg.Add(1)
+			bg.Go("alarm escalation", func() {
+				defer wg.Done()
+				if err := fn(); err != nil {
+					mu.Lock()
+					rc.Errors = append(rc.Errors, prefix+err.Error())
+					mu.Unlock()
+				}
+			})
+		}
 		if len(rc.Emails) > 0 {
-			if err := s.Notify.Email(sctx, rc.Emails, msg.Subject, msg.Body); err != nil {
-				rc.Errors = append(rc.Errors, "email: "+err.Error())
-			}
+			send("email: ", func() error { return s.Notify.Email(sctx, rc.Emails, msg.Subject, msg.Body) })
 		}
 		if len(rc.Channels) > 0 {
-			if err := s.Notify.Channels(sctx, rc.Channels, &msg); err != nil {
-				rc.Errors = append(rc.Errors, err.Error())
-			}
+			send("", func() error { return s.Notify.Channels(sctx, rc.Channels, &msg) })
 		}
 		// The users reached by email also get it on their phones.
 		if len(userIDs) > 0 {
-			if err := s.Notify.Push(sctx, userIDs, &msg); err != nil {
-				rc.Errors = append(rc.Errors, "push: "+err.Error())
-			}
+			send("push: ", func() error { return s.Notify.Push(sctx, userIDs, &msg) })
 		}
+		wg.Wait()
 		cancel()
 	}
 	st := j.e.occ().State()

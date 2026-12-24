@@ -13,6 +13,7 @@ import (
 	paho "github.com/eclipse/paho.mqtt.golang"
 	"github.com/gin-gonic/gin"
 
+	"github.com/ralph/industrial-edge-middleware/internal/crypto"
 	"github.com/ralph/industrial-edge-middleware/internal/mqtt"
 )
 
@@ -61,6 +62,10 @@ func (h *SystemHandler) TestMQTTBroker(c *gin.Context) {
 		}
 		_ = h.db.QueryRowContext(c.Request.Context(),
 			`SELECT value FROM global_settings WHERE key = $1`, key).Scan(&req.Password)
+		// Stored encrypted: the platform's own connection decrypts it too.
+		if plain, err := crypto.Decrypt(req.Password); err == nil {
+			req.Password = plain
+		}
 	}
 	c.JSON(http.StatusOK, probeBroker(c.Request.Context(), req))
 }

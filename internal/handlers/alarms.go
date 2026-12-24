@@ -185,6 +185,10 @@ func (h *AlarmHandler) GetGatewayAlarmCounts(c *gin.Context) {
 			countsInt[tagID] = count
 		}
 	}
+	if err := rows.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to count alarms"})
+		return
+	}
 
 	c.JSON(http.StatusOK, countsInt)
 }
@@ -239,6 +243,10 @@ func (h *AlarmHandler) GetAllAlarmCounts(c *gin.Context) {
 		if err := rows.Scan(&tagID, &count); err == nil {
 			countsInt[tagID] = count
 		}
+	}
+	if err := rows.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to count alarms"})
+		return
 	}
 
 	c.JSON(http.StatusOK, countsInt)
@@ -341,6 +349,10 @@ func (h *AlarmHandler) SaveTagAlarmConfig(c *gin.Context) {
 		if idRows.Scan(&id) == nil {
 			existing[id] = true
 		}
+	}
+	if err = idRows.Err(); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to read alarm definitions"})
+		return
 	}
 	_ = idRows.Close()
 	kept := []int64{}

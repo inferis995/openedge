@@ -122,7 +122,11 @@ func (h *KNXHandler) Import(c *gin.Context) {
 	}
 	ctx := c.Request.Context()
 	if req.Preview {
-		res.Existing = h.existingByAddress(ctx, gw)
+		var err error
+		if res.Existing, err = h.existingByAddress(ctx, gw); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the gateway's tags"})
+			return
+		}
 		c.JSON(http.StatusOK, res)
 		return
 	}
@@ -166,11 +170,11 @@ func wantedFromPoint(p *KNXImportPoint) (knxWanted, error) {
 }
 
 // existingByAddress maps the gateway's tags by their status address.
-func (h *KNXHandler) existingByAddress(ctx context.Context, gw int) map[string]string {
+func (h *KNXHandler) existingByAddress(ctx context.Context, gw int) (map[string]string, error) {
 	out := map[string]string{}
 	rows, err := h.db.QueryContext(ctx, `SELECT code, alias FROM tags WHERE gateway_id = $1`, gw)
 	if err != nil {
-		return out
+		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
@@ -182,13 +186,16 @@ func (h *KNXHandler) existingByAddress(ctx context.Context, gw int) map[string]s
 			out[ref.Status.String()] = alias
 		}
 	}
-	return out
+	return out, rows.Err()
 }
 
 // createTags inserts a tag per address that has none yet; an alias already
 // used on the gateway gets the address appended.
 func (h *KNXHandler) createTags(ctx context.Context, gw int, wanted []knxWanted, historize bool) (created, skipped int, err error) {
-	existing := h.existingByAddress(ctx, gw)
+	existing, err := h.existingByAddress(ctx, gw)
+	if err != nil { // not knowing what is there, the import would add it twice
+		return 0, 0, err
+	}
 	aliases := map[string]bool{}
 	for _, a := range existing {
 		aliases[strings.ToLower(a)] = true
@@ -249,7 +256,11 @@ func (h *KNXHandler) Seen(c *gin.Context) {
 		return
 	}
 	defer func() { _ = rows.Close() }()
-	tags := h.existingByAddress(ctx, gw)
+	tags, err := h.existingByAddress(ctx, gw)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to read the gateway's tags"})
+		return
+	}
 	out := []KNXSeen{}
 	for rows.Next() {
 		var s KNXSeen

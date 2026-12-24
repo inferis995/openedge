@@ -14,6 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/customfields"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 	"github.com/ralph/industrial-edge-middleware/internal/mes"
@@ -143,9 +144,9 @@ func registerMES(router *gin.Engine, database *sql.DB) {
 	}
 
 	mesRuntime.Store(rt)
-	go rt.Start(context.Background())
-	go followMachineStates(rt)
-	go runERPConnectors(st)
+	bg.Go("production orders", func() { rt.Start(context.Background()) })
+	bg.Loop(context.Background(), "machine states", func(context.Context) { followMachineStates(rt) })
+	bg.Loop(context.Background(), "erp connectors", func(context.Context) { runERPConnectors(st) })
 }
 
 // machineItem is one machine in GET /api/uns/machines.

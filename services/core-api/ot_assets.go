@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/ralph/industrial-edge-middleware/internal/assessment"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/handlers"
 	"github.com/ralph/industrial-edge-middleware/internal/middleware"
@@ -106,7 +107,7 @@ func registerOTAssets(router *gin.Engine, database *sql.DB, mqttClient *mqtt.Cli
 		otz.POST("/:id/sync-sl", h.SyncSL)
 	}
 
-	go otAssetJobs(context.Background(), database, st, h.Publish)
+	bg.Loop(context.Background(), "ot assets", func(ctx context.Context) { otAssetJobs(ctx, database, st, h.Publish) })
 }
 
 // otAssetJobs runs the inventory's periodic work.

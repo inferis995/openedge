@@ -1908,7 +1908,7 @@ func runAutoMigrations(db Execer) {
 	MigrateTenantBilling(context.Background(), db)
 	MigrateOccupancy(context.Background(), db)
 	MigrateSpecialSystems(context.Background(), db)
-
+	MigrateNotifications(context.Background(), db) // the queue of the notifications (docs/modules/ALARMS.md)
 }
 
 // migrateUNS adds what the Unified Namespace (internal/uns, docs/adr/

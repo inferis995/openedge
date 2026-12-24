@@ -151,7 +151,8 @@ esempio: un server con il database fermo o il disco pieno si teneva l'impianto.
    standby.
 2. Entro una sincronizzazione di driver-manager (pochi secondi) i driver
    partono sul nuovo server attivo; le edge box si ricollegano all'indirizzo
-   virtuale e inviano ciò che hanno bufferizzato.
+   virtuale e inviano ciò che hanno bufferizzato. I loro login MQTT ci sono
+   già: core-api tiene allineato al database il broker del proprio server.
 3. Quando il server guasto è riparato, ricostruirlo come nuovo standby:
    `deploy/ha/standby-init.sh` su di esso (i suoi vecchi dati vengono scartati
    e ricopiati dal nuovo primario). Keepalived è configurato `nopreempt`: non

@@ -15,6 +15,7 @@ import (
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
 	"github.com/ralph/industrial-edge-middleware/internal/audit/record"
 	"github.com/ralph/industrial-edge-middleware/internal/auth"
+	"github.com/ralph/industrial-edge-middleware/internal/bg"
 	"github.com/ralph/industrial-edge-middleware/internal/cluster"
 	"github.com/ralph/industrial-edge-middleware/internal/compliance/chain"
 	"github.com/ralph/industrial-edge-middleware/internal/compliance/esign"
@@ -153,8 +154,8 @@ func registerCompliance(router *gin.Engine, database *sql.DB, authService *auth.
 		hgrp.POST("/verifications", hh.AddVerification)
 	}
 
-	go runComplianceJobs(database, ret, nightFlowNode, h.AnchorDir)
-	go runHACCPMonitor(hs, nightFlowNode)
+	bg.Loop(context.Background(), "compliance", func(context.Context) { runComplianceJobs(database, ret, nightFlowNode, h.AnchorDir) })
+	bg.Loop(context.Background(), "haccp", func(context.Context) { runHACCPMonitor(hs, nightFlowNode) })
 }
 
 // active reports whether this server runs the jobs (not a standby).

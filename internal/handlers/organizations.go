@@ -3,6 +3,7 @@ package handlers
 import (
 	"database/sql"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -90,39 +91,38 @@ func (h *OrganizationsHandler) Create(c *gin.Context) {
 			return
 		}
 
-		if dynsecErr := h.dynsecClient.CreateOrgUser(mqtt.TenantScope{OrgID: org.ID, OrgName: org.Name}, mqttUser, mqttPass); dynsecErr != nil {
-			// Log but don't block org creation — MQTT creds can be re-provisioned later
-			fmt.Printf("[ORG] WARNING: failed to create MQTT user for org %d: %v\n", org.ID, dynsecErr)
-		} else {
-			// A SECOND identity, for the web UI, bound to a read-only role.
-			//
-			// The one above is an edge credential: its role may publish tag data,
-			// because a gateway has to. The browser must never be able to, so it
-			// gets its own client and its own role. Provisioned here so a new
-			// organization is complete on creation; GET /api/mqtt/ui-credentials
-			// provisions lazily for organizations that predate this.
-			uiUser := mqtt.OrgViewerUsername(org.ID)
-			uiPass, uiErr := mqtt.GeneratePassword()
-			if uiErr != nil {
-				c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate MQTT credentials"})
-				return
-			}
-			if viewerErr := h.dynsecClient.EnsureOrgViewer(mqtt.TenantScope{OrgID: org.ID, OrgName: org.Name}, uiUser, uiPass); viewerErr != nil {
-				// Not fatal, same as above: the credentials endpoint repairs it.
-				fmt.Printf("[ORG] WARNING: failed to create MQTT UI user for org %d: %v\n", org.ID, viewerErr)
-				uiUser, uiPass = "", ""
-			}
+		// A SECOND identity, for the web UI, bound to a read-only role.
+		//
+		// The one above is an edge credential: its role may publish tag data,
+		// because a gateway has to. The browser must never be able to, so it
+		// gets its own client and its own role.
+		uiUser := mqtt.OrgViewerUsername(org.ID)
+		uiPass, genErr := mqtt.GeneratePassword()
+		if genErr != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate MQTT credentials"})
+			return
+		}
 
-			// Store credentials so edge manager can pull them via the config API
-			if _, err := tx.ExecContext(c.Request.Context(),
-				`INSERT INTO org_mqtt_credentials (org_id, username, password, ui_username, ui_password)
-				 VALUES ($1, $2, $3, NULLIF($4,''), NULLIF($5,''))
-				 ON CONFLICT (org_id) DO UPDATE SET username = $2, password = $3,
-				     ui_username = NULLIF($4,''), ui_password = NULLIF($5,'')`,
-				org.ID, mqttUser, mqttPass, uiUser, uiPass,
-			); err != nil {
-				fmt.Printf("[ORG] WARNING: failed to store MQTT credentials for org %d: %v\n", org.ID, err)
-			}
+		// The credentials are stored whether or not the broker takes them now:
+		// an organization created while the broker is down gets its logins from
+		// the MQTTRoleReconciler as soon as it is back.
+		scope := mqtt.TenantScope{OrgID: org.ID, OrgName: org.Name}
+		if dynsecErr := h.dynsecClient.CreateOrgUser(scope, mqttUser, mqttPass); dynsecErr != nil {
+			log.Printf("[ORG] MQTT login of organization %d not on the broker yet: %v", org.ID, dynsecErr)
+		} else if viewerErr := h.dynsecClient.EnsureOrgViewer(scope, uiUser, uiPass); viewerErr != nil {
+			log.Printf("[ORG] MQTT login of organization %d's web UI not on the broker yet: %v", org.ID, viewerErr)
+		}
+
+		// Store credentials so edge manager can pull them via the config API
+		if _, err := tx.ExecContext(c.Request.Context(),
+			`INSERT INTO org_mqtt_credentials (org_id, username, password, ui_username, ui_password)
+			 VALUES ($1, $2, $3, $4, $5)
+			 ON CONFLICT (org_id) DO UPDATE SET username = $2, password = $3, ui_username = $4, ui_password = $5`,
+			org.ID, mqttUser, mqttPass, uiUser, uiPass,
+		); err != nil {
+			log.Printf("[ORG] failed to store the MQTT credentials of organization %d: %v", org.ID, err)
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to store the organization's MQTT credentials"})
+			return
 		}
 	}
 
@@ -378,6 +378,9 @@ func (h *OrganizationsHandler) getGatewayIDsForOrg(orgID int) ([]int, error) {
 			ids = append(ids, id)
 		}
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	return ids, nil
 }
 
@@ -430,7 +433,8 @@ func (h *OrganizationsHandler) Delete(c *gin.Context) {
 		mqttUser := fmt.Sprintf("org-%d", idInt)
 		if dynsecErr := h.dynsecClient.DeleteOrgUser(idInt, mqttUser); dynsecErr != nil {
 			fmt.Printf("[ORG] WARNING: failed to delete MQTT user for org %d: %v\n", idInt, dynsecErr)
-			// Continue — org_mqtt_credentials will cascade-delete with the org
+			// Continue — org_mqtt_credentials will cascade-delete with the org,
+			// and the MQTTRoleReconciler removes logins whose organization is gone.
 		}
 		// The browser's read-only login and every external system's went on
 		// working after their organization was gone: only the edge login was

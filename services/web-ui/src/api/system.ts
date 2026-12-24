@@ -168,6 +168,19 @@ export interface NotificationTestResult {
     errors: string[];
 }
 
+/** How a notification channel is doing (its queue, the last 24 hours). */
+export interface NotificationChannelStatus {
+    channel: string;
+    enabled: boolean;
+    pending: number;
+    oldest_pending_at: string | null;
+    last_sent_at: string | null;
+    last_error: string;
+    last_error_at: string | null;
+    sent_24h: number;
+    failed_24h: number;
+}
+
 export interface PublishMetrics {
     published: number;
     skipped: number;
@@ -227,6 +240,11 @@ export const systemApi = {
     testNotifications: async (): Promise<NotificationTestResult> => {
         const response = await api.post('/system/notifications/test');
         return response.data;
+    },
+
+    getNotificationStatus: async (): Promise<NotificationChannelStatus[]> => {
+        const response = await api.get('/system/notifications/status');
+        return response.data.channels ?? [];
     },
 
     // Salva i target KPI come passthrough flat — il backend valida solo

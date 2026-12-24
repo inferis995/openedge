@@ -391,7 +391,17 @@
     "sending": "Invio della prova…",
     "send_test": "Invia una prova",
     "test_ok": "Messaggio di prova consegnato su tutti i canali attivi.",
-    "test_failed": "Uno o più canali non hanno funzionato:"
+    "test_failed": "Uno o più canali non hanno funzionato:",
+    "delivery": "Consegna",
+    "delivery_desc": "Le notifiche aspettano in una coda e ogni canale ha la sua: uno lento o guasto non ferma gli altri. Un errore temporaneo viene ritentato per quattro ore.",
+    "delivery_unknown": "Lo stato della consegna non è disponibile.",
+    "delivery_ok": "Funziona",
+    "delivery_waiting": "In attesa",
+    "delivery_failing": "Non consegna",
+    "delivery_off": "Spento",
+    "delivery_counts": "Ultime 24 ore: {{sent}} inviate, {{failed}} non consegnate",
+    "delivery_last": "ultima {{when}}",
+    "delivery_pending": "In coda: {{n}}, la più vecchia {{when}}."
   },
   "kpiTargets": {
     "alarms_per_day": "Allarmi al giorno",

@@ -121,6 +121,11 @@ func encode(v interface{}) ([]byte, string) {
 	if err != nil {
 		return nil, ""
 	}
-	sum := sha256.Sum256(b)
-	return b, hex.EncodeToString(sum[:12])
+	return b, Digest(b)
+}
+
+// Digest is what uns_retained records of a published document.
+func Digest(doc []byte) string {
+	sum := sha256.Sum256(doc)
+	return hex.EncodeToString(sum[:12])
 }

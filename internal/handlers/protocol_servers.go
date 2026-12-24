@@ -211,6 +211,9 @@ func (h *ProtocolServersHandler) selection(ctx context.Context, org int, req gen
 				want[id] = true
 			}
 		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
 		_ = rows.Close()
 	}
 	return want, nil
