@@ -1610,6 +1610,7 @@ func runAutoMigrations(db Execer) {
 			log.Printf("Warning: edge agent migration: %v", err)
 		}
 	}
+	MigrateAPIKeys(context.Background(), db)
 
 	// A box's scope: what it polls besides the gateways assigned to it. See
 	// internal/edgesync/assignment.go.

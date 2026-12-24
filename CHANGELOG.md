@@ -40,6 +40,15 @@ How this file is kept (docs/development/RELEASES.md):
   goes back to the server's login
   ([docs/deploy/DEPLOYMENT.md](docs/deploy/DEPLOYMENT.md#che-cosa-può-fare-un-driver)).
 
+- **An API key opens one thing, and can end.** A key is made for a calendar, for
+  a fire or access panel, or for an edge box, and opens nothing else; it lasts
+  a year unless you say otherwise, and the organization's administrators are
+  told 14 and 2 days before. Making and revoking one is in the audit log. In
+  Settings › Security › API keys, `openedge api-keys`, and for agents
+  `list_api_keys` and `delete_api_key`. A key made through the API must now say
+  what it is for (`scopes`). The page now shows the new key, which it did not
+  ([docs/reference/API.md](docs/reference/API.md#chiavi-api)).
+
 - **The web pages have a Content Security Policy** and the usual protective
   headers: scripts only from OpenEdge itself. Imported HTML widgets keep
   working, in a frame of their own without access to the session. The

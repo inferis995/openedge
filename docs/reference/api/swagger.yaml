@@ -1,4 +1,40 @@
 definitions:
+  github_com_ralph_industrial-edge-middleware_internal_apikeys.Key:
+    properties:
+      created_at:
+        type: string
+      created_by:
+        type: string
+      edge_agent_id:
+        description: |-
+          The edge box the key was made for, 0 for the other keys and for those
+          made before boxes had an identity, which count as the only box.
+        type: integer
+      edge_agent_name:
+        type: string
+      expired:
+        type: boolean
+      expires_at:
+        description: 'nil: never'
+        type: string
+      expires_soon:
+        description: 'ExpiresSoon: the organization''s administrators are being warned.'
+        type: boolean
+      id:
+        type: integer
+      key_prefix:
+        type: string
+      last_used_at:
+        type: string
+      name:
+        type: string
+      org_id:
+        type: integer
+      scopes:
+        items:
+          type: string
+        type: array
+    type: object
   github_com_ralph_industrial-edge-middleware_internal_models.AlarmDefinition:
     properties:
       ack_comment_required:
@@ -217,6 +253,61 @@ definitions:
         type: string
       value:
         type: string
+    type: object
+  internal_handlers.APIKeyCreated:
+    properties:
+      created_at:
+        type: string
+      created_by:
+        type: string
+      edge_agent_id:
+        description: |-
+          The edge box the key was made for, 0 for the other keys and for those
+          made before boxes had an identity, which count as the only box.
+        type: integer
+      edge_agent_name:
+        type: string
+      expired:
+        type: boolean
+      expires_at:
+        description: 'nil: never'
+        type: string
+      expires_soon:
+        description: 'ExpiresSoon: the organization''s administrators are being warned.'
+        type: boolean
+      id:
+        type: integer
+      key:
+        description: 'The key itself: it is shown here and never again.'
+        type: string
+      key_prefix:
+        type: string
+      last_used_at:
+        type: string
+      name:
+        type: string
+      org_id:
+        type: integer
+      scopes:
+        items:
+          type: string
+        type: array
+    type: object
+  internal_handlers.APIKeyRequest:
+    properties:
+      expires_at:
+        description: When it stops working; without it, never.
+        type: string
+      name:
+        example: Calendario sale riunioni
+        type: string
+      scopes:
+        description: 'What it opens: edge, occupancy, special-systems.'
+        example:
+        - occupancy
+        items:
+          type: string
+        type: array
     type: object
   internal_handlers.Area:
     properties:
@@ -2359,6 +2450,95 @@ paths:
       summary: Write tag value
       tags:
       - tags
+  /organizations/{id}/api-keys:
+    get:
+      description: Without their text, which nobody can read again. The expired ones
+        are included until they are revoked.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/github_com_ralph_industrial-edge-middleware_internal_apikeys.Key'
+            type: array
+      security:
+      - BearerAuth: []
+      summary: The organization's API keys.
+      tags:
+      - API keys
+    post:
+      consumes:
+      - application/json
+      description: 'The key opens only what its scopes name: edge (an edge box: its
+        configuration, health, updates), occupancy (a calendar''s bookings), special-systems
+        (the events of a fire, intrusion or access system). Its text is in the answer
+        and cannot be read again.'
+      parameters:
+      - description: Organization ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: The key
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_handlers.APIKeyRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/internal_handlers.APIKeyCreated'
+        "400":
+          description: Bad Request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Make an API key for one of the organization's machines.
+      tags:
+      - API keys
+  /organizations/{id}/api-keys/{key_id}:
+    delete:
+      description: It stops working at once, for good.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Key ID
+        in: path
+        name: key_id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Revoke an API key.
+      tags:
+      - API keys
   /system/problems:
     get:
       produces:

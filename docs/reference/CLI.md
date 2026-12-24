@@ -26,6 +26,7 @@ connessione: è il comportamento corretto, non un bug da aggirare.
 | Allarmi | `alarms list` · `alarms ack` |
 | Gateway | `gateways list` · `gateways get` · `gateways test` · `gateways lorawan` |
 | Organizzazioni | `orgs list` · `orgs get` · `orgs invite` |
+| Chiavi API | `api-keys list` · `api-keys create "Calendario sale" --scope occupancy --expires 365d` · `api-keys revoke` ([API.md](API.md#chiavi-api)) |
 | Flotta | `fleet status` · `fleet restart` · `fleet update` |
 | Analisi | `aiops summary` · `aiops anomalies` · `aiops digest` |
 | Diagnostica | `health` · `diagnostics` · `system problems` · `system schema` · `system notifications` · `system ha` |

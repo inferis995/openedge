@@ -174,7 +174,7 @@ func TestOrgAdminCannotReachAnotherTenant(t *testing.T) {
 	}{
 		{"mint the victim's API key", http.MethodPost,
 			fmt.Sprintf("/api/organizations/%d/api-keys", victim.ID),
-			map[string]string{"name": "stolen"}},
+			map[string]interface{}{"name": "stolen", "scopes": []string{"edge"}}},
 		{"list the victim's API keys", http.MethodGet,
 			fmt.Sprintf("/api/organizations/%d/api-keys", victim.ID), nil},
 		{"download the victim's edge installer", http.MethodGet,

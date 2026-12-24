@@ -39,7 +39,9 @@ modello normalizzato dei sistemi speciali di un edificio:
    Un osservatore legge i tag ogni 5 s (`OPENEDGE_SPECIAL_SYSTEMS_TICK`) sul
    server attivo e applica le regole quando il valore cambia. I tag di testo
    vanno bene: lo stato può essere una parola.
-2. **Da eventi** che il sistema (o il suo gateway) invia con una chiave API:
+2. **Da eventi** che il sistema (o il suo gateway) invia con una chiave API che
+   ha il permesso *Sistemi speciali* (`special-systems`,
+   [API.md](../reference/API.md#chiavi-api)):
 
    ```bash
    curl -X POST https://openedge.example.com/api/special-systems/ingest/centrale-a \
@@ -119,7 +121,7 @@ server MCP **non offre** comandi.
 | POST/PUT/DELETE | `/systems[/:id]`, `/points[/:id]`, `/cameras[/:id]` | amministratori |
 | POST | `/systems/:id/events` | amministratori (prova della mappatura) |
 | POST | `/systems/:id/commands/:key` | amministratori con scrittura dei tag, comandi abilitati |
-| POST | `/api/special-systems/ingest/:key` | chiave API (`X-API-Key`) |
+| POST | `/api/special-systems/ingest/:key` | chiave API `special-systems` (`X-API-Key`) |
 
 ## CLI e MCP
 

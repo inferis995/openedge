@@ -43,6 +43,39 @@ X-Organization-ID: <org_id>    # da omettere per l'amministratore globale (vede 
 ```
 
 
+## Chiavi API
+
+Le macchine (un calendario, una centrale antincendio, una scatola edge) chiamano
+OpenEdge con l'intestazione `X-API-Key` invece che con il login di una persona.
+Una chiave è di un'organizzazione, apre solo ciò per cui è fatta e può avere una
+scadenza:
+
+| Permesso | Che cosa apre |
+|---|---|
+| `occupancy` | l'invio delle prenotazioni ([OCCUPANCY.md](../modules/OCCUPANCY.md)) |
+| `special-systems` | l'invio degli eventi di una centrale ([SPECIAL_SYSTEMS.md](../modules/SPECIAL_SYSTEMS.md)) |
+| `edge` | ciò che serve a una scatola edge: la configurazione dei gateway, password comprese, lo stato e gli aggiornamenti. Il pacchetto di installazione ne crea già una, senza scadenza |
+
+```bash
+# Elenco, senza il testo delle chiavi (amministratore dell'organizzazione)
+GET /api/organizations/:id/api-keys
+
+# Nuova chiave: il testo è nel campo "key", solo in questa risposta
+POST /api/organizations/:id/api-keys
+{"name": "Calendario sale", "scopes": ["occupancy"], "expires_at": "2027-06-30T00:00:00Z"}
+
+# Revoca, immediata e definitiva
+DELETE /api/organizations/:id/api-keys/:key_id
+```
+
+La pagina è *Impostazioni › Sicurezza › Chiavi API*; dalla riga di comando
+`openedge api-keys list|create|revoke`. Gli amministratori dell'organizzazione
+ricevono un avviso (e-mail e telefono) 14 e 2 giorni prima della scadenza di una
+chiave. Per cambiarla senza fermare l'invio: crearne una nuova, metterla nel
+sistema che la usa, controllare che *Ultimo uso* si aggiorni e revocare la
+vecchia. Una chiave scaduta o revocata riceve 401, una senza il permesso 403, e
+la risposta dice perché. Creazioni e revoche sono nel registro delle attività.
+
 ## Organizzazioni e inviti
 
 ```bash

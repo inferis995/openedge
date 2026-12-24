@@ -2586,6 +2586,140 @@ const docTemplate = `{
                 }
             }
         },
+        "/organizations/{id}/api-keys": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Without their text, which nobody can read again. The expired ones are included until they are revoked.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "API keys"
+                ],
+                "summary": "The organization's API keys.",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/github_com_ralph_industrial-edge-middleware_internal_apikeys.Key"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The key opens only what its scopes name: edge (an edge box: its configuration, health, updates), occupancy (a calendar's bookings), special-systems (the events of a fire, intrusion or access system). Its text is in the answer and cannot be read again.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "API keys"
+                ],
+                "summary": "Make an API key for one of the organization's machines.",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The key",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_handlers.APIKeyRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/internal_handlers.APIKeyCreated"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/organizations/{id}/api-keys/{key_id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "It stops working at once, for good.",
+                "tags": [
+                    "API keys"
+                ],
+                "summary": "Revoke an API key.",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Organization ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Key ID",
+                        "name": "key_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/system/problems": {
             "get": {
                 "security": [
@@ -2612,6 +2746,56 @@ const docTemplate = `{
         }
     },
     "definitions": {
+        "github_com_ralph_industrial-edge-middleware_internal_apikeys.Key": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "edge_agent_id": {
+                    "description": "The edge box the key was made for, 0 for the other keys and for those\nmade before boxes had an identity, which count as the only box.",
+                    "type": "integer"
+                },
+                "edge_agent_name": {
+                    "type": "string"
+                },
+                "expired": {
+                    "type": "boolean"
+                },
+                "expires_at": {
+                    "description": "nil: never",
+                    "type": "string"
+                },
+                "expires_soon": {
+                    "description": "ExpiresSoon: the organization's administrators are being warned.",
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "key_prefix": {
+                    "type": "string"
+                },
+                "last_used_at": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "org_id": {
+                    "type": "integer"
+                },
+                "scopes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "github_com_ralph_industrial-edge-middleware_internal_models.AlarmDefinition": {
             "type": "object",
             "properties": {
@@ -2899,6 +3083,83 @@ const docTemplate = `{
                 },
                 "value": {
                     "type": "string"
+                }
+            }
+        },
+        "internal_handlers.APIKeyCreated": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "edge_agent_id": {
+                    "description": "The edge box the key was made for, 0 for the other keys and for those\nmade before boxes had an identity, which count as the only box.",
+                    "type": "integer"
+                },
+                "edge_agent_name": {
+                    "type": "string"
+                },
+                "expired": {
+                    "type": "boolean"
+                },
+                "expires_at": {
+                    "description": "nil: never",
+                    "type": "string"
+                },
+                "expires_soon": {
+                    "description": "ExpiresSoon: the organization's administrators are being warned.",
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "key": {
+                    "description": "The key itself: it is shown here and never again.",
+                    "type": "string"
+                },
+                "key_prefix": {
+                    "type": "string"
+                },
+                "last_used_at": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "org_id": {
+                    "type": "integer"
+                },
+                "scopes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "internal_handlers.APIKeyRequest": {
+            "type": "object",
+            "properties": {
+                "expires_at": {
+                    "description": "When it stops working; without it, never.",
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string",
+                    "example": "Calendario sale riunioni"
+                },
+                "scopes": {
+                    "description": "What it opens: edge, occupancy, special-systems.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "example": [
+                        "occupancy"
+                    ]
                 }
             }
         },

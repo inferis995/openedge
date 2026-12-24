@@ -1092,6 +1092,7 @@ func buildClassicTools() []mcpTool {
 	tools = append(tools, shiftLogTools()...)
 	tools = append(tools, protocolServerTools()...)
 	tools = append(tools, serverStateTools()...)
+	tools = append(tools, apiKeyTools()...)
 	for i := range tools {
 		tools[i].Annotations = annotateTool(tools[i].Name)
 		addOrgArg(&tools[i])
@@ -1447,6 +1448,9 @@ func (s *mcpServer) runTool(name string, args map[string]interface{}) (string, e
 		return out, err
 	}
 	if out, ok, err := s.serverStateTool(name, args); ok {
+		return out, err
+	}
+	if out, ok, err := s.apiKeyTool(name, args); ok {
 		return out, err
 	}
 	switch name {

@@ -472,6 +472,12 @@ Invia solo i valori di quell'organizzazione (eventualmente solo alcuni siti) al 
 `{"tag","tag_id","v","ts","q","unit"}` su `prefisso/sito/area/gateway/tag`; solo in uscita. Da preferire al Cloud Sync
 globale (che inoltra tutto il server) su server condivisi; sui SaaS impostare `mqtt_forward_block_private=true`.
 
+**Chiavi API delle macchine** (calendari, centrali antincendio/antintrusione): Impostazioni → Sicurezza → Chiavi API, o
+`openedge --org <id> api-keys create "Calendario sale" --scope occupancy --expires 365d` (`special-systems` per una centrale).
+Una chiave per sistema, con il solo permesso che serve e una scadenza; il testo è mostrato una volta sola. Quella di una
+scatola edge (`edge`) la crea il pacchetto di installazione e non scade: legge le password dei gateway, non usarla per altro.
+Gli amministratori sono avvisati 14 e 2 giorni prima della fine: crea la nuova, sostituiscila nel sistema, poi `api-keys revoke`.
+
 **Connessioni in uscita** (connettori ERP/SAP, pull AODB, webhook, Slack/Teams, InfluxDB): mai loopback, link-local e
 metadati cloud (169.254.169.254); reti private solo se `outbound_block_private` è falso (default on-prem: falso; i compose
 VPS/Coolify impostano `OPENEDGE_OUTBOUND_BLOCK_PRIVATE=true`). Eccezioni dell'operatore: `OPENEDGE_OUTBOUND_ALLOW`

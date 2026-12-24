@@ -22,6 +22,7 @@ import (
 	_ "github.com/ralph/industrial-edge-middleware/docs/reference/api"
 	"github.com/ralph/industrial-edge-middleware/internal/alarms"
 	"github.com/ralph/industrial-edge-middleware/internal/alarms/workflow"
+	"github.com/ralph/industrial-edge-middleware/internal/apikeys"
 	"github.com/ralph/industrial-edge-middleware/internal/audit"
 	"github.com/ralph/industrial-edge-middleware/internal/audit/record"
 	"github.com/ralph/industrial-edge-middleware/internal/auth"
@@ -1374,6 +1375,9 @@ func main() {
 		// Tenant billing, occupancy, special systems (docs/modules/TENANT_BILLING.md,
 		// OCCUPANCY.md, SPECIAL_SYSTEMS.md).
 		registerTenantsOccupancySpecial(router, database, haNode)
+		go runJob(database, haNode, "api-keys", envDuration("OPENEDGE_API_KEYS_TICK", time.Hour), func(ctx context.Context) {
+			warnOfExpiringKeys(ctx, database)
+		})
 		// Bulk engineering: templates, EDE, Project Haystack (docs/modules/ENGINEERING.md).
 		registerEngineering(router, database, mqttClient)
 		// Shift logbook and sequence of events (docs/modules/SHIFT_LOG.md, docs/modules/SOE.md).
@@ -1570,7 +1574,7 @@ func main() {
 		// Edge managers call this on startup to get their gateway config + MQTT creds.
 		edgeConfigHandler := handlers.NewEdgeConfigHandler(database)
 		edge := api.Group("/edge")
-		edge.Use(middleware.RequireAPIKey(database))
+		edge.Use(middleware.RequireAPIKey(database, apikeys.Edge))
 		{
 			edge.GET("/config", edgeConfigHandler.Get)
 		}
@@ -1644,7 +1648,7 @@ func main() {
 		// to every box that ever ran, which is why no installation has ever
 		// shown a heartbeat or picked up an OTA update.
 		edgeUpdate := api.Group("/edge")
-		edgeUpdate.Use(middleware.RequireAPIKey(database))
+		edgeUpdate.Use(middleware.RequireAPIKey(database, apikeys.Edge))
 		{
 			edgeUpdate.GET("/update-check", updatesH.EdgeUpdateCheck)
 			edgeUpdate.POST("/update-status", updatesH.EdgeUpdateStatus)
