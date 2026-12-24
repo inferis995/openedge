@@ -140,11 +140,11 @@ const timesInTen = (p: number) => Math.min(9, Math.max(1, Math.round(p * 10)));
 export function tell(kind: 'reach' | 'total', o: Outlook, unit: string, t: TFunction, lang: string, now: number): Told {
     const n = (v?: number) => amount(v, unit, lang);
     if (o.state === 'learning') {
-        const why = o.reason === 'no_data' ? t('outlook.why_no_data')
+        const why = o.reason === 'no_data' ? t(o.period_end ? 'outlook.why_not_measured' : 'outlook.why_no_data')
             : o.reason === 'changed' ? t('outlook.why_changed')
                 : o.reason === 'stale' ? t(o.at ? 'outlook.why_stale' : 'outlook.why_stale_unknown', { when: o.at && dayText(o.at, lang, now) })
                     : t('outlook.why_short_history', { needed: o.needed_days ?? 3, count: Math.floor(o.history_days) });
-        const stopped = o.reason === 'stale' || o.reason === 'changed';
+        const stopped = o.reason === 'stale' || o.reason === 'changed' || (o.reason === 'no_data' && !!o.period_end);
         return { headline: t(stopped ? 'outlook.no_answer' : 'outlook.learning'), details: [why], tone: 'quiet' };
     }
     return kind === 'total' ? tellTotal(o, n, t, lang, now) : tellReach(o, n, t, lang, now);
@@ -187,11 +187,11 @@ function tellTotal(o: Outlook, n: (v?: number) => string, t: TFunction, lang: st
     const over = o.state === 'reached' || o.state === 'expected';
     const ended = isOver(o);
     const round = rounded(o);
-    if (ended) details.push(t('outlook.ended'));
+    if (ended) details.push(t(o.partial ? 'outlook.ended_partial' : 'outlook.ended'));
     if (o.q10 !== undefined && o.q90 !== undefined && o.q90 > o.q10) details.push(t('outlook.between_amounts', { from: n(round(o.q10)), to: n(round(o.q90)) }));
     if (o.target !== undefined) {
         const target = n(o.target);
-        if (ended) details.push(t(o.state === 'reached' ? 'outlook.ended_over' : 'outlook.ended_within', { target }));
+        if (ended) details.push(t(o.state === 'reached' ? 'outlook.ended_over' : o.partial ? 'outlook.ended_unknown' : 'outlook.ended_within', { target }));
         else if (o.state === 'reached') details.push(t('outlook.over_already', { target }));
         else if (o.state === 'expected') details.push(o.p50 ? t('outlook.over_on', { target, day: dayText(o.p50, lang, now) }) : t('outlook.over', { target }));
         else if (o.state === 'unlikely') details.push(t('outlook.over_maybe', { target, count: timesInTen(o.probability ?? 0) }));
@@ -203,15 +203,16 @@ function tellTotal(o: Outlook, n: (v?: number) => string, t: TFunction, lang: st
         details.push(t('outlook.previous', { value: n(o.previous) })
             + (change !== undefined && Math.abs(change) < 1000 ? ` (${change >= 0 ? '+' : '−'}${Math.abs(change).toLocaleString(lang, { maximumFractionDigits: 0 })}%)` : ''));
     }
-    if (o.partial) details.push(t('outlook.partial'));
-    return { headline: o.q50 !== undefined && !ended ? `≈ ${n(round(o.q50))}` : n(o.current), details, tone: over && o.target !== undefined ? 'attention' : 'plain' };
+    if (o.partial && !ended) details.push(t('outlook.partial'));
+    const final = o.partial ? t('outlook.at_least', { value: n(o.current) }) : n(o.current);
+    return { headline: o.q50 !== undefined && !ended ? `≈ ${n(round(o.q50))}` : final, details, tone: over && o.target !== undefined ? 'attention' : 'plain' };
 }
 
 /** Why an answer may be believed, or not: the error it made on the past. */
 export function trustText(o: Outlook, t: TFunction, lang: string): string {
     const parts = [t('outlook.history', { count: Math.round(o.history_days) })];
     if (o.typical_error !== undefined && o.tests) {
-        parts.unshift(t('outlook.error', { error: (o.typical_error * 100).toLocaleString(lang, { maximumFractionDigits: 0 }), count: o.tests }));
+        parts.unshift(t('outlook.error', { error: o.typical_error < 0.01 ? '<1' : (o.typical_error * 100).toLocaleString(lang, { maximumFractionDigits: 0 }), count: o.tests }));
     }
     return parts.join(' · ');
 }

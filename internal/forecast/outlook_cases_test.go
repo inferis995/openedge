@@ -72,6 +72,35 @@ func TestTotalOfAPeriodThatIsOver(t *testing.T) {
 	}
 }
 
+// What nobody measured is not zero: a period without readings has no total, and
+// one with some of them missing cannot be said to be under a limit.
+func TestTotalOfAPeriodNobodyMeasured(t *testing.T) {
+	month := func(m time.Month, budget float64) TotalQuery {
+		return TotalQuery{From: time.Date(2026, m, 1, 0, 0, 0, 0, rome), To: time.Date(2026, m+1, 1, 0, 0, 0, 0, rome), Budget: &budget}
+	}
+	// Read since the middle of September.
+	d := Days{First: time.Date(2026, 9, 16, 0, 0, 0, 0, rome), Loc: rome, Now: outlookNow, Today: 55, Until: outlookNow}
+	for i := 0; d.First.AddDate(0, 0, i).Before(outlookNow.Add(-24 * time.Hour)); i++ {
+		d.Totals = append(d.Totals, 100)
+	}
+	h := Hours{Start: d.First, Counter: true, Loc: rome, Now: outlookNow}
+	for i, n := 0, int(outlookNow.Sub(d.First).Hours()); i < n; i++ {
+		h.Values = append(h.Values, float64(i)*100/24)
+	}
+	for name, total := range map[string]func(TotalQuery) Outlook{"days": d.Total, "hours": h.Total} {
+		if o := total(month(8, 3200)); o.State != OutlookLearning || o.Reason != ReasonNoData || o.Trust != "" || o.Current != nil || o.PeriodEnd == nil {
+			t.Errorf("%s: August, never read: %s %s, %v, trust %q", name, o.State, o.Reason, o.Current, o.Trust)
+		}
+		if o := total(month(9, 3200)); o.State != OutlookEstimated || !o.Partial || o.Trust != TrustLow || o.Probability != nil || math.Abs(*o.Current-1500) > 10 {
+			t.Errorf("%s: half of September: %s, partial %v, trust %q, %v", name, o.State, o.Partial, o.Trust, *o.Current)
+		}
+		// Over is over, whatever is missing.
+		if o := total(month(9, 1000)); o.State != OutlookReached {
+			t.Errorf("%s: half of September over the limit: %s", name, o.State)
+		}
+	}
+}
+
 // A furnace on six hours a week draws two hundred times the standby: that is
 // what it uses, not a fault of the counter. A counter replaced is.
 func TestHeavyHoursAndReplacedCounters(t *testing.T) {

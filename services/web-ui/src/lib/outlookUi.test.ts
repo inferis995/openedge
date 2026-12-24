@@ -59,6 +59,12 @@ describe('an answer in words', () => {
         const over: Outlook = { ...base, state: 'not_expected', q10: 3000, q50: 3000, q90: 3000, current: 3000, target: 3200, at: after(-18), period_end: after(-18) };
         expect(tell('total', over, 'kWh', t, 'en', now)).toEqual({ headline: '3,000 kWh', tone: 'plain', details: ['ended', 'ended_within(3,200 kWh)'] });
     });
+    it('does not call zero, or under a limit, what nobody measured', () => {
+        const end = { period_end: '2025-09-30T22:00:00Z', at: '2025-09-30T22:00:00Z', target: 3200 };
+        expect(tell('total', { ...base, state: 'learning', reason: 'no_data', ...end }, 'kWh', t, 'en', now)).toEqual({ headline: 'no_answer', tone: 'quiet', details: ['why_not_measured'] });
+        const part: Outlook = { ...base, state: 'estimated', partial: true, current: 1500, q10: 1500, q50: 1500, q90: 1500, ...end };
+        expect(tell('total', part, 'kWh', t, 'en', now)).toEqual({ headline: 'at_least(1,500 kWh)', tone: 'plain', details: ['ended_partial', 'ended_unknown(3,200 kWh)'] });
+    });
     it('says that the readings stopped, and when if it knows', () => {
         expect(tell('reach', { ...base, state: 'learning', reason: 'stale', at: after(-10) }, '', t, 'it', now)).toEqual({ headline: 'no_answer', details: ['why_stale(8 nov)'], tone: 'quiet' });
         expect(tell('reach', { ...base, state: 'learning', reason: 'stale' }, '', t, 'it', now).details[0]).toContain('why_stale_unknown');
@@ -71,6 +77,7 @@ describe('an answer in words', () => {
     });
     it('says how far it can be trusted', () => {
         expect(trustText({ ...base, typical_error: 0.123, tests: 20 }, t, 'it')).toBe('error(12|20) · history(60)');
+        expect(trustText({ ...base, typical_error: 0.004, tests: 20 }, t, 'it')).toBe('error(<1|20) · history(60)');
     });
     it('uses the digits a number deserves', () => {
         expect([1234.5, 12.345, 1.234, 0.01234, 0].map(v => amount(v, '', 'en'))).toEqual(['1,235', '12.3', '1.23', '0.012', '0']);

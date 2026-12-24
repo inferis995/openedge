@@ -288,8 +288,8 @@ Le risposte possibili:
 | `not_expected` | non previsto; `reason`: `stable` (oscilla senza tendenza), `away` (va dall'altra parte), `beyond` (non entro `look_ahead_days`) |
 | `recurrent` | ci arriva di continuo (`every_days`): una data non vorrebbe dire niente |
 | `reached` | c'è già; per un totale: limite già superato |
-| `estimated` | un totale senza limite da confrontare |
-| `learning` | nessuna previsione; `reason`: `short_history` (servono `needed_days` giorni di storia in tutto, almeno 3, e ce ne sono `history_days`), `stale` (le letture si sono fermate: `at` è l'ultima), `no_data` (storico vuoto), `changed` (il tag è cambiato e la domanda non gli si adatta più) |
+| `estimated` | un totale senza limite da confrontare, o un periodo concluso a cui mancano letture: non si può dire che sia rimasto sotto il limite |
+| `learning` | nessuna previsione; `reason`: `short_history` (servono `needed_days` giorni di storia in tutto, almeno 3, e ce ne sono `history_days`), `stale` (le letture si sono fermate: `at` è l'ultima), `no_data` (storico vuoto, o nessuna lettura in un periodo già concluso: non è zero), `changed` (il tag è cambiato e la domanda non gli si adatta più) |
 
 Con `reason: paused`, accanto a qualsiasi stato, l'ordine è in pausa: la data
 vale se riparte adesso.

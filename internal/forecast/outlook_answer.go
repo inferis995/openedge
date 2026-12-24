@@ -247,10 +247,15 @@ func (h *Hours) Total(q TotalQuery) Outlook {
 	}
 	until := earlier(q.To, p.end)
 	soFar, seen := sum(q.From, until)
+	if seen == 0 && !q.To.After(p.end) {
+		return p.unmeasured(q)
+	}
 	o := p.total(q, counted{amount: soFar, from: math.Max(0, q.From.Sub(p.end).Hours())}, h.Now)
 	// A counter's first reading has nothing to be compared with, and a period
 	// may begin within an hour.
-	o.Partial = until.Sub(q.From).Hours()-seen > hoursPerDay
+	if all := until.Sub(q.From).Hours(); all-seen > hoursPerDay {
+		o.incomplete(seen / all)
+	}
 	o.Past = countUp(q.From, until, p.all, at)
 	from, to := periodBefore(q)
 	if before, seen := sum(from, to); seen >= 0.95*to.Sub(from).Hours() {
@@ -280,6 +285,9 @@ func (d *Days) Total(q TotalQuery) Outlook {
 	}
 	until := earlier(q.To, p.end)
 	soFar, seen := sum(q.From, until)
+	if seen == 0 && !q.To.After(p.end) {
+		return p.unmeasured(q)
+	}
 	o := counted{amount: soFar, from: math.Max(0, q.From.Sub(p.end).Hours())}
 	lt := d.Now.In(d.Loc)
 	today := time.Date(lt.Year(), lt.Month(), lt.Day(), 0, 0, 0, 0, d.Loc)
@@ -295,7 +303,9 @@ func (d *Days) Total(q TotalQuery) Outlook {
 		o.since = math.Max(0, q.From.Sub(p.end).Hours())
 	}
 	a := p.total(q, o, d.Now)
-	a.Partial = until.After(q.From) && seen < days(q.From, until)
+	if all := days(q.From, until); until.After(q.From) && seen < all {
+		a.incomplete(seen / all)
+	}
 	a.Past = countUp(q.From, until, d.Totals, at)
 	if n := len(a.Ahead); n > 0 && o.from > 0 && a.Current != nil {
 		if len(a.Past) == 0 {
@@ -308,6 +318,31 @@ func (d *Days) Total(q TotalQuery) Outlook {
 		a.Previous = &before
 	}
 	return a
+}
+
+// unmeasured: a period that is over and has no readings. Nobody knows its
+// total, which is not zero.
+func (p *past) unmeasured(q TotalQuery) Outlook {
+	o := *learning(ReasonNoData, p.usable(), nil)
+	o.Target, o.PeriodStart, o.PeriodEnd = q.Budget, ptrTo(q.From), ptrTo(q.To)
+	return o
+}
+
+// incomplete: only a share of the period so far has readings, and the true
+// total is higher. Of a period that is over nothing can make up for them: it is
+// not said to be under its limit.
+func (o *Outlook) incomplete(share float64) {
+	o.Partial = true
+	switch {
+	case o.State == OutlookLearning:
+	case share < 0.9:
+		o.Trust = TrustLow
+	case o.Trust == TrustHigh:
+		o.Trust = TrustMedium
+	}
+	if len(o.Ahead) == 0 && o.State == OutlookNotExpected {
+		o.State, o.Probability = OutlookEstimated, nil
+	}
 }
 
 func earlier(a, b time.Time) time.Time {

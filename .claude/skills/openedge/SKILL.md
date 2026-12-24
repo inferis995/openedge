@@ -637,7 +637,7 @@ Come presentare `answer`:
 | `recurrent` | «ci arriva ogni `every_days` giorni»: nessuna data |
 | `reached` | c'è già; per un totale, limite già superato |
 | `estimated` | il totale `q50`, tra `q10` e `q90` |
-| `learning` | **non** è una previsione. `reason`: `short_history` = servono `needed_days` giorni di storia in tutto e ce ne sono `history_days`; `stale` = le letture si sono fermate (`at`): aspettare non serve, controllare dispositivo o gateway; `no_data` = storico vuoto; `changed` = il tag è cambiato, domanda da rifare |
+| `learning` | **non** è una previsione. `reason`: `short_history` = servono `needed_days` giorni di storia in tutto e ce ne sono `history_days`; `stale` = le letture si sono fermate (`at`): aspettare non serve, controllare dispositivo o gateway; `no_data` = storico vuoto, o nessuna lettura in un periodo concluso (non è zero); `changed` = il tag è cambiato, domanda da rifare |
 
 Dire sempre la fiducia (`trust`: `high`, `medium`, `low`) e, se c'è,
 `typical_error`: è l'errore misurato sul passato. Con `low` la data è solo

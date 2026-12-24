@@ -87,6 +87,9 @@ func answerText(kind string, o *outlookOut, unit string) string {
 func learningText(o *outlookOut) string {
 	switch o.Reason {
 	case "no_data":
+		if o.PeriodEnd != nil {
+			return "no answer: the period has no readings"
+		}
 		return "still learning: no values in the history yet"
 	case "stale":
 		if o.At == nil {
@@ -137,9 +140,18 @@ func (o *outlookOut) over() bool {
 func totalText(o *outlookOut, unit string) string {
 	if o.over() {
 		s := amountText(o.Current, unit) + " in all: the period is over"
-		if o.Target != nil {
-			limit := map[bool]string{true: "over", false: "under"}[o.State == "reached"]
-			s += ", " + limit + " the limit of " + amountText(o.Target, unit)
+		if o.Partial {
+			s = "at least " + amountText(o.Current, unit) + ": the period is over"
+		}
+		limit := " the limit of " + amountText(o.Target, unit)
+		switch {
+		case o.Target == nil:
+		case o.State == "reached":
+			s += ", over" + limit
+		case o.Partial:
+			s += ", nobody can say if under" + limit
+		default:
+			s += ", under" + limit
 		}
 		return s
 	}

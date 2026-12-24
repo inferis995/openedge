@@ -8,9 +8,9 @@ import (
 
 const answerHelp = "An answer's state: expected (p50 is the likely date, between p10 and p90 8 times in 10), unlikely (probability), " +
 	"not_expected (reason: stable, away = going the other way, beyond = not within look_ahead_days), recurrent (it gets there " +
-	"regularly, every_days: no date to give), reached, estimated (a total with no limit), learning (NOT a prediction; reason: " +
+	"regularly, every_days: no date to give), reached, estimated (a total with no limit, or a period over with readings missing that nobody can say is under it), learning (NOT a prediction; reason: " +
 	"short_history = it takes needed_days of history in all and there are history_days; stale = the readings stopped at `at`: waiting " +
-	"does not help, the device or the gateway is to be checked; no_data = nothing recorded; changed = the tag no longer fits the question). " +
+	"does not help, the device or the gateway is to be checked; no_data = nothing recorded (for a period: nothing in it, which is not zero); changed = the tag no longer fits the question). " +
 	"reason paused, with any state: the order is on hold and the date holds only if it starts again now. For totals q50 is the likely " +
 	"amount at period_end, between q10 and q90; current is what is measured so far (none for a period still to start; the final total when " +
 	"`at` is period_end), previous the period before, partial = part of the period has no readings and the true total is higher. trust (high, medium, low) and typical_error come from trying the same calculation on the past: " +
