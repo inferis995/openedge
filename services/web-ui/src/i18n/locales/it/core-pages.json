@@ -70,7 +70,8 @@
         "alarm": {
             "title_n": "Allarme #{{id}}",
             "load_error": "L'allarme non è stato caricato",
-            "details": "Dettagli"
+            "details": "Dettagli",
+            "title": "Allarme"
         }
     },
     "driverCatalog": {
@@ -200,12 +201,9 @@
         "window_counter_hint": "Su quanto tempo misurare l'avanzamento, ad esempio 1h.",
         "counter_max": "Valore massimo del contatore",
         "counter_max_hint": "Dove riparte da zero, ad esempio 65535 per un registro a 16 bit.",
-        "generated": "Espressione generata",
         "incomplete": "Completa i campi per vedere quanto vale adesso.",
         "testing": "Calcolo sui valori di adesso",
-        "now": "Adesso vale {{value}}",
         "apply": "Usa questa espressione",
-        "rule_intro": "La regola scatta quando il tag supera la soglia e ci resta per il tempo indicato.",
         "rule_tag": "Tag",
         "rule_op": "Condizione",
         "op_gt": "maggiore di",
@@ -217,9 +215,6 @@
         "duration_hint": "30s, 5m, 1h; 0 per subito",
         "hysteresis": "Margine di rientro",
         "hysteresis_hint": "La regola rientra quando il valore torna oltre la soglia di questo margine: evita allarmi che si aprono e chiudono di continuo.",
-        "rule_sentence": "Scatta quando {{condition}} per {{duration}}.",
-        "rule_clears": "Rientra quando {{clear}}.",
-        "at_once": "un istante",
         "waiting": "Espressione valida. Il valore comparirà quando i tag che legge ne avranno uno.",
         "fires_after": "Scatta se dura almeno {{duration}}.",
         "fires_at_once": "Scatta subito.",

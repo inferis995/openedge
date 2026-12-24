@@ -1,20 +1,27 @@
 // Shared pieces of the interlocks and sequences pages (docs/modules/SEQUENCES.md).
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ShieldAlert, Trash2 } from '@/components/icons';
+import { Plus, ShieldAlert, Trash2 } from '@/components/icons';
 
 import type { StepWrite } from '@/api/sequences';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { IconButton } from '@/components/ui/icon-button';
 import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Switch } from '@/components/ui/switch';
 import { TagSelect } from '@/components/mes/common';
+import { SEVERITIES } from '@/lib/sequences';
+import { cn } from '@/lib/utils';
 
-/** The banner every page of the module carries: this is not a safety system. */
+/** The notice every page of the module carries: this is not a safety system. */
 export function NotSafetyBanner() {
     const { t } = useTranslation();
     return (
-        <div className="flex items-start gap-2 rounded-md border border-status-warning/30 bg-status-warning/10 p-3 text-sm text-status-warning">
-            <ShieldAlert size={16} className="mt-0.5 shrink-0" />
-            <span>{t('sequences.not_safety')}</span>
-        </div>
+        <Alert>
+            <ShieldAlert aria-hidden />
+            <AlertDescription>{t('sequences.not_safety')}</AlertDescription>
+        </Alert>
     );
 }
 
@@ -29,17 +36,61 @@ export function WritesEditor({ value, onChange, addLabel }: { value: StepWrite[]
                     <div className="min-w-0 flex-1">
                         <TagSelect value={w.tag_id || ''} onChange={(v) => set(i, { tag_id: v === '' ? 0 : v })} />
                     </div>
-                    <Input className="w-24" type="number" value={w.value} aria-label={t('sequences.common.value')}
+                    <Input className="w-24 text-right" type="number" value={w.value} aria-label={t('sequences.common.value')}
                         onChange={(e) => set(i, { value: Number(e.target.value) })} />
-                    <Button type="button" variant="ghost" size="icon" aria-label={t('sequences.common.remove')}
-                        onClick={() => onChange(value.filter((_, j) => j !== i))}>
-                        <Trash2 size={16} />
-                    </Button>
+                    <IconButton icon={Trash2} label={t('sequences.common.remove')} className="text-muted-foreground"
+                        onClick={() => onChange(value.filter((_, j) => j !== i))} />
                 </div>
             ))}
-            <div>
-                <Button type="button" variant="outline" size="sm" onClick={() => onChange([...value, { tag_id: 0, value: 1 }])}>{addLabel}</Button>
-            </div>
+            <AddRow onClick={() => onChange([...value, { tag_id: 0, value: 1 }])}>{addLabel}</AddRow>
         </div>
     );
+}
+
+/** "Add one more" at the end of a list inside a form. */
+export function AddRow({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+    return (
+        <div>
+            <Button type="button" variant="outline" size="sm" onClick={onClick}><Plus size={16} />{children}</Button>
+        </div>
+    );
+}
+
+/** A part of a long form: its heading, one line on what it does, its fields. */
+export function FormSection({ title, hint, children, className }: { title: ReactNode; hint?: ReactNode; children: ReactNode; className?: string }) {
+    return (
+        <section className={cn('grid gap-3 border-t pt-4 first:border-t-0 first:pt-0', className)}>
+            <div>
+                <h3 className="text-base font-semibold">{title}</h3>
+                {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+            </div>
+            {children}
+        </section>
+    );
+}
+
+/** A switch with its sentence next to it: the whole line can be pressed. */
+export function SwitchLine({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode }) {
+    return (
+        <label className="flex min-h-6 items-center gap-3 text-sm">
+            <Switch checked={checked} onCheckedChange={onChange} />{children}
+        </label>
+    );
+}
+
+export function SeveritySelect({ value, onChange, id }: { value: string; onChange: (v: string) => void; id?: string }) {
+    const { t } = useTranslation();
+    return (
+        <NativeSelect className="w-full" id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+            {SEVERITIES.map((s) => <option key={s} value={s}>{t(`sequences.severity.${s}`, { defaultValue: s })}</option>)}
+        </NativeSelect>
+    );
+}
+
+/** Why Save is off: what is still to be filled in, next to the button. */
+export function MissingNote({ fields }: { fields: (string | false)[] }) {
+    const { t } = useTranslation();
+    const list = fields.filter((f): f is string => !!f);
+    if (list.length === 0) return null;
+    return <p className="text-sm text-muted-foreground sm:mr-auto sm:self-center">{t('sequences.common.missing', { fields: list.join(', ').toLowerCase() })}</p>;
 }

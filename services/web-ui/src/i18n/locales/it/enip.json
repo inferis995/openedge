@@ -14,21 +14,25 @@
         },
         "panel": {
             "button": "Tag",
-            "title": "EtherNet/IP — {{name}}",
-            "never_uploaded": "Lista dei tag mai caricata.",
-            "uploading": "Caricamento in corso…",
-            "upload_done": "{{tags}} tag caricati.",
-            "upload_error": "Caricamento fallito: {{error}}",
-            "upload": "Carica i tag",
+            "title": "Tag del controllore",
+            "never_uploaded": "La lista dei tag non è ancora stata letta",
+            "uploading": "Lettura della lista in corso",
+            "upload_error": "La lettura non è riuscita",
+            "upload": "Leggi la lista dei tag",
             "upload_hint": "Legge l'identità del dispositivo e, da un Logix, la lista dei tag (controllore e programmi) con i membri delle strutture.",
             "filter": "Cerca per nome o tipo",
-            "no_tags": "Nessun tag: carica la lista dal controllore.",
-            "leaves": "{{n}} valori, {{tags}} già tag",
+            "no_tags": "Il controllore non ha dato nessun tag",
             "import_members": "Importa i membri",
-            "make_tag": "Crea tag",
-            "is_tag": "tag",
-            "no_leaves": "Nessun valore che il driver legge (struttura senza membri noti).",
-            "imported": "{{created}} tag creati, {{skipped}} già presenti."
+            "no_leaves": "Struttura con membri sconosciuti: il driver non può leggerla.",
+            "tags_one": "{{count}} tag nel controllore",
+            "tags_other": "{{count}} tag nel controllore",
+            "product": "Prodotto",
+            "vendor": "Costruttore",
+            "revision": "Revisione",
+            "serial": "Numero di serie",
+            "col_member": "Variabile",
+            "col_type": "Tipo nel controllore",
+            "col_tag_type": "Tipo del tag"
         }
     }
 }

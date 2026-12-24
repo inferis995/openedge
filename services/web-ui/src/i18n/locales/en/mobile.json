@@ -18,10 +18,10 @@
       "hide_password": "Hide password"
     },
     "alarm": {
-      "back": "Alarms",
+      "back": "Go to the alarms",
       "not_found": "Alarm not found",
       "not_found_desc": "It may have been deleted, or it belongs to another organization.",
-      "value": "Value",
+      "value": "Value when it came up",
       "raised": "Raised",
       "cleared": "Cleared",
       "where": "Where",
@@ -31,7 +31,12 @@
       "comment_label": "Comment (optional)",
       "comment_placeholder": "What you found or did",
       "ack_named": "Acknowledge {{name}}",
-      "comment_label_required": "Comment (required)"
+      "comment_label_required": "Comment (required)",
+      "type": "Condition",
+      "type_rule": "Rule",
+      "type_fdd": "Fault diagnosis",
+      "type_ot_ids": "OT network security",
+      "still_to_ack": "It cleared by itself and still needs acknowledging."
     },
     "home": {
       "title": "Plant at a glance",
@@ -63,7 +68,7 @@
     },
     "favorites": {
       "title": "Favorites",
-      "subtitle": "The tags and machines on your mobile home, in this order.",
+      "subtitle": "The tags and machines you see first on your phone, in this order.",
       "add_tag": "Add a tag",
       "search_placeholder": "Search a tag by name or address",
       "no_match": "No tag found.",
@@ -74,7 +79,11 @@
       "move_up": "Move {{name}} up",
       "move_down": "Move {{name}} down",
       "added": "Added to favorites",
-      "save_failed": "Could not update the favorites"
+      "save_failed": "Could not update the favorites",
+      "machines_text": "To add a machine, tap its star",
+      "machines_link": "in the plant explorer",
+      "empty_desc": "Search a tag above, or star a machine in the plant explorer.",
+      "load_failed": "Your favorites were not loaded"
     },
     "push": {
       "title": "Push notifications",

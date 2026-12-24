@@ -56,7 +56,7 @@ function InsertMenu({ label, open, onOpenChange, children }: { label: string; op
                     {label} <ChevronDown className="size-4 text-muted-foreground" aria-hidden />
                 </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-[26rem] p-0" align="start">{children}</PopoverContent>
+            <PopoverContent className="w-[26rem] max-w-[calc(100vw-2rem)] p-0" align="start" collisionPadding={8}>{children}</PopoverContent>
         </Popover>
     );
 }

@@ -18,10 +18,10 @@
       "hide_password": "Nascondi la password"
     },
     "alarm": {
-      "back": "Allarmi",
+      "back": "Vai agli allarmi",
       "not_found": "Allarme non trovato",
       "not_found_desc": "Potrebbe essere stato cancellato, o appartiene a un'altra organizzazione.",
-      "value": "Valore",
+      "value": "Valore allo scatto",
       "raised": "Scattato",
       "cleared": "Rientrato",
       "where": "Dove",
@@ -31,7 +31,12 @@
       "comment_label": "Commento (facoltativo)",
       "comment_placeholder": "Cosa hai trovato o fatto",
       "ack_named": "Riconosci {{name}}",
-      "comment_label_required": "Commento (obbligatorio)"
+      "comment_label_required": "Commento (obbligatorio)",
+      "type": "Condizione",
+      "type_rule": "Regola",
+      "type_fdd": "Diagnosi guasti",
+      "type_ot_ids": "Sicurezza della rete OT",
+      "still_to_ack": "Rientrato da solo, manca la conferma."
     },
     "home": {
       "title": "L'impianto in breve",
@@ -63,7 +68,7 @@
     },
     "favorites": {
       "title": "Preferiti",
-      "subtitle": "I tag e le macchine della tua home mobile, in quest'ordine.",
+      "subtitle": "I tag e le macchine che vedi per primi sul telefono, in quest'ordine.",
       "add_tag": "Aggiungi un tag",
       "search_placeholder": "Cerca un tag per nome o indirizzo",
       "no_match": "Nessun tag trovato.",
@@ -74,7 +79,11 @@
       "move_up": "Sposta su {{name}}",
       "move_down": "Sposta giù {{name}}",
       "added": "Aggiunto ai preferiti",
-      "save_failed": "Non è stato possibile aggiornare i preferiti"
+      "save_failed": "Non è stato possibile aggiornare i preferiti",
+      "machines_text": "Per aggiungere una macchina, tocca la stella",
+      "machines_link": "nell'esploratore dell'impianto",
+      "empty_desc": "Cerca un tag qui sopra, o metti la stella a una macchina nell'esploratore dell'impianto.",
+      "load_failed": "I preferiti non sono stati caricati"
     },
     "push": {
       "title": "Notifiche push",

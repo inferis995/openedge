@@ -14,21 +14,25 @@
         },
         "panel": {
             "button": "Tags",
-            "title": "EtherNet/IP — {{name}}",
-            "never_uploaded": "The tag list was never uploaded.",
-            "uploading": "Uploading…",
-            "upload_done": "{{tags}} tags uploaded.",
-            "upload_error": "The upload failed: {{error}}",
-            "upload": "Upload the tags",
+            "title": "Controller tags",
+            "never_uploaded": "The tag list has not been read yet",
+            "uploading": "Reading the list",
+            "upload_error": "The reading failed",
+            "upload": "Read the tag list",
             "upload_hint": "Reads the device's identity and, from a Logix, its tag list (controller and programs) with the structures' members.",
             "filter": "Search by name or type",
-            "no_tags": "No tags: upload the list from the controller.",
-            "leaves": "{{n}} values, {{tags}} already tags",
+            "no_tags": "The controller gave no tag",
             "import_members": "Import the members",
-            "make_tag": "Make a tag",
-            "is_tag": "tag",
-            "no_leaves": "Nothing the driver reads (a structure with no known members).",
-            "imported": "{{created}} tags created, {{skipped}} already there."
+            "no_leaves": "A structure with unknown members: the driver cannot read it.",
+            "tags_one": "{{count}} tag in the controller",
+            "tags_other": "{{count}} tags in the controller",
+            "product": "Product",
+            "vendor": "Vendor",
+            "revision": "Revision",
+            "serial": "Serial number",
+            "col_member": "Variable",
+            "col_type": "Type in the controller",
+            "col_tag_type": "Tag type"
         }
     }
 }

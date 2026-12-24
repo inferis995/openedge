@@ -210,7 +210,7 @@ function ReasonsTab() {
     const [edit, setEdit] = useState<Partial<Reason> | null>(null);
     const refresh = () => qc.invalidateQueries({ queryKey: ['mes-reasons'] });
     const save = useMutation({
-        mutationFn: () => mesApi.saveReason(edit!),
+        mutationFn: (r: Partial<Reason>) => mesApi.saveReason(r),
         onSuccess: () => { refresh(); setEdit(null); },
         onError: (e) => showApiError(e, t('mes.downtime.reason_failed')),
     });
@@ -269,6 +269,7 @@ function ReasonsTab() {
                                     </NativeSelect>
                                 </Field>
                                 <Field label={t('vx.reasons.color')}>
+                                    {/* design-ok: the starting value of a colour the person picks */}
                                     <input type="color" className="h-9 w-20 cursor-pointer rounded-md border bg-background p-1" value={edit.color || '#94a3b8'} onChange={(e) => setEdit({ ...edit, color: e.target.value })} />
                                 </Field>
                                 <div className="flex items-center gap-3 sm:col-span-2">
@@ -294,7 +295,7 @@ function ReasonsTab() {
                     )}
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setEdit(null)}>{t('common.cancel')}</Button>
-                        <Button disabled={save.isPending || !edit?.name || !edit?.code} onClick={() => save.mutate()}>{edit?.id ? t('common.save') : t('vx.reasons.create')}</Button>
+                        <Button disabled={save.isPending || !edit?.name || !edit?.code} onClick={() => { if (edit) save.mutate(edit); }}>{edit?.id ? t('common.save') : t('vx.reasons.create')}</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

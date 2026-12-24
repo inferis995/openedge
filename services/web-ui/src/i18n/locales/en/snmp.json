@@ -31,11 +31,11 @@
             "advanced_summary": "Reply timeout, traps"
         },
         "preset": {
-            "system": "System (SNMPv2-MIB)",
-            "interfaces": "Interfaces (IF-MIB)",
-            "ups": "UPS (UPS-MIB, RFC 1628)",
-            "entity_sensor": "Sensors (ENTITY-SENSOR-MIB)",
-            "custom": "Other OIDs"
+            "system": "System",
+            "interfaces": "Network interfaces",
+            "ups": "UPS",
+            "entity_sensor": "Sensors",
+            "custom": "Other objects"
         },
         "action": {
             "raise": "raised",
@@ -44,29 +44,34 @@
         },
         "panel": {
             "button": "Objects",
-            "title": "SNMP — {{name}}",
-            "never_walked": "The agent was never walked.",
-            "walking": "Walking…",
-            "walk_done": "{{objects}} objects found.",
-            "walk_error": "The walk failed: {{error}}",
-            "walk": "Walk the agent",
+            "title": "SNMP objects",
+            "never_walked": "The device has not been scanned yet",
+            "walking": "Scanning the device",
+            "walk_error": "The scan failed",
+            "walk": "Scan the device",
             "tab_objects": "Objects",
-            "tab_traps": "Traps ({{n}})",
-            "no_objects": "No objects yet: start a walk.",
+            "tab_traps": "Traps",
+            "no_objects": "The device gave no object",
             "import_preset": "Import the useful values",
             "col_name": "Object",
             "col_value": "Value",
             "col_code": "Tag code",
             "suggested": "useful",
-            "is_tag": "tag",
-            "make_tag": "Make a tag",
-            "imported": "{{created}} tags created, {{skipped}} already there.",
-            "traps_hint": "The traps and informs received (the last 1000), with the alarm each raised or cleared.",
-            "no_traps": "No trap received.",
+            "traps_hint": "The latest received, with the alarm each raised or cleared.",
+            "no_traps": "No trap received",
             "col_time": "Received",
             "col_trap": "Trap",
-            "col_source": "From",
-            "col_alarm": "Alarm"
+            "col_source": "Sender",
+            "col_alarm": "Alarm",
+            "walk_hint": "The scan reads the device's objects (system, interfaces, UPS, sensors) and proposes the useful ones as tags.",
+            "objects_one": "{{count}} object",
+            "objects_other": "{{count}} objects",
+            "agent": "Name",
+            "descr": "Description",
+            "traps_one": "{{count}} trap received",
+            "traps_other": "{{count}} traps received",
+            "traps_empty_hint": "To receive them, set on the device the address of OpenEdge and the trap port written in the gateway.",
+            "inform": "acknowledged"
         }
     }
 }

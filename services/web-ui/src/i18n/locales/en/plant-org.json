@@ -159,7 +159,8 @@
     "filter_area": "Filter by area",
     "empty_area": "This area has no gateways yet.",
     "last_seen": "Last answer {{time}}",
-    "testing": "Testing"
+    "testing": "Testing",
+    "scan": {"last": "Read on {{time}}", "created_zero": "No tag created.", "created_one": "{{count}} tag created.", "created_other": "{{count}} tags created.", "skipped_one": "{{count}} was already there.", "skipped_other": "{{count}} were already there.", "is_tag": "Already a tag", "make_tag": "Create tag", "tags_one": "{{count}} already a tag", "tags_other": "{{count}} already tags"}
   },
   "orgInfra": {
     "key_create_failed": "Failed to create API key",

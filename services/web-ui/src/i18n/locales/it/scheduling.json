@@ -147,11 +147,12 @@
       "unscheduled": "{{subject}} non è nel piano",
       "material": "{{subject}}: materiale insufficiente all'avvio",
       "standard": "{{subject}} non ha un tempo standard: pianificata con la durata predefinita",
-      "behind": "{{subject}} doveva già iniziare ({{minutes}} min fa)",
-      "overrun": "{{subject}} finirà {{minutes}} min più tardi del previsto",
+      "behind": "{{subject}} doveva già iniziare ({{time}} fa)",
+      "overrun": "{{subject}} finirà {{time}} più tardi del previsto",
       "deviation": "{{subject}} gira su un'altra macchina rispetto al piano",
       "downtime": "{{subject}}: la macchina è ferma",
-      "new_work": "{{minutes}} fasi non sono nel piano pubblicato"
+      "new_work_one": "{{count}} fase non è nel piano pubblicato",
+      "new_work_other": "{{count}} fasi non sono nel piano pubblicato"
     },
     "health": {
       "infeasible": "Il piano pubblicato «{{name}}» non è più realizzabile",
@@ -232,8 +233,7 @@
       "counters_set_other": "{{count}} contatori",
       "counters_of": "Contatori di {{machine}}",
       "counters_help": "Con quali contatori si contano le fasi spostate su questa macchina o senza contatori propri. Se mancano, i pezzi si inseriscono a mano.",
-      "counter_max": "Valore massimo del contatore (0 = nessuno)",
-      "work_center_ph": "Es. PIEGA",
+      "work_center_ph": "Es. Piegatura",
       "counter_max_hint": "0 se il contatore non torna a zero.",
       "help_more": "Il calendario viene dai turni nel fuso del sito, meno festivi, manutenzioni e blocchi. Le macchine dello stesso centro di lavoro sono alternative per le fasi di quel centro."
     },

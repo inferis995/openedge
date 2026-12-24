@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import { Calculator, GitBranch, Pencil, Plus, Search, Trash2 } from '@/components/icons';
 
 import { calcApi, CalculatedTag, CalcRequest, CalcTrigger, DependencyGraph, formatMs, parseDuration } from '@/api/calc';
@@ -33,7 +34,7 @@ import { CalcBuilder } from '@/components/calc/ExpressionBuilder';
 import { ExpressionEditor } from '@/components/calc/ExpressionEditor';
 import { ExpressionView } from '@/components/calc/ExpressionView';
 import { FormSection } from '@/components/calc/FormSection';
-import { formatMoment } from '@/components/calc/format';
+import { formatMoment, formatPeriod } from '@/components/calc/format';
 
 interface Draft {
     alias: string;
@@ -82,7 +83,7 @@ const CalculatedTagsPage = () => {
         queryFn: calcApi.list,
         refetchInterval: 5000,
     });
-    const { data: areas = [] } = useQuery({ queryKey: ['areas'], queryFn: () => areasApi.getAll() });
+    const { data: areas = [], isSuccess: areasRead } = useQuery({ queryKey: ['areas'], queryFn: () => areasApi.getAll() });
     const { data: sites = [] } = useQuery({ queryKey: ['sites'], queryFn: () => sitesApi.getAll() });
     const siteName = useMemo(() => new Map(sites.map((s) => [s.id, s.name])), [sites]);
 
@@ -186,9 +187,11 @@ const CalculatedTagsPage = () => {
                 } },
         ] : []),
     ];
-    const pace = (c: CalculatedTag) => c.trigger === 'periodic' ? t('calcPage.every', { period: formatMs(c.period_ms) }) : t('calcPage.on_change');
+    const pace = (c: CalculatedTag) => c.trigger === 'periodic' ? t('calcPage.every', { period: formatPeriod(c.period_ms) }) : t('calcPage.on_change');
     const stateOf = (c: CalculatedTag) => !c.enabled ? <StatusBadge tone="neutral">{t('calcPage.disabled')}</StatusBadge>
         : c.status.last_error ? <StatusBadge tone="critical">{t('calcPage.in_error')}</StatusBadge> : null;
+
+    const noArea = areasRead && areas.length === 0;
 
     return (
         <div className="space-y-6">
@@ -207,8 +210,10 @@ const CalculatedTagsPage = () => {
                 <ErrorState title={t('coreTables.calc.load_error')} error={listError} onRetry={() => void refetch()} />
             ) : list.length === 0 ? (
                 <div className="rounded-lg border bg-card">
-                    <EmptyState icon={Calculator} title={t('coreTables.calc.empty_title')} description={t('coreTables.calc.empty_desc')}
-                        action={isAdmin && areas.length > 0 ? (
+                    <EmptyState icon={Calculator} title={t('coreTables.calc.empty_title')} description={t(noArea ? 'coreTables.calc.need_area' : 'coreTables.calc.empty_desc')}
+                        action={!isAdmin ? undefined : noArea ? (
+                            <Button variant="outline" asChild><Link to="/areas">{t('empty.go_areas')}</Link></Button>
+                        ) : areas.length > 0 ? (
                             <Button onClick={openCreate}>{t('coreTables.calc.empty_cta')}</Button>
                         ) : undefined} />
                 </div>
@@ -276,7 +281,7 @@ const CalculatedTagsPage = () => {
                                             {c.status.last_error && <p className="text-xs text-status-critical">{c.status.last_error}</p>}
                                             <div className="flex items-center justify-between gap-3">
                                                 <div className="min-w-0 text-xs text-muted-foreground">
-                                                    <p className="truncate">{place(c)}</p>
+                                                    <p>{place(c)}</p>
                                                     {c.enabled ? <p>{pace(c)}</p> : stateOf(c)}
                                                 </div>
                                                 <RowActions label={c.alias} actions={rowActions(c)} className="shrink-0" />
@@ -335,7 +340,7 @@ const CalculatedTagsPage = () => {
                                 </TabsContent>
                                 <TabsContent value="expression">
                                     <Field htmlFor="calc-expr" label={t('calcPage.expression')}
-                                        action={<InfoTip label={t('calcPage.expression_help_title')} className="-my-1">{t('calcPage.expression_help')}</InfoTip>}>
+                                        action={<InfoTip label={t('calcPage.expression_help_title')} className="-my-1.5 self-center">{t('calcPage.expression_help')}</InfoTip>}>
                                         <ExpressionEditor id="calc-expr" value={draft.expression} onChange={(v) => set('expression', v)}
                                             test={test} excludeTagId={editing?.tag_id} onResult={setExprOk} scope={`calc-${editing?.tag_id ?? 0}`}
                                             placeholder='integral(potenza, "15m")' />
@@ -353,7 +358,7 @@ const CalculatedTagsPage = () => {
                                         onChange={(e) => set('decimals', e.target.value)} />
                                 </Field>
                                 <Field label={t('calcPage.trigger')} htmlFor="calc-trigger" className="max-sm:col-span-2"
-                                    action={<InfoTip label={t('calcPage.trigger')} className="-my-1">{t('coreTables.calc.trigger_hint')}</InfoTip>}>
+                                    action={<InfoTip label={t('calcPage.trigger')} className="-my-1.5 self-center">{t('coreTables.calc.trigger_hint')}</InfoTip>}>
                                     <Select value={draft.trigger} onValueChange={(v) => set('trigger', v as CalcTrigger)}>
                                         <SelectTrigger id="calc-trigger"><SelectValue /></SelectTrigger>
                                         <SelectContent>
@@ -383,7 +388,7 @@ const CalculatedTagsPage = () => {
                         </FormSection>
                     </div>
                     <DialogFooter>
-                        {!valid && <p className="text-sm text-muted-foreground sm:mr-auto sm:self-center">{t('calcPage.missing', { what: missing.join(', ') })}</p>}
+                        {!valid && <p className="text-sm text-muted-foreground max-sm:order-last sm:mr-auto sm:self-center">{t('calcPage.missing', { what: missing.join(', ') })}</p>}
                         <Button variant="outline" onClick={() => setOpen(false)}>{t('common.cancel')}</Button>
                         <Button onClick={() => save.mutate()} disabled={!valid || save.isPending}>
                             {save.isPending ? t('calcPage.saving') : editing ? t('common.save') : t('common.create')}

@@ -31,11 +31,11 @@
             "advanced_summary": "Attesa risposta, trap"
         },
         "preset": {
-            "system": "Sistema (SNMPv2-MIB)",
-            "interfaces": "Interfacce (IF-MIB)",
-            "ups": "UPS (UPS-MIB, RFC 1628)",
-            "entity_sensor": "Sensori (ENTITY-SENSOR-MIB)",
-            "custom": "Altri OID"
+            "system": "Sistema",
+            "interfaces": "Interfacce di rete",
+            "ups": "UPS",
+            "entity_sensor": "Sensori",
+            "custom": "Altri oggetti"
         },
         "action": {
             "raise": "attivato",
@@ -44,29 +44,34 @@
         },
         "panel": {
             "button": "Oggetti",
-            "title": "SNMP — {{name}}",
-            "never_walked": "Agente mai scansionato.",
-            "walking": "Scansione in corso…",
-            "walk_done": "{{objects}} oggetti trovati.",
-            "walk_error": "Scansione fallita: {{error}}",
-            "walk": "Scansiona l'agente",
+            "title": "Oggetti SNMP",
+            "never_walked": "Il dispositivo non è ancora stato scansionato",
+            "walking": "Scansione del dispositivo in corso",
+            "walk_error": "La scansione non è riuscita",
+            "walk": "Scansiona il dispositivo",
             "tab_objects": "Oggetti",
-            "tab_traps": "Trap ({{n}})",
-            "no_objects": "Nessun oggetto ancora: avvia una scansione.",
+            "tab_traps": "Trap",
+            "no_objects": "Il dispositivo non ha dato nessun oggetto",
             "import_preset": "Importa i valori utili",
             "col_name": "Oggetto",
             "col_value": "Valore",
             "col_code": "Codice tag",
             "suggested": "utile",
-            "is_tag": "tag",
-            "make_tag": "Crea tag",
-            "imported": "{{created}} tag creati, {{skipped}} già presenti.",
-            "traps_hint": "Le trap e gli inform ricevuti (gli ultimi 1000), con l'allarme che hanno attivato o fatto rientrare.",
-            "no_traps": "Nessuna trap ricevuta.",
+            "traps_hint": "Le ultime arrivate, con l'allarme che hanno attivato o fatto rientrare.",
+            "no_traps": "Nessuna trap ricevuta",
             "col_time": "Ricevuta",
             "col_trap": "Trap",
-            "col_source": "Da",
-            "col_alarm": "Allarme"
+            "col_source": "Mittente",
+            "col_alarm": "Allarme",
+            "walk_hint": "La scansione legge gli oggetti del dispositivo (sistema, interfacce, UPS, sensori) e propone quelli utili come tag.",
+            "objects_one": "{{count}} oggetto",
+            "objects_other": "{{count}} oggetti",
+            "agent": "Nome",
+            "descr": "Descrizione",
+            "traps_one": "{{count}} trap ricevuta",
+            "traps_other": "{{count}} trap ricevute",
+            "traps_empty_hint": "Per riceverle, imposta sul dispositivo l'indirizzo di OpenEdge e la porta delle trap scritta nel gateway.",
+            "inform": "con conferma"
         }
     }
 }

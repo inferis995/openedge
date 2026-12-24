@@ -33,7 +33,7 @@ import { Gantt, GanttLegend, type GanttMode } from '@/components/scheduling/Gant
 import { OpDetails } from '@/components/scheduling/OpDetails';
 import { BlocksTab, MatrixTab, ResourcesTab } from '@/components/scheduling/PlanningData';
 import { CompareTab, OrdersTab, PlanKpis } from '@/components/scheduling/OrdersAndCompare';
-import { indexPlan, type Zoom } from '@/lib/scheduling/gantt';
+import { fmtDuration, indexPlan, type Zoom } from '@/lib/scheduling/gantt';
 import { showApiError, showApiSuccess } from '@/lib/api-error-handler';
 import { confirmAction } from '@/lib/confirm';
 import { cn } from '@/lib/utils';
@@ -105,7 +105,7 @@ const SchedulingPage = () => {
             return '';
         })();
         const key = c.message === 'precedence_next' ? 'precedence_next' : c.kind;
-        return t(`sched.conflict.${key}`, { defaultValue: c.message, subject, other: names.join(', '), minutes: Math.round(c.minutes ?? 0) });
+        return t(`sched.conflict.${key}`, { defaultValue: c.message, subject, other: names.join(', '), time: fmtDuration((c.minutes ?? 0) * 60), count: Math.round(c.minutes ?? 0) });
     }, [t, idx, view]);
 
     const showConflicts = useCallback((title: string, list: Conflict[]) => {

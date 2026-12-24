@@ -70,7 +70,8 @@
         "alarm": {
             "title_n": "Alarm #{{id}}",
             "load_error": "The alarm could not be loaded",
-            "details": "Details"
+            "details": "Details",
+            "title": "Alarm"
         }
     },
     "driverCatalog": {
@@ -200,12 +201,9 @@
         "window_counter_hint": "Over how long to measure the advance, for example 1h.",
         "counter_max": "Counter maximum",
         "counter_max_hint": "Where it starts again from zero, for example 65535 for a 16-bit register.",
-        "generated": "Generated expression",
         "incomplete": "Fill in the fields to see its value now.",
         "testing": "Calculating on the current values",
-        "now": "Its value now: {{value}}",
         "apply": "Use this expression",
-        "rule_intro": "The rule fires when the tag crosses the threshold and stays there for the time given.",
         "rule_tag": "Tag",
         "rule_op": "Condition",
         "op_gt": "greater than",
@@ -217,9 +215,6 @@
         "duration_hint": "30s, 5m, 1h; 0 for at once",
         "hysteresis": "Clearing margin",
         "hysteresis_hint": "The rule clears when the value is back past the threshold by this margin: no alarm opening and closing all the time.",
-        "rule_sentence": "Fires when {{condition}} for {{duration}}.",
-        "rule_clears": "Clears when {{clear}}.",
-        "at_once": "an instant",
         "waiting": "The expression is valid. Its value appears when the tags it reads have one.",
         "fires_after": "Fires if it lasts at least {{duration}}.",
         "fires_at_once": "Fires at once.",

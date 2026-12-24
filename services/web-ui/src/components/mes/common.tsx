@@ -82,7 +82,7 @@ export function Field({ label, children, hint, optional, className }: { label: R
     const control = isValidElement(children) && children.type !== Fragment ? children as ReactElement<{ id?: string }> : null;
     const id = control?.props.id ?? auto;
     return (
-        <UiField label={label} htmlFor={control ? id : undefined} hint={hint} optional={optional} className={cn('min-w-0', className)}>
+        <UiField label={label} htmlFor={control ? id : undefined} hint={hint} optional={optional} className={cn('min-w-0 grid-cols-[minmax(0,1fr)]', className)}>
             {control ? cloneElement(control, { id }) : children}
         </UiField>
     );

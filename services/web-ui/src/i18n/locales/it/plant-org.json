@@ -159,7 +159,8 @@
     "filter_area": "Filtra per area",
     "empty_area": "Questa area non ha ancora gateway.",
     "last_seen": "Ultima risposta {{time}}",
-    "testing": "Prova in corso"
+    "testing": "Prova in corso",
+    "scan": {"last": "Letto il {{time}}", "created_zero": "Nessun tag creato.", "created_one": "Creato {{count}} tag.", "created_other": "Creati {{count}} tag.", "skipped_one": "{{count}} c'era già.", "skipped_other": "{{count}} c'erano già.", "is_tag": "Già tag", "make_tag": "Crea tag", "tags_one": "{{count}} già tag", "tags_other": "{{count}} già tag"}
   },
   "orgInfra": {
     "key_create_failed": "Impossibile creare la chiave API",

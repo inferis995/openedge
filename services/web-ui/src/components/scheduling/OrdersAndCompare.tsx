@@ -127,7 +127,7 @@ export function OrdersTab({ view, canEdit, onChanged, onShow }: { view: PlanView
                                             </NativeSelect>
                                         </TableCell>
                                         <TableCell className="px-2">
-                                            <Input className="w-58 max-w-full max-sm:w-50" type="datetime-local" disabled={!canEdit} aria-label={t('sched.due')} defaultValue={o.due_at ? toLocalInput(new Date(o.due_at)) : ''}
+                                            <Input className="w-58 max-w-full max-sm:w-54" type="datetime-local" disabled={!canEdit} aria-label={t('sched.due')} defaultValue={o.due_at ? toLocalInput(new Date(o.due_at)) : ''}
                                                 onBlur={(e) => {
                                                     const v = e.target.value;
                                                     const cur = o.due_at ? toLocalInput(new Date(o.due_at)) : '';
@@ -135,7 +135,7 @@ export function OrdersTab({ view, canEdit, onChanged, onShow }: { view: PlanView
                                                 }} />
                                         </TableCell>
                                         <TableCell className="px-2">
-                                            <Input className="w-58 max-w-full max-sm:w-50" type="datetime-local" disabled={!canEdit} aria-label={t('sched.release')} defaultValue={o.release_at ? toLocalInput(new Date(o.release_at)) : ''}
+                                            <Input className="w-58 max-w-full max-sm:w-54" type="datetime-local" disabled={!canEdit} aria-label={t('sched.release')} defaultValue={o.release_at ? toLocalInput(new Date(o.release_at)) : ''}
                                                 onBlur={(e) => {
                                                     const v = e.target.value;
                                                     const cur = o.release_at ? toLocalInput(new Date(o.release_at)) : '';
@@ -268,7 +268,7 @@ export function PlanKpis({ view }: { view: PlanView }) {
             <KpiTile label={t('sched.kpi.on_time')} value={k.orders ? fmtNum(k.on_time_pct) : '–'} unit="%" period={LEVEL} help={t('sched.kpi.on_time_help')} />
             <KpiTile label={t('sched.kpi.late_orders')} value={fmtNum(k.late_orders)} unit={t('vx.panel.of', { total: fmtNum(k.orders) })} tone={k.late_orders ? 'critical' : undefined} period={k.tardiness_h > 0 ? t('sched.kpi.tardiness_short', { h: fmtNum(k.tardiness_h, 1) }) : LEVEL} />
             <KpiTile label={t('sched.kpi.placed')} value={fmtNum(k.scheduled)} unit={t('vx.panel.of', { total: fmtNum(k.ops) })} tone={k.unscheduled ? 'warning' : undefined} period={LEVEL} help={t('sched.kpi.placed_help')} />
-            <KpiTile label={t('sched.kpi.makespan')} value={k.end ? fmtWhen(k.end) : '–'} period={t('sched.kpi.in_hours', { h: fmtNum(k.makespan_h) })} />
+            <KpiTile label={t('sched.kpi.makespan')} value={<span className="max-sm:whitespace-nowrap max-sm:text-xl">{k.end ? fmtWhen(k.end) : '–'}</span>} period={t('sched.kpi.in_hours', { h: fmtNum(k.makespan_h) })} />
             <KpiTile label={t('sched.kpi.utilization')} value={fmtNum(k.utilization_pct)} unit="%" period={LEVEL} help={t('sched.kpi.utilization_help')} />
             <KpiTile label={t('sched.kpi.setups')} value={fmtNum(k.setups)} period={`${fmtNum(k.setup_h, 1)} h`} />
         </KpiGrid>

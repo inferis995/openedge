@@ -80,7 +80,7 @@ export function useSetupSteps(overview: ForecastOverview | undefined): SetupStep
         const active = (shifts ?? []).filter(s => s.active);
         steps.push(active.length > 0
             ? { key: 'shifts', state: 'done', title: t('forecast.setup_shifts'),
-                detail: t('forecast.setup_shifts_ok', { list: active.map(s => `${s.name} ${s.start_time}–${s.end_time}`).join(' · ') }),
+                detail: t('forecast.setup_shifts_ok', { list: active.map(s => `${s.name} ${s.start_time}–${s.end_time}`).join(', ') }),
                 action: { label: t('forecast.setup_manage'), to: '/shifts' } }
             : { key: 'shifts', state: 'todo', title: t('forecast.setup_shifts'), detail: t('forecast.setup_shifts_none'), action: { label: t('forecast.setup_manage'), to: '/shifts' } });
     }

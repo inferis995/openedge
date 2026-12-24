@@ -1,13 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { equipmentApi } from '@/api/equipment';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Field, FormError } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { NativeSelect } from '@/components/ui/native-select';
+import { QueryState } from '@/components/ui/page-state';
+import { errorMessage } from '@/lib/waterForm';
 
 interface Props {
   gatewayId: number;
@@ -24,6 +26,7 @@ interface Props {
 export function EquipmentSynopticDialog({ gatewayId, prefix, defaultName, open, onClose }: Props) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const id = useId();
   const [template, setTemplate] = useState<string>('');
   // The person's corrections to the proposal, for one template: a tag id, or
   // null for "no tag".
@@ -33,12 +36,14 @@ export function EquipmentSynopticDialog({ gatewayId, prefix, defaultName, open, 
   const [saving, setSaving] = useState(false);
   const en = i18n.language.startsWith('en');
 
-  const { data: templates = [] } = useQuery({ queryKey: ['equipment-templates'], queryFn: equipmentApi.templates, enabled: open });
-  const { data: match, isLoading } = useQuery({
+  const list = useQuery({ queryKey: ['equipment-templates'], queryFn: equipmentApi.templates, enabled: open });
+  const templates = useMemo(() => list.data ?? [], [list.data]);
+  const proposal = useQuery({
     queryKey: ['equipment-match', gatewayId, prefix, template],
     queryFn: () => equipmentApi.match(gatewayId, prefix, template || undefined),
     enabled: open,
   });
+  const match = proposal.data;
   const best = match?.matches[0];
 
   const current = template || best?.template || '';
@@ -62,7 +67,7 @@ export function EquipmentSynopticDialog({ gatewayId, prefix, defaultName, open, 
       onClose();
       navigate(`/synoptics/${r.id}`);
     } catch (e) {
-      setError((e as { response?: { data?: { error?: string } } })?.response?.data?.error ?? String(e));
+      setError(errorMessage(e));
     } finally {
       setSaving(false);
     }
@@ -70,53 +75,46 @@ export function EquipmentSynopticDialog({ gatewayId, prefix, defaultName, open, 
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+      <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>{t('equipment.title')}</DialogTitle>
+          <DialogDescription>{t('equipment.hint')}</DialogDescription>
         </DialogHeader>
-        {isLoading && <p className="text-sm text-muted-foreground">{t('equipment.reading')}</p>}
-        {match && tpl && (
-          <div className="space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="grid gap-1">
-                <Label className="text-xs">{t('equipment.template')}</Label>
-                <Select value={tpl.id} onValueChange={(v) => setTemplate(v)}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {templates.map(x => <SelectItem key={x.id} value={x.id}>{en ? x.name_en : x.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="grid gap-1">
-                <Label className="text-xs">{t('equipment.name')}</Label>
-                <Input value={name} onChange={(e) => setName(e.target.value)} />
-              </div>
+        <QueryState skeleton="form" isLoading={list.isLoading || proposal.isLoading} error={list.error ?? proposal.error}
+          onRetry={() => { void list.refetch(); void proposal.refetch(); }}>
+          <div className="space-y-5">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label={t('equipment.template')} htmlFor={`${id}t`}>
+                <NativeSelect id={`${id}t`} value={current} onChange={(e) => setTemplate(e.target.value)} className="w-full">
+                  {!tpl && <option value="" disabled>{t('equipment.choose_template')}</option>}
+                  {templates.map(x => <option key={x.id} value={x.id}>{en ? x.name_en : x.name}</option>)}
+                </NativeSelect>
+              </Field>
+              <Field label={t('equipment.name')} htmlFor={`${id}n`}>
+                <Input id={`${id}n`} value={name} onChange={(e) => setName(e.target.value)} />
+              </Field>
             </div>
-            <p className="text-xs text-muted-foreground">{t('equipment.hint')}</p>
-            <div className="rounded-md border divide-y">
-              {tpl.roles.map(role => (
-                <div key={role.id} className="flex items-center gap-2 p-2">
-                  <span className="text-xs w-48 shrink-0">
-                    {en ? role.label_en : role.label}{role.required && <span className="text-destructive"> *</span>}
-                  </span>
-                  <Select value={roles[role.id] != null ? String(roles[role.id]) : 'none'}
-                    onValueChange={(v) => setRole(role.id, v === 'none' ? null : Number(v))}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="none">{t('equipment.none')}</SelectItem>
-                      {tags.map(tag => (
-                        <SelectItem key={tag.id} value={String(tag.id)}>
-                          {tag.name}{tag.unit ? ` (${tag.unit})` : ''} — {tag.code}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              ))}
-            </div>
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {!tpl ? <p className="text-sm text-muted-foreground">{t('equipment.not_recognized')}</p> : (
+              <div className="divide-y border-y">
+                {tpl.roles.map(role => (
+                  <div key={role.id} className="grid items-center gap-x-4 gap-y-1.5 py-2.5 sm:grid-cols-[13rem_minmax(0,1fr)]">
+                    <label htmlFor={`${id}-${role.id}`} className="text-sm font-medium">
+                      {en ? role.label_en : role.label}
+                      {role.required && <span className="font-normal text-muted-foreground"> ({t('equipment.required')})</span>}
+                    </label>
+                    <NativeSelect id={`${id}-${role.id}`} value={roles[role.id] != null ? String(roles[role.id]) : 'none'}
+                      onChange={(e) => setRole(role.id, e.target.value === 'none' ? null : Number(e.target.value))}
+                      className={roles[role.id] == null ? 'w-full text-muted-foreground' : 'w-full'}>
+                      <option value="none">{t('equipment.none')}</option>
+                      {tags.map(tag => <option key={tag.id} value={String(tag.id)}>{tag.name}{tag.unit ? ` (${tag.unit})` : ''}, {tag.code}</option>)}
+                    </NativeSelect>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-        )}
+        </QueryState>
+        <FormError>{error}</FormError>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>{t('common.cancel')}</Button>
           <Button onClick={() => void create()} disabled={saving || !tpl || bound.length === 0 || !name.trim()}>

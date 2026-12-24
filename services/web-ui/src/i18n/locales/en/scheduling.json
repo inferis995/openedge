@@ -19,7 +19,7 @@
     "publish_blocked": "Solve the conflicts before publishing",
     "published": "Plan published",
     "published_at": "on {{at}} by {{by}}",
-    "published_readonly": "The published plan cannot be changed. With \"Replan from now\" you prepare a new one to compare and publish.",
+    "published_readonly": "The published plan cannot be changed. With “Replan from now” you prepare a new one to compare and publish.",
     "ready_to_publish": "No conflicts, ready to publish",
     "delete_plan": "Delete plan",
     "delete_q": "Delete the draft “{{name}}”?",
@@ -147,11 +147,12 @@
       "unscheduled": "{{subject}} is not in the plan",
       "material": "{{subject}}: not enough material at its start",
       "standard": "{{subject}} has no standard time: planned with the default duration",
-      "behind": "{{subject}} should have started ({{minutes}} min ago)",
-      "overrun": "{{subject}} will end {{minutes}} min later than planned",
+      "behind": "{{subject}} should have started ({{time}} ago)",
+      "overrun": "{{subject}} will end {{time}} later than planned",
       "deviation": "{{subject}} runs on another machine than planned",
       "downtime": "{{subject}}: the machine is stopped",
-      "new_work": "{{minutes}} operations are not in the published plan"
+      "new_work_one": "{{count}} operation is not in the published plan",
+      "new_work_other": "{{count}} operations are not in the published plan"
     },
     "health": {
       "infeasible": "The published plan “{{name}}” can no longer be kept",
@@ -213,7 +214,7 @@
       "figure": "Figure",
       "orders": "End of the orders",
       "setup_h": "Setup hours",
-      "pick_hint": "Pick the two plans above. For another one, create a draft with \"New plan\".",
+      "pick_hint": "Pick the two plans above. For another one, create a draft with “New plan”.",
       "length": "Length of the plan"
     },
     "res": {
@@ -232,8 +233,7 @@
       "counters_set_other": "{{count}} counters",
       "counters_of": "Counters of {{machine}}",
       "counters_help": "Which counters count the operations moved to this machine, or without counters of their own. Without them the pieces are typed in.",
-      "counter_max": "The counter's highest value (0 = none)",
-      "work_center_ph": "E.g. BENDING",
+      "work_center_ph": "E.g. Bending",
       "counter_max_hint": "0 if the counter does not roll over.",
       "help_more": "The calendar comes from the shifts in the site's time zone, less holidays, maintenance and blocks. Machines of the same work centre are alternatives for that centre's operations."
     },

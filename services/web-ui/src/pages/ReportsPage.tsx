@@ -1,16 +1,20 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Download } from '@/components/icons';
+import { Building2, Download } from '@/components/icons';
 
 import api from '@/api/client';
 import { infrastructureApi } from '@/api/infrastructure';
 import { saveBlob } from '@/api/reports';
 import { securityApi } from '@/api/security';
 import { tagsApi } from '@/api/tags';
-import ScheduledReportsPanel from '@/components/reports/ScheduledReportsPanel';
+import ArchiveTab from '@/components/reports/ArchiveTab';
+import ReportSettingsTab from '@/components/reports/ReportSettingsTab';
+import SchedulesTab from '@/components/reports/SchedulesTab';
 import TagMultiPicker from '@/components/reports/TagMultiPicker';
+import TemplatesTab from '@/components/reports/TemplatesTab';
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
@@ -18,6 +22,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Section } from '@/components/verticals/kit';
 import { showApiError } from '@/lib/api-error-handler';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { useNavigationStore } from '@/stores/useNavigationStore';
 
 // The inputs speak the operator's local time; the API gets UTC.
 const toLocalInput = (d: Date) => {
@@ -42,9 +47,10 @@ const lastMonth = (): string => {
 };
 const thisMonth = (): string => new Date().toISOString().slice(0, 7);
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => toLocalInput(new Date()).slice(0, 10);
+const stamped = (kind: string) => `${kind}-${Date.now()}.csv`;
 const csvBlob = (rows: string[][]) =>
-    new Blob([rows.map((r) => r.map((f) => `"${f.replaceAll('"', '""')}"`).join(',')).join('\n')], { type: 'text/csv' });
+    new Blob([rows.map((r) => r.map((f) => `"${f.replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' });
 const jsonBlob = (v: unknown) => new Blob([JSON.stringify(v, null, 2)], { type: 'application/json' });
 
 /** One file that can be downloaded: what it is, its settings, its button. */
@@ -64,6 +70,8 @@ function ExportRow({ title, description, children, action }: { title: string; de
 const ReportsPage = () => {
     const { isAdmin, isGlobalAdmin } = useAuthStore();
     const { t: tr, i18n } = useTranslation();
+
+    const orgId = useNavigationStore((s) => s.selectedOrgId);
 
     const [view, setView] = useState('exports');
     const [start, setStart] = useState(defaultStart());
@@ -180,17 +188,17 @@ const ReportsPage = () => {
                     <Section title={tr('reportsPage.data_title')} description={tr('reportsPage.range_hint')}>
                         <div className="divide-y rounded-lg border bg-card">
                             <div className="flex flex-wrap gap-4 p-4">
-                                <Field label={tr('reportsPage.start')} htmlFor="rep-start" className="w-full sm:w-56">
+                                <Field label={tr('reportsPage.start')} htmlFor="rep-start" className="w-full sm:w-64">
                                     <Input id="rep-start" type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} />
                                 </Field>
-                                <Field label={tr('reportsPage.end')} htmlFor="rep-end" className="w-full sm:w-56">
+                                <Field label={tr('reportsPage.end')} htmlFor="rep-end" className="w-full sm:w-64">
                                     <Input id="rep-end" type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} />
                                 </Field>
                             </div>
                             <ExportRow
                                 title={tr('reportsPage.history_title')}
                                 description={tr('reportsPage.history_desc')}
-                                action={button('/reports/history.csv', () => void download('/reports/history.csv', `history-${Date.now()}.csv`,
+                                action={button('/reports/history.csv', () => void download('/reports/history.csv', stamped('history'),
                                     selectedTags.length ? { tag_ids: selectedTags.join(',') } : {}), tr('reportsPage.download_csv'), 'default')}
                             >
                                 <div className="space-y-2" role="group" aria-label={tr('reportsPage.tag_filter_title')}>
@@ -208,14 +216,14 @@ const ReportsPage = () => {
                             <ExportRow
                                 title={tr('reportsPage.alarms_title')}
                                 description={tr('reportsPage.alarms_desc')}
-                                action={button('/reports/alarms.csv', () => void download('/reports/alarms.csv', `alarms-${Date.now()}.csv`, {}), tr('reportsPage.download_csv'))}
+                                action={button('/reports/alarms.csv', () => void download('/reports/alarms.csv', stamped('alarms'), {}), tr('reportsPage.download_csv'))}
                             />
                             {/* The server gives it to the global admin only; an org admin would get a 403. */}
                             {isGlobalAdmin() && (
                                 <ExportRow
                                     title={tr('reportsPage.audit_title')}
                                     description={tr('reportsPage.audit_desc')}
-                                    action={button('/reports/audit.csv', () => void download('/reports/audit.csv', `audit-${Date.now()}.csv`, {}), tr('reportsPage.download_csv'))}
+                                    action={button('/reports/audit.csv', () => void download('/reports/audit.csv', stamped('audit'), {}), tr('reportsPage.download_csv'))}
                                 />
                             )}
                         </div>
@@ -252,7 +260,17 @@ const ReportsPage = () => {
                     </Section>
                 </TabsContent>
 
-                {view !== 'exports' && <ScheduledReportsPanel />}
+                {/* A report belongs to an organization: the global administrator chooses one first. */}
+                {view !== 'exports' && !orgId ? (
+                    <EmptyState icon={Building2} title={tr('scheduledReports.pick_org')} className="mt-6 rounded-lg border bg-card" />
+                ) : (
+                    <>
+                        <TabsContent value="archive" className="mt-6"><ArchiveTab /></TabsContent>
+                        <TabsContent value="schedules" className="mt-6"><SchedulesTab onTemplates={() => setView('templates')} /></TabsContent>
+                        <TabsContent value="templates" className="mt-6"><TemplatesTab onArchive={() => setView('archive')} /></TabsContent>
+                        <TabsContent value="settings" className="mt-6"><ReportSettingsTab /></TabsContent>
+                    </>
+                )}
             </Tabs>
         </div>
     );

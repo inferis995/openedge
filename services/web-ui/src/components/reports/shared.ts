@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
-import type { Aggregate, ArchiveEntry } from '@/api/reports';
+import type { Aggregate, ArchiveEntry, ReportFormat } from '@/api/reports';
 import type { StatusTone } from '@/lib/status';
+import { useAuthStore } from '@/stores/useAuthStore';
 import type { TagWithHierarchy } from '@/types/trend';
 
 export const AGGREGATES: Aggregate[] = ['avg', 'min', 'max', 'last', 'sum', 'count', 'delta', 'integral'];
@@ -44,15 +45,21 @@ export const DELIVERY_TONE: Record<string, StatusTone> = {
 };
 
 /** The days a report covers, in its own time zone: its end is midnight of the day after. */
-export function periodText(a: Pick<ArchiveEntry, 'period_from' | 'period_to' | 'timezone'>, lang: string): string {
+export function periodText(a: Pick<ArchiveEntry, 'period_from' | 'period_to' | 'timezone'> & { period_kind?: string }, lang: string): string {
     const from = new Date(a.period_from);
     const to = new Date(a.period_to);
     try {
         const zone = { timeZone: a.timezone || undefined };
         const clock = new Intl.DateTimeFormat('en-GB', { ...zone, hour: '2-digit', minute: '2-digit' });
         const wholeDays = clock.format(from) === '00:00' && clock.format(to) === '00:00' && to > from;
+        if (wholeDays && a.period_kind === 'month') {
+            const month = new Intl.DateTimeFormat(lang, { ...zone, month: 'long', year: 'numeric' }).format(from);
+            return month.charAt(0).toUpperCase() + month.slice(1);
+        }
         const fmt = new Intl.DateTimeFormat(lang, { ...zone, dateStyle: 'medium', ...(wholeDays ? {} : { timeStyle: 'short' }) });
-        return fmt.formatRange(from, wholeDays ? new Date(to.getTime() - 1) : to);
+        const first = fmt.format(from);
+        const last = fmt.format(wholeDays ? new Date(to.getTime() - 1) : to);
+        return first === last ? first : `${first} – ${last}`;
     } catch {
         return `${from.toLocaleString(lang)} – ${to.toLocaleString(lang)}`;
     }
@@ -63,3 +70,21 @@ export const humanSize = (n: number, lang: string) => {
     const v = mb ? n / (1 << 20) : Math.max(1, Math.round(n / 1024));
     return `${v.toLocaleString(lang, { maximumFractionDigits: mb ? 1 : 0 })} ${mb ? 'MB' : 'KB'}`;
 };
+
+export const FORMAT_LABEL: Record<ReportFormat, string> = { pdf: 'PDF', xlsx: 'Excel' };
+
+/** What a section is called; the shipped examples also use types the editor does not offer. */
+export const sectionName = (type: string, t: TFunction) => t(`scheduledReports.section.${type}`, { defaultValue: type.replace(/_/g, ' ') });
+
+/** The contents of a report in words: "KPI, Tabella, Allarmi". */
+export const contentsText = (sections: { type: string }[], t: TFunction) =>
+    [...new Set(sections.map((s) => sectionName(s.type, t)))].join(', ');
+
+/** Date and time without the seconds. */
+export const dateTime = (iso: string, lang: string) => new Date(iso).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' });
+
+/** Who may write templates and schedules: the administrators, and who was given it. */
+export function useCanManageReports(): boolean {
+    const { isAdmin, user } = useAuthStore();
+    return isAdmin() || user?.permissions?.can_manage_reports === true;
+}

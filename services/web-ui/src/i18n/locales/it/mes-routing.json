@@ -5,7 +5,6 @@
     "count_other": "{{count}} fasi",
     "seq": "Fase",
     "operation": "Operazione",
-    "machine": "Macchina",
     "no_machine": "nessuna macchina",
     "state": "Stato",
     "good": "Buoni",
@@ -29,7 +28,6 @@
       "complete": "Completa"
     },
     "panel": {
-      "current": "Fase in corso su questa macchina",
       "ready_one": "{{count}} fase pronta da avviare qui",
       "ready_other": "{{count}} fasi pronte da avviare qui"
     },
