@@ -328,6 +328,20 @@ jobs:
           sudo tail -n 60 "${{ runner.temp }}"/upgrade/*.log || true
           sudo tail -n 40 /var/lib/postgresql/openedge-upgrade-test/postgres.log || true
 
+  # ── Monitoring ──────────────────────────────────────────────────────────────
+  # Prometheus, Alertmanager, Loki and Alloy check their own configuration, in
+  # the versions docker-compose.yml ships, and every alert rule runs its unit
+  # tests: a wrong one is silent until the day it is needed.
+  monitoring-config:
+    name: Monitoring Config
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the configuration and test the alert rules
+        run: bash monitoring/tests/run.sh
+
   # ── Workflows ───────────────────────────────────────────────────────────────
   # The release workflow runs only on a tag, so a mistake in it would surface
   # on release day. actionlint checks every workflow (and the shell inside)
