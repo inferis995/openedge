@@ -18,6 +18,8 @@
     "warn_above": "Warning >",
     "crit_above": "Critical >",
     "on_value": "Active when value is ≥",
+    "warn_values": "Warning values",
+    "fault_values": "Fault values",
     "color": "Color",
     "font_size": "Text size",
     "color_on": "ON color",
@@ -234,8 +236,7 @@
     "type_busbar": "Busbar",
     "type_line": "Line",
     "type_meter": "Meter",
-    "type_agl": "AGL (airfield lighting)",
-    "type_bhs": "BHS (baggage belt)",
+    "type_lighting": "Lighting circuit",
     "release": "Release command"
   },
   "dashboardPage": {

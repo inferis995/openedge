@@ -115,9 +115,9 @@
       "mes_interconnection": "4.0 interconnection",
       "mes_energy_savings": "5.0 energy savings",
       "fdd_faults": "HVAC faults by cost",
-      "airport_kpis": "Airport: KPIs",
-      "airport_chargeback": "Airport: PCA and 400 Hz chargeback",
-      "airport_hvac_savings": "Airport: gate HVAC savings",
+      "resource_kpis": "Resources: KPIs",
+      "resource_charges": "Resources: services per customer",
+      "resource_savings": "Resources: savings",
       "cmms_summary": "Maintenance: work orders, MTBF, MTTR",
       "custom_records": "List with custom fields"
     },

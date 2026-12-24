@@ -28,7 +28,7 @@ import { useCustomForm } from '@/components/custom-fields/useCustomForm';
 import { useCustomList } from '@/components/custom-fields/useCustomList';
 
 // The asset registry (linked to the machines, the HVAC units and the
-// gates), its maintenance plans with where each stands, and its
+// resources), its maintenance plans with where each stands, and its
 // reliability: MTBF and MTTR over the last 90 days.
 
 export default function CmmsAssetsPage() {

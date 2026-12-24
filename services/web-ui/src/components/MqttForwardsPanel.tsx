@@ -171,7 +171,7 @@ function ForwardForm({ value, onChange, sites, hasPassword }: {
             </div>
             <div className="grid gap-1">
                 <Label htmlFor="fw-prefix">{t('mqttForwards.prefix')}</Label>
-                <Input id="fw-prefix" value={value.topic_prefix ?? ''} placeholder="aeroporto/bms" onChange={(e) => set('topic_prefix', e.target.value)} />
+                <Input id="fw-prefix" value={value.topic_prefix ?? ''} placeholder="sede/bms" onChange={(e) => set('topic_prefix', e.target.value)} />
                 <p className="text-[11px] text-muted-foreground font-mono">{forwardTopicExample(value.topic_prefix ?? '')}</p>
             </div>
             <div className="grid gap-1">
