@@ -26,6 +26,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ConnectionBanner } from '@/components/verticals/kit';
 import { useQueryHealth } from '@/hooks/useQueryHealth';
 import MyHoursLink from '@/components/labor/MyHoursLink';
+import { driverLabel } from '@/lib/gatewayDrivers';
 
 
 /** The technician's work orders (module cmms), when the module is on. */
@@ -254,7 +255,7 @@ function GatewayStatus() {
                             <span className="min-w-0 flex-1">
                                 <span className="block truncate text-sm font-medium">{g.name}</span>
                                 <span className="block text-xs text-muted-foreground">
-                                    {g.driver_type}{g.last_seen ? `, ${timeAgo(g.last_seen, i18n.language)}` : ''}
+                                    {driverLabel(g.driver_type)}{g.last_seen ? `, ${timeAgo(g.last_seen, i18n.language)}` : ''}
                                 </span>
                             </span>
                             <StatusBadge tone={!g.enabled ? 'neutral' : on ? 'good' : 'critical'}>

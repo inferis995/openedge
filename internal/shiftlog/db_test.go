@@ -209,7 +209,7 @@ func TestAutoEntriesFromAuditAndAlarms(t *testing.T) {
 	if in = AutoFromAudit(&st, &AuditRecord{Seq: 44, Action: "interlock.bypass", UserID: &uid}); in != nil {
 		t.Fatal("bypass with interlocks off")
 	}
-	if in = AutoFromAlarm(&st, &AlarmRecord{ID: 9, TagID: 5, Type: "high", Severity: "critical", Transition: "raise", Alias: "P1"}); in == nil || in.Source != "alarm:9:raise" {
+	if in = AutoFromAlarm(&st, &AlarmRecord{ID: 9, TagID: 5, Type: "high", Severity: "critical", Transition: "raise", Alias: "P1", Message: "pressione alta"}); in == nil || in.Source != "alarm:9:raise" || in.Text != "Allarme critico: P1, pressione alta" {
 		t.Fatalf("critical: %+v", in)
 	}
 	if in = AutoFromAlarm(&st, &AlarmRecord{ID: 9, Severity: "warning", Transition: "raise"}); in != nil {

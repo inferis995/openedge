@@ -99,7 +99,7 @@ const Header = ({ onMenuClick }: HeaderProps) => {
                 </button>
 
                 {/* Breadcrumbs. On a phone only the last one — where you are — fits. */}
-                <nav aria-label={t('shell.breadcrumb')} className="min-w-0">
+                <nav aria-label={t('shell.breadcrumb')} className="min-w-0 xl:shrink-0">
                     <ol className="flex items-center gap-1.5 text-sm text-muted-foreground min-w-0">
                         {breadcrumbs.map((crumb, index) => {
                             const last = index === breadcrumbs.length - 1;
@@ -117,29 +117,31 @@ const Header = ({ onMenuClick }: HeaderProps) => {
                     </ol>
                 </nav>
 
-                {/* Site / area context, when a page narrowed to one. */}
+                {/* Site / area context, when a page narrowed to one. It gives
+                    way to the breadcrumb: long names are cut here, not there. */}
                 {(site || area || (isOrgScoped() && org)) && (
-                    <div className="hidden xl:flex h-8 items-center border-l pl-4 text-sm text-muted-foreground" title={t('nav.context')}>
+                    <div className="hidden min-w-0 xl:flex h-8 items-center border-l pl-4 text-sm text-muted-foreground"
+                        title={[isOrgScoped() ? org?.name : '', site?.name, area?.name].filter(Boolean).join(' / ')}>
                         {isOrgScoped() && org && (
-                            <span className="flex items-center gap-1.5"><Building2 size={16} aria-hidden />{org.name}</span>
+                            <span className="flex min-w-0 items-center gap-1.5"><Building2 size={16} className="shrink-0" aria-hidden /><span className="truncate">{org.name}</span></span>
                         )}
                         {site && (
-                            <span className="flex items-center gap-1.5">
+                            <span className="flex min-w-0 items-center gap-1.5">
                                 {isOrgScoped() && org && <span className="mx-1 text-muted-foreground/50">/</span>}
-                                <Factory size={16} aria-hidden />{site.name}
+                                <Factory size={16} className="shrink-0" aria-hidden /><span className="truncate">{site.name}</span>
                             </span>
                         )}
                         {area && (
-                            <span className="flex items-center gap-1.5">
+                            <span className="flex min-w-0 items-center gap-1.5">
                                 <span className="mx-1 text-muted-foreground/50">/</span>
-                                <MapPin size={16} aria-hidden />{area.name}
+                                <MapPin size={16} className="shrink-0" aria-hidden /><span className="truncate">{area.name}</span>
                             </span>
                         )}
                         {(site || area) && (
                             <button
                                 type="button"
                                 onClick={() => { setSelectedSiteId(null); setSelectedAreaId(null); }}
-                                className="ml-2 grid size-7 place-items-center rounded-md hover:bg-accent text-muted-foreground hover:text-foreground"
+                                className="ml-2 grid size-7 shrink-0 place-items-center rounded-md hover:bg-accent text-muted-foreground hover:text-foreground"
                                 aria-label={t('nav.clear_context')}
                                 title={t('nav.clear_context')}
                             >

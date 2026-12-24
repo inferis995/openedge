@@ -14,6 +14,7 @@ import { alarmsApi } from '@/api/alarms';
 import { unsApi } from '@/api/uns';
 import { PriorityMark } from '@/components/ui/priority-mark';
 import { severityPriority } from '@/lib/status';
+import { driverLabel } from '@/lib/gatewayDrivers';
 
 // cmdk identifies an entry by its value; two pages can share a label, so the
 // value is "label␟id" and the filter scores the label only.
@@ -150,7 +151,7 @@ export default function QuickSearch() {
                                 <Cpu size={16} className="shrink-0 text-muted-foreground" aria-hidden />
                                 <div className="min-w-0">
                                     <div className="truncate font-medium">{g.name}</div>
-                                    <div className="truncate text-xs text-muted-foreground">{g.driver_type}</div>
+                                    <div className="truncate text-xs text-muted-foreground">{driverLabel(g.driver_type)}</div>
                                 </div>
                             </CommandItem>
                         ))}

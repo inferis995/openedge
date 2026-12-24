@@ -140,10 +140,7 @@ func AutoFromAlarm(st *Settings, r *AlarmRecord) *NewEntry {
 	}
 	text += ": " + r.Alias
 	if r.Message != "" {
-		text += " — " + r.Message
-	}
-	if r.Severity != "" {
-		text += " [" + r.Severity + "]"
+		text += ", " + r.Message
 	}
 	if r.By != "" {
 		text += " (" + r.By + ")"

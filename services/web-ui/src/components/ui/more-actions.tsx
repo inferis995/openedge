@@ -29,7 +29,7 @@ export function MoreActions({ actions, label }: { actions: (MoreAction | false |
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="icon" aria-label={name} title={name}>
+                <Button variant="outline" size="icon" aria-label={name} title={name} data-slot="more-actions">
                     <MoreHorizontal className="size-4" aria-hidden />
                 </Button>
             </DropdownMenuTrigger>
