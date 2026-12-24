@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import i18n from '@/i18n';
 import {
-    formatClock, formatDerived, formatDuration, formatInstant, formatNumber, formatValue, integralUnit, looksLikeCounter,
+    formatClock, formatDerived, formatDuration, formatFunction, formatInstant, formatNumber, formatValue, integralUnit, looksLikeCounter,
     periodLabel, periodWords, readNumber, valueDecimals, withUnit, zoneDiffers,
 } from './historyFormat';
 
@@ -30,6 +30,21 @@ describe('figures', () => {
         expect(formatValue(1, { data_type: 'STRING', unit: '' }, 'it', ['A', 'Ricetta B'])).toBe('Ricetta B');
         expect(formatValue(null, real, 'it')).toBe('–');
         expect(valueDecimals({ data_type: 'INT', unit: 'bar', decimals: 2, range_min: 0 })).toBe(2);
+    });
+    it('calculated over an interval are written as what they are', () => {
+        const pump = { data_type: 'BOOL', unit: '', value_labels: { 0: 'Ferma', 1: 'In marcia' } };
+        const phase = { data_type: 'INT', unit: '', value_labels: { 0: 'Attesa', 3: 'Lavaggio' } };
+        expect(formatFunction('average', 21.37, real, 'it')).toBe('21,4');
+        expect(formatFunction('count', 1200, real, 'it')).toBe('1200');
+        expect(formatFunction('percent_good', 99.5, real, 'it')).toBe('99,5%');
+        expect(formatFunction('integral', 2, { data_type: 'REAL', unit: 'l/min', decimals: 0 }, 'it')).toBe('120');
+        // Half of the time running, but no state is half way between two.
+        expect(formatFunction('average', 0.5, pump, 'it')).toBe('0,50');
+        expect(formatFunction('average', 1.5, phase, 'it')).toBe('–');
+        expect(formatFunction('last', 3, phase, 'it')).toBe('Lavaggio');
+        expect(formatFunction('last', 0, { data_type: 'STRING', unit: '' }, 'it', ['Ricetta A'])).toBe('Ricetta A');
+        expect(formatFunction('max', 0, { data_type: 'STRING', unit: '' }, 'it', ['Ricetta A'])).toBe('–');
+        expect(formatFunction('min', null, real, 'it')).toBe('–');
     });
     it('are never parted from their unit, and a dash has none', () => {
         expect(withUnit('21,4', '°C')).toBe('21,4\u00a0°C');

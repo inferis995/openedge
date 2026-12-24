@@ -77,8 +77,8 @@ describe('pages of readings', () => {
         });
         const p = await newestPage(ask, 0, 13e6, 3, 2e6);
         expect(ask.mock.calls.length).toBeGreaterThan(1);
-        expect(p.rows.map((r) => p.tags[0].texts![r.cells[0]!.value!])).toEqual(['C', 'A', 'B']);
-        expect(p.tags[0].texts![p.before[0]!.value!]).toBe('A');
+        expect(p.rows.map((r) => p.tags[0].texts?.[r.cells[0]?.value ?? -1])).toEqual(['C', 'A', 'B']);
+        expect(p.tags[0].texts?.[p.before[0]?.value ?? -1]).toBe('A');
     });
     it('put the tags side by side', async () => {
         const p = await oldestPage(server([[1, 10], [3, 30]], [[1, 11], [2, 22, 1]]), 0, 10, 50);
@@ -93,7 +93,7 @@ describe('beside each reading', () => {
         const p = await newestPage(ask, 0, 10_000, 2);
         expect(times(p)).toEqual([8100, 8000]);
         expect(describeRows(p, true).map((d) => d.since)).toEqual([0.1, 5]);
-        const q = await newestPage(ask, 0, p.next!, 2);
+        const q = await newestPage(ask, 0, p.next ?? NaN, 2);
         expect(describeRows(q, true).map((d) => d.since)).toEqual([2, null]);
         expect(needsMs(p.rows)).toBe(true);
         expect(needsMs(q.rows)).toBe(false);

@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import type { HistoryTag } from '@/api/history';
+import type { HistoryFunction, HistoryTag } from '@/api/history';
 import { toWall, type TrendPeriod } from '@/lib/trendPeriod';
 
 /**
@@ -53,6 +53,28 @@ export function formatValue(v: number | null | undefined, tag: Look, lang: strin
     if (v === null || v === undefined) return MISSING;
     if (isText(tag)) return texts?.[v] ?? MISSING;
     return stateName(v, tag) ?? formatNumber(v, valueDecimals(tag), lang);
+}
+
+/**
+ * A value calculated over an interval. What a state or a text cannot have (an
+ * average of the numbers of its states says nothing) is a dash; the average of
+ * a yes or no is the part of the time it was on.
+ */
+export function formatFunction(f: HistoryFunction, v: number | null | undefined, tag: Look, lang: string, texts?: string[]): string {
+    if (v === null || v === undefined) return MISSING;
+    switch (f) {
+        case 'count': return formatNumber(v, 0, lang);
+        case 'percent_good': return `${formatNumber(v, v === 0 || v === 100 ? 0 : 1, lang)}%`;
+        case 'min': case 'max': return isText(tag) ? MISSING : formatValue(v, tag, lang);
+        case 'first': case 'last': return formatValue(v, tag, lang, texts);
+        case 'average': case 'sample_average':
+            if (tag.data_type === 'BOOL') return formatNumber(v, 2, lang);
+            break;
+    }
+    if (isState(tag)) return MISSING;
+    // One number of decimals in a whole column. An average has some even where the values are whole.
+    const calculated = f === 'average' || f === 'sample_average' || f === 'stddev' || f === 'integral';
+    return formatNumber(f === 'integral' ? v * integralUnit(tag.unit, '').factor : v, calculated ? tag.decimals ?? 2 : valueDecimals(tag), lang);
 }
 
 const DAY = { it: 'g', en: 'd' };
